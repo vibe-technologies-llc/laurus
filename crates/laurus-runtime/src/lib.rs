@@ -86,6 +86,7 @@ mod session;
 pub mod settings;
 #[cfg(target_os = "linux")]
 mod sound;
+mod sprites;
 #[cfg(target_os = "linux")]
 mod stage;
 mod strewn;

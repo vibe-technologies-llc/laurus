@@ -29,6 +29,7 @@ mod decorations;
 mod dragging;
 mod dropped;
 mod exporting;
+mod flat;
 mod git;
 mod hub;
 mod looks;

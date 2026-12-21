@@ -24,7 +24,7 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Clouds, Cone, Crowd, Exposure, Fog, Footage, Form, Found, Gpu, Lamp, Likeness,
+    Area, Clouds, Cone, Crowd, Exposure, Flat, Fog, Footage, Form, Found, Gpu, Lamp, Likeness,
     LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings, Reveal, Scene,
     Sky, Stars, View, Wind, World,
 };
@@ -66,6 +66,7 @@ use crate::{
     scripts::ScriptFiles,
     settings::{GENERATED, WORDS, times_larger},
     sound::{Sound, Sounds},
+    sprites::{Seen, Sprites},
     strewn::Strewing,
     terrains::{Sight, Terrains},
     upscaling,
@@ -151,6 +152,7 @@ pub struct Stage {
     strewing: Strewing,
     waters: Waters,
     films: Films,
+    sprites: Sprites,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
@@ -319,6 +321,35 @@ fn lamp_of(lamp: &scene::Lamp, spot: Option<&Spot>, standing: &Standing) -> Lamp
     }
 }
 
+fn flat_of(world: &Everything) -> Option<scene::Flat> {
+    let mut whole = world.try_query_filtered::<&scene::Flat, With<Whole>>()?;
+
+    whole.iter(world).next().cloned()
+}
+
+fn flattened(view: View, flat: Option<&scene::Flat>) -> View {
+    match (view.flat, flat) {
+        (None, Some(flat)) => View {
+            toward: Vec3::NEG_Z,
+            up: Vec3::Y,
+            flat: Some(Flat { high: flat.high }),
+            ..view
+        },
+        _ => view,
+    }
+}
+
+fn seen_flat(view: &View, size: Size) -> Option<Seen> {
+    let flat = view.flat?;
+    let high = f64::from(flat.high);
+    let aspect = f64::from(size.width.max(1)) / f64::from(size.height.max(1));
+
+    Some(Seen {
+        middle: view.position.truncate(),
+        half: DVec2::new(high * aspect, high) * 0.5,
+    })
+}
+
 fn view_of(view: &scene::View, standing: &Standing) -> View {
     View {
         position: standing.at,
@@ -332,15 +363,20 @@ fn view_of(view: &scene::View, standing: &Standing) -> View {
             |stops| Exposure::Held { stops },
         ),
         white: view.white,
+        flat: None,
     }
 }
 
-pub fn watched(world: &bevy_ecs::world::World) -> Option<View> {
+pub fn watched(world: &Everything) -> Option<View> {
     let watched = world.resource::<Seat>().watches?;
+    let flat = flat_of(world);
 
-    Some(view_of(
-        world.get::<scene::View>(watched)?,
-        world.get::<Standing>(watched)?,
+    Some(flattened(
+        view_of(
+            world.get::<scene::View>(watched)?,
+            world.get::<Standing>(watched)?,
+        ),
+        flat.as_ref(),
     ))
 }
 
@@ -512,7 +548,8 @@ impl Stage {
         let mut models = Models::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let mut terrains =
             Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
-        let strewing = Strewing::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let strewing = Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let sprites = Sprites::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
@@ -594,6 +631,7 @@ impl Stage {
             strewing,
             waters: Waters::default(),
             films,
+            sprites,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
@@ -636,6 +674,7 @@ impl Stage {
             .is_bringing()
             .or_else(|| self.terrains.is_bringing())
             .or_else(|| self.strewing.is_bringing())
+            .or_else(|| self.sprites.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
@@ -644,6 +683,7 @@ impl Stage {
             .iter()
             .chain(self.terrains.missing())
             .chain(self.strewing.missing())
+            .chain(self.sprites.missing())
             .cloned()
             .collect()
     }
@@ -670,6 +710,7 @@ impl Stage {
                 .reach_of(entity)
                 .or_else(|| self.waters.reach_of(entity))
                 .or_else(|| self.films.reach_of(entity))
+                .or_else(|| self.sprites.reach_of(world, entity))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)?,
         })
@@ -1215,7 +1256,10 @@ impl Stage {
     }
 
     pub fn is_seen_by(&mut self, view: &View, size: Size) {
-        self.angle_of_a_pixel = view.vertical_field / size.height.max(1) as f32;
+        let view = self.as_the_scene_sees(*view);
+
+        self.angle_of_a_pixel = view.drawn().vertical_field / size.height.max(1) as f32;
+        self.sprites.sees(seen_flat(&view, size));
     }
 
     pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
@@ -1251,6 +1295,8 @@ impl Stage {
         }
 
         self.brings_the_ground();
+        self.sprites
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world);
 
         let plays = !self.is_still();
 
@@ -1324,6 +1370,7 @@ impl Stage {
             passed,
         );
         self.waters.follow(&mut self.game.world, &mut self.world);
+        self.sprites.follow(&mut self.game.world, &mut self.world);
 
         let plays = !self.is_still();
 
@@ -1337,6 +1384,7 @@ impl Stage {
             strewing,
             waters,
             films,
+            sprites,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -1365,7 +1413,7 @@ impl Stage {
 
         shown
             .placed
-            .follow(world, models, (terrains, waters, &screens));
+            .follow(world, models, (terrains, waters, &screens, sprites));
         shown.lamps.extend(shown.placed.lamps());
 
         for (entity, outline) in all_that_hangs_from(world, pointed_out) {
@@ -1471,6 +1519,8 @@ impl Stage {
             With<scene::Water>,
             With<scene::Strewn>,
             With<Video>,
+            With<scene::Sprite>,
+            With<scene::Tilemap>,
         )>>();
 
         standing
@@ -1488,6 +1538,14 @@ impl Stage {
 
     pub fn footage_on_screen(&self) -> Option<&Footage> {
         self.films.on_screen()
+    }
+
+    pub fn as_the_scene_sees(&self, view: View) -> View {
+        flattened(view, flat_of(&self.game.world).as_ref())
+    }
+
+    pub fn flat(&self) -> Option<scene::Flat> {
+        flat_of(&self.game.world)
     }
 
     pub fn points_out(&mut self, pointed_out: PointedOut) {
@@ -1597,6 +1655,7 @@ impl Stage {
         let Self { game, models, .. } = self;
 
         let world = &mut game.world;
+        let flat = flat_of(world);
         let mut authored = world.query::<(&Id, Option<&Name>, &scene::View, &Standing)>();
 
         let mut authored: Vec<_> = authored.iter(world).collect();
@@ -1607,7 +1666,7 @@ impl Stage {
             .into_iter()
             .map(|(id, name, view, standing)| Named {
                 name: name.map_or_else(|| id.to_string(), |name| name.0.clone()),
-                view: view_of(view, standing),
+                view: flattened(view_of(view, standing), flat.as_ref()),
             })
             .collect();
 
@@ -1628,16 +1687,23 @@ impl Stage {
 
     pub fn view(&mut self, name: Option<&str>) -> Result<View> {
         let mut views = self.views().into_iter();
+        let flat = flat_of(&self.game.world);
 
         match name {
-            None => Ok(views.next().map_or(
-                View {
-                    position: DVec3::new(0.0, 1.7, 0.0),
-                    toward: Vec3::NEG_Z,
-                    up: Vec3::Y,
-                    vertical_field: 0.9,
-                    exposure: METERED,
-                    white: None,
+            None => Ok(views.next().map_or_else(
+                || {
+                    flattened(
+                        View {
+                            position: DVec3::new(0.0, 1.7, 0.0),
+                            toward: Vec3::NEG_Z,
+                            up: Vec3::Y,
+                            vertical_field: 0.9,
+                            exposure: METERED,
+                            white: None,
+                            flat: None,
+                        },
+                        flat.as_ref(),
+                    )
                 },
                 |named| named.view,
             )),

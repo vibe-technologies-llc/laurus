@@ -359,6 +359,7 @@ mod tests {
         vertical_field: 1.0,
         exposure: Exposure::Metered { brighter: 0.0 },
         white: None,
+        flat: None,
     };
 
     struct Scratch(PathBuf);

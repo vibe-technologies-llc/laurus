@@ -53,6 +53,7 @@ fn from_above() -> View {
         vertical_field: 1.0,
         exposure: Exposure::Held { stops: 14.0 },
         white: None,
+        flat: None,
     }
 }
 

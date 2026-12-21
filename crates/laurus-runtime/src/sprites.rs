@@ -1,0 +1,843 @@
+#[cfg(test)]
+mod tests;
+mod tiled;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    panic,
+    path::PathBuf,
+    sync::{Arc, mpsc::Receiver},
+    thread::{Builder, JoinHandle},
+};
+
+use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
+use glam::{DVec3, Mat3, Vec3};
+use laurus_asset::{Library, Role, Texture, Wanted};
+use laurus_core::Besides;
+use laurus_platform::Size;
+use laurus_render::{
+    ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
+    Stillness, Texels, TextureId, Textured, World,
+};
+use laurus_scene::{Sprite, Standing, Tilemap, Tiles};
+use parking_lot::Mutex;
+
+pub use crate::sprites::tiled::Seen;
+use crate::{
+    error::{Error, Result},
+    hands::SOON,
+    regions::Afar,
+    roots::Roots,
+    sprites::tiled::{Chunks, Tileset, chunk_at, cut, quad, two_triangles},
+    watch::{Eye, Watcher},
+};
+
+const BRINGS_A_SPRITE: &str = "laurus-sprites";
+const METRES_A_LAYER: f64 = 0.01;
+const CUT_BELOW: u8 = 128;
+const SHARE_CUT_BELOW: f32 = 0.5;
+const PLACED_BEYOND_THE_EDGES: f64 = 0.5;
+const HELD_BEYOND_THE_EDGES: f64 = 1.0;
+const BITS_OF_A_CHUNK: u32 = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Use {
+    Colour,
+    Relief,
+    Glow,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Dress {
+    picture: String,
+    normals: String,
+    glow: String,
+    tint: [u32; 3],
+    nits: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Look {
+    dress: Dress,
+    flips: [bool; 2],
+}
+
+struct Worn {
+    mesh: MeshId,
+    parcel: ParcelId,
+}
+
+struct Held {
+    window: Chunks,
+    parcel: ParcelId,
+    chunks: BTreeMap<[u32; 2], MeshId>,
+}
+
+struct Tiled {
+    asked: Tilemap,
+    tiles: Option<Arc<Tiles>>,
+    held: Option<Held>,
+    coming: bool,
+}
+
+type Kept = BTreeMap<(String, Use), Option<Arc<Texture>>>;
+
+struct Dresser {
+    library: Library,
+    roots: Roots,
+    eye: Eye,
+    kept: Mutex<Kept>,
+}
+
+enum Need {
+    Look(Look),
+    Chunks {
+        entity: Entity,
+        asked: Tilemap,
+        tiles: Arc<Tiles>,
+        window: Chunks,
+    },
+}
+
+enum Brought {
+    Look {
+        mesh: MeshId,
+        parcel: Parcel,
+    },
+    Chunks {
+        chunks: BTreeMap<[u32; 2], MeshId>,
+        past_the_set: BTreeSet<u32>,
+        parcel: Parcel,
+    },
+}
+
+struct Coming {
+    need: Need,
+    thread: JoinHandle<Result<Brought>>,
+}
+
+pub struct Sprites {
+    dresser: Arc<Dresser>,
+    looks: BTreeMap<Look, Worn>,
+    tilemaps: BTreeMap<Entity, Tiled>,
+    coming: Vec<Coming>,
+    seen: Option<Seen>,
+    missing: BTreeSet<String>,
+    written_again: Receiver<String>,
+}
+
+impl Use {
+    const fn role(self) -> Role {
+        match self {
+            Self::Colour => Role::CutColour { below: CUT_BELOW },
+            Self::Relief => Role::Normal,
+            Self::Glow => Role::Colour,
+        }
+    }
+}
+
+impl Dress {
+    fn of(pictures: [&str; 3], tint: [f32; 3], nits: f32) -> Self {
+        let [picture, normals, glow] = pictures.map(str::to_owned);
+
+        Self {
+            picture,
+            normals,
+            glow,
+            tint: tint.map(f32::to_bits),
+            nits: nits.to_bits(),
+        }
+    }
+
+    fn of_a_sprite(sprite: &Sprite) -> Self {
+        Self::of(
+            [&sprite.picture, &sprite.normals, &sprite.glow],
+            sprite.tint,
+            sprite.nits,
+        )
+    }
+
+    fn of_a_tilemap(tilemap: &Tilemap) -> Self {
+        Self::of(
+            [&tilemap.tileset, &tilemap.normals, &tilemap.glow],
+            tilemap.tint,
+            tilemap.nits,
+        )
+    }
+
+    fn pictures(&self) -> [(&str, Use); 3] {
+        [
+            (self.picture.as_str(), Use::Colour),
+            (self.normals.as_str(), Use::Relief),
+            (self.glow.as_str(), Use::Glow),
+        ]
+    }
+
+    fn wears(&self, file: &str) -> bool {
+        self.pictures().iter().any(|(worn, _)| *worn == file)
+    }
+}
+
+impl Look {
+    fn of(sprite: &Sprite) -> Self {
+        Self {
+            dress: Dress::of_a_sprite(sprite),
+            flips: [sprite.flips_across, sprite.flips_up],
+        }
+    }
+}
+
+fn put_up(loader: &mut Loader, texture: &Texture) -> laurus_render::Result<TextureId> {
+    loader.texture(&Texels {
+        coding: texture.coding,
+        size: Size {
+            width: texture.width,
+            height: texture.height,
+        },
+        levels: &texture.levels,
+    })
+}
+
+fn bytes_of(texture: &Texture) -> u64 {
+    texture.levels.iter().map(|level| level.len() as u64).sum()
+}
+
+fn layered(at: DVec3, layer: i32) -> DVec3 {
+    at + DVec3::Z * (f64::from(layer) * METRES_A_LAYER)
+}
+
+fn whose(entity: Entity, chunk: u32) -> u64 {
+    u64::from(entity.index_u32()) << BITS_OF_A_CHUNK | u64::from(chunk)
+}
+
+pub fn pictures_of_a_sprite(sprite: &Sprite) -> [(&str, Role); 3] {
+    [
+        (&sprite.picture, Use::Colour.role()),
+        (&sprite.normals, Use::Relief.role()),
+        (&sprite.glow, Use::Glow.role()),
+    ]
+}
+
+pub fn pictures_of_a_tilemap(tilemap: &Tilemap) -> [(&str, Role); 3] {
+    [
+        (&tilemap.tileset, Use::Colour.role()),
+        (&tilemap.normals, Use::Relief.role()),
+        (&tilemap.glow, Use::Glow.role()),
+    ]
+}
+
+pub fn sprite_placed(sprite: &Sprite, standing: &Standing) -> (DVec3, Mat3) {
+    let offset = Vec3::new(
+        (0.5 - sprite.pivot_across) * sprite.wide,
+        (0.5 - sprite.pivot_up) * sprite.high,
+        0.0,
+    );
+
+    (
+        layered(standing.point(offset), sprite.layer),
+        standing.turned * Mat3::from_diagonal(Vec3::new(sprite.wide, sprite.high, 1.0)),
+    )
+}
+
+pub fn reach_of_a_sprite(sprite: &Sprite) -> [Vec3; 2] {
+    let size = Vec3::new(sprite.wide, sprite.high, 0.0);
+    let pivot = Vec3::new(sprite.pivot_across, sprite.pivot_up, 0.0);
+
+    [-pivot * size, (Vec3::new(1.0, 1.0, 0.0) - pivot) * size]
+}
+
+impl Dresser {
+    fn picture(&self, file: &str, used: Use) -> Option<Arc<Texture>> {
+        if file.is_empty() {
+            return None;
+        }
+
+        let key = (file.to_owned(), used);
+
+        if let Some(kept) = self.kept.lock().get(&key) {
+            return kept.clone();
+        }
+
+        self.eye.on(file);
+
+        let read = self.roots.found(file).and_then(|path| {
+            self.library
+                .picture(&path, used.role())
+                .map_err(|source| Error::Asset { source })
+        });
+
+        let texture = match read {
+            Ok(cooked) => Some(Arc::new(cooked.it)),
+
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    file,
+                    "a picture of a sprite or a tilemap is left out"
+                );
+
+                None
+            }
+        };
+
+        self.kept.lock().insert(key, texture.clone());
+
+        texture
+    }
+
+    fn forgets(&self, file: &str) {
+        self.kept.lock().retain(|(kept, _), _| kept != file);
+    }
+
+    fn dressed(
+        &self,
+        loader: &mut Loader,
+        dress: &Dress,
+    ) -> laurus_render::Result<(MaterialId, Option<Arc<Texture>>)> {
+        let [colour, relief, glow] = dress
+            .pictures()
+            .map(|(file, used)| self.picture(file, used));
+
+        let sizes: Vec<u64> = [&colour, &relief, &glow]
+            .into_iter()
+            .flatten()
+            .map(|texture| bytes_of(texture))
+            .collect();
+
+        loader.makes_do_with_the_room_there_is(&sizes, 0);
+
+        let mut texture = |texture: &Option<Arc<Texture>>| {
+            texture
+                .as_ref()
+                .map(|texture| put_up(loader, texture))
+                .transpose()
+        };
+
+        let [colour_texture, relief, glow] =
+            [texture(&colour)?, texture(&relief)?, texture(&glow)?];
+        let tint = Vec3::from(dress.tint.map(f32::from_bits));
+        let is_cut = colour
+            .as_ref()
+            .is_some_and(|texture| texture.least_alpha() < CUT_BELOW);
+
+        let material = loader.material(&Material {
+            colour: Textured {
+                factor: tint.extend(1.0).to_array(),
+                texture: colour_texture,
+            },
+            finish: Finish::MetalAndRoughness {
+                metalness: 0.0,
+                roughness: 1.0,
+                texture: None,
+            },
+            nits: Textured {
+                factor: Vec3::splat(f32::from_bits(dress.nits)),
+                texture: glow,
+            },
+            relief: Textured {
+                factor: 1.0,
+                texture: relief,
+            },
+            cut: if is_cut {
+                Cut::Below(SHARE_CUT_BELOW)
+            } else {
+                Cut::Nothing
+            },
+            colours_in: ColoursIn::Bt709,
+            ..Material::default()
+        })?;
+
+        Ok((material, colour))
+    }
+
+    fn look(&self, look: &Look, mut loader: Loader) -> laurus_render::Result<Brought> {
+        let (material, _) = self.dressed(&mut loader, &look.dress)?;
+        let (grid, corners) = quad(look.flips);
+
+        let mesh = loader.mesh(&Shape {
+            grid,
+            corners: &corners,
+            indices: two_triangles(),
+            material,
+            holds: &[],
+            besides: Besides::NOTHING,
+        })?;
+
+        Ok(Brought::Look {
+            mesh,
+            parcel: loader.parcel()?,
+        })
+    }
+
+    fn chunks(
+        &self,
+        asked: &Tilemap,
+        tiles: &Tiles,
+        window: Chunks,
+        mut loader: Loader,
+    ) -> laurus_render::Result<Brought> {
+        let (material, tileset) = self.dressed(&mut loader, &Dress::of_a_tilemap(asked))?;
+        let tileset = tileset.map_or(
+            Tileset {
+                wide: asked.pixels,
+                high: asked.pixels,
+                pixels: asked.pixels,
+            },
+            |texture| Tileset {
+                wide: texture.width,
+                high: texture.height,
+                pixels: asked.pixels,
+            },
+        );
+
+        let mut chunks = BTreeMap::new();
+        let mut past_the_set = BTreeSet::new();
+
+        for chunk in window.each() {
+            let Some(cut) = cut(tiles, asked.metres, tileset, chunk) else {
+                continue;
+            };
+
+            past_the_set.extend(cut.past_the_set.iter().copied());
+
+            let mesh = loader.mesh(&Shape {
+                grid: cut.grid,
+                corners: &cut.corners,
+                indices: &cut.indices,
+                material,
+                holds: &[],
+                besides: Besides::NOTHING,
+            })?;
+
+            chunks.insert(chunk, mesh);
+        }
+
+        Ok(Brought::Chunks {
+            chunks,
+            past_the_set,
+            parcel: loader.parcel()?,
+        })
+    }
+
+    fn brings(&self, need: &Need, loader: Loader) -> Result<Brought> {
+        let brought = match need {
+            Need::Look(look) => self.look(look, loader),
+
+            Need::Chunks {
+                asked,
+                tiles,
+                window,
+                ..
+            } => self.chunks(asked, tiles, *window, loader),
+        };
+
+        brought.map_err(|source| Error::Render { source })
+    }
+}
+
+impl Need {
+    fn file(&self) -> &str {
+        match self {
+            Self::Look(look) => &look.dress.picture,
+            Self::Chunks { asked, .. } => &asked.tileset,
+        }
+    }
+}
+
+impl Held {
+    fn goes(self, world: &mut World) {
+        world.let_go(self.parcel);
+    }
+}
+
+impl Tiled {
+    fn of(asked: &Tilemap) -> Self {
+        let tiles = Tiles::of(asked)
+            .inspect_err(|error| {
+                tracing::error!(
+                    error = error as &dyn std::error::Error,
+                    tileset = asked.tileset,
+                    "the tiles of a tilemap make no sense, so it is left out"
+                );
+            })
+            .ok()
+            .map(Arc::new);
+
+        Self {
+            asked: asked.clone(),
+            tiles,
+            held: None,
+            coming: false,
+        }
+    }
+
+    fn window(&self, standing: &Standing, seen: Option<&Seen>, beyond: f64) -> Chunks {
+        let Some(tiles) = &self.tiles else {
+            return Chunks::default();
+        };
+
+        seen.map_or_else(
+            || Chunks::all_of(tiles),
+            |seen| Chunks::seen_in(tiles, self.asked.metres, standing, &seen.grown_by(beyond)),
+        )
+    }
+
+    fn goes(self, world: &mut World) {
+        if let Some(held) = self.held {
+            held.goes(world);
+        }
+    }
+}
+
+impl Sprites {
+    pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
+        let (eye, written_again) = watcher.eye();
+
+        Self {
+            dresser: Arc::new(Dresser {
+                library: Library::in_folder(library).while_it_is(wanted),
+                roots,
+                eye,
+                kept: Mutex::default(),
+            }),
+            looks: BTreeMap::new(),
+            tilemaps: BTreeMap::new(),
+            coming: Vec::new(),
+            seen: None,
+            missing: BTreeSet::new(),
+            written_again,
+        }
+    }
+
+    pub const fn sees(&mut self, seen: Option<Seen>) {
+        self.seen = seen;
+    }
+
+    pub const fn missing(&self) -> &BTreeSet<String> {
+        &self.missing
+    }
+
+    pub fn is_bringing(&self) -> Option<&str> {
+        self.coming.first().map(|coming| coming.need.file())
+    }
+
+    pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
+        self.follows_what_was_written_again(world);
+
+        let finished: Vec<Coming> = self
+            .coming
+            .extract_if(.., |coming| coming.thread.is_finished())
+            .collect();
+
+        for coming in finished {
+            self.arrived(coming, world);
+        }
+
+        self.follows_the_sprites(entities, world);
+        self.follows_the_tilemaps(entities, world);
+    }
+
+    pub fn follow_until_all_is_here(&mut self, entities: &mut Entities, world: &mut World) {
+        self.follow(entities, world);
+
+        while !self.coming.is_empty() {
+            let coming = self.coming.remove(0);
+
+            self.arrived(coming, world);
+            self.follow(entities, world);
+        }
+    }
+
+    fn follows_what_was_written_again(&mut self, world: &mut World) {
+        while let Ok(file) = self.written_again.try_recv() {
+            tracing::info!(file, "a picture of a sprite or a tilemap was written again");
+
+            self.dresser.forgets(&file);
+            self.missing.remove(&file);
+
+            for (_, worn) in self.looks.extract_if(.., |look, _| look.dress.wears(&file)) {
+                world.let_go(worn.parcel);
+            }
+
+            for tiled in self.tilemaps.values_mut() {
+                if Dress::of_a_tilemap(&tiled.asked).wears(&file)
+                    && let Some(held) = tiled.held.take()
+                {
+                    held.goes(world);
+                }
+            }
+        }
+    }
+
+    fn follows_the_sprites(&mut self, entities: &mut Entities, world: &mut World) {
+        let mut sprites = entities.query_filtered::<&Sprite, Without<Afar>>();
+
+        let asked: BTreeSet<Look> = sprites.iter(entities).map(Look::of).collect();
+
+        for (_, worn) in self.looks.extract_if(.., |look, _| !asked.contains(look)) {
+            world.let_go(worn.parcel);
+        }
+
+        let coming: BTreeSet<&Look> = self
+            .coming
+            .iter()
+            .filter_map(|coming| match &coming.need {
+                Need::Look(look) => Some(look),
+                Need::Chunks { .. } => None,
+            })
+            .collect();
+        let needed: Vec<Look> = asked
+            .iter()
+            .filter(|look| !self.looks.contains_key(*look) && !coming.contains(look))
+            .cloned()
+            .collect();
+
+        for look in needed {
+            self.sends_for(Need::Look(look), world);
+        }
+    }
+
+    fn follows_the_tilemaps(&mut self, entities: &mut Entities, world: &mut World) {
+        let mut tilemaps =
+            entities.query_filtered::<(Entity, &Tilemap, &Standing), Without<Afar>>();
+
+        let asked: BTreeMap<Entity, (Tilemap, Standing)> = tilemaps
+            .iter(entities)
+            .map(|(entity, tilemap, standing)| (entity, (tilemap.clone(), *standing)))
+            .collect();
+
+        for (_, gone) in self.tilemaps.extract_if(.., |entity, tiled| {
+            asked
+                .get(entity)
+                .is_none_or(|(tilemap, _)| *tilemap != tiled.asked)
+        }) {
+            gone.goes(world);
+        }
+
+        let mut needs = Vec::new();
+
+        for (entity, (tilemap, standing)) in &asked {
+            let tiled = self
+                .tilemaps
+                .entry(*entity)
+                .or_insert_with(|| Tiled::of(tilemap));
+
+            let Some(tiles) = &tiled.tiles else {
+                continue;
+            };
+            let wanted = tiled.window(standing, self.seen.as_ref(), PLACED_BEYOND_THE_EDGES);
+            let is_held = tiled
+                .held
+                .as_ref()
+                .is_some_and(|held| held.window.holds(&wanted));
+
+            if is_held || tiled.coming || wanted.is_empty() {
+                continue;
+            }
+
+            tiled.coming = true;
+            needs.push(Need::Chunks {
+                entity: *entity,
+                asked: tilemap.clone(),
+                tiles: Arc::clone(tiles),
+                window: tiled.window(standing, self.seen.as_ref(), HELD_BEYOND_THE_EDGES),
+            });
+        }
+
+        for need in needs {
+            self.sends_for(need, world);
+        }
+    }
+
+    fn sends_for(&mut self, need: Need, world: &World) {
+        let dresser = Arc::clone(&self.dresser);
+        let loader = world.loader();
+
+        let sent = Builder::new()
+            .name(BRINGS_A_SPRITE.to_owned())
+            .spawn({
+                let need = match &need {
+                    Need::Look(look) => Need::Look(look.clone()),
+
+                    Need::Chunks {
+                        entity,
+                        asked,
+                        tiles,
+                        window,
+                    } => Need::Chunks {
+                        entity: *entity,
+                        asked: asked.clone(),
+                        tiles: Arc::clone(tiles),
+                        window: *window,
+                    },
+                };
+
+                move || SOON.do_it(|| dresser.brings(&need, loader))
+            })
+            .map_err(|source| Error::NoThreadToReadOn { source });
+
+        match sent {
+            Ok(thread) => self.coming.push(Coming { need, thread }),
+            Err(error) => self.leaves_out(&need, &error),
+        }
+    }
+
+    fn leaves_out(&mut self, need: &Need, error: &Error) {
+        tracing::error!(
+            error = error as &dyn std::error::Error,
+            file = need.file(),
+            "a sprite or a tilemap is left out"
+        );
+
+        self.missing.insert(need.file().to_owned());
+
+        if let Need::Chunks { entity, .. } = need
+            && let Some(tiled) = self.tilemaps.get_mut(entity)
+        {
+            tiled.tiles = None;
+            tiled.coming = false;
+        }
+    }
+
+    fn arrived(&mut self, coming: Coming, world: &mut World) {
+        let Coming { need, thread } = coming;
+
+        let brought = thread
+            .join()
+            .unwrap_or_else(|why| panic::resume_unwind(why));
+
+        if let Err(error) = brought.and_then(|brought| self.take_in(&need, brought, world)) {
+            self.leaves_out(&need, &error);
+        }
+    }
+
+    fn take_in(&mut self, need: &Need, brought: Brought, world: &mut World) -> Result<()> {
+        let render = |source| Error::Render { source };
+
+        match (need, brought) {
+            (Need::Look(look), Brought::Look { mesh, parcel }) => {
+                let parcel = world.take_in(parcel).map_err(render)?;
+
+                if let Some(before) = self.looks.insert(look.clone(), Worn { mesh, parcel }) {
+                    world.let_go(before.parcel);
+                }
+            }
+
+            (
+                Need::Chunks {
+                    entity,
+                    asked,
+                    window,
+                    ..
+                },
+                Brought::Chunks {
+                    chunks,
+                    past_the_set,
+                    parcel,
+                },
+            ) => {
+                let Some(tiled) = self
+                    .tilemaps
+                    .get_mut(entity)
+                    .filter(|tiled| tiled.asked == *asked)
+                else {
+                    return Ok(());
+                };
+                let parcel = world.take_in(parcel).map_err(render)?;
+
+                if !past_the_set.is_empty() && tiled.held.is_none() {
+                    tracing::warn!(
+                        tileset = asked.tileset,
+                        tiles = ?past_the_set,
+                        "a tilemap names tiles its tileset does not have; they are left empty"
+                    );
+                }
+
+                tiled.coming = false;
+
+                if let Some(before) = tiled.held.replace(Held {
+                    window: *window,
+                    parcel,
+                    chunks,
+                }) {
+                    before.goes(world);
+                }
+            }
+
+            (Need::Look(_), Brought::Chunks { .. })
+            | (Need::Chunks { .. }, Brought::Look { .. }) => {}
+        }
+
+        Ok(())
+    }
+
+    pub fn sprite_stood(
+        &self,
+        entity: Entity,
+        sprite: &Sprite,
+        standing: &Standing,
+    ) -> Option<Placing> {
+        let worn = self.looks.get(&Look::of(sprite))?;
+        let (at, turned) = sprite_placed(sprite, standing);
+
+        Some(Placing {
+            whose: whose(entity, 0),
+            mesh: worn.mesh,
+            turned,
+            at,
+            pose: None,
+            stillness: Stillness::Moves,
+        })
+    }
+
+    pub fn tilemap_stood(&self, entity: Entity, standing: &Standing) -> Vec<Placing> {
+        let Some(tiled) = self.tilemaps.get(&entity) else {
+            return Vec::new();
+        };
+        let Some(held) = &tiled.held else {
+            return Vec::new();
+        };
+
+        let seen = tiled
+            .window(standing, self.seen.as_ref(), PLACED_BEYOND_THE_EDGES)
+            .each()
+            .filter(|chunk| held.window.has(*chunk));
+        let wide = tiled
+            .tiles
+            .as_ref()
+            .map_or(0, |tiles| tiled::chunks_of(tiles)[0]);
+
+        seen.filter_map(|chunk| {
+            let mesh = *held.chunks.get(&chunk)?;
+            let [across, down] = chunk;
+
+            Some(Placing {
+                whose: whose(entity, down * wide + across),
+                mesh,
+                turned: standing.turned,
+                at: layered(
+                    standing.point(chunk_at(tiled.asked.metres, chunk)),
+                    tiled.asked.layer,
+                ),
+                pose: None,
+                stillness: Stillness::Moves,
+            })
+        })
+        .collect()
+    }
+
+    pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {
+        if let Some(sprite) = entities.get::<Sprite>(entity) {
+            return Some(reach_of_a_sprite(sprite));
+        }
+
+        let tiled = self.tilemaps.get(&entity)?;
+        let tiles = tiled.tiles.as_ref()?;
+        let metres = tiled.asked.metres;
+
+        Some([
+            Vec3::new(0.0, -(tiles.high() as f32) * metres, 0.0),
+            Vec3::new(tiles.wide() as f32 * metres, 0.0, 0.0),
+        ])
+    }
+}

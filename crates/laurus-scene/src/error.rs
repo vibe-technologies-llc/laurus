@@ -67,6 +67,14 @@ pub enum Error {
     TooMany { most: usize },
     #[error("{inner} inside {outer} has an id too long to be one")]
     TooLong { outer: String, inner: String },
+    #[error("{word} in row {row} of a tilemap, column {column}, is no tile: a number or a dot is")]
+    NotATile {
+        row: usize,
+        column: usize,
+        word: String,
+    },
+    #[error("a tilemap holds more than {most} tiles")]
+    TooManyTiles { most: usize },
     #[error("two parts are called {part}")]
     RegisteredTwice { part: &'static str },
 }

@@ -11,7 +11,7 @@ paths:
 ## The authored file
 
 A scene is TOML a person writes and a diff can read (`laurus-scene`, `scene.rs`). It opens with
-`laurus = "scene"` and `version`; a `[sky]`, `[clouds]`, a `[fog]` and a `[wind]` are parts of the scene as a whole; the
+`laurus = "scene"` and `version`; a `[sky]`, `[clouds]`, a `[fog]`, a `[wind]` and a `[flat]` are parts of the scene as a whole; the
 rest is `[entities.<id>]`, each a `name`, a `parent` and a line for every part it has:
 
 ```toml
@@ -79,6 +79,10 @@ spot = { inner = 20.0, outer = 45.0 }
   coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
   Views are listed by `rank`, and the first is where a scene is opened.
+- **`[flat]` makes a scene 2D**: every view looks straight down −Z, showing `high` metres from bottom to top, and
+  `sprite` and `tilemap` are pictures standing in it, the grid of a tilemap written as text, a row a line
+  (`a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same_text`). What they are and how they are
+  drawn is `2d.md`.
 
 ## Headless scenarios
 
@@ -480,7 +484,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   (Crytek's, in `Sponza/`), each a `lantern.toml` placed there, and `valley`, a lake among hills grown over (in `valley/`:
   hills and plants made by `laurus hills` and `laurus plant`, pictures of ground from Poly Haven), and `valley-night`,
   the same under a moon, whose views say `white = 4100.0`, since an eye there has got used to that light.
-  `scenes/sounds/` is synthesised, so it is committed and is nobody's.
+  `scenes/sounds/` is synthesised, so it is committed and is nobody's. `yard` is a flat scene of sprites and tilemaps
+  whose pictures were drawn by a program, nobody's too (`2d.md`).
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled
   (`is_ready_for_worlds`), and what was wrong with the

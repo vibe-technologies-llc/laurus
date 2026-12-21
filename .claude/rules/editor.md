@@ -288,6 +288,8 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   seen nearly from its edge turns by the length of the drag, since the plane it lies in cannot be met.
   A plane seen from its edge is left out, neither drawn nor gripped: its outline would be a spike across the view
   (`a_plane_seen_from_its_edge_is_neither_drawn_nor_gripped`).
+- **A flat scene is looked at straight on**, panned and zoomed and never flown or orbited, with handles held to its
+  plane and a picture placed as a sprite (*In the editor* in `2d.md`).
 - **What is chosen is outlined with all that hangs from it** (`PointedOut`), each by its own line; while a game
   plays nothing is. What is drawn over the world says how far ahead it stands by the rectangle it is cut to
   (`stands_in_the_world`), which is what tells its piece from the rest of a panel, and is dim behind a wall. The

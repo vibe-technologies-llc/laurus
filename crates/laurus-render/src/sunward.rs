@@ -9,6 +9,7 @@ pub(crate) const TEXELS_ACROSS_A_CASCADE: u32 = 2048;
 const REACH_OF_EACH_CASCADE: [f32; CASCADES] = [6.0, 24.0, 96.0, 384.0];
 const SHARE_OF_A_CASCADE_FADED: f32 = 0.1;
 const METRES_A_SHADOW_IS_CAST_FROM: f32 = 1000.0;
+const METRES_CAST_BEFORE_A_PLANE: f32 = 3.0;
 pub(crate) const MAP: Size = Size {
     width: TEXELS_ACROSS_A_CASCADE,
     height: TEXELS_ACROSS_A_CASCADE,
@@ -109,14 +110,23 @@ impl Cascaded {
     }
 }
 
-fn cascaded(eye: DVec3, forward: Vec3, tangents: Vec2, toward: Vec3) -> [Cascaded; CASCADES] {
+fn begun_at(plane: f32) -> f32 {
+    (plane - METRES_CAST_BEFORE_A_PLANE).max(0.0)
+}
+
+fn cascaded(
+    eye: DVec3,
+    (forward, tangents, plane): (Vec3, Vec2, f32),
+    toward: Vec3,
+) -> [Cascaded; CASCADES] {
     let axes = Axes::toward(toward);
+    let begun = begun_at(plane);
 
     std::array::from_fn(|index| {
         let near = index
             .checked_sub(1)
             .map_or(NEAREST, |before| REACH_OF_EACH_CASCADE[before]);
-        let sphere = Sphere::about(near, REACH_OF_EACH_CASCADE[index], tangents);
+        let sphere = Sphere::about(begun + near, begun + REACH_OF_EACH_CASCADE[index], tangents);
 
         Cascaded::of(sphere, eye, forward, axes)
     })
@@ -126,10 +136,11 @@ impl Sunward {
     pub(crate) fn from(
         frame: &shaders::Frame,
         eye: DVec3,
-        (forward, tangents): (Vec3, Vec2),
+        seen: (Vec3, Vec2, f32),
         toward: Vec3,
     ) -> Self {
-        let cascades = cascaded(eye, forward, tangents, toward);
+        let cascades = cascaded(eye, seen, toward);
+        let begun = begun_at(seen.2);
 
         Self {
             frames: cascades.map(|cascade| {
@@ -147,7 +158,10 @@ impl Sunward {
                 .zip(REACH_OF_EACH_CASCADE)
                 .flat_map(|(cascade, reach)| {
                     cascade
-                        .written(reach, reach * (1.0 - SHARE_OF_A_CASCADE_FADED))
+                        .written(
+                            begun + reach,
+                            begun + reach * (1.0 - SHARE_OF_A_CASCADE_FADED),
+                        )
                         .bytes()
                 })
                 .collect(),
@@ -203,7 +217,7 @@ mod tests {
         ] {
             let eye = DVec3::new(12_340.0, 2.0, -8_760.0);
             let [before, after] =
-                [eye, eye + step].map(|eye| cascaded(eye, forward, WIDE, LOW_SUN));
+                [eye, eye + step].map(|eye| cascaded(eye, (forward, WIDE, 0.0), LOW_SUN));
 
             for index in 0..CASCADES {
                 let moved = texel_of(&after[index], eye + step, place)
@@ -219,11 +233,39 @@ mod tests {
     }
 
     #[test]
+    fn a_flat_view_casts_from_cascades_about_its_plane() {
+        let eye = DVec3::new(3.0, 2.0, 1000.0);
+        let plane = 1000.0;
+        let tangents = Vec2::new(0.009, 0.005);
+
+        let cascades = cascaded(eye, (Vec3::NEG_Z, tangents, plane), LOW_SUN);
+
+        for corner in [[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
+            for depth in [-1.0, 0.0, 2.0] {
+                let aside = tangents * Vec2::from(corner) * plane;
+                let place =
+                    eye + DVec3::new(f64::from(aside.x), f64::from(aside.y), -1000.0 + depth);
+
+                let texel = texel_of(&cascades[0], eye, place);
+
+                assert!(
+                    texel.x > 0.0
+                        && texel.y > 0.0
+                        && texel.x < TEXELS_ACROSS_A_CASCADE as f32
+                        && texel.y < TEXELS_ACROSS_A_CASCADE as f32
+                        && (0.0..=1.0).contains(&texel.z),
+                    "{corner:?} {depth} at {texel}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn what_is_nearer_the_sun_is_nearer_in_the_cascade_and_the_slice_lies_within_it() {
         let eye = DVec3::new(-40.0, 3.0, 25.0);
         let forward = Vec3::NEG_Z;
 
-        let cascades = cascaded(eye, forward, WIDE, LOW_SUN);
+        let cascades = cascaded(eye, (forward, WIDE, 0.0), LOW_SUN);
         let toward = LOW_SUN.normalize();
 
         for (cascade, reach) in cascades.iter().zip(REACH_OF_EACH_CASCADE) {

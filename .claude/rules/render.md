@@ -37,6 +37,8 @@ guard, so what it learnt of clustered lights and probes is read before those are
   texels, materials and shapes and gives each a number; a scene is `Placings` of meshes, lamps and
   a sky, borrowed for one frame, and an `Eye` is what one view remembers between frames. The
   renderer never learns where any of it came from.
+- **A `View` may be flat** (`Flat`), for a scene seen straight on: `View::drawn` is the eye every pass is given, stood
+  far back with a narrow field, and the haze and the sun's cascades leave out the air it stands back over (`2d.md`).
 - **What is loaded comes and goes in parcels.** A `Loader` made by a world fills a `Parcel` on any
   thread; `take_in`, `redress` and `let_go` are the world's, between two frames
   (`a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen`). A mesh's number is

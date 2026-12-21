@@ -208,7 +208,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             }
 
             ui.menu_button((Icon::Add.atom(), "Add part"), |ui| {
-                let of_the_whole = ["sky", "clouds", "fog", "wind"];
+                let of_the_whole = ["sky", "clouds", "fog", "wind", "flat"];
 
                 look::long_menu(ui, |ui| {
                     for part in document.registry().parts() {

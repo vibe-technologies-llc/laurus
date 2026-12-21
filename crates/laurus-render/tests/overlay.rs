@@ -135,6 +135,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             vertical_field: 1.0,
             exposure: Exposure::Held { stops: -9.0 },
             white: None,
+            flat: None,
         },
         effort: Effort::REFERENCE,
         size: WORLD_IN.size,

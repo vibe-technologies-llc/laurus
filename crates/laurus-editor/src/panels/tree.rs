@@ -49,11 +49,13 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const KNOWN: [(&str, Icon); 13] = [
+    const KNOWN: [(&str, Icon); 15] = [
         ("view", Icon::Camera),
         ("lamp", Icon::Lamp),
         ("walker", Icon::Person),
         ("terrain", Icon::Terrain),
+        ("tilemap", Icon::Terrain),
+        ("sprite", Icon::Picture),
         ("water", Icon::Water),
         ("button", Icon::Button),
         ("words", Icon::Words),

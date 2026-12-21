@@ -18,6 +18,7 @@ mod registry;
 mod rewritten;
 mod scene;
 mod standing;
+mod tiles;
 mod value;
 
 pub use bevy_ecs as ecs;
@@ -34,8 +35,8 @@ pub use crate::{
     moment::{Moment, Remembered},
     part::{Part, Wrong, refusal},
     parts::{
-        Clouds, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Static, Strewn, Terrain,
-        View, Water, Wind,
+        Clouds, Flat, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Sprite, Static,
+        Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},
@@ -43,5 +44,6 @@ pub use crate::{
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
+    tiles::{MOST_TILES, Tiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
 };

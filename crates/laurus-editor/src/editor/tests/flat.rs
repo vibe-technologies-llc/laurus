@@ -1,0 +1,82 @@
+use std::fs;
+
+use glam::{DVec3, Vec3};
+use laurus_platform::{Event, Scroll};
+use laurus_render::Flat;
+use laurus_scene::Sprite;
+
+use super::{Driven, id, moved};
+use crate::files::{Found, Kind};
+
+const FRAMES_THE_WHEEL_TAKES: usize = 30;
+
+const FLAT: &str = "laurus = \"scene\"
+version = 1
+
+[flat]
+high = 6.0
+
+[entities.lamp]
+place.at = [1.0, 1.0, 0.5]
+lamp = {}
+
+[entities.view]
+place.at = [0.0, 0.0, 0.0]
+view = {}
+";
+
+#[test]
+fn a_flat_scene_is_seen_straight_on_and_zoomed_about_the_pointer() {
+    let Some(mut driven) = Driven::with("flat-zoomed", |folder| {
+        fs::write(folder.join("scene.toml"), FLAT).expect("a scene");
+    }) else {
+        return;
+    };
+
+    let seen = driven.view;
+    let marked = DVec3::new(1.5, 1.0, 0.0);
+    let pointer = driven.shown(marked);
+
+    driven.frame(&[moved(pointer)]);
+    driven.frame(&[Event::Scrolled(Scroll {
+        notches_down: -3.0,
+        ..Scroll::default()
+    })]);
+
+    for _ in 0..FRAMES_THE_WHEEL_TAKES {
+        driven.frame(&[]);
+    }
+
+    let zoomed = driven.view.flat.expect("still flat");
+
+    assert_eq!(seen.toward, Vec3::NEG_Z);
+    assert_eq!(seen.flat, Some(Flat { high: 6.0 }));
+    assert!(zoomed.high < 5.0, "{zoomed:?}");
+    assert!(driven.shown(marked).distance(pointer) < 1.0);
+}
+
+#[test]
+fn a_picture_placed_in_a_flat_scene_is_a_sprite_standing_in_its_plane() {
+    let Some(mut driven) = Driven::with("flat-placed", |folder| {
+        fs::write(folder.join("scene.toml"), FLAT).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.editor.panels.viewport.places_in_the_middle(Found {
+        kind: Kind::Picture,
+        file: "crate.png".to_owned(),
+    });
+    driven.found = Some(None);
+    driven.frame(&[]);
+
+    let placed = &driven.document().scene().entities[&id("crate")];
+    let [x, y, z] = driven.place("crate").at;
+
+    assert_eq!(
+        placed.part::<Sprite>().map(|sprite| sprite.picture),
+        Some("crate.png".to_owned())
+    );
+    assert!(x.abs() < 0.05 && y.abs() < 0.05, "{x} {y}");
+    assert_eq!(z, 0.0);
+}

@@ -556,12 +556,15 @@ impl Eye {
     pub(crate) fn readied(&mut self, world: &World, shot: &Shot<'_>) -> Result<Readied> {
         let Shot {
             ref scene,
-            ref view,
+            view,
             effort,
             size: shown,
             since_the_last,
             reveals,
         } = *shot;
+        let plane = view.metres_to_the_plane();
+        let drawn = view.drawn();
+        let view = &drawn;
 
         let size = effort.traced.of(shown);
 
@@ -708,6 +711,7 @@ impl Eye {
             haze_thinning: lost.haze_thins,
             haze_gives_back: lost.haze_gives_back,
             forwardness_of_the_haze: lost.forwardness,
+            metres_unhazed: plane,
             toward_the_moon: moon.map_or(Vec3::Y, |moon| moon.toward).to_array(),
             cosine_of_the_moon: moon.map_or(NEVER_REACHED, |moon| moon.cosine),
             toward_what_lights_the_moon: moon
@@ -741,7 +745,7 @@ impl Eye {
                     Sunward::from(
                         &frame,
                         view.position,
-                        (basis.forward, basis.tangents),
+                        (basis.forward, basis.tangents, plane),
                         heavens.toward(),
                     )
                 }),
@@ -833,6 +837,7 @@ mod tests {
                 vertical_field: 1.0,
                 exposure: Exposure::Held { stops: 0.0 },
                 white: None,
+                flat: None,
             },
             SIZE,
         )

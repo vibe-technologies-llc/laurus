@@ -12,6 +12,7 @@ use crate::{
     project::{Project, Windowed},
     registry::Registry,
     scene::{Parts, Scene},
+    tiles::{MOST_TILES, Tiles},
 };
 
 const VALLEY: &str = include_str!("../../../scenes/valley.toml");
@@ -148,6 +149,7 @@ gone = true
 parent = "south/right/hook"
 region = { reach = 10 }
 "#;
+const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
 const BETWEEN_FILES: &str = "=====\n";
 const FILES: [&str; 2] = ["lantern", "gate"];
 const MOST_UNFOLDED: usize = 1000;
@@ -273,6 +275,26 @@ fn a_scene_of_any_text_is_read_and_written_as_the_same_or_refused() {
             assert!(is_sound(scene, &registry) && is_sound(&lived, &registry));
             assert_eq!(said(&again), said(scene));
             assert_eq!(said(&of_the_lived), said(&lived));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text(
+        [A_GRID],
+        [".", " ", "\n", "\r\n", "0", "-1", "99999999999"].map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = Tiles::read(text);
+
+        if let Ok(tiles) = &read {
+            let again = Tiles::read(&tiles.written()).expect("a grid");
+
+            assert_eq!(&again, tiles);
+            assert!(tiles.wide() * tiles.high() <= MOST_TILES);
         }
 
         Verdict::of(&read)

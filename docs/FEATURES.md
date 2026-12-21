@@ -10,7 +10,7 @@ and holds what comes next.
   which means opening one and building no structures there; shadows of lamps; many lights at a cost that follows those
   that matter to a pixel, in place of the nearest few hundred; light that bounces, by probes or the screen, and
   something that keeps the sky out of a room; reflections beyond the sky's; light from what glows; what is seen through
-  glass and water; shafts in fog and murk of its own colour; and 2D. To decide: how much of hans's rules for clustered
+  glass and water; and shafts in fog and murk of its own colour. To decide: how much of hans's rules for clustered
   lights and probes is taken over. Hans was not on the machine the shadows were built on, so what it learnt of shadow
   maps is still to be held against them.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
@@ -362,7 +362,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [L] **A 2D mode**: sprites, tilemaps and flat shapes, a camera that looks straight on, physics in a plane, and an
-  editor view and tools for them. Lit by the path tracer, with sprites that carry normals and glow, casting real
-  shadows and light that bounces, or by rasterized lighting where the project chooses it, as in 3D.
+- [L] **A 2D mode, further.** A flat scene with sprites and tilemaps, seen straight on, lit both ways and placed and
+  moved in the editor's plane is built (`2d.md`). Left: physics in a plane, bodies and the walk held to it; painting
+  tiles in the editor from a palette of the set; flat shapes; sprites played from sheets of frames; fog, murk and
+  clouds measured from the plane rather than from the far eye; sprites followed by their ticks as models are, not
+  looked at every frame; pixel art read nearest and not filtered, with mip levels that keep a tile from bleeding into
+  its neighbour; a placed sprite sized by its picture's own proportions; and a view that keeps a height of its own.
 

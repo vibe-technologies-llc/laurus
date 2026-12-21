@@ -77,6 +77,7 @@ public struct Frame
     public float hazeThinning;
     public float hazeGivesBack;
     public float forwardnessOfTheHaze;
+    public float metresUnhazed;
     public float3 towardTheMoon;
     public float cosineOfTheMoon;
     public float3 towardWhatLightsTheMoon;

@@ -51,7 +51,9 @@ impl Ray {
 
 impl Camera {
     pub fn of(view: &View, shown_in: Rect) -> Self {
+        let view = view.drawn();
         let toward = view.toward.normalize_or(Vec3::NEG_Z);
+
         let right = toward.cross(view.up).normalize_or(Vec3::X);
 
         Self {
@@ -149,6 +151,12 @@ impl Camera {
         self.seen_from_here(point).z.max(NEAREST) / self.pixels_a_slope()
     }
 
+    pub fn high_to_see(&self, radius: f32) -> f32 {
+        let narrower = (self.shown_in.width() / self.shown_in.height().max(1.0)).min(1.0);
+
+        2.0 * radius * ROOM_AROUND_WHAT_IS_FRAMED / narrower.max(1e-3)
+    }
+
     pub fn stands_back_to_see(&self, centre: DVec3, radius: f32) -> DVec3 {
         let narrower = (self.shown_in.width() / self.shown_in.height().max(1.0)).min(1.0);
         let slope = self.half_height * narrower;
@@ -176,6 +184,7 @@ mod tests {
                 vertical_field: 1.0,
                 exposure: Exposure::Metered { brighter: 0.0 },
                 white: None,
+                flat: None,
             },
             Rect::from_min_max(pos2(100.0, 50.0), pos2(900.0, 650.0)),
         )

@@ -24,11 +24,17 @@ const LOWEST_STOP_METERED: f32 = -5.0;
 const LOWEST_STOP_METERED_OF_A_NIGHT: f32 = -11.0;
 const SUN_AT_WHICH_IT_IS_NIGHT: f32 = -16.0;
 const NITS_AT_WHITE_FOR_NO_STOPS: f32 = 1.2;
+pub const METRES_A_FLAT_EYE_STANDS_BACK: f64 = 1000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Exposure {
     Held { stops: f32 },
     Metered { brighter: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flat {
+    pub high: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +45,7 @@ pub struct View {
     pub vertical_field: f32,
     pub exposure: Exposure,
     pub white: Option<f32>,
+    pub flat: Option<Flat>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,6 +62,27 @@ pub struct Aside {
 }
 
 impl View {
+    #[must_use]
+    pub fn drawn(&self) -> Self {
+        let Some(flat) = self.flat else {
+            return *self;
+        };
+        let ahead = self.toward.normalize_or(Vec3::NEG_Z).as_dvec3();
+        let half = f64::from(flat.high) * 0.5;
+
+        Self {
+            position: self.position - ahead * METRES_A_FLAT_EYE_STANDS_BACK,
+            vertical_field: (2.0 * (half / METRES_A_FLAT_EYE_STANDS_BACK).atan()) as f32,
+            flat: None,
+            ..*self
+        }
+    }
+
+    pub(crate) fn metres_to_the_plane(&self) -> f32 {
+        self.flat
+            .map_or(0.0, |_| METRES_A_FLAT_EYE_STANDS_BACK as f32)
+    }
+
     fn axes(&self) -> [Vec3; 3] {
         let ahead = self.toward.normalize_or(Vec3::NEG_Z);
         let right = ahead.cross(self.up).normalize_or(Vec3::X);
@@ -63,8 +91,10 @@ impl View {
     }
 
     pub fn aside(&self, place: DVec3) -> Aside {
-        let between = (place - self.position).as_vec3();
-        let [right, up, ahead] = self.axes().map(|axis| between.dot(axis));
+        let drawn = self.drawn();
+        let between = (place - drawn.position).as_vec3();
+
+        let [right, up, ahead] = drawn.axes().map(|axis| between.dot(axis));
 
         Aside {
             toward: [right, -up],
@@ -74,8 +104,9 @@ impl View {
     }
 
     pub fn on_screen(&self, place: DVec3, size: Size) -> Option<OnScreen> {
-        let [right, up, ahead] = self.axes();
-        let between = (place - self.position).as_vec3();
+        let drawn = self.drawn();
+        let [right, up, ahead] = drawn.axes();
+        let between = (place - drawn.position).as_vec3();
 
         let metres_ahead = between.dot(ahead);
 
@@ -84,7 +115,7 @@ impl View {
         }
 
         let [wide, high] = [size.width, size.height].map(|side| side as f32);
-        let slope = high * 0.5 / ((self.vertical_field * 0.5).tan() * metres_ahead);
+        let slope = high * 0.5 / ((drawn.vertical_field * 0.5).tan() * metres_ahead);
 
         Some(OnScreen {
             at: [
@@ -281,5 +312,52 @@ impl Exposure {
 
     pub(crate) fn while_tracing(self, sky: &Sky) -> f32 {
         1.0 / (NITS_AT_WHITE_FOR_NO_STOPS * self.stops_under(sky).exp2())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::{DVec3, Vec3};
+    use laurus_platform::Size;
+
+    use super::{Exposure, Flat, View};
+
+    #[test]
+    fn a_flat_view_shows_as_many_metres_as_it_says_whatever_stands_a_little_before_or_behind() {
+        let view = View {
+            position: DVec3::new(4.0, 2.0, 0.0),
+            toward: Vec3::NEG_Z,
+            up: Vec3::Y,
+            vertical_field: 1.0,
+            exposure: Exposure::Metered { brighter: 0.0 },
+            white: None,
+            flat: Some(Flat { high: 8.0 }),
+        };
+        let size = Size {
+            width: 1600,
+            height: 900,
+        };
+
+        let at = |place: DVec3| view.on_screen(place, size).expect("on the screen").at;
+
+        let top = at(DVec3::new(4.0, 6.0, 0.0));
+        let corner = at(DVec3::new(4.0 - 8.0 * 16.0 / 9.0 * 0.5, -2.0, 0.0));
+        let behind = at(DVec3::new(0.0, 0.0, -0.5));
+        let on_the_plane = at(DVec3::new(0.0, 0.0, 0.0));
+
+        assert!(
+            (top[0] - 800.0).abs() < 1e-2 && top[1].abs() < 1e-2,
+            "{top:?}"
+        );
+        assert!(
+            corner[0].abs() < 1e-2 && (corner[1] - 900.0).abs() < 1e-2,
+            "{corner:?}"
+        );
+        assert!(
+            (behind[0] - on_the_plane[0]).abs() < 0.5 && (behind[1] - on_the_plane[1]).abs() < 0.5,
+            "{behind:?} {on_the_plane:?}"
+        );
+        assert_eq!(view.drawn().drawn(), view.drawn());
+        assert!(view.drawn().position.z > 999.0);
     }
 }

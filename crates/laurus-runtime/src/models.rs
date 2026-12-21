@@ -470,6 +470,7 @@ fn views_of(model: &Model) -> Vec<Named> {
                 vertical_field: view.vertical_field,
                 exposure: METERED,
                 white: None,
+                flat: None,
             },
         })
         .collect()

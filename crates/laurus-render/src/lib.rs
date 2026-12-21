@@ -69,7 +69,8 @@ pub use crate::{
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,
     scene::{
-        Aside, Cone, Exposure, Fog, Lamp, Moon, OnScreen, Placing, Pose, Scene, Sky, Stars, View,
+        Aside, Cone, Exposure, Flat, Fog, Lamp, METRES_A_FLAT_EYE_STANDS_BACK, Moon, OnScreen,
+        Placing, Pose, Scene, Sky, Stars, View,
     },
     sight::{Seeable, Sight},
     stillness::Stillness,

@@ -78,6 +78,7 @@ const PROJECTS: &[&str] = &[
     "a_project_of_any_text_makes_its_game_or_is_refused",
 ];
 const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
+const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const PREFERENCES: &[&str] =
     &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SAVES: &[&str] = &["a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused"];
@@ -288,6 +289,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/registry.rs", TriedBy(SCENES)),
     ("laurus-scene/src/rewritten.rs", TriedBy(SCENES)),
     ("laurus-scene/src/scene.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/tiles.rs", TriedBy(TILES)),
     ("laurus-scene/src/value.rs", TriedBy(SCENES)),
     ("laurus-script/src/script.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/tongue.rs", TriedBy(SCRIPTS)),

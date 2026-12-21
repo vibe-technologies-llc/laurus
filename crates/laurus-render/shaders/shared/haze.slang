@@ -135,8 +135,10 @@ float3 sliced(Texture2D<float4> table, float2 at, float slice)
         slice - lower);
 }
 
-public Hazed hazedBefore(float3 along, float far)
+public Hazed hazedBefore(float3 along, float metresAway)
 {
+    float far = max(metresAway - frame.metresUnhazed, 0.0);
+
     if (far < NOT_WORTH_ASKING)
     {
         return Hazed.notAtAll();

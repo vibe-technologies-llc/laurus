@@ -5,6 +5,8 @@ const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
 const TIMES: Kind = Kind::number(0.0, 1e12, "×");
 const STOPS: Kind = Kind::number(-64.0, 64.0, "stops");
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
+const LAYERS: Kind = Kind::number(-1000.0, 1000.0, "");
+const NITS: Kind = Kind::number(0.0, 1e9, "nt");
 const BOX: &str = "box";
 const BALL: &str = "ball";
 
@@ -180,5 +182,42 @@ crate::part! {
 impl Murk {
     pub fn is_a_ball(&self) -> bool {
         self.shape == BALL
+    }
+}
+
+crate::part! {
+    "flat" => Flat {
+        high: f32 = 10.0, Kind::number(0.01, 1e5, "m");
+    }
+}
+
+crate::part! {
+    "sprite" => Sprite {
+        picture: String = String::new(), Kind::Text;
+        normals: String = String::new(), Kind::Text;
+        glow: String = String::new(), Kind::Text;
+        nits: f32 = 0.0, NITS;
+        wide: f32 = 1.0, Kind::number(1e-3, 1e5, "m");
+        high: f32 = 1.0, Kind::number(1e-3, 1e5, "m");
+        pivot_across: f32 = 0.5, SHARE;
+        pivot_up: f32 = 0.5, SHARE;
+        flips_across: bool = false, Kind::Flag;
+        flips_up: bool = false, Kind::Flag;
+        tint: [f32; 3] = [1.0; 3], Kind::Colour;
+        layer: i32 = 0, LAYERS;
+    }
+}
+
+crate::part! {
+    "tilemap" => Tilemap {
+        tileset: String = String::new(), Kind::Text;
+        normals: String = String::new(), Kind::Text;
+        glow: String = String::new(), Kind::Text;
+        nits: f32 = 0.0, NITS;
+        pixels: u32 = 16, Kind::number(1.0, 4096.0, "px");
+        metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m");
+        tiles: String = String::new(), Kind::Text;
+        tint: [f32; 3] = [1.0; 3], Kind::Colour;
+        layer: i32 = 0, LAYERS;
     }
 }

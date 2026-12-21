@@ -10,7 +10,7 @@ use glam::DVec3;
 use laurus_color::ImageDescription;
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes};
-use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
+use laurus_scene::{Flat, Id, Model, Parts, Place, Registry, Sprite, Value, Written};
 use tracing::Level;
 
 use crate::{
@@ -831,7 +831,12 @@ impl Bench {
     }
 
     fn puts(&mut self, found: &Found, lies: &Lies) {
-        if found.kind == Kind::Picture {
+        let is_flat = self
+            .document
+            .as_ref()
+            .is_some_and(|document| document.scene().part::<Flat>().is_some());
+
+        if found.kind == Kind::Picture && !is_flat {
             let Some(document) = &self.document else {
                 return;
             };
@@ -881,7 +886,21 @@ impl Bench {
 
         let placed = match found.kind {
             Kind::Scene => document.place_under(&found.file, &place, under.as_ref()),
-            Kind::Picture => return,
+
+            Kind::Picture => {
+                let on_the_plane = Place {
+                    at: [place.at[0], place.at[1], 0.0],
+                    ..place
+                };
+
+                Ok(document.add(
+                    &called_after(&found.file),
+                    hung(Written::default().with(&on_the_plane).with(&Sprite {
+                        picture: found.file.clone(),
+                        ..Sprite::default()
+                    })),
+                ))
+            }
 
             Kind::Model => Ok(document.add(
                 &called_after(&found.file),

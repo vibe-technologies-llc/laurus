@@ -103,6 +103,7 @@ pub(crate) const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Expo
         vertical_field: 0.1,
         exposure,
         white: None,
+        flat: None,
     }
 }
 

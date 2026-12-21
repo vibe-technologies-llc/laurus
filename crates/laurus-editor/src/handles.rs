@@ -22,6 +22,9 @@ const METRES_A_SNAP: f64 = 0.25;
 const RADIANS_A_SNAP: f32 = TAU / 24.0;
 const SCALE_A_SNAP: f32 = 0.1;
 const SMALLEST: f32 = 0.01;
+const EVERY_AXIS: &[usize] = &[0, 1, 2];
+const ACROSS_THE_PLANE: &[usize] = &[0, 1];
+const OUT_OF_THE_PLANE: &[usize] = &[2];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
@@ -52,6 +55,7 @@ pub enum Change {
 pub struct Handles {
     pub at: DVec3,
     pub axes: Mat3,
+    pub in_a_plane: bool,
 }
 
 fn off_a_line(point: Pos2, [from, to]: [Pos2; 2]) -> f32 {
@@ -102,6 +106,22 @@ impl Change {
 impl Handles {
     fn axis(&self, axis: usize) -> Vec3 {
         self.axes.col(axis)
+    }
+
+    const fn moved_along(&self) -> &'static [usize] {
+        if self.in_a_plane {
+            ACROSS_THE_PLANE
+        } else {
+            EVERY_AXIS
+        }
+    }
+
+    const fn facing(&self) -> &'static [usize] {
+        if self.in_a_plane {
+            OUT_OF_THE_PLANE
+        } else {
+            EVERY_AXIS
+        }
     }
 
     fn length(&self, camera: &Camera) -> f32 {
@@ -163,7 +183,7 @@ impl Handles {
             Tool::Select | Tool::Shape => None,
 
             Tool::Move => {
-                let within = (0..3).find(|axis| {
+                let within = self.facing().iter().copied().find(|axis| {
                     self.plane(camera, *axis).is_some_and(|corners| {
                         let centre = corners
                             .iter()
@@ -179,8 +199,9 @@ impl Handles {
                 }
 
                 nearest(
-                    (0..3)
-                        .filter_map(|axis| {
+                    self.moved_along()
+                        .iter()
+                        .filter_map(|&axis| {
                             let tip = camera.shows(self.tip(camera, axis))?;
 
                             Some((Grip::Along(axis), off_a_line(pointer, [middle, tip])))
@@ -190,8 +211,9 @@ impl Handles {
             }
 
             Tool::Turn => nearest(
-                (0..3)
-                    .flat_map(|axis| {
+                self.facing()
+                    .iter()
+                    .flat_map(|&axis| {
                         self.ring(camera, axis)
                             .into_iter()
                             .map(move |side| (Grip::Around(axis), off_a_line(pointer, side)))
@@ -200,7 +222,7 @@ impl Handles {
             ),
 
             Tool::Scale => (pointer.distance(middle) <= AROUND_THE_MIDDLE
-                || (0..3).any(|axis| {
+                || self.moved_along().iter().any(|&axis| {
                     camera
                         .shows(self.tip(camera, axis))
                         .is_some_and(|tip| off_a_line(pointer, [middle, tip]) <= WITHIN_REACH)
@@ -320,7 +342,7 @@ impl Handles {
             Tool::Select | Tool::Shape => {}
 
             Tool::Move => {
-                for axis in 0..3 {
+                for &axis in self.facing() {
                     let colour = coloured(Grip::Across(axis), axis);
 
                     if let Some(corners) = self.plane(camera, axis) {
@@ -332,7 +354,7 @@ impl Handles {
                     }
                 }
 
-                for axis in 0..3 {
+                for &axis in self.moved_along() {
                     if let Some(tip) = camera.shows(self.tip(camera, axis)) {
                         let colour = coloured(Grip::Along(axis), axis);
 
@@ -343,7 +365,7 @@ impl Handles {
             }
 
             Tool::Turn => {
-                for axis in 0..3 {
+                for &axis in self.facing() {
                     let colour = coloured(Grip::Around(axis), axis);
 
                     for side in self.ring(camera, axis) {
@@ -353,7 +375,7 @@ impl Handles {
             }
 
             Tool::Scale => {
-                for axis in 0..3 {
+                for &axis in self.moved_along() {
                     if let Some(tip) = camera.shows(self.tip(camera, axis)) {
                         let colour = coloured(Grip::Whole, axis);
 
@@ -460,7 +482,7 @@ pub fn paint_the_axes(camera: &Camera, at: Pos2, painter: &Painter) {
 mod tests {
     use egui::{Pos2, Rect, pos2, vec2};
     use glam::{DVec3, Mat3, Vec3};
-    use laurus_render::{Exposure, View};
+    use laurus_render::{Exposure, Flat, View};
     use laurus_scene::Standing;
 
     use super::{Change, Grip, Handles, PLANE_FROM, PLANE_TO, Tool, labels};
@@ -469,6 +491,7 @@ mod tests {
     const HANDLES: Handles = Handles {
         at: DVec3::new(0.5, 1.0, -6.0),
         axes: Mat3::IDENTITY,
+        in_a_plane: false,
     };
 
     fn camera() -> Camera {
@@ -487,6 +510,7 @@ mod tests {
                 vertical_field: 1.0,
                 exposure: Exposure::Metered { brighter: 0.0 },
                 white: None,
+                flat: None,
             },
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
         )
@@ -607,6 +631,7 @@ mod tests {
         let edge_on = Handles {
             axes: Mat3::from_cols(camera.right, camera.up, -camera.toward),
             at: camera.at + (camera.toward * 5.0).as_dvec3(),
+            in_a_plane: false,
         };
         let middle = shown(edge_on.at);
 
@@ -654,5 +679,61 @@ mod tests {
         );
         assert!((scaled.scale() - 2.0).abs() < 1e-5);
         assert!((scaled.at - HANDLES.at - DVec3::Y * 2.0).length() < 1e-5);
+    }
+
+    #[test]
+    fn handles_in_a_plane_move_and_turn_what_they_hold_only_within_it() {
+        let camera = Camera::of(
+            &View {
+                position: DVec3::ZERO,
+                toward: Vec3::NEG_Z,
+                up: Vec3::Y,
+                vertical_field: 1.0,
+                exposure: Exposure::Metered { brighter: 0.0 },
+                white: None,
+                flat: Some(Flat { high: 6.0 }),
+            },
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+        );
+        let flat = Handles {
+            at: DVec3::new(0.5, 1.0, 0.2),
+            axes: Mat3::IDENTITY,
+            in_a_plane: true,
+        };
+
+        let middle = camera.shows(flat.at).expect("a point ahead");
+
+        let grips = (-60..=60)
+            .step_by(4)
+            .flat_map(|x| {
+                (-60..=60)
+                    .step_by(4)
+                    .map(move |y| middle + vec2(x as f32, y as f32))
+            })
+            .flat_map(|at| [Tool::Move, Tool::Turn].map(|tool| flat.grip_at(tool, &camera, at)))
+            .flatten()
+            .collect::<Vec<_>>();
+        let moved = flat.change(
+            Grip::Across(2),
+            &camera,
+            middle,
+            middle + vec2(40.0, -25.0),
+            false,
+        );
+
+        assert!(grips.contains(&Grip::Across(2)));
+        assert!(grips.contains(&Grip::Around(2)));
+        assert!(
+            grips
+                .iter()
+                .all(|grip| matches!(grip, Grip::Along(0 | 1) | Grip::Across(2) | Grip::Around(2))),
+            "{grips:?}"
+        );
+
+        let Some(Change::Moved(by)) = moved else {
+            panic!("it moves");
+        };
+
+        assert!(by.z.abs() < 1e-9 && by.x > 0.0 && by.y > 0.0, "{by}");
     }
 }

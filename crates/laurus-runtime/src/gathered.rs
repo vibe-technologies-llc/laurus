@@ -6,7 +6,7 @@ use std::{
 
 use laurus_asset::{Role, files, links_of};
 use laurus_interface::{Picture, Words};
-use laurus_scene::{Ground, Model, Registry, Scene, Strewn, Terrain};
+use laurus_scene::{Ground, Model, Registry, Scene, Sprite, Strewn, Terrain, Tilemap};
 use laurus_script::{Script, files_used_by, quoted_in};
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     project::Opened,
     roots::Roots,
     sound::Sound,
+    sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     terrains::pictures_of,
 };
 
@@ -136,6 +137,8 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .flat_map(|entity| {
             let ground = entity.part::<Ground>().unwrap_or_default();
             let strewn = entity.part::<Strewn>().unwrap_or_default();
+            let sprite = entity.part::<Sprite>().unwrap_or_default();
+            let tilemap = entity.part::<Tilemap>().unwrap_or_default();
 
             [
                 entity.part::<Terrain>().map(|terrain| terrain.heights),
@@ -153,6 +156,12 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity.part::<Script>().map(|script| script.file),
                 entity.part::<Words>().map(|words| words.font),
                 entity.part::<Picture>().map(|picture| picture.file),
+                Some(sprite.picture),
+                Some(sprite.normals),
+                Some(sprite.glow),
+                Some(tilemap.tileset),
+                Some(tilemap.normals),
+                Some(tilemap.glow),
             ]
         })
         .flatten()
@@ -160,14 +169,29 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .collect()
 }
 
-fn pictures_laid_on_grounds(scene: &Scene) -> BTreeSet<(String, Role)> {
+fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, Role)> {
     scene
         .entities
         .values()
-        .filter_map(|entity| entity.part::<Ground>())
-        .flat_map(|ground| pictures_of(&ground).map(|(file, role)| (file.to_owned(), role)))
+        .flat_map(|entity| {
+            let ground = entity
+                .part::<Ground>()
+                .map(|ground| pictures_of(&ground).map(owned));
+            let sprite = entity
+                .part::<Sprite>()
+                .map(|sprite| pictures_of_a_sprite(&sprite).map(owned));
+            let tilemap = entity
+                .part::<Tilemap>()
+                .map(|tilemap| pictures_of_a_tilemap(&tilemap).map(owned));
+
+            [ground, sprite, tilemap].into_iter().flatten().flatten()
+        })
         .filter(|(file, _)| !file.is_empty())
         .collect()
+}
+
+fn owned((file, role): (&str, Role)) -> (String, Role) {
+    (file.to_owned(), role)
 }
 
 impl Gathering<'_> {
@@ -230,7 +254,7 @@ impl Gathering<'_> {
 
         let roots = self.roots_around(path);
 
-        for (file, role) in pictures_laid_on_grounds(&scene) {
+        for (file, role) in pictures_cooked_for(&scene) {
             if let Some(found) = found_among(&roots, &file) {
                 self.gathered.pictures.entry((found, role)).or_insert(file);
             }

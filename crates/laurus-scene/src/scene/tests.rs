@@ -6,8 +6,9 @@ use crate::{
     error::Error,
     id::{Id, Known},
     part::{Part, Wrong},
-    parts::{Fog, Lamp, Model, Place, Spot, Static, View},
+    parts::{Flat, Fog, Lamp, Model, Place, Spot, Sprite, Static, Tilemap, View},
     registry::Registry,
+    tiles::Tiles,
     value::{Kind, Refused, Value},
 };
 
@@ -415,4 +416,94 @@ fn what_nothing_here_knows_is_written_back_whatever_it_is_called() {
 
     assert!(scene.whole[""].contains_key("how high"));
     assert_eq!(again, scene);
+}
+
+const FLAT: &str = r#"
+    laurus = "scene"
+    version = 1
+
+    [flat]
+    high = 12
+
+    [entities.ground]
+    place = { at = [-8, 4, -0.5] }
+    tilemap = { tileset = "tiles.png", normals = "tiles-normals.png", pixels = 32, metres = 0.5, layer = -1, tiles = """
+0 1 1 2
+. 4 . 5
+"""}
+
+    [entities.lantern]
+    place = { at = [1, 2, 0], roll = 15 }
+    sprite = { picture = "lantern.png", glow = "lantern-glow.png", nits = 40, wide = 0.5, high = 1.5, pivot_up = 0, flips_across = true, tint = [0.9, 0.8, 0.7], layer = 2 }
+"#;
+
+#[test]
+fn a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same_text() {
+    let registry = Registry::default();
+    let scene = Scene::read(FLAT, &registry).expect("a scene");
+    let mut world = World::new();
+
+    world.init_resource::<Known>();
+    scene.spawned(&mut world, &registry).expect("entities");
+
+    let back = Scene::of(&mut world, &registry);
+    let written = back.written(&registry);
+    let again = Scene::read(&written, &registry).expect("a scene");
+
+    let flat: Flat = again.part().expect("flat");
+    let sprite: Sprite = again.entities[&id("lantern")].part().expect("a sprite");
+    let tilemap: Tilemap = again.entities[&id("ground")].part().expect("a tilemap");
+    let tiles = Tiles::of(&tilemap).expect("a grid");
+
+    assert_eq!(again.written(&registry), written);
+    assert_eq!(again, back);
+    assert_eq!(flat.high.to_bits(), 12.0_f32.to_bits());
+    assert_eq!(
+        sprite,
+        Sprite {
+            picture: "lantern.png".to_owned(),
+            glow: "lantern-glow.png".to_owned(),
+            nits: 40.0,
+            wide: 0.5,
+            high: 1.5,
+            pivot_up: 0.0,
+            flips_across: true,
+            tint: [0.9, 0.8, 0.7],
+            layer: 2,
+            ..Sprite::default()
+        }
+    );
+    assert_eq!((tilemap.pixels, tilemap.layer), (32, -1));
+    assert_eq!((tiles.wide(), tiles.high()), (4, 2));
+    assert_eq!([tiles.at(3, 0), tiles.at(2, 1)], [Some(2), None]);
+    assert!(written.contains("0 1 1 2\n. 4 . 5\n"), "{written}");
+}
+
+#[test]
+fn a_sprite_or_a_tilemap_that_says_what_it_cannot_is_refused() {
+    let wrong = |from: &str, to: &str| {
+        assert!(FLAT.contains(from), "{from}");
+
+        Scene::read(&FLAT.replace(from, to), &Registry::default()).err()
+    };
+
+    assert!(matches!(
+        wrong("pivot_up = 0", "pivot_up = 2"),
+        Some(Error::Wrong { part: "sprite", .. })
+    ));
+    assert!(matches!(
+        wrong("pixels = 32", "pixels = 0"),
+        Some(Error::Wrong {
+            part: "tilemap",
+            ..
+        })
+    ));
+    assert!(matches!(
+        wrong("layer = 2", "layer = 2.5"),
+        Some(Error::Wrong { part: "sprite", .. })
+    ));
+    assert!(matches!(
+        wrong("high = 12", "high = 0"),
+        Some(Error::Wrong { part: "flat", .. })
+    ));
 }

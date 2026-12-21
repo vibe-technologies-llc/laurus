@@ -357,7 +357,8 @@ impl Playing {
     }
 
     fn view(&self) -> View {
-        self.stage.watched().unwrap_or_else(|| self.walk.view())
+        self.stage
+            .as_the_scene_sees(self.stage.watched().unwrap_or_else(|| self.walk.view()))
     }
 
     fn is_being_played(&self) -> bool {

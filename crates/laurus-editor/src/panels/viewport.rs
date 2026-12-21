@@ -2,7 +2,7 @@ use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
 
 use egui::{Color32, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, vec2};
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
-use laurus_render::{Aspect, Standing as InTheWorld, View};
+use laurus_render::{Aspect, Flat, Standing as InTheWorld, View};
 use laurus_runtime::{InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
 use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen, Written};
 
@@ -43,6 +43,8 @@ const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
 const IN_THE_WORLD: [&str; 2] = ["place", "label"];
 const THE_SAME_SPOT: f32 = 4.0;
 const NEARER_THAN_A_LABEL: f32 = 0.99;
+const LEAST_HIGH: f32 = 0.05;
+const MOST_HIGH: f32 = 1e5;
 
 fn would_land_in_the_view(load: &Load) -> Option<Would> {
     match load {
@@ -133,6 +135,7 @@ pub struct Viewport {
     marks: Marks,
     all_felt: AllFelt,
     metres_to_the_middle: f32,
+    in_a_plane: bool,
 }
 
 pub struct Sight<'a> {
@@ -158,6 +161,7 @@ impl Default for Viewport {
             all_felt: AllFelt::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
             would_stand: None,
+            in_a_plane: false,
         }
     }
 }
@@ -231,6 +235,20 @@ pub fn around(stage: &Stage, ids: &BTreeSet<Id>) -> Option<(DVec3, f32)> {
         .then(|| ((least + most) * 0.5, ((most - least).length() * 0.5) as f32))
 }
 
+fn in_the_plane_of(view: View, flat: Option<&laurus_scene::Flat>) -> View {
+    match (view.flat, flat) {
+        (Some(_), None) => View { flat: None, ..view },
+        (None, None) => view,
+
+        (held, Some(flat)) => View {
+            toward: Vec3::NEG_Z,
+            up: Vec3::Y,
+            flat: held.or(Some(Flat { high: flat.high })),
+            ..view
+        },
+    }
+}
+
 fn turned(view: &View, right: f32, up: f32) -> Mat3 {
     let toward = view.toward.normalize_or(Vec3::NEG_Z);
     let bearing = toward.x.atan2(-toward.z) + right;
@@ -266,6 +284,18 @@ impl Viewport {
         };
         let camera = Camera::of(view, self.shown_in);
 
+        if view.flat.is_some() {
+            self.stands_at = Some(View {
+                position: DVec3::new(centre.x, centre.y, view.position.z),
+                flat: Some(Flat {
+                    high: camera.high_to_see(radius.max(0.05)),
+                }),
+                ..*view
+            });
+
+            return;
+        }
+
         let position = camera.stands_back_to_see(centre, radius.max(0.05));
 
         self.metres_to_the_middle = (centre - position).length() as f32;
@@ -287,12 +317,23 @@ impl Viewport {
 
             return;
         };
-        let mut view = self.stands_at.unwrap_or(sight.view);
+        let held = self.stands_at.unwrap_or(sight.view);
+
+        let mut view = in_the_plane_of(held, sight.stage.flat().as_ref());
+
+        if view != held {
+            self.stands_at = Some(view);
+        }
+
+        self.in_a_plane = view.flat.is_some();
 
         let camera = Camera::of(&view, self.shown_in);
 
-        bench.ahead =
-            camera.at + (camera.toward * self.metres_to_the_middle.min(FARTHEST_PLACED)).as_dvec3();
+        bench.ahead = if self.in_a_plane {
+            view.position
+        } else {
+            camera.at + (camera.toward * self.metres_to_the_middle.min(FARTHEST_PLACED)).as_dvec3()
+        };
 
         if bench.plays {
             self.is_flying = false;
@@ -453,6 +494,12 @@ impl Viewport {
 
         let ray = camera.ray(at);
 
+        if self.in_a_plane {
+            return ray
+                .meets_plane(DVec3::ZERO, Vec3::Z)
+                .unwrap_or_else(|| ray.point(self.metres_to_the_middle));
+        }
+
         ray.meets_plane(DVec3::ZERO, Vec3::Y)
             .filter(|met| (*met - ray.from).length() < f64::from(FARTHEST_PLACED))
             .unwrap_or_else(|| ray.point(self.metres_to_the_middle))
@@ -540,7 +587,11 @@ impl Viewport {
             let radius = camera.metres_a_point_at(stands) * AROUND_WHERE_FILES_GO;
             let flat = Standing {
                 at: stands,
-                turned: Mat3::from_rotation_x(FRAC_PI_2),
+                turned: if self.in_a_plane {
+                    Mat3::IDENTITY
+                } else {
+                    Mat3::from_rotation_x(FRAC_PI_2)
+                },
             };
             let line = |from, to| {
                 if let Some(shown) = camera.shows_line(from, to) {
@@ -565,6 +616,12 @@ impl Viewport {
         view: &mut View,
         orbit: [f32; 2],
     ) -> bool {
+        if let Some(flat) = view.flat {
+            self.is_flying = false;
+
+            return self.moves_over_the_plane(ui, response, camera, view, flat);
+        }
+
         self.is_flying = if self.is_flying {
             ui.input(|input| input.pointer.secondary_down())
         } else {
@@ -624,6 +681,48 @@ impl Viewport {
         moved
     }
 
+    fn moves_over_the_plane(
+        &self,
+        ui: &Ui,
+        response: &Response,
+        camera: &Camera,
+        view: &mut View,
+        flat: Flat,
+    ) -> bool {
+        let mut moved = false;
+        let metres_a_point = flat.high / self.shown_in.height().max(1.0);
+        let pans = response.dragged_by(PointerButton::Middle)
+            || response.dragged_by(PointerButton::Secondary)
+            || (ui.input(|input| input.modifiers.alt)
+                && response.dragged_by(PointerButton::Primary));
+
+        if pans {
+            let moved_by = response.drag_delta() * metres_a_point;
+
+            view.position += DVec3::new(f64::from(-moved_by.x), f64::from(moved_by.y), 0.0);
+            moved = true;
+        }
+
+        let scrolled = ui.input(|input| input.smooth_scroll_delta().y);
+
+        if response.hovered()
+            && scrolled != 0.0
+            && !self.brushes.hold_the_wheel
+            && let Some(pointer) = response.hover_pos()
+            && let Some(under) = camera.ray(pointer).meets_plane(view.position, Vec3::Z)
+        {
+            let high =
+                (flat.high * (-scrolled * NEARER_A_POINT).exp()).clamp(LEAST_HIGH, MOST_HIGH);
+            let kept = f64::from(high / flat.high);
+
+            view.position = under + (view.position - under) * kept;
+            view.flat = Some(Flat { high });
+            moved = true;
+        }
+
+        moved
+    }
+
     fn handles(&self, bench: &Bench, stage: &Stage) -> Option<Handles> {
         let foremost = bench.foremost.as_ref()?;
         let written = bench.document.as_ref()?.scene().entities.get(foremost)?;
@@ -642,6 +741,7 @@ impl Viewport {
         Some(Handles {
             at: standing.at,
             axes,
+            in_a_plane: self.in_a_plane,
         })
     }
 

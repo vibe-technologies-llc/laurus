@@ -9,9 +9,12 @@ use bevy_ecs::{
 };
 use laurus_physics::Body;
 use laurus_render::{Lamp, Placing, Placings, Stillness};
-use laurus_scene::{Model, Rows, Standing, Static, Terrain, Water};
+use laurus_scene::{Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
 
-use crate::{models::Models, motion::Posture, regions::Afar, terrains::Terrains, water::Waters};
+use crate::{
+    models::Models, motion::Posture, regions::Afar, sprites::Sprites, terrains::Terrains,
+    water::Waters,
+};
 
 const DEEPEST_HANGING: usize = 64;
 
@@ -50,6 +53,7 @@ pub struct Placed {
     models: EntityHashMap<Vec<u32>>,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
+    flat: BTreeMap<Entity, Vec<u32>>,
     told_it_moves: EntityHashSet,
 }
 
@@ -86,6 +90,7 @@ impl Placed {
         of_a_model
             .into_iter()
             .chain(self.sheets.get(&entity))
+            .chain(self.flat.get(&entity))
             .flatten()
             .copied()
     }
@@ -94,7 +99,7 @@ impl Placed {
         &mut self,
         entities: &mut Entities,
         models: &Models,
-        (terrains, waters, screens): (&Terrains, &Waters, &[(Entity, Placing)]),
+        (terrains, waters, screens, sprites): (&Terrains, &Waters, &[(Entity, Placing)], &Sprites),
     ) {
         let of = entities.id();
 
@@ -104,6 +109,7 @@ impl Placed {
 
         self.follow_the_models(entities, models);
         self.follow_the_sheets(entities, (terrains, waters, screens));
+        self.follow_the_sprites(entities, sprites);
     }
 
     fn follow_the_models(&mut self, entities: &mut Entities, models: &Models) {
@@ -257,6 +263,40 @@ impl Placed {
         }
 
         self.lit.remove(&entity);
+    }
+
+    fn follow_the_sprites(&mut self, entities: &mut Entities, sprites: &Sprites) {
+        let mut standing_sprites =
+            entities.query_filtered::<(Entity, &Sprite, &Standing), Without<Afar>>();
+        let mut standing_tilemaps =
+            entities.query_filtered::<(Entity, &Standing), (With<Tilemap>, Without<Afar>)>();
+
+        let mut stood = mem::take(&mut self.flat);
+
+        let mut stands = |entity: Entity, placings: Vec<Placing>| {
+            let mut slots = stood.remove(&entity).unwrap_or_default();
+
+            self.placings.stand_as(&mut slots, placings);
+            self.flat.entry(entity).or_default().extend(slots);
+        };
+
+        for (entity, sprite, standing) in standing_sprites.iter(entities) {
+            stands(
+                entity,
+                sprites
+                    .sprite_stood(entity, sprite, standing)
+                    .into_iter()
+                    .collect(),
+            );
+        }
+
+        for (entity, standing) in standing_tilemaps.iter(entities) {
+            stands(entity, sprites.tilemap_stood(entity, standing));
+        }
+
+        for mut slots in stood.into_values() {
+            self.placings.stand_as(&mut slots, []);
+        }
     }
 
     fn follow_the_sheets(

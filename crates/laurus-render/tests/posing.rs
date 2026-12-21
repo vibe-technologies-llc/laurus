@@ -33,6 +33,7 @@ const VIEW: View = View {
     vertical_field: 0.7,
     exposure: Exposure::Held { stops: 0.0 },
     white: None,
+    flat: None,
 };
 const LAMP: Lamp = Lamp {
     at: DVec3::new(1.5, 2.0, -1.0),
