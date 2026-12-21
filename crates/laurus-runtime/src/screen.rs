@@ -9,7 +9,7 @@ pub const WINDOW: &str = "window";
 pub const FILLS_THE_SCREEN: &str = "fill-the-screen";
 
 const UNNAMED: &str = "Laurus";
-const APPLICATION: &str = "laurus";
+pub const APPLICATION: &str = "laurus";
 const SIZE: Extent = Extent::new(
     NonZeroU32::new(1280).unwrap(),
     NonZeroU32::new(720).unwrap(),

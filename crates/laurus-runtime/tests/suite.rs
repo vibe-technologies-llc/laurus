@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 mod cooking;
+mod exporting;
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod joints;

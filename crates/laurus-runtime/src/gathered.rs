@@ -7,7 +7,7 @@ use std::{
 use laurus_asset::{Role, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_scene::{Ground, Model, Registry, Scene, Strewn, Terrain};
-use laurus_script::{Script, files_used_by};
+use laurus_script::{Script, files_used_by, quoted_in};
 
 use crate::{
     error::{Error, Result},
@@ -21,6 +21,10 @@ use crate::{
 };
 
 const DEEPEST: usize = 32;
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 15] = [
+    "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
+    "webp", "ttf", "otf",
+];
 
 #[derive(Debug, Default)]
 pub struct Gathered {
@@ -94,6 +98,33 @@ fn files_in(
     }
 
     Ok(())
+}
+
+fn looks_like_a_file(text: &str) -> bool {
+    let is_plain = text
+        .chars()
+        .all(|letter| !letter.is_whitespace() && !letter.is_control() && letter != '\\');
+
+    let Some((stem, extension)) = text.rsplit_once('.') else {
+        return false;
+    };
+
+    is_plain
+        && !stem.is_empty()
+        && !stem.ends_with('/')
+        && EXTENSIONS_OF_FILES_A_SCRIPT_NAMES.contains(&extension.to_ascii_lowercase().as_str())
+}
+
+fn files_named_by(script: &str) -> BTreeSet<String> {
+    files_used_by(script)
+        .into_iter()
+        .chain(
+            quoted_in(script)
+                .into_iter()
+                .map(|quoted| quoted.text)
+                .filter(|text| looks_like_a_file(text)),
+        )
+        .collect()
 }
 
 fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
@@ -203,11 +234,11 @@ impl Gathering<'_> {
             Is::Scene => self.scene(&path),
 
             Is::Script => {
-                let used = files::read_to_string(&path)
-                    .map(|text| files_used_by(&text).into_iter().collect())
+                let named = files::read_to_string(&path)
+                    .map(|text| files_named_by(&text))
                     .unwrap_or_default();
 
-                self.takes_what_is_asked_for(&self.roots_around(&path), used);
+                self.takes_what_is_asked_for(&self.roots_around(&path), named);
             }
 
             Is::Model | Is::Plain => {}

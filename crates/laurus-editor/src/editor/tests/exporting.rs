@@ -1,0 +1,115 @@
+use std::{fs, thread, time::Duration};
+
+use laurus_platform::Key;
+use tracing::Level;
+
+use super::{A_PROJECT, Driven, SCENE};
+use crate::{
+    bench::Ask,
+    dialog::{Answer, Dialog},
+    exporting::Exporting,
+};
+
+const FRAMES_UNTIL_IT_WAS_DONE: usize = 1000;
+const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
+
+fn a_project_with_a_game(named: &str) -> Driven {
+    let driven = Driven::with(named, |folder| {
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
+    });
+
+    fs::write(driven.folder.join("laurus-game"), "a program").expect("a program");
+
+    driven
+}
+
+impl Driven {
+    fn has_a_game(&mut self) {
+        self.editor.bench.exporting = Exporting::of(Some(self.folder.join("laurus-game")));
+    }
+
+    fn waits_for_the_export(&mut self) {
+        for _ in 0..FRAMES_UNTIL_IT_WAS_DONE {
+            self.frame(&[]);
+
+            if self.editor.bench.exporting.going_into().is_none() {
+                return;
+            }
+
+            thread::sleep(BETWEEN_FRAMES);
+        }
+
+        panic!("the export went on for good");
+    }
+}
+
+#[test]
+fn a_project_is_exported_from_the_menu_into_the_folder_asked_for_and_the_outcome_is_said() {
+    let mut driven = a_project_with_a_game("exports");
+
+    let into = driven.folder.join("out");
+
+    driven.has_a_game();
+    driven.click_on("Scene");
+    driven.click_on("Export project…");
+
+    assert!(matches!(driven.editor.dialog, Some(Dialog::Export { .. })));
+
+    driven
+        .editor
+        .answered(Answer::Export(into.to_str().expect("a path").to_owned()));
+
+    assert_eq!(
+        driven.editor.bench.exporting.going_into(),
+        Some(into.as_path())
+    );
+
+    driven.waits_for_the_export();
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert_eq!(last.level, Level::INFO);
+    assert!(last.said.starts_with("Exported "), "{}", last.said);
+    assert!(last.said.ends_with(&format!("into {}", into.display())));
+    assert!(into.join("game.laurus").is_file());
+    assert!(into.join("lifts").is_file());
+    assert!(into.join("lifts.desktop").is_file());
+    assert!(into.join("icons/256x256.png").is_file());
+}
+
+#[test]
+fn an_export_asked_with_changes_unsaved_asks_to_save_them_first() {
+    let mut driven = a_project_with_a_game("exports-unsaved");
+
+    driven.has_a_game();
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press(Key::Delete);
+    driven.editor.bench.asks.push(Ask::Export);
+    driven.frame(&[]);
+
+    assert!(matches!(
+        driven.editor.dialog,
+        Some(Dialog::Unsaved { then: Ask::Export })
+    ));
+    assert_eq!(driven.editor.bench.exporting.going_into(), None);
+}
+
+#[test]
+fn an_export_without_the_game_beside_the_editor_says_so_and_goes_nowhere() {
+    let mut driven = a_project_with_a_game("exports-without-a-game");
+
+    let into = driven.folder.join("out");
+
+    driven.editor.bench.exporting = Exporting::of(Some(driven.folder.join("not-there")));
+    driven
+        .editor
+        .answered(Answer::Export(into.to_str().expect("a path").to_owned()));
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert_eq!(last.level, Level::ERROR);
+    assert!(last.said.contains("not-there"), "{}", last.said);
+    assert_eq!(driven.editor.bench.exporting.going_into(), None);
+    assert!(!into.exists());
+}

@@ -131,8 +131,26 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   one found among the person's `sources` is packed under the name it was asked for, so the machine
   it goes to needs none of them
   (`an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else`). A file asked
-  for and not found is said and stops nothing. **What only a script names is not seen**: it has to be in
-  the project's folder.
+  for and not found is said and stops nothing.
+- **A script's text is read for the files it names** (`files_named_by`): what `use` takes (`files_used_by`), and every
+  text quoted in it (`quoted_in`, `laurus-script`) that looks like a file (`looks_like_a_file`: no space, and an
+  extension of a kind the engine reads). One is looked for as a file an entity names is, packed under the name it is
+  quoted by, and read in turn if it is a scene or a script; one not found is said and stops nothing
+  (`a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found_is_said`). A quoted text with no
+  extension, such as a scene named by its word, is no file to it and is not seen.
+- **A desktop entry and icons stand in the folder, and nothing is installed** (`entry_written`, `entry.rs`): `<program>.desktop`
+  after the freedesktop Desktop Entry spec, and `icons/<side>x<side>.png` of the project's icon (`icon_of`, the project's
+  own or the engine's `mark`) at each of the usual sizes it was halved to, or at all of them when none is usual. The
+  spec lets `Exec` and `Icon` name a program and a picture only by their absolute path or, for one of the person's
+  PATH or theme, by a name, so **the entry names the folder as it was exported** (`Exec`, `TryExec`, and `Icon` as the
+  largest picture), and the person installs it by copying the one file to `~/.local/share/applications`. A folder that
+  has moved is exported again. `StartupWMClass` is the window's own `APPLICATION`, so a compositor joins the window to the
+  entry (`an_exported_folder_holds_a_desktop_entry_that_names_its_program_and_icons`,
+  `the_icon_a_project_names_is_the_one_its_exported_folder_holds_at_every_usual_size`). What the entry says is read back as
+  the spec reads it, quoting and escapes included
+  (`a_desktop_entry_names_the_program_and_icon_as_a_reader_of_the_spec_finds_them`); icons are held covered and written
+  straight (`an_icon_is_written_as_straight_colour_where_it_is_held_as_covered`).
+- **The editor exports too** (`editor.md`).
 - **A packed game is cooked**, its models and the pictures of its grounds
   (`an_exported_ground_has_the_pictures_laid_on_it`), so none is cooked where it is played. The device may
   still cache pipelines. Its settings and saves are the person's, as ever.

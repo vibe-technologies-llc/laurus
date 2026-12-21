@@ -1,0 +1,155 @@
+use std::{
+    fs::{self, File},
+    io::BufReader,
+    path::{Path, PathBuf},
+};
+
+use laurus_asset::{Pack, Plain};
+use laurus_runtime::exported;
+
+use crate::staging::Scratch;
+
+const PROJECT: &str =
+    "laurus = \"project\"\nversion = 1\nname = \"A Game: of mine\"\nopens = \"first.toml\"\n";
+const WITH_AN_ICON: &str = "laurus = \"project\"\nversion = 1\nname = \"Badged\"\nopens = \"first.toml\"\nicon = \"badge.png\"\n";
+const SCENE: &str = "laurus = \"scene\"\nversion = 1\n";
+const A_SCRIPT: &str = "fn begins() {\n    let tune = \"tune.ogg\";\n    let gone = \"pictures/gone.png\";\n    let other = \"models/ball.glb\";\n    let words = \"not a file, nor a name.\";\n    let help = \"scenes/more.toml\";\n}\n";
+
+fn begun(scratch: &Scratch, project: &str) -> PathBuf {
+    let folder = scratch.path("project");
+
+    fs::create_dir_all(&folder).expect("a project folder");
+    fs::create_dir_all(scratch.path("sources")).expect("a folder of sources");
+    fs::write(folder.join("project.toml"), project).expect("a project");
+    fs::write(folder.join("first.toml"), SCENE).expect("a scene");
+    fs::write(scratch.path("program"), "a program").expect("a program");
+
+    folder
+}
+
+fn size_of_a_picture(path: &Path) -> [u32; 2] {
+    let reader = png::Decoder::new(BufReader::new(File::open(path).expect("a picture")))
+        .read_info()
+        .expect("a picture");
+    let info = reader.info();
+
+    [info.width, info.height]
+}
+
+fn a_badge(path: &Path, side: u32) {
+    let mut encoder = png::Encoder::new(File::create(path).expect("a file"), side, side);
+
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&vec![200; (side * side * 4) as usize]))
+        .expect("a picture");
+}
+
+#[test]
+fn a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found_is_said() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::write(project.join("turns.rhai"), A_SCRIPT).expect("a script");
+    fs::write(scratch.path("sources/tune.ogg"), "a tune").expect("a sound of the person's");
+    fs::write(scratch.path("sources/unnamed.glb"), Plain::Ball.as_glb())
+        .expect("a model nothing names");
+    fs::create_dir_all(scratch.path("sources/models")).expect("a folder");
+    fs::write(
+        scratch.path("sources/models/ball.glb"),
+        Plain::Ball.as_glb(),
+    )
+    .expect("a model");
+    fs::create_dir_all(scratch.path("sources/scenes")).expect("a folder");
+    fs::write(scratch.path("sources/scenes/more.toml"), SCENE).expect("a scene of the person's");
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    assert!(named.contains(&"tune.ogg"), "{named:?}");
+    assert!(named.contains(&"scenes/more.toml"), "{named:?}");
+    assert!(named.contains(&"models/ball.glb"), "{named:?}");
+    assert!(!named.contains(&"unnamed.glb"), "{named:?}");
+    assert_eq!(
+        made.missing.iter().collect::<Vec<_>>(),
+        ["pictures/gone.png"]
+    );
+}
+
+#[test]
+fn an_exported_folder_holds_a_desktop_entry_that_names_its_program_and_icons() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let entry = fs::read_to_string(into.join("a-game-of-mine.desktop")).expect("an entry");
+    let lines: Vec<&str> = entry.lines().collect();
+    let program = into.join("a-game-of-mine");
+    let icon = into.join("icons/256x256.png");
+
+    assert_eq!(lines[0], "[Desktop Entry]");
+    assert!(lines.contains(&"Name=A Game: of mine"));
+    assert!(lines.contains(&format!("Exec={}", program.display()).as_str()));
+    assert!(lines.contains(&format!("Icon={}", icon.display()).as_str()));
+    assert!(lines.contains(&"Type=Application"));
+
+    for side in [16, 24, 32, 48, 64, 96, 128, 256] {
+        let path = into.join(format!("icons/{side}x{side}.png"));
+
+        assert_eq!(size_of_a_picture(&path), [side, side]);
+    }
+}
+
+#[test]
+fn the_icon_a_project_names_is_the_one_its_exported_folder_holds_at_every_usual_size() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, WITH_AN_ICON);
+    let into = scratch.path("export");
+
+    a_badge(&project.join("badge.png"), 64);
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let entry = fs::read_to_string(into.join("badged.desktop")).expect("an entry");
+    let mut sizes: Vec<_> = fs::read_dir(into.join("icons"))
+        .expect("icons")
+        .map(|found| {
+            found
+                .expect("an icon")
+                .file_name()
+                .into_string()
+                .expect("text")
+        })
+        .collect();
+
+    sizes.sort();
+
+    assert_eq!(sizes, ["16x16.png", "32x32.png", "64x64.png"]);
+    assert!(entry.contains(&format!(
+        "Icon={}\n",
+        into.join("icons/64x64.png").display()
+    )));
+}

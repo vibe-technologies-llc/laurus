@@ -150,9 +150,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   names its sources, so an edit rebuilds only what it touched.
 - [M] **Texture compression, further** (`asset.md`). Left: high dynamic range in BC6H, once something yields such texels;
   and roughness widened where a coarse normal level has lost its spread.
-- [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: the same
-  from the editor; a desktop entry and an icon; the files only a script names; and several packs at once,
-  one over another, for what is added to a game later.
+- [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: several packs at
+  once, one over another, for what is added to a game later.
 
 ## Scene and runtime
 

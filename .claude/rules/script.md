@@ -103,7 +103,7 @@ rules, wherever in the file it stands:
   more than `MOST_TAKEN`.
 - A script whose used file is not here yet waits for it, and one that is written again puts together anew
   every script that uses it. What goes wrong inside is said of the file it is written in.
-- rhai's own modules stay off: they carry a namespace of their own into every call. An exported game packs what its scripts use (`files_used_by`).
+- rhai's own modules stay off: they carry a namespace of their own into every call. An exported game packs what its scripts use (`files_used_by`) and every file their text quotes (`files_named_by`, `scene.md`).
 
 **A key is asked for by what it does**: the project names it (`scene.md`), or
 `asks("open", "KeyE, PadWest")` adds an action, with any of

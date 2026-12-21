@@ -39,6 +39,9 @@ pub enum Dialog {
     SaveAs {
         typed: String,
     },
+    Export {
+        typed: String,
+    },
     OfTheProject(Box<OfTheProject>),
     Unsaved {
         then: Ask,
@@ -54,6 +57,7 @@ pub enum Answer {
     New(String),
     NewProject(String),
     SaveAs(String),
+    Export(String),
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
@@ -134,6 +138,15 @@ impl Dialog {
                         named(ui, "Save scene as", "Save", "Scene file path", typed)
                             .map(Answer::SaveAs)
                     }
+
+                    Self::Export { typed } => named(
+                        ui,
+                        "Export the project",
+                        "Export",
+                        "Folder to export into",
+                        typed,
+                    )
+                    .map(Answer::Export),
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Unsaved { then } => unsaved(ui, then),

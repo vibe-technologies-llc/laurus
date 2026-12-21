@@ -8,6 +8,7 @@ use laurus_asset::{Library, Pack, Packing, files};
 
 use crate::{
     cook::{Is, all_cooked, to_cook},
+    entry::entry_written,
     error::{Error, Result},
     gathered::{Gathered, named_within},
     project::Opened,
@@ -125,7 +126,11 @@ pub fn exported(
         Pack::written(&into.join(GAME), &packed).map_err(|source| Error::Asset { source })?;
     let runs = into.join(program_of(&opened.project.name));
 
-    fs::copy(program, &runs).map_err(|source| Error::CopyingTheProgram { path: runs, source })?;
+    fs::copy(program, &runs).map_err(|source| Error::CopyingTheProgram {
+        path: runs.clone(),
+        source,
+    })?;
+    entry_written(&opened, into, &runs)?;
 
     Ok(Exported {
         folder: into.to_owned(),

@@ -103,6 +103,23 @@ pub enum Error {
     NoSuchEntity { word: String },
     #[error("nothing that is selected has a colour named {word}, such as panel.colour")]
     NoSuchColour { word: String },
+    #[error("the game to export is not at {}, beside the editor", path.display())]
+    NoGameToExport { path: PathBuf },
+    #[error("an export into {} is still going", into.display())]
+    ExportGoes { into: PathBuf },
+    #[error("the export could not be started on a thread of its own")]
+    ExporterNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that exports into {} stopped before it was done", into.display())]
+    ExporterStopped { into: PathBuf },
+    #[error("the project could not be exported into {}", into.display())]
+    Exporting {
+        into: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
     #[error("the engine failed")]
     Runtime {
         #[source]

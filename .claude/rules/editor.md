@@ -73,6 +73,16 @@ goes in the window, which events the world hears and where the eye stands.
   field at a time beside what is not saved here, so neither is lost and it can be undone
   (`what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_undone`). The editor's own
   saves are known by a digest of the file.
+- **A project is exported from the Scene menu** (`Ask::Export`, "Export project…", on while a project is open): it asks
+  for a folder in the dialog `Dialog::Export` as a new project does, and a document with changes not saved is asked
+  about first, as any action that needs the saved scene is
+  (`an_export_asked_with_changes_unsaved_asks_to_save_them_first`). `Exporting` (`exporting.rs`) runs the runtime's
+  `exported` on a thread of its own, one at a time, so a frame is never held; the status line shows a spinner and
+  "Exporting into" its folder while it goes, and the messages say the outcome: what was asked for and not found as
+  warnings, then the files and megabytes written, or the error with its causes
+  (`a_project_is_exported_from_the_menu_into_the_folder_asked_for_and_the_outcome_is_said`). The program copied is the
+  `laurus` beside the editor, since the editor itself is no game; where it is not there the error says where it was
+  looked for (`an_export_without_the_game_beside_the_editor_says_so_and_goes_nowhere`).
 - **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change the scene as it would be
   saved is written to `unsaved/` among the person's settings, on a thread of its own, and goes when it is
   saved or lost on purpose. Pictures drawn in lie beside it, those that changed since they were last put there

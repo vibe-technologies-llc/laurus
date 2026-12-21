@@ -21,6 +21,8 @@ mod editor;
 #[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
+mod exporting;
+#[cfg(target_os = "linux")]
 mod face;
 mod felt;
 #[cfg(target_os = "linux")]

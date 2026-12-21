@@ -373,6 +373,49 @@ impl Editor {
         saved.is_some_and(|saved| self.bench.tried(saved).is_some())
     }
 
+    fn exports_into(&mut self, into: PathBuf) {
+        let Some(project) = self
+            .bench
+            .project
+            .as_ref()
+            .map(|opened| opened.folder.clone())
+        else {
+            return;
+        };
+
+        let folders = self.bench.folders.clone();
+        let begun = self.bench.exporting.begins(project, into, folders);
+
+        self.bench.tried(begun);
+    }
+
+    fn finishes_exporting(&mut self) {
+        let Some(finished) = self.bench.exporting.finishes() else {
+            return;
+        };
+
+        let Some(exported) = self.bench.tried(finished.outcome) else {
+            return;
+        };
+
+        for file in &exported.missing {
+            self.bench.messages.say(
+                Level::WARN,
+                format!("{file} is asked for and was not found, and is not in the export"),
+            );
+        }
+
+        self.bench.messages.say(
+            Level::INFO,
+            format!(
+                "Exported {} files, {} MB, into {}",
+                exported.files,
+                exported.bytes >> 20,
+                finished.into.display()
+            ),
+        );
+    }
+
     fn does(&mut self, ask: Ask, stage: Option<(&mut Stage, View)>) {
         match ask {
             Ask::New => {
@@ -394,6 +437,14 @@ impl Editor {
             Ask::Open => {
                 if self.unless_unsaved(Ask::Open) {
                     self.dialog = Some(Dialog::to_open(&self.bench.scenes(), self.memory.opened()));
+                }
+            }
+
+            Ask::Export => {
+                if self.unless_unsaved(Ask::Export) {
+                    self.dialog = Some(Dialog::Export {
+                        typed: String::new(),
+                    });
                 }
             }
 
@@ -631,6 +682,8 @@ impl Editor {
                     self.goes_to(&folder);
                 }
             }
+
+            Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
 
             Answer::TheProjectIs(said) => {
                 self.changes_the_project(|_, project| *project = *said);
@@ -989,6 +1042,7 @@ impl Overseer for Editor {
 
         self.bench.lets_go_of_what_is_gone();
         self.finishes_saving();
+        self.finishes_exporting();
 
         let views = around
             .watched
@@ -1361,6 +1415,16 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
             if ui.button("Project settings…").clicked() {
                 bench.asks.push(Ask::OfTheProject);
             }
+
+            let is_free = bench.exporting.going_into().is_none();
+
+            if ui
+                .add_enabled(is_free, Button::new("Export project…"))
+                .on_hover_text("Make a folder that runs by itself")
+                .clicked()
+            {
+                bench.asks.push(Ask::Export);
+            }
         }
 
         ui.separator();
@@ -1513,6 +1577,9 @@ fn going_on(ui: &mut Ui, bench: &Bench, told: &Told) {
 
         look::share(ui, track, copying.share());
         ui.add(egui::Label::new(quiet(said)).truncate());
+    } else if let Some(into) = bench.exporting.going_into() {
+        ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
+        ui.add(egui::Label::new(quiet(format!("Exporting into {}", into.display()))).truncate());
     } else if let Some(brings) = &told.brings {
         ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
         ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());

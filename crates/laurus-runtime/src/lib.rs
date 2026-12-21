@@ -11,6 +11,8 @@ mod cook;
 #[cfg(target_os = "linux")]
 mod course;
 #[cfg(target_os = "linux")]
+mod entry;
+#[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
 mod export;

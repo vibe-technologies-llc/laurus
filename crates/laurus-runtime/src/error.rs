@@ -158,6 +158,15 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("the path {} is not text, so no desktop entry can name it", path.display())]
+    NotText { path: PathBuf },
+    #[error("an icon could not be encoded")]
+    EncodingAnIcon {
+        #[source]
+        source: Box<png::EncodingError>,
+    },
+    #[error("no icon of {} has a size worth writing", folder.display())]
+    NoIconToWrite { folder: PathBuf },
     #[error("the program could not be copied to {}", path.display())]
     CopyingTheProgram {
         path: PathBuf,
