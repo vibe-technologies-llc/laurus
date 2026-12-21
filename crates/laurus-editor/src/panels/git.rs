@@ -7,13 +7,13 @@ use egui::{
     Align, Color32, ComboBox, Label, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
     vec2,
 };
-use laurus_git::{Change, Commit, Diff, Head, Id, Kind, Line, Look};
+use laurus_git::{Change, Commit, Diff, Head, Id, Kind, Line, Look, Merging, Side};
 
 use crate::{
     bench::{Ask, Bench},
     dialog::ago,
     look::{self, Marked, ROW},
-    versions::{Of, Versions},
+    versions::{Of, Versions, side_named},
 };
 
 const LETTER: f32 = 14.0;
@@ -22,8 +22,13 @@ const NARROWEST_LIST: f32 = 200.0;
 const WIDEST_LIST: f32 = 420.0;
 const ROWS_OF_A_MESSAGE: usize = 2;
 const SECONDS_A_DAY: i64 = 86_400;
+const SIDES: f32 = 190.0;
+const IN_CONFLICT: (&str, Color32) = ("C", look::WRONG);
 pub const MAKES_A_REPOSITORY: &str = "Make a repository";
 pub const COMMITS: &str = "Commit";
+pub const MERGES: &str = "Merge";
+pub const FINISHES: &str = "Finish the merge";
+pub const ABORTS: &str = "Abort the merge";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Showing {
@@ -168,6 +173,81 @@ fn shows_a_diff(ui: &mut Ui, diff: Option<&Diff>, salt: &str) {
         });
 }
 
+fn side_hint(side: Side, file: &str) -> String {
+    match side {
+        Side::Ours => format!("Keep {file} as this branch has it"),
+        Side::Theirs => format!("Take {file} as the branch merged in has it"),
+        Side::AsEdited => format!("Take {file} as it is now on disk, edited by hand"),
+    }
+}
+
+fn conflict_row(ui: &mut Ui, file: &str, marked: Marked, is_free: bool) -> (bool, Option<Side>) {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
+    let (said, colour) = IN_CONFLICT;
+
+    look::band(ui, &response, marked);
+
+    let mark = egui::Rect::from_min_size(
+        egui::pos2(rect.left() + look::PAD, rect.top()),
+        vec2(LETTER, ROW),
+    );
+    let sides = rect
+        .with_min_x((rect.right() - SIDES).max(mark.right()))
+        .with_max_x(rect.right() - look::PAD);
+
+    let mut words = rect
+        .with_min_x(mark.right() + look::GAP)
+        .with_max_x(sides.left() - look::GAP);
+
+    ui.painter_at(mark).text(
+        mark.center(),
+        egui::Align2::CENTER_CENTER,
+        said,
+        egui::FontId::new(look::SMALL_TYPE, look::medium()),
+        colour,
+    );
+
+    if !folder.is_empty() && words.width() > NARROWEST_LIST * 0.5 {
+        let mut path = words;
+
+        words.max.x = words.left() + words.width() * 0.6;
+        path.min.x = words.right() + look::GAP;
+        look::name(ui, path, folder, look::DIM);
+    }
+
+    look::name(ui, words, name, look::TEXT);
+
+    let mut settled = None;
+
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(sides)
+            .layout(Layout::right_to_left(Align::Center)),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+            for side in [Side::AsEdited, Side::Theirs, Side::Ours] {
+                if ui
+                    .add_enabled(is_free, egui::Button::new(side_named(side)).small())
+                    .on_hover_text(side_hint(side, file))
+                    .clicked()
+                {
+                    settled = Some(side);
+                }
+            }
+        },
+    );
+
+    let clicked = response
+        .on_hover_text(format!(
+            "{file}\nIn conflict: settle it by one side or as edited"
+        ))
+        .clicked();
+
+    (clicked, settled)
+}
+
 fn file_row(
     ui: &mut Ui,
     change: &Change,
@@ -245,6 +325,7 @@ impl Git {
 
             if let Some(look) = &versions.look {
                 branches(ui, look, &mut bench.asks);
+                merges(ui, look, versions.going.is_none(), &mut bench.asks);
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -311,6 +392,10 @@ impl Git {
 
             match self.showing {
                 Showing::Changes => {
+                    if let Some((Of::Conflicted(_), _)) = &versions.diff {
+                        sides_named(ui);
+                    }
+
                     shows_a_diff(ui, diff.filter(|_| self.chosen.is_some()), "changed")
                 }
 
@@ -328,6 +413,11 @@ impl Git {
             look::quiet(ui, "Looking for changes");
             return;
         };
+
+        if let Some(merging) = &look.merging {
+            self.merge(ui, bench, merging);
+            return;
+        }
 
         let files = self.files_to_commit(&look);
         let room_for_rows = ui.available_height()
@@ -396,6 +486,85 @@ impl Git {
                 .clicked()
             {
                 bench.asks.push(Ask::Commit);
+            }
+        });
+    }
+
+    fn merge(&mut self, ui: &mut Ui, bench: &mut Bench, merging: &Merging) {
+        let versions = &mut bench.versions;
+        let is_free = versions.going.is_none();
+
+        look::head(ui, |ui| {
+            ui.label(
+                RichText::new(format!("Merging {}", merging.theirs.short())).color(look::TEXT),
+            );
+            ui.add(Label::new(RichText::new(&merging.message).color(look::DIM)).truncate());
+        });
+        look::rule(ui);
+
+        let room_for_rows = ui.available_height()
+            - look::CONTROL * ROWS_OF_A_MESSAGE as f32
+            - look::SECTION
+            - look::PAD * 2.0;
+
+        if merging.conflicts.is_empty() {
+            look::quiet(ui, "Every conflict is settled: finish the merge");
+        } else {
+            ScrollArea::vertical()
+                .id_salt("conflicts")
+                .max_height(room_for_rows.max(ROW))
+                .auto_shrink([false, true])
+                .show_rows(ui, ROW, merging.conflicts.len(), |ui, rows| {
+                    for file in &merging.conflicts[rows] {
+                        let marked = if self.chosen.as_ref() == Some(file) {
+                            Marked::Foremost
+                        } else {
+                            Marked::Not
+                        };
+
+                        let (clicked, settled) = conflict_row(ui, file, marked, is_free);
+
+                        if clicked {
+                            self.chosen = Some(file.clone());
+                            versions.shows(Of::Conflicted(file.clone()));
+                        }
+
+                        if let Some(side) = settled {
+                            bench.asks.push(Ask::Settle(file.clone(), side));
+                        }
+                    }
+                });
+        }
+
+        ui.add_space(look::PAD);
+        ui.horizontal(|ui| {
+            ui.add_space(look::PAD);
+            ui.add(
+                TextEdit::multiline(&mut self.message)
+                    .hint_text(merging.message.as_str())
+                    .desired_rows(ROWS_OF_A_MESSAGE)
+                    .desired_width(ui.available_width() - look::PAD),
+            );
+        });
+        ui.add_space(look::SMALL);
+        ui.horizontal(|ui| {
+            ui.add_space(look::PAD);
+
+            let can = is_free && merging.conflicts.is_empty();
+
+            if look::primary(ui, can, egui::Button::new(FINISHES))
+                .on_hover_text("Commit the merge, with both branches as its parents")
+                .clicked()
+            {
+                bench.asks.push(Ask::FinishMerge);
+            }
+
+            if ui
+                .add_enabled(is_free, egui::Button::new(ABORTS))
+                .on_hover_text("Put back the files as they were before the merge")
+                .clicked()
+            {
+                bench.asks.push(Ask::AbortMerge);
             }
         });
     }
@@ -562,6 +731,43 @@ fn branches(ui: &mut Ui, look: &Look, asks: &mut Vec<Ask>) {
         .on_hover_text("The branch the project is on");
 }
 
+fn sides_named(ui: &mut Ui) {
+    look::head(ui, |ui| {
+        ui.label(RichText::new("- ours").monospace().color(look::WRONG));
+        ui.label(RichText::new("+ theirs").monospace().color(look::SUCCESS));
+    });
+    look::rule(ui);
+}
+
+fn merges(ui: &mut Ui, look: &Look, is_free: bool, asks: &mut Vec<Ask>) {
+    let Some(current) = look.head.branch() else {
+        return;
+    };
+
+    let others: Vec<&String> = look
+        .branches
+        .iter()
+        .filter(|branch| branch.as_str() != current)
+        .collect();
+    let can = is_free && look.merging.is_none() && !others.is_empty();
+
+    ui.add_enabled_ui(can, |ui| {
+        ui.menu_button(MERGES, |ui| {
+            for branch in others {
+                if ui
+                    .button(branch.as_str())
+                    .on_hover_text(format!("Merge {branch} into {current}"))
+                    .clicked()
+                {
+                    asks.push(Ask::Merge(branch.clone()));
+                }
+            }
+        })
+        .response
+        .on_hover_text(format!("Merge another branch into {current}"));
+    });
+}
+
 fn remotes(ui: &mut Ui, look: &Look, is_free: bool, asks: &mut Vec<Ask>) {
     let Some(tracking) = &look.tracking else {
         ui.label(RichText::new("No remote").color(look::DIM))
@@ -591,7 +797,7 @@ fn remotes(ui: &mut Ui, look: &Look, is_free: bool, asks: &mut Vec<Ask>) {
     if ui
         .add_enabled(is_free, egui::Button::new(counted("Pull", tracking.behind)))
         .on_hover_text(format!(
-            "Take the commits {} has for this branch, by a fast-forward alone",
+            "Take the commits {} has for this branch, merged where both have moved",
             tracking.remote
         ))
         .clicked()

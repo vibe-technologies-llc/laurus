@@ -93,6 +93,8 @@ gix = {
         "blob-diff",
         "revision",
         "blocking-network-client",
+        "blocking-http-transport-reqwest",
+        "merge",
         "progress-tree",
         "unstable"
     ]
@@ -136,6 +138,7 @@ rav1d = {
     default-features = false,
     features = ["bitdepth_8", "bitdepth_16"]
 }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rayon = { version = "1.12.0", default-features = false }
 rerecast = { version = "1.0.0", default-features = false, features = ["std"] }
 rhai = {
@@ -145,6 +148,7 @@ rhai = {
 }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 rtrb = { version = "0.4.1", default-features = false, features = ["std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "event", "fs"] }
 symphonia = {
     version = "0.6.1",

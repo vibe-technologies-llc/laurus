@@ -188,12 +188,19 @@ not yet released. `curve25519-dalek` is named by us only for its precomputed tab
 on a machine with AVX-512's IFMA. Nothing waits on a socket: `std::net` alone, turned by the game.
 
 Git is **`gix`**, gitoxide, pure Rust down to its zlib and its SHA-1, reached by `laurus-git` alone (`git.md`), with
-the features that read a status, diff blobs, walk revisions and fetch over a blocking transport, and not its threads:
-the editor gives it one of its own. It cannot push, so **`gix-pack`**, of the same project, writes the
-pack a push sends. Its HTTP transport is not built yet. When it is, it is `reqwest` over `rustls` with **ring** as
-the provider: no released provider is pure Rust, so the C and assembly of ring's primitives is taken, as the smaller
-and longer proven of the two, over `aws-lc-rs`. Whatever else fetches over HTTPS, as free assets will, takes the same.
-`git2`, which binds libgit2 and OpenSSL, was passed over.
+the features that read a status, diff blobs, walk revisions, merge, and fetch over a blocking transport, HTTP's
+included, and not its threads: the editor gives it one of its own. It cannot push, so **`gix-pack`**, of the same
+project, writes the pack a push sends. Its HTTP transport is **`reqwest`** (gix's `blocking-http-transport-reqwest`,
+which brings `hyper`, `h2` and a small `tokio` of reqwest's own), taken by us only to turn on its
+`rustls-no-provider` feature: gix's own TLS flavours of it, `blocking-http-transport-reqwest-rust-tls` and the native one,
+pull in `aws-lc-rs` and OpenSSL. TLS is **`rustls`** with the `ring` feature alone, its provider installed by
+`laurus-git`, and certificates are checked by `rustls-platform-verifier` against the system's roots. No released
+provider is pure Rust, so the C and assembly of ring's primitives is taken, as the smaller and longer proven of the two,
+over `aws-lc-rs`; `snow` carries ring already. rustls 0.23.48 deprecated ring's provider for lacking post-quantum key
+exchange, which `aws-lc-rs` has; until a pure-Rust provider is released, or the C of `aws-lc-rs` is judged worth it, the
+deprecation is expected in that one call. Whatever else fetches over HTTPS, as free assets will, takes the same.
+`cargo tree -i aws-lc-sys`, `-i openssl-sys` and `-i native-tls` find nothing. `git2`, which binds libgit2 and OpenSSL,
+was passed over.
 
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.

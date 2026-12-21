@@ -40,33 +40,72 @@ alone reaches it, so a game carries none of it.
 
 ## Moving the working files
 
-A switch and a pull write the files of one tree over another's (`moving.rs`).
+A switch, a pull and a merge write the files of one tree over another's (`moving.rs`).
 
-- **What is not committed is never written over.** A switch or a pull with any tracked file changed is refused and
+- **What is not committed is never written over.** A switch, a pull or a merge with any tracked file changed is refused and
   says how many (`Uncommitted`); a file git does not track that the other tree would write is refused by name
   (`WouldWriteOver`). Making a branch is not refused: it is made at the head and switched to, and the changes come
   along, since no file moves.
 - **Each file is written as the editor writes any**, through a file beside it, a sync and a rename
   (`written_through`), with its executable bit, and a link as a link. A folder left empty is taken away. The index is
   then the new tree, keeping the stat of every file that did not move.
+- **The index is read from its file each time** (`index`), never from gix's shared copy: that one is renewed by the file's
+  time alone, and two writes within the clock's grain leave it stale. What changed is looked at through the same fresh
+  read.
+
+## Merging
+
+- **A merge is gix's** (`merge_commits`, the `merge` feature): our tree, theirs and the base they share are merged by
+  its own three-way merge, renames and all, under the person's merge configuration. `merge_branch` merges a branch into
+  the one the head is on, and a pull merges what it fetched the same way (`merges`).
+- **What it comes to is one of four** (`Merged`): up to date where ours has theirs already; a fast-forward where theirs
+  has ours, as a pull always did; a commit of two parents where nothing conflicts, its message git's own
+  (`Merge branch 'name'`, and of the remote too for a pull) and its author the person's (`NoAuthor` otherwise, asked before
+  anything is written); or a merge left underway with the files in conflict.
+- **A clean merge is written in the order that loses nothing**: the commit object first, then the working files moved
+  as a switch moves them (and refused as one is), then the branch moved to the commit only if it is still where it was.
+- **A merge underway is recorded as git records one**, so the command line agrees with the pane: `MERGE_HEAD` holds
+  their commit, `MERGE_MSG` the message, the index holds each file in conflict as its base, ours and theirs (stages
+  1 to 3) and the working file is the merge with git's markers in it. `Repository::merging` reads it back (`Merging`):
+  their commit, the message and the files still in conflict, across the whole repository and not only the project's
+  folder, since they all hold the finish up.
+- **While a merge is underway** another merge, a pull, a switch and a commit are refused (`MergeUnderway`). Each side
+  of a file in conflict is read with `sides_of` (`Sides`).
+- **A file is settled one of three ways** (`Side`, `settle`): ours or theirs, written from its stage in the index (or
+  taken away where that side deleted it), or as it is now on disk, where the person edited the markers away. The index
+  then holds that one file, its stat with it, and it is in conflict no more.
+- **Finishing commits what the index holds** (`finish_merge`), with the head and their commit as parents and the message
+  typed or else git's, and is refused while any file is still in conflict (`Unsettled`). A file changed on disk and not
+  settled stays a change, as with git.
+- **Aborting puts back what the merge touched** (`abort_merge`): every file whose index entry differs from the head's, or
+  is in conflict, is written as the head has it or taken away, and the index is the head's again. A file the merge
+  did not touch is left as it is, edited or not.
+- **A scene in conflict is settled as a whole file.** Scenes are text, so git's markers land in them as in any file and
+  the person takes ours, theirs, or edits them by hand; settling a scene entity by entity is not built.
 
 ## Remotes
 
-- **A pull only fast-forwards** (`Pulled`): it fetches the branch's remote, the one its configuration names or the only
-  one there is, and moves the branch and the working files to what came where the remote has all of ours. Where both
-  have commits the other lacks it is refused with how many each has (`Diverged`); merging is not built. A push sends the
-  commits the remote lacks and is refused where the remote has some we lack (`BehindTheRemote`) or where it says no
-  (`Refusal`).
+- **A pull merges what it fetched** (`Merged`): it fetches the branch's remote, the one its configuration names or the
+  only one there is, and fast-forwards where the remote has all of ours, or merges where both have moved, as
+  `git pull` does, leaving any conflict underway in the pane. A push sends the commits the remote lacks and is refused
+  where the remote has some we lack (`BehindTheRemote`) or where it says no (`Refusal`).
 - **gix fetches but does not push**, so `push` speaks receive-pack itself over gix's transport: the handshake, one
   command, a pack written by `gix-pack` of what the remote's tip does not reach, and the remote's report read line by
   line. It asks for nothing else of the protocol.
-- **Over `file`, `ssh` and `git` alone** (`UnreachableScheme` otherwise). `ssh` is the system's own program, so the
-  person's agent and keys are used as they are; a local remote runs git's own `git-upload-pack` and
-  `git-receive-pack`. How far a branch is from its remote is read from the refs already here, so a remote over
-  any scheme, HTTPS too, is followed in the pane and on the hub and only a pull or a push is refused
-  (`a_remote_over_https_is_followed_from_what_is_here_but_not_reached_until_it_is_built`). HTTPS is not built yet: gix reaches it through `reqwest` and `rustls`, with ring as the provider
-  (`dependencies.md`). Credentials are asked of the
-  person's configured helpers, and a prompt on the terminal is never shown.
+- **Over `file`, `ssh`, `git`, `http` and `https`** (`UnreachableScheme` for the rest, as `ext::`). `ssh` is the
+  system's own program, so the person's agent and keys are used as they are; a local remote runs git's own
+  `git-upload-pack` and `git-receive-pack`. HTTP and HTTPS are gix's smart-HTTP transport through `reqwest` and
+  `rustls` (`dependencies.md`), a push included: receive-pack's commands and pack go as one request's body and its
+  report comes back as the answer, so `push` speaks the same lines over it, the transport configured from the person's
+  `http` settings first (`transport_options`). How far a branch is from its remote is read from the refs already
+  here, so a remote is followed in the pane and on the hub without being reached.
+- **TLS is rustls with ring**, installed as the process's provider the first time an HTTP remote is reached
+  (`speaks_tls`), since `reqwest` is built without one of its own and builds its client with TLS even for plain HTTP.
+  Certificates are checked against the system's own roots. rustls marks ring's provider deprecated for lacking
+  post-quantum key exchange; it is kept on purpose (`dependencies.md`).
+- **Credentials are asked of the person's configured helpers**, for a fetch as for a push (`answers_for`), and a prompt
+  on the terminal is never shown: where no `core.askPass` is set, prompting is off. gix sends no credentials over plain
+  HTTP.
 - **What a pull or a push is doing is shown as it goes** (`Progress`, read by `steps`), and a failure says which step and
   what git said (`Doing`, `Refusal`).
 
@@ -86,17 +125,27 @@ A switch and a pull write the files of one tree over another's (`moving.rs`).
   the history, newest first and at most `MOST_COMMITS`, a commit unfolding into what it changed. A file clicked in
   either shows its diff beside the list: lines taken out in `WRONG`, put in in `SUCCESS`, those around them quiet, each
   hunk headed by where it begins. What is not text is told by its sizes.
+- **Merge** beside the branch lists the other branches to merge into this one. While a merge is underway the changes
+  view is the merge's instead: their commit and message, each file in conflict marked C in `WRONG` with Ours, Theirs
+  and As edited on its row, and clicked, the diff of ours (`-`) against theirs (`+`); then a message, Finish the merge
+  (once nothing is in conflict) and Abort the merge.
 - **A changed file is marked by one letter** (`letter_of`) on its row of Files, after the scene's name in the bar and on
   the pane's rows: A in `SUCCESS`, M in `WARNING`, D in `WRONG`, U quiet, each saying what it means in its hint.
-- **Commit, a switch and a pull ask first about unsaved work**, as leaving does, since what they act on is what is on
-  disk.
+- **Commit, a switch, a pull, a merge, a settle and an abort ask first about unsaved work**, as leaving does, since
+  what they act on is what is on disk.
 
 ## Tests
 
 `laurus-git`'s are its `suite`, each against a repository made in `CARGO_TARGET_TMPDIR` with a made-up author in its
 own configuration, and a bare one beside it as the remote, so nothing reaches the network
 (`what_is_pushed_from_one_is_pulled_into_another_by_a_fast_forward`,
-`a_pull_that_cannot_fast_forward_is_refused_and_so_is_the_push`). The editor's drive the pane
-(`what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git_pane`). What comes from outside is
+`a_pull_that_cannot_fast_forward_merges_and_the_merge_is_then_pushed`). Merges are held branch against branch in one
+repository, each settle, the finish and the abort, and against what `git` itself then says
+(`a_conflicting_merge_names_each_file_shows_each_side_and_is_known_to_git`). HTTP is held against git's own
+`git http-backend`, run for each request by a small server the test serves on `127.0.0.1` (`Served`)
+(`what_is_pushed_over_http_is_pulled_over_it_and_merged_where_both_moved`), and HTTPS by a remote on a port nothing
+listens on, which fails at the greeting and not before. The editor's drive the pane
+(`what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git_pane`,
+`a_merge_in_conflict_is_shown_settled_and_finished_from_the_git_pane`). What comes from outside is
 given broken input in `fuzzed.rs`: two files of any bytes diffed, each given back whole around what changed, and any
-report a remote makes of a push. The bytes a commit takes are only copied.
+report a remote makes of a push. The bytes a commit takes are only copied, and a merge's message is any letters.

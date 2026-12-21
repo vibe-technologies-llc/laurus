@@ -46,8 +46,9 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   file was read, so a write landing between the two is never told. As loaded as above,
   `regions::a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away` failed once in about thirty runs at its
   first write, which this would explain; not shown to be the cause. Stamping where the file is read would close it.
-- [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk; over SSH to a
-  real host, with the person's agent, and with a credential helper asked, they have not been tried.
+- [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk and over plain
+  HTTP against `git http-backend` served by the test; over SSH and HTTPS to a real host, with the person's agent, a
+  certificate checked against the system's roots and a credential helper asked, they have not been tried.
 - [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,
   for the picture following the sound by eye and ear.
 - [S] **Latency on a real display.** The figures in `render.md` are of the hosted compositor at 60 Hz; the same with

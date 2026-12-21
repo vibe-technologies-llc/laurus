@@ -1,34 +1,27 @@
 use std::sync::atomic::AtomicBool;
 
 use gix::{
-    ObjectId, Remote,
-    bstr::ByteSlice,
-    progress::Discard,
-    refs::{FullName, transaction::PreviousValue},
-    remote::Direction,
+    ObjectId, Remote, bstr::ByteSlice, progress::Discard, refs::FullName, remote::Direction,
     url::Scheme,
 };
+use rustls::crypto::CryptoProvider;
 
 use crate::{
     Repository, Tracking,
     branches::branch_named,
     error::{Doing, Done, Error, Result},
+    merging::Merged,
     progress::Progress,
 };
 
 const REMOTES: &str = "refs/remotes";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pulled {
-    UpToDate,
-    FastForwarded { commits: usize },
-}
-
 impl Repository {
-    pub fn pull(&self, progress: &Progress) -> Result<Pulled> {
+    pub fn pull(&self, progress: &Progress) -> Result<Merged> {
         let branch = self.branch_on()?;
         let full = branch_named(&branch)?;
         let remote = self.remote_for(&full, Direction::Fetch)?;
+        let url = remote.url(Direction::Fetch).ok_or(Error::NoRemote)?.clone();
 
         let interrupted = AtomicBool::new(false);
         let fetching = progress.step("Fetching");
@@ -36,8 +29,9 @@ impl Repository {
         remote
             .connect(Direction::Fetch)
             .doing(Doing::Connecting)?
+            .with_credentials(self.answers_for(url)?)
             .prepare_fetch(Discard, Default::default())
-            .doing(Doing::Fetching)?
+            .doing(Doing::ShakingHands)?
             .receive(fetching, &interrupted)
             .doing(Doing::Fetching)?;
 
@@ -46,66 +40,13 @@ impl Repository {
             .ok_or_else(|| Error::NotOnTheRemote {
                 branch: branch.clone(),
             })?;
-        let ours = self.head_commit()?;
+        let name = remote_name(&remote);
 
-        if let Some(ours) = ours {
-            if ours == theirs
-                || self
-                    .git
-                    .is_ancestor(theirs, ours)
-                    .doing(Doing::ReadingHistory)?
-            {
-                return Ok(Pulled::UpToDate);
-            }
-
-            if !self
-                .git
-                .is_ancestor(ours, theirs)
-                .doing(Doing::ReadingHistory)?
-            {
-                let counts = self
-                    .git
-                    .ahead_behind_counts(ours, theirs)
-                    .doing(Doing::ReadingHistory)?;
-
-                return Err(Error::Diverged {
-                    branch,
-                    ours: counts.ahead,
-                    theirs: counts.behind,
-                });
-            }
-        }
-
-        let their_tree = self
-            .git
-            .find_commit(theirs)
-            .doing(Doing::ReadingHistory)?
-            .tree_id()
-            .doing(Doing::ReadingATree)?
-            .detach();
-
-        self.moves(self.head_tree()?, their_tree)?;
-
-        let expected = ours.map_or(PreviousValue::MustNotExist, |ours| {
-            PreviousValue::MustExistAndMatch(ours.into())
-        });
-
-        self.git
-            .reference(full, theirs, expected, "pull: Fast-forward")
-            .doing(Doing::MovingAReference)?;
-
-        let commits = match ours {
-            Some(ours) => {
-                self.git
-                    .ahead_behind_counts(theirs, ours)
-                    .doing(Doing::ReadingHistory)?
-                    .ahead
-            }
-
-            None => self.history(usize::MAX)?.len(),
-        };
-
-        Ok(Pulled::FastForwarded { commits })
+        self.merges(
+            theirs,
+            &format!("{name}/{branch}"),
+            &format!("Merge branch '{branch}' of {name}"),
+        )
     }
 
     pub(crate) fn tracking(&self, branch: &str) -> Result<Option<Tracking>> {
@@ -153,14 +94,20 @@ impl Repository {
         let remote = self.remote_named_for(branch, direction)?;
         let url = remote.url(direction).ok_or(Error::NoRemote)?;
 
-        if !matches!(url.scheme, Scheme::File | Scheme::Ssh | Scheme::Git) {
-            return Err(Error::UnreachableScheme {
+        match url.scheme {
+            Scheme::File | Scheme::Ssh | Scheme::Git => Ok(remote),
+
+            Scheme::Http | Scheme::Https => {
+                speaks_tls();
+
+                Ok(remote)
+            }
+
+            _ => Err(Error::UnreachableScheme {
                 url: url.to_bstring().to_str_lossy().into_owned(),
                 scheme: url.scheme.as_str().to_owned(),
-            });
+            }),
         }
-
-        Ok(remote)
     }
 
     pub(crate) fn tracked_by(&self, branch: &FullName, remote: &Remote<'_>) -> Result<FullName> {
@@ -195,6 +142,15 @@ impl Repository {
         let id = reference.peel_to_id().doing(Doing::ReadingHistory)?;
 
         Ok(Some(id.detach()))
+    }
+}
+
+#[expect(deprecated)]
+fn speaks_tls() {
+    if CryptoProvider::get_default().is_none() {
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .ok();
     }
 }
 

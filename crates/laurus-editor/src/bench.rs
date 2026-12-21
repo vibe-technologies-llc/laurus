@@ -8,6 +8,7 @@ use std::{
 
 use glam::DVec3;
 use laurus_color::ImageDescription;
+use laurus_git::Side;
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes};
 use laurus_scene::{Flat, Id, Model, Parts, Place, Registry, Sprite, Value, Written};
@@ -74,6 +75,10 @@ pub enum Ask {
     NewBranch,
     Pull,
     Push,
+    Merge(String),
+    Settle(String, Side),
+    FinishMerge,
+    AbortMerge,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

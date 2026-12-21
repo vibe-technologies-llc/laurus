@@ -85,6 +85,7 @@ impl Repository {
             .git
             .status(Discard)
             .doing(Doing::LookingAtChanges)?
+            .index(self.index()?.into())
             .untracked_files(UntrackedFiles::Files)
             .index_worktree_rewrites(None)
             .tree_index_track_renames(TrackRenames::Disabled)

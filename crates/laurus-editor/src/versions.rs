@@ -8,7 +8,7 @@ use std::{
 };
 
 use laurus_git::{
-    Change, Commit, Diff, Id, Kind, Look, Progress, Pulled, Pushed, Repository, Step,
+    Change, Commit, Diff, Id, Kind, Look, Merged, Progress, Pushed, Repository, Side, Step,
 };
 
 use crate::error::{Error, Result};
@@ -27,12 +27,17 @@ pub enum Deed {
     Branching,
     Pulling,
     Pushing,
+    Merging,
+    Settling,
+    Finishing,
+    Aborting,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Of {
     Working(String),
     InCommit(Id, String),
+    Conflicted(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,8 +46,12 @@ pub enum Done {
     Committed { id: Id, files: usize },
     Switched(String),
     Branched(String),
-    Pulled(Pulled),
+    Pulled(Merged),
     Pushed(Pushed),
+    Merged { branch: String, merged: Merged },
+    Settled { file: String, side: Side },
+    Finished(Id),
+    Aborted,
 }
 
 #[derive(Clone, Debug)]
@@ -57,6 +66,10 @@ enum Asked {
     MakeBranch(String),
     Pull,
     Push,
+    Merge(String),
+    Settle(String, Side),
+    FinishMerge(String),
+    AbortMerge,
 }
 
 enum Told {
@@ -115,6 +128,10 @@ impl Deed {
             Self::Branching => "Making a branch",
             Self::Pulling => "Pulling",
             Self::Pushing => "Pushing",
+            Self::Merging => "Merging",
+            Self::Settling => "Settling a conflict",
+            Self::Finishing => "Finishing the merge",
+            Self::Aborting => "Aborting the merge",
         }
     }
 }
@@ -130,20 +147,43 @@ impl fmt::Display for Deed {
             Self::Branching => "No branch was made",
             Self::Pulling => "Nothing was pulled",
             Self::Pushing => "Nothing was pushed",
+            Self::Merging => "Nothing was merged",
+            Self::Settling => "The conflict was not settled",
+            Self::Finishing => "The merge was not finished",
+            Self::Aborting => "The merge was not aborted",
         })
+    }
+}
+
+fn counted(count: usize, one: &str, many: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
+}
+
+fn commits(count: usize) -> String {
+    counted(count, "commit", "commits")
+}
+
+fn in_conflict(files: &[String]) -> String {
+    match files.len() {
+        1 => "1 file is in conflict".to_owned(),
+        count => format!("{count} files are in conflict"),
+    }
+}
+
+pub const fn side_named(side: Side) -> &'static str {
+    match side {
+        Side::Ours => "Ours",
+        Side::Theirs => "Theirs",
+        Side::AsEdited => "As edited",
     }
 }
 
 impl fmt::Display for Done {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let commits = |count: usize| {
-            if count == 1 {
-                "1 commit".to_owned()
-            } else {
-                format!("{count} commits")
-            }
-        };
-
         match self {
             Self::Made(folder) => {
                 write!(formatter, "Made a git repository in {}", folder.display())
@@ -163,11 +203,60 @@ impl fmt::Display for Done {
                 write!(formatter, "Made the branch {branch} and switched to it")
             }
 
-            Self::Pulled(Pulled::UpToDate) => formatter.write_str("Nothing to pull: up to date"),
+            Self::Pulled(Merged::UpToDate) => formatter.write_str("Nothing to pull: up to date"),
 
-            Self::Pulled(Pulled::FastForwarded { commits: count }) => {
+            Self::Pulled(Merged::FastForwarded { commits: count }) => {
                 write!(formatter, "Pulled {}", commits(*count))
             }
+
+            Self::Pulled(Merged::Committed { id }) => {
+                write!(formatter, "Pulled and merged as {}", id.short())
+            }
+
+            Self::Pulled(Merged::Conflicted { files }) => write!(
+                formatter,
+                "Pulled, and {}: settle each in the Git pane",
+                in_conflict(files)
+            ),
+
+            Self::Merged {
+                branch,
+                merged: Merged::UpToDate,
+            } => write!(formatter, "{branch} is merged already"),
+
+            Self::Merged {
+                branch,
+                merged: Merged::FastForwarded { commits: count },
+            } => write!(
+                formatter,
+                "Merged {branch} by a fast-forward of {}",
+                commits(*count)
+            ),
+
+            Self::Merged {
+                branch,
+                merged: Merged::Committed { id },
+            } => write!(formatter, "Merged {branch} as {}", id.short()),
+
+            Self::Merged {
+                branch,
+                merged: Merged::Conflicted { files },
+            } => write!(
+                formatter,
+                "Merging {branch}, {}: settle each in the Git pane",
+                in_conflict(files)
+            ),
+
+            Self::Settled { file, side } => {
+                write!(
+                    formatter,
+                    "Settled {file}: {}",
+                    side_named(*side).to_lowercase()
+                )
+            }
+
+            Self::Finished(id) => write!(formatter, "Finished the merge as {}", id.short()),
+            Self::Aborted => formatter.write_str("Aborted the merge"),
 
             Self::Pushed(Pushed::UpToDate) => formatter.write_str("Nothing to push: up to date"),
 
@@ -197,6 +286,10 @@ impl Server {
             Asked::MakeBranch(_) => Deed::Branching,
             Asked::Pull => Deed::Pulling,
             Asked::Push => Deed::Pushing,
+            Asked::Merge(_) => Deed::Merging,
+            Asked::Settle(..) => Deed::Settling,
+            Asked::FinishMerge(_) => Deed::Finishing,
+            Asked::AbortMerge => Deed::Aborting,
         }
     }
 
@@ -236,7 +329,13 @@ impl Server {
 
             if matches!(
                 deed,
-                Deed::Committing | Deed::Switching | Deed::Pulling | Deed::Branching
+                Deed::Committing
+                    | Deed::Switching
+                    | Deed::Pulling
+                    | Deed::Branching
+                    | Deed::Merging
+                    | Deed::Finishing
+                    | Deed::Aborting
             ) {
                 match repository.history(MOST_COMMITS) {
                     Ok(history) => told.push(Told::History(history)),
@@ -271,6 +370,15 @@ impl Server {
                 let diff = match &of {
                     Of::Working(file) => repository.diff(file)?,
                     Of::InCommit(id, file) => repository.diff_in(*id, file)?,
+
+                    Of::Conflicted(file) => {
+                        let sides = repository.sides_of(file)?;
+
+                        Diff::between(
+                            sides.ours.as_deref().unwrap_or_default(),
+                            sides.theirs.as_deref().unwrap_or_default(),
+                        )
+                    }
                 };
 
                 Told::Diff(of, diff)
@@ -301,6 +409,28 @@ impl Server {
 
             Asked::Pull => Told::Done(Done::Pulled(repository.pull(&progress)?)),
             Asked::Push => Told::Done(Done::Pushed(repository.push(&progress)?)),
+
+            Asked::Merge(branch) => {
+                let merged = repository.merge_branch(&branch)?;
+
+                Told::Done(Done::Merged { branch, merged })
+            }
+
+            Asked::Settle(file, side) => {
+                repository.settle(&file, side)?;
+
+                Told::Done(Done::Settled { file, side })
+            }
+
+            Asked::FinishMerge(message) => {
+                Told::Done(Done::Finished(repository.finish_merge(&message)?))
+            }
+
+            Asked::AbortMerge => {
+                repository.abort_merge()?;
+
+                Told::Done(Done::Aborted)
+            }
         }])
     }
 }
@@ -466,6 +596,22 @@ impl Versions {
         self.does(Deed::Pushing, Asked::Push);
     }
 
+    pub fn merges(&mut self, branch: String) {
+        self.does(Deed::Merging, Asked::Merge(branch));
+    }
+
+    pub fn settles(&mut self, file: String, side: Side) {
+        self.does(Deed::Settling, Asked::Settle(file, side));
+    }
+
+    pub fn finishes_the_merge(&mut self, message: String) {
+        self.does(Deed::Finishing, Asked::FinishMerge(message));
+    }
+
+    pub fn aborts_the_merge(&mut self) {
+        self.does(Deed::Aborting, Asked::AbortMerge);
+    }
+
     fn does(&mut self, deed: Deed, asked: Asked) {
         if self.going.is_none() && !matches!(self.serving, Serving::Nowhere) {
             self.going = Some(deed);
@@ -583,6 +729,15 @@ impl Versions {
 
         if let Some((Of::Working(file), _)) = &self.diff
             && !look.changes.iter().any(|change| change.file == *file)
+        {
+            self.diff = None;
+        }
+
+        if let Some((Of::Conflicted(file), _)) = &self.diff
+            && !look
+                .merging
+                .as_ref()
+                .is_some_and(|merging| merging.conflicts.contains(file))
         {
             self.diff = None;
         }

@@ -26,7 +26,7 @@ fn wrote(path: &Path) -> impl Fn(std::io::Error) -> Error {
     }
 }
 
-fn written_through(path: &Path, bytes: &[u8], is_executable: bool) -> Result<()> {
+pub(crate) fn written_through(path: &Path, bytes: &[u8], is_executable: bool) -> Result<()> {
     let mut beside = path.as_os_str().to_owned();
 
     beside.push(WRITTEN_BESIDE);
@@ -81,7 +81,7 @@ fn linked(path: &Path, to: &[u8]) -> Result<()> {
 }
 
 impl Repository {
-    fn stays_inside(&self, file: &str) -> Result<()> {
+    pub(crate) fn stays_inside(&self, file: &str) -> Result<()> {
         let leads_out_by_a_link = Path::new(file)
             .ancestors()
             .skip(1)
@@ -125,15 +125,22 @@ impl Repository {
     }
 
     pub(crate) fn moves(&self, from: ObjectId, to: ObjectId) -> Result<()> {
+        if self.merging_head()?.is_some() {
+            return Err(Error::MergeUnderway);
+        }
+
         let changed = self.changed_between(Some(from), to)?;
 
         self.is_free_to_move(&changed)?;
+        self.puts(&changed, to)
+    }
 
-        for changed in &changed {
+    pub(crate) fn puts(&self, changed: &[Changed], to: ObjectId) -> Result<()> {
+        for changed in changed {
             self.stays_inside(&changed.file)?;
         }
 
-        for changed in &changed {
+        for changed in changed {
             self.writes(changed)?;
         }
 
@@ -176,7 +183,7 @@ impl Repository {
         self.keeps(&mut index)
     }
 
-    fn writes(&self, changed: &Changed) -> Result<()> {
+    pub(crate) fn writes(&self, changed: &Changed) -> Result<()> {
         let path = self.root.join(&changed.file);
 
         let (Some(id), Some(mode)) = (changed.id, changed.mode) else {

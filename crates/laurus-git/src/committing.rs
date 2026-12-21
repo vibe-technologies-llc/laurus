@@ -101,15 +101,11 @@ impl Repository {
             return Err(Error::LeadsOut { file: file.clone() });
         }
 
-        match self.git.author() {
-            None => return Err(Error::NoAuthor),
-            Some(author) => author.doing(Doing::ReadingTheConfiguration)?,
-        };
+        if self.merging_head()?.is_some() {
+            return Err(Error::MergeUnderway);
+        }
 
-        match self.git.committer() {
-            None => return Err(Error::NoAuthor),
-            Some(committer) => committer.doing(Doing::ReadingTheConfiguration)?,
-        };
+        self.has_an_author()?;
 
         let base = self.head_tree()?;
         let mut editor = self.git.edit_tree(base).doing(Doing::ReadingATree)?;
@@ -151,7 +147,23 @@ impl Repository {
         Ok(Id(id))
     }
 
+    pub(crate) fn has_an_author(&self) -> Result<()> {
+        match self.git.author() {
+            None => return Err(Error::NoAuthor),
+            Some(author) => author.doing(Doing::ReadingTheConfiguration)?,
+        };
+
+        match self.git.committer() {
+            None => Err(Error::NoAuthor),
+            Some(committer) => committer.doing(Doing::ReadingTheConfiguration).map(drop),
+        }
+    }
+
     pub(crate) fn index(&self) -> Result<Index> {
+        if self.git.index_path().is_file() {
+            return self.git.open_index().doing(Doing::ReadingTheIndex);
+        }
+
         let index = self.git.index_or_empty().doing(Doing::ReadingTheIndex)?;
 
         Ok(Index::clone(&index))
@@ -163,7 +175,7 @@ impl Repository {
             .doing(Doing::WritingTheIndex)
     }
 
-    fn blob_of(&self, file: &str) -> Result<Option<Written>> {
+    pub(crate) fn blob_of(&self, file: &str) -> Result<Option<Written>> {
         let path = self.path_of(file);
         let read = |source| Error::Read {
             path: path.clone(),

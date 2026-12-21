@@ -6,6 +6,7 @@ mod error;
 #[cfg(test)]
 mod fuzzed;
 mod history;
+mod merging;
 mod moving;
 mod progress;
 mod pulling;
@@ -24,8 +25,8 @@ pub use crate::{
     diff::{Diff, Hunk, Line},
     error::{Doing, Error, Refusal, Result},
     history::{Commit, Person},
+    merging::{Merged, Merging, Side, Sides},
     progress::{Progress, Step},
-    pulling::Pulled,
     pushing::Pushed,
 };
 
@@ -55,6 +56,7 @@ pub struct Look {
     pub branches: Vec<String>,
     pub changes: Vec<Change>,
     pub tracking: Option<Tracking>,
+    pub merging: Option<Merging>,
 }
 
 pub struct Repository {
@@ -177,6 +179,7 @@ impl Repository {
             branches: self.branches()?,
             changes: self.changes()?,
             tracking,
+            merging: self.merging()?,
         })
     }
 

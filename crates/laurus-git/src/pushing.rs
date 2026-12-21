@@ -109,6 +109,16 @@ impl Repository {
         )
         .doing(Doing::Connecting)?;
 
+        let written = url.to_bstring();
+        let configured = self
+            .git
+            .transport_options(written.as_slice(), remote.name().map(|name| name.as_bstr()))
+            .doing(Doing::ReadingTheConfiguration)?;
+
+        if let Some(configured) = configured {
+            transport.configure(&*configured).doing(Doing::Connecting)?;
+        }
+
         let mut greeting = progress.step("Greeting the remote");
 
         let handshake = gix::protocol::handshake(
@@ -190,7 +200,7 @@ impl Repository {
         })
     }
 
-    fn answers_for(&self, url: Url) -> Result<Answers> {
+    pub(crate) fn answers_for(&self, url: Url) -> Result<Answers> {
         let (mut cascade, _, mut prompt) = self
             .git
             .config_snapshot()

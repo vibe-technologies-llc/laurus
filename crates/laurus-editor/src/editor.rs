@@ -760,6 +760,30 @@ impl Editor {
             }
 
             Ask::Push => self.bench.versions.pushes(),
+
+            Ask::Merge(branch) => {
+                if self.unless_unsaved(Ask::Merge(branch.clone())) {
+                    self.bench.versions.merges(branch);
+                }
+            }
+
+            Ask::Settle(file, side) => {
+                if self.unless_unsaved(Ask::Settle(file.clone(), side)) {
+                    self.bench.versions.settles(file, side);
+                }
+            }
+
+            Ask::FinishMerge => {
+                let message = self.panels.git.message.clone();
+
+                self.bench.versions.finishes_the_merge(message);
+            }
+
+            Ask::AbortMerge => {
+                if self.unless_unsaved(Ask::AbortMerge) {
+                    self.bench.versions.aborts_the_merge();
+                }
+            }
         }
     }
 
@@ -783,7 +807,7 @@ impl Editor {
         for heard in self.bench.versions.hears() {
             match heard {
                 Ok(done) => {
-                    if matches!(done, Done::Committed { .. }) {
+                    if matches!(done, Done::Committed { .. } | Done::Finished(_)) {
                         self.panels.git.committed();
                     }
 

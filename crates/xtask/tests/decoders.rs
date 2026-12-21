@@ -208,6 +208,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
     ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/diff.rs", TriedBy(DIFFS)),
+    ("laurus-git/src/merging.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/pushing.rs", TriedBy(REPORTS_OF_A_PUSH)),
     ("laurus-input/src/named.rs", TriedBy(PADS)),
     ("laurus-input/src/source.rs", TriedBy(BINDINGS)),

@@ -26,6 +26,7 @@ pub enum Doing {
     Fetching,
     CountingWhatToSend,
     Packing,
+    Merging,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,18 +87,18 @@ pub enum Error {
     WouldWriteOver { file: String },
     #[error("the repository has no remote to reach")]
     NoRemote,
-    #[error("{url} is reached over {scheme}, which is not built yet: ssh and folders are")]
+    #[error("{url} is reached over {scheme}, which is not built: folders, ssh, git and http are")]
     UnreachableScheme { url: String, scheme: String },
     #[error("the remote has no branch {branch}")]
     NotOnTheRemote { branch: String },
-    #[error(
-        "{branch} cannot be fast-forwarded: it has {ours} commits the remote lacks and the remote {theirs} it lacks"
-    )]
-    Diverged {
-        branch: String,
-        ours: usize,
-        theirs: usize,
-    },
+    #[error("a merge is underway: finish it or abort it first")]
+    MergeUnderway,
+    #[error("no merge is underway")]
+    NotMerging,
+    #[error("{file} is not in conflict")]
+    NotConflicted { file: String },
+    #[error("{count} files are still in conflict: settle each first")]
+    Unsettled { count: usize },
     #[error("the remote's {branch} has commits not pulled yet: pull first")]
     BehindTheRemote { branch: String },
     #[error("the remote refused {branch} ({refusal})")]
@@ -145,6 +146,7 @@ impl fmt::Display for Doing {
             Self::Fetching => "fetching",
             Self::CountingWhatToSend => "counting what to send",
             Self::Packing => "packing what to send",
+            Self::Merging => "merging",
         })
     }
 }

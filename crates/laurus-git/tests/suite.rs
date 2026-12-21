@@ -3,7 +3,9 @@ mod changes;
 mod committing;
 mod diffs;
 mod history;
+mod merging;
 mod remotes;
+mod served;
 
 use std::{
     fs::{self, OpenOptions},

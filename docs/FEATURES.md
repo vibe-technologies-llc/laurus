@@ -270,10 +270,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
   by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages; and a view of memory,
   what each kind of thing holds on the processor and on the card.
-- [M] **Git in the editor, further** (`git.md`): merging a branch or a pull that cannot fast-forward, with conflicts in
-  a scene shown and settled; pulling and pushing over HTTPS, through gix's HTTP transport on `rustls` with ring as its provider
-  (`dependencies.md`), credentials asked of the person's helpers as over SSH; large binary
-  assets by Git LFS.
+- [M] **Git in the editor, further** (`git.md`): a scene in conflict settled entity by entity, each entity taken from
+  ours or theirs, where the pane settles a scene only as a whole file; large binary assets by Git LFS.
 - [L] **A Laurus MCP server**: `laurus mcp` speaking the Model Context Protocol over its standard input and output,
   so an AI agent can work on a project as a person does in the editor: open a scene, list and read its entities
   and their parts, change them through the editor's deeds so each is undone as one, place a prefab, capture a

@@ -11,6 +11,8 @@ doctest = false
 [dependencies]
 gix.workspace = true
 gix-pack.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
