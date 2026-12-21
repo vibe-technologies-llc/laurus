@@ -281,8 +281,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
   by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages; and a view of memory,
   what each kind of thing holds on the processor and on the card.
-- [M] **Git in the editor, further** (`git.md`): a scene in conflict settled entity by entity, each entity taken from
-  ours or theirs, where the pane settles a scene only as a whole file; large binary assets by Git LFS.
+- [M] **Git in the editor, further** (`git.md`): large binary assets by Git LFS.
 - [S] **A prefab placed for the first time, played at once** (`editor.md`): `Stage::play` folds the scene with the prefabs it
   was opened with, which the editor never gives it anew, so Play very likely refuses a file placed since ("is placed here and
   was not read"). It should be given the document's, as the server for agents gives it (`mcp.md`). Seen there, not yet
