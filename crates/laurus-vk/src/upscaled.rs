@@ -33,3 +33,21 @@ pub struct Upscaled {
     pub field_of_view_down: f32,
     pub starts_over: bool,
 }
+
+pub struct Between {
+    pub shown: vk::Image,
+    pub depth: vk::Image,
+    pub motion: vk::Image,
+    pub output: vk::Image,
+    pub rendered: Size,
+    pub size: Size,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Generated {
+    pub upscaled: Upscaled,
+    pub brightest: f32,
+    pub forward: [f32; 3],
+    pub up: [f32; 3],
+    pub right: [f32; 3],
+}

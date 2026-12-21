@@ -180,6 +180,7 @@ pub struct Frame<'a> {
     swapchain: &'a mut Swapchain,
     index: u32,
     stale: bool,
+    is_generated: bool,
 }
 
 impl Swapchain {
@@ -346,6 +347,7 @@ impl Swapchain {
                     swapchain: self,
                     index,
                     stale,
+                    is_generated: false,
                 }))
             }
 
@@ -528,6 +530,13 @@ impl Drop for Swapchain {
 }
 
 impl Frame<'_> {
+    pub const fn generated(self) -> Self {
+        Self {
+            is_generated: true,
+            ..self
+        }
+    }
+
     fn pictured(&self) -> &Image {
         &self.swapchain.images[self.index as usize]
     }
@@ -639,6 +648,10 @@ impl Frame<'_> {
     }
 
     pub(crate) fn present(self) -> Result<Presented> {
+        if self.is_generated {
+            return self.present_between();
+        }
+
         let drawn = [self.drawn()];
         let indices = [self.index];
         let was_stale = self.stale;
@@ -688,6 +701,34 @@ impl Frame<'_> {
         marked_before.and(marked_after)?;
 
         Ok(presented)
+    }
+
+    fn present_between(self) -> Result<Presented> {
+        let drawn = [self.drawn()];
+        let indices = [self.index];
+        let swapchains = [self.swapchain.raw];
+
+        let shown = vk::PresentInfoKHR::default()
+            .wait_semaphores(&drawn)
+            .swapchains(&swapchains)
+            .image_indices(&indices);
+
+        let calls = &self.swapchain.calls;
+        let presented = self
+            .swapchain
+            .device
+            .with_the_main_queue(|queue| unsafe { calls.queue_present(queue, &shown) });
+
+        match presented {
+            Ok(stale) if stale || self.stale => Ok(Presented::Stale),
+            Ok(_) => Ok(Presented::Shown),
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(Presented::Stale),
+
+            Err(source) => Err(Error::Vulkan {
+                op: Op::Presenting,
+                source,
+            }),
+        }
     }
 }
 

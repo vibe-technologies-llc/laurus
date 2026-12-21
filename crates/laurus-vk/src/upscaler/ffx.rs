@@ -11,17 +11,18 @@ pub type Context = *mut c_void;
 pub type Told = unsafe extern "win64" fn(kind: u32, message: *const u16);
 pub type CreateContext = unsafe extern "win64" fn(*mut Context, *mut Header, *const c_void) -> Code;
 pub type DestroyContext = unsafe extern "win64" fn(*mut Context, *const c_void) -> Code;
+pub type Configure = unsafe extern "win64" fn(*mut Context, *const Header) -> Code;
 pub type Query = unsafe extern "win64" fn(*mut Context, *mut Header) -> Code;
 pub type Dispatch = unsafe extern "win64" fn(*mut Context, *const Header) -> Code;
 
 pub const DONE: Code = 0;
 
 const ASK_FOR_VERSIONS: u64 = 4;
-const TAKE_A_VERSION: u64 = 5;
+pub const TAKE_A_VERSION: u64 = 5;
 const UPSCALE: u64 = 0x0001_0000;
 const DISPATCH_AN_UPSCALE: u64 = 0x0001_0001;
 const WRITTEN_AGAINST: u64 = 0x0001_000b;
-const THROUGH_VULKAN: u64 = 0x0100_0003;
+pub const THROUGH_VULKAN: u64 = 0x0100_0003;
 
 const API_WRITTEN_AGAINST: u32 = (4 << 22) | (1 << 12) | 2;
 
@@ -44,21 +45,21 @@ pub struct Header {
 }
 
 impl Header {
-    const fn of(kind: u64) -> Self {
+    pub const fn of(kind: u64) -> Self {
         Self {
             kind,
             next: ptr::null_mut(),
         }
     }
 
-    const fn before(kind: u64, next: *mut Self) -> Self {
+    pub const fn before(kind: u64, next: *mut Self) -> Self {
         Self { kind, next }
     }
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct Across {
+pub struct Across {
     width: u32,
     height: u32,
 }
@@ -81,21 +82,21 @@ pub struct DeviceContext {
 }
 
 #[repr(C)]
-struct Backend {
-    header: Header,
-    context: DeviceContext,
+pub struct Backend {
+    pub header: Header,
+    pub context: DeviceContext,
 }
 
 #[repr(C)]
-struct ApiVersion {
-    header: Header,
-    version: u32,
+pub struct ApiVersion {
+    pub header: Header,
+    pub version: u32,
 }
 
 #[repr(C)]
-struct TakenVersion {
-    header: Header,
-    id: u64,
+pub struct TakenVersion {
+    pub header: Header,
+    pub id: u64,
 }
 
 #[repr(C)]
@@ -139,7 +140,7 @@ pub struct Resource {
 }
 
 impl Resource {
-    const NONE: Self = Self {
+    pub const NONE: Self = Self {
         raw: ptr::null_mut(),
         described: Described {
             kind: 0,
@@ -154,7 +155,7 @@ impl Resource {
         state: 0,
     };
 
-    fn of(image: vk::Image, format: Coded, size: Size) -> Self {
+    pub fn of(image: vk::Image, format: Coded, size: Size) -> Self {
         Self {
             raw: ptr::with_exposed_provenance_mut(image.as_raw() as usize),
             described: Described {
@@ -185,7 +186,7 @@ impl Resource {
 }
 
 #[derive(Clone, Copy)]
-enum Coded {
+pub enum Coded {
     FourHalves = 4,
     TwoHalves = 18,
     OneFloat = 28,
@@ -235,8 +236,13 @@ pub struct Version {
     pub name: String,
 }
 
-pub fn versions_of_upscaling(
+pub fn versions_of_upscaling(query: Query, device: DeviceContext) -> Result<Vec<Version>, Code> {
+    versions_of(query, UPSCALE, device)
+}
+
+pub fn versions_of(
     query: Query,
+    effect: u64,
     mut device: DeviceContext,
 ) -> Result<Vec<Version>, Code> {
     let mut count = MOST_VERSIONS as u64;
@@ -245,7 +251,7 @@ pub fn versions_of_upscaling(
 
     let mut asked = Versions {
         header: Header::of(ASK_FOR_VERSIONS),
-        of: UPSCALE,
+        of: effect,
         device: ptr::from_mut(&mut device).cast(),
         count: &raw mut count,
         ids: ids.as_mut_ptr(),
@@ -355,7 +361,7 @@ pub fn dispatched(dispatch: Dispatch, context: &mut Context, frame: &Frame) -> R
     done(unsafe { dispatch(context, &raw const asked.header) })
 }
 
-const fn done(code: Code) -> Result<(), Code> {
+pub const fn done(code: Code) -> Result<(), Code> {
     match code {
         DONE => Ok(()),
         failed => Err(failed),

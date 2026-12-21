@@ -88,6 +88,18 @@ impl Use {
         writes: true,
         needs_what_is_there: true,
     };
+    pub const HANDED_OVER_TO_COPY: Self = Self {
+        stage: vk::PipelineStageFlags2::from_raw(
+            vk::PipelineStageFlags2::COMPUTE_SHADER.as_raw()
+                | vk::PipelineStageFlags2::COPY.as_raw(),
+        ),
+        access: vk::AccessFlags2::from_raw(
+            Self::HANDED_OVER.access.as_raw()
+                | vk::AccessFlags2::TRANSFER_READ.as_raw()
+                | vk::AccessFlags2::TRANSFER_WRITE.as_raw(),
+        ),
+        ..Self::HANDED_OVER
+    };
     pub const PRESENTED: Self = Self {
         stage: vk::PipelineStageFlags2::NONE,
         access: vk::AccessFlags2::NONE,

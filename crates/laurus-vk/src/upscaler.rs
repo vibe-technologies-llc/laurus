@@ -1,5 +1,6 @@
 mod ffx;
 mod fsr;
+mod generator;
 mod intel;
 mod views;
 mod xess;
@@ -11,6 +12,7 @@ use laurus_pe::{Digest, Pin};
 use laurus_platform::Size;
 use parking_lot::Mutex;
 
+pub use self::generator::{Generation, Generator, parts_that_generate_frames};
 use crate::{
     brand::Brand,
     device::{self, Device},
@@ -30,12 +32,15 @@ const fn pins_of(brand: Brand) -> &'static [Pin] {
 pub fn name_of_the_upscalers_part(bytes: &[u8]) -> Option<(Brand, &'static str)> {
     let digest = Digest::of(bytes);
 
-    Brand::ALL.into_iter().find_map(|brand| {
-        pins_of(brand)
-            .iter()
-            .find(|pin| pin.digest == digest)
-            .map(|pin| (brand, pin.name))
-    })
+    Brand::ALL
+        .into_iter()
+        .find_map(|brand| {
+            pins_of(brand)
+                .iter()
+                .find(|pin| pin.digest == digest)
+                .map(|pin| (brand, pin.name))
+        })
+        .or_else(|| generator::part_that_generates_frames(&digest).map(|name| (Brand::Fsr, name)))
 }
 
 pub fn parts_of(brand: Brand) -> impl Iterator<Item = &'static str> {
@@ -93,6 +98,7 @@ impl Upscaler {
 pub enum Context {
     Fsr(fsr::Context),
     Xess(xess::Context),
+    Generation(generator::Context),
 }
 
 impl Context {
@@ -101,6 +107,7 @@ impl Context {
             Ok(_within) => match self {
                 Self::Fsr(context) => context.destroy(),
                 Self::Xess(context) => context.destroy(),
+                Self::Generation(context) => context.destroy(),
             },
 
             Err(wrong) => tracing::error!(%wrong, "an upscaler was left behind"),
@@ -116,6 +123,7 @@ impl Context {
         match self {
             Self::Fsr(context) => context.record(commands, handed, upscaled),
             Self::Xess(context) => context.record(commands, handed, upscaled),
+            Self::Generation(_) => Err(Error::NotUpscaledFrom),
         }
     }
 }

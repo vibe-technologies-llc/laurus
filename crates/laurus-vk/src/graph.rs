@@ -35,8 +35,8 @@ use crate::{
     shader::Binding,
     structure::{BYTES_OF_AN_INSTANCE, Bending, Bottoms, Instance as Traced},
     swapchain::Frame,
-    upscaled::Upscaled,
-    upscaler::Upscaling,
+    upscaled::{Generated, Upscaled},
+    upscaler::{Generation, Upscaling},
 };
 
 const THE_FRAME: usize = 0;
@@ -114,6 +114,24 @@ pub struct Rendered {
     pub light: Picture,
     pub depth: Picture,
     pub motion: Picture,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Generable {
+    pub shown: Picture,
+    pub depth: Picture,
+    pub motion: Picture,
+}
+
+struct Generates<'a> {
+    with: &'a Generation,
+    generated: Generated,
+    shown: usize,
+    depth: usize,
+    motion: usize,
+    into: usize,
+    rendered: Size,
+    size: Size,
 }
 
 struct Upscales<'a> {
@@ -203,6 +221,7 @@ enum Does<'a> {
         standing: Standing<'a>,
     },
     Upscale(Box<Upscales<'a>>),
+    Generate(Box<Generates<'a>>),
     Read {
         from: usize,
         into: ReadInto,
@@ -499,6 +518,63 @@ impl<'a> Graph<'a> {
         );
 
         for read in [from.light, from.depth, from.motion] {
+            pass.read(read.0);
+        }
+
+        pass.replaced(into.0).map_or(into, Picture)
+    }
+
+    fn generated_sizes(&self, from: Generable, into: Picture) -> Result<(Size, Size)> {
+        let size_of = |picture: Picture, wanted: Format| match self.declared.shape_of(picture.0) {
+            Some(Shape::Picture { format, size }) if *format == wanted => Some(*size),
+            _ => None,
+        };
+        let sizes = [
+            size_of(from.shown, Format::FourHalves),
+            size_of(into, Format::FourHalves),
+            size_of(from.depth, Format::OneFloat),
+            size_of(from.motion, Format::TwoHalves),
+        ];
+
+        match sizes {
+            [Some(shown), Some(output), Some(depth), Some(motion)]
+                if shown == output && depth == motion =>
+            {
+                Ok((depth, shown))
+            }
+
+            _ => Err(Error::NotGeneratedFrom),
+        }
+    }
+
+    pub fn generate(
+        &mut self,
+        with: &'a Generation,
+        from: Generable,
+        into: Picture,
+        generated: Generated,
+    ) -> Picture {
+        let said = self.generated_sizes(from, into);
+        let Some((rendered, size)) = self.heard(said) else {
+            return into;
+        };
+
+        let mut pass = self.pass(
+            Does::Generate(Box::new(Generates {
+                with,
+                generated,
+                shown: from.shown.0.resource(),
+                depth: from.depth.0.resource(),
+                motion: from.motion.0.resource(),
+                into: into.0.resource(),
+                rendered,
+                size,
+            })),
+            &[],
+            false,
+        );
+
+        for read in [from.shown, from.depth, from.motion] {
             pass.read(read.0);
         }
 

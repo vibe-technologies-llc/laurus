@@ -7,7 +7,7 @@ use laurus_platform::Size;
 use super::{
     entered,
     ffx::{self, DeviceContext, Frame, Resource, Version},
-    views,
+    generator, views,
 };
 use crate::{
     brand::Brand,
@@ -26,6 +26,7 @@ pub const PINS: [Pin; 2] = [
         digest: Digest::written("e3f11bb4dd1f87dd300caafb62e0b15d033e40dfeeac0369f022547ae60dd428"),
     },
 ];
+pub(super) const FAMILY: [Pin; 3] = [PINS[0], PINS[1], generator::GENERATES];
 const LEARNED: u32 = 4;
 const BRAND: Brand = Brand::Fsr;
 
@@ -42,7 +43,7 @@ impl Entry {
     pub fn open(device: &Arc<device::Shared>, folder: &Path) -> Result<Self> {
         let [loader, _] = PINS;
         let within = entered()?;
-        let library = Library::pinned(&folder.join(loader.name), &PINS).map_err(|source| {
+        let library = Library::pinned(&folder.join(loader.name), &FAMILY).map_err(|source| {
             Error::UpscalerNotLoaded {
                 brand: BRAND,
                 source: Box::new(source),

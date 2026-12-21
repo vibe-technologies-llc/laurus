@@ -298,6 +298,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(VouchedForByItsDigest),
     ),
     (
+        "laurus-vk/src/upscaler/generator.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
         "laurus-vk/src/upscaler/xess.rs",
         LeftOut(VouchedForByItsDigest),
     ),

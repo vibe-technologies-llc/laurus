@@ -7,7 +7,7 @@ use crate::{
     brand::Brand,
     device::{self, Device},
     error::{Error, Result},
-    upscaled::{Handed, Takes, Upscaled},
+    upscaled::{Between, Generated, Handed, Takes, Upscaled},
 };
 
 pub fn name_of_the_upscalers_part(_: &[u8]) -> Option<(Brand, &'static str)> {
@@ -15,6 +15,10 @@ pub fn name_of_the_upscalers_part(_: &[u8]) -> Option<(Brand, &'static str)> {
 }
 
 pub fn parts_of(_: Brand) -> impl Iterator<Item = &'static str> {
+    iter::empty()
+}
+
+pub fn parts_that_generate_frames() -> impl Iterator<Item = &'static str> {
     iter::empty()
 }
 
@@ -63,6 +67,47 @@ impl Upscaling {
     }
 
     pub(crate) fn record(&self, _: vk::CommandBuffer, _: &Handed, _: &Upscaled) -> Result<()> {
+        match *self {}
+    }
+}
+
+#[derive(Clone)]
+pub enum Generator {}
+
+impl Generator {
+    pub fn open(_: &Device, _: &Path) -> Result<Self> {
+        Err(Error::NoGenerator)
+    }
+
+    pub fn version(&self) -> &str {
+        match *self {}
+    }
+}
+
+pub enum Generation {}
+
+impl Generation {
+    pub fn new(generator: &Generator, _: Size, _: Size) -> Result<Self> {
+        match *generator {}
+    }
+
+    pub const fn shown(&self) -> Size {
+        match *self {}
+    }
+
+    pub const fn most_rendered(&self) -> Size {
+        match *self {}
+    }
+
+    pub fn frames_generated(&self) -> u64 {
+        match *self {}
+    }
+
+    pub(crate) fn is_of(&self, _: &Arc<device::Shared>) -> bool {
+        match *self {}
+    }
+
+    pub(crate) fn record(&self, _: vk::CommandBuffer, _: &Between, _: &Generated) -> Result<()> {
         match *self {}
     }
 }

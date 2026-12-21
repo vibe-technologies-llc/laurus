@@ -2,6 +2,7 @@ mod account;
 mod binding;
 mod compiled;
 mod device;
+mod generating;
 mod geometry;
 mod keeping;
 mod ledger;

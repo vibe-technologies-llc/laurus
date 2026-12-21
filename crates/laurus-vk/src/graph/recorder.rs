@@ -32,7 +32,7 @@ use crate::{
         bytes_of_scratch, sizes_of_a_top,
     },
     swapchain::{Frame, NOTHING_DRAWN, Presented},
-    upscaled::{Handed, Lent, Takes},
+    upscaled::{Between, Handed, Lent, Takes},
 };
 
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -516,6 +516,7 @@ impl Work<'_> {
                 .iter()
                 .all(|bend| bend.of.is_of(device) && bend.into.heap().is_of(device)),
             Does::Upscale(upscales) => upscales.with.is_of(device),
+            Does::Generate(generates) => generates.with.is_of(device),
             _ => true,
         };
 
@@ -527,6 +528,7 @@ impl Work<'_> {
             Does::Read { .. } => "read",
             Does::Build { .. } => "build",
             Does::Upscale(_) => "upscaled",
+            Does::Generate(_) => "generated",
 
             _ => match self.laid() {
                 Some(laid) => laid.program,
@@ -552,7 +554,7 @@ impl Work<'_> {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
             Does::Compute { pipeline, .. } | Does::Bend { pipeline, .. } => Some(pipeline.laid()),
             Does::Raster { pipeline, .. } => Some(pipeline.laid()),
-            Does::Read { .. } | Does::Build { .. } | Does::Upscale(_) => None,
+            Does::Read { .. } | Does::Build { .. } | Does::Upscale(_) | Does::Generate(_) => None,
         }
     }
 
@@ -615,7 +617,7 @@ impl Work<'_> {
 
     const fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
         match self.does {
-            Does::Compute { .. } | Does::Bend { .. } | Does::Upscale(_) => {
+            Does::Compute { .. } | Does::Bend { .. } | Does::Upscale(_) | Does::Generate(_) => {
                 vk::PipelineStageFlags2::COMPUTE_SHADER
             }
 
@@ -715,6 +717,17 @@ impl Work<'_> {
                 ]
             }
 
+            Does::Generate(generates) => vec![
+                own("shown", generates.shown, Use::HANDED_OVER_TO_COPY),
+                own("depth", generates.depth, Use::HANDED_OVER),
+                own("motion", generates.motion, Use::HANDED_OVER),
+                own(
+                    "generated",
+                    generates.into,
+                    Use::HANDED_OVER_TO_COPY.and_what_is_there(false),
+                ),
+            ],
+
             Does::Raster {
                 onto,
                 depth,
@@ -808,11 +821,25 @@ fn usage_of(used: Use) -> vk::ImageUsageFlags {
         vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL => vk::ImageUsageFlags::SAMPLED,
         vk::ImageLayout::TRANSFER_SRC_OPTIMAL => vk::ImageUsageFlags::TRANSFER_SRC,
 
-        vk::ImageLayout::GENERAL if used.access.contains(vk::AccessFlags2::SHADER_SAMPLED_READ) => {
-            vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED
-        }
-
-        vk::ImageLayout::GENERAL => vk::ImageUsageFlags::STORAGE,
+        vk::ImageLayout::GENERAL => [
+            (
+                vk::AccessFlags2::SHADER_SAMPLED_READ,
+                vk::ImageUsageFlags::SAMPLED,
+            ),
+            (
+                vk::AccessFlags2::TRANSFER_READ,
+                vk::ImageUsageFlags::TRANSFER_SRC,
+            ),
+            (
+                vk::AccessFlags2::TRANSFER_WRITE,
+                vk::ImageUsageFlags::TRANSFER_DST,
+            ),
+        ]
+        .into_iter()
+        .filter(|(access, _)| used.access.contains(*access))
+        .fold(vk::ImageUsageFlags::STORAGE, |usage, (_, also)| {
+            usage | also
+        }),
         _ => vk::ImageUsageFlags::empty(),
     }
 }
@@ -1819,6 +1846,25 @@ impl Recorder {
                     upscales
                         .with
                         .record(commands, &handed, &upscales.upscaled)?;
+                }
+
+                Does::Generate(generates) => {
+                    let image_of = |resource: usize| match place_of(resource) {
+                        Some(Place::Image { raw, .. }) => Ok(raw),
+                        _ => Err(Error::NotGeneratedFrom),
+                    };
+                    let between = Between {
+                        shown: image_of(generates.shown)?,
+                        depth: image_of(generates.depth)?,
+                        motion: image_of(generates.motion)?,
+                        output: image_of(generates.into)?,
+                        rendered: generates.rendered,
+                        size: generates.size,
+                    };
+
+                    generates
+                        .with
+                        .record(commands, &between, &generates.generated)?;
                 }
 
                 Does::Read { from, into } => {
