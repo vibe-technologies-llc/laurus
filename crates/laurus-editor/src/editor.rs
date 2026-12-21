@@ -1230,6 +1230,7 @@ impl Editor {
         panels.graph.is_shown = false;
         panels.costs.is_shown = false;
         panels.git.is_shown = false;
+        panels.motion.is_shown = false;
 
         let cursor = face.drawn(around, hears_keys, |ui| {
             let is_another = ui.input(|input| {
@@ -1447,6 +1448,7 @@ impl Overseer for Editor {
                     .map(|preview| (&preview.of, preview.seconds)),
             );
 
+            self.panels.motion.tries_on(watched.stage);
             watched
                 .stage
                 .points_out(pointed_out(&self.bench, 1.0 / around.points_a_pixel));

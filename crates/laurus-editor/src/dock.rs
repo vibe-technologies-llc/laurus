@@ -16,6 +16,7 @@ use crate::{
         git::Git,
         graph::Graph,
         inspector, messages,
+        motion::Motion,
         packs::Packs,
         scripts::Writing,
         tree::Tree as Entities,
@@ -35,10 +36,11 @@ pub enum Pane {
     Costs,
     Graph,
     Packs,
+    Motion,
 }
 
 impl Pane {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -49,6 +51,7 @@ impl Pane {
         Self::Costs,
         Self::Graph,
         Self::Packs,
+        Self::Motion,
     ];
 
     const fn title(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Pane {
             Self::Costs => "Costs",
             Self::Graph => "Graph",
             Self::Packs => "Packs",
+            Self::Motion => "Motion",
         }
     }
 
@@ -78,6 +82,7 @@ impl Pane {
             Self::Costs => "costs",
             Self::Graph => "graph",
             Self::Packs => "packs",
+            Self::Motion => "motion",
         }
     }
 
@@ -96,6 +101,7 @@ pub struct Panels {
     pub costs: Costs,
     pub graph: Graph,
     pub packs: Packs,
+    pub motion: Motion,
 }
 
 pub struct Shown<'a, 'b> {
@@ -126,15 +132,18 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let costs = tiles.insert_pane(Pane::Costs);
     let graph = tiles.insert_pane(Pane::Graph);
     let packs = tiles.insert_pane(Pane::Packs);
+    let motion = tiles.insert_pane(Pane::Motion);
 
     let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph, packs]);
     let ahead = tiles.insert_tab_tile(vec![view, scripts]);
 
     let middle = tiles.insert_vertical_tile(vec![ahead, below]);
-    let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
+    let beside = tiles.insert_tab_tile(vec![parts, motion]);
+
+    let all = tiles.insert_horizontal_tile(vec![entities, middle, beside]);
 
     let left = (size.x * 0.15).clamp(144.0, 280.0);
-    let right = (size.x * 0.21).clamp(232.0, 384.0);
+    let right = (size.x * 0.23).clamp(232.0, 384.0);
     let above = look::TAB + look::SECTION;
 
     let rows = ((size.y * 0.24 - above) / look::ROW)
@@ -153,7 +162,7 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
         &[
             (entities, left),
             (middle, (size.x - left - right).max(left)),
-            (parts, right),
+            (beside, right),
         ],
     );
 
@@ -194,6 +203,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Git => self.panels.git.show(ui, self.bench),
                 Pane::Packs => self.panels.packs.show(ui, self.bench),
                 Pane::Scripts => self.panels.scripts.show(ui, self.bench),
+                Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
                 Pane::View => {}
 
                 Pane::Files => {

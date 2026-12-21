@@ -1,6 +1,7 @@
 mod panels;
 mod settings;
 mod touch;
+mod tried;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
@@ -37,6 +38,7 @@ pub use self::{
     panels::{InPixels, PanelThere},
     settings::Preview,
     touch::{Felt, Touch},
+    tried::Given,
 };
 use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},
@@ -1177,7 +1179,9 @@ impl Stage {
         self.scripts.bring_what_is_asked_for(&mut self.game.world);
 
         if self.is_still() {
+            self.lets_the_tried_go_on(passed);
             self.game.stand();
+            self.lets_the_tried_go_on(Duration::ZERO);
             self.gather(passed);
 
             return;

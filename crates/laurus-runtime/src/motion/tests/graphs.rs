@@ -10,11 +10,11 @@ use laurus_physics::{Solid, Walker};
 use laurus_scene::{Id, Known, Place, Scene, Standing};
 use laurus_script::{Faults, Script, Scripts};
 
-use super::{FILE, advanced, clip, hand, is_near, playing, sliding, under, with_an_arm};
+use super::{A_TENTH, FILE, advanced, clip, hand, is_near, playing, sliding, under, with_an_arm};
 use crate::{
     game::Game,
     motion::{
-        Gait, Mark, Motion, Over, Posture, Rigs, State, Value, Way,
+        Gait, GoesOnAlone, Mark, Motion, Over, Posture, Rigs, State, Value, Way, graphed,
         parts::{FLAG, NUMBER, TRIGGER},
     },
 };
@@ -195,6 +195,51 @@ fn a_way_that_fades_blends_both_clips_over_its_time() {
 
     assert!(!posture_of(&game, arm).is_eased());
     assert!(is_near(halfway, Vec3::new(1.1, 1.0, 0.0)), "{halfway}");
+}
+
+#[test]
+fn a_graph_held_still_goes_on_alone_where_it_is_asked_and_says_how_far_its_switch_has_eased() {
+    let (mut game, arm, lift) = with_a_graph(0.5);
+
+    game.stand();
+    game.world.get_mut::<Value>(lift).expect("a value").set = true;
+    game.stand();
+
+    let held = posture_of(&game, arm).state().map(str::to_owned);
+
+    *game.world.resource_mut::<GoesOnAlone>() = GoesOnAlone {
+        of: Some(arm),
+        passed: A_TENTH,
+    };
+    game.stand();
+
+    let graphed = graphed(&game.world, arm).expect("a graph");
+    let (way, share) = graphed.switching.expect("a switch");
+
+    assert_eq!(held.as_deref(), Some("rests"));
+    assert_eq!(graphed.state, "rises");
+    assert_eq!((way.from.as_str(), way.to.as_str()), ("rests", "rises"));
+    assert!((share - 0.2).abs() < 1e-4, "{share}");
+    assert!(!game.world.get::<Value>(lift).expect("a value").set);
+    assert_eq!(graphed.point, None);
+    assert_eq!(
+        graphed
+            .values
+            .iter()
+            .map(|value| value.name.as_str())
+            .collect::<Vec<_>>(),
+        ["height", "lift"]
+    );
+
+    for _ in 0..5 {
+        game.stand();
+    }
+
+    assert!(graphed_switching_is_over(&game, arm));
+}
+
+fn graphed_switching_is_over(game: &Game, arm: Entity) -> bool {
+    graphed(&game.world, arm).is_some_and(|graphed| graphed.switching.is_none())
 }
 
 fn phase(seconds: f32, marks: [f32; 2], lasts: f32) -> f32 {

@@ -1,0 +1,111 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 140.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.figure]
+model.file = "models/figure.glb"
+motion.clip = "body"
+
+[entities.stands]
+parent = "figure"
+state = { of = "body", name = "stands", plays = "stand", begins = true, x = 0.0, y = 0.0 }
+
+[entities.goes]
+parent = "figure"
+state = { of = "body", name = "goes", plays = "legs", x = 320.0, y = 0.0 }
+
+[entities.turns]
+parent = "figure"
+state = { of = "body", name = "turns", plays = "turn", loops = false, x = 160.0, y = 128.0 }
+
+[entities.sets-off]
+parent = "figure"
+way = { of = "body", from = "stands", to = "goes", when = "speed > 0.1", over = 0.3 }
+
+[entities.halts]
+parent = "figure"
+way = { of = "body", from = "goes", to = "stands", when = "speed <= 0.1", over = 0.4 }
+
+[entities.turns-about]
+parent = "figure"
+way = { of = "body", from = "stands", to = "turns", when = "turn", rank = -1, over = 0.2 }
+
+[entities.turned]
+parent = "figure"
+way = { of = "body", from = "turns", to = "stands", ended = true, over = 0.2 }
+
+[entities.steps]
+parent = "figure"
+state = { of = "legs", name = "steps", plays = "paces", begins = true, x = 0.0, y = 0.0 }
+
+[entities.lingers]
+parent = "figure"
+state = { of = "legs", name = "lingers", plays = "stand", pace = 0.5, x = 320.0, y = 0.0 }
+
+[entities.slows]
+parent = "figure"
+way = {
+    of = "legs",
+    from = "steps",
+    to = "lingers",
+    when = "speed < 0.4 and not hurried",
+    over = 0.3
+}
+
+[entities.hurries]
+parent = "figure"
+way = {
+    of = "legs",
+    from = "lingers",
+    to = "steps",
+    when = "speed >= 0.4",
+    in_step = true,
+    over = 0.3
+}
+
+[entities.paces]
+parent = "figure"
+space = { name = "paces", x = "speed", y = "heading" }
+
+[entities.paces-stand]
+parent = "figure"
+gait = { of = "paces", clip = "stand" }
+
+[entities.paces-walk]
+parent = "figure"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.paces-left]
+parent = "figure"
+gait = { of = "paces", clip = "turn", x = 0.4, y = 90.0 }
+
+[entities.paces-right]
+parent = "figure"
+gait = { of = "paces", clip = "walk", x = 0.8, y = -60.0 }
+
+[entities.speed]
+parent = "figure"
+value = { name = "speed", number = 0.8 }
+
+[entities.heading]
+parent = "figure"
+value.name = "heading"
+
+[entities.hurried]
+parent = "figure"
+value = { name = "hurried", is = "flag" }
+
+[entities.turn]
+parent = "figure"
+value = { name = "turn", is = "trigger" }
+
+[entities.view]
+place = { at = [0.0, 1.2, 3.4], pitch = -8.0 }
+view = {}

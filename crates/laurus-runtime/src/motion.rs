@@ -34,13 +34,17 @@ use rayon::prelude::*;
 
 pub use self::{
     condition::{Clause, Compared, Condition},
-    parts::{Foot, Gait, Gaze, Grip, Mark, Motion, NUMBER, Over, Reach, Space, State, Value, Way},
+    parts::{
+        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, Mark, Motion, NUMBER, Over, Reach, Space,
+        State, TRIGGER, Value, Way,
+    },
     posture::Posture,
 };
 use self::{
     footing::{Carriage, Tread, Under, smooth},
     graph::{Below, Walked},
     posture::{Bend, Followed, LaidOver, Passing, Trodden},
+    space::Laid,
 };
 use crate::{
     regions::{Afar, from_where_one_looks},
@@ -225,6 +229,50 @@ fn play_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct HeldAt(pub Option<(Entity, f32)>);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Resource)]
+pub struct GoesOnAlone {
+    pub of: Option<Entity>,
+    pub passed: Duration,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Graphed {
+    pub state: String,
+    pub switching: Option<(Way, f32)>,
+    pub point: Option<[f32; 2]>,
+    pub values: Vec<Value>,
+    pub along: f32,
+    pub across: f32,
+}
+
+pub fn graphed(world: &World, entity: Entity) -> Option<Graphed> {
+    let motion = world.get::<Motion>(entity)?;
+    let posture = world.get::<Posture>(entity);
+    let values = world
+        .get::<Children>(entity)
+        .into_iter()
+        .flat_map(|children| children.iter())
+        .filter_map(|child| world.get::<Value>(*child).cloned())
+        .collect();
+
+    Some(Graphed {
+        state: posture
+            .and_then(Posture::state)
+            .map_or_else(|| motion.state.clone(), str::to_owned),
+        switching: posture
+            .and_then(Posture::switching)
+            .map(|(way, share)| (way.clone(), share)),
+        point: posture.and_then(Posture::point),
+        values,
+        along: motion.along,
+        across: motion.across,
+    })
+}
+
+pub fn triangles_between(samples: &[[f32; 2]]) -> Vec<[usize; 3]> {
+    Laid::of(samples, false).triangles().to_vec()
+}
 
 #[derive(Clone, Debug, Default, Resource)]
 pub struct Rigs(Arc<BTreeMap<String, Arc<Rig>>>);
@@ -936,6 +984,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     let wait = clips_are_taken_from_others(world, &rigs);
     let walked = how_each_walks(world);
     let held = world.resource::<HeldAt>().0;
+    let alone = *world.resource::<GoesOnAlone>();
     let mut state = SystemState::<(
         Query<'_, '_, BelowParts<'_>, AnyBelow>,
         Query<'_, '_, Moving<'_>>,
@@ -954,10 +1003,16 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                 .filter(|(entity, ..)| !wait.contains(entity))
                 .map(|(entity, mut posture, motion, above, is_over)| {
                     let passing = passed.map_or_else(
-                        || Passing::Still {
-                            at: held
-                                .filter(|(of, _)| *of == entity)
-                                .map(|(_, seconds)| seconds),
+                        || {
+                            if alone.of == Some(entity) {
+                                return Passing::By(alone.passed);
+                            }
+
+                            Passing::Still {
+                                at: held
+                                    .filter(|(of, _)| *of == entity)
+                                    .map(|(_, seconds)| seconds),
+                            }
                         },
                         Passing::By,
                     );

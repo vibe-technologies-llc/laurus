@@ -549,6 +549,41 @@ beside the scene, in the project or among the sources and never outside them (`s
 - **The Files pane lists what packs hold where they are read** (`the_files_of_a_pack_laid_in_a_folder_are_listed_where_they_are_read`),
   so a model of a pack is placed as one of the project is.
 
+## Graphs of motion
+
+The Motion pane (`panels/motion.rs`) edits the graph of the model chosen, or of the model above a state, way, gait or
+value chosen; it stands in the tabs of the inspector, whose column `laid_out` makes wide enough for both titles, and a
+layout stored before it gets it there (`ADDED_LATER`).
+
+- **What it shows is read from the document, never from the world** (`Chart`, `graphing.rs`, which names no egui): the
+  states, ways, values, spaces and gaits under the model, by graph. A state that plays a graph or a space opens it on a
+  double click, and the head is the path to it, each step a way back (`Opened`, `path_to`).
+- **Every edit is one deed of the document** through the free functions of `graphing.rs`: a state made, renamed (its
+  ways follow), moved, deleted with its ways, begun with; a way drawn from a state's edge to another, changed, deleted;
+  a sample added, dragged, removed (`each_edit_of_a_graph_is_one_deed_that_undo_takes_back_and_redo_does_again`).
+  A drag is one deed when it is let go. A name is checked as it is typed (`Misnamed`).
+- **Where a box stands is the state's `x` and `y`**, so a layout is kept by a save. A state without them is laid on a
+  grid by its order, and keeps where it is put once moved
+  (`a_graph_written_before_its_boxes_had_places_is_laid_out_and_keeps_them_once_moved`).
+- **A condition is read as it is typed** (`fault_in`): the clause that cannot be read is underlined and what is wrong
+  with it said below, and it is not written until it reads; what is written is the condition as `Condition` writes it
+  (`a_condition_with_a_fault_is_refused_and_the_fault_is_found_where_it_is`).
+- **A space is drawn as its plane**, or its line where it has no `y`: the samples as points named by their clips, the
+  triangles the runtime shares by (`triangles_between`), and where the posture stands. A sample is dragged for its `x`
+  and `y`, tidied to the span the drag began in.
+- **Values are tried by hand without a word of the scene changing**: with Try on, each `value` is a slider, a tick or a
+  Fire, and a click on the plane sets the space's two; the stage is handed them (`tries_on`, `Stage::tries`) and the
+  model goes on alone in the edited world, as a game would play it (`GoesOnAlone`). Trying stops when the pane is hidden,
+  a game plays or another model is chosen, and what was tried is put back as the document has it
+  (`a_value_tried_moves_the_model_as_a_game_would_and_leaves_the_scene_as_it_was`).
+- **While a game plays, the pane is live** (`graph_of`): the state it is in is outlined in `SUCCESS`, a way still easing
+  carries a dot along it, the point moves on the plane, and the values are read as the game has them and not given
+  (`the_pane_follows_the_state_a_game_switches_to_while_it_plays`).
+- **No node-graph crate**: those draw pins and wires for data flowing, not states with conditions on their ways, carry a
+  look of their own against *The look*, and are tied to one egui; the boxes and arrows are the painter's.
+- `scenes/figure.toml` is a graph with a graph within it and a space of four gaits, to look at it with
+  `--pane motion --selects sets-off`, `--selects steps` or `--plays`.
+
 ## Testing and looking
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no

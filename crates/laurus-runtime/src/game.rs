@@ -41,8 +41,8 @@ use crate::{
         the_interface_follows, the_interface_hears,
     },
     motion::{
-        self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Space, State, Value,
-        Way, Worn, motions_go_on, motions_hold_still,
+        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Space,
+        State, Value, Way, Worn, motions_go_on, motions_hold_still,
     },
     net,
     person::{
@@ -202,6 +202,7 @@ impl Default for Game {
         world.init_resource::<Worn>();
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
+        world.init_resource::<GoesOnAlone>();
         world.insert_resource(
             Registry::default()
                 .with::<Solid>()

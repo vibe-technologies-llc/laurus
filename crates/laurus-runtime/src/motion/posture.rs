@@ -156,6 +156,8 @@ pub struct Posture {
     since_taken_up: f32,
     heeded: Heeded,
     kept: Vec<Kept>,
+    point: Option<[f32; 2]>,
+    switch: Option<Way>,
     pub(super) footing: Footing,
     pub(super) passage: Option<Passage>,
 }
@@ -445,6 +447,21 @@ impl Posture {
         self.inertia.is_some()
     }
 
+    pub const fn point(&self) -> Option<[f32; 2]> {
+        self.point
+    }
+
+    pub fn switching(&self) -> Option<(&Way, f32)> {
+        let way = self.switch.as_ref()?;
+        let share = if way.over > 0.0 {
+            self.since_taken_up / way.over
+        } else {
+            1.0
+        };
+
+        (share < 1.0).then_some((way, share))
+    }
+
     pub fn shares(&self) -> Vec<(&str, f32)> {
         self.playing()
             .into_iter()
@@ -502,6 +519,8 @@ impl Posture {
         if samples.is_empty() {
             let alone = self.moves.clip_named(plays).map(|clip| (clip, 1.0));
 
+            self.point = None;
+
             return (alone.into_iter().collect(), None);
         }
 
@@ -514,6 +533,8 @@ impl Posture {
 
         let at = self.kept(samples, is_flat, below);
         let kept = &self.kept[at];
+
+        self.point = Some(point);
 
         let shares = kept.laid.shares(point);
         let spread = shares
@@ -656,6 +677,9 @@ impl Posture {
         };
 
         let mut layer = self.layer_for(wanted, motion.seconds, &steering, below);
+
+        self.switch = None;
+
         let has_just_begun = self
             .layers
             .last()
@@ -865,11 +889,13 @@ impl Posture {
         let mut path = below.path(&graph, &state_written);
         let mut easing = None;
         let mut in_step = false;
+        let mut switched_by = None;
 
         if let Some(taken) = below.way_out(&graph, &path, &steering, Moment::Begun, &mut heeded) {
             path = taken.path;
             easing = Some(Easing::of(taken.way));
             in_step = taken.way.in_step;
+            switched_by = Some(taken.way.clone());
             fired.extend(taken.fired);
         }
 
@@ -905,6 +931,7 @@ impl Posture {
                 Easing::Inertia(motion.blends_over)
             });
 
+            self.switch = switched_by;
             self.eases_into(layer, easing, Switched::Before { passed }, 0.0);
         }
 
@@ -952,6 +979,7 @@ impl Posture {
             }
 
             fired.extend(taken.fired);
+            self.switch = Some(taken.way.clone());
             self.eases_into(
                 layer,
                 Easing::of(taken.way),
@@ -1035,6 +1063,7 @@ impl Posture {
 
         self.passage = None;
         self.inertia = None;
+        self.switch = None;
         self.layers = vec![held];
         self.left_at = motion.seconds;
         self.left_in.clone_from(&motion.state);

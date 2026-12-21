@@ -221,9 +221,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
-- [L] **Graphs of motion in the editor**: the graph seen and edited as boxes and lines, a blend space's samples placed on
-  its plane, the values played with by hand while the model moves in the view, and what a running game's graph is doing
-  shown live.
 - [S] **A graph saved in the middle of a switch**: a save keeps the state a graph is in and its seconds, but not the
   easing of a way still under way nor how far a clip played over has faded in, so a game loaded then shows the new
   state at once and fades the clip in again (`motion.md`, *Easing a switch*).

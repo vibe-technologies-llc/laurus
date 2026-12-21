@@ -36,6 +36,8 @@ mod filing;
 #[cfg(target_os = "linux")]
 mod glyph;
 #[cfg(target_os = "linux")]
+mod graphing;
+#[cfg(target_os = "linux")]
 mod handles;
 #[cfg(target_os = "linux")]
 mod hub;

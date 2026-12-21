@@ -1,0 +1,766 @@
+mod canvas;
+mod plane;
+mod side;
+
+use std::collections::BTreeMap;
+
+use egui::{Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use laurus_runtime::{ACROSS, ALONG, Clause, Condition, Given, Graphed, NUMBER, Stage, TRIGGER};
+use laurus_scene::Id;
+
+use self::canvas::Canvas;
+use crate::{
+    bench::Bench,
+    glyph::Icon,
+    graphing::{
+        Chart, DELETES_A_WAY, Opened, REMOVES_A_SAMPLE, adds_a_sample, begins_with, deletes,
+        deletes_a_state, draws_a_way, makes_a_graph, makes_a_state, moves_a_sample, moves_a_state,
+    },
+    look,
+    panels::viewport::Sight,
+};
+
+pub const PREVIEWS: &str = "Try the values on the model";
+pub const STOPS_PREVIEWING: &str = "Stop trying the values";
+pub const MAKES_A_STATE: &str = "Make a state";
+pub const ADDS_A_SAMPLE: &str = "Add a sample";
+pub const FITS: &str = "Fit it in the view";
+pub const MAKES_A_GRAPH: &str = "Make a graph";
+pub const CONDITION: &str = "Condition";
+const SIDE_LEAST: f32 = 160.0;
+const SIDE_MOST: f32 = 288.0;
+const SIDE_SHARE: f32 = 0.4;
+const ROOM_FOR_A_SLIDER_BEYOND: f32 = 1.5;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Held {
+    Pans {
+        pan: Vec2,
+        from: Pos2,
+    },
+    State {
+        id: Id,
+        at: [f32; 2],
+        from: Pos2,
+    },
+    Way {
+        from: String,
+    },
+    Sample {
+        id: Id,
+        at: [f32; 2],
+        from: Pos2,
+        span: [[f32; 2]; 2],
+    },
+    Point,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Asked {
+    Choose(Id),
+    ChooseNothing,
+    Open(Opened),
+    MakeAState([f32; 2]),
+    Moves(Id, [f32; 2]),
+    DrawsAWay { from: String, to: String },
+    Deletes(Id),
+    DeletesAWay(Id),
+    Begins(Id),
+    GivesUp,
+    MovesASample(Id, [f32; 2]),
+    AddsASample(String, [f32; 2]),
+    RemovesASample(Id),
+    PointsAt([f32; 2]),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Tried {
+    of: Id,
+    given: BTreeMap<String, Given>,
+    fired: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct Motion {
+    pub is_shown: bool,
+    chart: Chart,
+    read_at: Option<(Id, u64)>,
+    opened: Vec<Opened>,
+    canvases: BTreeMap<(Id, Opened), Canvas>,
+    held: Option<Held>,
+    tried: Option<Tried>,
+    live: Option<Graphed>,
+    plays: bool,
+    current: Option<String>,
+    followed: Option<Id>,
+}
+
+fn level_of<'a>(chart: &'a Chart, state: &'a str, graph: &str) -> Option<&'a str> {
+    let mut within = chart.motion.clip.as_str();
+
+    for name in state.split('/') {
+        if within == graph {
+            return Some(name);
+        }
+
+        within = chart
+            .states_of(within)
+            .find(|(_, state)| state.name == name)
+            .map(|(_, state)| state.plays.as_str())?;
+    }
+
+    None
+}
+
+impl Motion {
+    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
+        self.is_shown = true;
+        self.plays = bench.plays;
+        ui.spacing_mut().item_spacing.y = 0.0;
+
+        let Some(model) = bench.moves.whose().cloned() else {
+            self.tried = None;
+            self.current = None;
+            look::quiet(ui, "Choose a model that moves");
+
+            return;
+        };
+
+        let Some(document) = &bench.document else {
+            look::quiet(ui, "No scene open");
+
+            return;
+        };
+
+        self.follows(document.revision(), &model, |model| {
+            Chart::of(document, model)
+        });
+        self.follows_the_choice(bench.foremost.as_ref());
+
+        if self.plays || self.tried.as_ref().is_some_and(|tried| tried.of != model) {
+            self.tried = None;
+        }
+
+        self.live = sight.and_then(|sight| sight.stage.graph_of(&model));
+
+        let Some(at) = self.opened.last().cloned() else {
+            self.offers_a_graph(ui, bench, &model);
+
+            return;
+        };
+
+        let mut asked = self.head(ui, bench, &at);
+
+        look::rule(ui);
+
+        let rect = ui.available_rect_before_wrap();
+        let [drawn_in, side_in] = parted(rect);
+
+        ui.allocate_rect(rect, Sense::hover());
+        look::rule_over(ui, side_in);
+        ui.painter().vline(
+            side_in.min.x,
+            side_in.y_range(),
+            look::hairline(ui.ctx(), look::UNDER_ALL),
+        );
+
+        let key = (model.clone(), at.clone());
+        let mut canvas = self.canvases.get(&key).copied().unwrap_or_default();
+
+        let mut drawn = ui.new_child(UiBuilder::new().max_rect(drawn_in));
+
+        asked.extend(match &at {
+            Opened::Graph(graph) => {
+                self.current = self
+                    .live
+                    .as_ref()
+                    .and_then(|live| level_of(&self.chart, &live.state, graph))
+                    .map(str::to_owned);
+
+                let is_live = self.is_live();
+                let switching = self
+                    .live
+                    .as_ref()
+                    .filter(|_| is_live)
+                    .and_then(|live| live.switching.as_ref())
+                    .map(|(way, share)| (way, *share));
+
+                canvas::graph(
+                    &mut drawn,
+                    &canvas::Seen {
+                        chart: &self.chart,
+                        graph,
+                        current: self.current.as_deref().filter(|_| is_live),
+                        switching,
+                        chosen: bench.foremost.as_ref(),
+                    },
+                    &mut canvas,
+                    &mut self.held,
+                )
+            }
+
+            Opened::Space(space) => plane::plane(
+                &mut drawn,
+                &plane::Seen {
+                    chart: &self.chart,
+                    space,
+                    point: self.point_in(space),
+                    is_live: self.is_live(),
+                    chosen: bench.foremost.as_ref(),
+                    clips: bench.moves.names(crate::moving::GAIT, crate::moving::CLIP),
+                },
+                &mut self.held,
+            ),
+        });
+
+        self.canvases.insert(key, canvas);
+
+        let mut beside = ui.new_child(UiBuilder::new().max_rect(side_in));
+
+        side::show(&mut beside, self, bench, &model);
+
+        self.does(asked, bench, &model, &at);
+    }
+
+    pub fn tries_on(&mut self, stage: &mut Stage) {
+        if !self.is_shown || self.plays {
+            self.tried = None;
+        }
+
+        let given: Vec<(String, Given)> = self
+            .tried
+            .as_mut()
+            .map(|tried| {
+                let fired = tried.fired.drain(..).map(|name| (name, Given::Fired));
+
+                tried
+                    .given
+                    .iter()
+                    .map(|(name, given)| (name.clone(), *given))
+                    .chain(fired)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        stage.tries(self.tried.as_ref().map(|tried| &tried.of), &given);
+    }
+
+    #[cfg(test)]
+    pub const fn previews(&self) -> bool {
+        self.tried.is_some()
+    }
+
+    #[cfg(test)]
+    pub fn current(&self) -> Option<&str> {
+        self.current.as_deref()
+    }
+
+    #[cfg(test)]
+    pub fn opened(&self) -> Option<&Opened> {
+        self.opened.last()
+    }
+
+    const fn is_live(&self) -> bool {
+        self.plays || self.tried.is_some()
+    }
+
+    fn follows(&mut self, revision: u64, model: &Id, read: impl FnOnce(&Id) -> Chart) {
+        let is_another = self.read_at.as_ref().is_none_or(|(of, _)| of != model);
+        let is_stale = self
+            .read_at
+            .as_ref()
+            .is_none_or(|(_, read_at)| *read_at != revision);
+
+        if is_stale || is_another {
+            self.chart = read(model);
+            self.read_at = Some((model.clone(), revision));
+        }
+
+        if is_another {
+            self.opened = self.chart.first().into_iter().collect();
+            self.held = None;
+            self.tried = None;
+        }
+
+        let lasts = self
+            .opened
+            .iter()
+            .take_while(|opened| self.chart.opens(opened.name()).as_ref() == Some(*opened))
+            .count();
+
+        self.opened.truncate(lasts);
+
+        if self.opened.is_empty() {
+            self.opened.extend(self.chart.first());
+        }
+    }
+
+    fn follows_the_choice(&mut self, foremost: Option<&Id>) {
+        if self.followed.as_ref() == foremost {
+            return;
+        }
+
+        self.followed = foremost.cloned();
+
+        if let Some(holder) = foremost.and_then(|id| self.chart.holder_of(id))
+            && self.opened.last() != Some(&holder)
+        {
+            self.opened = self.chart.path_to(&holder);
+            self.held = None;
+        }
+    }
+
+    fn offers_a_graph(&self, ui: &mut Ui, bench: &mut Bench, model: &Id) {
+        look::quiet(ui, "No graph of motion yet");
+
+        let made = look::head(ui, |ui| ui.button(MAKES_A_GRAPH).clicked());
+
+        if made && let Some(document) = &mut bench.document {
+            let clip = self.chart.motion.clip.clone();
+
+            if let Some(id) = makes_a_graph(document, model, &clip) {
+                bench.choose(&id, false);
+            }
+        }
+    }
+
+    fn head(&mut self, ui: &mut Ui, bench: &mut Bench, at: &Opened) -> Vec<Asked> {
+        let mut asked = Vec::new();
+
+        look::head(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+            let buttons = if self.plays { 2.0 } else { 3.0 };
+            let room = ui.available_width() - buttons * (look::CONTROL + look::TIGHT);
+
+            if let Some(back) = crumbs(ui, &self.opened, room) {
+                self.opened.truncate(back + 1);
+                self.held = None;
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if look::icon_button(ui, Icon::Select, FITS)
+                    .on_hover_text(FITS)
+                    .clicked()
+                {
+                    self.canvases.retain(|(_, opened), _| opened != at);
+                }
+
+                match at {
+                    Opened::Graph(_) => {
+                        if look::icon_button(ui, Icon::Add, MAKES_A_STATE)
+                            .on_hover_text(MAKES_A_STATE)
+                            .clicked()
+                        {
+                            asked.push(Asked::MakeAState(self.middle_of(bench, at)));
+                        }
+                    }
+
+                    Opened::Space(space) => {
+                        let clips = bench.moves.names(crate::moving::GAIT, crate::moving::CLIP);
+                        let middle = self
+                            .chart
+                            .span_of(space)
+                            .map(|[least, most]| (least + most) * 0.5);
+
+                        look::icon_menu(ui, Icon::Add, ADDS_A_SAMPLE, |ui| {
+                            look::long_menu(ui, |ui| {
+                                if clips.is_empty() {
+                                    ui.label("The model has no clips yet");
+                                }
+
+                                for clip in clips {
+                                    if ui.button(clip).clicked() {
+                                        asked.push(Asked::AddsASample(clip.to_owned(), middle));
+                                    }
+                                }
+                            });
+                        })
+                        .on_hover_text(ADDS_A_SAMPLE);
+                    }
+                }
+
+                if !self.plays {
+                    let (icon, said) = if self.tried.is_some() {
+                        (Icon::Pause, STOPS_PREVIEWING)
+                    } else {
+                        (Icon::Play, PREVIEWS)
+                    };
+
+                    if look::icon_toggle(ui, icon, said, self.tried.is_some())
+                        .on_hover_text(said)
+                        .clicked()
+                    {
+                        self.previews_or_stops(bench);
+                    }
+                }
+            });
+        });
+
+        asked
+    }
+
+    fn middle_of(&self, bench: &Bench, at: &Opened) -> [f32; 2] {
+        let key = bench
+            .moves
+            .whose()
+            .cloned()
+            .map(|model| (model, at.clone()));
+
+        key.and_then(|key| self.canvases.get(&key))
+            .map_or([0.0; 2], |canvas| canvas.middle())
+    }
+
+    fn previews_or_stops(&mut self, bench: &mut Bench) {
+        if self.tried.take().is_none()
+            && let Some(of) = bench.moves.whose().cloned()
+        {
+            bench.preview = None;
+            self.tried = Some(Tried {
+                of,
+                given: BTreeMap::new(),
+                fired: Vec::new(),
+            });
+        }
+    }
+
+    fn gives(&mut self, bench: &mut Bench, name: &str, given: Given) {
+        let Some(of) = bench.moves.whose().cloned() else {
+            return;
+        };
+        let tried = self.tried.get_or_insert_with(|| Tried {
+            of,
+            given: BTreeMap::new(),
+            fired: Vec::new(),
+        });
+
+        bench.preview = None;
+
+        if given == Given::Fired {
+            tried.fired.push(name.to_owned());
+        } else {
+            tried.given.insert(name.to_owned(), given);
+        }
+    }
+
+    fn given(&self, name: &str) -> Option<Given> {
+        self.tried
+            .as_ref()
+            .and_then(|tried| tried.given.get(name))
+            .copied()
+    }
+
+    fn number_of(&self, name: &str) -> Option<f32> {
+        if let Some(given) = self.given(name).filter(|_| !self.plays) {
+            return Some(match given {
+                Given::Number(number) => number,
+                Given::Flag(set) => f32::from(u8::from(set)),
+                Given::Fired => 1.0,
+            });
+        }
+
+        let live = self.live.as_ref().filter(|_| self.is_live());
+
+        let own = |along: f32, across: f32| match name {
+            ALONG => Some(along),
+            ACROSS => Some(across),
+            _ => None,
+        };
+
+        if let Some(live) = live {
+            let valued = live.values.iter().find(|value| value.name == name);
+
+            return valued
+                .map(|value| {
+                    if value.is == NUMBER {
+                        value.number
+                    } else {
+                        f32::from(u8::from(value.set))
+                    }
+                })
+                .or_else(|| own(live.along, live.across));
+        }
+
+        self.chart
+            .values
+            .iter()
+            .map(|(_, value)| value)
+            .find(|value| value.name == name)
+            .map(|value| {
+                if value.is == NUMBER {
+                    value.number
+                } else {
+                    f32::from(u8::from(value.set))
+                }
+            })
+            .or_else(|| own(self.chart.motion.along, self.chart.motion.across))
+    }
+
+    fn point_in(&self, space: &str) -> Option<[f32; 2]> {
+        let [x, y] = self.chart.space(space).map_or_else(
+            || [ALONG.to_owned(), ACROSS.to_owned()],
+            |space| [space.x.clone(), space.y.clone()],
+        );
+
+        let is_flat = self
+            .chart
+            .space(space)
+            .is_some_and(|space| space.y.is_empty());
+
+        Some([
+            self.number_of(&x)?,
+            if is_flat { 0.0 } else { self.number_of(&y)? },
+        ])
+    }
+
+    fn axes_of(&self, space: &str) -> [Option<String>; 2] {
+        self.chart.space(space).map_or_else(
+            || [Some(ALONG.to_owned()), Some(ACROSS.to_owned())],
+            |space| {
+                [
+                    Some(space.x.clone()).filter(|x| !x.is_empty()),
+                    Some(space.y.clone()).filter(|y| !y.is_empty()),
+                ]
+            },
+        )
+    }
+
+    fn reach_of(&self, name: &str) -> [f32; 2] {
+        let mut reach: Option<[f32; 2]> = None;
+
+        let mut widen = |figure: f32| {
+            let [least, most] = reach.get_or_insert([figure, figure]);
+
+            *least = least.min(figure);
+            *most = most.max(figure);
+        };
+
+        for space in self.chart.spaces() {
+            let [x, y] = self.axes_of(space);
+            let span = self.chart.span_of(space);
+
+            for (axis, named) in [x, y].into_iter().enumerate() {
+                if named.as_deref() == Some(name) {
+                    span[axis].into_iter().for_each(&mut widen);
+                }
+            }
+        }
+
+        for (_, way) in &self.chart.ways {
+            let Ok(condition) = Condition::read(&way.when) else {
+                continue;
+            };
+
+            for clause in condition.clauses() {
+                if let Clause::Compares {
+                    name: compared,
+                    with,
+                    ..
+                } = clause
+                    && compared == name
+                {
+                    widen(0.0);
+                    widen(*with * ROOM_FOR_A_SLIDER_BEYOND);
+                }
+            }
+        }
+
+        if let Some(now) = self.number_of(name) {
+            widen(now);
+        }
+
+        match reach {
+            Some([least, most]) if most - least > f32::EPSILON => [least, most],
+            Some([least, _]) => [least - 1.0, least + 1.0],
+            None => [0.0, 1.0],
+        }
+    }
+
+    fn does(&mut self, asked: Vec<Asked>, bench: &mut Bench, model: &Id, at: &Opened) {
+        let hand = bench.hand();
+
+        for ask in asked {
+            match ask {
+                Asked::Choose(id) => bench.choose(&id, false),
+                Asked::ChooseNothing => bench.choose(model, false),
+
+                Asked::Open(opened) => {
+                    self.opened.push(opened);
+                    self.held = None;
+                }
+
+                Asked::PointsAt([x, y]) => {
+                    if let Opened::Space(space) = at {
+                        let [along, across] = self.axes_of(space);
+
+                        for (name, figure) in [(along, x), (across, y)] {
+                            if let Some(name) = name {
+                                self.gives(bench, &name, Given::Number(figure));
+                            }
+                        }
+                    }
+                }
+
+                ask => {
+                    let Some(document) = &mut bench.document else {
+                        continue;
+                    };
+                    let chart = &self.chart;
+
+                    let made = match ask {
+                        Asked::MakeAState(at_) => match at {
+                            Opened::Graph(graph) => makes_a_state(document, chart, graph, at_),
+                            Opened::Space(_) => None,
+                        },
+
+                        Asked::Moves(id, to) => {
+                            moves_a_state(document, chart, &id, to, hand);
+                            None
+                        }
+
+                        Asked::DrawsAWay { from, to } => match at {
+                            Opened::Graph(graph) => draws_a_way(document, chart, graph, &from, &to),
+                            Opened::Space(_) => None,
+                        },
+
+                        Asked::Deletes(id) => {
+                            deletes_a_state(document, chart, &id);
+                            None
+                        }
+
+                        Asked::DeletesAWay(id) => {
+                            deletes(document, DELETES_A_WAY, &id);
+                            None
+                        }
+
+                        Asked::Begins(id) => {
+                            begins_with(document, chart, &id);
+                            None
+                        }
+
+                        Asked::GivesUp => {
+                            document.takes_back(hand);
+                            None
+                        }
+
+                        Asked::MovesASample(id, to) => {
+                            moves_a_sample(document, chart, &id, to, hand);
+                            None
+                        }
+
+                        Asked::AddsASample(clip, to) => match at {
+                            Opened::Space(space) => {
+                                adds_a_sample(document, chart, space, &clip, to)
+                            }
+
+                            Opened::Graph(_) => None,
+                        },
+
+                        Asked::RemovesASample(id) => {
+                            deletes(document, REMOVES_A_SAMPLE, &id);
+                            None
+                        }
+
+                        Asked::Choose(_)
+                        | Asked::ChooseNothing
+                        | Asked::Open(_)
+                        | Asked::PointsAt(_) => None,
+                    };
+
+                    if let Some(made) = made {
+                        bench.choose(&made, false);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn parted(rect: Rect) -> [Rect; 2] {
+    if rect.width() < rect.height() {
+        let side_high = (rect.height() * SIDE_SHARE).max(SIDE_LEAST.min(rect.height() * 0.5));
+        let drawn_in = rect.with_max_y(rect.max.y - side_high);
+
+        return [drawn_in, rect.with_min_y(drawn_in.max.y)];
+    }
+
+    let side_wide = if rect.width() < SIDE_LEAST * 2.0 {
+        rect.width() * 0.5
+    } else {
+        (rect.width() * SIDE_SHARE).clamp(SIDE_LEAST, SIDE_MOST)
+    };
+    let drawn_in = rect.with_max_x(rect.max.x - side_wide);
+
+    [drawn_in, rect.with_min_x(drawn_in.max.x)]
+}
+
+fn crumbs(ui: &mut Ui, opened: &[Opened], room: f32) -> Option<usize> {
+    let count = opened.len().max(1) as f32;
+    let between = look::ICON;
+
+    let each = ((room - between * (count - 1.0)) / count).max(look::CONTROL);
+    let mut back = None;
+
+    for (at, step) in opened.iter().enumerate() {
+        if at > 0 {
+            let (rect, _) = ui.allocate_exact_size(vec2(between, look::CONTROL), Sense::hover());
+
+            Icon::Closed.paint(ui.painter(), rect.center(), look::DIM);
+        }
+
+        let said = step.name();
+        let wide = ui
+            .painter()
+            .layout_no_wrap(
+                said.to_owned(),
+                egui::FontId::proportional(look::BODY),
+                look::TEXT,
+            )
+            .size()
+            .x
+            + look::PAD;
+        let is_last = at + 1 == opened.len();
+
+        let (rect, response) = ui.allocate_exact_size(
+            vec2(wide.min(each), look::CONTROL),
+            if is_last {
+                Sense::hover()
+            } else {
+                Sense::click()
+            },
+        );
+        let colour = if is_last {
+            look::TEXT
+        } else if response.hovered() {
+            look::BRIGHT
+        } else {
+            look::QUIET
+        };
+
+        look::named(ui, &response, said);
+
+        if look::name(ui, rect.shrink2(vec2(look::SMALL * 0.5, 0.0)), said, colour) {
+            response.clone().on_hover_text(said);
+        }
+
+        if response.clicked() {
+            back = Some(at);
+        }
+    }
+
+    back
+}
+
+fn within(rect: Rect, clip: Rect) -> Rect {
+    let seen = rect.intersect(clip);
+
+    if seen.is_positive() {
+        seen
+    } else {
+        Rect::from_min_size(pos2(rect.min.x, rect.min.y), Vec2::ZERO)
+    }
+}
+
+fn is_a_trigger(is: &str) -> bool {
+    is == TRIGGER
+}

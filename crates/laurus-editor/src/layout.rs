@@ -12,12 +12,13 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 5] = [
+const ADDED_LATER: [(Pane, Pane); 6] = [
     (Pane::Costs, Pane::Messages),
     (Pane::Graph, Pane::Costs),
     (Pane::Git, Pane::Files),
     (Pane::Packs, Pane::Graph),
     (Pane::Scripts, Pane::View),
+    (Pane::Motion, Pane::Parts),
 ];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
@@ -297,8 +298,9 @@ front = 0
             (&with_git, &with_all),
             (&in_a_line, &tabbed_with_all),
         ] {
+            let becomes = becomes.replace("tabs = [\"parts\"]", "tabs = [\"parts\", \"motion\"]");
             let [stored, becomes]: [toml::Table; 2] =
-                [stored, becomes].map(|text| text.parse().expect("a table"));
+                [stored, becomes.as_str()].map(|text| text.parse().expect("a table"));
 
             let tree = read(&stored["panes"]).expect("a tree");
 

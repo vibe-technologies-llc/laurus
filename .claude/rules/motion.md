@@ -160,6 +160,13 @@ value = { name = "jump", is = "trigger" }
   `climbing`, `swimming` and `on_the_ground` what `Walking` says it does
   (`a_walker_steers_a_graph_by_how_fast_it_goes_and_whether_it_stands`).
 
+- **A state's `x` and `y` are where the editor draws its box**, nothing to a game; a state without them is laid out
+  by the editor (`editor.md`, *Graphs of motion*).
+- **What a graph is doing is read whole by `graphed`** (`Graphed`): the state, the way still easing and how far
+  (`Posture::switching`), where its space's point stands (`Posture::point`) and its values. A model the editor names in
+  `GoesOnAlone` goes on in a world held still, by the frame's time, so values tried by hand move it
+  (`a_graph_held_still_goes_on_alone_where_it_is_asked_and_says_how_far_its_switch_has_eased`).
+
 ### Blend spaces
 
 A `space` names the values its gaits are placed over, `x` and `y`; one with no `y` is a line (`space.rs`, `Laid`).

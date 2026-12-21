@@ -32,6 +32,7 @@ mod exporting;
 mod git;
 mod hub;
 mod looks;
+mod motion;
 mod packs;
 mod panels;
 mod scripts;

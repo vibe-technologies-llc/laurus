@@ -185,6 +185,10 @@ impl Laid {
         }
     }
 
+    pub(super) fn triangles(&self) -> &[[usize; 3]] {
+        &self.triangles
+    }
+
     pub(super) fn shares(&self, point: [f32; 2]) -> Vec<(usize, f32)> {
         let point =
             (DVec2::new(f64::from(point[0]), f64::from(point[1])) - self.least) / self.across;

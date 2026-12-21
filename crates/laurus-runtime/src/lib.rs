@@ -133,7 +133,10 @@ pub use crate::{
     latency::{Lags, Latency},
     making::{hills_into, plant_into},
     models::Named,
-    motion::{Clause, Compared, Condition, Gait, Grip, Motion, Posture, Space, State, Value, Way},
+    motion::{
+        ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Motion, NUMBER,
+        Posture, Space, State, TRIGGER, Value, Way, triangles_between,
+    },
     naming::{HOW_TO_GO_ON, Heard, Naming},
     net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
@@ -154,6 +157,6 @@ pub use crate::{
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
     sound::Sound,
-    stage::{Felt, Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
+    stage::{Felt, Folders, Given, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
 };

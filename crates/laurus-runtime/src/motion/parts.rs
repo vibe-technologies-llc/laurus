@@ -78,6 +78,8 @@ laurus_scene::part! {
         begins: bool = false, Kind::Flag;
         pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×");
         loops: bool = true, Kind::Flag;
+        x: Option<f32> = None, A_FIGURE;
+        y: Option<f32> = None, A_FIGURE;
     }
 }
 
