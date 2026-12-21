@@ -105,6 +105,7 @@ mod here {
             sent,
             culled,
             rays,
+            lamps,
             account: _,
         } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
@@ -130,6 +131,19 @@ mod here {
             println!(
                 "{:>12} {drawn:>7} and not {outside} outside the view and {hidden} hidden",
                 "drawn"
+            );
+        }
+
+        if let Some(lamps) = lamps {
+            println!(
+                "{:>12} {:>7} lit, {} by maps, {} without room for one, {} waiting and {} left out, {} maps drawn in the last frame",
+                "lamps",
+                lamps.lit,
+                lamps.with_maps,
+                lamps.without_room,
+                lamps.waiting,
+                lamps.left_out,
+                lamps.maps_drawn
             );
         }
 

@@ -8,7 +8,8 @@ use crate::{
     culling::{SLOTS_OF_A_GROUP, groups_dispatched_for},
     eye::in_columns,
     shaders,
-    world::{AT_A_CORNER, Mesh, MeshId},
+    stood::Ball,
+    world::{AT_A_CORNER, Mesh, MeshId, World},
 };
 
 pub const MOST_DETAILS: usize = 8;
@@ -21,6 +22,7 @@ const METRES_OF_A_FLUTTER: f64 = 1.7;
 const OUTRUNS_THE_GUSTS: f64 = 1.6;
 const LEANS_AT_A_METRE_A_SECOND: f32 = 0.045;
 const NEAREST: f32 = 1e-3;
+const LEANT_AT_MOST: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BedId(pub(crate) u32);
@@ -259,6 +261,29 @@ impl Crowd {
         let away = (eye - Vec3::from(bed.over.centre)).abs() - Vec3::splat(bed.over.half);
 
         away.max(Vec3::ZERO).length() * scale
+    }
+
+    pub(crate) fn ball(&self, world: &World) -> Option<Ball> {
+        let bed = world.bed(self.bed).ok()?;
+        let tallest = self
+            .details
+            .all()
+            .iter()
+            .filter_map(|detail| world.mesh(detail.mesh).ok())
+            .map(|mesh| {
+                let over = mesh.over.centre.abs() + mesh.over.half;
+
+                (Vec3::from(mesh.grid.centre).abs() + over * mesh.grid.half).length()
+            })
+            .fold(0.0, f32::max);
+        let half = Vec3::splat(bed.over.half).length();
+        let centre = self.turned * Vec3::from(bed.over.centre);
+
+        Some(Ball {
+            centre: self.at + centre.as_dvec3(),
+            radius: (half + tallest * bed.largest * self.widens_to.max(1.0) * LEANT_AT_MOST)
+                * self.scale(),
+        })
     }
 
     pub(crate) fn standing(&self, bed: &Bed, from: DVec3) -> u32 {

@@ -1,7 +1,7 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    BYTES_OF_A_WRITTEN_DRAW, Compute, Counted, Format, Graph, Kept, Landed, Over, Picture, Raster,
-    Records, Shared,
+    BYTES_OF_A_WRITTEN_DRAW, Clip, Compute, Counted, Format, Graph, Kept, Landed, Over, Picture,
+    Raster, Records, Shared,
 };
 
 use crate::{
@@ -10,8 +10,8 @@ use crate::{
     gpu::Gpu,
     painter::shows_the_world_from,
     shaders::{
-        self, Blanking, Drawing, Tallying, cast, compacted, cut, early, farther, farthest, holed,
-        late, undrawn, visible,
+        self, Blanking, Drawing, Looking, Tallying, cast, compacted, cut, early, farther, farthest,
+        holed, late, pierced, thrown, undrawn, visible,
     },
     world::World,
 };
@@ -32,6 +32,10 @@ const FOR_NOTHING: u32 = 0;
 const FOR_WHAT_WAS_SEEN: u32 = 1;
 const FOR_WHAT_IS_IN_VIEW: u32 = 2;
 const FOR_EVERYTHING: u32 = 3;
+const FOR_WHAT_LAMPS_LOOK_AT: u32 = 4;
+const MOST_LOOKS_AT_ONCE: u32 = 64;
+const MOST_DRAWS_LISTED_AT_ONCE: u32 = 1 << 18;
+const MOST_SPRIGS_LISTED_AT_ONCE: u32 = 1 << 22;
 const LEAST_WORTH_HIDING: u64 = 100_000;
 pub(crate) const THE_TALLY: u64 = 0;
 const NOTHING_SEEN: [u8; 4] = [0; 4];
@@ -104,6 +108,13 @@ pub struct Culler {
     cut: Raster,
     cast: Raster,
     holed: Raster,
+    thrown: Raster,
+    pierced: Raster,
+}
+
+pub(crate) struct Looks {
+    pub looking: Vec<u8>,
+    pub clips: Vec<Clip>,
 }
 
 struct Culling<'p, 'a> {
@@ -111,6 +122,7 @@ struct Culling<'p, 'a> {
     world: &'a World,
     readied: &'p Readied,
     frame: &'p Shared,
+    looking: Shared,
     boxes: Records,
     tallying: Tallying,
     words: u32,
@@ -208,6 +220,13 @@ impl Judging {
     const fn details(&self) -> u32 {
         (self.details.len() / size_of::<shaders::Detailed>()) as u32
     }
+
+    pub(crate) fn looks_at_once(&self) -> usize {
+        let draws = MOST_DRAWS_LISTED_AT_ONCE / (self.most.solid + self.most.cut).max(1);
+        let sprigs = MOST_SPRIGS_LISTED_AT_ONCE / self.listed.max(1);
+
+        MOST_LOOKS_AT_ONCE.min(draws).min(sprigs).max(1) as usize
+    }
 }
 
 impl Culler {
@@ -250,6 +269,20 @@ impl Culler {
                 &[],
                 Some(Format::Depth),
             )?,
+            thrown: Raster::new(
+                device,
+                &thrown::PROGRAM,
+                [&thrown::VERTEX_MAIN, &thrown::FRAGMENT_MAIN],
+                &[],
+                Some(Format::Depth),
+            )?,
+            pierced: Raster::new(
+                device,
+                &pierced::PROGRAM,
+                [&pierced::VERTEX_MAIN, &pierced::FRAGMENT_MAIN],
+                &[],
+                Some(Format::Depth),
+            )?,
         })
     }
 
@@ -269,6 +302,23 @@ impl Culler {
         let depth = graph.picture(size, Format::Depth);
 
         culling.cast(graph, listed, depth)
+    }
+
+    pub(crate) fn thrown_onto<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        (world, readied): (&'a World, &Readied),
+        looks: Looks,
+        boxes: Records,
+        (atlas, over): (Picture, Over),
+    ) -> Picture {
+        let culling = Culling::looking(self, world, readied, (&looks, boxes));
+
+        let tally = culling.blanked(graph);
+        let judged = culling.early(graph, tally, FOR_WHAT_LAMPS_LOOK_AT, None);
+        let listed = culling.compacted(graph, When::Early, judged);
+
+        culling.thrown(graph, listed, (atlas, over), looks.clips)
     }
 
     pub(crate) fn seen<'a>(
@@ -311,25 +361,61 @@ impl<'p, 'a> Culling<'p, 'a> {
         (readied, frame): (&'p Readied, &'p Shared),
         boxes: Records,
     ) -> Self {
-        let judging = &readied.judging;
-        let groups = judging.groups();
-        let blocks = groups.div_ceil(GROUPS_OF_A_BLOCK);
-
         Self {
             by,
             world,
             readied,
             frame,
             boxes,
-            words: COUNTS + (blocks * COUNTS_OF_A_PASS + judging.details()) * PASSES,
+            looking: Shared::of(&Looking::ZEROED.bytes()),
+            words: 0,
+            tallying: Tallying::ZEROED,
+        }
+        .judging_for(1)
+    }
+
+    fn looking(
+        by: &'a Culler,
+        world: &'a World,
+        readied: &'p Readied,
+        (looks, boxes): (&Looks, Records),
+    ) -> Self {
+        Self {
+            looking: Shared::of(&looks.looking),
+            ..Self::of(by, world, (readied, &readied.frame), boxes)
+        }
+        .judging_for(looks.clips.len() as u32)
+    }
+
+    fn judging_for(self, looks: u32) -> Self {
+        let judging = &self.readied.judging;
+        let groups = judging.groups();
+        let details = judging.details();
+        let blocks = (groups * looks).div_ceil(GROUPS_OF_A_BLOCK);
+
+        Self {
+            words: COUNTS + (blocks * COUNTS_OF_A_PASS + details * looks) * PASSES,
             tallying: Tallying {
                 groups,
-                details: judging.details(),
-                first_cut: judging.most.solid,
+                details,
+                first_cut: judging.most.solid * looks,
                 first_listed: judging.slots_of_the_placings,
                 asks: FOR_NOTHING,
+                looks,
+                listed: judging.listed,
             },
+            ..self
         }
+    }
+
+    const fn most(&self) -> [u32; 2] {
+        let Sorted { solid, cut, .. } = self.readied.judging.most;
+
+        [solid * self.tallying.looks, cut * self.tallying.looks]
+    }
+
+    const fn groups(&self) -> u32 {
+        self.tallying.groups * self.tallying.looks
     }
 
     fn pushed(&self, asks: u32) -> Vec<u8> {
@@ -365,11 +451,7 @@ impl<'p, 'a> Culling<'p, 'a> {
     }
 
     fn verdicts(&self, graph: &mut Graph<'a>) -> Records {
-        room_for(
-            graph,
-            self.tallying.groups,
-            size_of::<shaders::Verdict>() as u64,
-        )
+        room_for(graph, self.groups(), size_of::<shaders::Verdict>() as u64)
     }
 
     fn early(
@@ -379,13 +461,15 @@ impl<'p, 'a> Culling<'p, 'a> {
         asks: u32,
         seen_before: Option<Records>,
     ) -> Judged {
-        let listed = room_for(graph, self.readied.judging.listed, BYTES_OF_A_WORD);
+        let words = self.tallying.listed * self.tallying.looks;
+        let listed = room_for(graph, words, BYTES_OF_A_WORD);
         let verdicts = self.verdicts(graph);
-        let over = over_groups(self.tallying.groups);
+        let over = over_groups(self.groups());
         let mut pass = graph.compute(&self.by.early, over, &self.pushed(asks));
 
         pass.shares(early::bound::FRAME, self.frame)
             .reads_records(early::bound::BOXES, self.boxes)
+            .shares(early::bound::LOOKING, &self.looking)
             .is_given(early::bound::DETAILS, &self.details());
 
         match seen_before {
@@ -453,14 +537,12 @@ impl<'p, 'a> Culling<'p, 'a> {
     }
 
     fn compacted(&self, graph: &mut Graph<'a>, when: When, judged: Judged) -> Listed {
-        let Sorted { solid, cut, .. } = self.readied.judging.most;
+        let [solid, cut] = self.most();
 
         let blank = room_for(graph, solid + cut, BYTES_OF_A_WRITTEN_DRAW);
-        let Tallying {
-            groups, details, ..
-        } = self.tallying;
+        let details = self.tallying.details * self.tallying.looks;
 
-        let over = over_groups(groups + details.div_ceil(SLOTS_OF_A_GROUP));
+        let over = over_groups(self.groups() + details.div_ceil(SLOTS_OF_A_GROUP));
         let mut pass = graph.compute(&self.by.compacted, over, &self.pushed(when as u32));
 
         pass.reads_records(compacted::bound::BOXES, self.boxes)
@@ -583,6 +665,61 @@ impl<'p, 'a> Culling<'p, 'a> {
             );
 
         pass.tests_depth_in(depth, Over::WhatIsThere)
+    }
+
+    fn thrown(
+        &self,
+        graph: &mut Graph<'a>,
+        listed: Listed,
+        (atlas, over): (Picture, Over),
+        clips: Vec<Clip>,
+    ) -> Picture {
+        let Self {
+            by, world, readied, ..
+        } = *self;
+        let [solid, cut] = self.most();
+        let drawing = Drawing {
+            placings: readied.judging.slots_of_the_placings,
+        };
+
+        let mut pass = graph.raster(&by.thrown, &world.heap, Vec::new(), &drawing.bytes());
+
+        shows_the_world_from(&mut pass, world, readied, self.frame);
+        pass.reads_records(thrown::bound::LISTED, listed.listed)
+            .shares(thrown::bound::LOOKING, &self.looking)
+            .wipes_the_depth_within(clips)
+            .draws_as_counted(
+                listed.draws,
+                listed.tally,
+                Counted {
+                    first: 0,
+                    most: solid,
+                    count_at: When::Early.counts_at(),
+                },
+            );
+
+        let atlas = pass.tests_depth_in(atlas, over);
+
+        if cut == 0 {
+            return atlas;
+        }
+
+        let mut pass = graph.raster(&by.pierced, &world.heap, Vec::new(), &drawing.bytes());
+
+        shows_the_world_from(&mut pass, world, readied, self.frame);
+        pass.reads_records(pierced::bound::LISTED, listed.listed)
+            .shares(pierced::bound::LOOKING, &self.looking)
+            .draws_as_counted(
+                listed.draws,
+                listed.tally,
+                Counted {
+                    first: solid,
+                    most: cut,
+                    count_at: When::Early.counts_at() + 1,
+                },
+            );
+
+        pass.tests_depth_in(atlas, Over::WhatIsThere)
     }
 
     fn in_two(&self, graph: &mut Graph<'a>, remembered: &'a Kept, nothing: Seen) -> Seen {

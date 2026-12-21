@@ -1,5 +1,7 @@
 import shared.buffered;
+import shared.cells;
 import shared.fog;
+import shared.gleam;
 import shared.harmonics;
 import shared.haze;
 import shared.lighting;
@@ -21,7 +23,7 @@ public struct Cascade
 
 public struct Shining
 {
-    public uint lamps;
+    public Celling celling;
     public uint shadowed;
     public uint starry;
 };
@@ -39,6 +41,11 @@ static const float NEAREST_A_LAMP = 1e-4;
 [[vk::binding(24, 0)]] Texture2D<float> nearCascade;
 [[vk::binding(25, 0)]] Texture2D<float> farCascade;
 [[vk::binding(26, 0)]] Texture2D<float> farthestCascade;
+[[vk::binding(27, 0)]] StructuredBuffer<Gleam> gleams;
+[[vk::binding(28, 0)]] StructuredBuffer<Side> sides;
+[[vk::binding(29, 0)]] StructuredBuffer<uint> cells;
+[[vk::binding(30, 0)]] Texture2D<float> lampward;
+[[vk::binding(46, 0)]] SamplerState exact;
 [[vk::push_constant]] Shining shining;
 
 float heldIn(uint cascade, int2 texel)
@@ -157,31 +164,134 @@ float3 fromTheSun(Surface surface, Lobes lobes)
     return sunlight * scatteredBy(lobes, toward) * sunReaching(surface, toward);
 }
 
-float3 fromTheLamps(Surface surface, Lobes lobes)
+uint sideFacing(Gleam lamp, float3 between)
 {
+    if (lamp.sides == ONE_SIDE)
+    {
+        return lamp.firstSide;
+    }
+
+    float3 along = abs(between);
+    uint axis = along.x >= along.y && along.x >= along.z ? 0 : along.y >= along.z ? 1 : 2;
+
+    return lamp.firstSide + axis * 2 + (between[axis] < 0.0 ? 1 : 0);
+}
+
+float4 heldAbout(float2 corner)
+{
+    float2 size;
+
+    lampward.GetDimensions(size.x, size.y);
+
+    return lampward.GatherRed(exact, corner / size);
+}
+
+float litFrom(Side side, float3 place)
+{
+    float3 between = place - side.seenFrom;
+    float ahead = dot(between, side.toward);
+
+    if (ahead <= side.nearest)
+    {
+        return 1.0;
+    }
+
+    float2 clip = float2(dot(between, side.right), dot(between, side.up)) / (ahead * side.spread);
+    float2 at = (clip * 0.5 + 0.5) * side.across - 0.5;
+
+    if (any(at < 1.0) || any(at >= side.across - 2.0))
+    {
+        return 1.0;
+    }
+
+    float2 part = at - floor(at);
+    float2 corner = side.corner + floor(at);
+    float depth = side.nearest / ahead;
+    float2 before = 1.0 - part;
+    float4 above = float4(step(heldAbout(corner), depth));
+    float4 aboveRight = float4(step(heldAbout(corner + float2(2.0, 0.0)), depth));
+    float4 below = float4(step(heldAbout(corner + float2(0.0, 2.0)), depth));
+    float4 belowRight = float4(step(heldAbout(corner + 2.0), depth));
+
+    float lit = dot(above, float4(before.x, 1.0, before.y, before.x * before.y))
+        + dot(aboveRight, float4(1.0, part.x, part.x * before.y, before.y))
+        + dot(below, float4(before.x * part.y, part.y, 1.0, before.x))
+        + dot(belowRight, float4(part.y, part.x * part.y, part.x, 1.0));
+
+    return lit / WEIGHT_OF_THE_FILTER;
+}
+
+float lampReaching(Gleam lamp, Surface surface, float3 toward)
+{
+    if (lamp.sides == NO_SIDES)
+    {
+        return 1.0;
+    }
+
+    float3 between = surface.place - sides[lamp.firstSide].seenFrom;
+    Side side = sides[sideFacing(lamp, between)];
+    float texel = 2.0 * side.spread * max(dot(between, side.toward), 0.0) / side.across;
+    float3 facing = dot(surface.facing, toward) >= 0.0 ? surface.facing : -surface.facing;
+    float leaning = abs(dot(facing, side.right)) + abs(dot(facing, side.up));
+    float3 lifted = surface.place
+        + facing * (texel * (TEXELS_THE_FILTER_REACHES * leaning + TEXELS_LIFTED_STRAIGHT));
+
+    return litFrom(sides[sideFacing(lamp, lifted - side.seenFrom)], lifted);
+}
+
+float3 fromTheLamp(uint index, Surface surface, Lobes lobes)
+{
+    Gleam reach = gleams[index];
+    Lamp lamp = lamps[index];
+    float3 to = lamp.position - surface.place;
+    float squared = dot(to, to);
+    float past = squared * reach.overItsReachSquared;
+
+    if (past >= 1.0 || squared <= lamp.radius * lamp.radius)
+    {
+        return 0.0;
+    }
+
+    float3 toward = to * rsqrt(squared);
+    float aimed = saturate((dot(-toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
+
+    if (aimed <= 0.0 || !surface.mayBeLitFrom(toward))
+    {
+        return 0.0;
+    }
+
+    float left = 1.0 - past * past;
+    float3 light = lamp.candela * (left * left * aimed * aimed / max(squared, NEAREST_A_LAMP))
+        * scatteredBy(lobes, toward);
+
+    return luminance(light) > 0.0 ? light * lampReaching(reach, surface, toward) : 0.0;
+}
+
+float3 fromTheLamps(uint2 pixel, float ahead, Surface surface, Lobes lobes)
+{
+    Celling celling = shining.celling;
+    uint tile = cellOfTheTile(pixel);
+    uint slice = cellOfTheSlice(celling.sliceAt(ahead));
     float3 found = 0.0;
 
-    for (uint index = 0; index < shining.lamps; index++)
+    for (uint some = 0; some < celling.wordsOfWords(); some++)
     {
-        Lamp lamp = lamps[index];
-        float3 to = lamp.position - surface.place;
-        float squared = dot(to, to);
+        uint words = cells[celling.firstWordOfWordsOf(tile) + some]
+            & cells[celling.firstWordOfWordsOf(slice) + some];
 
-        if (squared <= lamp.radius * lamp.radius)
+        while (words != 0)
         {
-            continue;
+            uint word = some * WORDS_OF_A_WORD + firstbitlow(words);
+            uint held = cells[celling.firstWordOf(tile) + word] & cells[celling.firstWordOf(slice) + word];
+
+            words &= words - 1;
+
+            while (held != 0)
+            {
+                found += fromTheLamp(word * LAMPS_OF_A_WORD + firstbitlow(held), surface, lobes);
+                held &= held - 1;
+            }
         }
-
-        float3 toward = to * rsqrt(squared);
-
-        if (!surface.mayBeLitFrom(toward))
-        {
-            continue;
-        }
-
-        float aimed = saturate((dot(-toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
-
-        found += lamp.candela * (aimed * aimed / max(squared, NEAREST_A_LAMP)) * scatteredBy(lobes, toward);
     }
 
     return found;
@@ -252,7 +362,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Surface surface = surfaceAt(pixel, through * far);
         Lobes lobes = lobesOf(surface, -along);
 
-        found = surface.glow + fromTheSun(surface, lobes) + fromTheLamps(surface, lobes) + fromTheSky(surface, lobes);
+        found = surface.glow + fromTheSun(surface, lobes) + fromTheLamps(pixel, far, surface, lobes) + fromTheSky(surface, lobes);
         found = hazedBefore(along, far * length(through)).over(found);
     }
 

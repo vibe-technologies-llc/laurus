@@ -14,6 +14,7 @@ use crate::{
     culling::{Culls, Judging, SLOTS_OF_A_GROUP, Sorted},
     error::{Error, Result},
     heavens::{Charted, Overhead},
+    lampward::{Mapped, Maps, Wanting},
     lasting::Lasting,
     lights::Lighting,
     murk::{Murk, nearest},
@@ -21,7 +22,8 @@ use crate::{
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
-    shone::lamps_shone,
+    shone::{self, LampsLit, Shone},
+    stood::{Moved, Stood, Strewing},
     sunward::Sunward,
     waves::waves,
     world::{MeshId, Stock, World},
@@ -175,6 +177,16 @@ struct Looked {
     effort: Effort,
 }
 
+impl Looked {
+    fn strewing(&self) -> Strewing<'_> {
+        Strewing {
+            crowds: &self.crowds,
+            wind: self.wind.as_ref(),
+            eye: self.view.position,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Eye {
     pub(crate) mean: Kept,
@@ -186,6 +198,8 @@ pub struct Eye {
     pub(crate) bodies: Bodies,
     pub(crate) charted: Charted,
     pub(crate) berths: Berths,
+    pub(crate) maps: Maps,
+    stood: Stood,
     known: Option<Known>,
     pub(crate) clouding: Clouding,
     before: Option<Looked>,
@@ -278,12 +292,6 @@ pub(crate) struct Strewn {
     pub blows: [f32; 2],
     pub meshes: Vec<MeshId>,
     pub standing: Vec<Standing>,
-}
-
-pub(crate) struct Shone {
-    pub lamps: Shared,
-    pub lamps_shone: u32,
-    pub sunward: Option<Sunward>,
 }
 
 #[derive(Clone, Copy)]
@@ -500,6 +508,10 @@ impl Readied {
         self.index
     }
 
+    pub fn lamps_lit(&self) -> Option<LampsLit> {
+        self.shone.as_ref().map(|shone| shone.told)
+    }
+
     pub const fn traced_over(&self) -> Size {
         self.looked.effort.turns.over(self.size)
     }
@@ -517,7 +529,7 @@ impl Readied {
     }
 }
 
-fn written_lamps<'a>(
+pub(crate) fn written_lamps<'a>(
     lamps: impl IntoIterator<Item = &'a Lamp>,
     from: DVec3,
     exposure: f32,
@@ -736,17 +748,29 @@ impl Eye {
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
-        let shone = (effort.lit == Lit::Rasterized).then(|| {
-            let chosen = lamps_shone(scene.lamps, &basis, view.position, exposure);
+        let shone = if effort.lit == Lit::Rasterized {
+            let by = shone::Looked {
+                basis: &basis,
+                eye: view.position,
+                exposure,
+                angle_of_a_pixel: frame.angle_of_a_pixel,
+            };
+            let wanting: Vec<Wanting> = scene.lamps.iter().map(|lamp| by.wants(lamp)).collect();
+            let seen_before = self.before.as_ref();
 
-            Shone {
-                lamps: Shared::of(&written_lamps(
-                    chosen.iter().copied(),
-                    view.position,
-                    exposure,
-                )),
-                lamps_shone: chosen.len() as u32,
-                sunward: heavens.sun_shines.then(|| {
+            let maps = self.mapped(
+                (world, scene.placings),
+                (&looked, seen_before),
+                &posing,
+                (&wanting, &judging),
+            )?;
+
+            Some(Shone::of(
+                &by,
+                scene.lamps,
+                &wanting,
+                maps,
+                heavens.sun_shines.then(|| {
                     Sunward::from(
                         &frame,
                         view.position,
@@ -754,8 +778,10 @@ impl Eye {
                         heavens.toward(),
                     )
                 }),
-            }
-        });
+            ))
+        } else {
+            None
+        };
 
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
@@ -804,9 +830,47 @@ impl Eye {
         })
     }
 
+    fn mapped(
+        &self,
+        (world, placings): (&World, &Placings),
+        (looked, before): (&Looked, Option<&Looked>),
+        posing: &Posing,
+        (wanting, judging): (&[Wanting], &Judging),
+    ) -> Result<(Mapped, Moved)> {
+        let (moved, mut disturbed) = self
+            .stood
+            .follows(world, placings, (&self.bodies, posing))?;
+
+        if let Some(before) = before {
+            disturbed.by_what_is_strewn(world, looked.strewing(), before.strewing());
+        }
+
+        let stays = (before == Some(looked) && disturbed.is_nothing())
+            .then(|| self.maps.stays_as_it_is())
+            .flatten();
+        let mapped = stays.unwrap_or_else(|| {
+            self.maps
+                .follows(&looked.lamps, wanting, &disturbed, judging.most.triangles)
+        });
+
+        Ok((mapped, moved))
+    }
+
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.bodies.stood(readied.posing);
         self.charted.saw(readied.overhead);
+
+        let is_waiting = readied
+            .shone
+            .as_ref()
+            .is_some_and(|shone| shone.mapped.is_waiting());
+        let (mapped, moved) = readied
+            .shone
+            .map(|shone| (shone.mapped, shone.moved))
+            .unzip();
+
+        self.maps.saw(mapped);
+        self.stood.saw(moved);
         self.berths.saw(readied.sent);
         self.clouding.saw(readied.overcast);
         self.lasting.saw();
@@ -818,7 +882,7 @@ impl Eye {
             .collect();
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
-        self.settled = readied.settled + 1;
+        self.settled = if is_waiting { 0 } else { readied.settled + 1 };
         self.rays_counted = if readied.counts_rays {
             self.rays_counted.saturating_add(1)
         } else {

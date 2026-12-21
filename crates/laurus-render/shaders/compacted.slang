@@ -1,4 +1,5 @@
 import shared.boxed;
+import shared.looking;
 import shared.slots;
 import shared.strewing;
 import shared.tallied;
@@ -81,12 +82,13 @@ void drawsPlacings(uint group, uint thread)
         return;
     }
 
-    uint slot = group * SLOTS_OF_A_GROUP + thread;
+    uint look = group / tallying.groups;
+    uint slot = group % tallying.groups * SLOTS_OF_A_GROUP + thread;
     uint at = isCut
         ? tallying.firstCut + cutBefore + before(verdict.cut, thread)
         : solidBefore + before(verdict.solid, thread);
     Boxed boxed = boxes[slot];
-    Drawn draw = { boxed.indices, 1, boxed.firstIndex, 0, slot };
+    Drawn draw = { boxed.indices, 1, boxed.firstIndex, 0, numberSeenBy(look, slot) };
 
     drawn[at] = draw;
 }
@@ -101,8 +103,9 @@ void drawsSprigs(uint which)
         return;
     }
 
-    Detailed detail = details[which];
-    uint number = tallying.firstListed + detail.firstListed;
+    uint look = which / tallying.details;
+    Detailed detail = details[which % tallying.details];
+    uint number = tallying.firstListed + look * tallying.listed + detail.firstListed;
     bool isCut = detail.isCut != 0;
     uint at;
 
@@ -113,7 +116,7 @@ void drawsSprigs(uint which)
 
     InterlockedAdd(tally[countOf(when, isCut)], 1, at);
 
-    Drawn draw = { detail.indices, times, detail.firstIndex, 0, number };
+    Drawn draw = { detail.indices, times, detail.firstIndex, 0, numberSeenBy(look, number) };
 
     drawn[isCut ? tallying.firstCut + at : at] = draw;
 }
@@ -124,16 +127,16 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 {
     uint group = numberOf(at);
 
-    if (group < tallying.groups)
+    if (group < tallying.groupsOfAll())
     {
         drawsPlacings(group, thread);
 
         return;
     }
 
-    uint which = (group - tallying.groups) * SLOTS_OF_A_GROUP + thread;
+    uint which = (group - tallying.groupsOfAll()) * SLOTS_OF_A_GROUP + thread;
 
-    if (which < tallying.details)
+    if (which < tallying.detailsOfAll())
     {
         drawsSprigs(which);
     }

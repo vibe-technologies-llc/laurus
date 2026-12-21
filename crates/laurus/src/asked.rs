@@ -103,7 +103,8 @@ difference over the square of the truth), how much brighter or darker it is, and
 from the frame before beyond what the truth did, as a share of the truth's mean. No picture is written.
 With --after the game of the scene is played for so long before it is looked at.
 With --lighting it is lit as asked and not as its project says: traced, or rasterized, where
-the sun casts shadows from maps of what it sees and the sky lights what faces it.
+the sun and the lamps cast shadows from maps of what they see and the sky lights what faces it.
+With --times it is also told how many lamps were lit so and how many of them by maps.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.

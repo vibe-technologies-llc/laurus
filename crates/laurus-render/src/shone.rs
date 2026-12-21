@@ -1,22 +1,31 @@
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_vk::{Compute, Format, Graph, Picture, Records, Sampler};
+use laurus_vk::{Compute, Format, Graph, Picture, Records, Sampler, Shared};
 
 use crate::{
-    culling::Culler,
+    culling::{Culler, over_groups, room_for},
     error::Result,
-    eye::{Basis, Readied, Shone},
+    eye::{Basis, Readied, written_lamps},
     gpu::Gpu,
     heavens::knows_the_heavens,
+    lampward::{Mapped, Maps, Shines, Wanting, lit_by, spread_of},
     lasting::Given,
     scene::Lamp,
-    shaders::{Cascade, Shining, shone, skyward},
-    sunward::{CASCADES, MAP},
+    shaders::{Cascade, Celling, Gleam, Shining, Side, celled, shone, skyward},
+    stood::{Ball, Moved},
+    sunward::{CASCADES, MAP, Sunward},
     world::World,
 };
 
-pub(crate) const MOST_LAMPS_SHONE: usize = 256;
-const LEAST_LIGHT_A_LAMP_REACHES: f32 = 1e-4;
+pub(crate) const MOST_LAMPS_SHONE: usize = 4096;
+const LEAST_LIGHT_A_LAMP_REACHES: f32 = 1e-3;
+const REACHES_FARTHER_THAN_IT_MATTERS_BY: f32 = 8.0;
+const PIXELS_OF_A_CELL: u32 = 32;
+const SLICES: u32 = 64;
+const LAMPS_OF_A_WORD: u32 = 32;
+const BYTES_OF_A_WORD: u64 = 4;
+const NEAREST_SLICE: f32 = 0.1;
+const FEWEST_DOUBLINGS_SLICED: f32 = 1.0;
 const TERMS_OF_THE_SKY: u64 = 9;
 const BYTES_OF_A_TERM: u64 = 16;
 const THREADS_OVER_THE_SKY: Size = Size {
@@ -24,8 +33,37 @@ const THREADS_OVER_THE_SKY: Size = Size {
     height: 1,
 };
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LampsLit {
+    pub lit: u32,
+    pub left_out: u32,
+    pub with_maps: u32,
+    pub without_room: u32,
+    pub waiting: u32,
+    pub maps_drawn: u32,
+}
+
+pub(crate) struct Shone {
+    pub lamps: Shared,
+    pub gleams: Shared,
+    pub sides: Shared,
+    pub celling: Celling,
+    pub mapped: Mapped,
+    pub moved: Moved,
+    pub told: LampsLit,
+    pub sunward: Option<Sunward>,
+}
+
+pub(crate) struct Looked<'a> {
+    pub basis: &'a Basis,
+    pub eye: DVec3,
+    pub exposure: f32,
+    pub angle_of_a_pixel: f32,
+}
+
 pub struct Shiner {
     skyward: Compute,
+    celled: Compute,
     shone: Compute,
 }
 
@@ -48,26 +86,156 @@ fn may_be_seen(centre: Vec3, reach: f32, basis: &Basis) -> bool {
             .all(|side| centre.dot(side.normalize_or_zero()) <= reach)
 }
 
-pub(crate) fn lamps_shone<'a>(
-    lamps: &'a [Lamp],
-    basis: &Basis,
-    eye: DVec3,
-    exposure: f32,
-) -> Vec<&'a Lamp> {
-    let mut seen: Vec<(f64, &Lamp)> = lamps
-        .iter()
-        .filter(|lamp| {
-            let reach = reach_of(lamp, exposure);
+impl Looked<'_> {
+    pub(crate) fn wants(&self, lamp: &Lamp) -> Wanting {
+        let reach = reach_of(lamp, self.exposure);
+        let lit = lit_by(lamp, reach);
+        let matters = reach / REACHES_FARTHER_THAN_IT_MATTERS_BY;
+        let away = (lamp.at - self.eye).as_vec3().length();
 
-            reach > 0.0 && may_be_seen((lamp.at - eye).as_vec3(), reach, basis)
-        })
-        .map(|lamp| (lamp.at.distance_squared(eye), lamp))
+        let metres_of_a_pixel = away.max(matters) * self.angle_of_a_pixel;
+
+        Wanting {
+            is_seen: reach > 0.0
+                && may_be_seen((lit.centre - self.eye).as_vec3(), lit.radius, self.basis),
+            importance: matters * matters
+                / (matters * matters + away * away).max(f32::MIN_POSITIVE),
+            texels_across: 2.0 * matters * spread_of(lamp)
+                / metres_of_a_pixel.max(f32::MIN_POSITIVE),
+            reach,
+        }
+    }
+
+    fn slices(&self, lit: &[Ball]) -> (f32, f32) {
+        let (nearest, farthest) = lit
+            .iter()
+            .map(|ball| {
+                let ahead = (ball.centre - self.eye).as_vec3().dot(self.basis.forward);
+
+                (ahead - ball.radius, ahead + ball.radius)
+            })
+            .fold((f32::INFINITY, 0.0_f32), |had, one| {
+                (had.0.min(one.0), had.1.max(one.1))
+            });
+
+        let nearest = if nearest.is_finite() {
+            nearest.max(NEAREST_SLICE)
+        } else {
+            NEAREST_SLICE
+        };
+        let doublings = (farthest / nearest).max(1.0).log2();
+
+        (
+            nearest,
+            SLICES as f32 / doublings.max(FEWEST_DOUBLINGS_SLICED),
+        )
+    }
+}
+
+fn those_lit(wanting: &[Wanting], shines: &[Shines]) -> (Vec<usize>, usize) {
+    let mut lit: Vec<usize> = (0..wanting.len())
+        .filter(|lamp| wanting[*lamp].is_seen && shines[*lamp] != Shines::NotYet)
         .collect();
 
-    seen.sort_by(|one, other| one.0.total_cmp(&other.0));
-    seen.truncate(MOST_LAMPS_SHONE);
+    let left_out = lit.len().saturating_sub(MOST_LAMPS_SHONE);
 
-    seen.into_iter().map(|(_, lamp)| lamp).collect()
+    if left_out > 0 {
+        lit.sort_by(|one, other| {
+            wanting[*other]
+                .importance
+                .total_cmp(&wanting[*one].importance)
+        });
+        lit.truncate(MOST_LAMPS_SHONE);
+        lit.sort_unstable();
+    }
+
+    (lit, left_out)
+}
+
+impl Shone {
+    pub(crate) fn of(
+        looked: &Looked<'_>,
+        lamps: &[Lamp],
+        wanting: &[Wanting],
+        (mapped, moved): (Mapped, Moved),
+        sunward: Option<Sunward>,
+    ) -> Self {
+        let (lit, left_out) = those_lit(wanting, &mapped.shines);
+        let balls: Vec<Ball> = lit
+            .iter()
+            .map(|lamp| lit_by(&lamps[*lamp], wanting[*lamp].reach))
+            .collect();
+        let (nearest, slices_a_doubling) = looked.slices(&balls);
+        let mut gleams = Vec::with_capacity(lit.len().max(1) * size_of::<Gleam>());
+        let mut sides = Vec::new();
+        let mut count = 0;
+
+        for (lamp, ball) in lit.iter().zip(&balls) {
+            let first_side = count;
+
+            if mapped.shines[*lamp] == Shines::ByItsMap {
+                for side in mapped.sides(*lamp, looked.eye) {
+                    sides.extend(side.bytes());
+                    count += 1;
+                }
+            }
+
+            let reach = wanting[*lamp].reach;
+
+            gleams.extend(
+                Gleam {
+                    centre: (ball.centre - looked.eye).as_vec3().to_array(),
+                    radius: ball.radius,
+                    over_its_reach_squared: 1.0 / (reach * reach).max(f32::MIN_POSITIVE),
+                    first_side,
+                    sides: count - first_side,
+                }
+                .bytes(),
+            );
+        }
+
+        if gleams.is_empty() {
+            gleams.extend(Gleam::ZEROED.bytes());
+        }
+
+        if sides.is_empty() {
+            sides.extend(Side::ZEROED.bytes());
+        }
+
+        let counted = |shines: Shines| {
+            wanting
+                .iter()
+                .zip(&*mapped.shines)
+                .filter(|(wanting, one)| wanting.is_seen && **one == shines)
+                .count() as u32
+        };
+
+        Self {
+            lamps: Shared::of(&written_lamps(
+                lit.iter().map(|lamp| &lamps[*lamp]),
+                looked.eye,
+                looked.exposure,
+            )),
+            gleams: Shared::of(&gleams),
+            sides: Shared::of(&sides),
+            celling: Celling {
+                lamps: lit.len() as u32,
+                nearest,
+                slices_a_doubling,
+            },
+            told: LampsLit {
+                lit: lit.len() as u32,
+                left_out: left_out as u32,
+                with_maps: counted(Shines::ByItsMap),
+                without_room: counted(Shines::ThroughEverything),
+                waiting: counted(Shines::NotYet),
+                maps_drawn: mapped.maps_drawn(),
+            },
+            mapped,
+            moved,
+            sunward,
+        }
+    }
 }
 
 impl Shiner {
@@ -76,6 +244,7 @@ impl Shiner {
 
         Ok(Self {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
+            celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
             shone: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
         })
     }
@@ -89,6 +258,25 @@ impl Shiner {
         knows_the_heavens(&mut pass, &given.charts);
 
         pass.writes_records(skyward::bound::HARMONICS, blank)
+    }
+
+    fn celled<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied, shone: &Shone) -> Records {
+        let words = shone.celling.lamps.div_ceil(LAMPS_OF_A_WORD);
+        let tiles = readied.size.width.div_ceil(PIXELS_OF_A_CELL)
+            * readied.size.height.div_ceil(PIXELS_OF_A_CELL);
+        let cells = tiles + SLICES;
+
+        let blank = room_for(
+            graph,
+            cells * (words + words.div_ceil(LAMPS_OF_A_WORD)),
+            BYTES_OF_A_WORD,
+        );
+        let mut pass = graph.compute(&self.celled, over_groups(cells), &shone.celling.bytes());
+
+        pass.shares(celled::bound::FRAME, &readied.frame)
+            .shares(celled::bound::GLEAMS, &shone.gleams);
+
+        pass.writes_records(celled::bound::CELLS, blank)
     }
 
     fn cast<'a>(
@@ -113,7 +301,7 @@ impl Shiner {
         &'a self,
         graph: &mut Graph<'a>,
         (world, culler): (&'a World, &'a Culler),
-        readied: &Readied,
+        (readied, maps): (&Readied, &'a Maps),
         given: &Given,
         boxes: Records,
     ) -> Option<Picture> {
@@ -121,8 +309,14 @@ impl Shiner {
 
         let harmonics = self.skyward(graph, readied, given);
         let cast = self.cast(graph, (world, culler), readied, shone, boxes);
+        let cells = self.celled(graph, readied, shone);
+        let lampward = shone
+            .mapped
+            .thrown(graph, (world, culler), (readied, maps), boxes)
+            .unwrap_or(given.surfaces.away);
+
         let shining = Shining {
-            lamps: shone.lamps_shone,
+            celling: shone.celling,
             shadowed: cast.is_some().into(),
             starry: (!readied.reconstructs()).into(),
         };
@@ -137,7 +331,12 @@ impl Shiner {
 
         pass.shares(shone::bound::FRAME, &readied.frame)
             .samples_with(shone::bound::REPEATED, Sampler::SmoothRepeated)
+            .samples_with(shone::bound::EXACT, Sampler::ExactHeldAtTheEdge)
             .shares(shone::bound::LAMPS, &shone.lamps)
+            .shares(shone::bound::GLEAMS, &shone.gleams)
+            .shares(shone::bound::SIDES, &shone.sides)
+            .reads_records(shone::bound::CELLS, cells)
+            .reads(shone::bound::LAMPWARD, lampward)
             .reads(shone::bound::DIFFUSE, given.surfaces.diffuse)
             .reads(shone::bound::SPECULAR, given.surfaces.specular)
             .reads(shone::bound::GLOW, given.surfaces.glow)
@@ -163,8 +362,12 @@ impl Shiner {
 mod tests {
     use glam::{DVec3, Vec2, Vec3};
 
-    use super::{MOST_LAMPS_SHONE, lamps_shone};
-    use crate::{eye::Basis, scene::Lamp};
+    use super::{Looked, MOST_LAMPS_SHONE, those_lit};
+    use crate::{
+        eye::Basis,
+        lampward::{Shines, Wanting, lit_by},
+        scene::{Cone, Lamp},
+    };
 
     fn ahead() -> Basis {
         Basis {
@@ -185,31 +388,76 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_lamp_is_shone_where_its_light_may_reach_what_is_seen_and_the_nearest_first() {
-        let eye = DVec3::new(100.0, 2.0, 100.0);
-        let lamps = [
-            lamp(eye + DVec3::new(0.0, 0.0, -30.0), 100.0),
-            lamp(eye + DVec3::new(0.0, 0.0, 400.0), 100.0),
-            lamp(eye + DVec3::new(0.0, 0.0, 3.0), 100.0),
-            lamp(eye + DVec3::new(0.0, 0.0, -5.0), 100.0),
-            lamp(eye + DVec3::new(0.0, 0.0, -9.0), 0.0),
-        ];
-
-        let shone = lamps_shone(&lamps, &ahead(), eye, 1e-3);
-
-        assert_eq!(shone, [&lamps[2], &lamps[3], &lamps[0]]);
+    fn looked(basis: &Basis, eye: DVec3) -> Looked<'_> {
+        Looked {
+            basis,
+            eye,
+            exposure: 1.0,
+            angle_of_a_pixel: 1e-3,
+        }
     }
 
     #[test]
-    fn no_more_lamps_are_shone_than_the_most_however_many_are_seen() {
-        let lamps: Vec<Lamp> = (0..MOST_LAMPS_SHONE * 2)
-            .map(|away| lamp(DVec3::new(0.0, 0.0, -(away as f64) - 1.0), 1000.0))
+    fn a_lamp_is_wanted_where_its_light_may_reach_what_is_seen_and_more_the_nearer_it_is() {
+        let eye = DVec3::new(100.0, 2.0, 100.0);
+        let basis = ahead();
+
+        let looked = looked(&basis, eye);
+
+        let [far, behind, near, beside, dark] = [
+            (DVec3::new(0.0, 0.0, -30.0), 0.1),
+            (DVec3::new(0.0, 0.0, 40.0), 0.1),
+            (DVec3::new(0.0, 0.0, -5.0), 0.1),
+            (DVec3::new(0.0, 0.0, 3.0), 0.1),
+            (DVec3::new(0.0, 0.0, -9.0), 0.0),
+        ]
+        .map(|(at, candela)| looked.wants(&lamp(eye + at, candela)));
+
+        assert_eq!(
+            [far, behind, near, beside, dark].map(|wanting| wanting.is_seen),
+            [true, false, true, true, false]
+        );
+        assert!(near.importance > far.importance && beside.importance > near.importance);
+        assert!(near.texels_across > far.texels_across);
+    }
+
+    #[test]
+    fn a_beam_lights_the_ball_about_its_cone_and_no_more() {
+        let cones = [0.1_f32, 0.6, 1.0, 1.4];
+
+        for outer in cones {
+            let beam = Lamp {
+                cone: Some(Cone { inner: 0.0, outer }),
+                ..lamp(DVec3::ZERO, 1.0)
+            };
+            let ball = lit_by(&beam, 10.0);
+
+            for turned in [0.0, outer * 0.5, outer] {
+                let end = Vec3::NEG_Y * turned.cos() * 10.0 + Vec3::X * turned.sin() * 10.0;
+
+                assert!(
+                    (end - ball.centre.as_vec3()).length() <= ball.radius * 1.0001,
+                    "{outer} {turned}"
+                );
+            }
+
+            assert!(ball.centre.as_vec3().length() <= ball.radius * 1.0001);
+            assert!(ball.radius < 10.0);
+        }
+    }
+
+    #[test]
+    fn past_the_most_lamps_those_that_light_least_of_the_picture_are_left_out() {
+        let basis = ahead();
+        let looked = looked(&basis, DVec3::ZERO);
+        let wanting: Vec<Wanting> = (0..MOST_LAMPS_SHONE + 10)
+            .map(|away| looked.wants(&lamp(DVec3::new(0.0, 0.0, -(away as f64) - 1.0), 1e5)))
             .collect();
+        let shines = vec![Shines::ThroughEverything; wanting.len()];
 
-        let shone = lamps_shone(&lamps, &ahead(), DVec3::ZERO, 1.0);
+        let (lit, left_out) = those_lit(&wanting, &shines);
 
-        assert_eq!(shone.len(), MOST_LAMPS_SHONE);
-        assert!(shone.iter().zip(&lamps).all(|(one, other)| *one == other));
+        assert_eq!(left_out, 10);
+        assert_eq!(lit, (0..MOST_LAMPS_SHONE).collect::<Vec<_>>());
     }
 }

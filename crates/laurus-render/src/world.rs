@@ -225,6 +225,7 @@ pub struct ParcelId(u32);
 pub(crate) struct Stock {
     numbers: Arc<Numbers>,
     changes: u64,
+    redressed: u64,
 }
 
 pub struct World {
@@ -233,6 +234,7 @@ pub struct World {
     device: Device,
     numbers: Arc<Numbers>,
     changes: u64,
+    redressed: u64,
     bottoms: Bottoms,
     meshes: Vec<Option<Box<Mesh>>>,
     beds: Vec<Option<Bed>>,
@@ -271,6 +273,10 @@ pub struct Parcel {
 impl Stock {
     pub fn is_of_the_same_world(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.numbers, &other.numbers)
+    }
+
+    pub fn is_dressed_alike(&self, other: &Self) -> bool {
+        self.redressed == other.redressed && self.is_of_the_same_world(other)
     }
 }
 
@@ -574,6 +580,19 @@ const fn is_waved(material: &shaders::Material) -> bool {
 
 const fn is_cut(material: &shaders::Material) -> bool {
     material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0
+}
+
+fn casts_as(material: &shaders::Material) -> (bool, Option<[u32; 4]>) {
+    let holes = is_cut(material).then(|| {
+        [
+            material.flags & (CUT_BELOW | CUT_BY_CHANCE),
+            material.cut_below.to_bits(),
+            material.colour[3].to_bits(),
+            material.colour_texture,
+        ]
+    });
+
+    (material.transmission > 0.0, holes)
 }
 
 fn bytes_of(materials: &[shaders::Material]) -> Vec<u8> {
@@ -976,6 +995,7 @@ impl World {
             device: device.clone(),
             numbers: Arc::clone(numbers),
             changes: 0,
+            redressed: 0,
             bottoms: Bottoms::new(device),
             meshes: Vec::new(),
             beds: Vec::new(),
@@ -1136,11 +1156,16 @@ impl World {
         }
 
         let mut materials = self.materials.clone();
+        let mut casts_otherwise = false;
 
         for (numbered, material) in contents.materials.iter().zip(with) {
-            materials[numbered.number as usize] = written(material, &contents.textures)?;
+            let material = written(material, &contents.textures)?;
+            let had = mem::replace(&mut materials[numbered.number as usize], material);
+
+            casts_otherwise |= casts_as(&had) != casts_as(&material);
         }
 
+        self.redressed += u64::from(casts_otherwise);
         self.writes_down(materials)?;
 
         for number in &self.parcels[&id].meshes {
@@ -1301,6 +1326,7 @@ impl World {
         Stock {
             numbers: Arc::clone(&self.numbers),
             changes: self.changes,
+            redressed: self.redressed,
         }
     }
 

@@ -5,13 +5,13 @@ use laurus_color::ImageDescription;
 use laurus_core::{Beside, Besides, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
-    BedId, Crowd, Detail, Details, Effort, Error, Gpu, Loader, MeshId, Placing, Placings, Scene,
-    Shot, Sky, Sprig, Stillness, Studio, Validation, View, Wind, World,
+    BedId, Crowd, Detail, Details, Effort, Error, Gpu, Lamp, Lit, Loader, MeshId, Placing,
+    Placings, Scene, Shot, Sky, Sprig, Stillness, Studio, Validation, View, Wind, World,
 };
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Dressing, NO_STOPS, Square, dressed, floor, held, loaded, matt},
+    lighting::{Dressing, NIGHT, NO_STOPS, Square, dressed, floor, held, loaded, matt},
 };
 
 const PICTURE: Size = Size {
@@ -30,6 +30,8 @@ struct Field {
     fin: MeshId,
     pale: MeshId,
     bed: BedId,
+    sky: Sky,
+    lamps: Vec<Lamp>,
 }
 
 fn fins(goes_at: impl Fn(usize) -> f32) -> Vec<Sprig> {
@@ -99,6 +101,11 @@ impl Field {
             fin,
             pale,
             bed,
+            sky: Sky {
+                toward_the_sun: Vec3::new(0.5, 0.8, 0.4).normalize(),
+                ..Sky::default()
+            },
+            lamps: Vec::new(),
         }
     }
 
@@ -140,10 +147,8 @@ impl Field {
                 placings: &placings,
                 crowds,
                 wind,
-                sky: Sky {
-                    toward_the_sun: Vec3::new(0.5, 0.8, 0.4).normalize(),
-                    ..Sky::default()
-                },
+                sky: self.sky,
+                lamps: &self.lamps,
                 ..Scene::default()
             },
             view,
@@ -422,6 +427,87 @@ fn an_empty_bed_and_a_crowd_of_a_bed_that_is_gone_are_refused() {
     );
 
     assert!(matches!(gone, Err(Error::NotOfThisWorld { .. })));
+
+    field.heard_nothing();
+}
+
+#[test]
+fn the_shadow_of_a_crowd_in_the_light_of_a_lamp_is_that_of_each_alone_and_bows_with_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let rasterized = Effort {
+        lit: Lit::Rasterized,
+        ..Effort::REFERENCE
+    };
+    let sprigs = fins(|_| FULLY_GROWN);
+    let mut field = Field::of(&sprigs);
+
+    field.sky = NIGHT;
+    field.lamps = vec![Lamp {
+        at: BESIDE + DVec3::new(2.5, 1.5, -2.0),
+        toward: Vec3::NEG_Y,
+        candela: Vec3::splat(100.0),
+        radius: 0.02,
+        cone: None,
+    }];
+
+    let crowd = Crowd {
+        bows: 1.0,
+        ..field.crowd(Mat3::IDENTITY)
+    };
+    let alone: Vec<Placing> = sprigs
+        .iter()
+        .zip(100..)
+        .map(|(sprig, whose)| Placing {
+            whose,
+            mesh: field.fin,
+            turned: Mat3::from_rotation_y(sprig.turn) * sprig.size,
+            at: BESIDE + sprig.at.as_dvec3(),
+            pose: None,
+            stillness: Stillness::Moves,
+        })
+        .collect();
+    let wind = Some(Wind {
+        toward: Vec2::new(0.6, 0.8),
+        metres_a_second: 8.0,
+        blown: DVec2::new(480.0, 640.0),
+        seconds: 100.0,
+    });
+
+    let mut seen = |fins: &[Placing], crowds: &[Crowd], calm: usize, windy: usize| {
+        let winds = repeat_n(None, calm).chain(repeat_n(wind, windy));
+
+        field.filmed(fins, crowds, winds, from_above(8.0), rasterized)
+    };
+
+    let bare = seen(&[], &[], 24, 0);
+    let one_by_one = seen(&alone, &[], 24, 0);
+    let together = seen(&[], &[crowd], 24, 0);
+    let blown = seen(&[], &[crowd], 0, 24);
+    let as_it_blew = seen(&[], &[crowd], 2, 24);
+
+    assert!(
+        apart(&one_by_one, &bare) > 0.15,
+        "{}",
+        apart(&one_by_one, &bare)
+    );
+    assert!(
+        apart(&one_by_one, &together) < 0.02,
+        "{}",
+        apart(&one_by_one, &together)
+    );
+    assert!(
+        apart(&blown, &together) > 0.05,
+        "{}",
+        apart(&blown, &together)
+    );
+    assert!(
+        apart(&as_it_blew, &blown) < 0.02,
+        "{}",
+        apart(&as_it_blew, &blown)
+    );
 
     field.heard_nothing();
 }

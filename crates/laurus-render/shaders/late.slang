@@ -81,9 +81,9 @@ Judged judgedOf(Boxed boxed, bool wasDrawn)
         return judged;
     }
 
-    Spanned spanned = Spanned.of(boxed);
+    Spanned spanned = Spanned.of(boxed, frame.clipFromWorld);
 
-    judged.isOutside = !spanned.isInView();
+    judged.isOutside = !spanned.isInView(frame.size);
 
     if (judged.isOutside)
     {

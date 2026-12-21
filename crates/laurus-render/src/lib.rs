@@ -17,6 +17,7 @@ mod glare;
 mod gpu;
 mod ground;
 mod heavens;
+mod lampward;
 mod lasting;
 mod lights;
 mod likeness;
@@ -25,6 +26,7 @@ mod overlay;
 mod painter;
 mod peeks;
 mod placings;
+mod plots;
 mod rays;
 mod reconstructor;
 mod renderer;
@@ -33,6 +35,7 @@ mod scene;
 mod shone;
 mod sight;
 mod stillness;
+mod stood;
 mod studio;
 mod sunward;
 mod waves;
@@ -75,6 +78,7 @@ pub use crate::{
         Aside, Cone, Exposure, Flat, Fog, Lamp, METRES_A_FLAT_EYE_STANDS_BACK, Moon, OnScreen,
         Placing, Pose, Scene, Sky, Stars, View,
     },
+    shone::LampsLit,
     sight::{Seeable, Sight},
     stillness::Stillness,
     studio::{Filmed, Played, Sighting, Spent, Studio},

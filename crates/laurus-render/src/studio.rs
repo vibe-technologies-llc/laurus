@@ -23,6 +23,7 @@ use crate::{
     reconstructor::ReconstructedBy,
     renderer::{WORKING, screened_onto, shown_into},
     shaders::shown,
+    shone::LampsLit,
     world::World,
 };
 
@@ -42,6 +43,7 @@ pub struct Studio {
     peeks_at: Option<Spot>,
     waited: Duration,
     sent: u32,
+    lamps: Option<LampsLit>,
     culls: Option<Culls>,
     accounts: bool,
     counts_rays: bool,
@@ -69,6 +71,7 @@ pub struct Spent {
     pub sent: u32,
     pub culled: Option<Culled>,
     pub rays: Option<Rays>,
+    pub lamps: Option<LampsLit>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -78,6 +81,7 @@ pub struct Sighting {
     pub motion_in_halves: Vec<[u16; 4]>,
     pub sent: u32,
     pub culled: Option<Culled>,
+    pub lamps: Option<LampsLit>,
 }
 
 #[derive(Default)]
@@ -89,6 +93,7 @@ struct Times {
     sent: u32,
     culled: Option<Culled>,
     rays: Option<Rays>,
+    lamps: Option<LampsLit>,
 }
 
 impl Times {
@@ -118,6 +123,7 @@ impl Times {
             sent: self.sent / self.shots.max(1),
             culled: self.culled,
             rays: self.rays,
+            lamps: self.lamps,
         }
     }
 }
@@ -142,6 +148,7 @@ impl Studio {
                 peeks_at: None,
                 waited: Duration::ZERO,
                 sent: 0,
+                lamps: None,
                 culls: None,
                 accounts: false,
                 counts_rays: false,
@@ -222,6 +229,7 @@ impl Studio {
                 .collect(),
             sent: readied.sent.count(),
             culled: Culled::read(ran.bytes(tally)),
+            lamps: readied.lamps_lit(),
         };
 
         eye.saw(readied);
@@ -284,6 +292,7 @@ impl Studio {
             times.adds(self.recorder.timed());
             times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
             times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
+            times.lamps = self.lamps;
 
             if let Some(filmed) = filmed {
                 return Ok(Filmed {
@@ -346,6 +355,7 @@ impl Studio {
             times.shots += 1;
             times.processor += begun.elapsed().saturating_sub(self.waited);
             times.sent += self.sent;
+            times.lamps = self.lamps;
             times.adds(self.recorder.timed());
         }
 
@@ -436,6 +446,7 @@ impl Studio {
 
         self.waited = ran.waited();
         self.sent = readied.sent.count();
+        self.lamps = readied.lamps_lit();
 
         let light = reading.map(|reading| ran.pixels(reading));
 
@@ -521,6 +532,7 @@ impl Studio {
 
         self.waited = ran.waited();
         self.sent = readied.sent.count();
+        self.lamps = readied.lamps_lit();
 
         let filmed = readings.map(|(light, shown)| Filmed {
             light: ran.pixels(light),

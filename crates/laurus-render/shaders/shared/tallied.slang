@@ -20,6 +20,18 @@ public struct Tallying
     public uint firstCut;
     public uint firstListed;
     public uint asks;
+    public uint looks;
+    public uint listed;
+
+    public uint groupsOfAll()
+    {
+        return groups * looks;
+    }
+
+    public uint detailsOfAll()
+    {
+        return details * looks;
+    }
 };
 
 public struct Verdict
@@ -54,7 +66,7 @@ public uint2 bitOf(uint thread)
 
 public uint blocksOf(Tallying tallying)
 {
-    return (tallying.groups + GROUPS_OF_A_BLOCK - 1) / GROUPS_OF_A_BLOCK;
+    return (tallying.groupsOfAll() + GROUPS_OF_A_BLOCK - 1) / GROUPS_OF_A_BLOCK;
 }
 
 public uint countOf(uint when, bool isCut)

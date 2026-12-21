@@ -448,9 +448,13 @@ impl Painter {
             seen,
         };
 
-        let shone = self
-            .shiner
-            .shone(graph, (world, &self.culler), readied, &given, stands.boxes);
+        let shone = self.shiner.shone(
+            graph,
+            (world, &self.culler),
+            (readied, &eye.maps),
+            &given,
+            stands.boxes,
+        );
 
         let mut tally = Tally::not_counting();
 

@@ -29,7 +29,7 @@ code is written against, and the order of work is `docs/ROADMAP.md`.
 **A device without hardware ray tracing is refused at start with an error that says what is
 missing**, rasterized lighting or not: running it on such a device, with no structures built, is
 still to come (`docs/FEATURES.md`). Hans's raster lighting is what most of its renderer rules
-guard, so what it learnt of clustered lights and probes is read before those are built.
+guard, so what it learnt of probes is read before those are built.
 
 ## What the renderer is fed
 
@@ -455,8 +455,45 @@ once and nothing of colour is written twice.
 - **The sky lights by nine terms** (`skyward`): the sky a path would see, clouds and all, read in 2048 directions and
   kept as harmonics. A surface takes their irradiance and a mirror their light toward its reflection, smoothed by its
   roughness. Nothing shades the sky yet, so a room is lit by it as the open is.
-- **Lamps light directly**, without shadows: at most `MOST_LAMPS_SHONE`, the nearest of those whose light may reach what
-  is seen (`lamps_shone`). What glows lights itself alone.
+- **A lamp reaches as far as its light can be told** (`reach_of`): to `LEAST_LIGHT_A_LAMP_REACHES`, a thousandth of what
+  the exposure makes one, about the first step out of black of eight bits, eased out so nothing ends in an edge. What the
+  tracer sees past it is what a frame leaves out. A beam lights the ball about its cone and no more (`lit_by`). What
+  glows lights itself alone.
+- **A pixel asks the lamps of its cell alone** (`celled`, `shared/cells.slang`). A tile of 32 pixels and a slice of
+  depth, 64 of them between the nearest and the farthest light, each keep a bit a lamp, and a pixel's cell is what both say: tiles and slices are worked out and
+  not tiles times slices. A bit a lamp cannot overflow, so a cell never drops one
+  (`no_tile_and_no_slice_of_the_view_leaves_out_a_lamp_that_lights_what_is_in_it`), and a bit a word over them spares a
+  pixel the words that are empty. Only the frame is bounded: at most `MOST_LAMPS_SHONE`, 4096, and past it those that light least of the
+  picture are left out and told (`LampsLit::left_out`,
+  `past_the_most_lamps_those_that_light_least_of_the_picture_are_left_out`).
+- **A lamp's shadow is a depth map in one atlas** (`lampward.rs`), 4096 texels a side and 64 MB, there only while a lamp is in view. A beam no
+  wider than 60° from its middle is seen from one side, all else from six. `Plots` hands out squares of 64 to 1024 texels by
+  halving, so nothing is ever moved to make room, and each view is two texels wider than its share, so the filter never reads a neighbour or
+  misses at an edge of the six. The lift and the tent are the sun's, the texel taken where the light meets the
+  surface. The lamp is a point to its map: no penumbra yet.
+- **How fine a map is follows how much of the picture its lamp lights** (`Wanting`), a texel for a pixel where it is
+  strongest. Where that is more than the atlas holds, all are made as coarse as it takes, then the most important take what is
+  left over. A size changes only once it is wrong by three quarters of a doubling, all grow finer only where that
+  leaves a quarter free, and who has a map counts a quarter more than who has none, so an eye that sways draws
+  nothing (`an_eye_that_sways_never_takes_a_map_away_and_gives_it_back`).
+- **A lamp the atlas has no room for shines through everything** (`Shines::ThroughEverything`): there are 4096 of the least plots, 682 lamps of six
+  sides in view at once, and past that those that light least of the picture throw no shadow, told as
+  `LampsLit::without_room`. Light where there should be none, dimly and far off, was preferred to a lamp gone dark. One
+  that is given room shines on as it did until its map is drawn.
+- **What did not change is not drawn again** (`stood.rs`). The processor keeps a ball about each placing and follows only
+  what the `Placings` say changed and what was bent; a map is drawn anew where its lamp moved or grew brighter by a
+  doubling of its reach, or where what changed stood or stands in its light
+  (`a_map_is_drawn_again_only_where_something_moved_in_the_light_of_its_lamp`). Crowds disturb it as they are blown
+  and as the eye moves, since they thin by its distance. A map is kept while its lamp is out of view, until its room is wanted or something moves in it. A moved
+  caster's shadow is where it is in that very frame
+  (`the_shadow_of_what_moves_is_where_it_moved_in_that_very_frame`).
+- **What a frame draws is bounded**: eight million triangles, each lamp counted as if it saw the whole scene, and 384 sides, but four lamps whatever they cost.
+  Past it a map that is there shows the shadow of a frame before, and a lamp with none does not shine yet
+  (`Shines::NotYet`) rather than flash through walls; who waited longest presses the most, so none starves
+  (`a_costly_scene_brings_its_lamps_in_over_frames_and_starves_none_of_them`), and a still picture does not begin to
+  settle before all are there. So on a cut to a hundred lamps some light up over a few frames.
+- **What is glass throws no shadow of a lamp**, as a lamp in its lantern would light nothing otherwise
+  (`glass_throws_no_shadow_of_a_lamp`), and does not tint what it passes. What is blended away by chance keeps the holes it had when its map was drawn.
 - **Fog passes what it passes and glows with the sun and the mean of the sky, unshadowed** (`foggedLight`); murk is
   taken for fog. What is seen through glass and water is not shown.
 - **Held to the tracer, not to pictures** (`rasterized` tests): the shadow of a roof takes the sun away, as traced
@@ -465,7 +502,18 @@ once and nothing of colour is written twice.
   as bright rasterized as traced with one bounce to within
   `SHARE_TRACED_AND_RASTERIZED_MAY_DIFFER_BY_IN_FULL_SUN`, five percent
   (`ground_in_full_sun_is_as_bright_rasterized_as_traced`). It measured 1.2%, the sky's own part 11% brighter
-  rasterized than traced.
+  rasterized than traced. A wall takes the light of a point, a beam and a wide beam from the floor behind it and leaves
+  it beside, within 3% of what is traced without bounces
+  (`a_wall_takes_the_light_of_a_lamp_from_the_floor_behind_it_as_it_does_traced`), and 117 lamps each light the floor
+  of their own room, all together within 1.5%
+  (`a_hundred_lamps_and_more_each_light_the_floor_of_their_own_room_as_traced`).
+- **What lamps cost**, at 1920x1080 on the one card it was measured on (RDNA 4), against the same lamps before, each
+  asked by every pixel and none throwing a shadow: with 200 lamps in Sponza by night `shone` takes 1.9 ms where it took
+  4.0, with the scene's own eight 0.59 where it took 0.28, and with the one of `yard` 0.20 where it took 0.13, the shadows
+  being the difference. `celled` takes 0.02 ms for the 200. Their maps are drawn once, in 42 ms of the device all told, 4.9 of them
+  in the first frame for the 90 lamps it has room for, and nothing after (`thrown` and `pierced`). Choosing among the 200 takes the
+  processor 0.2 ms while the eye moves. `laurus capture --times` says how many were lit, by maps, without room, waiting
+  and left out.
 
 ## What is drawn
 
@@ -493,6 +541,12 @@ once and nothing of colour is written twice.
   over blocks of groups say how many come before, so two surfaces at the very same depth fall the same way
   every frame. Between what `early` and `late` draw they may not, for the one frame a thing takes to be seen.
   A sprig is one of the `times` of its detail. What is solid is one call and what is cut another, each with the count the device wrote.
+- **Many looks are judged at once** (`thrown_onto`): for the sides of lamps `early` judges every slot for each of up to
+  sixty-four views in one pass, a group being a group of slots by a look, and `compacted` lists them all, each draw
+  carrying its look in the top bits of its instance. `thrown`, or `pierced` for what is cut, then draws them all into the
+  atlas with one call each, the vertex shader laying each look into its plot and four clip distances holding it there.
+  One pass a side would be a thousand passes for two hundred lamps. How many looks go at once is bounded by the draws
+  and the sprigs they could list (`looks_at_once`), and no processor walks the world for any of them.
 - **Looking for what hides costs about forty microseconds whatever stands there**, so a scene of fewer triangles than
   `LEAST_WORTH_HIDING` is only judged against the view. `Eye::culls` forces it either way, which is how it is tested.
 - **How many were drawn, outside the view and hidden is told** (`Culled`, `Renderer::culled`, `laurus capture --times`) by the

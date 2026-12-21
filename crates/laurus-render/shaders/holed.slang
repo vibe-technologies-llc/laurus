@@ -1,5 +1,5 @@
-import shared.chance;
 import shared.drawn;
+import shared.holed;
 import shared.viewed;
 import shared.world;
 
@@ -28,19 +28,7 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
 [shader("fragment")]
 void fragmentMain(Varying varying)
 {
-    Chance chance = Chance.of(uint2(varying.position.xy), frame.index, varying.instance);
-    float2 at = varying.atAndAlpha.xy;
-    Reach reach;
-
-    reach.over = ddx(at);
-    reach.under = ddy(at);
-    reach.level = -1.0;
-
-    Material material = materials[instances[varying.instance].material];
-
-    material.colour.a *= varying.atAndAlpha.z;
-
-    if (isCutAway(material, at, reach, chance.one()))
+    if (isAHole(uint2(varying.position.xy), varying.instance, varying.atAndAlpha))
     {
         discard;
     }

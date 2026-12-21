@@ -5,8 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Corner, Grid, Hold};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing, Placings, Pose, Scene,
-    Shape, Shot, Sky, Stillness, Studio, Textured, Validation, View, World,
+    Effort, Exposure, Finish, Gpu, Lamp, Lit, Loader, Material, MeshId, Placing, Placings, Pose,
+    Scene, Shape, Shot, Sky, Stillness, Studio, Textured, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -356,5 +356,65 @@ fn room_to_pose_in_is_given_back_once_the_posed_are_gone() {
     stage.filmed(Effort::LIVE, &vec![Vec::new(); 4]);
 
     assert_eq!(stage.world.heap_free(), before);
+    assert_eq!(stage.gpu.complaints().heard, 0);
+}
+
+#[test]
+fn a_posed_mesh_throws_the_shadow_of_its_shape_by_raster_in_the_frame_it_bends() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let joints = [
+        Affine3A::from_translation(Vec3::new(0.3, 0.6, 0.0)),
+        Affine3A::from_translation(Vec3::new(-0.2, -0.9, 0.4)),
+    ];
+    let straight = strip();
+
+    let shaped = bent(&straight, &joints);
+
+    let (mut stage, [posed, made]) =
+        Stage::with(|loader| [&straight, &shaped].map(|strip| loaded(loader, strip)));
+    let rasterized = Effort {
+        lit: Lit::Rasterized,
+        ..Effort::REFERENCE
+    };
+    let before_a_wall = |placing: Placing| {
+        vec![
+            placing,
+            Placing {
+                whose: 8,
+                turned: Mat3::from_diagonal(Vec3::new(4.0, 6.0, 1.0)),
+                ..placed(made, AHEAD + DVec3::NEG_Z * 1.5, None)
+            },
+        ]
+    };
+
+    let in_the_pose = |joints: &[Affine3A]| {
+        before_a_wall(placed(
+            posed,
+            AHEAD,
+            Some(Pose::of(joints.iter().map(rows_of))),
+        ))
+    };
+    let at_rest = in_the_pose(&[Affine3A::IDENTITY; 2]);
+
+    let as_made = stage.filmed(
+        rasterized,
+        &vec![before_a_wall(placed(made, AHEAD, None)); 3],
+    );
+    let unbent = stage.filmed(rasterized, &vec![at_rest.clone(); 3]);
+    let as_it_bent = stage.filmed(
+        rasterized,
+        &[at_rest.clone(), at_rest, in_the_pose(&joints)],
+    );
+
+    let bright = brightness(&as_made);
+    let off = apart(&as_it_bent, &as_made);
+    let unlike = apart(&unbent, &as_made);
+
+    assert!(bright > 0.1, "{bright}");
+    assert!(off < bright * 0.02, "{off} of {bright}");
+    assert!(unlike > bright * 0.2, "{unlike} of {bright}");
     assert_eq!(stage.gpu.complaints().heard, 0);
 }

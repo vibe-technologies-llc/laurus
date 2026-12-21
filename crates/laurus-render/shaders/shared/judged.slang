@@ -37,17 +37,17 @@ public struct Spanned
     public float4 centre;
     public float4 over[3];
 
-    public static Spanned of(Boxed boxed)
+    public static Spanned of(Boxed boxed, float4x4 clipFromWorld)
     {
         float3x4 rows = boxed.worldFromBox;
         Spanned spanned;
 
-        spanned.centre = mul(frame.clipFromWorld, float4(rows[0].w, rows[1].w, rows[2].w, 1.0));
+        spanned.centre = mul(clipFromWorld, float4(rows[0].w, rows[1].w, rows[2].w, 1.0));
 
         for (uint axis = 0; axis < 3; axis++)
         {
             spanned.over[axis] = mul(
-                frame.clipFromWorld,
+                clipFromWorld,
                 float4(rows[0][axis], rows[1][axis], rows[2][axis], 0.0));
         }
 
@@ -59,7 +59,7 @@ public struct Spanned
         return centre.w - abs(over[0].w) - abs(over[1].w) - abs(over[2].w);
     }
 
-    bool reaches(float4 plane)
+    public bool reaches(float4 plane)
     {
         float most = dot(centre, plane);
 
@@ -71,9 +71,9 @@ public struct Spanned
         return most >= 0.0;
     }
 
-    public bool isInView()
+    public bool isInView(uint2 size)
     {
-        float2 wide = 1.0 + 2.0 * PIXELS_LET_PAST / float2(frame.size);
+        float2 wide = 1.0 + 2.0 * PIXELS_LET_PAST / float2(size);
 
         return reaches(float4(0.0, 0.0, -1.0, 1.0))
             && reaches(float4(1.0, 0.0, 0.0, wide.x))
@@ -119,18 +119,19 @@ uint2 gatheredAt(uint first)
     return uint2(gathered[first], gathered[first + 1]);
 }
 
-void lists(uint when, uint detail, uint slot)
+void lists(uint when, uint look, uint detail, uint slot)
 {
+    uint times = look * tallying.details + detail;
     uint before;
 
-    InterlockedAdd(tally[timesOf(tallying, when, detail)], 1, before);
+    InterlockedAdd(tally[timesOf(tallying, when, times)], 1, before);
 
     if (when == LATE)
     {
-        before += tally[timesOf(tallying, EARLY, detail)];
+        before += tally[timesOf(tallying, EARLY, times)];
     }
 
-    listed[details[detail].firstListed + before] = slot;
+    listed[look * tallying.listed + details[detail].firstListed + before] = slot;
 }
 
 public Said said(uint when, Boxed boxed, Judged judged, uint group, uint thread)
@@ -141,7 +142,9 @@ public Said said(uint when, Boxed boxed, Judged judged, uint group, uint thread)
 
     if (judged.isDrawn && isASprig)
     {
-        lists(when, boxed.kind & DETAIL_OF_A_SPRIG, group * SLOTS_OF_A_GROUP + thread);
+        uint slot = group % tallying.groups * SLOTS_OF_A_GROUP + thread;
+
+        lists(when, group / tallying.groups, boxed.kind & DETAIL_OF_A_SPRIG, slot);
     }
 
     gathers(0, judged.isDrawn && !isASprig && !isCut, bit);
