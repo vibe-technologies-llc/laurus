@@ -8,9 +8,6 @@ and holds what comes next.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
-- [S] **Holes closed in memory.** Blocks that are mostly empty keep their size until the last thing
-  in them goes (`render.md`). What is live in them can be moved as textures are made coarser, by a
-  copy into another slot.
 - [M] **A floating-point swapchain.** A compositor that prefers extended linear light is
   answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
   space carry it as asked, and values past one with it; to decide then whether it is also the

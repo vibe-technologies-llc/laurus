@@ -16,6 +16,7 @@ use crate::{
     calls::Calls,
     compiled::Compiled,
     compiling::Compiling,
+    emptying::Resident,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     format::Format,
@@ -420,6 +421,14 @@ impl Shared {
 
     pub(crate) fn hold(&self, needed: Needed, wanted: Memory, holding: Holding) -> Result<Held> {
         self.memory.lock().hold(&self.raw, needed, wanted, holding)
+    }
+
+    pub(crate) fn emptying(&self, movable: &[Resident]) -> BTreeSet<usize> {
+        self.memory.lock().emptying(movable)
+    }
+
+    pub(crate) fn stops_emptying(&self, blocks: &BTreeSet<usize>) {
+        self.memory.lock().stops_emptying(blocks);
     }
 
     pub(crate) fn kind_on_the_device(&self, fitting: u32) -> Option<u32> {

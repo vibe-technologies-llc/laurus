@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     ptr::{self, NonNull},
     slice,
     sync::Arc,
@@ -9,6 +10,7 @@ use ash::vk;
 
 use crate::{
     device,
+    emptying::{Divided, Resident, to_empty},
     error::{Error, Memory, Op, Result},
     format::Format,
     retired::Retired,
@@ -195,22 +197,34 @@ struct Block {
     bytes: u64,
     mapped: Option<Mapped>,
     is_of_one_thing: bool,
+    is_emptying: bool,
     emptied: Option<Instant>,
+}
+
+impl Block {
+    fn divided(&self) -> Option<Divided<'_>> {
+        (self.holding == Holding::Images && !self.is_of_one_thing).then_some(Divided {
+            kind: self.kind,
+            spans: &self.spans,
+        })
+    }
 }
 
 pub struct Held {
     block: usize,
     span: Span,
+    alignment: u64,
     raw: vk::DeviceMemory,
     mapped: Option<Mapped>,
 }
 
 impl Held {
-    fn within(index: usize, block: &Block, span: Span) -> Self {
+    fn within(index: usize, block: &Block, span: Span, alignment: u64) -> Self {
         let offset = usize::try_from(span.offset()).unwrap_or(usize::MAX);
 
         Self {
             block: index,
+            alignment,
             raw: block.raw,
             mapped: block
                 .mapped
@@ -225,6 +239,15 @@ impl Held {
 
     pub const fn offset(&self) -> u64 {
         self.span.offset()
+    }
+
+    const fn resident(&self) -> Resident {
+        Resident {
+            block: self.block,
+            offset: self.span.offset(),
+            bytes: self.span.bytes(),
+            alignment: self.alignment,
+        }
     }
 }
 
@@ -366,14 +389,14 @@ impl Allocator {
             .enumerate()
             .filter(|_| needed.alone.is_none())
             .find_map(|(index, block)| {
-                let block = block
-                    .as_mut()
-                    .filter(|block| block.kind == kind && block.holding == holding)?;
+                let block = block.as_mut().filter(|block| {
+                    block.kind == kind && block.holding == holding && !block.is_emptying
+                })?;
                 let span = block.spans.take(needed.size, needed.alignment)?;
 
                 block.emptied = None;
 
-                Some(Held::within(index, block, span))
+                Some(Held::within(index, block, span, needed.alignment))
             });
 
         match already {
@@ -446,6 +469,7 @@ impl Allocator {
             bytes,
             mapped,
             is_of_one_thing: needed.alone.is_some(),
+            is_emptying: false,
             emptied: None,
         };
         let index = self
@@ -454,7 +478,7 @@ impl Allocator {
             .position(Option::is_none)
             .unwrap_or(self.blocks.len());
 
-        let held = Held::within(index, &block, first);
+        let held = Held::within(index, &block, first, needed.alignment);
 
         if index == self.blocks.len() {
             self.blocks.push(Some(block));
@@ -479,12 +503,44 @@ impl Allocator {
             return;
         }
 
+        block.is_emptying = false;
+
         if block.bytes == BYTES_OF_A_BLOCK && !block.is_of_one_thing {
             block.emptied = Some(Instant::now());
         } else {
             unsafe { device.free_memory(block.raw, None) };
 
             *slot = None;
+        }
+    }
+
+    pub fn emptying(&mut self, movable: &[Resident]) -> BTreeSet<usize> {
+        for block in self.blocks.iter_mut().flatten() {
+            block.is_emptying = false;
+        }
+
+        let divided: Vec<_> = self
+            .blocks
+            .iter()
+            .map(|block| block.as_ref().and_then(Block::divided))
+            .collect();
+
+        let emptied = to_empty(&divided, movable);
+
+        self.stays_emptying(&emptied, true);
+
+        emptied
+    }
+
+    pub fn stops_emptying(&mut self, blocks: &BTreeSet<usize>) {
+        self.stays_emptying(blocks, false);
+    }
+
+    fn stays_emptying(&mut self, blocks: &BTreeSet<usize>, is_emptying: bool) {
+        for index in blocks {
+            if let Some(Some(block)) = self.blocks.get_mut(*index) {
+                block.is_emptying = is_emptying;
+            }
         }
     }
 
@@ -918,6 +974,10 @@ impl Image {
 
     pub const fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    pub fn resident(&self) -> Option<Resident> {
+        self.held.as_ref().map(Held::resident)
     }
 }
 

@@ -589,6 +589,20 @@ world it must eventually hold, not for the test scene in front of it.
   to spare it lets go of models nothing wears, and then sheds, a second apart, since memory comes
   back only once the frames that read it have landed. Nothing grows finer again until its model is
   brought in anew.
+- **What is left alone in a block mostly empty is moved out when a running game sheds**
+  (`closes_holes_and_sheds_textures_over`), or the block would keep its whole size until the last
+  thing in it goes. A block is mostly empty while less than a quarter of it is used
+  (`is_mostly_empty`). Every texture the world holds is handed to `Device::coarser`, and one that loses
+  no level is copied into a slot elsewhere when everything in its block was handed in with it and all
+  of it finds room in other blocks of its kind (`to_empty`): the emptiest go first, and never into a
+  block being emptied or out of one that took what another gave. A block holding anything else, as
+  the white texel or a picture a graph keeps apart, is left, since moving the rest would give nothing
+  back. Nothing new is put in a block being emptied until it empties or the next choice is made, so it
+  empties once the frames that read the old copies land, and is then kept and given up like any other.
+  The materials are told as with shedding
+  (`a_texture_left_alone_in_a_block_mostly_empty_is_moved_and_the_block_given_back`,
+  `a_texture_moved_out_of_a_block_mostly_empty_is_still_what_its_material_shows`). Buffers and a
+  graph's stretches are not moved.
 - **Dividing a block is arithmetic with no device in it.** `Spans` keeps a block's free
   stretches in order, gives the first that fits at the alignment asked for and joins what
   comes back to its neighbours, so a block whose contents are all returned is whole again

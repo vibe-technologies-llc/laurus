@@ -1,3 +1,5 @@
+const MOSTLY_EMPTY_UNDER_ONE_IN: u64 = 4;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Span {
     offset: u64,
@@ -59,6 +61,30 @@ impl Spans {
 
     pub fn free_bytes(&self) -> u64 {
         self.free.iter().map(Span::bytes).sum()
+    }
+
+    pub fn used_bytes(&self) -> u64 {
+        self.bytes - self.free_bytes()
+    }
+
+    pub fn is_mostly_empty(&self) -> bool {
+        let used = self.used_bytes();
+
+        used > 0 && used < self.bytes / MOSTLY_EMPTY_UNDER_ONE_IN
+    }
+
+    pub fn trial(&self) -> Self {
+        Self {
+            bytes: self.bytes,
+            free: self
+                .free
+                .iter()
+                .map(|free| Span {
+                    offset: free.offset,
+                    bytes: free.bytes,
+                })
+                .collect(),
+        }
     }
 
     pub fn is_whole(&self) -> bool {
@@ -165,6 +191,43 @@ mod tests {
         returned.give_back(nothing);
 
         assert_eq!(returned, Spans::of(64));
+    }
+
+    #[test]
+    fn a_block_is_mostly_empty_while_something_and_less_than_a_quarter_of_it_is_used() {
+        let mut spans = Spans::of(400);
+
+        let empty = spans.is_mostly_empty();
+        let small = spans.take(99, 1).expect("room");
+        let with_a_little = spans.is_mostly_empty();
+        let more = spans.take(1, 1).expect("room");
+
+        assert!(!empty);
+        assert!(with_a_little);
+        assert!(!spans.is_mostly_empty());
+        assert_eq!(spans.used_bytes(), 100);
+
+        spans.give_back(small);
+        spans.give_back(more);
+
+        assert_eq!(spans.used_bytes(), 0);
+    }
+
+    #[test]
+    fn a_trial_is_divided_as_its_block_and_what_is_taken_from_it_leaves_the_block_alone() {
+        let mut spans = Spans::of(400);
+
+        let held = spans.take(100, 1).expect("room");
+        let mut trial = spans.trial();
+
+        assert_eq!(trial, spans);
+        assert!(trial.take(300, 1).is_some());
+        assert_eq!(spans.free_bytes(), 300);
+        assert_eq!(trial.free_bytes(), 0);
+
+        spans.give_back(held);
+
+        assert!(spans.is_whole());
     }
 
     #[test]

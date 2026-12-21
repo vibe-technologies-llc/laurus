@@ -1123,7 +1123,7 @@ impl Models {
 
         let finest = world.fitting().finest(&[], 0);
 
-        match world.sheds_textures_over(finest) {
+        match world.closes_holes_and_sheds_textures_over(finest) {
             Ok(0) => {}
 
             Ok(freed) => tracing::warn!(

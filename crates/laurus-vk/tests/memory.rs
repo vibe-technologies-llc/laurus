@@ -8,6 +8,8 @@ use crate::gpu_is_skipped;
 const MOST_OF_A_SMALL_TEXTURE: u64 = 1 << 16;
 const ONE_BLOCK: u64 = 64 << 20;
 const NEARLY_A_BLOCK_ACROSS: u32 = 3800;
+const OVER_HALF_A_BLOCK_ACROSS: u32 = 3000;
+const UNDER_A_QUARTER_OF_A_BLOCK_ACROSS: u32 = 1600;
 
 #[test]
 fn a_device_just_opened_holds_one_small_texture_and_one_block() {
@@ -109,5 +111,63 @@ fn a_block_that_empties_is_kept_a_while_for_what_comes_next() {
     device.wait_until_idle().expect("an idle device");
 
     assert_eq!(device.memory_kept_empty(), 0);
+    assert_eq!(instance.complaints().heard, 0);
+}
+
+#[test]
+fn a_texture_left_alone_in_a_block_mostly_empty_is_moved_and_the_block_given_back() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let (instance, device) = opened();
+
+    let beside_the_white_texel = loaded(&device, NEARLY_A_BLOCK_ACROSS);
+    let freed_beside_the_small = loaded(&device, OVER_HALF_A_BLOCK_ACROSS);
+    let small = loaded(&device, UNDER_A_QUARTER_OF_A_BLOCK_ACROSS);
+    let in_the_last_block = loaded(&device, OVER_HALF_A_BLOCK_ACROSS);
+    let in_three_blocks = device.memory();
+    let freed = freed_beside_the_small.bytes();
+
+    drop(freed_beside_the_small);
+    device.wait_until_idle().expect("an idle device");
+
+    let copied: Vec<Option<Texture>> = device
+        .coarser(&[
+            (&beside_the_white_texel, 0),
+            (&small, 0),
+            (&in_the_last_block, 0),
+        ])
+        .expect("what was moved");
+
+    let [None, Some(moved), None] = copied.as_slice() else {
+        panic!("only the small texture should have moved");
+    };
+
+    assert_ne!(moved.slot(), small.slot());
+    assert_eq!(
+        (moved.size(), moved.levels(), moved.bytes()),
+        (small.size(), small.levels(), small.bytes())
+    );
+
+    drop(small);
+    device.wait_until_idle().expect("an idle device");
+
+    let in_two_blocks = device.memory();
+    let kept = device.memory_kept_empty();
+
+    assert_eq!(in_three_blocks.reserved, 3 * ONE_BLOCK);
+    assert_eq!(in_two_blocks.reserved, 2 * ONE_BLOCK);
+    assert_eq!(in_two_blocks.used, in_three_blocks.used - freed);
+    assert!(kept >= ONE_BLOCK);
+
+    thread::sleep(Duration::from_millis(2100));
+    device.wait_until_idle().expect("an idle device");
+
+    assert_eq!(device.memory_kept_empty(), 0);
+    assert_eq!(device.memory().reserved, 2 * ONE_BLOCK);
+
+    drop((beside_the_white_texel, in_the_last_block, copied));
+
     assert_eq!(instance.complaints().heard, 0);
 }

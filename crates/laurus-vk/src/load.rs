@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, OnceLock},
 };
 
@@ -10,6 +10,7 @@ use rayon::prelude::*;
 
 use crate::{
     device::{self, Device},
+    emptying::Resident,
     error::{Error, Memory, Op, Result},
     format::Format,
     heap::{Heap, Landing, Placed},
@@ -554,19 +555,56 @@ fn coarser_levels(texture: &Texture, fewer: u32) -> Vec<vk::ImageCopy> {
 }
 
 impl Device {
-    pub fn coarser(&self, textures: &[(&Texture, u32)]) -> Result<Vec<Texture>> {
+    pub fn coarser(&self, textures: &[(&Texture, u32)]) -> Result<Vec<Option<Texture>>> {
+        let device = self.shared();
+
+        for (texture, fewer) in textures {
+            if !texture.sampled().image().is_of(device) {
+                return Err(Error::OfAnotherDevice);
+            }
+
+            if *fewer > 0 && !texture.has_landed() {
+                return Err(Error::NotLoadedYet);
+            }
+        }
+
+        let movable: Vec<Resident> = textures
+            .iter()
+            .filter(|(texture, _)| texture.has_landed())
+            .filter_map(|(texture, _)| texture.sampled().image().resident())
+            .collect();
+        let emptied = device.emptying(&movable);
+
+        let copied = self.copied(textures, &emptied);
+
+        if copied.is_err() {
+            device.stops_emptying(&emptied);
+        }
+
+        copied
+    }
+
+    fn copied(
+        &self,
+        textures: &[(&Texture, u32)],
+        emptied: &BTreeSet<usize>,
+    ) -> Result<Vec<Option<Texture>>> {
         let device = self.shared();
         let landing = Landing::default();
+        let moves_out = |texture: &Texture| {
+            texture.has_landed()
+                && texture
+                    .sampled()
+                    .image()
+                    .resident()
+                    .is_some_and(|resident| emptied.contains(&resident.block))
+        };
 
         let coarser = textures
             .iter()
             .map(|(texture, fewer)| {
-                if !texture.sampled().image().is_of(device) {
-                    return Err(Error::OfAnotherDevice);
-                }
-
-                if !texture.has_landed() {
-                    return Err(Error::NotLoadedYet);
+                if *fewer == 0 && !moves_out(texture) {
+                    return Ok(None);
                 }
 
                 let Size { width, height } = texture.size();
@@ -589,8 +627,18 @@ impl Device {
                     levels,
                     &landing,
                 )
+                .map(Some)
             })
             .collect::<Result<Vec<_>>>()?;
+        let copies: Vec<(&Texture, u32, &Texture)> = textures
+            .iter()
+            .zip(&coarser)
+            .filter_map(|((from, fewer), into)| Some((*from, *fewer, into.as_ref()?)))
+            .collect();
+
+        if copies.is_empty() {
+            return Ok(coarser);
+        }
 
         let whole = |image| {
             vk::ImageMemoryBarrier2::default()
@@ -599,9 +647,9 @@ impl Device {
                 .image(image)
                 .subresource_range(WHOLE_COLOUR_IMAGE)
         };
-        let read_from: BTreeMap<u32, vk::Image> = textures
+        let read_from: BTreeMap<u32, vk::Image> = copies
             .iter()
-            .map(|(from, _)| (from.slot(), from.sampled().image().raw()))
+            .map(|(from, _, _)| (from.slot(), from.sampled().image().raw()))
             .collect();
         let begins = |image| {
             whole(image)
@@ -615,7 +663,11 @@ impl Device {
                 .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
                 .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
         };
-        let written_to = || coarser.iter().map(|into| into.sampled().image().raw());
+        let written_to = || {
+            copies
+                .iter()
+                .map(|(_, _, into)| into.sampled().image().raw())
+        };
 
         let before: Vec<_> = read_from
             .values()
@@ -651,7 +703,7 @@ impl Device {
                 &vk::DependencyInfo::default().image_memory_barriers(&before),
             );
 
-            for ((from, fewer), into) in textures.iter().zip(&coarser) {
+            for (from, fewer, into) in &copies {
                 raw.cmd_copy_image(
                     commands.buffer,
                     from.sampled().image().raw(),
@@ -670,8 +722,8 @@ impl Device {
 
         commands.submitted()?;
 
-        for texture in &coarser {
-            texture.sampled().show();
+        for (_, _, into) in &copies {
+            into.sampled().show();
         }
 
         landing.lands();

@@ -202,6 +202,12 @@ struct MaterialNumber {
     of: Arc<Numbers>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stranded {
+    Left,
+    Moved,
+}
+
 struct Contents {
     grounds: Vec<Placed>,
     meshes: Vec<u32>,
@@ -1149,7 +1155,15 @@ impl World {
     }
 
     pub fn sheds_textures_over(&mut self, bytes: u64) -> Result<u64> {
-        let shed: Vec<(u32, usize, u32)> = self
+        self.coarsened_over(bytes, Stranded::Left)
+    }
+
+    pub fn closes_holes_and_sheds_textures_over(&mut self, bytes: u64) -> Result<u64> {
+        self.coarsened_over(bytes, Stranded::Moved)
+    }
+
+    fn coarsened_over(&mut self, bytes: u64, stranded: Stranded) -> Result<u64> {
+        let given: Vec<(u32, usize, u32)> = self
             .parcels
             .iter()
             .flat_map(|(id, parcel)| {
@@ -1163,28 +1177,34 @@ impl World {
                         (*id, index, shed)
                     })
             })
-            .filter(|(_, _, shed)| *shed > 0)
+            .filter(|(_, _, shed)| *shed > 0 || stranded == Stranded::Moved)
             .collect();
 
-        if shed.is_empty() {
+        if given.is_empty() {
             return Ok(0);
         }
 
-        let finer: Vec<(&Texture, u32)> = shed
+        let finer: Vec<(&Texture, u32)> = given
             .iter()
             .map(|(id, index, shed)| (&self.parcels[id].textures[*index], *shed))
             .collect();
-        let coarser = self.device.coarser(&finer)?;
+        let copied = self.device.coarser(&finer)?;
         let slots: BTreeMap<u32, u32> = finer
             .iter()
-            .zip(&coarser)
-            .map(|((finer, _), coarser)| (finer.slot(), coarser.slot()))
+            .zip(&copied)
+            .filter_map(|((finer, _), copied)| Some((finer.slot(), copied.as_ref()?.slot())))
             .collect();
         let freed = finer
             .iter()
-            .zip(&coarser)
-            .map(|((finer, _), coarser)| finer.bytes().saturating_sub(coarser.bytes()))
+            .zip(&copied)
+            .filter_map(|((finer, _), copied)| {
+                Some(finer.bytes().saturating_sub(copied.as_ref()?.bytes()))
+            })
             .sum();
+
+        if slots.is_empty() {
+            return Ok(0);
+        }
 
         let mut materials = self.materials.clone();
 
@@ -1205,9 +1225,11 @@ impl World {
 
         self.writes_down(materials)?;
 
-        for ((id, index, _), coarser) in shed.into_iter().zip(coarser) {
-            if let Some(parcel) = self.parcels.get_mut(&id) {
-                parcel.textures[index] = coarser;
+        for ((id, index, _), copied) in given.into_iter().zip(copied) {
+            if let Some(parcel) = self.parcels.get_mut(&id)
+                && let Some(copied) = copied
+            {
+                parcel.textures[index] = copied;
             }
         }
 

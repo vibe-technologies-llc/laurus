@@ -878,10 +878,13 @@ fn a_texture_made_coarser_is_its_smaller_levels_and_takes_less_room() {
 
     load.finish().expect("a load that landed");
 
-    let coarser = bench
+    let coarser: Vec<Texture> = bench
         .device
         .coarser(&[(&whole, 1), (&whole, 2)])
-        .expect("coarser ones");
+        .expect("coarser ones")
+        .into_iter()
+        .flatten()
+        .collect();
     let chosen = |texture: &Texture, level: f32| Chosen {
         texture: texture.slot(),
         level,

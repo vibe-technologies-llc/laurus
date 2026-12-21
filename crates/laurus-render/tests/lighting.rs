@@ -17,6 +17,8 @@ const WIDER_THAN_THE_FOG_IS_SMOOTHED: Size = Size {
     width: 192,
     height: 192,
 };
+const FILLS_MOST_OF_A_BLOCK: u32 = 3800;
+const UNDER_A_QUARTER_OF_A_BLOCK: u32 = 1600;
 const PICTURE: Size = Size {
     width: 48,
     height: 48,
@@ -1271,4 +1273,99 @@ fn textures_that_shed_their_finest_levels_show_the_coarser_ones_and_give_room() 
 
     whole.heard_nothing();
     brought_coarser.heard_nothing();
+}
+
+#[test]
+fn a_texture_moved_out_of_a_block_mostly_empty_is_still_what_its_material_shows() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let square_of = |across: u32| Size {
+        width: across,
+        height: across,
+    };
+    let filling = [vec![
+        0;
+        (FILLS_MOST_OF_A_BLOCK * FILLS_MOST_OF_A_BLOCK * 4)
+            as usize
+    ]];
+    let shown = [[128, 128, 128, 255]
+        .repeat((UNDER_A_QUARTER_OF_A_BLOCK * UNDER_A_QUARTER_OF_A_BLOCK) as usize)];
+    let seen_from_so_near = down_at_the_floor(NO_STOPS);
+
+    let mut lit = Lit::with(|_| Vec::new());
+
+    let mut loader = lit.world.loader();
+
+    loader
+        .texture(&Texels {
+            coding: Coding::FourBytes,
+            size: square_of(FILLS_MOST_OF_A_BLOCK),
+            levels: &filling,
+        })
+        .expect("a texture filling most of a block");
+
+    let filled = lit
+        .world
+        .take_in(loader.parcel().expect("a parcel"))
+        .expect("a parcel taken in");
+
+    let mut loader = lit.world.loader();
+
+    let mut glowing = matt(0.0, 100.0);
+
+    glowing.nits.texture = Some(
+        loader
+            .texture(&Texels {
+                coding: Coding::FourBytes,
+                size: square_of(UNDER_A_QUARTER_OF_A_BLOCK),
+                levels: &shown,
+            })
+            .expect("a texture in a block of its own"),
+    );
+
+    let square = Square {
+        material: glowing,
+        ..floor(0.0)
+    };
+    let mesh = loaded(&mut loader, &square);
+
+    lit.world
+        .take_in(loader.parcel().expect("a parcel"))
+        .expect("a parcel taken in");
+    lit.placings.stand(Placing {
+        whose: 0,
+        mesh,
+        turned: Mat3::IDENTITY,
+        at: square.centre.as_dvec3(),
+        pose: None,
+        stillness: Stillness::Moves,
+    });
+
+    let before = lit.nits(&[], NIGHT, seen_from_so_near, 1);
+
+    lit.world.let_go(filled);
+    lit.nits(&[], NIGHT, seen_from_so_near, 1);
+
+    let with_the_hole = lit.gpu.memory();
+    let freed = lit
+        .world
+        .closes_holes_and_sheds_textures_over(u64::MAX)
+        .expect("a texture moved");
+
+    lit.nits(&[], NIGHT, seen_from_so_near, 1);
+
+    let after = lit.nits(&[], NIGHT, seen_from_so_near, 1);
+    let closed = lit.gpu.memory();
+
+    assert!(near(before, 100.0 * 128.0 / 255.0, 0.02), "{before}");
+    assert_eq!(freed, 0);
+    assert!(
+        closed.reserved < with_the_hole.reserved,
+        "{with_the_hole:?} {closed:?}"
+    );
+    assert!(near(after, 100.0 * 128.0 / 255.0, 0.02), "{after}");
+
+    lit.heard_nothing();
 }
