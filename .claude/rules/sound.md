@@ -145,6 +145,8 @@ for them (`Sink`, in `laurus-pipewire`).
 - **What sound is heard through is the sink's to say and a person's to overrule** (`HEARD_THROUGH`, beside the volumes on the
   Audio page): Automatic, Headphones or Speakers. The stage tells the `Desk` each frame and the mixer changes as it plays
   (`what_a_person_hears_through_is_told_to_the_mixer_and_remembered`).
+- **A sound says its subtitles** (`video.md`): WebVTT beside its file, timed by where its own count stands, shown while it
+  is near enough to be heard well, whatever the volumes say.
 - **`play(file, at, decibels)`** is the verb for a sound that happens once: it makes an entity
   that goes when it has been heard (`GoesWhenHeard`).
 - **The game and editor windows ask for sound** (`Session::with_sound`). A session, a capture or a

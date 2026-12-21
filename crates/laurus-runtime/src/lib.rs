@@ -92,6 +92,8 @@ mod sprites;
 #[cfg(target_os = "linux")]
 mod stage;
 mod strewn;
+#[cfg(target_os = "linux")]
+mod subtitles;
 mod terrains;
 #[cfg(target_os = "linux")]
 mod upscaling;

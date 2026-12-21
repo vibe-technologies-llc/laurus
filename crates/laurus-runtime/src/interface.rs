@@ -45,6 +45,7 @@ use crate::{
     roots::Roots,
     saves::picture_meant,
     stage::watched,
+    subtitles::Captions,
     verbs::tells_it_and_all_above,
     watch::{Eye, Watcher},
 };
@@ -70,6 +71,7 @@ const SEEN_AGAIN_FROM: f32 = 0.5;
 const MOST_BYTES_OF_A_FONT: u64 = 1 << 26;
 const ITS_SHEET: SheetId = SheetId(0);
 const THE_KEYBOARDS_SHEET: SheetId = SheetId(u64::MAX);
+const THE_SUBTITLES_SHEET: SheetId = SheetId(u64::MAX - 1);
 
 const fn sheet_of(picture: PictureId) -> SheetId {
     SheetId(1 + picture.0 as u64)
@@ -474,6 +476,7 @@ pub struct Screen {
     pieces: Vec<Piece>,
     sheet_shown: Option<u64>,
     keyboard_sheet_shown: Option<u64>,
+    subtitles_sheet_shown: Option<u64>,
     eye: Eye,
     written_again: Receiver<String>,
     saves: PathBuf,
@@ -500,6 +503,7 @@ impl Screen {
             pieces: Vec::new(),
             sheet_shown: None,
             keyboard_sheet_shown: None,
+            subtitles_sheet_shown: None,
             is_of_another_game: false,
             is_hidden: false,
         }
@@ -526,6 +530,7 @@ impl Screen {
     pub fn shows_another_game(&mut self) {
         self.sheet_shown = None;
         self.keyboard_sheet_shown = None;
+        self.subtitles_sheet_shown = None;
         self.is_of_another_game = true;
         self.bringing.starts_over();
 
@@ -711,6 +716,27 @@ impl Screen {
 
             Ok(())
         })
+    }
+
+    pub(crate) fn shows_captions(&mut self, captions: &mut Captions, world_in: Area) -> Result<()> {
+        if self.is_hidden || world_in.is_empty() {
+            return Ok(());
+        }
+
+        let to_bt709 = Primaries::WORKING.to(Primaries::BT709);
+        let size = [world_in.size.width, world_in.size.height];
+
+        if let Some(said) = captions.shows(size, &|colour, opacity| ink(to_bt709, colour, opacity))
+        {
+            self.subtitles_sheet_shown = self.takes_on(
+                said,
+                world_in,
+                THE_SUBTITLES_SHEET,
+                self.subtitles_sheet_shown,
+            )?;
+        }
+
+        Ok(())
     }
 
     fn takes(&mut self, interface: &Interface, world_in: Area) -> Result<()> {

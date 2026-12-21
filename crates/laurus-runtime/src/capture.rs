@@ -5,7 +5,8 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Gpu, Overlay, Shot, Spent, Spot, Studio, Validation, View,
+    Account, Area, Cover, Effort, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio, Validation,
+    View,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
@@ -168,10 +169,21 @@ pub fn captured_under(
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
+    if stage.footage_on_screen().is_some() {
+        stage.lays_its_whole_interface(world_in, &view)?;
+    }
+
     if let Some(footage) = stage.footage_on_screen() {
+        let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();
+        let cover = Cover {
+            world_in,
+            overlays: &overlays,
+            outlines: Outlines::default(),
+        };
         let pixels = if capture.hdr { &HDR } else { &SDR };
+
         let developed = studio
-            .screens(footage, capture.size, pixels)
+            .screens_under(footage, capture.size, pixels, Some(&cover))
             .map_err(render)?;
         let bytes = as_png(&developed, capture.size, capture.hdr)?;
 

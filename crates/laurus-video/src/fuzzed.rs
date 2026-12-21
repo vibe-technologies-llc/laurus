@@ -1,4 +1,4 @@
-use std::io::Cursor;
+use std::{fmt::Write, io::Cursor, time::Duration};
 
 use laurus_fuzz::{Fuzzer, Verdict};
 
@@ -9,12 +9,48 @@ use crate::{
     error::{Error, Result},
     reading::Reading,
     sequence::{Sequence, is_a_key_picture},
+    subtitles::{MOST_CUES, MOST_LETTERS_OF_A_CUE, Style, Subtitles},
 };
 
 const OPUS: &[u8] = include_bytes!("../tests/opus.webm");
 const FLAC: &[u8] = include_bytes!("../tests/flac.mkv");
 const PQ: &[u8] = include_bytes!("../tests/pq.webm");
 
+const SPOKEN: [&str; 3] = [
+    "WEBVTT\n\n00:00.000 --> 00:01.500\nThe first words\n\n00:01.500 --> 00:03.000\n<i>over</i> two\n<b>lines</b> &amp; more\n",
+    "\u{feff}WEBVTT - with all\r\nKind: captions\r\n\r\nNOTE a note\r\n\r\nSTYLE\r\n::cue { color: red }\r\n\r\nREGION\r\nid:a\r\n\r\nan id\r\n00:00:01.000 --> 00:00:02.000 align:start\r\n<v Ann><u>said</u></v> &lt;here&gt;\r\n",
+    "WEBVTT\n\n00:05.000 --> 00:06.000\nlater\n00:00.000 --> 99:00:00.000\nlong\n",
+];
+const WORDS_OF_SUBTITLES: [&str; 27] = [
+    "WEBVTT",
+    " --> ",
+    "-->",
+    "NOTE",
+    "STYLE",
+    "REGION",
+    "<i>",
+    "</i>",
+    "<b>",
+    "</b>",
+    "<u>",
+    "</u>",
+    "<v Ann>",
+    "<c.loud>",
+    "<00:01.000>",
+    "&amp;",
+    "&lt;",
+    "&gt;",
+    "&nbsp;",
+    "&",
+    "00:00:01.000",
+    "00:59.999",
+    "999999:59:59.999",
+    "\r\n",
+    "\n\n",
+    "\u{feff}",
+    " align:start",
+];
+const SPOKEN_AT: [f64; 6] = [-1.0, 0.0, 0.75, 1.5, 3600.0, 1e18];
 const MOST_MEMORY: u64 = 1 << 30;
 const MOST_BYTES: usize = 1 << 14;
 const MOST_PIXELS_FUZZED: u32 = 256 * 256;
@@ -109,4 +145,106 @@ fn a_sequence_of_any_bytes_is_read_or_refused() {
 
             Verdict::of(&read)
         });
+}
+
+fn time_written(time: Duration) -> String {
+    let millis = time.as_millis();
+    let seconds = millis / 1000;
+
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60,
+        millis % 1000
+    )
+}
+
+fn tags_between(was: Style, is: Style, written: &mut String) {
+    for (tag, was, is) in [
+        ("i", was.italic, is.italic),
+        ("b", was.bold, is.bold),
+        ("u", was.underlined, is.underlined),
+    ] {
+        match (was, is) {
+            (true, false) => write!(written, "</{tag}>").ok(),
+            (false, true) => write!(written, "<{tag}>").ok(),
+            _ => None,
+        };
+    }
+}
+
+fn written(subtitles: &Subtitles) -> String {
+    let mut written = "WEBVTT\n\n".to_owned();
+
+    for cue in subtitles.cues() {
+        let mut style = Style::default();
+
+        written.push_str(&time_written(cue.from));
+        written.push_str(" --> ");
+        written.push_str(&time_written(cue.to));
+        written.push('\n');
+
+        for span in &cue.spans {
+            tags_between(style, span.style, &mut written);
+            style = span.style;
+
+            for letter in span.text.chars() {
+                match letter {
+                    '&' => written.push_str("&amp;"),
+                    '<' => written.push_str("&lt;"),
+                    '>' => written.push_str("&gt;"),
+                    _ => written.push(letter),
+                }
+            }
+        }
+
+        tags_between(style, Style::default(), &mut written);
+        written.push_str("\n\n");
+    }
+
+    written
+}
+
+#[test]
+fn subtitles_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    let read = Subtitles::read(SPOKEN[1]).expect("subtitles");
+
+    assert_eq!(Subtitles::read(&written(&read)).ok(), Some(read));
+
+    Fuzzer::of_text(SPOKEN, WORDS_OF_SUBTITLES).texts(|text| {
+        let read = Subtitles::read(text);
+
+        if let Ok(subtitles) = &read {
+            let cues = subtitles.cues();
+
+            assert!(cues.len() <= MOST_CUES);
+            assert!(cues.is_sorted_by_key(|cue| cue.from));
+            assert!(cues.iter().all(|cue| cue.from < cue.to));
+            assert!(
+                cues.iter()
+                    .all(|cue| cue.plain().chars().count() <= MOST_LETTERS_OF_A_CUE)
+            );
+            assert!(
+                cues.iter()
+                    .flat_map(|cue| &cue.spans)
+                    .all(|span| !span.text.is_empty())
+            );
+
+            for seconds in SPOKEN_AT {
+                let said = subtitles.at(seconds);
+
+                assert!(said.iter().all(|cue| {
+                    cue.from.as_secs_f64() <= seconds && seconds < cue.to.as_secs_f64()
+                }));
+            }
+
+            assert_eq!(
+                Subtitles::read(&written(subtitles)).as_ref().ok(),
+                Some(subtitles)
+            );
+        }
+
+        Verdict::of(&read)
+    });
 }

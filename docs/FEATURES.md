@@ -236,10 +236,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   for when the device is made, its pictures turned into working light by a compute pass rather than on the processor,
   and rav1d kept where it is missing (`video.md`). Until then every video is decoded and converted on threads of the
   processor, and how large a video that keeps up with is still to be measured.
-- [M] **Subtitles**: WebVTT beside a video or a sound of a scene, timed to it, shown in the game's own words with the size
-  a person asks for, chosen by language, and switched on or off in Settings.
-- [S] **Video, further** (`video.md`): a save that keeps where a video playing stands, which it keeps no record of now;
-  and a capture of footage over the whole screen with the interface laid over it, which the capture leaves out.
+- [S] **Video, further** (`video.md`): a save that keeps where a video playing stands, which it keeps no record of now.
+- [S] **Subtitles, further** (`video.md`): a font a project chooses for them, where they are in the interface's own
+  letters now; leaning, heavy and underlined words shown so, which are read and shown plainly while the interface has
+  no such letters; subtitles written again while a game plays read again, where they are read once each time it
+  begins; and lifted above the keyboard on the screen while it is up.
 - [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, a
   camera led along a rail drawn in the scene, and all of it played by a script, skipped by a press.
 
@@ -253,9 +254,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   all of it.
 
 - [M] **Words in every language**: every word a game shows looked up by a key in a table of each language, chosen in
-  Settings, with fonts for every script and text that runs from right to left.
-- [M] **Accessibility**: every binding changed by the player, colours for those who see them otherwise, text and
-  subtitles at the size asked for, and menus told to a screen reader.
+  Settings by the language subtitles already follow (`video.md`), with fonts for every script and text that runs from
+  right to left.
+- [M] **Accessibility**: every binding changed by the player, colours for those who see them otherwise, text at the size
+  asked for, and menus told to a screen reader.
 
 ## Editor
 

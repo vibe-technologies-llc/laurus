@@ -1,7 +1,11 @@
 use std::{fs, fs::File, ops::RangeInclusive, path::Path, thread::sleep, time::Duration};
 
 use laurus_color::{Primaries, Transfer};
-use laurus_runtime::{Capture, Filming, Game, Size, Stage, captured};
+use laurus_render::Area;
+use laurus_runtime::{
+    Capture, Filming, Game, Playhead, Size, Stage, captured,
+    settings::{Change, SUBTITLE_SIZE, SUBTITLES},
+};
 use laurus_scene::{Id, Known};
 use laurus_script::{Said, script_keeps_the};
 use laurus_video::{Film, MediaSource, Still};
@@ -20,6 +24,11 @@ const LOOKED_AT: Size = Size {
     width: 96,
     height: 64,
 };
+const SUBTITLED_AT: Size = Size {
+    width: 320,
+    height: 180,
+};
+const CAPTURES_UNTIL_THE_PICTURE_SETTLES: usize = 8;
 const STEPS_OF_A_CODE_APART: f64 = 3.0;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(2);
 const WITHIN_THE_GAMUT: RangeInclusive<f64> = 0.01..=0.99;
@@ -47,6 +56,22 @@ name = "eye"
 place = { at = [0.0, 1.0, 0.0] }
 view = { field = 60.0 }
 "#;
+
+const SUBTITLED: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.cutscene]
+video = { file = "cut.webm" }
+
+[entities.eye]
+name = "eye"
+place = { at = [0.0, 1.0, 0.0] }
+view = { field = 60.0 }
+"#;
+
+const SAID: &str =
+    "WEBVTT\n\n00:00.000 --> 00:00.200\nFirst words\n\n00:00.250 --> 00:00.450\n<i>Then</i> more\n";
 
 const DIRECTOR: &str = r#"
 let ended = "";
@@ -238,5 +263,158 @@ fn a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights
         on_the_screen > 10.0 * around_it.max(1.0),
         "{on_the_screen} against {around_it}"
     );
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+fn said_at(seconds: f64) -> &'static [&'static str] {
+    match seconds {
+        _ if seconds < 0.2 => &["First words"],
+        _ if (0.25..0.45).contains(&seconds) => &["Then more"],
+        _ => &[],
+    }
+}
+
+#[test]
+fn a_cutscene_says_the_cue_of_its_playhead_none_after_its_end_none_when_switched_off_and_larger_when_asked()
+ {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("said.png");
+
+    fs::write(scratch.path("cut.webm"), FILM).expect("a film");
+    fs::write(scratch.path("cut.en.vtt"), SAID).expect("subtitles");
+    fs::write(scratch.path("scene.toml"), SUBTITLED).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let view = stage.view(Some("eye")).expect("a view");
+    let cutscene = stage
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("cutscene").expect("an id"))
+        .expect("a cutscene");
+
+    let said = |stage: &mut Stage| {
+        stage
+            .lays_its_interface(Area::whole(SUBTITLED_AT), &view)
+            .expect("an interface");
+
+        let playhead = stage
+            .game
+            .world
+            .get::<Playhead>(cutscene)
+            .copied()
+            .unwrap_or_default();
+
+        (playhead.seconds, stage.subtitles_shown())
+    };
+    let capture = |stage: &mut Stage| {
+        captured(
+            &gpu,
+            stage,
+            &Capture {
+                view: Some("eye"),
+                size: SUBTITLED_AT,
+                frames: 1,
+                filming: Filming::Settled,
+                hdr: false,
+                upscalers: None,
+                accounts: false,
+                counts_rays: false,
+                peeks_at: None,
+                into: &into,
+            },
+        )
+        .expect("a capture");
+
+        shown(&into).1
+    };
+    let texts = |shown: &[(String, _)]| -> Vec<String> {
+        shown.iter().map(|(says, _)| says.clone()).collect()
+    };
+
+    stage.play_for(Duration::from_millis(100));
+
+    let (seconds, before) = said(&mut stage);
+
+    assert!(stage.footage_on_screen().is_some());
+    assert!(seconds < 0.2, "{seconds}");
+    assert_eq!(texts(&before), ["First words"], "{seconds}");
+
+    stage.adjust(Change::Set(SUBTITLES, 0.0));
+
+    let (_, off) = said(&mut stage);
+    let mut without_them = capture(&mut stage);
+
+    for _ in 0..CAPTURES_UNTIL_THE_PICTURE_SETTLES {
+        let again = capture(&mut stage);
+
+        if again == without_them {
+            break;
+        }
+
+        without_them = again;
+    }
+
+    stage.adjust(Change::Set(SUBTITLES, 1.0));
+
+    let with_them = capture(&mut stage);
+
+    stage.adjust(Change::Set(SUBTITLE_SIZE, 4.0));
+
+    let (_, larger) = said(&mut stage);
+
+    let half = with_them.len() / 2;
+    let apart = |from: usize, to: usize| {
+        with_them[from..to]
+            .iter()
+            .zip(&without_them[from..to])
+            .map(|(with, without)| with.abs_diff(*without))
+            .max()
+            .unwrap_or_default()
+    };
+
+    assert!(off.is_empty());
+    assert!(larger[0].1.size[1] > 1.5 * before[0].1.size[1]);
+    assert_eq!(with_them.len(), without_them.len());
+    assert!(apart(0, half) <= 1, "{}", apart(0, half));
+    assert!(
+        apart(half, with_them.len()) > 64,
+        "{}",
+        apart(half, with_them.len())
+    );
+
+    stage.adjust(Change::Set(SUBTITLE_SIZE, 0.0));
+
+    let mut heard = Vec::new();
+
+    for _ in 0..10 {
+        stage.play_for(Duration::from_millis(40));
+        heard.push(said(&mut stage));
+    }
+
+    for (seconds, shown) in &heard {
+        assert_eq!(texts(shown), said_at(*seconds), "{seconds}");
+    }
+
+    assert!(heard.iter().any(|(_, shown)| texts(shown) == ["Then more"]));
+
+    stage.play_for(Duration::from_secs(1));
+
+    let (_, after_its_end) = said(&mut stage);
+
+    assert!(stage.footage_on_screen().is_none());
+    assert!(after_its_end.is_empty());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

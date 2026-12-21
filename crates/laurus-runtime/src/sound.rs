@@ -21,6 +21,7 @@ use crate::{
     error::{Error, Result},
     preferences::Volumes,
     roots::Roots,
+    subtitles::{HeardFrom, Speaking},
     watch::{Eye, Watcher},
 };
 
@@ -353,6 +354,35 @@ impl Sounds {
 
             self.pieces.insert(file, held(piece));
         }
+    }
+
+    pub(crate) fn speaking(&self, world: &World) -> Vec<Speaking> {
+        self.playing
+            .iter()
+            .filter_map(|(of, playing)| {
+                let sound = world.get::<Sound>(*of)?;
+                let at = world.get::<Standing>(*of)?.at;
+
+                if !sound.plays || sound.file != playing.file {
+                    return None;
+                }
+
+                let heard = if sound.everywhere {
+                    HeardFrom::Everywhere
+                } else {
+                    HeardFrom::At {
+                        at,
+                        decibels: sound.decibels,
+                    }
+                };
+
+                Some(Speaking {
+                    file: playing.file.clone(),
+                    seconds: playing.seconds,
+                    heard,
+                })
+            })
+            .collect()
     }
 
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {

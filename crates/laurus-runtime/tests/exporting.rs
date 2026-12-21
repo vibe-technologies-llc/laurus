@@ -86,6 +86,50 @@ fn a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found
 }
 
 #[test]
+fn the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_found() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+    let said = "WEBVTT\n\n00:00.000 --> 00:01.000\nwords\n";
+
+    fs::write(
+        project.join("first.toml"),
+        "laurus = \"scene\"\nversion = 1\n\n[entities.voice]\nsound = { file = \"voices/hello.ogg\" }\n\n[entities.cutscene]\nvideo = { file = \"intro.webm\" }\n",
+    )
+    .expect("a scene");
+    fs::create_dir_all(scratch.path("sources/voices")).expect("a folder");
+    fs::write(scratch.path("sources/voices/hello.ogg"), "a voice").expect("a voice");
+    fs::write(scratch.path("sources/voices/hello.fr.vtt"), said).expect("subtitles");
+    fs::write(scratch.path("sources/voices/hello.vtt"), said).expect("subtitles");
+    fs::write(scratch.path("sources/voices/other.en.vtt"), said).expect("subtitles");
+    fs::write(project.join("intro.webm"), "a film").expect("a film");
+    fs::write(project.join("intro.de.vtt"), said).expect("subtitles");
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    for packed in [
+        "voices/hello.ogg",
+        "voices/hello.fr.vtt",
+        "voices/hello.vtt",
+        "intro.webm",
+        "intro.de.vtt",
+    ] {
+        assert!(named.contains(&packed), "{packed} {named:?}");
+    }
+
+    assert!(!named.contains(&"voices/other.en.vtt"), "{named:?}");
+}
+
+#[test]
 fn the_definitions_an_editor_reads_beside_the_scripts_are_never_packed() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);

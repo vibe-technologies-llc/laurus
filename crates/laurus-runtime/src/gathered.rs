@@ -20,6 +20,7 @@ use crate::{
     roots::Roots,
     sound::Sound,
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
+    subtitles::{may_be_subtitled, names_beside},
     terrains::pictures_of,
 };
 
@@ -294,6 +295,21 @@ impl Gathering<'_> {
     }
 
     fn takes_what_is_asked_for(&mut self, roots: &[Roots], asked_for: BTreeSet<String>) {
+        let subtitles: BTreeSet<String> = asked_for
+            .iter()
+            .filter(|file| may_be_subtitled(file))
+            .flat_map(|file| names_beside(file))
+            .map(|(_, name)| name)
+            .collect();
+
+        for file in subtitles {
+            if let Some(path) = found_among(roots, &file)
+                && !path.starts_with(&self.opened.folder)
+            {
+                self.takes(file, path);
+            }
+        }
+
         for file in asked_for {
             match found_among(roots, &file) {
                 Some(path) if path.starts_with(&self.opened.folder) => {}

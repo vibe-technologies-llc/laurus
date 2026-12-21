@@ -169,7 +169,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   one found among the person's `sources` is packed under the name it was asked for, so the machine
   it goes to needs none of them
   (`an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else`). A file asked
-  for and not found is said and stops nothing.
+  for and not found is said and stops nothing. The subtitles beside a sound or a video found there come with it
+  (`video.md`).
 - **A script's text is read for the files it names** (`files_named_by`): what `use` takes (`files_used_by`), and every
   text quoted in it (`quoted_in`, `laurus-script`) that looks like a file (`looks_like_a_file`: no space, and an
   extension of a kind the engine reads). One is looked for as a file an entity names is, packed under the name it is

@@ -257,6 +257,20 @@ pub enum Error {
         #[source]
         source: laurus_video::Error,
     },
+    #[error("the subtitles {} could not be read", path.display())]
+    ReadingSubtitles {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the subtitles {} are {bytes} bytes long, which no subtitles are", path.display())]
+    SubtitlesTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the subtitles {} make no sense", path.display())]
+    Subtitles {
+        path: PathBuf,
+        #[source]
+        source: laurus_video::Error,
+    },
     #[error("a script cannot be run")]
     Script {
         #[source]

@@ -22,9 +22,9 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   Escape backs out of capture before it closes the menu.
 - Both menus read the same `Setting` declarations for labels, bounds, choices,
   defaults and storage. Graphics chooses a fixed tracing resolution, upscaler,
-  frame rate limit, whether the window fills the screen, whether pictures may tear and latency is kept low (`scene.md`) and
+  frame rate limit, whether the window fills the screen, whether pictures may tear and latency is kept low (`scene.md`),
   how large words are
-  (below). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
+  (below), and beside it whether subtitles are shown, how large and in which language (`video.md`). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
   Controls lists actions and their directions from the running game, how strongly a pad shakes
   (`RUMBLE`) and whether crouching is held or pressed once (`CROUCH`), which until a person
   chooses is as the one who is played has it.

@@ -37,6 +37,7 @@ pub struct Studio {
     peeks: Peeks,
     screened: Pipeline,
     shown: Pipeline,
+    shown_underneath: Pipeline,
     peeks_at: Option<Spot>,
     waited: Duration,
     sent: u32,
@@ -130,6 +131,7 @@ impl Studio {
                 peeks: Peeks::new(together)?,
                 screened: screened_into(&working)?,
                 shown: shown_into(&canvas)?,
+                shown_underneath: shown_into(&light)?,
                 peeks_at: None,
                 waited: Duration::ZERO,
                 sent: 0,
@@ -296,17 +298,54 @@ impl Studio {
         size: Size,
         pixels: &ImageDescription,
     ) -> Result<Vec<[f32; 4]>> {
+        self.screens_under(footage, size, pixels, None)
+    }
+
+    pub fn screens_under(
+        &mut self,
+        footage: &Footage,
+        size: Size,
+        pixels: &ImageDescription,
+        cover: Option<&Cover<'_>>,
+    ) -> Result<Vec<[f32; 4]>> {
         let display = display_for(pixels).ok_or(Error::NoDisplay)?;
+        let cover = cover.filter(|cover| cover.changes_what_is_seen(size));
         let mut graph = Graph::new();
 
         let blank = graph.picture(size, WORKING);
         let developed = graph.picture(size, Format::FourFloats);
         let working = screened_onto(&mut graph, blank, &self.screened, &footage.screened(size));
 
-        let shown = graph
-            .fill(developed, &self.shown, &display.bytes())
-            .reads(shown::bound::WORKING, working)
-            .picture();
+        let shown = match cover {
+            None => graph
+                .fill(developed, &self.shown, &display.bytes())
+                .reads(shown::bound::WORKING, working)
+                .picture(),
+
+            Some(cover) => {
+                let display_under = unsignalled(&display);
+                let light = graph.picture(size, LIGHT);
+
+                let under = graph
+                    .fill(light, &self.shown_underneath, &display_under.bytes())
+                    .reads(shown::bound::WORKING, working)
+                    .picture();
+                let beneath = Under {
+                    world: under,
+                    away: None,
+                    silhouettes: None,
+                };
+                let inked = self.layer.inks(&mut graph, cover, &beneath, size)?;
+
+                self.layer.lays(
+                    &mut graph,
+                    cover,
+                    (under, inked),
+                    developed,
+                    (pixels, display),
+                )?
+            }
+        };
         let reading = graph.read(shown);
 
         let ran = self.recorder.run(graph)?;

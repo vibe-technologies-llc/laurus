@@ -57,6 +57,8 @@ its file to the list.
 
 - **A video is tried whole and in its parts** (`laurus-video/src/fuzzed.rs`): a file of any bytes is opened, rolled,
   decoded and converted under a small cap on pixels, or refused, and a sequence header of any bytes is read or refused.
+  Subtitles of any text are read, said at a few times within their cues, written as WebVTT again and read back as the
+  same, or refused (`laurus-video/src/fuzzed.rs`, `video.md`).
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
   itself, made by our own build, or letters that any bytes will do for.
 - **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own

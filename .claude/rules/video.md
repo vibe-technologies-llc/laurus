@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-video/**"
   - "crates/laurus-color/src/coded*"
   - "crates/laurus-runtime/src/films*"
+  - "crates/laurus-runtime/src/subtitles*"
   - "crates/laurus-runtime/tests/films.rs"
   - "crates/laurus-render/src/footage.rs"
   - "crates/laurus-render/shaders/screened.slang"
@@ -71,14 +72,63 @@ renderer, the mixer or the scene.
   cutscene is a script that asks for a press and calls `stop_video` on it; which press is the game's to say.
 - **Over the whole screen** the frame shows `Showing::Footage` instead of the world: the last still in a `Footage` of
   four halves, drawn by `screened.slang` into the working picture with bars where its shape leaves room, and then
-  through the same display mapping as the world. The interface is still laid over it, which is where subtitles go.
-  `laurus capture` takes the same path through `Studio::screens`.
+  through the same display mapping as the world. The interface is still laid over it, subtitles with it.
+  `laurus capture` takes the same path through `Studio::screens_under`, the interface and the subtitles laid over the
+  footage as a window lays them, and footage under nothing comes out as it does through `Studio::screens`.
 - **On a sheet in the world** the still is a texture of a parcel of its own, painted again in place
   (`World::repaint`) and read by an emissive material in working colours, so the screen lights what is near it.
-- **Subtitles are to be timed by the same clock**: what a `Playhead` says is where the picture and the sound are, and
-  words laid over a video come through the interface, which lies over the footage already.
 - **Packing**: a video's file is gathered and exported as a sound's is, and `webm` and `mkv` are among the files a
   script may name.
+
+## Subtitles
+
+- **WebVTT, read by a reader of our own** (`Subtitles`, `laurus-video/src/subtitles.rs`): the `WEBVTT` header, cues of
+  `hh:mm:ss.ttt --> mm:ss.ttt` with what follows the times passed over, an id before them, their words over several lines,
+  and `NOTE`, `STYLE` and `REGION` blocks passed over. Crates were looked at first: vtt is built around serde,
+  webvtt-parser is a release still to come and webvtt is bare, where the reader has to bound what it takes and be broken
+  by our fuzzer as every decoder is, and the format is a page of code. A timing that makes no sense, or ends before it
+  begins, loses its cue and not the file; a line with an arrow ends the words before it and begins the next cue, as the
+  specification says. What is not WebVTT is `NotSubtitles`.
+- **What is read is bounded**: `MOST_BYTES_OF_SUBTITLES` of text, checked before the file is read, `MOST_CUES` cues
+  (`TooManyCues`), `MOST_LETTERS_OF_A_CUE` letters a cue, cut there, and hours of six digits at most, so every time is
+  a whole number of milliseconds and finite. Control letters go, and a line that says nothing leaves no empty line.
+- **Words are kept as `Span`s of a `Style`**: `<i>`, `<b>` and `<u>` are read, `<v>`, `<c>`, `<lang>`, `<ruby>` and
+  times inside a cue are read through for their words, and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;`,
+  `&lrm;` and `&rlm;` are the letters they stand for. The interface has no leaning or heavy letters, so a cue is shown
+  plainly (`Cue::plain`).
+- **`Subtitles::at` says every cue whose start is passed and whose end is not**, in the order they begin, by a search
+  bounded by the longest cue, so overlapping cues are said together.
+- **Subtitles lie beside what speaks**: for `intro.webm`, `intro.vtt` as made and `intro.<language>.vtt` in each language
+  of the Settings (`languages`, codes of ISO 639-1), found as any file a scene names is (`Roots`), so in a pack too.
+  `Subtitled::found_beside` reads them all on rayon the first time the file speaks, and a file that is missing,
+  too large or no WebVTT is said once and left out. The same goes for a sound's file, so a voice line has its own.
+- **Which language**: the one chosen in Settings (`LANGUAGE`, kept as its code in `language`), or with `Automatic` the
+  system's (`language_of_the_system`: `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG`, the first said, cut at `_`, `.`,
+  `@` or `-`, and taken only if it is one of the languages), else what is made without a language, else the first
+  found in the order of the Settings. The setting is named for all words, so the general choice of a language a game's
+  words follow takes it over.
+- **Timed by the clock of what speaks**: a video's cue is the one of where it is played (`Films::speaking`, the
+  seconds its `Playhead` is given, which follow the sound once it is heard), and a sound's the one of where its own
+  count stands (`Sounds::speaking`), so a sound that is paused, slowed or looped is said as it is heard. A film is said
+  once its first still is shown.
+- **What is near enough is said**: a video over the whole screen, and a sound that is `everywhere`, always; a sheet in
+  the world or a sound standing somewhere while it would be heard no quieter than `QUIETEST_SUBTITLED` decibels where
+  the ears are, by distance alone (its decibels less twenty times the logarithm of its metres), whatever the volumes and
+  the walls say, so who has turned the voices off still reads them. The loudest come first, the same words are said
+  once, and no more than three at a time.
+- **Shown over everything** (`Captions`, `subtitles.rs`): a world and an `Interface` of their own, laid out anew only
+  as what is said or its size changes, drawn by `Screen::shows_captions` after the game's interface and the keyboard on a
+  sheet of their own, at the bottom in the middle, in the interface's own letters, white on a rounded black at two
+  thirds, within four fifths of the screen's width and broken into lines there.
+- **The person says** (`interface.md`, the Graphics page beside how large words are): whether they are shown
+  (`SUBTITLES`, on until said), how large (`SUBTITLE_SIZE`, up to twice, through `Interface::writes_larger`, so only the
+  words and what holds them grow) and in which language. All three are kept in `preferences.toml` and followed as they
+  change. Nothing is said while a scene is edited.
+- **Packing**: an export packs the subtitles beside every sound or video it gathers from outside the project
+  (`names_beside`), as everything inside the project goes anyway
+  (`the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_found`).
+- Held by `a_cutscene_says_the_cue_of_its_playhead_none_after_its_end_none_when_switched_off_and_larger_when_asked`,
+  `a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over` and the reader's tests beside it.
 
 ## Tests and fixtures
 
@@ -86,4 +136,6 @@ renderer, the mixer or the scene.
 (64×32, twelve frames at 24 a second, lossless, a key picture every fourth, BT.709 limited, a tone of 480 Hz) and
 `pq.webm` (10-bit BT.2020 PQ, full range). Their pictures are a pattern `made_from` in `tests/films.rs` writes again, so
 `a_film_made_without_loss_is_decoded_to_the_very_samples_it_was_made_from` compares sample by sample. The fuzz targets
-are `a_film_of_any_bytes_is_shown_or_refused` and `a_sequence_of_any_bytes_is_read_or_refused`.
+are `a_film_of_any_bytes_is_shown_or_refused`, `a_sequence_of_any_bytes_is_read_or_refused` and
+`subtitles_of_any_text_are_read_and_written_as_the_same_or_refused`, which writes what it read as WebVTT again and reads
+it back as the same.

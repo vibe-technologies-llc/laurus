@@ -123,6 +123,7 @@ const FILMS: &[&str] = &[
     "a_film_of_any_bytes_is_shown_or_refused",
     "a_sequence_of_any_bytes_is_read_or_refused",
 ];
+const SUBTITLES: &[&str] = &["subtitles_of_any_text_are_read_and_written_as_the_same_or_refused"];
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
@@ -278,6 +279,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/scripts.rs", TriedBy(SCRIPTS)),
     ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
+    ("laurus-runtime/src/subtitles.rs", TriedBy(SUBTITLES)),
     (
         "laurus-runtime/src/upscaling.rs",
         TriedBy(LIBRARIES_OF_OTHERS),
@@ -301,6 +303,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-video/src/decoding.rs", TriedBy(FILMS)),
     ("laurus-video/src/reading.rs", TriedBy(FILMS)),
     ("laurus-video/src/sequence.rs", TriedBy(FILMS)),
+    ("laurus-video/src/subtitles.rs", TriedBy(SUBTITLES)),
     (
         "laurus-vk/src/compiled.rs",
         TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),

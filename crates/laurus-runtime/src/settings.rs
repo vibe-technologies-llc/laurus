@@ -81,6 +81,42 @@ pub struct Listening {
 
 const TRACING: [u32; 4] = [100, 67, 59, 50];
 const LARGER: [u32; 5] = [100, 125, 150, 175, 200];
+const AUTOMATIC: &str = "automatic";
+const LANGUAGES: [&str; 27] = [
+    AUTOMATIC, "en", "fr", "de", "es", "it", "pt", "nl", "pl", "cs", "sv", "da", "nb", "fi", "hu",
+    "ro", "el", "tr", "ru", "uk", "ar", "th", "vi", "id", "ja", "ko", "zh",
+];
+const NAMES_OF_LANGUAGES: [&str; 27] = [
+    "Automatic",
+    "English",
+    "French",
+    "German",
+    "Spanish",
+    "Italian",
+    "Portuguese",
+    "Dutch",
+    "Polish",
+    "Czech",
+    "Swedish",
+    "Danish",
+    "Norwegian",
+    "Finnish",
+    "Hungarian",
+    "Romanian",
+    "Greek",
+    "Turkish",
+    "Russian",
+    "Ukrainian",
+    "Arabic",
+    "Thai",
+    "Vietnamese",
+    "Indonesian",
+    "Japanese",
+    "Korean",
+    "Chinese",
+];
+const SAID_OF_THE_SYSTEM: [&str; 4] = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"];
+const ALSO_CALLED: [(&str, &str); 2] = [("no", "nb"), ("nn", "nb")];
 const DISPLAY: &str = "display";
 const BEFORE_THE_FIRST_RATE: f32 = *Project::FRAMES_A_SECOND.start() - 1.0;
 
@@ -120,6 +156,19 @@ pub const WORDS: Setting = Setting {
     key: "larger_words",
     label: "Larger words",
     kind: Kind::Choice(&["Off", "125%", "150%", "175%", "200%"]),
+    default: 0.0,
+};
+pub const SUBTITLES: Setting = Setting::toggle("subtitles", "Subtitles", true);
+pub const SUBTITLE_SIZE: Setting = Setting {
+    key: "subtitle_size",
+    label: "Subtitle size",
+    kind: Kind::Choice(&["100%", "125%", "150%", "175%", "200%"]),
+    default: 0.0,
+};
+pub const LANGUAGE: Setting = Setting {
+    key: "language",
+    label: "Subtitle language",
+    kind: Kind::Choice(&LANGUAGES),
     default: 0.0,
 };
 pub const HEARD_THROUGH: Setting = Setting {
@@ -162,7 +211,17 @@ impl Page {
     pub fn settings(self) -> Vec<Setting> {
         match self {
             Self::Graphics => vec![
-                QUALITY, UPSCALER, GENERATED, RATE, FULL, TEARS, LATENCY, WORDS,
+                QUALITY,
+                UPSCALER,
+                GENERATED,
+                RATE,
+                FULL,
+                TEARS,
+                LATENCY,
+                WORDS,
+                SUBTITLES,
+                SUBTITLE_SIZE,
+                LANGUAGE,
             ],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
@@ -283,6 +342,14 @@ impl Setting {
             return "Display".into();
         }
 
+        if self == LANGUAGE {
+            return NAMES_OF_LANGUAGES
+                .get(value as usize)
+                .copied()
+                .unwrap_or_default()
+                .to_owned();
+        }
+
         if self == QUALITY
             && let Some(percent) = TRACING.get(value as usize)
             && let Kind::Choice(names) = self.kind
@@ -325,6 +392,34 @@ pub fn times_larger(chosen: f32) -> f32 {
     let percent = LARGER.get(chosen as usize).copied().unwrap_or(LARGER[0]);
 
     percent as f32 / 100.0
+}
+
+pub fn languages() -> &'static [&'static str] {
+    &LANGUAGES[1..]
+}
+
+pub fn language(chosen: f32) -> Option<&'static str> {
+    LANGUAGES
+        .get(chosen as usize)
+        .copied()
+        .filter(|code| *code != AUTOMATIC)
+}
+
+pub fn language_of_the_system(said: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
+    let named = SAID_OF_THE_SYSTEM
+        .iter()
+        .filter_map(|variable| said(variable))
+        .find(|value| !value.is_empty())?;
+    let code = named
+        .split([':', '_', '-', '.', '@'])
+        .next()?
+        .to_ascii_lowercase();
+    let code = ALSO_CALLED
+        .iter()
+        .find(|(called, _)| *called == code)
+        .map_or(code.as_str(), |(_, meant)| meant);
+
+    languages().iter().copied().find(|known| *known == code)
 }
 
 pub fn heard_through(chosen: f32) -> HeardThrough {
@@ -375,8 +470,8 @@ mod tests {
     use toml::{Table, Value};
 
     use super::{
-        Change, HEARD_THROUGH, Listening, Page, QUALITY, RATE, SPEED, WORDS, effort, heard_through,
-        times_larger,
+        Change, HEARD_THROUGH, LANGUAGE, Listening, Page, QUALITY, RATE, SPEED, SUBTITLE_SIZE,
+        SUBTITLES, WORDS, effort, heard_through, language, language_of_the_system, times_larger,
     };
 
     #[test]
@@ -442,6 +537,62 @@ mod tests {
 
             assert_eq!(times(&table), meant, "{written}");
         }
+    }
+
+    #[test]
+    fn subtitles_are_shown_as_large_as_they_are_made_in_the_language_of_the_system_until_a_person_says()
+     {
+        let mut table = Table::new();
+
+        assert_eq!(SUBTITLES.value(&table), 1.0);
+        assert_eq!(times_larger(SUBTITLE_SIZE.value(&table)), 1.0);
+        assert_eq!(language(LANGUAGE.value(&table)), None);
+        assert_eq!(LANGUAGE.shown(LANGUAGE.value(&table)), "Automatic");
+
+        table.insert(SUBTITLES.key.into(), Value::Boolean(false));
+        table.insert(SUBTITLE_SIZE.key.into(), Value::from("150%"));
+        table.insert(LANGUAGE.key.into(), Value::from("fr"));
+
+        assert_eq!(SUBTITLES.value(&table), 0.0);
+        assert_eq!(times_larger(SUBTITLE_SIZE.value(&table)), 1.5);
+        assert_eq!(language(LANGUAGE.value(&table)), Some("fr"));
+        assert_eq!(LANGUAGE.shown(LANGUAGE.value(&table)), "French");
+
+        table.insert(LANGUAGE.key.into(), Value::from("klingon"));
+
+        assert_eq!(language(LANGUAGE.value(&table)), None);
+    }
+
+    #[test]
+    fn the_language_of_the_system_is_read_from_its_locale_and_only_where_it_is_known() {
+        let of = |pairs: &[(&str, &str)]| {
+            let pairs: Vec<(String, String)> = pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect();
+
+            language_of_the_system(|asked| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| name == asked)
+                    .map(|(_, value)| value.clone())
+            })
+        };
+
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[("LANG", "C.UTF-8")]), None);
+        assert_eq!(of(&[("LANG", "POSIX")]), None);
+        assert_eq!(of(&[("LANG", "de_AT.UTF-8")]), Some("de"));
+        assert_eq!(
+            of(&[("LANG", "en_GB.UTF-8"), ("LC_ALL", "fr_FR")]),
+            Some("fr")
+        );
+        assert_eq!(
+            of(&[("LANGUAGE", "pt_BR:pt"), ("LANG", "en_US")]),
+            Some("pt")
+        );
+        assert_eq!(of(&[("LANGUAGE", ""), ("LANG", "nn_NO")]), Some("nb"));
+        assert_eq!(of(&[("LANG", "../../etc")]), None);
     }
 
     #[test]

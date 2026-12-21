@@ -29,6 +29,7 @@ use crate::{
     regions::Afar,
     roots::Roots,
     sound::{CUTSCENES, GROUPS, recorded_at},
+    subtitles::{HeardFrom, Speaking},
 };
 
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
@@ -418,6 +419,33 @@ impl Films {
             Some(_) => Some(&self.footage),
             None => None,
         }
+    }
+
+    pub(crate) fn speaking(&self, entities: &Entities) -> Vec<Speaking> {
+        self.playing
+            .iter()
+            .filter(|(_, playing)| playing.has_shown)
+            .filter_map(|(entity, playing)| {
+                let video = entities.get::<Video>(*entity)?;
+                let at = entities
+                    .get::<Standing>(*entity)
+                    .map(|standing| standing.at);
+
+                let heard = match at {
+                    Some(at) if !video.fills_the_screen => HeardFrom::At {
+                        at,
+                        decibels: video.decibels,
+                    },
+                    _ => HeardFrom::Everywhere,
+                };
+
+                Some(Speaking {
+                    file: playing.file.clone(),
+                    seconds: playing.seconds,
+                    heard,
+                })
+            })
+            .collect()
     }
 
     pub fn reach_of(&self, entity: Entity) -> Option<[Vec3; 2]> {

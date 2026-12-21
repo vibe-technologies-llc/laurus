@@ -16,9 +16,11 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED,
-        Setting, UPSCALER, WORDS, effort, heard_through, times_larger,
+        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, INVERT, LANGUAGE, Page, QUALITY, RATE,
+        RUMBLE, SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort, heard_through,
+        language, times_larger,
     },
+    subtitles::Asked,
     upscaling::{Requested, Unavailable, UpscaledBy},
     verbs::player,
 };
@@ -87,6 +89,14 @@ impl Stage {
             .world
             .resource_mut::<Pointing>()
             .words_are_larger_by = times;
+    }
+
+    pub(crate) fn subtitling(&self) -> Asked {
+        Asked {
+            on: self.setting(SUBTITLES) != 0.0,
+            larger: times_larger(self.setting(SUBTITLE_SIZE)),
+            language: language(self.setting(LANGUAGE)),
+        }
     }
 
     pub(crate) fn heard_through(&self) -> HeardThrough {

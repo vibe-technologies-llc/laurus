@@ -21,6 +21,7 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
+use laurus_interface::Rect;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
@@ -69,6 +70,7 @@ use crate::{
     sound::{Sound, Sounds},
     sprites::{Seen, Sprites},
     strewn::Strewing,
+    subtitles::{Captions, Speaking},
     terrains::{Sight, Terrains},
     upscaling,
     waiting::Tidings,
@@ -157,6 +159,7 @@ pub struct Stage {
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
+    captions: Captions,
     shown: Shown,
     pointed_out: PointedOut,
     screen: Screen,
@@ -617,6 +620,8 @@ impl Stage {
         tidings.progress.steps_on();
 
         let films = Films::within(roots.clone(), gpu);
+        let captions = Captions::within(roots.clone());
+
         let mut stage = Self {
             world,
             game,
@@ -639,6 +644,7 @@ impl Stage {
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
+            captions,
             shown: Shown::default(),
             pointed_out: PointedOut::default(),
             screen,
@@ -875,6 +881,7 @@ impl Stage {
         self.played = played;
         self.falls_silent = true;
         self.screen.shows_another_game();
+        self.captions.starts_over();
         self.advance(Duration::ZERO);
 
         Ok(before)
@@ -1214,6 +1221,7 @@ impl Stage {
         self.falls_silent = true;
         self.saves.tell_nobody();
         self.screen.shows_another_game();
+        self.captions.starts_over();
         self.advance(Duration::ZERO);
     }
 
@@ -1307,6 +1315,10 @@ impl Stage {
         if plays {
             self.films
                 .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+
+            let speaking = self.speaking();
+
+            self.captions.wait_for_all_of(&speaking);
         }
 
         if a_posture_is_lacking(&mut self.game.world) {
@@ -1608,12 +1620,41 @@ impl Stage {
 
     pub fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
         self.follow_how_large_words_are();
-        self.screen.shows(&mut self.game.world, world_in, view)
+        self.follows_what_is_said(view);
+        self.screen.shows(&mut self.game.world, world_in, view)?;
+        self.screen.shows_captions(&mut self.captions, world_in)
     }
 
     pub fn lays_its_whole_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+        self.follows_what_is_said(view);
         self.screen
-            .shows_once_all_is_there(&mut self.game.world, world_in, view)
+            .shows_once_all_is_there(&mut self.game.world, world_in, view)?;
+        self.screen.shows_captions(&mut self.captions, world_in)
+    }
+
+    fn speaking(&self) -> Vec<Speaking> {
+        if self.is_still() {
+            return Vec::new();
+        }
+
+        let world = &self.game.world;
+
+        self.films
+            .speaking(world)
+            .into_iter()
+            .chain(self.sounds.speaking(world))
+            .collect()
+    }
+
+    fn follows_what_is_said(&mut self, view: &View) {
+        let speaking = self.speaking();
+        let asked = self.subtitling();
+
+        self.captions.follow(&speaking, view.position, asked);
+    }
+
+    pub fn subtitles_shown(&self) -> Vec<(String, Rect)> {
+        self.captions.laid_in()
     }
 
     pub(crate) fn overlay(&self) -> Option<Overlay<'_>> {

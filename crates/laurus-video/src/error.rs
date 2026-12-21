@@ -50,6 +50,12 @@ pub enum Error {
     },
     #[error("a picture came out otherwise than the video said it would be")]
     OtherwiseThanSaid,
+    #[error("these subtitles do not begin as WebVTT does")]
+    NotSubtitles,
+    #[error("these subtitles are {bytes} bytes long, where {most} are read")]
+    SubtitlesTooLong { bytes: usize, most: usize },
+    #[error("these subtitles hold more than {most} cues")]
+    TooManyCues { most: usize },
     #[error("the thread that decodes it would not start")]
     NoThread {
         #[source]
