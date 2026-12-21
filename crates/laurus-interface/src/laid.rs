@@ -108,6 +108,20 @@ impl Rect {
         }
     }
 
+    pub fn grown_about(&self, about: [f32; 2], times: f32) -> Self {
+        Self {
+            at: [ACROSS, DOWN].map(|axis| about[axis] + (self.at[axis] - about[axis]) * times),
+            size: self.size.map(|size| size * times),
+        }
+    }
+
+    pub fn moved_by(&self, by: [f32; 2]) -> Self {
+        Self {
+            at: [ACROSS, DOWN].map(|axis| self.at[axis] + by[axis]),
+            size: self.size,
+        }
+    }
+
     pub fn cut_to(&self, other: Option<&Self>) -> Self {
         let Some(other) = other else {
             return *self;

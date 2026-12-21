@@ -6,7 +6,8 @@ use laurus_scene::{Id, Registry, Scene, Standing};
 use super::{Interface, Seen, Stroke, Taken, Toward, Way};
 use crate::{
     drawn::{Drawn, Source},
-    parts::{Bar, Button, Field, Label, Panel, Picture, Scrolls, Slider, Tick, Words},
+    easing::Eased,
+    parts::{Bar, Button, Field, Followed, Label, Panel, Picture, Scrolls, Slider, Tick, Words},
 };
 
 const SIZE: [u32; 2] = [1920, 1080];
@@ -1460,11 +1461,11 @@ fn what_a_part_follows_is_shown_in_place_of_its_share_and_never_written_into_it(
 
     let authored = lit(&mut world, &mut interface);
 
-    interface.follows([(bar, 0.25)].into());
+    interface.follows([(bar, shown(0.25, None))].into());
 
     let followed = lit(&mut world, &mut interface);
 
-    interface.follows([(bar, 4.0)].into());
+    interface.follows([(bar, shown(4.0, None))].into());
 
     let beyond = lit(&mut world, &mut interface);
 
@@ -1472,4 +1473,174 @@ fn what_a_part_follows_is_shown_in_place_of_its_share_and_never_written_into_it(
     assert_eq!(followed, 50.0 * 12.0);
     assert_eq!(beyond, authored);
     assert_eq!(world.get::<Bar>(bar).map(|bar| bar.share), Some(1.0));
+}
+
+fn shown(share: f32, says: Option<&str>) -> Followed {
+    Followed {
+        share,
+        says: says.map(str::to_owned),
+    }
+}
+
+#[test]
+fn followed_words_say_what_they_are_given_in_place_of_what_is_written() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let words = world
+        .spawn(Words {
+            says: "0".to_owned(),
+            ..Words::default()
+        })
+        .id();
+
+    let wide = |world: &mut World, interface: &mut Interface| {
+        interface.lays_out(world, SIZE, &|_| None);
+        interface.is_laid_in(words).map(|rect| rect.size[0])
+    };
+
+    let authored = wide(&mut world, &mut interface);
+
+    interface.follows([(words, shown(1.0, Some("1200 left")))].into());
+
+    let followed = wide(&mut world, &mut interface);
+
+    interface.follows([(words, shown(1.0, None))].into());
+
+    let as_written = wide(&mut world, &mut interface);
+
+    interface.follows([(words, shown(0.0, Some("")))].into());
+
+    let nothing = wide(&mut world, &mut interface);
+
+    assert!(
+        followed > authored.map(|wide| wide * 4.0),
+        "{authored:?} {followed:?}"
+    );
+    assert_eq!(as_written, authored);
+    assert_eq!(nothing, Some(0.0));
+    assert_eq!(
+        world.get::<Words>(words).map(|words| words.says.as_str()),
+        Some("0")
+    );
+}
+
+fn an_eased_panel() -> (World, Entity, Entity) {
+    let mut world = World::new();
+
+    let panel = world
+        .spawn(Panel {
+            stands: "top-left".to_owned(),
+            wide: Some(200.0),
+            high: Some(100.0),
+            within: 10.0,
+            colour: LIT,
+            opacity: 1.0,
+            ..Panel::default()
+        })
+        .id();
+    let button = world
+        .spawn((
+            Panel {
+                wide: Some(50.0),
+                high: Some(20.0),
+                stands: "top-left".to_owned(),
+                ..Panel::default()
+            },
+            Button::default(),
+            ChildOf(panel),
+        ))
+        .id();
+
+    (world, panel, button)
+}
+
+fn eased(opacity: f32, offset: [f32; 2], grows: f32) -> Eased {
+    Eased {
+        opacity,
+        offset,
+        grows,
+    }
+}
+
+#[test]
+fn an_eased_panel_is_faded_moved_and_grown_with_all_it_holds_and_never_written() {
+    let (mut world, panel, button) = an_eased_panel();
+    let mut interface = Interface::default();
+
+    let written = world.get::<Panel>(panel).cloned();
+    let laid = |world: &mut World, interface: &mut Interface| {
+        interface.lays_out(world, SIZE, &|_| None);
+        interface.draws(&ink);
+
+        let opacity = interface.drawn().corners[0].colour[3];
+
+        [panel, button]
+            .map(|of| interface.is_laid_in(of).expect("laid"))
+            .map(|rect| (rect.at, rect.size, opacity))
+    };
+
+    let authored = laid(&mut world, &mut interface);
+
+    interface.eases([(panel, eased(0.5, [100.0, 50.0], 2.0))].into());
+
+    let grown_about_its_middle_and_moved_by_half_of_it = laid(&mut world, &mut interface);
+
+    interface.eases([(button, eased(1.0, [-5.0, 0.0], 1.0))].into());
+
+    let moved_alone = laid(&mut world, &mut interface);
+
+    assert_eq!(authored[0], ([0.0, 0.0], [200.0, 100.0], 1.0));
+    assert_eq!(authored[1].0, [10.0, 10.0]);
+    assert_eq!(
+        grown_about_its_middle_and_moved_by_half_of_it,
+        authored.map(|(at, size, _)| (at.map(|at| at * 2.0), size.map(|size| size * 2.0), 0.5))
+    );
+    assert_eq!(moved_alone[0], authored[0]);
+    assert_eq!(moved_alone[1].0, [5.0, 10.0]);
+    assert_eq!(interface.points_at(Some([7.0, 12.0])), Some(button));
+    assert_eq!(world.get::<Panel>(panel).cloned(), written);
+}
+
+#[test]
+fn what_is_faded_out_or_grown_to_nothing_is_no_button_and_is_not_drawn() {
+    for gone in [eased(0.0, [0.0; 2], 1.0), eased(1.0, [0.0; 2], 0.0)] {
+        let (mut world, panel, button) = an_eased_panel();
+        let mut interface = Interface::default();
+
+        interface.eases([(panel, gone)].into());
+        interface.lays_out(&mut world, SIZE, &|_| None);
+        interface.draws(&ink);
+
+        assert!(!interface.takes_the_keys(), "{gone:?}");
+        assert_eq!(interface.points_at(Some([15.0, 15.0])), None, "{gone:?}");
+        assert!(
+            interface
+                .drawn()
+                .corners
+                .iter()
+                .all(|corner| corner.colour[3] == 0.0),
+            "{gone:?}"
+        );
+        assert!(interface.is_laid_in(button).is_some());
+    }
+}
+
+#[test]
+fn a_panel_grows_in_the_steps_a_label_shrinks_in_and_no_farther_than_eight_times() {
+    let (mut world, panel, _) = an_eased_panel();
+    let mut interface = Interface::default();
+
+    let mut wide_at = |grows: f32| {
+        interface.eases([(panel, eased(1.0, [0.0; 2], grows))].into());
+        interface.lays_out(&mut world, SIZE, &|_| None);
+        interface.is_laid_in(panel).expect("laid").size[0]
+    };
+
+    let a_step: f32 = 2.0_f32.powf(1.0 / 24.0);
+
+    assert_eq!(wide_at(1.01), 200.0);
+    assert!((wide_at(a_step * 0.999) - 200.0 * a_step).abs() < 1e-3);
+    assert_eq!(wide_at(100.0), 1600.0);
+    assert_eq!(wide_at(f32::NAN), wide_at(0.0));
 }

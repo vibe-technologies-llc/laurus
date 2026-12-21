@@ -9,7 +9,7 @@ use std::{
 };
 
 use bevy_ecs::{entity::Entity, world::World};
-use laurus_interface::{Follows, Interface};
+use laurus_interface::{Followed, Follows, Interface};
 use laurus_render::{Area, Gpu, Overlay};
 use laurus_scene::Registry;
 
@@ -123,22 +123,25 @@ pub fn panel_at(
     Ok(world)
 }
 
-pub fn shares_while_opening(world: &mut World, share: f32) -> (BTreeMap<Entity, f32>, Vec<String>) {
+pub fn shown_while_opening(
+    world: &mut World,
+    share: f32,
+) -> (BTreeMap<Entity, Followed>, Vec<String>) {
     let mut follows = world.query::<(Entity, &Follows)>();
 
-    let mut shares = BTreeMap::new();
+    let mut shown = BTreeMap::new();
     let mut unknown = Vec::new();
 
     for (of, follows) in follows.iter(world) {
         if follows.variable == OPENED {
-            shares.insert(of, follows.share_of(f64::from(share)));
+            shown.insert(of, follows.shows(f64::from(share)));
         } else if !follows.variable.is_empty() {
-            shares.insert(of, 0.0);
+            shown.insert(of, follows.shows_nothing());
             unknown.push(follows.variable.clone());
         }
     }
 
-    (shares, unknown)
+    (shown, unknown)
 }
 
 pub struct Waiting {
@@ -159,7 +162,7 @@ impl Waiting {
     }
 
     pub fn shows(&mut self, share: f32, world_in: Area) -> Result<()> {
-        let (shares, unknown) = shares_while_opening(&mut self.world, share);
+        let (shown, unknown) = shown_while_opening(&mut self.world, share);
 
         for variable in unknown {
             if self.said.insert(variable.clone()) {
@@ -170,7 +173,7 @@ impl Waiting {
             }
         }
 
-        self.world.resource_mut::<Interface>().follows(shares);
+        self.world.resource_mut::<Interface>().follows(shown);
         self.screen.shows_over_nothing(&mut self.world, world_in)?;
         self.draws = !self.screen.overlay().indices.is_empty();
 

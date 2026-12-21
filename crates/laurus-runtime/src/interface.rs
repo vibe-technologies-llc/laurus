@@ -1,3 +1,4 @@
+mod eased;
 mod followed;
 pub(crate) mod menu;
 pub(crate) mod pictures;
@@ -32,6 +33,7 @@ use laurus_scene::{Clock, Id};
 
 use self::pictures::{Bringing, Come};
 pub use self::{
+    eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
     strokes::Strokes,
 };

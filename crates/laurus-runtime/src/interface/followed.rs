@@ -1,11 +1,9 @@
-use std::{collections::BTreeMap, fmt};
+use std::{collections::BTreeMap, fmt, mem};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, resource::Resource, world::World};
-use laurus_interface::{Follows, Interface};
-use laurus_scene::{DEEPEST, Id};
+use laurus_interface::{Ease, Followed, Follows, Interface, Over};
+use laurus_scene::{Clock, DEEPEST, Id};
 use laurus_script::{Said, script_keeps_the};
-
-const SHOWN_AS_NOTHING: f32 = 0.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lacks {
@@ -22,7 +20,10 @@ pub struct Unfollowed {
 }
 
 #[derive(Debug, Default, Resource)]
-pub struct Following(BTreeMap<Entity, Unfollowed>);
+pub struct Following {
+    lacking: BTreeMap<Entity, Unfollowed>,
+    counting: BTreeMap<Entity, Ease<f64>>,
+}
 
 impl fmt::Display for Unfollowed {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -61,7 +62,23 @@ fn value_followed(world: &World, of: Entity, variable: &str) -> Result<f64, Lack
     Err(Lacks::NoScriptKeepsIt)
 }
 
-pub(crate) fn followed(world: &mut World) -> (BTreeMap<Entity, f32>, Vec<Unfollowed>) {
+fn counted(was: Option<Ease<f64>>, follows: &Follows, value: f64, now: f64) -> Option<Ease<f64>> {
+    let over = Over {
+        now,
+        seconds: f64::from(follows.counts_over),
+        curve: follows.curve(),
+    };
+
+    match was {
+        _ if over.seconds <= 0.0 => None,
+        Some(counting) if counting.to == value => Some(counting),
+        Some(counting) => Some(counting.toward(value, over)),
+        None => Some(Ease::standing(value, now)),
+    }
+}
+
+pub(crate) fn followed(world: &mut World) -> (BTreeMap<Entity, Followed>, Vec<Unfollowed>) {
+    let now = world.resource::<Clock>().since_the_start.as_secs_f64();
     let mut follows = world.query::<(Entity, &Follows, Option<&Id>)>();
 
     let all: Vec<(Entity, Follows, Option<Id>)> = follows
@@ -70,17 +87,25 @@ pub(crate) fn followed(world: &mut World) -> (BTreeMap<Entity, f32>, Vec<Unfollo
         .map(|(of, follows, id)| (of, follows.clone(), id.cloned()))
         .collect();
 
-    let mut shares = BTreeMap::new();
+    let mut shown = BTreeMap::new();
     let mut lacking = BTreeMap::new();
+    let mut was_counting = mem::take(&mut world.get_resource_or_init::<Following>().counting);
+    let mut counting = BTreeMap::new();
 
     for (of, follows, id) in all {
         match value_followed(world, of, &follows.variable) {
             Ok(value) => {
-                shares.insert(of, follows.share_of(value));
+                let count = counted(was_counting.remove(&of), &follows, value, now);
+
+                shown.insert(
+                    of,
+                    follows.shows(count.map_or(value, |count| count.at(now))),
+                );
+                counting.extend(count.map(|count| (of, count)));
             }
 
             Err(lacks) => {
-                shares.insert(of, SHOWN_AS_NOTHING);
+                shown.insert(of, follows.shows_nothing());
                 lacking.insert(
                     of,
                     Unfollowed {
@@ -94,26 +119,28 @@ pub(crate) fn followed(world: &mut World) -> (BTreeMap<Entity, f32>, Vec<Unfollo
         }
     }
 
-    let told = &mut world.get_resource_or_init::<Following>().0;
+    let mut following = world.resource_mut::<Following>();
+
     let newly = lacking
         .values()
-        .filter(|unfollowed| told.get(&unfollowed.of) != Some(unfollowed))
+        .filter(|unfollowed| following.lacking.get(&unfollowed.of) != Some(unfollowed))
         .cloned()
         .collect();
 
-    *told = lacking;
+    following.lacking = lacking;
+    following.counting = counting;
 
-    (shares, newly)
+    (shown, newly)
 }
 
 pub fn the_interface_follows(world: &mut World) {
-    let (shares, newly) = followed(world);
+    let (shown, newly) = followed(world);
 
     for unfollowed in &newly {
         tracing::warn!(%unfollowed, "what a part follows is shown as nothing");
     }
 
-    world.resource_mut::<Interface>().follows(shares);
+    world.resource_mut::<Interface>().follows(shown);
 }
 
 #[cfg(test)]

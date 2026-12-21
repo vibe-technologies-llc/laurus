@@ -1,0 +1,121 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::{
+    entity::Entity,
+    resource::Resource,
+    world::{Mut, World},
+};
+use laurus_interface::{Curve, Eases, Interface, Over};
+use laurus_scene::Clock;
+use laurus_script::{Call, Refusal, Said, Takes, Verb};
+
+const MOST_SECONDS: f64 = 3600.0;
+const MOST_TIMES_GROWN: f64 = 8.0;
+const FARTHEST_SLID: f64 = 1e4;
+const MOST_SHAKEN: f64 = 1080.0;
+const ENTITY: (&str, Takes) = ("entity", Takes::Entity);
+const SECONDS: (&str, Takes) = ("seconds", Takes::Number);
+const CURVE: (&str, Takes) = ("curve", Takes::Text);
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "fade",
+        takes: &[ENTITY, ("opacity", Takes::Number), SECONDS, CURVE],
+        does: |world, call| {
+            let to = call.number(1)?.clamp(0.0, 1.0) as f32;
+
+            eases(world, call, 2, |eases, over| eases.fades(to, over))
+        },
+    },
+    Verb {
+        name: "slide",
+        takes: &[
+            ENTITY,
+            ("across", Takes::Number),
+            ("down", Takes::Number),
+            SECONDS,
+            CURVE,
+        ],
+        does: |world, call| {
+            let to = [call.number(1)?, call.number(2)?]
+                .map(|by| by.clamp(-FARTHEST_SLID, FARTHEST_SLID) as f32);
+
+            eases(world, call, 3, |eases, over| eases.slides(to, over))
+        },
+    },
+    Verb {
+        name: "grow",
+        takes: &[ENTITY, ("times", Takes::Number), SECONDS, CURVE],
+        does: |world, call| {
+            let to = call.number(1)?.clamp(0.0, MOST_TIMES_GROWN) as f32;
+
+            eases(world, call, 2, |eases, over| eases.grows(to, over))
+        },
+    },
+    Verb {
+        name: "shake",
+        takes: &[ENTITY, ("by", Takes::Number), SECONDS, CURVE],
+        does: |world, call| {
+            let by = call.number(1)?.clamp(0.0, MOST_SHAKEN) as f32;
+
+            eases(world, call, 2, |eases, over| eases.shakes(by, over))
+        },
+    },
+];
+
+#[derive(Debug, Default, Resource)]
+pub struct Easing(BTreeMap<Entity, Eases>);
+
+fn eases(
+    world: &mut World,
+    call: &Call<'_>,
+    seconds_at: usize,
+    starts: impl FnOnce(&mut Eases, Over),
+) -> Result<Said, Refusal> {
+    let of = call.entity(0)?;
+    let seconds = call.number(seconds_at)?.clamp(0.0, MOST_SECONDS);
+    let name = call.text(seconds_at + 1)?;
+
+    let curve = Curve::named(name).ok_or_else(|| Refusal::NoSuchCurve {
+        name: name.to_owned(),
+    })?;
+
+    world.get_entity(of).map_err(|_| Refusal::Gone)?;
+
+    let over = Over {
+        now: world.resource::<Clock>().since_the_start.as_secs_f64(),
+        seconds,
+        curve,
+    };
+
+    starts(
+        world
+            .get_resource_or_init::<Easing>()
+            .into_inner()
+            .0
+            .entry(of)
+            .or_default(),
+        over,
+    );
+
+    Ok(Said::Nothing)
+}
+
+pub fn the_interface_eases(world: &mut World) {
+    let now = world.resource::<Clock>().since_the_start.as_secs_f64();
+
+    world.resource_scope(|world, mut easing: Mut<'_, Easing>| {
+        easing.0.retain(|of, _| world.get_entity(*of).is_ok());
+
+        let eased = easing
+            .0
+            .iter()
+            .map(|(of, eases)| (*of, eases.at(now)))
+            .collect();
+
+        world.resource_mut::<Interface>().eases(eased);
+    });
+}
+
+#[cfg(test)]
+mod tests;

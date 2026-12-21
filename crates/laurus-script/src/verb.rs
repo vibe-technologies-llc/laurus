@@ -59,6 +59,8 @@ pub enum Refusal {
     NoSuchKey { name: String },
     #[error("this game is played by nobody else: it neither hosts nor has joined")]
     NotConnected,
+    #[error("{name} is no curve to ease by: linear, in, out and in-out are")]
+    NoSuchCurve { name: String },
 }
 
 #[derive(Clone, Copy)]

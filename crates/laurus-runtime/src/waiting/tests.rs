@@ -9,7 +9,7 @@ use bevy_ecs::{entity::Entity, world::World};
 use laurus_interface::{Bar, Follows};
 use laurus_scene::{Id, Project};
 
-use super::{Progress, panel_at, shares_while_opening};
+use super::{Progress, panel_at, shown_while_opening};
 use crate::{
     error::{Error, Result},
     game::Game,
@@ -126,7 +126,7 @@ fn what_follows_the_opening_shows_how_far_it_has_come_and_what_follows_anything_
 
     let mut world = read(&opened, &roots).expect("a panel");
 
-    let (shares, unknown) = shares_while_opening(&mut world, 0.75);
+    let (shown, unknown) = shown_while_opening(&mut world, 0.75);
 
     let mut share_of = |id: &str| {
         let entity = world
@@ -136,7 +136,7 @@ fn what_follows_the_opening_shows_how_far_it_has_come_and_what_follows_anything_
             .map(|(entity, _)| entity)
             .expect("an entity");
 
-        shares.get(&entity).copied()
+        shown.get(&entity).map(|shown| shown.share)
     };
 
     assert_eq!(share_of("opening"), Some(0.75));

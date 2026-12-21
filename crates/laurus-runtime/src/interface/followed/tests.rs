@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use bevy_ecs::{entity::Entity, world::Mut};
-use laurus_interface::{Bar, Interface};
-use laurus_scene::{Id, Known, Registry, Scene};
+use laurus_interface::{Bar, Interface, Words};
+use laurus_scene::{Clock, Id, Known, Registry, Scene};
 use laurus_script::{Said, Scripts, script_keeps_the};
 
 use super::{Following, Lacks, followed};
@@ -48,13 +48,17 @@ fn ink(colour: [f32; 3], opacity: f32) -> [f32; 4] {
 }
 
 fn playing(scene: &str) -> Game {
+    playing_with(scene, HUD_SCRIPT)
+}
+
+fn playing_with(scene: &str, script: &str) -> Game {
     let mut game = Game::default();
 
     let scene = Scene::read(scene, game.registry()).expect("a scene");
 
     game.world
         .resource_mut::<Scripts>()
-        .read("hud.rhai", HUD_SCRIPT)
+        .read("hud.rhai", script)
         .expect("a script");
     game.begin(&scene).expect("it begins");
 
@@ -151,7 +155,7 @@ fn what_no_script_keeps_or_is_no_number_is_said_once_and_shows_nothing() {
         [(stamina, Lacks::NoScriptKeepsIt), (mana, Lacks::NoNumber)]
     );
     assert!(said_again.is_empty(), "{said_again:?}");
-    assert_eq!(game.world.resource::<Following>().0.len(), 2);
+    assert_eq!(game.world.resource::<Following>().lacking.len(), 2);
     assert_eq!(lit_of(&mut game, stamina), 0.0);
     assert_eq!(lit_of(&mut game, mana), 0.0);
 }
@@ -181,4 +185,109 @@ fn a_bar_written_with_its_scene_follows_the_same_value_once_it_is_read_again() {
     );
     assert!(!written.contains("share"), "{written}");
     assert_eq!(lit_of(&mut again, health), WHOLE_BAR * kept as f32 / 100.0);
+}
+
+const COUNTED: &str = r#"laurus = "scene"
+version = 1
+
+[entities.hud]
+panel = { stands = "top-left" }
+script = { file = "hud.rhai" }
+
+[entities.ammunition]
+parent = "hud"
+words = { says = "as written" }
+follows = { variable = "ammunition", writes = "{} left", counts_over = 0.5, eases = "linear" }
+
+[entities.speed]
+parent = "hud"
+words = { says = "as written" }
+follows = { variable = "speed", writes = "{} m/s", decimals = 1 }
+
+[entities.caption]
+parent = "hud"
+words = { says = "Ammunition" }
+follows = { variable = "ammunition", writes = "" }
+"#;
+const COUNTER: &str = r#"
+let ammunition = 10;
+let speed = 12.3456;
+let frames = 0;
+
+fn each_frame(seconds) {
+    frames += 1;
+
+    if frames == 2 { ammunition = 40; }
+}
+"#;
+
+fn says(game: &mut Game, id: &str) -> Option<String> {
+    let of = entity(game, id);
+
+    followed(&mut game.world)
+        .0
+        .remove(&of)
+        .and_then(|followed| followed.says)
+}
+
+#[test]
+fn followed_words_are_written_as_the_part_says_and_count_up_to_land_on_the_value() {
+    let mut game = playing_with(COUNTED, COUNTER);
+
+    let first = says(&mut game, "ammunition");
+    let speed = says(&mut game, "speed");
+    let caption = says(&mut game, "caption");
+    let mut counted = Vec::new();
+
+    game.advance(A_SIXTIETH);
+
+    let began = game.world.resource::<Clock>().since_the_start;
+
+    for _ in 0..12 {
+        game.advance(A_SIXTIETH);
+        counted.extend(says(&mut game, "ammunition"));
+    }
+
+    game.world.resource_mut::<Clock>().is_paused = true;
+
+    let before_the_pause = says(&mut game, "ammunition");
+
+    for _ in 0..30 {
+        game.advance(A_SIXTIETH);
+    }
+
+    let paused = says(&mut game, "ammunition");
+
+    game.world.resource_mut::<Clock>().is_paused = false;
+
+    while game.world.resource::<Clock>().since_the_start - began < Duration::from_millis(500) {
+        game.advance(A_SIXTIETH);
+    }
+
+    let landed = says(&mut game, "ammunition");
+    let numbers: Vec<u32> = counted
+        .iter()
+        .map(|said| {
+            said.trim_end_matches(" left")
+                .parse()
+                .expect("a whole number")
+        })
+        .collect();
+
+    assert_eq!(first.as_deref(), Some("10 left"));
+    assert_eq!(speed.as_deref(), Some("12.3 m/s"));
+    assert_eq!(caption, None);
+    assert!(numbers.is_sorted(), "{numbers:?}");
+    assert!(
+        numbers.iter().all(|number| (11..40).contains(number)),
+        "{numbers:?}"
+    );
+    assert_eq!(paused, before_the_pause);
+    assert_eq!(landed.as_deref(), Some("40 left"));
+    assert_eq!(
+        game.world
+            .get::<Words>(entity(&game, "ammunition"))
+            .map(|words| words.says.as_str()),
+        Some("as written")
+    );
 }

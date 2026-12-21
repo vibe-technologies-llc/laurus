@@ -35,8 +35,8 @@ use crate::{
     error::{Error, Result},
     holdings::{Holding, Holdings},
     interface::{
-        Chosen, Following, Going, INTERFACE, Pointing, Strokes, Unseen, among_buttons,
-        the_interface_follows, the_interface_hears,
+        self, Chosen, Easing, Following, Going, INTERFACE, Pointing, Strokes, Unseen,
+        among_buttons, the_interface_eases, the_interface_follows, the_interface_hears,
     },
     motion::{
         self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
@@ -180,6 +180,7 @@ impl Default for Game {
         world.init_resource::<Strokes>();
         world.init_resource::<Unseen>();
         world.init_resource::<Following>();
+        world.init_resource::<Easing>();
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
@@ -242,6 +243,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
+        world.resource_mut::<Scripts>().also_know(interface::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -304,7 +306,11 @@ impl Default for Game {
                 .in_set(Scripted::Thinks),
         );
         frame.add_systems(
-            (everything_stands, the_interface_follows)
+            (
+                everything_stands,
+                the_interface_follows,
+                the_interface_eases,
+            )
                 .chain()
                 .in_set(Phase::Settle),
         );

@@ -126,6 +126,49 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
 - **A value that is missing or no number is said once and shown as nothing**: no script keeps it, or it is text, a list,
   `()` or not finite. `Following` remembers what was said until the value is found again, and the share is none meanwhile
   (`what_no_script_keeps_or_is_no_number_is_said_once_and_shows_nothing`).
+- **The `words` beside it say the value as `writes` puts it**, `{}` standing for the number: `writes = "{} left"` reads
+  `12 left`. It is a whole number unless it says a number of `decimals`, up to six, and a value that rounds to nothing is
+  never written with a minus. `writes` is `{}` unless said, so words beside a `follows` say the bare number; an empty one
+  leaves them as written, for a caption beside a bar. What is missing says nothing at all
+  (`followed_words_say_the_value_as_they_are_written_to`). The words are put in place of `says` in the copy laid out, as a
+  share is, so what is authored never changes (`followed_words_say_what_they_are_given_in_place_of_what_is_written`).
+- **A number counts toward its new value** where the part `counts_over` some seconds: each time the value changes, what
+  is shown eases from where it stands to the new value by the curve `eases` names (`out` unless said), and lands on it
+  exactly. The share of a bar or a picture beside it counts the same way. It goes by the game's clock, so it stands still
+  while the game is paused, and a value found again after it was missing is shown at once
+  (`followed_words_are_written_as_the_part_says_and_count_up_to_land_on_the_value`). While a scene opens nothing counts.
+
+## What eases
+
+- **A script fades, slides, grows or shakes a part over a time** (`script.md`): `me.fade(0.0, 0.5, "out")`. What it eases
+  is the whole panel, with all that hangs from it, and it is laid out first as it is authored and then moved, so nothing
+  beside it makes room. `the_interface_eases` hands what each part has come to (`Eased`) to `Interface::eases` once a
+  frame, after `the_interface_follows`, and laying out puts it in place of the authored values in its copy, as a followed
+  share is: the authored part is never written by the engine
+  (`an_eased_panel_is_faded_moved_and_grown_with_all_it_holds_and_never_written`).
+- **The curves are `linear`, `in`, `out` and `in-out`** (`CURVES`), cubic and never past their ends, so nothing overshoots
+  where it was sent (`every_curve_begins_at_nothing_ends_whole_and_stays_between`). An ease lands exactly on what it was
+  sent to, and one of no seconds is there at once
+  (`an_ease_lands_exactly_where_it_goes_and_one_of_no_time_is_there_at_once`).
+- **A fade is to an opacity**, which multiplies every colour of the part and what it holds. **A slide is to an offset** from
+  where it is authored, in lengths of the screen, across and down. **A grow is to so many times** its authored size about
+  its middle, up to eight, its words shaped at the size they then have; it goes in the steps a label shrinks in, 24 to a
+  doubling, so letters are not made anew each frame
+  (`a_panel_grows_in_the_steps_a_label_shrinks_in_and_no_farther_than_eight_times`). Each is held where it ended until
+  another is started; a fade back to 1, a slide to 0 0 and a grow to 1 are how a part goes back.
+- **What is faded out or grown to nothing is no button**: it is laid out still, drawn clear, and neither the pointer nor the
+  keys reach it (`what_is_faded_out_or_grown_to_nothing_is_no_button_and_is_not_drawn`).
+- **A second ease of the same kind starts from where the first stands**, toward its own end over its own seconds, so a fade
+  turned back half way turns there and never jumps (`a_second_ease_of_a_kind_starts_from_where_the_first_stands`,
+  `a_fade_a_script_turns_back_mid_way_turns_from_where_it_stands`). Eases of other kinds go on beside it.
+- **A shake moves a part about where it stands** by so much at first, dying away to nothing over its seconds by its curve.
+  Which way it is thrown is a function of the time since it began, two waves of 13 and 17 a second, so it plays again
+  the same from a tape and needs no dice. A second shake starts as strong as the stronger of the two, so shakes never
+  cut each other short (`a_shake_dies_away_over_its_time_and_a_second_never_cuts_the_first_short`).
+- **Eases go by the game's clock** (`Clock`'s time since the start): paused, they stand still, and slowed, they go slowly
+  (`a_script_fades_and_moves_a_panel_over_frames_and_paused_time_holds_it`). `Easing` holds them by entity, lets go of
+  those whose entity is gone, and is not saved: a game loaded shows each part as authored until a script eases it again.
+  Where nothing is played, as in the editor, nothing is eased.
 
 ## Labels
 

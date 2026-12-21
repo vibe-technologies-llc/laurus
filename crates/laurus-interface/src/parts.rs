@@ -1,5 +1,7 @@
 use laurus_scene::Kind;
 
+use crate::easing::{CURVES, Curve, EASED_OUT};
+
 pub const STANDS: [&str; 9] = [
     "top-left",
     "top",
@@ -34,6 +36,9 @@ const LIT: [f32; 3] = [0.9, 0.62, 0.3];
 const GROUND: [f32; 3] = [0.1, 0.1, 0.12];
 const CHOSEN: [f32; 3] = [0.06, 0.17, 0.42];
 const A_STEP_OF_NONE: f32 = 0.05;
+const THE_VALUE: &str = "{}";
+const MOST_DECIMALS: i32 = 6;
+const COUNTS_OVER: Kind = Kind::number(0.0, 600.0, "s");
 pub const MOST_TYPED: usize = 4096;
 
 laurus_scene::part! {
@@ -155,6 +160,10 @@ laurus_scene::part! {
         variable: String = String::new(), Kind::Text;
         least: f32 = 0.0, A_VALUE;
         most: f32 = 1.0, A_VALUE;
+        writes: String = THE_VALUE.to_owned(), Kind::Text;
+        decimals: i32 = 0, Kind::number(0.0, MOST_DECIMALS as f64, "");
+        counts_over: f32 = 0.0, COUNTS_OVER;
+        eases: String = EASED_OUT.to_owned(), Kind::OneOf(&CURVES);
     }
 }
 
@@ -205,7 +214,50 @@ impl Slider {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Followed {
+    pub share: f32,
+    pub says: Option<String>,
+}
+
 impl Follows {
+    pub fn shows(&self, value: f64) -> Followed {
+        Followed {
+            share: self.share_of(value),
+            says: self.says(value),
+        }
+    }
+
+    pub fn shows_nothing(&self) -> Followed {
+        Followed {
+            share: 0.0,
+            says: (!self.writes.is_empty()).then(String::new),
+        }
+    }
+
+    pub fn curve(&self) -> Curve {
+        Curve::named(&self.eases).unwrap_or_default()
+    }
+
+    fn says(&self, value: f64) -> Option<String> {
+        if self.writes.is_empty() {
+            return None;
+        }
+
+        let decimals = self.decimals.clamp(0, MOST_DECIMALS) as usize;
+        let mut number = format!("{value:.decimals$}");
+
+        if number.starts_with('-')
+            && number
+                .bytes()
+                .all(|byte| matches!(byte, b'-' | b'0' | b'.'))
+        {
+            number.remove(0);
+        }
+
+        Some(self.writes.replace(THE_VALUE, &number))
+    }
+
     pub fn share_of(&self, value: f64) -> f32 {
         let whole = f64::from(self.most) - f64::from(self.least);
         let share = (value - f64::from(self.least)) / whole;
@@ -260,6 +312,7 @@ mod tests {
             variable: "health".to_owned(),
             least: 0.0,
             most: 200.0,
+            ..Follows::default()
         };
         let cooling = Follows {
             least: 5.0,
@@ -280,6 +333,49 @@ mod tests {
         assert_eq!(cooling.share_of(1.0), 0.8);
         assert_eq!(nowhere.share_of(3.0), 0.0);
         assert_eq!(nowhere.share_of(4.0), 1.0);
+    }
+
+    #[test]
+    fn followed_words_say_the_value_as_they_are_written_to() {
+        let ammunition = Follows {
+            variable: "ammunition".to_owned(),
+            writes: "{} left".to_owned(),
+            ..Follows::default()
+        };
+        let speed = Follows {
+            writes: "{} m/s, {} m/s".to_owned(),
+            decimals: 2,
+            ..ammunition.clone()
+        };
+        let caption = Follows {
+            writes: String::new(),
+            ..ammunition.clone()
+        };
+        let beyond = Follows {
+            decimals: 40,
+            ..Follows::default()
+        };
+
+        assert_eq!(ammunition.shows(12.0).says.as_deref(), Some("12 left"));
+        assert_eq!(ammunition.shows(11.6).says.as_deref(), Some("12 left"));
+        assert_eq!(ammunition.shows(-0.3).says.as_deref(), Some("0 left"));
+        assert_eq!(
+            speed.shows(12.3456).says.as_deref(),
+            Some("12.35 m/s, 12.35 m/s")
+        );
+        assert_eq!(
+            speed.shows(-0.001).says.as_deref(),
+            Some("0.00 m/s, 0.00 m/s")
+        );
+        assert_eq!(
+            speed.shows(-2.5).says.as_deref(),
+            Some("-2.50 m/s, -2.50 m/s")
+        );
+        assert_eq!(beyond.shows(0.5).says.as_deref(), Some("0.500000"));
+        assert_eq!(caption.shows(12.0).says, None);
+        assert_eq!(caption.shows_nothing().says, None);
+        assert_eq!(ammunition.shows_nothing().says.as_deref(), Some(""));
+        assert_eq!(Follows::default().shows(1.0).says.as_deref(), Some("1"));
     }
 
     #[test]

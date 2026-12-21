@@ -1,4 +1,5 @@
 mod hands;
+mod moved;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -17,14 +18,16 @@ use bevy_ecs::{
 use laurus_scene::{DEEPEST, Id, Standing};
 
 pub use self::hands::{Stroke, Taken, Toward};
+use self::moved::Moved;
 use crate::{
     drawn::Drawn,
+    easing::Eased,
     faces::{Faces, Line, Shaped},
     filled::{Fill, Filled, Ring},
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
-        ACROSS, Bar, Button, END, Field, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED,
-        Scrolls, Slider, Tick, Words, shares_of,
+        ACROSS, Bar, Button, END, Field, Followed, Label, MIDDLE, OVER, Panel, Picture, START,
+        STRETCHED, Scrolls, Slider, Tick, Words, shares_of,
     },
     pictures::{Cut, Lacking, PictureId, Pictures, cut, size_in},
     sheet::{Form, Full, Sheet},
@@ -113,7 +116,8 @@ pub struct Interface {
     breaks_off: bool,
     copied: Option<String>,
     unseen: BTreeSet<Id>,
-    followed: BTreeMap<Entity, f32>,
+    followed: BTreeMap<Entity, Followed>,
+    eased: BTreeMap<Entity, Eased>,
     larger: TimesLarger,
 }
 
@@ -161,6 +165,7 @@ struct Laid {
     order: Vec<Ordered>,
     scrolled: BTreeMap<usize, Scrolled>,
     within: Vec<Within>,
+    faded: Vec<f32>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -401,7 +406,7 @@ impl Shown {
 struct Knows<'a> {
     typing: Option<&'a Typing>,
     unseen: &'a BTreeSet<Id>,
-    followed: &'a BTreeMap<Entity, f32>,
+    followed: &'a BTreeMap<Entity, Followed>,
 }
 
 impl Knows<'_> {
@@ -414,17 +419,33 @@ impl Knows<'_> {
         Written::of(field, words, composed)
     }
 
+    fn share(&self, of: Entity) -> Option<f32> {
+        self.followed.get(&of).map(|followed| followed.share)
+    }
+
     fn bar(&self, of: Entity, bar: &Bar) -> Bar {
         Bar {
-            share: self.followed.get(&of).copied().unwrap_or(bar.share),
+            share: self.share(of).unwrap_or(bar.share),
             ..bar.clone()
         }
     }
 
     fn picture(&self, of: Entity, picture: &Picture) -> Picture {
         Picture {
-            share: self.followed.get(&of).copied().unwrap_or(picture.share),
+            share: self.share(of).unwrap_or(picture.share),
             ..picture.clone()
+        }
+    }
+
+    fn words(&self, of: Entity, words: &Words) -> Words {
+        let says = self
+            .followed
+            .get(&of)
+            .and_then(|followed| followed.says.clone());
+
+        Words {
+            says: says.unwrap_or_else(|| words.says.clone()),
+            ..words.clone()
         }
     }
 }
@@ -473,7 +494,9 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
                 };
                 let words = match &does {
                     Does::Type(written) => Some(written.words.clone()),
-                    _ => words.filter(|words| !words.says.is_empty()).cloned(),
+                    _ => words
+                        .map(|words| knows.words(of, words))
+                        .filter(|words| !words.says.is_empty()),
                 };
 
                 let shown = Shown {
@@ -540,14 +563,17 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
     (shown, blocks, tops)
 }
 
+fn in_steps(times: f32) -> f32 {
+    ((times.log2() * SIZES_AN_OCTAVE).round() / SIZES_AN_OCTAVE).exp2()
+}
+
 impl Label {
     fn share_of_its_size(&self, metres_away: f32) -> f32 {
         let Some(from) = self.shrinks_from.filter(|from| metres_away > *from) else {
             return 1.0;
         };
-        let share = (from / metres_away).clamp(self.smallest.max(f32::MIN_POSITIVE), 1.0);
 
-        ((share.log2() * SIZES_AN_OCTAVE).round() / SIZES_AN_OCTAVE).exp2()
+        in_steps((from / metres_away).clamp(self.smallest.max(f32::MIN_POSITIVE), 1.0))
     }
 
     fn metres_to(&self, seen: &Seen) -> f32 {
@@ -723,8 +749,12 @@ impl Interface {
         }
     }
 
-    pub fn follows(&mut self, shares: BTreeMap<Entity, f32>) {
-        self.followed = shares;
+    pub fn follows(&mut self, followed: BTreeMap<Entity, Followed>) {
+        self.followed = followed;
+    }
+
+    pub fn eases(&mut self, eased: BTreeMap<Entity, Eased>) {
+        self.eased = eased;
     }
 
     pub const fn writes_larger(&mut self, times: f32) {
@@ -947,8 +977,18 @@ impl Interface {
         }
 
         let Laying {
-            rects, scrolled, ..
+            mut rects,
+            mut scrolled,
+            ..
         } = laying;
+
+        let faded = Moved {
+            blocks: &blocks,
+            rects: &mut rects,
+            scales: &mut scales,
+            scrolled: &mut scrolled,
+        }
+        .eased(&shown, &order, &self.eased);
 
         self.laid = Laid {
             scales,
@@ -958,11 +998,12 @@ impl Interface {
             shown,
             tops: tops.iter().map(|top| top.stands).collect(),
             order,
+            faded,
         };
         self.buttons = self
             .laid
             .buttons()
-            .filter(|button| !self.laid.is_hidden(button))
+            .filter(|button| !self.laid.is_hidden(button) && self.laid.faded[button.block] > 0.0)
             .collect();
         self.lists = self.laid.lists_without(&self.buttons);
 
@@ -1228,7 +1269,8 @@ impl Pen {
         for Ordered { block, top, closes } in &laid.order {
             let (shown, rect) = (&laid.shown[*block], &laid.rects[*block]);
             let (under, scale) = (&laid.tops[*top], laid.scales[*block]);
-            let ink: Ink<'_> = &|colour, opacity| ink(colour, opacity * under.opacity);
+            let faded = under.opacity * laid.faded[*block];
+            let ink: Ink<'_> = &|colour, opacity| ink(colour, opacity * faded);
 
             into.stands(under.ahead);
             into.is_cut_to(laid.within[*block].cut);
