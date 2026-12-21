@@ -230,3 +230,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   file cache and into memory the graphics card copies from, behind the seam `laurus-asset` reads files through, so nothing above
   knows. To decide: what becomes of the digests and the LZ4 blocks of a pack (`asset.md`), which are checked and undone on the
   processor today, and whether it may write straight into memory shared with Vulkan, since it knows Direct3D 12 alone.
+
+## Sample games
+
+- [L] **A parkour game to play.** A sample of its own, a project in `scenes/`, that is fun to pick up for a few minutes:
+  running, leaping, vaulting, sliding, running along walls and climbing ledges, with what one has gained kept from move to
+  move, and a camera that follows close, smoothly and without ever cutting into a wall or shaking. Movement and camera are
+  robust before they are many: no snag on a seam, no fall through a gap, the same from a tape at any frame rate. The look
+  is not realistic, a coloured and simple world, but every feature of the picture is on (path-traced light, sky, fog,
+  water, upscaling and frame generation), to show that a world not meant to look real looks its best through them too.
+  The walk (`physics.md`) does on foot, in the air, climbing and swimming today; what parkour asks beyond it, and the
+  camera, are found by making the game.
