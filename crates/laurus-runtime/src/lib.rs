@@ -96,7 +96,7 @@ pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::INTER;
 pub use laurus_net::{Key as NetworkKey, PublicKey};
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
-pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
+pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Account, Aspect, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings, Reveal,
     Room, Spent, Timed, Traced, Turns, Validation,

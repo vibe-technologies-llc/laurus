@@ -1,7 +1,10 @@
 use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Key, Picture, Request, Scale, Scroll, Size, Wait, Writing};
+use laurus_platform::{
+    Cursor, Decorations, Edge, Event, Framing, Key, Picture, Request, Scale, Scroll, Size, Steer,
+    Wait, Writing,
+};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
@@ -35,7 +38,10 @@ use wayland_protocols::{
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::Mode,
         },
-        shell::client::{xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase},
+        shell::client::{
+            xdg_toplevel::{ResizeEdge, XdgToplevel},
+            xdg_wm_base::XdgWmBase,
+        },
         toplevel_icon::v1::client::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     },
 };
@@ -71,6 +77,7 @@ const OPAQUE: u32 = u32::MAX;
 pub struct Window {
     queue: EventQueue<State>,
     toplevel: XdgToplevel,
+    seat: WlSeat,
     state: State,
     presentation: Option<WpPresentation>,
     next: Picture,
@@ -163,15 +170,15 @@ impl Window {
             );
         }
 
-        match &decorations {
-            Some(decorations) => decorations
-                .get_toplevel_decoration(&toplevel, &handle, ())
-                .set_mode(Mode::ServerSide),
-            None => missing(
-                ZxdgDecorationManagerV1::interface().name,
-                "the window has no title bar",
+        let framing = Framing {
+            decorations: decorated(
+                request.decorations,
+                decorations.as_ref(),
+                &toplevel,
+                &handle,
             ),
-        }
+            ..Framing::default()
+        };
 
         let viewport = viewporter
             .as_ref()
@@ -203,6 +210,9 @@ impl Window {
             scaling,
             suggested: Suggested::default(),
             fills_the_screen: false,
+            framing,
+            pressed: None,
+            held: Vec::new(),
             extent: request.extent,
             extent_apart_from_the_screen: request.extent,
             scale: Scale::ONE,
@@ -306,6 +316,7 @@ impl Window {
         Ok(Self {
             queue,
             toplevel,
+            seat,
             state,
             presentation,
             next: Picture(0),
@@ -467,6 +478,36 @@ impl laurus_platform::Window for Window {
         self.state.fills_the_screen
     }
 
+    fn framing(&self) -> Framing {
+        Framing {
+            fills_the_screen: self.state.fills_the_screen,
+            ..self.state.framing
+        }
+    }
+
+    fn steer(&mut self, steer: Steer) {
+        match steer {
+            Steer::Minimize => self.toplevel.set_minimized(),
+            Steer::Maximize => self.toplevel.set_maximized(),
+            Steer::Restore => self.toplevel.unset_maximized(),
+
+            Steer::Move => {
+                if let Some(serial) = self.state.pressed {
+                    self.toplevel._move(&self.seat, serial);
+                    self.state.lets_the_buttons_go();
+                }
+            }
+
+            Steer::Resize(edge) => {
+                if let Some(serial) = self.state.pressed {
+                    self.toplevel
+                        .resize(&self.seat, serial, resize_edge_of(edge));
+                    self.state.lets_the_buttons_go();
+                }
+            }
+        }
+    }
+
     fn keep_the_screen_lit(&mut self, lit: bool) {
         self.awake
             .keep(lit, &self.state.surface, &self.queue.handle());
@@ -537,6 +578,46 @@ impl laurus_platform::Window for Window {
         }
 
         self.state.colour.declare_what_was_made(pixels)
+    }
+}
+
+fn decorated(
+    asked: Decorations,
+    manager: Option<&ZxdgDecorationManagerV1>,
+    toplevel: &XdgToplevel,
+    handle: &QueueHandle<State>,
+) -> Decorations {
+    let Some(manager) = manager else {
+        if asked == Decorations::ByTheCompositor {
+            missing(
+                ZxdgDecorationManagerV1::interface().name,
+                "the window has no title bar",
+            );
+        }
+
+        return Decorations::ByTheWindow;
+    };
+
+    manager
+        .get_toplevel_decoration(toplevel, handle, ())
+        .set_mode(match asked {
+            Decorations::ByTheCompositor => Mode::ServerSide,
+            Decorations::ByTheWindow => Mode::ClientSide,
+        });
+
+    asked
+}
+
+const fn resize_edge_of(edge: Edge) -> ResizeEdge {
+    match edge {
+        Edge::Top => ResizeEdge::Top,
+        Edge::Bottom => ResizeEdge::Bottom,
+        Edge::Left => ResizeEdge::Left,
+        Edge::Right => ResizeEdge::Right,
+        Edge::TopLeft => ResizeEdge::TopLeft,
+        Edge::TopRight => ResizeEdge::TopRight,
+        Edge::BottomLeft => ResizeEdge::BottomLeft,
+        Edge::BottomRight => ResizeEdge::BottomRight,
     }
 }
 

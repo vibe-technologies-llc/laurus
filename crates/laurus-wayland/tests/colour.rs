@@ -4,7 +4,7 @@ use std::{
 };
 
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer, Volume};
-use laurus_platform::{Extent, Request, Wait, Window as _};
+use laurus_platform::{Decorations, Extent, Request, Wait, Window as _};
 use laurus_wayland::{Error, Undeclarable, Window};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
@@ -33,6 +33,7 @@ fn request() -> Request {
         fills_the_screen: false,
         is_a_game: false,
         icon: Vec::new(),
+        decorations: Decorations::ByTheCompositor,
     }
 }
 

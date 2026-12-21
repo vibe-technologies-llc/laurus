@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Key, Size, Writing};
+use laurus_platform::{Cursor, Event, Framing, Key, Size, Steer, Writing};
 use laurus_render::{Account, Area, Culled, Gpu, Overlay, Spot, Timed, View};
 use laurus_scene::Id;
 
@@ -26,6 +26,7 @@ pub struct Around<'a> {
     pub account: Option<&'a Account>,
     pub events: &'a [Event],
     pub size: Size,
+    pub framing: Framing,
     pub points_a_pixel: f32,
     pub display: ImageDescription,
     pub passed: Duration,
@@ -48,6 +49,7 @@ pub struct Oversight {
     pub copies: Option<String>,
     pub asks_to_paste: bool,
     pub writes_at: Option<Writing>,
+    pub steers: Option<Steer>,
 }
 
 pub trait Overseer {
@@ -72,6 +74,7 @@ impl Overseer for Nobody {
             copies: None,
             asks_to_paste: false,
             writes_at: None,
+            steers: None,
         })
     }
 

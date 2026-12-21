@@ -9,6 +9,8 @@ mod camera;
 #[cfg(target_os = "linux")]
 mod colour;
 #[cfg(target_os = "linux")]
+mod decorations;
+#[cfg(target_os = "linux")]
 mod dialog;
 #[cfg(target_os = "linux")]
 mod dock;

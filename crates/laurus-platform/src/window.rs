@@ -18,6 +18,79 @@ pub struct Request {
     pub fills_the_screen: bool,
     pub is_a_game: bool,
     pub icon: Vec<Icon>,
+    pub decorations: Decorations,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Decorations {
+    #[default]
+    ByTheCompositor,
+    ByTheWindow,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steer {
+    Move,
+    Resize(Edge),
+    Minimize,
+    Maximize,
+    Restore,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Framing {
+    pub decorations: Decorations,
+    pub is_maximized: bool,
+    pub fills_the_screen: bool,
+    pub is_tiled: bool,
+    pub can_be_minimized: bool,
+    pub can_be_maximized: bool,
+}
+
+impl Default for Framing {
+    fn default() -> Self {
+        Self {
+            decorations: Decorations::default(),
+            is_maximized: false,
+            fills_the_screen: false,
+            is_tiled: false,
+            can_be_minimized: true,
+            can_be_maximized: true,
+        }
+    }
+}
+
+impl Edge {
+    pub const fn cursor(self) -> Cursor {
+        match self {
+            Self::Left | Self::Right => Cursor::ResizeAcross,
+            Self::Top | Self::Bottom => Cursor::ResizeDown,
+            Self::TopLeft | Self::BottomRight => Cursor::ResizeDownRight,
+            Self::TopRight | Self::BottomLeft => Cursor::ResizeDownLeft,
+        }
+    }
+}
+
+impl Framing {
+    pub const fn draws_its_own(self) -> bool {
+        matches!(self.decorations, Decorations::ByTheWindow) && !self.fills_the_screen
+    }
+
+    pub const fn is_resized_by_its_edges(self) -> bool {
+        self.draws_its_own() && !self.is_maximized && !self.is_tiled
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +140,10 @@ pub trait Window {
 
     fn fills_the_screen(&self) -> bool;
 
+    fn framing(&self) -> Framing;
+
+    fn steer(&mut self, steer: Steer);
+
     fn keep_the_screen_lit(&mut self, lit: bool);
 
     fn preferred(&self) -> ImageDescription;
@@ -88,4 +165,46 @@ pub trait Window {
     fn ask_when_the_next_picture_is_seen(&mut self) -> Picture;
 
     fn declare(&mut self, pixels: &ImageDescription) -> Result<(), Self::Error>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Decorations, Framing};
+
+    #[test]
+    fn a_window_is_resized_by_its_edges_only_where_it_draws_them_and_lies_free() {
+        let free = Framing {
+            decorations: Decorations::ByTheWindow,
+            ..Framing::default()
+        };
+
+        assert!(free.draws_its_own() && free.is_resized_by_its_edges());
+        assert!(!Framing::default().draws_its_own());
+        assert!(!Framing::default().is_resized_by_its_edges());
+
+        for held in [
+            Framing {
+                is_maximized: true,
+                ..free
+            },
+            Framing {
+                is_tiled: true,
+                ..free
+            },
+            Framing {
+                fills_the_screen: true,
+                ..free
+            },
+        ] {
+            assert!(!held.is_resized_by_its_edges(), "{held:?}");
+        }
+
+        assert!(
+            !Framing {
+                fills_the_screen: true,
+                ..free
+            }
+            .draws_its_own()
+        );
+    }
 }

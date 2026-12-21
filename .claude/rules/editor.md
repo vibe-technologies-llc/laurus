@@ -186,6 +186,20 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
 - **The application bar holds the application** (menus, Play, the scene's name with a dot while it is not saved), **the
   strip of the view what acts on the view** (tools, axes and marks after its tab, what is displayed and the views at
   its end), and the status line what is going on, the counts, and what a frame costs at its right.
+- **The application bar is the title bar** wherever the window draws its own (`Framing`'s `draws_its_own`), which the
+  editor asks for on every compositor (`decorations.rs`). Its empty part moves the window and a double click on it
+  maximizes or restores it; minimize, maximize or restore, and close stand at its right end, each `WINDOW_CONTROL`
+  wide and the bar's height, square, flat, `RAISED` under the pointer and close `WRONG`, with the icon dark on it. Only
+  what the compositor offers is shown, and close asks to leave as Quit does, so unsaved work is asked about
+  (`the_controls_at_the_end_of_the_bar_minimize_maximize_and_close_the_editor`). Where the compositor insists on
+  drawing the title bar itself the bar is only the application's, and there are never two
+  (`where_the_compositor_draws_the_title_bar_the_editor_draws_none_of_it`).
+- **The window's edges resize it** while it is neither maximized, tiled nor fills the screen
+  (`is_resized_by_its_edges`): a few points along each edge and more at a corner (`edge_at`, tested without a
+  window), where the cursor says which way and egui hears neither the pointer nor the press
+  (`an_edge_resizes_the_window_and_what_lies_under_it_hears_nothing_of_the_press`). A drag begun inside is not taken by
+  an edge it comes to. Move, resize, minimize and maximize are asked of the window through the seam (`Oversight`'s
+  `steers`), never of a backend.
 
 ## The viewport
 
@@ -374,7 +388,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   [--peeks pass.picture] [--picks part.colour] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
   front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first or the
   project's settings open over it, at as many pixels a point as a display would ask for.
-  Every change to how it looks is looked at this way.
+  Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.
 - **A state no flag names is reached as a person reaches it** (`Does`): `--clicks X,Y`, `--holds X,Y`, `--points X,Y`,
   `--presses key` and `--types text` are done in the order they are written, places in pixels of the picture. A click opens
   a menu or a dialog, a hold shows what is pressed or dragged, pointing waits until a hint has come, Tab shows what the keyboard is at.

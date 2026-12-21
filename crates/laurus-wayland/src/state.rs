@@ -1,6 +1,6 @@
 use std::{num::NonZeroU32, time::Instant};
 
-use laurus_platform::{Cursor, Event, Extent, Press, Scale, Scroll, Size};
+use laurus_platform::{Cursor, Decorations, Event, Extent, Framing, Press, Scale, Scroll, Size};
 use rustix::time::ClockId;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
@@ -34,7 +34,7 @@ use wayland_protocols::{
     xdg::{
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
-            zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
+            zxdg_toplevel_decoration_v1::{self, Mode, ZxdgToplevelDecorationV1},
         },
         shell::client::{
             xdg_surface::{self, XdgSurface},
@@ -67,6 +67,16 @@ pub enum Scaling {
 pub struct Suggested {
     pub extent: Option<Extent>,
     pub fills_the_screen: bool,
+    pub is_maximized: bool,
+    pub is_tiled: bool,
+    pub decorations: Option<Decorations>,
+    pub offers: Option<Offers>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offers {
+    pub minimizing: bool,
+    pub maximizing: bool,
 }
 
 pub struct State {
@@ -76,6 +86,9 @@ pub struct State {
     pub scaling: Scaling,
     pub suggested: Suggested,
     pub fills_the_screen: bool,
+    pub framing: Framing,
+    pub pressed: Option<u32>,
+    pub held: Vec<u32>,
     pub extent: Extent,
     pub extent_apart_from_the_screen: Extent,
     pub scale: Scale,
@@ -133,11 +146,40 @@ impl State {
         self.announce();
     }
 
+    pub fn lets_the_buttons_go(&mut self) {
+        for code in self.held.drain(..) {
+            self.events.push(Event::PointerButton {
+                button: button_of(code),
+                press: Press::Released,
+            });
+        }
+    }
+
     fn settle(&mut self) {
         let Suggested {
             extent,
             fills_the_screen,
+            is_maximized,
+            is_tiled,
+            decorations,
+            offers,
         } = self.suggested;
+
+        self.framing.is_maximized = is_maximized;
+        self.framing.is_tiled = is_tiled;
+
+        if let Some(decorations) = decorations {
+            self.framing.decorations = decorations;
+        }
+
+        if let Some(Offers {
+            minimizing,
+            maximizing,
+        }) = offers
+        {
+            self.framing.can_be_minimized = minimizing;
+            self.framing.can_be_maximized = maximizing;
+        }
 
         if !self.fills_the_screen && fills_the_screen {
             self.extent_apart_from_the_screen = self.extent;
@@ -171,13 +213,33 @@ fn side(points: i32) -> Option<NonZeroU32> {
     u32::try_from(points).ok().and_then(NonZeroU32::new)
 }
 
-fn says_it_fills_the_screen(states: &[u8]) -> bool {
-    let fullscreen = u32::from(xdg_toplevel::State::Fullscreen);
-    let (states, _) = states.as_chunks();
+fn words(array: &[u8]) -> impl Iterator<Item = u32> {
+    let (words, _) = array.as_chunks();
 
-    states
-        .iter()
-        .any(|state| u32::from_ne_bytes(*state) == fullscreen)
+    words.iter().map(|word| u32::from_ne_bytes(*word))
+}
+
+fn says(states: &[u8], wanted: &[xdg_toplevel::State]) -> bool {
+    words(states).any(|state| wanted.iter().any(|wanted| u32::from(*wanted) == state))
+}
+
+fn offers_of(capabilities: &[u8]) -> Offers {
+    let offers = |wanted: xdg_toplevel::WmCapabilities| {
+        words(capabilities).any(|capability| capability == u32::from(wanted))
+    };
+
+    Offers {
+        minimizing: offers(xdg_toplevel::WmCapabilities::Minimize),
+        maximizing: offers(xdg_toplevel::WmCapabilities::Maximize),
+    }
+}
+
+const fn decorations_of(mode: Mode) -> Option<Decorations> {
+    match mode {
+        Mode::ServerSide => Some(Decorations::ByTheCompositor),
+        Mode::ClientSide => Some(Decorations::ByTheWindow),
+        _ => None,
+    }
 }
 
 fn press_of(pressed: bool) -> Press {
@@ -246,12 +308,23 @@ impl Dispatch<XdgToplevel, ()> for State {
                 height,
                 states,
             } => {
+                use xdg_toplevel::State::{
+                    Fullscreen, Maximized, TiledBottom, TiledLeft, TiledRight, TiledTop,
+                };
+
                 state.suggested = Suggested {
                     extent: side(width)
                         .zip(side(height))
                         .map(|(width, height)| Extent::new(width, height)),
-                    fills_the_screen: says_it_fills_the_screen(&states),
+                    fills_the_screen: says(&states, &[Fullscreen]),
+                    is_maximized: says(&states, &[Maximized]),
+                    is_tiled: says(&states, &[TiledLeft, TiledRight, TiledTop, TiledBottom]),
+                    ..state.suggested
                 };
+            }
+
+            xdg_toplevel::Event::WmCapabilities { capabilities } => {
+                state.suggested.offers = Some(offers_of(&capabilities));
             }
 
             xdg_toplevel::Event::Close => state.events.push(Event::CloseRequested),
@@ -447,6 +520,7 @@ impl Dispatch<WlPointer, ()> for State {
 
             wl_pointer::Event::Leave { .. } => {
                 state.holding.entered = None;
+                state.lets_the_buttons_go();
                 state.events.push(Event::PointerLeft);
             }
 
@@ -464,10 +538,19 @@ impl Dispatch<WlPointer, ()> for State {
                 serial,
                 ..
             } => {
+                let press = press_of(pressed == ButtonState::Pressed);
+
                 state.clipboard.serial = Some(serial);
+                state.held.retain(|held| *held != button);
+
+                if press == Press::Pressed {
+                    state.pressed = Some(serial);
+                    state.held.push(button);
+                }
+
                 state.events.push(Event::PointerButton {
                     button: button_of(button),
-                    press: press_of(pressed == ButtonState::Pressed),
+                    press,
                 });
             }
 
@@ -511,6 +594,24 @@ impl Dispatch<WlPointer, ()> for State {
     }
 }
 
+impl Dispatch<ZxdgToplevelDecorationV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &ZxdgToplevelDecorationV1,
+        event: zxdg_toplevel_decoration_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zxdg_toplevel_decoration_v1::Event::Configure {
+            mode: WEnum::Value(mode),
+        } = event
+        {
+            state.suggested.decorations = decorations_of(mode);
+        }
+    }
+}
+
 delegate_noop!(State: WlCompositor);
 delegate_noop!(State: WpContentTypeManagerV1);
 delegate_noop!(State: WpContentTypeV1);
@@ -521,5 +622,4 @@ delegate_noop!(State: WpSinglePixelBufferManagerV1);
 delegate_noop!(State: WpCursorShapeManagerV1);
 delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: ZxdgDecorationManagerV1);
-delegate_noop!(State: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(State: ignore WlBuffer);

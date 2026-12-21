@@ -226,8 +226,20 @@ paths:
   `LONGEST_SIDE`, and a `Request` carries one for each size. The compositor is lent them through shared memory and gives them back at
   once. It is said always, as the engine installs no desktop entry. `mark` draws the engine's own in code, and a
   project may name another (`scene.md`).
-- **The compositor draws the title bar** where it offers to (KWin does); where it does not
-  the window has none yet, and says so once.
+- **Who draws the title bar is asked for in the `Request`** (`Decorations`): a game asks the
+  compositor, the editor draws its own. The compositor's answer is what counts, and `framing` says it
+  with whether the window is maximized, tiled or fills the screen and whether it may be minimized
+  or maximized, all as the last configure said
+  (`a_window_is_answered_with_the_decorations_it_asks_for`). Where the decoration protocol is not
+  offered, as on GNOME, the window draws its own, and only one that asked the compositor misses it,
+  having then no title bar
+  (`without_the_protocol_a_window_draws_its_own_and_only_one_that_asked_otherwise_misses_it`).
+- **A window that draws its own is moved, resized and minimized by asking** (`steer`, a `Steer`):
+  a move or a resize from an `Edge` is begun with the number of the last press of a pointer button,
+  which a compositor allows it by, and maximizing is told back through the configure
+  (`a_window_maximized_and_restored_is_told_so_and_sized_by_the_compositor`). From a move or a
+  resize on, the compositor has the pointer and tells the window nothing of the release, so every
+  button held is let go there, as it is when the pointer leaves while one is held.
 - **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`. Its tests hold the order the search needs and that no code or key is placed
   twice.
 - **The keymap is the compositor's, read by `kbvm`** (`typing.rs`), never one of our own making: it is

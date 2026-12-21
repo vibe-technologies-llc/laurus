@@ -751,6 +751,7 @@ impl Session {
             account: self.renderer.account(),
             events: &self.events,
             size: self.renderer.wanted(),
+            framing: self.window.framing(),
             points_a_pixel: 1.0 / self.window.scale().factor() as f32,
             display: *self.renderer.pixels(),
             passed,
@@ -771,6 +772,11 @@ impl Session {
         })?;
 
         self.window.point_with(overseen.cursor);
+
+        if let Some(steer) = overseen.steers {
+            self.window.steer(steer);
+        }
+
         self.renderer.accounts(overseen.asks_for_an_account);
         self.renderer.peeks_at(overseen.peeks_at);
 

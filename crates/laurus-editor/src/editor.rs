@@ -9,7 +9,7 @@ use egui::{
 };
 use egui_tiles::Tile;
 use glam::DVec3;
-use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size};
+use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
@@ -22,6 +22,7 @@ use crate::{
     asked::Stands,
     bench::{Ask, Bench, Offered},
     bringing::{Copying, Dropped},
+    decorations,
     dialog::{Answer, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
     document::Document,
@@ -80,6 +81,7 @@ pub struct Editor {
     seconds_a_frame: f32,
     brings_up: Option<Pane>,
     after_saving: Option<Ask>,
+    steers: Option<Steer>,
 }
 
 impl Passed {
@@ -157,6 +159,7 @@ impl Editor {
             seconds_a_frame: 0.0,
             brings_up: None,
             after_saving: None,
+            steers: None,
         }
     }
 
@@ -871,6 +874,7 @@ impl Editor {
             ..
         } = self;
         let mut answer = None;
+        let mut steers = None;
 
         panels.viewport.is_shown = false;
         panels.graph.is_shown = false;
@@ -890,7 +894,7 @@ impl Editor {
                 shortcuts(ui, bench, types);
             }
 
-            menu(ui, bench);
+            steers = menu(ui, bench, around.framing);
             bench.lets_go_of_what_is_gone();
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
 
@@ -935,6 +939,8 @@ impl Editor {
         if let Some(answer) = answer {
             self.answered(answer);
         }
+
+        self.steers = self.face.take_the_steer().or(steers);
 
         Ok(cursor)
     }
@@ -1118,6 +1124,7 @@ impl Overseer for Editor {
             copies: self.face.take_what_was_copied(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
             writes_at: self.face.writes_at(),
+            steers: self.steers.take(),
         })
     }
 
@@ -1236,14 +1243,28 @@ fn bar() -> Frame {
         .inner_margin(Margin::symmetric(look::PAD as i8, 0))
 }
 
-fn menu(ui: &mut Ui, bench: &mut Bench) {
+fn menu(ui: &mut Ui, bench: &mut Bench, framing: Framing) -> Option<Steer> {
     const PLAY: egui::Vec2 = vec2(72.0, look::SECTION);
+
+    let draws_its_own = framing.draws_its_own();
+    let mut steers = None;
 
     let shown = Panel::top("menu")
         .exact_size(look::BAR)
         .frame(bar())
         .show(ui, |ui| {
             let whole = ui.max_rect();
+            let bar = whole.expand2(vec2(look::PAD, 0.0));
+
+            let named_up_to = if draws_its_own {
+                bar.right() - decorations::width_of_the_controls(framing) - look::SPACE
+            } else {
+                whole.right()
+            };
+
+            if draws_its_own {
+                steers = decorations::moved_by(ui, bar, framing);
+            }
 
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = look::TIGHT;
@@ -1257,7 +1278,9 @@ fn menu(ui: &mut Ui, bench: &mut Bench) {
                 let least = ui.cursor().left() + look::SPACE + PLAY.x * 0.5;
                 let middle = pos2(whole.center().x.max(least), whole.center().y);
                 let play = Rect::from_center_size(middle, PLAY);
-                let free = whole.with_min_x(play.right() + look::SPACE);
+                let free = whole
+                    .with_min_x(play.right() + look::SPACE)
+                    .with_max_x(named_up_to);
 
                 play_button(ui, bench, play);
                 ui.scope_builder(
@@ -1267,9 +1290,16 @@ fn menu(ui: &mut Ui, bench: &mut Bench) {
                     |ui| scene_name(ui, bench),
                 );
             });
+
+            if draws_its_own {
+                steers =
+                    decorations::controls(ui, bar.right_top(), framing, &mut bench.asks).or(steers);
+            }
         });
 
     look::rule_under(ui, shown.response.rect);
+
+    steers
 }
 
 fn scene_name(ui: &mut Ui, bench: &Bench) {

@@ -16,5 +16,5 @@ pub use crate::{
         Wire, WiredPad, Wiring, Wirings,
     },
     pad_state::PadState,
-    window::{Cursor, Request, Wait, Window, Writing},
+    window::{Cursor, Decorations, Edge, Framing, Request, Steer, Wait, Window, Writing},
 };

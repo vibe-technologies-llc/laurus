@@ -61,6 +61,7 @@ pub const ROW: f32 = 20.0;
 pub const SECTION: f32 = 24.0;
 pub const TAB: f32 = 28.0;
 pub const BAR: f32 = 32.0;
+pub const WINDOW_CONTROL: f32 = 40.0;
 pub const STATUS: f32 = 24.0;
 pub const MENU: f32 = 320.0;
 pub const DIALOG: f32 = 400.0;

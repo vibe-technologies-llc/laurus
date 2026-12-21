@@ -1,7 +1,7 @@
 use std::{num::NonZeroU32, path::Path};
 
 use laurus_input::{Context, Reads};
-use laurus_platform::{Extent, Key, Request};
+use laurus_platform::{Decorations, Extent, Key, Request};
 
 use crate::{icon::icon_of, preferences::Preferences, project::Opened, stage::Folders};
 
@@ -53,6 +53,7 @@ pub fn window_for(scene: Option<&Path>, folders: &Folders) -> Request {
         fills_the_screen,
         is_a_game: true,
         icon,
+        decorations: Decorations::ByTheCompositor,
     }
 }
 

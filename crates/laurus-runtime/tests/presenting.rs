@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Size, Wait, Window as _};
+use laurus_platform::{Cursor, Decorations, Event, Size, Wait, Window as _};
 use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, Spot, View};
 use laurus_runtime::{
     Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Request, Session, Stage,
@@ -39,6 +39,7 @@ pub fn request() -> Request {
         fills_the_screen: false,
         is_a_game: false,
         icon: Vec::new(),
+        decorations: Decorations::ByTheCompositor,
     }
 }
 
@@ -766,6 +767,7 @@ impl Overseer for Editing {
             copies: None,
             asks_to_paste: false,
             writes_at: None,
+            steers: None,
         })
     }
 

@@ -11,7 +11,8 @@ use laurus_asset::Plain;
 use laurus_color::ImageDescription;
 use laurus_input::Reads;
 use laurus_platform::{
-    Button, Cursor, Event, Key, Modifiers, PadId, PadModel, Position, Press, Size, Wire, WiredPad,
+    Button, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId, PadModel, Position, Press,
+    Size, Wire, WiredPad,
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
@@ -24,6 +25,7 @@ use laurus_runtime::{
 use laurus_scene::{Id, Lamp, Place, Value};
 
 mod colours;
+mod decorations;
 mod dropped;
 mod looks;
 mod panels;
@@ -112,6 +114,7 @@ struct Driven {
     account: Option<Account>,
     passes: Duration,
     display: ImageDescription,
+    framing: Framing,
 }
 
 impl Driven {
@@ -157,6 +160,10 @@ impl Driven {
             account: None,
             passes: FRAME,
             display: ImageDescription::UNDESCRIBED,
+            framing: Framing {
+                decorations: Decorations::ByTheWindow,
+                ..Framing::default()
+            },
         };
 
         for _ in 0..3 {
@@ -190,6 +197,7 @@ impl Driven {
                 account: self.account.as_ref(),
                 events,
                 size,
+                framing: self.framing,
                 points_a_pixel: 1.0 / scale,
                 display: self.display,
                 passed: self.passes,

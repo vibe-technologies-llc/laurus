@@ -11,11 +11,14 @@ use egui::{
     output::IMEOutput,
     vec2,
 };
-use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Position, Press, Size, Writing};
+use laurus_platform::{
+    Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, Writing,
+};
 use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Standing};
 use laurus_runtime::Around;
 
 use crate::{
+    decorations::edge_at,
     error::{Error, Result},
     look,
 };
@@ -139,6 +142,9 @@ pub struct Face {
     context: Context,
     modifiers: egui::Modifiers,
     pointer: Pos2,
+    held: Vec<Button>,
+    on_an_edge: Option<Edge>,
+    steers: Option<Steer>,
     copied: Option<String>,
     pub asks_to_paste: bool,
     writes_at: Option<Writing>,
@@ -280,6 +286,9 @@ impl Default for Face {
             context,
             modifiers: egui::Modifiers::NONE,
             pointer: Pos2::ZERO,
+            held: Vec::new(),
+            on_an_edge: None,
+            steers: None,
             copied: None,
             asks_to_paste: false,
             writes_at: None,
@@ -314,6 +323,10 @@ impl Face {
 
     pub const fn writes_at(&self) -> Option<Writing> {
         self.writes_at
+    }
+
+    pub const fn take_the_steer(&mut self) -> Option<Steer> {
+        self.steers.take()
     }
 
     pub fn drawn(
@@ -398,12 +411,21 @@ impl Face {
             around.size,
         );
 
-        Ok(cursor_of(output.platform_output.cursor_icon))
+        Ok(self.on_an_edge.map_or_else(
+            || cursor_of(output.platform_output.cursor_icon),
+            Edge::cursor,
+        ))
     }
 
     fn input(&mut self, around: &Around<'_>, hears_keys: bool) -> RawInput {
         let points = around.points_a_pixel;
+        let window = vec2(around.size.width as f32, around.size.height as f32) * points;
+        let resizes = around.framing.is_resized_by_its_edges();
         let mut events = Vec::with_capacity(around.events.len());
+
+        if !resizes {
+            self.on_an_edge = None;
+        }
 
         if let Some(text) = &around.pasted {
             events.push(Heard::Paste(text.clone()));
@@ -423,16 +445,41 @@ impl Face {
 
                 Event::PointerEntered { at } | Event::PointerMoved { to: at } => {
                     self.pointer = Pos2::new(at.x as f32 * points, at.y as f32 * points);
-                    events.push(Heard::PointerMoved(self.pointer));
+                    self.on_an_edge = (resizes && self.held.is_empty())
+                        .then(|| edge_at(window, self.pointer))
+                        .flatten();
+
+                    events.push(match self.on_an_edge {
+                        Some(_) => Heard::PointerGone,
+                        None => Heard::PointerMoved(self.pointer),
+                    });
                 }
 
-                Event::PointerLeft => events.push(Heard::PointerGone),
+                Event::PointerLeft => {
+                    self.on_an_edge = None;
+                    events.push(Heard::PointerGone);
+                }
+
+                Event::PointerButton {
+                    button,
+                    press: Press::Pressed,
+                } if self.on_an_edge.is_some() => {
+                    if let (Button::Left, Some(edge)) = (button, self.on_an_edge) {
+                        self.steers = Some(Steer::Resize(edge));
+                    }
+                }
 
                 Event::PointerPushed { by } => {
                     events.push(Heard::MouseMoved(vec2(by.x as f32, by.y as f32)));
                 }
 
                 Event::PointerButton { button, press } => {
+                    self.held.retain(|held| *held != button);
+
+                    if press == Press::Pressed {
+                        self.held.push(button);
+                    }
+
                     if let Some(button) = button_of(button) {
                         events.push(Heard::PointerButton {
                             pos: self.pointer,
@@ -501,10 +548,7 @@ impl Face {
         }
 
         RawInput {
-            screen_rect: Some(Rect::from_min_size(
-                Pos2::ZERO,
-                vec2(around.size.width as f32, around.size.height as f32) * points,
-            )),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, window)),
             max_texture_side: Some(MOST_ACROSS_A_SHEET),
             time: Some(self.seconds),
             predicted_dt: around.passed.as_secs_f32().max(1.0 / 1000.0),
@@ -649,7 +693,7 @@ mod tests {
 
     use egui::{Rect, pos2};
     use laurus_color::ImageDescription;
-    use laurus_platform::{Event, Key, Size, Writing};
+    use laurus_platform::{Event, Framing, Key, Size, Writing};
     use laurus_runtime::{Around, Gpu, Validation, without_a_window};
 
     use super::{Face, key_of, key_of_a_rect, letters_of, pixels_of, told_apart_as};
@@ -670,6 +714,7 @@ mod tests {
                 width: 600,
                 height: 400,
             },
+            framing: Framing::default(),
             points_a_pixel: 0.5,
             display: ImageDescription::UNDESCRIBED,
             passed: Duration::from_millis(16),

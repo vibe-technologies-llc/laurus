@@ -59,6 +59,10 @@ icons! {
     Unpaint,
     Open,
     Closed,
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,6 +370,13 @@ impl Icon {
             ],
             Self::Open => &[Line(&[[-6, -2], [0, 4], [6, -2]])],
             Self::Closed => &[Line(&[[-2, -6], [4, 0], [-2, 6]])],
+            Self::Minimize => &[Line(&[[-6, 0], [6, 0]])],
+            Self::Maximize => &[Frame([-6, -6], [6, 6], 0)],
+            Self::Restore => &[
+                Frame([-6, -2], [2, 6], 0),
+                Line(&[[-2, -2], [-2, -6], [6, -6], [6, 2], [2, 2]]),
+            ],
+            Self::Close => &[Line(&[[-6, -6], [6, 6]]), Line(&[[-6, 6], [6, -6]])],
         }
     }
 }

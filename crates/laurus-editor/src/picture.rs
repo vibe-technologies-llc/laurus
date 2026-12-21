@@ -1,7 +1,7 @@
 use std::{path::Path, time::Duration};
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Button, Event, Position, Press, Size};
+use laurus_platform::{Button, Decorations, Event, Framing, Position, Press, Size};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
@@ -153,6 +153,10 @@ pub fn taken(
                 account: spent.account.as_ref(),
                 events: heard,
                 size,
+                framing: Framing {
+                    decorations: Decorations::ByTheWindow,
+                    ..Framing::default()
+                },
                 points_a_pixel: 1.0 / scale,
                 display: ImageDescription::UNDESCRIBED,
                 passed: FRAME,

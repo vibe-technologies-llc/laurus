@@ -4,7 +4,8 @@ use std::{
 };
 
 use laurus_runtime::{
-    Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step, Validation, mark,
+    Decorations, Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step,
+    Validation, mark,
 };
 
 use crate::{
@@ -31,6 +32,7 @@ fn request() -> Request {
         fills_the_screen: false,
         is_a_game: false,
         icon: mark(),
+        decorations: Decorations::ByTheWindow,
     }
 }
 
@@ -82,14 +84,17 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use laurus_runtime::Decorations;
+
     use super::request;
 
     #[test]
-    fn the_editor_is_no_game_and_may_be_made_smaller_than_it_opens() {
+    fn the_editor_is_no_game_draws_its_own_title_bar_and_may_be_made_smaller_than_it_opens() {
         let request = request();
         let least = request.least.expect("a least size");
 
         assert!(!request.is_a_game && !request.icon.is_empty());
+        assert_eq!(request.decorations, Decorations::ByTheWindow);
         assert!(least.width < request.extent.width && least.height < request.extent.height);
     }
 }

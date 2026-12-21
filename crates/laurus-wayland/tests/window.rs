@@ -5,7 +5,7 @@ use std::{
 };
 
 use laurus_platform::{
-    Event, Extent, Key, Position, Request, Scale, Size, Wait, Window as _, Writing,
+    Decorations, Event, Extent, Key, Position, Request, Scale, Size, Wait, Window as _, Writing,
 };
 use laurus_wayland::{Error, Window};
 
@@ -26,6 +26,7 @@ pub fn request(width: u32, height: u32) -> Request {
         fills_the_screen: false,
         is_a_game: false,
         icon: Vec::new(),
+        decorations: Decorations::ByTheCompositor,
     }
 }
 

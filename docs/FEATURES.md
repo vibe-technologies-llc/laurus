@@ -228,8 +228,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   takes explicit primaries and luminances, as KWin does. One that takes named primaries
   alone, or no luminances, could still be told of sRGB, Display P3 and BT.2020 pixels by
   name and of PQ by its own defaults; none is on the development machine to test against.
-- [M] **Our own decorations** where the compositor offers none, as on GNOME: until then a
-  window there has no title bar.
+- [M] **Our own decorations for a game's window** where the compositor offers none, as on
+  GNOME: a game asks the compositor for them, and there it has no title bar. The editor
+  already draws its own in its application bar.
 - [S] **More than one window, and more than one seat.** A window is its own connection today
   and listens to the first seat alone.
 - [L · blocked: a Windows machine] **Windows.** A window and events backend, a sound backend,
