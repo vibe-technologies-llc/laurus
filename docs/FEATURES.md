@@ -27,17 +27,15 @@ and holds what comes next.
 - [M] **FSR 4, further** (`upscaling.md`). Left: carrying AMD's libraries with an exported game, which their
   licence allows with its notice beside them; telling the upscaler where a reflection or glass moves apart from
   its surface, by a mask; and thin wires, which neither upscaler holds together at half of each side.
-- [M] **NVIDIA's DLSS and DLAA** (`upscaling.md`), a third `Brand` taken in, pinned and loaded as XeSS is, whose DLAA
-  takes the first place of the default order on NVIDIA's cards, where the order now goes to FSR. The game's Graphics and
-  the editor's Settings say what runs in full: DLAA or DLSS, the model by its letter and kind (J, K, L or M) and the
-  library's version, and FSR's and XeSS's versions beside them, which `upscaled_by` knows and the menus drop today. A
-  model is always asked for by name and never as NGX's default, which an update over the air may change, so the one
-  shown is the one asked for; what the driver may put in its place is told where it can be known. It can be written and
-  tested up to the card here, and tried on none.
+- [S · blocked: an NVIDIA card] **NVIDIA's DLSS and DLAA, tried** (`upscaling.md`, *What has not been tried*). They are
+  built and tested up to the card. Left: running the slats and the walk on one, which tell whether the signs, the depth
+  and the pre-exposure are right; its cost and its distance from the reference beside FSR's; whether validation is silent
+  about it; and whether its version is told. A game exported with its library owes NVIDIA's marks, credits and notices,
+  which exporting does not check.
 - [M · blocked: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, a second
   `Denoiser` behind the seam our `Filters` sit behind (`render.md`, *Behind a seam*), already first in the order on
-  NVIDIA's cards and refused there as not taken in. Left: its library taken in, which is DLSS's and has a Vulkan path,
-  so it follows the entry above; a pass handing it the guides its way (specular albedo from `specularShareOf`, normals
+  NVIDIA's cards and refused there as not taken in. Left: its library taken in and run through NGX as DLSS's is
+  (`upscaling.md`); a pass handing it the guides its way (specular albedo from `specularShareOf`, normals
   and roughness, linear depth, the distance of mirrored paths on every pixel) and the noisy light composed; the
   upscaler set aside while it runs and its menus saying so; and a card to try it on.
 - [M · blocked: an NVIDIA card] **NVIDIA's frame generation** (DLSS FG): a frame between each two on NVIDIA's cards, as
