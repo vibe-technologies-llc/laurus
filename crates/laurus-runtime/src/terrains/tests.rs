@@ -10,6 +10,8 @@ use laurus_scene::{Ground as Cover, Standing, Terrain};
 use super::{Sight, State, Terrains};
 use crate::{roots::Roots, watch::Watcher};
 
+const GPU: &str = "LAURUS_GPU";
+const SKIPPED: &str = "skip";
 const ACROSS: f32 = 1024.0;
 const FRAME: Duration = Duration::from_millis(16);
 const MOST_FRAMES: usize = 2000;
@@ -32,7 +34,11 @@ struct Land {
 }
 
 impl Land {
-    fn new(named: &str) -> Self {
+    fn new(named: &str) -> Option<Self> {
+        if env::var(GPU).as_deref() == Ok(SKIPPED) {
+            return None;
+        }
+
         let folder = env::temp_dir().join(format!("laurus-terrains-{named}-{}", process::id()));
         let heights = Heights::made(513, 513, |x, z| {
             0.4 + 0.1 * (x as f32 * 0.05).sin() + 0.1 * (z as f32 * 0.07).cos()
@@ -86,7 +92,7 @@ impl Land {
 
         land.terrains
             .follow_until_all_is_here(&mut land.entities, &mut land.world, &SIGHT);
-        land
+        Some(land)
     }
 
     fn state(&self) -> &State {
@@ -153,7 +159,9 @@ impl Drop for Land {
 
 #[test]
 fn a_ground_shaped_stroke_by_stroke_never_has_a_hole_and_is_the_one_made_whole() {
-    let mut land = Land::new("shaped");
+    let Some(mut land) = Land::new("shaped") else {
+        return;
+    };
 
     let before = Arc::clone(land.ground().heights());
 
@@ -189,7 +197,9 @@ fn a_ground_shaped_stroke_by_stroke_never_has_a_hole_and_is_the_one_made_whole()
 
 #[test]
 fn a_sheet_that_is_begun_in_the_middle_of_it_all_dresses_the_ground_it_lies_on() {
-    let mut land = Land::new("painted");
+    let Some(mut land) = Land::new("painted") else {
+        return;
+    };
 
     let sheet = Arc::new(land.ground().heights().filled_like(1.0));
 
