@@ -135,9 +135,23 @@ narrower. It is what the compositor's preference is read into and what laurus de
   laurus does not encode (HLG, BT.1886, a power other than 2.2) gives way to gamma 2.2 and
   then to the piecewise sRGB curve, a target is kept only where one can be declared, and a
   description that is unsound is not followed at all (`Told`). When it changes the window
-  says `PreferredDescriptionChanged` and the next frame follows. Extended linear is answered
-  with gamma 2.2 over the same primaries and luminances until a floating-point swapchain
-  lands, since ten bits hold nothing past one.
+  says `PreferredDescriptionChanged` and the next frame follows.
+- **Extended linear is presented in half floats** where the device offers them in the
+  pass-through colour space, declared as extended linear and carrying values past one; where it
+  does not, it is answered with gamma 2.2 over the same primaries and luminances, since ten bits
+  hold nothing past one (`encoding_for`, `Passing`). The swapchain is made again in half floats
+  before the first frame encoded so, and in ten bits again once the encoding leaves linear
+  (`carried`, `Carries`), so the description and the pixels change in the same commit
+  (`linear_light_is_encoded_as_it_stands_where_values_past_one_are_carried`,
+  `half_floats_passed_through_are_taken_where_values_past_one_are_carried`,
+  `extended_linear_told_is_declared_back_as_extended_linear_with_its_peak_past_one`).
+- **PQ stays in ten bits.** A step of ten bits of PQ parts light by under one percent from a
+  hundred nits up, near what an eye can tell, and by more toward black
+  (`a_step_of_ten_bits_of_pq_parts_light_by_under_one_percent_above_a_hundred_nits`). Half floats
+  would halve that above ten nits and do far better below, but the link to an HDR display
+  mostly carries PQ in ten bits, so a compositor quantises it there again; and a ten-bit PQ
+  buffer can go to the screen as it is, where half floats double what is written and read each
+  frame. What is left near black is a matter of dithering, not of a wider format.
 - **Nothing is sent that the compositor would answer with a protocol error**, because that
   ends the connection and the window with it: a description is checked and put into the
   protocol's own units first (`Wire`), and what cannot go is `Undeclarable`, by reason. What
@@ -216,13 +230,21 @@ developed first (`developed.slang`); the test pattern is encoded as it stands (`
   peak.** So headroom is the peak over reference white, and where the display is dimmer than
   reference white, white lands on its peak
   (`a_reference_white_brighter_than_the_display_lands_on_its_peak`).
+- **Extended linear counts one at the description's maximum luminance and goes on past it** to
+  the peak of its target, as the protocol's normalised values and KWin's linear curve both have
+  it: a description of 80 nits with a target of 800 has reference white at one and its peak at
+  ten (`extended_linear_counts_one_at_its_maximum_and_goes_on_past_it_to_the_peak`). The signal
+  is held to what a half float holds (`extended_linear_is_held_to_what_a_half_float_holds`), and
+  `signalled` writes a value that is not a number as nothing.
 - **The pattern's colour outside the display's gamut is held at its edge a channel at a time**,
   since it shows what the display can do and not what a picture should look like.
 - **The test pattern is the proof.** A neutral grey scale, a ramp that goes on past reference
   white with a mark where it passes it, and the primaries of BT.709, Display P3 and BT.2020
   at full strength. `the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_display`
-  draws it through a graph on the GPU for five kinds of display and holds every pixel to what
+  draws it through a graph on the GPU for six kinds of display and holds every pixel to what
   `laurus-color` computes in double precision; `a_picture_encoded_for_another_display_is_told_apart`
-  shows the comparison can fail. A power curve is steep at black, so a value that should be
+  shows the comparison can fail.
+  `extended_linear_is_written_into_half_floats_past_one_as_the_colour_arithmetic_predicts`
+  draws it into half floats, as a swapchain of them is, and reads its ramp back up to ten. A power curve is steep at black, so a value that should be
   nothing and is a rounding error away from it is the largest difference there is.
 

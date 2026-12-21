@@ -1,18 +1,23 @@
 use laurus_color::{ImageDescription, Transfer};
+use laurus_vk::Carries;
 
 use crate::display::display_for;
 
-pub fn encoding_for(preferred: &ImageDescription, passed_through: bool) -> ImageDescription {
-    if !passed_through {
-        return ImageDescription::UNDESCRIBED;
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Passing {
+    Described,
+    Through,
+    ThroughPastOne,
+}
 
-    let encoded = match preferred.transfer {
-        Transfer::Linear => ImageDescription {
+pub fn encoding_for(preferred: &ImageDescription, passing: Passing) -> ImageDescription {
+    let encoded = match (passing, preferred.transfer) {
+        (Passing::Described, _) => return ImageDescription::UNDESCRIBED,
+        (Passing::Through, Transfer::Linear) => ImageDescription {
             transfer: Transfer::Gamma22,
             ..*preferred
         },
-        Transfer::Srgb | Transfer::Gamma22 | Transfer::Pq => *preferred,
+        (Passing::Through | Passing::ThroughPastOne, _) => *preferred,
     };
 
     if display_for(&encoded).is_some() {
@@ -22,11 +27,19 @@ pub fn encoding_for(preferred: &ImageDescription, passed_through: bool) -> Image
     }
 }
 
+pub fn carried(pixels: &ImageDescription) -> Carries {
+    match pixels.transfer {
+        Transfer::Linear => Carries::PastOne,
+        Transfer::Srgb | Transfer::Gamma22 | Transfer::Pq => Carries::UpToOne,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
+    use laurus_vk::Carries;
 
-    use super::encoding_for;
+    use super::{Passing, carried, encoding_for};
 
     fn preferring(transfer: Transfer) -> ImageDescription {
         ImageDescription {
@@ -43,27 +56,49 @@ mod tests {
 
     #[test]
     fn what_the_compositor_prefers_is_encoded_as_it_stands() {
-        for transfer in [Transfer::Gamma22, Transfer::Srgb, Transfer::Pq] {
-            assert_eq!(
-                encoding_for(&preferring(transfer), true),
-                preferring(transfer)
-            );
+        for passing in [Passing::Through, Passing::ThroughPastOne] {
+            for transfer in [Transfer::Gamma22, Transfer::Srgb, Transfer::Pq] {
+                assert_eq!(
+                    encoding_for(&preferring(transfer), passing),
+                    preferring(transfer)
+                );
+            }
         }
     }
 
     #[test]
+    fn linear_light_is_encoded_as_it_stands_where_values_past_one_are_carried() {
+        let encoded = encoding_for(&preferring(Transfer::Linear), Passing::ThroughPastOne);
+
+        assert_eq!(encoded, preferring(Transfer::Linear));
+        assert_eq!(carried(&encoded), Carries::PastOne);
+    }
+
+    #[test]
     fn linear_light_is_not_put_into_a_format_that_holds_no_more_than_one() {
-        let encoded = encoding_for(&preferring(Transfer::Linear), true);
+        let encoded = encoding_for(&preferring(Transfer::Linear), Passing::Through);
 
         assert_eq!(encoded, preferring(Transfer::Gamma22));
+        assert_eq!(carried(&encoded), Carries::UpToOne);
+    }
+
+    #[test]
+    fn only_linear_light_asks_for_values_past_one() {
+        for transfer in [Transfer::Gamma22, Transfer::Srgb, Transfer::Pq] {
+            assert_eq!(carried(&preferring(transfer)), Carries::UpToOne);
+        }
+
+        assert_eq!(carried(&ImageDescription::UNDESCRIBED), Carries::UpToOne);
     }
 
     #[test]
     fn pixels_the_driver_describes_are_what_an_undescribed_surface_is_taken_for() {
-        assert_eq!(
-            encoding_for(&preferring(Transfer::Pq), false),
-            ImageDescription::UNDESCRIBED
-        );
+        for transfer in [Transfer::Pq, Transfer::Linear] {
+            assert_eq!(
+                encoding_for(&preferring(transfer), Passing::Described),
+                ImageDescription::UNDESCRIBED
+            );
+        }
     }
 
     #[test]
@@ -76,6 +111,8 @@ mod tests {
             ..preferring(Transfer::Pq)
         };
 
-        assert_eq!(encoding_for(&flat, true), ImageDescription::UNDESCRIBED);
+        for passing in [Passing::Through, Passing::ThroughPastOne] {
+            assert_eq!(encoding_for(&flat, passing), ImageDescription::UNDESCRIBED);
+        }
     }
 }

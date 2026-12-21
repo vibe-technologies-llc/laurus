@@ -499,10 +499,13 @@ world it must eventually hold, not for the test scene in front of it.
   (`preferred`): the pass-through colour space before the sRGB one and no other, since the
   window describes the pixels and the driver must not (`color.md`); ten bits before eight;
   never a format the hardware would encode itself, since the display mapping does the
-  encoding.
+  encoding. Half floats passed through are taken only where values past one are to be carried
+  (`Carries::PastOne`), which extended linear alone asks for, and ten bits otherwise.
 - **The renderer encodes for one description at a time** (`pixels`), which the session
   declares to the window before the frame that uses it (`follow_the_display`); `encoding_for`
-  is what it would encode given what the compositor prefers.
+  is what it would encode given what the compositor prefers and what the swapchain could carry
+  (`could_carry_past_one`). An encoding that needs another format marks the swapchain stale, so
+  it is made again before that frame is drawn and its pipelines follow its `Canvas`.
 - **The swapchain is the size of the window in pixels** where the surface leaves the size to
   it, as Wayland does (`extent_for`); one image more than the surface's least and never fewer
   than three, within its most (`image_count`).

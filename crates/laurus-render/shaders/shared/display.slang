@@ -84,7 +84,8 @@ public float3 developed(float3 exposed, Display display)
 public float3 signalled(float3 target, Display display)
 {
     float3 signal = target * display.signalOfReferenceWhite;
-    float3 shown = clamp(signal, 0.0, display.signalOfPeak);
+    float3 counted = select(isnan(signal), float3(0.0, 0.0, 0.0), signal);
+    float3 shown = clamp(counted, 0.0, display.signalOfPeak);
 
     return float3(
         curved(shown.r, display.transfer),

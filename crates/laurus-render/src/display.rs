@@ -2,6 +2,15 @@ use laurus_color::{ImageDescription, Primaries, Transfer};
 
 use crate::shaders::Display;
 
+const LARGEST_HALF_FLOAT: f64 = 65_504.0;
+
+fn largest_signal(transfer: Transfer) -> f64 {
+    match transfer {
+        Transfer::Linear => LARGEST_HALF_FLOAT,
+        Transfer::Srgb | Transfer::Gamma22 | Transfer::Pq => 1.0,
+    }
+}
+
 pub fn display_for(pixels: &ImageDescription) -> Option<Display> {
     display_seen_under(pixels, None)
 }
@@ -17,7 +26,9 @@ pub fn display_seen_under(pixels: &ImageDescription, white: Option<f32>) -> Opti
         Transfer::Linear | Transfer::Srgb | Transfer::Gamma22 => pixels.luminances.maximum,
     };
 
-    let peak = pixels.peak().min(nits_of_one);
+    let peak = pixels
+        .peak()
+        .min(nits_of_one * largest_signal(pixels.transfer));
     let reference = pixels.luminances.reference.min(peak);
     let [first, second, third] = from_working.rows;
 
@@ -97,6 +108,54 @@ mod tests {
         assert!(close(display.signal_of_peak, 0.075));
         assert!(close(display.headroom, 3.0));
         assert_eq!(display.transfer, Transfer::Pq.in_a_shader());
+    }
+
+    #[test]
+    fn extended_linear_counts_one_at_its_maximum_and_goes_on_past_it_to_the_peak() {
+        let scrgb = ImageDescription {
+            primaries: Primaries::BT709,
+            transfer: Transfer::Linear,
+            luminances: Luminances {
+                minimum: 0.0,
+                maximum: 80.0,
+                reference: 80.0,
+            },
+            target: Some(Volume {
+                primaries: Primaries::DISPLAY_P3,
+                minimum: 0.01,
+                maximum: 800.0,
+            }),
+        };
+
+        let display = display_for(&scrgb).expect("a display");
+
+        assert!(close(display.signal_of_reference_white, 1.0));
+        assert!(close(display.signal_of_peak, 10.0));
+        assert!(close(display.headroom, 10.0));
+        assert_eq!(display.transfer, Transfer::Linear.in_a_shader());
+    }
+
+    #[test]
+    fn extended_linear_is_held_to_what_a_half_float_holds() {
+        let far_past_one = ImageDescription {
+            transfer: Transfer::Linear,
+            luminances: Luminances {
+                minimum: 0.0001,
+                maximum: 1.0,
+                reference: 1.0,
+            },
+            target: Some(Volume {
+                primaries: Primaries::BT2020,
+                minimum: 0.0001,
+                maximum: 1_000_000.0,
+            }),
+            ..hdr(Transfer::Linear)
+        };
+
+        let display = display_for(&far_past_one).expect("a display");
+
+        assert!(close(display.signal_of_peak, 65_504.0));
+        assert!(close(display.headroom, 65_504.0));
     }
 
     #[test]

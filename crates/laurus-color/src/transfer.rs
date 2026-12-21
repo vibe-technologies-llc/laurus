@@ -156,6 +156,23 @@ mod tests {
     }
 
     #[test]
+    fn a_step_of_ten_bits_of_pq_parts_light_by_under_one_percent_above_a_hundred_nits() {
+        let step_of_ten_bits = 1.0 / 1023.0;
+        let parted_at = |nits: f64| {
+            let code = Transfer::Pq.encoded(nits / Transfer::PQ_PEAK_NITS);
+
+            Transfer::Pq.decoded(code + step_of_ten_bits) / Transfer::Pq.decoded(code) - 1.0
+        };
+
+        for nits in [100.0, 203.0, 1000.0, 4000.0] {
+            assert!((0.008..0.01).contains(&parted_at(nits)), "{nits}");
+        }
+
+        assert!(parted_at(1.0) > 0.019);
+        assert!(parted_at(0.1) > 0.037);
+    }
+
+    #[test]
     fn srgb_decodes_to_the_values_of_iec_61966_2_1() {
         assert!(close(Transfer::Srgb.decoded(0.040_45), 0.003_130_8, 1e-7));
         assert!(close(Transfer::Srgb.decoded(0.5), 0.214_041_14, 1e-8));

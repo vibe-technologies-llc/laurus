@@ -529,6 +529,29 @@ pub mod tests {
     }
 
     #[test]
+    fn extended_linear_told_is_declared_back_as_extended_linear_with_its_peak_past_one() {
+        let told = Told {
+            transfer: transfer_named(TransferFunction::ExtLinear),
+            luminances: Some(Luminances {
+                minimum: 0.0,
+                maximum: 80.0,
+                reference: 80.0,
+            }),
+            target_range: Some((dimmest_told(100), 800.0)),
+            ..told_by_kwin()
+        };
+
+        let described = told.description(&as_kwin_accepts()).expect("a description");
+        let wire = Wire::of(&described, &as_kwin_accepts()).expect("a description for the wire");
+
+        assert_eq!(described.transfer, Transfer::Linear);
+        assert_eq!(wire.transfer, TransferFunction::ExtLinear);
+        assert_eq!(wire.range.maximum, 80);
+        assert_eq!(wire.reference, 80);
+        assert_eq!(wire.target.map(|(_, range)| range.maximum), Some(800));
+    }
+
+    #[test]
     fn what_the_compositor_would_answer_with_a_protocol_error_is_refused_first() {
         let accepted = as_kwin_accepts();
         let piecewise = ImageDescription {

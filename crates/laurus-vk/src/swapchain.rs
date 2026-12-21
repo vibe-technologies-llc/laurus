@@ -23,6 +23,10 @@ const COLOUR_SPACES_WANTED: [vk::ColorSpaceKHR; 2] = [
     vk::ColorSpaceKHR::PASS_THROUGH_EXT,
     vk::ColorSpaceKHR::SRGB_NONLINEAR,
 ];
+const PAST_ONE: vk::SurfaceFormatKHR = vk::SurfaceFormatKHR {
+    format: vk::Format::R16G16B16A16_SFLOAT,
+    color_space: vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+};
 const IMAGES_WANTED: u32 = 3;
 pub const NOTHING_DRAWN: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const NO_LIMIT: u32 = 0;
@@ -34,13 +38,34 @@ const ALPHA_IN_ORDER_OF_PREFERENCE: [vk::CompositeAlphaFlagsKHR; 4] = [
     vk::CompositeAlphaFlagsKHR::INHERIT,
 ];
 
-fn preferred(offered: &[vk::SurfaceFormatKHR]) -> Option<vk::SurfaceFormatKHR> {
-    COLOUR_SPACES_WANTED.into_iter().find_map(|described| {
-        FORMATS_WANTED.into_iter().find_map(|wanted| {
-            offered
-                .iter()
-                .copied()
-                .find(|pair| pair.format == wanted && pair.color_space == described)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Carries {
+    #[default]
+    UpToOne,
+    PastOne,
+}
+
+impl Carries {
+    fn of(pair: vk::SurfaceFormatKHR) -> Self {
+        if pair == PAST_ONE {
+            Self::PastOne
+        } else {
+            Self::UpToOne
+        }
+    }
+}
+
+fn preferred(offered: &[vk::SurfaceFormatKHR], carries: Carries) -> Option<vk::SurfaceFormatKHR> {
+    let past_one = (carries == Carries::PastOne && offered.contains(&PAST_ONE)).then_some(PAST_ONE);
+
+    past_one.or_else(|| {
+        COLOUR_SPACES_WANTED.into_iter().find_map(|described| {
+            FORMATS_WANTED.into_iter().find_map(|wanted| {
+                offered
+                    .iter()
+                    .copied()
+                    .find(|pair| pair.format == wanted && pair.color_space == described)
+            })
         })
     })
 }
@@ -113,6 +138,8 @@ pub struct Swapchain {
     extent: vk::Extent2D,
     described: vk::ColorSpaceKHR,
     format: vk::Format,
+    carries: Carries,
+    could_carry_past_one: bool,
     images: Vec<Image>,
     spare: vk::Semaphore,
     pool: vk::CommandPool,
@@ -160,6 +187,8 @@ impl Swapchain {
             extent: vk::Extent2D::default(),
             described: vk::ColorSpaceKHR::SRGB_NONLINEAR,
             format: vk::Format::UNDEFINED,
+            carries: Carries::UpToOne,
+            could_carry_past_one: false,
             images: Vec::new(),
             spare: vk::Semaphore::null(),
             pool: vk::CommandPool::null(),
@@ -169,7 +198,7 @@ impl Swapchain {
         };
 
         swapchain.spare = swapchain.semaphore()?;
-        swapchain.rebuild(size, Presents::InTurn)?;
+        swapchain.rebuild(size, Presents::InTurn, Carries::UpToOne)?;
 
         Ok(swapchain)
     }
@@ -185,6 +214,14 @@ impl Swapchain {
         self.described == vk::ColorSpaceKHR::PASS_THROUGH_EXT
     }
 
+    pub const fn carries(&self) -> Carries {
+        self.carries
+    }
+
+    pub const fn could_carry_past_one(&self) -> bool {
+        self.could_carry_past_one
+    }
+
     pub fn canvas(&self) -> Canvas {
         Canvas::of(self.format, &self.device)
     }
@@ -193,8 +230,8 @@ impl Swapchain {
         self.presents
     }
 
-    pub fn remade(&mut self, size: Size, presents: Presents) -> Result<()> {
-        self.rebuild(size, presents)
+    pub fn remade(&mut self, size: Size, presents: Presents, carries: Carries) -> Result<()> {
+        self.rebuild(size, presents, carries)
     }
 
     pub fn acquire(&mut self, wait: Duration) -> Result<Acquired<'_>> {
@@ -258,11 +295,11 @@ impl Swapchain {
         }))
     }
 
-    fn rebuild(&mut self, size: Size, presents: Presents) -> Result<()> {
+    fn rebuild(&mut self, size: Size, presents: Presents, carries: Carries) -> Result<()> {
         let physical = self.device.physical();
         let limits = self.surface.limits(physical)?;
-        let format =
-            preferred(&self.surface.formats(physical)?).ok_or(Error::NoPresentableFormat)?;
+        let offered = self.surface.formats(physical)?;
+        let format = preferred(&offered, carries).ok_or(Error::NoPresentableFormat)?;
         let presents = presents.among(&self.surface.modes(physical)?);
         let extent = extent_for(size, &limits);
 
@@ -302,6 +339,8 @@ impl Swapchain {
         self.extent = extent;
         self.described = format.color_space;
         self.format = format.format;
+        self.carries = Carries::of(format);
+        self.could_carry_past_one = offered.contains(&PAST_ONE);
 
         let raw = self.device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
@@ -509,7 +548,7 @@ mod tests {
     use ash::vk;
     use laurus_platform::Size;
 
-    use super::{Presents, extent_for, image_count, preferred};
+    use super::{Carries, Presents, extent_for, image_count, preferred};
 
     const fn pair(format: vk::Format, color_space: vk::ColorSpaceKHR) -> vk::SurfaceFormatKHR {
         vk::SurfaceFormatKHR {
@@ -554,7 +593,7 @@ mod tests {
         ];
 
         assert_eq!(
-            preferred(&offered).map(|pair| pair.format),
+            preferred(&offered, Carries::UpToOne).map(|pair| pair.format),
             Some(vk::Format::A2B10G10R10_UNORM_PACK32)
         );
     }
@@ -576,8 +615,10 @@ mod tests {
             ),
         ];
 
-        assert_eq!(preferred(&offered), Some(offered[2]));
-        assert_eq!(preferred(&offered[..2]), None);
+        for carries in [Carries::UpToOne, Carries::PastOne] {
+            assert_eq!(preferred(&offered, carries), Some(offered[2]));
+            assert_eq!(preferred(&offered[..2], carries), None);
+        }
     }
 
     #[test]
@@ -597,9 +638,51 @@ mod tests {
             ),
         ];
 
-        assert_eq!(preferred(&offered), Some(offered[2]));
-        assert_eq!(preferred(&offered[..2]), Some(offered[1]));
-        assert_eq!(preferred(&offered[..1]), Some(offered[0]));
+        assert_eq!(preferred(&offered, Carries::UpToOne), Some(offered[2]));
+        assert_eq!(preferred(&offered[..2], Carries::UpToOne), Some(offered[1]));
+        assert_eq!(preferred(&offered[..1], Carries::UpToOne), Some(offered[0]));
+    }
+
+    #[test]
+    fn half_floats_passed_through_are_taken_where_values_past_one_are_carried() {
+        let offered = [
+            pair(
+                vk::Format::A2B10G10R10_UNORM_PACK32,
+                vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+            ),
+            pair(
+                vk::Format::R16G16B16A16_SFLOAT,
+                vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+            ),
+        ];
+
+        let past_one = preferred(&offered, Carries::PastOne).expect("a format");
+        let up_to_one = preferred(&offered, Carries::UpToOne).expect("a format");
+
+        assert_eq!(past_one, offered[1]);
+        assert_eq!(Carries::of(past_one), Carries::PastOne);
+        assert_eq!(up_to_one, offered[0]);
+        assert_eq!(Carries::of(up_to_one), Carries::UpToOne);
+    }
+
+    #[test]
+    fn where_half_floats_are_not_passed_through_ten_bits_carry_what_they_can() {
+        let offered = [
+            pair(
+                vk::Format::R16G16B16A16_SFLOAT,
+                vk::ColorSpaceKHR::SRGB_NONLINEAR,
+            ),
+            pair(
+                vk::Format::A2B10G10R10_UNORM_PACK32,
+                vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+            ),
+        ];
+
+        let taken = preferred(&offered, Carries::PastOne).expect("a format");
+
+        assert_eq!(taken, offered[1]);
+        assert_eq!(Carries::of(taken), Carries::UpToOne);
+        assert_eq!(preferred(&offered[..1], Carries::PastOne), None);
     }
 
     #[test]
@@ -609,7 +692,7 @@ mod tests {
             vk::ColorSpaceKHR::SRGB_NONLINEAR,
         )];
 
-        assert_eq!(preferred(&offered), None);
+        assert_eq!(preferred(&offered, Carries::UpToOne), None);
     }
 
     #[test]

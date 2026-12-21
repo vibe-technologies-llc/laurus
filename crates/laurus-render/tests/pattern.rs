@@ -1,6 +1,10 @@
 use laurus_color::{Chromaticity, ImageDescription, Luminances, Primaries, Transfer, Volume};
 use laurus_platform::Size;
-use laurus_render::shaders::pattern;
+use laurus_render::{
+    display_for,
+    shaders::{Pattern, pattern, shown},
+    shown_into,
+};
 use laurus_vk::{Canvas, Error, Format, Graph, Pipeline};
 
 use crate::{Bench, gpu_is_skipped};
@@ -15,6 +19,16 @@ const HALF_WIDTH_OF_THE_MARK: f64 = 0.002;
 const HEIGHT_OF_THE_MARK: f64 = 0.2;
 const TOO_NEAR_THE_EDGE_OF_THE_MARK_TO_CALL: f64 = 0.0005;
 const AS_CLOSE_AS_SINGLE_PRECISION_COMES: f64 = 1e-3;
+const AS_CLOSE_AS_HALF_PRECISION_COMES: f64 = 1e-3;
+const NEARLY_ALL: f64 = 0.99;
+const BYTES_OF_A_HALF: usize = 2;
+const HALVES_OF_A_PIXEL: usize = 4;
+const SIGN_OF_A_HALF: u16 = 0x8000;
+const FRACTION_OF_A_HALF: u16 = 0x03ff;
+const FRACTION_BITS_OF_A_HALF: u32 = 10;
+const EXPONENT_OF_A_HALF: u16 = 0x1f;
+const BIAS_OF_A_HALF: i32 = 15;
+const SMALLEST_EXPONENT_OF_A_HALF: i32 = -14;
 
 fn kwin_sdr_display() -> ImageDescription {
     ImageDescription {
@@ -51,6 +65,23 @@ fn hdr(transfer: Transfer) -> ImageDescription {
     }
 }
 
+fn extended_linear() -> ImageDescription {
+    ImageDescription {
+        primaries: Primaries::BT709,
+        transfer: Transfer::Linear,
+        luminances: Luminances {
+            minimum: 0.0,
+            maximum: 80.0,
+            reference: 80.0,
+        },
+        target: Some(Volume {
+            primaries: Primaries::DISPLAY_P3,
+            minimum: 0.01,
+            maximum: 800.0,
+        }),
+    }
+}
+
 fn piecewise() -> ImageDescription {
     ImageDescription {
         transfer: Transfer::Srgb,
@@ -58,12 +89,22 @@ fn piecewise() -> ImageDescription {
     }
 }
 
-fn headroom_of(pixels: &ImageDescription) -> f64 {
-    let brightest_encodable = match pixels.transfer {
+fn nits_of_one(pixels: &ImageDescription) -> f64 {
+    match pixels.transfer {
         Transfer::Pq => Transfer::PQ_PEAK_NITS,
         Transfer::Linear | Transfer::Srgb | Transfer::Gamma22 => pixels.luminances.maximum,
-    };
-    let peak = pixels.peak().min(brightest_encodable);
+    }
+}
+
+fn peak_of(pixels: &ImageDescription) -> f64 {
+    match pixels.transfer {
+        Transfer::Linear => pixels.peak(),
+        Transfer::Srgb | Transfer::Gamma22 | Transfer::Pq => pixels.peak().min(nits_of_one(pixels)),
+    }
+}
+
+fn headroom_of(pixels: &ImageDescription) -> f64 {
+    let peak = peak_of(pixels);
 
     peak / pixels.luminances.reference.min(peak)
 }
@@ -112,11 +153,8 @@ fn painted(across: f64, down: f64, headroom: f64) -> Option<[f64; 3]> {
 }
 
 fn encoded(working: [f64; 3], pixels: &ImageDescription) -> [f64; 3] {
-    let brightest_encodable = match pixels.transfer {
-        Transfer::Pq => Transfer::PQ_PEAK_NITS,
-        Transfer::Linear | Transfer::Srgb | Transfer::Gamma22 => pixels.luminances.maximum,
-    };
-    let peak = pixels.peak().min(brightest_encodable);
+    let brightest_encodable = nits_of_one(pixels);
+    let peak = peak_of(pixels);
     let reference = pixels.luminances.reference.min(peak);
     let in_the_display = Primaries::WORKING
         .adapted_to(pixels.primaries)
@@ -141,6 +179,59 @@ fn predicted(pixels: &ImageDescription) -> Vec<Option<[f64; 3]>> {
 
             painted(across, down, headroom).map(|working| encoded(working, pixels))
         })
+        .collect()
+}
+
+fn widened(half: u16) -> f64 {
+    let sign = if half & SIGN_OF_A_HALF == 0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let exponent = i32::from((half >> FRACTION_BITS_OF_A_HALF) & EXPONENT_OF_A_HALF);
+    let fraction = f64::from(half & FRACTION_OF_A_HALF) / f64::from(FRACTION_OF_A_HALF + 1);
+
+    let magnitude = match exponent {
+        0 => fraction * 2_f64.powi(SMALLEST_EXPONENT_OF_A_HALF),
+        all_set if all_set == i32::from(EXPONENT_OF_A_HALF) => f64::NAN,
+        _ => (1.0 + fraction) * 2_f64.powi(exponent - BIAS_OF_A_HALF),
+    };
+
+    sign * magnitude
+}
+
+fn drawn_in_halves(bench: &mut Bench, pixels: &ImageDescription) -> Vec<[f64; 4]> {
+    let display = display_for(pixels).expect("a display");
+    let shown_in_halves =
+        shown_into(&Canvas::of_pictures(&bench.device, Format::FourHalves)).expect("a pipeline");
+    let mut graph = Graph::new();
+
+    let working = graph.picture(PICTURE, Format::FourFloats);
+    let screen = graph.picture(PICTURE, Format::FourHalves);
+    let working = graph
+        .fill(
+            working,
+            &bench.pattern,
+            &Pattern {
+                headroom: display.headroom,
+            }
+            .bytes(),
+        )
+        .picture();
+
+    let shown = graph
+        .fill(screen, &shown_in_halves, &display.bytes())
+        .reads(shown::bound::WORKING, working)
+        .picture();
+    let reading = graph.read(shown);
+    let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+    let (halves, _) = ran.bytes(reading).as_chunks::<BYTES_OF_A_HALF>();
+    let (pixels, _) = halves.as_chunks::<HALVES_OF_A_PIXEL>();
+
+    pixels
+        .iter()
+        .map(|pixel| pixel.map(|half| widened(u16::from_ne_bytes(half))))
         .collect()
 }
 
@@ -169,6 +260,7 @@ fn the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_di
         kwin_sdr_display(),
         hdr(Transfer::Gamma22),
         hdr(Transfer::Pq),
+        extended_linear(),
     ] {
         let drawn = bench.drawn(PICTURE, &pixels);
         let predicted = predicted(&pixels);
@@ -209,6 +301,7 @@ fn a_picture_encoded_for_another_display_is_told_apart() {
         kwin_sdr_display(),
         hdr(Transfer::Gamma22),
         hdr(Transfer::Pq),
+        extended_linear(),
     ] {
         let apart = furthest_apart(&drawn, &predicted(&other));
 
@@ -238,6 +331,49 @@ fn headroom_shows_as_a_ramp_that_goes_on_past_reference_white() {
     assert!(ramp[0][0] < 0.01);
     assert!((ramp[ramp.len() - 1][0] - peak).abs() < 0.01);
     assert!(ramp.iter().any(|pixel| pixel[0] > reference_white + 0.1));
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn extended_linear_is_written_into_half_floats_past_one_as_the_colour_arithmetic_predicts() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let pixels = extended_linear();
+
+    let drawn = drawn_in_halves(&mut bench, &pixels);
+    let predicted = predicted(&pixels);
+    let middle_row = (PICTURE.height / 2 * PICTURE.width) as usize;
+
+    let ramp = &drawn[middle_row..middle_row + PICTURE.width as usize];
+    let brightest = ramp.iter().map(|pixel| pixel[0]).fold(0.0, f64::max);
+    let signal_of_peak = peak_of(&pixels) / nits_of_one(&pixels);
+    let worst = drawn
+        .iter()
+        .zip(&predicted)
+        .filter_map(|(drawn, predicted)| predicted.map(|predicted| (drawn, predicted)))
+        .flat_map(|(drawn, predicted)| {
+            (0..3).map(move |part| (drawn[part] - predicted[part]).abs() / predicted[part].max(1.0))
+        })
+        .fold(0.0, f64::max);
+
+    assert_eq!(drawn.len(), predicted.len());
+    assert!(
+        worst < AS_CLOSE_AS_HALF_PRECISION_COMES,
+        "{worst} apart in proportion"
+    );
+    assert!(ramp.windows(2).all(|pair| pair[1][0] >= pair[0][0]));
+    assert!(signal_of_peak > 1.0);
+    assert!(brightest <= signal_of_peak, "{brightest}");
+    assert!(brightest > signal_of_peak * NEARLY_ALL, "{brightest}");
+    assert!(
+        drawn
+            .iter()
+            .all(|pixel| pixel.iter().all(|part| part.is_finite()))
+    );
 
     bench.heard_nothing();
 }

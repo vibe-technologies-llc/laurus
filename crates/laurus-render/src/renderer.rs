@@ -7,15 +7,15 @@ use std::{
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Account, Acquired, Behind, Canvas, Complaints, Format, Graph, Pipeline, Presented, Presents,
-    Recorder, Spot, Swapchain, Timed, Upscaler, Validation,
+    Account, Acquired, Behind, Canvas, Carries, Complaints, Format, Graph, Pipeline, Presented,
+    Presents, Recorder, Spot, Swapchain, Timed, Upscaler, Validation,
 };
 
 use crate::{
     culling::Culled,
     developing::Developing,
     display::{display_for, display_seen_under},
-    encoding::encoding_for,
+    encoding::{Passing, carried, encoding_for},
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
@@ -96,6 +96,7 @@ pub struct Renderer {
     wanted: Size,
     stale: bool,
     presents: Presents,
+    carries: Carries,
     gave_way: bool,
     waited: Duration,
     found: Option<Found>,
@@ -165,6 +166,7 @@ impl Renderer {
             wanted,
             stale: false,
             presents: Presents::InTurn,
+            carries: Carries::UpToOne,
             gave_way: false,
             waited: Duration::ZERO,
             found: None,
@@ -255,12 +257,27 @@ impl Renderer {
     }
 
     pub fn would_encode_for(&self, preferred: &ImageDescription) -> ImageDescription {
-        encoding_for(preferred, self.swapchain.passes_pixels_through())
+        let passing = if !self.swapchain.passes_pixels_through() {
+            Passing::Described
+        } else if self.swapchain.could_carry_past_one() {
+            Passing::ThroughPastOne
+        } else {
+            Passing::Through
+        };
+
+        encoding_for(preferred, passing)
     }
 
     pub fn encode_as(&mut self, pixels: ImageDescription) -> Result<()> {
+        let carries = carried(&pixels);
+
         self.display = display_for(&pixels).ok_or(Error::NoDisplay)?;
         self.pixels = pixels;
+
+        if carries != self.carries {
+            self.carries = carries;
+            self.stale = true;
+        }
 
         Ok(())
     }
@@ -310,7 +327,8 @@ impl Renderer {
             return Ok(());
         }
 
-        self.swapchain.remade(self.wanted, self.presents)?;
+        self.swapchain
+            .remade(self.wanted, self.presents, self.carries)?;
         self.stale = false;
 
         let gives_way = self.swapchain.presents() != self.presents;

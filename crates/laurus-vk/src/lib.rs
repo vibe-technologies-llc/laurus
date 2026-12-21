@@ -59,7 +59,7 @@ pub use crate::{
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     structure::{Bending, Bottom, Bottoms, Instance as Traced, Triangles},
     surface::Surface,
-    swapchain::{Acquired, Frame, Presented, Presents, Swapchain},
+    swapchain::{Acquired, Carries, Frame, Presented, Presents, Swapchain},
     texture::Texture,
     upscaled::Upscaled,
     upscaler::{Upscaler, Upscaling, name_of_the_upscalers_part, parts_of_the_upscaler},
