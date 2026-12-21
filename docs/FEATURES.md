@@ -183,6 +183,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   predicted and put right on the one who joined, only what lies near a player told to them, and changes written as
   binary rather than text.
 
+## Scripting
+
+- [M] **A scripting SDK**: what `laurus scripting` prints made whole and kept in one description, written from the
+  declarations of verbs, parts and hooks themselves so it is never typed twice: a reference of every verb, hook, part,
+  field and handle with what each takes and gives and an example; definitions an outside editor reads for its
+  completions; a project begun with them beside its scripts; and examples that are run as tests, so none goes stale.
+
 ## Interface
 
 - [M] **What a game shows while it is played**: health, ammunition, a compass, a map, what was struck and by how much. Panels,
@@ -198,6 +205,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **A home hub as the editor's start screen**, where it opens when it is given no project: a project begun from a
   template, the projects opened before with a picture of each and when it was last opened, and, once git is in the
   editor, each one's history.
+- [L] **Scripts written in the editor**: a script opened in a pane of its own, its words coloured by what they are,
+  completions of every verb, part, field and handle a script can reach with what each takes, its faults shown where
+  they are as it is written, the place a verb or a variable is defined reached by a press, and what is saved reloaded
+  into a game that is played. Built on the description the scripting SDK makes, so the two never disagree.
 - [L] **Git in the editor**, through gitoxide (`gix`), pure Rust: what is changed in a project, a scene's changes
   read as the text they are, committing, history, branches, pulling and pushing. Large binary assets by Git LFS
   later.
