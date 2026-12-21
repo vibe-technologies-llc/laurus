@@ -134,6 +134,25 @@ fn a_frame_heard_twice_is_heard_once() {
 }
 
 #[test]
+fn a_sequence_at_the_end_of_its_count_is_heard_once_and_what_falls_behind_it_never() {
+    let now = Instant::now();
+    let mut one = Link::new();
+    let mut other = Link::new();
+
+    one.send(Channel::Unreliable, b"last").expect("sent");
+
+    let frames = one.frames(now);
+    let (_, plain) = frames[0].clone();
+
+    assert!(matches!(
+        other.heard(u64::MAX, &plain, now),
+        Heard::Messages(_)
+    ));
+    assert_eq!(other.heard(u64::MAX, &plain, now), Heard::Replayed);
+    assert_eq!(other.heard(1, &plain, now), Heard::Replayed);
+}
+
+#[test]
 fn what_says_where_one_is_is_heard_only_if_it_is_newer() {
     let now = Instant::now();
     let mut one = Link::new();

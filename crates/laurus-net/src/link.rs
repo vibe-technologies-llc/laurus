@@ -86,7 +86,7 @@ impl Window {
     }
 
     fn takes(&mut self, sequence: u64) -> bool {
-        if sequence == 0 || sequence + REPLAY_WINDOW <= self.highest {
+        if sequence == 0 || sequence.saturating_add(REPLAY_WINDOW) <= self.highest {
             return false;
         }
 
@@ -111,7 +111,10 @@ impl Window {
     }
 
     fn has_seen(&self, sequence: u64) -> bool {
-        if sequence == 0 || sequence > self.highest || sequence + REPLAY_WINDOW <= self.highest {
+        if sequence == 0
+            || sequence > self.highest
+            || sequence.saturating_add(REPLAY_WINDOW) <= self.highest
+        {
             return false;
         }
 
