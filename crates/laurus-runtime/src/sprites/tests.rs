@@ -11,7 +11,7 @@ use bevy_ecs::world::World as Entities;
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Laid, Texture, Wanted};
 use laurus_core::{BYTES_OF_A_CORNER, Coding};
-use laurus_render::{Gpu, Validation, World};
+use laurus_render::{ColoursIn, Gpu, Validation, World};
 use laurus_scene::{Sprite, Standing, Tilemap, Tiles};
 
 use super::{
@@ -388,6 +388,7 @@ fn pictures_cut_at_other_shares_are_worn_whole_and_those_cut_alike_in_their_cell
                 offset: count.map(|count| side / count / 2),
                 count,
             }),
+            colours: ColoursIn::Bt709,
         }))
     };
 

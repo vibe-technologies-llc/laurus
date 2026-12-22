@@ -34,7 +34,7 @@ use laurus_render::{
 };
 use laurus_scene::{Clock, Id, Known};
 
-use self::pictures::{Bringing, Come};
+use self::pictures::{Bringing, Come, Held};
 pub use self::{
     eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
@@ -611,17 +611,29 @@ impl Screen {
         let Some(sheet) = interface.picture(&come.file).map(sheet_of) else {
             return Ok(());
         };
-        let levels: Vec<&[u8]> = picture
-            .levels
-            .iter()
-            .map(|level| level.as_flattened())
-            .collect();
+        let size = picture.size();
 
-        self.sheets
-            .put_with_levels(sheet, picture.size, &levels)
-            .map_err(|source| Error::Render { source })?;
+        match &picture {
+            Held::Bytes(levels) => {
+                let levels: Vec<&[u8]> = levels
+                    .levels
+                    .iter()
+                    .map(|level| level.as_flattened())
+                    .collect();
+
+                self.sheets.put_with_levels(sheet, size, &levels)
+            }
+
+            Held::PastBt709(levels) => {
+                let halves = levels.as_halves();
+                let levels: Vec<&[u8]> = halves.iter().map(Vec::as_slice).collect();
+
+                self.sheets.put_past_bt709(sheet, size, &levels)
+            }
+        }
+        .map_err(|source| Error::Render { source })?;
         self.pictures_held.push(sheet);
-        interface.give_picture(&come.file, [picture.size.width, picture.size.height]);
+        interface.give_picture(&come.file, [size.width, size.height]);
 
         Ok(())
     }

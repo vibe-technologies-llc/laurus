@@ -6,6 +6,7 @@ mod hued;
 mod matrix;
 mod primaries;
 pub mod slang;
+mod space;
 pub mod spectrum;
 mod transfer;
 
@@ -17,5 +18,6 @@ pub use crate::{
     hued::Hued,
     matrix::Matrix,
     primaries::{Chromaticity, Primaries},
+    space::{ColoursIn, Pieces, Space, Taken, Tone},
     transfer::Transfer,
 };

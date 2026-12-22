@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
+use laurus_color::ColoursIn;
 use laurus_core::{Coding, Corner, Grid};
 use rayon::prelude::*;
 
@@ -264,6 +265,7 @@ fn blocks(size: u32, levels: &[Vec<[u8; 4]>]) -> Texture {
         width: size,
         height: size,
         laid: None,
+        colours: ColoursIn::Bt709,
         levels: (0..)
             .zip(levels)
             .map(|(level, pixels)| {

@@ -6,7 +6,7 @@ use egui::{
     Key, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
     TextureOptions, Ui, pos2, vec2,
 };
-use laurus_asset::{decoded, files};
+use laurus_asset::{files, shown_in_srgb};
 use laurus_runtime::Stage;
 use laurus_scene::{Error as Unread, Id, Kinds, Tilemap, Tiles};
 
@@ -127,7 +127,7 @@ fn read(ui: &Ui, looked: &Looked, file: &str) -> Result<Set, Unshown> {
 
     let picture = files::read(&looked.path)
         .ok()
-        .and_then(|bytes| decoded(&bytes).ok())
+        .and_then(|bytes| shown_in_srgb(&bytes).ok())
         .ok_or_else(cannot)?;
     let pixels = looked.pixels.max(1);
 

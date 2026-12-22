@@ -44,7 +44,12 @@ use crate::{
     pack::{Pack, Packing, sealing::with_right_digests},
     packed::Writer,
     picture::{
-        decoded,
+        Coloured,
+        coloured::tests::{
+            jpeg_with, of_a_power, of_a_table, of_pieces, profile_of, profile_of_adobe_rgb,
+            told_by_codes_and_by_gamma, webp_with, with_a_profile,
+        },
+        decoded, profile, shown_in_srgb,
         tests::{as_webp, in_a_canvas},
     },
     plain::Plain,
@@ -297,6 +302,7 @@ fn in_cells(png: &[u8]) -> Texture {
     let read_as = ReadAs {
         role: Role::Colour,
         cells: Cells::Frames([2, 2]),
+        ..Role::Colour.into()
     };
     let texture = Texture::from_source(png, read_as).expect("a texture");
 
@@ -611,7 +617,13 @@ fn reads(pack: &Pack, name: &str) {
 
 #[test]
 fn a_png_of_any_bytes_is_a_picture_or_refused() {
-    Fuzzer::of_bytes(pngs())
+    let of_a_profile = with_a_profile(&profile_of_adobe_rgb(&of_a_power(2.2)));
+    let seeds = pngs()
+        .into_iter()
+        .chain(told_by_codes_and_by_gamma())
+        .chain([of_a_profile]);
+
+    Fuzzer::of_bytes(seeds)
         .sealed_by(png_with_right_sums)
         .within(LARGEST_PICTURE)
         .each(is_a_picture);
@@ -619,9 +631,45 @@ fn a_png_of_any_bytes_is_a_picture_or_refused() {
 
 #[test]
 fn a_jpeg_of_any_bytes_is_a_picture_or_refused() {
-    Fuzzer::of_bytes(JPEGS)
+    let of_a_profile = jpeg_with(&profile_of_adobe_rgb(&of_a_power(2.2)));
+
+    Fuzzer::of_bytes(JPEGS.map(<[u8]>::to_vec).into_iter().chain([of_a_profile]))
         .within(LARGEST_PICTURE)
         .each(is_a_picture);
+}
+
+#[test]
+fn a_profile_of_any_bytes_is_a_space_of_finite_colours_or_told_why_not() {
+    const LEAST_OF_A_PROFILE: usize = 128;
+
+    let grey = profile_of(b"GRAY", &[(b"kTRC", of_a_table(1.8))]);
+    let seeds = [
+        of_a_power(2.2),
+        of_a_table(1.8),
+        of_pieces(3, &[2.4, 0.947_9, 0.052_1, 0.077_4, 0.040_45]),
+        of_pieces(4, &[2.4, 0.947_9, 0.052_1, 0.077_4, 0.040_45, 0.01, 0.01]),
+    ]
+    .map(|curve| profile_of_adobe_rgb(&curve))
+    .into_iter()
+    .chain([grey]);
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = profile::read(bytes);
+
+        if let Ok(space) = &read {
+            assert!(bytes.len() > LEAST_OF_A_PROFILE);
+
+            for step in [0.0, 0.2, 0.6, 1.0] {
+                let lit = space.working([0, 1, 2].map(|part| space.channel(part, step)));
+
+                assert!(lit.iter().all(|part| part.is_finite()), "{lit:?}");
+            }
+
+            assert!(space.taken_into(space.narrowest()).is_some());
+        }
+
+        Verdict::of(&read)
+    });
 }
 
 fn is_a_picture(bytes: &[u8]) -> Verdict {
@@ -639,6 +687,10 @@ fn is_a_picture(bytes: &[u8]) -> Verdict {
             for role in [Role::Normal, Role::CutColour { below: 128 }] {
                 texture_holds(&Texture::from_source(bytes, role).expect("a picture is cooked"));
             }
+
+            let seen = shown_in_srgb(bytes).expect("a picture is seen");
+
+            assert_eq!(seen.pixels.len(), picture.pixels.len());
         }
     }
 
@@ -664,11 +716,17 @@ fn a_webp_of_any_bytes_is_a_picture_or_refused() {
     let whole = [false, true].map(|is_lossy| as_webp(&drawn, is_lossy, true));
     let without_alpha = [false, true].map(|is_lossy| as_webp(&drawn, is_lossy, false));
     let around = in_a_canvas(&whole[0], 0, (19, 9));
+    let of_a_profile = webp_with(&profile_of_adobe_rgb(&of_a_power(2.2)));
 
-    Fuzzer::of_bytes(whole.into_iter().chain(without_alpha).chain([around]))
-        .within(LARGEST_PICTURE)
-        .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
-        .each(is_a_picture);
+    Fuzzer::of_bytes(
+        whole
+            .into_iter()
+            .chain(without_alpha)
+            .chain([around, of_a_profile]),
+    )
+    .within(LARGEST_PICTURE)
+    .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
+    .each(is_a_picture);
 }
 
 fn ktx2s() -> Vec<Vec<u8>> {
@@ -719,7 +777,7 @@ fn a_ktx2_of_any_bytes_is_a_texture_or_refused() {
             match &read {
                 Ok(Held::Blocks(texture)) => texture_holds(texture),
 
-                Ok(Held::Picture(picture)) => assert_eq!(
+                Ok(Held::Picture(Coloured { picture, .. })) => assert_eq!(
                     picture.pixels.len(),
                     picture.width as usize * picture.height as usize
                 ),

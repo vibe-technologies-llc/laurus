@@ -15,7 +15,7 @@ use laurus_core::span;
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
     breaking::{Cutting, chipped},
-    cells::ReadAs,
+    cells::{ReadAs, Tags},
     error::{Error, Result},
     files,
     library::shelf::{
@@ -23,7 +23,7 @@ use crate::{
         TEXTURES_COOKED_AS,
     },
     model::{BYTES_OF_A_NAME, Model},
-    picture::{Picture, decoded},
+    picture::{Picture, decoded, misread_of},
     texture::{Levels, Role, Since, Texture},
     tidied::Tidied,
 };
@@ -109,16 +109,26 @@ fn name_of_a_model([model, textures]: [u32; 2], source: &[&[u8]]) -> [u8; BYTES_
     named(b"model", model, &[&[&textures[..]], source].concat())
 }
 
-fn name_of_a_texture(source: &[u8], ReadAs { role, cells }: ReadAs) -> [u8; BYTES_OF_A_NAME] {
-    match cells.tag() {
-        None => named(b"texture", TEXTURES_COOKED_AS, &[&role.tag(), source]),
+fn name_of_a_texture(source: &[u8], read_as: ReadAs) -> [u8; BYTES_OF_A_NAME] {
+    let role = read_as.role.tag();
+    let cells = read_as.cells.tag();
+    let colours = read_as.tag_of_its_colours(source);
 
-        Some(cells) => named(
-            b"texture in cells",
-            TEXTURES_COOKED_AS,
-            &[&role.tag(), &cells, source],
-        ),
-    }
+    let kind: &[u8] = match (cells, colours) {
+        (None, None) => b"texture",
+        (Some(_), None) => b"texture in cells",
+        (None, Some(_)) => b"tagged texture",
+        (Some(_), Some(_)) => b"tagged texture in cells",
+    };
+
+    let parts: Vec<&[u8]> = [&role[..]]
+        .into_iter()
+        .chain(cells.as_ref().map(|cells| &cells[..]))
+        .chain(colours)
+        .chain([source])
+        .collect();
+
+    named(kind, TEXTURES_COOKED_AS, &parts)
 }
 
 fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
@@ -360,7 +370,19 @@ impl Library {
                 name,
                 made: Made::JustNow,
                 tidied: None,
-                it: cooked_texture(&source, read_as)?,
+                it: {
+                    if read_as.heeds_what_is_said()
+                        && let Some(why) = misread_of(&source)
+                    {
+                        tracing::warn!(
+                            why = &why as &dyn std::error::Error,
+                            picture = %path.display(),
+                            "what a picture says of its colours is not understood, and it is read as sRGB"
+                        );
+                    }
+
+                    cooked_texture(&source, read_as)?
+                },
             },
         };
 
@@ -379,13 +401,17 @@ impl Library {
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
         self.wanted.still()?;
 
-        let name = name_of_a_texture(source, role.into());
+        let read_as = ReadAs {
+            tags: Tags::PassedOver,
+            ..role.into()
+        };
+        let name = name_of_a_texture(source, read_as);
 
         if let Ok(it) = self.texture(&name) {
             return Ok(Cooked::before(name, it));
         }
 
-        let it = cooked_texture(source, role.into())?;
+        let it = cooked_texture(source, read_as)?;
 
         TEXTURES.keeps(&self.path_of_texture(&name), &it.packed())?;
 
@@ -448,6 +474,7 @@ mod tests {
         let read_as = |cells| ReadAs {
             role: Role::Colour,
             cells,
+            ..Role::Colour.into()
         };
         let name = |cells| name_of_a_texture(b"a picture", read_as(cells));
 

@@ -6,7 +6,7 @@ use std::{
 };
 
 use egui::ColorImage;
-use laurus_asset::{Picture, decoded, write_whole};
+use laurus_asset::{Picture, shown_in_srgb, write_whole};
 use laurus_runtime::{Snapshot, as_png};
 
 use crate::{
@@ -158,7 +158,7 @@ impl Album {
             Err(error) => return Err(reading(error)),
         };
 
-        decoded(&bytes)
+        shown_in_srgb(&bytes)
             .map(|picture| Some(image_of(&picture)))
             .map_err(|source| Error::ReadingAPicture {
                 path: place.clone(),

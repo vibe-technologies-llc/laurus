@@ -141,6 +141,10 @@ bar.share = 0.5
 - **It is read, decoded and halved to a pixel on a thread of its own** (`Bringing`), a sheet each, and
   shown when it has come, so no frame waits for one; a capture waits for all. Its texels are
   multiplied by what they cover before they are halved, so what is clear lends no colour to an edge.
+- **One of colours past sRGB keeps them** (`Held::PastBt709`): the overlay is blended along the sRGB curve carried on past
+  one and below zero (`color.md`), so such a picture is a sheet of half floats in that curve and shows as wide as the display goes
+  (`a_panel_of_a_tagged_picture_looks_as_one_of_the_same_colours_in_srgb`). Any other stays bytes. An icon is
+  given to the compositor as sRGB, the nearest there is.
 - It is followed as it is written again, and packed with a project, as a font is.
 - **`save:<slot>` is the picture beside a save** (`picture_meant`, `scene.md`): looked for in the game's own saves and nowhere else,
   never packed, and read again as its slot is saved again.

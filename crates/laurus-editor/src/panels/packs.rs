@@ -7,7 +7,7 @@ use egui::{
     Align, Button, ColorImage, Frame, Image, Label, Layout, Margin, Rect, RichText, ScrollArea,
     Sense, TextureHandle, TextureOptions, Ui, UiBuilder, vec2,
 };
-use laurus_asset::{Pack, Picture, decoded, files};
+use laurus_asset::{Pack, Picture, files, shown_in_srgb};
 use laurus_runtime::{MANIFEST, is_cooked, manifest_of, packs_in};
 use laurus_scene::{Credit, Manifest, Sort};
 
@@ -170,7 +170,7 @@ fn picture_of(ui: &Ui, pack: &Path, file: &str) -> Option<TextureHandle> {
         return None;
     }
 
-    let picture = decoded(&files::read(&path).ok()?)
+    let picture = shown_in_srgb(&files::read(&path).ok()?)
         .inspect_err(|error| {
             tracing::debug!(
                 error = error as &dyn std::error::Error,

@@ -25,7 +25,7 @@ mod tidied;
 
 pub use crate::{
     breaking::{Cutting, Uncut},
-    cells::{Cells, Laid, ReadAs},
+    cells::{Cells, Laid, ReadAs, Tags},
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
@@ -35,7 +35,7 @@ pub use crate::{
         Textured, Touch, Variant, View, Worn,
     },
     pack::{Pack, PackedFile, Packing},
-    picture::{Picture, decoded},
+    picture::{Coloured, Misread, Picture, colours_kept_in, decoded, misread_of, shown_in_srgb},
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{
         Above, Ahead, Between, Carried, Clip, Drawn, Found, Gone, Joint, Keys, Likeness,

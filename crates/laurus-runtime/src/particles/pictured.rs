@@ -11,7 +11,7 @@ use laurus_asset::{Library, Wanted};
 use laurus_core::Filter;
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Loader, Look, Material, MaterialId, Pages, Parcel, ParcelId, Texels, Textured, World,
+    Loader, Look, Material, MaterialId, Pages, Parcel, ParcelId, Texels, Textured, World,
 };
 use laurus_scene::Particles;
 
@@ -97,7 +97,7 @@ impl Bringer {
                     factor: [1.0; 4],
                     texture: Some(held.filtered(Filter::Smooth)),
                 },
-                colours_in: ColoursIn::Bt709,
+                colours_in: texture.colours,
                 ..Material::default()
             })
             .map_err(render)?;

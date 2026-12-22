@@ -3,6 +3,7 @@ use imgio::{
     basis::{BasisCodec, BasisEncodeOptions},
     ktx2::{BasisKtx2Options, Ktx2Desc, Supercompression, WriteOptions, encode_basis, write},
 };
+use laurus_color::ColoursIn;
 use laurus_core::Coding;
 
 use super::{
@@ -10,8 +11,9 @@ use super::{
     WIDTH_AT, read,
 };
 use crate::{
+    cells::{ReadAs, Tags},
     error::{Coded, Error, Unsupported},
-    picture::{LONGEST_SIDE, Picture},
+    picture::{LONGEST_SIDE, Picture, is_told_otherwise_than_srgb, shown_in_srgb},
     texture::{Role, Texture, in_blocks},
 };
 
@@ -110,7 +112,7 @@ fn tossed(bytes: usize) -> Vec<u8> {
 
 fn picture_in(bytes: &[u8]) -> Picture {
     match read(bytes).expect("what was written") {
-        Held::Picture(picture) => picture,
+        Held::Picture(picture) => picture.picture,
         Held::Blocks(_) => panic!("blocks where a picture was written"),
     }
 }
@@ -193,6 +195,7 @@ fn blocks_that_are_ours_already_are_taken_to_the_bit_with_every_level() {
                     height,
                     levels: levels.clone(),
                     laid: None,
+                    colours: ColoursIn::Bt709,
                 }
             );
         }
@@ -405,4 +408,97 @@ fn the_curve_of_blocks_is_the_one_their_role_asks_for() {
         coding(Format::Bc7Srgb, Role::Normal),
         Coding::FourChannelBlocks
     );
+}
+
+pub fn with_primaries(bytes: &[u8], primaries: u8) -> Vec<u8> {
+    const SAID_WITHIN_THE_DESCRIPTION_AT: usize = 13;
+
+    let mut whole = bytes.to_vec();
+
+    let description = whole[DESCRIPTION_AT..]
+        .first_chunk()
+        .copied()
+        .map(u32::from_le_bytes)
+        .expect("where it is described");
+
+    whole[description as usize + SAID_WITHIN_THE_DESCRIPTION_AT] = primaries;
+    whole
+}
+
+#[test]
+fn the_colours_a_ktx2_says_its_picture_is_of_are_heeded_by_what_is_a_colour_alone() {
+    const OF_DISPLAY_P3: u8 = 10;
+    const OF_BT2020: u8 = 4;
+    const OF_ACES: u8 = 11;
+
+    let drawn = sloped(16, 16, false);
+    let level = in_blocks(Coding::FourCurvedChannelBlocks, 16, 16, &drawn.pixels);
+
+    let files = [
+        around_blocks(Format::Bc7Srgb, (16, 16), &[level], &packed_by(ZSTD)),
+        by_basis(&drawn, BasisCodec::UastcLdr4x4, None),
+    ];
+
+    for file in &files {
+        for (primaries, wanted) in [
+            (OF_DISPLAY_P3, ColoursIn::DisplayP3),
+            (OF_BT2020, ColoursIn::Working),
+            (OF_ACES, ColoursIn::Bt709),
+        ] {
+            let bytes = with_primaries(file, primaries);
+            let read = |role, tags| {
+                Texture::from_source(
+                    &bytes,
+                    ReadAs {
+                        tags,
+                        ..ReadAs::from(role)
+                    },
+                )
+                .expect("a texture")
+            };
+
+            let as_a_colour = read(Role::Colour, Tags::Heeded);
+            let as_data = read(Role::RoughnessAndMetalness, Tags::Heeded);
+            let in_working = read(Role::Colour, Tags::IntoTheWorkingSpace);
+
+            assert_eq!(as_a_colour.colours, wanted);
+            assert_eq!(as_data.colours, ColoursIn::Bt709);
+            assert_eq!(in_working.colours, ColoursIn::Working);
+            assert_eq!(
+                in_working.levels[0] == as_a_colour.levels[0],
+                wanted == ColoursIn::Working
+            );
+            assert_eq!(
+                is_told_otherwise_than_srgb(&bytes),
+                wanted != ColoursIn::Bt709
+            );
+        }
+    }
+}
+
+#[test]
+fn a_ktx2_is_seen_as_another_decoder_unfolds_it_and_one_of_two_channels_is_refused() {
+    let drawn = sloped(37, 21, true);
+
+    let blocks = |coding, format| {
+        let level = in_blocks(coding, 37, 21, &drawn.pixels);
+
+        around_blocks(format, (37, 21), &[level], &packed_by(ZSTD))
+    };
+    let as_another_decoder_does = imgio::decode_to_buffer(
+        Format::Bc7Unorm,
+        &in_blocks(Coding::FourCurvedChannelBlocks, 37, 21, &drawn.pixels),
+        37,
+        21,
+    )
+    .expect("a picture");
+    let seen = shown_in_srgb(&blocks(Coding::FourCurvedChannelBlocks, Format::Bc7Srgb))
+        .expect("a picture");
+
+    assert_eq!((seen.width, seen.height), (37, 21));
+    assert_eq!(seen.pixels.as_flattened(), &as_another_decoder_does[..]);
+    assert!(matches!(
+        shown_in_srgb(&blocks(Coding::TwoChannelBlocks, Format::Bc5Unorm)),
+        Err(Error::Unsupported(Unsupported::TwoChannelsAsAPicture))
+    ));
 }

@@ -27,6 +27,7 @@ const PICTURES: &[&str] = &[
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
     "a_webp_of_any_bytes_is_a_picture_or_refused",
 ];
+const PROFILES: &[&str] = &["a_profile_of_any_bytes_is_a_space_of_finite_colours_or_told_why_not"];
 const KTX2S: &[&str] = &["a_ktx2_of_any_bytes_is_a_texture_or_refused"];
 const MODELS: &[&str] = &[
     "a_model_of_any_bytes_is_whole_or_refused",
@@ -199,6 +200,8 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-asset/src/packed.rs", TriedBy(STORED)),
     ("laurus-asset/src/picture.rs", TriedBy(PICTURES)),
+    ("laurus-asset/src/picture/profile.rs", TriedBy(PROFILES)),
+    ("laurus-asset/src/picture/told.rs", TriedBy(PICTURES)),
     ("laurus-asset/src/rig.rs", TriedBy(MODELS)),
     ("laurus-asset/src/stored.rs", TriedBy(STORED)),
     (

@@ -351,6 +351,11 @@ of a processor's time on Intel's curtains alone.
 - **A PNG is opened in one place** (`png_in`), heights too: one whose bytes could not inflate to the size it claims is
   refused before room is made for it, and so is a palette that ends within a colour, on which the `png` crate panics
   (`a_palette_that_ends_within_a_colour_or_holds_too_many_is_refused`).
+- **How a picture's tags are taken is part of a `ReadAs`** (`Tags`, `color.md`): passed over, heeded, or heeded and
+  brought into the working space, which is asked for where two pictures share a material and are not of one space.
+  It is part of a cooked picture's name only where it changes something (`tag_of_its_colours`), so what was cooked of a picture that
+  says it is sRGB, or says nothing, keeps its name. The space is stored in the byte that also says whether there are cells
+  (`flags_of`); a texture stored before is of BT.709, and a space not known is refused.
 - **A DDS is taken as it is**, its blocks read in the curve its role asks for. Roughness then sits
   where glTF puts it, which `RoughnessIn` says.
 - **A KTX2 is a file around one of three things** (`ktx2.rs`). BC5 and BC7 are ours already and are taken as a DDS is, to the

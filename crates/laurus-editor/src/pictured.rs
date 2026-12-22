@@ -8,7 +8,7 @@ use std::{
 };
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2, vec2};
-use laurus_asset::{Made, Wanted, decoded, files, links_of};
+use laurus_asset::{Made, Wanted, files, links_of, shown_in_srgb};
 use laurus_core::span;
 use laurus_runtime::{Error as Unrun, Gpu, Portraits};
 
@@ -136,7 +136,7 @@ fn picture_of(path: &Path) -> Answer {
         }
 
         let read = files::read(path).map_err(|_| Unpictured::Unread)?;
-        let picture = decoded(&read).map_err(|error| {
+        let picture = shown_in_srgb(&read).map_err(|error| {
             tracing::debug!(
                 error = &error as &dyn std::error::Error,
                 picture = %path.display(),

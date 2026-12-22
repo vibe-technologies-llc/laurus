@@ -4,7 +4,7 @@ mod tests;
 use crate::{
     error::Result,
     packed::{Reader, Writer},
-    picture::{LONGEST_SIDE, Picture},
+    picture::{LONGEST_SIDE, Picture, is_told_otherwise_than_srgb},
     texture::Role,
 };
 
@@ -20,10 +20,19 @@ pub enum Cells {
     Frames([u32; 2]),
 }
 
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tags {
+    PassedOver,
+    #[default]
+    Heeded,
+    IntoTheWorkingSpace,
+}
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReadAs {
     pub role: Role,
     pub cells: Cells,
+    pub tags: Tags,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +49,28 @@ impl From<Role> for ReadAs {
         Self {
             role,
             cells: Cells::Whole,
+            tags: Tags::default(),
+        }
+    }
+}
+
+impl ReadAs {
+    const fn is_a_colour(self) -> bool {
+        matches!(self.role, Role::Colour | Role::CutColour { .. })
+    }
+
+    pub(crate) fn heeds_what_is_said(self) -> bool {
+        self.is_a_colour() && self.tags != Tags::PassedOver
+    }
+
+    pub(crate) fn tag_of_its_colours(self, source: &[u8]) -> Option<&'static [u8]> {
+        match self.tags {
+            Tags::Heeded if self.is_a_colour() && is_told_otherwise_than_srgb(source) => {
+                Some(b"as it says")
+            }
+
+            Tags::IntoTheWorkingSpace if self.is_a_colour() => Some(b"in the working space"),
+            Tags::PassedOver | Tags::Heeded | Tags::IntoTheWorkingSpace => None,
         }
     }
 }

@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf, thread, time::Duration};
 
-use laurus_asset::decoded;
+use laurus_asset::shown_in_srgb;
 use laurus_git::Repository;
 use laurus_platform::Event;
 use laurus_runtime::{Opened, Oversight, Size, Snapshot, Template};
@@ -426,7 +426,7 @@ fn a_picture_of_a_project_is_asked_for_as_it_is_saved_closed_and_left_and_shown_
         .folder
         .join("settings/hub")
         .join(named_after(&alder, "png"));
-    let picture = decoded(&fs::read(&kept).expect("a picture")).expect("a png");
+    let picture = shown_in_srgb(&fs::read(&kept).expect("a picture")).expect("a png");
 
     assert_eq!(
         (picture.width, picture.height),

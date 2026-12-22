@@ -10,6 +10,7 @@ doctest = false
 
 [dependencies]
 basisu.workspace = true
+bcdec_rs.workspace = true
 bevy_mikktspace.workspace = true
 blake3.workspace = true
 draco-core.workspace = true

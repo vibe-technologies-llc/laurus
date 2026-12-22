@@ -1,5 +1,6 @@
 use std::io::{self, Read};
 
+use laurus_color::ColoursIn;
 use laurus_core::Coding;
 
 use super::{Texture, coding_of, tag_of};
@@ -15,6 +16,8 @@ const BYTES_OF_A_DIGEST: usize = 32;
 const BYTES_BEFORE_THE_DIGESTS: usize = 1 + 1 + 4 + 4 + 4;
 const BYTES_OF_HOW_ITS_CELLS_ARE_LAID: usize = 5 * 2 * 4;
 const BYTES_THAT_SAY_HOW: usize = 4;
+const IS_IN_CELLS: u8 = 1;
+const COLOURS_ARE_SAID_FROM_BIT: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Since {
@@ -30,6 +33,7 @@ pub struct Levels {
     pub left_out: u32,
     pub held: Vec<Vec<u8>>,
     pub laid: Option<Laid>,
+    pub colours: ColoursIn,
 }
 
 #[derive(Debug)]
@@ -43,6 +47,7 @@ struct Index {
     width: u32,
     height: u32,
     laid: Option<Laid>,
+    colours: ColoursIn,
     digests: Vec<[u8; BYTES_OF_A_DIGEST]>,
 }
 
@@ -60,6 +65,29 @@ impl From<Error> for Unread {
     fn from(_: Error) -> Self {
         Self::Unreadable
     }
+}
+
+const fn flags_of(is_in_cells: bool, colours: ColoursIn) -> u8 {
+    let colours = match colours {
+        ColoursIn::Bt709 => 0,
+        ColoursIn::DisplayP3 => 1,
+        ColoursIn::Working => 2,
+    };
+
+    let in_cells = if is_in_cells { IS_IN_CELLS } else { 0 };
+
+    in_cells | (colours << COLOURS_ARE_SAID_FROM_BIT)
+}
+
+const fn said_by(flags: u8) -> Option<(bool, ColoursIn)> {
+    let colours = match flags >> COLOURS_ARE_SAID_FROM_BIT {
+        0 => ColoursIn::Bt709,
+        1 => ColoursIn::DisplayP3,
+        2 => ColoursIn::Working,
+        _ => return None,
+    };
+
+    Some((flags & IS_IN_CELLS != 0, colours))
 }
 
 impl Since {
@@ -92,6 +120,7 @@ impl Texture {
             left_out,
             held: self.levels.split_off(left_out as usize),
             laid: self.laid,
+            colours: self.colours,
         }
     }
 }
@@ -106,6 +135,7 @@ impl From<Levels> for Texture {
             height,
             levels: of.held,
             laid: of.laid,
+            colours: of.colours,
         }
     }
 }
@@ -117,6 +147,7 @@ impl Index {
             width: texture.width,
             height: texture.height,
             laid: texture.laid,
+            colours: texture.colours,
             digests: texture
                 .levels
                 .iter()
@@ -129,7 +160,7 @@ impl Index {
         let mut writer = Writer::default();
 
         writer.byte(tag_of(self.coding));
-        writer.byte(u8::from(self.laid.is_some()));
+        writer.byte(flags_of(self.laid.is_some(), self.colours));
         writer.number(self.width);
         writer.number(self.height);
         writer.each(&self.digests, |writer, digest| writer.fixed(digest));
@@ -154,11 +185,7 @@ impl Index {
         let mut reader = Reader::new(Kind::Texture, &written);
 
         let coding = coding_of(reader.byte()?).ok_or(Unread::Unreadable)?;
-        let is_in_cells = match reader.byte()? {
-            0 => false,
-            1 => true,
-            _ => return Err(Unread::Unreadable),
-        };
+        let (is_in_cells, colours) = said_by(reader.byte()?).ok_or(Unread::Unreadable)?;
         let (width, height) = (reader.number()?, reader.number()?);
         let count = reader.number()?;
 
@@ -199,6 +226,7 @@ impl Index {
             width,
             height,
             laid,
+            colours,
             digests,
         })
     }
@@ -272,6 +300,7 @@ pub fn read(from: &mut impl Read, bytes: u64, since: Since) -> std::result::Resu
         left_out,
         held,
         laid: index.laid,
+        colours: index.colours,
     })
 }
 
@@ -310,6 +339,7 @@ fn unpacked_in_one_piece(bytes: &[u8]) -> Result<Texture> {
         height,
         levels,
         laid,
+        colours: ColoursIn::Bt709,
     })
 }
 
@@ -326,9 +356,10 @@ pub fn with_levels_read_apart(bytes: Vec<u8>) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 pub mod tests {
+    use laurus_color::ColoursIn;
     use laurus_core::Coding;
 
-    use super::{BYTES_BEFORE_THE_DIGESTS, BYTES_OF_A_DIGEST, Index, coding_of};
+    use super::{BYTES_BEFORE_THE_DIGESTS, BYTES_OF_A_DIGEST, IS_IN_CELLS, Index, coding_of};
     use crate::{cells::Laid, packed::Writer, texture::Texture};
 
     fn number(bytes: &[u8], at: usize) -> Option<u32> {
@@ -355,7 +386,8 @@ pub mod tests {
             coding,
             width,
             height,
-            laid: (bytes[1] == 1).then_some(laid),
+            laid: (bytes[1] & IS_IN_CELLS != 0).then_some(laid),
+            colours: ColoursIn::Bt709,
             digests: vec![[0; BYTES_OF_A_DIGEST]; count as usize],
         })
     }

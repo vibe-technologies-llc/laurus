@@ -8,7 +8,7 @@ use std::{
 };
 
 use egui::ColorImage;
-use laurus_asset::decoded;
+use laurus_asset::shown_in_srgb;
 use laurus_fetch::{Asked, Error, Form, Giver, Gives, Kind, Offer, Page, Reach, Stop, Through};
 use parking_lot::{Condvar, Mutex};
 
@@ -157,7 +157,7 @@ fn pictured(offer: &Offer, reach: &Reach, stop: &Stop) -> Told {
         }
     };
     let image = bytes.and_then(|bytes| {
-        decoded(&bytes)
+        shown_in_srgb(&bytes)
             .inspect_err(|error| {
                 tracing::debug!(
                     error = error as &dyn std::error::Error,

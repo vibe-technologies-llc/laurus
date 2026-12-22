@@ -2,7 +2,7 @@ pub(crate) mod apart;
 
 use std::{borrow::Cow, io::Cursor};
 
-use laurus_color::Transfer;
+use laurus_color::{ColoursIn, Transfer};
 use laurus_core::Coding;
 use rayon::prelude::*;
 
@@ -10,11 +10,11 @@ pub use self::apart::{Levels, Since};
 pub(crate) use self::apart::{Unread, read, with_levels_read_apart};
 use crate::{
     block,
-    cells::{Laid, ReadAs, laid_out},
+    cells::{Laid, ReadAs, Tags, laid_out},
     dds,
     error::{Error, Result},
     ktx2::{self, Held},
-    picture::{Picture, decoded},
+    picture::{Coloured, Picture, decoded},
     stored::Kind,
 };
 
@@ -36,6 +36,7 @@ pub struct Texture {
     pub height: u32,
     pub levels: Vec<Vec<u8>>,
     pub laid: Option<Laid>,
+    pub colours: ColoursIn,
 }
 
 struct Level {
@@ -45,6 +46,48 @@ struct Level {
 }
 
 impl Texture {
+    pub fn unfolded(&self) -> Option<Coloured> {
+        const ACROSS: usize = 4;
+
+        if !matches!(
+            self.coding,
+            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks
+        ) {
+            return None;
+        }
+
+        let (blocks, _) = self.levels.first()?.as_chunks::<{ block::BYTES }>();
+        let (width, height) = (self.width as usize, self.height as usize);
+        let across = width.div_ceil(ACROSS);
+        let unfolded: Vec<[[u8; 4]; block::PIXELS]> = blocks
+            .par_iter()
+            .with_min_len(LEVELS_AT_ONCE)
+            .map(|block| {
+                let mut pixels = [[0; 4]; block::PIXELS];
+
+                bcdec_rs::bc7(block, pixels.as_flattened_mut(), ACROSS * 4);
+                pixels
+            })
+            .collect();
+
+        let pixels = (0..width * height)
+            .map(|at| {
+                let (x, y) = (at % width, at / width);
+
+                unfolded[y / ACROSS * across + x / ACROSS][y % ACROSS * ACROSS + x % ACROSS]
+            })
+            .collect();
+
+        Some(Coloured {
+            picture: Picture {
+                width: self.width,
+                height: self.height,
+                pixels,
+            },
+            colours: self.colours,
+        })
+    }
+
     pub fn least_alpha(&self) -> u8 {
         let texels = self.levels.first().map_or(&[][..], Vec::as_slice);
 
@@ -351,10 +394,11 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
         height,
         levels,
         laid: None,
+        colours: ColoursIn::Bt709,
     }
 }
 
-fn cooked_in_cells(picture: &Picture, ReadAs { role, cells }: ReadAs) -> Texture {
+fn cooked_in_cells(picture: &Picture, ReadAs { role, cells, .. }: ReadAs) -> Texture {
     match laid_out(picture, cells) {
         Some((picture, laid, levels)) => Texture {
             laid: Some(laid),
@@ -365,25 +409,79 @@ fn cooked_in_cells(picture: &Picture, ReadAs { role, cells }: ReadAs) -> Texture
     }
 }
 
+fn heeded(read_as: ReadAs) -> Tags {
+    match read_as.role {
+        Role::Colour | Role::CutColour { .. } => read_as.tags,
+        Role::Normal | Role::RoughnessAndMetalness => Tags::PassedOver,
+    }
+}
+
+fn pictured(bytes: &[u8], tags: Tags) -> Result<Coloured> {
+    match tags {
+        Tags::PassedOver => Ok(Coloured {
+            picture: decoded(bytes)?,
+            colours: ColoursIn::Bt709,
+        }),
+
+        Tags::Heeded => Coloured::of(bytes, None),
+        Tags::IntoTheWorkingSpace => Coloured::of(bytes, Some(ColoursIn::Working)),
+    }
+}
+
 impl Texture {
     pub fn from_source(bytes: &[u8], read_as: impl Into<ReadAs>) -> Result<Self> {
         let read_as = read_as.into();
         let role = read_as.role;
+        let tags = heeded(read_as);
         let held = if dds::is_dds(bytes) {
             Held::Blocks(dds::read(bytes)?)
         } else if ktx2::is_ktx2(bytes) {
             ktx2::read(bytes)?
         } else {
-            Held::Picture(decoded(bytes)?)
+            Held::Picture(pictured(bytes, tags)?)
+        };
+
+        let held = match (held, tags) {
+            (Held::Blocks(texture), Tags::IntoTheWorkingSpace) => {
+                match texture
+                    .unfolded()
+                    .filter(|_| texture.colours != ColoursIn::Working)
+                {
+                    Some(picture) => Held::Picture(picture),
+                    None => Held::Blocks(texture),
+                }
+            }
+
+            (held, _) => held,
         };
 
         Ok(match held {
             Held::Blocks(texture) => Self {
                 coding: role.coding_of_blocks(texture.coding),
+                colours: if tags == Tags::PassedOver {
+                    ColoursIn::Bt709
+                } else {
+                    texture.colours
+                },
                 ..texture
             },
 
-            Held::Picture(picture) => cooked_in_cells(&picture, read_as),
+            Held::Picture(picture) => {
+                let Coloured { picture, colours } = match tags {
+                    Tags::PassedOver => Coloured {
+                        colours: ColoursIn::Bt709,
+                        ..picture
+                    },
+
+                    Tags::Heeded => picture,
+                    Tags::IntoTheWorkingSpace => picture.kept_in(ColoursIn::Working),
+                };
+
+                Self {
+                    colours,
+                    ..cooked_in_cells(&picture, read_as)
+                }
+            }
         })
     }
 
@@ -530,7 +628,7 @@ mod tests {
             assert!(Texture::unpacked(&whole[..length]).is_err(), "{length}");
         }
 
-        for (at, byte) in [(0, 9), (1, 1), (1, 2), (2, 0), (3, 255), (10, 200)] {
+        for (at, byte) in [(0, 9), (1, 1), (1, 6), (1, 8), (2, 0), (3, 255), (10, 200)] {
             let mut damaged = whole.clone();
 
             damaged[at] = byte;

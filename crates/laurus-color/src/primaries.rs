@@ -15,6 +15,13 @@ pub struct Chromaticity {
 
 impl Chromaticity {
     pub const D65: Self = Self::at(0.3127, 0.3290);
+    pub const OF_A_PROFILE: Self = Self::of_xyz([0.9642, 1.0, 0.8249]);
+
+    const fn of_xyz([x, y, z]: [f64; 3]) -> Self {
+        let sum = x + y + z;
+
+        Self::at(x / sum, y / sum)
+    }
 
     pub fn of_a_black_body(kelvin: f64) -> Self {
         let kelvin = kelvin.clamp(COOLEST_THAT_GLOWS, HOTTEST_TOLD_APART);
@@ -100,6 +107,17 @@ impl Primaries {
         white: Chromaticity::D65,
     };
     pub const WORKING: Self = Self::BT2020;
+
+    pub const fn numbered(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::BT709),
+            5 => Some(Self::BT470BG),
+            6 | 7 => Some(Self::SMPTE_170M),
+            9 => Some(Self::BT2020),
+            12 => Some(Self::DISPLAY_P3),
+            _ => None,
+        }
+    }
 
     pub fn to_xyz(self) -> Option<Matrix> {
         let unscaled = Matrix::of_columns([

@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{ReadAs, files, links_of};
+use laurus_asset::{ReadAs, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
@@ -216,6 +216,36 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
         .collect()
 }
 
+fn shown_and_lit_by(scene: &Scene) -> BTreeSet<[(String, ReadAs); 2]> {
+    let pair = |[shown, _, glow]: [(&str, ReadAs); 3]| [shown, glow].map(owned);
+
+    scene
+        .entities
+        .values()
+        .flat_map(|entity| {
+            let sprite = entity
+                .part::<Sprite>()
+                .map(|sprite| pair(pictures_of_a_sprite(&sprite)));
+            let tilemap = entity
+                .part::<Tilemap>()
+                .map(|tilemap| pair(pictures_of_a_tilemap(&tilemap)));
+
+            [sprite, tilemap].into_iter().flatten()
+        })
+        .filter(|pair| pair.iter().all(|(file, _)| !file.is_empty()))
+        .collect()
+}
+
+fn are_of_two_spaces([one, other]: [&Path; 2]) -> bool {
+    let colours = |path| files::read(path).map(|bytes| colours_kept_in(&bytes));
+
+    one != other
+        && colours(one)
+            .ok()
+            .zip(colours(other).ok())
+            .is_some_and(|(one, other)| one != other)
+}
+
 fn cut_for(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
     scene
         .entities
@@ -310,6 +340,27 @@ impl Gathering<'_> {
                 self.gathered
                     .pictures
                     .entry((found, read_as))
+                    .or_insert(file);
+            }
+        }
+
+        for [(shown, shown_as), (glow, glow_as)] in shown_and_lit_by(&scene) {
+            let Some((shown_at, glow_at)) =
+                found_among(&roots, &shown).zip(found_among(&roots, &glow))
+            else {
+                continue;
+            };
+
+            if !are_of_two_spaces([&shown_at, &glow_at]) {
+                continue;
+            }
+
+            for (file, found, read_as) in [(shown, shown_at, shown_as), (glow, glow_at, glow_as)] {
+                let tags = Tags::IntoTheWorkingSpace;
+
+                self.gathered
+                    .pictures
+                    .entry((found, ReadAs { tags, ..read_as }))
                     .or_insert(file);
             }
         }

@@ -61,6 +61,8 @@ pub enum Unsupported {
     Ktx2Channels,
     #[error("a KTX2 file that asks to be turned over or to have its channels exchanged")]
     Ktx2Laying,
+    #[error("a texture of two channels where a picture is wanted")]
+    TwoChannelsAsAPicture,
     #[error("a WebP file of more than one frame")]
     MovingWebp,
     #[error("a link to somewhere else than a file or inline data")]

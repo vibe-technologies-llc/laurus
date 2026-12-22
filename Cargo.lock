@@ -422,6 +422,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bcdec_rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
+
+[[package]]
 name = "bevy_ecs"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2813,6 +2819,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "half"
+version = "2.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
+dependencies = [
+ "cfg-if",
+ "crunchy",
+ "zerocopy 0.8.66",
+]
+
+[[package]]
 name = "harfrust"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3474,6 +3491,7 @@ name = "laurus-asset"
 version = "0.1.0"
 dependencies = [
  "basisu",
+ "bcdec_rs",
  "bevy_mikktspace",
  "blake3",
  "draco-core",
@@ -3748,6 +3766,7 @@ dependencies = [
  "blake3",
  "evdev",
  "glam 0.34.4",
+ "half",
  "laurus-asset",
  "laurus-atspi",
  "laurus-audio",

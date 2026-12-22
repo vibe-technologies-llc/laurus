@@ -57,15 +57,32 @@ display loses colour until the last step.
 
 ## Assets carry their colour space
 
-- **Every colour texture is tagged with its primaries and transfer function at import**, from
-  what the file says (an ICC profile, a cICP tag, EXR chromaticities) and otherwise from the
-  format's convention (glTF base colour and emission are sRGB). Hans read only EXR
-  chromaticities and took everything else for sRGB.
+- **A picture that is not glTF's is of the colours its file says** (`Space`, `told_by`), and of sRGB where it says
+  nothing. A PNG is heard in the order its standard gives: its codes (`cICP`), its profile (`iCCP`), `sRGB`, then
+  `gAMA` with `cHRM`; a JPEG and a WebP by the profile they carry, a KTX2 by the primaries of its description.
+  A `gAMA` of 0.45455 is the sRGB curve, which is what every program that writes it means by it.
+- **A profile is read where it is a matrix and curves** (`profile::read`: `curv`, `para`, `cicp`, or the one curve of a grey
+  one), from the white of profiles, D50, to ours by Bradford (`Space::of_a_profile`, `Primaries::adapted_to`), as any
+  other white is (`a_profile_and_the_primaries_it_was_made_of_are_one_space`). It is held to what Little CMS shows
+  (`a_picture_of_adobe_rgb_is_seen_as_little_cms_shows_it_however_it_says_so`).
+- **What is not understood is said, with why, and read as sRGB** (`Misread`): a profile of tables or of inks, a damaged
+  one, codes nobody gave a meaning, primaries that span nothing. A picture a person can see a little wrong is worth more than none, where a
+  video of unknown codes is refused.
+- **Texels are kept in the narrowest of three spaces that holds them** (`ColoursIn`: BT.709, Display P3, the working space),
+  always along the sRGB curve in eight bits. What is in one of them already, by any wording, keeps its texels to the bit; anything
+  else is carried once, from sixteen bits where the PNG has them
+  (`a_dark_step_that_eight_bits_would_lose_is_kept_of_a_linear_picture_of_sixteen`), and what leaves the space is brought to
+  the nearest colour of the same hue (`Gamut::nearest`).
+- **glTF's textures say nothing**: the format says base colour and emission are sRGB and that a profile in them is passed over
+  (`Tags::PassedOver`), and a file is to look the same here as elsewhere.
+- **A factor and its texel are multiplied in the space the texel is in**, so whoever wears such a picture brings its tint there
+  first (`ColoursIn::from_bt709`, `tinted`); a strong tint therefore shades a wide picture a little otherwise than a narrow one of the same colours.
 - **A video's colour is what its stream says** (`Coded`, `video.md`): primaries, curve, matrix and range from its
   codes, converted into the working space as each frame is decoded, its reference white on working white, whether it
   is SDR, PQ or HLG. A code we do not know refuses the video; it is never taken for sRGB.
 - **Data is not colour.** A normal, roughness or mask texture has no colour space and is never
-  converted.
+  converted, whatever its file says: a program that tags all it writes means nothing by it there
+  (`a_tag_is_heeded_by_what_is_a_colour_alone_and_asked_for_in_the_working_space_it_comes_so`).
 - **A texture's colour is converted into the working space once**, in the shader that samples
   it, by one function that is the only way texels reach lighting. Filtering and a change of
   primaries are both linear in light, so converting after sampling is exact, and the texels keep

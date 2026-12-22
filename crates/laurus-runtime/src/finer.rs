@@ -8,6 +8,7 @@ use std::{
 };
 
 use laurus_asset::{BYTES_OF_A_NAME, Levels, Library, Model, Since};
+use laurus_color::ColoursIn;
 use laurus_core::{Coding, span};
 use laurus_platform::Size;
 use laurus_render::{Brought, Loader, Stored, Streamed, Texels, TextureId, World};
@@ -84,6 +85,10 @@ impl Tail {
                 name,
             }),
         }
+    }
+
+    pub const fn colours(&self) -> ColoursIn {
+        self.levels.colours
     }
 
     fn streamed(&self) -> Streamed<'_> {

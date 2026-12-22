@@ -160,6 +160,7 @@ fn a_texture_in_cells_is_read_back_as_it_was_stored_in_one_piece_or_by_its_level
         ReadAs {
             role: Role::Colour,
             cells: Cells::Squares(16),
+            ..Role::Colour.into()
         },
     )
     .expect("a texture");
@@ -192,6 +193,7 @@ fn cells_that_do_not_fit_what_holds_them_are_refused() {
     let read_as = ReadAs {
         role: Role::Colour,
         cells: Cells::Squares(16),
+        ..Role::Colour.into()
     };
 
     let whole = Texture::from_source(&png, read_as).expect("a texture");

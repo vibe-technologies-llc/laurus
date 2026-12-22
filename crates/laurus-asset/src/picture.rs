@@ -1,9 +1,17 @@
+pub mod coloured;
+pub mod profile;
+mod told;
+
 use std::io::Cursor;
 
 use image_webp::WebPDecoder;
 use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 use zune_jpeg::JpegDecoder;
 
+pub use self::{
+    coloured::{Coloured, colours_kept_in, is_told_otherwise_than_srgb, misread_of, shown_in_srgb},
+    told::Misread,
+};
 use crate::error::{Coded, Error, Result, Unsupported};
 
 pub const LONGEST_SIDE: u32 = 16_384;
@@ -15,11 +23,25 @@ const STARTS_A_JPEG: &[u8] = b"\xff\xd8\xff";
 const STARTS_A_RIFF: &[u8] = b"RIFF";
 const SAYS_A_RIFF_IS_A_WEBP: &[u8] = b"WEBP";
 const SAID_WITHIN_A_RIFF_AT: usize = 8;
+const MOST_BYTES_READ_IN_SIXTEEN_BITS: usize = 1 << 28;
 
 pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<[u8; 4]>,
+}
+
+struct Deep {
+    width: u32,
+    height: u32,
+    pixels: Vec<[u16; 4]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Is {
+    Png,
+    Jpeg,
+    Webp,
 }
 
 pub const fn sound(width: u32, height: u32) -> Result<()> {
@@ -157,15 +179,79 @@ fn is_webp(bytes: &[u8]) -> bool {
             .is_some_and(|said| said.starts_with(SAYS_A_RIFF_IS_A_WEBP))
 }
 
+impl Is {
+    fn of(bytes: &[u8]) -> Option<Self> {
+        if bytes.starts_with(STARTS_A_PNG) {
+            Some(Self::Png)
+        } else if bytes.starts_with(STARTS_A_JPEG) {
+            Some(Self::Jpeg)
+        } else {
+            is_webp(bytes).then_some(Self::Webp)
+        }
+    }
+}
+
+fn deep_png(bytes: &[u8]) -> Result<Option<Deep>> {
+    let damaged = || Error::DamagedPicture { coded: Coded::Png };
+    let mut reader = png_in(bytes, png::Transformations::EXPAND)?;
+
+    let size = reader.output_buffer_size().ok_or_else(damaged)?;
+    let (colours, depth) = reader.output_color_type();
+
+    if depth != png::BitDepth::Sixteen || size > MOST_BYTES_READ_IN_SIXTEEN_BITS {
+        return Ok(None);
+    }
+
+    let mut bytes = vec![0; size];
+
+    let read = reader.next_frame(&mut bytes).map_err(|_| damaged())?;
+    let (samples, _) = bytes[..read.buffer_size()].as_chunks::<2>();
+    let samples: Vec<u16> = samples
+        .iter()
+        .map(|sample| u16::from_be_bytes(*sample))
+        .collect();
+
+    let spread: Vec<[u16; 4]> = match colours {
+        png::ColorType::Grayscale => samples
+            .iter()
+            .map(|grey| [*grey, *grey, *grey, u16::MAX])
+            .collect(),
+
+        png::ColorType::GrayscaleAlpha => samples
+            .as_chunks()
+            .0
+            .iter()
+            .map(|[grey, alpha]| [*grey, *grey, *grey, *alpha])
+            .collect(),
+
+        png::ColorType::Rgb => samples
+            .as_chunks()
+            .0
+            .iter()
+            .map(|[r, g, b]| [*r, *g, *b, u16::MAX])
+            .collect(),
+
+        png::ColorType::Rgba => samples.as_chunks().0.to_vec(),
+        png::ColorType::Indexed => return Err(damaged()),
+    };
+
+    if spread.len() != read.width as usize * read.height as usize {
+        return Err(damaged());
+    }
+
+    Ok(Some(Deep {
+        width: read.width,
+        height: read.height,
+        pixels: spread,
+    }))
+}
+
 pub fn decoded(bytes: &[u8]) -> Result<Picture> {
-    if bytes.starts_with(STARTS_A_PNG) {
-        out_of_png(bytes)
-    } else if bytes.starts_with(STARTS_A_JPEG) {
-        out_of_jpeg(bytes)
-    } else if is_webp(bytes) {
-        out_of_webp(bytes)
-    } else {
-        Err(Error::Unsupported(Unsupported::ImageCoding))
+    match Is::of(bytes) {
+        Some(Is::Png) => out_of_png(bytes),
+        Some(Is::Jpeg) => out_of_jpeg(bytes),
+        Some(Is::Webp) => out_of_webp(bytes),
+        None => Err(Error::Unsupported(Unsupported::ImageCoding)),
     }
 }
 

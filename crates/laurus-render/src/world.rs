@@ -9,6 +9,7 @@ use std::{
 };
 
 use glam::{Vec2, Vec3};
+pub use laurus_color::ColoursIn;
 use laurus_color::Primaries;
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, Hierarchy,
@@ -133,13 +134,6 @@ pub enum Cut {
     Nothing,
     Below(f32),
     ByChance,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ColoursIn {
-    Working,
-    Bt709,
-    DisplayP3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

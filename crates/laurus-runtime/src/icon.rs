@@ -1,10 +1,11 @@
 use glam::Vec2;
 use laurus_asset::files;
+use laurus_color::ColoursIn;
 use laurus_platform::{Icon, Size};
 
 use crate::{
     error::{Error, Result},
-    interface::pictures::{Levels, Most},
+    interface::pictures::{Levels, Most, seen},
     project::Opened,
 };
 
@@ -139,7 +140,7 @@ fn in_a_square(size: Size, covered: &[[u8; 4]]) -> Option<Icon> {
     Icon::of(side, square)
 }
 
-fn out_of(picture: &Levels) -> Vec<Icon> {
+fn out_of(picture: &Levels<u8>) -> Vec<Icon> {
     let halved = |across: u32, times: u32| across.checked_shr(times).unwrap_or(0).max(1);
 
     (0..)
@@ -170,7 +171,10 @@ fn its_own(opened: &Opened) -> Result<Option<Vec<Icon>>> {
         return Err(Error::NoSuchFile { path });
     }
 
-    Levels::read(path, MOST).map(|picture| Some(out_of(&picture)))
+    let (size, coloured) = seen(path, MOST)?;
+    let picture = coloured.kept_in(ColoursIn::Bt709).picture;
+
+    Ok(Some(out_of(&Levels::of(size, &picture.pixels))))
 }
 
 pub fn icon_of(opened: Option<&Opened>) -> Vec<Icon> {

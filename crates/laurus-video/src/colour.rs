@@ -3,25 +3,19 @@ use laurus_core::av1::Described;
 
 use crate::error::{Error, Result};
 
+const LEFT_UNSAID: u8 = 2;
+
 fn primaries(code: u8) -> Result<Primaries> {
     match code {
-        1 | 2 => Ok(Primaries::BT709),
-        5 => Ok(Primaries::BT470BG),
-        6 | 7 => Ok(Primaries::SMPTE_170M),
-        9 => Ok(Primaries::BT2020),
-        12 => Ok(Primaries::DISPLAY_P3),
-        _ => Err(Error::UnknownPrimaries { code }),
+        LEFT_UNSAID => Ok(Primaries::BT709),
+        said => Primaries::numbered(said).ok_or(Error::UnknownPrimaries { code }),
     }
 }
 
 fn curve(code: u8) -> Result<Curve> {
     match code {
-        1 | 2 | 6 | 14 | 15 => Ok(Curve::Bt1886),
-        8 => Ok(Curve::Linear),
-        13 => Ok(Curve::Srgb),
-        16 => Ok(Curve::Pq),
-        18 => Ok(Curve::Hlg),
-        _ => Err(Error::UnknownCurve { code }),
+        LEFT_UNSAID => Ok(Curve::Bt1886),
+        said => Curve::numbered(said).ok_or(Error::UnknownCurve { code }),
     }
 }
 

@@ -138,7 +138,7 @@ fn cooked(project: &Path, scratch: &Scratch) -> (CookedAhead, Vec<String>) {
     (ahead, told)
 }
 
-fn on_the_shelves(library: &Path) -> BTreeMap<PathBuf, Option<SystemTime>> {
+pub fn on_the_shelves(library: &Path) -> BTreeMap<PathBuf, Option<SystemTime>> {
     ["models", "textures", "pictures"]
         .into_iter()
         .filter_map(|shelf| fs::read_dir(library.join(shelf)).ok())

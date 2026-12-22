@@ -51,6 +51,17 @@ fn mirrored(value: f64, curve: impl Fn(f64) -> f64) -> f64 {
 }
 
 impl Curve {
+    pub const fn numbered(code: u8) -> Option<Self> {
+        match code {
+            1 | 6 | 14 | 15 => Some(Self::Bt1886),
+            8 => Some(Self::Linear),
+            13 => Some(Self::Srgb),
+            16 => Some(Self::Pq),
+            18 => Some(Self::Hlg),
+            _ => None,
+        }
+    }
+
     pub fn channel(self, signal: f64) -> f64 {
         match self {
             Self::Bt1886 => mirrored(signal, |signal| signal.powf(BT1886_GAMMA)),

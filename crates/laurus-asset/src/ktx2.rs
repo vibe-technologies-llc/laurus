@@ -4,13 +4,14 @@ mod older;
 use std::ops::Range;
 
 use basisu::{DecodeFlags, SourceFormat, TargetFormat, Transcoder};
+use laurus_color::ColoursIn;
 use laurus_core::Coding;
 use ruzstd::decoding::FrameDecoder;
 
 use self::older::Older;
 use crate::{
     error::{Coded, Error, Result, Unsupported},
-    picture::{Picture, sound},
+    picture::{Coloured, Picture, sound},
     texture::Texture,
 };
 
@@ -42,7 +43,7 @@ const PACKED_BY_ZSTD: u32 = 2;
 
 pub enum Held {
     Blocks(Texture),
-    Picture(Picture),
+    Picture(Coloured),
 }
 
 #[derive(Clone, Copy)]
@@ -112,6 +113,11 @@ impl<'a> File<'a> {
         )
     }
 
+    fn colours(&self) -> ColoursIn {
+        self.part(DESCRIPTION_AT)
+            .map_or(ColoursIn::Bt709, described::colours_in)
+    }
+
     fn level(&self, level: u32, wanted: u64) -> Result<Vec<u8>> {
         let said_at = FIRST_LEVEL_AT + level as usize * BYTES_OF_A_LEVEL;
         let stored = self.cut(self.long(said_at)?, self.long(said_at + 8)?)?;
@@ -169,6 +175,10 @@ fn unpacked(stored: &[u8], wanted: usize) -> Result<Vec<u8>> {
     }
 }
 
+pub fn colours_in(bytes: &[u8]) -> ColoursIn {
+    File(bytes).colours()
+}
+
 pub fn read(bytes: &[u8]) -> Result<Held> {
     let file = File(bytes);
 
@@ -195,8 +205,12 @@ pub fn read(bytes: &[u8]) -> Result<Held> {
         return Err(Error::Unsupported(Unsupported::Ktx2Laying));
     }
 
+    let colours = file.colours();
+
     if format == MADE_BY_BASIS {
-        return file.picture((width, height)).map(Held::Picture);
+        return file
+            .picture((width, height))
+            .map(|picture| Held::Picture(Coloured { picture, colours }));
     }
 
     let form = form_of(format)?;
@@ -213,12 +227,16 @@ pub fn read(bytes: &[u8]) -> Result<Held> {
             height,
             levels: (0..levels).map(level).collect::<Result<_>>()?,
             laid: None,
+            colours,
         })),
 
-        Form::Older(older) => Ok(Held::Picture(Picture {
-            width,
-            height,
-            pixels: older.unfolded(&level(0)?, (width, height)),
+        Form::Older(older) => Ok(Held::Picture(Coloured {
+            picture: Picture {
+                width,
+                height,
+                pixels: older.unfolded(&level(0)?, (width, height)),
+            },
+            colours,
         })),
     }
 }

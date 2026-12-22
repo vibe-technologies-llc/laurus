@@ -1,3 +1,4 @@
+use laurus_color::ColoursIn;
 use laurus_core::Coding;
 
 use crate::{
@@ -94,5 +95,6 @@ pub fn read(bytes: &[u8]) -> Result<Texture> {
         height,
         levels,
         laid: None,
+        colours: ColoursIn::Bt709,
     })
 }

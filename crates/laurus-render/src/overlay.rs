@@ -137,10 +137,24 @@ impl Sheets {
     }
 
     pub fn put_with_levels(&mut self, sheet: SheetId, size: Size, levels: &[&[u8]]) -> Result<()> {
+        self.holds(sheet, Format::FourBytes, size, levels)
+    }
+
+    pub fn put_past_bt709(&mut self, sheet: SheetId, size: Size, levels: &[&[u8]]) -> Result<()> {
+        self.holds(sheet, INK, size, levels)
+    }
+
+    fn holds(
+        &mut self,
+        sheet: SheetId,
+        format: Format,
+        size: Size,
+        levels: &[&[u8]],
+    ) -> Result<()> {
         let mut load = Load::new(&self.device);
 
         let texture = load.texture(&Pixels {
-            format: Format::FourBytes,
+            format,
             size,
             levels,
         })?;

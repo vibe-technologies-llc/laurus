@@ -12,6 +12,7 @@ doctest = false
 bevy_ecs.workspace = true
 blake3.workspace = true
 glam.workspace = true
+half.workspace = true
 laurus-asset.workspace = true
 laurus-audio.workspace = true
 laurus-color.workspace = true

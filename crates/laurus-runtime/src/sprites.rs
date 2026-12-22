@@ -17,7 +17,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec3, Mat3, Vec2, Vec3};
-use laurus_asset::{Cells, Laid, Library, ReadAs, Role, Texture, Wanted};
+use laurus_asset::{Cells, Laid, Library, ReadAs, Role, Tags, Texture, Wanted};
 use laurus_core::{Besides, Filter, span};
 use laurus_platform::Size;
 use laurus_render::{
@@ -121,7 +121,7 @@ struct Tiled {
     shown_until_held: Option<Box<Self>>,
 }
 
-type Kept = BTreeMap<(String, Use, Cells), Option<Arc<Texture>>>;
+type Kept = BTreeMap<(String, Use, Cells, Tags), Option<Arc<Texture>>>;
 
 struct Dresser {
     library: Library,
@@ -185,6 +185,7 @@ impl Use {
         ReadAs {
             role: self.role(),
             cells,
+            tags: Tags::Heeded,
         }
     }
 }
@@ -270,6 +271,14 @@ const fn cells_of_a_tileset(tilemap: &Tilemap) -> Cells {
     } else {
         Cells::Squares(tilemap.pixels)
     }
+}
+
+pub fn tinted(tint: [f32; 3], colours_in: ColoursIn) -> [f32; 4] {
+    let [red, green, blue] = colours_in
+        .from_bt709(tint.map(f64::from))
+        .map(|part| part as f32);
+
+    [red, green, blue, 1.0]
 }
 
 fn laid_alike(worn: &[&Option<Arc<Texture>>; 3]) -> Laying {
@@ -394,12 +403,12 @@ pub fn reach_of_a_sprite(sprite: &Sprite, size: Vec2) -> [Vec3; 2] {
 }
 
 impl Dresser {
-    fn picture(&self, file: &str, used: Use, cells: Cells) -> Option<Arc<Texture>> {
+    fn picture(&self, file: &str, used: Use, (cells, tags): (Cells, Tags)) -> Option<Arc<Texture>> {
         if file.is_empty() {
             return None;
         }
 
-        let key = (file.to_owned(), used, cells);
+        let key = (file.to_owned(), used, cells, tags);
 
         if let Some(kept) = self.kept.lock().get(&key) {
             return kept.clone();
@@ -409,7 +418,13 @@ impl Dresser {
 
         let read = self.roots.found(file).and_then(|path| {
             self.library
-                .picture(&path, used.in_cells(cells))
+                .picture(
+                    &path,
+                    ReadAs {
+                        tags,
+                        ..used.in_cells(cells)
+                    },
+                )
                 .map_err(|source| Error::Asset { source })
         });
 
@@ -436,7 +451,7 @@ impl Dresser {
         let read_in = |cells| {
             dress
                 .pictures()
-                .map(|(file, used)| self.picture(file, used, cells))
+                .map(|(file, used)| self.picture(file, used, (cells, Tags::Heeded)))
         };
         let pictures = read_in(cells);
         let [colour, relief, glow] = &pictures;
@@ -455,6 +470,34 @@ impl Dresser {
         }
     }
 
+    fn in_one_space(
+        &self,
+        dress: &Dress,
+        ([colour, relief, glow], laid): ([Option<Arc<Texture>>; 3], Option<Laid>),
+        cells: Cells,
+    ) -> [Option<Arc<Texture>>; 3] {
+        let colours =
+            |texture: &Option<Arc<Texture>>| texture.as_deref().map(|texture| texture.colours);
+
+        let is_in_one = colours(&colour)
+            .zip(colours(&glow))
+            .is_none_or(|(one, other)| one == other);
+
+        if is_in_one {
+            return [colour, relief, glow];
+        }
+
+        let cells = if laid.is_some() { cells } else { Cells::Whole };
+        let in_the_working_space =
+            |file, used| self.picture(file, used, (cells, Tags::IntoTheWorkingSpace));
+
+        [
+            in_the_working_space(&dress.picture, Use::Colour),
+            relief,
+            in_the_working_space(&dress.glow, Use::Glow),
+        ]
+    }
+
     fn forgets(&self, file: &str) {
         self.kept.lock().retain(|(kept, ..), _| kept != file);
     }
@@ -465,7 +508,14 @@ impl Dresser {
         dress: &Dress,
         (apart, cells): (Apart, Cells),
     ) -> laurus_render::Result<Dressed> {
-        let ([colour, relief, glow], laid) = self.pictures(dress, cells);
+        let (pictures, laid) = self.pictures(dress, cells);
+
+        let [colour, relief, glow] = self.in_one_space(dress, (pictures, laid), cells);
+
+        let colours_in = colour
+            .as_deref()
+            .or(glow.as_deref())
+            .map_or(ColoursIn::Bt709, |texture| texture.colours);
         let filter = if dress.nearest {
             Filter::Nearest
         } else {
@@ -491,14 +541,14 @@ impl Dresser {
 
         let [colour_texture, relief, glow] =
             [texture(&colour)?, texture(&relief)?, texture(&glow)?];
-        let tint = Vec3::from(dress.tint.map(f32::from_bits));
+        let tint = tinted(dress.tint.map(f32::from_bits), colours_in);
         let is_cut = colour
             .as_ref()
             .is_some_and(|texture| texture.least_alpha() < CUT_BELOW);
 
         let material = loader.material(&Material {
             colour: Textured {
-                factor: tint.extend(1.0).to_array(),
+                factor: tint,
                 texture: colour_texture,
             },
             finish: Finish::MetalAndRoughness {
@@ -519,7 +569,7 @@ impl Dresser {
             } else {
                 Cut::Nothing
             },
-            colours_in: ColoursIn::Bt709,
+            colours_in,
             ..Material::default()
         })?;
 

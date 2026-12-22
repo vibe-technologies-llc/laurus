@@ -38,6 +38,7 @@ mod staging;
 mod standing;
 mod starting;
 mod strewn;
+mod tagged;
 mod taskbar;
 mod telling;
 mod terrains;

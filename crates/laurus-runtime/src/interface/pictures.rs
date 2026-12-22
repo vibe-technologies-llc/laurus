@@ -1,4 +1,5 @@
 use std::{
+    array,
     path::PathBuf,
     sync::{
         Arc,
@@ -6,9 +7,12 @@ use std::{
     },
 };
 
-use laurus_asset::{decoded, files};
+use half::f16;
+use laurus_asset::{Coloured, files, misread_of};
+use laurus_color::{ColoursIn, Transfer};
 use laurus_core::span;
 use laurus_platform::Size;
+use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
@@ -28,14 +32,19 @@ impl Most {
     };
 }
 
-pub struct Levels {
+pub struct Levels<Part> {
     pub size: Size,
-    pub levels: Vec<Vec<[u8; 4]>>,
+    pub levels: Vec<Vec<[Part; 4]>>,
+}
+
+pub enum Held {
+    Bytes(Levels<u8>),
+    PastBt709(Levels<f32>),
 }
 
 pub struct Come {
     pub file: String,
-    pub picture: Result<Levels>,
+    pub picture: Result<Held>,
     era: u64,
 }
 
@@ -59,14 +68,45 @@ impl Default for Bringing {
     }
 }
 
-fn covered(pixel: [u8; 4]) -> [u8; 4] {
-    let [red, green, blue, alpha] = pixel;
-    let times = |part: u8| ((part as u32 * alpha as u32 + 127) / 255) as u8;
-
-    [times(red), times(green), times(blue), alpha]
+pub trait Part: Copy {
+    fn covered(self, alpha: Self) -> Self;
+    fn averaged(parts: impl ExactSizeIterator<Item = Self>) -> Self;
 }
 
-fn halved(pixels: &[[u8; 4]], size: Size) -> (Vec<[u8; 4]>, Size) {
+impl Part for u8 {
+    fn covered(self, alpha: Self) -> Self {
+        ((u32::from(self) * u32::from(alpha) + 127) / 255) as Self
+    }
+
+    fn averaged(parts: impl ExactSizeIterator<Item = Self>) -> Self {
+        let count = parts.len() as u32;
+
+        ((parts.map(u32::from).sum::<u32>() + count / 2) / count) as Self
+    }
+}
+
+impl Part for f32 {
+    fn covered(self, alpha: Self) -> Self {
+        self * alpha
+    }
+
+    fn averaged(parts: impl ExactSizeIterator<Item = Self>) -> Self {
+        let count = parts.len() as Self;
+
+        parts.sum::<Self>() / count
+    }
+}
+
+fn covered<P: Part>([red, green, blue, alpha]: [P; 4]) -> [P; 4] {
+    [
+        red.covered(alpha),
+        green.covered(alpha),
+        blue.covered(alpha),
+        alpha,
+    ]
+}
+
+fn halved<P: Part>(pixels: &[[P; 4]], size: Size) -> (Vec<[P; 4]>, Size) {
     let smaller = Size {
         width: (size.width / 2).max(1),
         height: (size.height / 2).max(1),
@@ -80,22 +120,22 @@ fn halved(pixels: &[[u8; 4]], size: Size) -> (Vec<[u8; 4]>, Size) {
     };
 
     let averaged = |x: u32, y: u32| {
-        let mut sum = [0_u32; 4];
-        let mut count = 0;
+        let (rows, columns) = (
+            spans(y, smaller.height, size.height),
+            spans(x, smaller.width, size.width),
+        );
+        let across = columns.len();
 
-        for row in spans(y, smaller.height, size.height) {
-            for column in spans(x, smaller.width, size.width) {
-                let pixel = pixels[row as usize * size.width as usize + column as usize];
+        let count = rows.len() * across;
 
-                for (sum, part) in sum.iter_mut().zip(pixel) {
-                    *sum += u32::from(part);
-                }
+        array::from_fn(|part| {
+            P::averaged((0..count).map(|nth| {
+                let row = rows.start as usize + nth / across;
+                let column = columns.start as usize + nth % across;
 
-                count += 1;
-            }
-        }
-
-        sum.map(|sum| ((sum + count / 2) / count) as u8)
+                pixels[row * size.width as usize + column][part]
+            }))
+        })
     };
 
     let held = (0..smaller.height)
@@ -106,8 +146,99 @@ fn halved(pixels: &[[u8; 4]], size: Size) -> (Vec<[u8; 4]>, Size) {
     (held, smaller)
 }
 
-impl Levels {
-    pub fn of(size: Size, pixels: &[[u8; 4]]) -> Self {
+fn beyond_bt709(colours: ColoursIn, pixels: &[[u8; 4]]) -> Vec<[f32; 4]> {
+    let lit: [f64; 256] = array::from_fn(|step| Transfer::Srgb.decoded(step as f64 / 255.0));
+    let into_bt709 = colours.into_bt709();
+
+    pixels
+        .par_iter()
+        .map(|[red, green, blue, alpha]| {
+            let light = [red, green, blue].map(|part| lit[usize::from(*part)]);
+            let [red, green, blue] =
+                (into_bt709 * light).map(|part| Transfer::Srgb.encoded(part) as f32);
+
+            [red, green, blue, f32::from(*alpha) / 255.0]
+        })
+        .collect()
+}
+
+impl Levels<f32> {
+    pub fn as_halves(&self) -> Vec<Vec<u8>> {
+        self.levels
+            .iter()
+            .map(|level| {
+                level
+                    .as_flattened()
+                    .iter()
+                    .flat_map(|part| f16::from_f32(*part).to_ne_bytes())
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+impl Held {
+    pub const fn size(&self) -> Size {
+        match self {
+            Self::Bytes(levels) => levels.size,
+            Self::PastBt709(levels) => levels.size,
+        }
+    }
+
+    pub fn read(path: PathBuf) -> Result<Self> {
+        let (size, Coloured { picture, colours }) = seen(path, Most::OF_AN_INTERFACE)?;
+
+        Ok(match colours {
+            ColoursIn::Bt709 => Self::Bytes(Levels::of(size, &picture.pixels)),
+
+            ColoursIn::DisplayP3 | ColoursIn::Working => {
+                Self::PastBt709(Levels::of(size, &beyond_bt709(colours, &picture.pixels)))
+            }
+        })
+    }
+}
+
+pub fn seen(path: PathBuf, most: Most) -> Result<(Size, Coloured)> {
+    let bytes = files::bytes_of(&path)
+        .and_then(|bytes| {
+            if bytes > most.bytes {
+                Ok(None)
+            } else {
+                files::read(&path).map(Some)
+            }
+        })
+        .map_err(|source| Error::ReadingAPicture {
+            path: path.clone(),
+            source,
+        })?
+        .ok_or_else(|| Error::PictureTooLarge { path: path.clone() })?;
+
+    if let Some(why) = misread_of(&bytes) {
+        tracing::warn!(
+            why = &why as &dyn std::error::Error,
+            picture = %path.display(),
+            "what a picture says of its colours is not understood, and it is read as sRGB"
+        );
+    }
+
+    let coloured = Coloured::seen_in(&bytes).map_err(|source| Error::NotAPicture {
+        path: path.clone(),
+        source: Box::new(source),
+    })?;
+    let size = Size {
+        width: coloured.picture.width,
+        height: coloured.picture.height,
+    };
+
+    if size.width.max(size.height) > most.side {
+        return Err(Error::PictureTooLarge { path });
+    }
+
+    Ok((size, coloured))
+}
+
+impl<P: Part> Levels<P> {
+    pub fn of(size: Size, pixels: &[[P; 4]]) -> Self {
         let mut levels = vec![pixels.iter().copied().map(covered).collect::<Vec<_>>()];
         let mut left = size;
 
@@ -121,37 +252,6 @@ impl Levels {
         }
 
         Self { size, levels }
-    }
-
-    pub fn read(path: PathBuf, most: Most) -> Result<Self> {
-        let bytes = files::bytes_of(&path)
-            .and_then(|bytes| {
-                if bytes > most.bytes {
-                    Ok(None)
-                } else {
-                    files::read(&path).map(Some)
-                }
-            })
-            .map_err(|source| Error::ReadingAPicture {
-                path: path.clone(),
-                source,
-            })?
-            .ok_or_else(|| Error::PictureTooLarge { path: path.clone() })?;
-        let picture = decoded(&bytes).map_err(|source| Error::NotAPicture {
-            path: path.clone(),
-            source: Box::new(source),
-        })?;
-
-        if picture.width.max(picture.height) > most.side {
-            return Err(Error::PictureTooLarge { path });
-        }
-
-        let size = Size {
-            width: picture.width,
-            height: picture.height,
-        };
-
-        Ok(Self::of(size, &picture.pixels))
     }
 }
 
@@ -172,7 +272,7 @@ impl Bringing {
             let _reads = span("read a picture");
             let picture = kept_at
                 .map_or_else(|| roots.found(&file), Ok)
-                .and_then(|path| Levels::read(path, Most::OF_AN_INTERFACE));
+                .and_then(Held::read);
 
             drop(send.send(Come { file, picture, era }));
         });

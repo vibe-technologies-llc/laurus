@@ -3,7 +3,6 @@ use std::{
     sync::Arc,
 };
 
-use glam::Vec3;
 use laurus_asset::{
     Cooked, Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Role, Texture, Tile, TileId,
 };
@@ -21,6 +20,7 @@ use crate::{
     error::{Error, Result},
     finer::{self, Shelf, Tail},
     roots::Roots,
+    sprites::tinted,
     terrains::{
         Asked,
         detail::{Cut, SeenFrom},
@@ -151,6 +151,10 @@ fn material_of(
     cover: &Cover,
     pictures: &Pictures,
 ) -> laurus_render::Result<MaterialId> {
+    let colours_in = pictures
+        .colour
+        .as_ref()
+        .map_or(ColoursIn::Bt709, Tail::colours);
     let mut texture =
         |tail: &Option<Tail>| finer::put_up(loader, tail).map(|ids| ids.first().copied());
 
@@ -162,7 +166,7 @@ fn material_of(
 
     loader.material(&Material {
         colour: Textured {
-            factor: Vec3::from(cover.tint).extend(1.0).to_array(),
+            factor: tinted(cover.tint, colours_in),
             texture: colour,
         },
         finish: Finish::MetalAndRoughness {
@@ -174,7 +178,7 @@ fn material_of(
             factor: cover.stands_out,
             texture: relief,
         },
-        colours_in: ColoursIn::Bt709,
+        colours_in,
         ..Material::default()
     })
 }
