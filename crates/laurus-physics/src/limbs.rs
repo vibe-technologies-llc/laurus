@@ -310,6 +310,17 @@ impl Limbs {
         !self.held.is_empty() && self.is.len() == self.limbs.len()
     }
 
+    pub fn middle(&self) -> Option<DVec3> {
+        let count = self.limbs.len();
+        let whole: DVec3 = if self.is.len() == count {
+            self.is.iter().map(|laid| laid.at).sum()
+        } else {
+            self.limbs.iter().map(|limb| limb.starts.at).sum()
+        };
+
+        (count > 0).then(|| whole / count as f64)
+    }
+
     pub fn lie_still(&self) -> bool {
         self.has_stepped() && self.is.iter().all(Laid::lies_still)
     }

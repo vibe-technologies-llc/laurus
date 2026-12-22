@@ -45,6 +45,7 @@ use crate::{
     project::Opened,
     ragdolls::Lain,
     regions::Regions,
+    shelter::Sheltered,
     sound::GoesWhenHeard,
     verbs::SCRIPTED,
 };
@@ -87,6 +88,7 @@ const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
+const SHELTERED: &str = "sheltered";
 const FILMS: &str = "films";
 const ABOUT_TO_BREAK: &str = "about_to_break";
 const LATER: &str = "later";
@@ -448,6 +450,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
         .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
         .collect();
+    let sheltered: Vec<(Entity, Sheltered)> = table(SHELTERED)
+        .filter_map(|(id, value)| Some((entity(id)?, Sheltered::read(value)?)))
+        .collect();
     let about_to_break: Vec<(Entity, AboutToBreak)> = table(ABOUT_TO_BREAK)
         .filter_map(|(id, value)| Some((entity(id)?, AboutToBreak::read(value, known)?)))
         .collect();
@@ -516,6 +521,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, lies) in cloths {
         world.entity_mut(entity).insert(lies);
+    }
+
+    for (entity, sheltered) in sheltered {
+        world.entity_mut(entity).insert(sheltered);
     }
 
     for (entity, waits) in about_to_break {

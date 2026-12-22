@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bevy_ecs::entity::Entity;
+use bevy_ecs::{entity::Entity, query::With, world::World};
 use glam::DVec3;
 use laurus_asset::{Library, Model, Plain, imported};
 use laurus_physics::{Hanging as How, Pin};
@@ -21,6 +21,7 @@ use crate::{
     motion::Rigs,
     regions::{LooksBeside, LooksFrom, Regions},
     saves::{comes_back_in, names_what_has_none, section_of},
+    shelter::{Sheltered, shelter_is_looked_for},
 };
 
 const SLOWEST: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);
@@ -441,6 +442,338 @@ fn what_the_cloths_of_the_samples_cost_a_step() {
         println!(
             "{sample} {how}: {:.3} ms a step, {:.3} at least",
             medians[2], medians[0]
+        );
+    }
+}
+
+const A_FLAG_IN_A_GALE: &str = r#"
+laurus = "scene"
+version = 1
+
+[wind]
+toward = 90.0
+speed = 12.0
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [100.0, 1.0, 100.0]
+
+[entities.pole]
+place.at = [0.0, 1.6, 0.0]
+solid = { shape = "cylinder", size = [0.07, 3.2, 0.07] }
+
+[entities.flag]
+parent = "pole"
+place.at = [0.04, 0.6, 0.0]
+model.file = "models/flag.glb"
+cloth = {}
+
+[entities.hoist]
+parent = "flag"
+pin = { at = [0.0, -0.5, 0.0], size = [0.02, 1.1, 0.1] }
+"#;
+
+const WALL_UPWIND: &str = r#"
+[entities.wall]
+place.at = [-2.0, 1.8, 0.0]
+solid.size = [0.2, 3.6, 12.0]
+"#;
+
+const WALL_DOWNWIND: &str = r#"
+[entities.wall]
+place.at = [4.0, 1.5, 0.0]
+solid.size = [0.2, 3.0, 6.0]
+"#;
+
+const A_HOUSE: &str = r#"
+[entities.east]
+place.at = [3.0, 1.6, 0.0]
+solid.size = [0.2, 3.2, 6.0]
+
+[entities.south]
+place.at = [0.0, 1.6, 3.0]
+solid.size = [6.0, 3.2, 0.2]
+
+[entities.north]
+place.at = [0.0, 1.6, -3.0]
+solid.size = [6.0, 3.2, 0.2]
+
+[entities.roof]
+place.at = [0.0, 3.3, 0.0]
+solid.size = [6.2, 0.2, 6.2]
+
+[entities.west-1]
+place.at = [-3.0, 1.6, 1.8]
+solid.size = [0.2, 3.2, 2.4]
+
+[entities.west-2]
+place.at = [-3.0, 1.6, -1.8]
+solid.size = [0.2, 3.2, 2.4]
+
+[entities.west-3]
+place.at = [-3.0, 2.8, 0.0]
+solid.size = [0.2, 0.8, 1.2]
+
+[entities.door]
+place.at = [-3.0, 1.2, 0.0]
+solid.size = [0.05, 2.4, 1.2]
+"#;
+
+fn in_a_gale(beside: &str) -> (Game, Scene) {
+    begun_as("cloths.toml", |_| format!("{A_FLAG_IN_A_GALE}{beside}"))
+}
+
+fn share_of_the_wind(game: &Game, name: &str) -> f64 {
+    game.world
+        .get::<Sheltered>(entity(game, name))
+        .and_then(Sheltered::share_of_the_wind)
+        .expect("it is known")
+}
+
+fn is_put(game: &mut Game, name: &str, at: [f64; 3]) {
+    let entity = entity(game, name);
+
+    game.world.get_mut::<Place>(entity).expect("a place").at = at;
+}
+
+fn blown_out_by(hangs: &How) -> f64 {
+    hangs.corners().map(|at| at.x).fold(f64::MIN, f64::max)
+}
+
+#[test]
+fn a_flag_behind_a_wall_hangs_down_alike_at_every_frame_rate_and_one_in_the_open_flies() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = in_a_gale(WALL_UPWIND);
+
+        plays_until(&mut game, frame, 300);
+
+        assert!(share_of_the_wind(&game, "flag") < 1e-6);
+
+        hangs(&game, "flag")
+    });
+    let (mut open, _) = in_a_gale("");
+    let (mut before_a_wall, _) = in_a_gale(WALL_DOWNWIND);
+
+    plays_until(&mut open, A_SIXTIETH, 300);
+    plays_until(&mut before_a_wall, A_SIXTIETH, 300);
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert_eq!(hangs(&open, "flag"), hangs(&before_a_wall, "flag"));
+    assert!(blown_out_by(&hangs(&open, "flag")) > 1.2);
+    assert!(blown_out_by(&fast) < 1.0, "{}", blown_out_by(&fast));
+}
+
+#[test]
+fn a_flag_hung_where_no_wind_blows_hangs_down_and_does_not_stand_out_as_a_board() {
+    let calm = A_FLAG_IN_A_GALE.replace("speed = 12.0", "speed = 0.0");
+    let (mut game, _) = begun_as("cloths.toml", |_| calm.clone());
+
+    plays_until(&mut game, A_SIXTIETH, 120);
+
+    let hangs = hangs(&game, "flag");
+
+    assert!(blown_out_by(&hangs) < 1.0, "{}", blown_out_by(&hangs));
+    assert!(game.world.get::<Sheltered>(entity(&game, "flag")).is_none());
+}
+
+#[test]
+fn a_flag_in_a_house_is_blown_only_while_its_door_is_open_and_alike_at_every_frame_rate() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = in_a_gale(A_HOUSE);
+        let mut shares = Vec::new();
+        let mut hung = Vec::new();
+
+        for (until, door_at) in [
+            (120, [-3.0, 1.2, 1.3]),
+            (122, [-3.0, 1.2, 1.3]),
+            (240, [-3.0, 1.2, 0.0]),
+            (420, [-3.0, 1.2, 0.0]),
+        ] {
+            plays_until(&mut game, frame, until);
+            shares.push(share_of_the_wind(&game, "flag"));
+            hung.push(hangs(&game, "flag"));
+            is_put(&mut game, "door", door_at);
+        }
+
+        (shares, hung)
+    });
+    let shares = &fast.0;
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert!(shares[0] < 1e-6 && shares[3] < 1e-6, "{shares:?}");
+    assert!(shares[1] > 0.0 && shares[1] < 0.05, "{shares:?}");
+    assert!((0.2..0.8).contains(&shares[2]), "{shares:?}");
+}
+
+#[test]
+fn a_sheet_nothing_holds_is_sheltered_where_it_drifts_to_alike_at_every_frame_rate() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let loose = format!("{A_FLAG_IN_A_GALE}{WALL_UPWIND}")
+            .replace("pin = {", "bone = {")
+            .replace("at = [0.0, -0.5, 0.0], size = [0.02, 1.1, 0.1]", "")
+            .replace("[0.0, 1.6, 0.0]", "[-1.0, 5.6, 0.0]");
+        let (mut game, _) = begun_as("cloths.toml", |_| loose.clone());
+
+        let drifts: Vec<(f64, How)> = [20, 40, 60, 90, 120]
+            .into_iter()
+            .map(|steps| {
+                plays_until(&mut game, frame, steps);
+                (share_of_the_wind(&game, "flag"), hangs(&game, "flag"))
+            })
+            .collect();
+
+        drifts
+    });
+
+    let shares: Vec<f64> = fast.iter().map(|(share, _)| *share).collect();
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert!(shares.iter().any(|share| *share > 0.99), "{shares:?}");
+    assert!(shares.iter().any(|share| *share < 0.9), "{shares:?}");
+}
+
+#[test]
+fn a_cape_is_sheltered_as_who_wears_it_runs_past_a_wall_alike_at_every_frame_rate() {
+    let wall = "\n[entities.wall]\nplace.at = [0.0, 1.5, 0.0]\nsolid.size = [0.2, 3.0, 12.0]\n";
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = begun_as("cape.toml", |sample| format!("{sample}{wall}"));
+
+        let shares: Vec<f64> = (1..16)
+            .map(|part| {
+                plays_until(&mut game, frame, part * 30);
+                share_of_the_wind(&game, "cape")
+            })
+            .collect();
+
+        no_script_failed(&game);
+        shares
+    });
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert!(fast.iter().any(|share| *share > 0.99), "{fast:?}");
+    assert!(fast.iter().any(|share| *share < 0.4), "{fast:?}");
+}
+
+#[test]
+fn a_flag_saved_as_the_wind_comes_to_it_goes_on_from_there_once_loaded() {
+    let (mut game, scene) = in_a_gale(A_HOUSE);
+
+    plays_until(&mut game, A_SIXTIETH, 60);
+    is_put(&mut game, "door", [-3.0, 1.2, 1.3]);
+    plays_until(&mut game, A_SIXTIETH, 70);
+
+    let everyone: Vec<Entity> = game
+        .world
+        .query::<(Entity, &Id)>()
+        .iter(&game.world)
+        .map(|(entity, _)| entity)
+        .collect();
+    let section = section_of(&mut game.world, &scene, &everyone);
+    let mut of_an_older_save = section.clone();
+
+    of_an_older_save
+        .remove("sheltered")
+        .expect("it is kept in the save");
+
+    let [mut back, mut back_from_an_older_save] = [section, of_an_older_save].map(|section| {
+        let (mut back, _) = in_a_gale(A_HOUSE);
+
+        comes_back_in(&mut back.world, &section);
+        is_put(&mut back, "door", [-3.0, 1.2, 1.3]);
+        back
+    });
+    let mut shares = Vec::new();
+
+    for steps in 1..60 {
+        plays_until(&mut game, A_SIXTIETH, 70 + steps);
+        plays_until(&mut back, A_SIXTIETH, steps);
+        shares.push([&game, &back].map(|game| share_of_the_wind(game, "flag")));
+    }
+
+    plays_until(&mut back_from_an_older_save, A_SIXTIETH, 2);
+
+    let comes_to = shares[shares.len() - 1][0];
+
+    assert!(shares[0][0] < comes_to * 0.6, "{shares:?}");
+    assert!(shares.iter().all(|[was, is]| was == is), "{shares:?}");
+    assert_eq!(
+        share_of_the_wind(&back_from_an_older_save, "flag"),
+        comes_to
+    );
+}
+
+fn a_field_of_flags(across: usize, walls: bool) -> String {
+    let mut field = String::from(
+        "laurus = \"scene\"\nversion = 1\n\n[wind]\ntoward = 90.0\nspeed = 8.0\n\n[entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [2000.0, 1.0, 2000.0]\n",
+    );
+
+    for number in 0..across * across {
+        let [x, z] = [number % across, number / across].map(|row| row as f64 * 40.0);
+        let wall = if walls {
+            format!(
+                "\n[entities.wall-{number}]\nplace.at = [{}, 2.0, {z:?}]\nsolid.size = [0.3, 4.0, 6.0]\n",
+                x - 2.0
+            )
+        } else {
+            String::new()
+        };
+
+        field.push_str(&format!(
+            "\n[entities.pole-{number}]\nplace.at = [{x:?}, 1.6, {z:?}]\nsolid = {{ shape = \"cylinder\", size = [0.07, 3.2, 0.07] }}\n\n[entities.flag-{number}]\nparent = \"pole-{number}\"\nplace.at = [0.04, 1.5, 0.0]\nmodel.file = \"models/flag.glb\"\ncloth = {{}}\n\n[entities.hoist-{number}]\nparent = \"flag-{number}\"\npin = {{ at = [0.0, -0.5, 0.0], size = [0.02, 1.1, 0.1] }}\n{wall}"
+        ));
+    }
+
+    field
+}
+
+fn sorted_milliseconds(rounds: usize, mut goes: impl FnMut()) -> Vec<f64> {
+    let mut milliseconds: Vec<f64> = (0..rounds)
+        .map(|_| {
+            let began = Instant::now();
+
+            goes();
+            began.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+
+    milliseconds.sort_by(f64::total_cmp);
+    milliseconds
+}
+
+fn shelter_is_forgotten(world: &mut World) {
+    let mut sheltered = world.query_filtered::<Entity, With<Sheltered>>();
+
+    for entity in sheltered.iter(world).collect::<Vec<_>>() {
+        world.entity_mut(entity).remove::<Sheltered>();
+    }
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_a_field_of_flags_costs_a_step() {
+    for walls in [false, true] {
+        let (mut game, _) = begun_as("cloths.toml", |_| a_field_of_flags(10, walls));
+
+        plays_until(&mut game, A_SIXTIETH, 200);
+
+        let steps = sorted_milliseconds(400, || game.advance(A_SIXTIETH));
+
+        println!(
+            "a hundred flags, walls {walls}: {:.3} ms a step, {:.3} at least",
+            steps[steps.len() / 2],
+            steps[0]
+        );
+
+        let asked_again = sorted_milliseconds(400, || shelter_is_looked_for(&mut game.world));
+        let asked_anew = sorted_milliseconds(400, || {
+            shelter_is_forgotten(&mut game.world);
+            shelter_is_looked_for(&mut game.world);
+        });
+
+        println!(
+            "looking for shelter, walls {walls}: {:.4} ms where nothing changed, {:.4} by rays",
+            asked_again[asked_again.len() / 2],
+            asked_anew[asked_anew.len() / 2]
         );
     }
 }

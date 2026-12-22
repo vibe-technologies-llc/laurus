@@ -384,6 +384,10 @@ impl Hung {
         self.still_for >= STEPS_STILL_BEFORE_IT_RESTS
     }
 
+    pub const fn is_held(&self) -> bool {
+        !self.pins.is_empty()
+    }
+
     pub fn how_it_hangs(&self) -> Hanging {
         Hanging {
             from: self.origin,

@@ -29,18 +29,24 @@ use rayon::prelude::*;
 use self::dressing::{Dressing, Said};
 pub use self::{dressing::Limb, lying::Lies};
 use crate::{
-    game::STEP,
+    game::{MOST_STEPS_IN_A_FRAME, STEP},
     motion::{Posture, stands_now},
     particles::blows_toward,
     regions::{Afar, LooksBeside, LooksFrom, from_where_one_looks},
+    shelter::Sheltered,
     stage::watched,
 };
 
 const STEPS_IT_IS_DRAPED_FOR: usize = 45;
+const BREATH_OF_AIR_IT_IS_DRAPED_IN: Blowing = Blowing {
+    velocity: DVec3::new(0.5, 0.0, 0.0),
+    blown: DVec3::ZERO,
+};
 const METRES_ONE_IS_SEEN_TO_MOVE_FROM: f64 = 80.0;
 const METRES_BEHIND_THE_EYES_ONE_IS_LEFT_ALONE: f64 = 15.0;
 const METRES_OTHER_CLOTHS_ARE_LOOKED_FOR: f64 = 0.25;
 const ANCESTORS_LOOKED_THROUGH: usize = 64;
+const STEPS_ALL_THAT_HANGS_HAS_TAKEN_BY_NOW: f64 = (MOST_STEPS_IN_A_FRAME + 2) as f64;
 
 #[derive(Clone, Debug, Default, Resource)]
 pub struct Weaves(Arc<BTreeMap<Dress, Arc<Weave>>>);
@@ -77,6 +83,7 @@ struct Hanging {
     dressing: Dressing,
     hung: Hung,
     steps: VecDeque<AStep>,
+    drifted: VecDeque<(f64, DVec3)>,
     joints_were: Vec<Affine3A>,
     limbs_were: Vec<Capsule>,
     shown_at: f64,
@@ -153,6 +160,16 @@ impl Hangs {
             .filter(|hanging| hanging.is_draped)
             .map(|hanging| Lies(hanging.hung.how_it_hangs()))
     }
+
+    pub fn feels_the_wind(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|hanging| !hanging.is_left_alone)
+    }
+
+    pub fn middle_at(&self, world: &World, step: f64) -> Option<DVec3> {
+        self.0.as_ref()?.middle_at(world, step)
+    }
 }
 
 impl Eyes {
@@ -226,11 +243,13 @@ impl Hanging {
         );
 
         let is_draped = lay.is_some_and(|lay| hung.hangs_as(lay));
+        let [least, most] = hung.reach();
 
         Self {
             dressing,
             hung,
             steps: VecDeque::new(),
+            drifted: VecDeque::from([(shown_at, least.midpoint(most))]),
             joints_were: joints,
             limbs_were: Vec::new(),
             shown_at,
@@ -261,6 +280,44 @@ impl Hanging {
         }
     }
 
+    fn middle_at(&self, world: &World, step: f64) -> Option<DVec3> {
+        if !self.hung.is_held() {
+            let known_by_then = step - STEPS_ALL_THAT_HANGS_HAS_TAKEN_BY_NOW;
+
+            return self
+                .drifted
+                .iter()
+                .rev()
+                .find(|(number, _)| *number <= known_by_then)
+                .or(self.drifted.front())
+                .map(|(_, at)| *at);
+        }
+
+        let truly = |entity: Entity| framed(&stands_now(world, entity));
+        let holders = self.dressing.holders_at_rest(&self.dressing.stood(truly));
+        let [least, most] = self.hung.may_go_as_far_as(&holders);
+
+        Some(least.midpoint(most))
+    }
+
+    fn drifts(&mut self, number: f64) {
+        if self.hung.is_held() {
+            return;
+        }
+
+        let [least, most] = self.hung.reach();
+
+        self.drifted.push_back((number, least.midpoint(most)));
+
+        while self
+            .drifted
+            .get(1)
+            .is_some_and(|(next, _)| *next <= number - STEPS_ALL_THAT_HANGS_HAS_TAKEN_BY_NOW)
+        {
+            self.drifted.pop_front();
+        }
+    }
+
     fn next_step(&self, now: &Now) -> Option<f64> {
         self.steps
             .front()
@@ -278,6 +335,8 @@ impl Hanging {
     }
 
     fn dresses_for(&mut self, step: AStep, now: &Now) -> Dressed {
+        self.drifts(step.number);
+
         let passed = now.at - self.shown_at;
         let share = if passed > 0.0 {
             ((step.number - self.shown_at) / passed).clamp(0.0, 1.0) as f32
@@ -309,9 +368,16 @@ impl Hanging {
         };
 
         if !mem::replace(&mut self.is_draped, true) && !holders.is_empty() {
+            let blowing = if step.blowing.is_still() {
+                BREATH_OF_AIR_IT_IS_DRAPED_IN
+            } else {
+                step.blowing
+            };
+
             for _ in 0..STEPS_IT_IS_DRAPED_FOR {
                 self.hung.goes_on(&Around {
                     limbs: &limbs,
+                    blowing,
                     ..around
                 });
             }
@@ -382,6 +448,10 @@ fn a_step_of(world: &World, entity: Entity, number: f64, blowing: Blowing) -> Op
 
     let dressing = &hanging.dressing;
     let cloth = world.get::<Cloth>(entity)?;
+    let share_of_the_wind = world
+        .get::<Sheltered>(entity)
+        .and_then(Sheltered::share_of_the_wind)
+        .unwrap_or(1.0);
     let truly = |entity: Entity| framed(&stands_now(world, entity));
 
     let stands = dressing.stood(truly);
@@ -407,7 +477,10 @@ fn a_step_of(world: &World, entity: Entity, number: f64, blowing: Blowing) -> Op
         figure: dressing.said.figure.map_or(DAffine3::IDENTITY, truly),
         nearby,
         blowing: if cloth.drag > 0.0 {
-            blowing
+            Blowing {
+                velocity: blowing.velocity * share_of_the_wind,
+                ..blowing
+            }
         } else {
             Blowing::default()
         },
@@ -604,7 +677,9 @@ pub fn cloths_hang(world: &mut World) {
         world.query_filtered::<Entity, (With<Cloth>, With<Model>, With<Standing>, Without<Afar>)>();
 
     for entity in unmade.iter(world).collect::<Vec<_>>() {
-        world.entity_mut(entity).remove::<(Hangs, Draped)>();
+        world
+            .entity_mut(entity)
+            .remove::<(Hangs, Draped, Sheltered)>();
 
         if let Some(mut model) = world.get_mut::<Model>(entity) {
             bevy_ecs::change_detection::DetectChangesMut::set_changed(&mut model);

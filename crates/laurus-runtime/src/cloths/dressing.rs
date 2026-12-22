@@ -48,6 +48,7 @@ pub struct Dressing {
     pub holds: Vec<Holds>,
     pub by: Vec<By>,
     pub limbs: Vec<Limb>,
+    joints_at_rest: Vec<Affine3A>,
 }
 
 fn pins_below(world: &World, cloth: Entity) -> Vec<(Entity, Pin)> {
@@ -187,6 +188,7 @@ impl Dressing {
             holds,
             by,
             said,
+            joints_at_rest: joints,
         }
     }
 
@@ -204,6 +206,10 @@ impl Dressing {
                 By::Joint(_) => figure.unwrap_or(DAffine3::IDENTITY),
             })
             .collect()
+    }
+
+    pub fn holders_at_rest(&self, stands: &[DAffine3]) -> Vec<DAffine3> {
+        self.holders(stands, |joint| self.joints_at_rest[joint])
     }
 
     pub fn holders(

@@ -712,6 +712,70 @@ fn a_storm_blows_a_limp_figure_along_alike_at_every_frame_rate_and_a_breeze_lets
     assert_eq!(slow, fast);
 }
 
+const WALL_UPWIND: &str = r#"
+[entities.wall]
+place.at = [-2.0, 1.5, 0.0]
+solid.size = [0.2, 3.0, 10.0]
+"#;
+
+const A_HOUSE: &str = r#"
+[entities.east]
+place.at = [6.0, 1.6, 0.0]
+solid.size = [0.2, 3.2, 12.0]
+
+[entities.south]
+place.at = [0.0, 1.6, 6.0]
+solid.size = [12.0, 3.2, 0.2]
+
+[entities.north]
+place.at = [0.0, 1.6, -6.0]
+solid.size = [12.0, 3.2, 0.2]
+
+[entities.roof]
+place.at = [0.0, 3.3, 0.0]
+solid.size = [12.2, 0.2, 12.2]
+
+[entities.west-1]
+place.at = [-3.0, 1.6, 3.4]
+solid.size = [0.2, 3.2, 5.2]
+
+[entities.west-2]
+place.at = [-3.0, 1.6, -4.6]
+solid.size = [0.2, 3.2, 2.8]
+
+[entities.west-3]
+place.at = [-3.0, 2.8, -1.2]
+solid.size = [0.2, 0.8, 4.0]
+"#;
+
+const ITS_DOOR: &str = r#"
+[entities.door]
+place.at = [-3.0, 1.2, -1.2]
+solid.size = [0.1, 2.4, 4.0]
+"#;
+
+#[test]
+fn a_storm_leaves_a_limp_figure_be_behind_a_wall_and_in_a_house_until_its_door_is_open() {
+    let blowing = |beside: &str| format!("\n[wind]\ntoward = 90.0\nspeed = 60.0\n{beside}");
+    let shut = format!("{A_HOUSE}{ITS_DOOR}");
+    let went = |beside: &str| blown_at(60, &blowing(beside))[0].at.x;
+
+    for shelter in [WALL_UPWIND, &shut] {
+        let calm = blown_at(30, shelter);
+        let slow = blown_at(30, &blowing(shelter));
+        let fast = blown_at(144, &blowing(shelter));
+
+        assert_eq!(slow, calm);
+        assert_eq!(slow, fast);
+    }
+
+    let [behind_a_wall, shut, open, outside] = [WALL_UPWIND, &shut, A_HOUSE, ""].map(went);
+
+    assert!(behind_a_wall < 1.0 && shut < 1.0, "{behind_a_wall} {shut}");
+    assert!(open > shut + 0.5, "{open} {shut}");
+    assert!(outside > open + 1.0, "{outside} {open}");
+}
+
 #[test]
 fn a_figure_limp_in_water_floats_to_its_top_and_drifts_with_it() {
     let water = "\n[entities.water]\nplace.at = [0.0, 1.5, 0.0]\nsolid.size = [40.0, 3.0, 40.0]\nfluid = { speed = 1.0 }\n";

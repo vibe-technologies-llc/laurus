@@ -128,6 +128,7 @@ mod session;
 #[cfg(target_os = "linux")]
 pub mod settings;
 mod shapes;
+mod shelter;
 #[cfg(target_os = "linux")]
 mod sound;
 #[cfg(target_os = "linux")]

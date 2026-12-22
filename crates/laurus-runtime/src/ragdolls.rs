@@ -31,6 +31,7 @@ use crate::{
     },
     net::Net,
     person::LEAP,
+    shelter::Sheltered,
 };
 
 const BY_NAME: &str = "by-name";
@@ -374,16 +375,18 @@ pub fn figures_go_limp(world: &mut World) {
 
         goes_limp(world, figure);
     }
-
-    wind_blows_on_limbs(world);
 }
 
-fn wind_blows_on_limbs(world: &mut World) {
+pub fn wind_blows_on_limbs(world: &mut World) {
     let air = wind_of(world);
-    let mut figures = world.query::<&mut Limbs>();
+    let mut figures = world.query::<(&mut Limbs, Option<&Sheltered>)>();
 
-    for mut limbs in figures.iter_mut(world) {
-        limbs.air = air;
+    for (mut limbs, sheltered) in figures.iter_mut(world) {
+        let share_once_it_is_known = sheltered
+            .and_then(Sheltered::share_of_the_wind)
+            .unwrap_or_default();
+
+        limbs.air = air * share_once_it_is_known;
     }
 }
 
@@ -492,7 +495,7 @@ fn plays_its_rising(world: &mut World, figure: Entity, ragdoll: &Ragdoll) {
 
 fn rises(world: &mut World, figure: Entity) {
     let Some(fallen) = world.get::<Fallen>(figure).cloned() else {
-        world.entity_mut(figure).remove::<Limbs>();
+        world.entity_mut(figure).remove::<(Limbs, Sheltered)>();
 
         return;
     };
@@ -515,7 +518,7 @@ fn rises(world: &mut World, figure: Entity) {
 
     world
         .entity_mut(figure)
-        .remove::<(Limbs, Fallen, Glimpses, Blows)>();
+        .remove::<(Limbs, Fallen, Glimpses, Blows, Sheltered)>();
 
     if let Ok(mut carrier) = world.get_entity_mut(fallen.carrier) {
         carrier.remove::<Limp>();

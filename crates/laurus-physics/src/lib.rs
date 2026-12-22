@@ -23,6 +23,7 @@ mod physics;
 mod plane;
 mod resting;
 mod rivers;
+mod shelter;
 mod shores;
 mod sorting;
 mod sounds;
@@ -64,6 +65,7 @@ pub use crate::{
     physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
     plane::{Flattened, Plane},
     rivers::{Rivers, rivers_are_laid},
+    shelter::Upwind,
     shores::{Shores, shores_are_sounded},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},

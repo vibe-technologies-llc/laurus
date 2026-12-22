@@ -11,6 +11,8 @@ paths:
   - "crates/laurus-runtime/src/driving/**"
   - "crates/laurus-runtime/src/ragdolls.rs"
   - "crates/laurus-runtime/src/ragdolls/**"
+  - "crates/laurus-runtime/src/shelter.rs"
+  - "crates/laurus-runtime/src/shelter/**"
   - "scenes/**"
 ---
 
@@ -768,8 +770,9 @@ bone = { joint = "head", width = 0.22 }
   so a calm fall is as it was. A sleeping limb is left asleep until the wind has turned by
   `METRES_A_SECOND_A_WIND_TURNS_BY_TO_WAKE_A_LIMB` since it was last woken. A breeze lets a figure lie and a storm of 45
   metres a second blows it along
-  (`a_storm_blows_a_limp_figure_along_alike_at_every_frame_rate_and_a_breeze_lets_it_lie`). The wind knows no shelter: it
-  blows indoors too.
+  (`a_storm_blows_a_limp_figure_along_alike_at_every_frame_rate_and_a_breeze_lets_it_lie`). It is as much of the wind as
+  comes past what stands upwind (*Shelter from the wind*), so a storm leaves one be behind a wall
+  (`a_storm_leaves_a_limp_figure_be_behind_a_wall_and_in_a_house_until_its_door_is_open`).
 - **A `fluid` lifts and carries limbs as it does any body**, with nothing said of figures
   (`a_figure_limp_in_water_floats_to_its_top_and_drifts_with_it`).
 - **What the tests hold it to**: a struck figure within its limits all the way down and lying still on the ground
@@ -783,3 +786,31 @@ bone = { joint = "head", width = 0.22 }
 `scenes/ragdoll.toml` is the sample: a figure a script strikes down a second in, and every eight seconds after or on
 `F`, which gets up once it has lain still a second and a half
 (`the_sample_scene_strikes_its_figure_down_and_it_rises_where_it_lay`).
+
+## Shelter from the wind
+
+A scene's `wind` is one for the whole world. How much of it reaches a cloth or a limp figure is a share worked out from what stands
+upwind of its middle (`Physics::upwind_of`, `Upwind`), once for the whole of it.
+
+- **Seven rays look against the wind** (`LOOKS_UPWIND`): level, 8 and 20 degrees to either side, and 15 and 35 degrees up, each a
+  seventh of the wind. What one meets takes all of its part up to `METRES_A_SHELTER_TAKES_ALL_THE_WIND_WITHIN` and ever less out to
+  `METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR` (`a_wall_takes_the_wind_behind_it_and_the_less_the_further_off_it_stands`). A ray that comes
+  down on what faces up, as ground does, met no shelter, so a field that rises keeps the wind off nobody.
+- **What shelters is a solid.** A `model` with no `solid` lets the wind through, and so does what `lets_through`, a `fluid`, what is
+  strewn, and what is narrower than `NARROWEST_THAT_SHELTERS` in all but one way: a pole, a post, a person. A filled shape the place
+  itself lies within is passed over (`a_wall_the_place_lies_within_is_no_shelter_to_it`). Where nothing upwind shelters the share is
+  one to the bit, so a flag on an open field flies as if nothing were asked
+  (`a_wind_reaches_whole_where_nothing_that_shelters_stands_upwind`).
+- **It is asked again only once what it hangs on has changed** (`Upwind::as_it_was`): the place, the way the wind goes, or what stands
+  upwind and how (`what_stands_upwind_is_as_it_was_until_it_the_wind_or_the_place_moves`).
+- **A step asks of `MOST_ASKED_IN_A_STEP` things at most**, so it casts 112 rays however many there are; with more, each has its turn
+  by the step's number and the order of their ids (`many_are_asked_about_in_turn_and_never_more_than_so_many_in_a_step`).
+- **The share is eased** step by step, from none of the wind to all of it over `SECONDS_TO_COME_INTO_THE_WIND`; only the first answer is
+  taken at once. It is `Sheltered` beside the thing and in the save's `sheltered`, by id, so one saved midway goes on from there
+  (`a_flag_saved_as_the_wind_comes_to_it_goes_on_from_there_once_loaded`); a save without it asks anew.
+- **It is asked in `Fixed::Answer`** (`shelter_is_looked_for`), once physics has found what was placed and before cloths note their
+  step. A limb feels no wind until its share is known, a step after it falls limp. A scene without a wind keeps no `Sheltered` and asks
+  nothing.
+- **A `fluid` that is a wind blows as it always did**: whoever laid it said where it goes.
+- **It costs a hundred flags 0.03 ms a step** where nothing changed and 0.04 to 0.07 with sixteen asked by rays beside a hundred walls, on a
+  Ryzen 7 7700 beside other work, of the 7 ms or more the flags themselves take (`what_a_field_of_flags_costs_a_step`, ignored).

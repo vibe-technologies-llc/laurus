@@ -91,7 +91,7 @@ use crate::{
     preferences::Volumes,
     ragdolls::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
-        limp_figures_lie_and_rise, who_is_played_rises,
+        limp_figures_lie_and_rise, who_is_played_rises, wind_blows_on_limbs,
     },
     record::{self, Record},
     regions::{AlsoLooked, Faded, LooksBeside, LooksFrom, Regions, far_regions_fade},
@@ -99,6 +99,7 @@ use crate::{
     saves::Saves,
     screen::{WINDOW, of_the_window},
     scripts::scripting,
+    shelter::shelter_is_looked_for,
     sound::{Sound, engine::Engine},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
@@ -108,7 +109,7 @@ use crate::{
 };
 
 pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
-const MOST_STEPS_IN_A_FRAME: usize = 8;
+pub(crate) const MOST_STEPS_IN_A_FRAME: usize = 8;
 const LONGEST_FRAME: Duration = Duration::from_millis(250);
 const FASTEST_PACE: f32 = 100.0;
 
@@ -451,7 +452,12 @@ impl Default for Game {
                 .chain()
                 .in_set(Fixed::Collide),
         );
-        fixed.add_systems(figures_go_limp.told().in_set(Limp::Falls));
+        fixed.add_systems(
+            (figures_go_limp, wind_blows_on_limbs)
+                .told()
+                .chain()
+                .in_set(Limp::Falls),
+        );
         fixed.add_systems(
             (limp_figures_lie_and_rise, things_break, pieces_go, marks_go)
                 .told()
@@ -480,6 +486,7 @@ impl Default for Game {
             (
                 tiles_are_laid,
                 particles_let_go,
+                shelter_is_looked_for,
                 cloths_feel_a_step,
                 a_view_is_borne,
                 strides_are_taken,

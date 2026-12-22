@@ -40,7 +40,10 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
   long as the threads between them, keeps a long cloth from stretching where the threads alone would need many more turns.
 - **The wind is felt by each triangle** against how it goes itself, solved so that no wind and no weight of cloth can make it gain
   more than the air has. Faster air than `FASTEST_AIR_FELT` pulls no harder. Gusts (`Gusts`) run through the scene's `wind` with how far it has
-  blown. A `drag` of 0 shelters a cloth from it.
+  blown. A `drag` of 0 keeps it off a cloth altogether, and **what stands upwind takes its share** (`Sheltered`, `physics.md`, *Shelter
+  from the wind*): a flag behind a wall hangs down, and one in a house flies while its door is open
+  (`a_flag_behind_a_wall_hangs_down_alike_at_every_frame_rate_and_one_in_the_open_flies`,
+  `a_flag_in_a_house_is_blown_only_while_its_door_is_open_and_alike_at_every_frame_rate`).
 - A thread is stretched by a tenth at most in a wind of 12 metres a second and by four tenths in a hurricane, and what a cloth holds
   never passes what the air could give it (`a_flag_in_any_wind_keeps_its_size_and_never_gathers_more_than_the_wind_gives`); in still
   air it only loses (`a_cloth_that_hangs_in_still_air_loses_what_it_had_and_rests`), and shaken, thrown kilometres or stepped unevenly
@@ -74,10 +77,16 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
   more, so a pin never slides and a running figure's cape is no deeper than two centimetres in it
   (`a_cape_follows_who_runs_and_never_passes_through_them`).
 - **A new one is draped** for `STEPS_IT_IS_DRAPED_FOR` steps with its holders still before it is first shown to move. One without a pin is not.
+  Where no air reaches it, it is draped in a breath of some (`BREATH_OF_AIR_IT_IS_DRAPED_IN`): with nothing to fold it, a flag made
+  perfectly flat stood out from its pole as a board (`a_flag_hung_where_no_wind_blows_hangs_down_and_does_not_stand_out_as_a_board`).
+- **The place its shelter is asked at hangs on steps alone**, for how it hangs and how its figure is posed are known only in the frame:
+  the middle of how far it could reach from its pins, their joints as at rest. One without a pin is asked about where it lay
+  `STEPS_ALL_THAT_HANGS_HAS_TAKEN_BY_NOW` steps ago, which the slowest frame has worked out by then
+  (`a_sheet_nothing_holds_is_sheltered_where_it_drifts_to_alike_at_every_frame_rate`).
 - **One farther than `METRES_ONE_IS_SEEN_TO_MOVE_FROM`, or well behind the eyes, is left alone**: it is carried stiffly by what holds
   it and takes up from there. That is asked of every eye that is open, and one it is near enough to has it go on
   (`a_cloth_no_eye_is_near_waits_and_is_carried_along_with_what_holds_it`).
-- **A save keeps how each hangs** (`Lies`, in `cloths` of the save). Over the network nothing is told of it: each machine hangs its own
+- **A save keeps how each hangs** (`Lies`, in `cloths` of the save) and how much of the wind reached it. Over the network nothing is told of it: each machine hangs its own
   from the places and poses it is told.
 - An editor's still scene shows it as its model was made, a chosen pin as the box it holds within (`bulk_of`), and offers it the joints of
   the figure over the cloth.

@@ -54,7 +54,7 @@ pub struct Stood {
     is_in_front: bool,
 }
 
-fn is_filled(shape: &dyn Shape) -> bool {
+pub(crate) fn is_filled(shape: &dyn Shape) -> bool {
     !matches!(
         shape.as_typed_shape(),
         TypedShape::HeightField(_) | TypedShape::TriMesh(_)
