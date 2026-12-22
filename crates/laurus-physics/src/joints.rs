@@ -22,7 +22,8 @@ use crate::{
     form::pose,
     hanging::{Hanging, Whereabouts},
     motors::{Motor, Seeks},
-    physics::{Embodied, Physics, Touches, pose_of, turn_of, wide},
+    physics::{Embodied, Physics, Touches, turn_of, wide},
+    plane::Plane,
 };
 
 const DEGREES: Kind = Kind::number(-180.0, 180.0, "°");
@@ -34,10 +35,11 @@ const DEGREES_EITHER_WAY: Kind = Kind::number(0.0, 180.0, "°");
 const LESS_THAN_ANY_LEAN: f64 = -1.0;
 const ANY_WAY_ALONG: f64 = f32::MAX as f64;
 
-pub const AXIS_OF_A_HINGE: DVec3 = DVec3::NEG_Y;
+const AXIS_OF_A_HINGE: DVec3 = DVec3::NEG_Y;
+const AXIS_OF_A_HINGE_IN_A_PLANE: DVec3 = DVec3::NEG_Z;
 
 laurus_scene::part! {
-    "hinge" => Hinge says "Holds what hangs from it to the body above it so that it turns about its up, as a door does." {
+    "hinge" => Hinge says "Holds what hangs from it to the body above it so that it turns about its up, as a door does; in a flat scene it turns within the picture, as a wheel does." {
         least: Option<f32> = None, DEGREES, "The least it turns to, in degrees; nothing sets no limit.";
         most: Option<f32> = None, DEGREES, "The most it turns to, in degrees; nothing sets no limit.";
         turns: f32 = 0.0, Kind::number(-1e5, 1e5, "°/s"), "How fast its motor seeks to turn it, in degrees a second.";
@@ -100,6 +102,7 @@ pub struct Meeting {
     joint_in_one: Pose,
     pub other_in_joint: Pose,
     other_to_its_body: Pose,
+    pub turns_about: DVec3,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -220,7 +223,7 @@ impl Held {
 }
 
 impl Meeting {
-    pub fn of(stands: Pose, one: Option<Pose>, other: Option<Pose>) -> Self {
+    pub fn of(stands: Pose, [one, other]: [Option<Pose>; 2], plane: Option<Plane>) -> Self {
         let (other_in_joint, other_to_its_body) = match other {
             Some(other) => (stands.inv_mul(&other), Pose::IDENTITY),
             None => (Pose::IDENTITY, stands),
@@ -230,6 +233,11 @@ impl Meeting {
             joint_in_one: one.unwrap_or(Pose::IDENTITY).inv_mul(&stands),
             other_in_joint,
             other_to_its_body,
+            turns_about: if plane.is_some() {
+                AXIS_OF_A_HINGE_IN_A_PLANE
+            } else {
+                AXIS_OF_A_HINGE
+            },
         }
     }
 
@@ -355,7 +363,7 @@ impl Holds for Hinge {
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         let mut joint = meeting.framed(
             JointAxesMask::LOCKED_REVOLUTE_AXES,
-            meeting.about(AXIS_OF_A_HINGE),
+            meeting.about(meeting.turns_about),
         );
 
         given_limits(&mut joint, JointAxis::AngX, self.limits());
@@ -512,6 +520,7 @@ fn holding<'a, T: Holds + Component>(part: &'a Option<Ref<'_, T>>) -> Option<Hol
 }
 
 struct Ends<'a, 'w, 's> {
+    plane: Option<Plane>,
     whereabouts: &'a Whereabouts<'w, 's>,
     bodies: &'a Query<'w, 's, &'static Embodied>,
 }
@@ -540,9 +549,13 @@ impl Ends<'_, '_, '_> {
     }
 
     fn meeting(&self, joint: Entity, held: Held) -> Meeting {
-        let pose = |entity| pose_of(&self.whereabouts.standing(entity));
+        let pose = |entity| Plane::pose_in(self.plane, &self.whereabouts.standing(entity));
 
-        Meeting::of(pose(joint), held.above.map(pose), held.below.map(pose))
+        Meeting::of(
+            pose(joint),
+            [held.above, held.below].map(|end| end.map(pose)),
+            self.plane,
+        )
     }
 }
 
@@ -554,6 +567,7 @@ pub fn joints_hold(
     mut joints: Query<'_, '_, Joints<'_>, IsAJoint>,
 ) {
     let ends = Ends {
+        plane: physics.plane,
         whereabouts: &whereabouts,
         bodies: &bodies,
     };
@@ -579,6 +593,7 @@ pub fn joints_hold(
         };
 
         let goes_on = !has_changed
+            && !physics.is_laid_anew
             && !is_elsewhere
             && jointed
                 .as_ref()

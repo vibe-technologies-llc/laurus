@@ -82,6 +82,8 @@ fn ground_of(world: &World, car: Entity) -> Vec<Ground> {
         let looks = Looks {
             model: world.get::<Model>(entity),
             terrain: world.get::<Terrain>(entity),
+            tilemap: None,
+            shape: None,
         };
         let Some(made) = Made::of(solid, looks, forms) else {
             continue;
@@ -89,12 +91,14 @@ fn ground_of(world: &World, car: Entity) -> Vec<Ground> {
         let standing = world.standing(entity);
         let stands = pose_of(&standing);
 
-        grounds.extend(made.shapes(f64::from(standing.scale())).into_iter().map(
-            |(part, shape)| Ground {
-                at: stands * part,
-                shape,
-            },
-        ));
+        grounds.extend(
+            made.shapes(f64::from(standing.scale()), false, false)
+                .into_iter()
+                .map(|part| Ground {
+                    at: stands * part.at,
+                    shape: part.shape,
+                }),
+        );
     }
 
     grounds

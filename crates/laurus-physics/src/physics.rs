@@ -23,6 +23,7 @@ use crate::{
     form::{pose, vector},
     layers::Layers,
     parts::Solid,
+    plane::{Plane, within_the_plane},
     sounds::Sounds,
     thickets::Thickets,
 };
@@ -31,6 +32,8 @@ const IS_CLIMBED: u128 = 1 << u64::BITS;
 const ENTITY_BITS: u128 = u64::MAX as u128;
 const SOUNDS_BEGIN_AT: u32 = u64::BITS + 1;
 const SOUNDS_BITS: u128 = 0xff;
+const THINNESS_BEGINS_AT: u32 = SOUNDS_BEGIN_AT + u8::BITS;
+const THINNESS_BITS: u128 = u32::MAX as u128;
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -69,6 +72,8 @@ pub struct Physics {
     let_go_solids: Vec<ColliderHandle>,
     pub(crate) let_go_limbs: Vec<RigidBodyHandle>,
     ground: Option<RigidBodyHandle>,
+    pub(crate) plane: Option<Plane>,
+    pub(crate) is_laid_anew: bool,
 }
 
 #[derive(Component)]
@@ -142,6 +147,19 @@ pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
 
 pub fn sounds_of(of: u128) -> Sounds {
     Sounds::numbered(u8::try_from((of >> SOUNDS_BEGIN_AT) & SOUNDS_BITS).unwrap_or_default())
+}
+
+pub fn thinned_to(share: f64) -> u128 {
+    let thinness = (1.0 - share).clamp(0.0, 1.0) as f32;
+
+    u128::from(thinness.to_bits()) << THINNESS_BEGINS_AT
+}
+
+pub fn volume_of(solid: &Collider) -> f64 {
+    let bits = (solid.user_data >> THINNESS_BEGINS_AT) & THINNESS_BITS;
+    let thinness = f32::from_bits(u32::try_from(bits).unwrap_or_default());
+
+    solid.volume() * (1.0 - f64::from(thinness))
 }
 
 pub fn is_climbed(of: u128) -> bool {
@@ -250,6 +268,48 @@ pub fn would_meet(world: &World, entity: Entity, toward: Vec3, farthest: f64) ->
 }
 
 impl Physics {
+    pub(crate) fn pose_of(&self, standing: &Standing) -> Pose {
+        Plane::pose_in(self.plane, standing)
+    }
+
+    pub(crate) fn felt_at(&self, at: DVec3) -> DVec3 {
+        if self.plane.is_some() {
+            within_the_plane(at)
+        } else {
+            at
+        }
+    }
+
+    pub(crate) fn along(&self, toward: Vec3) -> DVec3 {
+        self.felt_at(toward.as_dvec3())
+    }
+
+    fn told_at(&self, met: Met, from: DVec3) -> Met {
+        if self.plane.is_some() {
+            Met {
+                at: met.at.with_z(from.z),
+                ..met
+            }
+        } else {
+            met
+        }
+    }
+
+    pub(crate) fn is_laid_in(&mut self, plane: Option<Plane>) -> bool {
+        self.is_laid_anew = self.plane != plane;
+
+        if self.is_laid_anew {
+            self.plane = plane;
+            self.world.gravity = if plane.is_some_and(Plane::is_seen_from_above) {
+                Vector::ZERO
+            } else {
+                PhysicsWorld::default().gravity
+            };
+        }
+
+        self.is_laid_anew
+    }
+
     fn met(&self, (handle, hit): (ColliderHandle, ShapeCastHit)) -> Option<Met> {
         Some(Met {
             entity: self.owner_of(handle)?,
@@ -260,7 +320,7 @@ impl Physics {
     }
 
     fn first_met_by(&self, solids: &[ColliderHandle], toward: Vec3, farthest: f64) -> Option<Met> {
-        let toward = toward.as_dvec3().try_normalize()?;
+        let toward = self.along(toward).try_normalize()?;
         let is_another = |handle: ColliderHandle, _: &Collider| !solids.contains(&handle);
         let options = ShapeCastOptions {
             max_time_of_impact: farthest,
@@ -297,17 +357,18 @@ impl Physics {
         across: f64,
         past: Past<'_>,
     ) -> Option<Met> {
-        let toward = toward.as_dvec3().try_normalize()?;
+        let toward = self.along(toward).try_normalize()?;
         let is_met = past.predicate();
         let filter = self.filter(past).predicate(&is_met);
 
         self.met(self.world.cast_shape(
-            &Pose::from_translation(vector(from)),
+            &Pose::from_translation(vector(self.felt_at(from))),
             vector(toward),
             &Ball::new(across / 2.0),
             ShapeCastOptions::with_max_time_of_impact(farthest),
             filter,
         )?)
+        .map(|met| self.told_at(met, from))
     }
 
     pub fn room_toward(&self, from: DVec3, toward: Vec3, farthest: f64, across: f64) -> f64 {
@@ -321,7 +382,7 @@ impl Physics {
         [farthest, across]: [f64; 2],
         is_past: impl Fn(Entity) -> bool,
     ) -> f64 {
-        let Some(toward) = toward.as_dvec3().try_normalize() else {
+        let Some(toward) = self.along(toward).try_normalize() else {
             return 0.0;
         };
         let options = ShapeCastOptions {
@@ -337,7 +398,7 @@ impl Physics {
 
         self.world
             .cast_shape(
-                &Pose::from_translation(vector(from)),
+                &Pose::from_translation(vector(self.felt_at(from))),
                 vector(toward),
                 &Ball::new(across / 2.0),
                 options,
@@ -347,6 +408,7 @@ impl Physics {
     }
 
     pub fn within(&self, at: DVec3, reach: f64, past: Past<'_>) -> Vec<(Entity, f64)> {
+        let at = self.felt_at(at);
         let is_met = past.predicate();
         let filter = self.filter(past).predicate(&is_met);
         let queries = self.world.query_pipeline_with_filter(filter);
@@ -390,10 +452,10 @@ impl Physics {
     }
 
     pub fn ray(&self, from: DVec3, toward: Vec3, farthest: f64, past: Past<'_>) -> Option<Met> {
-        let toward = toward.as_dvec3().try_normalize()?;
+        let toward = self.along(toward).try_normalize()?;
         let is_met = past.predicate();
         let filter = self.filter(past).predicate(&is_met);
-        let ray = Ray::new(vector(from), vector(toward));
+        let ray = Ray::new(vector(self.felt_at(from)), vector(toward));
 
         let (handle, hit) = self
             .world
@@ -427,7 +489,7 @@ impl Physics {
         past: Past<'_>,
         most: usize,
     ) -> Vec<(Met, Sounds)> {
-        let Some(toward) = toward.as_dvec3().try_normalize() else {
+        let Some(toward) = self.along(toward).try_normalize() else {
             return Vec::new();
         };
         let is_met = past.predicate();
@@ -439,7 +501,7 @@ impl Physics {
                 is_met(handle, solid) && crossed.iter().all(|(met, ..)| *met != handle)
             };
             let filter = self.filter(past).predicate(&is_new);
-            let start = from + toward * gone;
+            let start = self.felt_at(from) + toward * gone;
             let ray = Ray::new(vector(start), vector(toward));
 
             let Some((handle, hit)) =

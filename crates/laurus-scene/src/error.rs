@@ -75,6 +75,10 @@ pub enum Error {
     },
     #[error("a tilemap holds more than {most} tiles")]
     TooManyTiles { most: usize },
+    #[error("{text} is no corner of a shape: two numbers of metres, across and up, are")]
+    NotACorner { text: String },
+    #[error("a shape has more than {most} corners")]
+    TooManyCorners { most: usize },
     #[error(
         "line {line} of a flipbook is no clip: a name, its frames as 0-7, a rate and maybe once are"
     )]

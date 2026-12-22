@@ -8,6 +8,7 @@ use crate::{
     form::vector,
     parts::Walker,
     physics::{Embodied, Met, Physics, near, owner},
+    plane::Plane,
 };
 
 const LEAST_UPRIGHT_GROUND: f32 = 0.4;
@@ -24,6 +25,11 @@ fn it_and_all_above(world: &World, entity: Entity) -> impl Iterator<Item = Entit
 
 pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) -> Option<Met> {
     let physics = world.get_resource::<Physics>()?;
+
+    if physics.plane.is_some_and(Plane::is_seen_from_above) {
+        return None;
+    }
+
     let walker = who_walks(world, whose);
     let top = walker.unwrap_or(whose);
 
@@ -42,7 +48,7 @@ pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) ->
         .groups(meets)
         .predicate(&is_ground);
 
-    let down = Ray::new(vector(from), vector(DVec3::NEG_Y));
+    let down = Ray::new(vector(physics.felt_at(from)), vector(DVec3::NEG_Y));
     let (handle, hit) = physics
         .world
         .cast_ray_and_get_normal(&down, farthest, true, filter)?;

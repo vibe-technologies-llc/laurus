@@ -17,6 +17,7 @@ use crate::{
     form::{pose, vector},
     joints::given_a_cone_about_up,
     physics::{Embodied, InSolids, Physics, owner, sounding_as, turn_of, wide},
+    plane::Plane,
     sounds::Sounds,
 };
 
@@ -80,6 +81,7 @@ pub struct Limbs {
     pub was: Vec<Laid>,
     pub is: Vec<Laid>,
     held: Vec<RigidBodyHandle>,
+    stands_before: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
@@ -313,14 +315,27 @@ impl Limbs {
             .map(|(index, _)| index)
     }
 
+    fn felt_at(&self, at: DVec3) -> DVec3 {
+        at.with_z(at.z - self.stands_before)
+    }
+
+    fn told_at(&self, at: DVec3) -> DVec3 {
+        at.with_z(at.z + self.stands_before)
+    }
+
     fn made(&mut self, physics: &mut Physics, entity: Entity) {
+        let is_in_a_plane = physics.plane.is_some();
+        let before = self.limbs.first().map_or(0.0, |limb| limb.starts.at.z);
+
+        self.stands_before = if is_in_a_plane { before } else { 0.0 };
+
         let meets = physics.layers.of(&self.layer, &self.passes);
         let mut held: Vec<RigidBodyHandle> = Vec::with_capacity(self.limbs.len());
 
         for limb in &self.limbs {
             let body = physics.world.insert_body(
                 RigidBodyBuilder::dynamic()
-                    .pose(pose(limb.starts.at, limb.starts.turned))
+                    .pose(pose(self.felt_at(limb.starts.at), limb.starts.turned))
                     .linvel(vector(limb.starts.velocity))
                     .angvel(vector(limb.starts.spin))
                     .linear_damping(DRAG_OF_A_LIMB)
@@ -328,6 +343,10 @@ impl Limbs {
                     .ccd_enabled(true)
                     .additional_solver_iterations(MORE_SOLVED_OVER),
             );
+
+            if is_in_a_plane && let Some(body) = physics.world.bodies.get_mut(body) {
+                Plane::holds(body);
+            }
 
             physics.world.insert_collider(
                 ColliderBuilder::new(limb.shape())
@@ -423,7 +442,11 @@ impl Limbs {
                 .and_then(|nearest| self.held.get(nearest))
                 .and_then(|body| physics.world.bodies.get_mut(*body))
             {
-                body.apply_impulse_at_point(vector(blow.impulse), vector(blow.at), true);
+                body.apply_impulse_at_point(
+                    vector(blow.impulse),
+                    vector(blow.at.with_z(blow.at.z - self.stands_before)),
+                    true,
+                );
             }
         }
     }
@@ -465,7 +488,7 @@ pub fn limbs_follow(mut physics: ResMut<'_, Physics>, mut figures: Query<'_, '_,
                     let stands = body.position();
 
                     Laid {
-                        at: wide(stands.translation),
+                        at: limbs.told_at(wide(stands.translation)),
                         turned: turn_of(*stands).normalize(),
                         velocity: wide(body.linvel()),
                         spin: wide(body.angvel()),
@@ -489,7 +512,7 @@ pub fn limbs_lie_as(world: &mut World, figure: Entity, lies: &[Laid]) -> bool {
 
         for (body, laid) in limbs.held.iter().zip(lies) {
             if let Some(body) = physics.world.bodies.get_mut(*body) {
-                body.set_position(pose(laid.at, laid.turned), true);
+                body.set_position(pose(limbs.felt_at(laid.at), laid.turned), true);
                 body.set_linvel(vector(laid.velocity), true);
                 body.set_angvel(vector(laid.spin), true);
             }

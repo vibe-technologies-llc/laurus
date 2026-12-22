@@ -11,11 +11,12 @@ use crate::{
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     manifest::{Manifest, is_a_name_within},
     merge::{Merge, Whose},
-    parts::Place,
+    parts::{FlatShape, Place},
     prefab::Prefabs,
     project::{Project, Windowed},
     registry::Registry,
     scene::{Parts, Scene, Written},
+    shapes::{MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
     tiles::{MOST_TILES, Tiles},
     wire::{Seen, Telling, Wire},
 };
@@ -226,6 +227,7 @@ parent = "lamp"
 swing = { by = "the wind", times = [1, nan] }
 "#;
 const MOST_TURNS_ANSWERED: usize = 16;
+const CORNERS: &str = "0 0, 4 0, 4 2.5, 2 1, -1e1 3, 0 0";
 const CLIPS: &str = "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once\n";
 const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n";
 const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
@@ -404,6 +406,55 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
                     && clip.frame_at(1e6) < MOST_FRAMES
                     && clip.seconds() < 1e6
             }));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_flat_shape_of_any_corners_is_cut_into_no_more_than_it_may_have_or_refused() {
+    Fuzzer::of_text(
+        [CORNERS],
+        [
+            " ", ",", "-", "0", "0 0,", "1e-6", "1e6", "1e7", "NaN", "inf", "-1 1,", "0 0, 1 0",
+        ]
+        .map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = corners_of(text);
+
+        if let Ok(corners) = &read {
+            let again = corners_of(&corners_written(corners)).expect("corners");
+
+            assert_eq!(&again, corners);
+            assert!(corners.len() <= MOST_CORNERS);
+
+            for (form, round) in [
+                ("polygon", 0.0),
+                ("polygon", 0.3),
+                ("line", 0.0),
+                ("line", 0.3),
+            ] {
+                let cut = FlatShape {
+                    form: form.to_owned(),
+                    points: text.to_owned(),
+                    round,
+                    ..FlatShape::default()
+                }
+                .cut()
+                .expect("it is cut");
+
+                assert!(cut.points.len() <= MOST_POINTS + 2 * MOST_CORNERS);
+                assert!(cut.points.iter().all(|point| point.is_finite()), "{cut:?}");
+                assert!(
+                    cut.triangles
+                        .iter()
+                        .flatten()
+                        .chain(cut.around.iter().flatten())
+                        .all(|corner| (*corner as usize) < cut.points.len())
+                );
+            }
         }
 
         Verdict::of(&read)

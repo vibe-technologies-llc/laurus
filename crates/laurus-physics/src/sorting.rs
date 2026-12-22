@@ -4,18 +4,20 @@ use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
     system::EntityCommands,
 };
-use laurus_scene::{Between, Model, Place, Terrain};
+use laurus_scene::{Between, FlatShape, Model, Place, Terrain, Tilemap};
 use rapier3d_f64::prelude::{
     ActiveCollisionTypes, ActiveEvents, Collider, ColliderBuilder, ColliderHandle,
-    InteractionGroups, MassProperties, Pose, RigidBody, RigidBodyBuilder, RigidBodyHandle,
-    RigidBodyType, SharedShape, Vector,
+    InteractionGroups, LockedAxes, MassProperties, Pose, RigidBody, RigidBodyBuilder,
+    RigidBodyHandle, RigidBodyType, SharedShape, Vector,
 };
 
 use crate::{
     form::{Cast, Form, Forms, vector},
     hanging::{Hanging, Whereabouts},
+    outline::Outline,
     parts::{Body, Shape, Solid, Walker},
-    physics::{Embodied, InSolids, Moving, Physics, owned_by, pose_of, solid_of},
+    physics::{Embodied, InSolids, Moving, Physics, owned_by, solid_of, thinned_to, volume_of},
+    plane::Plane,
     walking::Walking,
 };
 
@@ -30,21 +32,39 @@ fn kind_of(body: &Body) -> RigidBodyType {
     }
 }
 
-pub fn dressed(body: &mut RigidBody, as_written: &Body) {
+pub fn dressed(body: &mut RigidBody, as_written: &Body, is_in_a_plane: bool) {
     body.set_body_type(kind_of(as_written), true);
     body.set_gravity_scale(f64::from(as_written.gravity), true);
     body.set_linear_damping(f64::from(as_written.drag));
     body.set_angular_damping(f64::from(as_written.spin_drag));
     body.enable_ccd(!as_written.is_led());
+
+    if is_in_a_plane {
+        Plane::holds(body);
+    } else if !body.locked_axes().is_empty() {
+        body.set_locked_axes(LockedAxes::empty(), true);
+    }
 }
 
-pub fn middle_of(walker: &Walker) -> Vector {
+fn middle_of(walker: &Walker) -> Vector {
     Vector::new(0.0, walker.height(walker.is_low) / 2.0, 0.0)
 }
 
-fn capsule_of(walker: &Walker, entity: Entity, meets: InteractionGroups) -> Collider {
-    ColliderBuilder::new(walker.capsule())
-        .translation(middle_of(walker))
+pub fn legs_of(walker: &Walker, plane: Option<Plane>) -> (SharedShape, Vector) {
+    if plane.is_some_and(Plane::is_seen_from_above) {
+        (walker.seen_from_above(), Vector::ZERO)
+    } else {
+        (walker.capsule(), middle_of(walker))
+    }
+}
+
+fn capsule_of(
+    (shape, middle): (SharedShape, Vector),
+    entity: Entity,
+    meets: InteractionGroups,
+) -> Collider {
+    ColliderBuilder::new(shape)
+        .translation(middle)
         .user_data(owned_by(entity))
         .collision_groups(meets)
         .friction(0.0)
@@ -55,6 +75,14 @@ fn capsule_of(walker: &Walker, entity: Entity, meets: InteractionGroups) -> Coll
 pub struct Looks<'a> {
     pub model: Option<&'a Model>,
     pub terrain: Option<&'a Terrain>,
+    pub tilemap: Option<&'a Tilemap>,
+    pub shape: Option<&'a FlatShape>,
+}
+
+pub struct Fitted {
+    pub at: Pose,
+    pub shape: SharedShape,
+    pub share: f64,
 }
 
 impl Looks<'_> {
@@ -66,6 +94,22 @@ impl Looks<'_> {
     }
 }
 
+impl Fitted {
+    fn deep_enough_for_a_plane(self) -> Self {
+        let Some(cuboid) = self.shape.as_cuboid() else {
+            return self;
+        };
+        let half = cuboid.half_extents;
+        let deep = half.max_element();
+
+        Self {
+            shape: SharedShape::cuboid(half.x, half.y, deep),
+            share: half.z / deep,
+            ..self
+        }
+    }
+}
+
 pub enum Made<'a> {
     Plainly(&'a Solid),
     AsItsModel(&'a Form),
@@ -73,6 +117,10 @@ pub enum Made<'a> {
         form: &'a Form,
         across: f64,
         rises: f64,
+    },
+    AsItsOutline {
+        outline: Outline,
+        solid: &'a Solid,
     },
     OfNothing,
 }
@@ -94,26 +142,64 @@ impl<'a> Made<'a> {
                 });
         }
 
-        match looks.model.filter(|model| !model.file.is_empty()) {
-            Some(model) => forms.of(&model.file, cast).map(Self::AsItsModel),
-            None => Some(Self::OfNothing),
+        if let Some(model) = looks.model.filter(|model| !model.file.is_empty()) {
+            return forms.of(&model.file, cast).map(Self::AsItsModel);
         }
+
+        let outline = match (looks.tilemap, looks.shape) {
+            (Some(tilemap), _) => Outline::of_tiles(tilemap),
+            (None, Some(shape)) => Outline::of_a_shape(shape),
+            (None, None) => None,
+        };
+
+        Some(
+            outline.map_or(Self::OfNothing, |outline| Self::AsItsOutline {
+                outline,
+                solid,
+            }),
+        )
     }
 
-    pub(crate) fn shapes(&self, scale: f64) -> Vec<(Pose, SharedShape)> {
+    pub(crate) fn shapes(&self, scale: f64, is_in_a_plane: bool, is_filled: bool) -> Vec<Fitted> {
+        let whole = |shapes: Vec<(Pose, SharedShape)>| {
+            shapes
+                .into_iter()
+                .map(|(at, shape)| Fitted {
+                    at,
+                    shape,
+                    share: 1.0,
+                })
+                .collect()
+        };
+
         match self {
             Self::Plainly(solid) => plain_shape_of(solid, scale)
-                .map(|shape| (Pose::IDENTITY, shape))
+                .map(|shape| Fitted {
+                    at: Pose::IDENTITY,
+                    shape,
+                    share: 1.0,
+                })
+                .map(|fitted| {
+                    if is_in_a_plane {
+                        fitted.deep_enough_for_a_plane()
+                    } else {
+                        fitted
+                    }
+                })
                 .into_iter()
                 .collect(),
 
-            Self::AsItsModel(form) => form.scaled(scale),
+            Self::AsItsModel(form) => whole(form.scaled(scale)),
 
             Self::AsItsGround {
                 form,
                 across,
                 rises,
-            } => form.laid_out(across * scale, rises * scale),
+            } => whole(form.laid_out(across * scale, rises * scale)),
+
+            Self::AsItsOutline { outline, solid } => {
+                outline.shapes(solid, scale, is_in_a_plane, is_filled)
+            }
 
             Self::OfNothing => Vec::new(),
         }
@@ -186,9 +272,9 @@ impl Sorting<'_, '_, '_> {
             .cloned()
             .unwrap_or_default();
         let pose = if walks {
-            Pose::from_translation(vector(standing.at))
+            Pose::from_translation(vector(self.physics.felt_at(standing.at)))
         } else {
-            pose_of(&standing)
+            self.physics.pose_of(&standing)
         };
 
         let body = self.physics.world.insert_body(
@@ -230,30 +316,32 @@ impl Sorting<'_, '_, '_> {
         }
 
         let meets = self.physics.layers.of(&walker.layer, &walker.passes);
+        let legs = legs_of(walker, self.physics.plane);
 
         self.physics
             .world
-            .insert_collider(capsule_of(walker, entity, meets), Some(body));
+            .insert_collider(capsule_of(legs, entity, meets), Some(body));
     }
 
     pub fn given_other_legs(&mut self, entity: Entity, body: RigidBodyHandle, walker: &Walker) {
         let meets = self.physics.layers.of(&walker.layer, &walker.passes);
+        let (shape, middle) = legs_of(walker, self.physics.plane);
 
         for legs in self.its_own(entity, body) {
             if let Some(legs) = self.physics.world.colliders.get_mut(legs) {
-                legs.set_shape(walker.capsule());
-                legs.set_translation_wrt_parent(middle_of(walker));
+                legs.set_shape(shape.clone());
+                legs.set_translation_wrt_parent(middle);
                 legs.set_collision_groups(meets);
             }
         }
     }
 
     pub fn is_put_where_it_stands(&mut self, entity: Entity, body: RigidBodyHandle) {
-        let standing = self.whereabouts.standing(entity);
+        let stands = self.physics.pose_of(&self.whereabouts.standing(entity));
         let body = &mut self.physics.world.bodies[body];
 
         if body.is_dynamic() {
-            body.set_position(pose_of(&standing), true);
+            body.set_position(stands, true);
         }
     }
 
@@ -264,11 +352,14 @@ impl Sorting<'_, '_, '_> {
 
     fn pose_within(&self, entity: Entity, bearer: Option<Entity>) -> (Pose, f32) {
         let standing = self.whereabouts.standing(entity);
-        let pose = pose_of(&standing);
+        let pose = self.physics.pose_of(&standing);
 
         let within = match bearer {
             Some(bearer) if bearer == entity => Pose::IDENTITY,
-            Some(bearer) => pose_of(&self.whereabouts.standing(bearer)).inv_mul(&pose),
+            Some(bearer) => self
+                .physics
+                .pose_of(&self.whereabouts.standing(bearer))
+                .inv_mul(&pose),
             None => pose,
         };
 
@@ -354,13 +445,13 @@ impl Sorting<'_, '_, '_> {
             };
         };
 
-        let shapes = made.shapes(f64::from(scale));
+        let lets_through = solid.lets_through || is_a_fluid;
+        let shapes = made.shapes(f64::from(scale), self.physics.plane.is_some(), lets_through);
 
         if shapes.is_empty() {
-            tracing::warn!(%entity, "nothing to be solid as was found in its model");
+            tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");
         }
 
-        let lets_through = solid.lets_through || is_a_fluid;
         let tells = if body.is_some() || lets_through {
             ActiveEvents::COLLISION_EVENTS
         } else {
@@ -375,17 +466,18 @@ impl Sorting<'_, '_, '_> {
 
         let solids = shapes
             .into_iter()
-            .map(|(part, shape)| {
+            .map(|Fitted { at, shape, share }| {
                 let built = made_of(solid, shape)
-                    .position(within * part)
+                    .density(f64::from(solid.density) * share)
+                    .position(within * at)
                     .sensor(lets_through)
                     .active_events(tells)
                     .active_collision_types(told_of)
                     .collision_groups(meets)
-                    .user_data(solid_of(entity, solid));
+                    .user_data(solid_of(entity, solid) | thinned_to(share));
 
                 (
-                    part,
+                    at,
                     self.physics
                         .world
                         .insert_collider(built, body.map(|(body, _)| body)),
@@ -411,7 +503,7 @@ impl Sorting<'_, '_, '_> {
                 .iter()
                 .filter_map(|solid| world.colliders.get(*solid))
                 .filter(|solid| !solid.is_sensor())
-                .map(Collider::volume)
+                .map(volume_of)
                 .sum()
         };
         let solids = body.colliders().to_vec();
@@ -435,7 +527,9 @@ impl Sorting<'_, '_, '_> {
             if let Some(kilograms) = as_written.kilograms {
                 for solid in solids {
                     if let Some(solid) = world.colliders.get_mut(solid) {
-                        solid.set_density(f64::from(kilograms) / volume);
+                        let share = volume_of(solid) / solid.volume();
+
+                        solid.set_density(f64::from(kilograms) / volume * share);
                     }
                 }
             }

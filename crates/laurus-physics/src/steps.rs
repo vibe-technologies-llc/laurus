@@ -7,9 +7,10 @@ use bevy_ecs::{
     query::{Has, Or, With, Without},
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
-use glam::{DQuat, DVec3, Mat3};
+use glam::{DQuat, DVec3, Mat3, Vec3};
 use laurus_scene::{
-    Between, Clock, Elsewhere, Found, Model, Place, Rows, Standing, Strewn, Terrain, truly_standing,
+    Between, Clock, Elsewhere, FlatShape, Found, Model, Place, Rows, Standing, Strewn, Terrain,
+    Tilemap, truly_standing,
 };
 
 use crate::{
@@ -18,7 +19,8 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     limbs::LimbsApart,
     parts::{Body, Solid, Walker},
-    physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near, pose_of},
+    physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
+    plane::{Flattened, Plane, flat},
     sorting::{Looks, Sorting, dressed},
     walking::Walking,
 };
@@ -38,6 +40,8 @@ type Solids<'a> = (
     &'a Solid,
     Option<&'a Model>,
     Option<&'a Terrain>,
+    Option<&'a Tilemap>,
+    Option<&'a FlatShape>,
     Option<&'a mut InSolids>,
     Has<Walker>,
     Has<Fluid>,
@@ -47,6 +51,8 @@ type Rebuilt = (
     Ref<'static, Solid>,
     Option<Ref<'static, Model>>,
     Option<Ref<'static, Terrain>>,
+    Option<Ref<'static, Tilemap>>,
+    Option<Ref<'static, FlatShape>>,
     Option<Ref<'static, Fluid>>,
 );
 type NotBuilt = (With<Solid>, Without<Strewn>, Without<InSolids>);
@@ -91,7 +97,7 @@ impl Changes<'_, '_> {
         );
         found.entities.extend(&self.not_built);
 
-        for (entities, solids, models, terrains, fluids) in self
+        for (entities, solids, models, terrains, tilemaps, shapes, fluids) in self
             .rebuilt
             .contiguous_iter()
             .expect("parts stand in tables")
@@ -99,9 +105,17 @@ impl Changes<'_, '_> {
             let (_, solids) = Rows::changed_among(solids);
             let (_, models) = models.map(Rows::changed_among).unzip();
             let (_, terrains) = terrains.map(Rows::changed_among).unzip();
+            let (_, tilemaps) = tilemaps.map(Rows::changed_among).unzip();
+            let (_, shapes) = shapes.map(Rows::changed_among).unzip();
             let (_, fluids) = fluids.map(Rows::changed_among).unzip();
 
-            let changed = [solids, models.flatten(), terrains.flatten()];
+            let changed = [
+                solids,
+                models.flatten(),
+                terrains.flatten(),
+                tilemaps.flatten(),
+                shapes.flatten(),
+            ];
             let fluids = fluids.flatten();
 
             if changed.iter().all(Option::is_none) && fluids.is_none() {
@@ -134,7 +148,7 @@ pub fn bodies_take_their_places(
     mut physics: ResMut<'_, Physics>,
     mut forms: ResMut<'_, Forms>,
     whereabouts: Whereabouts<'_, '_>,
-    changes: Changes<'_, '_>,
+    (changes, flattened): (Changes<'_, '_>, Flattened<'_, '_>),
     mut bodies: Query<'_, '_, Bodies<'_>, IsABody>,
     mut solids: Query<'_, '_, Solids<'_>, AsOneThing>,
 ) {
@@ -148,7 +162,13 @@ pub fn bodies_take_their_places(
         commands.entity(entity).remove::<InSolids>();
     }
 
+    let is_laid_anew = physics.is_laid_in(flattened.plane());
+    let is_in_a_plane = physics.plane.is_some();
     let mut to_build = physics.lets_go();
+
+    if is_laid_anew {
+        to_build.extend(solids.iter().map(|(entity, ..)| entity));
+    }
 
     let asked = changes.asked();
 
@@ -160,10 +180,12 @@ pub fn bodies_take_their_places(
         to_build.extend(
             solids
                 .iter()
-                .filter(|(_, _, model, terrain, held, ..)| {
+                .filter(|(_, _, model, terrain, tilemap, shape, held, ..)| {
                     let looks = Looks {
                         model: *model,
                         terrain: *terrain,
+                        tilemap: *tilemap,
+                        shape: *shape,
                     };
 
                     held.is_some_and(|held| held.waits_for_its_form)
@@ -202,16 +224,24 @@ pub fn bodies_take_their_places(
                 sorting.given_legs(entity, handle, &walker);
             }
 
-            (Some(walker), _) if walker.is_changed() => {
+            (Some(walker), _) if walker.is_changed() || is_laid_anew => {
                 sorting.given_other_legs(entity, handle, &walker);
             }
 
-            (None, Some(body)) if is_new || body.is_changed() => {
-                dressed(&mut sorting.physics.world.bodies[handle], &body);
+            (None, Some(body)) if is_new || body.is_changed() || is_laid_anew => {
+                dressed(
+                    &mut sorting.physics.world.bodies[handle],
+                    &body,
+                    is_in_a_plane,
+                );
                 sorting.to_weigh.insert(entity);
             }
 
             _ => {}
+        }
+
+        if is_laid_anew && !is_new {
+            sorting.is_put_where_it_stands(entity, handle);
         }
 
         if let Some(mut embodied) = embodied
@@ -249,7 +279,7 @@ pub fn bodies_take_their_places(
                 return false;
             }
 
-            if let Ok((_, _, _, _, Some(held), ..)) = solids.get(entity)
+            if let Ok((_, _, _, _, _, _, Some(held), ..)) = solids.get(entity)
                 && !sorting.to_build.contains(&entity)
             {
                 sorting.placed_anew(entity, held);
@@ -260,8 +290,17 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_build) {
-        let Ok((_, solid, model, terrain, held, walks, is_a_fluid)) = solids.get_mut(entity) else {
+        let Ok((_, solid, model, terrain, tilemap, shape, held, walks, is_a_fluid)) =
+            solids.get_mut(entity)
+        else {
             continue;
+        };
+
+        let looks = Looks {
+            model,
+            terrain,
+            tilemap,
+            shape,
         };
 
         for (_, solid) in held.iter().flat_map(|held| &held.solids) {
@@ -271,7 +310,7 @@ pub fn bodies_take_their_places(
         let built = if walks {
             InSolids::default()
         } else {
-            sorting.built(entity, solid, is_a_fluid, Looks { model, terrain }, &forms)
+            sorting.built(entity, solid, is_a_fluid, looks, &forms)
         };
 
         match held {
@@ -299,7 +338,7 @@ pub fn bodies_take_their_places(
             && body.is_some_and(|body| body.is_led())
             && let Some((handle, _)) = sorting.borne.get(&entity).copied()
         {
-            let pose = pose_of(&whereabouts.standing(entity));
+            let pose = sorting.physics.pose_of(&whereabouts.standing(entity));
 
             sorting.physics.world.bodies[handle].set_next_kinematic_position(pose);
         }
@@ -317,20 +356,34 @@ pub fn bodies_move(
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
 ) {
+    let is_in_a_plane = physics.plane.is_some();
+
     for (_, embodied, moving) in &bodies {
         if embodied.moved == *moving {
             continue;
         }
 
         if let Some(body) = physics.world.bodies.get_mut(embodied.body) {
-            body.set_linvel(vector(moving.velocity.as_dvec3()), true);
-            body.set_angvel(vector(moving.spin.as_dvec3()), true);
+            let [velocity, spin] = if is_in_a_plane {
+                [flat(moving.velocity), moving.spin * Vec3::Z]
+            } else {
+                [moving.velocity, moving.spin]
+            };
+
+            body.set_linvel(vector(velocity.as_dvec3()), true);
+            body.set_angvel(vector(spin.as_dvec3()), true);
         }
+    }
+
+    let seconds = clock.passed.as_secs_f64();
+
+    if physics.plane.is_some_and(Plane::is_seen_from_above) {
+        physics.grips_what_lies_on_it(bodies.iter().map(|(_, embodied, _)| embodied.body), seconds);
     }
 
     let (heard, events) = Heard::listening();
 
-    physics.world.integration_parameters.dt = clock.passed.as_secs_f64();
+    physics.world.integration_parameters.dt = seconds;
     physics.world.step_with_events(&LimbsApart, &heard);
     touches.hear(&physics, events.try_iter());
 
@@ -386,13 +439,17 @@ pub fn bodies_move(
         };
         let pose = body.position();
 
-        let stands = Place {
-            scale: place.scale,
-            ..parent.place_of(&Standing {
-                at: DVec3::from_array(pose.translation.to_array()),
-                turned: Mat3::from_quat(DQuat::from_array(pose.rotation.to_array()).as_quat())
-                    * (parent.scale() * place.scale),
-            })
+        let stands = if is_in_a_plane {
+            Plane::place_after(&parent, &place, pose)
+        } else {
+            Place {
+                scale: place.scale,
+                ..parent.place_of(&Standing {
+                    at: DVec3::from_array(pose.translation.to_array()),
+                    turned: Mat3::from_quat(DQuat::from_array(pose.rotation.to_array()).as_quat())
+                        * (parent.scale() * place.scale),
+                })
+            }
         };
 
         embodied.stood = stands.clone();

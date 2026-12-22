@@ -12,6 +12,10 @@ const FRAME: Kind = Kind::number(0.0, (MOST_FRAMES - 1) as f64, "");
 const BOX: &str = "box";
 const BALL: &str = "ball";
 const POINT: &str = "point";
+pub(crate) const RECTANGLE: &str = "rectangle";
+pub(crate) const DISC: &str = "disc";
+pub(crate) const POLYGON: &str = "polygon";
+pub(crate) const LINE: &str = "line";
 const A_SECOND: Kind = Kind::number(0.0, 1e5, "/s");
 const AT_ONCE: Kind = Kind::number(0.0, 65_536.0, "");
 const ACROSS: Kind = Kind::number(0.0, 1e4, "m");
@@ -243,6 +247,7 @@ impl Particles {
 crate::part! {
     "flat" => Flat says "Makes a scene flat: every view looks straight down and sprites and tilemaps stand in it." {
         high: f32 = 10.0, Kind::number(0.01, 1e5, "m"), "How many metres a view shows from bottom to top.";
+        falls: bool = true, Kind::Flag, "Whether things fall down the picture, as seen from the side; without it they lie on the plane, as seen from above.";
     }
 }
 
@@ -274,6 +279,20 @@ crate::part! {
         plays: bool = true, Kind::Flag, "Whether it is playing.";
         seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "How far into the clip it is, in seconds.";
         next: String = String::new(), Kind::Text, "The clip that follows where this one ends; nothing goes on with it.";
+    }
+}
+
+crate::part! {
+    "shape" => FlatShape says "A flat shape of one colour standing in a flat scene, drawn from no picture." {
+        form: String = RECTANGLE.to_owned(), Kind::OneOf(&[RECTANGLE, DISC, POLYGON, LINE]), "What it is: rectangle, disc, polygon or line.";
+        wide: f32 = 1.0, Kind::number(1e-3, 1e5, "m"), "How wide a rectangle or a disc is, in metres.";
+        high: f32 = 1.0, Kind::number(1e-3, 1e5, "m"), "How high a rectangle or a disc is, in metres.";
+        points: String = String::new(), Kind::Text, "The corners of a polygon or a line from its place, in metres across and up, as 0 0, 2 0, 1 1.5.";
+        width: f32 = 0.1, Kind::number(1e-3, 1e4, "m"), "How wide a line is, in metres.";
+        round: f32 = 0.0, Kind::number(0.0, 1e4, "m"), "The radius its corners are rounded by, in metres; 0 leaves them sharp and the ends of a line square.";
+        colour: [f32; 3] = [1.0; 3], Kind::Colour, "Its colour.";
+        nits: f32 = 0.0, NITS, "How brightly it shines in its colour; 0 is lit as anything is.";
+        layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
     }
 }
 

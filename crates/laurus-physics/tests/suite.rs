@@ -9,6 +9,7 @@ mod joints;
 mod limbs;
 mod motors;
 mod nimble;
+mod plane;
 mod still;
 mod swimming;
 mod swinging;

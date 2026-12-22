@@ -11,7 +11,7 @@ use laurus_input::{Context, Controls, Player, Reads, Source};
 use laurus_physics::{Doing, Seating, Walker, Walking};
 use laurus_platform::{Key, PadButton};
 use laurus_render::View;
-use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standing};
+use laurus_scene::{self as scene, Clock, Flat, Id, Kind, Place, Standing, Whole, truly_standing};
 
 use crate::{
     behind::{EYES_PITCH_BEHIND, ViewsBehind, afoot::Trails},
@@ -100,9 +100,18 @@ pub struct People<'w, 's> {
     above: Query<'w, 's, &'static ChildOf>,
     below: Query<'w, 's, &'static Children>,
     seats: Query<'w, 's, &'static Seating>,
+    flat: Query<'w, 's, &'static Flat, With<Whole>>,
 }
 
 impl People<'_, '_> {
+    fn walks_in_a_plane(&self) -> bool {
+        !self.flat.is_empty()
+    }
+
+    fn is_seen_from_the_side(&self) -> bool {
+        self.flat.iter().any(|flat| flat.falls)
+    }
+
     fn seat_of(&self, person: Entity) -> Option<&Seating> {
         self.above
             .get(person)
@@ -207,7 +216,7 @@ pub fn eyes_look_around(
     trailing: Query<'_, '_, &Trails>,
     mut places: Query<'_, '_, &mut Place>,
 ) {
-    if clock.is_paused {
+    if clock.is_paused || people.walks_in_a_plane() {
         return;
     }
 
@@ -246,12 +255,14 @@ pub fn eyes_go_down_and_up(
     mut people: Query<'_, '_, Lowered<'_>>,
     views: Query<'_, '_, Entity, With<scene::View>>,
     below: Query<'_, '_, &Children>,
+    flat: Query<'_, '_, &Flat, With<Whole>>,
     mut places: Query<'_, '_, &mut Place>,
 ) {
+    let looks_from_their_eyes = flat.is_empty();
     let follows = 1.0 - (-clock.seconds() / SECONDS_FOR_EYES_TO_FOLLOW).exp();
 
     for (entity, mut person, walker) in &mut people {
-        let to = if walker.is_low {
+        let to = if walker.is_low && looks_from_their_eyes {
             (walker.height - walker.crouched).max(0.0)
         } else {
             0.0
@@ -318,17 +329,33 @@ pub fn a_person_walks_where_asked(
         person.pace
     };
 
-    let rightward = ahead.cross(Vec3::Y) * rightward;
-
-    let way = if swims {
+    let is_in_a_plane = people.walks_in_a_plane();
+    let rises_or_dives = || {
         let [rises, dives] = [LEAP, CROUCH].map(|action| f32::from(asked.held(action)));
 
-        faces.toward(Vec3::NEG_Z) * forward + rightward + Vec3::Y * (rises - dives)
+        rises - dives
+    };
+    let rightward = if is_in_a_plane {
+        Vec3::X * rightward
+    } else {
+        ahead.cross(Vec3::Y) * rightward
+    };
+
+    let way = if is_in_a_plane && swims {
+        rightward + Vec3::Y * (forward + rises_or_dives())
+    } else if is_in_a_plane {
+        rightward + Vec3::Y * forward
+    } else if swims {
+        faces.toward(Vec3::NEG_Z) * forward + rightward + Vec3::Y * rises_or_dives()
     } else {
         ahead * forward + rightward
     };
 
-    walking.wanted = way.clamp_length_max(1.0) * pace;
+    walking.wanted = if people.is_seen_from_the_side() && !swims {
+        each_way_on_its_own(way)
+    } else {
+        way.clamp_length_max(1.0)
+    } * pace;
 
     if asked.pressed(LEAP) && !swims {
         walking.leaps = speed_of_a_leap(person.leap, &walker);
@@ -345,14 +372,49 @@ pub fn a_person_walks_where_asked(
     }
 }
 
+fn each_way_on_its_own(way: Vec3) -> Vec3 {
+    way * (way.length().min(1.0) / way.abs().max_element().max(f32::EPSILON))
+}
+
 pub fn speed_of_a_leap(metres: f32, walker: &Walker) -> f32 {
     (2.0 * FALLS_A_SECOND * walker.gravity.max(0.0) * metres).sqrt()
+}
+
+fn stands_in_the_plane_where_one_looked(
+    world: &mut World,
+    person: Entity,
+    eyes: Entity,
+    view: &View,
+) {
+    let above_the_feet = world
+        .get::<Place>(eyes)
+        .map_or(DVec3::ZERO, |place| DVec3::from(place.at));
+
+    if world.get::<ChildOf>(person).is_none()
+        && let Some(mut place) = world.get_mut::<Place>(person)
+    {
+        let at = view.position - above_the_feet * f64::from(place.scale);
+
+        place.at = at.with_z(place.at[2]).to_array();
+    }
 }
 
 pub fn stands_where_one_flew(world: &mut World, eyes: Entity, view: &View) {
     let Some(person) = world.get::<ChildOf>(eyes).map(ChildOf::parent) else {
         return;
     };
+
+    let is_flat = world
+        .query_filtered::<(), (With<Flat>, With<Whole>)>()
+        .iter(world)
+        .next()
+        .is_some();
+
+    if is_flat {
+        stands_in_the_plane_where_one_looked(world, person, eyes, view);
+
+        return;
+    }
 
     let toward = view.toward.normalize_or(Vec3::NEG_Z);
     let faces = Mat3::from_quat(Quat::from_rotation_y((-toward.x).atan2(-toward.z)))
@@ -383,10 +445,11 @@ pub fn stands_where_one_flew(world: &mut World, eyes: Entity, view: &View) {
 mod tests {
     use std::time::Duration;
 
+    use bevy_ecs::{entity::Entity, query::With};
     use laurus_input::{Input, Now, Player};
     use laurus_physics::{Solid, Walker};
-    use laurus_platform::{Event, Lean, PadButton, PadId, Press, Side};
-    use laurus_scene::{Id, Known, Place, Scene, View, Written};
+    use laurus_platform::{Event, Lean, PadButton, PadId, Position, Press, Side};
+    use laurus_scene::{Flat, Id, Known, Place, Scene, View, Whole, Written};
 
     use super::{CrouchStays, Key, Person};
     use crate::game::{Bound, Game, Seat};
@@ -578,6 +641,53 @@ mod tests {
 
         assert!(game.world.resource::<Seat>().watches.is_some());
         assert!(place(&game, "someone").at[2].abs() < 1e-6);
+    }
+
+    fn held_for_a_second(falls: bool, keys: &[Key]) -> [Place; 2] {
+        let mut game = with_a_person_on_a_floor(true);
+
+        let mut whole = game.world.query_filtered::<Entity, With<Whole>>();
+
+        let whole = whole.single(&game.world).expect("a whole");
+
+        game.world.entity_mut(whole).insert(Flat {
+            falls,
+            ..Flat::default()
+        });
+        game.advance(A_SIXTIETH);
+
+        for key in keys {
+            press(&mut game, *key, Press::Pressed);
+        }
+
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::PointerPushed {
+                by: Position { x: 300.0, y: 200.0 },
+            });
+
+        for _ in 0..60 {
+            game.advance(A_SIXTIETH);
+        }
+
+        [place(&game, "someone"), place(&game, "eyes")]
+    }
+
+    #[test]
+    fn someone_in_a_flat_scene_walks_across_the_picture_and_looks_straight_at_it() {
+        let [across, eyes] = held_for_a_second(true, &[Key::KeyD, Key::KeyW]);
+        let [over, _] = held_for_a_second(false, &[Key::KeyD, Key::KeyW]);
+
+        assert!((1.2..1.6).contains(&across.at[0]), "{across:?}");
+        assert!(
+            across.at[1].abs() < 0.02 && across.at[2] == 0.0,
+            "{across:?}"
+        );
+        assert_eq!((eyes.bearing, eyes.pitch), (0.0, 0.0));
+
+        assert!((0.8..1.1).contains(&over.at[0]), "{over:?}");
+        assert!((1.0..1.4).contains(&over.at[1]), "{over:?}");
     }
 
     #[test]

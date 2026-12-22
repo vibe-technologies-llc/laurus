@@ -1,0 +1,212 @@
+use bevy_ecs::{
+    query::With,
+    system::{Query, SystemParam},
+    world::World,
+};
+use glam::{DVec2, DVec3, Mat3, Vec3};
+use laurus_scene::{Flat, Place, Standing, Whole};
+use rapier3d_f64::{
+    parry::shape::TriMeshFlags,
+    prelude::{
+        Collider, LockedAxes, Pose, RigidBody, RigidBodyHandle, Rotation, SharedShape, Vector,
+    },
+};
+
+use crate::{
+    form::vector,
+    physics::{Physics, pose_of, turn_of, wide},
+};
+
+pub const WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE: f64 = 9.81;
+const LEAST_REACH_OF_A_BODY: f64 = 1e-3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plane {
+    pub falls: bool,
+}
+
+#[derive(SystemParam)]
+pub struct Flattened<'w, 's> {
+    flat: Query<'w, 's, &'static Flat, With<Whole>>,
+}
+
+impl Flattened<'_, '_> {
+    pub fn plane(&self) -> Option<Plane> {
+        self.flat.iter().next().map(Plane::of)
+    }
+}
+
+fn leans_to_the_left(turned: Mat3) -> f64 {
+    let (x, y) = (turned.x_axis.as_dvec3(), turned.y_axis.as_dvec3());
+
+    if y.truncate().length_squared() >= x.truncate().length_squared() {
+        (-y.x).atan2(y.y)
+    } else {
+        x.y.atan2(x.x)
+    }
+}
+
+pub fn turned_about_the_way_through(of: Pose) -> f64 {
+    let turned = turn_of(of);
+
+    2.0 * turned.z.atan2(turned.w)
+}
+
+pub fn within_the_plane(at: DVec3) -> DVec3 {
+    at.with_z(0.0)
+}
+
+impl Plane {
+    fn of(flat: &Flat) -> Self {
+        Self { falls: flat.falls }
+    }
+
+    pub fn of_the_world(world: &World) -> Option<Self> {
+        let mut flat = world.try_query_filtered::<&Flat, With<Whole>>()?;
+
+        flat.iter(world).next().map(Self::of)
+    }
+
+    pub fn is_seen_from_above(self) -> bool {
+        !self.falls
+    }
+
+    pub fn pose_in(plane: Option<Self>, standing: &Standing) -> Pose {
+        if plane.is_some() {
+            Self::pose_of(standing)
+        } else {
+            pose_of(standing)
+        }
+    }
+
+    fn pose_of(standing: &Standing) -> Pose {
+        Pose::from_parts(
+            vector(within_the_plane(standing.at)),
+            Rotation::from_rotation_z(leans_to_the_left(standing.turned)),
+        )
+    }
+
+    pub fn place_after(parent: &Standing, place: &Place, pose: &Pose) -> Place {
+        let before = parent.with(place);
+        let turns = turned_about_the_way_through(*pose) - leans_to_the_left(before.turned);
+        let at = Self::moved(parent, place, wide(pose.translation)).at;
+
+        Place {
+            at,
+            scale: place.scale,
+            ..parent.place_of(&Standing {
+                at: before.at,
+                turned: Mat3::from_rotation_z(turns as f32) * before.turned,
+            })
+        }
+    }
+
+    pub fn moved(parent: &Standing, place: &Place, to: DVec3) -> Place {
+        let scale = parent.scale();
+        let back = (parent.turned.transpose() * (1.0 / (scale * scale))).as_dmat3();
+        let by = within_the_plane(to - parent.with(place).at);
+
+        Place {
+            at: (DVec3::from(place.at) + back * by).to_array(),
+            ..place.clone()
+        }
+    }
+
+    pub fn holds(body: &mut RigidBody) {
+        body.set_locked_axes(
+            LockedAxes::TRANSLATION_LOCKED_Z
+                | LockedAxes::ROTATION_LOCKED_X
+                | LockedAxes::ROTATION_LOCKED_Y,
+            true,
+        );
+    }
+
+    pub fn grips(body: &mut RigidBody, friction: f64, reach: f64, seconds: f64) {
+        let slows = friction * WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE * body.gravity_scale() * seconds;
+        let slowed = |goes: f64, by: f64| goes.signum() * (goes.abs() - by).max(0.0);
+
+        let goes = wide(body.linvel());
+        let speed = goes.length();
+        let turns = body.angvel().z;
+
+        if slows <= 0.0 || (speed == 0.0 && turns == 0.0) {
+            return;
+        }
+
+        let kept = goes.normalize_or_zero() * slowed(speed, slows);
+        let turns = slowed(turns, slows / reach.max(LEAST_REACH_OF_A_BODY));
+
+        body.set_linvel(vector(kept), false);
+        body.set_angvel(Vector::new(0.0, 0.0, turns), false);
+    }
+}
+
+impl Physics {
+    pub(crate) fn grips_what_lies_on_it(
+        &mut self,
+        bodies: impl Iterator<Item = RigidBodyHandle>,
+        seconds: f64,
+    ) {
+        for body in bodies {
+            let Some(body) = self
+                .world
+                .bodies
+                .get_mut(body)
+                .filter(|body| body.is_dynamic() && !body.is_sleeping())
+            else {
+                continue;
+            };
+            let friction = body
+                .colliders()
+                .iter()
+                .filter_map(|solid| self.world.colliders.get(*solid))
+                .filter(|solid| !solid.is_sensor())
+                .map(Collider::friction)
+                .reduce(f64::max)
+                .unwrap_or_default();
+            let reach = body.mass_properties().local_mprops.principal_inertia().z / body.mass();
+
+            Plane::grips(body, friction, reach.sqrt(), seconds);
+        }
+    }
+}
+
+pub fn flat(moves: Vec3) -> Vec3 {
+    moves.with_z(0.0)
+}
+
+pub fn extruded(sides: &[[DVec2; 2]], half_as_deep: f64) -> Option<SharedShape> {
+    let mut points = Vec::with_capacity(sides.len() * 4);
+    let mut triangles = Vec::with_capacity(sides.len() * 2);
+
+    for [from, to] in sides {
+        let first = points.len() as u32;
+
+        points.extend(
+            [
+                (from, -half_as_deep),
+                (to, -half_as_deep),
+                (to, half_as_deep),
+                (from, half_as_deep),
+            ]
+            .map(|(corner, deep)| vector(corner.extend(deep))),
+        );
+        triangles.push([first, first + 1, first + 2]);
+        triangles.push([first, first + 2, first + 3]);
+    }
+
+    SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES).ok()
+}
+
+pub fn prism(corners: &[DVec2], half_as_deep: f64) -> Option<SharedShape> {
+    let points: Vec<Vector> = [-half_as_deep, half_as_deep]
+        .into_iter()
+        .flat_map(|deep| {
+            corners
+                .iter()
+                .map(move |corner| vector(corner.extend(deep)))
+        })
+        .collect();
+
+    SharedShape::convex_hull(&points)
+}

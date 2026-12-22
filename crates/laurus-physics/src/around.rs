@@ -4,11 +4,12 @@ use rapier3d_f64::{
     prelude::{ColliderHandle, QueryPipeline, Vector},
 };
 
-use crate::{form::vector, physics::wide};
+use crate::{form::vector, physics::wide, plane::within_the_plane};
 
 const TRIES_TO_MEET: usize = 12;
 const SIDES_OF_A_CYLINDER: u32 = 24;
 const MET_WITHIN: f64 = 1e-6;
+const LEAST_FACED_WITHIN_A_PLANE: f64 = 0.1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bar {
@@ -43,6 +44,7 @@ struct Apart {
 #[derive(Default)]
 pub struct Around {
     obstacles: Vec<Obstacle>,
+    is_in_a_plane: bool,
 }
 
 impl Bar {
@@ -305,7 +307,11 @@ impl Obstacle {
 }
 
 impl Around {
-    pub fn within(queries: &QueryPipeline<'_>, least: DVec3, most: DVec3) -> Self {
+    pub fn within(
+        queries: &QueryPipeline<'_>,
+        [least, most]: [DVec3; 2],
+        is_in_a_plane: bool,
+    ) -> Self {
         let region = Aabb::new(vector(least), vector(most));
         let mut obstacles = Vec::new();
 
@@ -358,7 +364,20 @@ impl Around {
             }
         }
 
-        Self { obstacles }
+        Self {
+            obstacles,
+            is_in_a_plane,
+        }
+    }
+
+    fn faced(&self, facing: DVec3) -> Option<DVec3> {
+        if self.is_in_a_plane {
+            let within = within_the_plane(facing);
+
+            (within.length() > LEAST_FACED_WITHIN_A_PLANE).then(|| within.normalize())
+        } else {
+            Some(facing)
+        }
     }
 
     pub fn met(
@@ -384,8 +403,9 @@ impl Around {
 
             if let Some(met) = obstacle.met_by(bar, toward, from, farthest, kept)
                 && first.is_none_or(|first| met.far < first.far)
+                && let Some(facing) = self.faced(met.facing)
             {
-                first = Some(met);
+                first = Some(Meeting { facing, ..met });
             }
         }
 
@@ -412,7 +432,7 @@ impl Around {
 
                 let depth = bar.round + obstacle.round - length;
 
-                (depth > 0.0).then_some((facing, depth))
+                (depth > 0.0).then_some((self.faced(facing)?, depth))
             })
             .max_by(|(_, one), (_, other)| one.total_cmp(other))
     }
@@ -438,6 +458,7 @@ mod tests {
                 round,
                 ColliderHandle::invalid(),
             )],
+            is_in_a_plane: false,
         }
     }
 

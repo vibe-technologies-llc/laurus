@@ -13,7 +13,7 @@ use crate::{
     form::vector,
     hanging::{Hanging, Whereabouts},
     parts::Walker,
-    physics::{InSolids, Physics, owner, turn_of, wide},
+    physics::{InSolids, Physics, owner, turn_of, volume_of, wide},
     vehicles::Vehicle,
     walking::{Steeped, Walking},
 };
@@ -180,7 +180,7 @@ impl<'a> Flow<'a> {
             solid, kilograms, ..
         } = sunk;
         let density = f64::from(self.fluid.density);
-        let volume = solid.volume() / PARTS;
+        let volume = volume_of(solid) / PARTS;
         let around = solid.shape().compute_local_aabb();
 
         let half = wide(around.half_extents());
@@ -193,7 +193,7 @@ impl<'a> Flow<'a> {
             .map(|axis| (turned * (axis * half)).y.abs())
             .sum::<f64>()
             / 2.0;
-        let face = solid.volume().cbrt().powi(2) / PARTS;
+        let face = volume_of(solid).cbrt().powi(2) / PARTS;
 
         SIDES
             .into_iter()

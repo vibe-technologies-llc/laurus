@@ -167,7 +167,7 @@ impl Drawing<'_> {
 
     fn turning(&mut self, turning: &Turning) {
         let long = turning.arm.length();
-        let axis = DVec3::Y * (self.metres_a_point * POINTS_OF_AN_AXIS).max(long);
+        let axis = turning.about * (self.metres_a_point * POINTS_OF_AN_AXIS).max(long);
         let mut lines = vec![[-axis, axis]];
 
         arc(
@@ -650,6 +650,7 @@ mod tests {
     #[test]
     fn the_arc_of_a_hinge_goes_from_its_least_to_its_most_and_all_round_without_them() {
         let mut turning = Turning {
+            about: DVec3::NEG_Y,
             arm: DVec3::X * 2.0,
             stands: 0.0,
             limits: Some([-FRAC_PI_2, 0.5]),

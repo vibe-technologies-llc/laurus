@@ -24,6 +24,7 @@ mod project;
 mod registry;
 mod rewritten;
 mod scene;
+mod shapes;
 mod spelt;
 mod standing;
 mod tiles;
@@ -51,14 +52,15 @@ pub use crate::{
     packed::{Packs, Unpacked, Unpacking},
     part::{Look, Part, Wrong, refusal},
     parts::{
-        Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place, Region, Sky,
-        Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
+        Clouds, Flat, FlatShape, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place,
+        Region, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},
     registry::{Registered, Registry},
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
+    shapes::{Cut, FARTHEST_CORNER, MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     tiles::{MOST_TILES, Tiles},

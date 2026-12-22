@@ -1,14 +1,16 @@
 use bevy_ecs::{entity::Entity, world::World};
-use glam::{DQuat, DVec3};
-use laurus_scene::{Model, Strewn, Terrain};
-use rapier3d_f64::prelude::{Aabb, ColliderBuilder, Pose, Shape, Vector};
+use glam::{DQuat, DVec2, DVec3};
+use laurus_scene::{FlatShape, Model, Strewn, Terrain, Tilemap};
+use rapier3d_f64::prelude::{Aabb, Pose, Shape, Vector};
 
 use crate::{
     form::{Form, Forms, vector},
     hanging::{Hanging, would_be_a_body},
+    outline::Outline,
     parts::{Body, Solid, Walker},
     physics::{pose_of, turn_of, wide},
-    sorting::{Looks, Made, has_no_inside_to_be_loose_by, middle_of, plain_shape_of},
+    plane::Plane,
+    sorting::{Looks, Made, has_no_inside_to_be_loose_by, legs_of, plain_shape_of},
 };
 
 const MOST_EDGES_TOLD_OF_A_HULL: usize = 2048;
@@ -73,6 +75,48 @@ fn edges_of(form: &Form, scale: f64) -> Option<Vec<[DVec3; 2]>> {
     Some(edges)
 }
 
+fn edges_around(outline: &Outline, half_as_deep: f64, scale: f64) -> Option<Vec<[DVec3; 2]>> {
+    let sides: Vec<[DVec2; 2]> = outline
+        .sides(scale)
+        .take(MOST_EDGES_TOLD_OF_A_HULL + 1)
+        .collect();
+
+    if sides.is_empty() {
+        return None;
+    }
+
+    if sides.len() > MOST_EDGES_TOLD_OF_A_HULL {
+        let [least, most] = outline.bounds().map(|corner| corner * scale);
+
+        let corners = [
+            least,
+            DVec2::new(most.x, least.y),
+            most,
+            DVec2::new(least.x, most.y),
+        ];
+
+        return Some(
+            (0..corners.len())
+                .map(|at| [corners[at], corners[(at + 1) % corners.len()]])
+                .map(|side| side.map(|corner| corner.extend(0.0)))
+                .collect(),
+        );
+    }
+
+    Some(
+        sides
+            .iter()
+            .flat_map(|[from, to]| {
+                [
+                    [from.extend(half_as_deep), to.extend(half_as_deep)],
+                    [from.extend(-half_as_deep), to.extend(-half_as_deep)],
+                    [from.extend(-half_as_deep), from.extend(half_as_deep)],
+                ]
+            })
+            .collect(),
+    )
+}
+
 impl Bulk {
     fn standing(pose: Pose, contour: Contour) -> Self {
         Self {
@@ -122,6 +166,11 @@ impl Bulk {
                 rises,
             } => Self::around(form, DVec3::new(*across, *rises, *across) * scale, pose),
 
+            Made::AsItsOutline { outline, solid } => Some(Self::standing(
+                pose,
+                Contour::Edges(edges_around(outline, solid.size[2] / 2.0 * scale, scale)?),
+            )),
+
             Made::OfNothing => None,
         }
     }
@@ -131,12 +180,10 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
     let standing = world.standing(entity);
 
     if let Some(walker) = world.get::<Walker>(entity) {
-        let legs = ColliderBuilder::new(walker.capsule())
-            .translation(middle_of(walker))
-            .build();
-        let pose = Pose::from_translation(vector(standing.at)) * *legs.position();
+        let (shape, middle) = legs_of(walker, Plane::of_the_world(world));
+        let pose = Pose::from_translation(vector(standing.at) + middle);
 
-        return Some(Bulk::standing(pose, contour_of(legs.shape())?));
+        return Some(Bulk::standing(pose, contour_of(&*shape)?));
     }
 
     let solid = world.get::<Solid>(entity)?;
@@ -153,6 +200,8 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
     let looks = Looks {
         model: world.get::<Model>(entity),
         terrain: world.get::<Terrain>(entity),
+        tilemap: world.get::<Tilemap>(entity),
+        shape: world.get::<FlatShape>(entity),
     };
     let made = Made::of(solid, looks, world.get_resource::<Forms>()?)?;
 

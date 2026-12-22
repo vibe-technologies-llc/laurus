@@ -5,8 +5,9 @@ use glam::{DQuat, DVec3};
 
 use crate::{
     hanging::{Hanging, would_be_a_body},
-    joints::{AXIS_OF_A_HINGE, Held, Hinge, Holds, Meeting, Rail, Rope, Socket, Spring, Weld},
-    physics::{pose_of, turn_of, wide},
+    joints::{Held, Hinge, Holds, Meeting, Rail, Rope, Socket, Spring, Weld},
+    physics::{turn_of, wide},
+    plane::Plane,
 };
 
 const ARM_OF_WHAT_STANDS_ON_THE_AXIS: f64 = 0.5;
@@ -14,6 +15,7 @@ const ON_THE_AXIS: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turning {
+    pub about: DVec3,
     pub arm: DVec3,
     pub stands: f64,
     pub limits: Option<[f64; 2]>,
@@ -68,21 +70,22 @@ pub struct Joint {
 
 impl Turning {
     pub(crate) fn of(meeting: &Meeting, limits: Option<[f64; 2]>, rests_at: Option<f64>) -> Self {
-        let [joint, other] = meeting.about(AXIS_OF_A_HINGE);
+        let about = meeting.turns_about;
+        let [joint, other] = meeting.about(about);
 
         let turned = turn_of(joint.inv_mul(&(meeting.other_in_joint * other)));
         let twice = 2.0 * turned.x.atan2(turned.w);
         let stands = twice - 2.0 * PI * (twice / (2.0 * PI)).round();
 
-        let from_the_axis =
-            wide(meeting.other_in_joint.translation).reject_from_normalized(AXIS_OF_A_HINGE);
+        let from_the_axis = wide(meeting.other_in_joint.translation).reject_from_normalized(about);
         let arm = if from_the_axis.length() > ON_THE_AXIS {
-            DQuat::from_axis_angle(AXIS_OF_A_HINGE, -stands) * from_the_axis
+            DQuat::from_axis_angle(about, -stands) * from_the_axis
         } else {
             DVec3::X * ARM_OF_WHAT_STANDS_ON_THE_AXIS
         };
 
         Self {
+            about,
             arm,
             stands,
             limits,
@@ -91,7 +94,7 @@ impl Turning {
     }
 
     pub fn arm_at(&self, bearing: f64) -> DVec3 {
-        DQuat::from_axis_angle(AXIS_OF_A_HINGE, bearing) * self.arm
+        DQuat::from_axis_angle(self.about, bearing) * self.arm
     }
 }
 
@@ -116,14 +119,16 @@ fn joint_held_by(world: &World, entity: Entity) -> Option<&dyn Holds> {
 
 pub fn joint_of(world: &World, entity: Entity) -> Option<Joint> {
     let how = joint_held_by(world, entity)?;
-    let stands = pose_of(&world.standing(entity));
+    let plane = Plane::of_the_world(world);
+    let at = world.standing(entity).at;
+    let stands = Plane::pose_in(plane, &world.standing(entity));
     let held = Held::by(world, entity, |entity| would_be_a_body(world, entity));
 
     let between = |held: Held| {
-        let pose = |of: Entity| pose_of(&world.standing(of));
+        let pose = |of: Entity| Plane::pose_in(plane, &world.standing(of));
         let end = |of: Entity| End {
             of,
-            at: wide(pose(of).translation),
+            at: world.standing(of).at,
         };
 
         Hold {
@@ -131,8 +136,8 @@ pub fn joint_of(world: &World, entity: Entity) -> Option<Joint> {
             other: held.below.map(end),
             allows: how.allows(&Meeting::of(
                 stands,
-                held.above.map(pose),
-                held.below.map(pose),
+                [held.above, held.below].map(|end| end.map(pose)),
+                plane,
             )),
         }
     };
@@ -145,7 +150,7 @@ pub fn joint_of(world: &World, entity: Entity) -> Option<Joint> {
     }
 
     Some(Joint {
-        at: wide(stands.translation),
+        at,
         turned: turn_of(stands),
         holds,
         is_broken: how.is_broken(),

@@ -22,7 +22,7 @@ const METRES_OR_NONE: Kind = Kind::number(0.0, 100.0, "m");
 
 laurus_scene::part! {
     "solid" => Solid says "What a thing is made of to the touch, which stands still unless a body moves it." {
-        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL, CAPSULE, CYLINDER, HULL, MESH]), "Its shape: box, ball, capsule, cylinder, or the hull or the mesh of its own model.";
+        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL, CAPSULE, CYLINDER, HULL, MESH]), "Its shape: box, ball, capsule, cylinder, or the hull or the mesh of its own model, tiles or flat shape.";
         size: [f64; 3] = [1.0; 3], Kind::Size, "How far it goes across each way, in metres.";
         friction: f32 = 0.7, Kind::number(0.0, 100.0, ""), "How well it grips what slides over it; 0 is ice.";
         bounce: f32 = 0.0, Kind::number(0.0, 1.0, ""), "How much of a fall it gives back, from 0 to 1.";
@@ -92,6 +92,10 @@ impl Solid {
         }
     }
 
+    pub(crate) fn is_hollow(&self) -> bool {
+        self.shape() == Shape::Cast(Cast::Mesh)
+    }
+
     pub fn cast(&self) -> Option<Cast> {
         match self.shape() {
             Shape::Cast(cast) => Some(cast),
@@ -111,6 +115,10 @@ impl Walker {
         } else {
             self.height
         })
+    }
+
+    pub(crate) fn seen_from_above(&self) -> SharedShape {
+        SharedShape::ball(f64::from(self.width) / 2.0)
     }
 
     pub(crate) fn capsule(&self) -> SharedShape {

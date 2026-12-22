@@ -24,7 +24,7 @@ before `Answer`.
 
 - **`solid` is what a thing is made of to the touch**: a `box`, `ball`, `capsule` or `cylinder` of
   `size` (how far it goes across each axis, never half of it), or the `hull` or the `mesh` of its
-  own `model`. With `lets_through` it stops nothing and only tells who is in it.
+  own `model`, or of the `tilemap` or the flat `shape` beside it (*In a flat scene*). With `lets_through` it stops nothing and only tells who is in it.
 - **A solid without a body stands still** and is moved by moving its place.
 - **`body` makes it move**: `loose`, by what pushes it, or `led`, by the game, shoving what it
   meets. **Solids below a body are one with it**, found by the nearest ancestor with one
@@ -97,7 +97,7 @@ allow is read from the parts alone.
   (`a_wheel_touches_solid_ground_within_its_travel_and_hangs_past_it`).
 - **`Hanging` is how both climb**: the world itself or a system's `Whereabouts`, so what a system finds above and below an
   entity is what is found with the whole world at hand.
-- **What a joint allows is told in the joint's own axes**, the bearings of a hinge as turns about its down, and
+- **What a joint allows is told in the joint's own axes**, the bearings of a hinge as turns about its down, or into the picture in a flat scene, and
   `Turning::arm_at` is where the middle of what it holds then is.
 - **A hull is told by its edges**, up to `MOST_EDGES_TOLD_OF_A_HULL`; what has more, a mesh and a terrain by the box around it.
   What waits for its form, is strewn or is a loose mesh has no shape to tell.
@@ -122,7 +122,7 @@ body = {}
 - **What hangs from a joint is held to the body above it**, or to the world where there is none, and a joint
   that nothing hangs from holds the body above it to the world, which is how a bridge has two ends. No id is
   named, so a joint works inside a prefab and is dragged with what it holds.
-- **The axis is the joint's own up.** A hinge turns as a bearing does, and its limits and a rail's are said of
+- **The axis is the joint's own up**, but for a hinge in a flat scene. A hinge turns as a bearing does, and its limits and a rail's are said of
   where the thing held stands from the joint by its own `place`, so a door placed open is open, and one that is
   loaded half open knows how far it may still go
   (`a_hinge_made_while_the_door_stands_open_knows_how_far_it_may_still_go`). Nothing is remembered from how
@@ -161,6 +161,46 @@ body = {}
 - **`breaks_over` is in newtons**, of the pull along and not of the twist. One that breaks says `is_broken` in
   its own part, so it is saved, and a script mends it by taking that back; the joint, what is above it and what
   hangs from it are told `broke`.
+
+## In a flat scene
+
+A scene with `[flat]` (`2d.md`) is felt in one plane, the picture, so nobody making one thinks of depth. `Physics` holds
+that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a 3D scene goes through none of it.
+
+- **Everything solid is felt at one depth, whatever its place's Z**, which stays what it is for drawing: which stands before
+  which. Two crates metres apart in depth meet, and a sprite brought forward to be drawn before a wall is still stopped by it
+  (`things_at_other_depths_of_a_flat_scene_still_meet`). To keep two apart is what layers are for. What a place says of depth and
+  of tilt is never written: a step adds to a place only what the body went across, up and round within the picture
+  (`Plane::place_after`, `a_body_in_a_flat_scene_never_leaves_its_plane_under_any_push`).
+- **Loose bodies are locked to it**, their going along Z and their turns about X and Y, and what a game sets of those is dropped
+  (`Plane::holds`). Limbs of a ragdoll are locked too, each at its own depth.
+- **A box is as deep as its longest side** while it is felt, or a thin one pressed into another would find its nearest way out
+  through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
+  its own is packed into the collider (`thinned_to`, `volume_of`,
+  `a_thing_as_thin_as_paper_stands_and_weighs_as_it_is_written`).
+- **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it, and what is felt is the edge
+  of all that is filled, as straight sides from corner to corner (`sides_of_what_is_filled`), drawn out in depth. A box a tile, or a row
+  of boxes, has a seam at every joint, and a box sliding over one catches on the corner it is a hair below; an outline has none
+  inside it (`a_box_and_a_ball_slide_over_a_row_of_solid_tiles_without_catching_on_a_seam`,
+  `a_walker_crosses_a_row_of_solid_tiles_without_a_snag_at_any_speed`). Tiles that are only to be seen go in a tilemap of their own
+  without a `solid`. What lets through, or is a fluid, is made of boxes instead (`boxes_of_what_is_filled`), since an outline has no
+  inside to be in.
+- **A flat `shape` is solid by its own outline** as a `mesh`, and a loose one as a `hull`, as models are
+  (`a_flat_shape_is_solid_as_it_is_drawn`).
+- **A hinge turns within the picture**, clockwise as `roll` does, whatever the joint's own up, and its limits and its rest are said so
+  (`a_hinge_in_a_flat_scene_swings_within_it_whatever_way_its_up_is`). A rail slides along the joint's up as ever.
+- **A walker walks along X alone.** What faces out of the picture is felt by the way it faces within it, or not at all, so no
+  slope of a model's hull leads anyone off sideways. Leaps, ledges, vaults, kicks from a wall, ladders and water go as they do in 3D.
+- **What is asked is asked within the plane**: `ray`, `sweep`, `within` and `would_meet` drop the depth of what they are given and
+  tell a place at the depth they were asked from (`what_is_asked_of_a_flat_scene_is_asked_within_its_plane`).
+- **With `falls = false` the picture is the ground, seen from above.** Nothing falls. A walker is a disc as wide as it is, about its
+  place and not above it, goes any way in the picture with no leaps and no steps, and slides along what it meets
+  (`a_plane_seen_from_above_lets_nothing_fall_and_walks_up_and_down_as_across`). What is loose lies on it: its solids' friction
+  brings it to rest as weight on a floor would, by its body's `gravity`, so naught is adrift (`Plane::grips`,
+  `what_is_shoved_over_a_plane_seen_from_above_slides_to_rest`).
+- **A person's keys go across and up the picture** (`a_person_walks_where_asked`), and the pointer turns no eyes: up is climbing and
+  swimming from the side, where it takes nothing from going across, and walking from above.
+- **Vehicles, boats and ways found over ground are for 3D.** A cart is a body with wheels on hinges.
 
 ## Fluids
 
