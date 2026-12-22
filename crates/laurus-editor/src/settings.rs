@@ -444,8 +444,10 @@ impl Settings {
         ui.add_space(look::SPACE);
 
         let game = matches!(self.section, Section::Game(_));
+        let means_something =
+            |setting: &Setting| stage.is_none_or(|stage| stage.means_something_here(*setting));
 
-        for setting in self.section.settings() {
+        for setting in self.section.settings().into_iter().filter(means_something) {
             let value = if game {
                 let Some(stage) = stage else { return };
 

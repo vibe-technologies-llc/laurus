@@ -113,7 +113,11 @@ impl Stage {
             .a_person_keeps_the_first_to_the_keyboard(said);
     }
 
-    pub fn is_for_several(&self) -> bool {
+    pub fn means_something_here(&self, setting: Setting) -> bool {
+        setting != KEEPS_TO_THE_KEYBOARD || self.is_for_several()
+    }
+
+    fn is_for_several(&self) -> bool {
         self.game.world.resource::<Bound>().0.most_players() > Player::FIRST
     }
 
