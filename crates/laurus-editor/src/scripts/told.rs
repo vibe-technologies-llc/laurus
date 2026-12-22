@@ -162,6 +162,10 @@ pub fn told_at(read: &Read<'_>, offset: usize) -> Option<(Range<usize>, Told)> {
         return Some((span, of_a_function(&function)));
     }
 
+    if let Some(told) = of_verbs(&read.verbs_called_on_what_is_before(at)) {
+        return Some((span, told));
+    }
+
     if let Some(reached) = reached_at(read, at) {
         return Some((span, of_reached(&reached)));
     }
@@ -232,6 +236,10 @@ pub fn goes_from(read: &Read<'_>, offset: usize) -> Option<Goes> {
 
     if let Some(function) = read.function_called_on_what_is_before(at) {
         return Some(to_a_function(&function));
+    }
+
+    if let Some(verb) = read.verbs_called_on_what_is_before(at).first() {
+        return Some(Goes::To(Entry::Verb(verb.name)));
     }
 
     if let Some(reached) = reached_at(read, at) {

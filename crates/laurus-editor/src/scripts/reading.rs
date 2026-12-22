@@ -2,8 +2,8 @@ use std::{collections::BTreeSet, ops::Range};
 
 use laurus_scene::{Field, Kind, Registered};
 use laurus_script::{
-    Defined, Defines, Gives, Handle, ME, Member, Scripting, Sort, Takes, Token, Way, defined_in,
-    is_a_letter_of_a_name,
+    Defined, Defines, Gives, Handle, ME, Member, Scripting, Sort, Takes, Token, Verb, Way,
+    defined_in, is_a_letter_of_a_name,
 };
 
 use crate::scripts::{
@@ -276,7 +276,7 @@ impl<'a> Read<'a> {
         )
     }
 
-    fn given_at(&self, called: usize) -> Option<usize> {
+    pub fn given_at(&self, called: usize) -> Option<usize> {
         if self.said(called + 1) != "(" {
             return None;
         }
@@ -333,8 +333,58 @@ impl<'a> Read<'a> {
             self.of_what_is_before(dot)
                 .is_some_and(|of| self.reached(of, self.said(at)).is_some())
         };
+        let is_a_verb = || {
+            self.verbs_called_on_what_is_before(at)
+                .iter()
+                .any(|verb| verb.takes.len() == given + 1)
+        };
 
-        (takes_as_many || !is_a_member()).then_some(function)
+        (takes_as_many || !is_a_member() && !is_a_verb()).then_some(function)
+    }
+
+    pub fn verbs_by_a_dot(&self, of: Option<Of>, name: &str) -> Vec<&'a Verb> {
+        let of = of.unwrap_or(Of::Entity);
+        let is_a_method = matches!(
+            self.reached(of, name),
+            Some(Reached::Member(_, member)) if member.way == Way::Called
+        );
+
+        if is_a_method {
+            return Vec::new();
+        }
+
+        let taken_by_scripts: Vec<usize> = self
+            .functions_reached()
+            .filter(|function| function.name == name)
+            .map(|function| function.takes.len())
+            .collect();
+
+        self.scripting
+            .verbs
+            .iter()
+            .filter(|verb| verb.name == name)
+            .filter(|verb| {
+                verb.takes.split_first().is_some_and(|((_, first), rest)| {
+                    of_takes(*first) == Some(of) && !taken_by_scripts.contains(&rest.len())
+                })
+            })
+            .collect()
+    }
+
+    pub fn verbs_called_on_what_is_before(&self, at: usize) -> Vec<&'a Verb> {
+        let Some(dot) = at.checked_sub(1).filter(|dot| self.is_a_dot(*dot)) else {
+            return Vec::new();
+        };
+        let of = self.of_what_is_before(dot);
+        let name = self.said(at);
+        let is_read =
+            || self.said(at + 1) != "(" && of.is_some_and(|of| self.reached(of, name).is_some());
+
+        if is_read() {
+            return Vec::new();
+        }
+
+        self.verbs_by_a_dot(of, name)
     }
 
     pub fn function_around(&self, offset: usize) -> Option<&Defined> {
@@ -495,11 +545,12 @@ impl<'a> Read<'a> {
             let name = self.said(called);
 
             if called > 0 && self.is_a_dot(called - 1) {
-                let object = self.of_end(called.checked_sub(2)?, deep)?;
+                let object = self.of_end(called.checked_sub(2)?, deep);
 
-                return self
-                    .reached(object, name)
-                    .and_then(|reached| Self::of_reached(&reached));
+                return match object.and_then(|object| self.reached(object, name)) {
+                    Some(reached) => Self::of_reached(&reached),
+                    None => of_gives(self.verbs_by_a_dot(object, name).first()?.gives),
+                };
             }
 
             return match self.made_named(name) {

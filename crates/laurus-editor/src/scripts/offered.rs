@@ -1,4 +1,4 @@
-use laurus_script::{Hook, ME, Member, Scripting, Sort, Takes, Way, hook_written};
+use laurus_script::{Hook, ME, Member, Scripting, Sort, Takes, Verb, Way, hook_written};
 
 use crate::scripts::reading::{Function, Of, Reached, Read, word_before};
 
@@ -112,7 +112,7 @@ fn function_offered(function: &Function<'_>) -> Offer {
     }
 }
 
-fn after_a_dot(read: &Read<'_>, dot: usize) -> Vec<Offer> {
+fn after_a_dot(read: &Read<'_>, dot: usize, is_begun: bool) -> Vec<Offer> {
     let of = read.of_what_is_before(dot);
     let may_be_an_entity = matches!(of, None | Some(Of::Entity));
 
@@ -129,7 +129,53 @@ fn after_a_dot(read: &Read<'_>, dot: usize) -> Vec<Offer> {
         );
     }
 
+    if of.is_some() || is_begun {
+        offers.extend(verbs_after_a_dot(read, of));
+    }
+
     offers
+}
+
+fn verbs_after_a_dot(read: &Read<'_>, of: Option<Of>) -> Vec<Offer> {
+    read.scripting
+        .verb_names()
+        .into_iter()
+        .filter_map(|name| {
+            let verb = read.verbs_by_a_dot(of, name).into_iter().next()?;
+            let takes = verb.takes.get(1..)?;
+            let (insert, caret) = called(name, takes);
+
+            Some(Offer {
+                label: name.to_owned(),
+                insert,
+                caret,
+                detail: format!("({}) gives {}", written_takes(takes), verb.gives),
+                sort: Sort::Verb,
+            })
+        })
+        .collect()
+}
+
+fn hint_of_verbs(mut verbs: Vec<&Verb>, leading: usize, argument: usize) -> Option<Hint> {
+    verbs.sort_by_key(|verb| verb.takes.len());
+
+    let verb = verbs
+        .iter()
+        .find(|verb| verb.takes.len() > argument + leading)
+        .or_else(|| verbs.last())?;
+
+    Some(Hint {
+        name: verb.name.to_owned(),
+        takes: verb
+            .takes
+            .iter()
+            .skip(leading)
+            .map(|(name, takes)| format!("{name}: {takes}"))
+            .collect(),
+        gives: Some(verb.gives.to_string()),
+        argument,
+        says: verb.says.to_owned(),
+    })
 }
 
 fn hinted_as(functions: Vec<Function<'_>>, argument: usize) -> Option<Hint> {
@@ -334,7 +380,7 @@ pub fn offered(read: &Read<'_>, caret: usize) -> Offers {
     let before = read.last_before(from);
 
     let offers = match before {
-        Some(dot) if read.is_a_dot(dot) => after_a_dot(read, dot),
+        Some(dot) if read.is_a_dot(dot) => after_a_dot(read, dot, !word.is_empty()),
 
         Some(at) if read.sort(at) == Some(Sort::Keyword) && read.said(at) == FN => {
             if read.depth_at(from) == 0 {
@@ -410,19 +456,30 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
     let called = opens?.checked_sub(1)?;
     let name = read.said(called);
 
+    let is_after_a_dot = called > 0 && read.is_a_dot(called - 1);
+    let by_a_dot = read.verbs_called_on_what_is_before(called);
+    let given = read.given_at(called);
+
     let functions = read
         .functions_reached()
         .filter(|function| function.name == name)
+        .filter(|function| {
+            let takes = function.takes.len();
+
+            by_a_dot.is_empty() || takes > argument || given == Some(takes)
+        })
         .collect();
 
     if let Some(hint) = hinted_as(functions, argument) {
         return Some(hint);
     }
 
-    if called > 0 && read.is_a_dot(called - 1) {
-        let object = read.of_what_is_before(called - 1)?;
-        let Reached::Member(_, member) = read.reached(object, name)? else {
-            return None;
+    if is_after_a_dot {
+        let member = read
+            .of_what_is_before(called - 1)
+            .and_then(|object| read.reached(object, name));
+        let Some(Reached::Member(_, member)) = member else {
+            return hint_of_verbs(by_a_dot, 1, argument);
         };
 
         return (member.way == Way::Called).then(|| Hint {
@@ -452,24 +509,5 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
         });
     }
 
-    let mut verbs: Vec<_> = scripting.verbs_named(name).collect();
-
-    verbs.sort_by_key(|verb| verb.takes.len());
-
-    let verb = verbs
-        .iter()
-        .find(|verb| verb.takes.len() > argument)
-        .or_else(|| verbs.last())?;
-
-    Some(Hint {
-        name: name.to_owned(),
-        takes: verb
-            .takes
-            .iter()
-            .map(|(name, takes)| format!("{name}: {takes}"))
-            .collect(),
-        gives: Some(verb.gives.to_string()),
-        argument,
-        says: verb.says.to_owned(),
-    })
+    hint_of_verbs(scripting.verbs_named(name).collect(), 0, argument)
 }

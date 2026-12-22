@@ -885,7 +885,7 @@ beside the scene, in the project or among the sources and never outside them (`s
 - **Everything the pane knows of a script comes from `Scripting`** through `laurus-script`, which names no rhai type,
   so it never disagrees with what runs. A text is lexed once (`Lexed`) for its colours and for everything asked of it in
   the frame (`Read`), and lexed again when it changes.
-- **Completions** (`offered`): after a dot the members of what is before it, as far as it can be told (`me`, `this`,
+- **Completions** (`offered`): after a dot the members of what is before it and the verbs that take it, as far as it can be told (`me`, `this`,
   what a verb gives, a hook's parameter, a variable by its first value, a part, an item of a list); after `fn` at the
   top the hooks not yet written, whole; inside a part's table its fields; elsewhere the verbs, the functions the script
   reaches and the variables it sees, and at the top the hooks. Up and Down choose, Enter or Tab take, Escape closes; nothing
@@ -901,6 +901,13 @@ beside the scene, in the project or among the sources and never outside them (`s
   `this` (`is_of_what_it_is_called_on`), where what is before the dot is an entity or cannot be told; and as in a play one that takes as many as
   are given comes before a member of that name (`function_called_on_what_is_before`,
   `a_function_called_by_a_dot_is_offered_hinted_told_and_gone_to_as_one_called_without`).
+- **So is a verb of the engine** (`verbs_by_a_dot`): one whose first argument takes what stands before the dot, offered and
+  hinted without that argument, and said and gone to (its entry in the reference) as one called without a dot. It comes
+  after what a play takes first: a method of that name, and a function of a script taking as many as are left. What
+  cannot be told stands for an entity, and is offered verbs only once a letter is typed, or a number would list them all
+  (`a_verb_of_the_engine_called_by_a_dot_is_offered_hinted_told_and_gone_to`,
+  `a_verb_is_offered_by_a_dot_only_where_its_first_argument_is_what_stands_before_it`). What a verb called so gives is
+  what follows it in the same way.
 - **A script of a pack is read and never written**, since what a pack holds is the same for everyone who has it: its tab takes no
   typing, says whose it is and offers *Copy into the project*, which writes it among the `scripts/` under a name that is free and
   opens that, while what names the pack's goes on with the pack's (`copied_into`,

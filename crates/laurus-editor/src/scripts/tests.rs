@@ -878,3 +878,94 @@ fn a_large_script_is_checked_on_a_thread_of_its_own() {
 
     fs::remove_dir_all(&folder).ok();
 }
+
+#[test]
+fn a_verb_of_the_engine_called_by_a_dot_is_offered_hinted_told_and_gone_to() {
+    const CALLS: &str = "fn begins() {
+    me.tell(\"open\", 2);
+    me.stands_at().length();
+    me.
+}
+";
+
+    let scripting = scripting();
+    let offers = offered(&scripting, CALLS, after(CALLS, "length();\n    me.")).offers;
+    let tells = offers
+        .iter()
+        .find(|offer| offer.label == "tell")
+        .expect("told by a dot");
+
+    assert_eq!(tells.sort, Sort::Verb);
+    assert_eq!(tells.insert, "tell()");
+    assert!(tells.detail.starts_with("(what: "), "{}", tells.detail);
+    assert!(
+        offers
+            .iter()
+            .all(|offer| !["find", "random", "vec"].contains(&offer.label.as_str()))
+    );
+
+    let hint = hint_at(&scripting, CALLS, after(CALLS, "me.tell(\"open\", ")).expect("a hint");
+    let (_, told) = told_at(&scripting, CALLS, after(CALLS, "me.te")).expect("tell");
+
+    assert_eq!(hint.name, "tell");
+    assert_eq!(hint.argument, 1);
+    assert_eq!(hint.takes.len(), 2);
+    assert!(hint.takes[0].starts_with("what: "), "{:?}", hint.takes);
+    assert_eq!(told.written.len(), 2);
+    assert_eq!(
+        goes_from(&scripting, CALLS, after(CALLS, "me.te")),
+        Some(Goes::To(Entry::Verb("tell")))
+    );
+
+    let (_, told) = told_at(&scripting, CALLS, after(CALLS, "().len")).expect("length");
+
+    assert!(told.written[0].contains("length"), "{:?}", told.written);
+
+    let of_unknown = "fn shuts(door) {\n    door.te\n}\n";
+    let offers = offered(&scripting, of_unknown, after(of_unknown, "door.te")).offers;
+
+    assert!(offers.iter().any(|offer| offer.label == "tell"));
+}
+
+#[test]
+fn a_verb_is_offered_by_a_dot_only_where_its_first_argument_is_what_stands_before_it() {
+    const CALLS: &str = "fn tell(what, more) { this.name = what; }
+
+fn begins() {
+    let up = vec(0, 1, 0);
+    me.tell(\"open\", 2);
+    up.
+}
+";
+
+    let scripting = scripting();
+    let of_a_vector = offered(&scripting, CALLS, after(CALLS, "    up.")).offers;
+
+    assert!(of_a_vector.iter().any(|offer| offer.label == "length"));
+    assert!(of_a_vector.iter().all(|offer| offer.label != "tell"));
+    assert_eq!(
+        of_a_vector
+            .iter()
+            .filter(|offer| offer.label == "distance_to")
+            .count(),
+        1
+    );
+
+    let (_, told) = told_at(&scripting, CALLS, after(CALLS, "me.te")).expect("tell");
+    let hint = hint_at(&scripting, CALLS, after(CALLS, "me.tell(\"open\", ")).expect("a hint");
+
+    assert_eq!(told.written, ["fn tell(what, more)"]);
+    assert_eq!(hint.takes, ["what", "more"]);
+
+    let (of_an_entity, caret) = written_into(CALLS, after(CALLS, "2);"), "\n    me.tel");
+
+    let offers = offered(&scripting, &of_an_entity, caret).offers;
+
+    assert_eq!(
+        offers
+            .iter()
+            .map(|offer| (offer.sort, offer.insert.as_str()))
+            .collect::<Vec<_>>(),
+        [(Sort::Name, "tell()"), (Sort::Verb, "tell()")]
+    );
+}
