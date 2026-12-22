@@ -1,4 +1,9 @@
-use std::{fs, path::PathBuf, thread, time::Duration};
+use std::{
+    fs,
+    path::PathBuf,
+    thread,
+    time::{Duration, Instant},
+};
 
 use egui::{Pos2, vec2};
 use glam::{DVec3, Vec3};
@@ -10,7 +15,7 @@ use laurus_scene::Model;
 use super::{Driven, SCENE, id};
 use crate::document::Document;
 
-const FRAMES_UNTIL_IT_CAME: usize = 1000;
+const LONGEST_WAIT: Duration = Duration::from_mins(1);
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
 
 fn at(point: Pos2) -> Position {
@@ -57,7 +62,9 @@ impl Driven {
     }
 
     pub(super) fn until(&mut self, what: &str, is_so: impl Fn(&Self) -> bool) {
-        for _ in 0..FRAMES_UNTIL_IT_CAME {
+        let began = Instant::now();
+
+        while began.elapsed() < LONGEST_WAIT {
             if is_so(self) {
                 return;
             }

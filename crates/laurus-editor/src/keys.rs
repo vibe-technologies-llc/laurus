@@ -187,22 +187,29 @@ fn gives_up(ui: &mut Ui, said: &str, hint: &str) -> bool {
 
 pub fn asks_for_a_key(ui: &mut Ui, listening: &Listening) {
     let title = title_of(&listening.binding);
-    let says = listening.held().map_or_else(
+    let (asks, how) = listening.held().map_or_else(
         || {
-            format!(
-                "{title}: press a key, a mouse button or a pad button, or hold one and press \
-                 another. Esc cancels."
+            (
+                format!("{title}: press a key or a button"),
+                "Or hold one and press another. Esc cancels.",
             )
         },
         |held| {
-            format!(
-                "{title}: {} + … or let go for it alone. Esc cancels.",
-                held.label()
+            (
+                format!("{title}: {} + …", held.label()),
+                "Or let go for it alone. Esc cancels.",
             )
         },
     );
+    let how = RichText::new(how).small().color(look::QUIET);
 
-    ui.colored_label(look::ACCENT, says);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = look::TIGHT;
+        ui.spacing_mut().interact_size.y = 0.0;
+
+        ui.colored_label(look::ACCENT, asks);
+        ui.label(how);
+    });
 }
 
 fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
