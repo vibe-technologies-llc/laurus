@@ -31,5 +31,7 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 ## Next
 
-What was chosen for 0.1.0 has landed, and nothing is chosen after it yet. What is taken next is listed here in order, each
-described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`.
+What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
+
+1. Materials of a project's own, made in the editor.
+2. Materials made of nodes, which open as Slang.

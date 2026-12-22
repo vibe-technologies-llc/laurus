@@ -277,20 +277,30 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [L] **Materials made of nodes.** A material of a project's own is a graph laid out in the editor, on a canvas shared with
+- [M] **Materials of a project's own, made in the editor** (`editor.md`, `asset.md`): a material is only ever part of a model today. It becomes a file, text and
+  migrated, with a tile in the Files pane that shows a ball wearing it, made from there or from a picture.
+  - Chosen, it is changed in the inspector under a ball or a model of one's choosing wearing it: colour, metal, roughness, relief, occlusion,
+    glow, how it is cut or seen through, both sides, how often its pictures repeat and from where, each as a number, a colour or a picture. What is changed shows in the scene at once.
+  - It is worn by letting it go over a thing in the view, by one slot of a model or all of them, and a scene, a prefab, a script and a cutscene say which.
+  - One may be made after another and say only what differs, following it in the rest.
+  - A picture goes into any of its slots from the Files pane, from a file dialog or straight from outside the editor, copied into the project on its way.
+- [L] **Materials made of nodes.** The same file, with a graph laid out in the editor in place of plain values, on a canvas shared with
   the graph of how a body moves (*Animation*): nodes joined by typed wires, which end in a surface that takes its colour, metal, roughness, normal, occlusion,
-  glow, reflectance and displacement, or a whole surface at once.
+  glow, reflectance and displacement, or a whole surface at once. After the materials of a project's own.
   - In a tab of its own beside the scene, with undo, a search for the node to add, groups, a grid that is snapped to and a small
     map; beside it a ball or a model of one's choosing wearing the material as it is changed, lit as the scene is, and below how
     long it took to compile, how many nodes it has and what is wrong, shown at the node it is wrong in.
+  - A picture let go over the canvas, from the Files pane or from outside the editor, or pasted there, comes into the project and is a node that reads it, told by itself for a colour, a relief or a plain value.
   - Its **properties** (a colour, a number with its range, a picture, a switch) are named, have a default and a hint, and are what a
     model that wears it sets anew in the inspector, a lane of a cutscene and a script; one graph serves many materials that way.
     Its settings say how it is lit, whether light passes through it, whether it is seen from both sides.
-  - A node may be written as **code** in Slang, and a graph may be used as a node of another.
-  - It is text a diff can read and is migrated as every stored format is, with a tile of its own in the Files pane.
-  - To be settled first: `slangc` runs only while the engine is built and is never linked (`render.md`), so a graph is
-    either compiled by it beside the editor and cooked into the project, or told to the card as data and worked out there. Whichever it
-    is, the G-buffer, what a ray meets and lighting by raster must read the same surface from it, and an exported game compiles nothing.
+  - **It opens as Slang**: the graph is told as a `.slang` file a person can read, with its nodes' names, in the Scripts pane or an editor of their own. As long as
+    it is only read the graph is what counts and writes it anew; to go on in Slang it is made a material of a `.slang` of its own, whose
+    properties are read from its text, and the graph is kept beside it as it was. A node may be written as Slang too, and a graph may be used as a node of another.
+  - It is text a diff can read and is migrated as every stored format is.
+  - Settled: a graph and a `.slang` alike are compiled by `slangc`, run beside the editor as a program and never linked, and cooked into the project, so an exported game compiles nothing and
+    carries no compiler. A project without one of its own needs no `slangc`, and where it is not installed the editor says so and goes on with what was cooked.
+    To be settled: how what is compiled is reached by the G-buffer, by what a ray meets and by lighting by raster, so that all three read the same surface from it.
 - [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
   range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
   inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
