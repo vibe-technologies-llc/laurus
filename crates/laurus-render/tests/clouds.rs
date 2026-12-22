@@ -209,8 +209,7 @@ fn twice_the_cloud_lets_through_the_square_of_what_it_did() {
     lit.heard_nothing();
 }
 
-#[test]
-fn clouds_cover_as_much_of_the_ground_as_they_are_asked_to() {
+fn clouds_cover_as_much_of_the_ground_as_they_are_asked_to(covers: f32) {
     const PLACES: u32 = 150;
     const TURNS_BETWEEN_TWO: f64 = 2.399_963;
     const METRES_BETWEEN_TWO: f64 = 2600.0;
@@ -221,28 +220,44 @@ fn clouds_cover_as_much_of_the_ground_as_they_are_asked_to() {
 
     let mut lit = Lit::of(&[floor(0.5)]).seen_at(A_FEW_PIXELS);
 
-    for covers in [0.25, 0.5, 0.75, 1.0] {
-        let shaded = (0..PLACES)
-            .filter(|place| {
-                let turned = f64::from(*place) * TURNS_BETWEEN_TWO;
+    let shaded = (0..PLACES)
+        .filter(|place| {
+            let turned = f64::from(*place) * TURNS_BETWEEN_TWO;
 
-                lit.wind = blown(
-                    DVec2::from_angle(turned) * METRES_BETWEEN_TWO * f64::from(*place).sqrt(),
-                );
+            lit.wind =
+                blown(DVec2::from_angle(turned) * METRES_BETWEEN_TWO * f64::from(*place).sqrt());
 
-                passed_to_the_ground(&mut lit, day(89.0), Clouds { covers, ..FAIR }) < 0.5
-            })
-            .count();
-        let share = shaded as f32 / PLACES as f32;
+            passed_to_the_ground(&mut lit, day(89.0), Clouds { covers, ..FAIR }) < 0.5
+        })
+        .count();
+    let share = shaded as f32 / PLACES as f32;
 
-        assert!((share - covers).abs() < 0.12, "{share} of {covers}");
-    }
+    assert!((share - covers).abs() < 0.12, "{share} of {covers}");
 
     lit.heard_nothing();
 }
 
 #[test]
-fn a_cloudy_world_is_as_bright_live_as_traced_to_the_end() {
+fn a_quarter_of_the_ground_is_shaded_where_clouds_cover_so_much() {
+    clouds_cover_as_much_of_the_ground_as_they_are_asked_to(0.25);
+}
+
+#[test]
+fn a_half_of_the_ground_is_shaded_where_clouds_cover_so_much() {
+    clouds_cover_as_much_of_the_ground_as_they_are_asked_to(0.5);
+}
+
+#[test]
+fn three_quarters_of_the_ground_is_shaded_where_clouds_cover_so_much() {
+    clouds_cover_as_much_of_the_ground_as_they_are_asked_to(0.75);
+}
+
+#[test]
+fn all_of_the_ground_is_shaded_where_clouds_cover_so_much() {
+    clouds_cover_as_much_of_the_ground_as_they_are_asked_to(1.0);
+}
+
+fn a_cloudy_world_is_as_bright_live_as_traced_to_the_end(covers: f32, height: f32) {
     if gpu_is_skipped() {
         return;
     }
@@ -262,26 +277,42 @@ fn a_cloudy_world_is_as_bright_live_as_traced_to_the_end() {
     let from_above = wide(6000.0, Vec3::new(0.0, -0.5, -1.0));
     let from_within = wide(1800.0, Vec3::new(0.0, 0.1, -1.0));
 
-    for covers in [0.5, 1.0] {
-        for height in [45.0, 4.0] {
-            for view in [from_the_ground, at_the_ground, from_above, from_within] {
-                lit.clouds = Some(Clouds { covers, ..FAIR });
+    for view in [from_the_ground, at_the_ground, from_above, from_within] {
+        lit.clouds = Some(Clouds { covers, ..FAIR });
 
-                let sky = day(height);
-                let wanted = mean_nits(&lit.filmed(&[], sky, deep_enough, repeat_n(view, 200)));
-                let found = mean_nits(&lit.filmed(&[], sky, Effort::LIVE, repeat_n(view, 40)));
+        let sky = day(height);
+        let wanted = mean_nits(&lit.filmed(&[], sky, deep_enough, repeat_n(view, 200)));
+        let found = mean_nits(&lit.filmed(&[], sky, Effort::LIVE, repeat_n(view, 40)));
 
-                let apart = ((found - wanted) / wanted).abs().max_element();
+        let apart = ((found - wanted) / wanted).abs().max_element();
 
-                assert!(
-                    apart < 0.04,
-                    "{found} against {wanted}, {covers} covered, the sun at {height}, {view:?}"
-                );
-            }
-        }
+        assert!(
+            apart < 0.04,
+            "{found} against {wanted}, {covers} covered, the sun at {height}, {view:?}"
+        );
     }
 
     lit.heard_nothing();
+}
+
+#[test]
+fn half_a_sky_of_clouds_by_day_is_as_bright_live_as_traced() {
+    a_cloudy_world_is_as_bright_live_as_traced_to_the_end(0.5, 45.0);
+}
+
+#[test]
+fn half_a_sky_of_clouds_at_dusk_is_as_bright_live_as_traced() {
+    a_cloudy_world_is_as_bright_live_as_traced_to_the_end(0.5, 4.0);
+}
+
+#[test]
+fn a_whole_sky_of_clouds_by_day_is_as_bright_live_as_traced() {
+    a_cloudy_world_is_as_bright_live_as_traced_to_the_end(1.0, 45.0);
+}
+
+#[test]
+fn a_whole_sky_of_clouds_at_dusk_is_as_bright_live_as_traced() {
+    a_cloudy_world_is_as_bright_live_as_traced_to_the_end(1.0, 4.0);
 }
 
 #[test]
