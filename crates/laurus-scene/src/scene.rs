@@ -17,6 +17,7 @@ use crate::{
     error::{Error, Result},
     header::{headed, undated},
     id::{Id, Known},
+    order::Order,
     part::{Part, Wrong},
     registry::Registry,
     standing::Standing,
@@ -28,6 +29,7 @@ const VERSIONS_KEY: &str = "versions";
 const ENTITIES_KEY: &str = "entities";
 const NAME_KEY: &str = "name";
 const PARENT_KEY: &str = "parent";
+const ORDER_KEY: &str = "order";
 const FROM_KEY: &str = "from";
 const WITHOUT_KEY: &str = "without";
 const GONE_KEY: &str = "gone";
@@ -41,6 +43,7 @@ pub type Parts = BTreeMap<String, Table>;
 pub struct Written {
     pub name: Option<String>,
     pub parent: Option<Id>,
+    pub order: Option<Id>,
     pub from: Option<String>,
     pub parts: Parts,
     pub without: BTreeSet<String>,
@@ -160,9 +163,10 @@ impl<'a> Reading<'a> {
         };
 
         let name = text(NAME_KEY)?;
-        let parent = text(PARENT_KEY)?
-            .map(|parent| Id::new(&parent).ok_or(Error::NotAnId { text: parent }))
-            .transpose()?;
+        let an_id = |text: String| Id::new(&text).ok_or(Error::NotAnId { text });
+
+        let parent = text(PARENT_KEY)?.map(an_id).transpose()?;
+        let order = text(ORDER_KEY)?.map(an_id).transpose()?;
         let from = text(FROM_KEY)?;
 
         let not_one = || Error::NotAnEntity { id: id.to_string() };
@@ -193,6 +197,7 @@ impl<'a> Reading<'a> {
             Written {
                 name,
                 parent,
+                order,
                 from,
                 parts,
                 without,
@@ -284,6 +289,7 @@ impl Written {
         Some(Self {
             name: entity.get::<Name>().map(|name| name.0.clone()),
             parent,
+            order: entity.get::<Order>().map(|order| order.0.clone()),
             from: entity.get::<MadeFrom>().map(|from| from.0.clone()),
             parts: parts_of(entity, registry),
             ..Self::default()
@@ -306,6 +312,7 @@ impl Written {
         let said = [
             (NAME_KEY, self.name.as_deref()),
             (PARENT_KEY, self.parent.as_ref().map(Id::as_str)),
+            (ORDER_KEY, self.order.as_ref().map(Id::as_str)),
             (FROM_KEY, self.from.as_deref()),
         ];
 
@@ -476,6 +483,10 @@ impl Scene {
                 writeln!(text, "{PARENT_KEY} = {}", quoted(parent.as_str())).ok();
             }
 
+            if let Some(order) = &entity.order {
+                writeln!(text, "{ORDER_KEY} = {}", quoted(order.as_str())).ok();
+            }
+
             if let Some(from) = &entity.from {
                 writeln!(text, "{FROM_KEY} = {}", quoted(from)).ok();
             }
@@ -512,6 +523,10 @@ impl Scene {
 
             if let Some(name) = &written.name {
                 spawning.insert(Name(name.clone()));
+            }
+
+            if let Some(order) = &written.order {
+                spawning.insert(Order(order.clone()));
             }
 
             if let Some(from) = &written.from {

@@ -12,6 +12,7 @@ use bevy_ecs::{
 
 use crate::{
     id::Id,
+    order::Order,
     parts::Place,
     registry::Registry,
     scene::{MadeFrom, Name, Parts, Scene, Written},
@@ -48,6 +49,7 @@ type WrittenBesideItsParts = Or<(
     Changed<Id>,
     Changed<Name>,
     Changed<ChildOf>,
+    Changed<Order>,
     Changed<MadeFrom>,
     Changed<Spelt>,
 )>;
@@ -237,6 +239,7 @@ mod tests {
     use super::Mirror;
     use crate::{
         id::{Id, Known},
+        order::Order,
         parts::{Lamp, Place, Sky},
         registry::Registry,
         scene::{Scene, Whole, Written},
@@ -322,6 +325,26 @@ place = {}
 
         assert_eq!(mirror.follows(&mut world).changed, [lamp]);
         assert!(!mirror.is_moving(mirror.of(gate).expect("mirrored")));
+
+        world.entity_mut(lamp).insert(Order(id("b")));
+
+        assert_eq!(mirror.follows(&mut world).changed, [lamp]);
+
+        is_as_the_world(&mirror, &mut world);
+
+        world
+            .entity_mut(lamp)
+            .get_mut::<Order>()
+            .expect("an order")
+            .0 = id("c");
+
+        assert_eq!(mirror.follows(&mut world).changed, [lamp]);
+
+        world.entity_mut(lamp).remove::<Order>();
+
+        assert_eq!(mirror.follows(&mut world).changed, [lamp]);
+
+        is_as_the_world(&mirror, &mut world);
 
         world.entity_mut(lamp).insert(ChildOf(hill));
 

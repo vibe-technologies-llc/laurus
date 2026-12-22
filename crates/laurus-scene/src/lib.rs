@@ -15,6 +15,7 @@ mod manifest;
 mod merge;
 mod mirror;
 mod moment;
+mod order;
 mod packed;
 mod part;
 mod parts;
@@ -46,6 +47,7 @@ pub use crate::{
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     mirror::{Mirror, Mirrored, Stirred},
     moment::{Moment, Remembered},
+    order::Order,
     packed::{Packs, Unpacked, Unpacking},
     part::{Look, Part, Wrong, refusal},
     parts::{

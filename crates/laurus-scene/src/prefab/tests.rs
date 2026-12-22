@@ -312,6 +312,59 @@ fn what_is_no_longer_a_prefab_has_ids_of_its_own() {
     );
 }
 
+fn children(scene: &Scene, of: &str) -> Vec<String> {
+    scene
+        .siblings(Some(&id(of)))
+        .iter()
+        .map(Id::to_string)
+        .collect()
+}
+
+#[test]
+fn an_order_in_a_prefab_holds_wherever_it_is_placed_and_the_scene_may_say_another() {
+    let registry = Registry::default();
+    let prefabs = prefabs(&[
+        (
+            "shelf",
+            "[entities.book]\n[entities.cup]\norder = \"a\"\n[entities.vase]",
+        ),
+        ("room", "[entities.left]\nfrom = \"shelf\""),
+    ]);
+    let text = "[entities.den]\nfrom = \"room\"\n[entities.hall]\nfrom = \"room\"\n\
+                [entities.\"hall/left/vase\"]\norder = \"hall/left/a0\"\n\
+                [entities.\"hall/left/cup\"]\nwithout = [\"order\"]\n\
+                [entities.key]\nparent = \"den/left\"\norder = \"den/left/az\"";
+
+    let scene = unfolded(&prefabs, text);
+    let folded = prefabs.folded(&lived(&scene), &registry).expect("it folds");
+
+    assert_eq!(
+        children(&scene, "den/left"),
+        ["den/left/cup", "key", "den/left/book", "den/left/vase"]
+    );
+    assert_eq!(
+        children(&scene, "hall/left"),
+        ["hall/left/vase", "hall/left/book", "hall/left/cup"]
+    );
+    assert_eq!(folded, read(text).expect("a scene"));
+
+    let mut unmade = scene;
+
+    unmade.entities.get_mut(&id("den")).expect("the den").from = None;
+    unmade
+        .entities
+        .get_mut(&id("den/left"))
+        .expect("the shelf")
+        .from = None;
+
+    let unmade = prefabs.folded(&unmade, &registry).expect("it folds");
+
+    assert_eq!(
+        children(&unmade, "den-left"),
+        ["den-left-cup", "key", "den-left-book", "den-left-vase"]
+    );
+}
+
 #[test]
 fn what_cannot_be_placed_is_refused() {
     let placing = |files: &[(&str, &str)], from: &str| {

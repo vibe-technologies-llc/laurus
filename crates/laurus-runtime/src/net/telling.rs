@@ -139,6 +139,7 @@ fn differs_beside_its_place(before: &Written, now: &Written) -> bool {
         (
             written.name.clone(),
             written.parent.clone(),
+            written.order.clone(),
             written.from.clone(),
         )
     };

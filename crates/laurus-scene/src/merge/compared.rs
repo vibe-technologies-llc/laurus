@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use toml::{Table, Value};
 
 use super::{
-    Alone, Conflict, Entities, FROM, Merge, NAME, OF_A_PART, Over, PARENT, Stand, Whose, is_of,
-    of_the_whole,
+    Alone, Conflict, Entities, FROM, Merge, NAME, OF_A_PART, ORDER, Over, PARENT, Stand, Whose,
+    is_of, of_the_whole,
 };
 use crate::{
     id::Id,
@@ -148,7 +148,7 @@ impl Written {
                     .split_once(OF_A_PART)
                     .map_or(&**without, |(of, _)| of)
             })
-            .filter(|without| ![NAME, PARENT, FROM].contains(without));
+            .filter(|without| ![NAME, PARENT, ORDER, FROM].contains(without));
 
         self.parts.keys().map(String::as_str).chain(without)
     }
@@ -291,7 +291,16 @@ impl Comparing<'_> {
     }
 
     fn slots(&mut self, entity: Option<&Id>, three: Three<'_>, now: &mut Written) {
-        for over in [Over::Name, Over::Parent, Over::From] {
+        let goes_with_its_parent = match three.weighed(&Over::Parent) {
+            Weighed::Untouched | Weighed::Alone(None) => None,
+            Weighed::Alone(Some(_)) | Weighed::Torn => Some(Over::Order),
+        };
+
+        for over in [Over::Name, Over::Parent, Over::Order, Over::From] {
+            if goes_with_its_parent.as_ref() == Some(&over) {
+                continue;
+            }
+
             match three.weighed(&over) {
                 Weighed::Untouched => {}
 

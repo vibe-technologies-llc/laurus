@@ -17,6 +17,7 @@ mod compared;
 
 const NAME: &str = "name";
 const PARENT: &str = "parent";
+const ORDER: &str = "order";
 const FROM: &str = "from";
 const OF_A_PART: char = '.';
 
@@ -34,6 +35,7 @@ pub enum Over {
     Ring,
     Name,
     Parent,
+    Order,
     From,
     Part(String),
     Field { part: String, field: String },
@@ -147,6 +149,11 @@ impl Written {
                 without(PARENT),
             ),
 
+            Over::Order => Stand::of(
+                self.order.as_ref().map(|order| text(order.as_str())),
+                without(ORDER),
+            ),
+
             Over::Part(part) => Stand::of(
                 self.parts.get(part).cloned().map(Value::Table),
                 without(part),
@@ -186,7 +193,14 @@ impl Written {
 
             Over::Parent | Over::Ring => {
                 takes_what_is_without(PARENT);
+                takes_what_is_without(ORDER);
                 taken_from(&mut self.parent, from.parent.as_ref());
+                taken_from(&mut self.order, from.order.as_ref());
+            }
+
+            Over::Order => {
+                takes_what_is_without(ORDER);
+                taken_from(&mut self.order, from.order.as_ref());
             }
 
             Over::Part(part) => {
@@ -320,11 +334,22 @@ impl Scene {
         for id in &loose {
             let instead = sides
                 .into_iter()
-                .filter_map(|side| side.entities.get(id)?.parent.clone())
-                .find(|parent| self.has(parent) && !self.is_under(parent, id));
+                .filter_map(|side| {
+                    let written = side.entities.get(id)?;
 
-            if let Some(written) = self.entities.get_mut(id) {
-                written.parent = instead;
+                    Some((written.parent.clone()?, written.order.clone()))
+                })
+                .find(|(parent, _)| self.has(parent) && !self.is_under(parent, id));
+
+            let Some(written) = self.entities.get_mut(id) else {
+                continue;
+            };
+
+            written.parent = None;
+
+            if let Some((parent, order)) = instead {
+                written.parent = Some(parent);
+                written.order = order;
             }
         }
 

@@ -75,6 +75,7 @@ impl Written {
     fn takes_up(&mut self, before: &Self, after: &Self) {
         takes_up(&mut self.name, &before.name, &after.name);
         takes_up(&mut self.parent, &before.parent, &after.parent);
+        takes_up(&mut self.order, &before.order, &after.order);
         takes_up(&mut self.from, &before.from, &after.from);
         parts_taken_up(&mut self.parts, &before.parts, &after.parts);
     }
@@ -176,8 +177,12 @@ mod tests {
             ("taken", lamp(0.0, 0.0, 1.0)),
             ("still", lamp(0.0, 0.0, 1.0)),
         ]);
+        let moved_on = |written| Written {
+            order: Some(id("z")),
+            ..written
+        };
         let mut after = scene(&[
-            ("lamp", lamp(1.0, 20.0, 200.0)),
+            ("lamp", moved_on(lamp(1.0, 20.0, 200.0))),
             ("taken", lamp(5.0, 0.0, 1.0)),
             ("still", lamp(0.0, 0.0, 1.0)),
             ("new", lamp(3.0, 0.0, 1.0)),
@@ -196,7 +201,7 @@ mod tests {
 
         let rewritten = now.rewritten(&before, &after);
         let expected = scene(&[
-            ("lamp", lamp(7.0, 20.0, 200.0)),
+            ("lamp", moved_on(lamp(7.0, 20.0, 200.0))),
             ("still", lamp(9.0, 9.0, 9.0)),
             ("made", Written::default()),
             ("new", lamp(3.0, 0.0, 1.0)),

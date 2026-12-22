@@ -67,7 +67,7 @@ const ENTITY: Handle = Handle {
             way: Way::Read,
             takes: &[],
             gives: Gives::List(&Gives::Entity),
-            says: "What hangs from it.",
+            says: "What hangs from it, in the order it stands in the scene, then what has no id.",
             example: "for child in me.children {\n    print(child.id);\n}",
         },
         Member {

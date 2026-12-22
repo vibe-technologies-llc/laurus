@@ -51,7 +51,8 @@ an entity and numbers that rise where something was struck, every look of them f
   of every screen (`an_interface_is_as_large_a_share_of_every_screen`). Letters are rasterized at the
   size they are shown, never scaled.
 - **A panel holds what hangs from it** `down`, `across` or `over` each other, in the order of `rank`
-  and then of ids; `gap` between them, `within` its own edge, `apart` around it. It is as large as what
+  and then of the scene, by `order` and id (`scene.md`,
+  `panels_of_one_rank_stand_in_the_order_of_the_scene_and_a_rank_comes_before_it`); `gap` between them, `within` its own edge, `apart` around it. It is as large as what
   it holds unless it says `wide`, `high` or a `share` of the room, and one that `fills` takes what the
   others leave. What has no panel above it stands over the whole screen where `stands` says.
 - **Laying out is arithmetic over plain blocks** (`laid.rs`): sizes from the inside out, then places

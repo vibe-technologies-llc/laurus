@@ -17,7 +17,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, Id, MadeFrom, Standing};
+use laurus_scene::{DEEPEST, Id, MadeFrom, Order, Standing};
 
 pub use self::{
     hands::{Stroke, Taken, Toward},
@@ -608,7 +608,7 @@ fn held_by(
 fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
     let mut held = world.query_filtered::<(
         Entity,
-        Option<&Id>,
+        (Option<&Id>, Option<&Order>),
         Option<&Panel>,
         Option<&Words>,
         Option<&Button>,
@@ -638,7 +638,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
         .map(
             |(
                 of,
-                id,
+                (id, order),
                 panel,
                 words,
                 button,
@@ -688,16 +688,20 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                         .zip(standing.map(|standing| standing.at.to_array())),
                 };
 
-                (id, shown, above.map(ChildOf::parent))
+                (
+                    id.map(|id| Order::stands_by(order, id)),
+                    shown,
+                    above.map(ChildOf::parent),
+                )
             },
         )
         .collect();
 
-    all.sort_by(|(one_id, one, _), (other_id, other, _)| {
+    all.sort_by(|(stands_by, one, _), (other_stands_by, other, _)| {
         one.panel
             .rank
             .cmp(&other.panel.rank)
-            .then_with(|| one_id.cmp(other_id))
+            .then_with(|| stands_by.cmp(other_stands_by))
             .then_with(|| one.of.cmp(&other.of))
     });
 

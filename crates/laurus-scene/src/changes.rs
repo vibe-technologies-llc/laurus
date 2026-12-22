@@ -188,7 +188,13 @@ mod tests {
             ("hut/lamp", hung(2.0)),
         ]);
         let after = scene(&[
-            ("box", at(5.0)),
+            (
+                "box",
+                Written {
+                    order: Some(id("i")),
+                    ..at(5.0)
+                },
+            ),
             ("hook", at(1.0)),
             ("hut/lamp", hung(3.0).with(&Lamp::default())),
             ("made-1", at(7.0)),
@@ -206,6 +212,6 @@ mod tests {
         assert_eq!(made.entities.len(), 4);
         assert_eq!(made.entities[&id("hut/lamp")].parent, None);
         assert!(made.entities.contains_key(&id("tree")));
-        assert_eq!(made.entities[&id("box")], at(5.0));
+        assert_eq!(made.entities[&id("box")], after.entities[&id("box")]);
     }
 }

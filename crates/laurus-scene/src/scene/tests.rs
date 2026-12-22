@@ -205,6 +205,38 @@ fn a_scene_goes_through_a_world_and_back_to_the_same_text() {
 }
 
 #[test]
+fn an_order_goes_through_a_world_and_back_and_a_scene_from_before_it_is_written_as_it_was() {
+    let registry = Registry::default();
+    let older = "laurus = \"scene\"\nversion = 1\n\n[entities.lamp]\nname = \"A lamp\"\n\
+                 parent = \"post\"\n\n[entities.post]\n";
+    let ordered = older.replace(
+        "parent = \"post\"\n",
+        "parent = \"post\"\norder = \"b-7\"\n",
+    );
+
+    for text in [older, &ordered] {
+        let scene = Scene::read(text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("a world");
+
+        assert_eq!(scene.written(&registry), text);
+        assert_eq!(Scene::of(&mut world, &registry), scene);
+    }
+
+    for wrong in ["order = \"B\"", "order = \"\"", "order = \"a//b\""] {
+        let read = Scene::read(&ordered.replace("order = \"b-7\"", wrong), &registry);
+
+        assert!(matches!(read, Err(Error::NotAnId { .. })), "{read:?}");
+    }
+
+    let read = Scene::read(&ordered.replace("\"b-7\"", "7"), &registry);
+
+    assert!(matches!(read, Err(Error::NotAnEntity { .. })), "{read:?}");
+}
+
+#[test]
 fn what_stands_still_says_so_and_what_says_nothing_moves() {
     let registry = Registry::default();
     let text = format!(

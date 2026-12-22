@@ -157,8 +157,12 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
   `rewritten` shares the work on fields (`fields_that_differ`) and asks nobody: it is for what another
   program wrote (`scene.md`).
 - **What both changed otherwise is a `Conflict`**: an entity or the scene as a whole, `Over` what of it, and how each
-  side stands (`Stand`). It is a field, a name, a parent, the prefab it is made from, or a part whole where one side
+  side stands (`Stand`). It is a field, a name, a parent, an `order`, the prefab it is made from, or a part whole where one side
   took it away or the two halves together are refused by the part itself, as a script with too many variables.
+- **An `order` goes with the parent it was given under**: where one side alone hung the entity elsewhere, or the parent is
+  asked, its order is that side's or the answer's. Under a parent both agree on it is a question of its own, asked only where both
+  moved the same entity to different places (`goes_with_its_parent`). Two who moved or added different ones are in no
+  conflict, and two that come to one spot stand there by their ids.
 - **An entity deleted on one side and changed on the other is one question with all that hung together and was deleted
   with it**, however much of it changed: kept, it needs what it hangs from. The other side having hung something new
   from what is deleted asks the same. Deleted, what hung from it goes back to what it hung from on the other side, or

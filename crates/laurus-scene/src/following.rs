@@ -10,6 +10,7 @@ use bevy_ecs::{
 use crate::{
     error::{Error, Result},
     id::{Id, Known},
+    order::Order,
     registry::Registry,
     scene::{MadeFrom, Name, Parts, Scene, Unknown, Whole},
     standing::Standing,
@@ -91,6 +92,11 @@ impl Scene {
             match &written.name {
                 Some(name) => following.insert(Name(name.clone())),
                 None => following.remove::<Name>(),
+            };
+
+            match &written.order {
+                Some(order) => following.insert(Order(order.clone())),
+                None => following.remove::<Order>(),
             };
 
             match &written.from {
@@ -206,6 +212,7 @@ mod tests {
             id("lamp"),
             Written {
                 parent: Some(id("wall")),
+                order: Some(id("b")),
                 ..Written::default().with(&at(1.0))
             },
         );

@@ -53,7 +53,8 @@ fn each_frame(seconds) {
   `goes_once_eased(entity)` let go of anything a script holds. They are the `VERBS` of `brought.rs` (`interface.md`, *What is
   made many times*).
 - **`me` is the entity, and an entity is a handle.** `id`, `name`, `parent` and `children` are
-  read of it, and every part the `Registry` knows by its name: `me.lamp` is the part or `()`,
+  read of it, the children in the order of the scene and those with no id after them
+  (`children_are_given_in_the_order_they_stand_in_the_scene_whenever_they_came`), and every part the `Registry` knows by its name: `me.lamp` is the part or `()`,
   `me.lamp.lumens = 3` sets a field with the same refusals a scene file meets, `me.lamp = #{ ... }`
   puts one there, `me.lamp = other.lamp` copies it and `me.lamp = ()` takes it away. A part
   declared by `part!` needs nothing more to be reached. What a call returns cannot be

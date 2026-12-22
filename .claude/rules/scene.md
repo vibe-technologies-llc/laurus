@@ -12,7 +12,7 @@ paths:
 
 A scene is TOML a person writes and a diff can read (`laurus-scene`, `scene.rs`). It opens with
 `laurus = "scene"` and `version`; a `[sky]`, `[clouds]`, a `[fog]`, a `[wind]` and a `[flat]` are parts of the scene as a whole; the
-rest is `[entities.<id>]`, each a `name`, a `parent` and a line for every part it has:
+rest is `[entities.<id>]`, each a `name`, a `parent`, an `order` and a line for every part it has:
 
 ```toml
 [entities.lantern]
@@ -26,6 +26,16 @@ spot = { inner = 20.0, outer = 45.0 }
   format's own rule, stays when the `name` changes, and is what a parent, a script or an undo
   step holds. `Known` finds the entity that has it now. A slash says what is inside something
   placed (*Prefabs*).
+- **An entity stands among its siblings where one with the id its `order` says would**, and without one by its own
+  (`stands_by`, `order.rs`), two at one spot by their ids. So a scene that says none reads by id and is written back as
+  it was (`an_order_goes_through_a_world_and_back_and_a_scene_from_before_it_is_written_as_it_was`), moving one changes
+  one line, and an order names nothing that could go missing. A list on the parent would do neither: any two who add or
+  move something below it would be in conflict. `orders_to_stand_in` finds the orders a sequence needs, shorter
+  ones first and an entity's own id, which needs no line, before any other; siblings that were not moved are written
+  again only where there is no room between them
+  (`thousands_of_moves_keep_to_what_was_asked_and_orders_stay_short`). In the world it is the component `Order`. It says how
+  things are listed; where a part has an order of its own, the `rank` of a view, a panel or a point and the moment a
+  thing in a cutscene begins, that one has the last word.
 - **A part is declared once, by `part!`**: its name and a line of what it is for (`says`), and for each field its type, the value it has
   when nothing is said, its `Kind` (the range, the unit, the choices) and a line of what it is for. Both lines are
   data, never a comment, and required: a part or a field without one does not compile
@@ -285,9 +295,12 @@ gone = true
 - **What is in it is known by ids under the one it was placed as**, as deep as prefabs go, and what
   hung from nothing hangs from that entity. Its sky, clouds and fog stay behind.
 - **An entry with such an id is a change, a field at a time**: a field said replaces, `without` takes
-  away a part, or a field back to what it is unsaid, or `name`, `parent` and `from`; `gone` takes the
+  away a part, or a field back to what it is unsaid, or `name`, `parent`, `order` and `from`; `gone` takes the
   entity and what hangs from it. The change nearest the opened scene has the last word, and another
   `from` there puts another prefab in the place of one.
+- **An `order` is an id from where it is written, as a `parent` is**: in the prefab's file among its own, and among those
+  under the one placed once it is, so siblings in it keep their order wherever it is placed, under whatever id, and a scene
+  may say another (`an_order_in_a_prefab_holds_wherever_it_is_placed_and_the_scene_may_say_another`).
 - **`Prefabs::unfolded` makes one flat `Scene` of it before anything else looks**, so spawning,
   staging and preloading know nothing of prefabs; `MadeFrom` is what is left on the entity.
 - **`Prefabs::folded` is the way back**: what differs from the prefabs is written and nothing else,

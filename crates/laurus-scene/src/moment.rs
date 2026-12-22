@@ -9,6 +9,7 @@ use bevy_ecs::{
 
 use crate::{
     id::Id,
+    order::Order,
     registry::{Copies, Registry},
     scene::{MadeFrom, Name, Parts, Scene, Unknown, Written},
 };
@@ -19,6 +20,7 @@ pub struct Moment {
     names: Vec<(Entity, Name)>,
     from: Vec<(Entity, MadeFrom)>,
     parents: Vec<(Entity, Entity)>,
+    orders: Vec<(Entity, Order)>,
     unknown: Vec<(Entity, Unknown)>,
     parts: Vec<(&'static str, Copies)>,
 }
@@ -61,6 +63,7 @@ impl Moment {
             names: of_every::<&Name, _>(world, Clone::clone),
             from: of_every::<&MadeFrom, _>(world, Clone::clone),
             parents: of_every::<&ChildOf, _>(world, ChildOf::parent),
+            orders: of_every::<&Order, _>(world, Clone::clone),
             unknown: of_every::<&Unknown, _>(world, Clone::clone),
             parts: registry
                 .parts()
@@ -84,6 +87,9 @@ impl Moment {
         });
         gives(&mut entities, self.parents, |written, parent| {
             written.parent = ids.get(&parent).cloned();
+        });
+        gives(&mut entities, self.orders, |written, Order(order)| {
+            written.order = Some(order);
         });
 
         for (name, copies) in self.parts {
@@ -162,6 +168,7 @@ place.at = [1.0, 2.0, 3.0]
 
 [entities.lamp]
 parent = "gate"
+order = "b"
 lamp.lumens = 70.0
 charm = { holds = "luck" }
 

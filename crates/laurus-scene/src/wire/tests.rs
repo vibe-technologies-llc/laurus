@@ -79,6 +79,7 @@ fn what_is_told_is_seen_as_it_was_written_down_to_the_last_field() {
     };
     let after = Written {
         parent: Some(id("street")),
+        order: Some(id("street/b-7")),
         from: None,
         ..Written::default()
             .with(&Sign {

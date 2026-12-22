@@ -23,8 +23,9 @@ const SAYS_ITS_NAME: u8 = 1;
 const SAYS_ITS_PARENT: u8 = 1 << 1;
 const SAYS_WHAT_IT_IS_FROM: u8 = 1 << 2;
 const SAYS_ITS_PARTS: u8 = 1 << 3;
+const SAYS_ITS_ORDER: u8 = 1 << 4;
 const EVERYTHING_IT_SAYS: u8 =
-    SAYS_ITS_NAME | SAYS_ITS_PARENT | SAYS_WHAT_IT_IS_FROM | SAYS_ITS_PARTS;
+    SAYS_ITS_NAME | SAYS_ITS_PARENT | SAYS_WHAT_IT_IS_FROM | SAYS_ITS_PARTS | SAYS_ITS_ORDER;
 
 const IS_NOTHING: u8 = 0;
 const IS_SAID: u8 = 1;
@@ -306,6 +307,12 @@ fn id_unpacked(bytes: &mut Unpacked<'_>) -> Result<Id> {
     Id::new(bytes.text()?).ok_or(Garbled::NotAnId)
 }
 
+fn id_or_nothing_unpacked(bytes: &mut Unpacked<'_>) -> Result<Option<Id>> {
+    text_unpacked(bytes)?
+        .map(|id| Id::new(&id).ok_or(Garbled::NotAnId))
+        .transpose()
+}
+
 fn differing(
     part: &Registered,
     before: Option<&Table>,
@@ -406,6 +413,7 @@ impl<'a> Wire<'a> {
             (SAYS_ITS_PARENT, before.parent != after.parent),
             (SAYS_WHAT_IT_IS_FROM, before.from != after.from),
             (SAYS_ITS_PARTS, !parts.is_empty()),
+            (SAYS_ITS_ORDER, before.order != after.order),
         ]
         .into_iter()
         .filter(|(_, differs)| *differs)
@@ -419,6 +427,10 @@ impl<'a> Wire<'a> {
 
         if says & SAYS_ITS_PARENT != 0 {
             text_packed(after.parent.as_ref().map(Id::as_str), into);
+        }
+
+        if says & SAYS_ITS_ORDER != 0 {
+            text_packed(after.order.as_ref().map(Id::as_str), into);
         }
 
         if says & SAYS_WHAT_IT_IS_FROM != 0 {
@@ -539,9 +551,11 @@ impl<'a> Wire<'a> {
         }
 
         if says & SAYS_ITS_PARENT != 0 {
-            written.parent = text_unpacked(bytes)?
-                .map(|parent| Id::new(&parent).ok_or(Garbled::NotAnId))
-                .transpose()?;
+            written.parent = id_or_nothing_unpacked(bytes)?;
+        }
+
+        if says & SAYS_ITS_ORDER != 0 {
+            written.order = id_or_nothing_unpacked(bytes)?;
         }
 
         if says & SAYS_WHAT_IT_IS_FROM != 0 {

@@ -4,7 +4,7 @@ mod spoken;
 use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
-use laurus_scene::{Id, Registry, Scene, Standing};
+use laurus_scene::{Id, Order, Registry, Scene, Standing};
 
 use super::{Interface, Seen, Stroke, Taken, Toward, Way};
 use crate::{
@@ -79,6 +79,40 @@ fn buttons_are_gone_through_in_the_order_they_stand_in() {
     let [first, second, third] = buttons;
 
     assert_eq!(over, [first, second, third, third, second, second]);
+}
+
+#[test]
+fn panels_of_one_rank_stand_in_the_order_of_the_scene_and_a_rank_comes_before_it() {
+    let (mut world, menu, _) = with_a_menu();
+    let mut interface = Interface::default();
+    let id = |text: &str| Id::new(text).expect("an id");
+
+    let named =
+        [("a", Some("y"), 7), ("x", None, 7), ("z", None, 6)].map(|(named, order, rank)| {
+            let button = button(&mut world, menu, rank);
+            let mut button = world.entity_mut(button);
+
+            button.insert(id(named));
+
+            if let Some(order) = order {
+                button.insert(Order(id(order)));
+            }
+
+            button.id()
+        });
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let mut over = Vec::new();
+
+    for _ in 0..6 {
+        interface.moves(&mut world, Way::Down);
+        over.push(interface.over().expect("a button"));
+    }
+
+    let [a, x, z] = named;
+
+    assert_eq!(over[3..], [z, x, a]);
 }
 
 #[test]

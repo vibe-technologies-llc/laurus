@@ -9,7 +9,7 @@ use bevy_ecs::{
 };
 
 const LONGEST: usize = 255;
-const WITHIN: char = '/';
+pub(crate) const WITHIN: char = '/';
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Id(Arc<str>);

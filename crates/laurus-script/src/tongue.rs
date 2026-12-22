@@ -6,7 +6,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::DVec3;
-use laurus_scene::{Id, Name, Registered, Registry, Whole};
+use laurus_scene::{Id, Name, Order, Registered, Registry, Whole};
 use parking_lot::Mutex;
 use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 
@@ -208,6 +208,19 @@ fn is_below(world: &World, entity: Entity, top: Entity) -> bool {
     false
 }
 
+fn in_order(world: &World, children: Option<&Children>) -> Vec<Entity> {
+    let mut children: Vec<Entity> = children.into_iter().flatten().copied().collect();
+
+    children.sort_by_cached_key(|child| {
+        let id = world.get::<Id>(*child);
+        let stands_by =
+            id.map(|id| Order::stands_by(world.get::<Order>(*child), id).map(Id::clone));
+
+        (stands_by.is_none(), stands_by)
+    });
+    children
+}
+
 impl Host {
     fn property(&self, of: Entity, name: &str) -> Result<Dynamic, Refusal> {
         let entity = self.world.get_entity(of).map_err(|_| Refusal::Gone)?;
@@ -223,11 +236,9 @@ impl Host {
                 .get::<ChildOf>()
                 .map_or(Dynamic::UNIT, |above| Dynamic::from(Handle(above.parent()))),
 
-            "children" => entity
-                .get::<Children>()
+            "children" => in_order(&self.world, entity.get::<Children>())
                 .into_iter()
-                .flatten()
-                .map(|child| Dynamic::from(Handle(*child)))
+                .map(|child| Dynamic::from(Handle(child)))
                 .collect::<Vec<_>>()
                 .into(),
 

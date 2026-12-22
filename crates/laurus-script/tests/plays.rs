@@ -1,5 +1,6 @@
+use bevy_ecs::hierarchy::ChildOf;
 use glam::DVec3;
-use laurus_scene::{Known, Lamp, Model, Name, Place, Value, Whole, Wind};
+use laurus_scene::{Known, Lamp, Model, Name, Order, Place, Value, Whole, Wind};
 use laurus_script::{Error, Said, Script, Scripts, Where};
 
 use crate::stood::{Stood, id};
@@ -134,6 +135,39 @@ fn what_is_inside_something_placed_finds_what_stands_beside_it_first() {
 
     assert_eq!(roll("gate/left/lamp"), Some(2.0));
     assert_eq!(roll("lamp"), Some(1.0));
+}
+
+#[test]
+fn children_are_given_in_the_order_they_stand_in_the_scene_whenever_they_came() {
+    let (mut stood, one) = Stood::with(
+        r#"
+        fn each_frame(seconds) {
+            me.name = "";
+
+            for child in me.children {
+                me.name += if child.id == () { "?" } else { child.id };
+            }
+        }
+        "#,
+    );
+
+    stood.world.spawn(ChildOf(one));
+
+    for (named, order) in [("c", None), ("a", Some("d")), ("e", None), ("b", None)] {
+        let mut child = stood.world.spawn((id(named), ChildOf(one)));
+
+        if let Some(order) = order {
+            child.insert(Order(id(order)));
+        }
+    }
+
+    stood.frames(1);
+    stood.nothing_went_wrong();
+
+    assert_eq!(
+        stood.world.get::<Name>(one),
+        Some(&Name("bcae?".to_owned()))
+    );
 }
 
 #[test]

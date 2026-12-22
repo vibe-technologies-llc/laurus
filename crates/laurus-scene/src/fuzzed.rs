@@ -35,12 +35,14 @@ kelvin = 5772.5
 
 [entities.street]
 name = "The street"
+order = "b"
 from = "town"
 place = { at = [1, 2.5, 3], scale = 1e-3 }
 
 [entities."street/lamp"]
 parent = "street"
-without = ["name", "lamp.kelvin", "spot"]
+order = "street/a"
+without = ["name", "lamp.kelvin", "spot", "order"]
 lamp = { lumens = 900 }
 
 [entities."street/door"]
@@ -62,6 +64,7 @@ wind = { speed = 3 }
 [entities.box]
 name = "A box"
 parent = "street"
+order = "street/c"
 place = { at = [1, 2, 3] }
 
 [entities."street/lamp"]
@@ -122,6 +125,7 @@ place = { at = [0, 1, 0] }
 [entities.flame]
 name = "A flame"
 parent = "hook"
+order = "b-"
 lamp = { lumens = 900, kelvin = 2000 }
 =====
 laurus = "scene"
@@ -149,7 +153,7 @@ from = "gate"
 
 [entities."south/right/flame"]
 name = "The one by the well"
-without = ["lamp.kelvin"]
+without = ["lamp.kelvin", "order"]
 lamp = { lumens = 70 }
 
 [entities."south/left/flame"]
@@ -157,6 +161,7 @@ gone = true
 
 [entities.sign]
 parent = "south/right/hook"
+order = "south/right/a"
 region = { reach = 10 }
 "#;
 const SIDES: &str = r#"laurus = "scene"
@@ -167,6 +172,7 @@ sun_height = 30
 
 [entities.gate]
 from = "gate"
+order = "m"
 
 [entities."gate/flame"]
 lamp = { lumens = 500 }
@@ -186,11 +192,13 @@ sun_height = 20
 [entities.gate]
 from = "gate"
 parent = "lamp"
+order = "k"
 
 [entities."gate/flame"]
 gone = true
 
 [entities.lamp]
+order = "z"
 lamp = { lumens = 700 }
 =====
 laurus = "scene"
@@ -259,6 +267,7 @@ fn words() -> Vec<String> {
         "whole",
         "name",
         "parent",
+        "order",
         "from",
         "without",
         "gone",

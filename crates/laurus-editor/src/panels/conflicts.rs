@@ -146,6 +146,7 @@ impl Told<'_> {
             Over::Ring => "Hang from one another".to_owned(),
             Over::Name => "Name".to_owned(),
             Over::Parent => "Hangs from".to_owned(),
+            Over::Order => "Stands by".to_owned(),
             Over::From => "Prefab".to_owned(),
             Over::Part(part) => look::spoken(part),
 
@@ -168,7 +169,9 @@ impl Told<'_> {
                     .map(|field| field.says)
             }
 
-            Over::Entity | Over::Ring | Over::Name | Over::Parent | Over::From => None,
+            Over::Entity | Over::Ring | Over::Name | Over::Parent | Over::Order | Over::From => {
+                None
+            }
         }
     }
 
@@ -199,6 +202,7 @@ impl Told<'_> {
             Over::Entity => "Deleted",
             Over::Ring | Over::Parent => "Nothing",
             Over::Name => "No name",
+            Over::Order => "Its ID",
             Over::From => "No prefab",
             Over::Part(_) => "Taken away",
             Over::Field { .. } => "Unsaid",

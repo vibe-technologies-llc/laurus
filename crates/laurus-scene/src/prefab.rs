@@ -19,6 +19,7 @@ use crate::{
 const MOST_ENTITIES: usize = 1 << 20;
 const NAME: &str = "name";
 const PARENT: &str = "parent";
+const ORDER: &str = "order";
 const FROM: &str = "from";
 const OF_A_PART: char = '.';
 
@@ -79,6 +80,7 @@ impl Written {
             match (without.as_str(), without.split_once(OF_A_PART)) {
                 (NAME, _) => self.name = None,
                 (PARENT, _) => self.parent = None,
+                (ORDER, _) => self.order = None,
                 (FROM, _) => self.from = None,
 
                 (_, Some((part, field))) => {
@@ -109,8 +111,13 @@ impl Written {
             }
         }
 
-        if change.parent.is_some() {
-            self.parent.clone_from(&change.parent);
+        for (held, changed) in [
+            (&mut self.parent, &change.parent),
+            (&mut self.order, &change.order),
+        ] {
+            if changed.is_some() {
+                held.clone_from(changed);
+            }
         }
 
         self.is_gone |= change.is_gone;
@@ -141,12 +148,17 @@ impl Written {
             }
         }
 
-        if self.parent != base.parent {
-            change.parent.clone_from(&self.parent);
-        }
+        for (now, was, changed, key) in [
+            (&self.parent, &base.parent, &mut change.parent, PARENT),
+            (&self.order, &base.order, &mut change.order, ORDER),
+        ] {
+            if now != was {
+                changed.clone_from(now);
+            }
 
-        if self.parent.is_none() && base.parent.is_some() {
-            change.without.insert(PARENT.to_owned());
+            if now.is_none() && was.is_some() {
+                change.without.insert(key.to_owned());
+            }
         }
 
         let now = plain(&self.parts, registry);
@@ -200,6 +212,10 @@ fn inside(inner: &Id, outer: &Id) -> Result<Id> {
     })
 }
 
+fn said_inside(said: Option<&Id>, outer: &Id) -> Result<Option<Id>> {
+    said.map(|said| inside(said, outer)).transpose()
+}
+
 fn placed(contents: &Contents, around: &Id, into: &mut Contents, most: usize) -> Result<()> {
     if into.entities.len() + contents.entities.len() > most {
         return Err(Error::TooMany { most });
@@ -209,16 +225,11 @@ fn placed(contents: &Contents, around: &Id, into: &mut Contents, most: usize) ->
         let changes = changes
             .iter()
             .map(|(id, change)| {
-                let parent = change
-                    .parent
-                    .as_ref()
-                    .map(|parent| inside(parent, around))
-                    .transpose()?;
-
                 Ok((
                     inside(id, around)?,
                     Written {
-                        parent,
+                        parent: said_inside(change.parent.as_ref(), around)?,
+                        order: said_inside(change.order.as_ref(), around)?,
                         ..change.clone()
                     },
                 ))
@@ -229,15 +240,13 @@ fn placed(contents: &Contents, around: &Id, into: &mut Contents, most: usize) ->
     }
 
     for (id, written) in &contents.entities {
-        let parent = written
-            .parent
-            .as_ref()
-            .map_or_else(|| Ok(around.clone()), |parent| inside(parent, around))?;
+        let parent = said_inside(written.parent.as_ref(), around)?;
 
         into.entities.insert(
             inside(id, around)?,
             Written {
-                parent: Some(parent),
+                parent: Some(parent.unwrap_or_else(|| around.clone())),
+                order: said_inside(written.order.as_ref(), around)?,
                 ..written.clone()
             },
         );
@@ -485,6 +494,14 @@ impl Scene {
                 })
                 .unwrap_or_else(|| id.clone())
         };
+        let stands_by = |order: &Id| {
+            let is_left_without = order.is_inside() && !self.is_placed_around(order);
+
+            is_left_without
+                .then(|| Id::new(&order.flattened()))
+                .flatten()
+                .unwrap_or_else(|| called(order))
+        };
 
         Self {
             entities: self
@@ -493,6 +510,7 @@ impl Scene {
                 .map(|(id, written)| {
                     let written = Written {
                         parent: written.parent.as_ref().map(called),
+                        order: written.order.as_ref().map(stands_by),
                         ..written.clone()
                     };
 
