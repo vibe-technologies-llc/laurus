@@ -1,14 +1,16 @@
-use std::sync::Arc;
+use std::{iter, sync::Arc};
 
 use egui::{
     Align, Align2, Button, Color32, Context, CornerRadius, CursorIcon, DragValue, FontData,
-    FontDefinitions, FontFamily, FontId, FontTweak, Frame, Galley, IntoAtoms, Layout, Margin, Rect,
-    Response, RichText, Role, ScrollArea, Sense, Shadow, Slider, Stroke, StrokeKind, Style,
-    TextBuffer, TextEdit, TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals, WidgetInfo,
-    WidgetText,
+    FontDefinitions, FontFamily, FontId, FontTweak, Frame, Galley, IntoAtoms, Key, Layout, Margin,
+    Modifiers, Rect, Response, RichText, Role, ScrollArea, Sense, Shadow, Slider, Stroke,
+    StrokeKind, Style, TextBuffer, TextEdit, TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals,
+    WidgetInfo, WidgetText,
     containers::menu::SubMenuButton,
     epaint::text::{LayoutJob, TextWrapping, VariationCoords},
     style::{HandleShape, Selection, WidgetVisuals},
+    text::{CCursor, CCursorRange},
+    text_edit::TextEditState,
     vec2,
 };
 use laurus_script::Sort;
@@ -637,6 +639,34 @@ pub fn is_typed_in(ui: &Ui, field: egui::Id) -> bool {
 
 pub fn field(text: &mut dyn TextBuffer) -> TextEdit<'_> {
     TextEdit::singleline(text).align(Align2::LEFT_CENTER)
+}
+
+pub fn begins_a_line(ui: &Ui, field: egui::Id, typed: &mut String) {
+    let asks = is_typed_in(ui, field)
+        && ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::Enter));
+
+    if !asks {
+        return;
+    }
+
+    let mut state = TextEditState::load(ui.ctx(), field).unwrap_or_default();
+
+    let (from, to) = state.cursor.char_range().map_or_else(
+        || (typed.chars().count(), typed.chars().count()),
+        |range| {
+            let [from, to] = [range.primary.index.0, range.secondary.index.0];
+
+            (from.min(to), from.max(to))
+        },
+    );
+    let before = typed.chars().take(from);
+    let after = typed.chars().skip(to);
+
+    *typed = before.chain(iter::once('\n')).chain(after).collect();
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::one(CCursor::new(from + 1))));
+    state.store(ui.ctx(), field);
 }
 
 pub fn lines(ui: &mut Ui, id: egui::Id, text: &mut String, width: f32) -> Response {

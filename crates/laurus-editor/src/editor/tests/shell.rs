@@ -1,5 +1,5 @@
 use egui::{FontId, vec2};
-use laurus_platform::{Key, Size};
+use laurus_platform::{Key, Modifiers, Size};
 use laurus_runtime::Template;
 use tracing::Level;
 
@@ -531,6 +531,67 @@ view = {}
     let tiles = &driven.document().scene().entities[&id("grid")].parts["tilemap"]["tiles"];
 
     assert_eq!(tiles.as_str(), Some("0 1\n2 3\n4 5"));
+}
+
+#[test]
+fn a_second_line_is_begun_where_the_caret_stands_in_a_text_that_may_be_of_lines() {
+    let flat = "laurus = \"scene\"
+version = 1
+
+[entities.grid]
+place = {}
+flipbook = { clips = \"stand 0 4\", clip = \"stand\" }
+
+[entities.eye]
+view = {}
+";
+    let Some(mut driven) = Driven::with_a_scene("inspector-second-line", flat) else {
+        return;
+    };
+    let said = |driven: &Driven, field: &str| {
+        driven.document().scene().entities[&id("grid")].parts["flipbook"][field]
+            .as_str()
+            .map(str::to_owned)
+    };
+
+    driven.editor.choose("grid").expect("a grid");
+    driven.settles();
+    driven.click_on("stand 0 4");
+    driven.press_with_control(Key::Home);
+    driven.press_with(
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+        Key::Enter,
+    );
+    driven.types("walk 1 8");
+    driven.press(Key::Enter);
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    assert_eq!(
+        said(&driven, "clips").as_deref(),
+        Some("\nwalk 1 8\nstand 0 4")
+    );
+
+    driven.press_with_control(Key::KeyZ);
+    driven.frame(&[]);
+
+    assert_eq!(said(&driven, "clips").as_deref(), Some("stand 0 4"));
+
+    driven.click_on("stand");
+    driven.press_with(
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+        Key::Enter,
+    );
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    assert_eq!(said(&driven, "clip").as_deref(), Some("stand"));
 }
 
 #[test]

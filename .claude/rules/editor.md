@@ -690,7 +690,9 @@ itself is `2d.md`).
   it stands from its zero, which is marked where it lies within (`number_between`); typing goes past what is usual, to what the kind allows.
 - **A text of several lines is shown as lines** (`lines`): a grid of tiles or a sheet of clips in the code face, unwrapped so its columns
   stand under one another, scrolled past six, and Enter in it adds one
-  (`a_text_of_several_lines_is_shown_and_typed_in_as_lines`).
+  (`a_text_of_several_lines_is_shown_and_typed_in_as_lines`). A text of one line becomes one by Shift+Enter, at the caret, in the
+  fields read line by line or shown as they are written (`may_be_of_lines`), whose hint says so; any other takes no second line
+  (`a_second_line_is_begun_where_the_caret_stands_in_a_text_that_may_be_of_lines`).
 - **"Add part" is searched as it opens**, by what a part is called and what it is for, and Enter adds the first
   (`a_part_is_found_by_what_it_does_and_added_by_enter`).
 - **A colour field is one control**, sunk as a number is: a swatch at its left, the three channels after it, and the

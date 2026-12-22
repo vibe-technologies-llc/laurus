@@ -43,6 +43,7 @@ use crate::{
 const LABEL_SHARE: f32 = 0.36;
 const WIDEST_LABEL: f32 = 152.0;
 const NARROWEST_AXIS: f32 = 52.0;
+const BEGINS_A_LINE: &str = "Shift+Enter begins another line";
 const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
 const SCRIPT: &str = "script";
@@ -1686,6 +1687,7 @@ impl Edited<'_> {
                             .flatten()
                             .map(|document| &document.scene().entities),
                         is_a_key: is_a_key(part, name),
+                        may_be_of_lines: may_be_of_lines(part, name),
                         called,
                     },
                     bench,
@@ -1833,11 +1835,24 @@ fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         .or_else(|| (field == FILE).then_some(FileKind::Model))
 }
 
+fn may_be_of_lines(part: &str, field: &str) -> bool {
+    [
+        ("flipbook", "clips"),
+        ("line", "says"),
+        ("tilemap", "kinds"),
+        ("tilemap", "tiles"),
+        ("words", "given"),
+        ("words", "says"),
+    ]
+    .contains(&(part, field))
+}
+
 struct Offers<'a> {
     files: Option<FieldOfAFile>,
     names: Vec<&'a str>,
     entities: Option<&'a BTreeMap<Id, Written>>,
     is_a_key: bool,
+    may_be_of_lines: bool,
     called: String,
 }
 
@@ -1903,6 +1918,11 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         .then(|| Keys::offered(ui, &bench.speaking, field, (&typed, held)))
         .flatten();
     let width = ui.available_width() - room_for_a_choice;
+
+    if offers.may_be_of_lines {
+        look::begins_a_line(ui, field, &mut typed);
+    }
+
     let is_of_lines = typed.contains('\n');
 
     let response = if is_of_lines {
@@ -1920,10 +1940,16 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         })
     };
 
-    let response = if held.is_empty() || is_of_lines {
+    let hint = match (held.is_empty(), offers.may_be_of_lines) {
+        _ if is_of_lines => String::new(),
+        (true, true) => BEGINS_A_LINE.to_owned(),
+        (false, true) => format!("{held}\n{BEGINS_A_LINE}"),
+        (_, false) => held.to_owned(),
+    };
+    let response = if hint.is_empty() {
         response
     } else {
-        response.on_hover_text(held)
+        response.on_hover_text(hint)
     };
 
     if let Some(dropped) = takes_what_is_dragged(ui, offers, bench, response.rect) {
