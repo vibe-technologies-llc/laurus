@@ -1,10 +1,11 @@
-use glam::{Quat, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 use toml::{Table, Value};
 
-use super::{Midway, Played};
+use super::{Midway, Played, numbers};
 use crate::motion::{
     Way,
     inertia::{Inertia, Posed},
+    lying::Rising,
 };
 
 fn played(state: &str, share: f32) -> Played {
@@ -59,6 +60,17 @@ fn under_way() -> Midway {
             over: 0.3,
             ..Way::default()
         }),
+        rising: Some(Rising {
+            from: vec![
+                Affine3A::from_rotation_translation(
+                    Quat::from_rotation_x(1.0 / 3.0),
+                    Vec3::new(0.1, 0.2, -0.3),
+                ),
+                Affine3A::from_scale(Vec3::splat(0.7)),
+            ],
+            seconds: 0.123_456_7,
+            over: 0.6,
+        }),
     }
 }
 
@@ -98,6 +110,46 @@ fn what_is_under_way_is_written_and_read_back_to_the_bit() {
 }
 
 #[test]
+fn a_rise_is_read_with_no_clip_playing_and_left_out_where_it_is_broken() {
+    let midway = under_way();
+
+    let alone = with(&midway, |table| {
+        table.insert("played".to_owned(), Value::Array(Vec::new()));
+    });
+    let broken = [
+        ("seconds", Value::Float(0.7)),
+        ("seconds", Value::Float(f64::NAN)),
+        ("over", Value::Float(0.0)),
+        ("over", Value::Float(1e9)),
+        ("from", Value::Array(Vec::new())),
+        ("from", Value::Array(vec![numbers(&[1.0; 11])])),
+        ("from", Value::Array(vec![numbers(&[1.0; 12])])),
+        ("from", Value::Array(vec![numbers(&[0.0; 12])])),
+    ]
+    .map(|(key, value)| {
+        with(&midway, |table| {
+            table["rising"]
+                .as_table_mut()
+                .expect("a table")
+                .insert(key.to_owned(), value);
+        })
+    });
+
+    assert_eq!(
+        Midway::read(&alone).expect("it is read").rising,
+        midway.rising
+    );
+
+    for broken in &broken {
+        assert_eq!(
+            Midway::read(broken).expect("it is read").rising,
+            None,
+            "{broken}"
+        );
+    }
+}
+
+#[test]
 fn what_is_under_way_and_broken_is_not_read() {
     let midway = under_way();
 
@@ -130,6 +182,7 @@ fn what_is_under_way_and_broken_is_not_read() {
         }),
         with(&midway, |table| {
             table.insert("played".to_owned(), Value::Array(Vec::new()));
+            table.remove("rising");
         }),
         with(&midway, |table| {
             table.insert("since".to_owned(), Value::Float(f64::NEG_INFINITY));

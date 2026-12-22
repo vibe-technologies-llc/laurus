@@ -1,9 +1,11 @@
 use bevy_ecs::component::Component;
+use glam::{Affine3A, Vec3A};
 use laurus_scene::Part;
 use toml::{Table, Value};
 
 use super::{
     inertia::{Inertia, Joint, Weight},
+    lying::Rising,
     parts::Way,
     posture::MOST_BLENDED,
 };
@@ -15,6 +17,8 @@ const LONGEST: f32 = 60.0;
 const FARTHEST_IN_A_CLIP: f32 = 1e6;
 const FASTEST: f32 = 1e4;
 const FARTHEST_POINT: f32 = 1e6;
+const FARTHEST_JOINT: f32 = 1e6;
+const FLATTEST: f32 = 1e-3;
 
 const PLAYED: &str = "played";
 const SINCE: &str = "since";
@@ -31,6 +35,9 @@ const SHARE: &str = "share";
 const FADES_OVER: &str = "fades_over";
 const POINT: &str = "point";
 const CHOSEN: &str = "chosen";
+const RISING: &str = "rising";
+const FROM: &str = "from";
+const OVER: &str = "over";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Played {
@@ -51,6 +58,7 @@ pub struct Midway {
     pub(super) since: f32,
     pub(super) inertia: Option<Inertia>,
     pub(super) switch: Option<Way>,
+    pub(super) rising: Option<Rising>,
 }
 
 fn number(number: f32) -> Value {
@@ -197,6 +205,47 @@ fn inertia_read(value: &Value) -> Option<Inertia> {
     Inertia::again(within(table, SINCE, 0.0, LONGEST)?, joints, weights)
 }
 
+fn stand_read(value: &Value) -> Option<Affine3A> {
+    let stand = Affine3A::from_cols_array(&finite::<12>(value, FARTHEST_JOINT)?);
+
+    let [x, y, z] = [stand.x_axis, stand.y_axis, stand.z_axis].map(Vec3A::normalize_or_zero);
+
+    let is_flat = x.cross(y).dot(z).abs() < FLATTEST;
+
+    (!is_flat).then_some(stand)
+}
+
+fn rising_written(rising: &Rising) -> Value {
+    let from = rising
+        .from
+        .iter()
+        .map(|stand| numbers(&stand.to_cols_array()))
+        .collect();
+
+    Value::Table(Table::from_iter([
+        (FROM.to_owned(), Value::Array(from)),
+        (SECONDS.to_owned(), number(rising.seconds)),
+        (OVER.to_owned(), number(rising.over)),
+    ]))
+}
+
+fn rising_read(value: &Value) -> Option<Rising> {
+    let table = value.as_table()?;
+    let from = table.get(FROM)?.as_array()?;
+
+    if from.is_empty() || from.len() > MOST_JOINTS {
+        return None;
+    }
+
+    let over = within(table, OVER, f32::MIN_POSITIVE, LONGEST)?;
+
+    Some(Rising {
+        from: from.iter().map(stand_read).collect::<Option<_>>()?,
+        seconds: within(table, SECONDS, 0.0, over)?,
+        over,
+    })
+}
+
 impl Midway {
     pub fn written(&self) -> Value {
         let mut table = Table::from_iter([
@@ -215,14 +264,19 @@ impl Midway {
             table.insert(SWITCH.to_owned(), Value::Table(switch.written()));
         }
 
+        if let Some(rising) = &self.rising {
+            table.insert(RISING.to_owned(), rising_written(rising));
+        }
+
         Value::Table(table)
     }
 
     pub fn read(value: &Value) -> Option<Self> {
         let table = value.as_table()?;
         let played = table.get(PLAYED)?.as_array()?;
+        let rising = table.get(RISING).and_then(rising_read);
 
-        if played.is_empty() || played.len() > MOST_BLENDED {
+        if (played.is_empty() && rising.is_none()) || played.len() > MOST_BLENDED {
             return None;
         }
 
@@ -240,6 +294,7 @@ impl Midway {
             since: within(table, SINCE, 0.0, f32::MAX)?,
             inertia,
             switch,
+            rising,
         })
     }
 }

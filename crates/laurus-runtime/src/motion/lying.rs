@@ -6,11 +6,14 @@ pub(super) enum Lying {
     #[default]
     Standing,
     Limp(Vec<Affine3A>),
-    Rising {
-        from: Vec<Affine3A>,
-        seconds: f32,
-        over: f32,
-    },
+    Rising(Rising),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Rising {
+    pub from: Vec<Affine3A>,
+    pub seconds: f32,
+    pub over: f32,
 }
 
 fn smooth(share: f32) -> f32 {
@@ -62,10 +65,10 @@ pub(super) fn risen(rig: &Rig, from: &[Affine3A], to: &[Affine3A], share: f32) -
 
 impl Lying {
     pub(super) fn goes_on(&mut self, passed: f32) {
-        if let Self::Rising { seconds, over, .. } = self {
-            *seconds += passed;
+        if let Self::Rising(rising) = self {
+            rising.seconds += passed;
 
-            if *seconds >= *over {
+            if rising.seconds >= rising.over {
                 *self = Self::Standing;
             }
         }

@@ -24,7 +24,7 @@ use super::{
     graph::{Below, Moment, Steering, WITHIN, written},
     in_step::{Steps, Synced, in_step, steps_of},
     inertia::{Inertia, Nudges, Posed},
-    lying::{Lying, risen},
+    lying::{Lying, Rising, risen},
     matched::{Matched, Matching, Paced, Reason},
     midway::{Midway, Played},
     parts::{ACROSS, ALONG, Motion, State, Way},
@@ -512,16 +512,16 @@ impl Posture {
 
     pub(crate) fn rises_over(&mut self, over: f32) {
         let from = match mem::take(&mut self.lying) {
-            Lying::Limp(from) | Lying::Rising { from, .. } => from,
+            Lying::Limp(from) | Lying::Rising(Rising { from, .. }) => from,
             Lying::Standing => self.stands.clone(),
         };
 
         self.lying = if over > 0.0 {
-            Lying::Rising {
+            Lying::Rising(Rising {
                 from,
                 seconds: 0.0,
                 over,
-            }
+            })
         } else {
             Lying::Standing
         };
@@ -529,7 +529,7 @@ impl Posture {
     }
 
     pub(super) fn rises_on(&mut self, passed: f32) {
-        let was_rising = matches!(self.lying, Lying::Rising { .. });
+        let was_rising = matches!(self.lying, Lying::Rising(_));
 
         self.lying.goes_on(passed);
 
@@ -573,13 +573,19 @@ impl Posture {
     }
 
     pub fn midway(&self, fading_over: f32) -> Option<Midway> {
-        let top = self.layers.last()?;
+        let rising = match &self.lying {
+            Lying::Rising(rising) => Some(rising.clone()),
+            Lying::Standing | Lying::Limp(_) => None,
+        };
+        let is_one_under_way = self.layers.last().is_some_and(|top| {
+            self.inertia.is_some()
+                || self.layers.len() > 1
+                || top.share < 1.0
+                || self.switching().is_some()
+                || self.since_taken_up < fading_over
+        });
 
-        let is_under_way = self.inertia.is_some()
-            || self.layers.len() > 1
-            || top.share < 1.0
-            || self.switching().is_some()
-            || self.since_taken_up < fading_over;
+        let is_under_way = is_one_under_way || rising.is_some();
 
         is_under_way.then(|| Midway {
             played: self
@@ -593,11 +599,21 @@ impl Posture {
             since: self.since_taken_up,
             inertia: self.inertia.clone(),
             switch: self.switch.clone(),
+            rising,
         })
     }
 
-    pub(super) fn resumes(&mut self, midway: Midway) {
-        self.resumed = Some(midway);
+    pub(super) fn resumes(&mut self, mut midway: Midway) {
+        if let Some(rising) = midway
+            .rising
+            .take()
+            .filter(|rising| rising.from.len() == self.rig.joints.len())
+        {
+            self.lying = Lying::Rising(rising);
+            self.stands.clear();
+        }
+
+        self.resumed = (!midway.played.is_empty()).then_some(midway);
     }
 
     fn picks_up(&mut self, midway: Midway, motion: &Motion, below: &Below<'_>) {
@@ -1611,7 +1627,7 @@ impl Posture {
             .as_ref()
             .is_some_and(|trodden| trodden.treading.is_some());
 
-        let is_rising = matches!(self.lying, Lying::Rising { .. });
+        let is_rising = matches!(self.lying, Lying::Rising(_));
         let is_bent = !bends.is_empty()
             || !self.seen.is_empty()
             || was_trodden
@@ -1642,11 +1658,11 @@ impl Posture {
             .collect();
         self.over = over;
 
-        if let Lying::Rising {
+        if let Lying::Rising(Rising {
             from,
             seconds,
             over,
-        } = &self.lying
+        }) = &self.lying
         {
             stands = risen(&self.rig, from, &stands, seconds / over);
         }

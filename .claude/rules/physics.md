@@ -676,7 +676,21 @@ bone = { joint = "head", width = 0.22 }
   it lay over `rises_over` (`motion.md`), playing `rises_with` over everything where the rig has that clip.
 - **A save keeps how each limb lay and moved** (`limp` beside `moving`, `Lain`), so a figure saved falling comes back
   falling from there; a save without it starts the fall again from how the figure stood. How long it has lain still
-  and a rise half done are not kept.
+  (`still_for`) stands beside the limbs, so it rises when it would have
+  (`a_figure_saved_as_it_lies_rises_when_it_would_have`); an older save has the limbs alone, as a bare list, and the
+  figure begins to lie anew. A rise half done is kept by what its posture is midway through (`motion.md`).
+- **One that lies still may twitch and still lies**: once it counts as still, a limb may go
+  `TIMES_AS_FAST_A_LIMB_TWITCHES_AND_STILL_LIES` as fast before the count begins anew. Contacts made again after a load
+  let a forearm turn a moment, which began the whole wait again.
+- **The scene's `wind` pushes limbs** (`wind_blows_on_limbs`, `is_blown_about`): each as air holds back a cylinder that
+  slips through it, by the face it turns to the wind, and never past the air's own speed. With no wind nothing is added,
+  so a calm fall is as it was. A sleeping limb is left asleep until the wind has turned by
+  `METRES_A_SECOND_A_WIND_TURNS_BY_TO_WAKE_A_LIMB` since it was last woken. A breeze lets a figure lie and a storm of 45
+  metres a second blows it along
+  (`a_storm_blows_a_limp_figure_along_alike_at_every_frame_rate_and_a_breeze_lets_it_lie`). The wind knows no shelter: it
+  blows indoors too.
+- **A `fluid` lifts and carries limbs as it does any body**, with nothing said of figures
+  (`a_figure_limp_in_water_floats_to_its_top_and_drifts_with_it`).
 - **What the tests hold it to**: a struck figure within its limits all the way down and lying still on the ground
   (`crates/laurus-physics/tests/limbs.rs`, `a_figure_struck_goes_limp_and_its_bones_stay_within_their_limits`,
   `a_figure_struck_lands_and_comes_to_rest_on_the_ground`), standing where it lay

@@ -31,6 +31,10 @@ const LEAST_ROUND: f64 = 1e-3;
 const LIGHTEST_LIMB: f64 = 0.05;
 const METRES_A_SECOND_OF_A_LIMB_LYING_STILL: f64 = 0.15;
 const RADIANS_A_SECOND_OF_A_LIMB_LYING_STILL: f64 = 0.6;
+const TIMES_AS_FAST_A_LIMB_TWITCHES_AND_STILL_LIES: f64 = 2.0;
+const KILOGRAMS_A_CUBIC_METRE_OF_AIR: f64 = 1.2;
+const HOW_BLUNT_A_LIMB_IS_TO_THE_WIND: f64 = 1.1;
+const METRES_A_SECOND_A_WIND_TURNS_BY_TO_WAKE_A_LIMB: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Bends {
@@ -84,10 +88,12 @@ pub struct Limbs {
     pub layer: String,
     pub passes: String,
     pub blows: Vec<Blow>,
+    pub air: DVec3,
     pub was: Vec<Laid>,
     pub is: Vec<Laid>,
     held: Vec<RigidBodyHandle>,
     stands_before: f64,
+    woken_in: DVec3,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
@@ -227,6 +233,27 @@ impl Limb {
         }
     }
 
+    fn faces(&self, reaches: DVec3, toward: DVec3) -> f64 {
+        let round = self.round.max(LEAST_ROUND);
+        let across = reaches.cross(toward).length();
+
+        PI * round * round + 2.0 * round * across
+    }
+
+    fn blown(&self, body: &RigidBody, air: DVec3, seconds: f64) -> Option<DVec3> {
+        let slips = air - wide(body.linvel());
+        let toward = slips.try_normalize()?;
+        let face = self.faces(turn_of(*body.position()) * self.reaches, toward);
+
+        let kilograms_a_second = KILOGRAMS_A_CUBIC_METRE_OF_AIR / 2.0
+            * HOW_BLUNT_A_LIMB_IS_TO_THE_WIND
+            * face
+            * slips.length();
+
+        Some(slips * (kilograms_a_second * seconds).min(body.mass()))
+            .filter(|impulse| impulse.is_finite())
+    }
+
     fn nearest_to(&self, laid: &Laid, at: DVec3) -> f64 {
         let reaches = laid.turned * self.reaches;
         let along = reaches.length_squared();
@@ -252,8 +279,12 @@ impl Laid {
     }
 
     pub fn lies_still(&self) -> bool {
-        self.velocity.length() < METRES_A_SECOND_OF_A_LIMB_LYING_STILL
-            && self.spin.length() < RADIANS_A_SECOND_OF_A_LIMB_LYING_STILL
+        self.goes_slower_than(1.0)
+    }
+
+    fn goes_slower_than(&self, times: f64) -> bool {
+        self.velocity.length() < METRES_A_SECOND_OF_A_LIMB_LYING_STILL * times
+            && self.spin.length() < RADIANS_A_SECOND_OF_A_LIMB_LYING_STILL * times
     }
 
     #[must_use]
@@ -281,6 +312,14 @@ impl Limbs {
 
     pub fn lie_still(&self) -> bool {
         self.has_stepped() && self.is.iter().all(Laid::lies_still)
+    }
+
+    pub fn still_lie_still(&self) -> bool {
+        self.has_stepped()
+            && self
+                .is
+                .iter()
+                .all(|laid| laid.goes_slower_than(TIMES_AS_FAST_A_LIMB_TWITCHES_AND_STILL_LIES))
     }
 
     pub fn bends(&self) -> Vec<Option<Bent>> {
@@ -421,6 +460,29 @@ impl Limbs {
         }
     }
 
+    fn is_blown_about(&mut self, physics: &mut Physics) {
+        let seconds = physics.world.integration_parameters.dt;
+        let wakes =
+            self.air.distance(self.woken_in) > METRES_A_SECOND_A_WIND_TURNS_BY_TO_WAKE_A_LIMB;
+
+        if wakes {
+            self.woken_in = self.air;
+        }
+
+        if self.air == DVec3::ZERO {
+            return;
+        }
+
+        for (limb, body) in self.limbs.iter().zip(&self.held) {
+            if let Some(body) = physics.world.bodies.get_mut(*body)
+                && (wakes || !body.is_sleeping())
+                && let Some(impulse) = limb.blown(body, self.air, seconds)
+            {
+                body.apply_impulse(vector(impulse), wakes);
+            }
+        }
+    }
+
     fn takes_its_blows(&mut self, physics: &mut Physics) {
         for blow in mem::take(&mut self.blows) {
             if !blow.at.is_finite() || !blow.impulse.is_finite() {
@@ -458,6 +520,8 @@ pub fn limbs_hold(
         if !limbs.blows.is_empty() {
             limbs.takes_its_blows(&mut physics);
         }
+
+        limbs.is_blown_about(&mut physics);
     }
 }
 

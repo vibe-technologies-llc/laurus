@@ -33,7 +33,7 @@ use crate::{
     game::{Bound, Seat},
     holdings::{self, Holdings},
     motion::{Midway, Over, Posture},
-    ragdolls::Lain,
+    ragdolls::{Fallen, Lain},
     regions::{Here, Regions, from_where_one_looks},
     verbs::SCRIPTED,
 };
@@ -115,7 +115,7 @@ impl GoesOn {
         let mut walking = world.query_filtered::<(Entity, &Walking), With<Walker>>();
         let mut driving = world.query::<(Entity, &Driving)>();
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
-        let mut limp = world.query::<(Entity, &Limbs)>();
+        let mut limp = world.query::<(Entity, &Limbs, &Fallen)>();
         let mut cloths = world.query::<(Entity, AnyOf<(&Hangs, &Lies)>)>();
         let mut films = world.query_filtered::<(Entity, &Playhead), With<Video>>();
 
@@ -143,8 +143,8 @@ impl GoesOn {
                 .collect(),
             limp: limp
                 .iter(world)
-                .filter(|(_, limbs)| limbs.has_stepped())
-                .map(|(entity, limbs)| (entity, Lain(limbs.is.clone())))
+                .filter(|(_, limbs, _)| limbs.has_stepped())
+                .map(|(entity, limbs, fallen)| (entity, fallen.lain(limbs)))
                 .collect(),
             cloths: cloths
                 .iter(world)

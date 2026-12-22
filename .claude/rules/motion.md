@@ -243,7 +243,7 @@ Clips blended in a space land their feet together, as Unreal's sync markers do i
   in is kept.
 - **A save keeps what a posture is midway through** (`midway.rs`, `Midway`), in a `midway` table of the save keyed by
   the entity's id beside `moving`, and only for a posture with something under way: an easing, a way still fading, or a
-  clip played over not yet faded in. It holds the clips the posture blends, each by its state, seconds, pace, share,
+  clip played over not yet faded in, or a rise from lying limp. It holds the clips the posture blends, each by its state, seconds, pace, share,
   fade and the point its space stood at; the seconds since the top was taken up; the way being taken, in its own
   stored form; and the easing itself, each joint as the direction and the two decays it set off with (offset, speed
   and how long), a joint at rest as nothing. Loaded, it is handed to the posture once it is made
@@ -386,6 +386,10 @@ that pose reaches the skins.
   turns about its joint and never cuts across, eased in and out over `rises_over`, the graph playing under it all the
   while; `rises_with` is a clip played over the whole, as `play_over` plays one, fading in over the same time. The pose
   it lay in is said again from where the walker stood up, so the blend starts where the body was.
+- **A save keeps a rise half done** in `midway` (`rising`: the pose it rises from, a joint twelve numbers, and how far it
+  has come), taken up as soon as the posture is made, even with no clip playing
+  (`a_figure_saved_halfway_through_rising_goes_on_rising_from_there`). One of another skeleton, or with a joint pressed flat,
+  is left out and the figure stands, as from a save made before.
 
 ## Clips of another model
 

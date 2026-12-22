@@ -359,7 +359,7 @@ impl Hanging {
     }
 }
 
-fn wind_of(world: &mut World) -> DVec3 {
+pub fn wind_of(world: &mut World) -> DVec3 {
     let mut winds = world.query_filtered::<&Wind, With<Whole>>();
 
     winds.iter(world).next().map_or(DVec3::ZERO, blows_toward)

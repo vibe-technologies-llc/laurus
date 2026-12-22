@@ -24,7 +24,7 @@ use self::{
 };
 use crate::{
     breaking::{is_struck as is_struck_to_break, may_break},
-    cloths::Limb,
+    cloths::{Limb, wind_of},
     game::Asked,
     motion::{
         HIGHEST_RANK, Motion, Over, Posture, shown_now, stands_now, turned_about_the_upright,
@@ -277,16 +277,20 @@ fn goes_limp(world: &mut World, figure: Entity) -> bool {
         )
     });
 
-    let Some(Made { mut limbs, fallen }) =
-        made(posture.rig(), &plan, seen, earlier, kilograms, carrier)
+    let Some(Made {
+        mut limbs,
+        mut fallen,
+    }) = made(posture.rig(), &plan, seen, earlier, kilograms, carrier)
     else {
         return false;
     };
 
-    if let Some(Lain(lain)) = world.get::<Lain>(figure)
-        && lain.len() == limbs.len()
+    if let Some(lain) = world.get::<Lain>(figure)
+        && lain.limbs.len() == limbs.len()
     {
-        for (limb, laid) in limbs.iter_mut().zip(lain) {
+        fallen.still_for = lain.still_for;
+
+        for (limb, laid) in limbs.iter_mut().zip(&lain.limbs) {
             limb.starts = *laid;
         }
     }
@@ -370,6 +374,17 @@ pub fn figures_go_limp(world: &mut World) {
         }
 
         goes_limp(world, figure);
+    }
+
+    wind_blows_on_limbs(world);
+}
+
+fn wind_blows_on_limbs(world: &mut World) {
+    let air = wind_of(world);
+    let mut figures = world.query::<&mut Limbs>();
+
+    for mut limbs in figures.iter_mut(world) {
+        limbs.air = air;
     }
 }
 
@@ -519,11 +534,16 @@ fn rises(world: &mut World, figure: Entity) {
 pub fn limp_figures_lie_and_rise(world: &mut World) {
     let is_told = is_told_from_elsewhere(world);
     let seconds = world.resource::<Clock>().passed.as_secs_f32();
-    let mut figures = world.query::<(Entity, &Limbs, Option<&Ragdoll>)>();
+    let mut figures = world.query::<(Entity, &Limbs, Option<&Fallen>, Option<&Ragdoll>)>();
 
     let lying: Vec<(Entity, bool, Option<Ragdoll>)> = figures
         .iter(world)
-        .map(|(entity, limbs, ragdoll)| (entity, limbs.lie_still(), ragdoll.cloned()))
+        .map(|(entity, limbs, fallen, ragdoll)| {
+            let lay_still = fallen.is_some_and(|fallen| fallen.still_for > 0.0);
+            let lies_still = limbs.lie_still() || (lay_still && limbs.still_lie_still());
+
+            (entity, lies_still, ragdoll.cloned())
+        })
         .collect();
 
     for (figure, lies_still, ragdoll) in lying {

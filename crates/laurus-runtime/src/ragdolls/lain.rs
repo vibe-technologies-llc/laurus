@@ -1,10 +1,15 @@
 use bevy_ecs::component::Component;
 use glam::{DQuat, DVec3};
 use laurus_physics::Laid;
-use toml::Value;
+use toml::{Table, Value};
 
 const MOST_LIMBS: usize = 256;
 const NUMBERS_OF_A_LIMB: usize = 13;
+const LONGEST_STILL: f64 = 1e6;
+
+const LIMBS: &str = "limbs";
+const STILL_FOR: &str = "still_for";
+
 const FARTHEST: f64 = 1e9;
 const FASTEST: f64 = 1e5;
 const LEAST_OF_A_TURN: f64 = 0.5;
@@ -12,7 +17,10 @@ const MOST_OF_A_TURN: f64 = 2.0;
 const A_TURN_KEPT_AS_IT_WAS_WITHIN: f64 = 1e-9;
 
 #[derive(Clone, Debug, PartialEq, Component)]
-pub struct Lain(pub Vec<Laid>);
+pub struct Lain {
+    pub limbs: Vec<Laid>,
+    pub still_for: f32,
+}
 
 fn number(value: &Value) -> Option<f64> {
     match value {
@@ -58,18 +66,31 @@ fn limb(value: &Value) -> Option<Laid> {
 
 impl Lain {
     pub fn read(value: &Value) -> Option<Self> {
-        let limbs = value.as_array()?;
+        let (limbs, still_for) = match value {
+            Value::Table(table) => (
+                table.get(LIMBS)?.as_array()?,
+                table.get(STILL_FOR).map_or(Some(0.0), number)?,
+            ),
+            _ => (value.as_array()?, 0.0),
+        };
+
+        if !(0.0..=LONGEST_STILL).contains(&still_for) {
+            return None;
+        }
 
         if limbs.is_empty() || limbs.len() > MOST_LIMBS {
             return None;
         }
 
-        limbs.iter().map(limb).collect::<Option<_>>().map(Self)
+        Some(Self {
+            limbs: limbs.iter().map(limb).collect::<Option<_>>()?,
+            still_for: still_for as f32,
+        })
     }
 
     pub fn written(&self) -> Value {
-        Value::Array(
-            self.0
+        let limbs = Value::Array(
+            self.limbs
                 .iter()
                 .map(|laid| {
                     let numbers = [
@@ -83,7 +104,15 @@ impl Lain {
                     Value::Array(numbers.into_iter().map(Value::Float).collect())
                 })
                 .collect(),
-        )
+        );
+
+        Value::Table(Table::from_iter([
+            (LIMBS.to_owned(), limbs),
+            (
+                STILL_FOR.to_owned(),
+                Value::Float(f64::from(self.still_for)),
+            ),
+        ]))
     }
 }
 
@@ -103,15 +132,18 @@ mod tests {
 
     #[test]
     fn how_a_figure_lay_is_written_and_read_back_to_the_bit() {
-        let lain = Lain(vec![
-            Laid {
-                at: DVec3::new(1.5, 0.25, -1e4 / 3.0),
-                turned: DQuat::from_rotation_y(0.7) * DQuat::from_rotation_x(-1.1),
-                velocity: DVec3::new(0.1, -2.0, 1.0 / 3.0),
-                spin: DVec3::new(0.0, 4.0, -0.5),
-            },
-            Laid::still(DVec3::ZERO, DQuat::IDENTITY),
-        ]);
+        let lain = Lain {
+            limbs: vec![
+                Laid {
+                    at: DVec3::new(1.5, 0.25, -1e4 / 3.0),
+                    turned: DQuat::from_rotation_y(0.7) * DQuat::from_rotation_x(-1.1),
+                    velocity: DVec3::new(0.1, -2.0, 1.0 / 3.0),
+                    spin: DVec3::new(0.0, 4.0, -0.5),
+                },
+                Laid::still(DVec3::ZERO, DQuat::IDENTITY),
+            ],
+            still_for: 0.7,
+        };
 
         let mut table = Table::new();
 
@@ -131,13 +163,18 @@ mod tests {
             "limp = [[0, 0, 0, 0, 0, 0, 1, 1e9, 0, 0, 0, 0, 0]]",
             "limp = [[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, \"0\"]]",
             "limp = { at = [0, 0, 0] }",
+            "limp = { limbs = [] }",
+            "limp = { limbs = [[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]], still_for = -1.0 }",
+            "limp = { limbs = [[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]], still_for = nan }",
+            "limp = { limbs = [[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]], still_for = \"long\" }",
         ] {
             assert_eq!(read(broken), None, "{broken}");
         }
 
         let turned = read("limp = [[0, 0, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, 0, 0]]").expect("read");
 
-        assert_eq!(turned.0[0].turned, DQuat::IDENTITY);
+        assert_eq!(turned.limbs[0].turned, DQuat::IDENTITY);
+        assert_eq!(turned.still_for.to_bits(), 0.0_f32.to_bits());
         assert!(Lain::read(&Value::Array(vec![Value::Array(Vec::new()); 300])).is_none());
     }
 }

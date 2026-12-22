@@ -3,10 +3,10 @@ use std::f64::consts::PI;
 use bevy_ecs::{component::Component, entity::Entity};
 use glam::{Affine3A, DAffine3, DQuat, DVec3, Mat3, Vec3};
 use laurus_asset::Rig;
-use laurus_physics::{Laid, Limb};
+use laurus_physics::{Laid, Limb, Limbs};
 use laurus_scene::Standing;
 
-use super::plan::Planned;
+use super::{lain::Lain, plan::Planned};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Hangs {
@@ -192,6 +192,13 @@ pub(super) fn made(
 }
 
 impl Fallen {
+    pub fn lain(&self, limbs: &Limbs) -> Lain {
+        Lain {
+            limbs: limbs.is.clone(),
+            still_for: self.still_for,
+        }
+    }
+
     pub(super) fn posed(&self, bodies: &[Laid], model: &Standing) -> Option<Vec<Affine3A>> {
         let back = world_of(model).inverse();
         let mut stands: Vec<Affine3A> = Vec::with_capacity(self.hangs.len());

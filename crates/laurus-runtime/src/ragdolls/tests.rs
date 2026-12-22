@@ -18,7 +18,7 @@ use laurus_scene::{Clock, Id, Known, Place, Scene};
 use laurus_script::{Faults, Scripts};
 use toml::Table;
 
-use super::{Blows, Bone, Lain, Ragdoll, STIFF, plan::planned};
+use super::{Blows, Bone, Fallen, Lain, Ragdoll, STIFF, plan::planned};
 use crate::{
     game::{Bound, Game, Taped},
     motion::{Posture, Rigs, shown_now},
@@ -569,6 +569,167 @@ fn a_save_written_without_how_a_figure_lay_comes_back_falling_from_how_it_stood(
     assert!(limbs.is[0].at.y < 0.35, "{:?}", limbs.is[0]);
 }
 
+fn seconds_until_it_rises(game: &mut Game) -> f64 {
+    let begins = game.world.resource::<Clock>().steps;
+
+    for _ in 0..FRAMES_A_SECOND * 10 {
+        if limbs(game, "someone").is_none() && game.world.resource::<Clock>().steps > begins + 2 {
+            break;
+        }
+
+        plays(game, 1);
+    }
+
+    (game.world.resource::<Clock>().steps - begins) as f64 / 60.0
+}
+
+#[test]
+fn a_figure_saved_as_it_lies_rises_when_it_would_have() {
+    let (mut game, scene) = begun(&someone(
+        "motion = { clip = \"stand\", plays = false }\nragdoll = { rises_after = 3.0 }",
+    ));
+
+    plays(&mut game, 30);
+    struck(&mut game, "someone", [0.0, 1.35, 0.1], [0.0, 0.0, -150.0]);
+
+    while game
+        .world
+        .get::<Fallen>(entity(&game, "someone"))
+        .is_none_or(|fallen| fallen.still_for < 1.5)
+    {
+        plays(&mut game, 1);
+    }
+
+    let section = saved(&mut game, &scene);
+    let mut of_an_older_save = section.clone();
+
+    for lain in of_an_older_save["limp"].as_table_mut().expect("limp") {
+        *lain.1 = lain.1["limbs"].clone();
+    }
+
+    let mut back = loaded(&section, &scene);
+    let mut back_from_an_older_save = loaded(&of_an_older_save, &scene);
+
+    let was = seconds_until_it_rises(&mut game);
+    let is = seconds_until_it_rises(&mut back);
+    let is_from_an_older_save = seconds_until_it_rises(&mut back_from_an_older_save);
+
+    assert!((was - 1.5).abs() < 0.1, "{was}");
+    assert!((is - was).abs() < 0.1, "{was} {is}");
+    assert!(
+        (is_from_an_older_save - 3.0).abs() < 0.2,
+        "{is_from_an_older_save}"
+    );
+}
+
+#[test]
+fn a_figure_saved_halfway_through_rising_goes_on_rising_from_there() {
+    let (mut game, scene) = begun(&someone(
+        "motion = { clip = \"stand\", plays = false }\nragdoll = { rises_after = 0.5, rises_over = 2.0 }",
+    ));
+
+    plays(&mut game, 30);
+    struck(&mut game, "someone", [0.0, 1.35, 0.1], [0.0, 0.0, -150.0]);
+    seconds_until_it_rises(&mut game);
+    plays(&mut game, FRAMES_A_SECOND * 4 / 5);
+
+    let section = saved(&mut game, &scene);
+    let mut of_an_older_save = section.clone();
+
+    of_an_older_save["midway"]["someone"]
+        .as_table_mut()
+        .expect("midway")
+        .remove("rising")
+        .expect("it was rising");
+
+    let mut back = loaded(&section, &scene);
+    let mut back_from_an_older_save = loaded(&of_an_older_save, &scene);
+    let head = |game: &Game| joints_in_the_world(game, "someone")[4];
+    let mut heads = Vec::new();
+
+    for _ in 0..FRAMES_A_SECOND * 2 {
+        plays(&mut game, 1);
+        plays(&mut back, 1);
+        heads.push((head(&game), head(&back)));
+    }
+
+    plays(&mut back_from_an_older_save, 1);
+
+    let apart = heads
+        .iter()
+        .map(|(was, is)| was.distance(*is))
+        .fold(0.0, f64::max);
+
+    assert!(heads[0].0.y < 1.2, "{:?}", heads[0]);
+    assert!(heads[heads.len() - 1].0.y > 1.4, "{:?}", heads.last());
+    assert!(apart < A_CENTIMETRE, "{apart}");
+    assert!(head(&back_from_an_older_save).y > 1.4);
+}
+
+fn blown_at(frames_a_second: u64, wind: &str) -> Vec<Laid> {
+    let (mut game, _) = begun(&format!(
+        "{}{wind}",
+        someone(
+            "motion = { clip = \"stand\", plays = false }\nragdoll = {}\nscript.file = \"strikes-once.rhai\"",
+        )
+    ));
+    let passed = Duration::from_nanos(1_000_000_000 / frames_a_second);
+
+    while game.world.resource::<Clock>().steps < STEPS_TAPED {
+        game.replay(&Taped {
+            passed,
+            steps: vec![Default::default(); MOST_STEPS_OF_A_FRAME],
+            ..Taped::default()
+        });
+    }
+
+    limbs(&game, "someone").expect("limp").is.clone()
+}
+
+#[test]
+fn a_storm_blows_a_limp_figure_along_alike_at_every_frame_rate_and_a_breeze_lets_it_lie() {
+    let blowing = |speed: f64| format!("\n[wind]\ntoward = 90.0\nspeed = {speed}\n");
+
+    let calm = blown_at(30, "");
+    let breeze = blown_at(30, &blowing(4.0));
+    let slow = blown_at(30, &blowing(45.0));
+    let fast = blown_at(144, &blowing(45.0));
+
+    assert!(calm.iter().all(Laid::lies_still), "{calm:?}");
+    assert!(breeze.iter().all(Laid::lies_still), "{breeze:?}");
+    assert!(
+        (breeze[0].at.x - calm[0].at.x).abs() < 0.5,
+        "{:?} {:?}",
+        breeze[0],
+        calm[0]
+    );
+    assert!(
+        slow[0].at.x > calm[0].at.x + 1.0,
+        "{:?} {:?}",
+        slow[0],
+        calm[0]
+    );
+    assert_eq!(slow, fast);
+}
+
+#[test]
+fn a_figure_limp_in_water_floats_to_its_top_and_drifts_with_it() {
+    let water = "\n[entities.water]\nplace.at = [0.0, 1.5, 0.0]\nsolid.size = [40.0, 3.0, 40.0]\nfluid = { speed = 1.0 }\n";
+    let (mut game, _) = begun(&format!(
+        "{}{water}",
+        someone("motion = { clip = \"stand\", plays = false }\nragdoll = {}")
+    ));
+
+    plays(&mut game, 30);
+    struck(&mut game, "someone", [0.0, 1.35, 0.1], [0.0, 0.0, -20.0]);
+    plays(&mut game, FRAMES_A_SECOND * 10);
+
+    let hips = hips(&game, "someone");
+
+    assert!(hips.at.y > 2.0 && hips.at.y < 3.2, "{hips:?}");
+    assert!(hips.at.z < -3.0, "{hips:?}");
+}
+
 #[test]
 fn a_heavy_ball_thrown_at_a_figure_knocks_it_down_and_a_light_one_does_not() {
     let thrown = |kilograms: f32| {
@@ -741,10 +902,13 @@ fn a_person_struck_by_a_script_lies_limp_out_of_its_walk_and_rises_when_the_leap
 
 #[test]
 fn how_a_figure_lay_is_read_from_a_save_as_it_was_written() {
-    let lain = Lain(vec![Laid::still(
-        DVec3::new(1.0, 2.0, 3.0),
-        glam::DQuat::IDENTITY,
-    )]);
+    let lain = Lain {
+        limbs: vec![Laid::still(
+            DVec3::new(1.0, 2.0, 3.0),
+            glam::DQuat::IDENTITY,
+        )],
+        still_for: 1.25,
+    };
 
     assert_eq!(Lain::read(&lain.written()), Some(lain));
 }
