@@ -671,6 +671,10 @@ const fn is_waved(material: &shaders::Material) -> bool {
     material.flags & WAVES != 0
 }
 
+const fn is_a_pane(material: &shaders::Material) -> bool {
+    material.transmission > 0.0 && material.flags & SOLID == 0
+}
+
 const fn runs(material: &shaders::Material) -> bool {
     material.flags & RUNS != 0
 }
@@ -1611,6 +1615,10 @@ impl World {
 
     pub(crate) fn is_waved(&self, material: u32) -> bool {
         self.materials.get(material as usize).is_some_and(is_waved)
+    }
+
+    pub(crate) fn is_a_pane(&self, material: u32) -> bool {
+        self.materials.get(material as usize).is_some_and(is_a_pane)
     }
 
     pub(crate) fn bed(&self, BedId(index): BedId) -> Result<&Bed> {

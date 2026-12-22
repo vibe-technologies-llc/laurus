@@ -63,6 +63,8 @@ public void tallysTheRays(uint2 pixel)
     }
 }
 
+public static const float HARDLY_THERE = 1.0 / 255.0;
+
 public struct Struck
 {
     public bool anything;
@@ -147,13 +149,23 @@ bool isPassedBy(uint instance, uint triangle, float2 between, float width, float
 
 public Struck struck(float3 from, float3 along, float width, inout Chance chance)
 {
+    return struckFrom<false>(from, along, 0.0, chance);
+}
+
+public Struck struckByWhatIsThereAtAll(float3 from, float3 along, float nearest, inout Chance chance)
+{
+    return struckFrom<true>(from, along, nearest, chance);
+}
+
+Struck struckFrom<let BLENDS_ARE_WHOLE : bool>(float3 from, float3 along, float nearest, inout Chance chance)
+{
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
     Struck result;
 
     ray.Origin = from;
     ray.Direction = along;
-    ray.TMin = 0.0;
+    ray.TMin = nearest;
     ray.TMax = WITHOUT_END;
 
     castsARay();
@@ -167,7 +179,7 @@ public Struck struck(float3 from, float3 along, float width, inout Chance chance
                 query.CandidatePrimitiveIndex(),
                 query.CandidateTriangleBarycentrics(),
                 0.0,
-                chance.one()))
+                BLENDS_ARE_WHOLE ? HARDLY_THERE : chance.one()))
         {
             query.CommitNonOpaqueTriangleHit();
         }
@@ -504,11 +516,11 @@ float heededAsFound(float byChance, float densityOfASpot, Instance instance, uin
         : heeded(byChance, shareOfTheTriangle(instance, triangle, stands) * densityOfASpot);
 }
 
-public struct Sunlit
+public struct Sunward
 {
     public float3 light;
     public float3 toward;
-    public float3 reached;
+    public bool mayBeReached;
 };
 
 float3 sunlightToward(float3 place, Lobes lobes, float3 toward)
@@ -539,23 +551,15 @@ bool mayTheSunReach(Surface surface, Lobes lobes, float3 toward)
     return surface.mayBeLitFrom(toward) && densityOf(lobes, toward) > 0.0;
 }
 
-public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
+public Sunward sunwardOf(Surface surface, Lobes lobes, inout Chance chance)
 {
-    Sunlit sunlit;
+    Sunward sunward;
 
-    sunlit.toward = somewhereInTheSun(chance);
-    sunlit.light = 0.0;
-    sunlit.reached = 0.0;
+    sunward.toward = somewhereInTheSun(chance);
+    sunward.mayBeReached = mayTheSunReach(surface, lobes, sunward.toward);
+    sunward.light = sunward.mayBeReached ? sunlightToward(surface.place, lobes, sunward.toward) : float3(0.0);
 
-    if (!mayTheSunReach(surface, lobes, sunlit.toward))
-    {
-        return sunlit;
-    }
-
-    sunlit.reached = reaching(surface.leftToward(sunlit.toward), sunlit.toward, WITHOUT_END, chance);
-    sunlit.light = sunlightToward(surface.place, lobes, sunlit.toward) * sunlit.reached;
-
-    return sunlit;
+    return sunward;
 }
 
 public bool isSunlit(float3 place)

@@ -52,7 +52,7 @@ public struct Wanted
     public float far;
     public float strength;
 
-    static Wanted nothing()
+    public static Wanted nothing()
     {
         Wanted wanted;
 

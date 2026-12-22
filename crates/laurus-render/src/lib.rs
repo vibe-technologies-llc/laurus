@@ -17,6 +17,7 @@ mod eyes;
 mod fitting;
 mod footage;
 mod glare;
+mod glazing;
 mod glowing;
 mod gpu;
 mod grain;

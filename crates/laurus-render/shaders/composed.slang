@@ -16,6 +16,10 @@ import shared.world;
 [[vk::binding(24, 0)]] Texture2D<float4> fogStraight;
 [[vk::binding(25, 0)]] Texture2D<float4> fogAround;
 [[vk::binding(26, 0)]] Texture2D<float> fogShare;
+[[vk::binding(27, 0)]] Texture2D<float4> paneShares;
+[[vk::binding(28, 0)]] Texture2D<float4> panePassed;
+[[vk::binding(29, 0)]] Texture2D<float4> paneScattered;
+[[vk::binding(30, 0)]] Texture2D<float4> paneMirrored;
 
 static const float ALIKE = 12.0;
 
@@ -79,6 +83,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             + scatteredLight[pixel].rgb * diffuseShareOf(surface, -along)
             + mirroredLight[pixel].rgb * specularShareOf(surface, -along);
         found = hazedBefore(along, far * length(through)).over(found);
+    }
+
+    if (frame.panes != 0)
+    {
+        float4 shares = paneShares[pixel];
+
+        found = found * panePassed[pixel].rgb
+            + shares.rgb * paneScattered[pixel].rgb
+            + shares.a * paneMirrored[pixel].rgb;
     }
 
     Fogged fogged = Fogged.notAtAll();

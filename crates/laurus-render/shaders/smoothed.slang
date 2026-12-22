@@ -5,6 +5,7 @@ import shared.viewed;
 import shared.world;
 
 static const float KERNEL[3] = { 0.375, 0.25, 0.0625 };
+static const int FARTHEST_TAP = 2;
 static const float SPREAD_OF_LIGHT = 2.0;
 static const float SPREAD_BEHIND_GLASS = 8.0;
 static const float HEED_OF_A_NEIGHBOUR_WHILE_STILL = 0.1;
@@ -149,7 +150,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             int2 aside = int2(x, y) * int(smoothing.step);
             int2 at = int2(pixel) + aside;
 
-            if ((x == 0 && y == 0) || any(at < 0) || any(at >= int2(frame.size)))
+            if ((x == 0 && y == 0) || abs(x) + abs(y) > FARTHEST_TAP || any(at < 0) || any(at >= int2(frame.size)))
             {
                 continue;
             }
@@ -173,7 +174,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             float near = KERNEL[abs(x)] * KERNEL[abs(y)] / (KERNEL[0] * KERNEL[0]) * exp(-off * off * 4.0);
             float beyond = length(float2(aside)) / max(lobe, 1e-3);
             float2 shares = heed * float2(
-                near * lerp(young, pow(alike, 32.0), grown.x) * exp(-apart.x),
+                near * young * lerp(1.0, pow(alike, 32.0), grown.x) * exp(-apart.x),
                 near * lerp(young, pow(alike, sharpness), grown.y) * exp(-apart.y - beyond * beyond)
                     * exp(-abs(specular[at].a - roughness) * 12.0));
 

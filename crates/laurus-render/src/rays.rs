@@ -132,6 +132,10 @@ impl Tally {
     pub const fn telling(&self) -> Telling {
         self.telling
     }
+
+    pub const fn as_told(&mut self) -> &mut Telling {
+        &mut self.telling
+    }
 }
 
 impl Counter {

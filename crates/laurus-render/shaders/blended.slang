@@ -1,4 +1,6 @@
+import shared.beside;
 import shared.buffered;
+import shared.leaning;
 import shared.remembered;
 import shared.scattering;
 import shared.shape;
@@ -29,6 +31,7 @@ struct Blending
 [[vk::binding(30, 0)]] RWTexture2D<float4> moments;
 [[vk::binding(31, 0)]] Texture2D<float4> wholeBefore;
 [[vk::binding(19, 0)]] RWTexture2D<float4> whole;
+[[vk::binding(17, 0)]] Texture2D<float4> leaned;
 [[vk::push_constant]] Blending blending;
 
 struct Past
@@ -126,6 +129,34 @@ Past pastAt(float2 was, float expected, float3 normal)
     return past;
 }
 
+float answeredAt(int2 pixel, Surface surface)
+{
+    if (surface.transmission > 0.0)
+    {
+        return 1.0;
+    }
+
+    Beside beside = Beside.at(pixel, 2.0);
+    int2 blocks = (int2(frame.size) + 1) / 2;
+    float4 sum = 0.0;
+
+    for (int y = 0; y <= 1; y++)
+    {
+        for (int x = 0; x <= 1; x++)
+        {
+            int2 block = min(pixel / 2 + int2(x, y) * (pixel & 1), blocks - 1);
+
+            sum += leaned[block] * (beside.isOneWith(standsFor(block)) + 1e-4);
+        }
+    }
+
+    return answeredAgainstTheFlat(
+        sum,
+        unfolded(facing[pixel].xy),
+        unfolded(facing[pixel].zw),
+        surface.letsThrough);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
@@ -176,12 +207,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float framesScattered = past.share > 0.0 ? past.moments.z : 0.0;
     float framesMirrored = past.share > 0.0 ? past.moments.w : 0.0;
 
+    float answered = answeredAt(int2(pixel), surface);
     float rescaled = frame.exposure / frame.exposureBefore;
     Own ownScattered = ownOf(
         scatteredLight,
         int2(pixel),
         framesScattered <= 0.0,
-        luminance(past.scattered.rgb) * rescaled,
+        luminance(past.scattered.rgb) * rescaled * answered,
         SPARK);
     Own ownMirrored = ownOf(
         mirroredLight,
@@ -189,6 +221,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         framesMirrored <= 0.0 || surface.transmission == 0.0 || isWaved,
         luminance(past.mirrored.rgb) * rescaled,
         roughness < SMOOTH_AS_A_MIRROR && surface.transmission > 0.0 ? SPARK_BEHIND_GLASS : SPARK);
+    ownScattered.light.rgb /= answered;
+    ownScattered.mean /= answered;
+    ownScattered.square /= answered * answered;
+    ownScattered.whole /= answered;
+
     float4 scattered = ownScattered.light;
     float4 mirrored = ownMirrored.light;
     float2 means = float2(ownScattered.mean, ownMirrored.mean);
@@ -248,5 +285,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     scatteredNow[pixel] = toTheNearestHalf(float4(sound(scatteredMean, MOST_LIGHT), min(deviation.x, MOST_LIGHT)));
     mirroredNow[pixel] = toTheNearestHalf(float4(sound(mirroredMean, MOST_LIGHT), min(deviation.y, MOST_LIGHT)));
     moments[pixel] = toTheNearestHalf(float4(sqrt(seconds), framesScattered, framesMirrored));
-    whole[pixel] = toTheNearestHalf(float4(min(came, MOST_LIGHT), 0.0, 0.0));
+    whole[pixel] = toTheNearestHalf(float4(min(came, MOST_LIGHT), answered, 0.0));
 }

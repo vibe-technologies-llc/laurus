@@ -70,7 +70,7 @@ float4 widened(int2 block, int2 blocks)
         {
             int2 at = block + int2(x, y) * step;
 
-            if ((x == 0 && y == 0) || any(at < 0) || any(at >= blocks))
+            if ((x == 0 && y == 0) || abs(x) + abs(y) > 2 || any(at < 0) || any(at >= blocks))
             {
                 continue;
             }

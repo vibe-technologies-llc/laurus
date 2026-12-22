@@ -318,18 +318,21 @@ struct Known {
     reshaped: u64,
     most: Sorted,
     are_waved: bool,
+    are_panes: bool,
 }
 
 impl Known {
     fn of(placings: &Placings, world: &World) -> Result<Self> {
         let mut most = Sorted::default();
         let mut are_waved = false;
+        let mut are_panes = false;
 
         for (mesh, count) in placings.meshes() {
             let mesh = world.mesh(*mesh)?;
 
             most.counts(world.is_cut(mesh.material), mesh.count, (*count, 1));
             are_waved |= world.is_waved(mesh.material);
+            are_panes |= world.is_a_pane(mesh.material);
 
             if let Some(clustered) = mesh.clustered() {
                 most.counts_clusters(world.is_cut(mesh.material), clustered, *count);
@@ -342,6 +345,7 @@ impl Known {
             reshaped: world.reshaped(),
             most,
             are_waved,
+            are_panes,
         })
     }
 
@@ -361,6 +365,7 @@ pub(crate) struct Readied {
     pub exposure_before: f32,
     pub lowest_stop: f32,
     pub shows_stars: bool,
+    pub sees_panes: bool,
     pub from: [DVec3; 2],
     pub sent: Sent,
     pub overcast: Option<Overcast>,
@@ -788,6 +793,7 @@ impl Eye {
             _ => Known::of(scene.placings, world)?,
         };
         let is_waved = known.are_waved;
+        let sees_panes = known.are_panes && effort.reconstructed && effort.lit == Lit::Traced;
         let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
@@ -1009,6 +1015,7 @@ impl Eye {
             part_of_the_round: part_of_the_round(looked.wind.as_ref()),
             ruffles_aside: gusting.aside,
             gusty: gusting.gusty,
+            panes: sees_panes.into(),
         };
 
         let by = shone::Looked {
@@ -1077,6 +1084,7 @@ impl Eye {
             exposure_before,
             lowest_stop: scene.sky.lowest_stop_metered(),
             shows_stars: stars.is_some(),
+            sees_panes,
             from: [view.position, before.view.position],
             sent,
             overcast,

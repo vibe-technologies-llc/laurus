@@ -7,11 +7,15 @@ use crate::{
     error::{Error, Result},
     gpu::Gpu,
     lasting::{Before, Finishing, Handed, Light},
-    shaders::{Blending, Owing, Shading, Smoothing, blended, owed, repaid, shaded, smoothed},
+    shaders::{
+        Blending, Leaning, Owing, Shading, Smoothing, blended, leaned, owed, repaid, shaded,
+        smoothed,
+    },
 };
 
 const STEPS_OF_SMOOTHING: [u32; 5] = [1, 2, 4, 8, 16];
 const STEPS_OF_OWING: [u32; 4] = [0, 1, 3, 8];
+const STEPS_OF_LEANING: [u32; 2] = [1, 3];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconstructedBy {
@@ -152,6 +156,7 @@ pub(crate) struct Filtered {
     mirrored: Kept,
     moments: Kept,
     whole: Kept,
+    leaned: Kept,
 }
 
 pub(crate) struct Filters {
@@ -160,6 +165,14 @@ pub(crate) struct Filters {
     smoothed: Compute,
     owed: Compute,
     repaid: Compute,
+    leaned: Compute,
+}
+
+pub(crate) fn in_blocks(size: Size) -> Size {
+    Size {
+        width: size.width.div_ceil(2),
+        height: size.height.div_ceil(2),
+    }
 }
 
 pub(crate) enum Denoiser {
@@ -204,7 +217,7 @@ impl Denoiser {
         &'a self,
         graph: &mut Graph<'a>,
         filtered: &'a Filtered,
-        noisy: Light,
+        noisy: (Light, Picture),
         history: History,
         finishing: &Finishing<'a, '_>,
     ) -> Remade {
@@ -226,6 +239,7 @@ impl Filters {
             smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
             owed: Compute::new(device, &owed::PROGRAM, &owed::COMPUTE_MAIN)?,
             repaid: Compute::new(device, &repaid::PROGRAM, &repaid::COMPUTE_MAIN)?,
+            leaned: Compute::new(device, &leaned::PROGRAM, &leaned::COMPUTE_MAIN)?,
         })
     }
 
@@ -233,12 +247,15 @@ impl Filters {
         &'a self,
         graph: &mut Graph<'a>,
         filtered: &'a Filtered,
-        noisy: Light,
+        (noisy, leaning): (Light, Picture),
         history: History,
         finishing: &Finishing<'a, '_>,
     ) -> Remade {
         let light = self.shaded(graph, filtered, finishing, noisy, history);
-        let (light, moments, whole) = self.blended(graph, filtered, finishing, light, history);
+        let leaned = self.leaned(graph, filtered, finishing, leaning, history);
+
+        let (light, moments, whole) =
+            self.blended(graph, filtered, finishing, (light, leaned), history);
 
         let light = self.smoothed(graph, filtered, finishing, light, moments);
         let light = self.repaid(graph, finishing, light, (moments, whole));
@@ -290,12 +307,57 @@ impl Filters {
         Light { sun, ..light }
     }
 
+    fn leaned<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        filtered: &'a Filtered,
+        finishing: &Finishing<'a, '_>,
+        leaning: Picture,
+        history: History,
+    ) -> Picture {
+        let (readied, surfaces) = (finishing.readied, &finishing.given.surfaces);
+        let blocks = in_blocks(readied.size);
+        let had = history.before.zip(graph.picture_left_in(
+            &filtered.leaned,
+            in_blocks(history.size_before),
+            Format::FourHalves,
+        ));
+        let remembers = had.is_some().into();
+
+        let (before, had) = had.unwrap_or((Before::of(surfaces), leaning));
+
+        let leaned = |graph: &mut Graph<'a>, from: Picture, step: u32| {
+            let blank = graph.picture(blocks, Format::FourHalves);
+            let mut pass =
+                graph.compute(&self.leaned, blocks, &Leaning { step, remembers }.bytes());
+
+            pass.shares(leaned::bound::FRAME, &readied.frame)
+                .reads(leaned::bound::SPECULAR, surfaces.specular)
+                .reads(leaned::bound::FACING, surfaces.facing)
+                .reads(leaned::bound::AWAY, surfaces.away)
+                .reads(leaned::bound::MOTION, surfaces.motion)
+                .reads(leaned::bound::FACING_BEFORE, before.facing)
+                .reads(leaned::bound::AWAY_BEFORE, before.away)
+                .reads(leaned::bound::LEANING, from)
+                .reads(leaned::bound::LEANED_BEFORE, had);
+
+            pass.writes(leaned::bound::LEANED, blank)
+        };
+        let gathered = leaned(graph, leaning, 0);
+
+        graph.keep_picture(gathered, &filtered.leaned);
+
+        STEPS_OF_LEANING
+            .into_iter()
+            .fold(gathered, |from, step| leaned(graph, from, step))
+    }
+
     fn blended<'a>(
         &'a self,
         graph: &mut Graph<'a>,
         filtered: &'a Filtered,
         finishing: &Finishing<'a, '_>,
-        light: Light,
+        (light, leaned): (Light, Picture),
         history: History,
     ) -> (Light, Picture, Picture) {
         let (readied, surfaces) = (finishing.readied, &finishing.given.surfaces);
@@ -339,7 +401,8 @@ impl Filters {
             .reads(blended::bound::SCATTERED_BEFORE, scattered)
             .reads(blended::bound::MIRRORED_BEFORE, mirrored)
             .reads(blended::bound::MOMENTS_BEFORE, moments)
-            .reads(blended::bound::WHOLE_BEFORE, whole);
+            .reads(blended::bound::WHOLE_BEFORE, whole)
+            .reads(blended::bound::LEANED, leaned);
 
         let blended = Light {
             scattered: pass.writes(blended::bound::SCATTERED_NOW, blank[0]),
@@ -364,10 +427,7 @@ impl Filters {
     ) -> Light {
         let (readied, surfaces) = (finishing.readied, &finishing.given.surfaces);
         let size = readied.size;
-        let blocks = Size {
-            width: size.width.div_ceil(2),
-            height: size.height.div_ceil(2),
-        };
+        let blocks = in_blocks(size);
         let mut owing = whole;
 
         for step in STEPS_OF_OWING {
@@ -396,6 +456,7 @@ impl Filters {
             .reads(repaid::bound::SCATTERED_LIGHT, light.scattered)
             .reads(repaid::bound::MIRRORED_LIGHT, light.mirrored)
             .reads(repaid::bound::OWED, owing)
+            .reads(repaid::bound::WHOLE, whole)
             .reads(repaid::bound::MOMENTS, moments);
 
         Light {

@@ -14,6 +14,7 @@ static const float FRAMES_BEFORE_ALL_IS_REPAID = 16.0;
 [[vk::binding(23, 0)]] Texture2D<float4> moments;
 [[vk::binding(24, 0)]] RWTexture2D<float4> scatteredNow;
 [[vk::binding(25, 0)]] RWTexture2D<float4> mirroredNow;
+[[vk::binding(26, 0)]] Texture2D<float4> whole;
 
 float2 repaidAt(int2 pixel, float2 own)
 {
@@ -64,6 +65,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         repaid.y = 1.0;
     }
 
-    scatteredNow[pixel] = toTheNearestHalf(float4(scattered.rgb * repaid.x, scattered.a));
+    scatteredNow[pixel] = toTheNearestHalf(float4(scattered.rgb * (repaid.x * whole[pixel].b), scattered.a));
     mirroredNow[pixel] = toTheNearestHalf(float4(mirrored.rgb * repaid.y, mirrored.a));
 }

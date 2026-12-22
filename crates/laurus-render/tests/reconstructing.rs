@@ -26,7 +26,7 @@ const ONE_PIXEL: Size = Size {
 };
 const HALF_OF_EACH_SIDE: u32 = 50;
 const FRAMES_BEFORE: usize = 2;
-const PASSES_THAT_REMEMBER: [&str; 4] = ["merged", "shaded", "blended", "resolved"];
+const PASSES_THAT_REMEMBER: [&str; 5] = ["merged", "shaded", "leaned", "blended", "resolved"];
 
 fn shot(placings: &Placings, effort: Effort, size: Size) -> Shot<'_> {
     Shot {

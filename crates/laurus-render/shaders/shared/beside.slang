@@ -39,11 +39,11 @@ public struct Beside
         return beside;
     }
 
-    float isOneWith(int2 other)
+    public float isOneWith(int2 other)
     {
         float far = away[other];
 
-        if (abs(specular[other].a - roughness) > AS_ROUGH)
+        if (far <= 0.0 || abs(specular[other].a - roughness) > AS_ROUGH)
         {
             return 0.0;
         }

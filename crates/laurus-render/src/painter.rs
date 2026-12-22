@@ -90,6 +90,7 @@ pub(crate) struct Painted {
     pub away: Picture,
     pub facing: Picture,
     pub motion: Picture,
+    pub glass: Option<Picture>,
     pub handed: Option<Handed>,
 }
 
@@ -554,9 +555,28 @@ impl Painter {
             .seen(graph, world, &eye.seen, readied, stands.boxes);
         let seen = whole.seen;
 
-        let mut telling = self.heeder.heeds(graph, &eye.wants.kept, readied.heeded);
+        let telling = self.heeder.heeds(graph, &eye.wants.kept, readied.heeded);
+        let mut tally = if readied.shone.is_none() {
+            self.counter
+                .begins(graph, readied.size, readied.counts_rays, telling)
+        } else {
+            Tally::not_counting(telling)
+        };
+        let metered = graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats);
 
-        let mut surfaces = self.surfaces(graph, world, readied, seen, &mut telling);
+        let glazed = readied.sees_panes.then(|| {
+            self.reconstruction.glazier().glazed(
+                graph,
+                world,
+                readied,
+                (seen, structure, &charts),
+                metered,
+                &mut tally,
+            )
+        });
+        let seen = glazed.map_or(seen, |glazed| glazed.behind);
+
+        let mut surfaces = self.surfaces(graph, world, readied, seen, tally.as_told());
 
         if readied.judging.cuts_through() && readied.shone.is_none() {
             surfaces = self.grounded(graph, world, readied, (seen, structure), surfaces);
@@ -572,9 +592,10 @@ impl Painter {
             clouded,
             structure,
             charts,
-            metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
+            metered,
             seen,
             puffed: None,
+            glazed,
         };
 
         let shone = self.shiner.shone(
@@ -606,8 +627,6 @@ impl Painter {
             particles: &self.particles,
             laid,
         };
-
-        let mut tally = Tally::not_counting(telling);
 
         let (light, reference, live, handed) = if let Some(shone) = shone {
             let Mingled {
@@ -642,10 +661,6 @@ impl Painter {
                 (mean, mean, None, None)
             }
         } else if readied.reconstructs() {
-            tally = self
-                .counter
-                .begins(graph, readied.size, readied.counts_rays, telling);
-
             let found = self.reconstruction.of(
                 graph,
                 world,
@@ -666,10 +681,6 @@ impl Painter {
 
             (eased, settled.mean, Some(found.live), found.handed)
         } else {
-            tally = self
-                .counter
-                .begins(graph, readied.size, readied.counts_rays, telling);
-
             let light = self.traced(graph, world, readied, &given, &mut tally);
             let light = self
                 .particles
@@ -716,6 +727,7 @@ impl Painter {
             away: given.surfaces.away,
             facing: given.surfaces.facing,
             motion: given.surfaces.motion,
+            glass: given.glazed.map(|glazed| glazed.glass),
             handed,
         })
     }
@@ -786,13 +798,15 @@ impl Painter {
         let finding = Finding {
             shown_at: at,
             shown: [shown.width, shown.height],
+            through_panes: painted.glass.is_some().into(),
         };
         let blank = graph.picture(ONE_NUMBER, Format::FourFloats);
         let mut pass = graph.compute(&self.found, ONE_NUMBER, &finding.bytes());
 
         pass.reads(found::bound::SEEN, painted.seen.seen)
             .reads(found::bound::AWAY, painted.away)
-            .reads(found::bound::FACING, painted.facing);
+            .reads(found::bound::FACING, painted.facing)
+            .reads(found::bound::GLASS, painted.glass.unwrap_or(painted.facing));
 
         let found = pass.writes(found::bound::FOUND, blank);
 

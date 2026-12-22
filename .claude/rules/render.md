@@ -315,7 +315,14 @@ guard, so what it learnt of probes is read before those are built.
   left to the neighbour as often as the neighbour's part in it comes to, and the ray asks only then (`isLeftToThem`); and a path
   that is the pixel's own is asked for again every other frame (`isAskedAgain`). Lamps are asked for every time: one lamp over
   a floor is no chance at all until a ray is thrown by chance, and then it is grain. Sharing paths only every other frame
-  would save a third of a millisecond more in the bakery, and a dim room then falls short by seven percent.
+  would save a third of a millisecond more in the bakery, and a dim room then falls short by seven percent. What is asked every
+  other frame is asked by tiles of eight pixels (`PIXELS_OF_A_TILE`): a wave of threads waits for the one that casts a ray, so pixels
+  that take turns one by one save nothing.
+- **`lit` casts all its rays from two places in its code** (`asksInTurn`): first the sun's, the neighbour's towards the pixel's light and
+  the neighbour's towards its path, then the pixel's own towards what was chosen of the two. Written out where each was wanted, five
+  loops over what a ray meets cost registers and code whatever they cast: any one of them taken away saved a third of the pass, and
+  gathered so the same rays cost a fifth less. Not casting the neighbour's ray where it holds the very same light saved nothing,
+  for a wave waits; nor did letting each thread skip ahead to its own next ray.
 - **A pixel that heard of no path says so** and is not black: where neither it nor its neighbour had a turn, `lit` writes less
   than nothing into the alpha, and `blended` keeps what was remembered or takes in the pixels beside it. Counted as
   darkness, first sight of a room was a twentieth too dark
@@ -330,7 +337,7 @@ guard, so what it learnt of probes is read before those are built.
 - **Diffuse and mirrored light are filtered apart, each divided by what the surface reflects**
   (`diffuseShareOf`, `specularShareOf`), so texture is never blurred: `blended` mixes frames and
   measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface
-  back, `resolved` takes the stairs off the edges with the jitter. `shaded`, `blended` and `smoothed`
+  back, `resolved` takes the stairs off the edges with the jitter. `shaded`, `leaned`, `blended` and `smoothed`
   with `owed` and `repaid` are our `Filters`, behind the seam a vendor's reconstruction takes the place of (*Behind a seam*).
 - **The filters may lose light, and what they lose is paid back.** A noisy bright pixel is averaged down by the dark ones around
   it, and they, being quiet, refuse it: a filter that spares no specks loses light, up to half where few paths find any. So
@@ -349,12 +356,40 @@ guard, so what it learnt of probes is read before those are built.
 - **A speck is stopped in three places, and none of them loses it.** `blended` holds a sample to `SPARK` times what is around it or was
   there, whichever is more, and to more behind glass (`SPARK_BEHIND_GLASS`), where nothing is paid back; `smoothed` holds a pixel to its second brightest neighbour
   before each widening, but for what a smooth surface mirrors, and judges by a pixel's own spread, so the bright cannot pour into
-  the dark; and `resolved` averages pressed light, half as much as the display will (`PRESSED`). Wires one pixel wide beside a
-  bulb grow dimmer by it. The rule is that no pixel is far brighter than the brightest the truth has within two pixels
+  the dark; and `resolved` averages pressed light, half as much as the display will (`PRESSED`). The rule is that no pixel is far brighter than the brightest the truth has within two pixels
   (`woven_cloth_played_live_has_no_pixel_far_brighter_than_any_the_truth_has_about_it`).
-- **What is seen through a pane is spread over two pixels, still or not** (`isAPane`, `PIXELS_A_LOBE_SPREADS_OVER_BEHIND_GLASS`), and
-  refuses less for being bright (`SPREAD_BEHIND_GLASS`): it is neither reused nor paid back, and unspread a shop window
-  is grain. Writing on the glass is softer for it. An opaque mirror and water are left sharp
+- **Wires a pixel wide beside a bulb are too dark, and not by the filters**: with every hold, the pressing, the clamp of `resolved` and the
+  widening taken away they stay as dark. A wire is drawn, and has no light in most frames, for a pixel the jitter gives it now and
+  then has no history of its own and hardly a neighbour to share with. Mending it is mending what is sampled there.
+- **The weave of a cloth outlives the smoothing, for the light is divided by how each thread faces it.** `lit` tells where scattered
+  light came from and how much of it (`leaning`, `leaningOf`), `leaned` gathers that over one surface at half of each side and mixes
+  it through frames, and `answeredAgainstTheFlat` says of it how much of that light a thread takes against what the flat triangle under
+  it would. `blended` divides by that, so threads side by side hold nearly the same light and are smoothed together, and `repaid`
+  multiplies it back. `a_weave_lit_from_aside_keeps_its_threads_still_and_walked` holds it: smoothed by how alike shading normals are
+  instead, the same cloth strayed 0.55 from the truth.
+  Against the flat triangle and not against the mean of all directions, or a floor without any relief is multiplied by what is
+  measured, noise and all: a plain one among ten thousand lights had three times the blotches
+  (`among_ten_thousand_lights_a_place_is_lit_by_those_that_reach_it_without_sparks`). Against its own triangle it gets exactly one.
+  It is one lobe and has no colour, so a neighbour turned another way is still heeded less, by the 32nd power of the cosine: without
+  that, relief between lamps of two colours lost nine tenths of its colour
+  (`threads_between_a_red_glow_and_a_blue_one_keep_a_colour_on_either_side`). Holding rare bright paths down harder in it, or asking
+  it to say less (`LEAST_ANSWERED`), left the curtains of the aisle worse.
+- **What is behind a clear pane is the primary surface, and the light on the pane is laid over it** (`glazing.rs`, `shared/layered.slang`).
+  `glazed` follows the look through up to `MOST_LAYERS` panes and what is painted on them, hands `surface` the triangle behind
+  (`behind`), and keeps how much of it passes and what the layers scatter and mirror (`shares`, `passed`, `glass`). So what stands
+  behind is reused, smoothed and followed as anything seen without a pane, and writing on the glass is cut by its own picture and not by
+  the filters. `glinted` traces what falls on the layers for one pixel in four, by turns, in one of the two ways chosen by its
+  share (`chanceToScatter`); `wiped` mixes frames of it, a mirrored thing followed to where it seemed to be, and widens it three
+  times; `composed` puts both together. It is done only where a pane is drawn (`sees_panes`), traced and reconstructed: the reference,
+  raster and what a path meets see panes as before. Held still and walked by
+  `writing_behind_a_pane_is_as_sharp_as_without_the_pane_still_and_walked` and
+  `writing_on_a_pane_is_as_sharp_as_the_same_writing_on_nothing_still_and_walked`, and to the light of the truth by
+  `a_painted_pane_stared_at_is_as_bright_as_the_truth`.
+- **What asks for the front of a pane is told of it**: a pointer finds the glass (`found`), and `fronted` gives `resolved`, the
+  particles and the upscalers the depth and motion of the glass where less than half of what is behind passes.
+- **A rough pane, a solid and water are still traced through** (`CLEAR`), and there what is seen is spread over two pixels
+  (`isAPane`, `PIXELS_A_LOBE_SPREADS_OVER_BEHIND_GLASS`) and refuses less for being bright (`SPREAD_BEHIND_GLASS`): it is neither
+  reused nor paid back. An opaque mirror and water are left sharp
   (`what_is_not_drawn_still_throws_its_shadow_and_is_still_reflected`).
 - **The first widening is the history**, so while a pixel stands still its neighbours are heeded a tenth there
   (`HEED_OF_A_NEIGHBOUR_WHILE_STILL`), or each frame would blur what the last one had blurred. Moving, they are heeded whole
@@ -387,9 +422,11 @@ guard, so what it learnt of probes is read before those are built.
   over the surface by how much fog lies before it. It is kept divided by that share, so a
   silhouette is cut by the pixel's own depth and not the half-size one, and `fogged` writes the share of each block for
   the filters to compare by. What comes straight from
-  sun and lamps is kept apart from what was around (`Glimpsed`): shafts have edges and are widened
-  little, the rest is smooth and is traced for a quarter of the threads a frame
+  sun and lamps is kept apart from what was around (`Glimpsed`): shafts have edges, so past the second widening it is mixed only with
+  what is nearly as bright (`APART_AS_AN_EDGE`), the rest is smooth and is traced for a quarter of the threads a frame
   (`fogLooksAround`), which took two fifths off the pass and changed the picture by one percent.
+  Not widened past the second at all, light that lamps out of sight throw through fog hung in soft blotches over half-lit halls, on
+  walls that had none (`fog_lit_by_lamps_out_of_sight_hangs_without_blotches`); mixed more freely, faint shafts blur.
   History is recalled through the middle of the block, not the pixel met this frame, or it crept
   and darkened; and nothing is clamped as a spark, which threw away the fog of a whole nave
   (`light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end`).
@@ -410,32 +447,39 @@ guard, so what it learnt of probes is read before those are built.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass. **How far the live picture is from the truth is measured too**:
   `laurus capture --scored` sets frames of a walk as played beside their views settled (`scene.md`). Measured at
-  1280x720 with `--upscaler laurus`, so that our `resolved` is what is held to it. Two frames of 48, still and walked at
-  1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and of all but the
-  brightest thousandth of pixels:
+  1280x720 with `--upscaler laurus --frames 48`, so that our `resolved` is what is held to it, against truths of 1024 frames. Two
+  frames, still and walked at 1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and
+  of all but the brightest thousandth of pixels:
 
   | View | Error, still | Light | All but the brightest | Error, walked | Light |
   |---|---|---|---|---|---|
-  | sponza atrium | 0.019 | −1.0 % | −1.1 % | | |
-  | sponza arcade | 0.085 | −6.4 % | −4.2 % | 0.467 | −11.0 % |
-  | sponza gallery | 0.038 | −2.9 % | −2.7 % | 0.079 | −1.9 % |
-  | intel-sponza nave | 0.031 | −14.7 % | −3.2 % | | |
-  | intel-sponza aisle | 0.101 | −20.3 % | −6.6 % | 0.313 | −24.3 % |
-  | intel-sponza lanterns | 0.031 | −18.7 % | −4.3 % | | |
-  | bistro terrace | 0.266 | +0.0 % | −2.0 % | | |
-  | bistro bakery | 0.182 | −5.7 % | −5.6 % | 1.022 | −5.9 % |
-  | bistro-day | 0.204 | −3.8 % | −2.6 % | | |
-  | sponza-night | 0.024 | −1.9 % | −1.6 % | | |
-  | valley meadow | 0.096 | −7.7 % | −7.7 % | 0.316 | −7.8 % |
+  | sponza atrium | 0.028 | −1.0 % | −0.9 % | | |
+  | sponza arcade | 0.309 | +0.6 % | +2.8 % | 0.830 | −3.9 % |
+  | sponza gallery | 0.109 | −2.4 % | −2.2 % | 0.151 | −1.4 % |
+  | intel-sponza nave | 0.048 | −14.3 % | −3.3 % | | |
+  | intel-sponza aisle | 0.079 | −20.2 % | −8.2 % | 0.219 | −24.3 % |
+  | intel-sponza lanterns | 0.036 | −18.5 % | −4.7 % | | |
+  | bistro terrace | 0.226 | −0.1 % | −6.2 % | | |
+  | bistro bakery | 0.153 | −6.1 % | −7.8 % | 1.051 | −5.5 % |
+  | bistro-fog terrace | 0.018 | −1.4 % | | | |
+  | valley meadow | 0.100 | −7.8 % | −7.8 % | 0.323 | −7.8 % |
+  | yard | 0.005 | −1.2 % | | 0.010 | −1.8 % |
 
-  The arcade is walked at 0.3 m/s, there being a wall ahead. What intel-sponza lacks is in its flames and the cracks of its doors, a
-  thousandth of the picture that holds much of its light; what the arcade lacks is in slivers of sun below its curtains.
+  The arcade is walked at 0.3 m/s, there being a wall ahead, and the yard at 0.5. What intel-sponza lacks is in its flames and the
+  cracks of its doors, a thousandth of the picture that holds much of its light; what the arcade gets wrong is in slivers of sun below
+  its curtains. A figure says something only beside another measured
+  against the same truths.
+  **The error of a whole view hides what is seen through a pane**: the bakery walked reads 1.04 with its shop window smeared and 1.05
+  with it sharp, while over that window alone the error went from 0.235 to 0.043.
   Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
-  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.3 and 0.7, meadow 0.0 and
-  0.3, gallery 0.1 and 0.3, bakery 2.9 and 2.4.
-  Reuse and filters take `lit` 1.4 to 6 ms, `smoothed` 1.3 to 1.4, `owed` 0.4 to 0.5, `blended` 0.16 and `composed` and `repaid` 0.04
-  each on a Radeon at that size. What is kept between frames is 48 bytes a pixel of
-  reservoirs and 60 of pictures, 100 MB in all where each pixel is traced, and 4 more where there is fog.
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.6 and 2.4, meadow 0.0 and
+  0.4, gallery 0.0 and 0.2, bakery 1.5 and 2.0. Many of those of the aisle are lit threads beside dark ones in its curtains, and
+  those of a lamp behind glass are its flame, neither of which is a spark.
+  On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `smoothed` 0.7, `owed` 0.3
+  to 0.4, `leaned` 0.25 to 0.3, `blended` 0.19 and `composed` and `repaid` 0.04 each, and before a shop window `glinted` takes 1.1 to 1.2,
+  `glazed` 0.3, `wiped` 0.13 and `fronted` 0.02.
+  What is kept between frames is 48 bytes a pixel of
+  reservoirs and 62 of pictures, 101 MB in all where each pixel is traced, 4 more where there is fog and 24 where a pane is drawn.
 - **Nothing about the picture moves by itself.** A game is traced and shown whole, at
   `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
   frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by
@@ -473,6 +517,8 @@ the tracer's and stays ours whichever runs, and so does the fog, filtered at hal
   | `Away` | `surface` | `OneFloat` | metres along the eye's forward axis; nothing for the sky |
   | `Motion` | `surface` | `FourHalves` | pixels of the traced size from where it is to where it was, y down; then how far it was along the eye's axis a frame before |
 
+  Behind a clear pane the surface told of is the one behind it, and the light on the pane is laid on in `composed`, so a vendor's filter
+  is handed what is behind as anything else. Where the light came from (`leaning`) is handed to our `Filters` beside the light and is no guide.
   The rest of what a vendor asks is in `Frame` already: the jitter, both frames' views, how far the eye moved
   (`moved_by`) and the frame's number.
 - **Its history is told it** (`History`): the facing and depth of the frame before, or none where the view does not
@@ -530,7 +576,7 @@ on Linux; NVIDIA's RTX cards) denoises and upscales in one and writes the shown 
   written from `specularShareOf`, normals folded its way, depth signed or as `NEAREST` over the distance, and the
   distance of mirrored paths where they were not traced this frame (told every other pixel), unless the checkerboard
   is asked for.
-- For AMD's: the sun as a distance to what shaded it, which `sunlightOn` knows and drops, or the sun handed in as
+- For AMD's: the sun as a distance to what shaded it, which the ray `asksInTurn` sends meets and drops, or the sun handed in as
   direct light already multiplied out; and how far the diffuse bounce went, which the records `merged` keeps hold.
 - For NVIDIA's: no `Upscaling` made while it runs, and `handed`'s depth and motion still made for frame generation;
   the stars laid on after its picture as after ours.

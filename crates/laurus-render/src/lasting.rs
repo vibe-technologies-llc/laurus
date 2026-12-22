@@ -9,6 +9,7 @@ use laurus_vk::{
 use crate::{
     error::Result,
     eye::{NEAREST, Readied, fogged_over},
+    glazing::{Glazed, Glazier, Wiped},
     gpu::Gpu,
     heavens::{Charts, knows_the_heavens},
     painter::{Settled, Surfaces, shows_the_world_and_its_decals},
@@ -39,6 +40,7 @@ pub struct Lasting {
     resolved: Kept,
     fog_straight: Kept,
     fog_around: Kept,
+    wiped: Wiped,
     upscaling: Option<Learning>,
     generation: Option<Generation>,
 }
@@ -103,6 +105,7 @@ pub struct Given {
     pub metered: Option<Picture>,
     pub seen: Picture,
     pub puffed: Option<Picture>,
+    pub glazed: Option<Glazed>,
 }
 
 #[derive(Clone, Copy)]
@@ -165,6 +168,7 @@ pub struct Reconstruction {
     drifted: Compute,
     softened: Compute,
     starred: Compute,
+    glazier: Glazier,
 }
 
 pub(crate) struct Finishing<'a, 'r> {
@@ -173,6 +177,7 @@ pub(crate) struct Finishing<'a, 'r> {
     pub readied: &'r Readied,
     pub given: &'r Given,
     fog: Option<Fog>,
+    glazed: Option<Glazed>,
     over: Over<'a>,
 }
 
@@ -184,15 +189,29 @@ pub(crate) struct Over<'a> {
 
 impl<'a> Finishing<'a, '_> {
     pub fn composed(&self, graph: &mut Graph<'a>, light: Light) -> Picture {
-        self.reconstruction
-            .composed(graph, self.readied, self.given, light, self.fog)
-    }
-
-    pub fn resolved(&self, graph: &mut Graph<'a>, composed: Picture) -> (Picture, Option<Handed>) {
-        let mingled = self.over.particles.mingled(
+        self.reconstruction.composed(
             graph,
             self.readied,
             self.given,
+            light,
+            (self.fog, self.glazed),
+        )
+    }
+
+    pub fn resolved(&self, graph: &mut Graph<'a>, composed: Picture) -> (Picture, Option<Handed>) {
+        let surfaces = self.glazed.map_or(self.given.surfaces, |glazed| {
+            self.reconstruction
+                .glazier
+                .fronted(graph, self.readied, self.given.surfaces, glazed)
+        });
+        let fronted = Given {
+            surfaces,
+            ..*self.given
+        };
+        let mingled = self.over.particles.mingled(
+            graph,
+            self.readied,
+            &fronted,
             (composed, self.readied.format_of_the_light()),
             self.over.laid,
         );
@@ -237,6 +256,18 @@ impl Before {
     }
 }
 
+const fn panes_or(blank: Picture, glazed: Option<Glazed>) -> [Picture; 4] {
+    match glazed {
+        Some(glazed) => [
+            glazed.shares,
+            glazed.passed,
+            glazed.scattered,
+            glazed.mirrored,
+        ],
+        None => [blank; 4],
+    }
+}
+
 fn bytes_for(size: Size, each: u64) -> u64 {
     u64::from(size.width) * u64::from(size.height) * each
 }
@@ -273,7 +304,12 @@ impl Reconstruction {
             drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
             starred: Compute::new(device, &starred::PROGRAM, &starred::COMPUTE_MAIN)?,
+            glazier: Glazier::new(gpu)?,
         })
+    }
+
+    pub const fn glazier(&self) -> &Glazier {
+        &self.glazier
     }
 
     pub const fn reconstructed_by(&self) -> ReconstructedBy {
@@ -565,7 +601,7 @@ impl Reconstruction {
         (readied, given): (&Readied, &Given),
         found: Found,
         tally: &mut Tally,
-    ) -> (Light, Picture) {
+    ) -> (Light, Picture, Picture) {
         let Found {
             chosen,
             bounces,
@@ -575,7 +611,7 @@ impl Reconstruction {
         let size = readied.size;
         let [scattered, mirrored, sun] = [Guide::Scattered, Guide::Mirrored, Guide::Sun]
             .map(|guide| graph.picture(size, guide.format()));
-        let raw = graph.picture(size, Format::FourHalves);
+        let [raw, leaning] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
         let lights_kept = graph.records(bytes_for(size, BYTES_OF_A_RESERVOIR));
         let bounces_kept = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
         let room = tally.room(graph);
@@ -605,6 +641,14 @@ impl Reconstruction {
                 fog.map_or(given.charts.sky, |fog| fog.around),
             );
 
+        let [shares, passed, scattered_on_it, mirrored_by_it] =
+            panes_or(given.charts.sky, given.glazed);
+
+        pass.reads(lit::bound::PANE_SHARES, shares)
+            .reads(lit::bound::PANE_PASSED, passed)
+            .reads(lit::bound::PANE_SCATTERED, scattered_on_it)
+            .reads(lit::bound::PANE_MIRRORED, mirrored_by_it);
+
         knows_the_heavens(&mut pass, &given.charts);
         tally.writes(&mut pass, lit::bound::RAY_COUNTS, room);
 
@@ -618,11 +662,12 @@ impl Reconstruction {
         };
 
         let raw = pass.writes(lit::bound::RAW, raw);
+        let leaning = pass.writes(lit::bound::LEANING, leaning);
 
         graph.keep_records(lights_kept, &lasting.reservoirs);
         graph.keep_records(bounces_kept, &lasting.bounces);
 
-        (light, raw)
+        (light, raw, leaning)
     }
 
     fn fogged<'a>(
@@ -730,7 +775,7 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
         light: Light,
-        fog: Option<Fog>,
+        (fog, glazed): (Option<Fog>, Option<Glazed>),
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourHalves);
         let mut pass = graph.compute(&self.composed, readied.size, &[]);
@@ -757,6 +802,13 @@ impl Reconstruction {
                 composed::bound::FOG_SHARE,
                 fog.map_or(given.surfaces.away, |fog| fog.share),
             );
+
+        let [shares, passed, scattered, mirrored] = panes_or(given.charts.sky, glazed);
+
+        pass.reads(composed::bound::PANE_SHARES, shares)
+            .reads(composed::bound::PANE_PASSED, passed)
+            .reads(composed::bound::PANE_SCATTERED, scattered)
+            .reads(composed::bound::PANE_MIRRORED, mirrored);
 
         knows_the_heavens(&mut pass, &given.charts);
 
@@ -904,7 +956,7 @@ impl Reconstruction {
             self.softened(graph, readied, drifted)
         });
 
-        let (light, raw) = self.lit(
+        let (light, raw, leaning) = self.lit(
             graph,
             world,
             lasting,
@@ -920,12 +972,17 @@ impl Reconstruction {
             before,
             size_before,
         };
+        let glazed = given.glazed.map(|glazed| {
+            self.glazier
+                .wiped(graph, &lasting.wiped, readied, glazed, history)
+        });
         let finishing = Finishing {
             reconstruction: self,
             lasting,
             readied,
             given,
             fog,
+            glazed,
             over,
         };
 
@@ -934,9 +991,13 @@ impl Reconstruction {
             handed,
             light,
             moments,
-        } = self
-            .denoiser
-            .reconstructed(graph, &lasting.filtered, light, history, &finishing);
+        } = self.denoiser.reconstructed(
+            graph,
+            &lasting.filtered,
+            (light, leaning),
+            history,
+            &finishing,
+        );
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);

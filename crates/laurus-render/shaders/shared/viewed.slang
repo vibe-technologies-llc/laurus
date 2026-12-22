@@ -108,6 +108,7 @@ public struct Frame
     public float partOfTheRound;
     public float2 rufflesAside;
     public float gusty;
+    public uint panes;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
@@ -149,11 +150,33 @@ uint placeOf(uint2 pixel)
     return frame.turns == 2 ? (pixel.x ^ pixel.y) & 1 : (pixel.x & 1) | ((pixel.y & 1) << 1);
 }
 
-uint2 asideInFour()
+uint2 oneOfFour(uint turn)
 {
-    uint now = frame.index % 4;
+    uint now = turn % 4;
 
     return uint2(now & 1, now >> 1);
+}
+
+uint2 asideInFour()
+{
+    return oneOfFour(frame.index);
+}
+
+uint2 asideInFourApartFromTheJitter()
+{
+    return oneOfFour(frame.index + frame.index / 4);
+}
+
+public static const float PIXELS_TO_THE_ONE_OF_FOUR = 4.0;
+
+public uint2 theOneOfFour(uint2 block)
+{
+    return min(block * 2 + asideInFourApartFromTheJitter(), frame.size - 1);
+}
+
+public bool isTheOneOfFour(uint2 pixel)
+{
+    return all((pixel & 1) == asideInFourApartFromTheJitter());
 }
 
 public uint2 pixelWhoseFogIsMet(uint2 thread)
