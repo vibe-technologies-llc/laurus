@@ -100,7 +100,7 @@ laurus_scene::part! {
         "" [
             height,
             width,
-            crouched as "Crouched height",
+            crouched as "Crouch height",
             kilograms as "Mass",
             density in 0.0 .. 2000.0,
         ]

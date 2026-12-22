@@ -1,4 +1,4 @@
-use egui::vec2;
+use egui::{FontId, vec2};
 use laurus_platform::{Key, Size};
 use laurus_runtime::Template;
 use tracing::Level;
@@ -10,8 +10,9 @@ use crate::{
     dialog::Dialog,
     dock::{Pane, workspaces::Workspace},
     handles::Tool,
+    look,
     palette::{FINDS_NOTHING, SOUGHT},
-    panels::messages::CLEARS,
+    panels::{inspector::labels_of, messages::CLEARS},
     settings::Section,
 };
 
@@ -461,6 +462,39 @@ view = {}
     driven.settles();
 
     assert_eq!(heights(&driven), 1);
+}
+
+#[test]
+fn every_label_of_every_part_is_whole_in_the_narrowest_window() {
+    let Some(mut driven) = Driven::new("inspector-labels") else {
+        return;
+    };
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.frame_at(&[], NARROW, 1.0);
+    driven.frame_at(&[], NARROW, 1.0);
+
+    let [label, value] = driven.columns_of("Bearing");
+
+    let room = value - label - look::GAP - look::SMALL;
+
+    let wide = |said: String| {
+        driven.editor.face.context.fonts_mut(|fonts| {
+            let font = FontId::proportional(look::BODY);
+
+            fonts.layout_no_wrap(said, font, look::TEXT).size().x
+        })
+    };
+
+    let cut = driven
+        .document()
+        .registry()
+        .parts()
+        .flat_map(|part| labels_of(part).map(move |label| (part.name, label)))
+        .filter(|(_, label)| wide(label.clone()) > room)
+        .collect::<Vec<_>>();
+
+    assert!(cut.is_empty(), "wider than {room}: {cut:#?}");
 }
 
 #[test]

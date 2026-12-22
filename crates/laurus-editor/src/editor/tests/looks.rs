@@ -86,7 +86,7 @@ impl Driven {
         )
     }
 
-    fn columns_of(&self, label: &str) -> [f32; 2] {
+    pub fn columns_of(&self, label: &str) -> [f32; 2] {
         [self.place_of(label).left(), self.place_after(label).left()]
     }
 

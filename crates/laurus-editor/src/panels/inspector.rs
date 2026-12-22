@@ -5,8 +5,9 @@ use std::{
 };
 
 use egui::{
-    Button, Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, PopupCloseBehavior,
-    Rect, RichText, Role, ScrollArea, Sense, Slider, Ui, UiBuilder, Vec2, WidgetInfo,
+    Align, Button, Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Layout, Margin,
+    PopupCloseBehavior, Rect, RichText, Role, ScrollArea, Sense, Slider, Ui, UiBuilder, Vec2,
+    WidgetInfo,
     collapsing_header::CollapsingState,
     containers::menu::{MenuButton, MenuConfig},
     pos2, vec2,
@@ -589,7 +590,7 @@ fn heading(
 
     let hung = written.parent.as_ref().map(Id::as_str).unwrap_or_default();
     let row = ui.horizontal(|ui| {
-        label_in(ui, PARENT, look::QUIET, 0.0);
+        label_in(ui, PARENT, look::QUIET);
 
         let (said, colour) = if hung.is_empty() {
             ("None", look::DIM)
@@ -605,7 +606,7 @@ fn heading(
 
     if let Some(placed) = written.from.as_deref() {
         ui.horizontal(|ui| {
-            label_in(ui, "Source", look::QUIET, 0.0);
+            label_in(ui, "Source", look::QUIET);
             ui.add(
                 egui::Label::new(RichText::new(placed).monospace().color(look::TEXT)).truncate(),
             );
@@ -676,7 +677,7 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
 
     if let Err(given @ Unfit::GivenByItsPrefab { .. }) = &fits {
         ui.horizontal(|ui| {
-            label_in(ui, "ID", look::QUIET, 0.0);
+            label_in(ui, "ID", look::QUIET);
             ui.add(
                 egui::Label::new(RichText::new(id.as_str()).monospace().color(look::QUIET))
                     .truncate(),
@@ -689,7 +690,7 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
 
     let response = ui
         .horizontal(|ui| {
-            label_in(ui, "ID", look::QUIET, 0.0)
+            label_in(ui, "ID", look::QUIET)
                 .on_hover_text("What scripts and other entities name it by");
 
             let colour = fits.is_err().then_some(look::WRONG);
@@ -897,6 +898,20 @@ struct Arranged<'a> {
     rows: Vec<(&'a Field, As)>,
 }
 
+fn named(field: &Field, shows: &As) -> String {
+    shows
+        .label
+        .map_or_else(|| look::spoken(field.name), str::to_owned)
+}
+
+#[cfg(test)]
+pub fn labels_of(part: &Registered) -> impl Iterator<Item = String> {
+    arranged(part)
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .map(|(field, shows)| named(field, &shows))
+}
+
 fn arranged(part: &Registered) -> Vec<Arranged<'_>> {
     let mut rest: Vec<&Field> = part.fields.iter().collect();
 
@@ -1050,13 +1065,13 @@ pub fn width_of_a_label(ui: &Ui) -> f32 {
     (ui.available_width() * LABEL_SHARE).min(WIDEST_LABEL)
 }
 
-fn label(ui: &mut Ui, said: &str, alike: bool, is_said: bool, slot: f32) -> egui::Response {
+fn label(ui: &mut Ui, said: &str, alike: bool, is_said: bool) -> egui::Response {
     let colour = match (alike, is_said) {
         (false, _) => look::WARNING,
         (true, true) => look::TEXT,
         (true, false) => look::QUIET,
     };
-    let response = label_in(ui, said, colour, slot);
+    let response = label_in(ui, said, colour);
 
     if alike {
         response
@@ -1065,17 +1080,46 @@ fn label(ui: &mut Ui, said: &str, alike: bool, is_said: bool, slot: f32) -> egui
     }
 }
 
-fn label_in(ui: &mut Ui, said: &str, colour: Color32, slot: f32) -> egui::Response {
-    let kept_free = if slot > 0.0 { slot + look::GAP } else { 0.0 };
-    let width = (width_of_a_label(ui) - kept_free).max(0.0);
-
-    let (rect, response) = ui.allocate_exact_size(vec2(width, look::CONTROL), Sense::hover());
+fn label_in(ui: &mut Ui, said: &str, colour: Color32) -> egui::Response {
+    let size = vec2(width_of_a_label(ui), look::CONTROL);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
 
     if look::name(ui, rect, said, colour) {
         response.on_hover_text(said)
     } else {
         response
     }
+}
+
+fn at_its_end<Shown>(
+    ui: &mut Ui,
+    width: f32,
+    shows: impl FnOnce(&mut Ui) -> Shown,
+) -> (Shown, Rect) {
+    let row = ui.available_rect_before_wrap();
+    let end = Rect::from_min_size(
+        pos2(row.right() - width, row.top()),
+        vec2(width, look::CONTROL),
+    );
+    let mut within = ui.new_child(
+        UiBuilder::new()
+            .max_rect(end)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+
+    let shown = shows(&mut within);
+
+    (shown, row.with_max_x(end.left() - look::SMALL))
+}
+
+fn beside_its_end<Shown>(ui: &mut Ui, room: Rect, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(room)
+            .layout(Layout::left_to_right(Align::Center)),
+        shows,
+    )
+    .inner
 }
 
 struct Row<'a> {
@@ -1093,9 +1137,7 @@ struct Told<'a> {
 
 impl Row<'_> {
     fn said(&self) -> String {
-        self.shows
-            .label
-            .map_or_else(|| look::spoken(self.field.name), str::to_owned)
+        named(self.field, self.shows)
     }
 
     fn helps(&self) -> String {
@@ -1192,8 +1234,7 @@ impl Row<'_> {
 
         ui.push_id((part.name, field.name), |ui| {
             ui.horizontal(|ui| {
-                let slot = if field.may_be_nothing { look::BOX } else { 0.0 };
-                let named = label(ui, &self.said(), alike, is_said, slot);
+                let named = label(ui, &self.said(), alike, is_said);
 
                 let across = named.rect.with_max_x(ui.max_rect().right());
                 let named = named.on_hover_text(self.helps());
@@ -1213,10 +1254,13 @@ impl Row<'_> {
 
                 let mut is_given = *value != Value::Nothing;
 
-                if look::tick(ui, &mut is_given, &format!("Set {}", field.name))
-                    .on_hover_text("Set it here instead of leaving the default")
-                    .changed()
-                {
+                let (ticked, room) = at_its_end(ui, look::BOX, |ui| {
+                    look::tick(ui, &mut is_given, &format!("Set {}", field.name))
+                        .on_hover_text("Set it here instead of leaving the default")
+                        .changed()
+                });
+
+                if ticked {
                     return Some(To::This(if is_given {
                         unsaid(field.kind)
                     } else {
@@ -1224,14 +1268,16 @@ impl Row<'_> {
                     }));
                 }
 
-                if is_given {
-                    self.edited(ui, value, whole, bench).map(To::This)
-                } else {
-                    ui.add_space(look::SMALL);
-                    ui.label(RichText::new("Default").color(look::DIM));
+                beside_its_end(ui, room, |ui| {
+                    if is_given {
+                        self.edited(ui, value, whole, bench).map(To::This)
+                    } else {
+                        ui.add_space(look::SMALL);
+                        ui.label(RichText::new("Default").color(look::DIM));
 
-                    None
-                }
+                        None
+                    }
+                })
             })
             .inner
         })
@@ -1255,10 +1301,12 @@ impl Row<'_> {
 
         ui.push_id((part.name, field.name), |ui| {
             ui.horizontal(|ui| {
-                label_in(ui, &self.said(), colour, look::CONTROL).on_hover_text(self.helps());
+                label_in(ui, &self.said(), colour).on_hover_text(self.helps());
 
-                let pressed = worn::button(ui, field.name, style, is_said_here);
-                let changed = self.edited(ui, value, whole, bench);
+                let (pressed, room) = at_its_end(ui, look::CONTROL, |ui| {
+                    worn::button(ui, field.name, style, is_said_here)
+                });
+                let changed = beside_its_end(ui, room, |ui| self.edited(ui, value, whole, bench));
 
                 if pressed == Some(Pressed::LeavesItToTheStyle) {
                     (Some(To::WhatIsUnsaid), pressed)
@@ -1305,19 +1353,13 @@ fn variable_row(
 
     ui.push_id((part, name), |ui| {
         ui.horizontal(|ui| {
-            let slot = if given == Given::ByTheScript {
-                0.0
-            } else {
-                look::CONTROL
-            };
-
             match given {
-                Given::ByTheScene { alike } => label(ui, &look::spoken(name), alike, true, slot),
+                Given::ByTheScene { alike } => label(ui, &look::spoken(name), alike, true),
 
-                Given::ByTheScript => label_in(ui, &look::spoken(name), look::QUIET, slot)
+                Given::ByTheScript => label_in(ui, &look::spoken(name), look::QUIET)
                     .on_hover_text("As the script has it"),
 
-                Given::ToNoOne => label_in(ui, &look::spoken(name), look::WARNING, slot)
+                Given::ToNoOne => label_in(ui, &look::spoken(name), look::WARNING)
                     .on_hover_text("The script has no variable of this name"),
             };
 
@@ -1325,14 +1367,17 @@ fn variable_row(
                 return edited.show(ui, value, bench);
             }
 
-            if look::icon_button(ui, Icon::Remove, &format!("Leave {name} to the script"))
-                .on_hover_text("Leave it to the script")
-                .clicked()
-            {
+            let (is_let_go, room) = at_its_end(ui, look::CONTROL, |ui| {
+                look::icon_button(ui, Icon::Remove, &format!("Leave {name} to the script"))
+                    .on_hover_text("Leave it to the script")
+                    .clicked()
+            });
+
+            if is_let_go {
                 return Some(Value::Nothing);
             }
 
-            edited.show(ui, value, bench)
+            beside_its_end(ui, room, |ui| edited.show(ui, value, bench))
         })
         .inner
     })
