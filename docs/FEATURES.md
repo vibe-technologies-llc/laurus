@@ -54,13 +54,17 @@ and holds what comes next.
   to the RADV that does; a frame between where the refresh varies or pictures tear, where none is made yet; a hosted
   check that the generated picture and the frame's own are each shown a refresh, where only the pace's model holds it;
   and `Lags`, which counts a frame seen when its generated picture is.
-- [M · 0.1.0] **What is seen through glass as sharp as the glass** (`render.md`), still and walked: with our own reconstruction the writing
-  on the bakery's panes in `bistro` is soft while one stands and hard to read while one walks.
-- [M · 0.1.0] **Soft blotches of light on cloth and in half-lit halls**, most of all while walking: the curtains of `intel-sponza`'s aisle, and
-  the walked error is above what it was before in the arcade, the aisle and the meadow, by a tenth to a quarter.
-- [M · 0.1.0] **The cost of reuse won back** without losing light: 17.6 ms of the bakery where it was 14.6, and about one more of the
-  arcade, the gallery, the aisle and the meadow, at 1280x720 on an RX 9070 XT.
-- [S · 0.1.0] **Wires a pixel wide beside a bulb** keep their brightness, and no dark pixels beside bulbs while walking.
+- [S · 0.1.0] **Grain as a look** for `scenes/yard.toml`: the path tracer's own grain laid over the finished picture where a scene asks, by one
+  number for its strength in the scene's settings, none by default, new every frame, in the window and in captures alike. Chosen by
+  eye: as fine and as strong as a picture traced for 64 frames and not reconstructed.
+- [M · 0.1.0] **Light found while walking as clean as it was** (`render.md`): the walked error of the arcade and the meadow is still above what
+  it was before reuse, blotches on the curtains of `intel-sponza`'s aisle are no fewer while walking, though their weave is kept, and
+  specks there are more.
+- [S · 0.1.0] **The bakery's frame as cheap as before reuse**: 17.6 ms where it was 14.6 at 1280x720 on an RX 9070 XT, and only about three
+  hundredths won back since, for a view that looks through a shop window now pays for the light on its panes.
+- [S · 0.1.0] **Wires a pixel wide beside a bulb** keep their brightness, and no dark pixels beside bulbs while walking (`render.md`): they are
+  drawn and have no light in most frames, with every filter off as well, so what is to be mended is how a pixel the jitter gives a
+  wire now and then is sampled.
 - [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
   the same seam (`render.md`, *Behind a seam*), already first in the order on AMD's cards and kept from them as
   shipped for Direct3D 12 alone: FSR SDK 2.4 carries Ray Regeneration 1.2.1 for it and Windows 11 alone, on an RX
