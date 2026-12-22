@@ -7,7 +7,7 @@ use bevy_ecs::{
     query::{Has, Or, With, Without},
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
-use glam::{DVec3, Vec3};
+use glam::DVec3;
 use laurus_scene::{
     Between, Clock, Elsewhere, FlatShape, Found, Model, Place, Rows, Standing, Strewn, Terrain,
     Tilemap, truly_standing,
@@ -22,9 +22,9 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
-    plane::{Flattened, Plane, flat},
+    plane::{Flattened, Plane},
     sorting::{Looks, Sorting, dressed},
-    underway::place_of_body,
+    underway::place_after_a_step,
     vehicles::Vehicle,
     walking::Walking,
 };
@@ -383,7 +383,7 @@ pub fn bodies_move(
     above: Query<'_, '_, &ChildOf>,
     (shards, on_wheels): (Query<'_, '_, Shards<'_>>, Query<'_, '_, (), With<Vehicle>>),
 ) {
-    let is_in_a_plane = physics.plane.is_some();
+    let plane = physics.plane;
 
     physics.lets_go_of_solids();
 
@@ -393,11 +393,7 @@ pub fn bodies_move(
         }
 
         if let Some(body) = physics.world.bodies.get_mut(embodied.body) {
-            let [velocity, spin] = if is_in_a_plane {
-                [flat(moving.velocity), moving.spin * Vec3::Z]
-            } else {
-                [moving.velocity, moving.spin]
-            };
+            let Moving { velocity, spin } = moving.felt_in(plane);
 
             body.set_linvel(vector(velocity.as_dvec3()), true);
             body.set_angvel(vector(spin.as_dvec3()), true);
@@ -476,11 +472,7 @@ pub fn bodies_move(
             continue;
         };
 
-        let stands = if is_in_a_plane {
-            Plane::place_after(&parent, &place, body.position())
-        } else {
-            place_of_body(&parent, place.scale, body)
-        };
+        let stands = place_after_a_step(physics.plane, &parent, &place, body);
 
         embodied.stood = stands.clone();
         place.set_if_neq(stands);

@@ -1,6 +1,9 @@
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
-use laurus_physics::{Boat, Body, Driving, Fluid, Rolling, Rudder, Screw, Solid, Vehicle, Wheel};
+use laurus_physics::{
+    Again, Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Solid, Underway,
+    Vehicle, Wheel, drives_again, underway,
+};
 use laurus_scene::{Flat, Place, Tilemap, Whole};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
@@ -391,4 +394,222 @@ fn a_boat_seen_from_above_answers_its_rudder_and_drifts_where_it_floats_and_not_
     assert!(turned.x > straight.x + 1.0, "{turned}");
     assert!(drifts > 0.5, "{drifts}");
     assert!((yard.at(ashore).x - 1000.0).abs() < 1e-6 && yard.at(ashore).y == 0.0);
+}
+
+const STEPS_AT_A_DELAY_OF_150_MILLISECONDS: usize = 24;
+
+fn there_and_back(steps: usize) -> Vec<Hands> {
+    (0..steps)
+        .map(|step| Hands {
+            throttle: if step % 200 < 150 { 0.9 } else { -0.5 },
+            steer: if step % 80 < 50 { 0.3 } else { -0.2 },
+            ..Hands::default()
+        })
+        .collect()
+}
+
+fn driven_through(yard: &mut Yard, train: &[Entity], hands: &[Hands]) -> Vec<Vec<Underway>> {
+    let head = train[0];
+
+    hands
+        .iter()
+        .map(|hands| {
+            let vehicle = yard.world.get::<Vehicle>(head).cloned();
+
+            yard.world
+                .get_mut::<Driving>(head)
+                .expect("it is driven")
+                .is_handled(hands, vehicle.as_ref());
+            yard.steps(1);
+            train
+                .iter()
+                .map(|one| underway(&yard.world, *one).expect("under way"))
+                .collect()
+        })
+        .collect()
+}
+
+fn farthest_off_driven_again(
+    yard: &Yard,
+    [train, beside]: [&[Entity]; 2],
+    (gone, hands): (&[Vec<Underway>], &[Hands]),
+    from: usize,
+) -> f64 {
+    let steps = from + 1..from + 1 + STEPS_AT_A_DELAY_OF_150_MILLISECONDS;
+    let again: Vec<Again> = train
+        .iter()
+        .enumerate()
+        .map(|(which, entity)| Again {
+            entity: *entity,
+            from: gone[from][which].clone(),
+            hands: if which == 0 {
+                hands[steps.clone()].to_vec()
+            } else {
+                Vec::new()
+            },
+        })
+        .collect();
+    let beside: Vec<Beside> = beside
+        .iter()
+        .zip(&gone[from][train.len()..])
+        .map(|(entity, was)| Beside {
+            entity: *entity,
+            place: was.place.clone(),
+            moving: was.moving,
+        })
+        .collect();
+
+    let again = drives_again(&yard.world, &again, &beside);
+
+    assert_eq!(again.len(), STEPS_AT_A_DELAY_OF_150_MILLISECONDS);
+
+    again
+        .iter()
+        .zip(&gone[steps])
+        .flat_map(|(again, gone)| again.iter().zip(gone))
+        .map(|(is, was)| {
+            assert_eq!(is.place.at[2], was.place.at[2]);
+
+            DVec3::from(is.place.at).distance(DVec3::from(was.place.at))
+        })
+        .fold(0.0, f64::max)
+}
+
+fn a_car_seen_from_above(yard: &mut Yard, place: Place) -> Entity {
+    let [side, along] = [0.8, 1.3];
+
+    a_car(
+        yard,
+        place,
+        [1.7, 4.0, 1.0],
+        &[
+            [-side, along, 0.0],
+            [side, along, 0.0],
+            [-side, -along, 0.0],
+            [side, -along, 0.0],
+        ],
+    )
+}
+
+#[test]
+fn a_car_driven_again_in_a_plane_ends_where_the_world_had_it_over_hills_and_platforms() {
+    let level = |many: usize, tile: &str| vec![tile; many].join(" ");
+
+    for (place, way) in [
+        (at([3.0, 0.6, 0.4]), 1.0),
+        (mirrored(at([3.0, 0.6, 0.4])), -1.0),
+    ] {
+        let mut yard = flat(true);
+
+        yard.put((
+            at([-60.0, 1.0, 0.0]),
+            tiles(
+                &format!(
+                    "{} 4 5 1 1 6 7 . . . . 8 8 8\n{}",
+                    level(70, "."),
+                    level(200, "1")
+                ),
+                "slope 0 0.5 4\nslope 0.5 1 5\nslope 1 0.5 6\nslope 0.5 0 7\nplatform 8",
+            ),
+        ));
+
+        let car = a_car_seen_from_the_side(&mut yard, place);
+
+        yard.steps(A_SECOND);
+
+        let hands: Vec<Hands> = there_and_back(5 * A_SECOND)
+            .into_iter()
+            .map(|hands| Hands {
+                steer: hands.steer * way,
+                ..hands
+            })
+            .collect();
+        let gone = driven_through(&mut yard, &[car], &hands);
+
+        for from in [30, 100, 160, 220] {
+            let off = farthest_off_driven_again(&yard, [&[car], &[]], (&gone, &hands), from);
+
+            assert!(off < 0.02, "{way} {from} {off}");
+        }
+    }
+}
+
+#[test]
+fn a_car_seen_from_above_shoves_a_crate_again_that_lies_on_the_ground_as_it_did() {
+    let mut yard = flat(false);
+
+    let car = a_car_seen_from_above(&mut yard, at([0.0, 0.0, 0.3]));
+    let ahead = yard.put((
+        at([0.3, 8.0, -0.2]),
+        Solid {
+            friction: 0.6,
+            ..slab([1.0; 3])
+        },
+        weighing(80.0),
+    ));
+
+    yard.steps(A_SECOND);
+
+    let hands = there_and_back(4 * A_SECOND);
+    let gone = driven_through(&mut yard, &[car, ahead], &hands);
+
+    let met = gone
+        .iter()
+        .position(|all| all[1].moving.velocity.length() > 1.0)
+        .expect("it is hit");
+    let slid = gone.last().expect("a step")[1].place.at[1];
+
+    assert!(slid > 9.0, "{slid}");
+
+    for from in [met - 40, met - 10, met + 10, met + 60] {
+        let off = farthest_off_driven_again(&yard, [&[car], &[ahead]], (&gone, &hands), from);
+
+        assert!(off < 0.05, "{from} {off}");
+    }
+}
+
+#[test]
+fn a_boat_sailed_again_in_a_plane_ends_where_the_world_had_it_from_the_side_and_from_above() {
+    for falls in [true, false] {
+        let mut yard = flat(falls);
+        let (water, size, stands, screw) = if falls {
+            ([0.0, -5.0], [1000.0, 10.0, 1.0], [0.0, 0.2], [-2.0, -0.45])
+        } else {
+            ([0.0, 0.0], [1000.0, 1000.0, 1.0], [0.0, 0.0], [0.0, -2.0])
+        };
+        let hull = if falls { HULL } else { [1.5, 4.0, 0.8] };
+
+        yard.put((at([water[0], water[1], 0.0]), slab(size), Fluid::default()));
+
+        let boat = yard.put((
+            at([stands[0], stands[1], 0.2]),
+            slab(hull),
+            weighing(KILOGRAMS),
+            Boat::default(),
+            Driving::default(),
+        ));
+
+        yard.put_in(
+            boat,
+            (
+                at([screw[0], screw[1], 0.0]),
+                Screw::default(),
+                Rudder::default(),
+            ),
+        );
+        yard.steps(A_SECOND);
+
+        let hands = there_and_back(4 * A_SECOND);
+        let gone = driven_through(&mut yard, &[boat], &hands);
+        let went = DVec3::from(gone.last().expect("a step")[0].place.at)
+            .distance(DVec3::from(gone[0][0].place.at));
+
+        assert!(went > 2.0, "{falls} {went}");
+
+        for from in [20, 100, 200] {
+            let off = farthest_off_driven_again(&yard, [&[boat], &[]], (&gone, &hands), from);
+
+            assert!(off < 0.02, "{falls} {from} {off}");
+        }
+    }
 }

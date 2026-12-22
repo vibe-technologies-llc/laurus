@@ -1,4 +1,4 @@
-use std::f64::consts::TAU;
+use std::{f64::consts::TAU, mem};
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap},
@@ -24,7 +24,7 @@ use crate::{
     form::vector,
     hanging::{Hanging, would_be_a_body},
     parts::Body,
-    physics::{Embodied, Moving, Physics, near, owner, pose_of, turn_of, wide},
+    physics::{Embodied, Moving, Physics, near, owner, turn_of, wide},
     plane::Plane,
     rivers::Rivers,
     swells::{seas_of_the_last, swells_in},
@@ -65,7 +65,20 @@ pub struct Again {
     pub hands: Vec<Hands>,
 }
 
-pub(crate) fn place_of_body(parent: &Standing, scale: f32, body: &RigidBody) -> Place {
+pub(crate) fn place_after_a_step(
+    plane: Option<Plane>,
+    parent: &Standing,
+    place: &Place,
+    body: &RigidBody,
+) -> Place {
+    if plane.is_some() {
+        Plane::place_after(parent, place, body.position())
+    } else {
+        place_of_body(parent, place.scale, body)
+    }
+}
+
+fn place_of_body(parent: &Standing, scale: f32, body: &RigidBody) -> Place {
     let pose = body.position();
 
     Place {
@@ -256,7 +269,9 @@ impl Aside<'_> {
             .get(self.world.get::<Embodied>(entity)?.body)?;
         let mut body = original.clone();
 
-        body.set_position(pose_of(&stands), true);
+        let moving = moving.felt_in(self.physics.plane);
+
+        body.set_position(self.physics.pose_of(&stands), true);
         body.set_linvel(vector(moving.velocity.as_dvec3()), true);
         body.set_angvel(vector(moving.spin.as_dvec3()), true);
 
@@ -331,13 +346,18 @@ impl Aside<'_> {
         }
     }
 
-    fn floats(&mut self, body: RigidBodyHandle, boat: Option<&Boat>, flows: &[Flow<'_>]) {
+    fn floats(
+        &mut self,
+        body: RigidBodyHandle,
+        (boat, craft): (Option<&Boat>, &Craft),
+        flows: &[Flow<'_>],
+    ) {
         let world = &mut self.physics.world;
         let Some(floats) = world.bodies.get(body) else {
             return;
         };
 
-        let keel = boat.map(|boat| boat.keel(turn_of(*floats.position())));
+        let keel = boat.map(|boat| boat.keel(turn_of(craft.borne_by(*floats.position()))));
         let pushes: Vec<_> = floats
             .colliders()
             .iter()
@@ -350,11 +370,29 @@ impl Aside<'_> {
             })
             .collect();
 
+        if pushes.is_empty() {
+            return;
+        }
+
+        self.physics.afloat.insert(body);
+
         if let Some(body) = world.bodies.get_mut(body) {
             for push in pushes {
                 body.apply_impulse_at_point(vector(push.impulse), vector(push.at), true);
             }
         }
+    }
+
+    fn goes_a_step(&mut self, kept_apart: &KeptApart, lying: &[RigidBodyHandle], seconds: f64) {
+        let afloat = mem::take(&mut self.physics.afloat);
+
+        if self.physics.plane.is_some_and(Plane::is_seen_from_above) {
+            let gripped = lying.iter().filter(|body| !afloat.contains(*body)).copied();
+
+            self.physics.grips_what_lies_on_it(gripped, seconds);
+        }
+
+        self.physics.world.step_with_events(kept_apart, &());
     }
 }
 
@@ -375,7 +413,6 @@ fn reach_of(from: &Physics, body: &RigidBody) -> f64 {
 struct Driven<'a> {
     entity: Entity,
     body: RigidBodyHandle,
-    scale: f32,
     hands: &'a [Hands],
     vehicle: Option<&'a Vehicle>,
     boat: Option<&'a Boat>,
@@ -405,7 +442,6 @@ impl<'a> Driven<'a> {
         Self {
             entity: *entity,
             body,
-            scale: from.place.scale,
             hands,
             vehicle,
             boat,
@@ -455,7 +491,7 @@ impl<'a> Driven<'a> {
             return;
         }
 
-        aside.floats(self.body, self.boat, flows);
+        aside.floats(self.body, (self.boat, &self.craft), flows);
 
         if let Some(boat) = self.boat
             && let Some(chassis) = sails_on(
@@ -514,17 +550,15 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
             physics.world.bodies.get(embodied.body)
         })
         .collect();
-    let Some(bodies) = bodies.filter(|_| physics.plane.is_none() && seconds > 0.0) else {
+    let Some(bodies) = bodies.filter(|_| seconds > 0.0) else {
         return Vec::new();
     };
 
     let mut aside = Aside {
         world,
-        physics: Physics::default(),
+        physics: physics.of_the_same_kind(),
     };
-
-    aside.physics.world.gravity = physics.world.gravity;
-    aside.physics.world.integration_parameters = physics.world.integration_parameters;
+    let kept_apart = KeptApart::over_steps_of(seconds);
 
     let told: EntityHashMap<Place> = train
         .iter()
@@ -546,14 +580,14 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
         .iter()
         .map(|one| standing_as(world, one.entity, &told))
         .collect();
-    let Some(middle) = stand.first().map(|head| head.at) else {
+    let Some(middle) = stand.first().map(|head| physics.felt_at(head.at)) else {
         return Vec::new();
     };
 
     let reach = stand
         .iter()
         .zip(&bodies)
-        .map(|(stands, body)| stands.at.distance(middle) + reach_of(physics, body))
+        .map(|(stands, body)| physics.felt_at(stands.at).distance(middle) + reach_of(physics, body))
         .fold(0.0, f64::max)
         + METRES_BEYOND_WHERE_IT_MAY_GET
         + (speed + METRES_A_SECOND_IT_MAY_GAIN_IN_ONE * lasts) * lasts;
@@ -562,10 +596,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
     let entities: Vec<Entity> = train.iter().map(|one| one.entity).collect();
 
     aside.holds_what_stands_within(physics, reaches, &entities);
-    aside
-        .physics
-        .world
-        .detect_collisions(&KeptApart::default(), &());
+    aside.physics.world.detect_collisions(&kept_apart, &());
 
     let joined: Option<Vec<RigidBodyHandle>> = train
         .iter()
@@ -583,11 +614,25 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
 
     aside.are_tied_as_there(physics, &tied);
 
+    let mut lying: Vec<RigidBodyHandle> = train
+        .iter()
+        .zip(&joined)
+        .filter(|(one, _)| world.get::<Vehicle>(one.entity).is_none())
+        .map(|(_, body)| *body)
+        .collect();
+
     for one in beside.iter().filter(|one| !entities.contains(&one.entity)) {
         let stands = standing_as(world, one.entity, &told);
+        let is_afloat = world
+            .get::<Embodied>(one.entity)
+            .is_some_and(|embodied| physics.afloat.contains(&embodied.body));
 
-        if stands.at.distance(middle) < reach {
-            aside.is_joined_by(physics, (one.entity, stands, &one.moving));
+        if physics.felt_at(stands.at).distance(middle) < reach
+            && let Some(body) = aside.is_joined_by(physics, (one.entity, stands, &one.moving))
+            && !is_afloat
+            && world.get::<Vehicle>(one.entity).is_none()
+        {
+            lying.push(body);
         }
     }
 
@@ -627,10 +672,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
             one.goes_a_step(&mut aside, step, &flows, seconds);
         }
 
-        aside
-            .physics
-            .world
-            .step_with_events(&KeptApart::default(), &());
+        aside.goes_a_step(&kept_apart, &lying, seconds);
 
         for index in &from_the_top {
             let one = &driven[*index];
@@ -639,7 +681,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
             };
             let parent = standing_above_as(world, one.entity, &stand_now);
 
-            let place = place_of_body(&parent, one.scale, body);
+            let place = place_after_a_step(physics.plane, &parent, &now[*index].place, body);
 
             stand_now.insert(one.entity, place.clone());
             now[*index] = Underway {

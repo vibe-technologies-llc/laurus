@@ -23,7 +23,7 @@ use crate::{
     form::{pose, vector},
     layers::Layers,
     parts::Solid,
-    plane::{Plane, within_the_plane},
+    plane::{Plane, flat, within_the_plane},
     sounds::Sounds,
     thickets::{Line, Thickets},
     tiled::{
@@ -100,6 +100,20 @@ pub struct InSolids {
     pub solids: Vec<(Pose, ColliderHandle)>,
     pub scale: f32,
     pub waits_for_its_form: bool,
+}
+
+impl Moving {
+    #[must_use]
+    pub(crate) fn felt_in(self, plane: Option<Plane>) -> Self {
+        if plane.is_none() {
+            return self;
+        }
+
+        Self {
+            velocity: flat(self.velocity),
+            spin: self.spin * Vec3::Z,
+        }
+    }
 }
 
 impl Default for InSolids {
@@ -340,6 +354,17 @@ pub fn would_meet(world: &World, entity: Entity, toward: Vec3, farthest: f64) ->
 }
 
 impl Physics {
+    pub(crate) fn of_the_same_kind(&self) -> Self {
+        let mut physics = Self {
+            plane: self.plane,
+            ..Self::default()
+        };
+
+        physics.world.gravity = self.world.gravity;
+        physics.world.integration_parameters = self.world.integration_parameters;
+        physics
+    }
+
     pub(crate) fn pose_of(&self, standing: &Standing) -> Pose {
         Plane::pose_in(self.plane, standing)
     }

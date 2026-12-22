@@ -53,6 +53,13 @@ impl KeptApart {
         }
     }
 
+    pub fn over_steps_of(seconds: f64) -> Self {
+        Self {
+            seconds_of_a_step: seconds,
+            ..Self::default()
+        }
+    }
+
     fn pass(&self, one: Entity, other: Entity) -> bool {
         let is_slipping = self.slipping.contains(&one) || self.slipping.contains(&other);
 
