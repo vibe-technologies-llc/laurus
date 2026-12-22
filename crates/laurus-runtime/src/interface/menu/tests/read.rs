@@ -2,11 +2,15 @@ use std::collections::BTreeSet;
 
 use bevy_ecs::world::Mut;
 use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading};
+use laurus_input::Player;
 use laurus_interface::Interface;
 use laurus_platform::Key;
 
 use super::{SIZE, Seen, opened};
-use crate::settings::{FULL, Kind, Page, Setting, title_in};
+use crate::{
+    game::Bound,
+    settings::{FULL, KEEPS_TO_THE_KEYBOARD, Kind, Page, Setting, title_in},
+};
 
 fn is_a_button(part: &Read) -> bool {
     matches!(
@@ -51,6 +55,20 @@ fn every_setting_is_told_by_its_name_and_what_it_says_now() {
     let Some((_scratch, _gpu, mut seen)) = opened("told") else {
         return;
     };
+
+    seen.shows(Page::Controls);
+
+    let for_one = seen.reads();
+    let keeps = title_of(&seen, KEEPS_TO_THE_KEYBOARD);
+
+    assert!(for_one.parts.iter().all(|part| part.name != keeps));
+
+    seen.stage
+        .game
+        .world
+        .resource_mut::<Bound>()
+        .0
+        .ask_for_players(Player::LAST);
 
     for page in Page::ALL {
         seen.shows(page);

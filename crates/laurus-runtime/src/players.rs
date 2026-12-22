@@ -28,6 +28,24 @@ pub const VERBS: &[Verb] = &[
         },
     },
     Verb {
+        name: "first_keeps_to_the_keyboard",
+        takes: &[("keeps", Takes::Flag)],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Whether the first player keeps to the keyboard and the mouse, so that every pad, the only one too, is for who joins; what the person says in the settings stands over it.",
+        example: "asks_for_players(2);\nfirst_keeps_to_the_keyboard(true);",
+        does: |world, call| {
+            let keeps = call.flag(0)?;
+
+            world
+                .resource_mut::<Bound>()
+                .0
+                .first_keeps_to_the_keyboard(keeps);
+
+            Ok(Said::Nothing)
+        },
+    },
+    Verb {
         name: "players",
         takes: &[],
         gives: Gives::List(&Gives::Count),

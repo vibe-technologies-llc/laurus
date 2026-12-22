@@ -396,7 +396,8 @@ gone = true
   (`what_a_save_costs_the_frame_that_asks_for_it`). A region that is half here or half gone is settled first, on the frame.
 - **A save holds how many may play** (`players`), since `begins` is not called again, and nothing of who does: they are
   who sits there as it is loaded, or join anew. One without it is of a game for one
-  (`a_save_from_before_there_were_several_players_comes_back_to_one_and_none_to_more_than_may_be`).
+  (`a_save_from_before_there_were_several_players_comes_back_to_one_and_none_to_more_than_may_be`). That the game asked the
+  first to keep to the keyboard is held beside it.
 - **`saved` is told once the file is there** (`a_game_goes_on_while_it_is_saved_and_hears_of_it_once_the_file_is_there`), to
   whoever asked in the game that goes on: one loaded or started over since has other entities. Slots are written in the order they
   were asked for, and one asked for again while it waits is written once, as it was last asked for. Loading a slot or taking it away waits for it

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
-use laurus_input::Binding;
+use laurus_input::{Binding, Player};
 use laurus_interface::{Given, Inked, Interface, Language, Speech};
 use laurus_platform::{Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, Helped, MadeWhole, Renderer};
@@ -19,9 +19,9 @@ use crate::{
     rumble::felt_in,
     settings::{
         BACKED, CALM, CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE,
-        INVERT, INVERT_STICK, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST,
-        STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, VIEW_MOVES, WORDS, effort,
-        heard_through, helped_to_see, language, read_as_asked, times_larger,
+        INVERT, INVERT_STICK, KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE,
+        SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, VIEW_MOVES,
+        WORDS, effort, heard_through, helped_to_see, language, read_as_asked, times_larger,
     },
     speech::{
         SpokenIn,
@@ -98,6 +98,23 @@ impl Stage {
         let said = self.preferences.said(CROUCH).map(|stays| stays != 0.0);
 
         self.game.world.insert_resource(CrouchStays(said));
+    }
+
+    pub(crate) fn follow_who_keeps_to_the_keyboard(&mut self) {
+        let said = self
+            .preferences
+            .said(KEEPS_TO_THE_KEYBOARD)
+            .map(|keeps| keeps != 0.0);
+
+        self.game
+            .world
+            .resource_mut::<Bound>()
+            .0
+            .a_person_keeps_the_first_to_the_keyboard(said);
+    }
+
+    pub fn is_for_several(&self) -> bool {
+        self.game.world.resource::<Bound>().0.most_players() > Player::FIRST
     }
 
     pub(crate) fn follow_how_much_the_view_moves(&mut self) {
@@ -349,6 +366,13 @@ impl Stage {
 
         if setting == STICK_REST {
             return self.game.world.resource::<Bound>().0.dead_zone();
+        }
+
+        if setting == KEEPS_TO_THE_KEYBOARD {
+            let controls = &self.game.world.resource::<Bound>().0;
+            let asked = f32::from(u8::from(controls.is_first_asked_to_keep_to_the_keyboard()));
+
+            return self.preferences.said(setting).unwrap_or(asked);
         }
 
         if setting == CROUCH {

@@ -58,6 +58,7 @@ pub struct Controls {
     pub(crate) pointer: Option<[f32; 2]>,
     leaning: BTreeMap<&'static str, [f32; 2]>,
     entered: Vec<&'static str>,
+    heard_only_by: BTreeMap<&'static str, BTreeSet<Player>>,
     everyone: Ears,
     apart: BTreeMap<Player, Ears>,
     far: BTreeMap<Player, Far>,
@@ -429,18 +430,70 @@ impl Controls {
         self.entered.contains(&context)
     }
 
+    fn is_heard_by(&self, context: &str, player: Player) -> bool {
+        self.is_in(context)
+            && self
+                .heard_only_by
+                .get(context)
+                .is_none_or(|players| players.contains(&player))
+    }
+
     fn all_ears(&mut self) -> impl Iterator<Item = &mut Ears> {
         iter::once(&mut self.everyone).chain(self.apart.values_mut())
     }
 
     pub fn enter(&mut self, context: &'static str) {
+        self.is_heard_from_now_on(context, None);
+    }
+
+    pub fn enter_for(&mut self, context: &'static str, players: &BTreeSet<Player>) {
+        if players.is_empty() {
+            self.leave(context);
+        } else {
+            self.is_heard_from_now_on(context, Some(players));
+        }
+    }
+
+    fn is_heard_from_now_on(&mut self, context: &'static str, only_by: Option<&BTreeSet<Player>>) {
+        if self.is_in(context) && self.heard_only_by.get(context) == only_by {
+            return;
+        }
+
+        let heard_before: BTreeSet<Player> = Player::all()
+            .filter(|player| self.is_heard_by(context, *player))
+            .collect();
+        let used_there = self.used_in(context);
+
         if !self.is_in(context) {
             self.entered.push(context);
+        }
 
-            for ears in self.all_ears() {
+        match only_by {
+            Some(players) => self.heard_only_by.insert(context, players.clone()),
+            None => self.heard_only_by.remove(context),
+        };
+
+        let of_everyone = iter::once((Player::FIRST, &mut self.everyone));
+        let of_each = self.apart.iter_mut().map(|(player, ears)| (*player, ears));
+
+        for (player, ears) in of_everyone.chain(of_each) {
+            let heard = heard_before.contains(&player);
+            let hears = only_by.is_none_or(|players| players.contains(&player));
+
+            if hears && !heard {
                 ears.enter(context);
+            } else if heard && !hears {
+                ears.leave(context, &self.entered, &used_there);
             }
         }
+    }
+
+    fn used_in(&self, context: &str) -> BTreeSet<Source> {
+        self.context(context)
+            .into_iter()
+            .flat_map(Context::sources)
+            .flat_map(|source| source.parts().chain([source]))
+            .collect()
     }
 
     pub fn enter_above_all(&mut self, context: &'static str) {
@@ -457,14 +510,10 @@ impl Controls {
             return;
         }
 
-        let used_there: BTreeSet<Source> = self
-            .context(context)
-            .into_iter()
-            .flat_map(Context::sources)
-            .flat_map(|source| source.parts().chain([source]))
-            .collect();
+        let used_there = self.used_in(context);
 
         self.entered.retain(|entered| *entered != context);
+        self.heard_only_by.remove(context);
 
         let entered = self.entered.clone();
 
@@ -614,6 +663,20 @@ impl Controls {
         self.follow_who_plays();
     }
 
+    pub fn first_keeps_to_the_keyboard(&mut self, asked: bool) {
+        self.players.first_is_asked_to_keep_to_the_keyboard(asked);
+        self.follow_who_plays();
+    }
+
+    pub fn a_person_keeps_the_first_to_the_keyboard(&mut self, said: Option<bool>) {
+        self.players.first_is_said_to_keep_to_the_keyboard(said);
+        self.follow_who_plays();
+    }
+
+    pub const fn is_first_asked_to_keep_to_the_keyboard(&self) -> bool {
+        self.players.is_first_asked_to_keep_to_the_keyboard()
+    }
+
     pub const fn most_players(&self) -> Player {
         self.players.most()
     }
@@ -664,13 +727,17 @@ impl Controls {
         }
     }
 
-    fn taken(&self, ears: &Ears, heard: &Heard) -> (Input, PressedOnce) {
+    fn taken(&self, player: Player, ears: &Ears, heard: &Heard) -> (Input, PressedOnce) {
         let mut pressed_once = heard.pressed_once.clone();
         let mut taken = BTreeSet::new();
         let mut push_is_taken = false;
         let mut input = Input::default();
 
         for entered in self.entered.iter().rev() {
+            if !self.is_heard_by(entered, player) {
+                continue;
+            }
+
             let Some(context) = self.contexts.get(entered) else {
                 continue;
             };
@@ -742,9 +809,9 @@ impl Controls {
         let mut everyone = mem::take(&mut self.everyone);
         let mut apart = mem::take(&mut self.apart);
 
-        let asked_by = |ears: &mut Ears| {
+        let asked_by = |player: Player, ears: &mut Ears| {
             let heard = mem::take(which(ears));
-            let (input, pressed_once) = self.taken(ears, &heard);
+            let (input, pressed_once) = self.taken(player, ears, &heard);
             let heard = which(ears);
 
             heard.before = input.clone();
@@ -753,12 +820,12 @@ impl Controls {
             input
         };
 
-        let together = asked_by(&mut everyone);
+        let together = asked_by(Player::FIRST, &mut everyone);
         let mut each: BTreeMap<Player, Apart> = apart
             .iter_mut()
             .map(|(player, ears)| {
                 let apart = Apart {
-                    asks: asked_by(ears),
+                    asks: asked_by(*player, ears),
                     stay: self.players.stay_of(*player),
                     has_lost_a_pad: self.players.has_lost_a_pad(*player),
                 };

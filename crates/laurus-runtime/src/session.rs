@@ -289,6 +289,7 @@ impl Playing {
         self.stage.follow_the_mouse();
         self.stage.follow_the_stick();
         self.stage.follow_how_one_crouches();
+        self.stage.follow_who_keeps_to_the_keyboard();
         self.stage.follow_how_much_the_view_moves();
         self.stage.follow_how_the_interface_is_read();
 

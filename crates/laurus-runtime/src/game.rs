@@ -45,6 +45,7 @@ use crate::{
     brought::{self, what_is_let_go_goes},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
+    companions::{Companions, others_take_who_is_theirs, whoever_is_someone_may_play},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
         self, Act, AtTheScreen, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Prompt, Rollings, Shot,
@@ -240,6 +241,7 @@ impl Default for Game {
 
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
+        world.init_resource::<Companions>();
         world.init_resource::<ViewsBehind>();
         world.init_resource::<Trailing>();
         world.init_resource::<Revealed>();
@@ -458,6 +460,7 @@ impl Default for Game {
         );
         fixed.add_systems(
             (
+                others_take_who_is_theirs,
                 cutscenes_go_on,
                 people_get_in_and_out,
                 who_joined_rides,
@@ -674,6 +677,7 @@ impl Game {
 
     pub(crate) fn comes_to_life(&mut self) {
         who_is_played_takes_the_seat(&mut self.world);
+        whoever_is_someone_may_play(&mut self.world);
         self.world.resource_mut::<Record>().begins();
         self.once.run(&mut self.world);
     }

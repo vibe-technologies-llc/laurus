@@ -181,14 +181,26 @@ paths:
   (`the_press_that_joins_is_not_heard_until_it_is_let_go_and_made_again`); one that takes up a place is heard.
 - **A pad unplugged keeps its player's place and lets go of everything it held**, and its player has it again as it comes back, without a press
   (`a_pad_unplugged_lets_go_and_its_player_stays_until_it_is_back`). `send_away` lets a player go; the first only loses their pad.
+- **The first may keep to the keyboard, and then the only pad is another's** (`first_keeps_to_the_keyboard`): they are given no pad, let go
+  of the one they have, and the first button pressed joins as the second player
+  (`the_first_keeps_the_keyboard_while_the_only_pad_leads_the_second`). A script asks for it, a save keeps that it did, and what the
+  person says on the Controls page stands over it (`a_person_keeps_the_first_to_the_keyboard`), as they know how many pads lie there. The
+  row is there only in a game several may play.
 - **An `Input` is of everybody, and `of` a player is theirs alone.** What names no player is what it was before there were any: all
   pads and the keyboard as one. So a menu, the interface and an old script are answered by any pad
   (`the_sample_menu_is_answered_by_the_pad_of_any_player_and_by_one_that_is_nobodys`), and who plays is in the tape with what they asked.
-- **Bindings and contexts are one set for everyone.** A context takes its sources from every player, so while the first walks on foot
-  another's stick is read as `walk`. Each has `Ears` of their own: what is held, and what one is deaf to as a context comes.
-- **The walk, the flight and the `person` are led by the first player** (`a_person_is_led_by_the_first_player_and_by_nobody_elses_pad`).
-  A person another player walks as (`person.player`) is walked by who joined under that number alone
-  (`a_person_another_player_walks_as_is_never_who_plays_alone`).
+- **Bindings are one set for everyone, and so is a context unless it is entered for some** (`enter_for`): one flies or drives while
+  another is on foot, each with the sources of what they are in and deaf to the rest
+  (`a_context_heard_by_one_player_is_heard_by_no_other`). What names no player hears what the first does. Who plays nobody
+  hears what the first is in, so while they walk on foot another's stick is read as `walk`. Each has `Ears` of their own: what is held, and what one is deaf to as a context comes.
+- **A `person` says whose it is** (`person.player`), and is led by that player alone, with a pad here or from afar
+  (`a_person_is_led_by_the_first_player_and_by_nobody_elses_pad`, `a_person_another_player_walks_as_is_never_who_plays_alone`).
+  `Companions` is who plays someone at this screen beside the first, worked out before each step: they walk, leap, crouch, get in, drive
+  and rise as the first does, and their stick turns the eyes below their person, or the walk goes as the picture looks where there are none
+  (`someone_without_eyes_of_their_own_walks_as_the_picture_looks`). There is one picture, the first's; the flight is theirs alone.
+  - A scene with someone for a second player lets two play by itself, and a script that asks for fewer or more has the last word
+    (`a_scene_with_someone_for_a_second_player_lets_two_play_and_a_script_has_the_last_word`).
+  - Who leaves lets their person stand where they were (`who_leaves_lets_their_person_stand_where_they_were`).
 - **One who joined over the network is a player too** (`net.md`, *Who joined plays*): `seat_one_from_afar` gives them the
   lowest free number, no pad ever takes it and they never take a pad's, and what they hold is told to `Controls`
   (`hear_from_afar`), heard under their number alone and never as everybody's

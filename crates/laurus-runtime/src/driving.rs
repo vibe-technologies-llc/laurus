@@ -18,11 +18,11 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use crate::{
     behind::VIEW_BEHIND,
+    companions::{Companions, who_is_played_here},
     game::{Asked, Seat},
     net::{input::Gets, leading::Led},
     person::Person,
     rumble::Rumbling,
-    verbs::player,
     walk::{SWIVEL, swivels},
 };
 
@@ -316,12 +316,18 @@ pub fn stands_up(world: &mut World, person: Entity) -> bool {
 }
 
 pub fn people_get_in_and_out(world: &mut World) {
-    let asked = world.resource::<Asked>().0.of(Player::FIRST);
+    for (player, person) in who_is_played_here(world) {
+        gets_in_or_out_as_asked(world, player, person);
+    }
+}
+
+fn gets_in_or_out_as_asked(world: &mut World, player: Player, person: Entity) {
+    let asked = world.resource::<Asked>().0.of(player);
     let [wants_in, wants_out] = [GETS_IN, GETS_OUT].map(|action| asked.pressed(action));
 
-    let Some(person) = player(world).filter(|_| wants_in || wants_out) else {
+    if !wants_in && !wants_out {
         return;
-    };
+    }
 
     let gets = if seat_of(world, person).is_some() {
         (wants_out && stands_up(world, person)).then_some(Gets::Out)
@@ -364,6 +370,16 @@ pub(crate) fn driven_by_who_is_played(
     let person = above
         .iter_ancestors(eyes)
         .find(|above| people.contains(*above))?;
+
+    driven_by(person, above, seats, vehicles)
+}
+
+fn driven_by(
+    person: Entity,
+    above: &Query<'_, '_, &ChildOf>,
+    seats: &Query<'_, '_, &Seating>,
+    vehicles: &Vehicles<'_, '_>,
+) -> Option<Entity> {
     let seated = above
         .get(person)
         .ok()
@@ -376,32 +392,52 @@ pub(crate) fn driven_by_who_is_played(
 }
 
 pub fn the_driver_drives(
-    (asked, seat): (Res<'_, Asked>, Res<'_, Seat>),
+    (asked, seat, companions): (Res<'_, Asked>, Res<'_, Seat>, Res<'_, Companions>),
     above: Query<'_, '_, &ChildOf>,
     (people, seats, vehicles): (People<'_, '_>, Query<'_, '_, &Seating>, Vehicles<'_, '_>),
     mut cars: Query<'_, '_, (Option<&Vehicle>, &mut Driving), IsDriven>,
 ) {
-    let Some((vehicle, mut driving)) =
-        driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)
-            .and_then(|car| cars.get_mut(car).ok())
-    else {
-        return;
-    };
+    let by_the_first = driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)
+        .map(|car| (Player::FIRST, car));
+    let by_others = companions.people().filter_map(|(player, person)| {
+        Some((player, driven_by(person, &above, &seats, &vehicles)?))
+    });
 
-    driving.is_handled(&hands_of(asked.0.of(Player::FIRST)), vehicle);
+    for (player, car) in by_the_first.into_iter().chain(by_others) {
+        if let Ok((vehicle, mut driving)) = cars.get_mut(car) {
+            driving.is_handled(&hands_of(asked.0.of(player)), vehicle);
+        }
+    }
 }
 
 pub fn the_driver_feels_the_road(
-    seat: Res<'_, Seat>,
+    (seat, companions): (Res<'_, Seat>, Res<'_, Companions>),
     above: Query<'_, '_, &ChildOf>,
     (people, seats, vehicles): (People<'_, '_>, Query<'_, '_, &Seating>, Vehicles<'_, '_>),
-    wheels: Query<'_, '_, (Entity, &Rolling), With<Wheel>>,
+    wheels: Wheels<'_, '_>,
     mut rumbling: ResMut<'_, Rumbling>,
 ) {
-    let Some(car) = driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles) else {
-        return;
-    };
+    let by_the_first = driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)
+        .map(|car| (Player::FIRST, car));
+    let by_others = companions.people().filter_map(|(player, person)| {
+        Some((player, driven_by(person, &above, &seats, &vehicles)?))
+    });
 
+    for (player, car) in by_the_first.into_iter().chain(by_others) {
+        if let Some(rumble) = felt_of_the_road(car, &above, &vehicles, &wheels) {
+            rumbling.is_felt_by(player, rumble);
+        }
+    }
+}
+
+type Wheels<'w, 's> = Query<'w, 's, (Entity, &'static Rolling), With<Wheel>>;
+
+fn felt_of_the_road(
+    car: Entity,
+    above: &Query<'_, '_, &ChildOf>,
+    vehicles: &Vehicles<'_, '_>,
+    wheels: &Wheels<'_, '_>,
+) -> Option<Rumble> {
     let slip = wheels
         .iter()
         .filter(|(wheel, rolling)| {
@@ -415,16 +451,11 @@ pub fn the_driver_feels_the_road(
         .fold(0.0, f64::max);
     let share = ((slip - SLIP_FELT_FROM) / (SLIP_FELT_WHOLLY_AT - SLIP_FELT_FROM)).clamp(0.0, 1.0);
 
-    if share > 0.0 {
-        rumbling.is_felt_by(
-            Player::FIRST,
-            Rumble {
-                low: STRONGEST_RUMBLE_OF_A_SLIDE * share as f32,
-                high: 0.5 * STRONGEST_RUMBLE_OF_A_SLIDE * share as f32,
-                lasts: RUMBLE_OF_A_SLIDE_LASTS,
-            },
-        );
-    }
+    (share > 0.0).then_some(Rumble {
+        low: STRONGEST_RUMBLE_OF_A_SLIDE * share as f32,
+        high: 0.5 * STRONGEST_RUMBLE_OF_A_SLIDE * share as f32,
+        lasts: RUMBLE_OF_A_SLIDE_LASTS,
+    })
 }
 
 type Turning<'a> = (

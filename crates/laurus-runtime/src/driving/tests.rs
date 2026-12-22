@@ -3,7 +3,7 @@ use std::{path::Path, time::Duration};
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use laurus_input::{Input, Now};
 use laurus_physics::{Driving, Rolling, Walking};
-use laurus_platform::{Event, Key, Press};
+use laurus_platform::{Event, Key, PadButton, PadId, Press, Side};
 use laurus_scene::{Clock, Id, Known, Place, Scene, Standing};
 use laurus_script::{Faults, Scripts};
 
@@ -298,6 +298,65 @@ fn a_person_gets_in_drives_away_and_gets_out_beside_the_car_left_with_its_handbr
         (1.0..2.5).contains(&(stood[0] - car[0]).hypot(stood[2] - car[2])),
         "{stood:?} {car:?}"
     );
+}
+
+const A_FRIEND_BESIDE_IT: &str = r#"
+[entities.first]
+place.at = [30.0, 0.02, 0.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "first"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+
+[entities.friend]
+place.at = [-2.0, 0.02, 0.0]
+walker = {}
+person.player = 2
+"#;
+
+#[test]
+fn a_second_player_gets_in_with_the_only_pad_and_drives_while_the_first_walks() {
+    let mut game = begun(A_FRIEND_BESIDE_IT);
+    let pad = PadId(1);
+
+    let friend = entity(&game, "friend");
+    let seat = entity(&game, "seat");
+
+    let hears = |game: &mut Game, event: &Event| {
+        game.world.resource_mut::<Bound>().0.hear(event);
+        game.advance(A_SIXTIETH);
+    };
+    let taps = |game: &mut Game, button: PadButton| {
+        for press in [Press::Pressed, Press::Released] {
+            hears(game, &Event::PadButton { pad, button, press });
+        }
+    };
+
+    game.world
+        .resource_mut::<Bound>()
+        .0
+        .first_keeps_to_the_keyboard(true);
+    taps(&mut game, PadButton::Back);
+    taps(&mut game, PadButton::West);
+
+    assert_eq!(seat_of(&game.world, friend), Some(seat));
+
+    press(&mut game, Key::KeyW, Press::Pressed);
+    hears(
+        &mut game,
+        &Event::PadTrigger {
+            pad,
+            side: Side::Right,
+            to: 1.0,
+        },
+    );
+    played(&mut game, 240);
+
+    assert!(place(&game, "car").at[2] < -8.0);
+    assert!(place(&game, "first").at[2] < -5.0);
 }
 
 #[test]

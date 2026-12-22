@@ -10,7 +10,6 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{Affine3A, DVec3, Vec3};
-use laurus_input::Player;
 use laurus_physics::{
     Blow, Doing, Laid, Limbs, Limp, Walker, Walking, ground_under, struck, who_walks,
 };
@@ -25,13 +24,13 @@ use self::{
 use crate::{
     breaking::{is_struck as is_struck_to_break, may_break},
     cloths::{Limb, wind_of},
+    companions::who_is_played_here,
     game::Asked,
     motion::{
         HIGHEST_RANK, Motion, Over, Posture, shown_now, stands_now, turned_about_the_upright,
     },
     net::Net,
     person::LEAP,
-    verbs::player,
 };
 
 const BY_NAME: &str = "by-name";
@@ -603,13 +602,14 @@ fn figure_of(world: &World, person: Entity) -> Option<Entity> {
 }
 
 pub fn who_is_played_rises(world: &mut World) {
-    let is_asked = world.resource::<Asked>().0.of(Player::FIRST).pressed(LEAP);
+    if is_told_from_elsewhere(world) {
+        return;
+    }
 
-    if is_asked
-        && !is_told_from_elsewhere(world)
-        && let Some(person) = player(world)
-    {
-        a_person_rises(world, person);
+    for (player, person) in who_is_played_here(world) {
+        if world.resource::<Asked>().0.of(player).pressed(LEAP) {
+            a_person_rises(world, person);
+        }
     }
 }
 

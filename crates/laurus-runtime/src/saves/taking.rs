@@ -18,10 +18,10 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR, HANDBRAKE,
-    HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
-    MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS,
-    STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride,
-    names_what_has_none, three,
+    HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER,
+    LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM,
+    SCENE, SCRIPTS, SECONDS, STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING,
+    WATCHES, midstride, names_what_has_none, three,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -359,6 +359,11 @@ fn besides(world: &World, scene: &str) -> Table {
     let seat = world.resource::<Seat>();
     let watches = seat.watches.and_then(|eyes| world.get::<Id>(eyes));
     let most = world.resource::<Bound>().0.most_players();
+    let keeps = world
+        .resource::<Bound>()
+        .0
+        .is_first_asked_to_keep_to_the_keyboard()
+        .then(|| (KEEPS_TO_THE_KEYBOARD, true.into()));
     let several = (most > Player::FIRST).then(|| (PLAYERS, most.number().into()));
 
     [
@@ -375,6 +380,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .chain(watches.map(|eyes| (WATCHES, eyes.as_str().into())))
     .chain(from_where_one_looks(world).map(|from| (LOOKS_FROM, three(from))))
     .chain(several)
+    .chain(keeps)
     .map(|(key, value)| (key.to_owned(), value))
     .collect()
 }

@@ -92,6 +92,7 @@ const ABOUT_TO_BREAK: &str = "about_to_break";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
+const KEEPS_TO_THE_KEYBOARD: &str = "first_keeps_to_the_keyboard";
 const REGIONS: &str = "regions";
 const LOOKS_FROM: &str = "looks_from";
 const HOLDS: &str = "holds";
@@ -711,6 +712,8 @@ impl Saved {
         {
             controls.ask_for_players(most);
         }
+
+        controls.first_keeps_to_the_keyboard(self.flag(KEEPS_TO_THE_KEYBOARD));
     }
 }
 
@@ -794,5 +797,35 @@ mod tests {
         .map(comes_back_with);
 
         assert_eq!(most, [1, 4, 1, 1, 1]);
+    }
+
+    #[test]
+    fn a_save_from_before_the_first_could_keep_to_the_keyboard_comes_back_to_one_who_does_not() {
+        let keeps_after = |said: &str| {
+            let text = format!(
+                "laurus = \"save\"\nversion = 1\nscene = \"a.toml\"\nplayers = 2\n{said}\n\n[changes]\n"
+            );
+            let mut world = World::new();
+
+            world.init_resource::<Bound>();
+
+            Saved::understood(&text, &Registry::default())
+                .expect("a save")
+                .asks_again(&mut world);
+
+            world
+                .resource::<Bound>()
+                .0
+                .is_first_asked_to_keep_to_the_keyboard()
+        };
+
+        let kept = [
+            "",
+            "first_keeps_to_the_keyboard = true",
+            "first_keeps_to_the_keyboard = 3",
+        ]
+        .map(keeps_after);
+
+        assert_eq!(kept, [false, true, false]);
     }
 }

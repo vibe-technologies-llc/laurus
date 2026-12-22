@@ -366,6 +366,131 @@ fn players_stay_seated_from_game_to_game_whenever_the_next_one_asks_for_them() {
 }
 
 #[test]
+fn the_first_keeps_to_the_keyboard_while_the_only_pad_leads_the_second() {
+    let mut controls = for_players(2);
+    let two = player(2);
+
+    controls.first_keeps_to_the_keyboard(true);
+    presses(&mut controls, A);
+
+    let joins = controls.since_the_last_frame();
+
+    lets_go(&mut controls, A);
+    controls.since_the_last_frame();
+    presses(&mut controls, A);
+    leans(&mut controls, A, 1.0);
+
+    let led = controls.since_the_last_frame();
+
+    controls.hear(&Event::Key {
+        key: Key::Space,
+        press: Press::Pressed,
+    });
+
+    let typed = controls.since_the_last_frame();
+
+    assert_eq!(joins.players(), [FIRST, two]);
+    assert!(!joins.of(FIRST).pressed("hop"));
+    assert!(led.of(two).pressed("hop") && !led.of(FIRST).held("hop"));
+    assert_eq!([goes(led.of(FIRST)), goes(led.of(two))], [0.0, 1.0]);
+    assert!(typed.of(FIRST).pressed("hop") && !typed.of(two).pressed("hop"));
+}
+
+#[test]
+fn a_pad_the_first_had_is_let_go_and_joins_once_they_keep_to_the_keyboard() {
+    let mut controls = played_with(&[A]);
+    let two = player(2);
+
+    leans(&mut controls, A, 1.0);
+
+    let had = controls.since_the_last_frame();
+
+    controls.first_keeps_to_the_keyboard(true);
+
+    let let_go = controls.since_the_last_frame();
+
+    taps(&mut controls, A);
+
+    let joined = controls.since_the_last_frame();
+
+    controls.send_away(two);
+    controls.first_keeps_to_the_keyboard(false);
+    taps(&mut controls, A);
+
+    let has_it_again = controls.since_the_last_frame();
+
+    assert_eq!(goes(had.of(FIRST)), 1.0);
+    assert_eq!(goes(let_go.of(FIRST)), 0.0);
+    assert!(!let_go.has_lost_a_pad(FIRST));
+    assert_eq!(joined.players(), [FIRST, two]);
+    assert_eq!(has_it_again.players(), [FIRST]);
+    assert_eq!(goes(has_it_again.of(FIRST)), 1.0);
+}
+
+#[test]
+fn what_a_person_says_of_the_keyboard_stands_over_what_the_game_asks() {
+    let joins = |asked: bool, said: Option<bool>| {
+        let mut controls = bound();
+
+        presses(&mut controls, A);
+        lets_go(&mut controls, A);
+        controls.first_keeps_to_the_keyboard(asked);
+        controls.a_person_keeps_the_first_to_the_keyboard(said);
+        controls.ask_for_players(player(2));
+        taps(&mut controls, A);
+
+        controls.since_the_last_frame().players().len() == 2
+    };
+
+    assert!(joins(true, None) && !joins(false, None));
+    assert!(joins(false, Some(true)) && !joins(true, Some(false)));
+}
+
+#[test]
+fn the_next_game_has_its_own_word_on_who_keeps_to_the_keyboard() {
+    let before = played_with(&[A]);
+    let mut next = bound();
+
+    next.first_keeps_to_the_keyboard(true);
+    next.keep_the_players_of(&before);
+    next.ask_for_players(player(2));
+    taps(&mut next, A);
+
+    assert_eq!(next.since_the_last_frame().players(), [FIRST, player(2)]);
+}
+
+#[test]
+fn a_context_heard_by_one_player_is_heard_by_no_other() {
+    let mut controls = played_with(&[A, B]);
+    let two = player(2);
+
+    controls.leave("driving");
+    controls.enter_for("driving", &[two].into());
+    controls.enter_for("menu", &[FIRST].into());
+    presses(&mut controls, A);
+    presses(&mut controls, B);
+
+    let apart = controls.since_the_last_frame();
+
+    controls.enter_for("driving", &[FIRST, two].into());
+
+    let widened = controls.since_the_last_frame();
+
+    controls.enter_for("driving", &[FIRST].into());
+
+    let narrowed = controls.since_the_last_frame();
+
+    controls.enter_for("driving", &[].into());
+
+    assert!(apart.of(two).pressed("hop") && !apart.of(two).held("choose"));
+    assert!(apart.of(FIRST).pressed("choose") && !apart.of(FIRST).held("hop"));
+    assert!(apart.pressed("choose") && !apart.held("hop"));
+    assert!(widened.of(two).held("hop") && !widened.of(FIRST).held("hop"));
+    assert!(narrowed.of(two).released("hop") && !narrowed.of(two).held("hop"));
+    assert!(!controls.is_in("driving"));
+}
+
+#[test]
 fn what_a_menu_takes_it_takes_from_everyone_and_nobody_hops_as_it_closes() {
     let mut controls = played_with(&[A, B]);
     let two = player(2);

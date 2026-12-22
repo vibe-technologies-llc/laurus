@@ -250,6 +250,11 @@ pub const CROUCH: Setting = Setting {
     kind: Kind::Choice(&["Hold", "Press once"]),
     default: 0.0,
 };
+pub const KEEPS_TO_THE_KEYBOARD: Setting = Setting::toggle(
+    "first_keeps_to_the_keyboard",
+    "Player 1 keeps to the keyboard",
+    false,
+);
 pub const VIEW_MOVES: Setting = Setting::volume("view_moves", "View movement");
 
 impl Page {
@@ -290,6 +295,7 @@ impl Page {
                 STICK_REST,
                 RUMBLE,
                 CROUCH,
+                KEEPS_TO_THE_KEYBOARD,
             ],
             Self::Accessibility => vec![
                 WORDS,

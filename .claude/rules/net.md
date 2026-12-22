@@ -261,8 +261,9 @@ Who joined would see their own steps a round trip late. So their own machine tak
 wheels the host takes them by, and is put right where the host has it otherwise (`leading.rs`, `riding.rs`, `righting.rs`).
 
 - **`person.player` says which player walks as someone**, 1 unless said. Who joined under a number sits in the eyes
-  of the person who has it, and no script need say so; the host asks for as many players as its persons name. Nobody
-  else at the host's screen walks as them.
+  of the person who has it, and no script need say so; the host asks for as many players as its persons name. Whoever
+  has the number walks as them alone: a player at the host's screen who took it with a pad keeps it, and who joins
+  after that is given the next one free.
 - **Both ends move them by the same steps**: the host moves the person of one who joined once for each step it takes from
   them and not by its own clock (`walks_alone`), so after step n both have done the same, whatever was late between.
 - **The host says where they stand after which step** (`Stood`), exactly, on the `Sequenced` channel. Who joined looks up

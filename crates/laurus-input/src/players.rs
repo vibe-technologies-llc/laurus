@@ -26,9 +26,16 @@ pub enum Taken {
     ByWhoJoins(Player),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ToTheKeyboard {
+    asked: bool,
+    said: Option<bool>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Players {
     most: Player,
+    first_keeps: ToTheKeyboard,
     places: BTreeMap<Player, Place>,
     stays: u64,
     pressed_last: Option<PadId>,
@@ -48,8 +55,18 @@ impl Player {
         self.0.get()
     }
 
+    pub fn all() -> impl Iterator<Item = Self> {
+        Self::up_to(Self::LAST)
+    }
+
     fn up_to(last: Self) -> impl Iterator<Item = Self> {
         (1..=last.number()).filter_map(Self::numbered)
+    }
+}
+
+impl ToTheKeyboard {
+    fn holds(self) -> bool {
+        self.said.unwrap_or(self.asked)
     }
 }
 
@@ -74,6 +91,7 @@ impl Default for Players {
     fn default() -> Self {
         Self {
             most: Player::FIRST,
+            first_keeps: ToTheKeyboard::default(),
             places: [(Player::FIRST, Place::default())].into(),
             stays: 0,
             pressed_last: None,
@@ -137,12 +155,39 @@ impl Players {
         self.places.retain(|player, _| *player <= most);
 
         if !were_several
+            && !self.first_keeps.holds()
             && self.pad_of(Player::FIRST).is_none()
             && let Some(pad) = self.pressed_last
             && self.whose(pad).is_none()
         {
             self.gives(Player::FIRST, pad);
         }
+    }
+
+    pub const fn is_first_asked_to_keep_to_the_keyboard(&self) -> bool {
+        self.first_keeps.asked
+    }
+
+    pub fn first_is_asked_to_keep_to_the_keyboard(&mut self, asked: bool) {
+        self.first_keeps.asked = asked;
+        self.first_lets_go_of_what_is_for_others();
+    }
+
+    pub fn first_is_said_to_keep_to_the_keyboard(&mut self, said: Option<bool>) {
+        self.first_keeps.said = said;
+        self.first_lets_go_of_what_is_for_others();
+    }
+
+    fn first_lets_go_of_what_is_for_others(&mut self) {
+        if self.first_keeps.holds()
+            && let Some(place) = self.places.get_mut(&Player::FIRST)
+        {
+            place.holds = Holds::Nothing;
+        }
+    }
+
+    fn may_have_a_pad(&self, player: Player) -> bool {
+        player != Player::FIRST || !self.first_keeps.holds()
     }
 
     fn gives(&mut self, player: Player, pad: PadId) {
@@ -177,7 +222,7 @@ impl Players {
         let lacks_one = self
             .places
             .iter()
-            .find(|(_, place)| place.holds.lacks_a_pad())
+            .find(|(player, place)| place.holds.lacks_a_pad() && self.may_have_a_pad(**player))
             .map(|(player, _)| *player);
 
         if let Some(player) = lacks_one {
@@ -234,13 +279,17 @@ impl Players {
     }
 
     pub fn stay_seated_as_in(&mut self, before: &Self) {
-        let most = self.most;
+        let Self {
+            most, first_keeps, ..
+        } = *self;
 
         *self = Self {
             most: Player::FIRST,
+            first_keeps,
             ..before.clone()
         };
         self.are_at_most(most);
+        self.first_lets_go_of_what_is_for_others();
     }
 
     pub fn have_these_pads(&mut self, there: &[PadId]) {

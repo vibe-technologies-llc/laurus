@@ -22,7 +22,8 @@ use crate::{
     person::ON_FOOT,
     screen::WINDOW as OF_THE_WINDOW,
     settings::{
-        CROUCH, Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, opens, title_in,
+        CROUCH, Change, KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER,
+        WORDS, opens, title_in,
     },
     speech::engine::{EngineWords, said_by_the_name},
     stage::Stage,
@@ -945,6 +946,10 @@ impl Menu {
         }
 
         for setting in self.page.settings() {
+            if setting == KEEPS_TO_THE_KEYBOARD && !stage.is_for_several() {
+                continue;
+            }
+
             if let Some(reason) = stage.unavailable(setting) {
                 layout.cannot_be_changed(
                     self.list,

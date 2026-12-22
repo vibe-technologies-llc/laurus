@@ -71,6 +71,7 @@ invert_stick_y = "Invert stick Y"
 stick_dead_zone = "Stick dead zone"
 rumble = "Pad rumble"
 crouch = "Crouch"
+first_keeps_to_the_keyboard = "Player 1 keeps to the keyboard"
 view_moves = "View movement"
 
 [engine.choice.quality]

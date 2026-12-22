@@ -267,6 +267,8 @@ it, so a key the walk uses is not heard by a script meanwhile.
   verbs are who is at this screen alone (`net.md`, *Who joined plays*).
 - What a script writes into a part on the machine of one who joined goes back to what the host has unless the host's own
   script writes the same, but for the interface, which is each screen's own (`net.md`, *A world played by several*).
+- `first_keeps_to_the_keyboard(true)` leaves every pad, the only one too, to who joins.
+- A `person` whose `player` is another's is led by them with no script; `leads` is for what is no person.
 - `send_away(player)` lets one go. That and `asks_for_players` show in `players()` from the next frame on.
 - A plugin calls `ask_for_players` and `send_away` of `Bound`'s controls and reads `asked.0.of(player)`
   (`a_plugin_asks_for_several_and_reads_each_of_them`).

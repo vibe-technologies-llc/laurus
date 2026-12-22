@@ -14,6 +14,7 @@ use super::{
     CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE, WORDS,
 };
 use crate::{
+    companions::last_who_is_someone,
     cutscenes::{Rollings, what_rolls},
     game::{Bound, STEP},
     net::{
@@ -29,7 +30,6 @@ use crate::{
         telling::{ToTell, ToldTo},
         tides::{self, tide_of},
     },
-    person::Person,
     record::Contents,
     regions::{AlsoLooked, where_it_truly_is},
 };
@@ -88,16 +88,6 @@ pub(super) struct Peer {
 fn presses_anew(before: &Holds, now: &Holds) -> bool {
     now.iter()
         .any(|(action, from)| before.get(action).map_or(0, |before| before.presses) != from.presses)
-}
-
-fn most_who_play_someone(world: &mut World) -> Player {
-    let mut people = world.query::<&Person>();
-
-    people
-        .iter(world)
-        .filter_map(|person| Player::numbered(u8::try_from(person.player).ok()?))
-        .max()
-        .unwrap_or(Player::FIRST)
 }
 
 fn said_who_plays(peer: PeerId, plays: Option<Player>) {
@@ -330,7 +320,7 @@ impl Net {
     }
 
     pub(super) fn is_seated(&mut self, peer: PeerId, world: &mut World) {
-        let most = most_who_play_someone(world);
+        let most = last_who_is_someone(world);
         let controls = &mut world.resource_mut::<Bound>().0;
 
         if controls.most_players() < most {

@@ -1,4 +1,7 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use bevy_ecs::{
+    change_detection::Mut,
     entity::Entity,
     hierarchy::{ChildOf, Children},
     query::With,
@@ -7,7 +10,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
-use laurus_input::{Context, Controls, Player, Reads, Source};
+use laurus_input::{Context, Controls, Input, Player, Reads, Source};
 use laurus_physics::{Doing, Seating, Walker, Walking};
 use laurus_platform::{Key, PadButton};
 use laurus_render::View;
@@ -15,6 +18,7 @@ use laurus_scene::{self as scene, Clock, Flat, Id, Kind, Place, Standing, Whole,
 
 use crate::{
     behind::{EYES_PITCH_BEHIND, ViewsBehind, afoot::Trails},
+    companions::Companions,
     cutscenes::Rollings,
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
@@ -47,7 +51,7 @@ scene::part! {
         crouch_stays: bool = false, Kind::Flag, "Whether one press of the key crouches until the next.";
         lowered: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far their eyes are lowered, in metres, which a save keeps.";
         is_played: bool = false, Kind::Flag, "Whether the person plays them as the scene begins.";
-        player: u32 = 1, Kind::number(1.0, 8.0, ""), "Which player walks as them: 1 is who plays or hosts the game, the others who join it over the network.";
+        player: u32 = 1, Kind::number(1.0, 8.0, ""), "Which player walks as them: 1 is who plays or hosts the game, the others who join it with a pad of their own or over the network.";
     },
     shown: {
         "" [
@@ -113,7 +117,7 @@ type IsAPerson = (With<Person>, With<Walker>);
 #[derive(SystemParam)]
 pub struct People<'w, 's> {
     people: Query<'w, 's, (Entity, Option<&'static Id>, &'static Person), IsAPerson>,
-    views: Query<'w, 's, Entity, With<scene::View>>,
+    views: Query<'w, 's, (Entity, Option<&'static Id>), With<scene::View>>,
     above: Query<'w, 's, &'static ChildOf>,
     below: Query<'w, 's, &'static Children>,
     seats: Query<'w, 's, &'static Seating>,
@@ -142,6 +146,36 @@ impl People<'_, '_> {
             .find(|above| self.people.contains(*above))
     }
 
+    fn who_are_played(
+        &self,
+        seat: &Seat,
+        companions: &Companions,
+    ) -> Vec<(Player, Entity, Option<Entity>)> {
+        let first = seat
+            .watches
+            .and_then(|eyes| Some((Player::FIRST, self.who_looks_from(eyes)?, Some(eyes))));
+        let others = companions
+            .people()
+            .map(|(player, person)| (player, person, self.eyes_below(person)));
+
+        first.into_iter().chain(others).collect()
+    }
+
+    fn eyes_below(&self, person: Entity) -> Option<Entity> {
+        self.below
+            .iter_descendants(person)
+            .find(|below| self.views.contains(*below))
+    }
+
+    fn eyes_of_the_picture(&self, seat: &Seat) -> Option<Entity> {
+        seat.watches.or_else(|| {
+            self.views
+                .iter()
+                .min_by_key(|(_, id)| *id)
+                .map(|(eyes, _)| eyes)
+        })
+    }
+
     fn eyes_of_the_first(&self, is_one: impl Fn(&Person) -> bool) -> Option<Entity> {
         let mut people: Vec<_> = self
             .people
@@ -150,11 +184,9 @@ impl People<'_, '_> {
             .collect();
 
         people.sort_by_key(|(_, id, _)| *id);
-        people.into_iter().find_map(|(person, ..)| {
-            self.below
-                .iter_descendants(person)
-                .find(|below| self.views.contains(*below))
-        })
+        people
+            .into_iter()
+            .find_map(|(person, ..)| self.eyes_below(person))
     }
 }
 
@@ -177,8 +209,36 @@ pub fn who_is_played_takes_the_seat(world: &mut World) {
     }
 }
 
+fn is_heard_apart(
+    controls: &mut Controls,
+    of_the_first: Option<&'static str>,
+    of_others: &BTreeMap<Player, &'static str>,
+) {
+    for context in [FLYING, ON_FOOT, DRIVING] {
+        let hears = |player: &Player| {
+            of_others
+                .get(player)
+                .copied()
+                .or(of_the_first)
+                .is_some_and(|heard| heard == context)
+        };
+        let players: BTreeSet<Player> = Player::all().filter(hears).collect();
+
+        if Player::all().all(|player| players.contains(&player)) {
+            controls.enter(context);
+        } else {
+            controls.enter_for(context, &players);
+        }
+    }
+}
+
 pub fn the_seat_is_taken_or_left(
-    (asked, rollings, led): (Res<'_, Asked>, Res<'_, Rollings>, Res<'_, Led>),
+    (asked, rollings, led, companions): (
+        Res<'_, Asked>,
+        Res<'_, Rollings>,
+        Res<'_, Led>,
+        Res<'_, Companions>,
+    ),
     people: People<'_, '_>,
     mut seat: ResMut<'_, Seat>,
     mut bound: ResMut<'_, Bound>,
@@ -211,25 +271,35 @@ pub fn the_seat_is_taken_or_left(
     }
 
     let sits = seat.watches.and_then(|eyes| people.who_looks_from(eyes));
-    let drives = sits.is_some_and(|person| people.seat_of(person).is_some());
-
-    for (context, is_in) in [
-        (FLYING, seat.watches.is_none()),
-        (ON_FOOT, sits.is_some() && !drives),
-        (DRIVING, drives),
-    ] {
-        if is_in && !rollings.holds_who_plays {
-            bound.0.enter(context);
+    let goes = |person: Entity| {
+        if people.seat_of(person).is_some() {
+            DRIVING
         } else {
-            bound.0.leave(context);
+            ON_FOOT
         }
+    };
+
+    let of_the_first = if seat.watches.is_none() {
+        Some(FLYING)
+    } else {
+        sits.map(goes)
+    };
+    let of_others = companions
+        .people()
+        .map(|(player, person)| (player, goes(person)))
+        .collect();
+
+    if rollings.holds_who_plays {
+        is_heard_apart(&mut bound.0, None, &BTreeMap::new());
+    } else {
+        is_heard_apart(&mut bound.0, of_the_first, &of_others);
     }
 }
 
 pub fn eyes_look_around(
     asked: Res<'_, Asked>,
     clock: Res<'_, Clock>,
-    (seat, views): (Res<'_, Seat>, Res<'_, ViewsBehind>),
+    (seat, companions, views): (Res<'_, Seat>, Res<'_, Companions>, Res<'_, ViewsBehind>),
     people: People<'_, '_>,
     trailing: Query<'_, '_, &Trails>,
     mut places: Query<'_, '_, &mut Place>,
@@ -238,24 +308,28 @@ pub fn eyes_look_around(
         return;
     }
 
-    let asked = asked.0.of(Player::FIRST);
-    let pushed = asked.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
-    let swivelled = swivelled(asked, clock.passed);
+    for (player, person, eyes) in people.who_are_played(&seat, &companions) {
+        let asked = asked.0.of(player);
+        let pushed = asked.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
+        let swivelled = swivelled(asked, clock.passed);
 
-    let [right, down] = [pushed[0] + swivelled[0], pushed[1] + swivelled[1]];
+        let [right, down] = [pushed[0] + swivelled[0], pushed[1] + swivelled[1]];
 
-    if let Some(eyes) = seat.watches
-        && [right, down] != [0.0; 2]
-        && let Some(person) = people.who_looks_from(eyes)
-        && let Ok(mut place) = places.get_mut(eyes)
-    {
+        if [right, down] == [0.0; 2] {
+            continue;
+        }
+
+        let Some(mut place) = eyes.and_then(|eyes| places.get_mut(eyes).ok()) else {
+            continue;
+        };
+
         let is_behind = views.0
             && people
                 .seat_of(person)
                 .is_some_and(|seat| seat.drives && seat.behind > 0.0);
         let [least, most] = if is_behind {
             EYES_PITCH_BEHIND
-        } else if let Ok(trails) = trailing.get(eyes) {
+        } else if let Some(trails) = eyes.and_then(|eyes| trailing.get(eyes).ok()) {
             trails.pitches()
         } else {
             [-HIGHEST_LOOK, HIGHEST_LOOK]
@@ -310,33 +384,43 @@ pub fn eyes_go_down_and_up(
 
 pub fn a_person_walks_where_asked(
     (asked, crouch_stays): (Res<'_, Asked>, Res<'_, CrouchStays>),
-    seat: Res<'_, Seat>,
+    (seat, companions): (Res<'_, Seat>, Res<'_, Companions>),
     people: People<'_, '_>,
     places: Query<'_, '_, &Place>,
-    mut walking: Query<'_, '_, (&Person, &mut Walker, &mut Walking)>,
+    mut walking: Query<'_, '_, Walks<'_>>,
 ) {
-    let Some(eyes) = seat.watches else {
-        return;
-    };
-    let Some((person, mut walker, mut walking)) = people
-        .who_looks_from(eyes)
-        .and_then(|person| walking.get_mut(person).ok())
-    else {
-        return;
-    };
+    for (player, person, eyes) in people.who_are_played(&seat, &companions) {
+        let faces = eyes
+            .or_else(|| people.eyes_of_the_picture(&seat))
+            .map_or_else(Standing::default, |eyes| {
+                truly_standing(
+                    eyes,
+                    |entity| places.get(entity).ok().cloned(),
+                    |entity| people.above.get(entity).ok().map(ChildOf::parent),
+                )
+            });
 
-    let faces = truly_standing(
-        eyes,
-        |entity| places.get(entity).ok().cloned(),
-        |entity| people.above.get(entity).ok().map(ChildOf::parent),
-    );
+        if let Ok(walks) = walking.get_mut(person) {
+            walks_where_asked(asked.0.of(player), *crouch_stays, &people, &faces, walks);
+        }
+    }
+}
+
+type Walks<'a> = (&'a Person, &'a mut Walker, &'a mut Walking);
+
+fn walks_where_asked(
+    asked: &Input,
+    crouch_stays: CrouchStays,
+    people: &People<'_, '_>,
+    faces: &Standing,
+    (person, mut walker, mut walking): (&Person, Mut<'_, Walker>, Mut<'_, Walking>),
+) {
     let ahead = faces.toward(Vec3::NEG_Z).with_y(0.0).normalize_or(
         faces
             .toward(Vec3::NEG_Y)
             .with_y(0.0)
             .normalize_or(Vec3::NEG_Z),
     );
-    let asked = asked.0.of(Player::FIRST);
     let [rightward, forward] = asked.toward(WALK);
     let swims = walking.does() == Doing::Swimming;
     let pace = if walker.is_low {
