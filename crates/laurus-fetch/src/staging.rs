@@ -35,9 +35,13 @@ pub enum Came {
     Material { maps: BTreeMap<Map, String> },
 }
 
-pub struct Staged {
+pub struct Standing {
     unfinished: Unfinished,
     into: PathBuf,
+}
+
+pub struct Staged {
+    pub standing: Standing,
     pub came: Came,
 }
 
@@ -49,7 +53,7 @@ impl Going {
     }
 }
 
-fn writing(path: &Path) -> impl Fn(std::io::Error) -> Error {
+pub fn writing(path: &Path) -> impl Fn(std::io::Error) -> Error {
     move |source| Error::Writing {
         path: path.to_owned(),
         source,
@@ -194,20 +198,10 @@ fn all_written(reach: &Reach, holds: &Holds, folder: &Path, going: &Going) -> Re
 }
 
 pub fn staged(reach: &Reach, form: &Form, into: &Path, going: &Going) -> Result<Staged> {
-    if fs::symlink_metadata(into).is_ok() {
-        return Err(Error::AlreadyThere {
-            folder: into.to_owned(),
-        });
-    }
+    let standing = Standing::beside(into)?;
+    let came = all_written(reach, &form.holds, standing.folder(), going)?;
 
-    let unfinished = Unfinished::beside(into)?;
-    let came = all_written(reach, &form.holds, &unfinished.0, going)?;
-
-    Ok(Staged {
-        unfinished,
-        into: into.to_owned(),
-        came,
-    })
+    Ok(Staged { standing, came })
 }
 
 fn synced(folder: &Path) -> Result<()> {
@@ -216,7 +210,20 @@ fn synced(folder: &Path) -> Result<()> {
         .map_err(writing(folder))
 }
 
-impl Staged {
+impl Standing {
+    pub fn beside(into: &Path) -> Result<Self> {
+        if fs::symlink_metadata(into).is_ok() {
+            return Err(Error::AlreadyThere {
+                folder: into.to_owned(),
+            });
+        }
+
+        Ok(Self {
+            unfinished: Unfinished::beside(into)?,
+            into: into.to_owned(),
+        })
+    }
+
     pub fn folder(&self) -> &Path {
         &self.unfinished.0
     }

@@ -309,6 +309,62 @@ fn what_is_in_the_project_is_dragged_into_the_view_and_not_fetched_again() {
 }
 
 #[test]
+fn what_one_project_fetched_is_taken_from_there_by_another_while_it_is_as_it_came() {
+    let served = Served::as_recorded();
+    let Some(mut driven) = Driven::from_the_served("free-lent", &served) else {
+        return;
+    };
+
+    driven.searches_for("");
+    driven.fetches_the_smallest_of(CHAIR);
+    driven.until("all pictures came", |driven| !driven.editor.is_fetching());
+
+    let first = driven.folder.join(CHAIR_LANDS_AS);
+    let files_asked_for = |served: &Served| {
+        served
+            .heard()
+            .iter()
+            .flatten()
+            .filter(|line| line.contains(A_MODEL_OF_POLY_HAVEN))
+            .count()
+    };
+
+    assert_eq!(files_asked_for(&served), 5);
+
+    for (name, asks_for) in [("second", 0), ("third", 5)] {
+        let project = driven.folder.join(name);
+
+        fs::create_dir_all(&project).expect("a folder");
+        fs::write(project.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(project.join("project.toml"), A_PROJECT).expect("a project");
+
+        driven.editor.opens(&project.join("scene.toml"));
+        driven.found = Some(None);
+        driven.frame(&[]);
+        driven.frame(&[]);
+        driven.fetches_the_smallest_of(CHAIR);
+
+        let last = driven.editor.bench.messages.last().expect("a message");
+
+        assert_eq!(
+            last.said.ends_with(", taken from another project"),
+            asks_for == 0,
+            "{}",
+            last.said
+        );
+        assert_eq!(files_asked_for(&served), asks_for, "{name}");
+        assert_eq!(
+            fs::read(project.join(CHAIR_LANDS_AS)).expect("the chair"),
+            recorded("poly-haven/ArmChair_01_1k.gltf")
+        );
+
+        for changed in [&first, &project.join(CHAIR_LANDS_AS)] {
+            fs::write(changed.with_file_name("ArmChair_01.bin"), "changed").expect("a change");
+        }
+    }
+}
+
+#[test]
 fn a_fetch_that_is_stopped_leaves_nothing_behind() {
     let served = Served::with(vec![(
         A_MODEL_OF_POLY_HAVEN,

@@ -778,7 +778,10 @@ impl Free {
             let folder = project.folder.clone();
 
             if look::primary(ui, true, Button::new(FETCHES)).clicked() {
-                let begun = bench.fetching.fetches(offer, form, folder);
+                let begun =
+                    bench
+                        .fetching
+                        .fetches((offer, form), folder, bench.folders.settings.clone());
 
                 bench.tried(begun);
             }

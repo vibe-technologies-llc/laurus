@@ -38,12 +38,21 @@ fn is_a_part(part: &str) -> bool {
 }
 
 pub fn beside_a_model(text: &str) -> Result<&str> {
-    let parts: Vec<&str> = text.split('/').take(DEEPEST + 1).collect();
     let is_read_with_a_model = text.rsplit_once('.').is_some_and(|(_, extension)| {
         EXTENSIONS_BESIDE_A_MODEL.contains(&extension.to_ascii_lowercase().as_str())
     });
 
-    if is_read_with_a_model && parts.len() <= DEEPEST && parts.iter().all(|part| is_a_part(part)) {
+    if is_read_with_a_model {
+        within_a_folder(text)
+    } else {
+        Err(not_a_name(text))
+    }
+}
+
+pub fn within_a_folder(text: &str) -> Result<&str> {
+    let parts: Vec<&str> = text.split('/').take(DEEPEST + 1).collect();
+
+    if parts.len() <= DEEPEST && parts.iter().all(|part| is_a_part(part)) {
         Ok(text)
     } else {
         Err(not_a_name(text))

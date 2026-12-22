@@ -5,7 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_fetch::{Came, Error, Form, Giver, Going, Kind, Map, Result, Staged, Stop, staged};
+use laurus_fetch::{
+    Came, Error, Form, Giver, Going, Kind, Map, Result, Staged, Standing, Stop, digests_in, staged,
+    standing_as_in,
+};
 
 use crate::{
     Scratch,
@@ -38,6 +41,10 @@ fn chair(served: &Served) -> Form {
     smallest(served, Giver::PolyHaven, Kind::Model, "ArmChair_01")
 }
 
+fn in_place(staged: Staged) -> Result<()> {
+    staged.standing.lands()
+}
+
 fn stages(served: &Served, form: &Form, into: &Path) -> Result<Staged> {
     staged(&reach(served), form, into, &Going::default())
 }
@@ -61,7 +68,7 @@ fn a_model_comes_whole_with_what_it_links_to_and_is_not_there_before() {
     assert_eq!(going.came(), form.bytes);
     assert!(!into.exists());
 
-    came.lands().expect("there");
+    came.standing.lands().expect("there");
 
     assert_eq!(
         scratch.holds(),
@@ -87,7 +94,7 @@ fn what_was_fetched_is_not_asked_for_again() {
     let form = chair(&served);
 
     stages(&served, &form, &into)
-        .and_then(Staged::lands)
+        .and_then(in_place)
         .expect("the chair");
 
     assert_eq!(served.heard().len(), 5);
@@ -111,7 +118,7 @@ fn a_material_comes_as_its_maps_from_loose_files_and_out_of_an_archive_alike() {
             panic!("a material was asked for");
         };
 
-        staged.lands().expect("there");
+        staged.standing.lands().expect("there");
         maps.keys().copied().collect::<Vec<_>>()
     };
 
@@ -252,4 +259,60 @@ fn a_fetch_given_up_stops_at_once_though_the_library_says_nothing_and_leaves_not
     assert!(matches!(given_up, Error::GivenUp), "{given_up}");
     assert!(asked.elapsed() < SOON);
     assert!(scratch.holds().is_empty(), "{:?}", scratch.holds());
+}
+
+#[test]
+fn what_lies_in_one_project_as_it_came_stands_in_another_and_what_was_changed_does_not() {
+    let served = Served::as_recorded();
+    let scratch = Scratch::made();
+    let [first, second, third] = ["first", "second", "third"].map(|name| scratch.path(name));
+    let going = Going::default();
+
+    stages(&served, &chair(&served), &first)
+        .and_then(in_place)
+        .expect("the chair");
+    served.heard();
+
+    let digests = digests_in(&first, &going.stop).expect("its digests");
+
+    standing_as_in(&first, &digests, &second, &going)
+        .and_then(Standing::lands)
+        .expect("the chair again");
+
+    assert_eq!(digests.len(), 5);
+    assert_eq!(digests_in(&second, &going.stop).ok(), Some(digests.clone()));
+    assert!(served.heard().is_empty());
+
+    fs::write(first.join("ArmChair_01.bin"), "changed since").expect("a change");
+
+    let changed = standing_as_in(&first, &digests, &third, &going);
+
+    assert!(matches!(changed, Err(Error::OfAnotherDigest { file }) if file == "ArmChair_01.bin"));
+
+    fs::remove_file(first.join("ArmChair_01.bin")).expect("one file less");
+
+    assert!(matches!(
+        standing_as_in(&first, &digests, &third, &going),
+        Err(Error::Reading { .. })
+    ));
+
+    let mut leading_out = digests.clone();
+
+    leading_out.insert("../out.png".to_owned(), String::new());
+
+    assert!(matches!(
+        standing_as_in(&second, &leading_out, &third, &going),
+        Err(Error::NotAName { .. })
+    ));
+
+    going.stop.asks();
+
+    assert!(matches!(
+        standing_as_in(&second, &digests, &third, &going),
+        Err(Error::GivenUp)
+    ));
+    assert_eq!(
+        fs::read_dir(scratch.path(".")).expect("the folder").count(),
+        2
+    );
 }

@@ -1050,14 +1050,24 @@ impl Bench {
     pub fn takes_in_what_was_fetched(&mut self) {
         while let Some(fetched) = self.fetching.finishes() {
             match fetched {
-                Ok(Landed { named, giver, file }) => {
+                Ok(Landed {
+                    named,
+                    giver,
+                    file,
+                    is_from_another_project,
+                }) => {
                     self.files.look_again();
                     self.versions.looks_again();
                     self.messages.say(
                         Level::INFO,
                         format!(
-                            "{named} of {} is in the project now, as {file}",
-                            giver.named()
+                            "{named} of {} is in the project now, as {file}{}",
+                            giver.named(),
+                            if is_from_another_project {
+                                ", taken from another project"
+                            } else {
+                                ""
+                            }
                         ),
                     );
                 }

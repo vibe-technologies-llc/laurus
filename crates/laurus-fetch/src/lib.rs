@@ -1,3 +1,4 @@
+mod again;
 mod ambient_cg;
 mod archive;
 mod error;
@@ -10,12 +11,13 @@ mod staging;
 
 use std::cmp::Ordering;
 
-use crate::{ambient_cg::AmbientCg, poly_haven::PolyHaven};
 pub use crate::{
+    again::{Digests, digests_in, standing_as_in},
     error::{Error, Result},
     reach::{Address, Reach, Stop, Through},
-    staging::{Came, Going, Staged, staged},
+    staging::{Came, Going, Staged, Standing, staged},
 };
+use crate::{ambient_cg::AmbientCg, poly_haven::PolyHaven};
 
 pub const LICENCE: &str = "CC0-1.0";
 pub const OFFERS_A_PAGE: usize = 60;

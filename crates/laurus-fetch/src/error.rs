@@ -61,6 +61,8 @@ pub enum Error {
     TwiceInTheArchive { file: String },
     #[error("the archive holds no colour")]
     NoColourInTheArchive,
+    #[error("{} holds more files than one asset has", folder.display())]
+    TooManyFiles { folder: PathBuf },
     #[error("{} is there already", folder.display())]
     AlreadyThere { folder: PathBuf },
     #[error("{} could not be read", path.display())]

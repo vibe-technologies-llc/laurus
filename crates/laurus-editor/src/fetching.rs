@@ -1,4 +1,5 @@
 mod landing;
+mod lent;
 mod looking;
 
 use std::{
@@ -11,7 +12,7 @@ use std::{
 
 use laurus_fetch::{Asked, Form, Giver, Going, Offer, Reach, Through};
 
-use self::landing::taken_in;
+use self::landing::{Taken, taken_in};
 pub use self::{
     landing::{any_here, file_of},
     looking::{Known, Looker, Told, Turn},
@@ -46,12 +47,13 @@ struct Wanted {
     offer: Offer,
     form: Form,
     project: PathBuf,
+    settings: PathBuf,
     going: Going,
 }
 
 struct Fetcher {
     wants: Option<Sender<Wanted>>,
-    came: Receiver<std::result::Result<String, NotFetched>>,
+    came: Receiver<std::result::Result<Taken, NotFetched>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -69,6 +71,7 @@ pub struct Landed {
     pub named: String,
     pub giver: Giver,
     pub file: String,
+    pub is_from_another_project: bool,
 }
 
 #[derive(Default)]
@@ -110,6 +113,7 @@ impl Fetcher {
                     offer,
                     form,
                     project,
+                    settings,
                     going,
                 } in wanted
                 {
@@ -118,7 +122,7 @@ impl Fetcher {
                             source: laurus_fetch::Error::GivenUp,
                         })
                     } else {
-                        taken_in(&reach, (&offer, &form), &project, &going)
+                        taken_in(&reach, (&offer, &form), (&project, &settings), &going)
                     };
 
                     if says.send(taken).is_err() {
@@ -185,7 +189,12 @@ impl Fetching {
         self.looker.as_ref()
     }
 
-    pub fn fetches(&mut self, offer: &Offer, form: &Form, project: PathBuf) -> Result<()> {
+    pub fn fetches(
+        &mut self,
+        (offer, form): (&Offer, &Form),
+        project: PathBuf,
+        settings: PathBuf,
+    ) -> Result<()> {
         let fetcher = match &self.fetcher {
             Some(fetcher) => fetcher,
 
@@ -201,6 +210,7 @@ impl Fetching {
             offer: offer.clone(),
             form: form.clone(),
             project,
+            settings,
             going: going.clone(),
         };
 
@@ -247,10 +257,14 @@ impl Fetching {
         let fetch = self.goes.pop_front()?;
 
         Some(match taken {
-            Ok(file) => Ok(Landed {
+            Ok(Taken {
+                file,
+                is_from_another_project,
+            }) => Ok(Landed {
                 named: fetch.named,
                 giver: fetch.of.giver,
                 file,
+                is_from_another_project,
             }),
 
             Err(why) => Err(refused(fetch.named, why)),

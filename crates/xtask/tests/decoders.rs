@@ -122,6 +122,8 @@ const MESSAGES_OF_AN_AGENT: &[&str] = &[
 ];
 const EDITOR_UNSAVED: &[&str] =
     &["what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused"];
+const FETCHED_BEFORE: &[&str] =
+    &["where_what_was_fetched_lies_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SCRIPTS: &[&str] = &[
     "a_script_of_any_text_plays_within_its_bounds_or_is_refused",
@@ -234,6 +236,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-editor/src/document.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
+    (
+        "laurus-editor/src/fetching/lent.rs",
+        TriedBy(FETCHED_BEFORE),
+    ),
     ("laurus-editor/src/filing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
@@ -276,6 +282,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-editor/src/versions/reconciled.rs",
         TriedBy(VERSIONS_OF_A_SCENE),
     ),
+    ("laurus-fetch/src/again.rs", LeftOut(VouchedForByItsDigest)),
     (
         "laurus-fetch/src/ambient_cg.rs",
         TriedBy(LISTS_OF_AMBIENTCG),

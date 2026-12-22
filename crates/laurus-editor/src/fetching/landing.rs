@@ -11,7 +11,7 @@ use laurus_fetch::{Came, Form, Going, Kind, LICENCE, Map, Offer, Reach, staged};
 use laurus_runtime::MANIFEST;
 use laurus_scene::{Credit, Item, Licence, Manifest, Sort};
 
-use super::NotFetched;
+use super::{NotFetched, lent::Lent};
 
 const MODELS: &str = "models";
 const MATERIALS: &str = "materials";
@@ -20,6 +20,12 @@ const ROUGH_AND_METAL: &str = "rough_and_metal.png";
 const METRES_WHERE_NONE_ARE_SAID: [f32; 2] = [1.0; 2];
 
 type Maps = BTreeMap<Map, String>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Taken {
+    pub file: String,
+    pub is_from_another_project: bool,
+}
 
 const fn extension_of(kind: Kind) -> &'static str {
     match kind {
@@ -201,18 +207,32 @@ fn said_of(offer: &Offer) -> Manifest {
 pub fn taken_in(
     reach: &Reach,
     (offer, form): (&Offer, &Form),
-    project: &Path,
+    (project, settings): (&Path, &Path),
     going: &Going,
-) -> Result<String, NotFetched> {
+) -> Result<Taken, NotFetched> {
     let file = file_of(offer, form);
+    let taken = |is_from_another_project| Taken {
+        file: file.clone(),
+        is_from_another_project,
+    };
 
     if project.join(&file).is_file() {
-        return Ok(file);
+        return Ok(taken(false));
     }
 
-    let staged = staged(reach, form, &project.join(folder_of(offer, form)), going)
-        .map_err(|source| NotFetched::Fetch { source })?;
-    let folder = staged.folder();
+    let into = project.join(folder_of(offer, form));
+    let lent = Lent::of(settings, offer, form);
+    let fetch = |source| NotFetched::Fetch { source };
+
+    if let Some(standing) = lent.standing(&into, going) {
+        standing.lands().map_err(fetch)?;
+        lent.lies_in(&into);
+
+        return Ok(taken(true));
+    }
+
+    let staged = staged(reach, form, &into, going).map_err(fetch)?;
+    let folder = staged.standing.folder();
 
     match staged.came.clone() {
         Came::Model { file } if file == main_file_of(offer) => {}
@@ -226,9 +246,8 @@ pub fn taken_in(
         &[said_of(offer).written().as_bytes()],
     )
     .map_err(asset)?;
-    staged
-        .lands()
-        .map_err(|source| NotFetched::Fetch { source })?;
+    staged.standing.lands().map_err(fetch)?;
+    lent.lies_in(&into);
 
-    Ok(file)
+    Ok(taken(false))
 }

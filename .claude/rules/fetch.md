@@ -35,6 +35,8 @@ it and nothing an agent asks for reaches it (`mcp.md`).
   length and MD5. Its API is free to use by whoever names it where its work is shown, which the pane does.
 - **ambientCG** (`ambient_cg.rs`) gives materials as zip archives, with a length and no digest. Its few models come as OBJ, USD
   and Blender's files, none of which is read, so none is offered.
+- **No skies are offered**: both give them as pictures in high range (EXR, HDR), and a scene's sky is worked out from its sun and
+  its air (`render.md`), so there is no part one could be set in and no reader for it.
 - A coding that is not read (EXR) and a size over `MOST_BYTES_OF_AN_ASSET` are not offered. Relief is taken for OpenGL alone.
 
 ## What is received is distrusted
@@ -53,7 +55,7 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 ## Whole or not there
 
 - **A form is fetched into a hidden folder beside where it goes** (`staged`), each file synced, and the folder is renamed once all is
-  there (`Staged::lands`). One that is dropped takes its folder with it, and one a crash left is swept a day later.
+  there (`Standing::lands`). One that is dropped takes its folder with it, and one a crash left is swept a day later.
 - **Two threads** (`Fetching`): one looks (searches, sizes and pictures; `Looker`) and one fetches, one after the other in the order asked.
   A new search calls off what is being looked at, and sizes come before pictures. Every wait is cut into steps of
   `LOOKS_WHETHER_IT_IS_WANTED_EVERY`, so Stop, another search and closing the editor take effect at once, a silent server
@@ -73,6 +75,19 @@ it and nothing an agent asks for reaches it (`mcp.md`).
   metal, come apart, they are joined, as glTF has them in one.
 - **Where it came from lies beside it in a `pack.toml`**, the manifest packs have (`scene.md`): its name, the page of the library, who
   made it and CC0-1.0, so an export credits it and a pack made of the project says it too.
+
+## From one project to another
+
+- **What another project of the person fetched is taken from there** and nothing is asked of the library for it but the sizes a
+  person looked at (`what_one_project_fetched_is_taken_from_there_by_another_while_it_is_as_it_came`). `Lent`
+  (`fetching/lent.rs`) keeps a text a form in `fetched/<library>/` of the person's settings: what tells the form apart (names,
+  lengths and digests, `Form::told_apart_by`), the MD5 of every file as it landed, and the last sixteen folders it landed in.
+- **It is taken only as it came.** Every file is hashed as it is copied (`standing_as_in`), into the same hidden folder a fetch goes
+  through, and one changed, gone or grown into a link turns the project down; the next is tried and then the library
+  (`what_lies_in_one_project_as_it_came_stands_in_another_and_what_was_changed_does_not`). A form the library gives anew is
+  told apart from the one before and fetched. A copy and no link, since a person may work on either.
+- The text is a hint: one that cannot be read is as none, one of another version is stepped as every authored text is, and the
+  names in it stay inside the folder (`within_a_folder`).
 
 ## The pane
 
