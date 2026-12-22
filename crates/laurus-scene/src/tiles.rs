@@ -199,6 +199,48 @@ impl Tiles {
         })
     }
 
+    pub fn is_bare_within(&self, from: [usize; 2], to: [usize; 2]) -> bool {
+        let to = [to[0].min(self.wide), to[1].min(self.high)];
+        let blocks =
+            |axis: usize| from[axis] / CELLS_ALONG_A_BLOCK..to[axis].div_ceil(CELLS_ALONG_A_BLOCK);
+
+        blocks(1).all(|down| {
+            blocks(0).all(|across| {
+                self.block(across, down)
+                    .is_none_or(|block| Arc::ptr_eq(block, &EMPTY))
+            })
+        })
+    }
+
+    pub fn cells_unlike(&self, other: &Self) -> Vec<[usize; 2]> {
+        if !self.is_of_the_size_of(other) || Arc::ptr_eq(&self.blocks, &other.blocks) {
+            return Vec::new();
+        }
+
+        let along = blocks_along(self.wide);
+
+        self.blocks
+            .iter()
+            .zip(other.blocks.iter())
+            .enumerate()
+            .filter(|(_, (one, other))| !Arc::ptr_eq(one, other))
+            .flat_map(|(at, (one, other))| {
+                let first = [at % along, at / along].map(|block| block * CELLS_ALONG_A_BLOCK);
+
+                one.iter()
+                    .zip(other.iter())
+                    .enumerate()
+                    .filter(|(_, (one, other))| one != other)
+                    .map(move |(cell, _)| {
+                        [
+                            first[0] + cell % CELLS_ALONG_A_BLOCK,
+                            first[1] + cell / CELLS_ALONG_A_BLOCK,
+                        ]
+                    })
+            })
+            .collect()
+    }
+
     fn row(&self, row: usize) -> impl Iterator<Item = Option<u32>> + '_ {
         let blocks = blocks_along(self.wide);
         let first = row / CELLS_ALONG_A_BLOCK * blocks;

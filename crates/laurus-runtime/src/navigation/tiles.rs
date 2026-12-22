@@ -132,9 +132,12 @@ fn built(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Tile {
 }
 
 fn steps_to_lay(shapes: &[Shape]) -> u64 {
-    let triangles: usize = shapes.iter().map(|shape| shape.triangles.len()).sum();
+    let pieces: usize = shapes
+        .iter()
+        .map(|shape| shape.triangles.len() + shape.filled_with.len())
+        .sum();
 
-    STEPS_TO_LAY_A_TILE + triangles as u64 / TRIANGLES_LAID_IN_A_STEP
+    STEPS_TO_LAY_A_TILE + pieces as u64 / TRIANGLES_LAID_IN_A_STEP
 }
 
 fn seen_in(physics: &Physics) -> Seen {
@@ -148,6 +151,7 @@ fn seen_in(physics: &Physics) -> Seen {
 fn shaped(felt: Felt) -> Shape {
     Shape {
         triangles: felt.triangles,
+        filled_with: felt.filled_with,
         is_filled: felt.is_filled,
         is_climbed: felt.is_climbed,
         is_passed_from_below: felt.is_a_platform,
@@ -183,13 +187,18 @@ impl Grown {
     fn solids_between(&self, at: TileAt) -> (DVec3, DVec3) {
         let (least, most) = self.bounds(at);
 
-        if self.mesh.stride().seen == Seen::InDepth {
-            (least, most)
-        } else {
-            (
+        match self.mesh.stride().seen {
+            Seen::InDepth => (least, most),
+
+            Seen::FromTheSide => (
                 DVec3::new(least.x, -HIGHEST, -HIGHEST),
                 DVec3::new(most.x, HIGHEST, HIGHEST),
-            )
+            ),
+
+            Seen::FromAbove => (
+                DVec3::new(least.x, -most.z, -HIGHEST),
+                DVec3::new(most.x, -least.z, HIGHEST),
+            ),
         }
     }
 

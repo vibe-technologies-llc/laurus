@@ -623,12 +623,7 @@ pub(crate) fn pressing_on(world: &World, entity: Entity) -> Option<Vec<Pressing<
 
     let solids: Vec<ColliderHandle> = match body {
         Some(body) => body.colliders().to_vec(),
-        None => world
-            .get::<InSolids>(entity)?
-            .solids
-            .iter()
-            .map(|(_, solid)| *solid)
-            .collect(),
+        None => physics.solids_of(entity, world.get::<InSolids>(entity)?),
     };
 
     let mut pressing = Vec::new();

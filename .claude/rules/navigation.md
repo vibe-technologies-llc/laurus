@@ -82,9 +82,14 @@ the same for all three, over the ground's own x and z; `Seen::laid` puts a place
 asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) knows of it.
 
 - **From the side a tile is worked out and not rastered** (`Profile`): Recast lays surfaces, and here there is one line of them, under roofs that are no
-  roofs. What is solid is cut by the plane (`cut_by_the_plane`), an outline filled between its sides, and each column of cells, a quarter of the walker's
+  roofs. What is solid is cut by the plane (`cut_by_the_plane`), a flat shape's outline filled between its sides, and each column of cells, a quarter of the walker's
   radius wide, says where one stands: on what is solid, on a platform, on the top of a ladder, with room for the walker's width and height. Only what is solid
   takes room, so one walks under a platform lower than they are (`platforms_are_walked_under_leapt_up_through_and_dropped_through`).
+- **A map of tiles gives the cells that are filled and not only its sides** (`filled_with` of a `Shape`): its outline lies in blocks and in part, and inside cannot be told from
+  outside by counting sides of which some are elsewhere. `Physics::still_between` tells it as one ground, its platforms and its ladders, each cut from the grid over what the tile laid
+  needs (`TilesStood`), and `Physics::still_as_it_was` signs it by the patches painted there and not by its solids, whose runs reach far past what changed. So a tile
+  painted lays anew the ground beside it and no other, the same as if the map had been made so
+  (`a_map_painted_is_laid_as_one_made_so_and_only_the_tiles_beside_what_changed_are_laid_anew`).
 - **Columns that go on into one another are a run**, laid as polygons a fifth of a metre deep; where two runs meet, as where a platform begins on a
   slope, they are joined one way each: up from below both, on from above only onto the higher, since feet level with a platform stay on it
   (`a_platform_that_begins_on_a_slope_is_joined_to_what_goes_on_under_it`). Only the row of tiles that holds the plane is laid.

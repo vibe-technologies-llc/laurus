@@ -317,9 +317,20 @@ pub fn bodies_take_their_places(
             shard,
         };
 
+        let is_painted = !walks
+            && looks
+                .tiles_felt_in_blocks(solid, is_a_fluid)
+                .is_some_and(|tilemap| sorting.painted(entity, solid, tilemap));
+
+        if is_painted {
+            continue;
+        }
+
         for (_, solid) in held.iter().flat_map(|held| &held.solids) {
             sorting.physics.world.remove_collider(*solid);
         }
+
+        sorting.physics.lifts_tiles_of(entity);
 
         let built = if walks {
             InSolids::default()
@@ -412,7 +423,7 @@ pub fn bodies_move(
 
     physics.world.integration_parameters.dt = seconds;
     physics.world.step_with_events(&kept_apart, &heard);
-    touches.hear(&physics, events.try_iter());
+    touches.hear(&mut physics, events.try_iter());
 
     let mut in_order: Vec<(usize, Entity)> = bodies
         .iter()

@@ -3,27 +3,33 @@ use std::{
     sync::Arc,
 };
 
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 use rapier3d_f64::{
     parry::{
         bounding_volume::Aabb,
         shape::{Shape, SharedShape, TypedShape},
     },
-    prelude::{Collider, ColliderHandle, Pose, QueryFilter},
+    prelude::{Collider, ColliderHandle, Pose, QueryFilter, Vector},
 };
 
 use crate::{
     form::vector,
-    physics::{Past, Physics, is_a_platform, is_climbed, owner, wide},
+    physics::{Past, Physics, is_a_platform, is_climbed, is_of_tiles, owner, wide},
     thickets::Grove,
+    tiled::{
+        Tiled,
+        stood::{Part, TilesStood},
+    },
 };
 
 const SIDES_OF_A_ROUND: u32 = 16;
 const RINGS_OF_A_ROUND: u32 = 8;
+const HIGHEST_IN_A_PLANE: f64 = 1.0e7;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Felt {
     pub triangles: Vec<[DVec3; 3]>,
+    pub filled_with: Vec<Vec<DVec2>>,
     pub is_filled: bool,
     pub is_climbed: bool,
     pub is_a_platform: bool,
@@ -31,10 +37,18 @@ pub struct Felt {
 }
 
 #[derive(Clone)]
+enum Kept {
+    Solid {
+        shape: SharedShape,
+        pose: Pose,
+        region: Aabb,
+    },
+    Tiles(TilesStood),
+}
+
+#[derive(Clone)]
 pub struct Stood {
-    shape: SharedShape,
-    pose: Pose,
-    region: Aabb,
+    kept: Kept,
     is_climbed: bool,
     is_a_platform: bool,
     is_in_front: bool,
@@ -102,18 +116,38 @@ pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool
 
 impl Stood {
     pub fn is_ground(&self) -> bool {
-        matches!(self.shape.as_typed_shape(), TypedShape::HeightField(_))
+        matches!(&self.kept, Kept::Solid { shape, .. }
+            if matches!(shape.as_typed_shape(), TypedShape::HeightField(_)))
     }
 
     pub fn each_triangle(&self, told: &mut impl FnMut([DVec3; 3])) {
-        each_triangle(&*self.shape.0, self.pose, self.region, told);
+        match &self.kept {
+            Kept::Solid {
+                shape,
+                pose,
+                region,
+            } => each_triangle(&*shape.0, *pose, *region, told),
+
+            Kept::Tiles(tiles) => tiles.each_triangle(told),
+        }
     }
 
     pub fn felt(&self) -> Option<Felt> {
+        let felt = match &self.kept {
+            Kept::Solid {
+                shape,
+                pose,
+                region,
+            } => felt(&*shape.0, *pose, *region, self.is_climbed),
+
+            Kept::Tiles(tiles) => tiles.felt(),
+        };
+
         Some(Felt {
+            is_climbed: self.is_climbed,
             is_a_platform: self.is_a_platform,
             is_in_front: self.is_in_front,
-            ..felt(&*self.shape.0, self.pose, self.region, self.is_climbed)?
+            ..felt?
         })
     }
 }
@@ -144,7 +178,12 @@ impl Physics {
             let is_strewn =
                 owner(solid.user_data).is_some_and(|entity| self.thickets.holds(entity));
 
-            stands && !is_strewn && (!solid.is_sensor() || self.is_climbed_in_front_of(solid))
+            let is_told_by_its_tiles = self.plane.is_some() && is_of_tiles(solid.user_data);
+
+            stands
+                && !is_strewn
+                && !is_told_by_its_tiles
+                && (!solid.is_sensor() || self.is_climbed_in_front_of(solid))
         };
         let filter = QueryFilter::new()
             .groups(self.layers.past(passes))
@@ -167,6 +206,44 @@ impl Physics {
         (region, found)
     }
 
+    fn maps_past(&self, passes: &str) -> Vec<&Tiled> {
+        if self.plane.is_none() {
+            return Vec::new();
+        }
+
+        let past = self.layers.past(passes);
+        let mut maps: Vec<&Tiled> = self
+            .tiled
+            .values()
+            .filter(|tiled| {
+                let stands = tiled.made_of.body.is_none_or(|body| {
+                    self.world
+                        .bodies
+                        .get(body)
+                        .is_some_and(|body| body.is_fixed())
+                });
+
+                stands && tiled.meets.test(past)
+            })
+            .collect();
+
+        maps.sort_by_key(|tiled| tiled.laid_as);
+        maps
+    }
+
+    fn whole_in_the_plane(&self, region: Aabb) -> Aabb {
+        if self.plane.is_none() {
+            return region;
+        }
+
+        let anywhere = |least: Vector| Vector::new(least.x, -HIGHEST_IN_A_PLANE, least.z);
+
+        Aabb::new(
+            anywhere(region.mins),
+            region.maxs.with_y(HIGHEST_IN_A_PLANE),
+        )
+    }
+
     pub fn still_as_it_was(&self, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
         let mut hasher = DefaultHasher::new();
 
@@ -181,7 +258,7 @@ impl Physics {
     }
 
     pub fn solids_as_they_were(&self, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
-        let (_, found) = self.still_within(least, most, past.layers);
+        let (region, found) = self.still_within(least, most, past.layers);
         let mut hasher = DefaultHasher::new();
 
         for (handle, solid) in found {
@@ -206,23 +283,54 @@ impl Physics {
                 .hash(&mut hasher);
         }
 
+        for tiled in self.maps_past(past.layers) {
+            tiled.as_it_was_within(&region, self.stands(tiled), &mut hasher);
+        }
+
         hasher.finish()
     }
 
     pub fn still_between(&self, least: DVec3, most: DVec3, past: Past<'_>) -> Vec<Stood> {
         let (region, found) = self.still_within(least, most, past.layers);
 
-        found
-            .into_iter()
-            .map(|(_, solid)| Stood {
+        let solids = found.into_iter().map(|(_, solid)| Stood {
+            kept: Kept::Solid {
                 shape: solid.shared_shape().clone(),
                 pose: *solid.position(),
-                region,
-                is_climbed: is_climbed(solid.user_data),
-                is_a_platform: self.falls_in_a_plane() && is_a_platform(solid.user_data),
-                is_in_front: self.is_climbed_in_front_of(solid),
+                region: self.whole_in_the_plane(region),
+            },
+            is_climbed: is_climbed(solid.user_data),
+            is_a_platform: self.falls_in_a_plane() && is_a_platform(solid.user_data),
+            is_in_front: self.is_climbed_in_front_of(solid),
+        });
+        let maps = self
+            .maps_past(past.layers)
+            .into_iter()
+            .flat_map(|tiled| self.tiles_stood(tiled, region));
+
+        solids.chain(maps).collect()
+    }
+
+    fn tiles_stood(&self, tiled: &Tiled, region: Aabb) -> impl Iterator<Item = Stood> {
+        let falls = self.falls_in_a_plane();
+        let solid = &tiled.made_of.solid;
+        let (is_climbed, is_a_platform) = (solid.is_climbed, solid.is_a_platform);
+        let pose = self.stands(tiled);
+
+        [Part::Ground, Part::Platforms, Part::Ladders]
+            .into_iter()
+            .filter(move |part| falls || *part != Part::Ladders)
+            .map(move |part| Stood {
+                is_climbed: is_climbed || part == Part::Ladders,
+                is_a_platform: falls && (is_a_platform || part == Part::Platforms),
+                is_in_front: part == Part::Ladders,
+                kept: Kept::Tiles(TilesStood {
+                    paving: tiled.paving.clone(),
+                    pose,
+                    region,
+                    part,
+                }),
             })
-            .collect()
     }
 
     pub fn finds_what_was_placed(&mut self) {

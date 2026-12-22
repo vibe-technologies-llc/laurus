@@ -2,7 +2,7 @@ use glam::DVec3;
 
 use crate::{
     filling::Shape,
-    section::{Rows, Side, cut_by_the_plane, filled_in},
+    section::{Rows, Side, cut_by_the_plane, filled_by},
     stride::{METRES_OF_A_TILE, Stride},
     tile::TileAt,
 };
@@ -65,7 +65,7 @@ pub(crate) fn stood_upright(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Ve
                 .iter()
                 .filter(|side| is_beside(side))
                 .flat_map(|[from, to]| wall([from.x, to.x], [from.y, to.y]));
-            let within = filled_in(&sides, &rows, shape.is_filled)
+            let within = filled_by(shape, &sides, &rows)
                 .into_iter()
                 .enumerate()
                 .flat_map(|(row, filled)| filled.into_iter().map(move |filled| (row, filled)))

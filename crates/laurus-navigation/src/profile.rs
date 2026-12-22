@@ -7,12 +7,10 @@ use crate::{
     ladders::ladder_of,
     mesh::{Join, Spot},
     runs::past_the_ends_of,
-    section::{Filled, Rows, as_one, cut_by_the_plane, filled_in},
+    section::{Filled, LEVEL_WITHIN, Rows, as_one, cut_by_the_plane, filled_by},
     stride::{METRES_OF_A_TILE, Stride},
     tile::{Edge, Polygon, Side, Tile, TileAt},
 };
-
-pub(crate) const LEVEL_WITHIN: f64 = 0.01;
 
 const CELLS_ACROSS_A_RADIUS: f64 = 4.0;
 const FEWEST_CELLS_OF_A_TILE: f64 = 64.0;
@@ -74,13 +72,19 @@ fn ladders_among(shapes: &[Shape]) -> Vec<Ladder> {
     let mut ladders: Vec<Ladder> = shapes
         .iter()
         .filter(|shape| shape.is_in_front)
-        .filter_map(|shape| {
-            let sides = cut_by_the_plane(&shape.triangles);
-            let corners = || sides.iter().flatten().copied();
+        .flat_map(|shape| {
+            if shape.filled_with.is_empty() {
+                let sides = cut_by_the_plane(&shape.triangles);
 
+                vec![sides.into_iter().flatten().collect()]
+            } else {
+                shape.filled_with.clone()
+            }
+        })
+        .filter_map(|corners: Vec<DVec2>| {
             Some(Ladder {
-                least: corners().reduce(DVec2::min)?,
-                most: corners().reduce(DVec2::max)?,
+                least: corners.iter().copied().reduce(DVec2::min)?,
+                most: corners.into_iter().reduce(DVec2::max)?,
             })
         })
         .collect();
@@ -166,7 +170,7 @@ impl<'a> Profile<'a> {
 
         for shape in shapes.iter().filter(|shape| !shape.is_in_front) {
             let sides = cut_by_the_plane(&shape.triangles);
-            let whole = filled_in(&sides, &rows, shape.is_filled);
+            let whole = filled_by(shape, &sides, &rows);
             let kept = if shape.is_passed_from_below {
                 &mut passed
             } else {

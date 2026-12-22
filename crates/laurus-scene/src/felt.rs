@@ -29,6 +29,14 @@ pub struct FeltTiles {
     pub ladders: Vec<[DVec2; 2]>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Edges {
+    pub levels: Vec<Side>,
+    pub uprights: Vec<Side>,
+    pub leaning: Vec<Side>,
+    pub platforms: Vec<Side>,
+}
+
 struct Cells {
     from: [usize; 2],
     wide: usize,
@@ -81,7 +89,7 @@ fn key(at: DVec2) -> [i64; 2] {
         .map(|along| along.round() as i64)
 }
 
-fn leans_alike([a, b]: Side, [c, d]: Side) -> bool {
+pub fn leans_alike([a, b]: Side, [c, d]: Side) -> bool {
     let (one, other) = ((b - a).normalize_or_zero(), (d - c).normalize_or_zero());
 
     one.dot(other) > 0.0 && one.perp_dot(other).abs() < LEANS_ALIKE_WITHIN
@@ -284,6 +292,23 @@ impl Cells {
         platforms
     }
 
+    fn edges(&self) -> Edges {
+        let mut levels = Vec::new();
+        let mut uprights = Joined::default();
+        let mut leaning = Joined::default();
+
+        self.levels(|side| levels.push(side));
+        self.uprights(&mut uprights);
+        self.leaning(&mut leaning);
+
+        Edges {
+            levels,
+            uprights: uprights.whole(),
+            leaning: leaning.sides,
+            platforms: self.platforms(),
+        }
+    }
+
     fn boxes(&self, wanted: Feel) -> Vec<[DVec2; 2]> {
         let mut taken = vec![false; self.feels.len()];
         let mut boxes = Vec::new();
@@ -353,19 +378,30 @@ impl Tiles {
         self.felt_within(feels, [0, 0], [self.wide(), self.high()])
     }
 
+    pub fn edges_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> Edges {
+        Cells::of(self, feels, from, to).edges()
+    }
+
+    pub fn ladders_within(
+        &self,
+        feels: &Feels,
+        from: [usize; 2],
+        to: [usize; 2],
+    ) -> Vec<[DVec2; 2]> {
+        Cells::of(self, feels, from, to).boxes(Feel::Ladder)
+    }
+
     pub fn felt_within(&self, feels: &Feels, from: [usize; 2], to: [usize; 2]) -> FeltTiles {
         let cells = Cells::of(self, feels, from, to);
+        let Edges {
+            levels: mut sides,
+            uprights,
+            leaning,
+            platforms,
+        } = cells.edges();
 
-        let mut sides = Vec::new();
-        let mut uprights = Joined::default();
-        let mut leaning = Joined::default();
-
-        cells.levels(|side| sides.push(side));
-        cells.uprights(&mut uprights);
-        cells.leaning(&mut leaning);
-
-        sides.extend(uprights.whole());
-        sides.extend(leaning.whole());
+        sides.extend(uprights);
+        sides.extend(Joined { sides: leaning }.whole());
 
         FeltTiles {
             sides,
@@ -375,7 +411,7 @@ impl Tiles {
                 .map(Bulk::Box)
                 .chain(cells.wedges().map(Bulk::Wedge))
                 .collect(),
-            platforms: cells.platforms(),
+            platforms,
             ladders: cells.boxes(Feel::Ladder),
         }
     }

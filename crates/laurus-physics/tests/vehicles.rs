@@ -23,7 +23,7 @@ fn wheel(steers: bool, drives: bool) -> Wheel {
     }
 }
 
-fn plain_car(yard: &mut Yard, place: Place, vehicle: Vehicle, drives_ahead: bool) -> Entity {
+pub fn plain_car(yard: &mut Yard, place: Place, vehicle: Vehicle, drives_ahead: bool) -> Entity {
     let car = yard.put((
         place,
         slab([1.7, 0.5, 4.0]),

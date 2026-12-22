@@ -26,6 +26,10 @@ use crate::{
     plane::{Plane, within_the_plane},
     sounds::Sounds,
     thickets::{Line, Thickets},
+    tiled::{
+        Tiled,
+        touched::{TilesTouched, Touching},
+    },
 };
 
 pub const IS_CLIMBED: u128 = 1 << u64::BITS;
@@ -35,6 +39,7 @@ const SOUNDS_BITS: u128 = 0xff;
 const THINNESS_BEGINS_AT: u32 = SOUNDS_BEGIN_AT + u8::BITS;
 const THINNESS_BITS: u128 = u32::MAX as u128;
 pub const IS_A_PLATFORM: u128 = 1 << (THINNESS_BEGINS_AT + u32::BITS);
+pub const IS_OF_TILES: u128 = IS_A_PLATFORM << 1;
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -69,6 +74,9 @@ pub struct Physics {
     pub(crate) world: PhysicsWorld,
     pub(crate) layers: Layers,
     pub(crate) thickets: Thickets,
+    pub(crate) tiled: EntityHashMap<Tiled>,
+    tiles_touched: TilesTouched,
+    maps_numbered: u64,
     let_go_bodies: Vec<RigidBodyHandle>,
     let_go_solids: Vec<ColliderHandle>,
     pub(crate) let_go_limbs: Vec<RigidBodyHandle>,
@@ -125,6 +133,12 @@ fn solids_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
 
     if let Some(mut physics) = world.get_resource_mut::<Physics>() {
         physics.let_go_solids.extend(solids);
+
+        if let Some(tiled) = physics.tiled.remove(&context.entity) {
+            physics
+                .let_go_solids
+                .extend(tiled.solids().map(|(_, solid)| solid));
+        }
     }
 }
 
@@ -177,6 +191,17 @@ pub fn is_a_platform(of: u128) -> bool {
     of & IS_A_PLATFORM != 0
 }
 
+pub fn is_of_tiles(of: u128) -> bool {
+    of & IS_OF_TILES != 0
+}
+
+fn are_ground_of_one_map(one: &Collider, other: &Collider) -> bool {
+    let is_ground =
+        |solid: &Collider| is_of_tiles(solid.user_data) && solid.shape().as_trimesh().is_some();
+
+    is_ground(one) && is_ground(other) && owner(one.user_data) == owner(other.user_data)
+}
+
 pub fn pose_of(standing: &Standing) -> Pose {
     let turned = standing.turned.as_dmat3() * (1.0 / f64::from(standing.scale()));
 
@@ -196,19 +221,60 @@ pub fn near(one: Vector) -> Vec3 {
 }
 
 impl Touches {
-    pub(crate) fn hear(&mut self, physics: &Physics, events: impl Iterator<Item = CollisionEvent>) {
+    fn tells(&mut self, began: bool, pair: [Entity; 2]) {
+        if began {
+            self.began.push(pair);
+        } else {
+            self.ended.push(pair);
+        }
+    }
+
+    pub(crate) fn hear(
+        &mut self,
+        physics: &mut Physics,
+        events: impl Iterator<Item = CollisionEvent>,
+    ) {
         self.began.clear();
         self.ended.clear();
 
         for event in events {
-            let (one, other) = (event.collider1(), event.collider2());
+            let pieces = [event.collider1(), event.collider2()];
 
-            if let (Some(one), Some(other)) = (physics.owner_of(one), physics.owner_of(other)) {
-                if event.started() {
-                    self.began.push([one, other]);
-                } else {
-                    self.ended.push([one, other]);
+            if !event.started() && physics.tiles_touched.hold(pieces) {
+                physics.tiles_touched.ends(pieces);
+
+                continue;
+            }
+
+            let [Some(one), Some(other)] = pieces.map(|piece| physics.touching(piece)) else {
+                continue;
+            };
+
+            match [one, other] {
+                [Touching::Solid(one), Touching::Solid(other)] => {
+                    if let (Some(one), Some(other)) =
+                        (physics.owner_of(one), physics.owner_of(other))
+                    {
+                        self.tells(event.started(), [one, other]);
+                    }
                 }
+
+                pair => {
+                    if event.started() {
+                        physics.tiles_touched.begins(pieces, pair);
+                    }
+                }
+            }
+        }
+
+        for turned in physics.tiles_touched.takes_what_turned() {
+            let pair = turned.pair.map(|one| match one {
+                Touching::Tiles(map) => physics.tiled.contains_key(&map).then_some(map),
+                Touching::Solid(solid) => physics.owner_of(solid),
+            });
+
+            if let [Some(one), Some(other)] = pair {
+                self.tells(turned.touches, [one, other]);
             }
         }
     }
@@ -267,12 +333,7 @@ pub fn would_meet(world: &World, entity: Entity, toward: Vec3, farthest: f64) ->
 
     let solids: Vec<ColliderHandle> = match body {
         Some(body) => body.colliders().to_vec(),
-        None => world
-            .get::<InSolids>(entity)?
-            .solids
-            .iter()
-            .map(|(_, solid)| *solid)
-            .collect(),
+        None => physics.solids_of(entity, world.get::<InSolids>(entity)?),
     };
 
     physics.first_met_by(&solids, toward, farthest)
@@ -549,7 +610,16 @@ impl Physics {
 
         while crossed.len() < most && gone < farthest {
             let is_new = |handle: ColliderHandle, solid: &Collider| {
-                is_met(handle, solid) && crossed.iter().all(|(met, ..)| *met != handle)
+                let is_known = |known: ColliderHandle| {
+                    known == handle
+                        || self
+                            .world
+                            .colliders
+                            .get(known)
+                            .is_some_and(|known| are_ground_of_one_map(known, solid))
+                };
+
+                is_met(handle, solid) && crossed.iter().all(|(met, ..)| !is_known(*met))
             };
             let filter = self.filter(past).predicate(&is_new);
             let start = self.felt_at(from) + toward * gone;
@@ -605,6 +675,48 @@ impl Physics {
 
     pub(crate) fn owner_of(&self, solid: ColliderHandle) -> Option<Entity> {
         owner(self.world.colliders.get(solid)?.user_data)
+    }
+
+    fn touching(&self, solid: ColliderHandle) -> Option<Touching> {
+        let of = self.world.colliders.get(solid)?.user_data;
+
+        if is_of_tiles(of) {
+            owner(of).map(Touching::Tiles)
+        } else {
+            Some(Touching::Solid(solid))
+        }
+    }
+
+    pub(crate) fn solids_of(&self, entity: Entity, held: &InSolids) -> Vec<ColliderHandle> {
+        let tiled = self.tiled.get(&entity);
+
+        held.solids
+            .iter()
+            .copied()
+            .chain(tiled.into_iter().flat_map(Tiled::solids))
+            .map(|(_, solid)| solid)
+            .collect()
+    }
+
+    pub(crate) const fn numbers_a_map(&mut self) -> u64 {
+        self.maps_numbered += 1;
+        self.maps_numbered
+    }
+
+    pub(crate) fn stands(&self, tiled: &Tiled) -> Pose {
+        tiled
+            .made_of
+            .body
+            .and_then(|body| self.world.bodies.get(body))
+            .map_or(tiled.within, |body| *body.position() * tiled.within)
+    }
+
+    pub(crate) fn lifts_tiles_of(&mut self, entity: Entity) {
+        if let Some(tiled) = self.tiled.remove(&entity) {
+            for (_, solid) in tiled.solids() {
+                self.world.remove_collider(solid);
+            }
+        }
     }
 
     pub(crate) fn lets_go(&mut self) -> EntityHashSet {

@@ -19,6 +19,7 @@ use crate::{
 
 pub const WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE: f64 = 9.81;
 const LEAST_REACH_OF_A_BODY: f64 = 1e-3;
+const METRES_SHOWN_OF_WHAT_GOES_ON: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plane {
@@ -175,9 +176,29 @@ pub fn flat(moves: Vec3) -> Vec3 {
     moves.with_z(0.0)
 }
 
-pub fn extruded(sides: &[[DVec2; 2]], half_as_deep: f64) -> Option<SharedShape> {
-    let mut points = Vec::with_capacity(sides.len() * 4);
-    let mut triangles = Vec::with_capacity(sides.len() * 2);
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GoesOn {
+    After([DVec2; 2]),
+    Before([DVec2; 2]),
+}
+
+impl GoesOn {
+    fn stub(self) -> (DVec2, DVec2) {
+        let (at, toward) = match self {
+            Self::After([from, to]) => (from, to - from),
+            Self::Before([from, to]) => (to, from - to),
+        };
+
+        (
+            at,
+            at + toward.normalize_or_zero() * METRES_SHOWN_OF_WHAT_GOES_ON,
+        )
+    }
+}
+
+pub fn extruded(sides: &[[DVec2; 2]], beyond: &[GoesOn], half_as_deep: f64) -> Option<SharedShape> {
+    let mut points = Vec::with_capacity(sides.len() * 4 + beyond.len() * 3);
+    let mut triangles = Vec::with_capacity(sides.len() * 2 + beyond.len());
 
     for [from, to] in sides {
         let first = points.len() as u32;
@@ -193,6 +214,24 @@ pub fn extruded(sides: &[[DVec2; 2]], half_as_deep: f64) -> Option<SharedShape> 
         );
         triangles.push([first, first + 1, first + 2]);
         triangles.push([first, first + 2, first + 3]);
+    }
+
+    for one in beyond {
+        let first = points.len() as u32;
+        let (at, tip) = one.stub();
+
+        points.extend(
+            [
+                at.extend(-half_as_deep),
+                at.extend(half_as_deep),
+                tip.extend(0.0),
+            ]
+            .map(vector),
+        );
+        triangles.push(match one {
+            GoesOn::After(_) => [first, first + 2, first + 1],
+            GoesOn::Before(_) => [first, first + 1, first + 2],
+        });
     }
 
     SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES).ok()

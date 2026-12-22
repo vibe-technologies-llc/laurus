@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
@@ -18,10 +18,11 @@ use crate::{
     outline::Outline,
     parts::{Body, Shape, Solid, Walker},
     physics::{
-        Embodied, IS_A_PLATFORM, IS_CLIMBED, InSolids, Moving, Physics, is_a_platform, owned_by,
-        solid_of, thinned_to, volume_of,
+        Embodied, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics, is_a_platform,
+        owned_by, solid_of, thinned_to, volume_of,
     },
     plane::Plane,
+    tiled::{BlockAt, MadeOf, Paving, Tiled},
     walking::Walking,
 };
 
@@ -85,7 +86,7 @@ pub struct Looks<'a> {
     pub shape: Option<&'a FlatShape>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Serves {
     #[default]
     Solid,
@@ -98,6 +99,14 @@ pub struct Fitted {
     pub shape: SharedShape,
     pub share: f64,
     pub serves: Serves,
+}
+
+struct Told {
+    of: u128,
+    lets_through: bool,
+    hooks: ActiveHooks,
+    body: Option<RigidBodyHandle>,
+    within: Pose,
 }
 
 impl Serves {
@@ -116,6 +125,19 @@ impl Looks<'_> {
             || self
                 .terrain
                 .is_some_and(|terrain| files.contains(&terrain.heights))
+    }
+}
+
+impl<'a> Looks<'a> {
+    pub fn tiles_felt_in_blocks(self, solid: &Solid, is_a_fluid: bool) -> Option<&'a Tilemap> {
+        let is_something_else = self
+            .terrain
+            .is_some_and(|terrain| !terrain.heights.is_empty())
+            || self.model.is_some_and(|model| !model.file.is_empty());
+
+        self.tilemap.filter(|_| {
+            solid.is_hollow() && !solid.lets_through && !is_a_fluid && !is_something_else
+        })
     }
 }
 
@@ -420,6 +442,24 @@ impl Sorting<'_, '_, '_> {
         });
     }
 
+    fn placed_anew_in_blocks(&mut self, entity: Entity) {
+        let Some(tiled) = self.physics.tiled.get(&entity) else {
+            return;
+        };
+
+        for (part, solid) in tiled.solids() {
+            let Some(solid) = self.physics.world.colliders.get_mut(solid) else {
+                continue;
+            };
+
+            if tiled.made_of.body.is_some() {
+                solid.set_position_wrt_parent(tiled.within * part);
+            } else {
+                solid.set_position(tiled.within * part);
+            }
+        }
+    }
+
     pub fn placed_anew(&mut self, entity: Entity, held: &InSolids) {
         let bearer = self.bearer(entity);
         let (within, scale) = self.pose_within(entity, bearer);
@@ -428,6 +468,11 @@ impl Sorting<'_, '_, '_> {
             self.to_build.insert(entity);
 
             return;
+        }
+
+        if let Some(tiled) = self.physics.tiled.get_mut(&entity) {
+            tiled.within = within;
+            self.placed_anew_in_blocks(entity);
         }
 
         for (part, solid) in &held.solids {
@@ -468,6 +513,15 @@ impl Sorting<'_, '_, '_> {
             };
         }
 
+        if let Some(tilemap) = looks.tiles_felt_in_blocks(solid, is_a_fluid) {
+            self.paved(entity, solid, tilemap);
+
+            return InSolids {
+                scale,
+                ..InSolids::default()
+            };
+        }
+
         self.to_weigh.extend(bearer);
 
         let Some(made) = Made::of(solid, looks, forms) else {
@@ -487,65 +541,20 @@ impl Sorting<'_, '_, '_> {
             tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");
         }
 
-        let tells = if body.is_some() || lets_through {
-            ActiveEvents::COLLISION_EVENTS
-        } else {
-            ActiveEvents::empty()
+        let told = Told {
+            of: solid_of(entity, solid),
+            lets_through,
+            hooks: if looks.shard.is_some() {
+                ActiveHooks::FILTER_CONTACT_PAIRS
+            } else {
+                ActiveHooks::empty()
+            },
+            body: body.map(|(body, _)| body),
+            within,
         };
-        let meets = self.physics.layers.of(&solid.layer, &solid.passes);
-        let told_of = if lets_through {
-            ActiveCollisionTypes::all()
-        } else {
-            ActiveCollisionTypes::default()
-        };
-
-        let hooks = if looks.shard.is_some() {
-            ActiveHooks::FILTER_CONTACT_PAIRS
-        } else {
-            ActiveHooks::empty()
-        };
-
         let solids = shapes
             .into_iter()
-            .map(
-                |Fitted {
-                     at,
-                     shape,
-                     share,
-                     serves,
-                 }| {
-                    let told = self.physics.told_from_its_side(
-                        solid_of(entity, solid) | serves.told() | thinned_to(share),
-                    );
-                    let is_a_ladder = serves == Serves::Ladder;
-                    let hooks = if is_a_platform(told) {
-                        hooks | ActiveHooks::MODIFY_SOLVER_CONTACTS
-                    } else {
-                        hooks
-                    };
-
-                    let built = made_of(solid, shape)
-                        .density(f64::from(solid.density) * share)
-                        .position(within * at)
-                        .sensor(lets_through || is_a_ladder)
-                        .active_events(if is_a_ladder && !lets_through {
-                            ActiveEvents::empty()
-                        } else {
-                            tells
-                        })
-                        .active_collision_types(told_of)
-                        .active_hooks(hooks)
-                        .collision_groups(meets)
-                        .user_data(told);
-
-                    (
-                        at,
-                        self.physics
-                            .world
-                            .insert_collider(built, body.map(|(body, _)| body)),
-                    )
-                },
-            )
+            .map(|fitted| self.collided(solid, &told, fitted))
             .collect();
 
         InSolids {
@@ -553,6 +562,154 @@ impl Sorting<'_, '_, '_> {
             scale,
             waits_for_its_form: false,
         }
+    }
+
+    fn collided(&mut self, solid: &Solid, told: &Told, fitted: Fitted) -> (Pose, ColliderHandle) {
+        let Told {
+            of,
+            lets_through,
+            hooks,
+            body,
+            within,
+        } = *told;
+        let Fitted {
+            at,
+            shape,
+            share,
+            serves,
+        } = fitted;
+
+        let of = self
+            .physics
+            .told_from_its_side(of | serves.told() | thinned_to(share));
+        let is_a_ladder = serves == Serves::Ladder;
+        let tells = (body.is_some() || lets_through) && (!is_a_ladder || lets_through);
+
+        let hooks = if is_a_platform(of) {
+            hooks | ActiveHooks::MODIFY_SOLVER_CONTACTS
+        } else {
+            hooks
+        };
+
+        let built = made_of(solid, shape)
+            .density(f64::from(solid.density) * share)
+            .position(within * at)
+            .sensor(lets_through || is_a_ladder)
+            .active_events(if tells {
+                ActiveEvents::COLLISION_EVENTS
+            } else {
+                ActiveEvents::empty()
+            })
+            .active_collision_types(if lets_through {
+                ActiveCollisionTypes::all()
+            } else {
+                ActiveCollisionTypes::default()
+            })
+            .active_hooks(hooks)
+            .collision_groups(self.physics.layers.of(&solid.layer, &solid.passes))
+            .user_data(of);
+
+        (at, self.physics.world.insert_collider(built, body))
+    }
+
+    fn laid_in_blocks(&mut self, entity: Entity, blocks: &BTreeSet<BlockAt>) {
+        let Some(mut tiled) = self.physics.tiled.remove(&entity) else {
+            return;
+        };
+
+        let told = Told {
+            of: solid_of(entity, &tiled.made_of.solid) | IS_OF_TILES,
+            lets_through: false,
+            hooks: ActiveHooks::empty(),
+            body: tiled.made_of.body,
+            within: tiled.within,
+        };
+
+        for (block, shapes) in tiled.made(blocks) {
+            for (_, solid) in tiled.blocks.remove(&block).into_iter().flatten() {
+                self.physics.world.remove_collider(solid);
+            }
+
+            if shapes.is_empty() {
+                continue;
+            }
+
+            let solids = shapes
+                .into_iter()
+                .map(|fitted| self.collided(&tiled.made_of.solid, &told, fitted))
+                .collect();
+
+            tiled.blocks.insert(block, solids);
+        }
+
+        self.physics.tiled.insert(entity, tiled);
+    }
+
+    fn paved(&mut self, entity: Entity, solid: &Solid, tilemap: &Tilemap) {
+        let bearer = self.bearer(entity);
+        let (within, scale) = self.pose_within(entity, bearer);
+        let body = bearer.and_then(|bearer| Some(self.borne.get(&bearer)?.0));
+        let plane = self.physics.plane;
+
+        let Some(paving) = Paving::of(solid, tilemap, f64::from(scale), plane.is_some()) else {
+            return;
+        };
+
+        if paving.is_empty() {
+            tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");
+        }
+
+        let tiled = Tiled::new(
+            MadeOf::new(solid, tilemap, scale, plane, body),
+            within,
+            paving,
+            self.physics.layers.of(&solid.layer, &solid.passes),
+            self.physics.numbers_a_map(),
+        );
+        let blocks = tiled.every_block();
+
+        self.to_weigh.extend(bearer);
+        self.physics.tiled.insert(entity, tiled);
+        self.laid_in_blocks(entity, &blocks);
+    }
+
+    pub fn painted(&mut self, entity: Entity, solid: &Solid, tilemap: &Tilemap) -> bool {
+        let bearer = self.bearer(entity);
+        let (within, scale) = self.pose_within(entity, bearer);
+        let borne = bearer.and_then(|bearer| self.borne.get(&bearer).copied());
+        let would_tumble = borne.is_some_and(|(_, is_loose)| is_loose);
+        let body = borne.map(|(body, _)| body);
+        let plane = self.physics.plane;
+
+        if would_tumble {
+            return false;
+        }
+
+        let Some(tiled) = self.physics.tiled.get_mut(&entity) else {
+            return false;
+        };
+        let Some(tiles) = tiled
+            .made_of
+            .is_still(solid, tilemap, scale, plane, body)
+            .then(|| tilemap.tiles.grid().ok())
+            .flatten()
+            .filter(|tiles| tiled.paving.is_of_the_size_of(tiles))
+        else {
+            return false;
+        };
+
+        let Some(blocks) = tiled.painted(tiles) else {
+            return false;
+        };
+
+        if tiled.within != within {
+            tiled.within = within;
+            self.placed_anew_in_blocks(entity);
+        }
+
+        self.laid_in_blocks(entity, &blocks);
+
+        true
     }
 
     pub fn weighed(&mut self, body: RigidBodyHandle, as_written: &Body) {

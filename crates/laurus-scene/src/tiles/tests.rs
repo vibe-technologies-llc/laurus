@@ -136,9 +136,23 @@ fn a_grid_painted_leaves_the_one_it_was_taken_from_and_is_unlike_it_only_where_i
     assert!(!after.is_alike_within(&before, [64, 0], [80, 16]));
     assert!(after.is_alike_within(&before, [71, 0], [80, 16]));
     assert!(after.is_alike_within(&before, [0, 0], [64, 200]));
+    assert_eq!(after.cells_unlike(&before), [[70, 3]]);
 
     assert!(after.put([70, 3], Some(3 * 133 + 70)));
     assert_eq!(before, after);
+    assert!(after.cells_unlike(&before).is_empty());
+}
+
+#[test]
+fn a_grid_is_bare_where_no_block_of_it_holds_a_tile() {
+    let mut tiles = Tiles::read(&". ".repeat(CELLS_ALONG_A_BLOCK * 3)).expect("a grid");
+
+    assert!(tiles.is_bare_within([0, 0], [CELLS_ALONG_A_BLOCK * 3, 1]));
+    assert!(tiles.put([CELLS_ALONG_A_BLOCK + 1, 0], Some(4)));
+
+    assert!(!tiles.is_bare_within([0, 0], [CELLS_ALONG_A_BLOCK * 3, 1]));
+    assert!(tiles.is_bare_within([0, 0], [CELLS_ALONG_A_BLOCK, 1]));
+    assert!(tiles.is_bare_within([CELLS_ALONG_A_BLOCK * 2, 0], [usize::MAX, usize::MAX]));
 }
 
 #[test]

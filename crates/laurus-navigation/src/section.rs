@@ -1,5 +1,9 @@
 use glam::{DVec2, DVec3};
 
+use crate::filling::Shape;
+
+pub(crate) const LEVEL_WITHIN: f64 = 0.01;
+
 pub(crate) type Side = [DVec2; 2];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,19 +76,22 @@ pub(crate) fn cut_by_the_plane(triangles: &[[DVec3; 3]]) -> Vec<Side> {
         .collect()
 }
 
+fn crossed_by([from, to]: &Side, at: f64) -> Option<Crossed> {
+    let steep = (to.y - from.y) / (to.x - from.x);
+    let passes = from.x.min(to.x) <= at && at < from.x.max(to.x);
+
+    passes.then(|| Crossed {
+        at: from.y + (at - from.x) * steep,
+        steep: steep.abs(),
+    })
+}
+
 fn crossed_in(sides: &[Side], rows: &Rows) -> Vec<Vec<Crossed>> {
     let mut crossed = vec![Vec::new(); rows.count];
 
     for side in sides {
-        let [from, to] = *side;
-
-        let steep = (to.y - from.y) / (to.x - from.x);
-
         for row in rows.passed_by(side) {
-            crossed[row].push(Crossed {
-                at: from.y + (rows.middle(row) - from.x) * steep,
-                steep: steep.abs(),
-            });
+            crossed[row].extend(crossed_by(side, rows.middle(row)));
         }
     }
 
@@ -105,7 +112,7 @@ fn between(crossed: &[Crossed]) -> Option<Filled> {
     })
 }
 
-pub(crate) fn filled_in(sides: &[Side], rows: &Rows, is_one_piece: bool) -> Vec<Vec<Filled>> {
+fn filled_in(sides: &[Side], rows: &Rows, is_one_piece: bool) -> Vec<Vec<Filled>> {
     crossed_in(sides, rows)
         .into_iter()
         .map(|crossed| {
@@ -121,6 +128,45 @@ pub(crate) fn filled_in(sides: &[Side], rows: &Rows, is_one_piece: bool) -> Vec<
             crossed.chunks(part).filter_map(between).collect()
         })
         .collect()
+}
+
+fn filled_with(pieces: &[Vec<DVec2>], rows: &Rows) -> Vec<Vec<Filled>> {
+    let mut filled = vec![Vec::new(); rows.count];
+
+    for piece in pieces {
+        let sides = || {
+            piece
+                .iter()
+                .zip(piece.iter().cycle().skip(1))
+                .map(|(from, to)| [*from, *to])
+        };
+        let across = piece.iter().fold(
+            [DVec2::INFINITY, DVec2::NEG_INFINITY],
+            |[least, most], corner| [least.min(*corner), most.max(*corner)],
+        );
+
+        for row in rows.passed_by(&across) {
+            let mut crossed: Vec<Crossed> = sides()
+                .filter_map(|side| crossed_by(&side, rows.middle(row)))
+                .collect();
+
+            crossed.sort_by(|one, other| one.at.total_cmp(&other.at));
+            filled[row].extend(between(&crossed));
+        }
+    }
+
+    filled
+}
+
+pub(crate) fn filled_by(shape: &Shape, sides: &[Side], rows: &Rows) -> Vec<Vec<Filled>> {
+    if shape.filled_with.is_empty() {
+        filled_in(sides, rows, shape.is_filled)
+    } else {
+        filled_with(&shape.filled_with, rows)
+            .into_iter()
+            .map(|filled| as_one(filled, LEVEL_WITHIN))
+            .collect()
+    }
 }
 
 pub(crate) fn as_one(mut filled: Vec<Filled>, within: f64) -> Vec<Filled> {
@@ -187,6 +233,46 @@ mod tests {
         assert_eq!(hollow[0], [filled(0.0, 4.0)]);
         assert_eq!(hollow[1], [filled(0.0, 1.0), filled(3.0, 4.0)]);
         assert_eq!(whole[1], [filled(0.0, 4.0)]);
+    }
+
+    #[test]
+    fn a_shape_told_what_it_is_filled_with_is_filled_with_that_whatever_sides_it_shows() {
+        let corners = |least: DVec2, most: DVec2| {
+            vec![
+                least,
+                DVec2::new(most.x, least.y),
+                most,
+                DVec2::new(least.x, most.y),
+            ]
+        };
+        let shape = Shape {
+            filled_with: vec![
+                corners(DVec2::ZERO, DVec2::new(2.0, 1.0)),
+                vec![
+                    DVec2::new(0.0, 1.0),
+                    DVec2::new(2.0, 1.0),
+                    DVec2::splat(2.0),
+                ],
+                corners(DVec2::new(1.0, 3.0), DVec2::new(2.0, 4.0)),
+            ],
+            ..Shape::default()
+        };
+        let rows = Rows {
+            begins: 0.0,
+            across: 1.0,
+            count: 3,
+        };
+        let a_side_alone = [[DVec2::new(0.0, 0.5), DVec2::new(3.0, 0.5)]];
+
+        let filled = filled_by(&shape, &a_side_alone, &rows);
+        let sloped = |most: f64| Filled {
+            steep: 0.5,
+            ..self::filled(0.0, most)
+        };
+
+        assert_eq!(filled[0], [sloped(1.25)]);
+        assert_eq!(filled[1], [sloped(1.75), self::filled(3.0, 4.0)]);
+        assert!(filled[2].is_empty());
     }
 
     #[test]

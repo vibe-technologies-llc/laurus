@@ -22,6 +22,7 @@ mod swimming;
 mod swinging;
 mod telling;
 mod thickets;
+mod tiled;
 mod underway;
 mod vehicles;
 mod walkers;

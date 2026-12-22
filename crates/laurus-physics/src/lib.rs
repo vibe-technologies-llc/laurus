@@ -31,6 +31,7 @@ mod still;
 mod stirs;
 mod swells;
 mod thickets;
+mod tiled;
 mod trodden;
 mod underfoot;
 mod underway;

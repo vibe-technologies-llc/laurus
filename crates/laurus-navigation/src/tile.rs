@@ -174,7 +174,8 @@ fn laid_out(stride: &Stride, origin: DVec3, shapes: &[Shape], frame: [f64; 2]) -
                 .iter()
                 .map(|corners| corners.map(|corner| corner - origin))
                 .collect(),
-            ..*shape
+            is_filled: shape.is_filled,
+            ..Shape::default()
         };
 
         triangles.extend(

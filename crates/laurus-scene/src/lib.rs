@@ -49,7 +49,7 @@ pub use crate::{
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
     feels::{Feel, Feels, MOST_TILES_FELT},
-    felt::{Bulk, FeltTiles, Side},
+    felt::{Bulk, Edges, FeltTiles, Side, leans_alike},
     header::{headed, undated},
     id::{Id, Known},
     keys::{Key, Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS, Onward, Unkeyed},

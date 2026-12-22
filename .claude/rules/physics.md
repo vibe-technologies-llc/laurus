@@ -189,13 +189,31 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   its own is packed into the collider (`thinned_to`, `volume_of`,
   `a_thing_as_thin_as_paper_stands_and_weighs_as_it_is_written`).
 - **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it as its `feels` says (*How tiles
-  feel* in `2d.md`), and what is felt is the edge of all that is filled, slopes with it, as straight sides from corner to corner
-  (`Tiles::felt`, `FeltTiles`), drawn out in depth. A box a tile, or a row
+  feel* in `2d.md`), and what is felt is the edge of all that is filled, slopes with it, as straight sides from corner to corner,
+  drawn out in depth. A box a tile, or a row
   of boxes, has a seam at every joint, and a box sliding over one catches on the corner it is a hair below; an outline has none
   inside it (`a_box_and_a_ball_slide_over_a_row_of_solid_tiles_without_catching_on_a_seam`,
   `a_walker_crosses_a_row_of_solid_tiles_without_a_snag_at_any_speed`). Tiles that are only to be seen go in a tilemap of their own
-  without a `solid`. What lets through, or is a fluid, is made of boxes and wedges instead (`Bulk`), since an outline has no
-  inside to be in.
+  without a `solid`.
+- **The outline is kept in blocks of 64 tiles a side, and a tile painted makes anew only the blocks it touches** (`Tiled`, `Paving`), a
+  collider a block for the ground and one a platform. **A straight run is never cut at a border**: it belongs to the block it begins in and reaches as far as it
+  goes, over as many blocks as that is (`Runs`). Cut there, however well the halves were joined, a box at 45 m/s fell metres behind and a
+  barrel stopped dead, since what goes fast is swept against each triangle by itself. Where runs of two blocks meet at a corner, each block holds a millimetre of the other's
+  (`GoesOn`), so the edge there leans as it would in one mesh and lets nothing catch
+  (`a_map_made_by_blocks_has_the_sides_and_platforms_of_one_made_whole_and_leans_as_it_does`,
+  `what_slides_over_a_border_of_level_ground_goes_as_it_does_where_there_is_none`).
+  Runs are found by their corners and by the blocks they pass, so what a tile cuts or joins is found without a look at the rest, and a map painted is, side for side, the
+  one made afresh (`a_map_painted_again_and_again_is_made_of_what_one_made_afresh_is`): a save loaded or one who joins feels the same ground.
+- **What a tile painted touches is woken, and the rest never knows** (`Sorting::painted`): what rested on a side that is gone falls, what lay asleep across a side that
+  comes is woken and pressed out (`what_stands_on_tiles_taken_away_falls_and_what_lies_where_tiles_come_is_woken`), and a crate two tiles away lies still
+  (`a_crate_at_rest_stays_while_tiles_beside_and_far_below_it_are_painted_every_step`). A map of 4096 a side is made in 0.1 s where one mesh of it took 0.5, and painting one tile of it adds 0.2 ms to a step, 0.15 at 256 a side
+  (`what_it_costs_to_paint_a_tile_of_a_solid_map_every_step`): with blocks of 32 it was twice that, in the four times as many colliders. A map that changes size, metres, feels, its `solid` or what bears it, or of which more
+  than an eighth is painted at once, is made whole anew.
+- **A map in many colliders is one thing to whoever asks**: `Touches` tells it met once and left once, whatever blocks and platforms are gone over or
+  made anew meanwhile (`TilesTouched`, `a_map_is_told_as_one_thing_met_once_however_many_blocks_are_crossed_or_painted`), and a sound goes through its ground as one wall
+  (`a_sound_goes_through_the_ground_of_a_map_once_whatever_blocks_and_caves_it_goes_over`).
+- **What lets through, or is a fluid, is made of boxes and wedges instead** (`Bulk`), since an outline has no inside to be in, and still whole at each
+  change: water cut at borders would be many waters, each with a surface of its own.
 - **A platform bears from above and lets through from below.** It is a `solid` that `is_a_platform`, or a tile that feels like one. The
   walk is what decides for a walker (`Around::treads`): a top counts only if the feet were above it when the step began, its own rise
   taken off, or if it is what is stood on, and nothing else of a platform is met at all, so a leap through one goes as it would with
@@ -206,7 +224,7 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   for this turns a pair away for good at the first touch from the side, which every crate sliding onto a platform begins with
   (`a_crate_slides_from_ground_onto_platforms_over_slopes_and_back_without_catching`). Seen from above a platform is as whole as
   anything.
-- **A wall of tiles that ends at a platform begins a fiftieth of a tile below it** (`level_with_platforms`), or a crate resting on the
+- **A wall of tiles that ends at a platform begins a fiftieth of a tile below it** (`TILES_A_WALL_BEGINS_BELOW_A_PLATFORM`), or a crate resting on the
   platform a hair deep would meet the wall's corner.
 - **A flat `shape` is solid by its own outline** as a `mesh`, and a loose one as a `hull`, as models are
   (`a_flat_shape_is_solid_as_it_is_drawn`).

@@ -11,12 +11,12 @@ use crate::{
     sorting::{Fitted, Serves},
 };
 
-const SHARE_OF_A_TILE_A_PLATFORM_IS_THICK: f64 = 0.25;
-const TILES_A_WALL_BEGINS_BELOW_A_PLATFORM: f64 = 0.02;
+pub const SHARE_OF_A_TILE_A_PLATFORM_IS_THICK: f64 = 0.25;
+pub const TILES_A_WALL_BEGINS_BELOW_A_PLATFORM: f64 = 0.02;
 
-fn level_with_platforms(mut felt: FeltTiles) -> FeltTiles {
-    let corner_of = |at: DVec2| at.to_array().map(|along| along as i64);
-    let ends: HashSet<[i64; 2]> = felt
+pub fn level_with_platforms(felt: &mut FeltTiles) {
+    let corner_of = |at: DVec2| at.to_array().map(f64::to_bits);
+    let ends: HashSet<[u64; 2]> = felt
         .platforms
         .iter()
         .flatten()
@@ -31,8 +31,76 @@ fn level_with_platforms(mut felt: FeltTiles) -> FeltTiles {
             top.y -= TILES_A_WALL_BEGINS_BELOW_A_PLATFORM;
         }
     }
+}
 
-    felt
+#[derive(Clone, Copy, Debug)]
+pub struct Depth {
+    pub half: f64,
+    pub written: f64,
+}
+
+impl Depth {
+    pub fn fitted(self, at: Pose, shape: SharedShape, serves: Serves) -> Fitted {
+        Fitted {
+            at,
+            shape,
+            share: self.written / self.half,
+            serves,
+        }
+    }
+
+    pub fn boxed(self, [from, to]: [DVec2; 2], serves: Serves) -> Fitted {
+        let across = (to - from).abs() / 2.0;
+
+        self.fitted(
+            Pose::from_translation(vector(from.midpoint(to).extend(0.0))),
+            SharedShape::cuboid(across.x, across.y, self.half),
+            serves,
+        )
+    }
+
+    pub fn passed(
+        self,
+        platforms: &[Side],
+        ladders: &[[DVec2; 2]],
+        metres: f64,
+    ) -> impl Iterator<Item = Fitted> {
+        let platforms = platforms.iter().map(move |[right, left]| {
+            let thick = DVec2::Y * SHARE_OF_A_TILE_A_PLATFORM_IS_THICK;
+
+            self.boxed(
+                [(*left - thick) * metres, *right * metres],
+                Serves::Platform,
+            )
+        });
+        let ladders = ladders
+            .iter()
+            .map(move |ends| self.boxed(ends.map(|corner| corner * metres), Serves::Ladder));
+
+        platforms.chain(ladders)
+    }
+}
+
+pub fn feels_of(tilemap: &Tilemap) -> Feels {
+    Feels::of(tilemap)
+        .inspect_err(|error| {
+            tracing::warn!(
+                error = error as &dyn std::error::Error,
+                "how the tiles of a tilemap feel makes no sense, so all of them are whole"
+            );
+        })
+        .unwrap_or_default()
+}
+
+pub fn tiles_of(tilemap: &Tilemap) -> Option<Tiles> {
+    Tiles::of(tilemap)
+        .inspect_err(|error| {
+            tracing::warn!(
+                error = error as &dyn std::error::Error,
+                "a tilemap that makes no sense is solid as nothing"
+            );
+        })
+        .ok()
 }
 
 pub struct Outline {
@@ -42,25 +110,15 @@ pub struct Outline {
 
 impl Outline {
     pub fn of_tiles(tilemap: &Tilemap) -> Option<Self> {
-        let tiles = Tiles::of(tilemap)
-            .inspect_err(|error| {
-                tracing::warn!(
-                    error = error as &dyn std::error::Error,
-                    "a tilemap that makes no sense is solid as nothing"
-                );
-            })
-            .ok()?;
-        let feels = Feels::of(tilemap)
-            .inspect_err(|error| {
-                tracing::warn!(
-                    error = error as &dyn std::error::Error,
-                    "how the tiles of a tilemap feel makes no sense, so all of them are whole"
-                );
-            })
-            .unwrap_or_default();
+        let tiles = tiles_of(tilemap)?;
+        let feels = feels_of(tilemap);
+
+        let mut felt = tiles.felt(&feels);
+
+        level_with_platforms(&mut felt);
 
         Some(Self {
-            felt: level_with_platforms(tiles.felt(&feels)),
+            felt,
             metres_of_a_tile: f64::from(tilemap.metres),
         })
     }
@@ -151,22 +209,8 @@ impl Outline {
         } else {
             written
         };
-        let fitted = |at: Pose, shape: SharedShape, serves: Serves| Fitted {
-            at,
-            shape,
-            share: written / half,
-            serves,
-        };
+        let depth = Depth { half, written };
 
-        let boxed = |[from, to]: [DVec2; 2], serves: Serves| {
-            let across = (to - from).abs() / 2.0;
-
-            fitted(
-                Pose::from_translation(vector(from.midpoint(to).extend(0.0))),
-                SharedShape::cuboid(across.x, across.y, half),
-                serves,
-            )
-        };
         let sides = || -> Vec<Side> {
             self.felt
                 .sides
@@ -179,7 +223,7 @@ impl Outline {
             let corners: Vec<DVec2> = sides().into_iter().map(|[from, _]| from).collect();
 
             return prism(&corners, half)
-                .map(|shape| fitted(Pose::IDENTITY, shape, Serves::Solid))
+                .map(|shape| depth.fitted(Pose::IDENTITY, shape, Serves::Solid))
                 .into_iter()
                 .collect();
         }
@@ -191,7 +235,7 @@ impl Outline {
                 .iter()
                 .filter_map(|bulk| match bulk {
                     Bulk::Box(ends) => {
-                        Some(boxed(ends.map(|corner| corner * metres), Serves::Solid))
+                        Some(depth.boxed(ends.map(|corner| corner * metres), Serves::Solid))
                     }
 
                     Bulk::Wedge(corners) => {
@@ -199,7 +243,7 @@ impl Outline {
                             corners.iter().map(|corner| *corner * metres).collect();
                         let shape = prism(&corners, half)?;
 
-                        Some(fitted(Pose::IDENTITY, shape, Serves::Solid))
+                        Some(depth.fitted(Pose::IDENTITY, shape, Serves::Solid))
                     }
                 })
                 .collect();
@@ -207,27 +251,13 @@ impl Outline {
 
         let sides = sides();
         let outline = (!sides.is_empty())
-            .then(|| extruded(&sides, half))
+            .then(|| extruded(&sides, &[], half))
             .flatten()
-            .map(|shape| fitted(Pose::IDENTITY, shape, Serves::Solid));
-        let platforms = self.felt.platforms.iter().map(|[right, left]| {
-            let thick = DVec2::Y * SHARE_OF_A_TILE_A_PLATFORM_IS_THICK;
-
-            boxed(
-                [(*left - thick) * metres, *right * metres],
-                Serves::Platform,
-            )
-        });
-        let ladders = self
-            .felt
-            .ladders
-            .iter()
-            .map(|ends| boxed(ends.map(|corner| corner * metres), Serves::Ladder));
+            .map(|shape| depth.fitted(Pose::IDENTITY, shape, Serves::Solid));
 
         outline
             .into_iter()
-            .chain(platforms)
-            .chain(ladders)
+            .chain(depth.passed(&self.felt.platforms, &self.felt.ladders, metres))
             .collect()
     }
 }

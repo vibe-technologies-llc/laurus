@@ -3,6 +3,7 @@ use glam::{DVec2, DVec3};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shape {
     pub triangles: Vec<[DVec3; 3]>,
+    pub filled_with: Vec<Vec<DVec2>>,
     pub is_filled: bool,
     pub is_climbed: bool,
     pub is_passed_from_below: bool,

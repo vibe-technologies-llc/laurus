@@ -6,7 +6,8 @@ use crate::{
         MOST_IN_A_TILE, ROOM_OVER_A_LEAP, THICKEST_THAT_IS_VAULTED, VAULTED_AT_MOST,
     },
     link::{By, End, Sought},
-    profile::{LEVEL_WITHIN, Ladder, Profile},
+    profile::{Ladder, Profile},
+    section::LEVEL_WITHIN,
 };
 
 const LEAPT_UP_AT_MOST: f64 = 4.0;
