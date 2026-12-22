@@ -1,11 +1,15 @@
 use std::time::Instant;
 
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use bevy_ecs::{
+    entity::{Entity, EntityHashMap},
+    hierarchy::ChildOf,
+    world::World,
+};
 use glam::DVec3;
 use laurus_physics::{
     Again, Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Seating, Socket,
     Underway, Vehicle, WalkedApart, Walker, Walking, Wheel, all_go_on_as, bodies_about,
-    drives_again, goes_on_as, seems_driven, tied_to, underway,
+    drives_again, goes_on_as, seems_driven, tied_to, underway, walks_over_again,
 };
 use laurus_scene::{Place, Standing, truly_standing};
 
@@ -617,4 +621,57 @@ fn one_walked_apart_is_out_of_the_way_in_a_seat_and_back_as_they_get_out() {
     yard.steps(5);
 
     assert!((yard.at(ball) - DVec3::new(0.0, 0.3, 4.3)).length() > 0.05);
+}
+
+#[test]
+fn a_walk_taken_again_meets_what_was_shoved_where_it_stood_and_not_where_it_is() {
+    const STEPS: usize = 40;
+
+    let mut yard = Yard::with_ground();
+
+    let shoved = yard.put((
+        at([1.1, 0.4, 0.0]),
+        slab([0.8, 0.8, 1.2]),
+        Body {
+            kilograms: Some(30.0),
+            ..Body::default()
+        },
+    ));
+    let walker = yard.put((at([0.0; 3]), Walker::default()));
+
+    yard.walks(walker, [1.5, 0.0, 0.0], A_SECOND);
+
+    let from = yard.place(walker).clone();
+    let went = *yard.world.get::<Walking>(walker).expect("it walks");
+
+    let taken: Vec<(DVec3, Place)> = (0..STEPS)
+        .map(|_| {
+            yard.walks(walker, [1.5, 0.0, 0.0], 1);
+
+            (yard.at(walker), yard.place(shoved).clone())
+        })
+        .collect();
+    let stands = yard.place(shoved).clone();
+
+    let mut taken_again = |stood: &dyn Fn(&Place) -> EntityHashMap<Place>| -> Vec<DVec3> {
+        yard.world.entity_mut(walker).insert((from.clone(), went));
+
+        taken
+            .iter()
+            .map(|(_, crate_stood)| {
+                walks_over_again(&mut yard.world, walker, &stood(crate_stood));
+                yard.at(walker)
+            })
+            .collect()
+    };
+
+    let as_it_stood = taken_again(&|stood| [(shoved, stood.clone())].into_iter().collect());
+    let as_it_stands = taken_again(&|_| EntityHashMap::default());
+
+    for ((first, _), again) in taken.iter().zip(&as_it_stood) {
+        assert!(first.distance(*again) < 1e-9, "{first} {again}");
+    }
+
+    assert!(as_it_stands[STEPS / 2].x > taken[STEPS / 2].0.x + 0.02);
+    assert_eq!(*yard.place(shoved), stands);
 }

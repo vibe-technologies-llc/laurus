@@ -351,6 +351,11 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   (`a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once`). So with 100 ms and 5 % lost each way they go the
   frame they press and end where the host has them
   (`who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them`).
+- **A step taken again is a step long and among what stood there then.** What the host says is heard between frames, where the clock
+  tells how long the last frame was, so all that is put right is worked out with the time of a step (`as_long_as_a_step`), a walk and a
+  drive alike; and a walk meets the loose things they shove where each stood at the step being walked
+  again (`with_bodies_met_where_they_stood`), not where it is by now
+  (`a_walk_taken_again_meets_what_was_shoved_where_it_stood_and_not_where_it_is`).
 - **A script says what else is led by a player in `leads(player, seconds)`**: called every step for each player, hearing
   that player alone, on the host and at once on the machine of who plays. What it moves there, a place or a walker's
   wish, is theirs until two seconds after it was last moved, and is put right as a person is
@@ -421,6 +426,9 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   crate shoved for a few seconds ran ahead and hopped
   (`a_crate_who_joined_shoves_far_neither_hops_nor_runs_ahead_as_it_is_put_right`). Playing a heap of crates again would cost
   what they touch, and would shove them twice.
+- **They keep their lead over it at any frame rate**: with 100 ms and 5 % lost each way, shoved for five seconds, it is 0.21 to 0.25 m ahead of
+  where the host has it at that moment, 150 to 180 ms of the way it goes, at 30, 60 and 144 frames a second
+  (`a_crate_who_joined_shoves_stays_as_far_ahead_of_the_hosts_at_every_frame_rate`).
 - **What rests is told eight times more seldom** than what goes, and after it, where a message has no room for all.
 
 ## Broken input

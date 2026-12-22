@@ -509,7 +509,7 @@ impl<'a> Driven<'a> {
     }
 }
 
-fn standing_as(world: &World, entity: Entity, told: &EntityHashMap<Place>) -> Standing {
+pub(crate) fn standing_as(world: &World, entity: Entity, told: &EntityHashMap<Place>) -> Standing {
     truly_standing(
         entity,
         |entity| {

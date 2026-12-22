@@ -355,42 +355,46 @@ fn a_crate_who_joined_shoves_moves_as_they_meet_it_and_ends_where_the_host_has_i
 
 #[test]
 fn a_car_the_host_has_elsewhere_is_put_right_without_a_jump_while_it_is_driven() {
-    let mut played = two_in_a_yard("");
+    for frames_a_second in [60, 144] {
+        let mut played = two_in_a_yard("").at_frames_a_second(frames_a_second);
 
-    taps(&mut played, Pressed::KeyE);
-    played.frames(40);
-    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
-    played.frames(150);
+        taps(&mut played, Pressed::KeyE);
+        played.milliseconds(700);
+        presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+        played.milliseconds(2500);
 
-    let car = entity(&played.host, "car").expect("known");
-    let mut elsewhere = played
-        .host
-        .world
-        .get_mut::<Place>(car)
-        .expect("it is placed");
+        let car = entity(&played.host, "car").expect("known");
+        let mut elsewhere = played
+            .host
+            .world
+            .get_mut::<Place>(car)
+            .expect("it is placed");
 
-    elsewhere.at[0] += 0.6;
-    elsewhere.bearing += 3.0;
+        elsewhere.at[0] += 0.6;
+        elsewhere.bearing += 3.0;
 
-    let mut was = shown(&played.guest, "car");
-    let mut most_aside = 0.0_f64;
+        let mut was = shown(&played.guest, "car");
+        let mut fastest_aside = 0.0_f64;
 
-    for _ in 0..90 {
-        played.frame();
+        for _ in 0..frames_a_second * 3 / 2 {
+            played.frame();
 
-        let is = shown(&played.guest, "car");
+            let is = shown(&played.guest, "car");
 
-        most_aside = most_aside.max((is.x - was.x).abs());
-        was = is;
+            fastest_aside = fastest_aside.max((is.x - was.x).abs() * f64::from(frames_a_second));
+            was = is;
+        }
+
+        presses(&mut played.guest, Pressed::KeyW, Press::Released);
+        presses(&mut played.guest, Pressed::Space, Press::Pressed);
+        played.milliseconds(6600);
+
+        let apart = apart(&played, "car");
+
+        assert!(fastest_aside < 9.0, "{frames_a_second}: {fastest_aside}");
+        assert!(place(&played.guest, "car").x > 0.6);
+        assert!(apart < 5e-3, "{frames_a_second}: {apart}");
     }
-
-    presses(&mut played.guest, Pressed::KeyW, Press::Released);
-    presses(&mut played.guest, Pressed::Space, Press::Pressed);
-    played.frames(400);
-
-    assert!(most_aside < 0.15, "{most_aside}");
-    assert!(place(&played.guest, "car").x > 0.6);
-    assert!(apart(&played, "car") < 5e-3, "{}", apart(&played, "car"));
 }
 
 const A_TRAILER: &str = r#"

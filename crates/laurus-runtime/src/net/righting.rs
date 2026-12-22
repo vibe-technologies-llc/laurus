@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::{collections::VecDeque, mem};
 
 use bevy_ecs::{
     change_detection::DetectChangesMut,
@@ -16,6 +16,7 @@ use laurus_scene::{Between, Clock, Place, Standing};
 
 use crate::{
     driving::{driver_of, sits_down, standing, stands_up},
+    game::STEP,
     net::{
         input::{Does, Stepped},
         moves::Gone,
@@ -170,6 +171,25 @@ fn is_off_its_way(kept: &Underway, told: &Underway) -> bool {
         || kept.driving.gear != told.driving.gear
 }
 
+impl Remembered {
+    fn walks_on_as_told(&self, answer: &Answer) -> bool {
+        let walked = self
+            .things
+            .get(&answer.entity)
+            .is_some_and(|kept| kept.walks.is_some());
+
+        walked && answer.stood.walks.is_some() && answer.sits_in.is_none()
+    }
+
+    fn where_loose_things_stood(&self) -> EntityHashMap<Place> {
+        self.things
+            .iter()
+            .filter(|(_, kept)| kept.goes.is_some())
+            .map(|(entity, kept)| (*entity, kept.place.clone()))
+            .collect()
+    }
+}
+
 impl Taken {
     pub fn forgets(world: &mut World) {
         world.insert_resource(Self::default());
@@ -208,16 +228,29 @@ impl Taken {
             return;
         }
 
-        let mut remembered = std::mem::take(&mut taken.remembered);
+        let mut remembered = mem::take(&mut taken.remembered);
 
-        for answer in answers {
-            if world.get::<Place>(answer.entity).is_some() {
-                is_put_right(world, answer, answers, &mut remembered);
+        let (walks_on, others): (Vec<&Answer>, Vec<&Answer>) = answers
+            .iter()
+            .partition(|answer| remembered[0].walks_on_as_told(answer));
+
+        as_long_as_a_step(world, |world| {
+            for answer in others.into_iter().chain(walks_on) {
+                if world.get::<Place>(answer.entity).is_some() {
+                    is_put_right(world, answer, answers, &mut remembered);
+                }
             }
-        }
+        });
 
         world.resource_mut::<Self>().remembered = remembered;
     }
+}
+
+fn as_long_as_a_step(world: &mut World, does: impl FnOnce(&mut World)) {
+    let passed = mem::replace(&mut world.resource_mut::<Clock>().passed, STEP);
+
+    does(world);
+    world.resource_mut::<Clock>().passed = passed;
 }
 
 fn is_put_right(
@@ -647,6 +680,8 @@ fn walks_again(
     );
 
     for (index, step) in remembered.iter_mut().enumerate() {
+        let loose_things_stood = step.where_loose_things_stood();
+
         let Some(kept) = step.things.get_mut(&entity) else {
             continue;
         };
@@ -700,7 +735,7 @@ fn walks_again(
             walker.crouches = walk.crouches;
         }
 
-        walks_over_again(world, entity);
+        walks_over_again(world, entity, &loose_things_stood);
 
         if let (Some(place), Some(walking)) = (
             world.get::<Place>(entity).cloned(),

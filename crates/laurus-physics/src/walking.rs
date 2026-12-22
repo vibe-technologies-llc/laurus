@@ -10,7 +10,7 @@ use std::mem;
 use bevy_ecs::{
     change_detection::DetectChangesMut,
     component::Component,
-    entity::Entity,
+    entity::{Entity, EntityHashMap},
     hierarchy::ChildOf,
     query::{Has, With},
     resource::Resource,
@@ -36,6 +36,7 @@ use self::{
 };
 use crate::{
     around::{Around, Bar, Meeting, Treads},
+    as_they_stood::with_bodies_met_where_they_stood,
     form::vector,
     limbs::Limp,
     parts::Walker,
@@ -1240,14 +1241,16 @@ pub fn walks_alone(world: &mut World, walker: Entity) {
     );
 }
 
-pub fn walks_over_again(world: &mut World, walker: Entity) {
-    is_walked(
-        world,
-        WalksAlone {
-            walker,
-            pushes: false,
-        },
-    );
+pub fn walks_over_again(world: &mut World, walker: Entity, others_stood: &EntityHashMap<Place>) {
+    with_bodies_met_where_they_stood(world, others_stood, |world| {
+        is_walked(
+            world,
+            WalksAlone {
+                walker,
+                pushes: false,
+            },
+        );
+    });
 }
 
 fn is_walked(world: &mut World, alone: WalksAlone) {

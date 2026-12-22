@@ -61,6 +61,7 @@ solid.size = [0.6, 0.5, 0.6]
 body.kilograms = 8.0
 "#;
 const FRAMES_A_SECOND: [u32; 3] = [30, 60, 144];
+const METRES_SHOVED_IN_A_TENTH_OF_A_SECOND: f64 = 0.138;
 
 fn begun(scene: &str) -> Game {
     let mut game = Game::default();
@@ -161,7 +162,7 @@ fn what_is_tied_to_a_crate_who_joined_shoves_goes_as_its_rope_draws_it_and_ends_
 
 #[test]
 fn a_crate_who_joined_shoves_far_neither_hops_nor_runs_ahead_as_it_is_put_right() {
-    for frames_a_second in [30, 60] {
+    for frames_a_second in FRAMES_A_SECOND {
         let mut played = two_beside(A_CRATE, frames_a_second);
 
         let mut was = shown(&played.guest, "crate");
@@ -251,6 +252,33 @@ fn who_passes_things_tied_together_without_meeting_them_is_told_no_more_of_them_
 
         for game in [&played.guest, &played.host] {
             assert_eq!(led_by_who_joined(game).len(), 1);
+        }
+    }
+}
+
+#[test]
+fn a_crate_who_joined_shoves_stays_as_far_ahead_of_the_hosts_at_every_frame_rate() {
+    for frames_a_second in FRAMES_A_SECOND {
+        let scene = format!("{TWO_ON_A_FLOOR}{A_CRATE}");
+        let mut played = Played::by(begun(&scene), begun(&scene), Weather::FOUL)
+            .at_frames_a_second(frames_a_second);
+
+        played.is_seated();
+        played.milliseconds(1000);
+        presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+        played.milliseconds(1700);
+
+        for _ in 0..frames_a_second * 5 {
+            played.frame();
+
+            for what in ["crate", "someone-2"] {
+                let ahead = stands(&played.host, what).z - stands(&played.guest, what).z;
+
+                assert!(
+                    (METRES_SHOVED_IN_A_TENTH_OF_A_SECOND..0.3).contains(&ahead),
+                    "{frames_a_second}: {what} {ahead}"
+                );
+            }
         }
     }
 }
