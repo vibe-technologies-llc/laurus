@@ -178,6 +178,9 @@ native builds is never restored there.
 - **So is `skrifa`**, which fits letters to pixels as FreeType does and wraps where a font is broken, and `ttf-parser` is
   built without its `debug-assertions`: one of them calls a count no table could hold a mistake of the caller, where
   in `release` it is simply nothing read.
+- **`rav1d` is built without its `debug-assertions` too.** One of them ends the process where two threads hold overlapping
+  pieces of a buffer, and at the left edge of a picture `cdef` takes a piece two pixels wider than it reads, into the row
+  another thread is writing: on sound films, in about one test in fourteen on a busy machine. Nothing reads those two.
 - **And `basisu`**, whose count of blocks alike wraps where a file is damaged, as the C++ it follows does.
 - `dev`: no optimisation, line tables only, debug info split out of the link; dependencies at
   `opt-level = 1` with no debug info. A crate with hot code gets its own `opt-level` override

@@ -223,6 +223,7 @@ opt-level = 3
 
 [profile.dev.package.rav1d]
 opt-level = 3
+debug-assertions = false
 
 [profile.dev.package.basisu]
 overflow-checks = false
