@@ -8,19 +8,18 @@ use crate::{
     boughs::{Boughs, Grown, Shines, Within},
     error::Result,
     eye::stood,
+    glowing::Glowing,
     placings::{Edition, Placings},
     scene::{Lamp, Placing, Scene},
     shaders,
-    world::{Glowing, Mesh, MeshId, Stock, World},
+    world::{MeshId, Stock, World},
 };
 
 pub const NO_LIGHT: u32 = u32::MAX;
 const A_LAMP: u32 = 1 << 31;
-const IS_BENT: u32 = 1 << 31;
 const FARTHEST_FROM_WHAT_IT_IS_SAID_FROM: f64 = 512.0;
 const GROWN_SO_MUCH_IT_IS_SPLIT_ANEW: f64 = 1.5;
 const COSINE_OF_A_FACE_SEEN_ANYHOW: f32 = 0.5;
-const WHOLE_BOX: [Vec3; 2] = [Vec3::NEG_ONE, Vec3::ONE];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Who {
@@ -86,24 +85,26 @@ struct Shining<'a> {
     number: u32,
     placing: &'a Placing,
     cast: Cast,
-    mesh: &'a Mesh,
     glowing: &'a Glowing,
 }
 
 impl Shining<'_> {
-    fn is_bent(&self) -> bool {
-        self.cast.corners as u64 * 4 != self.mesh.corners.offset()
-    }
-
     fn seen_from(&self, from: DVec3) -> Shines {
         let rows = stood(self.placing, &self.cast.grid, from);
-        let [least, most] = if self.is_bent() {
-            WHOLE_BOX
-        } else {
-            self.glowing.over
+        let (middle, half, area) = match &self.cast.glows {
+            Some(glows) => (self.cast.over.centre, self.cast.over.half, glows.area),
+
+            None => {
+                let [least, most] = self.glowing.over;
+
+                (
+                    (least + most) * 0.5,
+                    (most - least) * 0.5,
+                    self.glowing.areas.at_rest,
+                )
+            }
         };
 
-        let (middle, half) = ((least + most) * 0.5, (most - least) * 0.5);
         let centre =
             Vec3::from(rows.map(|row| Vec3::new(row[0], row[1], row[2]).dot(middle) + row[3]));
         let reach = Vec3::from(rows.map(|row| Vec3::new(row[0], row[1], row[2]).abs().dot(half)));
@@ -112,7 +113,7 @@ impl Shining<'_> {
         Shines {
             least: centre - reach,
             most: centre + reach,
-            power: self.glowing.nits * self.glowing.area * grown * COSINE_OF_A_FACE_SEEN_ANYHOW,
+            power: self.glowing.nits * area * grown * COSINE_OF_A_FACE_SEEN_ANYHOW,
             within: Within::AllWays,
         }
     }
@@ -224,14 +225,13 @@ impl Lights {
             .zip(&self.first_of)
             .zip(self.boughs.slots())
             .map(|((shining, first_light), slot)| {
-                let boughs = (shining.glowing.boughs.offset() / 4) as u32;
+                let resting = || (shining.glowing.boughs.offset() / 4) as u32;
                 let glows = Glows {
                     first_light: *first_light,
-                    boughs: if shining.is_bent() {
-                        boughs | IS_BENT
-                    } else {
-                        boughs
-                    },
+                    boughs: shining
+                        .cast
+                        .glows
+                        .map_or_else(resting, |glows| glows.boughs),
                     slot: *slot,
                 };
 
@@ -374,7 +374,6 @@ impl Lighting {
                     number,
                     placing,
                     cast: bodies.cast(world, placing, posing)?,
-                    mesh,
                     glowing,
                 });
             }

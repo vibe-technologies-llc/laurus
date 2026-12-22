@@ -8,21 +8,23 @@ use std::{
 use glam::{Affine3A, Mat4, Vec3, Vec4};
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Grid, Hold};
 use laurus_platform::Size;
-use laurus_vk::{Bend, Bending, Bottom, Bottoms, Placed, Triangles};
+use laurus_vk::{Bend, Bending, Bottom, Bottoms, Placed, Then, Triangles};
 
 use crate::{
     error::Result,
+    glowing::Glowing,
     morphed::{Morphed, Went},
     placings::{Edition, Placings},
     scene::{Placing, Pose},
     shaders,
     volume::{Rigid, Shared, bulges_at_most, rigids_of},
-    world::{AT_A_CORNER, Mesh, MeshId, Stock, World},
+    world::{AT_A_CORNER, AT_A_WORD, Mesh, MeshId, Stock, World},
 };
 
 const CORNERS_OF_A_ROW: u32 = 1 << 16;
 const SMALLEST_HALF: f32 = 1e-6;
 const STEPS_OF_A_CORNER: f32 = 32767.0;
+const BENDS_CORNERS: u32 = u32::MAX;
 const NOT_HELD: u32 = u32::MAX;
 const STEPPED_PAST: f32 = 4.0 / STEPS_OF_A_CORNER;
 
@@ -50,10 +52,12 @@ struct Stance {
     grid: Grid,
     over: Reach,
     pose: Pose,
+    glowing_area: f32,
 }
 
 struct Body {
     rooms: [Placed; 2],
+    boughs: Option<Placed>,
     bending: Bending,
     last: Option<Stance>,
 }
@@ -71,6 +75,13 @@ pub struct Cast {
     pub over: Reach,
     pub corners: u32,
     pub bottom: u64,
+    pub glows: Option<BentGlow>,
+}
+
+#[derive(Clone, Copy)]
+pub struct BentGlow {
+    pub boughs: u32,
+    pub area: f32,
 }
 
 struct Planned {
@@ -78,6 +89,7 @@ struct Planned {
     room: usize,
     over: Size,
     pushed: Vec<u8>,
+    climbs: Vec<(Size, Vec<u8>)>,
 }
 
 #[derive(Default)]
@@ -259,6 +271,11 @@ impl Body {
 
         Ok(Self {
             rooms: [room()?, room()?],
+            boughs: mesh
+                .glowing
+                .as_ref()
+                .map(|glowing| world.heap.room(glowing.boughs.bytes(), AT_A_WORD))
+                .transpose()?,
             bending: Bending::new(
                 world.device(),
                 &Triangles {
@@ -280,6 +297,10 @@ impl Body {
             over: stance.over,
             corners: word_of(&self.rooms[stance.room]),
             bottom: address_of(self.bending.bottom()),
+            glows: self.boughs.as_ref().map(|boughs| BentGlow {
+                boughs: word_of(boughs),
+                area: stance.glowing_area,
+            }),
         }
     }
 }
@@ -291,6 +312,7 @@ impl Cast {
             over: mesh.over,
             corners: word_of(&mesh.corners),
             bottom: address_of(&mesh.bottom),
+            glows: None,
         }
     }
 }
@@ -345,6 +367,14 @@ impl Posing {
                 } else {
                     pose.volume_kept()
                 },
+                indices: mesh.first_index(),
+                resting_tree: mesh
+                    .glowing
+                    .as_ref()
+                    .map_or(0, |glowing| word_of(&glowing.boughs)),
+                tree: body.boughs.as_ref().map_or(0, word_of),
+                levels: mesh.glowing.as_ref().map_or(0, |glowing| glowing.levels),
+                climbs_from: BENDS_CORNERS,
             };
 
             self.rigids
@@ -370,6 +400,20 @@ impl Posing {
                     height: corners.div_ceil(CORNERS_OF_A_ROW),
                 },
                 pushed: bend.bytes().to_vec(),
+                climbs: mesh
+                    .glowing
+                    .iter()
+                    .filter(|_| body.boughs.is_some())
+                    .flat_map(Glowing::climbs)
+                    .map(|(climbs_from, over)| {
+                        let climb = shaders::Bend {
+                            climbs_from,
+                            ..bend
+                        };
+
+                        (over, climb.bytes().to_vec())
+                    })
+                    .collect(),
             });
         }
 
@@ -380,6 +424,10 @@ impl Posing {
                 grid,
                 over,
                 pose: pose.clone(),
+                glowing_area: mesh
+                    .glowing
+                    .as_ref()
+                    .map_or(0.0, |glowing| glowing.areas.in_the(pose)),
             },
         );
 
@@ -516,6 +564,14 @@ impl Bodies {
                     into: body.rooms[planned.room].clone(),
                     over: planned.over,
                     pushed: planned.pushed.clone(),
+                    then: planned
+                        .climbs
+                        .iter()
+                        .map(|(over, pushed)| Then {
+                            over: *over,
+                            pushed: pushed.clone(),
+                        })
+                        .collect(),
                 })
             })
             .collect()

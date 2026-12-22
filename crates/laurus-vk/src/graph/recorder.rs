@@ -2010,6 +2010,23 @@ impl Recorder {
         Ok(())
     }
 
+    fn waits_between_two_steps_of_bending(&self, commands: vk::CommandBuffer) {
+        let steps_after_one_another = [vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+            .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+            .dst_access_mask(
+                vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE,
+            )];
+
+        unsafe {
+            self.device.raw().cmd_pipeline_barrier2(
+                commands,
+                &vk::DependencyInfo::default().memory_barriers(&steps_after_one_another),
+            );
+        }
+    }
+
     fn bent(
         &self,
         commands: vk::CommandBuffer,
@@ -2025,6 +2042,17 @@ impl Recorder {
         for bend in bends {
             pipeline.laid().bind(commands, sets, &bend.pushed)?;
             self.dispatched(commands, pipeline, bend.over)?;
+        }
+
+        let rounds = bends.iter().map(|bend| bend.then.len()).max().unwrap_or(0);
+
+        for round in 0..rounds {
+            self.waits_between_two_steps_of_bending(commands);
+
+            for then in bends.iter().filter_map(|bend| bend.then.get(round)) {
+                pipeline.laid().bind(commands, sets, &then.pushed)?;
+                self.dispatched(commands, pipeline, then.over)?;
+            }
         }
 
         let built_from_what_was_bent = [vk::MemoryBarrier2::default()

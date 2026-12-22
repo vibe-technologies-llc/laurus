@@ -6,7 +6,7 @@ mod recorder;
 mod state;
 mod trail;
 
-use std::{ptr, sync::Arc};
+use std::{iter, ptr, sync::Arc};
 
 use laurus_platform::Size;
 
@@ -106,6 +106,12 @@ enum ReadInto {
 pub struct Bend<'a> {
     pub of: &'a Bending,
     pub into: Placed,
+    pub over: Size,
+    pub pushed: Vec<u8>,
+    pub then: Vec<Then>,
+}
+
+pub struct Then {
     pub over: Size,
     pub pushed: Vec<u8>,
 }
@@ -641,7 +647,12 @@ impl<'a> Graph<'a> {
         } else {
             bends
                 .iter()
-                .try_for_each(|bend| pipeline.laid().takes(&bend.pushed))
+                .flat_map(|bend| {
+                    let then = bend.then.iter().map(|then| &then.pushed);
+
+                    iter::once(&bend.pushed).chain(then)
+                })
+                .try_for_each(|pushed| pipeline.laid().takes(pushed))
         };
 
         self.heard(said);

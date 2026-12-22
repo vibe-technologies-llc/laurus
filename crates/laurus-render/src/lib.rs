@@ -15,6 +15,7 @@ mod eye;
 mod fitting;
 mod footage;
 mod glare;
+mod glowing;
 mod gpu;
 mod ground;
 mod heavens;

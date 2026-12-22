@@ -96,6 +96,12 @@ guard, so what it learnt of probes is read before those are built.
   its weight widens that joint's reach, so the grid holds what any weight may do and it is still not found by reading corners.
   A mesh with morphs and no holds moves as with one joint that stands still. `tests/morphing.rs` holds a morphed mesh, its
   shadow and its mirror image to one made in that shape, by paths and by raster.
+- **Joints are blended as matrices**, as glTF asks, and a `Pose` may keep the volume of what twists between them by a share
+  (`Pose::keeping_volume`, `volume.rs`): each joint is taken apart into a turn and a stretch about where it stands at rest,
+  the turns are blended as dual quaternions and the stretches as matrices, and the share says how far a corner goes from
+  the one blend to the other. Such a blend swings outside what its joints reach, so the grid is widened by as much as two
+  joints that hold a corner together may be apart in this pose and as differently turned
+  (`what_joints_turn_between_them_bulges_no_farther_than_is_said`). It is not the way of glTF, so it is asked for.
 - **What stands in the thousands is a `Crowd`**: a bed of `Sprig`s loaded once (`Loader::bed`), worn by a mesh in
   several `Details`. The processor only says how many of a bed stand, from how near the bed is; `strewn.slang`
   then writes each of them, its instance, its record in the top structure and its box, and picks its detail by
@@ -119,7 +125,13 @@ guard, so what it learnt of probes is read before those are built.
 - **The lights are a tree** (`Boughs`): each bough is a sphere about what shines in it, how much that is and
   the cone it shines into. One stands over every lamp and glowing mesh and is made again as they move,
   split anew only once it has grown loose, and left alone while none of it changed; each glowing mesh has one over its triangles, made as it is
-  loaded and kept in the heap. They are said from a place near the eye and not from the eye, so nothing is
+  loaded and kept in the heap. A body that glows has a tree of its own, split as the resting one and grown again by
+  `bent.slang` as it bends: the boxes and areas its triangles have now at the leaves, then six levels of parents a
+  dispatch, in steps `Graph::bend` runs one after another (`Bend::then`) before it refits. So its triangles are drawn as
+  those of a mesh made in that shape would be
+  (`what_a_glowing_mesh_lights_is_as_quiet_once_bent_as_if_it_were_made_so`). How much the whole of it gives is only
+  reckoned on the processor, from how its joints stretch the area each holds and what a morph adds (`Areas`): that
+  says how often it is drawn and never how bright it is. They are said from a place near the eye and not from the eye, so nothing is
   sent while nothing moves.
 
 ## The path tracer

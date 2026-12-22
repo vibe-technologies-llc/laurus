@@ -4,6 +4,7 @@ struct Sway
     uint into;
     uint corners;
     float by;
+    float scale;
 };
 
 [[vk::binding(0, 0)]] RWStructuredBuffer<uint> heap;
@@ -15,9 +16,9 @@ uint swayed(uint packed)
 {
     float across = float(int(packed << 16) >> 16) / STEPS;
     float down = float(int(packed) >> 16) / STEPS;
-    int moved = int(round(clamp(across * 0.5 + sway.by, -1.0, 1.0) * STEPS));
+    int moved = int(round(clamp(across * sway.scale + sway.by, -1.0, 1.0) * STEPS));
 
-    return (uint(moved) & 0xffff) | (uint(int(round(down * 0.5 * STEPS))) << 16);
+    return (uint(moved) & 0xffff) | (uint(int(round(down * sway.scale * STEPS))) << 16);
 }
 
 [shader("compute")]

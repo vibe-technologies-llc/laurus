@@ -127,7 +127,6 @@ struct OfOneMesh : ITree
 {
     uint heaped;
     uint deep;
-    bool isBent;
 
     uint levels()
     {
@@ -141,7 +140,7 @@ struct OfOneMesh : ITree
 
     float given(Bough bough, Stands stands)
     {
-        return isBent ? bough.power : givenBy(bough, stands);
+        return givenBy(bough, stands);
     }
 };
 
@@ -247,8 +246,7 @@ OfOneMesh treeOf(Instance instance)
 {
     OfOneMesh tree;
 
-    tree.heaped = instance.boughs & ~IS_BENT;
-    tree.isBent = (instance.boughs & IS_BENT) != 0;
+    tree.heaped = instance.boughs;
     tree.deep = heap[tree.heaped + WORDS_OF_A_BOUGH - 1];
 
     return tree;

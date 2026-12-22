@@ -5,7 +5,7 @@ use laurus_platform::Size;
 use laurus_vk::{
     BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Clip, Compute,
     Counted, Device, Draw, Error, Format, Graph, Heap, Kept, Load, Misdeclared, Over, Pass, Pixels,
-    Placed, Raster, Recorder, Records, Sampler, Texture, Traced, Triangles,
+    Placed, Raster, Recorder, Records, Sampler, Texture, Then, Traced, Triangles,
 };
 
 use crate::{
@@ -607,6 +607,17 @@ fn a_mesh_that_is_bent_is_traced_where_it_is_drawn_frame_after_frame() {
             corners: word(room) * 4,
         }
         .bytes();
+        let sways = |from: u32, into: u32, by: f32, scale: f32| {
+            Sway {
+                from,
+                into,
+                corners: 4,
+                by,
+                scale,
+            }
+            .bytes()
+            .to_vec()
+        };
         let mut graph = Graph::new();
 
         graph.bend(
@@ -619,14 +630,14 @@ fn a_mesh_that_is_bent_is_traced_where_it_is_drawn_frame_after_frame() {
                     width: 4,
                     height: 1,
                 },
-                pushed: Sway {
-                    from: word(&mesh.corners),
-                    into: word(room),
-                    corners: 4,
-                    by,
-                }
-                .bytes()
-                .to_vec(),
+                pushed: sways(word(&mesh.corners), word(room), 0.0, 0.5),
+                then: vec![Then {
+                    over: Size {
+                        width: 4,
+                        height: 1,
+                    },
+                    pushed: sways(word(room), word(room), by, 1.0),
+                }],
             }],
         );
 
@@ -740,9 +751,11 @@ fn a_mesh_is_bent_once_a_graph_and_into_room_enough() {
                 into: 0,
                 corners: 0,
                 by: 0.0,
+                scale: 0.5,
             }
             .bytes()
             .to_vec(),
+            then: Vec::new(),
         }]
     };
     let mut ran = |times: usize, into: &Placed| {

@@ -291,14 +291,11 @@ fn a_morph_of_corners_its_mesh_does_not_have_is_refused() {
     ));
 }
 
-fn tube() -> Strip {
-    const ROWS: u32 = 16;
-    const SIDES: u32 = 24;
-
+fn tube(rows: u32, sides: u32) -> Strip {
     let corners = |row: u32| {
-        (0..SIDES).map(move |side| {
-            let (z, x) = (side as f32 / SIDES as f32 * TAU).sin_cos();
-            let along = row as f32 / ROWS as f32;
+        (0..sides).map(move |side| {
+            let (z, x) = (side as f32 / sides as f32 * TAU).sin_cos();
+            let along = row as f32 / rows as f32;
 
             (
                 Corner {
@@ -311,15 +308,15 @@ fn tube() -> Strip {
             )
         })
     };
-    let (corners, holds) = (0..=ROWS).flat_map(corners).unzip();
+    let (corners, holds) = (0..=rows).flat_map(corners).unzip();
 
     Strip {
         corners,
         holds,
-        indices: (0..ROWS)
-            .flat_map(|row| (0..SIDES).map(move |side| [row, side]))
+        indices: (0..rows)
+            .flat_map(|row| (0..sides).map(move |side| [row, side]))
             .flat_map(|[row, side]| {
-                let next = (side + 1) % SIDES;
+                let next = (side + 1) % sides;
 
                 [
                     [row, side],
@@ -330,7 +327,7 @@ fn tube() -> Strip {
                     [row + 1, side],
                 ]
             })
-            .map(|[row, side]| row * SIDES + side)
+            .map(|[row, side]| row * sides + side)
             .collect(),
     }
 }
@@ -341,7 +338,7 @@ fn a_tube_twisted_between_two_joints_stays_as_thick_as_it_was_where_its_volume_i
         return;
     }
 
-    let (mut stage, mesh) = Stage::with(|loader| loaded(loader, &tube()));
+    let (mut stage, mesh) = Stage::with(|loader| loaded(loader, &tube(16, 24)));
     let twisted = Pose::of(
         [Affine3A::IDENTITY, Affine3A::from_rotation_x(2.6)]
             .iter()
@@ -376,4 +373,140 @@ fn a_tube_twisted_between_two_joints_stays_as_thick_as_it_was_where_its_volume_i
         "{off} {between} {unlike}"
     );
     assert_eq!(stage.gpu.complaints().heard, 0);
+}
+
+fn swept_into_one_column() -> (Vec<(u32, Shift)>, Strip) {
+    let still = strip();
+
+    let shifts = (0..)
+        .zip(&still.corners)
+        .skip(2)
+        .map(|(number, corner)| {
+            (
+                number,
+                Shift {
+                    place: [1.0 - corner.position[0], 0.0, 0.0],
+                    ..Shift::default()
+                },
+            )
+        })
+        .collect();
+    let [near, far] = [
+        &still.corners[..2],
+        &still.corners[still.corners.len() - 2..],
+    ];
+
+    (
+        shifts,
+        Strip {
+            corners: [near, far].concat(),
+            holds: Vec::new(),
+            indices: vec![0, 2, 3, 0, 3, 1],
+        },
+    )
+}
+
+fn swollen_at_one_end(tube: &Strip) -> (Vec<(u32, Shift)>, Strip) {
+    let shifts: Vec<(u32, Shift)> = (0..)
+        .zip(&tube.corners)
+        .map(|(number, corner)| {
+            let [along, up, aside] = corner.position;
+            let grows = if along > 0.8 { 3.0 } else { -0.9 };
+
+            (
+                number,
+                Shift {
+                    place: [0.0, up * grows, aside * grows],
+                    ..Shift::default()
+                },
+            )
+        })
+        .collect();
+
+    let corners = tube
+        .corners
+        .iter()
+        .zip(&shifts)
+        .map(|(corner, (_, shift))| shift.moves(corner))
+        .collect();
+
+    (
+        shifts,
+        Strip {
+            corners,
+            ..tube.clone()
+        },
+    )
+}
+
+#[test]
+fn what_a_glowing_mesh_lights_is_as_quiet_once_bent_as_if_it_were_made_so() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const FRAMES: usize = 6;
+
+    let glows = Material {
+        nits: Textured {
+            factor: Vec3::splat(400.0),
+            texture: None,
+        },
+        ..painted()
+    };
+    let fine = unheld(tube(40, 80));
+
+    for (still, (shifts, shaped)) in [
+        (unheld(strip()), swept_into_one_column()),
+        (fine.clone(), swollen_at_one_end(&fine)),
+    ] {
+        let (mut stage, [morphs, made, floor]) = Stage::with(|loader| {
+            [
+                morphed(loader, &still, &[Morph::of(&shifts)], &glows),
+                morphed(loader, &shaped, &[], &glows),
+                loaded(loader, &unheld(strip())),
+            ]
+        });
+
+        let above_a_floor = |placing: Placing| {
+            let lies = Mat3::from_rotation_x(-1.2);
+
+            vec![
+                Placing {
+                    turned: Mat3::from_diagonal(Vec3::splat(0.3)),
+                    ..placing
+                },
+                Placing {
+                    whose: 8,
+                    turned: lies * Mat3::from_diagonal(Vec3::new(3.0, 5.0, 1.0)),
+                    ..placed(floor, AHEAD + DVec3::NEG_Y * 0.8, None)
+                },
+            ]
+        };
+        let mut filmed = |placing: &Placing, frames: usize| {
+            stage.filmed(
+                Effort::REFERENCE,
+                &vec![above_a_floor(placing.clone()); frames],
+            )
+        };
+
+        let bent = placed(morphs, AHEAD, Some(Pose::of([]).weighed([1.0])));
+        let made = placed(made, AHEAD, None);
+
+        let settled = filmed(&made, 400);
+        let settled_bent = filmed(&bent, 400);
+        let noise_of_the_made = apart(&filmed(&made, FRAMES), &settled);
+        let noise_of_the_bent = apart(&filmed(&bent, FRAMES), &settled);
+
+        let bright = brightness(&settled);
+        let off = apart(&settled_bent, &settled);
+
+        assert!(bright > 0.1, "{bright}");
+        assert!(off < bright * 0.02, "{off} of {bright}");
+        assert!(
+            noise_of_the_bent < noise_of_the_made * 1.15,
+            "{noise_of_the_bent} against {noise_of_the_made}"
+        );
+        assert_eq!(stage.gpu.complaints().heard, 0);
+    }
 }

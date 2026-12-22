@@ -22,11 +22,11 @@ use parking_lot::Mutex;
 
 use crate::{
     bodies::{Held, Reach, reach_over, reaches_of},
-    boughs::{Boughs, Grown, Shines, Within},
     clustered::{self, Clustered},
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
+    glowing::{Glowing, Shining},
     gpu::Gpu,
     ground::{Ground, Look},
     morphed::{self, Morphed},
@@ -37,7 +37,7 @@ use crate::{
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
 const FEWEST_MATERIALS: usize = 256;
-const AT_A_WORD: u64 = 4;
+pub(crate) const AT_A_WORD: u64 = 4;
 pub(crate) const AT_A_CORNER: u64 = AT_A_WORD;
 
 pub const NO_TEXTURE: u32 = u32::MAX;
@@ -76,6 +76,13 @@ pub struct MaterialId(u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MeshId(u32);
+
+#[cfg(test)]
+impl MaterialId {
+    pub(crate) const fn first() -> Self {
+        Self(0)
+    }
+}
 
 #[cfg(test)]
 impl MeshId {
@@ -197,13 +204,6 @@ pub(crate) struct Mesh {
     pub material: u32,
     pub glowing: Option<Glowing>,
     pub raster: Raster,
-}
-
-pub(crate) struct Glowing {
-    pub nits: f32,
-    pub area: f32,
-    pub over: [Vec3; 2],
-    pub boughs: Placed,
 }
 
 #[derive(Default)]
@@ -430,24 +430,6 @@ impl Default for Material {
             sets: Sets::THE_CORNERS_OWN,
         }
     }
-}
-
-fn triangles_of<'a>(shape: &Shape<'a>) -> impl Iterator<Item = [Vec3; 3]> + use<'a> {
-    let corners = shape.corners.as_chunks::<BYTES_OF_A_CORNER>().0;
-    let grid = shape.grid;
-
-    let place = move |index: u32| {
-        corners.get(index as usize).map_or(Vec3::ZERO, |corner| {
-            (Vec3::from(grid.unpacked(corner).position) - Vec3::from(grid.centre)) / grid.half
-        })
-    };
-
-    shape
-        .indices
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(move |triangle| triangle.map(place))
 }
 
 fn cover_all(parts: &[Part], shape: &Shape<'_>) -> bool {
@@ -1051,33 +1033,13 @@ impl Loader {
     }
 
     fn glowing(&mut self, shape: &Shape<'_>, nits: f32) -> Result<Glowing> {
-        let shining: Vec<Shines> = triangles_of(shape)
-            .map(|[a, b, c]| Shines {
-                least: a.min(b).min(c),
-                most: a.max(b).max(c),
-                power: (b - a).cross(c - a).length() * 0.5,
-                within: Within::AllWays,
-            })
-            .collect();
-        let boughs = Boughs::over(&shining);
+        let shining = Shining::of(shape);
 
-        let Grown {
-            least,
-            most,
-            power,
-            mut bytes,
-            ..
-        } = boughs.grown(&shining, |triangle| triangle);
+        self.staging(shining.bytes.len() as u64)?;
 
-        bytes.extend(boughs.slots().iter().flat_map(|slot| slot.to_ne_bytes()));
-        self.staging(bytes.len() as u64)?;
+        let boughs = self.load.place(&self.heap, &shining.bytes, AT_A_WORD)?;
 
-        Ok(Glowing {
-            nits,
-            area: power * shape.grid.half * shape.grid.half,
-            over: [least, most],
-            boughs: self.load.place(&self.heap, &bytes, AT_A_WORD)?,
-        })
+        Ok(shining.placed(boughs, nits))
     }
 
     fn parted(self) -> (Load, Parcel) {

@@ -14,6 +14,18 @@ struct Bend
     uint weighed;
     uint firstRigid;
     float keepsVolume;
+    uint indices;
+    uint restingTree;
+    uint tree;
+    uint levels;
+    uint climbsFrom;
+};
+
+struct Box
+{
+    float3 least;
+    float3 most;
+    float power;
 };
 
 struct Joint
@@ -62,7 +74,17 @@ static const uint CORNERS_OF_A_BLOCK = 32;
 static const float LEAST_LEFT_OF_A_TURN = 1e-4;
 static const uint NOT_HELD = 0xffffffff;
 static const float STEPS_OF_TWELVE_BITS = 2047.0;
+static const uint WORDS_OF_A_BOUGH = 8;
+static const uint WHAT_OF_A_BOUGH = 7;
+static const uint LEVELS_AT_ONCE = 6;
+static const uint THREADS = 1 << LEVELS_AT_ONCE;
+static const uint GROUPS_OF_A_ROW = 1 << 10;
+static const uint NOTHING = 0xffffffff;
+static const uint BENDS_CORNERS = 0xffffffff;
+static const float ALL_WAYS = -1.0;
 static const uint ACROSS = 1 << 16;
+
+groupshared Box boxes[2 * THREADS];
 
 float unstepped(uint word, uint shift)
 {
@@ -229,10 +251,180 @@ uint turnOf(float3 normal, float3 tangent, float handed)
     return uint(int(turn * handed)) & 0xffff;
 }
 
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void computeMain(uint3 thread : SV_DispatchThreadID)
+Box bare()
 {
+    Box box;
+
+    box.least = float3(0.0);
+    box.most = float3(0.0);
+    box.power = 0.0;
+
+    return box;
+}
+
+Box around(Box one, Box other)
+{
+    if (one.power <= 0.0)
+    {
+        return other;
+    }
+
+    if (other.power <= 0.0)
+    {
+        return one;
+    }
+
+    one.least = min(one.least, other.least);
+    one.most = max(one.most, other.most);
+    one.power += other.power;
+
+    return one;
+}
+
+float3 bentPlaceOf(uint corner)
+{
+    uint at = bend.into + corner * WORDS_OF_A_CORNER;
+
+    return float3(unstepped(heap[at], 0), unstepped(heap[at], 16), unstepped(heap[at + 1], 0));
+}
+
+Box boxOfTheTriangle(uint triangle)
+{
+    uint first = bend.indices + triangle * 3;
+    float3 a = bentPlaceOf(heap[first]);
+    float3 b = bentPlaceOf(heap[first + 1]);
+    float3 c = bentPlaceOf(heap[first + 2]);
+    Box box;
+
+    box.least = min(a, min(b, c));
+    box.most = max(a, max(b, c));
+    box.power = length(cross(b - a, c - a)) * 0.5;
+
+    return box;
+}
+
+Box keptIn(uint node)
+{
+    uint at = bend.tree + node * WORDS_OF_A_BOUGH;
+    Box box;
+
+    box.least = asfloat(uint3(heap[at], heap[at + 1], heap[at + 2]));
+    box.most = asfloat(uint3(heap[at + 3], heap[at + 4], heap[at + 5]));
+    box.power = asfloat(heap[at + 6]);
+
+    return box;
+}
+
+void keepsForTheNextStep(uint node, Box box)
+{
+    uint at = bend.tree + node * WORDS_OF_A_BOUGH;
+
+    for (uint axis = 0; axis < 3; axis++)
+    {
+        heap[at + axis] = asuint(box.least[axis]);
+        heap[at + 3 + axis] = asuint(box.most[axis]);
+    }
+
+    heap[at + 6] = asuint(box.power);
+}
+
+void writes(uint node, Box box, uint what)
+{
+    uint at = bend.tree + node * WORDS_OF_A_BOUGH;
+    float3 centre = (box.least + box.most) * 0.5;
+
+    heap[at] = asuint(centre.x);
+    heap[at + 1] = asuint(centre.y);
+    heap[at + 2] = asuint(centre.z);
+    heap[at + 3] = asuint(length(box.most - box.least) * 0.5);
+    heap[at + 4] = asuint(box.power);
+    heap[at + 5] = 0;
+    heap[at + 6] = asuint(ALL_WAYS);
+    heap[at + WHAT_OF_A_BOUGH] = what;
+}
+
+void climbs(uint thread, uint group)
+{
+    uint depth = bend.climbsFrom;
+    uint levels = min(depth, LEVELS_AT_ONCE);
+    uint wide = 1u << levels;
+    bool isOfTriangles = depth == bend.levels;
+
+    if (thread < wide)
+    {
+        uint node = (1u << depth) + (group << levels) + thread;
+        uint what = bend.levels;
+        Box box;
+
+        if (isOfTriangles)
+        {
+            uint slot = node - (1u << depth);
+
+            what = heap[bend.restingTree + node * WORDS_OF_A_BOUGH + WHAT_OF_A_BOUGH];
+            box = bare();
+
+            if (what != NOTHING)
+            {
+                uint slots = (2u << bend.levels) * WORDS_OF_A_BOUGH;
+
+                box = boxOfTheTriangle(what);
+                heap[bend.tree + slots + what] = slot;
+            }
+        }
+        else
+        {
+            box = keptIn(node);
+        }
+
+        writes(node, box, what);
+        boxes[wide + thread] = box;
+    }
+
+    if (thread == 0 && group == 0 && isOfTriangles)
+    {
+        writes(0, bare(), bend.levels);
+    }
+
+    for (uint up = 1; up <= LEVELS_AT_ONCE; up++)
+    {
+        GroupMemoryBarrierWithGroupSync();
+
+        if (up > levels || thread >= (wide >> up))
+        {
+            continue;
+        }
+
+        uint within = (wide >> up) + thread;
+        uint node = (1u << (depth - up)) + (group << (levels - up)) + thread;
+        Box box = around(boxes[within * 2], boxes[within * 2 + 1]);
+
+        boxes[within] = box;
+
+        if (up == levels && depth > levels)
+        {
+            keepsForTheNextStep(node, box);
+        }
+        else
+        {
+            writes(node, box, bend.levels);
+        }
+    }
+}
+
+[shader("compute")]
+[numthreads(THREADS, 1, 1)]
+void computeMain(
+    uint3 thread : SV_DispatchThreadID,
+    uint3 group : SV_GroupID,
+    uint within : SV_GroupIndex)
+{
+    if (bend.climbsFrom != BENDS_CORNERS)
+    {
+        climbs(within, group.y * GROUPS_OF_A_ROW + group.x);
+
+        return;
+    }
+
     uint corner = thread.y * ACROSS + thread.x;
 
     if (thread.x >= ACROSS || corner >= bend.corners)
