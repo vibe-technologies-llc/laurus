@@ -3,6 +3,7 @@ use glam::{DQuat, DVec3, Vec3};
 use laurus_physics::{
     Bends, Bent, Blow, Body, Laid, Limb, Limbs, Limp, Moving, Solid, Walker, struck,
 };
+use laurus_scene::{Flat, Whole};
 
 use crate::yard::{A_SECOND, Yard, at};
 
@@ -276,6 +277,38 @@ fn a_figure_struck_lands_and_lies_still_on_the_ground() {
         lowest_point(limbs)
     );
     assert!(limbs.is[0].at.y < 0.3, "{:?}", limbs.is[0]);
+}
+
+#[test]
+fn a_figure_flung_along_in_a_flat_scene_comes_to_rest_with_each_limb_as_deep_as_it_was() {
+    let mut yard = Yard::with_ground();
+
+    yard.put((Whole, Flat::default()));
+
+    let figure = a_figure(&mut yard, 0.02);
+
+    struck_at_the_chest(&mut yard, figure, [300.0, 60.0, 200.0]);
+    yard.steps(1);
+
+    let lay: Vec<f64> = limbs(&yard, figure)
+        .is
+        .iter()
+        .map(|laid| laid.at.z)
+        .collect();
+
+    yard.steps(A_SECOND * 6);
+
+    let limbs = limbs(&yard, figure);
+    let flung = limbs.is[0].at.x;
+
+    assert!(limbs.lie_still(), "{:?}", limbs.is);
+    assert!((0.5..8.0).contains(&flung), "{flung}");
+    assert!(limbs.is[0].at.y < 0.4, "{:?}", limbs.is[0]);
+
+    for (laid, was) in limbs.is.iter().zip(&lay) {
+        assert!((laid.at.z - was).abs() < A_CENTIMETRE, "{laid:?} {was}");
+        assert!(laid.velocity.z.abs() < 1e-6, "{laid:?}");
+    }
 }
 
 #[test]

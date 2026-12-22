@@ -5,17 +5,19 @@ use bevy_ecs::{
 };
 use laurus_scene::Clock;
 use rapier3d_f64::prelude::{
-    ColliderHandle, ContactModificationContext, PairFilterContext, PhysicsHooks, RigidBodyHandle,
-    SolverFlags,
+    ColliderHandle, ContactModificationContext, ModifiableManifold, PairFilterContext,
+    PhysicsHooks, RigidBodyHandle, SolverFlags, Vector,
 };
 
 use crate::{
     breaking::Shard,
     physics::{is_a_platform, owner},
+    plane::Plane,
 };
 
 const LEAST_UPWARD_TO_BEAR: f64 = 0.54;
 const METRES_SUNK_BY_WHAT_RESTS: f64 = 0.02;
+const LEAST_ACROSS_TO_STOP_ANYTHING: f64 = 1e-3;
 
 const NOT_MET: u32 = 0;
 const BEARS: u32 = 1;
@@ -26,10 +28,37 @@ pub struct KeptApart {
     slipping: EntityHashSet,
     broke_from: EntityHashMap<Entity>,
     seconds_of_a_step: f64,
+    is_in_a_plane: bool,
+}
+
+fn faces_within_the_plane(met: &mut ModifiableManifold<'_>) {
+    let through = met.normal.z;
+
+    if through == 0.0 {
+        return;
+    }
+
+    let across = met.normal.x.hypot(met.normal.y);
+
+    if across < LEAST_ACROSS_TO_STOP_ANYTHING {
+        met.solver_contacts.clear();
+
+        return;
+    }
+
+    *met.normal = Vector::new(met.normal.x / across, met.normal.y / across, 0.0);
+
+    for contact in met.solver_contacts.iter_mut() {
+        contact.dist /= across;
+    }
 }
 
 impl KeptApart {
-    pub fn now(clock: &Clock, shards: &Query<'_, '_, (Entity, &Shard, &ChildOf)>) -> Self {
+    pub fn now(
+        clock: &Clock,
+        shards: &Query<'_, '_, (Entity, &Shard, &ChildOf)>,
+        plane: Option<Plane>,
+    ) -> Self {
         let now = clock.steps as f64 * clock.passed.as_secs_f64();
 
         let slipping: EntityHashSet = shards
@@ -50,12 +79,14 @@ impl KeptApart {
             slipping,
             broke_from,
             seconds_of_a_step: clock.passed.as_secs_f64(),
+            is_in_a_plane: plane.is_some(),
         }
     }
 
-    pub fn over_steps_of(seconds: f64) -> Self {
+    pub fn over_steps_of(seconds: f64, plane: Option<Plane>) -> Self {
         Self {
             seconds_of_a_step: seconds,
+            is_in_a_plane: plane.is_some(),
             ..Self::default()
         }
     }
@@ -88,6 +119,12 @@ impl PhysicsHooks for KeptApart {
     }
 
     fn modify_solver_contacts(&self, context: &mut ContactModificationContext<'_>) {
+        if self.is_in_a_plane
+            && let Some(met) = context.rigid_mut()
+        {
+            faces_within_the_plane(met);
+        }
+
         let [Some(one), Some(other)] =
             [context.collider1, context.collider2].map(|solid| context.colliders.get(solid))
         else {

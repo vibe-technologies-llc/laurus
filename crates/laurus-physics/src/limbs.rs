@@ -370,6 +370,11 @@ impl Limbs {
         self.stands_before = if is_in_a_plane { before } else { 0.0 };
 
         let meets = physics.layers.of(&self.layer, &self.passes);
+        let hooks = if is_in_a_plane {
+            ActiveHooks::FILTER_CONTACT_PAIRS | ActiveHooks::MODIFY_SOLVER_CONTACTS
+        } else {
+            ActiveHooks::FILTER_CONTACT_PAIRS
+        };
         let mut held: Vec<RigidBodyHandle> = Vec::with_capacity(self.limbs.len());
 
         for limb in &self.limbs {
@@ -393,7 +398,7 @@ impl Limbs {
                     .mass(limb.kilograms.max(LIGHTEST_LIMB))
                     .friction(FRICTION_OF_A_LIMB)
                     .collision_groups(meets)
-                    .active_hooks(ActiveHooks::FILTER_CONTACT_PAIRS)
+                    .active_hooks(hooks)
                     .user_data(sounding_as(entity, Sounds::Cloth))
                     .build(),
                 Some(body),

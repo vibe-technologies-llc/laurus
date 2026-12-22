@@ -1,8 +1,8 @@
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_physics::{
-    Again, Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Solid, Underway,
-    Vehicle, Wheel, drives_again, underway,
+    Again, Beside, Boat, Body, Driving, Fluid, Hands, Moving, Rolling, Rope, Rudder, Screw, Solid,
+    Underway, Vehicle, Wheel, drives_again, underway,
 };
 use laurus_scene::{Flat, Place, Tilemap, Whole};
 
@@ -12,6 +12,7 @@ const FALLS: f64 = 9.81;
 const KILOGRAMS: f64 = 900.0;
 const HUB_BELOW: f64 = 0.25;
 const ALONG: f64 = 1.1;
+const BEHIND_THE_CAR: f64 = -1.6;
 const STIFFNESS: f64 = 60_000.0;
 const DRAUGHT_OF_A_HULL: f64 = 0.25;
 const HULL: [f64; 3] = [4.0, 0.8, 1.5];
@@ -569,6 +570,42 @@ fn a_car_seen_from_above_shoves_a_crate_again_that_lies_on_the_ground_as_it_did(
 }
 
 #[test]
+fn a_car_seen_from_the_side_shoves_crates_again_over_a_floor_as_it_did() {
+    let mut yard = flat(true);
+
+    yard.put((at([0.0, -0.5, 0.0]), slab([600.0, 1.0, 1.0])));
+
+    let car = a_car_seen_from_the_side(&mut yard, at([0.0, ride_height(), 0.3]));
+    let [ahead, atop] = [(0.5, 1.0), (1.3, 0.6)].map(|(high, size)| {
+        let crate_of_wood = Solid {
+            friction: 0.6,
+            ..slab([size; 3])
+        };
+
+        yard.put((at([8.0, high, -0.2]), crate_of_wood, weighing(60.0)))
+    });
+
+    yard.steps(A_SECOND);
+
+    let hands = there_and_back(4 * A_SECOND);
+    let gone = driven_through(&mut yard, &[car, ahead, atop], &hands);
+
+    let met = gone
+        .iter()
+        .position(|all| all[1].moving.velocity.length() > 1.0)
+        .expect("it is hit");
+    let slid = gone.last().expect("a step")[1].place.at[0];
+
+    assert!(slid > 9.0, "{slid}");
+
+    for from in [met - 40, met - 5, met + 10, met + 60] {
+        let off = farthest_off_driven_again(&yard, [&[car], &[ahead, atop]], (&gone, &hands), from);
+
+        assert!(off < 0.05, "{from} {off}");
+    }
+}
+
+#[test]
 fn a_boat_sailed_again_in_a_plane_ends_where_the_world_had_it_from_the_side_and_from_above() {
     for falls in [true, false] {
         let mut yard = flat(falls);
@@ -612,4 +649,50 @@ fn a_boat_sailed_again_in_a_plane_ends_where_the_world_had_it_from_the_side_and_
             assert!(off < 0.02, "{falls} {from} {off}");
         }
     }
+}
+
+#[test]
+fn what_a_car_seen_from_the_side_tows_is_dragged_over_the_floor_and_lies_where_it_stops() {
+    let mut yard = flat(true);
+
+    yard.put((at([0.0, -0.5, 0.0]), slab([600.0, 1.0, 1.0])));
+
+    let car = a_car_seen_from_the_side(&mut yard, at([0.0, ride_height(), 0.3]));
+    let rope = yard.put_in(
+        car,
+        (
+            at([BEHIND_THE_CAR, 0.0, 0.0]),
+            Rope {
+                length: 2.0,
+                ..Rope::default()
+            },
+        ),
+    );
+    let sledge = yard.put_in(
+        rope,
+        (
+            at([-2.0, 0.25 - ride_height(), 0.0]),
+            slab([1.0, 0.5, 1.0]),
+            weighing(150.0),
+        ),
+    );
+
+    yard.steps(A_SECOND);
+    asks(&mut yard, car, 2 * A_SECOND, 0.5, 0.0);
+
+    let stands = |yard: &Yard| yard.at(car).x + BEHIND_THE_CAR + yard.at(sledge).x;
+    let left_at = stands(&yard);
+
+    assert!(left_at > 1.0, "{left_at}");
+    assert!((yard.at(sledge).x + 2.0).abs() < 0.3, "{}", yard.at(sledge));
+
+    yard.world.get_mut::<Rope>(rope).expect("it tows").is_broken = true;
+
+    yard.steps(5 * A_SECOND);
+
+    let slid = stands(&yard) - left_at;
+    let moving = yard.world.get::<Moving>(sledge).copied();
+
+    assert!((0.1..12.0).contains(&slid), "{slid}");
+    assert_eq!(moving, Some(Moving::default()));
 }

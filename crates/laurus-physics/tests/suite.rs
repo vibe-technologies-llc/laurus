@@ -15,6 +15,7 @@ mod nimble;
 mod plane;
 mod platforms;
 mod rivers;
+mod rubbing;
 mod shelter;
 mod shores;
 mod still;

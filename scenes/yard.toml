@@ -124,7 +124,7 @@ shape = {
 [entities.crate]
 place.at = [-4.2, -3.5, 0.2]
 sprite = { picture = "yard/crate.png", normals = "yard/crate-normals.png" }
-solid = { size = [1.0, 1.0, 1.0], density = 40.0, friction = 0.5, sounds_like = "wood" }
+solid = { size = [1.0, 1.0, 1.0], density = 25.0, friction = 0.5, sounds_like = "wood" }
 body = {}
 
 [entities.crate-atop]
@@ -137,7 +137,7 @@ sprite = {
     flips_across = true,
     layer = 1
 }
-solid = { size = [0.8, 0.8, 0.8], density = 40.0, friction = 0.5, sounds_like = "wood" }
+solid = { size = [0.8, 0.8, 0.8], density = 25.0, friction = 0.5, sounds_like = "wood" }
 body = {}
 
 [entities.barrel]

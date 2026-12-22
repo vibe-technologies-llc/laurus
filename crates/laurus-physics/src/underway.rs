@@ -392,7 +392,7 @@ impl Aside<'_> {
             self.physics.grips_what_lies_on_it(gripped, seconds);
         }
 
-        self.physics.world.step_with_events(kept_apart, &());
+        self.physics.goes_a_step(kept_apart, &());
     }
 }
 
@@ -558,7 +558,7 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
         world,
         physics: physics.of_the_same_kind(),
     };
-    let kept_apart = KeptApart::over_steps_of(seconds);
+    let kept_apart = KeptApart::over_steps_of(seconds, physics.plane);
 
     let told: EntityHashMap<Place> = train
         .iter()
@@ -689,7 +689,8 @@ pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Ve
                 moving: Moving {
                     velocity: near(body.linvel()),
                     spin: near(body.angvel()),
-                },
+                }
+                .felt_in(physics.plane),
                 driving: one.driving,
                 wheels: one
                     .hubs

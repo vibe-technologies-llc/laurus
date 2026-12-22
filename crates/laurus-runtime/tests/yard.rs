@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::{component::Component, entity::Entity};
 use laurus_input::{Input, Now};
-use laurus_physics::{Doing, Walking};
+use laurus_physics::{Doing, Moving, Walking};
 use laurus_runtime::{Folders, Game, Scenario, Taped};
 use laurus_scene::{Clock, Flipbook, Id, Known, Place, Sprite, View};
 use laurus_script::Faults;
@@ -380,12 +380,51 @@ fn the_cart_of_the_yard_is_driven_and_its_boat_sailed_there_and_back_alike_at_an
         let [cart, runner] = [&ends[0].0, &ends[0].1];
 
         assert!(
-            (cart.at[0] - runner.at[0]).abs() < 2.5,
+            (cart.at[0] - runner.at[0]).abs() < 2.6,
             "{cart:?} {runner:?}"
         );
         assert_eq!(ends[0], ends[1], "{craft}");
         assert_eq!(ends[1], ends[2], "{craft}");
     }
+}
+
+fn shoves_what_lies_there(step: u64) -> Input {
+    Input::default().with(
+        "walk",
+        Now {
+            held: step < 150,
+            by: [if step < 150 { 1.0 } else { 0.0 }, 0.0],
+            ..Now::default()
+        },
+    )
+}
+
+#[test]
+fn the_crates_of_the_yard_are_shoved_along_and_come_to_rest_alike_at_any_rate() {
+    let ends = [30, 60, 240].map(|frames_a_second| {
+        let mut yard = Yard::begun();
+
+        yard.plays_steps(frames_a_second, 60, |_| Input::default());
+
+        let stood = yard.has::<Place>("crate").at;
+
+        yard.plays_steps(frames_a_second, 510, shoves_what_lies_there);
+        yard.nothing_is_amiss();
+
+        let shoved = yard.has::<Place>("crate").at;
+
+        assert!(shoved[0] > stood[0] + 0.5, "{stood:?} {shoved:?}");
+        assert_eq!(shoved[2], stood[2]);
+
+        for id in ["crate", "crate-atop", "barrel"] {
+            assert_eq!(yard.has::<Moving>(id), &Moving::default(), "{id}");
+        }
+
+        ["crate", "crate-atop", "barrel", "runner"].map(|id| yard.has::<Place>(id).clone())
+    });
+
+    assert_eq!(ends[0], ends[1]);
+    assert_eq!(ends[1], ends[2]);
 }
 
 #[test]

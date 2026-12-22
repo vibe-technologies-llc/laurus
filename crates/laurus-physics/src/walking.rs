@@ -55,6 +55,7 @@ const LEAST_LIFT_TO_STAY_OFF_THE_GROUND: f64 = 0.97;
 const METRES_A_SECOND_LETTING_GO: f64 = 1.5;
 const MOST_SURFACES_SLID_ALONG: usize = 5;
 const LEAST_MOVE: f64 = 1e-6;
+const STOOD_OFF_WHAT_LEANS: f64 = 1e-5;
 const THE_SAME_SURFACE: f64 = 0.9999;
 const LIFTED_OFF_A_SURFACE_MET_AGAIN: f64 = 1e-4;
 const MOST_TIMES_PUSHED_OUT: usize = 4;
@@ -325,6 +326,21 @@ impl Walk<'_> {
         Landed { at, ground }
     }
 
+    fn landed_beside_what_leans(&self, from: DVec3, down: f64) -> Landed {
+        let landed = self.landed(from, down);
+
+        let leans_on = landed.ground.filter(|hit| {
+            self.is_in_a_plane && hit.far <= LEAST_MOVE && !self.can_be_stood_on(hit, landed.at)
+        });
+        let Some(side) = leans_on else {
+            return landed;
+        };
+
+        let away = side.facing.with_y(0.0).normalize_or_zero() * STOOD_OFF_WHAT_LEANS;
+
+        self.landed(from + away, down)
+    }
+
     fn on_foot(&mut self, from: DVec3, by: DVec3) -> Landed {
         let before = self.met.len();
         let (low, _) = self.slid(from, by, false);
@@ -356,7 +372,7 @@ impl Walk<'_> {
             }
         }
 
-        let landed = self.landed(low, self.step.max(LEAST_SNAP));
+        let landed = self.landed_beside_what_leans(low, self.step.max(LEAST_SNAP));
 
         if landed.ground.is_some_and(|hit| {
             self.can_be_stood_on(&hit, landed.at) && !self.is_run_off(&hit, low, by)

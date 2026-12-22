@@ -103,7 +103,7 @@ const A_CRATE_BESIDE: &str = r#"
 [entities.crate]
 place.at = [2.0, 0.4, -0.6]
 solid.size = [0.8, 0.8, 0.8]
-body = { kilograms = 20.0, drag = 4.0 }
+body.kilograms = 20.0
 "#;
 const A_CRATE_ABOVE: &str = r#"
 [entities.crate]
@@ -317,7 +317,11 @@ fn a_crate_who_joined_shoves_in_a_plane_moves_as_they_meet_it_and_both_end_where
         presses(&mut played.guest, ahead, Press::Released);
         played.milliseconds(8000);
 
-        assert!(place(&played.host, "crate").distance(from) > 0.4);
+        assert!(
+            place(&played.host, "crate").distance(from) > 0.4,
+            "{}",
+            place(&played.host, "crate").distance(from)
+        );
         assert!(jumps < METRES_OF_A_JUMP, "{jumps}");
 
         for (what, was) in [("crate", from), ("someone-2", stood)] {

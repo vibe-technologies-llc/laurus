@@ -60,7 +60,7 @@ wheel = { steers = true, drives = true }
 [entities.back]
 parent = "car"
 place.at = [-1.2, -0.25, 0.1]
-wheel = { drives = true }
+wheel = { drives = true, held_by_hand = true }
 "#;
 
 const A_POOL: &str = r#"
@@ -177,6 +177,13 @@ fn a_car_and_a_boat_go_in_a_plane_alike_at_thirty_sixty_and_two_hundred_and_fort
     }
 }
 
+fn speed_of(game: &Game, craft: &str) -> f32 {
+    game.world
+        .get::<Driving>(entity(game, craft))
+        .expect("it is driven")
+        .speed
+}
+
 #[test]
 fn a_person_drives_the_way_the_key_points_in_a_plane_with_the_wheels_turning_in_the_picture() {
     let mut game = begun(A_ROAD, SOMEONE_BESIDE);
@@ -209,11 +216,7 @@ fn a_person_drives_the_way_the_key_points_in_a_plane_with_the_wheels_turning_in_
         played(&mut game, 360);
         press(&mut game, key, Press::Released);
 
-        let speed = game
-            .world
-            .get::<Driving>(entity(&game, "car"))
-            .expect("it is driven")
-            .speed;
+        let speed = speed_of(&game, "car");
         let turned = game.world.get::<Standing>(front).expect("it stands").turned;
         let through = turned * Vec3::Z;
         let flips = ["car", "someone"].map(|id| {
@@ -244,7 +247,7 @@ fn a_person_drives_the_way_the_key_points_in_a_plane_with_the_wheels_turning_in_
     assert!(seen.position.distance(eyes.at) < 1e-6);
 
     press(&mut game, Key::Space, Press::Pressed);
-    played(&mut game, 240);
+    played(&mut game, 480);
     tap(&mut game, Key::KeyE);
     press(&mut game, Key::Space, Press::Released);
     played(&mut game, 60);
@@ -258,6 +261,7 @@ fn a_person_drives_the_way_the_key_points_in_a_plane_with_the_wheels_turning_in_
             .get::<Walking>(someone)
             .is_some_and(|walking| walking.stands)
     );
+    assert!(speed_of(&game, "car").abs() < 0.01, "{car:?}");
     assert!(stood[1].abs() < 0.05, "{stood:?}");
     assert!((car[0] - stood[0] - 2.4).abs() < 0.3, "{stood:?} {car:?}");
 }

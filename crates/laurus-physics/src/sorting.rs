@@ -585,7 +585,7 @@ impl Sorting<'_, '_, '_> {
         let is_a_ladder = serves == Serves::Ladder;
         let tells = (body.is_some() || lets_through) && (!is_a_ladder || lets_through);
 
-        let hooks = if is_a_platform(of) {
+        let hooks = if is_a_platform(of) || self.physics.plane.is_some() {
             hooks | ActiveHooks::MODIFY_SOLVER_CONTACTS
         } else {
             hooks

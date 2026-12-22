@@ -8,17 +8,21 @@ use laurus_scene::{Flat, Place, Standing, Whole};
 use rapier3d_f64::{
     parry::shape::TriMeshFlags,
     prelude::{
-        Collider, LockedAxes, Pose, RigidBody, RigidBodyHandle, Rotation, SharedShape, Vector,
+        Collider, EventHandler, LockedAxes, Pose, RigidBody, RigidBodyHandle, Rotation,
+        SharedShape, Vector,
     },
 };
 
 use crate::{
+    apart::KeptApart,
     form::vector,
     physics::{Physics, pose_of, turn_of, wide},
 };
 
 pub const WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE: f64 = 9.81;
 const LEAST_REACH_OF_A_BODY: f64 = 1e-3;
+const METRES_THROUGH_THE_PICTURE_LEFT_BE: f64 = 1e-12;
+const METRES_A_SECOND_THROUGH_THE_PICTURE_LEFT_BE: f64 = 1e-12;
 const METRES_SHOWN_OF_WHAT_GOES_ON: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,9 +119,7 @@ impl Plane {
 
     pub fn holds(body: &mut RigidBody) {
         body.set_locked_axes(
-            LockedAxes::TRANSLATION_LOCKED_Z
-                | LockedAxes::ROTATION_LOCKED_X
-                | LockedAxes::ROTATION_LOCKED_Y,
+            LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Y,
             true,
         );
     }
@@ -143,6 +145,56 @@ impl Plane {
 }
 
 impl Physics {
+    pub(crate) fn goes_a_step(&mut self, kept_apart: &KeptApart, heard: &dyn EventHandler) {
+        if self.plane.is_none() {
+            self.world.step_with_events(kept_apart, heard);
+
+            return;
+        }
+
+        let lie_at: Vec<(RigidBodyHandle, f64)> = self
+            .world
+            .bodies
+            .iter()
+            .filter(|(_, body)| body.is_dynamic())
+            .map(|(handle, body)| (handle, body.translation().z))
+            .collect();
+
+        self.lie_as_deep_as_they_did(&lie_at);
+        self.world.step_with_events(kept_apart, heard);
+        self.lie_as_deep_as_they_did(&lie_at);
+    }
+
+    fn lie_as_deep_as_they_did(&mut self, lie_at: &[(RigidBodyHandle, f64)]) {
+        let bodies = &mut self.world.bodies;
+
+        for (handle, depth) in lie_at {
+            let Some(body) = bodies.get(*handle) else {
+                continue;
+            };
+            let (at, goes) = (body.translation(), body.linvel());
+
+            let has_moved = (at.z - depth).abs() > METRES_THROUGH_THE_PICTURE_LEFT_BE;
+            let is_moving = goes.z.abs() > METRES_A_SECOND_THROUGH_THE_PICTURE_LEFT_BE;
+
+            if !has_moved && !is_moving {
+                continue;
+            }
+
+            let Some(body) = bodies.get_mut(*handle) else {
+                continue;
+            };
+
+            if has_moved {
+                body.set_translation(Vector::new(at.x, at.y, *depth), false);
+            }
+
+            if is_moving {
+                body.set_linvel(Vector::new(goes.x, goes.y, 0.0), false);
+            }
+        }
+    }
+
     pub(crate) fn grips_what_lies_on_it(
         &mut self,
         bodies: impl IntoIterator<Item = RigidBodyHandle>,

@@ -186,8 +186,28 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   (`things_at_other_depths_of_a_flat_scene_still_meet`). To keep two apart is what layers are for. What a place says of depth and
   of tilt is never written: a step adds to a place only what the body went across, up and round within the picture
   (`Plane::place_after`, `a_body_in_a_flat_scene_never_leaves_its_plane_under_any_push`).
-- **Loose bodies are locked to it**, their going along Z and their turns about X and Y, and what a game sets of those is dropped
-  (`Plane::holds`). Limbs of a ragdoll are locked too, each at its own depth.
+- **Loose bodies turn about the way through the picture alone, and their depth is held by the step, not locked.** Their turns about X and Y are
+  locked (`Plane::holds`), and what a game sets of those or of their going along Z is dropped. Rapier 0.36 solves the rubbing at a contact along
+  two ways at once, across the picture and through it, by one 2×2 system: with Z locked that system has no inverse, it answers naught for
+  both, and a crate shoved at 1 m/s slides for ever. So Z stays free in the solver and `Physics::goes_a_step`, which the world and what is
+  *driven again* both step by, puts back after each step whatever went through the picture, be it a limb at its own depth
+  (`a_crate_shoved_over_tiles_seen_from_the_side_comes_to_rest_as_far_on_as_it_rubs`,
+  `a_figure_flung_along_in_a_flat_scene_comes_to_rest_with_each_limb_as_deep_as_it_was`).
+- **What faces out of the picture pushes within it** (`faces_within_the_plane`): the way a contact faces is laid into the picture before it is
+  solved, and one that faces the viewer stops nothing. A model's hull whose sides lean would else push things through the picture and be
+  pushed back, which holds up less than it should and never sleeps
+  (`a_model_whose_faces_lean_out_of_the_picture_bears_and_stops_as_if_they_did_not`). Less than 1e-12 m or m/s a step is left be, since a body
+  put back is a body moved and wakes all it touches. So a stack sleeps
+  (`a_stack_in_a_plane_stands_and_sleeps_and_what_lies_on_a_crate_goes_with_it`): 400 things at rest cost 0.05 ms a step, and 1.4 ms when shoved
+  about in heaps, against 1.2 in 3D.
+- **Things slide, roll, tow and stop as they do in 3D**, to within 3%
+  (`what_is_shoved_rolled_or_leant_on_in_a_plane_goes_as_far_as_it_does_where_there_is_depth`,
+  `what_is_welded_and_what_is_tied_in_a_plane_slides_to_rest_as_it_does_where_there_is_depth`,
+  `a_slope_in_a_plane_holds_what_rubs_enough_and_lets_the_rest_slide`), so `drag` is for air and never for a floor. A walker pushes with no more than its
+  soles hold, eight tenths of its weight: what is to be shoved about by hand is made light or smooth, as the crates of
+  `scenes/yard.toml` are.
+- **A walker against a crate that leans a hair looks for the ground a hair off it** (`landed_beside_what_leans`). In a plane there is no other way
+  round for its foot, and taking the crate's side for a slope too steep it lost its footing and pushed no more.
 - **A box is as deep as its longest side** while it is felt, or a thin one pressed into another would find its nearest way out
   through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
   its own is packed into the collider (`thinned_to`, `volume_of`,
@@ -696,7 +716,7 @@ What the network asks of a vehicle is in `underway.rs`, over the same wheels, sc
   (`a_car_driven_again_takes_its_trailer_with_it_and_both_end_where_the_world_had_them`). It is done
   aside, in a small world of rapier's that holds copies of what stands within its reach and of the loose bodies named
   beside it, and nothing of the world itself is moved. It ends where the world had it to a few millimetres.
-- **In a flat scene it is driven again in that plane** (`of_the_same_kind`): the copies are locked to it, a step adds to a place only what
+- **In a flat scene it is driven again in that plane** (`of_the_same_kind`): the copies are held to it by the same step (`Physics::goes_a_step`), a step adds to a place only what
   `Plane::place_after` lets it, and seen from above what lies on it is gripped but for what floats. It ends within 2 cm of where the world had it over a
   hill of tiles and a platform (`a_car_driven_again_in_a_plane_ends_where_the_world_had_it_over_hills_and_platforms`), a crate it shoves with it
   (`a_car_seen_from_above_shoves_a_crate_again_that_lies_on_the_ground_as_it_did`), and a boat from the side and from above

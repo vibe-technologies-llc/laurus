@@ -414,11 +414,11 @@ pub fn bodies_move(
         physics.grips_what_lies_on_it(lying, seconds);
     }
 
-    let kept_apart = KeptApart::now(&clock, &shards);
+    let kept_apart = KeptApart::now(&clock, &shards, plane);
     let (heard, events) = Heard::listening();
 
     physics.world.integration_parameters.dt = seconds;
-    physics.world.step_with_events(&kept_apart, &heard);
+    physics.goes_a_step(&kept_apart, &heard);
     touches.hear(&mut physics, events.try_iter());
 
     let mut in_order: Vec<(usize, Entity)> = bodies
@@ -447,7 +447,8 @@ pub fn bodies_move(
         let moves = Moving {
             velocity: near(body.linvel()),
             spin: near(body.angvel()),
-        };
+        }
+        .felt_in(plane);
 
         let is_at_rest = moves == *moving && moves == Moving::default();
 
