@@ -2,7 +2,7 @@ use std::{
     fs::File,
     io::Write as _,
     ops::RangeInclusive,
-    os::unix::net::UnixStream,
+    os::{fd::OwnedFd, unix::net::UnixStream},
     time::{Duration, Instant},
 };
 
@@ -62,6 +62,8 @@ struct Seen {
     is_idle: bool,
     pressed_by: Option<u32>,
     carries: Vec<u8>,
+    tells_once_let_go: bool,
+    asked_by: Vec<OwnedFd>,
     ends: Option<CarryEnds>,
 }
 
@@ -272,9 +274,21 @@ impl Carrier {
         self.goes_on();
     }
 
+    pub const fn tells_once_let_go(&mut self) {
+        self.launcher.witness.seen.tells_once_let_go = true;
+    }
+
     pub fn lets_go(&mut self) {
         self.hand.button(LEFT_BUTTON, 0);
         self.goes_on();
+
+        let seen = &mut self.launcher.witness.seen;
+
+        seen.tells_once_let_go = false;
+
+        for asked_by in std::mem::take(&mut seen.asked_by) {
+            seen.tells(asked_by);
+        }
     }
 
     pub fn goes_on(&mut self) {
@@ -288,6 +302,12 @@ impl Carrier {
 
     pub const fn ends(&self) -> Option<CarryEnds> {
         self.launcher.witness.seen.ends
+    }
+}
+
+impl Seen {
+    fn tells(&self, asked_by: OwnedFd) {
+        File::from(asked_by).write_all(&self.carries).ok();
     }
 }
 
@@ -317,7 +337,11 @@ impl Dispatch<WlDataSource, ()> for Seen {
     ) {
         match event {
             wl_data_source::Event::Send { fd, .. } => {
-                File::from(fd).write_all(&seen.carries).expect("a reader");
+                if seen.tells_once_let_go {
+                    seen.asked_by.push(fd);
+                } else {
+                    seen.tells(fd);
+                }
             }
 
             wl_data_source::Event::DndFinished => seen.ends = Some(CarryEnds::Copied),

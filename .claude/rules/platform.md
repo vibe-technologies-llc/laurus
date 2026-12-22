@@ -107,9 +107,11 @@ paths:
 - **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
   so neither a touchpad nor a wheel is approximated from the other.
 - **Files carried over the window are `FilesOver`, at every move and where, until `FilesGone` or `FilesDropped`**, one of which
-  ends every carrying. While it lasts the pointer says nothing. The paths come with the drop alone, some frames after it,
-  and say only what was dropped: whether it is there and may be read is for whoever takes it. A game hears them as it
-  hears anything, and nothing in the engine acts on them there.
+  ends every carrying. While it lasts the pointer says nothing. What they are is told once by `FilesNamed`, some frames after
+  they came over the window and before they are let go, where the program they come from tells it by then; whoever shows
+  them does without it until then, and the drop says them again. The paths say only what is carried: whether it is there
+  and may be read is for whoever takes it. A game hears them as it hears anything, and nothing in the engine acts on
+  them there.
 
 ## Pads
 
@@ -281,7 +283,12 @@ paths:
 - **Files are dropped through the data device that carries text** (`dragging.rs`, over the same `pipes.rs`), as a
   `text/uri-list`. What lists files is taken and to be copied, anything else refused, and the source is told when it is
   done, or a file manager would think it failed
-  (`files_carried_over_the_window_are_followed_and_told_once_they_are_dropped`). The list is read once it is dropped.
+  (`files_carried_over_the_window_are_followed_named_and_told_once_they_are_dropped`). The list is asked for as it comes
+  over the window, which the protocol lets a client do to look at what it is offered, and the drop uses what was read; a
+  program that tells it only once it is let go is waited for anew, and one that never answered asked again
+  (`files_that_are_told_only_once_they_are_let_go_are_dropped_all_the_same`). A list that names no file here is gone and
+  refused as soon as it is read, so its owner shows that it will not be taken
+  (`a_list_that_names_no_file_here_is_gone_and_refused_once_it_is_read`).
 - **A list is text from another program** (`uris.rs`): a `file:` of this machine, whole from the root, its path any bytes
   but a null, so one that is no UTF-8 is a path all the same. What is none of this is passed over and said once, and
   the rest is taken (`what_is_no_file_here_is_passed_over_and_the_rest_is_read`).

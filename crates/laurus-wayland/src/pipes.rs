@@ -57,6 +57,10 @@ impl Incoming {
         })
     }
 
+    pub fn waits_anew(&mut self) {
+        self.until = Instant::now() + LONGEST_TRANSFER;
+    }
+
     pub fn goes_on(&mut self, now: Instant) -> Went {
         let mut bytes = vec![0; BYTES_A_READ];
 

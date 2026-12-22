@@ -81,7 +81,10 @@ impl Carried {
             .filter(|event| {
                 matches!(
                     event,
-                    Event::FilesOver { .. } | Event::FilesGone | Event::FilesDropped { .. }
+                    Event::FilesOver { .. }
+                        | Event::FilesNamed { .. }
+                        | Event::FilesGone
+                        | Event::FilesDropped { .. }
                 )
             })
             .collect()
@@ -89,12 +92,16 @@ impl Carried {
 }
 
 #[test]
-fn files_carried_over_the_window_are_followed_and_told_once_they_are_dropped() {
+fn files_carried_over_the_window_are_followed_named_and_told_once_they_are_dropped() {
     let Some(compositor) = Compositor::hosted("1.5") else {
         return;
     };
 
     let mut carried = Carried::over(&compositor, true);
+    let files = ["/a/one chair.glb", "/b.ogg"].map(PathBuf::from).to_vec();
+    let named = Event::FilesNamed {
+        files: files.clone(),
+    };
 
     carried.carrier.picks_up(
         MIDDLE,
@@ -109,22 +116,61 @@ fn files_carried_over_the_window_are_followed_and_told_once_they_are_dropped() {
     carried.sees(&Event::FilesOver {
         at: in_pixels(NEXT_TO_IT),
     });
+    carried.sees(&named);
 
     carried.carrier.lets_go();
     carried.until("the end", |carried| {
         carried.carrier.ends().is_some()
-            && matches!(carried.seen.last(), Some(Event::FilesDropped { .. }))
+            && matches!(carried.of_files().last(), Some(Event::FilesDropped { .. }))
     });
 
     assert_eq!(
-        carried.seen.last(),
-        Some(&Event::FilesDropped {
+        carried.of_files().last(),
+        Some(&&Event::FilesDropped {
             at: in_pixels(NEXT_TO_IT),
-            files: ["/a/one chair.glb", "/b.ogg"].map(PathBuf::from).to_vec(),
+            files,
         })
+    );
+    assert_eq!(
+        carried.seen.iter().filter(|event| **event == named).count(),
+        1
     );
     assert_eq!(carried.carrier.ends(), Some(CarryEnds::Copied));
     assert!(!carried.seen.contains(&Event::FilesGone));
+}
+
+#[test]
+fn files_that_are_told_only_once_they_are_let_go_are_dropped_all_the_same() {
+    let Some(compositor) = Compositor::hosted("1.5") else {
+        return;
+    };
+
+    let mut carried = Carried::over(&compositor, true);
+
+    carried.carrier.tells_once_let_go();
+    carried
+        .carrier
+        .picks_up(MIDDLE, &[A_LIST], b"file:///a.glb");
+    carried.carrier.carries_to(CORNER);
+    carried.sees(&Event::FilesOver {
+        at: in_pixels(CORNER),
+    });
+
+    assert!(
+        carried
+            .of_files()
+            .iter()
+            .all(|event| matches!(event, Event::FilesOver { .. }))
+    );
+
+    carried.carrier.lets_go();
+    carried.until("the end", |carried| carried.carrier.ends().is_some());
+    carried.sees(&Event::FilesDropped {
+        at: in_pixels(CORNER),
+        files: vec![PathBuf::from("/a.glb")],
+    });
+
+    assert_eq!(carried.carrier.ends(), Some(CarryEnds::Copied));
 }
 
 #[test]
@@ -167,7 +213,7 @@ fn what_is_no_file_is_refused_and_not_spoken_of() {
 }
 
 #[test]
-fn a_list_that_names_no_file_here_is_gone_once_it_is_read() {
+fn a_list_that_names_no_file_here_is_gone_and_refused_once_it_is_read() {
     let Some(compositor) = Compositor::hosted("1.5") else {
         return;
     };
@@ -176,9 +222,12 @@ fn a_list_that_names_no_file_here_is_gone_once_it_is_read() {
 
     carried.carrier.picks_up(MIDDLE, &[A_LIST], b"nonsense\0");
     carried.carrier.carries_to(CORNER);
-    carried.carrier.lets_go();
     carried.sees(&Event::FilesGone);
+    carried.carrier.carries_to(NEXT_TO_IT);
+    carried.carrier.lets_go();
+    carried.until("the end", |carried| carried.carrier.ends().is_some());
 
+    assert_eq!(carried.carrier.ends(), Some(CarryEnds::Refused));
     assert!(matches!(
         carried.of_files()[..],
         [Event::FilesOver { .. }, .., Event::FilesGone]

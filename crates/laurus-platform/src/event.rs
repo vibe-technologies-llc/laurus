@@ -57,6 +57,9 @@ pub enum Event {
     FilesOver {
         at: Position,
     },
+    FilesNamed {
+        files: Vec<PathBuf>,
+    },
     FilesGone,
     FilesDropped {
         at: Position,
