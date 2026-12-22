@@ -4,7 +4,7 @@ use glam::DVec3;
 use laurus_audio::{Bands, Bent};
 use laurus_physics::{Hearing, Stopped};
 
-use super::{BANDS_HEARD_AT, SHORT_OF_THE_EARS, SOUND_GOES, bands};
+use super::{BANDS_HEARD_AT, PAST_A_FACE, SHORT_OF_THE_EARS, SOUND_GOES, bands};
 
 const MOST_CROSSED: usize = 4;
 const WAYS_ROUND: usize = 8;
@@ -103,9 +103,13 @@ impl<'a> Way<'a> {
         [level, level.cross(self.toward)]
     }
 
+    fn just_past(&self, at: DVec3) -> DVec3 {
+        at + self.toward * PAST_A_FACE
+    }
+
     fn stopped_by_way_of(&self, at: DVec3) -> Option<Stopped> {
         self.hearing
-            .stopped_between(self.from, at, 0.0)
+            .stopped_between(self.from, self.just_past(at), 0.0)
             .or_else(|| {
                 self.hearing
                     .stopped_between(at, self.ears, SHORT_OF_THE_EARS)
@@ -113,7 +117,8 @@ impl<'a> Way<'a> {
     }
 
     fn is_shadowed_by(&self, stopped: &Stopped, at: DVec3) -> bool {
-        self.hearing.is_stopped_by(stopped, self.from, at)
+        self.hearing
+            .is_stopped_by(stopped, self.from, self.just_past(at))
             || self.hearing.is_stopped_by(stopped, at, self.ears)
     }
 

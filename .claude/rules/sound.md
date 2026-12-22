@@ -142,7 +142,9 @@ for them (`Sink`, in `laurus-pipewire`).
   (`a_curtain_lets_more_through_than_a_wall_and_two_walls_less_than_one`). Where the way is not open, the edge of what stops it is
   sought in eight ways up to ten metres off, going on past what stands beside it, and the sound is heard from that edge,
   later and duller by Maekawa's loss over how much farther it is, at most 24 dB
-  (`a_sound_round_a_corner_is_heard_from_its_edge_farther_away_and_duller`).
+  (`a_sound_round_a_corner_is_heard_from_its_edge_farther_away_and_duller`). The edge is sought in the plane of the face met, so
+  the way to it is traced a millimetre past that plane, or both halves of the way would miss a wall that is a single sheet of
+  triangles (`a_wall_of_a_single_sheet_stops_a_sound_as_a_thick_one_does`).
 - **An opening lets in as much as it is wide** beside the waves that go through it: half the width of the first Fresnel zone
   to either side lets a band by whole, half as much lets half by, so a gap keeps its highs and
   loses its lows (`a_narrow_opening_lets_less_in_than_a_wide_one_and_least_of_its_lows`). The same measure is taken where the way

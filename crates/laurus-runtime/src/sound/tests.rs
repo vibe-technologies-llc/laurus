@@ -590,6 +590,15 @@ fn a_box(size: [f32; 3], middle: [f32; 3]) -> Barrier {
     Barrier::of(&corners, triangles).expect("a barrier")
 }
 
+fn a_sheet(wide: f32) -> Barrier {
+    let half = wide / 2.0;
+    let corners = [[-half, -half], [half, -half], [half, half], [-half, half]]
+        .map(|[x, y]| Vec3::new(x, y, 0.0));
+    let triangles = vec![[0, 1, 2], [0, 2, 3]];
+
+    Barrier::of(&corners, triangles).expect("a sheet")
+}
+
 fn model(file: &str) -> Model {
     Model {
         file: file.to_owned(),
@@ -680,6 +689,23 @@ fn a_model_without_a_solid_stops_a_sound_and_echoes_it_wherever_it_is_moved_to()
     assert_eq!(echoes.len(), 1);
     assert!(echoes[0].distance(DVec3::NEG_Z * 31.6) < 1e-3, "{echoes:?}");
     assert!(room.echoes("bell").is_empty());
+}
+
+#[test]
+fn a_wall_of_a_single_sheet_stops_a_sound_as_a_thick_one_does() {
+    let through = |wall: f64| {
+        let mut room = Room::with([
+            ("bell", at([0.0, 0.0, -8.0]).with(&ringing_on())),
+            ("wall", at([0.0, 0.0, wall]).with(&model("wall.glb"))),
+        ]);
+
+        room.brings("wall.glb", a_sheet(40.0));
+        room.passes_for(1.0);
+        room.let_through("bell")
+    };
+    let heard = [-1.0, -2.0, -3.3, -4.1, -5.7, -7.0].map(through);
+
+    assert!(heard.iter().all(|heard| *heard < 0.05), "{heard:?}");
 }
 
 #[test]
