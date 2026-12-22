@@ -51,24 +51,11 @@ model.file = "climbs/wall.glb"
 solid.size = [9.0, 0.8, 0.3]
 
 [entities.messenger]
+from = "climbs/climber.toml"
 place = { at = [10.0, 0.02, 9.0], bearing = 0.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker.vaults = 1.0
 navigates = { drops = 3.2, leaps = 4.0, runs = 4.5 }
 mind = {}
-
-[entities.messenger-paces]
-parent = "messenger"
-space = { name = "paces", x = "going_along" }
-
-[entities.messenger-stands]
-parent = "messenger"
-gait = { of = "paces", clip = "stand" }
-
-[entities.messenger-walks]
-parent = "messenger"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.messenger-goes-1]
 parent = "messenger"
@@ -95,24 +82,11 @@ parent = "messenger"
 intent = { name = "rests-3", lasts = 1.0, then = "goes-1" }
 
 [entities.porter-1]
+from = "climbs/climber.toml"
 place = { at = [1.2, 0.02, 7.0], bearing = 0.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 mind = {}
-
-[entities.porter-1-paces]
-parent = "porter-1"
-space = { name = "paces", x = "going_along" }
-
-[entities.porter-1-stands]
-parent = "porter-1"
-gait = { of = "paces", clip = "stand" }
-
-[entities.porter-1-walks]
-parent = "porter-1"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.porter-1-goes-1]
 parent = "porter-1"
@@ -131,24 +105,11 @@ parent = "porter-1"
 intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
 
 [entities.porter-2]
+from = "climbs/climber.toml"
 place = { at = [3.0, 3.02, -4.6], bearing = 0.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 mind = {}
-
-[entities.porter-2-paces]
-parent = "porter-2"
-space = { name = "paces", x = "going_along" }
-
-[entities.porter-2-stands]
-parent = "porter-2"
-gait = { of = "paces", clip = "stand" }
-
-[entities.porter-2-walks]
-parent = "porter-2"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.porter-2-goes-1]
 parent = "porter-2"
@@ -167,24 +128,11 @@ parent = "porter-2"
 intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
 
 [entities.porter-3]
+from = "climbs/climber.toml"
 place = { at = [4.8, 0.02, 8.0], bearing = 0.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 mind = {}
-
-[entities.porter-3-paces]
-parent = "porter-3"
-space = { name = "paces", x = "going_along" }
-
-[entities.porter-3-stands]
-parent = "porter-3"
-gait = { of = "paces", clip = "stand" }
-
-[entities.porter-3-walks]
-parent = "porter-3"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.porter-3-goes-1]
 parent = "porter-3"
@@ -203,24 +151,11 @@ parent = "porter-3"
 intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
 
 [entities.elder]
+from = "climbs/climber.toml"
 place = { at = [-2.0, 0.02, 7.0], bearing = 0.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = { climbs = false, speed = 1.2 }
 mind = {}
-
-[entities.elder-paces]
-parent = "elder"
-space = { name = "paces", x = "going_along" }
-
-[entities.elder-stands]
-parent = "elder"
-gait = { of = "paces", clip = "stand" }
-
-[entities.elder-walks]
-parent = "elder"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.elder-goes-1]
 parent = "elder"

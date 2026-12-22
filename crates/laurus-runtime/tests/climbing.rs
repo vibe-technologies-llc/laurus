@@ -6,7 +6,7 @@ use std::{
 use bevy_ecs::{entity::Entity, world::Mut};
 use glam::DVec3;
 use laurus_physics::{Doing, Walking};
-use laurus_runtime::{Capture, Filming, Game, Gpu, Size, Stage, captured};
+use laurus_runtime::{Capture, Filming, Game, Gpu, Motion, Size, Stage, captured};
 use laurus_scene::{Clock, Id, Known, Place, Registry, Scene};
 use laurus_script::Faults;
 
@@ -67,6 +67,7 @@ fn the_sample_walkers_go_through_the_wood_up_the_ladder_and_over_the_gap_and_the
         Stage::open(&gpu, &the_sample(), &scratch.folders(), Game::default()).expect("the sample");
 
     let mut done = [[false; 4]; WALKERS.len()];
+    let mut on_the_rungs = [false; WALKERS.len()];
     let mut both_ways = false;
     let mut elder_climbs = false;
     let mut vaults = false;
@@ -100,6 +101,17 @@ fn the_sample_walkers_go_through_the_wood_up_the_ladder_and_over_the_gap_and_the
             })
             .collect();
 
+        for (id, on_the_rungs) in WALKERS.iter().zip(&mut on_the_rungs) {
+            let figure = entity(&stage, &format!("{id}/figure"));
+            let state = stage
+                .game
+                .world
+                .get::<Motion>(figure)
+                .map(|motion| &motion.state);
+
+            *on_the_rungs |= state.is_some_and(|state| state == "climbs");
+        }
+
         both_ways |= climbing.iter().any(|up| *up > 0.1) && climbing.iter().any(|up| *up < -0.1);
         elder_climbs |= does(&stage, "elder") == Doing::Climbing;
         vaults |= does(&stage, "messenger") == Doing::Vaulting;
@@ -111,6 +123,7 @@ fn the_sample_walkers_go_through_the_wood_up_the_ladder_and_over_the_gap_and_the
     assert!(faults.is_empty(), "{faults:?}");
     assert!(done.iter().all(|done| done[0] && done[1]), "{done:?}");
     assert!(done[0].iter().all(|done| *done), "{done:?}");
+    assert_eq!(on_the_rungs, [true, true, true, true, false]);
     assert!(vaults && leaps, "{vaults} {leaps}");
     assert!(!elder_climbs && !both_ways);
 }

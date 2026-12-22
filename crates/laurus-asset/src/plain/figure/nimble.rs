@@ -192,6 +192,8 @@ fn between(from: Stands, to: Stands, share: f32) -> Stands {
         nods: mix(from.nods, to.nods),
         raised: both(from.raised, to.raised),
         elbows: both(from.elbows, to.elbows),
+        knees: mix(from.knees, to.knees),
+        holds: to.holds,
     }
 }
 

@@ -524,7 +524,7 @@ fn a_block_is_as_large_as_it_was_asked_and_faces_outward_in_its_colours() {
     }
 }
 
-const CLIPS_OF_NIMBLE_MOVES: [&str; 13] = [
+const CLIPS_OF_NIMBLE_MOVES: [&str; 16] = [
     "jog",
     "run",
     "sprint",
@@ -538,6 +538,9 @@ const CLIPS_OF_NIMBLE_MOVES: [&str; 13] = [
     "wall at the left",
     "wall at the right",
     "cheer",
+    "climb up",
+    "climb down",
+    "climb still",
 ];
 
 #[test]
@@ -580,6 +583,70 @@ fn a_figure_runs_leaps_and_climbs_in_place_without_a_jump_from_key_to_key() {
                 before = now;
             }
         }
+    }
+}
+
+#[test]
+fn a_figure_on_a_ladder_holds_on_without_sliding_and_never_goes_through_it() {
+    const METRES_TO_A_LADDER: f32 = 0.31;
+    const HOLD: [&str; 4] = ["left hand", "right hand", "left foot", "right foot"];
+    const STEPS: u16 = 240;
+
+    let bench = Bench::set_up();
+    let path = bench.scratch.write("figure.glb", &Plain::Figure.as_glb());
+
+    let model = imported(&path, &bench.library).expect("a model").it;
+    let rig = &model.rig;
+
+    let holds = HOLD.map(|name| rig.joint_named(name).expect("a joint"));
+
+    for (name, climbs) in [
+        ("climb up", 0.7),
+        ("climb down", -0.7),
+        ("climb still", 0.0),
+    ] {
+        let clip = rig.clip_named(name).expect("a clip");
+        let lasts = rig.clips[clip].seconds;
+
+        let at = |step: u16| {
+            let seconds = lasts * f32::from(step) / f32::from(STEPS);
+
+            rig.stands(&[Playing {
+                clip,
+                seconds,
+                share: 1.0,
+            }])
+        };
+        let went = climbs * lasts / f32::from(STEPS);
+
+        let mut before = at(0);
+        let mut held = [0_u16; 4];
+
+        for step in 1..=STEPS {
+            let now = at(step);
+
+            for (joint, stands) in now.iter().enumerate() {
+                let is = Vec3::from(stands.translation);
+
+                assert!(
+                    is.z < METRES_TO_A_LADDER - 0.03,
+                    "{name} {step} {joint} {is}"
+                );
+            }
+
+            for (joint, held) in holds.iter().zip(&mut held) {
+                let [was, is] =
+                    [&before, &now].map(|stands| Vec3::from(stands[*joint].translation));
+
+                let slid = is - was + Vec3::Y * went;
+
+                *held += u16::from(slid.length() < 4e-4);
+            }
+
+            before = now;
+        }
+
+        assert!(held.iter().all(|held| *held > STEPS / 2), "{name} {held:?}");
     }
 }
 

@@ -1,0 +1,51 @@
+laurus = "scene"
+version = 1
+
+[entities.figure]
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion.clip = "body"
+
+[entities.goes]
+parent = "figure"
+state = { of = "body", name = "goes", plays = "paces", begins = true }
+
+[entities.climbs]
+parent = "figure"
+state = { of = "body", name = "climbs", plays = "rungs" }
+
+[entities.takes-hold]
+parent = "figure"
+way = { of = "body", from = "goes", to = "climbs", when = "climbing", over = 0.25 }
+
+[entities.steps-off]
+parent = "figure"
+way = { of = "body", from = "climbs", to = "goes", when = "not climbing", over = 0.3 }
+
+[entities.paces]
+parent = "figure"
+space = { name = "paces", x = "going_along", y = "" }
+
+[entities.stands]
+parent = "figure"
+gait = { of = "paces", clip = "stand" }
+
+[entities.walks]
+parent = "figure"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.rungs]
+parent = "figure"
+space = { name = "rungs", x = "going_up", y = "" }
+
+[entities.climbs-down]
+parent = "figure"
+gait = { of = "rungs", clip = "climb down", x = -0.7 }
+
+[entities.hangs-on]
+parent = "figure"
+gait = { of = "rungs", clip = "climb still" }
+
+[entities.climbs-up]
+parent = "figure"
+gait = { of = "rungs", clip = "climb up", x = 0.7 }

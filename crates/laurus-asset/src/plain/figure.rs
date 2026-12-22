@@ -1,3 +1,4 @@
+mod climbing;
 mod clothes;
 mod nimble;
 mod roaming;
@@ -32,6 +33,9 @@ const SINKS_WALKING: f32 = 0.06;
 const ARMS_HANG: f32 = 1.35;
 const ARMS_SWING: f32 = 0.4;
 const ELBOWS_BEND: f32 = 0.25;
+
+const FINGERS_POINT: Vec3 = Vec3::new(0.0, 0.45, 0.9);
+const ELBOWS_ARE_OUT: f32 = 0.7;
 
 const HIPS: usize = 0;
 const SPINE: usize = 1;
@@ -177,6 +181,8 @@ struct Stands {
     nods: f32,
     raised: [f32; 2],
     elbows: [f32; 2],
+    knees: f32,
+    holds: Option<[Vec3; 2]>,
 }
 
 const fn rest(joint: usize) -> Vec3 {
@@ -303,30 +309,60 @@ fn turned_from(rest: Vec3, ahead_at_rest: Vec3, to: Vec3, ahead: Vec3) -> Quat {
     Quat::from_mat3(&(squared(to, ahead) * squared(rest, ahead_at_rest).transpose()))
 }
 
-fn leg(hips: Vec3, turned: Quat, foot: Foot, bones: [usize; 3]) -> [Quat; 3] {
-    let [thigh, shin, ankle] = bones.map(rest);
-    let top = hips + turned * (thigh - rest(HIPS));
+struct Bent {
+    upper: Vec3,
+    lower: Vec3,
+    ahead: Vec3,
+}
 
-    let [upper, lower] = [shin - thigh, ankle - shin];
-    let way = foot.ankle - top;
-
+fn bent([upper, lower]: [Vec3; 2], way: Vec3, toward: Vec3) -> Bent {
     let far = way.length().min(upper.length() + lower.length() - 1e-4);
 
     let halfway = (far * far + upper.length_squared() - lower.length_squared()) / (2.0 * far);
     let out = (upper.length_squared() - halfway * halfway).max(0.0).sqrt();
     let way = way.normalize();
-    let ahead = (Quat::from_rotation_y(foot.turned) * Vec3::Z + turned * Vec3::Z)
-        .reject_from_normalized(way)
-        .normalize();
+    let ahead = toward.reject_from_normalized(way).normalize();
 
-    let knee = way * halfway + ahead * out;
+    let middle = way * halfway + ahead * out;
+
+    Bent {
+        upper: middle,
+        lower: way * far - middle,
+        ahead,
+    }
+}
+
+fn leg(hips: Vec3, turned: Quat, (foot, knee): (Foot, f32), bones: [usize; 3]) -> [Quat; 3] {
+    let [thigh, shin, ankle] = bones.map(rest);
+    let top = hips + turned * (thigh - rest(HIPS));
+
+    let [upper, lower] = [shin - thigh, ankle - shin];
+
+    let toward = Quat::from_rotation_y(foot.turned + knee) * Vec3::Z + turned * Vec3::Z;
+    let bent = bent([upper, lower], foot.ankle - top, toward);
 
     let faces = |rest: Vec3| Vec3::Z.reject_from_normalized(rest.normalize());
 
     [
-        turned_from(upper, faces(upper), knee, ahead),
-        turned_from(lower, faces(lower), way * far - knee, ahead),
+        turned_from(upper, faces(upper), bent.upper, bent.ahead),
+        turned_from(lower, faces(lower), bent.lower, bent.ahead),
         Quat::from_rotation_y(foot.turned) * Quat::from_rotation_x(foot.tipped),
+    ]
+}
+
+fn arm(shoulder: Vec3, wrist: Vec3, side: f32, bones: [usize; 2]) -> [Quat; 3] {
+    let [arm, forearm] = bones.map(rest);
+    let hand = rest(bones[1] + 1);
+
+    let [upper, lower] = [forearm - arm, hand - forearm];
+
+    let toward = Vec3::new(ELBOWS_ARE_OUT * side, -1.0, 0.0);
+    let bent = bent([upper, lower], wrist - shoulder, toward);
+
+    [
+        turned_from(upper, Vec3::NEG_Y, bent.upper, bent.ahead),
+        turned_from(lower, Vec3::NEG_Y, bent.lower, bent.ahead),
+        turned_from(lower, Vec3::NEG_Y, FINGERS_POINT, Vec3::NEG_Y),
     ]
 }
 
@@ -343,7 +379,9 @@ fn turns_of(stands: &Stands) -> (Vec3, [Quat; JOINTS.len()]) {
     whole[HEAD] = looks;
 
     for (index, [thigh, shin, foot]) in LEGS.into_iter().enumerate() {
-        let [upper, lower, sole] = leg(hips, turned, stands.feet[index], [thigh, shin, foot]);
+        let knee = stands.knees * SIDEWAYS[index];
+        let foots = (stands.feet[index], knee);
+        let [upper, lower, sole] = leg(hips, turned, foots, [thigh, shin, foot]);
 
         whole[thigh] = upper;
         whole[shin] = lower;
@@ -358,6 +396,21 @@ fn turns_of(stands: &Stands) -> (Vec3, [Quat; JOINTS.len()]) {
         whole[arm] = swung(stands.swing[index]);
         whole[forearm] = swung(stands.swing[index] + ELBOWS_BEND + stands.elbows[index]);
         whole[forearm + 1] = whole[forearm];
+    }
+
+    if let Some(wrists) = stands.holds {
+        let chest = hips
+            + whole[HIPS] * (rest(SPINE) - rest(HIPS))
+            + whole[SPINE] * (rest(CHEST) - rest(SPINE));
+
+        for (index, bones) in ARMS.into_iter().enumerate() {
+            let shoulder = chest + whole[CHEST] * (rest(bones[0]) - rest(CHEST));
+            let [upper, lower, hand] = arm(shoulder, wrists[index], SIDEWAYS[index], bones);
+
+            whole[bones[0]] = upper;
+            whole[bones[1]] = lower;
+            whole[bones[1] + 1] = hand;
+        }
     }
 
     let own = from_fn(|joint| {
@@ -488,6 +541,7 @@ pub fn jointed() -> Jointed {
         ]
         .into_iter()
         .chain(nimble::clips())
+        .chain(climbing::clips())
         .collect(),
     )
 }

@@ -210,6 +210,11 @@ A `space` names the values its gaits are placed over, `x` and `y`; one with no `
   the two nearest either side. Shares always come to one, and samples at one place count as the first of them.
   `MOST_SAMPLES` at most.
 
+- **A ladder is a space over `going_up`**, with `climb down` at the pace of the walker below nought, `climb still` at nought and `climb up` at that pace. The three are of one length and still is a
+  moment of the climb, so half the pace moves hands and feet half as far and none slides on what it holds
+  (`a_figure_on_a_ladder_holds_on_without_sliding_and_never_goes_through_it`). The plain figure's go at 0.7 metres a second, what a walker sent at 1.4 climbs at.
+  `scenes/climbs/climber.toml` is a prefab of a figure with it, a state of its graph while it is `climbing`.
+
 ### In step by marks
 
 Clips blended in a space land their feet together, as Unreal's sync markers do it (`in_step.rs`).

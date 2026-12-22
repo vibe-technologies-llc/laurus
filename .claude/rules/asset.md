@@ -128,7 +128,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   1.8 metres who faces +Z and rests with arms held out, with `stand`, `walk` and `turn`. The last two of these carry `hips`: 0.9
   metres a round and a quarter to the left, without a foot sliding. The rest (`figure/nimble.rs`) stay in place, as who is
   moved by a `walker` wants them: `jog`, `run`, `sprint` and `creep` at 2.5, 6.5, 9.6 and 1.9 metres a second, `leap`,
-  `fall`, `slide`, `vault`, `hang`, `pull up`, `wall at the left`, `wall at the right` and `cheer`. `Plain::Runner` is the same
+  `fall`, `slide`, `vault`, `hang`, `pull up`, `wall at the left`, `wall at the right` and `cheer`, and for a ladder (`figure/climbing.rs`) `climb up`, `climb down` and
+  `climb still`. `Plain::Runner` is the same
   figure dressed, by a picture of its cloths, and `Plain::Rover` the figure with a minute and a half of clips that go over
   the ground, for a repertoire (`motion.md`): walks and jogs straight and round, and from each to another, to a halt, to the
   sides and about. Its feet are planned as steps on the ground, so none slides
