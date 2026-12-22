@@ -44,6 +44,10 @@ laurus_scene::part! {
         costs: f32 = 0.0, Unit::number(0.0, 10_000.0, "m"), "How much further than it is it counts as when ways are compared, in metres.";
         within: f32 = 1.0, Unit::number(0.05, 10.0, "m"), "How far from each end ground to stand on is looked for, in metres.";
         serves: String = String::new(), Unit::Text, "The layers of the walkers it is for, named with commas between, or everyone where none is named.";
+    },
+    shown: {
+        "" [to as "Other end", by as "Crossed by", goes_back as "Both ways", shut as "Is shut"]
+        "Choice" [costs as "Costs more" in 0.0 .. 100.0, within as "Looks within", serves as "Only for"]
     }
 }
 
