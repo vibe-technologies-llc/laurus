@@ -107,6 +107,7 @@ laurus_scene::part! {
         "Ground" [
             step as "Step up" in 0.0 .. 1.0,
             slope as "Steepest slope",
+            gathers as "Gathers pace" in 0.0 .. 1.0,
             keeps as "Keeps speed" in 0.0 .. 3.0,
             slides in 0.0 .. 3.0,
         ]

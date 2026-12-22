@@ -22,6 +22,10 @@ laurus_scene::part! {
         thick: f32 = 0.02, Kind::number(0.0, 1.0, "m"), "How far it is kept from what it lies on, in metres.";
         friction: f32 = 0.6, Kind::number(0.0, 100.0, ""), "How well it grips what it lies on; 0 is ice.";
         passes: String = String::new(), Kind::Text, "The layers it goes through, named with commas between.";
+    },
+    shown: {
+        "" [weighs as "Weight" in 0.0 .. 2.0, stiff as "Stiffness", drag as "Air drag" in 0.0 .. 4.0]
+        "Contact" [thick as "Thickness" in 0.0 .. 0.1, friction in 0.0 .. 2.0, passes as "Goes through"]
     }
 }
 
@@ -30,6 +34,9 @@ laurus_scene::part! {
         at: [f64; 3] = [0.0; 3], Kind::Place, "The middle of what it holds, in the cloth's model as that was made, in metres.";
         size: [f64; 3] = [0.1; 3], Kind::Size, "How far what it holds goes across each way, in metres.";
         joint: String = String::new(), Kind::Text, "The joint they go with, of the nearest figure above, or none to go with this entity.";
+    },
+    shown: {
+        "" [at as "Position", size, joint]
     }
 }
 

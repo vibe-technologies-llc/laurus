@@ -112,6 +112,11 @@ laurus_scene::part! {
         hips: f32 = 1.0, A_WEIGHT, "How much it counts that the hips go on as fast as they went.";
         stance: f32 = 1.0, A_WEIGHT, "How much it counts that the feet are where they were.";
         steps: f32 = 1.0, A_WEIGHT, "How much it counts that the feet go on as fast as they went.";
+    },
+    shown: {
+        "" [name, clips, feet, root]
+        "Choice" [every as "Chosen every" in 0.0 .. 1.0, over as "Eased over" in 0.0 .. 1.0, stays as "Stays unless" in 0.0 .. 1.0, gives as "Pace gives"]
+        "Weights" [way as "Way ahead" in 0.0 .. 4.0, faces as "Facing" in 0.0 .. 4.0, hips as "Hip speed" in 0.0 .. 4.0, stance as "Foot places" in 0.0 .. 4.0, steps as "Foot speed" in 0.0 .. 4.0]
     }
 }
 

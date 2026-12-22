@@ -258,6 +258,7 @@ crate::part! {
     shown: {
         "" [
             field as "Field of view",
+            high as "Height shown",
             rank as "Order",
         ]
         "Exposure" [
@@ -558,6 +559,10 @@ crate::part! {
         colour: [f32; 3] = [1.0; 3], Kind::Colour, "Its colour.";
         nits: f32 = 0.0, NITS, "How brightly it shines in its colour; 0 is lit as anything is.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
+    },
+    shown: {
+        "" [form, wide as "Width", high as "Height", points, width as "Line width" in 0.0 .. 1.0, round as "Rounded by" in 0.0 .. 1.0]
+        "Look" [colour, nits as "Glow", layer]
     }
 }
 
@@ -577,7 +582,7 @@ crate::part! {
     },
     shown: {
         "" [tileset, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
-        "Grid" [pixels as "Tile in pixels", metres as "Tile in metres", tiles]
+        "Grid" [pixels as "Tile in pixels", metres as "Tile in metres", tiles, kinds]
         "Order" [layer, nearest as "Pixel art"]
     }
 }

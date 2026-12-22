@@ -23,6 +23,11 @@ laurus_scene::part! {
         holds_below: f32 = 0.0, METRES, "How high above its foot its pieces hold to where they stand, in metres; at 0 none do, and all of it falls.";
         goes_after: f32 = 30.0, SECONDS, "How many seconds after a piece came loose it goes; 0 leaves it lying.";
         is_broken: bool = false, Kind::Flag, "Whether it broke.";
+    },
+    shown: {
+        "" [struck_over as "Breaks over" in 0.0 .. 1000.0, pieces in 2.0 .. 100.0, inside as "Colour inside", seed]
+        "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0]
+        "Now" folded [is_broken as "Is broken"]
     }
 }
 
