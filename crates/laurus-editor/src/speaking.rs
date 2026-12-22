@@ -12,6 +12,8 @@ const GIVEN: &str = "given";
 const FIELD: &str = "field";
 const HINT_KEY: &str = "hint_key";
 const LINE: &str = "line";
+const PANEL: &str = "panel";
+const CALLED_KEY: &str = "called_key";
 
 pub struct Drawn {
     pub texture: TextureHandle,
@@ -27,7 +29,13 @@ pub struct Speaking {
 }
 
 pub fn is_a_key(part: &str, field: &str) -> bool {
-    [(WORDS, KEY), (FIELD, HINT_KEY), (LINE, KEY)].contains(&(part, field))
+    [
+        (WORDS, KEY),
+        (FIELD, HINT_KEY),
+        (LINE, KEY),
+        (PANEL, CALLED_KEY),
+    ]
+    .contains(&(part, field))
 }
 
 fn said<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
@@ -86,11 +94,15 @@ impl Speaking {
             .flat_map(|written| {
                 let given = said(written, WORDS, GIVEN).unwrap_or_default();
 
-                [(WORDS, KEY, given), (FIELD, HINT_KEY, "")]
-                    .into_iter()
-                    .filter_map(|(part, field, given)| {
-                        self.says(said(written, part, field)?, given).says
-                    })
+                [
+                    (WORDS, KEY, given),
+                    (FIELD, HINT_KEY, ""),
+                    (PANEL, CALLED_KEY, ""),
+                ]
+                .into_iter()
+                .filter_map(|(part, field, given)| {
+                    self.says(said(written, part, field)?, given).says
+                })
             })
             .filter(|says| !says.is_ascii())
             .collect();

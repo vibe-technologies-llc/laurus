@@ -27,6 +27,9 @@ panel = { stands = \"bottom\", wide = 400.0, high = 60.0 }
 words = {}
 field = { hint_key = \"only.english\" }
 
+[entities.close]
+panel = { shown = false, called_key = \"stall.leave\" }
+
 [entities.view]
 place.at = [0.0, 1.0, 6.0]
 view = {}
@@ -105,6 +108,9 @@ fn the_inspector_shows_what_a_key_says_in_the_language_the_view_is_looked_at_in(
     };
 
     assert!(has(&driven.is_told_of("title"), "Fruit"));
+
+    driven.click_on("Panel");
+
     assert!(has(&driven.is_told_of("coins"), "2 coins"));
     assert!(has(
         &driven.is_told_of("lost"),
@@ -133,6 +139,15 @@ fn the_inspector_shows_what_a_key_says_in_the_language_the_view_is_looked_at_in(
         &driven.is_told_of("name"),
         "Not said in Arabic, shown in English"
     ));
+}
+
+#[test]
+fn what_a_screen_reader_calls_a_panel_is_shown_beside_its_key() {
+    let Some(mut driven) = Driven::at_a_stall("called") else {
+        return;
+    };
+
+    assert!(has(&driven.is_told_of("close"), "Leave the stall"));
 }
 
 #[test]

@@ -192,7 +192,7 @@ bar.share = 0.5
 ## Words in every language
 
 - **Words are looked up where a part says a `key`, and plain where it does not.** `words.key` stands beside `words.says`,
-  and `field.hint_key` beside `hint`, so what a scene has said all along is shown as written in every language
+  `field.hint_key` beside `hint` and `panel.called_key` beside `called` (`accessibility.md`), so what a scene has said all along is shown as written in every language
   (`a_scene_written_before_there_were_tables_is_laid_as_it_was_in_every_language`,
   `words_by_a_key_follow_the_language_and_words_as_they_are_written_do_not`). A key was not hidden in a sign at the start
   of `says`, since a text could then begin with it by chance.
