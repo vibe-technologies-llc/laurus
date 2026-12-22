@@ -1,6 +1,6 @@
 use std::fmt;
 
-use laurus_platform::{Button, Key, PadButton, PadPart, Side, Way};
+use laurus_platform::{Button, Key, PadButton, PadPart, PenButton, PenEnd, Side, Way};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -12,6 +12,16 @@ pub enum Source {
     Stick { side: Side, way: Way },
     Trigger(Side),
     Together { held: Single, struck: Single },
+    Pen(PenPart),
+    TabletButton { number: u32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PenPart {
+    End(PenEnd),
+    Button(PenButton),
+    Pressure,
+    Tilt(Way),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,6 +36,7 @@ pub enum Single {
 
 const TOGETHER: char = '+';
 const OTHER_BUTTON: &str = "Mouse";
+const TABLET_BUTTON: &str = "TabletButton";
 const WHEEL_UP: &str = "WheelUp";
 const WHEEL_DOWN: &str = "WheelDown";
 const NAMED_BUTTONS: [(&str, Button); 5] = [
@@ -62,6 +73,19 @@ const ON_A_PAD: [(&str, Source); 25] = [
     ("PadRightStickRight", stick(Side::Right, Way::Right)),
     ("PadRightStickDown", stick(Side::Right, Way::Down)),
     ("PadRightStickUp", stick(Side::Right, Way::Up)),
+];
+
+const OF_A_PEN: [(&str, PenPart); 10] = [
+    ("PenTip", PenPart::End(PenEnd::Tip)),
+    ("PenEraser", PenPart::End(PenEnd::Eraser)),
+    ("PenLower", PenPart::Button(PenButton::Lower)),
+    ("PenUpper", PenPart::Button(PenButton::Upper)),
+    ("PenThird", PenPart::Button(PenButton::Third)),
+    ("PenPressure", PenPart::Pressure),
+    ("PenTiltLeft", PenPart::Tilt(Way::Left)),
+    ("PenTiltRight", PenPart::Tilt(Way::Right)),
+    ("PenTiltDown", PenPart::Tilt(Way::Down)),
+    ("PenTiltUp", PenPart::Tilt(Way::Up)),
 ];
 
 const fn stick(side: Side, way: Way) -> Source {
@@ -122,6 +146,12 @@ impl From<PadPart> for Source {
     }
 }
 
+impl From<PenPart> for Source {
+    fn from(part: PenPart) -> Self {
+        Self::Pen(part)
+    }
+}
+
 impl Source {
     pub const fn on_a_pad(self) -> Option<PadPart> {
         match self {
@@ -133,6 +163,8 @@ impl Source {
             | Self::Button { .. }
             | Self::WheelUp
             | Self::WheelDown
+            | Self::Pen(_)
+            | Self::TabletButton { .. }
             | Self::Together { .. } => None,
         }
     }
@@ -145,7 +177,10 @@ impl Source {
             Self::WheelDown => Some(Single::WheelDown),
             Self::Pad(button) => Some(Single::Pad(button)),
             Self::Trigger(side) => Some(Single::Trigger(side)),
-            Self::Stick { .. } | Self::Together { .. } => None,
+            Self::Stick { .. }
+            | Self::Pen(_)
+            | Self::TabletButton { .. }
+            | Self::Together { .. } => None,
         }
     }
 
@@ -199,8 +234,20 @@ impl Source {
         ]
     }
 
+    pub const fn four_ways_a_pen_tilts() -> [Self; 4] {
+        [
+            Self::Pen(PenPart::Tilt(Way::Left)),
+            Self::Pen(PenPart::Tilt(Way::Right)),
+            Self::Pen(PenPart::Tilt(Way::Down)),
+            Self::Pen(PenPart::Tilt(Way::Up)),
+        ]
+    }
+
     pub const fn gives_by_how_much(self) -> bool {
-        matches!(self, Self::Stick { .. } | Self::Trigger(_))
+        matches!(
+            self,
+            Self::Stick { .. } | Self::Trigger(_) | Self::Pen(PenPart::Pressure | PenPart::Tilt(_))
+        )
     }
 
     pub fn named(name: &str) -> Option<Self> {
@@ -220,6 +267,12 @@ impl Source {
                 })
         };
 
+        let tablet_button = || {
+            let number = name.strip_prefix(TABLET_BUTTON)?.parse().ok()?;
+
+            Some(Self::TabletButton { number })
+        };
+
         match name {
             WHEEL_UP => Some(Self::WheelUp),
             WHEEL_DOWN => Some(Self::WheelDown),
@@ -231,6 +284,13 @@ impl Source {
                         .find(|(known, _)| *known == name)
                         .map(|(_, source)| *source)
                 })
+                .or_else(|| {
+                    OF_A_PEN
+                        .iter()
+                        .find(|(known, _)| *known == name)
+                        .map(|(_, part)| Self::Pen(*part))
+                })
+                .or_else(tablet_button)
                 .or_else(|| Key::named(name).map(Self::from)),
         }
     }
@@ -255,6 +315,13 @@ impl fmt::Display for Source {
                 .find(|(_, source)| source == on_a_pad)
                 .map_or(Ok(()), |(name, _)| formatter.write_str(name)),
 
+            Self::Pen(part) => OF_A_PEN
+                .iter()
+                .find(|(_, known)| known == part)
+                .map_or(Ok(()), |(name, _)| formatter.write_str(name)),
+
+            Self::TabletButton { number } => write!(formatter, "{TABLET_BUTTON}{number}"),
+
             Self::Button { code } => match NAMED_BUTTONS.get(*code as usize) {
                 Some((name, _)) => formatter.write_str(name),
                 None => write!(
@@ -271,7 +338,7 @@ impl fmt::Display for Source {
 mod tests {
     use laurus_platform::{Button, Key};
 
-    use super::{ON_A_PAD, Source};
+    use super::{OF_A_PEN, ON_A_PAD, Source};
 
     #[test]
     fn two_together_are_named_by_both_and_by_no_more_than_two() {
@@ -303,16 +370,19 @@ mod tests {
             Source::from(Button::Other { code: 7 }),
             Source::WheelUp,
             Source::WheelDown,
+            Source::TabletButton { number: 3 },
         ];
 
         for source in sources
             .into_iter()
             .chain(ON_A_PAD.map(|(_, source)| source))
+            .chain(OF_A_PEN.map(|(_, part)| part.into()))
         {
             assert_eq!(Source::named(&source.to_string()), Some(source));
         }
 
         assert_eq!(Source::named("MouseLoft"), None);
         assert_eq!(Source::named(""), None);
+        assert_eq!(Source::named("TabletButton"), None);
     }
 }

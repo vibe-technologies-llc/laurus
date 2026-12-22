@@ -7,5 +7,7 @@ mod framed;
 mod hosted;
 mod narrowed;
 mod session;
+mod standin;
+mod tablets;
 mod window;
 mod witness;

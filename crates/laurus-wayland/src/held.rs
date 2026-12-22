@@ -95,14 +95,19 @@ impl State {
         if let (Some(pointer), Some(serial)) = (&self.pointer, self.holding.entered) {
             pointer.set_cursor(serial, None, 0, 0);
         }
+
+        self.pens.hide();
     }
 
     pub fn show_the_cursor(&self) {
-        if let (Some(cursor), Some(serial)) = (&self.cursor, self.holding.entered) {
-            let over_the_frame = self.frame.as_ref().and_then(Frame::cursor);
+        let over_the_frame = self.frame.as_ref().and_then(Frame::cursor);
+        let shape = shape_of(over_the_frame.unwrap_or(self.points_with));
 
-            cursor.set_shape(serial, shape_of(over_the_frame.unwrap_or(self.points_with)));
+        if let (Some(cursor), Some(serial)) = (&self.cursor, self.holding.entered) {
+            cursor.set_shape(serial, shape);
         }
+
+        self.pens.show(shape);
     }
 
     pub fn point_with(&mut self, cursor: Cursor) {

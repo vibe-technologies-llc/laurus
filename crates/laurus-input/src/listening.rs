@@ -1,6 +1,6 @@
-use laurus_platform::{Event, Lean, Position, Press, Side};
+use laurus_platform::{Event, Lean, Pen, PenEnd, Position, Press, Side};
 
-use crate::source::Source;
+use crate::source::{PenPart, Source};
 
 pub const DEAD_ZONE: f32 = 0.15;
 pub const WIDEST_DEAD_ZONE: f32 = 0.9;
@@ -11,6 +11,7 @@ const A_TRIGGER_IS_LET_GO_UNDER: f32 = 0.05;
 pub struct Listening {
     pointer: Option<Position>,
     pub dead_zone: f32,
+    touching: Option<PenEnd>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -28,6 +29,7 @@ impl Default for Listening {
         Self {
             pointer: None,
             dead_zone: DEAD_ZONE,
+            touching: None,
         }
     }
 }
@@ -69,7 +71,36 @@ fn pressed(source: Source, press: Press) -> News {
     }
 }
 
+fn leans_of(pen: &Pen) -> Vec<(Source, f32)> {
+    let Lean { right, up } = pen.tilt;
+
+    Source::four_ways_a_pen_tilts()
+        .into_iter()
+        .zip([-right, right, -up, up].map(|part| part.max(0.0)))
+        .chain([(PenPart::Pressure.into(), pen.pressure)])
+        .collect()
+}
+
 impl Listening {
+    fn a_pen(&mut self, pen: Option<&Pen>) -> News {
+        let touches = pen.filter(|pen| pen.touches).map(|pen| pen.end);
+        let before = std::mem::replace(&mut self.touching, touches);
+
+        let has_changed = before != touches;
+        let end = |end: Option<PenEnd>| {
+            end.filter(|_| has_changed)
+                .map(|end| PenPart::End(end).into())
+        };
+
+        News {
+            struck: end(touches).into_iter().collect(),
+            stays_held: true,
+            let_go: end(before).into_iter().collect(),
+            leans: leans_of(&pen.copied().unwrap_or_default()),
+            ..News::default()
+        }
+    }
+
     pub fn to(&mut self, event: &Event) -> News {
         match *event {
             Event::Key { key, press } => pressed(key.into(), press),
@@ -128,6 +159,14 @@ impl Listening {
                     notches: up as f32,
                     ..News::default()
                 }
+            }
+
+            Event::PenMoved { ref to } => self.a_pen(Some(to)),
+            Event::PenLeft => self.a_pen(None),
+            Event::PenButton { button, press } => pressed(PenPart::Button(button).into(), press),
+
+            Event::TabletButton { number, press } => {
+                pressed(Source::TabletButton { number }, press)
             }
 
             _ => News::default(),

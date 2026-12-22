@@ -17,6 +17,7 @@ use crate::{
     camera::Camera,
     document::Hand,
     look,
+    pen::AtHand,
     shaping::Cannot,
     tiling::{Cell, Lay, Laying, Map, Stamp, Tiling, footprint, says_its_kinds},
 };
@@ -95,11 +96,13 @@ struct Held {
 
 impl Held {
     fn now(ui: &Ui) -> Self {
+        let erases = AtHand::told(ui.ctx()).erases();
+
         ui.input(|input| Self {
             pressed: input.pointer.primary_pressed() && !input.modifiers.alt,
             down: input.pointer.primary_down(),
             stops: input.key_pressed(Key::Escape),
-            inverts: input.modifiers.command,
+            inverts: input.modifiers.command != erases,
             picks: input.modifiers.alt,
         })
     }

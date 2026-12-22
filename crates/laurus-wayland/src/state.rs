@@ -54,6 +54,7 @@ use crate::{
     frame::{Frame, Stroke},
     held::Holding,
     keys::{button_of, key_at},
+    pens::Pens,
     typing::Typing,
 };
 
@@ -118,6 +119,7 @@ pub struct State {
     pub clipboard: Clipboard,
     pub dragging: Dragging,
     pub composing: Composing,
+    pub pens: Pens,
 }
 
 impl State {
@@ -164,6 +166,37 @@ impl State {
                 press: Press::Released,
             });
         }
+    }
+
+    pub fn a_button_is_struck(&mut self, code: u32, press: Press, serial: Option<u32>, time: u32) {
+        self.held.retain(|held| *held != code);
+
+        if serial.is_some() {
+            self.clipboard.serial = serial;
+        }
+
+        if serial.is_some() && press == Press::Pressed {
+            self.pressed = serial;
+        }
+
+        let stroke = Stroke {
+            button: button_of(code),
+            press,
+            time,
+        };
+
+        if self.strikes_the_frame(stroke) {
+            return;
+        }
+
+        if press == Press::Pressed {
+            self.held.push(code);
+        }
+
+        self.events.push(Event::PointerButton {
+            button: button_of(code),
+            press,
+        });
     }
 
     pub fn steer(&mut self, steer: Steer) {
@@ -612,31 +645,7 @@ impl Dispatch<WlPointer, ()> for State {
             } => {
                 let press = press_of(pressed == ButtonState::Pressed);
 
-                state.clipboard.serial = Some(serial);
-                state.held.retain(|held| *held != button);
-
-                if press == Press::Pressed {
-                    state.pressed = Some(serial);
-                }
-
-                let stroke = Stroke {
-                    button: button_of(button),
-                    press,
-                    time,
-                };
-
-                if state.strikes_the_frame(stroke) {
-                    return;
-                }
-
-                if press == Press::Pressed {
-                    state.held.push(button);
-                }
-
-                state.events.push(Event::PointerButton {
-                    button: button_of(button),
-                    press,
-                });
+                state.a_button_is_struck(button, press, Some(serial), time);
             }
 
             wl_pointer::Event::Axis {

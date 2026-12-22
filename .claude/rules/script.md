@@ -242,6 +242,8 @@ ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`).
   play will only appear then. No personal bindings or saves are loaded.
 - With two texts of keys it is an axis, less and then more; with four a way to go: left, right, back, forward. `Pointer` or
   `Wheel` alone is how far that was pushed or turned. `toward` answers a way or a push, `along` an axis or the wheel.
+- A pen is asked for by `PenTip`, `PenEraser`, its buttons, `PenPressure`, which `along` answers from 0 to 1, and the four ways it tilts
+  (`a_script_hears_how_hard_and_how_tilted_a_pen_is_and_its_tape_draws_the_same`; the names are in `platform.md`, *Pens and tablets*).
 - `hold_pointer(true)` asks for relative movement beyond the window edge. The script that took
   the pointer can release it with `hold_pointer(false)`. Its request ends if it stops, faults or
   is replaced by another file. Focus loss, the interface, settings and the editor take precedence.

@@ -186,6 +186,7 @@ wayland-protocols = {
     default-features = false,
     features = ["client", "staging", "unstable"]
 }
+wayland-server = { version = "0.31.14", default-features = false }
 wayland-protocols-plasma = { version = "0.3.12", default-features = false, features = ["client"] }
 snow = {
     version = "0.10.3",

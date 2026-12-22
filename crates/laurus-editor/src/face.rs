@@ -24,6 +24,7 @@ use crate::{
     decorations::edge_at,
     error::{Error, Result},
     look,
+    pen::AtHand,
 };
 
 const OF_SOMEONE_ELSE: u64 = 1 << 63;
@@ -156,6 +157,7 @@ pub struct Face {
     modifiers: egui::Modifiers,
     pointer: Pos2,
     held: Vec<Button>,
+    pen: AtHand,
     on_an_edge: Option<Edge>,
     steers: Option<Steer>,
     copied: Option<String>,
@@ -329,6 +331,7 @@ impl Default for Face {
             modifiers: egui::Modifiers::NONE,
             pointer: Pos2::ZERO,
             held: Vec::new(),
+            pen: AtHand::default(),
             on_an_edge: None,
             steers: None,
             copied: None,
@@ -420,6 +423,7 @@ impl Face {
             .native_pixels_per_point = Some(pixels_a_point);
         self.context.set_zoom_factor(1.0);
         look::fitted(&self.context, pixels_a_point);
+        self.pen.is_told(&self.context);
 
         let mut output = {
             let _laying = span("lay the panes");
@@ -530,6 +534,8 @@ impl Face {
         self.goes_back_to_what_was_stood_on(&mut events);
 
         for event in around.events {
+            self.pen.hear(event);
+
             match *event {
                 Event::Focused(focused) => {
                     self.focused = focused;

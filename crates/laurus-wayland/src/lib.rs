@@ -15,6 +15,7 @@ mod held;
 mod icon;
 mod keys;
 mod memory;
+mod pens;
 mod pipes;
 mod seen;
 mod state;

@@ -21,7 +21,9 @@ wayland-protocols.workspace = true
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 laurus-fuzz.workspace = true
 rustix = { workspace = true, features = ["net"] }
+wayland-protocols = { workspace = true, features = ["server"] }
 wayland-protocols-plasma.workspace = true
+wayland-server.workspace = true
 
 [[test]]
 name = "suite"

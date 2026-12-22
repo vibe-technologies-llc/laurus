@@ -14,7 +14,8 @@ use crate::{
     handles::Tool,
     look,
     panels::viewport::Sight,
-    shaping::{Land, Sculpt, Shaping, Stroking, land_of},
+    pen::AtHand,
+    shaping::{ByPressing, Land, Sculpt, Shaping, Stroking, land_of},
     tiling::tiles_are_chosen,
 };
 
@@ -58,15 +59,17 @@ struct Held {
     stops: bool,
     inverts: bool,
     smooths: bool,
+    presses: Option<f32>,
 }
 
 impl Held {
-    fn now(ui: &Ui) -> Self {
+    fn now(ui: &Ui, pen: &AtHand) -> Self {
         ui.input(|input| Self {
             pressed: input.pointer.primary_pressed() && !input.modifiers.alt,
             down: input.pointer.primary_down(),
             stops: input.key_pressed(Key::Escape),
-            inverts: input.modifiers.command,
+            inverts: input.modifiers.command != pen.erases(),
+            presses: pen.presses(),
             smooths: input.modifiers.shift,
         })
     }
@@ -144,7 +147,8 @@ impl Brushes {
 
         self.corners.let_go(bench);
 
-        let held = Held::now(ui);
+        let pen = AtHand::told(ui.ctx());
+        let held = Held::now(ui, &pen);
         let mut shaping = bench.shaping.held(held.inverts, held.smooths);
 
         if let Some(stroking) = &self.stroking {
@@ -176,14 +180,26 @@ impl Brushes {
                 if let Some(met) = met {
                     let painter = ui.painter_at(within);
 
-                    paint_the_ring(land, met, &shaping, camera, &painter);
+                    let presses = held.presses.filter(|_| self.stroking.is_some());
+                    let ring = Shaping {
+                        across: shaping.across * shaping.by_pressing.wide(presses),
+                        ..shaping
+                    };
+
+                    paint_the_ring(land, met, &ring, camera, &painter);
                 }
             }
         }
 
         let takes_the_press = land.is_ok();
 
-        bar(ui, bench, below, &shaping, land.map(|land| land.begins()));
+        bar(
+            ui,
+            (bench, pen.was_ever),
+            below,
+            &shaping,
+            land.map(|land| land.begins()),
+        );
 
         takes_the_press
     }
@@ -207,6 +223,7 @@ impl Brushes {
         }
 
         if let Some(stroking) = &mut self.stroking {
+            stroking.is_pressed(held.presses);
             stroking.goes(document, land, met, passed);
         }
 
@@ -330,7 +347,7 @@ fn slides(
 
 fn bar(
     ui: &mut Ui,
-    bench: &mut Bench,
+    (bench, has_a_pen): (&mut Bench, bool),
     within: Rect,
     shaping: &Shaping,
     land: Result<bool, crate::shaping::Cannot>,
@@ -375,6 +392,10 @@ fn bar(
                 sizes(ui, shaped, true);
             }
 
+            if has_a_pen {
+                ui.horizontal(|ui| of_a_pen(ui, shaped));
+            }
+
             if let Some((said, colour)) = said {
                 ui.add(egui::Label::new(RichText::new(said).color(colour)).wrap());
             }
@@ -399,6 +420,15 @@ fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {
     }
 
     ui.spacing_mut().item_spacing.x = look::GAP;
+}
+
+fn of_a_pen(ui: &mut Ui, shaping: &mut Shaping) {
+    ui.label(RichText::new("Pressing the pen").color(look::QUIET))
+        .on_hover_text("What pressing harder makes more of. Its eraser turns the brush round");
+
+    for does in ByPressing::ALL {
+        look::choice(ui, &mut shaping.by_pressing, does, does.said());
+    }
 }
 
 fn sizes(ui: &mut Ui, shaping: &mut Shaping, is_stacked: bool) {

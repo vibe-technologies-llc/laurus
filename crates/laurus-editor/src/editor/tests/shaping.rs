@@ -12,13 +12,13 @@ use std::{
 use egui::{Pos2, pos2};
 use glam::DVec3;
 use laurus_asset::{Ground, Heights, write_whole};
-use laurus_platform::{Button, Event, Key, Modifiers, Press, Scroll};
+use laurus_platform::{Button, Event, Key, Modifiers, Pen, PenEnd, Press, Scroll};
 use laurus_scene::{Ground as Cover, Strewn};
 
 use super::{Answer, CONTROL, Dialog, Driven, FRAME, button, id, key_event, moved, started_again};
 use crate::{
     handles::Tool,
-    shaping::{Cannot, Sculpt, land_of},
+    shaping::{ByPressing, Cannot, Sculpt, land_of},
 };
 
 const SAMPLES: u32 = 129;
@@ -678,4 +678,94 @@ fn a_save_that_fails_while_leaving_waits_says_so_and_stays_unsaved() {
 
     assert!(!driven.editor.leaves());
     assert!(driven.editor.dialog.is_some());
+}
+
+impl Driven {
+    fn strokes_with_a_pen(&mut self, end: PenEnd, pressure: f32) {
+        let at = self.over_the_ground(0.0, 0.0);
+        let pen = |touches: bool| Event::PenMoved {
+            to: Pen {
+                end,
+                touches,
+                pressure: if touches { pressure } else { 0.0 },
+                ..Pen::default()
+            },
+        };
+
+        self.frame(&[pen(false), moved(at)]);
+        self.frame(&[pen(true), button(Button::Left, Press::Pressed)]);
+
+        for _ in 0..20 {
+            self.frame(&[pen(true)]);
+        }
+
+        self.frame(&[pen(false), button(Button::Left, Press::Released)]);
+        self.frame(&[Event::PenLeft, Event::PointerLeft]);
+    }
+}
+
+fn differ_across(one: &Heights, other: &Heights) -> usize {
+    (0..SAMPLES)
+        .filter(|x| one.at(*x, SAMPLES / 2) != other.at(*x, SAMPLES / 2))
+        .count()
+}
+
+#[test]
+fn how_hard_a_pen_is_pressed_is_the_strength_of_a_brush_or_its_size_as_one_chooses() {
+    let Some(mut driven) = Driven::over_a_terrain("pressed") else {
+        return;
+    };
+
+    let before = written_in(&driven.folder);
+    let mut pressed = |by_pressing: ByPressing, pressure: f32| {
+        driven.editor.bench.shaping.by_pressing = by_pressing;
+        driven.strokes_with_a_pen(PenEnd::Tip, pressure);
+
+        let shaped = driven.picture(HILLS);
+
+        driven.press_with_control(Key::KeyZ);
+
+        assert_eq!(*driven.picture(HILLS), before);
+
+        (
+            at_the_middle_of(&shaped) - at_the_middle_of(&before),
+            differ_across(&shaped, &before),
+        )
+    };
+
+    let hard = pressed(ByPressing::Stronger, 1.0);
+    let lightly = pressed(ByPressing::Stronger, 0.25);
+    let narrowly = pressed(ByPressing::Wider, 0.25);
+    let as_a_mouse = pressed(ByPressing::Nothing, 0.25);
+
+    assert!(
+        (lightly.0 / hard.0 - 0.25).abs() < 0.03,
+        "{lightly:?} {hard:?}"
+    );
+    assert!(narrowly.1 * 3 < hard.1, "{narrowly:?} {hard:?}");
+    assert!(
+        (as_a_mouse.0 / hard.0 - 1.0).abs() < 0.1,
+        "{as_a_mouse:?} {hard:?}"
+    );
+    assert_eq!(as_a_mouse.1, hard.1);
+}
+
+#[test]
+fn the_eraser_of_a_pen_turns_a_brush_round_and_the_choice_is_shown_once_there_is_a_pen() {
+    let Some(mut driven) = Driven::over_a_terrain("erased") else {
+        return;
+    };
+
+    let before = written_in(&driven.folder);
+
+    driven.frame(&[]);
+
+    assert!(driven.finds("Pressing the pen").is_none());
+
+    driven.strokes_with_a_pen(PenEnd::Eraser, 1.0);
+    driven.frame(&[]);
+
+    assert!(at_the_middle_of(&driven.picture(HILLS)) < at_the_middle_of(&before));
+    assert_eq!(driven.document().can_undo(), Some("lower"));
+    assert!(driven.finds("Pressing the pen").is_some());
 }

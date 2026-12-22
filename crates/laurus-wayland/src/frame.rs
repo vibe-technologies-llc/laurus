@@ -1,4 +1,4 @@
-mod painted;
+pub mod painted;
 
 use std::{num::NonZeroU32, os::fd::AsFd as _};
 

@@ -209,6 +209,27 @@ paths:
 - **Players stay seated from scene to scene** (`has_the_players_of`), hidden while a scene asks for nobody else. A backend's `there` is told to `Controls` each frame
   (`have_these_pads`), as a pad may go while a scene opens or the settings are shown, when the game hears nothing.
 
+## Pens and tablets
+
+- **A pen is a pointer that also says how hard, how tilted and by which end** (`Pen`): `PenMoved` comes before the `PointerMoved` and
+  the `PointerButton` it is, so whatever a mouse does a pen does, and who cares for the rest hears it first
+  (`a_pen_says_how_hard_and_how_tilted_and_points_as_a_mouse_does`). Its end is the left button, its lower button the right one, its
+  upper the middle one and a third goes back, as a compositor makes a mouse of a pen for a program that knows of none.
+- **`pressure` is from 0 to 1 and nothing while it does not touch**; a pen that says nothing of it presses wholly. `tilt` is a `Lean`, 1
+  lying flat (`tilted_by`). `PenLeft` lets everything of it go.
+- **`TabletButton` is a button of the tablet itself**, counted from one, let go as the window loses the tablet or the tablet is unplugged
+  (`the_buttons_of_a_tablet_are_counted_from_one_and_let_go_as_it_is_unplugged`). Its rings and strips are not heard.
+- **Actions are bound to them as to anything** (`PenPart`): `PenTip` and `PenEraser` are held while that end touches, `PenLower`,
+  `PenUpper`, `PenThird` and `TabletButton1` on are buttons, `PenPressure` and `PenTiltLeft`, `PenTiltRight`, `PenTiltDown` and `PenTiltUp`
+  give by how much (`a_pen_gives_how_hard_and_how_it_leans_and_touches_as_a_button_does`). They are the first player's. A binding is
+  never made by a pen moving over the menu that listens for one (`struck`): its press is a mouse's there.
+- **A button bound to what gives by how much says how far** (`along`), 1 where a key holds it
+  (`a_button_bound_to_what_gives_by_how_much_says_how_far_it_is_pressed`).
+- **On Wayland it is the tablet protocol** (`pens.rs`): what is told of a tool is gathered and acted on at the `frame` that closes it, the move
+  before what is pressed. One tool is near at a time; a puck and a lens are a mouse and no pen (`a_puck_is_a_mouse_and_no_pen`). It has its own cursor of
+  the same shape, moves and sizes a window by the number of its press (`a_window_is_carried_by_the_press_of_a_pen`), and points at the frame
+  as a pointer does. Bound at its first version, which has no dials. Without the protocol the compositor makes a mouse of the pen.
+
 ## Wayland
 
 - **Laurus is a native Wayland client**, written on `wayland-client` and `wayland-protocols`.
@@ -394,6 +415,10 @@ anyone use; it raises whatever files are carried over, so a window that filled t
 it by its uuid, since KWin takes a window asked for by number to be gone at once.
 KWin refuses an icon that is no square with a protocol error, and says nothing of a least size or of what a window shows, so
 those two are tested as what is asked for.
+
+**`StandIn` is a compositor of the tests' own** (`standin.rs`, on `wayland-server`), for what KWin has none of where it is hosted: tablets.
+It runs on a thread, says what a test tells it to (`does`) and speaks only the requests the window makes there. It draws nothing and
+holds a window to no rule but those of the wire, so what a real compositor does with a pen is not seen by the tests.
 
 The output's scale is seeded through that layout file (`output_layout`), since KWin 6.8's
 virtual backend takes `--scale` as a larger mode and leaves the scale at one. The tests fail

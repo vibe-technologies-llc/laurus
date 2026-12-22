@@ -123,10 +123,10 @@ const PLACED: [(u32, Key); 121] = [
     (193, Key::F23),
     (194, Key::F24),
 ];
-const LEFT_BUTTON: u32 = 0x110;
-const RIGHT_BUTTON: u32 = 0x111;
-const MIDDLE_BUTTON: u32 = 0x112;
-const SIDE_BUTTON: u32 = 0x113;
+pub const LEFT_BUTTON: u32 = 0x110;
+pub const RIGHT_BUTTON: u32 = 0x111;
+pub const MIDDLE_BUTTON: u32 = 0x112;
+pub const BACK_BUTTON: u32 = 0x113;
 const EXTRA_BUTTON: u32 = 0x114;
 
 pub fn code_of(key: Key) -> Option<u32> {
@@ -151,7 +151,7 @@ pub const fn button_of(code: u32) -> Button {
         LEFT_BUTTON => Button::Left,
         RIGHT_BUTTON => Button::Right,
         MIDDLE_BUTTON => Button::Middle,
-        SIDE_BUTTON => Button::Back,
+        BACK_BUTTON => Button::Back,
         EXTRA_BUTTON => Button::Forward,
         code => Button::Other { code },
     }

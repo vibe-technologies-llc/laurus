@@ -5,6 +5,7 @@ pub mod icon;
 pub mod key;
 pub mod pad;
 pub mod pad_state;
+pub mod pen;
 pub mod reader;
 pub mod window;
 
@@ -19,6 +20,7 @@ pub use crate::{
         Wire, WiredPad, Wiring, Wirings,
     },
     pad_state::PadState,
+    pen::{Pen, PenButton, PenEnd, tilted_by},
     reader::{ActionRequest, Reader, TreeUpdate},
     window::{Board, Cursor, Decorations, Edge, Framing, Request, Steer, Wait, Window, Writing},
 };

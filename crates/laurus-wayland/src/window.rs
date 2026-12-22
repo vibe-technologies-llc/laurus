@@ -31,6 +31,7 @@ use wayland_protocols::{
         presentation_time::client::wp_presentation::WpPresentation,
         primary_selection::zv1::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
+        tablet::zv2::client::zwp_tablet_manager_v2::ZwpTabletManagerV2,
         text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3,
         viewporter::client::wp_viewporter::WpViewporter,
     },
@@ -56,6 +57,7 @@ use crate::{
     held::{Holding, Protocols},
     icon,
     keys::code_of,
+    pens::Pens,
     state::{Scaling, State, Suggested, points},
     typing::Typing,
 };
@@ -64,6 +66,7 @@ const COMPOSITOR: RangeInclusive<u32> = 4..=6;
 const SHELL: RangeInclusive<u32> = 1..=6;
 const SEAT: RangeInclusive<u32> = 5..=8;
 const DATA_DEVICE_MANAGER: RangeInclusive<u32> = 1..=3;
+const TABLET_MANAGER: RangeInclusive<u32> = 1..=1;
 const TEXT_INPUT_MANAGER: RangeInclusive<u32> = 1..=1;
 const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
 const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
@@ -244,6 +247,11 @@ impl Window {
                 offered(&globals, &handle, TEXT_INPUT_MANAGER),
                 &handle,
             ),
+            pens: Pens::at(
+                &seat,
+                offered(&globals, &handle, TABLET_MANAGER).as_ref(),
+                &handle,
+            ),
             seat,
         };
 
@@ -272,6 +280,13 @@ impl Window {
             missing(
                 ZwpTextInputManagerV3::interface().name,
                 "input methods write nothing into the window",
+            );
+        }
+
+        if !state.pens.are_heard() {
+            missing(
+                ZwpTabletManagerV2::interface().name,
+                "a pen is a mouse, without how hard it is pressed",
             );
         }
 

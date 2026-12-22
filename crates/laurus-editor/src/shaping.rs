@@ -28,6 +28,7 @@ const WIDEST: f32 = 4000.0;
 const WEAKEST: f32 = 0.01;
 const WIDER_A_STEP: f32 = 1.2;
 const STRONGER_A_STEP: f32 = 0.05;
+const NARROWEST_SHARE_BY_PRESSING: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sculpt {
@@ -46,12 +47,21 @@ pub enum Wielded {
     Tiles(Lay),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ByPressing {
+    #[default]
+    Stronger,
+    Wider,
+    Nothing,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shaping {
     pub does: Sculpt,
     pub across: f32,
     pub strength: f32,
     pub softness: f32,
+    pub by_pressing: ByPressing,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +111,8 @@ pub struct Stroking {
     sculpt: Sculpt,
     does: Does,
     brush: Brush,
+    by_pressing: ByPressing,
+    presses: Option<f32>,
     hand: Hand,
 }
 
@@ -166,6 +178,47 @@ impl Sculpt {
     }
 }
 
+impl ByPressing {
+    pub const ALL: [Self; 3] = [Self::Stronger, Self::Wider, Self::Nothing];
+
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Stronger => "Strength",
+            Self::Wider => "Size",
+            Self::Nothing => "Nothing",
+        }
+    }
+
+    const fn strong(self, presses: Option<f32>) -> f32 {
+        match (self, presses) {
+            (Self::Stronger, Some(presses)) => presses,
+            _ => 1.0,
+        }
+    }
+
+    pub const fn wide(self, presses: Option<f32>) -> f32 {
+        match (self, presses) {
+            (Self::Wider, Some(presses)) => presses.max(NARROWEST_SHARE_BY_PRESSING),
+            _ => 1.0,
+        }
+    }
+}
+
+const fn of_its_strength(does: Does, share: f32) -> Does {
+    match does {
+        Does::Adds { a_second } => Does::Adds {
+            a_second: a_second * share,
+        },
+        Does::Evens { a_second } => Does::Evens {
+            a_second: a_second * share,
+        },
+        Does::Levels { to, a_second } => Does::Levels {
+            to,
+            a_second: a_second * share,
+        },
+    }
+}
+
 impl Wielded {
     pub fn named(word: &str) -> Option<Self> {
         Sculpt::named(word)
@@ -181,6 +234,7 @@ impl Default for Shaping {
             across: 40.0,
             strength: 0.3,
             softness: 0.7,
+            by_pressing: ByPressing::default(),
         }
     }
 }
@@ -494,8 +548,16 @@ impl Stroking {
                 radius: shaping.radius_on(land),
                 softness: shaping.softness,
             },
+            by_pressing: shaping.by_pressing,
+            presses: None,
             hand,
         }))
+    }
+
+    pub fn is_pressed(&mut self, presses: Option<f32>) {
+        let of_a_pen_that_is_gone = self.presses.map(|_| 0.0);
+
+        self.presses = presses.or(of_a_pen_that_is_gone);
     }
 
     pub fn goes(&mut self, document: &mut Document, over: &Land, to: Option<Vec3>, for_: Duration) {
@@ -506,8 +568,13 @@ impl Stroking {
                 let corner = over.ground.size() * 0.5;
                 let to = Vec2::new(to.x + corner.x, to.z + corner.z);
 
-                self.stroke
-                    .goes(to, for_.as_secs_f32(), &self.brush, self.does);
+                let brush = Brush {
+                    radius: self.brush.radius * self.by_pressing.wide(self.presses),
+                    ..self.brush
+                };
+                let does = of_its_strength(self.does, self.by_pressing.strong(self.presses));
+
+                self.stroke.goes(to, for_.as_secs_f32(), &brush, does);
             }
         }
 

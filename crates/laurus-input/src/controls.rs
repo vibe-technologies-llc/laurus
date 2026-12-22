@@ -209,6 +209,22 @@ impl Audible<'_> {
         }
     }
 
+    fn how_far(&self, sources: &[Source], held: bool) -> f32 {
+        let (leaning, down): (Vec<Source>, Vec<Source>) = sources
+            .iter()
+            .partition(|source| source.gives_by_how_much());
+        let leans = leaning
+            .into_iter()
+            .map(|source| self.given_by(source))
+            .fold(0.0, f32::max);
+
+        if self.is_held(&down) || held && leans == 0.0 {
+            1.0
+        } else {
+            leans
+        }
+    }
+
     fn notches_by(&self, source: Source) -> f32 {
         if !self.is_heard(source) {
             return 0.0;
@@ -287,7 +303,7 @@ impl Audible<'_> {
                     held,
                     pressed: began,
                     released: (was.held || began) && !held,
-                    by: [f32::from(u8::from(held)), 0.0],
+                    by: [self.how_far(sources, held), 0.0],
                 }
             }
 

@@ -1,7 +1,15 @@
-use laurus_platform::{Button, Event, Key, Lean, PadButton, PadId, Position, Press, Scroll, Side};
+use laurus_platform::{
+    Button, Event, Key, Lean, PadButton, PadId, Pen, PenButton, PenEnd, Position, Press, Scroll,
+    Side,
+};
 
 use super::{Context, Controls, Reads};
-use crate::{error::Error, input::Now, picking::Picking, source::Source};
+use crate::{
+    error::Error,
+    input::Now,
+    picking::Picking,
+    source::{PenPart, Source},
+};
 
 const PAD: PadId = PadId(1);
 
@@ -472,6 +480,12 @@ fn mouse_settings_act_on_both_steps_and_frames_and_leave_pad_sources_alone() {
         None
     );
     assert_eq!(Source::struck(&key(Key::KeyW, Press::Released)), None);
+    assert_eq!(
+        Source::struck(&Event::PenMoved {
+            to: pen(PenEnd::Tip, true, 1.0),
+        }),
+        None
+    );
 }
 
 #[test]
@@ -808,4 +822,136 @@ fn what_a_person_picks_is_one_key_let_go_or_two_together_as_the_second_is_struck
         ]),
         ["", "", "PadLeftTrigger"]
     );
+}
+
+fn draws() -> Controls {
+    let mut controls = Controls::default();
+
+    controls.declare(
+        "drawing",
+        Context::default()
+            .with("ink", Reads::button([Source::from(PenPart::Pressure)]))
+            .with(
+                "touch",
+                Reads::button([Source::from(PenPart::End(PenEnd::Tip)), Key::Space.into()]),
+            )
+            .with(
+                "rub",
+                Reads::button([Source::from(PenPart::End(PenEnd::Eraser))]),
+            )
+            .with(
+                "pick",
+                Reads::button([
+                    Source::from(PenPart::Button(PenButton::Lower)),
+                    Source::TabletButton { number: 1 },
+                ]),
+            )
+            .with("lean", {
+                let [left, right, down, up] = Source::four_ways_a_pen_tilts();
+
+                Reads::way([left], [right], [down], [up])
+            }),
+    );
+    controls.enter("drawing");
+
+    controls
+}
+
+const fn pen(end: PenEnd, touches: bool, pressure: f32) -> Pen {
+    Pen {
+        end,
+        at: Position { x: 1.0, y: 2.0 },
+        touches,
+        pressure,
+        tilt: Lean {
+            right: 0.25,
+            up: -0.5,
+        },
+    }
+}
+
+#[test]
+fn a_pen_gives_how_hard_and_how_it_leans_and_touches_as_a_button_does() {
+    let mut controls = draws();
+
+    let mut heard = |event: Event| {
+        controls.hear(&event);
+        controls.since_the_last_frame()
+    };
+
+    let hovers = heard(Event::PenMoved {
+        to: pen(PenEnd::Tip, false, 0.0),
+    });
+    let lightly = heard(Event::PenMoved {
+        to: pen(PenEnd::Tip, true, 0.125),
+    });
+    let harder = heard(Event::PenMoved {
+        to: pen(PenEnd::Tip, true, 0.75),
+    });
+    let turned_round = heard(Event::PenMoved {
+        to: pen(PenEnd::Eraser, true, 0.5),
+    });
+    let gone = heard(Event::PenLeft);
+
+    assert!(!hovers.held("touch"));
+    assert_eq!(hovers.toward("lean"), [0.25, -0.5]);
+    assert!(lightly.pressed("touch") && lightly.held("touch") && !lightly.held("rub"));
+    assert_eq!([lightly.along("ink"), harder.along("ink")], [0.125, 0.75]);
+    assert!(!harder.pressed("touch") && harder.held("ink"));
+    assert!(turned_round.released("touch") && turned_round.pressed("rub"));
+    assert!(gone.released("rub"));
+    assert_eq!((gone.along("ink"), gone.toward("lean")), (0.0, [0.0; 2]));
+}
+
+#[test]
+fn the_buttons_of_a_pen_and_of_its_tablet_are_bound_as_any_other() {
+    let mut controls = draws();
+    let lower = |press| Event::PenButton {
+        button: PenButton::Lower,
+        press,
+    };
+    let first_of_the_tablet = |press| Event::TabletButton { number: 1, press };
+
+    for button in [
+        &lower as &dyn Fn(Press) -> Event,
+        &first_of_the_tablet as &dyn Fn(Press) -> Event,
+    ] {
+        controls.hear(&button(Press::Pressed));
+
+        let pressed = controls.since_the_last_frame();
+
+        controls.hear(&button(Press::Released));
+
+        assert!(pressed.pressed("pick") && pressed.along("pick") == 1.0);
+        assert!(controls.since_the_last_frame().released("pick"));
+    }
+}
+
+#[test]
+fn a_button_bound_to_what_gives_by_how_much_says_how_far_it_is_pressed() {
+    let mut controls = Controls::default();
+    let trigger = |to| Event::PadTrigger {
+        pad: PAD,
+        side: Side::Right,
+        to,
+    };
+
+    controls.declare(
+        "driving",
+        Context::default().with(
+            "gas",
+            Reads::button([Source::Trigger(Side::Right), Key::KeyW.into()]),
+        ),
+    );
+    controls.enter("driving");
+    controls.hear(&trigger(0.62));
+
+    let half = controls.since_the_last_frame();
+
+    down(&mut controls, Key::KeyW);
+
+    let whole = controls.since_the_last_frame();
+
+    assert!((half.along("gas") - 0.6).abs() < 1e-3, "{half:?}");
+    assert_eq!(whole.along("gas"), 1.0);
 }

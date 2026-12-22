@@ -93,6 +93,10 @@ impl Source {
     }
 
     pub fn struck(event: &Event) -> Option<Self> {
+        if matches!(event, Event::PenMoved { .. }) {
+            return None;
+        }
+
         let news = Listening::default().to(event);
 
         news.struck.first().copied().or_else(|| {

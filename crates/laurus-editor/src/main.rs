@@ -76,6 +76,8 @@ mod palette;
 #[cfg(target_os = "linux")]
 mod panels;
 #[cfg(target_os = "linux")]
+mod pen;
+#[cfg(target_os = "linux")]
 mod picture;
 #[cfg(target_os = "linux")]
 mod pictured;

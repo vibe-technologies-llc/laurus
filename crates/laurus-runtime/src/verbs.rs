@@ -104,7 +104,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[("action", Takes::Text), ("keys", Takes::Text)],
         gives: Gives::Nothing,
         refuses: &[Refuses::NotAnId, Refuses::NoSuchKey, Refuses::TooMany],
-        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, or two together as ControlLeft+KeyS, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned.",
+        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, or two together as ControlLeft+KeyS, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned, and PenPressure how hard a pen is pressed.",
         example: "asks(\"open\", \"KeyE, PadWest\");",
         does: asks,
     },
@@ -213,7 +213,7 @@ pub const VERBS: &[Verb] = &[
         takes: ACTION,
         gives: Gives::Number,
         refuses: &[],
-        says: "How far an axis is pushed, from -1 to 1, or how many notches the wheel turned since the frame before.",
+        says: "How far an axis is pushed, from -1 to 1, how hard a trigger or a pen is pressed, from 0 to 1, or how many notches the wheel turned since the frame before.",
         example: "me.place.bearing += along(\"steer\") * 2.0;",
         does: along,
     },
@@ -820,7 +820,7 @@ mod tests {
     use std::time::Duration;
 
     use laurus_physics::{Body, Hinge, Solid, Walker, Weld};
-    use laurus_platform::{Event, Key, PadId, Position, Press, Scroll, Side};
+    use laurus_platform::{Event, Key, Lean, PadId, Pen, PenEnd, Position, Press, Scroll, Side};
     use laurus_scene::{Id, Known, Lamp, Place, Scene, Value, View, Written};
     use laurus_script::{Faults, Script, Scripts};
 
@@ -1115,6 +1115,70 @@ mod tests {
 
         assert!(written.contains("caught = [\"KeyX\"]"), "{written}");
         assert!(!written.contains("wrong"), "{written}");
+    }
+
+    #[test]
+    fn a_script_hears_how_hard_and_how_tilted_a_pen_is_and_its_tape_draws_the_same() {
+        const DRAWS: &str = r#"
+            fn begins() {
+                asks("ink", "PenPressure");
+                asks("draw", "PenTip");
+                asks("rub", "PenEraser");
+                asks("pick", "PenLower, TabletButton1");
+                asks("lean", "PenTiltLeft", "PenTiltRight", "PenTiltDown", "PenTiltUp");
+            }
+
+            fn each_frame(seconds) {
+                let mark = find("mark");
+
+                if held("draw") { mark.place.at.x += along("ink"); }
+                if held("rub") { mark.place.at.y += 1; }
+                if pressed("pick") { mark.place.at.z += toward("lean").x; }
+            }
+        "#;
+
+        let begun = || begun(DRAWS, [("mark", at([0.0; 3]))]);
+        let mut played = begun();
+        let mut replayed = begun();
+
+        played.record();
+
+        let pen = |end, touches: bool, pressure| Event::PenMoved {
+            to: Pen {
+                end,
+                touches,
+                pressure,
+                tilt: Lean {
+                    right: 0.5,
+                    up: 0.0,
+                },
+                ..Pen::default()
+            },
+        };
+        let picks = Event::TabletButton {
+            number: 1,
+            press: Press::Pressed,
+        };
+
+        for event in [
+            pen(PenEnd::Tip, false, 0.0),
+            pen(PenEnd::Tip, true, 0.25),
+            pen(PenEnd::Tip, true, 0.75),
+            picks,
+            pen(PenEnd::Eraser, true, 1.0),
+            Event::PenLeft,
+        ] {
+            played.world.resource_mut::<Bound>().0.hear(&event);
+            played.advance(Duration::from_millis(17));
+        }
+
+        for taped in played.recorded() {
+            replayed.replay(&taped);
+        }
+
+        assert!(played.world.resource::<Faults>().0.is_empty());
+        assert_eq!(place(&played, "mark"), [1.75, 1.0, 0.5]);
+        assert_eq!(place(&replayed, "mark"), [1.75, 1.0, 0.5]);
     }
 
     #[test]

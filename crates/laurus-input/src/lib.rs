@@ -26,6 +26,6 @@ pub use crate::{
     named::{NamedPad, NamedPads},
     picking::Picking,
     players::Player,
-    source::Source,
+    source::{PenPart, Source},
     written::Wishes,
 };
