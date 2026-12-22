@@ -241,11 +241,23 @@ paths:
   on them, so the pure-Rust wire implementation cannot be used while presentation goes through
   the Vulkan swapchain (`dependencies.md`).
 - **A protocol the compositor lacks costs the feature it carries, never the window.** The core
-  (`wl_compositor`, `xdg_wm_base`, `wl_seat`) is required and its absence is
+  (`wl_compositor`, `xdg_wm_base`) is required and its absence is
   `ProtocolRequired`; everything else is bound when offered and its absence is logged once,
   by name, with what is lost
   (`a_compositor_that_offers_less_costs_what_it_carried_and_not_the_window`); one whose feature nobody asked for is
   not missed. Colour management is the case that matters most (`color.md`).
+- **A window listens to every seat** (`seats.rs`), those there as it opens and those that come while it is
+  (`every_seat_is_heard_and_so_is_one_that_comes_while_the_window_is_open`); with none it opens all the same and waits for one. What
+  belongs to a seat is its own, in its `Seated`: the keyboard with its layout and what is composed on it, the pointer and what it holds,
+  the frame's `Hand`, the pens, the clipboard, what is carried over the window. Every object of a seat carries its `SeatName`, and one
+  that comes with an event, an offer or a tool, its `Owner`, so what is still told of a seat that went is passed over.
+  - **The seam knows of no seats**: the events of all come as one stream, since a game's players are told apart by their pads and one keyboard
+    is one player's. So what two hold is pressed once and let go once both have (`what_two_seats_hold_is_let_go_once_both_let_it_go`),
+    `Modified` is what any holds, `PointerLeft` comes as the last pointer leaves, and the window is focused while any seat's keyboard is in it.
+  - **A seat that goes takes up with it what it held**, its keys, buttons, pen and the buttons of its tablets, and nothing another holds
+    (`a_seat_that_goes_takes_up_with_it_all_that_it_held_and_nothing_of_the_others`); so does one whose keyboard or pointer alone is unplugged.
+  - **What is asked of the compositor is asked of one seat**: a move or a resize of the seat that pressed last, copying and pasting of the seat
+    heard last. The shape of the cursor and holding the pointer are asked of all.
 - **The surface's size is the compositor's to say.** A configure that suggests a size is
   obeyed; one that suggests none leaves the size asked for. The scale comes one of three ways,
   `Scaling`: the fractional-scale protocol with the viewport, the surface's preferred whole
@@ -416,7 +428,7 @@ it by its uuid, since KWin takes a window asked for by number to be gone at once
 KWin refuses an icon that is no square with a protocol error, and says nothing of a least size or of what a window shows, so
 those two are tested as what is asked for.
 
-**`StandIn` is a compositor of the tests' own** (`standin.rs`, on `wayland-server`), for what KWin has none of where it is hosted: tablets.
+**`StandIn` is a compositor of the tests' own** (`standin.rs`, on `wayland-server`), for what KWin has none of where it is hosted: tablets, and seats that come and go.
 It runs on a thread, says what a test tells it to (`does`) and speaks only the requests the window makes there. It draws nothing and
 holds a window to no rule but those of the wire, so what a real compositor does with a pen is not seen by the tests.
 

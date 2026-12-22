@@ -1,19 +1,12 @@
-use std::{num::NonZeroU32, time::Instant};
+use std::num::NonZeroU32;
 
-use laurus_platform::{
-    Cursor, Decorations, Edge, Event, Extent, Framing, Press, Scale, Scroll, Size, Steer,
-};
+use laurus_platform::{Cursor, Decorations, Edge, Event, Extent, Framing, Scale, Size, Steer};
 use rustix::time::ClockId;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
-    globals::GlobalListContents,
     protocol::{
         wl_buffer::WlBuffer,
         wl_compositor::WlCompositor,
-        wl_keyboard::{self, KeyState, KeymapFormat, WlKeyboard},
-        wl_pointer::{self, Axis, ButtonState, WlPointer},
-        wl_registry::WlRegistry,
-        wl_seat::{self, Capability, WlSeat},
         wl_surface::{self, WlSurface},
     },
 };
@@ -47,18 +40,10 @@ use wayland_protocols::{
 };
 
 use crate::{
-    clipboard::Clipboard,
     colour::Colour,
-    composing::Composing,
-    dragging::Dragging,
-    frame::{Frame, Stroke},
-    held::Holding,
-    keys::{button_of, key_at},
-    pens::Pens,
-    typing::Typing,
+    frame::Frame,
+    seats::{SeatName, Seats},
 };
-
-const PARTS_OF_A_NOTCH: f64 = 120.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scaling {
@@ -90,7 +75,6 @@ pub struct State {
     pub surface: WlSurface,
     pub shell_surface: XdgSurface,
     pub toplevel: XdgToplevel,
-    pub seat: WlSeat,
     pub frame: Option<Frame>,
     pub is_active: bool,
     pub viewport: Option<WpViewport>,
@@ -98,8 +82,6 @@ pub struct State {
     pub suggested: Suggested,
     pub fills_the_screen: bool,
     pub framing: Framing,
-    pub pressed: Option<u32>,
-    pub held: Vec<u32>,
     pub extent: Extent,
     pub extent_apart_from_the_screen: Extent,
     pub scale: Scale,
@@ -107,19 +89,9 @@ pub struct State {
     pub configured: bool,
     pub blank: Option<WlBuffer>,
     pub seen_by: Option<ClockId>,
-    pub cursor_shapes: Option<WpCursorShapeManagerV1>,
-    pub keyboard: Option<WlKeyboard>,
-    pub pointer: Option<WlPointer>,
-    pub cursor: Option<WpCursorShapeDeviceV1>,
     pub points_with: Cursor,
-    pub typing: Typing,
-    pub holding: Holding,
-    pub scroll: Scroll,
     pub colour: Colour,
-    pub clipboard: Clipboard,
-    pub dragging: Dragging,
-    pub composing: Composing,
-    pub pens: Pens,
+    pub seats: Seats,
 }
 
 impl State {
@@ -138,7 +110,7 @@ impl State {
     }
 
     pub fn repeat(&mut self) {
-        self.typing.repeat(Instant::now(), &mut self.events);
+        self.seats.repeat(&mut self.events);
     }
 
     fn announce(&mut self) {
@@ -159,67 +131,40 @@ impl State {
         self.announce();
     }
 
-    pub fn lets_the_buttons_go(&mut self) {
-        for code in self.held.drain(..) {
-            self.events.push(Event::PointerButton {
-                button: button_of(code),
-                press: Press::Released,
-            });
-        }
-    }
-
-    pub fn a_button_is_struck(&mut self, code: u32, press: Press, serial: Option<u32>, time: u32) {
-        self.held.retain(|held| *held != code);
-
-        if serial.is_some() {
-            self.clipboard.serial = serial;
-        }
-
-        if serial.is_some() && press == Press::Pressed {
-            self.pressed = serial;
-        }
-
-        let stroke = Stroke {
-            button: button_of(code),
-            press,
-            time,
-        };
-
-        if self.strikes_the_frame(stroke) {
-            return;
-        }
-
-        if press == Press::Pressed {
-            self.held.push(code);
-        }
-
-        self.events.push(Event::PointerButton {
-            button: button_of(code),
-            press,
-        });
-    }
-
     pub fn steer(&mut self, steer: Steer) {
+        if let Some(name) = self.seats.last_pressed {
+            self.is_steered_by(name, steer);
+        } else {
+            self.is_steered(steer);
+        }
+    }
+
+    fn is_steered(&self, steer: Steer) {
         match steer {
             Steer::Minimize => self.toplevel.set_minimized(),
             Steer::Maximize => self.toplevel.set_maximized(),
             Steer::Restore => self.toplevel.unset_maximized(),
-
-            Steer::Move => {
-                if let Some(serial) = self.pressed {
-                    self.toplevel._move(&self.seat, serial);
-                    self.lets_the_buttons_go();
-                }
-            }
-
-            Steer::Resize(edge) => {
-                if let Some(serial) = self.pressed {
-                    self.toplevel
-                        .resize(&self.seat, serial, resize_edge_of(edge));
-                    self.lets_the_buttons_go();
-                }
-            }
+            Steer::Move | Steer::Resize(_) => {}
         }
+    }
+
+    pub fn is_steered_by(&mut self, name: SeatName, steer: Steer) {
+        let by = self
+            .seats
+            .known(name)
+            .and_then(|seated| Some((&seated.seat, seated.pressed?)));
+
+        match (steer, by) {
+            (Steer::Move, Some((seat, serial))) => self.toplevel._move(seat, serial),
+
+            (Steer::Resize(edge), Some((seat, serial))) => {
+                self.toplevel.resize(seat, serial, resize_edge_of(edge));
+            }
+
+            _ => return self.is_steered(steer),
+        }
+
+        self.lets_the_buttons_go(name);
     }
 
     const fn decorations_of(&self, mode: Mode) -> Option<Decorations> {
@@ -328,26 +273,6 @@ const fn resize_edge_of(edge: Edge) -> ResizeEdge {
         Edge::TopRight => ResizeEdge::TopRight,
         Edge::BottomLeft => ResizeEdge::BottomLeft,
         Edge::BottomRight => ResizeEdge::BottomRight,
-    }
-}
-
-fn press_of(pressed: bool) -> Press {
-    if pressed {
-        Press::Pressed
-    } else {
-        Press::Released
-    }
-}
-
-impl Dispatch<WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: <WlRegistry as wayland_client::Proxy>::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
     }
 }
 
@@ -464,226 +389,6 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
             && let Some(parts) = NonZeroU32::new(scale)
         {
             state.rescale(Scale::of_parts(parts));
-        }
-    }
-}
-
-impl Dispatch<WlSeat, ()> for State {
-    fn event(
-        state: &mut Self,
-        seat: &WlSeat,
-        event: wl_seat::Event,
-        (): &(),
-        _: &Connection,
-        queue: &QueueHandle<Self>,
-    ) {
-        let wl_seat::Event::Capabilities {
-            capabilities: WEnum::Value(capabilities),
-        } = event
-        else {
-            return;
-        };
-
-        match (capabilities.contains(Capability::Keyboard), &state.keyboard) {
-            (true, None) => state.keyboard = Some(seat.get_keyboard(queue, ())),
-
-            (false, Some(keyboard)) => {
-                keyboard.release();
-                state.keyboard = None;
-            }
-
-            _ => {}
-        }
-
-        match (capabilities.contains(Capability::Pointer), &state.pointer) {
-            (true, None) => {
-                let pointer = seat.get_pointer(queue, ());
-
-                state.cursor = state
-                    .cursor_shapes
-                    .as_ref()
-                    .map(|shapes| shapes.get_pointer(&pointer, queue, ()));
-                state.pointer = Some(pointer);
-            }
-
-            (false, Some(pointer)) => {
-                state.holding.let_go();
-
-                if let Some(cursor) = state.cursor.take() {
-                    cursor.destroy();
-                }
-
-                pointer.release();
-                state.pointer = None;
-            }
-
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<WlKeyboard, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &WlKeyboard,
-        event: wl_keyboard::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            wl_keyboard::Event::Enter { serial, .. } => {
-                state.clipboard.serial = Some(serial);
-                state.events.push(Event::Focused(true));
-            }
-
-            wl_keyboard::Event::Leave { .. } => {
-                state.let_the_pointer_go();
-                state.typing.let_go(&mut state.events);
-                state.events.push(Event::Focused(false));
-            }
-
-            wl_keyboard::Event::Key {
-                key,
-                state: WEnum::Value(pressed @ (KeyState::Pressed | KeyState::Released)),
-                serial,
-                ..
-            } => {
-                state.clipboard.serial = Some(serial);
-
-                let press = press_of(pressed == KeyState::Pressed);
-
-                state.events.push(Event::Key {
-                    key: key_at(key),
-                    press,
-                });
-                state.typing.press(key, press, &mut state.events);
-            }
-
-            wl_keyboard::Event::Keymap {
-                format: WEnum::Value(KeymapFormat::XkbV1),
-                fd,
-                size,
-            } => state.typing.lay_out(fd, size),
-
-            wl_keyboard::Event::Modifiers {
-                mods_depressed,
-                mods_latched,
-                mods_locked,
-                group,
-                ..
-            } => state.typing.modify(
-                [mods_depressed, mods_latched, mods_locked],
-                group,
-                &mut state.events,
-            ),
-
-            wl_keyboard::Event::RepeatInfo { rate, delay } => state.typing.repeats(rate, delay),
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<WlPointer, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &WlPointer,
-        event: wl_pointer::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            wl_pointer::Event::Enter {
-                serial,
-                surface,
-                surface_x,
-                surface_y,
-            } => {
-                state.holding.entered = Some(serial);
-
-                if let Some(part) = state.part_pointed_at(&surface) {
-                    state.moves_over_the_frame(part, [surface_x, surface_y]);
-                    state.show_the_cursor();
-
-                    return;
-                }
-
-                state.show_the_cursor();
-
-                state.events.push(Event::PointerEntered {
-                    at: state.scale.position_in_pixels(surface_x, surface_y),
-                });
-            }
-
-            wl_pointer::Event::Leave { .. } => {
-                state.holding.entered = None;
-
-                if !state.leaves_the_frame() {
-                    state.lets_the_buttons_go();
-                    state.events.push(Event::PointerLeft);
-                }
-            }
-
-            wl_pointer::Event::Motion {
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                if !state.goes_on_over_the_frame([surface_x, surface_y]) {
-                    state.events.push(Event::PointerMoved {
-                        to: state.scale.position_in_pixels(surface_x, surface_y),
-                    });
-                }
-            }
-
-            wl_pointer::Event::Button {
-                button,
-                state: WEnum::Value(pressed),
-                serial,
-                time,
-            } => {
-                let press = press_of(pressed == ButtonState::Pressed);
-
-                state.a_button_is_struck(button, press, Some(serial), time);
-            }
-
-            wl_pointer::Event::Axis {
-                axis: WEnum::Value(axis),
-                value,
-                ..
-            } => {
-                let pixels = value * state.scale.factor();
-
-                match axis {
-                    Axis::HorizontalScroll => state.scroll.pixels_right += pixels,
-                    Axis::VerticalScroll => state.scroll.pixels_down += pixels,
-                    _ => {}
-                }
-            }
-
-            wl_pointer::Event::AxisValue120 {
-                axis: WEnum::Value(axis),
-                value120,
-            } => {
-                let notches = f64::from(value120) / PARTS_OF_A_NOTCH;
-
-                match axis {
-                    Axis::HorizontalScroll => state.scroll.notches_right += notches,
-                    Axis::VerticalScroll => state.scroll.notches_down += notches,
-                    _ => {}
-                }
-            }
-
-            wl_pointer::Event::Frame => {
-                let scroll = std::mem::take(&mut state.scroll);
-
-                if !scroll.is_nothing() && !state.is_over_the_frame() {
-                    state.events.push(Event::Scrolled(scroll));
-                }
-            }
-
-            _ => {}
         }
     }
 }

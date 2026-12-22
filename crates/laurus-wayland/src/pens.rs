@@ -26,6 +26,7 @@ use wayland_protocols::wp::{
 use crate::{
     frame::painted::Part,
     keys::{BACK_BUTTON, LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON},
+    seats::{Owner, SeatName, Seated},
     state::State,
 };
 
@@ -122,6 +123,16 @@ impl Coming {
     }
 }
 
+impl Tool {
+    fn goes_back(self) {
+        if let Some(cursor) = self.cursor {
+            cursor.destroy();
+        }
+
+        self.tool.destroy();
+    }
+}
+
 impl Near {
     fn is_as_told(&mut self, coming: &Coming, kind: Kind, says_how_hard: bool) {
         self.presses = coming.pressure.map_or(self.presses, how_hard);
@@ -147,18 +158,28 @@ impl Near {
 
 impl Pens {
     pub fn at(
-        seat: &WlSeat,
+        (name, seat): (SeatName, &WlSeat),
         manager: Option<&ZwpTabletManagerV2>,
         queue: &QueueHandle<State>,
     ) -> Self {
         Self {
-            seat: manager.map(|manager| manager.get_tablet_seat(seat, queue, ())),
+            seat: manager.map(|manager| manager.get_tablet_seat(seat, queue, name)),
             ..Self::default()
         }
     }
 
-    pub const fn are_heard(&self) -> bool {
-        self.seat.is_some()
+    pub const fn is_over_the_window(&self) -> bool {
+        matches!(self.near, Some(Near { over: None, .. }))
+    }
+
+    pub fn goes_back(self) {
+        for tool in self.tools {
+            tool.goes_back();
+        }
+
+        if let Some(seat) = self.seat {
+            seat.destroy();
+        }
     }
 
     fn has_come(&mut self, tool: ZwpTabletToolV2, cursor: Option<WpCursorShapeDeviceV1>) {
@@ -187,13 +208,8 @@ impl Pens {
         let Some(at) = self.tools.iter().position(|known| known.tool == *tool) else {
             return;
         };
-        let gone = self.tools.swap_remove(at);
 
-        if let Some(cursor) = gone.cursor {
-            cursor.destroy();
-        }
-
-        gone.tool.destroy();
+        self.tools.swap_remove(at).goes_back();
     }
 
     pub fn show(&self, shape: Shape) {
@@ -233,6 +249,16 @@ impl Pens {
         }
     }
 
+    pub fn lets_every_pad_go(&mut self, events: &mut Vec<Event>) {
+        for (pad, number) in mem::take(&mut self.held_on_pads) {
+            pad.destroy();
+            events.push(Event::TabletButton {
+                number,
+                press: Press::Released,
+            });
+        }
+    }
+
     fn lets_go_of(&mut self, pad: &ZwpTabletPadV2, events: &mut Vec<Event>) {
         self.held_on_pads.retain(|(held, number)| {
             let stays = held != pad;
@@ -250,8 +276,11 @@ impl Pens {
 }
 
 impl State {
-    fn a_tool_did(&mut self, tool: &ZwpTabletToolV2, time: u32) {
-        let Some(known) = self.pens.known(tool) else {
+    fn a_tool_did(&mut self, name: SeatName, tool: &ZwpTabletToolV2, time: u32) {
+        let Some(Seated { pens, .. }) = self.seats.known(name) else {
+            return;
+        };
+        let Some(known) = pens.known(tool) else {
             return;
         };
 
@@ -259,13 +288,13 @@ impl State {
         let (kind, says_how_hard) = (known.kind, known.says_how_hard);
 
         if let Some((serial, surface)) = &coming.entered
-            && self.pens.near.is_none()
+            && pens.near.is_none()
         {
             let over = surface
                 .as_ref()
-                .and_then(|surface| self.part_pointed_at(surface));
+                .and_then(|surface| self.frame.as_ref().and_then(|frame| frame.part_of(surface)));
 
-            self.pens.near = Some(Near {
+            pens.near = Some(Near {
                 tool: tool.clone(),
                 serial: *serial,
                 over,
@@ -273,10 +302,15 @@ impl State {
                 presses: 0.0,
                 held: Vec::new(),
             });
-            self.show_the_cursor();
+            self.show_the_cursor(name);
         }
 
-        let Some(near) = self.pens.near.as_mut().filter(|near| near.tool == *tool) else {
+        let Some(near) = self
+            .seats
+            .known(name)
+            .and_then(|seated| seated.pens.near.as_mut())
+            .filter(|near| near.tool == *tool)
+        else {
             return;
         };
 
@@ -289,7 +323,7 @@ impl State {
         let (over, pen) = (near.over, near.pen);
 
         match (over, coming.at) {
-            (Some(part), Some(at)) => self.moves_over_the_frame(part, at),
+            (Some(part), Some(at)) => self.moves_over_the_frame(name, part, at),
             (Some(_), None) => {}
 
             (None, at) => {
@@ -306,15 +340,15 @@ impl State {
         }
 
         for struck in coming.struck {
-            self.a_tool_struck(struck, time);
+            self.a_tool_struck(name, struck, time);
         }
 
         if coming.has_left {
-            self.the_tool_leaves();
+            self.the_tool_leaves(name);
         }
     }
 
-    fn a_tool_struck(&mut self, struck: Struck, time: u32) {
+    fn a_tool_struck(&mut self, name: SeatName, struck: Struck, time: u32) {
         let Struck {
             what,
             press,
@@ -323,7 +357,11 @@ impl State {
 
         if let What::Button(code) = what
             && let Some(button) = button_of_a_pen(code)
-            && let Some(near) = self.pens.near.as_mut().filter(|near| near.over.is_none())
+            && let Some(near) = self
+                .seats
+                .known(name)
+                .and_then(|seated| seated.pens.near.as_mut())
+                .filter(|near| near.over.is_none())
         {
             near.held.retain(|held| *held != button);
 
@@ -334,16 +372,20 @@ impl State {
             self.events.push(Event::PenButton { button, press });
         }
 
-        self.a_button_is_struck(as_of_a_mouse(what), press, serial, time);
+        self.a_button_is_struck(name, (as_of_a_mouse(what), press), serial, time);
     }
 
-    fn the_tool_leaves(&mut self) {
-        let Some(near) = self.pens.near.take() else {
+    pub fn the_tool_leaves(&mut self, name: SeatName) {
+        let Some(near) = self
+            .seats
+            .known(name)
+            .and_then(|seated| seated.pens.near.take())
+        else {
             return;
         };
 
         if near.over.is_some() {
-            self.leaves_the_frame();
+            self.leaves_the_frame(name);
 
             return;
         }
@@ -356,66 +398,93 @@ impl State {
         }
 
         self.events.push(Event::PenLeft);
-        self.lets_the_buttons_go();
-        self.events.push(Event::PointerLeft);
+        self.is_pointed_away_from(name);
     }
 
-    fn a_tool_is_gone(&mut self, tool: &ZwpTabletToolV2) {
-        if self
-            .pens
-            .near
-            .as_ref()
-            .is_some_and(|near| near.tool == *tool)
-        {
-            self.the_tool_leaves();
+    fn a_tool_is_gone(&mut self, name: SeatName, tool: &ZwpTabletToolV2) {
+        let is_near = self
+            .seats
+            .known(name)
+            .and_then(|seated| seated.pens.near.as_ref())
+            .is_some_and(|near| near.tool == *tool);
+
+        if is_near {
+            self.the_tool_leaves(name);
         }
 
-        self.pens.is_forgotten(tool);
+        if let Some(seated) = self.seats.known(name) {
+            seated.pens.is_forgotten(tool);
+        }
     }
 }
 
-impl Dispatch<ZwpTabletSeatV2, ()> for State {
+impl Dispatch<ZwpTabletSeatV2, SeatName> for State {
     event_created_child!(State, ZwpTabletSeatV2, [
         zwp_tablet_seat_v2::EVT_TABLET_ADDED_OPCODE => (ZwpTabletV2, ()),
-        zwp_tablet_seat_v2::EVT_TOOL_ADDED_OPCODE => (ZwpTabletToolV2, ()),
-        zwp_tablet_seat_v2::EVT_PAD_ADDED_OPCODE => (ZwpTabletPadV2, ()),
+        zwp_tablet_seat_v2::EVT_TOOL_ADDED_OPCODE => (ZwpTabletToolV2, Owner::default()),
+        zwp_tablet_seat_v2::EVT_PAD_ADDED_OPCODE => (ZwpTabletPadV2, Owner::default()),
     ]);
 
     fn event(
         state: &mut Self,
         _: &ZwpTabletSeatV2,
         event: zwp_tablet_seat_v2::Event,
-        (): &(),
+        name: &SeatName,
         _: &Connection,
         queue: &QueueHandle<Self>,
     ) {
-        if let zwp_tablet_seat_v2::Event::ToolAdded { id } = event {
-            let cursor = state
-                .cursor_shapes
-                .as_ref()
-                .map(|shapes: &WpCursorShapeManagerV1| shapes.get_tablet_tool_v2(&id, queue, ()));
+        match event {
+            zwp_tablet_seat_v2::Event::ToolAdded { id } => {
+                Owner::is_told(&id, *name);
 
-            state.pens.has_come(id, cursor);
+                let cursor =
+                    state
+                        .seats
+                        .through
+                        .shapes
+                        .as_ref()
+                        .map(|shapes: &WpCursorShapeManagerV1| {
+                            shapes.get_tablet_tool_v2(&id, queue, ())
+                        });
+
+                if let Some(seated) = state.seats.known(*name) {
+                    seated.pens.has_come(id, cursor);
+                }
+            }
+
+            zwp_tablet_seat_v2::Event::PadAdded { id } => Owner::is_told(&id, *name),
+            _ => {}
         }
     }
 }
 
-impl Dispatch<ZwpTabletToolV2, ()> for State {
+impl Dispatch<ZwpTabletToolV2, Owner> for State {
     fn event(
         state: &mut Self,
         tool: &ZwpTabletToolV2,
         event: zwp_tablet_tool_v2::Event,
-        (): &(),
+        owner: &Owner,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        let Some(name) = owner.name() else {
+            return;
+        };
+
         match event {
-            zwp_tablet_tool_v2::Event::Frame { time } => return state.a_tool_did(tool, time),
-            zwp_tablet_tool_v2::Event::Removed => return state.a_tool_is_gone(tool),
+            zwp_tablet_tool_v2::Event::Frame { time } => {
+                return state.a_tool_did(name, tool, time);
+            }
+
+            zwp_tablet_tool_v2::Event::Removed => return state.a_tool_is_gone(name, tool),
             _ => {}
         }
 
-        let Some(known) = state.pens.known(tool) else {
+        let Some(known) = state
+            .seats
+            .known(name)
+            .and_then(|seated| seated.pens.known(tool))
+        else {
             return;
         };
         let coming = &mut known.coming;
@@ -495,7 +564,7 @@ impl Dispatch<ZwpTabletV2, ()> for State {
     }
 }
 
-impl Dispatch<ZwpTabletPadV2, ()> for State {
+impl Dispatch<ZwpTabletPadV2, Owner> for State {
     event_created_child!(State, ZwpTabletPadV2, [
         zwp_tablet_pad_v2::EVT_GROUP_OPCODE => (ZwpTabletPadGroupV2, ()),
     ]);
@@ -504,10 +573,15 @@ impl Dispatch<ZwpTabletPadV2, ()> for State {
         state: &mut Self,
         pad: &ZwpTabletPadV2,
         event: zwp_tablet_pad_v2::Event,
-        (): &(),
+        owner: &Owner,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        let Some(Seated { pens, .. }) = owner.name().and_then(|name| state.seats.known(name))
+        else {
+            return;
+        };
+
         match event {
             zwp_tablet_pad_v2::Event::Button {
                 button,
@@ -521,17 +595,17 @@ impl Dispatch<ZwpTabletPadV2, ()> for State {
                     Press::Released
                 };
 
-                if state.pens.is_struck_on(pad, number, press) {
+                if pens.is_struck_on(pad, number, press) {
                     state.events.push(Event::TabletButton { number, press });
                 }
             }
 
             zwp_tablet_pad_v2::Event::Leave { .. } => {
-                state.pens.lets_go_of(pad, &mut state.events);
+                pens.lets_go_of(pad, &mut state.events);
             }
 
             zwp_tablet_pad_v2::Event::Removed => {
-                state.pens.lets_go_of(pad, &mut state.events);
+                pens.lets_go_of(pad, &mut state.events);
                 pad.destroy();
             }
 

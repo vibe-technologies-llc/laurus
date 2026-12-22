@@ -7,7 +7,7 @@ use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3},
 };
 
-use crate::state::State;
+use crate::{seats::SeatName, state::State};
 
 const WIDTH_OF_A_CARET: i32 = 1;
 
@@ -136,18 +136,24 @@ impl Conversation {
 
 impl Composing {
     pub fn at(
-        seat: &WlSeat,
-        manager: Option<ZwpTextInputManagerV3>,
+        (name, seat): (SeatName, &WlSeat),
+        manager: Option<&ZwpTextInputManagerV3>,
         queue: &QueueHandle<State>,
     ) -> Self {
         Self {
-            input: manager.map(|manager| manager.get_text_input(seat, queue, ())),
+            input: manager.map(|manager| manager.get_text_input(seat, queue, name)),
             conversation: Conversation::default(),
         }
     }
 
-    pub const fn is_offered(&self) -> bool {
-        self.input.is_some()
+    pub fn is_left(&mut self, events: &mut Vec<Event>) {
+        self.conversation.leaves(events);
+    }
+
+    pub fn goes_back(&self) {
+        if let Some(input) = &self.input {
+            input.destroy();
+        }
     }
 
     pub fn takes_text(&mut self, writing: Option<Writing>, scale: Scale) {
@@ -189,16 +195,19 @@ impl Told {
     }
 }
 
-impl Dispatch<ZwpTextInputV3, ()> for State {
+impl Dispatch<ZwpTextInputV3, SeatName> for State {
     fn event(
         state: &mut Self,
         _: &ZwpTextInputV3,
         event: zwp_text_input_v3::Event,
-        (): &(),
+        name: &SeatName,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let conversation = &mut state.composing.conversation;
+        let Some(seated) = state.seats.known(*name) else {
+            return;
+        };
+        let conversation = &mut seated.composing.conversation;
 
         match event {
             zwp_text_input_v3::Event::Enter { .. } => conversation.enters(),

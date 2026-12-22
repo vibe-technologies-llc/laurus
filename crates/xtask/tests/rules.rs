@@ -126,7 +126,7 @@ const ROOT_FILES: [&str; 4] = [
 ];
 const SOURCE_EXTENSIONS: [&str; 5] = ["rs", "toml", "slang", "sh", "yml"];
 const NOT_SOURCE: [&str; 2] = ["target", ".git"];
-const WRITTEN_BY_OTHERS: [&str; 12] = [
+const WRITTEN_BY_OTHERS: [&str; 11] = [
     "AHashMap",
     "AHashSet",
     "NonZero",
@@ -134,7 +134,6 @@ const WRITTEN_BY_OTHERS: [&str; 12] = [
     "VK_COLOR_SPACE_PASS_THROUGH_EXT",
     "catch_unwind",
     "wl_compositor",
-    "wl_seat",
     "wp_color_management_surface_feedback_v1",
     "wp_color_management_surface_v1",
     "wp_color_manager_v1",

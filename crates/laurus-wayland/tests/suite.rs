@@ -6,6 +6,7 @@ mod dropped;
 mod framed;
 mod hosted;
 mod narrowed;
+mod seats;
 mod session;
 mod standin;
 mod tablets;

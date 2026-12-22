@@ -27,7 +27,7 @@ use wayland_protocols::{
 };
 use wayland_server::{
     Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource,
-    backend::ClientData,
+    backend::{ClientData, GlobalId},
     protocol::{
         wl_compositor::{self, WlCompositor},
         wl_keyboard::WlKeyboard,
@@ -60,6 +60,8 @@ impl ClientData for Nobody {}
 pub struct SeatNumber(pub u32);
 
 pub struct Seated {
+    global: GlobalId,
+    pub are_released: bool,
     pub seats: Vec<WlSeat>,
     pub keyboards: Vec<WlKeyboard>,
     pub pointers: Vec<WlPointer>,
@@ -164,18 +166,56 @@ impl Desk {
     }
 
     pub fn seat_comes(&mut self, number: SeatNumber) {
-        self.display
+        let global = self
+            .display
             .create_global::<Self, WlSeat, SeatNumber>(SEAT, number);
 
         self.seats.insert(
             number,
             Seated {
+                global,
+                are_released: false,
                 seats: Vec::new(),
                 keyboards: Vec::new(),
                 pointers: Vec::new(),
                 tablets: Vec::new(),
             },
         );
+    }
+
+    pub fn seat_goes(&mut self, number: u32) {
+        let global = self.seated(number).global.clone();
+
+        self.display.remove_global::<Self>(global);
+    }
+
+    pub fn gives_the_keyboard(&mut self, number: u32) -> WlKeyboard {
+        let (serial, surface) = (self.next(), self.surface());
+        let keyboard = self
+            .seated(number)
+            .keyboards
+            .last()
+            .expect("a keyboard")
+            .clone();
+
+        keyboard.enter(serial, &surface, Vec::new());
+
+        keyboard
+    }
+
+    pub fn points_at(&mut self, number: u32, x: f64, y: f64) -> WlPointer {
+        let (serial, surface) = (self.next(), self.surface());
+        let pointer = self
+            .seated(number)
+            .pointers
+            .last()
+            .expect("a pointer")
+            .clone();
+
+        pointer.enter(serial, &surface, x, y);
+        pointer.frame();
+
+        pointer
     }
 
     pub const fn next(&mut self) -> u32 {
@@ -401,6 +441,8 @@ impl Dispatch<WlSeat, SeatNumber> for Desk {
         match request {
             wl_seat::Request::GetKeyboard { id } => seated.keyboards.push(init.init(id, ())),
             wl_seat::Request::GetPointer { id } => seated.pointers.push(init.init(id, ())),
+
+            wl_seat::Request::Release => seated.are_released = true,
 
             wl_seat::Request::GetTouch { id } => {
                 init.init(id, ());

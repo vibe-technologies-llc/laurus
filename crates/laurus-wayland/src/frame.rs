@@ -26,6 +26,7 @@ use wayland_protocols::wp::viewporter::client::{
 use self::painted::{ABOVE, AROUND, Lies, Lit, Look, Painted, Part, painted};
 use crate::{
     memory::{BYTES_OF_A_PIXEL, NotShared, Shared, shared},
+    seats::{SeatName, Seated},
     state::{Scaling, State, points},
 };
 
@@ -80,7 +81,7 @@ pub struct Stroke {
 }
 
 #[derive(Debug, Default)]
-struct Hand {
+pub struct Hand {
     over: Option<Over>,
     pressed: Option<Pressed>,
     tapped: Option<Tapped>,
@@ -111,7 +112,6 @@ pub struct Frame {
     title: Option<(Scale, Lettering)>,
     pieces: Vec<Piece>,
     is_around: Option<bool>,
-    hand: Hand,
 }
 
 fn apart([x, y]: [f32; 2], [from_x, from_y]: [f32; 2]) -> f32 {
@@ -147,7 +147,11 @@ fn spot_at(at: [f32; 2], look: &Look) -> Option<Spot> {
 }
 
 impl Hand {
-    fn cursor(&self) -> Option<Cursor> {
+    pub const fn is_over_the_frame(&self) -> bool {
+        self.over.is_some()
+    }
+
+    pub fn cursor(&self) -> Option<Cursor> {
         self.over.map(|over| match over.spot {
             Some(Spot::Edge(edge)) => edge.cursor(),
             _ => Cursor::Arrow,
@@ -385,27 +389,14 @@ impl Frame {
             title: None,
             pieces: Vec::new(),
             is_around: None,
-            hand: Hand {
-                over: None,
-                pressed: None,
-                tapped: None,
-            },
         }
     }
 
-    fn part_of(&self, surface: &WlSurface) -> Option<Part> {
+    pub fn part_of(&self, surface: &WlSurface) -> Option<Part> {
         self.pieces
             .iter()
             .find(|piece| piece.surface == *surface)
             .map(|piece| piece.part)
-    }
-
-    pub fn cursor(&self) -> Option<Cursor> {
-        self.hand.cursor()
-    }
-
-    pub const fn is_pointed_at(&self) -> bool {
-        self.hand.over.is_some()
     }
 
     fn letters_at(&mut self, scale: Scale) {
@@ -455,8 +446,6 @@ impl Frame {
     }
 
     fn is_put_away(&mut self) {
-        self.hand = Hand::default();
-
         for piece in &mut self.pieces {
             piece.is_put_away();
         }
@@ -492,7 +481,7 @@ impl State {
                 ..self.framing
             },
             is_active: self.is_active,
-            lit: self.frame.as_ref().and_then(|frame| frame.hand.lights()),
+            lit: self.seats.iter().find_map(|seated| seated.hand.lights()),
         }
     }
 
@@ -527,28 +516,30 @@ impl State {
             frame.is_shown_around(&self.surface, look, (self.scaling, &self.queue));
         } else {
             frame.is_put_away();
-        }
-    }
 
-    pub fn is_over_the_frame(&self) -> bool {
-        self.frame.as_ref().is_some_and(Frame::is_pointed_at)
+            for seated in self.seats.iter_mut() {
+                seated.hand = Hand::default();
+            }
+        }
     }
 
     pub fn part_pointed_at(&self, surface: &WlSurface) -> Option<Part> {
         self.frame.as_ref()?.part_of(surface)
     }
 
-    fn does(&mut self, deed: Option<Deed>) {
+    fn does(&mut self, name: SeatName, deed: Option<Deed>) {
         match deed {
             None => {}
-            Some(Deed::Steers(steer)) => self.steer(steer),
+            Some(Deed::Steers(steer)) => self.is_steered_by(name, steer),
             Some(Deed::Closes) => self.events.push(Event::CloseRequested),
 
             Some(Deed::Offers { at }) => {
-                if let Some(serial) = self.pressed {
-                    let [x, y] = at.map(|along| along as i32);
+                let [x, y] = at.map(|along| along as i32);
 
-                    self.toplevel.show_window_menu(&self.seat, serial, x, y);
+                if let Some(seated) = self.seats.known(name)
+                    && let Some(serial) = seated.pressed
+                {
+                    self.toplevel.show_window_menu(&seated.seat, serial, x, y);
                 }
             }
         }
@@ -563,7 +554,7 @@ impl State {
         }
     }
 
-    pub fn moves_over_the_frame(&mut self, part: Part, [x, y]: [f64; 2]) {
+    pub fn moves_over_the_frame(&mut self, name: SeatName, part: Part, [x, y]: [f64; 2]) {
         let look = self.look();
         let Some(Lies {
             at: [left, top], ..
@@ -571,54 +562,61 @@ impl State {
         else {
             return;
         };
-        let Some(frame) = &mut self.frame else {
+        let Some(Seated { hand, .. }) = self.seats.known(name) else {
             return;
         };
 
-        let before = frame.cursor();
+        let before = hand.cursor();
         let at = [x as f32 + left as f32, y as f32 + top as f32 + ABOVE as f32];
-        let deed = frame.hand.moves(part, at, &look);
+        let deed = hand.moves(part, at, &look);
 
-        if frame.cursor() != before {
-            self.show_the_cursor();
+        if hand.cursor() != before {
+            self.show_the_cursor(name);
         }
 
-        self.does(deed);
+        self.does(name, deed);
         self.frame_changes(look);
     }
 
-    pub fn goes_on_over_the_frame(&mut self, at: [f64; 2]) -> bool {
-        let over = self.frame.as_ref().and_then(|frame| frame.hand.over);
+    pub fn goes_on_over_the_frame(&mut self, name: SeatName, at: [f64; 2]) -> bool {
+        let over = self.seats.known(name).and_then(|seated| seated.hand.over);
 
         if let Some(Over { part, .. }) = over {
-            self.moves_over_the_frame(part, at);
+            self.moves_over_the_frame(name, part, at);
         }
 
         over.is_some()
     }
 
-    pub fn leaves_the_frame(&mut self) -> bool {
+    fn hand_over_the_frame(&mut self, name: SeatName) -> Option<&mut Hand> {
+        self.seats
+            .known(name)
+            .map(|seated| &mut seated.hand)
+            .filter(|hand| hand.is_over_the_frame())
+    }
+
+    pub fn leaves_the_frame(&mut self, name: SeatName) -> bool {
         let look = self.look();
-        let Some(frame) = self.frame.as_mut().filter(|frame| frame.is_pointed_at()) else {
+        let Some(hand) = self.hand_over_the_frame(name) else {
             return false;
         };
 
-        frame.hand.over = None;
-        frame.hand.pressed = None;
+        hand.over = None;
+        hand.pressed = None;
         self.frame_changes(look);
 
         true
     }
 
-    pub fn strikes_the_frame(&mut self, stroke: Stroke) -> bool {
+    pub fn strikes_the_frame(&mut self, name: SeatName, stroke: Stroke) -> bool {
         let look = self.look();
-        let Some(frame) = self.frame.as_mut().filter(|frame| frame.is_pointed_at()) else {
+        let Some(hand) = self.hand_over_the_frame(name) else {
             return false;
         };
 
-        let deed = frame.hand.strikes(stroke, &look);
+        let deed = hand.strikes(stroke, &look);
 
-        self.does(deed);
+        self.does(name, deed);
         self.frame_changes(look);
 
         true

@@ -151,7 +151,7 @@ fn a_keymap_of_any_bytes_types_letters_or_is_refused() {
         typing.repeats(25, 600);
 
         for (held, group) in HELD.into_iter().zip([0, 1, 7, u32::MAX]) {
-            typing.modify(held, group, &mut events);
+            typing.modify(held, group);
 
             for code in CODES {
                 typing.press(code, Press::Pressed, &mut events);
@@ -159,7 +159,7 @@ fn a_keymap_of_any_bytes_types_letters_or_is_refused() {
             }
         }
 
-        typing.let_go(&mut events);
+        typing.let_go();
 
         assert!(events.iter().all(|event| match event {
             Event::Typed { what } => !what.is_control(),

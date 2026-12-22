@@ -158,6 +158,14 @@ impl Dragging {
         }
     }
 
+    pub fn is_over(&mut self, events: &mut Vec<Event>) {
+        self.leaves(events);
+
+        if self.dropped.take().is_some() {
+            events.push(Event::FilesGone);
+        }
+    }
+
     pub fn is_to(&mut self, offer: &WlDataOffer, action: DndAction) {
         if let Some(carried) = self
             .over

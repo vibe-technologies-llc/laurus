@@ -151,9 +151,7 @@ impl Typing {
         self.repeating = None;
     }
 
-    pub fn modify(&mut self, held: [u32; 3], group: u32, events: &mut Vec<Event>) {
-        let before = modifiers_in(self.held.mods);
-
+    pub fn modify(&mut self, held: [u32; 3], group: u32) {
         let [pressed, latched, locked] = held.map(ModifierMask);
 
         self.held.mods_pressed = pressed;
@@ -161,12 +159,10 @@ impl Typing {
         self.held.mods_locked = locked;
         self.held.group_locked = GroupIndex(group);
         self.held.update_effective();
+    }
 
-        let after = modifiers_in(self.held.mods);
-
-        if after != before {
-            events.push(Event::Modified(after));
-        }
+    pub const fn modifiers(&self) -> Modifiers {
+        modifiers_in(self.held.mods)
     }
 
     pub fn repeats(&mut self, rate: i32, delay: i32) {
@@ -203,7 +199,7 @@ impl Typing {
     }
 
     fn write(&mut self, code: u32, events: &mut Vec<Event>) {
-        let modifiers = modifiers_in(self.held.mods);
+        let modifiers = self.modifiers();
 
         if modifiers.control || modifiers.alt || modifiers.logo {
             return;
@@ -254,9 +250,9 @@ impl Typing {
         self.repeating.as_ref().map(|held| held.next)
     }
 
-    pub fn let_go(&mut self, events: &mut Vec<Event>) {
+    pub fn let_go(&mut self) {
         self.repeating = None;
-        self.modify([0; 3], self.held.group_locked.0, events);
+        self.modify([0; 3], self.held.group_locked.0);
 
         if let Some(composer) = &mut self.composer {
             composer.composing = composer.table.create_state();

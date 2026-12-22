@@ -2,8 +2,8 @@ use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, 
 
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    Board, Cursor, Decorations, Event, Framing, Key, Picture, Request, Scale, Scroll, Size, Steer,
-    Wait, Writing,
+    Board, Cursor, Decorations, Event, Framing, Key, Picture, Request, Scale, Size, Steer, Wait,
+    Writing,
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -48,23 +48,17 @@ use wayland_protocols::{
 use crate::{
     activation::Token,
     awake::Awake,
-    clipboard::Clipboard,
     colour::Colour,
-    composing::Composing,
-    dragging::Dragging,
     error::{Error, Op, Result},
     frame::{Frame, Means},
-    held::{Holding, Protocols},
+    held::Protocols,
     icon,
-    keys::code_of,
-    pens::Pens,
+    seats::{Seats, Through},
     state::{Scaling, State, Suggested, points},
-    typing::Typing,
 };
 
 const COMPOSITOR: RangeInclusive<u32> = 4..=6;
 const SHELL: RangeInclusive<u32> = 1..=6;
-const SEAT: RangeInclusive<u32> = 5..=8;
 const DATA_DEVICE_MANAGER: RangeInclusive<u32> = 1..=3;
 const TABLET_MANAGER: RangeInclusive<u32> = 1..=1;
 const TEXT_INPUT_MANAGER: RangeInclusive<u32> = 1..=1;
@@ -126,7 +120,6 @@ impl Window {
 
         let compositor: WlCompositor = required(&globals, &handle, COMPOSITOR)?;
         let shell: XdgWmBase = required(&globals, &handle, SHELL)?;
-        let seat: WlSeat = required(&globals, &handle, SEAT)?;
 
         let viewporter: Option<WpViewporter> = offered(&globals, &handle, ONLY_VERSION);
         let fractional: Option<WpFractionalScaleManagerV1> =
@@ -217,8 +210,6 @@ impl Window {
             suggested: Suggested::default(),
             fills_the_screen: false,
             framing,
-            pressed: None,
-            held: Vec::new(),
             extent: request.extent,
             extent_apart_from_the_screen: request.extent,
             scale: Scale::ONE,
@@ -226,81 +217,23 @@ impl Window {
             configured: false,
             blank: None,
             seen_by: None,
-            cursor_shapes: offered(&globals, &handle, ONLY_VERSION),
-            keyboard: None,
-            pointer: None,
-            cursor: None,
             points_with: Cursor::default(),
-            typing: Typing::default(),
-            holding: Holding::default(),
-            scroll: Scroll::default(),
             colour: Colour::default(),
-            clipboard: Clipboard::at(
-                &seat,
-                offered(&globals, &handle, DATA_DEVICE_MANAGER),
-                offered(&globals, &handle, ONLY_VERSION),
-                &handle,
-            ),
-            dragging: Dragging::default(),
-            composing: Composing::at(
-                &seat,
-                offered(&globals, &handle, TEXT_INPUT_MANAGER),
-                &handle,
-            ),
-            pens: Pens::at(
-                &seat,
-                offered(&globals, &handle, TABLET_MANAGER).as_ref(),
-                &handle,
-            ),
-            seat,
+            seats: Seats::through(what_seats_are_heard_through(&globals, &handle)),
         };
 
-        if state.cursor_shapes.is_none() {
-            missing(
-                WpCursorShapeManagerV1::interface().name,
-                "the pointer keeps the shape it came with",
+        for global in globals.contents().clone_list() {
+            state.seats.comes(
+                globals.registry(),
+                (&global.interface, global.name, global.version),
+                &handle,
             );
         }
 
-        if !state.clipboard.is_shared() {
+        if state.seats.are_empty() {
             missing(
-                WlDataDeviceManager::interface().name,
-                "nothing is copied to other programs or pasted from them, and no file can be dropped",
-            );
-        }
-
-        if !state.clipboard.shares_the_primary_selection() {
-            missing(
-                ZwpPrimarySelectionDeviceManagerV1::interface().name,
-                "what is selected is kept by the window and pasted by a middle press into it alone",
-            );
-        }
-
-        if !state.composing.is_offered() {
-            missing(
-                ZwpTextInputManagerV3::interface().name,
-                "input methods write nothing into the window",
-            );
-        }
-
-        if !state.pens.are_heard() {
-            missing(
-                ZwpTabletManagerV2::interface().name,
-                "a pen is a mouse, without how hard it is pressed",
-            );
-        }
-
-        state.holding.protocols = offered(&globals, &handle, ONLY_VERSION)
-            .zip(offered(&globals, &handle, ONLY_VERSION))
-            .map(|(constraints, pushes)| Protocols {
-                constraints,
-                pushes,
-            });
-
-        if state.holding.protocols.is_none() {
-            missing(
-                ZwpPointerConstraintsV1::interface().name,
-                "the pointer stops at the edge of the screen while it looks around",
+                WlSeat::interface().name,
+                "nothing is typed or pointed at until one comes",
             );
         }
 
@@ -409,18 +342,24 @@ impl Window {
             Wait::UntilSomethingHappens => None,
         };
         let descriptor = reading.connection_fd();
-        let clipboard = &self.state.clipboard;
+        let seats = &self.state.seats;
         let mut watched = vec![PollFd::new(&descriptor, PollFlags::IN)];
 
         watched.extend(
-            clipboard
-                .reads_from()
-                .chain(self.state.dragging.reads_from())
+            seats
+                .iter()
+                .flat_map(|seated| {
+                    seated
+                        .clipboard
+                        .reads_from()
+                        .chain(seated.dragging.reads_from())
+                })
                 .map(|end| PollFd::from_borrowed_fd(end, PollFlags::IN)),
         );
         watched.extend(
-            clipboard
-                .writes_into()
+            seats
+                .iter()
+                .flat_map(|seated| seated.clipboard.writes_into())
                 .map(|end| PollFd::from_borrowed_fd(end, PollFlags::OUT)),
         );
 
@@ -455,14 +394,10 @@ impl laurus_platform::Window for Window {
         self.state.repeat();
 
         let wait = if self.state.events.is_empty() {
-            [
-                self.state.typing.repeats_at(),
-                self.state.clipboard.gives_up_at(),
-                self.state.dragging.gives_up_at(),
-            ]
-            .into_iter()
-            .flatten()
-            .fold(wait, no_later_than)
+            self.state
+                .seats
+                .wait_no_later_than()
+                .map_or(wait, |at| no_later_than(wait, at))
         } else {
             Wait::Not
         };
@@ -470,8 +405,7 @@ impl laurus_platform::Window for Window {
         self.read(wait)?;
         self.dispatch()?;
         self.state.repeat();
-        self.state.clipboard.goes_on();
-        self.state.dragging.goes_on(&mut self.state.events);
+        self.state.seats.go_on(&mut self.state.events);
         self.flush()?;
 
         events.append(&mut self.state.events);
@@ -523,23 +457,23 @@ impl laurus_platform::Window for Window {
     }
 
     fn typed_by(&self, key: Key) -> Option<char> {
-        self.state.typing.typed_by(code_of(key)?)
+        self.state.seats.typed_by(key)
     }
 
     fn copy(&mut self, board: Board, text: &str) {
-        self.state.clipboard.copy(board, text, &self.queue.handle());
+        self.state.seats.copy(board, text, &self.queue.handle());
     }
 
     fn ask_to_paste(&mut self, board: Board) {
-        self.state.clipboard.ask_to_paste(board);
+        self.state.seats.ask_to_paste(board);
     }
 
     fn take_what_was_pasted(&mut self, board: Board) -> Option<String> {
-        self.state.clipboard.take_what_was_pasted(board)
+        self.state.seats.take_what_was_pasted(board)
     }
 
     fn takes_text(&mut self, writing: Option<Writing>) {
-        self.state.composing.takes_text(writing, self.state.scale);
+        self.state.seats.take_text(writing, self.state.scale);
     }
 
     fn point_with(&mut self, cursor: Cursor) {
@@ -547,15 +481,10 @@ impl laurus_platform::Window for Window {
     }
 
     fn hold_the_pointer(&mut self, held: bool) {
-        if !held {
-            self.state.let_the_pointer_go();
-            return;
-        }
-
-        if let Some(pointer) = &self.state.pointer {
-            self.state
-                .holding
-                .hold(&self.state.surface, pointer, &self.queue.handle());
+        if held {
+            self.state.holds_every_pointer();
+        } else {
+            self.state.lets_every_pointer_go();
         }
     }
 
@@ -584,6 +513,60 @@ impl laurus_platform::Window for Window {
 
         self.state.colour.declare_what_was_made(pixels)
     }
+}
+
+fn what_seats_are_heard_through(globals: &GlobalList, handle: &QueueHandle<State>) -> Through {
+    let through = Through {
+        shapes: offered(globals, handle, ONLY_VERSION),
+        holding: offered(globals, handle, ONLY_VERSION)
+            .zip(offered(globals, handle, ONLY_VERSION))
+            .map(|(constraints, pushes)| Protocols {
+                constraints,
+                pushes,
+            }),
+        data: offered(globals, handle, DATA_DEVICE_MANAGER),
+        primary: offered(globals, handle, ONLY_VERSION),
+        writing: offered(globals, handle, TEXT_INPUT_MANAGER),
+        tablets: offered(globals, handle, TABLET_MANAGER),
+    };
+    let lost = [
+        (
+            through.shapes.is_none(),
+            WpCursorShapeManagerV1::interface().name,
+            "the pointer keeps the shape it came with",
+        ),
+        (
+            through.data.is_none(),
+            WlDataDeviceManager::interface().name,
+            "nothing is copied to other programs or pasted from them, and no file can be dropped",
+        ),
+        (
+            through.primary.is_none(),
+            ZwpPrimarySelectionDeviceManagerV1::interface().name,
+            "what is selected is kept by the window and pasted by a middle press into it alone",
+        ),
+        (
+            through.writing.is_none(),
+            ZwpTextInputManagerV3::interface().name,
+            "input methods write nothing into the window",
+        ),
+        (
+            through.tablets.is_none(),
+            ZwpTabletManagerV2::interface().name,
+            "a pen is a mouse, without how hard it is pressed",
+        ),
+        (
+            through.holding.is_none(),
+            ZwpPointerConstraintsV1::interface().name,
+            "the pointer stops at the edge of the screen while it looks around",
+        ),
+    ];
+
+    for (_, protocol, what) in lost.into_iter().filter(|(is_missing, ..)| *is_missing) {
+        missing(protocol, what);
+    }
+
+    through
 }
 
 fn framed(

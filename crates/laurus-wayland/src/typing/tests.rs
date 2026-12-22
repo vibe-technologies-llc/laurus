@@ -84,30 +84,27 @@ fn written_in(events: &[Event]) -> String {
 #[test]
 fn a_key_types_what_the_layout_and_what_is_held_say() {
     let mut typing = typing();
-    let mut events = Vec::new();
 
     assert_eq!(typed(&mut typing, &[Q, TWO]), "aé");
     assert_eq!(typing.typed_by(Q), Some('a'));
 
-    typing.modify(SHIFTED, FRENCH, &mut events);
+    typing.modify(SHIFTED, FRENCH);
 
+    assert_eq!(
+        typing.modifiers(),
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        }
+    );
     assert_eq!(typed(&mut typing, &[Q, TWO]), "A2");
     assert_eq!(typing.typed_by(Q), Some('a'));
 
-    typing.modify([0; 3], ENGLISH, &mut events);
+    typing.modify([0; 3], ENGLISH);
 
     assert_eq!(typed(&mut typing, &[Q, TWO, DEAD]), "q2[");
     assert_eq!(typing.typed_by(Q), Some('q'));
-    assert_eq!(
-        events,
-        [
-            Event::Modified(Modifiers {
-                shift: true,
-                ..Modifiers::default()
-            }),
-            Event::Modified(Modifiers::default()),
-        ]
-    );
+    assert_eq!(typing.modifiers(), Modifiers::default());
 }
 
 #[test]
@@ -117,7 +114,7 @@ fn a_dead_key_is_composed_with_the_next() {
     assert_eq!(typed(&mut typing, &[DEAD, Q, Q]), "âa");
     assert_eq!(typed(&mut typing, &[DEAD]), "");
 
-    typing.let_go(&mut Vec::new());
+    typing.let_go();
 
     assert_eq!(typed(&mut typing, &[Q]), "a");
 }
@@ -126,7 +123,7 @@ fn a_dead_key_is_composed_with_the_next() {
 fn a_key_held_with_control_types_nothing() {
     let mut typing = typing();
 
-    typing.modify(WITH_CONTROL, FRENCH, &mut Vec::new());
+    typing.modify(WITH_CONTROL, FRENCH);
 
     assert_eq!(typed(&mut typing, &[Q]), "");
 }
