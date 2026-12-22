@@ -342,11 +342,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [M] **Platforms and tiles, further** (`2d.md`): platforms one leaps up through, ladders climbed in front of, solidity said
-  tile by tile, sloped tiles, kinds of tile that join one another, and tiles that move by themselves.
-- [M] **What moves in a plane, further** (`2d.md`): vehicles, boats and navigation in a flat scene; and a sprite that turns the
-  way it heads by mirroring.
-- [S] **Tilesets in DDS and KTX2 bleed from afar** (`2d.md`): their smaller levels are made elsewhere, so they have no room around
-  each tile as a set cooked here has.
-- [S] **Very large maps painted every frame** (`2d.md`): `paint_tiles` reads and writes the text of the whole map each call. It has not
-  been measured.
+- [M] **Very large solid maps painted while played** (`2d.md`, `physics.md`): a solid tilemap's outline is made whole at each change, 470 ms at
+  4096 tiles a side. It wants colliders by block, made anew only where cells changed. Runs of ground must not be cut at the seams, or loose
+  bodies catch on them, and navigation tells inside from outside by counting an outline's sides, so it must be given the solid cells instead.
+- [S] **Walkers seen from the side make room for one another** (`navigation.md`): they pass through each other in a flat scene.
+- [S] **Feels marked by a click in the palette** (`editor.md`): how a tile feels is written as text today.
+- [S] **A flat scene over the network, measured** (`net.md`): a painted map is probably told to guests as whole text at each change, and a
+  vehicle a guest drives is probably not predicted ahead in a plane.
