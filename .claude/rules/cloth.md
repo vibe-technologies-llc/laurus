@@ -63,7 +63,8 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
   (`a_cape_follows_who_runs_and_never_passes_through_them`).
 - **A new one is draped** for `STEPS_IT_IS_DRAPED_FOR` steps with its holders still before it is first shown to move. One without a pin is not.
 - **One farther than `METRES_ONE_IS_SEEN_TO_MOVE_FROM`, or well behind the eyes, is left alone**: it is carried stiffly by what holds
-  it and takes up from there.
+  it and takes up from there. That is asked of every eye that is open, and one it is near enough to has it go on
+  (`a_cloth_no_eye_is_near_waits_and_is_carried_along_with_what_holds_it`).
 - **A save keeps how each hangs** (`Lies`, in `cloths` of the save). Over the network nothing is told of it: each machine hangs its own
   from the places and poses it is told.
 - An editor's still scene shows it as its model was made, a chosen pin as the box it holds within (`bulk_of`), and offers it the joints of

@@ -91,7 +91,7 @@ impl Land {
         };
 
         land.terrains
-            .follow_until_all_is_here(&mut land.entities, &mut land.world, &SIGHT);
+            .follow_until_all_is_here(&mut land.entities, &mut land.world, &[SIGHT]);
         Some(land)
     }
 
@@ -108,7 +108,7 @@ impl Land {
 
     fn frame(&mut self, passed: Duration) {
         self.terrains
-            .follow(&mut self.entities, &mut self.world, &SIGHT, passed);
+            .follow(&mut self.entities, &mut self.world, &[SIGHT], passed);
 
         let state = self.state();
 

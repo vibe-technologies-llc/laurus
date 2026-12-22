@@ -279,6 +279,7 @@ fn the_outline_of_what_is_cut_past_the_edge_of_its_texture_goes_round_what_is_le
                 wide: 1.0,
             },
             helped: None,
+            glances: &[],
         };
 
         let shown = lit

@@ -42,8 +42,8 @@ use crate::{
     sprites::{
         sheet::Sheet,
         tiled::{
-            Chunks, Tileset, chunk_at, cut, levels_keeping_tiles_apart, quad, texels_inset,
-            two_triangles,
+            Chunks, Tileset, Windows, chunk_at, cut, levels_keeping_tiles_apart, quad,
+            texels_inset, two_triangles,
         },
     },
     watch::{Eye, Watcher},
@@ -108,7 +108,7 @@ enum Laying {
 }
 
 struct Held {
-    window: Chunks,
+    window: Windows,
     parcel: ParcelId,
     chunks: BTreeMap<[u32; 2], MeshId>,
 }
@@ -136,7 +136,7 @@ enum Need {
         entity: Entity,
         asked: Tilemap,
         tiles: Arc<Tiles>,
-        window: Chunks,
+        window: Windows,
     },
 }
 
@@ -166,7 +166,7 @@ pub struct Sprites {
     changes: u64,
     tilemaps: BTreeMap<Entity, Tiled>,
     coming: Vec<Coming>,
-    seen: Option<Seen>,
+    seen: Vec<Seen>,
     missing: BTreeSet<String>,
     written_again: Receiver<String>,
     wanted: Wanted,
@@ -580,7 +580,7 @@ impl Dresser {
         &self,
         asked: &Tilemap,
         tiles: &Tiles,
-        window: Chunks,
+        window: &Windows,
         mut loader: Loader,
     ) -> laurus_render::Result<Brought> {
         let apart = if asked.nearest {
@@ -649,7 +649,7 @@ impl Dresser {
                 tiles,
                 window,
                 ..
-            } => self.chunks(asked, tiles, *window, loader),
+            } => self.chunks(asked, tiles, window, loader),
         };
 
         brought.map_err(|source| Error::Render { source })
@@ -718,15 +718,18 @@ impl Tiled {
         }
     }
 
-    fn window(&self, standing: &Standing, seen: Option<&Seen>, beyond: f64) -> Chunks {
+    fn window(&self, standing: &Standing, seen: &[Seen], beyond: f64) -> Windows {
         let Some(tiles) = &self.tiles else {
-            return Chunks::default();
+            return Windows::default();
         };
 
-        seen.map_or_else(
-            || Chunks::all_of(tiles),
-            |seen| Chunks::seen_in(tiles, self.asked.metres, standing, &seen.grown_by(beyond)),
-        )
+        if seen.is_empty() {
+            return [Chunks::all_of(tiles)].into_iter().collect();
+        }
+
+        seen.iter()
+            .map(|seen| Chunks::seen_in(tiles, self.asked.metres, standing, &seen.grown_by(beyond)))
+            .collect()
     }
 
     fn is_held(&mut self, held: Held, world: &mut World) {
@@ -771,15 +774,16 @@ impl Sprites {
             changes: 0,
             tilemaps: BTreeMap::new(),
             coming: Vec::new(),
-            seen: None,
+            seen: Vec::new(),
             missing: BTreeSet::new(),
             written_again,
             wanted,
         }
     }
 
-    pub const fn sees(&mut self, seen: Option<Seen>) {
-        self.seen = seen;
+    pub fn sees(&mut self, seen: impl IntoIterator<Item = Seen>) {
+        self.seen.clear();
+        self.seen.extend(seen);
     }
 
     pub const fn missing(&self) -> &BTreeSet<String> {
@@ -926,7 +930,7 @@ impl Sprites {
 
                 continue;
             };
-            let wanted = tiled.window(standing, self.seen.as_ref(), PLACED_BEYOND_THE_EDGES);
+            let wanted = tiled.window(standing, &self.seen, PLACED_BEYOND_THE_EDGES);
             let is_held = tiled
                 .held
                 .as_ref()
@@ -947,7 +951,7 @@ impl Sprites {
                 entity: *entity,
                 asked: tilemap.clone(),
                 tiles,
-                window: tiled.window(standing, self.seen.as_ref(), HELD_BEYOND_THE_EDGES),
+                window: tiled.window(standing, &self.seen, HELD_BEYOND_THE_EDGES),
             });
         }
 
@@ -975,7 +979,7 @@ impl Sprites {
                         entity: *entity,
                         asked: asked.clone(),
                         tiles: Arc::clone(tiles),
-                        window: *window,
+                        window: window.clone(),
                     },
                 };
 
@@ -1084,7 +1088,7 @@ impl Sprites {
 
                 tiled.is_held(
                     Held {
-                        window: *window,
+                        window: window.clone(),
                         parcel,
                         chunks,
                     },
@@ -1129,31 +1133,33 @@ impl Sprites {
         };
 
         let seen = tiled
-            .window(standing, self.seen.as_ref(), PLACED_BEYOND_THE_EDGES)
+            .window(standing, &self.seen, PLACED_BEYOND_THE_EDGES)
             .each()
-            .filter(|chunk| held.window.has(*chunk));
+            .filter(|chunk| held.window.has(*chunk))
+            .collect::<Vec<_>>();
         let wide = tiled
             .tiles
             .as_ref()
             .map_or(0, |tiles| tiled::chunks_of(tiles)[0]);
 
-        seen.filter_map(|chunk| {
-            let mesh = *held.chunks.get(&chunk)?;
-            let [across, down] = chunk;
+        seen.into_iter()
+            .filter_map(|chunk| {
+                let mesh = *held.chunks.get(&chunk)?;
+                let [across, down] = chunk;
 
-            Some(Placing {
-                whose: whose(entity, down * wide + across),
-                mesh,
-                turned: standing.turned,
-                at: layered(
-                    standing.point(chunk_at(tiled.asked.metres, chunk)),
-                    tiled.asked.layer,
-                ),
-                pose: None,
-                stillness: Stillness::Moves,
+                Some(Placing {
+                    whose: whose(entity, down * wide + across),
+                    mesh,
+                    turned: standing.turned,
+                    at: layered(
+                        standing.point(chunk_at(tiled.asked.metres, chunk)),
+                        tiled.asked.layer,
+                    ),
+                    pose: None,
+                    stillness: Stillness::Moves,
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 
     pub fn reach_of(&self, entities: &Entities, entity: Entity) -> Option<[Vec3; 2]> {

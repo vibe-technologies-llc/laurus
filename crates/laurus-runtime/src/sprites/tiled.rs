@@ -119,6 +119,42 @@ impl Chunks {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Windows(Vec<Chunks>);
+
+impl Windows {
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(Chunks::is_empty)
+    }
+
+    pub fn holds(&self, other: &Self) -> bool {
+        other
+            .0
+            .iter()
+            .all(|wanted| wanted.is_empty() || self.0.iter().any(|window| window.holds(wanted)))
+    }
+
+    pub fn has(&self, chunk: [u32; 2]) -> bool {
+        self.0.iter().any(|window| window.has(chunk))
+    }
+
+    pub fn each(&self) -> impl Iterator<Item = [u32; 2]> + use<'_> {
+        self.0.iter().enumerate().flat_map(|(number, window)| {
+            let before = &self.0[..number];
+
+            window
+                .each()
+                .filter(move |chunk| !before.iter().any(|before| before.has(*chunk)))
+        })
+    }
+}
+
+impl FromIterator<Chunks> for Windows {
+    fn from_iter<I: IntoIterator<Item = Chunks>>(windows: I) -> Self {
+        Self(windows.into_iter().collect())
+    }
+}
+
 pub fn chunk_at(metres: f32, [across, down]: [u32; 2]) -> Vec3 {
     let side = metres * TILES_A_CHUNK as f32;
 

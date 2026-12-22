@@ -55,7 +55,7 @@ pub struct Reshaping {
     pub heights: Arc<Heights>,
     pub coverings: Vec<Covering>,
     pub laid: Laid,
-    pub seen: SeenFrom,
+    pub seen: Vec<SeenFrom>,
     pub held: BTreeSet<TileId>,
     pub drawn: Vec<TileId>,
     pub loader: Loader,

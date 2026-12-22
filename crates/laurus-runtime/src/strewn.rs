@@ -76,7 +76,6 @@ struct Field {
     sown: BTreeMap<PatchId, Sown>,
     near: Vec<PatchId>,
     lacks: Vec<PatchId>,
-    all_within: f32,
     is_followed: bool,
 }
 
@@ -200,35 +199,54 @@ impl Field {
         dress.metres * (smallest + largest) * 0.5 * standing.scale()
     }
 
-    fn follow(&mut self, dress: &Dress, standing: &Standing, sight: &Sight, passed: Duration) {
+    fn all_within(&self, dress: &Dress, standing: &Standing, angle_of_a_pixel: f32) -> f32 {
+        self.metres_of_one(dress, standing)
+            / (PIXELS_HIGH_WHEN_THINNED * angle_of_a_pixel.max(f32::MIN_POSITIVE))
+    }
+
+    fn follow(&mut self, dress: &Dress, standing: &Standing, sights: &[Sight], passed: Duration) {
         let ground = &self.asked.ground;
         let scale = standing.scale().max(f32::MIN_POSITIVE);
-        let from =
-            standing.turned.transpose() * (sight.at - standing.at).as_vec3() / (scale * scale);
-
         let top = ground.top_of(&self.sowing);
-        let all_within = self.metres_of_one(dress, standing)
-            / (PIXELS_HIGH_WHEN_THINNED * sight.angle_of_a_pixel.max(f32::MIN_POSITIVE));
+        let seen: Vec<(Vec3, f32)> = sights
+            .iter()
+            .map(|sight| {
+                let from = (sight.at - standing.at).as_vec3() / (scale * scale);
 
-        self.all_within = all_within;
+                (
+                    standing.turned.transpose() * from,
+                    self.all_within(dress, standing, sight.angle_of_a_pixel),
+                )
+            })
+            .collect();
+
         self.near.clear();
 
         for level in (0..=top).rev() {
-            let within = if level == top {
-                f32::INFINITY
-            } else {
-                all_within / scale * (2_u32 << level) as f32
-            };
-            let reach = within.min(ground.size().max_element() * 2.0 + from.length());
+            let mut near: BTreeMap<PatchId, f32> = BTreeMap::new();
 
-            let mut near: Vec<(f32, PatchId)> = ground
-                .patches_near(&self.sowing, level, from, reach)
-                .map(|patch| {
-                    let around = ground.around_patch(&self.sowing, patch);
+            for (from, all_within) in &seen {
+                let within = if level == top {
+                    f32::INFINITY
+                } else {
+                    all_within / scale * (2_u32 << level) as f32
+                };
+                let reach = within.min(ground.size().max_element() * 2.0 + from.length());
 
-                    (away_from(around, from), patch)
-                })
-                .filter(|(away, _)| *away < within)
+                for patch in ground.patches_near(&self.sowing, level, *from, reach) {
+                    let away = away_from(ground.around_patch(&self.sowing, patch), *from);
+
+                    if away < within {
+                        near.entry(patch)
+                            .and_modify(|nearest| *nearest = nearest.min(away))
+                            .or_insert(away);
+                    }
+                }
+            }
+
+            let mut near: Vec<(f32, PatchId)> = near
+                .into_iter()
+                .map(|(patch, away)| (away, patch))
                 .collect();
 
             near.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(&other.1)));
@@ -348,6 +366,7 @@ impl Field {
         let worn: Vec<Details> = (0..dress.details[0].meshes.len())
             .map(|material| dress.worn(material, angle_of_a_pixel))
             .collect();
+        let all_within = self.all_within(dress, standing, angle_of_a_pixel);
         let beds = self.near.iter().filter_map(|patch| {
             let (bed, _) = self.sown.get(patch)?.bed?;
 
@@ -361,7 +380,7 @@ impl Field {
                 details: *details,
                 turned: standing.turned,
                 at: standing.at,
-                all_within: self.all_within,
+                all_within,
                 widens_to: WIDENS_TO,
                 bows: self.asked.strewn.sways,
             }));
@@ -525,7 +544,7 @@ impl Strewing {
         entities: &mut Entities,
         terrains: &Terrains,
         world: &mut World,
-        sight: &Sight,
+        sights: &[Sight],
         passed: Duration,
     ) {
         while let Ok(file) = self.written_again.try_recv() {
@@ -551,7 +570,7 @@ impl Strewing {
             .filter_map(|stands| {
                 let entity = stands.entity;
 
-                Some((entity, self.follows_one(stands, world, sight, passed)?))
+                Some((entity, self.follows_one(stands, world, sights, passed)?))
             })
             .collect();
 
@@ -600,7 +619,7 @@ impl Strewing {
         &mut self,
         stands: Stands,
         world: &mut World,
-        sight: &Sight,
+        sights: &[Sight],
         passed: Duration,
     ) -> Option<(Need, Waited)> {
         let Stands {
@@ -627,7 +646,7 @@ impl Strewing {
         let held = self.held.entry(entity).or_default();
 
         for field in held.fields() {
-            field.follow(dress, &standing, sight, passed);
+            field.follow(dress, &standing, sights, passed);
             field.lets_go_of_what_is_unseen(world);
         }
 
@@ -685,13 +704,13 @@ impl Strewing {
         entities: &mut Entities,
         terrains: &Terrains,
         world: &mut World,
-        sight: &Sight,
+        sights: &[Sight],
     ) {
-        self.follow(entities, terrains, world, sight, Duration::ZERO);
+        self.follow(entities, terrains, world, sights, Duration::ZERO);
 
         while let Some(coming) = self.coming.take() {
             self.arrived(coming, world);
-            self.follow(entities, terrains, world, sight, Duration::ZERO);
+            self.follow(entities, terrains, world, sights, Duration::ZERO);
         }
     }
 
@@ -786,7 +805,6 @@ impl Strewing {
                     sown: BTreeMap::new(),
                     near: Vec::new(),
                     lacks: Vec::new(),
-                    all_within: 0.0,
                     is_followed: false,
                 };
                 let held = self.held.entry(*entity).or_default();

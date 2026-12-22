@@ -15,7 +15,7 @@ use laurus_core::span;
 use laurus_platform::{
     Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, Writing,
 };
-use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Standing};
+use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Shows, Standing};
 use laurus_runtime::Around;
 
 use crate::{
@@ -729,7 +729,7 @@ impl Face {
             self.pieces.push(Piece {
                 first_index,
                 indices: mesh.indices.len() as u32,
-                sheet,
+                shows: Shows::Sheet(sheet),
                 within,
                 stands: standing.get(&key_of_a_rect(one.clip_rect)).copied(),
             });

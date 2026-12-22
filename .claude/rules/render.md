@@ -932,6 +932,31 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   the swapchain. `Studio::filmed_under` gives the same without a window, which is how a panel is
   looked at by a test.
 
+## Other eyes
+
+- **What else is looked at in a frame is a `Glance`** (`eyes.rs`): an `EyeId`, a `Shot` of its own, one frame in how many it is
+  drawn and after how many settled frames it rests. A `Cover` lists them, `Eyes` keeps what each remembers, and a `Piece` that
+  `Shows::Eye` lays out what one saw last. Who draws the world lends the `Eyes` beside its own `Eye` (`Seen`), so a session, a
+  picture and a test each have their own.
+- **Each eye culls, cuts its clusters, streams, meters, denoises and accumulates by itself**: all of that is in its `Eye`, and its
+  graph runs on a `Recorder` of its own, so what the device tells a frame later is told of that eye alone. Any number of them see to
+  the bit what one alone would (`eyes_open_at_once_each_see_to_the_last_bit_what_one_alone_would`).
+- **Another eye is a graph of its own, run before the frame's**, and not passes within it. Its developed picture is kept
+  (`Kept`) and read as any other, so a frame that shows it and does not draw it costs one read, the plan of the frame's graph is the
+  same either way, and a graph's one permitted `bend` stays the frame's.
+- **It is developed for the same display, in light and not yet encoded**, and turned by `shared/signal.slang` into what an overlay is
+  laid in, so it is tinted, cut and seen through as any picture
+  (`what_an_eye_sees_is_laid_out_tinted_and_cut_as_any_picture_is`).
+- **It is made whole by our own resolve and never by a vendor's upscaler, nor are frames made between its own**: a
+  vendor's holds a context a view (`upscaling.md`), made anew each time a size changes, and what is laid in a panel or beside others is
+  small.
+- **Eyes drawn one frame in the same number take turns** by where they stand in the list, so four drawn every fourth frame are one a
+  frame and not four at once; an eye that is new, back from being unasked or of another display is drawn at once. One unasked for
+  `FRAMES_KEPT_WHILE_UNASKED` frames is let go with all it held. One that `rests_after` a number of frames is not drawn while
+  nothing it sees changes (`an_eye_is_drawn_as_often_as_it_is_asked_for_and_rests_once_it_has_settled`).
+- **What an overlay is made of is seen by no other eye**: interfaces lie over the picture on the screen and are not in the world, so
+  an eye that looks at a panel showing what it sees has nothing to look into without end.
+
 ## Memory
 
 - **Memory is taken from the driver in blocks and divided inside `laurus-vk`.** A driver

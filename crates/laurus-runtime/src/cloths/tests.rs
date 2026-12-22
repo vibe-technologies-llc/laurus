@@ -19,7 +19,7 @@ use crate::{
     game::{Game, Taped},
     models::woven::woven,
     motion::Rigs,
-    regions::{LooksFrom, Regions},
+    regions::{LooksBeside, LooksFrom, Regions},
     saves::{comes_back_in, names_what_has_none, section_of},
 };
 
@@ -293,7 +293,7 @@ fn a_flag_whose_pin_is_let_go_falls_from_where_it_flew() {
 }
 
 #[test]
-fn a_cloth_nobody_is_near_waits_and_is_carried_along_with_what_holds_it() {
+fn a_cloth_no_eye_is_near_waits_and_is_carried_along_with_what_holds_it() {
     let (mut game, _) = begun("cloths.toml");
     let pole = entity(&game, "pole");
 
@@ -308,8 +308,15 @@ fn a_cloth_nobody_is_near_waits_and_is_carried_along_with_what_holds_it() {
 
     assert_eq!(hangs(&game, "flag"), left);
 
+    game.world
+        .insert_resource(LooksBeside(vec![DVec3::X * 400.0]));
+    plays_until(&mut game, A_SIXTIETH, 210);
+
+    assert_eq!(hangs(&game, "flag"), left);
+
     game.world.get_mut::<Place>(pole).expect("a place").at[0] += 1.0;
-    game.world.insert_resource(LooksFrom::Here(DVec3::ZERO));
+    game.world
+        .insert_resource(LooksBeside(vec![DVec3::X * 400.0, DVec3::ZERO]));
     game.advance(A_SIXTIETH);
 
     let carried = hangs(&game, "flag");

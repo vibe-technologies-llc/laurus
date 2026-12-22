@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-runtime/src/regions.rs"
   - "crates/laurus-runtime/src/saves.rs"
   - "crates/laurus-runtime/src/stage.rs"
+  - "crates/laurus-runtime/src/beside.rs"
   - "crates/laurus-runtime/src/prefabs.rs"
   - "crates/laurus-runtime/tests/regions.rs"
   - "crates/laurus-scene/src/prefab.rs"
@@ -27,6 +28,9 @@ region.reach = 250.0
   flies; a capture says it is seen from the view it is of, and waits until everything near that is here. A host looks
   from whoever joined it as well (`AlsoLooked`), and who joined brings in none by themselves: they are told
   (`net.md`, *Only what is near is told*).
+- **Every eye that is open counts** (`LooksBeside`, `from_all_one_looks`): a region is here, a cloth goes on and feet meet the ground
+  while any is near (`a_region_is_here_while_any_eye_is_near_it_and_goes_once_none_is`). The stage says where they are
+  (`Stage::also_shows`) and a tape keeps it with each frame, so what is played back brings in the same.
 - **What a game did in a region is kept and is there when it comes back**
   (`a_region_comes_as_one_nears_it_and_is_found_as_it_was_left`): as it goes, it is written as the same
   table a save holds of a scene (`section_of`): what differs, what its scripts keep, what moves and

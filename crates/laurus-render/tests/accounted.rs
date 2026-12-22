@@ -81,6 +81,7 @@ fn peeked(lit: &mut Lit, spot: Option<Spot>) -> Filmed {
         overlays: &[],
         outlines: Outlines::default(),
         helped: None,
+        glances: &[],
     };
 
     studio.peeks_at(spot);

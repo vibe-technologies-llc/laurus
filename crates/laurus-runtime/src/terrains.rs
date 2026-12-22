@@ -75,7 +75,7 @@ struct State {
     covers: ParcelId,
     tiles: BTreeMap<TileId, Tiled>,
     to_come: Option<ShapeToCome>,
-    seen: SeenFrom,
+    seen: Vec<SeenFrom>,
     cut: Cut,
     number: u64,
 }
@@ -307,21 +307,25 @@ impl State {
             heights: Arc::clone(heights),
             coverings,
             laid: self.laid.clone(),
-            seen: self.seen,
+            seen: self.seen.clone(),
             held: self.tiles.keys().copied().collect(),
             drawn: self.cut.drawn.clone(),
             loader: world.loader(),
         })
     }
 
-    fn follow(&mut self, standing: &Standing, sight: &Sight, passed: Duration) {
+    fn follow(&mut self, standing: &Standing, sights: &[Sight], passed: Duration) {
         let scale = standing.scale().max(f32::MIN_POSITIVE);
-        let from = (sight.at - standing.at).as_vec3() / scale;
 
-        self.seen = SeenFrom {
-            at: standing.turned.transpose() * from / scale,
-            angle_of_a_pixel: sight.angle_of_a_pixel,
-        };
+        self.seen.clear();
+        self.seen.extend(sights.iter().map(|sight| {
+            let from = (sight.at - standing.at).as_vec3() / scale;
+
+            SeenFrom {
+                at: standing.turned.transpose() * from / scale,
+                angle_of_a_pixel: sight.angle_of_a_pixel,
+            }
+        }));
         self.is_cut();
 
         for tiled in self.tiles.values_mut() {
@@ -534,7 +538,7 @@ impl Terrains {
         &mut self,
         entities: &mut Entities,
         world: &mut World,
-        sight: &Sight,
+        sights: &[Sight],
         passed: Duration,
     ) {
         self.since_shaped = self.since_shaped.saturating_add(passed);
@@ -574,7 +578,7 @@ impl Terrains {
             let held = self.held.entry(entity).or_default();
 
             for state in held.states() {
-                state.follow(&standing, sight, passed);
+                state.follow(&standing, sights, passed);
                 state.takes_the_shape_to_come(world);
                 state.lets_go_of_what_is_unseen(world);
             }
@@ -700,13 +704,13 @@ impl Terrains {
         &mut self,
         entities: &mut Entities,
         world: &mut World,
-        sight: &Sight,
+        sights: &[Sight],
     ) {
-        self.follow(entities, world, sight, Duration::ZERO);
+        self.follow(entities, world, sights, Duration::ZERO);
 
         while let Some(coming) = self.coming.take().or_else(|| self.forming.take()) {
             self.arrived(coming, entities, world);
-            self.follow(entities, world, sight, Duration::ZERO);
+            self.follow(entities, world, sights, Duration::ZERO);
         }
     }
 
@@ -810,7 +814,7 @@ impl Terrains {
                     covers,
                     tiles: BTreeMap::new(),
                     to_come: None,
-                    seen: SeenFrom::NOWHERE,
+                    seen: Vec::new(),
                     cut: Cut::default(),
                     number: self.states_made,
                 };

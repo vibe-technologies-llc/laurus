@@ -92,7 +92,7 @@ use crate::{
         limp_figures_lie_and_rise, who_is_played_rises,
     },
     record::{self, Record},
-    regions::{AlsoLooked, Faded, LooksFrom, Regions, far_regions_fade},
+    regions::{AlsoLooked, Faded, LooksBeside, LooksFrom, Regions, far_regions_fade},
     rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
     screen::{WINDOW, of_the_window},
@@ -180,6 +180,7 @@ pub struct Taped {
     pub language: Option<Language>,
     pub led: Vec<StepsOfEach>,
     pub also_looked: AlsoLooked,
+    pub looks_beside: LooksBeside,
     pub at_the_screen: AtTheScreen,
     pub record: Option<Record>,
 }
@@ -268,6 +269,7 @@ impl Default for Game {
         world.init_resource::<Regions>();
         world.init_resource::<LooksFrom>();
         world.init_resource::<AlsoLooked>();
+        world.init_resource::<LooksBeside>();
         world.init_resource::<Led>();
         world.init_resource::<Taken>();
         world.init_resource::<LeftSitting>();
@@ -722,6 +724,7 @@ impl Game {
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);
         self.world.insert_resource(taped.also_looked.clone());
+        self.world.insert_resource(taped.looks_beside.clone());
         self.world.insert_resource(taped.at_the_screen);
         self.world.insert_resource(taped.unseen.clone());
         self.world.resource_mut::<Record>().is_kept_no_more();
@@ -762,6 +765,7 @@ impl Game {
         };
         let crouch_stays = *self.world.resource::<CrouchStays>();
         let also_looked = self.world.resource::<AlsoLooked>().clone();
+        let looks_beside = self.world.resource::<LooksBeside>().clone();
         let at_the_screen = *self.world.resource::<AtTheScreen>();
         let mut steps = Vec::new();
         let mut led = Vec::new();
@@ -830,6 +834,7 @@ impl Game {
             language,
             led,
             also_looked,
+            looks_beside,
             at_the_screen,
             record: None,
         }

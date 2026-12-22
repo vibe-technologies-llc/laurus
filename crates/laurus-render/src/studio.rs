@@ -19,6 +19,7 @@ use crate::{
     display::{display_for, display_seen_under},
     error::{Error, Result},
     eye::{Effort, Eye, Shot},
+    eyes::{EyeId, Eyes, Glance, Onlooking},
     footage::{Footage, screened_into},
     gpu::Gpu,
     lasting::MadeWhole,
@@ -40,6 +41,7 @@ const FRAMES_PLAYED_BEFORE_A_WALK: usize = 64;
 const FRAMES_THAT_ASK: u32 = 4;
 const TIMES_ASKED: usize = 2;
 const FRAMES_UNTIL_ALL_LANDED: usize = 8;
+const FRAMES_ANOTHER_EYE_SETTLES_OVER: usize = 48;
 
 pub struct Studio {
     recorder: Recorder,
@@ -523,6 +525,7 @@ impl Studio {
     ) -> Result<Vec<[f32; 4]>> {
         let display = display_for(pixels).ok_or(Error::NoDisplay)?;
         let cover = cover.filter(|cover| cover.changes_what_is_seen(size));
+        let nobody = Eyes::new();
         let mut graph = Graph::new();
 
         let blank = graph.picture(size, WORKING);
@@ -548,7 +551,12 @@ impl Studio {
                     away: None,
                     silhouettes: None,
                 };
-                let inked = self.layer.inks(&mut graph, cover, &beneath, size)?;
+                let inked = self.layer.inks(
+                    &mut graph,
+                    cover,
+                    &beneath,
+                    (size, &nobody, pixels.primaries),
+                )?;
 
                 self.layer.lays(
                     &mut graph,
@@ -596,6 +604,49 @@ impl Studio {
         Ok(light)
     }
 
+    pub fn sees_beside(
+        &mut self,
+        world: &World,
+        others: &mut Eyes,
+        glances: &[Glance<'_>],
+        pixels: &ImageDescription,
+    ) -> Result<()> {
+        others.see(
+            &mut Onlooking {
+                painter: &mut self.painter,
+                developed: &self.underneath,
+                world,
+                device: self.gpu.device(),
+                pixels,
+            },
+            glances,
+        )
+    }
+
+    pub fn seen_in_halves_by(
+        &mut self,
+        others: &Eyes,
+        eye: EyeId,
+    ) -> Result<Option<Vec<[u16; 4]>>> {
+        let mut graph = Graph::new();
+
+        let Some(seen) = others.seen_by(&mut graph, eye) else {
+            return Ok(None);
+        };
+        let reading = graph.read(seen);
+        let ran = self.recorder.run(graph)?;
+
+        let (halves, _) = ran.bytes(reading).as_chunks::<2>();
+        let (pixels, _) = halves.as_chunks::<4>();
+
+        Ok(Some(
+            pixels
+                .iter()
+                .map(|pixel| pixel.map(u16::from_ne_bytes))
+                .collect(),
+        ))
+    }
+
     fn filmed_once(
         &mut self,
         world: &World,
@@ -603,6 +654,14 @@ impl Studio {
         shot: &Shot<'_>,
         pixels: Option<(&ImageDescription, Option<(&Cover<'_>, Size)>)>,
     ) -> Result<Option<Filmed>> {
+        let mut others = Eyes::new();
+
+        if let Some((pixels, Some((cover, _)))) = pixels {
+            for _ in 0..FRAMES_ANOTHER_EYE_SETTLES_OVER {
+                self.sees_beside(world, &mut others, cover.glances, pixels)?;
+            }
+        }
+
         let readied = self.painter.readied(world, eye, shot)?;
         let mut graph = Graph::new();
 
@@ -636,7 +695,12 @@ impl Studio {
                             away: Some(painted.away),
                             silhouettes,
                         };
-                        let inked = self.layer.inks(&mut graph, cover, &beneath, size)?;
+                        let inked = self.layer.inks(
+                            &mut graph,
+                            cover,
+                            &beneath,
+                            (size, &others, pixels.primaries),
+                        )?;
                         let world = self
                             .peeks_at
                             .and_then(|spot| {

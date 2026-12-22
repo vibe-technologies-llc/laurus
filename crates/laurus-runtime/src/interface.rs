@@ -29,7 +29,7 @@ use laurus_platform::{
     Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
 };
 use laurus_render::{
-    Area, Corner, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Sight, Standing, View,
+    Area, Corner, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Shows, Sight, Standing, View,
 };
 use laurus_scene::{Clock, Id, Known};
 
@@ -884,10 +884,10 @@ impl Screen {
         self.pieces.extend(drawn.runs.iter().map(|run: &Run| Piece {
             first_index: run.first_index + first_index,
             indices: run.indices,
-            sheet: match run.from {
+            shows: Shows::Sheet(match run.from {
                 From::Sheet => ground,
                 From::Picture(picture) => sheet_of(picture),
-            },
+            }),
             within: world_in,
             stands: run.ahead.map(|ahead| Standing {
                 ahead,

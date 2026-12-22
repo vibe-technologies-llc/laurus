@@ -42,7 +42,9 @@ paths:
 
 - **All of it is there while it is `PIXELS_HIGH_WHEN_THINNED` high or more**, and thins beyond; a mesh is worn while it has
   `TRIANGLES_A_SQUARE_PIXEL` of what it covers. Both are in pixels, so a narrow field or a large picture asks for
-  more by itself.
+  more by itself. **Each eye has both for its own pixels**: patches are grown near any of them, and `Strewing::stood_into` stands the
+  same patches once an eye, so a small picture in a corner thins as it would alone and takes nothing from the large one
+  (`what_is_strewn_is_there_for_each_eye_as_it_is_for_that_one_alone`).
 - **A chain of `Mesh::lighter` is made as the model is brought in**, not cooked: a second or less for a tree of 180
   thousand triangles. It must reach very few triangles: what a far forest costs is its coarsest mesh times its trees,
   and a chain that stopped at ten thousand cost six milliseconds where one that goes on costs one.

@@ -1,4 +1,5 @@
 import shared.hiding;
+import shared.signal;
 
 public struct OverlaidCorner
 {
@@ -20,6 +21,7 @@ public struct Overlaid
     public float2 size;
     public float2 worldAt;
     public float2 worldSize;
+    public float3x3 bt709FromSeen;
     public uint hides;
 };
 
@@ -28,8 +30,11 @@ public struct Overlaid
 [[vk::binding(2, 0)]] StructuredBuffer<OverlaidPiece> pieces;
 [[vk::binding(3, 0)]] SamplerState smooth;
 [[vk::binding(4, 0)]] Texture2D<float> away;
+[[vk::binding(5, 0)]] Texture2D<float4> seen;
 [[vk::binding(0, 1)]] Texture2D<float4> textures[];
 [[vk::push_constant]] Overlaid overlaid;
+
+static const uint SHOWS_WHAT_AN_EYE_SEES = 0xffffffff;
 
 struct Varying
 {
@@ -87,9 +92,21 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLoca
     return varying;
 }
 
+float4 shownAt(Varying varying)
+{
+    if (varying.sheet != SHOWS_WHAT_AN_EYE_SEES)
+    {
+        return textures[varying.sheet].Sample(smooth, varying.within);
+    }
+
+    float3 light = seen.SampleLevel(smooth, varying.within, 0.0).rgb;
+
+    return float4(onTheSignalCurve(mul(overlaid.bt709FromSeen, light)), 1.0);
+}
+
 [shader("fragment")]
 float4 fragmentMain(Varying varying) : SV_Target
 {
-    return varying.colour * textures[varying.sheet].Sample(smooth, varying.within)
+    return varying.colour * shownAt(varying)
         * lerp(varying.leftBehind, 1.0, shareBeforeTheWorld(varying.position.xy, varying.ahead));
 }

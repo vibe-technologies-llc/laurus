@@ -21,6 +21,7 @@ use crate::{
     encoding::{Passing, carried, encoding_for},
     error::{Error, Result},
     eye::{Eye, Shot},
+    eyes::{Eyes, Onlooking},
     footage::{Footage, screened_into},
     gpu::Gpu,
     lasting::{Lost, MadeWhole},
@@ -48,6 +49,7 @@ pub enum Drawn {
 pub struct Seen<'a> {
     pub world: &'a World,
     pub eye: &'a mut Eye,
+    pub others: &'a mut Eyes,
     pub shot: Shot<'a>,
     pub points_at: Option<[u32; 2]>,
     pub sights: &'a [Sight],
@@ -481,6 +483,7 @@ impl Renderer {
             overlays: &[],
             outlines: Outlines::default(),
             helped: None,
+            glances: &[],
         };
         let asked = cover;
 
@@ -492,6 +495,8 @@ impl Renderer {
         let mut pointing = None;
         let mut looked_for: &[Sight] = &[];
         let mut standing = None;
+        let nobody = Eyes::new();
+        let mut others = &nobody;
 
         let (mut seen, backdrop) = match showing {
             Showing::World(_) if world_in.is_empty() => (None, Backdrop::Nothing),
@@ -500,10 +505,23 @@ impl Renderer {
                 let Seen {
                     world,
                     eye,
+                    others: beside,
                     shot,
                     points_at,
                     sights,
                 } = *seen;
+
+                beside.see(
+                    &mut Onlooking {
+                        painter: &mut self.painter,
+                        developed: &self.underneath.developed,
+                        world,
+                        device: self.gpu.device(),
+                        pixels: &self.pixels,
+                    },
+                    asked.map_or(&[], |cover| cover.glances),
+                )?;
+                others = beside;
 
                 let readied = self.painter.readied(world, eye, &Shot { size, ..shot })?;
 
@@ -638,7 +656,12 @@ impl Renderer {
                 away,
                 silhouettes,
             };
-            let inked = self.layer.inks(&mut graph, cover, &beneath, whole)?;
+            let inked = self.layer.inks(
+                &mut graph,
+                cover,
+                &beneath,
+                (whole, others, self.pixels.primaries),
+            )?;
             let world = self
                 .peeks_at
                 .and_then(|spot| {

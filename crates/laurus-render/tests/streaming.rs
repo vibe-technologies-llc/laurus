@@ -12,8 +12,8 @@ use laurus_color::ImageDescription;
 use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Finish, HeldFor, Loader, Material, MeshId, Scene, Shot, Stored, Streamed, Texels,
-    TextureId, View,
+    Effort, EyeId, Eyes, Finish, Glance, HeldFor, Loader, Material, MeshId, Scene, Shot, Stored,
+    Streamed, Texels, TextureId, View,
 };
 
 use crate::{
@@ -187,6 +187,77 @@ fn a_texture_shows_its_tail_until_pixels_ask_for_more_and_then_as_much_as_they_a
 
     assert!(near(finest, greys.nits(0), 0.02), "{finest}");
     assert_eq!(greys.reads.load(Ordering::Relaxed), 2);
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn what_each_of_two_eyes_looks_at_is_brought_and_neither_takes_it_from_the_other() {
+    const APART: f32 = 50.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let greys = Greys::darker_the_coarser();
+    let mut lit = Lit::with(|loader| {
+        [0.0, APART]
+            .map(|aside| {
+                let centre = Vec3::X * aside;
+
+                (floor_of(loader, centre, &greys, TAIL), centre)
+            })
+            .into()
+    });
+    let views = [0.0, APART].map(|aside| down_at(f64::from(aside), 1.0));
+    let mut others = Eyes::new();
+
+    let glance = |(eye, view): (u64, View)| Glance {
+        eye: EyeId(eye),
+        shot: Shot {
+            scene: Scene {
+                sky: NIGHT,
+                ..Scene::default()
+            },
+            view,
+            effort: Effort::LIVE,
+            size: square_of(48),
+            since_the_last: A_SLOW_FRAME,
+            reveals: None,
+        },
+        one_frame_in: 1,
+        rests_after: None,
+    };
+
+    for _ in 0..FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN {
+        let glances = [(1, views[0]), (2, views[1])].map(glance).map(|glance| {
+            let shot = Shot {
+                scene: Scene {
+                    placings: &lit.placings,
+                    ..glance.shot.scene
+                },
+                ..glance.shot
+            };
+
+            Glance { shot, ..glance }
+        });
+
+        lit.studio
+            .sees_beside(
+                &lit.world,
+                &mut others,
+                &glances,
+                &ImageDescription::UNDESCRIBED,
+            )
+            .expect("what others see");
+        streams(&mut lit, A_SLOW_FRAME);
+    }
+
+    for view in views {
+        let seen = lit.nits(&[], NIGHT, view, 1);
+
+        assert!(near(seen, greys.nits(0), 0.02), "{seen}");
+    }
 
     lit.heard_nothing();
 }

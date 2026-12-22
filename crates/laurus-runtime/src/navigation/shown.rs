@@ -11,7 +11,7 @@ use laurus_physics::{
     Body, Embodied, Moving, Physics, Walker, Walking, bodies_take_their_places, thickets_stand,
 };
 use laurus_platform::Size;
-use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, Standing, View};
+use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, Shows, Standing, View};
 use laurus_scene::{Between, Place};
 
 use super::{
@@ -430,7 +430,7 @@ impl Grounds {
             self.pieces.push(Piece {
                 first_index: self.indices.len() as u32,
                 indices: drawn.indices.len() as u32,
-                sheet: WHITE,
+                shows: Shows::Sheet(WHITE),
                 within: world_in,
                 stands: Some(Standing {
                     ahead: TO_THE_NEXT_SLICE.powi(slice - 1),

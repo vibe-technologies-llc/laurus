@@ -3,7 +3,7 @@ mod lying;
 
 use std::{
     collections::{BTreeMap, VecDeque},
-    iter::successors,
+    iter::{self, successors},
     mem,
     sync::Arc,
 };
@@ -30,7 +30,7 @@ use crate::{
     game::STEP,
     motion::{Posture, stands_now},
     particles::blows_toward,
-    regions::{Afar, LooksFrom, from_where_one_looks},
+    regions::{Afar, LooksBeside, LooksFrom, from_where_one_looks},
     stage::watched,
 };
 
@@ -142,8 +142,10 @@ impl Hangs {
 }
 
 impl Eyes {
-    fn of(world: &World) -> Option<Self> {
-        let at = from_where_one_looks(world)?;
+    fn all_in(world: &World) -> Vec<Self> {
+        let Some(at) = from_where_one_looks(world) else {
+            return Vec::new();
+        };
         let toward = match world.resource::<LooksFrom>() {
             LooksFrom::Here(_) => None,
 
@@ -155,7 +157,14 @@ impl Eyes {
                 .map(|view| view.toward),
         };
 
-        Some(Self { at, toward })
+        let beside = world.resource::<LooksBeside>().0.iter();
+
+        iter::once(Self { at, toward })
+            .chain(beside.map(|at| Self {
+                at: *at,
+                toward: None,
+            }))
+            .collect()
     }
 
     fn leave_alone(&self, [least, most]: [DVec3; 2]) -> bool {
@@ -451,7 +460,7 @@ fn joints_of(world: &World, figure: Option<Entity>) -> Vec<Affine3A> {
         .unwrap_or_default()
 }
 
-fn now_of(world: &World, hanging: &Hanging, eyes: Option<&Eyes>, (at, share): (f64, f32)) -> Now {
+fn now_of(world: &World, hanging: &Hanging, eyes: &[Eyes], (at, share): (f64, f32)) -> Now {
     let shown = |entity: Entity| {
         world
             .get::<Standing>(entity)
@@ -472,11 +481,12 @@ fn now_of(world: &World, hanging: &Hanging, eyes: Option<&Eyes>, (at, share): (f
             .collect(),
     };
 
+    let reaches = hanging.hung.may_go_as_far_as(&held.holders);
+
     Now {
         at,
         share,
-        is_left_alone: eyes
-            .is_some_and(|eyes| eyes.leave_alone(hanging.hung.may_go_as_far_as(&held.holders))),
+        is_left_alone: !eyes.is_empty() && eyes.iter().all(|eyes| eyes.leave_alone(reaches)),
         joints,
         held,
     }
@@ -510,14 +520,14 @@ pub fn cloths_hang(world: &mut World) {
         hung_as_said(world, *entity, at);
     }
 
-    let eyes = Eyes::of(world);
+    let eyes = Eyes::all_in(world);
     let mut hanging: Vec<(Entity, Box<Hanging>)> = cloths
         .iter()
         .filter_map(|entity| Some((*entity, world.get_mut::<Hangs>(*entity)?.0.take()?)))
         .collect();
     let now: Vec<Now> = hanging
         .iter()
-        .map(|(_, hanging)| now_of(world, hanging, eyes.as_ref(), (at, share)))
+        .map(|(_, hanging)| now_of(world, hanging, &eyes, (at, share)))
         .collect();
 
     let shown: Vec<Option<Draped>> = hanging

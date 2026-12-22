@@ -8,6 +8,7 @@ mod decals;
 mod developing;
 mod dressing;
 mod edges;
+mod eyes;
 mod footage;
 mod glass;
 mod graph;

@@ -13,6 +13,7 @@ mod display;
 mod encoding;
 mod error;
 mod eye;
+mod eyes;
 mod fitting;
 mod footage;
 mod glare;
@@ -73,6 +74,7 @@ pub use crate::{
     display::display_for,
     error::{Error, Result},
     eye::{Effort, Eye, Lit, Shot, Traced, Turns},
+    eyes::{EyeId, Eyes, Glance},
     fitting::Fitting,
     footage::Footage,
     gpu::Gpu,
@@ -81,7 +83,8 @@ pub use crate::{
     likeness::{Likeness, LikenessId},
     murk::{Form, Murk},
     overlay::{
-        Area, Corner, Cover, Helped, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing,
+        Area, Corner, Cover, Helped, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Shows,
+        Standing,
     },
     painter::Painter,
     particles::{

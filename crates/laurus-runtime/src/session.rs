@@ -19,8 +19,8 @@ use laurus_platform::{
     Board, Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _,
 };
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Eye, Gpu, Likeness, LikenessId, Outlines, Overlay, Presents,
-    Renderer, Seen, Shot, Showing, Validation, View,
+    Area, Complaints, Cover, Drawn, Eye, Eyes, Gpu, Likeness, LikenessId, Outlines, Overlay,
+    Presents, Renderer, Seen, Shot, Showing, Validation, View,
 };
 use laurus_scene::Clock;
 
@@ -94,6 +94,7 @@ enum Shown {
 struct Playing {
     stage: Stage,
     eye: Eye,
+    others: Eyes,
     walk: Walk,
     menu: Option<Menu>,
     found: Option<Option<Pointed>>,
@@ -796,6 +797,7 @@ impl Session {
                 self.shown = Shown::Playing(Box::new(Playing {
                     stage,
                     eye: Eye::new(),
+                    others: Eyes::new(),
                     walk: Walk::from(view),
                     menu: None,
                     found: None,
@@ -1103,6 +1105,7 @@ impl Session {
         let mut rumble = Rumble::NOTHING;
         let mut of_one = BTreeMap::new();
         let mut outlines = Outlines::default();
+        let mut glances = Vec::new();
         let mut helped = None;
         let asked_aloud = self
             .aloud
@@ -1249,6 +1252,7 @@ impl Session {
                 overlays.extend(playing.menu.as_ref().map(Menu::overlay));
 
                 outlines = stage.outlines();
+                glances = stage.glances(passed);
                 helped = stage.helps_to_see();
 
                 if let Some(footage) = stage.footage_on_screen() {
@@ -1257,6 +1261,7 @@ impl Session {
                     Showing::World(Box::new(Seen {
                         world: &stage.world,
                         eye: &mut playing.eye,
+                        others: &mut playing.others,
                         shot: Shot {
                             scene: stage.scene_seen_from(view.position),
                             view,
@@ -1290,6 +1295,7 @@ impl Session {
             overlays: &overlays,
             outlines,
             helped,
+            glances: &glances,
         };
         let drawn = self
             .renderer

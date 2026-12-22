@@ -226,15 +226,27 @@ impl Painter {
         shot: &Shot<'_>,
     ) -> Result<Readied> {
         let _stages = span("stage the world for the card");
-        let mut readied = eye.readied(world, shot)?;
+        let mut readied = self.readied_beside(world, eye, shot)?;
 
-        readied.counts_rays = (self.counts_rays
-            || readied
-                .reveals
-                .is_some_and(|reveal| reveal.aspect == Aspect::Rays))
-            && readied.shone.is_none();
+        readied.counts_rays |= self.counts_rays && readied.shone.is_none();
 
         self.reconstruction.makes_ready(&mut eye.lasting, &readied);
+
+        Ok(readied)
+    }
+
+    pub(crate) fn readied_beside(
+        &self,
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+    ) -> Result<Readied> {
+        let mut readied = eye.readied(world, shot)?;
+
+        readied.counts_rays = readied
+            .reveals
+            .is_some_and(|reveal| reveal.aspect == Aspect::Rays)
+            && readied.shone.is_none();
 
         Ok(readied)
     }

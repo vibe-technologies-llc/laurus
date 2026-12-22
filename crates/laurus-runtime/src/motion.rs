@@ -59,7 +59,7 @@ use self::{
 };
 use crate::{
     game::STEP,
-    regions::{Afar, from_where_one_looks},
+    regions::{Afar, from_all_one_looks},
     verbs::tells_it_and_all_above,
 };
 
@@ -975,8 +975,12 @@ fn feet_below(world: &mut World) -> EntityHashMap<Vec<(Entity, Foot)>> {
 }
 
 fn how_near(world: &World, at: DVec3) -> f32 {
-    from_where_one_looks(world).map_or(1.0, |from| {
-        let past = from.distance(at) - METRES_FEET_ARE_SEEN_FROM;
+    let nearest = from_all_one_looks(world)
+        .map(|from| from.distance(at))
+        .min_by(f64::total_cmp);
+
+    nearest.map_or(1.0, |away| {
+        let past = away - METRES_FEET_ARE_SEEN_FROM;
 
         1.0 - smooth((past / METRES_FEET_GO_ON_AS_THEIR_CLIP_OVER) as f32)
     })

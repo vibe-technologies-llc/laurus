@@ -42,6 +42,9 @@ films, the interface, portraits and a ground's own leans and shares are whole, a
 
 `Policy` (`streaming/policy.rs`) knows numbers alone and no device. It looks at no more than `LOOKED_AT_IN_A_TURN` textures a frame.
 
+- **What any eye asks for is asked for.** Each has a table of what it wants of its own (`render.md`, *Other eyes*), and the largest
+  want of a texture stands, so what one looks away from another still holds
+  (`what_each_of_two_eyes_looks_at_is_brought_and_neither_takes_it_from_the_other`).
 - **What was asked is remembered for one to two seconds** (`REMEMBERED_FOR`, two windows), so a want that flickers changes
   nothing (`a_want_that_comes_and_goes_changes_nothing`).
 - **What is no longer asked for stays while there is room**, and goes first when there is none, the longest unasked

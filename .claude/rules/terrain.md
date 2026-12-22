@@ -36,6 +36,9 @@ paths:
   cover at most `PIXELS_A_TEXEL`. No distance is written anywhere. While finer ones are on their way the coarser one
   above stays, or the finer ones below do, so there is never a hole
   (`the_ground_has_no_hole_while_finer_tiles_are_on_their_way`).
+- **Several eyes share one cut**, each tile as fine as the eye that asks most of it needs
+  (`two_eyes_each_have_the_ground_as_fine_as_one_alone_would`). A cut an eye would be placed, sent and
+  built into the top structure once an eye; one for all is held once, and what is finer than one eye needs is culled as small.
 - **The same tiles are rasterized and traced.** A skirt hangs from each edge by more than the worst a neighbour can
   be off, which hides the crack between two levels from eyes and rays alike; nothing is stitched or morphed.
 - `Terrains` cuts tiles on a thread, one job at a time and `TILES_CUT_AT_ONCE` of them, the nearest first, the whole

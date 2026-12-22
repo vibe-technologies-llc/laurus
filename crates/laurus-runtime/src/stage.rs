@@ -7,7 +7,7 @@ mod tried;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
-    env, mem,
+    env, iter, mem,
     path::{self, Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
     time::Duration,
@@ -29,8 +29,9 @@ use laurus_physics::{Forms, Shard};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
-    Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
-    Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind, World,
+    Found, Glance, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay,
+    Placing, Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind,
+    World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -48,6 +49,7 @@ pub use self::{
 };
 use crate::{
     behind::{Trailing, ViewsBehind},
+    beside::{Beside, Onlooker, angle_of_a_pixel},
     bindings::{BindingFiles, bound_as_this_person_likes},
     carried::Bearing,
     counted::{HeldBesides, bytes_of_the_parts},
@@ -75,7 +77,8 @@ use crate::{
     project::Opened,
     record::Record,
     regions::{
-        Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
+        Afar, LooksBeside, LooksFrom, Regions, from_where_one_looks, where_it_truly_is,
+        with_the_regions,
     },
     rivers::Rivers,
     roots::Roots,
@@ -196,6 +199,7 @@ pub struct Stage {
     lit_by: Option<Lighting>,
     watcher: Watcher,
     eye: Eye,
+    onlookers: Vec<Onlooker>,
     written_again: Receiver<String>,
 }
 
@@ -755,6 +759,7 @@ impl Stage {
             lit_by: None,
             watcher,
             eye,
+            onlookers: Vec::new(),
             written_again,
         };
 
@@ -1406,8 +1411,69 @@ impl Stage {
     pub fn is_seen_by(&mut self, view: &View, size: Size) {
         let view = self.as_the_scene_sees(*view);
 
-        self.angle_of_a_pixel = view.drawn().vertical_field / size.height.max(1) as f32;
-        self.sprites.sees(seen_flat(&view, size));
+        self.angle_of_a_pixel = angle_of_a_pixel(&view, size);
+
+        let beside = self.onlookers.iter().map(|onlooker| &onlooker.looks);
+
+        self.sprites.sees(
+            seen_flat(&view, size)
+                .into_iter()
+                .chain(beside.filter_map(|beside| seen_flat(&beside.view, beside.size))),
+        );
+    }
+
+    pub fn also_shows(&mut self, beside: impl IntoIterator<Item = Beside>) {
+        let Self {
+            game,
+            strewing,
+            onlookers,
+            ..
+        } = self;
+
+        let mut before = mem::take(onlookers);
+
+        onlookers.extend(beside.into_iter().map(|looks| {
+            let sight = looks.sight();
+            let is_it = |onlooker: &Onlooker| {
+                onlooker.looks.eye == looks.eye
+                    && onlooker.looks.sight().angle_of_a_pixel == sight.angle_of_a_pixel
+            };
+
+            let crowds = match before.iter().position(is_it) {
+                Some(known) => before.swap_remove(known).crowds,
+
+                None => {
+                    let mut crowds = Vec::new();
+
+                    strewing.stood_into(&game.world, sight.angle_of_a_pixel, &mut crowds);
+                    crowds
+                }
+            };
+
+            Onlooker { looks, crowds }
+        }));
+
+        game.world.insert_resource(LooksBeside(
+            onlookers
+                .iter()
+                .map(|onlooker| onlooker.looks.view.position)
+                .collect(),
+        ));
+    }
+
+    pub(crate) fn glances(&self, since_the_last: Duration) -> Vec<Glance<'_>> {
+        self.onlookers
+            .iter()
+            .map(|onlooker| {
+                let scene = self.shown.scene_seen_from(
+                    onlooker.looks.view.position,
+                    &self.waters,
+                    &self.rivers,
+                );
+
+                onlooker.glance(scene, since_the_last)
+            })
+            .collect()
     }
 
     pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
@@ -1501,26 +1567,30 @@ impl Stage {
         self.gather(Duration::ZERO);
     }
 
-    fn sight(&mut self) -> Sight {
+    fn sights(&mut self) -> Vec<Sight> {
         let world = &mut self.game.world;
         let from = from_where_one_looks(world).or_else(|| where_the_first_view_is(world));
 
-        Sight {
+        let itself = Sight {
             at: from.unwrap_or_default(),
             angle_of_a_pixel: self.angle_of_a_pixel,
-        }
+        };
+
+        iter::once(itself)
+            .chain(self.onlookers.iter().map(|onlooker| onlooker.looks.sight()))
+            .collect()
     }
 
     fn brings_the_ground(&mut self) {
-        let sight = self.sight();
+        let sights = self.sights();
 
         self.terrains
-            .follow_until_all_is_here(&mut self.game.world, &mut self.world, &sight);
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world, &sights);
         self.strewing.follow_until_all_is_here(
             &mut self.game.world,
             &self.terrains,
             &mut self.world,
-            &sight,
+            &sights,
         );
     }
 
@@ -1549,17 +1619,17 @@ impl Stage {
                 .follow(&mut self.game.world, &mut self.world, passed);
         }
 
-        let sight = self.sight();
+        let sights = self.sights();
 
         let grounds = span("follow the ground");
 
         self.terrains
-            .follow(&mut self.game.world, &mut self.world, &sight, passed);
+            .follow(&mut self.game.world, &mut self.world, &sights, passed);
         self.strewing.follow(
             &mut self.game.world,
             &self.terrains,
             &mut self.world,
-            &sight,
+            &sights,
             passed,
         );
         self.waters.follow(&mut self.game.world, &mut self.world);
@@ -1621,6 +1691,7 @@ impl Stage {
             angle_of_a_pixel,
             shown,
             pointed_out,
+            onlookers,
             ..
         } = self;
 
@@ -1678,6 +1749,12 @@ impl Stage {
         let strews = span("stand what is strewn");
 
         strewing.stood_into(world, *angle_of_a_pixel, &mut shown.crowds);
+
+        for Onlooker { looks, crowds } in onlookers {
+            crowds.clear();
+            strewing.stood_into(world, looks.sight().angle_of_a_pixel, crowds);
+        }
+
         drop(strews);
 
         let mut standing_lamps =

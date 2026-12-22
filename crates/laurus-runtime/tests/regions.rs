@@ -6,7 +6,9 @@ use std::{
 
 use bevy_ecs::change_detection::Tick;
 use glam::DVec3;
-use laurus_runtime::{Game, PrefabFiles, Stage, Validation, without_a_window};
+use laurus_runtime::{
+    Beside, Effort, EyeId, Game, PrefabFiles, Size, Stage, Validation, without_a_window,
+};
 use laurus_scene::{Id, Known, Place};
 
 use crate::{gpu_is_skipped, staging::Scratch};
@@ -244,6 +246,58 @@ fn a_region_comes_as_one_nears_it_and_is_found_as_it_was_left() {
     is_as_it_was_left(&again);
 
     assert!(until(&mut again, mill_turns));
+}
+
+#[test]
+fn a_region_is_here_while_any_eye_is_near_it_and_goes_once_none_is() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = land();
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let mut view = stage.view(None).expect("a view");
+
+    view.position = NEAR;
+
+    let near = Beside {
+        eye: EyeId(1),
+        view,
+        size: Size {
+            width: 64,
+            height: 64,
+        },
+        effort: Effort::LIVE,
+        reveals: None,
+        one_frame_in: 1,
+        rests_after: None,
+    };
+
+    stage.also_shows([near]);
+    stage.looks_from(FAR);
+
+    for _ in 0..30 {
+        stage.advance(A_SIXTIETH);
+    }
+
+    assert!(is_there(&stage, "village/mill"));
+
+    stage.also_shows([]);
+
+    assert!(until(&mut stage, |stage| !is_there(stage, "village/mill")));
+
+    stage.also_shows([near]);
+
+    assert!(until(&mut stage, |stage| is_there(stage, "village/mill")));
 }
 
 #[test]

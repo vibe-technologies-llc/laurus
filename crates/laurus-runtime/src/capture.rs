@@ -287,6 +287,7 @@ fn encoded_under(
             overlays: &overlays,
             outlines: Outlines::default(),
             helped: None,
+            glances: &[],
         };
         let pixels = if capture.hdr { &HDR } else { &SDR };
 
@@ -319,11 +320,14 @@ fn encoded_under(
     )?;
 
     let overlays: Vec<Overlay<'_>> = stage.overlays().chain(over).collect();
+    let glances = stage.glances(Duration::MAX);
+
     let cover = Cover {
         world_in,
         overlays: &overlays,
         outlines: stage.outlines(),
         helped: None,
+        glances: &glances,
     };
     let reveals = stage.revealed();
     let lit = stage.lit();

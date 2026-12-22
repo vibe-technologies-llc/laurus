@@ -1,6 +1,6 @@
-import generated.colour;
 import shared.covering;
 import shared.display;
+import shared.signal;
 
 public struct LaidOver
 {
@@ -15,23 +15,6 @@ public struct LaidOver
 [[vk::binding(0, 0)]] Texture2D<float4> under;
 [[vk::binding(1, 0)]] Texture2D<float4> over;
 [[vk::push_constant]] LaidOver laid;
-
-float3 curved(float3 light)
-{
-    float3 far = abs(light);
-    float3 powered = (1.0 + SRGB_OFFSET) * pow(far, 1.0 / SRGB_EXPONENT) - SRGB_OFFSET;
-
-    return sign(light) * select(far <= SRGB_LINEAR_BELOW, far * SRGB_SLOPE, powered);
-}
-
-float3 straightened(float3 signal)
-{
-    float3 far = abs(signal);
-    float3 powered = pow((far + SRGB_OFFSET) / (1.0 + SRGB_OFFSET), SRGB_EXPONENT);
-
-    return sign(signal)
-        * select(far <= SRGB_LINEAR_BELOW * SRGB_SLOPE, far / SRGB_SLOPE, powered);
-}
 
 float3 asNearAsIsShown(float3 colour, float headroom)
 {
@@ -69,10 +52,10 @@ float4 fragmentMain(Varying varying) : SV_Target
     {
         float covers = top.a > 0.0 ? top.a : 1.0;
         float3 colour = asNearAsIsShown(
-            mul(laid.shownFromBt709, straightened(top.rgb / covers)),
+            mul(laid.shownFromBt709, offTheSignalCurve(top.rgb / covers)),
             laid.display.headroom);
 
-        light = straightened(curved(colour) * covers + curved(light) * (1.0 - top.a));
+        light = offTheSignalCurve(onTheSignalCurve(colour) * covers + onTheSignalCurve(light) * (1.0 - top.a));
     }
 
     if (laid.isCorrected != 0 && isInside)

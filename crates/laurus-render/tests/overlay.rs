@@ -5,7 +5,7 @@ use laurus_color::{Dichromacy, ImageDescription, Luminances, Primaries, Transfer
 use laurus_platform::Size;
 use laurus_render::{
     Area, Corner, Cover, Effort, Error, Exposure, Gpu, Helped, Outlined, Outlines, Overlay, Piece,
-    Placings, Scene, SheetId, Sheets, Shot, Sky, Standing, Studio, Validation, View, World,
+    Placings, Scene, SheetId, Sheets, Shot, Shows, Sky, Standing, Studio, Validation, View, World,
 };
 
 use crate::{
@@ -95,14 +95,14 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
         Piece {
             first_index: 0,
             indices: 12,
-            sheet: PLAIN,
+            shows: Shows::Sheet(PLAIN),
             within: Area::whole(WHOLE),
             stands: None,
         },
         Piece {
             first_index: 12,
             indices: 6,
-            sheet: PLAIN,
+            shows: Shows::Sheet(PLAIN),
             within: Area {
                 at: [48, 0],
                 size: Size {
@@ -149,6 +149,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             overlays,
             outlines: Outlines::default(),
             helped: None,
+            glances: &[],
         };
 
         studio
@@ -197,7 +198,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
     assert!(red > green && green > blue && blue > 0.05, "{red} {green}");
 
     let of_nothing = [Piece {
-        sheet: SheetId(2),
+        shows: Shows::Sheet(SheetId(2)),
         ..pieces[0]
     }];
     let too_far = [Piece {
@@ -292,7 +293,7 @@ fn colours_are_corrected_in_the_world_and_over_it_alike_and_nothing_is_touched_w
         pieces: &[Piece {
             first_index: 0,
             indices: 12,
-            sheet: PLAIN,
+            shows: Shows::Sheet(PLAIN),
             within: Area::whole(WHOLE),
             stands: None,
         }],
@@ -324,6 +325,7 @@ fn colours_are_corrected_in_the_world_and_over_it_alike_and_nothing_is_touched_w
             overlays: &[overlay],
             outlines: Outlines::default(),
             helped,
+            glances: &[],
         };
 
         studio
@@ -388,6 +390,7 @@ fn what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_al
         overlays: &[],
         outlines: Outlines::default(),
         helped: None,
+        glances: &[],
     };
 
     let drawn = |cover: Option<(&Cover<'_>, Size)>| {
@@ -442,7 +445,7 @@ fn a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_displ
             pieces: &[Piece {
                 first_index: 0,
                 indices: 6,
-                sheet: PLAIN,
+                shows: Shows::Sheet(PLAIN),
                 within: Area::whole(WHOLE),
                 stands: None,
             }],
@@ -453,6 +456,7 @@ fn a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_displ
             overlays: &[overlay],
             outlines: Outlines::default(),
             helped: None,
+            glances: &[],
         };
         let filmed = studio
             .filmed_under(&lit.world, [shot], pixels, Some((&cover, WHOLE)))
@@ -555,7 +559,7 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
             pieces: &[Piece {
                 first_index: 0,
                 indices: 6,
-                sheet: PLAIN,
+                shows: Shows::Sheet(PLAIN),
                 within: WORLD_IN,
                 stands,
             }],
@@ -566,6 +570,7 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
             overlays: &[overlay],
             outlines: Outlines::default(),
             helped: None,
+            glances: &[],
         };
 
         let shown = lit
@@ -622,6 +627,7 @@ fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hi
                 wide: 1.0,
             },
             helped: None,
+            glances: &[],
         };
 
         lit.studio

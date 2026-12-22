@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
-    mem,
+    iter, mem,
     ops::Bound,
     panic,
     sync::Arc,
@@ -52,6 +52,9 @@ pub enum LooksFrom {
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct AlsoLooked(pub Vec<DVec3>);
+
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
+pub struct LooksBeside(pub Vec<DVec3>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
 pub struct Afar;
@@ -146,6 +149,14 @@ pub fn from_where_one_looks(world: &World) -> Option<DVec3> {
     };
 
     world.resource::<Rollings>().films_from.or(looks)
+}
+
+pub fn from_all_one_looks(world: &World) -> impl Iterator<Item = DVec3> + '_ {
+    let beside = &world.resource::<LooksBeside>().0;
+
+    from_where_one_looks(world)
+        .into_iter()
+        .flat_map(|from| iter::once(from).chain(beside.iter().copied()))
 }
 
 fn is_under(world: &World, entity: Entity, above: Entity) -> bool {
@@ -350,13 +361,16 @@ impl Regions {
 
     fn how_far(&self, id: &Id, world: &World, from: DVec3) -> Option<Away> {
         let known = world.resource::<Known>();
-        let also = &world.resource::<AlsoLooked>().0;
+        let also_looked = &world.resource::<AlsoLooked>().0;
+        let beside = &world.resource::<LooksBeside>().0;
+
         let away_from = |id: &Id| {
             let root = known.entity(id)?;
             let reach = f64::from(world.get::<Reaches>(root)?.reach);
             let stands = where_it_truly_is(world, root);
-            let away = also
+            let away = also_looked
                 .iter()
+                .chain(beside)
                 .map(|also| also.distance(stands))
                 .fold(from.distance(stands), f64::min);
 
@@ -889,9 +903,12 @@ pub fn with_the_regions<T>(
 }
 
 pub fn far_regions_fade(world: &mut World) {
-    let Some(from) = from_where_one_looks(world) else {
+    let from: Vec<DVec3> = from_all_one_looks(world).collect();
+
+    if from.is_empty() {
         return;
-    };
+    }
+
     let mut all = world.query::<(&Id, Entity, &Reaches, &MadeFrom)>();
 
     let reaches: BTreeMap<Id, (Entity, f64)> = all
@@ -909,8 +926,10 @@ pub fn far_regions_fade(world: &mut World) {
         };
 
         let goes_with_what_it_is_in = id.around().any(|outer| faded.get(&outer) == Some(&true));
+        let stands = where_it_truly_is(world, root);
+
         let is_far =
-            goes_with_what_it_is_in || where_it_truly_is(world, root).distance(from) > goes_at;
+            goes_with_what_it_is_in || from.iter().all(|from| stands.distance(*from) > goes_at);
 
         if was_far != Some(is_far) {
             fades(world, root, is_far);
