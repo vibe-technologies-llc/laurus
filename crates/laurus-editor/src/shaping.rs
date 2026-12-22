@@ -12,11 +12,13 @@ use laurus_runtime::Stage;
 use laurus_scene::{Ground as Cover, Id, MOST_TILES, Part, Standing, Strewn, Terrain, Written};
 
 use crate::{
+    aloud::Steps,
     bench::Bench,
-    camera::Ray,
+    camera::{Camera, Ray},
     document::{Document, Hand, called_after},
     error::{Error, Result},
     glyph::Icon,
+    panels::guided::Walked,
     tiling::Lay,
 };
 
@@ -29,6 +31,7 @@ const WEAKEST: f32 = 0.01;
 const WIDER_A_STEP: f32 = 1.2;
 const STRONGER_A_STEP: f32 = 0.05;
 const NARROWEST_SHARE_BY_PRESSING: f32 = 0.05;
+const SHARE_OF_A_RADIUS_A_PRESS: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sculpt {
@@ -102,6 +105,11 @@ pub struct Land {
     path: PathBuf,
     drawn_in: String,
     begins: Option<Dressing>,
+}
+
+pub struct Trodden<'a> {
+    pub land: &'a Land,
+    pub radius: f32,
 }
 
 pub struct Stroking {
@@ -357,10 +365,57 @@ impl Land {
         self.ground.met_by(from, into_it * ray.toward)
     }
 
+    fn stands_under(&self, point: DVec3) -> Vec2 {
+        let local = self.standing.turned.inverse() * (point - self.standing.at).as_vec3();
+
+        Vec2::new(local.x, local.z)
+    }
+
+    pub fn meets(&self, point: DVec3) -> Option<Vec3> {
+        let at = self.stands_under(point);
+
+        Some(Vec3::new(at.x, self.ground.height_at(at.x, at.y)?, at.y))
+    }
+
     pub fn point(&self, at: Vec2) -> Option<DVec3> {
         let height = self.ground.height_at(at.x, at.y)?;
 
         Some(self.standing.point(Vec3::new(at.x, height, at.y)))
+    }
+}
+
+impl Trodden<'_> {
+    fn on_the_ground(&self, at: Vec2) -> Option<DVec3> {
+        let size = self.land.ground.size();
+        let reaches = Vec2::new(size.x, size.z) * 0.5;
+
+        self.land.point(at.clamp(-reaches, reaches))
+    }
+}
+
+impl Walked for Trodden<'_> {
+    fn under(&self, ray: Ray) -> Option<DVec3> {
+        let met = self.land.under(ray)?;
+
+        self.land.point(Vec2::new(met.x, met.z))
+    }
+
+    fn middle(&self) -> Option<DVec3> {
+        self.on_the_ground(Vec2::ZERO)
+    }
+
+    fn gone(&self, from: DVec3, by: Steps, camera: &Camera) -> Option<DVec3> {
+        let into_it = self.land.standing.turned.inverse();
+        let across = into_it * camera.right;
+
+        let across = Vec2::new(across.x, across.z).normalize_or(Vec2::X);
+        let ahead = Vec2::new(across.y, -across.x);
+
+        let gone = across * by.right as f32 - ahead * by.down as f32;
+
+        let stood = self.land.stands_under(from);
+
+        self.on_the_ground(stood + gone * self.radius * SHARE_OF_A_RADIUS_A_PRESS)
     }
 }
 

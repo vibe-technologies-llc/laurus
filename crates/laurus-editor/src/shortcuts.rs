@@ -11,6 +11,36 @@ use crate::{
     tiling::tiles_are_chosen,
 };
 
+pub type Does = (&'static str, &'static str);
+
+pub const HELD: [(&str, &[Does]); 2] = [
+    (
+        "The view, once Tab stops at it",
+        &[
+            ("Turn the eye", "Arrows"),
+            ("Slide the eye", "Shift and arrows"),
+            ("Go forwards and back", "Page Up, Page Down"),
+            ("Go nearer and further", "+, -"),
+            ("Move what is selected", "Ctrl and arrows"),
+            ("Lead a brush held over tiles or a terrain", "Arrows"),
+            ("Paint or shape where it is led", "Space, held"),
+            ("Turn the eye while a brush is held", "Ctrl and arrows"),
+            ("Give a stroke up", "Escape"),
+            ("Paint with the tile stood on", "Enter"),
+        ],
+    ),
+    (
+        "A pane, once F6 stops at it",
+        &[
+            ("Go to the next pane, or the one before", "F6, Shift+F6"),
+            ("Move its edge", "Shift and arrows"),
+            ("Carry it among the tabs that way", "Ctrl and arrows"),
+            ("Part it to that side", "Ctrl, Shift and arrows"),
+            ("Move its tab along", "Ctrl and Page Up, Page Down"),
+        ],
+    ),
+];
+
 pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     const REDOES: [(Modifiers, Pressed); 2] = [
         (Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::Z),

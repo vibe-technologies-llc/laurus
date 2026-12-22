@@ -662,7 +662,8 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - **Brushes raise, lower, smooth and flatten the heights, and paint or unpaint where the chosen cover lies or plant
   grows.** Digits choose them, brackets and Ctrl with the wheel size them, Shift with either sets the strength; Ctrl held turns a
-  brush round and Shift smooths. The wheel alone still moves the eye.
+  brush round and Shift smooths. The wheel alone still moves the eye. What leads a brush without a pointer is in
+  `editor-aloud.md`, for tiles too.
 - **A pen presses the brush**: harder is stronger, or wider, or neither, as chosen in the bar (`ByPressing`), where the choice is shown once a pen
   has been near (`how_hard_a_pen_is_pressed_is_the_strength_of_a_brush_or_its_size_as_one_chooses`). Its eraser turns the brush round, on tiles
   too. `Face` tells the panes of it beside egui's own events (`AtHand`), as egui knows of no pen.

@@ -5,10 +5,12 @@ use laurus_scene::{Feel, Feels, Id, Kinds, Painted, Part, Place, Standing, Tilem
 use toml::Table;
 
 use crate::{
+    aloud::Steps,
     bench::Bench,
-    camera::Ray,
+    camera::{Camera, Ray},
     document::{Document, Hand, tidied},
     glyph::Icon,
+    panels::guided::Walked,
 };
 
 const TILES: &str = "tiles";
@@ -76,6 +78,12 @@ pub struct Laid {
 pub struct Map {
     pub standing: Standing,
     pub metres: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheet {
+    pub map: Map,
+    pub size: Cell,
 }
 
 pub struct Laying {
@@ -560,8 +568,12 @@ impl Laid {
 impl Map {
     pub fn cell_under(&self, ray: Ray) -> Option<Cell> {
         let facing = self.standing.toward(Vec3::Z);
-        let met = ray.meets_plane(self.standing.at, facing)?;
-        let local = self.standing.turned.inverse() * (met - self.standing.at).as_vec3();
+
+        self.cell_at(ray.meets_plane(self.standing.at, facing)?)
+    }
+
+    pub fn cell_at(&self, point: DVec3) -> Option<Cell> {
+        let local = self.standing.turned.inverse() * (point - self.standing.at).as_vec3();
         let along = [local.x, -local.y].map(|side| side / self.metres);
 
         along
@@ -574,6 +586,44 @@ impl Map {
         let along = [column, row].map(|side| side as f32 * self.metres);
 
         self.standing.point(Vec3::new(along[0], -along[1], 0.0))
+    }
+}
+
+impl Map {
+    fn middle_of(&self, cell: Cell) -> DVec3 {
+        let [from, to] = [cell, [cell[0] + 1, cell[1] + 1]].map(|corner| self.point(corner));
+
+        from.midpoint(to)
+    }
+
+    fn cells_toward(&self, way: Vec3) -> [f32; 2] {
+        [Vec3::X, Vec3::NEG_Y].map(|along| self.standing.toward(along).dot(way))
+    }
+}
+
+impl Walked for Sheet {
+    fn under(&self, ray: Ray) -> Option<DVec3> {
+        self.map
+            .cell_under(ray)
+            .map(|cell| self.map.middle_of(cell))
+    }
+
+    fn middle(&self) -> Option<DVec3> {
+        Some(self.map.middle_of(self.size.map(|side| side / 2)))
+    }
+
+    fn gone(&self, from: DVec3, by: Steps, camera: &Camera) -> Option<DVec3> {
+        let [across, up] = [camera.right, camera.up].map(|way| self.map.cells_toward(way));
+        let axis = usize::from(across[1].abs() > across[0].abs());
+        let cell = self.map.cell_at(from)?;
+
+        let toward = |along: f32, by: i32| if along < 0.0 { -by } else { by };
+        let mut gone = cell;
+
+        gone[axis] += i64::from(toward(across[axis], by.right));
+        gone[1 - axis] -= i64::from(toward(up[1 - axis], by.down));
+
+        Some(self.map.middle_of(gone))
     }
 }
 

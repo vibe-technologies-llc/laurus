@@ -7,12 +7,18 @@ use std::{fmt, fs, path::PathBuf, time::SystemTime};
 use egui::{
     Key, Painter, Rect, RichText, ScrollArea, Stroke, TextureHandle, TextureOptions, Ui, vec2,
 };
+use glam::DVec3;
 use laurus_asset::{files, shown_in_srgb};
 use laurus_runtime::Stage;
 use laurus_scene::{Error as Unread, Feels, Id, Kinds, Tilemap, Tiles};
 
 use self::grid::{Choosing, Known, TILE_SHOWN};
-use super::{packs::shrunk, shaping::Pointed, viewport::Sight};
+use super::{
+    guided::{Guided, Led},
+    packs::shrunk,
+    shaping::Pointed,
+    viewport::Sight,
+};
 use crate::{
     bench::Bench,
     camera::Camera,
@@ -21,7 +27,9 @@ use crate::{
     look,
     pen::AtHand,
     shaping::Cannot,
-    tiling::{Cell, Lay, Laying, Map, Marks, Says, Stamp, Tiling, footprint, says_of_its_tiles},
+    tiling::{
+        Cell, Lay, Laying, Map, Marks, Says, Sheet, Stamp, Tiling, footprint, says_of_its_tiles,
+    },
 };
 
 const MOST_TEXELS_ACROSS_A_SET: u32 = 2048;
@@ -106,6 +114,16 @@ impl Held {
             inverts: input.modifiers.command != erases,
             picks: input.modifiers.alt,
         })
+    }
+
+    const fn by_keys(self, led: Led) -> Self {
+        Self {
+            pressed: led.begins,
+            down: led.is_down,
+            stops: led.gives_up,
+            picks: false,
+            ..self
+        }
     }
 }
 
@@ -254,9 +272,9 @@ impl Tilework {
         bench: &mut Bench,
         sight: &Sight<'_>,
         (camera, within, below): (&Camera, Rect, Rect),
-        pointed: &Pointed,
+        (pointed, guided): (&Pointed, &mut Guided),
     ) -> bool {
-        let held = Held::now(ui);
+        let mut held = Held::now(ui);
         let chosen = chosen(bench, sight.stage);
 
         match &chosen {
@@ -264,10 +282,28 @@ impl Tilework {
 
             Ok(chosen) => {
                 let seen_from = self.laying.as_ref().map_or(chosen.map, |laying| laying.map);
-                let cell = pointed
-                    .at
-                    .filter(|_| pointed.is_over_it || self.is_at_work())
-                    .and_then(|pointer| seen_from.cell_under(camera.ray(pointer)));
+                let sheet = Sheet {
+                    map: seen_from,
+                    size: [chosen.tiles.wide(), chosen.tiles.high()]
+                        .map(|side| i64::try_from(side).unwrap_or(0)),
+                };
+                let led = guided.goes_over(&sheet, camera);
+
+                let cell = match led {
+                    Some((at, led)) => {
+                        held = held.by_keys(led);
+                        seen_from.cell_at(at)
+                    }
+
+                    None => pointed
+                        .at
+                        .filter(|_| pointed.is_over_it || self.is_at_work())
+                        .and_then(|pointer| seen_from.cell_under(camera.ray(pointer))),
+                };
+
+                if let Some((at, _)) = led {
+                    guided.is_said_to_be(ui, || said_of(chosen, at));
+                }
 
                 if held.picks
                     && pointed.clicked
@@ -277,7 +313,7 @@ impl Tilework {
                 }
 
                 if held.pressed
-                    && pointed.is_over_it
+                    && (led.is_some() || pointed.is_over_it)
                     && self.laying.is_none()
                     && let Some(cell) = cell
                     && let Some(document) = &bench.document
@@ -320,6 +356,10 @@ impl Tilework {
             (shown, cannot, self.refused.as_ref()),
             erases,
         );
+
+        if self.choosing.hands_over() {
+            guided.takes_the_focus();
+        }
 
         if let (Some(asked), Ok(chosen)) = (asked, &chosen) {
             self.goes_by(bench, &chosen.id, asked);
@@ -424,6 +464,23 @@ impl Tilework {
             outline(&map, under, camera, &painter, &strokes);
         }
     }
+}
+
+fn said_of(chosen: &Chosen, at: DVec3) -> String {
+    let Some([column, row]) = chosen.map.cell_at(at) else {
+        return "nothing".to_owned();
+    };
+    let size = [chosen.tiles.wide(), chosen.tiles.high()];
+
+    let lies = match [column, row].map(usize::try_from) {
+        [Ok(column), Ok(row)] if column < size[0] && row < size[1] => chosen
+            .tiles
+            .at(column, row)
+            .map_or_else(|| "no tile".to_owned(), |tile| format!("tile {tile}")),
+        _ => "past the edge of the map".to_owned(),
+    };
+
+    format!("column {}, row {}, {lies}", column + 1, row + 1)
 }
 
 fn picks(tiling: &mut Tiling, tiles: &Tiles, cell: Cell) {
@@ -597,7 +654,7 @@ fn lays(ui: &mut Ui, tiling: &mut Tiling, erases: bool) {
 
         if look::icon_toggle(ui, lay.icon(), lay.said(), lay == shown)
             .on_hover_text(format!(
-                "{} ({}). Ctrl erases, Alt and a click picks",
+                "{} ({}). Ctrl erases, Alt and a click picks. By keys, arrows lead it and Space is held",
                 lay.said(),
                 key.symbol_or_name()
             ))

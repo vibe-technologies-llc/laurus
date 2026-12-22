@@ -35,7 +35,13 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 
 - **F6 and Shift+F6 go from pane to pane and Tab into what is in one**
   (`f6_goes_from_pane_to_pane_and_tab_from_there_into_what_is_in_it`). Neither stops at the edges between panes, which egui_tiles
-  would have.
+  would have: the pane F6 stopped at takes the keys for them (`dock/carrying.rs`).
+- **A pane F6 stopped at is moved by the arrows and Page keys**: Shift with an arrow moves its edge that way, the one it shares with what comes
+  after it, or before it where it is the last (`the_edge_of_a_pane_goes_where_an_arrow_with_shift_points_and_neither_side_is_lost`); Control carries
+  it among the tabs that way, Control and Shift parts it to stand by itself on that side, and Control with Page Up and Page
+  Down moves its tab along (`a_tab_is_carried_among_others_parted_from_them_and_put_in_its_place_by_keys`). Only what lies wholly that way counts,
+  so nothing goes where there is nothing (`nothing_is_carried_where_there_is_nothing_that_way`). It says its place among its tabs and how large it
+  is, anew as either changes. The ring is painted over what is in the pane, which would hide it.
 - **A pane of many things is one stop for Tab**, and arrows go through what is in it (`stop`, `pressed`): the nearest that way in
   a plane, one after another in a list, a page by Page Up and Page Down, the ends by Home and End. Shift takes more in, Enter
   opens. Which one is stood on is what is chosen, so a pane remembers nothing beside it.
@@ -46,11 +52,26 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`an_entity_is_hung_from_the_one_above_it_and_let_go_again_by_keys`); what lies in a folder is moved to another by its menu, *Move into*.
 - **The view is walked by keys while it is stood in** (`arrows_turn_the_eye_and_walk_it_while_the_view_is_stood_in`): arrows turn the eye, Shift
   slides it, Page Up and Page Down walk, plus and minus go nearer and further, Enter frames.
+- **While a brush is held over tiles or a terrain the arrows lead it and Space held is its stroke** (`panels/guided.rs`). It is the pointer's
+  own stroke, handed a place and a press from the keys instead, so what it does, Control and Shift with it, Escape and the one step to undo are the
+  same (`a_stroke_held_by_a_key_and_led_by_arrows_paints_as_a_drag_does_and_is_undone_as_one`,
+  `the_ground_is_shaped_by_a_key_held_where_arrows_led_the_brush_as_one_deed`). It goes a tile a press, or a quarter of the brush's width, the way the
+  arrow points on the screen (`Walked`). Control with an arrow turns the eye meanwhile, and during a stroke every arrow leads the brush.
+- **A brush led by keys is never out of sight**: it begins in the middle of the view, begins there anew where the eye left it, and the eye goes along
+  with one led out of the view (`the_eye_goes_along_with_a_brush_led_out_of_sight_and_is_moved_by_control_while_one_is_held`). The pointer leads again as
+  soon as it moves over the view (`the_pointer_leads_the_brush_again_as_soon_as_it_moves_over_the_view`). The view says where the brush is and what tile or
+  height is there.
+- **The palette of tiles is one stop too**: arrows choose a tile, with Shift a stamp of several, and Enter goes to the view to paint with it
+  (`a_tile_taken_by_keys_in_the_palette_is_painted_with_once_enter_goes_to_the_view`). While sides or feels are marked in it Enter or Space marks where one stands and Shift
+  with arrows marks along.
+- **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, which the settings show under the tools' own
+  (`the_settings_say_the_keys_of_the_view_and_of_a_pane_beside_those_of_the_tools`); a new one is added there.
 - **A menu is asked for by the Menu key or Shift+F10** where one stands
   (`a_menu_is_asked_for_by_a_key_and_what_it_was_asked_of_is_gone_back_to`).
 - **What is stood on wears the ring** (`ring`), painted things too, and a hint a pointer would have shown is shown there as well.
-- By the pointer alone: strokes on a terrain and tiles, the square of colours in the picker, whose numbers are typed instead, lines
-  drawn between states, which their menus make too, and the edges between panes. A played scene's own panels are not told.
+- By the pointer alone, each with another way by keys: the square of colours in the picker, whose numbers are typed instead, lines
+  drawn between states, which their menus make too, and the corners of a flat shape, whose points are typed. A played scene's own panels are
+  not told.
 
 ## How it is tested
 

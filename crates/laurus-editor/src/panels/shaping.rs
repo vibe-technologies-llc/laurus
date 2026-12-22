@@ -6,8 +6,13 @@ use egui::{
 };
 use glam::{Vec2, Vec3};
 
-use super::{corners::Cornerwork, tiling::Tilework};
+use super::{
+    corners::Cornerwork,
+    guided::{Guided, Led},
+    tiling::Tilework,
+};
 use crate::{
+    aloud,
     bench::Bench,
     camera::Camera,
     corners::corners_are_chosen,
@@ -15,7 +20,7 @@ use crate::{
     look,
     panels::viewport::Sight,
     pen::AtHand,
-    shaping::{ByPressing, Land, Sculpt, Shaping, Stroking, land_of},
+    shaping::{ByPressing, Land, Sculpt, Shaping, Stroking, Trodden, land_of},
     tiling::tiles_are_chosen,
 };
 
@@ -41,6 +46,7 @@ const BRUSHES: [Key; 6] = [
 
 #[derive(Default)]
 pub struct Brushes {
+    pub guided: Guided,
     stroking: Option<Stroking>,
     tiles: Tilework,
     corners: Cornerwork,
@@ -72,6 +78,16 @@ impl Held {
             presses: pen.presses(),
             smooths: input.modifiers.shift,
         })
+    }
+
+    fn by_keys(self, led: Led) -> Self {
+        Self {
+            pressed: led.begins,
+            down: led.is_down,
+            stops: led.gives_up,
+            presses: None,
+            ..self
+        }
     }
 }
 
@@ -130,9 +146,13 @@ impl Brushes {
             self.lets_go_of_the_ground(bench);
             self.corners.let_go(bench);
 
-            return self
-                .tiles
-                .show(ui, bench, sight, (camera, within, below), pointed);
+            return self.tiles.show(
+                ui,
+                bench,
+                sight,
+                (camera, within, below),
+                (pointed, &mut self.guided),
+            );
         }
 
         self.tiles.let_go(bench);
@@ -148,7 +168,8 @@ impl Brushes {
         self.corners.let_go(bench);
 
         let pen = AtHand::told(ui.ctx());
-        let held = Held::now(ui, &pen);
+        let mut held = Held::now(ui, &pen);
+
         let mut shaping = bench.shaping.held(held.inverts, held.smooths);
 
         if let Some(stroking) = &self.stroking {
@@ -161,13 +182,27 @@ impl Brushes {
             Err(_) => self.lets_go_of_the_ground(bench),
 
             Ok(land) => {
-                let met = pointed
-                    .at
-                    .filter(|_| pointed.is_over_it || self.are_at_work())
-                    .and_then(|pointer| land.under(camera.ray(pointer)));
+                let trodden = Trodden {
+                    land,
+                    radius: shaping.radius_on(land),
+                };
+                let led = self.guided.goes_over(&trodden, camera);
+
+                let met = match led {
+                    Some((at, led)) => {
+                        held = held.by_keys(led);
+                        land.meets(at)
+                    }
+
+                    None => pointed
+                        .at
+                        .filter(|_| pointed.is_over_it || self.are_at_work())
+                        .and_then(|pointer| land.under(camera.ray(pointer))),
+                };
 
                 if held.pressed
-                    && pointed.is_over_it
+                    && (led.is_some() || pointed.is_over_it)
+                    && self.stroking.is_none()
                     && let Some(met) = met
                 {
                     let begun = Stroking::begun(bench, sight.stage, land, &shaping, met);
@@ -176,6 +211,14 @@ impl Brushes {
                 }
 
                 self.goes_on(bench, land, met, &held, sight.passed);
+
+                if let Some((at, _)) = led {
+                    self.guided.is_said_to_be(ui, || {
+                        let [x, y, z] = at.to_array().map(aloud::written);
+
+                        format!("{x}, {y}, {z}")
+                    });
+                }
 
                 if let Some(met) = met {
                     let painter = ui.painter_at(within);
@@ -412,7 +455,11 @@ fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {
         }
 
         if look::icon_toggle(ui, sculpt.icon(), sculpt.said(), sculpt == does)
-            .on_hover_text(format!("{} ({})", sculpt.said(), key.symbol_or_name()))
+            .on_hover_text(format!(
+                "{} ({}). By keys, arrows lead it and Space is held",
+                sculpt.said(),
+                key.symbol_or_name()
+            ))
             .clicked()
         {
             shaping.does = sculpt;

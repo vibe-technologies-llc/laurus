@@ -1,3 +1,4 @@
+pub mod carrying;
 pub mod workspaces;
 pub mod writing;
 
@@ -14,7 +15,7 @@ use laurus_render::View;
 use crate::{
     aloud,
     bench::Bench,
-    dock::workspaces::simplified,
+    dock::{carrying::Carried, workspaces::simplified},
     glyph::Icon,
     look,
     panels::{
@@ -164,6 +165,7 @@ pub struct Panels {
 pub enum Wanted {
     Shown { pane: Pane, among: TileId },
     Hidden(Pane),
+    Carried { pane: Pane, by: Carried },
 }
 
 pub struct Shown<'a, 'b> {
@@ -175,6 +177,7 @@ pub struct Shown<'a, 'b> {
     pub sheets: Vec<TileId>,
     pub alone: Vec<TileId>,
     pub absent: Vec<Pane>,
+    pub places: Vec<(Pane, String)>,
     pub room: Room,
     pub moves_the_focus: bool,
     pub wanted: Option<Wanted>,
@@ -210,6 +213,13 @@ pub fn views_alone(dock: &Tree<Pane>) -> Vec<TileId> {
         .iter()
         .filter(|(_, tile)| tabs_of(tile).is_some_and(stands_alone))
         .map(|(id, _)| *id)
+        .collect()
+}
+
+pub fn places(dock: &Tree<Pane>) -> Vec<(Pane, String)> {
+    Pane::ALL
+        .into_iter()
+        .filter_map(|pane| Some((pane, carrying::stands_among(dock, pane)?)))
         .collect()
 }
 
@@ -321,20 +331,32 @@ impl Shown<'_, '_> {
 
 impl Behavior<Pane> for Shown<'_, '_> {
     fn pane_ui(&mut self, ui: &mut Ui, _: TileId, pane: &mut Pane) -> UiResponse {
-        aloud::pane(ui, pane.title());
+        let place = self
+            .places
+            .iter()
+            .find(|(placed, _)| placed == pane)
+            .map(|(_, place)| place.as_str());
+        let way_in = aloud::pane(ui, pane.title(), place);
+        let around = ui.max_rect();
 
         if *pane == Pane::View {
             self.panels
                 .viewport
                 .show(ui, self.bench, self.sight, self.views);
-
-            return UiResponse::None;
+        } else {
+            Frame::new().fill(look::PANEL).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                self.shows_a_pane(ui, *pane);
+            });
         }
 
-        Frame::new().fill(look::PANEL).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            self.shows_a_pane(ui, *pane);
-        });
+        if let Some(way_in) = way_in {
+            look::ring(ui, &way_in, around);
+
+            if let Some(by) = carrying::asked(ui, &way_in) {
+                self.wanted = Some(Wanted::Carried { pane: *pane, by });
+            }
+        }
 
         UiResponse::None
     }

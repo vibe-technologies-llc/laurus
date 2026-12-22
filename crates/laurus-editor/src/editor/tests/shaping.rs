@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use egui::{Pos2, pos2};
+use egui::{Pos2, accesskit::Action, pos2};
 use glam::DVec3;
 use laurus_asset::{Ground, Heights, write_whole};
 use laurus_platform::{Button, Event, Key, Modifiers, Pen, PenEnd, Press, Scroll};
@@ -768,4 +768,75 @@ fn the_eraser_of_a_pen_turns_a_brush_round_and_the_choice_is_shown_once_there_is
     assert!(at_the_middle_of(&driven.picture(HILLS)) < at_the_middle_of(&before));
     assert_eq!(driven.document().can_undo(), Some("lower"));
     assert!(driven.finds("Pressing the pen").is_some());
+}
+
+#[test]
+fn the_ground_is_shaped_by_a_key_held_where_arrows_led_the_brush_as_one_deed() {
+    let Some(mut driven) = Driven::over_a_terrain("shaped-by-keys") else {
+        return;
+    };
+
+    let before = written_in(&driven.folder);
+
+    driven.asks_of("View, ", Action::Focus);
+
+    let begins = driven.stands_on();
+
+    assert!(
+        begins.starts_with("View, hills selected, the brush at "),
+        "{begins}"
+    );
+
+    driven.press(Key::ArrowRight);
+
+    assert_ne!(driven.stands_on(), begins);
+
+    driven.press(Key::ArrowLeft);
+
+    assert_eq!(driven.stands_on(), begins);
+
+    driven.frame(&[key_event(Key::Space, Press::Pressed)]);
+
+    for _ in 0..10 {
+        driven.frame(&[]);
+    }
+
+    let stood = driven.picture(HILLS);
+
+    driven.press(Key::ArrowRight);
+    driven.press(Key::ArrowRight);
+
+    for _ in 0..10 {
+        driven.frame(&[]);
+    }
+
+    driven.frame(&[key_event(Key::Space, Press::Released)]);
+    driven.frame(&[]);
+
+    let risen = |heights: &Heights| {
+        (0..SAMPLES)
+            .flat_map(|row| (0..SAMPLES).map(move |column| (column, row)))
+            .filter(|(column, row)| heights.at(*column, *row) > before.at(*column, *row) + 1e-4)
+            .count()
+    };
+
+    assert!(risen(&stood) > 0);
+    assert!(risen(&driven.picture(HILLS)) > risen(&stood));
+    assert_eq!(driven.document().can_undo(), Some("raise"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(HILLS), before);
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.frame(&[key_event(Key::Space, Press::Pressed)]);
+    driven.frame(&[]);
+
+    assert_ne!(*driven.picture(HILLS), before);
+
+    driven.press(Key::Escape);
+    driven.frame(&[key_event(Key::Space, Press::Released)]);
+
+    assert_eq!(*driven.picture(HILLS), before);
+    assert_eq!(driven.document().can_redo(), None);
 }

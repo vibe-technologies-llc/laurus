@@ -25,7 +25,7 @@ use crate::{
     camera::{as_a_view_of, rounded, stood_and_seen},
     dialog::{Answer, Beginning, Dialog},
     dock::{
-        Pane, Panels, Room, Shown, Wanted, absent, sheets, views_alone,
+        Pane, Panels, Room, Shown, Wanted, absent, places, sheets, views_alone,
         workspaces::{Docks, Workspace, simplified},
     },
     document::{Document, Kept},
@@ -43,6 +43,7 @@ use crate::{
     palette::Palette,
     panels::{
         graph::shown_as,
+        guided::begins_a_stroke,
         viewport::{Sight, pointed_out},
     },
     scripts::tab::copied_into,
@@ -1618,6 +1619,7 @@ impl Editor {
                     || input.key_pressed(Pressed::Tab)
                     || input.key_pressed(Pressed::Enter)
                     || input.events.iter().any(aloud::begins_a_nudge)
+                    || !types && input.events.iter().any(begins_a_stroke)
             });
 
             if is_another {
@@ -1647,6 +1649,7 @@ impl Editor {
                         sheets: Vec::new(),
                         alone: Vec::new(),
                         absent: Vec::new(),
+                        places: Vec::new(),
                         room: Room::IconsAndWords,
                         moves_the_focus: aloud::moves_the_focus(ui.ctx()),
                         wanted: None,
@@ -2016,6 +2019,10 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
     shown.alone = views_alone(dock);
     shown.absent = absent(dock);
 
+    if aloud::is_read(ui.ctx()) {
+        shown.places = places(dock);
+    }
+
     ui.scope_builder(
         UiBuilder::new().max_rect(within).id_salt(now.word()),
         |ui| {
@@ -2028,6 +2035,7 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
     match shown.wanted {
         Some(Wanted::Shown { pane, among }) => docks.shows_among(pane, among),
         Some(Wanted::Hidden(pane)) => docks.hides(pane),
+        Some(Wanted::Carried { pane, by }) => docks.carries(pane, by),
         None => {}
     }
 }

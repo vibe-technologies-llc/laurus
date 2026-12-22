@@ -10,11 +10,13 @@ use laurus_runtime::{
 use toml::Table;
 
 use crate::{
+    aloud,
     glyph::Icon,
     handles::Tool,
     keys::{self, Rowed, asks_for_a_key, group},
     look,
     memory::Memory,
+    shortcuts::{Does, HELD},
 };
 
 const SCALE: Setting = Setting {
@@ -182,7 +184,7 @@ impl Section {
             }
 
             Self::Editor(Page::Controls) => {
-                "Adjust the fly and orbit cameras and assign tool shortcuts."
+                "Adjust the cameras, assign tool shortcuts and look up the other keys."
             }
 
             Self::Game(Page::Graphics) => {
@@ -525,6 +527,17 @@ impl Settings {
                         }
                     }
                 }
+
+                aloud::scrolls(ui, "Other keys");
+
+                for (of, keys) in HELD {
+                    ui.add_space(look::SPACE);
+                    group(ui, of);
+
+                    for does in keys {
+                        held(ui, *does);
+                    }
+                }
             }
 
             _ => {}
@@ -641,6 +654,31 @@ fn says_what_upscales(ui: &mut Ui, stage: &Stage) {
 
         ui.label(RichText::new(said).small().color(colour));
     }
+}
+
+fn held(ui: &mut Ui, (does, keys): Does) {
+    let wide = ui.available_width();
+    let ends = (wide * SHARE_OF_A_CONTROL).min(CONTROL_WIDE);
+
+    let row = ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+
+        for (wide, said, colour) in [(wide - ends, does, look::TEXT), (ends, keys, look::QUIET)] {
+            ui.allocate_ui_with_layout(vec2(wide, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_min_width(wide);
+                ui.add_space(look::PAD);
+                ui.add(Label::new(RichText::new(said).color(colour)).wrap());
+                ui.add_space(look::PAD);
+            });
+        }
+    });
+    let under = row.response.rect;
+
+    ui.painter().hline(
+        under.x_range(),
+        under.bottom(),
+        look::hairline(ui.ctx(), look::LINE),
+    );
 }
 
 fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Option<f32> {

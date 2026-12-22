@@ -14,6 +14,12 @@ const LEAST_ALONG: f32 = 0.5;
 const FARTHER_THAN_ANY_LIST: f32 = 1e6;
 const ASIDE_COUNTS: f32 = 2.0;
 const WITH_CONTROL_AND_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+const ARROWS_ARE_ITS_OWN: EventFilter = EventFilter {
+    tab: false,
+    horizontal_arrows: true,
+    vertical_arrows: true,
+    escape: false,
+};
 
 #[derive(Clone, Copy, Default)]
 struct IsRead(bool);
@@ -80,6 +86,13 @@ impl Steps {
     pub const fn along(self) -> i32 {
         self.right + self.down
     }
+
+    pub const fn and(self, more: Self) -> Self {
+        Self {
+            right: self.right + more.right,
+            down: self.down + more.down,
+        }
+    }
 }
 
 pub fn is_read(context: &Context) -> bool {
@@ -131,6 +144,10 @@ pub fn begins_a_nudge(event: &Event) -> bool {
             ..
         } if modifiers.command
     )
+}
+
+pub fn written(metres: f64) -> String {
+    egui::emath::format_with_decimals_in_range(metres, 0..=2)
 }
 
 pub fn says(ui: &Ui, salt: &str, said: &str) {
@@ -205,7 +222,7 @@ pub fn goes_between_panes(context: &Context, by: i32) {
     });
 }
 
-pub fn pane(ui: &Ui, name: &str) {
+pub fn pane(ui: &Ui, name: &str, place: Option<&str>) -> Option<Response> {
     ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
         node.set_role(Role::Pane);
         node.set_label(name);
@@ -222,7 +239,7 @@ pub fn pane(ui: &Ui, name: &str) {
     });
 
     if !is_gone_into && !ui.memory(|memory| memory.has_focus(id)) {
-        return;
+        return None;
     }
 
     let way_in = ui.interact(around, id, Sense::focusable_noninteractive());
@@ -231,8 +248,22 @@ pub fn pane(ui: &Ui, name: &str) {
         way_in.request_focus();
     }
 
-    look::named_as(ui, &way_in, Role::Pane, name);
-    look::ring(ui, &way_in, around);
+    let said = match place {
+        Some(place) => format!(
+            "{name}, {place}, {:.0} wide, {:.0} high",
+            around.width(),
+            around.height()
+        ),
+        None => name.to_owned(),
+    };
+
+    look::named_as(ui, &way_in, Role::Pane, &said);
+
+    if place.is_some() {
+        told(ui, &way_in, |node| node.set_live(Live::Polite));
+    }
+
+    Some(way_in)
 }
 
 pub fn stop(ui: &Ui, around: Rect, salt: impl Hash + Debug, name: &str) -> Response {
@@ -270,6 +301,15 @@ pub fn ring(ui: &Ui, stop: &Response, around: Rect) {
     }
 }
 
+pub fn keeps_escape(ui: &Ui, stop: &Response) {
+    let with_escape = EventFilter {
+        escape: true,
+        ..ARROWS_ARE_ITS_OWN
+    };
+
+    ui.memory_mut(|memory| memory.set_focus_lock_filter(stop.id, with_escape));
+}
+
 pub fn pressed(ui: &Ui, stop: &Response) -> Pressed {
     if !stop.has_focus() {
         is_used_by_keys(stop, true);
@@ -277,16 +317,7 @@ pub fn pressed(ui: &Ui, stop: &Response) -> Pressed {
         return Pressed::default();
     }
 
-    ui.memory_mut(|memory| {
-        memory.set_focus_lock_filter(
-            stop.id,
-            EventFilter {
-                horizontal_arrows: true,
-                vertical_arrows: true,
-                ..EventFilter::default()
-            },
-        );
-    });
+    ui.memory_mut(|memory| memory.set_focus_lock_filter(stop.id, ARROWS_ARE_ITS_OWN));
 
     let pressed = ui.input_mut(|input| {
         let mut taken = |held, key| input.count_and_consume_key(held, key) as i32;

@@ -1,4 +1,4 @@
-use egui::{Response, Role, Ui, accesskit::Live};
+use egui::{PointerButton, Response, Role, Ui, accesskit::Live};
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_render::{Flat, View};
 use laurus_runtime::Stage;
@@ -21,11 +21,7 @@ const TIMES_A_LONG_STEP: i32 = 4;
 const LARGER_A_PRESS: f32 = 1.1;
 const LEAST_METRES_TO_THE_MIDDLE: f32 = 0.2;
 
-fn written(metres: f64) -> String {
-    egui::emath::format_with_decimals_in_range(metres, 0..=2)
-}
-
-fn told(bench: &Bench, sight: Option<&Sight<'_>>) -> String {
+fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String {
     let Some((document, sight)) = bench.document.as_ref().zip(sight) else {
         return "View, with no scene open".to_owned();
     };
@@ -48,11 +44,15 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>) -> String {
         more => format!(" and {more} more"),
     };
 
+    if let Some(brush) = brush {
+        return format!("View, {named}{more} selected, {brush}");
+    }
+
     let Some(standing) = sight.stage.standing_of(foremost) else {
         return format!("View, {named}{more} selected");
     };
-    let [x, y, z] = standing.at.to_array().map(written);
-    let away = written(standing.at.distance(sight.view.position));
+    let [x, y, z] = standing.at.to_array().map(aloud::written);
+    let away = aloud::written(standing.at.distance(sight.view.position));
 
     if sight.view.flat.is_some() {
         format!("View, {named}{more} selected, at {x}, {y}")
@@ -61,8 +61,13 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>) -> String {
     }
 }
 
-pub fn is_told(ui: &Ui, response: &Response, bench: &Bench, sight: Option<&Sight<'_>>) {
-    if response.clicked() || response.drag_started() {
+pub fn is_told(
+    ui: &Ui,
+    response: &Response,
+    (bench, sight): (&Bench, Option<&Sight<'_>>),
+    brush: Option<&str>,
+) {
+    if response.clicked_by(PointerButton::Primary) || response.drag_started() {
         aloud::is_pressed_into(response);
     }
 
@@ -72,7 +77,7 @@ pub fn is_told(ui: &Ui, response: &Response, bench: &Bench, sight: Option<&Sight
         return;
     }
 
-    look::named_as(ui, response, Role::Canvas, &told(bench, sight));
+    look::named_as(ui, response, Role::Canvas, &told(bench, sight, brush));
 
     if response.has_focus() && !bench.plays {
         aloud::told(ui, response, |node| node.set_live(Live::Polite));
@@ -148,7 +153,9 @@ impl Viewport {
         camera: &Camera,
         view: &mut View,
     ) -> bool {
-        let pressed = aloud::pressed(ui, response);
+        let mut pressed = aloud::pressed(ui, response);
+
+        self.brushes.guided.is_heard(ui, response, &mut pressed);
 
         if pressed.opens && !bench.chosen.is_empty() {
             bench.asks.push(Ask::Frame);

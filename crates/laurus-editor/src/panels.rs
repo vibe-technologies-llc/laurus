@@ -8,6 +8,7 @@ pub mod files;
 pub mod free;
 pub mod git;
 pub mod graph;
+pub mod guided;
 pub mod inspector;
 pub mod locks;
 pub mod messages;

@@ -34,6 +34,7 @@ pub struct Choosing {
     pub naming: Naming,
     begun_at: [u32; 2],
     stands: Standing,
+    hands_over: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -216,6 +217,10 @@ impl Choosing {
             [0, 1].map(|axis| self.stands.tile[axis].min(size[axis].saturating_sub(1)));
     }
 
+    pub const fn hands_over(&mut self) -> bool {
+        std::mem::replace(&mut self.hands_over, false)
+    }
+
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -311,6 +316,7 @@ impl Choosing {
         aloud::stands_at(ui, &stop, Some(rung));
 
         if !is_marked {
+            self.hands_over = acts && clicked_aloud.is_none();
             self.chooses_with_the_pointer(tiling, grid, &pointer, pressed_on);
 
             if is_gone {

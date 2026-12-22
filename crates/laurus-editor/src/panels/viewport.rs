@@ -616,7 +616,7 @@ impl Viewport {
             self.shown_in = whole;
             self.is_hovered = response.hovered();
             self.is_flying = false;
-            nudging::is_told(ui, &response, bench, None);
+            nudging::is_told(ui, &response, (bench, None), None);
 
             return;
         };
@@ -665,7 +665,12 @@ impl Viewport {
             response.request_focus();
         }
 
-        nudging::is_told(ui, &response, bench, Some(sight));
+        nudging::is_told(
+            ui,
+            &response,
+            (bench, Some(sight)),
+            self.brushes.guided.said(),
+        );
 
         if !views_there.is_empty() {
             self.looks_on(ui, bench, sight, (whole, &views_there));
@@ -809,6 +814,15 @@ impl Viewport {
         let shapes = self
             .brushes
             .show(ui, bench, sight, (&camera, self.shown_in, below), &pointed);
+
+        if self.brushes.guided.is_to_have_the_focus() {
+            response.request_focus();
+        }
+
+        if let Some(by) = self.brushes.guided.takes_the_eye_along() {
+            view.position += by;
+            self.stands_at = Some(view);
+        }
 
         self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
         self.clicks(

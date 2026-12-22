@@ -2,9 +2,10 @@ use std::collections::BTreeSet;
 
 use egui::accesskit::{Action, ActionRequest, Live, Node, NodeId, Role, TreeId};
 use laurus_platform::{Key, Modifiers, Press, TreeUpdate};
+use laurus_runtime::settings::Page;
 
 use super::{CONTROL, Driven, id, key_event};
-use crate::{bench::Ask, dock::Pane};
+use crate::{bench::Ask, dock::Pane, settings::Section, shortcuts::HELD};
 
 pub const SHIFT: Modifiers = Modifiers {
     shift: true,
@@ -374,6 +375,30 @@ fn arrows_turn_the_eye_and_walk_it_while_the_view_is_stood_in() {
     driven.press(Key::PageUp);
 
     assert!(driven.view.position.z < turned.position.z);
+}
+
+#[test]
+fn the_settings_say_the_keys_of_the_view_and_of_a_pane_beside_those_of_the_tools() {
+    let Some(mut driven) = Driven::new("keys-said") else {
+        return;
+    };
+
+    driven
+        .editor
+        .settings
+        .opens_at(Section::Editor(Page::Controls));
+
+    let told = driven.reads();
+    let said = labels(&told);
+
+    for (of, keys) in HELD {
+        assert!(said.contains(&of), "{of}");
+
+        for (does, keys) in keys {
+            assert!(said.contains(does), "{does}");
+            assert!(said.contains(keys), "{keys}");
+        }
+    }
 }
 
 #[test]

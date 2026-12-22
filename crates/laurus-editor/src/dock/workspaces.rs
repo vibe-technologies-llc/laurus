@@ -6,6 +6,7 @@ use toml::{Table, Value};
 
 use super::{
     Pane,
+    carrying::{Carried, carries},
     writing::{WhereWritten, both},
 };
 use crate::{glyph::Icon, layout, look, views::Divided};
@@ -268,7 +269,7 @@ fn beside_in_tabs(tiles: &mut Tiles<Pane>, beside: Pane, added: TileId) -> bool 
     true
 }
 
-fn wraps(dock: &mut Tree<Pane>, stood: TileId, added: TileId, dir: LinearDir, is_after: bool) {
+pub fn wraps(dock: &mut Tree<Pane>, stood: TileId, added: TileId, dir: LinearDir, is_after: bool) {
     let parent = dock.tiles.parent_of(stood);
     let children = if is_after {
         vec![stood, added]
@@ -474,6 +475,12 @@ impl Docks {
         }
 
         self.shows(pane, size);
+    }
+
+    pub fn carries(&mut self, pane: Pane, by: Carried) {
+        if let Some(dock) = &mut self.laid[self.now as usize].dock {
+            carries(dock, pane, by);
+        }
     }
 
     pub fn hides(&mut self, pane: Pane) {

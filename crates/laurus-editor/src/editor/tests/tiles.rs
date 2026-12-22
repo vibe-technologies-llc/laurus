@@ -1,11 +1,11 @@
 use std::{fs, path::Path};
 
-use egui::{Pos2, Vec2};
+use egui::{Pos2, Vec2, accesskit::Action};
 use glam::DVec3;
 use laurus_platform::{Button, Event, Key, Modifiers, Press};
 use laurus_scene::{Part as _, Tilemap, Tiles};
 
-use super::{CONTROL, Driven, button, id, looks::WINDOWS, moved};
+use super::{CONTROL, Driven, aloud::SHIFT, button, id, key_event, looks::WINDOWS, moved};
 use crate::{
     handles::Tool,
     tiling::{Lay, Stamp},
@@ -72,6 +72,25 @@ impl Driven {
         self.frame(&[moved(self.over_the_cell(to[0], to[1]))]);
         self.frame(&[button(Button::Left, Press::Released)]);
         self.frame(&[]);
+    }
+
+    fn stands_with_the_brush_over(&mut self, column: i64, row: i64) {
+        let [x, y, _] = CORNER;
+
+        self.view.position.x = x + column as f64 + 0.5;
+        self.view.position.y = y - row as f64 - 0.5;
+        self.asks_of("View, ", Action::Focus);
+    }
+
+    fn keeps_pressed(&mut self, held: Modifiers, key: Key) {
+        self.frame(&[Event::Modified(held), key_event(key, Press::Pressed)]);
+    }
+
+    fn lets_go_of(&mut self, key: Key) {
+        self.frame(&[
+            key_event(key, Press::Released),
+            Event::Modified(Modifiers::default()),
+        ]);
     }
 
     fn tilemap(&self) -> Tilemap {
@@ -511,4 +530,212 @@ fn every_feel_fits_beside_the_palette_in_any_window_at_any_scale() {
             "{cut_short:?} at {size:?} times {scale}"
         );
     }
+}
+
+#[test]
+fn a_stroke_held_by_a_key_and_led_by_arrows_paints_as_a_drag_does_and_is_undone_as_one() {
+    let Some(mut driven) = Driven::over_tiles("tiles-by-keys") else {
+        return;
+    };
+    let nothing_held = Modifiers::default();
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.stands_with_the_brush_over(1, 1);
+
+    assert_eq!(
+        driven.stands_on(),
+        "View, ground selected, the brush at column 2, row 2, tile 2"
+    );
+
+    driven.press(Key::ArrowLeft);
+    driven.press(Key::ArrowDown);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert_eq!(
+        driven.stands_on(),
+        "View, ground selected, the brush at column 1, row 3, tile 2"
+    );
+
+    driven.keeps_pressed(nothing_held, Key::Space);
+    driven.press(Key::ArrowRight);
+    driven.press(Key::ArrowRight);
+    driven.keeps_pressed(nothing_held, Key::Space);
+    driven.press(Key::ArrowUp);
+
+    assert_eq!(
+        driven.stands_on(),
+        "View, ground selected, the brush down at column 3, row 2, tile 5"
+    );
+
+    driven.lets_go_of(Key::Space);
+    driven.press(Key::ArrowUp);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 2 5 .\n5 5 5 1\n");
+    assert_eq!(driven.document().can_undo(), Some("paint tiles"));
+
+    driven.press(Key::Space);
+
+    assert_eq!(driven.tiles(), "1 1 5 .\n1 2 5 .\n5 5 5 1\n");
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 2 5 .\n5 5 5 1\n");
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_stroke_by_keys_is_given_up_by_escape_and_turned_round_by_control() {
+    let Some(mut driven) = Driven::over_tiles("tiles-by-keys-given-up") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(6)));
+    driven.stands_with_the_brush_over(3, 0);
+    driven.press(Key::Space);
+
+    assert_eq!(driven.tiles(), "1 1 2 6\n1 2 2 .\n2 . . 1\n");
+
+    driven.lays(Lay::Rectangle, Stamp::one(Some(5)));
+    driven.stands_with_the_brush_over(0, 0);
+
+    for _ in 0..3 {
+        driven.press(Key::ArrowLeft);
+    }
+
+    driven.keeps_pressed(Modifiers::default(), Key::Space);
+    driven.press(Key::ArrowRight);
+    driven.press(Key::ArrowDown);
+
+    assert_eq!(driven.tiles(), "5 5 2 6\n5 5 2 .\n2 . . 1\n");
+
+    driven.press(Key::Escape);
+    driven.press(Key::ArrowDown);
+    driven.lets_go_of(Key::Space);
+
+    assert_eq!(driven.tiles(), "1 1 2 6\n1 2 2 .\n2 . . 1\n");
+    assert_eq!(driven.document().can_redo(), None);
+    assert_eq!(
+        driven.stands_on(),
+        "View, ground selected, the brush at column 2, row 3, no tile"
+    );
+
+    driven.press(Key::ArrowUp);
+    driven.press(Key::ArrowUp);
+    driven.keeps_pressed(CONTROL, Key::Space);
+    driven.keeps_pressed(CONTROL, Key::ArrowLeft);
+    driven.lets_go_of(Key::ArrowLeft);
+    driven.lets_go_of(Key::Space);
+
+    assert_eq!(driven.tiles(), ". . 2 6\n1 2 2 .\n2 . . 1\n");
+    assert_eq!(driven.document().can_undo(), Some("clear a rectangle"));
+}
+
+#[test]
+fn the_eye_goes_along_with_a_brush_led_out_of_sight_and_is_moved_by_control_while_one_is_held() {
+    let Some(mut driven) = Driven::over_tiles("eye-with-the-brush") else {
+        return;
+    };
+
+    driven.stands_with_the_brush_over(1, 1);
+
+    let before = driven.view.position;
+
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(driven.view.position, before);
+
+    driven.press_with(CONTROL, Key::ArrowLeft);
+
+    let panned = driven.view.position;
+
+    assert!(panned.x < before.x);
+
+    driven.press_with(SHIFT, Key::ArrowRight);
+
+    assert_eq!(driven.view.position, before);
+
+    for _ in 0..20 {
+        driven.press(Key::ArrowRight);
+    }
+
+    assert!(driven.view.position.x > before.x + 5.0);
+    assert_eq!(driven.view.position.y, before.y);
+    assert_eq!(
+        driven.stands_on(),
+        "View, ground selected, the brush at column 23, row 2, past the edge of the map"
+    );
+}
+
+#[test]
+fn a_tile_taken_by_keys_in_the_palette_is_painted_with_once_enter_goes_to_the_view() {
+    let Some(mut driven) = Driven::over_tiles("palette-to-view") else {
+        return;
+    };
+
+    driven.view.position = DVec3::new(1.5, 0.5, 0.0);
+    driven.asks_of("Tiles of the set", Action::Focus);
+    driven.press(Key::Home);
+    driven.press(Key::ArrowDown);
+    driven.press(Key::ArrowRight);
+    driven.press(Key::Enter);
+
+    assert_eq!(
+        driven.stands_on(),
+        "View, ground selected, the brush at column 2, row 1, tile 1"
+    );
+
+    driven.press(Key::Space);
+
+    assert_eq!(driven.tiles(), "1 5 2 .\n1 2 2 .\n2 . . 1\n");
+}
+
+#[test]
+fn the_pointer_leads_the_brush_again_as_soon_as_it_moves_over_the_view() {
+    let Some(mut driven) = Driven::over_tiles("pointer-leads-again") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.stands_with_the_brush_over(1, 1);
+    driven.press(Key::ArrowRight);
+    driven.lays_from([0, 0], [1, 0]);
+
+    assert_eq!(driven.tiles(), "5 5 2 .\n1 2 2 .\n2 . . 1\n");
+    assert_eq!(driven.document().can_undo(), Some("paint tiles"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+}
+
+#[test]
+fn a_feel_is_laid_by_a_key_where_one_stands_and_each_press_is_a_step_of_its_own() {
+    let Some(mut driven) = Driven::over_tiles("feels-by-keys") else {
+        return;
+    };
+
+    driven.click_on("Say how each tile feels");
+    driven.click_on("Lay open");
+    driven.asks_of("Tiles of the set", Action::Focus);
+    driven.press(Key::Home);
+    driven.press(Key::Space);
+    driven.press(Key::ArrowRight);
+    driven.press(Key::ArrowRight);
+    driven.press(Key::Space);
+
+    assert_eq!(driven.tilemap().feels, "open 0 2\n");
+    assert_eq!(driven.stands_on(), "Tile 2, open");
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tilemap().feels, "open 0\n");
+
+    driven.press(Key::Space);
+    driven.press_with(SHIFT, Key::ArrowRight);
+
+    assert_eq!(driven.tilemap().feels, "open 0 2-3\n");
 }
