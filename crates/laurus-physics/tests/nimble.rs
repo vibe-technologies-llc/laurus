@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use bevy_ecs::entity::Entity;
 use glam::{DQuat, DVec3};
 use laurus_physics::{Body, Doing, KEPT_FROM_WHAT_IS_MET, Solid, Walker, Walking};
-use laurus_scene::Place;
+use laurus_scene::{Between, Place};
 
 use crate::yard::{Yard, at, slab};
 
@@ -983,4 +983,35 @@ fn a_loose_thing_in_the_way_is_neither_vaulted_nor_hung_from() {
 
         assert!(matches!(yard.does(walker), Doing::OnFoot | Doing::InTheAir));
     }
+}
+
+#[test]
+fn who_is_set_down_elsewhere_is_shown_there_and_not_on_the_way() {
+    let mut course = Course::of(&[FLOOR], [0.0; 3], runner());
+
+    course.goes_on(AHEAD, 10);
+
+    let before = |course: &Course| {
+        DVec3::from(
+            course
+                .yard
+                .world
+                .get::<Between>(course.walker)
+                .expect("it is shown between")
+                .before
+                .at,
+        )
+    };
+
+    assert!(before(&course).distance(course.at()) > 0.05);
+
+    course
+        .yard
+        .world
+        .get_mut::<Place>(course.walker)
+        .expect("it is placed")
+        .at = [30.0, 0.01, 30.0];
+    course.step(STILL);
+
+    assert!(before(&course).distance(DVec3::new(30.0, 0.01, 30.0)) < 1e-9);
 }

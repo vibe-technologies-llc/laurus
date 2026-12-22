@@ -23,11 +23,14 @@ use crate::{
     walking::Walking,
 };
 
+const METRES_A_STEP_THAT_ARE_A_LEAP: f64 = 2.0;
+
 type Bodies<'a> = (
     Entity,
     Option<Ref<'a, Body>>,
     Option<Ref<'a, Walker>>,
     Option<&'a mut Embodied>,
+    Option<&'a mut Between>,
 );
 type AsOneThing = (With<Solid>, Without<Strewn>);
 type Solids<'a> = (
@@ -122,6 +125,10 @@ impl Changes<'_, '_> {
     }
 }
 
+fn is_set_down_elsewhere(from: &Place, to: &Place) -> bool {
+    DVec3::from(from.at).distance(DVec3::from(to.at)) > METRES_A_STEP_THAT_ARE_A_LEAP
+}
+
 pub fn bodies_take_their_places(
     mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
@@ -176,7 +183,7 @@ pub fn bodies_take_their_places(
     };
     let mut made_anew = Vec::new();
 
-    for (entity, body, walker, embodied) in &mut bodies {
+    for (entity, body, walker, embodied, between) in &mut bodies {
         let is_new = embodied.is_none();
         let is_loose = walker.is_none() && body.as_ref().is_some_and(|body| !body.is_led());
         let handle = embodied.as_ref().map_or_else(
@@ -213,6 +220,12 @@ pub fn bodies_take_their_places(
         {
             if embodied.stood.scale != place.scale {
                 made_anew.push(entity);
+            }
+
+            if let Some(mut between) = between
+                && is_set_down_elsewhere(&embodied.stood, place)
+            {
+                between.before = place.clone();
             }
 
             embodied.stood = place.clone();
@@ -271,7 +284,7 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_weigh) {
-        if let Ok((_, Some(body), None, _)) = bodies.get(entity)
+        if let Ok((_, Some(body), None, ..)) = bodies.get(entity)
             && let Some((handle, _)) = sorting.borne.get(&entity).copied()
         {
             let is_whole = !sorting.held_up.contains(&entity);
@@ -281,7 +294,7 @@ pub fn bodies_take_their_places(
         }
     }
 
-    for (entity, body, walker, _) in &bodies {
+    for (entity, body, walker, ..) in &bodies {
         if walker.is_none()
             && body.is_some_and(|body| body.is_led())
             && let Some((handle, _)) = sorting.borne.get(&entity).copied()

@@ -72,7 +72,9 @@ moving the origin, is one more thing every system would have to know.
   the place last written; one that differs was put there by the game, and the body goes to it and
   on from there. `Moving` works the same way for how fast it goes.
 - **What moves by steps stands between the last two** (`Between`, `scene.md`), so a step of a
-  sixtieth is smooth on any display. Physics gives it to every body.
+  sixtieth is smooth on any display. Physics gives it to every body. What a script sets down more than
+  two metres away is shown there at once and not on the way
+  (`who_is_set_down_elsewhere_is_shown_there_and_not_on_the_way`).
 - **A body taken away lets go of its shapes by a hook**, not by a list of what was removed, since
   that list is cleared each frame and not every frame has a step.
 
