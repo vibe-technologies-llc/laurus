@@ -16,6 +16,7 @@ use crate::{
     game::{Bound, STEP},
     net::{
         driven::{DrivenToTell, DrivenToldTo, driven_written, what_is_driven},
+        files::Compared,
         input::{self, Holds, seat_written},
         leading::{Led, StepsOfEach, person_of},
         limbs::{LimbsToTell, LimbsToldTo, limbs_written, who_lies_limp},
@@ -56,6 +57,7 @@ impl Peer {
             limp: LimbsToldTo::default(),
             driven: DrivenToldTo::default(),
             tellings: 0,
+            files: Compared::default(),
         }
     }
 }
@@ -70,6 +72,7 @@ pub(super) struct Peer {
     pub(super) limp: LimbsToldTo,
     pub(super) driven: DrivenToldTo,
     pub(super) tellings: u32,
+    pub(super) files: Compared,
 }
 
 fn presses_anew(before: &Holds, now: &Holds) -> bool {

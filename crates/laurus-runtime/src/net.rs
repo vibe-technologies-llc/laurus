@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::SocketAddr,
     time::{Duration, Instant},
 };
@@ -17,6 +17,7 @@ use crate::{
     error::{Error, Result},
     game::Bound,
     net::{
+        files::{Compared, Differs, FilesPlayed, files_read},
         following::Follower,
         greeting::{Greeting, Unlike},
         hosting::Peer,
@@ -27,6 +28,7 @@ use crate::{
 };
 
 pub(crate) mod driven;
+pub(crate) mod files;
 pub(crate) mod following;
 pub(crate) mod greeting;
 mod hosting;
@@ -56,6 +58,7 @@ const STANDS: u8 = 6;
 const THAT_IS_ALL: u8 = 7;
 const LIMBS: u8 = 8;
 const DRIVEN: u8 = 9;
+const FILES: u8 = 10;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 
@@ -246,6 +249,17 @@ impl Net {
         self.unlike
     }
 
+    pub fn differs(&self) -> BTreeSet<Differs> {
+        match &self.side {
+            Side::Hosts { peers, .. } => peers
+                .values()
+                .flat_map(|peer| peer.files.differs.iter().cloned())
+                .collect(),
+            Side::Joins(joined) => joined.files.differs.clone(),
+            Side::Seeking | Side::Alone { .. } => BTreeSet::new(),
+        }
+    }
+
     pub fn plays_as(&self) -> Option<Player> {
         match &self.side {
             Side::Hosts { .. } => Some(Player::FIRST),
@@ -354,6 +368,7 @@ pub fn tells(world: &mut World) {
         }
     }
 
+    net.tells_what_files_hold(world);
     net.tells_the_steps_taken();
 
     let now = net.now();
@@ -405,6 +420,8 @@ impl Net {
                     self.is_greeted(peer, rest, world);
                 } else if self.peers().contains(&peer) {
                     match &self.side {
+                        _ if kind == FILES => self.hears_what_files_hold(peer, rest),
+
                         Side::Hosts { .. } => self.host_heard(peer, kind, rest, world),
 
                         Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {
@@ -501,6 +518,42 @@ impl Net {
             }
 
             Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {}
+        }
+    }
+
+    fn compared_with(&mut self, with: PeerId) -> Option<&mut Compared> {
+        match &mut self.side {
+            Side::Hosts { peers, .. } => peers.get_mut(&with).map(|peer| &mut peer.files),
+            Side::Joins(joined) => (joined.server == with).then_some(&mut joined.files),
+            Side::Seeking | Side::Alone { .. } => None,
+        }
+    }
+
+    fn tells_what_files_hold(&mut self, world: &World) {
+        let Some(played) = world.get_resource::<FilesPlayed>() else {
+            return;
+        };
+
+        for peer in self.peers() {
+            let messages = self
+                .compared_with(peer)
+                .map(|compared| compared.tells(played))
+                .unwrap_or_default();
+
+            for message in messages {
+                self.sends(peer, Channel::Reliable, FILES, &message);
+            }
+        }
+    }
+
+    fn hears_what_files_hold(&mut self, from: PeerId, bytes: &[u8]) {
+        match (files_read(bytes), self.compared_with(from)) {
+            (Ok(files), Some(compared)) => compared.hears(files),
+            (Ok(_), None) => {}
+
+            (Err(garbled), _) => {
+                tracing::warn!(?from, ?garbled, "what their files hold was not read");
+            }
         }
     }
 
@@ -618,6 +671,27 @@ pub const VERBS: &[Verb] = &[
         does: |world, _| {
             Ok(Said::Flag(
                 world.get_resource::<Net>().is_some_and(Net::is_joined),
+            ))
+        },
+    },
+    Verb {
+        name: "differs",
+        takes: &[],
+        gives: Gives::List(&Gives::Text),
+        refuses: &[],
+        says: "What those played with over the network hold written otherwise than here: the scene, its prefabs and its scripts, a sentence each.",
+        example: "for what in differs() {\n    print(what);\n}",
+        does: |world, _| {
+            let differs = world
+                .get_resource::<Net>()
+                .map(Net::differs)
+                .unwrap_or_default();
+
+            Ok(Said::List(
+                differs
+                    .iter()
+                    .map(|differs| Said::Text(differs.to_string()))
+                    .collect(),
             ))
         },
     },

@@ -10,6 +10,7 @@ doctest = false
 
 [dependencies]
 bevy_ecs.workspace = true
+blake3.workspace = true
 glam.workspace = true
 laurus-asset.workspace = true
 laurus-audio.workspace = true

@@ -13,6 +13,7 @@ use laurus_scene::{Amiss, Id, Known, Parts, Place, Prefabs, Registry, Scene, Unf
 
 use crate::{
     error::{Error, Result},
+    net::files::{FilesPlayed, Holds},
     project::Opened,
     regions::Regions,
     roots::Roots,
@@ -31,9 +32,15 @@ pub struct PrefabFiles {
     as_read: BTreeMap<String, Stamp>,
     brought: u64,
     eye: Eye,
+    played: FilesPlayed,
 }
 
-fn read(path: &Path, registry: &Registry) -> Result<Scene> {
+fn read_and_noted(
+    path: &Path,
+    registry: &Registry,
+    played: &FilesPlayed,
+    (file, holds): (&str, Holds),
+) -> Result<Scene> {
     let reading = |source| Error::ReadingAScene {
         path: path.to_owned(),
         source,
@@ -49,10 +56,14 @@ fn read(path: &Path, registry: &Registry) -> Result<Scene> {
 
     let text = files::read_to_string(path).map_err(reading)?;
 
-    Scene::read(&text, registry).map_err(|source| Error::Scene {
+    let scene = Scene::read(&text, registry).map_err(|source| Error::Scene {
         path: path.to_owned(),
         source,
-    })
+    })?;
+
+    played.holds(file, holds, &text);
+
+    Ok(scene)
 }
 
 fn single(id: &Id, file: &str, place: &Place) -> Scene {
@@ -78,11 +89,25 @@ impl PrefabFiles {
             as_read: BTreeMap::new(),
             brought: 0,
             eye: Eye::default(),
+            played: FilesPlayed::default(),
         }
     }
 
     pub(crate) fn watched_by(self, eye: Eye) -> Self {
         Self { eye, ..self }
+    }
+
+    pub(crate) fn read_anew(&self) -> Self {
+        Self {
+            prefabs: Prefabs::default(),
+            as_read: BTreeMap::new(),
+            brought: 0,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn played(&self) -> FilesPlayed {
+        self.played.clone()
     }
 
     pub(crate) fn leaving_regions_folded(self) -> Self {
@@ -161,7 +186,11 @@ impl PrefabFiles {
         path: &Path,
         registry: &Registry,
     ) -> Result<Unfolded> {
-        let scene = read(path, registry)?;
+        let name = self
+            .roots
+            .named(path)
+            .unwrap_or_else(|| path.display().to_string());
+        let scene = read_and_noted(path, registry, &self.played, (&name, Holds::TheScene))?;
 
         self.unfolded(&scene, None, registry, MOST_IN_A_SCENE)
             .map_err(|error| match error {
@@ -229,7 +258,8 @@ impl PrefabFiles {
 
                 let path = self.roots.found(&file)?;
                 let as_read = Stamp::of(path.clone());
-                let prefab = read(&path, registry)?;
+                let prefab =
+                    read_and_noted(&path, registry, &self.played, (&file, Holds::APrefab))?;
 
                 self.as_read.insert(file.clone(), as_read);
                 self.prefabs.keep(file, prefab);

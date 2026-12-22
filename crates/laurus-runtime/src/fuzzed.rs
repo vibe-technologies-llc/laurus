@@ -24,6 +24,7 @@ use crate::{
     motion::Condition,
     net::{
         driven::{Driven, Runs, driven_read, driven_written},
+        files::{Digest, Files, Held, Holds as FileHolds, files_read, files_written},
         following::Follower,
         greeting::Greeting,
         input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
@@ -1175,6 +1176,36 @@ fn a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused() {
 
         if let Ok(seat) = read {
             assert_eq!(input::seat_read(&input::seat_written(seat)), Ok(seat));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_the_files_of_another_hold_in_any_bytes_is_read_back_or_refused() {
+    let held = |holds, text| Held {
+        holds,
+        digest: Digest::of(text),
+    };
+    let files: Files = [
+        ("town.toml", held(FileHolds::TheScene, "laurus = \"scene\"")),
+        ("houses/mill.toml", held(FileHolds::APrefab, "")),
+        (
+            "scripts/door.rhai",
+            held(FileHolds::AScript, "fn begins() {}"),
+        ),
+    ]
+    .map(|(file, held)| (file.to_owned(), held))
+    .into();
+
+    Fuzzer::of_bytes(files_written(&files)).each(|bytes| {
+        let read = files_read(bytes);
+
+        if let Ok(files) = &read {
+            for message in files_written(files) {
+                assert_eq!(files_read(&message).as_ref(), Ok(files));
+            }
         }
 
         Verdict::of(&read)

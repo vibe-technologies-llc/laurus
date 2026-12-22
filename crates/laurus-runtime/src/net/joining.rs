@@ -16,6 +16,7 @@ use crate::{
     game::{Bound, STEP, Seat},
     net::{
         driven::driven_read,
+        files::Compared,
         following::Follower,
         input::{self, Stepped, seat_read},
         leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
@@ -42,6 +43,7 @@ pub(super) struct Joined {
     pub(super) figure: Option<Entity>,
     pub(super) follower: Option<Follower>,
     pub(super) has_said_what_is_left_out: bool,
+    pub(super) files: Compared,
 }
 
 fn led_here(world: &mut World, plays: Option<Player>) -> EntityHashSet {
@@ -357,7 +359,7 @@ impl Net {
 }
 
 impl Joined {
-    pub(super) const fn with(server: PeerId) -> Self {
+    pub(super) fn with(server: PeerId) -> Self {
         Self {
             server,
             is_met: false,
@@ -372,6 +374,7 @@ impl Joined {
             figure: None,
             follower: None,
             has_said_what_is_left_out: false,
+            files: Compared::default(),
         }
     }
 

@@ -14,6 +14,7 @@ use laurus_script::{DEFINITIONS, Scripting, Scripts, files_used_by};
 
 use crate::{
     error::{Error, Result},
+    net::files::{FilesPlayed, Holds},
     roots::Roots,
     watch::{Eye, Watcher},
 };
@@ -112,10 +113,17 @@ impl ScriptFiles {
         texts
     }
 
-    fn bring(&self, file: &str, scripts: &mut Scripts) {
+    fn bring(&self, file: &str, world: &mut World) {
         self.eye.on(file);
 
+        let played = world.get_resource::<FilesPlayed>().cloned();
+        let scripts = &mut world.resource_mut::<Scripts>();
+
         let read = self.text(file).and_then(|text| {
+            if let Some(played) = played {
+                played.holds(file, Holds::AScript, &text);
+            }
+
             scripts
                 .read(file, &text)
                 .map_err(|source| Error::Script { source })
@@ -139,7 +147,7 @@ impl ScriptFiles {
         let written_again: BTreeSet<String> = self.written_again.try_iter().collect();
 
         for file in &written_again {
-            self.bring(file, &mut world.resource_mut::<Scripts>());
+            self.bring(file, world);
         }
 
         loop {
@@ -151,7 +159,7 @@ impl ScriptFiles {
             }
 
             for file in &wanted {
-                self.bring(file, &mut world.resource_mut::<Scripts>());
+                self.bring(file, world);
             }
         }
     }

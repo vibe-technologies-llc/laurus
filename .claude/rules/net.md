@@ -103,7 +103,17 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   and the digest of the parts, since a part is told by its number among them. One unlike is said by what is unlike
   (`Unlike`, `is_unlike`), told nothing of the world and let go, and its own game goes on
   (`one_whose_game_has_other_parts_is_refused_and_told_nothing_and_both_know_why`). One who never greets is let go after
-  three seconds. A change to what any message says moves `PROTOCOL`. The digest says nothing of scenes or scripts.
+  three seconds. A change to what any message says moves `PROTOCOL`.
+- **Then each tells the other what its files hold** (`FilesPlayed`, `Compared`): the scene, its prefabs and its scripts by name
+  and eight bytes of a digest of the text, its line ends aside. It is taken where a file is read to be played, so nothing is
+  read twice, and told again as more is read (a region's prefab, a script written again), only what is new of it.
+  One that both hold otherwise, or another scene, is said in words on both ends (`Differs`: "the script door.rhai is not the
+  same there as here") in the log, by `Net::differs` and by the verb `differs`, until it is the same.
+  **One may join all the same**: the world and what scripts do in it are the host's and are told, so a difference shows
+  only in what a guest works out alone, and refusing would keep two apart over a comment in a script
+  (`one_whose_script_is_an_older_one_joins_and_both_are_told_which_file_differs`,
+  `two_who_play_the_same_files_are_told_that_nothing_differs`). A file only one has read is not compared, and models and
+  pictures are not told of.
 - **The host tells each who joined twenty times a second what changed from what that one was told last** (`Teller`,
   `ToldTo`): what comes, changes and goes as the bytes of *A scene over the wire*, on the `Reliable` channel, in
   pieces that each are read whole; what the link has no room for waits and is told as it is then.
@@ -289,5 +299,5 @@ wheels the host takes them by, and is put right where the host has it otherwise 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
 it and says nothing, what a rendezvous is asked and told is read back as written, what a host tells is followed or refused
-whole, and a greeting, what moves, how a figure lies, how others drive, where one stands, the steps of one who joined and the number a host
+whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, where one stands, the steps of one who joined and the number a host
 tells them are read back as written or refused.

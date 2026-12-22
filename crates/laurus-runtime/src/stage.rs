@@ -457,6 +457,8 @@ pub(crate) fn begun_or_come_back(
     files: PrefabFiles,
     saved: Option<Saved>,
 ) -> Result<()> {
+    game.world.insert_resource(files.played());
+
     let Some(saved) = saved else {
         game.fill(&began.scene)?;
         begun_around(
@@ -935,8 +937,10 @@ impl Stage {
         begun_or_come_back(
             &mut game,
             &played.began,
-            PrefabFiles::within(self.roots.clone())
-                .watched_by(self.eye.clone())
+            self.game
+                .world
+                .resource::<PrefabFiles>()
+                .read_anew()
                 .leaving_regions_folded(),
             saved,
         )?;
@@ -1177,8 +1181,10 @@ impl Stage {
     }
 
     fn written_in(&self, path: &Path) -> Result<Unfolded> {
-        PrefabFiles::within(self.roots.clone())
-            .watched_by(self.eye.clone())
+        self.game
+            .world
+            .resource::<PrefabFiles>()
+            .read_anew()
             .leaving_regions_folded()
             .opened_with_regions(path, self.game.registry())
     }

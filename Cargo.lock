@@ -3741,6 +3741,7 @@ name = "laurus-runtime"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "blake3",
  "evdev",
  "glam 0.34.4",
  "laurus-asset",
