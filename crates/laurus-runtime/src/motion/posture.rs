@@ -178,6 +178,7 @@ pub struct Posture {
     set: Vec<Weighs>,
     weights: Vec<f32>,
     has_weighed: Vec<bool>,
+    dials: Vec<f32>,
     is_trodden: bool,
     inertia: Option<Inertia>,
     nudges: Nudges,
@@ -471,6 +472,7 @@ impl Posture {
             file: file.to_owned(),
             rig: Arc::clone(rig),
             moves: Arc::clone(rig),
+            dials: rig.dials_at_rest(),
             ..Self::default()
         }
     }
@@ -1536,8 +1538,14 @@ impl Posture {
     pub(super) fn weighs(&mut self, over: &[LaidOver], set: Vec<Weighs>) -> bool {
         let is_as_it_was = !self.stands.is_empty() && self.over == over && self.set == set;
 
-        if self.rig.morphs.is_empty() || is_as_it_was {
+        if is_as_it_was {
             return false;
+        }
+
+        let is_turned = self.is_turned(over);
+
+        if self.rig.morphs.is_empty() {
+            return is_turned;
         }
 
         let mut weights =
@@ -1563,7 +1571,19 @@ impl Posture {
 
         self.set = set;
         self.weights = weights;
-        is_changed
+        is_changed || is_turned
+    }
+
+    fn is_turned(&mut self, over: &[LaidOver]) -> bool {
+        if self.dials.is_empty() {
+            return false;
+        }
+
+        let said = self.moves.dials_under(&self.playing(), &all_above(over));
+        let is_turned = self.dials != said;
+
+        self.dials = said;
+        is_turned
     }
 
     pub(super) fn stands(
@@ -1679,6 +1699,10 @@ impl Posture {
                 Some((by, turned))
             }
         }
+    }
+
+    pub fn dials(&self) -> &[f32] {
+        &self.dials
     }
 
     pub fn weights(&self) -> &[f32] {

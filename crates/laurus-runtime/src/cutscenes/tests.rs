@@ -556,6 +556,7 @@ fn who_goes_and_turns() -> Rig {
             },
         ],
         weighings: Vec::new(),
+        turnings: Vec::new(),
     };
 
     Rig {
@@ -574,6 +575,7 @@ fn who_goes_and_turns() -> Rig {
             clip("stand", 2.0, Vec3::ZERO, 0.0),
         ],
         morphs: Vec::new(),
+        dials: Vec::new(),
     }
 }
 

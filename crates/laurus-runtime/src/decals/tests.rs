@@ -382,6 +382,7 @@ fn two_joints_apart() -> Rig {
                 keys: Keys::Places(vec![[0.0, 1.0, 0.0], [4.0, 1.0, 0.0]]),
             }],
             weighings: Vec::new(),
+            turnings: Vec::new(),
         }],
         ..Rig::default()
     }

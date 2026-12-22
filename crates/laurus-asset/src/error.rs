@@ -144,6 +144,10 @@ pub enum Error {
     },
     #[error("clip {clip} has keys out of order, or not one for every moment")]
     UnevenClip { clip: usize },
+    #[error(
+        "a channel of a clip, read by sampler {sampler}, is moved by a pointer it does not tell"
+    )]
+    PointsNowhere { sampler: usize },
     #[error("the instances of node {node} are told of by attributes of different lengths")]
     UnevenInstances { node: usize },
     #[error("the instances of node {node} bring the document past the {most} placings it may make")]

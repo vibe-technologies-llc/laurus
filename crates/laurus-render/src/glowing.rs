@@ -17,6 +17,7 @@ const GROUPS_OF_A_ROW: u32 = 1 << 10;
 const THREADS_OF_A_GROUP: u32 = 1 << LEVELS_AT_ONCE;
 const LEAST_LEFT_OF_THE_AREA: f32 = 0.05;
 
+#[derive(Clone)]
 pub struct Glowing {
     pub nits: f32,
     pub over: [Vec3; 2],
@@ -25,6 +26,7 @@ pub struct Glowing {
     pub areas: Areas,
 }
 
+#[derive(Clone)]
 pub struct Areas {
     pub at_rest: f32,
     of_each_joint: Vec<(usize, f32)>,

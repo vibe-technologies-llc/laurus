@@ -17,6 +17,7 @@ const WORDS_OF_A_CLUSTER: usize = 7;
 const INDICES_OF_A_TRIANGLE: usize = 3;
 const BYTES_OF_A_WORD: usize = 4;
 
+#[derive(Clone)]
 pub struct Clustered {
     pub placed: Placed,
     pub indices: u32,

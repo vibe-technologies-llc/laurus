@@ -1,3 +1,5 @@
+mod outfits;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
@@ -21,6 +23,8 @@ use laurus_vk::{
 };
 use parking_lot::Mutex;
 
+use self::outfits::Outfit;
+pub use self::outfits::{Fitted, OutfitId};
 use crate::{
     bodies::{Held, Reach, reach_over, reaches_of},
     clustered::{self, Clustered},
@@ -237,6 +241,7 @@ struct Contents {
     materials: Vec<MaterialNumber>,
     textures: Vec<Texture>,
     streams: Vec<u32>,
+    outfits: BTreeMap<u32, Outfit>,
 }
 
 pub(crate) struct Exchange {
@@ -270,6 +275,7 @@ pub struct World {
     materials: Vec<shaders::Material>,
     parcels: BTreeMap<u32, Contents>,
     taken_in: u32,
+    outfits: u32,
 }
 
 #[must_use]
@@ -1237,6 +1243,7 @@ impl World {
             materials: Vec::new(),
             parcels: BTreeMap::new(),
             taken_in: 0,
+            outfits: 0,
         })
     }
 
@@ -1368,9 +1375,16 @@ impl World {
         let mut changed = Vec::new();
 
         for (parcel, words) in &words {
-            let numbers: BTreeSet<u32> = self.parcels[parcel]
+            let contents = &self.parcels[parcel];
+            let worn_over = contents
+                .outfits
+                .values()
+                .flat_map(|outfit| outfit.materials.values());
+
+            let numbers: BTreeSet<u32> = contents
                 .materials
                 .iter()
+                .chain(worn_over)
                 .map(|numbered| numbered.number)
                 .collect();
 
@@ -1418,6 +1432,7 @@ impl World {
                 .collect(),
             textures: parcel.textures,
             streams,
+            outfits: BTreeMap::new(),
         };
 
         for (number, mesh) in parcel.meshes {
@@ -1451,6 +1466,10 @@ impl World {
             if let Some(mesh) = self.meshes[*mesh as usize].take() {
                 self.bottoms.let_go(&mesh.bottom);
             }
+        }
+
+        for mesh in contents.outfits.values().flat_map(|outfit| &outfit.meshes) {
+            self.meshes[*mesh as usize] = None;
         }
 
         for bed in &contents.beds {

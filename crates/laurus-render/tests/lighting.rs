@@ -1,4 +1,4 @@
-use std::{f32::consts::PI, iter::repeat_n, time::Duration};
+use std::{collections::BTreeMap, f32::consts::PI, iter::repeat_n, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
@@ -377,6 +377,97 @@ fn a_closed_room_that_glows_is_as_bright_as_its_reflections_add_up_to() {
 
     assert!(near(found, wanted, 0.01), "{found} against {wanted}");
 
+    lit.heard_nothing();
+}
+
+#[test]
+fn an_outfit_changes_what_one_wears_and_leaves_the_others_as_they_are() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let glowing = Chamber {
+        half: 2.0,
+        material: matt(0.0, 3.0),
+    }
+    .squares();
+    let view = held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS);
+    let every_side = |nits| -> Vec<(usize, Material)> {
+        (0..glowing.len())
+            .map(|side| (side, matt(0.0, nits)))
+            .collect()
+    };
+
+    let mut lit = Lit::of(&[floor(0.5)]);
+
+    let mut loader = lit.world.loader();
+
+    let own: Vec<MeshId> = glowing
+        .iter()
+        .map(|square| loaded(&mut loader, square))
+        .collect();
+    let parcel = loader.parcel().expect("a parcel");
+    let parcel = lit.world.take_in(parcel).expect("it is taken in");
+
+    let stood = |instead: &BTreeMap<MeshId, MeshId>| -> Placings {
+        (0..)
+            .zip(own.iter().zip(&glowing))
+            .map(|(whose, (mesh, square))| Placing {
+                whose,
+                mesh: *instead.get(mesh).unwrap_or(mesh),
+                turned: Mat3::IDENTITY,
+                at: square.centre.as_dvec3(),
+                pose: None,
+                stillness: Stillness::Moves,
+            })
+            .collect()
+    };
+
+    let fitted = lit
+        .world
+        .puts_on(parcel, &every_side(6.0))
+        .expect("an outfit");
+
+    assert_eq!(fitted.instead.len(), own.len());
+
+    lit.placings = stood(&fitted.instead);
+
+    let put_on = lit.nits(&[], NIGHT, view, 4);
+
+    lit.world
+        .alters(fitted.id, &every_side(1.0))
+        .expect("it is altered");
+
+    let altered = lit.nits(&[], NIGHT, view, 4);
+
+    lit.world
+        .alters(fitted.id, &every_side(0.0))
+        .expect("it is put out");
+
+    let put_out = lit.nits(&[], NIGHT, view, 4);
+
+    lit.placings = stood(&BTreeMap::new());
+
+    let of_the_others = lit.nits(&[], NIGHT, view, 4);
+
+    lit.world.takes_off(fitted.id);
+
+    let after_it = lit.nits(&[], NIGHT, view, 4);
+    let no_longer = lit.world.alters(fitted.id, &every_side(1.0));
+    let of_no_such_material = lit.world.puts_on(parcel, &[(99, matt(0.0, 1.0))]);
+
+    assert!(near(put_on, 6.0, 0.01), "{put_on}");
+    assert!(near(altered, 1.0, 0.01), "{altered}");
+    assert_eq!(put_out, Vec3::ZERO);
+    assert!(near(of_the_others, 3.0, 0.01), "{of_the_others}");
+    assert!(near(after_it, 3.0, 0.01), "{after_it}");
+    assert!(matches!(no_longer, Err(Error::NotOfThisWorld { .. })));
+    assert!(matches!(
+        of_no_such_material,
+        Err(Error::NotOfThisWorld { index: 99 })
+    ));
+
+    lit.world.let_go(parcel);
     lit.heard_nothing();
 }
 

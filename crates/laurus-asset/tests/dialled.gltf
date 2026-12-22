@@ -1,0 +1,451 @@
+{
+  "asset": {
+    "version": "2.0"
+  },
+  "extensionsUsed": [
+    "KHR_animation_pointer",
+    "KHR_lights_punctual",
+    "KHR_materials_emissive_strength",
+    "KHR_materials_transmission"
+  ],
+  "extensionsRequired": [
+    "KHR_animation_pointer"
+  ],
+  "extensions": {
+    "KHR_lights_punctual": {
+      "lights": [
+        {
+          "type": "point",
+          "intensity": 0.0
+        }
+      ]
+    }
+  },
+  "cameras": [
+    {
+      "type": "perspective",
+      "perspective": {
+        "yfov": 0.5,
+        "znear": 0.1
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "name": "sign",
+      "mesh": 0
+    },
+    {
+      "name": "left",
+      "translation": [
+        -2,
+        0,
+        0
+      ],
+      "extensions": {
+        "KHR_lights_punctual": {
+          "light": 0
+        }
+      }
+    },
+    {
+      "name": "right",
+      "translation": [
+        2,
+        0,
+        0
+      ],
+      "extensions": {
+        "KHR_lights_punctual": {
+          "light": 0
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "indices": 1,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "indices": 1,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "alphaMode": "BLEND",
+      "extensions": {
+        "KHR_materials_emissive_strength": {
+          "emissiveStrength": 4.0
+        }
+      }
+    },
+    {
+      "alphaMode": "MASK",
+      "normalTexture": {
+        "index": 0
+      }
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    }
+  ],
+  "images": [
+    {
+      "uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoaPgPRwzEcQA20R/x6taOpAAAAABJRU5ErkJggg=="
+    }
+  ],
+  "animations": [
+    {
+      "name": "pulse",
+      "samplers": [
+        {
+          "input": 2,
+          "output": 4
+        },
+        {
+          "input": 2,
+          "output": 5
+        },
+        {
+          "input": 2,
+          "output": 6
+        },
+        {
+          "input": 3,
+          "output": 10,
+          "interpolation": "CUBICSPLINE"
+        },
+        {
+          "input": 2,
+          "output": 7
+        },
+        {
+          "input": 2,
+          "output": 6
+        },
+        {
+          "input": 2,
+          "output": 11
+        },
+        {
+          "input": 2,
+          "output": 6,
+          "interpolation": "STEP"
+        },
+        {
+          "input": 2,
+          "output": 8
+        },
+        {
+          "input": 2,
+          "output": 9
+        },
+        {
+          "input": 2,
+          "output": 6
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/nodes/0/translation"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 1,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/0/pbrMetallicRoughness/baseColorFactor"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 2,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/0/pbrMetallicRoughness/metallicFactor"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 3,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/0/pbrMetallicRoughness/roughnessFactor"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 4,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/0/emissiveFactor"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 5,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/0/extensions/KHR_materials_transmission/transmissionFactor"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 6,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/1/alphaCutoff"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 7,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/materials/1/normalTexture/scale"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 8,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/extensions/KHR_lights_punctual/lights/0/intensity"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 9,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/extensions/KHR_lights_punctual/lights/0/color"
+              }
+            }
+          }
+        },
+        {
+          "sampler": 10,
+          "target": {
+            "path": "pointer",
+            "extensions": {
+              "KHR_animation_pointer": {
+                "pointer": "/cameras/0/perspective/yfov"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 4,
+      "type": "VEC3",
+      "min": [
+        -1,
+        -1,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        0
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5123,
+      "count": 6,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1
+      ]
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        2
+      ]
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 9,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 10,
+      "componentType": 5126,
+      "count": 6,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 11,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 48
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 48,
+      "byteLength": 12
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 60,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 68,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 76,
+      "byteLength": 24
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 100,
+      "byteLength": 32
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 132,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 140,
+      "byteLength": 24
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 164,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 172,
+      "byteLength": 24
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 196,
+      "byteLength": 24
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 220,
+      "byteLength": 8
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 228,
+      "uri": "data:application/octet-stream;base64,AACAvwAAgL8AAAAAAACAPwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgD8AAAAAAAABAAIAAAACAAMAAAAAAAAAgD8AAAAAAAAAQAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAPwAAgD8AAIA+AACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAPwAAgD4AAAAAAADIQgAAgD8AAIA/AACAPwAAgD8AAAA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA+AAAAAAAAgD4AAEA/"
+    }
+  ]
+}

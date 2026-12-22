@@ -131,15 +131,123 @@ impl Weighing {
     }
 }
 
-impl Clip {
-    fn weighs(&self, seconds: f32, morphs: usize) -> Vec<Option<f32>> {
-        let mut weights = vec![None; morphs];
+type OfAClip = fn(&Clip) -> &[Weighing];
 
-        for weighing in &self.weighings {
+struct Blending<'a> {
+    rig: &'a Rig,
+    of: OfAClip,
+    at_rest: Vec<f32>,
+}
+
+impl Blending<'_> {
+    fn weighs(&self, clip: &Clip, seconds: f32) -> Vec<Option<f32>> {
+        let mut weights = vec![None; self.at_rest.len()];
+
+        for weighing in (self.of)(clip) {
             weights[weighing.morph as usize] = weighing.at(seconds);
         }
 
         weights
+    }
+
+    fn weighed(&self, playing: &[Playing]) -> Vec<Option<f32>> {
+        let whole: f32 = playing.iter().map(|one| one.share.max(0.0)).sum();
+        let most = whole.max(1.0);
+        let mut weighed = vec![None; self.at_rest.len()];
+
+        for one in playing.iter().filter(|one| one.share > 0.0) {
+            let Some(clip) = self.rig.clips.get(one.clip) else {
+                continue;
+            };
+
+            for ((weighed, now), at_rest) in weighed
+                .iter_mut()
+                .zip(self.weighs(clip, one.seconds))
+                .zip(&self.at_rest)
+            {
+                if let Some(now) = now {
+                    *weighed =
+                        Some(weighed.unwrap_or(*at_rest) + (now - at_rest) * one.share / most);
+                }
+            }
+        }
+
+        weighed
+    }
+
+    fn under(
+        &self,
+        playing: &[Playing],
+        besides: &[f32],
+        above: &[Above<'_>],
+        joint_of: impl Fn(usize) -> Option<u32>,
+    ) -> Vec<f32> {
+        let mut weights: Vec<f32> = self
+            .weighed(playing)
+            .into_iter()
+            .zip(&self.at_rest)
+            .enumerate()
+            .map(|(at, (weight, at_rest))| weight.unwrap_or(*at_rest) + beside(besides, at))
+            .collect();
+
+        if weights.is_empty() {
+            return weights;
+        }
+
+        for above in above.iter().filter(|above| above.share > 0.0) {
+            let is_in_it = above.below.map(|top| self.rig.branch(top));
+            let is_moved = |at: usize| {
+                is_in_it.as_ref().is_none_or(|is_in_it| {
+                    joint_of(at).is_some_and(|joint| is_in_it[joint as usize])
+                })
+            };
+
+            self.weighs_over(above, is_moved, &mut weights);
+        }
+
+        weights
+    }
+
+    fn weighs_over(
+        &self,
+        above: &Above<'_>,
+        is_moved: impl Fn(usize) -> bool,
+        weights: &mut [f32],
+    ) {
+        let share = above.share.clamp(0.0, 1.0);
+
+        if !above.adds {
+            for (at, over) in self.weighed(above.playing).into_iter().enumerate() {
+                if let Some(over) = over.filter(|_| is_moved(at)) {
+                    let over = over + beside(above.weighs_besides, at);
+
+                    weights[at] += (over - weights[at]) * share;
+                }
+            }
+
+            return;
+        }
+
+        for one in above.playing {
+            let Some(clip) = self.rig.clips.get(one.clip) else {
+                continue;
+            };
+            let from = above
+                .from
+                .and_then(|from| self.rig.clips.get(from))
+                .unwrap_or(clip);
+
+            let first = self.weighs(from, 0.0);
+            let now = self.weighs(clip, one.seconds);
+
+            for (at, (first, now)) in first.into_iter().zip(now).enumerate() {
+                if let (Some(first), Some(now), true) = (first, now, is_moved(at)) {
+                    let now = now + beside(above.weighs_besides, at);
+
+                    weights[at] += (now - first) * share * one.share;
+                }
+            }
+        }
     }
 }
 
@@ -152,32 +260,6 @@ impl Rig {
         self.morphs.iter().map(|morph| morph.at_rest).collect()
     }
 
-    fn weighed(&self, playing: &[Playing]) -> Vec<Option<f32>> {
-        let whole: f32 = playing.iter().map(|one| one.share.max(0.0)).sum();
-        let most = whole.max(1.0);
-        let mut weighed = vec![None; self.morphs.len()];
-
-        for one in playing.iter().filter(|one| one.share > 0.0) {
-            let Some(clip) = self.clips.get(one.clip) else {
-                continue;
-            };
-
-            for ((weighed, now), morph) in weighed
-                .iter_mut()
-                .zip(clip.weighs(one.seconds, self.morphs.len()))
-                .zip(&self.morphs)
-            {
-                if let Some(now) = now {
-                    *weighed = Some(
-                        weighed.unwrap_or(morph.at_rest) + (now - morph.at_rest) * one.share / most,
-                    );
-                }
-            }
-        }
-
-        weighed
-    }
-
     pub fn weights_under(&self, playing: &[Playing], above: &[Above<'_>]) -> Vec<f32> {
         self.weights_nudged(playing, &[], above)
     }
@@ -188,67 +270,39 @@ impl Rig {
         besides: &[f32],
         above: &[Above<'_>],
     ) -> Vec<f32> {
-        let mut weights: Vec<f32> = self
-            .weighed(playing)
-            .into_iter()
-            .zip(&self.morphs)
-            .enumerate()
-            .map(|(at, (weight, morph))| weight.unwrap_or(morph.at_rest) + beside(besides, at))
-            .collect();
-
-        if weights.is_empty() {
-            return weights;
+        Blending {
+            rig: self,
+            of: |clip| &clip.weighings,
+            at_rest: self.weights_at_rest(),
         }
-
-        for above in above.iter().filter(|above| above.share > 0.0) {
-            self.weighs_over(above, &mut weights);
-        }
-
-        weights
+        .under(playing, besides, above, |morph| {
+            Some(self.morphs[morph].joint)
+        })
     }
 
-    fn weighs_over(&self, above: &Above<'_>, weights: &mut [f32]) {
-        let share = above.share.clamp(0.0, 1.0);
-        let is_in_it = above.below.map(|top| self.branch(top));
+    pub fn dials_at_rest(&self) -> Vec<f32> {
+        self.dials.iter().map(|dial| dial.at_rest).collect()
+    }
 
-        let is_moved = |morph: usize| {
-            is_in_it
-                .as_ref()
-                .is_none_or(|is_in_it| is_in_it[self.morphs[morph].joint as usize])
-        };
+    pub fn dials_under(&self, playing: &[Playing], above: &[Above<'_>]) -> Vec<f32> {
+        let above: Vec<Above<'_>> = above
+            .iter()
+            .map(|above| Above {
+                weighs_besides: &[],
+                ..*above
+            })
+            .collect();
 
-        if !above.adds {
-            for (morph, over) in self.weighed(above.playing).into_iter().enumerate() {
-                if let Some(over) = over.filter(|_| is_moved(morph)) {
-                    let over = over + beside(above.weighs_besides, morph);
-
-                    weights[morph] += (over - weights[morph]) * share;
-                }
-            }
-
-            return;
+        Blending {
+            rig: self,
+            of: |clip| &clip.turnings,
+            at_rest: self.dials_at_rest(),
         }
-
-        for one in above.playing {
-            let Some(clip) = self.clips.get(one.clip) else {
-                continue;
-            };
-            let from = above
-                .from
-                .and_then(|from| self.clips.get(from))
-                .unwrap_or(clip);
-
-            let first = from.weighs(0.0, weights.len());
-            let now = clip.weighs(one.seconds, weights.len());
-
-            for (morph, (first, now)) in first.into_iter().zip(now).enumerate() {
-                if let (Some(first), Some(now), true) = (first, now, is_moved(morph)) {
-                    let now = now + beside(above.weighs_besides, morph);
-
-                    weights[morph] += (now - first) * share * one.share;
-                }
-            }
-        }
+        .under(playing, &[], &above, |dial| self.dials[dial].joint)
+        .into_iter()
+        .zip(&self.dials)
+        .map(|(said, dial)| if said.is_finite() { said } else { dial.at_rest })
+        .collect()
     }
 
     pub(super) fn worn_weighings(&self, clips_of: &Self, clip: &Clip) -> Vec<Weighing> {

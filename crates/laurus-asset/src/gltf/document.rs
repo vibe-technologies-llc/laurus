@@ -224,9 +224,9 @@ impl Default for Material {
 
 impl Material {
     pub fn is_lit_though_it_asks_not_to_be(&mut self) {
-        if self.extensions.unlit.is_none() {
+        let Some(unlit) = self.extensions.unlit.take() else {
             return;
-        }
+        };
 
         let MetallicRoughness {
             base_color_factor,
@@ -249,6 +249,7 @@ impl Material {
                     specular_factor: 0.0,
                     ..Specular::default()
                 },
+                unlit: Some(unlit),
                 ..MaterialExtensions::default()
             },
             ..Self::default()
@@ -637,6 +638,20 @@ pub struct Channel {
 pub struct Target {
     pub node: Option<usize>,
     pub path: String,
+    #[serde(default)]
+    pub extensions: TargetExtensions,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct TargetExtensions {
+    #[serde(rename = "KHR_animation_pointer")]
+    pub pointed: Option<Pointed>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Pointed {
+    pub pointer: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]

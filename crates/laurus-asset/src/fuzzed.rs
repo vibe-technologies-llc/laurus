@@ -34,11 +34,11 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NO_CHIPS, BYTES_OF_NO_MORPHS, BYTES_OF_NO_VARIANTS, BYTES_OF_NOTHING_BESIDE,
-            BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS, BYTES_SINCE_HIERARCHIES,
-            before_any_had_variants, before_any_was_cut, before_anything_stood_beside,
-            before_edges_were_told_apart, before_meshes_had_morphs, one_of_everything,
-            with_a_hierarchy,
+            BYTES_OF_NO_CHIPS, BYTES_OF_NO_DIALS, BYTES_OF_NO_MORPHS, BYTES_OF_NO_VARIANTS,
+            BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS,
+            BYTES_SINCE_HIERARCHIES, before_any_had_dials, before_any_had_variants,
+            before_any_was_cut, before_anything_stood_beside, before_edges_were_told_apart,
+            before_meshes_had_morphs, one_of_everything, with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -66,6 +66,7 @@ const SQUARE: &str = include_str!("../tests/square.gltf");
 const HELD: &str = include_str!("../tests/held.gltf");
 const MORPHED: &str = include_str!("../tests/morphed.gltf");
 const VARIED: &str = include_str!("../tests/varied.gltf");
+const DIALLED: &str = include_str!("../tests/dialled.gltf");
 const JPEGS: [&[u8]; 3] = [
     include_bytes!("../tests/coloured.jpg"),
     include_bytes!("../tests/progressive.jpg"),
@@ -198,6 +199,10 @@ fn poses(model: &Model) {
             let weights = model.rig.weights_under(&playing, &[]);
 
             assert_eq!(weights.len(), model.rig.morphs.len());
+            assert_eq!(
+                model.rig.dials_under(&playing, &[]).len(),
+                model.rig.dials.len()
+            );
 
             for skin in 0..=model.rig.skins.len() {
                 model.rig.bends(skin, &stands);
@@ -369,6 +374,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_chips = &before_chips[..before_chips.len() - BYTES_OF_NO_CHIPS];
     let before_variants = before_any_had_variants(with_a_hierarchy()).packed();
     let before_variants = &before_variants[..before_variants.len() - BYTES_OF_NO_VARIANTS];
+    let before_dials = before_any_had_dials(with_a_hierarchy()).packed();
+    let before_dials = &before_dials[..before_dials.len() - BYTES_OF_NO_DIALS];
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -380,6 +387,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_morphs,
         saying_before_chips,
         saying_before_variants,
+        saying_before_dials,
     ] = [
         before_besides,
         before_hierarchies,
@@ -387,6 +395,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         before_morphs,
         before_chips,
         before_variants,
+        before_dials,
     ]
     .map(saying_how);
 
@@ -413,6 +422,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_morphs,
         &saying_before_chips,
         &saying_before_variants,
+        &saying_before_dials,
     ]
     .into_iter()
     .enumerate()
@@ -876,6 +886,10 @@ fn a_gltf_document_of_any_words_is_a_model_or_refused() {
         "\"variants\": [0]",
         "\"material\": 2",
         "\"MASK\"",
+        "\"/materials/0/emissiveFactor\"",
+        "\"/materials/9/alphaCutoff\"",
+        "\"/extensions/KHR_lights_punctual/lights/0/intensity\"",
+        "\"CUBICSPLINE\"",
         "\"STEP\"",
         "\"../up.bin\"",
         "\"data:;base64,AAAA\"",
@@ -894,7 +908,7 @@ fn a_gltf_document_of_any_words_is_a_model_or_refused() {
         "[]",
     ];
 
-    Fuzzer::of_text([SQUARE, HELD, MORPHED, VARIED], words).texts(|text| {
+    Fuzzer::of_text([SQUARE, HELD, MORPHED, VARIED, DIALLED], words).texts(|text| {
         fs::write(&path, text).expect("a scratch file");
 
         imports(&path, &shelved)

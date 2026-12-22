@@ -146,6 +146,18 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   its placings, rig, lamps and views, is the same in every variant. `Model::wears` puts one on; what is stored
   is the model as it was made, and a model stored before has none (`with_no_variants`). The textures of all of them
   are the model's. A variant without a name is `variant 1`, `variant 2`.
+- **A clip moves more than joints by `KHR_animation_pointer`** (`gltf/pointed.rs`). A pointer at a node's place, turn, size or
+  weights is what a plain channel says. One at a factor of a material (colour, metalness, roughness, glow and how many times it
+  glows, how far its relief stands out, where it is cut, transmission) or at a lamp's colour or strength is a `Dial` of the rig: what it `Turns`,
+  what it says at rest and the joint it goes with, none for a material. A clip's `turnings` are its keys, one a part, and
+  `Rig::dials_under` blends them as weights are (`Blending`), by share, layer and branch; a layer below a joint turns no
+  material. `Model::turned_materials` makes the materials of what the dials say, each held to what it may be.
+- **What a clip moves is not judged by how it rests**: a lamp of no strength is kept where a clip lights it, and a material whose
+  opacity or whose cut is moved is not made solid by a picture without holes
+  (`a_material_a_clip_makes_clearer_is_not_taken_for_a_solid_one`). A glow and its strength are both dials as soon as one is.
+- **What no clip can move is told once, as the model is cooked** (`tells_what_is_not_moved`): where a picture lies, since that is
+  baked into the coordinates (`Layings`), a camera, a cone, an index, and what a material that is unlit or of specular and gloss does not have.
+  A pointer at a material or a lamp the document lacks refuses it. A model stored before has no dials (`with_no_dials`).
 - **A model may be stored cut into pieces** (`chips`, none in what was stored before they were; `with_no_chips`), beside the one it was cut from
   and named by it, so a new cook of the model cuts it anew (`breaking.md`).
 - **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge

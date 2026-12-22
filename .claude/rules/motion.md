@@ -111,6 +111,11 @@ foot.joint = "b_LeftFoot01_017"
   It is a part as any other, so the inspector, a lane of a cutscene and a script move its `weight`, and it is let go by
   taking it away (`a_shape_set_by_its_name_takes_the_place_of_what_the_clips_say_until_it_is_let_go`). A model with no
   motion, and one in a scene that is only looked at, shows it too. The editor offers the names.
+- **What else a clip turns is worked out with the weights** (`Posture::dials`, the `Dial` of `asset.md`), so a fade, a layer and a graph
+  blend a colour as they blend a joint; a switch eased by inertia turns it at once. Clips of another model turn nothing.
+  Whoever plays one wears materials of its own (`Models::follow_the_dials`, the outfits of `render.md`) from the first moment they
+  differ from rest, so two of a model each show their own moment (`each_that_plays_a_clip_wears_the_colours_of_its_own_moment`).
+  A lamp is worked out where it is lit (`Dimmer`), and one that gives nothing is not told to the renderer.
 - **Scripts name shapes**: `morphs(entity)` lists them, `morph(entity, name)` reads how much of one shows with everything
   laid over it, and `set_morph(entity, name, weight)` sets the child that holds one, made the first time, and gives it.
 - **A model with shapes and no joints is posed from the first time one shows** and from then on

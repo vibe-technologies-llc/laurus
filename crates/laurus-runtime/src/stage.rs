@@ -1570,6 +1570,8 @@ impl Stage {
 
             self.models
                 .follow(&mut self.game.world, &mut self.world, passed);
+            self.models
+                .follow_the_dials(&mut self.game.world, &mut self.world);
         }
 
         let sights = self.sights();

@@ -46,6 +46,14 @@ guard, so what it learnt of probes is read before those are built.
   (`a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen`). A mesh's number is
   never given twice, so a stale one is refused and not mistaken; a material's is, since the table
   of them is a `Ledger`, written between two frames.
+- **One of many may wear materials of its own** (an outfit, `world/outfits.rs`): `puts_on` writes some materials of a parcel
+  anew under other numbers and gives each mesh that wears one a double that shares its corners, its structure and its
+  clusters, `alters` rewrites them where they lie and `takes_off` drops them; the parcel's own stay as they were
+  (`an_outfit_changes_what_one_wears_and_leaves_the_others_as_they_are`). So a changing colour costs a row of the table and no
+  word in a material or a placing. An outfit has the textures of what it stands in for, streamed with them, and goes with its parcel.
+  What a structure and a tree of glowing triangles are made for is settled at the load: a mesh that will let light through
+  or glow is loaded as if it did (`Model::materials_at_their_farthest`) and redressed to how it rests. What fades by holes or by glass
+  has every kept map of a lamp's shadow drawn again as it changes (`redressed`).
 - **A placing keeps its slot until it leaves it.** `Placings` are stood, changed and left, not listed anew a frame;
   each change turns a page, so whoever knows the page it saw (`Edition`) is told what has changed since
   (`changed_since`), and a copy that goes its own way is of another lineage and told whole. The lowest slot left

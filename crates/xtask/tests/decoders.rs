@@ -174,6 +174,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/gltf.rs", TriedBy(IMPORTS)),
     ("laurus-asset/src/gltf/data.rs", TriedBy(IMPORTS)),
     ("laurus-asset/src/gltf/folded.rs", TriedBy(FOLDED)),
+    ("laurus-asset/src/gltf/pointed.rs", TriedBy(IMPORTS)),
     ("laurus-asset/src/gltf/squeezed.rs", TriedBy(SQUEEZED)),
     (
         "laurus-asset/src/gltf/squeezed/attributes.rs",

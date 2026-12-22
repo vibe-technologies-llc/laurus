@@ -1,5 +1,6 @@
 mod bending;
 mod carrying;
+mod dialling;
 mod matching;
 mod pairing;
 mod posing;
@@ -11,16 +12,20 @@ use std::ops::{Add, Mul, Sub};
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 
 use self::posing::Stance;
-pub(crate) use self::weighing::{read_morphing, read_weighing, write_morphing, write_weighing};
 pub use self::{
     bending::Sole,
     carrying::{Carried, Gone, Measured},
+    dialling::{Dial, OfALamp, OfAMaterial, Turns},
     matching::{
         Ahead, Drawn, Found, Likeness, MOMENTS_AHEAD, Moments, SECONDS_AHEAD, Sought, Weights,
     },
     pairing::{Pairing, Unpaired},
     posing::{Above, Nudge},
     weighing::{Morphing, Weighing},
+};
+pub(crate) use self::{
+    dialling::{read_dial, write_dial},
+    weighing::{read_morphing, read_weighing, write_morphing, write_weighing},
 };
 use crate::{
     error::Result,
@@ -70,6 +75,7 @@ pub struct Clip {
     pub seconds: f32,
     pub tracks: Vec<Track>,
     pub weighings: Vec<Weighing>,
+    pub turnings: Vec<Weighing>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +91,7 @@ pub struct Rig {
     pub skins: Vec<Skin>,
     pub clips: Vec<Clip>,
     pub morphs: Vec<Morphing>,
+    pub dials: Vec<Dial>,
 }
 
 #[derive(Clone, Copy)]
@@ -114,13 +121,17 @@ impl Rig {
             .sum::<usize>();
         let tracks = self.clips.iter().flat_map(|clip| &clip.tracks);
 
-        let weighings = self.clips.iter().flat_map(|clip| &clip.weighings);
+        let weighings = self
+            .clips
+            .iter()
+            .flat_map(|clip| clip.weighings.iter().chain(&clip.turnings));
 
         size_of_val(&self.joints[..])
             + skins
             + tracks.map(Track::bytes).sum::<usize>()
             + weighings.map(Weighing::bytes).sum::<usize>()
             + size_of_val(&self.morphs[..])
+            + size_of_val(&self.dials[..])
     }
 }
 
@@ -353,6 +364,11 @@ impl Rig {
                 .iter()
                 .flat_map(|clip| &clip.weighings)
                 .all(|weighing| weighing.is_whole(self.morphs.len()))
+            && self
+                .clips
+                .iter()
+                .flat_map(|clip| &clip.turnings)
+                .all(|turning| turning.is_whole(self.dials.len()))
     }
 
     pub(crate) fn write(&self, writer: &mut Writer) {
@@ -395,9 +411,11 @@ impl Rig {
                     seconds: reader.float()?,
                     tracks: reader.each(read_track)?,
                     weighings: Vec::new(),
+                    turnings: Vec::new(),
                 })
             })?,
             morphs: Vec::new(),
+            dials: Vec::new(),
         })
     }
 }

@@ -3,8 +3,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 use glam::{Affine3A, Quat, Vec3};
 
 use super::{
-    Above, Between, Carried, Clip, Gone, Joint, Keys, Morphing, Nudge, Playing, Rig, Skin, Sole,
-    Track, Unpaired, Weighing, rows_of,
+    Above, Between, Carried, Clip, Dial, Gone, Joint, Keys, Morphing, Nudge, OfAMaterial, Playing,
+    Rig, Skin, Sole, Track, Turns, Unpaired, Weighing, rows_of,
 };
 
 fn placed(name: &str, under: Option<u32>, at: Vec3) -> Joint {
@@ -30,6 +30,7 @@ fn clip(name: &str, tracks: Vec<Track>) -> Clip {
         seconds: 1.0,
         tracks,
         weighings: Vec::new(),
+        turnings: Vec::new(),
     }
 }
 
@@ -69,6 +70,7 @@ fn arm() -> Rig {
             ),
         ],
         morphs: Vec::new(),
+        dials: Vec::new(),
     }
 }
 
@@ -149,6 +151,7 @@ fn a_clip_holds_its_ends_and_is_read_as_its_keys_say() {
                 vec![track(0, between, &[1.0, 3.0], Keys::Places(keys))],
             )],
             morphs: Vec::new(),
+            dials: Vec::new(),
         };
 
         rig.stands(&[playing(0, at, 1.0)])[0].translation.x
@@ -189,6 +192,7 @@ fn turns_go_the_short_way_round() {
             )],
         )],
         morphs: Vec::new(),
+        dials: Vec::new(),
     };
 
     let halfway = rig.stands(&[playing(0, 0.5, 1.0)])[0];
@@ -536,6 +540,7 @@ fn turning() -> Rig {
             ],
         )],
         morphs: Vec::new(),
+        dials: Vec::new(),
     }
 }
 
@@ -1030,4 +1035,85 @@ fn a_skin_turns_about_where_its_joints_stood_when_it_was_bound() {
 
     assert!(pivots[0].distance(Vec3::splat(2.0)) < 1e-5, "{pivots:?}");
     assert!(rig.pivots(1).is_empty());
+}
+
+fn dimmed() -> Rig {
+    let dial = |material, at_rest| Dial {
+        turns: Turns::Material {
+            material,
+            what: OfAMaterial::Metalness,
+        },
+        at_rest,
+        joint: None,
+    };
+    let turned_to = |key: f32| Clip {
+        turnings: vec![Weighing {
+            morph: 0,
+            between: Between::Straight,
+            seconds: vec![0.0, 1.0],
+            keys: vec![0.0, key],
+        }],
+        ..clip("turns", Vec::new())
+    };
+
+    Rig {
+        clips: vec![turned_to(1.0), turned_to(0.5)],
+        dials: vec![
+            dial(0, 0.2),
+            Dial {
+                joint: Some(1),
+                ..dial(1, 0.7)
+            },
+        ],
+        ..arm()
+    }
+}
+
+#[test]
+fn dials_are_blended_from_where_they_rest_as_weights_are() {
+    let rig = dimmed();
+    let playing = |clip, share| Playing {
+        clip,
+        seconds: 1.0,
+        share,
+    };
+
+    let faded = rig.dials_under(&[playing(0, 0.5)], &[]);
+    let blended = rig.dials_under(&[playing(0, 0.5), playing(1, 0.5)], &[]);
+
+    assert!((faded[0] - 0.6).abs() < 1e-6 && (faded[1] - 0.7).abs() < 1e-6);
+    assert!((blended[0] - 0.75).abs() < 1e-6);
+}
+
+#[test]
+fn a_layer_below_a_joint_turns_no_dial_that_is_not_below_it() {
+    let rig = dimmed();
+    let playing = [Playing {
+        clip: 0,
+        seconds: 1.0,
+        share: 1.0,
+    }];
+    let above = |below| Above {
+        playing: &playing,
+        share: 1.0,
+        below,
+        adds: false,
+        from: None,
+        nudged: &[],
+        weighs_besides: &[],
+    };
+
+    let everywhere = rig.dials_under(&[], &[above(None)]);
+    let on_the_arm = rig.dials_under(&[], &[above(Some(0))]);
+
+    assert!((everywhere[0] - 1.0).abs() < 1e-6);
+    assert!((on_the_arm[0] - 0.2).abs() < 1e-6);
+}
+
+#[test]
+fn how_far_a_dial_goes_is_told_over_every_clip_and_its_rest() {
+    let rig = dimmed();
+
+    assert!((rig.farthest_a_dial_goes(0) - 1.0).abs() < f32::EPSILON);
+    assert!((rig.farthest_a_dial_goes(1) - 0.7).abs() < f32::EPSILON);
 }

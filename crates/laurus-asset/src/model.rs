@@ -14,7 +14,8 @@ use crate::{
     error::Result,
     packed::{Reader, Writer},
     rig::{
-        Rig, read_morphing, read_name, read_rows, read_weighing, write_morphing, write_weighing,
+        Rig, read_dial, read_morphing, read_name, read_rows, read_weighing, write_dial,
+        write_morphing, write_weighing,
     },
     stored::Kind,
 };
@@ -503,6 +504,17 @@ pub fn with_every_mesh_in_one_clump(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub fn with_no_dials(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_DIAL_IS_TURNED: u32 = 0;
+    const NO_CLIP_TURNS_ONE: u32 = 0;
+
+    for nothing in [NO_DIAL_IS_TURNED, NO_CLIP_TURNS_ONE] {
+        bytes.extend_from_slice(&nothing.to_le_bytes());
+    }
+
+    Ok(bytes)
+}
+
 pub fn with_no_hierarchy(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     const NO_MESH_HAS_A_HIERARCHY: u32 = 0;
 
@@ -874,6 +886,13 @@ impl Model {
         );
         writer.each(&self.chips, write_chip);
         self.write_variants(&mut writer);
+        writer.each(&self.rig.dials, write_dial);
+        write_each_or_none(
+            &mut writer,
+            &self.rig.clips,
+            |clip| !clip.turnings.is_empty(),
+            |writer, clip| writer.each(&clip.turnings, write_weighing),
+        );
 
         writer.done()
     }
@@ -929,6 +948,9 @@ impl Model {
                     .is_none_or(|joint| (joint as usize) < self.rig.joints.len())
             })
             && self.rig.is_whole()
+            && self
+                .rig
+                .dials_are_whole(self.materials.len(), self.lamps.len())
             && self.chips_are_sound()
             && self.variants_are_sound()
     }
@@ -1061,9 +1083,16 @@ impl Model {
             |reader| reader.each(read_weighing),
             |clip, weighings| clip.weighings = weighings,
         )?;
-        model.rig = Arc::new(rig);
         model.chips = reader.each(read_chip)?;
         model.read_variants(&mut reader)?;
+        rig.dials = reader.each(read_dial)?;
+        read_each_or_none(
+            &mut reader,
+            &mut rig.clips,
+            |reader| reader.each(read_weighing),
+            |clip, turnings| clip.turnings = turnings,
+        )?;
+        model.rig = Arc::new(rig);
         reader.end()?;
 
         if model.is_whole() {
@@ -1086,10 +1115,14 @@ pub mod tests {
     use super::{
         Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model,
         NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch, Variant,
-        View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_hierarchy, with_no_morphs,
-        with_no_variants, with_nothing_beside_its_corners, with_textures_that_repeat,
+        View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_dials, with_no_hierarchy,
+        with_no_morphs, with_no_variants, with_nothing_beside_its_corners,
+        with_textures_that_repeat,
     };
-    use crate::rig::{Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing};
+    use crate::rig::{
+        Between, Clip, Dial, Joint, Keys, Morphing, OfALamp, OfAMaterial, Rig, Skin, Track, Turns,
+        Weighing,
+    };
 
     const STRAIGHT: [[f32; 4]; 3] = [
         [1.0, 0.0, 0.0, 9.0],
@@ -1108,7 +1141,8 @@ pub mod tests {
     pub const BYTES_OF_TEXTURES_THAT_REPEAT: usize = 4 + BYTES_OF_NO_MORPHS;
     pub const BYTES_OF_NO_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
     pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
-    pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4;
+    pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4 + BYTES_OF_NO_DIALS;
+    pub const BYTES_OF_NO_DIALS: usize = 4 + 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1160,6 +1194,12 @@ pub mod tests {
                     seconds: vec![0.5],
                     keys: vec![0.0, 0.75, 0.0],
                 }],
+                turnings: vec![Weighing {
+                    morph: 1,
+                    between: Between::Straight,
+                    seconds: vec![0.0, 1.5],
+                    keys: vec![1.0, 9.0],
+                }],
             }],
             morphs: ["frown", "smile", "wink"]
                 .map(|name| Morphing {
@@ -1168,6 +1208,24 @@ pub mod tests {
                     joint: 1,
                 })
                 .to_vec(),
+            dials: vec![
+                Dial {
+                    turns: Turns::Material {
+                        material: 1,
+                        what: OfAMaterial::Glow(2),
+                    },
+                    at_rest: 7.0,
+                    joint: None,
+                },
+                Dial {
+                    turns: Turns::Lamp {
+                        lamp: 0,
+                        what: OfALamp::Strength,
+                    },
+                    at_rest: 1.0,
+                    joint: Some(0),
+                },
+            ],
         }
     }
 
@@ -1428,7 +1486,21 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_any_had_variants(mut model: Model) -> Model {
+    pub fn before_any_had_dials(mut model: Model) -> Model {
+        let rig = Arc::make_mut(&mut model.rig);
+
+        rig.dials.clear();
+
+        for clip in &mut rig.clips {
+            clip.turnings.clear();
+        }
+
+        model
+    }
+
+    pub fn before_any_had_variants(model: Model) -> Model {
+        let mut model = before_any_had_dials(model);
+
         model.variants.clear();
         model.alternates.clear();
 
@@ -1533,6 +1605,7 @@ pub mod tests {
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
             .and_then(with_no_variants)
+            .and_then(with_no_dials)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1551,6 +1624,7 @@ pub mod tests {
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
             .and_then(with_no_variants)
+            .and_then(with_no_dials)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1568,6 +1642,7 @@ pub mod tests {
         let stepped = with_no_morphs(older)
             .and_then(with_no_chips)
             .and_then(with_no_variants)
+            .and_then(with_no_dials)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1584,6 +1659,7 @@ pub mod tests {
 
         let stepped = with_no_chips(older)
             .and_then(with_no_variants)
+            .and_then(with_no_dials)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1598,9 +1674,50 @@ pub mod tests {
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_no_variants(older).expect("a newer shape");
+        let stepped = with_no_variants(older)
+            .and_then(with_no_dials)
+            .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_stored_before_any_had_dials_comes_back_with_none() {
+        let model = before_any_had_dials(one_of_everything());
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_NO_DIALS);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_no_dials(older).expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_dial_of_what_the_model_does_not_have_is_not_read_back() {
+        let whole = one_of_everything();
+        let is_read = |change: &dyn Fn(&mut Rig)| {
+            let mut model = whole.clone();
+
+            change(Arc::make_mut(&mut model.rig));
+
+            Model::unpacked(&model.packed()).is_ok()
+        };
+
+        assert!(is_read(&|_| {}));
+        assert!(!is_read(&|rig| rig.dials[0].turns = Turns::Material {
+            material: 99,
+            what: OfAMaterial::Metalness,
+        }));
+        assert!(!is_read(&|rig| rig.dials[1].turns = Turns::Lamp {
+            lamp: 99,
+            what: OfALamp::Strength,
+        }));
+        assert!(!is_read(&|rig| rig.dials[1].joint = Some(99)));
+        assert!(!is_read(&|rig| rig.clips[0].turnings[0].morph = 99));
+        assert!(!is_read(&|rig| rig.dials.clear()));
     }
 
     #[test]
@@ -1683,6 +1800,7 @@ pub mod tests {
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
             .and_then(with_no_variants)
+            .and_then(with_no_dials)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1706,6 +1824,7 @@ pub mod tests {
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
             .and_then(with_no_variants)
+            .and_then(with_no_dials)
             .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 

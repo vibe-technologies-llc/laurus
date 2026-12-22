@@ -203,6 +203,7 @@ impl Drop for Built {
     }
 }
 
+#[derive(Clone)]
 pub struct Bottom {
     pub(crate) built: Arc<OnceLock<Built>>,
 }

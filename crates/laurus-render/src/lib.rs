@@ -110,7 +110,8 @@ pub use crate::{
     swell::Swell,
     wanted::Tells,
     world::{
-        ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
-        Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, World,
+        ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId,
+        MeshId, OutfitId, Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Texels, TextureId,
+        Textured, World,
     },
 };

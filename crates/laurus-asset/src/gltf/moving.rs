@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Range};
 
 use glam::{Affine3A, Mat4, Vec3};
 use laurus_core::{BYTES_OF_A_HOLD, Hold, Morph};
@@ -10,11 +10,12 @@ use crate::{
         Placed,
         data::Data,
         document::{self, Animation, Channel, Interpolation, Node, Sampler},
+        pointed::{Moved, Moves, moved_by},
     },
     model::Mesh,
     rig::{
-        Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing, affine_of,
-        name_short_enough_to_keep, rows_of,
+        Between, Clip, Dial, Joint, Keys, Morphing, OfALamp, OfAMaterial, Rig, Skin, Track, Turns,
+        Weighing, affine_of, name_short_enough_to_keep, rows_of,
     },
 };
 
@@ -106,12 +107,19 @@ fn track_of(
     channel: &Channel,
     places: &BTreeMap<usize, u32>,
 ) -> Result<Option<Track>> {
-    let Some(joint) = channel.target.node.and_then(|node| places.get(&node)) else {
+    let Moves::Node {
+        node: Some(node),
+        what,
+    } = moved_by(data.document, channel)?
+    else {
+        return Ok(None);
+    };
+    let Some(joint) = places.get(&node) else {
         return Ok(None);
     };
     let Sampled { sampler, between } = sampled(animation, channel)?;
 
-    let keys = match channel.target.path.as_str() {
+    let keys = match what {
         "translation" => Keys::Places(data.finite_floats(sampler.output)?),
         "rotation" => Keys::Turns(data.finite_floats(sampler.output)?),
         "scale" => Keys::Sizes(data.finite_floats(sampler.output)?),
@@ -132,41 +140,220 @@ fn weighings_of(
     channel: &Channel,
     runs: &BTreeMap<usize, Run>,
 ) -> Result<Option<Vec<Weighing>>> {
-    let run = channel.target.node.and_then(|node| runs.get(&node));
-
-    let (Some(Run { first, morphs }), WEIGHTS) = (run, channel.target.path.as_str()) else {
+    let Moves::Node {
+        node: Some(node),
+        what: WEIGHTS,
+    } = moved_by(data.document, channel)?
+    else {
+        return Ok(Some(Vec::new()));
+    };
+    let Some(Run { first, morphs }) = runs.get(&node) else {
         return Ok(Some(Vec::new()));
     };
     let Sampled { sampler, between } = sampled(animation, channel)?;
 
-    let seconds = seconds_of(data, sampler)?;
-    let weights: Vec<f32> = data
-        .finite_floats::<1>(sampler.output)?
-        .into_iter()
-        .flatten()
-        .collect();
+    let weights = flat(data.finite_floats::<1>(sampler.output)?);
+    let weighings = column_by_column(
+        between,
+        &seconds_of(data, sampler)?,
+        &weights,
+        *first..first + *morphs as u32,
+    );
 
-    let weighings: Vec<Weighing> = (*first..)
-        .take(*morphs)
+    Ok(weighings)
+}
+
+fn flat<const N: usize>(keys: Vec<[f32; N]>) -> Vec<f32> {
+    keys.into_iter().flatten().collect()
+}
+
+fn column_by_column(
+    between: Between,
+    seconds: &[f32],
+    keys: &[f32],
+    moved: Range<u32>,
+) -> Option<Vec<Weighing>> {
+    let columns = moved.len();
+
+    let weighings: Vec<Weighing> = moved
+        .clone()
         .map(|morph| Weighing {
             morph,
             between,
-            seconds: seconds.clone(),
-            keys: weights
+            seconds: seconds.to_vec(),
+            keys: keys
                 .iter()
-                .skip((morph - first) as usize)
-                .step_by(*morphs)
+                .skip((morph - moved.start) as usize)
+                .step_by(columns)
                 .copied()
                 .collect(),
         })
         .collect();
 
-    let is_whole = weights.len().is_multiple_of(*morphs)
+    let is_whole = keys.len().is_multiple_of(columns)
         && weighings
             .iter()
-            .all(|weighing| weighing.is_whole(*first as usize + morphs));
+            .all(|weighing| weighing.is_whole(moved.end as usize));
 
-    Ok(is_whole.then_some(weighings))
+    is_whole.then_some(weighings)
+}
+
+fn keys_of_parts(data: &Data<'_>, accessor: usize, parts: usize) -> Result<Vec<f32>> {
+    match parts {
+        1 => data.finite_floats::<1>(accessor).map(flat),
+        3 => data.finite_floats::<3>(accessor).map(flat),
+        _ => data.finite_floats::<4>(accessor).map(flat),
+    }
+}
+
+fn first_number_of(material: &document::Material, what: OfAMaterial) -> f32 {
+    let metal = &material.pbr_metallic_roughness;
+    let extensions = &material.extensions;
+
+    match what {
+        OfAMaterial::Colour(part) => metal.base_color_factor[usize::from(part)],
+        OfAMaterial::Metalness => metal.metallic_factor,
+        OfAMaterial::Roughness => metal.roughness_factor,
+        OfAMaterial::Glow(part) => material.emissive_factor[usize::from(part)],
+        OfAMaterial::GlowsTimes => extensions.emissive_strength.emissive_strength,
+        OfAMaterial::StandsOut => material.normal_texture.map_or(1.0, |texture| texture.scale),
+        OfAMaterial::CutBelow => material.alpha_cutoff,
+        OfAMaterial::Transmission => extensions.transmission.transmission_factor,
+    }
+}
+
+fn turned_together_with(what: OfAMaterial) -> Vec<OfAMaterial> {
+    match what {
+        OfAMaterial::Glow(_) | OfAMaterial::GlowsTimes => vec![
+            OfAMaterial::Glow(0),
+            OfAMaterial::Glow(1),
+            OfAMaterial::Glow(2),
+            OfAMaterial::GlowsTimes,
+        ],
+
+        other => vec![other],
+    }
+}
+
+pub struct Shining {
+    pub light: usize,
+    pub joint: Option<u32>,
+}
+
+struct Dials {
+    dials: Vec<Dial>,
+    at: BTreeMap<Turns, u32>,
+}
+
+impl Dials {
+    fn of(document: &document::Document, moved: &Moved, shining: &[Shining]) -> Self {
+        let mut dials = Self {
+            dials: Vec::new(),
+            at: BTreeMap::new(),
+        };
+
+        for (material, what) in &moved.materials {
+            for what in turned_together_with(*what) {
+                dials.adds(Dial {
+                    turns: Turns::Material {
+                        material: *material as u32,
+                        what,
+                    },
+                    at_rest: first_number_of(&document.materials[*material], what),
+                    joint: None,
+                });
+            }
+        }
+
+        for (lamp, shining) in (0..).zip(shining) {
+            if !moved.lights.contains(&shining.light) {
+                continue;
+            }
+
+            let light = &document.extensions.lights.lights[shining.light];
+
+            for what in OfALamp::EACH {
+                dials.adds(Dial {
+                    turns: Turns::Lamp { lamp, what },
+                    at_rest: match what {
+                        OfALamp::Colour(part) => light.color[usize::from(part)],
+                        OfALamp::Strength => light.intensity,
+                    },
+                    joint: shining.joint,
+                });
+            }
+        }
+
+        dials
+    }
+
+    fn adds(&mut self, dial: Dial) {
+        let next = self.dials.len() as u32;
+
+        self.at.entry(dial.turns).or_insert_with(|| {
+            self.dials.push(dial);
+
+            next
+        });
+    }
+
+    fn turnings_of(
+        &self,
+        data: &Data<'_>,
+        animation: &Animation,
+        channel: &Channel,
+        shining: &[Shining],
+    ) -> Result<Option<Vec<Weighing>>> {
+        let turned: Vec<Vec<Turns>> = match moved_by(data.document, channel)? {
+            Moves::Node { .. } | Moves::Nothing { .. } => return Ok(Some(Vec::new())),
+
+            Moves::Material { material, parts } => vec![
+                parts
+                    .iter()
+                    .map(|what| Turns::Material {
+                        material: material as u32,
+                        what: *what,
+                    })
+                    .collect(),
+            ],
+
+            Moves::Light { light, parts } => (0..)
+                .zip(shining)
+                .filter(|(_, shining)| shining.light == light)
+                .map(|(lamp, _)| {
+                    parts
+                        .iter()
+                        .map(|what| Turns::Lamp { lamp, what: *what })
+                        .collect()
+                })
+                .collect(),
+        };
+        let Sampled { sampler, between } = sampled(animation, channel)?;
+        let seconds = seconds_of(data, sampler)?;
+
+        let mut turnings = Vec::new();
+
+        for together in turned {
+            let keys = keys_of_parts(data, sampler.output, together.len())?;
+            let columns = column_by_column(between, &seconds, &keys, 0..together.len() as u32);
+
+            let Some(columns) = columns else {
+                return Ok(None);
+            };
+
+            turnings.extend(
+                columns
+                    .into_iter()
+                    .zip(together)
+                    .map(|(column, turns)| Weighing {
+                        morph: self.at[&turns],
+                        ..column
+                    }),
+            );
+        }
+
+        Ok(Some(turnings))
+    }
 }
 
 fn names_of(mesh: &document::Mesh) -> Vec<Option<&str>> {
@@ -237,6 +424,7 @@ fn clip_of(
             .copied()
             .fold(0.0, f32::max),
         weighings: weighings.into_iter().map(Weighing::thinned).collect(),
+        turnings: Vec::new(),
         tracks,
     })
 }
@@ -311,9 +499,44 @@ impl Rigged {
                     .map(|(number, animation)| clip_of(data, number, animation, &places, &runs))
                     .collect::<Result<_>>()?,
                 morphs,
+                dials: Vec::new(),
             },
             runs,
         })
+    }
+
+    pub fn is_turned_by(
+        &mut self,
+        data: &Data<'_>,
+        moved: &Moved,
+        shining: &[Shining],
+    ) -> Result<()> {
+        let dials = Dials::of(data.document, moved, shining);
+
+        for (number, (clip, animation)) in self
+            .rig
+            .clips
+            .iter_mut()
+            .zip(&data.document.animations)
+            .enumerate()
+        {
+            for channel in &animation.channels {
+                let turnings = dials
+                    .turnings_of(data, animation, channel, shining)?
+                    .ok_or(Error::UnevenClip { clip: number })?;
+
+                clip.seconds = turnings
+                    .iter()
+                    .filter_map(|turning| turning.seconds.last().copied())
+                    .fold(clip.seconds, f32::max);
+                clip.turnings
+                    .extend(turnings.into_iter().map(Weighing::thinned));
+            }
+        }
+
+        self.rig.dials = dials.dials;
+
+        Ok(())
     }
 
     pub fn morphs_of(&self, node: usize) -> Option<u32> {

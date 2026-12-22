@@ -37,6 +37,7 @@ pub struct Reach {
     pub half: Vec3,
 }
 
+#[derive(Clone)]
 pub struct Held {
     pub by: Option<Placed>,
     pub reaches: Vec<Option<Reach>>,

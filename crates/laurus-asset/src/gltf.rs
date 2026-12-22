@@ -4,6 +4,7 @@ pub mod folded;
 mod instanced;
 mod laying;
 mod moving;
+mod pointed;
 mod shape;
 pub mod squeezed;
 mod varied;
@@ -29,6 +30,8 @@ use self::{
     },
     instanced::Instancer,
     laying::Layings,
+    moving::{Rigged, Shining},
+    pointed::Moved,
     varied::{Asked, Dressed, Varied},
 };
 use crate::{
@@ -45,10 +48,11 @@ use crate::{
     tidied::Tidied,
 };
 
-const READ_EXTENSIONS: [&str; 19] = [
+const READ_EXTENSIONS: [&str; 20] = [
     "EXT_mesh_gpu_instancing",
     "EXT_meshopt_compression",
     "EXT_texture_webp",
+    "KHR_animation_pointer",
     "KHR_draco_mesh_compression",
     "KHR_lights_punctual",
     "KHR_materials_diffuse_transmission",
@@ -426,6 +430,7 @@ fn material_of(
     pictures: &Pictures,
     material: &document::Material,
     least_tint: f32,
+    may_be_cut: bool,
 ) -> Result<Material> {
     let place = |texture, role| {
         pictures
@@ -500,7 +505,11 @@ fn material_of(
         cut: cut_of(
             material.alpha_mode,
             material.alpha_cutoff,
-            f32::from(least_alpha) / 255.0 * colour.factor[3] * least_tint,
+            if may_be_cut {
+                0.0
+            } else {
+                f32::from(least_alpha) / 255.0 * colour.factor[3] * least_tint
+            },
         ),
         transmission: material
             .extensions
@@ -633,7 +642,12 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
     Ok(placed)
 }
 
-fn lamp_of(document: &Document, placed: &Placed<'_>, joint: Option<u32>) -> Result<Option<Lamp>> {
+fn lamp_of(
+    document: &Document,
+    placed: &Placed<'_>,
+    joint: Option<u32>,
+    moved: &Moved,
+) -> Result<Option<(Lamp, Shining)>> {
     let Some(NodeLight { light: index }) = placed.node.extensions.light else {
         return Ok(None);
     };
@@ -657,11 +671,13 @@ fn lamp_of(document: &Document, placed: &Placed<'_>, joint: Option<u32>) -> Resu
 
     let strength = light.color.map(|part| part * light.intensity);
 
-    if strength.iter().any(|part| !part.is_finite()) || strength.iter().all(|part| *part <= 0.0) {
+    let gives_nothing = strength.iter().all(|part| *part <= 0.0) && !moved.lights.contains(&index);
+
+    if strength.iter().any(|part| !part.is_finite()) || gives_nothing {
         return Ok(None);
     }
 
-    Ok(Some(Lamp {
+    let lamp = Lamp {
         light: match light.kind {
             LightKind::Directional => Light::Sun { lux: strength },
             LightKind::Point => Light::Lamp { candela: strength },
@@ -679,7 +695,15 @@ fn lamp_of(document: &Document, placed: &Placed<'_>, joint: Option<u32>) -> Resu
             .normalize_or(Vec3::NEG_Y)
             .into(),
         joint,
-    }))
+    };
+
+    Ok(Some((
+        lamp,
+        Shining {
+            light: index,
+            joint,
+        },
+    )))
 }
 
 fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
@@ -718,7 +742,7 @@ fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
 fn stands_of(
     placed: &Placed<'_>,
     instances: &[Affine3A],
-    rigged: &mut moving::Rigged,
+    rigged: &mut Rigged,
     joint: Option<u32>,
 ) -> Result<Vec<Stands>> {
     instances
@@ -747,6 +771,7 @@ fn made(
     data: &Data<'_>,
     library: &Library,
 ) -> Result<(Model, Tidied)> {
+    let moved = Moved::within(document)?;
     let pictures = Pictures::cooked(data, folder, library)?;
     let plain = document::Material::default();
 
@@ -757,7 +782,10 @@ fn made(
         .zip(least_tints(data)?)
         .enumerate()
         .map(|(index, (material, least_tint))| {
-            material_of(document, &pictures, material, least_tint).and_then(|material| {
+            let may_be_cut = moved.may_be_cut(index);
+            let made = material_of(document, &pictures, material, least_tint, may_be_cut);
+
+            made.and_then(|material| {
                 material
                     .is_finite()
                     .then_some(material)
@@ -892,8 +920,9 @@ fn made(
     };
 
     let placed = placed(document)?;
-    let mut rigged = moving::Rigged::of(data, &placed)?;
+    let mut rigged = Rigged::of(data, &placed)?;
     let mut instancer = Instancer::default();
+    let mut shining = Vec::new();
 
     for (number, placed) in (0..).zip(&placed) {
         let joint = rigged.joint(number);
@@ -964,10 +993,15 @@ fn made(
             }
         }
 
-        model.lamps.extend(lamp_of(document, placed, joint)?);
+        if let Some((lamp, shines)) = lamp_of(document, placed, joint, &moved)? {
+            model.lamps.push(lamp);
+            shining.push(shines);
+        }
+
         model.views.extend(view_of(document, placed)?);
     }
 
+    rigged.is_turned_by(data, &moved, &shining)?;
     model.rig = Arc::new(rigged.rig);
 
     let model = model.in_hierarchies();
@@ -1068,6 +1102,20 @@ impl Sourced {
     }
 }
 
+fn tells_what_is_not_moved(document: &Document, path: &Path) -> Result<()> {
+    let Moved { passed_over, .. } = Moved::within(document)?;
+
+    if !passed_over.is_empty() {
+        tracing::warn!(
+            model = %path.display(),
+            pointers = ?passed_over,
+            "clips of the model move what stays as it is"
+        );
+    }
+
+    Ok(())
+}
+
 pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
     if files::pack_around(path).is_some() {
         return Ok(Library::name_of_a_packed_model(path));
@@ -1112,6 +1160,7 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
 
     if let Some(tidied) = &cooked.tidied {
         tidied.is_told_of(path);
+        tells_what_is_not_moved(document, path)?;
     }
 
     Ok(cooked)

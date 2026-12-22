@@ -1,5 +1,6 @@
 pub mod broken;
 pub mod heard;
+mod turned;
 pub mod woven;
 
 use std::{
@@ -32,6 +33,7 @@ use rayon::prelude::*;
 use self::{
     broken::{Cut as CutInto, Cuttings, broken},
     heard::barrier_of,
+    turned::{Dimmer, Worn, at_its_farthest},
     woven::{unmoved, woven},
 };
 use crate::{
@@ -121,6 +123,7 @@ struct Following {
 struct Shining {
     lamp: Lamp,
     joint: Option<u32>,
+    dimmer: Option<Dimmer>,
 }
 
 pub struct Held {
@@ -138,6 +141,7 @@ pub struct Held {
     views: Vec<Named>,
     unworn: Duration,
     is_outdated: bool,
+    outfits: BTreeMap<u32, Worn>,
 }
 
 struct Bringer {
@@ -526,6 +530,7 @@ pub(crate) fn lamps_alone(model: &Model) -> Vec<Lamp> {
     lamps_of(model, None)
         .into_iter()
         .map(|shining| shining.lamp)
+        .filter(|lamp| lamp.candela != Vec3::ZERO)
         .collect()
 }
 
@@ -533,7 +538,8 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Shining> {
     model
         .lamps
         .iter()
-        .filter_map(|lamp| {
+        .enumerate()
+        .filter_map(|(number, lamp)| {
             let (candela, cone) = match lamp.light {
                 Light::Sun { .. } => return None,
                 Light::Lamp { candela } => (candela, None),
@@ -554,6 +560,7 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Shining> {
                     cone,
                 },
                 joint: lamp.joint,
+                dimmer: Dimmer::of(&model.rig, number),
             })
         })
         .collect()
@@ -748,7 +755,7 @@ impl Held {
                     whose: u64::from(whose) << 32 | placing.whose,
                     turned: standing.turned * turned,
                     at: standing.point(at),
-                    mesh: placing.mesh,
+                    mesh: self.mesh_worn_by(whose, placing.mesh),
                     pose: shaped(pose, morphs.as_ref(), posture),
                     stillness,
                 }
@@ -781,28 +788,41 @@ impl Held {
     ) -> impl Iterator<Item = Lamp> + use<'a> {
         let posture = self.posture(&asked.file, posture);
         let times = asked.lamps;
+        let kelvin = self.shade.kelvin.map(f32::from_bits);
 
         self.lamps
             .iter()
             .filter(move |_| times > 0.0)
-            .map(move |Shining { lamp, joint }| {
-                let moved = joint.and_then(|joint| posture?.joint(joint));
-                let (at, toward) = moved.map_or((lamp.at.as_vec3(), lamp.toward), |moved| {
-                    (
-                        moved.translation.into(),
-                        moved
-                            .transform_vector3(Vec3::NEG_Z)
-                            .normalize_or(lamp.toward),
-                    )
-                });
+            .map(
+                move |Shining {
+                          lamp,
+                          joint,
+                          dimmer,
+                      }| {
+                    let moved = joint.and_then(|joint| posture?.joint(joint));
+                    let (at, toward) = moved.map_or((lamp.at.as_vec3(), lamp.toward), |moved| {
+                        (
+                            moved.translation.into(),
+                            moved
+                                .transform_vector3(Vec3::NEG_Z)
+                                .normalize_or(lamp.toward),
+                        )
+                    });
 
-                Lamp {
-                    at: standing.point(at),
-                    toward: standing.toward(toward),
-                    candela: lamp.candela * times,
-                    ..*lamp
-                }
-            })
+                    let candela = dimmer
+                        .zip(posture)
+                        .and_then(|(dimmer, posture)| dimmer.candela(posture.dials(), kelvin))
+                        .unwrap_or(lamp.candela);
+
+                    Lamp {
+                        at: standing.point(at),
+                        toward: standing.toward(toward),
+                        candela: candela * times,
+                        ..*lamp
+                    }
+                },
+            )
+            .filter(|lamp| lamp.candela != Vec3::ZERO)
     }
 
     pub fn seen<'a>(&'a self, standing: &'a Standing) -> impl Iterator<Item = Named> + 'a {
@@ -1025,7 +1045,11 @@ impl Bringer {
 
             let textures = tails_of(&mut loader, library, &model)?;
 
+            let at_rest = at_its_farthest(&mut model);
             let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
+
+            model.materials = at_rest;
+
             let rests = weave.as_ref().map(|weave| unmoved(weave.corners()));
 
             let placings = placings_of(&model, &meshes, rests.as_ref());
@@ -1062,7 +1086,7 @@ impl Held {
     fn can_be_redressed(&self) -> bool {
         let nothing_glows = || {
             self.model
-                .materials
+                .materials_at_their_farthest()
                 .iter()
                 .all(|material| material.glow.factor == [0.0; 3])
         };
@@ -1079,6 +1103,7 @@ impl Held {
         self.shade = Shade::of(asked, self.shade.guise);
         self.lamps = lamps_of(&self.model, asked.kelvin);
         self.unworn = Duration::ZERO;
+        self.forgets_what_was_said();
 
         Ok(())
     }
@@ -1188,6 +1213,22 @@ fn only_moves(file: &str) -> Need {
     }
 }
 
+fn which_is_worn_by(held: &[Held], model: &scene::Model, guise: Guise) -> Option<usize> {
+    let asked = Shade::of(model, guise);
+    let is_whole = |guise: Guise| guise != Guise::Woven;
+
+    held.iter()
+        .position(|held| held.is_dressed_as(&model.variant, asked))
+        .or_else(|| {
+            held.iter()
+                .position(|held| held.shade.guise.stands_for(guise))
+        })
+        .or_else(|| {
+            held.iter()
+                .position(|held| is_whole(held.shade.guise) && is_whole(guise))
+        })
+}
+
 impl Models {
     pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
         let (eye, written_again) = watcher.eye();
@@ -1256,16 +1297,15 @@ impl Models {
 
     pub fn worn_by(&self, model: &scene::Model, guise: Guise) -> Option<&Held> {
         let held = self.held.get(&model.file)?;
-        let asked = Shade::of(model, guise);
-        let is_whole = |guise: Guise| guise != Guise::Woven;
 
-        held.iter()
-            .find(|held| held.is_dressed_as(&model.variant, asked))
-            .or_else(|| held.iter().find(|held| held.shade.guise.stands_for(guise)))
-            .or_else(|| {
-                held.iter()
-                    .find(|held| is_whole(held.shade.guise) && is_whole(guise))
-            })
+        held.get(which_is_worn_by(held, model, guise)?)
+    }
+
+    fn worn_by_mut(&mut self, model: &scene::Model, guise: Guise) -> Option<&mut Held> {
+        let held = self.held.get_mut(&model.file)?;
+        let which = which_is_worn_by(held, model, guise)?;
+
+        held.get_mut(which)
     }
 
     fn take_in(&mut self, brought: Brought, forms: &mut Forms, world: &mut World) -> Result<()> {
@@ -1295,6 +1335,14 @@ impl Models {
             .map_err(|source| Error::Render { source })?;
         let kelvin = seen.shade.kelvin.map(f32::from_bits);
         let mut model = seen.model;
+
+        if !model.rig.dials.is_empty() {
+            let asked = seen.shade.asked_of(&seen.dress.file, &seen.dress.variant);
+
+            world
+                .redress(parcel, &materials_of(&model, &seen.textures, &asked))
+                .map_err(|source| Error::Render { source })?;
+        }
 
         self.rigs.keep(&brought.file, &mut model.rig);
 
@@ -1333,6 +1381,7 @@ impl Models {
             parcel,
             unworn: Duration::ZERO,
             is_outdated: false,
+            outfits: BTreeMap::new(),
         });
 
         Ok(())
