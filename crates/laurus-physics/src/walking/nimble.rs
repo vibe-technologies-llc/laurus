@@ -3,7 +3,8 @@ use std::mem;
 use glam::DVec3;
 
 use super::{
-    Doing, KEPT_FROM_WHAT_IS_MET, LEAST_SNAP, Landed, SECONDS_TO_GATHER_PACE, STARTED_BEHIND, Walk,
+    Doing, KEPT_FROM_WHAT_IS_MET, LEAST_SNAP, Landed, SECONDS_TO_GATHER_PACE_ON_A_WALL,
+    STARTED_BEHIND, Walk,
     climbing::{Hold, straight_into},
 };
 use crate::{around::Meeting, parts::Walker};
@@ -402,7 +403,7 @@ impl Nimble {
         let over = if speed > most {
             f64::from(walker.keeps)
         } else {
-            SECONDS_TO_GATHER_PACE
+            SECONDS_TO_GATHER_PACE_ON_A_WALL
         };
 
         Some(on.along * (speed + (most - speed) * eased(over, seconds)))

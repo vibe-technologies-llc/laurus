@@ -264,6 +264,9 @@ Fields of `walker`, each 0 or neutral unless a scene says so, so who names none 
   place (`a_step_taken_again_from_what_was_kept_ends_in_the_same_place`). `Around` is gathered further only by what the
   moves asked for can reach (`furthest_felt`).
 - **`gravity` is how many times as strongly they fall**, for leaps that are quick; a leap is as high as it is told all the same.
+- **`gathers` is how quickly pace is come to and lost** on foot, in seconds to most of the way: 0.08 is a player's, felt as at
+  once, and 0.2 is what the legs of a figure seen can follow (`motion.md`, *Matched to what a body does*)
+  (`how_long_they_take_to_gather_pace_and_to_lose_it_is_theirs_to_say`).
 - **`keeps` is momentum**: speed beyond the wish falls away over that many seconds instead of at once, along the wish.
   With it, how fast one goes on foot is how far one went, so a wall ends a run and nothing flickers before it.
 - **A leap is not lost**: `leaps_late` after an edge or a wall ran out it is still made, `leaps_early` before landing it

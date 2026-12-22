@@ -57,6 +57,7 @@ laurus_scene::part! {
         crouches: bool = false, Kind::Flag, "Whether they are asked to crouch.";
         is_low: bool = false, Kind::Flag, "Whether they are crouched now.";
         gravity: f32 = 1.0, Kind::number(0.0, 100.0, "×"), "How many times as strongly they fall as other things do.";
+        gathers: f32 = 0.08, SECONDS, "How many seconds they take to come most of the way to the pace they are asked to go at, or to a stop.";
         keeps: f32 = 0.0, SECONDS, "How many seconds speed beyond what they are asked to go at takes to fall away; 0 loses it at once.";
         leaps_late: f32 = 0.0, SECONDS, "How many seconds after running off an edge they can still leap.";
         leaps_early: f32 = 0.0, SECONDS, "How many seconds a leap asked for in the air is remembered, so it is made on landing.";

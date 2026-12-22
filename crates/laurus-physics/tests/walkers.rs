@@ -330,3 +330,41 @@ fn the_ground_under_a_foot_is_nothing_of_its_own_nor_what_its_walker_passes() {
     assert_eq!(under(4.0), None);
     assert_eq!(who_walks(&yard.world, model), Some(walker));
 }
+
+#[test]
+fn how_long_they_take_to_gather_pace_and_to_lose_it_is_theirs_to_say() {
+    let paces = |gathers: f32| {
+        let mut yard = Yard::with_ground();
+
+        let walker = yard.put((
+            at([0.0; 3]),
+            Walker {
+                gathers,
+                ..Walker::default()
+            },
+        ));
+
+        yard.walks(walker, [2.0, 0.0, 0.0], A_SECOND / 10);
+
+        let gathered = yard.goes(walker).x;
+
+        yard.walks(walker, [2.0, 0.0, 0.0], A_SECOND * 3);
+
+        let in_time = yard.goes(walker).x;
+
+        yard.walks(walker, [0.0; 3], A_SECOND / 10);
+
+        [gathered, in_time, yard.goes(walker).x]
+    };
+
+    let [as_ever, slowly, at_once] = [Walker::default().gathers, 0.4, 0.0].map(paces);
+
+    assert!((1.2..1.9).contains(&as_ever[0]), "{as_ever:?}");
+    assert!((0.2..0.7).contains(&slowly[0]), "{slowly:?}");
+    assert!((1.3..1.8).contains(&slowly[2]), "{slowly:?}");
+    assert!(at_once[0] > 1.99 && at_once[2] < 0.01, "{at_once:?}");
+
+    for paces in [as_ever, slowly, at_once] {
+        assert!((paces[1] - 2.0).abs() < 0.01, "{paces:?}");
+    }
+}

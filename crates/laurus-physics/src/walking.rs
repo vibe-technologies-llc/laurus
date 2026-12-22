@@ -38,7 +38,8 @@ use crate::{
 
 pub const KEPT_FROM_WHAT_IS_MET: f64 = 0.01;
 const STARTED_BEHIND: f64 = 2.0 * KEPT_FROM_WHAT_IS_MET;
-const SECONDS_TO_GATHER_PACE: f64 = 0.08;
+const LEAST_SECONDS_TO_GATHER_PACE: f64 = 0.001;
+const SECONDS_TO_GATHER_PACE_ON_A_WALL: f64 = 0.08;
 const SECONDS_TO_GATHER_PACE_IN_THE_AIR: f64 = 0.6;
 const SECONDS_TO_GATHER_PACE_IN_WATER: f64 = 0.25;
 const LEAST_LIFT_TO_SWIM_ON: f64 = 0.5;
@@ -544,16 +545,16 @@ impl Walking {
         }
     }
 
-    fn seconds_to_gather_pace(&self) -> f64 {
+    fn seconds_to_gather_pace(&self, walker: &Walker) -> f64 {
         if self.stands {
-            SECONDS_TO_GATHER_PACE
+            f64::from(walker.gathers).max(LEAST_SECONDS_TO_GATHER_PACE)
         } else {
             SECONDS_TO_GATHER_PACE_IN_THE_AIR
         }
     }
 
-    fn on_its_legs(&self, steeped: &Steeped, wanted: DVec3, gravity: f64) -> Urge {
-        let effort = DVec3::new(1.0, 0.0, 1.0) / self.seconds_to_gather_pace();
+    fn on_its_legs(&self, steeped: &Steeped, wanted: DVec3, over: f64, gravity: f64) -> Urge {
+        let effort = DVec3::new(1.0, 0.0, 1.0) / over;
         let weighs = gravity * (1.0 - steeped.lifts);
 
         let soles_hold = self.stands
@@ -606,10 +607,10 @@ impl Walking {
             self.nimble
                 .slid(self.goes, wanted, walker, -gravity, seconds)
         } else {
-            let over = self.seconds_to_gather_pace();
+            let over = self.seconds_to_gather_pace(walker);
             let kept = self.nimble.kept(self.goes, wanted, walker, over, seconds);
 
-            self.on_its_legs(steeped, kept, gravity)
+            self.on_its_legs(steeped, kept, over, gravity)
                 .moves(self.goes, seconds)
         };
 
