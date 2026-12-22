@@ -216,8 +216,8 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
     `what_scripts_of_both_take_away_hang_elsewhere_or_name_stays_so_without_a_flicker`). Where the two ways of hanging would
     make a ring, what is theirs lets go first
     (`what_both_hang_from_one_another_never_hangs_from_itself_and_ends_as_the_host_has_it`).
-  - **What both bring is one thing**, though each end counts its own `brought-N` and the counts drift apart. Whichever came
-    first, one of the other end from the same file within the second is it, the one hung alike and standing nearest where there are
+  - **What both bring is one thing**, and so is a mark both leave (*Marks*), though each end counts its own `brought-N` and
+    the counts drift apart. Whichever came first, one of the other end from the same file within the second is it, the one hung alike and standing nearest where there are
     several (`Origin`): theirs takes the ids the host gave, and where the host's came first theirs takes its place, so what `bring`
     gave the script stays good (`what_scripts_of_both_bring_is_one_thing_from_first_to_last_though_each_counts_its_own`,
     `each_of_several_brought_on_both_is_the_one_that_stands_where_it_does`,
@@ -266,6 +266,33 @@ joined and from what a script leads for them; one who plays nobody is told every
   (`nothing_near_is_lost_and_nothing_gone_is_kept_however_one_wanders_and_whatever_is_not_sent`), nor where the link has room for little of it.
 - **Regions come on the host around whoever joined** (`AlsoLooked`), not only around its own person
   (`a_region_comes_on_the_host_as_who_joined_nears_it_and_is_told_to_them`), headless too.
+
+## Marks
+
+A mark a game leaves (`decals.md`) is an entity with an id, so who joined is told of it as of any other: its part, its place
+beside what it hangs from, and that. It lies there where the host has it, on a wall, on a crate that tumbles and on a posed
+figure (`a_mark_on_a_wall_a_crate_that_tumbles_and_a_posed_figure_is_seen_where_the_host_has_it`), and on the same piece once
+what it lies on breaks (`a_mark_on_a_wall_that_breaks_hangs_from_the_same_piece_for_who_joined`).
+
+- **On a figure it hangs from a grip, and what goes with a joint is told by its joint alone**: its place is the pose's, which each
+  end works out for itself, so none is told as it moves, and a mark lies on the arm who joined sees
+  (`goes_with_a_joint`).
+- **One the scripts of both leave is one**, as what both bring is: of those with the same three pictures the one that hangs
+  alike and lies nearest (`Likeness::Mark`). Its size and tint are not asked, as a script may draw them by chance
+  (`a_mark_the_scripts_of_both_leave_is_one_from_first_to_last_though_each_counts_its_own`,
+  `several_marks_left_at_once_on_both_are_each_the_one_that_lies_nearest`). One left there alone is gone after the second, and
+  a grip made for it with it, once nothing hangs there any more
+  (`a_mark_a_script_of_who_joined_leaves_alone_goes_and_the_host_never_hears_of_it`).
+- **The host alone counts how many are too many.** That one goes is told once, as `goes` of its part; it fades there by itself and
+  is gone with the host's word, so fading costs one change and not thirty
+  (`the_first_marks_fade_there_as_on_the_host_once_there_are_too_many`). Where the host is lost who joined counts on
+  (`who_joined_counts_the_marks_themselves_once_the_host_is_gone`).
+- **Who joins late is told those that live** (`who_joins_late_sees_the_marks_that_live_and_none_twice`).
+- **What they cost**: a gun that leaves ten a second takes 1.2 KB of that second, sealed and acknowledged, some 120 bytes each,
+  and 1.5 once as many fade and go; a hundred a second take 13
+  (`a_gun_that_leaves_ten_marks_a_second_is_told_in_little_more_than_a_kilobyte_of_it`). What the link has no room for waits, as
+  all does. Telling a mark by what differs from the one before it was passed over: it would save half a kilobyte a second
+  at most, and let a few bytes from a host grow into many parts.
 
 ## A figure lying limp
 

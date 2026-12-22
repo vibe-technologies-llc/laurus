@@ -13,7 +13,10 @@ use laurus_scene::{
     Registry, Room, Standing, Telling, Wire, Written,
 };
 
-use crate::net::moves::{Gone, Move};
+use crate::{
+    motion::goes_with_a_joint,
+    net::moves::{Gone, Move},
+};
 
 pub const REACH: f32 = 200.0;
 const TIMES_ITS_REACH_WHERE_IT_GOES: f64 = 1.1;
@@ -375,6 +378,20 @@ impl Teller {
 
                 continue;
             };
+
+            if goes_with_a_joint(world, entity) {
+                if !differs_beside_its_place(&told.written, &held.written) {
+                    continue;
+                }
+
+                if batch.is_full() {
+                    to.pending.insert(entity);
+                } else {
+                    batch.changes(entity, told, Told::of(held));
+                }
+
+                continue;
+            }
 
             let is_as_told = told.written == held.written;
 

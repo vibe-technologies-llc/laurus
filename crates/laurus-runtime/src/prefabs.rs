@@ -347,12 +347,16 @@ impl PrefabFiles {
     }
 }
 
-pub fn number_brought_as(id: &Id) -> Option<u64> {
+pub fn number_after(word: &str, id: &Id) -> Option<u64> {
     id.as_str()
-        .strip_prefix(BROUGHT)?
+        .strip_prefix(word)?
         .strip_prefix('-')?
         .parse()
         .ok()
+}
+
+pub fn number_brought_as(id: &Id) -> Option<u64> {
+    number_after(BROUGHT, id)
 }
 
 pub fn was_brought(id: &Id) -> bool {

@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::{hierarchy::ChildOf, query::With};
 use glam::DVec3;
 use laurus_physics::{Blow, Body, Breaks, Shard, Solid};
-use laurus_scene::{Flat, Id, Model, Part, Scene, Written};
+use laurus_scene::{Decal, Flat, Id, Model, Part, Place, Scene, Standing, Written};
 
 use super::{
     middle::Weather,
@@ -75,6 +78,80 @@ fn a_wall_struck_on_the_host_breaks_for_who_joined_into_the_pieces_the_host_has(
 #[test]
 fn a_wall_of_a_flat_scene_breaks_for_who_joined_into_the_pieces_the_host_has() {
     breaks_alike_on_both(true, DVec3::X * 500.0);
+}
+
+fn leaves_a_mark_on_the_wall(game: &mut Game, number: u32, at: [f64; 3]) {
+    let wall = entity(game, "wall").expect("a wall");
+    let place = Place {
+        at,
+        ..Place::default()
+    };
+    let decal = Decal {
+        laid: number,
+        ..Decal::default()
+    };
+
+    let id = id(&format!("mark-{number}"));
+
+    game.world
+        .spawn((id, decal, place, Standing::default(), ChildOf(wall)));
+}
+
+fn marks_hang_from(game: &mut Game) -> BTreeMap<Id, Id> {
+    let mut marks = game.world.query_filtered::<(&Id, &ChildOf), With<Decal>>();
+
+    marks
+        .iter(&game.world)
+        .map(|(mark, above)| {
+            let above = game.world.get::<Id>(above.parent());
+
+            (mark.clone(), above.expect("it is named").clone())
+        })
+        .collect()
+}
+
+#[test]
+fn a_mark_on_a_wall_that_breaks_hangs_from_the_same_piece_for_who_joined() {
+    let mut played = Played::by(game(false), game(false), Weather::FOUL);
+
+    played.is_seated();
+
+    for (number, across) in [(1, -1.6), (2, -0.6), (3, 0.0), (4, 0.7), (5, 1.7)] {
+        leaves_a_mark_on_the_wall(&mut played.host, number, [across, 0.6, 0.12]);
+    }
+
+    played.frames(60);
+
+    let whole = marks_hang_from(&mut played.guest);
+
+    assert_eq!(whole.len(), 5);
+    assert!(whole.values().all(|above| *above == id("wall")));
+
+    let blow = Blow {
+        at: DVec3::new(0.0, 1.8, -4.88),
+        impulse: DVec3::Z * -500.0,
+    };
+    let there = entity(&played.host, "wall").expect("a wall");
+
+    is_struck(&mut played.host.world, there, blow);
+
+    assert!(played.until(|played| is_broken(&played.guest)));
+
+    played.frames(120);
+
+    let [here, there] = [&mut played.guest, &mut played.host].map(marks_hang_from);
+
+    assert_eq!(here, there);
+    assert_eq!(there.len(), 5);
+    assert!(there.values().all(|above| *above != id("wall")));
+
+    played.frames(600);
+
+    for mark in there.keys() {
+        let [here, there] = [&played.guest, &played.host].map(|game| shown(game, mark.as_str()));
+
+        assert!(here.distance(there) < 5e-3, "{mark} {here} {there}");
+    }
 }
 
 fn breaks_alike_on_both(is_flat: bool, impulse: DVec3) {

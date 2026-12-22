@@ -117,7 +117,7 @@ fn no_script_failed(game: &Game) {
     assert!(faults.is_empty(), "{faults:?}");
 }
 
-fn marks(game: &mut Game) -> Vec<(Entity, Decal)> {
+pub fn marks(game: &mut Game) -> Vec<(Entity, Decal)> {
     let mut decals = game.world.query::<(Entity, &Decal)>();
 
     let mut marks: Vec<_> = decals
@@ -230,7 +230,7 @@ fn past_the_most_marks_there_may_be_the_first_left_fade_and_are_gone() {
     plays_until(&mut game, A_SIXTIETH, 27);
 
     let there = marks(&mut game);
-    let fading = there.iter().filter(|(_, decal)| decal.opacity < 1.0);
+    let fading = there.iter().filter(|(_, decal)| decal.goes);
 
     no_script_failed(&game);
 
@@ -242,7 +242,7 @@ fn past_the_most_marks_there_may_be_the_first_left_fade_and_are_gone() {
     let left: Vec<u32> = marks(&mut game)
         .into_iter()
         .map(|(_, decal)| {
-            assert_eq!(decal.opacity, 1.0);
+            assert!(!decal.goes);
 
             decal.laid
         })
@@ -264,8 +264,8 @@ fn what_is_placed_in_a_scene_is_no_mark_and_never_goes_to_make_room() {
 
     assert_eq!(marks(&mut game).len(), MOST_MARKS);
     assert_eq!(
-        game.world.get::<Decal>(sign).map(|decal| decal.opacity),
-        Some(1.0)
+        game.world.get::<Decal>(sign).map(|decal| decal.goes),
+        Some(false)
     );
 }
 
@@ -356,7 +356,7 @@ fn a_save_brings_marks_back_where_they_lay_and_the_next_one_lies_over_them() {
     assert_eq!(laid[..2], [1, 2]);
 }
 
-fn two_joints_apart() -> Rig {
+pub fn two_joints_apart() -> Rig {
     let rows = |at: Vec3| rows_of(&Affine3A::from_translation(at));
 
     Rig {

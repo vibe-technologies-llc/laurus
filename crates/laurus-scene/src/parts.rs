@@ -538,6 +538,7 @@ crate::part! {
         fades: f32 = 0.2, SHARE, "The share of its depth it fades over toward each end, from 0 to 1.";
         over: u32 = 0, Kind::number(0.0, 1e6, ""), "Where it lies in the order of decals; a higher one lies over a lower.";
         laid: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "Which of the marks a game has left it is, counted from the first; the first go when there are too many, and 0 is none of them.";
+        goes: bool = false, Kind::Flag, "Whether it fades away and is gone in half a second, as the first marks do once there are too many.";
     },
     shown: {
         "" [
@@ -564,6 +565,7 @@ crate::part! {
             fades,
             over,
             laid,
+            goes,
         ]
     }
 }

@@ -11,20 +11,34 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_interface::{are_of_the_interface, is_of_the_interface};
 use laurus_physics::{Seating, Walker};
-use laurus_scene::{Id, Known, MadeFrom, Name, Part, Place, Registry, Seen, Written};
+use laurus_scene::{Decal, Id, Known, MadeFrom, Name, Part, Place, Registry, Seen, Written};
 use laurus_script::{Deed, WhatScriptsWrote};
 
 use crate::{
+    decals::{number_left_as, unused_by_a_mark},
+    motion::Grip,
     net::{
         following::{hangs_from, is_put},
         unconfirmed::MILLISECONDS_THE_HOST_IS_GIVEN_TO_SAY_THE_SAME,
     },
-    prefabs::{number_brought_as, unused, was_brought},
+    prefabs::{number_brought_as, unused},
 };
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Likeness {
+    Brought {
+        file: String,
+    },
+    Mark {
+        picture: String,
+        relief: String,
+        finish: String,
+    },
+}
 
 #[derive(Clone, Debug)]
 struct Origin {
-    file: String,
+    like: Likeness,
     under: Option<Id>,
     at: DVec3,
 }
@@ -141,10 +155,42 @@ fn is_a_seat(world: &World, id: Option<&Id>) -> bool {
         .is_some_and(|entity| world.get::<Seating>(entity).is_some())
 }
 
+fn number_counted_by_each(id: &Id) -> Option<u64> {
+    number_brought_as(id).or_else(|| number_left_as(id))
+}
+
+fn is_counted_by_each(id: &Id) -> bool {
+    number_counted_by_each(id).is_some()
+}
+
+fn unused_instead_of(world: &mut World, id: &Id) -> Option<Id> {
+    if number_left_as(id).is_some() {
+        unused_by_a_mark(world)
+    } else {
+        unused(world)
+    }
+}
+
+impl Likeness {
+    fn of(file: Option<&String>, mark: Option<&Decal>) -> Option<Self> {
+        let brought = file.map(|file| Self::Brought { file: file.clone() });
+
+        brought.or_else(|| {
+            mark.filter(|decal| decal.laid > 0).map(|decal| Self::Mark {
+                picture: decal.picture.clone(),
+                relief: decal.relief.clone(),
+                finish: decal.finish.clone(),
+            })
+        })
+    }
+}
+
 impl Origin {
     fn of(world: &World, entity: Entity) -> Option<Self> {
+        let file = world.get::<MadeFrom>(entity).map(|from| &from.0);
+
         Some(Self {
-            file: world.get::<MadeFrom>(entity)?.0.clone(),
+            like: Likeness::of(file, world.get::<Decal>(entity))?,
             under: hangs_from(world, entity),
             at: world.get::<Place>(entity)?.at.into(),
         })
@@ -152,7 +198,7 @@ impl Origin {
 
     fn told(written: &Written) -> Option<Self> {
         Some(Self {
-            file: written.from.clone()?,
+            like: Likeness::of(written.from.as_ref(), written.part::<Decal>().as_ref())?,
             under: written.parent.clone(),
             at: written.part::<Place>()?.at.into(),
         })
@@ -160,7 +206,7 @@ impl Origin {
 
     fn nearest<'a>(&self, among: impl Iterator<Item = (&'a Id, &'a Self)>) -> Option<Id> {
         among
-            .filter(|(_, other)| other.file == self.file)
+            .filter(|(_, other)| other.like == self.like)
             .min_by(|(one, first), (other, second)| {
                 let hangs_apart = |origin: &Self| origin.under != self.under;
                 let off = |origin: &Self| origin.at.distance_squared(self.at);
@@ -168,7 +214,7 @@ impl Origin {
                 hangs_apart(first)
                     .cmp(&hangs_apart(second))
                     .then(off(first).total_cmp(&off(second)))
-                    .then(number_brought_as(one).cmp(&number_brought_as(other)))
+                    .then(number_counted_by_each(one).cmp(&number_counted_by_each(other)))
             })
             .map(|(id, _)| id.clone())
     }
@@ -333,7 +379,7 @@ impl Alone {
             },
         );
 
-        was_brought(&id).then_some(id)
+        is_counted_by_each(&id).then_some(id)
     }
 
     fn taken_away(&mut self, seen: &Seen, id: Id, at: f64) {
@@ -475,14 +521,20 @@ impl Alone {
 
         let mut brought: Vec<(u64, &Id, Origin)> = new
             .into_iter()
-            .filter_map(|id| Some((number_brought_as(id)?, id, Origin::told(seen.written(id)?)?)))
+            .filter_map(|id| {
+                Some((
+                    number_counted_by_each(id)?,
+                    id,
+                    Origin::told(seen.written(id)?)?,
+                ))
+            })
             .collect();
 
         brought.sort_by_key(|(number, _, _)| *number);
 
         for (_, id, origin) in brought {
             let mine = origin.nearest(self.made.iter().filter_map(|(id, made)| {
-                (made.fate != Fate::KeptAsTheirs && was_brought(id))
+                (made.fate != Fate::KeptAsTheirs && is_counted_by_each(id))
                     .then_some((id, made.origin.as_ref()?))
             }));
 
@@ -492,7 +544,7 @@ impl Alone {
 
                 None => {
                     if self.made.contains_key(id)
-                        && let Some(aside) = unused(world)
+                        && let Some(aside) = unused_instead_of(world, id)
                     {
                         self.change_names(world, id, &aside);
                     }
@@ -696,6 +748,26 @@ impl Alone {
         });
     }
 
+    fn grips_last_as_long_as_what_they_hold(&mut self, world: &World) {
+        let held: Vec<(Id, f64)> = self
+            .made
+            .values()
+            .filter_map(|made| {
+                let above = world.get::<ChildOf>(made.entity)?.parent();
+
+                world.get::<Grip>(above)?;
+
+                Some((world.get::<Id>(above)?.clone(), made.last_at))
+            })
+            .collect();
+
+        for (grip, last_at) in held {
+            if let Some(made) = self.made.get_mut(&grip) {
+                made.last_at = made.last_at.max(last_at);
+            }
+        }
+    }
+
     pub fn is_the_hosts_to_make(
         &mut self,
         (world, registry): (&World, &Registry),
@@ -703,6 +775,7 @@ impl Alone {
     ) -> Vec<Entity> {
         let mut unmade = Vec::new();
 
+        self.grips_last_as_long_as_what_they_hold(world);
         self.made.retain(|_, made| match made.fate {
             _ if !is_due(made.last_at, at) => true,
             Fate::TakenAway => false,

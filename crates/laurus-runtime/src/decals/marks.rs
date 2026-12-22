@@ -1,19 +1,30 @@
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use bevy_ecs::{
+    component::Component,
+    entity::Entity,
+    hierarchy::ChildOf,
+    world::{EntityWorldMut, World},
+};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_scene::{Decal, Id, Part, Place, Standing, Whole};
-use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_scene::{Decal, Id, Known, Part, Place, Standing, Whole};
+use laurus_script::{
+    Allowance, Call, Deed, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_did,
+};
 
 use crate::{
     decals::drawn_at_or_below,
     game::STEP,
     motion::{Grip, Posture, place_at, stands_now},
-    ragdolls::is_told_from_elsewhere,
+    net::Net,
+    prefabs::number_after,
+    regions::Regions,
 };
 
 pub const MOST_MARKS: usize = 512;
 
 const SECONDS_A_MARK_TAKES_TO_GO: f32 = 0.5;
 const COSINE_OF_WHAT_LIES_FLAT: f64 = 0.999;
+const MARK: &str = "mark";
+const JOINT: &str = "joint";
 const PARENT: &str = "parent";
 const FALLS_ON: &str = "falls_on";
 const REFUSED: &[Refuses] = &[
@@ -50,6 +61,9 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Component)]
+pub struct Fading(f32);
+
 #[derive(Clone, Copy)]
 struct Struck {
     entity: Entity,
@@ -82,7 +96,13 @@ fn as_a_decal(said: &Said) -> Result<Decal, Refusal> {
     Ok(decal)
 }
 
-fn joint_nearest(world: &World, model: Entity, at: DVec3) -> Option<(String, Place)> {
+struct Nearest {
+    number: usize,
+    joint: String,
+    place: Place,
+}
+
+fn joint_nearest(world: &World, model: Entity, at: DVec3) -> Option<Nearest> {
     let posture = world.get::<Posture>(model)?;
     let rig = posture.rig();
     let standing = stands_now(world, model);
@@ -102,11 +122,20 @@ fn joint_nearest(world: &World, model: Entity, at: DVec3) -> Option<(String, Pla
             away(one.translation.into()).total_cmp(&away(other.translation.into()))
         })?;
 
-    Some((rig.joints[number].name.clone(), place_at(stands)))
+    Some(Nearest {
+        number,
+        joint: rig.joints[number].name.clone(),
+        place: place_at(stands),
+    })
 }
 
 fn held_at_a_joint(world: &mut World, model: Entity, at: DVec3) -> Entity {
-    let Some((joint, place)) = joint_nearest(world, model, at) else {
+    let Some(Nearest {
+        number,
+        joint,
+        place,
+    }) = joint_nearest(world, model, at)
+    else {
         return model;
     };
 
@@ -120,10 +149,56 @@ fn held_at_a_joint(world: &mut World, model: Entity, at: DVec3) -> Entity {
     there.unwrap_or_else(|| {
         let standing = stands_now(world, model).with(&place);
 
-        world
-            .spawn((Grip { joint }, place, standing, ChildOf(model)))
-            .id()
+        let id = name_of_a_grip(world, model, number);
+
+        made_by_a_script(world, id, |world| {
+            world.spawn((Grip { joint }, place, standing, ChildOf(model)))
+        })
     })
+}
+
+fn is_unused(world: &World, id: &Id) -> bool {
+    world.resource::<Known>().entity(id).is_none()
+        && !world.resource::<Regions>().keep_one_called(id)
+}
+
+fn name_of_a_grip(world: &World, model: Entity, joint: usize) -> Option<Id> {
+    let model = world.get::<Id>(model)?;
+
+    Id::new(&format!("{model}-{JOINT}-{joint}")).filter(|id| is_unused(world, id))
+}
+
+fn name_of_a_mark(world: &World, laid: u32) -> Option<Id> {
+    (laid..=u32::MAX)
+        .filter_map(|number| Id::new(&format!("{MARK}-{number}")))
+        .find(|id| is_unused(world, id))
+}
+
+pub fn unused_by_a_mark(world: &mut World) -> Option<Id> {
+    let next = the_latest(world).saturating_add(1);
+
+    name_of_a_mark(world, next)
+}
+
+pub fn number_left_as(id: &Id) -> Option<u64> {
+    number_after(MARK, id)
+}
+
+fn made_by_a_script(
+    world: &mut World,
+    id: Option<Id>,
+    makes: impl FnOnce(&mut World) -> EntityWorldMut<'_>,
+) -> Entity {
+    let mut made = makes(world);
+
+    let entity = made.id();
+
+    if let Some(id) = id {
+        made.insert(id);
+        a_script_did(world, Deed::Made(entity));
+    }
+
+    entity
 }
 
 fn the_latest(world: &mut World) -> u32 {
@@ -159,7 +234,14 @@ fn leaves(world: &mut World, struck: Struck, mut decal: Decal) -> Result<Said, R
 
     decal.laid = the_latest(world).saturating_add(1);
 
-    let mark = world.spawn((decal, place, standing, ChildOf(above))).id();
+    let hangs_from_what_has_a_name = world.get::<Id>(above).is_some();
+    let id = hangs_from_what_has_a_name
+        .then(|| name_of_a_mark(world, decal.laid))
+        .flatten();
+
+    let mark = made_by_a_script(world, id, |world| {
+        world.spawn((decal, place, standing, ChildOf(above)))
+    });
 
     Ok(Said::Entity(mark))
 }
@@ -202,16 +284,22 @@ fn at_a_place(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     leaves(world, struck, as_a_decal(call.said(3))?)
 }
 
-pub fn marks_go(world: &mut World) {
-    if is_told_from_elsewhere(world) {
-        return;
+impl Fading {
+    pub const fn left(&self) -> f32 {
+        self.0
     }
 
+    fn a_step_further(self) -> Self {
+        Self((self.0 - STEP.as_secs_f32() / SECONDS_A_MARK_TAKES_TO_GO).max(0.0))
+    }
+}
+
+fn the_first_make_room(world: &mut World) {
     let mut decals = world.query::<(Entity, &Decal, Option<&Id>)>();
 
     let mut marks: Vec<(u32, Option<&Id>, Entity)> = decals
         .iter(world)
-        .filter(|(_, decal, _)| decal.laid > 0)
+        .filter(|(_, decal, _)| decal.laid > 0 && !decal.goes)
         .map(|(entity, decal, id)| (decal.laid, id, entity))
         .collect();
 
@@ -229,13 +317,37 @@ pub fn marks_go(world: &mut World) {
         .collect();
 
     for entity in going {
-        let is_gone = world.get_mut::<Decal>(entity).is_some_and(|mut decal| {
-            decal.opacity -= STEP.as_secs_f32() / SECONDS_A_MARK_TAKES_TO_GO;
+        if let Some(mut decal) = world.get_mut::<Decal>(entity) {
+            decal.goes = true;
+        }
+    }
+}
 
-            decal.opacity <= 0.0
-        });
+pub fn marks_go(world: &mut World) {
+    let the_host_says_which_go = world.get_resource::<Net>().is_some_and(Net::is_joined);
 
-        if is_gone {
+    if !the_host_says_which_go {
+        the_first_make_room(world);
+    }
+
+    let mut decals = world.query::<(Entity, &Decal, Option<&Fading>)>();
+
+    let fading: Vec<(Entity, bool, Fading)> = decals
+        .iter(world)
+        .filter(|(_, decal, fading)| decal.goes || fading.is_some())
+        .map(|(entity, decal, fading)| {
+            let fading = fading.copied().unwrap_or(Fading(1.0));
+
+            (entity, decal.goes, fading.a_step_further())
+        })
+        .collect();
+
+    for (entity, goes, fading) in fading {
+        if !goes {
+            world.entity_mut(entity).remove::<Fading>();
+        } else if fading.left() > 0.0 || the_host_says_which_go {
+            world.entity_mut(entity).insert(fading);
+        } else {
             world.entity_mut(entity).despawn();
         }
     }

@@ -1481,6 +1481,19 @@ fn what_is_gripped_follows(world: &mut World) {
     }
 }
 
+pub(crate) fn goes_with_a_joint(world: &World, entity: Entity) -> bool {
+    let joint = world
+        .get::<Grip>(entity)
+        .zip(world.get::<ChildOf>(entity))
+        .and_then(|(grip, above)| {
+            world
+                .get::<Posture>(above.parent())?
+                .joint_named(&grip.joint)
+        });
+
+    joint.is_some()
+}
+
 pub(crate) fn place_at(stands: &Affine3A) -> Place {
     let (size, turned, at) = stands.to_scale_rotation_translation();
     let scale = size.abs().element_sum() / 3.0;

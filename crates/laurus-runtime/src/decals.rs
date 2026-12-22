@@ -1,7 +1,7 @@
-mod marks;
+pub(crate) mod marks;
 mod pictured;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use bevy_ecs::{
     entity::Entity,
@@ -16,7 +16,7 @@ use laurus_render::{Decal as Laid, FallsOn, Leaning, Look, Strengths};
 use laurus_scene::{Decal, FlatShape, Id, Model, Sprite, Standing, Terrain, Tilemap};
 
 pub use self::{
-    marks::{VERBS, facing_out, marks_go},
+    marks::{Fading, VERBS, facing_out, marks_go, number_left_as, unused_by_a_mark},
     pictured::PicturesOfDecals,
 };
 use crate::{films::Video, regions::Afar};
@@ -97,7 +97,7 @@ fn falls_on(world: &Entities, entity: Entity, decal: &Decal) -> FallsOn {
     }
 }
 
-fn laid(decal: &Decal, standing: &Standing, look: Look, falls_on: FallsOn) -> Laid {
+fn laid(decal: &Decal, shows: f32, standing: &Standing, look: Look, falls_on: FallsOn) -> Laid {
     let scale = standing.scale();
     let [red, green, blue] = decal.tint;
     let is_said_by_a_picture = !decal.finish.is_empty();
@@ -107,7 +107,7 @@ fn laid(decal: &Decal, standing: &Standing, look: Look, falls_on: FallsOn) -> La
         turned: standing.turned * (1.0 / scale),
         half: DVec3::from(decal.size).as_vec3() * (0.5 * scale),
         look,
-        colour: [red, green, blue, decal.opacity],
+        colour: [red, green, blue, shows],
         strengths: Strengths {
             colour: decal.colour_shows,
             relief: decal.relief_shows,
@@ -132,21 +132,27 @@ fn laid(decal: &Decal, standing: &Standing, look: Look, falls_on: FallsOn) -> La
 }
 
 pub fn decals_into(world: &mut Entities, pictures: &PicturesOfDecals, all: &mut Vec<Laid>) {
-    let mut standing =
-        world.query_filtered::<(Entity, &Decal, &Standing, Option<&Id>), Without<Afar>>();
+    let mut standing = world
+        .query_filtered::<(Entity, &Decal, &Standing, Option<&Id>, Option<&Fading>), Without<Afar>>(
+        );
 
     let mut found: Vec<_> = standing
         .iter(world)
-        .filter(|(_, decal, ..)| decal.opacity > 0.0)
-        .filter_map(|(entity, decal, standing, id)| {
-            Some((entity, decal, standing, id, pictures.look_of(decal)?))
+        .filter_map(|(entity, decal, standing, id, fading)| {
+            let shows = decal.opacity * fading.map_or(1.0, Fading::left);
+
+            (shows > 0.0).then_some((entity, decal, shows, standing, id, pictures.look_of(decal)?))
         })
         .collect();
 
-    found.sort_by_key(|(entity, decal, _, id, _)| (decal.over, decal.laid, *id, *entity));
+    found.sort_by_key(|(entity, decal, _, _, id, _)| (decal.over, decal.laid, *id, *entity));
 
     all.clear();
-    all.extend(found.into_iter().map(|(entity, decal, standing, _, look)| {
-        laid(decal, standing, look, falls_on(world, entity, decal))
-    }));
+    all.extend(
+        found
+            .into_iter()
+            .map(|(entity, decal, shows, standing, _, look)| {
+                laid(decal, shows, standing, look, falls_on(world, entity, decal))
+            }),
+    );
 }

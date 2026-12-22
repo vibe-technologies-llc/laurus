@@ -24,6 +24,7 @@ use crate::{
     cutscenes::{Cutscene, Rollings},
     driving::standing,
     game::STEP,
+    motion::{Grip, goes_with_a_joint},
     net::{
         alone::{Alone, hangs, hangs_below},
         driven::{Driven, Seeming},
@@ -204,6 +205,15 @@ fn is_covered(
             told.holds(name, here);
         }
     }
+}
+
+fn who_go_with_a_joint(world: &mut World) -> Vec<Entity> {
+    let mut gripping = world.query_filtered::<Entity, With<Grip>>();
+
+    gripping
+        .iter(world)
+        .filter(|entity| goes_with_a_joint(world, *entity))
+        .collect()
 }
 
 fn at_rest(does: Doing) -> Doing {
@@ -645,6 +655,13 @@ impl Follower {
             return written;
         };
 
+        if goes_with_a_joint(world, entity) && hangs_from(world, entity) == written.parent {
+            self.paths.remove(id);
+            written.put(here);
+
+            return written;
+        }
+
         if is_led_here {
             as_held_here(world, entity, &mut written);
 
@@ -856,6 +873,7 @@ impl Follower {
             .iter()
             .copied()
             .chain(self.alone.hung_elsewhere())
+            .chain(who_go_with_a_joint(world))
             .collect();
 
         self.puts_back_what_was_moved_here(world, &kept_here);

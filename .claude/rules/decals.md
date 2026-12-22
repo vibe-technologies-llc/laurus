@@ -80,11 +80,16 @@ game leaves. It changes what a surface is and adds no geometry, so it is lit, sh
   from a `Grip` at the nearest joint, one for each joint however many marks. It goes with that joint as a stiff thing: a skin
   that stretches slides beneath it. What breaks hands its marks to the nearest piece (`breaking.md`), so one across a crack
   stays on one side of it.
+- **It has an id of its own from the first**, `mark-` and how many were left before it, passing over what is taken, and so has
+  a grip made for it, `-joint-` and the joint's number after the id of the model. One left on what has no id has none either.
 - **At most `MOST_MARKS` live**; past that the first left fade over half a second and are gone. `laid` counts them and is
-  saved, so order and age hold over a load. What a scene places has `laid` 0 and is never taken.
+  saved, so order and age hold over a load. What a scene places has `laid` 0 and is never taken by the count.
+- **What goes says so once**, in `goes` of the part, and how much is left of it is a `Fading` beside it that is neither
+  written nor told. `goes` fades any decal, one a scene placed too.
 - They are left and go in steps, so a tape and every frame rate agree
   (`marks_lie_the_same_to_the_bit_at_every_frame_rate_and_when_a_tape_is_played_back`).
-- **A joined player is not told of marks**: a mark has no id until it is saved, and only what has one is sent.
+- **Who joined is told of them as of any entity**, by the part, the place and what it hangs from, and one the scripts of both
+  leave is one (`net.md`, *Marks*).
 
 ## In the editor
 

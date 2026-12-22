@@ -38,7 +38,8 @@ what comes of it. `motion.rs` of `laurus-runtime` holds what is played from fram
   has marks; one fading out under it says nothing more.
 - **A `grip` puts a child where a joint of its parent's model is**: its `Place` is written each frame,
   whether the scene gave it one or not, so what it should be offset by hangs from it as a child with a place of its own
-  (`a_clip_goes_round_and_what_grips_a_joint_goes_with_it`).
+  (`a_clip_goes_round_and_what_grips_a_joint_goes_with_it`). So that place is neither told to who joined nor put back there:
+  it goes with the joint of the figure they see (`goes_with_a_joint`).
 - **`Rigs` is what the world knows of the models on the device**: `Models` puts it there as they come
   in. Until then a motion waits and loses no time of its clip.
 - **A world being edited stands at the `seconds` its motions are written with**, and nothing is
