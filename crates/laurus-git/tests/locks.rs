@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{fs, path::Path};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use laurus_git::{Error, Lock, Progress, Pushed, Repository};
@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 
 use crate::{
     SCENE, Scratch, appended, committed,
-    large::{ROCK, TREE, begun_with, heap},
+    large::{ROCK, TREE, begun_with, first_branch, heap},
     made_in, opened,
     served::{Conduct, Served, Shelf, bare_in, reaching},
     weighty, written,
@@ -211,4 +211,136 @@ fn what_is_not_large_is_pushed_without_asking_for_locks() {
             .is_err()
     );
     assert_eq!(served.shelf.heard.lock().len(), 0);
+}
+
+const ATTRIBUTES: &str = ".gitattributes";
+
+fn is_written(folder: &Path, file: &str) -> bool {
+    !fs::metadata(folder.join(file))
+        .expect("a file")
+        .permissions()
+        .readonly()
+}
+
+fn begun_lockable(repository: &Repository, folder: &Path) {
+    begun_with(repository, folder, ROCK, &heap(1, 3000));
+    appended(&folder.join(ATTRIBUTES), "*.glb lockable\n");
+    committed(repository, &[ATTRIBUTES], "Lock models");
+}
+
+#[test]
+fn a_lockable_file_is_read_only_until_it_is_locked_after_all_that_writes_it() {
+    let scratch = Scratch::made();
+    let served = keeping_locks(&scratch);
+    let (one_folder, two_folder) = (scratch.path("one"), scratch.path("two"));
+
+    let one = coming_as(ADA, &one_folder, &served);
+    let two = coming_as(GRACE, &two_folder, &served);
+    let progress = Progress::default();
+
+    begun_lockable(&one, &one_folder);
+
+    assert!(is_written(&one_folder, ROCK));
+
+    weighty(&one_folder, ROCK, &heap(2, 3000));
+    committed(&one, &[ROCK], "Chip");
+
+    assert!(!is_written(&one_folder, ROCK));
+    assert!(is_written(&one_folder, ATTRIBUTES));
+    assert_eq!(one.changes().expect("changes"), []);
+    assert_eq!(one.wants_a_lock(ROCK).ok(), Some(true));
+    assert_eq!(one.wants_a_lock(ATTRIBUTES).ok(), Some(false));
+
+    one.push(&progress).expect("pushed");
+    two.pull(&progress).expect("pulled");
+
+    assert!(!is_written(&two_folder, ROCK));
+
+    let lock = one.lock(ROCK, &progress).expect("locked");
+
+    assert!(is_written(&one_folder, ROCK));
+    assert!(!is_written(&two_folder, ROCK));
+    assert_eq!(one.wants_a_lock(ROCK).ok(), Some(false));
+
+    weighty(&one_folder, ROCK, &heap(3, 3000));
+    committed(&one, &[ROCK], "Chip again");
+
+    assert!(is_written(&one_folder, ROCK));
+
+    let branch = first_branch(&one);
+
+    one.make_branch("aside").expect("a branch");
+    weighty(&one_folder, "models/other.glb", &heap(4, 3000));
+    committed(&one, &["models/other.glb"], "Another");
+
+    assert!(!is_written(&one_folder, "models/other.glb"));
+
+    one.switch_to(&branch).expect("switched");
+    one.merge_branch("aside").expect("merged");
+
+    assert!(!is_written(&one_folder, "models/other.glb"));
+    assert!(is_written(&one_folder, ROCK));
+
+    one.unlock(&lock, false, &progress).expect("unlocked");
+
+    assert!(!is_written(&one_folder, ROCK));
+    assert_eq!(one.changes().expect("changes"), []);
+}
+
+#[test]
+fn a_lock_taken_elsewhere_by_the_same_person_is_heard_of_and_lets_the_file_be_written() {
+    let scratch = Scratch::made();
+    let served = keeping_locks(&scratch);
+    let (one_folder, two_folder) = (scratch.path("one"), scratch.path("two"));
+
+    let one = coming_as(ADA, &one_folder, &served);
+    let elsewhere = coming_as(ADA, &two_folder, &served);
+    let progress = Progress::default();
+
+    begun_lockable(&one, &one_folder);
+    one.push(&progress).expect("pushed");
+    elsewhere.pull(&progress).expect("pulled");
+
+    let lock = one.lock(ROCK, &progress).expect("locked");
+
+    assert!(!is_written(&two_folder, ROCK));
+
+    held(&elsewhere);
+
+    assert!(is_written(&two_folder, ROCK));
+
+    one.unlock(&lock, false, &progress).expect("unlocked");
+    held(&elsewhere);
+
+    assert!(!is_written(&two_folder, ROCK));
+}
+
+#[test]
+fn lockable_files_stay_writable_where_the_person_has_said_so_and_read_only_on_a_host_with_no_locks()
+{
+    let scratch = Scratch::made();
+    let (kept, said) = (scratch.path("kept"), scratch.path("said"));
+
+    let alone = made_in(&kept);
+
+    begun_lockable(&alone, &kept);
+    weighty(&kept, ROCK, &heap(2, 3000));
+    committed(&alone, &[ROCK], "Chip");
+
+    assert!(!is_written(&kept, ROCK));
+
+    drop(made_in(&said));
+    appended(
+        &said.join(".git/config"),
+        "[lfs]\n\tsetlockablereadonly = false\n",
+    );
+
+    let one = opened(&said);
+
+    begun_lockable(&one, &said);
+    weighty(&said, ROCK, &heap(2, 3000));
+    committed(&one, &[ROCK], "Chip");
+
+    assert!(is_written(&said, ROCK));
+    assert_eq!(one.wants_a_lock(ROCK).ok(), Some(false));
 }

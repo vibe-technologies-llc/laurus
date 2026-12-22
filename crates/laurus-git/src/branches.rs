@@ -63,7 +63,10 @@ impl Repository {
             .detach();
 
         self.moves(self.head_tree()?, target)?;
-        self.points_the_head_at(branch, &format!("checkout: moving to {name}"))
+        self.points_the_head_at(branch, &format!("checkout: moving to {name}"))?;
+        self.minds_locks(None);
+
+        Ok(())
     }
 
     pub fn make_branch(&self, name: &str) -> Result<()> {

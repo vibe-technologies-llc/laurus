@@ -159,6 +159,8 @@ const POINTERS_TO_LARGE_FILES: &[&str] =
     &["a_pointer_of_any_bytes_is_written_as_the_same_or_refused"];
 const LOCKS: &[&str] =
     &["what_a_remote_says_of_locks_names_files_inside_the_repository_or_nothing"];
+const LOCKS_HELD: &[&str] =
+    &["what_is_kept_of_the_locks_held_names_files_inside_the_repository_or_is_not_read"];
 const ANSWERS_ABOUT_LARGE_FILES: &[&str] =
     &["what_a_remote_answers_of_large_files_is_of_those_asked_for_or_refused"];
 const WHERE_LARGE_FILES_ARE: &[&str] =
@@ -322,6 +324,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-git/src/large/door.rs",
         TriedBy(WHERE_LARGE_FILES_ARE),
     ),
+    ("laurus-git/src/large/lockable.rs", TriedBy(LOCKS_HELD)),
     ("laurus-git/src/large/locks.rs", TriedBy(LOCKS)),
     (
         "laurus-git/src/large/pointer.rs",

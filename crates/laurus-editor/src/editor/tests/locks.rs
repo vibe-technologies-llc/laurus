@@ -2,6 +2,7 @@ use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
+    os::unix::fs::PermissionsExt,
     path::Path,
     sync::Arc,
     thread,
@@ -9,6 +10,7 @@ use std::{
 };
 
 use laurus_git::{Kind, Tracks};
+use laurus_platform::Key;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
@@ -258,7 +260,7 @@ impl Driven {
         self.click_on(LOCKS);
         self.click_on(ASKS_FOR_THEM);
         self.waits_for_git();
-        self.press(laurus_platform::Key::Escape);
+        self.press(Key::Escape);
     }
 }
 
@@ -406,4 +408,43 @@ fn large_files_no_longer_needed_are_told_and_freed_once_a_person_says_so() {
 
     assert_eq!(driven.editor.dialog, None);
     assert_eq!(driven.last_said(), "No large file can be freed");
+}
+
+#[test]
+fn a_save_of_a_file_that_wants_a_lock_is_refused_and_says_so() {
+    let Some(mut driven) = Driven::with("locks-wanted", |folder| {
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        a_repository_in(folder);
+        fs::write(folder.join(".gitattributes"), "*.toml lockable\n").expect("attributes");
+        fs::write(folder.join(".gitignore"), "library\nsettings\nsaves\n").expect("left out");
+    }) else {
+        return;
+    };
+
+    let path = driven.folder.join("scene.toml");
+    let was = fs::read_to_string(&path).expect("the scene");
+    let mut permissions = fs::metadata(&path).expect("the scene").permissions();
+
+    permissions.set_readonly(true);
+    fs::set_permissions(&path, permissions).expect("read-only");
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press(Key::Delete);
+    driven.press_with_control(Key::KeyS);
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert!(
+        last.said.contains("is read-only until it is locked"),
+        "{}",
+        last.said
+    );
+    assert_eq!(fs::read_to_string(&path).expect("the scene"), was);
+    assert!(driven.document().is_unsaved());
+
+    fs::set_permissions(&path, PermissionsExt::from_mode(0o644)).expect("writable");
+    driven.press_with_control(Key::KeyS);
+
+    assert!(!driven.document().is_unsaved());
+    assert_ne!(fs::read_to_string(&path).expect("the scene"), was);
 }

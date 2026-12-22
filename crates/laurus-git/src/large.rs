@@ -4,6 +4,7 @@ mod carrying;
 mod door;
 #[cfg(test)]
 mod fuzzed;
+mod lockable;
 mod locks;
 mod marks;
 mod pointer;
@@ -785,6 +786,8 @@ impl Repository {
         if fetched.files > 0 {
             self.keeps(&mut index)?;
         }
+
+        self.minds_locks(None);
 
         brought?;
 

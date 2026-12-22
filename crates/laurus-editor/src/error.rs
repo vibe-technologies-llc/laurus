@@ -49,6 +49,11 @@ pub enum Error {
         #[source]
         source: ParseError,
     },
+    #[error(
+        "{} is read-only until it is locked: lock it in the Files or Git pane, then save again",
+        path.display()
+    )]
+    WantsALock { path: PathBuf },
     #[error("the scene could not be saved as {}", path.display())]
     Saving {
         path: PathBuf,

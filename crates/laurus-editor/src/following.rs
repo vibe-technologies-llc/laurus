@@ -12,6 +12,7 @@ use crate::{
     document::{Document, Told, Unfollowed, called_anew},
     error::{Error, Result},
     files::{Files, Kind, relative},
+    versions::refuses_what_wants_a_lock,
 };
 
 const PLACES: &str = "from";
@@ -519,6 +520,7 @@ impl Follows {
             });
         }
 
+        refuses_what_wants_a_lock(&self.path)?;
         write_whole(&self.path, &[self.becomes.as_bytes()]).map_err(|source| Error::FollowingIds {
             path: self.path.clone(),
             source,

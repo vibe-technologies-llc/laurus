@@ -35,7 +35,10 @@ use self::{
     calling::Calling,
     pictures::{Pictures, Sides},
 };
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    versions::refuses_what_wants_a_lock,
+};
 
 static SERIALS: AtomicU64 = AtomicU64::new(1);
 
@@ -806,6 +809,12 @@ impl Document {
         self.follows_its_pictures(elsewhere.iter().map(String::as_str))?;
 
         let scene = &self.scene;
+
+        for drawn in self.pictures.changed(|file| is_named_in(scene, file)) {
+            refuses_what_wants_a_lock(&drawn.path)?;
+        }
+
+        refuses_what_wants_a_lock(&self.path)?;
 
         if self
             .pictures

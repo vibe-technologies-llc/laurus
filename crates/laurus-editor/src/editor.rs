@@ -31,6 +31,7 @@ use crate::{
     document::{Document, Kept},
     error::{Error, Result},
     face::{Face, pixels_of},
+    filing::PROJECT,
     following::{Following, Follows},
     handles::Tool,
     hub::{Album, Hub, Portrayed},
@@ -50,7 +51,7 @@ use crate::{
     shortcuts::shortcuts,
     status::{Told, status},
     unsaved::{Left, Unsaved},
-    versions::Done,
+    versions::{Done, refuses_what_wants_a_lock},
     views::{Facing, Split},
 };
 
@@ -1175,6 +1176,16 @@ impl Editor {
     }
 
     fn changes_the_project(&mut self, changes: impl FnOnce(&Opened, &mut Project)) {
+        let Some(opened) = &self.bench.project else {
+            return;
+        };
+
+        let kept = opened.folder.join(PROJECT);
+
+        if self.bench.tried(refuses_what_wants_a_lock(&kept)).is_none() {
+            return;
+        }
+
         let Some(opened) = &self.bench.project else {
             return;
         };

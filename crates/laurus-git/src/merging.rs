@@ -285,6 +285,7 @@ impl Repository {
             .detach();
 
         self.ends_the_merge()?;
+        self.minds_locks(None);
 
         Ok(Id(id))
     }
@@ -344,7 +345,10 @@ impl Repository {
             .collect();
 
         self.puts(&changed, head_tree)?;
-        self.ends_the_merge()
+        self.ends_the_merge()?;
+        self.minds_locks(None);
+
+        Ok(())
     }
 
     pub(crate) fn merges(&self, theirs: ObjectId, label: &str, message: &str) -> Result<Merged> {
@@ -411,6 +415,7 @@ impl Repository {
                     format!("merge {label}: Merge made by laurus"),
                 )
                 .doing(Doing::MovingAReference)?;
+            self.minds_locks(None);
 
             return Ok(Merged::Committed { id: Id(id) });
         }
@@ -514,6 +519,8 @@ impl Repository {
 
             None => self.history(usize::MAX)?.len(),
         };
+
+        self.minds_locks(None);
 
         Ok(Merged::FastForwarded { commits })
     }

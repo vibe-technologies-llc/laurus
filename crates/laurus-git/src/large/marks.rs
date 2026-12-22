@@ -12,6 +12,8 @@ use crate::{
 
 const ATTRIBUTE: &str = "filter";
 const LARGE: &[u8] = b"lfs";
+const LOCKABLE: &str = "lockable";
+const SET_TO: &[u8] = b"true";
 
 pub(crate) struct Marks<'repository> {
     stack: AttributeStack<'repository>,
@@ -19,7 +21,7 @@ pub(crate) struct Marks<'repository> {
 }
 
 impl Marks<'_> {
-    pub(crate) fn is_large(&mut self, file: &str) -> Result<bool> {
+    fn looks_at(&mut self, file: &str) -> Result<()> {
         let Self { stack, found } = self;
         let named = stack
             .at_entry(file, None)
@@ -28,8 +30,28 @@ impl Marks<'_> {
 
         named.matching_attributes(found);
 
-        Ok(found.iter_selected().any(|said| {
-            matches!(said.assignment.state, StateRef::Value(value) if value.as_bstr() == LARGE)
+        Ok(())
+    }
+
+    pub(crate) fn is_large(&mut self, file: &str) -> Result<bool> {
+        self.looks_at(file)?;
+
+        Ok(self.found.iter_selected().any(|said| {
+            said.assignment.name.as_str() == ATTRIBUTE
+                && matches!(said.assignment.state, StateRef::Value(value) if value.as_bstr() == LARGE)
+        }))
+    }
+
+    pub(crate) fn is_lockable(&mut self, file: &str) -> Result<bool> {
+        self.looks_at(file)?;
+
+        Ok(self.found.iter_selected().any(|said| {
+            said.assignment.name.as_str() == LOCKABLE
+                && match said.assignment.state {
+                    StateRef::Set => true,
+                    StateRef::Value(value) => value.as_bstr() == SET_TO,
+                    StateRef::Unset | StateRef::Unspecified => false,
+                }
         }))
     }
 }
@@ -48,7 +70,7 @@ impl Repository {
             .git
             .attributes_only(index, source)
             .doing(Doing::ReadingAttributes)?;
-        let found = stack.selected_attribute_matches([ATTRIBUTE]);
+        let found = stack.selected_attribute_matches([ATTRIBUTE, LOCKABLE]);
 
         Ok(Marks { stack, found })
     }

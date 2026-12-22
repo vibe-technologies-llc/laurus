@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    fmt,
+    fmt, fs,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, TryRecvError, channel},
     thread::{Builder, JoinHandle},
@@ -510,6 +510,28 @@ impl Locks {
             )
         })
     }
+}
+
+pub fn refuses_what_wants_a_lock(path: &Path) -> Result<()> {
+    let is_read_only = fs::metadata(path).is_ok_and(|metadata| metadata.permissions().readonly());
+    let wants_a_lock = is_read_only
+        && path
+            .parent()
+            .and_then(|folder| Repository::open(folder).ok().flatten())
+            .and_then(|repository| {
+                let file = repository.file_of(path)?;
+
+                repository.wants_a_lock(&file).ok()
+            })
+            .unwrap_or_default();
+
+    if wants_a_lock {
+        return Err(Error::WantsALock {
+            path: path.to_owned(),
+        });
+    }
+
+    Ok(())
 }
 
 impl Server {

@@ -175,8 +175,27 @@ Locks (`locks.rs`) are Git LFS's, for models and pictures that nobody can merge:
 - **A push that changes what another has locked is refused** (`LockedAlready`) before any file is sent. It asks for locks only
   where the commits touch a large file, and goes on where the host will not say.
 - **A host without locks answers 404 or 501, and a remote that is a folder has none**: `locks` is then nothing, and all goes as
-  before (`a_host_or_a_folder_that_keeps_no_locks_is_worked_with_as_before`). The attribute `lockable`, which has `git-lfs` make
-  files read-only until they are locked, is not heeded.
+  before (`a_host_or_a_folder_that_keeps_no_locks_is_worked_with_as_before`).
+- **A file whose attributes say `lockable` is read-only until this person holds its lock** (`lockable.rs`), as `git-lfs`
+  has it and unless `lfs.setlockablereadonly` says otherwise. It is made so after what writes the working files: a
+  switch, a pull, a merge that leaves no conflict, its finishing and its abandoning, large files fetched into place, a
+  commit (of the files committed), an unlock; a lock makes it writable
+  (`a_lockable_file_is_read_only_until_it_is_locked_after_all_that_writes_it`). Only the write bits are changed, and the
+  index is told the file's new stat where it knew the old one, so nothing reads as changed. What cannot be changed is
+  only logged: the deed it followed has been done.
+- **A host with no locks, or none at all, leaves them read-only**, as `git-lfs` does: the attribute is the project's say,
+  and whether the host keeps locks is not asked
+  (`lockable_files_stay_writable_where_the_person_has_said_so_and_read_only_on_a_host_with_no_locks`).
+- **Which locks are held is kept in `laurus/locks` of the repository's folder**, so a checkout asks nothing of the network:
+  text with a version, `V1`. What cannot be read is taken as none, since the host says again. It is added to by a lock,
+  taken from by an unlock, and made what the host says is ours whenever it is asked and tells whose each is, so one taken
+  in another clone or by `git-lfs` is heard of then
+  (`a_lock_taken_elsewhere_by_the_same_person_is_heard_of_and_lets_the_file_be_written`). `git-lfs`'s own record is not
+  read, nor ours by it.
+- **The editor refuses to save over a file that wants a lock** (`refuses_what_wants_a_lock`, `wants_a_lock`): a save puts a
+  new file in the old one's place, which nothing would stop. The scene, its pictures, a script, the project's settings and
+  the scenes an id is followed into say that they want a lock and stay unsaved
+  (`a_save_of_a_file_that_wants_a_lock_is_refused_and_says_so`).
 
 Rewriting history and transfers of another kind are not done.
 

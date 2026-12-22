@@ -17,6 +17,7 @@ use crate::{
         outline::Outline,
         reach::Lacking,
     },
+    versions::refuses_what_wants_a_lock,
 };
 
 pub const MOST_BYTES: u64 = 1 << 20;
@@ -286,6 +287,7 @@ impl Tab {
             });
         }
 
+        refuses_what_wants_a_lock(&self.path)?;
         write_whole(&self.path, &[self.text.as_bytes()]).map_err(|source| {
             Error::SavingAScript {
                 path: self.path.clone(),

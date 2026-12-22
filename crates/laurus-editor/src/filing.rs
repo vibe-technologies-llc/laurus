@@ -17,7 +17,7 @@ use crate::{
 
 const MOST_BYTES_LOOKED_THROUGH: u64 = 8 << 20;
 const MOST_TURNS: u32 = 1000;
-const PROJECT: &str = "project.toml";
+pub const PROJECT: &str = "project.toml";
 const PREFABS: &str = "scenes";
 
 #[derive(Clone, Debug)]

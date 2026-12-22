@@ -188,6 +188,7 @@ impl Repository {
                 .map(|(file, blob)| (file.as_str(), blob.as_ref())),
         );
         self.keeps(&mut index)?;
+        self.minds_locks(Some(files));
 
         Ok(Id(id))
     }

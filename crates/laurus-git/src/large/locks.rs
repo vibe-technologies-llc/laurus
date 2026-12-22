@@ -45,6 +45,11 @@ pub struct Lock {
     pub is_ours: bool,
 }
 
+struct Listed {
+    locks: Vec<Lock>,
+    is_told_whose: bool,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Page {
     pub locks: Vec<Lock>,
@@ -257,7 +262,7 @@ impl Asking<'_, '_> {
         self.posts(VERIFIES, &words)
     }
 
-    fn all(&mut self) -> Result<Option<Vec<Lock>>> {
+    fn all(&mut self) -> Result<Option<Listed>> {
         let mut locks: Vec<Lock> = Vec::new();
         let mut cursor: Option<String> = None;
         let mut may_verify = true;
@@ -296,7 +301,10 @@ impl Asking<'_, '_> {
 
         locks.sort_by(|one, other| one.file.cmp(&other.file));
 
-        Ok(Some(locks))
+        Ok(Some(Listed {
+            locks,
+            is_told_whose: may_verify,
+        }))
     }
 
     fn locks(&mut self, file: &str) -> Result<Lock> {
@@ -388,9 +396,17 @@ impl Repository {
     }
 
     pub fn locks(&self, progress: &Progress) -> Result<Option<Vec<Lock>>> {
-        Ok(self
+        let listed = self
             .asks_for_locks(progress, |asking| asking.all())?
-            .flatten())
+            .flatten();
+
+        if let Some(listed) = &listed
+            && listed.is_told_whose
+        {
+            self.hears_which_locks_are_held(&listed.locks);
+        }
+
+        Ok(listed.map(|listed| listed.locks))
     }
 
     pub fn lock(&self, file: &str, progress: &Progress) -> Result<Lock> {
@@ -400,8 +416,13 @@ impl Repository {
             });
         }
 
-        self.asks_for_locks(progress, |asking| asking.locks(file))?
-            .ok_or(Error::NoLocksInAFolder)
+        let lock = self
+            .asks_for_locks(progress, |asking| asking.locks(file))?
+            .ok_or(Error::NoLocksInAFolder)?;
+
+        self.was_locked(&lock.file);
+
+        Ok(lock)
     }
 
     pub fn unlock(&self, lock: &Lock, by_force: bool, progress: &Progress) -> Result<()> {
@@ -413,7 +434,10 @@ impl Repository {
         }
 
         self.asks_for_locks(progress, |asking| asking.unlocks(lock, by_force))?
-            .ok_or(Error::NoLocksInAFolder)
+            .ok_or(Error::NoLocksInAFolder)?;
+        self.was_unlocked(&lock.file);
+
+        Ok(())
     }
 }
 
@@ -427,7 +451,7 @@ pub(crate) fn unless_locked_by_others(
     };
 
     let locks = match (Asking { caller, branch }).all() {
-        Ok(locks) => locks.unwrap_or_default(),
+        Ok(listed) => listed.map(|listed| listed.locks).unwrap_or_default(),
         Err(error @ (Error::Stopped | Error::Unknown { .. })) => return Err(error),
 
         Err(error) => {

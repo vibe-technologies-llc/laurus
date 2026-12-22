@@ -5,6 +5,7 @@ use crate::{
     large::{
         batch::{Bound, Way, answered},
         door::{addressed, headed, let_in, said_by_the_project},
+        lockable::held_in,
         locks::{lock_in, page_of},
         pointer::{Oid, Pointer},
     },
@@ -177,5 +178,20 @@ fn what_a_remote_says_of_locks_names_files_inside_the_repository_or_nothing() {
         }
 
         page.map_or_else(|reason| Verdict::refused_for(&reason), |_| Verdict::Taken)
+    });
+}
+
+#[test]
+fn what_is_kept_of_the_locks_held_names_files_inside_the_repository_or_is_not_read() {
+    let seeds = ["{\"version\":1,\"files\":[\"models/rock.glb\",\"../out\"]}".to_owned()];
+
+    Fuzzer::of_text(seeds, ["\"version\"", "\"files\"", "../"]).each(|bytes| {
+        let Some(held) = held_in(bytes) else {
+            return Verdict::REFUSED;
+        };
+
+        assert!(held.iter().all(|file| !file.is_empty() && !leads_out(file)));
+
+        Verdict::Taken
     });
 }
