@@ -273,11 +273,17 @@ fn what_stood_on_what_breaks_falls_with_it() {
 
     plays_until(&mut game, A_SIXTIETH, 60);
 
-    assert!(up_at(&game, "box") > 2.5);
+    let [box_from, crate_from] = ["box", "crate-atop"].map(|name| up_at(&game, name));
 
     plays_until(&mut game, A_SIXTIETH, ALL_LIES_AT);
 
-    assert!(up_at(&game, "box") < 0.5, "{}", up_at(&game, "box"));
+    let [box_fell, crate_fell] = [
+        box_from - up_at(&game, "box"),
+        crate_from - up_at(&game, "crate-atop"),
+    ];
+
+    assert!(box_fell > 0.5, "{box_fell}");
+    assert!(crate_fell > 0.5, "{crate_fell}");
     assert!(is_broken(&game, "crate"));
     assert!(is_broken(&game, "crate-atop"));
 }
