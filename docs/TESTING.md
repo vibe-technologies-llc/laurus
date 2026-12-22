@@ -32,6 +32,8 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   alone, nor that two frames on their way are too few where each is held for two and kept waiting 44 ms. Learning from how long
   pictures were shown leaves at most 60 of 300 uneven in a model where 186 were, and passed fourteen of sixteen live, too few to tell.
   Then twenty rounds of all the pacing tests beside a build and a capture.
+  Beside three builds, some 60 threads waiting for 16, one run never came nearer to real time than 303 ms and failed on that bound,
+  which `Judge` does not weigh.
 - [M] **A picture held back until its turn** (`scene.md`): frames held for two refreshes come one early or late where the card takes 12 to
   24 ms by turns, as nothing holds a finished picture back. Beside a capture 71 to 73 of a hundred were shown for as long as held.
 - [S] **A hosted compositor outlives a test that is killed** (`platform.md`): each leaves a `kwin_wayland --virtual` behind.
