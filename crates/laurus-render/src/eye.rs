@@ -28,7 +28,7 @@ use crate::{
     shone::{self, Lamplit, LampsLit, Shone},
     stood::{Moved, Stood, Strewing},
     sunward::Sunward,
-    swell::{Tide, part_of_the_round, raised_over},
+    swell::{Tide, gusting, part_of_the_round, raised_over},
     wanted::{Heeded, Tells, Wants},
     world::{MeshId, Stock, World},
 };
@@ -687,6 +687,7 @@ impl Eye {
             rings: looked.rings,
         };
         let raised = raised_over(looked.wind.as_ref(), view.position);
+        let gusting = gusting(looked.wind.as_ref(), view.position);
         let (rings_cell, rings_aside) = cell_under(view.position);
         let ringing = self.rings.follow(
             world,
@@ -838,6 +839,8 @@ impl Eye {
             windward: [raised.blows[0], raised.blows[1]],
             gusts: raised.blows[2],
             part_of_the_round: part_of_the_round(looked.wind.as_ref()),
+            ruffles_aside: gusting.aside,
+            gusty: gusting.gusty,
         };
 
         let by = shone::Looked {

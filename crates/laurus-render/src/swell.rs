@@ -3,7 +3,7 @@ use std::{borrow::Cow, iter::repeat_n};
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
     Corner, Grid,
-    sea::{Phased, Sea, shore::Shore, surf::Rolling},
+    sea::{Phased, Sea, shore::Shore, smoothly, surf::Rolling},
 };
 
 use crate::{
@@ -23,6 +23,11 @@ const NO_LINE: [u8; 4] = [0; 4];
 const NO_TRAIN: [u8; 16] = [0; 16];
 const SECONDS_OF_A_ROUND: f64 = 4096.0;
 const STEPS_OF_A_SPEED: f32 = 64.0;
+const METRES_RUFFLES_COME_ROUND_AFTER: f64 = 4096.0;
+const GUSTS_GO_AT_A_SHARE_OF_THE_WIND: f64 = 0.8;
+const GUSTY_BELOW: f64 = 5.0;
+const STEADY_FROM: f64 = 15.0;
+const EVENS_OUT_AT_MOST: f64 = 0.7;
 const NOWHERE: u32 = u32::MAX;
 const WHOLE: f32 = 65535.0;
 const DEEP_AND_NEAR_WITHIN: [f32; 2] = [-3.0, 61.0];
@@ -71,6 +76,31 @@ pub fn part_of_the_round(wind: Option<&Wind>) -> f32 {
     wind.map_or(0.0, |wind| {
         (wind.seconds / SECONDS_OF_A_ROUND).rem_euclid(1.0) as f32
     })
+}
+
+pub struct Gusting {
+    pub aside: [f32; 2],
+    pub gusty: f32,
+}
+
+pub fn gusting(wind: Option<&Wind>, eye: DVec3) -> Gusting {
+    let Some(wind) = wind.filter(|wind| wind.metres_a_second > 0.0) else {
+        return Gusting {
+            aside: [0.0; 2],
+            gusty: 0.0,
+        };
+    };
+
+    let aside = DVec2::new(eye.x, eye.z) - wind.blown * GUSTS_GO_AT_A_SHARE_OF_THE_WIND;
+    let evens_out = smoothly(GUSTY_BELOW, STEADY_FROM, f64::from(wind.metres_a_second));
+
+    Gusting {
+        aside: aside
+            .rem_euclid(DVec2::splat(METRES_RUFFLES_COME_ROUND_AFTER))
+            .as_vec2()
+            .to_array(),
+        gusty: 1.0 - (evens_out * EVENS_OUT_AT_MOST) as f32,
+    }
 }
 
 pub fn steps_of(metres_a_second: f32) -> u32 {

@@ -8,6 +8,7 @@ import shared.swelling;
 import shared.rings;
 import shared.surf;
 import shared.running;
+import shared.ruffled;
 
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
@@ -1163,6 +1164,8 @@ Waving wavesAt(float2 place, Reach reach, float strength, float deep)
     waving.slope = 0.0;
     waving.unseen = 0.0;
 
+    float ruffled = lerp(1.0, ruffledAt(place + frame.rufflesAside), frame.gusty);
+
     for (uint longest = 0; longest < MOST_WAVES; longest++)
     {
         float4 wave = frame.waves[longest];
@@ -1175,7 +1178,7 @@ Waving wavesAt(float2 place, Reach reach, float strength, float deep)
 
         float aMetre = length(wave.xy);
 
-        leans *= openAt(aMetre, deep);
+        leans *= openAt(aMetre, deep) * leansWhereRuffled(ruffled, 2.0 * PI / aMetre);
 
         float2 toward = wave.xy / aMetre;
         float smoothed = radiansAcross(wave.xy, reach) * SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER;

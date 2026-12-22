@@ -20,6 +20,7 @@ paths:
   - "crates/laurus-render/shaders/shared/stirred.slang"
   - "crates/laurus-render/shaders/shared/surf.slang"
   - "crates/laurus-render/shaders/shared/running.slang"
+  - "crates/laurus-render/shaders/shared/ruffled.slang"
   - "crates/laurus-render/shaders/shared/transform.slang"
   - "crates/laurus-render/shaders/shared/swelling.slang"
   - "crates/laurus-render/shaders/shared/world.slang"
@@ -59,6 +60,10 @@ paths:
   the sea.
 - **`MOST_WAVES` is many because few show as a lattice**, plainest in the sun's path on the water: 48 did, 128 do not, for
   a third of a millisecond. Long ones carry the shorter along (`CARRIES_THE_SHORTER_BY`), which breaks up the rest.
+- **The wind comes in patches** (`ruffledAt`): over tens of metres it raises the short waves more or leaves them nearly smooth, which is what shows a gust from
+  afar and breaks up a lake that is alike everywhere. The patches go with what the wind has blown, as the clouds do, plain in a light wind and
+  fainter in a strong one (`gusting`). Only waves under a metre heed them, which lean the water and never lift it, so nothing felt changes
+  (`patches_of_wind_go_over_the_water_with_it_and_change_how_it_leans_and_not_how_high_it_stands`). They cost under a tenth of a millisecond.
 - **What a pixel cannot resolve becomes roughness**: each train fades by the phase it goes through across the pixel or
   the ray's width, and the leaning it loses is added to the surface's roughness (`roughenedBy`). So far water is dull
   and bright towards the sun rather than noise.

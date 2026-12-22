@@ -22,7 +22,7 @@ uint scrambled(uint word)
     return word ^ (word >> 16);
 }
 
-float2 middleOf(int2 cell, int across)
+public float2 middleOf(int2 cell, int across)
 {
     uint2 within = uint2(((cell % across) + across) % across);
     uint word = scrambled(within.x + within.y * uint(across) + uint(across) * 0x9e3779b9);

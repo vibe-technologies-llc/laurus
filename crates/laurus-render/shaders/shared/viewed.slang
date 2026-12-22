@@ -106,6 +106,8 @@ public struct Frame
     public float2 windward;
     public float gusts;
     public float partOfTheRound;
+    public float2 rufflesAside;
+    public float gusty;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

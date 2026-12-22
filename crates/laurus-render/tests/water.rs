@@ -339,6 +339,59 @@ fn a_river_runs_without_a_wind_and_comes_round_to_where_it_was() {
 }
 
 #[test]
+fn patches_of_wind_go_over_the_water_with_it_and_change_how_it_leans_and_not_how_high_it_stands() {
+    const COMES_ROUND_AFTER: f64 = 5120.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let view = held(
+        DVec3::Y * 12.0,
+        Vec3::new(0.0, -0.3, -1.0).normalize(),
+        Vec3::Y,
+        Exposure::Held { stops: 14.0 },
+    );
+    let blown_by = |metres: f64| Wind {
+        metres_a_second: 5.0,
+        blown: DVec2::new(metres, 0.0),
+        ..BREEZE
+    };
+
+    let [here, gone_on, come_round] = [0.0, 45.0, COMES_ROUND_AFTER].map(|metres| {
+        let mut lit = Lit::of(&[water(0.9, 1.0)]);
+
+        lit.wind = Some(blown_by(metres));
+
+        let found = lit.shot(&[], Sky::default(), view, SETTLED as u32);
+
+        lit.heard_nothing();
+        found
+    });
+    let apart = |one: &[[f32; 4]], other: &[[f32; 4]]| {
+        one.iter()
+            .zip(other)
+            .map(|(one, other)| (one[1] - other[1]).abs())
+            .sum::<f32>()
+            / one.iter().map(|pixel| pixel[1]).sum::<f32>()
+    };
+
+    assert!(apart(&here, &gone_on) > 5.0 * apart(&here, &come_round));
+    assert!(apart(&here, &gone_on) > 0.02, "{}", apart(&here, &gone_on));
+
+    let [low, high] = [0.0, 45.0].map(|metres| {
+        let mut sheet = swelling(Vec2::splat(60.0), DVec3::ZERO, Mat3::IDENTITY);
+
+        let mut eye = Eye::new();
+        let above = straight_down(DVec3::Y * 10.0, 0.9);
+
+        seen_from(&mut sheet, &mut eye, blown_by(metres), above).depth
+    });
+
+    assert_eq!(low, high);
+}
+
+#[test]
 fn water_with_no_wind_over_it_is_as_flat_as_water_that_has_no_waves() {
     if gpu_is_skipped() {
         return;
