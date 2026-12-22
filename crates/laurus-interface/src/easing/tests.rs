@@ -30,6 +30,30 @@ fn an_ease_lands_exactly_where_it_goes_and_one_of_no_time_is_there_at_once() {
 }
 
 #[test]
+fn without_moving_what_slides_or_grows_is_there_at_once_and_what_fades_still_fades() {
+    let mut eases = Eases::default();
+
+    eases.fades(0.0, over(0.0, 1.0, Curve::Linear));
+    eases.slides([100.0, -20.0], over(0.0, 2.0, Curve::Linear));
+    eases.grows(3.0, over(0.0, 2.0, Curve::Linear));
+    eases.shakes(50.0, over(0.0, 2.0, Curve::Linear));
+
+    for now in [0.0, 0.25, 0.9] {
+        let stands = eases.at_without_moving(now);
+
+        assert_eq!(stands.offset, [100.0, -20.0]);
+        assert_eq!(stands.grows, 3.0);
+        assert_eq!(stands.opacity, eases.at(now).opacity);
+        assert_ne!(stands, eases.at(now));
+    }
+
+    assert_eq!(
+        Eases::default().at_without_moving(1.0),
+        Eases::default().at(1.0)
+    );
+}
+
+#[test]
 fn a_second_ease_of_a_kind_starts_from_where_the_first_stands() {
     let mut eases = Eases::default();
 

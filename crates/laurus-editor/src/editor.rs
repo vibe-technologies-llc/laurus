@@ -881,6 +881,12 @@ impl Editor {
         let granted = match wish {
             Wish::FillTheScreen { .. } => return,
 
+            Wish::OpenSettings => {
+                self.settings.open = true;
+
+                return;
+            }
+
             Wish::Leave => {
                 self.bench.asks.push(Ask::Stop);
 

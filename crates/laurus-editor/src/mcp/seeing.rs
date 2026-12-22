@@ -131,6 +131,7 @@ fn wished(wish: &Wish) -> String {
         Wish::Leave => "to be left".to_owned(),
         Wish::FillTheScreen { fills: true } => "to fill the screen".to_owned(),
         Wish::FillTheScreen { fills: false } => "to leave the screen".to_owned(),
+        Wish::OpenSettings => "to open its settings".to_owned(),
         Wish::Save { slot, .. } => format!("to be saved as {slot}"),
         Wish::Load { slot, .. } => format!("to load {slot}"),
     }

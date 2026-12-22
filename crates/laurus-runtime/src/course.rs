@@ -15,6 +15,7 @@ pub enum Wish {
     StartOver,
     Leave,
     FillTheScreen { fills: bool },
+    OpenSettings,
     Save { slot: Id, by: Entity },
     Load { slot: Id, by: Entity },
 }
@@ -164,6 +165,15 @@ pub const VERBS: &[Verb] = &[
         says: "Ends the game once the frame is done.",
         example: "leave();",
         does: |world, _| Ok(wished(world, Wish::Leave)),
+    },
+    Verb {
+        name: "open_settings",
+        takes: &[],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Opens the engine's settings over the game once the frame is done, as F10 does, so that a menu can offer them to a pointer alone.",
+        example: "open_settings();",
+        does: |world, _| Ok(wished(world, Wish::OpenSettings)),
     },
     Verb {
         name: "fill_the_screen",

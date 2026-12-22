@@ -60,3 +60,17 @@ authored**, whatever the person at the machine asks for.
   the played world alone and not over the editor.
 - **Off, nothing is drawn otherwise**: no pass is added and no number changed
   (`what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_alone`).
+- **Less motion** (`CALM`) leaves nothing of the interface sliding, growing or shaking: it stands at once where it was
+  going, and only fades (`at_without_moving`). How long an ease takes stays as it is, so what a script waits for comes when
+  it did. The engine shakes no camera of its own; a script that does asks `moves_less` first. What was asked is in `Pointing`
+  and so on the tape (`a_panel_only_fades_where_a_person_asked_for_less_motion_and_scripts_are_told`).
+- **Words that stand over the world are backed** where a person asks (`BACKED`): by black, or by white under dark letters,
+  wherever what the words stand on hides less than `ENOUGH_OF_A_GROUND` of what is behind
+  (`words_with_nothing_behind_them_are_backed_where_a_person_asks_and_no_others_are`). It is drawn and never laid out, so
+  nothing moves for it.
+
+## Reaching the settings
+
+- F10 and Guide open Settings from anywhere. A person with a pointer alone is offered them by the game's own menu, through
+  the verb `open_settings`, as `scenes/menu.toml` does
+  (`the_sample_menu_opens_the_settings_for_whoever_has_a_pointer_alone`). In the editor's play mode the editor's open.

@@ -140,6 +140,7 @@ const OPENS_A_SCENE: &str = "laurus-scene";
 enum Granted {
     Here,
     Fills(bool),
+    Settings,
     Leaves,
     Elsewhere {
         path: PathBuf,
@@ -160,6 +161,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             });
         }
 
+        Wish::OpenSettings => return Ok(Granted::Settings),
         Wish::FillTheScreen { fills } => return Ok(Granted::Fills(*fills)),
 
         Wish::StartOver => {
@@ -235,17 +237,21 @@ impl Playing {
             return false;
         }
 
-        let world = &mut self.stage.game.world;
+        self.opens_the_settings(gpu);
 
-        world
-            .resource_mut::<Pointing>()
-            .hears(&[Event::PointerLeft], area);
+        true
+    }
+
+    fn opens_the_settings(&mut self, gpu: &Gpu) {
+        let world = &mut self.stage.game.world;
+        let mut pointing = world.resource_mut::<Pointing>();
+
+        pointing.at = None;
+        pointing.has_moved = true;
         world.resource_mut::<Bound>().0.let_go();
         world.resource_mut::<Strokes>().lets_go();
 
         self.menu = Some(Menu::new(self.stage.screen_for_settings(gpu), &self.stage));
-
-        true
     }
 
     fn follow(
@@ -258,7 +264,7 @@ impl Playing {
         self.stage.follow_the_mouse();
         self.stage.follow_the_stick();
         self.stage.follow_how_one_crouches();
-        self.stage.follow_how_large_words_are();
+        self.stage.follow_how_the_interface_is_read();
 
         self.stage.game.hear(events, world_in, spells);
 
@@ -648,6 +654,12 @@ impl Session {
                 Ok(Granted::Fills(fills)) => {
                     self.window.fill_the_screen(fills);
                     playing.stage.prefers_the_screen_filled(fills);
+
+                    None
+                }
+
+                Ok(Granted::Settings) => {
+                    playing.opens_the_settings(self.renderer.gpu());
 
                     None
                 }

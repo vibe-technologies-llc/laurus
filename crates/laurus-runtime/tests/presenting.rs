@@ -879,17 +879,28 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
 
 #[test]
 fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
-    use laurus_runtime::settings::QUALITY;
+    use laurus_runtime::{Wish, Wished, settings::QUALITY};
 
     struct Choosing {
         key: Key,
         quality: f32,
         since: Duration,
+        wishes: bool,
     }
 
     impl Overseer for Choosing {
-        fn oversees(&mut self, around: Around<'_>) -> laurus_runtime::Result<Oversight> {
-            if let Some(watched) = &around.watched {
+        fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+            if let Some(watched) = &mut around.watched {
+                if self.wishes {
+                    watched
+                        .stage
+                        .game
+                        .world
+                        .resource_mut::<Wished>()
+                        .0
+                        .push(Wish::OpenSettings);
+                }
+
                 self.quality = watched.stage.setting(QUALITY);
                 self.since = watched
                     .stage
@@ -947,6 +958,7 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
         key: Key::F10,
         quality: 0.0,
         since: Duration::ZERO,
+        wishes: false,
     };
 
     session.frame_under(&mut choosing).expect("open settings");
@@ -961,6 +973,30 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
     }
 
     assert_eq!(choosing.quality, 1.0);
+
+    choosing.key = Key::KeyZ;
+
+    for wishes in [false, false, true] {
+        choosing.wishes = wishes;
+        session.frame_under(&mut choosing).expect("a frame");
+    }
+
+    let since_it_was_closed = choosing.since;
+
+    choosing.wishes = false;
+
+    for _ in 0..3 {
+        session.frame_under(&mut choosing).expect("a menu frame");
+    }
+
+    assert!(since_it_was_closed > since);
+    assert!(choosing.since - since_it_was_closed < Duration::from_millis(100));
+
+    let stands_at = choosing.since;
+
+    session.frame_under(&mut choosing).expect("a menu frame");
+
+    assert_eq!(choosing.since, stands_at);
     assert_eq!(
         session.complaints().heard,
         0,

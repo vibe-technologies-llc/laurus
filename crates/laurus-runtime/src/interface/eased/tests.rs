@@ -5,7 +5,8 @@ use laurus_interface::{Interface, Panel};
 use laurus_scene::{Clock, Id, Known, Scene};
 use laurus_script::{Said, Scripts, script_keeps_the};
 
-use crate::game::Game;
+use super::asks_for_less_motion;
+use crate::{game::Game, interface::Pointing};
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const SIZE: [u32; 2] = [1920, 1080];
@@ -110,6 +111,32 @@ fn is_near(seen: Seen, meant: Seen) -> bool {
             .iter()
             .zip(meant.at)
             .all(|(seen, meant)| (seen - meant).abs() < 0.5)
+}
+
+#[test]
+fn a_panel_only_fades_where_a_person_asked_for_less_motion_and_scripts_are_told() {
+    let (mut game, hud) = playing(A_PANEL);
+
+    game.world.resource_mut::<Pointing>().moves_less = true;
+
+    let began = since_the_start(&game);
+
+    for _ in 0..4 {
+        game.advance(A_SIXTIETH);
+    }
+
+    let now = seen(&mut game, hud);
+    let meant = Seen {
+        opacity: as_eased(began, since_the_start(&game)).opacity,
+        at: [120.0, -60.0],
+    };
+
+    assert!(now.opacity > 0.5);
+    assert!(
+        is_near(now, meant) || now.at == meant.at,
+        "{now:?} {meant:?}"
+    );
+    assert!(asks_for_less_motion(&game.world));
 }
 
 #[test]

@@ -102,6 +102,7 @@ pub struct Pointing {
     pub chooses_as_far_as_there: bool,
     pub screen: [u32; 2],
     pub words_are_larger_by: f32,
+    pub moves_less: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -121,6 +122,7 @@ impl Default for Pointing {
             chooses_as_far_as_there: false,
             screen: [1920, 1080],
             words_are_larger_by: 1.0,
+            moves_less: false,
         }
     }
 }

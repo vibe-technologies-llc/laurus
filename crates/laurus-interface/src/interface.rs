@@ -43,6 +43,10 @@ use crate::{
     worn::{Unworn, Worn},
 };
 
+const AROUND_BACKED_WORDS: f32 = 6.0;
+const OPACITY_OF_A_BACKING: f32 = 0.66;
+const ENOUGH_OF_A_GROUND: f32 = 0.6;
+const MIDDLE_OF_THE_LIGHT: f32 = 0.18;
 const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
 const MOST_BLOCKS: usize = 1 << 14;
 const MOST_STARTS_OVER: usize = 4;
@@ -135,6 +139,7 @@ pub struct Interface {
     has_its_values: bool,
     larger: TimesLarger,
     room_taken_below: f32,
+    backs_its_words: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -184,6 +189,7 @@ struct Laid {
     within: Vec<Within>,
     faded: Vec<f32>,
     mirrors: Vec<bool>,
+    backs_its_words: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -981,6 +987,10 @@ impl Interface {
         self.room_taken_below = pixels;
     }
 
+    pub const fn backs_its_words(&mut self, backs: bool) {
+        self.backs_its_words = backs;
+    }
+
     pub const fn writes_larger(&mut self, times: f32) {
         self.larger = TimesLarger(times.max(1.0).min(MOST_TIMES_LARGER));
     }
@@ -1256,6 +1266,7 @@ impl Interface {
             order,
             faded,
             mirrors,
+            backs_its_words: self.backs_its_words,
         };
         self.buttons = self
             .laid
@@ -1462,6 +1473,20 @@ impl Laid {
         iter::successors(Some(block), |below| self.within[*below].above)
     }
 
+    fn lacks_a_ground(&self, block: usize) -> bool {
+        let is_seen_through: f32 = self
+            .itself_and_above(block)
+            .map(|block| {
+                let shown = &self.shown[block];
+                let of_a_picture = shown.picture.as_ref().map_or(0.0, |one| one.opacity);
+
+                (1.0 - shown.panel.opacity) * (1.0 - of_a_picture)
+            })
+            .product();
+
+        1.0 - is_seen_through < ENOUGH_OF_A_GROUND
+    }
+
     fn inside(&self, block: usize) -> Rect {
         self.rects[block].within(self.scales[block].pixels(self.shown[block].panel.within))
     }
@@ -1609,6 +1634,10 @@ impl Pen {
                 self.writes_what_is_typed(laid, (*block, written), typing, ink, into)?;
             } else if let Some(words) = &shown.words {
                 let room = shown.room_for_words(scale, &inside, mirrors);
+
+                if laid.backs_its_words && laid.lacks_a_ground(*block) {
+                    self.backs(words, &room, (scale, mirrors), ink, into)?;
+                }
 
                 self.writes(words, &room, (scale, mirrors), ink, into)?;
             }
@@ -1850,6 +1879,45 @@ impl Pen {
         };
 
         into.rounded(&caret, 0.0, ink(words.colour, 1.0), &mut self.sheet)
+    }
+
+    fn backs(
+        &mut self,
+        words: &Words,
+        inside: &Rect,
+        (scale, mirrors): (Scale, bool),
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        let shaped = scale.shaped(&mut self.faces, words, inside.size[0], mirrors);
+
+        if shaped.glyphs.is_empty() {
+            return Ok(());
+        }
+
+        let shares = shares_where(&words.stands, mirrors);
+        let around = scale.pixels(AROUND_BACKED_WORDS);
+        let [red, green, blue] = words.colour;
+
+        let ground = if 0.2126 * red + 0.7152 * green + 0.0722 * blue < MIDDLE_OF_THE_LIGHT {
+            [1.0; 3]
+        } else {
+            [0.0; 3]
+        };
+
+        let backing = Rect {
+            at: [0, 1].map(|axis| {
+                inside.at[axis] + (inside.size[axis] - shaped.size[axis]) * shares[axis] - around
+            }),
+            size: shaped.size.map(|side| side + around * 2.0),
+        };
+
+        into.rounded(
+            &backing,
+            around,
+            ink(ground, OPACITY_OF_A_BACKING * words.opacity),
+            &mut self.sheet,
+        )
     }
 
     fn writes(

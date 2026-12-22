@@ -49,6 +49,7 @@ fn each_frame(seconds) {
 fn told(what, with_it) {
     switch what {
         "go on" => { me.closes(); return; }
+        "settings" => { open_settings(); return; }
         "save" => { save(saved_as); return; }
         "saved" => { says("save", "Saved"); return; }
         "not saved" => { says("save", "It could not be saved"); return; }

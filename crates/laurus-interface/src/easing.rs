@@ -167,6 +167,14 @@ impl Eases {
             grows: self.grow.map_or(AS_AUTHORED.grows, |grow| grow.at(now)),
         }
     }
+
+    pub fn at_without_moving(&self, now: f64) -> Eased {
+        Eased {
+            offset: self.slide.map_or(AS_AUTHORED.offset, |slide| slide.to),
+            grows: self.grow.map_or(AS_AUTHORED.grows, |grow| grow.to),
+            ..self.at(now)
+        }
+    }
 }
 
 #[cfg(test)]

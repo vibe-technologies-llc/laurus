@@ -10,6 +10,8 @@ use laurus_interface::{Eases, Interface, Over, is_of_the_interface};
 use laurus_scene::{Clock, Curve};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
+use super::Pointing;
+
 const MOST_SECONDS: f64 = 3600.0;
 const MOST_TIMES_GROWN: f64 = 8.0;
 const FARTHEST_SLID: f64 = 1e4;
@@ -17,6 +19,12 @@ const MOST_SHAKEN: f64 = 1080.0;
 const ENTITY: (&str, Takes) = ("entity", Takes::Entity);
 const SECONDS: (&str, Takes) = ("seconds", Takes::Number);
 const CURVE: (&str, Takes) = ("curve", Takes::Text);
+
+fn asks_for_less_motion(world: &World) -> bool {
+    world
+        .get_resource::<Pointing>()
+        .is_some_and(|pointing| pointing.moves_less)
+}
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -77,6 +85,15 @@ pub const VERBS: &[Verb] = &[
 
             eases(world, call, 2, |eases, over| eases.shakes(by, over))
         },
+    },
+    Verb {
+        name: "moves_less",
+        takes: &[],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether the person asked for less motion: the interface then slides, grows and shakes no more by itself, and a script can leave out what shakes or sways the view.",
+        example: "if !moves_less() {\n    find(\"label\").shake(8.0, 0.4, \"out\");\n}",
+        does: |world, _| Ok(Said::Flag(asks_for_less_motion(world))),
     },
 ];
 
@@ -144,6 +161,7 @@ fn eases(
 }
 
 pub fn the_interface_eases(world: &mut World) {
+    let moves_less = asks_for_less_motion(world);
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
 
     world.resource_scope(|world, mut easing: Mut<'_, Easing>| {
@@ -152,7 +170,15 @@ pub fn the_interface_eases(world: &mut World) {
         let eased = easing
             .0
             .iter()
-            .map(|(of, eases)| (*of, eases.at(now)))
+            .map(|(of, eases)| {
+                let eased = if moves_less {
+                    eases.at_without_moving(now)
+                } else {
+                    eases.at(now)
+                };
+
+                (*of, eased)
+            })
             .collect();
 
         world.resource_mut::<Interface>().eases(eased);

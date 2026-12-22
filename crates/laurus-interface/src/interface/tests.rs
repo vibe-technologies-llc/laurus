@@ -150,6 +150,50 @@ fn a_wide_button_is_left_toward_its_neighbour_in_its_row_and_not_toward_the_row_
 }
 
 #[test]
+fn words_with_nothing_behind_them_are_backed_where_a_person_asks_and_no_others_are() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let grounded = world
+        .spawn(Panel {
+            opacity: 0.9,
+            stands: "top".to_owned(),
+            ..Panel::default()
+        })
+        .id();
+    let says = |colour: [f32; 3]| Words {
+        says: "Seen".to_owned(),
+        colour,
+        ..Words::default()
+    };
+
+    world.spawn((Panel::default(), says([0.5; 3]), ChildOf(grounded)));
+    world.spawn((Panel::default(), says([0.9; 3])));
+
+    let backings = |world: &mut World, interface: &mut Interface| {
+        colours_drawn(world, interface)
+            .into_iter()
+            .filter(|colour| *colour == [0.0, 0.0, 0.0, 0.66] || *colour == [0.66; 4])
+            .collect::<Vec<_>>()
+    };
+
+    assert!(backings(&mut world, &mut interface).is_empty());
+
+    interface.backs_its_words(true);
+
+    assert_eq!(
+        backings(&mut world, &mut interface),
+        [[0.0, 0.0, 0.0, 0.66]]
+    );
+
+    let mut dark = World::new();
+
+    dark.spawn((Panel::default(), says([0.01; 3])));
+
+    assert_eq!(backings(&mut dark, &mut interface), [[0.66; 4]]);
+}
+
+#[test]
 fn a_button_far_off_in_its_row_is_gone_to_before_a_nearer_one_of_another_row() {
     let mut world = World::new();
     let mut interface = Interface::default();

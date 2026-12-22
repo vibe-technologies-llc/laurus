@@ -15,6 +15,7 @@ use super::{
     looked_for, writes_at,
 };
 use crate::{
+    course::{Wish, Wished},
     game::{Bound, Game},
     preferences::Volumes,
 };
@@ -110,6 +111,48 @@ fn the_sample_menu_is_gone_through_by_its_keys() {
 }
 
 #[test]
+fn the_sample_menu_opens_the_settings_for_whoever_has_a_pointer_alone() {
+    let mut game = with_the_sample_menu();
+
+    tap(&mut game, Key::Escape);
+
+    let settings = game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("settings").expect("an id"))
+        .expect("it is known");
+    let [x, y] = game
+        .world
+        .resource::<Interface>()
+        .is_laid_in(settings)
+        .expect("it is laid out")
+        .middle();
+
+    game.world.resource_mut::<Pointing>().hears(
+        &[Event::PointerMoved {
+            to: Position {
+                x: f64::from(x),
+                y: f64::from(y),
+            },
+        }],
+        WORLD_IN,
+    );
+
+    for press in [Press::Pressed, Press::Released] {
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::PointerButton {
+                button: Button::Left,
+                press,
+            });
+        game.advance(A_SIXTIETH);
+    }
+
+    assert_eq!(game.world.resource::<Wished>().0, [Wish::OpenSettings]);
+}
+
+#[test]
 fn a_scene_from_before_styles_is_held_and_written_as_it_was() {
     let mut game = with_the_sample_menu();
 
@@ -194,7 +237,7 @@ fn a_button_is_chosen_where_the_pointer_presses_and_the_same_way_when_played_aga
     tap(&mut game, Key::Escape);
     game.world.resource_mut::<Pointing>().hears(
         &[Event::PointerMoved {
-            to: Position { x: 940.0, y: 346.0 },
+            to: Position { x: 940.0, y: 326.0 },
         }],
         world_in,
     );

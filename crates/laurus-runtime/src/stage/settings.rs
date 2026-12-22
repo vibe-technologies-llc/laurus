@@ -3,7 +3,7 @@ use std::time::Duration;
 use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
 use laurus_input::Binding;
-use laurus_interface::{Given, Inked, Language, Speech};
+use laurus_interface::{Given, Inked, Interface, Language, Speech};
 use laurus_platform::{Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, Helped, MadeWhole, Renderer};
 
@@ -17,10 +17,10 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE, INVERT,
-        INVERT_STICK, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED,
-        SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort, heard_through, helped_to_see,
-        language, times_larger,
+        BACKED, CALM, CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE,
+        INVERT, INVERT_STICK, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST,
+        STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort, heard_through,
+        helped_to_see, language, times_larger,
     },
     speech::{
         SpokenIn,
@@ -103,17 +103,24 @@ impl Stage {
         times_larger(self.setting(WORDS))
     }
 
-    pub(crate) fn follow_how_large_words_are(&mut self) {
+    pub(crate) fn follow_how_the_interface_is_read(&mut self) {
         let times = if self.is_still() {
             1.0
         } else {
             self.times_words_are_larger()
         };
 
-        self.game
-            .world
-            .resource_mut::<Pointing>()
-            .words_are_larger_by = times;
+        let is_asked_for = |setting| !self.is_still() && self.setting(setting) != 0.0;
+        let [moves_less, backs_its_words] = [CALM, BACKED].map(is_asked_for);
+
+        let world = &mut self.game.world;
+        let mut pointing = world.resource_mut::<Pointing>();
+
+        pointing.words_are_larger_by = times;
+        pointing.moves_less = moves_less;
+        world
+            .resource_mut::<Interface>()
+            .backs_its_words(backs_its_words);
     }
 
     pub(crate) fn helps_to_see(&self) -> Option<Helped> {

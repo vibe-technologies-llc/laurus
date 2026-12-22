@@ -1772,7 +1772,7 @@ impl Stage {
     pub fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
         let _lays = span("lay the interface");
 
-        self.follow_how_large_words_are();
+        self.follow_how_the_interface_is_read();
         self.follow_the_language();
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
