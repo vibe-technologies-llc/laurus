@@ -13,6 +13,7 @@ mod eyes;
 mod facing;
 mod films;
 mod generating;
+#[expect(dead_code)]
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod joints;

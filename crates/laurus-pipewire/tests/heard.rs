@@ -6,7 +6,10 @@ use laurus_audio::{
 };
 use laurus_pipewire::{Error, Sink};
 
-use crate::served::{Server, what_is_left_of};
+use crate::{
+    killed::{Hosting, takes_what_it_hosted_with_it},
+    served::{Server, what_is_left_of},
+};
 
 const GAME: &str = "laurus-test";
 
@@ -215,6 +218,26 @@ fn a_hosted_server_leaves_nothing_in_the_runtime_folder() {
     drop(server);
 
     assert_eq!(what_is_left_of(&name), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_hosted_server_is_gone_with_a_test_that_is_killed() {
+    takes_what_it_hosted_with_it(
+        "heard::a_hosted_server_is_gone_with_a_test_that_is_killed",
+        || {
+            let server = Server::hosted()?;
+            let marked = server.name.clone();
+            let mut left = what_is_left_of(&marked);
+
+            left.push(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&marked));
+
+            Some(Hosting {
+                server,
+                marked,
+                left,
+            })
+        },
+    );
 }
 
 #[test]

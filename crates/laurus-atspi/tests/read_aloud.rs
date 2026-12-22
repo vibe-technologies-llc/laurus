@@ -1,10 +1,13 @@
-use std::{thread::sleep, time::Duration};
+use std::{env, process, thread::sleep, time::Duration};
 
 use laurus_atspi::Reader;
 use laurus_core::{Asks, Is, Read, ReadId, Reading, Slid, Typed};
 use laurus_platform::Reader as _;
 
-use crate::hosted::{Person, comes_through, is_the_game_itself};
+use crate::{
+    hosted::{Person, comes_through, is_the_game_itself},
+    killed::{Hosting, nothing_remains, takes_what_it_hosted_with_it},
+};
 
 const ITSELF: &str = "read_aloud::a_reader_hears_a_game_and_plays_it";
 const A_FRAME: Duration = Duration::from_millis(10);
@@ -149,4 +152,39 @@ fn a_reader_hears_a_game_and_plays_it() {
 
     person.turns_a_reader(false);
     game.says("listened to anew: false");
+}
+
+#[test]
+fn a_hosted_machine_of_a_reader_is_gone_with_a_test_that_is_killed() {
+    takes_what_it_hosted_with_it(
+        "read_aloud::a_hosted_machine_of_a_reader_is_gone_with_a_test_that_is_killed",
+        || {
+            let mut person = Person::at_a_machine_of_their_own()?;
+
+            let heard = person.listens();
+            let game = person.starts(ITSELF);
+            let scratch = env::temp_dir().join(format!("laurus-reader-{}", process::id()));
+
+            game.says("begun, listened to: false");
+
+            Some(Hosting {
+                marked: format!("{}/", scratch.display()),
+                left: vec![scratch],
+                server: (game, heard, person),
+            })
+        },
+    );
+}
+
+#[test]
+fn a_hosted_machine_of_a_reader_leaves_nothing_once_it_is_done_with() {
+    let Some(person) = Person::at_a_machine_of_their_own() else {
+        return;
+    };
+    let scratch = env::temp_dir().join(format!("laurus-reader-{}", process::id()));
+    let marked = format!("{}/", scratch.display());
+
+    drop(person);
+
+    nothing_remains(&marked, &[scratch]);
 }

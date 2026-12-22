@@ -5,6 +5,7 @@ mod decorations;
 mod dropped;
 mod framed;
 mod hosted;
+mod killed;
 mod narrowed;
 mod seats;
 mod session;

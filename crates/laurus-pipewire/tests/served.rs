@@ -2,7 +2,7 @@ use std::{
     cell::{Cell, RefCell},
     env, fs,
     path::{Path, PathBuf},
-    process::{self, Child, Command, Stdio},
+    process::{self, Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
     thread::sleep,
     time::{Duration, Instant},
@@ -10,6 +10,10 @@ use std::{
 
 use laurus_audio::{Clip, RATE};
 use serde_json::Value;
+use watched::Watched;
+
+#[path = "../../laurus-wayland/tests/watched.rs"]
+mod watched;
 
 const HOSTING: &str = "LAURUS_HOSTED_SOUND";
 const SKIPPED: &str = "skip";
@@ -48,7 +52,7 @@ const SINKS: [(&str, &str, &str); 5] = [
 static HOSTED: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Server {
-    running: Vec<Child>,
+    running: Vec<Watched>,
     scratch: PathBuf,
     recordings: Cell<usize>,
     pub name: String,
@@ -134,8 +138,10 @@ impl Server {
     }
 
     fn command(&self, program: &str) -> Command {
-        let mut command = Command::new(program);
+        self.at_home(Command::new(program))
+    }
 
+    fn at_home(&self, mut command: Command) -> Command {
         command
             .env(REMOTE, &self.name)
             .env("XDG_CONFIG_HOME", self.scratch.join("config"))
@@ -148,12 +154,16 @@ impl Server {
     }
 
     fn runs(&mut self, program: &str, args: &[&str]) {
-        let child = self
-            .command(program)
-            .args(args)
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("{program}: {error}"));
+        let mut swept = runtime_paths_of(&self.name);
+
+        swept.push(self.scratch.clone());
+
+        let mut command = self.at_home(watched::command(program, &swept));
+
+        command.args(args).stdout(Stdio::null());
+
+        let (child, _) =
+            watched::spawned(&mut command).unwrap_or_else(|error| panic!("{program}: {error}"));
 
         self.running.push(child);
     }
@@ -265,8 +275,9 @@ impl Server {
 
         self.recordings.set(recorded + 1);
 
-        let mut recording = self
-            .command("pw-record")
+        let mut command = self.at_home(watched::command("pw-record", &[]));
+
+        command
             .args(["--target", sink, "--rate", &rate, "--format", "s16"])
             .args(["--channels", "1", "--channel-map", channels])
             .args([
@@ -274,9 +285,9 @@ impl Server {
                 "{ stream.capture.sink = true stream.dont-remix = true }",
             ])
             .arg(&into)
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("a recorder");
+            .stdout(Stdio::null());
+
+        let (mut recording, recorder) = watched::spawned(&mut command).expect("a recorder");
 
         let began = Instant::now();
         let has_heard_enough = || fs::metadata(&into).is_ok_and(|file| file.len() >= bytes_wanted);
@@ -285,8 +296,11 @@ impl Server {
             sleep(LISTENED_AGAIN_AFTER);
         }
 
-        self.interrupts(&recording);
-        recording.wait().expect("the recorder ends");
+        self.interrupts(recorder);
+
+        let _kept_while_it_finishes = recording.watcher.stdin.take();
+
+        recording.watcher.wait().expect("the recorder ends");
 
         assert!(
             has_heard_enough(),
@@ -299,18 +313,26 @@ impl Server {
         heard
     }
 
-    fn interrupts(&self, child: &Child) {
+    fn interrupts(&self, process: u32) {
         Command::new("kill")
-            .args(["-INT", &child.id().to_string()])
+            .args(["-INT", &process.to_string()])
             .status()
             .expect("a signal");
     }
 }
 
-pub fn what_is_left_of(server: &str) -> Vec<PathBuf> {
-    let runtime = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").expect("a runtime folder"));
+fn runtime_folder() -> PathBuf {
+    PathBuf::from(env::var_os("XDG_RUNTIME_DIR").expect("a runtime folder"))
+}
 
-    fs::read_dir(runtime)
+fn runtime_paths_of(server: &str) -> Vec<PathBuf> {
+    ["", ".lock", "-manager", "-manager.lock"]
+        .map(|ending| runtime_folder().join(format!("{server}{ending}")))
+        .to_vec()
+}
+
+pub fn what_is_left_of(server: &str) -> Vec<PathBuf> {
+    fs::read_dir(runtime_folder())
         .expect("a runtime folder")
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with(server))
@@ -324,15 +346,6 @@ fn read(path: &Path) -> Clip {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        for child in self.running.iter_mut().rev() {
-            child.kill().ok();
-            child.wait().ok();
-        }
-
-        for left in what_is_left_of(&self.name) {
-            fs::remove_file(left).ok();
-        }
-
-        fs::remove_dir_all(&self.scratch).ok();
+        while self.running.pop().is_some() {}
     }
 }

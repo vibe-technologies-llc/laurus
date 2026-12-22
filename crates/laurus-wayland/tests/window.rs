@@ -1,6 +1,7 @@
 use std::{
     num::NonZeroU32,
     os::unix::net::UnixStream,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -10,7 +11,10 @@ use laurus_platform::{
 };
 use laurus_wayland::{Error, Window};
 
-use crate::hosted::Compositor;
+use crate::{
+    hosted::Compositor,
+    killed::{Hosting, takes_what_it_hosted_with_it},
+};
 
 pub const SETTLES_WITHIN: Duration = Duration::from_secs(10);
 pub const EACH_WAIT: Duration = Duration::from_millis(50);
@@ -398,6 +402,29 @@ fn a_hosted_compositor_leaves_nothing_in_the_runtime_folder() {
     let remain: Vec<_> = left.iter().filter(|left| left.exists()).collect();
 
     assert!(remain.is_empty(), "{remain:?}");
+}
+
+#[test]
+fn a_hosted_compositor_is_gone_with_a_test_that_is_killed() {
+    takes_what_it_hosted_with_it(
+        "window::a_hosted_compositor_is_gone_with_a_test_that_is_killed",
+        || {
+            let compositor = Compositor::hosted("1")?;
+            let mut left = compositor.left_in_the_runtime_folder().to_vec();
+
+            let socket = left[0].file_name().expect("a socket").to_string_lossy();
+            let marked = socket.into_owned();
+
+            left.retain(|path| path.exists());
+            left.push(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&marked));
+
+            Some(Hosting {
+                server: compositor,
+                marked,
+                left,
+            })
+        },
+    );
 }
 
 fn settle(windows: &mut [&mut Window]) {

@@ -270,6 +270,8 @@ for them (`Sink`, in `laurus-pipewire`).
 hosts a PipeWire and a WirePlumber of its own (`Server`), with its devices turned off, no session
 bus, and sinks that only pretend (`SINKS`), some to be headphones, and records from their monitors. Its socket is named in the runtime
 folder, since a path of more than 108 bytes is no socket, and goes with it
-(`a_hosted_server_leaves_nothing_in_the_runtime_folder`). The tests fail where none can be
+(`a_hosted_server_leaves_nothing_in_the_runtime_folder`), as server, session manager and recorder
+go with a test that is killed (`a_hosted_server_is_gone_with_a_test_that_is_killed`; `platform.md`,
+*Testing a window*). The tests fail where none can be
 hosted; `LAURUS_HOSTED_SOUND=skip` passes over them. Everything above the sink is tested by filling
 from the `Mixer` by hand. No device with routes can be hosted, so `Route` is read from pods written as the server writes them.

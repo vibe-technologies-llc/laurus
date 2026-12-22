@@ -1,12 +1,17 @@
 use std::{
     env, fs,
     os::unix::net::UnixStream,
-    path::PathBuf,
-    process::{self, Child, Command, Stdio},
+    path::{Path, PathBuf},
+    process::{self, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
+
+use watched::{SERVER_ID, Watched};
+
+#[path = "watched.rs"]
+mod watched;
 
 pub const HOSTING: &str = "LAURUS_HOSTED_COMPOSITOR";
 
@@ -30,9 +35,9 @@ const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(20);
 static HOSTED: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Compositor {
-    running: Child,
+    _running: Watched,
+    server: u32,
     socket: PathBuf,
-    scratch: PathBuf,
 }
 
 impl Compositor {
@@ -70,16 +75,18 @@ impl Compositor {
 
         let socket = runtime.join(&name);
 
-        let mut compositor = Command::new(COMPOSITOR);
+        let mut swept = left_by(&socket, SERVER_ID).to_vec();
+
+        swept.push(scratch.clone());
+
+        let mut compositor = watched::command(COMPOSITOR, &swept);
 
         compositor
             .arg("--virtual")
             .arg(format!("--socket={name}"))
             .args(["--width", "1600", "--height", "1200", "--no-lockscreen"])
             .current_dir(&runtime)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stdout(Stdio::null());
 
         for (variable, folder) in SCRATCH_HOMES {
             let home = scratch.join(folder);
@@ -99,15 +106,11 @@ impl Compositor {
         fs::write(scratch.join(OUTPUT_LAYOUT), output_layout(scale)).ok()?;
         fs::write(scratch.join(WINDOW_RULES), window_rules).ok()?;
 
-        let mut hosted = Self {
-            running: compositor.spawn().ok()?,
-            socket,
-            scratch,
-        };
+        let (mut running, server) = watched::spawned(&mut compositor).ok()?;
         let began = Instant::now();
 
-        while UnixStream::connect(&hosted.socket).is_err() {
-            let ended = hosted.running.try_wait().ok()?.is_some();
+        while UnixStream::connect(&socket).is_err() {
+            let ended = running.watcher.try_wait().ok()?.is_some();
 
             if ended || began.elapsed() > STARTS_WITHIN {
                 return None;
@@ -116,7 +119,11 @@ impl Compositor {
             thread::sleep(LOOKED_AGAIN_AFTER);
         }
 
-        Some(hosted)
+        Some(Self {
+            _running: running,
+            server,
+            socket,
+        })
     }
 }
 
@@ -131,28 +138,17 @@ fn output_layout(scale: &str) -> String {
 
 impl Compositor {
     pub fn left_in_the_runtime_folder(&self) -> [PathBuf; 4] {
-        let input_socket = self
-            .socket
-            .with_file_name(format!("{INPUT_SOCKET}.{}", self.running.id()));
-
-        [
-            self.socket.clone(),
-            self.socket.with_extension("lock"),
-            input_socket.with_added_extension("lock"),
-            input_socket,
-        ]
+        left_by(&self.socket, &self.server.to_string())
     }
 }
 
-impl Drop for Compositor {
-    fn drop(&mut self) {
-        self.running.kill().ok();
-        self.running.wait().ok();
+fn left_by(socket: &Path, server: &str) -> [PathBuf; 4] {
+    let input_socket = socket.with_file_name(format!("{INPUT_SOCKET}.{server}"));
 
-        fs::remove_dir_all(&self.scratch).ok();
-
-        for left in self.left_in_the_runtime_folder() {
-            fs::remove_file(left).ok();
-        }
-    }
+    [
+        socket.to_path_buf(),
+        socket.with_extension("lock"),
+        input_socket.with_added_extension("lock"),
+        input_socket,
+    ]
 }

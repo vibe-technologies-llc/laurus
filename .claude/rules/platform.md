@@ -420,9 +420,24 @@ off the desktop it runs on:
   the live compositor's otherwise.
 - **No session bus**: `DBUS_SESSION_BUS_ADDRESS` names a socket that does not exist, so
   nothing on the live bus is activated or renamed.
-- **Stopped through its own child handle**, never by name, and what it left in the runtime
-  folder is removed with it: its socket, the socket's lock, and the input socket KWin names
-  after its own process id (`a_hosted_compositor_leaves_nothing_in_the_runtime_folder`).
+- **Stopped by its own process id**, never by name, and what it left is removed with it: its
+  scratch folder, its socket, the socket's lock, and the input socket KWin names after its own
+  process id (`a_hosted_compositor_leaves_nothing_in_the_runtime_folder`).
+
+**What a test hosts goes with it, however it ends**: the compositor, the sound server and the bus of
+a screen reader are each started by a watcher (`watched.rs`, a few lines of `sh`) that reads a pipe
+only the test writes to. `Watched` closes it when dropped and waits; the kernel closes it when the
+test is killed. At its end the watcher kills the server's process group (`setsid`), so what the
+server started goes too (the accessibility bus of `at-spi-bus-launcher`), and removes what was left.
+
+- **The watcher has a process group of its own** (`process_group`), since nextest and a terminal's
+  Ctrl-C signal the test's.
+- **A parent-death signal would not do**: `kwin_wayland` has a file capability, which clears it, it
+  fires when the starting thread ends, and asking for it takes `unsafe`.
+- **Every watcher of one scratch folder removes it**, so the last to end does so after the others'
+  servers are gone; removing it is tried again, since two doing so at once can fail.
+- Each kind has a test that kills a test hosting it (`killed.rs`, as
+  `a_hosted_compositor_is_gone_with_a_test_that_is_killed`).
 
 Two things stand beside it. `without` (`narrowed.rs`) is a relay between a window and the compositor that keeps chosen
 protocols out of the registry, and `what_is_missed` hears what the window logs as lost. `Witness` and `Launcher`

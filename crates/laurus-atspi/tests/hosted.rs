@@ -3,13 +3,17 @@ use std::{
     io::{BufRead, BufReader},
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
-    process::{self, Child, Command, Stdio},
+    process::{self, ChildStdout, Command, Stdio},
     sync::mpsc::{Receiver, channel},
     thread::{self, sleep},
     time::{Duration, Instant},
 };
 
 use serde_json::Value;
+use watched::Watched;
+
+#[path = "../../laurus-wayland/tests/watched.rs"]
+mod watched;
 
 const HOSTING: &str = "LAURUS_HOSTED_READER";
 const SKIPPED: &str = "skip";
@@ -32,13 +36,13 @@ const POLICY: &str = "<policy context=\"default\">
 </policy>";
 
 pub struct Person {
-    running: Vec<Child>,
+    running: Vec<Watched>,
     scratch: PathBuf,
     of_readers: Option<String>,
 }
 
 pub struct Game {
-    running: Child,
+    _running: Watched,
     says: Receiver<String>,
 }
 
@@ -76,9 +80,9 @@ fn helper(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("no {name}; {HOSTING}={SKIPPED} passes over what needs it"))
 }
 
-fn lines_of(child: &mut Child) -> Receiver<String> {
+fn lines_of(child: &mut Watched) -> Receiver<String> {
     let (says, said) = channel();
-    let output = child.stdout.take().expect("what it says");
+    let output: ChildStdout = child.watcher.stdout.take().expect("what it says");
 
     thread::spawn(move || {
         for line in BufReader::new(output).lines().map_while(Result::ok) {
@@ -150,8 +154,10 @@ impl Person {
     }
 
     fn command(&self, program: &Path) -> Command {
-        let mut command = Command::new(program);
+        self.at_their_machine(Command::new(program))
+    }
 
+    fn at_their_machine(&self, mut command: Command) -> Command {
         command
             .env("DBUS_SESSION_BUS_ADDRESS", self.of_the_session())
             .env("XDG_RUNTIME_DIR", self.scratch.join("run"))
@@ -166,11 +172,12 @@ impl Person {
     }
 
     fn runs(&mut self, program: &Path, args: &[&str]) {
-        let child = self
-            .command(program)
-            .args(args)
-            .stdout(Stdio::null())
-            .spawn()
+        let swept = [self.scratch.clone()];
+        let mut command = self.at_their_machine(watched::command(program, &swept));
+
+        command.args(args).stdout(Stdio::null());
+
+        let (child, _) = watched::spawned(&mut command)
             .unwrap_or_else(|error| panic!("{}: {error}", program.display()));
 
         self.running.push(child);
@@ -337,12 +344,13 @@ impl Person {
 
     pub fn listens(&mut self) -> Receiver<String> {
         let bus = self.of_readers.clone().expect("a bus of readers");
-        let mut child = self
-            .command(Path::new("busctl"))
+        let mut command = self.at_their_machine(watched::command("busctl", &[]));
+
+        command
             .args(["--json=short", &format!("--address={bus}"), "monitor"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("busctl listens");
+            .stdout(Stdio::piped());
+
+        let (mut child, _) = watched::spawned(&mut command).expect("busctl listens");
 
         let heard = lines_of(&mut child);
 
@@ -352,18 +360,22 @@ impl Person {
     }
 
     pub fn starts(&self, test: &str) -> Game {
-        let mut running = self
-            .command(&env::current_exe().expect("this program"))
+        let program = env::current_exe().expect("this program");
+        let mut command = self.at_their_machine(watched::command(program, &[]));
+
+        command
             .args([test, "--exact", "--nocapture"])
             .env(PLAYS, "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("a game starts");
+            .stdout(Stdio::piped());
+
+        let (mut running, _) = watched::spawned(&mut command).expect("a game starts");
 
         let says = lines_of(&mut running);
 
-        Game { running, says }
+        Game {
+            _running: running,
+            says,
+        }
     }
 }
 
@@ -382,20 +394,8 @@ impl Game {
     }
 }
 
-impl Drop for Game {
-    fn drop(&mut self) {
-        self.running.kill().ok();
-        self.running.wait().ok();
-    }
-}
-
 impl Drop for Person {
     fn drop(&mut self) {
-        for child in self.running.iter_mut().rev() {
-            child.kill().ok();
-            child.wait().ok();
-        }
-
-        fs::remove_dir_all(&self.scratch).ok();
+        while self.running.pop().is_some() {}
     }
 }

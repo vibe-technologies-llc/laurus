@@ -131,7 +131,9 @@ authored**, whatever the person at the machine asks for.
   its own and that of a game it plays under it (`editor-aloud.md`); captures and tests open none on the person's bus. The bus is the person's own session: the title and what is on the screen go to it and nowhere else.
 - **The hosted test starts a bus, `at-spi-bus-launcher` and the registry of its own** in a scratch folder and reads a game
   through `busctl` as a reader would (`a_reader_hears_a_game_and_plays_it`), touching neither the person's bus nor their
-  settings. `LAURUS_HOSTED_READER=skip` passes over it.
+  settings. All of it, and the game, goes with a test that is done or killed
+  (`a_hosted_machine_of_a_reader_is_gone_with_a_test_that_is_killed`; `platform.md`, *Testing a window*).
+  `LAURUS_HOSTED_READER=skip` passes over it.
 - **The keyboard on the screen is told over the game while it is up** (`reads_the_game`), as it comes, its signs by their names
   ("Question mark") and Shift as ticked or not. What a reader presses on it types as the pad does, as `Strokes`, so a tape
   needs no keyboard (`the_keyboard_on_the_screen_is_told_to_a_reader_and_typed_on_by_one`).
