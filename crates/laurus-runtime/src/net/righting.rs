@@ -151,6 +151,11 @@ fn rests(moving: &Moving) -> bool {
         && moving.spin.length() < METRES_A_SECOND_AT_REST
 }
 
+fn goes_no_faster_or_slower(one: &Moving, other: &Moving) -> bool {
+    one.velocity.distance(other.velocity) <= METRES_A_SECOND_OFF
+        && one.spin.distance(other.spin) <= TURNS_A_SECOND_OFF
+}
+
 fn is_off_its_way(kept: &Underway, told: &Underway) -> bool {
     let far = DVec3::from(kept.place.at).distance(DVec3::from(told.place.at));
     let turned = degrees_of(turn_of(&kept.place) * turn_of(&told.place).inverse());
@@ -161,8 +166,7 @@ fn is_off_its_way(kept: &Underway, told: &Underway) -> bool {
 
     far > METRES_OFF_WHILE_IT_GOES
         || turned > DEGREES_OFF_WHILE_IT_GOES
-        || kept.moving.velocity.distance(told.moving.velocity) > METRES_A_SECOND_OFF
-        || kept.moving.spin.distance(told.moving.spin) > TURNS_A_SECOND_OFF
+        || !goes_no_faster_or_slower(&kept.moving, &told.moving)
         || kept.driving.gear != told.driving.gear
 }
 
@@ -525,8 +529,16 @@ fn is_shifted_on_its_way(
 
     let by = DVec3::from(told.place.at) - DVec3::from(first.place.at);
     let turned = turn_of(&told.place) * turn_of(&first.place).inverse();
-    let faster = told.moving.velocity - first.moving.velocity;
-    let spins_faster = told.moving.spin - first.moving.spin;
+    let has_met_nothing_since = underway(world, entity)
+        .is_some_and(|now| goes_no_faster_or_slower(&now.moving, &first.moving));
+    let gains = if has_met_nothing_since {
+        Moving {
+            velocity: told.moving.velocity - first.moving.velocity,
+            spin: told.moving.spin - first.moving.spin,
+        }
+    } else {
+        Moving::default()
+    };
 
     let moved = |place: &Place| {
         Place {
@@ -538,8 +550,8 @@ fn is_shifted_on_its_way(
     let shifted = |underway: &Underway| Underway {
         place: moved(&underway.place),
         moving: Moving {
-            velocity: underway.moving.velocity + faster,
-            spin: underway.moving.spin + spins_faster,
+            velocity: underway.moving.velocity + gains.velocity,
+            spin: underway.moving.spin + gains.spin,
         },
         ..underway.clone()
     };

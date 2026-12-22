@@ -102,6 +102,7 @@ pub struct Played {
     pub host: Game,
     pub guest: Game,
     pub middle: Middle,
+    pub a_frame: Duration,
 }
 
 impl Played {
@@ -116,13 +117,21 @@ impl Played {
             host,
             guest,
             middle,
+            a_frame: A_FRAME,
+        }
+    }
+
+    pub fn at_frames_a_second(self, frames: u32) -> Self {
+        Self {
+            a_frame: Duration::from_secs(1) / frames,
+            ..self
         }
     }
 
     pub fn frame(&mut self) {
-        self.host.advance(A_FRAME);
-        self.middle.passes(A_FRAME);
-        self.guest.advance(A_FRAME);
+        self.host.advance(self.a_frame);
+        self.middle.passes(self.a_frame);
+        self.guest.advance(self.a_frame);
 
         for game in [&mut self.host, &mut self.guest] {
             with_the_regions(&mut game.world, Regions::follow_with_no_picture);
@@ -137,6 +146,14 @@ impl Played {
 
     pub fn frames(&mut self, frames: usize) {
         for _ in 0..frames {
+            self.frame();
+        }
+    }
+
+    pub fn milliseconds(&mut self, milliseconds: u64) {
+        let ends = self.middle.now() + Duration::from_millis(milliseconds);
+
+        while self.middle.now() < ends {
             self.frame();
         }
     }
@@ -162,7 +179,7 @@ impl Played {
             net.plays_as() == two && net.is_told_the_world()
         }));
 
-        self.frames(30);
+        self.milliseconds(500);
     }
 }
 
@@ -659,6 +676,7 @@ fn one_whose_game_has_other_parts_is_refused_and_told_nothing_and_both_know_why(
         middle: Middle::toward(at, Weather::FAIR),
         host,
         guest,
+        a_frame: A_FRAME,
     };
     let is_refused = |game: &Game| {
         matches!(

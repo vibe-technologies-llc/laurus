@@ -77,6 +77,10 @@ impl Middle {
         self.socket.local_addr().expect("an address").port()
     }
 
+    pub const fn now(&self) -> Duration {
+        self.now
+    }
+
     const fn one_in(&mut self, most: u64) -> u64 {
         self.dice = self
             .dice

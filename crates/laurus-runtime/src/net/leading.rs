@@ -35,7 +35,7 @@ use crate::{
 
 const STEPS_A_THING_IS_LED_AFTER_IT_WAS_TOUCHED: u32 = 120;
 const MOST_LED: usize = 256;
-const MOST_SHOVED: usize = 16;
+pub const MOST_SHOVED: usize = 16;
 const MOST_TOWED: usize = 16;
 const METRES_A_THING_IS_SHOVED_WITHIN: f64 = 0.35;
 const SLACK_OF_A_PACE: f32 = 1.01;
@@ -235,19 +235,35 @@ impl ByOne {
             .chain(already.iter().filter(|entity| !rests(world, **entity)))
             .copied()
             .collect();
+        let met: Vec<Entity> = bodies_about(world, &from, METRES_A_THING_IS_SHOVED_WITHIN)
+            .into_iter()
+            .filter(|met| may_be_shoved(world, *met, person))
+            .collect();
         let mut room = MOST_SHOVED.saturating_sub(already.len());
 
-        for met in bodies_about(world, &from, METRES_A_THING_IS_SHOVED_WITHIN) {
-            if !may_be_shoved(world, met, person) {
+        for met in &met {
+            self.is_shoved(*met, number, &mut room);
+        }
+
+        for met in met {
+            if !self.touched.contains_key(&met) {
                 continue;
             }
 
-            if let Some(touched) = self.touched.get_mut(&met) {
-                *touched = number;
-            } else if room > 0 {
-                room -= 1;
-                self.touched.insert(met, number);
+            let tied = tied_to(world, met, |tied| may_be_shoved(world, tied, person));
+
+            for tied in tied {
+                self.is_shoved(tied, number, &mut room);
             }
+        }
+    }
+
+    fn is_shoved(&mut self, entity: Entity, number: u32, room: &mut usize) {
+        if let Some(touched) = self.touched.get_mut(&entity) {
+            *touched = number;
+        } else if *room > 0 {
+            *room -= 1;
+            self.touched.insert(entity, number);
         }
     }
 

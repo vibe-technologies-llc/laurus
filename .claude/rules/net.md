@@ -278,8 +278,8 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   (`what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it`). At one screen it is a hook
   like another, so a game for several is written once. What it does that is no move (points, a sound) both do; what must
   happen once is done in another hook, or where `joined()` does not hold.
-- **Not predicted**: what carries them while no step of theirs comes, what is tied by a joint to what they shove on foot,
-  and what they shove beyond the `MOST_SHOVED` things nearest them.
+- **Not predicted**: what carries them while no step of theirs comes, and what they shove, with what is tied to it, beyond
+  `MOST_SHOVED` things.
 
 ### Getting in, driving and flying
 
@@ -328,8 +328,16 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   meet it and ends where the host has it
   (`a_crate_who_joined_shoves_moves_as_they_meet_it_and_ends_where_the_host_has_it`,
   `a_crate_a_car_of_who_joined_runs_into_is_shoved_at_once_and_both_end_where_the_host_has_them`).
-- **It is shifted and never moved again**: how far off it was, in place and in speed, is added to where it is. Playing a
-  heap of crates again would cost what they touch, and would shove them twice.
+- **What is tied to it by joints is theirs with it**, one after another as with what a vehicle tows, on foot as at the wheel
+  (`what_is_tied_to_a_crate_who_joined_shoves_goes_as_its_rope_draws_it_and_ends_where_the_host_has_it`). Else what hangs from
+  a crate would be carried along by it as if it were stuck to it. All that is met is taken first and what is tied to it after,
+  up to `MOST_SHOVED` in all, so a long row is loose at its near end alone
+  (`of_a_long_row_tied_together_no_more_goes_at_once_than_what_one_shoves_may_be`). Nothing is looked for or told where nothing is met.
+- **It is shifted and never moved again**: how far off it was in place is added to where it is, and how far off in speed only
+  where it still goes as it did then. What it has met since has changed its speed here already; added all the same, a
+  crate shoved for a few seconds ran ahead and hopped
+  (`a_crate_who_joined_shoves_far_neither_hops_nor_runs_ahead_as_it_is_put_right`). Playing a heap of crates again would cost
+  what they touch, and would shove them twice.
 - **What rests is told eight times more seldom** than what goes, and after it, where a message has no room for all.
 
 ## Broken input
