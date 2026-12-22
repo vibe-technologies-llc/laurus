@@ -12,6 +12,8 @@ struct Bend
     uint joints;
     uint firstWeighed;
     uint weighed;
+    uint firstRigid;
+    float keepsVolume;
 };
 
 struct Joint
@@ -30,6 +32,13 @@ struct Weighed
     float turn;
 };
 
+struct Rigid
+{
+    float4 turn;
+    float4 along;
+    float3x4 stretch;
+};
+
 struct Shift
 {
     float3 place;
@@ -40,6 +49,7 @@ struct Shift
 [[vk::binding(0, 0)]] RWStructuredBuffer<uint> heap;
 [[vk::binding(1, 0)]] StructuredBuffer<Joint> joints;
 [[vk::binding(2, 0)]] StructuredBuffer<Weighed> weighed;
+[[vk::binding(3, 0)]] StructuredBuffer<Rigid> rigids;
 [[vk::push_constant]] Bend bend;
 
 static const float STEPS = 32767.0;
@@ -49,6 +59,7 @@ static const uint WORDS_OF_A_HOLD = 4;
 static const uint WORDS_OF_A_SHIFT = 3;
 static const uint WORDS_OF_A_BLOCK = 2;
 static const uint CORNERS_OF_A_BLOCK = 32;
+static const float LEAST_LEFT_OF_A_TURN = 1e-4;
 static const uint NOT_HELD = 0xffffffff;
 static const float STEPS_OF_TWELVE_BITS = 2047.0;
 static const uint ACROSS = 1 << 16;
@@ -118,6 +129,61 @@ Shift shiftOf(uint corner)
     return all;
 }
 
+float3x4 turnedBetween(uint held[4], uint shares[4], float3x4 straight)
+{
+    float4 first = rigids[bend.firstRigid + min(held[0], bend.joints - 1)].turn;
+    float4 turn = float4(0.0);
+    float4 along = float4(0.0);
+    float3x4 stretch = float3x4(0.0);
+
+    for (uint pull = 0; pull < 4; pull++)
+    {
+        if (shares[pull] == 0)
+        {
+            continue;
+        }
+
+        Rigid rigid = rigids[bend.firstRigid + min(held[pull], bend.joints - 1)];
+        float share = float(shares[pull]) / WHOLE;
+        float side = dot(first, rigid.turn) < 0.0 ? -share : share;
+
+        turn += rigid.turn * side;
+        along += rigid.along * side;
+        stretch += rigid.stretch * share;
+    }
+
+    float whole = length(turn);
+
+    if (whole < LEAST_LEFT_OF_A_TURN)
+    {
+        return straight;
+    }
+
+    turn /= whole;
+    along /= whole;
+
+    float3 axis = turn.xyz;
+    float3 went = 2.0 * (turn.w * along.xyz - along.w * axis + cross(axis, along.xyz));
+    float3 twice = axis * 2.0;
+    float3x3 turned = float3x3(
+        1.0 - twice.y * axis.y - twice.z * axis.z,
+        twice.x * axis.y - twice.z * turn.w,
+        twice.x * axis.z + twice.y * turn.w,
+        twice.x * axis.y + twice.z * turn.w,
+        1.0 - twice.x * axis.x - twice.z * axis.z,
+        twice.y * axis.z - twice.x * turn.w,
+        twice.x * axis.z - twice.y * turn.w,
+        twice.y * axis.z + twice.x * turn.w,
+        1.0 - twice.x * axis.x - twice.y * axis.y);
+    float3x4 round = mul(turned, stretch);
+
+    round[0].w += went.x;
+    round[1].w += went.y;
+    round[2].w += went.z;
+
+    return straight + (round - straight) * bend.keepsVolume;
+}
+
 float3x4 movesOf(uint corner)
 {
     if (bend.holds == NOT_HELD)
@@ -139,6 +205,11 @@ float3x4 movesOf(uint corner)
 
             moves += joints[joint].moves * (float(shares[pull]) / WHOLE);
         }
+    }
+
+    if (bend.keepsVolume > 0.0)
+    {
+        return turnedBetween(held, shares, moves);
     }
 
     return moves;

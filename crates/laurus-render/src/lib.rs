@@ -42,6 +42,7 @@ mod stillness;
 mod stood;
 mod studio;
 mod sunward;
+mod volume;
 mod waves;
 mod world;
 

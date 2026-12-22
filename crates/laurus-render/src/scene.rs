@@ -132,12 +132,16 @@ impl View {
 pub struct Pose {
     joints: Arc<[[[f32; 4]; 3]]>,
     weights: Arc<[f32]>,
+    pivots: Arc<[Vec3]>,
+    keeps_volume: f32,
 }
 
 impl PartialEq for Pose {
     fn eq(&self, other: &Self) -> bool {
         (Arc::ptr_eq(&self.joints, &other.joints) || self.joints == other.joints)
             && (Arc::ptr_eq(&self.weights, &other.weights) || self.weights == other.weights)
+            && (Arc::ptr_eq(&self.pivots, &other.pivots) || self.pivots == other.pivots)
+            && self.keeps_volume.to_bits() == other.keeps_volume.to_bits()
     }
 }
 
@@ -233,6 +237,8 @@ impl Pose {
                 })
                 .collect(),
             weights: Arc::default(),
+            pivots: Arc::default(),
+            keeps_volume: 0.0,
         }
     }
 
@@ -245,6 +251,31 @@ impl Pose {
                 .collect(),
             ..self
         }
+    }
+
+    #[must_use]
+    pub fn keeping_volume(self, share: f32, pivots: &Arc<[Vec3]>) -> Self {
+        Self {
+            keeps_volume: if share.is_nan() {
+                0.0
+            } else {
+                share.clamp(0.0, 1.0)
+            },
+            pivots: Arc::clone(pivots),
+            ..self
+        }
+    }
+
+    pub(crate) const fn volume_kept(&self) -> f32 {
+        self.keeps_volume
+    }
+
+    pub(crate) fn pivot(&self, joint: usize) -> Vec3 {
+        self.pivots
+            .get(joint)
+            .copied()
+            .filter(|pivot| pivot.is_finite())
+            .unwrap_or(Vec3::ZERO)
     }
 
     pub(crate) fn weights(&self) -> &[f32] {

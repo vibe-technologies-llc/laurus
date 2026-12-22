@@ -1,4 +1,4 @@
-use std::iter::repeat_n;
+use std::{f32::consts::TAU, iter::repeat_n, sync::Arc};
 
 use glam::{Affine3A, DVec3, Mat3, Vec3};
 use laurus_core::{Corner, Hold, Morph, Shift};
@@ -289,4 +289,91 @@ fn a_morph_of_corners_its_mesh_does_not_have_is_refused() {
         refused,
         Some(laurus_render::Error::MorphOfAnotherMesh { morph: 0, corners: held }) if held == corners
     ));
+}
+
+fn tube() -> Strip {
+    const ROWS: u32 = 16;
+    const SIDES: u32 = 24;
+
+    let corners = |row: u32| {
+        (0..SIDES).map(move |side| {
+            let (z, x) = (side as f32 / SIDES as f32 * TAU).sin_cos();
+            let along = row as f32 / ROWS as f32;
+
+            (
+                Corner {
+                    position: [along * 2.0 - 1.0, x * 0.4, z * 0.4],
+                    normal: [0.0, x, z],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
+                    at: [0.0; 2],
+                },
+                Hold::strongest([(0, 1.0 - along), (1, along)]),
+            )
+        })
+    };
+    let (corners, holds) = (0..=ROWS).flat_map(corners).unzip();
+
+    Strip {
+        corners,
+        holds,
+        indices: (0..ROWS)
+            .flat_map(|row| (0..SIDES).map(move |side| [row, side]))
+            .flat_map(|[row, side]| {
+                let next = (side + 1) % SIDES;
+
+                [
+                    [row, side],
+                    [row, next],
+                    [row + 1, next],
+                    [row, side],
+                    [row + 1, next],
+                    [row + 1, side],
+                ]
+            })
+            .map(|[row, side]| row * SIDES + side)
+            .collect(),
+    }
+}
+
+#[test]
+fn a_tube_twisted_between_two_joints_stays_as_thick_as_it_was_where_its_volume_is_kept() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let (mut stage, mesh) = Stage::with(|loader| loaded(loader, &tube()));
+    let twisted = Pose::of(
+        [Affine3A::IDENTITY, Affine3A::from_rotation_x(2.6)]
+            .iter()
+            .map(rows_of),
+    );
+    let pivots = Arc::from([Vec3::NEG_X, Vec3::X]);
+
+    let mut filmed = |pose: Option<Pose>| {
+        stage.filmed(
+            Effort {
+                lit: Lit::Rasterized,
+                ..Effort::REFERENCE
+            },
+            &vec![vec![placed(mesh, AHEAD, pose)]; 3],
+        )
+    };
+
+    let straight = filmed(None);
+    let pinched = filmed(Some(twisted.clone()));
+    let kept = filmed(Some(twisted.clone().keeping_volume(1.0, &pivots)));
+    let half_kept = filmed(Some(twisted.keeping_volume(0.5, &pivots)));
+
+    let bright = brightness(&straight);
+    let [off, between, unlike] =
+        [&kept, &half_kept, &pinched].map(|picture| apart(picture, &straight));
+
+    assert!(bright > 0.1, "{bright}");
+    assert!(off < bright * 0.05, "{off} of {bright}");
+    assert!(unlike > bright * 0.15, "{unlike} of {bright}");
+    assert!(
+        off < between && between < unlike,
+        "{off} {between} {unlike}"
+    );
+    assert_eq!(stage.gpu.complaints().heard, 0);
 }

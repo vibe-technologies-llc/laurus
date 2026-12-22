@@ -32,6 +32,7 @@ use crate::{
     morphed::{self, Morphed},
     projector::Projected,
     shaders,
+    volume::shared_by_pairs,
 };
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
@@ -988,6 +989,7 @@ impl Loader {
             let held = shape.deforms().then(|| Held {
                 by: holds.clone(),
                 reaches: reaches_of(own_corners, &shape.grid, own_holds),
+                shared: shared_by_pairs(own_corners, &shape.grid, own_holds),
                 morphed: morphed.clone(),
             });
             let glowing = if nits > 0.0 {

@@ -12,10 +12,11 @@ use laurus_vk::{Bend, Bending, Bottom, Bottoms, Placed, Triangles};
 
 use crate::{
     error::Result,
-    morphed::Morphed,
+    morphed::{Morphed, Went},
     placings::{Edition, Placings},
     scene::{Placing, Pose},
     shaders,
+    volume::{Rigid, Shared, bulges_at_most, rigids_of},
     world::{AT_A_CORNER, Mesh, MeshId, Stock, World},
 };
 
@@ -34,6 +35,7 @@ pub struct Reach {
 pub struct Held {
     pub by: Option<Placed>,
     pub reaches: Vec<Option<Reach>>,
+    pub shared: Vec<Shared>,
     pub morphed: Option<Arc<Morphed>>,
 }
 
@@ -84,12 +86,13 @@ pub struct Posing {
     planned: Vec<Planned>,
     pub joints: Vec<u8>,
     weighed: Vec<u8>,
+    rigids: Vec<u8>,
     stood: BTreeMap<Key, Stance>,
     posed_as: Option<Edition>,
     pub bent_anew: Vec<u32>,
 }
 
-fn transform_of(rows: &[[f32; 4]; 3]) -> Affine3A {
+pub fn transform_of(rows: &[[f32; 4]; 3]) -> Affine3A {
     Affine3A::from_mat4(
         Mat4::from_cols(
             rows[0].into(),
@@ -162,8 +165,8 @@ pub fn reach_over(corners: &[u8]) -> Reach {
     }
 }
 
-fn reaching_as_far_as_shapes_go(held: &Held, pose: &Pose) -> Vec<Option<Reach>> {
-    let mut reaches = held.reaches.clone();
+fn went_with_each_joint(held: &Held, pose: &Pose) -> Vec<Went> {
+    let mut all = vec![Went::default(); held.reaches.len()];
     let shifting = held.morphed.iter().flat_map(|morphed| &morphed.each);
 
     for (joint, [least, most]) in shifting
@@ -171,39 +174,38 @@ fn reaching_as_far_as_shapes_go(held: &Held, pose: &Pose) -> Vec<Option<Reach>> 
         .filter(|(_, weight)| **weight != 0.0)
         .flat_map(|(shifting, weight)| shifting.goes(*weight))
     {
-        if let Some(Some(reach)) = reaches.get_mut(joint) {
-            reach.centre += (least + most) * 0.5;
-            reach.half += (most - least) * 0.5;
+        if let Some(went) = all.get_mut(joint) {
+            *went = [went[0] + least, went[1] + most];
         }
     }
 
-    reaches
+    all
 }
 
-pub fn grid_around(held: &Held, pose: &Pose) -> Option<(Grid, Reach)> {
+pub fn grid_around(held: &Held, pose: &Pose, rigids: &[Rigid]) -> Option<(Grid, Reach)> {
+    let went = went_with_each_joint(held, pose);
     let mut span: Option<[Vec3; 2]> = None;
 
-    for (joint, reach) in reaching_as_far_as_shapes_go(held, pose)
-        .into_iter()
-        .enumerate()
-    {
+    for ((joint, reach), [least, most]) in held.reaches.iter().enumerate().zip(&went) {
         let Some(reach) = reach else {
             continue;
         };
         let moves = transform_of(&pose.joint(joint));
 
-        let centre = moves.transform_point3(reach.centre);
+        let centre = moves.transform_point3(reach.centre + (*least + *most) * 0.5);
+        let half = reach.half + (*most - *least) * 0.5;
         let half = Vec3::from(
-            moves.matrix3.x_axis.abs() * reach.half.x
-                + moves.matrix3.y_axis.abs() * reach.half.y
-                + moves.matrix3.z_axis.abs() * reach.half.z,
+            moves.matrix3.x_axis.abs() * half.x
+                + moves.matrix3.y_axis.abs() * half.y
+                + moves.matrix3.z_axis.abs() * half.z,
         );
         let [least, most] = span.unwrap_or([centre; 2]);
 
         span = Some([least.min(centre - half), most.max(centre + half)]);
     }
 
-    let [least, most] = span?;
+    let bulges = Vec3::splat(bulges_at_most(&held.shared, rigids, &went));
+    let [least, most] = span.map(|[least, most]| [least - bulges, most + bulges])?;
 
     let grid = Grid {
         centre: ((least + most) * 0.5).to_array(),
@@ -217,6 +219,14 @@ pub fn grid_around(held: &Held, pose: &Pose) -> Option<(Grid, Reach)> {
 
     (grid.half.is_finite() && grid.centre.iter().all(|part| part.is_finite()))
         .then_some((grid, over))
+}
+
+fn or_nothing<'a>(said: &'a [u8], nothing: &[u8]) -> Cow<'a, [u8]> {
+    if said.is_empty() {
+        Cow::Owned(nothing.to_vec())
+    } else {
+        Cow::Borrowed(said)
+    }
 }
 
 fn word_of(placed: &Placed) -> u32 {
@@ -293,12 +303,17 @@ impl Posing {
         body: &Body,
         pose: &Pose,
     ) -> Option<bool> {
+        let rigids = if pose.volume_kept() > 0.0 && held.by.is_some() {
+            rigids_of(pose, held.reaches.len())
+        } else {
+            Vec::new()
+        };
         let still = body.last.as_ref().filter(|last| last.pose == *pose);
 
         let (room, (grid, over)) = match (&body.last, still) {
             (_, Some(last)) => (last.room, (last.grid, last.over)),
-            (Some(last), None) => (1 - last.room, grid_around(held, pose)?),
-            (None, None) => (0, grid_around(held, pose)?),
+            (Some(last), None) => (1 - last.room, grid_around(held, pose, &rigids)?),
+            (None, None) => (0, grid_around(held, pose, &rigids)?),
         };
 
         let is_bent_anew = still.is_none();
@@ -324,7 +339,16 @@ impl Posing {
                 joints: held.reaches.len() as u32,
                 first_weighed: (self.weighed.len() / shaders::Weighed::ZEROED.bytes().len()) as u32,
                 weighed: weighed.len() as u32,
+                first_rigid: (self.rigids.len() / shaders::Rigid::ZEROED.bytes().len()) as u32,
+                keeps_volume: if rigids.is_empty() {
+                    0.0
+                } else {
+                    pose.volume_kept()
+                },
             };
+
+            self.rigids
+                .extend(rigids.iter().flat_map(|rigid| rigid.written().bytes()));
 
             self.weighed
                 .extend(weighed.iter().flat_map(shaders::Weighed::bytes));
@@ -367,11 +391,11 @@ impl Posing {
     }
 
     pub fn weighed_or_nothing(&self) -> Cow<'_, [u8]> {
-        if self.weighed.is_empty() {
-            Cow::Owned(shaders::Weighed::ZEROED.bytes().to_vec())
-        } else {
-            Cow::Borrowed(&self.weighed)
-        }
+        or_nothing(&self.weighed, &shaders::Weighed::ZEROED.bytes())
+    }
+
+    pub fn rigids_or_nothing(&self) -> Cow<'_, [u8]> {
+        or_nothing(&self.rigids, &shaders::Rigid::ZEROED.bytes())
     }
 }
 
@@ -569,12 +593,13 @@ mod tests {
         let held = Held {
             by: None,
             reaches: reaches_of(&corners, &grid, &holds),
+            shared: Vec::new(),
             morphed: None,
         };
         let reaches = &held.reaches;
-        let (at_rest, _) = grid_around(&held, &Pose::of([])).expect("a grid");
+        let (at_rest, _) = grid_around(&held, &Pose::of([]), &[]).expect("a grid");
         let (bent, over) =
-            grid_around(&held, &Pose::of([STRAIGHT, STRAIGHT, moved])).expect("a grid");
+            grid_around(&held, &Pose::of([STRAIGHT, STRAIGHT, moved]), &[]).expect("a grid");
 
         assert_eq!(reaches.len(), 3);
         assert!(reaches[1].is_none());
@@ -588,7 +613,8 @@ mod tests {
                     reaches: Vec::new(),
                     ..held
                 },
-                &Pose::of([])
+                &Pose::of([]),
+                &[]
             )
             .is_none()
         );
