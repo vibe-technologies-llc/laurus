@@ -26,7 +26,8 @@ use laurus_interface::{
     Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
-    Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
+    Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Surrounding,
+    Way as Leaning, Writing,
 };
 use laurus_render::{
     Area, Corner, EyeId, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Shows, Sight, Standing,
@@ -503,12 +504,18 @@ pub(crate) fn hears_what_was_seen(world: &mut World, seen: &[Seeable]) {
 
 pub(crate) fn writes_at(world: &mut World, world_in: Area) -> Option<Writing> {
     let WritesAt { caret, is_secret } = world.resource_mut::<Interface>().writes_at()?;
+    let around = world
+        .resource::<Interface>()
+        .what_is_typed(world)
+        .filter(|_| !is_secret)
+        .map(|(says, caret)| Surrounding::of(says, caret.at, caret.from));
     let [x, y] = [0, 1].map(|axis| f64::from(caret.at[axis]) + f64::from(world_in.at[axis]));
 
     Some(Writing {
         caret: Position { x, y },
         high: f64::from(caret.size[1]),
         is_secret,
+        around,
     })
 }
 

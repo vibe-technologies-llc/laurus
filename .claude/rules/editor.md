@@ -243,6 +243,10 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
   own and says where its caret is in pixels, or nothing for the frame egui wants a composition broken off
   (`a_field_takes_what_is_composed_and_what_is_written_of_it`). While the game is played in the viewport and egui
   types nowhere, the box of the game is told instead.
+- **What a field of the editor says is kept from what egui tells of it** (`TypedIn`), as its events for a screen reader say it
+  at every change; of a field entered without one it is what egui would undo to. So an input method is told the text around the caret and takes letters
+  back, and never of a password (`a_field_says_what_is_around_its_caret_and_lets_an_input_method_take_letters_back`).
+  Text the editor itself puts into a field that is typed in is told only with the next change.
 - **What a field of the editor has chosen is offered as the primary selection, and a middle press pastes it** where
   the pointer stands: egui says when a choice has settled and never for a password, `Face` hands it on as `selects`, and
   asks for the other board as `asks_to_paste_the_selection` at the press, keeping where it was, so the text that comes

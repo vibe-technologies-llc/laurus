@@ -9,8 +9,8 @@ use crate::{
     faces::Shaped,
     parts::{Field, Scrolls, Slider, Tick, Words},
     typed::{
-        Caret, Composed, Written, after, before, on_one_line, put_in, word_after, word_at,
-        word_before,
+        Caret, Composed, Written, after, before, on_one_line, put_in, take_back, word_after,
+        word_at, word_before,
     },
     worn::Worn,
 };
@@ -58,6 +58,10 @@ pub enum Stroke {
         chooses: bool,
     },
     Takes(Taken),
+    TakesBack {
+        before: usize,
+        after: usize,
+    },
     ChoosesAll,
     Copies,
     Cuts,
@@ -613,6 +617,15 @@ impl Interface {
         Some(caret.goes(to, chooses))
     }
 
+    pub fn what_is_typed<'a>(&self, world: &'a World) -> Option<(&'a str, Caret)> {
+        let typing = self.typing.as_ref()?;
+        let says = world
+            .get::<Words>(typing.of)
+            .map_or("", |words| &words.says);
+
+        Some((says, typing.caret.held_in(says)))
+    }
+
     pub fn is_over_a_field(&self, world: &World, at: [f32; 2]) -> bool {
         self.buttons
             .iter()
@@ -689,7 +702,10 @@ impl Interface {
             world.entity_mut(of).insert(Words::default());
         }
 
-        let is_of_the_input_method = matches!(stroke, Stroke::Composes { .. } | Stroke::Writes(_));
+        let is_of_the_input_method = matches!(
+            stroke,
+            Stroke::Composes { .. } | Stroke::Writes(_) | Stroke::TakesBack { .. }
+        );
 
         if !is_of_the_input_method {
             self.breaks_off_what_is_composed();
@@ -730,6 +746,10 @@ impl Interface {
                 if typing.composed.is_some() {
                     typing.caret = put_in(&mut words.says, caret, "", most);
                 }
+            }
+
+            Stroke::TakesBack { before, after } => {
+                typing.caret = take_back(&mut words.says, caret, [before, after]);
             }
 
             Stroke::Takes(taken) => {

@@ -185,6 +185,33 @@ pub fn put_in(text: &mut String, caret: Caret, says: &str, most: usize) -> Caret
     Caret::standing(at)
 }
 
+pub fn take_back(text: &mut String, caret: Caret, [before, after]: [usize; 2]) -> Caret {
+    let caret = caret.held_in(text);
+    let chosen = caret.chosen();
+
+    let begins = text[..chosen.start]
+        .char_indices()
+        .rev()
+        .take(before)
+        .last()
+        .map_or(chosen.start, |(at, _)| at);
+    let ends = text[chosen.end..]
+        .char_indices()
+        .nth(after)
+        .map_or(text.len(), |(at, _)| chosen.end + at);
+
+    text.replace_range(chosen.end..ends, "");
+    text.replace_range(begins..chosen.start, "");
+
+    let gone = chosen.start - begins;
+
+    Caret {
+        at: caret.at - gone,
+        from: caret.from - gone,
+    }
+    .held_in(text)
+}
+
 impl Composed {
     pub fn of(says: &str, caret: Option<[usize; 2]>) -> Option<Self> {
         let up_to = |at: usize| on_one_line(&says[..says.floor_char_boundary(at)]).len();

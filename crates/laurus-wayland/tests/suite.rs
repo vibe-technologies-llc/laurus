@@ -10,5 +10,6 @@ mod seats;
 mod session;
 mod standin;
 mod tablets;
+mod typing;
 mod window;
 mod witness;

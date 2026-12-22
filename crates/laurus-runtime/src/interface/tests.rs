@@ -6,7 +6,9 @@ use laurus_input::Player;
 use laurus_interface::{
     Button as Pressable, Field, Interface, Panel, Rect, Scrolls, Slider, Stroke, Words,
 };
-use laurus_platform::{Button, Event, Key, Modifiers, PadButton, PadId, Position, Press, Size};
+use laurus_platform::{
+    Button, Event, Key, Modifiers, PadButton, PadId, Position, Press, Size, Surrounding,
+};
 use laurus_render::{Area, Seeable};
 use laurus_scene::{Clock, Id, Known, Registry, Scene};
 use laurus_script::{Faults, Scripts};
@@ -584,6 +586,56 @@ fn what_is_composed_copied_and_pasted_is_heard_again_from_a_tape_alone() {
 
     assert_eq!(says(&again, "name"), "日本 本  go");
     assert_eq!(says(&again, "named"), "日本 本  go");
+}
+
+#[test]
+fn an_input_method_is_told_what_a_field_says_and_takes_letters_back_out_of_it() {
+    let mut game = with_a_form();
+
+    game.record();
+
+    for pressed in [Key::ArrowDown, Key::Enter] {
+        taps(&mut game, Modifiers::default(), pressed);
+    }
+
+    let written = |says: &str| Event::Written {
+        says: says.to_owned(),
+    };
+
+    hears(&mut game, &[written("にほん")]);
+
+    let around = |game: &mut Game| {
+        writes_at(&mut game.world, WORLD_IN)
+            .expect("it is typed in")
+            .around
+    };
+
+    assert_eq!(around(&mut game), Some(Surrounding::of("にほん", 9, 9)));
+
+    hears(
+        &mut game,
+        &[
+            Event::TakenBack {
+                before: 3,
+                after: 0,
+            },
+            written("日本"),
+        ],
+    );
+
+    assert_eq!(says(&game, "name"), "日本");
+    assert_eq!(around(&mut game), Some(Surrounding::of("日本", 6, 6)));
+    assert_eq!(says(&typed_again(&mut game), "name"), "日本");
+
+    let name = entity(&game, "name");
+
+    game.world
+        .get_mut::<Field>(name)
+        .expect("a field")
+        .is_secret = true;
+    hears(&mut game, &[]);
+
+    assert_eq!(around(&mut game), None);
 }
 
 #[test]

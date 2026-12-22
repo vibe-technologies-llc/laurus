@@ -68,6 +68,11 @@ impl Strokes {
                     press: Press::Pressed,
                 } => Some(Heard::AskedToPasteTheSelection),
 
+                Event::TakenBack { before, after } => Some(Heard::Made(Stroke::TakesBack {
+                    before: *before,
+                    after: *after,
+                })),
+
                 Event::Written { says } => Some(Heard::Made(Stroke::Writes(on_one_line(says)))),
 
                 Event::Composing { says, caret } => Some(Heard::Made(Stroke::Composes {

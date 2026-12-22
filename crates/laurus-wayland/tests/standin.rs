@@ -10,14 +10,20 @@ use std::{
 };
 
 use wayland_protocols::{
-    wp::tablet::zv2::server::{
-        zwp_tablet_manager_v2::{self, ZwpTabletManagerV2},
-        zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2,
-        zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2,
-        zwp_tablet_pad_v2::ZwpTabletPadV2,
-        zwp_tablet_seat_v2::ZwpTabletSeatV2,
-        zwp_tablet_tool_v2::{Capability as Gives, Type, ZwpTabletToolV2},
-        zwp_tablet_v2::ZwpTabletV2,
+    wp::{
+        tablet::zv2::server::{
+            zwp_tablet_manager_v2::{self, ZwpTabletManagerV2},
+            zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2,
+            zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2,
+            zwp_tablet_pad_v2::ZwpTabletPadV2,
+            zwp_tablet_seat_v2::ZwpTabletSeatV2,
+            zwp_tablet_tool_v2::{Capability as Gives, Type, ZwpTabletToolV2},
+            zwp_tablet_v2::ZwpTabletV2,
+        },
+        text_input::zv3::server::{
+            zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
+            zwp_text_input_v3::{self, ChangeCause, ZwpTextInputV3},
+        },
     },
     xdg::shell::server::{
         xdg_surface::{self, XdgSurface},
@@ -26,7 +32,7 @@ use wayland_protocols::{
     },
 };
 use wayland_server::{
-    Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource,
+    Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
     backend::{ClientData, GlobalId},
     protocol::{
         wl_compositor::{self, WlCompositor},
@@ -44,6 +50,7 @@ const COMPOSITOR: u32 = 6;
 const SHELL: u32 = 6;
 const SEAT: u32 = 8;
 const TABLETS: u32 = 1;
+const INPUT_METHOD: u32 = 1;
 
 type Deed = Box<dyn FnOnce(&mut Desk) + Send>;
 
@@ -59,6 +66,14 @@ impl ClientData for Nobody {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SeatNumber(pub u32);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Said {
+    ItBegins,
+    ItEnds,
+    Around { says: String, caret: i32, from: i32 },
+    ChangedBy(ChangeCause),
+}
+
 pub struct Seated {
     global: GlobalId,
     pub are_released: bool,
@@ -66,6 +81,9 @@ pub struct Seated {
     pub keyboards: Vec<WlKeyboard>,
     pub pointers: Vec<WlPointer>,
     pub tablets: Vec<ZwpTabletSeatV2>,
+    pub inputs: Vec<ZwpTextInputV3>,
+    asked: Vec<Said>,
+    pub said: Vec<Said>,
 }
 
 pub struct Desk {
@@ -133,6 +151,7 @@ impl Desk {
         handle.create_global::<Self, WlCompositor, ()>(COMPOSITOR, ());
         handle.create_global::<Self, XdgWmBase, ()>(SHELL, ());
         handle.create_global::<Self, ZwpTabletManagerV2, ()>(TABLETS, ());
+        handle.create_global::<Self, ZwpTextInputManagerV3, ()>(INPUT_METHOD, ());
 
         let mut desk = Self {
             display: handle.clone(),
@@ -179,6 +198,9 @@ impl Desk {
                 keyboards: Vec::new(),
                 pointers: Vec::new(),
                 tablets: Vec::new(),
+                inputs: Vec::new(),
+                asked: Vec::new(),
+                said: Vec::new(),
             },
         );
     }
@@ -216,6 +238,20 @@ impl Desk {
         pointer.frame();
 
         pointer
+    }
+
+    pub fn hears_what_is_typed(&mut self, number: u32) -> ZwpTextInputV3 {
+        let surface = self.surface();
+        let input = self
+            .seated(number)
+            .inputs
+            .last()
+            .expect("a text input")
+            .clone();
+
+        input.enter(&surface);
+
+        input
     }
 
     pub const fn next(&mut self) -> u32 {
@@ -481,6 +517,74 @@ impl Dispatch<ZwpTabletManagerV2, ()> for Desk {
             let number = seat.data::<SeatNumber>().expect("a seat of ours").0;
 
             desk.seated(number).tablets.push(tablets);
+        }
+    }
+}
+
+impl GlobalDispatch<ZwpTextInputManagerV3, ()> for Desk {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpTextInputManagerV3>,
+        (): &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        init.init(resource, ());
+    }
+}
+
+impl Dispatch<ZwpTextInputManagerV3, ()> for Desk {
+    fn request(
+        desk: &mut Self,
+        _: &Client,
+        _: &ZwpTextInputManagerV3,
+        request: zwp_text_input_manager_v3::Request,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_text_input_manager_v3::Request::GetTextInput { id, seat } = request {
+            let number = *seat.data::<SeatNumber>().expect("a seat of ours");
+            let input = init.init(id, number);
+
+            desk.seated(number.0).inputs.push(input);
+        }
+    }
+}
+
+impl Dispatch<ZwpTextInputV3, SeatNumber> for Desk {
+    fn request(
+        desk: &mut Self,
+        _: &Client,
+        _: &ZwpTextInputV3,
+        request: zwp_text_input_v3::Request,
+        number: &SeatNumber,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        let seated = desk.seated(number.0);
+
+        match request {
+            zwp_text_input_v3::Request::Enable => seated.asked.push(Said::ItBegins),
+            zwp_text_input_v3::Request::Disable => seated.asked.push(Said::ItEnds),
+
+            zwp_text_input_v3::Request::SetSurroundingText {
+                text,
+                cursor,
+                anchor,
+            } => seated.asked.push(Said::Around {
+                says: text,
+                caret: cursor,
+                from: anchor,
+            }),
+
+            zwp_text_input_v3::Request::SetTextChangeCause {
+                cause: WEnum::Value(cause),
+            } => seated.asked.push(Said::ChangedBy(cause)),
+
+            zwp_text_input_v3::Request::Commit => seated.said.append(&mut seated.asked),
+            _ => {}
         }
     }
 }

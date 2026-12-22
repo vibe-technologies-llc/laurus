@@ -9,12 +9,15 @@ use egui::{
     MouseWheelUnit, OutputCommand, PointerButton, Popup, Pos2, RawInput, Rect, Role, TextureId,
     TouchPhase, Ui, accesskit_root_id,
     epaint::{ImageData, Primitive},
-    output::IMEOutput,
+    output::{IMEOutput, OutputEvent},
+    text_edit::TextEditState,
+    text_selection::CCursorRange,
     vec2,
 };
 use laurus_core::span;
 use laurus_platform::{
-    Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, TreeUpdate, Writing,
+    Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, Surrounding,
+    TreeUpdate, Writing,
 };
 use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Shows, Standing};
 use laurus_runtime::{Around, EyeId};
@@ -29,6 +32,7 @@ use crate::{
 
 const OF_SOMEONE_ELSE: u64 = 1 << 63;
 const A_PART_OF_WHITE: f32 = 1.0 / 255.0;
+const NO_TEXT_SAYS: &str = "\0";
 const LINES_A_NOTCH: f32 = 3.0;
 const MOST_ACROSS_A_SHEET: usize = 8192;
 const STEPS_OF_ONE_SIDE: u32 = 64;
@@ -152,6 +156,11 @@ const fn key_of_a_rect(rect: Rect) -> [u32; 4] {
     ]
 }
 
+struct TypedIn {
+    field: Id,
+    says: String,
+}
+
 pub struct Face {
     pub context: Context,
     modifiers: egui::Modifiers,
@@ -165,6 +174,7 @@ pub struct Face {
     pub asks_to_paste: bool,
     asks_to_paste_the_selection: bool,
     middle_pressed_at: Option<Pos2>,
+    typed_in: Option<TypedIn>,
     writes_at: Option<Writing>,
     tells: Option<TreeUpdate>,
     pointer_is_elsewhere: bool,
@@ -282,7 +292,64 @@ fn letters_of(says: &str, bytes: [usize; 2]) -> Range<usize> {
     one.min(other)..one.max(other)
 }
 
-fn writing_of(ime: &IMEOutput, pixels_a_point: f32) -> Option<Writing> {
+impl TypedIn {
+    fn told_by(events: &[OutputEvent], field: Option<Id>) -> Option<Self> {
+        let field = field?;
+        let is_entered = |event: &&OutputEvent| {
+            matches!(event, OutputEvent::FocusGained(_) | OutputEvent::Clicked(_))
+                && event.widget_info().current_text_value.is_some()
+        };
+
+        events
+            .iter()
+            .rfind(is_entered)
+            .into_iter()
+            .chain(events.iter().rev())
+            .find_map(|event| event.widget_info().current_text_value.clone())
+            .map(|says| Self { field, says })
+    }
+
+    fn remembered_by(context: &Context, field: Id) -> Option<Self> {
+        let mut undoer = TextEditState::load(context, field)?.undoer();
+
+        if undoer.is_in_flux() {
+            return None;
+        }
+
+        let nothing_that_was_typed = (CCursorRange::default(), NO_TEXT_SAYS.to_owned());
+
+        undoer.undo(&nothing_that_was_typed).map(|(_, says)| Self {
+            field,
+            says: says.clone(),
+        })
+    }
+
+    fn around(&self, context: &Context, focused: Option<Id>) -> Option<Surrounding> {
+        let chosen = TextEditState::load(context, self.field)
+            .filter(|_| focused == Some(self.field))?
+            .cursor
+            .char_range()?;
+        let byte_at = |letter: usize| {
+            self.says
+                .char_indices()
+                .map(|(at, _)| at)
+                .chain([self.says.len()])
+                .nth(letter)
+        };
+
+        Some(Surrounding::of(
+            &self.says,
+            byte_at(chosen.primary.index.0)?,
+            byte_at(chosen.secondary.index.0)?,
+        ))
+    }
+}
+
+fn writing_of(
+    ime: &IMEOutput,
+    around: Option<Surrounding>,
+    pixels_a_point: f32,
+) -> Option<Writing> {
     if ime.should_interrupt_composition {
         return None;
     }
@@ -296,6 +363,7 @@ fn writing_of(ime: &IMEOutput, pixels_a_point: f32) -> Option<Writing> {
         },
         high: f64::from(caret.height()),
         is_secret: ime.purpose == IMEPurpose::Password,
+        around: around.filter(|_| ime.purpose != IMEPurpose::Password),
     })
 }
 
@@ -339,6 +407,7 @@ impl Default for Face {
             asks_to_paste: false,
             asks_to_paste_the_selection: false,
             middle_pressed_at: None,
+            typed_in: None,
             writes_at: None,
             tells: None,
             pointer_is_elsewhere: false,
@@ -386,8 +455,8 @@ impl Face {
         mem::take(&mut self.asks_to_paste_the_selection)
     }
 
-    pub const fn writes_at(&self) -> Option<Writing> {
-        self.writes_at
+    pub fn writes_at(&self) -> Option<Writing> {
+        self.writes_at.clone()
     }
 
     pub const fn take_the_steer(&mut self) -> Option<Steer> {
@@ -433,11 +502,23 @@ impl Face {
 
         self.tells = output.platform_output.accesskit_update.take().map(titled);
 
-        self.writes_at = output
-            .platform_output
-            .ime
-            .as_ref()
-            .and_then(|ime| writing_of(ime, pixels_a_point));
+        let focused = self.context.memory(egui::Memory::focused);
+        let told = TypedIn::told_by(&output.platform_output.events, focused);
+
+        self.typed_in = told
+            .or(self
+                .typed_in
+                .take()
+                .filter(|typed_in| focused == Some(typed_in.field)))
+            .or_else(|| TypedIn::remembered_by(&self.context, focused?));
+        self.writes_at = output.platform_output.ime.as_ref().and_then(|ime| {
+            let around = self
+                .typed_in
+                .as_ref()
+                .and_then(|typed_in| typed_in.around(&self.context, focused));
+
+            writing_of(ime, around, pixels_a_point)
+        });
 
         for command in output.platform_output.commands {
             match command {
@@ -629,6 +710,13 @@ impl Face {
 
                 Event::Typed { what } if hears_keys && !what.is_control() => {
                     events.push(Heard::Text(what.to_string()));
+                }
+
+                Event::TakenBack { before, after } if hears_keys => {
+                    events.push(Heard::Ime(ImeEvent::DeleteSurrounding {
+                        before_chars: before,
+                        after_chars: after,
+                    }));
                 }
 
                 Event::Written { ref says } if hears_keys => {
@@ -863,7 +951,9 @@ mod tests {
 
     use egui::{Rect, pos2};
     use laurus_color::ImageDescription;
-    use laurus_platform::{Button, Event, Framing, Key, Modifiers, Position, Press, Size, Writing};
+    use laurus_platform::{
+        Button, Event, Framing, Key, Modifiers, Position, Press, Size, Surrounding, Writing,
+    };
     use laurus_runtime::{Around, Gpu};
 
     use super::{Face, key_of, key_of_a_rect, letters_of, pixels_of, told_apart_as};
@@ -965,6 +1055,61 @@ mod tests {
         assert_eq!(written, "a日本");
         assert_eq!(again, "a日本x");
         assert_eq!(broken_off, "a日本");
+    }
+
+    #[test]
+    fn a_field_says_what_is_around_its_caret_and_lets_an_input_method_take_letters_back() {
+        let Some(gpu) = a_device() else {
+            return;
+        };
+
+        let mut face = Face::default();
+        let mut text = "にほん".to_owned();
+
+        let mut around = |events: &[Event]| {
+            let at = writes_in_a_field(&mut face, &gpu, events, &mut text);
+
+            (text.clone(), at.and_then(|at| at.around))
+        };
+
+        around(&[]);
+        around(&[]);
+
+        let ends = Event::Key {
+            key: Key::End,
+            press: Press::Pressed,
+        };
+
+        assert_eq!(
+            around(&[ends]),
+            ("にほん".to_owned(), Some(Surrounding::of("にほん", 9, 9)))
+        );
+
+        let writes = [
+            Event::TakenBack {
+                before: 2,
+                after: 0,
+            },
+            Event::Written {
+                says: "本".to_owned(),
+            },
+        ];
+
+        assert_eq!(
+            around(&writes),
+            ("に本".to_owned(), Some(Surrounding::of("に本", 6, 6)))
+        );
+    }
+
+    #[test]
+    fn a_password_is_told_to_no_input_method() {
+        let Some((face, ..)) = chooses_all_in_a_field(true) else {
+            return;
+        };
+        let writes = face.writes_at().expect("it is typed in");
+
+        assert!(writes.is_secret);
+        assert_eq!(writes.around, None);
     }
 
     const CONTROL: Modifiers = Modifiers {

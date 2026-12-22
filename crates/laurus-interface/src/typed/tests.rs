@@ -1,6 +1,6 @@
 use super::{
-    Caret, Composed, Written, after, as_much_as_fits, before, on_one_line, put_in, word_after,
-    word_at, word_before,
+    Caret, Composed, Written, after, as_much_as_fits, before, on_one_line, put_in, take_back,
+    word_after, word_at, word_before,
 };
 use crate::{
     emphasis::UNEMPHASISED,
@@ -195,4 +195,32 @@ fn a_secret_is_shown_as_dots_whatever_is_composed_in_it() {
     assert_eq!(written.words.says, "••••");
     assert_eq!(written.underlined(&shaped).len(), 1);
     assert!(written.caret_of(&shaped, &composed).is_some());
+}
+
+#[test]
+fn letters_taken_back_leave_the_caret_between_graphemes_whatever_is_asked() {
+    let after = |text: &str, caret: Caret, taken: [usize; 2]| {
+        let mut text = text.to_owned();
+
+        let caret = take_back(&mut text, caret, taken);
+
+        (text, caret)
+    };
+
+    assert_eq!(
+        after("日本語", Caret::standing(6), [1, 1]),
+        ("日".to_owned(), Caret::standing(3))
+    );
+    assert_eq!(
+        after("abcd", Caret { at: 3, from: 1 }, [9, 0]),
+        ("bcd".to_owned(), Caret { at: 2, from: 0 })
+    );
+    assert_eq!(
+        after("abe\u{301}", Caret::standing(2), [1, 1]),
+        ("a\u{301}".to_owned(), Caret::standing(0))
+    );
+    assert_eq!(
+        after("", Caret::standing(9), [usize::MAX; 2]),
+        (String::new(), Caret::default())
+    );
 }

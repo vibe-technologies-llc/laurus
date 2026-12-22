@@ -105,6 +105,10 @@ paths:
   each time and empty once it is over, so whoever shows it only replaces it. A window says every frame
   with `takes_text` where the caret is (`Writing`), or that nothing is typed into, and the
   backend tells only what changed.
+- **The text around the caret crosses the seam too** (`Surrounding`, in the `Writing`), cut between letters to what one message can
+  carry, so an input method may turn what stands there into something else. What it takes back comes as `TakenBack`, before what it writes
+  in its place: so many letters before what is chosen and after it, and never bytes, which mean something only beside the text that was told.
+  A secret is never told and nothing of it is taken back (`a_secret_is_told_to_no_input_method_and_none_takes_letters_of_it_back`).
 - **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
   so neither a touchpad nor a wheel is approximated from the other.
 - **Files carried over the window are `FilesOver`, at every move and where, until `FilesGone` or `FilesDropped`**, one of which
@@ -344,10 +348,13 @@ paths:
   in, with the caret's rect and a password's purpose for a secret; its events are gathered and acted on at the
   `done` that closes them, as the protocol asks. **A caret that only moves is not told while something is
   composed**: KWin answers each commit with a bare `done`, which says that nothing is composed any more.
-  The text around the caret is not told, so one that would take letters back there cannot.
+  **The text around it is told with why it changed**, by the input method itself or otherwise, so one drops what it was at when a
+  person types past it. What it takes back it says in bytes of the text it was told last, and that is counted there into whole letters, held to
+  those there are (`whole_letters_within`): two numbers and no more, so it has a test of odd ones and no fuzz target
+  (`an_input_method_is_told_the_text_around_the_caret_and_takes_letters_back_there`).
   KWin without an input method goes as far as `enter`, taking the caret and answering, which is what the
   hosted test sees (`a_window_that_takes_text_is_heard_by_a_compositor_with_no_input_method_and_hears_nothing`);
-  composing itself is driven through the `Conversation` alone.
+  composing itself is driven through the `Conversation` and through `StandIn`.
 - **A window with no picture is not on screen.** Where no renderer presents into it, `blank`
   attaches one opaque black pixel stretched by the viewport, which maps the window and lets
   it take the keyboard; without the two protocols that needs it answers `ProtocolMissing`.
@@ -428,7 +435,7 @@ it by its uuid, since KWin takes a window asked for by number to be gone at once
 KWin refuses an icon that is no square with a protocol error, and says nothing of a least size or of what a window shows, so
 those two are tested as what is asked for.
 
-**`StandIn` is a compositor of the tests' own** (`standin.rs`, on `wayland-server`), for what KWin has none of where it is hosted: tablets, and seats that come and go.
+**`StandIn` is a compositor of the tests' own** (`standin.rs`, on `wayland-server`), for what KWin has none of where it is hosted: tablets, seats that come and go, and an input method.
 It runs on a thread, says what a test tells it to (`does`) and speaks only the requests the window makes there. It draws nothing and
 holds a window to no rule but those of the wire, so what a real compositor does with a pen is not seen by the tests.
 

@@ -473,7 +473,9 @@ impl laurus_platform::Window for Window {
     }
 
     fn takes_text(&mut self, writing: Option<Writing>) {
-        self.state.seats.take_text(writing, self.state.scale);
+        self.state
+            .seats
+            .take_text(writing.as_ref(), self.state.scale);
     }
 
     fn point_with(&mut self, cursor: Cursor) {

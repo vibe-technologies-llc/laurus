@@ -472,6 +472,10 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
 - **What an input method composes is drawn at the caret, underlined, and is in no part** until it is written.
   Any other stroke or press breaks it off, and `writes_at` then answers nothing for a frame, which is
   how the input method is told (`platform.md`).
+- **An input method is told what the field says around its caret and takes letters back there** (`Stroke::TakesBack`), beside what is
+  chosen and what is composed, neither of which it breaks off; a secret is not told
+  (`an_input_method_is_told_what_a_field_says_and_takes_letters_back_out_of_it`,
+  `letters_are_taken_back_beside_what_is_chosen_while_something_is_composed_there`).
 - A box too narrow slides as far as the caret needs and no farther
   (`a_box_too_narrow_slides_only_as_far_as_the_caret_needs`).
 

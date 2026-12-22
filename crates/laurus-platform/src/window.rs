@@ -5,9 +5,10 @@ use laurus_color::ImageDescription;
 use crate::{
     event::{Event, Picture},
     frame::Letters,
-    geometry::{Extent, Position, Scale, Size},
+    geometry::{Extent, Scale, Size},
     icon::Icon,
     key::Key,
+    writing::Writing,
 };
 
 #[derive(Clone, Debug)]
@@ -129,13 +130,6 @@ pub enum Cursor {
 pub enum Board {
     Clipboard,
     Primary,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Writing {
-    pub caret: Position,
-    pub high: f64,
-    pub is_secret: bool,
 }
 
 pub trait Window {

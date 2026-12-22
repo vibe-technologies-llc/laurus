@@ -5,8 +5,8 @@ use std::{
 };
 
 use laurus_platform::{
-    Board, Decorations, Event, Extent, Key, Position, Request, Scale, Size, Wait, Window as _,
-    Writing,
+    Board, Decorations, Event, Extent, Key, Position, Request, Scale, Size, Surrounding, Wait,
+    Window as _, Writing,
 };
 use laurus_wayland::{Error, Window};
 
@@ -260,6 +260,7 @@ fn a_window_that_takes_text_is_heard_by_a_compositor_with_no_input_method_and_he
         caret: Position { x, y: 40.0 },
         high: 30.0,
         is_secret,
+        around: Some(Surrounding::of(&"日本".repeat(2000), 6000, 5000)),
     };
     let opened = || {
         let mut window =

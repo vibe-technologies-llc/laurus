@@ -16,7 +16,7 @@ const LEFT: u32 = 0x110;
 const SHIFT: u32 = 1;
 const CONTROL: u32 = 4;
 
-fn with_seats(count: u32) -> (StandIn, Window) {
+pub fn with_seats(count: u32) -> (StandIn, Window) {
     let (stands_in, client) = StandIn::with_seats(count);
     let mut window = Window::open_over(client, &request(640, 480)).expect("a window");
 
@@ -27,7 +27,12 @@ fn with_seats(count: u32) -> (StandIn, Window) {
     (stands_in, window)
 }
 
-fn once(stands_in: &StandIn, window: &mut Window, is_so: fn(&mut Desk, u32) -> bool, number: u32) {
+pub fn once(
+    stands_in: &StandIn,
+    window: &mut Window,
+    is_so: fn(&mut Desk, u32) -> bool,
+    number: u32,
+) {
     let began = Instant::now();
 
     while !stands_in.does(move |desk| is_so(desk, number)) {

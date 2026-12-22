@@ -31,6 +31,10 @@ pub enum Event {
     Typed {
         what: char,
     },
+    TakenBack {
+        before: usize,
+        after: usize,
+    },
     Written {
         says: String,
     },

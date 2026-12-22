@@ -8,6 +8,7 @@ pub mod pad_state;
 pub mod pen;
 pub mod reader;
 pub mod window;
+pub mod writing;
 
 pub use crate::{
     event::{Button, Event, Modifiers, Picture, Press, Scroll},
@@ -22,5 +23,6 @@ pub use crate::{
     pad_state::PadState,
     pen::{Pen, PenButton, PenEnd, tilted_by},
     reader::{ActionRequest, Reader, TreeUpdate},
-    window::{Board, Cursor, Decorations, Edge, Framing, Request, Steer, Wait, Window, Writing},
+    window::{Board, Cursor, Decorations, Edge, Framing, Request, Steer, Wait, Window},
+    writing::{Surrounding, Writing},
 };

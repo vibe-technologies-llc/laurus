@@ -13,6 +13,7 @@ use crate::{
     parts::{
         Bar, Button, Eyepiece, Field, Followed, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
     },
+    typed::Caret,
 };
 
 const SIZE: [u32; 2] = [1920, 1080];
@@ -793,6 +794,41 @@ fn what_is_composed_is_shown_and_not_said_until_it_is_written() {
 }
 
 #[test]
+fn letters_are_taken_back_beside_what_is_chosen_while_something_is_composed_there() {
+    let (mut world, mut interface, of) = typing_in("ab日cd", Field::default());
+    let takes_back = |before, after| Stroke::TakesBack { before, after };
+
+    interface.types(&mut world, goes(Toward::Left));
+    interface.types(&mut world, chooses(Toward::Left));
+    interface.types(&mut world, takes_back(2, 0));
+
+    assert_eq!(said(&world, of), "acd");
+
+    interface.types(&mut world, Stroke::Writes("x".to_owned()));
+
+    assert_eq!(said(&world, of), "axd");
+
+    interface.types(
+        &mut world,
+        Stroke::Composes {
+            says: "ni".to_owned(),
+            caret: None,
+        },
+    );
+    interface.types(&mut world, takes_back(1, usize::MAX));
+
+    assert_eq!(said(&world, of), "a");
+    assert_eq!(
+        interface.what_is_typed(&world),
+        Some(("a", Caret::standing(1)))
+    );
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    assert!(interface.writes_at().is_some(), "it is composed on");
+}
+
+#[test]
 fn presses_put_the_caret_choose_a_word_and_choose_all_and_a_drag_goes_on_from_there() {
     let (mut world, mut interface, of) = typing_in("one two three", Field::default());
 
@@ -1017,7 +1053,7 @@ fn nothing_that_is_typed_stops_the_game() {
             Toward::End,
         ][far % 6];
 
-        let stroke = match dice / 1024 % 9 {
+        let stroke = match dice / 1024 % 10 {
             0 => Stroke::Writes(says),
             1 | 2 => Stroke::Composes {
                 says,
@@ -1030,6 +1066,10 @@ fn nothing_that_is_typed_stops_the_game() {
             4 => Stroke::Takes(Taken::Back),
             5 => Stroke::Takes(Taken::WordAhead),
             6 => Stroke::Cuts,
+            7 => Stroke::TakesBack {
+                before: far,
+                after: far / 3,
+            },
             _ => says
                 .chars()
                 .next()

@@ -264,7 +264,7 @@ impl Seats {
             .find_map(|seated| seated.clipboard.take_what_was_pasted(board))
     }
 
-    pub fn take_text(&mut self, writing: Option<Writing>, scale: Scale) {
+    pub fn take_text(&mut self, writing: Option<&Writing>, scale: Scale) {
         for seated in &mut self.seated {
             seated.composing.takes_text(writing, scale);
         }
