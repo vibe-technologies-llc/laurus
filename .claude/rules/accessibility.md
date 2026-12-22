@@ -1,0 +1,62 @@
+---
+paths:
+  - "crates/laurus-color/src/dichromacy.rs"
+  - "crates/laurus-input/**"
+  - "crates/laurus-interface/**"
+  - "crates/laurus-render/src/overlay.rs"
+  - "crates/laurus-render/shaders/laid.slang"
+  - "crates/laurus-runtime/**"
+---
+
+# A game for whoever plays it
+
+What a person needs otherwise than the author has it is asked for in Settings and reaches every game with nothing written
+for it. The `Accessibility` page holds what is seen, `Controls` what is pressed; larger words are in `interface.md`,
+subtitles in `video.md`, crouching in `physics.md`. **What is edited, captured or kept as the picture of a save is as it is
+authored**, whatever the person at the machine asks for.
+
+## What is pressed
+
+- **Every action a playing session asks for is bound anew by keys alone, by a pad alone and by a pointer alone**
+  (`everything_that_is_bound_is_bound_anew_by_keys_alone_by_a_pad_alone_and_by_a_pointer_alone` goes through them all three
+  times and reads them back). The wheel has two sides as any action between two has, so a key turns it by a notch a press.
+- **An action has a page of its own.** Its row says all it is bound to; choosing it shows each source to replace or remove,
+  one more to add, how it is held and what puts it back. Any number of sources do one thing. Leaving the page stands on the
+  row it was opened from.
+- **Listening gives up by itself** after `LISTENS_FOR`, since the click that would call it off is itself something to bind
+  (`listening_for_a_key_gives_up_by_itself_so_that_no_hand_is_caught_in_it`).
+- **A source that already does something else then is said to, and by whom, before anything is bound** (`Clash`): it is used
+  here only, shared, or left (`a_clash_is_said_and_a_key_is_taken_from_what_had_it_or_shared_or_left`). Two actions clash in
+  one context, or where one is heard whatever is played (`are_heard_together`: the window's and a script's own). On foot,
+  flying and at the wheel are never heard at once, and an interface takes its keys from all of them.
+- **What is held is pressed once instead where a person says so**, for each side of each action played
+  (`is_pressed_once`, `press-once` in `bindings.toml`, by context). A press turns it over; pressing a side lets go of the one
+  against it, so walking back ends walking on. `pressed` is still heard at each press, so what asks for no more than that is
+  as it was. Crouching has a setting of its own, shown on its page, since the one who is played says how it is made.
+- **How far a stick turns is the person's** (`STICK_SPEED`, `INVERT_STICK`, `STICK_REST`), beside the mouse's. The first is
+  a root of what is chosen (`follow_the_stick`), since what a stick turns goes by the square of its lean. All of it is
+  applied before taping.
+- **Going left or right stays in the row** while the row has something further that way, however far off, and down from a
+  tab of the menu goes into its page
+  (`a_button_far_off_in_its_row_is_gone_to_before_a_nearer_one_of_another_row`).
+
+## What is seen
+
+- **`HELPED_TO_SEE` parts the colours a dichromat takes for one** (`Dichromacy`), by `HELPED_BY`. Who lacks a cone is worked
+  out as Viénot, Brettel and Mollon do (*Digital video colourmaps for checking the legibility of displays by dichromats*,
+  1999): in the cones of Smith and Pokorny, the one that is missing is stood in for by the other two so that white and one
+  primary of the display, blue for protan and deutan and red for tritan, stay as they are. The published figures come out of
+  the published display (`the_cone_that_is_missing_is_stood_in_for_as_vienot_brettel_and_mollon_published`).
+- **What is lost is moved to where it is told.** How much the missing cone would have said is added along the primary the
+  person does tell apart, with as much light taken off evenly. So grey stays grey, nothing grows lighter or darker, and one
+  matrix does it, linear in the light and the same whichever primaries hold it
+  (`what_is_helped_is_as_light_as_it_was_and_with_no_strength_what_it_was`,
+  `a_colour_is_helped_alike_in_whichever_primaries_it_is_held`,
+  `colours_that_look_alike_are_told_apart_the_better_the_stronger_the_help`).
+- **It is the last thing done to a picture before it is encoded** (`Helped` of a `Cover`, in `laid.slang`): the world, the
+  interface over it, a film and the pictures between two drawn alike, in the light of the display, brought back to what
+  the display shows as any colour is
+  (`colours_are_corrected_in_the_world_and_over_it_alike_and_nothing_is_touched_where_none_are`). In the editor it is over
+  the played world alone and not over the editor.
+- **Off, nothing is drawn otherwise**: no pass is added and no number changed
+  (`what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_alone`).

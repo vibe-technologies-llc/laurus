@@ -5,7 +5,7 @@ use laurus_audio::HeardThrough;
 use laurus_input::Binding;
 use laurus_interface::{Given, Inked, Language, Speech};
 use laurus_platform::{Rumble, WiredPad, Wirings};
-use laurus_render::{Effort, Gpu, MadeWhole, Renderer};
+use laurus_render::{Effort, Gpu, Helped, MadeWhole, Renderer};
 
 use super::Stage;
 use crate::{
@@ -17,9 +17,10 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, INVERT, LANGUAGE, MODEL, Page, QUALITY,
-        RATE, RUMBLE, SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort,
-        heard_through, language, times_larger,
+        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE, INVERT,
+        INVERT_STICK, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED,
+        SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort, heard_through, helped_to_see,
+        language, times_larger,
     },
     speech::{
         SpokenIn,
@@ -31,6 +32,7 @@ use crate::{
         MAY_RUN_ANOTHER_MODEL, NOTHING_YET, NOW_RUNNING, Requested, Unavailable, UpscaledBy,
     },
     verbs::player,
+    walk::SWIVEL,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -76,6 +78,21 @@ impl Stage {
             .moves_the_pointer_by(speed, invert);
     }
 
+    pub(crate) fn follow_the_stick(&mut self) {
+        let of_a_lean_that_is_squared = self.setting(STICK_SPEED).sqrt();
+        let upward = if self.setting(INVERT_STICK) == 0.0 {
+            of_a_lean_that_is_squared
+        } else {
+            -of_a_lean_that_is_squared
+        };
+
+        self.game
+            .world
+            .resource_mut::<Bound>()
+            .0
+            .leans_by(SWIVEL, [of_a_lean_that_is_squared, upward]);
+    }
+
     pub(crate) fn follow_how_one_crouches(&mut self) {
         let said = self.preferences.said(CROUCH).map(|stays| stays != 0.0);
 
@@ -97,6 +114,14 @@ impl Stage {
             .world
             .resource_mut::<Pointing>()
             .words_are_larger_by = times;
+    }
+
+    pub(crate) fn helps_to_see(&self) -> Option<Helped> {
+        let strength = self.setting(HELPED_BY);
+
+        helped_to_see(self.setting(HELPED_TO_SEE))
+            .filter(|_| strength > 0.0 && !self.is_still())
+            .map(|sees_as| Helped { sees_as, strength })
     }
 
     pub(crate) fn subtitling(&self) -> Asked {
@@ -299,6 +324,10 @@ impl Stage {
                 .unwrap_or(RATE.default);
         }
 
+        if setting == STICK_REST {
+            return self.game.world.resource::<Bound>().0.dead_zone();
+        }
+
         if setting == CROUCH {
             let world = &self.game.world;
             let as_made = || {
@@ -380,6 +409,17 @@ impl Stage {
     }
 
     fn set(&mut self, setting: Setting, value: Option<f32>) {
+        if setting == STICK_REST {
+            self.game
+                .world
+                .resource_mut::<Bound>()
+                .0
+                .has_the_dead_zone(value);
+            self.keep_the_bindings();
+
+            return;
+        }
+
         let mut volumes = self.volumes();
 
         if volumes.set(setting.key, value.unwrap_or(setting.default)) {
@@ -434,6 +474,17 @@ impl Stage {
 
             Change::Bind(binding, sources) => vec![(binding, sources)],
 
+            Change::PressOnce(binding, stays) => {
+                self.game
+                    .world
+                    .resource_mut::<Bound>()
+                    .0
+                    .is_pressed_once(&binding, stays);
+                self.keep_the_bindings();
+
+                return;
+            }
+
             Change::Wire(model, named) => {
                 self.pads.name(model, named);
 
@@ -445,7 +496,17 @@ impl Stage {
 
         for (binding, sources) in bindings {
             bound.0.rebind(&binding, sources.as_deref());
+
+            if sources.is_none() {
+                bound.0.is_pressed_once_as_every_game_says(&binding);
+            }
         }
+
+        self.keep_the_bindings();
+    }
+
+    fn keep_the_bindings(&mut self) {
+        let bound = self.game.world.resource::<Bound>();
 
         if let Some(game) = self
             .edited

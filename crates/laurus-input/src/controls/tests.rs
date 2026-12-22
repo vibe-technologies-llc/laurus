@@ -19,7 +19,7 @@ fn on_foot() -> Context {
             ),
         )
         .with("look", Reads::Push { times: 0.5 })
-        .with("pace", Reads::Wheel { times: 1.0 })
+        .with("pace", Reads::wheel(1.0))
 }
 
 fn controls() -> Controls {
@@ -586,7 +586,7 @@ fn every_kind_of_asking_is_read_back_as_it_is_said() {
         Reads::between([Source::from(Key::KeyA)], [Source::Trigger(Side::Right)]),
         Reads::way([Key::KeyA], [Key::KeyD], [Key::KeyS], [Key::KeyW]),
         Reads::Push { times: 0.5 },
-        Reads::Wheel { times: 2.0 },
+        Reads::wheel(2.0),
     ] {
         assert_eq!(Reads::said_by(&reads.as_said()), Some(reads));
     }

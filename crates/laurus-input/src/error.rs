@@ -28,6 +28,8 @@ pub enum Error {
     NothingToBind { context: String, action: String },
     #[error("a dead zone is a share of how far a stick goes, from 0 to 0.9")]
     NoSuchDeadZone,
+    #[error("what is pressed once in {context} is no list of its actions")]
+    NoListOfActions { context: String },
     #[error("{name} is nothing an action can be bound to")]
     NoSuchSource { name: String },
     #[error("{name} is no model of a pad, as its maker, its number and its version are")]

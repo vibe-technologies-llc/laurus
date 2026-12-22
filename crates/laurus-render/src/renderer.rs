@@ -478,6 +478,7 @@ impl Renderer {
             world_in: Area::whole(whole),
             overlays: &[],
             outlines: Outlines::default(),
+            helped: None,
         };
         let asked = cover;
 

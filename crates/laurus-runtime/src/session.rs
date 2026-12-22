@@ -256,6 +256,7 @@ impl Playing {
         spells: &dyn Fn(Key) -> Option<char>,
     ) {
         self.stage.follow_the_mouse();
+        self.stage.follow_the_stick();
         self.stage.follow_how_one_crouches();
         self.stage.follow_how_large_words_are();
 
@@ -1037,6 +1038,7 @@ impl Session {
         let mut rumble = Rumble::NOTHING;
         let mut of_one = BTreeMap::new();
         let mut outlines = Outlines::default();
+        let mut helped = None;
 
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,
@@ -1167,6 +1169,7 @@ impl Session {
                 }
 
                 outlines = stage.outlines();
+                helped = stage.helps_to_see();
 
                 if let Some(footage) = stage.footage_on_screen() {
                     Showing::Footage(footage)
@@ -1202,6 +1205,7 @@ impl Session {
             world_in: overseen.world_in,
             overlays: &overlays,
             outlines,
+            helped,
         };
         let drawn = self
             .renderer

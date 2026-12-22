@@ -267,6 +267,7 @@ fn encoded_under(
             world_in,
             overlays: &overlays,
             outlines: Outlines::default(),
+            helped: None,
         };
         let pixels = if capture.hdr { &HDR } else { &SDR };
 
@@ -296,6 +297,7 @@ fn encoded_under(
         world_in,
         overlays: &overlays,
         outlines: stage.outlines(),
+        helped: None,
     };
     let reveals = stage.revealed();
     let lit = stage.lit();

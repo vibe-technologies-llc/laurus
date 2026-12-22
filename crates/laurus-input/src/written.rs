@@ -8,6 +8,7 @@ use crate::{
     listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},
     made::Making,
     source::Source,
+    stays::Stays,
 };
 
 const KIND_KEY: &str = "laurus";
@@ -149,15 +150,26 @@ impl Reads {
         match self {
             Self::Button(sources) => list(sources),
             Self::Push { times } => pair(PUSH, f64::from(*times).into()),
-            Self::Wheel { times } => pair(WHEEL, f64::from(*times).into()),
 
             sided => Value::Table(
                 sided
-                    .sides()
+                    .turned_by()
                     .into_iter()
-                    .map(|(side, sources)| (side.to_owned(), list(sources)))
+                    .chain(
+                        sided
+                            .sides()
+                            .into_iter()
+                            .map(|(side, sources)| (side.to_owned(), list(sources))),
+                    )
                     .collect(),
             ),
+        }
+    }
+
+    fn turned_by(&self) -> Option<(String, Value)> {
+        match self {
+            Self::Wheel { times, .. } => Some((WHEEL.to_owned(), f64::from(*times).into())),
+            _ => None,
         }
     }
 
@@ -165,13 +177,19 @@ impl Reads {
         match self {
             Self::Button(sources) => list(sources).to_string(),
             Self::Push { times } => format!("{{ {PUSH} = {times:?} }}"),
-            Self::Wheel { times } => format!("{{ {WHEEL} = {times:?} }}"),
 
             sided => {
-                let sides: Vec<_> = sided
-                    .sides()
+                let turned_by = sided
+                    .turned_by()
+                    .map(|(wheel, times)| format!("{wheel} = {times}"));
+                let sides: Vec<_> = turned_by
                     .into_iter()
-                    .map(|(side, sources)| format!("{side} = {}", list(sources)))
+                    .chain(
+                        sided
+                            .sides()
+                            .into_iter()
+                            .map(|(side, sources)| format!("{side} = {}", list(sources))),
+                    )
                     .collect();
 
                 format!("{{ {} }}", sides.join(", "))
@@ -189,14 +207,14 @@ impl Reads {
         let table = written.as_table()?;
         let says = |any: &[&str]| any.iter().any(|key| table.contains_key(*key));
 
-        if says(&["less", "more"]) {
+        if says(&[WHEEL]) {
+            Some(Self::wheel(1.0))
+        } else if says(&["less", "more"]) {
             Some(Self::between(sides(), sides()))
         } else if says(&["left", "right", "back", "forward"]) {
             Some(Self::way(sides(), sides(), sides(), sides()))
         } else if says(&[PUSH]) {
             Some(Self::Push { times: 1.0 })
-        } else if says(&[WHEEL]) {
-            Some(Self::Wheel { times: 1.0 })
         } else {
             None
         }
@@ -225,7 +243,26 @@ impl Reads {
         Ok(match self {
             Self::Button(_) => sources(written)?.map(Self::Button),
             Self::Push { .. } => times(written, PUSH).map(|times| Self::Push { times }),
-            Self::Wheel { .. } => times(written, WHEEL).map(|times| Self::Wheel { times }),
+
+            Self::Wheel {
+                times: unsaid,
+                less,
+                more,
+            } => {
+                let says_something = written.as_table().is_some_and(|table| {
+                    [WHEEL, "less", "more"]
+                        .iter()
+                        .any(|key| table.contains_key(*key))
+                });
+                let is_turned_by = match written.as_table().and_then(|table| table.get(WHEEL)) {
+                    Some(_) => times(written, WHEEL),
+                    None => says_something.then_some(*unsaid),
+                };
+
+                is_turned_by
+                    .zip(side("less", less)?.zip(side("more", more)?))
+                    .map(|(times, (less, more))| Self::Wheel { times, less, more })
+            }
 
             Self::Between { less, more } => side("less", less)?
                 .zip(side("more", more)?)
@@ -259,6 +296,25 @@ fn dead_zone(written: &Value) -> Result<f32> {
 }
 
 impl Controls {
+    pub const fn dead_zone(&self) -> f32 {
+        self.listening.dead_zone
+    }
+
+    pub fn has_the_dead_zone(&mut self, said: Option<f32>) {
+        let wishes = &mut self.wishes.for_this_game;
+
+        if let Some(said) = said.filter(|said| said.is_finite()) {
+            let said = said.clamp(0.0, WIDEST_DEAD_ZONE);
+            let in_hundredths = (f64::from(said) * 100.0).round() / 100.0;
+
+            wishes.insert(DEAD_ZONE_KEY.to_owned(), in_hundredths.into());
+        } else {
+            wishes.remove(DEAD_ZONE_KEY);
+        }
+
+        self.listening.dead_zone = self.wishes.dead_zone().unwrap_or(DEAD_ZONE);
+    }
+
     pub fn changes(&self) -> String {
         format!("{}{}", headed(KIND, STEPS), self.wishes.for_this_game)
     }
@@ -269,6 +325,10 @@ impl Controls {
             headed(KIND, STEPS),
             self.listening.dead_zone
         );
+
+        if let Some(stays) = self.stays.written() {
+            writeln!(text, "\n{stays}").ok();
+        }
 
         for (name, context) in &self.contexts {
             writeln!(text, "\n[{name}]").ok();
@@ -334,6 +394,7 @@ impl Controls {
 
     pub fn wishes_are(&mut self, wishes: Wishes) -> Result<()> {
         let dead_zone = wishes.dead_zone()?;
+        let stays = Stays::wished(&wishes)?;
 
         for (layer, is_for_this_game) in [
             (&wishes.for_every_game, false),
@@ -361,6 +422,7 @@ impl Controls {
 
         self.wishes = wishes;
         self.listening.dead_zone = dead_zone;
+        self.stays = stays;
 
         let bound: Vec<_> = self
             .defaults

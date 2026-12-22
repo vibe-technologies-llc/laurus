@@ -1,5 +1,6 @@
 mod coded;
 mod description;
+mod dichromacy;
 mod gamut;
 mod hued;
 mod matrix;
@@ -11,6 +12,7 @@ mod transfer;
 pub use crate::{
     coded::{Coded, Curve, Mixing, REFERENCE_WHITE_NITS, Range},
     description::{ImageDescription, Luminances, Volume},
+    dichromacy::Dichromacy,
     gamut::Gamut,
     hued::Hued,
     matrix::Matrix,

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laurus_platform::{PadId, PadState};
 
 use crate::{
-    input::Input,
+    input::{Input, Word},
     listening::{Listening, News},
     source::Source,
 };
@@ -18,7 +18,11 @@ pub struct Heard {
     pub pushed: [f32; 2],
     pub notches: f32,
     pub before: Input,
+    pub pressed_once: PressedOnce,
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PressedOnce(BTreeSet<(&'static str, Word, &'static str)>);
 
 #[derive(Clone, Debug, Default)]
 pub struct Ears {
@@ -28,6 +32,40 @@ pub struct Ears {
     pub step: Heard,
     deaf_to: BTreeMap<&'static str, BTreeSet<Source>>,
     pads: PadState,
+}
+
+const fn other_side_of(side: &str) -> Option<&'static str> {
+    Some(match side.as_bytes() {
+        b"less" => "more",
+        b"more" => "less",
+        b"left" => "right",
+        b"right" => "left",
+        b"back" => "forward",
+        b"forward" => "back",
+        _ => return None,
+    })
+}
+
+impl PressedOnce {
+    pub fn stands(&self, context: &'static str, action: &Word, side: &'static str) -> bool {
+        self.0.contains(&(context, action.clone(), side))
+    }
+
+    pub fn turns_over(&mut self, context: &'static str, action: &Word, side: &'static str) {
+        if self.0.remove(&(context, action.clone(), side)) {
+            return;
+        }
+
+        if let Some(other) = other_side_of(side) {
+            self.0.remove(&(context, action.clone(), other));
+        }
+
+        self.0.insert((context, action.clone(), side));
+    }
+
+    fn lets_go_of(&mut self, context: &str) {
+        self.0.retain(|(of, ..)| *of != context);
+    }
 }
 
 pub const fn is_a_key(source: &Source) -> bool {
@@ -126,6 +164,11 @@ impl Ears {
         self.held.clear();
         self.leans.clear();
         self.pads = PadState::default();
+
+        for heard in [&mut self.frame, &mut self.step] {
+            heard.pressed_once = PressedOnce::default();
+        }
+
         self.hear_again_what_was_let_go();
     }
 
@@ -154,6 +197,10 @@ impl Ears {
         used_there: &BTreeSet<Source>,
     ) {
         self.deaf_to.remove(context);
+
+        for heard in [&mut self.frame, &mut self.step] {
+            heard.pressed_once.lets_go_of(context);
+        }
 
         self.are_deaf_to_what_is_held(entered, |source| used_there.contains(source));
     }

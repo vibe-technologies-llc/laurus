@@ -5,7 +5,8 @@ use std::{
 };
 
 use laurus_audio::HeardThrough;
-use laurus_input::{Binding, NamedPad, Source};
+use laurus_color::Dichromacy;
+use laurus_input::{Binding, DEAD_ZONE, NamedPad, Source, WIDEST_DEAD_ZONE};
 use laurus_interface::Speech;
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Model, Traced};
@@ -45,6 +46,7 @@ pub enum Page {
     Graphics,
     Audio,
     Controls,
+    Accessibility,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,6 +74,7 @@ pub enum Change {
     Set(Setting, f32),
     Reset(Page),
     Bind(Binding, Option<Vec<Source>>),
+    PressOnce(Binding, bool),
     Wire(PadModel, Option<NamedPad>),
 }
 
@@ -185,6 +188,18 @@ pub const SUBTITLE_SIZE: Setting = Setting {
     kind: Kind::Choice(&["100%", "125%", "150%", "175%", "200%"]),
     default: 0.0,
 };
+pub const HELPED_TO_SEE: Setting = Setting {
+    key: "colour_correction",
+    label: "Colour correction",
+    kind: Kind::Choice(&["Off", "Protanopia", "Deuteranopia", "Tritanopia"]),
+    default: 0.0,
+};
+pub const HELPED_BY: Setting = Setting {
+    default: 0.5,
+    ..Setting::volume("correction_strength", "Correction strength")
+};
+pub const CALM: Setting = Setting::toggle("less_motion", "Less motion", false);
+pub const BACKED: Setting = Setting::toggle("backed_words", "Backing behind words", false);
 pub const LANGUAGE: Setting = Setting {
     key: "language",
     label: "Language",
@@ -209,6 +224,23 @@ pub const SPEED: Setting = Setting {
     default: 1.0,
 };
 pub const INVERT: Setting = Setting::toggle("invert_y", "Invert mouse Y", false);
+pub const STICK_SPEED: Setting = Setting {
+    key: "stick_sensitivity",
+    label: "Stick sensitivity",
+    ..SPEED
+};
+pub const INVERT_STICK: Setting = Setting::toggle("invert_stick_y", "Invert stick Y", false);
+pub const STICK_REST: Setting = Setting {
+    key: "stick_dead_zone",
+    label: "Stick dead zone",
+    kind: Kind::Range {
+        least: 0.0,
+        most: WIDEST_DEAD_ZONE,
+        step: 0.01,
+        unit: "%",
+    },
+    default: DEAD_ZONE,
+};
 pub const RUMBLE: Setting = Setting::volume("rumble", "Pad rumble");
 pub const CROUCH: Setting = Setting {
     key: "crouch",
@@ -218,13 +250,19 @@ pub const CROUCH: Setting = Setting {
 };
 
 impl Page {
-    pub const ALL: [Self; 3] = [Self::Graphics, Self::Audio, Self::Controls];
+    pub const ALL: [Self; 4] = [
+        Self::Graphics,
+        Self::Audio,
+        Self::Controls,
+        Self::Accessibility,
+    ];
 
     pub const fn title(self) -> &'static str {
         match self {
             Self::Graphics => "Graphics",
             Self::Audio => "Audio",
             Self::Controls => "Controls",
+            Self::Accessibility => "Accessibility",
         }
     }
 
@@ -235,24 +273,30 @@ impl Page {
     pub fn settings(self) -> Vec<Setting> {
         match self {
             Self::Graphics => vec![
-                QUALITY,
-                UPSCALER,
-                MODEL,
-                GENERATED,
-                RATE,
-                FULL,
-                TEARS,
-                LATENCY,
-                WORDS,
-                SUBTITLES,
-                SUBTITLE_SIZE,
-                LANGUAGE,
+                QUALITY, UPSCALER, MODEL, GENERATED, RATE, FULL, TEARS, LATENCY, LANGUAGE,
             ],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
                 .chain([HEARD_THROUGH])
                 .collect(),
-            Self::Controls => vec![SPEED, INVERT, RUMBLE, CROUCH],
+            Self::Controls => vec![
+                SPEED,
+                INVERT,
+                STICK_SPEED,
+                INVERT_STICK,
+                STICK_REST,
+                RUMBLE,
+                CROUCH,
+            ],
+            Self::Accessibility => vec![
+                WORDS,
+                BACKED,
+                SUBTITLES,
+                SUBTITLE_SIZE,
+                HELPED_TO_SEE,
+                HELPED_BY,
+                CALM,
+            ],
         }
     }
 }
@@ -478,6 +522,12 @@ pub fn understood(named: &str) -> Option<&'static str> {
         .map_or(code.as_str(), |(_, meant)| meant);
 
     languages().iter().copied().find(|known| *known == code)
+}
+
+pub fn helped_to_see(chosen: f32) -> Option<Dichromacy> {
+    let at = (chosen as usize).checked_sub(1)?;
+
+    Dichromacy::ALL.get(at).copied()
 }
 
 pub fn heard_through(chosen: f32) -> HeardThrough {

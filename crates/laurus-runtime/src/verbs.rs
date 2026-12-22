@@ -576,7 +576,7 @@ fn asked_for(call: &Call<'_>) -> Result<Reads, Refusal> {
 
     Ok(match (call.text(1)?.trim(), call.count()) {
         (THE_POINTER, 2) => Reads::Push { times: 1.0 },
-        (THE_WHEEL, 2) => Reads::Wheel { times: 1.0 },
+        (THE_WHEEL, 2) => Reads::wheel(1.0),
         (_, 3) => Reads::between(sources(1)?, sources(2)?),
         (_, 5) => Reads::way(sources(1)?, sources(2)?, sources(3)?, sources(4)?),
         _ => Reads::Button(sources(1)?),

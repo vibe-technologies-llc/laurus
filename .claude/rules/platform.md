@@ -77,11 +77,11 @@ paths:
     a scene belongs to no project. What every game has been told is not copied into a game's file, so a change to the
     plain one is still heard by each.
   - The settings menus take a key, mouse button, wheel, pad button, stick direction or
-    trigger. A conflict is a source used twice in one context. A reset puts back the
+    trigger; how a person binds, holds and is told of a clash is in `accessibility.md`. A reset puts back the
     declarations of the game and project; where the plain file says otherwise the game's own then says
     `"as-it-is-made"`, or the reset would be undone by what lies beneath. `changes` writes only what the person
     changed in this game, the dead zone if it was said there, keeping entries of actions not present here. A broken or
-    oversized file is left alone. Sensitivity and inversion apply to pointer movement before taping.
+    oversized file is left alone. Sensitivity and inversion apply before taping.
   - A `Taped` frame is how long it was and what was asked, not which keys were down, so a tape
     replays whatever they are bound to
     (`a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to`).

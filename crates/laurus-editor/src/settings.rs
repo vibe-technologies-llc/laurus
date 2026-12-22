@@ -181,6 +181,10 @@ impl Section {
             Self::Game(Page::Controls) => {
                 "Click a binding to replace it. Orange marks a conflict in the same context."
             }
+
+            Self::Editor(Page::Accessibility) | Self::Game(Page::Accessibility) => {
+                "What is played is shown as asked here. What is edited stays as it is authored."
+            }
         }
     }
 
@@ -190,6 +194,7 @@ impl Section {
             Self::Editor(Page::Graphics) => vec![QUALITY, RATE],
             Self::Editor(Page::Audio) => vec![MONITOR, MUTE],
             Self::Editor(Page::Controls) => vec![SPEED, INVERT],
+            Self::Editor(Page::Accessibility) => Vec::new(),
             Self::Game(page) => page.settings(),
         }
     }
@@ -331,8 +336,10 @@ impl Settings {
         group(ui, "Editor");
         select(ui, Section::General);
 
-        for page in Page::ALL {
-            select(ui, Section::Editor(page));
+        for section in Page::ALL.map(Section::Editor) {
+            if !section.settings().is_empty() {
+                select(ui, section);
+            }
         }
 
         ui.add_space(look::SPACE);

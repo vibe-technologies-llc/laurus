@@ -76,7 +76,7 @@ impl Sort {
             Self::Between => Reads::between(none(), none()),
             Self::Way => Reads::way(none(), none(), none(), none()),
             Self::Push => Reads::Push { times: 1.0 },
-            Self::Wheel => Reads::Wheel { times: 1.0 },
+            Self::Wheel => Reads::wheel(1.0),
         }
     }
 }
@@ -181,7 +181,7 @@ pub fn asks_for_a_key(ui: &mut Ui, listening: &Listening) {
 fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
     let (said, mut times) = match reads {
         Reads::Push { times } => ("Pointer", *times),
-        Reads::Wheel { times } => ("Wheel", *times),
+        Reads::Wheel { times, .. } => ("Wheel", *times),
         _ => return None,
     };
 
@@ -198,9 +198,13 @@ fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
     )
     .on_hover_text("How much of each move is heard; below nothing it is turned round")
     .changed()
-    .then_some(match reads {
-        Reads::Push { .. } => Reads::Push { times },
-        _ => Reads::Wheel { times },
+    .then(|| match reads {
+        Reads::Wheel { less, more, .. } => Reads::Wheel {
+            times,
+            less: less.clone(),
+            more: more.clone(),
+        },
+        _ => Reads::Push { times },
     })
 }
 
@@ -392,7 +396,7 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
     let mut asked = None;
 
     ui.push_id((made.context, made.action.as_ref()), |ui| {
-        if bindings.is_empty() {
+        if bindings.is_empty() || matches!(made.reads, Reads::Wheel { .. }) {
             ui.horizontal(|ui| {
                 label(ui, &made.action.replace('-', " "), made.is_said);
 
@@ -400,7 +404,8 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
                     asked = Some(Asks::Says(made.clone(), reads));
                 }
 
-                if let Some(hint) = hint
+                if bindings.is_empty()
+                    && let Some(hint) = hint
                     && gives_up(ui, given_up(made), hint)
                 {
                     asked = Some(leaves());

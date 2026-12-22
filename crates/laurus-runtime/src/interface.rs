@@ -180,7 +180,7 @@ pub fn among_buttons() -> Context {
         .with(up, goes(Key::ArrowUp, PadButton::Up, Leaning::Up))
         .with(down, goes(Key::ArrowDown, PadButton::Down, Leaning::Down))
         .with(LOOK, Reads::Push { times: 1.0 })
-        .with(WHEEL, Reads::Wheel { times: 1.0 })
+        .with(WHEEL, Reads::wheel(1.0))
 }
 
 fn goes(going: &mut Going, asked: &Input, passed: Duration) -> Vec<Way> {

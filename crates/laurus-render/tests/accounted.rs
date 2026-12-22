@@ -80,6 +80,7 @@ fn peeked(lit: &mut Lit, spot: Option<Spot>) -> Filmed {
         world_in: WORLD_IN,
         overlays: &[],
         outlines: Outlines::default(),
+        helped: None,
     };
 
     studio.peeks_at(spot);

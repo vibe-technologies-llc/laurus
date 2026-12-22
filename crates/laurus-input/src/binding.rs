@@ -11,6 +11,7 @@ pub struct Binding {
     pub action: Word,
     pub side: &'static str,
     pub sources: Vec<Source>,
+    pub stays: bool,
     pub conflicts: Vec<Source>,
 }
 
@@ -36,6 +37,23 @@ pub(crate) fn used_twice(context: &Context) -> BTreeSet<Source> {
 }
 
 impl Binding {
+    pub fn is_of_the_same(&self, other: &Self) -> bool {
+        (self.context, &self.action, self.side) == (other.context, &other.action, other.side)
+    }
+
+    pub fn is_shared_with<'a>(
+        &'a self,
+        source: Source,
+        among: &'a [Self],
+        stand_together: impl Fn(&str, &str) -> bool,
+    ) -> impl Iterator<Item = &'a Self> {
+        among.iter().filter(move |other| {
+            other.sources.contains(&source)
+                && !other.is_of_the_same(self)
+                && (other.context == self.context || stand_together(other.context, self.context))
+        })
+    }
+
     pub fn label(&self) -> String {
         format!("{} {}", self.action, self.side)
             .trim_end()
@@ -101,6 +119,7 @@ impl Controls {
                         action: action.clone(),
                         side,
                         sources: sources.clone(),
+                        stays: self.stays.asks_it_of(context, action, side),
                         conflicts: shared(sources, |source| conflicts.contains(&source)),
                     });
                 }

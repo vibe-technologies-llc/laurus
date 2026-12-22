@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use laurus_color::{ImageDescription, Primaries, Transfer};
+use laurus_color::{Dichromacy, ImageDescription, Matrix, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_vk::{
     Canvas, Clip, Device, Flat, Format, Graph, Load, Over, Picture, Pipeline, Pixels, Raster,
@@ -78,11 +78,18 @@ pub struct Outlines<'a> {
     pub wide: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Helped {
+    pub sees_as: Dichromacy,
+    pub strength: f32,
+}
+
 #[derive(Clone, Copy)]
 pub struct Cover<'a> {
     pub world_in: Area,
     pub overlays: &'a [Overlay<'a>],
     pub outlines: Outlines<'a>,
+    pub helped: Option<Helped>,
 }
 
 #[derive(Clone, Copy)]
@@ -147,9 +154,17 @@ impl Sheets {
     }
 }
 
+impl Helped {
+    fn corrects(self, primaries: Primaries) -> Option<Matrix> {
+        self.sees_as
+            .is_helped_by(f64::from(self.strength), primaries)
+    }
+}
+
 impl Cover<'_> {
     pub(crate) fn changes_what_is_seen(&self, whole: Size) -> bool {
         self.world_in != Area::whole(whole)
+            || self.helped.is_some()
             || !self.outlines.of.is_empty()
             || self
                 .overlays
@@ -258,10 +273,8 @@ pub(crate) fn unsignalled(display: &Display) -> Display {
     }
 }
 
-fn across_matrix(from: Primaries, to: Primaries) -> Option<[[f32; 3]; 3]> {
-    let rows = from.adapted_to(to)?.rows;
-
-    Some([0, 1, 2].map(|column| rows.map(|row| row[column] as f32)))
+fn in_columns(matrix: Matrix) -> [[f32; 3]; 3] {
+    [0, 1, 2].map(|column| matrix.rows.map(|row| row[column] as f32))
 }
 
 impl Layer {
@@ -367,10 +380,18 @@ impl Layer {
         screen: Picture,
         (pixels, display): (&ImageDescription, Display),
     ) -> Result<Picture> {
+        let corrects = cover
+            .helped
+            .map(|helped| helped.corrects(pixels.primaries).ok_or(Error::NoDisplay))
+            .transpose()?;
         let pushed = LaidOver {
             display,
-            shown_from_bt709: across_matrix(Primaries::BT709, pixels.primaries)
+            shown_from_bt709: Primaries::BT709
+                .adapted_to(pixels.primaries)
+                .map(in_columns)
                 .ok_or(Error::NoDisplay)?,
+            corrects: in_columns(corrects.unwrap_or(Matrix::IDENTITY)),
+            is_corrected: corrects.is_some().into(),
             at: cover.world_in.at,
             size: [cover.world_in.size.width, cover.world_in.size.height],
         };

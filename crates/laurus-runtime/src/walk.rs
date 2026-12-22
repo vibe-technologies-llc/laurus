@@ -78,7 +78,7 @@ pub fn flying() -> Context {
         .with("turn", Reads::button([Button::Left, Button::Right]))
         .with("look", Reads::Push { times: 1.0 })
         .with(SWIVEL, swivels())
-        .with("pace", Reads::Wheel { times: 1.0 })
+        .with("pace", Reads::wheel(1.0))
         .with(
             "hurry",
             Reads::button([Source::from(Key::ShiftLeft), PadButton::LeftStick.into()]),

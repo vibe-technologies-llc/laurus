@@ -150,6 +150,43 @@ fn a_wide_button_is_left_toward_its_neighbour_in_its_row_and_not_toward_the_row_
 }
 
 #[test]
+fn a_button_far_off_in_its_row_is_gone_to_before_a_nearer_one_of_another_row() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let rows = world.spawn(Panel::default()).id();
+    let row = |world: &mut World, rank: i32, gap: f32| {
+        world
+            .spawn((
+                Panel {
+                    rank,
+                    holds: "across".to_owned(),
+                    gap,
+                    high: Some(40.0),
+                    ..Panel::default()
+                },
+                ChildOf(rows),
+            ))
+            .id()
+    };
+
+    let upper = row(&mut world, 1, 0.0);
+    let lower = row(&mut world, 2, 400.0);
+
+    for rank in 1..=3 {
+        button(&mut world, upper, rank);
+    }
+
+    let [one, other] = [1, 2].map(|rank| button(&mut world, lower, rank));
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.stands_on(Some(other));
+    interface.moves(&mut world, Way::Left);
+
+    assert_eq!(interface.over(), Some(one));
+}
+
+#[test]
 fn what_shines_is_drawn_brighter_than_white_and_covers_no_more() {
     let mut world = World::new();
     let mut interface = Interface::default();

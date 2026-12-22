@@ -69,7 +69,9 @@ pub use crate::{
     lasting::{Lost, MadeWhole},
     likeness::{Likeness, LikenessId},
     murk::{Form, Murk},
-    overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
+    overlay::{
+        Area, Corner, Cover, Helped, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing,
+    },
     painter::Painter,
     particles::{
         Aged, Begins, Emitter, Knot, MOST_EMITTERS, MOST_KNOTS, MOST_PARTICLES, Pages,

@@ -21,16 +21,16 @@ an entity and numbers that rise where something was struck, every look of them f
   game. Its `Menu` lays out its own world and sheet over the scene. The scene stops
   advancing and lets go of the pointer while the menu takes input. Navigation uses
   `among_buttons` with its original bindings so a player can always undo a change.
-  Escape backs out of capture before it closes the menu.
+  Escape backs out of capture, then of an action, before it closes the menu; F10 and Guide close it from anywhere.
 - Both menus read the same `Setting` declarations for labels, bounds, choices,
   defaults and storage. Graphics chooses a fixed tracing resolution, upscaler and
   says beneath it what runs now in full (`upscaling.md`), the model of DLSS,
   frame rate limit, whether the window fills the screen, whether pictures may tear and latency is kept low (`scene.md`),
-  how large words are
-  (below), the language a game speaks (*Words in every language*), and beside it whether subtitles are shown and how large (`video.md`). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
-  Controls lists actions and their directions from the running game, how strongly a pad shakes
+  and the language a game speaks (*Words in every language*). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
+  Controls lists actions and their directions from the running game (`accessibility.md`), how far a mouse and a stick turn, how strongly a pad shakes
   (`RUMBLE`) and whether crouching is held or pressed once (`CROUCH`), which until a person
-  chooses is as the one who is played has it.
+  chooses is as the one who is played has it. Accessibility holds how large words are (below), subtitles and their size
+  (`video.md`) and what `accessibility.md` says of colours, motion and words over the world.
   `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` exercises a hosted session.
 - **A page of the game's menu scrolls** where it holds more than it shows, as Graphics does. A row is as high as `HIGH`,
   and what is said and not chosen, as why a setting is unavailable or what upscales, breaks into more lines where it is

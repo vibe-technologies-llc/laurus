@@ -11,6 +11,7 @@ mod made;
 mod named;
 mod players;
 mod source;
+mod stays;
 mod written;
 
 pub use crate::{
@@ -19,6 +20,7 @@ pub use crate::{
     controls::{Context, Controls, Reads},
     error::{Error, Result},
     input::{Input, Now, Word, is_a_word},
+    listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},
     made::{Made, MadeOf, Making},
     named::{NamedPad, NamedPads},
     players::Player,

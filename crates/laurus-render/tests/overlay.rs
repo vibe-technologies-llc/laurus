@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use glam::{DVec3, Vec3};
-use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
+use laurus_color::{Dichromacy, ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Outlined, Outlines, Overlay, Piece,
+    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Helped, Outlined, Outlines, Overlay, Piece,
     Placings, Scene, SheetId, Sheets, Shot, Sky, Standing, Studio, Validation, View, World,
 };
 
@@ -148,6 +148,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             world_in: WORLD_IN,
             overlays,
             outlines: Outlines::default(),
+            helped: None,
         };
 
         studio
@@ -240,6 +241,166 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 
+fn light_of(shown: [f32; 3]) -> [f64; 3] {
+    shown.map(|signal| Transfer::Srgb.decoded(f64::from(signal)))
+}
+
+fn as_corrected(shown: [f32; 3], helped: Helped) -> [f32; 3] {
+    let corrects = helped
+        .sees_as
+        .is_helped_by(f64::from(helped.strength), Primaries::BT709)
+        .expect("a matrix");
+    let light = corrects * light_of(shown);
+
+    let brightest = light.into_iter().fold(0.0, f64::max);
+    let least = light.into_iter().fold(0.0, f64::min);
+
+    light.map(|part| {
+        let within = brightest * (part - least) / (brightest - least);
+
+        Transfer::Srgb.encoded(within * (1.0 / brightest).min(1.0)) as f32
+    })
+}
+
+#[test]
+fn colours_are_corrected_in_the_world_and_over_it_alike_and_nothing_is_touched_where_none_are() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = Gpu::without_a_window(c"laurus tests", Validation::Required).expect("a device");
+
+    let world = World::new(&gpu).expect("a world");
+    let mut sheets = Sheets::new(&gpu);
+    let mut studio = Studio::new(&gpu).expect("a studio");
+    let one = Size {
+        width: 1,
+        height: 1,
+    };
+
+    sheets.put(PLAIN, one, &[[255; 4]]).expect("a sheet");
+
+    let corners = [
+        square([0.0, 0.0], [16.0, 32.0], [0.8, 0.2, 0.1, 1.0]),
+        square([32.0, 0.0], [44.0, 32.0], [0.8, 0.2, 0.1, 1.0]),
+    ];
+    let indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+
+    let overlay = Overlay {
+        corners: corners.as_flattened(),
+        indices: &indices,
+        pieces: &[Piece {
+            first_index: 0,
+            indices: 12,
+            sheet: PLAIN,
+            within: Area::whole(WHOLE),
+            stands: None,
+        }],
+        sheets: &sheets,
+    };
+    let looking_up = Shot {
+        scene: Scene {
+            placings: &Placings::new(),
+            lamps: &[],
+            sky: Sky::default(),
+            fog: None,
+            ..Scene::default()
+        },
+        view: held(
+            DVec3::ZERO,
+            Vec3::new(0.8, 0.6, 0.0),
+            Vec3::Y,
+            Exposure::Held { stops: 13.0 },
+        ),
+        effort: Effort::REFERENCE,
+        size: WORLD_IN.size,
+        since_the_last: Duration::MAX,
+        reveals: None,
+    };
+
+    let mut shown = |helped: Option<Helped>| {
+        let cover = Cover {
+            world_in: WORLD_IN,
+            overlays: &[overlay],
+            outlines: Outlines::default(),
+            helped,
+        };
+
+        studio
+            .filmed_under(&world, [looking_up], &SRGB, Some((&cover, WHOLE)))
+            .expect("a picture")
+            .developed
+    };
+
+    let plain = shown(None);
+    let [outside, laid_over, of_the_world] =
+        [(8, 20), (36, 20), (50, 20)].map(|(x, y)| pixel(&plain, x, y));
+
+    assert!(near(outside, laid_over));
+    assert!(of_the_world[2] > of_the_world[0] + 0.05, "{of_the_world:?}");
+    assert_eq!(plain, shown(None));
+
+    for sees_as in Dichromacy::ALL {
+        let helped = Helped {
+            sees_as,
+            strength: 1.0,
+        };
+        let seen = shown(Some(helped));
+
+        assert_eq!(pixel(&seen, 8, 20), outside);
+
+        for (at, before) in [((36, 20), laid_over), ((50, 20), of_the_world)] {
+            let found = pixel(&seen, at.0, at.1);
+            let wanted = as_corrected(before, helped);
+
+            assert!(near(found, wanted), "{sees_as:?} {found:?} {wanted:?}");
+            assert!(!near(found, before), "{sees_as:?} {found:?} {before:?}");
+        }
+    }
+
+    assert_eq!(gpu.complaints().heard, 0);
+}
+
+#[test]
+fn what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_alone() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let lit = Lit::of(&[]);
+
+    let shot = Shot {
+        scene: Scene {
+            placings: &Placings::new(),
+            lamps: &[],
+            sky: Sky::default(),
+            fog: None,
+            ..Scene::default()
+        },
+        view: held(DVec3::ZERO, Vec3::Y, Vec3::NEG_Z, NO_STOPS),
+        effort: Effort::REFERENCE,
+        size: WHOLE,
+        since_the_last: Duration::MAX,
+        reveals: None,
+    };
+    let bare = Cover {
+        world_in: Area::whole(WHOLE),
+        overlays: &[],
+        outlines: Outlines::default(),
+        helped: None,
+    };
+
+    let drawn = |cover: Option<(&Cover<'_>, Size)>| {
+        Studio::new(&lit.gpu)
+            .expect("a studio")
+            .filmed_under(&lit.world, [shot], &SRGB, cover)
+            .expect("a picture")
+            .developed
+    };
+
+    assert_eq!(drawn(None), drawn(Some((&bare, WHOLE))));
+}
+
 #[test]
 fn a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_display_goes() {
     if gpu_is_skipped() {
@@ -291,6 +452,7 @@ fn a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_displ
             world_in: WORLD_IN,
             overlays: &[overlay],
             outlines: Outlines::default(),
+            helped: None,
         };
         let filmed = studio
             .filmed_under(&lit.world, [shot], pixels, Some((&cover, WHOLE)))
@@ -403,6 +565,7 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
             world_in: WORLD_IN,
             overlays: &[overlay],
             outlines: Outlines::default(),
+            helped: None,
         };
 
         let shown = lit
@@ -458,6 +621,7 @@ fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hi
                 of,
                 wide: 1.0,
             },
+            helped: None,
         };
 
         lit.studio

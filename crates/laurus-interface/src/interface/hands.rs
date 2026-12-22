@@ -176,14 +176,16 @@ impl Interface {
             let between =
                 (ahead - (button.rect.size[along] + from.rect.size[along]) / 2.0).max(0.0);
 
-            (ahead > 0.5)
-                .then_some(between + ASIDE_COUNTS * aside + OFF_THE_MIDDLE_COUNTS * off_the_middle)
+            let is_in_another_row = along == 0 && off_the_middle >= both_halves;
+            let how_far = between + ASIDE_COUNTS * aside + OFF_THE_MIDDLE_COUNTS * off_the_middle;
+
+            (ahead > 0.5).then_some((is_in_another_row, how_far))
         };
         let nearest = |is_one: &dyn Fn(&Reachable) -> bool| {
             self.all_reachable()
                 .filter(|button| button.of != from.of && is_one(button))
                 .filter_map(|button| Some((*button, how_far(button)?)))
-                .min_by(|(_, one), (_, other)| one.total_cmp(other))
+                .min_by(|(_, one), (_, other)| one.0.cmp(&other.0).then(one.1.total_cmp(&other.1)))
                 .map(|(button, _)| button)
         };
 
@@ -234,6 +236,10 @@ impl Interface {
         scrolls.at = to / scale.a_unit;
 
         true
+    }
+
+    pub fn stands_on(&mut self, button: Option<Entity>) {
+        self.over = button;
     }
 
     pub fn brings_what_is_over_into_sight(&self, world: &mut World) {

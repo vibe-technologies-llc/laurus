@@ -41,6 +41,7 @@ impl Made {
             action: self.action.clone(),
             side,
             sources: sources.to_vec(),
+            stays: false,
             conflicts: shared(sources, |source| self.conflicts.contains(&source)),
         };
 
@@ -83,7 +84,13 @@ impl Reads {
                 forward: held("forward", forward),
             },
 
-            Self::Push { .. } | Self::Wheel { .. } => self.clone(),
+            Self::Wheel { times, less, more } => Self::Wheel {
+                times: *times,
+                less: held("less", less),
+                more: held("more", more),
+            },
+
+            Self::Push { .. } => self.clone(),
         }
     }
 
@@ -299,7 +306,7 @@ mod tests {
         assert!(!made(&shown, "walk").is_said);
         assert!(lift.is_said && lift.is_its_own);
         assert_eq!(lift.bindings().len(), 2);
-        assert_eq!(made(&shown, "turns").reads, Reads::Wheel { times: 2.0 });
+        assert_eq!(made(&shown, "turns").reads, Reads::wheel(2.0));
 
         let walk = made(&shown, "walk")
             .reads

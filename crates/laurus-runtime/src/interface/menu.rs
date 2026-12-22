@@ -6,20 +6,28 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_input::{Binding, Controls, Source};
-use laurus_interface::{Button, Given, Interface, Panel, Scrolls, Slider, Speech, Words};
+use laurus_interface::{
+    Button, Given, Interface, Number, Panel, Scrolls, Slider, Speech, Way, Words,
+};
 use laurus_platform::{Event, Key, PadButton};
 use laurus_render::{Area, Overlay, View};
 
 use super::{Going, Hearing, INTERFACE, Pointing, Screen, among_buttons, goes};
 use crate::{
+    driving::DRIVING,
     error::Result,
     naming::{HOW_TO_GO_ON, Heard, Naming},
     pads::PadThere,
+    person::ON_FOOT,
+    screen::WINDOW as OF_THE_WINDOW,
     settings::{
-        Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, capitalized, opens,
+        CROUCH, Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, capitalized,
+        opens,
     },
     speech::engine::{EngineWords, said_by_the_name},
     stage::Stage,
+    verbs::SCRIPTED,
+    walk::FLYING,
 };
 
 pub(super) const INK: [f32; 3] = [0.87, 0.91, 0.98];
@@ -40,15 +48,29 @@ const HIGH: f32 = 76.0;
 const TYPE_OF_WHAT_IS_SAID: f32 = 23.0;
 const WIDE_OF_WHAT_CANNOT_BE_CHANGED: f32 = 385.0;
 const LONGEST_NAME_OF_A_PAD: usize = 36;
+const LONGEST_NAME_OF_AN_ACTION: usize = 26;
+const LONGEST_LIST_OF_KEYS: usize = 44;
+const LISTENS_FOR: Duration = Duration::from_secs(10);
+const CROUCHES: &str = "crouch";
 
 const TITLE: &str = "engine.menu.settings";
 const KEYS_THAT_CLOSE: EngineWords = EngineWords::by("engine.menu.keys-that-close");
 const RESTORE_DEFAULTS: EngineWords = EngineWords::by("engine.menu.restore-defaults");
 const DONE: EngineWords = EngineWords::by("engine.menu.done");
 const UNBOUND: EngineWords = EngineWords::by("engine.menu.unbound");
-const CLEAR: EngineWords = EngineWords::by("engine.menu.clear");
-const RESET: EngineWords = EngineWords::by("engine.menu.reset");
 const PRESS_ANYTHING: EngineWords = EngineWords::by("engine.menu.press-anything");
+const GIVES_UP_IN: EngineWords = EngineWords::by("engine.menu.gives-up-in");
+const REPLACE: EngineWords = EngineWords::by("engine.menu.replace");
+const REMOVE: EngineWords = EngineWords::by("engine.menu.remove");
+const ADD_ANOTHER: EngineWords = EngineWords::by("engine.menu.add-another");
+const PUT_BACK: EngineWords = EngineWords::by("engine.menu.put-back");
+const BACK: EngineWords = EngineWords::by("engine.menu.back");
+const HOW_IT_IS_HELD: EngineWords = EngineWords::by("engine.menu.how-it-is-held");
+const HOLD: EngineWords = EngineWords::by("engine.choice.crouch.hold");
+const PRESS_ONCE: EngineWords = EngineWords::by("engine.choice.crouch.press-once");
+const ALSO_DOES: EngineWords = EngineWords::by("engine.menu.also-does");
+const USE_IT_HERE_ONLY: EngineWords = EngineWords::by("engine.menu.use-it-here-only");
+const KEEP_BOTH: EngineWords = EngineWords::by("engine.menu.keep-both");
 const PADS_UNKNOWN: EngineWords = EngineWords::by("engine.menu.pads-unknown");
 const PADS_KNOWN: EngineWords = EngineWords::by("engine.menu.pads-known");
 const NAME_ITS_BUTTONS: EngineWords = EngineWords::by("engine.pads.name-its-buttons");
@@ -59,20 +81,46 @@ const HELP_NAMING: EngineWords = EngineWords::by("engine.help.naming");
 const HELP_GRAPHICS: EngineWords = EngineWords::by("engine.help.graphics");
 const HELP_AUDIO: EngineWords = EngineWords::by("engine.help.audio");
 const HELP_CONTROLS: EngineWords = EngineWords::by("engine.help.controls");
+const HELP_BINDING: EngineWords = EngineWords::by("engine.help.binding");
+const HELP_ACCESSIBILITY: EngineWords = EngineWords::by("engine.help.accessibility");
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Does {
     Show(Page),
     Alter(Setting),
-    Next(usize),
+    Open(usize),
     Listen(usize),
-    Add(usize),
     Remove(usize),
-    Restore(usize),
+    PressOnce,
+    PutBack,
+    UseItHereOnly,
+    KeepBoth,
+    Back,
     Name(usize),
     Forget(usize),
     Reset,
     Close,
+}
+
+#[derive(Clone, Default)]
+enum Shows {
+    #[default]
+    ThePage,
+    Sources(Binding),
+    Clash(Clash),
+}
+
+#[derive(Clone)]
+struct Clash {
+    binding: Binding,
+    source: Source,
+    sources: Vec<Source>,
+    others: Vec<Binding>,
+}
+
+struct Capture {
+    listening: Listening,
+    left: Duration,
 }
 
 #[derive(Default)]
@@ -88,10 +136,11 @@ pub(crate) struct Menu {
     layout: Layout,
     page: Page,
     bindings: Vec<Binding>,
-    slots: BTreeMap<usize, usize>,
+    shows: Shows,
+    scrolled_to: Scrolls,
     list: Entity,
-    hint: Entity,
-    listening: Option<Listening>,
+    counts_down: Entity,
+    capture: Option<Capture>,
     pads: Vec<PadThere>,
     naming: Option<Naming>,
     pointing: Pointing,
@@ -100,7 +149,30 @@ pub(crate) struct Menu {
     is_written_anew: bool,
 }
 
+impl Capture {
+    fn said_by(&self, speech: &Speech) -> String {
+        let seconds = Number {
+            is: self.left.as_secs_f64().ceil(),
+            decimals: Some(0),
+        };
+
+        GIVES_UP_IN.said_with(
+            speech,
+            &[("seconds".to_owned(), Given::Number(seconds))].into(),
+        )
+    }
+}
+
 impl Layout {
+    fn first_that(&self, is_one: impl Fn(&Does) -> bool) -> Option<Entity> {
+        self.does
+            .iter()
+            .filter(|(_, does)| is_one(does))
+            .filter_map(|(&entity, _)| Some((self.world.get::<Panel>(entity)?.rank, entity)))
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, entity)| entity)
+    }
+
     fn panel(&mut self, parent: Entity, mut panel: Panel) -> Entity {
         self.rank += 1;
         panel.rank = self.rank;
@@ -337,8 +409,51 @@ impl Layout {
         self.text(room, &HOW_TO_GO_ON.said_by(&self.speech), TYPE, BLUE, None);
     }
 
-    fn binding(&mut self, list: Entity, binding: &Binding, index: usize, slot: usize) {
-        let row = self.panel(
+    fn binding(&mut self, list: Entity, binding: &Binding, index: usize, clashes: bool) {
+        let row = self.raised_row(list);
+        let mut title = limited(&title_of(binding, &self.speech), LONGEST_NAME_OF_AN_ACTION);
+
+        if clashes {
+            title.insert_str(0, "!  ");
+        }
+
+        self.text(
+            row,
+            &title,
+            TYPE,
+            if clashes { WARNING } else { INK },
+            Some(355.0),
+        );
+
+        let mut said = if binding.sources.is_empty() {
+            UNBOUND.said_by(&self.speech)
+        } else {
+            binding
+                .sources
+                .iter()
+                .map(|source| source.label())
+                .collect::<Vec<_>>()
+                .join(",  ")
+        };
+
+        if binding.stays {
+            said = format!("{said}   ·   {}", PRESS_ONCE.said_by(&self.speech));
+        }
+
+        let button = self.button(
+            row,
+            &limited(&said, LONGEST_LIST_OF_KEYS),
+            None,
+            Does::Open(index),
+        );
+
+        if clashes {
+            self.highlight(button, RAISED, WARNING);
+        }
+    }
+
+    fn raised_row(&mut self, list: Entity) -> Entity {
+        self.panel(
             list,
             Panel {
                 holds: "across".into(),
@@ -350,58 +465,186 @@ impl Layout {
                 opacity: 1.0,
                 ..Panel::default()
             },
-        );
-        let conflict = !binding.conflicts.is_empty();
-        let mut title = limited(&title_of(binding, &self.speech), 20);
+        )
+    }
 
-        if conflict {
-            title.insert_str(0, "!  ");
+    fn heading(&mut self, list: Entity, says: &str, of: &str) {
+        let row = self.row(list, 58.0);
+
+        self.text(row, says, 34.0, INK, None);
+        self.text(row, of, 22.0, BLUE, Some(260.0));
+    }
+
+    fn said_in_full(&mut self, list: Entity, says: &str, colour: [f32; 3]) {
+        let line = self.panel(
+            list,
+            Panel {
+                share: Some(1.0),
+                within: 10.0,
+                ..Panel::default()
+            },
+        );
+
+        self.world.entity_mut(line).insert(Words {
+            wraps: true,
+            ..words(says, TYPE_OF_WHAT_IS_SAID, colour, "left")
+        });
+    }
+
+    fn sources_of(&mut self, list: Entity, binding: &Binding, all: &[Binding]) {
+        let speech = self.speech.clone();
+        let title = title_of(binding, &speech);
+
+        self.heading(list, &title, &title_of_a_context(binding.context, &speech));
+
+        if binding.sources.is_empty() {
+            self.said_in_full(list, &UNBOUND.said_by(&speech), SECONDARY);
         }
+
+        for (slot, source) in binding.sources.iter().enumerate() {
+            let row = self.raised_row(list);
+            let others = also_does(binding, *source, all, &speech);
+            let mut label = source.label();
+
+            if !others.is_empty() {
+                label = format!("!  {label}   ·   {}", others.join(",  "));
+            }
+
+            self.text(
+                row,
+                &limited(&label, LONGEST_LIST_OF_KEYS),
+                TYPE,
+                if others.is_empty() { INK } else { WARNING },
+                None,
+            );
+            self.button(
+                row,
+                &REPLACE.said_by(&speech),
+                Some(190.0),
+                Does::Listen(slot),
+            );
+            self.button(
+                row,
+                &REMOVE.said_by(&speech),
+                Some(190.0),
+                Does::Remove(slot),
+            );
+        }
+
+        let row = self.raised_row(list);
+        let adds = self.button(
+            row,
+            &ADD_ANOTHER.said_by(&speech),
+            None,
+            Does::Listen(binding.sources.len()),
+        );
+
+        self.highlight(adds, SELECTED, INK);
+    }
+
+    fn how_it_is_held(&mut self, list: Entity, binding: &Binding) {
+        let row = self.raised_row(list);
+        let said = if binding.stays { PRESS_ONCE } else { HOLD };
 
         self.text(
             row,
-            &title,
+            &HOW_IT_IS_HELD.said_by(&self.speech),
             TYPE,
-            if conflict { WARNING } else { INK },
-            Some(290.0),
+            INK,
+            Some(355.0),
         );
-
-        let source = binding.sources.get(slot);
-        let label = source.map_or_else(|| UNBOUND.said_by(&self.speech), |source| source.label());
-        let count = binding.sources.len();
-        let next = format!("{}/{}", if count == 0 { 0 } else { slot + 1 }, count);
-        let button = self.button(row, &label, None, Does::Listen(index));
-
-        if source.is_some_and(|s| binding.conflicts.contains(s)) {
-            self.highlight(button, RAISED, WARNING);
-        }
-
-        if count > 1 {
-            self.button(row, &next, Some(83.0), Does::Next(index));
-        } else {
-            self.text(row, "", TYPE, SECONDARY, Some(83.0));
-        }
-
-        self.button(row, "+", Some(58.0), Does::Add(index));
-
-        if count > 0 {
-            self.button(
-                row,
-                &CLEAR.said_by(&self.speech),
-                Some(100.0),
-                Does::Remove(index),
-            );
-        } else {
-            self.text(row, "", TYPE, SECONDARY, Some(100.0));
-        }
-
-        self.button(
-            row,
-            &RESET.said_by(&self.speech),
-            Some(110.0),
-            Does::Restore(index),
-        );
+        self.button(row, &said.said_by(&self.speech), None, Does::PressOnce);
     }
+
+    fn clash(&mut self, list: Entity, clash: &Clash) {
+        let speech = self.speech.clone();
+        let source = [("source".to_owned(), Given::Text(clash.source.label()))].into();
+
+        self.heading(
+            list,
+            &title_of(&clash.binding, &speech),
+            &title_of_a_context(clash.binding.context, &speech),
+        );
+        self.said_in_full(list, &ALSO_DOES.said_with(&speech, &source), INK);
+
+        for other in &clash.others {
+            let said = format!(
+                "{}   ·   {}",
+                title_of(other, &speech),
+                title_of_a_context(other.context, &speech)
+            );
+
+            self.said_in_full(list, &said, WARNING);
+        }
+
+        for (says, does) in [
+            (USE_IT_HERE_ONLY, Does::UseItHereOnly),
+            (KEEP_BOTH, Does::KeepBoth),
+        ] {
+            let row = self.raised_row(list);
+
+            self.button(row, &says.said_by(&speech), None, does);
+        }
+    }
+
+    fn listening(&mut self, list: Entity, capture: &Capture) -> Entity {
+        let speech = self.speech.clone();
+        let room = self.panel(
+            list,
+            Panel {
+                fills: true,
+                within: PAD,
+                gap: PAD,
+                colour: PANEL,
+                round: ROUND,
+                opacity: 1.0,
+                ..Panel::default()
+            },
+        );
+
+        self.text(
+            room,
+            &title_of(&capture.listening.binding, &speech),
+            TYPE,
+            SECONDARY,
+            None,
+        );
+
+        let asks = self.text(room, &PRESS_ANYTHING.said_by(&speech), 42.0, INK, None);
+
+        if let Some(mut asks) = self.world.get_mut::<Words>(asks) {
+            asks.wraps = true;
+        }
+
+        self.text(room, &capture.said_by(&speech), TYPE, BLUE, None)
+    }
+}
+
+fn also_does(binding: &Binding, source: Source, all: &[Binding], speech: &Speech) -> Vec<String> {
+    binding
+        .is_shared_with(source, all, are_heard_together)
+        .map(|other| title_of(other, speech))
+        .collect()
+}
+
+fn are_heard_together(one: &str, other: &str) -> bool {
+    let is_played_in = |context: &str| [FLYING, ON_FOOT, DRIVING].contains(&context);
+    let is_always_heard = |context: &str| [OF_THE_WINDOW, SCRIPTED].contains(&context);
+
+    is_always_heard(one) && (is_played_in(other) || is_always_heard(other))
+        || is_always_heard(other) && is_played_in(one)
+}
+
+fn may_be_pressed_once(binding: &Binding) -> bool {
+    [FLYING, ON_FOOT, DRIVING, SCRIPTED].contains(&binding.context)
+        && !binding
+            .sources
+            .iter()
+            .all(|source| matches!(source, Source::WheelUp | Source::WheelDown))
+}
+
+fn title_of_a_context(context: &str, speech: &Speech) -> String {
+    said_by_the_name(speech, "context", context).unwrap_or_else(|| context.to_uppercase())
 }
 
 fn title_of(binding: &Binding, speech: &Speech) -> String {
@@ -445,10 +688,11 @@ impl Menu {
             layout: Layout::default(),
             page: Page::Graphics,
             bindings: Vec::new(),
-            slots: BTreeMap::new(),
+            shows: Shows::default(),
+            scrolled_to: Scrolls::default(),
             list: Entity::PLACEHOLDER,
-            hint: Entity::PLACEHOLDER,
-            listening: None,
+            counts_down: Entity::PLACEHOLDER,
+            capture: None,
             pads: Vec::new(),
             naming: None,
             pointing: Pointing::default(),
@@ -537,16 +781,18 @@ impl Menu {
 
         let help = match self.page {
             _ if self.naming.is_some() => HELP_NAMING,
+            _ if !matches!(self.shows, Shows::ThePage) => HELP_BINDING,
             Page::Graphics => HELP_GRAPHICS,
             Page::Audio => HELP_AUDIO,
             Page::Controls => HELP_CONTROLS,
+            Page::Accessibility => HELP_ACCESSIBILITY,
         };
         let row = layout.row(root, 36.0);
 
-        self.hint = layout.text(row, &help.said_by(&speech), 23.0, SECONDARY, None);
+        let help = layout.text(row, &help.said_by(&speech), 23.0, SECONDARY, None);
 
-        if let Some(mut hint) = layout.world.get_mut::<Words>(self.hint) {
-            hint.wraps = true;
+        if let Some(mut help) = layout.world.get_mut::<Words>(help) {
+            help.wraps = true;
         }
 
         self.list = layout.panel(
@@ -561,11 +807,36 @@ impl Menu {
 
         if let Some(naming) = &self.naming {
             layout.naming(self.list, naming);
+        } else if let Some(capture) = &self.capture {
+            self.counts_down = layout.listening(self.list, capture);
         } else {
             self.lists(&mut layout, stage);
         }
 
-        if self.naming.is_none() {
+        if self.naming.is_some() || self.capture.is_some() {
+            self.layout = layout;
+
+            return;
+        }
+
+        if !matches!(self.shows, Shows::ThePage) {
+            let bottom = layout.row(root, 64.0);
+
+            if matches!(self.shows, Shows::Sources(_)) {
+                layout.button(
+                    bottom,
+                    &PUT_BACK.said_by(&speech),
+                    Some(268.0),
+                    Does::PutBack,
+                );
+            }
+
+            layout.text(bottom, "", TYPE, INK, None);
+
+            let back = layout.button(bottom, &BACK.said_by(&speech), Some(192.0), Does::Back);
+
+            layout.highlight(back, SELECTED, INK);
+        } else {
             let bottom = layout.row(root, 64.0);
 
             layout.button(
@@ -585,6 +856,30 @@ impl Menu {
     }
 
     fn lists(&mut self, layout: &mut Layout, stage: &Stage) {
+        self.bindings = stage.bindings();
+
+        match &self.shows {
+            Shows::ThePage => {}
+
+            Shows::Sources(binding) => {
+                layout.sources_of(self.list, binding, &self.bindings);
+
+                if (binding.context, binding.action.as_ref()) == (ON_FOOT, CROUCHES) {
+                    layout.setting(self.list, CROUCH, stage);
+                } else if may_be_pressed_once(binding) {
+                    layout.how_it_is_held(self.list, binding);
+                }
+
+                return;
+            }
+
+            Shows::Clash(clash) => {
+                layout.clash(self.list, clash);
+
+                return;
+            }
+        }
+
         if self.page == Page::Controls {
             self.pads = stage.pads();
 
@@ -654,32 +949,104 @@ impl Menu {
             return;
         }
 
-        self.bindings = stage.bindings();
-
         let mut context = "";
 
         for (index, binding) in self.bindings.iter().enumerate() {
             if binding.context != context {
                 context = binding.context;
 
-                let heading = said_by_the_name(&layout.speech, "context", context)
-                    .unwrap_or_else(|| context.to_uppercase());
+                let heading = title_of_a_context(context, &layout.speech);
                 let row = layout.row(self.list, 46.0);
 
                 layout.text(row, &heading, 22.0, BLUE, None);
             }
 
-            let slot = self.slots.entry(index).or_default();
+            let clashes = binding.sources.iter().any(|source| {
+                binding
+                    .is_shared_with(*source, &self.bindings, are_heard_together)
+                    .next()
+                    .is_some()
+            });
 
-            *slot = (*slot).min(binding.sources.len().saturating_sub(1));
-
-            layout.binding(self.list, binding, index, *slot);
+            layout.binding(self.list, binding, index, clashes);
         }
     }
 
     pub fn refresh(&mut self, stage: &Stage) {
-        if self.listening.is_none() {
+        if self.capture.is_none() {
+            self.follows_what_is_bound(stage);
             self.build(stage, true);
+        }
+    }
+
+    fn follows_what_is_bound(&mut self, stage: &Stage) {
+        let Shows::Sources(shown) = &self.shows else {
+            return;
+        };
+
+        let now = stage
+            .bindings()
+            .into_iter()
+            .find(|binding| binding.is_of_the_same(shown));
+
+        self.shows = now.map_or(Shows::ThePage, Shows::Sources);
+    }
+
+    fn shows_now(&mut self, stage: &Stage, shows: Shows) {
+        if matches!(self.shows, Shows::ThePage)
+            && let Some(scrolls) = self.layout.world.get::<Scrolls>(self.list)
+        {
+            self.scrolled_to = scrolls.clone();
+        }
+
+        let left = mem::replace(&mut self.shows, shows);
+
+        self.follows_what_is_bound(stage);
+        self.build(stage, false);
+
+        let of_the_row = match (&self.shows, left) {
+            (Shows::ThePage, Shows::Sources(binding) | Shows::Clash(Clash { binding, .. })) => self
+                .bindings
+                .iter()
+                .position(|one| one.is_of_the_same(&binding)),
+
+            _ => None,
+        };
+
+        if matches!(self.shows, Shows::ThePage) {
+            self.layout
+                .world
+                .entity_mut(self.list)
+                .insert(self.scrolled_to.clone());
+        }
+
+        let stands_on = self.layout.first_that(|does| match of_the_row {
+            Some(row) => matches!(does, Does::Open(index) if *index == row),
+            None => !matches!(does, Does::Show(_)),
+        });
+
+        self.stands_on(stands_on);
+    }
+
+    fn stands_on(&mut self, button: Option<Entity>) {
+        self.layout
+            .world
+            .resource_mut::<Interface>()
+            .stands_on(button);
+        self.is_written_anew = true;
+        self.controls.let_go();
+        self.going = Going::default();
+    }
+
+    fn keeps_standing_on_a_button(&mut self) {
+        let over = self.layout.world.resource::<Interface>().over();
+
+        if over.is_none_or(|over| !self.layout.does.contains_key(&over)) {
+            let first = self
+                .layout
+                .first_that(|does| !matches!(does, Does::Show(_)));
+
+            self.stands_on(first);
         }
     }
 
@@ -711,24 +1078,136 @@ impl Menu {
         self.screen.shows(&mut self.layout.world, area, view)
     }
 
-    fn listen(&mut self, index: usize, slot: usize) {
-        self.slots.insert(index, slot);
+    fn listens(&mut self, stage: &Stage, slot: usize) {
+        let Shows::Sources(binding) = &self.shows else {
+            return;
+        };
 
-        let binding = self.bindings[index].clone();
-
-        if let Some(mut hint) = self.layout.world.get_mut::<Words>(self.hint) {
-            let action = limited(&title_of(&binding, &self.layout.speech), 24);
-
-            hint.says = PRESS_ANYTHING.said_with(
-                &self.layout.speech,
-                &[("action".to_owned(), Given::Text(action))].into(),
-            );
-            hint.colour = BLUE;
-        }
-
-        self.listening = Some(Listening { binding, slot });
+        self.capture = Some(Capture {
+            listening: Listening {
+                binding: binding.clone(),
+                slot,
+            },
+            left: LISTENS_FOR,
+        });
         self.controls.let_go();
         self.going = Going::default();
+        self.build(stage, false);
+    }
+
+    fn hears_what_is_bound(&mut self, stage: &mut Stage, events: &[Event], passed: Duration) {
+        let Some(capture) = &mut self.capture else {
+            return;
+        };
+
+        let heard = capture.listening.heard(events);
+
+        capture.left = capture.left.saturating_sub(passed);
+
+        if heard.is_none() && !capture.left.is_zero() {
+            let left = capture.said_by(&self.layout.speech);
+
+            if let Some(mut words) = self.layout.world.get_mut::<Words>(self.counts_down)
+                && words.says != left
+            {
+                words.says = left;
+            }
+
+            return;
+        }
+
+        self.capture = None;
+
+        let Some(Some(Change::Bind(binding, Some(sources)))) = heard else {
+            self.shows_now(stage, self.shows.clone());
+
+            return;
+        };
+
+        let clash = sources
+            .iter()
+            .copied()
+            .find(|source| !binding.sources.contains(source))
+            .map(|source| {
+                let others = binding
+                    .is_shared_with(source, &self.bindings, are_heard_together)
+                    .cloned()
+                    .collect();
+
+                Clash {
+                    binding: binding.clone(),
+                    source,
+                    sources: sources.clone(),
+                    others,
+                }
+            })
+            .filter(|clash| !clash.others.is_empty());
+
+        if let Some(clash) = clash {
+            self.shows_now(stage, Shows::Clash(clash));
+        } else {
+            stage.adjust(Change::Bind(binding.clone(), Some(sources)));
+            self.shows_now(stage, Shows::Sources(binding));
+        }
+    }
+
+    fn settles(&mut self, stage: &mut Stage, is_used_here_only: bool) {
+        let Shows::Clash(clash) = self.shows.clone() else {
+            return;
+        };
+
+        for other in clash.others.iter().filter(|_| is_used_here_only) {
+            let left = other
+                .sources
+                .iter()
+                .copied()
+                .filter(|source| *source != clash.source)
+                .collect();
+
+            stage.adjust(Change::Bind(other.clone(), Some(left)));
+        }
+
+        stage.adjust(Change::Bind(clash.binding.clone(), Some(clash.sources)));
+        self.shows_now(stage, Shows::Sources(clash.binding));
+    }
+
+    fn goes_back(&mut self, stage: &Stage) {
+        let to = match &self.shows {
+            Shows::Clash(clash) => Shows::Sources(clash.binding.clone()),
+            Shows::Sources(_) | Shows::ThePage => Shows::ThePage,
+        };
+
+        self.shows_now(stage, to);
+    }
+
+    fn does_to_the_shown(&mut self, stage: &mut Stage, does: Does) {
+        let Shows::Sources(binding) = self.shows.clone() else {
+            return;
+        };
+
+        let change = match does {
+            Does::Remove(slot) => {
+                let mut sources = binding.sources.clone();
+
+                if slot < sources.len() {
+                    sources.remove(slot);
+                }
+
+                Change::Bind(binding, Some(sources))
+            }
+
+            Does::PressOnce => {
+                let stays = !binding.stays;
+
+                Change::PressOnce(binding, stays)
+            }
+
+            _ => Change::Bind(binding, None),
+        };
+
+        stage.adjust(change);
+        self.refresh(stage);
+        self.keeps_standing_on_a_button();
     }
 
     fn alter(&mut self, stage: &mut Stage, setting: Setting, entity: Entity) {
@@ -770,6 +1249,26 @@ impl Menu {
         }
     }
 
+    fn goes_from_a_tab_into_the_page(&mut self, ways: &mut Vec<Way>) {
+        let over = self.layout.world.resource::<Interface>().over();
+        let is_a_tab = over
+            .and_then(|over| self.layout.does.get(&over))
+            .is_some_and(|does| matches!(does, Does::Show(_)));
+
+        if is_a_tab && ways.first() == Some(&Way::Down) {
+            let first = self
+                .layout
+                .first_that(|does| !matches!(does, Does::Show(_)));
+
+            ways.remove(0);
+            self.layout
+                .world
+                .resource_mut::<Interface>()
+                .stands_on(first);
+            self.is_written_anew = true;
+        }
+    }
+
     pub fn hear(
         &mut self,
         stage: &mut Stage,
@@ -786,24 +1285,25 @@ impl Menu {
             return true;
         }
 
-        if let Some(listening) = &self.listening {
-            if let Some(change) = listening.heard(events) {
-                if let Some(change) = change {
-                    stage.adjust(change);
-                }
-
-                self.listening = None;
-                self.build(stage, true);
-            }
+        if self.capture.is_some() {
+            self.hears_what_is_bound(stage, events, passed);
 
             return true;
         }
 
         for event in events {
-            if Source::struck(event).is_some_and(|s| {
-                opens(s) || matches!(s, Source::Key(Key::Escape) | Source::Pad(PadButton::East))
-            }) {
-                return false;
+            match Source::struck(event) {
+                Some(source) if opens(source) => return false,
+
+                Some(Source::Key(Key::Escape) | Source::Pad(PadButton::East)) => {
+                    if matches!(self.shows, Shows::ThePage) {
+                        return false;
+                    }
+
+                    self.goes_back(stage);
+                }
+
+                _ => {}
             }
 
             self.controls.hear(event);
@@ -811,6 +1311,9 @@ impl Menu {
 
         let asked = self.controls.since_the_last_frame();
         let is_written_anew = mem::take(&mut self.is_written_anew);
+        let mut ways = goes(&mut self.going, &asked, passed);
+
+        self.goes_from_a_tab_into_the_page(&mut ways);
 
         let chosen =
             self.layout
@@ -830,7 +1333,7 @@ impl Menu {
                     };
 
                     hearing.the_pointer(&asked, &self.pointing);
-                    hearing.the_keys(&asked, goes(&mut self.going, &asked, passed));
+                    hearing.the_keys(&asked, ways);
                     hearing.the_wheel(&asked, &self.pointing, &|_| None);
 
                     hearing.chosen
@@ -842,37 +1345,25 @@ impl Menu {
             match does {
                 Does::Show(page) => {
                     self.page = page;
+                    self.shows = Shows::ThePage;
                     self.build(stage, false);
                 }
 
                 Does::Alter(setting) => self.alter(stage, setting, entity),
 
-                Does::Next(index) => {
-                    let count = self.bindings[index].sources.len().max(1);
-                    let slot = self.slots.entry(index).or_default();
-
-                    *slot = (*slot + 1) % count;
-                    self.build(stage, true);
+                Does::Open(index) => {
+                    self.shows_now(stage, Shows::Sources(self.bindings[index].clone()));
                 }
 
-                Does::Listen(index) => self.listen(index, self.slots[&index]),
-                Does::Add(index) => self.listen(index, self.bindings[index].sources.len()),
+                Does::Listen(slot) => self.listens(stage, slot),
 
-                Does::Remove(index) => {
-                    let binding = &self.bindings[index];
-                    let mut sources = binding.sources.clone();
-
-                    if !sources.is_empty() {
-                        sources.remove(self.slots[&index]);
-                        stage.adjust(Change::Bind(binding.clone(), Some(sources)));
-                        self.build(stage, true);
-                    }
+                Does::Remove(_) | Does::PressOnce | Does::PutBack => {
+                    self.does_to_the_shown(stage, does);
                 }
 
-                Does::Restore(index) => {
-                    stage.adjust(Change::Bind(self.bindings[index].clone(), None));
-                    self.build(stage, true);
-                }
+                Does::UseItHereOnly => self.settles(stage, true),
+                Does::KeepBoth => self.settles(stage, false),
+                Does::Back => self.goes_back(stage),
 
                 Does::Name(index) => {
                     self.naming = Some(Naming::of(self.pads[index].pad.clone()));
@@ -899,478 +1390,4 @@ impl Menu {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{env, fs, path::PathBuf, process, time::Duration};
-
-    use laurus_interface::{Interface, Rect};
-    use laurus_platform::{
-        Event, Key, PadButton, PadId, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
-    };
-    use laurus_render::{
-        Area, Brand, Gpu, MadeWhole, Mode, Model, Preset, Runs, Validation, Vendor,
-    };
-
-    use super::{Does, Menu};
-    use crate::{
-        capture::without_a_window,
-        game::Game,
-        interface::Words,
-        settings::{Change, LANGUAGE, Page, Setting, WORDS},
-        stage::{Folders, Stage},
-        upscaling::MAY_RUN_ANOTHER_MODEL,
-    };
-
-    const SIZE: Size = Size {
-        width: 1920,
-        height: 1080,
-    };
-    const A_SCENE: &str = "laurus = \"scene\"\nversion = 1\n[sky]\n";
-    const MODEL: PadModel = PadModel {
-        vendor: 0x0810,
-        product: 0xe501,
-        version: 0x0110,
-    };
-
-    struct Scratch(PathBuf);
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
-        }
-    }
-
-    struct Seen {
-        menu: Menu,
-        stage: Stage,
-    }
-
-    impl Seen {
-        fn hears(&mut self, events: &[Event]) -> bool {
-            self.menu.hear(
-                &mut self.stage,
-                events,
-                Area::whole(SIZE),
-                Duration::from_millis(16),
-            )
-        }
-
-        fn taps(&mut self, keys: &[Key]) {
-            for &key in keys {
-                for press in [Press::Pressed, Press::Released] {
-                    assert!(self.hears(&[Event::Key { key, press }]), "{key}");
-                }
-            }
-        }
-
-        fn strikes(&mut self, wire: Wire) {
-            for press in [Press::Pressed, Press::Released] {
-                self.hears(&[Event::PadWired {
-                    pad: PadId(1),
-                    model: MODEL,
-                    wire,
-                    press,
-                }]);
-            }
-        }
-    }
-
-    fn folder_of(named: &str) -> PathBuf {
-        env::temp_dir().join(format!("laurus-{named}-{}", process::id()))
-    }
-
-    fn opened(named: &str) -> Option<(Scratch, Gpu, Seen)> {
-        opened_with(named, false)
-    }
-
-    fn opened_with(named: &str, is_known: bool) -> Option<(Scratch, Gpu, Seen)> {
-        if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
-            return None;
-        }
-
-        let scratch = Scratch(folder_of(named));
-        let folder = |name: &str| scratch.0.join(name);
-        let folders = Folders {
-            sources: folder("sources"),
-            library: folder("library"),
-            settings: folder("settings"),
-            saves: folder("saves"),
-            upscalers: folder("data"),
-            packs: folder("packs"),
-        };
-
-        fs::create_dir_all(&scratch.0).expect("a folder");
-        fs::write(folder("scene.toml"), A_SCENE).expect("a scene");
-
-        let gpu = without_a_window(Validation::Required).expect("a device");
-        let mut stage = Stage::open(&gpu, &folder("scene.toml"), &folders, Game::default())
-            .expect("a staged scene");
-
-        assert!(stage.pads_are_there(&[WiredPad {
-            model: MODEL,
-            name: "USB Gamepad".to_owned(),
-            is_known,
-        }]));
-        assert!(stage.take_what_pads_were_named().is_some());
-
-        let menu = Menu::new(stage.screen_for_settings(&gpu), &stage);
-
-        Some((scratch, gpu, Seen { menu, stage }))
-    }
-
-    #[test]
-    fn a_pad_that_is_not_known_is_named_from_the_controls_page() {
-        let Some((scratch, _gpu, mut seen)) = opened("menu") else {
-            return;
-        };
-
-        seen.taps(&[Key::ArrowDown, Key::ArrowRight, Key::ArrowRight, Key::Enter]);
-
-        assert_eq!(seen.menu.page, Page::Controls);
-
-        seen.taps(&[Key::ArrowDown, Key::Enter]);
-
-        assert!(seen.menu.naming.is_some());
-
-        seen.strikes(Wire::Button { number: 290 });
-        seen.strikes(Wire::Button { number: 289 });
-
-        while seen
-            .menu
-            .naming
-            .as_ref()
-            .is_some_and(|naming| naming.asks().to_string() != "Press up on the cross")
-        {
-            seen.taps(&[Key::Space]);
-        }
-
-        seen.strikes(Wire::Axis {
-            number: 1,
-            toward: Toward::Less,
-        });
-
-        while seen.menu.naming.is_some() {
-            seen.taps(&[Key::Space]);
-        }
-
-        let wirings = seen
-            .stage
-            .take_what_pads_were_named()
-            .expect("what it was named");
-        let written = fs::read_to_string(scratch.0.join("settings/pads.toml")).expect("a file");
-
-        assert_eq!(
-            wirings[&MODEL],
-            [
-                (
-                    PadPart::Button(PadButton::South),
-                    Wire::Button { number: 290 }
-                ),
-                (
-                    PadPart::Button(PadButton::East),
-                    Wire::Button { number: 289 }
-                ),
-                (
-                    PadPart::Button(PadButton::Up),
-                    Wire::Axis {
-                        number: 1,
-                        toward: Toward::Less
-                    }
-                ),
-            ]
-            .into()
-        );
-        assert!(written.contains("USB Gamepad"), "{written}");
-        assert!(seen.stage.pads()[0].is_named);
-    }
-
-    #[test]
-    fn a_pad_that_is_known_is_named_again_and_forgotten_from_the_controls_page() {
-        let Some((scratch, _gpu, mut seen)) = opened_with("known", true) else {
-            return;
-        };
-
-        seen.taps(&[Key::ArrowDown, Key::ArrowRight, Key::ArrowRight, Key::Enter]);
-        seen.taps(&[Key::ArrowDown, Key::Enter]);
-
-        assert!(seen.menu.naming.is_some());
-
-        seen.strikes(Wire::Button { number: 290 });
-
-        while seen.menu.naming.is_some() {
-            seen.taps(&[Key::Space]);
-        }
-
-        let wirings = seen
-            .stage
-            .take_what_pads_were_named()
-            .expect("what it was named");
-        let written = fs::read_to_string(scratch.0.join("settings/pads.toml")).expect("a file");
-
-        assert_eq!(
-            wirings[&MODEL],
-            [(
-                PadPart::Button(PadButton::South),
-                Wire::Button { number: 290 }
-            )]
-            .into()
-        );
-        assert!(written.contains("USB Gamepad"), "{written}");
-        assert!(seen.stage.pads()[0].is_named);
-        assert!(seen.stage.pads()[0].pad.is_known);
-
-        seen.taps(&[Key::ArrowRight, Key::Enter]);
-
-        assert_eq!(seen.stage.take_what_pads_were_named(), Some([].into()));
-        assert!(!seen.stage.pads()[0].is_named);
-        assert!(
-            !fs::read_to_string(scratch.0.join("settings/pads.toml"))
-                .expect("a file")
-                .contains("USB Gamepad")
-        );
-    }
-
-    #[test]
-    fn the_graphics_page_says_what_upscales_in_full_and_anew_as_it_changes() {
-        let Some((_scratch, _gpu, mut seen)) = opened("upscales") else {
-            return;
-        };
-        let dlss = |mode, asked_for| {
-            MadeWhole::By(Runs::Dlss {
-                mode,
-                asked_for,
-                version: Some("310.9.16"),
-            })
-        };
-        let table = [
-            (MadeWhole::NothingYet, "Now running: Nothing drawn yet"),
-            (MadeWhole::ByLaurus, "Now running: Laurus"),
-            (
-                dlss(Mode::Dlaa, Model::K),
-                "Now running: DLAA · asked for model K (transformer) · 310.9.16",
-            ),
-            (
-                dlss(Mode::Quality, Model::M),
-                "Now running: DLSS Quality · asked for model M (second-generation transformer) · 310.9.16",
-            ),
-            (
-                MadeWhole::By(Runs::Fsr {
-                    version: "4.1.2".into(),
-                }),
-                "Now running: FSR · 4.1.2",
-            ),
-            (
-                MadeWhole::By(Runs::Xess {
-                    preset: Preset::NativeAntiAliasing,
-                    version: "2.0.2".into(),
-                }),
-                "Now running: XeSS Native AA · 2.0.2",
-            ),
-        ];
-
-        for (made_whole, wanted) in table {
-            let may_be_another = matches!(made_whole, MadeWhole::By(Runs::Dlss { .. }));
-
-            seen.stage.upscaling.made_whole = made_whole;
-            seen.menu.refresh(&seen.stage);
-
-            let words = seen.words();
-
-            assert!(words.iter().any(|said| said == wanted), "{words:?}");
-            assert_eq!(
-                words
-                    .iter()
-                    .any(|said| *said == MAY_RUN_ANOTHER_MODEL.to_string()),
-                may_be_another
-            );
-        }
-    }
-
-    #[test]
-    fn the_menu_says_why_no_model_of_dlss_can_be_chosen() {
-        let Some((_scratch, gpu, seen)) = opened("model") else {
-            return;
-        };
-        let words = seen.words();
-
-        assert!(
-            words
-                .iter()
-                .any(|said| said == "DLSS model    ·    By the mode"),
-            "{words:?}"
-        );
-
-        if gpu.vendor() != Vendor::Nvidia {
-            assert!(!gpu.takes(Brand::Dlss));
-            assert!(
-                words
-                    .iter()
-                    .any(|said| said == "DLSS needs an NVIDIA RTX card and driver"),
-                "{words:?}"
-            );
-        }
-    }
-
-    impl Seen {
-        fn words(&self) -> Vec<String> {
-            self.menu
-                .layout
-                .world
-                .iter_entities()
-                .filter_map(|entity| Some(entity.get::<Words>()?.says.clone()))
-                .collect()
-        }
-
-        fn goes_down_to(&mut self, wanted: Setting) {
-            self.taps(&[Key::ArrowUp; 20]);
-
-            for _ in 0..20 {
-                self.taps(&[Key::ArrowDown]);
-
-                if matches!(self.over(), Some(Does::Alter(setting)) if setting == wanted) {
-                    return;
-                }
-            }
-
-            panic!("{} is not gone to", wanted.label);
-        }
-
-        fn interface(&self) -> &Interface {
-            self.menu.layout.world.resource()
-        }
-
-        fn over(&self) -> Option<Does> {
-            let over = self.interface().over()?;
-
-            self.menu.layout.does.get(&over).copied()
-        }
-
-        fn rects_of_its_buttons(&self) -> Vec<Rect> {
-            self.menu
-                .layout
-                .does
-                .keys()
-                .filter_map(|button| self.interface().is_laid_in(*button))
-                .filter(|rect| rect.size[1] > 0.0)
-                .collect()
-        }
-    }
-
-    #[test]
-    fn the_menu_speaks_the_language_as_it_is_chosen_and_offers_only_those_the_game_has() {
-        const ENGLISH: f32 = 1.0;
-
-        let written_into = Scratch(folder_of("speaks"));
-
-        let table = |file: &str, says: &str| {
-            let folder = written_into.0.join("words");
-
-            fs::create_dir_all(&folder).expect("a folder");
-            fs::write(
-                folder.join(file),
-                format!("laurus = \"words\"\nversion = 1\n{says}"),
-            )
-            .expect("a table");
-        };
-
-        table("en.toml", "play = \"Play\"\n");
-        table(
-            "ar.toml",
-            "play = \"العب\"\nengine.menu.settings = \"الإعدادات\"\nengine.setting.language = \"اللغة\"\n",
-        );
-
-        let Some((_scratch, _gpu, mut seen)) = opened("speaks") else {
-            return;
-        };
-        let done_stands_at = |seen: &Seen| {
-            let (done, _) = seen
-                .menu
-                .layout
-                .does
-                .iter()
-                .find(|(_, does)| matches!(does, Does::Close))
-                .expect("a button that closes");
-
-            seen.interface()
-                .is_laid_in(*done)
-                .expect("it is laid out")
-                .at[0]
-        };
-        let middle = SIZE.width as f32 / 2.0;
-
-        seen.stage.adjust(Change::Set(LANGUAGE, ENGLISH));
-        seen.menu.build(&seen.stage, false);
-        seen.goes_down_to(LANGUAGE);
-
-        assert!(seen.words().contains(&"Settings".to_owned()));
-        assert!(done_stands_at(&seen) > middle);
-
-        seen.taps(&[Key::Enter]);
-        seen.hears(&[]);
-
-        let words = seen.words();
-
-        assert_eq!(seen.stage.speech_as_asked().language(), "ar");
-        assert!(words.contains(&"الإعدادات".to_owned()), "{words:?}");
-        assert!(words.contains(&"Restore defaults".to_owned()));
-        assert!(done_stands_at(&seen) < middle);
-        assert!(matches!(seen.over(), Some(Does::Alter(LANGUAGE))));
-
-        seen.taps(&[Key::Enter]);
-
-        assert_eq!(seen.stage.setting(LANGUAGE), LANGUAGE.default);
-    }
-
-    #[test]
-    fn the_menu_itself_is_written_larger_as_it_is_chosen_and_stays_on_the_screen() {
-        let Some((_scratch, _gpu, mut seen)) = opened("larger") else {
-            return;
-        };
-
-        seen.goes_down_to(WORDS);
-
-        let of_the_row = seen.interface().over().expect("a button");
-        let high = |seen: &Seen| {
-            seen.interface()
-                .is_laid_in(of_the_row)
-                .expect("it is laid out")
-                .size[1]
-        };
-
-        let before = high(&seen);
-
-        seen.taps(&[Key::Enter; 4]);
-
-        assert_eq!(seen.stage.setting(WORDS), 4.0);
-        assert_eq!(seen.interface().over(), Some(of_the_row));
-
-        seen.hears(&[]);
-
-        assert!(high(&seen) > before, "{} {before}", high(&seen));
-
-        for page in Page::ALL {
-            seen.menu.page = page;
-            seen.menu.build(&seen.stage, false);
-            seen.hears(&[]);
-
-            let rects = seen.rects_of_its_buttons();
-
-            assert!(rects.len() > 4);
-            assert!(
-                rects.iter().all(|rect| {
-                    rect.at[0] >= 0.0
-                        && rect.at[1] >= 0.0
-                        && rect.at[0] + rect.size[0] <= SIZE.width as f32
-                        && rect.at[1] + rect.size[1] <= SIZE.height as f32
-                }),
-                "{page:?} {rects:?}"
-            );
-        }
-
-        seen.menu.page = Page::Graphics;
-        seen.menu.build(&seen.stage, false);
-        seen.goes_down_to(WORDS);
-        seen.taps(&[Key::Enter]);
-
-        assert_eq!(seen.stage.setting(WORDS), 0.0);
-    }
-}
+mod tests;

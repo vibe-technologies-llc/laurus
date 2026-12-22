@@ -76,6 +76,7 @@ fn played_from(library: &Library, effort: Effort, peeks_at: Option<Spot>, shows:
         world_in: Area::whole(SIZE),
         overlays: &[],
         outlines: Outlines::default(),
+        helped: None,
     };
 
     lit.studio = Studio::new(&gpu).expect("a studio");

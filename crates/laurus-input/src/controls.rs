@@ -7,11 +7,12 @@ use laurus_platform::{Event, MOST_PADS, PadId, PadState, Press};
 
 use crate::{
     afar::{Far, FromAfar, Since},
-    ears::{Ears, Heard, is_a_key},
+    ears::{Ears, Heard, PressedOnce, is_a_key},
     input::{Apart, Input, Now, Word},
     listening::Listening,
     players::{Player, Players, Taken},
     source::Source,
+    stays::Stays,
     written::Wishes,
 };
 
@@ -33,6 +34,8 @@ pub enum Reads {
     },
     Wheel {
         times: f32,
+        less: Vec<Source>,
+        more: Vec<Source>,
     },
 }
 
@@ -53,6 +56,7 @@ pub struct Controls {
     pub(crate) contexts: BTreeMap<&'static str, Context>,
     pub(crate) defaults: BTreeMap<&'static str, Context>,
     pub(crate) pointer: Option<[f32; 2]>,
+    leaning: BTreeMap<&'static str, [f32; 2]>,
     entered: Vec<&'static str>,
     everyone: Ears,
     apart: BTreeMap<Player, Ears>,
@@ -62,6 +66,7 @@ pub struct Controls {
     keys_are_typed_with: bool,
     pub(crate) listening: Listening,
     pub(crate) wishes: Wishes,
+    pub(crate) stays: Stays,
 }
 
 struct Audible<'a> {
@@ -70,8 +75,9 @@ struct Audible<'a> {
     context: &'static str,
     taken: &'a BTreeSet<Source>,
     push_is_taken: bool,
-    wheel_is_taken: bool,
     keys_are_typed_with: bool,
+    stays: &'a Stays,
+    leaning: &'a BTreeMap<&'static str, [f32; 2]>,
 }
 
 impl Reads {
@@ -103,10 +109,21 @@ impl Reads {
         }
     }
 
+    pub fn wheel(times: f32) -> Self {
+        Self::Wheel {
+            times,
+            less: vec![Source::WheelDown],
+            more: vec![Source::WheelUp],
+        }
+    }
+
     pub(crate) fn sides(&self) -> Vec<(&'static str, &Vec<Source>)> {
         match self {
             Self::Button(sources) => vec![("", sources)],
-            Self::Between { less, more } => vec![("less", less), ("more", more)],
+
+            Self::Between { less, more } | Self::Wheel { less, more, .. } => {
+                vec![("less", less), ("more", more)]
+            }
 
             Self::Way {
                 left,
@@ -120,7 +137,7 @@ impl Reads {
                 ("forward", forward),
             ],
 
-            Self::Push { .. } | Self::Wheel { .. } => Vec::new(),
+            Self::Push { .. } => Vec::new(),
         }
     }
 
@@ -176,24 +193,59 @@ impl Audible<'_> {
             .any(|source| self.heard.struck.contains(source) && self.is_heard(*source))
     }
 
-    fn of_two(&self, less: &[Source], more: &[Source]) -> f32 {
-        let given = |source: &Source| {
-            if !self.is_heard(*source) {
-                0.0
-            } else if source.gives_by_how_much() {
-                self.ears.leans.get(source).copied().unwrap_or_default()
-            } else {
-                f32::from(u8::from(
-                    self.ears.held.contains(source) || self.heard.struck.contains(source),
-                ))
-            }
-        };
-        let side = |sources: &[Source]| sources.iter().map(given).fold(0.0, f32::max);
-
-        side(more) - side(less)
+    fn given_by(&self, source: Source) -> f32 {
+        if !self.is_heard(source) {
+            0.0
+        } else if source.gives_by_how_much() {
+            self.ears.leans.get(&source).copied().unwrap_or_default()
+        } else {
+            f32::from(u8::from(
+                self.ears.held.contains(&source) || self.heard.struck.contains(&source),
+            ))
+        }
     }
 
-    fn now(&self, reads: &Reads, was: Now) -> Now {
+    fn notches_by(&self, source: Source) -> f32 {
+        if !self.is_heard(source) {
+            return 0.0;
+        }
+
+        match source {
+            Source::WheelUp => self.heard.notches.max(0.0),
+            Source::WheelDown => (-self.heard.notches).max(0.0),
+            source => f32::from(u8::from(self.heard.struck.contains(&source))),
+        }
+    }
+
+    fn of_a_side(
+        &self,
+        (action, side): (&Word, &'static str),
+        sources: &[Source],
+        pressed_once: &PressedOnce,
+    ) -> f32 {
+        if self.stays.asks_it_of(self.context, action, side) {
+            let is_there = sources.iter().any(|source| self.is_heard(*source));
+
+            f32::from(u8::from(
+                is_there && pressed_once.stands(self.context, action, side),
+            ))
+        } else {
+            sources
+                .iter()
+                .map(|source| self.given_by(*source))
+                .fold(0.0, f32::max)
+        }
+    }
+
+    fn turned_over(&self, action: &Word, reads: &Reads, pressed_once: &mut PressedOnce) {
+        for (side, sources) in reads.sides() {
+            if self.stays.asks_it_of(self.context, action, side) && self.was_struck(sources) {
+                pressed_once.turns_over(self.context, action, side);
+            }
+        }
+    }
+
+    fn now(&self, action: &Word, reads: &Reads, was: Now, pressed_once: &PressedOnce) -> Now {
         let moved = |by: [f32; 2]| {
             let held = by != [0.0; 2];
 
@@ -204,13 +256,26 @@ impl Audible<'_> {
                 by,
             }
         };
+        let of_two = |less: (&'static str, &[Source]), more: (&'static str, &[Source])| {
+            self.of_a_side((action, more.0), more.1, pressed_once)
+                - self.of_a_side((action, less.0), less.1, pressed_once)
+        };
 
         match reads {
             Reads::Button(sources) => {
-                let held = self.is_held(sources);
+                let stays = self.stays.asks_it_of(self.context, action, "");
                 let struck = self.was_struck(sources);
+                let held = if stays {
+                    self.of_a_side((action, ""), sources, pressed_once) > 0.0
+                } else {
+                    self.is_held(sources)
+                };
 
-                let began = !was.held && (held || struck);
+                let began = if stays {
+                    struck
+                } else {
+                    !was.held && (held || struck)
+                };
 
                 Now {
                     held,
@@ -220,7 +285,7 @@ impl Audible<'_> {
                 }
             }
 
-            Reads::Between { less, more } => moved([self.of_two(less, more), 0.0]),
+            Reads::Between { less, more } => moved([of_two(("less", less), ("more", more)), 0.0]),
 
             Reads::Way {
                 left,
@@ -228,16 +293,26 @@ impl Audible<'_> {
                 back,
                 forward,
             } => {
-                let by = [self.of_two(left, right), self.of_two(back, forward)];
+                let by = [
+                    of_two(("left", left), ("right", right)),
+                    of_two(("back", back), ("forward", forward)),
+                ];
                 let length = by[0].hypot(by[1]).max(1.0);
+                let [across, along] = self.leaning.get(action.as_ref()).unwrap_or(&[1.0; 2]);
 
-                moved(by.map(|part| part / length))
+                moved([by[0] / length * across, by[1] / length * along])
             }
 
             Reads::Push { .. } if self.push_is_taken => moved([0.0; 2]),
             Reads::Push { times } => moved(self.heard.pushed.map(|part| part * times)),
-            Reads::Wheel { .. } if self.wheel_is_taken => moved([0.0; 2]),
-            Reads::Wheel { times } => moved([self.heard.notches * times, 0.0]),
+
+            Reads::Wheel { times, less, more } => {
+                let notches = |sources: &[Source]| -> f32 {
+                    sources.iter().map(|source| self.notches_by(*source)).sum()
+                };
+
+                moved([(notches(more) - notches(less)) * times, 0.0])
+            }
         }
     }
 }
@@ -270,6 +345,7 @@ impl Controls {
         self.declarations = made.declarations;
         self.defaults = made.defaults;
         self.contexts = made.contexts;
+        self.stays = made.stays;
         self.wishes = made.wishes;
         self.listening.dead_zone = made.listening.dead_zone;
     }
@@ -401,6 +477,12 @@ impl Controls {
         }
 
         self.keys_are_typed_with = are_typed_with;
+    }
+
+    pub fn leans_by(&mut self, action: &'static str, times: [f32; 2]) {
+        if times.iter().all(|times| times.is_finite()) {
+            self.leaning.insert(action, times);
+        }
     }
 
     pub fn let_go(&mut self) {
@@ -576,10 +658,10 @@ impl Controls {
         }
     }
 
-    fn taken(&self, ears: &Ears, heard: &Heard) -> Input {
+    fn taken(&self, ears: &Ears, heard: &Heard) -> (Input, PressedOnce) {
+        let mut pressed_once = heard.pressed_once.clone();
         let mut taken = BTreeSet::new();
         let mut push_is_taken = false;
-        let mut wheel_is_taken = false;
         let mut input = Input::default();
 
         for entered in self.entered.iter().rev() {
@@ -592,8 +674,9 @@ impl Controls {
                 context: entered,
                 taken: &taken,
                 push_is_taken,
-                wheel_is_taken,
                 keys_are_typed_with: self.keys_are_typed_with,
+                stays: &self.stays,
+                leaning: &self.leaning,
             };
 
             for (action, reads) in &context.actions {
@@ -601,12 +684,18 @@ impl Controls {
                     continue;
                 }
 
-                input = input.with(action.clone(), audible.now(reads, heard.before.now(action)));
+                audible.turned_over(action, reads, &mut pressed_once);
+
+                let was = heard.before.now(action);
+
+                input = input.with(
+                    action.clone(),
+                    audible.now(action, reads, was, &pressed_once),
+                );
             }
 
             for reads in context.actions.values() {
                 push_is_taken |= matches!(reads, Reads::Push { .. });
-                wheel_is_taken |= matches!(reads, Reads::Wheel { .. });
             }
 
             taken.extend(context.sources());
@@ -629,7 +718,7 @@ impl Controls {
             }
         }
 
-        input
+        (input, pressed_once)
     }
 
     fn since(
@@ -642,9 +731,11 @@ impl Controls {
 
         let asked_by = |ears: &mut Ears| {
             let heard = mem::take(which(ears));
-            let input = self.taken(ears, &heard);
+            let (input, pressed_once) = self.taken(ears, &heard);
+            let heard = which(ears);
 
-            which(ears).before = input.clone();
+            heard.before = input.clone();
+            heard.pressed_once = pressed_once;
 
             input
         };

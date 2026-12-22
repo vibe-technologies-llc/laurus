@@ -31,13 +31,16 @@ jump = ["KeyJ", "Mouse9", "MouseLeft", "WheelUp", "PadSouth"]
 rise = { less = ["KeyQ"], more = "as-it-is-made" }
 walk = { left = [], right = ["ArrowRight"], forward = ["PadLeftStickUp"] }
 look = { pointer = 1.5 }
-pace = { wheel = -2 }
+pace = { wheel = -2, more = ["KeyZ", "WheelUp"] }
 hop = ["Mouse7"]
 
 [menu]
 close = "as-it-is-made"
 "#;
-const WORDS: [&str; 31] = [
+const PRESSED_ONCE: &str = "[press-once]
+on-foot = [\"jump\", \"walk forward\"]
+";
+const WORDS: [&str; 34] = [
     "laurus",
     "version",
     "bindings",
@@ -68,6 +71,9 @@ const WORDS: [&str; 31] = [
     "{ left = [\"KeyA\"] }",
     "{ wheel = 3e38 }",
     "[menu]",
+    "press-once",
+    "[\"walk left\", \"jump\"]",
+    "[\"\", \" \", \"walk  left \"]",
     "{}",
 ];
 
@@ -88,7 +94,7 @@ fn controls() -> Controls {
                     Reads::way([Key::KeyA], [Key::KeyD], [Key::KeyS], [Key::KeyW]),
                 )
                 .with("look", Reads::Push { times: 0.5 })
-                .with("pace", Reads::Wheel { times: 1.0 })
+                .with("pace", Reads::wheel(1.0))
                 .with("lean", {
                     let [left, right, back, forward] = Source::four_ways_of(Side::Left);
 
@@ -110,7 +116,7 @@ fn are_finite(controls: &Controls) -> bool {
         .values()
         .flat_map(|context| context.actions.values())
         .all(|reads| match reads {
-            Reads::Push { times } | Reads::Wheel { times } => times.is_finite(),
+            Reads::Push { times } | Reads::Wheel { times, .. } => times.is_finite(),
             _ => true,
         })
 }
@@ -133,7 +139,7 @@ fn pads_of_any_text_are_read_and_written_as_the_same_or_refused() {
 fn bindings_of_any_text_are_read_and_written_as_the_same_or_leave_all_as_it_was() {
     let before = controls().written();
 
-    Fuzzer::of_text([BINDINGS], WORDS).texts(|text| {
+    Fuzzer::of_text([format!("{BINDINGS}{PRESSED_ONCE}")], WORDS).texts(|text| {
         let mut beneath = controls();
         let mut controls = controls();
 
@@ -152,6 +158,8 @@ fn bindings_of_any_text_are_read_and_written_as_the_same_or_leave_all_as_it_was(
 
             assert_eq!(whole.contexts, controls.contexts);
             assert_eq!(changed.contexts, controls.contexts);
+            assert_eq!(whole.stays, controls.stays);
+            assert_eq!(changed.stays, controls.stays);
             assert!(are_finite(&controls));
         } else {
             assert_eq!(controls.written(), before);

@@ -6,8 +6,10 @@ public struct LaidOver
 {
     public Display display;
     public float3x3 shownFromBt709;
+    public float3x3 corrects;
     public uint2 at;
     public uint2 size;
+    public uint isCorrected;
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> under;
@@ -71,6 +73,11 @@ float4 fragmentMain(Varying varying) : SV_Target
             laid.display.headroom);
 
         light = straightened(curved(colour) * covers + curved(light) * (1.0 - top.a));
+    }
+
+    if (laid.isCorrected != 0 && isInside)
+    {
+        light = asNearAsIsShown(mul(laid.corrects, light), laid.display.headroom);
     }
 
     return float4(signalled(light, laid.display, pixel), 1.0);
