@@ -46,7 +46,6 @@ const SOUND: &str = "sound";
 const SCRIPT: &str = "script";
 const PANEL: &str = "panel";
 const PICTURE: &str = "picture";
-const RANK: &str = "rank";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
 const VIDEO: &str = "video";
@@ -932,47 +931,18 @@ impl Bench {
         parent: Option<Id>,
         among: &Among,
     ) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        let entities = &document.scene().entities;
-
-        let rank_of = |beside: &Written| {
-            beside
-                .parts
-                .get(PANEL)?
-                .get(RANK)?
-                .as_float()
-                .filter(|rank| *rank != 0.0)
-        };
-        let rank_past_all = || {
-            entities
-                .values()
-                .filter(|beside| beside.parent == parent)
-                .filter_map(rank_of)
-                .reduce(f64::max)
-                .map(|highest| highest.max(0.0) + 1.0)
-        };
-
-        let (among, rank) = match among {
-            Among::Before(beside) | Among::After(beside) => {
-                (among, entities.get(beside).and_then(rank_of))
-            }
-
-            Among::ByItsId | Among::Last => (&Among::Last, rank_past_all()),
-        };
-
         let mut written = Written {
             parent,
             parts: parts.clone(),
             ..Written::default()
         };
 
-        let panel = written.parts.entry(PANEL.to_owned()).or_default();
+        written.parts.entry(PANEL.to_owned()).or_default();
 
-        if let Some(rank) = rank {
-            panel.insert(RANK.to_owned(), rank.into());
-        }
+        let among = match among {
+            Among::ByItsId => &Among::Last,
+            _ => among,
+        };
 
         self.add_among(like, written, among);
     }

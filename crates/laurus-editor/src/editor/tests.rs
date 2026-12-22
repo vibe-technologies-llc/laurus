@@ -600,7 +600,7 @@ fn what_is_added_to_an_interface_goes_below_the_rest_of_the_panel_it_is_added_to
 }
 
 #[test]
-fn what_is_added_beside_panels_that_say_a_rank_says_one_past_them() {
+fn what_is_added_beside_panels_that_say_a_rank_takes_that_of_the_last() {
     let Some(mut driven) = Driven::new("ranked") else {
         return;
     };
@@ -622,7 +622,11 @@ fn what_is_added_beside_panels_that_say_a_rank_says_one_past_them() {
 
     let another = &driven.document().scene().entities[&id("another")];
 
-    assert_eq!(another.parts["panel"]["rank"].as_float(), Some(4.0));
+    assert_eq!(another.parts["panel"]["rank"].as_float(), Some(3.0));
+    assert_eq!(
+        driven.document().scene().siblings(None).last(),
+        Some(&id("another"))
+    );
 }
 
 #[test]

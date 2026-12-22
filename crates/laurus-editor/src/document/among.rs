@@ -1,9 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use laurus_scene::{Id, Scene};
+use laurus_scene::{Id, Scene, Written};
+use toml::Value;
 
 use super::{Document, Editing};
 
+const PANEL: &str = "panel";
+const RANK: &str = "rank";
 pub const PUTS_IN_ORDER: &str = "put in order";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -67,6 +70,83 @@ fn a_step_on(sequence: &mut [Id], moved: &BTreeSet<Id>, toward: Toward) {
     }
 }
 
+type Ranks = Vec<(Id, Option<Value>)>;
+
+fn number_of(rank: Option<&Value>) -> f64 {
+    rank.and_then(|rank| {
+        rank.as_float()
+            .or_else(|| rank.as_integer().map(|rank| rank as f64))
+    })
+    .unwrap_or_default()
+}
+
+fn rank_of<'a>(scene: &'a Scene, id: &Id) -> Option<Option<&'a Value>> {
+    let panel = scene.entities.get(id)?.parts.get(PANEL)?;
+
+    Some(panel.get(RANK))
+}
+
+fn ranks_as_of(scene: &Scene, beside: impl IntoIterator<Item = (Id, Id)>) -> Ranks {
+    beside
+        .into_iter()
+        .filter_map(|(id, neighbour)| {
+            let (held, taken) = (rank_of(scene, &id)?, rank_of(scene, &neighbour)?);
+
+            let differs = number_of(held).total_cmp(&number_of(taken)).is_ne();
+
+            differs.then(|| (id, taken.cloned()))
+        })
+        .collect()
+}
+
+fn ranks_among(scene: &Scene, sequence: &[Id], moved: &[Id], among: &Among) -> Ranks {
+    let stays = |id: &&Id| !moved.contains(id) && rank_of(scene, id).is_some();
+    let first = sequence.iter().position(|id| moved.contains(id));
+    let (before, after) = sequence.split_at(first.unwrap_or(sequence.len()));
+
+    let nearest_before = || before.iter().rfind(stays);
+    let nearest_after = || after.iter().find(stays);
+
+    let neighbour = match among {
+        Among::ByItsId => None,
+        Among::Before(_) => nearest_after().or_else(nearest_before),
+        Among::After(_) => nearest_before().or_else(nearest_after),
+
+        Among::Last => sequence.iter().filter(stays).max_by(|one, other| {
+            let number = |id: &Id| number_of(rank_of(scene, id).flatten());
+
+            number(one).total_cmp(&number(other))
+        }),
+    };
+
+    let beside = neighbour
+        .into_iter()
+        .flat_map(|neighbour| moved.iter().map(|id| (id.clone(), neighbour.clone())));
+
+    ranks_as_of(scene, beside)
+}
+
+fn ranks_of_a_step(scene: &Scene, stood: &[Id], sequence: &[Id], moved: &BTreeSet<Id>) -> Ranks {
+    let place_in = |among: &[Id], id: &Id| among.iter().position(|other| other == id);
+
+    let beside = moved.iter().filter_map(|id| {
+        let (from, to) = (place_in(stood, id)?, place_in(sequence, id)?);
+
+        let passed = sequence
+            .iter()
+            .enumerate()
+            .filter(|(_, other)| !moved.contains(*other) && rank_of(scene, other).is_some())
+            .filter(|(at, other)| {
+                place_in(stood, other).is_some_and(|stood| (stood < from) != (*at < to))
+            })
+            .min_by_key(|(at, _)| at.abs_diff(to));
+
+        passed.map(|(_, passed)| (id.clone(), passed.clone()))
+    });
+
+    ranks_as_of(scene, beside)
+}
+
 pub fn sequences_in_order(scene: &Scene, holds: impl Fn(&Id) -> bool) -> Vec<Vec<Id>> {
     scene
         .children()
@@ -97,17 +177,35 @@ impl Editing<'_> {
         }
     }
 
-    pub fn stands_among(&mut self, moved: &[Id], under: Option<&Id>, among: &Among) {
-        let orders = if *among == Among::ByItsId {
-            moved.iter().map(|id| (id.clone(), None)).collect()
-        } else {
-            let sequence = sequence_with(self.scene, moved, under, among);
+    fn takes_ranks(&mut self, ranks: Ranks) {
+        for (id, rank) in ranks {
+            let panel = self
+                .entity(&id)
+                .and_then(|written: &mut Written| written.parts.get_mut(PANEL));
 
-            self.scene
-                .orders_to_stand_in(&sequence, &moved.iter().cloned().collect())
-        };
+            match (panel, rank) {
+                (Some(panel), Some(rank)) => _ = panel.insert(RANK.to_owned(), rank),
+                (Some(panel), None) => _ = panel.remove(RANK),
+                (None, _) => {}
+            }
+        }
+    }
+
+    pub fn stands_among(&mut self, moved: &[Id], under: Option<&Id>, among: &Among) {
+        if *among == Among::ByItsId {
+            self.takes_orders(moved.iter().map(|id| (id.clone(), None)).collect());
+
+            return;
+        }
+
+        let sequence = sequence_with(self.scene, moved, under, among);
+        let orders = self
+            .scene
+            .orders_to_stand_in(&sequence, &moved.iter().cloned().collect());
+        let ranks = ranks_among(self.scene, &sequence, moved, among);
 
         self.takes_orders(orders);
+        self.takes_ranks(ranks);
     }
 
     pub fn keeps_in_order(&mut self, sequences: Vec<Vec<Id>>, moved: &BTreeSet<Id>) {
@@ -183,7 +281,15 @@ impl Document {
                 }
         });
 
+        let would_take_another_rank = || {
+            let tops = self.as_they_stand(tops.iter().cloned().collect());
+            let sequence = sequence_with(&self.scene, &tops, under, among);
+
+            !ranks_among(&self.scene, &sequence, &tops, among).is_empty()
+        };
+
         is_on_the_right_side
+            && !would_take_another_rank()
             && !entities
                 .iter()
                 .filter(|(_, written)| written.parent.as_ref() == under)
@@ -202,22 +308,24 @@ impl Document {
             }
         }
 
-        let orders: Vec<_> = hung
-            .into_iter()
-            .flat_map(|(under, moved)| {
-                let stood = self.scene.siblings(under.as_ref());
-                let mut sequence = stood.clone();
+        let mut orders = Vec::new();
+        let mut ranks = Vec::new();
 
-                a_step_on(&mut sequence, &moved, toward);
+        for (under, moved) in hung {
+            let stood = self.scene.siblings(under.as_ref());
+            let mut sequence = stood.clone();
 
-                if sequence == stood {
-                    Vec::new()
-                } else {
-                    self.scene.orders_to_stand_in(&sequence, &moved)
-                }
-            })
-            .collect();
+            a_step_on(&mut sequence, &moved, toward);
 
-        self.edit(PUTS_IN_ORDER, None, |editing| editing.takes_orders(orders));
+            if sequence != stood {
+                orders.extend(self.scene.orders_to_stand_in(&sequence, &moved));
+                ranks.extend(ranks_of_a_step(&self.scene, &stood, &sequence, &moved));
+            }
+        }
+
+        self.edit(PUTS_IN_ORDER, None, |editing| {
+            editing.takes_orders(orders);
+            editing.takes_ranks(ranks);
+        });
     }
 }

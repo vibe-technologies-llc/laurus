@@ -358,3 +358,136 @@ fn a_scene_from_before_there_were_orders_is_saved_word_for_word_as_it_was() {
         A_SHELF
     );
 }
+
+const A_LIST: &str = "laurus = \"scene\"
+version = 1
+
+[entities.list]
+panel = {}
+
+[entities.a]
+parent = \"list\"
+panel.rank = 1
+
+[entities.b]
+parent = \"list\"
+panel.rank = 2
+
+[entities.c]
+parent = \"list\"
+panel.rank = 3
+
+[entities.light]
+parent = \"list\"
+
+[entities.plain]
+panel = {}
+
+[entities.other]
+panel = {}
+";
+
+fn rank(document: &Document, of: &str) -> f64 {
+    document.scene().entities[&id(of)].parts["panel"]
+        .get("rank")
+        .map_or(0.0, |rank| {
+            rank.as_float()
+                .or_else(|| rank.as_integer().map(|rank| rank as f64))
+                .expect("a number")
+        })
+}
+
+fn on_the_screen(document: &Document, under: Option<&str>) -> String {
+    let under = under.map(id);
+    let mut panels: Vec<Id> = document
+        .scene()
+        .siblings(under.as_ref())
+        .into_iter()
+        .filter(|id| document.scene().entities[id].parts.contains_key("panel"))
+        .collect();
+
+    panels.sort_by(|one, other| {
+        rank(document, one.as_str()).total_cmp(&rank(document, other.as_str()))
+    });
+
+    panels.iter().map(Id::as_str).collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn a_panel_with_a_rank_stands_on_the_screen_where_it_is_put_in_the_tree() {
+    let scratch = Scratch::new("among-ranks");
+    let mut document = scratch.opened(A_LIST);
+
+    for (moved, among, shown) in [
+        (&["c"][..], Among::Before(id("a")), "c a b"),
+        (&["c"], Among::After(id("a")), "a c b"),
+        (&["a"], Among::Last, "c b a"),
+        (&["plain"], Among::After(id("c")), "c plain b a"),
+        (&["a", "b"], Among::Before(id("c")), "b a c plain"),
+        (&["plain"], Among::After(id("light")), "b a c plain"),
+    ] {
+        hangs(&mut document, moved, Some("list"), &among);
+
+        assert_eq!(
+            on_the_screen(&document, Some("list")),
+            shown,
+            "{moved:?} {among:?}"
+        );
+    }
+
+    hangs(&mut document, &["c"], None, &Among::After(id("list")));
+
+    assert_eq!(on_the_screen(&document, None), "list c other");
+    assert!(
+        document.scene().entities[&id("c")].parts["panel"]
+            .get("rank")
+            .is_none()
+    );
+
+    for _ in 0..7 {
+        document.undo();
+    }
+
+    assert!(!document.is_unsaved());
+}
+
+#[test]
+fn a_step_past_a_panel_with_a_rank_passes_it_on_the_screen_too() {
+    let scratch = Scratch::new("among-ranked-steps");
+    let mut document = scratch.opened(A_LIST);
+
+    for (moved, toward, shown) in [
+        (&["c"][..], Toward::TheFirst, "a c b"),
+        (&["c"], Toward::TheFirst, "c a b"),
+        (&["c"], Toward::TheLast, "a c b"),
+        (&["b"], Toward::TheLast, "a c b"),
+        (&["a", "c"], Toward::TheLast, "a c b"),
+        (&["a", "c"], Toward::TheLast, "b a c"),
+    ] {
+        document.moves_among_its_siblings(&ids(moved), toward);
+
+        assert_eq!(
+            on_the_screen(&document, Some("list")),
+            shown,
+            "{moved:?} {toward:?}"
+        );
+    }
+}
+
+#[test]
+fn a_panel_a_rank_keeps_from_where_the_tree_shows_it_is_not_there_already() {
+    let scratch = Scratch::new("among-ranks-apart");
+    let mut document = scratch.opened(&A_LIST.replace("rank = 1", "rank = 9"));
+
+    assert_eq!(stand(&document, Some("list")), "a b c light");
+    assert_eq!(on_the_screen(&document, Some("list")), "b c a");
+
+    let before_b = Among::Before(id("b"));
+
+    assert!(!document.stand_already(&ids(&["a"]), Some(&id("list")), &before_b));
+
+    hangs(&mut document, &["a"], Some("list"), &before_b);
+
+    assert_eq!(on_the_screen(&document, Some("list")), "a b c");
+    assert!(document.stand_already(&ids(&["a"]), Some(&id("list")), &before_b));
+}

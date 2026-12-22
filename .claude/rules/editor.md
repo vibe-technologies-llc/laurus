@@ -41,8 +41,14 @@ goes in the window, which events the world hears and where the eye stands.
   the order there was: only a group that had one is written again, and only where the new ids would break it
   (`another_id_leaves_every_row_where_it_stood`,
   `what_is_copied_or_duplicated_keeps_its_order_and_stands_beside_what_it_was_made_of`,
-  `a_prefab_keeps_the_order_it_was_made_with_and_stands_where_what_it_took_stood`). A panel added is last, by its order and
-  not by a `rank`, unless one beside it has a `rank`, which would come before any order.
+  `a_prefab_keeps_the_order_it_was_made_with_and_stands_where_what_it_took_stood`). A panel added is last.
+- **A panel put beside another takes its `rank`** (`ranks_among`), or loses its own where that has none, and comes before or after it by the
+  order the same deed gives, since a `rank` comes before any order (`interface.md`). So it stands on the screen where it was put in the
+  tree, by a drag, a step (`ranks_of_a_step`), adding it or an agent's `hang`, and nothing else is written
+  (`a_panel_with_a_rank_stands_on_the_screen_where_it_is_put_in_the_tree`,
+  `a_step_past_a_panel_with_a_rank_passes_it_on_the_screen_too`). Put last it takes that of the last on the screen. Where the two disagree, a drop
+  where the tree already shows it still counts (`a_panel_a_rank_keeps_from_where_the_tree_shows_it_is_not_there_already`). What is hung
+  without a word of beside what keeps the `rank` it has.
 - **An entity is given another id in one deed with every place that names it** (`Calling`): what is inside it and
   hangs from it, changes waiting in `Strays`, fields of `Kind::Entity`, and texts a part keeps beyond its fields, as
   a script's variables. A name is written again only where it would no longer find the entity, and as it was
