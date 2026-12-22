@@ -1,4 +1,5 @@
 mod beside;
+mod clusters;
 mod coding;
 mod corner;
 mod edges;
@@ -10,6 +11,10 @@ pub use crate::{
     beside::{
         BYTES_OF_A_SPOT, BYTES_OF_A_TINT, Beside, Besides, MOST_SETS_BESIDE, Sets, WHITE,
         packed_spot, packed_tint, unpacked_spot, unpacked_tint,
+    },
+    clusters::{
+        Cluster, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER,
+        OneCluster, Seen, Sphere,
     },
     coding::Coding,
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},

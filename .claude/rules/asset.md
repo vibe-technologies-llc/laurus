@@ -176,7 +176,8 @@ Measured and passed over:
 
 `Model::in_hierarchies` (`clusters.rs`) gives every mesh no joint holds a `Hierarchy`: its triangles in clusters, groups
 of clusters made lighter together and cut anew, again and again, so that each part of it can be drawn as coarse as its
-distance allows. Nothing is drawn from it yet.
+distance allows. The `Hierarchy`, its `Cluster`s and `Group`s and the test they make are in `laurus-core` (`clusters.rs`), for the
+renderer draws by them and is blind to this crate; climbing one, storing it and checking what was read stay here.
 
 **It stands beside the clumps and changes nothing of them.** Corners, indices and `Clump`s are what they were to the last
 bit, and the traced world is loaded from them. Its finest clusters are the same triangles over the same corners

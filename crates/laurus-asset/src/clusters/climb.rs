@@ -1,7 +1,9 @@
 use std::{cmp::Reverse, iter::repeat_n, mem};
 
 use glam::{DVec3, Vec3};
-use laurus_core::Grid;
+use laurus_core::{
+    Cluster, Grid, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER, Sphere,
+};
 use meshoptimizer_rs::{
     Attributes, Limits, MeshletSettings, Positions, SimplifyOptions, SimplifySettings, VertexFlags,
     Workspace, build_meshlets_flex, partition_clusters, simplify_with_attributes,
@@ -9,10 +11,7 @@ use meshoptimizer_rs::{
 use rayon::prelude::*;
 
 use crate::{
-    clusters::{
-        Cluster, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER, Sphere,
-        strays::Tree, surface::Surface,
-    },
+    clusters::{strays::Tree, surface::Surface},
     tidied::ordered::{Renumbered, for_the_cache},
 };
 

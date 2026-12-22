@@ -16,7 +16,8 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use laurus_asset::{Hierarchy, Model};
+use laurus_asset::Model;
+use laurus_core::Hierarchy;
 
 pub const BYTES_SINCE_EDGES: usize = 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;

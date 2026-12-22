@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, MOST_SETS_BESIDE, Sampling,
-    Sets, spot_of_a_corner,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hierarchy, Hold, MOST_SETS_BESIDE,
+    Sampling, Sets, spot_of_a_corner,
 };
 
 use crate::{
-    clusters::Hierarchy,
+    clusters::Kept,
     error::Result,
     packed::{Reader, Writer},
     rig::{Rig, read_name, read_rows},
@@ -839,7 +839,7 @@ pub mod tests {
 
     use laurus_core::{
         BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Edge, Edges, Filter, Grid,
-        Hold, MOST_SETS_BESIDE, Sampling, Sets, packed_spot, packed_tint,
+        Hierarchy, Hold, MOST_SETS_BESIDE, Sampling, Sets, packed_spot, packed_tint,
     };
 
     use super::{
@@ -847,10 +847,7 @@ pub mod tests {
         Reflects, RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
         with_no_hierarchy, with_nothing_beside_its_corners, with_textures_that_repeat,
     };
-    use crate::{
-        clusters::Hierarchy,
-        rig::{Between, Clip, Joint, Keys, Rig, Skin, Track},
-    };
+    use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
 
     const STRAIGHT: [[f32; 4]; 3] = [
         [1.0, 0.0, 0.0, 9.0],

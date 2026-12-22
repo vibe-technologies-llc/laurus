@@ -10,10 +10,9 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid};
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid, Hierarchy};
 
 use crate::{
-    clusters::Hierarchy,
     model::{Clump, Cut, Material, Mesh},
     tidied::ordered::{Renumbered, misses},
 };

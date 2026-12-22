@@ -12,11 +12,10 @@ use imgio::{
     basis::BasisCodec,
     ktx2::{Supercompression, WriteOptions},
 };
-use laurus_core::{BYTES_OF_A_CORNER, Coding};
+use laurus_core::{BYTES_OF_A_CORNER, Coding, Seen};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
-    clusters::Seen,
     dds,
     files::{self, Opened},
     folder::Folder,

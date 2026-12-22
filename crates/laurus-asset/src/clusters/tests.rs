@@ -4,10 +4,13 @@ use std::{
 };
 
 use glam::{Vec2, Vec3};
-use laurus_core::{BYTES_OF_A_CORNER, Besides, Hold, Sets, spot_of_a_corner};
+use laurus_core::{
+    BYTES_OF_A_CORNER, Besides, Cluster, Hierarchy, Hold, MOST_CORNERS_OF_A_CLUSTER,
+    MOST_TRIANGLES_OF_A_CLUSTER, OneCluster, Seen, Sets, spot_of_a_corner,
+};
 
 use super::{
-    Cluster, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER, OneCluster, Seen,
+    Kept,
     borders::{open_places_of, that_must_stay},
     climb::climbed,
     strays::Tree,

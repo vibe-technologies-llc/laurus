@@ -3,10 +3,9 @@ mod loose;
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use glam::{Mat3, Vec3, Vec4};
-use laurus_core::{BYTES_OF_A_CORNER, Beside, Corner, Grid};
+use laurus_core::{BYTES_OF_A_CORNER, Beside, Corner, Grid, Hierarchy};
 
 use crate::{
-    clusters::Hierarchy,
     model::{Follows, Mesh, Model},
     sparser::loose::Loose,
 };

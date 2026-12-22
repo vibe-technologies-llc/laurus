@@ -22,10 +22,6 @@ mod texture;
 mod tidied;
 
 pub use crate::{
-    clusters::{
-        Cluster, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER,
-        OneCluster, Seen, Sphere,
-    },
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
