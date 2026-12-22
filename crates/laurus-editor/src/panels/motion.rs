@@ -5,7 +5,7 @@ mod side;
 
 use std::collections::BTreeMap;
 
-use egui::{Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{Button, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use laurus_runtime::{ACROSS, ALONG, Clause, Condition, Given, Graphed, NUMBER, Stage, TRIGGER};
 use laurus_scene::Id;
 
@@ -17,7 +17,7 @@ use crate::{
         Chart, DELETES_A_WAY, Opened, REMOVES_A_SAMPLE, adds_a_sample, begins_with, deletes,
         deletes_a_state, draws_a_way, makes_a_graph, makes_a_state, moves_a_sample, moves_a_state,
     },
-    look,
+    look::{self, Blank},
     panels::viewport::Sight,
 };
 
@@ -123,13 +123,23 @@ impl Motion {
         let Some(model) = bench.moves.whose().cloned() else {
             self.tried = None;
             self.current = None;
-            look::quiet(ui, "Choose a model that moves");
+            look::nothing(
+                ui,
+                Icon::Motion,
+                "Choose a model that moves",
+                "Its clips, layers and graph of motion are laid out here",
+            );
 
             return;
         };
 
         let Some(document) = &bench.document else {
-            look::quiet(ui, "No scene open");
+            look::nothing(
+                ui,
+                Icon::Motion,
+                "No scene open",
+                "The motion of a model in a scene is laid out here",
+            );
 
             return;
         };
@@ -330,9 +340,14 @@ impl Motion {
     }
 
     fn offers_a_graph(&self, ui: &mut Ui, bench: &mut Bench, model: &Id) {
-        look::quiet(ui, "No graph of motion yet");
-
-        let made = look::head(ui, |ui| ui.button(MAKES_A_GRAPH).clicked());
+        let told = Blank {
+            icon: Some(Icon::States),
+            title: "No graph of motion yet",
+            line: "A graph turns from clip to clip as the character walks, runs and leaps",
+        };
+        let made = look::blank(ui, told, |ui| {
+            look::primary(ui, true, Button::new(MAKES_A_GRAPH)).clicked()
+        });
 
         if made && let Some(document) = &mut bench.document {
             let clip = self.chart.motion.clip.clone();
@@ -361,7 +376,7 @@ impl Motion {
                 let is_drawn = !matches!(at, Opened::Repertoire(_));
 
                 if is_drawn
-                    && look::icon_button(ui, Icon::Select, FITS)
+                    && look::icon_button(ui, Icon::Region, FITS)
                         .on_hover_text(FITS)
                         .clicked()
                 {

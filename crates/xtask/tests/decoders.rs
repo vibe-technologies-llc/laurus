@@ -102,7 +102,7 @@ const BINDINGS: &[&str] = &[
 const EDITOR_MEMORY: &[&str] =
     &["what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const EDITOR_LAYOUTS: &[&str] =
-    &["a_layout_of_any_text_is_a_dock_of_every_pane_once_or_is_passed_over"];
+    &["a_layout_of_any_text_is_a_dock_of_each_pane_at_most_once_and_the_view_or_is_passed_over"];
 const MESSAGES_OF_AN_AGENT: &[&str] = &[
     "a_message_of_any_bytes_is_one_request_on_one_line_or_refused",
     "what_any_message_changes_can_be_written_read_back_and_undone",
@@ -211,7 +211,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(AnyLettersWillDo),
     ),
     ("laurus-editor/src/document.rs", LeftOut(AnyLettersWillDo)),
-    ("laurus-editor/src/editor.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/filing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),

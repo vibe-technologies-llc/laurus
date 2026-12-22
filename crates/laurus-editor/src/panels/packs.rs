@@ -5,7 +5,7 @@ use std::{
 
 use egui::{
     Align, Button, ColorImage, Frame, Image, Label, Layout, Margin, Rect, RichText, ScrollArea,
-    Sense, TextureHandle, TextureOptions, Ui, vec2,
+    Sense, TextureHandle, TextureOptions, Ui, UiBuilder, vec2,
 };
 use laurus_asset::{Pack, Picture, decoded, files};
 use laurus_runtime::{MANIFEST, is_cooked, manifest_of, packs_in};
@@ -25,6 +25,8 @@ pub const TAKES_IT_OUT: &str = "Take out of the project";
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 24;
 const MOST_TEXELS_ACROSS: u32 = 256;
 const HIGHEST_PICTURE: f32 = 128.0;
+const ROOM_FOR_DETAILS_BESIDE: f32 = 560.0;
+const SHARE_OF_THE_LIST: f32 = 0.5;
 const RELEASE_BESIDE_THE_NAME: f32 = 240.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,13 +301,53 @@ impl Packs {
         look::rule(ui);
 
         if self.listed.is_empty() {
-            look::quiet(ui, "No packs in the project or the library");
+            look::nothing(
+                ui,
+                Icon::Pack,
+                "No packs in the project or the library",
+                "Import a pack to put its models, materials and prefabs in the project",
+            );
 
             return;
         }
 
         let carries_a_pack = matches!(bench.dragging.load(), Some(Load::Pack { .. }));
 
+        let room = ui.available_rect_before_wrap();
+        let is_beside = self.shown().is_some() && room.width() >= ROOM_FOR_DETAILS_BESIDE;
+
+        let (list, beside) = if is_beside {
+            room.split_left_right_at_fraction(SHARE_OF_THE_LIST)
+        } else {
+            (room, room)
+        };
+
+        ui.scope_builder(UiBuilder::new().max_rect(list), |ui| {
+            self.lists(ui, bench, carries_a_pack, !is_beside);
+        });
+
+        if is_beside {
+            ui.painter().vline(
+                beside.left(),
+                beside.y_range(),
+                look::hairline(ui.ctx(), look::LINE),
+            );
+            ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| {
+                ScrollArea::vertical()
+                    .id_salt("of a pack")
+                    .auto_shrink(false)
+                    .show(ui, |ui| self.details(ui, bench));
+            });
+        }
+    }
+
+    fn shown(&self) -> Option<usize> {
+        let chosen = self.chosen.as_ref()?;
+
+        self.listed.iter().position(|listed| listed.path == *chosen)
+    }
+
+    fn lists(&mut self, ui: &mut Ui, bench: &mut Bench, carries_a_pack: bool, tells_below: bool) {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (heading, of) in [
                 (IN_THE_PROJECT, &[Lies::Used, Lies::Kept][..]),
@@ -322,15 +364,8 @@ impl Packs {
                 }
 
                 ui.horizontal(|ui| {
-                    ui.add_space(look::PAD);
-                    ui.add_sized(
-                        vec2(0.0, look::SECTION),
-                        Label::new(
-                            RichText::new(heading)
-                                .size(look::SMALL_TYPE)
-                                .color(look::QUIET),
-                        ),
-                    );
+                    ui.add_space(look::SPACE);
+                    ui.add_sized(vec2(0.0, look::SECTION), Label::new(look::eyebrow(heading)));
                 });
 
                 for at in rows {
@@ -345,7 +380,10 @@ impl Packs {
                 }
             }
 
-            self.details(ui, bench);
+            if tells_below && self.shown().is_some() {
+                look::rule(ui);
+                self.details(ui, bench);
+            }
         });
     }
 
@@ -383,10 +421,10 @@ impl Packs {
             },
         );
 
-        let icon = rect.left_center() + vec2(look::PAD + look::ICON * 0.5, 0.0);
+        let icon = rect.left_center() + vec2(look::SPACE + look::ICON * 0.5, 0.0);
         let mut named = rect.with_max_x(rect.right() - look::PAD);
 
-        Icon::Folder.paint(ui.painter(), icon, look::QUIET);
+        Icon::Pack.paint(ui.painter(), icon, look::QUIET);
         named.min.x = icon.x + look::ICON * 0.5 + look::GAP;
 
         if let Some(aside) = aside.filter(|_| rect.width() >= RELEASE_BESIDE_THE_NAME) {
@@ -409,11 +447,7 @@ impl Packs {
     }
 
     fn details(&mut self, ui: &mut Ui, bench: &mut Bench) {
-        let Some(at) = self
-            .chosen
-            .as_ref()
-            .and_then(|chosen| self.listed.iter().position(|listed| listed.path == *chosen))
-        else {
+        let Some(at) = self.shown() else {
             return;
         };
         let Self {
@@ -422,10 +456,8 @@ impl Packs {
 
         let listed = &listed[at];
 
-        look::rule(ui);
-
         Frame::new()
-            .inner_margin(Margin::same(look::PAD as i8))
+            .inner_margin(Margin::same(look::SPACE as i8))
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = look::SMALL;
 

@@ -4,50 +4,47 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use egui::{
-    Align, Button, Event as Heard, Frame, Key as Pressed, Layout, Margin, Modifiers, Panel, Pos2,
-    Rect, RichText, Sense, Slider, Ui, UiBuilder, pos2, vec2,
-};
-use egui_tiles::Tile;
+use egui::{Key as Pressed, Pos2, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
-use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
-use laurus_render::{Account, Area, Aspect, Overlay, Room, View};
+use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size, Steer};
+use laurus_render::{Account, Area, Aspect, Overlay, View};
 use laurus_runtime::{
     Around, Crashes, Folders, Game, Language, Lookout, Opened, Overseer, Oversight, Snapshot,
-    Stage, Template, Volumes, Wish, begin_a_scene, scene_asked_for, settings::Page,
+    Stage, Wish, begin_a_scene, scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use tracing::Level;
 
 use crate::{
     asked::Stands,
+    bar::bar,
     bench::{Ask, Bench, Offered},
-    bringing::{Copying, Dropped, NotTaken, refused},
+    bringing::{Dropped, NotTaken, refused},
     camera::{rounded, stood_and_seen},
-    decorations,
     dialog::{Answer, Beginning, Dialog},
-    dock::{Pane, Panels, Shown, laid_out},
-    document::{Document, Toward},
+    dock::{
+        Pane, Panels, Room, Shown, Wanted, absent, sheets, views_alone,
+        workspaces::{Docks, Workspace, simplified},
+    },
+    document::Document,
     error::{Error, Result},
     face::{Face, pixels_of},
-    glyph::Icon,
     handles::Tool,
-    hub::{Album, Hub},
+    hub::{Album, Hub, Portrayed},
     keys::OfTheProject,
-    layout,
     log::Messages,
     look,
     memory::Memory,
+    palette::Palette,
     panels::{
-        free::sized,
         graph::shown_as,
-        shaping as brushes, tiling as tiles,
         viewport::{Sight, pointed_out},
     },
-    settings::{Settings, TOOLS},
+    settings::Settings,
     shaping::Wielded,
-    tiling::tiles_are_chosen,
+    shortcuts::shortcuts,
+    status::{Told, status},
     unsaved::Unsaved,
     versions::Done,
 };
@@ -60,18 +57,10 @@ struct Passed {
     buttons: Vec<PointerButton>,
 }
 
-struct Told {
-    fraction_of_a_second: f32,
-    copies: Option<Copying>,
-    brings: Option<String>,
-    missing: usize,
-    opens_for: Option<Duration>,
-    room: Room,
-}
-
 pub struct Editor {
     face: Face,
-    dock: Option<egui_tiles::Tree<Pane>>,
+    pub(crate) docks: Docks,
+    palette: Palette,
     panels: Panels,
     bench: Bench,
     memory: Memory,
@@ -92,7 +81,7 @@ pub struct Editor {
     hub: Option<Hub>,
     album: Album,
     snaps: bool,
-    snapshot_of: Option<PathBuf>,
+    snapshot_of: Option<Portrayed>,
     closes: bool,
 }
 
@@ -154,7 +143,8 @@ impl Editor {
     pub fn new(messages: Messages, folders: Folders) -> Self {
         Self {
             face: Face::default(),
-            dock: None,
+            docks: Docks::default(),
+            palette: Palette::default(),
             panels: Panels::default(),
             bench: Bench::new(messages, folders),
             memory: Memory::default(),
@@ -188,8 +178,8 @@ impl Editor {
         self.unsaved = Unsaved::within(&self.bench.folders.settings);
         self.album = Album::within(&self.bench.folders.settings);
 
-        if let Some(panes) = self.memory.panes().and_then(layout::read) {
-            self.dock = Some(panes);
+        if let Some(arranged) = self.memory.arranged() {
+            self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref());
         }
 
         self
@@ -223,14 +213,8 @@ impl Editor {
                 .stands(document.path(), view.position, view.toward);
         }
 
-        let kept = self
-            .dock
-            .as_ref()
-            .map(|dock| self.panels.where_written.as_it_is_kept(dock));
-
-        if let Some(panes) = kept.as_ref().and_then(layout::written) {
-            self.memory.panes_are(panes);
-        }
+        self.memory
+            .is_arranged(self.docks.written(), self.docks.now());
 
         self.bench.tried(self.memory.keep());
     }
@@ -270,6 +254,19 @@ impl Editor {
         self.brings_up = pane;
     }
 
+    pub const fn turns_to(&mut self, workspace: Option<Workspace>) {
+        if let Some(workspace) = workspace {
+            self.docks.turns_to(workspace);
+        }
+    }
+
+    pub fn looks_for(&mut self, typed: Option<&str>) {
+        if let Some(typed) = typed {
+            self.palette.opens(&self.bench);
+            self.palette.types(typed);
+        }
+    }
+
     pub fn is_asked_first(&mut self, stands: &Stands) {
         if stands.plays {
             self.bench.asks.push(Ask::Play);
@@ -303,31 +300,34 @@ impl Editor {
     }
 
     pub fn keeps_the_snapshot(&mut self, snapshot: Snapshot) {
-        let Some(project) = self.snapshot_of.take() else {
+        let Some(portrayed) = self.snapshot_of.take() else {
             return;
         };
 
-        let kept = self.album.keeps(&project, snapshot);
+        let kept = self.album.keeps(&portrayed, snapshot);
 
         self.bench.tried(kept);
         self.hub = None;
     }
 
-    fn snapshot_of_the_project(&mut self) {
-        let project = self
-            .bench
-            .project
-            .as_ref()
-            .filter(|_| self.bench.document.is_some() && !self.bench.plays);
+    fn snapshot_of_the_scene(&mut self) {
+        let Some(document) = self.bench.document.as_ref().filter(|_| !self.bench.plays) else {
+            return;
+        };
 
-        if let Some(project) = project {
-            self.snapshot_of = Some(project.folder.clone());
-            self.snaps = true;
-        }
+        self.snapshot_of = Some(Portrayed {
+            project: self
+                .bench
+                .project
+                .as_ref()
+                .map(|project| project.folder.clone()),
+            scene: document.path().to_owned(),
+        });
+        self.snaps = true;
     }
 
     fn closes_the_project(&mut self) {
-        self.snapshot_of_the_project();
+        self.snapshot_of_the_scene();
         self.remembers();
         self.bench.puts_away();
         self.bench.project = None;
@@ -556,7 +556,7 @@ impl Editor {
         let is_saved = saved.is_some_and(|saved| self.bench.tried(saved).is_some());
 
         if is_saved {
-            self.snapshot_of_the_project();
+            self.snapshot_of_the_scene();
         }
 
         is_saved
@@ -711,13 +711,25 @@ impl Editor {
                     && self.unless_scripts_unsaved(None, Ask::Leave);
 
                 if self.leaves {
-                    self.snapshot_of_the_project();
+                    self.snapshot_of_the_scene();
                     self.remembers();
                 }
             }
 
             Ask::Settings => self.settings.open = true,
-            Ask::PanesPutBack => self.dock = None,
+            Ask::SettingsAt(section) => self.settings.opens_at(section),
+            Ask::Palette => self.palette.opens(&self.bench),
+            Ask::PanesPutBack => self.docks.puts_back(),
+            Ask::TurnTo(workspace) => self.docks.turns_to(workspace),
+            Ask::Show(pane) => self.brings_up = Some(pane),
+            Ask::ShowHere(pane) => self.docks.shows_here(pane),
+            Ask::Hide(Pane::Scripts) => self.bench.scripts.is_open = false,
+            Ask::Hide(pane) => self.docks.hides(pane),
+
+            Ask::Reveal(file) => {
+                self.panels.files.reveals(&file);
+                self.brings_up = Some(Pane::Files);
+            }
 
             Ask::Save => {
                 self.save();
@@ -964,7 +976,7 @@ impl Editor {
 
     fn goes_to(&mut self, path: &Path) {
         if let Some(scene) = self.bench.tried(self.scene_to_open(path)) {
-            self.snapshot_of_the_project();
+            self.snapshot_of_the_scene();
             self.to_open = Some(scene);
         }
     }
@@ -1371,7 +1383,8 @@ impl Editor {
             face,
             memory,
             settings,
-            dock,
+            docks,
+            palette,
             panels,
             bench,
             dialog,
@@ -1402,41 +1415,37 @@ impl Editor {
                 bench.another_gesture();
             }
 
-            if dialog.is_none() && !settings.open {
+            if dialog.is_none() && !settings.open && !palette.is_open() {
                 shortcuts(ui, bench, types);
             }
 
             bench
                 .dragging
                 .begins(ui.ctx(), &bench.bringing.carried, bench.document.as_ref());
-            steers = menu(ui, bench, around.framing);
+            steers = bar(ui, bench, docks, around.framing);
             bench.lets_go_of_what_is_gone();
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
+            panels.viewport.is_in_the_game = *is_in_the_game;
 
             if let Some(hub) = hub {
                 hub.show(ui, &mut bench.asks);
             } else {
-                let dock = dock.get_or_insert_with(|| laid_out(ui.available_size()));
-
-                bench.scripts.is_open |= *brings_up == Some(Pane::Scripts);
-                bench.scripts.is_typed_in = false;
-                panels.where_written.settles(dock, bench.scripts.is_open);
-
-                if let Some(asked) = brings_up.take() {
-                    dock.make_active(|_, tile| matches!(tile, Tile::Pane(pane) if *pane == asked));
-                }
-
-                dock.ui(
-                    &mut Shown {
+                docked(
+                    ui,
+                    docks,
+                    Shown {
+                        hair: look::hair(ui.ctx()),
+                        sheets: Vec::new(),
+                        alone: Vec::new(),
+                        absent: Vec::new(),
+                        room: Room::IconsAndWords,
+                        wanted: None,
                         bench,
                         panels,
                         sight: sight.as_ref(),
                         views,
-                        hair: look::hair(ui.ctx()),
-                        is_folded: false,
-                        has_room_for_icons: true,
                     },
-                    ui,
+                    brings_up.take(),
                 );
             }
 
@@ -1457,6 +1466,12 @@ impl Editor {
                 && let Some(given) = dialog.show(ui.ctx(), around.events)
             {
                 answer = Some(given);
+            }
+
+            if dialog.is_none() && !settings.open {
+                palette.show(ui.ctx(), bench);
+            } else {
+                palette.closes();
             }
 
             bench.dragging.ends(ui.ctx(), &mut bench.bringing.carried);
@@ -1492,6 +1507,7 @@ impl Overseer for Editor {
 
         self.bench.display = around.display;
         self.bench.tool_keys = self.memory.tool_keys();
+        look::moves(&self.face.context, !self.memory.wants_less_motion());
         self.bench.orbit = [
             preview.sensitivity,
             if preview.inverted {
@@ -1703,540 +1719,51 @@ impl Overseer for Editor {
     }
 }
 
-fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
-    const REDOES: [(Modifiers, Pressed); 2] = [
-        (Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::Z),
-        (Modifiers::COMMAND, Pressed::Y),
-    ];
-    const ASKED_WITH_CONTROL: [(Pressed, Ask); 2] =
-        [(Pressed::O, Ask::Open), (Pressed::N, Ask::New)];
+fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: Option<Pane>) {
+    let whole = ui.available_rect_before_wrap();
+    let within = whole.shrink2(vec2(look::GUTTER, 0.0));
+    let size = within.size();
 
-    let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+    shown.bench.scripts.is_open |= brings_up == Some(Pane::Scripts);
+    shown.bench.scripts.is_typed_in = false;
 
-    if pressed(Modifiers::COMMAND, Pressed::Comma) {
-        bench.asks.push(Ask::Settings);
+    if let Some(asked) = brings_up {
+        docks.brings_up(asked, size);
     }
 
-    if pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::S) {
-        bench.asks.push(Ask::SaveAs);
+    docks.settles(size, shown.bench.scripts.is_open);
+
+    if let Some(asked) = brings_up {
+        docks.shows(asked, size);
     }
 
-    if pressed(Modifiers::COMMAND, Pressed::S) {
-        bench.asks.push(if bench.scripts.is_typed_in {
-            Ask::SaveScript
-        } else {
-            Ask::Save
-        });
-    }
-
-    for (key, ask) in ASKED_WITH_CONTROL {
-        if pressed(Modifiers::COMMAND, key) {
-            bench.asks.push(ask);
-        }
-    }
-
-    if types {
-        return;
-    }
-
-    for (held, key) in REDOES {
-        if pressed(held, key)
-            && let Some(document) = &mut bench.document
-        {
-            document.redo();
-        }
-    }
-
-    if pressed(Modifiers::COMMAND, Pressed::Z)
-        && let Some(document) = &mut bench.document
-    {
-        document.undo();
-    }
-
-    if bench.plays {
-        return;
-    }
-
-    let handed = ui.input(|input| {
-        input
-            .events
-            .iter()
-            .filter(|event| matches!(event, Heard::Copy | Heard::Cut | Heard::Paste(_)))
-            .cloned()
-            .collect::<Vec<_>>()
-    });
-
-    for event in handed {
-        match event {
-            Heard::Cut => bench.cut_the_chosen(ui.ctx()),
-            Heard::Paste(text) => bench.paste(&text),
-
-            _ => {
-                bench.copy_the_chosen(ui.ctx());
-            }
-        }
-    }
-
-    if pressed(Modifiers::COMMAND, Pressed::D) {
-        bench.duplicate_the_chosen();
-    }
-
-    for (key, toward) in [
-        (Pressed::ArrowUp, Toward::TheFirst),
-        (Pressed::ArrowDown, Toward::TheLast),
+    for margin in [
+        whole.with_max_x(within.left()),
+        whole.with_min_x(within.right()),
     ] {
-        if pressed(Modifiers::ALT, key) {
-            bench.moves_the_chosen(toward);
-        }
+        ui.painter().rect_filled(margin, 0.0, look::UNDER_ALL);
     }
 
-    if pressed(Modifiers::NONE, Pressed::Delete) && !bench.removes_the_chosen_key() {
-        bench.delete_the_chosen();
+    let now = docks.now();
+    let dock = docks.dock(size);
+
+    dock.simplify(&simplified());
+    shown.sheets = sheets(dock);
+    shown.alone = views_alone(dock);
+    shown.absent = absent(dock);
+
+    ui.scope_builder(
+        UiBuilder::new().max_rect(within).id_salt(now.word()),
+        |ui| {
+            dock.ui(&mut shown, ui);
+        },
+    );
+
+    match shown.wanted {
+        Some(Wanted::Shown { pane, among }) => docks.shows_among(pane, among),
+        Some(Wanted::Hidden(pane)) => docks.hides(pane),
+        None => {}
     }
-
-    if pressed(Modifiers::NONE, Pressed::F) {
-        bench.asks.push(Ask::Frame);
-    }
-
-    if pressed(Modifiers::NONE, Pressed::X) {
-        bench.in_its_own_axes = !bench.in_its_own_axes;
-    }
-
-    if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
-        tiles::shortcuts(bench, |key| pressed(Modifiers::NONE, key));
-    } else if bench.tool == Tool::Shape {
-        brushes::shortcuts(bench, |key, with_shift| {
-            let held = if with_shift {
-                Modifiers::SHIFT
-            } else {
-                Modifiers::NONE
-            };
-
-            pressed(held, key)
-        });
-    }
-
-    for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
-        if pressed(Modifiers::NONE, key) {
-            bench.tool = tool;
-        }
-    }
-}
-
-fn bar() -> Frame {
-    Frame::new()
-        .fill(look::WINDOW)
-        .inner_margin(Margin::symmetric(look::PAD as i8, 0))
-}
-
-fn menu(ui: &mut Ui, bench: &mut Bench, framing: Framing) -> Option<Steer> {
-    const PLAY: egui::Vec2 = vec2(72.0, look::SECTION);
-
-    let draws_its_own = framing.draws_its_own();
-    let mut steers = None;
-
-    let shown = Panel::top("menu")
-        .exact_size(look::BAR)
-        .frame(bar())
-        .show(ui, |ui| {
-            let whole = ui.max_rect();
-            let bar = whole.expand2(vec2(look::PAD, 0.0));
-
-            let named_up_to = if draws_its_own {
-                bar.right() - decorations::width_of_the_controls(framing) - look::SPACE
-            } else {
-                whole.right()
-            };
-
-            if draws_its_own {
-                steers = decorations::moved_by(ui, bar, framing);
-            }
-
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = look::TIGHT;
-
-                look::flat(ui, |ui| {
-                    scene_menu(ui, bench);
-                    edit_menu(ui, bench);
-                    ui.menu_button("Sound", |ui| sound_menu(ui, bench));
-                });
-
-                let least = ui.cursor().left() + look::SPACE + PLAY.x * 0.5;
-                let middle = pos2(whole.center().x.max(least), whole.center().y);
-                let play = Rect::from_center_size(middle, PLAY);
-                let free = whole
-                    .with_min_x(play.right() + look::SPACE)
-                    .with_max_x(named_up_to);
-
-                play_button(ui, bench, play);
-                ui.scope_builder(
-                    UiBuilder::new()
-                        .max_rect(free)
-                        .layout(Layout::right_to_left(Align::Center)),
-                    |ui| scene_name(ui, bench),
-                );
-            });
-
-            if draws_its_own {
-                steers =
-                    decorations::controls(ui, bar.right_top(), framing, &mut bench.asks).or(steers);
-            }
-        });
-
-    look::rule_under(ui, shown.response.rect);
-
-    steers
-}
-
-fn scene_name(ui: &mut Ui, bench: &Bench) {
-    const DOT: f32 = 2.5;
-
-    let Some(document) = &bench.document else {
-        return;
-    };
-    let is_unsaved = document.is_unsaved();
-    let (colour, state) = if is_unsaved {
-        (look::TEXT, "\nUnsaved changes")
-    } else {
-        (look::QUIET, "")
-    };
-
-    ui.spacing_mut().item_spacing.x = look::GAP;
-
-    if let Some(kind) = bench.versions.kind_of(document.path()) {
-        let (said, tone, means) = crate::panels::git::letter_of(kind);
-
-        ui.label(RichText::new(said).small().color(tone))
-            .on_hover_text(means);
-    }
-
-    ui.add(egui::Label::new(RichText::new(bench.called(document)).color(colour)).truncate())
-        .on_hover_text(format!("{}{state}", document.path().display()));
-
-    if is_unsaved {
-        let (dot, _) = ui.allocate_exact_size(vec2(2.0 * DOT, look::CONTROL), Sense::hover());
-
-        ui.painter().circle_filled(dot.center(), DOT, look::TEXT);
-    }
-}
-
-fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
-    const ASKED: [(&str, &str, Ask, bool); 5] = [
-        ("New project…", "", Ask::NewProject(Template::Walk), false),
-        ("New scene…", "Ctrl+N", Ask::New, false),
-        ("Open…", "Ctrl+O", Ask::Open, false),
-        ("Save", "Ctrl+S", Ask::Save, true),
-        ("Save as…", "Ctrl+Shift+S", Ask::SaveAs, true),
-    ];
-
-    ui.menu_button("Scene", |ui| {
-        for (said, keys, ask, of_a_scene) in ASKED {
-            let button = Button::new(said).shortcut_text(keys);
-
-            if ui
-                .add_enabled(!of_a_scene || bench.document.is_some(), button)
-                .clicked()
-            {
-                bench.asks.push(ask);
-            }
-        }
-
-        let closes = if bench.project.is_some() {
-            "Close project"
-        } else {
-            "Close scene"
-        };
-
-        if ui
-            .add_enabled(bench.document.is_some(), Button::new(closes))
-            .on_hover_text("Go back to the start, asking first about what is not saved")
-            .clicked()
-        {
-            bench.asks.push(Ask::Close);
-        }
-
-        if bench.project.is_some() {
-            ui.separator();
-
-            if ui
-                .button("Set as start scene")
-                .on_hover_text("The scene a player starts in")
-                .clicked()
-            {
-                bench.asks.push(Ask::OpenFirst);
-            }
-
-            if ui.button("Project settings…").clicked() {
-                bench.asks.push(Ask::OfTheProject);
-            }
-
-            let is_free = bench.exporting.going_into().is_none();
-
-            if ui
-                .add_enabled(is_free, Button::new("Export project…"))
-                .on_hover_text("Make a folder that runs by itself")
-                .clicked()
-            {
-                bench.asks.push(Ask::Export);
-            }
-        }
-
-        ui.separator();
-
-        if ui.button("Reset layout").clicked() {
-            bench.asks.push(Ask::PanesPutBack);
-        }
-
-        if ui.button("Quit").clicked() {
-            bench.asks.push(Ask::Leave);
-        }
-    });
-}
-
-fn sound_menu(ui: &mut Ui, bench: &mut Bench) {
-    const NAME: egui::Vec2 = vec2(64.0, look::CONTROL);
-
-    for (named, setting) in Volumes::named().zip(Page::Audio.settings()) {
-        let Some(mut volume) = bench.volumes.of(named) else {
-            continue;
-        };
-        let slider = Slider::new(&mut volume, 0.0..=1.0)
-            .custom_formatter(|volume, _| format!("{:.0}%", volume * 100.0))
-            .custom_parser(|text| {
-                let percent = text.trim_end_matches('%').trim().parse::<f64>().ok()?;
-
-                Some(percent / 100.0)
-            });
-
-        let is_changed = ui
-            .horizontal(|ui| {
-                let name = ui
-                    .allocate_ui_with_layout(NAME, Layout::left_to_right(Align::Center), |ui| {
-                        ui.set_min_size(NAME);
-                        ui.label(setting.title())
-                    })
-                    .inner;
-
-                look::slider(ui, slider).labelled_by(name.id).changed()
-            })
-            .inner;
-
-        if is_changed {
-            bench.volumes.set(named, volume);
-        }
-    }
-}
-
-const THE_SCRIPTS_BESIDE: &str = "Scripts beside the view";
-
-fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
-    ui.menu_button("Edit", |ui| {
-        let can_undo = bench
-            .document
-            .as_ref()
-            .and_then(|document| document.can_undo());
-        let can_redo = bench
-            .document
-            .as_ref()
-            .and_then(|document| document.can_redo());
-        let said = |does: &str, what: Option<&str>| match what {
-            Some(what) => format!("{does} {what}"),
-            None => does.to_owned(),
-        };
-
-        let undo = Button::new(said("Undo", can_undo)).shortcut_text("Ctrl+Z");
-        let redo = Button::new(said("Redo", can_redo)).shortcut_text("Ctrl+Shift+Z");
-
-        if ui.add_enabled(can_undo.is_some(), undo).clicked()
-            && let Some(document) = &mut bench.document
-        {
-            document.undo();
-        }
-
-        if ui.add_enabled(can_redo.is_some(), redo).clicked()
-            && let Some(document) = &mut bench.document
-        {
-            document.redo();
-        }
-
-        ui.separator();
-
-        if ui
-            .add_enabled(
-                bench.document.is_some(),
-                Button::new("Paste").shortcut_text("Ctrl+V"),
-            )
-            .clicked()
-        {
-            bench.asks.push(Ask::Paste);
-        }
-
-        ui.add_enabled_ui(!bench.chosen.is_empty(), |ui| {
-            crate::panels::tree::chosen_menu(ui, bench);
-        });
-        ui.separator();
-        look::checkbox(ui, &mut bench.scripts.is_open, THE_SCRIPTS_BESIDE)
-            .on_hover_text("Shows the scripts open, and what a script can reach");
-
-        if ui
-            .add(Button::new("Settings…").shortcut_text("Ctrl+,"))
-            .clicked()
-        {
-            bench.asks.push(Ask::Settings);
-        }
-    });
-}
-
-fn play_button(ui: &mut Ui, bench: &mut Bench, within: Rect) {
-    let (icon, tone, said, ask) = if bench.plays {
-        (Icon::Stop, look::WRONG, "Stop", Ask::Stop)
-    } else {
-        (Icon::Play, look::SUCCESS, "Play", Ask::Play)
-    };
-
-    let button = Button::new((icon.toned(tone), said)).min_size(within.size());
-
-    let pressed = ui
-        .scope_builder(UiBuilder::new().max_rect(within), |ui| {
-            ui.add_enabled(bench.document.is_some(), button)
-        })
-        .inner;
-
-    if pressed
-        .on_hover_text("F5\nWhile playing, Esc releases the pointer, then stops")
-        .clicked()
-    {
-        bench.asks.push(ask);
-    }
-}
-
-fn counted(count: usize, one: &str, several: &str) -> String {
-    format!("{count} {}", if count == 1 { one } else { several })
-}
-
-fn going_on(ui: &mut Ui, bench: &Bench, told: &Told) {
-    const TRACK: egui::Vec2 = vec2(48.0, look::SMALL);
-
-    let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
-
-    if let Some(opens_for) = told.opens_for {
-        ui.label(quiet(format!("Opening {:.0} s", opens_for.as_secs_f32())));
-    }
-
-    if told.missing > 0 {
-        let said = counted(told.missing, "missing model", "missing models");
-
-        ui.label(RichText::new(said).small().color(look::WARNING));
-    }
-
-    if let Some(copying) = &told.copies {
-        let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
-        let said = format!("Copying {}  {:.0}%", copying.file, copying.share() * 100.0);
-
-        look::share(ui, track, copying.share());
-        ui.add(egui::Label::new(quiet(said)).truncate());
-    } else if let Some(fetch) = bench.fetching.first() {
-        let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
-        let said = format!("Fetching {}  {:.0}%", fetch.named, fetch.share() * 100.0);
-
-        look::share(ui, track, fetch.share());
-        ui.add(egui::Label::new(quiet(said)).truncate());
-    } else if let Some(deed) = bench.versions.going {
-        let step = bench
-            .versions
-            .steps()
-            .pop()
-            .map_or_else(String::new, |step| match step.of {
-                Some(of) if step.is_of_bytes => {
-                    format!("  {} of {}", sized(step.done as u64), sized(of as u64))
-                }
-
-                Some(of) => format!("  {} {} of {of}", step.name, step.done),
-                None if step.done > 0 => format!("  {} {}", step.name, step.done),
-                None => format!("  {}", step.name),
-            });
-
-        ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
-        ui.add(egui::Label::new(quiet(format!("{}{step}", deed.going()))).truncate());
-    } else if let Some(into) = bench.exporting.going_into() {
-        ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
-        ui.add(egui::Label::new(quiet(format!("Exporting into {}", into.display()))).truncate());
-    } else if let Some(brings) = &told.brings {
-        ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
-        ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());
-    } else if let Some(last) = bench.messages.last() {
-        let colour = crate::panels::messages::tone(last.level);
-
-        ui.add(egui::Label::new(RichText::new(last.said).small().color(colour)).truncate());
-    }
-}
-
-fn measured(ui: &mut Ui, told: &Told) {
-    let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
-    let gibibytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
-
-    ui.label(quiet(format!(
-        "GPU {:.1} / {:.1} GiB",
-        gibibytes(told.room.used),
-        gibibytes(told.room.most)
-    )))
-    .on_hover_text("Graphics memory in use by all applications");
-
-    if told.fraction_of_a_second > 0.0 {
-        ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)))
-            .on_hover_text("Average frame time");
-    }
-}
-
-fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool, metrics: bool) {
-    const ROOM_FOR_WHAT_IS_MEASURED: f32 = 560.0;
-
-    let shown = Panel::bottom("status")
-        .exact_size(look::STATUS)
-        .frame(bar())
-        .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
-                let is_wide = ui.available_width() > ROOM_FOR_WHAT_IS_MEASURED;
-
-                ui.spacing_mut().item_spacing.x = look::INDENT;
-
-                if bench.plays {
-                    let said = if is_in_the_game {
-                        "Esc releases the pointer"
-                    } else {
-                        "Click the viewport to take control"
-                    };
-
-                    ui.label(RichText::new("Playing").small().color(look::SUCCESS));
-                    ui.label(quiet(said.to_owned()));
-                }
-
-                if let Some(document) = &bench.document {
-                    ui.label(quiet(counted(
-                        document.scene().entities.len(),
-                        "entity",
-                        "entities",
-                    )));
-                }
-
-                if bench.chosen.len() > 1 {
-                    ui.label(quiet(format!("{} selected", bench.chosen.len())));
-                }
-
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if is_wide && metrics {
-                        measured(ui, told);
-                    }
-
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        going_on(ui, bench, told);
-                    });
-                });
-            });
-        });
-
-    look::rule_over(ui, shown.response.rect);
 }
 
 #[cfg(test)]

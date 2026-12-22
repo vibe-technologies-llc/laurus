@@ -127,6 +127,10 @@ impl Messages {
             .collect()
     }
 
+    pub fn looked_over<Found>(&self, looks: impl FnOnce(&VecDeque<Message>) -> Found) -> Found {
+        looks(&self.kept.lock())
+    }
+
     pub fn last(&self) -> Option<Message> {
         self.kept.lock().back().cloned()
     }

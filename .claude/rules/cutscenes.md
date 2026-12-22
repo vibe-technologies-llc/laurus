@@ -144,7 +144,7 @@ films it.
 
 ## The Timeline pane
 
-`panels/timeline.rs`, in the tabs below the viewport. It shows the cutscene the chosen entity is or hangs from, else the one
+`panels/timeline.rs`, below the viewport in the workspace that animates. It shows the cutscene the chosen entity is or hangs from, else the one
 it last showed, else the first of the scene.
 
 - **What it shows is read from the document** (`Timeline::of`, `timing.rs`, which names no egui), a row each for shots, lines,

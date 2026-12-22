@@ -44,6 +44,7 @@ mod particles;
 mod profiler;
 mod scripts;
 mod shaping;
+mod shell;
 mod spoken;
 mod tiles;
 mod timeline;
@@ -56,12 +57,13 @@ use crate::{
     camera::Camera,
     device::a_device,
     dialog::{Answer, Beginning, Dialog},
+    dock::Pane,
     document::Document,
     error::Error,
     keys::{ADDS_A_BINDING, TAKES_OUT_OF_THE_PROJECT},
     log::Messages,
     moving::Preview,
-    panels::{graph::SHOWS_THE_WORLD_AGAIN, tree::OF_AN_INTERFACE},
+    panels::{files::KIND_SHOWN, graph::SHOWS_THE_WORLD_AGAIN, tree::OF_AN_INTERFACE},
 };
 
 const SIZE: Size = Size {
@@ -345,6 +347,17 @@ impl Driven {
         };
 
         self.click(at);
+        self.frame(&[]);
+    }
+
+    fn shows_only(&mut self, kind: &str) {
+        self.click_on(KIND_SHOWN);
+        self.click_on(kind);
+    }
+
+    fn brings_up(&mut self, pane: Pane) {
+        self.editor.brings_up(Some(pane));
+        self.frame(&[]);
         self.frame(&[]);
     }
 
@@ -1214,7 +1227,7 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
         return;
     };
 
-    driven.click_on("Costs");
+    driven.brings_up(Pane::Costs);
 
     assert!(driven.finds("Nothing measured yet").is_some());
 
@@ -1234,7 +1247,7 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
         assert!(driven.finds(took).is_some(), "{took}: {:?}", driven.said());
     }
 
-    assert!(driven.finds("What is drawn").is_none());
+    assert!(driven.finds("Meshes drawn").is_none());
 
     driven.culled = Some(Culled {
         drawn: 651,
@@ -1244,11 +1257,15 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
     });
     driven.frame(&[]);
 
-    let counted = "651, 666 outside the view, 1592 hidden";
+    for counted in ["Meshes drawn", "651", "666 outside the view, 1592 hidden"] {
+        assert!(
+            driven.finds(counted).is_some(),
+            "{counted}: {:?}",
+            driven.said()
+        );
+    }
 
-    assert!(driven.finds(counted).is_some(), "{:?}", driven.said());
-
-    driven.click_on("Files");
+    driven.brings_up(Pane::Files);
 
     assert!(driven.finds("Raster").is_none());
 }
@@ -1272,18 +1289,17 @@ fn the_rays_each_pixel_cast_are_asked_for_only_while_the_costs_are_seen_and_told
 
     assert!(!driven.frame(&[]).asks_for_rays);
 
-    driven.click_on("Costs");
+    driven.brings_up(Pane::Costs);
 
     assert!(driven.frame(&[]).asks_for_rays);
 
-    let counted = "4.0 on average, 7 at most, 9216 together";
-
-    assert!(
-        driven.finds("Rays a pixel").is_some(),
-        "{:?}",
-        driven.said()
-    );
-    assert!(driven.finds(counted).is_some(), "{:?}", driven.said());
+    for counted in ["Rays a pixel", "4.0", "7 at most, 9216 together"] {
+        assert!(
+            driven.finds(counted).is_some(),
+            "{counted}: {:?}",
+            driven.said()
+        );
+    }
 
     driven.rays = Some(Rays {
         total: 4608,
@@ -1295,20 +1311,20 @@ fn the_rays_each_pixel_cast_are_asked_for_only_while_the_costs_are_seen_and_told
         driven.frame(&[]);
     }
 
-    assert!(
-        driven
-            .finds("2.0 on average, 7 at most, 4608 together")
-            .is_some(),
-        "{:?}",
-        driven.said()
-    );
+    for counted in ["2.0", "7 at most, 4608 together"] {
+        assert!(
+            driven.finds(counted).is_some(),
+            "{counted}: {:?}",
+            driven.said()
+        );
+    }
 
     driven.rays = None;
     driven.frame(&[]);
 
     assert!(driven.finds("Rays a pixel").is_none());
 
-    driven.click_on("Files");
+    driven.brings_up(Pane::Files);
 
     assert!(!driven.frame(&[]).asks_for_rays);
 }
@@ -1407,7 +1423,7 @@ fn the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole(
 
     assert!(!driven.frame(&[]).asks_for_an_account);
 
-    driven.click_on("Graph");
+    driven.brings_up(Pane::Graph);
 
     assert!(driven.frame(&[]).asks_for_an_account);
 
@@ -1439,7 +1455,7 @@ fn the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole(
 
     assert!(driven.finds("unread.drawn").is_none());
 
-    driven.click_on("Files");
+    driven.brings_up(Pane::Files);
 
     assert!(!driven.frame(&[]).asks_for_an_account);
 }
@@ -1457,7 +1473,7 @@ fn a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_
     };
 
     driven.account = Some(an_account());
-    driven.click_on("Graph");
+    driven.brings_up(Pane::Graph);
     driven.frame(&[]);
 
     assert_eq!(driven.frame(&[]).peeks_at, None);
@@ -1482,11 +1498,11 @@ fn a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_
 
     assert_eq!(driven.frame(&[]).peeks_at, Some(DRAWN));
 
-    driven.click_on("Files");
+    driven.brings_up(Pane::Files);
 
     assert_eq!(driven.frame(&[]).peeks_at, None);
 
-    driven.click_on("Graph");
+    driven.brings_up(Pane::Graph);
 
     assert_eq!(driven.frame(&[]).peeks_at, Some(DRAWN));
 

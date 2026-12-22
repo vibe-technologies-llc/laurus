@@ -1,4 +1,7 @@
-use egui::{Align, ComboBox, DragValue, Label, Layout, RichText, ScrollArea, TextEdit, Ui, vec2};
+use egui::{
+    Align, ComboBox, DragValue, Label, Layout, RichText, ScrollArea, Shape, Ui, epaint::RectShape,
+    vec2,
+};
 use laurus_input::{Made, Making, Reads};
 use laurus_platform::Event;
 use laurus_runtime::{
@@ -131,20 +134,29 @@ pub fn row(
             said = said.color(look::WARNING);
         }
 
-        if ui.button(said).on_hover_text("Replace binding").clicked() {
+        let behind = ui.painter().add(Shape::Noop);
+        let replaces = look::flat(ui, |ui| ui.button(said)).on_hover_text("Replace binding");
+
+        if replaces.clicked() {
             asked = Some(Rowed::Listens(slot));
         }
 
-        ui.add_space(-look::SMALL);
+        ui.add_space(-look::GAP);
 
-        if look::icon_button(ui, Icon::Remove, REMOVES_A_BINDING).clicked() {
+        let removes = look::icon_button(ui, Icon::Close, REMOVES_A_BINDING);
+        let one = replaces.rect.union(removes.rect);
+
+        if replaces.rect.center().y == removes.rect.center().y {
+            ui.painter()
+                .set(behind, RectShape::filled(one, look::ROUND, look::RAISED));
+        }
+
+        if removes.on_hover_text(REMOVES_A_BINDING).clicked() {
             let mut sources = binding.sources.clone();
 
             sources.remove(slot);
             asked = Some(Rowed::Becomes(sources));
         }
-
-        ui.add_space(look::SMALL);
     }
 
     if look::icon_button(ui, Icon::Add, ADDS_A_BINDING).clicked() {
@@ -334,7 +346,7 @@ impl OfTheProject {
         let adds = ui
             .horizontal(|ui| {
                 ui.add(
-                    TextEdit::singleline(&mut self.action)
+                    look::field(&mut self.action)
                         .hint_text("New action")
                         .desired_width(WIDEST_LABEL),
                 );

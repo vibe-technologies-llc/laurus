@@ -1,0 +1,404 @@
+use egui::{Button, Context, Response, Ui};
+use laurus_runtime::Template;
+
+use crate::{
+    bench::{Ask, Bench},
+    document::{Document, Toward},
+    glyph::Icon,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    Nothing,
+    AScene,
+    ASceneOfNoProject,
+    AProject,
+    NoOtherExport,
+    SomethingChosen,
+    SomethingToUndo,
+    SomethingToRedo,
+    ARemote,
+    ARepository,
+}
+
+#[derive(Clone, Copy)]
+pub struct Command {
+    pub said: &'static str,
+    pub keys: &'static str,
+    pub says: &'static str,
+    pub icon: Icon,
+    pub needs: Needs,
+    pub does: fn(&mut Bench, &Context),
+}
+
+const fn asks(
+    said: &'static str,
+    keys: &'static str,
+    icon: Icon,
+    needs: Needs,
+    does: fn(&mut Bench, &Context),
+) -> Command {
+    Command {
+        said,
+        keys,
+        says: "",
+        icon,
+        needs,
+        does,
+    }
+}
+
+impl Command {
+    const fn hinted(self, says: &'static str) -> Self {
+        Self { says, ..self }
+    }
+
+    pub fn is_possible(&self, bench: &Bench) -> bool {
+        let document = bench.document.as_ref();
+        let tracking = || bench.versions.look.as_ref()?.tracking.as_ref();
+
+        match self.needs {
+            Needs::Nothing => true,
+            Needs::AScene => document.is_some(),
+            Needs::ASceneOfNoProject => document.is_some() && bench.project.is_none(),
+            Needs::AProject => bench.project.is_some(),
+
+            Needs::NoOtherExport => {
+                bench.project.is_some() && bench.exporting.going_into().is_none()
+            }
+
+            Needs::SomethingChosen => !bench.chosen.is_empty() && !bench.plays,
+            Needs::SomethingToUndo => document.and_then(Document::can_undo).is_some(),
+            Needs::SomethingToRedo => document.and_then(Document::can_redo).is_some(),
+            Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
+
+            Needs::ARepository => {
+                bench.versions.is_a_repository() && bench.versions.going.is_none()
+            }
+        }
+    }
+
+    pub fn offered(&self, ui: &mut Ui, bench: &mut Bench) -> Response {
+        self.offered_as(ui, bench, self.said)
+    }
+
+    pub fn offered_as(&self, ui: &mut Ui, bench: &mut Bench, said: &str) -> Response {
+        let button = Button::new((self.icon.atom(), said)).shortcut_text(self.keys);
+        let response = ui.add_enabled(self.is_possible(bench), button);
+
+        if response.clicked() {
+            (self.does)(bench, ui.ctx());
+        }
+
+        if self.says.is_empty() {
+            response
+        } else {
+            response.on_hover_text(self.says)
+        }
+    }
+}
+
+pub const NEW_PROJECT: Command = asks(
+    "New project…",
+    "",
+    Icon::Add,
+    Needs::Nothing,
+    |bench, _| bench.asks.push(Ask::NewProject(Template::Walk)),
+);
+pub const NEW_SCENE: Command = asks(
+    "New scene…",
+    "Ctrl+N",
+    Icon::Scene,
+    Needs::Nothing,
+    |bench, _| bench.asks.push(Ask::New),
+);
+pub const OPEN: Command = asks(
+    "Open…",
+    "Ctrl+O",
+    Icon::Folder,
+    Needs::Nothing,
+    |bench, _| bench.asks.push(Ask::Open),
+);
+pub const SAVE: Command = asks("Save", "Ctrl+S", Icon::Check, Needs::AScene, |bench, _| {
+    bench.asks.push(Ask::Save)
+});
+pub const SAVE_AS: Command = asks(
+    "Save as…",
+    "Ctrl+Shift+S",
+    Icon::Edit,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::SaveAs),
+);
+pub const CLOSE_PROJECT: Command = asks(
+    "Close project",
+    "",
+    Icon::Close,
+    Needs::AProject,
+    |bench, _| bench.asks.push(Ask::Close),
+)
+.hinted("Go back to the start, asking first about what is not saved");
+pub const CLOSE_SCENE: Command = asks(
+    "Close scene",
+    "",
+    Icon::Close,
+    Needs::ASceneOfNoProject,
+    |bench, _| bench.asks.push(Ask::Close),
+)
+.hinted("Go back to the start, asking first about what is not saved");
+pub const OPENS_FIRST: Command = asks(
+    "Set as start scene",
+    "",
+    Icon::Place,
+    Needs::AProject,
+    |bench, _| bench.asks.push(Ask::OpenFirst),
+)
+.hinted("The scene a player starts in");
+pub const PROJECT_SETTINGS: Command = asks(
+    "Project settings…",
+    "",
+    Icon::Adjust,
+    Needs::AProject,
+    |bench, _| bench.asks.push(Ask::OfTheProject),
+)
+.hinted("The window, the frame rate and the keys of the game");
+pub const EXPORT: Command = asks(
+    "Export project…",
+    "",
+    Icon::Pack,
+    Needs::NoOtherExport,
+    |bench, _| bench.asks.push(Ask::Export),
+)
+.hinted("Make a folder that runs by itself");
+pub const QUIT: Command = asks("Quit", "", Icon::Remove, Needs::Nothing, |bench, _| {
+    bench.asks.push(Ask::Leave)
+});
+pub const UNDO: Command = asks(
+    "Undo",
+    "Ctrl+Z",
+    Icon::Undo,
+    Needs::SomethingToUndo,
+    |bench, _| {
+        if let Some(document) = &mut bench.document {
+            document.undo();
+        }
+    },
+);
+pub const REDO: Command = asks(
+    "Redo",
+    "Ctrl+Shift+Z",
+    Icon::Redo,
+    Needs::SomethingToRedo,
+    |bench, _| {
+        if let Some(document) = &mut bench.document {
+            document.redo();
+        }
+    },
+);
+pub const PASTE: Command = asks("Paste", "Ctrl+V", Icon::Paste, Needs::AScene, |bench, _| {
+    bench.asks.push(Ask::Paste)
+});
+pub const FRAME: Command = asks(
+    "Frame",
+    "F",
+    Icon::Region,
+    Needs::SomethingChosen,
+    |bench, _| bench.asks.push(Ask::Frame),
+)
+.hinted("Stand back to see all that is selected");
+pub const COPY: Command = asks(
+    "Copy",
+    "Ctrl+C",
+    Icon::Copy,
+    Needs::SomethingChosen,
+    |bench, context| {
+        bench.copy_the_chosen(context);
+    },
+);
+pub const CUT: Command = asks(
+    "Cut",
+    "Ctrl+X",
+    Icon::Cut,
+    Needs::SomethingChosen,
+    Bench::cut_the_chosen,
+);
+pub const DUPLICATE: Command = asks(
+    "Duplicate",
+    "Ctrl+D",
+    Icon::Duplicate,
+    Needs::SomethingChosen,
+    |bench, _| bench.duplicate_the_chosen(),
+);
+pub const MOVE_UP: Command = asks(
+    "Move up",
+    "Alt+Up",
+    Icon::Raise,
+    Needs::SomethingChosen,
+    |bench, _| bench.moves_the_chosen(Toward::TheFirst),
+)
+.hinted("Put it before the one above it, under the same parent");
+pub const MOVE_DOWN: Command = asks(
+    "Move down",
+    "Alt+Down",
+    Icon::Lower,
+    Needs::SomethingChosen,
+    |bench, _| bench.moves_the_chosen(Toward::TheLast),
+)
+.hinted("Put it after the one below it, under the same parent");
+pub const CLEAR_PARENT: Command = asks(
+    "Clear parent",
+    "",
+    Icon::Hierarchy,
+    Needs::SomethingChosen,
+    |bench, _| {
+        let chosen = bench.chosen.clone();
+
+        if let Some(document) = &mut bench.document {
+            document.hang(&chosen, None);
+            bench.scrolls_to_the_foremost = true;
+        }
+    },
+)
+.hinted("Hang it from nothing, standing where it stands");
+pub const DELETE: Command = asks(
+    "Delete",
+    "Del",
+    Icon::Delete,
+    Needs::SomethingChosen,
+    |bench, _| bench.delete_the_chosen(),
+);
+pub const SETTINGS: Command = asks(
+    "Settings…",
+    "Ctrl+,",
+    Icon::Adjust,
+    Needs::Nothing,
+    |bench, _| bench.asks.push(Ask::Settings),
+);
+pub const PLAY: Command = asks(
+    "Play or stop",
+    "F5",
+    Icon::Play,
+    Needs::AScene,
+    |bench, _| {
+        bench
+            .asks
+            .push(if bench.plays { Ask::Stop } else { Ask::Play });
+    },
+)
+.hinted("While playing, Esc releases the pointer, then stops");
+pub const RESET_LAYOUT: Command = asks(
+    "Reset layout",
+    "",
+    Icon::Panel,
+    Needs::Nothing,
+    |bench, _| bench.asks.push(Ask::PanesPutBack),
+)
+.hinted("Put the panes of this workspace back where they began");
+pub const ADDS_A_VIEW: Command = asks(
+    "Add view from here",
+    "",
+    Icon::Camera,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::ViewFromHere),
+)
+.hinted("A view that stands and looks as you do now");
+pub const PULL: Command = asks("Pull", "", Icon::Fetch, Needs::ARemote, |bench, _| {
+    bench.asks.push(Ask::Pull)
+})
+.hinted("Take the commits the remote has for this branch");
+pub const PUSH: Command = asks("Push", "", Icon::Raise, Needs::ARemote, |bench, _| {
+    bench.asks.push(Ask::Push)
+})
+.hinted("Send the commits of this branch to the remote");
+pub const NEW_BRANCH: Command = asks(
+    "New branch…",
+    "",
+    Icon::Branch,
+    Needs::ARepository,
+    |bench, _| bench.asks.push(Ask::NewBranch),
+);
+
+const LOCAL_AXES: Command = asks(
+    "Handles follow the world or the entity",
+    "X",
+    Icon::Place,
+    Needs::AScene,
+    |bench, _| bench.in_its_own_axes = !bench.in_its_own_axes,
+);
+const MARKS: Command = asks(
+    "Show or hide marks",
+    "",
+    Icon::Marks,
+    Needs::AScene,
+    |bench, _| bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen,
+)
+.hinted("Marks of lamps, views, sounds and people");
+const SOLIDS: Command = asks(
+    "Show or hide solids and joints",
+    "",
+    Icon::Solid,
+    Needs::AScene,
+    |bench, _| bench.shows_what_is_felt = !bench.shows_what_is_felt,
+);
+const INTERFACE: Command = asks(
+    "Show or hide the game's interface",
+    "",
+    Icon::Panel,
+    Needs::AScene,
+    |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
+);
+
+pub const ALL: [Command; 33] = [
+    PLAY,
+    SAVE,
+    SAVE_AS,
+    OPEN,
+    NEW_SCENE,
+    NEW_PROJECT,
+    UNDO,
+    REDO,
+    CUT,
+    COPY,
+    PASTE,
+    DUPLICATE,
+    DELETE,
+    FRAME,
+    MOVE_UP,
+    MOVE_DOWN,
+    CLEAR_PARENT,
+    ADDS_A_VIEW,
+    LOCAL_AXES,
+    MARKS,
+    SOLIDS,
+    INTERFACE,
+    PROJECT_SETTINGS,
+    OPENS_FIRST,
+    EXPORT,
+    PULL,
+    PUSH,
+    NEW_BRANCH,
+    SETTINGS,
+    RESET_LAYOUT,
+    CLOSE_PROJECT,
+    CLOSE_SCENE,
+    QUIT,
+];
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::ALL;
+
+    #[test]
+    fn no_two_commands_are_called_alike_or_asked_for_by_the_same_keys() {
+        let names: BTreeSet<&str> = ALL.iter().map(|command| command.said).collect();
+        let keys: Vec<&str> = ALL
+            .iter()
+            .map(|command| command.keys)
+            .filter(|keys| !keys.is_empty())
+            .collect();
+
+        assert_eq!(names.len(), ALL.len());
+        assert_eq!(keys.iter().collect::<BTreeSet<_>>().len(), keys.len());
+    }
+}

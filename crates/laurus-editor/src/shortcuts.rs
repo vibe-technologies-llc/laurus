@@ -1,0 +1,142 @@
+use egui::{Event as Heard, Key as Pressed, Modifiers, Ui};
+
+use crate::{
+    bench::{Ask, Bench},
+    dock::workspaces::Workspace,
+    document::Toward,
+    handles::Tool,
+    panels::{shaping as brushes, tiling as tiles},
+    settings::TOOLS,
+    tiling::tiles_are_chosen,
+};
+
+pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
+    const REDOES: [(Modifiers, Pressed); 2] = [
+        (Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::Z),
+        (Modifiers::COMMAND, Pressed::Y),
+    ];
+    const ASKED_WITH_CONTROL: [(Pressed, Ask); 3] = [
+        (Pressed::O, Ask::Open),
+        (Pressed::N, Ask::New),
+        (Pressed::P, Ask::Palette),
+    ];
+    const TURNED_TO: [Pressed; Workspace::ALL.len()] =
+        [Pressed::Num1, Pressed::Num2, Pressed::Num3, Pressed::Num4];
+
+    let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if pressed(Modifiers::COMMAND, Pressed::Comma) {
+        bench.asks.push(Ask::Settings);
+    }
+
+    if pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::S) {
+        bench.asks.push(Ask::SaveAs);
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::S) {
+        bench.asks.push(if bench.scripts.is_typed_in {
+            Ask::SaveScript
+        } else {
+            Ask::Save
+        });
+    }
+
+    for (key, ask) in ASKED_WITH_CONTROL {
+        if pressed(Modifiers::COMMAND, key) {
+            bench.asks.push(ask);
+        }
+    }
+
+    for (key, workspace) in TURNED_TO.into_iter().zip(Workspace::ALL) {
+        if bench.document.is_some() && pressed(Modifiers::COMMAND, key) {
+            bench.asks.push(Ask::TurnTo(workspace));
+        }
+    }
+
+    if types {
+        return;
+    }
+
+    for (held, key) in REDOES {
+        if pressed(held, key)
+            && let Some(document) = &mut bench.document
+        {
+            document.redo();
+        }
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::Z)
+        && let Some(document) = &mut bench.document
+    {
+        document.undo();
+    }
+
+    if bench.plays {
+        return;
+    }
+
+    let handed = ui.input(|input| {
+        input
+            .events
+            .iter()
+            .filter(|event| matches!(event, Heard::Copy | Heard::Cut | Heard::Paste(_)))
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+
+    for event in handed {
+        match event {
+            Heard::Cut => bench.cut_the_chosen(ui.ctx()),
+            Heard::Paste(text) => bench.paste(&text),
+
+            _ => {
+                bench.copy_the_chosen(ui.ctx());
+            }
+        }
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::D) {
+        bench.duplicate_the_chosen();
+    }
+
+    for (key, toward) in [
+        (Pressed::ArrowUp, Toward::TheFirst),
+        (Pressed::ArrowDown, Toward::TheLast),
+    ] {
+        if pressed(Modifiers::ALT, key) {
+            bench.moves_the_chosen(toward);
+        }
+    }
+
+    if pressed(Modifiers::NONE, Pressed::Delete) && !bench.removes_the_chosen_key() {
+        bench.delete_the_chosen();
+    }
+
+    if pressed(Modifiers::NONE, Pressed::F) {
+        bench.asks.push(Ask::Frame);
+    }
+
+    if pressed(Modifiers::NONE, Pressed::X) {
+        bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
+        tiles::shortcuts(bench, |key| pressed(Modifiers::NONE, key));
+    } else if bench.tool == Tool::Shape {
+        brushes::shortcuts(bench, |key, with_shift| {
+            let held = if with_shift {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            };
+
+            pressed(held, key)
+        });
+    }
+
+    for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
+        if pressed(Modifiers::NONE, key) {
+            bench.tool = tool;
+        }
+    }
+}

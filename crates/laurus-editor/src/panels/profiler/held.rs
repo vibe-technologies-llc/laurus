@@ -4,7 +4,7 @@ use egui::{Color32, Rect, ScrollArea, Sense, Ui, vec2};
 use laurus_render::{Gpu, HeldFor, Room, Weight};
 use laurus_runtime::{HeldBesides, Stage, resident};
 
-use crate::look;
+use crate::{glyph::Icon, look};
 
 const PART_OF_A_NAME: f32 = 0.5;
 const WIDTH_OF_A_NUMBER: f32 = 72.0;
@@ -188,7 +188,12 @@ impl Held {
 
 pub fn show(ui: &mut Ui, held: Option<&Held>) {
     let Some(held) = held else {
-        look::quiet(ui, "Nothing counted yet");
+        look::nothing(
+            ui,
+            Icon::Gauge,
+            "Nothing counted yet",
+            "What the memory of the card is held for is told here",
+        );
         return;
     };
 

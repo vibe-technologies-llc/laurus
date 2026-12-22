@@ -215,9 +215,10 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
   program, the window is focused, after every deed, from the pane's button, and every `LOOKS_EVERY` while the pane is
   seen.
 - **The Git pane** (`Pane::Git`, beside Files) has the branch to switch to or make, Pull and Push with how far apart
-  the branch and its remote are, and two views: the changes, each ticked to be committed, with a message and Commit; and
-  the history, newest first and at most `MOST_COMMITS`, a commit unfolding into what it changed. A file clicked in
-  either shows its diff beside the list: lines taken out in `WRONG`, put in in `SUCCESS`, those around them quiet, each
+  the branch and its remote are, and two views: the changes, each ticked to be committed, with a message and Commit held at the
+  foot of the list while it scrolls, and gone where nothing changed; and
+  the history, newest first and at most `MOST_COMMITS`, a commit opening beside the list into what it changed. A file clicked in
+  either shows its diff beside the list: lines taken out in `WRONG`, put in in `SUCCESS`, each on a tint of its colour, those around them quiet, each
   hunk headed by where it begins. What is not text is told by its sizes.
 - **Merge** beside the branch lists the other branches to merge into this one. While a merge is underway the changes
   view is the merge's instead: their commit and message, each file in conflict marked C in `WRONG` with Ours, Theirs

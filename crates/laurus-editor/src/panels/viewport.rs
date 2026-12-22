@@ -2,18 +2,19 @@ use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
 
 use egui::{Color32, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, vec2};
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
-use laurus_render::{Aspect, Flat, Standing as InTheWorld, View};
+use laurus_render::{Flat, Standing as InTheWorld, View};
 use laurus_runtime::{InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
 use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
     dollies::Dollies,
+    over,
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of},
 };
 use crate::{
-    bench::{Ask, Bench},
+    bench::Bench,
     bringing::{Goes, Ticket},
     camera::Camera,
     document::{Document, Hand, Stood},
@@ -24,7 +25,6 @@ use crate::{
     handles::{Grip, Handles, paint_the_axes},
     look,
     moving::is_held_by_a_joint,
-    panels::spoken,
 };
 
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
@@ -139,6 +139,7 @@ pub struct Viewport {
     pub is_shown: bool,
     pub is_flying: bool,
     pub is_hovered: bool,
+    pub is_in_the_game: bool,
     pub stands_at: Option<View>,
     pub brushes: Brushes,
     pub would_stand: Option<DVec3>,
@@ -166,6 +167,7 @@ impl Default for Viewport {
             is_shown: false,
             is_flying: false,
             is_hovered: false,
+            is_in_the_game: false,
             stands_at: None,
             brushes: Brushes::default(),
             gripped: None,
@@ -318,7 +320,13 @@ impl Viewport {
         self.stands_at = Some(View { position, ..*view });
     }
 
-    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        bench: &mut Bench,
+        sight: Option<&Sight<'_>>,
+        views: &[(String, View)],
+    ) {
         let response = ui.allocate_rect(
             ui.available_rect_before_wrap(),
             Sense::click_and_drag() | Sense::hover(),
@@ -364,6 +372,12 @@ impl Viewport {
                     Mark::Around(self.shown_in),
                     Would::Not(Refused::WhilePlaying),
                 );
+            }
+
+            self.shows_that_it_plays(ui);
+
+            if !self.is_in_the_game {
+                over::bars(ui, bench, self.shown_in.shrink(look::PAD), views);
             }
 
             return;
@@ -444,9 +458,13 @@ impl Viewport {
             is_over_it: response.hovered(),
             clicked: response.clicked(),
         };
+        let within = self.shown_in.shrink(look::PAD);
+        let took = over::bars(ui, bench, within, views);
+
+        let below = within.with_min_y(within.top() + took + look::GAP);
         let shapes = self
             .brushes
-            .show(ui, bench, sight, (&camera, self.shown_in), &pointed);
+            .show(ui, bench, sight, (&camera, self.shown_in, below), &pointed);
 
         self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
         self.clicks(
@@ -457,6 +475,15 @@ impl Viewport {
                 mark: marked,
                 is_shaped: shapes,
             },
+        );
+    }
+
+    fn shows_that_it_plays(&self, ui: &Ui) {
+        ui.painter_at(self.shown_in).rect_stroke(
+            self.shown_in,
+            look::SHEET,
+            Stroke::new(look::RULE, look::SUCCESS),
+            egui::StrokeKind::Inside,
         );
     }
 
@@ -1195,146 +1222,4 @@ fn frustum(standing: &Standing, field: f32, aspect: f32, line: impl Fn(DVec3, DV
         line(standing.at, *corner);
         line(*corner, corners[(turn + 1) % 4]);
     }
-}
-
-pub const ROOM_FOR_EVERY_CONTROL: f32 = 464.0;
-const FOLLOWS_ITS_OWN_AXES: &str = "Axes the handles follow (X)";
-const MARKS_WHAT_IS_NOT_SEEN: &str = "Marks of lamps, views, sounds and people";
-
-pub fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
-    ui.spacing_mut().item_spacing.x = look::TIGHT;
-
-    for ((setting, tool, icon, more), key) in
-        crate::settings::TOOLS.into_iter().zip(bench.tool_keys)
-    {
-        let named = setting.label;
-        let hint = format!("{named} ({}){more}", key.name());
-
-        if look::icon_toggle(ui, icon, named, bench.tool == tool)
-            .on_hover_text(hint)
-            .clicked()
-        {
-            bench.tool = tool;
-        }
-    }
-
-    if is_folded {
-        return;
-    }
-
-    ui.add_space(look::PAD);
-
-    let own = if bench.in_its_own_axes {
-        "Local"
-    } else {
-        "World"
-    };
-
-    if look::flat(ui, |ui| ui.button(own))
-        .on_hover_text(FOLLOWS_ITS_OWN_AXES)
-        .clicked()
-    {
-        bench.in_its_own_axes = !bench.in_its_own_axes;
-    }
-
-    if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows_what_is_not_seen)
-        .on_hover_text(MARKS_WHAT_IS_NOT_SEEN)
-        .clicked()
-    {
-        bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen;
-    }
-}
-
-fn aspects(ui: &mut Ui, bench: &mut Bench) {
-    look::choice(ui, &mut bench.reveals, None, "Picture");
-    ui.separator();
-
-    look::long_menu(ui, |ui| {
-        for aspect in Aspect::ALL {
-            look::choice(
-                ui,
-                &mut bench.reveals,
-                Some(aspect),
-                look::spoken(aspect.name()),
-            )
-            .on_hover_text(aspect.said());
-        }
-    });
-
-    ui.separator();
-    look::checkbox(ui, &mut bench.shows_what_is_felt, "Solids and joints").on_hover_text(
-        "The shapes things are solid in and what their joints allow, of all that is near",
-    );
-    look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
-        .on_hover_text("The picture on the left, what is shown of it on the right");
-    look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")
-        .on_hover_text("Leaves out the panels, words and buttons of the game");
-    look::submenu(ui, "Language", |ui| {
-        spoken::languages(ui, &mut bench.speaking)
-    });
-}
-
-fn views(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
-    for (name, view) in views {
-        if ui.button(name).clicked() {
-            bench.asks.push(Ask::StandAt(*view));
-        }
-    }
-
-    if views.is_empty() {
-        look::quiet(ui, "No views in the scene");
-    }
-
-    ui.separator();
-
-    if ui
-        .button("Add view from here")
-        .on_hover_text("A view that stands and looks as you do now")
-        .clicked()
-    {
-        bench.asks.push(Ask::ViewFromHere);
-    }
-}
-
-pub fn menus_of_the_view(
-    ui: &mut Ui,
-    bench: &mut Bench,
-    standing: &[(String, View)],
-    is_folded: bool,
-) {
-    ui.spacing_mut().item_spacing.x = look::TIGHT;
-
-    if is_folded {
-        look::icon_menu(ui, Icon::More, "Display, views and axes", |ui| {
-            look::submenu(ui, "Display", |ui| aspects(ui, bench));
-            look::submenu(ui, "Views", |ui| views(ui, bench, standing));
-            ui.separator();
-            look::checkbox(ui, &mut bench.in_its_own_axes, "Local axes")
-                .on_hover_text(FOLLOWS_ITS_OWN_AXES);
-            look::checkbox(ui, &mut bench.shows_what_is_not_seen, "Marks")
-                .on_hover_text(MARKS_WHAT_IS_NOT_SEEN);
-        });
-
-        return;
-    }
-
-    look::flat(ui, |ui| {
-        ui.menu_button(("Views", Icon::Open.atom()), |ui| {
-            views(ui, bench, standing);
-        });
-    });
-
-    let shown = bench.reveals.map(|aspect| look::spoken(aspect.name()));
-    let said = shown.as_deref().unwrap_or("Display");
-    let shows_the_picture = shown.is_none();
-
-    ui.scope(|ui| {
-        if shows_the_picture {
-            look::flatten(ui);
-        } else {
-            look::lift(ui);
-        }
-
-        ui.menu_button((said, Icon::Open.atom()), |ui| aspects(ui, bench));
-    });
 }

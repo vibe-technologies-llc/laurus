@@ -6,7 +6,7 @@ use egui::{
 };
 use laurus_fetch::{Asked, Coding, Error, Form, Giver, Kind, LICENCE, Offer};
 
-use super::files::{Tile, tile, tile_across};
+use super::files::{Tile, size_of_a_tile, tile, tile_across};
 use crate::{
     bench::Bench,
     dragging::Load,
@@ -408,11 +408,13 @@ impl Free {
 
         ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-        for giver in Giver::ALL {
-            look::choice(ui, &mut self.giver, giver, giver.named());
-        }
+        look::segments(ui, |ui| {
+            for giver in Giver::ALL {
+                look::choice(ui, &mut self.giver, giver, giver.named());
+            }
+        });
 
-        ui.add_space(look::SPACE);
+        ui.add_space(look::SMALL);
 
         let gives = self.giver.gives();
 
@@ -420,14 +422,16 @@ impl Free {
             self.kind = gives[0];
         }
 
-        for kind in gives {
-            look::choice(
-                ui,
-                &mut self.kind,
-                *kind,
-                look::spoken(several(*kind)).as_str(),
-            );
-        }
+        look::segments(ui, |ui| {
+            for kind in gives {
+                look::choice(
+                    ui,
+                    &mut self.kind,
+                    *kind,
+                    look::spoken(several(*kind)).as_str(),
+                );
+            }
+        });
 
         ui.spacing_mut().item_spacing.x = look::GAP;
 
@@ -457,54 +461,54 @@ impl Free {
         let named = self.giver.named();
         let kinds = several(self.kind);
 
-        let tries_again = within_a_frame(ui, |ui| {
-            if self.coming.is_some() {
+        if self.coming.is_some() || self.why_not.is_some() {
+            let tries_again = within_a_frame(ui, |ui| {
+                if let Some(error) = self.why_not.as_ref().filter(|_| self.coming.is_none()) {
+                    return why(ui, self.giver, error);
+                }
+
                 turning(ui, &format!("Asking {named} for {kinds}…"));
+                false
+            });
 
-                return false;
+            if tries_again {
+                self.asks_for_more(bench, 0);
             }
 
-            if let Some(error) = &self.why_not {
-                return why(ui, self.giver, error);
+            return;
+        }
+
+        match &self.asked {
+            Some(Asked { words, .. }) if words.is_empty() => look::nothing(
+                ui,
+                Icon::Search,
+                &format!("{named} has no {kinds} to show"),
+                "",
+            ),
+
+            Some(Asked { words, .. }) => look::nothing(
+                ui,
+                Icon::Search,
+                &format!("None of {named}'s {kinds} match “{words}”"),
+                "Try another word for it, or fewer",
+            ),
+
+            None => {
+                let title = format!("{named} gives its {kinds} away under {LICENCE}");
+                let told = look::Blank {
+                    icon: Some(glyph_of(self.kind)),
+                    title: &title,
+                    line: &format!(
+                        "Search for something, or see what is fetched most. {named} is not asked before that."
+                    ),
+                };
+
+                let asks = look::blank(ui, told, |ui| ui.button(format!("Ask {named}")).clicked());
+
+                if asks {
+                    self.asks_anew(bench);
+                }
             }
-
-            match &self.asked {
-                None => {
-                    line(
-                        ui,
-                        RichText::new(format!("{named} gives its {kinds} away under {LICENCE}"))
-                            .color(look::QUIET),
-                    );
-                    line(
-                        ui,
-                        RichText::new(format!(
-                            "Type what to look for and press Enter, or Enter alone for what is fetched most. {named} is not asked before that."
-                        ))
-                        .color(look::DIM),
-                    );
-                }
-
-                Some(Asked { words, .. }) if words.is_empty() => {
-                    line(
-                        ui,
-                        RichText::new(format!("{named} has no {kinds} to show")).color(look::DIM),
-                    );
-                }
-
-                Some(Asked { words, .. }) => {
-                    line(
-                        ui,
-                        RichText::new(format!("None of {named}'s {kinds} match “{words}”"))
-                            .color(look::DIM),
-                    );
-                }
-            }
-
-            false
-        });
-
-        if tries_again {
-            self.asks_for_more(bench, 0);
         }
     }
 
@@ -528,11 +532,12 @@ impl Free {
 
     fn tiles(&mut self, ui: &mut Ui, bench: &Bench) -> Option<Found> {
         let (columns, across) = tile_across(ui.available_width() - 2.0 * look::PAD, A_TILE);
-        let pitch = across + look::GAP;
+        let size = size_of_a_tile(across);
+        let pitch = size + vec2(look::GAP, look::GAP);
         let rows = self.offers.len().div_ceil(columns);
 
         let (all, _) = ui.allocate_exact_size(
-            vec2(ui.available_width(), rows as f32 * pitch),
+            vec2(ui.available_width(), rows as f32 * pitch.y),
             Sense::hover(),
         );
         let mut to_place = None;
@@ -543,10 +548,10 @@ impl Free {
 
             let rect = Rect::from_min_size(
                 pos2(
-                    all.left() + look::PAD + column as f32 * pitch,
-                    all.top() + look::GAP + row as f32 * pitch,
+                    all.left() + look::PAD + column as f32 * pitch.x,
+                    all.top() + row as f32 * pitch.y,
                 ),
-                vec2(across, across),
+                size,
             );
 
             if !ui.is_rect_visible(rect) {
@@ -593,6 +598,7 @@ impl Free {
                         Marked::Not
                     },
                     seen_as,
+                    fills: false,
                 },
             );
 

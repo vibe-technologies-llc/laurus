@@ -1,16 +1,20 @@
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
 };
 
 use egui::{
-    Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Rect, RichText, Role,
-    ScrollArea, Sense, Slider, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
-    collapsing_header::CollapsingState, pos2, vec2,
+    Button, Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, PopupCloseBehavior,
+    Rect, RichText, Role, ScrollArea, Sense, Slider, Ui, UiBuilder, Vec2, WidgetInfo,
+    collapsing_header::CollapsingState,
+    containers::menu::{MenuButton, MenuConfig},
+    pos2, vec2,
 };
 use laurus_runtime::Lane;
 use laurus_scene::{
-    Field, Id, Keyed, Keys as Keyframes, Kind, Onward, Parts, Registered, Value, Written,
+    Field, Id, Keyed, Keys as Keyframes, Kind, Onward, Parts, Registered, Shown as As, Value,
+    Written,
 };
 
 use crate::{
@@ -19,8 +23,9 @@ use crate::{
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
     glyph::Icon,
-    look,
+    look::{self, Blank, Offered},
     moving::{MOTION, Preview},
+    palette::matched,
     panels::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
@@ -41,6 +46,7 @@ const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
 const SCRIPT: &str = "script";
 const GIVEN: &str = "given";
+const COME_FIRST: [&str; 2] = ["place", "sky"];
 const PARENT: &str = "Parent";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
@@ -56,7 +62,7 @@ struct Change {
 
 enum To {
     This(Value),
-    WhatItsStyleSays,
+    WhatIsUnsaid,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -134,7 +140,15 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     }
 
     let Some(document) = &bench.document else {
-        look::quiet(ui, "No scene open");
+        look::blank(
+            ui,
+            Blank {
+                icon: Some(Icon::Adjust),
+                title: "No scene open",
+                line: "What is selected in a scene is changed here",
+            },
+            |_| (),
+        );
 
         return;
     };
@@ -148,11 +162,13 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             .filter_map(|id| Some(&document.scene().entities.get(id)?.parts))
             .collect()
     };
-    let shared: Vec<&Registered> = document
+    let mut shared: Vec<&Registered> = document
         .registry()
         .parts()
         .filter(|part| tables.iter().all(|parts| parts.contains_key(part.name)))
         .collect();
+
+    shared.sort_by_key(|part| !COME_FIRST.contains(&part.name));
 
     let stage = sight.map(|sight| sight.stage);
     let in_the_game = InTheGame::of(bench, stage);
@@ -166,6 +182,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     let mut added = None;
     let mut preview = bench.preview.clone();
 
+    ui.spacing_mut().scroll.floating_allocated_width = 0.0;
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
 
@@ -239,24 +256,14 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                 kept = keeps.or(kept.take());
             }
 
-            ui.menu_button((Icon::Add.atom(), "Add part"), |ui| {
-                look::long_menu(ui, |ui| {
-                    for part in document.registry().parts() {
-                        let fits =
-                            PARTS_OF_THE_WHOLE.contains(&part.name) == bench.chosen.is_empty();
-                        let is_there = shared.iter().any(|there| there.name == part.name);
-
-                        if fits
-                            && !is_there
-                            && ui
-                                .button((Icon::of_part(part.name).atom(), look::spoken(part.name)))
-                                .clicked()
-                        {
-                            added = Some(part.name);
-                        }
-                    }
-                });
-            });
+            added = adds_a_part(
+                ui,
+                |part| {
+                    PARTS_OF_THE_WHOLE.contains(&part.name) == bench.chosen.is_empty()
+                        && shared.iter().all(|there| there.name != part.name)
+                },
+                document,
+            );
         });
 
         let unknown: BTreeSet<&String> = tables
@@ -428,15 +435,13 @@ fn band(
     let title = look::spoken(part);
     let turn_at = pos2(rect.left() + look::PAD + look::ICON * 0.5, rect.center().y);
     let kind_at = turn_at + vec2(look::ICON + look::TIGHT, 0.0);
-    let (icon, is_open) = if section.is_open() {
-        (Icon::Open, true)
+    let is_open = section.is_open();
+    let lifted = ui.rect_contains_pointer(rect);
+
+    let (drawn, colour) = if lifted || is_open {
+        (look::TEXT, look::BRIGHT)
     } else {
-        (Icon::Closed, false)
-    };
-    let (fill, colour) = if response.hovered() {
-        (look::HOVERED, look::BRIGHT)
-    } else {
-        (look::RAISED, look::TEXT)
+        (look::QUIET, look::TEXT)
     };
     let actions = if script.is_some() { 2.0 } else { 1.0 };
 
@@ -445,9 +450,18 @@ fn band(
         .with_max_x(rect.right() - look::SMALL - actions * (look::CONTROL + look::TIGHT));
 
     response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), is_open, &title));
-    ui.painter().rect_filled(rect, 0.0, fill);
-    icon.paint(ui.painter(), turn_at, look::DIM);
-    Icon::of_part(part).paint(ui.painter(), kind_at, look::QUIET);
+
+    if lifted {
+        ui.painter().rect_filled(rect, 0.0, look::RAISED);
+    }
+
+    ui.painter().hline(
+        rect.x_range(),
+        rect.top(),
+        look::hairline(ui.ctx(), look::LINE),
+    );
+    look::turn(ui, turn_at, look::DIM, section.is_open());
+    Icon::of_part(part).paint(ui.painter(), kind_at, drawn);
 
     let response = if look::named_in(ui, named, &title, colour, look::strong()) {
         response.on_hover_text(&title)
@@ -478,11 +492,10 @@ fn band(
         })
         .inner
     });
-    let removes = ui
-        .scope_builder(UiBuilder::new().max_rect(removes), |ui| {
-            look::icon_button(ui, Icon::Remove, &format!("Remove {part}")).clicked()
-        })
-        .inner;
+    let said = format!("Remove {part}");
+    let removes = look::icon_seen_when(ui, removes, (Icon::Remove, &said), lifted)
+        .on_hover_text(&said)
+        .clicked();
 
     if removes {
         Some(Banded::Removes)
@@ -552,7 +565,7 @@ fn heading(
                 egui::TextStyle::Heading.resolve(ui.style()),
                 ui.visuals().widgets.inactive.text_color(),
             );
-            let edit = TextEdit::singleline(&mut name)
+            let edit = look::field(&mut name)
                 .id(field)
                 .prefix(glyph_of(written).toned(look::QUIET))
                 .hint_text(RichText::new(foremost.as_str()).heading())
@@ -577,7 +590,14 @@ fn heading(
     let hung = written.parent.as_ref().map(Id::as_str).unwrap_or_default();
     let row = ui.horizontal(|ui| {
         label_in(ui, PARENT, look::QUIET, 0.0);
-        ui.add(egui::Label::new(RichText::new(hung).monospace().color(look::TEXT)).truncate());
+
+        let (said, colour) = if hung.is_empty() {
+            ("None", look::DIM)
+        } else {
+            (hung, look::TEXT)
+        };
+
+        ui.add(egui::Label::new(RichText::new(said).monospace().color(colour)).truncate());
     });
     let across = row.response.rect.with_max_x(ui.max_rect().right());
 
@@ -679,7 +699,7 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
                 colour.unwrap_or_else(|| ui.visuals().widgets.inactive.text_color()),
             );
 
-            let edit = TextEdit::singleline(&mut typed)
+            let edit = look::field(&mut typed)
                 .id(field)
                 .font(egui::TextStyle::Monospace)
                 .text_color_opt(colour)
@@ -778,55 +798,43 @@ fn fields(
     let mut goes_to = None;
     let part = shown.registered.name;
 
-    for field in shown.registered.fields {
-        let Some((value, alike)) = shown.value(field.name) else {
-            continue;
-        };
-        let whole =
-            matches!(field.kind, Kind::Number { .. }) && shown.takes_only_whole_numbers(field.name);
+    for group in arranged(shown.registered) {
+        let is_said = || group.rows.iter().any(|(field, _)| shown.says(field.name));
 
-        let to = match worn.and_then(|worn| worn.gives(shown.registered, field.name)) {
-            Some((style, styled)) => {
-                let is_said_here = shown.says(field.name);
-                let value = if is_said_here { &value } else { &styled };
+        let mut rows = |ui: &mut Ui| {
+            for (field, shows) in &group.rows {
+                let at = Row {
+                    part: shown.registered,
+                    field,
+                    shows,
+                };
+                let Some(outcome) = at.show(ui, shown, (bench, worn), playing.as_deref_mut())
+                else {
+                    continue;
+                };
 
-                let (to, pressed) =
-                    worn_row(ui, part, field, (style, is_said_here), value, whole, bench);
-
-                if pressed == Some(Pressed::GoesToTheStyle) {
-                    goes_to = Some(style.clone());
+                match outcome {
+                    Outcome::Changed(made) => change = Some(made),
+                    Outcome::GoesTo(style) => goes_to = Some(style),
                 }
-
-                to
             }
-
-            None => row(ui, part, field, &value, alike, whole, bench).map(To::This),
         };
 
-        if let Value::Text(key) = &value
-            && alike
-            && !key.is_empty()
-            && is_a_key(part, field.name)
-        {
-            let given = match shown.value(GIVEN) {
-                Some((Value::Text(given), _)) => given,
-                _ => String::new(),
-            };
+        if group.title.is_empty() {
+            rows(ui);
 
-            what_a_key_says(ui, &bench.speaking, key, &given, width_of_a_label(ui));
+            continue;
         }
 
-        if let Some(value) = to {
-            change = Some(Change {
-                part,
-                field: field.name.to_owned(),
-                value,
-            });
-        }
+        let id = ui.make_persistent_id(("group", part, group.title));
+        let mut section =
+            CollapsingState::load_with_default_open(ui.ctx(), id, !group.is_folded || is_said());
 
-        if let Some(playing) = &mut playing {
-            playing.field(ui, shown.registered, field);
-        }
+        subheading(ui, &mut section, group.title);
+        section.show_body_unindented(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = look::SMALL;
+            rows(ui);
+        });
     }
 
     let offered = bench.offers(part);
@@ -883,13 +891,172 @@ fn fields(
         .or(goes_to.map(Outcome::GoesTo))
 }
 
+struct Arranged<'a> {
+    title: &'static str,
+    is_folded: bool,
+    rows: Vec<(&'a Field, As)>,
+}
+
+fn arranged(part: &Registered) -> Vec<Arranged<'_>> {
+    let mut rest: Vec<&Field> = part.fields.iter().collect();
+
+    let mut groups: Vec<Arranged<'_>> = part
+        .shown
+        .iter()
+        .map(|group| Arranged {
+            title: group.title,
+            is_folded: group.is_folded,
+            rows: group
+                .fields
+                .iter()
+                .filter_map(|shown| {
+                    let at = rest.iter().position(|field| field.name == shown.field)?;
+
+                    Some((rest.remove(at), *shown))
+                })
+                .collect(),
+        })
+        .collect();
+    let plainly = rest
+        .into_iter()
+        .map(|field| (field, As::plainly(field.name)));
+
+    match groups.first_mut().filter(|group| group.title.is_empty()) {
+        Some(first) => first.rows.extend(plainly),
+
+        None => groups.insert(
+            0,
+            Arranged {
+                title: "",
+                is_folded: false,
+                rows: plainly.collect(),
+            },
+        ),
+    }
+
+    groups
+}
+
+fn subheading(ui: &mut Ui, section: &mut CollapsingState, title: &str) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), look::ROW), Sense::click());
+    let colour = if response.hovered() {
+        look::TEXT
+    } else {
+        look::DIM
+    };
+    let turn_at = pos2(
+        rect.right() - look::ICON * 0.5,
+        rect.center().y + look::TIGHT,
+    );
+
+    let words = rect
+        .with_max_x(turn_at.x - look::ICON)
+        .translate(vec2(0.0, look::TIGHT));
+
+    response.widget_info(|| {
+        WidgetInfo::selected(Role::Button, ui.is_enabled(), section.is_open(), title)
+    });
+    look::said_in(
+        ui,
+        words,
+        title,
+        look::QUIET,
+        FontId::new(look::SMALL_TYPE, look::strong()),
+    );
+    look::turn(ui, turn_at, colour, section.is_open());
+    look::ring(ui, &response, rect);
+
+    if response.clicked() {
+        section.toggle(ui);
+    }
+}
+
+fn adds_a_part(
+    ui: &mut Ui,
+    fits: impl Fn(&Registered) -> bool,
+    document: &Document,
+) -> Option<&'static str> {
+    let salt = Salt::unique("a part sought");
+    let mut added = None;
+    let button = Button::new((Icon::Add.atom(), "Add part"))
+        .min_size(vec2(ui.available_width(), look::CONTROL));
+
+    let opened = |ui: &mut Ui| {
+        ui.set_width(look::MENU);
+
+        let mut sought = ui
+            .data(|data| data.get_temp::<String>(salt))
+            .unwrap_or_default();
+
+        let field = look::search(ui, &mut sought, ui.available_width());
+
+        field.request_focus();
+
+        let lowered = sought.to_lowercase();
+        let mut found: Vec<(i32, &Registered)> = document
+            .registry()
+            .parts()
+            .filter(|part| fits(part))
+            .filter_map(|part| {
+                let matched = matched(&look::spoken(part.name), part.says, &lowered)?;
+
+                Some((matched.score, part))
+            })
+            .collect();
+
+        found.sort_by_key(|(score, _)| Reverse(*score));
+
+        let takes_the_first = ui.input(|input| input.key_pressed(egui::Key::Enter));
+
+        look::long_menu(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+
+            for (at, (_, part)) in found.iter().enumerate() {
+                let offered = Offered {
+                    icon: Icon::of_part(part.name),
+                    title: &look::spoken(part.name),
+                    line: part.says,
+                    is_first: at == 0 && !sought.is_empty(),
+                };
+                let is_taken = at == 0 && takes_the_first && !sought.is_empty();
+
+                if look::offer(ui, &offered).clicked() || is_taken {
+                    added = Some(part.name);
+                    ui.close();
+                }
+            }
+
+            if found.is_empty() {
+                look::quiet(ui, "No part of that name");
+            }
+        });
+
+        ui.data_mut(|data| data.insert_temp(salt, sought));
+    };
+
+    let shown = MenuButton::from_button(button)
+        .config(MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside))
+        .ui(ui, opened);
+
+    if shown.1.is_none() {
+        ui.data_mut(|data| data.remove::<String>(salt));
+    }
+
+    added
+}
+
 pub fn width_of_a_label(ui: &Ui) -> f32 {
     (ui.available_width() * LABEL_SHARE).min(WIDEST_LABEL)
 }
 
-fn label(ui: &mut Ui, name: &str, alike: bool, slot: f32) -> egui::Response {
-    let colour = if alike { look::QUIET } else { look::WARNING };
-    let response = label_in(ui, name, colour, slot);
+fn label(ui: &mut Ui, said: &str, alike: bool, is_said: bool, slot: f32) -> egui::Response {
+    let colour = match (alike, is_said) {
+        (false, _) => look::WARNING,
+        (true, true) => look::TEXT,
+        (true, false) => look::QUIET,
+    };
+    let response = label_in(ui, said, colour, slot);
 
     if alike {
         response
@@ -898,94 +1065,222 @@ fn label(ui: &mut Ui, name: &str, alike: bool, slot: f32) -> egui::Response {
     }
 }
 
-fn label_in(ui: &mut Ui, name: &str, colour: Color32, slot: f32) -> egui::Response {
+fn label_in(ui: &mut Ui, said: &str, colour: Color32, slot: f32) -> egui::Response {
     let kept_free = if slot > 0.0 { slot + look::GAP } else { 0.0 };
     let width = (width_of_a_label(ui) - kept_free).max(0.0);
 
     let (rect, response) = ui.allocate_exact_size(vec2(width, look::CONTROL), Sense::hover());
 
-    let said = look::spoken(name);
-
-    if look::name(ui, rect, &said, colour) {
+    if look::name(ui, rect, said, colour) {
         response.on_hover_text(said)
     } else {
         response
     }
 }
 
-fn row(
-    ui: &mut Ui,
-    part: &str,
-    field: &Field,
-    value: &Value,
-    alike: bool,
-    whole: bool,
-    bench: &Bench,
-) -> Option<Value> {
-    ui.push_id((part, field.name), |ui| {
-        ui.horizontal(|ui| {
-            let slot = if field.may_be_nothing { look::BOX } else { 0.0 };
-
-            label(ui, field.name, alike, slot).on_hover_text(field.kind.to_string());
-
-            if !field.may_be_nothing {
-                return edited(ui, part, field.name, field.kind, value, whole, bench);
-            }
-
-            let mut is_said = *value != Value::Nothing;
-
-            if look::tick(ui, &mut is_said, &format!("Set {}", field.name))
-                .on_hover_text("Set it here instead of leaving the default")
-                .changed()
-            {
-                return Some(if is_said {
-                    unsaid(field.kind)
-                } else {
-                    Value::Nothing
-                });
-            }
-
-            if is_said {
-                edited(ui, part, field.name, field.kind, value, whole, bench)
-            } else {
-                ui.add_space(look::SMALL);
-                ui.label(RichText::new("Default").color(look::DIM));
-
-                None
-            }
-        })
-        .inner
-    })
-    .inner
+struct Row<'a> {
+    part: &'a Registered,
+    field: &'a Field,
+    shows: &'a As,
 }
 
-fn worn_row(
-    ui: &mut Ui,
-    part: &str,
-    field: &Field,
-    (style, is_said_here): (&Id, bool),
-    value: &Value,
+struct Told<'a> {
+    value: &'a Value,
+    alike: bool,
+    is_said: bool,
     whole: bool,
-    bench: &Bench,
-) -> (Option<To>, Option<Pressed>) {
-    let colour = if is_said_here { look::QUIET } else { look::DIM };
+}
 
-    ui.push_id((part, field.name), |ui| {
-        ui.horizontal(|ui| {
-            label_in(ui, field.name, colour, look::CONTROL).on_hover_text(field.kind.to_string());
+impl Row<'_> {
+    fn said(&self) -> String {
+        self.shows
+            .label
+            .map_or_else(|| look::spoken(self.field.name), str::to_owned)
+    }
 
-            let pressed = worn::button(ui, field.name, style, is_said_here);
-            let changed = edited(ui, part, field.name, field.kind, value, whole, bench);
+    fn helps(&self) -> String {
+        format!("{}\n\n{}", self.field.says, self.field)
+    }
 
-            if pressed == Some(Pressed::LeavesItToTheStyle) {
-                (Some(To::WhatItsStyleSays), pressed)
-            } else {
-                (changed.map(To::This), pressed)
+    fn edited(&self, ui: &mut Ui, value: &Value, whole: bool, bench: &Bench) -> Option<Value> {
+        let written = Edited {
+            part: self.part.name,
+            name: self.field.name,
+            said: &self.said(),
+            kind: self.field.kind,
+            usual: self.shows.range(self.field),
+            whole,
+        };
+
+        written.show(ui, value, bench)
+    }
+
+    fn show(
+        &self,
+        ui: &mut Ui,
+        shown: &Shown<'_>,
+        (bench, worn): (&Bench, Option<&Worn<'_>>),
+        playing: Option<&mut Playing<'_>>,
+    ) -> Option<Outcome> {
+        let Self { part, field, .. } = self;
+        let (value, alike) = shown.value(field.name)?;
+        let whole =
+            matches!(field.kind, Kind::Number { .. }) && shown.takes_only_whole_numbers(field.name);
+        let is_said = shown.says(field.name);
+        let mut goes_to = None;
+
+        let to = match worn.and_then(|worn| worn.gives(part, field.name)) {
+            Some((style, styled)) => {
+                let value = if is_said { &value } else { &styled };
+
+                let (to, pressed) = self.worn(ui, (style, is_said), value, whole, bench);
+
+                if pressed == Some(Pressed::GoesToTheStyle) {
+                    goes_to = Some(style.clone());
+                }
+
+                to
             }
+
+            None => self.plain(
+                ui,
+                &Told {
+                    value: &value,
+                    alike,
+                    is_said,
+                    whole,
+                },
+                bench,
+            ),
+        };
+
+        if let Value::Text(key) = &value
+            && alike
+            && !key.is_empty()
+            && is_a_key(part.name, field.name)
+        {
+            let given = match shown.value(GIVEN) {
+                Some((Value::Text(given), _)) => given,
+                _ => String::new(),
+            };
+
+            what_a_key_says(ui, &bench.speaking, key, &given, width_of_a_label(ui));
+        }
+
+        if let Some(playing) = playing {
+            playing.field(ui, part, field);
+        }
+
+        to.map(|value| {
+            Outcome::Changed(Change {
+                part: part.name,
+                field: field.name.to_owned(),
+                value,
+            })
+        })
+        .or(goes_to.map(Outcome::GoesTo))
+    }
+
+    fn plain(&self, ui: &mut Ui, told: &Told<'_>, bench: &Bench) -> Option<To> {
+        let Self { part, field, .. } = self;
+        let Told {
+            value,
+            alike,
+            is_said,
+            whole,
+        } = *told;
+
+        ui.push_id((part.name, field.name), |ui| {
+            ui.horizontal(|ui| {
+                let slot = if field.may_be_nothing { look::BOX } else { 0.0 };
+                let named = label(ui, &self.said(), alike, is_said, slot);
+
+                let across = named.rect.with_max_x(ui.max_rect().right());
+                let named = named.on_hover_text(self.helps());
+
+                if !field.may_be_nothing {
+                    let is_let_go = is_said
+                        && lets_go(ui, field.name, named.rect, ui.rect_contains_pointer(across));
+
+                    let changed = self.edited(ui, value, whole, bench).map(To::This);
+
+                    return if is_let_go {
+                        Some(To::WhatIsUnsaid)
+                    } else {
+                        changed
+                    };
+                }
+
+                let mut is_given = *value != Value::Nothing;
+
+                if look::tick(ui, &mut is_given, &format!("Set {}", field.name))
+                    .on_hover_text("Set it here instead of leaving the default")
+                    .changed()
+                {
+                    return Some(To::This(if is_given {
+                        unsaid(field.kind)
+                    } else {
+                        Value::Nothing
+                    }));
+                }
+
+                if is_given {
+                    self.edited(ui, value, whole, bench).map(To::This)
+                } else {
+                    ui.add_space(look::SMALL);
+                    ui.label(RichText::new("Default").color(look::DIM));
+
+                    None
+                }
+            })
+            .inner
         })
         .inner
-    })
-    .inner
+    }
+
+    fn worn(
+        &self,
+        ui: &mut Ui,
+        (style, is_said_here): (&Id, bool),
+        value: &Value,
+        whole: bool,
+        bench: &Bench,
+    ) -> (Option<To>, Option<Pressed>) {
+        let Self { part, field, .. } = self;
+        let colour = if is_said_here {
+            look::TEXT
+        } else {
+            look::QUIET
+        };
+
+        ui.push_id((part.name, field.name), |ui| {
+            ui.horizontal(|ui| {
+                label_in(ui, &self.said(), colour, look::CONTROL).on_hover_text(self.helps());
+
+                let pressed = worn::button(ui, field.name, style, is_said_here);
+                let changed = self.edited(ui, value, whole, bench);
+
+                if pressed == Some(Pressed::LeavesItToTheStyle) {
+                    (Some(To::WhatIsUnsaid), pressed)
+                } else {
+                    (changed.map(To::This), pressed)
+                }
+            })
+            .inner
+        })
+        .inner
+    }
+}
+
+fn lets_go(ui: &mut Ui, field: &str, label: Rect, is_seen: bool) -> bool {
+    let within = Rect::from_center_size(
+        pos2(label.right() - look::CONTROL * 0.5, label.center().y),
+        Vec2::splat(look::CONTROL),
+    );
+
+    look::icon_seen_when(ui, within, (Icon::Undo, &format!("Reset {field}")), is_seen)
+        .on_hover_text("Back to what it is unless it is set")
+        .clicked()
 }
 
 fn variable_row(
@@ -999,7 +1294,14 @@ fn variable_row(
         return None;
     }
 
-    let kind = kind_of(value);
+    let edited = Edited {
+        part,
+        name,
+        said: &look::spoken(name),
+        kind: kind_of(value),
+        usual: None,
+        whole: false,
+    };
 
     ui.push_id((part, name), |ui| {
         ui.horizontal(|ui| {
@@ -1010,18 +1312,17 @@ fn variable_row(
             };
 
             match given {
-                Given::ByTheScene { alike } => label(ui, name, alike, slot),
+                Given::ByTheScene { alike } => label(ui, &look::spoken(name), alike, true, slot),
 
-                Given::ByTheScript => {
-                    label_in(ui, name, look::DIM, slot).on_hover_text("As the script has it")
-                }
+                Given::ByTheScript => label_in(ui, &look::spoken(name), look::QUIET, slot)
+                    .on_hover_text("As the script has it"),
 
-                Given::ToNoOne => label_in(ui, name, look::WARNING, slot)
+                Given::ToNoOne => label_in(ui, &look::spoken(name), look::WARNING, slot)
                     .on_hover_text("The script has no variable of this name"),
             };
 
             if given == Given::ByTheScript {
-                return edited(ui, part, name, kind, value, false, bench);
+                return edited.show(ui, value, bench);
             }
 
             if look::icon_button(ui, Icon::Remove, &format!("Leave {name} to the script"))
@@ -1031,7 +1332,7 @@ fn variable_row(
                 return Some(Value::Nothing);
             }
 
-            edited(ui, part, name, kind, value, false, bench)
+            edited.show(ui, value, bench)
         })
         .inner
     })
@@ -1074,7 +1375,7 @@ fn written(number: f64) -> String {
     egui::emath::format_with_decimals_in_range(number, 0..=DIGITS_SHOWN)
 }
 
-fn number<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
+fn dragged<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
     let spaced = if unit.is_empty() || unit == "°" || unit == "×" {
         unit.to_owned()
     } else {
@@ -1155,104 +1456,151 @@ pub fn three(
     }
 }
 
-fn edited(
-    ui: &mut Ui,
-    part: &str,
-    name: &str,
+struct Edited<'a> {
+    part: &'a str,
+    name: &'a str,
+    said: &'a str,
     kind: Kind,
-    value: &Value,
+    usual: Option<[f64; 2]>,
     whole: bool,
-    bench: &Bench,
-) -> Option<Value> {
-    match (kind, value) {
-        (Kind::Flag, Value::Flag(flag)) => {
-            let mut flag = *flag;
+}
 
-            look::tick(ui, &mut flag, name)
-                .changed()
-                .then_some(Value::Flag(flag))
-        }
+fn filled(held: f64, [low, high]: [f64; 2]) -> [f32; 2] {
+    let share = |of: f64| ((of - low) / (high - low)).clamp(0.0, 1.0) as f32;
+    let [from, to] = [share(0.0_f64.clamp(low, high)), share(held)];
 
-        (Kind::Number { least, most, unit }, Value::Number(held)) => {
-            let mut held = *held;
+    [from.min(to), from.max(to)]
+}
 
-            let drag = number(&mut held, least, most, unit);
-            let drag = if whole {
-                drag.speed(0.05).max_decimals(0)
-            } else {
-                drag
-            };
+impl Edited<'_> {
+    fn a_number(&self, ui: &mut Ui, held: f64, unit: &str, limits: [f64; 2]) -> Option<Value> {
+        let Self { usual, whole, .. } = *self;
+        let [least, most] = limits;
+        let width = ui.available_width();
+        let mut number = held;
 
-            look::number(ui, ui.available_width(), drag)
-                .changed()
-                .then_some(Value::Number(if whole { held.round() } else { held }))
-        }
+        let drag = dragged(&mut number, least, most, unit);
+        let drag = match usual {
+            Some([low, high]) => drag.speed((high - low) / f64::from(width.max(1.0))),
+            None if whole => drag.speed(0.05),
+            None => drag,
+        };
+        let drag = if whole { drag.max_decimals(0) } else { drag };
 
-        (Kind::Place, Value::Three(held)) => {
-            three(ui, *held, [-FARTHEST, FARTHEST], AXES).map(Value::Three)
-        }
+        let response = match usual {
+            Some(usual) => look::number_between(ui, width, filled(held, usual), drag),
+            None => look::number(ui, width, drag),
+        };
 
-        (Kind::Size, Value::Three(held)) => {
-            three(ui, *held, [THINNEST, FARTHEST], AXES).map(Value::Three)
-        }
+        response
+            .changed()
+            .then_some(Value::Number(if whole { number.round() } else { number }))
+    }
 
-        (Kind::Colour, Value::Three(held)) => {
-            let opens = bench
-                .picks
-                .as_ref()
-                .is_some_and(|picks| picks.0 == part && picks.1 == name);
-            picker::show(ui, *held, &bench.display, opens).map(Value::Three)
-        }
+    fn one_of(&self, ui: &mut Ui, held: &str, choices: &'static [&'static str]) -> Option<Value> {
+        let mut picked = None;
 
-        (Kind::OneOf(choices), Value::Text(held)) => {
-            let mut picked = None;
+        let mut offers = |ui: &mut Ui, choice: &str| {
+            if look::toggle(ui, held == choice, look::spoken(choice)).clicked() && held != choice {
+                picked = Some(Value::Text(choice.to_owned()));
+            }
+        };
 
-            ui.spacing_mut().button_padding.x = look::SMALL;
-
-            ComboBox::from_id_salt("choice")
-                .icon(look::chevron)
-                .width(ui.available_width())
-                .truncate()
-                .selected_text(held)
-                .show_ui(ui, |ui| {
-                    for choice in choices {
-                        if ui.selectable_label(held == choice, *choice).clicked() {
-                            picked = Some(Value::Text((*choice).to_owned()));
-                        }
-                    }
-                });
-
-            picked
-        }
-
-        (Kind::Keys, Value::Text(held)) => keys(ui, held, bench),
-
-        (_, Value::Text(held)) => {
-            let files = names_a_file(part, name).map(|takes| FieldOfAFile {
-                part: part.to_owned(),
-                field: name.to_owned(),
-                takes,
+        if look::fit_beside_each_other(ui, choices.iter().map(|choice| look::spoken(choice))) {
+            look::segments(ui, |ui| {
+                for choice in choices {
+                    offers(ui, choice);
+                }
             });
-            let called = if name == FILE { part } else { name };
 
-            text(
-                ui,
-                held,
-                &Offers {
-                    files,
-                    names: bench.moves.names(part, name),
-                    entities: (kind == Kind::Entity)
-                        .then_some(bench.document.as_ref())
-                        .flatten()
-                        .map(|document| &document.scene().entities),
-                    is_a_key: is_a_key(part, name),
-                    called: look::spoken(called),
-                },
-                bench,
-            )
+            return picked;
         }
 
-        _ => None,
+        ui.spacing_mut().button_padding.x = look::SMALL;
+
+        ComboBox::from_id_salt("choice")
+            .icon(look::chevron)
+            .width(ui.available_width())
+            .truncate()
+            .selected_text(look::spoken(held))
+            .show_ui(ui, |ui| {
+                for choice in choices {
+                    offers(ui, choice);
+                }
+            });
+
+        picked
+    }
+
+    fn show(&self, ui: &mut Ui, value: &Value, bench: &Bench) -> Option<Value> {
+        let Self {
+            part, name, kind, ..
+        } = *self;
+
+        match (kind, value) {
+            (Kind::Flag, Value::Flag(flag)) => {
+                let mut flag = *flag;
+
+                look::switch(ui, &mut flag, name)
+                    .changed()
+                    .then_some(Value::Flag(flag))
+            }
+
+            (Kind::Number { least, most, unit }, Value::Number(held)) => {
+                self.a_number(ui, *held, unit, [least, most])
+            }
+
+            (Kind::Place, Value::Three(held)) => {
+                three(ui, *held, [-FARTHEST, FARTHEST], AXES).map(Value::Three)
+            }
+
+            (Kind::Size, Value::Three(held)) => {
+                three(ui, *held, [THINNEST, FARTHEST], AXES).map(Value::Three)
+            }
+
+            (Kind::Colour, Value::Three(held)) => {
+                let opens = bench
+                    .picks
+                    .as_ref()
+                    .is_some_and(|picks| picks.0 == part && picks.1 == name);
+
+                picker::show(ui, *held, &bench.display, opens).map(Value::Three)
+            }
+
+            (Kind::OneOf(choices), Value::Text(held)) => self.one_of(ui, held, choices),
+            (Kind::Keys, Value::Text(held)) => keys(ui, held, bench),
+
+            (_, Value::Text(held)) => {
+                let files = names_a_file(part, name).map(|takes| FieldOfAFile {
+                    part: part.to_owned(),
+                    field: name.to_owned(),
+                    takes,
+                });
+                let called = if name == FILE {
+                    look::spoken(part)
+                } else {
+                    self.said.to_owned()
+                };
+
+                text(
+                    ui,
+                    held,
+                    &Offers {
+                        files,
+                        names: bench.moves.names(part, name),
+                        entities: (kind == Kind::Entity)
+                            .then_some(bench.document.as_ref())
+                            .flatten()
+                            .map(|document| &document.scene().entities),
+                        is_a_key: is_a_key(part, name),
+                        called,
+                    },
+                    bench,
+                )
+            }
+
+            _ => None,
+        }
     }
 }
 
@@ -1297,7 +1645,17 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
         ui.spacing_mut().item_spacing.y = look::SMALL;
         ui.label(RichText::new(format!("The key at {}", told(key.at))).color(look::DIM));
 
-        if let Some(is) = edited(ui, "", "value", kind, &key.is.value(), false, bench)
+        let value = Edited {
+            part: "",
+            name: "value",
+            said: "Value",
+            kind,
+            usual: None,
+            whole: false,
+        };
+
+        if let Some(is) = value
+            .show(ui, &key.is.value(), bench)
             .and_then(|value| Keyed::of(&value))
         {
             changed.is = is;
@@ -1428,7 +1786,7 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         .is_a_key
         .then(|| Keys::offered(ui, &bench.speaking, field, (&typed, held)))
         .flatten();
-    let edit = TextEdit::singleline(&mut typed)
+    let edit = look::field(&mut typed)
         .id(field)
         .margin(margin)
         .desired_width(ui.available_width() - room_for_a_choice);

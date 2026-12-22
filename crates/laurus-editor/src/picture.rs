@@ -116,6 +116,7 @@ pub fn taken(
 
     editor.shows(stands.shows);
     editor.holds_a_brush(stands.shapes);
+    editor.turns_to(stands.workspace);
     editor.brings_up(stands.pane);
     editor.speaks(stands.language);
 
@@ -147,7 +148,7 @@ pub fn taken(
         (is_profiled, FRAMES_TO_PROFILE as usize),
         (stands.plays, FRAMES_PLAYED),
         (
-            stands.project || stands.picks.is_some(),
+            stands.project || stands.picks.is_some() || stands.finds.is_some(),
             FRAMES_A_DIALOG_COMES_IN,
         ),
     ]
@@ -233,6 +234,7 @@ pub fn taken(
 
         if frame == 0 {
             editor.is_asked_first(stands);
+            editor.looks_for(stands.finds.as_deref());
         }
 
         if frame == 1 && is_profiled {

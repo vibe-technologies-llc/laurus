@@ -7,7 +7,7 @@ use super::{Driven, FRAME, button, moved};
 use crate::decorations::{CLOSES, MAXIMIZES, MINIMIZES, RESTORES};
 
 const A_WHILE: Duration = Duration::from_secs(1);
-const ON_THE_BAR: Pos2 = pos2(400.0, 16.0);
+const ON_THE_BAR: Pos2 = pos2(540.0, 16.0);
 const ON_THE_BOTTOM_EDGE: Pos2 = pos2(800.0, 898.0);
 const IN_THE_TOP_RIGHT_CORNER: Pos2 = pos2(1598.0, 1.0);
 

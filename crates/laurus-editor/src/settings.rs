@@ -1,6 +1,6 @@
 use egui::{
-    Align, Atom, Button, ComboBox, Context, Frame, Id, Key, Layout, Modal, RichText, ScrollArea,
-    Sense, Slider, Ui, vec2,
+    Align, Atom, Button, ComboBox, Context, CornerRadius, Frame, Id, Key, Layout, Modal, RichText,
+    ScrollArea, Sense, Slider, Ui, UiBuilder, vec2,
 };
 use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
@@ -29,6 +29,15 @@ const CAMERA: Setting = Setting::toggle("restore_camera", "Restore camera on ope
 const METRICS: Setting = Setting::toggle("show_metrics", "Frame time and GPU usage", true);
 const MONITOR: Setting = Setting::volume("preview_volume", "Play mode volume");
 const MUTE: Setting = Setting::toggle("mute_preview", "Mute play mode", false);
+const STILL: Setting = Setting::toggle("less_motion", "Less motion", false);
+const WIDTH: f32 = 860.0;
+const HEIGHT: f32 = 560.0;
+const RAIL_ROW: f32 = 28.0;
+const SETTING_ROW: f32 = 36.0;
+const SHARE_OF_A_CONTROL: f32 = 0.54;
+const CONTROL_WIDE: f32 = 280.0;
+const MOST_BESIDE_EACH_OTHER: usize = 5;
+const NUMBER: f32 = 72.0;
 const LETTERS: &[&str] = &[
     "Q", "W", "E", "R", "A", "B", "C", "D", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "S",
     "T", "U", "V", "Y", "Z",
@@ -77,7 +86,7 @@ pub const TOOLS: [(Setting, Tool, Icon, &str); 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
-enum Section {
+pub enum Section {
     #[default]
     General,
     Editor(Page),
@@ -106,6 +115,10 @@ impl Memory {
 
     pub fn shows_metrics(&self) -> bool {
         METRICS.value(&self.besides) != 0.0
+    }
+
+    pub fn wants_less_motion(&self) -> bool {
+        STILL.value(&self.besides) != 0.0
     }
 
     pub fn preview(&self) -> Preview {
@@ -148,7 +161,7 @@ fn key(setting: Setting, value: f32) -> Key {
 }
 
 impl Section {
-    fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Self::General => "General",
             Self::Editor(Page::Graphics) => "Viewport",
@@ -188,9 +201,9 @@ impl Section {
         }
     }
 
-    fn settings(self) -> Vec<Setting> {
+    pub fn settings(self) -> Vec<Setting> {
         match self {
-            Self::General => vec![SCALE, CAMERA, METRICS],
+            Self::General => vec![SCALE, CAMERA, METRICS, STILL],
             Self::Editor(Page::Graphics) => vec![QUALITY, RATE],
             Self::Editor(Page::Audio) => vec![MONITOR, MUTE],
             Self::Editor(Page::Controls) => vec![SPEED, INVERT],
@@ -200,7 +213,36 @@ impl Section {
     }
 }
 
+impl Section {
+    pub fn all() -> impl Iterator<Item = Self> {
+        std::iter::once(Self::General)
+            .chain(Page::ALL.map(Self::Editor))
+            .filter(|section| !section.settings().is_empty())
+            .chain(Page::ALL.map(Self::Game))
+    }
+
+    pub const fn is_of_the_game(self) -> bool {
+        matches!(self, Self::Game(_))
+    }
+
+    pub const fn icon(self) -> Icon {
+        match self {
+            Self::General => Icon::Adjust,
+            Self::Editor(Page::Graphics) => Icon::Camera,
+            Self::Game(Page::Graphics) => Icon::Picture,
+            Self::Editor(Page::Audio) | Self::Game(Page::Audio) => Icon::Sound,
+            Self::Editor(Page::Controls) | Self::Game(Page::Controls) => Icon::Button,
+            Self::Editor(Page::Accessibility) | Self::Game(Page::Accessibility) => Icon::Person,
+        }
+    }
+}
+
 impl Settings {
+    pub const fn opens_at(&mut self, section: Section) {
+        self.open = true;
+        self.section = section;
+    }
+
     pub fn show(
         &mut self,
         context: &Context,
@@ -208,12 +250,9 @@ impl Settings {
         stage: Option<&Stage>,
         events: &[Event],
     ) {
-        let frame = Frame::window(&context.global_style());
-        let room = context.content_rect().size()
-            - frame.total_margin().sum()
-            - egui::Vec2::splat(look::INDENT);
-        let width = room.x.clamp(0.0, 800.0);
-        let height = (room.y - 2.0 * look::BAR).clamp(120.0, 448.0);
+        let frame = Frame::window(&context.global_style()).inner_margin(0);
+        let room = context.content_rect().size() - vec2(look::INDENT, 2.0 * look::BAR);
+        let size = vec2(room.x.min(WIDTH), room.y.min(HEIGHT)).max(egui::Vec2::ZERO);
         let listening = self.listening.is_some() || self.naming.is_some();
         let mut done = false;
 
@@ -221,77 +260,57 @@ impl Settings {
             .frame(frame)
             .backdrop_color(look::UNDER_ALL.gamma_multiply(0.68))
             .show(context, |ui| {
-                ui.set_width(width);
-                ui.heading("Settings");
-                ui.add_space(look::GAP);
-                look::rule(ui);
-                ui.add_enabled_ui(!listening, |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.set_height(height);
+                let (whole, _) = ui.allocate_exact_size(size, Sense::hover());
+                let rail = whole.with_max_x(whole.left() + (size.x * 0.24).clamp(136.0, 192.0));
 
-                        let rail = (width * 0.23).min(160.0);
+                ui.painter().rect_filled(
+                    rail,
+                    CornerRadius {
+                        ne: 0,
+                        se: 0,
+                        ..look::FLOATS
+                    },
+                    look::WINDOW,
+                );
 
-                        ui.allocate_ui_with_layout(
-                            vec2(rail, height),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                ui.set_width(rail);
-                                ScrollArea::vertical()
-                                    .id_salt("categories")
-                                    .max_height(height)
-                                    .show(ui, |ui| {
-                                        self.navigation(ui, stage.is_some());
-                                    });
-                            },
-                        );
-                        ui.add_space(look::SPACE);
-                        ui.vertical(|ui| {
-                            ui.set_width(ui.available_width());
-                            ScrollArea::vertical()
-                                .id_salt(self.section)
-                                .max_height(height)
-                                .auto_shrink([false, false])
-                                .show(ui, |ui| {
-                                    self.content(ui, memory, stage);
-                                });
-                        });
+                ui.scope_builder(UiBuilder::new().max_rect(rail.shrink(look::PAD)), |ui| {
+                    ui.add_enabled_ui(!listening, |ui| {
+                        ScrollArea::vertical()
+                            .id_salt("categories")
+                            .auto_shrink(false)
+                            .show(ui, |ui| self.navigation(ui, stage.is_some()));
                     });
                 });
-                look::rule(ui);
-                ui.add_space(look::GAP);
 
-                if let Some(naming) = &self.naming {
-                    let (step, steps) = naming.step();
+                let beside = whole.with_min_x(rail.right());
+                let (told, below) =
+                    beside.split_top_bottom_at_y(beside.bottom() - look::SECTION - look::INDENT);
 
-                    ui.horizontal(|ui| {
-                        ui.colored_label(look::ACCENT, naming.asks().to_string());
-                        ui.weak(format!("{step} of {steps}. {HOW_TO_GO_ON}"));
-                    });
-                } else if let Some(capture) = &self.listening {
-                    asks_for_a_key(ui, capture);
-                } else {
-                    ui.horizontal(|ui| {
-                        let restores =
-                            Button::new("Restore defaults").min_size(vec2(0.0, look::SECTION));
-
-                        if ui
-                            .add(restores)
-                            .on_hover_text("Only the settings of this section")
-                            .clicked()
-                        {
-                            self.reset(&mut memory.besides);
-                        }
-
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            done = look::primary(
-                                ui,
-                                true,
-                                Button::new("Done").min_size(vec2(72.0, look::SECTION)),
-                            )
-                            .clicked();
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(told.with_min_x(told.left() + look::INDENT))
+                        .id_salt(self.section),
+                    |ui| {
+                        ui.add_enabled_ui(!listening, |ui| {
+                            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                                ui.set_width(ui.available_width() - look::INDENT);
+                                self.content(ui, memory, stage);
+                            });
                         });
-                    });
-                }
+                    },
+                );
+
+                ui.painter().hline(
+                    below.x_range(),
+                    below.top(),
+                    look::hairline(ui.ctx(), look::LINE),
+                );
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(below.shrink2(vec2(look::INDENT, look::PAD)))
+                        .layout(Layout::left_to_right(Align::Center)),
+                    |ui| done = self.ends(ui, &mut memory.besides),
+                );
             });
 
         if listening && let Some(naming) = &mut self.naming {
@@ -320,11 +339,51 @@ impl Settings {
         }
     }
 
+    fn ends(&mut self, ui: &mut Ui, besides: &mut Table) -> bool {
+        if let Some(naming) = &self.naming {
+            let (step, steps) = naming.step();
+
+            ui.colored_label(look::ACCENT, naming.asks().to_string());
+            ui.weak(format!("{step} of {steps}. {HOW_TO_GO_ON}"));
+
+            return false;
+        }
+
+        if let Some(capture) = &self.listening {
+            asks_for_a_key(ui, capture);
+
+            return false;
+        }
+
+        let restores = look::flat(ui, |ui| {
+            ui.add(Button::new("Restore defaults").min_size(vec2(0.0, look::SECTION)))
+        });
+
+        if restores
+            .on_hover_text("Only the settings of this section")
+            .clicked()
+        {
+            self.reset(besides);
+        }
+
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            look::primary(
+                ui,
+                true,
+                Button::new("Done").min_size(vec2(72.0, look::SECTION)),
+            )
+            .clicked()
+        })
+        .inner
+    }
+
     fn navigation(&mut self, ui: &mut Ui, available: bool) {
         let mut select = |ui: &mut Ui, section: Section| {
-            let label = section.title();
-            let button = Button::selectable(section == self.section, (label, Atom::grow()))
-                .min_size(vec2(ui.available_width(), look::SECTION));
+            let is_chosen = section == self.section;
+            let icon = section.icon().toned(look::QUIET);
+
+            let button = Button::selectable(is_chosen, (icon, section.title(), Atom::grow()))
+                .min_size(vec2(ui.available_width(), RAIL_ROW));
 
             if ui.add(button).clicked() {
                 self.section = section;
@@ -333,21 +392,18 @@ impl Settings {
 
         look::among_choices(ui);
         ui.spacing_mut().item_spacing.y = look::TIGHT;
-        group(ui, "Editor");
-        select(ui, Section::General);
+        heads(ui, "Editor");
 
-        for section in Page::ALL.map(Section::Editor) {
-            if !section.settings().is_empty() {
-                select(ui, section);
-            }
+        for section in Section::all().filter(|section| !section.is_of_the_game()) {
+            select(ui, section);
         }
 
-        ui.add_space(look::SPACE);
-        group(ui, "Game");
+        ui.add_space(look::PAD);
+        heads(ui, "Game");
 
         ui.add_enabled_ui(available, |ui| {
-            for page in Page::ALL {
-                select(ui, Section::Game(page));
+            for section in Section::all().filter(|section| section.is_of_the_game()) {
+                select(ui, section);
             }
         });
     }
@@ -371,8 +427,8 @@ impl Settings {
     }
 
     fn content(&mut self, ui: &mut Ui, memory: &mut Memory, stage: Option<&Stage>) {
-        ui.add_space(look::GAP);
-        ui.heading(self.section.title());
+        ui.add_space(look::INDENT);
+        ui.label(look::title(self.section.title()).size(look::TITLE));
         ui.label(RichText::new(self.section.detail()).color(look::QUIET));
         ui.add_space(look::SPACE);
 
@@ -388,11 +444,11 @@ impl Settings {
             };
 
             if let Some(reason) = stage.and_then(|stage| stage.unavailable(setting)) {
-                ui.horizontal(|ui| {
-                    ui.label(setting.title());
-                    ui.strong(shown_in(stage, setting, value));
-                    ui.weak(reason.to_string());
-                });
+                cannot_be_set(
+                    ui,
+                    setting,
+                    &format!("{}. {reason}", shown_in(stage, setting, value)),
+                );
 
                 if let Some(stage) = stage.filter(|_| setting == UPSCALER) {
                     says_what_upscales(ui, stage);
@@ -549,56 +605,108 @@ impl Settings {
     }
 }
 
+fn heads(ui: &mut Ui, said: &str) {
+    ui.horizontal(|ui| {
+        ui.set_height(RAIL_ROW);
+        ui.add_space(look::PAD);
+        ui.label(look::eyebrow(said));
+    });
+}
+
 fn shown_in(stage: Option<&Stage>, setting: Setting, value: f32) -> String {
     stage.map_or_else(|| setting.shown(value), |stage| stage.shown(setting, value))
 }
 
+fn cannot_be_set(ui: &mut Ui, setting: Setting, said: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.set_min_height(SETTING_ROW);
+        ui.label(setting.title());
+        ui.weak(said);
+    });
+}
+
 fn says_what_upscales(ui: &mut Ui, stage: &Stage) {
     for (index, said) in stage.said_of_what_upscales().enumerate() {
-        if index == 0 {
-            ui.label(said);
-        } else {
-            ui.weak(said);
-        }
+        let colour = if index == 0 { look::QUIET } else { look::DIM };
+
+        ui.label(RichText::new(said).small().color(colour));
     }
 }
 
 fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Option<f32> {
-    const LABEL: f32 = 0.42;
-    const NUMBER: f32 = 72.0;
-
     let mut next = value;
+    let is_a_switch = matches!(setting.kind, Kind::Toggle);
+    let sense = if is_a_switch {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (within, pressed) = ui.allocate_exact_size(vec2(ui.available_width(), SETTING_ROW), sense);
+    let room = (within.width() * SHARE_OF_A_CONTROL).min(CONTROL_WIDE);
 
-    ui.horizontal(|ui| {
-        let labelled = (ui.available_width() * LABEL).round();
-        let (label, _) = ui.allocate_exact_size(vec2(labelled, look::CONTROL), Sense::hover());
+    let (label, control) = within.split_left_right_at_x(within.right() - room);
 
-        look::name(ui, label, &setting.title(), look::QUIET);
+    look::name(
+        ui,
+        label.with_max_x(label.right() - look::PAD),
+        &setting.title(),
+        look::TEXT,
+    );
+    ui.painter().hline(
+        within.x_range(),
+        within.bottom(),
+        look::hairline(ui.ctx(), look::LINE),
+    );
 
-        let width = ui.available_width() - look::INDENT;
-
-        match setting.kind {
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(control)
+            .layout(Layout::right_to_left(Align::Center)),
+        |ui| match setting.kind {
             Kind::Toggle => {
-                let mut on = value != 0.0;
+                let mut on = (value != 0.0) != pressed.clicked();
 
-                look::tick(ui, &mut on, &setting.title());
+                look::switch(ui, &mut on, &setting.title());
                 next = f32::from(u8::from(on));
             }
 
             Kind::Choice(names) => {
-                ComboBox::from_id_salt(setting.key)
+                let offered: Vec<f32> = (0..names.len())
+                    .map(|index| index as f32)
+                    .filter(|one| stage.is_none_or(|stage| stage.offers(setting, *one)))
+                    .collect();
+                let said = |one: &f32| shown_in(stage, setting, *one);
+
+                let beside = look::wide_beside_each_other(ui, offered.iter().map(said));
+
+                if offered.len() <= MOST_BESIDE_EACH_OTHER && beside <= ui.available_width() {
+                    let across = Layout::left_to_right(Align::Center);
+
+                    ui.allocate_ui_with_layout(vec2(beside, look::CONTROL), across, |ui| {
+                        look::segments(ui, |ui| {
+                            for one in &offered {
+                                look::choice(ui, &mut next, *one, said(one));
+                            }
+                        });
+                    });
+
+                    return;
+                }
+
+                let shown = ComboBox::from_id_salt(setting.key)
                     .icon(look::chevron)
-                    .width(width)
+                    .width(ui.available_width())
+                    .truncate()
                     .selected_text(shown_in(stage, setting, value))
                     .show_ui(ui, |ui| {
-                        let offered = (0..names.len())
-                            .map(|index| index as f32)
-                            .filter(|one| stage.is_none_or(|stage| stage.offers(setting, *one)));
-
-                        for one in offered {
-                            look::choice(ui, &mut next, one, shown_in(stage, setting, one));
+                        for one in &offered {
+                            look::choice(ui, &mut next, *one, said(one));
                         }
                     });
+
+                shown
+                    .response
+                    .on_hover_text(shown_in(stage, setting, value));
             }
 
             Kind::Range {
@@ -607,7 +715,7 @@ fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Opti
                 step,
                 unit,
             } => {
-                ui.spacing_mut().slider_width = (width - NUMBER).max(54.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - NUMBER).max(54.0);
 
                 let slider = Slider::new(&mut next, least..=most)
                     .step_by(f64::from(step))
@@ -632,10 +740,13 @@ fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Opti
                         })
                     });
 
-                look::slider(ui, slider);
+                let across = Layout::left_to_right(Align::Center);
+
+                ui.with_layout(across, |ui| look::slider(ui, slider));
             }
-        }
-    });
+        },
+    );
+    ui.advance_cursor_after_rect(within);
 
     (value != next).then_some(next)
 }

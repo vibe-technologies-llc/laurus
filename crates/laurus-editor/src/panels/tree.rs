@@ -5,7 +5,8 @@ use laurus_scene::{Id, Place, Written};
 
 use crate::{
     bench::{Ask, Bench},
-    document::{Among, Document, Placed, Toward, called_anew},
+    commands::{CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, MOVE_DOWN, MOVE_UP, PASTE},
+    document::{Among, Document, Placed, called_anew},
     dragging::{Does, Load, Mark, Refused, Where, Would, below_the_rows},
     glyph::Icon,
     look::{self, INDENT, Marked, ROW},
@@ -14,7 +15,7 @@ use crate::{
 const ROOM: &str = "room below the rows";
 const OPENS_AFTER: f64 = 0.6;
 const SHARE_OF_A_ROW_BETWEEN: f32 = 0.25;
-const POINTS_A_SECOND_IT_SCROLLS: f32 = 480.0;
+const POINTS_A_SECOND_IT_SCROLLS: f32 = 24.0 * ROW;
 const MOST_A_FRAME_SCROLLS: f32 = 0.05;
 
 struct Row {
@@ -200,7 +201,12 @@ impl Tree {
         self.opens_down_to_the_foremost(bench);
 
         let Some(document) = &bench.document else {
-            look::quiet(ui, "No scene open");
+            look::nothing(
+                ui,
+                Icon::Hierarchy,
+                "No scene open",
+                "What stands in a scene is listed here",
+            );
             return;
         };
 
@@ -506,7 +512,7 @@ fn scene_row(ui: &mut Ui, is_chosen: bool) -> Response {
     } else {
         (Marked::Not, look::TEXT, look::QUIET)
     };
-    let icon_at = pos2(rect.left() + look::SMALL + INDENT * 0.5, rect.center().y);
+    let icon_at = pos2(rect.left() + look::SMALL + INDENT * 1.5, rect.center().y);
 
     response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), is_chosen, SAID));
     look::band(ui, &response, marked);
@@ -695,45 +701,65 @@ fn scrolls_near_an_edge(ui: &Ui, bench: &Bench) {
     }
 }
 
-fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
-    if let Some(document) = &mut bench.document {
-        document.hang(hung, from);
-        bench.scrolls_to_the_foremost = true;
+pub struct Addable {
+    pub said: &'static str,
+    pub icon: Icon,
+    like: &'static str,
+    parts: &'static [&'static str],
+}
+
+const fn addable(
+    said: &'static str,
+    like: &'static str,
+    parts: &'static [&'static str],
+    icon: Icon,
+) -> Addable {
+    Addable {
+        said,
+        icon,
+        like,
+        parts,
+    }
+}
+
+pub const ADDABLE: [Addable; 11] = [
+    addable("Empty", "entity", &[], Icon::Entity),
+    addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
+    addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
+    addable("View", "view", &["view"], Icon::Camera),
+    addable("Solid box", "solid", &["solid"], Icon::Solid),
+    addable("Mist", "murk", &["murk"], Icon::Fog),
+    addable(
+        "Smoke, fire or dust",
+        "particles",
+        &["particles"],
+        Icon::Fire,
+    ),
+    addable("Sound", "sound", &["sound"], Icon::Sound),
+    addable("Cutscene", "cutscene", &["cutscene"], Icon::Timeline),
+    addable("Script", "script", &["script"], Icon::Script),
+    addable("Person", "person", &["walker", "person"], Icon::Person),
+];
+
+impl Addable {
+    pub fn is_added(&self, bench: &mut Bench) {
+        let mut written = Written::default().with(&Place {
+            at: bench.ahead.to_array(),
+            ..Place::default()
+        });
+
+        for part in self.parts {
+            written.parts.entry((*part).to_owned()).or_default();
+        }
+
+        bench.add(self.like, written);
     }
 }
 
 pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
-    const KINDS: [(&str, &str, &[&str], Icon); 11] = [
-        ("Empty", "entity", &[], Icon::Entity),
-        ("Lamp", "lamp", &["lamp"], Icon::Lamp),
-        ("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
-        ("View", "view", &["view"], Icon::Camera),
-        ("Solid box", "solid", &["solid"], Icon::Solid),
-        ("Mist", "murk", &["murk"], Icon::Fog),
-        (
-            "Smoke, fire or dust",
-            "particles",
-            &["particles"],
-            Icon::Fire,
-        ),
-        ("Sound", "sound", &["sound"], Icon::Sound),
-        ("Cutscene", "cutscene", &["cutscene"], Icon::Timeline),
-        ("Script", "script", &["script"], Icon::Script),
-        ("Person", "person", &["walker", "person"], Icon::Person),
-    ];
-
-    for (said, like, parts, icon) in KINDS {
-        if ui.button((icon.atom(), said)).clicked() {
-            let mut written = Written::default().with(&Place {
-                at: bench.ahead.to_array(),
-                ..Place::default()
-            });
-
-            for part in parts {
-                written.parts.entry((*part).to_owned()).or_default();
-            }
-
-            bench.add(like, written);
+    for kind in &ADDABLE {
+        if ui.button((kind.icon.atom(), kind.said)).clicked() {
+            kind.is_added(bench);
         }
     }
 
@@ -802,57 +828,16 @@ fn interface_menu(ui: &mut Ui, bench: &mut Bench) {
 }
 
 pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
-    if ui
-        .add(egui::Button::new("Frame").shortcut_text("F"))
-        .clicked()
-    {
-        bench.asks.push(Ask::Frame);
-    }
-
-    for (said, keys) in [("Copy", "Ctrl+C"), ("Cut", "Ctrl+X")] {
-        if ui
-            .add(egui::Button::new(said).shortcut_text(keys))
-            .clicked()
-        {
-            if said == "Cut" {
-                bench.cut_the_chosen(ui.ctx());
-            } else {
-                bench.copy_the_chosen(ui.ctx());
-            }
-        }
-    }
-
-    if ui
-        .add(egui::Button::new("Duplicate").shortcut_text("Ctrl+D"))
-        .clicked()
-    {
-        bench.duplicate_the_chosen();
-    }
-
-    for (said, keys, toward) in [
-        ("Move up", "Alt+Up", Toward::TheFirst),
-        ("Move down", "Alt+Down", Toward::TheLast),
-    ] {
-        if ui
-            .add(egui::Button::new(said).shortcut_text(keys))
-            .clicked()
-        {
-            bench.moves_the_chosen(toward);
-        }
-    }
-
-    if ui.button("Clear parent").clicked() {
-        let chosen = bench.chosen.clone();
-
-        hangs(bench, &chosen, None);
+    for command in [CUT, COPY, PASTE, DUPLICATE] {
+        command.offered(ui, bench);
     }
 
     ui.separator();
 
-    if ui
-        .add(egui::Button::new("Delete").shortcut_text("Del"))
-        .clicked()
-    {
-        bench.delete_the_chosen();
+    for command in [FRAME, MOVE_UP, MOVE_DOWN, CLEAR_PARENT] {
+        command.offered(ui, bench);
     }
+
+    ui.separator();
+    DELETE.offered(ui, bench);
 }

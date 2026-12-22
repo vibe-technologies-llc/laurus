@@ -7,6 +7,7 @@ use toml::{Table, Value};
 
 use crate::{
     bench::Ask,
+    glyph::Icon,
     look::{self, ROW},
     versions::of,
 };
@@ -379,7 +380,7 @@ impl Conflicts {
         look::head(ui, |ui| {
             ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-            for (showing, name, hint) in [
+            let sorts = [
                 (
                     Showing::Asked,
                     format!("{} in question", merge.conflicts.len()),
@@ -395,9 +396,13 @@ impl Conflicts {
                     "Text".to_owned(),
                     "The lines of the file that differ between the two",
                 ),
-            ] {
-                look::choice(ui, &mut self.showing, showing, name).on_hover_text(hint);
-            }
+            ];
+
+            look::segments(ui, |ui| {
+                for (showing, name, hint) in sorts {
+                    look::choice(ui, &mut self.showing, showing, name).on_hover_text(hint);
+                }
+            });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let hint = match unanswered {
@@ -423,13 +428,18 @@ impl Conflicts {
         let answers = self.given(file, merge);
 
         if is_asked && merge.conflicts.is_empty() {
-            look::quiet(ui, "Nothing in question: everything merged by itself");
+            look::nothing(
+                ui,
+                Icon::Check,
+                "Nothing in question: everything merged by itself",
+                "",
+            );
 
             return;
         }
 
         if !is_asked && merge.alone.is_empty() {
-            look::quiet(ui, "Nothing was changed by one side alone");
+            look::nothing(ui, Icon::Check, "Nothing was changed by one side alone", "");
 
             return;
         }

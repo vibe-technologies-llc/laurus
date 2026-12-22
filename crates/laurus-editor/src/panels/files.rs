@@ -3,12 +3,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod folders;
+mod tile;
+
 use egui::{
-    Align, Align2, ComboBox, FontId, Layout, Modifiers, Rect, Response, ScrollArea, Sense, Slider,
-    StrokeKind, TextStyle, TextWrapMode, Ui, WidgetText, emath::GuiRounding as _, pos2, vec2,
+    Align, ComboBox, FontId, Layout, Modifiers, Rect, Response, ScrollArea, Sense, Slider, Ui,
+    UiBuilder, vec2,
 };
+use folders::{Did, Folders};
 use laurus_git::Kind as Changed;
 use laurus_runtime::Gpu;
+pub use tile::{Tile, across as tile_across, size as size_of_a_tile, tile};
 
 use crate::{
     bench::{Ask, Bench},
@@ -16,32 +21,37 @@ use crate::{
     files::{Found, Kind},
     filing::Moving,
     glyph::Icon,
-    look::{self, Marked, ROW},
+    hub::picture_of_a_scene,
+    look::{self, Blank, Marked, ROW},
     panels::git,
     pictured::{Look, Pictured},
 };
 
-const FULL_FILTERS: f32 = 704.0;
-const ROOM_FOR_A_SIZE: f32 = 864.0;
+const ROOM_FOR_ONE_HEAD: f32 = 520.0;
+const ROOM_FOR_HOW_SEEN: f32 = 200.0;
+const ROOM_FOR_A_SEARCH: f32 = 288.0;
+const ROOM_FOR_A_SIZE: f32 = 760.0;
+const ROOM_FOR_THE_FOLDERS: f32 = 560.0;
+const FOLDERS: f32 = 208.0;
 const SEARCH_WIDTH: f32 = 212.0;
 const NARROWEST_SEARCH: f32 = 96.0;
-const SEARCH_SHARE: f32 = 0.4;
+const SEARCH_SHARE: f32 = 0.24;
 const PATH_BESIDE_FILE: f32 = 400.0;
-const SLIDER_WIDTH: f32 = 96.0;
+const SLIDER_WIDTH: f32 = 72.0;
 const THE_TOP: &str = "the top of the project";
 const THE_PROJECT: &str = "the project";
 const PREFABS: &str = "scenes/";
-const ALL_KINDS: &str = "All";
+const BRINGS_THEM_IN: &str = "Drop files anywhere on this pane to bring them into the project";
+const ALL_KINDS: &str = "All kinds";
 const OPENS_AFTER: f64 = 0.6;
 const SMALLEST_TILE: f32 = 64.0;
-const LARGEST_TILE: f32 = 160.0;
-const FIRST_TILE: f32 = 80.0;
+const LARGEST_TILE: f32 = 192.0;
+const FIRST_TILE: f32 = 104.0;
 const STEP_OF_A_TILE: f32 = 4.0;
-const SHARE_OF_AN_ICON: f32 = 0.67;
-const LARGEST_ICON: u8 = 4;
 pub const SHOWS_TILES: &str = "Show as tiles";
 pub const SHOWS_ROWS: &str = "Show as a list";
 pub const TILE_SIZE: &str = "Size of the tiles";
+pub const KIND_SHOWN: &str = "Kind of file shown";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Seen {
@@ -87,6 +97,7 @@ enum Into<'a> {
 }
 
 type Checked = (Load, Option<String>, Result<Moving, Refused>);
+type Lingered = Option<Option<String>>;
 type MadeOf = (u64, Option<Kind>, String, Option<String>);
 
 pub struct Files {
@@ -104,6 +115,7 @@ pub struct Files {
     checked: Option<Checked>,
     pictured: Pictured,
     paths: BTreeMap<String, Option<PathBuf>>,
+    folders: Folders,
     #[cfg(test)]
     pub drawn_as: BTreeMap<String, Look>,
 }
@@ -125,6 +137,7 @@ impl Default for Files {
             checked: None,
             pictured: Pictured::default(),
             paths: BTreeMap::new(),
+            folders: Folders::default(),
             #[cfg(test)]
             drawn_as: BTreeMap::new(),
         }
@@ -222,29 +235,6 @@ fn the_top(bench: &Bench) -> String {
         .unwrap_or_else(|| "Files".to_owned())
 }
 
-pub fn tile_across(width: f32, wanted: f32) -> (usize, f32) {
-    let room = width.max(SMALLEST_TILE);
-    let columns = ((room + look::GAP) / (wanted + look::GAP)).floor().max(1.0);
-
-    let across = ((room + look::GAP) / columns - look::GAP) / STEP_OF_A_TILE;
-
-    (columns as usize, across.floor().max(1.0) * STEP_OF_A_TILE)
-}
-
-fn centred_name(ui: &Ui, rect: Rect, text: &str, colour: egui::Color32) {
-    let galley = WidgetText::from(text).into_galley(
-        ui,
-        Some(TextWrapMode::Truncate),
-        rect.width().max(0.0),
-        TextStyle::Body,
-    );
-    let start = Align2::CENTER_CENTER
-        .align_size_within_rect(galley.size(), rect)
-        .min;
-
-    ui.painter_at(rect).galley(start, galley, colour);
-}
-
 impl Files {
     #[cfg(test)]
     pub fn chosen(&self) -> Vec<&str> {
@@ -265,8 +255,6 @@ impl Files {
     }
 
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) -> Option<Found> {
-        let mut to_place = None;
-
         self.pictured.hears(ui.ctx());
 
         #[cfg(test)]
@@ -274,11 +262,7 @@ impl Files {
 
         ui.spacing_mut().item_spacing.y = 0.0;
 
-        self.choices(ui, bench);
-
-        let mut lingers = self.path_and_search(ui, bench);
-
-        look::rule(ui);
+        let mut lingers = self.heads(ui, bench);
 
         let sought = self.sought.to_lowercase();
         let found = || {
@@ -305,6 +289,8 @@ impl Files {
             self.items = items_of(found(), self.within.as_deref(), &sought);
             self.made_of = Some(made_of);
             self.paths.clear();
+            self.folders
+                .are_of(bench.files.revision(), bench.files.all());
 
             let keys: BTreeSet<String> = self.items.iter().map(Item::key).collect();
 
@@ -316,21 +302,76 @@ impl Files {
             self.lingers = None;
         }
 
+        let room = ui.available_rect_before_wrap();
+
+        if room.width() < ROOM_FOR_THE_FOLDERS {
+            return self.inside(ui, bench, lingers);
+        }
+
+        let beside = room.with_max_x(room.left() + FOLDERS);
+        let inside = room.with_min_x(beside.right() + look::GAP);
+
+        let held = ui
+            .scope_builder(UiBuilder::new().max_rect(beside), |ui| {
+                self.beside(ui, bench)
+            })
+            .inner;
+
+        if held.is_some() {
+            lingers = held;
+        }
+
+        ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
+            self.inside(ui, bench, lingers)
+        })
+        .inner
+    }
+
+    fn beside(&mut self, ui: &mut Ui, bench: &mut Bench) -> Lingered {
+        let mut folders = std::mem::take(&mut self.folders);
         let within = self.within.clone();
+        let mut lingers = None;
+
+        let did = folders.show(ui, &the_top(bench), within.as_deref(), |ui, row| {
+            if bench.dragging.over(ui, row.rect).is_some() {
+                lingers = Some(row.folder.map(str::to_owned));
+            }
+
+            self.takes(ui, bench, row.rect, Into::Folder(row.folder));
+        });
+
+        self.folders = folders;
+
+        if let Did::Opened(folder) = did {
+            self.opens(folder);
+        }
+
+        lingers
+    }
+
+    fn inside(&mut self, ui: &mut Ui, bench: &mut Bench, mut lingers: Lingered) -> Option<Found> {
+        let within = self.within.clone();
+        let mut to_place = None;
 
         if self.items.is_empty() {
-            look::quiet(
+            let room = ui.available_rect_before_wrap();
+            let (title, line) = match (self.sought.is_empty(), self.kind) {
+                (false, _) => ("No matches", "No file here has that in its name"),
+                (true, Some(_)) => ("No files of this kind", BRINGS_THEM_IN),
+                (true, None) => ("No files yet", BRINGS_THEM_IN),
+            };
+
+            look::blank(
                 ui,
-                if sought.is_empty() {
-                    "No files of this kind"
-                } else {
-                    "No matches"
+                Blank {
+                    icon: Some(self.kind.map_or(Icon::Folder, Kind::glyph)),
+                    title,
+                    line,
                 },
+                |_| (),
             );
 
-            let rest = ui.allocate_response(ui.available_size(), Sense::click());
-
-            self.takes(ui, bench, rest.rect, Into::Folder(within.as_deref()));
+            self.takes(ui, bench, room, Into::Folder(within.as_deref()));
 
             return None;
         }
@@ -342,15 +383,15 @@ impl Files {
                 let (columns, across) =
                     tile_across(ui.available_width() - 2.0 * look::PAD, self.wanted);
                 let rows = items.len().div_ceil(columns);
+                let size = tile::size(across);
+                let high = size.y + look::TIGHT;
 
-                ScrollArea::vertical().auto_shrink(false).show_rows(
-                    ui,
-                    across + look::GAP,
-                    rows,
-                    |ui, rows| {
+                ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show_rows(ui, high, rows, |ui, rows| {
                         for row in rows {
                             let (strip, _) = ui.allocate_exact_size(
-                                vec2(ui.available_width(), across + look::GAP),
+                                vec2(ui.available_width(), high),
                                 Sense::hover(),
                             );
 
@@ -363,10 +404,7 @@ impl Files {
                             {
                                 let left =
                                     strip.left() + look::PAD + column as f32 * (across + look::GAP);
-                                let rect = Rect::from_min_size(
-                                    egui::pos2(left, strip.top() + look::GAP),
-                                    vec2(across, across),
-                                );
+                                let rect = Rect::from_min_size(egui::pos2(left, strip.top()), size);
 
                                 let held = self.item(ui, rect, item, &items, bench, &mut to_place);
 
@@ -375,8 +413,7 @@ impl Files {
                                 }
                             }
                         }
-                    },
-                )
+                    })
             }
 
             Seen::Rows => ScrollArea::vertical().auto_shrink(false).show_rows(
@@ -416,149 +453,179 @@ impl Files {
         to_place
     }
 
-    fn choices(&mut self, ui: &mut Ui, bench: &mut Bench) {
+    fn heads(&mut self, ui: &mut Ui, bench: &mut Bench) -> Lingered {
         let wide = ui.available_width();
+        let mut lingers = None;
 
-        look::head(ui, |ui| {
-            if wide >= FULL_FILTERS {
-                ui.spacing_mut().item_spacing.x = look::TIGHT;
+        if wide >= ROOM_FOR_ONE_HEAD {
+            look::head(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    looks_again(ui, bench);
+                    self.how_seen(ui, wide);
+                    self.kinds(ui);
 
+                    let search = (wide * SEARCH_SHARE).clamp(NARROWEST_SEARCH, SEARCH_WIDTH);
+
+                    look::search(ui, &mut self.sought, search);
+                    lingers = self.path(ui, bench);
+                });
+            });
+        } else {
+            look::head(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    looks_again(ui, bench);
+                    lingers = self.path(ui, bench);
+                });
+            });
+
+            let is_narrow = wide < ROOM_FOR_A_SEARCH;
+            let has_room = wide >= ROOM_FOR_HOW_SEEN;
+
+            look::head(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if has_room {
+                        self.how_seen(ui, wide);
+                    }
+
+                    self.kinds(ui);
+
+                    if !is_narrow {
+                        let search = ui.available_width();
+
+                        look::search(ui, &mut self.sought, search);
+                    }
+                });
+            });
+
+            if is_narrow {
+                look::head(ui, |ui| {
+                    let search = ui.available_width();
+
+                    look::search(ui, &mut self.sought, search);
+                });
+            }
+        }
+
+        lingers
+    }
+
+    fn how_seen(&mut self, ui: &mut Ui, wide: f32) {
+        look::segments(ui, |ui| {
+            for (seen, icon, name) in [
+                (Seen::Rows, Icon::List, SHOWS_ROWS),
+                (Seen::Tiles, Icon::Grid, SHOWS_TILES),
+            ] {
+                if look::icon_toggle(ui, icon, name, self.seen == seen)
+                    .on_hover_text(name)
+                    .clicked()
+                {
+                    self.seen = seen;
+                }
+            }
+        });
+
+        if self.seen == Seen::Tiles && wide >= ROOM_FOR_A_SIZE {
+            ui.spacing_mut().slider_width = SLIDER_WIDTH;
+
+            let size = look::slider(
+                ui,
+                Slider::new(&mut self.wanted, SMALLEST_TILE..=LARGEST_TILE)
+                    .step_by(f64::from(STEP_OF_A_TILE))
+                    .show_value(false),
+            )
+            .on_hover_text(TILE_SIZE);
+
+            look::named_as(ui, &size, egui::Role::Slider, TILE_SIZE);
+        }
+    }
+
+    fn kinds(&mut self, ui: &mut Ui) {
+        let said = self.kind.map_or(ALL_KINDS, Kind::named);
+
+        let menu = ComboBox::from_id_salt("kind")
+            .icon(look::chevron)
+            .width(0.0)
+            .selected_text(said)
+            .show_ui(ui, |ui| {
                 look::choice(ui, &mut self.kind, None, ALL_KINDS);
 
                 for kind in Kind::ALL {
-                    look::choice(ui, &mut self.kind, Some(kind), kind.named());
-                }
-            } else {
-                ComboBox::from_id_salt("kind")
-                    .icon(look::chevron)
-                    .selected_text(self.kind.map_or(ALL_KINDS, Kind::named))
-                    .show_ui(ui, |ui| {
-                        look::choice(ui, &mut self.kind, None, ALL_KINDS);
-
-                        for kind in Kind::ALL {
-                            look::choice(ui, &mut self.kind, Some(kind), kind.named());
-                        }
-                    });
-            }
-
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if look::icon_button(ui, Icon::Refresh, "Look for files again")
-                    .on_hover_text("Look for files again")
-                    .clicked()
-                {
-                    bench.files.look_again();
-                }
-
-                ui.add_space(look::SMALL);
-
-                for (seen, icon, name) in [
-                    (Seen::Rows, Icon::List, SHOWS_ROWS),
-                    (Seen::Tiles, Icon::Grid, SHOWS_TILES),
-                ] {
-                    if look::icon_toggle(ui, icon, name, self.seen == seen)
-                        .on_hover_text(name)
-                        .clicked()
-                    {
-                        self.seen = seen;
-                    }
-                }
-
-                if self.seen == Seen::Tiles && wide >= ROOM_FOR_A_SIZE {
-                    ui.add_space(look::SMALL);
-                    ui.spacing_mut().slider_width = SLIDER_WIDTH;
-
-                    let size = look::slider(
+                    look::choice(
                         ui,
-                        Slider::new(&mut self.wanted, SMALLEST_TILE..=LARGEST_TILE)
-                            .step_by(f64::from(STEP_OF_A_TILE))
-                            .show_value(false),
-                    )
-                    .on_hover_text(TILE_SIZE);
-
-                    look::named_as(ui, &size, egui::Role::Slider, TILE_SIZE);
+                        &mut self.kind,
+                        Some(kind),
+                        (kind.glyph().atom(), kind.named()),
+                    );
                 }
             });
-        });
+
+        look::named_as(ui, &menu.response, egui::Role::ComboBox, KIND_SHOWN);
     }
 
-    fn path_and_search(&mut self, ui: &mut Ui, bench: &mut Bench) -> Option<Option<String>> {
-        let top = the_top(bench);
+    fn path(&mut self, ui: &mut Ui, bench: &mut Bench) -> Lingered {
         let mut went = None;
         let mut lingers = None;
+        let mut crumbs: Vec<(Option<String>, String)> = vec![(None, the_top(bench))];
+        let mut whole = String::new();
 
-        look::head(ui, |ui| {
-            let room = ui.available_width();
-            let search = (room * SEARCH_SHARE).clamp(NARROWEST_SEARCH.min(room), SEARCH_WIDTH);
-
-            let path_room = (room - search - look::GAP).max(0.0);
-
-            let mut crumbs: Vec<(Option<String>, String)> = vec![(None, top)];
-            let mut whole = String::new();
-
-            for part in self.within.iter().flat_map(|folder| folder.split('/')) {
-                if !whole.is_empty() {
-                    whole.push('/');
-                }
-
-                whole.push_str(part);
-                crumbs.push((Some(whole.clone()), part.to_owned()));
+        for part in self.within.iter().flat_map(|folder| folder.split('/')) {
+            if !whole.is_empty() {
+                whole.push('/');
             }
 
-            ui.allocate_ui_with_layout(
-                vec2(path_room, look::CONTROL),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
-                    ui.spacing_mut().item_spacing.x = 0.0;
+            whole.push_str(part);
+            crumbs.push((Some(whole.clone()), part.to_owned()));
+        }
 
-                    let widths: Vec<f32> = crumbs
-                        .iter()
-                        .enumerate()
-                        .map(|(at, (_, said))| crumb_width(ui, said, at == 0))
-                        .collect();
-                    let mut first = 1;
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
 
-                    while first + 1 < crumbs.len()
-                        && widths[0] + widths[first..].iter().sum::<f32>() > path_room
-                    {
-                        first += 1;
-                    }
+            let room = ui.available_width();
+            let widths: Vec<f32> = crumbs
+                .iter()
+                .enumerate()
+                .map(|(at, (_, said))| crumb_width(ui, said, at == 0))
+                .collect();
+            let last = crumbs.len() - 1;
+            let mut first = 1;
 
-                    let last = crumbs.len() - 1;
-                    let shown = std::iter::once(0).chain(first..crumbs.len());
+            while first < last && widths[0] + widths[first..].iter().sum::<f32>() > room {
+                first += 1;
+            }
 
-                    for at in shown {
-                        if at > 0 {
-                            let (gap, _) = ui.allocate_exact_size(
-                                vec2(look::ICON, look::CONTROL),
-                                Sense::hover(),
-                            );
+            let is_bare = last > 0 && widths[0] + widths[last] > room;
 
-                            Icon::Closed.paint(ui.painter(), gap.center(), look::DIM);
-                        }
+            for at in std::iter::once(0).chain(first..crumbs.len()) {
+                if at > 0 {
+                    let (gap, _) =
+                        ui.allocate_exact_size(vec2(look::ICON, look::CONTROL), Sense::hover());
 
-                        let (folder, said) = &crumbs[at];
-                        let leads = at == first && first > 1;
+                    Icon::Closed.paint(ui.painter(), gap.center(), look::DIM);
+                }
 
-                        let said = if leads { "…" } else { said.as_str() };
-                        let crumb = crumb(ui, said, at == 0, at == last);
+                let (folder, said) = &crumbs[at];
+                let leads = at == first && first > 1 && at < last;
 
-                        if crumb.clicked() {
-                            went = Some(folder.clone());
-                        }
+                let crumb = crumb(
+                    ui,
+                    &Crumb {
+                        said: if leads { "…" } else { said },
+                        is_the_top: at == 0,
+                        is_last: at == last,
+                        is_bare: at == 0 && is_bare,
+                    },
+                );
 
-                        if bench.dragging.over(ui, crumb.rect).is_some() {
-                            lingers = Some(folder.clone());
-                        }
+                if crumb.clicked() {
+                    went = Some(folder.clone());
+                }
 
-                        self.takes(ui, bench, crumb.rect, Into::Folder(folder.as_deref()));
-                    }
-                },
-            );
+                if bench.dragging.over(ui, crumb.rect).is_some() {
+                    lingers = Some(folder.clone());
+                }
 
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                look::search(ui, &mut self.sought, search);
-            });
+                self.takes(ui, bench, crumb.rect, Into::Folder(folder.as_deref()));
+            }
         });
 
         if let Some(folder) = went {
@@ -568,7 +635,19 @@ impl Files {
         lingers
     }
 
+    pub fn reveals(&mut self, file: &str) {
+        self.kind = None;
+        self.opens(folder_of(file).map(str::to_owned));
+        self.chosen = BTreeSet::from([file.to_owned()]);
+        self.anchor = Some(file.to_owned());
+        self.foremost = Some(file.to_owned());
+    }
+
     fn opens(&mut self, folder: Option<String>) {
+        if let Some(folder) = &folder {
+            self.folders.opens_down_to(folder);
+        }
+
         self.within = folder;
         self.sought.clear();
         self.chosen.clear();
@@ -680,6 +759,10 @@ impl Files {
                         name: item.name(),
                         marked,
                         seen_as,
+                        fills: matches!(
+                            item,
+                            Item::File(found) if matches!(found.kind, Kind::Scene | Kind::Video)
+                        ),
                     },
                 );
 
@@ -763,23 +846,43 @@ impl Files {
         }
     }
 
-    fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
-        if !matches!(found.kind, Kind::Picture | Kind::Model | Kind::Video) {
-            return Look::Icon;
-        }
-
+    fn path_of_the_look(&mut self, bench: &Bench, found: &Found) -> Option<PathBuf> {
         let path = self
             .paths
             .entry(found.file.clone())
-            .or_insert_with(|| bench.files.path_of(found))
-            .clone();
-        let Some(path) = path else {
+            .or_insert_with(|| {
+                let path = bench.files.path_of(found)?;
+
+                Some(match found.kind {
+                    Kind::Scene => picture_of_a_scene(&bench.folders.settings, &path),
+                    _ => path,
+                })
+            })
+            .clone()?;
+        let is_taken = found.kind != Kind::Scene || path.is_file();
+
+        is_taken.then_some(path)
+    }
+
+    fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
+        if !matches!(
+            found.kind,
+            Kind::Scene | Kind::Picture | Kind::Model | Kind::Video
+        ) {
             return Look::Icon;
+        }
+
+        let Some(path) = self.path_of_the_look(bench, found) else {
+            return Look::Icon;
+        };
+        let kind = match found.kind {
+            Kind::Scene => Kind::Picture,
+            kind => kind,
         };
 
         let seen_as = self
             .pictured
-            .look(ui.input(|input| input.time), &path, found.kind);
+            .look(ui.input(|input| input.time), &path, kind);
 
         #[cfg(test)]
         self.drawn_as.insert(found.file.clone(), seen_as);
@@ -926,8 +1029,26 @@ fn crumb_width(ui: &Ui, said: &str, is_the_top: bool) -> f32 {
     look::ICON + icon + words + 2.0 * look::SMALL
 }
 
-fn crumb(ui: &mut Ui, said: &str, is_the_top: bool, is_last: bool) -> Response {
-    let wide = crumb_width(ui, said, is_the_top) - look::ICON;
+struct Crumb<'a> {
+    said: &'a str,
+    is_the_top: bool,
+    is_last: bool,
+    is_bare: bool,
+}
+
+fn crumb(ui: &mut Ui, shown: &Crumb<'_>) -> Response {
+    let Crumb {
+        said,
+        is_the_top,
+        is_last,
+        is_bare,
+    } = *shown;
+
+    let wide = if is_bare {
+        look::CONTROL
+    } else {
+        crumb_width(ui, said, is_the_top) - look::ICON
+    };
     let room = ui.available_width().max(0.0);
 
     let (rect, response) =
@@ -941,7 +1062,7 @@ fn crumb(ui: &mut Ui, said: &str, is_the_top: bool, is_last: bool) -> Response {
     let mut words = rect.shrink2(vec2(look::SMALL, 0.0));
 
     if lifted {
-        ui.painter().rect_filled(rect, look::ROUND, look::RAISED);
+        ui.painter().rect_filled(rect, look::ROUND, look::HOVERED);
     }
 
     if is_the_top {
@@ -951,7 +1072,8 @@ fn crumb(ui: &mut Ui, said: &str, is_the_top: bool, is_last: bool) -> Response {
         words.min.x += look::ICON + look::GAP;
     }
 
-    let response = if look::named_in(ui, words, said, colour, look::medium()) {
+    let is_cut_short = is_bare || look::named_in(ui, words, said, colour, look::medium());
+    let response = if is_cut_short {
         response.on_hover_text(said)
     } else {
         response
@@ -963,84 +1085,15 @@ fn crumb(ui: &mut Ui, said: &str, is_the_top: bool, is_last: bool) -> Response {
     response
 }
 
-fn fitted(ui: &Ui, room: Rect, texture: egui::TextureId, size: egui::Vec2) {
-    let times = (room.width() / size.x).min(room.height() / size.y);
+fn looks_again(ui: &mut Ui, bench: &mut Bench) {
+    const SAID: &str = "Look for files again";
 
-    let rect =
-        Rect::from_center_size(room.center(), size * times).round_to_pixels(ui.pixels_per_point());
-
-    ui.painter().image(
-        texture,
-        rect,
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
-    );
-}
-
-pub struct Tile<'a> {
-    pub icon: Icon,
-    pub name: &'a str,
-    pub marked: Marked,
-    pub seen_as: Look,
-}
-
-pub fn tile(ui: &Ui, response: &Response, tile: &Tile<'_>) {
-    let Tile {
-        icon,
-        name,
-        marked,
-        seen_as,
-    } = *tile;
-    let rect = response.rect;
-    let lifted = response.hovered() || response.is_pointer_button_down_on();
-
-    let fill = match (marked != Marked::Not, lifted) {
-        (true, true) => look::HOVERED.lerp_to_gamma(look::CHOSEN, 0.5),
-        (true, false) => look::CHOSEN,
-        (false, true) => look::RAISED,
-        (false, false) => egui::Color32::TRANSPARENT,
-    };
-    let named = Rect::from_min_max(
-        egui::pos2(rect.left() + look::SMALL, rect.bottom() - ROW - look::SMALL),
-        egui::pos2(rect.right() - look::SMALL, rect.bottom() - look::SMALL),
-    );
-
-    let picture = Rect::from_min_max(
-        rect.left_top() + vec2(look::SMALL, look::SMALL),
-        egui::pos2(rect.right() - look::SMALL, named.top()),
-    );
-    let times = (picture.width().min(picture.height()) * SHARE_OF_AN_ICON / look::ICON)
-        .floor()
-        .clamp(1.0, f32::from(LARGEST_ICON)) as u8;
-    let (tone, words) = match (marked, lifted) {
-        (Marked::Not, false) => (look::QUIET, look::TEXT),
-        _ => (look::TEXT, look::BRIGHT),
-    };
-
-    ui.painter().rect_filled(rect, look::ROUND, fill);
-
-    if marked == Marked::Foremost {
-        ui.painter().rect_stroke(
-            rect,
-            look::ROUND,
-            look::hairline(ui.ctx(), look::ACCENT),
-            StrokeKind::Inside,
-        );
+    if look::icon_button(ui, Icon::Refresh, SAID)
+        .on_hover_text(SAID)
+        .clicked()
+    {
+        bench.files.look_again();
     }
-
-    ui.painter().rect_filled(picture, look::ROUND, look::INPUT);
-
-    match seen_as {
-        Look::Picture { texture, size } => fitted(ui, picture.shrink(look::SMALL), texture, size),
-
-        Look::Icon | Look::Unpictured(_) => {
-            icon.paint_times(ui.painter(), picture.center(), tone, times);
-        }
-    }
-
-    centred_name(ui, named, name, words);
-
-    look::ring(ui, response, rect);
 }
 
 fn context_menu_of(
@@ -1087,7 +1140,7 @@ fn changed_in_git(bench: &Bench, file: &str) -> Option<Changed> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, STEP_OF_A_TILE, items_of, tile_across};
+    use super::{Item, items_of};
     use crate::files::{Found, Kind};
 
     fn found(file: &str) -> Found {
@@ -1122,20 +1175,5 @@ mod tests {
             sought,
             [Item::File(found("a/c/z.glb")), Item::File(found("Zed.glb"))]
         );
-    }
-
-    #[test]
-    fn tiles_fill_the_width_in_whole_steps_and_never_overflow_it() {
-        for width in [40.0, 64.0, 200.0, 333.3, 777.0, 1600.0] {
-            for wanted in [64.0, 96.0, 160.0] {
-                let (columns, across) = tile_across(width, wanted);
-
-                let used = columns as f32 * across + (columns - 1) as f32 * crate::look::GAP;
-
-                assert!(columns >= 1);
-                assert_eq!(across % STEP_OF_A_TILE, 0.0, "{width} {wanted}");
-                assert!(used <= width.max(64.0) + 1e-3, "{width} {wanted}");
-            }
-        }
     }
 }

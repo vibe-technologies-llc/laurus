@@ -3,8 +3,8 @@ mod kinds;
 use std::{fmt, fs, path::PathBuf, time::SystemTime};
 
 use egui::{
-    Frame, Key, Margin, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, UiBuilder, pos2, vec2,
+    Key, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Ui, pos2, vec2,
 };
 use laurus_asset::{decoded, files};
 use laurus_runtime::Stage;
@@ -248,7 +248,7 @@ impl Tilework {
         ui: &mut Ui,
         bench: &mut Bench,
         sight: &Sight<'_>,
-        (camera, within): (&Camera, Rect),
+        (camera, within, below): (&Camera, Rect, Rect),
         pointed: &Pointed,
     ) -> bool {
         let held = Held::now(ui);
@@ -310,7 +310,7 @@ impl Tilework {
         let asked = bar(
             ui,
             (bench, &mut self.choosing),
-            within,
+            below,
             (shown, cannot, self.refused.as_ref()),
             erases,
         );
@@ -467,97 +467,85 @@ fn bar(
     (shown, cannot, refused): (Option<Shown<'_>>, Option<&Cannot>, Option<&Unread>),
     erases: bool,
 ) -> Option<Asked> {
-    let within = within.shrink(look::PAD);
-    let id = ui.scope_id().with("tiles");
-    let before = ui.data(|data| data.get_temp::<Rect>(id));
-
-    if let Some(before) = before {
-        ui.interact(before, id, Sense::click_and_drag());
-    }
-
     let hand = bench.hand();
-    let mut asked = None;
 
-    let bar = ui.scope_builder(UiBuilder::new().max_rect(within), |ui| {
-        Frame::popup(ui.style())
-            .inner_margin(Margin::symmetric(look::PAD as i8, look::SMALL as i8))
-            .show(ui, |ui| {
-                let tiling = &mut bench.tiling;
+    look::over_the_view(ui, "tiles", within, false, |ui| {
+        ui.vertical(|ui| {
+            let tiling = &mut bench.tiling;
+            let mut asked = None;
 
-                ui.horizontal(|ui| {
-                    lays(ui, tiling, erases);
-                    ui.add_space(look::SPACE);
+            ui.horizontal(|ui| {
+                lays(ui, tiling, erases);
+                ui.add_space(look::SPACE);
 
-                    let kind = shown
-                        .as_ref()
-                        .and_then(|shown| shown.kinds.ok())
-                        .and_then(|kinds| kinds.at(tiling.kind_among(kinds)?));
-                    let said = match kind {
-                        _ if erases => "No tile".to_owned(),
-                        Some(kind) => format!("Tiles of {}", kind.name()),
-                        None => tiling.stamp.said(),
-                    };
+                let kind = shown
+                    .as_ref()
+                    .and_then(|shown| shown.kinds.ok())
+                    .and_then(|kinds| kinds.at(tiling.kind_among(kinds)?));
+                let said = match kind {
+                    _ if erases => "No tile".to_owned(),
+                    Some(kind) => format!("Tiles of {}", kind.name()),
+                    None => tiling.stamp.said(),
+                };
 
-                    ui.label(RichText::new(said).color(look::QUIET));
-                });
+                ui.label(RichText::new(said).color(look::QUIET));
+            });
 
-                let nothing = Kinds::default();
+            let nothing = Kinds::default();
 
-                match shown.map(|shown| (shown.set, shown.kinds)) {
-                    Some((Ok(set), kinds)) => {
-                        match kinds {
-                            Ok(kinds) => {
-                                asked = kinds::row(ui, tiling, &mut choosing.naming, (kinds, set));
-                            }
-
-                            Err(unread) => {
-                                ui.label(RichText::new(unread.to_string()).color(look::WARNING));
-                            }
+            match shown.map(|shown| (shown.set, shown.kinds)) {
+                Some((Ok(set), kinds)) => {
+                    match kinds {
+                        Ok(kinds) => {
+                            asked = kinds::row(ui, tiling, &mut choosing.naming, (kinds, set));
                         }
 
-                        let room = vec2(
-                            within.width() - 2.0 * look::PAD,
-                            (within.height() * SHARE_OF_THE_VIEW_A_PALETTE_TAKES).max(TILE_SHOWN),
-                        );
-
-                        let marks = ScrollArea::both()
-                            .max_width(room.x)
-                            .max_height(room.y)
-                            .show(ui, |ui| {
-                                let kinds = kinds.unwrap_or(&nothing);
-
-                                tiles_of(ui, tiling, (set, kinds), choosing, hand)
-                            })
-                            .inner;
-
-                        asked = asked.take().or(marks);
+                        Err(unread) => {
+                            ui.label(RichText::new(unread.to_string()).color(look::WARNING));
+                        }
                     }
 
-                    Some((Err(unshown), _)) => {
-                        ui.label(
-                            RichText::new(format!("{unshown}, so its tiles are not shown"))
-                                .color(look::WARNING),
-                        );
-                    }
+                    let room = vec2(
+                        within.width() - 2.0 * look::PAD,
+                        (within.height() * SHARE_OF_THE_VIEW_A_PALETTE_TAKES).max(TILE_SHOWN),
+                    );
 
-                    None => {}
+                    let marks = ScrollArea::both()
+                        .max_width(room.x)
+                        .max_height(room.y)
+                        .show(ui, |ui| {
+                            let kinds = kinds.unwrap_or(&nothing);
+
+                            tiles_of(ui, tiling, (set, kinds), choosing, hand)
+                        })
+                        .inner;
+
+                    asked = asked.take().or(marks);
                 }
 
-                if let Some(cannot) = cannot {
-                    ui.label(RichText::new(cannot.to_string()).color(look::WARNING));
+                Some((Err(unshown), _)) => {
+                    ui.label(
+                        RichText::new(format!("{unshown}, so its tiles are not shown"))
+                            .color(look::WARNING),
+                    );
                 }
 
-                if let Some(refused) = refused {
-                    ui.label(RichText::new(refused.to_string()).color(look::WARNING));
-                }
-            })
-            .response
-            .rect
-    });
+                None => {}
+            }
 
-    ui.data_mut(|data| data.insert_temp(id, bar.inner));
+            if let Some(cannot) = cannot {
+                ui.label(RichText::new(cannot.to_string()).color(look::WARNING));
+            }
 
-    asked
+            if let Some(refused) = refused {
+                ui.label(RichText::new(refused.to_string()).color(look::WARNING));
+            }
+
+            asked
+        })
+        .inner
+    })
+    .inner
 }
 
 fn lays(ui: &mut Ui, tiling: &mut Tiling, erases: bool) {

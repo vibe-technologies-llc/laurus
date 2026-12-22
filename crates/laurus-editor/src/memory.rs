@@ -11,14 +11,17 @@ use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
+    dock::workspaces::Workspace,
     error::{Error, Result},
-    layout::part_the_scripts_from_the_view,
+    layout::{leave_to_build_what_is_built_with, part_the_scripts_from_the_view},
 };
 
 const KIND: &str = "editor";
 const FILE: &str = "editor.toml";
 const OPENED: &str = "opened";
-pub(crate) const PANES: &str = "panes";
+const PANES: &str = "panes";
+const WORKSPACES: &str = "workspaces";
+const WORKSPACE: &str = "workspace";
 const STOOD: &str = "stood";
 const SCENE: &str = "scene";
 const AT: &str = "at";
@@ -28,7 +31,11 @@ const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
 const LENGTH_OF_A_UNIT_WITHIN: f32 = 1e-6;
 
-const STEPS: &[Step] = &[opened_as_tables, scripts_beside_the_view];
+const STEPS: &[Step] = &[
+    opened_as_tables,
+    scripts_beside_the_view,
+    panes_of_the_workspace_that_builds,
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stood {
@@ -44,11 +51,17 @@ pub struct Visit {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct Arranged {
+    pub workspaces: Table,
+    pub now: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Memory {
     kept_at: Option<PathBuf>,
     opened: Vec<Visit>,
     stood: Vec<Stood>,
-    panes: Option<Value>,
+    arranged: Option<Arranged>,
     pub(crate) besides: Table,
 }
 
@@ -83,6 +96,21 @@ fn opened_as_tables(mut table: Table) -> Table {
 fn scripts_beside_the_view(mut table: Table) -> Table {
     if let Some(panes) = table.get_mut(PANES) {
         part_the_scripts_from_the_view(panes);
+    }
+
+    table
+}
+
+fn panes_of_the_workspace_that_builds(mut table: Table) -> Table {
+    if let Some(mut panes) = table.remove(PANES) {
+        leave_to_build_what_is_built_with(&mut panes);
+        table.insert(
+            WORKSPACES.to_owned(),
+            Value::Table(Table::from_iter([(
+                Workspace::Build.word().to_owned(),
+                panes,
+            )])),
+        );
     }
 
     table
@@ -185,11 +213,22 @@ impl Memory {
             .take(MOST_STOOD)
             .collect();
 
+        let workspaces = table
+            .remove(WORKSPACES)
+            .and_then(|workspaces| match workspaces {
+                Value::Table(workspaces) => Some(workspaces),
+                _ => None,
+            });
+        let now = table
+            .remove(WORKSPACE)
+            .and_then(|now| now.as_str().map(str::to_owned));
+        let arranged = workspaces.map(|workspaces| Arranged { workspaces, now });
+
         Ok(Self {
             kept_at: Some(path.to_owned()),
             opened,
             stood,
-            panes: table.remove(PANES),
+            arranged,
             besides: table,
         })
     }
@@ -228,8 +267,12 @@ impl Memory {
             Value::Array(self.stood.iter().filter_map(Stood::written).collect()),
         );
 
-        if let Some(panes) = &self.panes {
-            table.insert(PANES.to_owned(), panes.clone());
+        if let Some(Arranged { workspaces, now }) = &self.arranged {
+            if let Some(now) = now {
+                table.insert(WORKSPACE.to_owned(), Value::String(now.clone()));
+            }
+
+            table.insert(WORKSPACES.to_owned(), Value::Table(workspaces.clone()));
         }
 
         format!("{}\n{table}", headed(KIND, STEPS))
@@ -294,12 +337,15 @@ impl Memory {
             .find(|scene| scene.starts_with(&folder) && scene.is_file())
     }
 
-    pub const fn panes(&self) -> Option<&Value> {
-        self.panes.as_ref()
+    pub const fn arranged(&self) -> Option<&Arranged> {
+        self.arranged.as_ref()
     }
 
-    pub fn panes_are(&mut self, panes: Value) {
-        self.panes = Some(panes);
+    pub fn is_arranged(&mut self, workspaces: Table, now: Workspace) {
+        self.arranged = Some(Arranged {
+            workspaces,
+            now: Some(now.word().to_owned()),
+        });
     }
 
     pub fn opened(&self) -> &[Visit] {
@@ -322,7 +368,13 @@ mod tests {
     use laurus_runtime::settings::{INVERT, QUALITY, SPEED};
 
     use super::{FILE, MOST_OPENED, Memory, Visit};
-    use crate::{error::Error, layout};
+    use crate::{
+        dock::{
+            Pane,
+            workspaces::{Docks, Workspace},
+        },
+        error::Error,
+    };
 
     const OPENED_BEFORE_IT_SAID_WHEN: &str = "laurus = \"editor\"
 version = 1
@@ -366,16 +418,50 @@ front = 1
 tabs = [\"parts\", \"motion\"]
 ";
 
-    #[test]
-    fn an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it() {
-        let settings = env::temp_dir().join(format!("laurus-editor-beside-{}", process::id()));
+    const WITH_EVERY_PANE_IN_ONE_ARRANGEMENT: &str = "laurus = \"editor\"
+version = 3
+opened = []
+stood = []
+
+[panes]
+shares = [0.5, 2.0, 0.5]
+
+[[panes.across]]
+front = 1
+tabs = [\"profiler\", \"parts\", \"motion\"]
+
+[[panes.across]]
+shares = [1.5, 0.25, 0.5]
+
+[[panes.across.down]]
+shares = [1.25, 0.75]
+
+[[panes.across.down.across]]
+front = 0
+tabs = [\"view\"]
+
+[[panes.across.down.across]]
+front = 0
+tabs = [\"scripts\"]
+
+[[panes.across.down]]
+front = 0
+tabs = [\"timeline\"]
+
+[[panes.across.down]]
+front = 6
+tabs = [\"files\", \"git\", \"costs\", \"graph\", \"packs\", \"free\", \"messages\"]
+
+[[panes.across]]
+front = 0
+tabs = [\"entities\"]
+";
+
+    fn read_twice(named: &str, stored: &str) -> [Docks; 2] {
+        let settings = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
 
         fs::create_dir_all(&settings).expect("a folder");
-        fs::write(
-            settings.join(FILE),
-            WITH_THE_SCRIPTS_AMONG_THE_TABS_OF_THE_VIEW,
-        )
-        .expect("a file");
+        fs::write(settings.join(FILE), stored).expect("a file");
 
         let older = Memory::within(&settings).expect("a memory");
 
@@ -385,25 +471,79 @@ tabs = [\"parts\", \"motion\"]
 
         fs::remove_dir_all(&settings).ok();
 
-        let [first, second] = [&older, &again].map(|memory| {
-            let dock = memory
-                .panes()
-                .and_then(layout::read)
-                .expect("the arrangement");
+        [&older, &again].map(|memory| {
+            let arranged = memory.arranged().expect("an arrangement");
 
-            layout::written(&dock).expect("a layout")
-        });
+            Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
+        })
+    }
+
+    #[test]
+    fn an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it() {
+        let [first, second] = read_twice("beside", WITH_THE_SCRIPTS_AMONG_THE_TABS_OF_THE_VIEW)
+            .map(|docks| docks.kept(Workspace::Build).expect("the arrangement"));
         let middle = &first["across"][1];
 
         assert_eq!(first, second);
         assert_eq!(first["across"][0]["tabs"][0].as_str(), Some("entities"));
-        assert_eq!(first["across"][2]["front"].as_integer(), Some(1));
+        assert_eq!(first["across"][2]["front"].as_integer(), Some(0));
         assert_eq!(middle["shares"][0].as_float(), Some(1.5));
+        assert_eq!(
+            middle["down"][1]["tabs"].to_string(),
+            "[\"files\", \"git\", \"messages\", \"packs\", \"free\"]"
+        );
         assert_eq!(middle["down"][1]["front"].as_integer(), Some(2));
         assert_eq!(
             middle["down"][0]["across"].to_string().replace('\n', ""),
             "[{ front = 0, tabs = [\"view\"] }, { front = 0, tabs = [\"scripts\"] }]"
         );
+    }
+
+    #[test]
+    fn an_arrangement_of_every_pane_is_what_one_builds_in_less_what_another_workspace_holds() {
+        let [first, second] = read_twice("one", WITH_EVERY_PANE_IN_ONE_ARRANGEMENT);
+        let build = first.kept(Workspace::Build).expect("the arrangement");
+        let middle = &build["across"][1];
+
+        assert_eq!(first.written(), second.written());
+        assert_eq!(first.now(), Workspace::Build);
+        assert_eq!(first.written().len(), 1);
+        assert_eq!(build["shares"][1].as_float(), Some(2.0));
+        assert_eq!(build["across"][0]["tabs"].to_string(), "[\"parts\"]");
+        assert_eq!(build["across"][0]["front"].as_integer(), Some(0));
+        assert_eq!(build["across"][2]["tabs"].to_string(), "[\"entities\"]");
+        assert_eq!(middle["shares"].to_string(), "[1.5, 0.5]");
+        assert_eq!(middle["down"][0]["shares"].to_string(), "[1.25, 0.75]");
+        assert_eq!(
+            middle["down"][1]["tabs"].to_string(),
+            "[\"files\", \"git\", \"packs\", \"free\", \"messages\"]"
+        );
+        assert_eq!(middle["down"][1]["front"].as_integer(), Some(4));
+
+        for pane in [Pane::View, Pane::Scripts, Pane::Files, Pane::Parts] {
+            assert!(first.has(pane));
+        }
+    }
+
+    #[test]
+    fn the_workspace_one_was_in_is_the_one_opened_in() {
+        let settings = env::temp_dir().join(format!("laurus-editor-turned-{}", process::id()));
+        let mut memory = Memory::within(&settings).expect("nothing yet");
+        let mut docks = Docks::default();
+
+        docks.turns_to(Workspace::Measure);
+        docks.dock(egui::vec2(1280.0, 720.0));
+        memory.is_arranged(docks.written(), docks.now());
+        memory.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+        let arranged = again.arranged().expect("an arrangement");
+        let opened = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref());
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert_eq!(opened.now(), Workspace::Measure);
+        assert_eq!(opened.written(), docks.written());
     }
 
     #[test]
@@ -521,7 +661,7 @@ tabs = [\"parts\", \"motion\"]
         fs::remove_dir_all(&settings).ok();
 
         assert!(
-            written.starts_with("laurus = \"editor\"\nversion = 3\n"),
+            written.starts_with("laurus = \"editor\"\nversion = 4\n"),
             "{written}"
         );
         assert_eq!(again.opened(), older.opened());

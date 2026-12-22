@@ -157,6 +157,8 @@ fn keys_are_offered_as_one_types_and_taken_by_a_press_or_by_the_keyboard() {
     };
 
     driven.is_told_of("title");
+    driven.click_on("Panel");
+    driven.settles();
     driven.writes_over("stall.title", "stall.");
 
     let offered = driven.is_told_of("title");

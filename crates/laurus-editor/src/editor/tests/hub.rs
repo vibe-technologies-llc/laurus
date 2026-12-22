@@ -11,7 +11,7 @@ use crate::{
     dialog::{Answer, Beginning, Dialog},
     editor::Editor,
     hub::{
-        BEGINS, IS_GONE, OPENED_BEFORE, TEMPLATES,
+        BEGINS, IS_GONE, NO_PICTURE, OPENS_THE_LATEST, TEMPLATES, WELCOMES,
         history::{COMMITS_SHOWN, NO_COMMITS, NOT_IN_GIT, Standing, UNREADABLE},
         takes_off,
     },
@@ -20,10 +20,8 @@ use crate::{
 };
 
 const FRAMES_A_DIALOG_COMES_IN: usize = 16;
-const NOTHING_YET: &str = "No projects opened yet";
 const FRAMES_UNTIL_THE_HUB_SAYS: usize = 1000;
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
-const NO_PICTURE: &str = "No picture yet";
 const SNAPSHOT: Size = Size {
     width: 64,
     height: 36,
@@ -136,10 +134,10 @@ impl Driven {
             .y
     }
 
-    fn across(&self, said: &str) -> f32 {
-        self.finds(said)
-            .unwrap_or_else(|| panic!("{said} is not among {:?}", self.said()))
-            .x
+    fn leads(&self, one: &str, other: &str) -> bool {
+        let is_the_large_one = |name: &str| self.height(name) < self.height(OPENS_THE_LATEST);
+
+        is_the_large_one(one) && !is_the_large_one(other)
     }
 }
 
@@ -161,7 +159,7 @@ fn with_nothing_to_open_the_editor_starts_on_the_hub() {
     assert!(driven.editor.hub.is_some());
     assert!(driven.editor.bench.document.is_none());
 
-    for said in [BEGINS, OPENED_BEFORE, NOTHING_YET] {
+    for said in [BEGINS, WELCOMES] {
         assert!(
             driven.finds(said).is_some(),
             "{said} is not among {:?}",
@@ -263,7 +261,7 @@ fn the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_ag
 
     driven.closes();
 
-    assert!(driven.across("Birch") < driven.across("Alder"));
+    assert!(driven.leads("Birch", "Alder"));
     assert_eq!(opened(&driven)[..2], [birch.clone(), alder.clone()]);
     assert!(driven.finds("Opened less than a minute ago").is_some());
 
@@ -278,8 +276,15 @@ fn the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_ag
 
     driven.starts_with_nothing();
 
-    assert!(driven.across("Birch") < driven.across("Alder"));
+    assert!(driven.leads("Birch", "Alder"));
     assert!(driven.editor.face.cut_short.is_empty());
+
+    driven.click_on(OPENS_THE_LATEST);
+
+    assert_eq!(
+        driven.editor.take_what_to_open(),
+        Some(birch.join("scenes/start.toml"))
+    );
 
     fs::write(
         driven.folder.join("settings/editor.toml"),
@@ -293,13 +298,13 @@ fn the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_ag
 
     driven.starts_with_nothing();
 
-    assert!(driven.across("Alder") < driven.across("Birch"));
+    assert!(driven.leads("Alder", "Birch"));
     assert!(driven.finds("Opened a while ago").is_some());
 
     fs::remove_file(driven.folder.join("settings/editor.toml")).expect("a memory");
     driven.starts_with_nothing();
 
-    assert!(driven.finds(NOTHING_YET).is_some(), "{:?}", driven.said());
+    assert!(driven.finds(WELCOMES).is_some(), "{:?}", driven.said());
 }
 
 #[test]
@@ -341,7 +346,7 @@ fn a_project_whose_folder_is_gone_is_shown_so_and_one_taken_off_keeps_its_files(
 
     driven.click_on(&takes_off("Alder"));
 
-    assert!(driven.finds(NOTHING_YET).is_some(), "{:?}", driven.said());
+    assert!(driven.finds(WELCOMES).is_some(), "{:?}", driven.said());
 }
 
 #[test]

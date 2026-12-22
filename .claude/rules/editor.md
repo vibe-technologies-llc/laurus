@@ -120,10 +120,10 @@ goes in the window, which events the world hears and where the eye stands.
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
-  header and steps: what was opened and when (`Visit`), where one stood in each scene, and the panes (`layout.rs`, written as
-  what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over, but one
-  stored before a pane was added (`ADDED_LATER`) keeps all it says and gets the new one in the tabs of another, the
-  scripts alone at the right of the view (`put_at_the_right`)
+  header and steps: what was opened and when (`Visit`), where one stood in each scene, the workspace in front, and the panes of each workspace that was changed (`Docks`, `layout.rs`, written as
+  what stands across, down and in tabs). A layout may lack any pane but the view, and one that
+  lacks that or has a pane twice is passed over (`a_layout_that_lacks_the_view_or_has_a_pane_twice_is_passed_over`). One written by an
+  older editor gets the panes added since (`ADDED_LATER`) in the tabs of another
   (`a_layout_stored_before_a_pane_was_added_keeps_all_it_says_and_has_the_pane_beside_another`). It is
   written as a scene is left and when Settings closes, since a write waits for the disk. A project opens the scene of
   it last open here. One that cannot be read is said and then left as it is, not written over, and an
@@ -132,19 +132,26 @@ goes in the window, which events the world hears and where the eye stands.
   `what_was_opened_before_the_memory_said_when_is_kept_in_its_order`). Version 2 could hold the scripts among the tabs
   of the view, where an open one hid the scene; its step parts them and changes nothing else
   (`part_the_scripts_from_the_view`,
-  `an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it`).
+  `an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it`). Version 3 held one
+  arrangement of every pane; its step keeps it as that of Build, less what another workspace holds now
+  (`panes_of_the_workspace_that_builds`,
+  `an_arrangement_of_every_pane_is_what_one_builds_in_less_what_another_workspace_holds`).
 
 ## The hub
 
 The start of the editor, `hub.rs`: what is shown while no scene is open, so with nothing named, after a project is
 closed, and when one could not be opened (`shows_the_hub`). It has no state the rest of the editor reads.
 
+- **The project worked on last leads** (`show_first`): its picture large, what git says of it beside, and the one button filled with the
+  accent, since that is where one nearly always goes. The others follow as cards, then the templates, each with a drawn
+  picture. With nothing opened yet a welcome and the templates stand in the middle
+  (`with_nothing_to_open_the_editor_starts_on_the_hub`).
 - **Begin a project** from one of the `TEMPLATES` the engine carries (`Template`, `scene.md`), as the Scene menu's
   "New project…" does: the dialog asks a name and a location, makes the folder of that name inside it and opens the
   project (`a_project_begun_from_each_template_on_the_hub_opens`). The location is where the last project was, else
   the home folder.
-- **The projects opened before**, the latest first, each a card: a picture, its name, its folder, when it was last
-  opened, and its history from git (`Histories`, `hub/history.rs`). What was opened that is a scene and no project
+- **The projects opened before**, the latest first, each a card (`hub/card.rs`): a picture, its name, its folder by its end
+  (`by_its_end`), when it was last opened, and its history from git (`Histories`, `hub/history.rs`). What was opened that is a scene and no project
   is passed over; a folder that is gone is shown as gone, in `WARNING`,
   and does not open (`a_project_whose_folder_is_gone_is_shown_so_and_one_taken_off_keeps_its_files`). Taking one off
   forgets it and its picture and touches nothing in its folder. The list is the memory's, so it survives a restart
@@ -152,13 +159,14 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
   (`the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_again`).
 - **A card says where its project stands in git**: the branch and, where there is an upstream, how far ahead and
   behind it is (`Kept`); whether work is uncommitted, with how many files; and the latest `COMMITS_SHOWN` commits,
-  newest first, each with its first line and how long ago, said as the card says when it was opened
+  newest first, each with its first line and how long ago, said as the card says when it was opened. The first project shows
+  all of it, a card the branch and what is uncommitted, with the commits in its hint
   (`a_card_of_a_repository_shows_its_branch_its_latest_commits_in_order_and_uncommitted_work`,
   `how_far_a_branch_is_from_its_upstream_is_said_in_words_and_only_when_one_is_known`). Only what is under the
   project's folder counts, as in the Git pane. A folder in no repository says so, and a repository with no commits
   says that (`a_folder_outside_git_says_so_and_so_does_a_repository_with_no_commits`); one that cannot be read says
   so, is warned of in the log, and the rest of the hub goes on (`a_repository_that_cannot_be_read_is_said_and_the_hub_goes_on`).
-  A folder that is gone has no history. The card keeps the height of its lines whatever it says, so nothing moves
+  A folder that is gone has no history. A card keeps its height whatever it says, so nothing moves
   when the answer comes, and a long line ends in an ellipsis
   (`nothing_on_a_card_of_a_repository_is_cut_short_sideways_in_any_window_at_any_scale`).
 - **No frame waits on it.** One reader thread (`Histories`) is asked for every card's folder when the hub is shown
@@ -179,11 +187,14 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
 
 ## Settings
 
-- Edit opens Settings, as does Ctrl+comma. General remembers the interface scale, whether to
-  restore the camera and whether to show frame time and GPU usage. Viewport adjusts tracing
+- Edit opens Settings, as does Ctrl+comma, and the palette opens it at the page of a setting. Its pages are `Section`s, those of the
+  editor over those of the game, along a rail at the left; a row is a setting's name and its control at the right end, a
+  few choices beside each other, more in a menu. General remembers the interface scale, whether to
+  restore the camera, whether to show frame time and GPU usage, and whether anything moves as it changes
+  (`wants_less_motion`, `nothing_slides_once_less_motion_is_asked_for`). Viewport adjusts tracing
   while editing. Audio adjusts play mode volume without changing what the game stores.
   Controls sets the fly and orbit cameras and the five tool shortcuts. Assigning a letter
-  already taken exchanges the two tools. The hint of a tool in the viewport's strip says the key it has now.
+  already taken exchanges the two tools. The hint of a tool over the view says the key it has now.
 - Game pages share the player's declarations and act on the open stage. Graphics says beneath the upscaler what makes
   the viewport's picture now, in the words of the game's menu (`said_of_what_upscales`, `upscaling.md`). Fullscreen is for
   the game window. The editor keeps its own window, scale and viewport preferences.
@@ -222,41 +233,46 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
 
 ## The look
 
-A neutral black bench and one signal. The editor is the surround of a picture whose colour is judged, so it has no
-colour of its own: rank is told by lightness, weight and space, and one colour is kept for what the person has hold of.
+A quiet bench round a picture whose colour is judged: neutral greys near black, one signal, and rank told by lightness,
+weight and space. What is worked on stands out, what is seldom needed is one step away, and every control comes
+from `look.rs` and its modules, so a pane has no colour, size or corner of its own.
 
 - **Surfaces are neutral greys near black, in one order**
-  (`the_surfaces_and_their_words_are_neutral_greys_with_no_cast_and_stand_in_one_order`): `UNDER_ALL` under the panes
-  and behind a dialog, `WINDOW` for bars and tab strips, `PANEL` where work is read, `INPUT` sunk for what is typed
-  into or filled, `RAISED` for what is pressed, each lighter than the one before. Each has its red, green and blue
-  alike, so no hue leans the picture in the viewport, warm or cool; a slate of blue and one of yellowish graphite were
-  each tried and turned down by the person who uses it. `TEXT`, `QUIET` and `DIM` are greys too, at lighter steps.
-- **`ACCENT` means what one has hold of and nothing else**: the edge of a chosen row, the outline in the world, a
-  handle held, the ring of the keyboard's focus, the caret and what is selected of a text, what Enter does in a dialog,
-  a key being listened for, the brush, the tiles chosen in a palette, where a carried file would land. A tab, a tool that is on, a ticked box and Play
-  do not take it. It is violet (`the_accent_is_a_violet_apart_from_the_blue_of_the_z_axis`): a hue
-  at least thirty degrees from the blue of `AXES`' Z, with a chroma well above any surface, so the one signal is
-  never taken for a surface or for an axis; a chosen row is a lighter grey with a violet edge, since a dark violet
-  fill is mud.
+  (`the_surfaces_and_their_words_are_neutral_greys_with_no_cast_and_stand_in_one_order`): `UNDER_ALL` is the bench,
+  seen between the sheets, behind the application bar and the status line, `INPUT` sunk for what is typed into or
+  filled, `PANEL` the sheets work is read on, `RAISED` for what is pressed. Each has its red, green and blue alike, so no hue leans the
+  picture in the viewport, warm or cool; a slate of blue and one of yellowish graphite were each tried and turned
+  down by the person who uses it. `TEXT`, `QUIET` and `DIM` are greys too, at lighter steps.
+- **Every pane is a sheet with round corners, `GUTTER` apart on the bench** (`rounds_off`): its tabs and its work are of one
+  surface, and the view's picture reaches its edges. No line parts panes; a `LINE` stands only inside one, between a head and
+  what it governs and between parts.
+- **`ACCENT` means what one has hold of and nothing else**: the short bar at the foremost of what is chosen, the outline in the
+  world, a handle held, the ring of the keyboard's focus, the caret and what is selected of a text, what Enter does in
+  a dialog or a blank pane, the letters a palette found, a key being listened for, the brush, the tiles chosen in a palette of
+  tiles, where a carried file would land. A tab, a tool that is on, a switch and Play do not take it. It is violet
+  (`the_accent_is_a_violet_apart_from_the_blue_of_the_z_axis`): a hue at least thirty degrees from the blue of
+  `AXES`' Z, with a chroma well above any surface, so the one signal is never taken for a surface or for an axis.
+- **One button of a surface is `primary`**, filled with the accent: what the person came to do there. The rest are
+  `RAISED`, and what is done now and then is a flat icon.
 - **A state has a colour and a meaning**: `WRONG` for what failed or destroys, `WARNING` for what is not as it will
   be shown or differs, `SUCCESS` for what the game that plays has. `AXES` are X, Y and Z, on handles and on the letter
   before a number alone. Every one keeps 4.5:1 on every surface it is written on
   (`text_has_enough_contrast_on_every_surface_it_is_drawn_on`).
-- **An edge means that a thing floats.** A menu, a hint, a dialog and the bar of brushes have a `BORDER`, a shadow and
-  `FLOATS` for corners. A control at rest has no line round it and `ROUND` for corners; rows, bands and panes have
-  square ones. Panes are parted by one pixel of `UNDER_ALL`, and a `LINE` stands only where lightness does not
-  part two things: under a pane's own head and between the parts of a dialog.
+- **An edge means that a thing floats.** A menu, a hint, a dialog and the bars over the view have a `BORDER`, a shadow or
+  `GLASS` that the world shows faintly through, and `FLOATS` for corners. A control at rest has no line round it and `ROUND` for corners, and
+  what stands inside another control `NESTED`, so arcs run beside each other.
 - **Under the pointer a thing is one step lighter**: what is flat becomes `RAISED`, what is raised `HOVERED`, and a
   tool or a choice that is on is `CHOSEN`, lighter than either, so the one pointed at is never taken for the one
   that is on. What is pressed is `PRESSED`, darker again.
 - **A line is a whole number of pixels at every scale** (`hair`, set again each frame by `fitted`), and every height
   is one too at 1, 1.25, 1.5 and 2 (`every_height_is_a_whole_number_of_pixels_at_every_scale`): sizes are multiples
-  of four points. `CONTROL` and `ROW` are twenty, a row of properties is a control and four of air, `SECTION`
-  twenty-four, `TAB` twenty-eight, `BAR` thirty-two, `STATUS` twenty-four
+  of four points. `CONTROL` and `ROW` are twenty-four, `SECTION` thirty-two, `TAB` thirty-six, `BAR` forty and `STATUS`
+  twenty-eight; a row of properties is a control and four of air
   (`entities_stand_a_row_apart_and_properties_a_control_and_its_gap_apart`).
 - **Words are in Inter and weight carries rank**: regular for what is read and typed, medium for what is pressed and
-  for tabs, semibold for the titles of parts and dialogs; twelve points, eleven for the status line and the names
-  of groups, fourteen for a dialog's title and an entity's name. Sentence case, never capitals or spaced letters.
+  for tabs, semibold for the titles of parts and dialogs. Sizes are few: `BODY` thirteen points, `SMALL_TYPE` eleven for the status
+  line, the names of groups and what stands aside, `HEADING` fifteen, `TITLE` twenty for a dialog and `DISPLAY` twenty-eight
+  for the hub and for a figure that is the point of its pane. Sentence case, never capitals or spaced letters.
   `InterVariable.ttf` is the editor's own, beside its licence, and games keep theirs: it is Inter 4.1's variable font
   with the digits of its character map pointed at its own tabular figures, so a number does not jitter while it is
   dragged and columns line up without a second face. JetBrains Mono is only for an id or a path as it is typed, and for a script (`code`).
@@ -270,40 +286,56 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   that is a whole number of pixels across and puts every corner on the middle of a pixel, so one is as sharp at 1.25 as
   at 2. Tests hold each inside its box and centred, what runs along an axis on whole points, no two alike
   (`no_two_icons_are_drawn_alike`) and the pen whole at every scale. Nothing is an icon by being a glyph of a font, and
-  `the_fonts_have_every_glyph_that_is_written` fails on a sign the words use that Inter lacks.
-- **An icon stands beside the word where it reads faster**: before the name of every part on its band and in the Add part
-  menu, chosen by the part's name (`of_part`, a part a game declares has the plain one and
-  `every_part_the_engine_declares_has_an_icon_of_its_kind` holds the table to the registry), before each kind in the
-  Add entity menu, and before the title of every pane's tab (`Pane`'s `icon`). A strip of tabs shows them only where
-  every tab, and on the view's strip its tools and menus as they last stood, fit at their full width
-  (`has_room_for_icons`); otherwise its tabs are words alone as before, so a narrow window cuts nothing. A larger
+  `the_fonts_have_every_glyph_that_is_written` fails on a sign the words use that Inter lacks. A larger
   icon is the same data drawn a whole number of times larger (`paint_times`), its pen growing by half as much, so it
   stays sharp.
+- **An icon stands beside the word where it reads faster**: before every action in a menu and in the palette, before the name of
+  every part, chosen by the part's name (`of_part`, a part a game declares has the plain one and
+  `every_part_the_engine_declares_has_an_icon_of_its_kind` holds the table to the registry), and before the title of
+  every pane's tab (`Pane`'s `icon`). A narrow strip of tabs says less, never half (`Room`): without
+  icons first, then the tab in front by its name and the others by their icons, their names in their hints.
 - **What has no words has a name** (`named`): an icon that is pressed says what it does to a screen reader and in its
   hint, and tests press it by that name (`Named`), which is kept in constants where a test names it.
-- **A list runs from edge to edge**: a pane has no inset, a row is a `band` that is lit under the pointer and `Marked`
-  where it is chosen, the foremost brighter, and text stands eight points in. Tiles are the one grid (*The Files
-  pane*): they stand eight points in, `GAP` apart, with `ROUND` corners, `RAISED` under the pointer, `CHOSEN` where
-  chosen and the foremost outlined in `ACCENT`, as a chosen row is edged with it.
-- **A part's band** is `SECTION` high and `RAISED`, `HOVERED` under the pointer: its fold `DIM`, its icon `QUIET`, its
-  name semibold and ending in an ellipsis where the pane is narrow, and what acts on the part (open its script,
-  remove it) as flat icons at its right end. Its properties stand four points below it and eight above the next band.
+- **The same thing is the same control everywhere.** What is one of a few is `segments`, one of many a menu; on or off is a `switch`
+  among properties and settings and a `checkbox` in a menu or a list; a number with a known range is filled up to where it stands
+  (`number_between`), one without is a plain field, and both are dragged or typed into. Text is typed into `field`, sought in `search`.
+- **A list is rows that light up** (`band`), four points in from the edges with round corners: lit under the pointer, `CHOSEN` where it is
+  chosen, the foremost with the bar of the accent. What acts on one row stands at its end and is seen as the row is
+  pointed at or holds the focus (`icon_seen_when`), its room kept so nothing moves.
 - **A text that is too long for its field ends in an ellipsis** while it is not typed in (`ends_short`), whole in its
   hint, and is shown whole and scrolled while it is: a file's path, an id, an entity's name.
-- **Properties stand in two columns that do not move** between entities or kinds of value
-  (`labels_and_values_begin_where_they_began_whichever_entity_is_chosen`): the label quiet, then the value, with the
-  box of what may be left unsaid at the end of the label's column. A number is written without digits it does not
-  need, its unit dim after it.
 - **Nothing that is said is cut off sideways** from 1280 by 720 up, at any scale
-  (`nothing_said_is_cut_short_sideways_in_any_window_at_any_scale`). A label too long ends in an ellipsis and says
-  itself whole in its hint. Where the view is too narrow for its strip (`ROOM_FOR_EVERY_CONTROL`), its axes and marks
-  go into one menu with what is displayed and the views, and the bar of brushes puts its sliders under one another.
-  A menu longer than the window is scrolled (`long_menu`).
-- **What is empty says so in one quiet line** where its content would begin. A hint says what its label does not: the
-  key, the modifier, what follows. Words are a verb and what it acts on.
-- **The application bar holds the application** (menus, Play, the scene's name with a dot while it is not saved), **the
-  strip of the view what acts on the view** (tools, axes and marks after its tab, what is displayed and the views at
-  its end), and the status line what is going on, the counts, and what a frame costs at its right.
+  (`nothing_said_is_cut_short_sideways_in_any_window_at_any_scale`,
+  `no_workspace_and_no_menu_cuts_what_it_says_short_in_any_window`). A label too long ends in an ellipsis and says
+  itself whole in its hint. A head whose controls do not fit beside each other stands in two rows, and where the view is too narrow for its bars
+  (`ROOM_FOR_EVERY_CONTROL`) its axes, marks, display and views go into one menu. A menu longer than the window is scrolled (`long_menu`).
+- **What is empty says what it is for and offers the way on** (`blank`): an icon, a title, one line, and the button that begins it where there is
+  one (`nothing` where there is none). A hint says what its label does not: the key, the modifier, what follows. Words are a verb and what it acts on.
+- **What moves takes a tenth of a second** (`animation_time`), a switch or a thing unfolding, and nothing moves that nobody touched, so a bench at
+  rest draws no frame for its own sake.
+
+## The shell
+
+- **The application bar holds the application** (`bar.rs`): its menus, the workspaces, the field that opens the palette and says what is open, with a dot while
+  it is not saved, and Play. **What acts on the view lies over the view** (`panels/over.rs`): the tools at its
+  left, display and views at its right, and under them the brush or the tiles while one is held, so the world has the whole sheet. What lies there takes
+  the pointer from the world (`what_lies_over_the_view_is_pressed_and_not_the_world_under_it`). The status line (`status.rs`) says what is going on at its
+  left and what a frame costs at its right.
+- **A workspace is an arrangement of panes for one kind of work** (`Workspace`): Build a scene, Animate it, Script it, Measure it, turned to
+  by a press or by Ctrl and its number. Each keeps what the person changed in it, alone, and Reset layout puts back
+  the one in front (`each_workspace_brings_its_own_panes_and_keeps_what_was_changed_in_it`,
+  `each_workspace_is_kept_apart_and_put_back_alone`). Any pane can stand in any of them: the plus at the end of a strip of tabs and the View menu show one, a middle
+  press or the tab's menu puts it away, and only the view stays (`a_pane_put_away_can_be_shown_again_in_every_workspace_but_the_view_stays`).
+  A pane asked for that is not in the workspace in front is shown in the one it belongs to
+  (`a_pane_brought_up_turns_to_its_workspace_unless_it_is_already_here`).
+- **Every action is a `Command`** (`commands.rs`): what it is called, its keys, its icon, what it needs to be possible and
+  what it does. The menus, what a right press offers and the palette are made of them, so none is told in two ways
+  (`no_two_commands_are_called_alike_or_asked_for_by_the_same_keys`). A new action is a new `Command`.
+- **Ctrl+P opens the palette** (`palette.rs`): every command that is possible now, every tool, pane and thing to add, every setting by its label, every
+  file and every entity, found by a run of letters anywhere or by the first letters of words (`sought.rs`), and gone to by
+  Enter (`an_entity_a_command_a_pane_and_a_setting_are_gone_to_by_a_few_letters`). Tab narrows it to commands, entities, files or
+  settings. What it lists is gathered as it opens and sought again only as what is typed changes, so a frame with it open costs the rows it shows. While it is open no
+  letter is a shortcut (`letters_typed_into_the_palette_are_no_shortcuts_of_the_view`).
 - **The application bar is the title bar** wherever the window draws its own (`Framing`'s `draws_its_own`), which the
   editor asks for on every compositor (`decorations.rs`). Its empty part moves the window and a double click on it
   maximizes or restores it; minimize, maximize or restore, and close stand at its right end, each `WINDOW_CONTROL`
@@ -318,6 +350,12 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   (`an_edge_resizes_the_window_and_what_lies_under_it_hears_nothing_of_the_press`). A drag begun inside is not taken by
   an edge it comes to. Move, resize, minimize and maximize are asked of the window through the seam (`Oversight`'s
   `steers`), never of a backend.
+
+- **A dialog says what it is about and asks one thing** (`Dialog`): a title, a line where it needs one, what is filled in, and at
+  its foot what Enter does as the one filled button, with Cancel beside it as Escape does; what loses something is in `WRONG`.
+  Neither a dialog nor a page of the settings cuts what it says at any size
+  (`no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window`), and neither does a pane
+  (`no_pane_cuts_what_it_says_short_in_any_window`).
 
 ## The viewport
 
@@ -393,15 +431,18 @@ every half second, including roots that were missing, and rescans when one chang
 The window takes a finished list without waiting. Hidden entries and symbolic links below a root are
 skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
-- **One folder at a time, as square tiles** (`panels/files.rs`): its folders first, then its files, each by name
-  without regard to case, a tile a large icon of its kind on a sunk well and the name under it, ending in an
-  ellipsis and whole in its hint (`the_files_are_listed_as_rows_or_tiles_and_nothing_said_is_cut_short_in_either`).
+- **One folder at a time, as tiles** (`panels/files.rs`, `panels/files/tile.rs`): its folders first, then its files, each by name
+  without regard to case, a tile the picture of what it is or a large icon on a sunk well, with a small badge of its kind where a picture hides it,
+  and the name under it in two lines at most, ending in an ellipsis and whole in its hint (`the_files_are_listed_as_rows_or_tiles_and_nothing_said_is_cut_short_in_either`).
   A folder is one some listed file lies under, so the roots read as one tree, and a folder emptied of what is shown
   gives way to the nearest one above it that is not.
 - **Tiles fill the width in whole steps of four points** (`tile_across`): as many columns as the size asked for
   allows, each widened to share what is left, so they are sharp at every scale. The size is a slider beside the
   toggles where the head has room; a list of rows (`SHOWS_ROWS`) is the other way to see the same folder, rows
   as the tree's are. Only the rows of tiles that are seen are drawn.
+- **The folders stand in a tree beside the tiles** where the pane has the room (`Folders`, `panels/files/folders.rs`), the one shown marked: a press goes to
+  one, its chevron unfolds it, and it takes a drop as a folder tile does
+  (`a_folder_is_gone_to_by_the_tree_beside_the_files_and_unfolded_in_it`).
 - **A folder opens on a double click** and the path above the tiles goes back up, the top named after the project or
   the scene's folder; where the path is too long its first folders give way to an ellipsis
   (`files_are_tiles_a_folder_opens_on_a_double_click_and_its_path_goes_back_up`). Searching lists every file whose
@@ -412,11 +453,11 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 - **What is carried is carried as from a row**: a tile gives its `Load`, a folder tile and every step of the path take a
   drop into that folder, a file tile beside it and the room below into the folder shown. Held over a folder tile or a
   step of the path for `OPENS_AFTER`, a drag opens it, so a file is carried anywhere in one gesture.
-- The kinds above the tiles (All first and chosen at first, then each kind) narrow what is shown, and become one
-  menu where the head is narrow.
+- What kinds are shown is a menu in the head (`KIND_SHOWN`), all of them at first. The head is one row, two or three where the pane is narrow.
+- **A scene shows the picture the hub keeps of it** (`picture_of_a_scene`), taken of the view as it was last saved or left, and its icon until there is one.
 - **A tile of a picture shows the picture, one of a model the model and one of a video a still of it** (`Pictured`, `pictured.rs`): fitted inside its
   well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
-  picture on whole pixels. Scenes, sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
+  picture on whole pixels. Sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
   icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
   (`a_picture_shows_its_icon_until_it_is_ready_and_then_itself_and_a_broken_one_keeps_its_icon`).
 - **No frame waits for a picture.** A picture is read, decoded and shrunk to `MOST_TEXELS_ACROSS` on a thread of its own,
@@ -629,6 +670,19 @@ itself is `2d.md`).
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
 - **Particles play while they are chosen**, or while what they hang from is, and stand as they begin otherwise
   (`lets_particles_go`, `particles.md`).
+- **A part is read from the top down**: its band is its icon, its name and what acts on it, then its fields in the groups `part!` arranges
+  them in (`scene.md`), each under a small title that folds it; a group that is folded at first stands open where a field
+  in it is set (`a_group_of_fields_is_folded_and_stands_open_where_one_of_them_is_set`). What a scene seldom sets is so
+  one press away and never in the way. Place, then the sky, come before the other parts (`COME_FIRST`).
+- **What is set is told apart from what is not**: the label of a field the scene says is `TEXT`, of one left to its usual value `QUIET`, and a button seen as the
+  row is pointed at puts it back to what it is unset, in one deed (`a_field_set_is_put_back_to_what_it_is_unset_in_one_deed`). A
+  label's hint is the line `part!` has for the field.
+- **Properties stand in two columns that do not move** between entities or kinds of value
+  (`labels_and_values_begin_where_they_began_whichever_entity_is_chosen`): the label, then the value, a number
+  without digits it does not need, its unit dim after it. A number whose range is usual or its only one is filled up to where
+  it stands (`number_between`); typing goes past what is usual, to what the kind allows.
+- **"Add part" is searched as it opens**, by what a part is called and what it is for, and Enter adds the first
+  (`a_part_is_found_by_what_it_does_and_added_by_enter`).
 - **A colour field is one control**, sunk as a number is: a swatch at its left, the three channels after it, and the
   picker opens from a press anywhere along it
   (`a_colour_field_is_one_control_that_opens_its_picker_from_anywhere_along_it`).
@@ -649,12 +703,12 @@ itself is `2d.md`).
 - **A text is taken when it is finished**, not letter by letter, or each letter of a file's name would
   send the stage looking for it.
 - **What a frame costs is what the device took over each pass** (`Costs`), handed on by the session as the
-  renderer measured it (`Around`'s `timed`, the same `capture --times` prints), and above them
+  renderer measured it (`Around`'s `timed`, the same `capture --times` prints), and above them as large figures the frame as a whole,
   how many meshes were drawn, outside the view and hidden, and under the pointer how many clusters and triangles that came to (`Around`'s `culled`). Passes of one name are one
   cost, in the order they run, each averaged over the last frames, and one that no longer runs fades and goes.
   A picture has no session to time, so with the pane in front `--picture` films a few frames as played first,
   and so it does for the graph.
-- **How many rays each traced pixel cast is told beside it**, on the same line as the frame's cost: the mean, the most and
+- **How many rays each traced pixel cast is told beside it**, as a figure of its own: the mean, the most and
   the total, each averaged over the last frames while they come, and gone once they stop (`Costs`, `Cast`). The renderer
   counts them (`render.md`) only while the pane is in front, as the graph is asked for, so nothing is spent otherwise
   (`the_rays_each_pixel_cast_are_asked_for_only_while_the_costs_are_seen_and_told_beside_the_frame`). `--picture` counts
@@ -675,8 +729,9 @@ itself is `2d.md`).
   have nothing to show, and neither has what an earlier frame left.
 - **What git says of the project is the Git pane** (`git.md`), and a changed file is marked by its letter wherever it is
   named.
-- Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
-  renderer that failed ends the editor.
+- Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`, `panels/messages.rs`); only a window or a
+  renderer that failed ends the editor. Errors, warnings and notices each have an icon and a count that hides them, the rest is
+  searched, and a row copies itself (`messages_are_told_apart_by_what_they_are_sought_and_copied`).
 - **A crash of the editor is written down as a game's is** (`scene.md`, *Crashes*), in `crashes/laurus-editor`, and
   the next start says where in one line of the messages pane, with no dialog
   (`a_crash_of_the_editor_is_written_beside_the_saves_and_told_as_it_starts_again`).
@@ -758,7 +813,7 @@ beside the scene, in the project or among the sources and never outside them (`s
 
 - **The project's settings show every action its game asks for and edit `bindings`** (`OfTheProject`): what scripts
   ask for first, then the engine's, each rebound, given another key, reset or, where it is the project's own, removed.
-  An action the project sets is heavier than one left to the engine, and a key two actions share is in `WARNING`.
+  A binding is one chip: a press binds it anew, its cross takes it away. An action the project sets is heavier than one left to the engine, and a key two actions share is in `WARNING`.
 - **`laurus-input` reads and writes them, the editor never does** (`Making`, filled by `making_of`): the dialog
   shows what a play would hear, and only what differs from the engine is written, side by side of a pair.
 - What is written as nothing the game asks for makes a play leave out every key of the project, so it is said there
@@ -772,7 +827,7 @@ beside the scene, in the project or among the sources and never outside them (`s
 
 - **The Packs pane lists the packs of the project and of the person's library** (`panels/packs.rs`): those the project
   uses in their order, those it keeps and does not use, then the library's, but for one of a name the project has. One
-  chosen shows its picture, what it holds by kind, where it came from and under what licences, from its manifest and
+  chosen shows beside the list, or under it in a narrow pane, its picture, what it holds by kind, where it came from and under what licences, from its manifest and
   its index, and offers to be added or taken out.
 - **Adding and taking out are deeds of the document** (`uses_packs`): a pack added is kept in the project first, and the
   deed holds the packs used before and after, so undo and redo put either back. What the packs became is written to
@@ -787,13 +842,12 @@ beside the scene, in the project or among the sources and never outside them (`s
 
 The Free assets pane (`panels/free.rs`) looks through what Poly Haven and ambientCG give away and brings what is picked into the
 project (`fetch.md`). It draws its tiles as the Files pane does (`Tile`), and what is in the project already is a `Load` of a file
-as one from there is. It is in the tabs of the Packs pane, and is added there to a layout saved before it.
+as one from there is.
 
 ## Graphs of motion
 
 The Motion pane (`panels/motion.rs`) edits the graph of the model chosen, or of the model above a state, way, gait or
-value chosen; it stands in the tabs of the inspector, whose column `laid_out` makes wide enough for both titles, and a
-layout stored before it gets it there (`ADDED_LATER`).
+value chosen; it stands below the view in the workspace that animates.
 
 - **What it shows is read from the document, never from the world** (`Chart`, `graphing.rs`, which names no egui): the
   states, ways, values, spaces and gaits under the model, by graph. A state that plays a graph or a space opens it on a
@@ -821,7 +875,7 @@ layout stored before it gets it there (`ADDED_LATER`).
   (`the_pane_says_which_clip_a_repertoire_chose_and_what_each_thing_it_weighs_cost`). Chosen, its weights are beside, each
   change one deed. Tried by hand it goes by `along` and `across`; `scenes/roams.toml` with `--pane motion --selects legs --plays`
   shows it.
-- **Values are tried by hand without a word of the scene changing**: with Try on, each `value` is a slider, a tick or a
+- **Values are tried by hand without a word of the scene changing**: with Try on, each `value` is a slider, a switch or a
   Fire, and a click on the plane sets the space's two; the stage is handed them (`tries_on`, `Stage::tries`) and the
   model goes on alone in the edited world, as a game would play it (`GoesOnAlone`). Trying stops when the pane is hidden,
   a game plays or another model is chosen, and what was tried is put back as the document has it
@@ -852,8 +906,10 @@ The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--language code]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--language code]
+  [--workspace name] [--finds text]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
   front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, in a language of its tables,
+  in a workspace, with the palette open over it and a text sought,
   the project's settings open over it or the hub instead of the scene, with what this person's editor remembers read and never written (`recalling`),
   at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.

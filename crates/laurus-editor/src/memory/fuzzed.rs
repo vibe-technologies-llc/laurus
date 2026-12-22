@@ -77,6 +77,21 @@ front = 2
 tabs = ["files", "messages"]
 front = 1
 "#;
+const REMEMBERED_BY_WORKSPACE: &str = r#"laurus = "editor"
+version = 4
+workspace = "measure"
+
+[workspaces.build]
+tabs = ["view", "files"]
+front = 1
+
+[workspaces.measure]
+down = ["view", "costs"]
+shares = [1.0, 1.0]
+
+[workspaces.unknown]
+front = "no"
+"#;
 const MEANT_TO_BE_DROPPED: &str = r#"laurus = "editor"
 version = 1
 opened = ["relative.toml", 4, "/somewhere/kept.toml"]
@@ -101,7 +116,11 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 42] = [
+const WORDS: [&str; 46] = [
+    "workspace",
+    "workspaces",
+    "[workspaces.build]",
+    "\"animate\"",
     "laurus",
     "version",
     "\"editor\"",
@@ -177,6 +196,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             REMEMBERED,
             REMEMBERED_WITH_WHEN,
             REMEMBERED_WITH_SCRIPTS_IN_TABS,
+            REMEMBERED_BY_WORKSPACE,
             MEANT_TO_BE_DROPPED,
         ],
         WORDS,

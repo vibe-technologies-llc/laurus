@@ -252,7 +252,7 @@ fn buttons_ticks_and_sliders_say_how_much_they_shine_and_only_a_colour_is_picked
         driven.editor.choose(named).expect("an entity");
         driven.frame(&[]);
 
-        assert!(driven.finds("Shines").is_some(), "{named}");
+        assert!(driven.finds("Brightness").is_some(), "{named}");
     }
 
     assert!(matches!(

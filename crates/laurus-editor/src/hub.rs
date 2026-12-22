@@ -1,31 +1,27 @@
-use std::{
-    path::{Path, PathBuf},
-    time::SystemTime,
-};
+use std::path::Path;
 
-use egui::{
-    Align2, Atom, AtomExt, Button, Color32, ColorImage, Rect, Response, RichText, ScrollArea,
-    Sense, TextStyle, TextWrapMode, TextureHandle, TextureOptions, Ui, UiBuilder, WidgetText,
-    epaint::RectShape, pos2, vec2,
-};
-use laurus_runtime::{Opened, Template};
+use egui::{Align, Button, Label, Layout, RichText, ScrollArea, Ui, vec2};
+use laurus_runtime::Template;
 
 use crate::{
     bench::{Ask, Bench},
-    dialog::ago,
     glyph::Icon,
     look,
     memory::Visit,
-    panels::git::how_long_ago,
 };
 
 mod album;
+mod card;
 pub mod history;
+mod template;
 
-pub use album::Album;
-use history::{
-    COMMITS_SHOWN, Histories, Kept, NO_COMMITS, NOT_IN_GIT, READING, Standing, UNREADABLE,
-};
+pub use album::{Album, Portrayed, picture_of_a_scene};
+use card::{CARD, Card};
+#[cfg(test)]
+pub use card::{NO_PICTURE, OPENS_THE_LATEST};
+pub use card::{by_its_end, from_home};
+use history::{Histories, Standing};
+pub use template::template;
 
 pub const TEMPLATES: [(Template, &str, &str, Icon); 2] = [
     (
@@ -46,27 +42,11 @@ pub const OPENED_BEFORE: &str = "Recent projects";
 pub const OPENS_ANOTHER: &str = "Open…";
 pub const IS_GONE: &str = "Folder not found";
 
-const WIDEST: f32 = 960.0;
-const CARD: f32 = 224.0;
-const HISTORY_LINES: usize = 2 + COMMITS_SHOWN;
-const LINES_UNDER_THE_PICTURE: f32 = 3.0 + HISTORY_LINES as f32;
-const SCENE_FILE: &str = "toml";
-const PICTURE_OF_WHAT_IS_GONE: f32 = 0.4;
+pub const WELCOMES: &str = "Welcome to Laurus";
 
-enum Pictured {
-    Nothing,
-    Read(ColorImage),
-    Shown(TextureHandle),
-}
-
-struct Card {
-    folder: PathBuf,
-    name: String,
-    at: Option<SystemTime>,
-    is_gone: bool,
-    picture: Pictured,
-    standing: Option<Standing>,
-}
+const WIDEST: f32 = 1200.0;
+const WELCOME: f32 = 640.0;
+const HIGH_OF_A_WELCOME: f32 = 300.0;
 
 pub struct Hub {
     cards: Vec<Card>,
@@ -77,311 +57,10 @@ pub fn takes_off(name: &str) -> String {
     format!("Remove {name} from the list")
 }
 
-fn named_by_its_folder(folder: &Path) -> String {
-    folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-impl Card {
-    fn of(visit: &Visit, album: &Album, bench: &Bench) -> Option<Self> {
-        let folder = &visit.path;
-        let is_gone = !folder.exists();
-        let is_a_scene = folder
-            .extension()
-            .is_some_and(|ending| ending == SCENE_FILE);
-
-        if (is_gone && is_a_scene) || (!is_gone && !Opened::is_at(folder)) {
-            return None;
-        }
-
-        let name = Opened::at(folder)
-            .ok()
-            .map(|opened| opened.project.name)
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| named_by_its_folder(folder));
-        let picture = bench
-            .tried(album.of(folder))
-            .flatten()
-            .map_or(Pictured::Nothing, Pictured::Read);
-
-        Some(Self {
-            folder: folder.clone(),
-            name,
-            at: visit.at,
-            is_gone,
-            picture,
-            standing: (!is_gone).then_some(Standing::Reading),
-        })
-    }
-
-    fn texture(&mut self, ui: &Ui) -> Option<&TextureHandle> {
-        if let Pictured::Read(image) = &self.picture {
-            let named = format!("project {}", self.folder.display());
-            let shown = ui
-                .ctx()
-                .load_texture(named, image.clone(), TextureOptions::LINEAR);
-
-            self.picture = Pictured::Shown(shown);
-        }
-
-        match &self.picture {
-            Pictured::Shown(shown) => Some(shown),
-            Pictured::Nothing | Pictured::Read(_) => None,
-        }
-    }
-
-    fn when(&self) -> String {
-        let Some(at) = self.at else {
-            return "Opened a while ago".to_owned();
-        };
-        let since = SystemTime::now().duration_since(at).unwrap_or_default();
-
-        format!("Opened {} ago", ago(since))
-    }
-
-    fn show(&mut self, ui: &mut Ui, width: f32, asks: &mut Vec<Ask>) {
-        let inner_width = width - 2.0 * look::PAD;
-        let picture_height = (inner_width * 9.0 / 16.0 / look::SMALL).round() * look::SMALL;
-        let height =
-            2.0 * look::PAD + picture_height + look::SMALL + LINES_UNDER_THE_PICTURE * look::ROW;
-        let sense = if self.is_gone {
-            Sense::hover()
-        } else {
-            Sense::click()
-        };
-
-        let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
-        let response = response.on_hover_text(self.folder.display().to_string());
-
-        let is_lit = !self.is_gone && response.hovered();
-        let fill = if !self.is_gone && response.is_pointer_button_down_on() {
-            look::PRESSED
-        } else if is_lit {
-            look::RAISED
-        } else {
-            Color32::TRANSPARENT
-        };
-
-        ui.painter().rect_filled(rect, look::ROUND, fill);
-        look::ring(ui, &response, rect);
-        look::named(ui, &response, &self.name);
-
-        let inner = rect.shrink(look::PAD);
-        let well = Rect::from_min_size(inner.min, vec2(inner.width(), picture_height));
-
-        let lines = inner.with_min_y(well.bottom() + look::SMALL);
-        let line = |at: f32| {
-            Rect::from_min_size(
-                pos2(lines.left(), lines.top() + at * look::ROW),
-                vec2(lines.width(), look::ROW),
-            )
-        };
-
-        self.picture_in(ui, well);
-
-        let (name_colour, folder_colour) = if self.is_gone {
-            (look::QUIET, look::WARNING)
-        } else if is_lit {
-            (look::BRIGHT, look::QUIET)
-        } else {
-            (look::TEXT, look::DIM)
-        };
-        let name_line = line(0.0);
-        let takes_off_at = Rect::from_min_size(
-            pos2(name_line.right() - look::CONTROL, name_line.top()),
-            vec2(look::CONTROL, look::CONTROL),
-        );
-
-        written(
-            ui,
-            name_line.with_max_x(takes_off_at.left() - look::GAP),
-            RichText::new(&self.name)
-                .family(look::medium())
-                .color(name_colour),
-        );
-        written(
-            ui,
-            line(1.0),
-            RichText::new(self.folder.display().to_string()).color(folder_colour),
-        );
-
-        if self.is_gone {
-            written(ui, line(2.0), RichText::new(IS_GONE).color(look::WARNING));
-        } else {
-            written(ui, line(2.0), RichText::new(self.when()).color(look::QUIET));
-        }
-
-        self.history_in(
-            ui,
-            std::array::from_fn(|at| line(3.0 + at as f32)),
-            name_colour,
-        );
-
-        let said = takes_off(&self.name);
-        let taken_off = ui
-            .scope_builder(UiBuilder::new().max_rect(takes_off_at), |ui| {
-                look::icon_button(ui, Icon::Close, &said).on_hover_text(&said)
-            })
-            .inner;
-
-        if taken_off.clicked() {
-            asks.push(Ask::TakeOff(self.folder.clone()));
-        } else if response.clicked() {
-            asks.push(Ask::OpenThis(self.folder.clone()));
-        }
-    }
-
-    fn history_in(&self, ui: &Ui, lines: [Rect; HISTORY_LINES], colour: Color32) {
-        match &self.standing {
-            None => {}
-
-            Some(Standing::Reading) => {
-                written(ui, lines[0], RichText::new(READING).color(look::DIM))
-            }
-
-            Some(Standing::NotInGit) => {
-                written(ui, lines[0], RichText::new(NOT_IN_GIT).color(look::DIM));
-            }
-
-            Some(Standing::Unreadable) => {
-                written(ui, lines[0], RichText::new(UNREADABLE).color(look::WARNING));
-            }
-
-            Some(Standing::Kept(kept)) => kept_in(ui, lines, kept, colour),
-        }
-    }
-
-    fn picture_in(&mut self, ui: &Ui, well: Rect) {
-        let is_gone = self.is_gone;
-
-        ui.painter().rect_filled(well, look::ROUND, look::INPUT);
-
-        let Some(shown) = self.texture(ui) else {
-            ui.painter().text(
-                well.center(),
-                Align2::CENTER_CENTER,
-                "No picture yet",
-                TextStyle::Small.resolve(ui.style()),
-                look::DIM,
-            );
-
-            return;
-        };
-
-        let tint = if is_gone {
-            Color32::WHITE.gamma_multiply(PICTURE_OF_WHAT_IS_GONE)
-        } else {
-            Color32::WHITE
-        };
-        let [across, down] = shown.resolution().map(|side| side.max(1) as f32);
-
-        let uv = covering(across / down, well.width() / well.height().max(1.0));
-
-        ui.painter()
-            .add(RectShape::filled(well, look::ROUND, tint).with_texture(shown.id(), uv));
-    }
-}
-
-fn covering(picture: f32, well: f32) -> Rect {
-    if picture > well {
-        let kept = well / picture;
-
-        Rect::from_min_max(pos2((1.0 - kept) / 2.0, 0.0), pos2((1.0 + kept) / 2.0, 1.0))
-    } else {
-        let kept = picture / well;
-
-        Rect::from_min_max(pos2(0.0, (1.0 - kept) / 2.0), pos2(1.0, (1.0 + kept) / 2.0))
-    }
-}
-
-fn kept_in(ui: &Ui, lines: [Rect; HISTORY_LINES], kept: &Kept, colour: Color32) {
-    let branch = RichText::new(kept.branch()).color(colour);
-
-    match kept.tracking_said() {
-        Some(said) => written_beside(ui, lines[0], branch, RichText::new(said).color(look::QUIET)),
-        None => written(ui, lines[0], branch),
-    }
-
-    let uncommitted = if kept.changes == 0 {
-        look::DIM
-    } else {
-        look::WARNING
-    };
-
-    written(
-        ui,
-        lines[1],
-        RichText::new(kept.uncommitted()).color(uncommitted),
-    );
-
-    if kept.commits.is_empty() {
-        written(ui, lines[2], RichText::new(NO_COMMITS).color(look::DIM));
-    }
-
-    for (line, commit) in lines[2..].iter().zip(&kept.commits) {
-        written_beside(
-            ui,
-            *line,
-            RichText::new(&commit.summary).color(look::QUIET),
-            RichText::new(how_long_ago(commit)).color(look::DIM),
-        );
-    }
-}
-
-fn written_beside(ui: &Ui, rect: Rect, said: RichText, beside: RichText) {
-    let wide = WidgetText::from(beside.clone())
-        .into_galley(
-            ui,
-            Some(TextWrapMode::Extend),
-            f32::INFINITY,
-            TextStyle::Body,
-        )
-        .size()
-        .x
-        .min(rect.width().max(0.0));
-    let aside = rect.with_min_x(rect.right() - wide);
-
-    written(ui, rect.with_max_x(aside.left() - look::GAP), said);
-    written(ui, aside, beside);
-}
-
-fn written(ui: &Ui, rect: Rect, said: RichText) {
-    let galley = WidgetText::from(said).into_galley(
-        ui,
-        Some(TextWrapMode::Truncate),
-        rect.width().max(0.0),
-        TextStyle::Body,
-    );
-    let start = Align2::LEFT_CENTER
-        .align_size_within_rect(galley.size(), rect)
-        .min;
-
-    ui.painter_at(rect).galley(start, galley, look::TEXT);
-}
-
 fn heading(ui: &mut Ui, said: &str) {
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), look::SECTION), Sense::hover());
-
-    written(
-        ui,
-        rect.with_min_x(rect.left() + look::PAD),
-        look::title(said),
-    );
-}
-
-fn band(ui: &mut Ui, icon: Icon, name: &str, said: &str) -> Response {
-    let within = RichText::new(said).color(look::QUIET);
-    let button = Button::selectable(
-        false,
-        (icon.atom(), name, within.atom_shrink(true), Atom::grow()),
-    )
-    .min_size(vec2(ui.available_width(), look::ROW))
-    .truncate();
-
-    ui.add(button).on_hover_text(said)
+    ui.add_space(look::SPACE);
+    ui.label(look::title(said).size(look::HEADING));
+    ui.add_space(look::PAD);
 }
 
 impl Hub {
@@ -438,70 +117,106 @@ impl Hub {
         self.hears_of_the_histories();
 
         let whole = ui.available_rect_before_wrap();
+        let sheet = whole.shrink2(vec2(look::GUTTER, 0.0));
+        let is_new = self.cards.is_empty();
 
-        ui.painter().rect_filled(whole, 0.0, look::PANEL);
+        ui.painter().rect_filled(whole, 0.0, look::UNDER_ALL);
+        ui.painter().rect_filled(sheet, 0.0, look::PANEL);
 
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let room = ui.available_width();
-            let width = (room - 2.0 * look::INDENT).clamp(0.0, WIDEST);
+            let widest = if is_new { WELCOME } else { WIDEST };
+
+            let width = (room - 4.0 * look::INDENT).clamp(0.0, widest).round();
 
             let aside = ((room - width) / 2.0).round();
+            let above = if is_new {
+                ((whole.height() - HIGH_OF_A_WELCOME) * 0.4).round()
+            } else {
+                0.0
+            };
 
-            ui.add_space(look::INDENT);
+            ui.add_space(above.max(look::SECTION));
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space(aside);
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    ui.spacing_mut().item_spacing = vec2(look::SPACE, 0.0);
                     self.shown_within(ui, width, asks);
                 });
             });
-            ui.add_space(look::INDENT);
+            ui.add_space(look::SECTION);
         });
+
+        look::rounds_off(ui.painter(), sheet, look::SHEET, look::UNDER_ALL);
+    }
+
+    fn title(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
+        let (said, line) = if self.cards.is_empty() {
+            (WELCOMES, "Begin a project from a template, or open one.")
+        } else {
+            (OPENED_BEFORE, "")
+        };
+
+        ui.horizontal(|ui| {
+            ui.add(Label::new(look::title(said).size(look::DISPLAY)).truncate());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let button = Button::new((Icon::Folder.atom(), OPENS_ANOTHER));
+
+                if ui
+                    .add(button)
+                    .on_hover_text("A project or a scene not on the list")
+                    .clicked()
+                {
+                    asks.push(Ask::Open);
+                }
+            });
+        });
+
+        if !line.is_empty() {
+            ui.label(RichText::new(line).color(look::QUIET));
+        }
+
+        ui.add_space(look::SPACE);
     }
 
     fn shown_within(&mut self, ui: &mut Ui, width: f32, asks: &mut Vec<Ask>) {
-        heading(ui, BEGINS);
+        let across = if self.cards.is_empty() {
+            TEMPLATES.len() as f32
+        } else {
+            ((width + look::SPACE) / (CARD + look::SPACE))
+                .floor()
+                .max(1.0)
+        };
+        let card = ((width + look::SPACE) / across - look::SPACE).floor();
 
-        for (template, name, said, icon) in TEMPLATES {
-            if band(ui, icon, name, said).clicked() {
-                asks.push(Ask::NewProject(template));
-            }
+        self.title(ui, asks);
+
+        let leads = self.cards.first().is_some_and(|first| !first.is_gone);
+        let (first, rest) = self.cards.split_at_mut(usize::from(leads));
+
+        for one in first {
+            one.show_first(ui, width, asks);
+            ui.add_space(look::SPACE);
         }
 
-        if band(
-            ui,
-            Icon::Folder,
-            OPENS_ANOTHER,
-            "A project or a scene not on the list",
-        )
-        .clicked()
-        {
-            asks.push(Ask::Open);
-        }
-
-        ui.add_space(look::SECTION);
-        heading(ui, OPENED_BEFORE);
-
-        if self.cards.is_empty() {
-            look::quiet(ui, "No projects opened yet");
-
-            return;
-        }
-
-        let card = CARD.min(width);
-        let across = ((width + look::SPACE) / (card + look::SPACE))
-            .floor()
-            .max(1.0) as usize;
-
-        for row in self.cards.chunks_mut(across) {
+        for row in rest.chunks_mut(across as usize) {
             ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = look::SPACE;
-
-                for card_of_one in row {
-                    card_of_one.show(ui, card, asks);
+                for one in row {
+                    one.show(ui, card, asks);
                 }
             });
-            ui.add_space(look::SMALL);
+            ui.add_space(look::SPACE);
         }
+
+        heading(ui, BEGINS);
+        ui.horizontal_top(|ui| {
+            for (this, name, said, icon) in TEMPLATES {
+                if template(ui, (card, false), icon, name, said).clicked() {
+                    asks.push(Ask::NewProject(this));
+                }
+            }
+        });
     }
 }

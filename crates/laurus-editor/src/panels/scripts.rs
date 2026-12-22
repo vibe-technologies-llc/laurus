@@ -459,7 +459,12 @@ impl Writing {
 
     fn writes(&mut self, ui: &mut Ui, scripts: &mut Scripts, asks: &mut Vec<Ask>, now: f64) {
         let Some(scripting) = scripts.scripting.clone() else {
-            look::quiet(ui, "Scripts are read once a scene is open");
+            look::nothing(
+                ui,
+                Icon::Script,
+                "Scripts are read once a scene is open",
+                "",
+            );
             return;
         };
         let front = scripts.front;
@@ -473,9 +478,10 @@ impl Writing {
         } = scripts;
 
         let Some(tab) = tabs.get_mut(front) else {
-            look::quiet(ui, "No script open");
-            look::quiet(
+            look::nothing(
                 ui,
+                Icon::Script,
+                "No script open",
                 "Open one from the Files pane or beside an entity's script",
             );
             return;

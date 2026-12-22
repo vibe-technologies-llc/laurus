@@ -5,10 +5,10 @@ use laurus_platform::{Button, Key, Press, Size};
 
 use super::{Driven, button, id, looks::WINDOWS, moved};
 use crate::{
+    bar::THE_SCRIPTS_BESIDE,
     bench::Ask,
     dialog::Dialog,
-    editor::THE_SCRIPTS_BESIDE,
-    layout::written,
+    dock::workspaces::Workspace,
     panels::{
         inspector::OPENS_THE_SCRIPT,
         scripts::{CLOSES_A_SCRIPT, THE_REFERENCE},
@@ -60,7 +60,7 @@ impl Driven {
         lowest.map(|(_, within)| within.center())
     }
 
-    fn right_click(&mut self, at: Pos2) {
+    pub(super) fn right_click(&mut self, at: Pos2) {
         self.frame(&[moved(at)]);
         self.frame(&[button(Button::Right, Press::Pressed)]);
         self.frame(&[button(Button::Right, Press::Released)]);
@@ -117,11 +117,7 @@ fn a_script_is_opened_from_the_files_pane_and_from_the_inspector() {
 
     let path = driven.folder.join(CART);
 
-    let filter = driven
-        .lowest("Scripts")
-        .expect("the scripts among the files");
-
-    driven.click(filter);
+    driven.shows_only("Scripts");
 
     assert!(driven.waits_until(|driven| driven.finds("scripts").is_some()));
 
@@ -175,7 +171,7 @@ fn a_script_opens_beside_the_view_and_the_view_has_the_room_back_once_it_is_clos
 
     assert_eq!(driven.editor.panels.viewport.shown_in, alone);
 
-    driven.click_on("Edit");
+    driven.click_on("View");
     driven.click_on(THE_SCRIPTS_BESIDE);
     driven.frame(&[]);
 
@@ -190,10 +186,9 @@ fn scripts_with_no_room_beside_the_view_are_a_tab_of_it_until_there_is_and_are_k
     };
     let [narrow, wide] = [(1280, 720), (1920, 1080)].map(|(width, height)| Size { width, height });
     let kept = |driven: &Driven| {
-        let dock = driven.editor.dock.as_ref().expect("a dock");
-        let kept = driven.editor.panels.where_written.as_it_is_kept(dock);
+        let kept = driven.editor.docks.kept(Workspace::Build);
 
-        written(&kept).expect("a layout")["across"][1]["down"][0]["across"].clone()
+        kept.expect("a layout")["across"][1]["down"][0]["across"].clone()
     };
 
     driven.frame_at(&[], narrow, 2.0);

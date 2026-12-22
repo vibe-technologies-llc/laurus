@@ -3,12 +3,13 @@ use egui_tiles::{Behavior, Container, Tile, TileId, Tiles, Tree, UiResponse};
 use laurus_fuzz::{Fuzzer, Verdict};
 use toml::Table;
 
-use super::{DEEPEST, LARGEST_SHARE, read, written};
-use crate::{
-    dock::{Pane, laid_out},
-    memory::PANES,
+use super::{DEEPEST, LARGEST_SHARE, leave_to_build_what_is_built_with, read, written};
+use crate::dock::{
+    Pane,
+    workspaces::{Workspace, laid_out},
 };
 
+const PANES: &str = "panes";
 const BEFORE_COSTS_AND_GRAPH: &str = r#"[panes]
 shares = [0.5, 2.0, 0.5]
 
@@ -92,8 +93,8 @@ fn as_deep_as_it_may_be() -> String {
     )
 }
 
-fn seed_of(size: egui::Vec2) -> String {
-    let value = written(&laid_out(size)).expect("a layout");
+fn seed_of(workspace: Workspace, size: egui::Vec2) -> String {
+    let value = written(&laid_out(workspace, size)).expect("a layout");
 
     Table::from_iter([(PANES.to_owned(), value)]).to_string()
 }
@@ -113,11 +114,15 @@ fn depth_of(tiles: &Tiles<Pane>, id: TileId) -> usize {
 }
 
 fn is_whole(tree: &Tree<Pane>) -> bool {
-    let panes = tree
+    let panes: Vec<&Pane> = tree
         .tiles
-        .iter()
-        .filter(|(_, tile)| matches!(tile, Tile::Pane(_)))
-        .count();
+        .tiles()
+        .filter_map(|tile| match tile {
+            Tile::Pane(pane) => Some(pane),
+            Tile::Container(_) => None,
+        })
+        .collect();
+    let is_there_once = |pane: &Pane| panes.iter().filter(|there| **there == pane).count() == 1;
     let shares_are_sound = tree.tiles.iter().all(|(_, tile)| match tile {
         Tile::Container(Container::Linear(line)) => line.children.iter().all(|child| {
             let share = line.shares[*child];
@@ -131,10 +136,8 @@ fn is_whole(tree: &Tree<Pane>) -> bool {
         .root()
         .is_some_and(|root| depth_of(&tree.tiles, root) <= DEEPEST + 1);
 
-    panes == Pane::ALL.len()
-        && Pane::ALL
-            .iter()
-            .all(|pane| tree.tiles.find_pane(pane).is_some())
+    panes.iter().all(|pane| is_there_once(pane))
+        && [Pane::View, Pane::Scripts].iter().all(is_there_once)
         && shares_are_sound
         && is_within
 }
@@ -151,11 +154,11 @@ fn draws(context: &Context, mut tree: Tree<Pane>) {
 }
 
 #[test]
-fn a_layout_of_any_text_is_a_dock_of_every_pane_once_or_is_passed_over() {
+fn a_layout_of_any_text_is_a_dock_of_each_pane_at_most_once_and_the_view_or_is_passed_over() {
     let context = Context::default();
     let seeds = [
-        seed_of(vec2(1280.0, 720.0)),
-        seed_of(vec2(2560.0, 1440.0)),
+        seed_of(Workspace::Build, vec2(1280.0, 720.0)),
+        seed_of(Workspace::Measure, vec2(2560.0, 1440.0)),
         BEFORE_COSTS_AND_GRAPH.to_owned(),
         ONLY_TABS.to_owned(),
         as_deep_as_it_may_be(),
@@ -166,13 +169,26 @@ fn a_layout_of_any_text_is_a_dock_of_every_pane_once_or_is_passed_over() {
             return Verdict::REFUSED;
         };
 
-        let read = table.get(PANES).and_then(read).ok_or("passed over");
+        let stored = table.get(PANES);
+
+        if let Some(mut older) = stored.cloned() {
+            leave_to_build_what_is_built_with(&mut older);
+
+            if let Some(tree) = read(&older, Workspace::Build) {
+                assert!(is_whole(&tree));
+            }
+        }
+
+        let read = stored
+            .and_then(|stored| read(stored, Workspace::Build))
+            .ok_or("passed over");
 
         if let Ok(tree) = &read {
             assert!(is_whole(tree));
 
             let again = written(tree).expect("a layout");
-            let tree_again = self::read(&again).expect("what was written is read");
+            let tree_again =
+                self::read(&again, Workspace::Build).expect("what was written is read");
 
             assert!(is_whole(&tree_again));
             assert_eq!(written(&tree_again), Some(again));

@@ -2,6 +2,8 @@
 mod along;
 mod asked;
 #[cfg(target_os = "linux")]
+mod bar;
+#[cfg(target_os = "linux")]
 mod bench;
 #[cfg(target_os = "linux")]
 mod bringing;
@@ -9,6 +11,8 @@ mod bringing;
 mod camera;
 #[cfg(target_os = "linux")]
 mod colour;
+#[cfg(target_os = "linux")]
+mod commands;
 #[cfg(target_os = "linux")]
 mod corners;
 #[cfg(target_os = "linux")]
@@ -61,6 +65,8 @@ mod memory;
 #[cfg(target_os = "linux")]
 mod moving;
 
+mod palette;
+#[cfg(target_os = "linux")]
 mod panels;
 #[cfg(target_os = "linux")]
 mod picture;
@@ -74,7 +80,11 @@ mod scripts;
 mod settings;
 #[cfg(target_os = "linux")]
 mod shaping;
+#[cfg(target_os = "linux")]
+mod shortcuts;
 mod speaking;
+#[cfg(target_os = "linux")]
+mod status;
 #[cfg(target_os = "linux")]
 mod tiling;
 #[cfg(target_os = "linux")]

@@ -19,9 +19,15 @@ const ENDING: &str = "png";
 const MOST_BYTES: u64 = 8 << 20;
 const WRITER: &str = "laurus-album";
 
+#[derive(Clone, Debug)]
+pub struct Portrayed {
+    pub project: Option<PathBuf>,
+    pub scene: PathBuf,
+}
+
 #[derive(Debug, Default)]
 pub struct Album {
-    folder: Option<PathBuf>,
+    settings: Option<PathBuf>,
     fresh: BTreeMap<PathBuf, ColorImage>,
     writes: Option<JoinHandle<Result<()>>>,
 }
@@ -54,47 +60,66 @@ fn image_of(picture: &Picture) -> ColorImage {
     )
 }
 
-fn written(project: &Path, place: &Path, snapshot: &Snapshot) -> Result<()> {
+fn written(of: &Path, places: &[PathBuf], snapshot: &Snapshot) -> Result<()> {
     let bytes = as_png(&snapshot.pixels, snapshot.size, false).map_err(|source| {
         Error::PicturingAProject {
-            project: project.to_owned(),
+            project: of.to_owned(),
             source: Box::new(source),
         }
     })?;
 
-    write_whole(place, &[&bytes]).map_err(|source| Error::SavingAPicture {
-        path: place.to_owned(),
-        source,
+    places.iter().try_for_each(|place| {
+        write_whole(place, &[&bytes]).map_err(|source| Error::SavingAPicture {
+            path: place.clone(),
+            source,
+        })
     })
+}
+
+fn place_within(settings: &Path, of: &Path) -> PathBuf {
+    settings.join(FOLDER).join(named_after(of, ENDING))
+}
+
+pub fn picture_of_a_scene(settings: &Path, scene: &Path) -> PathBuf {
+    let scene = scene.canonicalize().unwrap_or_else(|_| scene.to_owned());
+
+    place_within(settings, &scene)
 }
 
 impl Album {
     pub fn within(settings: &Path) -> Self {
         Self {
-            folder: Some(settings.join(FOLDER)),
+            settings: Some(settings.to_owned()),
             fresh: BTreeMap::new(),
             writes: None,
         }
     }
 
     fn place_of(&self, project: &Path) -> Option<PathBuf> {
-        Some(self.folder.as_ref()?.join(named_after(project, ENDING)))
+        Some(place_within(self.settings.as_ref()?, project))
     }
 
-    pub fn keeps(&mut self, project: &Path, snapshot: Snapshot) -> Result<()> {
+    pub fn keeps(&mut self, portrayed: &Portrayed, snapshot: Snapshot) -> Result<()> {
         let done = self.waits();
+        let Portrayed { project, scene } = portrayed;
 
-        self.fresh
-            .insert(project.to_owned(), in_eight_bits(&snapshot));
+        if let Some(project) = project {
+            self.fresh.insert(project.clone(), in_eight_bits(&snapshot));
+        }
 
-        let Some(place) = self.place_of(project) else {
+        let Some(settings) = &self.settings else {
             return done;
         };
-        let project = project.to_owned();
+        let of = project.as_ref().unwrap_or(scene).clone();
+        let places: Vec<PathBuf> = project
+            .iter()
+            .map(|project| place_within(settings, project))
+            .chain([picture_of_a_scene(settings, scene)])
+            .collect();
 
         let writes = Builder::new()
             .name(WRITER.to_owned())
-            .spawn(move || written(&project, &place, &snapshot))
+            .spawn(move || written(&of, &places, &snapshot))
             .map_err(|source| Error::PictureOfAProjectNotStarted { source })?;
 
         self.writes = Some(writes);

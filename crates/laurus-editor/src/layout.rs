@@ -4,7 +4,8 @@ use egui_tiles::{Container, Linear, LinearDir, Tabs, Tile, TileId, Tiles, Tree};
 use toml::{Table, Value};
 
 use crate::dock::{
-    Pane, dock_of,
+    Pane,
+    workspaces::{Workspace, dock_of},
     writing::{SHARES_OF_BOTH, put_at_the_right},
 };
 
@@ -15,16 +16,8 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 8] = [
-    (Pane::Costs, Pane::Messages),
-    (Pane::Graph, Pane::Costs),
-    (Pane::Profiler, Pane::Graph),
-    (Pane::Git, Pane::Files),
-    (Pane::Packs, Pane::Graph),
-    (Pane::Free, Pane::Packs),
-    (Pane::Motion, Pane::Parts),
-    (Pane::Timeline, Pane::Free),
-];
+const IN_ANOTHER_WORKSPACE: [&str; 5] = ["costs", "graph", "profiler", "motion", "timeline"];
+const ADDED_LATER: [(&str, &str); 3] = [("git", "files"), ("packs", "files"), ("free", "packs")];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
     let depth = depth.checked_sub(1)?;
@@ -146,35 +139,6 @@ impl Reading {
     }
 }
 
-fn put_beside(tiles: &mut Tiles<Pane>, root: TileId, pane: Pane, beside: Pane) -> Option<TileId> {
-    let stood = tiles.find_pane(&beside)?;
-    let parent = tiles.parent_of(stood);
-    let added = tiles.insert_pane(pane);
-
-    if let Some(Tile::Container(Container::Tabs(tabs))) =
-        parent.and_then(|parent| tiles.get_mut(parent))
-    {
-        tabs.add_child(added);
-
-        return Some(root);
-    }
-
-    let mut tabs = Tabs::new(vec![stood, added]);
-
-    tabs.set_active(stood);
-
-    let both = tiles.insert_container(tabs);
-
-    let Some(parent) = parent else {
-        return Some(both);
-    };
-    let Some(Tile::Container(container)) = tiles.get_mut(parent) else {
-        return None;
-    };
-
-    container.replace_child(stood, both).map(|_| root)
-}
-
 fn part_within(tile: &mut Value, depth: usize) {
     let Some(depth) = depth.checked_sub(1) else {
         return;
@@ -247,7 +211,120 @@ pub fn part_the_scripts_from_the_view(written: &mut Value) {
     part_within(written, DEEPEST);
 }
 
-pub fn read(stored: &Value) -> Option<Tree<Pane>> {
+fn holds(tile: &Value, pane: &str, depth: usize) -> bool {
+    let Some(depth) = depth.checked_sub(1) else {
+        return false;
+    };
+
+    tile.as_str() == Some(pane)
+        || [ACROSS, DOWN, TABS]
+            .into_iter()
+            .filter_map(|way| tile.get(way)?.as_array())
+            .flatten()
+            .any(|child| holds(child, pane, depth))
+}
+
+fn takes_out(tile: &mut Value, panes: &[&str], depth: usize) -> bool {
+    let Some(depth) = depth.checked_sub(1) else {
+        return true;
+    };
+
+    if let Some(word) = tile.as_str() {
+        return !panes.contains(&word);
+    }
+
+    let Some(table) = tile.as_table_mut() else {
+        return true;
+    };
+    let mut is_left = true;
+
+    for way in [ACROSS, DOWN, TABS] {
+        let Some(Value::Array(children)) = table.remove(way) else {
+            continue;
+        };
+        let mut kept = Vec::new();
+        let mut places = Vec::new();
+
+        for (at, mut child) in children.into_iter().enumerate() {
+            if takes_out(&mut child, panes, depth) {
+                kept.push(child);
+                places.push(at);
+            }
+        }
+
+        is_left = !kept.is_empty();
+
+        if let Some(Value::Array(shares)) = table.get_mut(SHARES) {
+            *shares = places
+                .iter()
+                .filter_map(|at| shares.get(*at).cloned())
+                .collect();
+        }
+
+        if let Some(Value::Integer(front)) = table.get_mut(FRONT) {
+            let stood = usize::try_from(*front).unwrap_or_default();
+
+            *front = places
+                .iter()
+                .position(|place| *place == stood)
+                .unwrap_or_default() as i64;
+        }
+
+        table.insert(way.to_owned(), Value::Array(kept));
+    }
+
+    is_left
+}
+
+fn puts_beside(tile: &mut Value, pane: &str, beside: &str, depth: usize) -> bool {
+    let Some(depth) = depth.checked_sub(1) else {
+        return false;
+    };
+
+    if tile.as_str() == Some(beside) {
+        let both = [beside, pane].map(|pane| Value::String(pane.to_owned()));
+
+        *tile = Value::Table(Table::from_iter([
+            (TABS.to_owned(), Value::Array(both.to_vec())),
+            (FRONT.to_owned(), Value::Integer(0)),
+        ]));
+
+        return true;
+    }
+
+    let Some(table) = tile.as_table_mut() else {
+        return false;
+    };
+
+    if let Some(Value::Array(tabs)) = table.get_mut(TABS)
+        && tabs.iter().any(|tab| tab.as_str() == Some(beside))
+    {
+        tabs.push(Value::String(pane.to_owned()));
+
+        return true;
+    }
+
+    [ACROSS, DOWN, TABS].into_iter().any(|way| {
+        table
+            .get_mut(way)
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .any(|child| puts_beside(child, pane, beside, depth))
+    })
+}
+
+pub fn leave_to_build_what_is_built_with(written: &mut Value) {
+    takes_out(written, &IN_ANOTHER_WORKSPACE, DEEPEST);
+
+    for (pane, beside) in ADDED_LATER {
+        if !holds(written, pane, DEEPEST) {
+            puts_beside(written, pane, beside, DEEPEST);
+        }
+    }
+}
+
+pub fn read(stored: &Value, workspace: Workspace) -> Option<Tree<Pane>> {
     let mut reading = Reading {
         tiles: Tiles::default(),
         seen: BTreeSet::new(),
@@ -255,10 +332,8 @@ pub fn read(stored: &Value) -> Option<Tree<Pane>> {
 
     let mut root = reading.tile(stored, DEEPEST)?;
 
-    for (pane, beside) in ADDED_LATER {
-        if reading.seen.insert(pane.word()) {
-            root = put_beside(&mut reading.tiles, root, pane, beside)?;
-        }
+    if !reading.seen.contains(Pane::View.word()) {
+        return None;
     }
 
     if reading.seen.insert(Pane::Scripts.word()) {
@@ -268,11 +343,7 @@ pub fn read(stored: &Value) -> Option<Tree<Pane>> {
         root = put_at_the_right(&mut reading.tiles, root, alone, Pane::View)?;
     }
 
-    let are_all_there = reading.seen.len() == Pane::ALL.len();
-
-    are_all_there
-        .then(|| dock_of(root, reading.tiles))
-        .filter(|dock| written(dock).is_some())
+    Some(dock_of(workspace, root, reading.tiles)).filter(|dock| written(dock).is_some())
 }
 
 #[cfg(test)]
@@ -282,29 +353,32 @@ mod fuzzed;
 mod tests {
     use toml::Value;
 
-    use super::{part_the_scripts_from_the_view, read, written};
-    use crate::dock::laid_out;
+    use super::{leave_to_build_what_is_built_with, part_the_scripts_from_the_view, read, written};
+    use crate::dock::workspaces::{Workspace, laid_out};
 
     #[test]
     fn panes_are_put_back_where_they_were() {
-        for size in [egui::vec2(1280.0, 720.0), egui::vec2(2560.0, 1440.0)] {
-            let value = written(&laid_out(size)).expect("a layout");
+        for (size, workspace) in [egui::vec2(1280.0, 720.0), egui::vec2(2560.0, 1440.0)]
+            .into_iter()
+            .flat_map(|size| Workspace::ALL.map(|workspace| (size, workspace)))
+        {
+            let value = written(&laid_out(workspace, size)).expect("a layout");
             let text = toml::to_string(&toml::Table::from_iter([("panes".to_owned(), value)]))
                 .expect("text");
             let again: toml::Table = text.parse().expect("a table");
 
-            let tree = read(&again["panes"]).expect("a tree");
+            let tree = read(&again["panes"], workspace).expect("a tree");
 
             assert_eq!(written(&tree), Some(again["panes"].clone()));
         }
     }
 
     #[test]
-    fn a_layout_that_lacks_a_pane_or_has_one_twice_is_passed_over() {
+    fn a_layout_that_lacks_the_view_or_has_a_pane_twice_is_passed_over() {
         let of = |text: &str| {
             let table: toml::Table = text.parse().expect("a table");
 
-            read(&table["panes"])
+            read(&table["panes"], Workspace::Build)
         };
         let deep = (0..64).fold(Value::String("view".to_owned()), |inside, _| {
             Value::Table(toml::Table::from_iter([(
@@ -313,7 +387,8 @@ mod tests {
             )]))
         });
 
-        assert!(of("panes = \"view\"").is_none());
+        assert!(of("panes = \"view\"").is_some());
+        assert!(of("panes = \"files\"").is_none());
         assert!(
             of("panes.tabs = [\"view\", \"view\", \"parts\", \"files\", \"messages\"]").is_none()
         );
@@ -325,77 +400,71 @@ mod tests {
             of("panes = { across = [\"view\", \"entities\", \"parts\", \"files\", \"messages\"], shares = [-1.0] }")
                 .is_none()
         );
-        assert!(read(&deep).is_none());
+        assert!(read(&deep, Workspace::Build).is_none());
     }
 
     #[test]
     fn a_layout_stored_before_a_pane_was_added_keeps_all_it_says_and_has_the_pane_beside_another() {
-        let before = "[panes]
+        let of = |below: &str, front: usize| {
+            format!(
+                "[panes]
 shares = [0.5, 2.0, 0.5]
 [[panes.across]]
 tabs = [\"parts\"]
 front = 0
 [[panes.across]]
-down = [\"view\", { tabs = [\"files\", \"messages\"], front = 1 }]
+down = [\"view\", {{ tabs = [{below}], front = {front} }}]
 shares = [1.5, 0.5]
 [[panes.across]]
 tabs = [\"entities\"]
 front = 0
-";
-        let in_tabs = before.replace(
-            "\"messages\"]",
-            "\"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"]",
-        );
-        let in_a_line = before.replace(
-            "{ tabs = [\"files\", \"messages\"], front = 1 }]",
-            "{ down = [\"files\", \"messages\"], shares = [1.0, 3.0] }]",
-        );
-        let tabbed = in_a_line.replace(
-            "\"messages\"]",
-            "{ tabs = [\"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"], front = 0 }]",
-        );
-
-        let before_the_last = in_tabs.replace(
-            ", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"",
-            "",
-        );
-        let every = before.replace(
-            "\"messages\"]",
-            "\"messages\", \"costs\", \"graph\", \"profiler\", \"git\", \"packs\", \"free\", \"timeline\"]",
-        );
-        let with_git = in_tabs.replace("\"timeline\"]", "\"timeline\", \"git\"]");
-        let tabbed_with_git = tabbed.replace(
-            "down = [\"files\",",
-            "down = [{ tabs = [\"files\", \"git\"], front = 0 },",
-        );
-
-        let with_scripts = |text: &str| {
+"
+            )
+        };
+        let with_scripts = |text: String| {
             text.replace(
                 "down = [\"view\",",
                 "down = [{ across = [\"view\", { tabs = [\"scripts\"], front = 0 }], \
                  shares = [1.125, 0.875] },",
             )
         };
-        let every_with_scripts = with_scripts(&every);
-        let with_all = with_scripts(&with_git);
-        let tabbed_with_all = with_scripts(&tabbed_with_git);
+        let every = "\"files\", \"messages\", \"git\", \"packs\", \"free\"";
 
         for (stored, becomes) in [
-            (before, &every_with_scripts),
-            (&before_the_last, &every_with_scripts),
-            (&every, &every_with_scripts),
-            (&in_tabs, &with_all),
-            (&with_git, &with_all),
-            (&in_a_line, &tabbed_with_all),
+            (of("\"files\", \"messages\"", 1), of(every, 1)),
+            (of("\"files\", \"messages\", \"costs\"", 2), of(every, 0)),
+            (
+                of("\"graph\", \"files\", \"messages\", \"timeline\"", 2),
+                of(every, 1),
+            ),
+            (of("\"files\", \"git\"", 1), {
+                of("\"files\", \"git\", \"packs\", \"free\"", 1)
+            }),
         ] {
-            let becomes = becomes.replace("tabs = [\"parts\"]", "tabs = [\"parts\", \"motion\"]");
-            let [stored, becomes]: [toml::Table; 2] =
-                [stored, becomes.as_str()].map(|text| text.parse().expect("a table"));
+            let [mut stored, becomes]: [toml::Table; 2] =
+                [stored, with_scripts(becomes)].map(|text| text.parse().expect("a table"));
 
-            let tree = read(&stored["panes"]).expect("a tree");
+            leave_to_build_what_is_built_with(&mut stored["panes"]);
+
+            let tree = read(&stored["panes"], Workspace::Build).expect("a tree");
 
             assert_eq!(written(&tree), Some(becomes["panes"].clone()));
         }
+    }
+
+    #[test]
+    fn a_pane_that_stands_alone_shares_its_place_with_one_added_beside_it() {
+        let [mut stored, becomes]: [toml::Table; 2] = [
+            "panes = { down = [\"view\", \"files\", { tabs = [\"costs\"], front = 0 }], \
+             shares = [2.0, 1.0, 0.5] }",
+            "panes = { down = [\"view\", { tabs = [\"files\", \"git\", \"packs\", \"free\"], \
+             front = 0 }], shares = [2.0, 1.0] }",
+        ]
+        .map(|text| text.parse().expect("a table"));
+
+        leave_to_build_what_is_built_with(&mut stored["panes"]);
+
+        assert_eq!(stored, becomes);
     }
 
     #[test]

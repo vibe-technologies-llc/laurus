@@ -8,7 +8,7 @@ use laurus_render::Aspect;
 use laurus_runtime::{Language, settings::understood};
 
 use crate::{
-    dock::Pane,
+    dock::{Pane, workspaces::Workspace},
     error::{Error, Result},
     shaping::Wielded,
 };
@@ -23,7 +23,7 @@ const SCALES: RangeInclusive<f32> = 0.5..=4.0;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
-              [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
+              [--workspace name] [--finds text] [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
               [--plays] [--project] [--language code]
               [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
               [--types text]
@@ -41,7 +41,9 @@ paint or unpaint over a terrain, pencil, erase, rectangle, fill or pick over a t
 With --pane a pane is brought to the front: entities, view, scripts, parts, files, git,
 messages, costs, graph, profiler, packs, free, motion or timeline, with --script a script beside the
 scene, in the project or among the sources is open in the scripts pane, and with --plays
-the scene has played for a second.
+the scene has played for a second. With --workspace the panes are laid out for one kind of
+work: build, animate, script or measure, and with --finds everything the editor does and holds
+is searched for a text.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
@@ -77,6 +79,8 @@ pub struct Stands {
     pub shows: Option<Aspect>,
     pub shapes: Option<Wielded>,
     pub pane: Option<Pane>,
+    pub workspace: Option<Workspace>,
+    pub finds: Option<String>,
     pub peeks: Option<String>,
     pub picks: Option<String>,
     pub script: Option<String>,
@@ -103,7 +107,7 @@ pub enum Asked {
         scene: PathBuf,
         size: [u32; 2],
         scale: f32,
-        stands: Stands,
+        stands: Box<Stands>,
         into: PathBuf,
     },
 }
@@ -184,6 +188,7 @@ impl Asked {
                 "--hub" => stands.hub = true,
                 "--selects" => stands.selects = Some(value()?),
                 "--picks" => stands.picks = Some(value()?),
+                "--finds" => stands.finds = Some(value()?),
 
                 "--script" => {
                     stands.script = Some(value()?);
@@ -221,6 +226,14 @@ impl Asked {
 
                     stands.pane =
                         Some(Pane::named(&asked).ok_or(Error::NoSuchPane { word: asked })?);
+                }
+
+                "--workspace" => {
+                    let asked = value()?;
+
+                    stands.workspace = Some(
+                        Workspace::named(&asked).ok_or(Error::NoSuchWorkspace { word: asked })?,
+                    );
                 }
 
                 "--size" => {
@@ -272,7 +285,7 @@ impl Asked {
                 scene,
                 size: across,
                 scale: times,
-                stands,
+                stands: Box::new(stands),
                 into,
             }),
         }
@@ -288,7 +301,7 @@ mod tests {
 
     use super::{Asked, Does, Stands};
     use crate::{
-        dock::Pane,
+        dock::{Pane, workspaces::Workspace},
         error::{Error, Result},
         shaping::{Sculpt, Wielded},
     };
@@ -333,16 +346,18 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --finds lamp --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
                 scale: 1.5,
-                stands: Stands {
+                stands: Box::new(Stands {
                     selects: Some("lamp".to_owned()),
                     shows: Some(Aspect::Normals),
                     shapes: Some(Wielded::Ground(Sculpt::Paint)),
                     pane: Some(Pane::Graph),
+                    workspace: Some(Workspace::Measure),
+                    finds: Some("lamp".to_owned()),
                     peeks: Some("surface.diffuse".to_owned()),
                     picks: Some("panel.colour".to_owned()),
                     script: Some("door.rhai".to_owned()),
@@ -351,7 +366,7 @@ mod tests {
                     project: true,
                     hub: true,
                     does: Vec::new(),
-                },
+                }),
                 into: PathBuf::from("b.png"),
             }
         );
@@ -405,6 +420,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --pane doors"),
             Err(Error::NoSuchPane { word }) if word == "doors"
+        ));
+        assert!(matches!(
+            asked("bistro --workspace garden"),
+            Err(Error::NoSuchWorkspace { word }) if word == "garden"
         ));
         assert!(matches!(
             asked("bistro --scale 0"),

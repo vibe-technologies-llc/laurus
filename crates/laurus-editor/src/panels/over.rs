@@ -1,0 +1,171 @@
+use egui::{Rect, Ui};
+use laurus_render::{Aspect, View};
+
+use super::spoken;
+use crate::{
+    bench::{Ask, Bench},
+    commands::ADDS_A_VIEW,
+    glyph::Icon,
+    look,
+};
+
+const ROOM_FOR_EVERY_CONTROL: f32 = 440.0;
+const FOLLOWS_ITS_OWN_AXES: &str = "Axes the handles follow (X)";
+const MARKS_WHAT_IS_NOT_SEEN: &str = "Marks of lamps, views, sounds and people";
+const DIVIDER: egui::Vec2 = egui::vec2(look::PAD, look::INDENT);
+
+pub fn bars(ui: &mut Ui, bench: &mut Bench, within: Rect, standing: &[(String, View)]) -> f32 {
+    let is_folded = within.width() < ROOM_FOR_EVERY_CONTROL;
+    let mut took = 0.0_f32;
+
+    if !bench.plays {
+        let shown = look::over_the_view(ui, "tools", within, false, |ui| {
+            ui.horizontal(|ui| tools(ui, bench, is_folded));
+        });
+
+        took = took.max(shown.response.rect.height());
+    }
+
+    let shown = look::over_the_view(ui, "menus of the view", within, true, |ui| {
+        ui.horizontal(|ui| menus(ui, bench, standing, is_folded));
+    });
+
+    took.max(shown.response.rect.height())
+}
+
+fn divides(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(DIVIDER, egui::Sense::hover());
+
+    ui.painter().vline(
+        rect.center().x,
+        rect.y_range(),
+        look::hairline(ui.ctx(), look::BORDER),
+    );
+}
+
+fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
+    ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+    for ((setting, tool, icon, more), key) in
+        crate::settings::TOOLS.into_iter().zip(bench.tool_keys)
+    {
+        let named = setting.label;
+        let hint = format!("{named} ({}){more}", key.name());
+
+        if look::icon_toggle(ui, icon, named, bench.tool == tool)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            bench.tool = tool;
+        }
+    }
+
+    if is_folded {
+        return;
+    }
+
+    divides(ui);
+
+    let own = if bench.in_its_own_axes {
+        "Local"
+    } else {
+        "World"
+    };
+
+    if look::flat(ui, |ui| ui.button(own))
+        .on_hover_text(FOLLOWS_ITS_OWN_AXES)
+        .clicked()
+    {
+        bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows_what_is_not_seen)
+        .on_hover_text(MARKS_WHAT_IS_NOT_SEEN)
+        .clicked()
+    {
+        bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen;
+    }
+}
+
+fn aspects(ui: &mut Ui, bench: &mut Bench) {
+    look::choice(ui, &mut bench.reveals, None, "Picture");
+    ui.separator();
+
+    look::long_menu(ui, |ui| {
+        for aspect in Aspect::ALL {
+            look::choice(
+                ui,
+                &mut bench.reveals,
+                Some(aspect),
+                look::spoken(aspect.name()),
+            )
+            .on_hover_text(aspect.said());
+        }
+    });
+
+    ui.separator();
+    look::checkbox(ui, &mut bench.shows_what_is_felt, "Solids and joints").on_hover_text(
+        "The shapes things are solid in and what their joints allow, of all that is near",
+    );
+    look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
+        .on_hover_text("The picture on the left, what is shown of it on the right");
+    look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")
+        .on_hover_text("Leaves out the panels, words and buttons of the game");
+    look::submenu(ui, "Language", |ui| {
+        spoken::languages(ui, &mut bench.speaking)
+    });
+}
+
+fn views(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
+    for (name, view) in views {
+        if ui.button(name).clicked() {
+            bench.asks.push(Ask::StandAt(*view));
+        }
+    }
+
+    if views.is_empty() {
+        look::quiet(ui, "No views in the scene");
+    }
+
+    ui.separator();
+
+    ADDS_A_VIEW.offered(ui, bench);
+}
+
+fn menus(ui: &mut Ui, bench: &mut Bench, standing: &[(String, View)], is_folded: bool) {
+    ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+    if is_folded {
+        look::icon_menu(ui, Icon::More, "Display, views and axes", |ui| {
+            look::submenu(ui, "Display", |ui| aspects(ui, bench));
+            look::submenu(ui, "Views", |ui| views(ui, bench, standing));
+            ui.separator();
+            look::checkbox(ui, &mut bench.in_its_own_axes, "Local axes")
+                .on_hover_text(FOLLOWS_ITS_OWN_AXES);
+            look::checkbox(ui, &mut bench.shows_what_is_not_seen, "Marks")
+                .on_hover_text(MARKS_WHAT_IS_NOT_SEEN);
+        });
+
+        return;
+    }
+
+    look::flat(ui, |ui| {
+        ui.menu_button(("Views", Icon::Open.atom()), |ui| {
+            views(ui, bench, standing);
+        });
+    });
+
+    let shown = bench.reveals.map(|aspect| look::spoken(aspect.name()));
+    let said = shown.as_deref().unwrap_or("Display");
+    let shows_the_picture = shown.is_none();
+
+    ui.scope(|ui| {
+        if shows_the_picture {
+            look::flatten(ui);
+        } else {
+            look::lift(ui);
+        }
+
+        ui.menu_button((said, Icon::Open.atom()), |ui| aspects(ui, bench));
+    });
+}

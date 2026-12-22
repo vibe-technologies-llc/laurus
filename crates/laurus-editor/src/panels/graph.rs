@@ -206,7 +206,12 @@ impl Graph {
         ui.spacing_mut().item_spacing.y = 0.0;
 
         let Some(account) = self.account.take() else {
-            look::quiet(ui, "No frame looked into yet");
+            look::nothing(
+                ui,
+                Icon::States,
+                "No frame looked into yet",
+                "The passes of a frame and the pictures they write are told here as the view is drawn",
+            );
             return;
         };
 
@@ -271,9 +276,11 @@ impl Graph {
         look::head(ui, |ui| {
             ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-            for (by, name) in [(By::Passes, "Passes"), (By::Pictures, "Pictures")] {
-                look::choice(ui, &mut self.by, by, name);
-            }
+            look::segments(ui, |ui| {
+                for (by, name) in [(By::Passes, "Passes"), (By::Pictures, "Pictures")] {
+                    look::choice(ui, &mut self.by, by, name);
+                }
+            });
 
             ui.add_space(look::GAP);
             self.what_is_shown(ui, account);

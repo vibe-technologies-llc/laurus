@@ -25,7 +25,7 @@ pub const RECORDS: &str = "Go on recording frames";
 const FRAMES_THE_CARD_IS_WAITED_FOR: u8 = 8;
 const A_FRAME_IS_SHOWN_FOR: Duration = Duration::from_millis(250);
 const MEMORY_IS_COUNTED_EACH: Duration = Duration::from_millis(500);
-const TABS_TAKE: f32 = 272.0;
+const TABS_TAKE: f32 = 288.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum By {
@@ -224,13 +224,15 @@ impl Profiler {
 
             ui.add_space(look::SMALL);
 
-            for (by, name) in [
-                (By::Timeline, "Timeline"),
-                (By::Costs, "Costliest"),
-                (By::Memory, "Memory"),
-            ] {
-                look::choice(ui, &mut self.by, by, name);
-            }
+            look::segments(ui, |ui| {
+                for (by, name) in [
+                    (By::Timeline, "Timeline"),
+                    (By::Costs, "Costliest"),
+                    (By::Memory, "Memory"),
+                ] {
+                    look::choice(ui, &mut self.by, by, name);
+                }
+            });
 
             if is_beside {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -261,7 +263,12 @@ impl Profiler {
         }
 
         if self.frames.len() == 0 {
-            look::quiet(ui, "No frame recorded yet");
+            look::nothing(
+                ui,
+                Icon::Lanes,
+                "No frame recorded yet",
+                "Frames are recorded while this pane is seen",
+            );
             return;
         }
 

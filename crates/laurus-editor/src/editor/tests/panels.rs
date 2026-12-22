@@ -75,7 +75,7 @@ impl Driven {
         self.editor.panels.viewport.shown_in.center()
     }
 
-    fn foremost(&self) -> Option<&str> {
+    pub(super) fn foremost(&self) -> Option<&str> {
         self.editor.bench.foremost.as_ref().map(|id| id.as_str())
     }
 
@@ -171,10 +171,10 @@ fn where_only_a_panel_nobody_sees_lies_the_world_is_asked() {
 
     let shown_in = driven.editor.panels.viewport.shown_in;
 
-    driven.click(shown_in.min + vec2(30.0, 40.0));
+    driven.click(shown_in.min + vec2(30.0, 90.0));
 
     assert_eq!(driven.foremost(), None);
-    assert_eq!(driven.frame(&[]).asks_what_is_at, Some([30, 40]));
+    assert_eq!(driven.frame(&[]).asks_what_is_at, Some([30, 90]));
 }
 
 #[test]

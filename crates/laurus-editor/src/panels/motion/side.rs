@@ -1,6 +1,6 @@
 use egui::{
     ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Response, RichText, ScrollArea, Sense,
-    Slider, SliderClamping, Stroke, TextBuffer, TextEdit, TextFormat, Ui, text::LayoutJob, vec2,
+    Slider, SliderClamping, Stroke, TextBuffer, TextFormat, Ui, text::LayoutJob, vec2,
 };
 use laurus_runtime::{ACROSS, ALONG, FLAG, Given, NUMBER, Repertoire, State, Way};
 use laurus_scene::Id;
@@ -8,6 +8,7 @@ use laurus_scene::Id;
 use super::{CONDITION, Motion, is_a_trigger};
 use crate::{
     bench::Bench,
+    glyph::Icon,
     graphing::{
         DELETES_A_WAY, Opened, REMOVES_A_SAMPLE, begins_with, changes_a_sample, changes_a_state,
         changes_a_way, deletes, deletes_a_state, fault_in, renames_a_state, sets_a_condition,
@@ -43,7 +44,29 @@ pub fn show(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, model: &Id) {
 }
 
 fn title(ui: &mut Ui, said: &str) {
-    ui.add(egui::Label::new(look::title(said)).truncate());
+    ui.horizontal(|ui| {
+        ui.add(egui::Label::new(look::title(said)).truncate());
+    });
+}
+
+fn titled(ui: &mut Ui, (icon, said): (Icon, &str), deletes: &str) -> bool {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = look::GAP;
+        ui.add(
+            egui::Button::new(icon.toned(look::QUIET))
+                .frame(false)
+                .sense(Sense::hover()),
+        );
+        ui.add(egui::Label::new(look::title(said)).truncate());
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            look::icon_button(ui, Icon::Delete, deletes)
+                .on_hover_text(deletes)
+                .clicked()
+        })
+        .inner
+    })
+    .inner
 }
 
 pub fn row<Shown>(
@@ -120,7 +143,7 @@ fn chosen(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, wide: f32) {
     } else if let Some(way) = motion.chart.way(&id).cloned() {
         way_rows(ui, motion, bench, &id, &way, wide);
     } else if let Some(gait) = motion.chart.gait(&id).cloned() {
-        title(ui, "Sample");
+        let removes = titled(ui, (Icon::Motion, "Sample"), "Remove sample");
 
         let clips = bench.moves.names(GAIT, CLIP);
         let hand = bench.hand();
@@ -139,8 +162,6 @@ fn chosen(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, wide: f32) {
                 )
             });
         }
-
-        let removes = ui.button("Remove sample").clicked();
 
         if let Some(document) = &mut bench.document {
             if changed != gait {
@@ -211,7 +232,7 @@ fn state_rows(
     state: &State,
     wide: f32,
 ) {
-    title(ui, "State");
+    let delete = titled(ui, (Icon::States, "State"), "Delete state");
 
     let hand = bench.hand();
     let chart = &motion.chart;
@@ -226,7 +247,7 @@ fn state_rows(
 
             row(ui, "Name", wide, |ui| {
                 ui.add(
-                    TextEdit::singleline(typed)
+                    look::field(typed)
                         .text_color_opt(colour)
                         .desired_width(f32::INFINITY),
                 )
@@ -263,23 +284,21 @@ fn state_rows(
         )
     });
     row(ui, "Loops", wide, |ui| {
-        look::tick(ui, &mut changed.loops, "Loops")
+        look::switch(ui, &mut changed.loops, "Loops")
     });
 
     let mut begins = chart.entry(&state.of) == Some(id);
 
     let is_begun = row(ui, "Begins here", wide, |ui| {
-        look::tick(ui, &mut begins, "Begins here").changed() && begins
+        look::switch(ui, &mut begins, "Begins here").changed() && begins
     });
 
     let opens = chart.opens(&state.plays);
-    let (open, delete) = ui
-        .horizontal(|ui| {
-            let open = opens.is_some() && ui.button("Open").clicked();
-
-            (open, ui.button("Delete state").clicked())
-        })
-        .inner;
+    let open = opens.is_some()
+        && ui
+            .button("Open")
+            .on_hover_text("Go into what this state plays")
+            .clicked();
 
     let Some(document) = &mut bench.document else {
         return;
@@ -332,7 +351,7 @@ fn condition_laid_out(ui: &Ui, text: &dyn TextBuffer, wrap: f32) -> std::sync::A
 }
 
 fn way_rows(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, id: &Id, way: &Way, wide: f32) {
-    title(ui, "Way");
+    let delete = titled(ui, (Icon::Hierarchy, "Way"), "Delete way");
 
     let hand = bench.hand();
     let chart = &motion.chart;
@@ -356,7 +375,7 @@ fn way_rows(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, id: &Id, way: &
         |ui, typed| {
             row(ui, CONDITION, wide, |ui| {
                 let response = ui.add(
-                    TextEdit::singleline(typed)
+                    look::field(typed)
                         .hint_text("Always")
                         .layouter(&mut condition_laid_out)
                         .desired_width(f32::INFINITY),
@@ -393,16 +412,14 @@ fn way_rows(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, id: &Id, way: &
         )
     });
     row(ui, "Fades", wide, |ui| {
-        look::tick(ui, &mut changed.fades, "Fades")
+        look::switch(ui, &mut changed.fades, "Fades")
     });
     row(ui, "In step", wide, |ui| {
-        look::tick(ui, &mut changed.in_step, "In step")
+        look::switch(ui, &mut changed.in_step, "In step")
     });
     row(ui, "At its end", wide, |ui| {
-        look::tick(ui, &mut changed.ended, "At its end")
+        look::switch(ui, &mut changed.ended, "At its end")
     });
-
-    let delete = ui.button("Delete way").clicked();
 
     let Some(document) = &mut bench.document else {
         return;
@@ -499,7 +516,7 @@ fn values(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, model: &Id, wide:
                         FLAG => {
                             let mut set = held != 0.0;
 
-                            if look::tick(ui, &mut set, name).changed() {
+                            if look::switch(ui, &mut set, name).changed() {
                                 given.push((name.to_owned(), Given::Flag(set)));
                             }
                         }

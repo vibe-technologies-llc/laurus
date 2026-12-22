@@ -118,7 +118,7 @@ fn entities_stand_a_row_apart_and_properties_a_control_and_its_gap_apart() {
 
     driven.chooses("lamp");
 
-    let properties = driven.middles_of(&["Lumens", "Kelvin", "Radius"]);
+    let properties = driven.middles_of(&["Brightness", "Temperature", "Source size"]);
     let pitch = look::CONTROL + look::SMALL;
 
     assert!(apart(&entities, look::ROW), "{entities:?}");
@@ -134,25 +134,28 @@ fn labels_and_values_begin_where_they_began_whichever_entity_is_chosen() {
 
     driven.chooses("lamp");
 
-    let of_a_number = driven.columns_of("Lumens");
-    let of_a_place = driven.columns_of("At");
+    let of_a_number = driven.columns_of("Brightness");
+    let of_a_place = driven.columns_of("Position");
 
     driven.chooses("sign");
 
-    let of_a_choice = driven.columns_of("Stands");
+    let of_a_choice = driven.columns_of("Anchor");
     let of_what_is_left_unsaid = driven.columns_of("Share");
 
     driven.chooses("view");
 
-    let of_another = driven.columns_of("Rank");
+    let of_another = driven.columns_of("Order");
 
     driven.frame_at(&[], NARROWER, 1.0);
     driven.frame_at(&[], NARROWER, 1.0);
 
-    let in_a_narrower_window = driven.columns_of("Rank");
+    let in_a_narrower_window = driven.columns_of("Order");
 
     assert!(of_a_number[0] < of_a_number[1]);
-    assert!(alike(of_a_number, of_a_place), "{of_a_place:?}");
+    assert!(
+        alike(of_a_number, of_a_place),
+        "{of_a_place:?} {of_a_number:?}"
+    );
     assert!(alike(of_a_number, of_a_choice), "{of_a_choice:?}");
     assert!(
         alike(of_a_number, of_what_is_left_unsaid),

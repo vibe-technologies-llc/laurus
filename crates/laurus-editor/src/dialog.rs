@@ -5,8 +5,8 @@ use std::{
 };
 
 use egui::{
-    Align, Atom, AtomExt, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, RichText,
-    ScrollArea, Sense, TextEdit, Ui, vec2,
+    Align, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, RichText, ScrollArea, Sense,
+    Ui, vec2,
 };
 use laurus_git::{Heavy, Tracks};
 use laurus_platform::Event;
@@ -18,7 +18,7 @@ use crate::{
     document::Kept,
     files::Kind,
     glyph::Icon,
-    hub::TEMPLATES,
+    hub::{TEMPLATES, by_its_end, from_home},
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     look,
     panels::{
@@ -32,6 +32,7 @@ use crate::{
 const BUTTON: egui::Vec2 = vec2(72.0, look::SECTION);
 const NUMBER: f32 = 96.0;
 const HEAVY_FILES_NAMED: usize = 8;
+const CANNOT_BE_UNDONE: &str = "Discarding changes cannot be undone.";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
 pub const COMMITS_WHOLE: &str = "Commit whole";
 
@@ -144,10 +145,10 @@ impl Dialog {
 
     pub fn show(&mut self, context: &Context, events: &[Event]) -> Option<Answer> {
         let listened = self.listens();
-        let widest = if matches!(self, Self::OfTheProject(_)) {
-            look::WIDE_DIALOG
-        } else {
-            look::DIALOG
+        let widest = match self {
+            Self::OfTheProject(_) => look::WIDE_DIALOG,
+            Self::NewProject { .. } | Self::Open { .. } => look::DIALOG + look::MENU * 0.4,
+            _ => look::DIALOG,
         };
 
         let style = context.global_style();
@@ -169,10 +170,14 @@ impl Dialog {
                         before,
                     } => to_open(ui, typed, scenes, before),
 
-                    Self::New { typed } => {
-                        named(ui, "New scene", "Create", "Scene name or file path", typed)
-                            .map(Answer::New)
-                    }
+                    Self::New { typed } => named(
+                        ui,
+                        ("New scene", "Name it, or give the file it is to be kept in"),
+                        "Create",
+                        "Scene name or file path",
+                        typed,
+                        Answer::New,
+                    ),
 
                     Self::NewProject {
                         template,
@@ -180,24 +185,35 @@ impl Dialog {
                         within,
                     } => begins(ui, template, name, within),
 
-                    Self::SaveAs { typed } => {
-                        named(ui, "Save scene as", "Save", "Scene file path", typed)
-                            .map(Answer::SaveAs)
-                    }
+                    Self::SaveAs { typed } => named(
+                        ui,
+                        ("Save scene as", "The scene goes on in the new file"),
+                        "Save",
+                        "Scene file path",
+                        typed,
+                        Answer::SaveAs,
+                    ),
 
                     Self::Export { typed } => named(
                         ui,
-                        "Export the project",
+                        (
+                            "Export the project",
+                            "Makes a folder that runs by itself, with all the game needs",
+                        ),
                         "Export",
                         "Folder to export into",
                         typed,
-                    )
-                    .map(Answer::Export),
+                        Answer::Export,
+                    ),
 
-                    Self::NewBranch { typed } => {
-                        named(ui, "New branch", "Create", "Branch name", typed)
-                            .map(Answer::NewBranch)
-                    }
+                    Self::NewBranch { typed } => named(
+                        ui,
+                        ("New branch", "It begins from the commit the project is on"),
+                        "Create",
+                        "Branch name",
+                        typed,
+                        Answer::NewBranch,
+                    ),
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Heavy { files } => heavy(ui, files),
@@ -217,9 +233,19 @@ impl Dialog {
     }
 }
 
+fn headed(ui: &mut Ui, title: &str, line: &str) {
+    ui.add(egui::Label::new(look::title(title).size(look::TITLE)).wrap());
+
+    if !line.is_empty() {
+        ui.add(egui::Label::new(RichText::new(line).color(look::QUIET)).wrap());
+    }
+
+    ui.add_space(look::PAD);
+}
+
 fn typed_path(ui: &mut Ui, hint: &'static str, typed: &mut String) -> bool {
     let response = ui.add(
-        TextEdit::singleline(typed)
+        look::field(typed)
             .hint_text(hint)
             .desired_width(f32::INFINITY),
     );
@@ -244,27 +270,41 @@ fn discards(ui: &mut Ui) -> bool {
     ui.add(Button::new(said).min_size(BUTTON)).clicked()
 }
 
+fn cancels(ui: &mut Ui) -> Option<Answer> {
+    look::flat(ui, |ui| ui.add(Button::new("Cancel").min_size(BUTTON)))
+        .clicked()
+        .then_some(Answer::Never)
+}
+
+fn answered(ui: &mut Ui, shows: impl FnOnce(&mut Ui) -> Option<Answer>) -> Option<Answer> {
+    ui.add_space(look::SPACE);
+    ui.with_layout(Layout::right_to_left(Align::Center), shows)
+        .inner
+}
+
 fn named(
     ui: &mut Ui,
-    title: &str,
+    (title, line): (&str, &str),
     does: &str,
     hint: &'static str,
     typed: &mut String,
-) -> Option<String> {
-    ui.heading(title);
-    ui.add_space(look::GAP);
+    becomes: impl Fn(String) -> Answer,
+) -> Option<Answer> {
+    headed(ui, title, line);
 
     let entered = typed_path(ui, hint, typed);
+    let is_said = !typed.trim().is_empty();
+    let given = || becomes(typed.trim().to_owned());
 
-    ui.add_space(look::PAD);
+    let answer = answered(ui, |ui| {
+        if confirm(ui, does, is_said) {
+            return Some(given());
+        }
 
-    let clicked = ui
-        .with_layout(Layout::right_to_left(Align::Center), |ui| {
-            confirm(ui, does, !typed.trim().is_empty())
-        })
-        .inner;
+        cancels(ui)
+    });
 
-    ((entered || clicked) && !typed.trim().is_empty()).then(|| typed.trim().to_owned())
+    answer.or_else(|| (entered && is_said).then(given))
 }
 
 fn choices(ui: &mut Ui, heading: &str, sought: &str, paths: &[PathBuf]) -> Option<PathBuf> {
@@ -277,7 +317,7 @@ fn choices(ui: &mut Ui, heading: &str, sought: &str, paths: &[PathBuf]) -> Optio
 
     if !shown.is_empty() {
         ui.add_space(look::SMALL);
-        ui.label(RichText::new(heading).small().color(look::QUIET));
+        ui.label(look::eyebrow(heading));
     }
 
     for (path, shown) in shown {
@@ -290,20 +330,16 @@ fn choices(ui: &mut Ui, heading: &str, sought: &str, paths: &[PathBuf]) -> Optio
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| shown.clone());
-        let folder = path
-            .parent()
-            .map(|folder| folder.display().to_string())
-            .unwrap_or_default();
-        let within = RichText::new(folder).color(look::DIM);
+        let folder = path.parent().map(from_home).unwrap_or_default();
 
-        let button = Button::selectable(
-            false,
-            (icon.atom(), name, within.atom_shrink(true), Atom::grow()),
-        )
-        .min_size(vec2(ui.available_width(), look::ROW))
-        .truncate();
+        let offered = look::Offered {
+            icon,
+            title: &name,
+            line: &by_its_end(ui, &folder, ui.available_width() - look::BAR),
+            is_first: false,
+        };
 
-        if ui.add(button).on_hover_text(&shown).clicked() {
+        if look::offer(ui, &offered).on_hover_text(&shown).clicked() {
             chosen = Some(path.clone());
         }
     }
@@ -317,12 +353,11 @@ fn to_open(
     scenes: &[PathBuf],
     before: &[PathBuf],
 ) -> Option<Answer> {
-    ui.heading("Open scene or project");
-    ui.add_space(look::GAP);
+    headed(ui, "Open scene or project", "");
 
     let entered = typed_path(ui, "Search scenes or enter a path", typed);
 
-    ui.add_space(look::GAP);
+    ui.add_space(look::SMALL);
 
     let chosen = ScrollArea::vertical()
         .max_height(look::MENU.min(ui.ctx().content_rect().height() * 0.55))
@@ -343,9 +378,20 @@ fn to_open(
         .inner
         .map(Answer::OpenThis);
 
-    chosen.or_else(|| {
-        (entered && !typed.trim().is_empty()).then(|| Answer::Open(typed.trim().to_owned()))
-    })
+    let is_said = !typed.trim().is_empty();
+    let given = || Answer::Open(typed.trim().to_owned());
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, "Open", is_said) {
+            return Some(given());
+        }
+
+        cancels(ui)
+    });
+
+    chosen
+        .or(answer)
+        .or_else(|| (entered && is_said).then(given))
 }
 
 fn folder_named(name: &str) -> Option<&str> {
@@ -363,31 +409,33 @@ fn begins(
     name: &mut String,
     within: &mut String,
 ) -> Option<Answer> {
-    ui.heading("New project");
-    ui.add_space(look::GAP);
-    ui.spacing_mut().item_spacing.y = look::SMALL;
+    headed(ui, "New project", "");
 
     let mut entered = false;
+    let across = TEMPLATES.len() as f32;
+    let card = ((ui.available_width() + look::PAD) / across - look::PAD).floor();
 
-    labelled(ui, "Template", |ui| {
-        for (this, said, ..) in TEMPLATES {
-            look::choice(ui, template, this, said);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = look::PAD;
+
+        for (this, name, said, icon) in TEMPLATES {
+            let chosen = *template == this;
+            let shown = crate::hub::template(ui, (card, chosen), icon, name, said);
+
+            if shown.clicked() {
+                *template = this;
+            }
         }
     });
-    labelled(ui, "", |ui| {
-        let said = TEMPLATES
-            .iter()
-            .find(|(this, ..)| this == template)
-            .map_or("", |(_, _, said, _)| said);
+    ui.add_space(look::PAD);
+    ui.spacing_mut().item_spacing.y = look::SMALL;
 
-        ui.add(egui::Label::new(RichText::new(said).color(look::QUIET)).truncate());
-    });
     labelled(ui, "Name", |ui| {
         entered |= typed_path(ui, "What the project is called", name);
     });
     labelled(ui, "Location", |ui| {
         let response = ui.add(
-            TextEdit::singleline(within)
+            look::field(within)
                 .hint_text("Folder to make it in")
                 .desired_width(f32::INFINITY),
         );
@@ -407,21 +455,25 @@ fn begins(
 
         ui.add(egui::Label::new(RichText::new(said).small().color(look::DIM)).truncate());
     });
-    ui.add_space(look::PAD);
 
-    let clicked = ui
-        .with_layout(Layout::right_to_left(Align::Center), |ui| {
-            confirm(ui, "Create", folder.is_some())
-        })
-        .inner;
-
-    folder.filter(|_| entered || clicked).map(|folder| {
+    let is_said = folder.is_some();
+    let given = |folder| {
         Answer::NewProject(Beginning {
             template: *template,
             name: name.trim().to_owned(),
             folder,
         })
-    })
+    };
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, "Create", is_said) {
+            return folder.clone().map(&given);
+        }
+
+        cancels(ui)
+    });
+
+    answer.or_else(|| folder.filter(|_| entered).map(given))
 }
 
 fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) {
@@ -444,7 +496,7 @@ fn said_or_not<T: Copy>(
     labelled(ui, label, |ui| {
         let mut is_said = said.is_some();
 
-        if look::tick(ui, &mut is_said, label).changed() {
+        if look::switch(ui, &mut is_said, label).changed() {
             *said = is_said.then_some(unsaid);
         }
 
@@ -459,34 +511,42 @@ fn said_or_not<T: Copy>(
 }
 
 fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
-    ui.heading("Project settings");
-    ui.add_space(look::GAP);
+    headed(
+        ui,
+        "Project settings",
+        "What every player of the game begins with",
+    );
 
     ui.add_enabled_ui(of.listening().is_none(), |ui| {
         said_of_the_project(ui, &mut of.project);
-        ui.add_space(look::GAP);
-        ui.separator();
+        ui.add_space(look::PAD);
+        look::rule(ui);
+        ui.add_space(look::SMALL);
         of.keys(ui);
-        ui.separator();
+        look::rule(ui);
     });
 
     if let Some(listening) = of.listening() {
+        ui.add_space(look::SPACE);
         asks_for_a_key(ui, listening);
 
         return None;
     }
 
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        confirm(ui, "Save", true).then(|| Answer::TheProjectIs(Box::new(of.project.clone())))
+    answered(ui, |ui| {
+        if confirm(ui, "Save", true) {
+            return Some(Answer::TheProjectIs(Box::new(of.project.clone())));
+        }
+
+        cancels(ui)
     })
-    .inner
 }
 
 fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
     ui.spacing_mut().item_spacing.y = look::SMALL;
 
     labelled(ui, "Name", |ui| {
-        ui.add(TextEdit::singleline(&mut project.name).desired_width(f32::INFINITY));
+        ui.add(look::field(&mut project.name).desired_width(f32::INFINITY));
     });
     labelled(ui, "Start scene", |ui| {
         match &project.opens {
@@ -531,11 +591,11 @@ fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
     );
 
     labelled(ui, "Full screen", |ui| {
-        look::tick(ui, &mut project.window.fills_the_screen, "Full screen");
+        look::switch(ui, &mut project.window.fills_the_screen, "Full screen");
         ui.label(RichText::new("When the game starts").color(look::DIM));
     });
     labelled(ui, "Allow flight", |ui| {
-        look::tick(ui, &mut project.flight, "Allow flight");
+        look::switch(ui, &mut project.flight, "Allow flight");
         ui.label(RichText::new("With the keys the editor flies by").color(look::DIM));
     });
 }
@@ -544,14 +604,17 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
     let tracks = track_of(files);
     let patterns: Vec<String> = tracks.iter().map(pattern_said).collect();
 
-    match files {
-        [one] => ui.heading(format!(
-            "Commit {} of {}?",
-            sized(one.bytes),
-            name_of(&one.file)
-        )),
-        _ => ui.heading(format!("Commit {} heavy files?", files.len())),
+    let title = match files {
+        [one] => format!("Commit {} of {}?", sized(one.bytes), name_of(&one.file)),
+        _ => format!("Commit {} heavy files?", files.len()),
     };
+
+    headed(
+        ui,
+        &title,
+        "Git keeps every version of a file whole, for good, and most hosts refuse one over \
+         100 MB. Git LFS keeps them beside the history.",
+    );
 
     if files.len() > 1 {
         for file in files.iter().take(HEAVY_FILES_NAMED) {
@@ -566,19 +629,7 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
         }
     }
 
-    ui.add(
-        egui::Label::new(
-            RichText::new(
-                "Git keeps every version of a file whole, for good, and most hosts refuse one over \
-                 100 MB. Git LFS keeps them beside the history.",
-            )
-            .color(look::QUIET),
-        )
-        .wrap(),
-    );
-    ui.add_space(look::SPACE);
-
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    answered(ui, |ui| {
         let keeps =
             look::primary(ui, true, Button::new(COMMITS_WITH_LFS).min_size(BUTTON)).on_hover_text(
                 format!("Track {} with Git LFS and commit", patterns.join(", ")),
@@ -596,19 +647,14 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
             return Some(Answer::CommitsTracking(Vec::new()));
         }
 
-        ui.add(Button::new("Cancel").min_size(BUTTON))
-            .clicked()
-            .then_some(Answer::Never)
+        cancels(ui)
     })
-    .inner
 }
 
 fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
-    ui.heading("Save changes to this scene?");
-    ui.label(RichText::new("Discarding changes cannot be undone.").color(look::QUIET));
-    ui.add_space(look::SPACE);
+    headed(ui, "Save changes to this scene?", CANNOT_BE_UNDONE);
 
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    answered(ui, |ui| {
         if confirm(ui, "Save", true) {
             return Some(Answer::SaveThen(then.clone()));
         }
@@ -617,11 +663,8 @@ fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
             return Some(Answer::LoseThen(then.clone()));
         }
 
-        ui.add(Button::new("Cancel").min_size(BUTTON))
-            .clicked()
-            .then_some(Answer::Never)
+        cancels(ui)
     })
-    .inner
 }
 
 fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer> {
@@ -632,10 +675,12 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
         )
     };
 
-    match files {
-        [one] => ui.heading(format!("Save changes to {}?", name(one))),
-        _ => ui.heading(format!("Save changes to {} scripts?", files.len())),
+    let title = match files {
+        [one] => format!("Save changes to {}?", name(one)),
+        _ => format!("Save changes to {} scripts?", files.len()),
     };
+
+    headed(ui, &title, CANNOT_BE_UNDONE);
 
     if files.len() > 1 {
         for file in files {
@@ -644,10 +689,7 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
         }
     }
 
-    ui.label(RichText::new("Discarding changes cannot be undone.").color(look::QUIET));
-    ui.add_space(look::SPACE);
-
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    answered(ui, |ui| {
         if confirm(ui, "Save", true) {
             return Some(Answer::SaveScriptsThen {
                 files: files.to_vec(),
@@ -662,11 +704,8 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
             });
         }
 
-        ui.add(Button::new("Cancel").min_size(BUTTON))
-            .clicked()
-            .then_some(Answer::Never)
+        cancels(ui)
     })
-    .inner
 }
 
 pub fn ago(ago: Duration) -> String {
@@ -682,20 +721,18 @@ pub fn ago(ago: Duration) -> String {
 }
 
 fn not_saved_before(ui: &mut Ui, left: &Left) -> Option<Answer> {
-    ui.heading("Recover unsaved changes?");
-    ui.add_space(look::GAP);
-    ui.label(format!(
+    let line = format!(
         "The editor stopped {} ago with changes that are not in the file.",
         ago(left.ago)
-    ));
-    ui.add_space(look::SPACE);
+    );
 
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    headed(ui, "Recover unsaved changes?", &line);
+
+    answered(ui, |ui| {
         if confirm(ui, "Recover", true) {
             return Some(Answer::TakesUp(left.kept.clone()));
         }
 
         discards(ui).then_some(Answer::LeavesIt)
     })
-    .inner
 }

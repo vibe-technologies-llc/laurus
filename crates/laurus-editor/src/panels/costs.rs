@@ -1,14 +1,15 @@
 use std::time::Duration;
 
-use egui::{Rect, RichText, ScrollArea, Sense, Ui, vec2};
+use egui::{Label, Rect, RichText, ScrollArea, Sense, Ui, vec2};
 use laurus_runtime::{Culled, Rays, Timed};
 
-use crate::look;
+use crate::{glyph::Icon, look};
 
 const SHARE_OF_THE_LAST_FRAME: f64 = 0.05;
 const TOO_LITTLE_TO_SHOW: f64 = 1e-6;
 const PART_OF_A_NAME: f32 = 0.3;
 const WIDTH_OF_A_NUMBER: f32 = 64.0;
+const LEAST_OF_A_FIGURE: f32 = 176.0;
 const MILLION: f64 = 1e6;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +23,13 @@ struct Cast {
     mean: f64,
     most: f64,
     total: f64,
+}
+
+struct Figure {
+    said: String,
+    of: &'static str,
+    beside: String,
+    hint: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -122,13 +130,75 @@ impl Costs {
         self.passes.iter().map(|cost| cost.seconds).sum()
     }
 
+    fn figures(&self, ui: &mut Ui, together: f64) {
+        let mut told = vec![Figure {
+            said: milliseconds(together),
+            of: "GPU frame",
+            beside: format!("{:.0} a second at most", 1.0 / together),
+            hint: "Every pass together, averaged over the last frames".to_owned(),
+        }];
+
+        if let Some(Culled {
+            drawn,
+            outside,
+            hidden,
+            clusters,
+        }) = self.culled
+        {
+            told.push(Figure {
+                said: drawn.to_string(),
+                of: "Meshes drawn",
+                beside: format!("{outside} outside the view, {hidden} hidden"),
+                hint: format!(
+                    "Meshes standing in the world, as the GPU last judged them, {} clusters of {} triangles among them",
+                    clusters.drawn,
+                    counted(clusters.triangles.into())
+                ),
+            });
+        }
+
+        if let Some(Cast { mean, most, total }) = self.rays {
+            told.push(Figure {
+                said: format!("{mean:.1}"),
+                of: "Rays a pixel",
+                beside: format!("{} at most, {} together", counted(most), counted(total)),
+                hint: "Rays the path tracer cast from each pixel it traced, and all of them, in the last frames".to_owned(),
+            });
+        }
+
+        let room = ui.available_width() - 2.0 * look::PAD;
+        let fit = ((room + look::PAD) / (LEAST_OF_A_FIGURE + look::PAD)).floor();
+        let columns = (fit as usize).clamp(1, told.len());
+
+        let across = (room + look::PAD) / columns as f32 - look::PAD;
+
+        ui.add_space(look::SMALL);
+
+        for line in told.chunks(columns) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = look::PAD;
+                ui.add_space(look::PAD - ui.spacing().item_spacing.x + look::PAD);
+
+                for figure in line {
+                    figure.show(ui, across.floor());
+                }
+            });
+            ui.add_space(look::PAD);
+        }
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         self.is_shown = true;
 
         ui.spacing_mut().item_spacing.y = 0.0;
 
         if self.passes.is_empty() {
-            look::quiet(ui, "Nothing measured yet");
+            look::nothing(
+                ui,
+                Icon::Gauge,
+                "Nothing measured yet",
+                "What each pass of a frame takes is told here as the view is drawn",
+            );
             return;
         }
 
@@ -139,44 +209,7 @@ impl Costs {
             .map(|cost| cost.seconds)
             .fold(0.0, f64::max);
 
-        look::head(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = look::GAP;
-            ui.label(RichText::new("GPU frame").color(look::QUIET));
-            ui.label(RichText::new(milliseconds(together)).color(look::TEXT))
-                .on_hover_text("Every pass together, averaged over the last frames");
-
-            if let Some(Culled {
-                drawn,
-                outside,
-                hidden,
-                clusters,
-            }) = self.culled
-            {
-                ui.add_space(look::SPACE);
-                ui.label(RichText::new("What is drawn").color(look::QUIET));
-                ui.label(format!(
-                    "{drawn}, {outside} outside the view, {hidden} hidden"
-                ))
-                .on_hover_text(format!(
-                    "Meshes standing in the world, as the GPU last judged them, {} clusters of {} triangles among them",
-                    clusters.drawn,
-                    counted(clusters.triangles.into())
-                ));
-            }
-
-            if let Some(Cast { mean, most, total }) = self.rays {
-                ui.add_space(look::SPACE);
-                ui.label(RichText::new("Rays a pixel").color(look::QUIET));
-                ui.label(format!(
-                    "{mean:.1} on average, {} at most, {} together",
-                    counted(most),
-                    counted(total)
-                ))
-                .on_hover_text(
-                    "Rays the path tracer cast from each pixel it traced, and all of them, in the last frames",
-                );
-            }
-        });
+        self.figures(ui, together);
         look::rule(ui);
 
         ScrollArea::vertical().auto_shrink(false).show_rows(
@@ -189,6 +222,32 @@ impl Costs {
                 }
             },
         );
+    }
+}
+
+impl Figure {
+    fn show(&self, ui: &mut Ui, across: f32) {
+        look::card()
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.set_width(across - 2.0 * look::PAD);
+                ui.vertical(|ui| {
+                    ui.add(Label::new(look::eyebrow(self.of)).truncate());
+                    ui.add(
+                        Label::new(
+                            RichText::new(&self.said)
+                                .size(look::TITLE)
+                                .family(look::medium()),
+                        )
+                        .truncate(),
+                    );
+                    ui.add(
+                        Label::new(RichText::new(&self.beside).small().color(look::DIM)).truncate(),
+                    );
+                });
+            })
+            .response
+            .on_hover_text(&self.hint);
     }
 }
 

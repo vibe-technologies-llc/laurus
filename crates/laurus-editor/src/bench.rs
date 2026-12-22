@@ -19,6 +19,7 @@ use tracing::Level;
 
 use crate::{
     bringing::{Bringing, Brought, Goes, NotTaken, Roots, Ticket, refused},
+    dock::{Pane, workspaces::Workspace},
     document::{Among, Document, Hand, StillSaid, Toward, called_after, called_anew},
     dragging::{Dragging, Refused},
     error::{Error, Result},
@@ -31,6 +32,7 @@ use crate::{
     moving::{Moves, Preview},
     panels::beside::{Keeps, Made, beside},
     scripts::Scripts,
+    settings::Section,
     shaping::Shaping,
     speaking::Speaking,
     tiling::Tiling,
@@ -54,6 +56,13 @@ const TAKES_OUT_A_PACK: &str = "take out a pack";
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Settings,
+    SettingsAt(Section),
+    Palette,
+    TurnTo(Workspace),
+    Show(Pane),
+    ShowHere(Pane),
+    Hide(Pane),
+    Reveal(String),
     Play,
     Stop,
     Save,

@@ -1,8 +1,8 @@
 use std::{f32::consts::TAU, ops::RangeInclusive, time::Duration};
 
 use egui::{
-    Align, Event as Heard, Frame, Key, Layout, Margin, Modifiers, MouseWheelUnit, Painter, Pos2,
-    Rect, RichText, Sense, Slider, Stroke, Ui, UiBuilder,
+    Align, Event as Heard, Key, Layout, Modifiers, MouseWheelUnit, Painter, Pos2, Rect, RichText,
+    Slider, Stroke, Ui,
 };
 use glam::{Vec2, Vec3};
 
@@ -114,7 +114,7 @@ impl Brushes {
         ui: &mut Ui,
         bench: &mut Bench,
         sight: &Sight<'_>,
-        (camera, within): (&Camera, Rect),
+        (camera, within, below): (&Camera, Rect, Rect),
         pointed: &Pointed,
     ) -> bool {
         if bench.tool != Tool::Shape {
@@ -127,7 +127,9 @@ impl Brushes {
             self.lets_go_of_the_ground(bench);
             self.corners.let_go(bench);
 
-            return self.tiles.show(ui, bench, sight, (camera, within), pointed);
+            return self
+                .tiles
+                .show(ui, bench, sight, (camera, within, below), pointed);
         }
 
         self.tiles.let_go(bench);
@@ -181,7 +183,7 @@ impl Brushes {
 
         let takes_the_press = land.is_ok();
 
-        bar(ui, bench, within, &shaping, land.map(|land| land.begins()));
+        bar(ui, bench, below, &shaping, land.map(|land| land.begins()));
 
         takes_the_press
     }
@@ -333,7 +335,6 @@ fn bar(
     shaping: &Shaping,
     land: Result<bool, crate::shaping::Cannot>,
 ) {
-    let within = within.shrink(look::PAD);
     let said = match land {
         Err(cannot) => Some((cannot.to_string(), look::WARNING)),
         Ok(false) => None,
@@ -348,49 +349,37 @@ fn bar(
             look::QUIET,
         )),
     };
-    let id = ui.scope_id().with("brushes");
-    let before = ui.data(|data| data.get_temp::<Rect>(id));
 
-    if let Some(before) = before {
-        ui.interact(before, id, Sense::click_and_drag());
-    }
+    look::over_the_view(ui, "brushes", within, false, |ui| {
+        ui.vertical(|ui| {
+            let shaped = &mut bench.shaping;
 
-    let shown = ui.scope_builder(UiBuilder::new().max_rect(within), |ui| {
-        Frame::popup(ui.style())
-            .inner_margin(Margin::symmetric(look::PAD as i8, look::SMALL as i8))
-            .show(ui, |ui| {
-                let shaped = &mut bench.shaping;
+            if within.width() > ROOM_FOR_ONE_ROW {
+                ui.spacing_mut().slider_width = SLIDER;
+                ui.horizontal(|ui| {
+                    brushes(ui, shaped, shaping.does);
+                    ui.add_space(look::SPACE);
+                    sizes(ui, shaped, false);
+                });
+            } else if within.width() > ROOM_FOR_TWO_ROWS {
+                let room = (within.width() - ROOM_BESIDE_THE_SLIDERS) / 3.0;
 
-                if within.width() > ROOM_FOR_ONE_ROW {
-                    ui.spacing_mut().slider_width = SLIDER;
-                    ui.horizontal(|ui| {
-                        brushes(ui, shaped, shaping.does);
-                        ui.add_space(look::SPACE);
-                        sizes(ui, shaped, false);
-                    });
-                } else if within.width() > ROOM_FOR_TWO_ROWS {
-                    let room = (within.width() - ROOM_BESIDE_THE_SLIDERS) / 3.0;
+                ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
+                ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
+                ui.horizontal(|ui| sizes(ui, shaped, false));
+            } else {
+                let room = within.width() - ROOM_BESIDE_A_SLIDER;
 
-                    ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
-                    ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
-                    ui.horizontal(|ui| sizes(ui, shaped, false));
-                } else {
-                    let room = within.width() - ROOM_BESIDE_A_SLIDER;
+                ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
+                ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
+                sizes(ui, shaped, true);
+            }
 
-                    ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
-                    ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
-                    sizes(ui, shaped, true);
-                }
-
-                if let Some((said, colour)) = said {
-                    ui.label(RichText::new(said).color(colour));
-                }
-            })
-            .response
-            .rect
+            if let Some((said, colour)) = said {
+                ui.add(egui::Label::new(RichText::new(said).color(colour)).wrap());
+            }
+        });
     });
-
-    ui.data_mut(|data| data.insert_temp(id, shown.inner));
 }
 
 fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {

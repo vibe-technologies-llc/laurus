@@ -85,6 +85,8 @@ fn a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_
     assert!(driven.said().contains(&"wide from look"));
 
     driven.chooses_the_wearer("third");
+    driven.click_on("Panel");
+    driven.settles();
 
     assert!(
         driven

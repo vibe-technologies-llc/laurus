@@ -16,7 +16,7 @@ use crate::{
     along::{Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
     bench::Bench,
     glyph::Icon,
-    look,
+    look::{self, Blank},
     panels::viewport::Sight,
     timing::{
         self, Bar, Edge, KeyOfALane, Track, cutscene_of, cutscenes, exact, lays, makes_a_cutscene,
@@ -284,17 +284,27 @@ impl Timeline {
         let Some(read_at) = read_at else {
             self.read = None;
             self.lets_go();
-            look::quiet(ui, "No scene open");
+            look::nothing(
+                ui,
+                Icon::Timeline,
+                "No scene open",
+                "A cutscene of a scene is laid out here",
+            );
 
             return;
         };
 
         let Some(timeline) = self.follows(bench) else {
-            look::quiet(ui, "No cutscene in the scene yet");
+            let told = Blank {
+                icon: Some(Icon::Timeline),
+                title: "No cutscene in the scene yet",
+                line: "Shots, acts, cues, lines and prompts are laid along the time of one",
+            };
+            let is_asked = look::blank(ui, told, |ui| {
+                look::primary(ui, true, egui::Button::new(MAKES_A_CUTSCENE)).clicked()
+            });
 
-            if look::head(ui, |ui| ui.button(MAKES_A_CUTSCENE).clicked())
-                && let Some(id) = bench.document.as_mut().and_then(makes_a_cutscene)
-            {
+            if is_asked && let Some(id) = bench.document.as_mut().and_then(makes_a_cutscene) {
                 bench.choose(&id, false);
             }
 
@@ -332,7 +342,7 @@ impl Timeline {
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if look::icon_button(ui, Icon::Select, FITS)
+                if look::icon_button(ui, Icon::Region, FITS)
                     .on_hover_text(FITS)
                     .clicked()
                 {

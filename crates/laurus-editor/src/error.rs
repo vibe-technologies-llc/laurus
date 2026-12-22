@@ -32,6 +32,8 @@ pub enum Error {
         "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, profiler, packs, free or motion"
     )]
     NoSuchPane { word: String },
+    #[error("{word} is no workspace of the editor; it has build, animate, script and measure")]
+    NoSuchWorkspace { word: String },
     #[error("{word} is no language laurus knows; one is said by its code, as en or ar")]
     NoSuchLanguage { word: String },
     #[error("{word} is one word too many")]

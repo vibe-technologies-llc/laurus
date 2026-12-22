@@ -1,17 +1,19 @@
+pub mod workspaces;
 pub mod writing;
 
 use egui::{
-    Align2, Color32, FontId, Frame, HighlightState, Id, Response, Role, Sense, Stroke, StrokeKind,
-    Ui, Vec2, Visuals, WidgetInfo, WidgetText, vec2,
+    Align2, Color32, FontId, Frame, HighlightState, Id, Rect, Response, Role, Sense, Stroke, Ui,
+    Visuals, WidgetInfo, WidgetText, vec2,
 };
 use egui_tiles::{
-    Behavior, Container, SimplificationOptions, TabState, Tabs, TileId, Tiles, Tree, UiResponse,
+    Behavior, Container, SimplificationOptions, TabState, Tabs, Tile, TileId, Tiles, Tree,
+    UiResponse,
 };
 use laurus_render::View;
 
 use crate::{
     bench::Bench,
-    dock::writing::{WhereWritten, both},
+    dock::workspaces::simplified,
     glyph::Icon,
     look,
     panels::{
@@ -20,18 +22,20 @@ use crate::{
         free::Free,
         git::Git,
         graph::Graph,
-        inspector, messages,
+        inspector,
+        messages::Told,
         motion::Motion,
         packs::Packs,
         profiler::Profiler,
         scripts::Writing,
         timeline::Timeline,
         tree::Tree as Entities,
-        viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
+        viewport::{Sight, Viewport},
     },
 };
 
-const TAB_INSET: f32 = 10.0;
+const TAB_INSET: f32 = 8.0;
+const SHOWS_ANOTHER_PANE: &str = "Show another pane here";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
@@ -69,7 +73,7 @@ impl Pane {
         Self::Timeline,
     ];
 
-    const fn title(self) -> &'static str {
+    pub const fn title(self) -> &'static str {
         match self {
             Self::Entities => "Entities",
             Self::View => "Viewport",
@@ -138,16 +142,20 @@ pub struct Panels {
     pub files: Files,
     pub git: Git,
     pub scripts: Writing,
-    pub where_written: WhereWritten,
     pub costs: Costs,
     pub graph: Graph,
     pub profiler: Profiler,
     pub packs: Packs,
     pub free: Free,
+    pub messages: Told,
     pub motion: Motion,
     pub timeline: Timeline,
-    pub tools_take: f32,
-    pub menus_take: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    Shown { pane: Pane, among: TileId },
+    Hidden(Pane),
 }
 
 pub struct Shown<'a, 'b> {
@@ -156,164 +164,158 @@ pub struct Shown<'a, 'b> {
     pub sight: Option<&'a Sight<'b>>,
     pub views: &'a [(String, View)],
     pub hair: f32,
-    pub is_folded: bool,
-    pub has_room_for_icons: bool,
+    pub sheets: Vec<TileId>,
+    pub alone: Vec<TileId>,
+    pub absent: Vec<Pane>,
+    pub room: Room,
+    pub wanted: Option<Wanted>,
 }
 
-fn shows_the_view(tiles: &Tiles<Pane>, tabs: &Tabs) -> bool {
-    tabs.active
-        .and_then(|active| tiles.get_pane(&active))
-        .is_some_and(|pane| *pane == Pane::View)
-}
-
-pub fn laid_out(size: Vec2) -> Tree<Pane> {
-    let mut tiles = Tiles::default();
-
-    let entities = tiles.insert_pane(Pane::Entities);
-    let view = tiles.insert_pane(Pane::View);
-    let scripts = tiles.insert_pane(Pane::Scripts);
-    let parts = tiles.insert_pane(Pane::Parts);
-    let files = tiles.insert_pane(Pane::Files);
-    let git = tiles.insert_pane(Pane::Git);
-    let messages = tiles.insert_pane(Pane::Messages);
-    let costs = tiles.insert_pane(Pane::Costs);
-    let graph = tiles.insert_pane(Pane::Graph);
-    let profiler = tiles.insert_pane(Pane::Profiler);
-    let packs = tiles.insert_pane(Pane::Packs);
-    let free = tiles.insert_pane(Pane::Free);
-    let motion = tiles.insert_pane(Pane::Motion);
-    let timeline = tiles.insert_pane(Pane::Timeline);
-
-    let below = tiles.insert_tab_tile(vec![
-        files, git, messages, costs, graph, profiler, packs, free, timeline,
-    ]);
-    let seen = tiles.insert_tab_tile(vec![view]);
-    let typed = tiles.insert_tab_tile(vec![scripts]);
-
-    let ahead = tiles.insert_container(both(seen, typed));
-
-    let middle = tiles.insert_vertical_tile(vec![ahead, below]);
-    let beside = tiles.insert_tab_tile(vec![parts, motion]);
-
-    let all = tiles.insert_horizontal_tile(vec![entities, middle, beside]);
-
-    let left = (size.x * 0.15).clamp(144.0, 280.0);
-    let right = (size.x * 0.23).clamp(232.0, 384.0);
-    let above = look::TAB + look::SECTION;
-
-    let rows = ((size.y * 0.24 - above) / look::ROW)
-        .round()
-        .clamp(4.0, 12.0);
-    let bottom = above + rows * look::ROW;
-
-    share(
-        &mut tiles,
-        middle,
-        &[(ahead, (size.y - bottom).max(bottom)), (below, bottom)],
-    );
-    share(
-        &mut tiles,
-        all,
-        &[
-            (entities, left),
-            (middle, (size.x - left - right).max(left)),
-            (beside, right),
-        ],
-    );
-
-    dock_of(all, tiles)
-}
-
-pub fn dock_of(root: TileId, tiles: Tiles<Pane>) -> Tree<Pane> {
-    Tree::new(egui::Id::unique("dock"), root, tiles)
-}
-
-fn share(tiles: &mut Tiles<Pane>, within: TileId, shares: &[(TileId, f32)]) {
-    if let Some(egui_tiles::Tile::Container(Container::Linear(line))) = tiles.get_mut(within) {
-        let average = shares.iter().map(|(_, size)| size).sum::<f32>() / shares.len() as f32;
-
-        for (tile, size) in shares {
-            line.shares.set_share(*tile, size / average);
-        }
+fn tabs_of(tile: &Tile<Pane>) -> Option<&Tabs> {
+    match tile {
+        Tile::Container(Container::Tabs(tabs)) => Some(tabs),
+        _ => None,
     }
 }
 
-fn tab_width(ui: &Ui, name: &str, with_an_icon: bool) -> f32 {
-    let title = ui
-        .painter()
-        .layout_no_wrap(
-            name.to_owned(),
-            FontId::new(look::BODY, look::medium()),
-            look::TEXT,
-        )
-        .size()
-        .x;
-    let before = if with_an_icon {
-        TAB_INSET + look::ICON + look::GAP
-    } else {
-        look::SPACE
+pub fn sheets(dock: &Tree<Pane>) -> Vec<TileId> {
+    dock.tiles
+        .iter()
+        .filter(|(_, tile)| tabs_of(tile).is_some())
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+pub fn views_alone(dock: &Tree<Pane>) -> Vec<TileId> {
+    let is_the_view = |child: &TileId| dock.tiles.get_pane(child) == Some(&Pane::View);
+    let stands_alone = |tabs: &Tabs| {
+        let mut shown = tabs
+            .children
+            .iter()
+            .filter(|child| dock.tiles.is_visible(**child));
+
+        shown.next().is_some_and(is_the_view) && shown.next().is_none()
     };
 
-    before + title + look::SPACE
+    dock.tiles
+        .iter()
+        .filter(|(_, tile)| tabs_of(tile).is_some_and(stands_alone))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+pub fn absent(dock: &Tree<Pane>) -> Vec<Pane> {
+    Pane::ALL
+        .into_iter()
+        .filter(|pane| *pane != Pane::Scripts && dock.tiles.find_pane(pane).is_none())
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    IconsAndWords,
+    Words,
+    Icons,
+}
+
+fn tab_width(ui: &Ui, name: Option<&str>, with_an_icon: bool) -> f32 {
+    let title = name.map_or(0.0, |name| {
+        ui.painter()
+            .layout_no_wrap(
+                name.to_owned(),
+                FontId::new(look::BODY, look::medium()),
+                look::TEXT,
+            )
+            .size()
+            .x
+    });
+    let icon = match (with_an_icon, name) {
+        (true, Some(_)) => look::ICON + look::GAP,
+        (true, None) => look::ICON,
+        (false, _) => 0.0,
+    };
+
+    2.0 * (TAB_INSET + look::TIGHT) + icon + title
+}
+
+fn around(sheet: Rect) -> [Rect; 4] {
+    let whole = sheet.expand(look::GUTTER);
+
+    [
+        whole.with_max_y(sheet.top()),
+        whole.with_min_y(sheet.bottom()),
+        whole.with_max_x(sheet.left()),
+        whole.with_min_x(sheet.right()),
+    ]
 }
 
 impl Shown<'_, '_> {
-    fn is_roomy(&self, tiles: &Tiles<Pane>, ui: &Ui, tabs: &Tabs) -> bool {
-        let panes = tabs
-            .children
-            .iter()
-            .filter_map(|child| tiles.get_pane(child));
-        let wanted: f32 = panes
-            .clone()
-            .map(|pane| tab_width(ui, pane.title(), true))
-            .sum();
-        let beside = if panes.clone().any(|pane| *pane == Pane::View) {
-            self.panels.tools_take + self.panels.menus_take
-        } else {
-            0.0
-        };
+    fn room_for(tiles: &Tiles<Pane>, ui: &Ui, tabs: &Tabs) -> Room {
+        let wide = |has_icons: bool| {
+            let wanted: f32 = tabs
+                .children
+                .iter()
+                .filter(|child| tiles.is_visible(**child))
+                .filter_map(|child| tiles.get_pane(child))
+                .map(|pane| tab_width(ui, Some(pane.title()), has_icons))
+                .sum();
 
-        wanted + beside <= ui.max_rect().width()
+            wanted + look::CONTROL + 2.0 * look::PAD
+        };
+        let room = ui.max_rect().width();
+
+        if wide(true) <= room {
+            Room::IconsAndWords
+        } else if wide(false) <= room {
+            Room::Words
+        } else {
+            Room::Icons
+        }
+    }
+
+    fn shows_a_pane(&mut self, ui: &mut Ui, pane: Pane) {
+        match pane {
+            Pane::Entities => self.panels.entities.show(ui, self.bench),
+            Pane::Parts => inspector::show(ui, self.bench, self.sight),
+            Pane::Messages => self.panels.messages.show(ui, &self.bench.messages),
+            Pane::Costs => self.panels.costs.show(ui),
+            Pane::Graph => self.panels.graph.show(ui),
+            Pane::Profiler => self.panels.profiler.show(ui),
+            Pane::Git => self.panels.git.show(ui, self.bench),
+            Pane::Packs => self.panels.packs.show(ui, self.bench),
+            Pane::Scripts => self.panels.scripts.show(ui, self.bench),
+            Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
+            Pane::Timeline => self.panels.timeline.show(ui, self.bench, self.sight),
+            Pane::View => {}
+
+            Pane::Files | Pane::Free => {
+                let found = if pane == Pane::Free {
+                    self.panels.free.show(ui, self.bench)
+                } else {
+                    self.panels.files.show(ui, self.bench)
+                };
+
+                if let Some(found) = found {
+                    self.panels.viewport.places_in_the_middle(found);
+                }
+            }
+        }
     }
 }
 
 impl Behavior<Pane> for Shown<'_, '_> {
     fn pane_ui(&mut self, ui: &mut Ui, _: TileId, pane: &mut Pane) -> UiResponse {
         if *pane == Pane::View {
-            self.panels.viewport.show(ui, self.bench, self.sight);
+            self.panels
+                .viewport
+                .show(ui, self.bench, self.sight, self.views);
 
             return UiResponse::None;
         }
 
         Frame::new().fill(look::PANEL).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-
-            match pane {
-                Pane::Entities => self.panels.entities.show(ui, self.bench),
-                Pane::Parts => inspector::show(ui, self.bench, self.sight),
-                Pane::Messages => messages::show(ui, &self.bench.messages),
-                Pane::Costs => self.panels.costs.show(ui),
-                Pane::Graph => self.panels.graph.show(ui),
-                Pane::Profiler => self.panels.profiler.show(ui),
-                Pane::Git => self.panels.git.show(ui, self.bench),
-                Pane::Packs => self.panels.packs.show(ui, self.bench),
-                Pane::Scripts => self.panels.scripts.show(ui, self.bench),
-                Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
-                Pane::Timeline => self.panels.timeline.show(ui, self.bench, self.sight),
-                Pane::View => {}
-
-                Pane::Files | Pane::Free => {
-                    let found = if *pane == Pane::Free {
-                        self.panels.free.show(ui, self.bench)
-                    } else {
-                        self.panels.files.show(ui, self.bench)
-                    };
-
-                    if let Some(found) = found {
-                        self.panels.viewport.places_in_the_middle(found);
-                    }
-                }
-            }
+            self.shows_a_pane(ui, *pane);
         });
 
         UiResponse::None
@@ -324,10 +326,11 @@ impl Behavior<Pane> for Shown<'_, '_> {
     }
 
     fn simplification_options(&self) -> SimplificationOptions {
-        SimplificationOptions {
-            all_panes_must_have_tabs: true,
-            ..SimplificationOptions::default()
-        }
+        simplified()
+    }
+
+    fn is_tab_bar_visible(&self, tile: TileId, _: &Tabs) -> bool {
+        !self.alone.contains(&tile)
     }
 
     fn tab_bar_height(&self, _: &egui::Style) -> f32 {
@@ -335,19 +338,41 @@ impl Behavior<Pane> for Shown<'_, '_> {
     }
 
     fn gap_width(&self, _: &egui::Style) -> f32 {
-        self.hair
+        look::GUTTER
+    }
+
+    fn min_size(&self) -> f32 {
+        look::TAB
     }
 
     fn resize_stroke(&self, _: &Ui, _: Id, state: HighlightState) -> Stroke {
         match state {
-            HighlightState::Idle => Stroke::new(self.hair, look::UNDER_ALL),
+            HighlightState::Idle => Stroke::NONE,
             HighlightState::Hovered => Stroke::new(look::RULE, look::BORDER),
             HighlightState::Active => Stroke::new(look::RULE, look::ACCENT),
         }
     }
 
+    fn paint_on_top_of_tile(
+        &self,
+        painter: &egui::Painter,
+        _: &egui::Style,
+        tile: TileId,
+        rect: Rect,
+    ) {
+        if !self.sheets.contains(&tile) {
+            return;
+        }
+
+        for gutter in around(rect) {
+            painter.rect_filled(gutter, 0.0, look::UNDER_ALL);
+        }
+
+        look::rounds_off(painter, rect, look::SHEET, look::UNDER_ALL);
+    }
+
     fn tab_bar_color(&self, _: &Visuals) -> Color32 {
-        look::WINDOW
+        look::PANEL
     }
 
     fn drag_preview_stroke(&self, _: &Visuals) -> Stroke {
@@ -358,14 +383,33 @@ impl Behavior<Pane> for Shown<'_, '_> {
         look::ACCENT.gamma_multiply(0.16)
     }
 
-    fn tab_bar_trailing_ui(&mut self, tiles: &Tiles<Pane>, ui: &mut Ui, _: TileId, tabs: &Tabs) {
-        if shows_the_view(tiles, tabs) {
-            ui.add_space(look::PAD);
+    fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile: TileId) -> bool {
+        tiles
+            .get_pane(&tile)
+            .is_some_and(|pane| !matches!(pane, Pane::View | Pane::Scripts))
+    }
 
-            let shown = ui.scope(|ui| tools(ui, self.bench, self.is_folded));
+    fn tab_bar_left_ui(&mut self, _: &Tiles<Pane>, ui: &mut Ui, _: TileId, _: &Tabs) {
+        ui.add_space(look::SMALL);
+    }
 
-            self.panels.tools_take = look::PAD + shown.response.rect.width();
+    fn tab_bar_trailing_ui(&mut self, _: &Tiles<Pane>, ui: &mut Ui, tile: TileId, tabs: &Tabs) {
+        if self.absent.is_empty() || tabs.children.len() < 2 {
+            return;
         }
+
+        ui.add_space(look::TIGHT);
+        look::icon_menu(ui, Icon::Add, SHOWS_ANOTHER_PANE, |ui| {
+            for pane in &self.absent {
+                if ui.button((pane.icon().atom(), pane.title())).clicked() {
+                    self.wanted = Some(Wanted::Shown {
+                        pane: *pane,
+                        among: tile,
+                    });
+                }
+            }
+        })
+        .on_hover_text(SHOWS_ANOTHER_PANE);
     }
 
     fn top_bar_right_ui(
@@ -376,18 +420,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
         tabs: &Tabs,
         _: &mut f32,
     ) {
-        self.has_room_for_icons = self.is_roomy(tiles, ui, tabs);
-
-        if shows_the_view(tiles, tabs) {
-            self.is_folded = ui.max_rect().width() < ROOM_FOR_EVERY_CONTROL;
-
-            let room = ui.available_width();
-
-            ui.add_space(look::SMALL);
-            menus_of_the_view(ui, self.bench, self.views, self.is_folded);
-
-            self.panels.menus_take = room - ui.available_width();
-        }
+        self.room = Self::room_for(tiles, ui, tabs);
     }
 
     fn tab_ui(
@@ -398,21 +431,22 @@ impl Behavior<Pane> for Shown<'_, '_> {
         tile: TileId,
         state: &TabState,
     ) -> Response {
-        let (name, icon) = match tiles.get(tile) {
-            Some(egui_tiles::Tile::Pane(pane)) => (pane.title(), Some(pane.icon())),
-            _ => ("Group", None),
-        };
-        let icon = icon.filter(|_| self.has_room_for_icons);
+        let pane = tiles.get_pane(&tile).copied();
+        let (name, icon) = pane.map_or(("Group", None), |pane| (pane.title(), Some(pane.icon())));
+        let icon = icon.filter(|_| self.room != Room::Words);
 
-        let title = ui.painter().layout_no_wrap(
-            name.to_owned(),
-            FontId::new(look::BODY, look::medium()),
-            look::TEXT,
-        );
-        let before = icon.map_or(look::SPACE, |_| TAB_INSET + look::ICON + look::GAP);
-        let width = tab_width(ui, name, icon.is_some());
+        let says_its_name = self.room != Room::Icons || state.active || icon.is_none();
+        let said = says_its_name.then_some(name);
+        let is_alone = tiles
+            .parent_of(tile)
+            .and_then(|around| tiles.get(around))
+            .and_then(tabs_of)
+            .is_some_and(|tabs| tabs.children.len() < 2);
 
-        let (_, rect) = ui.allocate_space(vec2(width, ui.available_height()));
+        let (_, rect) = ui.allocate_space(vec2(
+            tab_width(ui, said, icon.is_some()),
+            ui.available_height(),
+        ));
         let response = look::grabs(ui.interact(rect, id, Sense::click_and_drag()));
 
         response.widget_info(|| {
@@ -420,45 +454,82 @@ impl Behavior<Pane> for Shown<'_, '_> {
         });
 
         if !state.is_being_dragged {
-            let paint = ui.painter();
-            let lifted = response.hovered() || response.is_pointer_button_down_on();
-            let (fill, colour, tone) = match (state.active, lifted) {
-                (true, _) => (look::PANEL, look::TEXT, look::QUIET),
-                (false, true) => (
-                    look::WINDOW.lerp_to_gamma(look::PANEL, 0.5),
-                    look::TEXT,
-                    look::QUIET,
-                ),
-                (false, false) => (look::WINDOW, look::QUIET, look::DIM),
-            };
-            let words = rect.with_min_x(rect.left() + before);
+            paint_a_tab(ui, rect, &response, (said, icon), state.active, is_alone);
+        }
 
-            paint.rect_filled(rect, 0.0, fill);
+        let response = if said.is_none() {
+            look::named(ui, &response, name);
+            response.on_hover_text(name)
+        } else {
+            response
+        };
 
-            if let Some(icon) = icon {
-                let at = rect.left_center() + vec2(TAB_INSET + look::ICON * 0.5, 0.0);
+        if let Some(pane) = pane.filter(|_| state.closable) {
+            let mut is_put_away = response.middle_clicked();
 
-                icon.paint(paint, at, tone);
-            }
+            response.context_menu(|ui| {
+                is_put_away |= ui.button("Close the pane").clicked();
+            });
 
-            paint.galley_with_override_text_color(
-                Align2::LEFT_CENTER
-                    .align_size_within_rect(title.size(), words)
-                    .min,
-                title,
-                colour,
-            );
-
-            if response.has_focus() {
-                paint.rect_stroke(
-                    rect,
-                    0.0,
-                    look::hairline(ui.ctx(), look::ACCENT),
-                    StrokeKind::Inside,
-                );
+            if is_put_away {
+                self.wanted = Some(Wanted::Hidden(pane));
             }
         }
 
         response
     }
+}
+
+fn paint_a_tab(
+    ui: &Ui,
+    rect: Rect,
+    response: &Response,
+    (name, icon): (Option<&str>, Option<Icon>),
+    is_active: bool,
+    is_alone: bool,
+) {
+    let paint = ui.painter();
+    let lifted = response.hovered() || response.is_pointer_button_down_on();
+    let pill = Rect::from_center_size(
+        rect.center(),
+        vec2(rect.width() - 2.0 * look::TIGHT, look::CONTROL),
+    );
+    let (fill, colour, tone) = match (is_active, is_alone, lifted) {
+        (true, true, _) => (Color32::TRANSPARENT, look::TEXT, look::QUIET),
+        (true, false, _) => (look::HOVERED, look::BRIGHT, look::TEXT),
+        (false, _, true) => (look::RAISED, look::TEXT, look::QUIET),
+        (false, _, false) => (Color32::TRANSPARENT, look::QUIET, look::DIM),
+    };
+    let family = if is_alone {
+        look::strong()
+    } else {
+        look::medium()
+    };
+    let mut words = pill.shrink2(vec2(TAB_INSET, 0.0));
+
+    paint.rect_filled(pill, look::ROUND, fill);
+
+    if let Some(icon) = icon {
+        icon.paint(
+            paint,
+            words.left_center() + vec2(look::ICON * 0.5, 0.0),
+            tone,
+        );
+        words.min.x += look::ICON + look::GAP;
+    }
+
+    look::ring(ui, response, pill);
+
+    let Some(name) = name else {
+        return;
+    };
+    let title = paint.layout_no_wrap(name.to_owned(), FontId::new(look::BODY, family), colour);
+
+    paint.galley(
+        Align2::LEFT_CENTER
+            .align_size_within_rect(title.size(), words)
+            .min,
+        title,
+        colour,
+    );
 }

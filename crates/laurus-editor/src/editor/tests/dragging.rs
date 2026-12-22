@@ -192,6 +192,15 @@ impl Driven {
         self.place_of_said(word) + vec2(0.0, look::ROW)
     }
 
+    fn all_said(&self, word: &str) -> Vec<Pos2> {
+        let said = &self.editor.face.said;
+
+        said.iter()
+            .filter(|(said, _)| said == word)
+            .map(|(_, within)| within.center())
+            .collect()
+    }
+
     fn place_of_said(&self, word: &str) -> Pos2 {
         self.finds(word)
             .unwrap_or_else(|| panic!("{word} is not among {:?}", self.said()))
@@ -204,13 +213,15 @@ impl Driven {
 
         let chair = self.place_of_said("chair.glb");
 
-        assert!(self.finds("props").is_none());
+        assert_eq!(self.all_said("props").len(), 1);
 
         self.drags(chair, top);
 
         for _ in 0..FRAMES_A_ROW_IS_LINGERED_OVER {
             self.frame(&[]);
         }
+
+        assert_eq!(self.all_said("props").len(), 2);
 
         let props = self.place_of_said("props");
 
@@ -460,7 +471,7 @@ fn a_file_dragged_onto_a_field_of_its_kind_sets_it_and_one_of_another_kind_is_re
     );
     assert_eq!(driven.document().can_undo(), None);
 
-    driven.click_on("Sounds");
+    driven.shows_only("Sounds");
     driven.opens_among_the_files("sounds");
 
     let hums = driven.place_of_said("hums.ogg");
@@ -493,14 +504,14 @@ fn a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_an
 
     for (word, part, field, said) in [
         ("banner", "sprite", "picture", "Picture"),
-        ("banner", "sprite", "glow", "Glow"),
+        ("banner", "sprite", "glow", "Glow map"),
         ("ground", "tilemap", "tileset", "Tileset"),
     ] {
         driven.editor.choose(word).expect("an entity");
         driven.frame(&[]);
         driven.frame(&[]);
 
-        driven.click_on("Models");
+        driven.shows_only("Models");
         driven.opens_among_the_files("models");
 
         let target = driven.place_of_said(said) + vec2(150.0, 0.0);
@@ -514,7 +525,7 @@ fn a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_an
 
         assert_eq!(driven.named_file(word, part, field), None);
 
-        driven.click_on("Pictures");
+        driven.shows_only("Pictures");
         driven.opens_among_the_files("pictures");
 
         let sky = driven.place_of_said("sky.png");
@@ -540,7 +551,7 @@ fn a_font_dragged_onto_the_font_of_words_sets_it_and_is_refused_where_nothing_we
 
     driven.editor.choose("sign").expect("a sign");
     driven.frame(&[]);
-    driven.click_on("Models");
+    driven.shows_only("Models");
     driven.opens_among_the_files("models");
 
     let target = driven.place_of_said("Font") + vec2(150.0, 0.0);
@@ -554,7 +565,7 @@ fn a_font_dragged_onto_the_font_of_words_sets_it_and_is_refused_where_nothing_we
 
     assert_eq!(driven.named_file("sign", "words", "font"), None);
 
-    driven.click_on("Fonts");
+    driven.shows_only("Fonts");
     driven.opens_among_the_files("fonts");
 
     let serif = driven.place_of_said("serif.ttf");
@@ -1416,7 +1427,7 @@ fn a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a
         Some("")
     );
 
-    driven.click_on("Videos");
+    driven.shows_only("Videos");
     driven.opens_among_the_files("videos");
 
     let shown = driven.place_of_said("film.webm");

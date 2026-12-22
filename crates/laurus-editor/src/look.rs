@@ -15,6 +15,17 @@ use laurus_script::Sort;
 
 use crate::glyph::Icon;
 
+mod blank;
+mod pieces;
+mod sheet;
+
+pub use blank::{Blank, blank, nothing};
+pub use pieces::{
+    Offered, card, eyebrow, fit_beside_each_other, icon_seen_when, number_between, offer,
+    over_the_view, segments, switch, wide_beside_each_other,
+};
+pub use sheet::rounds_off;
+
 const INTER: &[u8] = include_bytes!("../fonts/InterVariable.ttf");
 const JETBRAINS_MONO: &[u8] = include_bytes!("../fonts/JetBrainsMono-Regular.ttf");
 const WEIGHT: &str = "wght";
@@ -26,16 +37,16 @@ const fn rgb(red: u8, green: u8, blue: u8) -> Color32 {
     Color32::from_rgb(red, green, blue)
 }
 
-pub const UNDER_ALL: Color32 = rgb(6, 6, 6);
-pub const WINDOW: Color32 = rgb(14, 14, 14);
-pub const INPUT: Color32 = rgb(10, 10, 10);
-pub const PANEL: Color32 = rgb(20, 20, 20);
-pub const PRESSED: Color32 = rgb(25, 25, 25);
-pub const RAISED: Color32 = rgb(30, 30, 30);
-pub const HOVERED: Color32 = rgb(37, 37, 37);
-pub const CHOSEN: Color32 = rgb(42, 42, 42);
-pub const LINE: Color32 = rgb(12, 12, 12);
-pub const BORDER: Color32 = rgb(58, 58, 58);
+pub const UNDER_ALL: Color32 = rgb(8, 8, 8);
+pub const WINDOW: Color32 = rgb(18, 18, 18);
+pub const INPUT: Color32 = rgb(13, 13, 13);
+pub const PANEL: Color32 = rgb(23, 23, 23);
+pub const PRESSED: Color32 = rgb(29, 29, 29);
+pub const RAISED: Color32 = rgb(35, 35, 35);
+pub const HOVERED: Color32 = rgb(44, 44, 44);
+pub const CHOSEN: Color32 = rgb(54, 54, 54);
+pub const LINE: Color32 = rgb(36, 36, 36);
+pub const BORDER: Color32 = rgb(66, 66, 66);
 pub const TEXT: Color32 = rgb(228, 228, 228);
 pub const QUIET: Color32 = rgb(178, 178, 178);
 pub const DIM: Color32 = rgb(154, 154, 154);
@@ -61,30 +72,38 @@ pub const GAP: f32 = 6.0;
 pub const PAD: f32 = 8.0;
 pub const SPACE: f32 = 12.0;
 pub const INDENT: f32 = 16.0;
-pub const CONTROL: f32 = 20.0;
-pub const ROW: f32 = 20.0;
-pub const SECTION: f32 = 24.0;
-pub const TAB: f32 = 28.0;
-pub const BAR: f32 = 32.0;
-pub const WINDOW_CONTROL: f32 = 40.0;
-pub const STATUS: f32 = 24.0;
-pub const MENU: f32 = 320.0;
-pub const DIALOG: f32 = 400.0;
-pub const WIDE_DIALOG: f32 = 680.0;
+pub const CONTROL: f32 = 24.0;
+pub const ROW: f32 = 24.0;
+pub const SECTION: f32 = 32.0;
+pub const TAB: f32 = 36.0;
+pub const BAR: f32 = 40.0;
+pub const WINDOW_CONTROL: f32 = 44.0;
+pub const STATUS: f32 = 28.0;
+pub const MENU: f32 = 340.0;
+pub const DIALOG: f32 = 440.0;
+pub const WIDE_DIALOG: f32 = 760.0;
 pub const ICON: f32 = 16.0;
-pub const BOX: f32 = 14.0;
+pub const BOX: f32 = 16.0;
 pub const SMALL_TYPE: f32 = 11.0;
-pub const BODY: f32 = 12.0;
-pub const HEADING: f32 = 14.0;
+pub const BODY: f32 = 13.0;
+pub const CODE: f32 = 12.0;
+pub const HEADING: f32 = 15.0;
+pub const TITLE: f32 = 20.0;
+pub const DISPLAY: f32 = 28.0;
 pub const RULE: f32 = 2.0;
-pub const ROUND: CornerRadius = CornerRadius::same(3);
-pub const FLOATS: CornerRadius = CornerRadius::same(6);
+pub const GUTTER: f32 = 4.0;
+const MOVES_FOR: f32 = 0.1;
+pub const SHEET: f32 = 8.0;
+pub const ROUND: CornerRadius = CornerRadius::same(5);
+pub const NESTED: CornerRadius = CornerRadius::same(4);
+pub const FLOATS: CornerRadius = CornerRadius::same(8);
+pub const GLASS: Color32 = Color32::from_rgba_premultiplied(21, 21, 21, 236);
 
 const UNDER_A_FLOAT: Shadow = Shadow {
-    offset: [0, 6],
-    blur: 16,
+    offset: [0, 8],
+    blur: 24,
     spread: 0,
-    color: Color32::from_black_alpha(110),
+    color: Color32::from_black_alpha(140),
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,7 +170,7 @@ fn visuals(hair: f32) -> Visuals {
     let mut visuals = Visuals::dark();
 
     visuals.panel_fill = PANEL;
-    visuals.window_fill = PANEL;
+    visuals.window_fill = PRESSED;
     visuals.window_stroke = line(BORDER);
     visuals.window_corner_radius = FLOATS;
     visuals.window_shadow = UNDER_A_FLOAT;
@@ -165,7 +184,7 @@ fn visuals(hair: f32) -> Visuals {
     visuals.weak_text_color = Some(DIM);
     visuals.disabled_alpha = 0.5;
     visuals.slider_trailing_fill = true;
-    visuals.handle_shape = HandleShape::Rect { aspect_ratio: 0.5 };
+    visuals.handle_shape = HandleShape::Circle;
     visuals.indent_has_left_vline = false;
     visuals.collapsing_header_frame = false;
     visuals.text_cursor.stroke = line(ACCENT);
@@ -189,7 +208,7 @@ fn style(style: &mut Style, hair: f32) {
         (TextStyle::Body, FontId::proportional(BODY)),
         (TextStyle::Button, FontId::new(BODY, medium())),
         (TextStyle::Heading, FontId::new(HEADING, strong())),
-        (TextStyle::Monospace, FontId::monospace(SMALL_TYPE)),
+        (TextStyle::Monospace, FontId::monospace(CODE)),
     ]
     .into();
     style.drag_value_text_style = TextStyle::Body;
@@ -202,9 +221,10 @@ fn style(style: &mut Style, hair: f32) {
     style.spacing.icon_spacing = GAP;
     style.spacing.icon_width = BOX;
     style.spacing.icon_width_inner = PAD;
-    style.spacing.menu_margin = Margin::same(4);
+    style.spacing.menu_margin = Margin::same(GAP as i8);
     style.spacing.window_margin = Margin::same(16);
     style.spacing.combo_width = CONTROL;
+    style.spacing.combo_height = MENU;
     style.spacing.slider_rail_height = SMALL;
     style.spacing.scroll.floating_allocated_width = PAD;
     style.spacing.scroll.floating_width = SMALL;
@@ -212,7 +232,7 @@ fn style(style: &mut Style, hair: f32) {
     style.spacing.scroll.dormant_handle_opacity = 0.32;
     style.spacing.scroll.fade.strength = 0.0;
     style.interaction.selectable_labels = false;
-    style.animation_time = 0.08;
+    style.animation_time = MOVES_FOR;
 }
 
 fn fonts() -> FontDefinitions {
@@ -276,6 +296,14 @@ pub fn fitted(context: &Context, pixels_a_point: f32) {
     }
 }
 
+pub fn moves(context: &Context, does_move: bool) {
+    let takes = if does_move { MOVES_FOR } else { 0.0 };
+
+    if context.global_style().animation_time != takes {
+        context.all_styles_mut(|all| all.animation_time = takes);
+    }
+}
+
 pub fn primary(ui: &mut Ui, enabled: bool, button: Button<'_>) -> Response {
     ui.scope(|ui| {
         let widgets = &mut ui.visuals_mut().widgets;
@@ -298,7 +326,7 @@ pub fn flatten(ui: &mut Ui) {
     let widgets = &mut ui.visuals_mut().widgets;
 
     widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-    widgets.hovered.weak_bg_fill = RAISED;
+    widgets.hovered.weak_bg_fill = HOVERED;
 }
 
 pub fn lift(ui: &mut Ui) {
@@ -349,6 +377,8 @@ pub fn choice<'a, Value: PartialEq>(
 
 pub fn slider(ui: &mut Ui, slider: Slider<'_>) -> Response {
     ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = BOX;
+
         let visuals = ui.visuals_mut();
 
         visuals.selection.bg_fill = QUIET;
@@ -362,19 +392,32 @@ pub fn slider(ui: &mut Ui, slider: Slider<'_>) -> Response {
 }
 
 pub fn number(ui: &mut Ui, width: f32, field: DragValue<'_>) -> Response {
-    let leading = Layout::left_to_right(Align::Center).with_main_align(Align::Min);
-
-    ui.allocate_ui_with_layout(vec2(width, CONTROL), leading, |ui| {
+    ui.scope(|ui| {
         let widgets = &mut ui.visuals_mut().widgets;
 
         widgets.inactive.weak_bg_fill = INPUT;
-        widgets.hovered.weak_bg_fill = WINDOW;
+        widgets.hovered.weak_bg_fill = RAISED;
         widgets.active.weak_bg_fill = INPUT;
+        number_as_it_is(ui, width, field)
+    })
+    .inner
+}
+
+fn number_as_it_is(ui: &mut Ui, width: f32, field: DragValue<'_>) -> Response {
+    let leading = Layout::left_to_right(Align::Center).with_main_align(Align::Min);
+
+    ui.allocate_ui_with_layout(vec2(width, CONTROL), leading, |ui| {
         ui.spacing_mut().button_padding.x = SMALL;
 
         ui.add(field.min_size(vec2(width, CONTROL)).clip_text(true))
     })
     .inner
+}
+
+pub fn turn(ui: &Ui, at: egui::Pos2, colour: Color32, is_open: bool) {
+    let icon = if is_open { Icon::Open } else { Icon::Closed };
+
+    icon.paint(ui.painter(), at, colour);
 }
 
 pub fn chevron(ui: &Ui, rect: Rect, visuals: &WidgetVisuals, _is_open: bool) {
@@ -393,10 +436,15 @@ pub fn named_as(ui: &Ui, response: &Response, role: Role, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(role, ui.is_enabled(), name));
 
     #[cfg(test)]
+    keeps_the_name(ui, name, response.rect);
+}
+
+#[cfg(test)]
+fn keeps_the_name(ui: &Ui, name: &str, rect: Rect) {
     ui.data_mut(|data| {
         data.get_temp_mut_or_default::<Named>(egui::Id::NULL)
             .0
-            .push((name.to_owned(), response.rect));
+            .push((name.to_owned(), rect));
     });
 }
 
@@ -408,7 +456,7 @@ fn held(ui: &Ui, response: &Response, is_on: bool) -> (Color32, Color32) {
     } else if is_on {
         (CHOSEN, BRIGHT)
     } else if response.hovered() {
-        (RAISED, BRIGHT)
+        (HOVERED, BRIGHT)
     } else {
         (Color32::TRANSPARENT, QUIET)
     }
@@ -586,11 +634,15 @@ pub fn is_typed_in(ui: &Ui, field: egui::Id) -> bool {
     ui.memory(|memory| memory.has_focus(field))
 }
 
+pub fn field(text: &mut dyn TextBuffer) -> TextEdit<'_> {
+    TextEdit::singleline(text).align(Align2::LEFT_CENTER)
+}
+
 pub fn search(ui: &mut Ui, sought: &mut String, width: f32) -> Response {
     let within = Margin::symmetric(SMALL as i8, TIGHT as i8);
 
     ui.add(
-        TextEdit::singleline(sought)
+        field(sought)
             .prefix(Icon::Search.toned(DIM))
             .hint_text("Search")
             .margin(within)
@@ -601,24 +653,33 @@ pub fn search(ui: &mut Ui, sought: &mut String, width: f32) -> Response {
 pub fn band(ui: &Ui, response: &Response, marked: Marked) {
     let is_chosen = marked != Marked::Not;
     let fill = match (is_chosen, response.hovered()) {
-        (true, true) => HOVERED.lerp_to_gamma(CHOSEN, 0.5).gamma_multiply(1.12),
+        (true, true) => CHOSEN.lerp_to_gamma(BORDER, 0.5),
         (true, false) => CHOSEN,
         (false, true) => RAISED,
         (false, false) => Color32::TRANSPARENT,
     };
-    let rect = response.rect;
+    let rect = response
+        .rect
+        .shrink2(vec2(SMALL, hair(ui.ctx()).min(TIGHT)));
 
-    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter().rect_filled(rect, ROUND, fill);
 
     if marked == Marked::Foremost {
-        ui.painter()
-            .rect_filled(rect.with_max_x(rect.left() + RULE), 0.0, ACCENT);
+        foremost(ui, rect);
     }
 
     if response.has_focus() {
         ui.painter()
-            .rect_stroke(rect, 0.0, hairline(ui.ctx(), ACCENT), StrokeKind::Inside);
+            .rect_stroke(rect, ROUND, hairline(ui.ctx(), ACCENT), StrokeKind::Inside);
     }
+}
+
+pub fn foremost(ui: &Ui, rect: Rect) {
+    let bar = rect
+        .with_max_x(rect.left() + RULE)
+        .shrink2(vec2(0.0, (rect.height() * 0.22).round()));
+
+    ui.painter().rect_filled(bar, RULE, ACCENT);
 }
 
 pub fn name(ui: &Ui, rect: Rect, text: &str, colour: Color32) -> bool {
@@ -658,9 +719,10 @@ pub fn figure(ui: &Ui, within: Rect, said: &str, colour: Color32) {
 pub fn share(ui: &Ui, track: Rect, share: f32) {
     if track.is_positive() {
         let filled = track.with_max_x(track.left() + track.width() * share.clamp(0.0, 1.0));
+        let round = track.height() * 0.5;
 
-        ui.painter().rect_filled(track, 1.0, INPUT);
-        ui.painter().rect_filled(filled, 1.0, DIM);
+        ui.painter().rect_filled(track, round, INPUT);
+        ui.painter().rect_filled(filled, round, DIM);
     }
 }
 
