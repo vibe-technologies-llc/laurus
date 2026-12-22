@@ -7,7 +7,7 @@ use bevy_ecs::{
     query::{Has, Or, With, Without},
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
-use glam::{DQuat, DVec3, Mat3, Vec3};
+use glam::{DVec3, Vec3};
 use laurus_scene::{
     Between, Clock, Elsewhere, FlatShape, Found, Model, Place, Rows, Standing, Strewn, Terrain,
     Tilemap, truly_standing,
@@ -23,6 +23,7 @@ use crate::{
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
     plane::{Flattened, Plane, flat},
     sorting::{Looks, Sorting, dressed},
+    underway::place_of_body,
     walking::Walking,
 };
 
@@ -441,19 +442,11 @@ pub fn bodies_move(
         let Ok(mut place) = places.get_mut(entity) else {
             continue;
         };
-        let pose = body.position();
 
         let stands = if is_in_a_plane {
-            Plane::place_after(&parent, &place, pose)
+            Plane::place_after(&parent, &place, body.position())
         } else {
-            Place {
-                scale: place.scale,
-                ..parent.place_of(&Standing {
-                    at: DVec3::from_array(pose.translation.to_array()),
-                    turned: Mat3::from_quat(DQuat::from_array(pose.rotation.to_array()).as_quat())
-                        * (parent.scale() * place.scale),
-                })
-            }
+            place_of_body(&parent, place.scale, body)
         };
 
         embodied.stood = stands.clone();

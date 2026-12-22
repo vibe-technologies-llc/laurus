@@ -8,7 +8,7 @@ use bevy_ecs::{
     query::{With, Without},
     system::{Commands, Query, Res, ResMut},
 };
-use glam::{DQuat, DVec3, Vec3};
+use glam::{DQuat, DVec3};
 use laurus_scene::{Clock, Kind};
 use rapier3d_f64::prelude::{InteractionGroups, Pose, RigidBodyHandle};
 
@@ -60,12 +60,12 @@ enum Kept {
     Rudder { wide: f64, high: f64 },
 }
 
-struct Fitting {
-    entity: Entity,
+pub(crate) struct Fitting {
+    pub(crate) entity: Entity,
     kept: Kept,
-    steers: bool,
-    in_body: Pose,
-    rolling: Rolling,
+    pub(crate) steers: bool,
+    pub(crate) in_body: Pose,
+    pub(crate) rolling: Rolling,
 }
 
 struct Stern<'a> {
@@ -89,7 +89,7 @@ struct Sailed {
 
 type Boats<'a> = (Entity, &'a Boat, &'a Embodied, Option<&'a Driving>);
 type IsABoat = (With<Body>, Without<Vehicle>);
-type Fittings<'a> = (Option<&'a Screw>, Option<&'a Rudder>, Option<&'a Rolling>);
+pub(crate) type Fittings<'a> = (Option<&'a Screw>, Option<&'a Rudder>, Option<&'a Rolling>);
 
 impl Boat {
     pub(crate) fn keel(&self, turned: DQuat) -> Keel {
@@ -107,7 +107,7 @@ impl Driving {
         f64::from(self.gear.signum()) * f64::from(self.rpm) / SECONDS_A_MINUTE
     }
 
-    fn lies_still(&self) -> bool {
+    pub(crate) fn lies_still(&self) -> bool {
         self.is_idle() && self.rpm == 0.0
     }
 
@@ -155,7 +155,7 @@ impl Fitting {
         })
     }
 
-    fn is_a_screw(&self) -> bool {
+    pub(crate) fn is_a_screw(&self) -> bool {
         matches!(self.kept, Kept::Screw { .. })
     }
 }
@@ -277,6 +277,90 @@ impl Stern<'_> {
     }
 }
 
+pub(crate) fn fittings_of<'a>(
+    boat: Entity,
+    whereabouts: &impl Hanging,
+    is_a_body: impl Fn(Entity) -> bool,
+    parts_of: impl Fn(Entity) -> Option<Fittings<'a>>,
+) -> Vec<Fitting> {
+    let mut fittings: Vec<Fitting> = carried_by(boat, whereabouts, is_a_body, |below| {
+        parts_of(below).is_some_and(|(screw, rudder, _)| screw.is_some() || rudder.is_some())
+    })
+    .into_iter()
+    .filter_map(|carried| Fitting::read(carried, parts_of(carried.0)?))
+    .collect();
+
+    fittings.sort_by(|one, other| {
+        let [one, other] = [one, other].map(|fitting| fitting.in_body.translation);
+
+        one.z.total_cmp(&other.z).then(one.x.total_cmp(&other.x))
+    });
+    fittings
+}
+
+pub(crate) fn sails_on(
+    physics: &Physics,
+    body: RigidBodyHandle,
+    flows: &[Flow<'_>],
+    boat: &Boat,
+    now: &mut Driving,
+    fittings: &mut [Fitting],
+    seconds: f64,
+) -> Option<Chassis> {
+    let sails = physics.world.bodies.get(body)?;
+
+    now.steers_toward(boat.steers_in, seconds);
+    now.revs(boat, seconds);
+
+    let at = *sails.position();
+    let ahead = turn_of(at) * DVec3::NEG_Z;
+
+    let stern = Stern {
+        flows,
+        meets: physics.meets(body),
+        at,
+        ahead,
+        steered: now.steered * f64::from(boat.steers).to_radians(),
+        turns: now.turns_screws(),
+        seconds,
+    };
+    let mut chassis = Chassis::of(sails);
+
+    let washes: Vec<Wash> = fittings
+        .iter_mut()
+        .filter_map(|fitting| stern.screws(fitting, &mut chassis))
+        .collect();
+
+    for fitting in &mut *fittings {
+        stern.steers(fitting, &washes, &mut chassis);
+    }
+
+    let under = fittings
+        .iter()
+        .filter(|fitting| fitting.is_a_screw() && fitting.rolling.touches)
+        .count();
+
+    now.speed = chassis.velocity.dot(ahead) as f32;
+    now.touching = u32::try_from(under).unwrap_or(u32::MAX);
+
+    Some(chassis)
+}
+
+pub(crate) fn is_pushed_along(
+    physics: &mut Physics,
+    body: RigidBodyHandle,
+    chassis: &Chassis,
+    wakes: bool,
+) {
+    if chassis.pushed.is_finite()
+        && chassis.twisted.is_finite()
+        && let Some(body) = physics.world.bodies.get_mut(body)
+    {
+        body.apply_impulse(vector(chassis.pushed), wakes);
+        body.apply_torque_impulse(vector(chassis.twisted), wakes);
+    }
+}
+
 pub fn boats_sail(
     mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
@@ -292,80 +376,43 @@ pub fn boats_sail(
         return;
     }
 
-    let gravity = wide(physics.world.gravity);
-
     let flows: Vec<Flow<'_>> = fluids
         .iter()
         .flat_map(|(entity, fluid, held)| {
-            let toward = whereabouts.standing(entity).toward(Vec3::NEG_Z).as_dvec3();
-
-            held.solids
-                .iter()
-                .filter_map(|(_, within)| physics.world.colliders.get(*within))
-                .map(move |within| Flow::of(fluid, within, toward, gravity, seconds))
+            physics.flows_of(fluid, held, &whereabouts.standing(entity), seconds)
         })
         .collect();
 
     let mut sailed = Vec::new();
 
     for (entity, boat, embodied, driving) in &boats {
-        let Some(body) = physics
-            .world
-            .bodies
-            .get(embodied.body)
-            .filter(|body| body.is_dynamic() && body.is_enabled())
-        else {
-            continue;
-        };
-
         let mut now = driving.copied().unwrap_or_default();
+        let is_still = physics.world.bodies.get(embodied.body).is_none_or(|body| {
+            !body.is_dynamic() || !body.is_enabled() || body.is_sleeping() && now.lies_still()
+        });
 
-        if body.is_sleeping() && now.lies_still() {
+        if is_still {
             continue;
         }
 
-        now.steers_toward(boat.steers_in, seconds);
-        now.revs(boat, seconds);
+        let mut fittings = fittings_of(
+            entity,
+            &whereabouts,
+            |below| bodies.contains(below),
+            |below| parts.get(below).ok(),
+        );
 
-        let mut fittings: Vec<Fitting> = carried_by(entity, &whereabouts, &bodies, |below| {
-            parts
-                .get(below)
-                .is_ok_and(|(screw, rudder, _)| screw.is_some() || rudder.is_some())
-        })
-        .into_iter()
-        .filter_map(|carried| Fitting::read(carried, parts.get(carried.0).ok()?))
-        .collect();
-
-        let at = *body.position();
-        let ahead = turn_of(at) * DVec3::NEG_Z;
-
-        let stern = Stern {
-            flows: &flows,
-            meets: physics.meets(embodied.body),
-            at,
-            ahead,
-            steered: now.steered * f64::from(boat.steers).to_radians(),
-            turns: now.turns_screws(),
+        let Some(chassis) = sails_on(
+            &physics,
+            embodied.body,
+            &flows,
+            boat,
+            &mut now,
+            &mut fittings,
             seconds,
+        ) else {
+            continue;
         };
-        let mut chassis = Chassis::of(body);
-
-        let washes: Vec<Wash> = fittings
-            .iter_mut()
-            .filter_map(|fitting| stern.screws(fitting, &mut chassis))
-            .collect();
-
-        for fitting in &mut fittings {
-            stern.steers(fitting, &washes, &mut chassis);
-        }
-
-        let under = fittings
-            .iter()
-            .filter(|fitting| fitting.is_a_screw() && fitting.rolling.touches)
-            .count();
-
-        now.speed = chassis.velocity.dot(ahead) as f32;
-        now.touching = u32::try_from(under).unwrap_or(u32::MAX);
 
         sailed.push(Sailed {
             entity,
@@ -387,14 +434,7 @@ pub fn boats_sail(
             wakes,
         } = boat;
 
-        if chassis.pushed.is_finite()
-            && chassis.twisted.is_finite()
-            && let Some(body) = physics.world.bodies.get_mut(body)
-        {
-            body.apply_impulse(vector(chassis.pushed), wakes);
-            body.apply_torque_impulse(vector(chassis.twisted), wakes);
-        }
-
+        is_pushed_along(&mut physics, body, &chassis, wakes);
         commands.entity(entity).insert(driving);
 
         for fitting in fittings {

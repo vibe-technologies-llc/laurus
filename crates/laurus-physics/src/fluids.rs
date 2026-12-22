@@ -5,8 +5,11 @@ use bevy_ecs::{
     system::{Query, Res, ResMut},
 };
 use glam::{DQuat, DVec3, Vec3};
-use laurus_scene::{Clock, Kind};
-use rapier3d_f64::prelude::{Aabb, Collider, InteractionGroups, RigidBody, RigidBodyHandle};
+use laurus_scene::{Clock, Kind, Standing};
+use rapier3d_f64::{
+    parry::bounding_volume::BoundingVolume,
+    prelude::{Aabb, Collider, InteractionGroups, RigidBody, RigidBodyHandle},
+};
 
 use crate::{
     boats::Boat,
@@ -34,9 +37,9 @@ laurus_scene::part! {
     }
 }
 
-struct Push {
-    at: DVec3,
-    impulse: DVec3,
+pub(crate) struct Push {
+    pub(crate) at: DVec3,
+    pub(crate) impulse: DVec3,
 }
 
 pub struct Flow<'a> {
@@ -175,6 +178,26 @@ impl<'a> Flow<'a> {
         self.velocity != DVec3::ZERO && slips.length() > STREAM_THAT_KEEPS_A_BOAT_AWAKE
     }
 
+    pub(crate) fn may_push(&self, solid: &Collider) -> bool {
+        !solid.is_sensor()
+            && self.within.collision_groups().test(solid.collision_groups())
+            && self.reaches.intersects(&solid.compute_aabb())
+    }
+
+    pub(crate) fn pushes_a_body(
+        &self,
+        solid: &Collider,
+        body: &RigidBody,
+        keel: Option<&Keel>,
+    ) -> Vec<Push> {
+        self.pushes(&Sunk {
+            solid,
+            moves_at: &|at| wide(body.velocity_at_point(vector(at))),
+            kilograms: body.mass(),
+            keel,
+        })
+    }
+
     fn pushes(&self, sunk: &Sunk<'_>) -> Vec<Push> {
         let Sunk {
             solid, kilograms, ..
@@ -229,6 +252,24 @@ impl<'a> Flow<'a> {
                 })
             })
             .collect()
+    }
+}
+
+impl Physics {
+    pub(crate) fn flows_of<'a>(
+        &'a self,
+        fluid: &'a Fluid,
+        held: &'a InSolids,
+        standing: &Standing,
+        seconds: f64,
+    ) -> impl Iterator<Item = Flow<'a>> + use<'a> {
+        let toward = standing.toward(Vec3::NEG_Z).as_dvec3();
+        let gravity = wide(self.world.gravity);
+
+        held.solids
+            .iter()
+            .filter_map(|(_, within)| self.world.colliders.get(*within))
+            .map(move |within| Flow::of(fluid, within, toward, gravity, seconds))
     }
 }
 
@@ -288,16 +329,9 @@ pub fn fluids_push(
                 let keel = owner(body.user_data)
                     .and_then(|entity| boats.get(entity).ok())
                     .map(|boat| boat.keel(turn_of(*body.position())));
-                let sunk = Sunk {
-                    solid,
-                    moves_at: &|at| wide(body.velocity_at_point(vector(at))),
-                    kilograms: body.mass(),
-                    keel: keel.as_ref(),
-                };
-
                 let wakes = fluid.is_changed() || (keel.is_some() && flow.carries(body));
 
-                pushed.push((handle, wakes, flow.pushes(&sunk)));
+                pushed.push((handle, wakes, flow.pushes_a_body(solid, body, keel.as_ref())));
             }
         }
     }

@@ -23,6 +23,7 @@ mod steps;
 mod still;
 mod thickets;
 mod underfoot;
+mod underway;
 mod vehicles;
 mod walking;
 
@@ -50,8 +51,12 @@ pub use crate::{
     still::Felt,
     thickets::{Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
+    underway::{
+        Beside, Spinning, Underway, bodies_about, drives_again, goes_on_as, is_driven, rests,
+        seems_driven, underway,
+    },
     vehicles::{
-        Driving, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,
+        Driving, Hands, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,
         sliding_share, treads_of, vehicles_drive,
     },
     walking::{Doing, KEPT_FROM_WHAT_IS_MET, WalkedApart, Walking, walkers_walk, walks_alone},

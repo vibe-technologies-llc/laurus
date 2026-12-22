@@ -85,9 +85,10 @@ fn a_walk_put_back_where_it_was_and_walked_again_ends_where_it_did() {
     let ended = yard.at(someone);
     let (was_at, was) = then.expect("the sixth step");
 
-    let seems = was.seeming(Doing::Climbing, DVec3::X);
+    let seems = was.seeming(Doing::Climbing, DVec3::X, Some(DVec3::Z));
 
     assert_eq!(seems.does(), Doing::Climbing);
+    assert_eq!(seems.wall(), Some(DVec3::Z));
 
     yard.world.get_mut::<Place>(someone).expect("placed").at = was_at.to_array();
     yard.world

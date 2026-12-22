@@ -85,8 +85,14 @@ pub struct Walking {
     holds: Option<Hold>,
     swims: bool,
     let_go_of: Option<DVec3>,
-    seems: Option<Doing>,
+    seems: Option<Seeming>,
     nimble: Nimble,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Seeming {
+    does: Doing,
+    wall: Option<DVec3>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
@@ -385,8 +391,8 @@ fn seconds_to_gather_pace_on_foot(walker: &Walker) -> f64 {
 
 impl Walking {
     pub fn does(&self) -> Doing {
-        if let Some(seems) = self.seems {
-            seems
+        if let Some(Seeming { does, .. }) = self.seems {
+            does
         } else if self.nimble.is_vaulting() {
             Doing::Vaulting
         } else if self.nimble.wall().is_some() {
@@ -414,10 +420,10 @@ impl Walking {
     }
 
     #[must_use]
-    pub fn seeming(self, does: Doing, goes: DVec3) -> Self {
+    pub fn seeming(self, does: Doing, goes: DVec3, wall: Option<DVec3>) -> Self {
         Self {
             stands: is_on_the_ground(does),
-            seems: Some(does),
+            seems: Some(Seeming { does, wall }),
             goes,
             ..self
         }
@@ -451,6 +457,10 @@ impl Walking {
     }
 
     pub fn wall(&self) -> Option<DVec3> {
+        if let Some(Seeming { wall, .. }) = self.seems {
+            return wall;
+        }
+
         self.nimble
             .wall()
             .map(|wall| wall.facing)
@@ -1053,6 +1063,15 @@ impl Physics {
     }
 }
 
+fn is_stood_apart(body: &mut RigidBody, at: DVec3, is_seated: bool) {
+    if body.is_enabled() == is_seated {
+        body.set_translation(vector(at), true);
+        body.set_enabled(!is_seated);
+    }
+
+    body.set_next_kinematic_translation(vector(at));
+}
+
 type Walkers<'a> = (
     Entity,
     &'a mut Walker,
@@ -1098,15 +1117,16 @@ pub fn walkers_walk(
     }
 
     for (entity, mut walker, mut walking, mut moving, mut embodied, is_apart) in &mut walkers {
+        let above_it = |entity| above.get(entity).ok().map(ChildOf::parent);
+        let is_seated = above_it(entity).is_some_and(|seat| seats.contains(seat));
         let waits = alone
             .as_ref()
             .map_or(is_apart, |alone| **alone != WalksAlone(entity));
 
-        if waits {
+        if waits && (!is_apart || limp.contains(entity)) {
             continue;
         }
 
-        let above_it = |entity| above.get(entity).ok().map(ChildOf::parent);
         let parent = above_it(entity).map_or_else(Standing::default, |parent| {
             truly_standing(parent, |entity| places.get(entity).ok().cloned(), above_it)
         });
@@ -1114,11 +1134,19 @@ pub fn walkers_walk(
             continue;
         };
 
-        let steeped = mem::take(&mut walking.steeped);
         let stood = physics.felt_at(parent.with(&place).at);
+
+        if waits {
+            if let Some(body) = physics.world.bodies.get_mut(embodied.body) {
+                is_stood_apart(body, stood, is_seated);
+            }
+
+            continue;
+        }
+
+        let steeped = mem::take(&mut walking.steeped);
         let kilograms = f64::from(walker.kilograms);
-        let sits =
-            above_it(entity).is_some_and(|seat| seats.contains(seat)) || limp.contains(entity);
+        let sits = is_seated || limp.contains(entity);
 
         if let Some(body) = physics.world.bodies.get_mut(embodied.body)
             && body.is_enabled() == sits
