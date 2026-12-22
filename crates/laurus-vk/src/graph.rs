@@ -104,7 +104,7 @@ enum ReadInto {
 }
 
 pub struct Bend<'a> {
-    pub of: &'a Bending,
+    pub of: Option<&'a Bending>,
     pub into: Placed,
     pub over: Size,
     pub pushed: Vec<u8>,
@@ -657,7 +657,10 @@ impl<'a> Graph<'a> {
 
         self.heard(said);
 
-        let bytes: u64 = bends.iter().map(|bend| bend.of.scratch()).sum();
+        let bytes: u64 = bends
+            .iter()
+            .filter_map(|bend| Some(bend.of?.scratch()))
+            .sum();
         let straight = self.declared.transient(Shape::Bent);
         let scratch = self.declared.transient(Shape::ScratchToBend {
             bytes: bytes.next_power_of_two(),

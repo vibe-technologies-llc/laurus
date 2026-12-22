@@ -97,6 +97,9 @@ public struct Frame
     public float ticks;
     public Murk murk[MOST_MURKS];
     public Clouds clouds;
+    public int2 ringsCell;
+    public float2 ringsAside;
+    public uint rings;
     public float4 waves[MOST_WAVES];
 };
 

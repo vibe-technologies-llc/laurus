@@ -24,6 +24,7 @@ use crate::{
     rays::{Counter, Either, Tally},
     reconstructor::{Guide, ReconstructedBy},
     reveal::{Revealer, Told},
+    rings::{NO_RINGS, Ringer, Ringing, States},
     scene::Exposure,
     shaders::{
         self, Cast, Casting, Finding, Metering, Placing, Settling, Share, Stand, Strewing, bent,
@@ -41,6 +42,7 @@ pub(crate) const ONE_NUMBER: Size = Size {
 
 pub struct Painter {
     bent: Compute,
+    ringer: Ringer,
     sender: Sender,
     placed: Compute,
     strewn: Compute,
@@ -64,6 +66,12 @@ pub struct Painter {
     heeder: Heeder,
     counts_rays: bool,
 }
+
+const NO_RIPPLE: [u8; 16] = [0; 16];
+const NO_RINGS_THERE: shaders::Ringed = shaders::Ringed {
+    before: NO_RINGS,
+    ..shaders::Ringed::ZEROED
+};
 
 #[derive(Clone, Copy)]
 struct Stands {
@@ -139,6 +147,7 @@ impl Painter {
 
         Ok(Self {
             bent: Compute::new(device, &bent::PROGRAM, &bent::COMPUTE_MAIN)?,
+            ringer: Ringer::new(gpu)?,
             sender: Sender::new(gpu)?,
             placed: Compute::new(device, &placed::PROGRAM, &placed::COMPUTE_MAIN)?,
             strewn: Compute::new(device, &strewn::PROGRAM, &strewn::COMPUTE_MAIN)?,
@@ -237,18 +246,35 @@ impl Painter {
         eye: &'a Eye,
         readied: &Readied,
     ) {
-        if readied.posing.is_empty() {
+        let ringing = readied.ringing.as_ref();
+        let states = ringing.and_then(|ringing| self.ringer.ripples(graph, &eye.rings, ringing));
+        let mut bends = eye.bodies.bends(&readied.posing);
+
+        if let (Some(ringing), Some(_)) = (ringing, states) {
+            bends.extend(eye.rings.bend(ringing));
+        }
+
+        if bends.is_empty() {
             return;
         }
 
         let swelling = &readied.posing.swelling;
 
-        graph
-            .bend(
-                &self.bent,
-                (bent::bound::HEAP, &world.heap),
-                eye.bodies.bends(&readied.posing),
-            )
+        let ringed = states
+            .and(ringing)
+            .map_or_else(|| NO_RINGS_THERE.bytes().to_vec(), Ringing::told);
+        let mut pass = graph.bend(&self.bent, (bent::bound::HEAP, &world.heap), bends);
+
+        match states {
+            Some(States { before, now }) => pass
+                .reads_records(bent::bound::RINGS_BEFORE, before)
+                .reads_records(bent::bound::RINGS_NOW, now),
+            None => pass
+                .is_given(bent::bound::RINGS_BEFORE, &NO_RIPPLE)
+                .is_given(bent::bound::RINGS_NOW, &NO_RIPPLE),
+        };
+
+        pass.is_given(bent::bound::RINGED, &ringed)
             .is_given(bent::bound::JOINTS, &readied.posing.joints_or_nothing())
             .is_given(bent::bound::WEIGHED, &readied.posing.weighed_or_nothing())
             .is_given(bent::bound::RIGIDS, &readied.posing.rigids_or_nothing())

@@ -207,12 +207,16 @@ void partsTheWater(
     float4 sharp,
     bool isSeenThrough)
 {
-    float3 beneath = sharp.rgb * lobes.oftenThrough + gathered.diffuse * lobes.diffuse;
+    bool isMostlyLitFromAbove = luminance(lobes.diffuse) > lobes.through;
+    float3 beneath = isMostlyLitFromAbove
+        ? (isSeenThrough ? sharp.rgb : float3(0.0)) + gathered.diffuse * lobes.diffuse
+        : sharp.rgb * lobes.oftenThrough + gathered.diffuse * lobes.diffuse;
+    bool isTold = isSeenThrough || isMostlyLitFromAbove;
     bool isMirrored = sharp.a >= 0.0 || surface.roughness >= SMOOTH_AS_A_MIRROR;
 
     scatteredLight[pixel] = toTheNearestHalf(float4(
-        sound(isSeenThrough ? beneath / diffuseShareOf(surface, lobes.from) : float3(0.0), MOST_LIGHT),
-        isSeenThrough ? 1.0 : NOT_TRACED));
+        sound(isTold ? beneath / diffuseShareOf(surface, lobes.from) : float3(0.0), MOST_LIGHT),
+        isTold ? 1.0 : NOT_TRACED));
     mirroredLight[pixel] = toTheNearestHalf(float4(
         sound(isMirrored ? gathered.specular / specularShareOf(surface, lobes.from) : float3(0.0), MOST_LIGHT),
         isMirrored ? max(sharp.a, 0.0) : NOT_TRACED));

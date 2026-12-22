@@ -1,4 +1,4 @@
-use std::{fs, ops::Range};
+use std::{fs, ops::Range, time::Duration};
 
 use laurus_asset::Heights;
 use laurus_runtime::{Capture, Filming, Game, Size, Stage, captured};
@@ -108,5 +108,95 @@ fn water_stands_over_the_ground_below_it_and_closes_over_an_eye_within_it() {
     assert!(dry > 1.2, "{dry}");
     assert!(sunk < dry * 0.6, "{sunk} and {dry}");
     assert!(within < dry * 0.6, "{within}");
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const POND: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 60.0
+
+[entities.slope]
+terrain = { heights = "slope.png", across = 64.0, rises = 0.5 }
+
+[entities.pond]
+place = { at = [0.0, 3.0, 0.0] }
+water = { wide = 64.0, long = 64.0 }
+
+[entities.lifts]
+parent = "pond"
+place.at = [0.0, -1.5, 0.0]
+solid.size = [64.0, 3.0, 64.0]
+fluid = {}
+
+[entities.drops]
+place.at = [0.0, 5.0, 0.0]
+solid.size = [1.2, 0.8, 1.2]
+body.kilograms = 600.0
+
+[entities.beside]
+name = "beside"
+place = { at = [0.0, 5.0, 8.0], pitch = -20.0 }
+view = { field = 50.0 }
+"#;
+
+#[test]
+fn what_falls_into_still_water_rings_it_and_the_water_is_drawn_as_before_once_it_lies_still() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+    let heights = Heights::made(SAMPLES, SAMPLES, |_, _| 0.0);
+
+    fs::write(scratch.path("slope.png"), heights.as_png()).expect("a picture");
+    fs::write(scratch.path("scene.toml"), POND).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let mut seen_after = |seconds: f64| {
+        stage.play_for(Duration::from_secs_f64(seconds));
+
+        let capture = Capture {
+            view: Some("beside"),
+            size: LOOKED_AT,
+            frames: 32,
+            filming: Filming::Settled,
+            hdr: false,
+            upscalers: None,
+            accounts: false,
+            counts_rays: false,
+            peeks_at: None,
+            into: &into,
+        };
+
+        captured(&gpu, &mut stage, &capture).expect("a capture");
+        shown(&into).1
+    };
+
+    let [before, rung, still] = [0.1, 1.6, 40.0].map(&mut seen_after);
+    let apart = |one: &[u8], other: &[u8]| {
+        one.iter()
+            .zip(other)
+            .map(|(one, other)| f64::from(one.abs_diff(*other)))
+            .sum::<f64>()
+            / one.len() as f64
+    };
+
+    let rings = apart(&before, &rung);
+    let left = apart(&before, &still);
+
+    assert!(rings > 0.3, "{rings}");
+    assert!(left < 0.2 * rings, "{left} of {rings}");
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

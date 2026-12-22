@@ -10,14 +10,16 @@ use laurus_core::{
     Besides, Corner, Grid,
     sea::{Sea, SeaNow},
 };
+use laurus_physics::Stirs;
 use laurus_render::{
     ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Pose, Shape,
-    Stillness, Swell, Textured, World,
+    Stillness, Stir, Stirred, Stirring, Swell, Textured, World,
 };
-use laurus_scene::{Standing, Tide, Water, Whole, Wind};
+use laurus_scene::{Clock, Standing, Tide, Water, Whole, Wind};
 
 use crate::{
     error::{Error, Result},
+    game::STEP,
     regions::Afar,
     stage::LOST_WHERE_NOTHING_IS_MADE_OUT,
 };
@@ -28,6 +30,7 @@ const THROWN_FORWARD: f32 = 0.7;
 const SHARE_OF_GREY_IN_THE_MURK: f32 = 0.25;
 const ENDS_AT_ITS_FACE: f32 = 0.01;
 const LEAST_UPRIGHT: f32 = 0.9999;
+const STIRS_ARE_SEEN_WITHIN: f64 = 48.0;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +62,8 @@ pub struct Beneath {
 pub struct Waters {
     sheets: BTreeMap<Entity, Sheet>,
     sea: Option<SeaNow>,
+    stirred: Vec<Stirred>,
+    share_of_a_step: f32,
 }
 
 fn dressed(water: &Water) -> Material {
@@ -145,9 +150,39 @@ fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
         .filter(|sea| !sea.is_calm())
 }
 
+fn stirs_in(entities: &Entities) -> Vec<Stirred> {
+    let stirs = entities.resource::<Stirs>();
+
+    if stirs.lies_still() {
+        return Vec::new();
+    }
+
+    stirs
+        .past()
+        .map(|stirred| Stirred {
+            step: stirred.step,
+            stirs: stirred
+                .stirs
+                .iter()
+                .map(|stir| Stir {
+                    whose: stir.whose,
+                    at: DVec2::new(stir.at.x, stir.at.z),
+                    right: stir.right,
+                    half: stir.half,
+                    draught: stir.draught,
+                    churn: stir.churn,
+                    is_round: stir.is_round,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
 impl Waters {
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
         self.sea = sea_in(entities);
+        self.stirred = stirs_in(entities);
+        self.share_of_a_step = entities.resource::<Clock>().share_of_a_step;
 
         let mut waters = entities.query_filtered::<(Entity, &Water, &Standing), Without<Afar>>();
 
@@ -182,6 +217,21 @@ impl Waters {
         let half = half_of(&self.sheets.get(&entity)?.asked.water);
 
         Some([-half, half])
+    }
+
+    pub fn stirring_near(&self, eye: DVec3) -> Option<Stirring<'_>> {
+        let eye = DVec2::new(eye.x, eye.z);
+        let is_near = |stir: &Stir| stir.at.distance(eye) < STIRS_ARE_SEEN_WITHIN;
+        let is_seen = self
+            .stirred
+            .iter()
+            .any(|stirred| stirred.stirs.iter().any(is_near));
+
+        is_seen.then(|| Stirring {
+            past: &self.stirred,
+            seconds_a_step: STEP.as_secs_f64(),
+            share_of_a_step: self.share_of_a_step,
+        })
     }
 
     pub fn beneath(&self, entity: Entity, standing: &Standing) -> Option<Beneath> {
@@ -226,7 +276,7 @@ impl Waters {
         let is_level = standing.toward(Vec3::Y).y > LEAST_UPRIGHT;
 
         Some(match made.swelling {
-            Some(mesh) if self.sea.is_some() && is_level => Placing {
+            Some(mesh) if (self.sea.is_some() || !self.stirred.is_empty()) && is_level => Placing {
                 mesh,
                 turned: standing.turned * asked.scale.recip(),
                 pose: Some(Pose::swelling(Swell {

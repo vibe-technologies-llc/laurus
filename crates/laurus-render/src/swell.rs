@@ -9,6 +9,7 @@ use laurus_core::{
 use crate::{
     bodies::{Reach, or_nothing},
     crowd::Wind,
+    rings::{HIGHEST_RING, Shown},
     shaders,
 };
 
@@ -32,6 +33,7 @@ pub struct Swell {
 pub struct Tide {
     pub wind: Option<Wind>,
     pub eye: DVec3,
+    pub rings: Option<Shown>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -188,7 +190,9 @@ impl Heaving {
     pub fn high(&self) -> f32 {
         let (sea, _) = sea_of(self.tide.wind.as_ref());
 
-        (sea.highest() * f64::from(self.swell.strength)).max(LEAST_HIGH) as f32
+        let rings = self.tide.rings.map_or(0.0, |_| HIGHEST_RING);
+
+        (sea.highest() * f64::from(self.swell.strength) + rings).max(LEAST_HIGH) as f32
     }
 
     pub fn over(&self) -> Reach {

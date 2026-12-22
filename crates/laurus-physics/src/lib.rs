@@ -23,6 +23,7 @@ mod sorting;
 mod sounds;
 mod steps;
 mod still;
+mod stirs;
 mod swells;
 mod thickets;
 mod underfoot;
@@ -54,6 +55,7 @@ pub use crate::{
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
     still::{Felt, Stood},
+    stirs::{Stir, Stirred, Stirs, waters_are_stirred},
     thickets::{Grove, Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
     underway::{

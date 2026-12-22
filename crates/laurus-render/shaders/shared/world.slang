@@ -1,9 +1,11 @@
 module world;
 
 import generated.colour;
+import shared.foam;
 import shared.viewed;
 import shared.shape;
 import shared.swelling;
+import shared.rings;
 
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
@@ -24,6 +26,10 @@ static const float HELD_OF_A_SOLID = 1.0;
 static const float HELD_OF_WAVES = 2.0;
 static const float HELD_OF_A_LEAF = 4.0;
 static const float STEPS = 32767.0;
+static const float FOAM_GIVES_BACK = 0.8;
+static const float FOAM_IS_AS_ROUGH_AS = 0.7;
+static const float FOAM_HIDES_AT_MOST = 0.98;
+static const float FOAM_HIDES_FROM_BENEATH = 0.5;
 static const uint SETS_FROM = 10;
 static const uint SAMPLING_FROM = 27;
 public static const uint BITS_OF_THE_SLOT = 0xffff;
@@ -400,6 +406,18 @@ public struct Surface
             ? 0.0
             : held - (waved ? HELD_OF_WAVES : solid ? HELD_OF_A_SOLID : 0.0);
         letsThrough = isALeaf ? held - HELD_OF_A_LEAF : 0.0;
+    }
+
+    [mutating]
+    public void isFoamed(float covered)
+    {
+        float hides = min(covered * (within ? FOAM_HIDES_FROM_BENEATH : 1.0), FOAM_HIDES_AT_MOST);
+        float letsIn = transmission * (1.0 - hides);
+
+        diffuse = lerp(diffuse * (1.0 - transmission), float3(FOAM_GIVES_BACK), hides)
+            / max(1.0 - letsIn, 1e-3);
+        transmission = letsIn;
+        roughness = lerp(roughness, FOAM_IS_AS_ROUGH_AS, hides);
     }
 
     public float3 tintsWhatPasses()
@@ -1129,6 +1147,11 @@ float radiansAcross(float2 aMetre, Reach reach)
         : length(aMetre) * reach.level;
 }
 
+float metresAcross(Reach reach)
+{
+    return max(radiansAcross(float2(1.0, 0.0), reach), radiansAcross(float2(0.0, 1.0), reach));
+}
+
 Waving wavesAt(float2 place, Reach reach, float strength)
 {
     Waving waving;
@@ -1164,6 +1187,49 @@ Waving wavesAt(float2 place, Reach reach, float strength)
     }
 
     return waving;
+}
+
+struct RingsSeen
+{
+    float2 slope;
+    float foam;
+};
+
+static const float CELLS_A_RING_IS_LOST_OVER = 4.0;
+
+RingsSeen ringsSeenAt(float2 place, Reach reach)
+{
+    RingsSeen seen;
+
+    seen.slope = 0.0;
+    seen.foam = 0.0;
+
+    if (frame.rings == NO_RINGS || stirredAt(place) <= 0.0)
+    {
+        return seen;
+    }
+
+    float over = metresAcross(reach) / METRES_OF_A_RING;
+    float held = exp(-over * over / (CELLS_A_RING_IS_LOST_OVER * CELLS_A_RING_IS_LOST_OVER));
+    RingsAbout about = ringsAbout(frame.ringsCell, frame.ringsAside, place);
+
+    for (uint one = 0; one < 4; one++)
+    {
+        uint at = frame.rings + about.at[one] * WORDS_OF_A_RING;
+
+        seen.foam += about.weighs[one] * unpackHalf2x16ToFloat(heap[at]).y;
+        seen.slope += about.weighs[one] * unpackHalf2x16ToFloat(heap[at + 1]);
+    }
+
+    seen.slope *= about.there * held;
+    seen.foam *= about.there;
+
+    return seen;
+}
+
+float2 whereFoamLies(float2 fromTheEye)
+{
+    return fromTheEye + frame.ringsAside + float2(frame.ringsCell) * METRES_OF_A_RING;
 }
 
 float roughenedBy(float roughness, float unseen)
@@ -1210,6 +1276,8 @@ public Surface surfaceOf(
     surface.letsThrough = material.letsThrough;
     surface.absorbed = material.absorbed;
 
+    float foam = 0.0;
+
     if ((material.flags & GROUND) != 0)
     {
         Laid laid = groundAt(instance, reached, material, laying.reach);
@@ -1224,10 +1292,13 @@ public Surface surfaceOf(
         if ((material.flags & WAVES) != 0)
         {
             Waving waving = wavesAt(reached.place.xz, laying.reach, material.relief);
-            float3 leaned = float3(-waving.slope.x, 0.0, -waving.slope.y);
+            RingsSeen rings = ringsSeenAt(reached.place.xz, laying.reach);
+            float2 slope = waving.slope + rings.slope;
+            float3 leaned = float3(-slope.x, 0.0, -slope.y);
 
             surface.normal = normalize(reached.normal + (reached.normal.y < 0.0 ? -leaned : leaned));
             looks.roughness = roughenedBy(looks.roughness, waving.unseen);
+            foam = rings.foam;
         }
         else if (material.reliefTexture != NO_TEXTURE && dot(reached.tangent, reached.tangent) > 0.0)
         {
@@ -1272,6 +1343,10 @@ public Surface surfaceOf(
 
     if (surface.waved)
     {
+        surface.isFoamed(coveredByFoam(
+            whereFoamLies(reached.place.xz),
+            foam,
+            metresAcross(laying.reach)));
         surface.normal = mirroringWhatIsAbove(surface.normal, surface.facing, toward);
     }
 

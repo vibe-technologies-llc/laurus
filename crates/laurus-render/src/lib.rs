@@ -37,6 +37,7 @@ mod rays;
 mod reconstructor;
 mod renderer;
 mod reveal;
+mod rings;
 mod scene;
 mod shone;
 mod sight;
@@ -93,6 +94,7 @@ pub use crate::{
     reconstructor::{Guide, ReconstructedBy, Unreconstructed},
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,
+    rings::{Stir, Stirred, Stirring},
     scene::{
         Aside, Cone, Exposure, Flat, Fog, Lamp, METRES_A_FLAT_EYE_STANDS_BACK, Moon, OnScreen,
         Placing, Pose, Scene, Sky, Stars, View,

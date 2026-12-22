@@ -1,11 +1,11 @@
-use std::{iter::repeat_n, time::Duration};
+use std::{f64::consts::PI, iter::repeat_n, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::sea::{Sea, SeaNow};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye, Finish, Inside, Material, Placing, Pose, Scene, Shot, Sighting, Sky,
-    Stillness, Swell, View, Wind,
+    Effort, Exposure, Eye, Finish, Inside, Lit as LitBy, Material, Placing, Pose, Scene, Shot,
+    Sighting, Sky, Stillness, Stir, Stirred, Stirring, Swell, View, Wind,
 };
 
 use crate::{
@@ -87,15 +87,44 @@ fn swelling(half: Vec2, at: DVec3, turned: Mat3) -> Lit {
 }
 
 fn seen_from(lit: &mut Lit, eye: &mut Eye, wind: Wind, view: View) -> Sighting {
+    sighted(lit, eye, (Some(wind), None), view)
+}
+
+fn sighted(
+    lit: &mut Lit,
+    eye: &mut Eye,
+    of: (Option<Wind>, Option<Stirring<'_>>),
+    view: View,
+) -> Sighting {
+    sighted_as_large(FROM_ABOVE, lit, eye, of, view)
+}
+
+fn passes_by(lit: &mut Lit, eye: &mut Eye, past: &[Stirred], view: View) {
+    let glance = Size {
+        width: 16,
+        height: 16,
+    };
+
+    sighted_as_large(glance, lit, eye, (None, stirred(past)), view);
+}
+
+fn sighted_as_large(
+    size: Size,
+    lit: &mut Lit,
+    eye: &mut Eye,
+    (wind, stirring): (Option<Wind>, Option<Stirring<'_>>),
+    view: View,
+) -> Sighting {
     let shot = Shot {
         scene: Scene {
             placings: &lit.placings,
-            wind: Some(wind),
+            wind,
+            stirring,
             ..Scene::default()
         },
         view,
         effort: Effort::LIVE,
-        size: FROM_ABOVE,
+        size,
         since_the_last: Duration::from_secs_f64(1.0 / 60.0),
         reveals: None,
     };
@@ -368,4 +397,317 @@ fn a_wave_tells_how_far_it_went_since_the_frame_before() {
     assert!(most_off < 0.1, "{most_off} of {farthest}");
 
     lit.heard_nothing();
+}
+
+const A_STEP: f64 = 1.0 / 60.0;
+const DEEP: f32 = 0.3;
+const RADIUS: f32 = 1.5;
+
+fn thing(whose: u64, at: DVec2) -> Stir {
+    Stir {
+        whose,
+        at,
+        right: Vec2::X,
+        half: Vec2::splat(RADIUS),
+        draught: DEEP,
+        churn: 0.0,
+        is_round: true,
+    }
+}
+
+fn goes_round(step: u64) -> Stir {
+    let turned = step as f32 * A_STEP as f32 * 1.2;
+    let toward = Vec2::from_angle(turned);
+
+    Stir {
+        whose: 7,
+        at: (toward * 4.0).as_dvec2(),
+        right: toward,
+        half: Vec2::new(0.6, 1.6),
+        draught: DEEP,
+        churn: 0.5,
+        is_round: false,
+    }
+}
+
+fn heights_of(places: &[DVec3]) -> f64 {
+    places.iter().map(|place| place.y.abs()).fold(0.0, f64::max)
+}
+
+fn stirred(past: &[Stirred]) -> Option<Stirring<'_>> {
+    Some(Stirring {
+        past,
+        seconds_a_step: A_STEP,
+        share_of_a_step: 1.0,
+    })
+}
+
+fn bessel(order: f64, at: f64) -> f64 {
+    const PARTS: usize = 200;
+
+    (0..PARTS)
+        .map(|part| {
+            let angle = (part as f64 + 0.5) / PARTS as f64 * PI;
+
+            (order * angle - at * angle.sin()).cos()
+        })
+        .sum::<f64>()
+        / PARTS as f64
+}
+
+fn risen_once_let_go(away: f64, seconds: f64) -> f64 {
+    const FINEST: f64 = 0.02;
+
+    let radius = f64::from(RADIUS);
+
+    (0..2000)
+        .map(|part| {
+            let a_metre = (f64::from(part) + 0.5) * FINEST;
+            let turns = (9.81 * a_metre).sqrt();
+            let lost = (-seconds * (0.06 + 0.004 * a_metre * a_metre)).exp();
+
+            2.0 * bessel(2.0, a_metre * radius) / a_metre
+                * bessel(0.0, a_metre * away)
+                * (turns * seconds).cos()
+                * lost
+                * FINEST
+        })
+        .sum::<f64>()
+        * -f64::from(DEEP)
+}
+
+#[test]
+fn rings_spread_as_waves_over_deep_water_do() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let centre = DVec2::new(51.3, -20.7);
+    let middle = DVec3::new(centre.x, 0.0, centre.y);
+    let mut lit = swelling(Vec2::splat(80.0), DVec3::ZERO, Mat3::IDENTITY);
+    let mut eye = Eye::new();
+    let view = straight_down(middle + DVec3::Y * 12.0, 1.0);
+    let mut past = vec![
+        Stirred {
+            step: 0,
+            stirs: vec![thing(1, centre)],
+        },
+        Stirred {
+            step: 1,
+            stirs: Vec::new(),
+        },
+    ];
+
+    sighted(&mut lit, &mut eye, (None, stirred(&past)), view);
+
+    for step in 2..=90 {
+        past.push(Stirred {
+            step,
+            stirs: Vec::new(),
+        });
+
+        if ![12, 24, 48, 90].contains(&step) {
+            passes_by(&mut lit, &mut eye, &past, view);
+
+            continue;
+        }
+
+        let seen = sighted(&mut lit, &mut eye, (None, stirred(&past)), view);
+
+        let seconds = step as f64 * A_STEP;
+        let mut most_off: f64 = 0.0;
+        let mut highest: f64 = 0.0;
+
+        for place in places_seen(&seen, &view).iter().step_by(3511) {
+            let away = DVec2::new(place.x, place.z).distance(centre);
+            let truth = risen_once_let_go(away, seconds);
+
+            most_off = most_off.max((truth - place.y).abs());
+            highest = highest.max(truth.abs());
+        }
+
+        assert!(most_off < 0.012, "{most_off} of {highest} after {seconds}");
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn what_goes_round_and_round_raises_the_water_to_a_bound_and_it_lies_down_once_it_is_gone() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = swelling(Vec2::splat(80.0), DVec3::ZERO, Mat3::IDENTITY);
+    let mut eye = Eye::new();
+    let view = straight_down(DVec3::Y * 12.0, 1.0);
+    let mut highest = Vec::new();
+
+    for step in (0..1800).step_by(4) {
+        let past = [Stirred {
+            step,
+            stirs: (step < 900).then(|| goes_round(step)).into_iter().collect(),
+        }];
+
+        if step % 60 != 56 {
+            passes_by(&mut lit, &mut eye, &past, view);
+        } else {
+            let seen = sighted(&mut lit, &mut eye, (None, stirred(&past)), view);
+
+            highest.push(heights_of(&places_seen(&seen, &view)));
+        }
+    }
+
+    let [early, late] = [&highest[3..8], &highest[9..14]]
+        .map(|heights| heights.iter().copied().fold(0.0, f64::max));
+
+    assert!((0.1..0.9).contains(&early), "{highest:?}");
+    assert!(late < 1.3 * early, "{highest:?}");
+    assert!(highest[29] < 0.02 * early, "{highest:?}");
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_wake_lies_where_it_was_left_as_the_eye_goes_by_and_as_an_eye_that_comes_later_finds_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = swelling(Vec2::splat(80.0), DVec3::ZERO, Mat3::IDENTITY);
+    let mut goes_by = Eye::new();
+    let past: Vec<Stirred> = (0..=180)
+        .map(|step| Stirred {
+            step,
+            stirs: vec![goes_round(step)],
+        })
+        .collect();
+
+    let views = [0.0, 1.0].map(|share: f64| {
+        straight_down(
+            DVec3::new(9.3 * (1.0 - share), 12.0, -7.1 * (1.0 - share)),
+            1.0,
+        )
+    });
+
+    for number in 0..past.len() {
+        let share = number as f64 / 180.0;
+        let view = View {
+            position: views[0].position.lerp(views[1].position, share),
+            ..views[1]
+        };
+
+        passes_by(&mut lit, &mut goes_by, &past[number..=number], view);
+    }
+
+    let latest = stirred(&past[180..]);
+    let seen = places_seen(
+        &sighted(&mut lit, &mut goes_by, (None, latest), views[1]),
+        &views[1],
+    );
+    let kept: Vec<Stirred> = past.iter().step_by(6).cloned().collect();
+    let found = places_seen(
+        &sighted(&mut lit, &mut Eye::new(), (None, stirred(&kept)), views[1]),
+        &views[1],
+    );
+
+    let furthest_apart = seen
+        .iter()
+        .zip(&found)
+        .map(|(one, other)| (one.y - other.y).abs())
+        .fold(0.0, f64::max);
+    let highest = heights_of(&found);
+
+    assert!(highest > 0.1, "{highest}");
+    assert!(
+        furthest_apart < 0.2 * highest,
+        "{furthest_apart} of {highest}"
+    );
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn foam_is_as_bright_in_the_light_as_what_is_as_white_and_thins_until_the_water_is_dark_again() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let day = Sky {
+        toward_the_sun: Vec3::new(0.3, 1.0, 0.2),
+        ..Sky::default()
+    };
+    let dusk = Sky {
+        toward_the_sun: Vec3::new(1.0, -0.02, 0.2),
+        ..day
+    };
+    let view = View {
+        exposure: Exposure::Held { stops: 14.0 },
+        ..straight_down(DVec3::Y * 6.0, 0.5)
+    };
+    let churned = |last: u64| -> Vec<Stirred> {
+        (0..=last)
+            .step_by(30)
+            .map(|step| Stirred {
+                step,
+                stirs: (step <= 60)
+                    .then(|| Stir {
+                        churn: 1.0,
+                        draught: 0.0,
+                        half: Vec2::splat(8.0),
+                        ..thing(3, DVec2::ZERO)
+                    })
+                    .into_iter()
+                    .collect(),
+            })
+            .collect()
+    };
+
+    for lit_by in [LitBy::Rasterized, LitBy::Traced] {
+        let effort = Effort {
+            lit: lit_by,
+            ..Effort::LIVE
+        };
+        let mut lit = swelling(Vec2::splat(60.0), DVec3::ZERO, Mat3::IDENTITY);
+        let mut white = Lit::of(&[floor(0.8)]);
+
+        let truth = mean_nits(&white.filmed(&[], day, effort, repeat_n(view, LIVED)));
+        let mut after = |last: u64| {
+            lit.stirred = churned(last);
+
+            mean_nits(&lit.filmed(&[], day, effort, repeat_n(view, LIVED))) / truth
+        };
+
+        let [fresh, thinner, gone] = [60, 300, 1500].map(&mut after);
+
+        lit.stirred = Vec::new();
+
+        let bare = mean_nits(&lit.filmed(&[], day, effort, repeat_n(view, LIVED))) / truth;
+
+        assert!(near(fresh, 1.0, 0.03), "{lit_by:?}: {fresh}");
+        assert!(
+            (thinner - bare).min_element() > 0.02,
+            "{lit_by:?}: {thinner} over {bare}"
+        );
+        assert!(
+            thinner.max_element() < 0.7 * fresh.min_element(),
+            "{lit_by:?}: {thinner}"
+        );
+        assert!(
+            (gone - bare).abs().max_element() < 0.01,
+            "{lit_by:?}: {gone} over {bare}"
+        );
+
+        lit.stirred = churned(60);
+
+        let [foamed, white_at_dusk] = [&mut lit, &mut white]
+            .map(|lit| mean_nits(&lit.filmed(&[], dusk, effort, repeat_n(view, LIVED))));
+
+        let at_dusk = foamed / white_at_dusk;
+
+        assert!(near(at_dusk, 1.0, 0.05), "{lit_by:?}: {at_dusk} at dusk");
+
+        lit.heard_nothing();
+        white.heard_nothing();
+    }
 }

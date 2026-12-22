@@ -523,9 +523,9 @@ impl Work<'_> {
                 drawing: Drawing::Indexed { indices, .. },
                 ..
             } => indices.is_of(device),
-            Does::Bend { bends, .. } => bends
-                .iter()
-                .all(|bend| bend.of.is_of(device) && bend.into.heap().is_of(device)),
+            Does::Bend { bends, .. } => bends.iter().all(|bend| {
+                bend.of.is_none_or(|of| of.is_of(device)) && bend.into.heap().is_of(device)
+            }),
             Does::Upscale(upscales) => upscales.with.is_of(device),
             Does::Generate(generates) => generates.with.is_of(device),
             _ => true,
@@ -2035,7 +2035,9 @@ impl Recorder {
         bends: &[Bend<'_>],
         scratch: &Buffer,
     ) -> Result<()> {
-        if bends.iter().any(|bend| !bend.of.fits_over(&bend.into)) {
+        let is_too_little = |bend: &Bend<'_>| bend.of.is_some_and(|of| !of.fits_over(&bend.into));
+
+        if bends.iter().any(is_too_little) {
             return Err(Error::BentIntoTooLittle);
         }
 
@@ -2071,17 +2073,20 @@ impl Recorder {
         let most_refitted = bends
             .iter()
             .enumerate()
-            .filter_map(|(index, bend)| Some((bend.of.refitted()?, index)))
+            .filter_map(|(index, bend)| Some((bend.of?.refitted()?, index)))
             .max()
             .filter(|(refitted, _)| *refitted >= MOST_REFITS)
             .map(|(_, index)| index);
         let mut at = aligned_for_scratch(&self.device, scratch);
 
         for (index, bend) in bends.iter().enumerate() {
-            let from_nothing = bend.of.refitted().is_none() || most_refitted == Some(index);
+            let Some(of) = bend.of else {
+                continue;
+            };
+            let from_nothing = of.refitted().is_none() || most_refitted == Some(index);
 
-            bend.of.record(commands, &bend.into, at, from_nothing);
-            at += bend.of.scratch();
+            of.record(commands, &bend.into, at, from_nothing);
+            at += of.scratch();
         }
 
         Ok(())

@@ -1098,7 +1098,8 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   normalised sixteen-bit integers, read by the build as they are stored; what undoes the
   quantisation is part of the instance's placing.
 - **A `Bending` is a bottom structure that is never compacted**, since it is written again, and
-  `Graph::bend` is the one pass that does it: it bends the corners, then refits or builds. One a graph
+  `Graph::bend` is the one pass that does it: it bends the corners, then refits or builds. A `Bend` of
+  no structure only writes what others read of the heap, as the rings on water are (`water.md`). One a graph
   (`BentTwice`), and every pass after it that reads the heap or traces waits for it without saying
   so.
 - **The top structure is built by the graph**, from the instances a frame names (`Traced`) or from records a pass

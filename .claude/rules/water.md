@@ -4,9 +4,18 @@ paths:
   - "crates/laurus-core/src/sea/**"
   - "crates/laurus-physics/src/swells.rs"
   - "crates/laurus-physics/src/fluids.rs"
+  - "crates/laurus-physics/src/stirs.rs"
   - "crates/laurus-render/src/swell.rs"
+  - "crates/laurus-render/src/rings.rs"
   - "crates/laurus-render/tests/water.rs"
   - "crates/laurus-render/shaders/bent.slang"
+  - "crates/laurus-render/shaders/rippled.slang"
+  - "crates/laurus-render/shaders/rolled.slang"
+  - "crates/laurus-render/shaders/ringed.slang"
+  - "crates/laurus-render/shaders/shared/foam.slang"
+  - "crates/laurus-render/shaders/shared/rings.slang"
+  - "crates/laurus-render/shaders/shared/stirred.slang"
+  - "crates/laurus-render/shaders/shared/transform.slang"
   - "crates/laurus-render/shaders/shared/swelling.slang"
   - "crates/laurus-render/shaders/shared/world.slang"
   - "crates/laurus-render/shaders/shared/scattering.slang"
@@ -62,6 +71,41 @@ paths:
 - **A calm sheet is two triangles**: with no wind, no `ripples`, or a sheet that does not lie level, nothing is bent and
   it is drawn as if there were no waves at all.
 - **Heaving does not disturb the shadow maps** (`heaved_anew`): water casts no shadow a map would show.
+
+## Rings and wakes
+
+- **What moves in the water presses its face down, and the water answers as deep water does** (`Rings`, `rings.rs`): the
+  height and the push of 64 m about the eye, an eighth of a metre a cell, turned into waves by a Fourier transform, each
+  gone on by its own speed and turned back (`rippled.slang`, `rolled.slang`, `ringed.slang`). So a wake opens as a wake
+  does and rings run out long waves first, none of it drawn by hand (`rings_spread_as_waves_over_deep_water_do`, against
+  the integral that solves it). A lattice of springs carries every length at one speed and was passed over for that.
+- **It is exact however long the step**, so one round a frame does, over as many steps of the game as have passed, and nothing
+  can blow up: a wave turns and is damped, never fed. What presses is held in depth and in number, the height is
+  clamped, and `what_goes_round_and_round_raises_the_water_to_a_bound_and_it_lies_down_once_it_is_gone`.
+- **Cells belong to the world, not to the eye** (`wrapped`): the field is a torus the eye goes about on, what comes in at one side
+  is still water, and towards the edge the waves die out (`stirredAt`). So a wake lies where it was left
+  (`a_wake_lies_where_it_was_left_as_the_eye_goes_by_and_as_an_eye_that_comes_later_finds_it`). Nothing is kept for the
+  rest of a lake.
+- **`Stirs` tells what presses, a step at a time** (`waters_are_stirred`): every loose or led body and every walker in a `fluid`
+  under a `water`, by where it floats, how wide it is and what it pushes aside, less the deeper it is under. The last six
+  seconds are kept a tenth apart, and an eye that is new or was set elsewhere works its rings out from those.
+- **It costs nothing where nothing moves**: with all of it still for twelve seconds (`lies_still`), or none of it within 48 m of
+  the eye, there is no field, and a lake with no wind is two triangles again
+  (`what_falls_into_still_water_rings_it_and_the_water_is_drawn_as_before_once_it_lies_still`). While there is one, the four passes take
+  0.07 ms on an RX 9070 XT.
+- **They are seen and not felt** (`physics.md`): no thing but the one that made it rides a wake.
+
+## Foam
+
+- **Foam is water that gives back light, not white paint**: how much of a place it covers (`coveredByFoam`) takes that share from
+  what goes through and hands it to an even white, rough one (`isFoamed`), and the light does the rest, traced and
+  rasterized (`foam_is_as_bright_in_the_light_as_what_is_as_white_and_thins_until_the_water_is_dark_again`).
+- **What it covers is a lace of bubbles of three sizes, laid in the world**, whose holes open as it thins, and which gives way to its mean where a pixel cannot
+  tell them apart, so it holds still under the upscalers.
+- **Its amount is a number a place, kept beside the rings**: churned up by what goes fast or falls (`SPLASHES_FROM`) and by the
+  blades of a screw, gone in some seconds.
+- **Where more is lit from above than comes from beneath, every path of a pixel counts** (`partsTheWater`): only one in four goes
+  through, and what the others brought would be lost, a fifth of the light of a dull sky.
 
 ## The clock it runs on
 

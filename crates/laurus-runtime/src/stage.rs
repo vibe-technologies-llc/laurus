@@ -516,7 +516,7 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
 }
 
 impl Shown {
-    fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
+    fn scene_seen_from<'a>(&'a self, eye: DVec3, waters: &'a Waters) -> Scene<'a> {
         let beneath = self
             .under_water
             .iter()
@@ -533,6 +533,7 @@ impl Shown {
             clouds: self.clouds,
             crowds: &self.crowds,
             wind: self.wind,
+            stirring: waters.stirring_near(eye),
         }
     }
 }
@@ -1842,7 +1843,7 @@ impl Stage {
     }
 
     pub(crate) fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
-        self.shown.scene_seen_from(eye)
+        self.shown.scene_seen_from(eye, &self.waters)
     }
 
     pub(crate) fn brings_the_textures_wanted(
@@ -1854,6 +1855,7 @@ impl Stage {
         let Self {
             world,
             shown,
+            waters,
             finer,
             ..
         } = self;
@@ -1863,7 +1865,7 @@ impl Stage {
         let shots: Vec<Pictured<'_>> = views
             .iter()
             .map(|view| Pictured {
-                scene: shown.scene_seen_from(view.position),
+                scene: shown.scene_seen_from(view.position, waters),
                 view: *view,
                 effort: Effort {
                     lit,

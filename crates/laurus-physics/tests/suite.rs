@@ -13,6 +13,7 @@ mod motors;
 mod nimble;
 mod plane;
 mod still;
+mod stirs;
 mod swimming;
 mod swinging;
 mod telling;

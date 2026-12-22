@@ -28,13 +28,21 @@ impl Seas<'_, '_> {
         sea_of(self.winds.iter().next()).at(self.tide.stepped)
     }
 
+    fn above(&self, whereabouts: &Whereabouts<'_, '_>, fluid: Entity) -> Option<Entity> {
+        whereabouts.itself_or_above(fluid, |entity| self.waters.contains(entity))
+    }
+
+    pub fn is_in_a_water(&self, whereabouts: &Whereabouts<'_, '_>, fluid: Entity) -> bool {
+        self.above(whereabouts, fluid).is_some()
+    }
+
     pub fn over<'a>(
         &self,
         sea: &'a SeaNow,
         whereabouts: &Whereabouts<'_, '_>,
         fluid: Entity,
     ) -> Option<Swells<'a>> {
-        let sheet = whereabouts.itself_or_above(fluid, |entity| self.waters.contains(entity))?;
+        let sheet = self.above(whereabouts, fluid)?;
         let strength = f64::from(self.waters.get(sheet).ok()?.ripples);
 
         (strength > 0.0 && !sea.is_calm()).then_some(Swells { sea, strength })

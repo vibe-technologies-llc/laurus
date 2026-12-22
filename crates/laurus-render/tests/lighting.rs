@@ -7,8 +7,8 @@ use laurus_platform::Size;
 use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Decal, DecalsDrawn, Effort, Emitter, Error, Exposure,
     Finish, Fog, Gpu, INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, ParticlesDrawn,
-    Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness, Studio, Texels,
-    Textured, Traced, Turns, Validation, View, Wind, World,
+    Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness, Stirred, Stirring,
+    Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -66,6 +66,7 @@ pub(crate) struct Lit {
     pub(crate) wind: Option<Wind>,
     pub(crate) seconds_a_frame: f64,
     pub(crate) blown_a_frame: DVec2,
+    pub(crate) stirred: Vec<Stirred>,
 }
 
 pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
@@ -211,6 +212,7 @@ impl Lit {
             world: loader.finish().expect("a world"),
             placings,
             wind: None,
+            stirred: Vec::new(),
             seconds_a_frame: 0.0,
             blown_a_frame: DVec2::ZERO,
             fog: None,
@@ -281,6 +283,11 @@ impl Lit {
                         seconds: wind.seconds + self.seconds_a_frame * frame as f64,
                         blown: wind.blown + self.blown_a_frame * frame as f64,
                         ..wind
+                    }),
+                    stirring: (!self.stirred.is_empty()).then(|| Stirring {
+                        past: &self.stirred,
+                        seconds_a_step: 1.0 / 60.0,
+                        share_of_a_step: 1.0,
                     }),
                     ..Scene::default()
                 },

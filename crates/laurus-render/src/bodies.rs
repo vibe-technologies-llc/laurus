@@ -25,7 +25,7 @@ use crate::{
 const CORNERS_OF_A_ROW: u32 = 1 << 16;
 const SMALLEST_HALF: f32 = 1e-6;
 const STEPS_OF_A_CORNER: f32 = 32767.0;
-const BENDS_CORNERS: u32 = u32::MAX;
+pub const BENDS_CORNERS: u32 = u32::MAX;
 const NOT_HELD: u32 = u32::MAX;
 const STEPPED_PAST: f32 = 4.0 / STEPS_OF_A_CORNER;
 const BENT_BY_JOINTS: u32 = u32::MAX;
@@ -257,7 +257,7 @@ pub fn or_nothing<'a>(said: &'a [u8], nothing: &[u8]) -> Cow<'a, [u8]> {
     }
 }
 
-fn word_of(placed: &Placed) -> u32 {
+pub(crate) fn word_of(placed: &Placed) -> u32 {
     (placed.offset() / 4) as u32
 }
 
@@ -514,10 +514,6 @@ impl Posing {
         true
     }
 
-    pub const fn is_empty(&self) -> bool {
-        self.planned.is_empty()
-    }
-
     pub fn joints_or_nothing(&self) -> Cow<'_, [u8]> {
         or_nothing(&self.joints, &shaders::Joint::ZEROED.bytes())
     }
@@ -687,7 +683,7 @@ impl Bodies {
                 let body = self.bodies.get(&planned.key)?;
 
                 Some(Bend {
-                    of: &body.bending,
+                    of: Some(&body.bending),
                     into: body.rooms[planned.room].clone(),
                     over: planned.over,
                     pushed: planned.pushed.clone(),

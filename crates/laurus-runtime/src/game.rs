@@ -18,9 +18,9 @@ use laurus_interface::{
 };
 use laurus_physics::{
     Boat, Body, Breaks, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rope, Rudder, Screw,
-    Seating, Shard, Socket, Solid, Spring, Touches, Vehicle, Walker, Weld, Wheel, boats_sail,
-    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow,
-    limbs_hold, thickets_stand, vehicles_drive, walkers_walk,
+    Seating, Shard, Socket, Solid, Spring, Stirs, Touches, Vehicle, Walker, Weld, Wheel,
+    boats_sail, bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold,
+    limbs_follow, limbs_hold, thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -260,6 +260,7 @@ impl Default for Game {
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
         world.init_resource::<Physics>();
+        world.init_resource::<Stirs>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
         world.init_resource::<Regions>();
@@ -434,6 +435,7 @@ impl Default for Game {
                 joints_break,
                 walkers_walk,
                 who_is_led_goes,
+                waters_are_stirred,
             )
                 .told()
                 .chain()

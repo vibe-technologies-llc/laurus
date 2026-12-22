@@ -1,3 +1,4 @@
+import shared.rings;
 import shared.shape;
 import shared.swelling;
 
@@ -67,6 +68,9 @@ struct Shift
 [[vk::binding(4, 0)]] StructuredBuffer<Swell> swells;
 [[vk::binding(5, 0)]] StructuredBuffer<float> lines;
 [[vk::binding(6, 0)]] StructuredBuffer<float4> trains;
+[[vk::binding(7, 0)]] StructuredBuffer<Ringed> ringed;
+[[vk::binding(8, 0)]] StructuredBuffer<float4> ringsBefore;
+[[vk::binding(9, 0)]] StructuredBuffer<float4> ringsNow;
 [[vk::push_constant]] Bend bend;
 
 static const float STEPS = 32767.0;
@@ -89,6 +93,9 @@ static const uint BENDS_CORNERS = 0xffffffff;
 static const float ALL_WAYS = -1.0;
 static const uint ACROSS = 1 << 16;
 static const uint BENT_BY_JOINTS = 0xffffffff;
+static const uint IS_OF_RINGS = 0xfffffffe;
+static const float RINGS_FADE_FROM = 0.5;
+static const float RINGS_ARE_LOST_AT = 1.0;
 static const uint NOWHERE = 0xffffffff;
 
 groupshared Box boxes[2 * THREADS];
@@ -271,6 +278,71 @@ void standsAt(uint into, uint corner, float2 at, float3 stepsOff)
     heap[word + 4] = asuint(at.y);
 }
 
+float3 ringAt(uint at)
+{
+    return lerp(ringsBefore[at].xyz, ringsNow[at].xyz, ringed[0].share);
+}
+
+float ringsHeldBetween(float between)
+{
+    return 1.0 - smoothstep(RINGS_FADE_FROM, RINGS_ARE_LOST_AT, between);
+}
+
+float ringsNowOver(float2 place, float between)
+{
+    float held = ringsHeldBetween(between);
+
+    if (ringed[0].areThere == 0 || held <= 0.0)
+    {
+        return 0.0;
+    }
+
+    RingsAbout about = ringsAbout(ringed[0].cell, ringed[0].aside, place);
+    float height = 0.0;
+
+    for (uint one = 0; one < 4; one++)
+    {
+        height += about.weighs[one] * ringAt(about.at[one]).x;
+    }
+
+    return height * about.there * held;
+}
+
+float ringsBeforeOver(float2 place, float between)
+{
+    float held = ringsHeldBetween(between);
+
+    if (ringed[0].before == NO_RINGS || held <= 0.0)
+    {
+        return 0.0;
+    }
+
+    RingsAbout about = ringsAbout(ringed[0].cellBefore, ringed[0].asideBefore, place);
+    float height = 0.0;
+
+    for (uint one = 0; one < 4; one++)
+    {
+        height += about.weighs[one]
+            * unpackHalf2x16ToFloat(heap[ringed[0].before + about.at[one] * WORDS_OF_A_RING]).x;
+    }
+
+    return height * about.there * held;
+}
+
+void ringsAt(uint number)
+{
+    int2 cell = int2(number % RINGS_ACROSS, number / RINGS_ACROSS);
+    float3 here = ringAt(number);
+    float2 slope = float2(
+        ringAt(wrapped(cell + int2(1, 0))).x - ringAt(wrapped(cell - int2(1, 0))).x,
+        ringAt(wrapped(cell + int2(0, 1))).x - ringAt(wrapped(cell - int2(0, 1))).x)
+        / (2.0 * METRES_OF_A_RING);
+    uint into = bend.into + number * WORDS_OF_A_RING;
+
+    heap[into] = packHalf2x16(here.xz);
+    heap[into + 1] = packHalf2x16(slope);
+}
+
 void swellsAt(uint corner)
 {
     Swell swell = swells[bend.swell];
@@ -284,7 +356,8 @@ void swellsAt(uint corner)
 
     float2 place = swell.fromTheEye + swell.right * at.x + swell.down * at.y;
     float between = swell.apartAt(at);
-    float height = heightOfTheWaves(trains, 0, place, swell.strength, between);
+    float height = heightOfTheWaves(trains, 0, place, swell.strength, between)
+        + ringsNowOver(place, between);
 
     standsAt(bend.into, corner, at, float3(off.x, height / swell.high, off.y));
 
@@ -293,7 +366,8 @@ void swellsAt(uint corner)
         return;
     }
 
-    float before = heightOfTheWaves(trains, MOST_WAVES, place, swell.strengthBefore, between);
+    float before = heightOfTheWaves(trains, MOST_WAVES, place, swell.strengthBefore, between)
+        + ringsBeforeOver(place, between);
 
     standsAt(swell.intoBefore, corner, at, float3(off.x, before / swell.highBefore, off.y));
 }
@@ -476,6 +550,13 @@ void computeMain(
 
     if (thread.x >= ACROSS || corner >= bend.corners)
     {
+        return;
+    }
+
+    if (bend.swell == IS_OF_RINGS)
+    {
+        ringsAt(corner);
+
         return;
     }
 

@@ -22,6 +22,7 @@ use crate::{
     particles::{Berth, Emitter, ParticlesDrawn, Seen, Wafted, those_shown},
     placings::{Edition, Placings},
     reveal::Reveal,
+    rings::{NO_RINGS, Ringing, Rings, Shown as RingsShown, cell_under},
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
     shone::{self, Lamplit, LampsLit, Shone},
@@ -173,6 +174,7 @@ struct Looked {
     placings: Edition,
     crowds: Vec<Crowd>,
     wind: Option<Wind>,
+    rings: Option<RingsShown>,
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
@@ -202,6 +204,7 @@ pub struct Eye {
     pub(crate) seen: Remembered,
     pub(crate) rays: Kept,
     pub(crate) bodies: Bodies,
+    pub(crate) rings: Rings,
     pub(crate) charted: Charted,
     pub(crate) berths: Berths,
     pub(crate) maps: Maps,
@@ -289,6 +292,7 @@ pub(crate) struct Readied {
     pub written: OnceCell<Written>,
     pub judging: Judging,
     pub posing: Posing,
+    pub ringing: Option<Ringing>,
     pub size: Size,
     pub size_before: Size,
     pub shown: Size,
@@ -631,6 +635,7 @@ impl Eye {
             Some(known) if known.is_still_so(scene.placings, world) => known,
             _ => Known::of(scene.placings, world)?,
         };
+        let is_waved = known.are_waved;
         let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
@@ -658,6 +663,9 @@ impl Eye {
             placings: scene.placings.edition(),
             crowds: scene.crowds.to_vec(),
             wind: scene.wind.filter(|_| is_blown || scene.clouds.is_some()),
+            rings: is_waved
+                .then(|| Rings::shows(scene.stirring.as_ref()))
+                .flatten(),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
             fog: scene.fog,
@@ -676,7 +684,14 @@ impl Eye {
         let tide = Tide {
             wind: looked.wind,
             eye: view.position,
+            rings: looked.rings,
         };
+        let (rings_cell, rings_aside) = cell_under(view.position);
+        let ringing = self.rings.follow(
+            world,
+            scene.stirring.as_ref().filter(|_| is_waved),
+            view.position,
+        )?;
         let posing = self.bodies.posed(world, scene.placings, tide)?;
         let (lit, are_numbered_alike) =
             self.lighting
@@ -814,6 +829,9 @@ impl Eye {
             ticks: world.ticks(),
             murk,
             clouds,
+            rings_cell,
+            rings_aside,
+            rings: ringing.as_ref().map_or(NO_RINGS, |ringing| ringing.word),
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
@@ -885,6 +903,7 @@ impl Eye {
             written: OnceCell::new(),
             judging,
             posing,
+            ringing,
             size,
             size_before,
             shown,
@@ -943,6 +962,7 @@ impl Eye {
 
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.bodies.stood(readied.posing);
+        self.rings.saw(readied.ringing);
         self.charted.saw(readied.overhead);
 
         let is_waiting = readied

@@ -57,11 +57,16 @@ pub struct Flow<'a> {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct Face {
+    pub top: f64,
+    pub velocity: DVec3,
+    slope: DVec3,
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Covered {
     share: f64,
-    top: f64,
-    velocity: DVec3,
-    slope: DVec3,
+    face: Face,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,7 +107,7 @@ pub fn immersed(
 
             Some(Immersed {
                 density: f64::from(flow.fluid.density) * covered.share,
-                velocity: covered.velocity,
+                velocity: covered.face.velocity,
             })
         })
         .max_by(|one, other| one.density.total_cmp(&other.density))
@@ -180,14 +185,6 @@ impl<'a> Flow<'a> {
         found
     }
 
-    fn reaches_with_its_crests(&self) -> Aabb {
-        let mut reaches = self.reaches;
-
-        reaches.maxs.y += self.swells.map_or(0.0, |swells| swells.highest());
-
-        reaches
-    }
-
     fn rocks(&self, solid: &Collider) -> bool {
         self.swells.is_some_and(|swells| {
             let felt_from = self.reaches.maxs.y - WAVES_FELT_BENEATH * swells.highest();
@@ -206,7 +203,7 @@ impl<'a> Flow<'a> {
         let density = f64::from(self.fluid.density);
         let is_water = density > f64::from(walker.density);
         let lifts = density * under / f64::from(walker.density);
-        let slips = (covered.velocity - walking.goes()).length();
+        let slips = (covered.face.velocity - walking.goes()).length();
 
         let held = walking.faces(walker)
             * (held_back(density, under, slips) * f64::from(self.fluid.drags)
@@ -215,40 +212,58 @@ impl<'a> Flow<'a> {
         Steeped {
             lifts,
             held,
-            carried: held * covered.velocity,
-            water: is_water.then_some(covered.top),
+            carried: held * covered.face.velocity,
+            water: is_water.then_some(covered.face.top),
             is_under: is_water && under >= 1.0,
         }
     }
 
-    fn covers(&self, at: DVec3, half_its_height: f64) -> Option<Covered> {
+    pub fn reaches_with_its_crests(&self) -> Aabb {
+        let mut reaches = self.reaches;
+
+        reaches.maxs.y += self.swells.map_or(0.0, |swells| swells.highest());
+
+        reaches
+    }
+
+    fn holds(&self, at: DVec3, half_its_height: f64) -> bool {
         let (bottom, still) = (self.reaches.mins.y, self.reaches.maxs.y);
 
         let just_under = still - half_its_height.min(still - bottom) / 2.0;
         let under = DVec3::new(at.x, at.y.min(just_under), at.z);
 
-        let is_within = self
-            .within
+        self.within
             .shape()
-            .contains_point(self.within.position(), vector(under));
+            .contains_point(self.within.position(), vector(under))
+    }
 
-        if !is_within {
-            return None;
-        }
-
+    fn face_over(&self, at: DVec3) -> Face {
+        let still = self.reaches.maxs.y;
         let lifted = self
             .swells
             .map(|swells| swells.lifted(at, still - at.y))
             .unwrap_or_default();
-        let top = still + lifted.height;
-        let share = ((top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
 
-        (share > 0.0).then(|| Covered {
-            share,
-            top,
+        Face {
+            top: still + lifted.height,
             velocity: self.velocity + lifted.velocity,
             slope: DVec3::new(lifted.slope.x, 0.0, lifted.slope.y),
-        })
+        }
+    }
+
+    pub fn over(&self, at: DVec3) -> Option<Face> {
+        self.holds(at, f64::INFINITY).then(|| self.face_over(at))
+    }
+
+    fn covers(&self, at: DVec3, half_its_height: f64) -> Option<Covered> {
+        if !self.holds(at, half_its_height) {
+            return None;
+        }
+
+        let face = self.face_over(at);
+        let share = ((face.top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
+
+        (share > 0.0).then_some(Covered { share, face })
     }
 
     fn carries(&self, body: &RigidBody) -> bool {
@@ -310,9 +325,9 @@ impl<'a> Flow<'a> {
                 let at = stands + turned * (middle + half * side);
                 let Covered {
                     share,
-                    velocity,
-                    slope,
-                    ..
+                    face: Face {
+                        velocity, slope, ..
+                    },
                 } = self.covers(at, half_its_height.max(1e-6))?;
 
                 let up = -self.gravity;

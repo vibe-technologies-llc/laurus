@@ -624,7 +624,7 @@ fn a_mesh_that_is_bent_is_traced_where_it_is_drawn_frame_after_frame() {
             &sway,
             (swayed::bound::HEAP, &heap),
             vec![Bend {
-                of: &bending,
+                of: Some(&bending),
                 into: room.clone(),
                 over: Size {
                     width: 4,
@@ -740,7 +740,7 @@ fn a_mesh_is_bent_once_a_graph_and_into_room_enough() {
         .expect("room enough");
     let bent = |into: &Placed| {
         vec![Bend {
-            of: &bending,
+            of: Some(&bending),
             into: into.clone(),
             over: Size {
                 width: 4,
