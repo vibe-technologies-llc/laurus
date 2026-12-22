@@ -8,6 +8,7 @@ use crate::{
 };
 
 pub(crate) const LEAPT_ACROSS_AT_MOST: f64 = 4.0;
+pub const DROPPED_AT_MOST: f64 = 10.0;
 const VAULTED_AT_MOST: f64 = 1.4;
 const THICKEST_THAT_IS_VAULTED: f64 = 1.5;
 const DROPPED_PAST_THE_EDGE: f64 = 0.75;
@@ -46,6 +47,13 @@ struct Walker<'a> {
     cells: &'a Cells,
     origin: DVec3,
     around: Vec<Cell>,
+}
+
+struct Passed {
+    stands_on: Option<Filled>,
+    lowest: i32,
+    highest: i32,
+    roof: i32,
 }
 
 struct Going {
@@ -164,23 +172,29 @@ impl Walker<'_> {
         })
     }
 
-    fn passes(&self, at: DVec2, aside: DVec2, from: i32, highest: i32) -> Option<[Over; 3]> {
+    fn passes(&self, at: DVec2, aside: DVec2, from: i32, highest: i32) -> Option<Passed> {
         let crouched = (f64::from(self.tall()) * SHARE_OF_THE_HEIGHT_OVER_A_VAULT) as i32;
+        let half = i32::from(self.cells.radius);
 
-        let mut passed = [Over {
-            ground: None,
+        let mut passed = Passed {
+            stands_on: self.columns.over(self.cell(at), highest)?.ground,
+            lowest: i32::MAX,
+            highest: i32::MIN,
             roof: i32::MAX,
-        }; 3];
+        };
 
-        for (passed, share) in passed.iter_mut().zip([0.0, 1.0, -1.0]) {
-            let over = self.columns.over(self.cell(at + aside * share), highest)?;
+        for cells in -half..=half {
+            let beside = at + aside * f64::from(cells) * self.cells.across;
+            let over = self.columns.over(self.cell(beside), highest)?;
             let top = over.ground.map_or(i32::MIN / 2, |ground| ground.top);
 
             if over.roof < (from + self.tall()).max(top + crouched) {
                 return None;
             }
 
-            *passed = over;
+            passed.lowest = passed.lowest.min(top);
+            passed.highest = passed.highest.max(top);
+            passed.roof = passed.roof.min(over.roof);
         }
 
         Some(passed)
@@ -219,7 +233,8 @@ impl Walker<'_> {
         let from = ground.top;
         let highest = from + self.rises(VAULTED_AT_MOST);
         let wide = f64::from(self.cells.radius) * self.cells.across;
-        let aside = toward.perp() * wide;
+        let aside = toward.perp();
+        let deepest = from - self.rises(DROPPED_AT_MOST) - self.climb();
         let steps = (LEAPT_ACROSS_AT_MOST / self.cells.across) as u32;
 
         let start = Landing {
@@ -250,20 +265,16 @@ impl Walker<'_> {
                 break;
             };
 
-            for over in &passed {
-                let top = over.ground.map_or(i32::MIN / 2, |ground| ground.top);
+            going.lowest = going.lowest.min(passed.lowest);
+            going.highest = going.highest.max(passed.highest);
+            going.roof = going.roof.min(passed.roof);
 
-                going.lowest = going.lowest.min(top);
-                going.highest = going.highest.max(top);
-                going.roof = going.roof.min(over.roof);
-            }
-
-            let Some(lands_on) = passed[0].ground.filter(|ground| ground.is_walkable) else {
+            let Some(lands_on) = passed.stands_on.filter(|ground| ground.is_walkable) else {
                 continue;
             };
             let height = lands_on.top;
 
-            if far < wide * 2.0 || !self.stands_at(at, height, highest) {
+            if far < wide * 2.0 || height < deepest || !self.stands_at(at, height, highest) {
                 continue;
             }
 

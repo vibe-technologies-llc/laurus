@@ -9,7 +9,9 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec2, DVec3, Vec3};
-use laurus_navigation::{Able, By, Crowd, Link, LinkId, MOST_SEARCHED, Mesh, Mover, TileAt, Way};
+use laurus_navigation::{
+    Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, TileAt, Way,
+};
 use laurus_physics::{Doing, Moving, Physics, Walker, Walking};
 use laurus_scene::{Clock, Kind as Unit, Place};
 use rayon::prelude::*;
@@ -25,7 +27,7 @@ use crate::verbs::{tells, tells_it_and_all_above};
 const ARRIVED: &str = "arrived";
 const FALLS_SHORT: &str = "falls_short";
 const ASKS_TO_PASS: &str = "asks_to_pass";
-const METRES_OR_NONE: Unit = Unit::number(0.0, 100.0, "m");
+const METRES_DOWN: Unit = Unit::number(0.0, DROPPED_AT_MOST, "m");
 const SPEED: Unit = Unit::number(0.0, 100.0, "m/s");
 const METRES: Unit = Unit::number(0.01, 1000.0, "m");
 const MOST_PLANNED_IN_A_STEP: usize = 16;
@@ -55,7 +57,7 @@ laurus_scene::part! {
         arrived: bool = false, Unit::Flag, "Whether it has come where it was sent, which a save keeps.";
         falls_short: bool = false, Unit::Flag, "Whether it has gone as far as it can and nothing leads it on to where it was sent.";
         climbs: bool = true, Unit::Flag, "Whether it is led up and down ladders.";
-        drops: f32 = 0.0, METRES_OR_NONE, "How far down it is led off an edge, in metres; 0 never is.";
+        drops: f32 = 0.0, METRES_DOWN, "How far down it is led off an edge, in metres; 0 never is.";
         leaps: f32 = 0.0, SPEED, "How fast up it leaps over a gap it is led across, in metres a second; 0 never leaps.";
         runs: f32 = 4.0, SPEED, "How fast it runs at the most to leap a gap or vault a wall, in metres a second.";
     }

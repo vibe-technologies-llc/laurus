@@ -60,10 +60,11 @@ the walkers (`navigation/` beside `game.rs`).
   takes hold of a ladder from above only where it hangs under an edge
   (`a_ladder_that_stands_out_above_its_top_leads_up_alone`).
 - **Ledges are found with the tile** (`past_the_ledges_of`): each metre along every side of a polygon that is a wall, the heightfield's own columns are
-  walked outward as wide as the walker is, up to `LEAPT_ACROSS_AT_MOST` metres. Ground lower and right past the edge is a drop,
+  walked outward, every one as wide as the walker is (`nobody_is_led_between_bars_too_close_to_get_through`), up to `LEAPT_ACROSS_AT_MOST` metres. Ground lower and right past the edge is a drop,
   ground past a gap a leap, ground past something low and thin a vault; a rail, a wall or a roof too low stops it, and
   a whole foot must stand where it lands
-  (`nobody_is_led_off_an_edge_through_a_rail_or_onto_what_is_too_low_to_stand_under`). A tile keeps `MOST_IN_A_TILE` at the most.
+  (`nobody_is_led_off_an_edge_through_a_rail_or_onto_what_is_too_low_to_stand_under`). Nothing lands deeper than `DROPPED_AT_MOST`
+  metres, which is also the most `navigates` may say it `drops`, or every roof of a town would lead to its street. A tile keeps `MOST_IN_A_TILE` at the most.
 - **What one can do is asked by the search and never of the mesh** (`Able`): whether it climbs, how far it drops, how fast it leaps up, runs and falls, how high it
   vaults, and links kept from it. So those who can do more and less share tiles
   (`one_who_cannot_climb_goes_round_by_the_stair_and_one_who_can_takes_what_is_shorter`), and a leap is

@@ -1,5 +1,7 @@
 use glam::DVec3;
-use laurus_navigation::{Able, By, End, Error, Link, LinkId, Mesh, Shape, Sought, Stride, Way};
+use laurus_navigation::{
+    Able, By, DROPPED_AT_MOST, End, Error, Link, LinkId, Mesh, Shape, Sought, Stride, Way,
+};
 
 use crate::shapes::{boxed, floor, laid, stair, tiles};
 
@@ -167,6 +169,40 @@ fn nobody_is_led_off_an_edge_through_a_rail_or_onto_what_is_too_low_to_stand_und
 
         assert!(!past_the_rails && !under_the_table, "{link:?}");
     }
+}
+
+#[test]
+fn nobody_is_led_between_bars_too_close_to_get_through() {
+    let wall = [floor(32.0), boxed([0.0, 0.0, 20.0], [32.0, 0.9, 20.3])];
+    let barred = |aside: f64| {
+        let bars = (0..64).map(|bar| {
+            let across = 0.5 * f64::from(bar) + aside;
+
+            boxed([across, 0.0, 20.1], [across + 0.05, 3.0, 20.15])
+        });
+        let shapes: Vec<Shape> = wall.iter().cloned().chain(bars).collect();
+
+        links_by(&laid(leaves_the_ground(), &shapes, &tiles(2)), By::Vault)
+    };
+    let open = laid(leaves_the_ground(), &wall, &tiles(2));
+
+    assert!(!links_by(&open, By::Vault).is_empty());
+
+    for aside in [0.03, 0.155, 0.28, 0.405] {
+        assert_eq!(barred(aside), []);
+    }
+}
+
+#[test]
+fn an_edge_higher_than_anyone_drops_from_leads_nowhere() {
+    let of = |high: f64| {
+        let shapes = [floor(32.0), boxed([10.0, 0.0, 10.0], [14.0, high, 14.0])];
+
+        links_by(&laid(leaves_the_ground(), &shapes, &tiles(2)), By::Drop)
+    };
+
+    assert!(!of(DROPPED_AT_MOST - 0.5).is_empty());
+    assert_eq!(of(DROPPED_AT_MOST + 1.0), []);
 }
 
 #[test]

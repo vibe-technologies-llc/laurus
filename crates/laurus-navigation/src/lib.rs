@@ -13,6 +13,7 @@ pub use crate::{
     crowd::{Crowd, Mover},
     error::{Error, Result},
     filling::Shape,
+    ledges::DROPPED_AT_MOST,
     link::{Able, By, End, Link, LinkId, Sought},
     mesh::{Mesh, Spot},
     stride::{METRES_OF_A_TILE, Stride},
