@@ -9,9 +9,18 @@ use super::{
     laid::{Laid, named},
     parts::{Cutscene, Dolly, Shot},
 };
-use crate::stage::{as_the_world_sees, view_of};
+use crate::{
+    cuts::Take,
+    stage::{as_the_world_sees, view_of},
+};
 
 const STRAIGHT_UP: f32 = 0.999;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Filmed {
+    pub view: View,
+    pub take: Take,
+}
 
 fn turned_toward(toward: Vec3, up: Vec3) -> Quat {
     let right = toward.cross(up).normalize_or(Vec3::X);
@@ -170,12 +179,13 @@ pub fn filmed_at(
     cutscene: Entity,
     seconds: f64,
     otherwise: Option<View>,
-) -> Option<View> {
+) -> Option<Filmed> {
     let said = world.get::<Cutscene>(cutscene)?;
     let shots = Laid::on(world, cutscene).shots;
 
     let mut seen = otherwise;
     let mut is_filmed = false;
+    let mut cut_to = None;
 
     for (index, shot) in shots.iter().enumerate() {
         let (_, said_of_it) = shot;
@@ -193,6 +203,11 @@ pub fn filmed_at(
         let eased = seconds - said_of_it.begins;
 
         is_filmed = true;
+        cut_to = if said_of_it.eases_over > 0.0 {
+            cut_to
+        } else {
+            Some(shot.0)
+        };
         seen = Some(match seen {
             Some(before) if eased < said_of_it.eases_over => blended(
                 before,
@@ -204,16 +219,21 @@ pub fn filmed_at(
     }
 
     let left = said.lasts - seconds;
+    let seen = seen.filter(|_| is_filmed)?;
+    let coming_back_to = otherwise.filter(|_| left < said.comes_back_over);
 
-    match (seen.filter(|_| is_filmed), otherwise) {
-        (Some(seen), Some(eye)) if left < said.comes_back_over => {
+    Some(Filmed {
+        view: coming_back_to.map_or(seen, |eye| {
             let share = 1.0 - left / said.comes_back_over;
 
-            Some(blended(seen, eye, Curve::InOut.at(share) as f32))
-        }
-
-        (seen, _) => seen,
-    }
+            blended(seen, eye, Curve::InOut.at(share) as f32)
+        }),
+        take: Take {
+            cutscene,
+            cut_to,
+            is_coming_back: coming_back_to.is_some(),
+        },
+    })
 }
 
 pub fn shown_at(world: &World, cutscene: Entity) -> f64 {
@@ -232,7 +252,7 @@ pub fn shown_at(world: &World, cutscene: Entity) -> f64 {
     )
 }
 
-pub fn filmed(world: &World, otherwise: Option<View>) -> Option<View> {
+pub fn filmed(world: &World, otherwise: Option<View>) -> Option<Filmed> {
     world
         .get_resource::<Rollings>()?
         .playing

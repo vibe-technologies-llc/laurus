@@ -55,7 +55,7 @@ use crate::{
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
-    cutscenes::{Shot, filmed, lines_said},
+    cutscenes::{Filmed, Shot, filmed, lines_said},
     decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
     error::{Error, Result},
     films::{Films, Shows, Video},
@@ -1441,7 +1441,7 @@ impl Stage {
             })
             .flatten();
         let view = match filmed {
-            Some(filmed) => filmed,
+            Some(filmed) => filmed.view,
             None => self.view(view)?,
         };
 
@@ -1829,10 +1829,13 @@ impl Stage {
         watched(&self.game.world)
     }
 
-    pub fn filmed(&self, otherwise: Option<View>) -> Option<View> {
+    pub(crate) fn filmed(&self, otherwise: Option<View>) -> Option<Filmed> {
         let world = &self.game.world;
 
-        filmed(world, otherwise).map(|view| as_the_world_sees(world, view))
+        filmed(world, otherwise).map(|filmed| Filmed {
+            view: as_the_world_sees(world, filmed.view),
+            ..filmed
+        })
     }
 
     pub fn footage_on_screen(&self) -> Option<&Footage> {

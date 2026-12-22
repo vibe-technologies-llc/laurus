@@ -11,6 +11,7 @@ use laurus_script::{Faults, Scripts};
 
 use super::{Cutscene, SaidIn, filmed, filmed_at, lines_at, lines_said};
 use crate::{
+    cuts::{Cuts, Looking},
     game::{Bound, Game, STEP, Taped},
     motion::{Motion, Rigs},
     person::ON_FOOT,
@@ -19,6 +20,8 @@ use crate::{
 
 const RATES: [u32; 3] = [30, 60, 144];
 const SECONDS_WATCHED: u32 = 6;
+const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const FRAMES_LOOKED_AT: u32 = 60 * 5;
 const SCRIPT: &str = r#"
 fn told(what, with_it) { let notes = find("notes"); notes.words.says += what + " "; }
 fn ends(what) { let notes = find("notes"); notes.words.says += "over:" + what.id + " "; }
@@ -351,7 +354,9 @@ fn a_cutscene_sent_elsewhere_is_taken_up_there() {
 }
 
 fn seen(game: &Game, seconds: f64) -> View {
-    filmed_at(&game.world, entity(game, "arrival"), seconds, None).expect("a view")
+    filmed_at(&game.world, entity(game, "arrival"), seconds, None)
+        .expect("a view")
+        .view
 }
 
 fn is_near(found: DVec3, wanted: DVec3) -> bool {
@@ -413,11 +418,16 @@ fn the_view_is_the_same_however_long_the_frames_are_and_goes_back_to_who_plays()
             game.advance(Duration::from_secs(1) / frames_a_second);
         }
 
-        filmed(&game.world, Some(eye)).expect("a view").position
+        filmed(&game.world, Some(eye))
+            .expect("a view")
+            .view
+            .position
     };
     let game = begun(&scene);
     let at = |seconds: f64| {
-        filmed_at(&game.world, entity(&game, "arrival"), seconds, Some(eye)).expect("a view")
+        filmed_at(&game.world, entity(&game, "arrival"), seconds, Some(eye))
+            .expect("a view")
+            .view
     };
 
     let [slow, usual, fast] = RATES.map(shown);
@@ -427,6 +437,77 @@ fn the_view_is_the_same_however_long_the_frames_are_and_goes_back_to_who_plays()
     assert_eq!(at(3.0).position, DVec3::new(10.0, 2.0, 0.0));
     assert!(is_near(at(3.5).position, DVec3::new(5.0, 26.0, 0.0)));
     assert!(is_near(at(4.0).position, eye.position));
+}
+
+fn jumps_of(text: &str) -> Vec<f64> {
+    let mut game = begun(&read(text));
+    let mut cuts = Cuts::default();
+    let eye = View {
+        position: DVec3::new(0.0, 2.0, 11.0),
+        ..seen(&game, 0.0)
+    };
+
+    (1..=FRAMES_LOOKED_AT)
+        .filter(|_| {
+            game.advance(A_FRAME);
+
+            let filmed = filmed(&game.world, Some(eye));
+            let looking = Looking {
+                through: None,
+                take: filmed.map(|filmed| filmed.take),
+                from: filmed.map_or(eye, |filmed| filmed.view).position,
+            };
+
+            cuts.is_one_to(looking, A_FRAME)
+        })
+        .map(|frame| f64::from(frame) * A_FRAME.as_secs_f64())
+        .collect()
+}
+
+#[test]
+fn a_shot_that_cuts_is_a_jump_however_near_it_stands_and_one_that_eases_or_is_led_is_none() {
+    let near = ARRIVAL.replace("at = [10, 2, 0], bearing = 90", "at = [0, 2, 9]");
+    let cut = near.replace("eases_over = 1", "eases_over = 0");
+    let of_one_view = cut
+        .replace("shot = {}", "shot = { from = \"lamp\" }")
+        .replace(
+            "shot = { begins = 2,",
+            "shot = { from = \"lamp\", begins = 2,",
+        )
+        .replace(
+            "[entities.lamp]",
+            "[entities.lamp]\nview = {}\nplace = { at = [0, 2, 10] }",
+        );
+    let eased = near
+        .replace("shot = {}", "shot = { eases_over = 0.5 }")
+        .replace("lasts = 4", "lasts = 4, comes_back_over = 1");
+    let led = eased.replace(
+        "shot = { eases_over = 0.5 }",
+        "shot = { eases_over = 0.5, along = \"sweep\" }",
+    ) + r#"
+[entities.sweep]
+dolly = {}
+
+[entities.from-here]
+parent = "sweep"
+place = { at = [0, 2, 10] }
+point = {}
+
+[entities.to-there]
+parent = "sweep"
+place = { at = [30, 4, 10] }
+point = { rank = 1 }
+"#;
+
+    let [cuts, of_one_view, eased, led] =
+        [&cut, &of_one_view, &eased, &led].map(|text| jumps_of(text));
+
+    assert_eq!(cuts.len(), 2, "{cuts:?}");
+    assert!((cuts[0] - 2.0).abs() < 0.05, "{cuts:?}");
+    assert!((cuts[1] - 4.0).abs() < 0.05, "{cuts:?}");
+    assert_eq!(of_one_view, cuts);
+    assert_eq!(eased, [0.0; 0]);
+    assert_eq!(led, [0.0; 0]);
 }
 
 #[test]

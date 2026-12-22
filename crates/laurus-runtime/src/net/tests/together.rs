@@ -192,7 +192,7 @@ fn noted(game: &Game, on: &str) -> String {
 }
 
 fn is_seen_from(game: &Game) -> Seen {
-    filmed(&game.world, None).expect("it is filmed")
+    filmed(&game.world, None).expect("it is filmed").view
 }
 
 fn taps_skip(played: &mut Played, game: impl Fn(&mut Played) -> &mut Game) {

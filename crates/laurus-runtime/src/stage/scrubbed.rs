@@ -87,6 +87,7 @@ impl Stage {
         let world = &self.game.world;
 
         filmed_at(world, cutscene, seconds, Some(otherwise))
+            .map(|filmed| filmed.view)
             .map(|view| as_the_world_sees(world, view))
     }
 

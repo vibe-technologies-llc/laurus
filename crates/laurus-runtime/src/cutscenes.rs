@@ -21,7 +21,7 @@ use laurus_scene::{Clock, Id};
 use laurus_script::{Hook, Said, scripts_answer};
 
 pub use self::{
-    filming::{filmed, filmed_at, points_of, rail_of, shown_at},
+    filming::{Filmed, filmed, filmed_at, points_of, rail_of, shown_at},
     followed::Covers,
     parts::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     rolling::{StoodAt, stands_at},
@@ -342,7 +342,7 @@ pub fn cutscenes_are_known(world: &mut World) {
     rollings.holds_who_plays = holds_who_plays;
     rollings.playing = playing.into_iter().map(|(cutscene, _)| cutscene).collect();
 
-    let films_from = filmed(world, watched(world)).map(|view| view.position);
+    let films_from = filmed(world, watched(world)).map(|filmed| filmed.view.position);
 
     world.resource_mut::<Rollings>().films_from = films_from;
 

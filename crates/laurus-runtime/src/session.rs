@@ -396,12 +396,18 @@ impl Playing {
         }
     }
 
-    fn view(&self) -> View {
+    fn looks(&self) -> (View, Looking) {
         let eye = self.stage.watched().unwrap_or_else(|| self.walk.view());
+        let filmed = self.stage.filmed(Some(eye));
 
-        self.stage
-            .filmed(Some(eye))
-            .unwrap_or_else(|| self.stage.as_it_is_looked_at(eye))
+        let view = filmed.map_or_else(|| self.stage.as_it_is_looked_at(eye), |filmed| filmed.view);
+        let looking = Looking {
+            through: self.stage.game.world.resource::<Seat>().watches,
+            take: filmed.map(|filmed| filmed.take),
+            from: view.position,
+        };
+
+        (view, looking)
     }
 
     fn is_being_played(&self) -> bool {
@@ -1054,7 +1060,7 @@ impl Session {
             pasted_from_the_selection: selected,
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {
-                    view: playing.view(),
+                    view: playing.looks().0,
                     found: playing.found.take(),
                     stage: &mut playing.stage,
                 }),
@@ -1220,11 +1226,7 @@ impl Session {
                     self.renderer.wants_a_likeness(SDR);
                 }
 
-                let view = playing.view();
-                let looking = Looking {
-                    through: playing.stage.game.world.resource::<Seat>().watches,
-                    from: view.position,
-                };
+                let (view, looking) = playing.looks();
 
                 if playing.cuts.is_one_to(looking, passed) {
                     playing.eye.jumps();

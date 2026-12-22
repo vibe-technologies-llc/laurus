@@ -6,17 +6,42 @@ use glam::DVec3;
 const FASTEST_AN_EYE_IS_CARRIED: f64 = 340.0;
 const LEAST_A_JUMP_GOES: f64 = 2.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Take {
+    pub cutscene: Entity,
+    pub cut_to: Option<Entity>,
+    pub is_coming_back: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Looking {
     pub through: Option<Entity>,
+    pub take: Option<Take>,
     pub from: DVec3,
 }
 
 impl Looking {
+    fn is_of_the_take_of(&self, last: &Self) -> bool {
+        self.take
+            .zip(last.take)
+            .is_some_and(|(now, last)| (now.cutscene, now.cut_to) == (last.cutscene, last.cut_to))
+    }
+
+    fn leaves_who_plays(&self) -> bool {
+        self.take.is_none_or(|take| take.cut_to.is_none())
+    }
+
+    fn ends_with_who_plays(&self) -> bool {
+        self.take.is_none_or(|take| take.is_coming_back)
+    }
+
     fn is_carried_from(&self, last: &Self, passed: Duration) -> bool {
         let farthest = (FASTEST_AN_EYE_IS_CARRIED * passed.as_secs_f64()).max(LEAST_A_JUMP_GOES);
+        let is_handed_over =
+            self.through == last.through && last.ends_with_who_plays() && self.leaves_who_plays();
 
-        self.through == last.through && self.from.distance(last.from) <= farthest
+        (self.is_of_the_take_of(last) || is_handed_over)
+            && self.from.distance(last.from) <= farthest
     }
 }
 
@@ -47,6 +72,7 @@ mod tests {
     fn through(eyes: u32, from: DVec3) -> Looking {
         Looking {
             through: Entity::from_raw_u32(eyes),
+            take: None,
             from,
         }
     }
@@ -75,6 +101,7 @@ mod tests {
         let mut cuts = Cuts::default();
         let flying = Looking {
             through: None,
+            take: None,
             from: DVec3::ZERO,
         };
 
