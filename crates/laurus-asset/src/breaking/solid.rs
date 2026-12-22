@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use glam::{DAffine3, DMat3, DVec3, Vec3, Vec4};
-use laurus_core::{BYTES_OF_A_CORNER, Corner, Grid};
+use laurus_core::{BYTES_OF_A_CORNER, Corner, Grid, Through};
 use rayon::prelude::*;
 
 use super::{Cutting, Uncut};
@@ -363,6 +363,14 @@ impl Solid {
         times != 0
     }
 
+    fn laid_across(&self, through: Option<Through>, at: DVec3) -> DVec3 {
+        through.map_or(at, |through| {
+            let way = through.way();
+
+            at - way * (at - self.middle()).dot(way)
+        })
+    }
+
     fn points_within(&self, chance: &mut Chance, wanted: usize) -> Vec<DVec3> {
         let [least, most] = self.reach;
         let mut within = Vec::new();
@@ -394,7 +402,8 @@ impl Solid {
 
         let mut points = self
             .points_within(&mut chance, pieces * TRIED_FOR_EACH_SITE)
-            .into_iter();
+            .into_iter()
+            .map(|at| self.laid_across(cutting.through(), at));
 
         let mut sites: Vec<DVec3> = points.next().into_iter().collect();
 

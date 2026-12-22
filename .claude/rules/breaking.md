@@ -4,6 +4,7 @@ paths:
   - "crates/laurus-asset/src/breaking/**"
   - "crates/laurus-asset/src/plain/raised.rs"
   - "crates/laurus-asset/tests/breaking.rs"
+  - "crates/laurus-core/src/through.rs"
   - "crates/laurus-physics/src/breaking.rs"
   - "crates/laurus-physics/tests/breaking.rs"
   - "crates/laurus-runtime/src/breaking.rs"
@@ -13,6 +14,8 @@ paths:
   - "crates/laurus-runtime/tests/breaking.rs"
   - "scenes/breaking.toml"
   - "scenes/scripts/breaks.rhai"
+  - "scenes/smash.toml"
+  - "scenes/scripts/smash.rhai"
 ---
 
 # Things that break
@@ -92,6 +95,47 @@ the parts and says how hard a thing was hit, `laurus-runtime` decides what comes
   (`a_wall_struck_on_the_host_breaks_for_who_joined_into_the_pieces_the_host_has`). One whose whole has no id, as what a script makes, is
   seen by the host alone.
 
+## In a flat scene
+
+A scene with `[flat]` is felt in one plane (`physics.md`, *In a flat scene*), where two pieces that lie one behind the other would be felt in the
+same place and press each other apart. So nothing there is cut in depth. A 3D scene goes through none of what follows.
+
+- **What breaks is cut from front to back.** `Through` is the way through the picture in the model's own axes (`Plane::looks_through`), and with one a
+  `Cutting` lays its sites across it, so every cell is a prism along it and the pieces fill the picture side by side as they fill the model in 3D
+  (`what_is_looked_through_is_cut_from_front_to_back_with_no_piece_before_another`,
+  `no_piece_of_what_breaks_in_a_plane_begins_within_another_however_it_is_turned`). Pieces that each kept a depth of their own were weighed and passed over: they
+  would fall through one another, and a heap of them is no heap.
+- **The way is a matter of how the whole is turned out of the picture, never of how it turns within it**, so one cut serves it however it tumbles. It is
+  held in steps of a 1024th and one way with its opposite, so a hair of rounding asks for no other cut
+  (`a_whole_is_looked_through_as_it_is_turned_and_in_a_flat_scene_alone`). A `LookedThrough` beside each whole says it to whoever brings models in, and is looked at
+  again only where its `Standing` changed (`wholes_are_looked_through`); what breaks asks for it afresh. A script that turns a whole out of the picture has it cut anew, and a blow waits for that as for any cut.
+- **It is a part of the name a cut is kept by only where there is one**, so what was cut for 3D is found as before. The cook reads it off the scene as written, with the
+  prefabs a flat scene calls for laid out (`looked_through_as_written`,
+  `what_breaks_in_a_flat_scene_is_cut_ahead_as_it_is_seen_there_though_a_prefab_holds_it`).
+- **A `shard` says which way it was cut** (`through`), so a save, a tape and who joined find the same piece
+  (`what_broke_in_a_plane_comes_back_from_a_save_midway_in_the_same_pieces`,
+  `a_wall_of_a_flat_scene_breaks_for_who_joined_into_the_pieces_the_host_has`). One without it is a piece of what was cut in depth, as saves from before have it
+  (`a_piece_kept_before_a_way_through_was_is_one_of_those_cut_in_depth`).
+- **A piece is solid as it is seen** (`Form::as_seen_through`): its silhouette, drawn out as deep as it is long, as boxes are, with the share of that it truly
+  fills packed into it, so it weighs and floats by its own volume. Its sides are laid along the way through to the last bit (`Plane::leaning_out_of_it`): a hair of a lean is a
+  body put back every step, and a heap that never sleeps
+  (`a_piece_cut_through_the_picture_stands_in_it_and_weighs_what_it_is_however_it_was_turned`).
+- **A blow reaches the pieces it is seen at.** It and the pieces are taken at one depth, the whole's, and what of it goes into the picture is dropped
+  (`a_blow_told_at_another_depth_reaches_the_pieces_it_is_seen_at`). A piece is drawn at the depth it had in the whole and stays there.
+- **Pieces of a loose thing weigh together what it weighed** (`weighs`), so they carry on no faster than it went: a hollow model whose solid is a full box weighs more whole
+  than its pieces' volumes say.
+- **Seen from above there is no foot to hold by**: with `holds_below` above nothing, only what the blow reaches comes loose and the rest stays where it is
+  (`seen_from_above_pieces_slide_to_rest_and_what_no_blow_reached_stays`).
+- **They come to rest as in 3D**, within a millimetre of one another as they part and 6 mm as they lie, and no step gives them more speed than
+  gravity does but for half a hundredth of the fall, which is what pressing them apart after the crash may give
+  (`what_is_dropped_in_a_plane_falls_to_pieces_that_lie_still_on_the_floor_and_beside_one_another`), and the same to the bit at every frame rate
+  (`what_breaks_in_a_plane_lies_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`).
+- **Something solid is felt as if it were not turned out of the picture while it is whole**, as anything in a plane is, and its pieces are felt as they are seen. So a crate
+  with a `pitch` may break into pieces that begin some way in the floor and are pressed out of it, which gave them a fiftieth of the fall at the worst, and the `solid` of a wall seen from its end is given the size it has
+  as seen.
+
+`scenes/smash.toml` is its sample: `breaking.toml` seen from the side, a crate dropped and a wall struck a second in, with a box on it. `G` throws more.
+
 ## What it costs
 
 Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
@@ -101,6 +145,8 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
 - **A step**: 5000 things that may break and do not are a third of a millisecond. A crate that breaks into 28 is about one, once. A loose piece
   is some 10 microseconds while it tumbles among others and 2 to 4 once it lies: 476 of them 4.5 to 7.5 milliseconds a step at the worst second and 1 to 3
   after, which is why `MOST_LOOSE_PIECES` is 512 and a scene that breaks much gives a shorter `goes_after`.
+- **5000 wholes of a flat scene that stand still are looked through** in 7 microseconds a frame, and nothing is looked at in 3D
+  (`what_it_costs_to_look_through_thousands_of_wholes_that_stand_still`).
 - **Sixteen walls of 56 pieces struck together** (`what_a_row_of_walls_struck_together_costs`): the steps they break in take 1.1 to 1.9 milliseconds each. Broken all in one
   they took 7 in the step their pieces became solid and 8.5 when these met one another. What tumbles afterwards is 4 at the worst.
 - **A frame at 1920 by 1080**: `scenes/breaking.toml` broken into some 130 pieces takes 0.07 milliseconds more to build its structure for and 0.6 more

@@ -32,7 +32,10 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 
 use self::{
-    broken::{Cut as CutInto, Cuttings, broken},
+    broken::{
+        Cut as CutInto, Cuttings, LookedThrough, broken, looked_through_as_written,
+        wholes_are_looked_through,
+    },
     heard::barrier_of,
     paged::{EachMeshsPages, Reads, glows, own_reach, put_down},
     turned::{Dimmer, Worn, at_its_farthest},
@@ -77,7 +80,11 @@ pub enum Guise {
     },
 }
 
-pub type Dressing<'a> = (Option<&'a Cloth>, Option<&'a Breaks>, Option<&'a Shard>);
+pub type Dressing<'a> = (
+    Option<&'a Cloth>,
+    (Option<&'a Breaks>, Option<&'a LookedThrough>),
+    Option<&'a Shard>,
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Shade {
@@ -185,13 +192,17 @@ impl Guise {
         match dressing {
             (_, _, Some(shard)) => broken(shard.cuts(), shard.inside),
             (Some(_), ..) => Self::Woven,
-            (None, Some(breaks), None) => broken(breaks.cuts(), breaks.inside),
-            (None, None, None) => Self::Whole,
+            (None, (Some(breaks), through), None) => broken(
+                breaks.cuts(through.map(|LookedThrough(through)| *through)),
+                breaks.inside,
+            ),
+
+            (None, (None, _), None) => Self::Whole,
         }
     }
 
     pub fn worn_on(entity: EntityRef<'_>) -> Self {
-        Self::of((entity.get(), entity.get(), entity.get()))
+        Self::of((entity.get(), (entity.get(), entity.get()), entity.get()))
     }
 
     const fn cuts(self) -> Option<Cuts> {
@@ -1153,12 +1164,19 @@ pub struct Needed(Vec<Need>);
 
 impl Needed {
     pub fn by(written: &scene::Scene) -> Self {
-        let asked = written.entities.values().filter_map(|entity| {
+        let asked = written.entities.iter().filter_map(|(id, entity)| {
+            let model = entity.part::<scene::Model>()?;
+            let breaks = entity.part::<Breaks>();
+            let through = breaks
+                .as_ref()
+                .and_then(|_| looked_through_as_written(written, id))
+                .map(LookedThrough);
+
             Some((
-                entity.part::<scene::Model>()?,
+                model,
                 Guise::of((
                     entity.part::<Cloth>().as_ref(),
-                    entity.part::<Breaks>().as_ref(),
+                    (breaks.as_ref(), through.as_ref()),
                     entity.part::<Shard>().as_ref(),
                 )),
                 entity
@@ -1539,6 +1557,7 @@ impl Models {
             held.unworn += passed.max(Duration::from_nanos(1));
         }
 
+        wholes_are_looked_through(entities);
         Askers::catch_up_with(entities);
 
         let mut lacking = self.lacking(entities.resource(), entities.resource());

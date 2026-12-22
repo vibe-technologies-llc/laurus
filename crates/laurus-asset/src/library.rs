@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-use laurus_core::span;
+use laurus_core::{Through, span};
 
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
@@ -136,8 +136,14 @@ fn name_of_a_texture(source: &[u8], read_as: ReadAs) -> [u8; BYTES_OF_A_NAME] {
 
 fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
     let [pieces, seed] = [cutting.pieces(), cutting.seed()].map(u32::to_le_bytes);
+    let through = cutting.through().map(Through::bytes);
 
-    named(b"chips", CUT_AS, &[model, &pieces, &seed])
+    let parts: Vec<&[u8]> = [model, &pieces, &seed]
+        .into_iter()
+        .chain(through.as_ref().map(|through| &through[..]))
+        .collect();
+
+    named(b"chips", CUT_AS, &parts)
 }
 
 fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {

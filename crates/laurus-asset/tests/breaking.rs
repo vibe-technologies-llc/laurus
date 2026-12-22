@@ -1,12 +1,13 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, f64::consts::PI};
 
-use glam::{DVec3, Mat4, Vec3};
+use glam::{DVec2, DVec3, Mat3, Mat4, Vec3};
 use laurus_asset::{Block, Chip, Cutting, Error, Library, Made, Model, Placing, Uncut, imported};
-use laurus_core::BYTES_OF_A_CORNER;
+use laurus_core::{BYTES_OF_A_CORNER, Through};
 
 use crate::Scratch;
 
 const WALL: [f32; 3] = [4.0, 2.5, 0.3];
+const MOST_SUNK: f64 = 2e-3;
 
 struct Measured {
     cubic_metres: f64,
@@ -256,6 +257,85 @@ fn the_same_cutting_gives_the_same_pieces_and_another_seed_others() {
     assert_eq!(first.it, again.it);
     assert_eq!(first.it, elsewhere.it);
     assert_ne!(first.it.chips, other.chips);
+}
+
+fn sunk_into(one: &[DVec2], other: &[DVec2]) -> f64 {
+    let reach = |of: &[DVec2], way: DVec2| {
+        of.iter().fold(
+            (f64::INFINITY, f64::NEG_INFINITY),
+            |(least, most), corner| (least.min(corner.dot(way)), most.max(corner.dot(way))),
+        )
+    };
+
+    (0..1800)
+        .map(|step| DVec2::from_angle(f64::from(step) * PI / 1800.0))
+        .map(|way| {
+            let ((least, most), (from, to)) = (reach(one, way), reach(other, way));
+
+            (most - from).min(to - least)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn what_is_looked_through_is_cut_from_front_to_back_with_no_piece_before_another() {
+    let scratch = Scratch::made();
+    let round = Block {
+        is_round: true,
+        ..block([1.2, 0.9, 1.2])
+    };
+
+    for (whole, turned) in [
+        (block([1.0; 3]), Mat3::IDENTITY),
+        (block(WALL), Mat3::from_rotation_y(FRAC_PI_2)),
+        (
+            round,
+            Mat3::from_rotation_x(0.4) * Mat3::from_rotation_y(0.7),
+        ),
+    ] {
+        let whole = made(&scratch, &whole);
+        let through = Through::along(turned.transpose() * Vec3::Z).expect("a way");
+        let cutting = Cutting::into(16, 9).seen_through(Some(through));
+
+        let first = library(&scratch).chips_of(&whole, cutting).expect("cut");
+        let again = library(&scratch).chips_of(&whole, cutting).expect("cut");
+        let in_depth = chips_of(&scratch, &whole, 16, 9);
+        let cut = first.it;
+
+        assert_eq!((first.made, again.made), (Made::JustNow, Made::Before));
+        assert_eq!(cut, again.it);
+        assert_ne!(cut.chips, in_depth.chips);
+        assert_eq!(cut.chips.len(), 16);
+
+        holds_together(&whole, &cut, 0.01);
+        touch_one_another(&cut.chips);
+
+        let way = through.way();
+        let right = way.any_orthonormal_vector();
+
+        let up = way.cross(right);
+
+        let seen: Vec<Vec<DVec2>> = (0..cut.chips.len())
+            .map(|chip| {
+                let middle = Vec3::from(cut.chips[chip].middle).as_dvec3();
+
+                triangles_of(&cut, placings_of(&cut, chip))
+                    .into_iter()
+                    .flatten()
+                    .map(|corner| corner + middle)
+                    .map(|corner| DVec2::new(corner.dot(right), corner.dot(up)))
+                    .collect()
+            })
+            .collect();
+
+        for (number, one) in seen.iter().enumerate() {
+            for other in &seen[number + 1..] {
+                let sunk = sunk_into(one, other);
+
+                assert!(sunk < MOST_SUNK, "{sunk}");
+            }
+        }
+    }
 }
 
 #[test]

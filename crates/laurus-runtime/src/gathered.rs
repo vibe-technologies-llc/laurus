@@ -8,7 +8,7 @@ use laurus_asset::{ReadAs, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap,
+    Decal, Dress, Flat, Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -18,9 +18,11 @@ use crate::{
     export::GAME,
     films::Video,
     game::Game,
+    models::broken::looked_through_as_written,
     motion::Motion,
     packs::{PACKS, is_a_pack, is_cooked},
     particles::picture_of_particles,
+    prefabs::PrefabFiles,
     project::Opened,
     roots::Roots,
     sound::Sound,
@@ -249,12 +251,12 @@ fn are_of_two_spaces([one, other]: [&Path; 2]) -> bool {
 fn cut_for(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
     scene
         .entities
-        .values()
-        .filter_map(|entity| {
-            Some((
-                entity.part::<Model>()?.dress(),
-                entity.part::<Breaks>()?.cuts(),
-            ))
+        .iter()
+        .filter_map(|(id, entity)| {
+            let dress = entity.part::<Model>()?.dress();
+            let breaks = entity.part::<Breaks>()?;
+
+            Some((dress, breaks.cuts(looked_through_as_written(scene, id))))
         })
         .collect()
 }
@@ -328,6 +330,19 @@ impl Gathering<'_> {
             .ok()
     }
 
+    fn with_all_it_calls_for(&self, path: &Path) -> Option<Scene> {
+        PrefabFiles::within(Roots::of(path, Some(self.opened), self.sources))
+            .opened(path, &self.registry)
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = error as &dyn std::error::Error,
+                    scene = %path.display(),
+                    "what a flat scene calls for could not be laid out, and what breaks of it is cut as it is played"
+                );
+            })
+            .ok()
+    }
+
     fn scene(&mut self, path: &Path) {
         let Some(scene) = self.read(path) else {
             return;
@@ -365,7 +380,11 @@ impl Gathering<'_> {
             }
         }
 
-        for (Dress { file, variant }, cuts) in cut_for(&scene) {
+        let as_it_is_played = scene
+            .part::<Flat>()
+            .and_then(|_| self.with_all_it_calls_for(path));
+
+        for (Dress { file, variant }, cuts) in cut_for(as_it_is_played.as_ref().unwrap_or(&scene)) {
             if let Some(found) = found_among(&roots, &file) {
                 self.gathered
                     .broken

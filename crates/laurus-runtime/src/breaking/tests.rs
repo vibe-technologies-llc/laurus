@@ -1,3 +1,5 @@
+mod flat;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
@@ -20,7 +22,7 @@ use toml::Table;
 use super::{MOST_LOOSE_PIECES, is_struck};
 use crate::{
     game::{Game, Taped},
-    models::broken::{Broken, Cut, Cuttings, broken},
+    models::broken::{Broken, Cut, Cuttings, broken, looked_through_as_written},
     motion::stands_now,
     regions::Regions,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
@@ -102,12 +104,12 @@ fn scene() -> Scene {
 fn cuts_of(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
     scene
         .entities
-        .values()
-        .filter_map(|entity| {
-            Some((
-                entity.part::<Wears>()?.dress(),
-                entity.part::<Breaks>()?.cuts(),
-            ))
+        .iter()
+        .filter_map(|(id, entity)| {
+            let dress = entity.part::<Wears>()?.dress();
+            let breaks = entity.part::<Breaks>()?;
+
+            Some((dress, breaks.cuts(looked_through_as_written(scene, id))))
         })
         .collect()
 }

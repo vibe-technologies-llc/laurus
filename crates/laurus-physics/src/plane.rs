@@ -3,7 +3,8 @@ use bevy_ecs::{
     system::{Query, SystemParam},
     world::World,
 };
-use glam::{DVec2, DVec3, Mat3, Vec3};
+use glam::{DQuat, DVec2, DVec3, Mat3, Vec3};
+use laurus_core::Through;
 use laurus_scene::{Flat, Place, Standing, Whole};
 use rapier3d_f64::{
     parry::shape::TriMeshFlags,
@@ -15,7 +16,7 @@ use rapier3d_f64::{
 
 use crate::{
     apart::KeptApart,
-    form::vector,
+    form::{pose, vector},
     physics::{Physics, pose_of, turn_of, wide},
 };
 
@@ -24,6 +25,7 @@ const LEAST_REACH_OF_A_BODY: f64 = 1e-3;
 const METRES_THROUGH_THE_PICTURE_LEFT_BE: f64 = 1e-12;
 const METRES_A_SECOND_THROUGH_THE_PICTURE_LEFT_BE: f64 = 1e-12;
 const METRES_SHOWN_OF_WHAT_GOES_ON: f64 = 1e-3;
+const LEAST_SHARE_OF_A_SILHOUETTE_SEEN: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plane {
@@ -89,6 +91,22 @@ impl Plane {
             vector(within_the_plane(standing.at)),
             Rotation::from_rotation_z(leans_to_the_left(standing.turned)),
         )
+    }
+
+    pub fn looks_through(standing: &Standing) -> Option<Through> {
+        Through::along(standing.turned.transpose() * Vec3::Z)
+    }
+
+    pub fn leaning_out_of_it(standing: &Standing, through: Through) -> Pose {
+        let turned = turn_of(pose_of(standing));
+        let within = DQuat::from_rotation_z(-leans_to_the_left(standing.turned));
+
+        let leans = (within * turned).normalize();
+
+        let way = leans * through.way();
+        let straight = DQuat::from_rotation_arc(way, DVec3::Z * way.z.signum());
+
+        pose(DVec3::ZERO, (straight * leans).normalize())
     }
 
     pub fn place_after(parent: &Standing, place: &Place, pose: &Pose) -> Place {
@@ -287,6 +305,62 @@ pub fn extruded(sides: &[[DVec2; 2]], beyond: &[GoesOn], half_as_deep: f64) -> O
     }
 
     SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES).ok()
+}
+
+fn turns_left(a: DVec2, b: DVec2, c: DVec2) -> f64 {
+    (b - a).perp_dot(c - a)
+}
+
+fn is_no_corner(before: DVec2, corner: DVec2, after: DVec2, seen: f64) -> bool {
+    turns_left(before, corner, after) <= seen * before.distance(after)
+}
+
+fn half_around(points: impl Iterator<Item = DVec2>, seen: f64) -> Vec<DVec2> {
+    let mut around: Vec<DVec2> = Vec::new();
+
+    for point in points {
+        while let [.., before, corner] = around[..]
+            && is_no_corner(before, corner, point, seen)
+        {
+            around.pop();
+        }
+
+        around.push(point);
+    }
+
+    around.pop();
+    around
+}
+
+pub fn silhouette(mut points: Vec<DVec2>) -> Vec<DVec2> {
+    let (least, most) = points.iter().fold(
+        (DVec2::INFINITY, DVec2::NEG_INFINITY),
+        |(least, most), point| (least.min(*point), most.max(*point)),
+    );
+
+    let seen = (most - least).max_element() * LEAST_SHARE_OF_A_SILHOUETTE_SEEN;
+
+    points.sort_unstable_by(|one, other| {
+        one.x
+            .total_cmp(&other.x)
+            .then_with(|| one.y.total_cmp(&other.y))
+    });
+
+    let mut around = half_around(points.iter().copied(), seen);
+
+    around.extend(half_around(points.iter().rev().copied(), seen));
+    around
+}
+
+pub fn area_of(corners: &[DVec2]) -> f64 {
+    let Some(first) = corners.first() else {
+        return 0.0;
+    };
+
+    corners
+        .windows(2)
+        .map(|pair| turns_left(*first, pair[0], pair[1]) / 2.0)
+        .sum()
 }
 
 pub fn prism(corners: &[DVec2], half_as_deep: f64) -> Option<SharedShape> {

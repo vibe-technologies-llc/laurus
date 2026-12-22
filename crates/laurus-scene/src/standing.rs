@@ -320,10 +320,10 @@ pub fn remembers_where_it_was(mut moving: Query<'_, '_, (&Place, &mut Between)>)
     }
 }
 
-pub fn truly_standing(
-    entity: Entity,
-    place: impl Fn(Entity) -> Option<Place>,
-    above: impl Fn(Entity) -> Option<Entity>,
+pub fn truly_standing<Named: Copy>(
+    entity: Named,
+    place: impl Fn(Named) -> Option<Place>,
+    above: impl Fn(Named) -> Option<Named>,
 ) -> Standing {
     let places: Vec<Place> = successors(Some(entity), |entity| above(*entity))
         .filter_map(place)

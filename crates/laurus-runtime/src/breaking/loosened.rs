@@ -42,21 +42,22 @@ pub fn held_below(chips: &[Chip], metres: f32) -> BTreeSet<u32> {
         .collect()
 }
 
+pub fn is_reached(chips: &[Chip], number: u32, at: Vec3, reach: f32) -> bool {
+    chips
+        .get(number as usize)
+        .is_some_and(|chip| metres_to(chip, at) <= reach)
+}
+
 pub fn comes_loose(
     chips: &[Chip],
     (standing, held): (&BTreeSet<u32>, &BTreeSet<u32>),
     at: Vec3,
     reach: f32,
 ) -> BTreeSet<u32> {
-    let is_reached = |number: &u32| {
-        chips
-            .get(*number as usize)
-            .is_some_and(|chip| metres_to(chip, at) <= reach)
-    };
     let mut left: BTreeSet<u32> = standing
         .iter()
         .copied()
-        .filter(|number| held.contains(number) || !is_reached(number))
+        .filter(|number| held.contains(number) || !is_reached(chips, *number, at, reach))
         .collect();
 
     let mut borne: Vec<u32> = left.intersection(held).copied().collect();

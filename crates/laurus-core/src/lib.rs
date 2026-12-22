@@ -11,6 +11,7 @@ mod reading;
 pub mod river;
 pub mod sea;
 mod spans;
+mod through;
 
 pub use crate::{
     beside::{
@@ -32,4 +33,5 @@ pub use crate::{
         Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Running, Span, Spanning, are_spans_recorded,
         records_spans, span, takes_spans, waiting,
     },
+    through::Through,
 };

@@ -5,7 +5,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use glam::Vec3;
 use laurus_asset::{Cutting, Heights, Library, Made, Plain, imported};
+use laurus_core::Through;
 use laurus_runtime::{
     Capture, CookedAhead, Filming, Game, Gpu, OneCooked, Plant, Size, Stage, Why, captured,
     cooked_ahead, exported, library_swept, plant_into, stale_in_the_library,
@@ -354,6 +356,68 @@ fn a_sweep_keeps_what_a_project_opens_with_and_frees_the_rest() {
     assert_eq!(told, [""; 0]);
     assert_eq!([after.made, after.there_before], [0, 5]);
     assert_eq!(on_the_shelves(&folders.library).len(), with_both.len() - 3);
+}
+
+#[test]
+fn what_breaks_in_a_flat_scene_is_cut_ahead_as_it_is_seen_there_though_a_prefab_holds_it() {
+    const YARD: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+
+[entities.stack]
+place.bearing = 90.0
+from = "stack.toml"
+"#;
+    const STACK: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.crate]
+place.roll = 30.0
+model.file = "crate.glb"
+breaks = { pieces = 12, seed = 4 }
+"#;
+
+    let scratch = Scratch::with_a_scene();
+    let project = scratch.path("yard");
+
+    fs::create_dir_all(&project).expect("a folder");
+    fs::write(
+        project.join("project.toml"),
+        PROJECT.replace("meadow", "yard"),
+    )
+    .expect("a project");
+    fs::write(project.join("yard.toml"), YARD).expect("a scene");
+    fs::write(project.join("stack.toml"), STACK).expect("a prefab");
+    fs::write(project.join("crate.glb"), Plain::Crate.as_glb()).expect("a model");
+
+    let (ahead, _) = cooked(&project, &scratch);
+
+    let library = Library::in_folder(&scratch.folders().library);
+    let model = imported(&project.join("crate.glb"), &library)
+        .expect("a model")
+        .it;
+    let through_its_side = Vec3::new(
+        30.0_f32.to_radians().cos(),
+        30.0_f32.to_radians().sin(),
+        0.0,
+    );
+
+    let cut_through = |way: Vec3| {
+        library
+            .chips_of(
+                &model,
+                Cutting::into(12, 4).seen_through(Through::along(way)),
+            )
+            .expect("it is cut")
+            .made
+    };
+
+    assert_eq!(ahead.failed, 0);
+    assert_eq!(cut_through(through_its_side), Made::Before);
+    assert_eq!(cut_through(Vec3::Z), Made::JustNow);
 }
 
 #[test]

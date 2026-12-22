@@ -216,13 +216,13 @@ impl<'a> Made<'a> {
     }
 
     pub(crate) fn shapes(&self, scale: f64, is_in_a_plane: bool, is_filled: bool) -> Vec<Fitted> {
-        let whole = |shapes: Vec<(Pose, SharedShape)>| {
+        let whole = |shapes: Vec<(Pose, SharedShape)>, share: f64| {
             shapes
                 .into_iter()
                 .map(|(at, shape)| Fitted {
                     at,
                     shape,
-                    share: 1.0,
+                    share,
                     serves: Serves::Solid,
                 })
                 .collect()
@@ -246,13 +246,13 @@ impl<'a> Made<'a> {
                 .into_iter()
                 .collect(),
 
-            Self::AsItsModel(form) => whole(form.scaled(scale)),
+            Self::AsItsModel(form) => whole(form.scaled(scale), form.share),
 
             Self::AsItsGround {
                 form,
                 across,
                 rises,
-            } => whole(form.laid_out(across * scale, rises * scale)),
+            } => whole(form.laid_out(across * scale, rises * scale), form.share),
 
             Self::AsItsOutline { outline, solid } => {
                 outline.shapes(solid, scale, is_in_a_plane, is_filled)
@@ -537,7 +537,18 @@ impl Sorting<'_, '_, '_> {
         };
 
         let lets_through = solid.lets_through || is_a_fluid;
-        let shapes = made.shapes(f64::from(scale), self.physics.plane.is_some(), lets_through);
+        let mut shapes = made.shapes(f64::from(scale), self.physics.plane.is_some(), lets_through);
+        let leans = looks
+            .shard
+            .filter(|_| self.physics.plane.is_some())
+            .and_then(|shard| shard.cuts().through)
+            .map(|through| Plane::leaning_out_of_it(&self.whereabouts.standing(entity), through));
+
+        if let Some(leans) = leans {
+            for fitted in &mut shapes {
+                fitted.at = leans * fitted.at;
+            }
+        }
 
         if shapes.is_empty() {
             tracing::warn!(%entity, "nothing to be solid as was found in what it looks like");

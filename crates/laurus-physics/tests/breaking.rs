@@ -1,9 +1,10 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
+use laurus_core::Through;
 use laurus_physics::{
-    Body, Cast, Cuts, Form, Forms, Moving, Piece, Pressed, Shard, Solid, bulk_of, jolted,
+    Body, Cast, Cuts, Form, Forms, Moving, Piece, Pressed, Shard, Solid, Spring, bulk_of, jolted,
 };
-use laurus_scene::{Dress, Model};
+use laurus_scene::{Dress, Flat, Model, Place, Whole};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -117,7 +118,11 @@ fn what_falls_feels_the_ground_as_hard_as_it_lands() {
 
 #[test]
 fn a_shard_is_solid_as_its_own_piece_of_the_model() {
-    const CUTS: Cuts = Cuts { pieces: 2, seed: 5 };
+    const CUTS: Cuts = Cuts {
+        pieces: 2,
+        seed: 5,
+        through: None,
+    };
 
     let mut yard = Yard::with_ground();
     let wearing = Model {
@@ -181,4 +186,97 @@ fn a_shard_is_solid_as_its_own_piece_of_the_model() {
     assert!((yard.at(small).y - 0.25).abs() < 0.02);
     assert!((yard.at(large).y - 0.5).abs() < 0.02);
     assert!(bulk_of(&yard.world, large).is_some());
+}
+
+#[test]
+fn a_piece_cut_through_the_picture_stands_in_it_and_weighs_what_it_is_however_it_was_turned() {
+    const HALF: Vec3 = Vec3::new(0.5, 0.25, 0.005);
+    const KILOGRAMS_OF_A_CUBIC_METRE: f64 = 700.0;
+    const STIFFNESS: f32 = 1000.0;
+
+    for (bearing, pitch, roll) in [(0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (37.0, 24.0, -50.0)] {
+        let mut yard = Yard::with_ground();
+
+        let turned = Place {
+            bearing,
+            pitch,
+            roll,
+            ..Place::default()
+        };
+        let back = turned.turned().transpose();
+        let through = Through::along(back * Vec3::Z).expect("a way");
+        let cuts = Cuts {
+            pieces: 2,
+            seed: 5,
+            through: Some(through),
+        };
+        let points: Vec<[f32; 3]> = (0..8)
+            .map(|corner| {
+                let side = [0, 1, 2].map(|axis| (corner >> axis & 1) as f32 * 2.0 - 1.0);
+
+                (back * (Vec3::from(side) * HALF)).to_array()
+            })
+            .collect();
+
+        let cubic_metres = f64::from(HALF.element_product()) * 8.0;
+        let form = Form::as_seen_through(&points, through, cubic_metres).expect("a form");
+        let dress = Dress {
+            file: "plank.glb".to_owned(),
+            ..Dress::default()
+        };
+
+        yard.put((Whole, Flat::default()));
+        yard.world
+            .resource_mut::<Forms>()
+            .keep_chips(dress, cuts, vec![form]);
+
+        let piece = |at: [f64; 3]| {
+            (
+                Place { at, ..turned },
+                Model {
+                    file: "plank.glb".to_owned(),
+                    ..Model::default()
+                },
+                Solid {
+                    shape: "hull".to_owned(),
+                    density: KILOGRAMS_OF_A_CUBIC_METRE as f32,
+                    ..Solid::default()
+                },
+                Shard {
+                    pieces: cuts.pieces,
+                    seed: cuts.seed,
+                    through: Some(through.written()),
+                    ..Shard::default()
+                },
+                Body::default(),
+            )
+        };
+
+        let stands = yard.put(piece([0.0, 1.0, 3.0]));
+        let spring = yard.put((
+            at([5.0, 4.0, 0.0]),
+            Spring {
+                stiffness: STIFFNESS,
+                damping: 100.0,
+                ..Spring::default()
+            },
+        ));
+        let hangs = yard.put_in(spring, piece([0.0, -1.0, 0.0]));
+
+        yard.steps(A_SECOND * 10);
+
+        let sags = -1.0 - yard.at(hangs).y;
+        let weighs = cubic_metres * KILOGRAMS_OF_A_CUBIC_METRE * 9.81;
+
+        assert!((yard.at(stands).y - f64::from(HALF.y)).abs() < 5e-3);
+        assert_eq!(yard.at(stands).z, 3.0);
+        assert_eq!(
+            yard.world.get::<Moving>(stands).copied(),
+            Some(Moving::default())
+        );
+        assert!(
+            (sags - weighs / f64::from(STIFFNESS)).abs() < 2e-3,
+            "{sags}"
+        );
+    }
 }

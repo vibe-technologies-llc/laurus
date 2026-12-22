@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Cutting, Library, Made, Model, ReadAs, Swept, files, imported, links_of};
+use laurus_asset::{Library, Made, Model, ReadAs, Swept, files, imported, links_of};
 use laurus_core::span;
 use laurus_physics::Cuts;
 use laurus_scene::Dress;
@@ -16,7 +16,7 @@ use parking_lot::{Condvar, Mutex};
 use crate::{
     error::{Error, Result},
     gathered::Gathered,
-    models::wears,
+    models::{broken::cutting_as, wears},
     project::Opened,
     stage::Folders,
 };
@@ -139,7 +139,7 @@ impl ToCook {
                     );
                 }
 
-                match library.chips_of(&dressed, Cutting::into(cuts.pieces, cuts.seed)) {
+                match library.chips_of(&dressed, cutting_as(*cuts)) {
                     Ok(cut) => Some(Ok(Shelved {
                         path: library.path_of_model(&cut.name),
                         made: cut.made,

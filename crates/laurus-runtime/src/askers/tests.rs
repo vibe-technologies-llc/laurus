@@ -5,8 +5,9 @@ use bevy_ecs::{
     query::{Or, With, Without},
     world::{EntityWorldMut, World as Entities},
 };
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_asset::Plain;
+use laurus_core::Through;
 use laurus_physics::{Breaks, Cloth, Shard, Solid};
 use laurus_render::{Gpu, Validation};
 use laurus_scene::{Id, Model, Place, Standing, Strewn};
@@ -14,7 +15,7 @@ use laurus_scene::{Id, Model, Place, Standing, Strewn};
 use super::{Ask, Askers};
 use crate::{
     game::Game,
-    models::{Dressing, Guise, Shade},
+    models::{Dressing, Guise, Shade, broken::LookedThrough},
     motion::Motion,
     regions::Afar,
     stage::{Folders, Stage},
@@ -225,7 +226,7 @@ fn changes_one(entities: &mut Entities, dice: &mut Dice) {
         .query_filtered::<Entity, HasAPartThatAsks>()
         .iter(entities)
         .collect();
-    let what = dice.under(if all.len() < 5 { 4 } else { 23 });
+    let what = dice.under(if all.len() < 5 { 4 } else { 25 });
 
     match what {
         0 => {
@@ -338,6 +339,16 @@ fn changes_what_is_there(one: &mut EntityWorldMut<'_>, what: usize, dice: &mut D
             if let Some(mut model) = one.get_mut::<Model>() {
                 dice.one_of(&["", "red"]).clone_into(&mut model.variant);
             }
+        }
+
+        22 => {
+            let through = dice.one_of(&[Vec3::X, Vec3::Z]);
+
+            one.insert(LookedThrough(Through::along(through).expect("a way")));
+        }
+
+        23 => {
+            one.remove::<LookedThrough>();
         }
 
         _ => {

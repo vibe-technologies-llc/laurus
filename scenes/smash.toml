@@ -1,0 +1,56 @@
+laurus = "scene"
+version = 1
+
+[flat]
+high = 6.0
+
+[sky]
+sun_height = 38.0
+sun_bearing = 200.0
+
+[entities.ground]
+place.at = [0.0, -0.5, 0.0]
+shape = { wide = 30.0, high = 1.0, colour = [0.3, 0.27, 0.22] }
+solid = { size = [30.0, 1.0, 1.0], sounds_like = "earth" }
+
+[entities.behind]
+place.at = [0.0, 3.0, -1.5]
+shape = { wide = 30.0, high = 8.0, colour = [0.32, 0.36, 0.42] }
+
+[entities.dropped]
+place = { at = [-3.0, 4.6, 0.0], roll = 20.0 }
+model.file = "models/crate.glb"
+solid.density = 180.0
+body = {}
+breaks = {
+    struck_over = 250.0,
+    pieces = 28,
+    seed = 8,
+    inside = [0.55, 0.36, 0.2],
+    goes_after = 0.0
+}
+
+[entities.wall]
+place = { at = [1.6, 1.2, 0.0], bearing = 90.0 }
+model.file = "models/wall.glb"
+solid.size = [0.24, 2.4, 4.0]
+breaks = {
+    struck_over = 150.0,
+    pieces = 40,
+    seed = 3,
+    inside = [0.36, 0.13, 0.08],
+    reaches = 0.4,
+    holds_below = 0.4,
+    goes_after = 0.0
+}
+
+[entities.box]
+place = { at = [1.6, 2.6, 0.0], scale = 0.4 }
+model.file = "models/crate.glb"
+solid = {}
+body.kilograms = 6.0
+
+[entities.view]
+place.at = [0.0, 2.4, 0.0]
+view = {}
+script.file = "scripts/smash.rhai"

@@ -5,8 +5,8 @@ use std::{
 };
 
 use bevy_ecs::{component::Component, resource::Resource};
-use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
-use laurus_core::span;
+use glam::{DMat3, DQuat, DVec2, DVec3, Mat3, Vec3};
+use laurus_core::{Through, span};
 use laurus_scene::Dress;
 use rapier3d_f64::{
     parry::utils::Array2,
@@ -14,7 +14,11 @@ use rapier3d_f64::{
 };
 use rayon::prelude::*;
 
-use crate::{barriers::Barrier, breaking::Shard};
+use crate::{
+    barriers::Barrier,
+    breaking::Shard,
+    plane::{area_of, prism, silhouette},
+};
 
 const LEAST_FELT: f64 = 0.02;
 const LEAST_SHARE_FELT: f64 = 0.02;
@@ -33,9 +37,10 @@ pub struct Piece {
     pub placed: Vec<(Mat3, Vec3)>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Form {
     pub(crate) parts: Vec<(Pose, SharedShape)>,
+    pub(crate) share: f64,
 }
 
 #[derive(Clone, Default, Component)]
@@ -46,6 +51,7 @@ pub struct LaidForm(pub Option<Form>);
 pub struct Cuts {
     pub pieces: u32,
     pub seed: u32,
+    pub through: Option<Through>,
 }
 
 #[derive(Default, Resource)]
@@ -187,9 +193,20 @@ impl Piece {
     }
 }
 
+impl Default for Form {
+    fn default() -> Self {
+        Self::of(Vec::new())
+    }
+}
+
 impl Form {
+    const fn of(parts: Vec<(Pose, SharedShape)>) -> Self {
+        Self { parts, share: 1.0 }
+    }
+
     pub fn cast(cast: Cast, pieces: &[Piece]) -> Self {
         Self {
+            share: 1.0,
             parts: pieces
                 .par_iter()
                 .map_init(
@@ -209,8 +226,43 @@ impl Form {
         let heights = Array2::from_fn(deep, wide, |z, x| height(x, z));
         let size = Vector::new(1.0, 1.0, (deep - 1) as f64 / (wide - 1) as f64);
 
+        Some(Self::of(vec![(
+            Pose::IDENTITY,
+            SharedShape::heightfield(heights, size),
+        )]))
+    }
+
+    pub fn as_seen_through(
+        points: &[[f32; 3]],
+        through: Through,
+        cubic_metres: f64,
+    ) -> Option<Self> {
+        let way = through.way();
+        let right = way.any_orthonormal_vector();
+
+        let up = way.cross(right);
+
+        let seen: Vec<DVec2> = points
+            .iter()
+            .map(|point| {
+                let point = Vec3::from(*point).as_dvec3();
+
+                DVec2::new(point.dot(right), point.dot(up))
+            })
+            .collect();
+        let outline = silhouette(seen);
+        let half_as_deep = outline
+            .iter()
+            .map(|corner| corner.abs().max_element())
+            .fold(0.0, f64::max);
+
+        let shape = prism(&outline, half_as_deep)?;
+        let turned = DQuat::from_mat3(&DMat3::from_cols(right, up, way)).normalize();
+        let filled = area_of(&outline) * half_as_deep * 2.0;
+
         Some(Self {
-            parts: vec![(Pose::IDENTITY, SharedShape::heightfield(heights, size))],
+            parts: vec![(pose(DVec3::ZERO, turned), shape)],
+            share: (cubic_metres / filled).clamp(0.0, 1.0),
         })
     }
 

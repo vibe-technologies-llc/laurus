@@ -212,6 +212,8 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
   its own is packed into the collider (`thinned_to`, `volume_of`,
   `a_thing_as_thin_as_paper_stands_and_weighs_as_it_is_written`).
+- **A piece of what broke is solid as its silhouette**, drawn out in the same way, since a thing in a flat scene is cut from front to back (*In a flat scene* in
+  `breaking.md`).
 - **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it as its `feels` says (*How tiles
   feel* in `2d.md`), and what is felt is the edge of all that is filled, slopes with it, as straight sides from corner to corner,
   drawn out in depth. A box a tile, or a row

@@ -5,7 +5,7 @@ mod solid;
 use std::{collections::BTreeMap, iter, result};
 
 use glam::{DVec3, Vec3};
-use laurus_core::{Beside, Besides, Sets, packed_spot, packed_tint, span};
+use laurus_core::{Beside, Besides, Sets, Through, packed_spot, packed_tint, span};
 use rayon::prelude::*;
 
 use self::{
@@ -46,6 +46,7 @@ pub enum Uncut {
 pub struct Cutting {
     pieces: u32,
     seed: u32,
+    through: Option<Through>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -72,7 +73,13 @@ impl Cutting {
         Self {
             pieces: pieces.clamp(FEWEST_CHIPS, MOST_CHIPS as u32),
             seed,
+            through: None,
         }
+    }
+
+    #[must_use]
+    pub const fn seen_through(self, through: Option<Through>) -> Self {
+        Self { through, ..self }
     }
 
     pub const fn pieces(self) -> u32 {
@@ -81,6 +88,10 @@ impl Cutting {
 
     pub const fn seed(self) -> u32 {
         self.seed
+    }
+
+    pub const fn through(self) -> Option<Through> {
+        self.through
     }
 }
 

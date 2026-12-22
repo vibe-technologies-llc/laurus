@@ -1,6 +1,6 @@
 use glam::DVec3;
 use laurus_physics::{Blow, Body, Breaks, Shard, Solid};
-use laurus_scene::{Id, Model, Scene, Written};
+use laurus_scene::{Flat, Id, Model, Part, Scene, Written};
 
 use super::{
     middle::Weather,
@@ -14,11 +14,13 @@ use crate::{
     game::Game,
 };
 
-fn wall() -> (Id, Written) {
+const BESIDE_WHO_WALKS_THERE: f64 = -20.0;
+
+fn wall(x: f64) -> (Id, Written) {
     (
         id("wall"),
         Written::default()
-            .with(&at([0.0, 1.2, -5.0]))
+            .with(&at([x, 1.2, -5.0]))
             .with(&Model {
                 file: "models/wall.glb".to_owned(),
                 ..Model::default()
@@ -35,16 +37,28 @@ fn wall() -> (Id, Written) {
     )
 }
 
-fn game() -> Game {
-    let entities = [floor(), wall()]
+fn stands_at(is_flat: bool) -> f64 {
+    if is_flat { BESIDE_WHO_WALKS_THERE } else { 0.0 }
+}
+
+fn game(is_flat: bool) -> Game {
+    let entities = [floor(), wall(stands_at(is_flat))]
         .into_iter()
         .chain(someone(1, [0.0; 3]))
         .chain(someone(2, [3.0, 0.0, 0.0]));
 
-    begun(&Scene {
+    let mut scene = Scene {
         entities: entities.collect(),
         ..Scene::default()
-    })
+    };
+
+    if is_flat {
+        scene
+            .whole
+            .insert(Flat::NAME.to_owned(), Flat::default().written());
+    }
+
+    begun(&scene)
 }
 
 fn is_broken(game: &Game) -> bool {
@@ -55,13 +69,22 @@ fn is_broken(game: &Game) -> bool {
 
 #[test]
 fn a_wall_struck_on_the_host_breaks_for_who_joined_into_the_pieces_the_host_has() {
-    let mut played = Played::by(game(), game(), Weather::FOUL);
+    breaks_alike_on_both(false, DVec3::Z * -500.0);
+}
+
+#[test]
+fn a_wall_of_a_flat_scene_breaks_for_who_joined_into_the_pieces_the_host_has() {
+    breaks_alike_on_both(true, DVec3::X * 500.0);
+}
+
+fn breaks_alike_on_both(is_flat: bool, impulse: DVec3) {
+    let mut played = Played::by(game(is_flat), game(is_flat), Weather::FOUL);
 
     played.is_seated();
 
     let blow = Blow {
-        at: DVec3::new(0.0, 1.8, -4.88),
-        impulse: DVec3::Z * -500.0,
+        at: DVec3::new(stands_at(is_flat), 1.8, -4.88),
+        impulse,
     };
     let [here, there] =
         [&played.guest, &played.host].map(|game| entity(game, "wall").expect("a wall"));
@@ -97,6 +120,11 @@ fn a_wall_struck_on_the_host_breaks_for_who_joined_into_the_pieces_the_host_has(
         .collect();
 
     assert_eq!(here, there);
+    assert!(
+        there
+            .iter()
+            .all(|(_, shard)| shard.through.is_some() == is_flat)
+    );
     assert!(there.len() > 10 && loose.len() > 2, "{}", loose.len());
 
     for id in &loose {

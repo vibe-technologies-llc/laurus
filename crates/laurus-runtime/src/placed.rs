@@ -16,7 +16,7 @@ use laurus_scene::{
 
 use crate::{
     cloths::Draped,
-    models::{Dressing, Guise, Models},
+    models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
     regions::Afar,
     rivers::Rivers,
@@ -43,7 +43,10 @@ type MayStandOtherwise = (
     Option<Ref<'static, Posture>>,
     Option<Ref<'static, Static>>,
     Option<Ref<'static, Cloth>>,
-    Option<Ref<'static, Breaks>>,
+    (
+        Option<Ref<'static, Breaks>>,
+        Option<Ref<'static, LookedThrough>>,
+    ),
     Option<Ref<'static, Shard>>,
     Option<Ref<'static, Draped>>,
 );
@@ -226,10 +229,19 @@ impl Placed {
             .expect("queries that only read a world");
         let all_that_show = showing.iter().len();
 
-        for (entities, dressed, standing, postures, statics, cloths, breaking, shards, draped) in
-            may_stand_otherwise
-                .contiguous_iter()
-                .expect("parts stand in tables")
+        for (
+            entities,
+            dressed,
+            standing,
+            postures,
+            statics,
+            cloths,
+            (breaking, looked_through),
+            shards,
+            draped,
+        ) in may_stand_otherwise
+            .contiguous_iter()
+            .expect("parts stand in tables")
         {
             let (dressed, are_dressed) = Rows::changed_among(dressed);
             let (standing, have_moved) = Rows::changed_among(standing);
@@ -237,6 +249,8 @@ impl Placed {
             let (statics, are_stilled) = statics.map(Rows::changed_among).unzip();
             let (cloths, are_woven) = cloths.map(Rows::changed_among).unzip();
             let (breaking, are_to_break) = breaking.map(Rows::changed_among).unzip();
+            let (looked_through, are_looked_through) =
+                looked_through.map(Rows::changed_among).unzip();
             let (shards, are_shards) = shards.map(Rows::changed_among).unzip();
             let (draped, are_draped) = draped.map(Rows::changed_among).unzip();
 
@@ -247,6 +261,7 @@ impl Placed {
                 are_stilled.flatten(),
                 are_woven.flatten(),
                 are_to_break.flatten(),
+                are_looked_through.flatten(),
                 are_shards.flatten(),
                 are_draped.flatten(),
             ];
@@ -264,7 +279,10 @@ impl Placed {
                 let hangs = (
                     (
                         cloths.map(|cloths| &cloths[row]),
-                        breaking.map(|breaking| &breaking[row]),
+                        (
+                            breaking.map(|breaking| &breaking[row]),
+                            looked_through.map(|through| &through[row]),
+                        ),
                         shards.map(|shards| &shards[row]),
                     ),
                     draped.map(|draped| &draped[row]),

@@ -20,21 +20,23 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_asset::{Chip, MOST_CHIPS};
 use laurus_physics::{
-    Blow, Body, Borne, Breaks, Moving, Pressed, Shard, Solid, jolted, strikers_of,
+    Blow, Body, Borne, Breaks, Cuts, Moving, Plane, Pressed, Shard, Solid, jolted, strikers_of,
+    weighs,
 };
 use laurus_scene::{Clock, Id, Known, Model, Place, Standing, Static};
 
 pub use self::waiting::{AboutToBreak, STRIKERS, WHO};
 use self::{
     loosened::{
-        Piece, Thrown, comes_loose, held_below, joules_of, kept_within, kilograms_near, thrown,
+        Piece, Thrown, comes_loose, held_below, is_reached, joules_of, kept_within, kilograms_near,
+        thrown,
     },
     through::Through,
     waiting::Felt,
 };
 use crate::{
     game::STEP,
-    models::broken::{Cut, Cuttings},
+    models::broken::{Cut, Cuttings, looked_through},
     motion::stands_now,
     ragdolls::is_told_from_elsewhere,
     verbs::tells_it_and_all_above,
@@ -79,6 +81,9 @@ struct Whole {
     breaks: Breaks,
     stands: Standing,
     chips: Arc<Vec<Chip>>,
+    middle: DVec3,
+    cuts: Cuts,
+    plane: Option<Plane>,
 }
 
 struct Loosened {
@@ -163,6 +168,21 @@ pub fn about_to_break(world: &mut World) -> Vec<(Entity, AboutToBreak)> {
         .collect()
 }
 
+fn middle_of(chips: &[Chip], stands: &Standing) -> DVec3 {
+    let (weighed, whole) = chips
+        .iter()
+        .fold((DVec3::ZERO, 0.0), |(weighed, whole), chip| {
+            let cubic_metres = f64::from(chip.cubic_metres);
+
+            (
+                weighed + stands.point(chip.middle.into()) * cubic_metres,
+                whole + cubic_metres,
+            )
+        });
+
+    weighed / whole
+}
+
 fn standing_shards(world: &World, whole: Entity) -> BTreeMap<u32, Entity> {
     world
         .get::<Children>(whole)
@@ -194,7 +214,24 @@ impl Whole {
             })
             .at;
 
-        let held = if holds && self.breaks.holds_below > 0.0 {
+        let at = DVec3::from(at).as_vec3();
+        let reach = (metres_reached / scale) as f32;
+
+        let holds = holds && self.breaks.holds_below > 0.0;
+        let lies_on_the_ground = self.plane.is_some_and(Plane::is_seen_from_above);
+
+        if holds && lies_on_the_ground {
+            return Loosened {
+                pieces: standing
+                    .iter()
+                    .copied()
+                    .filter(|number| is_reached(&self.chips, *number, at, reach))
+                    .collect(),
+                metres_reached,
+            };
+        }
+
+        let held = if holds {
             held_below(
                 &self.chips,
                 (f64::from(self.breaks.holds_below) / scale) as f32,
@@ -204,12 +241,7 @@ impl Whole {
         };
 
         Loosened {
-            pieces: comes_loose(
-                &self.chips,
-                (standing, &held),
-                DVec3::from(at).as_vec3(),
-                (metres_reached / scale) as f32,
-            ),
+            pieces: comes_loose(&self.chips, (standing, &held), at, reach),
             metres_reached,
         }
     }
@@ -219,7 +251,7 @@ impl Whole {
         let cubic_metres = f64::from(chip.cubic_metres) * f64::from(self.stands.scale()).powi(3);
 
         Some(Piece {
-            at: self.stands.point(chip.middle.into()),
+            at: self.as_deep_as_it_is_felt(self.stands.point(chip.middle.into())),
             kilograms: cubic_metres * density,
             round: (cubic_metres * 0.75 / PI).cbrt(),
         })
@@ -235,20 +267,28 @@ impl Whole {
         of_the_chips * f64::from(self.stands.scale()).powi(3)
     }
 
-    fn middle(&self) -> DVec3 {
-        let (weighed, whole) =
-            self.chips
-                .iter()
-                .fold((DVec3::ZERO, 0.0), |(weighed, whole), chip| {
-                    let cubic_metres = f64::from(chip.cubic_metres);
+    fn as_deep_as_it_is_felt(&self, at: DVec3) -> DVec3 {
+        if self.plane.is_some() {
+            at.with_z(self.middle.z)
+        } else {
+            at
+        }
+    }
 
-                    (
-                        weighed + self.stands.point(chip.middle.into()) * cubic_metres,
-                        whole + cubic_metres,
-                    )
-                });
+    fn as_it_is_felt(&self, felt: Felt) -> Felt {
+        let impulse = if self.plane.is_some() {
+            felt.blow.impulse.with_z(0.0)
+        } else {
+            felt.blow.impulse
+        };
 
-        weighed / whole
+        Felt {
+            blow: Blow {
+                at: self.as_deep_as_it_is_felt(felt.blow.at),
+                impulse,
+            },
+            ..felt
+        }
     }
 }
 
@@ -466,12 +506,14 @@ fn breaks_apart(
         is_climbed: false,
         ..solid.unwrap_or_default()
     };
-    let density = body
-        .as_ref()
-        .and_then(|body| body.kilograms)
-        .map_or(f64::from(solid.density), |kilograms| {
-            f64::from(kilograms) / whole.cubic_metres()
-        });
+    let said_to_weigh = body.as_ref().and_then(|body| body.kilograms).map(f64::from);
+    let kilograms = match whole.plane {
+        Some(_) => said_to_weigh.or_else(|| weighs(world, whole.entity)),
+        None => said_to_weigh,
+    };
+    let density = kilograms.map_or(f64::from(solid.density), |kilograms| {
+        kilograms / whole.cubic_metres()
+    });
     let moving = world
         .get::<Moving>(whole.entity)
         .copied()
@@ -484,7 +526,7 @@ fn breaks_apart(
 
     let drifts = Drifts {
         is_loose,
-        about: whole.middle(),
+        about: whole.middle,
         velocity: moving.velocity.as_dvec3() - of_the_blow,
         spin: moving.spin.as_dvec3(),
     };
@@ -526,8 +568,9 @@ fn breaks_apart(
                 },
                 Shard {
                     number,
-                    pieces: whole.breaks.pieces,
-                    seed: whole.breaks.seed,
+                    pieces: whole.cuts.pieces,
+                    seed: whole.cuts.seed,
+                    through: whole.cuts.through.map(|through| through.written()),
                     inside: whole.breaks.inside,
                     ..Shard::default()
                 },
@@ -634,35 +677,49 @@ impl Due {
 
     fn cut(&self, world: &World) -> Option<Cut> {
         let model = world.get::<Model>(self.struck_at)?;
-        let breaks = world.get::<Breaks>(self.whole)?;
 
         world
             .resource::<Cuttings>()
-            .of(model.dress(), breaks.cuts())
+            .of(model.dress(), self.cuts(world)?)
             .cloned()
     }
 
+    fn cuts(&self, world: &World) -> Option<Cuts> {
+        if let Some(shard) = world.get::<Shard>(self.struck_at) {
+            return Some(shard.cuts());
+        }
+
+        let breaks = world.get::<Breaks>(self.whole)?;
+
+        Some(breaks.cuts(looked_through(world, self.whole)))
+    }
+
     fn breaks(self, world: &mut World, chips: Arc<Vec<Chip>>, given_back: &mut GivenBack) {
-        let (Some(breaks), Some(model)) = (
+        let (Some(breaks), Some(model), Some(cuts)) = (
             world.get::<Breaks>(self.whole).cloned(),
             world.get::<Model>(self.struck_at).cloned(),
+            self.cuts(world),
         ) else {
             return;
         };
 
+        let stands = stands_now(world, self.whole);
         let whole = Whole {
             entity: self.whole,
             breaks,
-            stands: stands_now(world, self.whole),
+            stands,
+            middle: middle_of(&chips, &stands),
             chips,
+            cuts,
+            plane: Plane::of_the_world(world),
         };
-        let felt = self.felt.unwrap_or_else(|| Felt {
+        let felt = whole.as_it_is_felt(self.felt.unwrap_or_else(|| Felt {
             joules: 0.0,
             ..Felt::of_nobody(Blow {
-                at: whole.middle(),
+                at: whole.middle,
                 impulse: DVec3::ZERO,
             })
-        });
+        }));
 
         if self.struck_at == self.whole {
             breaks_apart(world, &whole, &model, &felt, given_back);

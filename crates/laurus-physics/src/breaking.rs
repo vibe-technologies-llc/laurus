@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{component::Component, entity::Entity, hierarchy::ChildOf, world::World};
 use glam::DVec3;
+use laurus_core::Through;
 use laurus_scene::Kind;
 use rapier3d_f64::prelude::ColliderHandle;
 
@@ -9,7 +10,7 @@ use crate::{
     form::Cuts,
     limbs::{Blow, Pressed, pressed_by, pressing_on},
     parts::Body,
-    physics::{Physics, owner, wide},
+    physics::{Embodied, Physics, owner, wide},
 };
 
 const BLOW: Kind = Kind::number(0.0, 1e9, "N·s");
@@ -45,23 +46,26 @@ laurus_scene::part! {
         loose_since: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game it came loose in, or nothing while it stands.";
         goes_at: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game it goes in, or nothing while it stays.";
         slips_until: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game until which it goes past the other pieces, or nothing while it meets them.";
+        through: Option<[f32; 3]> = None, Kind::Place, "In a flat scene, the way through the picture in the model's own axes, along which it was cut from front to back, or nothing where it was cut in depth too.";
     }
 }
 
 impl Breaks {
-    pub const fn cuts(&self) -> Cuts {
+    pub const fn cuts(&self, through: Option<Through>) -> Cuts {
         Cuts {
             pieces: self.pieces,
             seed: self.seed,
+            through,
         }
     }
 }
 
 impl Shard {
-    pub const fn cuts(&self) -> Cuts {
+    pub fn cuts(&self) -> Cuts {
         Cuts {
             pieces: self.pieces,
             seed: self.seed,
+            through: self.through.and_then(Through::written_as),
         }
     }
 }
@@ -87,6 +91,17 @@ impl Striker {
     pub fn came_at(&self) -> DVec3 {
         self.velocity + self.impulse / self.kilograms
     }
+}
+
+pub fn weighs(world: &World, entity: Entity) -> Option<f64> {
+    let embodied = world.get::<Embodied>(entity)?;
+    let body = world
+        .get_resource::<Physics>()?
+        .world
+        .bodies
+        .get(embodied.body)?;
+
+    Some(body.mass()).filter(|kilograms| *kilograms > 0.0 && body.is_dynamic())
 }
 
 fn whole_of(world: &World, entity: Entity) -> Option<Entity> {

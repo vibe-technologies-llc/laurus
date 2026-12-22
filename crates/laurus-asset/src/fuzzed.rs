@@ -12,7 +12,7 @@ use imgio::{
     basis::BasisCodec,
     ktx2::{Supercompression, WriteOptions},
 };
-use laurus_core::{BYTES_OF_A_CORNER, Coding, Seen};
+use laurus_core::{BYTES_OF_A_CORNER, Coding, Seen, Through};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
@@ -257,7 +257,10 @@ fn model_holds(model: &Model) {
 }
 
 fn pieces_hold(model: &Model) {
-    if let Ok(cut) = chipped(model, Cutting::into(5, 3)) {
+    for through in [None, Through::written_as([0.3, -0.2, 0.9])] {
+        let Ok(cut) = chipped(model, Cutting::into(5, 3).seen_through(through)) else {
+            continue;
+        };
         let both = model.clone().beside_its_chips(cut);
 
         assert_eq!(
