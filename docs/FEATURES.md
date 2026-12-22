@@ -77,7 +77,10 @@ and holds what comes next.
 - [M] **Particles, further** (`particles.md`). Left: splashes; sparks and drops that meet what the depth picture shows;
   smoke that shades the ground and itself; particles seen in mirrors, through glass and in water; flames that light what
   is around them without a lamp hung in them.
-- [M] **Decals**: pictures laid over surfaces and written into the G-buffer, for wear, dirt and marks a game leaves.
+- [M] **Decals, further** (`decals.md`). Left: marks told to who joined, by their part, their place and what they hang from, which
+  the host alone sees until the game is saved; marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
+  crack, which stays on one piece as the thing breaks; and a dropped picture whose box has the proportions of the picture, and not a
+  square's.
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), grain along the tangent, thin films, hair and cloth, measured against a reference, each a Slang implementation of
   one interface; glTF's extensions say most of them (`asset.md`).
@@ -122,8 +125,8 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [L] **Streaming acceleration structures.** Builds and compactions on a second queue under a
   per-frame budget, a top-level structure over what is near enough to matter, coarse stand-ins
   beyond it.
-- [M] **Textures as they are wanted, further** (`streaming.md`). Left: the pictures of sprites, particles and portraits, which are
-  whole; large textures packed closer in memory, where two of 4096 texels a side leave a third of a block of 64 MB over; and a
+- [M] **Textures as they are wanted, further** (`streaming.md`). Left: the pictures of sprites, decals, particles and portraits, which
+  are whole; large textures packed closer in memory, where two of 4096 texels a side leave a third of a block of 64 MB over; and a
   ray that asks by the coordinates each texture is laid by, where it asks by the first set.
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
@@ -217,7 +220,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
-- [M] **Minds, further** (`minds.md`): a mind drawn and edited as a graph in the editor, as motion's are.
 - [S] **Walkers who have arrived step aside** (`navigation.md`): one who stands where it was sent is still in the way of the
   others, even at the foot of a ladder.
 - [S] **Navigation seen by an agent** (`mcp.md`): the server's `aspect` does not offer what `--shows navigation` draws.
@@ -249,10 +251,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the queue offers it would hand such a film to rav1d.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
-- [S] **Cutscenes, heard and seen in the editor** (`cutscenes.md`): sounds and videos while the timeline is scrubbed and played
-  there, which is silent and shows no video now; and a key whose moment is typed, where it is only dragged.
-- [S] **Keys set from the viewport** (`cutscenes.md`): moving what a lane drives while the timeline stands at a moment writes the
-  scene, and should set a key there.
+- [S] **The timeline, further** (`cutscenes.md`, `editor.md`): a cue drawn as long as its sound or video lasts, with its
+  waveform, where one without `lasts` is drawn to the end; the subtitles of what is cued shown at a moment, as the cutscene's own
+  lines are; and a place typed in the inspector while the timeline stands at a moment set as a key.
 - [S] **Who has asked to skip, shown** (`cutscenes.md`): while a skip waits for the others nothing is shown by itself; a game asks
   `asked_to_skip` and shows it as it likes.
 
@@ -282,14 +283,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Files locked while one works on them** (`git.md`), by Git LFS's locks, since models and pictures cannot be merged.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
-- [S] **Things a game made without an id, kept** in the scene as those with one are.
 - [M] **More than one view** of the scene at once, each an eye of its own.
-- [S] **Panels with a `rank` follow the tree** (`interface.md`, `editor.md`): a `rank` comes before the scene's order, so
-  dragging such panels in the tree does not move them on the screen. Moving one could write the ranks again or offer to drop them.
+- [S] **A panel dropped onto another keeps its `rank`** (`editor.md`): only one put before, after or last takes the rank of what is there.
+- [S] **A state of a motion without a name, renamed** (`motion.md`): ways from any state have an empty `from` too, so they may be taken
+  for its own. Seen in the code and not tried.
 - [S] **An agent adds and places at a spot** (`mcp.md`): `add` and `place` say only what a thing is put under, so standing beside a
   sibling takes a `hang` after them.
-- [S · 0.1.0] **A second line begun by a key** (`editor.md`): a text field of the inspector shows lines once it holds a break, and
-  the first break has to be pasted in.
 - [S] **The redesigned editor used by hand** (`editor.md`): its workspaces, palette, foldable groups and motion have been seen in
   pictures and driven by tests, and no one has worked in it.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
