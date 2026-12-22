@@ -29,6 +29,7 @@ mod particles;
 mod peeks;
 mod placings;
 mod plots;
+mod projector;
 mod rays;
 mod reconstructor;
 mod renderer;
@@ -48,9 +49,9 @@ pub mod shaders {
 }
 
 pub use laurus_vk::{
-    Account, Barrier, Brand, Complaint, Complaints, Description, Dropped, Fate, Format, HeldFor,
-    LaidOut, Life, Lying, Measured, Mode, Model, Named, Origin, Point, Presents, Preset, Room,
-    Runs, Spot, Thing, Timed, Told, Touched, Validation, Vendor, Weight, What,
+    Account, Barrier, Brand, Complaint, Complaints, Description, Dropped, Fate, FilmPicture,
+    Format, HeldFor, LaidOut, Life, Lying, Measured, Mode, Model, Named, Origin, Point, Presents,
+    Preset, Room, Runs, Spot, Thing, Timed, Told, Touched, Validation, Vendor, Weight, What,
     name_of_the_upscalers_part, parts_of, parts_that_generate_frames,
 };
 
@@ -80,6 +81,7 @@ pub use crate::{
         ParticlesDrawn, Puffs,
     },
     placings::Placings,
+    projector::{Projected, Projector, Samples},
     rays::Rays,
     reconstructor::{Guide, ReconstructedBy, Unreconstructed},
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},

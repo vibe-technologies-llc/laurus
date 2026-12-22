@@ -42,6 +42,10 @@ pub enum Error {
         by: ReconstructedBy,
         why: Unreconstructed,
     },
+    #[error("a film is told by a sequence before its pictures are decoded")]
+    NoFilmBegun,
+    #[error("the samples of a picture are not as many as {width} by {height} needs")]
+    NotAsManySamples { width: u32, height: u32 },
     #[error("a view of no pixels sees nothing")]
     NothingToSee,
     #[error("nothing was put up as the sheet {}", sheet.0)]

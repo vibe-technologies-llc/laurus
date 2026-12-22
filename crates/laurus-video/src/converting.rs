@@ -1,12 +1,11 @@
-use laurus_color::{Coded, Curve, Matrix};
+use std::sync::Arc;
+
+use laurus_color::Tabled;
 use laurus_core::av1::Subsampled;
 use rayon::prelude::*;
 
 use crate::half::half_of;
 
-const READ_FROM: f32 = -1.25;
-const READ_UP_TO: f32 = 2.25;
-const STEPS_OF_A_CURVE: usize = 16_384;
 const OPAQUE: u16 = 0x3c00;
 const BYTES_OF_A_TEXEL: usize = 8;
 
@@ -19,13 +18,7 @@ pub struct Planes {
 }
 
 pub struct Converter {
-    coded: Coded,
-    scale: [f32; 3],
-    offset: [f32; 3],
-    to_rgb: [[f32; 3]; 3],
-    to_working: [[f32; 3]; 3],
-    weights: [f64; 3],
-    curve: Box<[f32]>,
+    tabled: Arc<Tabled>,
 }
 
 #[derive(Clone, Copy)]
@@ -78,78 +71,20 @@ impl Sited {
     }
 }
 
-fn as_floats(matrix: Matrix) -> [[f32; 3]; 3] {
-    matrix.rows.map(|row| row.map(|entry| entry as f32))
-}
-
-fn times(matrix: &[[f32; 3]; 3], vector: [f32; 3]) -> [f32; 3] {
-    matrix.map(|row| row[0] * vector[0] + row[1] * vector[1] + row[2] * vector[2])
-}
-
 impl Converter {
-    pub fn of(coded: Coded, bits: u32) -> Option<Self> {
-        let at_nothing = coded.range.signal([0; 3], bits, coded.mixing);
-        let at_one = coded.range.signal([1; 3], bits, coded.mixing);
-        let step = (READ_UP_TO - READ_FROM) / (STEPS_OF_A_CURVE - 1) as f32;
-
-        Some(Self {
-            coded,
-            scale: [0, 1, 2].map(|part| (at_one[part] - at_nothing[part]) as f32),
-            offset: at_nothing.map(|part| part as f32),
-            to_rgb: as_floats(coded.mixing.to_rgb()),
-            to_working: as_floats(coded.to_working()?),
-            weights: coded.weights()?,
-            curve: (0..STEPS_OF_A_CURVE)
-                .map(|step_of| {
-                    coded
-                        .curve
-                        .channel(f64::from(READ_FROM + step * step_of as f32))
-                        as f32
-                })
-                .collect(),
-        })
-    }
-
-    pub const fn coded(&self) -> Coded {
-        self.coded
-    }
-
-    fn channel(&self, signal: f32) -> f32 {
-        let at = ((signal - READ_FROM) / (READ_UP_TO - READ_FROM) * (STEPS_OF_A_CURVE - 1) as f32)
-            .clamp(0.0, (STEPS_OF_A_CURVE - 1) as f32);
-        let below = (at as usize).min(STEPS_OF_A_CURVE - 2);
-
-        let between = at - below as f32;
-
-        self.curve[below] * (1.0 - between) + self.curve[below + 1] * between
+    pub const fn of(tabled: Arc<Tabled>) -> Self {
+        Self { tabled }
     }
 
     pub fn working(&self, codes: [f32; 3]) -> [f32; 3] {
-        let signal = [0, 1, 2].map(|part| codes[part] * self.scale[part] + self.offset[part]);
-        let rgb = times(&self.to_rgb, signal);
-        let light = rgb.map(|part| self.channel(part));
-
-        let light = if self.coded.curve == Curve::Hlg {
-            self.coded
-                .curve
-                .displayed(light.map(f64::from), self.weights)
-                .map(|part| part as f32)
-        } else {
-            light
-        };
-
-        times(&self.to_working, light)
-    }
-
-    fn neutral(&self) -> [f32; 2] {
-        [1, 2].map(|part| -self.offset[part] / self.scale[part])
+        self.tabled.working(codes)
     }
 
     pub fn halves(&self, planes: &Planes) -> Vec<u8> {
         let [width, height] = planes.size.map(|side| side as usize);
         let [chroma_width, chroma_height] = planes.chroma_size().map(|side| side as usize);
         let sited = Sited::of(planes.subsampled);
-        let neutral = self.neutral();
+        let neutral = self.tabled.colourless();
 
         let mut texels = vec![0u8; width * height * BYTES_OF_A_TEXEL];
 

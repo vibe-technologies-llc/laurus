@@ -10,8 +10,7 @@ use std::{
 use laurus_color::{Curve, Mixing, Primaries, Range};
 use laurus_core::av1::{Frame, Sequence};
 use laurus_video::{
-    Converter, Error, Film, Handover, MediaSource, Planes, Rolling, Screen, Shot, Still,
-    Subsampled, Unfit,
+    Error, Film, Handover, MediaSource, Planes, Rolling, Screen, Shot, Still, Subsampled, Unfit,
 };
 
 const SIZE: [u32; 2] = [64, 32];
@@ -125,7 +124,7 @@ fn a_tone_film() -> Film {
 #[test]
 fn a_film_made_without_loss_is_decoded_to_the_very_samples_it_was_made_from() {
     let film = a_tone_film();
-    let converter = Converter::of(film.coded(), film.bits()).expect("a converter");
+    let converter = film.converter();
     let mut rolling = film.rolls(0.0).expect("a rolling film");
 
     let mut seen = Vec::new();
@@ -202,7 +201,7 @@ fn a_still_shown_early_is_held_and_those_late_are_dropped() {
 #[test]
 fn a_film_rolled_from_a_place_shows_what_is_there_though_its_key_is_before_it() {
     let film = a_tone_film();
-    let converter = Converter::of(film.coded(), film.bits()).expect("a converter");
+    let converter = film.converter();
 
     for (from, frame) in [(0.3, 7), (0.17, 4), (0.45, 10), (0.0, 0)] {
         let mut rolling = film.rolls(from).expect("a rolling film");

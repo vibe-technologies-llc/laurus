@@ -216,7 +216,8 @@ dependency:
 
 **A shader's constants are generated from it**, so Rust and Slang cannot disagree:
 `constants` writes a Slang module of the curves' constants, the numbers the curves go by
-(`in_a_shader`), the matrices into the working space and its luminance weights, and
+(`in_a_shader`), the matrices into the working space and its luminance weights, the bounds of the
+table a video's curve is read from (`Tabled`, `video.md`), and
 `laurus-render`'s build script puts it where its shaders import it. No shader types one of
 them (`a_shader_is_given_the_constants_the_curves_are_computed_with`).
 

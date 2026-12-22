@@ -1,9 +1,10 @@
 use std::{
     fmt, io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
-use laurus_color::Coded;
+use laurus_color::{Coded, Tabled};
 use laurus_core::av1::Sequence;
 use symphonia::core::io::MediaSource;
 
@@ -25,6 +26,7 @@ pub struct Film {
     opens: Opens,
     sequence: Sequence,
     coded: Coded,
+    tabled: Arc<Tabled>,
     lasts: Option<f64>,
 }
 
@@ -55,23 +57,26 @@ impl Film {
         let sequence = checked(reading.sequence())?;
         let coded = coded(sequence.described)?;
 
-        let film = Self {
+        let tabled = coded.tabled(sequence.bits).ok_or(Error::UnknownPrimaries {
+            code: sequence.described.primaries,
+        })?;
+
+        Ok(Self {
             path: path.to_owned(),
             opens,
             sequence,
             coded,
+            tabled: Arc::new(tabled),
             lasts: reading.lasts(),
-        };
-
-        film.converter()?;
-
-        Ok(film)
+        })
     }
 
-    pub(crate) fn converter(&self) -> Result<Converter> {
-        Converter::of(self.coded, self.sequence.bits).ok_or(Error::UnknownPrimaries {
-            code: self.sequence.described.primaries,
-        })
+    pub fn converter(&self) -> Converter {
+        Converter::of(Arc::clone(&self.tabled))
+    }
+
+    pub const fn tabled(&self) -> &Arc<Tabled> {
+        &self.tabled
     }
 
     pub fn path(&self) -> &Path {
@@ -103,7 +108,7 @@ impl Film {
     }
 
     pub fn rolls(&self, from: f64) -> Result<Rolling> {
-        self.rolls_on(OnTheProcessor::of(self)?, from)
+        self.rolls_on(OnTheProcessor::of(self), from)
     }
 
     pub fn rolls_on<S: Screen>(&self, screen: S, from: f64) -> Result<Rolling<S>> {

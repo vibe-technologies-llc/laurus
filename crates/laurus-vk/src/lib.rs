@@ -28,6 +28,7 @@ mod load;
 mod memory;
 mod pipeline;
 mod queue;
+mod reading_back;
 mod require;
 mod retired;
 mod runs;

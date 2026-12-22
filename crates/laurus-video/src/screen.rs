@@ -60,10 +60,10 @@ pub struct OnTheProcessor {
 }
 
 impl OnTheProcessor {
-    pub(crate) fn of(film: &Film) -> crate::Result<Self> {
-        Ok(Self {
-            converter: film.converter()?,
-        })
+    pub(crate) fn of(film: &Film) -> Self {
+        Self {
+            converter: film.converter(),
+        }
     }
 }
 

@@ -5,7 +5,13 @@ paths:
   - "crates/laurus-runtime/src/films*"
   - "crates/laurus-runtime/src/subtitles*"
   - "crates/laurus-runtime/tests/films.rs"
+  - "crates/laurus-core/src/av1.rs"
+  - "crates/laurus-vk/src/films*"
+  - "crates/laurus-vk/src/films/**"
   - "crates/laurus-render/src/footage.rs"
+  - "crates/laurus-render/src/projector.rs"
+  - "crates/laurus-render/shaders/projected.slang"
+  - "crates/laurus-runtime/tests/decoding.rs"
   - "crates/laurus-render/shaders/screened.slang"
   - "crates/laurus-render/tests/footage.rs"
   - "crates/laurus-audio/src/whereabouts.rs"
@@ -29,19 +35,16 @@ nothing of the renderer, the mixer or the scene.
 - **The sequence header is ours** (`Sequence`, `sequence.rs`): size, depth, subsampling and the colour description,
   from `av1C` or from the first packets. Every count read is bounded (an `leb128` of eight bytes at most, a `uvlc` of
   32 zeros), and a side over `MOST_A_SIDE` or a depth other than 8, 10 or 12 is refused before a decoder is made.
-- **AV1 is decoded by the card where it can** (*On the card*, below), **and by rav1d** where not, the pure-Rust port of dav1d, on threads of its own (`MOST_THREADS`), one frame in
-  flight, grain applied, the size capped by `MOST_PIXELS` (`dependencies.md` for why a git revision). A packet the
-  decoder will not take after `MOST_TRIES_TO_HAND_OVER_A_PACKET` is an error, never a spin.
-- **A frame becomes light in the working space on the thread that decoded it** (`Converter::halves`, rows over
-  rayon): four halves a texel (`half_of`), chroma spread bilinearly (co-sited across, centred down), each code put
-  through `Coded` once into a table of the curve. `what_is_converted_quickly_is_what_the_colour_arithmetic_says_within_a_bound`
-  holds the fast path to the arithmetic.
+- **AV1 is decoded by the card where it can** (*On the card*, below), **and by rav1d where not**, the pure-Rust port of
+  dav1d, on threads of its own (`MOST_THREADS`), one frame in flight, grain applied, the size capped by `MOST_PIXELS`
+  (`dependencies.md` for why a git revision). A packet the decoder will not take after
+  `MOST_TRIES_TO_HAND_OVER_A_PACKET` is an error, never a spin.
+- **A frame becomes light in the working space on the card, whoever decoded it** (*Into light*, below). `Converter::halves`
+  does the same on the processor for `Film::rolls`, which needs no card: what the tests hold the card's pass to.
 - **A `Film` rolls on a thread of its own** (`laurus-film`), two stills ahead (`STILLS_AHEAD`) through a bounded
   channel, so a long video streams and is never held whole. `Rolling::at` shows the latest still that is due, counts
   those passed over as dropped, holds one that is early, and always shows the first. A failure ends the rolling and
   is taken once (`Rolling::take_failure`).
-- **What is not yet built**: Vulkan Video's AV1 on the GPU where a device has it (the hardware path is an open item of
-  `docs/FEATURES.md`), and the conversion of planes on the GPU rather than the processor.
 
 ## On the card
 
@@ -68,6 +71,46 @@ nothing of the renderer, the mixer or the scene.
   (`a_film_whose_tiles_are_damaged_comes_to_its_end_on_the_card_and_nothing_is_told_wrongly`).
 - **Both ways give the very same samples**, grain, scaled references and all
   (`the_card_decodes_every_picture_to_the_very_samples_the_processor_does`).
+
+- **In a game a `Developer` fills the seam** (`films/developing.rs`), over the `Projector` of `laurus-render`, which holds
+  the `FilmDecoder` (`render.md`, *Films*). Everything it does, making its pipeline and its session too, happens on the
+  thread of the film, so no frame waits: a still comes to the game as a texture that has landed. Why a film is left to
+  the processor is logged once a file, and that file is not offered to the card again (`LeftToTheProcessor`).
+- **Whoever lets films go waits for their threads** (`Developing`), so none is still telling the card something as the
+  program ends (`a_film_the_card_gave_up_is_not_offered_to_it_again_and_is_waited_for_when_all_is_let_go`).
+- **What stays with rav1d**: 12 bits, 4:2:2, 4:4:4 and no colour at all, pictures under 16 pixels a side, lists of tiles,
+  layers of several sizes, and any film on a device that decodes AV1 only into the pictures it refers to.
+
+## Into light
+
+- **The arithmetic is `Coded::tabled`** (`laurus-color`): the codes of a texel to R'G'B' by one matrix and an offset, each
+  through a table of the curve (`Tabled::STEPS` entries, read between two), HLG raised by its luminance, and a matrix to
+  the working space. `what_is_converted_quickly_is_what_the_colour_arithmetic_says_within_a_bound` holds it to `Coded`.
+- **`projected.slang` does it on the card**: the table as a texture of floats (its bounds generated into the shader), luma and
+  chroma read texel by texel as the codes they are, never through a sampler, chroma spread bilinearly (co-sited across,
+  centred down), four halves out. It reads the card's own two planes where they lie, or rav1d's three put up as they
+  came, 16 bits a sample, so three bytes a texel go over the bus where a finished still is eight.
+- Held by `the_card_makes_of_any_samples_the_light_the_colour_arithmetic_says` for every curve, matrix and subsampling, and
+  `what_the_card_decodes_becomes_the_light_the_processor_makes_of_it` for whole films.
+
+## What it keeps up with
+
+Measured on a Radeon RX 9070 XT and a Ryzen 7 7700 with other work beside it (a load of 13 to 33 on sixteen threads), the
+medians of five interleaved runs over a second of a grained view of Sponza that moves, sixty frames encoded by SVT-AV1 at
+3 to 110 Mbit/s. *Before* is rav1d and `Converter::halves`, the still then put up as a texture.
+
+| Film | On the card: stills a second, processor ms a still | rav1d, light on the card | Before |
+|---|---|---|---|
+| 960×540, 8-bit | 721, under 0.5 | 86, 12 | 62, 35 |
+| 1280×720, 8-bit | 577, under 0.5 | 48, 22 | 37, 62 |
+| 1920×1080, 8-bit | 359, under 0.5 | 21, 49 | 18, 134 |
+| 1920×1080, 10-bit | 403, under 0.5 | 27, 38 | 23, 130 |
+| 2560×1440, 8-bit | 289, under 0.5 | 14, 72 | 11, 235 |
+| 3840×2160, 8-bit | 127, 0.7 | 5, 199 | 4, 563 |
+| 3840×2160, 10-bit | 159, 0.5 | 6, 174 | 5, 531 |
+
+So the card keeps up with 3840×2160 at 60 frames a second, twice over, and with anything `MOST_A_SIDE` lets in; rav1d
+keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
 
 ## Colour
 
@@ -97,8 +140,8 @@ nothing of the renderer, the mixer or the scene.
 - **Verbs**: `play_video`, `pause_video`, `stop_video`, `seek_video(video, seconds)` and `video_at(video)`. A video
   that a press skips is a script that asks for the press and calls `stop_video` on it, or the cue of a cutscene
   (`cutscenes.md`).
-- **Over the whole screen** the frame shows `Showing::Footage` instead of the world: the last still in a `Footage` of
-  four halves, drawn by `screened.slang` into the working picture with bars where its shape leaves room, and then
+- **Over the whole screen** the frame shows `Showing::Footage` instead of the world: the last still, the texture its film
+  thread made, held by a `Footage` and drawn by `screened.slang` into the working picture with bars where its shape leaves room, and then
   through the same display mapping as the world. The interface is still laid over it, subtitles with it.
   `laurus capture` takes the same path through `Studio::screens_under`, the interface and the subtitles laid over the
   footage as a window lays them, and footage under nothing comes out as it does through `Studio::screens`.

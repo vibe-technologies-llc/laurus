@@ -32,7 +32,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `mcp.md` | the server in `laurus-editor`, `laurus` | an AI agent at work on a project over the Model Context Protocol: the conversation, the tools, one deed a call, what is seen and played, paths, what is never said |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, merging and its conflicts, large files by Git LFS, pulling and pushing and over what, the Git pane |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
-| `video.md` | `laurus-video`, videos in `laurus-color`, `laurus-audio`, `laurus-render`, `laurus-runtime` | WebM read and AV1 decoded in pure Rust, colour from the stream's tags, a film rolled on a thread, the picture following the sound, over the whole screen or on a sheet, scripts |
+| `video.md` | `laurus-video`, videos in `laurus-color`, `laurus-audio`, `laurus-render`, `laurus-runtime` | WebM read, AV1 decoded by the card or in pure Rust, turned into light on the card, colour from the stream's tags, a film rolled on a thread, the picture following the sound, over the whole screen or on a sheet, scripts |
 | `fetch.md` | `laurus-fetch`, fetching in `laurus-editor` | assets given away under CC0 by Poly Haven and ambientCG, fetched when a person asks: what leaves the machine, the seam over a library, what is distrusted, where it lands, the Free assets pane |
 | `net.md` | `laurus-net`, the network in `laurus-runtime` and `laurus` | the network: datagrams and the Noise handshake, cookies, the link and its channels, a rendezvous and its relay, a world told to who joined it and what they hold played there under their number |
 | `profiling.md` | spans in `laurus-core`, clocks and memory in `laurus-vk`, telling in `laurus-runtime`, the profiler in `laurus-editor` | where a frame's time went by thread and by pass, what recording costs, the frames kept, the Profiler pane, what memory is held for |
@@ -110,8 +110,7 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay, an
   │     │                     and a relay; reaches no other workspace crate
   │     ├── laurus-pipewire   Linux: the PipeWire sink
   │     ├── laurus-atspi      Linux: what is on the screen told to a screen reader over AT-SPI
-  │     ├── laurus-video      WebM read, AV1 parsed for the card or decoded by rav1d, frames turned
-  │     │                     into working light
+  │     ├── laurus-video      WebM read, AV1 parsed for the card to decode or decoded by rav1d
   │     ├── laurus-script     the scripting seam over the scene's parts, rhai behind it
   │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
   │     ├── laurus-evdev      Linux: gamepads from the kernel's event devices

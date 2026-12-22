@@ -10,15 +10,17 @@ use glam::Vec3;
 use laurus_asset::{Library, Made, Model, Picture, Wanted, imported, name_of_a_model};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye, Footage, Gpu, Loader, Placings, Scene, Shot, Sky, Studio, View,
+    Effort, Exposure, Eye, Footage, Gpu, Loader, Placings, Projected, Scene, Shot, Sky, Studio,
+    View,
 };
 use laurus_scene as scene;
-use laurus_video::{Film, Still};
+use laurus_video::{Film, Still, Stopped};
 use png::{BitDepth, ColorType, EncodingError};
 
 use crate::{
     capture::SDR,
     error::{Error, Result},
+    films::{Developing, LeftToTheProcessor},
     models::{lamps_alone, makes_do, meshes_of, reach_of, standing_alone, textures_of},
     sound::recorded_at,
 };
@@ -51,6 +53,7 @@ pub struct Portraits {
     wanted: Wanted,
     library: Library,
     studio: Option<Studio>,
+    developing: Developing,
 }
 
 fn framing([least, most]: [Vec3; 2]) -> View {
@@ -184,6 +187,7 @@ impl Portraits {
             wanted: wanted.clone(),
             library: Library::in_folder(library).while_it_is(wanted),
             studio: None,
+            developing: Developing::on(gpu),
         }
     }
 
@@ -238,24 +242,25 @@ impl Portraits {
             path: file.to_owned(),
             source,
         };
+        let stopped = |stopped| match stopped {
+            Stopped::Film(source) => film(source),
+            Stopped::Screen { source } => Error::Render { source },
+        };
         let render = |source| Error::Render { source };
 
         let opened = Film::open(file, recorded_at).map_err(film)?;
         let still = match self.still_of(&opened, some_way_into(opened.lasts())) {
             Ok(Some(still)) => Some(still),
-            Ok(None) | Err(_) => self.still_of(&opened, 0.0).map_err(film)?,
+            Ok(None) | Err(_) => self.still_of(&opened, 0.0).map_err(stopped)?,
         };
         let still = still.ok_or_else(|| Error::NothingToPortray {
             file: file.to_owned(),
         })?;
 
-        let [width, height] = still.size;
-        let mut footage = Footage::new(&self.gpu);
+        let mut footage = Footage::default();
         let size = fitted(still.size);
 
-        footage
-            .put(Size { width, height }, &still.texels)
-            .map_err(render)?;
+        footage.put(still.texels);
 
         let studio = match &mut self.studio {
             Some(studio) => studio,
@@ -280,8 +285,15 @@ impl Portraits {
         })
     }
 
-    fn still_of(&self, film: &Film, from: f64) -> laurus_video::Result<Option<Still>> {
-        let mut rolling = film.rolls(from)?;
+    fn still_of(
+        &self,
+        film: &Film,
+        from: f64,
+    ) -> std::result::Result<Option<Still<Projected>>, Stopped<laurus_render::Error>> {
+        let developer = self
+            .developing
+            .developer_of(film, &LeftToTheProcessor::default());
+        let mut rolling = film.rolls_on(developer, from)?;
         let began = Instant::now();
 
         loop {
@@ -289,7 +301,7 @@ impl Portraits {
                 return Ok(Some(still));
             }
 
-            if let Some(laurus_video::Stopped::Film(failure)) = rolling.take_failure() {
+            if let Some(failure) = rolling.take_failure() {
                 return Err(failure);
             }
 

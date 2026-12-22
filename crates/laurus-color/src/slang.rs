@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use crate::{
+    coded::Tabled,
     matrix::Matrix,
     primaries::Primaries,
     transfer::{self, Transfer},
@@ -54,6 +55,17 @@ pub fn constants(module: &str) -> String {
         write_scalar(&mut out, name, value);
     }
 
+    write_scalar(&mut out, "CURVE_READ_FROM", f64::from(Tabled::READ_FROM));
+    write_scalar(&mut out, "CURVE_READ_UP_TO", f64::from(Tabled::READ_UP_TO));
+    writeln!(out).ok();
+
+    for (name, count) in [
+        ("STEPS_OF_A_CURVE", Tabled::STEPS),
+        ("ACROSS_A_CURVE", Tabled::ACROSS),
+    ] {
+        writeln!(out, "public static const uint {name} = {count};").ok();
+    }
+
     writeln!(out).ok();
 
     for (name, curve) in CURVES {
@@ -90,7 +102,7 @@ pub fn constants(module: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::constants;
-    use crate::{primaries::Primaries, transfer::Transfer};
+    use crate::{coded::Tabled, primaries::Primaries, transfer::Transfer};
 
     fn value_of(module: &str, name: &str) -> f32 {
         let said = module
@@ -141,6 +153,16 @@ mod tests {
         assert!((value_of(&module, "PQ_PEAK_NITS") - 10_000.0).abs() < f32::EPSILON);
         assert!((value_of(&module, "SRGB_SLOPE") - 12.92).abs() < f32::EPSILON);
         assert!((value_of(&module, "GAMMA_22") - 2.2).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_shader_reads_the_table_of_a_curve_as_it_was_written() {
+        let module = constants("colour");
+
+        assert_eq!(value_of(&module, "CURVE_READ_FROM"), Tabled::READ_FROM);
+        assert_eq!(value_of(&module, "CURVE_READ_UP_TO"), Tabled::READ_UP_TO);
+        assert!(module.contains("uint STEPS_OF_A_CURVE = 16384;"));
+        assert!(module.contains("uint ACROSS_A_CURVE = 128;"));
     }
 
     #[test]

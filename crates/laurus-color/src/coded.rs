@@ -1,3 +1,6 @@
+mod tabled;
+
+pub use self::tabled::{Raised, Tabled};
 use crate::{matrix::Matrix, primaries::Primaries, transfer::Transfer};
 
 pub const REFERENCE_WHITE_NITS: f64 = 203.0;
@@ -161,6 +164,10 @@ impl Coded {
 
     pub fn weights(self) -> Option<[f64; 3]> {
         self.primaries.luminance_weights()
+    }
+
+    pub fn tabled(self, bits: u32) -> Option<Tabled> {
+        Tabled::of(self, bits)
     }
 
     pub fn working(self, codes: [u32; 3], bits: u32) -> Option<[f64; 3]> {

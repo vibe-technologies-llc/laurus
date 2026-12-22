@@ -11,6 +11,7 @@ use crate::{
     format::Format,
     heap::Landing,
     memory::{HeldFor, Image},
+    reading_back::{Part, read_back},
     retired::Retired,
 };
 
@@ -130,6 +131,31 @@ impl Texture {
 
     pub fn bytes(&self) -> u64 {
         self.0.image.bytes()
+    }
+
+    pub fn texels(&self) -> Result<Vec<u8>> {
+        if !self.has_landed() {
+            return Err(Error::NotLoadedYet);
+        }
+
+        let Size { width, height } = self.size();
+
+        let read = read_back(
+            &self.0.image,
+            &[Part {
+                of: vk::ImageAspectFlags::COLOR,
+                width,
+                height,
+                bytes: self.format().bytes_of(self.size()),
+            }],
+            &[],
+        )?;
+
+        Ok(read.concat())
+    }
+
+    pub fn is_of(&self, device: &Device) -> bool {
+        self.0.image.is_of(device.shared())
     }
 
     pub fn has_landed(&self) -> bool {

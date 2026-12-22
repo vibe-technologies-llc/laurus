@@ -10,7 +10,7 @@ pub mod spectrum;
 mod transfer;
 
 pub use crate::{
-    coded::{Coded, Curve, Mixing, REFERENCE_WHITE_NITS, Range},
+    coded::{Coded, Curve, Mixing, REFERENCE_WHITE_NITS, Raised, Range, Tabled},
     description::{ImageDescription, Luminances, Volume},
     dichromacy::Dichromacy,
     gamut::Gamut,

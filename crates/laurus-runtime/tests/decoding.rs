@@ -3,28 +3,33 @@ use std::{
     fs::File,
     path::{Path, PathBuf},
     process,
-    sync::mpsc::{Sender, channel},
+    sync::{
+        Arc,
+        mpsc::{Sender, channel},
+    },
     thread::sleep,
     time::Duration,
 };
 
 use laurus_core::av1::{Frame, Sequence};
-use laurus_video::{Film, Handover, MediaSource, Screen, Shot, Still};
+use laurus_render::{Gpu, Projector, Samples};
+use laurus_video::{Film, Handover, MediaSource, Rolling, Screen, Shot, Still, Stopped};
 use laurus_vk::{Device, FilmDecoder, FilmPicture, Instance, Validation};
 
-use crate::gpu_is_skipped;
+use crate::{films::from_half, gpu_is_skipped};
 
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(1);
 const A_STILL: f64 = 1.0 / 24.0;
 const A_STILL_AND_A_HALF: f64 = 1.5 * A_STILL;
 const TURNS_UNTIL_A_GAP_IS_PASSED_OVER: u32 = 1_000;
 const A_TICK: f64 = 1e-6;
+const MOST_LIGHT_APART: f64 = 2e-3;
 const BYTES_SPOILED: usize = 4;
 const LENGTH_OF_A_PICTURE_AT: usize = 3_796;
 const HEADERS_OF_PICTURES_AT: [usize; 3] = [3_797, 3_803, 5_876];
 const TILES_OF_PICTURES_AT: [usize; 3] = [2_152, 2_734, 3_254];
 
-type Samples = [Vec<u16>; 3];
+type Codes = [Vec<u16>; 3];
 
 struct AsDecoded {
     card: Option<Device>,
@@ -33,7 +38,7 @@ struct AsDecoded {
 }
 
 impl Screen for AsDecoded {
-    type Texels = Samples;
+    type Texels = Codes;
     type Taken = FilmPicture;
     type Error = laurus_vk::Error;
 
@@ -57,7 +62,7 @@ impl Screen for AsDecoded {
             .decode(frame)
     }
 
-    fn develops(&mut self, shot: Shot<'_, FilmPicture>) -> Result<Samples, laurus_vk::Error> {
+    fn develops(&mut self, shot: Shot<'_, FilmPicture>) -> Result<Codes, laurus_vk::Error> {
         match shot {
             Shot::Taken(picture) => picture.samples(),
             Shot::Decoded(planes) => Ok(planes.samples.clone()),
@@ -80,21 +85,17 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 struct Shown {
-    stills: Vec<Still<Samples>>,
+    stills: Vec<Still<Codes>>,
     handed_over: Option<Handover<laurus_vk::Error>>,
     failed: Option<String>,
 }
 
-fn all_shown(path: &Path, card: Option<&Device>) -> Shown {
-    let film = Film::open(path, opened).expect("a film");
-    let (handed_over, why) = channel();
-    let screen = AsDecoded {
-        card: card.cloned(),
-        decoder: None,
-        handed_over,
-    };
+struct Rolled<S: Screen> {
+    stills: Vec<Still<S::Texels>>,
+    failed: Option<Stopped<S::Error>>,
+}
 
-    let mut rolling = film.rolls_on(screen, 0.0).expect("a film rolling");
+fn all_of<S: Screen>(mut rolling: Rolling<S>) -> Rolled<S> {
     let mut stills = Vec::new();
     let mut at = 0.0;
     let mut asked_for = 0;
@@ -113,10 +114,27 @@ fn all_shown(path: &Path, card: Option<&Device>) -> Shown {
         }
     }
 
+    Rolled {
+        stills,
+        failed: rolling.take_failure(),
+    }
+}
+
+fn all_shown(path: &Path, card: Option<&Device>) -> Shown {
+    let film = Film::open(path, opened).expect("a film");
+    let (handed_over, why) = channel();
+    let screen = AsDecoded {
+        card: card.cloned(),
+        decoder: None,
+        handed_over,
+    };
+
+    let Rolled { stills, failed } = all_of(film.rolls_on(screen, 0.0).expect("a film rolling"));
+
     Shown {
         stills,
         handed_over: why.try_recv().ok(),
-        failed: rolling.take_failure().map(|failure| format!("{failure:?}")),
+        failed: failed.map(|failure| format!("{failure:?}")),
     }
 }
 
@@ -140,6 +158,89 @@ fn are_the_same(name: &str, by_the_card: &Shown, by_the_processor: &Shown) {
         );
         assert!(found.texels == wanted.texels, "{name} {nth}");
     }
+}
+
+struct Projects(Projector);
+
+impl Screen for Projects {
+    type Texels = Vec<u8>;
+    type Taken = laurus_render::FilmPicture;
+    type Error = laurus_render::Error;
+
+    fn decodes_films(&self) -> bool {
+        true
+    }
+
+    fn takes(&mut self, sequence: &Sequence) -> laurus_render::Result<()> {
+        self.0.begins(sequence)
+    }
+
+    fn decodes(&mut self, frame: &Frame<'_>) -> laurus_render::Result<Self::Taken> {
+        self.0.decodes(frame)
+    }
+
+    fn develops(&mut self, shot: Shot<'_, Self::Taken>) -> laurus_render::Result<Vec<u8>> {
+        match shot {
+            Shot::Taken(picture) => self.0.projects(picture),
+
+            Shot::Decoded(planes) => self.0.projects_samples(&Samples {
+                size: planes.size,
+                subsampled: planes.subsampled,
+                planes: [0, 1, 2].map(|plane| &*planes.samples[plane]),
+            }),
+        }?
+        .halves()
+    }
+
+    fn hands_over(&mut self, _: Handover<laurus_render::Error>) {}
+}
+
+fn every_still_through<S: Screen>(film: &Film, screen: S) -> Vec<Still<S::Texels>> {
+    all_of(film.rolls_on(screen, 0.0).expect("a film rolling")).stills
+}
+
+#[test]
+fn what_the_card_decodes_becomes_the_light_the_processor_makes_of_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu =
+        Gpu::without_a_window(c"laurus tests", laurus_render::Validation::Required).expect("a gpu");
+
+    for name in ["hidden.webm", "grained.webm", "whole_colour.webm"] {
+        let film = Film::open(&fixture(name), opened).expect("a film");
+        let projector = Projector::new(&gpu, Arc::clone(film.tabled())).expect("a projector");
+
+        let found = every_still_through(&film, Projects(projector));
+        let wanted = all_of(film.rolls(0.0).expect("a film rolling")).stills;
+
+        assert_eq!(found.len(), wanted.len(), "{name}");
+
+        for (found, wanted) in found.iter().zip(&wanted) {
+            let parts = |still: &Still<Vec<u8>>| -> Vec<f64> {
+                still
+                    .texels
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| from_half(u16::from_ne_bytes(*pair)))
+                    .collect()
+            };
+            let farthest = parts(found)
+                .iter()
+                .zip(parts(wanted))
+                .map(|(found, wanted)| (found - wanted).abs() / wanted.abs().max(1.0))
+                .fold(0.0, f64::max);
+
+            assert_eq!(found.size, wanted.size, "{name}");
+            assert!(farthest < MOST_LIGHT_APART, "{name}: {farthest}");
+        }
+    }
+
+    let complaints = gpu.complaints();
+
+    assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
 }
 
 fn a_card() -> (Instance, Device) {

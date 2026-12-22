@@ -3,7 +3,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Coding};
 use laurus_platform::Size;
 use laurus_render::{
-    Footage, Gpu, Material, Placing, Stillness, Studio, Texels, TextureId, Textured, Validation,
+    Footage, Gpu, Material, Placing, Projected, Stillness, Studio, Texels, TextureId, Textured,
+    Validation,
 };
 
 use crate::{
@@ -55,15 +56,15 @@ fn footage_fills_the_screen_as_far_as_its_shape_lets_it_and_is_shown_as_any_ligh
     let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
         .expect("a device that can trace rays");
     let mut studio = Studio::new(&gpu).expect("a studio");
-    let mut footage = Footage::new(&gpu);
+    let mut footage = Footage::default();
 
     let before = studio
         .screens(&footage, SCREEN, &ImageDescription::UNDESCRIBED)
         .expect("a black screen");
 
-    footage
-        .put(WIDE, &of_one_grey(WIDE, HALF_IN_HALVES))
-        .expect("footage");
+    footage.put(
+        Projected::of_halves(&gpu, WIDE, &of_one_grey(WIDE, HALF_IN_HALVES)).expect("a still"),
+    );
 
     let shown = studio
         .screens(&footage, SCREEN, &ImageDescription::UNDESCRIBED)
@@ -144,12 +145,11 @@ fn a_texture_painted_again_glows_as_its_new_texels_say() {
     let white = lit.nits(&[], NIGHT, down_at_the_floor(NO_STOPS), 2);
 
     for (grey, share) in [(HALF_IN_HALVES, 0.5), (QUARTER_IN_HALVES, 0.25)] {
+        let still =
+            Projected::of_halves(&lit.gpu, WIDE, &of_one_grey(WIDE, grey)).expect("a still");
+
         lit.world
-            .repaint(
-                parcel,
-                (texture, WIDE, &of_one_grey(WIDE, grey)),
-                &[glowing_by(texture)],
-            )
+            .repaint(parcel, (texture, still), &[glowing_by(texture)])
             .expect("painted again");
 
         let found = lit.nits(&[], NIGHT, down_at_the_floor(NO_STOPS), 2);

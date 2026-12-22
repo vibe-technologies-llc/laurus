@@ -1,55 +1,34 @@
 use laurus_platform::Size;
-use laurus_vk::{Canvas, Device, Format, Load, Pipeline, Pixels, Texture};
+use laurus_vk::{Canvas, Format, Pipeline, Texture};
 
 use crate::{
     error::Result,
-    gpu::Gpu,
+    projector::Projected,
     shaders::{Screened, screened},
 };
 
 pub(crate) const FOOTAGE: Format = Format::FourHalves;
 
+#[derive(Default)]
 pub struct Footage {
-    device: Device,
-    shown: Option<(Texture, Size)>,
+    shown: Option<Texture>,
 }
 
 impl Footage {
-    pub fn new(gpu: &Gpu) -> Self {
-        Self {
-            device: gpu.device().clone(),
-            shown: None,
-        }
-    }
-
-    pub fn put(&mut self, size: Size, halves: &[u8]) -> Result<()> {
-        let mut load = Load::new(&self.device);
-
-        let texture = load.texture(&Pixels {
-            format: FOOTAGE,
-            size,
-            levels: &[halves],
-        })?;
-
-        load.finish_among_the_frames()?;
-        self.shown = Some((texture, size));
-
-        Ok(())
+    pub fn put(&mut self, still: Projected) {
+        self.shown = Some(still.into_texture());
     }
 
     pub fn let_go(&mut self) {
         self.shown = None;
     }
 
-    pub const fn size(&self) -> Option<Size> {
-        match &self.shown {
-            Some((_, size)) => Some(*size),
-            None => None,
-        }
+    pub fn size(&self) -> Option<Size> {
+        self.shown.as_ref().map(Texture::size)
     }
 
     pub(crate) fn screened(&self, on: Size) -> Screened {
-        let Some((texture, size)) = &self.shown else {
+        let Some(texture) = &self.shown else {
             return Screened {
                 covers: [1.0; 2],
                 slot: 0,
@@ -58,7 +37,7 @@ impl Footage {
         };
 
         Screened {
-            covers: covered(*size, on),
+            covers: covered(texture.size(), on),
             slot: texture.slot(),
             is_there: 1,
         }

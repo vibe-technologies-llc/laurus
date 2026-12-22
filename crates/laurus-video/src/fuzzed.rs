@@ -1,4 +1,4 @@
-use std::{fmt::Write, io::Cursor, time::Duration};
+use std::{fmt::Write, io::Cursor, sync::Arc, time::Duration};
 
 use laurus_core::av1::Sequence;
 use laurus_fuzz::{Fuzzer, Verdict};
@@ -65,8 +65,10 @@ fn shown(bytes: &[u8]) -> Result<usize> {
     let mut reading = Reading::of(Box::new(Cursor::new(bytes.to_vec())), Some("webm"))?;
 
     let sequence = checked(reading.sequence())?;
-    let converter =
-        Converter::of(coded(sequence.described)?, sequence.bits).ok_or(Error::NoSequence)?;
+    let tabled = coded(sequence.described)?
+        .tabled(sequence.bits)
+        .ok_or(Error::NoSequence)?;
+    let converter = Converter::of(Arc::new(tabled));
     let mut decoding = Decoding::new(sequence, MOST_PIXELS_FUZZED)?;
     let mut decoded = Vec::new();
 

@@ -16,13 +16,14 @@ use laurus_audio::{Bands, Desk, Ears, Piece, Sounding, VoiceId};
 use laurus_core::{Besides, Coding, Corner, Grid, span};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Finish, Footage, Gpu, Material, MeshId, ParcelId, Placing, Shape, Stillness, Texels,
-    TextureId, Textured, World,
+    ColoursIn, Finish, Footage, Gpu, Material, MeshId, ParcelId, Placing, Projected, Shape,
+    Stillness, Texels, TextureId, Textured, World,
 };
 use laurus_scene::{Clock, Kind, Part, Standing};
 use laurus_script::{Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, scripts_answer};
 use laurus_video::{Film, Rolling, Still};
 
+pub use self::developing::{Developer, Developing, LeftToTheProcessor};
 use crate::{
     error::{Error, Result},
     preferences::Volumes,
@@ -31,6 +32,8 @@ use crate::{
     sound::{CUTSCENES, GROUPS, recorded_at},
     subtitles::{HeardFrom, Speaking},
 };
+
+mod developing;
 
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 const BLACK: [u8; 4] = [0, 0, 0, u8::MAX];
@@ -63,6 +66,7 @@ pub struct Playhead {
 struct Opened {
     film: Film,
     sound: Option<Piece>,
+    left: LeftToTheProcessor,
 }
 
 type WasOpened = (String, Option<Opened>);
@@ -98,7 +102,7 @@ struct Surface {
 struct Playing {
     file: String,
     opened: Opened,
-    rolling: Rolling,
+    rolling: Rolling<Developer>,
     seconds: f64,
     ends_at: f64,
     voice: Option<VoiceId>,
@@ -124,6 +128,7 @@ pub struct Films {
     leaving: Vec<VoiceId>,
     footage: Footage,
     on_screen: Option<Entity>,
+    developing: Developing,
 }
 
 const REFUSES: &[Refuses] = &[Refuses::Gone, Refuses::Without];
@@ -248,7 +253,11 @@ fn opened(roots: &Roots, file: &str) -> Result<Opened> {
         })
         .ok();
 
-    Ok(Opened { film, sound })
+    Ok(Opened {
+        film,
+        sound,
+        left: LeftToTheProcessor::default(),
+    })
 }
 
 fn opened_or_said(roots: &Roots, file: &str) -> Option<Opened> {
@@ -365,11 +374,16 @@ fn sounding(wanted: &Wanted, ears: &Ears) -> Sounding {
 }
 
 impl Playing {
-    fn rolled(file: &str, opened: Opened, from: f64) -> Result<Self> {
-        let rolling = opened.film.rolls(from).map_err(|source| Error::Film {
-            path: opened.film.path().to_owned(),
-            source,
-        })?;
+    fn rolled(file: &str, opened: Opened, from: f64, developing: &Developing) -> Result<Self> {
+        let developer = developing.developer_of(&opened.film, &opened.left);
+
+        let rolling = opened
+            .film
+            .rolls_on(developer, from)
+            .map_err(|source| Error::Film {
+                path: opened.film.path().to_owned(),
+                source,
+            })?;
 
         Ok(Self {
             file: file.to_owned(),
@@ -383,8 +397,13 @@ impl Playing {
         })
     }
 
-    fn rolls_again_from(&mut self, from: f64, leaving: &mut Vec<VoiceId>) -> Result<()> {
-        let again = Self::rolled(&self.file, self.opened.clone(), from)?;
+    fn rolls_again_from(
+        &mut self,
+        from: f64,
+        developing: &Developing,
+        leaving: &mut Vec<VoiceId>,
+    ) -> Result<()> {
+        let again = Self::rolled(&self.file, self.opened.clone(), from, developing)?;
 
         leaving.extend(self.voice.take());
         *self = again;
@@ -396,7 +415,7 @@ impl Playing {
         self.rolling.has_ended() && self.seconds >= self.ends_at
     }
 
-    fn ends_at_the_latest(&mut self, still: &Still) {
+    fn ends_at_the_latest(&mut self, still: &Still<Projected>) {
         self.ends_at = self.ends_at.max(still.seconds + still.lasts);
         self.has_shown = true;
     }
@@ -415,8 +434,9 @@ impl Films {
             playing: BTreeMap::new(),
             surfaces: BTreeMap::new(),
             leaving: Vec::new(),
-            footage: Footage::new(gpu),
+            footage: Footage::default(),
             on_screen: None,
+            developing: Developing::on(gpu),
         }
     }
 
@@ -606,7 +626,7 @@ impl Films {
             };
             let from = playhead.sought.take().unwrap_or(playhead.seconds);
 
-            match Playing::rolled(&one.video.file, opened, from) {
+            match Playing::rolled(&one.video.file, opened, from, &self.developing) {
                 Ok(playing) => {
                     self.playing.insert(one.entity, playing);
                 }
@@ -628,7 +648,8 @@ impl Films {
         };
 
         if let Some(sought) = playhead.sought.take()
-            && let Err(error) = playing.rolls_again_from(sought, &mut self.leaving)
+            && let Err(error) =
+                playing.rolls_again_from(sought, &self.developing, &mut self.leaving)
         {
             tracing::error!(
                 error = &error as &dyn std::error::Error,
@@ -657,7 +678,9 @@ impl Films {
             }
 
             if one.video.loops && playing.has_shown {
-                if let Err(error) = playing.rolls_again_from(0.0, &mut self.leaving) {
+                if let Err(error) =
+                    playing.rolls_again_from(0.0, &self.developing, &mut self.leaving)
+                {
                     tracing::error!(
                         error = &error as &dyn std::error::Error,
                         "a video cannot begin again"
@@ -747,19 +770,17 @@ impl Films {
             let Some(still) = playing.rolling.at(playing.seconds) else {
                 continue;
             };
-            let size = Size {
-                width: still.size[0],
-                height: still.size[1],
-            };
 
             playing.ends_at_the_latest(&still);
 
             let put = if Some(*entity) == on_screen {
-                self.footage.put(size, &still.texels)
+                self.footage.put(still.texels);
+
+                Ok(())
             } else if let Some(surface) = self.surfaces.get(entity) {
                 world.repaint(
                     surface.parcel,
-                    (surface.texture, size, &still.texels),
+                    (surface.texture, still.texels),
                     &[surface.material],
                 )
             } else {

@@ -961,7 +961,9 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   `kind_of` takes the first kind the driver lists that fits and has what is wanted, which is
   the order the driver prefers them in.
 - **Memory the host reads is mapped once, for the life of its block**; a buffer in it reads
-  through its own offset and nothing maps or unmaps per use.
+  through its own offset and nothing maps or unmaps per use. A block taken for the device alone is not mapped though its
+  kind may be one the host could see, as what a film's session stands on is, so what the host touches is put in mapped
+  blocks alone (`what_a_session_stands_on_is_never_shared_with_what_the_host_writes`).
 - **A buffer or an image knows its size and gives its memory back when dropped**: `memory` on the
   device says what is reserved for what is held and what of that is used, and a device just opened holds one white texel
   (`a_device_just_opened_holds_one_small_texture_and_one_block`,
@@ -1014,8 +1016,9 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   frames that read what was there and before the next, and nobody waits
   (`what_is_written_between_two_frames_is_seen_by_those_after_and_not_by_those_before`). It has memory of its own and
   is no stretch of a heap, whose chunks are bound on the lane of the loads. A sheet of an interface, put up in the
-  middle of a frame, goes the same way (`finish_among_the_frames`), and so does a still of a video: a `Footage`, or a
-  texture of a parcel painted again in place (`World::repaint`, which writes the parcel's materials anew,
+  middle of a frame, goes the same way (`finish_among_the_frames`). A still of a video has landed before a frame hears of it, painted
+  and waited for on the thread of its film (`Projector`), and is only put in place: held by a `Footage`, or taken for a
+  texture of a parcel (`World::repaint`, which writes the parcel's materials anew,
   `a_texture_painted_again_glows_as_its_new_texels_say`). Waiting on a busy card held a stroke up for 250 ms;
   its worst frame is 12.
 - **Loads finished together are one** (`takes_along`, `Loader::parcels`): each of its own waits twice for the card, once

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use laurus_color::{Coded, Curve, Mixing, Primaries, Range};
 use laurus_core::av1::Subsampled;
 
@@ -13,6 +15,10 @@ fn coded(primaries: Primaries, curve: Curve, mixing: Mixing, range: Range) -> Co
         mixing,
         range,
     }
+}
+
+fn converter(coded: Coded, bits: u32) -> Converter {
+    Converter::of(Arc::new(coded.tabled(bits).expect("a table")))
 }
 
 fn kinds() -> [(Coded, u32); 5] {
@@ -74,7 +80,7 @@ fn of_a_half(bits: u16) -> f32 {
 #[test]
 fn what_is_converted_quickly_is_what_the_colour_arithmetic_says_within_a_bound() {
     for (coded, bits) in kinds() {
-        let converter = Converter::of(coded, bits).expect("a converter");
+        let converter = converter(coded, bits);
 
         for codes in codes(4000, bits) {
             let found = converter.working(codes.map(|code| code as f32));
@@ -96,7 +102,7 @@ fn what_is_converted_quickly_is_what_the_colour_arithmetic_says_within_a_bound()
 fn a_picture_with_all_its_colour_is_turned_into_halves_texel_by_texel() {
     let (coded, bits) = kinds()[1];
 
-    let converter = Converter::of(coded, bits).expect("a converter");
+    let converter = converter(coded, bits);
     let samples = codes(6, bits);
     let planes = Planes {
         size: [3, 2],
@@ -127,7 +133,7 @@ fn a_picture_with_all_its_colour_is_turned_into_halves_texel_by_texel() {
 fn chroma_halved_both_ways_is_spread_over_the_four_it_stands_for() {
     let (coded, bits) = kinds()[0];
 
-    let converter = Converter::of(coded, bits).expect("a converter");
+    let converter = converter(coded, bits);
     let planes = Planes {
         size: [4, 4],
         bits,
@@ -160,7 +166,7 @@ fn chroma_halved_both_ways_is_spread_over_the_four_it_stands_for() {
 fn a_grey_picture_has_no_colour_and_white_is_one() {
     let (coded, bits) = kinds()[0];
 
-    let converter = Converter::of(coded, bits).expect("a converter");
+    let converter = converter(coded, bits);
     let planes = Planes {
         size: [2, 1],
         bits,

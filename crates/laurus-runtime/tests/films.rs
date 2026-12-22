@@ -97,7 +97,7 @@ fn opened(path: &Path) -> std::io::Result<Box<dyn MediaSource>> {
     Ok(Box::new(File::open(path)?))
 }
 
-fn from_half(bits: u16) -> f64 {
+pub fn from_half(bits: u16) -> f64 {
     let sign = if bits >> 15 == 0 { 1.0 } else { -1.0 };
     let exponent = i32::from((bits >> 10) & 0x1f);
     let fraction = f64::from(bits & 0x3ff) / 1024.0;

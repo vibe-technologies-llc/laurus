@@ -1,12 +1,23 @@
-use std::{env, fs, path::PathBuf, process, thread::sleep, time::Duration};
+use std::{
+    env, fs,
+    path::PathBuf,
+    process,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{sleep, spawn},
+    time::Duration,
+};
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_audio::{Desk, Ears, Mixer, RATE, desk_and_mixer};
 use laurus_render::{Gpu, Validation, World};
+use laurus_video::{Film, Handover, Screen, Unfit};
 
-use super::{Films, Playhead, Video};
-use crate::{game::Game, roots::Roots};
+use super::{Developing, Films, LeftToTheProcessor, Playhead, Video};
+use crate::{game::Game, roots::Roots, sound::recorded_at};
 
 const GPU: &str = "LAURUS_GPU";
 const SKIPPED: &str = "skip";
@@ -19,6 +30,7 @@ const EARS: Ears = Ears {
 const A_FRAME_OF_THE_FILM: f64 = 1.0 / 24.0;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(5);
 const TURNS_TO_CATCH_UP: usize = 400;
+const ROLLS_ON_FOR: Duration = Duration::from_millis(60);
 
 struct Bench {
     folder: PathBuf,
@@ -214,4 +226,39 @@ fn a_video_is_sought_to_a_place_its_key_picture_lies_before() {
         "{shown}"
     );
     assert!((bench.playhead().seconds - 0.3).abs() < 1e-9);
+}
+
+#[test]
+fn a_film_the_card_gave_up_is_not_offered_to_it_again_and_is_waited_for_when_all_is_let_go() {
+    let Some(bench) = Bench::new("given-up") else {
+        return;
+    };
+    let gpu = Gpu::without_a_window(c"films", Validation::Required).expect("a device");
+    let film = Film::open(&bench.folder.join("cut.webm"), recorded_at).expect("a film");
+    let developing = Developing::on(&gpu);
+    let left = LeftToTheProcessor::default();
+
+    let mut first = developing.developer_of(&film, &left);
+
+    let was_offered = first.decodes_films();
+
+    first.hands_over(Handover::Unfit {
+        source: Unfit::EndsEarly,
+    });
+
+    let again = developing.developer_of(&film, &left);
+    let is_offered = again.decodes_films();
+    let has_ended = Arc::new(AtomicBool::new(false));
+    let ends = Arc::clone(&has_ended);
+
+    drop(first);
+    spawn(move || {
+        sleep(ROLLS_ON_FOR);
+        ends.store(true, Ordering::Release);
+        drop(again);
+    });
+    drop(developing);
+
+    assert!(was_offered && !is_offered);
+    assert!(has_ended.load(Ordering::Acquire));
 }

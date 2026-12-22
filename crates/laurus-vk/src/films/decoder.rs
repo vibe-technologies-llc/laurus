@@ -17,6 +17,7 @@ use crate::{
     load::Commands,
     memory::{Buffer, Held, HeldFor, Holding, Image, WHOLE_COLOUR_IMAGE},
     queue::{Lane, Submission},
+    reading_back::{Part, read_back},
     retired::{Filming, Retired},
 };
 
@@ -785,88 +786,29 @@ impl FilmPicture {
     }
 
     pub fn samples(&self) -> Result<[Vec<u16>; 3]> {
-        let device = self.shown.image.device();
         let [width, height] = self.size;
 
         let [across, down] = [width.div_ceil(2), height.div_ceil(2)];
         let bytes_a_sample = if self.bits > 8 { 2 } else { 1 };
-        let bytes_of_luma = u64::from(width) * u64::from(height) * bytes_a_sample;
-        let chroma_at = bytes_of_luma.next_multiple_of(4);
 
-        let bytes_of_chroma = u64::from(across) * u64::from(down) * 2 * bytes_a_sample;
-        let read = Buffer::new(
-            device,
-            chroma_at + bytes_of_chroma,
-            vk::BufferUsageFlags::TRANSFER_DST,
-            (Memory::ReadByTheHost, HeldFor::Staging),
-        )?;
-
-        let of = |aspect_mask, at, width, height| {
-            vk::BufferImageCopy::default()
-                .buffer_offset(at)
-                .image_subresource(vk::ImageSubresourceLayers {
-                    aspect_mask,
-                    mip_level: 0,
-                    base_array_layer: 0,
-                    layer_count: 1,
-                })
-                .image_extent(vk::Extent3D {
+        let read = read_back(
+            &self.shown.image,
+            &[
+                Part {
+                    of: LUMA,
                     width,
                     height,
-                    depth: 1,
-                })
-        };
-        let copied = [
-            of(LUMA, 0, width, height),
-            of(CHROMA, chroma_at, across, down),
-        ];
-        let turned = |from, to| {
-            [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                .dst_access_mask(vk::AccessFlags2::MEMORY_READ)
-                .old_layout(from)
-                .new_layout(to)
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .image(self.shown.image.raw())
-                .subresource_range(WHOLE_COLOUR_IMAGE)]
-        };
-        let sampled = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
-        let copied_from = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
-        let seen_by_the_host = [vk::MemoryBarrier2::default()
-            .src_stage_mask(vk::PipelineStageFlags2::COPY)
-            .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-            .dst_stage_mask(vk::PipelineStageFlags2::HOST)
-            .dst_access_mask(vk::AccessFlags2::HOST_READ)];
-
-        let commands = Commands::begun(device)?;
-        let raw = device.raw();
-
-        unsafe {
-            raw.cmd_pipeline_barrier2(
-                commands.buffer,
-                &vk::DependencyInfo::default().image_memory_barriers(&turned(sampled, copied_from)),
-            );
-            raw.cmd_copy_image_to_buffer(
-                commands.buffer,
-                self.shown.image.raw(),
-                copied_from,
-                read.raw(),
-                &copied,
-            );
-            raw.cmd_pipeline_barrier2(
-                commands.buffer,
-                &vk::DependencyInfo::default()
-                    .memory_barriers(&seen_by_the_host)
-                    .image_memory_barriers(&turned(copied_from, sampled)),
-            );
-        }
-
-        device.wait_for(commands.submitted_after(&[self.by])?)?;
-
-        let bytes = read.read()?;
-        let (luma, chroma) = bytes.split_at(chroma_at as usize);
+                    bytes: u64::from(width) * u64::from(height) * bytes_a_sample,
+                },
+                Part {
+                    of: CHROMA,
+                    width: across,
+                    height: down,
+                    bytes: u64::from(across) * u64::from(down) * 2 * bytes_a_sample,
+                },
+            ],
+            &[self.by],
+        )?;
         let codes = |bytes: &[u8]| -> Vec<u16> {
             if self.bits > 8 {
                 bytes
@@ -880,10 +822,10 @@ impl FilmPicture {
             }
         };
 
-        let chroma = codes(chroma);
+        let chroma = codes(&read[1]);
 
         Ok([
-            codes(&luma[..bytes_of_luma as usize]),
+            codes(&read[0]),
             chroma.iter().copied().step_by(2).collect(),
             chroma.iter().copied().skip(1).step_by(2).collect(),
         ])

@@ -438,7 +438,10 @@ impl Allocator {
             .filter(|_| needed.alone.is_none())
             .find_map(|(index, block)| {
                 let block = block.as_mut().filter(|block| {
-                    block.kind == kind && block.holding == holding && !block.is_emptying
+                    block.kind == kind
+                        && block.holding == holding
+                        && !block.is_emptying
+                        && (block.mapped.is_some() || !wanted.is_seen_by_the_host())
                 })?;
                 let span = block.spans.take(needed.size, needed.alignment)?;
 

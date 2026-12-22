@@ -1,9 +1,15 @@
 use std::sync::Arc;
 
 use laurus_core::av1::{Frame, Grain, Held, Kind, Picture, Points, Sequence, Subsampled, Tiles};
-use laurus_vk::{Device, Error, FilmDecoder, Instance, Misdescribed, Undecoded, Validation};
+use laurus_platform::Size;
+use laurus_vk::{
+    Compute, Device, Error, FilmDecoder, Graph, Instance, Misdescribed, Undecoded, Validation,
+};
 
-use crate::gpu_is_skipped;
+use crate::{
+    Bench, gpu_is_skipped,
+    shaders::{Grid, count},
+};
 
 const SIDE: u32 = 64;
 const BYTES: [u8; 16] = [0; 16];
@@ -172,4 +178,36 @@ fn a_film_of_another_depth_or_with_all_its_colour_is_not_decoded_here() {
     let complaints = instance.complaints();
 
     assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
+}
+
+#[test]
+fn what_a_session_stands_on_is_never_shared_with_what_the_host_writes() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let _decoder = FilmDecoder::new(&bench.device, &sequence()).ok();
+    let count =
+        Compute::new(&bench.device, &count::PROGRAM, &count::COMPUTE_MAIN).expect("a pipeline");
+    let across = Size {
+        width: 8,
+        height: 1,
+    };
+    let mut graph = Graph::new();
+
+    let records = graph.records(8 * 12);
+    let mut pass = graph.compute(&count, across, &Grid { width: 8 }.bytes());
+
+    pass.is_given(count::bound::CARRIED, &[7; 8 * 4]);
+
+    let counted = pass.writes_records(count::bound::COUNTED, records);
+    let reading = graph.read_records(counted);
+    let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+    assert_eq!(ran.bytes(reading)[8..12], [7; 4]);
+
+    drop(count);
+    bench.heard_nothing();
 }

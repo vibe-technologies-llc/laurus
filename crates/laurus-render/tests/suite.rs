@@ -20,6 +20,7 @@ mod overlay;
 mod particles;
 mod pattern;
 mod posing;
+mod projecting;
 mod rasterized;
 mod rays;
 mod reconstructing;
