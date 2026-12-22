@@ -295,6 +295,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   dragging such panels in the tree does not move them on the screen. Moving one could write the ranks again or offer to drop them.
 - [S] **An agent adds and places at a spot** (`mcp.md`): `add` and `place` say only what a thing is put under, so standing beside a
   sibling takes a `hang` after them.
+- [S] **A text of several lines in a field of one** (`editor.md`): the break between two lines of a tilemap's `kinds` is shown as
+  an empty box.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
   a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
   They follow the look in code and have been seen by no one.
@@ -356,11 +358,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [L] **A 2D mode, further.** A flat scene with sprites and tilemaps, seen straight on, lit both ways and placed and
-  moved in the editor's plane, with pixel art read nearest, sprites sized by their pictures, played from sheets of
-  frames and followed by their ticks, and tiles painted in the editor from a palette of the set, is built (`2d.md`).
-  Left: physics in a plane, bodies and the walk held to it; rules that choose a tile by its neighbours as it is painted
-  (auto-tiling); flat shapes; fog, murk and clouds measured from the plane rather than from the far eye; a smooth
-  tileset or sheet seen from afar that bleeds a tile or a frame into its neighbour, as one read nearest no longer does;
-  and a view that keeps a height of its own.
-
+- [M] **Platforms and tiles, further** (`2d.md`): platforms one leaps up through, ladders climbed in front of, solidity said
+  tile by tile, sloped tiles, kinds of tile that join one another, and tiles that move by themselves.
+- [M] **What moves in a plane, further** (`2d.md`): vehicles, boats and navigation in a flat scene; and a sprite that turns the
+  way it heads by mirroring.
+- [S] **Tilesets in DDS and KTX2 bleed from afar** (`2d.md`): their smaller levels are made elsewhere, so they have no room around
+  each tile as a set cooked here has.
+- [S] **Very large maps painted every frame** (`2d.md`): `paint_tiles` reads and writes the text of the whole map each call. It has not
+  been measured.
