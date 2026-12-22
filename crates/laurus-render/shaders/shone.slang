@@ -6,6 +6,7 @@ import shared.harmonics;
 import shared.haze;
 import shared.lighting;
 import shared.overcast;
+import shared.probes;
 import shared.scattering;
 import shared.shape;
 import shared.starlit;
@@ -319,17 +320,28 @@ float3 irradianceOn(float3 normal)
     return skyBy(normal, float3(cosineOfTheBand(0), cosineOfTheBand(1), cosineOfTheBand(2)));
 }
 
-float3 fromTheSky(Surface surface, Lobes lobes)
+float3 fromAround(Surface surface, Lobes lobes)
 {
-    float3 diffused = lobes.diffuse
-        * ((1.0 - lobes.letsThrough) * irradianceOn(lobes.normal) + lobes.letsThrough * irradianceOn(-lobes.normal))
-        / PI;
     float3 mirrored = reflect(-lobes.from, lobes.normal);
-    float3 spread = lerp(float3(1.0), float3(cosineOfTheBand(0), cosineOfTheBand(1), cosineOfTheBand(2)) / PI, saturate(lobes.alpha));
+    Asked asked;
 
+    asked.place = surface.place;
+    asked.facing = surface.facing;
+    asked.normal = lobes.normal;
+    asked.mirrored = mirrored;
+    asked.from = lobes.from;
+    asked.looksBehind = lobes.letsThrough > 0.0;
+    asked.looksAhead = true;
+
+    Heard heard = heardAround(asked, frame.exposure);
+    float3 around = heard.around + heard.beyond * irradianceOn(lobes.normal) / PI;
+    float3 behind = heard.behind + heard.beyond * irradianceOn(-lobes.normal) / PI;
+    float3 diffused = lobes.diffuse * lerp(around, behind, lobes.letsThrough);
+    float3 spread = lerp(float3(1.0), float3(cosineOfTheBand(0), cosineOfTheBand(1), cosineOfTheBand(2)) / PI, saturate(lobes.alpha));
+    float3 ahead = heard.ahead + (heard.skyAhead + heard.beyond) * skyBy(mirrored, spread);
     float3 mirroring = surface.transmission > 0.0 ? float3(lobes.reflected) : specularShareOf(surface, lobes.from);
 
-    return diffused + mirroring * skyBy(mirrored, spread);
+    return diffused + mirroring * ahead;
 }
 
 float3 foggedLight(Met met, float3 along)
@@ -366,7 +378,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Surface surface = surfaceAt(pixel, through * far);
         Lobes lobes = lobesOf(surface, -along);
 
-        found = surface.glow + fromTheSun(surface, lobes) + fromTheLamps(pixel, far, surface, lobes) + fromTheSky(surface, lobes);
+        found = surface.glow + fromTheSun(surface, lobes) + fromTheLamps(pixel, far, surface, lobes) + fromAround(surface, lobes);
         found = hazedBefore(along, far * length(through)).over(found);
     }
 

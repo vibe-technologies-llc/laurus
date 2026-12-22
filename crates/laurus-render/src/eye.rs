@@ -21,12 +21,13 @@ use crate::{
     murk::{Murk, nearest},
     particles::{Berth, Emitter, ParticlesDrawn, Seen, Wafted, those_shown},
     placings::{Edition, Placings},
+    probes::{Probed, Probes, Standing as ProbedFrom, Stirred},
     reveal::Reveal,
     rings::{NO_RINGS, Ringing, Rings, Shown as RingsShown, cell_under},
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
-    shone::{self, Lamplit, LampsLit, Shone},
-    stood::{Moved, Stood, Strewing},
+    shone::{self, Lamplit, LampsLit, Shone, matters_within},
+    stood::{Ball, Disturbed, Moved, Stood, Strewing},
     sunward::Sunward,
     swell::{Tide, gusting, part_of_the_round, raised_over},
     trodden::{Listed, Treading, Treads, Trod, those_near},
@@ -50,6 +51,10 @@ const CLEAR: Fog = Fog {
 };
 const HALTON: [u32; 2] = [2, 3];
 const NEVER_REACHED: f32 = 2.0;
+const COSINE_THE_SUN_TURNS_UNHEEDED: f32 = 0.999;
+const METRES_A_LAMP_MOVES_UNHEEDED: f64 = 0.25;
+const SHARE_BRIGHTER_UNHEEDED: f32 = 0.25;
+const MOST_LAMPS_THAT_CHANGE_APART: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turns {
@@ -188,6 +193,76 @@ struct Looked {
 }
 
 impl Looked {
+    fn is_lit_otherwise_than(&self, before: &Self) -> bool {
+        let (now, had) = (&self.sky, &before.sky);
+
+        let is_as_bright = is_about(now.lux_above_the_air, had.lux_above_the_air);
+        let has_turned = now
+            .toward_the_sun
+            .normalize_or_zero()
+            .dot(had.toward_the_sun.normalize_or_zero())
+            < COSINE_THE_SUN_TURNS_UNHEEDED;
+
+        !is_as_bright || has_turned || self.clouds.is_some() != before.clouds.is_some()
+    }
+
+    fn lamps_that_changed(&self, before: &Self, wanting: &[Wanting]) -> Vec<Ball> {
+        let has_changed = |lamp: &Lamp, had: Option<&Lamp>| {
+            had.is_none_or(|had| {
+                !is_about(lamp.candela.max_element(), had.candela.max_element())
+                    || lamp.at.distance_squared(had.at) > METRES_A_LAMP_MOVES_UNHEEDED.powi(2)
+            })
+        };
+        let gone = before
+            .lamps
+            .iter()
+            .skip(self.lamps.len())
+            .map(|lamp| (lamp, wanting.first().map_or(0.0, |wanting| wanting.reach)));
+
+        self.lamps
+            .iter()
+            .zip(wanting)
+            .enumerate()
+            .filter(|(number, (lamp, _))| has_changed(lamp, before.lamps.get(*number)))
+            .map(|(_, (lamp, wanting))| (lamp, wanting.reach))
+            .chain(gone)
+            .map(|(lamp, reach)| Ball {
+                centre: lamp.at,
+                radius: matters_within(reach),
+            })
+            .collect()
+    }
+
+    fn stirs<'a>(
+        &self,
+        (before, by): (Option<&Self>, &'a Disturbed),
+        wanting: &[Wanting],
+    ) -> Stirred<'a> {
+        let Some(before) = before else {
+            return Stirred {
+                by,
+                lamps: Vec::new(),
+                is_lit_otherwise: false,
+                is_still: false,
+            };
+        };
+        let lamps = self.lamps_that_changed(before, wanting);
+
+        Stirred {
+            is_lit_otherwise: self.is_lit_otherwise_than(before)
+                || lamps.len() > MOST_LAMPS_THAT_CHANGE_APART,
+            is_still: by.is_nothing()
+                && self.lamps == before.lamps
+                && self.sky == before.sky
+                && self.fog == before.fog
+                && self.murks == before.murks
+                && self.clouds == before.clouds
+                && self.wind == before.wind,
+            lamps,
+            by,
+        }
+    }
+
     fn strewing(&self) -> Strewing<'_> {
         Strewing {
             crowds: &self.crowds,
@@ -211,6 +286,7 @@ pub struct Eye {
     pub(crate) charted: Charted,
     pub(crate) berths: Berths,
     pub(crate) maps: Maps,
+    pub(crate) probes: Arc<Probes>,
     pub(crate) wants: Wants,
     tells: Tells,
     sharpened: u64,
@@ -292,6 +368,7 @@ pub(crate) struct Readied {
     pub boughs: Shared,
     pub lamps: Shared,
     pub shone: Option<Shone>,
+    pub probed: Option<Probed>,
     pub lamplit: Option<Lamplit>,
     pub wafted: Option<Wafted>,
     pub particles: ParticlesDrawn,
@@ -348,6 +425,10 @@ pub(crate) const fn fogged_over(size: Size) -> Size {
         width: size.width.div_ceil(2),
         height: size.height.div_ceil(2),
     }
+}
+
+fn is_about(one: f32, other: f32) -> bool {
+    (one - other).abs() <= one.abs().max(other.abs()) * SHARE_BRIGHTER_UNHEEDED
 }
 
 fn radical(mut index: u32, base: u32) -> f32 {
@@ -668,6 +749,12 @@ impl Eye {
         self.has_jumped = true;
     }
 
+    pub(crate) fn hears_as(&mut self, probes: &Arc<Probes>) {
+        if !Arc::ptr_eq(&self.probes, probes) {
+            self.probes = Arc::clone(probes);
+        }
+    }
+
     pub const fn settled(&self) -> u32 {
         self.settled
     }
@@ -927,18 +1014,31 @@ impl Eye {
         let lamplit = (wafted.is_some() && effort.lit == Lit::Traced)
             .then(|| Lamplit::by_every_lamp(&by, scene.lamps));
 
-        let shone = if effort.lit == Lit::Rasterized {
+        let (shone, probed) = if effort.lit == Lit::Rasterized {
             let wanting: Vec<Wanting> = scene.lamps.iter().map(|lamp| by.wants(lamp)).collect();
             let seen_before = self.before.as_ref();
 
-            let maps = self.mapped(
+            let (maps, disturbed) = self.mapped(
                 (world, scene.placings),
                 (&looked, seen_before),
                 &posing,
                 (&wanting, &judging),
             )?;
 
-            Some(Shone::of(
+            let probed = (effort.bounces > 0).then(|| {
+                self.probes.follows(
+                    world,
+                    &ProbedFrom {
+                        eye: view.position,
+                        about: basis.forward * plane,
+                        size,
+                        is_settling: !effort.reconstructed,
+                    },
+                    &looked.stirs((seen_before, &disturbed), &wanting),
+                )
+            });
+
+            let shone = Shone::of(
                 &by,
                 scene.lamps,
                 &wanting,
@@ -951,9 +1051,11 @@ impl Eye {
                         heavens.toward(),
                     )
                 }),
-            ))
+            );
+
+            (Some(shone), probed)
         } else {
-            None
+            (None, None)
         };
 
         Ok(Readied {
@@ -977,6 +1079,7 @@ impl Eye {
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),
             shone,
+            probed,
             lamplit,
             wafted,
             particles,
@@ -1017,7 +1120,7 @@ impl Eye {
         (looked, before): (&Looked, Option<&Looked>),
         posing: &Posing,
         (wanting, judging): (&[Wanting], &Judging),
-    ) -> Result<(Mapped, Moved)> {
+    ) -> Result<((Mapped, Moved), Disturbed)> {
         let (moved, mut disturbed) = self
             .stood
             .follows(world, placings, (&self.bodies, posing))?;
@@ -1041,7 +1144,7 @@ impl Eye {
             )
         });
 
-        Ok((mapped, moved))
+        Ok(((mapped, moved), disturbed))
     }
 
     pub(crate) fn saw(&mut self, readied: Readied) {
@@ -1052,7 +1155,13 @@ impl Eye {
         let is_waiting = readied
             .shone
             .as_ref()
-            .is_some_and(|shone| shone.mapped.is_waiting());
+            .is_some_and(|shone| shone.mapped.is_waiting())
+            || readied.probed.as_ref().is_some_and(Probed::is_waiting);
+
+        if let Some(probed) = readied.probed {
+            self.probes.saw(probed);
+        }
+
         let (mapped, moved) = readied
             .shone
             .map(|shone| (shone.mapped, shone.moved))

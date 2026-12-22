@@ -687,6 +687,8 @@ impl Studio {
     ) -> Result<Option<Filmed>> {
         let mut others = Eyes::new();
 
+        others.hear_as_does(eye);
+
         if let Some((pixels, Some((cover, _)))) = pixels {
             for _ in 0..FRAMES_ANOTHER_EYE_SETTLES_OVER {
                 self.sees_beside(world, &mut others, cover.glances, pixels)?;

@@ -50,10 +50,12 @@ const LIGHT_LEFT_OUT_PAST_THE_REACH_OF_LAMPS: f32 = 3e-4;
 
 const RASTERIZED: Effort = Effort {
     lit: Lighting::Rasterized,
+    bounces: 0,
     ..Effort::REFERENCE
 };
 const LIVE_AND_RASTERIZED: Effort = Effort {
     lit: Lighting::Rasterized,
+    bounces: 0,
     ..Effort::LIVE
 };
 const SUN_ALONE: Effort = Effort {

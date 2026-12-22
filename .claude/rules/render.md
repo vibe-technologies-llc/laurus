@@ -562,11 +562,13 @@ once and nothing of colour is written twice.
   sixteen texels. The last tenth of each cascade fades into the next, and the last into sunlight.
 - **The sky lights by nine terms** (`skyward`): the sky a path would see, clouds and all, read in 2048 directions and
   kept as harmonics. A surface takes their irradiance and a mirror their light toward its reflection, smoothed by its
-  roughness. Nothing shades the sky yet, so a room is lit by it as the open is.
+  roughness. That is the light past the last probe, and all there is of it in an effort of no bounces, where nothing shades it.
+- **What is given back is heard by probes** (*Probes*, below): the sky as far as a place sees it, what surfaces give back of the sun and the
+  lamps, and what glows. A pixel asks them for its irradiance and for what a dull mirror of it shows.
 - **A lamp reaches as far as its light can be told** (`reach_of`): to `LEAST_LIGHT_A_LAMP_REACHES`, a thousandth of what
   the exposure makes one, about the first step out of black of eight bits, eased out so nothing ends in an edge. What the
   tracer sees past it is what a frame leaves out. A beam lights the ball about its cone and no more (`lit_by`). What
-  glows lights itself alone.
+  glows and is no lamp lights through the probes.
 - **A pixel asks the lamps of its cell alone** (`celled`, `shared/cells.slang`). A tile of 32 pixels and a slice of
   depth, 64 of them between the nearest and the farthest light, each keep a bit a lamp, and a pixel's cell is what both say: tiles and slices are worked out and
   not tiles times slices. A bit a lamp cannot overflow, so a cell never drops one
@@ -622,6 +624,57 @@ once and nothing of colour is written twice.
   in the first frame for the 90 lamps it has room for, and nothing after (`thrown` and `pierced`). Choosing among the 200 takes the
   processor 0.2 ms while the eye moves. `laurus capture --times` says how many were lit, by maps, without room, waiting
   and left out.
+
+### Probes
+
+`Probes` (`probes.rs`, `shared/probes.slang`) hold the light that is given back, by raster alone and where its effort has bounces. Each is a
+point of a lattice laid in the world that knows, by direction, the light arriving at it, a narrower picture of what it sees and how far away
+that is.
+
+- **Four lattices, one coarser than the other** (`METRES_BETWEEN_PROBES`: 1, 2.5, 6 and 15 m), stand about the eye, each `BLOCKS_OF_A_WINDOW`
+  blocks of 4x4x4, so 300 blocks reach 7.5 m finely and 112 m at all. What they cost follows from that and never from the world. A pixel asks the
+  finest that reaches it and fades into the next over its last cell, and past the last into the harmonics of the sky.
+- **A probe is a place in the world, not beside the eye.** A block is known by its tier and where it stands, and holds a slot of an atlas for as long
+  as someone asks for it, so walking moves nothing that was learnt and a place come back to is still lit. One unasked for `TURNS_KEPT_WHILE_UNASKED`
+  frames is let go when another wants its room.
+- **Eyes share them** (`Eye::hears_as`): what one has lit the next is given, and since they hold nits and not what an exposure makes of them, eyes
+  adapted differently read the same. A small eye does not ask for the finest and lights `FEWEST_BLOCKS_LIT_BY_A_SMALL_EYE` blocks a frame or a share by
+  its pixels (`eyes_near_one_another_ask_for_the_same_probes`). So six panels in a room cost the light of one.
+- **Lighting a probe is `RAYS_OF_A_PROBE` rays and `AIMED_OF_A_PROBE` aimed at what glows** (`probed`), the rays of a spiral turned anew each round. What
+  they hit is lit by the sun, by one lamp drawn as a path draws one and by the probes as they were, which is every bounce after the first for the price
+  of a read. Glass is gone through, up to four panes, with its tint. `steeped` lays the rays into the atlas.
+- **`BLOCKS_LIT_A_FRAME` blocks are lit a frame**, those longest unlit first, the finer oftener. One never lit goes before all, the coarsest first and all
+  of it at once, so nothing is black on a cut. A round weighs four in as many as were heard, so the first, which knew no bounce, are soon
+  forgotten. After `ROUNDS_BEFORE_REST` rounds in a still world a probe is lit no more
+  (`probes_of_a_still_world_rest_and_are_lit_again_once_something_moves`); a still capture waits for `ROUNDS_BEFORE_A_STILL_PICTURE` of them
+  and does not settle before.
+- **What changes is forgotten where it did** (`Stirred`). While anything moves no more than `ROUNDS_HEEDED_WHILE_THINGS_MOVE` count, beside what
+  moved fewer, where a lamp was lit or put out one, and everywhere one when the sun turns or a hundred lamps change
+  (`what_was_heard_is_forgotten_beside_a_lamp_that_changed_and_far_from_it_kept`).
+- **Three things keep the light on its own side of a wall.** How far a probe sees by direction, its mean and its square, tells how likely it sees the
+  place at all, cubed; the lobe that learns it is narrow (`NARROWNESS_OF_DEPTH`), since a wide one takes the depth of a doorway for that of
+  the wall beside it. A probe behind the surface weighs next to nothing. One that hits the backs of what surrounds it is buried, and is heard only where
+  no other is. A place asks from a little off its surface, along its facing and toward the eye.
+- **Where no probe is heard it is dark, never the sky.** A probe that is missing or buried is not made up for by the sky, or a cellar would be lit by it:
+  the light fades to nothing with what is heard (`LEAST_HEARD`).
+- **The atlas grows by rows of 32 blocks**, 4 MB a row, from `FEWEST_ROWS` to `MOST_ROWS`, 40 MB to 80, and what was learnt is copied over
+  (`regrown`). With no room left what is longest unasked goes, and a block that finds none is left to the coarser lattice about it.
+- **Held to the tracer** (`probed` tests): a room lit by a lamp, one lit through a window the size of its wall and one lit by what glows, all of
+  matt walls, are each as bright as traced with eight bounces to within 5 %, 5 % and 20 %, and every sixteenth of the picture to within a
+  half. A closed room beside a bright one is lit by less than 0.3 % of it (`a_dark_room_beside_a_bright_one_stays_dark`) and one under a bright sky by less
+  than half a thousandth (`a_closed_room_keeps_the_sky_out`), through walls of no thickness.
+- **Light is known no finer than its lattice.** A place nearer than a metre to a small thing that glows is lit as if it were further off, and what is
+  smaller than a cell throws no shade of its own into what is given back.
+
+What was taken over of hans's probes, and why. Taken: a narrow lobe for depth, buried probes known by the backs they hit, no sky around a probe that is not
+heard, hits lit as matt from the probes of the frame before, and a mirror never shown what another room holds. Not taken: probes
+placed by hand or by the bounds of a scene, since a world is streamed and has none; probes moved out of walls, since telling the buried ones apart and
+standing them close was enough in the scenes held to the tracer; and geometry captured per probe to be lit again, since a device that is let in
+traces rays.
+
+**On a device that cannot trace rays**, which is refused today, the same atlases would be filled another way: a block's probes each drawn once by raster
+into a small picture of albedo, normal and depth by direction, of what does not move, and `probed` would read those and light them again where it now traces, with the maps of
+the sun and the lamps for its shadows. All that reads a probe would stay as it is. Nothing of that is built.
 
 ## What is drawn
 
@@ -1024,6 +1077,8 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
 - **Each eye culls, cuts its clusters, streams, meters, denoises and accumulates by itself**: all of that is in its `Eye`, and its
   graph runs on a `Recorder` of its own, so what the device tells a frame later is told of that eye alone. Any number of them see to
   the bit what one alone would (`eyes_open_at_once_each_see_to_the_last_bit_what_one_alone_would`).
+- **But probes are shared** (*Probes*), so by raster and with bounces an eye sees what others taught the probes it asks: the same light, further
+  settled and not the same bits. An eye that rests lights none.
 - **Another eye is a graph of its own, run before the frame's**, and not passes within it. Its developed picture is kept
   (`Kept`) and read as any other, so a frame that shows it and does not draw it costs one read, the plan of the frame's graph is the
   same either way, and a graph's one permitted `bend` stays the frame's.

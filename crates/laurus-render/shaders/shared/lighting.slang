@@ -105,7 +105,7 @@ Reach reachOf(float level)
     return reach;
 }
 
-Laying layingAlong(Instance instance, Struck hit, Reached reached, float width, float3 along)
+public Laying layingAlong(Instance instance, Struck hit, Reached reached, float width, float3 along)
 {
     float across = width / max(abs(dot(reached.facing, along)), 0.1);
     Laying laying = Laying.onATriangle(

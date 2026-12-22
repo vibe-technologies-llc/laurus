@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use laurus_color::ImageDescription;
 use laurus_core::span;
@@ -13,6 +13,7 @@ use crate::{
     eye::{Eye, Shot},
     overlay::{LIGHT, unsignalled},
     painter::Painter,
+    probes::Probes,
     world::World,
 };
 
@@ -35,6 +36,7 @@ pub struct Eyes {
     of: BTreeMap<EyeId, Open>,
     drawn: u32,
     culls: Option<Culls>,
+    probes: Arc<Probes>,
 }
 
 #[derive(Default)]
@@ -96,6 +98,12 @@ impl Eyes {
         })
     }
 
+    pub(crate) fn hear_as_does(&mut self, eye: &Eye) {
+        if !Arc::ptr_eq(&self.probes, &eye.probes) {
+            self.probes = Arc::clone(&eye.probes);
+        }
+    }
+
     pub(crate) fn seen_by<'a>(&'a self, graph: &mut Graph<'a>, eye: EyeId) -> Option<Picture> {
         let open = self.of.get(&eye)?;
 
@@ -114,6 +122,8 @@ impl Eyes {
 
         for (turn, glance) in (0..).zip(glances) {
             let open = self.of.entry(glance.eye).or_default();
+
+            open.eye.hears_as(&self.probes);
 
             if let Some(culls) = self.culls {
                 open.eye.culls(culls);

@@ -580,7 +580,7 @@ impl Painter {
         let shone = self.shiner.shone(
             graph,
             (world, &self.culler),
-            (readied, &eye.maps),
+            (readied, &eye.maps, &eye.probes),
             &given,
             stands.boxes,
         );

@@ -513,6 +513,7 @@ impl Renderer {
                     sights,
                 } = *seen;
 
+                beside.hear_as_does(eye);
                 beside.see(
                     &mut Onlooking {
                         painter: &mut self.painter,

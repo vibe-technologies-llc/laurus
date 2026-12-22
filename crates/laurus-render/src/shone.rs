@@ -10,6 +10,7 @@ use crate::{
     heavens::knows_the_heavens,
     lampward::{Mapped, Maps, Shines, Wanting, lit_by, spread_of},
     lasting::Given,
+    probes::{Prober, Probes, knows_the_probes},
     scene::Lamp,
     shaders::{Cascade, Celling, Gleam, Shining, Side, celled, shone, skyward},
     stood::{Ball, Moved},
@@ -76,10 +77,15 @@ pub struct Shiner {
     skyward: Compute,
     celled: Compute,
     shone: Compute,
+    prober: Prober,
 }
 
 fn reach_of(lamp: &Lamp, exposure: f32) -> f32 {
     (lamp.candela.max_element().max(0.0) * exposure / LEAST_LIGHT_A_LAMP_REACHES).sqrt()
+}
+
+pub(crate) const fn matters_within(reach: f32) -> f32 {
+    reach / REACHES_FARTHER_THAN_IT_MATTERS_BY
 }
 
 pub(crate) fn may_be_seen(centre: Vec3, reach: f32, basis: &Basis) -> bool {
@@ -101,7 +107,7 @@ impl Looked<'_> {
     pub(crate) fn wants(&self, lamp: &Lamp) -> Wanting {
         let reach = reach_of(lamp, self.exposure);
         let lit = lit_by(lamp, reach);
-        let matters = reach / REACHES_FARTHER_THAN_IT_MATTERS_BY;
+        let matters = matters_within(reach);
         let away = (lamp.at - self.eye).as_vec3().length();
 
         let metres_of_a_pixel = away.max(matters) * self.angle_of_a_pixel;
@@ -284,6 +290,7 @@ impl Shiner {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
             shone: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
+            prober: Prober::new(gpu)?,
         })
     }
 
@@ -347,13 +354,20 @@ impl Shiner {
         &'a self,
         graph: &mut Graph<'a>,
         (world, culler): (&'a World, &'a Culler),
-        (readied, maps): (&Readied, &'a Maps),
+        (readied, maps, probes): (&Readied, &'a Maps, &'a Probes),
         given: &Given,
         boxes: Records,
     ) -> Option<Lit> {
         let shone = readied.shone.as_ref()?;
 
         let harmonics = self.skyward(graph, readied, given);
+        let probed = readied.probed.as_ref().map(|probed| {
+            let atlases =
+                self.prober
+                    .lit(graph, world, probes, (readied, probed), (given, harmonics));
+
+            (probed, atlases)
+        });
         let cast = self.cast(graph, (world, culler), readied, shone, boxes);
         let cells = self.celled(graph, readied, &shone.lamplit);
         let lampward = shone
@@ -399,6 +413,7 @@ impl Shiner {
             .reads(shone::bound::FAR_CASCADE, far)
             .reads(shone::bound::FARTHEST_CASCADE, farthest);
         knows_the_heavens(&mut pass, &given.charts);
+        knows_the_probes(&mut pass, probed, given.charts.sky);
 
         Some(Lit {
             light: pass.writes(shone::bound::LIGHT, blank),

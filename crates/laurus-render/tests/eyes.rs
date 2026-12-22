@@ -51,6 +51,10 @@ const RASTERIZED: Effort = Effort {
     lit: Lit::Rasterized,
     ..Effort::LIVE
 };
+const RASTERIZED_WITHOUT_BOUNCES: Effort = Effort {
+    bounces: 0,
+    ..RASTERIZED
+};
 
 struct Stand {
     studio: Studio,
@@ -252,7 +256,7 @@ fn eyes_open_at_once_each_see_to_the_last_bit_what_one_alone_would() {
     let mut stand = Stand::set_up();
     let views = [(FIRST, before_the_wall()), (SECOND, behind_the_wall())];
 
-    for effort in [Effort::LIVE, RASTERIZED] {
+    for effort in [Effort::LIVE, RASTERIZED_WITHOUT_BOUNCES] {
         let alone = views.map(|one| stand.plays(&[one], effort, None).remove(0));
         let together = stand.plays(&views, effort, None);
         let beside_the_games = stand.plays(&views, effort, Some(behind_the_wall()));

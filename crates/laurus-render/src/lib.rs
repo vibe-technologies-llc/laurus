@@ -33,6 +33,7 @@ mod particles;
 mod peeks;
 mod placings;
 mod plots;
+mod probes;
 mod projector;
 mod rays;
 mod reconstructor;
