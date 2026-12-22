@@ -144,7 +144,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **A project from before lighting was chosen is stepped to say `lighting = "traced"`** (version 2), so it stays as it
   was made should the engine's own choice change (`a_project_made_before_lighting_was_chosen_stays_traced`); one
   begun since says nothing and is as the engine has it. `--lighting` lights a single capture otherwise.
-- **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG, a JPEG or a WebP inside the folder as `opens` is.
+- **`icon = "file.png"` is the picture of the game's window** (`icon_of`), any file a panel shows (`interface.md`), inside the folder as `opens` is.
   It is halved down to every size worth showing and laid in the middle of a square. One that cannot be read is said in the log
   and the engine's own stands in. The editor keeps the line and has no row for it.
 - **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is

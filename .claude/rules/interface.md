@@ -134,7 +134,9 @@ bar.share = 0.5
 
 ## Pictures
 
-- **A `picture` is a PNG, a JPEG or a WebP**, shown in the shape it has within its panel and as large as its
+- **A `picture` is any file a texture is read from**, a PNG, a JPEG, a WebP, a KTX2 or a DDS (`Coloured::seen_in`), its blocks unfolded
+  to pixels since the overlay reads no others (`a_panel_shows_a_ktx2_as_it_shows_the_picture_it_was_made_of`); one of
+  two channels is no picture and is refused. It is shown in the shape it has within its panel and as large as its
   pixels, `times` so many, where the panel names no size. With an `edge` it is cut in nine: the
   corners keep their size and what is between them stretches over the whole panel, so a frame fits any
   panel (`a_sliced_picture_keeps_its_corners_and_stretches_what_lies_between`).

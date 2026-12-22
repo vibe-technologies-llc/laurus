@@ -30,9 +30,9 @@ use crate::{
 };
 
 const DEEPEST: usize = 32;
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 17] = [
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 19] = [
     "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
-    "webp", "ttf", "otf", "webm", "mkv",
+    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv",
 ];
 
 #[derive(Debug, Default)]

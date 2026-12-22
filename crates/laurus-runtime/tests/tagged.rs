@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use laurus_asset::{Role, Texture};
 use laurus_color::{ColoursIn, Transfer};
 use laurus_runtime::{Game, Lighting, Stage, captured, cooked_ahead};
 
@@ -13,8 +14,10 @@ use crate::{
 const SIDE: u32 = 16;
 const BRICK: [u8; 3] = [190, 70, 50];
 const OF_DISPLAY_P3: [u8; 4] = [12, 13, 0, 1];
+const DISPLAY_P3_OF_A_KTX2: u8 = 10;
 const PLAIN_TAGGED_UNSAID_GLOWING: [[f64; 2]; 4] =
     [[-1.8, -1.2], [-0.8, -0.2], [0.2, 0.8], [1.2, 1.8]];
+const THREE_PANELS: [[f64; 2]; 3] = [[-1.2, -0.8], [-0.2, 0.2], [0.8, 1.2]];
 const MOST_APART: f64 = 2.5;
 
 const SPRITES: &str = r#"
@@ -114,6 +117,40 @@ fn flat_picture(colour: [u8; 3], codes: Option<[u8; 4]>) -> Vec<u8> {
     bytes
 }
 
+pub fn as_a_ktx2(png: &[u8], primaries: u8) -> Vec<u8> {
+    const BC7_CURVED: u32 = 146;
+    const HEADER: usize = 104;
+    const DESCRIPTION: usize = 44;
+    const PRIMARIES_ARE_SAID_AT: usize = 13;
+
+    let texture = Texture::from_source(png, Role::Colour).expect("a texture");
+    let level = &texture.levels[0];
+
+    let mut bytes = b"\xabKTX 20\xbb\r\n\x1a\n".to_vec();
+
+    bytes.resize(HEADER + DESCRIPTION, 0);
+
+    for (at, number) in [
+        (12, BC7_CURVED),
+        (16, 1),
+        (20, texture.width),
+        (24, texture.height),
+        (36, 1),
+        (40, 1),
+        (48, HEADER as u32),
+        (52, DESCRIPTION as u32),
+        (80, (HEADER + DESCRIPTION) as u32),
+        (88, level.len() as u32),
+        (96, level.len() as u32),
+    ] {
+        bytes[at..at + 4].copy_from_slice(&number.to_le_bytes());
+    }
+
+    bytes[HEADER + PRIMARIES_ARE_SAID_AT] = primaries;
+    bytes.extend(level);
+    bytes
+}
+
 fn as_display_p3([red, green, blue]: [u8; 3]) -> [u8; 3] {
     ColoursIn::DisplayP3
         .from_bt709([red, green, blue].map(|part| Transfer::Srgb.decoded(f64::from(part) / 255.0)))
@@ -126,6 +163,11 @@ fn pictures_into(folder: &Path) {
     for (name, bytes) in [
         ("plain.png", flat_picture(BRICK, None)),
         ("tagged.png", flat_picture(coded, Some(OF_DISPLAY_P3))),
+        ("blocks.ktx2", as_a_ktx2(&flat_picture(BRICK, None), 1)),
+        (
+            "tagged.ktx2",
+            as_a_ktx2(&flat_picture(coded, None), DISPLAY_P3_OF_A_KTX2),
+        ),
         ("unsaid.png", flat_picture(coded, None)),
         ("black.png", flat_picture([0; 3], None)),
         ("white.png", flat_picture([255; 3], None)),
@@ -209,12 +251,32 @@ fn a_panel_of_a_tagged_picture_looks_as_one_of_the_same_colours_in_srgb() {
     }
 
     captures_of(PANELS, &[Lighting::Rasterized], |_, pixels| {
-        let [plain, tagged, unsaid] = [[-1.2, -0.8], [-0.2, 0.2], [0.8, 1.2]]
-            .map(|across| channels_over(pixels, across, [-0.2, 0.2]));
+        let [plain, tagged, unsaid] =
+            THREE_PANELS.map(|across| channels_over(pixels, across, [-0.2, 0.2]));
 
         assert!(plain[0] > 100.0, "{plain:?}");
         assert!(farthest_apart(plain, tagged) < 1.5, "{plain:?} {tagged:?}");
         assert!(farthest_apart(plain, unsaid) > 5.0, "{plain:?} {unsaid:?}");
+    });
+}
+
+#[test]
+fn a_panel_shows_a_ktx2_as_it_shows_the_picture_it_was_made_of() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scene = PANELS
+        .replace("tagged.png", "blocks.ktx2")
+        .replace("unsaid.png", "tagged.ktx2");
+
+    captures_of(&scene, &[Lighting::Rasterized], |_, pixels| {
+        let [plain, blocks, tagged] =
+            THREE_PANELS.map(|across| channels_over(pixels, across, [-0.2, 0.2]));
+
+        assert!(plain[0] > 100.0, "{plain:?}");
+        assert!(farthest_apart(plain, blocks) < 2.0, "{plain:?} {blocks:?}");
+        assert!(farthest_apart(plain, tagged) < 2.0, "{plain:?} {tagged:?}");
     });
 }
 

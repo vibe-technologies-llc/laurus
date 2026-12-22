@@ -229,7 +229,7 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "picture" => Picture says "A picture shown in a panel, a PNG, a JPEG or a WebP." {
+    "picture" => Picture says "A picture shown in a panel, a PNG, a JPEG, a WebP, a KTX2 or a DDS." {
         file: String = String::new(), Kind::Text, "The picture's file; save: followed by a slot is the picture beside a save.";
         edge: f32 = 0.0, Kind::number(0.0, 1e4, "px"), "How many pixels of its edge keep their size where it is cut in nine to fit any panel; 0 does not cut it.";
         times: f32 = 1.0, Kind::number(0.0, 1e3, "×"), "How many times as large as its pixels it is shown where its panel says no size.";

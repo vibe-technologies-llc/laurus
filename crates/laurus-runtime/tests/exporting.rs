@@ -7,13 +7,13 @@ use std::{
 use laurus_asset::{Pack, Plain};
 use laurus_runtime::exported;
 
-use crate::staging::Scratch;
+use crate::{staging::Scratch, tagged::as_a_ktx2};
 
 const PROJECT: &str =
     "laurus = \"project\"\nversion = 1\nname = \"A Game: of mine\"\nopens = \"first.toml\"\n";
 const WITH_AN_ICON: &str = "laurus = \"project\"\nversion = 1\nname = \"Badged\"\nopens = \"first.toml\"\nicon = \"badge.png\"\n";
 const SCENE: &str = "laurus = \"scene\"\nversion = 1\n";
-const A_SCRIPT: &str = "fn begins() {\n    let tune = \"tune.ogg\";\n    let gone = \"pictures/gone.png\";\n    let other = \"models/ball.glb\";\n    let words = \"not a file, nor a name.\";\n    let help = \"scenes/more.toml\";\n}\n";
+const A_SCRIPT: &str = "fn begins() {\n    let tune = \"tune.ogg\";\n    let gone = \"pictures/gone.png\";\n    let other = \"models/ball.glb\";\n    let words = \"not a file, nor a name.\";\n    let help = \"scenes/more.toml\";\n    let key = \"pictures/key.ktx2\";\n}\n";
 
 fn begun(scratch: &Scratch, project: &str) -> PathBuf {
     let folder = scratch.path("project");
@@ -81,7 +81,7 @@ fn a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found
     assert!(!named.contains(&"unnamed.glb"), "{named:?}");
     assert_eq!(
         made.missing.iter().collect::<Vec<_>>(),
-        ["pictures/gone.png"]
+        ["pictures/gone.png", "pictures/key.ktx2"]
     );
 }
 
@@ -245,11 +245,24 @@ fn an_exported_folder_holds_a_desktop_entry_that_names_its_program_and_icons() {
 
 #[test]
 fn the_icon_a_project_names_is_the_one_its_exported_folder_holds_at_every_usual_size() {
+    for in_blocks in [false, true] {
+        holds_the_badge_as_its_icon(in_blocks);
+    }
+}
+
+fn holds_the_badge_as_its_icon(in_blocks: bool) {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, WITH_AN_ICON);
     let into = scratch.path("export");
+    let badge = project.join("badge.png");
 
-    a_badge(&project.join("badge.png"), 64);
+    a_badge(&badge, 64);
+
+    if in_blocks {
+        let drawn = fs::read(&badge).expect("a badge");
+
+        fs::write(&badge, as_a_ktx2(&drawn, 1)).expect("a badge in blocks");
+    }
 
     exported(
         &project,
