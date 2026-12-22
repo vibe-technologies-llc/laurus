@@ -11,22 +11,22 @@ use laurus_input::{Controls, FromAfar, Input, Player, Word};
 use laurus_net::{Channel, PeerId};
 use laurus_scene::Clock;
 
-use super::{CHANGES, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
+use super::{CHANGES, DRIVEN, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
 use crate::{
-    driving::GETS_IN,
     game::{Bound, STEP, Seat},
     net::{
+        driven::driven_read,
         following::Follower,
-        input::{self, Stepped, Wish, seat_read},
-        leading::{Led, StepsOfEach, Stood, eyes_of, person_of, stood_read, walks_by_themselves},
+        input::{self, Stepped, seat_read},
+        leading::{Led, StepsOfEach, eyes_of, person_of, walks_by_themselves},
         limbs::limbs_read,
         moves::Moves,
+        righting::{Answer, Taken},
+        stood::stood_read,
     },
-    person::{FLIES_AGAIN, ON_FOOT},
+    person::ON_FOOT,
     verbs::SCRIPTED,
 };
-
-const LEFT_TO_THE_HOST: [&str; 2] = [FLIES_AGAIN, GETS_IN];
 
 pub(super) struct Joined {
     pub(super) server: PeerId,
@@ -98,11 +98,15 @@ fn not_played_here(world: &World, asked: Vec<Word>) -> Vec<Word> {
     let has_a_figure = world
         .get_resource::<Net>()
         .is_some_and(Net::plays_their_own_figure);
-    let walked = actions_of(controls, ON_FOOT)
-        .into_iter()
-        .filter(|action| !has_a_figure || LEFT_TO_THE_HOST.contains(&action.as_ref()));
 
-    asked.into_iter().chain(walked).collect()
+    if has_a_figure {
+        return asked;
+    }
+
+    asked
+        .into_iter()
+        .chain(actions_of(controls, ON_FOOT))
+        .collect()
 }
 
 pub fn asked_of_a_step(world: &mut World) -> Input {
@@ -186,14 +190,31 @@ impl Net {
                 }
             },
 
+            DRIVEN => match (driven_read(rest), &mut joined.follower) {
+                (Ok((at, driven)), Some(follower)) => follower.hears_driven(at, driven),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "how the host says others drive was not read");
+                }
+            },
+
             STANDS => match (stood_read(rest), &joined.follower) {
                 (Ok((after, stood)), Some(follower)) => {
-                    let stood: Vec<(Entity, Stood)> = stood
+                    let answers: Vec<Answer> = stood
                         .into_iter()
-                        .filter_map(|stood| Some((follower.entity(world, stood.number)?, stood)))
+                        .filter_map(|stood| {
+                            Some(Answer {
+                                entity: follower.entity(world, stood.number)?,
+                                sits_in: stood
+                                    .sits_in
+                                    .and_then(|seat| follower.entity(world, seat)),
+                                stood,
+                            })
+                        })
                         .collect();
 
-                    Led::is_put_right(world, after, &stood);
+                    Taken::is_answered(world, after, &answers);
                 }
 
                 (Ok(_), None) => {}
@@ -299,12 +320,12 @@ impl Net {
         }
     }
 
-    pub(super) fn wished(&mut self, number: u32, wish: Wish) {
+    pub(super) fn did(&mut self, step: &Stepped) {
         if let Side::Joins(joined) = &mut self.side
             && let Some(last) = joined.steps.back_mut()
-            && last.number == number
+            && last.number == step.number
         {
-            last.walks = Some(wish);
+            last.clone_from(step);
         }
     }
 
@@ -381,7 +402,7 @@ impl Joined {
         let step = Stepped {
             number: self.steps_taken,
             holds,
-            walks: None,
+            ..Stepped::default()
         };
 
         self.steps.push_back(step.clone());

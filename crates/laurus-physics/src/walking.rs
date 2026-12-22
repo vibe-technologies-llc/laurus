@@ -99,7 +99,10 @@ struct Seeming {
 pub struct WalkedApart;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Resource)]
-pub struct WalksAlone(Entity);
+pub struct WalksAlone {
+    walker: Entity,
+    pushes: bool,
+}
 
 struct Walk<'a> {
     queries: QueryPipeline<'a>,
@@ -1082,7 +1085,27 @@ type Walkers<'a> = (
 );
 
 pub fn walks_alone(world: &mut World, walker: Entity) {
-    world.insert_resource(WalksAlone(walker));
+    is_walked(
+        world,
+        WalksAlone {
+            walker,
+            pushes: true,
+        },
+    );
+}
+
+pub fn walks_over_again(world: &mut World, walker: Entity) {
+    is_walked(
+        world,
+        WalksAlone {
+            walker,
+            pushes: false,
+        },
+    );
+}
+
+fn is_walked(world: &mut World, alone: WalksAlone) {
+    world.insert_resource(alone);
 
     if let Err(error) = world.run_system_cached(walkers_walk) {
         tracing::error!(
@@ -1110,6 +1133,7 @@ pub fn walkers_walk(
     } else {
         physics.world.gravity.y.abs()
     };
+    let pushes = alone.as_ref().is_none_or(|alone| alone.pushes);
     let is_underfoot = |hit: &Meeting| !is_seen_from_above && hit.facing.abs_diff_eq(DVec3::Y, 0.5);
 
     if seconds == 0.0 {
@@ -1121,7 +1145,7 @@ pub fn walkers_walk(
         let is_seated = above_it(entity).is_some_and(|seat| seats.contains(seat));
         let waits = alone
             .as_ref()
-            .map_or(is_apart, |alone| **alone != WalksAlone(entity));
+            .map_or(is_apart, |alone| alone.walker != entity);
 
         if waits && (!is_apart || limp.contains(entity)) {
             continue;
@@ -1186,7 +1210,7 @@ pub fn walkers_walk(
 
         for hit in met
             .iter()
-            .filter(|hit| walking.holds.is_none() && !is_underfoot(hit))
+            .filter(|hit| pushes && walking.holds.is_none() && !is_underfoot(hit))
         {
             physics.is_pushed(
                 hit,

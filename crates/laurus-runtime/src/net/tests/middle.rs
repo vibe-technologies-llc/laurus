@@ -46,6 +46,10 @@ impl Weather {
         lost_in_a_thousand: 50,
         twice_in_a_thousand: 10,
     };
+    pub const FAR_OFF: Self = Self {
+        delay: Duration::from_millis(150),
+        ..Self::FOUL
+    };
 }
 
 impl Middle {

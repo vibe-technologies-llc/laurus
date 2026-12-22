@@ -456,8 +456,8 @@ seat = {}
   weight. **What hardly moves holds at its peak**: the fall past it grows from nothing at standstill to whole at
   `METRES_A_SECOND_A_TYRE_SLIDES_FROM`, so a car stands on a slope and does not shudder as it stops.
 - **Each wheel is solved implicitly against the car it pushes**: the spin and the push along at once, with the brake's
-  torque as a friction that locks the wheel when it can, then the push sideways, each found by halving so the step
-  ends where the curve says. The wheels are gone over `SOLVED_OVER` times, there and back, the car's motion after each
+  torque as a friction that locks the wheel when it can, then the push sideways, each found by leaning on the last two
+  guesses and by a halving every few of them, so the step ends where the curve says in some ten guesses. The wheels are gone over `SOLVED_OVER` times, there and back, the car's motion after each
   push seen by the next; the drag, the springs and the fall of the step are in it first.
 - **The engine is a torque curve** peaking at `peak_at`, cut at `redline`, through the `gears` (ratios with commas
   between, what is no ratio passed over), `reverse` and `final_drive`, split evenly over the wheels that `drives`. A
@@ -576,6 +576,25 @@ rudder = { wide = 0.4, high = 0.5 }
 `scenes/basin.toml` is the sample: two boats of `scenes/boat.toml` in a basin, one at the quay to get into and one that the
 script of `scenes/drive.toml` drives round
 (`the_sample_basin_floats_its_boats_level_and_one_is_driven_round_and_one_away`).
+
+### Driven again, and seeming to drive
+
+What the network asks of a vehicle is in `underway.rs`, over the same wheels, screws and hulls as every step.
+
+- **`drives_again` drives one vehicle over steps it has already taken**, from where another says it was (`Underway`: its
+  place, how it moves, its `Driving` and each wheel's spin and spring) by what was asked of it since (`Hands`). It is done
+  aside, in a small world of rapier's that holds copies of what stands within its reach and of the loose bodies named
+  beside it, and nothing of the world itself is moved. It ends where the world had it to a few millimetres.
+- **It costs by what is near and not by the world**: 24 steps, a way there and back of 300 ms, take 1.1 to 1.3 ms beside a
+  yard of 3600 posts, all but a tenth of it the wheels
+  (`driving_again_costs_by_what_is_near_and_not_by_the_world`).
+- **`goes_on_as` sets a vehicle on as an `Underway` says**, wheels and gears with it.
+- **`seems_driven` shows one that is led as if it were driven**: its wheels roll as far as it goes, stand on the ground by
+  their springs, steer and are locked by the handbrake, and its screws and rudders turn, from where it was a frame ago and
+  what its driver is told to do. It pushes nothing.
+- **`bodies_about` finds what may be shoved**: the bodies near some others or in their way over the next 0.15 s.
+- **A walker who is walked apart has their body where they stand**, and none while they sit
+  (`walks_alone`; `walks_over_again` walks a step a second time and shoves nothing by it).
 
 ## Ragdolls
 

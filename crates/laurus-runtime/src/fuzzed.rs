@@ -9,7 +9,7 @@ use bevy_ecs::{entity::EntityHashSet, resource::Resource, world::Mut};
 use glam::{DQuat, DVec3, Vec3};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
-use laurus_physics::{Doing, Moving};
+use laurus_physics::{Doing, Driving, Hands, Moving};
 use laurus_scene::{
     Clock, Id, Parts, Place, Refused, Registry, Scene, Telling, Unfolded, Wire, Wrong,
 };
@@ -23,12 +23,13 @@ use crate::{
     holdings::Holding,
     motion::Condition,
     net::{
+        driven::{Driven, Runs, driven_read, driven_written},
         following::Follower,
         greeting::Greeting,
-        input::{self, Holds, Stepped, Wish},
-        leading::{Stood, stood_read, stood_written},
+        input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
         limbs::{Lies, LiesLimp, limbs_read, limbs_written},
-        moves::{Gone, Move, Moves},
+        moves::{Bearing, Gone, Move, Moves},
+        stood::{Goes, Rolls, Stood, stood_read, stood_written},
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -881,6 +882,7 @@ fn what_a_host_says_moves_in_any_bytes_is_read_back_or_refused() {
     let walks = Gone {
         does: Doing::Swimming,
         goes: DVec3::new(1.0, 0.0, -2.0),
+        wall: Bearing::of(DVec3::X),
     };
 
     let seeds = Moves::written(
@@ -969,7 +971,22 @@ fn where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused() {
         },
         walks,
         is_low: walks.is_some(),
+        sits_in: None,
+        goes: None,
     };
+    let goes = |drives| Goes {
+        velocity: Vec3::new(0.0, -1.0, 20.0),
+        spin: Vec3::Y,
+        drives,
+    };
+    let rolls = Rolls {
+        gear: 3,
+        rpm: 4200.0,
+        shifts_for: 0.1,
+        steered: -0.4,
+        wheels: vec![[60.0, 0.05]; 4],
+    };
+
     let seeds = [
         stood_written(0, &[], 1000),
         stood_written(
@@ -981,8 +998,21 @@ fn where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused() {
                     Some(Gone {
                         does: Doing::InTheAir,
                         goes: DVec3::new(0.5, -9.0, 0.0),
+                        wall: None,
                     }),
                 ),
+                Stood {
+                    sits_in: Some(12),
+                    ..stands(4, None)
+                },
+                Stood {
+                    goes: Some(goes(None)),
+                    ..stands(5, None)
+                },
+                Stood {
+                    goes: Some(goes(Some(rolls))),
+                    ..stands(6, None)
+                },
             ],
             1000,
         ),
@@ -995,6 +1025,36 @@ fn where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused() {
             let again = stood_read(&stood_written(*after, stood, usize::MAX));
 
             assert_eq!(again.as_ref(), Ok(&(*after, stood.clone())));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn how_a_host_says_others_drive_in_any_bytes_is_read_back_or_refused() {
+    let driven = |number, driving: Driving| Driven {
+        number,
+        runs: Runs::of(&driving),
+    };
+    let seeds = driven_written(
+        90_000,
+        &[
+            driven(1, Driving::default()),
+            driven(300, Driving::resumed(4, 5200.0, -0.25)),
+        ],
+    );
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = driven_read(bytes);
+
+        if let Ok((at, driven)) = &read {
+            let again: Vec<Driven> = driven_written(*at, driven)
+                .iter()
+                .flat_map(|message| driven_read(message).expect("what was written").1)
+                .collect();
+
+            assert_eq!(&again, driven);
         }
 
         Verdict::of(&read)
@@ -1017,10 +1077,11 @@ fn a_greeting_of_any_bytes_is_as_ours_or_told_apart() {
 #[test]
 fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
     let hop = |held, presses, by| FromAfar { held, presses, by };
-    let step = |number, holds: &Holds, walks| Stepped {
+    let step = |number, holds: &Holds, does| Stepped {
         number,
         holds: holds.clone(),
-        walks,
+        does,
+        ..Stepped::default()
     };
     let holds: Holds = [
         ("go".into(), hop(true, 1, [-0.5, 1.0])),
@@ -1028,16 +1089,45 @@ fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
         ("open-the-door".into(), hop(false, 255, [0.0; 2])),
     ]
     .into();
-    let runs = Wish::of(Vec3::new(3.0, 0.0, -1.0), 0.0, false, Some([90.0, -10.0]));
-    let leaps = Wish::of(Vec3::new(3.0, 0.0, -1.0), 2.9, true, None);
+    let runs = Wish::of(
+        Vec3::new(3.0, 0.0, -1.0),
+        0.0,
+        false,
+        Looks::at([90.0, -10.0]),
+    );
+    let leaps = Wish::of(Vec3::new(3.0, 0.0, -1.0), 2.9, true, Looks::default());
+    let steers = Levers::of(
+        &Hands {
+            throttle: 1.0,
+            steer: -0.3,
+            handbrake: false,
+            shifts: 1,
+        },
+        Looks::at([5.0, 5.0]),
+    );
 
     let seeds = [
         vec![],
-        vec![step(1, &Holds::new(), None)],
+        vec![step(1, &Holds::new(), Does::Nothing)],
         vec![
-            step(70_000, &holds, Some(runs)),
-            step(70_001, &holds, Some(runs)),
-            step(70_002, &holds, Some(leaps)),
+            step(70_000, &holds, Does::Walks(runs)),
+            step(70_001, &holds, Does::Walks(runs)),
+            step(70_002, &holds, Does::Walks(leaps)),
+        ],
+        vec![
+            Stepped {
+                gets: Some(Gets::In),
+                ..step(5, &Holds::new(), Does::Drives(steers))
+            },
+            step(
+                6,
+                &Holds::new(),
+                Does::Flies(Flight::at(DVec3::new(1.0e6, 40.0, -3.5))),
+            ),
+            Stepped {
+                lands: Some(DVec3::new(9.0, 0.5, 1.0e7)),
+                ..step(7, &Holds::new(), Does::Walks(runs))
+            },
         ],
     ]
     .map(|steps| input::written(&steps).bytes);
@@ -1065,7 +1155,7 @@ fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
             assert!(
                 steps
                     .iter()
-                    .filter_map(|step| step.walks)
+                    .filter_map(|step| step.does.walks())
                     .all(|wish| wish.wanted().is_finite() && wish.leaps() >= 0.0)
             );
             assert_eq!(written.left_out, 0);

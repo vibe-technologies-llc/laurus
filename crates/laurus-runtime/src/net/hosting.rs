@@ -1,20 +1,27 @@
 use std::{collections::BTreeSet, time::Duration};
 
-use bevy_ecs::world::{Mut, World};
+use bevy_ecs::{
+    entity::Entity,
+    world::{Mut, World},
+};
 use glam::DVec3;
 use laurus_input::{Controls, Player};
 use laurus_net::{Channel, PART_BYTES, PeerId};
+use laurus_physics::{Body, rests};
 use laurus_scene::{Clock, Packs, Registry};
 
-use super::{CHANGES, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
+use super::{CHANGES, DRIVEN, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
 use crate::{
+    driving::driver_of,
     game::{Bound, STEP},
     net::{
+        driven::{DrivenToTell, DrivenToldTo, driven_written, what_is_driven},
         input::{self, Holds, seat_written},
-        leading::{Led, StepsOfEach, Stood, person_of, stood_written},
+        leading::{Led, StepsOfEach, person_of},
         limbs::{LimbsToTell, LimbsToldTo, limbs_written, who_lies_limp},
         moves::Moves,
         queued::Queued,
+        stood::{Stood, stood_written},
         telling::{ToTell, ToldTo},
     },
     person::Person,
@@ -22,11 +29,13 @@ use crate::{
 };
 
 const A_GREETING_IS_WAITED_FOR: Duration = Duration::from_secs(3);
+const TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS: u32 = 8;
 
 struct ToSend {
     to: PeerId,
     told: ToTell,
     limbs: LimbsToTell,
+    driven: DrivenToTell,
     stands: Option<Stands>,
 }
 
@@ -45,6 +54,8 @@ impl Peer {
             queued: Queued::default(),
             told: ToldTo::default(),
             limp: LimbsToldTo::default(),
+            driven: DrivenToldTo::default(),
+            tellings: 0,
         }
     }
 }
@@ -57,6 +68,8 @@ pub(super) struct Peer {
     pub(super) queued: Queued,
     pub(super) told: ToldTo,
     pub(super) limp: LimbsToldTo,
+    pub(super) driven: DrivenToldTo,
+    pub(super) tellings: u32,
 }
 
 fn presses_anew(before: &Holds, now: &Holds) -> bool {
@@ -84,6 +97,29 @@ fn said_who_plays(peer: PeerId, plays: Option<Player>) {
     }
 }
 
+fn who_and_what_is_told(
+    world: &World,
+    person: Option<Entity>,
+    led: &[Entity],
+    telling: u32,
+) -> Vec<Entity> {
+    let is_theirs = |entity| {
+        Some(entity) == person
+            || driver_of(world, entity).is_some_and(|driver| Some(driver) == person)
+    };
+    let rests = |entity| world.get::<Body>(entity).is_some() && rests(world, entity);
+    let says_what_rests = telling.is_multiple_of(TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS);
+
+    let mut told: Vec<Entity> = led
+        .iter()
+        .copied()
+        .filter(|entity| says_what_rests || is_theirs(*entity) || !rests(*entity))
+        .collect();
+
+    told.sort_by_key(|entity| (!is_theirs(*entity), rests(*entity)));
+    told
+}
+
 impl Net {
     pub(super) fn tells_the_world(&mut self, world: &mut World) {
         let clock = world.resource::<Clock>();
@@ -102,6 +138,7 @@ impl Net {
 
         let stir = teller.looks(world);
         let limp = who_lies_limp(world);
+        let driven = what_is_driven(world);
         let mut also_looked = Vec::new();
         let mut to_send = Vec::new();
 
@@ -115,15 +152,20 @@ impl Net {
                 .iter()
                 .chain(&led)
                 .map(|entity| where_it_truly_is(world, *entity))
+                .chain(
+                    peer.plays
+                        .and_then(|player| world.resource::<Led>().flies(player)),
+                )
                 .collect();
             let to_tell = world.resource_scope(|world, registry: Mut<'_, Registry>| {
                 teller.to_tell(world, &registry, &stir, &mut peer.told, &from)
             });
-            let all = led
+            let all = who_and_what_is_told(world, person, &led, peer.tellings)
                 .into_iter()
-                .filter_map(|entity| Stood::of(world, teller.number_of(entity)?, entity))
+                .filter_map(|entity| Stood::of(world, entity, |entity| teller.number_of(entity)))
                 .collect();
 
+            peer.tellings = peer.tellings.wrapping_add(1);
             also_looked.extend(from);
             to_send.push(ToSend {
                 to: *id,
@@ -131,6 +173,9 @@ impl Net {
                 limbs: peer
                     .limp
                     .tells(&limp, |entity| peer.told.number_told(entity)),
+                driven: peer
+                    .driven
+                    .tells(&driven, |entity| peer.told.number_told(entity)),
                 stands: peer.plays.map(|_| Stands {
                     after: peer.queued.last_taken.number,
                     all,
@@ -150,6 +195,7 @@ impl Net {
             to: id,
             told: to_tell,
             limbs,
+            driven,
             stands,
         } = one;
         let mut stamp = Vec::new();
@@ -185,6 +231,15 @@ impl Net {
         ] {
             for message in limbs_written(at, &limp) {
                 self.sends(id, channel, LIMBS, &message);
+            }
+        }
+
+        for (channel, driven) in [
+            (Channel::Unreliable, driven.changing),
+            (Channel::Reliable, driven.settled),
+        ] {
+            for message in driven_written(at, &driven) {
+                self.sends(id, channel, DRIVEN, &message);
             }
         }
 

@@ -18,13 +18,14 @@ use crate::{
     cutscenes::Rollings,
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
+    net::leading::Led,
     walk::{FLYING, SWIVEL, swivelled, swivels, walks},
 };
 
 pub const ON_FOOT: &str = "on-foot";
 
 const GOES_ON_FOOT: &str = "go-on-foot";
-pub(crate) const FLIES_AGAIN: &str = "fly";
+const FLIES_AGAIN: &str = "fly";
 const LOOK: &str = "look";
 const WALK: &str = "walk";
 const HURRY: &str = "hurry";
@@ -177,13 +178,14 @@ pub fn who_is_played_takes_the_seat(world: &mut World) {
 }
 
 pub fn the_seat_is_taken_or_left(
-    (asked, rollings): (Res<'_, Asked>, Res<'_, Rollings>),
+    (asked, rollings, led): (Res<'_, Asked>, Res<'_, Rollings>, Res<'_, Led>),
     people: People<'_, '_>,
     mut seat: ResMut<'_, Seat>,
     mut bound: ResMut<'_, Bound>,
     mut walking: Query<'_, '_, (&mut Walker, &mut Walking)>,
 ) {
     let asked = asked.0.of(Player::FIRST);
+    let plays = u32::from(led.own.unwrap_or(Player::FIRST).number());
     let sits = seat.watches.and_then(|eyes| people.who_looks_from(eyes));
 
     if let Some(person) = sits
@@ -200,7 +202,7 @@ pub fn the_seat_is_taken_or_left(
         }
     } else if seat.watches.is_none()
         && asked.pressed(GOES_ON_FOOT)
-        && let Some(eyes) = people.eyes_of_the_first(is_the_first)
+        && let Some(eyes) = people.eyes_of_the_first(|person| person.player == plays)
     {
         *seat = Seat {
             watches: Some(eyes),
@@ -396,6 +398,14 @@ pub fn speed_of_a_leap(metres: f32, walker: &Walker) -> f32 {
     (2.0 * FALLS_A_SECOND * walker.gravity.max(0.0) * metres).sqrt()
 }
 
+fn is_landed(world: &mut World, at: DVec3) {
+    let mut led = world.resource_mut::<Led>();
+
+    if led.own.is_some() {
+        led.lands = Some(at);
+    }
+}
+
 fn stands_in_the_plane_where_one_looked(
     world: &mut World,
     person: Entity,
@@ -410,8 +420,10 @@ fn stands_in_the_plane_where_one_looked(
         && let Some(mut place) = world.get_mut::<Place>(person)
     {
         let at = view.position - above_the_feet * f64::from(place.scale);
+        let lands = at.with_z(place.at[2]);
 
-        place.at = at.with_z(place.at[2]).to_array();
+        place.at = lands.to_array();
+        is_landed(world, lands);
     }
 }
 
@@ -454,6 +466,10 @@ pub fn stands_where_one_flew(world: &mut World, eyes: Entity, view: &View) {
                 ..Standing::default()
             })
         };
+
+        let lands = DVec3::from(place.at);
+
+        is_landed(world, lands);
     }
 }
 

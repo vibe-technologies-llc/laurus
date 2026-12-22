@@ -1,10 +1,11 @@
-use glam::Vec3;
+use glam::{DVec3, Vec3};
 use laurus_input::{FromAfar, Player, Word};
+use laurus_physics::Hands;
 use laurus_scene::Unpacking;
 
 use super::{
-    FARTHEST, Garbled, Holds, MOST_ACTIONS, MOST_STEPS_TOLD, ROOM, Stepped, Wish, read, seat_read,
-    seat_written, written,
+    Does, FARTHEST, Flight, Garbled, Gets, Holds, Levers, Looks, MOST_ACTIONS, MOST_STEPS_TOLD,
+    ROOM, Stepped, Wish, read, seat_read, seat_written, written,
 };
 
 const SHORT: Garbled = Garbled::Unpacking(Unpacking::Short);
@@ -20,11 +21,12 @@ const fn hop(held: bool, presses: u8, by: [f32; 2]) -> FromAfar {
     FromAfar { held, presses, by }
 }
 
-fn step(number: u32, holds: Holds, walks: Option<Wish>) -> Stepped {
+fn step(number: u32, holds: Holds, does: Does) -> Stepped {
     Stepped {
         number,
         holds,
-        walks,
+        does,
+        ..Stepped::default()
     }
 }
 
@@ -43,8 +45,18 @@ fn message(names: &[&[u8]], steps: u8, newest: u8, rest: &[u8]) -> Vec<u8> {
 
 #[test]
 fn the_steps_last_taken_are_read_back_as_they_were_written() {
-    let runs = Wish::of(Vec3::new(1.5, 0.0, -4.25), 0.0, false, Some([359.0, -20.0]));
-    let leaps = Wish::of(Vec3::new(1.5, 0.0, -4.25), 2.97, true, Some([10.0, 89.0]));
+    let runs = Wish::of(
+        Vec3::new(1.5, 0.0, -4.25),
+        0.0,
+        false,
+        Looks::at([359.0, -20.0]),
+    );
+    let leaps = Wish::of(
+        Vec3::new(1.5, 0.0, -4.25),
+        2.97,
+        true,
+        Looks::at([10.0, 89.0]),
+    );
     let go = |by| {
         holds(&[
             ("hop", hop(true, 7, [0.0; 2])),
@@ -54,10 +66,10 @@ fn the_steps_last_taken_are_read_back_as_they_were_written() {
     };
 
     let steps = [
-        step(7, go([-0.5, 0.25]), Some(runs)),
-        step(8, go([-0.5, 0.25]), Some(runs)),
-        step(9, go([-0.5, 0.5]), Some(leaps)),
-        step(10, go([-0.5, 0.5]), None),
+        step(7, go([-0.5, 0.25]), Does::Walks(runs)),
+        step(8, go([-0.5, 0.25]), Does::Walks(runs)),
+        step(9, go([-0.5, 0.5]), Does::Walks(leaps)),
+        step(10, go([-0.5, 0.5]), Does::Nothing),
     ];
 
     let told = written(&steps);
@@ -66,16 +78,53 @@ fn the_steps_last_taken_are_read_back_as_they_were_written() {
     assert_eq!(read(&told.bytes), Ok(steps.to_vec()));
     assert!(told.bytes.len() < 100, "{}", told.bytes.len());
 
-    let [bearing, pitch] = runs.looks().expect("it looks");
+    let [bearing, pitch] = Does::Walks(runs).looks().expect("it looks");
 
     assert!((bearing - 359.0).abs() < 0.01 && (pitch + 20.0).abs() < 0.01);
     assert_eq!(runs.wanted(), Vec3::new(1.5, 0.0, -4.25));
 }
 
 #[test]
+fn how_one_drives_flies_and_lands_is_read_back_as_it_is_told() {
+    let driving = Levers::of(
+        &Hands {
+            throttle: 1.0,
+            steer: -0.5,
+            handbrake: true,
+            shifts: -1,
+        },
+        Looks::at([90.0, -5.0]),
+    );
+    let flight = Flight::at(DVec3::new(-9.5e6, 120.25, f64::NAN));
+
+    let steps = [
+        Stepped {
+            gets: Some(Gets::In),
+            ..step(1, Holds::new(), Does::Drives(driving))
+        },
+        Stepped {
+            gets: Some(Gets::Out),
+            ..step(2, Holds::new(), Does::Drives(driving))
+        },
+        step(3, Holds::new(), Does::Flies(flight)),
+        Stepped {
+            lands: Some(DVec3::new(0.1, -7.0, 1.0e6)),
+            ..step(4, Holds::new(), Does::Walks(Wish::default()))
+        },
+    ];
+
+    let hands = driving.hands();
+
+    assert_eq!(read(&written(&steps).bytes), Ok(steps.to_vec()));
+    assert_eq!((hands.throttle, hands.shifts), (1.0, -1));
+    assert!((hands.steer + 0.5).abs() < 0.005 && hands.handbrake);
+    assert_eq!(flight.looks_from(), DVec3::new(-9.5e6, 120.25, 0.0));
+}
+
+#[test]
 fn no_more_than_the_last_few_steps_are_told_and_none_that_asked_for_other_actions() {
     let many: Vec<Stepped> = (1..=20)
-        .map(|number| step(number, Holds::new(), None))
+        .map(|number| step(number, Holds::new(), Does::Nothing))
         .collect();
     let mut other = many.clone();
 
@@ -107,7 +156,7 @@ fn what_cannot_be_told_is_left_out_and_what_is_beyond_bounds_is_brought_within_t
 
     beyond.insert(Word::from(long), hop(true, 0, [0.0; 2]));
 
-    let beyond = [step(1, beyond, None)];
+    let beyond = [step(1, beyond, Does::Nothing)];
     let read_back = read(&written(&beyond).bytes).expect("what was written");
     let crowded: Vec<Stepped> = (1..=4)
         .map(|number| {
@@ -120,7 +169,7 @@ fn what_cannot_be_told_is_left_out_and_what_is_beyond_bounds_is_brought_within_t
                 })
                 .collect();
 
-            step(number, crowd, None)
+            step(number, crowd, Does::Nothing)
         })
         .collect();
     let crowded = written(&crowded);
@@ -128,7 +177,7 @@ fn what_cannot_be_told_is_left_out_and_what_is_beyond_bounds_is_brought_within_t
         Vec3::new(f32::NAN, f32::INFINITY, -1.0e9),
         -3.0,
         false,
-        Some([f32::NAN, 1.0e9]),
+        Looks::at([f32::NAN, 1.0e9]),
     );
 
     assert_eq!(written(&beyond).left_out, 2);
@@ -141,7 +190,8 @@ fn what_cannot_be_told_is_left_out_and_what_is_beyond_bounds_is_brought_within_t
     assert_eq!(wild.wanted(), Vec3::new(0.0, 0.0, -FARTHEST));
     assert_eq!(wild.leaps(), 0.0);
     assert!(
-        wild.looks()
+        Does::Walks(wild)
+            .looks()
             .is_some_and(|looks| looks.iter().all(|by| by.is_finite()))
     );
 }
@@ -182,8 +232,14 @@ fn broken_input_is_refused_for_what_is_wrong_with_it() {
         ),
         (one(&[0, 4, 0]), Garbled::Flags(4)),
         (one(&[1]), Garbled::Flags(1)),
-        (one(&[64, 0, 0]), Garbled::Flags(64)),
-        (one(&[8, 0, 0]), Garbled::Flags(8)),
+        (one(&[2]), Garbled::Flags(2)),
+        (one(&[128, 0, 0]), Garbled::Flags(128)),
+        (one(&[12, 0, 0]), Garbled::Flags(12)),
+        (message(&[], 1, 1, &[0, 4]), Garbled::Flags(4)),
+        (message(&[], 1, 1, &[0, 33]), Garbled::Flags(33)),
+        (message(&[], 1, 1, &[0, 10]), Garbled::Flags(10)),
+        (message(&[], 1, 1, &[0, 0xc2, 0, 0]), Garbled::Flags(0xc2)),
+        (message(&[], 1, 1, &[0, 7]), Garbled::Flags(7)),
         (
             one(&leans(&[f32::NAN, 0.0])),
             Garbled::Unpacking(Unpacking::NotFinite),
@@ -191,11 +247,11 @@ fn broken_input_is_refused_for_what_is_wrong_with_it() {
         (one(&leans(&[0.0, 2.0e4])), Garbled::TooFar),
         (one(&leans(&[0.0])), SHORT),
         (
-            message(&[], 1, 1, &[2, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0]),
+            message(&[], 1, 1, &[0, 1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0]),
             Garbled::TooFar,
         ),
         (
-            one(&[0, 1, 0, 9]),
+            one(&[0, 1, 0, 0, 9]),
             Garbled::Unpacking(Unpacking::Trailing { bytes: 1 }),
         ),
     ];

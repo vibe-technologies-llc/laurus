@@ -59,5 +59,8 @@ pub use crate::{
         Driving, Hands, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,
         sliding_share, treads_of, vehicles_drive,
     },
-    walking::{Doing, KEPT_FROM_WHAT_IS_MET, WalkedApart, Walking, walkers_walk, walks_alone},
+    walking::{
+        Doing, KEPT_FROM_WHAT_IS_MET, WalkedApart, Walking, walkers_walk, walks_alone,
+        walks_over_again,
+    },
 };

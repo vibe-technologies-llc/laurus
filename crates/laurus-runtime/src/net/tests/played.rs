@@ -270,7 +270,7 @@ fn who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them() {
     );
 }
 
-fn two_nimble_beside_a_wall(weather: Weather) -> Played {
+fn two_nimble_beside_a_wall(weather: Weather, runs: u32) -> Played {
     let entities = || {
         let nimble = Walker {
             keeps: 1.8,
@@ -289,26 +289,59 @@ fn two_nimble_beside_a_wall(weather: Weather) -> Played {
                     ..Solid::default()
                 }),
         );
-        let [(who, one), eyes] = someone(2, [3.0, 0.0, 0.0]);
+        let [(who, one), eyes] = someone(runs, [3.0, 0.0, 0.0]);
+        let person = one.part::<Person>().expect("a person");
 
         let runner = one.with(&nimble).with(&Person {
             pace: 6.5,
             leap: 1.25,
-            player: 2,
-            ..Person::default()
+            ..person
         });
 
         [floor(), wall, (who, runner), eyes]
             .into_iter()
-            .chain(someone(1, [0.0; 3]))
+            .chain(someone(3 - runs, [0.0; 3]))
     };
 
     Played::by(begun(entities(), ""), begun(entities(), ""), weather)
 }
 
 #[test]
+fn who_joined_is_told_which_side_a_wall_is_on_that_another_runs_along() {
+    let mut played = two_nimble_beside_a_wall(Weather::FOUL, 1);
+    let mut walls = Vec::new();
+
+    played.is_seated();
+
+    for frame in 0..160 {
+        match frame {
+            0 => presses(&mut played.host, Pressed::KeyW, Press::Pressed),
+            60 => presses(&mut played.host, Pressed::Space, Press::Pressed),
+            65 => presses(&mut played.host, Pressed::Space, Press::Released),
+            _ => {}
+        }
+
+        played.frame();
+
+        let runner = entity(&played.guest, "someone-1").expect("known");
+        let walking = played
+            .guest
+            .world
+            .get::<Walking>(runner)
+            .expect("they walk");
+
+        if walking.does() == Doing::RunningOnAWall {
+            walls.push(walking.wall().expect("a wall"));
+        }
+    }
+
+    assert!(walls.len() > 10, "{}", walls.len());
+    assert!(walls.iter().all(|wall| wall.distance(DVec3::NEG_X) < 0.05));
+}
+
+#[test]
 fn who_joined_slides_and_runs_along_a_wall_and_ends_where_the_host_has_them() {
-    let mut played = two_nimble_beside_a_wall(Weather::FOUL);
+    let mut played = two_nimble_beside_a_wall(Weather::FOUL, 2);
 
     played.is_seated();
 

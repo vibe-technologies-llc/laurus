@@ -72,9 +72,10 @@ use crate::{
     net::{
         self, Shared,
         leading::{
-            Led, StepsOfEach, scripts_lead_who_plays_here, who_is_led_goes,
-            who_is_put_right_is_eased, who_is_put_right_stands_again, who_plays_here_wishes,
+            Led, StepsOfEach, scripts_lead_who_plays_here, who_is_led_goes, who_plays_here_wishes,
         },
+        riding::{LeftSitting, who_joined_rides},
+        righting::{Taken, who_is_put_right_is_eased, who_is_put_right_stands_again},
         what_is_told_is_shown,
     },
     particles::{self, TriedOut, particles_begin, particles_hold_still, particles_let_go},
@@ -259,6 +260,8 @@ impl Default for Game {
         world.init_resource::<LooksFrom>();
         world.init_resource::<AlsoLooked>();
         world.init_resource::<Led>();
+        world.init_resource::<Taken>();
+        world.init_resource::<LeftSitting>();
         world.init_resource::<Faded>();
         world.init_resource::<Rigs>();
         world.init_resource::<Worn>();
@@ -436,12 +439,13 @@ impl Default for Game {
             (
                 cutscenes_go_on,
                 people_get_in_and_out,
+                who_joined_rides,
                 who_is_played_rises,
                 a_person_walks_where_asked,
-                who_plays_here_wishes,
                 minds_think,
                 agents_go,
                 the_driver_drives,
+                who_plays_here_wishes,
             )
                 .told()
                 .chain()

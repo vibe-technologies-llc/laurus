@@ -1,11 +1,12 @@
 use std::{collections::BTreeMap, str};
 
-use glam::Vec3;
+use glam::{DVec3, Vec3};
 use laurus_input::{FromAfar, Player, Word, is_a_word};
 use laurus_net::PART_BYTES;
+use laurus_physics::Hands;
 use laurus_scene::{Packs, Unpacked, Unpacking};
 
-use crate::net::moves::flag;
+use crate::net::moves::{FARTHEST as FARTHEST_ANYTHING_IS, flag};
 
 pub type Holds = BTreeMap<Word, FromAfar>;
 
@@ -25,15 +26,28 @@ const LEANS: u8 = 2;
 const NOBODY: u8 = 0;
 
 const HOLDS_THE_SAME: u8 = 1;
-const WALKS: u8 = 1 << 1;
-const WISHES_THE_SAME: u8 = 1 << 2;
+const DOES_THE_SAME: u8 = 1 << 1;
+const GETS_IN: u8 = 1 << 2;
+const GETS_OUT: u8 = 1 << 3;
+const LANDS: u8 = 1 << 4;
+const EVERY_FLAG: u8 = HOLDS_THE_SAME | DOES_THE_SAME | GETS_IN | GETS_OUT | LANDS;
+
+const NOTHING: u8 = 0;
+const WALKS: u8 = 1;
+const DRIVES: u8 = 2;
+const FLIES: u8 = 3;
+const WHAT_IS_DONE: u8 = 3;
+const LOOKS: u8 = 1 << 2;
 const CROUCHES: u8 = 1 << 3;
 const LEAPS: u8 = 1 << 4;
-const LOOKS: u8 = 1 << 5;
-const EVERY_FLAG: u8 = HOLDS_THE_SAME | WALKS | WISHES_THE_SAME | CROUCHES | LEAPS | LOOKS;
+const HOLDS_THE_HANDBRAKE: u8 = 1 << 5;
+const SHIFTS_UP: u8 = 1 << 6;
+const SHIFTS_DOWN: u8 = 1 << 7;
 
+const PARTS_OF_A_LEVER: f32 = 127.0;
+const PARTS_OF_A_METRE_FLOWN: f64 = 1024.0;
 const BYTES_OF_AN_ACTION: usize = 10;
-const BYTES_BESIDE_THE_ACTIONS: usize = 40;
+const BYTES_BESIDE_THE_ACTIONS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Garbled {
@@ -61,14 +75,46 @@ pub struct Wish {
     way: [i64; 3],
     leaps: f32,
     pub crouches: bool,
-    looks: Option<[u16; 2]>,
+    looks: Looks,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Looks(Option<[u16; 2]>);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Levers {
+    throttle: i8,
+    steer: i8,
+    handbrake: bool,
+    shifts: i8,
+    looks: Looks,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Flight([i64; 3]);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Does {
+    #[default]
+    Nothing,
+    Walks(Wish),
+    Drives(Levers),
+    Flies(Flight),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gets {
+    In,
+    Out,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stepped {
     pub number: u32,
     pub holds: Holds,
-    pub walks: Option<Wish>,
+    pub does: Does,
+    pub gets: Option<Gets>,
+    pub lands: Option<DVec3>,
 }
 
 impl From<Unpacking> for Garbled {
@@ -95,23 +141,54 @@ fn single_within_bounds(bytes: &mut Unpacked<'_>) -> Result<f32, Garbled> {
     }
 }
 
+impl Looks {
+    pub fn at([bearing, pitch]: [f32; 2]) -> Self {
+        let turned = within_bounds(bearing).rem_euclid(360.0) / 360.0;
+        let raised = within_bounds(pitch).clamp(-90.0, 90.0) / 90.0;
+
+        Self(Some([
+            (turned * TURNS_OF_A_BEARING).round() as u32 as u16,
+            ((raised * TURNS_OF_A_PITCH).round() as i16) as u16,
+        ]))
+    }
+
+    pub fn read(self) -> Option<[f32; 2]> {
+        self.0.map(|[bearing, pitch]| {
+            [
+                f32::from(bearing) * 360.0 / TURNS_OF_A_BEARING,
+                (f32::from(pitch as i16) * 90.0 / TURNS_OF_A_PITCH).clamp(-90.0, 90.0),
+            ]
+        })
+    }
+
+    const fn flags(self) -> u8 {
+        flag(LOOKS, self.0.is_some())
+    }
+
+    fn packed(self, into: &mut Vec<u8>) {
+        for part in self.0.into_iter().flatten() {
+            into.extend_from_slice(&part.to_le_bytes());
+        }
+    }
+
+    fn unpacked(flags: u8, bytes: &mut Unpacked<'_>) -> Result<Self, Garbled> {
+        if flags & LOOKS == 0 {
+            Ok(Self::default())
+        } else {
+            Ok(Self(Some([bytes.short()?, bytes.short()?])))
+        }
+    }
+}
+
 impl Wish {
-    pub fn of(wanted: Vec3, leaps: f32, crouches: bool, looks: Option<[f32; 2]>) -> Self {
+    pub fn of(wanted: Vec3, leaps: f32, crouches: bool, looks: Looks) -> Self {
         Self {
             way: wanted
                 .to_array()
                 .map(|along| (within_bounds(along) * PARTS_OF_A_METRE).round() as i64),
             leaps: within_bounds(leaps).max(0.0),
             crouches,
-            looks: looks.map(|[bearing, pitch]| {
-                let turned = within_bounds(bearing).rem_euclid(360.0) / 360.0;
-                let raised = within_bounds(pitch).clamp(-90.0, 90.0) / 90.0;
-
-                [
-                    (turned * TURNS_OF_A_BEARING).round() as u32 as u16,
-                    ((raised * TURNS_OF_A_PITCH).round() as i16) as u16,
-                ]
-            }),
+            looks,
         }
     }
 
@@ -123,20 +200,8 @@ impl Wish {
         self.leaps
     }
 
-    pub fn looks(&self) -> Option<[f32; 2]> {
-        self.looks.map(|[bearing, pitch]| {
-            [
-                f32::from(bearing) * 360.0 / TURNS_OF_A_BEARING,
-                (f32::from(pitch as i16) * 90.0 / TURNS_OF_A_PITCH).clamp(-90.0, 90.0),
-            ]
-        })
-    }
-
     fn flags(&self) -> u8 {
-        WALKS
-            | flag(CROUCHES, self.crouches)
-            | flag(LEAPS, self.leaps > 0.0)
-            | flag(LOOKS, self.looks.is_some())
+        WALKS | flag(CROUCHES, self.crouches) | flag(LEAPS, self.leaps > 0.0) | self.looks.flags()
     }
 
     fn packed(&self, into: &mut Vec<u8>) {
@@ -148,9 +213,7 @@ impl Wish {
             into.extend_from_slice(&self.leaps.to_le_bytes());
         }
 
-        for part in self.looks.into_iter().flatten() {
-            into.extend_from_slice(&part.to_le_bytes());
-        }
+        self.looks.packed(into);
     }
 
     fn unpacked(flags: u8, bytes: &mut Unpacked<'_>) -> Result<Self, Garbled> {
@@ -175,19 +238,172 @@ impl Wish {
 
             leaps
         };
-        let looks = if flags & LOOKS == 0 {
-            None
-        } else {
-            Some([bytes.short()?, bytes.short()?])
-        };
 
         Ok(Self {
             way,
             leaps,
             crouches: flags & CROUCHES != 0,
-            looks,
+            looks: Looks::unpacked(flags, bytes)?,
         })
     }
+}
+
+impl Levers {
+    pub fn of(hands: &Hands, looks: Looks) -> Self {
+        let pulled =
+            |by: f32| (within_bounds(by).clamp(-1.0, 1.0) * PARTS_OF_A_LEVER).round() as i8;
+
+        Self {
+            throttle: pulled(hands.throttle),
+            steer: pulled(hands.steer),
+            handbrake: hands.handbrake,
+            shifts: hands.shifts.signum(),
+            looks,
+        }
+    }
+
+    pub fn hands(&self) -> Hands {
+        let pulled = |by: i8| (f32::from(by) / PARTS_OF_A_LEVER).clamp(-1.0, 1.0);
+
+        Hands {
+            throttle: pulled(self.throttle),
+            steer: pulled(self.steer),
+            handbrake: self.handbrake,
+            shifts: self.shifts,
+        }
+    }
+
+    const fn flags(&self) -> u8 {
+        DRIVES
+            | flag(HOLDS_THE_HANDBRAKE, self.handbrake)
+            | flag(SHIFTS_UP, self.shifts > 0)
+            | flag(SHIFTS_DOWN, self.shifts < 0)
+            | self.looks.flags()
+    }
+
+    fn packed(&self, into: &mut Vec<u8>) {
+        into.extend_from_slice(&[self.throttle as u8, self.steer as u8]);
+        self.looks.packed(into);
+    }
+
+    fn unpacked(flags: u8, bytes: &mut Unpacked<'_>) -> Result<Self, Garbled> {
+        let shifts = match (flags & SHIFTS_UP != 0, flags & SHIFTS_DOWN != 0) {
+            (true, true) => return Err(Garbled::Flags(flags)),
+            (true, false) => 1,
+            (false, true) => -1,
+            (false, false) => 0,
+        };
+
+        Ok(Self {
+            throttle: bytes.byte()? as i8,
+            steer: bytes.byte()? as i8,
+            handbrake: flags & HOLDS_THE_HANDBRAKE != 0,
+            shifts,
+            looks: Looks::unpacked(flags, bytes)?,
+        })
+    }
+}
+
+impl Flight {
+    pub fn at(at: DVec3) -> Self {
+        Self(at.to_array().map(|along| {
+            let along = if along.is_finite() { along } else { 0.0 };
+
+            (along.clamp(-FARTHEST_ANYTHING_IS, FARTHEST_ANYTHING_IS) * PARTS_OF_A_METRE_FLOWN)
+                .round() as i64
+        }))
+    }
+
+    pub fn looks_from(&self) -> DVec3 {
+        DVec3::from(self.0.map(|along| along as f64 / PARTS_OF_A_METRE_FLOWN))
+    }
+
+    fn packed(&self, into: &mut Vec<u8>) {
+        for along in self.0 {
+            into.pack_whole_number(along);
+        }
+    }
+
+    fn unpacked(bytes: &mut Unpacked<'_>) -> Result<Self, Garbled> {
+        let mut at = [0; 3];
+
+        for along in &mut at {
+            *along = bytes.whole_number()?;
+
+            if along.unsigned_abs() > (FARTHEST_ANYTHING_IS * PARTS_OF_A_METRE_FLOWN) as u64 {
+                return Err(Garbled::TooFar);
+            }
+        }
+
+        Ok(Self(at))
+    }
+}
+
+impl Does {
+    pub fn looks(&self) -> Option<[f32; 2]> {
+        match self {
+            Self::Walks(wish) => wish.looks.read(),
+            Self::Drives(levers) => levers.looks.read(),
+            Self::Nothing | Self::Flies(_) => None,
+        }
+    }
+
+    pub const fn walks(&self) -> Option<&Wish> {
+        match self {
+            Self::Walks(wish) => Some(wish),
+            Self::Nothing | Self::Drives(_) | Self::Flies(_) => None,
+        }
+    }
+
+    fn packed(&self, into: &mut Vec<u8>) {
+        into.push(match self {
+            Self::Nothing => NOTHING,
+            Self::Walks(wish) => wish.flags(),
+            Self::Drives(levers) => levers.flags(),
+            Self::Flies(_) => FLIES,
+        });
+
+        match self {
+            Self::Nothing => {}
+            Self::Walks(wish) => wish.packed(into),
+            Self::Drives(levers) => levers.packed(into),
+            Self::Flies(flight) => flight.packed(into),
+        }
+    }
+
+    fn unpacked(bytes: &mut Unpacked<'_>) -> Result<Self, Garbled> {
+        let flags = bytes.byte()?;
+        let known = match flags & WHAT_IS_DONE {
+            WALKS => LOOKS | CROUCHES | LEAPS,
+            DRIVES => LOOKS | HOLDS_THE_HANDBRAKE | SHIFTS_UP | SHIFTS_DOWN,
+            _ => 0,
+        };
+
+        if flags & !(WHAT_IS_DONE | known) != 0 {
+            return Err(Garbled::Flags(flags));
+        }
+
+        match flags & WHAT_IS_DONE {
+            WALKS => Wish::unpacked(flags, bytes).map(Self::Walks),
+            DRIVES => Levers::unpacked(flags, bytes).map(Self::Drives),
+            FLIES => Flight::unpacked(bytes).map(Self::Flies),
+            _ => Ok(Self::Nothing),
+        }
+    }
+}
+
+fn landing_unpacked(bytes: &mut Unpacked<'_>) -> Result<DVec3, Garbled> {
+    let mut at = DVec3::ZERO;
+
+    for along in at.as_mut() {
+        *along = bytes.double()?;
+
+        if along.abs() > FARTHEST_ANYTHING_IS {
+            return Err(Garbled::TooFar);
+        }
+    }
+
+    Ok(at)
 }
 
 fn held_packed(from: &FromAfar, into: &mut Vec<u8>) {
@@ -265,13 +481,15 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
                 .iter()
                 .all(|name| held(before, name) == held(step, name))
         });
-        let wishes_the_same = before.is_some_and(|before| before.walks == step.walks);
+        let does_the_same = before.is_some_and(|before| before.does == step.does);
 
-        let flags = step.walks.map_or(0, |wish| wish.flags())
-            | flag(HOLDS_THE_SAME, holds_the_same)
-            | flag(WISHES_THE_SAME, wishes_the_same);
-
-        bytes.push(flags);
+        bytes.push(
+            flag(HOLDS_THE_SAME, holds_the_same)
+                | flag(DOES_THE_SAME, does_the_same)
+                | flag(GETS_IN, step.gets == Some(Gets::In))
+                | flag(GETS_OUT, step.gets == Some(Gets::Out))
+                | flag(LANDS, step.lands.is_some()),
+        );
 
         if !holds_the_same {
             for name in names {
@@ -279,8 +497,12 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
             }
         }
 
-        if !wishes_the_same && let Some(wish) = &step.walks {
-            wish.packed(&mut bytes);
+        if !does_the_same {
+            step.does.packed(&mut bytes);
+        }
+
+        for along in step.lands.iter().flat_map(DVec3::to_array) {
+            bytes.extend_from_slice(&along.to_le_bytes());
         }
 
         before = Some(step);
@@ -376,7 +598,13 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
         let flags = bytes.byte()?;
         let before = steps.last();
 
-        let copies = flags & (HOLDS_THE_SAME | WISHES_THE_SAME) != 0;
+        let copies = flags & (HOLDS_THE_SAME | DOES_THE_SAME) != 0;
+        let gets = match (flags & GETS_IN != 0, flags & GETS_OUT != 0) {
+            (true, true) => return Err(Garbled::Flags(flags)),
+            (true, false) => Some(Gets::In),
+            (false, true) => Some(Gets::Out),
+            (false, false) => None,
+        };
 
         if flags & !EVERY_FLAG != 0 || copies && before.is_none() {
             return Err(Garbled::Flags(flags));
@@ -390,27 +618,22 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
                 .map(|name| Ok((name.clone(), held_unpacked(&mut bytes)?)))
                 .collect::<Result<_, Garbled>>()?,
         };
-        let walks = match before {
-            Some(before) if flags & WISHES_THE_SAME != 0 => {
-                let is_as_flagged = before.walks.map_or(0, |wish| wish.flags())
-                    == flags & !(HOLDS_THE_SAME | WISHES_THE_SAME);
-
-                if !is_as_flagged {
-                    return Err(Garbled::Flags(flags));
-                }
-
-                before.walks
-            }
-
-            _ if flags & WALKS != 0 => Some(Wish::unpacked(flags, &mut bytes)?),
-            _ if flags & (CROUCHES | LEAPS | LOOKS) != 0 => return Err(Garbled::Flags(flags)),
-            _ => None,
+        let does = match before {
+            Some(before) if flags & DOES_THE_SAME != 0 => before.does,
+            _ => Does::unpacked(&mut bytes)?,
+        };
+        let lands = if flags & LANDS == 0 {
+            None
+        } else {
+            Some(landing_unpacked(&mut bytes)?)
         };
 
         steps.push(Stepped {
             number,
             holds,
-            walks,
+            does,
+            gets,
+            lands,
         });
     }
 

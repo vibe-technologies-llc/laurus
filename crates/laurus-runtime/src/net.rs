@@ -26,6 +26,7 @@ use crate::{
     },
 };
 
+pub(crate) mod driven;
 pub(crate) mod following;
 pub(crate) mod greeting;
 mod hosting;
@@ -35,6 +36,9 @@ pub(crate) mod leading;
 pub(crate) mod limbs;
 pub(crate) mod moves;
 mod queued;
+pub(crate) mod riding;
+pub(crate) mod righting;
+pub(crate) mod stood;
 mod telling;
 
 pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
@@ -51,6 +55,7 @@ const MOVES: u8 = 5;
 const STANDS: u8 = 6;
 const THAT_IS_ALL: u8 = 7;
 const LIMBS: u8 = 8;
+const DRIVEN: u8 = 9;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 

@@ -1,15 +1,15 @@
-use std::collections::VecDeque;
+use std::{collections::VecDeque, f64::consts::PI};
 
 use glam::{DVec3, Quat};
 use laurus_net::PART_BYTES;
-use laurus_physics::Doing;
+use laurus_physics::{Doing, Walking};
 use laurus_scene::{Packs, Place, Unpacked, Unpacking};
 
 pub const ROOM: usize = PART_BYTES - 1;
 pub const MILLISECONDS_BETWEEN_TELLINGS: u32 = 50;
 
 const PARTS_OF_A_METRE: f64 = 1024.0;
-const FARTHEST: f64 = 1.0e7;
+pub const FARTHEST: f64 = 1.0e7;
 const LARGEST_SCALE: f32 = 1.0e6;
 const FASTEST: f64 = 1.0e4;
 const PARTS_OF_A_HALF_TURN: f32 = 32_767.0;
@@ -22,12 +22,17 @@ const ROLLS: u8 = 1 << 2;
 const IS_SCALED: u8 = 1 << 3;
 const WALKS: u8 = 1 << 4;
 const EVERY_FLAG: u8 = TURNS_ABOUT_UP | PITCHES | ROLLS | IS_SCALED | WALKS;
+const IS_AT_A_WALL: u8 = 1 << 7;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gone {
     pub does: Doing,
     pub goes: DVec3,
+    pub wall: Option<Bearing>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bearing(i16);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Move {
@@ -51,6 +56,7 @@ pub enum Garbled {
     TooLong { bytes: usize },
     NoSuchLimbs(usize),
     NoTurn,
+    TooManyWheels(usize),
 }
 
 impl From<Unpacking> for Garbled {
@@ -96,13 +102,43 @@ fn angle_told(degrees: f32) -> i16 {
     (turned / 180.0 * PARTS_OF_A_HALF_TURN).round() as i16
 }
 
-fn angle_read(bytes: &mut Unpacked<'_>) -> Result<f32, Garbled> {
-    let told = match bytes.short()? as i16 {
+fn turn_read(bytes: &mut Unpacked<'_>) -> Result<i16, Garbled> {
+    Ok(match bytes.short()? as i16 {
         i16::MIN | i16::MAX => -i16::MAX,
         told => told,
-    };
+    })
+}
 
-    Ok(f32::from(told) * 180.0 / PARTS_OF_A_HALF_TURN)
+fn angle_read(bytes: &mut Unpacked<'_>) -> Result<f32, Garbled> {
+    Ok(f32::from(turn_read(bytes)?) * 180.0 / PARTS_OF_A_HALF_TURN)
+}
+
+impl Bearing {
+    pub fn of(toward: DVec3) -> Option<Self> {
+        let is_level = toward.x != 0.0 || toward.z != 0.0;
+
+        is_level.then(|| {
+            let told = angle_told(toward.x.atan2(-toward.z).to_degrees() as f32);
+
+            Self(if told == i16::MAX { -i16::MAX } else { told })
+        })
+    }
+
+    pub fn toward(self) -> DVec3 {
+        let turned = f64::from(self.0) * PI / f64::from(PARTS_OF_A_HALF_TURN);
+
+        DVec3::new(turned.sin(), 0.0, -turned.cos())
+    }
+}
+
+impl Gone {
+    pub fn of(walking: &Walking) -> Self {
+        Self {
+            does: walking.does(),
+            goes: walking.goes(),
+            wall: walking.wall().and_then(Bearing::of),
+        }
+    }
 }
 
 pub fn metres_told(metres: f64, into: &mut Vec<u8>) {
@@ -150,11 +186,15 @@ impl Move {
             bytes.extend_from_slice(&self.place.scale.to_le_bytes());
         }
 
-        if let Some(Gone { does, goes }) = self.walks {
-            bytes.push(doing_told(does));
+        if let Some(Gone { does, goes, wall }) = self.walks {
+            bytes.push(doing_told(does) | flag(IS_AT_A_WALL, wall.is_some()));
 
             for along in goes.to_array() {
                 metres_told(along.clamp(-FASTEST, FASTEST), &mut bytes);
+            }
+
+            if let Some(Bearing(told)) = wall {
+                bytes.extend_from_slice(&told.to_le_bytes());
             }
         }
 
@@ -196,14 +236,21 @@ impl Move {
         let walks = if flags & WALKS == 0 {
             None
         } else {
-            let does = doing_read(bytes.byte()?)?;
+            let told = bytes.byte()?;
+            let does = doing_read(told & !IS_AT_A_WALL)?;
             let mut goes = DVec3::ZERO;
 
             for along in goes.as_mut() {
                 *along = metres_read(bytes, FASTEST)?;
             }
 
-            Some(Gone { does, goes })
+            let wall = if told & IS_AT_A_WALL == 0 {
+                None
+            } else {
+                Some(Bearing(turn_read(bytes)?))
+            };
+
+            Some(Gone { does, goes, wall })
         };
 
         Ok(Self {
@@ -313,6 +360,17 @@ impl Path {
         }
     }
 
+    pub fn velocity(&self, at: f64) -> DVec3 {
+        let next = self.samples.iter().position(|sample| sample.at > at);
+        let ends = next
+            .and_then(|next| Some((self.samples.get(next.checked_sub(1)?)?, &self.samples[next])));
+
+        ends.filter(|(from, to)| !from.jumps_to(to))
+            .map_or(DVec3::ZERO, |(from, to)| {
+                (DVec3::from(to.place.at) - DVec3::from(from.place.at)) * 1000.0 / (to.at - from.at)
+            })
+    }
+
     pub fn is_over(&self, at: f64) -> bool {
         self.rests && self.samples.back().is_none_or(|last| last.at <= at)
     }
@@ -370,6 +428,7 @@ impl Sample {
             (Some(one), Some(other)) => Some(Gone {
                 does: if share < 0.5 { one.does } else { other.does },
                 goes: one.goes.lerp(other.goes, share),
+                wall: if share < 0.5 { one.wall } else { other.wall },
             }),
 
             (one, other) => other.or(one),
@@ -385,7 +444,7 @@ mod tests {
     use laurus_physics::Doing;
     use laurus_scene::{Place, Unpacking};
 
-    use super::{Garbled, Gone, Move, Moves, Path, ROOM, Sample};
+    use super::{Bearing, Garbled, Gone, Move, Moves, Path, ROOM, Sample};
 
     fn at(x: f64) -> Place {
         Place {
@@ -420,6 +479,7 @@ mod tests {
             walks: Some(Gone {
                 does: Doing::Climbing,
                 goes: DVec3::new(1.5, -3.0, 0.0),
+                wall: Bearing::of(DVec3::new(-1.0, 0.4, 0.0)),
             }),
         };
         let thing = Move {
@@ -442,6 +502,10 @@ mod tests {
         assert!((place.bearing + 0.5).abs() < 1e-2 && (place.pitch + 30.0).abs() < 1e-2);
         assert_eq!((place.roll, place.scale), (0.0, 1.5));
         assert_eq!(read.all[0].walks, someone.walks);
+
+        let wall = read.all[0].walks.and_then(|walks| walks.wall);
+
+        assert!(wall.is_some_and(|wall| wall.toward().distance(DVec3::NEG_X) < 1e-3));
     }
 
     #[test]

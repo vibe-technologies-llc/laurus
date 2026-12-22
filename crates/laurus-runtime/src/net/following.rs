@@ -4,22 +4,27 @@ use std::{
 };
 
 use bevy_ecs::{
+    component::Component,
     entity::{Entity, EntityHashSet},
+    hierarchy::ChildOf,
     query::{With, Without},
     system::SystemState,
     world::{Mut, World},
 };
 use glam::DVec3;
-use laurus_physics::{Body, Doing, WalkedApart, Walker, Walking};
+use laurus_physics::{Body, Doing, Moving, WalkedApart, Walker, Walking};
 use laurus_scene::{
     self as scene, Between, Elsewhere, Garbled, Id, Known, Place, Registry, Scene, Seen, Unpacked,
     Unpacking, Wire, Written,
 };
 
 use crate::{
+    driving::standing,
     net::{
+        driven::{Driven, Seeming},
         limbs::{LiesLimp, Lying},
-        moves::{MILLISECONDS_BETWEEN_TELLINGS, Moves, Path, Sample},
+        moves::{Bearing, MILLISECONDS_BETWEEN_TELLINGS, Moves, Path, Sample},
+        righting::{METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE, is_seen_from},
     },
     person::Person,
 };
@@ -47,6 +52,9 @@ pub enum Unfollowed {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Component)]
+pub struct ToldLoose(Body);
+
 #[derive(Default)]
 struct HostsClock {
     shown: Option<f64>,
@@ -58,6 +66,7 @@ pub struct Follower {
     seen: Seen,
     paths: BTreeMap<Id, Path>,
     lying: Lying,
+    seeming: Seeming,
     clock: HostsClock,
     began_with: BTreeSet<Id>,
     has_heard_it_all: bool,
@@ -105,7 +114,31 @@ fn is_put(world: &mut World, entity: Entity, place: &Place) {
     }
 }
 
+fn hangs_from(world: &World, entity: Entity) -> Option<Id> {
+    let above = world.get::<ChildOf>(entity)?.parent();
+
+    world.get::<Id>(above).cloned()
+}
+
+fn is_told_loose(world: &mut World, entity: Entity, body: Option<Body>) {
+    let mut entity = world.entity_mut(entity);
+
+    match body.filter(|body| !body.is_led()) {
+        Some(body) => {
+            entity.insert(ToldLoose(body));
+        }
+
+        None => {
+            entity.remove::<ToldLoose>();
+        }
+    }
+}
+
 fn as_held_here(world: &World, entity: Entity, written: &mut Written) {
+    if world.get::<Walker>(entity).is_some() {
+        written.parent = hangs_from(world, entity);
+    }
+
     if let Some(place) = world.get::<Place>(entity) {
         written.put(place);
     }
@@ -199,6 +232,14 @@ impl Follower {
 
             told.followed_by(world, &registry, &followed.changed)?;
 
+            for id in &followed.changed {
+                let body = self.seen.written(id).and_then(Written::part::<Body>);
+
+                if let Some(entity) = world.resource::<Known>().entity(id) {
+                    is_told_loose(world, entity, body);
+                }
+            }
+
             if followed.whole {
                 told.whole_followed_by(world, &registry)?;
             }
@@ -216,13 +257,17 @@ impl Follower {
         at: u32,
         led: &EntityHashSet,
     ) -> Written {
+        let here = world.resource::<Known>().entity(id);
+        let is_led_here = here.is_some_and(|entity| led.contains(&entity));
+
         if let Some(body) = written.part::<Body>()
             && !body.is_led()
+            && !is_led_here
         {
             written.put(&body.led());
         }
 
-        let Some(entity) = world.resource::<Known>().entity(id) else {
+        let Some(entity) = here else {
             return written;
         };
         let Some(here) = world.get::<Place>(entity) else {
@@ -232,8 +277,15 @@ impl Follower {
             return written;
         };
 
-        if led.contains(&entity) {
+        if is_led_here {
             as_held_here(world, entity, &mut written);
+
+            return written;
+        }
+
+        if hangs_from(world, entity) != written.parent {
+            self.paths
+                .insert(id.clone(), Path::standing(at.into(), place));
 
             return written;
         }
@@ -308,7 +360,17 @@ impl Follower {
             if let Some(body) = body.filter(|body| !body.is_led())
                 && let Some(entity) = world.resource::<Known>().entity(id)
             {
-                world.entity_mut(entity).insert(body);
+                world.entity_mut(entity).insert(body).remove::<ToldLoose>();
+            }
+        }
+    }
+
+    pub fn hears_driven(&mut self, at: u32, all: Vec<Driven>) {
+        self.clock.hears(at.into());
+
+        for one in all {
+            if let Some(id) = self.seen.id(one.number) {
+                self.seeming.hears(at.into(), id, one);
             }
         }
     }
@@ -359,6 +421,7 @@ impl Follower {
             world.entity_mut(entity).insert(WalkedApart);
         }
 
+        self.lends_and_takes_back(world, led, at);
         self.puts_back_what_was_moved_here(world, led);
 
         let mut over = Vec::new();
@@ -384,8 +447,12 @@ impl Follower {
                         Some(walks) if !is_over => (walks.does, walks.goes),
                         _ => (at_rest(walking.does()), DVec3::ZERO),
                     };
+                    let wall = sample
+                        .walks
+                        .and_then(|walks| walks.wall)
+                        .map(Bearing::toward);
 
-                    *walking = walking.seeming(does, goes);
+                    *walking = walking.seeming(does, goes, wall);
                 }
             }
 
@@ -399,6 +466,51 @@ impl Follower {
         }
 
         self.lying.is_shown(world, at);
+        self.seeming.is_shown(world, at, passed, led);
+    }
+
+    fn lends_and_takes_back(&mut self, world: &mut World, led: &EntityHashSet, at: f64) {
+        let mut loose = world.query::<(Entity, &Id, &ToldLoose, &Body)>();
+
+        let turned: Vec<(Entity, Id, Body)> = loose
+            .iter(world)
+            .filter(|(entity, _, _, body)| body.is_led() == led.contains(entity))
+            .map(|(entity, id, told, _)| (entity, id.clone(), told.0.clone()))
+            .collect();
+
+        for (entity, id, told) in turned {
+            if led.contains(&entity) {
+                let velocity = self
+                    .paths
+                    .get(&id)
+                    .map_or(DVec3::ZERO, |path| path.velocity(at));
+
+                world.entity_mut(entity).insert((
+                    told,
+                    Moving {
+                        velocity: velocity.as_vec3(),
+                        ..Moving::default()
+                    },
+                ));
+
+                continue;
+            }
+
+            let was = standing(world, entity);
+            let place = self
+                .paths
+                .get_mut(&id)
+                .and_then(|path| path.shown(at))
+                .map(|sample| sample.place)
+                .or_else(|| self.seen.written(&id)?.part::<Place>());
+
+            world.entity_mut(entity).insert(told.led());
+
+            if let Some(place) = place {
+                is_put(world, entity, &place);
+                is_seen_from(world, entity, &was, METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE);
+            }
+        }
     }
 
     fn puts_back_what_was_moved_here(&mut self, world: &mut World, led: &EntityHashSet) {

@@ -108,7 +108,9 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   `ToldTo`): what comes, changes and goes as the bytes of *A scene over the wire*, on the `Reliable` channel, in
   pieces that each are read whole; what the link has no room for waits and is told as it is then.
 - **What is on its way is told apart, and may be lost** (`Moves`): its place to the millimetre and the hundredth of a
-  degree, and for a walker what it does and how fast, on the `Unreliable` channel in some twenty bytes. As it stops, its
+  degree, and for a walker what it does, how fast, and which way the wall faces that they climb, hang from or run along
+  (`Bearing`), so a figure leans off the right side
+  (`who_joined_is_told_which_side_a_wall_is_on_that_another_runs_along`), on the `Unreliable` channel in some twenty bytes. As it stops, its
   exact place is told on the `Reliable` one, once, even where it was told before
   (`what_moves_is_told_as_a_move_and_said_to_rest_once_even_where_it_was_told_before`). A move too small to be seen
   waits until enough of them are.
@@ -130,7 +132,8 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
 - **Time is given**: `Net` counts what its game was advanced by, so a game under test runs over a middle that loses,
   delays and reorders on a clock of its own (`Middle`). A tape keeps the steps of who joined and where they were
   looked for, so a host replayed ends where it did
-  (`a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking`). The tape of one who joined keeps what they
+  (`a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking`,
+  `a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_driving_and_dropping_out`). The tape of one who joined keeps what they
   did and not what they were told.
 - **Scripts speak through verbs**: `hosts()`, `joined()`, `send(words)` to everyone there (to the host, from one who
   joined), and `heard()`, this frame's words, each a table of `from` (the peer's number, `()` from the host) and
@@ -172,6 +175,15 @@ them (`a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined
 host's word; the leap of who joined, lying still, is heard by the host. A figure of more than `MOST_LIMBS`, or larger
 than a message, falls on each machine by itself.
 
+## How others drive
+
+The wheels of a car and the screw of a boat are no places that are told, so how it is driven is (`driven.rs`): its gear,
+its engine's turns, the throttle, how far it is steered, and whether a brake holds it, some eight bytes, while any of it
+changes on the `Unreliable` channel and once, surely, as it settles. Who joined works the wheels out from that and from how
+far the car is seen to go (`seems_driven`, `physics.md`), as late as all else, and hears its engine by it
+(`the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`,
+`the_screw_of_a_boat_the_host_sails_turns_for_who_joined`).
+
 ## Who joined plays
 
 What one who joined holds is played on the host as a pad at its screen would be, under a number of its own, so a
@@ -179,8 +191,9 @@ script written for several at one screen plays over the network as it is
 (`a_joiners_press_is_read_by_a_script_on_the_host_under_its_number`).
 
 - **What is sent is each step taken** (`Stepped`): its number, what is held of every action the game asked for, by name
-  (`FromAfar`: held or not, how far it leans, and a count of its presses that runs on and wraps), and what their person
-  wishes (`Wish`: where to, how fast, a leap, a crouch, where the eyes look). The last six go together on
+  (`FromAfar`: held or not, how far it leans, and a count of its presses that runs on and wraps), what they do (`Does`: a
+  `Wish` of who walks, `Levers` of who drives, or the `Flight` of who looks from the air), and whether they got in, got out
+  (`Gets`) or landed. The last six go together on
   the `Sequenced` channel each frame, whole each time, so five datagrams in a row may be lost and nothing with them.
   A message fits one part: names longer than `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told, and that is said
   once.
@@ -208,8 +221,8 @@ script written for several at one screen plays over the network as it is
 
 ## What one plays moves at once
 
-Who joined would see their own steps a round trip late. So their own machine takes them at once, by the walk the host
-takes them by, and is put right where the host has it otherwise (`leading.rs`).
+Who joined would see their own steps a round trip late. So their own machine takes them at once, by the walk and the
+wheels the host takes them by, and is put right where the host has it otherwise (`leading.rs`, `riding.rs`, `righting.rs`).
 
 - **`person.player` says which player walks as someone**, 1 unless said. Who joined under a number sits in the eyes
   of the person who has it, and no script need say so; the host asks for as many players as its persons name. Nobody
@@ -217,8 +230,8 @@ takes them by, and is put right where the host has it otherwise (`leading.rs`).
 - **Both ends move them by the same steps**: the host moves the person of one who joined once for each step it takes from
   them and not by its own clock (`walks_alone`), so after step n both have done the same, whatever was late between.
 - **The host says where they stand after which step** (`Stood`), exactly, on the `Sequenced` channel. Who joined looks up
-  what they had after that step; the same within a millimetre changes nothing. Else they stand where the host says, walk
-  every step since again, and what is seen of it goes over a tenth of a second or so, two metres and more at once
+  what they had after that step (`Taken`); the same within a millimetre changes nothing. Else they stand where the host
+  says, walk every step since again, and what is seen of it goes over a tenth of a second or so, two metres and more at once
   (`a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once`). So with 100 ms and 5 % lost each way they go the
   frame they press and end where the host has them
   (`who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them`).
@@ -228,14 +241,53 @@ takes them by, and is put right where the host has it otherwise (`leading.rs`).
   (`what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it`). At one screen it is a hook
   like another, so a game for several is written once. What it does that is no move (points, a sound) both do; what must
   happen once is done in another hook, or where `joined()` does not hold.
-- **Not predicted**: getting into a vehicle, driving it and flying, which one who joined cannot do as a person; what is
-  shoved out of the way, which moves as late as all the host tells; and what carries them while no step of theirs
-  comes.
+- **Not predicted**: what carries them while no step of theirs comes, what is tied by a joint to what they drive while it is
+  driven again, and what they shove beyond the `MOST_SHOVED` things nearest them.
+
+### Getting in, driving and flying
+
+- **They get in and out the frame they press, and the host has the last word.** Both ends find the nearest free seat
+  themselves, the host reaching a little further since a car may have gone on; `Stood` then says who sits where after each
+  step, and one who sits elsewhere there is stood up or sat down as told. So of two who want one seat the first the host
+  hears has it (`of_two_who_want_one_seat_the_host_says_who_has_it_and_the_other_stands_where_they_stood`).
+- **What they drive is loose where they drive it.** Every loose body told is led there (`ToldLoose` keeps what it is), but
+  what is theirs is let loose again and driven by the ordinary step, against what is told of all else. It is theirs from
+  sitting down until two seconds after they get out, or until another drives it.
+- **It is put right only past what is seen**: 3 cm, half a degree, 0.15 m/s or another gear while it goes, a millimetre once
+  it rests. A tighter bound would drive it again at every telling for nothing, as two worlds of rapier with other
+  neighbours differ in the last digits. Past it the vehicle alone is driven again from what the host said, over the steps not
+  yet answered (`drives_again`), against what stands near it and the loose things the host told beside it, up to
+  `MOST_STEPS_DRIVEN_AGAIN`; what is seen of it goes over a tenth of a second, turn and place, and five metres at once
+  (`a_car_the_host_has_elsewhere_is_put_right_without_a_jump_while_it_is_driven`).
+- **What it costs**: with 150 ms each way 22 steps are unanswered, 1.2 ms a time in release. A course of seven seconds with
+  5 % lost needs it three times
+  (`who_joined_gets_into_a_car_drives_it_at_once_and_gets_out_where_the_host_has_them`), so at the worst, off at every one of
+  twenty tellings a second, it is 24 ms of each second.
+- **A step the host lacks costs a car no pause**: unlike a walk it goes on by the host's clock with the hands last held, so
+  a late step puts it one step ahead there, once, and it is put right once.
+- **One who drops out leaves a car braked to rest** without locking a wheel, and is stood up beside it once it goes slower than
+  `METRES_A_SECOND_IT_IS_SAFE_TO_STAND_UP_AT`, its handbrake on; one who comes back before then drives on
+  (`who_drops_out_while_driving_leaves_the_car_slowed_to_rest_and_stands_beside_it`).
+- **They fly as who plays alone does**: the view is their own, their person stands, and each step says where they look from,
+  so the host tells them of what is there. They stand where they land at once, and the host puts them there
+  (`who_joined_flies_sees_what_is_there_and_stands_where_they_land_at_once_and_on_the_host`). A host whose project has no
+  flight hears none of it (`where_the_host_lets_nobody_fly_who_joined_lands_where_they_stood`).
+
+### What one shoves
+
+- **A loose body they are about to meet is theirs too**: both ends find what is near their person, their vehicle and what
+  they already shove (`bodies_about`), and it is let loose where they play until two seconds after. So a crate goes as they
+  meet it and ends where the host has it
+  (`a_crate_who_joined_shoves_moves_as_they_meet_it_and_ends_where_the_host_has_it`,
+  `a_crate_a_car_of_who_joined_runs_into_is_shoved_at_once_and_both_end_where_the_host_has_them`).
+- **It is shifted and never moved again**: how far off it was, in place and in speed, is added to where it is. Playing a
+  heap of crates again would cost what they touch, and would shove them twice.
+- **What rests is told eight times more seldom** than what goes, and after it, where a message has no room for all.
 
 ## Broken input
 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
 it and says nothing, what a rendezvous is asked and told is read back as written, what a host tells is followed or refused
-whole, and a greeting, what moves, how a figure lies, where one stands, the steps of one who joined and the number a host
+whole, and a greeting, what moves, how a figure lies, how others drive, where one stands, the steps of one who joined and the number a host
 tells them are read back as written or refused.
