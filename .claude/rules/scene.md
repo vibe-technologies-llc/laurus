@@ -84,7 +84,7 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A model's `kelvin` colours only what shines white in it**, its lamps and its bare bulbs; a
   coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
-  Views are listed by `rank`, and the first is where a scene is opened.
+  Views are listed by `rank`, those a `shot` is on after all others, and the first is where a scene is opened.
 - **`[flat]` makes a scene 2D**: every view looks straight down −Z, showing `high` metres from bottom to top, and
   `sprite` and `tilemap` are pictures standing in it, a `flipbook` plays a sprite's sheet of frames by clips written as
   text, a clip a line, and the grid of a tilemap is written as text, a row a line

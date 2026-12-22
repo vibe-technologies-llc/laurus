@@ -98,6 +98,26 @@ fn the_arrival_ends_as_one_snapshot_at_every_frame_rate_and_wherever_it_is_skipp
 }
 
 #[test]
+fn a_scene_opens_where_its_own_views_stand_and_not_where_a_shot_is_seen_from() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let mut stage = Stage::open(&gpu, &arrival(), &scratch.folders(), Game::default())
+        .expect("the arrival plays");
+
+    let names: Vec<String> = stage.views().into_iter().map(|named| named.name).collect();
+
+    assert_eq!(
+        names[..3],
+        ["Beside the fire", "And away", "Beside him"].map(str::to_owned)
+    );
+}
+
+#[test]
 fn a_cutscene_saved_as_it_plays_comes_back_to_the_same_moment_and_the_same_end() {
     if gpu_is_skipped() {
         return;

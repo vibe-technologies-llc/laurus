@@ -51,7 +51,7 @@ use crate::{
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
-    cutscenes::{filmed, lines_said},
+    cutscenes::{Shot, filmed, lines_said},
     error::{Error, Result},
     films::{Films, Video},
     game::{Bound, Game, Revealed, Seat},
@@ -1865,15 +1865,16 @@ impl Stage {
 
         let world = &mut game.world;
         let flat = flat_of(world);
-        let mut authored = world.query::<(&Id, Option<&Name>, &scene::View, &Standing)>();
+        let mut authored =
+            world.query::<(&Id, Option<&Name>, &scene::View, &Standing, Option<&Shot>)>();
 
         let mut authored: Vec<_> = authored.iter(world).collect();
 
-        authored.sort_by_key(|(id, _, view, _)| (view.rank, *id));
+        authored.sort_by_key(|(id, _, view, _, shot)| (shot.is_some(), view.rank, *id));
 
         let mut named: Vec<Named> = authored
             .into_iter()
-            .map(|(id, name, view, standing)| Named {
+            .map(|(id, name, view, standing, _)| Named {
                 name: name.map_or_else(|| id.to_string(), |name| name.0.clone()),
                 view: flattened(view_of(view, standing), flat.as_ref()),
             })

@@ -15,7 +15,7 @@ model.file = "models/ground.glb"
 
 [entities.eye]
 name = "Beside the fire"
-place = { at = [1.6, 1.6, 4.2], bearing = -20.0, pitch = -7.0 }
+place = { at = [1.6, 1.6, 4.2], bearing = -18.0, pitch = -9.0 }
 view = {}
 
 [entities.crate]
