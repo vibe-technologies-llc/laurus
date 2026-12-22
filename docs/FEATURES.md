@@ -232,10 +232,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   now bounces off as it would from the whole.
 - [M] **Cloth, further** (`cloth.md`): cloth that meets itself and other cloth, and thin solids met by its triangles and
   not by its corners alone.
-- [M] **Who joined, further** (`net.md`): getting into a vehicle, driving it and flying for one who joined, predicted as their
-  walk is; what they shove moving at once; the wheels and screws of what others drive turning; which side a wall is on that another runs along,
-  which their figure needs to lean the right way; and the greeting telling a scene
-  or scripts that differ.
+- [S] **What a driven vehicle tows, put right with it** (`net.md`): a trailer tied by a joint is not driven again with the vehicle of
+  one who joined when the host corrects it.
+- [S] **What a guest's own script changes** (`net.md`) in a part, other than a place, stays until the host next changes it.
 
 ## Animation
 
@@ -261,7 +260,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   there, which is silent and shows no video now; and a key whose moment is typed, where it is only dragged.
 - [S] **Keys set from the viewport** (`cutscenes.md`): moving what a lane drives while the timeline stands at a moment writes the
   scene, and should set a key there.
-- [M] **Cutscenes over the network** (`net.md`): everyone in a session sees the same one, and it is settled who may skip it.
+- [S] **Who has asked to skip, shown** (`cutscenes.md`): while a skip waits for the others nothing is shown by itself; a game asks
+  `asked_to_skip` and shows it as it likes.
 
 ## Interface
 
