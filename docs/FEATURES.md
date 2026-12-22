@@ -195,10 +195,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Assets
 
-- [S] **Free assets, further** (`fetch.md`). Left: skies from both libraries, which wait on a sky set from a picture; and
+- [S] **Free assets, further** (`fetch.md`). Left: skies from both libraries, which a scene can be lit from now; and
   ambientCG's models, which come as OBJ and USD alone.
-- [M] **A sky from a picture**: a panorama in high range, read from EXR or HDR, shown and lit from. A sky is worked out from its
-  sun and air today.
+- [S] **A sky from a picture, further** (`asset.md`, *Pictures of a whole sky*): one of more than 8192 texels across, which the libraries give away
+  and which is refused today; its finer levels streamed as they are seen, since a whole one takes 179 MB; and the sky itself on its tile in the
+  Files pane, which shows an icon.
 - [M] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: the authored text formats beyond the first. Hans's header had no type and
   one global version, and a changed component vanished from every scene.
