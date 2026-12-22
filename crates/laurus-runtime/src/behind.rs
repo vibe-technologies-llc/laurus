@@ -1,3 +1,5 @@
+pub mod afoot;
+
 use std::f64::consts::{PI, TAU};
 
 use bevy_ecs::{
@@ -12,6 +14,7 @@ use laurus_input::Player;
 use laurus_physics::{Physics, Seating};
 use laurus_scene::{Clock, Place, Standing};
 
+use self::afoot::Afoot;
 use crate::{
     driving::{IsDriven, People, driven_by_who_is_played},
     game::{Asked, Seat},
@@ -50,13 +53,19 @@ struct Trailed {
 }
 
 #[derive(Default, Resource)]
-pub struct Trailing(Option<Trailed>);
+pub struct Trailing {
+    car: Option<Trailed>,
+    walker: Option<Afoot>,
+}
 
 impl Trailing {
     pub fn stands_for(&self, eyes: Entity) -> Option<Standing> {
-        self.0
+        let behind_a_car = self
+            .car
             .filter(|trailed| trailed.eyes == eyes)
-            .map(|trailed| trailed.stands)
+            .map(|trailed| trailed.stands);
+
+        behind_a_car.or_else(|| self.walker.as_ref()?.stands_for(eyes))
     }
 }
 
@@ -110,14 +119,14 @@ pub fn the_view_follows(
     });
 
     let Some((eyes, car, seating, stands)) = found else {
-        trailing.0 = None;
+        trailing.car = None;
         return;
     };
 
     let passed = clock.passed.as_secs_f64();
     let ahead = stands.toward(Vec3::NEG_Z);
     let is_level = ahead.x.hypot(ahead.z) > LEAST_OF_THE_WAY_AHEAD_THAT_IS_LEVEL;
-    let was = trailing.0.filter(|was| {
+    let was = trailing.car.filter(|was| {
         was.eyes == eyes
             && was.car == car
             && was.at.distance(stands.at) < METRES_A_FRAME_THAT_ARE_A_LEAP
@@ -172,7 +181,7 @@ pub fn the_view_follows(
         drawn.min(room)
     });
 
-    trailing.0 = Some(Trailed {
+    trailing.car = Some(Trailed {
         eyes,
         car,
         at: stands.at,

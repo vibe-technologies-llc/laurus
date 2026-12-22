@@ -2,6 +2,9 @@
 paths:
   - "crates/laurus-physics/**"
   - "crates/laurus-runtime/src/person.rs"
+  - "crates/laurus-runtime/src/behind.rs"
+  - "crates/laurus-runtime/src/behind/**"
+  - "crates/laurus-runtime/src/heading.rs"
   - "crates/laurus-runtime/src/game.rs"
   - "crates/laurus-runtime/src/driving.rs"
   - "crates/laurus-runtime/src/driving/**"
@@ -321,6 +324,23 @@ would lag by one.
   `creep` of the pace. In water the same key dives and the one that leaps rises, and forward goes where one looks.
 - **The eyes go down and up smoothly, by the frame**, in their own place, so what hangs from them comes along. How far down
   they are is `lowered`, a field of `person`, so a save knows what to give back.
+
+### Seen from behind
+
+- **`trails` on the `view` below a walker draws it back** (`behind/afoot.rs`): where the eyes are placed is what is looked
+  at, their bearing and pitch the look, and only what is drawn moves (`Trailing::stands_for`), so walking, aiming and a
+  save know nothing of it. In a seat it does nothing, there `seat.behind` is asked (*Vehicles*).
+- **Room is felt by a ball of `clear`, from within the body out**: from its middle to the eyes, aside, then back
+  (`Physics::room_past`), passing walkers and what is loose. The view is never further than that in any frame, so nothing
+  solid is ever between it and the figure and it stands in none.
+- **It is drawn in before it has to be**: ways beside the look and from where the walker will be soon are felt too, each
+  allowed a little more the further off it is, and it eases to the nearest of them in `SECONDS_TO_DRAW_IN`, back out over
+  `draws_back`. So a door gone through does not cut it in at a stroke
+  (`a_view_is_drawn_in_before_what_would_come_between_and_not_at_a_stroke`).
+- **Only its height lags** (`rides`), by the exact answer for what moved evenly within a frame, never by more than
+  `MOST_LAG`; across the ground it is exact. So stairs do not shake it and frames of any length end alike.
+- **`heads` turns what is below a walker the way that one goes**, into the wall it hangs from: put it between the walker,
+  which never turns, and the figure's model, turned half around since models face the other way.
 
 ## Vehicles
 

@@ -14,7 +14,7 @@ use laurus_render::View;
 use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standing};
 
 use crate::{
-    behind::{EYES_PITCH_BEHIND, ViewsBehind},
+    behind::{EYES_PITCH_BEHIND, ViewsBehind, afoot::Trails},
     cutscenes::Rollings,
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
@@ -204,6 +204,7 @@ pub fn eyes_look_around(
     clock: Res<'_, Clock>,
     (seat, views): (Res<'_, Seat>, Res<'_, ViewsBehind>),
     people: People<'_, '_>,
+    trailing: Query<'_, '_, &Trails>,
     mut places: Query<'_, '_, &mut Place>,
 ) {
     if clock.is_paused {
@@ -227,6 +228,8 @@ pub fn eyes_look_around(
                 .is_some_and(|seat| seat.drives && seat.behind > 0.0);
         let [least, most] = if is_behind {
             EYES_PITCH_BEHIND
+        } else if let Ok(trails) = trailing.get(eyes) {
+            trails.pitches()
         } else {
             [-HIGHEST_LOOK, HIGHEST_LOOK]
         };

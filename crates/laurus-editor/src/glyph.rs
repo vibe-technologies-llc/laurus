@@ -38,6 +38,8 @@ const PARTS: [(&str, Icon); 83] = [
     ("script", Icon::Script),
     ("person", Icon::Person),
     ("walker", Icon::Person),
+    ("trails", Icon::Camera),
+    ("heads", Icon::Turn),
     ("solid", Icon::Solid),
     ("body", Icon::Body),
     ("hinge", Icon::Joint),

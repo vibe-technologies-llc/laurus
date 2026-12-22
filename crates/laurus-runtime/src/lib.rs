@@ -37,6 +37,8 @@ mod game;
 mod gathered;
 mod hands;
 #[cfg(target_os = "linux")]
+mod heading;
+#[cfg(target_os = "linux")]
 mod held;
 #[cfg(target_os = "linux")]
 mod holdings;
@@ -153,6 +155,7 @@ pub use laurus_scene::Lighting;
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
+    behind::afoot::Trails,
     capture::{
         Capture, Filming, account_into, as_png, captured, captured_under, frames_told, scored,
         settled_picture, without_a_window, without_a_window_beside,
@@ -166,6 +169,7 @@ pub use crate::{
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
+    heading::Heads,
     held::Held,
     holdings::Holding,
     icon::mark,

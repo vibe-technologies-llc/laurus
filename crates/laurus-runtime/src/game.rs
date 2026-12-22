@@ -34,7 +34,11 @@ use laurus_script::{
 
 use crate::{
     askers::Askers,
-    behind::{Trailing, ViewsBehind, the_view_follows, the_view_is_chosen},
+    behind::{
+        Trailing, ViewsBehind,
+        afoot::{Trails, a_view_trails},
+        the_view_follows, the_view_is_chosen,
+    },
     brought::{self, what_is_let_go_goes},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
@@ -47,6 +51,7 @@ use crate::{
     },
     error::{Error, Result},
     films::{self, Video},
+    heading::{Heads, who_goes_is_headed_there},
     holdings::{Holding, Holdings},
     interface::{
         self, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress, Pointing,
@@ -282,6 +287,8 @@ impl Default for Game {
                 .with::<Seating>()
                 .with::<Person>()
                 .with::<Shared>()
+                .with::<Trails>()
+                .with::<Heads>()
                 .with::<Ragdoll>()
                 .with::<Bone>()
                 .with::<Script>()
@@ -422,6 +429,7 @@ impl Default for Game {
                 the_interface_hears,
                 eyes_look_around,
                 eyes_go_down_and_up,
+                who_goes_is_headed_there,
                 the_driver_feels_the_road,
             )
                 .told()
@@ -463,6 +471,7 @@ impl Default for Game {
                 particles_begin,
                 wheels_turn,
                 the_view_follows,
+                a_view_trails,
                 the_interface_follows,
                 the_interface_eases,
                 what_is_let_go_goes,

@@ -311,6 +311,16 @@ impl Physics {
     }
 
     pub fn room_toward(&self, from: DVec3, toward: Vec3, farthest: f64, across: f64) -> f64 {
+        self.room_past(from, toward, [farthest, across], |_| false)
+    }
+
+    pub fn room_past(
+        &self,
+        from: DVec3,
+        toward: Vec3,
+        [farthest, across]: [f64; 2],
+        is_past: impl Fn(Entity) -> bool,
+    ) -> f64 {
         let Some(toward) = toward.as_dvec3().try_normalize() else {
             return 0.0;
         };
@@ -319,7 +329,9 @@ impl Physics {
             stop_at_penetration: false,
             ..ShapeCastOptions::default()
         };
-        let mut filter = self.filter(Past::default());
+        let is_met =
+            |_: ColliderHandle, solid: &Collider| !owner(solid.user_data).is_some_and(&is_past);
+        let mut filter = self.filter(Past::default()).predicate(&is_met);
 
         filter.flags |= QueryFilterFlags::EXCLUDE_DYNAMIC;
 
