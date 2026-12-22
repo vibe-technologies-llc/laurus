@@ -249,7 +249,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
-- [S] **A game played in the editor told to a reader** (`editor-aloud.md`): its own panels are not told yet.
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
 
 ## Editor
@@ -272,7 +271,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
   inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
-- [S] **Done by the pointer alone** (`editor-aloud.md`): strokes of a brush, painting tiles, resizing panes and dragging tabs.
 - [S] **Lockable files, further** (`git.md`): files a plain `git` checked out stay writable until the next deed of ours, as opening a
   project sweeps nothing, and `GIT_LFS_SET_LOCKABLE_READONLY` in the environment is not heeded.
 - [S] **Players' saves after an id changed** (`editor.md`, `scene.md`): saves of a released game are out of the editor's reach; the scene
@@ -338,6 +336,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Walkers seen from the side make room for one another** (`navigation.md`): they pass through each other in a flat scene.
 - [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
-- [S] **Feels marked by a click in the palette** (`editor.md`): how a tile feels is written as text today.
+- [S] **Feels after a kind of tile is renamed or taken out** (`2d.md`): the text goes on naming what is gone, so every tile turns whole; the
+  palette's bar says so, but nothing mends it.
 - [S] **A flat scene over the network, measured** (`net.md`): a painted map is probably told to guests as whole text at each change, what a
   guest's own script paints is noted and compared as whole text too, and a vehicle a guest drives is probably not predicted ahead in a plane.
