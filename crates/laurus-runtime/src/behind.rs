@@ -118,7 +118,7 @@ pub fn the_view_follows(
 ) {
     let found = seat
         .watches
-        .filter(|_| views.0 && !physics.is_flat())
+        .filter(|_| views.0 && physics.plane().is_none())
         .and_then(|eyes| {
             let car = driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)?;
             let seating = above

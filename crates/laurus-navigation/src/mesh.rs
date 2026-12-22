@@ -245,7 +245,11 @@ impl Mesh {
         }
 
         let climb = self.climb();
-        let mut joins = BTreeMap::new();
+        let mut joins: BTreeMap<u32, Vec<Join>> = BTreeMap::new();
+
+        for (polygon, fork) in &tile.forks {
+            joins.entry(*polygon).or_default().push(*fork);
+        }
 
         for edge in Edge::ALL {
             let Some(beyond) = self.tiles.get_mut(&at.beyond(edge)) else {
@@ -253,7 +257,7 @@ impl Mesh {
             };
 
             for (polygon, more) in joins_across(&tile, &beyond.tile, edge, climb) {
-                joins.entry(polygon).or_insert_with(Vec::new).extend(more);
+                joins.entry(polygon).or_default().extend(more);
             }
 
             for (polygon, more) in joins_across(&beyond.tile, &tile, edge.opposite(), climb) {
@@ -316,6 +320,7 @@ impl Mesh {
             by: sought.by,
             over: sought.over,
             costs: 0.0,
+            in_front_at: sought.in_front_at,
         }
         .costing(sought.costs);
 

@@ -9,6 +9,7 @@ use crate::{
     error::{Error, Result},
     link::{Able, Link},
     mesh::{Leads, Mesh, Spot},
+    seen::Seen,
     tile::TileAt,
 };
 
@@ -189,11 +190,47 @@ fn pulled_taut(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> Vec<DVec3> {
     points
 }
 
+fn along_the_line(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> Vec<DVec3> {
+    let mut points = vec![from];
+    let mut goes = 0.0;
+
+    for next in portals
+        .iter()
+        .map(|[one, other]| one.midpoint(*other))
+        .chain([to])
+    {
+        let turns_at = points[points.len() - 1];
+        let by = next.x - turns_at.x;
+
+        if by * goes > 0.0 {
+            points.pop();
+        }
+
+        if by != 0.0 {
+            goes = by;
+            points.push(next);
+        }
+    }
+
+    if let Some(last) = points.last_mut() {
+        *last = to;
+    }
+
+    points
+}
+
 fn pulled_taut_between_links(
     from: DVec3,
     to: DVec3,
     through: &[Through],
+    seen: Seen,
 ) -> (Vec<DVec3>, Vec<Crossed>) {
+    let pulled = if seen == Seen::FromTheSide {
+        along_the_line
+    } else {
+        pulled_taut
+    };
+
     let mut points = Vec::new();
     let mut crossed = Vec::new();
     let mut portals = Vec::new();
@@ -204,7 +241,7 @@ fn pulled_taut_between_links(
             Through::Side(portal) => portals.push(*portal),
 
             Through::Link(link) => {
-                points.extend(pulled_taut(begins, link.from, &portals));
+                points.extend(pulled(begins, link.from, &portals));
                 portals.clear();
                 crossed.push(Crossed {
                     begins: points.len() - 1,
@@ -215,7 +252,7 @@ fn pulled_taut_between_links(
         }
     }
 
-    points.extend(pulled_taut(begins, to, &portals));
+    points.extend(pulled(begins, to, &portals));
 
     (points, crossed)
 }
@@ -381,7 +418,7 @@ impl Mesh {
             tile.map_or(from, |tile| tile.nearest_within(last.polygon, flat(to)))
         };
 
-        let (points, crossed) = pulled_taut_between_links(from, ends, &through);
+        let (points, crossed) = pulled_taut_between_links(from, ends, &through, self.stride().seen);
 
         Ok(Way {
             points,

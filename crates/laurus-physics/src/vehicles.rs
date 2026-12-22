@@ -136,7 +136,7 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "seat" => Seating says "A place in a car or a boat where the eyes of who sits in it are; one sits by being a child of it." {
+    "seat" => Seating says "A place in a car or a boat where the eyes of who sits in it are, or their feet in a flat scene; one sits by being a child of it." {
         drives: bool = true, Kind::Flag, "Whether who sits in it drives the car or the boat.";
         out: [f64; 3] = [-1.4, -1.0, 0.0], Kind::Place, "Where the feet go when one gets out, from the seat, in metres.";
         behind: f32 = 6.0, Kind::number(0.0, 1000.0, "m"), "How far off the view that follows behind stands, in metres; 0 has no such view.";

@@ -138,7 +138,7 @@ pub fn a_view_trails(
 ) {
     let found = seat
         .watches
-        .filter(|_| !physics.is_flat())
+        .filter(|_| physics.plane().is_none())
         .and_then(|eyes| {
             let (trails, looks) = views.get(eyes).ok()?;
             let carries = above

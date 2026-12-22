@@ -12,7 +12,7 @@ use bevy_ecs::{
     system::{Query, Res, ResMut, SystemParam},
 };
 use glam::DVec3;
-use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Shape, Stride, Tile, TileAt};
+use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Seen, Shape, Stride, Tile, TileAt};
 use laurus_physics::{Felt, Grove, Past, Physics, Stood, Walker};
 use laurus_scene::{Place, truly_standing};
 
@@ -38,6 +38,7 @@ const PAST_THE_BORDER: f64 = 0.1;
 pub struct Kind {
     stride: [i64; 4],
     leaves_the_ground: bool,
+    seen: Seen,
     passes: String,
 }
 
@@ -66,6 +67,7 @@ pub struct Navigation {
     placed: BTreeMap<Entity, Placed>,
     steps: u64,
     looked_at_from: Option<DVec3>,
+    seen: Seen,
 }
 
 type Agents<'a> = (
@@ -91,7 +93,7 @@ fn able(walker: &Walker, navigates: &Navigates) -> Able {
 }
 
 impl Kind {
-    pub fn of(walker: &Walker, navigates: &Navigates) -> Self {
+    fn of(seen: Seen, walker: &Walker, navigates: &Navigates) -> Self {
         let in_centimetres = |metres: f32| (f64::from(metres) * CENTIMETRES).round() as i64;
 
         Self {
@@ -102,6 +104,7 @@ impl Kind {
                 in_centimetres(walker.slope),
             ],
             leaves_the_ground: able(walker, navigates).leaves_the_ground(),
+            seen,
             passes: walker.passes.clone(),
         }
     }
@@ -115,6 +118,7 @@ impl Kind {
             step,
             slope,
             leaves_the_ground: self.leaves_the_ground,
+            seen: self.seen,
         }
     }
 }
@@ -133,11 +137,21 @@ fn steps_to_lay(shapes: &[Shape]) -> u64 {
     STEPS_TO_LAY_A_TILE + triangles as u64 / TRIANGLES_LAID_IN_A_STEP
 }
 
+fn seen_in(physics: &Physics) -> Seen {
+    match physics.plane() {
+        None => Seen::InDepth,
+        Some(plane) if plane.falls => Seen::FromTheSide,
+        Some(_) => Seen::FromAbove,
+    }
+}
+
 fn shaped(felt: Felt) -> Shape {
     Shape {
         triangles: felt.triangles,
         is_filled: felt.is_filled,
         is_climbed: felt.is_climbed,
+        is_passed_from_below: felt.is_a_platform,
+        is_in_front: felt.is_in_front,
     }
 }
 
@@ -166,19 +180,44 @@ impl Grown {
         )
     }
 
-    fn doors_between(&self, least: DVec3, most: DVec3) -> Vec<Shape> {
+    fn solids_between(&self, at: TileAt) -> (DVec3, DVec3) {
+        let (least, most) = self.bounds(at);
+
+        if self.mesh.stride().seen == Seen::InDepth {
+            (least, most)
+        } else {
+            (
+                DVec3::new(least.x, -HIGHEST, -HIGHEST),
+                DVec3::new(most.x, HIGHEST, HIGHEST),
+            )
+        }
+    }
+
+    fn doors_beside(&self, at: TileAt) -> Vec<Shape> {
+        let (least, most) = self.bounds(at);
+        let seen = self.mesh.stride().seen;
+
         self.placed
             .values()
             .filter_map(|placed| placed.door_between(least, most))
+            .map(|door| Shape {
+                triangles: door
+                    .triangles
+                    .iter()
+                    .map(|corners| corners.map(|corner| seen.stood_up(corner)))
+                    .collect(),
+                ..door
+            })
             .collect()
     }
 
-    fn signed(&self, physics: &Physics, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
+    fn signed(&self, physics: &Physics, at: TileAt, past: Past<'_>) -> u64 {
+        let (least, most) = self.solids_between(at);
         let mut hasher = DefaultHasher::new();
 
         physics.still_as_it_was(least, most, past).hash(&mut hasher);
 
-        for door in self.doors_between(least, most) {
+        for door in self.doors_beside(at) {
             for corner in door.triangles.iter().flatten() {
                 corner.to_array().map(f64::to_bits).hash(&mut hasher);
             }
@@ -188,16 +227,16 @@ impl Grown {
     }
 
     fn begin(&mut self, at: TileAt, physics: &Physics, passes: &str, step: u64) {
-        let (least, most) = self.bounds(at);
+        let (least, most) = self.solids_between(at);
         let past = Past {
             one: None,
             layers: passes,
         };
 
-        let doors = self.doors_between(least, most);
+        let doors = self.doors_beside(at);
         let still = physics.still_between(least, most, past);
         let groves = physics.groves_between(least, most, past);
-        let signed = self.signed(physics, least, most, past);
+        let signed = self.signed(physics, at, past);
 
         let gathered = Promised::to("gather what a tile is made of", move || {
             still
@@ -303,6 +342,7 @@ impl Grown {
         let wanted: BTreeSet<(i64, TileAt)> = near
             .iter()
             .flat_map(|at| TileAt::within(*at, REACH_OF_AN_AGENT))
+            .filter(|tile| self.mesh.stride().seen.is_laid_at(*tile))
             .filter(|tile| !self.kept.contains_key(tile) && !self.building.contains_key(tile))
             .map(|tile| ((nearest(tile) * CENTIMETRES) as i64, tile))
             .collect();
@@ -316,12 +356,9 @@ impl Grown {
 
         for index in 0..looked_at {
             let tile = kept[(self.looked_at + index) % kept.len()];
-            let (least, most) = self.bounds(tile);
-
             let signed = self.signed(
                 physics,
-                least,
-                most,
+                tile,
                 Past {
                     one: None,
                     layers: passes,
@@ -338,6 +375,14 @@ impl Grown {
 }
 
 impl Navigation {
+    pub fn seen(&self) -> Seen {
+        self.seen
+    }
+
+    pub fn kind_of(&self, walker: &Walker, navigates: &Navigates) -> Kind {
+        Kind::of(self.seen, walker, navigates)
+    }
+
     pub fn mesh_of(&self, kind: &Kind) -> Option<&Mesh> {
         self.grown.get(kind).map(|grown| &grown.mesh)
     }
@@ -352,7 +397,7 @@ impl Navigation {
     pub(super) fn has_seen_to(&self, kind: &Kind, at: DVec3) -> bool {
         self.grown
             .get(kind)
-            .is_some_and(|grown| grown.kept.contains_key(&TileAt::of(at)))
+            .is_some_and(|grown| grown.kept.contains_key(&TileAt::of(self.seen.laid(at))))
     }
 
     pub(super) const fn is_looked_at_from(&mut self, from: DVec3) {
@@ -410,6 +455,7 @@ pub fn tiles_are_laid(
     crossings: Crossings<'_, '_>,
     lineage: Lineage<'_, '_>,
 ) {
+    let seen = seen_in(&physics);
     let mut near: BTreeMap<Kind, Vec<DVec3>> = BTreeMap::new();
 
     let mut agents: Vec<_> = agents.iter().collect();
@@ -417,20 +463,21 @@ pub fn tiles_are_laid(
     agents.sort_by_key(|(entity, ..)| *entity);
 
     for (entity, walker, navigates, place, parent) in agents {
-        near.entry(Kind::of(walker, navigates))
+        near.entry(Kind::of(seen, walker, navigates))
             .or_default()
-            .push(lineage.feet_of(entity, place, parent));
+            .push(seen.laid(lineage.feet_of(entity, place, parent)));
     }
 
     if let Some(from) = navigation.looked_at_from {
         if near.is_empty() {
             near.insert(
-                Kind::of(&Walker::default(), &Navigates::default()),
+                Kind::of(seen, &Walker::default(), &Navigates::default()),
                 Vec::new(),
             );
         }
 
-        near.values_mut().for_each(|near| near.push(from));
+        near.values_mut()
+            .for_each(|near| near.push(seen.laid(from)));
     }
 
     navigation.grown.retain(|kind, _| near.contains_key(kind));
@@ -438,10 +485,11 @@ pub fn tiles_are_laid(
     navigation.placed = if near.is_empty() {
         BTreeMap::new()
     } else {
-        crossings.now()
+        crossings.now(seen)
     };
 
     navigation.steps += 1;
+    navigation.seen = seen;
 
     let Navigation {
         grown,
@@ -468,8 +516,7 @@ mod tests {
     fn a_heavy_tile_is_given_more_steps_to_be_laid_than_a_light_one() {
         let of = |triangles: usize| Shape {
             triangles: vec![[DVec3::ZERO; 3]; triangles],
-            is_filled: false,
-            is_climbed: false,
+            ..Shape::default()
         };
 
         assert_eq!(steps_to_lay(&[]), STEPS_TO_LAY_A_TILE);

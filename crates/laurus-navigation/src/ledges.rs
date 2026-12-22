@@ -9,16 +9,16 @@ use crate::{
 
 pub(crate) const LEAPT_ACROSS_AT_MOST: f64 = 4.0;
 pub const DROPPED_AT_MOST: f64 = 10.0;
-const VAULTED_AT_MOST: f64 = 1.4;
-const THICKEST_THAT_IS_VAULTED: f64 = 1.5;
-const DROPPED_PAST_THE_EDGE: f64 = 0.75;
-const ROOM_OVER_A_LEAP: f64 = 0.8;
+pub(crate) const VAULTED_AT_MOST: f64 = 1.4;
+pub(crate) const THICKEST_THAT_IS_VAULTED: f64 = 1.5;
+pub(crate) const DROPPED_PAST_THE_EDGE: f64 = 0.75;
+pub(crate) const ROOM_OVER_A_LEAP: f64 = 0.8;
 const SHARE_OF_THE_HEIGHT_OVER_A_VAULT: f64 = 0.65;
-const METRES_BETWEEN: f64 = 1.0;
+pub(crate) const METRES_BETWEEN: f64 = 1.0;
 const SHORTEST_SIDE: f64 = 0.25;
 const ONE_KIND_WITHIN: f64 = 0.6;
 const HEADED_ALIKE: f64 = 0.7;
-const MOST_IN_A_TILE: usize = 256;
+pub(crate) const MOST_IN_A_TILE: usize = 256;
 const FOUND_WITHIN: f64 = 0.35;
 
 type Cell = [i32; 2];
@@ -248,6 +248,7 @@ impl Walker<'_> {
             over: f64::from(over.max(0)) * self.cells.rise,
             costs: 0.0,
             goes_back: false,
+            in_front_at: None,
         };
 
         let mut going = Going {

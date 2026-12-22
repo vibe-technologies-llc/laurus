@@ -122,6 +122,7 @@ pub(crate) fn ladder_of(shape: &Shape, at: TileAt, stride: &Stride) -> Vec<Sough
             over: most.y - least.y,
             costs: 0.0,
             goes_back: true,
+            in_front_at: None,
         })
         .collect()
 }

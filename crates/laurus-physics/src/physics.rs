@@ -314,8 +314,8 @@ impl Physics {
         }
     }
 
-    pub const fn is_flat(&self) -> bool {
-        self.plane.is_some()
+    pub const fn plane(&self) -> Option<Plane> {
+        self.plane
     }
 
     pub(crate) fn is_laid_in(&mut self, plane: Option<Plane>) -> bool {

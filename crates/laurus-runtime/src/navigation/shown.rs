@@ -6,12 +6,15 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec3, Vec2};
-use laurus_navigation::{By, Link, Mesh};
+use laurus_navigation::{By, Link, Mesh, Seen as SeenFrom};
 use laurus_physics::{
     Body, Embodied, Moving, Physics, Walker, Walking, bodies_take_their_places, thickets_stand,
 };
 use laurus_platform::Size;
-use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, Shows, Standing, View};
+use laurus_render::{
+    Area, Corner, Gpu, METRES_A_FLAT_EYE_STANDS_BACK, Overlay, Piece, SheetId, Sheets, Shows,
+    Standing, View,
+};
 use laurus_scene::{Between, Place};
 
 use super::{
@@ -31,6 +34,7 @@ const PIXELS_HIGH_FOR_A_PIXEL_OF_A_LINE: f32 = 900.0;
 const TIMES_AS_WIDE_AS_AN_EDGE: f32 = 2.5;
 const PARTS_OF_AN_ARC: u32 = 10;
 const AN_ARC_RISES: f64 = 0.35;
+const THICK_FROM_THE_SIDE: f64 = 0.08;
 const AN_ARROW_IS_LONG: f64 = 0.22;
 const MOST_STEPS_TO_SETTLE: usize = 512;
 const GROUNDS: [[f32; 3]; 4] = [
@@ -60,6 +64,7 @@ struct Slice {
 
 struct Sight<'a> {
     view: &'a View,
+    seen: SeenFrom,
     area: Area,
     pixels_wide: f32,
     slices: BTreeMap<i32, Slice>,
@@ -152,9 +157,18 @@ impl Sight<'_> {
     }
 
     fn slices_of(&self, points: &[DVec3]) -> Vec<(i32, Vec<Seen>)> {
-        let ahead: Vec<(DVec3, f32)> = points.iter().map(|at| (*at, self.ahead(*at))).collect();
+        let stands_back = self
+            .view
+            .flat
+            .map_or(0.0, |_| METRES_A_FLAT_EYE_STANDS_BACK as f32);
+
+        let ahead: Vec<(DVec3, f32)> = points
+            .iter()
+            .map(|at| self.seen.stood_up(*at))
+            .map(|at| (at, self.ahead(at)))
+            .collect();
         let before = cut(&ahead, NEAREST_SHOWN, true);
-        let near = cut(&before, FARTHEST_SHOWN, false);
+        let near = cut(&before, FARTHEST_SHOWN + stands_back, false);
 
         let [least, most] = [
             near.iter()
@@ -241,7 +255,18 @@ impl Sight<'_> {
 
         for tile in mesh.tiles() {
             for outline in tile.outlines() {
-                let points: Vec<DVec3> = outline.into_iter().map(|at| at + raised).collect();
+                let thick = |corner: usize| {
+                    if self.seen == SeenFrom::FromTheSide && corner >= outline.len() / 2 {
+                        DVec3::Y * THICK_FROM_THE_SIDE
+                    } else {
+                        DVec3::ZERO
+                    }
+                };
+                let points: Vec<DVec3> = outline
+                    .iter()
+                    .enumerate()
+                    .map(|(corner, at)| *at + raised + thick(corner))
+                    .collect();
 
                 self.adds_a_face(&points, hiding(colour, HIDES_THE_GROUND));
 
@@ -421,6 +446,7 @@ impl Grounds {
 
         let mut sight = Sight {
             view,
+            seen: world.resource::<Navigation>().seen(),
             area: world_in,
             pixels_wide: (world_in.size.height as f32 / PIXELS_HIGH_FOR_A_PIXEL_OF_A_LINE).max(1.0),
             slices: BTreeMap::new(),

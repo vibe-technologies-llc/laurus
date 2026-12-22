@@ -11,7 +11,11 @@ use crate::{
     ladders::ladder_of,
     ledges::{Columns, past_the_ledges_of},
     link::Sought,
+    mesh::Join,
+    profile::seen_from_the_side,
+    seen::Seen,
     stride::{Cells, METRES_OF_A_TILE, Stride},
+    upright::stood_upright,
 };
 
 const MOST_RISES_OF_A_TILE: f64 = 60_000.0;
@@ -53,6 +57,7 @@ pub struct Tile {
     pub(crate) corners: Vec<DVec3>,
     pub(crate) polygons: Vec<Polygon>,
     pub(crate) links: Vec<Sought>,
+    pub(crate) forks: Vec<(u32, Join)>,
 }
 
 impl fmt::Display for TileAt {
@@ -138,6 +143,16 @@ impl TileAt {
     }
 }
 
+fn reach_of(shapes: &[Shape]) -> [f64; 2] {
+    shapes
+        .iter()
+        .flat_map(|shape| shape.triangles.iter().flatten())
+        .fold(
+            [f64::INFINITY, f64::NEG_INFINITY],
+            |[least, most], corner| [least.min(corner.y), most.max(corner.y)],
+        )
+}
+
 fn walkable(stride: &Stride, corners: [DVec3; 3]) -> AreaType {
     if stride.is_flat_enough(corners) {
         AreaType::DEFAULT_WALKABLE
@@ -159,8 +174,7 @@ fn laid_out(stride: &Stride, origin: DVec3, shapes: &[Shape], frame: [f64; 2]) -
                 .iter()
                 .map(|corners| corners.map(|corner| corner - origin))
                 .collect(),
-            is_filled: shape.is_filled,
-            is_climbed: shape.is_climbed,
+            ..*shape
         };
 
         triangles.extend(
@@ -201,25 +215,50 @@ fn side_of(neighbour: u16) -> Side {
 
 impl Tile {
     pub fn built(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Result<Self> {
+        let [lowest, highest] = reach_of(shapes);
+
+        if shapes.iter().all(|shape| shape.triangles.is_empty()) && stride.seen != Seen::FromAbove {
+            return Ok(Self {
+                at,
+                ..Self::default()
+            });
+        }
+
+        let is_somewhere = shapes
+            .iter()
+            .flat_map(|shape| shape.triangles.iter().flatten())
+            .all(|corner| corner.y.is_finite());
+
+        if !is_somewhere {
+            return Err(Error::NotFinite { at });
+        }
+
+        match stride.seen {
+            Seen::InDepth => Self::laid_in_cells(at, stride, shapes, [lowest, highest]),
+            Seen::FromTheSide => Ok(seen_from_the_side(at, stride, shapes)),
+
+            Seen::FromAbove => {
+                let shapes = stood_upright(at, stride, shapes);
+                let stride = Stride {
+                    leaves_the_ground: false,
+                    ..*stride
+                };
+
+                Self::laid_in_cells(at, &stride, &shapes, reach_of(&shapes))
+            }
+        }
+    }
+
+    fn laid_in_cells(
+        at: TileAt,
+        stride: &Stride,
+        shapes: &[Shape],
+        [lowest, highest]: [f64; 2],
+    ) -> Result<Self> {
         let empty = Self {
             at,
             ..Self::default()
         };
-        let heights = || {
-            shapes
-                .iter()
-                .flat_map(|shape| shape.triangles.iter().flatten())
-                .map(|corner| corner.y)
-        };
-
-        let Some(lowest) = heights().reduce(f64::min) else {
-            return Ok(empty);
-        };
-        let highest = heights().fold(lowest, f64::max);
-
-        if !lowest.is_finite() || !highest.is_finite() {
-            return Err(Error::NotFinite { at });
-        }
 
         let cells = stride.cells();
         let corner = at.least();
@@ -322,6 +361,7 @@ impl Tile {
             corners,
             polygons,
             links: Vec::new(),
+            forks: Vec::new(),
         }
     }
 

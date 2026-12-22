@@ -8,7 +8,7 @@ use bevy_ecs::{component::Component, entity::Entity};
 use laurus_input::{Input, Now};
 use laurus_physics::{Doing, Walking};
 use laurus_runtime::{Folders, Game, Scenario, Taped};
-use laurus_scene::{Flipbook, Id, Known, Place, Sprite, View};
+use laurus_scene::{Clock, Flipbook, Id, Known, Place, Sprite, View};
 use laurus_script::Faults;
 
 const STEPS_A_SECOND: u32 = 60;
@@ -19,6 +19,9 @@ const METRES_A_STEP_WHEN_HELD_UP: f64 = 0.01;
 const THE_FAR_END: f64 = 31.0;
 const THE_NEAR_END: f64 = -14.0;
 const THE_FOOT_OF_THE_LADDER: [f64; 3] = [30.4, -4.0, 0.4];
+const BESIDE_THE_CART: [f64; 3] = [37.2, -4.0, 0.4];
+const ABOARD_THE_BOAT: [f64; 3] = [54.2, -3.75, 0.4];
+const ROUND_OF_THE_PORTER: [[f64; 2]; 4] = [[27.5, -1.0], [35.0, -4.0], [21.5, -2.0], [33.0, -4.0]];
 const LOOSE: [&str; 4] = ["crate", "crate-atop", "barrel", "swing-plank"];
 
 struct Yard {
@@ -173,6 +176,35 @@ impl Yard {
         }]);
     }
 
+    fn puts_the_runner_at(&mut self, at: [f64; 3]) {
+        let runner = self.entity("runner");
+
+        self.scenario
+            .game
+            .world
+            .get_mut::<Place>(runner)
+            .expect("a place")
+            .at = at;
+    }
+
+    fn steps(&self) -> u64 {
+        self.scenario.game.world.resource::<Clock>().steps
+    }
+
+    fn plays_steps(&mut self, frames_a_second: u32, steps: u64, asks: impl Fn(u64) -> Input) {
+        let begins = self.steps();
+
+        while self.steps() < begins + steps {
+            let gone = self.steps() - begins;
+
+            self.scenario.replay(&[Taped {
+                passed: Duration::from_secs(1) / frames_a_second,
+                steps: (gone..gone + 4).map(&asks).collect(),
+                ..Taped::default()
+            }]);
+        }
+    }
+
     fn nothing_is_amiss(&self) {
         let faults = &self.scenario.game.world.resource::<Faults>().0;
 
@@ -280,4 +312,110 @@ fn the_ladder_of_the_yard_is_climbed_to_its_walkway_and_that_dropped_through_ali
 
         yard.nothing_is_amiss();
     }
+}
+
+fn drives(step: u64) -> Input {
+    let pressed = |is_pressed: bool| Now {
+        held: is_pressed,
+        pressed: is_pressed,
+        ..Now::default()
+    };
+    let steer = match step {
+        20..200 => 1.0,
+        250..440 => -1.0,
+        _ => 0.0,
+    };
+
+    Input::default()
+        .with("get-in", pressed(step == 10))
+        .with("get-out", pressed(step == 580))
+        .with(
+            "handbrake",
+            pressed((200..250).contains(&step) || step >= 440),
+        )
+        .with(
+            "steer",
+            Now {
+                held: steer != 0.0,
+                by: [steer, 0.0],
+                ..Now::default()
+            },
+        )
+}
+
+#[test]
+fn the_cart_of_the_yard_is_driven_and_its_boat_sailed_there_and_back_alike_at_any_rate() {
+    for (craft, begins, far) in [
+        ("cart", BESIDE_THE_CART, 3.0),
+        ("boat", ABOARD_THE_BOAT, 2.0),
+    ] {
+        let ends = [30, 60, 240].map(|frames_a_second| {
+            let mut yard = Yard::begun();
+
+            let stood = yard.has::<Place>(craft).at;
+
+            yard.puts_the_runner_at(begins);
+            yard.plays_steps(frames_a_second, 200, drives);
+
+            let gone = yard.has::<Place>(craft).at;
+
+            assert!(gone[0] > stood[0] + far, "{craft} {gone:?}");
+            assert!(!yard.has::<Sprite>(craft).flips_across);
+
+            yard.plays_steps(frames_a_second, 240, |step| drives(step + 200));
+
+            let back = yard.has::<Place>(craft).at;
+
+            assert!(back[0] < gone[0] - 1.0, "{craft} {gone:?} {back:?}");
+            assert!(yard.has::<Sprite>(craft).flips_across);
+
+            yard.plays_steps(frames_a_second, 200, |step| drives(step + 440));
+            yard.nothing_is_amiss();
+
+            (
+                yard.has::<Place>(craft).clone(),
+                yard.has::<Place>("runner").clone(),
+            )
+        });
+        let [cart, runner] = [&ends[0].0, &ends[0].1];
+
+        assert!(
+            (cart.at[0] - runner.at[0]).abs() < 2.5,
+            "{cart:?} {runner:?}"
+        );
+        assert_eq!(ends[0], ends[1], "{craft}");
+        assert_eq!(ends[1], ends[2], "{craft}");
+    }
+}
+
+#[test]
+fn the_porter_of_the_yard_makes_its_round_by_the_ladder_and_down_through_the_walkway() {
+    let mut yard = Yard::begun();
+    let mut left = ROUND_OF_THE_PORTER.iter();
+
+    let mut next = left.next();
+    let mut played = BTreeSet::new();
+
+    for _ in 0..LONGEST_RUN {
+        let Some([across, up]) = next else {
+            break;
+        };
+
+        yard.asks(STEPS_A_SECOND, [0.0; 2], false);
+        played.insert(yard.has::<Flipbook>("porter").clip.clone());
+
+        let at = yard.has::<Place>("porter").at;
+
+        if (at[0] - across).abs() < 0.4 && (at[1] - up).abs() < 0.05 {
+            next = left.next();
+        }
+    }
+
+    yard.nothing_is_amiss();
+
+    assert_eq!(next, None, "{:?}", yard.has::<Place>("porter"));
+    assert_eq!(
+        played.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["falls", "leaps", "stands", "walks"]
+    );
 }

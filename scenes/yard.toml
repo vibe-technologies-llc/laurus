@@ -59,14 +59,14 @@ open 16-19
 """,
     cycles = "16-19 5",
     tiles = """
-5 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
-3 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
-3 . . . . . . . . . . . . . . . . . . 4 4 4 4 . . . . . . . . . . . . . . . . . . . . 8 8 8 9 8 . 5
-5 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 12 13 1 1 1 1 1 1 . . 8 . 9 . . 3
-1 1 1 1 1 1 1 11 . . . . . . . . . . . . . . . . 10 1 1 1 1 . . . . 1 2 2 2 2 2 2 2 2 14 15 . 8 9 . . 3
-2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 2 2 2 16 16 16 16 2 2 2 2 2 2 2 2 2 2 2 1 1 1 1 1 1
-2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 2 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2
-2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2
+5 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+3 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+3 . . . . . . . . . . . . . . . . . . 4 4 4 4 . . . . . . . . . . . . . . . . . . . . 8 8 8 9 8 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+5 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 12 13 1 1 1 1 1 1 . . 8 . 9 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+1 1 1 1 1 1 1 11 . . . . . . . . . . . . . . . . 10 1 1 1 1 . . . . 1 2 2 2 2 2 2 2 2 14 15 . 8 9 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 2 2 2 16 16 16 16 2 2 2 2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 1 1 1 1 1 1
+2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 2 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 . . . . . . . . . . . . . . . . . . . . 2 6 2 2 2 2
+2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6 2 2 2 2 6
 """
 }
 solid = { shape = "mesh", friction = 0.8, sounds_like = "earth" }
@@ -107,7 +107,7 @@ shape = { form = "disc", wide = 2.2, high = 2.2, colour = [0.95, 0.93, 0.84], ni
 place.at = [0.0, -6.0, -24.0]
 shape = {
     form = "polygon",
-    points = "10 0, 10 4.6, 13 5.6, 16 5, 20 6.4, 24 5.2, 28 6.1, 33 4.8, 40 6.2, 48 4.4, 48 0",
+    points = "10 0, 10 4.6, 13 5.6, 16 5, 20 6.4, 24 5.2, 28 6.1, 33 4.8, 40 6.2, 48 4.4, 55 5.9, 63 4.7, 71 6, 84 4.2, 84 0",
     round = 1.4,
     colour = [0.12, 0.16, 0.22]
 }
@@ -116,7 +116,7 @@ shape = {
 place.at = [0.0, -6.0, -10.0]
 shape = {
     form = "polygon",
-    points = "10 0, 10 2.8, 15 4.1, 19 3, 23 4.4, 29 3.3, 34 4.2, 48 2.6, 48 0",
+    points = "10 0, 10 2.8, 15 4.1, 19 3, 23 4.4, 29 3.3, 34 4.2, 48 2.6, 56 3.9, 64 2.9, 73 4, 84 2.7, 84 0",
     round = 1.0,
     colour = [0.1, 0.17, 0.12]
 }
@@ -238,6 +238,98 @@ stands 4-7 3
     clip = "waves"
 }
 
+[entities.cart]
+place.at = [38.5, -3.45, 0.5]
+sprite = { picture = "yard/cart.png", normals = "yard/cart-normals.png", wide = 2.8, layer = 4 }
+heads = {}
+solid = { size = [2.7, 0.35, 0.9], friction = 0.5, sounds_like = "wood" }
+body.kilograms = 420.0
+vehicle.torque = 22.0
+
+[entities.cart-seat]
+parent = "cart"
+place.at = [0.2, -0.12, -0.1]
+seat.out = [-1.9, -0.35, 0.0]
+
+[entities.cart-front]
+parent = "cart"
+place.at = [0.9, -0.12, 0.05]
+wheel = { radius = 0.36, drives = true }
+sprite = { picture = "yard/wheel.png", normals = "yard/wheel-normals.png", high = 0.72, layer = 5 }
+
+[entities.cart-back]
+parent = "cart"
+place.at = [-0.9, -0.12, 0.05]
+wheel = { radius = 0.36, drives = true, held_by_hand = true }
+sprite = { picture = "yard/wheel.png", normals = "yard/wheel-normals.png", high = 0.72, layer = 5 }
+
+[entities.lake]
+place.at = [62.0, -5.5, 0.0]
+shape = { wide = 20.0, high = 1.0, colour = [0.009, 0.041, 0.088] }
+
+[entities.lake-water]
+place.at = [62.0, -5.1, 0.0]
+solid = { size = [20.0, 1.8, 1.0], lets_through = true }
+fluid = {}
+
+[entities.boat]
+place.at = [54.2, -4.1, 0.5]
+sprite = {
+    picture = "yard/boat.png",
+    normals = "yard/boat-normals.png",
+    wide = 3.4,
+    pivot_up = 0.42,
+    layer = 4
+}
+heads = {}
+solid = { size = [3.0, 0.7, 1.2], sounds_like = "wood" }
+body.kilograms = 900.0
+boat = {}
+
+[entities.boat-seat]
+parent = "boat"
+place.at = [-0.1, -0.1, -0.1]
+seat.out = [-2.2, 0.35, 0.0]
+
+[entities.boat-screw]
+parent = "boat"
+place.at = [-1.4, -0.3, 0.0]
+screw = {}
+
+[entities.porter]
+place.at = [33.0, -4.0, 0.35]
+walker = {
+    height = 1.2,
+    width = 0.5,
+    step = 0.2,
+    kilograms = 45.0,
+    layer = "porters",
+    passes = "porters, runners"
+}
+navigates = { to = [27.5, -1.0, 0.35], speed = 2.2, drops = 4.0, leaps = 6.0 }
+sprite = {
+    picture = "yard/runner.png",
+    normals = "yard/runner-normals.png",
+    high = 1.35,
+    pivot_up = 0.0,
+    layer = 1,
+    nearest = true,
+    columns = 4,
+    rows = 2,
+    tint = [0.55, 0.8, 1.0]
+}
+heads = {}
+flipbook = {
+    clips = """
+walks 0-3 9
+stands 4-5 2
+leaps 6 1
+falls 7 1
+""",
+    clip = "stands"
+}
+script.file = "yard/porter.rhai"
+
 [entities.runner]
 place.at = [-5.6, -4.0, 0.4]
 walker = {
@@ -247,7 +339,8 @@ walker = {
     kilograms = 45.0,
     gravity = 1.6,
     leaps_late = 0.1,
-    leaps_early = 0.12
+    leaps_early = 0.12,
+    layer = "runners"
 }
 person = { pace = 4.5, hurry = 1.4, leap = 1.95, is_played = true }
 sprite = {
@@ -260,6 +353,7 @@ sprite = {
     columns = 4,
     rows = 2
 }
+heads = {}
 flipbook = {
     clips = """
 walks 0-3 9

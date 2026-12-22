@@ -6,7 +6,7 @@ use bevy_ecs::{
     system::{Query, SystemParam},
 };
 use glam::DVec3;
-use laurus_navigation::{By, End, LinkId, Shape, Sought};
+use laurus_navigation::{By, End, LinkId, Seen, Shape, Sought};
 use laurus_scene::{Kind as Unit, Place, Standing, truly_standing};
 
 pub const WALK: &str = "walk";
@@ -94,9 +94,9 @@ fn names(text: &str) -> impl Iterator<Item = &str> {
 }
 
 impl Placed {
-    fn of(crossing: &Crossing, standing: &Standing) -> Self {
+    fn of(crossing: &Crossing, standing: &Standing, seen: Seen) -> Self {
         let end = |at: DVec3| End {
-            at,
+            at: seen.laid(at),
             across: f64::from(crossing.within),
             below: GROUND_IS_BELOW_WITHIN,
             above: GROUND_IS_BELOW_WITHIN,
@@ -116,6 +116,7 @@ impl Placed {
                 over: 0.0,
                 costs: f64::from(crossing.costs),
                 goes_back: crossing.goes_back && by != By::Drop,
+                in_front_at: None,
             },
             serves: crossing.serves.clone(),
             is_shut: crossing.shut,
@@ -174,7 +175,7 @@ impl Placed {
                 .map(|face| face.map(|corner| corners[corner]))
                 .collect(),
             is_filled: true,
-            is_climbed: false,
+            ..Shape::default()
         })
     }
 
@@ -202,7 +203,7 @@ pub(super) fn placed_as(id: LinkId) -> Option<Entity> {
 }
 
 impl Crossings<'_, '_> {
-    pub(super) fn now(&self) -> BTreeMap<Entity, Placed> {
+    pub(super) fn now(&self, seen: Seen) -> BTreeMap<Entity, Placed> {
         self.placed
             .iter()
             .map(|(entity, crossing)| {
@@ -212,7 +213,7 @@ impl Crossings<'_, '_> {
                     |of| self.above.get(of).ok().map(ChildOf::parent),
                 );
 
-                (entity, Placed::of(crossing, &standing))
+                (entity, Placed::of(crossing, &standing, seen))
             })
             .filter(|(_, placed)| placed.is_somewhere())
             .collect()

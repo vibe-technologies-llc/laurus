@@ -13,6 +13,10 @@ const SECONDS_ALLOWED_AT_LEAST: f64 = 4.0;
 const TIMES_AS_LONG_AS_IT_SHOULD_TAKE: f64 = 3.0;
 const SHARE_OF_A_PACE_CLIMBED: f64 = 0.5;
 const LEAST_PACE_RECKONED_WITH: f64 = 0.2;
+const IN_FRONT_OF_A_LADDER_WITHIN: f64 = 0.1;
+const OFF_A_LADDER_WITHIN: f64 = 0.15;
+const STRAIGHT_DOWN_WITHIN: f64 = 0.1;
+const DROPS_THROUGH: f32 = 0.01;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Led {
@@ -31,7 +35,11 @@ pub struct Leads<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Goes {
-    On { wanted: DVec2, leaps: f32 },
+    On {
+        wanted: DVec2,
+        climbs: f64,
+        leaps: f32,
+    },
     Across,
     Astray,
 }
@@ -52,7 +60,9 @@ impl Led {
     }
 
     pub fn needs_a_run_up(link: &Link) -> bool {
-        matches!(link.by, By::Leap | By::Vault)
+        let is_up_an_edge = link.by == By::Leap && link.over > link.rises().max(0.0);
+
+        matches!(link.by, By::Leap | By::Vault) && !is_up_an_edge
     }
 
     pub fn faces(&self) -> DVec2 {
@@ -114,6 +124,41 @@ impl Led {
         }
     }
 
+    fn climbs_in_front(&self, at: f64, feet: DVec3, walking: &Walking, leads: &Leads<'_>) -> Goes {
+        let to = self.link.to;
+        let hangs = walking.does() == Doing::Climbing;
+        let left = to.y - feet.y;
+
+        let across = |x: f64| Goes::On {
+            wanted: DVec2::X * (x - feet.x).signum() * leads.speed,
+            climbs: 0.0,
+            leaps: 0.0,
+        };
+        let climbing = |up: f64| Goes::On {
+            wanted: DVec2::ZERO,
+            climbs: up * leads.speed,
+            leaps: 0.0,
+        };
+
+        if hangs {
+            return if (0.0..=OFF_A_LADDER_WITHIN).contains(&-left) {
+                across(to.x)
+            } else {
+                climbing(left.signum())
+            };
+        }
+
+        if !walking.stands {
+            return climbing(1.0);
+        }
+
+        if (at - feet.x).abs() > IN_FRONT_OF_A_LADDER_WITHIN {
+            return across(at);
+        }
+
+        climbing(self.link.rises().signum())
+    }
+
     pub fn goes(
         &mut self,
         feet: DVec3,
@@ -152,6 +197,7 @@ impl Led {
             if left.length() > NEAR_A_RUN_UP_WITHIN {
                 return Goes::On {
                     wanted: left.normalize_or_zero() * leads.speed,
+                    climbs: 0.0,
                     leaps: 0.0,
                 };
             }
@@ -159,17 +205,30 @@ impl Led {
             self.runs_up_from = None;
         }
 
+        if let Some(at) = self.link.in_front_at {
+            return self.climbs_in_front(at, feet, walking, leads);
+        }
+
+        if by == By::Drop && along.length() < STRAIGHT_DOWN_WITHIN {
+            return Goes::On {
+                wanted: DVec2::ZERO,
+                climbs: -leads.speed,
+                leaps: if walking.stands { DROPS_THROUGH } else { 0.0 },
+            };
+        }
+
         let toward = flat(self.link.to) - flat(feet);
         let wanted = toward.normalize_or_zero() * self.pace(feet, walking, leads);
         let leaps_now = by == By::Leap
             && walking.does() == Doing::OnFoot
             && !self.has_leapt
-            && gone >= LEAPS_PAST_THE_START_BY;
+            && gone >= LEAPS_PAST_THE_START_BY.min(along.length() / 2.0);
 
         self.has_leapt |= leaps_now;
 
         Goes::On {
             wanted,
+            climbs: 0.0,
             leaps: if leaps_now {
                 leads.able.leaps as f32
             } else {

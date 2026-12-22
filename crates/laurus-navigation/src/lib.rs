@@ -5,8 +5,13 @@ mod ladders;
 mod ledges;
 mod link;
 mod mesh;
+mod profile;
+mod runs;
+mod section;
+mod seen;
 mod stride;
 mod tile;
+mod upright;
 mod way;
 
 pub use crate::{
@@ -16,6 +21,7 @@ pub use crate::{
     ledges::DROPPED_AT_MOST,
     link::{Able, By, End, Link, LinkId, Sought},
     mesh::{Mesh, Spot},
+    seen::Seen,
     stride::{METRES_OF_A_TILE, Stride},
     tile::{Edge, Tile, TileAt},
     way::{Crossed, MOST_SEARCHED, Way},

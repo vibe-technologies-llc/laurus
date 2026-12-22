@@ -8,7 +8,7 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 use super::{
     agents::{Headings, Navigates},
     crossings,
-    tiles::{Kind, Navigation},
+    tiles::Navigation,
 };
 
 const WALKER: (&str, Takes) = ("walker", Takes::Entity);
@@ -78,10 +78,15 @@ pub const VERBS: &[Verb] = &[
                 _ => return Err(call.refusal(0, Takes::Anything)),
             };
 
-            let way = mesh.and_then(|mesh| mesh.way_of(&able, from, to).ok());
+            let seen = navigation.seen();
+            let [from, to_there] = [from, to].map(|at| seen.laid(at));
+
+            let way = mesh.and_then(|mesh| mesh.way_of(&able, from, to_there).ok());
 
             Ok(way.map_or(Said::Nothing, |way| {
-                Said::List(way.points.into_iter().map(Said::Vector).collect())
+                let told = |at: DVec3| Said::Vector(seen.told(at, to.z));
+
+                Said::List(way.points.into_iter().map(told).collect())
             }))
         },
     },
@@ -124,12 +129,15 @@ fn how_one_goes(world: &World, walker: Entity) -> Option<(&Mesh, Able)> {
     let navigation = world.resource::<Navigation>();
 
     Some((
-        navigation.mesh_of(&Kind::of(walks, &navigates))?,
+        navigation.mesh_of(&navigation.kind_of(walks, &navigates))?,
         navigation.able(walks, &navigates),
     ))
 }
 
 pub(crate) fn reaches(world: &World, walker: Entity, from: DVec3, to: DVec3) -> bool {
+    let seen = world.resource::<Navigation>().seen();
+    let [from, to] = [from, to].map(|at| seen.laid(at));
+
     how_one_goes(world, walker).is_some_and(|(mesh, able)| mesh.way_of(&able, from, to).is_ok())
 }
 

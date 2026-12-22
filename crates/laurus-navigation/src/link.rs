@@ -43,6 +43,7 @@ pub struct Sought {
     pub over: f64,
     pub costs: f64,
     pub goes_back: bool,
+    pub in_front_at: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,6 +54,7 @@ pub struct Link {
     pub by: By,
     pub over: f64,
     pub costs: f64,
+    pub in_front_at: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,9 +138,10 @@ impl Able {
         let in_the_air = self.seconds_in_the_air(self.leaps, rises + CLEARED_BY)?;
 
         let pace = link.along().length() / in_the_air * PACE_KEPT_FOR_A_LEAP;
+        let gets_over = self.leaps.powi(2) >= 2.0 * self.falls * link.over;
         let falls_no_further = -rises <= self.drops.max(ANYONE_WHO_LEAPS_FALLS);
 
-        (falls_no_further && pace <= self.runs).then_some(pace)
+        (gets_over && falls_no_further && pace <= self.runs).then_some(pace)
     }
 
     pub fn crosses(&self, link: &Link) -> bool {
@@ -166,8 +169,9 @@ mod tests {
             from: DVec3::ZERO,
             to: DVec3::from(to),
             by,
-            over: 0.8,
+            over: if by == By::Leap { 0.0 } else { 0.8 },
             costs: 0.0,
+            in_front_at: None,
         }
     }
 

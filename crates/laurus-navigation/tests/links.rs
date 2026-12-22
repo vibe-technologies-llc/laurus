@@ -387,6 +387,7 @@ fn a_link_is_placed_kept_from_and_taken_away() {
             over: 0.0,
             costs: 5.0,
             goes_back: true,
+            in_front_at: None,
         },
     );
 

@@ -14,7 +14,7 @@ use rapier3d_f64::{
 
 use crate::{
     form::vector,
-    physics::{Past, Physics, is_climbed, owner, wide},
+    physics::{Past, Physics, is_a_platform, is_climbed, owner, wide},
     thickets::Grove,
 };
 
@@ -26,6 +26,8 @@ pub struct Felt {
     pub triangles: Vec<[DVec3; 3]>,
     pub is_filled: bool,
     pub is_climbed: bool,
+    pub is_a_platform: bool,
+    pub is_in_front: bool,
 }
 
 #[derive(Clone)]
@@ -34,6 +36,8 @@ pub struct Stood {
     pose: Pose,
     region: Aabb,
     is_climbed: bool,
+    is_a_platform: bool,
+    is_in_front: bool,
 }
 
 fn is_filled(shape: &dyn Shape) -> bool {
@@ -92,6 +96,7 @@ pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool
         triangles,
         is_filled: is_filled(shape),
         is_climbed,
+        ..Felt::default()
     })
 }
 
@@ -105,11 +110,23 @@ impl Stood {
     }
 
     pub fn felt(&self) -> Option<Felt> {
-        felt(&*self.shape.0, self.pose, self.region, self.is_climbed)
+        Some(Felt {
+            is_a_platform: self.is_a_platform,
+            is_in_front: self.is_in_front,
+            ..felt(&*self.shape.0, self.pose, self.region, self.is_climbed)?
+        })
     }
 }
 
 impl Physics {
+    fn falls_in_a_plane(&self) -> bool {
+        self.plane.is_some_and(|plane| plane.falls)
+    }
+
+    fn is_climbed_in_front_of(&self, solid: &Collider) -> bool {
+        self.falls_in_a_plane() && solid.is_sensor() && is_climbed(solid.user_data)
+    }
+
     fn still_within(
         &self,
         least: DVec3,
@@ -127,10 +144,9 @@ impl Physics {
             let is_strewn =
                 owner(solid.user_data).is_some_and(|entity| self.thickets.holds(entity));
 
-            stands && !is_strewn
+            stands && !is_strewn && (!solid.is_sensor() || self.is_climbed_in_front_of(solid))
         };
         let filter = QueryFilter::new()
-            .exclude_sensors()
             .groups(self.layers.past(passes))
             .predicate(&is_still);
 
@@ -182,7 +198,9 @@ impl Physics {
                 .to_array()
                 .map(f64::to_bits)
                 .hash(&mut hasher);
+            solid.is_sensor().hash(&mut hasher);
             is_climbed(solid.user_data).hash(&mut hasher);
+            is_a_platform(solid.user_data).hash(&mut hasher);
             Arc::as_ptr(&solid.shared_shape().0)
                 .cast::<()>()
                 .hash(&mut hasher);
@@ -201,6 +219,8 @@ impl Physics {
                 pose: *solid.position(),
                 region,
                 is_climbed: is_climbed(solid.user_data),
+                is_a_platform: self.falls_in_a_plane() && is_a_platform(solid.user_data),
+                is_in_front: self.is_climbed_in_front_of(solid),
             })
             .collect()
     }

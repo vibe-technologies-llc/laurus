@@ -1,6 +1,6 @@
 use glam::DVec3;
 
-use crate::ledges::LEAPT_ACROSS_AT_MOST;
+use crate::{ledges::LEAPT_ACROSS_AT_MOST, seen::Seen};
 
 pub const METRES_OF_A_TILE: f64 = 16.0;
 
@@ -17,6 +17,7 @@ const REGIONS_MERGED_UP_TO_ACROSS: f64 = 2.5;
 const EDGE_IN_RADII: u16 = 8;
 const WANDERS_IN_CELLS: f32 = 1.3;
 const CORNERS_OF_A_POLYGON: u16 = 6;
+const BESIDE_A_LANDING_IN_RADII: f64 = 6.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stride {
@@ -25,6 +26,7 @@ pub struct Stride {
     pub step: f64,
     pub slope: f64,
     pub leaves_the_ground: bool,
+    pub seen: Seen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +53,7 @@ impl Default for Stride {
             step: 0.35,
             slope: 50.0,
             leaves_the_ground: false,
+            seen: Seen::InDepth,
         }
     }
 }
@@ -87,7 +90,15 @@ impl Stride {
         }
     }
 
+    pub(crate) fn lift_over(&self, far: f64) -> f64 {
+        self.step.max(far * self.slope.to_radians().tan())
+    }
+
     pub fn reach_past_a_tile(&self) -> f64 {
+        if self.seen == Seen::FromTheSide {
+            return LEAPT_ACROSS_AT_MOST + BESIDE_A_LANDING_IN_RADII * self.radius;
+        }
+
         let cells = self.cells();
 
         f64::from(cells.border) * cells.across

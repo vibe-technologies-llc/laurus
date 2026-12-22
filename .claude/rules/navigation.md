@@ -75,6 +75,34 @@ the walkers (`navigation/` beside `game.rs`).
 - **A door stands in the mesh**, a wall across the middle of its crossing as wide as its `within` either side, whatever its leaf is made of: a
   leaf that swings is a body and no part of what stands still, and the mesh would run through it.
 
+## In a flat scene
+
+`Seen` says how what is walked is seen: in depth, from the side or from above (`2d.md`). A mesh, its links, the search and the walkers' following are
+the same for all three, over the ground's own x and z; `Seen::laid` puts a place of the world there and `Seen::told` gives one back at the depth of who
+asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) knows of it.
+
+- **From the side a tile is worked out and not rastered** (`Profile`): Recast lays surfaces, and here there is one line of them, under roofs that are no
+  roofs. What is solid is cut by the plane (`cut_by_the_plane`), an outline filled between its sides, and each column of cells, a quarter of the walker's
+  radius wide, says where one stands: on what is solid, on a platform, on the top of a ladder, with room for the walker's width and height. Only what is solid
+  takes room, so one walks under a platform lower than they are (`platforms_are_walked_under_leapt_up_through_and_dropped_through`).
+- **Columns that go on into one another are a run**, laid as polygons a fifth of a metre deep; where two runs meet, as where a platform begins on a
+  slope, they are joined one way each: up from below both, on from above only onto the higher, since feet level with a platform stay on it
+  (`a_platform_that_begins_on_a_slope_is_joined_to_what_goes_on_under_it`). Only the row of tiles that holds the plane is laid.
+- **Links are found from the runs** (`runs.rs`), at the same metres as in 3D: off an edge, over a gap, over a low wall, and beside them what a plane has
+  alone: up through a platform and down through one, each metre along it, and up an edge as high as `LEAPT_UP_AT_MOST` beside what is dropped off it,
+  begun a little off the wall so nobody meets its underside.
+- **A ladder in front leads between every floor it passes and its top** (`Link::in_front_at` says where along the plane it is climbed), so one gets off at any
+  (`a_ladder_in_front_leads_to_each_floor_it_passes_and_to_the_one_on_its_top`).
+- **They are led by the wish as ever**: up and down it on a ladder, down and a leap to drop through a platform
+  (`a_walker_in_a_plane_finds_its_way_up_a_ladder_and_drops_through_a_walkway_and_off_a_shelf`,
+  `a_way_in_a_plane_ends_alike_at_every_rate_of_frames`).
+- **Nobody steps aside from the side**: there is nowhere to step, so the crowd steers no one there and walkers sent about pass one another by their
+  layers, or stop where they meet.
+- **From above the picture is the ground**: what is solid stands on a floor as walls a walker high, filled inside (`stood_upright`), and Recast lays the
+  rest; no one climbs, drops or leaps there, and the crowd steers all as in 3D
+  (`walkers_in_a_plane_seen_from_above_go_round_its_walls_and_one_another`).
+- **A walker in a plane is not turned**, since its bearing would turn its picture: `heads` mirrors that (`2d.md`).
+
 ## Ways
 
 - **`Mesh::way` is a search over polygons and a funnel through their sides**: each polygon is entered where its side
@@ -174,6 +202,8 @@ place, or nothing where there is none; `can_reach` says whether a walker finds a
   (`where_one_walks_is_shown_over_a_scene_that_plays_and_one_that_is_edited_and_changes_neither`).
 - A capture with it plays two and a half seconds at the least, or the heaviest tiles would not be laid yet.
 
+In a flat scene the ground is drawn as a band where one stands, since it is seen edge on.
+
 ## Samples
 
 `scenes/climbs.toml` is the sample of links: a messenger goes through a wood, up a ladder, over a gap, off an edge and over a wall, three porters share the
@@ -182,3 +212,5 @@ ladder both ways, and one who does not climb takes the ramp
 `scenes/crowd.toml` is that of crowds: two crowds crossing through the gaps of a wall, and one who goes down a stair and
 over and back up again, each sent back where it came from as it arrives
 (`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).
+`scenes/yard.toml` is that of a plane: its porter goes round by a ladder, down through a walkway and up an edge
+(`the_porter_of_the_yard_makes_its_round_by_the_ladder_and_down_through_the_walkway`).
