@@ -2,6 +2,7 @@ mod block;
 mod face;
 mod figure;
 mod grown;
+mod raised;
 mod reed;
 mod sewn;
 mod swatch;
@@ -59,6 +60,8 @@ pub enum Plain {
     Face,
     Flag,
     Cape,
+    Crate,
+    Wall,
 }
 
 #[derive(Clone, Copy)]
@@ -559,7 +562,7 @@ fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
 }
 
 impl Plain {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Ground,
         Self::Box,
         Self::Ball,
@@ -571,6 +574,8 @@ impl Plain {
         Self::Face,
         Self::Flag,
         Self::Cape,
+        Self::Crate,
+        Self::Wall,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -586,6 +591,8 @@ impl Plain {
             Self::Face => "face",
             Self::Flag => "flag",
             Self::Cape => "cape",
+            Self::Crate => "crate",
+            Self::Wall => "wall",
         }
     }
 
@@ -598,6 +605,8 @@ impl Plain {
             Self::Runner => figure::clothes(),
             Self::Flag => sewn::bunting(),
             Self::Cape => sewn::hemmed(),
+            Self::Crate => raised::boards(),
+            Self::Wall => raised::bricks(),
             _ => tile(),
         }
     }
@@ -614,14 +623,21 @@ impl Plain {
             Self::Face => face::built(),
             Self::Flag => sewn::flag(),
             Self::Cape => sewn::cape(),
+            Self::Crate => raised::crate_of_boards(),
+            Self::Wall => raised::wall(),
         }
     }
 
     fn jointed(self) -> Option<Jointed> {
         match self {
-            Self::Ground | Self::Box | Self::Ball | Self::Cylinder | Self::Flag | Self::Cape => {
-                None
-            }
+            Self::Ground
+            | Self::Box
+            | Self::Ball
+            | Self::Cylinder
+            | Self::Flag
+            | Self::Cape
+            | Self::Crate
+            | Self::Wall => None,
 
             Self::Reed => Some(reed::jointed()),
             Self::Figure | Self::Runner => Some(figure::jointed()),

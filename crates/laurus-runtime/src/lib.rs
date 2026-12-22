@@ -6,6 +6,7 @@ mod behind;
 #[cfg(target_os = "linux")]
 mod bindings;
 #[cfg(target_os = "linux")]
+mod breaking;
 mod brought;
 #[cfg(target_os = "linux")]
 mod capture;

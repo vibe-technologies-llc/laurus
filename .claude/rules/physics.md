@@ -614,6 +614,8 @@ bone = { joint = "head", width = 0.22 }
   it there. `MORE_SOLVED_OVER` adds solver iterations to a figure.
 - **The limbs of one figure pass through each other** (`LimbsApart`, by the entity each solid's user data names), and
   meet everything else as the walker's layer says.
+- **`pressed_by` says what presses on a thing and the energy what pressed lost by it**, which `struck` asks for a figure and `jolted` for
+  what breaks (`breaking.md`).
 - **It goes limp when `is_limp` is set**: by `go_limp` or `strike`, when what is loose hits its walker or its solids
   with `struck_over` newton-seconds in a step (`struck`), or when its walker falls faster than `falls_at`
   (`figures_go_limp`, between a step's own systems and `Fixed::Collide`).

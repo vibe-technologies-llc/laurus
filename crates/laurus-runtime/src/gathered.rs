@@ -6,6 +6,7 @@ use std::{
 
 use laurus_asset::{ReadAs, files, links_of};
 use laurus_interface::{Picture, Words};
+use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap};
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -36,6 +37,7 @@ pub struct Gathered {
     pub plain: BTreeMap<String, PathBuf>,
     pub models: BTreeMap<String, PathBuf>,
     pub pictures: BTreeMap<(PathBuf, ReadAs), String>,
+    pub broken: BTreeMap<PathBuf, BTreeSet<Cuts>>,
     pub missing: BTreeSet<String>,
 }
 
@@ -203,6 +205,19 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
         .collect()
 }
 
+fn cut_for(scene: &Scene) -> BTreeSet<(String, Cuts)> {
+    scene
+        .entities
+        .values()
+        .filter_map(|entity| {
+            Some((
+                entity.part::<Model>()?.file,
+                entity.part::<Breaks>()?.cuts(),
+            ))
+        })
+        .collect()
+}
+
 fn owned((file, read_as): (&str, impl Into<ReadAs>)) -> (String, ReadAs) {
     (file.to_owned(), read_as.into())
 }
@@ -279,6 +294,12 @@ impl Gathering<'_> {
                     .pictures
                     .entry((found, read_as))
                     .or_insert(file);
+            }
+        }
+
+        for (file, cuts) in cut_for(&scene) {
+            if let Some(found) = found_among(&roots, &file) {
+                self.gathered.broken.entry(found).or_default().insert(cuts);
             }
         }
 

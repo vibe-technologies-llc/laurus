@@ -8,13 +8,13 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
 };
-use laurus_physics::{Body, Cloth};
+use laurus_physics::{Body, Breaks, Cloth, Shard};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{FlatShape, Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
 
 use crate::{
     cloths::Draped,
-    models::{Guise, Models},
+    models::{Dressing, Guise, Models},
     motion::Posture,
     regions::Afar,
     shapes::Shapes,
@@ -31,7 +31,7 @@ type Showing<'a> = (
     &'a Standing,
     Option<&'a Posture>,
     Option<&'a Static>,
-    (Option<&'a Cloth>, Option<&'a Draped>),
+    (Dressing<'a>, Option<&'a Draped>),
 );
 type MayStandOtherwise = (
     Entity,
@@ -40,6 +40,8 @@ type MayStandOtherwise = (
     Option<Ref<'static, Posture>>,
     Option<Ref<'static, Static>>,
     Option<Ref<'static, Cloth>>,
+    Option<Ref<'static, Breaks>>,
+    Option<Ref<'static, Shard>>,
     Option<Ref<'static, Draped>>,
 );
 type Shows = (With<Model>, With<Standing>, Without<Afar>);
@@ -213,15 +215,18 @@ impl Placed {
             .expect("queries that only read a world");
         let all_that_show = showing.iter().len();
 
-        for (entities, dressed, standing, postures, statics, cloths, draped) in may_stand_otherwise
-            .contiguous_iter()
-            .expect("parts stand in tables")
+        for (entities, dressed, standing, postures, statics, cloths, breaking, shards, draped) in
+            may_stand_otherwise
+                .contiguous_iter()
+                .expect("parts stand in tables")
         {
             let (dressed, are_dressed) = Rows::changed_among(dressed);
             let (standing, have_moved) = Rows::changed_among(standing);
             let (postures, are_bent) = postures.map(Rows::changed_among).unzip();
             let (statics, are_stilled) = statics.map(Rows::changed_among).unzip();
             let (cloths, are_woven) = cloths.map(Rows::changed_among).unzip();
+            let (breaking, are_to_break) = breaking.map(Rows::changed_among).unzip();
+            let (shards, are_shards) = shards.map(Rows::changed_among).unzip();
             let (draped, are_draped) = draped.map(Rows::changed_among).unzip();
 
             let changed = [
@@ -230,6 +235,8 @@ impl Placed {
                 are_bent.flatten(),
                 are_stilled.flatten(),
                 are_woven.flatten(),
+                are_to_break.flatten(),
+                are_shards.flatten(),
                 are_draped.flatten(),
             ];
 
@@ -244,7 +251,11 @@ impl Placed {
                 let posture = postures.map(|postures| &postures[row]);
                 let still = statics.map(|statics| &statics[row]);
                 let hangs = (
-                    cloths.map(|cloths| &cloths[row]),
+                    (
+                        cloths.map(|cloths| &cloths[row]),
+                        breaking.map(|breaking| &breaking[row]),
+                        shards.map(|shards| &shards[row]),
+                    ),
                     draped.map(|draped| &draped[row]),
                 );
 
@@ -321,13 +332,16 @@ impl Placed {
 
     fn shows(
         &mut self,
-        (entity, model, standing, posture, still, (cloth, draped)): Showing<'_>,
+        (entity, model, standing, posture, still, (dressing, draped)): Showing<'_>,
         hanging: &Hanging<'_, '_>,
         models: &Models,
     ) {
         let stillness = self.stillness_of(entity, (posture, still), hanging);
+        let (.., shard) = dressing;
+        let shard = shard.map(|shard| shard.number);
+
         let slots = self.models.entry(entity).or_default();
-        let Some(held) = models.worn_by(model, Guise::of(cloth)) else {
+        let Some(held) = models.worn_by(model, Guise::of(dressing)) else {
             self.placings.stand_as(slots, []);
             self.lit.remove(&entity);
 
@@ -341,11 +355,14 @@ impl Placed {
 
             None => self.placings.stand_as(
                 slots,
-                held.stood(whose, model, standing, posture, stillness),
+                held.stood(whose, model, standing, posture, (stillness, shard)),
             ),
         }
 
-        let lamps: Vec<Lamp> = held.lit(model, standing, posture).collect();
+        let lamps: Vec<Lamp> = held
+            .lit(model, standing, posture)
+            .filter(|_| shard.is_none())
+            .collect();
 
         if lamps.is_empty() {
             self.lit.remove(&entity);

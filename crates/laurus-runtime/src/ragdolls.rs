@@ -23,6 +23,7 @@ use self::{
     plan::planned,
 };
 use crate::{
+    breaking::{is_struck as is_struck_to_break, may_break},
     cloths::Limb,
     game::Asked,
     motion::{
@@ -324,7 +325,7 @@ fn goes_limp(world: &mut World, figure: Entity) -> bool {
     true
 }
 
-fn is_told_from_elsewhere(world: &World) -> bool {
+pub fn is_told_from_elsewhere(world: &World) -> bool {
     world
         .get_resource::<Net>()
         .is_some_and(Net::is_told_the_world)
@@ -635,7 +636,7 @@ fn limp_or_not(world: &mut World, call: &Call<'_>, limp: bool) -> Result<Said, R
 }
 
 fn strike(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let figure = a_figure(world, call)?;
+    let struck = call.entity(0)?;
     let blow = Blow {
         at: call.vector(1)?,
         impulse: call.vector(2)?,
@@ -648,6 +649,12 @@ fn strike(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     if !blow.impulse.is_finite() {
         return Err(call.refusal(2, Takes::Vector));
     }
+
+    if may_break(world, struck) {
+        return Ok(Said::Flag(is_struck_to_break(world, struck, blow)));
+    }
+
+    let figure = a_figure(world, call)?;
 
     if let Some(mut limbs) = world.get_mut::<Limbs>(figure) {
         limbs.blows.push(blow);
@@ -706,10 +713,14 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         name: "strike",
-        takes: &[A_FIGURE, ("at", Takes::Vector), ("impulse", Takes::Vector)],
+        takes: &[
+            ("struck", Takes::Entity),
+            ("at", Takes::Vector),
+            ("impulse", Takes::Vector),
+        ],
         gives: Gives::Flag,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Strikes a figure at a point with an impulse in newton-seconds, which a limp one takes in the limb nearest and a standing one only if it is as hard as its ragdoll's struck_over; gives whether it lies limp.",
+        says: "Strikes a figure at a point with an impulse in newton-seconds, which a limp one takes in the limb nearest and a standing one only if it is as hard as its ragdoll's struck_over, giving whether it lies limp; or strikes what breaks, or a piece of it still standing, giving whether it is hard enough to break it in the step to come.",
         example: "try {\n    strike(find(\"guard\"), vec(0.0, 1.4, 0.0), vec(0.0, 0.0, -120.0));\n} catch (refused) {\n    print(refused);\n}",
         does: strike,
     },

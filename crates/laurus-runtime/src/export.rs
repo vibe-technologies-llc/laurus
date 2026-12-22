@@ -95,10 +95,11 @@ pub(crate) fn cooked_for_a_pack(
         plain: mut packed,
         models,
         pictures,
+        broken,
         ..
     } = gathered;
 
-    let all = to_cook(models, pictures);
+    let all = to_cook(models, &broken, pictures);
 
     for (one, done) in all.iter().zip(all_cooked(&all, library, |_, _| {})) {
         let shelved = match done {
@@ -121,7 +122,7 @@ pub(crate) fn cooked_for_a_pack(
             Is::Model => {
                 packed.insert(one.named.clone(), shelved.path);
 
-                shelved.textures
+                [shelved.textures, shelved.pieces].concat()
             }
 
             Is::Picture(_) => vec![shelved.path],

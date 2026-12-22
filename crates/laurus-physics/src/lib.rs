@@ -1,6 +1,7 @@
 mod allowed;
 mod around;
 mod boats;
+mod breaking;
 mod bulk;
 mod closers;
 mod cloth;
@@ -28,17 +29,19 @@ mod walking;
 pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
     boats::{Boat, Rudder, Screw, boats_sail},
+    breaking::{Borne, Breaks, Shard, jolted},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     cloth::{
         Around, Blowing, Capsule, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH, Nearby,
         Pin, Unwoven, Wears, Weave,
     },
     fluids::{Fluid, fluids_push},
-    form::{Cast, Form, Forms, Piece},
+    form::{Cast, Cuts, Form, Forms, Piece},
     hanging::would_be_a_body,
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     limbs::{
-        Bends, Bent, Blow, Laid, Limb, Limbs, Limp, limbs_follow, limbs_hold, limbs_lie_as, struck,
+        Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, limbs_follow, limbs_hold,
+        limbs_lie_as, struck,
     },
     parts::{Body, Solid, Walker},
     physics::{Met, Moving, Past, Physics, Touches, would_meet},

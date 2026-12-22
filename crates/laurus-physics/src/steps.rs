@@ -14,6 +14,7 @@ use laurus_scene::{
 };
 
 use crate::{
+    breaking::Shard,
     fluids::Fluid,
     form::{Forms, vector},
     hanging::{Hanging, Whereabouts},
@@ -42,6 +43,7 @@ type Solids<'a> = (
     Option<&'a Terrain>,
     Option<&'a Tilemap>,
     Option<&'a FlatShape>,
+    Option<&'a Shard>,
     Option<&'a mut InSolids>,
     Has<Walker>,
     Has<Fluid>,
@@ -180,12 +182,13 @@ pub fn bodies_take_their_places(
         to_build.extend(
             solids
                 .iter()
-                .filter(|(_, _, model, terrain, tilemap, shape, held, ..)| {
+                .filter(|(_, _, model, terrain, tilemap, shape, shard, held, ..)| {
                     let looks = Looks {
                         model: *model,
                         terrain: *terrain,
                         tilemap: *tilemap,
                         shape: *shape,
+                        shard: *shard,
                     };
 
                     held.is_some_and(|held| held.waits_for_its_form)
@@ -279,7 +282,7 @@ pub fn bodies_take_their_places(
                 return false;
             }
 
-            if let Ok((_, _, _, _, _, _, Some(held), ..)) = solids.get(entity)
+            if let Ok((_, _, _, _, _, _, _, Some(held), ..)) = solids.get(entity)
                 && !sorting.to_build.contains(&entity)
             {
                 sorting.placed_anew(entity, held);
@@ -290,7 +293,7 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_build) {
-        let Ok((_, solid, model, terrain, tilemap, shape, held, walks, is_a_fluid)) =
+        let Ok((_, solid, model, terrain, tilemap, shape, shard, held, walks, is_a_fluid)) =
             solids.get_mut(entity)
         else {
             continue;
@@ -301,6 +304,7 @@ pub fn bodies_take_their_places(
             terrain,
             tilemap,
             shape,
+            shard,
         };
 
         for (_, solid) in held.iter().flat_map(|held| &held.solids) {

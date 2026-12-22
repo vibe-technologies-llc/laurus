@@ -7,14 +7,14 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::Plain;
-use laurus_physics::{Cloth, Solid};
+use laurus_physics::{Breaks, Cloth, Shard, Solid};
 use laurus_render::{Gpu, Validation};
 use laurus_scene::{Id, Model, Place, Standing, Strewn};
 
 use super::{Ask, Askers};
 use crate::{
     game::Game,
-    models::{Guise, Shade},
+    models::{Dressing, Guise, Shade},
     motion::Motion,
     regions::Afar,
     stage::{Folders, Stage},
@@ -57,7 +57,7 @@ type AllThatAsk<'a> = (
     Option<&'a Strewn>,
     Option<&'a Motion>,
     Option<&'a Solid>,
-    Option<&'a Cloth>,
+    Dressing<'a>,
 );
 type HasAPartThatAsks = Or<(With<Model>, With<Strewn>, With<Motion>)>;
 
@@ -160,7 +160,8 @@ fn counted_in_full(entities: &mut Entities) -> Counted {
     let mut all = entities.query_filtered::<AllThatAsk<'_>, Without<Afar>>();
     let mut counted = Counted::new();
 
-    for (model, strewn, motion, solid, cloth) in all.iter(entities) {
+    for (model, strewn, motion, solid, dressing) in all.iter(entities) {
+        let (.., shard) = dressing;
         let cast = solid.and_then(Solid::cast);
         let mut asks = Vec::new();
 
@@ -169,8 +170,8 @@ fn counted_in_full(entities: &mut Entities) -> Counted {
         {
             asks.push(Ask::Seen {
                 file: model.file.clone(),
-                shade: Shade::of(model, Guise::of(cloth)),
-                cast,
+                shade: Shade::of(model, Guise::of(dressing)),
+                cast: cast.filter(|_| shard.is_none()),
             });
         }
 
@@ -223,7 +224,7 @@ fn changes_one(entities: &mut Entities, dice: &mut Dice) {
         .query_filtered::<Entity, HasAPartThatAsks>()
         .iter(entities)
         .collect();
-    let what = dice.under(if all.len() < 5 { 4 } else { 18 });
+    let what = dice.under(if all.len() < 5 { 4 } else { 22 });
 
     match what {
         0 => {
@@ -308,6 +309,28 @@ fn changes_what_is_there(one: &mut EntityWorldMut<'_>, what: usize, dice: &mut D
 
         16 => {
             one.remove::<Cloth>();
+        }
+
+        17 => {
+            one.insert(Breaks {
+                pieces: dice.one_of(&[8, 24]),
+                ..Breaks::default()
+            });
+        }
+
+        18 => {
+            one.remove::<Breaks>();
+        }
+
+        19 => {
+            one.insert(Shard {
+                seed: dice.one_of(&[1, 2]),
+                ..Shard::default()
+            });
+        }
+
+        20 => {
+            one.remove::<Shard>();
         }
 
         _ => {

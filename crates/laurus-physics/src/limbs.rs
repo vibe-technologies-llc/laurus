@@ -9,8 +9,9 @@ use bevy_ecs::{
 };
 use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::{
-    ActiveHooks, ColliderBuilder, ColliderHandle, GenericJoint, JointAxesMask, JointAxis,
-    PairFilterContext, PhysicsHooks, RigidBodyBuilder, RigidBodyHandle, SharedShape, SolverFlags,
+    ActiveHooks, Collider, ColliderBuilder, ColliderHandle, GenericJoint, JointAxesMask, JointAxis,
+    PairFilterContext, PhysicsHooks, RigidBody, RigidBodyBuilder, RigidBodyHandle, SharedShape,
+    SolverFlags,
 };
 
 use crate::{
@@ -69,6 +70,12 @@ pub struct Limb {
 pub struct Blow {
     pub at: DVec3,
     pub impulse: DVec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pressed {
+    pub blow: Blow,
+    pub joules: f64,
 }
 
 #[derive(Debug, Default, Component)]
@@ -527,6 +534,38 @@ pub fn limbs_lie_as(world: &mut World, figure: Entity, lies: &[Laid]) -> bool {
 
 pub fn struck(world: &World, entity: Entity) -> Option<Blow> {
     let physics = world.get_resource::<Physics>()?;
+
+    pressed_by(world, entity, |solid| {
+        physics
+            .world
+            .colliders
+            .get(solid)
+            .and_then(Collider::parent)
+            .and_then(|body| physics.world.bodies.get(body))
+            .is_some_and(RigidBody::is_dynamic)
+    })
+    .map(|pressed| pressed.blow)
+}
+
+fn joules_lost_by(body: Option<&RigidBody>, impulse: DVec3) -> f64 {
+    match body {
+        Some(body) if body.is_dynamic() => {
+            let goes_on_at = wide(body.linvel());
+
+            (impulse.dot(goes_on_at) + impulse.length_squared() / (2.0 * body.mass())).max(0.0)
+        }
+
+        Some(body) if body.is_kinematic() => f64::INFINITY,
+        _ => 0.0,
+    }
+}
+
+pub fn pressed_by(
+    world: &World,
+    entity: Entity,
+    counts: impl Fn(ColliderHandle) -> bool,
+) -> Option<Pressed> {
+    let physics = world.get_resource::<Physics>()?;
     let body = world
         .get::<Embodied>(entity)
         .and_then(|embodied| physics.world.bodies.get(embodied.body))
@@ -542,17 +581,8 @@ pub fn struck(world: &World, entity: Entity) -> Option<Blow> {
             .collect(),
     };
 
-    let is_loose = |solid: ColliderHandle| {
-        physics
-            .world
-            .colliders
-            .get(solid)
-            .and_then(|solid| solid.parent())
-            .and_then(|body| physics.world.bodies.get(body))
-            .is_some_and(|body| body.is_dynamic())
-    };
-
     let mut whole = DVec3::ZERO;
+    let mut joules = 0.0;
     let mut hardest: Option<(f64, DVec3)> = None;
 
     for solid in &solids {
@@ -564,7 +594,7 @@ pub fn struck(world: &World, entity: Entity) -> Option<Blow> {
                 pair.collider1
             };
 
-            if !pair.has_any_active_contact() || solids.contains(&other) || !is_loose(other) {
+            if !pair.has_any_active_contact() || solids.contains(&other) || !counts(other) {
                 continue;
             }
 
@@ -576,7 +606,15 @@ pub fn struck(world: &World, entity: Entity) -> Option<Blow> {
                 Some(wide(first.position().transform_point(contact.local_p1)))
             });
 
+            let presses = physics
+                .world
+                .colliders
+                .get(other)
+                .and_then(Collider::parent)
+                .and_then(|body| physics.world.bodies.get(body));
+
             whole += on_it;
+            joules += joules_lost_by(presses, on_it);
 
             if let Some(at) = at
                 && hardest.is_none_or(|(most, _)| on_it.length() > most)
@@ -588,5 +626,8 @@ pub fn struck(world: &World, entity: Entity) -> Option<Blow> {
 
     let (_, at) = hardest?;
 
-    (whole.is_finite() && whole != DVec3::ZERO).then_some(Blow { at, impulse: whole })
+    (whole.is_finite() && whole != DVec3::ZERO).then_some(Pressed {
+        blow: Blow { at, impulse: whole },
+        joules,
+    })
 }

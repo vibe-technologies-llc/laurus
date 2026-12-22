@@ -135,7 +135,10 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   (`a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_joint_jumping`).
   `Plain::Face` is a head on a neck with five morphs, `smile`, `frown`, `gape`,
   `blink` and `puff`, the clip `moods` that weighs them and `nod` that does not.
-  `Plain::Flag` and `Plain::Cape` are sheets to hang (`cloth.md`). `laurus plain <what> <file.glb>` writes any of them.
+  `Plain::Flag` and `Plain::Cape` are sheets to hang (`cloth.md`), and `Plain::Crate` and `Plain::Wall` things of
+  closed parts to break (`breaking.md`). `laurus plain <what> <file.glb>` writes any of them.
+- **A model may be stored cut into pieces** (`chips`, none in what was stored before they were; `with_no_chips`), beside the one it was cut from
+  and named by it, so a new cook of the model cuts it anew (`breaking.md`).
 - **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge
   catches the light. A place's scale is one number, so every size is a file of its own, of a few kilobytes.
 

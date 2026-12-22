@@ -11,6 +11,8 @@ use rapier3d_f64::{
 };
 use rayon::prelude::*;
 
+use crate::breaking::Shard;
+
 const LEAST_FELT: f64 = 0.02;
 const LEAST_SHARE_FELT: f64 = 0.02;
 const PARTS_OF_ONE_KEPT_APART: f64 = 4096.0;
@@ -33,9 +35,16 @@ pub struct Form {
     pub(crate) parts: Vec<(Pose, SharedShape)>,
 }
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cuts {
+    pub pieces: u32,
+    pub seed: u32,
+}
+
 #[derive(Default, Resource)]
 pub struct Forms {
     cast: HashMap<(String, Cast), Form>,
+    chips: HashMap<(String, Cuts), Vec<Form>>,
     cast_anew: HashSet<String>,
 }
 
@@ -243,8 +252,17 @@ impl Forms {
         }
     }
 
+    pub fn keep_chips(&mut self, file: String, cuts: Cuts, chips: Vec<Form>) {
+        let before = self.chips.insert((file.clone(), cuts), chips);
+
+        if before.is_some() {
+            self.cast_anew.insert(file);
+        }
+    }
+
     pub fn let_go(&mut self, file: &str) {
         self.cast.retain(|(of, _), _| of != file);
+        self.chips.retain(|(of, _), _| of != file);
     }
 
     pub fn casts_of(&self, file: &str) -> BTreeSet<Cast> {
@@ -261,6 +279,12 @@ impl Forms {
 
     pub fn has(&self, file: &str, cast: Cast) -> bool {
         self.of(file, cast).is_some()
+    }
+
+    pub(crate) fn of_a_shard(&self, file: &str, shard: &Shard) -> Option<&Form> {
+        self.chips
+            .get(&(file.to_owned(), shard.cuts()))?
+            .get(shard.number as usize)
     }
 
     pub(crate) fn of(&self, file: &str, cast: Cast) -> Option<&Form> {

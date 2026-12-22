@@ -17,10 +17,10 @@ use laurus_interface::{
     Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Boat, Body, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rope, Rudder, Screw, Seating,
-    Socket, Solid, Spring, Touches, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
-    bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow, limbs_hold,
-    thickets_stand, vehicles_drive, walkers_walk,
+    Boat, Body, Breaks, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rope, Rudder, Screw,
+    Seating, Shard, Socket, Solid, Spring, Touches, Vehicle, Walker, Weld, Wheel, boats_sail,
+    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow,
+    limbs_hold, thickets_stand, vehicles_drive, walkers_walk,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -39,6 +39,7 @@ use crate::{
         afoot::{Trails, a_view_trails},
         the_view_follows, the_view_is_chosen,
     },
+    breaking::{pieces_go, things_break},
     brought::{self, what_is_let_go_goes},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
@@ -61,6 +62,7 @@ use crate::{
         the_interface_follows, the_interface_hears,
     },
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
+    models::broken::Cuttings,
     motion::{
         self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Morph,
         Motion, Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
@@ -262,6 +264,7 @@ impl Default for Game {
         world.init_resource::<Worn>();
         world.init_resource::<Matchings>();
         world.init_resource::<Weaves>();
+        world.init_resource::<Cuttings>();
         world.init_resource::<Blows>();
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
@@ -297,6 +300,8 @@ impl Default for Game {
                 .with::<Rudder>()
                 .with::<Seating>()
                 .with::<Cloth>()
+                .with::<Breaks>()
+                .with::<Shard>()
                 .with::<Pin>()
                 .with::<Person>()
                 .with::<Shared>()
@@ -421,7 +426,12 @@ impl Default for Game {
                 .in_set(Fixed::Collide),
         );
         fixed.add_systems(figures_go_limp.told().in_set(Limp::Falls));
-        fixed.add_systems(limp_figures_lie_and_rise.told().in_set(Limp::Lies));
+        fixed.add_systems(
+            (limp_figures_lie_and_rise, things_break, pieces_go)
+                .told()
+                .chain()
+                .in_set(Limp::Lies),
+        );
         fixed.add_systems(
             (
                 cutscenes_go_on,

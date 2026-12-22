@@ -12,6 +12,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::{
+    breaking::Shard,
     form::{Cast, Form, Forms, vector},
     hanging::{Hanging, Whereabouts},
     outline::Outline,
@@ -75,6 +76,7 @@ fn capsule_of(
 pub struct Looks<'a> {
     pub model: Option<&'a Model>,
     pub terrain: Option<&'a Terrain>,
+    pub shard: Option<&'a Shard>,
     pub tilemap: Option<&'a Tilemap>,
     pub shape: Option<&'a FlatShape>,
 }
@@ -143,7 +145,13 @@ impl<'a> Made<'a> {
         }
 
         if let Some(model) = looks.model.filter(|model| !model.file.is_empty()) {
-            return forms.of(&model.file, cast).map(Self::AsItsModel);
+            return looks
+                .shard
+                .map_or_else(
+                    || forms.of(&model.file, cast),
+                    |shard| forms.of_a_shard(&model.file, shard),
+                )
+                .map(Self::AsItsModel);
         }
 
         let outline = match (looks.tilemap, looks.shape) {

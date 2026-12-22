@@ -24,7 +24,7 @@ use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_core::span;
 use laurus_interface::Rect;
-use laurus_physics::{Cloth, Forms};
+use laurus_physics::{Forms, Shard};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Emitter, Exposure, Flat, Fog, Footage, Form, Found, Gpu,
@@ -57,7 +57,7 @@ use crate::{
     films::{Films, Video},
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
-    models::{Guise, METERED, Models, Named, Needed, light_of},
+    models::{Dressing, Guise, METERED, Models, Named, Needed, light_of},
     motion::{HeldAt, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     pace::A_SIXTIETH,
@@ -766,9 +766,9 @@ impl Stage {
             self.models
                 .worn_by(
                     world.get::<scene::Model>(entity)?,
-                    Guise::of(world.get(entity)),
+                    Guise::worn_on(world.entity(entity)),
                 )?
-                .reach()
+                .reach(world.get::<Shard>(entity).map(|shard| shard.number))
         };
         let of_its_murk = || {
             let half = DVec3::from(world.get::<scene::Murk>(entity)?.size).as_vec3() * 0.5;
@@ -1908,7 +1908,8 @@ impl Stage {
             })
             .collect();
 
-        let mut standing_models = world.query::<(&Id, &scene::Model, &Standing, Option<&Cloth>)>();
+        let mut standing_models =
+            world.query_filtered::<(&Id, &scene::Model, &Standing, Dressing<'_>), Without<Shard>>();
 
         let mut standing_models: Vec<_> = standing_models.iter(world).collect();
 
@@ -1916,8 +1917,8 @@ impl Stage {
         named.extend(
             standing_models
                 .into_iter()
-                .filter_map(|(_, model, standing, cloth)| {
-                    Some((models.worn_by(model, Guise::of(cloth))?, standing))
+                .filter_map(|(_, model, standing, dressing)| {
+                    Some((models.worn_by(model, Guise::of(dressing))?, standing))
                 })
                 .flat_map(|(held, standing)| held.seen(standing)),
         );

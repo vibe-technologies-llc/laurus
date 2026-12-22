@@ -4,6 +4,7 @@ use laurus_scene::{FlatShape, Model, Standing, Strewn, Terrain, Tilemap};
 use rapier3d_f64::prelude::{Aabb, Pose, Shape, Vector};
 
 use crate::{
+    breaking::Shard,
     cloth::Pin,
     form::{Form, Forms, vector},
     hanging::{Hanging, would_be_a_body},
@@ -219,6 +220,7 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
         terrain: world.get::<Terrain>(entity),
         tilemap: world.get::<Tilemap>(entity),
         shape: world.get::<FlatShape>(entity),
+        shard: world.get::<Shard>(entity),
     };
     let made = Made::of(solid, looks, world.get_resource::<Forms>()?)?;
 

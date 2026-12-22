@@ -225,6 +225,32 @@ fn what_moves_by_steps_stands_between_the_last_two_of_them() {
 }
 
 #[test]
+fn what_no_longer_moves_by_steps_stands_where_it_is_and_not_on_the_way_there() {
+    let (mut world, mut schedule) = set_up();
+
+    let cart = world
+        .spawn((at([0.0; 3]), Between::default(), Standing::default()))
+        .id();
+    let lamp = world
+        .spawn((at([0.0, 1.0, 0.0]), Standing::default(), ChildOf(cart)))
+        .id();
+
+    world.resource_mut::<Clock>().share_of_a_step = 0.5;
+    world.get_mut::<Place>(cart).expect("it has a place").at = [4.0, 0.0, 0.0];
+    schedule.run(&mut world);
+
+    let on_the_way = world.get::<Standing>(lamp).expect("it stands").at;
+
+    world.entity_mut(cart).remove::<Between>();
+    schedule.run(&mut world);
+
+    let there = world.get::<Standing>(lamp).expect("it stands").at;
+
+    assert!(near(on_the_way, [2.0, 1.0, 0.0]), "{on_the_way}");
+    assert!(near(there, [4.0, 1.0, 0.0]), "{there}");
+}
+
+#[test]
 fn a_place_is_found_back_from_where_a_thing_stands() {
     let mut world = World::new();
 

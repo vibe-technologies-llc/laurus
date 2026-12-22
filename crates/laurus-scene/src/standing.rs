@@ -174,13 +174,13 @@ impl Moved<'_, '_> {
         self.in_between.retain(|entity| {
             let is_between = shown
                 .get(*entity)
-                .is_ok_and(|(place, between)| between.before != *place);
+                .map(|(place, between)| between.before != *place);
 
-            if is_between {
+            if is_between.unwrap_or(true) {
                 found.entities.insert(*entity);
             }
 
-            is_between
+            is_between.unwrap_or(false)
         });
 
         found

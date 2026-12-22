@@ -508,7 +508,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   few and are asked each frame, and what is the same of them is sent no more than the rest.
 
 - **Entities of one file, `nits`, `kelvin` and `Guise` share their meshes** (`Shade`, `models.rs`); the guise says whether the
-  model is drawn whole or as a cloth (`cloth.md`).
+  model is drawn whole, as a cloth (`cloth.md`) or with the pieces it breaks into (`breaking.md`).
 - **What a running game asks for is brought in while it plays.** `Models` goes each frame over what is asked
   for, each thing once however many ask for it, sends for what is lacking one model at a time on a thread of its own,
   what is seen before what is only felt or moved by and the one asked for longest first, and takes it in between two frames; what nothing has worn for half a minute is let go of

@@ -17,6 +17,7 @@ use rapier3d_f64::{
 
 use super::{Vehicle, Wheel};
 use crate::{
+    breaking::Shard,
     bulk::all_one_with,
     fluids::Fluid,
     form::{Forms, pose, vector},
@@ -84,6 +85,7 @@ fn ground_of(world: &World, car: Entity) -> Vec<Ground> {
             terrain: world.get::<Terrain>(entity),
             tilemap: None,
             shape: None,
+            shard: world.get::<Shard>(entity),
         };
         let Some(made) = Made::of(solid, looks, forms) else {
             continue;

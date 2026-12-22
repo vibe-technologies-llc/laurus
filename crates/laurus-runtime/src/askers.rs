@@ -13,7 +13,7 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
-use laurus_physics::{Cast, Cloth, Solid};
+use laurus_physics::{Breaks, Cast, Cloth, Shard, Solid};
 use laurus_scene::{Model, Rows, Strewn};
 
 use crate::{
@@ -54,6 +54,8 @@ type Watching = (
     Parts<Motion>,
     Parts<Solid, Or<(With<Model>, With<Strewn>)>>,
     Parts<Cloth, With<Model>>,
+    Parts<Breaks, With<Model>>,
+    Parts<Shard, With<Model>>,
 );
 
 trait MayAsk: Component {
@@ -132,6 +134,10 @@ impl MayAsk for Solid {}
 
 impl MayAsk for Cloth {}
 
+impl MayAsk for Breaks {}
+
+impl MayAsk for Shard {}
+
 fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
     let model = entity.get::<Model>();
     let strewn = entity.get::<Strewn>();
@@ -151,8 +157,8 @@ fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
         .filter(|model| !model.file.is_empty())
         .map(|model| Ask::Seen {
             file: model.file.as_str(),
-            shade: Shade::of(model, Guise::of(entity.get::<Cloth>())),
-            cast,
+            shade: Shade::of(model, Guise::worn_on(entity)),
+            cast: cast.filter(|_| !entity.contains::<Shard>()),
         });
     let felt = strewn
         .filter(|strewn| !strewn.model.is_empty())
@@ -193,6 +199,8 @@ impl Askers {
         hears_of_the_loss_of::<Motion>(entities);
         hears_of_the_loss_of::<Solid>(entities);
         hears_of_the_loss_of::<Cloth>(entities);
+        hears_of_the_loss_of::<Breaks>(entities);
+        hears_of_the_loss_of::<Shard>(entities);
 
         entities
             .register_component_hooks::<Afar>()
@@ -227,7 +235,7 @@ impl Askers {
             .unwrap_or_else(|| SystemState::new(entities));
         let mut stirred = mem::take(&mut self.stirred);
 
-        let (models, strewn, motions, solids, cloths) = watching
+        let (models, strewn, motions, solids, cloths, breaking, shards) = watching
             .get(entities)
             .expect("queries that only read a world");
 
@@ -235,7 +243,9 @@ impl Askers {
             + self.stir(&mut stirred, &strewn)
             + self.stir(&mut stirred, &motions)
             + self.stir(&mut stirred, &solids)
-            + self.stir(&mut stirred, &cloths);
+            + self.stir(&mut stirred, &cloths)
+            + self.stir(&mut stirred, &breaking)
+            + self.stir(&mut stirred, &shards);
 
         for entity in &stirred {
             let asks = entities.get_entity(*entity).ok().and_then(asks_of);

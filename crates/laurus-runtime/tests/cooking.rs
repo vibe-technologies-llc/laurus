@@ -5,7 +5,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{Heights, Plain};
+use laurus_asset::{Cutting, Heights, Library, Made, Plain, imported};
 use laurus_runtime::{
     Capture, CookedAhead, Filming, Game, Gpu, OneCooked, Plant, Size, Stage, Why, captured,
     cooked_ahead, exported, library_swept, plant_into, stale_in_the_library,
@@ -354,4 +354,77 @@ fn a_sweep_keeps_what_a_project_opens_with_and_frees_the_rest() {
     assert_eq!(told, [""; 0]);
     assert_eq!([after.made, after.there_before], [0, 5]);
     assert_eq!(on_the_shelves(&folders.library).len(), with_both.len() - 3);
+}
+
+#[test]
+fn what_breaks_is_cut_ahead_and_its_pieces_are_carried_in_an_export() {
+    const YARD: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.crate]
+model.file = "crate.glb"
+breaks = { pieces = 12, seed = 4 }
+
+[entities.twin]
+model.file = "crate.glb"
+breaks = { pieces = 12, seed = 4, struck_over = 5.0 }
+
+[entities.flag]
+model.file = "flag.glb"
+breaks = {}
+"#;
+
+    let scratch = Scratch::with_a_scene();
+    let project = scratch.path("yard");
+    let folders = scratch.folders();
+    let into = scratch.path("export");
+    let program = scratch.path("program");
+
+    fs::create_dir_all(&project).expect("a folder");
+    fs::write(
+        project.join("project.toml"),
+        PROJECT.replace("meadow", "yard"),
+    )
+    .expect("a project");
+    fs::write(project.join("yard.toml"), YARD).expect("a scene");
+    fs::write(&program, "a program").expect("a program");
+
+    for plain in [Plain::Crate, Plain::Flag] {
+        fs::write(
+            project.join(format!("{}.glb", plain.name())),
+            plain.as_glb(),
+        )
+        .expect("a model");
+    }
+
+    let (ahead, told) = cooked(&project, &scratch);
+    let models = fs::read_dir(folders.library.join("models"))
+        .expect("a shelf")
+        .count();
+
+    exported(&project, &into, &folders, &program).expect("an export");
+
+    let cut_from = |library: &Library, model: &Path| {
+        let model = imported(model, library).expect("a model").it;
+
+        library
+            .chips_of(&model, Cutting::into(12, 4))
+            .expect("it is cut")
+    };
+    let here = cut_from(
+        &Library::in_folder(&folders.library),
+        &project.join("crate.glb"),
+    );
+    let pack = into.join("game.laurus");
+
+    let there = cut_from(
+        &Library::in_folder(pack.join("cooked")),
+        &pack.join("crate.glb"),
+    );
+
+    assert_eq!(told, ["made crate.glb", "made flag.glb"]);
+    assert_eq!([ahead.made, ahead.failed, models], [2, 0, 3]);
+    assert_eq!([here.made, there.made], [Made::Before; 2]);
+    assert_eq!(here.it, there.it);
 }

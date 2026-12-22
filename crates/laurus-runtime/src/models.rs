@@ -1,3 +1,4 @@
+pub mod broken;
 pub mod woven;
 
 use std::{
@@ -11,12 +12,12 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::world::World as Entities;
+use bevy_ecs::world::{EntityRef, World as Entities};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
-use laurus_physics::{Cast, Cloth, Form, Forms, Piece, Solid, Weave};
+use laurus_physics::{Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
@@ -26,7 +27,10 @@ use laurus_render::{
 use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
 
-use self::woven::{unmoved, woven};
+use self::{
+    broken::{Cut as CutInto, Cuttings, broken},
+    woven::{unmoved, woven},
+};
 use crate::{
     askers::{Ask, Askers},
     cloths::{Draped, Weaves},
@@ -59,7 +63,13 @@ pub enum Guise {
     #[default]
     Whole,
     Woven,
+    Broken {
+        cuts: Cuts,
+        inside: [u32; 3],
+    },
 }
+
+pub type Dressing<'a> = (Option<&'a Cloth>, Option<&'a Breaks>, Option<&'a Shard>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Shade {
@@ -85,6 +95,7 @@ struct Seen {
     placings: Vec<Following>,
     parcel: Parcel,
     weave: Option<Arc<Weave>>,
+    cut: Option<(Cuts, CutInto, Vec<Form>)>,
 }
 
 struct Brought {
@@ -98,6 +109,7 @@ struct Following {
     placing: Placing,
     follows: Follows,
     morphs: Option<Range<usize>>,
+    chip: Option<u32>,
 }
 
 struct Shining {
@@ -140,6 +152,7 @@ pub struct Models {
     coming: Option<Coming>,
     rigs: Rigs,
     weaves: Weaves,
+    cuttings: Cuttings,
     only_moves: BTreeSet<String>,
     since_it_shed: Duration,
     changes: u64,
@@ -148,11 +161,33 @@ pub struct Models {
 }
 
 impl Guise {
-    pub const fn of(cloth: Option<&Cloth>) -> Self {
-        match cloth {
-            Some(_) => Self::Woven,
-            None => Self::Whole,
+    pub fn of(dressing: Dressing<'_>) -> Self {
+        let broken = |cuts, inside: [f32; 3]| Self::Broken {
+            cuts,
+            inside: inside.map(f32::to_bits),
+        };
+
+        match dressing {
+            (_, _, Some(shard)) => broken(shard.cuts(), shard.inside),
+            (Some(_), ..) => Self::Woven,
+            (None, Some(breaks), None) => broken(breaks.cuts(), breaks.inside),
+            (None, None, None) => Self::Whole,
         }
+    }
+
+    pub fn worn_on(entity: EntityRef<'_>) -> Self {
+        Self::of((entity.get(), entity.get(), entity.get()))
+    }
+
+    const fn cuts(self) -> Option<Cuts> {
+        match self {
+            Self::Broken { cuts, .. } => Some(cuts),
+            Self::Whole | Self::Woven => None,
+        }
+    }
+
+    fn stands_for(self, asked: Self) -> bool {
+        self.cuts() == asked.cuts() && (self == Self::Woven) == (asked == Self::Woven)
     }
 }
 
@@ -404,13 +439,14 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>], rests: Option<&Pose>) -> V
     model
         .placings
         .iter()
-        .flat_map(|placing| {
+        .zip(model.chip_of_each_placing())
+        .flat_map(|(placing, chip)| {
             meshes[placing.mesh as usize]
                 .iter()
-                .map(move |clump| (placing, *clump))
+                .map(move |clump| (placing, chip, *clump))
         })
         .zip(0..)
-        .map(|((placing, mesh), whose)| {
+        .map(|((placing, chip, mesh), whose)| {
             let follows = placing.follows;
             let morphs = placing.morphs.map(|first| {
                 let first = first as usize;
@@ -454,6 +490,7 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>], rests: Option<&Pose>) -> V
                 placing,
                 follows,
                 morphs,
+                chip,
             }
         })
         .collect()
@@ -611,8 +648,23 @@ fn shaped(
 }
 
 impl Held {
-    pub const fn reach(&self) -> Option<[Vec3; 2]> {
-        self.reach
+    pub fn reach(&self, shard: Option<u32>) -> Option<[Vec3; 2]> {
+        let Some(shard) = shard else {
+            return self.reach;
+        };
+        let chip = self.model.chips.get(shard as usize)?;
+
+        Some(
+            chip.reach
+                .map(|corner| Vec3::from(corner) - Vec3::from(chip.middle)),
+        )
+    }
+
+    fn worn_by_one(&self, shard: Option<u32>) -> Range<usize> {
+        let from = self.placings.partition_point(|one| one.chip < shard);
+        let to = self.placings.partition_point(|one| one.chip <= shard);
+
+        from..to
     }
 
     fn posture<'a>(&self, file: &str, posture: Option<&'a Posture>) -> Option<&'a Posture> {
@@ -625,16 +677,17 @@ impl Held {
         asked: &scene::Model,
         standing: &'a Standing,
         posture: Option<&'a Posture>,
-        stillness: Stillness,
+        (stillness, shard): (Stillness, Option<u32>),
     ) -> impl Iterator<Item = Placing> + use<'a> {
         let posture = self.posture(&asked.file, posture);
         let keeps_volume = asked.keeps_volume;
 
-        self.placings.iter().map(
+        self.placings[self.worn_by_one(shard)].iter().map(
             move |Following {
                       placing,
                       follows,
                       morphs,
+                      ..
                   }| {
                 let (turned, at, pose) = match *follows {
                     Follows::Joint(joint) => {
@@ -887,6 +940,21 @@ impl Bringer {
             .flatten();
 
         let moves = only_moves.then(|| Arc::clone(&model.rig));
+        let reach = is_seen.then(|| reach_of(&model)).flatten();
+        let mut cut = None;
+
+        if let (true, Guise::Broken { cuts, inside }) = (*is_seen, *guise) {
+            let broken = broken(
+                model,
+                (&asked.file, library),
+                cuts,
+                inside.map(f32::from_bits),
+            )?;
+
+            model = broken.model;
+            cut = Some((cuts, broken.cut, broken.forms));
+        }
+
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
 
@@ -898,7 +966,6 @@ impl Bringer {
             let rests = weave.as_ref().map(|weave| unmoved(weave.corners()));
 
             let placings = placings_of(&model, &meshes, rests.as_ref());
-            let reach = reach_of(&model);
 
             model.meshes = Vec::new();
 
@@ -910,6 +977,7 @@ impl Bringer {
                 textures,
                 placings,
                 parcel: loader.parcel().map_err(render)?,
+                cut,
             })
         } else {
             None
@@ -957,8 +1025,14 @@ impl Needed {
         let asked = written.entities.values().filter_map(|entity| {
             Some((
                 entity.part::<scene::Model>()?,
-                Guise::of(entity.part::<Cloth>().as_ref()),
-                entity.part::<Solid>(),
+                Guise::of((
+                    entity.part::<Cloth>().as_ref(),
+                    entity.part::<Breaks>().as_ref(),
+                    entity.part::<Shard>().as_ref(),
+                )),
+                entity
+                    .part::<Solid>()
+                    .filter(|_| entity.part::<Shard>().is_none()),
             ))
         });
 
@@ -1064,6 +1138,7 @@ impl Models {
             coming: None,
             rigs: Rigs::default(),
             weaves: Weaves::default(),
+            cuttings: Cuttings::default(),
             only_moves: BTreeSet::new(),
             since_it_shed: Duration::MAX,
             changes: 0,
@@ -1105,11 +1180,15 @@ impl Models {
     pub fn worn_by(&self, model: &scene::Model, guise: Guise) -> Option<&Held> {
         let held = self.held.get(&model.file)?;
         let asked = Shade::of(model, guise);
-        let in_that_guise = |held: &&Held| held.shade.guise == guise;
+        let is_whole = |guise: Guise| guise != Guise::Woven;
 
         held.iter()
             .find(|held| held.shade == asked)
-            .or_else(|| held.iter().find(in_that_guise))
+            .or_else(|| held.iter().find(|held| held.shade.guise.stands_for(guise)))
+            .or_else(|| {
+                held.iter()
+                    .find(|held| is_whole(held.shade.guise) && is_whole(guise))
+            })
     }
 
     fn take_in(&mut self, brought: Brought, forms: &mut Forms, world: &mut World) -> Result<()> {
@@ -1143,6 +1222,11 @@ impl Models {
 
         if let Some(weave) = &seen.weave {
             self.weaves.keep(&file, weave);
+        }
+
+        if let Some((cuts, cut, chips)) = seen.cut {
+            self.cuttings.keep(&file, cuts, cut);
+            forms.keep_chips(file, cuts, chips);
         }
 
         for before in held.extract_if(.., |held| held.shade == seen.shade) {
@@ -1289,6 +1373,10 @@ impl Models {
             entities.insert_resource(self.weaves.clone());
         }
 
+        if !entities.resource::<Cuttings>().is(&self.cuttings) {
+            entities.insert_resource(self.cuttings.clone());
+        }
+
         if let (None, Some(need)) = (&self.coming, lacking.into_iter().next()) {
             self.send_for(need, world);
         }
@@ -1401,6 +1489,11 @@ impl Models {
             if held.iter().all(|held| held.weave.is_none()) {
                 self.weaves.let_go(file);
             }
+
+            self.cuttings.let_go_but(file, |cuts| {
+                held.iter()
+                    .any(|held| held.shade.guise.cuts() == Some(cuts))
+            });
 
             if held.is_empty() {
                 forgotten.push(file.clone());

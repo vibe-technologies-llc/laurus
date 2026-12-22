@@ -6,8 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Library, Made, ReadAs, Swept, files, imported, links_of};
+use laurus_asset::{Cutting, Library, Made, Model, ReadAs, Swept, files, imported, links_of};
 use laurus_core::span;
+use laurus_physics::Cuts;
 use parking_lot::{Condvar, Mutex};
 
 use crate::{
@@ -31,12 +32,14 @@ pub struct ToCook {
     pub named: String,
     pub path: PathBuf,
     pub is: Is,
+    pub cuts: BTreeSet<Cuts>,
 }
 
 #[derive(Clone, Debug)]
 pub struct OnItsShelf {
     pub path: PathBuf,
     pub textures: Vec<PathBuf>,
+    pub pieces: Vec<PathBuf>,
     pub made: Made,
     pub took: Duration,
 }
@@ -62,6 +65,11 @@ pub struct CookedAhead {
     pub bytes: u64,
     pub took: Duration,
     pub missing: BTreeSet<String>,
+}
+
+struct Shelved {
+    path: PathBuf,
+    made: Made,
 }
 
 #[derive(Default)]
@@ -112,10 +120,38 @@ impl ToCook {
             .sum()
     }
 
+    fn cut(&self, model: &Model, library: &Library) -> Result<Vec<Shelved>> {
+        self.cuts
+            .iter()
+            .filter_map(|cuts| {
+                match library.chips_of(model, Cutting::into(cuts.pieces, cuts.seed)) {
+                    Ok(cut) => Some(Ok(Shelved {
+                        path: library.path_of_model(&cut.name),
+                        made: cut.made,
+                    })),
+
+                    Err(laurus_asset::Error::Uncut(why)) => {
+                        tracing::warn!(
+                            error = &why as &dyn std::error::Error,
+                            file = self.named,
+                            "a model that cannot be cut into pieces never breaks"
+                        );
+
+                        None
+                    }
+
+                    Err(source) => Some(Err(Error::Asset { source })),
+                }
+            })
+            .collect()
+    }
+
     fn cooked(&self, library: &Library) -> Result<OnItsShelf> {
         let _cooks = span("cook a file");
         let began = Instant::now();
         let asset = |source| Error::Asset { source };
+
+        let mut pieces = Vec::new();
 
         let (path, textures, made) = match self.is {
             Is::Model => {
@@ -127,7 +163,16 @@ impl ToCook {
                     .map(|name| library.path_of_texture(name))
                     .collect();
 
-                (library.path_of_model(&cooked.name), textures, cooked.made)
+                let cut = self.cut(&cooked.it, library)?;
+                let is_new = cut.iter().any(|cut| cut.made == Made::JustNow);
+
+                pieces.extend(cut.into_iter().map(|cut| cut.path));
+
+                (
+                    library.path_of_model(&cooked.name),
+                    textures,
+                    if is_new { Made::JustNow } else { cooked.made },
+                )
             }
 
             Is::Picture(read_as) => {
@@ -144,6 +189,7 @@ impl ToCook {
         Ok(OnItsShelf {
             path,
             textures,
+            pieces,
             made,
             took: began.elapsed(),
         })
@@ -152,7 +198,7 @@ impl ToCook {
 
 impl OnItsShelf {
     pub fn files(&self) -> impl Iterator<Item = &PathBuf> {
-        self.textures.iter().chain([&self.path])
+        self.textures.iter().chain(&self.pieces).chain([&self.path])
     }
 }
 
@@ -165,10 +211,12 @@ fn bytes_together<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
 
 pub fn to_cook(
     models: BTreeMap<String, PathBuf>,
+    broken: &BTreeMap<PathBuf, BTreeSet<Cuts>>,
     pictures: BTreeMap<(PathBuf, ReadAs), String>,
 ) -> Vec<ToCook> {
     let models = models.into_iter().map(|(named, path)| ToCook {
         named,
+        cuts: broken.get(&path).cloned().unwrap_or_default(),
         path,
         is: Is::Model,
     });
@@ -176,6 +224,7 @@ pub fn to_cook(
         named,
         path,
         is: Is::Picture(read_as),
+        cuts: BTreeSet::new(),
     });
 
     models.chain(pictures).collect()
@@ -227,12 +276,13 @@ pub fn cooked_ahead(
     let Gathered {
         models,
         pictures,
+        broken,
         missing,
         ..
     } = Gathered::of(&opened, &folders.sources, None)?;
 
     let all = all_cooked(
-        &to_cook(models, pictures),
+        &to_cook(models, &broken, pictures),
         &Library::in_folder(&folders.library),
         |one, done| match done {
             Ok(shelved) if shelved.made == Made::JustNow => told(OneCooked::Made {
