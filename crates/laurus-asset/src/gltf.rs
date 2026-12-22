@@ -42,6 +42,7 @@ use crate::{
     model::{
         BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing,
         Reflects, RoughnessIn, Surface, Textured, View,
+        pages::{Begun, HowFar},
     },
     rig::{name_short_enough_to_keep, rows_of},
     texture::Role,
@@ -1128,8 +1129,28 @@ pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
 }
 
 pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
+    let Cooked {
+        name,
+        made,
+        tidied,
+        it,
+    } = as_far_as(path, library, None)?;
+
+    Ok(Cooked {
+        name,
+        made,
+        tidied,
+        it: it.model,
+    })
+}
+
+pub fn begun(path: &Path, library: &Library, how_far: HowFar<'_>) -> Result<Cooked<Begun>> {
+    as_far_as(path, library, Some(how_far))
+}
+
+fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Result<Cooked<Begun>> {
     if files::pack_around(path).is_some() {
-        return library.model_packed_at(path);
+        return library.model_packed_at(path, how_far);
     }
 
     let mut sourced = Sourced::read(path)?;
@@ -1154,7 +1175,7 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
         ..
     } = &sourced;
 
-    let cooked = library.model_from(&sourced.parts(), || {
+    let cooked = library.model_from(&sourced.parts(), how_far, || {
         let inside = (!inside.is_empty()).then(|| inside.clone());
         let data = Data::fetched(document, folder, inside)?;
 

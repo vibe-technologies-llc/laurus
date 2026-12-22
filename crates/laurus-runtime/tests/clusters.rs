@@ -123,6 +123,7 @@ fn lump(round: u32, rings: u32, bands: u32) -> Mesh {
             besides: Besides::default(),
             clumps,
             hierarchy: Hierarchy::default(),
+            pages: Vec::new(),
             morphs: Vec::new(),
         }],
         ..Model::default()

@@ -217,7 +217,7 @@ fn sheet(from: f32, to: f32) -> Shape {
     shape
 }
 
-fn closed_shapes() -> Vec<(&'static str, Mesh)> {
+pub fn closed_shapes() -> Vec<(&'static str, Mesh)> {
     vec![
         ("a ball", ball(Vec3::ZERO, [96, 64], 0.0).mesh()),
         ("a lump", ball(Vec3::ZERO, [120, 80], 0.15).mesh()),
@@ -228,7 +228,7 @@ fn closed_shapes() -> Vec<(&'static str, Mesh)> {
     ]
 }
 
-fn in_a_hierarchy(mesh: Mesh) -> Mesh {
+pub fn in_a_hierarchy(mesh: Mesh) -> Mesh {
     let model = Model {
         materials: vec![PLAIN],
         meshes: vec![mesh],
@@ -246,11 +246,11 @@ fn corner_of(mesh: &Mesh, corner: u32) -> &[u8; BYTES_OF_A_CORNER] {
     &mesh.corners.as_chunks().0[corner as usize]
 }
 
-fn places_of(mesh: &Mesh, triangle: [u32; 3]) -> [Place; 3] {
+pub fn places_of(mesh: &Mesh, triangle: [u32; 3]) -> [Place; 3] {
     triangle.map(|corner| place_of(corner_of(mesh, corner)))
 }
 
-fn eyes() -> impl Iterator<Item = Seen> {
+pub fn eyes() -> impl Iterator<Item = Seen> {
     [
         Vec3::new(1.05, 0.0, 0.0),
         Vec3::new(0.0, 1.3, 0.2),
@@ -265,14 +265,14 @@ fn eyes() -> impl Iterator<Item = Seen> {
     })
 }
 
-fn drawn(mesh: &Mesh, seen: &Seen) -> Vec<[u32; 3]> {
+pub fn drawn(mesh: &Mesh, seen: &Seen) -> Vec<[u32; 3]> {
     mesh.hierarchy
         .cut(seen)
         .flat_map(|cluster| cluster.indices().collect::<Vec<_>>())
         .collect()
 }
 
-fn open_edges(triangles: impl IntoIterator<Item = [Place; 3]>) -> BTreeSet<[Place; 2]> {
+pub fn open_edges(triangles: impl IntoIterator<Item = [Place; 3]>) -> BTreeSet<[Place; 2]> {
     let mut ways: BTreeMap<[Place; 2], i32> = BTreeMap::new();
 
     for [a, b, c] in triangles {

@@ -11,8 +11,9 @@ use laurus_asset::{
 };
 
 use crate::{
-    BYTES_OF_NO_CHIPS, BYTES_OF_NO_DIALS, BYTES_OF_NO_VARIANTS, BYTES_SINCE_ANYTHING_STOOD_BESIDE,
-    BYTES_SINCE_EDGES, BYTES_SINCE_HIERARCHIES, BYTES_SINCE_MORPHS, Scratch, in_no_hierarchies,
+    BYTES_OF_NO_CHIPS, BYTES_OF_NO_DIALS, BYTES_OF_NO_PAGES, BYTES_OF_NO_VARIANTS,
+    BYTES_SINCE_ANYTHING_STOOD_BESIDE, BYTES_SINCE_EDGES, BYTES_SINCE_HIERARCHIES,
+    BYTES_SINCE_MORPHS, Scratch, in_no_hierarchies,
 };
 
 const LONGER_THAN_A_CHUNK: usize = (2 << 20) + 77;
@@ -279,7 +280,7 @@ fn a_model_packed_before_its_meshes_were_pressed_is_read_all_the_same() {
     is_read_as_it_is_now(&[Ok, Ok, Ok, Ok, Ok, Ok, Ok, Ok, Ok], |now| {
         let says_how = COOKED_AS.map(u32::to_le_bytes).concat();
 
-        [says_how, now.packed()].concat()
+        [says_how, without_the_last(BYTES_OF_NO_PAGES, now.packed())].concat()
     });
 }
 

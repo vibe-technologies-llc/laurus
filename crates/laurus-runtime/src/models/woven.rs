@@ -141,6 +141,7 @@ pub fn woven(model: &mut Model) -> Result<Weave, NoCloth> {
                 morphs: Vec::new(),
                 clumps: mesh.clumps.clone(),
                 hierarchy: Hierarchy::default(),
+                pages: Vec::new(),
             })
         })
         .collect();

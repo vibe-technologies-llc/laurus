@@ -189,7 +189,7 @@ fn middle_of(all: &[(DVec3, f64)]) -> DVec3 {
     best.1
 }
 
-fn sphere_about(all: &[(DVec3, f64)]) -> Sphere {
+pub fn sphere_about(all: &[(DVec3, f64)]) -> Sphere {
     let centre = middle_of(all).as_vec3();
     let reach = all
         .iter()

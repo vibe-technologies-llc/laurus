@@ -29,7 +29,8 @@ pub const BYTES_SINCE_EDGES: usize = 4 + BYTES_SINCE_MORPHS;
 pub const BYTES_SINCE_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
 pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
 pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4 + BYTES_OF_NO_DIALS;
-pub const BYTES_OF_NO_DIALS: usize = 4 + 4;
+pub const BYTES_OF_NO_DIALS: usize = 4 + 4 + BYTES_OF_NO_PAGES;
+pub const BYTES_OF_NO_PAGES: usize = 4 + 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;
 pub const BYTES_SINCE_ANYTHING_STOOD_BESIDE: usize = 4 + 4 + BYTES_SINCE_HIERARCHIES;
 
@@ -74,6 +75,7 @@ pub fn in_no_hierarchies(model: &Model) -> Model {
 
     for mesh in &mut model.meshes {
         mesh.hierarchy = Hierarchy::default();
+        mesh.pages.clear();
     }
 
     model

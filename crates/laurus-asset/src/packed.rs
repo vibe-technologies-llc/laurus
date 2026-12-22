@@ -190,6 +190,16 @@ impl<'a> Reader<'a> {
         }
     }
 
+    pub fn triplets(&mut self) -> Result<Vec<[u8; 3]>> {
+        let (triplets, rest) = self.bytes()?.as_chunks::<3>();
+
+        if rest.is_empty() {
+            Ok(triplets.to_vec())
+        } else {
+            Err(self.unreadable())
+        }
+    }
+
     pub fn each<T>(&mut self, mut read: impl FnMut(&mut Self) -> Result<T>) -> Result<Vec<T>> {
         let count = self.number()? as usize;
 

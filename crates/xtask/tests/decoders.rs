@@ -203,6 +203,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["a_file_of_any_name_in_a_library_is_ours_only_as_we_name_them"]),
     ),
     ("laurus-asset/src/model.rs", TriedBy(MODELS)),
+    ("laurus-asset/src/model/pages.rs", TriedBy(PRESSED)),
     ("laurus-asset/src/pack.rs", TriedBy(STORED)),
     (
         "laurus-asset/src/pack/sealing.rs",

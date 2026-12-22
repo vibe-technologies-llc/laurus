@@ -1,5 +1,6 @@
 mod borders;
 mod climb;
+mod pages;
 mod strays;
 mod surface;
 
@@ -16,13 +17,15 @@ use laurus_core::{
 use rayon::prelude::*;
 
 use crate::{
-    clusters::{borders::that_must_stay, climb::climbed, surface::Surface},
+    clusters::{borders::that_must_stay, climb::climbed, pages::laid_in_pages, surface::Surface},
     error::Result,
     model::{Mesh, Model, Placing},
     packed::{Reader, Told, Writer},
 };
 
 const MADE_BY_NONE: u32 = u32::MAX;
+
+pub(crate) use self::climb::sphere_about;
 
 pub(crate) trait Kept: Sized {
     fn is_of(&self, mesh: &Mesh) -> bool;
@@ -53,7 +56,7 @@ fn stands_above(group: &Group, below: &Group) -> bool {
     group.error >= below.error && holds(&group.around, &below.around)
 }
 
-fn adds_up(hierarchy: &Hierarchy) -> bool {
+pub(crate) fn adds_up(hierarchy: &Hierarchy) -> bool {
     let clusters: u64 = hierarchy
         .runs()
         .map(|(_, clusters)| u64::from(clusters))
@@ -122,6 +125,34 @@ fn every_cluster_is_of(hierarchy: &Hierarchy, mesh: &Mesh) -> bool {
     each_is_sound && triangles_of_the_finest == mesh.triangles()
 }
 
+pub(crate) fn write_cluster(writer: &mut Writer, cluster: &Cluster) {
+    writer.number(cluster.made_by.unwrap_or(MADE_BY_NONE));
+    writer.byte(cluster.corners);
+    writer.byte(cluster.triangles);
+}
+
+pub(crate) fn read_cluster(reader: &mut Reader<'_>) -> Result<Cluster> {
+    Ok(Cluster {
+        made_by: Some(reader.number()?).filter(|group| *group != MADE_BY_NONE),
+        corners: reader.byte()?,
+        triangles: reader.byte()?,
+    })
+}
+
+pub(crate) fn names_its_own_corners(hierarchy: &Hierarchy) -> bool {
+    let mut triangles = &hierarchy.triangles[..];
+
+    hierarchy.clusters.iter().all(|cluster| {
+        triangles
+            .split_off(..usize::from(cluster.triangles))
+            .is_some_and(|own| {
+                own.as_flattened()
+                    .iter()
+                    .all(|corner| *corner < cluster.corners)
+            })
+    })
+}
+
 impl Kept for Hierarchy {
     fn is_of(&self, mesh: &Mesh) -> bool {
         *self == Self::default()
@@ -139,11 +170,7 @@ impl Kept for Hierarchy {
             writer.floats(&[group.around.radius, group.error]);
             writer.number(group.clusters);
         });
-        writer.each(&self.clusters, |writer, cluster| {
-            writer.number(cluster.made_by.unwrap_or(MADE_BY_NONE));
-            writer.byte(cluster.corners);
-            writer.byte(cluster.triangles);
-        });
+        writer.each(&self.clusters, write_cluster);
         writer.indices(&self.corners, Told::Sequence);
         writer.stream(
             self.triangles.as_flattened(),
@@ -166,28 +193,14 @@ impl Kept for Hierarchy {
                     clusters: reader.number()?,
                 })
             })?,
-            clusters: reader.each(|reader| {
-                Ok(Cluster {
-                    made_by: Some(reader.number()?).filter(|group| *group != MADE_BY_NONE),
-                    corners: reader.byte()?,
-                    triangles: reader.byte()?,
-                })
-            })?,
+            clusters: reader.each(read_cluster)?,
             corners: reader.numbers()?,
-            triangles: {
-                let (triangles, rest) = reader.bytes()?.as_chunks::<3>();
-
-                if !rest.is_empty() {
-                    return Err(reader.unreadable());
-                }
-
-                triangles.to_vec()
-            },
+            triangles: reader.triplets()?,
         })
     }
 }
 
-fn each_cluster_s(clusters: &[Cluster]) -> Vec<[u8; 2]> {
+pub(crate) fn each_cluster_s(clusters: &[Cluster]) -> Vec<[u8; 2]> {
     clusters
         .iter()
         .map(|cluster| [cluster.corners, cluster.triangles])
@@ -220,6 +233,12 @@ fn hierarchies_of(
                 })
         })
         .collect()
+}
+
+impl Mesh {
+    fn is_drawn_by(&mut self, hierarchy: &Hierarchy) {
+        (self.hierarchy, self.pages) = laid_in_pages(hierarchy);
+    }
 }
 
 impl Model {
@@ -272,11 +291,11 @@ impl Model {
         }
 
         for (mesh, hierarchy) in self.meshes.iter_mut().zip(own) {
-            mesh.hierarchy = hierarchy;
+            mesh.is_drawn_by(&hierarchy);
         }
 
         for (instead, hierarchy) in of_the_alternates {
-            self.alternates[instead].hierarchy = hierarchy;
+            self.alternates[instead].is_drawn_by(&hierarchy);
         }
 
         self
@@ -284,4 +303,4 @@ impl Model {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

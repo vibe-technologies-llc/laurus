@@ -33,12 +33,14 @@ use crate::{
     },
     model::{
         Mesh, Model,
+        pages::{Paged, tests::with_right_digests as with_right_digests_of_pages},
         tests::{
-            BYTES_OF_NO_CHIPS, BYTES_OF_NO_DIALS, BYTES_OF_NO_MORPHS, BYTES_OF_NO_VARIANTS,
-            BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS,
-            BYTES_SINCE_HIERARCHIES, before_any_had_dials, before_any_had_variants,
-            before_any_was_cut, before_anything_stood_beside, before_edges_were_told_apart,
-            before_meshes_had_morphs, one_of_everything, with_a_hierarchy,
+            BYTES_OF_NO_CHIPS, BYTES_OF_NO_DIALS, BYTES_OF_NO_MORPHS, BYTES_OF_NO_PAGES,
+            BYTES_OF_NO_VARIANTS, BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT,
+            BYTES_OF_THE_CLUMPS, BYTES_SINCE_HIERARCHIES, before_any_came_in_pages,
+            before_any_had_dials, before_any_had_variants, before_any_was_cut,
+            before_anything_stood_beside, before_edges_were_told_apart, before_meshes_had_morphs,
+            one_of_everything, pressed_before_any_came_in_pages, with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -307,19 +309,42 @@ fn a_model_of_any_bytes_is_whole_or_refused() {
 fn what_is_pressed_of_any_bytes_comes_out_whole_or_is_refused() {
     let models = [with_a_hierarchy(), one_of_everything(), Model::default()];
 
-    Fuzzer::of_bytes(models.map(|model| model.pressed())).each(|bytes| {
-        let read = Model::unpressed(bytes);
+    let scratch = Scratch::made();
+    let path = scratch.path("pressed");
 
-        if let Ok(model) = &read {
-            let again = Model::unpressed(&model.pressed()).expect("what was pressed");
+    Fuzzer::of_bytes(models.map(|model| model.pressed()))
+        .sealed_by(with_right_digests_of_pages)
+        .each(|bytes| {
+            let read = Model::unpressed(bytes);
 
-            model_holds(model);
+            fs::write(&path, bytes).expect("a scratch file");
 
-            assert!(again == *model);
-        }
+            let paged = Paged::read(&path, 0, bytes.len() as u64)
+                .map_err(|_| ())
+                .and_then(|paged| paged.map_err(|_| ()));
 
-        Verdict::of(&read)
-    });
+            if let Ok(model) = &read {
+                let again = Model::unpressed(&model.pressed()).expect("what was pressed");
+
+                model_holds(model);
+
+                assert!(again == *model);
+                assert!(paged.as_ref().expect("a sound head").whole().ok().as_ref() == Some(model));
+            }
+
+            for pages in paged.iter().flat_map(|paged| paged.pages.iter().flatten()) {
+                pages.stages();
+                pages.count_off_by_at_most(0.1);
+            }
+
+            if let Ok(begun) = paged.map(|paged| paged.begun(&|_, _, _| 1))
+                && let Ok(begun) = begun
+            {
+                model_holds(&begun);
+            }
+
+            Verdict::of(&read)
+        });
 }
 
 fn in_cells(png: &[u8]) -> Texture {
@@ -379,7 +404,6 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let path = scratch.path("stored");
 
     let pressed = with_a_hierarchy().pressed();
-    let before_pressed = with_a_hierarchy().packed();
     let png = &pngs()[0];
     let texture = Texture::from_source(png, Role::Colour).expect("a texture");
 
@@ -396,6 +420,9 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_variants = &before_variants[..before_variants.len() - BYTES_OF_NO_VARIANTS];
     let before_dials = before_any_had_dials(with_a_hierarchy()).packed();
     let before_dials = &before_dials[..before_dials.len() - BYTES_OF_NO_DIALS];
+    let before_pressed = before_any_came_in_pages(with_a_hierarchy()).packed();
+    let before_pressed = &before_pressed[..before_pressed.len() - BYTES_OF_NO_PAGES];
+    let before_pages = pressed_before_any_came_in_pages(with_a_hierarchy());
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -409,6 +436,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_variants,
         saying_before_dials,
         saying_before_pressed,
+        saying_before_pages,
     ] = [
         before_besides,
         before_hierarchies,
@@ -417,7 +445,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         before_chips,
         before_variants,
         before_dials,
-        &before_pressed,
+        before_pressed,
+        &before_pages,
     ]
     .map(saying_how);
 
@@ -446,6 +475,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_variants,
         &saying_before_dials,
         &saying_before_pressed,
+        &saying_before_pages,
     ]
     .into_iter()
     .enumerate()
@@ -493,8 +523,12 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
             let model = MODELS.looked_into(&path, Model::unpressed);
             let texture = TEXTURES.looked_into(&path, Texture::unpacked);
 
+            let in_pages = MODELS.in_pages(&path).and_then(|paged| paged.whole());
+
             if let Ok(model) = &model {
                 model_holds(model);
+
+                assert!(in_pages.expect("a model read by its pages") == *model);
             }
 
             if let Ok(texture) = &texture {

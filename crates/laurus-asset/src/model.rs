@@ -1,3 +1,4 @@
+pub mod pages;
 mod variants;
 
 use std::{iter, sync::Arc};
@@ -13,7 +14,6 @@ use crate::{
     clusters::Kept,
     error::Result,
     packed::{Reader, Told, Writer},
-    pressed,
     rig::{
         Rig, read_dial, read_morphing, read_name, read_rows, read_weighing, write_dial,
         write_morphing, write_weighing,
@@ -94,6 +94,7 @@ pub struct Mesh {
     pub besides: Besides<Vec<u8>>,
     pub clumps: Vec<Clump>,
     pub hierarchy: Hierarchy,
+    pub pages: Vec<u32>,
     pub morphs: Vec<Morph>,
 }
 
@@ -772,6 +773,7 @@ impl Mesh {
             && !self.clumps.is_empty()
             && self.clumps_are_sound()
             && self.hierarchy.is_of(self)
+            && self.pages_are_sound()
             && self.morphs.iter().all(|morph| morph.is_for(corners.len()))
     }
 
@@ -789,16 +791,6 @@ impl Mesh {
 impl Model {
     pub fn packed(&self) -> Vec<u8> {
         self.written().done()
-    }
-
-    pub fn pressed(&self) -> Vec<u8> {
-        let (whole, streams) = self.written().with_its_streams();
-
-        pressed::pressed(&whole, &streams)
-    }
-
-    pub fn unpressed(bytes: &[u8]) -> Result<Self> {
-        Self::unpacked(&pressed::unpressed(Kind::Model, bytes)?)
     }
 
     fn written(&self) -> Writer {
@@ -929,6 +921,17 @@ impl Model {
             |writer, clip| writer.each(&clip.turnings, write_weighing),
         );
 
+        for meshes in [&self.meshes, &self.alternates] {
+            write_each_or_none(
+                &mut writer,
+                meshes,
+                |mesh| !mesh.pages.is_empty(),
+                |writer, mesh| {
+                    writer.each(&mesh.pages, |writer, groups| writer.number(*groups));
+                },
+            );
+        }
+
         writer
     }
 
@@ -1021,6 +1024,18 @@ impl Model {
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(Kind::Model, bytes);
 
+        let model = Self::read(&mut reader)?;
+
+        reader.end()?;
+
+        if model.is_whole() {
+            Ok(model)
+        } else {
+            Err(reader.unreadable())
+        }
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self> {
         let mut model = Self {
             textures: reader.each(|reader| {
                 let unreadable = reader.unreadable();
@@ -1043,6 +1058,7 @@ impl Model {
                     besides: Besides::default(),
                     clumps: Vec::new(),
                     hierarchy: Hierarchy::default(),
+                    pages: Vec::new(),
                     morphs: Vec::new(),
                 }
                 .in_one_clump())
@@ -1074,11 +1090,11 @@ impl Model {
             variants: Vec::new(),
             alternates: Vec::new(),
         };
-        let mut rig = Rig::read(&mut reader)?;
+        let mut rig = Rig::read(reader)?;
 
-        read_clumps(&mut reader, &mut model.meshes)?;
+        read_clumps(reader, &mut model.meshes)?;
         read_each_or_none(
-            &mut reader,
+            reader,
             &mut model.materials,
             read_what_came_later,
             |material, (sets, reflects)| {
@@ -1086,55 +1102,56 @@ impl Model {
                 material.reflects = reflects;
             },
         )?;
+        read_each_or_none(reader, &mut model.meshes, read_besides, |mesh, besides| {
+            mesh.besides = besides
+        })?;
         read_each_or_none(
-            &mut reader,
-            &mut model.meshes,
-            read_besides,
-            |mesh, besides| mesh.besides = besides,
-        )?;
-        read_each_or_none(
-            &mut reader,
+            reader,
             &mut model.meshes,
             Hierarchy::read,
             |mesh, hierarchy| mesh.hierarchy = hierarchy,
         )?;
         model.edged = reader.each(read_edged)?;
         read_each_or_none(
-            &mut reader,
+            reader,
             &mut model.meshes,
             |reader| reader.each(read_morph),
             |mesh, morphs| mesh.morphs = morphs,
         )?;
         rig.morphs = reader.each(read_morphing)?;
         read_each_or_none(
-            &mut reader,
+            reader,
             &mut model.placings,
             |reader| reader.maybe(Reader::number),
             |placing, morphs| placing.morphs = morphs,
         )?;
         read_each_or_none(
-            &mut reader,
+            reader,
             &mut rig.clips,
             |reader| reader.each(read_weighing),
             |clip, weighings| clip.weighings = weighings,
         )?;
         model.chips = reader.each(read_chip)?;
-        model.read_variants(&mut reader)?;
+        model.read_variants(reader)?;
         rig.dials = reader.each(read_dial)?;
         read_each_or_none(
-            &mut reader,
+            reader,
             &mut rig.clips,
             |reader| reader.each(read_weighing),
             |clip, turnings| clip.turnings = turnings,
         )?;
         model.rig = Arc::new(rig);
-        reader.end()?;
 
-        if model.is_whole() {
-            Ok(model)
-        } else {
-            Err(reader.unreadable())
+        for meshes in [&mut model.meshes, &mut model.alternates] {
+            read_each_or_none(
+                reader,
+                meshes,
+                |reader| reader.each(Reader::number),
+                |mesh, pages| mesh.pages = pages,
+            )?;
         }
+
+        Ok(model)
     }
 }
 
@@ -1154,9 +1171,13 @@ pub mod tests {
         with_no_morphs, with_no_variants, with_nothing_beside_its_corners,
         with_textures_that_repeat,
     };
-    use crate::rig::{
-        Between, Clip, Dial, Joint, Keys, Morphing, OfALamp, OfAMaterial, Rig, Skin, Track, Turns,
-        Weighing,
+    use crate::{
+        error::Result,
+        pressed::pressed,
+        rig::{
+            Between, Clip, Dial, Joint, Keys, Morphing, OfALamp, OfAMaterial, Rig, Skin, Track,
+            Turns, Weighing,
+        },
     };
 
     const STRAIGHT: [[f32; 4]; 3] = [
@@ -1177,7 +1198,8 @@ pub mod tests {
     pub const BYTES_OF_NO_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
     pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
     pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4 + BYTES_OF_NO_DIALS;
-    pub const BYTES_OF_NO_DIALS: usize = 4 + 4;
+    pub const BYTES_OF_NO_DIALS: usize = 4 + 4 + BYTES_OF_NO_PAGES;
+    pub const BYTES_OF_NO_PAGES: usize = 4 + 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1384,6 +1406,7 @@ pub mod tests {
             clumps: CLUMPS.to_vec(),
             besides: besides(),
             hierarchy: Hierarchy::default(),
+            pages: Vec::new(),
             morphs: morphs(),
         };
 
@@ -1513,6 +1536,7 @@ pub mod tests {
                 besides: Besides::default(),
                 clumps: Vec::new(),
                 hierarchy: Hierarchy::default(),
+                pages: Vec::new(),
                 morphs: Vec::new(),
             }
             .in_one_clump(),
@@ -1521,7 +1545,31 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_any_had_dials(mut model: Model) -> Model {
+    pub fn before_any_came_in_pages(mut model: Model) -> Model {
+        for mesh in model.meshes.iter_mut().chain(&mut model.alternates) {
+            mesh.pages.clear();
+        }
+
+        model
+    }
+
+    pub fn pressed_before_any_came_in_pages(model: Model) -> Vec<u8> {
+        let (mut whole, streams) = before_any_came_in_pages(model).written().with_its_streams();
+
+        whole.truncate(whole.len() - BYTES_OF_NO_PAGES);
+
+        pressed(&whole, &streams)
+    }
+
+    fn in_no_pages(mut stepped: Vec<u8>) -> Result<Model> {
+        stepped.extend_from_slice(&[0; BYTES_OF_NO_PAGES]);
+
+        Model::unpacked(&stepped)
+    }
+
+    pub fn before_any_had_dials(model: Model) -> Model {
+        let mut model = before_any_came_in_pages(model);
+
         let rig = Arc::make_mut(&mut model.rig);
 
         rig.dials.clear();
@@ -1643,7 +1691,7 @@ pub mod tests {
             .and_then(with_no_dials)
             .expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1662,7 +1710,7 @@ pub mod tests {
             .and_then(with_no_dials)
             .expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1680,7 +1728,7 @@ pub mod tests {
             .and_then(with_no_dials)
             .expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1697,7 +1745,7 @@ pub mod tests {
             .and_then(with_no_dials)
             .expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1713,7 +1761,7 @@ pub mod tests {
             .and_then(with_no_dials)
             .expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1727,7 +1775,7 @@ pub mod tests {
 
         let stepped = with_no_dials(older).expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1838,7 +1886,7 @@ pub mod tests {
             .and_then(with_no_dials)
             .expect("a newer shape");
 
-        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+        assert_eq!(in_no_pages(stepped).expect("the same model"), model);
     }
 
     #[test]
@@ -1861,7 +1909,7 @@ pub mod tests {
             .and_then(with_no_variants)
             .and_then(with_no_dials)
             .expect("a newer shape");
-        let back = Model::unpacked(&stepped).expect("a model in one clump");
+        let back = in_no_pages(stepped).expect("a model in one clump");
 
         assert_eq!(
             back.meshes[0].clumps,

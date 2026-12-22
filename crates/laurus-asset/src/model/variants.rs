@@ -96,6 +96,7 @@ fn read_alternate(reader: &mut Reader<'_>) -> Result<Mesh> {
         })?,
         besides: read_besides(reader)?,
         hierarchy: Hierarchy::read(reader)?,
+        pages: Vec::new(),
         morphs: reader.each(read_morph)?,
     })
 }

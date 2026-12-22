@@ -250,7 +250,7 @@ corner of its own: one buffer of corners serves both, and a cluster costs four b
 - **A `Group` says one `Sphere` and one error for two sides**: the clusters that go into it, which follow in the order of
   the groups, and those it `made_by`, which name it. The first `topmost` clusters go into none, the finest are made by none.
 - **The coarsest come first.** A cluster is made by a group that stands after the one it goes into, so any beginning of
-  the groups is a hierarchy whose finest are not there yet. That order is what pages are to be cut along.
+  the groups is a hierarchy whose finest are not there yet (`Hierarchy::begun_with`). That order is what pages are cut along.
 - **No count is a limit a mesh can meet**: every number but those within a cluster is as wide as an index of the mesh.
 
 ### The test a cluster makes
@@ -307,6 +307,28 @@ It is measured on what was made, not taken from the simplifier, whose quadrics a
 - **What is read is checked** (`Hierarchy::is_of`): counts that add up, indices the mesh has, as many finest triangles as the mesh, and each group
   above what made its clusters, all of it finite. So what was read is cut without a look outside the mesh, and no
   cluster is drawn together with one above it.
+
+### Pages
+
+A mesh with a hierarchy is read a page at a time, coarsest first, so that a world holds of it what is looked at
+(`streaming.md`). `Mesh::pages` says how many groups each beginning but the whole has; a mesh with none comes whole.
+
+- **A beginning of a mesh is a mesh** (`Mesh::begun_with`, `Pages::begun_with`): its corners, clumps, triangles and hierarchy are
+  those of the coarse covering it ends at, checked as any is. Nothing that draws, traces or cuts a mesh knows of pages, and since all of
+  it is as fine as its pages reach, there is no crack where one is missing
+  (`a_mesh_begun_with_any_of_its_pages_is_closed_however_it_is_cut`).
+- **Groups are laid by their errors** (`laid_in_pages`, `clusters/pages.rs`), the greatest first, which keeps every group behind the one its
+  clusters go into, and a page ends where the covering has about twice the triangles it began with
+  (`a_page_does_not_much_more_than_double_what_is_drawn_without_it`). The first ends at `FEWEST_TRIANGLES_BEGUN_WITH`, so a small mesh is one
+  page and comes whole, and a last page that gains less than a quarter is joined to the one before. Within a page the groups stay
+  in the order they were climbed in, neighbours by neighbours.
+- **Pages are cut through all of a mesh and not by place**: a wide mesh seen from one end comes as fine at the other.
+- **A page holds the corners that no page before it names**, by their numbers in the whole mesh, its clusters, and in the last one the
+  mesh's own triangles too. The whole is the mesh to the last bit
+  (`a_model_comes_back_from_its_pages_as_it_was_to_the_last_bit`); a beginning gathers its corners clump by clump, a triangle going with
+  the clump its first corner is of.
+- **A `Stage` tells what a beginning comes to without reading it**: corners, triangles, clusters, and the one `Group` that holds
+  whatever its last page brings, which is asked as any group is whether that page is needed. `Pages::count_off_by_at_most` answers for an error in metres.
 
 At a pixel of 1440 and 60 degrees, the share of all triangles a cut draws from the middle of the scene and so far beside it:
 
@@ -449,7 +471,7 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   reading two gigabytes to see that nothing changed is what a library is for avoiding.
 - **Every stored file starts with one header** (`stored.rs`): what wrote it, its `Kind`, its
   version, its length and a digest of the rest. It is checked whole before anything reads it, but for
-  a texture read a level at a time, and an older version goes through every `Step` since, in order
+  a texture read a level at a time and a model read a page at a time, and an older version goes through every `Step` since, in order
   (`each_older_shape_goes_through_every_step_since_and_the_newest_through_none`). A kind's version
   is the number of its steps and one more, so a step cannot be forgotten in it.
 - **A model is pressed as it is kept** (`pressed.rs`, `Model::pressed`): the plain layout `Model::packed` writes, cut into
@@ -460,6 +482,13 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   on every thread. **Only the bytes on the disk differ**: what is unpressed is the plain layout to the last byte, so
   every check and every older step reads what it always did, and one from before is a single plain piece
   (`pressed_not_at_all`).
+  - **The geometry of a mesh in pages stands behind the rest** (`model/pages.rs`), as a texture's levels do: first a head, which is the
+    model with such meshes emptied and a digest, a length and counts of every page, sealed by a digest of its own; then the first page of
+    every mesh, and then each mesh's others, coarsest first. So a model is begun in one short read (`begun`, `Shelf::in_pages`), a
+    page is checked by itself when it is read, and a damaged one is refused while every page before it is read
+    (`a_damaged_page_is_refused_and_every_page_before_it_is_read`). `imported` reads all of them and cooks the model again if any is damaged.
+  - **A model kept before that is held whole** (`with_no_pages`): its geometry all stands in the head, and nothing of it is streamed
+    (`a_model_stored_before_any_came_in_pages_is_stepped_up_and_read`). One in the library is cooked again; this is for packs.
   - **The code for triangles begins a triangle at another corner than it did**, so how far each was turned stands behind it in
     two bits (`triangles_that_begin_at_any_corner_begin_there_again`). A triangle begun elsewhere has other last
     bits of what lies between its corners, and the finest clusters are to be the mesh to the last bit (`render.md`).
@@ -475,7 +504,13 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   | Intel's Sponza | 130.4 MB | 45.7 MB | 0.076 s, 0.089 s |
   | its curtains | 69.3 MB | 24.5 MB | 0.039 s, 0.048 s |
 
-  The least of four rounds, on a machine at other work. Cooking takes as long as it did, 4 to 11 s of which pressing is
+  | | in pages | read whole | its first pages, plain | read |
+  |---|---|---|---|---|
+  | Bistro | 29.8 MB | 0.055 s | 19.8 MB | 0.030 s |
+  | Intel's Sponza | 50.0 MB | 0.067 s | 4.6 MB | 0.006 s |
+  | its curtains | 26.5 MB | 0.040 s | 0.7 MB | 0.001 s |
+
+  The least of four rounds or five, on a machine at other work. Cooking takes as long as it did, 4 to 11 s of which pressing is
   lost in the noise. Coordinates left exact are 1.9 MB more of Bistro and 3.7 MB of Intel's Sponza; steps of 2^-10 would
   save 1.1 and 2.4 MB more and be seen. A corner cut in two streams saves 2 to 3 %. How the triangles are turned is
   1.0 MB of Bistro and 2.7 MB of Intel's Sponza.

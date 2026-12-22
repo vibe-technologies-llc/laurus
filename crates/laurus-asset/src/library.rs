@@ -22,7 +22,10 @@ use crate::{
         CUT_AS, MODELS, MODELS_COOKED_AS, PICTURES, PORTRAITS, PORTRAITS_DRAWN_AS, Shelf, TEXTURES,
         TEXTURES_COOKED_AS,
     },
-    model::{BYTES_OF_A_NAME, Model},
+    model::{
+        BYTES_OF_A_NAME, Model,
+        pages::{Begun, HowFar},
+    },
     picture::{Picture, decoded, misread_of},
     texture::{Levels, Role, Since, Texture},
     tidied::Tidied,
@@ -160,6 +163,18 @@ fn cooked_texture(source: &[u8], read_as: ReadAs) -> Result<Texture> {
     Texture::from_source(source, read_as)
 }
 
+fn begun_on_a_shelf(path: &Path, how_far: Option<HowFar<'_>>) -> Result<Begun> {
+    let paged = MODELS.in_pages(path)?;
+
+    Ok(match how_far {
+        Some(how_far) => Begun {
+            model: paged.begun(how_far)?,
+            pages: paged.pages,
+        },
+        None => Begun::of_a_whole(paged.whole()?),
+    })
+}
+
 impl Library {
     pub fn in_folder(folder: impl Into<PathBuf>) -> Self {
         Self {
@@ -282,12 +297,16 @@ impl Library {
         files::bytes_of(&self.path_of_texture(name)).unwrap_or(0)
     }
 
-    pub(crate) fn model_packed_at(&self, path: &Path) -> Result<Cooked<Model>> {
+    pub(crate) fn model_packed_at(
+        &self,
+        path: &Path,
+        how_far: Option<HowFar<'_>>,
+    ) -> Result<Cooked<Begun>> {
         self.wanted.still()?;
 
         Ok(Cooked::before(
             Self::name_of_a_packed_model(path),
-            MODELS.used(path, Model::unpressed)?,
+            begun_on_a_shelf(path, how_far)?,
         ))
     }
 
@@ -426,15 +445,17 @@ impl Library {
     pub(crate) fn model_from(
         &self,
         source: &[&[u8]],
+        how_far: Option<HowFar<'_>>,
         make: impl FnOnce() -> Result<(Model, Tidied)>,
-    ) -> Result<Cooked<Model>> {
+    ) -> Result<Cooked<Begun>> {
         self.wanted.still()?;
 
         let name = Self::name_of_a_model_from(source);
         let path = self.path_of_model(&name);
 
-        if let Ok(it) = MODELS.used(&path, Model::unpressed) {
+        if let Ok(it) = begun_on_a_shelf(&path, how_far) {
             let all_there = it
+                .model
                 .textures
                 .iter()
                 .all(|name| files::is_file(&self.path_of_texture(name)));
@@ -451,6 +472,10 @@ impl Library {
         };
 
         MODELS.keeps(&path, &it.pressed())?;
+
+        let it = how_far
+            .and_then(|_| begun_on_a_shelf(&path, how_far).ok())
+            .unwrap_or_else(|| Begun::of_a_whole(it));
 
         Ok(Cooked {
             name,

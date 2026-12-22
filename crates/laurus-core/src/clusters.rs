@@ -135,6 +135,35 @@ impl Hierarchy {
             .collect()
     }
 
+    #[must_use]
+    pub fn begun_with(&self, groups: u32) -> Self {
+        let groups = &self.groups[..self.groups.len().min(groups as usize)];
+        let begun = groups.len() as u32;
+        let clusters = self.topmost + groups.iter().map(|group| group.clusters).sum::<u32>();
+        let clusters = &self.clusters[..clusters as usize];
+
+        let summed = |of: fn(&Cluster) -> u8| -> usize {
+            clusters
+                .iter()
+                .map(|cluster| usize::from(of(cluster)))
+                .sum()
+        };
+
+        Self {
+            topmost: self.topmost,
+            groups: groups.to_vec(),
+            clusters: clusters
+                .iter()
+                .map(|cluster| Cluster {
+                    made_by: cluster.made_by.filter(|group| *group < begun),
+                    ..*cluster
+                })
+                .collect(),
+            corners: self.corners[..summed(|cluster| cluster.corners)].to_vec(),
+            triangles: self.triangles[..summed(|cluster| cluster.triangles)].to_vec(),
+        }
+    }
+
     pub fn triangles_at_the_coarsest(&self) -> u64 {
         self.clusters[..self.topmost as usize]
             .iter()

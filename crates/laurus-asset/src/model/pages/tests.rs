@@ -1,0 +1,305 @@
+use laurus_core::Seen;
+use laurus_fuzz::Scratch;
+
+use super::{
+    BYTES_OF_A_DIGEST, BYTES_OF_A_LENGTH, Begun, Paged, Pages, all_first_then_each, sealed,
+};
+use crate::{
+    clusters::tests::{closed_shapes, drawn, eyes, in_a_hierarchy, open_edges, places_of},
+    error::Error,
+    library::shelf::MODELS,
+    model::{
+        Mesh, Model,
+        tests::{before_any_came_in_pages, pressed_before_any_came_in_pages, with_a_hierarchy},
+    },
+    packed::{Reader, Writer},
+    pressed::{pressed_not_at_all, unpressed},
+    stored::{Kind, write_stored},
+    tidied::Place,
+};
+
+fn whole_in(bytes: &[u8]) -> Option<(Vec<u8>, usize)> {
+    let length = usize::try_from(u64::from_le_bytes(*bytes.first_chunk()?)).ok()?;
+    let end = length.checked_add(BYTES_OF_A_LENGTH)?;
+    let head = bytes.get(BYTES_OF_A_LENGTH..end)?;
+
+    end.checked_add(BYTES_OF_A_DIGEST)
+        .filter(|end| *end <= bytes.len())?;
+
+    Some((head.to_vec(), end))
+}
+
+fn with_the_digests_of_its_pages(head: &[u8], pages: &[u8]) -> Option<Vec<u8>> {
+    let mut whole = unpressed(Kind::Model, head).ok()?;
+
+    let mut reader = Reader::new(Kind::Model, &whole);
+
+    Model::read(&mut reader).ok()?;
+
+    let mut leaves = reader.each(super::read_leaves).ok()?;
+
+    reader.end().ok()?;
+
+    let bytes_of_the_leaves = |leaves: &[super::Leaves]| {
+        let mut writer = Writer::default();
+
+        writer.each(leaves, super::write_leaves);
+        writer.done()
+    };
+    let before = whole
+        .len()
+        .checked_sub(bytes_of_the_leaves(&leaves).len())?;
+
+    let kept: Vec<Vec<u64>> = leaves
+        .iter()
+        .map(|leaves| leaves.sheets.iter().map(|sheet| sheet.kept).collect())
+        .collect();
+    let mut left = pages;
+    let mut is_changed = false;
+
+    for (mesh, page, bytes) in all_first_then_each(&kept) {
+        let (own, rest) = left.split_at_checked(usize::try_from(bytes).ok()?)?;
+        let digest = *blake3::hash(own).as_bytes();
+        let said = &mut leaves[mesh].sheets[page].digest;
+
+        is_changed |= *said != digest;
+        *said = digest;
+        left = rest;
+    }
+
+    whole.truncate(before);
+    whole.extend_from_slice(&bytes_of_the_leaves(&leaves));
+
+    is_changed.then(|| pressed_not_at_all(&whole))
+}
+
+pub fn with_right_digests(bytes: &[u8]) -> Vec<u8> {
+    let Some((head, end)) = whole_in(bytes) else {
+        return bytes.to_vec();
+    };
+
+    let pages = &bytes[end + BYTES_OF_A_DIGEST..];
+    let head = with_the_digests_of_its_pages(&head, pages).unwrap_or(head);
+
+    [sealed(&head), pages.to_vec()].concat()
+}
+
+fn alone(mesh: Mesh) -> Model {
+    Model {
+        materials: with_a_hierarchy().materials,
+        textures: with_a_hierarchy().textures,
+        edged: with_a_hierarchy().edged,
+        meshes: vec![mesh],
+        ..Model::default()
+    }
+}
+
+fn in_pages(model: &Model) -> Paged {
+    Paged::held(&model.pressed()).expect("what was pressed")
+}
+
+fn only(paged: &Paged) -> &Pages {
+    paged
+        .pages
+        .iter()
+        .flatten()
+        .next()
+        .expect("a mesh that comes in pages")
+}
+
+fn places_drawn(mesh: &Mesh, seen: &Seen) -> impl Iterator<Item = [Place; 3]> {
+    drawn(mesh, seen)
+        .into_iter()
+        .map(|triangle| places_of(mesh, triangle))
+}
+
+#[test]
+fn a_model_comes_back_from_its_pages_as_it_was_to_the_last_bit() {
+    let mut models: Vec<Model> = closed_shapes()
+        .into_iter()
+        .map(|(_, mesh)| alone(in_a_hierarchy(mesh)))
+        .collect();
+
+    models.push(with_a_hierarchy());
+
+    for model in models {
+        let back = Model::unpressed(&model.pressed()).expect("what was pressed");
+
+        assert!(back == model);
+    }
+}
+
+#[test]
+fn a_mesh_begun_with_any_of_its_pages_is_closed_however_it_is_cut() {
+    for (name, mesh) in closed_shapes() {
+        let mesh = in_a_hierarchy(mesh);
+        let paged = in_pages(&alone(mesh.clone()));
+        let pages = only(&paged);
+        let mut triangles = 0;
+
+        assert_eq!(pages.count(), mesh.count_of_pages(), "{name}");
+
+        for count in 1..=pages.count() {
+            let begun = pages.begun_with(count).expect("a beginning");
+            let covering = begun.triangles();
+
+            assert!(begun == mesh.begun_with(count), "{name} {count}");
+            assert_eq!(pages.stages()[count - 1].covers as usize, covering);
+            assert!(covering > triangles, "{name} {count}");
+
+            triangles = covering;
+
+            for seen in eyes() {
+                assert!(
+                    open_edges(places_drawn(&begun, &seen)).is_empty(),
+                    "{name} {count} {seen:?}"
+                );
+            }
+        }
+
+        assert!(pages.count() > 3, "{name}");
+        assert!(pages.begun_with(pages.count()).expect("all of it") == mesh);
+    }
+}
+
+#[test]
+fn a_page_does_not_much_more_than_double_what_is_drawn_without_it() {
+    const MOST_TIMES_FINER: f64 = 2.6;
+
+    for (name, mesh) in closed_shapes() {
+        let mesh = in_a_hierarchy(mesh);
+        let paged = in_pages(&alone(mesh));
+        let stages = only(&paged).stages();
+
+        for pair in stages.windows(2) {
+            let times = f64::from(pair[1].covers) / f64::from(pair[0].covers);
+
+            assert!(times < MOST_TIMES_FINER, "{name} {times} {stages:?}");
+        }
+    }
+}
+
+#[test]
+fn what_a_page_brings_is_off_by_no_more_than_the_page_before_it() {
+    for (name, mesh) in closed_shapes() {
+        let paged = in_pages(&alone(in_a_hierarchy(mesh.clone())));
+        let pages = only(&paged);
+        let stages = pages.stages();
+        let errors: Vec<f32> = stages
+            .iter()
+            .filter_map(|stage| Some(stage.brings?.error))
+            .collect();
+
+        assert_eq!(errors.len() + 1, stages.len());
+        assert!(errors.windows(2).all(|pair| pair[1] <= pair[0]), "{name}");
+        assert_eq!(pages.count_off_by_at_most(0.0), stages.len());
+        assert_eq!(pages.count_off_by_at_most(errors[0]), 1);
+        assert_eq!(pages.count_off_by_at_most(errors[1]), 2);
+    }
+}
+
+#[test]
+fn a_damaged_page_is_refused_and_every_page_before_it_is_read() {
+    let scratch = Scratch::made();
+    let model = with_a_hierarchy();
+    let mut bytes = model.pressed();
+
+    let last = bytes.len() - 1;
+
+    bytes[last] ^= 1;
+
+    let path = scratch.write("damaged", &bytes);
+    let paged = Paged::read(&path, 0, bytes.len() as u64)
+        .expect("a file that is there")
+        .expect("a sound head");
+    let pages = only(&paged);
+
+    assert!(matches!(
+        pages.begun_with(pages.count()),
+        Err(Error::Damaged { .. })
+    ));
+    assert!(matches!(paged.whole(), Err(Error::Damaged { .. })));
+
+    for count in 1..pages.count() {
+        assert!(pages.begun_with(count).expect("sound pages") == model.meshes[1].begun_with(count));
+    }
+
+    let begun = paged
+        .begun(&|_, _, pages| pages.count() - 1)
+        .expect("a model");
+
+    assert_eq!(begun.placings, model.placings);
+    assert!(begun.meshes[0] == model.meshes[0]);
+}
+
+#[test]
+fn a_model_stored_before_any_came_in_pages_is_stepped_up_and_read() {
+    const COOKED_AS: [u32; 2] = [13, 5];
+
+    let scratch = Scratch::made();
+    let path = scratch.path("older");
+    let model = with_a_hierarchy();
+    let older = [
+        COOKED_AS.map(u32::to_le_bytes).concat(),
+        pressed_before_any_came_in_pages(model.clone()),
+    ]
+    .concat();
+    let steps = &MODELS.steps[..MODELS.steps.len() - 1];
+
+    write_stored(&path, Kind::Model, steps, &older).expect("a stored model");
+
+    let paged = MODELS.in_pages(&path).expect("a model of an older shape");
+
+    assert!(paged.pages.iter().all(Option::is_none));
+    assert!(paged.whole().expect("all of it") == before_any_came_in_pages(model.clone()));
+    assert!(
+        MODELS
+            .looked_into(&path, Model::unpressed)
+            .expect("a model")
+            == before_any_came_in_pages(model)
+    );
+}
+
+#[test]
+fn a_model_cut_short_or_with_another_head_is_refused() {
+    let bytes = with_a_hierarchy().pressed();
+    let mut altered = bytes.clone();
+
+    altered[BYTES_OF_A_LENGTH + 40] ^= 1;
+
+    assert!(Model::unpressed(&altered).is_err());
+
+    for length in (0..bytes.len()).step_by(61) {
+        assert!(Model::unpressed(&bytes[..length]).is_err(), "{length}");
+    }
+}
+
+#[test]
+fn a_model_dressed_otherwise_has_the_pages_of_what_stands_in() {
+    let mut model = with_a_hierarchy();
+
+    let own = model.meshes[1].clone();
+
+    model.meshes[1].pages.truncate(1);
+    model.alternates.push(own.clone());
+    model.variants[0].worn[0].mesh = 1;
+    model.variants[0].worn[0].instead = Some(1);
+
+    let paged = in_pages(&model);
+    let mut begun = Begun {
+        model: paged.begun(&|_, _, _| 1).expect("a model"),
+        pages: paged.pages,
+    };
+
+    assert_eq!(begun.pages[1].as_ref().map(|pages| pages.count()), Some(2));
+    assert_eq!(begun.wears("red"), Ok(()));
+
+    let pages = begun.pages[1].as_ref().expect("the pages of the other");
+
+    assert_eq!(begun.pages.len(), begun.model.meshes.len());
+    assert!(pages.begun_with(pages.count()).expect("all of it") == own);
+    assert_eq!(
+        begun.model.meshes[1].triangles(),
+        own.begun_with(1).triangles()
+    );
+}

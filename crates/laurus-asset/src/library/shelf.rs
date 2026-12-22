@@ -8,14 +8,15 @@ use std::{
 
 use crate::{
     error::{Error, Result},
-    files, model,
+    files,
+    model::{self, Model, pages::Paged},
     pressed::pressed_not_at_all,
     stored::{BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored},
     texture::{self, Levels, Since, Texture, Unread},
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 13;
+pub const MODELS_COOKED_AS: u32 = 14;
 pub const CUT_AS: u32 = 1;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 
@@ -38,6 +39,7 @@ pub const MODELS: Shelf = Shelf {
         model::with_no_variants,
         model::with_no_dials,
         without_being_pressed,
+        with_no_pages,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
@@ -104,6 +106,14 @@ fn without_being_pressed(bytes: Vec<u8>) -> Result<Vec<u8>> {
         .ok_or(Error::Unreadable { kind: Kind::Model })?;
 
     Ok([says_how, &pressed_not_at_all(packed)].concat())
+}
+
+fn with_no_pages(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let (says_how, pressed) = bytes
+        .split_at_checked(MODELS.bytes_that_say_how())
+        .ok_or(Error::Unreadable { kind: Kind::Model })?;
+
+    Ok([says_how, &model::pages::with_no_pages(pressed)?].concat())
 }
 
 fn cook_of(said: &[u8], today: &[u32]) -> Cook {
@@ -251,6 +261,53 @@ impl Shelf {
             Unread::Reading(source) => reading(source),
             Unread::Unreadable => damaged(),
         })
+    }
+
+    fn of_today(&self, path: &Path) -> Result<Option<Header>> {
+        let reading = |source| Error::Reading {
+            path: path.to_owned(),
+            source,
+        };
+        let file = files::opened(path).map_err(reading)?;
+
+        let length = file.length().map_err(reading)?;
+        let mut beginning = Vec::with_capacity(BYTES_OF_A_HEADER);
+
+        file.take(BYTES_OF_A_HEADER as u64)
+            .read_to_end(&mut beginning)
+            .map_err(reading)?;
+
+        let Some(header) = Header::read(&beginning).filter(|header| {
+            header.kind == self.kind && header.version == version_after(self.steps)
+        }) else {
+            return Ok(None);
+        };
+
+        if header.bytes.checked_add(BYTES_OF_A_HEADER as u64) != Some(length) {
+            return Err(Error::Damaged {
+                path: path.to_owned(),
+            });
+        }
+
+        Ok(Some(header))
+    }
+
+    pub fn in_pages(&self, path: &Path) -> Result<Paged> {
+        let Some(header) = self.of_today(path)? else {
+            return self.used(path, Model::unpressed).map(Paged::of_a_whole);
+        };
+
+        marked_as_used(path);
+
+        let says_how = self.bytes_that_say_how() as u64;
+        let bytes = header.bytes.saturating_sub(says_how);
+
+        Paged::read(path, BYTES_OF_A_HEADER as u64 + says_how, bytes).map_err(|source| {
+            Error::Reading {
+                path: path.to_owned(),
+                source,
+            }
+        })?
     }
 
     pub fn looks(&self, path: &Path) -> io::Result<Looks> {

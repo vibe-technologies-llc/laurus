@@ -631,6 +631,7 @@ impl Welded {
             },
             clumps: Vec::with_capacity(clumps.len()),
             hierarchy: Hierarchy::default(),
+            pages: Vec::new(),
             morphs: Vec::new(),
         };
 
