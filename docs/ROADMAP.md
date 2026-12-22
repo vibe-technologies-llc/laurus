@@ -6,11 +6,12 @@ of `## Category` headings of `- Item` bullets, most to least important within a 
 | File | Holds |
 |---|---|
 | [FEATURES.md](FEATURES.md) | what is not built, and the decisions that are still open |
+| [DEFECTS.md](DEFECTS.md) | what is shipped and wrong |
 | [TESTING.md](TESTING.md) | proof and plumbing: harnesses, tools, what cannot be checked yet |
 | [COST.md](COST.md) | what is shipped and slower than it should be |
 
-A file for defects joins them when there is shipped behaviour to be wrong. An entry is cut when it lands, never ticked; what it established goes into
-`.claude/rules/`, and what it left over becomes an entry of its own.
+An entry is cut when it lands, never ticked; what it established goes into `.claude/rules/`, and what it left over becomes an entry
+of its own.
 
 ## Reading an entry
 
@@ -31,4 +32,4 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 ## Next
 
 What was chosen for 0.1.0 has landed, and nothing is chosen after it yet. What is taken next is listed here in order, each
-described in `FEATURES.md`, `TESTING.md` or `COST.md`.
+described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`.

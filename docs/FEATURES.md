@@ -54,9 +54,9 @@ and holds what comes next.
   to the RADV that does; a frame between where the refresh varies or pictures tear, where none is made yet; a hosted
   check that the generated picture and the frame's own are each shown a refresh, where only the pace's model holds it;
   and `Lags`, which counts a frame seen when its generated picture is.
-- [S · 0.1.0] **Grain as a look** for `scenes/yard.toml`: the path tracer's own grain laid over the finished picture where a scene asks, by one
-  number for its strength in the scene's settings, none by default, new every frame, in the window and in captures alike. Chosen by
-  eye: as fine and as strong as a picture traced for 64 frames and not reconstructed.
+- [S] **Grain as a look, further** (`color.md`). Left: looking at it in a window on a real display, in HDR and between generated frames; keeping
+  it off what glows a little under white, as the shade of a lantern, where a traced picture has none; and off the pictures of single passes a
+  person opens to look inside.
 - [M · 0.1.0] **Light found while walking as clean as it was** (`render.md`): the walked error of the arcade and the meadow is still above what
   it was before reuse, blotches on the curtains of `intel-sponza`'s aisle are no fewer while walking, though their weave is kept, and
   specks there are more.

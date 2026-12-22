@@ -1,0 +1,13 @@
+# Defects
+
+What is shipped and wrong. `ROADMAP.md` explains the entries.
+
+## Rendering
+
+- [M] **Rough metal is too bright by paths** (`render.md`): under perfectly even light, where it should be as bright as what is around it, by
+  about 12% at a roughness of 0.2 and 26% at 0.5, in a closed room that glows as under a sky. By raster it is exact.
+
+## Physics
+
+- [S] **Pieces of a loose hollow thing thrown too fast in 3D** (`breaking.md`): where its solid is bulkier than what it is made of and it says no
+  `kilograms`, the blow is shared out by what its pieces weigh and not by what the whole did.
