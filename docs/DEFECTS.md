@@ -11,3 +11,6 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S] **Pieces of a loose hollow thing thrown too fast in 3D** (`breaking.md`): where its solid is bulkier than what it is made of and it says no
   `kilograms`, the blow is shared out by what its pieces weigh and not by what the whole did.
+- [M] **A solid turned out of the picture is felt in a flat scene as if it were not turned** (`breaking.md`, `physics.md`): a crate with a `pitch` and a
+  `bearing` is drawn up to 0.2 m into the floor it stands on, and its pieces begin there and are pressed out. Mending it changes how every flat scene with
+  such a thing is felt.

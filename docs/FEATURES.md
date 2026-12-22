@@ -340,5 +340,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## 2D
 
 - [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
-- [M] **Things break in a flat scene** (`breaking.md`): all the pieces of what broke lie at one depth, inside one another, and push each other
-  out at up to 15 m/s, and some rock for ever. Perhaps each keeps a depth of its own, as limbs do.
+- [M] **Flat shapes and sprites that break** (`breaking.md`): only a model has a `breaks` that does anything. A flat `shape` has an outline that could be cut the
+  same way; a sprite needs a closed outline worked out from its picture first.
+- [S] **What a step costs while pieces tumble in a flat scene** (`breaking.md`), which was measured in 3D alone.
