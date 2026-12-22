@@ -45,6 +45,10 @@ impl Kept {
         }
     }
 
+    pub fn forgets_what_was_tried(&self) {
+        fs::remove_file(self.folder.join(TRYING)).ok();
+    }
+
     pub fn tried(&self) -> Option<Tried> {
         let mut file = File::open(self.folder.join(TRYING)).ok()?;
         let mut head = [0; HEAD];

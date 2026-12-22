@@ -21,6 +21,8 @@ our seals nor what we call sound.
   (`limits.rs`), so an allocation out of proportion ends it, and a child that says nothing new for too long is
   ended by the parent. A panic is caught in the child by a hook that keeps where it was (`trial.rs`). The input being tried is
   written down before it is tried, so it is there whatever the child died of.
+  The clock runs from there, and a child that has yet to begin has `STARTS_WITHIN`, so a busy machine is not taken for a decoder that
+  hangs (`a_slow_start_is_not_taken_for_a_run_that_never_ends`).
 - **Every seed must be taken.** A seed that is refused tests the refusal and nothing behind it, and fails the target.
 - What is taken, and what is refused for a reason not seen before, joins the seeds (`pool.rs`), so a run works
   its way in.

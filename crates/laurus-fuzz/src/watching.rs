@@ -17,6 +17,7 @@ pub const INPUT: &str = "LAURUS_FUZZ_INPUT";
 
 const LOOKED_AT_LEAST_EVERY: Duration = Duration::from_millis(50);
 const STALLED_AFTER: u32 = 15;
+const STARTS_WITHIN: Duration = Duration::from_secs(60);
 const SHRUNK_WITHIN: Duration = Duration::from_secs(30);
 const LETTERS_SHOWN: usize = 1200;
 const BYTES_SHOWN: usize = 160;
@@ -88,7 +89,9 @@ fn died_of(
     let played = |input: &[u8]| {
         let mut run = again(target, kept, scratch);
 
-        run.env(INPUT, kept.to_play(input));
+        kept.forgets_what_was_tried();
+        run.env(INPUT, kept.to_play(input))
+            .env(WITHIN, kept.folder());
 
         ending_of(run, kept, longest * 2)
     };
@@ -156,6 +159,12 @@ fn ending_of(mut run: Command, kept: &Kept, patience: Duration) -> Ending {
             last = now;
             since = Instant::now();
         }
+
+        let patience = if last.is_none() {
+            patience.max(STARTS_WITHIN)
+        } else {
+            patience
+        };
 
         if since.elapsed() >= patience {
             ended(&mut child);

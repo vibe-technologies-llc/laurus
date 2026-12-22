@@ -2,6 +2,7 @@ use std::{
     fs, hint,
     panic::{self, AssertUnwindSafe},
     path::PathBuf,
+    thread,
     time::Duration,
 };
 
@@ -148,9 +149,10 @@ fn an_allocation_out_of_proportion_is_found() {
     assert!(found.said.contains("memory allocation"), "{}", found.said);
 }
 
-#[test]
-fn a_run_that_never_ends_is_found() {
+fn never_ends_past_four_bytes(starts_after: Duration) {
     let found = found_by(|| {
+        thread::sleep(starts_after);
+
         Fuzzer::of_bytes([[1]])
             .no_longer_than(Duration::from_millis(40))
             .each(|bytes| {
@@ -166,6 +168,16 @@ fn a_run_that_never_ends_is_found() {
 
     assert!(found.said.contains("was not done after"), "{}", found.said);
     assert_eq!(found.input.len(), 5);
+}
+
+#[test]
+fn a_run_that_never_ends_is_found() {
+    never_ends_past_four_bytes(Duration::ZERO);
+}
+
+#[test]
+fn a_slow_start_is_not_taken_for_a_run_that_never_ends() {
+    never_ends_past_four_bytes(Duration::from_millis(200));
 }
 
 #[test]

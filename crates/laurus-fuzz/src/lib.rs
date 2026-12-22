@@ -131,7 +131,9 @@ impl<'a> Fuzzer<'a> {
             .to_owned();
 
         if let Some(path) = env::var_os(INPUT) {
-            self.played(&PathBuf::from(path), &check);
+            let kept = env::var_os(WITHIN).map(|folder| Kept::at(folder.into()));
+
+            self.played(&PathBuf::from(path), kept.as_ref(), &check);
         } else if let Some(folder) = env::var_os(WITHIN) {
             self.tried(&target, &Kept::at(folder.into()), &check);
         } else {
@@ -139,10 +141,15 @@ impl<'a> Fuzzer<'a> {
         }
     }
 
-    fn played(&self, path: &Path, check: &dyn Fn(&[u8]) -> Verdict) {
+    fn played(&self, path: &Path, kept: Option<&Kept>, check: &dyn Fn(&[u8]) -> Verdict) {
         let input = fs::read(path).expect("the input to play back");
+        let mut trying = kept.map(Kept::trying);
 
         limits::hold_memory_to(self.memory);
+
+        if let Some(trying) = &mut trying {
+            trying.now(&input);
+        }
 
         let began = Instant::now();
         let verdict = check(&input);
