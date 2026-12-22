@@ -3,8 +3,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 use glam::{Affine3A, Quat, Vec3};
 
 use super::{
-    Above, Between, Clip, Gone, Joint, Keys, Nudge, Playing, Rig, Skin, Sole, Track, Unpaired,
-    rows_of,
+    Above, Between, Carried, Clip, Gone, Joint, Keys, Nudge, Playing, Rig, Skin, Sole, Track,
+    Unpaired, rows_of,
 };
 
 fn placed(name: &str, under: Option<u32>, at: Vec3) -> Joint {
@@ -544,7 +544,7 @@ fn what_is_held_back_of_a_clip_and_how_far_it_has_gone_make_the_clip_again() {
         let gone = rig.has_gone(1, 0, seconds).expect("a joint");
 
         let whole = rig.stands(&playing);
-        let held = rig.stands_under(&playing, &[], Some(1));
+        let held = rig.stands_under(&playing, &[], Some(Carried::from_its_start(1)));
 
         assert!(is_near(at(&held, 1), Vec3::new(0.5, 1.0, 0.0)));
         assert!(is_turned(turn(&held, 1), Quat::IDENTITY));
@@ -581,7 +581,11 @@ fn a_clip_is_held_back_in_each_before_they_are_blended() {
 
     rig.clips.push(clip("stands", Vec::new()));
 
-    let held = rig.stands_under(&[playing(0, 1.0, 0.5), playing(1, 0.0, 0.5)], &[], Some(1));
+    let held = rig.stands_under(
+        &[playing(0, 1.0, 0.5), playing(1, 0.0, 0.5)],
+        &[],
+        Some(Carried::from_its_start(1)),
+    );
 
     assert!(is_near(at(&held, 1), Vec3::new(0.5, 1.0, 0.0)));
     assert!(is_turned(turn(&held, 1), Quat::IDENTITY));

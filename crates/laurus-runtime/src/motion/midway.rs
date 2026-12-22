@@ -28,6 +28,7 @@ const LOOPS: &str = "loops";
 const SHARE: &str = "share";
 const FADES_OVER: &str = "fades_over";
 const POINT: &str = "point";
+const CHOSEN: &str = "chosen";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Played {
@@ -39,6 +40,7 @@ pub(super) struct Played {
     pub share: f32,
     pub fades_over: f32,
     pub point: Option<[f32; 2]>,
+    pub chosen: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Component)]
@@ -113,6 +115,10 @@ impl Played {
             table.insert(POINT.to_owned(), numbers(&point));
         }
 
+        if let Some(chosen) = &self.chosen {
+            table.insert(CHOSEN.to_owned(), Value::String(chosen.clone()));
+        }
+
         Value::Table(table)
     }
 
@@ -122,6 +128,10 @@ impl Played {
         let point = match table.get(POINT) {
             None => None,
             Some(point) => Some(finite(point, FARTHEST_POINT)?),
+        };
+        let chosen = match table.get(CHOSEN) {
+            None => None,
+            Some(_) => Some(name(table, CHOSEN)?),
         };
 
         Some(Self {
@@ -133,6 +143,7 @@ impl Played {
             share: within(table, SHARE, 0.0, 1.0)?,
             fades_over: within(table, FADES_OVER, 0.0, LONGEST)?,
             point,
+            chosen,
         })
     }
 }

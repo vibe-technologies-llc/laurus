@@ -2,9 +2,11 @@ mod acted;
 mod condition;
 mod footing;
 mod graph;
+mod holding;
 mod in_step;
 mod inertia;
 mod lying;
+mod matched;
 mod midway;
 mod parts;
 mod posture;
@@ -38,26 +40,31 @@ use rayon::prelude::*;
 pub use self::{
     acted::{Acted, Latecomers, LedByAnAct, SetAt, carried, has_acted},
     condition::{Clause, Compared, Condition, Heeded, Values},
+    matched::{Matchings, Reason, strides_are_taken},
     midway::Midway,
     parts::{
         ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, Mark, Motion, NUMBER, Over,
-        Reach, Space, State, TRIGGER, Value, Way,
+        Reach, Repertoire, Space, State, TRIGGER, Value, Way,
     },
-    posture::Posture,
+    posture::{Matches, Posture},
 };
 use self::{
     footing::{Carriage, Tread, Under, smooth},
     graph::{Below, Walked},
+    matched::{ALONE, Paced, Stride, names_in, strides_of_each, turn_to_choose},
     posture::{Bend, Followed, LaidOver, Passing, Trodden},
     space::Laid,
 };
 use crate::{
+    game::STEP,
     regions::{Afar, from_where_one_looks},
     verbs::tells_it_and_all_above,
 };
 
 const METRES_FEET_ARE_SEEN_FROM: f64 = 40.0;
 const METRES_FEET_GO_ON_AS_THEIR_CLIP_OVER: f64 = 10.0;
+const ONE_STRIDE_ALONE: &[Stride] = &[ALONE];
+const EVERY_CLIP: &str = "\0every";
 const SECONDS_A_CLIP_PLAYED_OVER_FADES: f32 = 0.2;
 const CLIP_PLAYED_OVER: &[(&str, Takes)] = &[("entity", Takes::Entity), ("clip", Takes::Text)];
 const CLIP_PLAYED_OVER_A_JOINT: &[(&str, Takes)] = &[
@@ -246,6 +253,7 @@ pub struct Graphed {
     pub state: String,
     pub switching: Option<(Way, f32)>,
     pub point: Option<[f32; 2]>,
+    pub matches: Option<Matches>,
     pub values: Vec<Value>,
     pub along: f32,
     pub across: f32,
@@ -269,6 +277,7 @@ pub fn graphed(world: &World, entity: Entity) -> Option<Graphed> {
             .and_then(Posture::switching)
             .map(|(way, share)| (way.clone(), share)),
         point: posture.and_then(Posture::point),
+        matches: posture.and_then(Posture::matches),
         values,
         along: motion.along,
         across: motion.across,
@@ -401,6 +410,7 @@ type BelowParts<'a> = (
     &'a ChildOf,
     Option<&'a Gait>,
     Option<&'a Space>,
+    Option<&'a Repertoire>,
     Option<&'a State>,
     Option<&'a Way>,
     Option<(Entity, &'a Value)>,
@@ -409,6 +419,7 @@ type BelowParts<'a> = (
 type AnyBelow = Or<(
     With<Gait>,
     With<Space>,
+    With<Repertoire>,
     With<State>,
     With<Way>,
     With<Value>,
@@ -421,11 +432,12 @@ fn below_each<'a>(
 ) -> EntityHashMap<Below<'a>> {
     let mut below = EntityHashMap::<Below<'a>>::default();
 
-    for (above, gait, space, state, way, value, mark) in parts {
+    for (above, gait, space, repertoire, state, way, value, mark) in parts {
         let of = below.entry(above.parent()).or_default();
 
         of.gaits.extend(gait);
         of.spaces.extend(space);
+        of.repertoires.extend(repertoire);
         of.states.extend(state);
         of.ways.extend(way);
         of.values.extend(value);
@@ -440,6 +452,8 @@ fn below_each<'a>(
                 .then(one.y.total_cmp(&other.y))
         });
         of.spaces.sort_by(|one, other| one.name.cmp(&other.name));
+        of.repertoires
+            .sort_by(|one, other| one.name.cmp(&other.name));
         of.states
             .sort_by(|one, other| (&one.of, &one.name).cmp(&(&other.of, &other.name)));
         of.ways.sort_by(|one, other| {
@@ -589,7 +603,7 @@ fn midways_are_taken_up(world: &mut World) {
 
 fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet {
     let mut asking = world.query::<(Entity, &Motion, &mut Posture, Option<&ChildOf>, Has<Over>)>();
-    let mut named = world.query::<(&ChildOf, Option<&Gait>, Option<&State>)>();
+    let mut named = world.query::<(&ChildOf, Option<&Gait>, Option<&State>, Option<&Repertoire>)>();
 
     let is_asked = asking
         .iter(world)
@@ -605,11 +619,21 @@ fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet 
 
     let mut names = EntityHashMap::<Vec<String>>::default();
 
-    for (above, gait, state) in named.iter(world) {
+    for (above, gait, state, repertoire) in named.iter(world) {
         let of = names.entry(above.parent()).or_default();
 
         of.extend(gait.map(|gait| gait.clip.clone()));
         of.extend(state.map(|state| state.plays.clone()));
+
+        if let Some(repertoire) = repertoire {
+            let before = of.len();
+
+            of.extend(names_in(&repertoire.clips).map(str::to_owned));
+
+            if of.len() == before {
+                of.push(EVERY_CLIP.to_owned());
+            }
+        }
     }
 
     let mut wait = EntityHashSet::default();
@@ -634,17 +658,125 @@ fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet 
                 .into_iter()
                 .flatten()
                 .cloned();
-            let wanted = below.chain([motion.clip.clone()]);
+
+            let wanted: Vec<String> = below
+                .chain([motion.clip.clone()])
+                .flat_map(|name| {
+                    if name == EVERY_CLIP {
+                        theirs.clips.iter().map(|clip| clip.name.clone()).collect()
+                    } else {
+                        vec![name]
+                    }
+                })
+                .collect();
 
             let (file, own) = posture.own();
 
-            let clips = worn.clips((file, own), (&motion.clips_of, &theirs), wanted);
+            let clips = worn.clips((file, own), (&motion.clips_of, &theirs), wanted.into_iter());
 
             posture.plays_clips_of(&clips);
         }
     });
 
     wait
+}
+
+fn repertoires_are_read(world: &mut World) {
+    let mut held = world.query::<(&Repertoire, &ChildOf)>();
+    let mut marks = world.query::<(&Mark, &ChildOf)>();
+    let mut feet = world.query::<(&Foot, &ChildOf, Option<&Id>)>();
+    let mut postures = world.query::<(
+        Entity,
+        &mut Posture,
+        Option<&ChildOf>,
+        Has<Over>,
+        Option<&Id>,
+    )>();
+    let mut repertoires = EntityHashMap::<Vec<Repertoire>>::default();
+
+    for (repertoire, above) in held.iter(world) {
+        repertoires
+            .entry(above.parent())
+            .or_default()
+            .push(repertoire.clone());
+    }
+
+    if repertoires.is_empty() {
+        for (_, mut posture, ..) in postures.iter_mut(world) {
+            if !posture.known().is_empty() {
+                posture.bypass_change_detection().knows(Vec::new());
+            }
+        }
+
+        return;
+    }
+
+    let mut marks_of = EntityHashMap::<Vec<Mark>>::default();
+    let mut feet_of = EntityHashMap::<Vec<(Option<Id>, Foot)>>::default();
+
+    for (mark, above) in marks.iter(world) {
+        if mark.lasts > 0.0 && repertoires.contains_key(&above.parent()) {
+            marks_of
+                .entry(above.parent())
+                .or_default()
+                .push(mark.clone());
+        }
+    }
+
+    for (foot, above, id) in feet.iter(world) {
+        if repertoires.contains_key(&above.parent()) {
+            feet_of
+                .entry(above.parent())
+                .or_default()
+                .push((id.cloned(), foot.clone()));
+        }
+    }
+
+    for repertoires in repertoires.values_mut() {
+        repertoires.sort_by(|one, other| one.name.cmp(&other.name));
+    }
+
+    for marks in marks_of.values_mut() {
+        marks.sort_by(|one, other| {
+            (&one.clip, &one.entered)
+                .cmp(&(&other.clip, &other.entered))
+                .then(one.seconds.total_cmp(&other.seconds))
+                .then(one.lasts.total_cmp(&other.lasts))
+        });
+    }
+
+    for feet in feet_of.values_mut() {
+        feet.sort_by(|(one, one_foot), (other, foot)| {
+            one.cmp(other).then_with(|| one_foot.joint.cmp(&foot.joint))
+        });
+    }
+
+    world.resource_scope(|world, mut matchings: Mut<'_, Matchings>| {
+        for (entity, mut posture, above, is_over, id) in postures.iter_mut(world) {
+            let posture = posture.bypass_change_detection();
+            let whose = whose_gaits(entity, above, is_over);
+
+            let marks: Vec<&Mark> = marks_of.get(&whose).into_iter().flatten().collect();
+            let feet: Vec<&Foot> = feet_of
+                .get(&whose)
+                .into_iter()
+                .flatten()
+                .map(|(_, foot)| foot)
+                .collect();
+
+            let known = repertoires
+                .get(&whose)
+                .into_iter()
+                .flatten()
+                .map(|repertoire| {
+                    matchings.known(posture.known(), posture.moves(), repertoire, &marks, &feet)
+                })
+                .collect();
+
+            posture.knows(known);
+            posture.chooses_at(turn_to_choose(id));
+        }
+    });
 }
 
 fn whose_gaits(entity: Entity, above: Option<&ChildOf>, is_over: bool) -> Entity {
@@ -884,6 +1016,8 @@ fn treads_of(rig: &Rig, feet: &[(Entity, Foot)], scale: f32) -> (Vec<Tread>, Opt
                 .height
                 .map_or_else(|| rig.height_at_rest(joint), |height| Some(height / scale))?;
 
+            let ball = rig.child_of(joint).unwrap_or(joint);
+
             Some(Tread {
                 by: *entity,
                 joint,
@@ -893,6 +1027,13 @@ fn treads_of(rig: &Rig, feet: &[(Entity, Foot)], scale: f32) -> (Vec<Tread>, Opt
                 most: foot.most.to_radians(),
                 share: foot.share,
                 eases_over: foot.eases_over,
+                holds: foot.holds,
+                ball,
+                ball_height: if ball == joint {
+                    height
+                } else {
+                    rig.height_at_rest(ball)? + height - rig.height_at_rest(joint)?
+                },
             })
         })
         .collect();
@@ -1030,6 +1171,11 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     midways_are_taken_up(world);
 
     let wait = clips_are_taken_from_others(world, &rigs);
+
+    repertoires_are_read(world);
+
+    let strides = strides_of_each(world);
+    let share = world.resource::<Clock>().share_of_a_step;
     let mut lying = world.query::<(Entity, &Posture)>();
 
     let limp: EntityHashSet = lying
@@ -1074,8 +1220,26 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                     );
                     let whose = whose_gaits(entity, above, is_over);
 
+                    let paced = match passing {
+                        Passing::By(on_its_own)
+                            if passed.is_none() || late.contains_key(&entity) =>
+                        {
+                            Paced {
+                                strides: ONE_STRIDE_ALONE,
+                                each: on_its_own.as_secs_f32(),
+                                ahead: 0.0,
+                            }
+                        }
+
+                        _ => Paced {
+                            strides: strides.get(&whose).map_or(&[], Vec::as_slice),
+                            each: STEP.as_secs_f32(),
+                            ahead: STEP.as_secs_f32() * share,
+                        },
+                    };
+
                     if limp.contains(&whose) {
-                        posture.bypass_change_detection().passage = None;
+                        posture.bypass_change_detection().passages.clear();
 
                         return (entity, false, Followed::default());
                     }
@@ -1087,7 +1251,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
                     let followed = posture
                         .bypass_change_detection()
-                        .follows(motion, passing, below);
+                        .follows(motion, passing, below, paced);
 
                     (entity, carries, followed)
                 })
@@ -1170,24 +1334,38 @@ fn what_was_played_over_leaves(world: &mut World) {
 fn marks_are_told(world: &mut World) {
     let mut marks = world.query::<(Entity, &Mark, &ChildOf)>();
 
-    let mut come_by: Vec<(f32, Entity, String)> = marks
+    let mut come_by: Vec<(usize, f32, Entity, String)> = marks
         .iter(world)
         .filter_map(|(entity, mark, above)| {
             let posture = world.get::<Posture>(above.parent())?;
-            let passage = posture.passage.as_ref()?;
 
-            let is_come_by = (mark.clip.is_empty() || mark.clip == passage.clip)
-                && passage.comes_by(mark.seconds);
+            if mark.tells.is_empty() {
+                return None;
+            }
 
-            is_come_by.then(|| (mark.seconds, entity, mark.tells.clone()))
+            Some(
+                posture
+                    .passages
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, passage)| {
+                        (mark.clip.is_empty() || mark.clip == passage.clip)
+                            && passage.comes_by(mark.seconds)
+                    })
+                    .map(move |(at, _)| (at, mark.seconds, entity, mark.tells.clone())),
+            )
         })
+        .flatten()
         .collect();
 
-    come_by.sort_by(|(one, of_one, _), (other, of_other, _)| {
-        one.total_cmp(other).then_with(|| of_one.cmp(of_other))
+    come_by.sort_by(|(at_one, one, of_one, _), (at_other, other, of_other, _)| {
+        at_one
+            .cmp(at_other)
+            .then_with(|| one.total_cmp(other))
+            .then_with(|| of_one.cmp(of_other))
     });
 
-    for (_, mark, tells) in come_by {
+    for (_, _, mark, tells) in come_by {
         tells_it_and_all_above(world, mark, &tells);
     }
 }

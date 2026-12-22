@@ -110,7 +110,10 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   metres a round and a quarter to the left, without a foot sliding. The rest (`figure/nimble.rs`) stay in place, as who is
   moved by a `walker` wants them: `jog`, `run`, `sprint` and `creep` at 2.5, 6.5, 9.6 and 1.9 metres a second, `leap`,
   `fall`, `slide`, `vault`, `hang`, `pull up`, `wall at the left`, `wall at the right` and `cheer`. `Plain::Runner` is the same
-  figure dressed, by a picture of its cloths. `laurus plain <what> <file.glb>` writes any of them.
+  figure dressed, by a picture of its cloths, and `Plain::Rover` the figure with a minute and a half of clips that go over
+  the ground, for a repertoire (`motion.md`): walks and jogs straight and round, and from each to another, to a halt, to the
+  sides and about. Its feet are planned as steps on the ground, so none slides
+  (`a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_joint_jumping`). `laurus plain <what> <file.glb>` writes any of them.
 - **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge
   catches the light. A place's scale is one number, so every size is a file of its own, of a few kilobytes.
 

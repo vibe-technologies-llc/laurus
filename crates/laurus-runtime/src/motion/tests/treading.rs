@@ -23,20 +23,25 @@ const ANKLES_ARE_AT: f64 = 0.08;
 const A_CENTIMETRE: f64 = 0.01;
 const FEET: [&str; 2] = ["left foot", "right foot"];
 
-const HEADER: &str = "laurus = \"scene\"\nversion = 1\n";
+pub(super) const HEADER: &str = "laurus = \"scene\"\nversion = 1\n";
 
-const GROUND: &str = r#"
+pub(super) const GROUND: &str = r#"
 [entities.ground]
 place.at = [0.0, -0.5, 0.0]
 solid.size = [40.0, 1.0, 40.0]
 "#;
 
 pub(super) fn figure() -> Arc<Rig> {
-    let folder = env::temp_dir().join(format!("laurus-treading-{}", process::id()));
+    rig_of(Plain::Figure)
+}
+
+pub(super) fn rig_of(plain: Plain) -> Arc<Rig> {
+    let name = plain.name();
+    let folder = env::temp_dir().join(format!("laurus-treading-{name}-{}", process::id()));
     let path = folder.join("figure.glb");
 
     fs::create_dir_all(&folder).expect("a folder");
-    fs::write(&path, Plain::Figure.as_glb()).expect("a model");
+    fs::write(&path, plain.as_glb()).expect("a model");
 
     let model = imported(&path, &Library::in_folder(folder.join("library")))
         .expect("a model")
@@ -51,7 +56,7 @@ fn someone(name: &str, parts: &str) -> String {
     format!("\n[entities.{name}]\nmodel.file = \"figure.glb\"\n{parts}\n")
 }
 
-fn feet_of(name: &str, how: &str) -> String {
+pub(super) fn feet_of(name: &str, how: &str) -> String {
     ["left", "right"]
         .map(|side| {
             format!(
@@ -86,14 +91,14 @@ fn plays(game: &mut Game, frames: usize) {
     }
 }
 
-fn entity(game: &Game, name: &str) -> Entity {
+pub(super) fn entity(game: &Game, name: &str) -> Entity {
     game.world
         .resource::<Known>()
         .entity(&Id::new(name).expect("an id"))
         .expect("it is known")
 }
 
-fn joints(game: &Game, name: &str) -> Vec<Affine3A> {
+pub(super) fn joints(game: &Game, name: &str) -> Vec<Affine3A> {
     let posture = game
         .world
         .get::<Posture>(entity(game, name))
@@ -104,7 +109,7 @@ fn joints(game: &Game, name: &str) -> Vec<Affine3A> {
         .collect()
 }
 
-fn stands(game: &Game, name: &str, joint: &str) -> (DVec3, Quat) {
+pub(super) fn stands(game: &Game, name: &str, joint: &str) -> (DVec3, Quat) {
     let entity = entity(game, name);
     let posture = game.world.get::<Posture>(entity).expect("a posture");
     let standing = game.world.get::<Standing>(entity).expect("it stands");

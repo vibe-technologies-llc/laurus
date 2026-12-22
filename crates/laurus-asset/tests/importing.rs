@@ -806,3 +806,104 @@ fn a_name_longer_than_is_kept_is_cut_short_and_the_model_is_read_again() {
     assert_eq!(again.made, Made::Before);
     assert_eq!(again.it, cooked.it);
 }
+
+const CLIPS_THAT_GO_ROUND: [&str; 15] = [
+    "stroll",
+    "walk",
+    "jog",
+    "walk back",
+    "walk left",
+    "walk right",
+    "walk hard left",
+    "walk hard right",
+    "jog left",
+    "jog right",
+    "jog hard left",
+    "jog hard right",
+    "step left",
+    "step right",
+    "stand",
+];
+
+#[test]
+fn a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_joint_jumping() {
+    let bench = Bench::set_up();
+    let path = bench.scratch.write("rover.glb", &Plain::Rover.as_glb());
+
+    let rig = imported(&path, &bench.library).expect("a model").it.rig;
+    let toes = ["left toes", "right toes"].map(|toes| rig.joint_named(toes).expect("toes"));
+    let hips = rig.joint_named("hips").expect("hips");
+
+    let at_rest: Vec<Vec3> = rig
+        .stands(&[Playing {
+            clip: rig.clip_named("stand").expect("a clip"),
+            seconds: 0.0,
+            share: 1.0,
+        }])
+        .iter()
+        .map(|stands| stands.translation.into())
+        .collect();
+
+    for (clip, played) in rig.clips.iter().enumerate() {
+        let name = &played.name;
+        let steps = (played.seconds * 120.0) as u16;
+
+        let at = |step: u16| {
+            let stands = rig.stands(&[Playing {
+                clip,
+                seconds: played.seconds * f32::from(step) / f32::from(steps),
+                share: 1.0,
+            }]);
+
+            stands
+                .iter()
+                .map(|stands| Vec3::from(stands.translation))
+                .collect::<Vec<Vec3>>()
+        };
+        let mut before = at(0);
+        let mut put_down = [None; 2];
+
+        for step in 1..=steps {
+            let now = at(step);
+
+            for (was, is) in before.iter().zip(&now) {
+                assert!(was.distance(*is) < 0.07, "{name} {step} {was} {is}");
+            }
+
+            for (toes, put_down) in toes.into_iter().zip(&mut put_down) {
+                let stands = now[toes];
+
+                if stands.y < 0.032 {
+                    let first: Vec3 = *put_down.get_or_insert(stands);
+
+                    assert!(first.distance(stands) < 0.013, "{name} {step} {stands}");
+                } else {
+                    *put_down = None;
+                }
+            }
+
+            before = now;
+        }
+
+        if name.starts_with("halt") || name.starts_with("pull up") || name.starts_with("turn") {
+            let apart = |joint: usize, of: &[Vec3]| (of[joint] - of[hips]).length();
+
+            for joint in hips..before.len() {
+                let off = apart(joint, &before) - apart(joint, &at_rest);
+
+                assert!(off.abs() < 0.02, "{name} {joint} {off}");
+            }
+        }
+
+        let goes_round = rig.goes_round(clip, hips);
+
+        if CLIPS_THAT_GO_ROUND.contains(&name.as_str()) || name.starts_with("turn") {
+            assert!(goes_round, "{name}");
+        } else if ["set off", "stroll off", "halt", "stop", "dash", "pull up"]
+            .iter()
+            .any(|word| name.starts_with(word))
+        {
+            assert!(!goes_round, "{name}");
+        }
+    }
+}

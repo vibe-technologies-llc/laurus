@@ -83,9 +83,7 @@ impl Rig {
         }
 
         let toe = self
-            .joints
-            .iter()
-            .position(|joint| joint.under == Some(bones[2] as u32))
+            .child_of(bones[2])
             .map(|toe| (place(&rest[toe]) - end).reject_from_normalized(along))?;
 
         (toe.length() > top.distance(end) * LEAST_BEND_WITH_A_SIDE)
@@ -137,6 +135,12 @@ impl Rig {
                 .iter()
                 .all(|foot| all_above(*foot).any(|above| above == *joint))
         })
+    }
+
+    pub fn child_of(&self, joint: usize) -> Option<usize> {
+        self.joints
+            .iter()
+            .position(|held| held.under == Some(joint as u32))
     }
 
     pub fn height_at_rest(&self, joint: usize) -> Option<f32> {

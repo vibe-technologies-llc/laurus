@@ -33,8 +33,9 @@ pub use crate::{
     picture::{Picture, decoded},
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{
-        Above, Between, Clip, Gone, Joint, Keys, Nudge, Pairing, Playing, Rig, Skin, Sole, Track,
-        Unpaired, rows_of,
+        Above, Ahead, Between, Carried, Clip, Drawn, Found, Gone, Joint, Keys, Likeness,
+        MOMENTS_AHEAD, Measured, Moments, Nudge, Pairing, Playing, Rig, SECONDS_AHEAD, Skin, Sole,
+        Sought, Track, Unpaired, Weights, rows_of,
     },
     stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},
     terrain::{

@@ -61,8 +61,9 @@ use crate::{
     },
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     motion::{
-        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Motion, Over, Reach,
-        Rigs, Space, State, Value, Way, Worn, motions_go_on, motions_hold_still,
+        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Motion,
+        Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
+        motions_hold_still, strides_are_taken,
     },
     navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
     net::{
@@ -255,6 +256,7 @@ impl Default for Game {
         world.init_resource::<Faded>();
         world.init_resource::<Rigs>();
         world.init_resource::<Worn>();
+        world.init_resource::<Matchings>();
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
@@ -303,6 +305,7 @@ impl Default for Game {
                 .with::<Over>()
                 .with::<Gait>()
                 .with::<Space>()
+                .with::<Repertoire>()
                 .with::<State>()
                 .with::<Way>()
                 .with::<Value>()
@@ -420,7 +423,12 @@ impl Default for Game {
         );
         fixed.add_systems(flipbooks_turn.told().in_set(Fixed::Step));
         fixed.add_systems(
-            (tiles_are_laid, particles_let_go, a_view_is_borne)
+            (
+                tiles_are_laid,
+                particles_let_go,
+                a_view_is_borne,
+                strides_are_taken,
+            )
                 .told()
                 .chain()
                 .in_set(Fixed::Answer),

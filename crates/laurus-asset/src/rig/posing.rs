@@ -1,6 +1,6 @@
 use glam::{Affine3A, Quat, Vec3, Vec4};
 
-use super::{Clip, Playing, Rig, Track, affine_of};
+use super::{Carried, Clip, Playing, Rig, Track, affine_of};
 
 const FLATTEST: f32 = 1e-12;
 
@@ -175,7 +175,7 @@ impl Rig {
         &self,
         playing: &[Playing],
         rest: &[Affine3A],
-        carried: Option<usize>,
+        carried: Option<Carried>,
     ) -> Vec<Option<Stance>> {
         let whole: f32 = playing.iter().map(|one| one.share.max(0.0)).sum();
         let most = whole.max(1.0);
@@ -186,10 +186,10 @@ impl Rig {
             .filter_map(|one| {
                 let mut stances = self.clips.get(one.clip)?.stances(one.seconds, rest);
 
-                if let Some(joint) = carried
-                    && let Some(gone) = self.has_gone(joint, one.clip, one.seconds)
+                if let Some(carried) = carried
+                    && let Some(gone) = self.gone(carried, one.clip, one.seconds)
                 {
-                    self.holds_back(joint, gone, &mut stances, rest);
+                    self.holds_back(carried.joint, gone, &mut stances, rest);
                 }
 
                 Some((stances, one.share / most))
@@ -267,7 +267,7 @@ impl Rig {
         self.stands_under(playing, &[], None)
     }
 
-    pub fn posed(&self, playing: &[Playing], carried: Option<usize>) -> Vec<(Vec3, Quat)> {
+    pub fn posed(&self, playing: &[Playing], carried: Option<Carried>) -> Vec<(Vec3, Quat)> {
         let rest = self.rest();
 
         self.blended(playing, &rest, carried)
@@ -285,7 +285,7 @@ impl Rig {
         &self,
         playing: &[Playing],
         above: &[Above<'_>],
-        carried: Option<usize>,
+        carried: Option<Carried>,
     ) -> Vec<Affine3A> {
         self.stands_nudged(playing, &[], above, carried)
     }
@@ -295,7 +295,7 @@ impl Rig {
         playing: &[Playing],
         nudged: &[Nudge],
         above: &[Above<'_>],
-        carried: Option<usize>,
+        carried: Option<Carried>,
     ) -> Vec<Affine3A> {
         let rest = self.rest();
         let mut stances = self.blended(playing, &rest, carried);

@@ -5,6 +5,10 @@ pub const ACROSS: &str = "across";
 pub const NUMBER: &str = "number";
 pub const FLAG: &str = "flag";
 pub const TRIGGER: &str = "trigger";
+pub const ALIKE: &str = "alike";
+pub const RATHER: &str = "rather";
+pub const SELDOM: &str = "seldom";
+pub const NEVER: &str = "never";
 pub const HIGHEST_RANK: i32 = 1_000_000;
 
 const A_SHARE: Kind = Kind::number(0.0, 1.0, "×");
@@ -13,6 +17,8 @@ const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
 const A_RANK: Kind = Kind::number(-HIGHEST_RANK as f64, HIGHEST_RANK as f64, "");
 const VALUES: [&str; 3] = [NUMBER, FLAG, TRIGGER];
+const CHOICES: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
+const A_WEIGHT: Kind = Kind::number(0.0, 100.0, "×");
 
 const GAITS_STAND_AT_X_AND_Y: Step = |mut table| {
     for (was, is) in [(ALONG, "x"), (ACROSS, "y")] {
@@ -68,6 +74,24 @@ laurus_scene::part! {
         name: String = String::new(), Kind::Text, "The name its gaits share.";
         x: String = ALONG.to_owned(), Kind::Text, "The value of its first axis.";
         y: String = ACROSS.to_owned(), Kind::Text, "The value of its second axis; nothing makes it a line.";
+    }
+}
+
+laurus_scene::part! {
+    "repertoire" => Repertoire says "Names clips of which the moment that goes on best is chosen again and again, by what the body does and is asked to do." {
+        name: String = String::new(), Kind::Text, "The name it is known by, which a motion's clip or a state names to play it.";
+        clips: String = String::new(), Kind::Text, "The clips it chooses from, named with commas between; nothing takes them all.";
+        feet: String = String::new(), Kind::Text, "The joints of the feet, named with commas between; nothing takes those its feet name.";
+        root: String = String::new(), Kind::Text, "The joint that goes where the body does; nothing takes the one its legs hang from.";
+        every: f32 = 0.1, Kind::number(0.0, 10.0, "s"), "How many seconds pass from one choice to the next; a sudden change of what is asked is answered at once.";
+        over: f32 = 0.25, SECONDS, "How many seconds a switch from one moment to another is eased over.";
+        stays: f32 = 0.05, Kind::number(0.0, 100.0, ""), "How much better another moment has to be before the one that plays is left.";
+        gives: f32 = 0.2, Kind::number(0.0, 0.9, "×"), "How much faster or slower a clip may play to keep up with the body, as a share of its pace.";
+        way: f32 = 1.0, A_WEIGHT, "How much it counts where the body will be a moment from now.";
+        faces: f32 = 1.0, A_WEIGHT, "How much it counts which way the body will face by then.";
+        hips: f32 = 1.0, A_WEIGHT, "How much it counts that the hips go on as fast as they went.";
+        stance: f32 = 1.0, A_WEIGHT, "How much it counts that the feet are where they were.";
+        steps: f32 = 1.0, A_WEIGHT, "How much it counts that the feet go on as fast as they went.";
     }
 }
 
@@ -138,6 +162,7 @@ laurus_scene::part! {
         most: f32 = 35.0, Kind::number(0.0, 80.0, "°"), "How far the sole is turned to the slope, in degrees.";
         share: f32 = 1.0, A_SHARE, "How much of the way it reaches the ground, from 0 to 1.";
         eases_over: f32 = 0.25, Kind::number(0.0, 60.0, "s"), "How many seconds it takes to go to a new ground.";
+        holds: f32 = 0.0, METRES, "How far the body may go from where the clip has it before a foot that was put down is dragged along, in metres; 0 lets it go with the clip.";
     }
 }
 
@@ -148,9 +173,11 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "mark" => Mark says "A moment of a clip, which tells its entity and what it hangs from a word when it comes by." {
+    "mark" => Mark says "A moment of a clip, which tells its entity and what it hangs from a word when it comes by, or a while of it a repertoire is drawn to or kept from." {
         clip: String = String::new(), Kind::Text, "The clip it is of; nothing is any clip.";
         seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "Where in the clip it is, in seconds.";
-        tells: String = String::new(), Kind::Text, "The word it tells.";
+        tells: String = String::new(), Kind::Text, "The word it tells; nothing tells none.";
+        lasts: f32 = 0.0, SECONDS, "How many seconds from then on it says how readily a repertoire enters the clip.";
+        entered: String = ALIKE.to_owned(), Kind::OneOf(&CHOICES), "How readily a repertoire enters the clip in that while: as any other, rather, seldom or never.";
     }
 }

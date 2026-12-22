@@ -254,6 +254,67 @@ marks, a way eased by inertia now and then, take about 1.0 to 1.1 ms of a frame 
 0.5 ms playing one clip each (`what_a_crowd_with_a_graph_each_costs`, ignored, run by `--run-ignored only`). It grows with
 the states, ways and values a model has and not with the world.
 
+## Matched to what a body does
+
+A `repertoire` is the clips of a model a figure's next moment is chosen from by what it does and is asked to do
+(motion matching), so it starts, stops, turns and changes pace with no graph drawn by hand. It is played by its name as a
+clip is, by a `motion` or by a `state` among the others of a graph:
+
+```toml
+[entities.rover]
+model.file = "models/rover.glb"
+motion.clip = "legs"
+walker.gathers = 0.2
+
+[entities.legs]
+parent = "rover"
+repertoire = { name = "legs", feet = "left foot, right foot" }
+```
+
+- **A moment is what a body is about to do and how it stands** (`Moments`, `matching.rs` of `laurus-asset`), thirty a second:
+  how far it will have gone and turned in each of `SECONDS_AHEAD`, how fast the hips go, and where each foot is and how fast,
+  all in the frame of the body at that moment. Each kind of number is measured by how far it spreads over the whole
+  repertoire, so metres, degrees and speeds weigh alike, and the five weights an author sets (`way`, `faces`, `hips`,
+  `stance`, `steps`) mean the same for any clips. They stand at one; round about it the choice hardly changes.
+- **They are made in memory as a model is first played and never written**: a minute of clips takes about two
+  milliseconds, less than reading it back would be worth. `Matchings` shares them among all who are of one rig and say the same.
+- **A search reads eight moments at once and skips thirty-two by their bounds**
+  (`what_is_skipped_by_its_bounds_is_never_what_would_have_been_nearest`).
+- **The way ahead is the walk's**: from how a walker goes toward what it is asked, as quickly as it `gathers` pace, facing
+  the way it is asked to go where that is ahead of it and turning on as it turns where it is not. The hips asked for go as
+  the body does and not as the clip, since that is what is seen. What has no walker above it and `carries` its hips is asked by
+  `along` and `across`, and its clips move it (`a_repertoire_that_carries_its_entity_goes_as_it_is_asked_and_never_slides`).
+- **The hips are held over the entity**: how far a clip has gone and turned since the pose at rest is taken out of it
+  (`Carried::from_rest`), so a clip that goes forward and one in place are led alike. `root` names what is held, else what
+  the legs hang from.
+- **What is chosen is played until something is nearer by more than `stays`**, looked for `every` so many seconds, at once when
+  the wish changes by `A_SUDDEN_CHANGE` and before a clip runs out. Each figure has its own turn, by its id, so a crowd spreads
+  its searches over the steps. A switch is eased by inertia over `over`, and the clip goes up to `gives` quicker or slower
+  to keep up with the ground.
+- **A clip that ends as it begins goes round** (`Rig::goes_round`), found and not said. Another is not entered in its last
+  0.45 s.
+- **A `mark` that `lasts` says how readily the clip is entered in that while** (`entered`): `rather`, `seldom` or `never`
+  (`what_a_mark_keeps_a_repertoire_from_is_not_entered_and_what_it_draws_it_to_is`). One that `tells` nothing says nothing.
+- **`motion.state` ends in the clip chosen** (`goes/walk left`), so a save comes back in it, the editor reads it, and a script
+  that writes a clip there sends the figure to it
+  (`a_script_that_writes_a_clip_of_it_into_the_state_sends_a_repertoire_there`). `chosen` in `midway` keeps it for a clip fading.
+- **It goes by the fixed step and is shown between two** (`matched.rs`, `choosing.rs`): each step writes down how the body
+  goes (`strides_are_taken`), and a frame takes the strides since the last from where they left the clip (`Matched`) and then
+  shows it ahead by the share of a step gone, which the next frame takes back. So the same tape plays the same clips, to the
+  bit, at any frame rate (`the_same_way_led_is_matched_by_the_same_clips_at_any_frame_rate`). A way of a graph into it is
+  taken by the frame, as all ways are.
+- **The network tells nothing of it**: each machine matches by how the walker goes there.
+
+Against a graph of a space of three gaits, over one course of 23 s that starts, circles, runs, turns sharply, halts and turns
+where it stands, a foot that is down slides half as fast and at most 0.35 m against 0.87 m
+(`a_figure_matched_to_its_walk_slides_no_farther_than_one_led_by_a_graph`); held where they were put down (*Feet*), less than
+a centimetre (`feet_that_are_held_where_they_were_put_down_do_not_slide_at_all`). What is left comes of the walk doing what no clip
+does: give a walker `gathers` its clips can follow, and clips for what it is asked.
+
+A search of a minute and a half of clips takes about 5 µs, of twenty minutes 47 µs, and a minute holds 210 KiB
+(`what_a_search_and_a_minute_of_clips_cost`). A thousand matched walkers take 0.2 ms of a frame more than playing one clip each,
+and less than by the graph above (`what_a_crowd_that_is_matched_costs`), measured on a Ryzen 7 7700 beside other work.
+
 ## Feet
 
 A `foot` names the joint at the ankle, one a child (`footing.rs`). The ground under each is asked of physics
@@ -266,6 +327,9 @@ and the sole is turned to the slope, no further than `most`
   from the ground is left as it is there, and taken back where the ground is not level.
 - **A foot is down by as much as its joint is no higher than at rest**, or than `height` where a skeleton does not rest on
   its feet, and is lifted once it is `lifted_by` over that. A lifted one goes by its clip over the hips and asks nothing.
+- **`holds` keeps a foot where it was put down** (`holding.rs`): the ball of it, the joint under the ankle, stays where it was
+  trodden and turned as it was while the body goes on, until the clip has it more than that many metres off, from where
+  it is dragged. Lifted, it goes back to its clip as it swings. Nothing by default, and the clip has the last word.
 - **Hips are the nearest joint over every leg** (`what_legs_hang_from`), or the one any of the feet names in `hips`: a pelvis
   beside the spine and not under it is let down without the rest of the body.
 - **Nothing lags on a slope and nothing jumps on a stair**: what is eased, over `eases_over`, is the part of a step the

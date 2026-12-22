@@ -1,5 +1,6 @@
 mod clothes;
 mod nimble;
+mod roaming;
 
 use std::{
     array::from_fn,
@@ -167,6 +168,7 @@ struct Foot {
 struct Stands {
     sinks: f32,
     along: f32,
+    aside: f32,
     turned: f32,
     feet: [Foot; 2],
     swing: [f32; 2],
@@ -330,7 +332,7 @@ fn leg(hips: Vec3, turned: Quat, foot: Foot, bones: [usize; 3]) -> [Quat; 3] {
 
 fn turns_of(stands: &Stands) -> (Vec3, [Quat; JOINTS.len()]) {
     let turned = Quat::from_rotation_y(stands.turned) * Quat::from_rotation_z(stands.rolls);
-    let hips = rest(HIPS) + Vec3::new(0.0, -stands.sinks, stands.along);
+    let hips = rest(HIPS) + Vec3::new(stands.aside, -stands.sinks, stands.along);
     let torso = turned * Quat::from_rotation_x(stands.leans);
     let looks = turned * Quat::from_rotation_x(stands.nods);
     let mut whole = [turned; JOINTS.len()];
@@ -467,12 +469,18 @@ fn turns_about(share: f32) -> Stands {
     }
 }
 
-pub fn jointed() -> Jointed {
+fn with_clips(clips: Vec<Swings>) -> Jointed {
     Jointed {
         names: JOINTS.map(|(name, ..)| name.to_owned()).to_vec(),
         under: JOINTS.map(|(_, under, _)| under).to_vec(),
         stand: JOINTS.map(|(.., at)| at).to_vec(),
-        clips: [
+        clips,
+    }
+}
+
+pub fn jointed() -> Jointed {
+    with_clips(
+        [
             moving("stand", SECONDS_OF_A_BREATH, breathes),
             moving("walk", SECONDS_OF_A_STRIDE, strides),
             moving("turn", SECONDS_OF_A_TURN, turns_about),
@@ -480,5 +488,14 @@ pub fn jointed() -> Jointed {
         .into_iter()
         .chain(nimble::clips())
         .collect(),
-    }
+    )
+}
+
+pub fn roaming() -> Jointed {
+    with_clips(
+        [moving("stand", SECONDS_OF_A_BREATH, breathes)]
+            .into_iter()
+            .chain(roaming::clips())
+            .collect(),
+    )
 }

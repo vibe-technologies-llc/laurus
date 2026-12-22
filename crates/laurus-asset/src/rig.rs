@@ -1,5 +1,6 @@
 mod bending;
 mod carrying;
+mod matching;
 mod pairing;
 mod posing;
 mod wearing;
@@ -11,7 +12,10 @@ use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 use self::posing::Stance;
 pub use self::{
     bending::Sole,
-    carrying::Gone,
+    carrying::{Carried, Gone, Measured},
+    matching::{
+        Ahead, Drawn, Found, Likeness, MOMENTS_AHEAD, Moments, SECONDS_AHEAD, Sought, Weights,
+    },
     pairing::{Pairing, Unpaired},
     posing::{Above, Nudge},
 };

@@ -3,6 +3,8 @@ use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::Sole;
 use laurus_scene::Standing;
 
+use super::holding::Holding;
+
 const TIMES_AS_QUICK_AS_IT_EASES: f32 = 5.0;
 const SHARE_OF_THE_TIME_FOR_A_FOOT: f32 = 0.6;
 const SETTLED_WITHIN: f32 = 1e-4;
@@ -23,6 +25,9 @@ pub(super) struct Tread {
     pub most: f32,
     pub share: f32,
     pub eases_over: f32,
+    pub holds: f32,
+    pub ball: usize,
+    pub ball_height: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,6 +94,7 @@ pub(super) struct Footing {
     lowered: f32,
     hips: Settling,
     feet: Vec<Foot>,
+    holding: Holding,
 }
 
 struct Felt {
@@ -109,6 +115,7 @@ impl Default for Footing {
             lowered: 0.0,
             hips: Settling::default(),
             feet: Vec::new(),
+            holding: Holding::default(),
         }
     }
 }
@@ -276,6 +283,11 @@ impl Footing {
             1.0 - smooth(lifted / tread.lifted_by.max(f32::MIN_POSITIVE))
         };
 
+        let carried: Vec<DVec3> = treads
+            .iter()
+            .map(|tread| self.how_far_carried(tread.by, &stands_now))
+            .collect();
+
         if carriage.is_on_foot {
             let felt: Vec<Felt> = treads
                 .iter()
@@ -317,6 +329,7 @@ impl Footing {
 
         if self.stays <= 0.0 {
             self.feet.clear();
+            self.holding.lets_go();
             self.lowered = 0.0;
             self.hips = Settling::default();
 
@@ -333,7 +346,12 @@ impl Footing {
 
         let soles: Vec<Sole> = treads
             .iter()
-            .map(|tread| {
+            .zip(carried)
+            .map(|(tread, carried)| {
+                let kept = self
+                    .holding
+                    .keeps(stands, tread, clip, carried, carriage.passed);
+
                 let foot = self.feet.iter().find(|foot| foot.by == tread.by);
                 let (by, leans, weighs) = foot.map_or((0.0, Quat::IDENTITY, 0.0), |foot| {
                     let weighs = is_down(tread) * tread.share * smooth(foot.felt);
@@ -347,8 +365,10 @@ impl Footing {
 
                 Sole {
                     joint: tread.joint,
-                    moved: up * ((let_down * (1.0 - weighs) + by) * whole / scale),
-                    turned: Quat::IDENTITY.slerp(leans, weighs * whole),
+                    moved: up * ((let_down * (1.0 - weighs) + by) * whole / scale)
+                        + back * kept.moved * (whole / scale),
+                    turned: Quat::from_axis_angle(up, kept.turned * whole)
+                        * Quat::IDENTITY.slerp(leans, weighs * whole),
                 }
             })
             .collect();
@@ -363,6 +383,23 @@ impl Footing {
             let_down: up * (let_down * whole / scale),
             soles,
         })
+    }
+
+    fn how_far_carried(
+        &self,
+        by: Entity,
+        stands_now: &impl Fn(Entity) -> Option<Standing>,
+    ) -> DVec3 {
+        self.feet
+            .iter()
+            .find(|foot| foot.by == by)
+            .and_then(|foot| foot.contact)
+            .and_then(|contact| {
+                let stands = stands_now(contact.under.on)?;
+
+                Some(contact.now(&stands).at - contact.under.at)
+            })
+            .unwrap_or(DVec3::ZERO)
     }
 
     fn feel(

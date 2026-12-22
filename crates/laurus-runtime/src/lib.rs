@@ -182,8 +182,8 @@ pub use crate::{
     minds::{Intent, Mind, Turn},
     models::Named,
     motion::{
-        ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Motion, NUMBER,
-        Posture, Space, State, TRIGGER, Value, Way, triangles_between,
+        ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Matches, Motion,
+        NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value, Way, triangles_between,
     },
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},

@@ -91,7 +91,7 @@ fn lifted(game: &mut Game) {
     game.world.get_mut::<Value>(lift).expect("a value").set = true;
 }
 
-fn saved(game: &mut Game, scene: &Scene) -> Table {
+pub(super) fn saved(game: &mut Game, scene: &Scene) -> Table {
     with_the_regions(&mut game.world, |regions, world| {
         names_what_has_none(world, regions);
     });
@@ -107,8 +107,10 @@ fn saved(game: &mut Game, scene: &Scene) -> Table {
 }
 
 fn loaded(section: &Table, scene: &Scene) -> Game {
-    let mut back = made();
+    loaded_into(made(), section, scene)
+}
 
+pub(super) fn loaded_into(mut back: Game, section: &Table, scene: &Scene) -> Game {
     let changed = changes_in(section, back.registry())
         .and_then(|changes| changes.made_to(scene.clone()))
         .expect("a scene");

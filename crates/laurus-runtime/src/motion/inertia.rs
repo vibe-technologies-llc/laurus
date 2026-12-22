@@ -254,6 +254,10 @@ impl Inertia {
         self.joints.len()
     }
 
+    pub(super) const fn stands_at(&mut self, since: f32) {
+        self.since = since;
+    }
+
     pub(super) fn goes_on(&mut self, passed: f32) {
         self.since += passed.max(0.0);
     }

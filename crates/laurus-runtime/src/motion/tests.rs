@@ -1,4 +1,5 @@
 mod graphs;
+mod matching;
 mod midway;
 mod treading;
 
@@ -198,6 +199,8 @@ fn a_mark_is_come_by_once_each_time_round_whichever_way_a_clip_is_played() {
         lasts: 1.0,
         loops: true,
         has_just_begun,
+        over: 1.0,
+        left: 0.0,
     };
 
     assert!(passage(0.4, 0.2, false).comes_by(0.5));
@@ -227,6 +230,7 @@ fn a_script_is_told_of_the_marks_of_the_clip_that_plays() {
                 clip: clip.to_owned(),
                 seconds,
                 tells: tells.to_owned(),
+                ..Mark::default()
             },
             ChildOf(arm),
         ));

@@ -1,4 +1,7 @@
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    iter::successors,
+};
 
 use glam::{Affine3A, Quat, Vec3};
 
@@ -15,6 +18,18 @@ pub struct Gone {
     pub turned: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measured {
+    FromItsStart,
+    FromRest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Carried {
+    pub joint: usize,
+    pub measured: Measured,
+}
+
 fn the_short_way(angle: f32) -> f32 {
     if angle.abs() <= PI {
         angle
@@ -29,8 +44,36 @@ fn about_the_upright(turned: Quat) -> f32 {
     if angle.abs() < LEAST_TURN { 0.0 } else { angle }
 }
 
+pub(super) fn gone_between(first: &Affine3A, now: &Affine3A) -> Gone {
+    let began = Vec3::from(first.translation).with_y(0.0);
+    let by = Vec3::from(now.translation - first.translation).with_y(0.0);
+
+    let turned = about_the_upright(turn(now) * turn(first).inverse());
+
+    Gone {
+        along: by + (began - Quat::from_rotation_y(turned) * began),
+        turned,
+    }
+}
+
+impl Carried {
+    pub const fn from_its_start(joint: usize) -> Self {
+        Self {
+            joint,
+            measured: Measured::FromItsStart,
+        }
+    }
+
+    pub const fn from_rest(joint: usize) -> Self {
+        Self {
+            joint,
+            measured: Measured::FromRest,
+        }
+    }
+}
+
 impl Gone {
-    fn turn(self) -> Quat {
+    pub(super) fn turn(self) -> Quat {
         Quat::from_rotation_y(self.turned)
     }
 
@@ -105,15 +148,26 @@ impl Rig {
         let first = self.where_a_clip_has(joint, clip, 0.0)?;
         let now = self.where_a_clip_has(joint, clip, seconds)?;
 
-        let began = Vec3::from(first.translation).with_y(0.0);
-        let by = Vec3::from(now.translation - first.translation).with_y(0.0);
+        Some(gone_between(&first, &now))
+    }
 
-        let turned = about_the_upright(turn(&now) * turn(&first).inverse());
+    pub fn gone(&self, carried: Carried, clip: usize, seconds: f32) -> Option<Gone> {
+        match carried.measured {
+            Measured::FromItsStart => self.has_gone(carried.joint, clip, seconds),
 
-        Some(Gone {
-            along: by + (began - Quat::from_rotation_y(turned) * began),
-            turned,
+            Measured::FromRest => Some(gone_between(
+                &self.where_at_rest(carried.joint)?,
+                &self.where_a_clip_has(carried.joint, clip, seconds)?,
+            )),
+        }
+    }
+
+    pub(super) fn where_at_rest(&self, joint: usize) -> Option<Affine3A> {
+        successors(self.joints.get(joint), |held| {
+            self.joints.get(held.under? as usize)
         })
+        .map(|held| affine_of(&held.rows))
+        .reduce(|below, above| above * below)
     }
 
     pub(super) fn holds_back(

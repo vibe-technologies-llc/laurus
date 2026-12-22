@@ -2,6 +2,7 @@ mod dressing;
 mod folding;
 mod importing;
 mod instancing;
+mod matching;
 mod packing;
 mod storing;
 mod swatching;

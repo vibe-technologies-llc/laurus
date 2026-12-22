@@ -286,6 +286,7 @@ fn a_walk_and_a_run_blended_keep_their_feet_in_step_by_their_marks() {
                     clip: clip.to_owned(),
                     seconds,
                     tells: tells.to_owned(),
+                    ..Mark::default()
                 },
             );
         }

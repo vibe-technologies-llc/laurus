@@ -2,7 +2,7 @@ use bevy_ecs::entity::Entity;
 
 use super::{
     condition::{Clause, Heeded, Values},
-    parts::{ACROSS, ALONG, Gait, Mark, NUMBER, Space, State, TRIGGER, Value, Way},
+    parts::{ACROSS, ALONG, Gait, Mark, NUMBER, Repertoire, Space, State, TRIGGER, Value, Way},
 };
 
 pub const MOST_NESTED: usize = 8;
@@ -46,6 +46,7 @@ pub struct Walked {
 pub struct Below<'a> {
     pub gaits: Vec<&'a Gait>,
     pub spaces: Vec<&'a Space>,
+    pub repertoires: Vec<&'a Repertoire>,
     pub states: Vec<&'a State>,
     pub ways: Vec<&'a Way>,
     pub values: Vec<(Entity, &'a Value)>,

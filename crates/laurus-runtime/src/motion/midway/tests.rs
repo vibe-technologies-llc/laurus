@@ -14,6 +14,7 @@ fn played(state: &str, share: f32) -> Played {
         share,
         fades_over: 0.3,
         point: Some([1.0 / 3.0, -2.5]),
+        chosen: (state == "legs").then(|| "stroll".to_owned()),
     }
 }
 

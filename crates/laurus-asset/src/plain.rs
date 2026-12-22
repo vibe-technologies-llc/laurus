@@ -53,6 +53,7 @@ pub enum Plain {
     Reed,
     Figure,
     Runner,
+    Rover,
 }
 
 #[derive(Clone, Copy)]
@@ -519,7 +520,7 @@ fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
 }
 
 impl Plain {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Ground,
         Self::Box,
         Self::Ball,
@@ -527,6 +528,7 @@ impl Plain {
         Self::Reed,
         Self::Figure,
         Self::Runner,
+        Self::Rover,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -538,6 +540,7 @@ impl Plain {
             Self::Reed => "reed",
             Self::Figure => "figure",
             Self::Runner => "runner",
+            Self::Rover => "rover",
         }
     }
 
@@ -559,7 +562,7 @@ impl Plain {
             Self::Ball => Built::ball(),
             Self::Cylinder => Built::cylinder(),
             Self::Reed => reed::built(),
-            Self::Figure => figure::built(),
+            Self::Figure | Self::Rover => figure::built(),
             Self::Runner => figure::dressed(),
         }
     }
@@ -569,6 +572,7 @@ impl Plain {
             Self::Ground | Self::Box | Self::Ball | Self::Cylinder => None,
             Self::Reed => Some(reed::jointed()),
             Self::Figure | Self::Runner => Some(figure::jointed()),
+            Self::Rover => Some(figure::roaming()),
         }
     }
 

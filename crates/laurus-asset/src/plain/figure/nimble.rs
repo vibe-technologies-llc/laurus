@@ -183,6 +183,7 @@ fn between(from: Stands, to: Stands, share: f32) -> Stands {
     Stands {
         sinks: mix(from.sinks, to.sinks),
         along: mix(from.along, to.along),
+        aside: mix(from.aside, to.aside),
         turned: mix(from.turned, to.turned),
         feet: [foot(0), foot(1)],
         swing: both(from.swing, to.swing),
