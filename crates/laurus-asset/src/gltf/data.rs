@@ -1,5 +1,6 @@
 use std::{borrow::Cow, collections::BTreeMap, io::Read, path::Path};
 
+use laurus_core::span;
 use rayon::prelude::*;
 
 use crate::{
@@ -230,12 +231,15 @@ impl<'a> Data<'a> {
             .buffer_views
             .par_iter()
             .enumerate()
-            .map(|(index, view)| {
-                view.extensions
-                    .squeezing()
-                    .map(|squeezing| data.unsqueezed(index, view.byte_length, squeezing))
-                    .transpose()
-            })
+            .map_init(
+                || span("unsqueeze views"),
+                |_, (index, view)| {
+                    view.extensions
+                        .squeezing()
+                        .map(|squeezing| data.unsqueezed(index, view.byte_length, squeezing))
+                        .transpose()
+                },
+            )
             .collect::<Result<_>>()?;
 
         data.unfold()?;
@@ -270,11 +274,14 @@ impl<'a> Data<'a> {
     fn unfold(&mut self) -> Result<()> {
         let all = promised_by(self.document, self.most_out_of_it())?
             .par_iter()
-            .map(|(view, promised)| {
-                let (bytes, _) = self.view(*view)?;
+            .map_init(
+                || span("unfold meshes"),
+                |_, (view, promised)| {
+                    let (bytes, _) = self.view(*view)?;
 
-                unfolded(*view, bytes, promised).map(|unfolded| (*view, unfolded))
-            })
+                    unfolded(*view, bytes, promised).map(|unfolded| (*view, unfolded))
+                },
+            )
             .collect::<Result<Vec<_>>>()?;
 
         for (view, unfolded) in all {

@@ -86,6 +86,32 @@ struct Wanted {
     with: Vec<Said>,
 }
 
+fn bytes_kept_in(keeps: &Scope<'_>) -> usize {
+    keeps
+        .iter_raw()
+        .map(|(name, _, held)| name.len() + weight(held).unwrap_or(0))
+        .sum()
+}
+
+pub fn bytes_scripts_keep(world: &World) -> usize {
+    let begun_with = world
+        .get_resource::<Scripts>()
+        .into_iter()
+        .flat_map(|scripts| scripts.programs.values())
+        .map(|program| bytes_kept_in(&program.keeps));
+    let of_each = world
+        .try_query::<&Running>()
+        .into_iter()
+        .flat_map(|mut running| {
+            running
+                .iter(world)
+                .map(|running| bytes_kept_in(&running.keeps))
+                .collect::<Vec<_>>()
+        });
+
+    begun_with.chain(of_each).sum()
+}
+
 fn weighs_too_much(keeps: &Scope<'_>) -> bool {
     keeps
         .iter_raw()

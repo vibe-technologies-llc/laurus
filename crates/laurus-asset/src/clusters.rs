@@ -12,7 +12,7 @@ use std::{
 use glam::Vec3;
 use laurus_core::{
     BYTES_OF_A_CORNER, Cluster, Grid, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER,
-    MOST_TRIANGLES_OF_A_CLUSTER, Sphere,
+    MOST_TRIANGLES_OF_A_CLUSTER, Sphere, span,
 };
 use rayon::prelude::*;
 
@@ -225,13 +225,16 @@ fn hierarchies_of(
         .zip(stays)
         .zip(grids)
         .enumerate()
-        .map(|(number, ((surface, stays), grid))| {
-            surface
-                .filter(|_| is_wanted(number))
-                .map_or_else(Hierarchy::default, |surface| {
-                    climbed(&surface, grid, &stays)
-                })
-        })
+        .map_init(
+            || span("cut a mesh into clusters"),
+            |_, (number, ((surface, stays), grid))| {
+                surface
+                    .filter(|_| is_wanted(number))
+                    .map_or_else(Hierarchy::default, |surface| {
+                        climbed(&surface, grid, &stays)
+                    })
+            },
+        )
         .collect()
 }
 

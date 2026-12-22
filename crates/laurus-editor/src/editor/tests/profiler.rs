@@ -55,6 +55,7 @@ fn a_frame(began: Instant, number: u64) -> FrameTold {
                         ..span("wait until a frame is due", 14, Duration::from_millis(2), 0)
                     },
                 ],
+                running: Vec::new(),
                 missed: 0,
             },
             OfAThread {
@@ -62,6 +63,7 @@ fn a_frame(began: Instant, number: u64) -> FrameTold {
                 named: Some("laurus-soon-1".into()),
                 took_them: false,
                 spans: vec![span("bring a model", 2, Duration::from_millis(3), 0)],
+                running: Vec::new(),
                 missed: 7,
             },
         ],

@@ -13,6 +13,7 @@ use std::{
 
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_asset::files;
+use laurus_core::span;
 use laurus_interface::{
     ENGLISH, Gap, Language, MOST_BYTES_OF_WORDS, Speech, Tongue, Vocabulary, is_a_script,
 };
@@ -284,6 +285,8 @@ impl WordFiles {
             self.is_to_be_read_again = false;
             self.reading = Some(read);
             rayon::spawn(move || {
+                let _reads = span("read the words of a project");
+
                 reads.send(speech_of(&roots, &project)).ok();
             });
         }

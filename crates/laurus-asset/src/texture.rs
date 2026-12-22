@@ -3,7 +3,7 @@ pub(crate) mod apart;
 use std::{borrow::Cow, io::Cursor};
 
 use laurus_color::{ColoursIn, Transfer};
-use laurus_core::Coding;
+use laurus_core::{Coding, span};
 use rayon::prelude::*;
 
 pub use self::apart::{Levels, Since};
@@ -330,7 +330,7 @@ pub fn in_blocks(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) ->
     (0..across * down)
         .into_par_iter()
         .with_min_len(LEVELS_AT_ONCE)
-        .map(coded)
+        .map_init(|| span("code blocks"), |_, at| coded(at))
         .collect::<Vec<_>>()
         .into_flattened()
 }
@@ -340,7 +340,7 @@ fn closed(level: &Level, role: Role) -> Vec<[u8; 4]> {
         .texels
         .par_iter()
         .with_min_len(LEVELS_AT_ONCE)
-        .map(|texel| role.closed(*texel))
+        .map_init(|| span("close a level"), |_, texel| role.closed(*texel))
         .collect()
 }
 

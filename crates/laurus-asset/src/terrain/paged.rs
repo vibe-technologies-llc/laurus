@@ -1,5 +1,6 @@
 use std::{collections::HashSet, sync::Arc};
 
+use laurus_core::span;
 use rayon::prelude::*;
 
 const ACROSS_A_PAGE: u32 = 1 << PAGE_BITS;
@@ -113,7 +114,10 @@ impl<T: Copy + Default + PartialEq + Send + Sync> Paged<T> {
             pages_wide,
             pages: (0..pages_wide * pages_deep)
                 .into_par_iter()
-                .map(|page| page_of([wide, deep], [page % pages_wide, page / pages_wide], &value))
+                .map_init(
+                    || span("fill pages"),
+                    |_, page| page_of([wide, deep], [page % pages_wide, page / pages_wide], &value),
+                )
                 .collect(),
         }
     }

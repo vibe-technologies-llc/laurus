@@ -56,6 +56,7 @@ fn a_span_fills_the_view_once_it_is_asked_for() {
         alone: 0.002,
         depth: 0,
         doing: Doing::Working,
+        is_running: false,
     };
     let mut timeline = Timeline::default();
 

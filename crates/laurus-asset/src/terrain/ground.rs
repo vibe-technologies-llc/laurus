@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 use laurus_color::ColoursIn;
-use laurus_core::{Coding, Corner, Grid};
+use laurus_core::{Coding, Corner, Grid, span};
 use rayon::prelude::*;
 
 use crate::{
@@ -150,18 +150,22 @@ impl Errors {
 
         let blocks = (0..blocks_wide * blocks_deep)
             .into_par_iter()
-            .map(|block| {
-                let samples = samples_of_a_block(heights, block % blocks_wide, block / blocks_wide);
+            .map_init(
+                || span("measure blocks of ground"),
+                |_, block| {
+                    let samples =
+                        samples_of_a_block(heights, block % blocks_wide, block / blocks_wide);
 
-                match before {
-                    Some((before, changed)) if !changed.wider_by(step).touches(samples) => {
-                        before.blocks[block as usize]
+                    match before {
+                        Some((before, changed)) if !changed.wider_by(step).touches(samples) => {
+                            before.blocks[block as usize]
+                        }
+
+                        _ if level == 0 => 0.0,
+                        _ => worst_in_a_block(heights, step, samples),
                     }
-
-                    _ if level == 0 => 0.0,
-                    _ => worst_in_a_block(heights, step, samples),
-                }
-            })
+                },
+            )
             .collect();
 
         Self {
@@ -215,34 +219,37 @@ impl Row {
 
         let tiles = (0..wide * deep)
             .into_par_iter()
-            .map(|tile| {
-                let id = TileId {
-                    level,
-                    x: tile % wide,
-                    z: tile / wide,
-                };
-
-                let Some(finer) = finer else {
-                    let samples = samples_of_a_block(heights, id.x, id.z);
-
-                    return match before {
-                        Some((before, changed)) if !changed.touches(samples) => {
-                            before.tiles[tile as usize]
-                        }
-
-                        _ => reaches_of(heights, samples),
+            .map_init(
+                || span("measure tiles of ground"),
+                |_, tile| {
+                    let id = TileId {
+                        level,
+                        x: tile % wide,
+                        z: tile / wide,
                     };
-                };
 
-                [(0, 0), (1, 0), (0, 1), (1, 1)]
-                    .into_iter()
-                    .filter_map(|(right, down)| finer.tile(id.x * 2 + right, id.z * 2 + down))
-                    .fold(Measured::NOTHING, Measured::with)
-                    .with(Measured {
-                        off_by: errors.worst_in(id),
-                        ..Measured::NOTHING
-                    })
-            })
+                    let Some(finer) = finer else {
+                        let samples = samples_of_a_block(heights, id.x, id.z);
+
+                        return match before {
+                            Some((before, changed)) if !changed.touches(samples) => {
+                                before.tiles[tile as usize]
+                            }
+
+                            _ => reaches_of(heights, samples),
+                        };
+                    };
+
+                    [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .into_iter()
+                        .filter_map(|(right, down)| finer.tile(id.x * 2 + right, id.z * 2 + down))
+                        .fold(Measured::NOTHING, Measured::with)
+                        .with(Measured {
+                            off_by: errors.worst_in(id),
+                            ..Measured::NOTHING
+                        })
+                },
+            )
             .collect();
 
         Self {

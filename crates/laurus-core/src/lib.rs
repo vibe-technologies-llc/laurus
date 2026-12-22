@@ -29,7 +29,7 @@ pub use crate::{
     rail::{MOST_POINTS, OnARail, Rail},
     reading::{Asking, Asks, Is, Read, ReadId, Reading, Slid, Typed},
     spans::{
-        Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Span, Spanning, are_spans_recorded,
+        Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Running, Span, Spanning, are_spans_recorded,
         records_spans, span, takes_spans, waiting,
     },
 };

@@ -34,6 +34,7 @@ mod underfoot;
 mod underway;
 mod vehicles;
 mod walking;
+mod weighed;
 
 pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
@@ -77,4 +78,5 @@ pub use crate::{
         Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, Midstride, WalkedApart, Walking, walkers_walk,
         walks_alone, walks_over_again,
     },
+    weighed::bytes_of_solids,
 };

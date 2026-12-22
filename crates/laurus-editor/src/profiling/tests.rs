@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use laurus_core::{Doing, OfAThread, Span};
+use laurus_core::{Doing, OfAThread, Running, Span};
 use laurus_render::{Measured, Timed};
 use laurus_runtime::FrameTold;
 
@@ -28,6 +28,7 @@ pub fn of_the_frame(spans: Vec<Span>) -> OfAThread {
         named: Some("main".into()),
         took_them: true,
         spans,
+        running: Vec::new(),
         missed: 0,
     }
 }
@@ -38,6 +39,7 @@ pub fn of_a_loader(spans: Vec<Span>) -> OfAThread {
         named: Some("laurus-soon-0".into()),
         took_them: false,
         spans,
+        running: Vec::new(),
         missed: 0,
     }
 }
@@ -191,6 +193,72 @@ fn work_that_outlasts_a_frame_is_laid_in_every_frame_it_ran_through() {
     assert_eq!(third[0].spans.len(), 2);
     assert!((third[0].spans[1].from + 0.012).abs() < 1e-9);
     assert!((third[0].spans[1].alone - 0.008).abs() < 1e-9);
+}
+
+#[test]
+fn a_step_still_running_is_laid_to_the_end_of_each_frame_and_whole_once_it_ended() {
+    let began = Instant::now();
+    let at = |after| began + milliseconds(after);
+
+    let still = |spans| OfAThread {
+        running: vec![Running {
+            name: "bring a model",
+            began: at(10),
+            depth: 0,
+            doing: Doing::Working,
+        }],
+        ..of_a_loader(spans)
+    };
+    let mut frames = Frames::default();
+
+    frames.keeps(told(began, FRAME, 1, vec![still(Vec::new())]));
+    frames.keeps(told(
+        began + FRAME,
+        FRAME,
+        2,
+        vec![still(vec![worked("read", at(20), 4, 1)])],
+    ));
+
+    let laid = |frames: &Frames, at: usize| {
+        let rows = frames.at(at).expect("a frame").rows();
+
+        rows[0]
+            .spans
+            .iter()
+            .map(|span| {
+                let [from, to, alone] =
+                    [span.from, span.to, span.alone].map(|seconds| (seconds * 1e3).round() as i64);
+
+                (span.name, [from, to, alone], span.is_running)
+            })
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(laid(&frames, 0), [("bring a model", [10, 16, 6], true)]);
+    assert_eq!(
+        laid(&frames, 1),
+        [
+            ("bring a model", [-6, 16, 12], true),
+            ("read", [4, 8, 4], false),
+        ]
+    );
+
+    frames.keeps(told(
+        began + FRAME * 2,
+        FRAME,
+        3,
+        vec![of_a_loader(vec![worked("bring a model", at(10), 30, 0)])],
+    ));
+
+    assert_eq!(laid(&frames, 0), [("bring a model", [10, 40, 6], false)]);
+    assert_eq!(
+        laid(&frames, 1),
+        [
+            ("bring a model", [-6, 24, 12], false),
+            ("read", [4, 8, 4], false),
+        ]
+    );
+    assert_eq!(laid(&frames, 2), [("bring a model", [-22, 8, 8], false)]);
 }
 
 #[test]

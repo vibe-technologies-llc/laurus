@@ -26,8 +26,8 @@ use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_core::span;
-use laurus_interface::Rect;
-use laurus_physics::{Forms, Shard};
+use laurus_interface::{Interface, Rect};
+use laurus_physics::{Forms, Shard, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
@@ -38,7 +38,7 @@ use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
     Value, Whole,
 };
-use laurus_script::{Said, Scripts, Telling, Told};
+use laurus_script::{Said, Scripts, Telling, Told, bytes_scripts_keep};
 
 use self::{eyes::EyesOfPanels, recordings::Recordings, scrubbed::Scrubbed};
 pub use self::{
@@ -1876,17 +1876,31 @@ impl Stage {
             .edited
             .as_ref()
             .and_then(|edited| edited.set_aside.as_ref());
+        let of_the_worlds = |weighs: fn(&Game) -> u64| {
+            [Some(&self.game), set_aside]
+                .into_iter()
+                .flatten()
+                .map(weighs)
+                .sum()
+        };
 
         HeldBesides::ALL.map(|what| {
             let bytes = match what {
                 HeldBesides::Motions => self.models.bytes_of_motions(),
                 HeldBesides::Heights => self.terrains.bytes_of_heights(),
                 HeldBesides::Sounds => self.sounds.bytes(),
-                HeldBesides::Parts => [Some(&self.game), set_aside]
-                    .into_iter()
-                    .flatten()
-                    .map(|game| bytes_of_the_parts(&game.world))
-                    .sum(),
+                HeldBesides::Parts => of_the_worlds(|game| bytes_of_the_parts(&game.world)),
+                HeldBesides::Solids => of_the_worlds(|game| bytes_of_solids(&game.world) as u64),
+
+                HeldBesides::Scripts => {
+                    of_the_worlds(|game| bytes_scripts_keep(&game.world) as u64)
+                }
+
+                HeldBesides::Interface => of_the_worlds(|game| {
+                    game.world
+                        .get_resource::<Interface>()
+                        .map_or(0, |interface| interface.bytes() as u64)
+                }),
             };
 
             (what, bytes)

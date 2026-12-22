@@ -26,6 +26,7 @@ const WIDTH_OF_A_NUMBER: f32 = 64.0;
 const FILLED_WHOLLY_FROM_A_SHARE_OF: f64 = 0.25;
 const ZOOMED_A_PRESS: f64 = 1.5;
 const LANES: &str = "Steps of the frame";
+const GOES_ON: f32 = 2.0;
 const COSTLY: Color32 = Color32::from_rgb(98, 98, 98);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -161,6 +162,11 @@ fn told_of(row: &Row, span: &Laid, frame: f64) -> String {
     } else {
         ""
     };
+    let still = if span.is_running {
+        ", still running when the frame ended"
+    } else {
+        ""
+    };
     let own = if span.alone < span.took() {
         format!(", {} of it its own", milliseconds(span.alone))
     } else {
@@ -168,7 +174,7 @@ fn told_of(row: &Row, span: &Laid, frame: f64) -> String {
     };
 
     format!(
-        "{}\n{}{waits}{own}\n{:.1}% as long as the frame, {} after it began\n{}",
+        "{}\n{}{waits}{still}{own}\n{:.1}% as long as the frame, {} after it began\n{}",
         look::spoken(span.name),
         milliseconds(span.took()),
         100.0 * span.took() / frame.max(f64::EPSILON),
@@ -634,6 +640,14 @@ fn painted(ui: &Ui, lane: Rect, row: &Row, (scale, frame): (Scale, f64)) {
         };
 
         paint.rect_filled(bar, if has_an_edge { 1.0 } else { 0.0 }, fill);
+
+        if span.is_running {
+            paint.rect_filled(
+                bar.with_min_x(bar.right() - GOES_ON.min(bar.width())),
+                0.0,
+                look::ACCENT,
+            );
+        }
 
         let words = bar.intersect(lane).shrink2(vec2(look::SMALL, 0.0));
 

@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, WHITE, packed_spot, packed_tint};
+use laurus_core::{
+    BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, WHITE, packed_spot, packed_tint, span,
+};
 use rayon::prelude::*;
 
 use crate::{
@@ -284,7 +286,10 @@ pub fn rough_of(
         morphs: primitive
             .targets
             .par_iter()
-            .map(|target| moves_of(data, target, places.len())?.ok_or_else(uneven))
+            .map_init(
+                || span("read shapes"),
+                |_, target| moves_of(data, target, places.len())?.ok_or_else(uneven),
+            )
             .collect::<Result<_>>()?,
         places,
         normals,

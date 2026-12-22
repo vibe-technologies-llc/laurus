@@ -5,7 +5,7 @@ mod solid;
 use std::{collections::BTreeMap, iter, result};
 
 use glam::{DVec3, Vec3};
-use laurus_core::{Beside, Besides, Sets, packed_spot, packed_tint};
+use laurus_core::{Beside, Besides, Sets, packed_spot, packed_tint, span};
 use rayon::prelude::*;
 
 use self::{
@@ -145,7 +145,10 @@ fn hewn_from(solid: &Solid, cells: &Cells) -> Vec<Hewn> {
     let outside: Vec<Vec<(usize, Polygon)>> = solid
         .sides
         .par_iter()
-        .map(|side| cells.parts_of(solid.places_of(side)))
+        .map_init(
+            || span("part sides"),
+            |_, side| cells.parts_of(solid.places_of(side)),
+        )
         .collect();
 
     for (number, (side, parts)) in solid.sides.iter().zip(outside).enumerate() {
@@ -163,7 +166,10 @@ fn hewn_from(solid: &Solid, cells: &Cells) -> Vec<Hewn> {
     let capped: Vec<_> = cells
         .faces()
         .into_par_iter()
-        .map(|face| (Section::of(solid, &face).caps(&face, cells), face))
+        .map_init(
+            || span("cap pieces"),
+            |_, face| (Section::of(solid, &face).caps(&face, cells), face),
+        )
         .collect();
 
     for (caps, face) in capped {
@@ -501,7 +507,10 @@ pub fn chipped(model: &Model, cutting: Cutting) -> Result<Model> {
 
     let shaped: Vec<Shaped> = hewn
         .par_iter()
-        .map(|hewn| shaped((model, &solid), &materials, hewn))
+        .map_init(
+            || span("shape pieces"),
+            |_, hewn| shaped((model, &solid), &materials, hewn),
+        )
         .collect();
 
     let mut cut = Model {

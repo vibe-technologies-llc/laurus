@@ -97,6 +97,15 @@ pub struct Line<'a> {
     pub emphasised: &'a Emphasised,
 }
 
+impl Shaped {
+    fn bytes(&self) -> usize {
+        size_of::<Self>()
+            + size_of_val(&self.glyphs[..])
+            + size_of_val(&self.underlines[..])
+            + size_of_val(&self.clusters[..])
+    }
+}
+
 impl Face {
     fn attributes(&self) -> Attrs<'_> {
         Attrs::new()
@@ -328,6 +337,29 @@ impl Default for Faces {
 }
 
 impl Faces {
+    pub fn bytes(&self) -> usize {
+        let mut seen = BTreeSet::new();
+
+        let fonts: usize = self
+            .system
+            .db()
+            .faces()
+            .filter_map(|face| match &face.source {
+                Source::Binary(bytes) | Source::SharedFile(_, bytes) => Some(bytes),
+                Source::File(_) => None,
+            })
+            .filter(|bytes| seen.insert(Arc::as_ptr(bytes).cast::<()>()))
+            .map(|bytes| bytes.as_ref().as_ref().len())
+            .sum();
+        let shaped: usize = self
+            .shaped
+            .iter()
+            .map(|(wanted, (shaped, _))| wanted.says.len() + shaped.bytes())
+            .sum();
+
+        fonts + shaped
+    }
+
     fn give_for_what_others_lack(&mut self, bytes: Vec<u8>) {
         self.system
             .db_mut()
@@ -994,6 +1026,22 @@ mod tests {
                 .image(sign.form)
                 .is_none_or(|image| !image.has_its_own_colour)
         );
+    }
+
+    #[test]
+    fn a_font_is_weighed_once_and_the_words_laid_out_in_it_as_they_come() {
+        let mut faces = Faces::default();
+
+        let before = faces.bytes();
+
+        assert!(faces.give("few", FEW_LETTERS.to_vec()));
+
+        let with_a_font = faces.bytes();
+
+        drop(faces.shaped(&signs("A")));
+
+        assert_eq!(with_a_font - before, FEW_LETTERS.len());
+        assert!(faces.bytes() > with_a_font);
     }
 
     #[test]

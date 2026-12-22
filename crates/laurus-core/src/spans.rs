@@ -13,6 +13,7 @@ use parking_lot::Mutex;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 pub const MOST_SPANS_OF_A_THREAD: usize = 2048;
+const MARKS_OF_A_SPAN: usize = 2;
 
 static ARE_RECORDED: AtomicBool = AtomicBool::new(false);
 static THREADS: Mutex<Threads> = Mutex::new(Threads {
@@ -40,6 +41,20 @@ pub struct Span {
     pub doing: Doing,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Running {
+    pub name: &'static str,
+    pub began: Instant,
+    pub depth: u16,
+    pub doing: Doing,
+}
+
+#[derive(Clone, Copy)]
+enum Mark {
+    Began(Running),
+    Ended(Span),
+}
+
 impl Span {
     pub fn ended(&self) -> Instant {
         self.began + self.took
@@ -52,11 +67,12 @@ pub struct OfAThread {
     pub named: Option<Arc<str>>,
     pub took_them: bool,
     pub spans: Vec<Span>,
+    pub running: Vec<Running>,
     pub missed: u32,
 }
 
 struct Writes {
-    ring: Producer<Span>,
+    ring: Producer<Mark>,
     missed: Arc<AtomicU32>,
 }
 
@@ -64,7 +80,8 @@ struct Known {
     thread: u32,
     named: Option<Arc<str>>,
     id: ThreadId,
-    ring: Consumer<Span>,
+    ring: Consumer<Mark>,
+    running: Vec<Running>,
     missed: Arc<AtomicU32>,
 }
 
@@ -87,7 +104,7 @@ pub struct Spanning {
 
 impl Threads {
     fn takes_in_this_one(&mut self) -> Writes {
-        let (ring, read) = RingBuffer::new(MOST_SPANS_OF_A_THREAD);
+        let (ring, read) = RingBuffer::new(MARKS_OF_A_SPAN * MOST_SPANS_OF_A_THREAD);
         let missed = Arc::new(AtomicU32::new(0));
 
         self.known.push(Known {
@@ -95,6 +112,7 @@ impl Threads {
             named: thread::current().name().map(Arc::from),
             id: thread::current().id(),
             ring: read,
+            running: Vec::new(),
             missed: Arc::clone(&missed),
         });
         self.next = self.next.wrapping_add(1);
@@ -104,11 +122,36 @@ impl Threads {
 }
 
 impl Known {
-    fn read(&mut self) -> OfAThread {
-        let mut spans = Vec::with_capacity(self.ring.slots());
+    fn ends_down_to(&mut self, depth: u16) {
+        while self
+            .running
+            .last()
+            .is_some_and(|running| running.depth >= depth)
+        {
+            self.running.pop();
+        }
+    }
 
-        while let Ok(span) = self.ring.pop() {
-            spans.push(span);
+    fn read(&mut self) -> OfAThread {
+        let mut spans = Vec::with_capacity(self.ring.slots().div_ceil(MARKS_OF_A_SPAN));
+        let missed = self.missed.swap(0, Ordering::Relaxed);
+
+        while let Ok(mark) = self.ring.pop() {
+            match mark {
+                Mark::Began(running) => {
+                    self.ends_down_to(running.depth);
+                    self.running.push(running);
+                }
+
+                Mark::Ended(span) => {
+                    self.ends_down_to(span.depth);
+                    spans.push(span);
+                }
+            }
+        }
+
+        if missed > 0 || self.ring.is_abandoned() {
+            self.running.clear();
         }
 
         OfAThread {
@@ -116,47 +159,83 @@ impl Known {
             named: self.named.clone(),
             took_them: self.id == thread::current().id(),
             spans,
-            missed: self.missed.swap(0, Ordering::Relaxed),
+            running: self.running.clone(),
+            missed,
         }
     }
 }
 
 impl Writes {
-    fn keep(&mut self, span: Span) {
-        if self.ring.push(span).is_err() {
+    fn begins(&mut self, running: Running) {
+        if self.ring.slots() > MARKS_OF_A_SPAN + usize::from(running.depth) {
+            self.ring.push(Mark::Began(running)).ok();
+        }
+    }
+
+    fn ends(&mut self, span: Span) {
+        if self.ring.push(Mark::Ended(span)).is_err() {
             self.missed.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
 
-fn kept(span: Span) {
+fn told(tells: impl FnOnce(&mut Writes)) {
     WRITES
         .try_with(|writes| {
             writes
                 .borrow_mut()
                 .take_if(|writes| writes.ring.is_abandoned());
-            writes
-                .borrow_mut()
-                .get_or_insert_with(|| THREADS.lock().takes_in_this_one())
-                .keep(span);
+            tells(
+                writes
+                    .borrow_mut()
+                    .get_or_insert_with(|| THREADS.lock().takes_in_this_one()),
+            );
         })
         .ok();
 }
 
-#[inline]
-fn begun(name: &'static str, doing: Doing) -> Spanning {
-    let begun = are_spans_recorded().then(|| {
-        DEPTH.set(DEPTH.get().saturating_add(1));
+#[inline(never)]
+fn told_as_begun(name: &'static str, doing: Doing) -> Begun {
+    let depth = DEPTH.get();
+    let at = Instant::now();
 
-        Begun {
+    DEPTH.set(depth.saturating_add(1));
+    told(|writes| {
+        writes.begins(Running {
             name,
-            at: Instant::now(),
+            began: at,
+            depth,
             doing,
-        }
+        });
     });
 
+    Begun { name, at, doing }
+}
+
+#[inline(never)]
+fn told_as_ended(Begun { name, at, doing }: Begun) {
+    let took = at.elapsed();
+    let depth = DEPTH.get().saturating_sub(1);
+
+    DEPTH.set(depth);
+
+    if are_spans_recorded() {
+        told(|writes| {
+            writes.ends(Span {
+                name,
+                began: at,
+                took,
+                depth,
+                doing,
+            });
+        });
+    }
+}
+
+#[inline]
+fn begun(name: &'static str, doing: Doing) -> Spanning {
     Spanning {
-        begun,
+        begun: are_spans_recorded().then(|| told_as_begun(name, doing)),
         stays_on_its_thread: PhantomData,
     }
 }
@@ -174,21 +253,8 @@ pub fn waiting(name: &'static str) -> Spanning {
 impl Drop for Spanning {
     #[inline]
     fn drop(&mut self) {
-        if let Some(Begun { name, at, doing }) = self.begun.take() {
-            let took = at.elapsed();
-            let depth = DEPTH.get().saturating_sub(1);
-
-            DEPTH.set(depth);
-
-            if are_spans_recorded() {
-                kept(Span {
-                    name,
-                    began: at,
-                    took,
-                    depth,
-                    doing,
-                });
-            }
+        if let Some(begun) = self.begun.take() {
+            told_as_ended(begun);
         }
     }
 }
@@ -217,7 +283,7 @@ pub fn takes_spans() -> Vec<OfAThread> {
         let is_gone = known.ring.is_abandoned();
         let read = known.read();
 
-        if !read.spans.is_empty() || read.missed > 0 {
+        if !read.spans.is_empty() || !read.running.is_empty() || read.missed > 0 {
             taken.push(read);
         }
 

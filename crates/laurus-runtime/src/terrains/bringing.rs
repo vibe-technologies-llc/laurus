@@ -6,7 +6,7 @@ use std::{
 use laurus_asset::{
     Cooked, Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Role, Texture, Tile, TileId,
 };
-use laurus_core::Besides;
+use laurus_core::{Besides, span};
 use laurus_physics::Form;
 use laurus_platform::Size;
 use laurus_render::{
@@ -231,7 +231,11 @@ fn all_cut(
 ) -> laurus_render::Result<Tiles> {
     let (cut, loaders): (Vec<_>, Vec<_>) = tiles
         .into_par_iter()
-        .filter_map(|(tile, loader)| cut(ground, laid, tile, loader).transpose())
+        .map_init(
+            || span("cut tiles"),
+            |_, (tile, loader)| cut(ground, laid, tile, loader).transpose(),
+        )
+        .flatten_iter()
         .collect::<laurus_render::Result<Vec<_>>>()?
         .into_iter()
         .unzip();
@@ -408,16 +412,19 @@ impl Bringer {
             || {
                 covers
                     .par_iter()
-                    .map(|cover| {
-                        let [colour, relief, rough] =
-                            pictures_of(cover).map(|(file, role)| self.picture(file, role));
+                    .map_init(
+                        || span("read covers"),
+                        |_, cover| {
+                            let [colour, relief, rough] =
+                                pictures_of(cover).map(|(file, role)| self.picture(file, role));
 
-                        Pictures {
-                            colour,
-                            relief,
-                            rough,
-                        }
-                    })
+                            Pictures {
+                                colour,
+                                relief,
+                                rough,
+                            }
+                        },
+                    )
                     .collect::<Vec<_>>()
             },
         );

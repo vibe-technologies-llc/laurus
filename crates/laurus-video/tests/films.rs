@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs::File,
     io,
     path::{Path, PathBuf},
@@ -8,7 +9,10 @@ use std::{
 };
 
 use laurus_color::{Curve, Mixing, Primaries, Range};
-use laurus_core::av1::{Frame, Sequence};
+use laurus_core::{
+    av1::{Frame, Sequence},
+    records_spans, takes_spans,
+};
 use laurus_video::{
     Error, Film, Handover, MediaSource, Planes, Rolling, Screen, Shot, Still, Subsampled, Unfit,
 };
@@ -154,6 +158,38 @@ fn a_film_made_without_loss_is_decoded_to_the_very_samples_it_was_made_from() {
             "frame {frame}"
         );
     }
+}
+
+#[test]
+fn the_thread_that_rolls_a_film_tells_what_it_does() {
+    records_spans(true);
+
+    let mut rolling = a_tone_film().rolls(0.0).expect("a rolling film");
+    let mut of_the_film = BTreeSet::new();
+    let mut of_any = BTreeSet::new();
+
+    while next_of(&mut rolling, f64::MAX).is_some() {
+        for of in takes_spans() {
+            let named = of.spans.iter().map(|span| span.name);
+
+            of_any.extend(named.clone());
+
+            if of.named.as_deref() == Some("laurus-film") {
+                of_the_film.extend(named);
+            }
+        }
+    }
+
+    for name in [
+        "find a key picture",
+        "decode a picture",
+        "develop a picture",
+        "wait until a picture is wanted",
+    ] {
+        assert!(of_the_film.contains(name), "{name} in {of_the_film:?}");
+    }
+
+    assert!(of_any.contains("convert rows of a picture"), "{of_any:?}");
 }
 
 #[test]

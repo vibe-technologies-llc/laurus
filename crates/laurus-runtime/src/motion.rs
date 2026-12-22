@@ -32,6 +32,7 @@ use bevy_ecs::{
 };
 use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
 use laurus_asset::{Gone, Pairing, Rig};
+use laurus_core::span;
 use laurus_physics::{
     Doing, Groundwork, KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks,
 };
@@ -1110,11 +1111,14 @@ fn feet_tread(
         .filter(|(entity, posture)| feet.contains_key(entity) && !posture.is_limp())
         .collect::<Vec<_>>()
         .into_par_iter()
-        .map(|(entity, posture)| {
-            let over = over.get(&entity).map_or(&[][..], Vec::as_slice);
+        .map_init(
+            || span("pose feet"),
+            |_, (entity, posture)| {
+                let over = over.get(&entity).map_or(&[][..], Vec::as_slice);
 
-            (entity, posture.as_the_clips_have_it(over))
-        })
+                (entity, posture.as_the_clips_have_it(over))
+            },
+        )
         .collect();
 
     clips
@@ -1261,59 +1265,62 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                 .collect::<Vec<_>>()
                 .into_par_iter()
                 .filter(|(entity, ..)| !wait.contains(entity))
-                .map(|(entity, mut posture, motion, above, is_over)| {
-                    let passing = passed.map_or_else(
-                        || {
-                            if alone.of == Some(entity) {
-                                return Passing::By(alone.passed);
+                .map_init(
+                    || span("pose bodies"),
+                    |_, (entity, mut posture, motion, above, is_over)| {
+                        let passing = passed.map_or_else(
+                            || {
+                                if alone.of == Some(entity) {
+                                    return Passing::By(alone.passed);
+                                }
+
+                                Passing::Still {
+                                    at: held
+                                        .as_ref()
+                                        .filter(|held| held.of == entity)
+                                        .map(|held| (held.clip.as_deref(), held.seconds)),
+                                }
+                            },
+                            |passed| Passing::By(late.get(&entity).copied().unwrap_or(passed)),
+                        );
+                        let whose = whose_gaits(entity, above, is_over);
+
+                        let paced = match passing {
+                            Passing::By(on_its_own)
+                                if passed.is_none() || late.contains_key(&entity) =>
+                            {
+                                Paced {
+                                    strides: ONE_STRIDE_ALONE,
+                                    each: on_its_own.as_secs_f32(),
+                                    ahead: 0.0,
+                                }
                             }
 
-                            Passing::Still {
-                                at: held
-                                    .as_ref()
-                                    .filter(|held| held.of == entity)
-                                    .map(|held| (held.clip.as_deref(), held.seconds)),
-                            }
-                        },
-                        |passed| Passing::By(late.get(&entity).copied().unwrap_or(passed)),
-                    );
-                    let whose = whose_gaits(entity, above, is_over);
+                            _ => Paced {
+                                strides: strides.get(&whose).map_or(&[], Vec::as_slice),
+                                each: STEP.as_secs_f32(),
+                                ahead: STEP.as_secs_f32() * share,
+                            },
+                        };
 
-                    let paced = match passing {
-                        Passing::By(on_its_own)
-                            if passed.is_none() || late.contains_key(&entity) =>
-                        {
-                            Paced {
-                                strides: ONE_STRIDE_ALONE,
-                                each: on_its_own.as_secs_f32(),
-                                ahead: 0.0,
-                            }
+                        if limp.contains(&whose) {
+                            posture.bypass_change_detection().passages.clear();
+
+                            return (entity, false, Followed::default());
                         }
 
-                        _ => Paced {
-                            strides: strides.get(&whose).map_or(&[], Vec::as_slice),
-                            each: STEP.as_secs_f32(),
-                            ahead: STEP.as_secs_f32() * share,
-                        },
-                    };
+                        let below = below.get(&whose).unwrap_or(&nothing);
+                        let carries = motion
+                            .as_ref()
+                            .is_some_and(|motion| !is_over && !motion.carries.is_empty());
 
-                    if limp.contains(&whose) {
-                        posture.bypass_change_detection().passages.clear();
+                        let followed = posture
+                            .bypass_change_detection()
+                            .follows(motion, passing, below, paced);
 
-                        return (entity, false, Followed::default());
-                    }
-
-                    let below = below.get(&whose).unwrap_or(&nothing);
-                    let carries = motion
-                        .as_ref()
-                        .is_some_and(|motion| !is_over && !motion.carries.is_empty());
-
-                    let followed = posture
-                        .bypass_change_detection()
-                        .follows(motion, passing, below, paced);
-
-                    (entity, carries, followed)
-                })
+                        (entity, carries, followed)
+                    },
+                )
                 .collect::<Vec<(Entity, bool, Followed)>>()
         },
     );
@@ -1356,25 +1363,28 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         })
         .collect::<Vec<_>>()
         .into_par_iter()
-        .for_each(|(entity, mut posture, over, trodden, set)| {
-            let bends = bends.get(&entity).map_or(&[][..], Vec::as_slice);
+        .for_each_init(
+            || span("stand bodies"),
+            |_, (entity, mut posture, over, trodden, set)| {
+                let bends = bends.get(&entity).map_or(&[][..], Vec::as_slice);
 
-            if let Some(passed) = passed {
-                posture
+                if let Some(passed) = passed {
+                    posture
+                        .bypass_change_detection()
+                        .rises_on(passed.as_secs_f32());
+                }
+
+                let is_shaped = posture.bypass_change_detection().weighs(&over, set);
+
+                if posture
                     .bypass_change_detection()
-                    .rises_on(passed.as_secs_f32());
-            }
-
-            let is_shaped = posture.bypass_change_detection().weighs(&over, set);
-
-            if posture
-                .bypass_change_detection()
-                .stands(over, trodden, bends)
-                || is_shaped
-            {
-                posture.set_changed();
-            }
-        });
+                    .stands(over, trodden, bends)
+                    || is_shaped
+                {
+                    posture.set_changed();
+                }
+            },
+        );
 
     what_is_gripped_follows(world);
     what_was_played_over_leaves(world);

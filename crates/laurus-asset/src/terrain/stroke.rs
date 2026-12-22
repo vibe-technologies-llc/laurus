@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use glam::Vec2;
+use laurus_core::span;
 use rayon::prelude::*;
 
 use crate::terrain::{
@@ -193,23 +194,26 @@ impl Stroke {
             .all()
             .collect::<Vec<_>>()
             .into_par_iter()
-            .map(|(right, down)| {
-                let least = [right * ACROSS_A_PATCH, down * ACROSS_A_PATCH];
-                let worked = (0..ACROSS_A_PATCH * ACROSS_A_PATCH)
-                    .map(|at| {
-                        let x = least[0] + at % ACROSS_A_PATCH;
-                        let z = least[1] + at / ACROSS_A_PATCH;
+            .map_init(
+                || span("stroke patches"),
+                |_, (right, down)| {
+                    let least = [right * ACROSS_A_PATCH, down * ACROSS_A_PATCH];
+                    let worked = (0..ACROSS_A_PATCH * ACROSS_A_PATCH)
+                        .map(|at| {
+                            let x = least[0] + at % ACROSS_A_PATCH;
+                            let z = least[1] + at / ACROSS_A_PATCH;
 
-                        if area.holds(x, z) {
-                            dab.worked(x, z, &steps)
-                        } else {
-                            steps(x, z)
-                        }
-                    })
-                    .collect();
+                            if area.holds(x, z) {
+                                dab.worked(x, z, &steps)
+                            } else {
+                                steps(x, z)
+                            }
+                        })
+                        .collect();
 
-                ([right, down], worked)
-            })
+                    ([right, down], worked)
+                },
+            )
             .collect();
 
         self.worked.extend(patches);

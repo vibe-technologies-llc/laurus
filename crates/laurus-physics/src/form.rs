@@ -6,6 +6,7 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
+use laurus_core::span;
 use laurus_scene::Dress;
 use rapier3d_f64::{
     parry::utils::Array2,
@@ -187,7 +188,11 @@ impl Form {
         Self {
             parts: pieces
                 .par_iter()
-                .flat_map_iter(|piece| piece.cast(cast, 1.0))
+                .map_init(
+                    || span("cast solid shapes"),
+                    |_, piece| piece.cast(cast, 1.0),
+                )
+                .flatten_iter()
                 .collect(),
         }
     }
@@ -289,6 +294,14 @@ impl Forms {
 
         self.cast.retain(|(of, _), _| of != file);
         self.chips.retain(|(of, _), _| of.file != file);
+    }
+
+    pub(crate) fn shapes(&self) -> impl Iterator<Item = &SharedShape> {
+        self.cast
+            .values()
+            .chain(self.chips.values().flatten())
+            .flat_map(|form| &form.parts)
+            .map(|(_, shape)| shape)
     }
 
     pub fn casts_of(&self, file: &str) -> BTreeSet<Cast> {

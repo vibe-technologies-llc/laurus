@@ -5,8 +5,8 @@ use std::{
 };
 
 use super::{
-    Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Span, THREADS, are_spans_recorded, records_spans,
-    span, takes_spans, waiting,
+    Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Running, Span, THREADS, are_spans_recorded,
+    records_spans, span, takes_spans, waiting,
 };
 
 const SPANS_MEASURED: u32 = 200_000;
@@ -132,8 +132,82 @@ fn a_thread_that_records_more_than_it_may_keeps_the_first_and_counts_the_rest() 
     let all = takes_spans();
     let of = named(&all, "floods");
 
-    assert_eq!(of.spans.len(), MOST_SPANS_OF_A_THREAD);
-    assert_eq!(of.missed, 7);
+    assert!(of.spans.len() >= MOST_SPANS_OF_A_THREAD);
+    assert!(of.missed > 0);
+    assert_eq!(
+        of.spans.len() + of.missed as usize,
+        MOST_SPANS_OF_A_THREAD + 7
+    );
+}
+
+fn running(of: &OfAThread) -> Vec<(&'static str, u16)> {
+    of.running
+        .iter()
+        .map(|running| (running.name, running.depth))
+        .collect()
+}
+
+#[test]
+fn a_step_still_running_is_told_each_time_until_it_ends() {
+    records_spans(true);
+
+    let load = span("load");
+    let began = takes_spans();
+
+    drop(span("read"));
+
+    let cook = span("cook");
+    let going_on = takes_spans();
+
+    drop(cook);
+    drop(load);
+
+    let ended = takes_spans();
+
+    let Running {
+        began: since,
+        doing,
+        ..
+    } = began[0].running[0];
+
+    assert_eq!(running(&began[0]), [("load", 0)]);
+    assert_eq!(told(&began[0]), []);
+    assert_eq!(doing, Doing::Working);
+    assert_eq!(running(&going_on[0]), [("load", 0), ("cook", 1)]);
+    assert_eq!(told(&going_on[0]), [("read", 1)]);
+    assert_eq!(running(&ended[0]), []);
+    assert_eq!(told(&ended[0]), [("cook", 1), ("load", 0)]);
+    assert_eq!(span_of(&ended[0], "load").began, since);
+    assert_eq!(takes_spans(), []);
+}
+
+#[test]
+fn a_thread_that_floods_its_ring_tells_nothing_as_running_that_has_ended() {
+    records_spans(true);
+
+    on_a_thread("floods", || {
+        for _ in 0..2 * MOST_SPANS_OF_A_THREAD {
+            let _outer = span("outer");
+            let _inner = span("inner");
+        }
+    });
+
+    assert_eq!(running(named(&takes_spans(), "floods")), []);
+
+    let outer = span("outer");
+
+    for _ in 0..2 * MOST_SPANS_OF_A_THREAD {
+        drop(span("inner"));
+    }
+
+    drop(takes_spans());
+    drop(outer);
+    drop(span("after"));
+
+    let all = takes_spans();
+
+    assert_eq!(running(&all[0]), []);
+    assert_eq!(told(&all[0]), [("outer", 0), ("after", 0)]);
 }
 
 #[test]

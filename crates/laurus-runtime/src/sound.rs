@@ -462,7 +462,10 @@ impl Sounds {
 
         let read: Vec<WasRead> = files
             .par_iter()
-            .map(|file| (file.clone(), read_or_said(&self.roots, file)))
+            .map_init(
+                || span("read sounds"),
+                |_, file| (file.clone(), read_or_said(&self.roots, file)),
+            )
             .collect();
 
         self.pieces
@@ -747,28 +750,31 @@ impl Sounds {
         let carried: Vec<Carried> = wanted
             .par_iter()
             .zip(&works)
-            .map(|(wanted, working)| {
-                let Some(rank) = ranks.get(&wanted.of).copied() else {
-                    return Carried::OPEN;
-                };
-                let was = playing.get(&wanted.of).and_then(|playing| playing.reached);
-
-                if let Some(reached) = was
-                    && !is_looked_at_again(wanted.of, rank, turn)
-                {
-                    return Carried {
-                        reached,
-                        ..Carried::OPEN
+            .map_init(
+                || span("carry sounds"),
+                |_, (wanted, working)| {
+                    let Some(rank) = ranks.get(&wanted.of).copied() else {
+                        return Carried::OPEN;
                     };
-                }
+                    let was = playing.get(&wanted.of).and_then(|playing| playing.reached);
 
-                let of = working.map_or(wanted.of, |working| working.of);
-                let around_the_ears = (rank < MOST_ECHOING).then_some(&around_the_ears);
+                    if let Some(reached) = was
+                        && !is_looked_at_again(wanted.of, rank, turn)
+                    {
+                        return Carried {
+                            reached,
+                            ..Carried::OPEN
+                        };
+                    }
 
-                barred.heard(world, Some(of), |hearing| {
-                    carried(hearing, wanted.at, ears.at, around_the_ears)
-                })
-            })
+                    let of = working.map_or(wanted.of, |working| working.of);
+                    let around_the_ears = (rank < MOST_ECHOING).then_some(&around_the_ears);
+
+                    barred.heard(world, Some(of), |hearing| {
+                        carried(hearing, wanted.at, ears.at, around_the_ears)
+                    })
+                },
+            )
             .collect();
 
         self.hears_the_room(world, ears, desk.as_deref_mut(), passing.in_the_world);

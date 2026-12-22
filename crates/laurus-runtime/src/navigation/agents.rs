@@ -9,6 +9,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec2, DVec3, Vec3};
+use laurus_core::span;
 use laurus_navigation::{
     Able, By, Crowd, DROPPED_AT_MOST, Link, LinkId, MOST_SEARCHED, Mesh, Mover, TileAt, Way,
 };
@@ -640,13 +641,16 @@ pub fn agents_go(
         .collect();
     let ways: Vec<(Entity, Option<Way>)> = asked
         .par_iter()
-        .map(|agent| {
-            let way = navigation
-                .mesh_of(&agent.kind)
-                .and_then(|mesh| way_of(mesh, &agent.able, agent.feet, agent.goal?));
+        .map_init(
+            || span("find ways"),
+            |_, agent| {
+                let way = navigation
+                    .mesh_of(&agent.kind)
+                    .and_then(|mesh| way_of(mesh, &agent.able, agent.feet, agent.goal?));
 
-            (agent.entity, way)
-        })
+                (agent.entity, way)
+            },
+        )
         .collect();
 
     for (entity, way) in ways {

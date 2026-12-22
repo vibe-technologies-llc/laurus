@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use laurus_color::Tabled;
-use laurus_core::av1::Subsampled;
+use laurus_core::{av1::Subsampled, span};
 use rayon::prelude::*;
 
 use crate::half::half_of;
@@ -130,28 +130,31 @@ impl Converter {
         texels
             .par_chunks_mut(width * BYTES_OF_A_TEXEL)
             .enumerate()
-            .for_each(|(y, row)| {
-                for (x, texel) in row
-                    .as_chunks_mut::<BYTES_OF_A_TEXEL>()
-                    .0
-                    .iter_mut()
-                    .enumerate()
-                {
-                    let [blue, red] = chroma(x, y);
-                    let luma = f32::from(planes.samples[0][y * width + x]);
-
-                    let [r, g, b] = self.working([luma, blue, red]);
-
-                    for (at, half) in [r, g, b]
-                        .into_iter()
-                        .map(half_of)
-                        .chain([OPAQUE])
+            .for_each_init(
+                || span("convert rows of a picture"),
+                |_, (y, row)| {
+                    for (x, texel) in row
+                        .as_chunks_mut::<BYTES_OF_A_TEXEL>()
+                        .0
+                        .iter_mut()
                         .enumerate()
                     {
-                        texel[at * 2..at * 2 + 2].copy_from_slice(&half.to_ne_bytes());
+                        let [blue, red] = chroma(x, y);
+                        let luma = f32::from(planes.samples[0][y * width + x]);
+
+                        let [r, g, b] = self.working([luma, blue, red]);
+
+                        for (at, half) in [r, g, b]
+                            .into_iter()
+                            .map(half_of)
+                            .chain([OPAQUE])
+                            .enumerate()
+                        {
+                            texel[at * 2..at * 2 + 2].copy_from_slice(&half.to_ne_bytes());
+                        }
                     }
-                }
-            });
+                },
+            );
 
         texels
     }

@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_core::{Doing, OfAThread, Span};
+use laurus_core::{Doing, OfAThread, Running, Span};
 use laurus_render::{Measured, Timed};
 use laurus_runtime::FrameTold;
 
@@ -31,6 +31,7 @@ pub struct Laid {
     pub alone: f64,
     pub depth: u16,
     pub doing: Doing,
+    pub is_running: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,7 +101,9 @@ fn seconds_from(began: Instant, at: Instant) -> f64 {
 }
 
 fn weight_of(thread: &OfAThread) -> usize {
-    size_of::<OfAThread>() + thread.spans.capacity() * size_of::<Span>()
+    size_of::<OfAThread>()
+        + thread.spans.capacity() * size_of::<Span>()
+        + thread.running.capacity() * size_of::<Running>()
 }
 
 fn weight_of_the_card(card: &Measured) -> usize {
@@ -120,8 +123,8 @@ fn name_of(thread: &OfAThread) -> String {
     }
 }
 
-fn tells_something(thread: &OfAThread, span: &Span) -> bool {
-    thread.took_them || span.depth > 0 || span.doing == Doing::Working
+const fn tells_something(thread: &OfAThread, depth: u16, doing: Doing) -> bool {
+    thread.took_them || depth > 0 || matches!(doing, Doing::Working)
 }
 
 fn did_something(thread: &OfAThread) -> bool {
@@ -129,7 +132,11 @@ fn did_something(thread: &OfAThread) -> bool {
         || thread
             .spans
             .iter()
-            .any(|span| tells_something(thread, span))
+            .any(|span| tells_something(thread, span.depth, span.doing))
+        || thread
+            .running
+            .iter()
+            .any(|running| tells_something(thread, running.depth, running.doing))
 }
 
 fn takes_from_those_around(spans: &mut [Laid], frame: f64) {
@@ -180,6 +187,9 @@ impl Frame {
             .iter_mut()
             .find(|thread| thread.thread == from.thread)
         {
+            thread
+                .running
+                .retain(|running| (running.began, running.name) != (span.began, span.name));
             thread.spans.push(span);
             return;
         }
@@ -189,6 +199,7 @@ impl Frame {
             named: from.named.clone(),
             took_them: from.took_them,
             spans: vec![span],
+            running: Vec::new(),
             missed: 0,
         });
     }
@@ -210,6 +221,7 @@ impl Frame {
                     alone: took,
                     depth: 0,
                     doing: Doing::Working,
+                    is_running: false,
                 };
 
                 from = laid.to;
@@ -228,24 +240,38 @@ impl Frame {
 
     fn row_of(&self, thread: &OfAThread) -> Row {
         let frame = self.took.as_secs_f64();
-        let mut spans: Vec<Laid> = thread
-            .spans
-            .iter()
-            .map(|span| {
-                let from = seconds_from(self.began, span.began);
-                let laid = Laid {
-                    name: span.name,
-                    from,
-                    to: from + span.took.as_secs_f64(),
-                    alone: 0.0,
-                    depth: span.depth,
-                    doing: span.doing,
-                };
+        let ended = thread.spans.iter().map(|span| {
+            let from = seconds_from(self.began, span.began);
 
-                Laid {
-                    alone: laid.within(frame),
-                    ..laid
-                }
+            Laid {
+                name: span.name,
+                from,
+                to: from + span.took.as_secs_f64(),
+                alone: 0.0,
+                depth: span.depth,
+                doing: span.doing,
+                is_running: false,
+            }
+        });
+        let running = thread.running.iter().map(|running| {
+            let from = seconds_from(self.began, running.began);
+
+            Laid {
+                name: running.name,
+                from,
+                to: frame.max(from),
+                alone: 0.0,
+                depth: running.depth,
+                doing: running.doing,
+                is_running: true,
+            }
+        });
+
+        let mut spans: Vec<Laid> = ended
+            .chain(running)
+            .map(|laid| Laid {
+                alone: laid.within(frame),
+                ..laid
             })
             .collect();
 
@@ -408,10 +434,9 @@ impl Frames {
 
     fn lays_back_what_began_before(&mut self, told: &FrameTold) {
         for thread in &told.threads {
-            let began_before = thread
-                .spans
-                .iter()
-                .filter(|span| span.began < told.began && tells_something(thread, span));
+            let began_before = thread.spans.iter().filter(|span| {
+                span.began < told.began && tells_something(thread, span.depth, span.doing)
+            });
 
             for span in began_before {
                 for frame in self

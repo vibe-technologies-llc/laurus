@@ -12,10 +12,21 @@ pub enum HeldBesides {
     Heights,
     Sounds,
     Parts,
+    Solids,
+    Scripts,
+    Interface,
 }
 
 impl HeldBesides {
-    pub const ALL: [Self; 4] = [Self::Motions, Self::Heights, Self::Sounds, Self::Parts];
+    pub const ALL: [Self; 7] = [
+        Self::Motions,
+        Self::Heights,
+        Self::Sounds,
+        Self::Parts,
+        Self::Solids,
+        Self::Scripts,
+        Self::Interface,
+    ];
 }
 
 fn bytes_of_a_part(world: &World, part: ComponentId) -> usize {

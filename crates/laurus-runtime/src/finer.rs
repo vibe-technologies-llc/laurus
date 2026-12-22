@@ -125,11 +125,14 @@ pub fn tails_of(loader: &mut Loader, library: &Library, model: &Model) -> Result
     let tails = model
         .textures
         .par_iter()
-        .map(|name| {
-            library
-                .texture_since(name, Tail::SINCE)
-                .map(|levels| Tail::of(library, Shelf::Textures, *name, levels))
-        })
+        .map_init(
+            || span("read tails of pictures"),
+            |_, name| {
+                library
+                    .texture_since(name, Tail::SINCE)
+                    .map(|levels| Tail::of(library, Shelf::Textures, *name, levels))
+            },
+        )
         .collect::<laurus_asset::Result<Vec<_>>>()
         .map_err(|source| Error::Asset { source })?;
 

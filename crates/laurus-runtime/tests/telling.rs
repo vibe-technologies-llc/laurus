@@ -27,6 +27,23 @@ const A_HUM: &str = "
 place = {}
 sound = { file = \"sounds/hum.wav\" }
 ";
+const A_CRATE: &str = "
+[entities.crate]
+place.at = [0.0, 4.0, 0.0]
+solid.shape = \"box\"
+body = {}
+script.file = \"counts.rhai\"
+
+[entities.panel]
+panel = {}
+
+[entities.title]
+parent = \"panel\"
+panel = {}
+words.says = \"Counting\"
+";
+const COUNTS: &str = "let seen = [];\n\nfn each_frame(seconds) {\n    seen.push(seconds);\n}\n";
+const FRAMES_PLAYED: usize = 30;
 
 #[derive(Default)]
 struct Watching {
@@ -229,6 +246,53 @@ fn a_stage_tells_what_its_sounds_and_parts_hold_and_no_more_than_the_system_does
     let together: u64 = with.iter().map(|(_, bytes)| bytes).sum();
 
     assert!(resident().is_some_and(|resident| together < resident));
+}
+
+#[test]
+fn a_stage_tells_what_its_solid_shapes_scripts_and_interface_hold_once_it_played() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("scene.toml");
+    let written = fs::read_to_string(&scene).expect("a scene");
+
+    fs::write(scratch.path("counts.rhai"), COUNTS).expect("a script");
+
+    let gpu = gpu();
+    let held = |written: &str| {
+        fs::write(&scene, written).expect("a scene");
+
+        let mut stage =
+            Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a stage");
+
+        for _ in 0..FRAMES_PLAYED {
+            stage.advance(Duration::from_secs(1) / 60);
+        }
+
+        stage.holds()
+    };
+
+    let without = held(&written);
+    let with = held(&format!("{written}{A_CRATE}"));
+
+    for what in [
+        HeldBesides::Solids,
+        HeldBesides::Scripts,
+        HeldBesides::Interface,
+    ] {
+        let of = |held: &[(HeldBesides, u64)]| {
+            held.iter()
+                .find_map(|(of, bytes)| (*of == what).then_some(*bytes))
+                .expect("every kind is told")
+        };
+
+        assert!(
+            of(&with) > of(&without),
+            "{what:?} in {with:?}, {without:?}"
+        );
+    }
 }
 
 fn time_this_thread_has_worked() -> Duration {

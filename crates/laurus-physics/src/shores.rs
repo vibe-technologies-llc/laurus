@@ -195,7 +195,11 @@ impl Kept {
             job: Arc::clone(&job),
         });
 
-        rayon::spawn(move || job.is_taken_up());
+        rayon::spawn(move || {
+            let _sounds = span("sound a shore");
+
+            job.is_taken_up();
+        });
     }
 
     fn takes(&mut self, signed: u64, job: &Job) {

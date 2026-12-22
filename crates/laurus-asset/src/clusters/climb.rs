@@ -2,7 +2,8 @@ use std::{cmp::Reverse, iter::repeat_n, mem};
 
 use glam::{DVec3, Vec3};
 use laurus_core::{
-    Cluster, Grid, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER, Sphere,
+    Cluster, Grid, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER,
+    Sphere, span,
 };
 use meshoptimizer_rs::{
     Attributes, Limits, MeshletSettings, Positions, SimplifyOptions, SimplifySettings, VertexFlags,
@@ -515,7 +516,10 @@ impl Climb<'_> {
 
             let lighter: Vec<Option<Lighter>> = groups
                 .par_iter()
-                .map(|group| self.lighter(group, &stays))
+                .map_init(
+                    || span("lighten clusters"),
+                    |_, group| self.lighter(group, &stays),
+                )
                 .collect();
 
             let before = self.triangles_in(&waiting);

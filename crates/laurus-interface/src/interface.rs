@@ -952,6 +952,16 @@ fn in_order(blocks: &[Block], shown: &[Shown], tops: &[Top]) -> Vec<Ordered> {
 }
 
 impl Interface {
+    pub fn bytes(&self) -> usize {
+        let drawn = size_of_val(&self.drawn.corners[..]) + size_of_val(&self.drawn.indices[..]);
+        let pen = self
+            .pen
+            .as_ref()
+            .map_or(0, |pen| pen.faces.bytes() + pen.sheet.bytes());
+
+        drawn + pen
+    }
+
     pub fn sheet(&self) -> Option<&Sheet> {
         self.pen.as_ref().map(|pen| &pen.sheet)
     }

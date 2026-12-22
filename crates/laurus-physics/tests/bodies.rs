@@ -1,8 +1,9 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
+use laurus_core::{records_spans, takes_spans};
 use laurus_physics::{
     Body, Cast, Form, Forms, Hearing, Moving, Past, Physics, Piece, Solid, Sounds, Touches, Walker,
-    would_meet,
+    bytes_of_solids, would_meet,
 };
 use laurus_scene::{Model, Place, Terrain};
 
@@ -285,6 +286,78 @@ fn a_model_is_solid_as_the_mesh_it_is_and_a_loose_one_as_its_hull() {
 
     assert!((low - 1.5).abs() < A_HAIR, "{low}");
     assert!((high - 7.5).abs() < A_HAIR, "{high}");
+}
+
+#[test]
+fn a_shape_is_weighed_by_its_triangles_and_once_however_many_stand_in_it() {
+    const HILLS_ACROSS: u32 = 40;
+
+    let hills = Piece {
+        points: (0..HILLS_ACROSS * HILLS_ACROSS)
+            .map(|at| {
+                let [x, z] = [at % HILLS_ACROSS, at / HILLS_ACROSS];
+
+                [x as f32, ((x * 7 + z * 3) % 5) as f32, z as f32]
+            })
+            .collect(),
+        triangles: (0..HILLS_ACROSS * (HILLS_ACROSS - 1))
+            .filter(|at| at % HILLS_ACROSS + 1 < HILLS_ACROSS)
+            .flat_map(|at| {
+                [
+                    [at, at + HILLS_ACROSS, at + 1],
+                    [at + 1, at + HILLS_ACROSS, at + HILLS_ACROSS + 1],
+                ]
+            })
+            .collect(),
+        placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
+    };
+    let least = size_of_val(&hills.points[..]) * 2 + size_of_val(&hills.triangles[..]);
+    let mut yard = Yard::empty();
+
+    let nothing = bytes_of_solids(&yard.world);
+
+    yard.world.resource_mut::<Forms>().keep(
+        "hills".to_owned(),
+        Cast::Mesh,
+        Form::cast(Cast::Mesh, &[hills]),
+    );
+
+    let kept = bytes_of_solids(&yard.world) - nothing;
+
+    for along in 0..10 {
+        yard.put((
+            at([f64::from(along) * 100.0, 0.0, 0.0]),
+            shaped("hills", "mesh"),
+        ));
+    }
+
+    yard.steps(1);
+
+    let standing = bytes_of_solids(&yard.world) - nothing;
+
+    assert!((least..least * 8).contains(&kept), "{kept} of {least}");
+    assert!(standing > kept);
+    assert!(standing < kept * 2, "{standing} of {kept}");
+}
+
+#[test]
+fn a_loop_spread_over_threads_is_told_on_each_of_them() {
+    let pieces: Vec<Piece> = (0..400).map(|_| a_cube()).collect();
+
+    records_spans(true);
+    drop(Form::cast(Cast::Hull, &pieces));
+
+    let told = takes_spans();
+    let of_the_loop = told
+        .iter()
+        .flat_map(|of| &of.spans)
+        .filter(|span| span.name == "cast solid shapes")
+        .count();
+
+    records_spans(false);
+
+    assert!(!told.is_empty());
+    assert!((1..pieces.len()).contains(&of_the_loop), "{of_the_loop}");
 }
 
 #[test]

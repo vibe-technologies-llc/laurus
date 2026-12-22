@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use bevy_ecs::entity::Entity;
 use laurus_scene::Place;
-use laurus_script::{Error, Faults, Hook};
+use laurus_script::{Error, Faults, Hook, bytes_scripts_keep};
 
 use crate::stood::Stood;
 
@@ -111,4 +111,22 @@ fn a_handle_to_what_is_gone_says_so() {
         "{:?}",
         stood.faults()
     );
+}
+
+#[test]
+fn what_scripts_keep_is_weighed_as_it_grows() {
+    let (mut stood, _) = Stood::with(
+        "let kept = []; fn each_frame(seconds) { let text = \"\"; text.pad(1000, \"b\"); kept.push(text); }",
+    );
+
+    stood.frames(1);
+
+    let after_one = bytes_scripts_keep(&stood.world);
+
+    stood.frames(2);
+
+    let grew = bytes_scripts_keep(&stood.world) - after_one;
+
+    assert!(after_one >= 1000, "{after_one}");
+    assert!((2000..2200).contains(&grew), "{grew}");
 }

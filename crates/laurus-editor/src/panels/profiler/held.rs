@@ -74,6 +74,19 @@ const fn on_the_processor(held: HeldBesides) -> (&'static str, &'static str) {
             "Sounds held whole, and what is read ahead of others",
         ),
         HeldBesides::Parts => ("Parts", "Parts of the entities of the world"),
+        HeldBesides::Solids => (
+            "Solid shapes",
+            "Shapes bodies meet, cast from models or simple, and the bodies themselves",
+        ),
+        HeldBesides::Scripts => (
+            "Scripts",
+            "Variables that scripts keep. What is made of their text to run it is not told, and is \
+             in everything else",
+        ),
+        HeldBesides::Interface => (
+            "Interface",
+            "Fonts, words laid out and letters drawn for the panels of the game",
+        ),
     }
 }
 

@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use laurus_core::Coding;
+use laurus_core::{Coding, span};
 use laurus_platform::Size;
 use laurus_vk::{Device, Heap, Landed, MemoryUse, Pixels, Room, Texture};
 use parking_lot::Mutex;
@@ -202,12 +202,15 @@ impl Raise {
     fn read(&self) -> Vec<Option<Vec<Vec<u8>>>> {
         self.each
             .par_iter()
-            .map(|Raising { to, source, .. }| {
-                source
-                    .from
-                    .levels_since(*to)
-                    .filter(|levels| levels.len() as u32 == source.levels - to)
-            })
+            .map_init(
+                || span("read levels"),
+                |_, Raising { to, source, .. }| {
+                    source
+                        .from
+                        .levels_since(*to)
+                        .filter(|levels| levels.len() as u32 == source.levels - to)
+                },
+            )
             .collect()
     }
 

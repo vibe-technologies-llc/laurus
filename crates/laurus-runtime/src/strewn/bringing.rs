@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use glam::Vec3;
 use laurus_asset::{Area, Covering, Ground, Grown, Heights, Library, Mesh, Model, PatchId, Sowing};
+use laurus_core::span;
 use laurus_render::{BedId, Loader, MOST_DETAILS, MaterialId, MeshId, Parcel, Shape, Sprig};
 use laurus_scene::{self as scene, Strewn};
 use rayon::prelude::*;
@@ -104,7 +105,10 @@ impl Resowing {
             .filter(|patch| {
                 touched.is_some_and(|touched| ground.grows_in(&sowing, *patch, touched))
             })
-            .map(|patch| sown(&ground, &sowing, patch, loader.another()))
+            .map_init(
+                || span("sow patches"),
+                |_, patch| sown(&ground, &sowing, patch, loader.another()),
+            )
             .collect::<laurus_render::Result<_>>()?;
 
         Ok(Resown {
@@ -185,7 +189,10 @@ fn lighter_and_lighter(whole: Vec<Mesh>) -> Vec<Vec<Mesh>> {
         .map(|share| {
             whole
                 .par_iter()
-                .map(|mesh| mesh.lighter(*share).unwrap_or_else(|| mesh.clone()))
+                .map_init(
+                    || span("lighten plants"),
+                    |_, mesh| mesh.lighter(*share).unwrap_or_else(|| mesh.clone()),
+                )
                 .collect()
         })
         .collect();
@@ -316,7 +323,10 @@ impl Bringer {
                 patches,
             } => patches
                 .into_par_iter()
-                .map(|(patch, loader)| sown(&ground, &sowing, patch, loader))
+                .map_init(
+                    || span("sow patches"),
+                    |_, (patch, loader)| sown(&ground, &sowing, patch, loader),
+                )
                 .collect::<laurus_render::Result<_>>()
                 .map(|patches| Brought::Patches { number, patches })
                 .map_err(|source| Error::Render { source }),

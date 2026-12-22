@@ -17,6 +17,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{Affine3A, DAffine3, DVec3, Vec3};
+use laurus_core::span;
 use laurus_physics::{
     Around, Blowing, Capsule, Cloth, Hanging as How, Hung, Nearby, Past, Physics, Weave,
     go_on_together,
@@ -576,22 +577,25 @@ fn takes_a_step(hanging: &mut [Box<Hanging>], now: &[Now], number: f64) {
         .into_values()
         .collect::<Vec<_>>()
         .into_par_iter()
-        .for_each(|cloths| {
-            let mut dressed: Vec<(&mut Hung, Dressed)> = cloths
-                .into_iter()
-                .map(|(hanging, now, step)| {
-                    let dressed = hanging.dresses_for(step, now);
+        .for_each_init(
+            || span("solve cloths"),
+            |_, cloths| {
+                let mut dressed: Vec<(&mut Hung, Dressed)> = cloths
+                    .into_iter()
+                    .map(|(hanging, now, step)| {
+                        let dressed = hanging.dresses_for(step, now);
 
-                    (&mut hanging.hung, dressed)
-                })
-                .collect();
-            let mut cloths: Vec<(&mut Hung, Around<'_>)> = dressed
-                .iter_mut()
-                .map(|(hung, dressed)| (&mut **hung, dressed.around()))
-                .collect();
+                        (&mut hanging.hung, dressed)
+                    })
+                    .collect();
+                let mut cloths: Vec<(&mut Hung, Around<'_>)> = dressed
+                    .iter_mut()
+                    .map(|(hung, dressed)| (&mut **hung, dressed.around()))
+                    .collect();
 
-            go_on_together(&mut cloths);
-        });
+                go_on_together(&mut cloths);
+            },
+        );
 }
 
 pub fn cloths_hang(world: &mut World) {

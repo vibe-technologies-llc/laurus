@@ -281,7 +281,10 @@ pub fn textures_of(
     for names in model.textures.chunks(READ_AT_ONCE) {
         let read = names
             .par_iter()
-            .map(|name| library.texture(name))
+            .map_init(
+                || span("read pictures of a model"),
+                |_, name| library.texture(name),
+            )
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(|source| Error::Asset { source })?;
 
@@ -595,14 +598,17 @@ pub fn reach_of(model: &Model, pages: &EachMeshsPages) -> Option<[Vec3; 2]> {
 
     let reaches: Vec<Option<[Vec3; 2]>> = (0..model.meshes.len())
         .into_par_iter()
-        .map(|mesh| {
-            own_reach(pages, mesh).or_else(|| {
-                shape_at_rest(model, mesh)
-                    .into_iter()
-                    .map(|place| [place; 2])
-                    .reduce(around)
-            })
-        })
+        .map_init(
+            || span("measure meshes"),
+            |_, mesh| {
+                own_reach(pages, mesh).or_else(|| {
+                    shape_at_rest(model, mesh)
+                        .into_iter()
+                        .map(|place| [place; 2])
+                        .reduce(around)
+                })
+            },
+        )
         .collect();
 
     model
@@ -838,24 +844,28 @@ fn pieces_of(model: &Model) -> Vec<Piece> {
         .meshes
         .par_iter()
         .enumerate()
-        .map(|(index, mesh)| {
-            let one_walks_through_it = model.materials[mesh.material as usize].transmission > 0.0;
+        .map_init(
+            || span("make solid pieces"),
+            |_, (index, mesh)| {
+                let one_walks_through_it =
+                    model.materials[mesh.material as usize].transmission > 0.0;
 
-            if one_walks_through_it {
-                return Piece::default();
-            }
+                if one_walks_through_it {
+                    return Piece::default();
+                }
 
-            let (triangles, _) = mesh.indices.as_chunks();
+                let (triangles, _) = mesh.indices.as_chunks();
 
-            Piece {
-                points: shape_at_rest(model, index)
-                    .iter()
-                    .map(Vec3::to_array)
-                    .collect(),
-                triangles: triangles.to_vec(),
-                placed: Vec::new(),
-            }
-        })
+                Piece {
+                    points: shape_at_rest(model, index)
+                        .iter()
+                        .map(Vec3::to_array)
+                        .collect(),
+                    triangles: triangles.to_vec(),
+                    placed: Vec::new(),
+                }
+            },
+        )
         .collect();
 
     for placing in &model.placings {

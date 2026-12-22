@@ -8,7 +8,10 @@ use std::{
     thread::Builder,
 };
 
-use laurus_core::av1::{Held, Picture};
+use laurus_core::{
+    av1::{Held, Picture},
+    span, waiting,
+};
 
 use crate::{
     decoding::{Decoded, Decoding, MOST_PIXELS},
@@ -96,6 +99,8 @@ impl<Taken> Kept<Taken> {
 }
 
 fn keyed_from(film: &Film, from: f64) -> Result<(Reading, Option<Packet>)> {
+    let _finds = span("find a key picture");
+
     if from <= 0.0 {
         let mut reading = opened(film.path(), film.opens())?;
 
@@ -138,6 +143,12 @@ impl<S: Screen> Roller<S> {
         is_before || was_given
     }
 
+    fn developed(&mut self, shot: Shot<'_, S::Taken>) -> std::result::Result<S::Texels, S::Error> {
+        let _develops = span("develop a picture");
+
+        self.screen.develops(shot)
+    }
+
     fn gives(&mut self, (seconds, lasts): (f64, f64), size: [u32; 2], texels: S::Texels) -> Goes {
         let still = Still {
             seconds,
@@ -147,6 +158,8 @@ impl<S: Screen> Roller<S> {
         };
 
         self.given = Some(seconds);
+
+        let _waits = waiting("wait until a picture is wanted");
 
         match self.into.send(Coming::Still(still)) {
             Ok(()) => Goes::On,
@@ -164,8 +177,7 @@ impl<S: Screen> Roller<S> {
             }
 
             let texels = self
-                .screen
-                .develops(Shot::Decoded(&one.planes))
+                .developed(Shot::Decoded(&one.planes))
                 .map_err(|source| Stopped::Screen { source })?;
 
             if self.gives((one.seconds, one.lasts), one.planes.size, texels) == Goes::Unheard {
@@ -187,8 +199,7 @@ impl<S: Screen> Roller<S> {
         }
 
         let texels = self
-            .screen
-            .develops(Shot::Taken(taken))
+            .developed(Shot::Taken(taken))
             .map_err(|source| Handover::Refused { source })?;
 
         Ok(self.gives((packet.seconds, packet.lasts), size, texels))
@@ -211,10 +222,13 @@ impl<S: Screen> Roller<S> {
                 }
 
                 Step::Decodes(coded) => {
-                    let taken = self
-                        .screen
-                        .decodes(&coded.within(&packet.data))
-                        .map_err(|source| Handover::Refused { source })?;
+                    let taken = {
+                        let _hands = span("hand a picture to the card");
+
+                        self.screen
+                            .decodes(&coded.within(&packet.data))
+                            .map_err(|source| Handover::Refused { source })?
+                    };
 
                     if coded.picture.can_be_shown_later {
                         kept.0.push((Arc::clone(&coded.picture), taken.clone()));
@@ -269,7 +283,11 @@ impl<S: Screen> Roller<S> {
         let mut decoded = Vec::new();
 
         while let Some(packet) = next {
-            decoding.give(packet, &mut decoded)?;
+            {
+                let _decodes = span("decode a picture");
+
+                decoding.give(packet, &mut decoded)?;
+            }
 
             if self.gives_the_decoded(&mut decoded)? == Goes::Unheard {
                 return Ok(());

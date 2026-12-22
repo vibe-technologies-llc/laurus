@@ -101,6 +101,10 @@ impl Sheet {
         self.across
     }
 
+    pub fn bytes(&self) -> usize {
+        size_of_val(&self.pixels[..])
+    }
+
     pub fn pixels(&self) -> &[[u8; 4]] {
         &self.pixels
     }

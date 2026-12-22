@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use bevy_ecs::resource::Resource;
 use glam::{Mat3, Vec3};
 use laurus_asset::{Chip, Cutting, Library, Model, Placing};
+use laurus_core::span;
 use laurus_physics::{Cast, Cuts, Form, Piece};
 use laurus_scene::Dress;
 use rayon::prelude::*;
@@ -86,7 +87,10 @@ fn hulls_of(cut: &Model) -> Vec<Form> {
 
     of_each
         .into_par_iter()
-        .map(|placings| hull_of(cut, placings))
+        .map_init(
+            || span("wrap pieces in hulls"),
+            |_, placings| hull_of(cut, placings),
+        )
         .collect()
 }
 

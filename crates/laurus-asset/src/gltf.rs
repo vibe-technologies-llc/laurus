@@ -18,7 +18,7 @@ use std::{
 };
 
 use glam::{Affine3A, Mat4, Quat, Vec3};
-use laurus_core::{Coding, Edge, Edges, Filter, Sampling};
+use laurus_core::{Coding, Edge, Edges, Filter, Sampling, span};
 use rayon::prelude::*;
 
 use self::{
@@ -261,17 +261,20 @@ impl Pictures {
         let cooked = wanted
             .par_iter()
             .with_max_len(1)
-            .map(|(image, role)| {
-                let bytes = bytes_of_image(data, folder, *image)?;
-                let Cooked { name, it, .. } = library.texture_from(&bytes, *role)?;
+            .map_init(
+                || span("cook a picture"),
+                |_, (image, role)| {
+                    let bytes = bytes_of_image(data, folder, *image)?;
+                    let Cooked { name, it, .. } = library.texture_from(&bytes, *role)?;
 
-                let least_alpha = match role {
-                    Role::Colour | Role::CutColour { .. } => it.least_alpha(),
-                    Role::Normal | Role::RoughnessAndMetalness => u8::MAX,
-                };
+                    let least_alpha = match role {
+                        Role::Colour | Role::CutColour { .. } => it.least_alpha(),
+                        Role::Normal | Role::RoughnessAndMetalness => u8::MAX,
+                    };
 
-                Ok((name, it.coding, least_alpha))
-            })
+                    Ok((name, it.coding, least_alpha))
+                },
+            )
             .collect::<Result<Vec<_>>>()?;
 
         let mut names = Vec::new();
@@ -867,21 +870,24 @@ fn made(
 
     let tidied = asked
         .par_iter()
-        .map(|asked| {
-            let Asked {
-                mesh,
-                primitive,
-                material,
-                ..
-            } = asked;
+        .map_init(
+            || span("tidy meshes"),
+            |_, asked| {
+                let Asked {
+                    mesh,
+                    primitive,
+                    material,
+                    ..
+                } = asked;
 
-            let rough = Rough {
-                spots: document.spots_of(*mesh),
-                ..shape::rough_of(data, *mesh, primitive, &dressed.dressing(*material))?
-            };
+                let rough = Rough {
+                    spots: document.spots_of(*mesh),
+                    ..shape::rough_of(data, *mesh, primitive, &dressed.dressing(*material))?
+                };
 
-            Ok(rough.tidied(&materials[*material as usize], *material))
-        })
+                Ok(rough.tidied(&materials[*material as usize], *material))
+            },
+        )
         .collect::<Result<Vec<_>>>()?;
 
     let report = Tidied {
