@@ -5,17 +5,17 @@ and holds what comes next.
 
 ## Rendering
 
-- [L] **Rasterized lighting, further.** A project chooses it, and the sun with its cascaded shadows, lamps gathered by
-  the cell of a pixel with shadows of their own, and the sky's light in nine terms are built (`render.md`). Left: what a
-  device without hardware ray tracing runs, which means opening one and building no structures there; light that
-  bounces, by probes or the screen, and something that keeps the sky out of a room; reflections beyond the sky's; light
-  from what glows; what is seen through glass and water, and the tint glass gives the light of a lamp; penumbrae of
-  lamps, which are points to their maps; and shafts in fog and murk of its own colour. To decide: how much of hans's
-  rules for probes is taken over.
-- [S] **Terrain in deep shade, lit by raster**: darker patches with hard edges on the ground, seen in the `river` view of
-  `scenes/cove.toml`, with no water in it either.
-- [S] **A walk lit by raster, captured**: `laurus capture --lighting rasterized --walking 1.5` fails with "a graph upscales
-  pictures of other formats or sizes than an upscaler takes" where FSR reconstructs; `--upscaler laurus` avoids it.
+- [M] **Daylight kept out of closed rooms, lit by raster** (`render.md`): by day, probes outside a house of walls 0.2 m thick light its inside,
+  grey all over where the tracer has it black. A stored distance cannot tell inside from outside; a ray can. It is to be held by a closed
+  house of real walls at noon against the tracer. What was tried halved it and did not close it.
+- [M] **Penumbrae of lamps, lit by raster**: a lamp is a point to its shadow map.
+- [M] **Sharp light from what glows, lit by raster**: it is smeared within about a metre and casts no shadow of its own.
+- [S] **Light tinted by the glass it passes, lit by raster**: shadow maps leave glass clear, so the ground behind it takes no colour.
+- [S] **Particles lit by the probes**: lit by raster they still take the unshaded sky, even indoors.
+- [S] **Cheaper shafts of light, lit by raster**: `shafted` takes 2.5 ms with 92 lamps in fog.
+- [S] **Light going round in dense murk, lit by raster**: about a tenth too dark.
+- [L] **Probes filled without ray tracing** (`render.md` has the design): what a device without hardware ray tracing runs, which means
+  opening one and building no structures there.
 - [S] **A still capture without grain** (`scene.md`): it is the mean of 256 frames as traced, which is not enough where little
   light comes from small things, as a fire at dusk: it was grainy there and nearly clean at 2048. It is to go on until what is left
   of the noise is under a bound, or to say how much is left.
@@ -99,7 +99,6 @@ and holds what comes next.
 - [M] **Rivers, further** (`water.md`). Left: rivers that part and meet; rings in them and foam against banks and rocks; bends sharper than
   half the width, whose inner side folds; and water over water, where a wave that runs up over a mouth shows a patch a little darker
   with a straight edge.
-- [M] **What is beneath water, lit by raster** (`water.md`): only the mirror of the sky and the water's own colour are shown.
 - [S] **Wakes that are felt** (`water.md`): nothing rides the wake of another, since rings lie about the eye of who sees them.
 - [S] **Where a river meets the sea** (`water.md`): seen from above, the end of the river's sheet is a hard straight edge and the
   reach the two share is plainly darker (the `above` view of `scenes/cove.toml`), and a hollow of dry sand below the sea's level holds a
