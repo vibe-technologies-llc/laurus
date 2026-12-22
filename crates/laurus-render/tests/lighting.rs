@@ -41,6 +41,7 @@ pub(crate) const NIGHT: Sky = Sky {
 pub(crate) const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
 pub(crate) const CORNERS: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
 const NITS_AT_ONE: f32 = 1.2;
+const FAR_BRIGHTER: f32 = 1.25;
 
 pub(crate) struct Square {
     pub(crate) centre: Vec3,
@@ -816,12 +817,7 @@ fn a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end() {
     lit.heard_nothing();
 }
 
-#[test]
-fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at() {
-    if gpu_is_skipped() {
-        return;
-    }
-
+fn cloth_beside_a_lit_wall(finish: Finish) -> (Lit, Lamp) {
     let weave = (0..64)
         .flat_map(|texel| {
             let [along, across] =
@@ -830,7 +826,7 @@ fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at
             [along, across, 230, 255]
         })
         .collect::<Vec<_>>();
-    let mut lit = Lit::with(|loader| {
+    let lit = Lit::with(|loader| {
         let texture = loader
             .texture(&Texels {
                 coding: Coding::FourBytes,
@@ -844,6 +840,7 @@ fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at
         let mut woven = matt(0.5, 0.0);
 
         woven.relief.texture = Some(texture);
+        woven.finish = finish;
 
         let cloth = Square {
             centre: Vec3::ZERO,
@@ -873,6 +870,17 @@ fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at
             outer: 0.3,
         }),
     };
+
+    (lit, lamp)
+}
+
+#[test]
+fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let (mut lit, lamp) = cloth_beside_a_lit_wall(matt(0.5, 0.0).finish);
     let view = down_at_the_floor(NO_STOPS);
 
     for frames in [1, 200] {
@@ -890,52 +898,108 @@ fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at
     lit.heard_nothing();
 }
 
+fn brightest_about(light: &[[f32; 4]], size: Size, pixel: usize) -> f32 {
+    let (width, height) = (size.width as usize, size.height as usize);
+    let (x, y) = (pixel % width, pixel / width);
+
+    (y.saturating_sub(2)..(y + 3).min(height))
+        .flat_map(|row| {
+            (x.saturating_sub(2)..(x + 3).min(width)).map(move |at| light[row * width + at][1])
+        })
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn woven_cloth_played_live_has_no_pixel_far_brighter_than_any_the_truth_has_about_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let view = down_at_the_floor(NO_STOPS);
+    let deep_enough = Effort {
+        bounces: Effort::LIVE.bounces,
+        ..Effort::REFERENCE
+    };
+
+    for (specular, gloss) in [(0.0, 0.0), (0.6, 0.5)] {
+        let (mut lit, lamp) = cloth_beside_a_lit_wall(Finish::SpecularAndGloss {
+            specular: Vec3::splat(specular),
+            gloss,
+            texture: None,
+        });
+
+        let truth = lit.filmed(&[lamp], NIGHT, deep_enough, repeat_n(view, 512));
+
+        for frames in [4, 16] {
+            let found = lit.filmed(&[lamp], NIGHT, Effort::LIVE, repeat_n(view, frames));
+            let specks = found
+                .iter()
+                .enumerate()
+                .filter(|(pixel, light)| {
+                    light[1] > FAR_BRIGHTER * brightest_about(&truth, PICTURE, *pixel)
+                })
+                .count();
+
+            assert_eq!(specks, 0, "{gloss} after {frames} frames");
+        }
+
+        lit.heard_nothing();
+    }
+}
+
 #[test]
 fn what_is_remembered_outlives_a_change_of_how_much_is_traced() {
     if gpu_is_skipped() {
         return;
     }
 
-    let reflects = 0.5;
-    let mut room = Lit::of(
-        &Chamber {
-            half: 2.0,
-            material: matt(reflects, 3.0),
-        }
-        .squares(),
-    );
-    let in_the_room = held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS);
+    let mut lit = Lit::of(&[
+        floor(0.5),
+        Square {
+            centre: Vec3::Y * 2.0,
+            right: Vec3::X * 0.3,
+            up: Vec3::Z * 0.3,
+            material: matt(0.5, 10.0),
+        },
+    ]);
+    let view = down_at_the_floor(NO_STOPS);
     let hurried = Effort {
         turns: Turns::OneInFour,
         traced: Traced::percent_of_each_side(50),
         ..Effort::LIVE
     };
-    let spread = |light: &[[f32; 4]]| {
-        let mean = mean_nits(light).y / NITS_AT_ONE;
-        let square = light
-            .iter()
-            .map(|pixel| (pixel[1] - mean).powi(2))
-            .sum::<f32>();
-
-        (square / light.len() as f32).sqrt() / mean
+    let deep_enough = Effort {
+        bounces: Effort::LIVE.bounces,
+        ..Effort::REFERENCE
     };
 
-    let after_a_change = room.filmed_by(
+    let truth = lit.filmed(&[], NIGHT, deep_enough, repeat_n(view, 512));
+    let off_the_truth = |light: &[[f32; 4]]| {
+        let square = light
+            .iter()
+            .zip(&truth)
+            .map(|(pixel, true_one)| (pixel[1] / true_one[1] - 1.0).powi(2))
+            .sum::<f32>();
+
+        (square / light.len() as f32).sqrt()
+    };
+
+    let after_a_change = lit.filmed_by(
         &[],
         NIGHT,
-        walked(in_the_room, DVec3::X * 0.001, 33)
+        repeat_n(view, 33)
             .zip((0..33).map(|frame| if frame < 32 { Effort::LIVE } else { hurried })),
     );
-    let at_first = room.filmed(&[], NIGHT, hurried, [in_the_room]);
+    let at_first = lit.filmed(&[], NIGHT, hurried, [view]);
+
+    let [after_a_change, at_first] = [&after_a_change, &at_first].map(|light| off_the_truth(light));
 
     assert!(
-        spread(&after_a_change) * 2.0 < spread(&at_first),
-        "{} against {}",
-        spread(&after_a_change),
-        spread(&at_first)
+        after_a_change * 1.25 < at_first,
+        "{after_a_change} against {at_first}"
     );
 
-    room.heard_nothing();
+    lit.heard_nothing();
 }
 
 #[test]

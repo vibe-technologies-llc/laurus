@@ -2,13 +2,17 @@ import shared.buffered;
 import shared.scattering;
 import shared.viewed;
 
-static const float PRESSED = 0.3;
-static const float LEAST_NEW_LIGHT = 0.08;
+static const float PRESSED = 0.5;
+static const float LEAST_NEW_LIGHT = 0.034;
+static const float LEAST_NEW_LIGHT_ON_THE_MOVE = 0.08;
+static const float MOST_FRAMES = 32.0;
 static const float MOST_NEW_LIGHT = 0.2;
 static const float LEAST_NEW_LIGHT_FROM_AFAR = 0.02;
 static const float FAST_IN_PIXELS = 20.0;
 static const float SPREADS_KEPT = 1.25;
 static const float SHARPNESS_OF_A_PIXEL = 7.0;
+static const float SHARPNESS_OF_A_PIXEL_ON_THE_MOVE = 2.6;
+static const float ON_THE_MOVE_IN_PIXELS = 1.0;
 static const float JUST_IN_FRONT = 0.02;
 
 struct Resolving
@@ -82,6 +86,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 grown = float2(frame.shown) / float2(frame.size);
     float2 at = (float2(pixel) + 0.5) / grown;
     int2 traced = clamp(int2(floor(at + frame.jitter)), int2(0), int2(frame.size) - 1);
+    float moves = saturate(length(motion[traced].xy) / ON_THE_MOVE_IN_PIXELS);
+    float sharpness = lerp(SHARPNESS_OF_A_PIXEL, SHARPNESS_OF_A_PIXEL_ON_THE_MOVE, moves);
     float3 sum = 0.0;
     float together = 0.0;
     float closest = 0.0;
@@ -97,12 +103,12 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             int2 from = clamp(traced + int2(x, y), int2(0), int2(frame.size) - 1);
             float3 found = pressed(light[from].rgb, shown * PRESSED);
             float2 off = float2(traced + int2(x, y)) + 0.5 - frame.jitter - at;
-            float share = exp(-SHARPNESS_OF_A_PIXEL * dot(off, off));
+            float share = exp(-sharpness * dot(off, off));
             float far = away[from];
 
             sum += found * share;
             together += share;
-            closest = max(closest, exp(-SHARPNESS_OF_A_PIXEL * dot(off * grown, off * grown)));
+            closest = max(closest, exp(-sharpness * dot(off * grown, off * grown)));
             mean += found;
             square += found * found;
 
@@ -139,10 +145,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         past = mean + (past - mean) / most;
     }
 
-    float share = lerp(LEAST_NEW_LIGHT, MOST_NEW_LIGHT, saturate(length(moved) / FAST_IN_PIXELS));
+    float frames = min(had[min(uint2(was), frame.shown - 1)].a + 1.0, MOST_FRAMES);
+    float least = lerp(LEAST_NEW_LIGHT, LEAST_NEW_LIGHT_ON_THE_MOVE, moves);
+    float share = lerp(least, MOST_NEW_LIGHT, saturate(length(moved) / FAST_IN_PIXELS));
 
+    share = max(share, 1.0 / frames);
     share *= frame.shown.y > frame.size.y ? closest : 1.0;
     share = max(share, LEAST_NEW_LIGHT_FROM_AFAR);
 
-    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown * PRESSED), 1.0));
+    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown * PRESSED), frames));
 }

@@ -1,13 +1,10 @@
 import shared.buffered;
 import shared.scattering;
-import shared.scattering;
 import shared.shape;
 import shared.viewed;
 
 static const float KERNEL[3] = { 0.375, 0.25, 0.0625 };
-static const float SPREAD_OF_A_PAIR = 0.3;
-static const float SPREAD_OF_A_REFLECTION = 1.5;
-static const float SPREAD_OF_A_SPARK = 2.0;
+static const float SPREAD_OF_LIGHT = 2.0;
 static const float HEED_OF_A_NEIGHBOUR_WHILE_STILL = 0.1;
 static const float A_MOVE_IN_PIXELS = 0.5;
 static const float SHARPEST = 128.0;
@@ -35,11 +32,22 @@ float squareOf(float value)
     return value * value;
 }
 
-float2 varianceAround(int2 pixel)
+struct Around
+{
+    float2 variance;
+    float2 brightest;
+    float2 nextBrightest;
+};
+
+Around aroundOf(int2 pixel)
 {
     static const float NEAR[2] = { 0.5, 0.25 };
 
-    float2 sum = 0.0;
+    Around around;
+
+    around.variance = 0.0;
+    around.brightest = 0.0;
+    around.nextBrightest = 0.0;
 
     for (int y = -1; y <= 1; y++)
     {
@@ -47,13 +55,23 @@ float2 varianceAround(int2 pixel)
         {
             int2 at = clamp(pixel + int2(x, y), int2(0), int2(frame.size) - 1);
 
-            float2 deviation = float2(scatteredLight[at].a, mirroredLight[at].a);
+            float4 scattered = scatteredLight[at];
+            float4 mirrored = mirroredLight[at];
+            float2 deviation = float2(scattered.a, mirrored.a);
 
-            sum += deviation * deviation * (NEAR[abs(x)] * NEAR[abs(y)]);
+            around.variance += deviation * deviation * (NEAR[abs(x)] * NEAR[abs(y)]);
+
+            if (x != 0 || y != 0)
+            {
+                float2 bright = float2(luminance(scattered.rgb), luminance(mirrored.rgb));
+
+                around.nextBrightest = max(around.nextBrightest, min(around.brightest, bright));
+                around.brightest = max(around.brightest, bright);
+            }
         }
     }
 
-    return sum;
+    return around;
 }
 
 [shader("compute")]
@@ -84,8 +102,16 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 plane = unfolded(turned.zw);
     float3 place = throughPixel(float2(pixel) + 0.5 - frame.jitter) * far;
     float roughness = specular[pixel].a;
-    float2 deviation = sqrt(max(varianceAround(int2(pixel)), 0.0));
+    Around around = aroundOf(int2(pixel));
+    float2 deviation = sqrt(max(around.variance, 0.0)) * SPREAD_OF_LIGHT;
     float2 own = float2(luminance(scattered.rgb), luminance(mirrored.rgb));
+    float2 held = min(around.nextBrightest / max(own, 1e-6), 1.0);
+
+    held.y = roughness < SMOOTH_AS_A_MIRROR ? 1.0 : held.y;
+    scattered.rgb *= held.x;
+    mirrored.rgb *= held.y;
+    own *= held;
+
     float within = frame.angleOfAPixel * far * float(smoothing.step) * 0.5;
     float sharpness = lerp(SHARPEST, 16.0, saturate(roughness));
     float2 grown = saturate((moments[pixel].zw - 1.0) / FRAMES_OF_YOUTH);
@@ -99,8 +125,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         ? lerp(1.0, HEED_OF_A_NEIGHBOUR_WHILE_STILL, grown * (1.0 - moves))
         : float2(1.0);
     float2 together = 1.0;
-    float2 ownSpread = float2(scattered.a, mirrored.a);
-    float2 sparks = select(ownSpread < 0.0, own, 0.0);
     float4 scatteredSum = float4(scattered.rgb, scattered.a * scattered.a);
     float4 mirroredSum = float4(mirrored.rgb, mirrored.a * mirrored.a);
 
@@ -131,16 +155,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             float4 scatteredThere = scatteredLight[at];
             float4 mirroredThere = mirroredLight[at];
             float2 bright = float2(luminance(scatteredThere.rgb), luminance(mirroredThere.rgb));
-            float2 theirSpread = float2(scatteredThere.a, mirroredThere.a);
-            bool2 isSpark = theirSpread < 0.0 || ownSpread < 0.0;
-            float2 spread = select(
-                isSpark,
-                max(deviation, abs(theirSpread)) * SPREAD_OF_A_SPARK,
-                select(
-                    bool2(false, roughness < SMOOTH_AS_A_MIRROR),
-                    deviation * SPREAD_OF_A_REFLECTION,
-                    max(deviation * moves, (deviation + abs(theirSpread)) * SPREAD_OF_A_PAIR)));
-            float2 apart = abs(bright - own) / (spread + 1e-4 + max(own, bright) * 0.02) * grown;
+            float2 apart = abs(bright - own) / (deviation + 1e-4 + own * 0.02) * grown;
             float near = KERNEL[abs(x)] * KERNEL[abs(y)] / (KERNEL[0] * KERNEL[0]) * exp(-off * off * 4.0);
             float beyond = length(float2(aside)) / max(lobe, 1e-3);
             float2 shares = heed * float2(
@@ -151,12 +166,9 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             scatteredSum += float4(scatteredThere.rgb * shares.x, squareOf(scatteredThere.a * shares.x));
             mirroredSum += float4(mirroredThere.rgb * shares.y, squareOf(mirroredThere.a * shares.y));
             together += shares;
-            sparks += select(theirSpread < 0.0, bright * shares, 0.0);
         }
     }
 
-    float2 mostly = select(sparks > 0.5 * float2(luminance(scatteredSum.rgb), luminance(mirroredSum.rgb)), -1.0, 1.0);
-
-    scatteredNow[pixel] = toTheNearestHalf(float4(scatteredSum.rgb, sqrt(scatteredSum.a) * mostly.x) / together.x);
-    mirroredNow[pixel] = toTheNearestHalf(float4(mirroredSum.rgb, sqrt(mirroredSum.a) * mostly.y) / together.y);
+    scatteredNow[pixel] = toTheNearestHalf(float4(scatteredSum.rgb, sqrt(scatteredSum.a)) / together.x);
+    mirroredNow[pixel] = toTheNearestHalf(float4(mirroredSum.rgb, sqrt(mirroredSum.a)) / together.y);
 }

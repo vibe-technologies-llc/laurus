@@ -18,15 +18,6 @@ import shared.world;
 [[vk::binding(26, 0)]] Texture2D<float> fogShare;
 
 static const float ALIKE = 12.0;
-static const float OF_ONE_SURFACE = 0.85;
-static const float AS_ROUGH = 0.1;
-static const float LEAST_BESIDE = 4.0;
-
-struct Settled
-{
-    float3 scattered;
-    float3 mirrored;
-};
 
 float3 fogSeenBy(uint2 pixel, float share)
 {
@@ -56,56 +47,6 @@ float3 fogSeenBy(uint2 pixel, float share)
     return sum / together;
 }
 
-float mostBeside(float3 brightest)
-{
-    return brightest.z >= LEAST_BESIDE ? brightest.y : MOST_LIGHT;
-}
-
-float3 standingIn(float3 brightest, float found)
-{
-    return float3(max(brightest.x, found), clamp(found, brightest.y, brightest.x), brightest.z + 1.0);
-}
-
-float3 dimmedTo(float most, float3 found)
-{
-    float bright = luminance(found);
-
-    return bright > most ? found * (most / bright) : found;
-}
-
-Settled withoutSpecks(int2 pixel)
-{
-    float3 plane = unfolded(facing[pixel].zw);
-    float roughness = specular[pixel].a;
-    float3 scattered = 0.0;
-    float3 mirrored = 0.0;
-    Settled settled;
-
-    for (int y = -1; y <= 1; y++)
-    {
-        for (int x = -1; x <= 1; x++)
-        {
-            int2 at = clamp(pixel + int2(x, y), int2(0), int2(frame.size) - 1);
-
-            if (any(at != pixel)
-                && away[at] > 0.0
-                && abs(specular[at].a - roughness) < AS_ROUGH
-                && dot(unfolded(facing[at].zw), plane) > OF_ONE_SURFACE)
-            {
-                scattered = standingIn(scattered, luminance(scatteredLight[at].rgb));
-                mirrored = standingIn(mirrored, luminance(mirroredLight[at].rgb));
-            }
-        }
-    }
-
-    settled.scattered = dimmedTo(mostBeside(scattered), scatteredLight[pixel].rgb);
-    settled.mirrored = roughness < SMOOTH_AS_A_MIRROR
-        ? mirroredLight[pixel].rgb
-        : dimmedTo(mostBeside(mirrored), mirroredLight[pixel].rgb);
-
-    return settled;
-}
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
@@ -132,12 +73,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Surface surface = surfaceAt(pixel, through * far);
 
         Lobes lobes = lobesOf(surface, -along);
-        Settled settled = withoutSpecks(int2(pixel));
 
         found = surface.glow
             + sunReached[pixel].rgb * sunlightWithNothingInItsWay(surface.place, lobes)
-            + settled.scattered * diffuseShareOf(surface, -along)
-            + settled.mirrored * specularShareOf(surface, -along);
+            + scatteredLight[pixel].rgb * diffuseShareOf(surface, -along)
+            + mirroredLight[pixel].rgb * specularShareOf(surface, -along);
         found = hazedBefore(along, far * length(through)).over(found);
     }
 

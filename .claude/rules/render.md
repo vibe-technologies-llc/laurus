@@ -304,12 +304,18 @@ guard, so what it learnt of probes is read before those are built.
   pixel held a frame ago and, in `lit`, with one neighbour; a path is weighed by how the solid angle
   stretched between the two (`stretchedBetween`). Neighbours and history are matched by the triangle's
   facing, never the shading normal, or a woven cloth shares nothing. What `lit` shares is what the next frame
-  remembers (`lightsKept`, `bouncesKept`), so one neighbour a frame reaches as far as many would.
+  remembers (`lightsKept`, `bouncesKept`), so one neighbour a frame reaches as far as many would. Without any, an
+  arcade lit through its curtains lost a fifth of its light.
 - **A neighbour is heeded for as much as it could have chosen itself, and what it could not see it could not have chosen**
   (`shared`, `sharedBounce`, `heeded`). The two weigh a sample against each other alone, and `isLitFrom` and `isReachedFrom` send
   a ray from the neighbour toward the pixel's own. Counted without one, neighbours behind a pillar claimed light
   they never had: an eighth of it was lost under the lanterns of intel-sponza. A chosen sample that is not reached
   is forgotten, unless it is the pixel's own.
+- **Rays between neighbours are most of what reuse costs where all is glass**, so a path spends them by chance: a pixel's own is
+  left to the neighbour as often as the neighbour's part in it comes to, and the ray asks only then (`isLeftToThem`); and a path
+  that is the pixel's own is asked for again every other frame (`isAskedAgain`). Lamps are asked for every time: one lamp over
+  a floor is no chance at all until a ray is thrown by chance, and then it is grain. Sharing paths only every other frame
+  would save a third of a millisecond more in the bakery, and a dim room then falls short by seven percent.
 - **A pixel that heard of no path says so** and is not black: where neither it nor its neighbour had a turn, `lit` writes less
   than nothing into the alpha, and `blended` keeps what was remembered or takes in the pixels beside it. Counted as
   darkness, first sight of a room was a twentieth too dark
@@ -325,24 +331,29 @@ guard, so what it learnt of probes is read before those are built.
   (`diffuseShareOf`, `specularShareOf`), so texture is never blurred: `blended` mixes frames and
   measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface
   back, `resolved` takes the stairs off the edges with the jitter. `shaded`, `blended` and `smoothed`
-  are our `Filters`, behind the seam a vendor's reconstruction takes the place of (*Behind a seam*).
-- **A filter may not take in dark more readily than light.** Where each pixel judges by its own spread alone, a noisy bright
-  one is averaged down by the dark ones around it, and they, being quiet, refuse it: the light is gone.
-  `smoothed` judges a pair by both spreads at once (`SPREAD_OF_A_PAIR`), so what one lets go the other takes. A pixel that
-  moves, and what is mirrored in a smooth surface, judge by their own spread besides, which costs a little light and
-  spares specks and the edges of what is reflected
-  (`a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end`: within 5 %, where judging by its own spread alone
-  lost 13 %).
-- **A spark is spread, not cut.** `blended` marks a pixel that stands out of all its neighbours on one surface by the
-  sign of its deviation, and `smoothed` lets a marked one be shared widely (`SPREAD_OF_A_SPARK`) for as long as most of its light
-  came of sparks. Only what is brighter than `SPARK` times both its surroundings and its past, and bright on the display besides
-  (`DIMMEST_SPARK`), is cut. The speck still left after five widenings is brought down to its second brightest neighbour in
-  `composed` (`withoutSpecks`): it costs one percent of the light and spares about a tenth of the error.
+  with `owed` and `repaid` are our `Filters`, behind the seam a vendor's reconstruction takes the place of (*Behind a seam*).
+- **The filters may lose light, and what they lose is paid back.** A noisy bright pixel is averaged down by the dark ones around
+  it, and they, being quiet, refuse it: a filter that spares no specks loses light, up to half where few paths find any. So
+  `blended` also mixes how bright each frame was before anything was held down (`whole`), `owed` widens that and the filtered
+  light side by side at half of each side, over one surface and hardly beyond it (`Beside`), asking nothing about how bright either is,
+  and `repaid` lifts the filtered light by what the one is above the other
+  (`a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end`). Energy is so spread over some fifty pixels and
+  never handed back to the pixel it was taken from: one brighter than what is about it is lifted by no more than they are.
+  It is at most `MOST_REPAID` times, and less where a pixel was only just seen, or the few paths of a first frame show as blotches.
+  What a smooth surface mirrors, or lets through, is not lifted: panes side by side show different things.
+- **A speck is stopped in three places, and none of them loses it.** `blended` holds a sample to `SPARK` times what is around it or was
+  there, whichever is more, and to more behind glass (`SPARK_BEHIND_GLASS`), where nothing is paid back; `smoothed` holds a pixel to its second brightest neighbour
+  before each widening, but for what a smooth surface mirrors, and judges by a pixel's own spread, so the bright cannot pour into
+  the dark; and `resolved` averages pressed light, half as much as the display will (`PRESSED`). Wires one pixel wide beside a
+  bulb grow dimmer by it. The rule is that no pixel is far brighter than the brightest the truth has within two pixels
+  (`woven_cloth_played_live_has_no_pixel_far_brighter_than_any_the_truth_has_about_it`).
 - **The first widening is the history**, so while a pixel stands still its neighbours are heeded a tenth there
   (`HEED_OF_A_NEIGHBOUR_WHILE_STILL`), or each frame would blur what the last one had blurred. Moving, they are heeded whole
   and what is mirrored spreads two pixels at least, or the rows of a shop window tear into streaks.
-- **`resolved` averages light nearly as it is** and pressed only a little (`PRESSED`): pressed whole, thin bright things lose
-  their light to the dark around them; not at all, a bulb bleeds into the dark beside it as one walks.
+- **`resolved` counts the frames it has mixed** in its alpha, so the first are averaged evenly, and then takes in as little as
+  `LEAST_NEW_LIGHT`, which is what keeps a still picture from flickering. On the move it takes in more
+  (`LEAST_NEW_LIGHT_ON_THE_MOVE`) and gathers it from wider (`SHARPNESS_OF_A_PIXEL_ON_THE_MOVE`): gathered as sharply as
+  when still, single blades of grass sparkle as one walks by.
 - **What is filtered of the sun is only how much of it arrives.** `lit` writes that share
   (`sunReached`), `shaded` mixes it through time and drops what it remembered where its
   neighbours say the shadow moved, and `composed` multiplies it by the sun on the surface itself.
@@ -396,22 +407,26 @@ guard, so what it learnt of probes is read before those are built.
 
   | View | Error, still | Light | All but the brightest | Error, walked | Light |
   |---|---|---|---|---|---|
-  | sponza atrium | 0.019 | +0.1 % | +0.1 % | 0.037 | −3.4 % |
-  | sponza arcade | 0.114 | −1.9 % | +0.7 % | | |
-  | sponza gallery | 0.043 | −0.7 % | −0.5 % | 0.082 | −1.4 % |
-  | intel-sponza nave | 0.030 | −13.6 % | −2.8 % | 0.046 | −10.8 % |
-  | intel-sponza aisle | 0.069 | −19.3 % | −6.7 % | 0.301 | −22.7 % |
-  | intel-sponza lanterns | 0.030 | −16.6 % | −3.8 % | 0.057 | −21.0 % |
-  | bistro terrace | 0.234 | +3.2 % | −1.1 % | 0.655 | −1.8 % |
-  | bistro bakery | 0.142 | −4.0 % | −4.6 % | 1.089 | −6.3 % |
-  | bistro-day | 0.213 | −2.4 % | −1.4 % | 0.666 | −3.9 % |
-  | sponza-night | 0.045 | −1.2 % | −1.0 % | 0.040 | −3.0 % |
-  | valley meadow | 0.088 | −5.8 % | −5.8 % | 0.328 | −6.2 % |
+  | sponza atrium | 0.018 | −1.0 % | −1.0 % | | |
+  | sponza arcade | 0.086 | −5.6 % | −3.2 % | 0.473 | −10.1 % |
+  | sponza gallery | 0.037 | −2.9 % | −2.8 % | 0.081 | −1.7 % |
+  | intel-sponza nave | 0.032 | −14.7 % | −2.6 % | | |
+  | intel-sponza aisle | 0.097 | −20.8 % | −5.8 % | 0.310 | −24.6 % |
+  | intel-sponza lanterns | 0.033 | −19.0 % | −3.5 % | | |
+  | bistro terrace | 0.253 | +0.8 % | −3.2 % | | |
+  | bistro bakery | 0.150 | −6.2 % | −6.8 % | 0.975 | −7.0 % |
+  | bistro-day | 0.205 | −3.7 % | −2.6 % | | |
+  | sponza-night | 0.024 | −2.0 % | −1.7 % | | |
+  | valley meadow | 0.085 | −6.9 % | −6.9 % | 0.325 | −7.0 % |
 
-  What intel-sponza lacks is in its flames and the cracks of its doors, a thousandth of the picture that holds much of its light. Most of
-  the bakery's error walked is a few pixels nearly black beside a bulb. Reuse and filters take `lit` 1.8 to 7 ms, `smoothed`
-  1.3 to 1.4, `blended` 0.14 and `composed` 0.1 on a Radeon at that size. What is kept between frames is 48 bytes a pixel of
-  reservoirs and 52 of pictures, 92 MB in all where each pixel is traced, and 4 more where there is fog.
+  The arcade is walked at 0.3 m/s, there being a wall ahead. What intel-sponza lacks is in its flames and the cracks of its doors, a
+  thousandth of the picture that holds much of its light; what the arcade lacks is in slivers of sun below its curtains.
+  Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.4 and 0.6, meadow 0.0 and
+  0.3, gallery 0.1 and 0.2, bakery 3.1 and 2.1.
+  Reuse and filters take `lit` 1.4 to 6 ms, `smoothed` 1.3 to 1.4, `owed` 0.4 to 0.5, `blended` 0.16 and `composed` and `repaid` 0.04
+  each on a Radeon at that size. What is kept between frames is 48 bytes a pixel of
+  reservoirs and 60 of pictures, 100 MB in all where each pixel is traced, and 4 more where there is fog.
 - **Nothing about the picture moves by itself.** A game is traced and shown whole, at
   `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
   frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by

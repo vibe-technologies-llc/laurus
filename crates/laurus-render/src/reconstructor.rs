@@ -7,10 +7,11 @@ use crate::{
     error::{Error, Result},
     gpu::Gpu,
     lasting::{Before, Finishing, Handed, Light},
-    shaders::{Blending, Shading, Smoothing, blended, shaded, smoothed},
+    shaders::{Blending, Owing, Shading, Smoothing, blended, owed, repaid, shaded, smoothed},
 };
 
 const STEPS_OF_SMOOTHING: [u32; 5] = [1, 2, 4, 8, 16];
+const STEPS_OF_OWING: [u32; 4] = [0, 1, 3, 8];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconstructedBy {
@@ -150,12 +151,15 @@ pub(crate) struct Filtered {
     scattered: Kept,
     mirrored: Kept,
     moments: Kept,
+    whole: Kept,
 }
 
 pub(crate) struct Filters {
     shaded: Compute,
     blended: Compute,
     smoothed: Compute,
+    owed: Compute,
+    repaid: Compute,
 }
 
 pub(crate) enum Denoiser {
@@ -220,6 +224,8 @@ impl Filters {
             shaded: Compute::new(device, &shaded::PROGRAM, &shaded::COMPUTE_MAIN)?,
             blended: Compute::new(device, &blended::PROGRAM, &blended::COMPUTE_MAIN)?,
             smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
+            owed: Compute::new(device, &owed::PROGRAM, &owed::COMPUTE_MAIN)?,
+            repaid: Compute::new(device, &repaid::PROGRAM, &repaid::COMPUTE_MAIN)?,
         })
     }
 
@@ -232,9 +238,10 @@ impl Filters {
         finishing: &Finishing<'a, '_>,
     ) -> Remade {
         let light = self.shaded(graph, filtered, finishing, noisy, history);
-        let (light, moments) = self.blended(graph, filtered, finishing, light, history);
+        let (light, moments, whole) = self.blended(graph, filtered, finishing, light, history);
 
         let light = self.smoothed(graph, filtered, finishing, light, moments);
+        let light = self.repaid(graph, finishing, light, (moments, whole));
         let composed = finishing.composed(graph, light);
         let (resolved, handed) = finishing.resolved(graph, composed);
 
@@ -290,22 +297,33 @@ impl Filters {
         finishing: &Finishing<'a, '_>,
         light: Light,
         history: History,
-    ) -> (Light, Picture) {
+    ) -> (Light, Picture, Picture) {
         let (readied, surfaces) = (finishing.readied, &finishing.given.surfaces);
         let size = readied.size;
-        let [scattered, mirrored, moments] =
-            [&filtered.scattered, &filtered.mirrored, &filtered.moments]
-                .map(|kept| graph.picture_left_in(kept, history.size_before, Format::FourHalves));
+        let [scattered, mirrored, moments, whole] = [
+            &filtered.scattered,
+            &filtered.mirrored,
+            &filtered.moments,
+            &filtered.whole,
+        ]
+        .map(|kept| graph.picture_left_in(kept, history.size_before, Format::FourHalves));
 
-        let had = history.before.zip(scattered).zip(mirrored).zip(moments);
+        let had = history
+            .before
+            .zip(scattered)
+            .zip(mirrored)
+            .zip(moments)
+            .zip(whole);
         let blending = Blending {
             remembers: had.is_some().into(),
         };
         let spare = Before::of(surfaces);
 
-        let (((before, scattered), mirrored), moments) =
-            had.unwrap_or((((spare, light.scattered), light.mirrored), light.scattered));
-        let blank = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
+        let ((((before, scattered), mirrored), moments), whole) = had.unwrap_or((
+            (((spare, light.scattered), light.mirrored), light.scattered),
+            light.scattered,
+        ));
+        let blank = [(); 4].map(|()| graph.picture(size, Format::FourHalves));
         let mut pass = graph.compute(&self.blended, size, &blending.bytes());
 
         pass.shares(blended::bound::FRAME, &readied.frame)
@@ -321,10 +339,7 @@ impl Filters {
             .reads(blended::bound::SCATTERED_BEFORE, scattered)
             .reads(blended::bound::MIRRORED_BEFORE, mirrored)
             .reads(blended::bound::MOMENTS_BEFORE, moments)
-            .reads(
-                blended::bound::METERED,
-                finishing.given.metered.unwrap_or(light.scattered),
-            );
+            .reads(blended::bound::WHOLE_BEFORE, whole);
 
         let blended = Light {
             scattered: pass.writes(blended::bound::SCATTERED_NOW, blank[0]),
@@ -332,10 +347,62 @@ impl Filters {
             ..light
         };
         let moments = pass.writes(blended::bound::MOMENTS, blank[2]);
+        let whole = pass.writes(blended::bound::WHOLE, blank[3]);
 
         graph.keep_picture(moments, &filtered.moments);
+        graph.keep_picture(whole, &filtered.whole);
 
-        (blended, moments)
+        (blended, moments, whole)
+    }
+
+    fn repaid<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        finishing: &Finishing<'a, '_>,
+        light: Light,
+        (moments, whole): (Picture, Picture),
+    ) -> Light {
+        let (readied, surfaces) = (finishing.readied, &finishing.given.surfaces);
+        let size = readied.size;
+        let blocks = Size {
+            width: size.width.div_ceil(2),
+            height: size.height.div_ceil(2),
+        };
+        let mut owing = whole;
+
+        for step in STEPS_OF_OWING {
+            let blank = graph.picture(blocks, Format::FourHalves);
+            let mut pass = graph.compute(&self.owed, blocks, &Owing { step }.bytes());
+
+            pass.shares(owed::bound::FRAME, &readied.frame)
+                .reads(owed::bound::SPECULAR, surfaces.specular)
+                .reads(owed::bound::FACING, surfaces.facing)
+                .reads(owed::bound::AWAY, surfaces.away)
+                .reads(owed::bound::SCATTERED_LIGHT, light.scattered)
+                .reads(owed::bound::MIRRORED_LIGHT, light.mirrored)
+                .reads(owed::bound::WHOLE, whole)
+                .reads(owed::bound::OWED_BEFORE, owing);
+
+            owing = pass.writes(owed::bound::OWED, blank);
+        }
+
+        let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+        let mut pass = graph.compute(&self.repaid, size, &[]);
+
+        pass.shares(repaid::bound::FRAME, &readied.frame)
+            .reads(repaid::bound::SPECULAR, surfaces.specular)
+            .reads(repaid::bound::FACING, surfaces.facing)
+            .reads(repaid::bound::AWAY, surfaces.away)
+            .reads(repaid::bound::SCATTERED_LIGHT, light.scattered)
+            .reads(repaid::bound::MIRRORED_LIGHT, light.mirrored)
+            .reads(repaid::bound::OWED, owing)
+            .reads(repaid::bound::MOMENTS, moments);
+
+        Light {
+            scattered: pass.writes(repaid::bound::SCATTERED_NOW, blank[0]),
+            mirrored: pass.writes(repaid::bound::MIRRORED_NOW, blank[1]),
+            ..light
+        }
     }
 
     fn smoothed<'a>(
