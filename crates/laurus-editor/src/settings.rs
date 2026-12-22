@@ -138,11 +138,11 @@ impl Memory {
     }
 
     pub fn tool_keys(&self) -> [Key; 5] {
-        let mut keys = TOOLS.map(|(setting, ..)| key(setting, setting.default));
+        let mut keys = TOOLS.map(|(setting, ..)| key(setting.default));
 
         for (index, (setting, ..)) in TOOLS.iter().enumerate() {
             if let Some(value) = setting.read(&self.besides) {
-                let next = key(*setting, value);
+                let next = key(value);
 
                 if let Some(other) = keys.iter().position(|&held| held == next) {
                     keys.swap(index, other);
@@ -156,8 +156,10 @@ impl Memory {
     }
 }
 
-fn key(setting: Setting, value: f32) -> Key {
-    Key::from_name(&setting.shown(value)).expect("a letter")
+fn key(value: f32) -> Key {
+    let letter = LETTERS.get(value as usize).copied();
+
+    letter.and_then(Key::from_name).expect("a letter")
 }
 
 impl Section {
@@ -499,7 +501,7 @@ impl Settings {
                         .unwrap_or_default();
 
                     if let Some(next) = row(ui, *setting, value as f32, None) {
-                        let next = key(*setting, next);
+                        let next = key(next);
 
                         if let Some(other) = keys.iter().position(|&held| held == next) {
                             keys.swap(index, other);

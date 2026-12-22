@@ -50,10 +50,11 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         crate::settings::TOOLS.into_iter().zip(bench.tool_keys)
     {
         let named = setting.label;
-        let hint = format!("{named} ({}){more}", key.name());
 
         if look::icon_toggle(ui, icon, named, bench.tool == tool)
-            .on_hover_text(hint)
+            .on_hover_ui(|ui| {
+                ui.label(format!("{named} ({}){more}", key.name()));
+            })
             .clicked()
         {
             bench.tool = tool;

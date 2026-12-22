@@ -703,6 +703,10 @@ impl Versions {
     }
 
     pub fn kind_of(&self, path: &Path) -> Option<Kind> {
+        if self.changed.is_empty() {
+            return None;
+        }
+
         let path = std::path::absolute(path).ok()?;
 
         self.changed.get(&path).copied()

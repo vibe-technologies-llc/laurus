@@ -99,21 +99,15 @@ impl Shown<'_> {
         })
     }
 
-    fn takes_only_whole_numbers(&self, field: &str) -> bool {
-        let Some(table) = self
-            .tables
-            .first()
-            .and_then(|parts| parts.get(self.registered.name))
-        else {
-            return false;
-        };
-        let half = |whole: f64| Value::Number(whole + 0.5);
+    fn takes_only_whole_numbers(&self, field: &str) -> Option<bool> {
+        let table = self.tables.first()?.get(self.registered.name)?;
+        let takes = |number| {
+            let number = Value::Number(number);
 
-        self.registered.with(table, field, &half(1.0)).is_err()
-            && self
-                .registered
-                .with(table, field, &Value::Number(1.0))
-                .is_ok()
+            self.registered.with(table, field, &number).is_ok()
+        };
+
+        takes(1.0).then(|| !takes(1.5))
     }
 
     fn variables(&self) -> Vec<String> {
@@ -1091,6 +1085,21 @@ fn label_in(ui: &mut Ui, said: &str, colour: Color32) -> egui::Response {
     }
 }
 
+fn is_whole(ui: &Ui, of: (&str, &str), asks: impl FnOnce() -> Option<bool>) -> bool {
+    let salt = Salt::unique(("whole", of));
+
+    if let Some(known) = ui.data(|data| data.get_temp(salt)) {
+        return known;
+    }
+
+    let Some(found) = asks() else {
+        return false;
+    };
+
+    ui.data_mut(|data| data.insert_temp(salt, found));
+    found
+}
+
 fn at_its_end<Shown>(
     ui: &mut Ui,
     width: f32,
@@ -1140,8 +1149,8 @@ impl Row<'_> {
         named(self.field, self.shows)
     }
 
-    fn helps(&self) -> String {
-        format!("{}\n\n{}", self.field.says, self.field)
+    fn helps(&self, ui: &mut Ui) {
+        ui.label(format!("{}\n\n{}", self.field.says, self.field));
     }
 
     fn edited(&self, ui: &mut Ui, value: &Value, whole: bool, bench: &Bench) -> Option<Value> {
@@ -1166,8 +1175,11 @@ impl Row<'_> {
     ) -> Option<Outcome> {
         let Self { part, field, .. } = self;
         let (value, alike) = shown.value(field.name)?;
-        let whole =
-            matches!(field.kind, Kind::Number { .. }) && shown.takes_only_whole_numbers(field.name);
+
+        let whole = matches!(field.kind, Kind::Number { .. })
+            && is_whole(ui, (part.name, field.name), || {
+                shown.takes_only_whole_numbers(field.name)
+            });
         let is_said = shown.says(field.name);
         let mut goes_to = None;
 
@@ -1237,7 +1249,7 @@ impl Row<'_> {
                 let named = label(ui, &self.said(), alike, is_said);
 
                 let across = named.rect.with_max_x(ui.max_rect().right());
-                let named = named.on_hover_text(self.helps());
+                let named = named.on_hover_ui(|ui| self.helps(ui));
 
                 if !field.may_be_nothing {
                     let is_let_go = is_said
@@ -1301,7 +1313,7 @@ impl Row<'_> {
 
         ui.push_id((part.name, field.name), |ui| {
             ui.horizontal(|ui| {
-                label_in(ui, &self.said(), colour).on_hover_text(self.helps());
+                label_in(ui, &self.said(), colour).on_hover_ui(|ui| self.helps(ui));
 
                 let (pressed, room) = at_its_end(ui, look::CONTROL, |ui| {
                     worn::button(ui, field.name, style, is_said_here)

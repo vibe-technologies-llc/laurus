@@ -1,6 +1,8 @@
 use std::f32::consts::TAU;
 
-use egui::{Atom, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2};
+use egui::{
+    Atom, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, emath::Rot2, pos2, vec2,
+};
 
 use crate::look;
 
@@ -313,11 +315,14 @@ impl Pen {
             Mark::Ring(middle, radius) => {
                 let (middle, radius) = (self.inked(middle), self.reach(radius));
                 let steps = self.steps_round(radius, 360.0).next_multiple_of(4);
+                let turns = Rot2::from_angle(TAU / f32::from(steps));
+                let mut reaches = vec2(radius, 0.0);
 
-                let around = (0..steps).map(|step| {
-                    let turned = TAU * f32::from(step) / f32::from(steps);
+                let around = (0..steps).map(|_| {
+                    let at = middle + reaches;
 
-                    middle + Vec2::angled(turned) * radius
+                    reaches = turns * reaches;
+                    at
                 });
 
                 painter.add(Shape::closed_line(around.collect(), self.stroke()));
@@ -328,10 +333,14 @@ impl Pen {
                 let (from, to) = (f32::from(from), f32::from(to));
 
                 let steps = self.steps_round(radius, (to - from).abs());
-                let along = (0..=steps).map(|step| {
-                    let turned = from + (to - from) * f32::from(step) / f32::from(steps);
+                let turns = Rot2::from_angle((to - from).to_radians() / f32::from(steps));
+                let mut reaches = Vec2::angled(from.to_radians()) * radius;
 
-                    middle + Vec2::angled(turned.to_radians()) * radius
+                let along = (0..=steps).map(|_| {
+                    let at = middle + reaches;
+
+                    reaches = turns * reaches;
+                    at
                 });
 
                 painter.add(Shape::line(along.collect(), self.stroke()));

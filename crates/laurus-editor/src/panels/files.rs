@@ -44,6 +44,7 @@ const PREFABS: &str = "scenes/";
 const BRINGS_THEM_IN: &str = "Drop files anywhere on this pane to bring them into the project";
 const ALL_KINDS: &str = "All kinds";
 const OPENS_AFTER: f64 = 0.6;
+const LOOKS_FOR_A_PICTURE_EVERY: f64 = 1.0;
 const SMALLEST_TILE: f32 = 64.0;
 const LARGEST_TILE: f32 = 192.0;
 const FIRST_TILE: f32 = 104.0;
@@ -100,6 +101,12 @@ type Checked = (Load, Option<String>, Result<Moving, Refused>);
 type Lingered = Option<Option<String>>;
 type MadeOf = (u64, Option<Kind>, String, Option<String>);
 
+struct PictureOf {
+    path: PathBuf,
+    is_there: bool,
+    looked_at: f64,
+}
+
 pub struct Files {
     kind: Option<Kind>,
     sought: String,
@@ -114,7 +121,7 @@ pub struct Files {
     lingers: Option<(Option<String>, f64)>,
     checked: Option<Checked>,
     pictured: Pictured,
-    paths: BTreeMap<String, Option<PathBuf>>,
+    paths: BTreeMap<String, Option<PictureOf>>,
     folders: Folders,
     #[cfg(test)]
     pub drawn_as: BTreeMap<String, Look>,
@@ -787,9 +794,11 @@ impl Files {
             Item::Folder(name) => {
                 response.dnd_set_drag_payload(Load::Folder(name.clone()));
 
-                let response = response.on_hover_text(format!(
-                    "{name}/\nDouble-click to open it, drag into another folder to move it"
-                ));
+                let response = response.on_hover_ui(|ui| {
+                    ui.label(format!(
+                        "{name}/\nDouble-click to open it, drag into another folder to move it"
+                    ));
+                });
                 let mut opens = response.double_clicked();
 
                 response.context_menu(|ui| {
@@ -827,12 +836,14 @@ impl Files {
 
                     _ => "Double-click or drag into the viewport to place",
                 };
-                let unshown = match seen_as {
-                    Look::Unpictured(why) => format!("\nIts picture is not shown: {why}"),
-                    Look::Icon | Look::Picture { .. } => String::new(),
-                };
-                let response =
-                    response.on_hover_text(format!("{}\n{does}{unshown}\n{in_git}", found.file));
+                let response = response.on_hover_ui(|ui| {
+                    let unshown = match seen_as {
+                        Look::Unpictured(why) => format!("\nIts picture is not shown: {why}"),
+                        Look::Icon | Look::Picture { .. } => String::new(),
+                    };
+
+                    ui.label(format!("{}\n{does}{unshown}\n{in_git}", found.file));
+                });
 
                 if response.double_clicked() && found.kind.stands_in_a_scene() {
                     *to_place = Some(found.clone());
@@ -846,22 +857,35 @@ impl Files {
         }
     }
 
-    fn path_of_the_look(&mut self, bench: &Bench, found: &Found) -> Option<PathBuf> {
-        let path = self
+    fn path_of_the_look(&mut self, now: f64, bench: &Bench, found: &Found) -> Option<PathBuf> {
+        let sought = self
             .paths
             .entry(found.file.clone())
             .or_insert_with(|| {
                 let path = bench.files.path_of(found)?;
 
                 Some(match found.kind {
-                    Kind::Scene => picture_of_a_scene(&bench.folders.settings, &path),
-                    _ => path,
+                    Kind::Scene => PictureOf {
+                        path: picture_of_a_scene(&bench.folders.settings, &path),
+                        is_there: false,
+                        looked_at: f64::NEG_INFINITY,
+                    },
+
+                    _ => PictureOf {
+                        path,
+                        is_there: true,
+                        looked_at: now,
+                    },
                 })
             })
-            .clone()?;
-        let is_taken = found.kind != Kind::Scene || path.is_file();
+            .as_mut()?;
 
-        is_taken.then_some(path)
+        if !sought.is_there && now - sought.looked_at >= LOOKS_FOR_A_PICTURE_EVERY {
+            sought.is_there = sought.path.is_file();
+            sought.looked_at = now;
+        }
+
+        sought.is_there.then(|| sought.path.clone())
     }
 
     fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
@@ -872,7 +896,9 @@ impl Files {
             return Look::Icon;
         }
 
-        let Some(path) = self.path_of_the_look(bench, found) else {
+        let now = ui.input(|input| input.time);
+
+        let Some(path) = self.path_of_the_look(now, bench, found) else {
             return Look::Icon;
         };
         let kind = match found.kind {
@@ -880,9 +906,7 @@ impl Files {
             kind => kind,
         };
 
-        let seen_as = self
-            .pictured
-            .look(ui.input(|input| input.time), &path, kind);
+        let seen_as = self.pictured.look(now, &path, kind);
 
         #[cfg(test)]
         self.drawn_as.insert(found.file.clone(), seen_as);

@@ -25,6 +25,7 @@ use crate::{
 };
 
 const OF_SOMEONE_ELSE: u64 = 1 << 63;
+const A_PART_OF_WHITE: f32 = 1.0 / 255.0;
 const LINES_A_NOTCH: f32 = 3.0;
 const MOST_ACROSS_A_SHEET: usize = 8192;
 const STEPS_OF_ONE_SIDE: u32 = 64;
@@ -709,12 +710,20 @@ impl Face {
             let first_corner = self.corners.len() as u32;
             let first_index = self.indices.len() as u32;
 
-            self.corners
-                .extend(mesh.vertices.iter().map(|vertex| Corner {
+            self.corners.extend(mesh.vertices.iter().map(|vertex| {
+                let [red, green, blue, seen] = vertex.color.to_array();
+
+                Corner {
                     at: [vertex.pos.x * pixels_a_point, vertex.pos.y * pixels_a_point],
                     within: [vertex.uv.x, vertex.uv.y],
-                    colour: vertex.color.to_array().map(|part| f32::from(part) / 255.0),
-                }));
+                    colour: [
+                        f32::from(red) * A_PART_OF_WHITE,
+                        f32::from(green) * A_PART_OF_WHITE,
+                        f32::from(blue) * A_PART_OF_WHITE,
+                        f32::from(seen) * A_PART_OF_WHITE,
+                    ],
+                }
+            }));
             self.indices
                 .extend(mesh.indices.iter().map(|index| first_corner + index));
             self.pieces.push(Piece {
