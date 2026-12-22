@@ -747,7 +747,7 @@ fn named_elsewhere(ui: &mut Ui, following: &Following, then: Option<&Ask>) -> Op
     headed(
         ui,
         &title,
-        "The scene is saved. These place it or were saved in it, and still say the ID there was.",
+        "The scene is saved. These place it or were saved in it, and still use the old ID.",
     );
 
     let room = ui.ctx().content_rect().height() * SHARE_OF_WHAT_NAMES_IT;
