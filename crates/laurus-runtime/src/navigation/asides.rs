@@ -2,13 +2,14 @@ use std::{collections::BTreeMap, f64::consts::TAU};
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec2, DVec3};
-use laurus_navigation::Mesh;
+use laurus_navigation::{Mesh, Seen};
 
 const SECONDS_IT_LOOKS_AHEAD: f64 = 2.5;
 const FARTHEST_ONE_LOOKED_AHEAD: f64 = 6.0;
 const ROOM_LEFT_BETWEEN: f64 = 0.15;
 const RINGS: [f64; 6] = [0.4, 0.8, 1.2, 1.6, 2.2, 3.0];
 const DIRECTIONS: u32 = 16;
+const BOTH_WAYS_ALONG: [DVec2; 2] = [DVec2::X, DVec2::NEG_X];
 const METRES_BETWEEN_GROUNDS_FELT: f64 = 0.4;
 const BACK_WITHIN: f64 = 0.1;
 const METRES_OF_A_CELL: f64 = 8.0;
@@ -31,6 +32,7 @@ pub struct Standing<'a> {
     pub radius: f64,
     pub height: f64,
     pub mesh: &'a Mesh,
+    pub seen: Seen,
 }
 
 #[derive(Debug, Default)]
@@ -66,13 +68,30 @@ fn off_a_side([from, to]: [DVec3; 2], at: DVec3, height: f64) -> Option<f64> {
     ((nearest.y - at.y).abs() < height).then(|| flat(nearest).distance(flat(at)))
 }
 
-pub fn ahead_of(feet: DVec3, points: &[DVec3], speed: f64, stops_short_by: f64) -> Vec<DVec3> {
-    let whole: f64 = std::iter::once(&feet)
+pub fn stands_at_its_end(
+    feet: DVec3,
+    points: &[DVec3],
+    speed: f64,
+    stops_short_by: f64,
+) -> Option<DVec3> {
+    let looks = (speed * SECONDS_IT_LOOKS_AHEAD).min(FARTHEST_ONE_LOOKED_AHEAD);
+    let ends_near = length_of(feet, points) - stops_short_by <= looks;
+
+    ends_near
+        .then(|| ahead_of(feet, points, speed, stops_short_by).pop())
+        .flatten()
+}
+
+fn length_of(feet: DVec3, points: &[DVec3]) -> f64 {
+    std::iter::once(&feet)
         .chain(points)
         .zip(points)
         .map(|(from, to)| from.distance(*to))
-        .sum();
-    let mut left = (whole - stops_short_by)
+        .sum()
+}
+
+pub fn ahead_of(feet: DVec3, points: &[DVec3], speed: f64, stops_short_by: f64) -> Vec<DVec3> {
+    let mut left = (length_of(feet, points) - stops_short_by)
         .min(speed * SECONDS_IT_LOOKS_AHEAD)
         .min(FARTHEST_ONE_LOOKED_AHEAD);
 
@@ -195,8 +214,8 @@ impl Ground {
         RINGS
             .into_iter()
             .find_map(|far| {
-                (0..DIRECTIONS)
-                    .map(|part| DVec2::from_angle(f64::from(part) / f64::from(DIRECTIONS) * TAU))
+                ways_from(one.seen)
+                    .into_iter()
                     .map(|toward| one.feet + DVec3::new(toward.x, 0.0, toward.y) * far)
                     .filter(|at| has_room(*at))
                     .min_by(|one, other| {
@@ -207,6 +226,16 @@ impl Ground {
             })
             .map_or(Aside::Stays, Aside::StepsTo)
     }
+}
+
+fn ways_from(seen: Seen) -> Vec<DVec2> {
+    if seen == Seen::FromTheSide {
+        return BOTH_WAYS_ALONG.to_vec();
+    }
+
+    (0..DIRECTIONS)
+        .map(|part| DVec2::from_angle(f64::from(part) / f64::from(DIRECTIONS) * TAU))
+        .collect()
 }
 
 fn room_at(near: &[&Taken], one: &Standing<'_>, at: DVec3) -> f64 {

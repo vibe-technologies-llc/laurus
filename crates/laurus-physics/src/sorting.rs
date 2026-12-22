@@ -19,7 +19,7 @@ use crate::{
     parts::{Body, Shape, Solid, Walker},
     physics::{
         Embodied, IS_A_PLATFORM, IS_CLIMBED, IS_OF_TILES, InSolids, Moving, Physics, is_a_platform,
-        owned_by, solid_of, thinned_to, volume_of,
+        legs_of_one, owned_by, solid_of, thinned_to, volume_of,
     },
     plane::Plane,
     tiled::{BlockAt, MadeOf, Paving, Tiled},
@@ -65,12 +65,12 @@ pub fn legs_of(walker: &Walker, plane: Option<Plane>) -> (SharedShape, Vector) {
 
 fn capsule_of(
     (shape, middle): (SharedShape, Vector),
-    entity: Entity,
+    of: u128,
     meets: InteractionGroups,
 ) -> Collider {
     ColliderBuilder::new(shape)
         .translation(middle)
-        .user_data(owned_by(entity))
+        .user_data(of)
         .collision_groups(meets)
         .friction(0.0)
         .build()
@@ -374,10 +374,11 @@ impl Sorting<'_, '_, '_> {
 
         let meets = self.physics.layers.of(&walker.layer, &walker.passes);
         let legs = legs_of(walker, self.physics.plane);
+        let of = legs_of_one(entity, walker.lets_by);
 
         self.physics
             .world
-            .insert_collider(capsule_of(legs, entity, meets), Some(body));
+            .insert_collider(capsule_of(legs, of, meets), Some(body));
     }
 
     pub fn given_other_legs(&mut self, entity: Entity, body: RigidBodyHandle, walker: &Walker) {
@@ -386,6 +387,7 @@ impl Sorting<'_, '_, '_> {
 
         for legs in self.its_own(entity, body) {
             if let Some(legs) = self.physics.world.colliders.get_mut(legs) {
+                legs.user_data = legs_of_one(entity, walker.lets_by);
                 legs.set_shape(shape.clone());
                 legs.set_translation_wrt_parent(middle);
                 legs.set_collision_groups(meets);

@@ -40,6 +40,8 @@ const THINNESS_BEGINS_AT: u32 = SOUNDS_BEGIN_AT + u8::BITS;
 const THINNESS_BITS: u128 = u32::MAX as u128;
 pub const IS_A_PLATFORM: u128 = 1 << (THINNESS_BEGINS_AT + u32::BITS);
 pub const IS_OF_TILES: u128 = IS_A_PLATFORM << 1;
+const ARE_LEGS: u128 = IS_OF_TILES << 1;
+const LETS_BY: u128 = ARE_LEGS << 1;
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -207,6 +209,18 @@ pub fn is_a_platform(of: u128) -> bool {
 
 pub fn is_of_tiles(of: u128) -> bool {
     of & IS_OF_TILES != 0
+}
+
+pub fn legs_of_one(entity: Entity, lets_by: bool) -> u128 {
+    owned_by(entity) | ARE_LEGS | if lets_by { LETS_BY } else { 0 }
+}
+
+pub fn are_legs(of: u128) -> bool {
+    of & ARE_LEGS != 0
+}
+
+pub fn let_others_by(of: u128) -> bool {
+    of & LETS_BY != 0
 }
 
 fn are_ground_of_one_map(one: &Collider, other: &Collider) -> bool {

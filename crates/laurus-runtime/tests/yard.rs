@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::{component::Component, entity::Entity};
 use laurus_input::{Input, Now};
-use laurus_physics::{Doing, Moving, Walking};
+use laurus_physics::{Doing, Moving, Walker, Walking};
 use laurus_runtime::{Folders, Game, Scenario, Taped};
 use laurus_scene::{Clock, Flipbook, Id, Known, Place, Sprite, View};
 use laurus_script::Faults;
@@ -21,7 +21,7 @@ const THE_NEAR_END: f64 = -14.0;
 const THE_FOOT_OF_THE_LADDER: [f64; 3] = [30.4, -4.0, 0.4];
 const BESIDE_THE_CART: [f64; 3] = [37.2, -4.0, 0.4];
 const ABOARD_THE_BOAT: [f64; 3] = [54.2, -3.75, 0.4];
-const ROUND_OF_THE_PORTER: [[f64; 2]; 4] = [[27.5, -1.0], [35.0, -4.0], [21.5, -2.0], [33.0, -4.0]];
+const ROUND_OF_A_PORTER: [[f64; 2]; 4] = [[27.5, -1.0], [35.0, -4.0], [21.5, -2.0], [33.0, -4.0]];
 const LOOSE: [&str; 4] = ["crate", "crate-atop", "barrel", "swing-plank"];
 
 struct Yard {
@@ -428,31 +428,34 @@ fn the_crates_of_the_yard_are_shoved_along_and_come_to_rest_alike_at_any_rate() 
 }
 
 #[test]
-fn the_porter_of_the_yard_makes_its_round_by_the_ladder_and_down_through_the_walkway() {
+fn the_porters_of_the_yard_make_their_rounds_by_the_ladder_and_down_through_the_walkway_past_one_another()
+ {
     let mut yard = Yard::begun();
-    let mut left = ROUND_OF_THE_PORTER.iter();
-
-    let mut next = left.next();
     let mut played = BTreeSet::new();
+    let mut have_made_room = false;
+    let mut left = ["porter", "other-porter"].map(|id| (id, ROUND_OF_A_PORTER.to_vec()));
 
-    for _ in 0..LONGEST_RUN {
-        let Some([across, up]) = next else {
-            break;
-        };
-
+    for _ in 0..2 * LONGEST_RUN {
         yard.asks(STEPS_A_SECOND, [0.0; 2], false);
-        played.insert(yard.has::<Flipbook>("porter").clip.clone());
 
-        let at = yard.has::<Place>("porter").at;
+        for (id, left) in &mut left {
+            played.insert(yard.has::<Flipbook>(id).clip.clone());
+            have_made_room |= yard.has::<Walker>(id).lets_by;
 
-        if (at[0] - across).abs() < 0.4 && (at[1] - up).abs() < 0.05 {
-            next = left.next();
+            let at = yard.has::<Place>(id).at;
+
+            left.retain(|[across, up]| (at[0] - across).abs() >= 0.4 || (at[1] - up).abs() >= 0.05);
+        }
+
+        if have_made_room && left.iter().all(|(_, left)| left.is_empty()) {
+            break;
         }
     }
 
     yard.nothing_is_amiss();
 
-    assert_eq!(next, None, "{:?}", yard.has::<Place>("porter"));
+    assert!(have_made_room);
+    assert!(left.iter().all(|(_, left)| left.is_empty()), "{left:?}");
     assert_eq!(
         played.iter().map(String::as_str).collect::<Vec<_>>(),
         ["falls", "leaps", "stands", "walks"]

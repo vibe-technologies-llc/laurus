@@ -15,6 +15,8 @@ const SHARE_OF_A_PACE_CLIMBED: f64 = 0.5;
 const LEAST_PACE_RECKONED_WITH: f64 = 0.2;
 const IN_FRONT_OF_A_LADDER_WITHIN: f64 = 0.1;
 const OFF_A_LADDER_WITHIN: f64 = 0.15;
+const OFF_A_LADDER_COME_DOWN_WITHIN: f64 = 0.03;
+const STEPS_UP_OFF_A_LADDER_COME_DOWN_WITHIN: f64 = 0.1;
 const STRAIGHT_DOWN_WITHIN: f64 = 0.1;
 const DROPS_THROUGH: f32 = 0.01;
 
@@ -141,7 +143,14 @@ impl Led {
         };
 
         if hangs {
-            return if (0.0..=OFF_A_LADDER_WITHIN).contains(&-left) {
+            let gets_off = if self.link.rises() < 0.0 {
+                (-OFF_A_LADDER_COME_DOWN_WITHIN..=STEPS_UP_OFF_A_LADDER_COME_DOWN_WITHIN)
+                    .contains(&left)
+            } else {
+                (0.0..=OFF_A_LADDER_WITHIN).contains(&-left)
+            };
+
+            return if gets_off {
                 across(to.x)
             } else {
                 climbing(left.signum())

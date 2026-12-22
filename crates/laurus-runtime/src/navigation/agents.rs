@@ -18,9 +18,10 @@ use laurus_scene::{Clock, Kind as Unit, Place};
 use rayon::prelude::*;
 
 use super::{
-    asides::{Aside, Ground, Standing, ahead_of},
+    asides::{Aside, Ground, Standing, ahead_of, stands_at_its_end},
     crossings::placed_as,
     leading::{Goes, Leads, Led},
+    passing::{Does, Passer, Passes, made_room},
     queues::{Queues, Upon, waits},
     tiles::{Kind, Lineage, Navigation},
 };
@@ -48,6 +49,7 @@ const STEPS_A_DOOR_IS_WAITED_FOR: u64 = 10 * 60;
 const SHARE_OF_A_WIDTH_THAT_PASSES_A_DOOR: f64 = 0.8;
 const STEPS_BEFORE_IT_SAYS_IT_FALLS_SHORT: u64 = 3 * 60;
 const OFF_A_LADDER_WITHIN: f64 = 0.6;
+const METRES_OF_GROUND_FELT_BEHIND_ONE_WHO_BACKS_OFF: f64 = 0.3;
 const RUN_UPS: [f64; 5] = [1.5, 1.2, 0.9, 0.6, 0.3];
 
 laurus_scene::part! {
@@ -87,6 +89,7 @@ struct Heading {
     asks_since: Option<u64>,
     is_short_since: Option<u64>,
     steps_to: Option<DVec3>,
+    held_up_since: Option<u64>,
 }
 
 #[derive(Debug, Default, Resource)]
@@ -124,7 +127,7 @@ struct Agent {
 
 type Agents<'a> = (
     Entity,
-    &'a Walker,
+    &'a mut Walker,
     &'a mut Navigates,
     &'a mut Walking,
     &'a mut Place,
@@ -177,17 +180,39 @@ impl Heading {
             return vec![agent.feet, led.link.to];
         }
 
-        let Some(way) = &self.way else {
-            return vec![agent.feet];
-        };
+        self.left_of_its_way(agent).map_or_else(
+            || vec![agent.feet],
+            |(points, stops_short_by)| ahead_of(agent.feet, points, agent.speed, stops_short_by),
+        )
+    }
+
+    fn left_of_its_way(&self, agent: &Agent) -> Option<(&[DVec3], f64)> {
+        let way = self.way.as_ref()?;
         let stops_short_by = if way.reaches { agent.within } else { 0.0 };
 
-        ahead_of(
-            agent.feet,
-            way.points.get(self.next..).unwrap_or_default(),
-            agent.speed,
-            stops_short_by,
-        )
+        Some((way.points.get(self.next..)?, stops_short_by))
+    }
+
+    fn ends_near(&self, agent: &Agent) -> Option<DVec3> {
+        let is_on_its_last_stretch = self.led.is_none()
+            && self
+                .way
+                .as_ref()
+                .is_some_and(|way| way.reaches && way.crossed.is_empty());
+        let (points, stops_short_by) = self
+            .left_of_its_way(agent)
+            .filter(|_| is_on_its_last_stretch)?;
+
+        stands_at_its_end(agent.feet, points, agent.speed, stops_short_by)
+    }
+
+    fn walks_on_to(&self) -> Option<DVec3> {
+        let way = self.way.as_ref()?;
+
+        match way.crossed.first() {
+            Some(crossed) => Some(crossed.link.from),
+            None => way.points.last().copied(),
+        }
     }
 
     fn takes(&mut self, way: Option<Way>, navigation: &Navigation, kind: &Kind, step: u64) {
@@ -370,6 +395,7 @@ struct Wish {
     climbs: f64,
     leaps: f32,
     is_steered: bool,
+    waits: bool,
     arrives: bool,
     falls_short: bool,
     asks_to_pass: Option<LinkId>,
@@ -381,6 +407,7 @@ impl Wish {
         climbs: 0.0,
         leaps: 0.0,
         is_steered: true,
+        waits: false,
         arrives: false,
         falls_short: false,
         asks_to_pass: None,
@@ -485,7 +512,17 @@ impl Heading {
         };
 
         if let Some(place) = queues.place_of(agent.entity, link, agent.height) {
-            return Wish::going(waits(link, place, agent.feet, agent.speed));
+            let backs = waits(link, place, agent.feet, agent.speed);
+            let wanted = if steps.navigation.seen() == Seen::FromTheSide {
+                kept_off_an_edge(mesh, link, agent, backs)
+            } else {
+                backs
+            };
+
+            return Wish {
+                waits: true,
+                ..Wish::going(wanted)
+            };
         }
 
         let is_at_it = left.length() <= A_LINK_BEGINS_WITHIN && agent.walking.stands;
@@ -534,6 +571,25 @@ impl Heading {
     }
 }
 
+fn kept_off_an_edge(mesh: &Mesh, link: &Link, agent: &Agent, backs: DVec2) -> DVec2 {
+    let toward = backs.normalize_or_zero() * METRES_OF_GROUND_FELT_BEHIND_ONE_WHO_BACKS_OFF;
+
+    let goes_away = toward.dot(flat(agent.feet) - flat(link.from)) >= 0.0;
+    let is_ground = mesh.stands(agent.feet + DVec3::new(toward.x, 0.0, toward.y));
+
+    if goes_away && !is_ground {
+        DVec2::ZERO
+    } else {
+        backs
+    }
+}
+
+fn lets_nobody_by_any_more(world: &mut World, entity: Entity) {
+    if let Some(mut walker) = world.get_mut::<Walker>(entity) {
+        walker.lets_by = false;
+    }
+}
+
 fn lets_pass(
     (physics, seen): (&Physics, Seen),
     link: &Link,
@@ -567,7 +623,9 @@ pub fn agents_go(
     let seen = navigation.seen();
     let Headings { of, queues } = &mut *headings;
 
-    of.retain(|entity, _| agents.contains(*entity));
+    for (entity, _) in of.extract_if(.., |entity, _| !agents.contains(*entity)) {
+        commands.queue(move |world: &mut World| lets_nobody_by_any_more(world, entity));
+    }
 
     let mut found: Vec<Agent> = agents
         .iter()
@@ -738,6 +796,8 @@ pub fn agents_go(
 
     others.sort_by_key(|(entity, ..)| *entity);
 
+    let nobody_leads: Vec<Entity> = others.iter().map(|(entity, ..)| *entity).collect();
+
     let mut ground = Ground::default();
 
     for (agent, (is_led, _)) in found.iter().zip(&wishes) {
@@ -750,6 +810,15 @@ pub fn agents_go(
         }
 
         let heading = &of[&agent.entity];
+
+        if seen == Seen::FromTheSide {
+            if let Some(end) = heading.ends_near(agent) {
+                ground.is_gone_over(agent.entity, vec![end], room);
+            }
+
+            continue;
+        }
+
         let link = match &heading.led {
             Some(led) => Some(led.link),
             None => heading.seeks().filter(|_| seek.contains_key(&agent.entity)),
@@ -771,10 +840,7 @@ pub fn agents_go(
     let mut asides: BTreeMap<Entity, Aside> = BTreeMap::new();
 
     for (agent, mover) in found.iter().zip(&mut movers) {
-        let stands_there = seen.leaves_room_to_step_aside()
-            && agent.has_arrived
-            && agent.goal.is_some()
-            && agent.walking.stands;
+        let stands_there = agent.has_arrived && agent.goal.is_some() && agent.walking.stands;
         let Some(mesh) = navigation.mesh_of(&agent.kind).filter(|_| stands_there) else {
             continue;
         };
@@ -784,6 +850,7 @@ pub fn agents_go(
             radius: agent.radius,
             height: agent.height,
             mesh,
+            seen,
         };
         let begins = || agent.walking.wanted == Vec3::ZERO && ground.asks_to_step_aside(&one);
 
@@ -830,18 +897,81 @@ pub fn agents_go(
         }
     }));
 
-    let steered = if seen.leaves_room_to_step_aside() {
-        Crowd::default().steered(&movers, seconds)
+    let passes = if seen == Seen::FromTheSide {
+        let passers: Vec<Passer> = found
+            .iter()
+            .zip(&wishes)
+            .zip(&movers)
+            .map(|((agent, (is_led, wish)), mover)| {
+                let heading = &of[&agent.entity];
+                let until = heading.steps_to.or_else(|| heading.walks_on_to());
+
+                let does = if *is_led && !wish.is_steered {
+                    Does::IsOnALink
+                } else if let Some(until) = until.filter(|_| !wish.waits && mover.wanted.x != 0.0) {
+                    Does::Walks {
+                        wants: mover.wanted.x,
+                        until: until.x,
+                    }
+                } else if *is_led {
+                    Does::Waits {
+                        wants: mover.wanted.x,
+                    }
+                } else {
+                    Does::Stands
+                };
+
+                Passer {
+                    entity: agent.entity,
+                    at: agent.feet,
+                    goes: agent.goes.x,
+                    radius: agent.radius,
+                    height: agent.height,
+                    does,
+                    held_up_since: heading.held_up_since,
+                }
+            })
+            .chain(
+                movers[found.len()..]
+                    .iter()
+                    .zip(nobody_leads)
+                    .map(|(mover, entity)| Passer {
+                        entity,
+                        at: mover.at,
+                        goes: mover.velocity.x,
+                        radius: mover.radius,
+                        height: mover.height,
+                        does: Does::IsLedByNobodyHere,
+                        held_up_since: None,
+                    }),
+            )
+            .collect();
+
+        made_room(&passers, step)
     } else {
-        movers.iter().map(|mover| mover.wanted).collect()
+        vec![Passes::default(); found.len()]
+    };
+    let steered: Vec<DVec2> = if seen == Seen::FromTheSide {
+        passes.iter().map(|passes| DVec2::X * passes.goes).collect()
+    } else {
+        Crowd::default().steered(&movers, seconds)
     };
 
-    for ((agent, (is_led, wish)), steered) in found.iter().zip(wishes).zip(steered) {
+    for (((agent, (is_led, wish)), steered), passes) in
+        found.iter().zip(wishes).zip(steered).zip(passes)
+    {
         let entity = agent.entity;
         let heading = of.entry(entity).or_default();
-        let Ok((_, _, mut navigates, mut walking, mut place, _)) = agents.get_mut(entity) else {
+        let Ok((_, mut walker, mut navigates, mut walking, mut place, _)) = agents.get_mut(entity)
+        else {
             continue;
         };
+
+        heading.held_up_since = passes.held_up_since;
+
+        if walker.lets_by != passes.lets_by {
+            walker.lets_by = passes.lets_by;
+        }
 
         if stopped.contains(&entity) || wish.arrives {
             walking.wanted = Vec3::ZERO;

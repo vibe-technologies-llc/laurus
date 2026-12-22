@@ -22,7 +22,7 @@ use crate::{
     form::vector,
     hanging::{Hanging, Whereabouts},
     parts::Walker,
-    physics::{InSolids, Physics, owner, turn_of, volume_of, wide},
+    physics::{InSolids, Physics, are_legs, owner, turn_of, volume_of, wide},
     rivers::Rivers,
     swells::{Seas, Swells},
     vehicles::Vehicle,
@@ -528,8 +528,7 @@ pub fn fluids_push(
                 continue;
             };
 
-            if let Some(walker) =
-                owner(body.user_data).filter(|_| solid.user_data == body.user_data)
+            if let Some(walker) = owner(body.user_data).filter(|_| are_legs(solid.user_data))
                 && let Ok((parts, mut walking)) = walkers.get_mut(walker)
             {
                 let feet = whereabouts.standing(walker).at;

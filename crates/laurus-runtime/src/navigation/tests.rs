@@ -18,6 +18,7 @@ use crate::{
 mod asides;
 mod flat;
 mod links;
+mod room;
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const SECONDS: usize = 60;

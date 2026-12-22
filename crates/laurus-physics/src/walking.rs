@@ -39,7 +39,7 @@ use crate::{
     form::vector,
     limbs::Limp,
     parts::Walker,
-    physics::{Embodied, Moving, Physics, is_climbed, wide},
+    physics::{Embodied, Moving, Physics, are_legs, is_climbed, let_others_by, wide},
     plane::{Plane, WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE, flat, within_the_plane},
     vehicles::Seating,
 };
@@ -931,15 +931,40 @@ impl Walking {
 }
 
 type BodyKind = fn(&RigidBody) -> bool;
+type IsMet = &'static dyn Fn(ColliderHandle, &Collider) -> bool;
+
+fn is_no_walker(_: ColliderHandle, solid: &Collider) -> bool {
+    !are_legs(solid.user_data)
+}
+
+fn is_no_walker_who_lets_by(_: ColliderHandle, solid: &Collider) -> bool {
+    !let_others_by(solid.user_data)
+}
 
 impl Physics {
     fn others_than(&self, walker: RigidBodyHandle) -> QueryPipeline<'_> {
-        self.world.query_pipeline_with_filter(
-            QueryFilter::new()
-                .exclude_sensors()
-                .exclude_rigid_body(walker)
-                .groups(self.meets(walker)),
-        )
+        self.world
+            .query_pipeline_with_filter(self.what_stops(walker))
+    }
+
+    fn others_met_by(&self, walker: RigidBodyHandle, lets_by: bool) -> QueryPipeline<'_> {
+        let is_met: IsMet = if lets_by {
+            &is_no_walker
+        } else {
+            &is_no_walker_who_lets_by
+        };
+
+        self.world.query_pipeline_with_filter(QueryFilter {
+            predicate: self.plane.map(|_| is_met),
+            ..self.what_stops(walker)
+        })
+    }
+
+    fn what_stops<'a>(&self, walker: RigidBodyHandle) -> QueryFilter<'a> {
+        QueryFilter::new()
+            .exclude_sensors()
+            .exclude_rigid_body(walker)
+            .groups(self.meets(walker))
     }
 
     fn climbed_in_front(&self, walker: RigidBodyHandle, [least, most]: [DVec3; 2]) -> Fronts {
@@ -1022,7 +1047,7 @@ impl Physics {
         let feet = stood + self.carries(walking, stood) * seconds;
 
         let mut walk = Walk {
-            queries: self.others_than(body),
+            queries: self.others_met_by(body, walker.lets_by),
             around: Around::default(),
             fronts: Fronts::default(),
             round: walker.round(upright),

@@ -1,5 +1,5 @@
 use bevy_ecs::hierarchy::ChildOf;
-use laurus_physics::Moving;
+use laurus_physics::{Moving, Walker};
 use laurus_platform::{Key as Pressed, Press};
 use laurus_scene::{Place, Scene};
 
@@ -333,4 +333,43 @@ fn a_crate_who_joined_shoves_in_a_plane_moves_as_they_meet_it_and_both_end_where
             assert_eq!(place(&played.guest, what).z, was.z);
         }
     }
+}
+
+#[test]
+fn who_joined_walks_by_one_the_host_has_let_them_by_in_a_plane_without_a_halt() {
+    const COMES: &str = r#"
+[entities.comes]
+place.at = [9.0, 0.0, 0.0]
+walker = {}
+navigates = { to = [-12.0, 0.0, 0.0], speed = 1.5 }
+"#;
+
+    let mut played = two_in(SEEN_FROM_THE_SIDE, COMES, 60);
+
+    let mut was = place(&played.guest, "someone-2").x;
+    let mut is_let_by = false;
+    let mut slowest = f64::INFINITY;
+
+    presses(&mut played.guest, Pressed::KeyD, Press::Pressed);
+    played.milliseconds(500);
+
+    for _ in 0..12 {
+        played.milliseconds(250);
+
+        let is = place(&played.guest, "someone-2").x;
+
+        slowest = slowest.min(is - was);
+        was = is;
+        is_let_by |= played
+            .guest
+            .world
+            .get::<Walker>(entity(&played.guest, "comes").expect("known"))
+            .is_some_and(|walker| walker.lets_by);
+    }
+
+    let [person, comes] = ["someone-2", "comes"].map(|what| place(&played.host, what).x);
+
+    assert!(is_let_by);
+    assert!(person > comes, "{person} {comes}");
+    assert!(slowest > 0.2, "{slowest}");
 }

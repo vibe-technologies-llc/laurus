@@ -101,11 +101,33 @@ asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) kno
 - **They are led by the wish as ever**: up and down it on a ladder, down and a leap to drop through a platform
   (`a_walker_in_a_plane_finds_its_way_up_a_ladder_and_drops_through_a_walkway_and_off_a_shelf`,
   `a_way_in_a_plane_ends_alike_at_every_rate_of_frames`).
-- **Nobody steps aside from the side**: there is nowhere to step, so the crowd steers no one there and walkers sent about pass one another by their
-  layers, or stop where they meet.
+- **From the side one lets the other by** (`made_room`, `navigation/passing.rs`): there is one way along and nowhere to step to, so no crowd steers there. Of two who
+  meet, one stands back and the other walks by in front of it. Turning back to where there is room would leave a ledge with none stuck for good, and
+  two who both walk on are walked through. It is worked out each step for all together, from where they are and mean to go:
+  - Who heads left waits for who heads right, so of two crowds one passes whole while the other stands
+    (`two_crowds_heading_opposite_ways_pass_by_one_another_and_nobody_walks_through_anybody`). Who has been held up for three seconds goes before all who
+    have not, the longest held first, so nobody waits for good; who goes first follows nobody either, or two who each stand behind one who waits for the
+    other would never be done.
+  - Who walks faster keeps a quarter of a metre behind who walks slower, and goes by after those three seconds
+    (`who_walks_faster_keeps_behind_who_walks_slower_a_while_and_then_goes_by`). Who stands is walked by at once, and so is a queue at a link.
+  - One nobody leads, as a person, is let by as they come and gone by once they have stood in the way for a second, but only by who is sent past them:
+    who is sent to them, as one who chases, is stopped by them as ever
+    (`whoever_nobody_leads_is_let_by_as_they_come_and_gone_by_as_they_stand`).
+- **Who stands back is no obstacle meanwhile**: `lets_by` of their `walker` (`physics.md`), set on one of the two from just before they would touch until they are apart, so nobody is
+  pushed, off an edge or at all (`two_who_meet_on_a_ledge_or_a_stair_let_one_another_by_and_neither_falls_off`). Everyone else, who stands where they were sent
+  too, is as solid to a person as their layers say. Layers that go through one another change nothing of who waits
+  (`two_whose_layers_go_through_one_another_make_room_all_the_same`). `scenes/yard.toml` has two porters who meet on their rounds. For a hundred on one floor it costs
+  0.02 ms a step of the 0.47 they take, as much as the crowd does from above (`what_a_hundred_who_make_room_cost`).
+- **Who stands where another is sent steps along** to the nearest free place and comes back as it can, as in 3D, but only for that: who merely passes needs no room
+  (`who_stands_where_another_is_sent_makes_room_along_the_ledge_and_comes_back`).
+- **Who waits for a link does not back off an edge** (`kept_off_an_edge`): on a walkway shorter than the queue they stand closer
+  (`who_waits_for_a_ladder_on_a_walkway_too_short_for_the_queue_never_backs_off_its_edge`), and who comes off the ladder walks by them.
+- **Down a ladder in front one goes on until level with the floor** and only then steps off (`climbs_in_front`), since the walk steps off no higher than 3 cm above one:
+  begun higher, who came down at 2 m/s hung there for good (`a_ladder_come_down_at_any_pace_is_got_off_at_its_foot`).
 - **From above the picture is the ground**: what is solid stands on a floor as walls a walker high, filled inside (`stood_upright`), and Recast lays the
   rest; no one climbs, drops or leaps there, and the crowd steers all as in 3D
-  (`walkers_in_a_plane_seen_from_above_go_round_its_walls_and_one_another`).
+  (`walkers_in_a_plane_seen_from_above_go_round_its_walls_and_one_another`,
+  `two_crowds_in_a_corridor_seen_from_above_step_round_one_another`).
 - **A walker in a plane is not turned**, since its bearing would turn its picture: `heads` mirrors that (`2d.md`).
 
 ## Ways
@@ -217,5 +239,5 @@ ladder both ways, and one who does not climb takes the ramp
 `scenes/crowd.toml` is that of crowds: two crowds crossing through the gaps of a wall, and one who goes down a stair and
 over and back up again, each sent back where it came from as it arrives, all of one prefab, `scenes/crowd/someone.toml`
 (`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).
-`scenes/yard.toml` is that of a plane: its porter goes round by a ladder, down through a walkway and up an edge
-(`the_porter_of_the_yard_makes_its_round_by_the_ladder_and_down_through_the_walkway`).
+`scenes/yard.toml` is that of a plane: its porters go round by a ladder, down through a walkway and up an edge, past one another
+(`the_porters_of_the_yard_make_their_rounds_by_the_ladder_and_down_through_the_walkway_past_one_another`).

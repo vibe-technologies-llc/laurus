@@ -41,8 +41,4 @@ impl Seen {
     pub fn is_laid_at(self, tile: TileAt) -> bool {
         self != Self::FromTheSide || tile.z == 0
     }
-
-    pub fn leaves_room_to_step_aside(self) -> bool {
-        self != Self::FromTheSide
-    }
 }

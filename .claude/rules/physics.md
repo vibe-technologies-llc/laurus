@@ -256,6 +256,9 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   (`a_hinge_in_a_flat_scene_swings_within_it_whatever_way_its_up_is`). A rail slides along the joint's up as ever.
 - **A walker walks along X alone.** What faces out of the picture is felt by the way it faces within it, or not at all, so no
   slope of a model's hull leads anyone off sideways. Leaps, ledges, vaults, kicks from a wall, ladders and water go as they do in 3D.
+- **A walker who `lets_by` meets no other walker and none meets them**, from the side alone (`others_met_by`): it is how one stands back for another where there
+  is no way round (*In a flat scene* in `navigation.md`). It is a flag of the `walker`, so a save has it and who joined over the network walks by them at once
+  (`who_joined_walks_by_one_the_host_has_let_them_by_in_a_plane_without_a_halt`).
 - **A ladder in a flat scene is climbed in front of**: a `solid` that `is_climbed` and `lets_through`, or a tile that feels like a
   ladder. In the plane one cannot walk into its face, so a wish up takes hold of what is behind the feet and up to half a body over
   them (`Fronts`), and a wish down of what goes on below them. On it one goes up and down at the pace of any ladder and steps off

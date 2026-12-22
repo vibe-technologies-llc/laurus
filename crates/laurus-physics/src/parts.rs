@@ -85,6 +85,7 @@ laurus_scene::part! {
         crouched: f32 = 1.1, METRES, "How tall they stand crouched, in metres.";
         crouches: bool = false, Kind::Flag, "Whether they are asked to crouch.";
         is_low: bool = false, Kind::Flag, "Whether they are crouched now.";
+        lets_by: bool = false, Kind::Flag, "Whether they stand back now in a flat scene seen from the side, so that whoever walks goes by them.";
         gravity: f32 = 1.0, Kind::number(0.0, 100.0, "×"), "How many times as strongly they fall as other things do.";
         gathers: f32 = 0.08, SECONDS, "How many seconds they take to come most of the way to the pace they are asked to go at, or to a stop.";
         keeps: f32 = 0.0, SECONDS, "How many seconds speed beyond what they are asked to go at takes to fall away; 0 loses it at once.";
@@ -131,6 +132,7 @@ laurus_scene::part! {
         "Now" folded [
             crouches,
             is_low as "Is crouched",
+            lets_by as "Stands back",
         ]
     }
 }
