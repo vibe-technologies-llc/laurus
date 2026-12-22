@@ -101,204 +101,74 @@ model.file = "models/box.glb"
 solid = {}
 
 [entities.west-1]
+from = "crowd/someone.toml"
 place = { at = [-12.0, 0.02, -8.0], bearing = 90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.west-1-paces]
-parent = "west-1"
-space = { name = "paces", x = "going_along" }
-
-[entities.west-1-stands]
-parent = "west-1"
-gait = { of = "paces", clip = "stand" }
-
-[entities.west-1-walks]
-parent = "west-1"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.west-2]
+from = "crowd/someone.toml"
 place = { at = [-12.0, 0.02, -4.0], bearing = 90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.west-2-paces]
-parent = "west-2"
-space = { name = "paces", x = "going_along" }
-
-[entities.west-2-stands]
-parent = "west-2"
-gait = { of = "paces", clip = "stand" }
-
-[entities.west-2-walks]
-parent = "west-2"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.west-3]
+from = "crowd/someone.toml"
 place = { at = [-12.0, 0.02, 0.0], bearing = 90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.west-3-paces]
-parent = "west-3"
-space = { name = "paces", x = "going_along" }
-
-[entities.west-3-stands]
-parent = "west-3"
-gait = { of = "paces", clip = "stand" }
-
-[entities.west-3-walks]
-parent = "west-3"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.west-4]
+from = "crowd/someone.toml"
 place = { at = [-12.0, 0.02, 4.0], bearing = 90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.west-4-paces]
-parent = "west-4"
-space = { name = "paces", x = "going_along" }
-
-[entities.west-4-stands]
-parent = "west-4"
-gait = { of = "paces", clip = "stand" }
-
-[entities.west-4-walks]
-parent = "west-4"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.west-5]
+from = "crowd/someone.toml"
 place = { at = [-12.0, 0.02, 8.0], bearing = 90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.west-5-paces]
-parent = "west-5"
-space = { name = "paces", x = "going_along" }
-
-[entities.west-5-stands]
-parent = "west-5"
-gait = { of = "paces", clip = "stand" }
-
-[entities.west-5-walks]
-parent = "west-5"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.east-1]
+from = "crowd/someone.toml"
 place = { at = [12.0, 0.02, -6.0], bearing = -90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.east-1-paces]
-parent = "east-1"
-space = { name = "paces", x = "going_along" }
-
-[entities.east-1-stands]
-parent = "east-1"
-gait = { of = "paces", clip = "stand" }
-
-[entities.east-1-walks]
-parent = "east-1"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.east-2]
+from = "crowd/someone.toml"
 place = { at = [12.0, 0.02, -2.0], bearing = -90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.east-2-paces]
-parent = "east-2"
-space = { name = "paces", x = "going_along" }
-
-[entities.east-2-stands]
-parent = "east-2"
-gait = { of = "paces", clip = "stand" }
-
-[entities.east-2-walks]
-parent = "east-2"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.east-3]
+from = "crowd/someone.toml"
 place = { at = [12.0, 0.02, 2.0], bearing = -90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.east-3-paces]
-parent = "east-3"
-space = { name = "paces", x = "going_along" }
-
-[entities.east-3-stands]
-parent = "east-3"
-gait = { of = "paces", clip = "stand" }
-
-[entities.east-3-walks]
-parent = "east-3"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.east-4]
+from = "crowd/someone.toml"
 place = { at = [12.0, 0.02, 6.0], bearing = -90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.east-4-paces]
-parent = "east-4"
-space = { name = "paces", x = "going_along" }
-
-[entities.east-4-stands]
-parent = "east-4"
-gait = { of = "paces", clip = "stand" }
-
-[entities.east-4-walks]
-parent = "east-4"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.climber]
+from = "crowd/someone.toml"
 place = { at = [13.0, 1.02, -15.0], bearing = -90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.climber-paces]
-parent = "climber"
-space = { name = "paces", x = "going_along" }
-
-[entities.climber-stands]
-parent = "climber"
-gait = { of = "paces", clip = "stand" }
-
-[entities.climber-walks]
-parent = "climber"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.view]
 place = { at = [0.0, 16.0, 24.0], pitch = -34.0 }

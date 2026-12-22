@@ -215,7 +215,7 @@ In a flat scene the ground is drawn as a band where one stands, since it is seen
 ladder both ways, and one who does not climb takes the ramp
 (`the_sample_walkers_go_through_the_wood_up_the_ladder_and_over_the_gap_and_the_wall`).
 `scenes/crowd.toml` is that of crowds: two crowds crossing through the gaps of a wall, and one who goes down a stair and
-over and back up again, each sent back where it came from as it arrives
+over and back up again, each sent back where it came from as it arrives, all of one prefab, `scenes/crowd/someone.toml`
 (`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).
 `scenes/yard.toml` is that of a plane: its porter goes round by a ladder, down through a walkway and up an edge
 (`the_porter_of_the_yard_makes_its_round_by_the_ladder_and_down_through_the_walkway`).

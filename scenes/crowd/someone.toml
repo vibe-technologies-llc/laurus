@@ -1,0 +1,19 @@
+laurus = "scene"
+version = 1
+
+[entities.figure]
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion.clip = "paces"
+
+[entities.paces]
+parent = "figure"
+space = { name = "paces", x = "going_along", y = "" }
+
+[entities.stands]
+parent = "figure"
+gait = { of = "paces", clip = "stand" }
+
+[entities.walks]
+parent = "figure"
+gait = { of = "paces", clip = "walk", x = 1.4 }

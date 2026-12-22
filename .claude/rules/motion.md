@@ -98,6 +98,12 @@ foot.joint = "b_LeftFoot01_017"
   (`a_body_turns_as_far_as_its_clip_turns_it_however_the_frames_fall`). Where hips sway, so does the entity and what
   hangs from it, so name the joint at the root where a skeleton has one. A `walker` is given the turn in its bearing
   alone, at both ends of its step, so it shows at once.
+- **A model that walks hangs below its `walker`, turned by half**: a model faces its +Z and a walker goes toward its own -Z, so a
+  figure is a child with `place.bearing = 180.0`, as in `scenes/crowd/someone.toml`. A model beside the `walker` itself faces away
+  from where it goes, and hears a `going_along` below nothing, so its gaits leave it standing. A script that turns the walker
+  the other way itself does as well. The samples are held to it
+  (`every_figure_of_the_samples_faces_where_its_walker_goes`,
+  `every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_goes`).
 - **`gaze` turns a joint to see** where its own entity stands, or the one it names by `at`, found as `find` finds
   one; no further than `most` from where the clips have it. `ahead` is the way the joint faces in the model at
   rest. **`reach` puts a joint there** by bending the two above it, the bend on the side it was. Both come after

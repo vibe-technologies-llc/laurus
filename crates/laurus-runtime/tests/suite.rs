@@ -10,6 +10,7 @@ mod decals;
 mod decoding;
 mod exporting;
 mod eyes;
+mod facing;
 mod films;
 mod generating;
 #[path = "../../laurus-wayland/tests/hosted.rs"]

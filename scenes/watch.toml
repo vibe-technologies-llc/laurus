@@ -53,23 +53,10 @@ place.at = [-16.0, 0.0, 14.0]
 place.at = [-6.0, 0.0, 14.0]
 
 [entities.patrol]
+from = "crowd/someone.toml"
 place = { at = [-6.0, 0.02, -10.0], bearing = 180.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 mind = {}
-
-[entities.patrol-paces]
-parent = "patrol"
-space = { name = "paces", x = "going_along" }
-
-[entities.patrol-stands]
-parent = "patrol"
-gait = { of = "paces", clip = "stand" }
-
-[entities.patrol-walks]
-parent = "patrol"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.patrol-to-1]
 parent = "patrol"
@@ -104,23 +91,10 @@ parent = "patrol"
 intent = { name = "at-4", lasts = 1.5, then = "to-1" }
 
 [entities.guard]
+from = "crowd/someone.toml"
 place = { at = [6.0, 0.02, 4.0], bearing = -90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 mind = { watches = "stranger", sight = 12.0 }
-
-[entities.guard-paces]
-parent = "guard"
-space = { name = "paces", x = "going_along" }
-
-[entities.guard-stands]
-parent = "guard"
-gait = { of = "paces", clip = "stand" }
-
-[entities.guard-walks]
-parent = "guard"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.guard-watches]
 parent = "guard"
@@ -155,24 +129,11 @@ parent = "guard"
 turn = { from = "chases", to = "returns", when = "unseen > 2" }
 
 [entities.stranger]
+from = "crowd/someone.toml"
 place = { at = [-12.0, 0.02, -4.0], bearing = 90.0 }
-model.file = "models/figure.glb"
-motion.clip = "paces"
 walker = {}
 navigates = {}
 script.file = "scripts/crosses.rhai"
-
-[entities.stranger-paces]
-parent = "stranger"
-space = { name = "paces", x = "going_along" }
-
-[entities.stranger-stands]
-parent = "stranger"
-gait = { of = "paces", clip = "stand" }
-
-[entities.stranger-walks]
-parent = "stranger"
-gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.view]
 place = { at = [0.0, 16.0, 24.0], pitch = -34.0 }
