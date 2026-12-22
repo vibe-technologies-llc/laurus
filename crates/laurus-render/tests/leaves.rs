@@ -60,15 +60,20 @@ fn a_leaf_in_a_room_that_glows_evenly_cannot_be_told_from_the_room() {
                     .collect::<Vec<_>>(),
             );
 
-            for effort in [Effort::REFERENCE, Effort::LIVE] {
+            let [traced, live] = [Effort::REFERENCE, Effort::LIVE].map(|effort| {
                 let views = repeat_n(from(1.0, NO_STOPS), SETTLED);
-                let found = mean_nits(&lit.filmed(&[], NIGHT, effort, views));
 
-                assert!(
-                    near(found, 3.0, 0.02),
-                    "{lets_through} at {roughness}: {found}"
-                );
-            }
+                mean_nits(&lit.filmed(&[], NIGHT, effort, views))
+            });
+
+            assert!(
+                near(traced, 3.0, 0.02),
+                "{lets_through} at {roughness}: {traced}"
+            );
+            assert!(
+                near(live, traced.y, 0.02),
+                "{lets_through} at {roughness}: {live} against {traced}"
+            );
 
             lit.heard_nothing();
         }

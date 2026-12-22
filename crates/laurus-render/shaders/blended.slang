@@ -11,6 +11,9 @@ static const float MOST_FRAMES = 32.0;
 static const float MOST_FRAMES_OF_WAVES = 8.0;
 static const float FRAMES_BEFORE_TRUSTED = 4.0;
 static const float SPARK = 5.0;
+static const float DIMMEST_SPARK = 25.0;
+static const float STANDS_OUT = 1.2;
+static const float LEAST_BESIDE = 4.0;
 
 struct Blending
 {
@@ -25,6 +28,7 @@ struct Blending
 [[vk::binding(28, 0)]] RWTexture2D<float4> scatteredNow;
 [[vk::binding(29, 0)]] RWTexture2D<float4> mirroredNow;
 [[vk::binding(30, 0)]] RWTexture2D<float4> moments;
+[[vk::binding(31, 0)]] Texture2D<float4> metered;
 [[vk::push_constant]] Blending blending;
 
 struct Past
@@ -40,6 +44,8 @@ struct Own
     float4 light;
     float mean;
     float square;
+    float brightestBeside;
+    float beside;
 };
 
 Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual)
@@ -49,11 +55,15 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual)
     float3 filled = 0.0;
     float together = 0.0;
     float farthest = 0.0;
+    float2 hottest = 0.0;
+    float ordinary = 0.0;
     Own own;
 
     own.light = light[pixel];
     own.mean = 0.0;
     own.square = 0.0;
+    own.brightestBeside = 0.0;
+    own.beside = 0.0;
 
     for (int y = -1; y <= 1; y++)
     {
@@ -66,9 +76,17 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual)
             own.mean += found / 9.0;
             own.square += found * found / 9.0;
 
-            if (there.a >= 0.0
-                && abs(specular[at].a - roughness) < AS_ROUGH
-                && dot(unfolded(facing[at].zw), unfolded(plane.zw)) > ALIKE)
+            bool isOfTheSurface = abs(specular[at].a - roughness) < AS_ROUGH
+                && dot(unfolded(facing[at].zw), unfolded(plane.zw)) > ALIKE;
+
+            if (isOfTheSurface && any(int2(x, y) != 0))
+            {
+                hottest = float2(max(hottest.x, found), clamp(found, hottest.y, hottest.x));
+                ordinary += found;
+                own.beside += 1.0;
+            }
+
+            if (there.a >= 0.0 && isOfTheSurface)
             {
                 filled += there.rgb;
                 farthest = max(farthest, there.a);
@@ -82,7 +100,14 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual)
         own.light = float4(filled / together, farthest);
     }
 
-    own.light.rgb *= min(1.0, SPARK * max(own.mean, usual) / max(luminance(own.light.rgb), 1e-6));
+    ordinary = max(ordinary - hottest.x - hottest.y, 0.0) / max(own.beside - 2.0, 1.0);
+    own.brightestBeside = hottest.x;
+
+    float shown = shownBy(metered[uint2(0, 0)].r);
+    float most = max(SPARK * max(ordinary, usual), DIMMEST_SPARK / max(shown, 1e-6));
+    float brightness = luminance(own.light.rgb);
+
+    own.light.rgb *= own.beside >= LEAST_BESIDE && brightness > most ? most / brightness : 1.0;
 
     return own;
 }
@@ -156,8 +181,16 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float framesMirrored = past.share > 0.0 ? past.moments.w : 0.0;
 
     float rescaled = frame.exposure / frame.exposureBefore;
-    Own ownScattered = ownOf(scatteredLight, int2(pixel), framesScattered <= 0.0, luminance(past.scattered.rgb) * rescaled);
-    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || surface.transmission == 0.0 || isWaved, luminance(past.mirrored.rgb) * rescaled);
+    Own ownScattered = ownOf(
+        scatteredLight,
+        int2(pixel),
+        framesScattered <= 0.0,
+        luminance(past.scattered.rgb) * rescaled);
+    Own ownMirrored = ownOf(
+        mirroredLight,
+        int2(pixel),
+        framesMirrored <= 0.0 || surface.transmission == 0.0 || isWaved,
+        luminance(past.mirrored.rgb) * rescaled);
     float4 scattered = ownScattered.light;
     float4 mirrored = ownMirrored.light;
     float2 means = float2(ownScattered.mean, ownMirrored.mean);
@@ -170,7 +203,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float3 along = normalize(through);
         float3 seen = through * far + along * (max(mirrored.a, 0.0) * (1.0 - roughness / SMOOTH_AS_A_MIRROR));
         float4 before = mul(frame.clipFromWorldBefore, float4(seen + frame.movedBy, 1.0));
-        float2 was = (before.xy / max(before.w, 1e-6) * 0.5 + 0.5) * float2(frame.size);
+        float2 was = (before.xy / max(before.w, 1e-6) * 0.5 + 0.5) * float2(frame.size) + frame.jitter;
         float parallax = length(was - (here + moved.xy));
         Past behind = pastAt(was, moved.z, surfaceFacing);
 
@@ -211,9 +244,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 trusted = saturate(float2(framesScattered, framesMirrored) / FRAMES_BEFORE_TRUSTED);
     float2 variance = lerp(max(around, overTime), overTime, trusted * trusted) * shares * 2.0;
 
-    float2 deviation = sqrt(variance);
+    float2 beside = float2(ownScattered.brightestBeside, ownMirrored.brightestBeside);
+    float2 deviation = max(sqrt(variance), 1e-6);
+    bool2 isSpark = ownScattered.beside >= LEAST_BESIDE
+        && firsts > beside * STANDS_OUT
+        && bool2(true, roughness > SMOOTH_AS_A_MIRROR);
 
-    scatteredNow[pixel] = toTheNearestHalf(float4(sound(scatteredMean, MOST_LIGHT), min(deviation.x, MOST_LIGHT)));
-    mirroredNow[pixel] = toTheNearestHalf(float4(sound(mirroredMean, MOST_LIGHT), min(deviation.y, MOST_LIGHT)));
+    deviation = max(deviation, select(isSpark, firsts - beside, 0.0)) * select(isSpark, -1.0, 1.0);
+
+    scatteredNow[pixel] = toTheNearestHalf(float4(sound(scatteredMean, MOST_LIGHT), clamp(deviation.x, -MOST_LIGHT, MOST_LIGHT)));
+    mirroredNow[pixel] = toTheNearestHalf(float4(sound(mirroredMean, MOST_LIGHT), clamp(deviation.y, -MOST_LIGHT, MOST_LIGHT)));
     moments[pixel] = toTheNearestHalf(float4(sqrt(seconds), framesScattered, framesMirrored));
 }

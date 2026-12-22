@@ -7,13 +7,42 @@ import shared.shape;
 import shared.world;
 
 static const float STEPS_OF_A_HALF_WORD = 65535.0;
+static const float MOST_A_HALF_HOLDS = 65504.0;
 
 public struct Reservoir
 {
     public uint light;
     public uint at;
     public float weight;
-    public float count;
+    public uint strengthAndCount;
+
+    public static Reservoir none()
+    {
+        Reservoir held;
+
+        held.light = NO_LIGHT;
+        held.at = 0;
+        held.weight = 0.0;
+        held.strengthAndCount = 0;
+
+        return held;
+    }
+
+    [mutating]
+    public void holds(float strength, float count)
+    {
+        strengthAndCount = packHalf2x16(float2(min(strength, MOST_A_HALF_HOLDS), count));
+    }
+
+    public float strength()
+    {
+        return unpackHalf2x16ToFloat(strengthAndCount).x;
+    }
+
+    public float count()
+    {
+        return unpackHalf2x16ToFloat(strengthAndCount).y;
+    }
 };
 
 public struct Wanted
@@ -111,47 +140,45 @@ public struct Choosing
     public Reservoir chosen;
     public float strength;
     public float together;
-    public float count;
 
     public static Choosing nothing()
     {
         Choosing choosing;
 
-        choosing.chosen.light = NO_LIGHT;
-        choosing.chosen.at = 0;
-        choosing.chosen.weight = 0.0;
-        choosing.chosen.count = 0.0;
+        choosing.chosen = Reservoir.none();
         choosing.strength = 0.0;
         choosing.together = 0.0;
-        choosing.count = 0.0;
 
         return choosing;
     }
 
     [mutating]
-    public bool weighs(Reservoir held, float strength, float weight, float count, float chance)
+    public bool weighs(Reservoir held, float strength, float weight, float chance)
     {
-        this.count += count;
-        together += weight;
-
-        if (!(weight > 0.0) || chance * together >= weight)
+        if (!(weight > 0.0) || !isfinite(weight))
         {
             return false;
         }
 
-        chosen.light = held.light;
-        chosen.at = held.at;
+        together += weight;
+
+        if (chance * together >= weight)
+        {
+            return false;
+        }
+
+        chosen = held;
         this.strength = strength;
 
         return true;
     }
 
-    public Reservoir settledOver(float over)
+    public Reservoir settledAs(float count)
     {
         Reservoir settled = chosen;
 
-        settled.weight = strength > 0.0 && over > 0.0 ? together / (over * strength) : 0.0;
-        settled.count = count;
+        settled.weight = strength > 0.0 ? together / strength : 0.0;
+        settled.holds(strength, count);
 
         return settled;
     }

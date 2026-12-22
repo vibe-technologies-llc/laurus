@@ -2,12 +2,13 @@ import shared.buffered;
 import shared.scattering;
 import shared.viewed;
 
+static const float PRESSED = 0.3;
 static const float LEAST_NEW_LIGHT = 0.08;
 static const float MOST_NEW_LIGHT = 0.2;
 static const float LEAST_NEW_LIGHT_FROM_AFAR = 0.02;
 static const float FAST_IN_PIXELS = 20.0;
 static const float SPREADS_KEPT = 1.25;
-static const float SHARPNESS_OF_A_PIXEL = 2.29;
+static const float SHARPNESS_OF_A_PIXEL = 7.0;
 static const float JUST_IN_FRONT = 0.02;
 
 struct Resolving
@@ -46,16 +47,24 @@ float3 recalled(float2 at)
     float2 at12 = (middle + w2 / w12) / size;
     float2 at0 = (middle - 1.0) / size;
     float2 at3 = (middle + 2.0) / size;
-    float3 sum = had.SampleLevel(smooth, float2(at12.x, at12.y), 0.0).rgb * (w12.x * w12.y);
-    float together = w12.x * w12.y;
+    float2 places[5] = { at12, float2(at12.x, at0.y), float2(at0.x, at12.y), float2(at3.x, at12.y), float2(at12.x, at3.y) };
+    float shares[5] = { w12.x * w12.y, w12.x * w0.y, w0.x * w12.y, w3.x * w12.y, w12.x * w3.y };
+    float3 sum = 0.0;
+    float3 least = MOST_LIGHT;
+    float3 most = 0.0;
+    float together = 0.0;
 
-    sum += had.SampleLevel(smooth, float2(at12.x, at0.y), 0.0).rgb * (w12.x * w0.y);
-    sum += had.SampleLevel(smooth, float2(at0.x, at12.y), 0.0).rgb * (w0.x * w12.y);
-    sum += had.SampleLevel(smooth, float2(at3.x, at12.y), 0.0).rgb * (w3.x * w12.y);
-    sum += had.SampleLevel(smooth, float2(at12.x, at3.y), 0.0).rgb * (w12.x * w3.y);
-    together += w12.x * w0.y + w0.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    for (uint tap = 0; tap < 5; tap++)
+    {
+        float3 found = had.SampleLevel(smooth, places[tap], 0.0).rgb;
 
-    return max(sum / together, 0.0);
+        sum += found * shares[tap];
+        together += shares[tap];
+        least = min(least, found);
+        most = max(most, found);
+    }
+
+    return clamp(sum / together, least, most);
 }
 
 [shader("compute")]
@@ -86,7 +95,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         for (int x = -1; x <= 1; x++)
         {
             int2 from = clamp(traced + int2(x, y), int2(0), int2(frame.size) - 1);
-            float3 found = pressed(light[from].rgb, shown);
+            float3 found = pressed(light[from].rgb, shown * PRESSED);
             float2 off = float2(traced + int2(x, y)) + 0.5 - frame.jitter - at;
             float share = exp(-SHARPNESS_OF_A_PIXEL * dot(off, off));
             float far = away[from];
@@ -115,12 +124,12 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (resolving.remembers == 0 || any(was < 0.0) || any(was >= float2(frame.shown)))
     {
-        resolved[pixel] = toTheNearestHalf(float4(released(now, shown), 1.0));
+        resolved[pixel] = toTheNearestHalf(float4(released(now, shown * PRESSED), 1.0));
 
         return;
     }
 
-    float3 past = pressed(recalled(was) * (frame.exposure / frame.exposureBefore), shown);
+    float3 past = pressed(recalled(was) * (frame.exposure / frame.exposureBefore), shown * PRESSED);
     float3 reach = sqrt(max(square - mean * mean, 0.0)) * SPREADS_KEPT + 1e-5;
     float3 off = (past - mean) / reach;
     float most = max(abs(off.x), max(abs(off.y), abs(off.z)));
@@ -135,5 +144,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     share *= frame.shown.y > frame.size.y ? closest : 1.0;
     share = max(share, LEAST_NEW_LIGHT_FROM_AFAR);
 
-    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown), 1.0));
+    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown * PRESSED), 1.0));
 }

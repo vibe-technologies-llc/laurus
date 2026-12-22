@@ -320,7 +320,11 @@ impl Filters {
             .reads(blended::bound::AWAY_BEFORE, before.away)
             .reads(blended::bound::SCATTERED_BEFORE, scattered)
             .reads(blended::bound::MIRRORED_BEFORE, mirrored)
-            .reads(blended::bound::MOMENTS_BEFORE, moments);
+            .reads(blended::bound::MOMENTS_BEFORE, moments)
+            .reads(
+                blended::bound::METERED,
+                finishing.given.metered.unwrap_or(light.scattered),
+            );
 
         let blended = Light {
             scattered: pass.writes(blended::bound::SCATTERED_NOW, blank[0]),
@@ -357,7 +361,8 @@ impl Filters {
                 .reads(smoothed::bound::AWAY, surfaces.away)
                 .reads(smoothed::bound::SCATTERED_LIGHT, light.scattered)
                 .reads(smoothed::bound::MIRRORED_LIGHT, light.mirrored)
-                .reads(smoothed::bound::MOMENTS, moments);
+                .reads(smoothed::bound::MOMENTS, moments)
+                .reads(smoothed::bound::MOTION, surfaces.motion);
 
             light = Light {
                 scattered: pass.writes(smoothed::bound::SCATTERED_NOW, blank[0]),

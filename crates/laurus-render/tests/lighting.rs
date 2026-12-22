@@ -23,6 +23,10 @@ const PICTURE: Size = Size {
     width: 48,
     height: 48,
 };
+const ROOM: Size = Size {
+    width: 240,
+    height: 160,
+};
 pub(crate) const NIGHT: Sky = Sky {
     toward_the_sun: Vec3::Y,
     lux_above_the_air: 0.0,
@@ -751,6 +755,61 @@ fn a_still_view_played_live_settles_into_the_mean_of_what_was_traced() {
         assert!(
             (still - wanted).abs().max_element() < wanted.x * 0.01,
             "{percent}: {still} against {wanted}"
+        );
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let walls = Chamber {
+        half: 2.0,
+        material: matt(0.6, 0.0),
+    }
+    .squares();
+    let pillars = (-3..=3).flat_map(|along| {
+        [Vec3::X, Vec3::Z].map(|right| Square {
+            centre: Vec3::new(along as f32 * 0.5, 0.0, -1.2),
+            right: right * 0.06,
+            up: Vec3::Y * 2.0,
+            material: matt(0.6, 0.0),
+        })
+    });
+
+    let mut lit = Lit::of(&walls.into_iter().chain(pillars).collect::<Vec<_>>()).seen_at(ROOM);
+
+    let lamp = Lamp {
+        at: DVec3::new(0.0, 1.0, 0.0),
+        toward: Vec3::new(0.2, 1.0, 0.3).normalize(),
+        candela: Vec3::splat(30.0),
+        radius: 0.01,
+        cone: Some(Cone {
+            inner: 0.45,
+            outer: 0.5,
+        }),
+    };
+    let view = View {
+        vertical_field: 1.2,
+        ..held(DVec3::new(0.0, -0.3, 1.8), Vec3::NEG_Z, Vec3::Y, NO_STOPS)
+    };
+    let deep_enough = Effort {
+        bounces: Effort::LIVE.bounces,
+        ..Effort::REFERENCE
+    };
+
+    let wanted = mean_nits(&lit.filmed(&[lamp], NIGHT, deep_enough, repeat_n(view, 512)));
+
+    for step in [DVec3::ZERO, DVec3::X * 0.004] {
+        let found = mean_nits(&lit.filmed(&[lamp], NIGHT, Effort::LIVE, walked(view, step, 40)));
+
+        assert!(
+            near(found, wanted.y, 0.05),
+            "{step}: {found} against {wanted}"
         );
     }
 

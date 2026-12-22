@@ -30,26 +30,21 @@ Reservoir found(Surface surface, Lobes lobes, inout Chance chance, out float3 li
     for (uint candidate = 0; candidate < frame.candidates; candidate++)
     {
         Drawn drawn = drawnInTurn(candidate, frame.candidates, surface.stands(), chance);
-        Reservoir one;
+        Reservoir one = Reservoir.none();
 
         one.light = numberOf(drawn);
         one.at = packedChance(chance.two());
-        one.weight = 0.0;
-        one.count = 1.0;
 
         float strength = wantedOfWhatWasDrawn(drawn, one.at, surface, lobes).strength;
 
         choosing.weighs(
             one,
             strength,
-            drawn.share > 0.0 ? strength / drawn.share : 0.0,
-            1.0,
+            drawn.share > 0.0 ? strength / (drawn.share * float(frame.candidates)) : 0.0,
             chance.one());
     }
 
-    Reservoir best = choosing.settledOver(float(frame.candidates));
-
-    best.count = 1.0;
+    Reservoir best = choosing.settledAs(1.0);
 
     if (best.weight <= 0.0)
     {
@@ -75,12 +70,12 @@ Reservoir remembered(uint2 pixel, Surface surface, inout Chance chance)
 
     if (reusing.remembers == 0 || !wasSeen(pixel, surface.facing, chance.two() - 0.5, index))
     {
-        return Choosing.nothing().chosen;
+        return Reservoir.none();
     }
 
     Reservoir last = before[index];
 
-    last.count = min(last.count, MOST_REMEMBERED);
+    last.holds(last.strength(), min(last.count(), MOST_REMEMBERED));
 
     return last;
 }
@@ -101,7 +96,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (far <= 0.0 || frame.lights == 0)
     {
-        held[index] = Choosing.nothing().chosen;
+        held[index] = Reservoir.none();
         fresh[pixel] = 0.0;
 
         return;
@@ -114,6 +109,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     Choosing choosing = Choosing.nothing();
     float3 light;
     Reservoir both[2] = { found(surface, lobes, chance, light), remembered(pixel, surface, chance) };
+    float together = both[0].count() + both[1].count();
 
     for (uint one = 0; one < 2; one++)
     {
@@ -122,12 +118,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         choosing.weighs(
             both[one],
             strength,
-            strength * both[one].weight * both[one].count,
-            both[one].count,
+            strength * both[one].weight * both[one].count() / together,
             chance.one());
     }
 
-    held[index] = choosing.settledOver(choosing.count);
+    held[index] = choosing.settledAs(together);
     fresh[pixel] = toTheNearestHalf(float4(sound(light, MOST_LIGHT), 1.0));
     tallysTheRays(pixel);
 }

@@ -477,14 +477,10 @@ impl Reconstruction {
         remembers(&mut pass, reused::bound::BEFORE, had);
         tally.writes(&mut pass, reused::bound::RAY_COUNTS, room);
 
-        let chosen = Chosen {
+        Chosen {
             held: pass.writes_records(reused::bound::HELD, blank),
             fresh: pass.writes(reused::bound::FRESH, fresh),
-        };
-
-        graph.keep_records(chosen.held, &lasting.reservoirs);
-
-        chosen
+        }
     }
 
     fn bounced<'a>(
@@ -558,8 +554,6 @@ impl Reconstruction {
 
         let held = pass.writes_records(merged::bound::HELD, blank);
 
-        graph.keep_records(held, &lasting.bounces);
-
         Bounces { held, ..bounces }
     }
 
@@ -567,8 +561,8 @@ impl Reconstruction {
         &'a self,
         graph: &mut Graph<'a>,
         world: &'a World,
-        readied: &Readied,
-        given: &Given,
+        lasting: &'a Lasting,
+        (readied, given): (&Readied, &Given),
         found: Found,
         tally: &mut Tally,
     ) -> (Light, Picture) {
@@ -582,6 +576,8 @@ impl Reconstruction {
         let [scattered, mirrored, sun] = [Guide::Scattered, Guide::Mirrored, Guide::Sun]
             .map(|guide| graph.picture(size, guide.format()));
         let raw = graph.picture(size, Format::FourHalves);
+        let lights_kept = graph.records(bytes_for(size, BYTES_OF_A_RESERVOIR));
+        let bounces_kept = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
         let room = tally.room(graph);
         let mut pass = graph.compute(self.lit.by(tally), size, &[]);
 
@@ -612,13 +608,21 @@ impl Reconstruction {
         knows_the_heavens(&mut pass, &given.charts);
         tally.writes(&mut pass, lit::bound::RAY_COUNTS, room);
 
+        let lights_kept = pass.writes_records(lit::bound::LIGHTS_KEPT, lights_kept);
+        let bounces_kept = pass.writes_records(lit::bound::BOUNCES_KEPT, bounces_kept);
+
         let light = Light {
             scattered: pass.writes(lit::bound::SCATTERED_LIGHT, scattered),
             mirrored: pass.writes(lit::bound::MIRRORED_LIGHT, mirrored),
             sun: pass.writes(lit::bound::SUN_REACHED, sun),
         };
 
-        (light, pass.writes(lit::bound::RAW, raw))
+        let raw = pass.writes(lit::bound::RAW, raw);
+
+        graph.keep_records(lights_kept, &lasting.reservoirs);
+        graph.keep_records(bounces_kept, &lasting.bounces);
+
+        (light, raw)
     }
 
     fn fogged<'a>(
@@ -903,8 +907,8 @@ impl Reconstruction {
         let (light, raw) = self.lit(
             graph,
             world,
-            readied,
-            given,
+            lasting,
+            (readied, given),
             Found {
                 chosen,
                 bounces,

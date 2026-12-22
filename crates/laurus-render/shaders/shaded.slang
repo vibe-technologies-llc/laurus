@@ -5,7 +5,7 @@ import shared.shape;
 import shared.viewed;
 
 static const float MOST_FRAMES = 32.0;
-static const float FRAMES_BEFORE_A_PIXEL_STANDS_ALONE = 8.0;
+static const float FRAMES_BEFORE_A_PIXEL_STANDS_ALONE = 1.0;
 static const float CHANGED = 0.25;
 static const float ON_ONE_PLANE = 0.02;
 

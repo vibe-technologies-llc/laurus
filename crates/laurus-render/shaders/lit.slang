@@ -13,11 +13,9 @@ import shared.veiled;
 import shared.viewed;
 import shared.world;
 
-static const uint NEIGHBOURS = 4;
 static const float REACH = 24.0;
 static const float ALIKE = 0.9;
 static const float ON_ONE_PLANE = 0.02;
-static const uint NEIGHBOURS_OF_A_BOUNCE = 4;
 static const float REACH_OF_A_BOUNCE = 40.0;
 
 [[vk::binding(9, 0)]] StructuredBuffer<Bounce> bounces;
@@ -31,6 +29,9 @@ static const float REACH_OF_A_BOUNCE = 40.0;
 [[vk::binding(22, 0)]] RWTexture2D<float4> sunReached;
 [[vk::binding(23, 0)]] Texture2D<float4> fogStraight;
 [[vk::binding(24, 0)]] Texture2D<float4> fogAround;
+
+[[vk::binding(25, 0)]] RWStructuredBuffer<Reservoir> lightsKept;
+[[vk::binding(26, 0)]] RWStructuredBuffer<Bounce> bouncesKept;
 
 static const float PIXELS_TO_ONE_MET = 4.0;
 
@@ -94,109 +95,118 @@ bool besides(uint2 pixel, Surface surface, float reach, inout Chance chance, out
         && abs(dot(other.place - surface.place, surface.facing)) <= ON_ONE_PLANE * away[pixel];
 }
 
-Reservoir shared(uint2 pixel, Surface surface, Lobes lobes, inout Chance chance)
+bool isLitFrom(Surface surface, Wanted wanted, inout Chance chance)
 {
-    Choosing choosing = Choosing.nothing();
-    Reservoir own = held[pixel.y * frame.size.x + pixel.x];
-    float strength = wantedOf(own, surface, lobes).strength;
-    uint2 from[NEIGHBOURS];
-    float counts[NEIGHBOURS];
-    float over = own.count;
-
-    choosing.weighs(own, strength, strength * own.weight * own.count, own.count, chance.one());
-
-    for (uint one = 0; one < NEIGHBOURS; one++)
-    {
-        counts[one] = 0.0;
-        from[one] = pixel;
-
-        uint2 at;
-
-        if (!besides(pixel, surface, REACH, chance, at))
-        {
-            continue;
-        }
-
-        Reservoir theirs = held[at.y * frame.size.x + at.x];
-        float theirStrength = wantedOf(theirs, surface, lobes).strength;
-
-        counts[one] = theirs.count;
-        from[one] = at;
-        choosing.weighs(
-            theirs,
-            theirStrength,
-            theirStrength * theirs.weight * theirs.count,
-            theirs.count,
-            chance.one());
-    }
-
-    for (uint one = 0; one < NEIGHBOURS; one++)
-    {
-        if (counts[one] <= 0.0)
-        {
-            continue;
-        }
-
-        Surface other = surfaceSeenAt(from[one]);
-        Lobes theirs = lobesOf(other, -normalize(other.place));
-
-        over += wantedOf(choosing.chosen, other, theirs).strength > 0.0 ? counts[one] : 0.0;
-    }
-
-    return choosing.settledOver(over);
+    return any(reachingThroughNothing(
+        surface.leftToward(wanted.toward),
+        wanted.toward,
+        wanted.far * SHORT_OF_THE_LIGHT,
+        chance) > 0.0);
 }
 
-Bounce sharedBounce(uint2 pixel, Surface surface, Lobes lobes, inout Chance chance)
+Reservoir shared(uint2 pixel, Surface surface, Lobes lobes, inout Chance chance, out bool isOwn)
 {
-    Merging merging = Merging.nothing();
-    Bounce own = bounces[pixel.y * frame.size.x + pixel.x];
-    float over = own.count();
-    uint2 from[NEIGHBOURS_OF_A_BOUNCE];
-    float counts[NEIGHBOURS_OF_A_BOUNCE];
+    uint2 at;
+    bool isBeside = besides(pixel, surface, REACH, chance, at);
+    Reservoir own = held[pixel.y * frame.size.x + pixel.x];
+    Reservoir theirs = isBeside ? held[at.y * frame.size.x + at.x] : Reservoir.none();
+    float ownCount = own.count();
+    float theirCount = theirs.count();
+    float all = ownCount + theirCount;
 
-    merging.weighs(own, strengthOf(own, surface, lobes), 1.0, chance.one());
+    isOwn = false;
 
-    for (uint one = 0; one < NEIGHBOURS_OF_A_BOUNCE; one++)
+    if (all <= 0.0)
     {
-        from[one] = pixel;
-        counts[one] = 0.0;
+        return Reservoir.none();
+    }
 
-        uint2 at;
+    Choosing choosing = Choosing.nothing();
+    float ownStrength = own.weight > 0.0 ? own.strength() : 0.0;
+    float ownHeed = ownCount / all;
+    float theirShare = theirCount / all;
 
-        if (!besides(pixel, surface, REACH_OF_A_BOUNCE, chance, at))
-        {
-            continue;
-        }
+    if (theirs.weight > 0.0)
+    {
+        float strength = wantedOf(theirs, surface, lobes).strength;
+        float heed = theirShare * heeded(theirCount * theirs.strength(), ownCount * strength);
 
-        Bounce theirs = bounces[at.y * frame.size.x + at.x];
+        choosing.weighs(theirs, strength, heed * strength * theirs.weight, chance.one());
+    }
+
+    if (theirCount > 0.0 && ownStrength > 0.0)
+    {
         Surface other = surfaceSeenAt(at);
+        Wanted wanted = wantedOf(own, other, lobesOf(other, -normalize(other.place)));
+        bool isLit = wanted.strength > 0.0 && isLitFrom(other, wanted, chance);
 
-        from[one] = at;
-        counts[one] = theirs.count();
-        merging.weighs(
-            theirs,
-            strengthOf(theirs, surface, lobes),
-            stretchedBetween(theirs, other.place, surface.place),
-            chance.one());
+        ownHeed += theirShare * heeded(ownCount * ownStrength, isLit ? theirCount * wanted.strength : 0.0);
     }
 
-    for (uint one = 0; one < NEIGHBOURS_OF_A_BOUNCE; one++)
+    isOwn = choosing.weighs(own, ownStrength, ownHeed * ownStrength * own.weight, chance.one());
+
+    return choosing.settledAs(all);
+}
+
+bool isReachedFrom(Surface surface, Bounce bounce, inout Chance chance)
+{
+    float3 from = surface.leftToward(bounce.place - surface.place);
+    float3 to = bounce.place - from;
+    float apart = length(to);
+
+    return any(reachingThroughNothing(from, to / apart, apart * SHORT_OF_THE_LIGHT, chance) > 0.0);
+}
+
+Bounce sharedBounce(uint2 pixel, Surface surface, Lobes lobes, inout Chance chance, out bool isOwn)
+{
+    uint2 at;
+    bool isBeside = besides(pixel, surface, REACH_OF_A_BOUNCE, chance, at);
+    Bounce own = bounces[pixel.y * frame.size.x + pixel.x];
+    Bounce theirs = isBeside ? bounces[at.y * frame.size.x + at.x] : Bounce.none();
+    float ownCount = own.count();
+    float theirCount = theirs.count();
+    float all = ownCount + theirCount;
+
+    isOwn = false;
+
+    if (all <= 0.0)
     {
-        if (counts[one] <= 0.0)
+        return Bounce.none();
+    }
+
+    Merging merging = Merging.nothing();
+    float ownStrength = strengthOf(own, surface, lobes);
+    float ownHeed = ownCount / all;
+
+    if (theirCount > 0.0)
+    {
+        Surface other = surfaceSeenAt(at);
+        Lobes theirLobes = lobesOf(other, -normalize(other.place));
+        float theirShare = theirCount / all;
+        float stretched = theirs.weight > 0.0 ? stretchedBetween(theirs, other.place, surface.place) : 0.0;
+        float ownStretched = ownStrength > 0.0 ? stretchedBetween(own, other.place, surface.place) : 0.0;
+
+        if (stretched > 0.0)
         {
-            continue;
+            float strength = strengthOf(theirs, surface, lobes);
+            float byThem = theirCount * strengthOf(theirs, other, theirLobes) / stretched;
+            float heed = theirShare * heeded(byThem, ownCount * strength);
+
+            merging.weighs(theirs, strength, heed * strength * theirs.weight * stretched, chance.one());
         }
 
-        Surface other = surfaceSeenAt(from[one]);
-        Lobes theirs = lobesOf(other, -normalize(other.place));
+        if (ownStrength > 0.0)
+        {
+            float byThem = ownStretched > 0.0 ? theirCount * strengthOf(own, other, theirLobes) / ownStretched : 0.0;
+            bool isReached = byThem > 0.0 && isReachedFrom(other, own, chance);
 
-        bool couldHave = strengthOf(merging.chosen, other, theirs) > 0.0
-            && stretchedBetween(merging.chosen, other.place, surface.place) > 0.0;
-
-        over += couldHave ? counts[one] : 0.0;
+            ownHeed += theirShare * heeded(ownCount * ownStrength, isReached ? byThem : 0.0);
+        }
     }
 
-    return merging.settledOver(over);
+    isOwn = merging.weighs(own, ownStrength, ownHeed * ownStrength * own.weight, chance.one());
+
+    return merging.settledAs(all);
 }
 
 void partsTheWater(
@@ -233,6 +243,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
+    uint index = pixel.y * frame.size.x + pixel.x;
     float far = away[pixel];
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
     float3 along = normalize(through);
@@ -243,6 +254,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         mirroredLight[pixel] = 0.0;
         sunReached[pixel] = 0.0;
         raw[pixel] = throughWhatIsBefore(pixel, along, metresTo(pixel, through), beyondTheAir(along));
+        lightsKept[index] = Reservoir.none();
+        bouncesKept[index] = Bounce.none();
 
         return;
     }
@@ -271,9 +284,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         reached = sunlit.reached;
     }
 
+    Reservoir chosen = Reservoir.none();
+
     if (frame.lights > 0)
     {
-        Reservoir chosen = shared(pixel, surface, lobes, chance);
+        bool isOwn;
+
+        chosen = shared(pixel, surface, lobes, chance, isOwn);
 
         if (chosen.weight > 0.0)
         {
@@ -285,10 +302,14 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
                 chance);
 
             gathered.adds(lobes, wanted.toward, wanted.light * chosen.weight * reached);
+            chosen.weight = isOwn || any(reached > 0.0) ? chosen.weight : 0.0;
         }
     }
 
-    Bounce bounce = sharedBounce(pixel, surface, lobes, chance);
+    lightsKept[index] = chosen;
+
+    bool isOwn;
+    Bounce bounce = sharedBounce(pixel, surface, lobes, chance, isOwn);
 
     if (bounce.weight > 0.0)
     {
@@ -299,6 +320,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float3 reached = reachingThroughNothing(from, toward, apart * SHORT_OF_THE_LIGHT, chance);
         float3 light = bounce.arriving() * bounce.weight * reached;
 
+        bounce.weight = isOwn || any(reached > 0.0) ? bounce.weight : 0.0;
+
         gathered.diffuse += light * diffusedToward(lobes, toward);
 
         if (surface.roughness >= SMOOTH_AS_A_MIRROR)
@@ -307,16 +330,24 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         }
     }
 
+    bouncesKept[index] = bounce;
+
     if (surface.waved)
     {
         partsTheWater(pixel, surface, lobes, gathered, sharp, isSeenThrough);
     }
     else
     {
-        scatteredLight[pixel] = toTheNearestHalf(float4(sound(gathered.diffuse, MOST_LIGHT), 1.0));
+        bool isTold = bounce.count() > 0.0;
+
+        scatteredLight[pixel] = toTheNearestHalf(float4(
+            sound(gathered.diffuse, MOST_LIGHT),
+            isTold ? 1.0 : NOT_TRACED));
         mirroredLight[pixel] = toTheNearestHalf(float4(
             sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),
-            surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 ? sharp.a : max(sharp.a, 0.0)));
+            surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 || !isTold
+                ? sharp.a
+                : max(sharp.a, 0.0)));
     }
 
     sunReached[pixel] = float4(reached, 1.0);

@@ -5,6 +5,7 @@ import shared.shape;
 import shared.world;
 
 static const float STEPS_OF_A_SIGNED_HALF_WORD = 32767.0;
+static const float WANTED_FROM_ANYWHERE = 0.05;
 static const float MOST_STRETCHED = 10.0;
 
 public struct Bounce
@@ -78,7 +79,7 @@ public float strengthOf(Bounce bounce, Surface surface, Lobes lobes)
     float3 toward = normalize(bounce.place - surface.place);
 
     return surface.mayReach(toward)
-        ? luminance(bounce.arriving() * reusedBy(surface, lobes, toward))
+        ? luminance(bounce.arriving() * (reusedBy(surface, lobes, toward) + (lobes.diffuse + lobes.specular) * WANTED_FROM_ANYWHERE))
         : 0.0;
 }
 
@@ -101,7 +102,6 @@ public struct Merging
     public Bounce chosen;
     public float strength;
     public float together;
-    public float count;
 
     public static Merging nothing()
     {
@@ -110,37 +110,36 @@ public struct Merging
         merging.chosen = Bounce.none();
         merging.strength = 0.0;
         merging.together = 0.0;
-        merging.count = 0.0;
 
         return merging;
     }
 
     [mutating]
-    public void weighs(Bounce bounce, float strength, float stretched, float chance)
+    public bool weighs(Bounce bounce, float strength, float weight, float chance)
     {
-        float weight = strength * bounce.weight * stretched * bounce.count();
-
-        count += bounce.count();
-
         if (!(weight > 0.0) || !isfinite(weight))
         {
-            return;
+            return false;
         }
 
         together += weight;
 
-        if (chance * together < weight)
+        if (chance * together >= weight)
         {
-            chosen = bounce;
-            this.strength = strength;
+            return false;
         }
+
+        chosen = bounce;
+        this.strength = strength;
+
+        return true;
     }
 
-    public Bounce settledOver(float over)
+    public Bounce settledAs(float count)
     {
         Bounce settled = chosen;
 
-        settled.weight = strength > 0.0 && over > 0.0 ? together / (over * strength) : 0.0;
+        settled.weight = strength > 0.0 ? together / strength : 0.0;
         settled.strength = strength;
         settled.holds(chosen.arriving(), count);
 

@@ -301,10 +301,19 @@ guard, so what it learnt of probes is read before those are built.
 - **Light is reused, not only smoothed.** `reused` keeps one chosen light a pixel (`Reservoir`:
   which light and where on it, never where it was seen from) and `bounced` with `merged` one
   chosen path (`Bounce`: where it struck, what came from there). Each is merged with what the
-  pixel held a frame ago and, in `lit`, with four neighbours; a neighbour counts only if it could
-  have chosen the same light itself, and a path is weighed by how the solid angle stretched
-  between the two (`stretchedBetween`). Neighbours and history are matched by the triangle's
-  facing, never the shading normal, or a woven cloth shares nothing.
+  pixel held a frame ago and, in `lit`, with one neighbour; a path is weighed by how the solid angle
+  stretched between the two (`stretchedBetween`). Neighbours and history are matched by the triangle's
+  facing, never the shading normal, or a woven cloth shares nothing. What `lit` shares is what the next frame
+  remembers (`lightsKept`, `bouncesKept`), so one neighbour a frame reaches as far as many would.
+- **A neighbour is heeded for as much as it could have chosen itself, and what it could not see it could not have chosen**
+  (`shared`, `sharedBounce`, `heeded`). The two weigh a sample against each other alone, and `isLitFrom` and `isReachedFrom` send
+  a ray from the neighbour toward the pixel's own. Counted without one, neighbours behind a pillar claimed light
+  they never had: an eighth of it was lost under the lanterns of intel-sponza. A chosen sample that is not reached
+  is forgotten, unless it is the pixel's own.
+- **A pixel that heard of no path says so** and is not black: where neither it nor its neighbour had a turn, `lit` writes less
+  than nothing into the alpha, and `blended` keeps what was remembered or takes in the pixels beside it. Counted as
+  darkness, first sight of a room was a twentieth too dark
+  (`a_room_is_shown_alike_on_every_frame_while_the_sun_sinks_outside_of_it`).
 - **Bounced light must be reused before it is smoothed.** Sunlight that reaches a vault by one
   path in twenty is a spark, and a filter that tames sparks threw away half the light there.
 - **Paths are traced over a dense grid of the pixels whose turn it is** (`Turns`,
@@ -317,6 +326,23 @@ guard, so what it learnt of probes is read before those are built.
   measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface
   back, `resolved` takes the stairs off the edges with the jitter. `shaded`, `blended` and `smoothed`
   are our `Filters`, behind the seam a vendor's reconstruction takes the place of (*Behind a seam*).
+- **A filter may not take in dark more readily than light.** Where each pixel judges by its own spread alone, a noisy bright
+  one is averaged down by the dark ones around it, and they, being quiet, refuse it: the light is gone.
+  `smoothed` judges a pair by both spreads at once (`SPREAD_OF_A_PAIR`), so what one lets go the other takes. A pixel that
+  moves, and what is mirrored in a smooth surface, judge by their own spread besides, which costs a little light and
+  spares specks and the edges of what is reflected
+  (`a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end`: within 5 %, where judging by its own spread alone
+  lost 13 %).
+- **A spark is spread, not cut.** `blended` marks a pixel that stands out of all its neighbours on one surface by the
+  sign of its deviation, and `smoothed` lets a marked one be shared widely (`SPREAD_OF_A_SPARK`) for as long as most of its light
+  came of sparks. Only what is brighter than `SPARK` times both its surroundings and its past, and bright on the display besides
+  (`DIMMEST_SPARK`), is cut. The speck still left after five widenings is brought down to its second brightest neighbour in
+  `composed` (`withoutSpecks`): it costs one percent of the light and spares about a tenth of the error.
+- **The first widening is the history**, so while a pixel stands still its neighbours are heeded a tenth there
+  (`HEED_OF_A_NEIGHBOUR_WHILE_STILL`), or each frame would blur what the last one had blurred. Moving, they are heeded whole
+  and what is mirrored spreads two pixels at least, or the rows of a shop window tear into streaks.
+- **`resolved` averages light nearly as it is** and pressed only a little (`PRESSED`): pressed whole, thin bright things lose
+  their light to the dark around them; not at all, a bulb bleeds into the dark beside it as one walks.
 - **What is filtered of the sun is only how much of it arrives.** `lit` writes that share
   (`sunReached`), `shaded` mixes it through time and drops what it remembered where its
   neighbours say the shadow moved, and `composed` multiplies it by the sun on the surface itself.
@@ -364,7 +390,28 @@ guard, so what it learnt of probes is read before those are built.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass. **How far the live picture is from the truth is measured too**:
   `laurus capture --scored` sets frames of a walk as played beside their views settled (`scene.md`). Measured at
-  1280x720 with `--upscaler laurus`, so that our `resolved` is what is held to it.
+  1280x720 with `--upscaler laurus`, so that our `resolved` is what is held to it. Two frames of 48, still and walked at
+  1.5 m/s; the error is relative and squared, the light is what is missing or too much of the whole, and of all but the
+  brightest thousandth of pixels:
+
+  | View | Error, still | Light | All but the brightest | Error, walked | Light |
+  |---|---|---|---|---|---|
+  | sponza atrium | 0.019 | +0.1 % | +0.1 % | 0.037 | −3.4 % |
+  | sponza arcade | 0.114 | −1.9 % | +0.7 % | | |
+  | sponza gallery | 0.043 | −0.7 % | −0.5 % | 0.082 | −1.4 % |
+  | intel-sponza nave | 0.030 | −13.6 % | −2.8 % | 0.046 | −10.8 % |
+  | intel-sponza aisle | 0.069 | −19.3 % | −6.7 % | 0.301 | −22.7 % |
+  | intel-sponza lanterns | 0.030 | −16.6 % | −3.8 % | 0.057 | −21.0 % |
+  | bistro terrace | 0.234 | +3.2 % | −1.1 % | 0.655 | −1.8 % |
+  | bistro bakery | 0.142 | −4.0 % | −4.6 % | 1.089 | −6.3 % |
+  | bistro-day | 0.213 | −2.4 % | −1.4 % | 0.666 | −3.9 % |
+  | sponza-night | 0.045 | −1.2 % | −1.0 % | 0.040 | −3.0 % |
+  | valley meadow | 0.088 | −5.8 % | −5.8 % | 0.328 | −6.2 % |
+
+  What intel-sponza lacks is in its flames and the cracks of its doors, a thousandth of the picture that holds much of its light. Most of
+  the bakery's error walked is a few pixels nearly black beside a bulb. Reuse and filters take `lit` 1.8 to 7 ms, `smoothed`
+  1.3 to 1.4, `blended` 0.14 and `composed` 0.1 on a Radeon at that size. What is kept between frames is 48 bytes a pixel of
+  reservoirs and 52 of pictures, 92 MB in all where each pixel is traced, and 4 more where there is fog.
 - **Nothing about the picture moves by itself.** A game is traced and shown whole, at
   `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
   frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by

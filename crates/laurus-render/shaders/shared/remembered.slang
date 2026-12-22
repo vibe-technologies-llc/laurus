@@ -46,13 +46,19 @@ public struct Taps
 
 public Taps tapsAt(float2 at, float expected, float3 turned)
 {
-    static const float AS_FAR_AS_A_TAP = 0.04;
-    static const float TURNED_AS_A_TAP = 0.85;
+    static const float FARTHEST_OFF_A_TAP = 0.04;
+    static const float LEAST_OFF_A_TAP = 0.005;
+    static const float PIXELS_OFF_A_TAP = 2.0;
+    static const float TURNED_AS_A_TAP = 0.96;
     static const float LEAST_TOGETHER = 0.01;
 
     float2 was = amongThePixelsBefore(at);
     int2 corner = int2(floor(was - 0.5));
     float2 part = frac(was - 0.5);
+    float across = abs(dot(normalize(throughPixel(at)), turned));
+    float asFar = min(
+        LEAST_OFF_A_TAP + PIXELS_OFF_A_TAP * frame.angleOfAPixel / max(across, 1e-3),
+        FARTHEST_OFF_A_TAP);
     Taps taps;
 
     taps.together = 0.0;
@@ -73,7 +79,7 @@ public Taps tapsAt(float2 at, float expected, float3 turned)
         float far = awayBefore[one];
 
         if (far <= 0.0
-            || abs(far - expected) > AS_FAR_AS_A_TAP * expected
+            || abs(far - expected) > asFar * expected
             || dot(unfolded(facingBefore[one].zw), turned) < TURNED_AS_A_TAP)
         {
             continue;

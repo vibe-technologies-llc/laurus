@@ -7,7 +7,7 @@ import shared.shape;
 import shared.viewed;
 import shared.world;
 
-static const float MOST_REMEMBERED = 16.0;
+static const float MOST_REMEMBERED = 10.0;
 
 struct Merged
 {
@@ -66,15 +66,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     Lobes lobes = lobesOf(surface, -normalize(through));
     Merging merging = Merging.nothing();
     Bounce last = remembered(pixel, surface, chance);
+    Bounce now = hasItsTurn(pixel) ? arrived[index] : Bounce.none();
+    float together = last.count() + now.count();
+    float strengthNow = strengthOf(now, surface, lobes);
+    float strengthBefore = strengthOf(last, surface, lobes);
 
-    if (hasItsTurn(pixel))
-    {
-        Bounce now = arrived[index];
+    merging.weighs(now, strengthNow, strengthNow * now.weight * now.count() / max(together, 1.0), chance.one());
+    merging.weighs(last, strengthBefore, strengthBefore * last.weight * last.count() / max(together, 1.0), chance.one());
 
-        merging.weighs(now, strengthOf(now, surface, lobes), 1.0, chance.one());
-    }
-
-    merging.weighs(last, strengthOf(last, surface, lobes), 1.0, chance.one());
-
-    held[index] = merging.settledOver(merging.count);
+    held[index] = merging.settledAs(together);
 }
