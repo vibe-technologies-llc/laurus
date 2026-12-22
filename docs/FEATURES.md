@@ -235,7 +235,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
-- [L] **Motion matching**, choosing the next moment of a library of clips by what the body does and is asked to do.
+- [M] **Motion matching, further** (`motion.md`): moments over uneven ground and stairs, and a repertoire tried on captured
+  clips, where only made ones were.
+- [S] **A walker's pace kept in a save** (`motion.md`): it comes back standing now, so a figure matched to its walk may take a
+  step to a halt before it goes on.
 
 ## Cutscenes and video
 
