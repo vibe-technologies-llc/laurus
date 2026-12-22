@@ -902,10 +902,12 @@ impl Editor {
             }
 
             Ask::Frame => {
-                if let Some((stage, view)) = stage {
+                if let Some((stage, view)) = stage
+                    && let Some(document) = &self.bench.document
+                {
                     self.panels
                         .viewport
-                        .frames(stage, &view, &self.bench.chosen);
+                        .frames(stage, &view, document, &self.bench.chosen);
                 }
             }
 

@@ -421,6 +421,10 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   rectangle that comes back is the one to cut to: it is a hair smaller than the one before, so many depths share one place
   (`what_stands_at_several_depths_in_one_rect_is_told_apart_and_covers_the_same_pixels`). A mark is forgiven half a
   metre, or a lamp would be hidden by its own shade.
+- **F frames what is chosen with all that hangs from it** (`around`): the reach of every model, sprite, shape and other
+  thing with a size at any depth, taken together. A chosen entity with nothing of a size in or under it is framed as a
+  point with a little room, and what hangs under it without a size does not widen that
+  (`framing_what_holds_models_takes_in_all_that_hangs_from_it_at_any_depth`).
 - **What is chosen shows its solid and its joint as lines**: the shape it is to the touch, whatever it looks like, and of a
   joint its axis or anchor, what its limits leave it and the two it holds. Both come from physics (`Stage::touch_of`,
   *What is told without a step* in `physics.md`), and `felt.rs` makes lines of them over a `Camera`, with no egui

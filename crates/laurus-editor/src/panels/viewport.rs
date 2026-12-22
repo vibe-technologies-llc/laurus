@@ -312,34 +312,40 @@ pub fn bounds_of(stage: &Stage, id: &Id) -> Option<[DVec3; 2]> {
         .reduce(|[least, most], [low, high]| [least.min(low), most.max(high)])
 }
 
-pub fn around(stage: &Stage, ids: &BTreeSet<Id>) -> Option<(DVec3, f32)> {
-    let mut least = DVec3::INFINITY;
-    let mut most = DVec3::NEG_INFINITY;
+pub fn around(stage: &Stage, document: &Document, ids: &BTreeSet<Id>) -> Option<(DVec3, f32)> {
+    let entities = &document.scene().entities;
+    let mut holding = BTreeSet::new();
+    let mut points = Vec::new();
 
-    for id in ids {
-        let points = match stage.reach_of(id) {
-            Some(reach) => corners_of(&reach).to_vec(),
-            None => stage
-                .standing_of(id)
-                .map(|standing| standing.at)
-                .into_iter()
-                .flat_map(|at| {
-                    let room = DVec3::splat(f64::from(RADIUS_OF_WHAT_HAS_NONE));
-
-                    [at - room, at + room]
-                })
-                .collect(),
+    for id in document.with_all_below(ids.iter().cloned()) {
+        let Some(reach) = stage.reach_of(&id) else {
+            continue;
         };
+        let mut next = Some(&id);
 
-        for point in points {
-            least = least.min(point);
-            most = most.max(point);
+        points.extend(corners_of(&reach));
+
+        while let Some(id) = next.filter(|id| holding.insert((*id).clone())) {
+            next = entities.get(id).and_then(|written| written.parent.as_ref());
         }
     }
 
-    least
-        .is_finite()
-        .then(|| ((least + most) * 0.5, ((most - least).length() * 0.5) as f32))
+    for standing in ids
+        .iter()
+        .filter(|id| !holding.contains(*id))
+        .filter_map(|id| stage.standing_of(id))
+    {
+        let room = DVec3::splat(f64::from(RADIUS_OF_WHAT_HAS_NONE));
+
+        points.extend([standing.at - room, standing.at + room]);
+    }
+
+    let [least, most] = points
+        .into_iter()
+        .map(|point| [point; 2])
+        .reduce(|[least, most], [low, high]| [least.min(low), most.max(high)])?;
+
+    Some(((least + most) * 0.5, ((most - least).length() * 0.5) as f32))
 }
 
 fn in_the_plane_of(view: View, flat: Option<&laurus_scene::Flat>, facing: Facing) -> View {
@@ -564,8 +570,8 @@ impl Viewport {
         });
     }
 
-    pub fn frames(&mut self, stage: &Stage, view: &View, ids: &BTreeSet<Id>) {
-        let Some((centre, radius)) = around(stage, ids) else {
+    pub fn frames(&mut self, stage: &Stage, view: &View, document: &Document, ids: &BTreeSet<Id>) {
+        let Some((centre, radius)) = around(stage, document, ids) else {
             return;
         };
         let camera = Camera::of(view, self.shown_in);

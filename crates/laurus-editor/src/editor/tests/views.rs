@@ -530,3 +530,72 @@ fn a_view_gone_to_by_keys_is_worked_in_and_the_keys_follow_the_one_turned_to_by_
 
     driven.stops_only_at_what_has_a_name("four views");
 }
+
+const STREWN_ABOUT: &str = "laurus = \"scene\"
+version = 1
+
+[entities.holder]
+place.at = [0.0, 1.0, 0.0]
+
+[entities.left]
+parent = \"holder\"
+place.at = [-8.0, 0.0, 0.0]
+model.file = \"grass.glb\"
+
+[entities.between]
+parent = \"holder\"
+place.at = [8.0, 0.0, 0.0]
+
+[entities.right]
+parent = \"between\"
+model.file = \"grass.glb\"
+
+[entities.bare]
+place.at = [0.0, 1.0, 0.0]
+
+[entities.hollow]
+place.at = [0.0, 1.0, 0.0]
+
+[entities.lamp]
+parent = \"hollow\"
+place.at = [30.0, 0.0, 0.0]
+lamp = {}
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
+#[test]
+fn framing_what_holds_models_takes_in_all_that_hangs_from_it_at_any_depth() {
+    let Some(mut driven) = Driven::with("views-framed", |folder| {
+        plant_into(&folder.join("grass.glb"), Plant::Grass, 1).expect("a plant");
+        fs::write(folder.join("scene.toml"), STREWN_ABOUT).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+
+    let framed = |driven: &mut Driven, chosen: &str| {
+        driven.editor.choose(chosen).expect("an entity");
+        driven.asks(Ask::Frame);
+
+        driven.view.position.distance(DVec3::new(0.0, 1.0, 0.0))
+    };
+    let at_a_point = framed(&mut driven, "bare");
+    let around_a_lamp = framed(&mut driven, "hollow");
+    let around_the_models = framed(&mut driven, "holder");
+
+    assert!((around_a_lamp - at_a_point).abs() < 1e-3, "{around_a_lamp}");
+    assert!(around_the_models > 8.0, "{around_the_models}");
+
+    for side in [-8.0, 8.0] {
+        let shown = driven.shown(DVec3::new(side, 1.0, 0.0));
+
+        assert!(
+            driven.editor.panels.viewport.shown_in.contains(shown),
+            "{side}: {shown:?}"
+        );
+    }
+}
