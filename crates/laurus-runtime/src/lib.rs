@@ -34,6 +34,8 @@ mod error;
 mod export;
 #[cfg(target_os = "linux")]
 mod films;
+
+mod finer;
 #[cfg(all(test, target_os = "linux"))]
 mod fuzzed;
 #[cfg(target_os = "linux")]
@@ -155,7 +157,8 @@ pub use laurus_physics::{
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Account, Aspect, Brand, Complaints, Culled, CulledClusters, Drawn, Effort, Gpu, Lit, Overlay,
-    Placing, Placings, Rays, Reveal, Room, Spent, Timed, Traced, Turns, Validation, Vendor,
+    Placing, Placings, Rays, Reveal, Room, Spent, Streaming, Timed, Traced, Turns, Validation,
+    Vendor,
 };
 pub use laurus_scene::Lighting;
 

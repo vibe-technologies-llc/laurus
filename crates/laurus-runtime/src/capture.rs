@@ -38,6 +38,7 @@ pub const SDR: ImageDescription = ImageDescription {
     ..ImageDescription::UNDESCRIBED
 };
 
+const VIEWS_ASKED_ALONG_A_WALK: u32 = 6;
 const BT709_IN_H273: u8 = 1;
 const BT2020_IN_H273: u8 = 9;
 const SRGB_IN_H273: u8 = 13;
@@ -127,16 +128,34 @@ fn encoded(samples: &[u8], size: Size, hdr: bool) -> std::result::Result<Vec<u8>
     Ok(bytes)
 }
 
-fn walked(settled: Shot<'_>, frames_left: u32, metres_a_second: f32) -> Shot<'_> {
+fn before_it_walked(view: View, frames_left: u32, metres_a_second: f32) -> View {
     let metres_left = metres_a_second * (FRAME * frames_left).as_secs_f32();
-    let view = settled.view;
     let right = view.toward.cross(view.up).normalize();
 
+    View {
+        position: view.position - DVec3::from(right * metres_left),
+        ..view
+    }
+}
+
+fn seen_along(filming: Filming, view: View, frames: u32) -> Vec<View> {
+    match filming {
+        Filming::Settled => vec![view],
+
+        Filming::Walking {
+            metres_a_second, ..
+        } => (0..=frames)
+            .rev()
+            .step_by(frames.div_ceil(VIEWS_ASKED_ALONG_A_WALK).max(1) as usize)
+            .chain([0])
+            .map(|frames_left| before_it_walked(view, frames_left, metres_a_second))
+            .collect(),
+    }
+}
+
+fn walked(settled: Shot<'_>, frames_left: u32, metres_a_second: f32) -> Shot<'_> {
     Shot {
-        view: View {
-            position: view.position - DVec3::from(right * metres_left),
-            ..view
-        },
+        view: before_it_walked(settled.view, frames_left, metres_a_second),
         since_the_last: FRAME,
         ..settled
     }
@@ -291,6 +310,13 @@ fn encoded_under(
     studio.counts_rays(capture.counts_rays);
     studio.peeks_at(capture.peeks_at);
     stage.lays_its_whole_interface(world_in, &view)?;
+    stage.brings_the_textures_wanted(
+        &mut studio,
+        (
+            &seen_along(capture.filming, view, capture.frames),
+            world_in.size,
+        ),
+    )?;
 
     let overlays: Vec<Overlay<'_>> = stage.overlays().chain(over).collect();
     let cover = Cover {
@@ -408,6 +434,15 @@ pub fn scored(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Sco
         lit: stage.lit(),
         ..effort
     };
+
+    stage.brings_the_textures_wanted(
+        &mut studio,
+        (
+            &seen_along(capture.filming, view, capture.frames),
+            capture.size,
+        ),
+    )?;
+
     let first = Shot {
         scene: stage.scene_seen_from(view.position),
         view,

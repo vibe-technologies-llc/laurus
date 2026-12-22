@@ -310,6 +310,27 @@ impl Library {
     }
 
     pub fn picture(&self, path: &Path, read_as: impl Into<ReadAs>) -> Result<Cooked<Texture>> {
+        let Cooked {
+            name,
+            made,
+            tidied,
+            it,
+        } = self.levels_of_a_picture(path, read_as, WHOLE)?;
+
+        Ok(Cooked {
+            name,
+            made,
+            tidied,
+            it: it.into(),
+        })
+    }
+
+    pub fn levels_of_a_picture(
+        &self,
+        path: &Path,
+        read_as: impl Into<ReadAs>,
+        since: Since,
+    ) -> Result<Cooked<Levels>> {
         let read_as = read_as.into();
         let reading = |source| Error::Reading {
             path: path.to_owned(),
@@ -328,8 +349,8 @@ impl Library {
         let source = files::read(path).map_err(reading)?;
         let name = name_of_a_texture(&source, read_as);
 
-        if let Ok(it) = self.picture_since(&name, WHOLE) {
-            return Ok(Cooked::before(name, it.into()));
+        if let Ok(it) = self.picture_since(&name, since) {
+            return Ok(Cooked::before(name, it));
         }
 
         let cooked = match self.texture(&name) {
@@ -347,7 +368,12 @@ impl Library {
             PICTURES.keeps(&self.path_of_picture(&name), &cooked.it.packed())?;
         }
 
-        Ok(cooked)
+        Ok(Cooked {
+            name,
+            made: cooked.made,
+            tidied: None,
+            it: cooked.it.since(since),
+        })
     }
 
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {

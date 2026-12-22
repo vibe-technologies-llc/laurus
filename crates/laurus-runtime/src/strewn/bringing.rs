@@ -8,7 +8,8 @@ use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
-    models::{makes_do, materials_of, reach_of, textures_of},
+    finer::tails_of,
+    models::{materials_of, reach_of},
     roots::Roots,
     terrains::Shaped,
     watch::Eye,
@@ -245,9 +246,7 @@ impl Bringer {
         };
         let render = |source| Error::Render { source };
 
-        makes_do(library, &mut loader, &model, file);
-
-        let textures = textures_of(&mut loader, library, &model)?;
+        let textures = tails_of(&mut loader, library, &model)?;
         let materials = materials_of(&model, &textures, &asked)
             .iter()
             .map(|material| loader.material(material))

@@ -499,7 +499,7 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
 ## Staging
 
 `Stage::open` (`laurus-runtime`) reads the file, imports its models through the library
-(`asset.md`), textures read several at a time, loads materials and meshes into the renderer's
+(`asset.md`), textures by their coarsest levels (`streaming.md`), loads materials and meshes into the renderer's
 `World`, and spawns the entities into the `Game` it was given. After each frame of the game
 `gather` turns what stands in it into the placings, lamps, sky, clouds, fog and particles the renderer is fed; the
 renderer never sees an entity, only a number (`whose`) by which what is pointed at is found again.

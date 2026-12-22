@@ -35,6 +35,7 @@ use crate::{
     askers::{Ask, Askers},
     cloths::{Draped, Weaves},
     error::{Error, Result},
+    finer::tails_of,
     motion::{Motion, Posture, Rigs, at_rest},
     roots::Roots,
     waiting::Progress,
@@ -284,6 +285,10 @@ pub fn textures_of(
         );
     }
 
+    Ok(with_the_edged(model, textures))
+}
+
+pub fn with_the_edged(model: &Model, mut textures: Vec<TextureId>) -> Vec<TextureId> {
     for laurus_asset::Edged { texture, sampling } in &model.edged {
         textures.push(
             textures[*texture as usize]
@@ -292,7 +297,7 @@ pub fn textures_of(
         );
     }
 
-    Ok(textures)
+    textures
 }
 
 fn material_of(
@@ -958,9 +963,7 @@ impl Bringer {
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
 
-            makes_do(library, &mut loader, &model, &asked.file);
-
-            let textures = textures_of(&mut loader, library, &model)?;
+            let textures = tails_of(&mut loader, library, &model)?;
 
             let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
             let rests = weave.as_ref().map(|weave| unmoved(weave.corners()));

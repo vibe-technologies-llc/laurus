@@ -29,6 +29,7 @@ mod scripting;
 mod seeing_out;
 mod shapes;
 mod shaping;
+mod sharpening;
 mod sprites;
 mod staging;
 mod standing;

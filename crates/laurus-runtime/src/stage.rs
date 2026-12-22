@@ -27,9 +27,9 @@ use laurus_interface::Rect;
 use laurus_physics::{Forms, Shard};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Brand, Clouds, Cone, Crowd, Emitter, Exposure, Flat, Fog, Footage, Form, Found, Gpu,
-    Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings,
-    Reveal, Scene, Sky, Stars, View, Wind, World,
+    Area, Brand, Clouds, Cone, Crowd, Effort, Emitter, Exposure, Flat, Fog, Footage, Form, Found,
+    Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
+    Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Unfolded, Value,
@@ -55,6 +55,7 @@ use crate::{
     cutscenes::{Shot, filmed, lines_said},
     error::{Error, Result},
     films::{Films, Video},
+    finer::FinerLevels,
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
     models::{Dressing, Guise, METERED, Models, Named, Needed, light_of},
@@ -167,6 +168,7 @@ pub struct Stage {
     strewing: Strewing,
     waters: Waters,
     films: Films,
+    finer: FinerLevels,
     sprites: Sprites,
     shapes: Shapes,
     of_particles: PicturesOfParticles,
@@ -509,6 +511,24 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
         .collect()
 }
 
+impl Shown {
+    fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
+        let beneath = self.under_water.iter().find(|beneath| beneath.holds(eye));
+
+        Scene {
+            placings: self.placed.placings(),
+            lamps: &self.lamps,
+            sky: self.sky,
+            fog: beneath.map(|beneath| beneath.murk).or(self.fog),
+            murks: &self.murks,
+            emitters: &self.emitters,
+            clouds: self.clouds,
+            crowds: &self.crowds,
+            wind: self.wind,
+        }
+    }
+}
+
 impl Stage {
     pub fn open(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
         Self::open_while(
@@ -698,6 +718,7 @@ impl Stage {
             strewing,
             waters: Waters::default(),
             films,
+            finer: FinerLevels::default(),
             sprites,
             shapes: Shapes::default(),
             of_particles,
@@ -1521,6 +1542,12 @@ impl Stage {
                 .follow(&mut self.game.world, &mut self.world);
         }
 
+        {
+            let _finer = span("bring finer levels in");
+
+            self.finer.follow(&mut self.world, passed);
+        }
+
         let plays = !self.is_still();
 
         {
@@ -1729,6 +1756,10 @@ impl Stage {
         flat_of(&self.game.world)
     }
 
+    pub fn streaming(&self) -> Streaming {
+        self.world.streaming()
+    }
+
     pub fn holds(&self) -> [(HeldBesides, u64); HeldBesides::ALL.len()] {
         let set_aside = self
             .edited
@@ -1768,23 +1799,42 @@ impl Stage {
     }
 
     pub(crate) fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
-        let beneath = self
-            .shown
-            .under_water
-            .iter()
-            .find(|beneath| beneath.holds(eye));
+        self.shown.scene_seen_from(eye)
+    }
 
-        Scene {
-            placings: self.placings(),
-            lamps: &self.shown.lamps,
-            sky: self.shown.sky,
-            fog: beneath.map(|beneath| beneath.murk).or(self.shown.fog),
-            murks: &self.shown.murks,
-            emitters: &self.shown.emitters,
-            clouds: self.shown.clouds,
-            crowds: &self.shown.crowds,
-            wind: self.shown.wind,
-        }
+    pub(crate) fn brings_the_textures_wanted(
+        &mut self,
+        studio: &mut Studio,
+        (views, size): (&[View], Size),
+    ) -> Result<()> {
+        let lit = self.lit();
+        let Self {
+            world,
+            shown,
+            finer,
+            ..
+        } = self;
+
+        finer.wait_for_what_comes(world);
+
+        let shots: Vec<Pictured<'_>> = views
+            .iter()
+            .map(|view| Pictured {
+                scene: shown.scene_seen_from(view.position),
+                view: *view,
+                effort: Effort {
+                    lit,
+                    ..Effort::REFERENCE
+                },
+                size,
+                since_the_last: Duration::MAX,
+                reveals: None,
+            })
+            .collect();
+
+        studio
+            .brings_the_textures_wanted(world, &shots)
+            .map_err(|source| Error::Render { source })
     }
 
     pub fn texts_of_a_script(&self, file: &str) -> BTreeMap<String, String> {

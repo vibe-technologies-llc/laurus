@@ -30,8 +30,9 @@ pub use crate::{
     gltf::{imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
     model::{
-        Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS, Material, Mesh, Model,
-        OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch, View,
+        BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS,
+        Material, Mesh, Model, OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch,
+        View,
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},

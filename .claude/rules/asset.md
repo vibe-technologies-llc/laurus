@@ -422,7 +422,7 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   stepped up and written again as they are today, unless it is in a pack, with the versions it was cooked by left as they
   were (`a_texture_kept_in_one_piece_is_read_by_its_levels_and_kept_so_from_then_on`).
 - **There are four shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
-  `pictures`, textures cooked for themselves as a ground's are (`Library::picture`), kept apart because no model
+  `pictures`, textures cooked for themselves as a ground's are (`Library::picture`, `Library::levels_of_a_picture`), kept apart because no model
   would name them and they would look like orphans, and `portraits`. One found among the textures is copied over rather
   than cooked again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
 - **A portrait is the picture of a model the editor shows on its tile** (`PORTRAITS`, `Library::portrait`,

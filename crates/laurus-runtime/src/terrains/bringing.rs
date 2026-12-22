@@ -5,7 +5,7 @@ use std::{
 
 use glam::Vec3;
 use laurus_asset::{
-    Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Role, Texture, Tile, TileId,
+    Cooked, Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Role, Texture, Tile, TileId,
 };
 use laurus_core::Besides;
 use laurus_physics::Form;
@@ -19,6 +19,7 @@ use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
+    finer::{self, Shelf, Tail},
     roots::Roots,
     terrains::{
         Asked,
@@ -100,9 +101,9 @@ pub enum Brought {
 
 #[derive(Default)]
 struct Pictures {
-    colour: Option<Texture>,
-    relief: Option<Texture>,
-    rough: Option<Texture>,
+    colour: Option<Tail>,
+    relief: Option<Tail>,
+    rough: Option<Tail>,
 }
 
 pub fn covering_of(cover: &Cover, painted: Option<Arc<Heights>>) -> Covering {
@@ -150,12 +151,8 @@ fn material_of(
     cover: &Cover,
     pictures: &Pictures,
 ) -> laurus_render::Result<MaterialId> {
-    let mut texture = |texture: &Option<Texture>| {
-        texture
-            .as_ref()
-            .map(|texture| put_up(loader, texture))
-            .transpose()
-    };
+    let mut texture =
+        |tail: &Option<Tail>| finer::put_up(loader, tail).map(|ids| ids.first().copied());
 
     let [colour, relief, rough] = [
         texture(&pictures.colour)?,
@@ -309,7 +306,7 @@ impl Bringer {
         Heights::read(&self.roots.found(file)?).map_err(|source| Error::Asset { source })
     }
 
-    fn picture(&self, file: &str, role: Role) -> Option<Texture> {
+    fn picture(&self, file: &str, role: Role) -> Option<Tail> {
         if file.is_empty() {
             return None;
         }
@@ -318,12 +315,12 @@ impl Bringer {
 
         let read = self.roots.found(file).and_then(|path| {
             self.library
-                .picture(&path, role)
+                .levels_of_a_picture(&path, role, Tail::SINCE)
                 .map_err(|source| Error::Asset { source })
         });
 
         match read {
-            Ok(cooked) => Some(cooked.it),
+            Ok(Cooked { name, it, .. }) => Some(Tail::of(&self.library, Shelf::Pictures, name, it)),
 
             Err(error) => {
                 tracing::error!(
@@ -420,15 +417,6 @@ impl Bringer {
                     .collect::<Vec<_>>()
             },
         );
-        let sizes: Vec<u64> = pictures
-            .iter()
-            .flat_map(|pictures| [&pictures.colour, &pictures.relief, &pictures.rough])
-            .flatten()
-            .map(|texture| texture.levels.iter().map(|level| level.len() as u64).sum())
-            .collect();
-
-        loader.makes_do_with_the_room_there_is(&sizes, 0);
-
         let render = |source| Error::Render { source };
         let materials = covers
             .iter()

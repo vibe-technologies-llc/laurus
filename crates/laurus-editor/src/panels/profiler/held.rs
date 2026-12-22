@@ -1,8 +1,8 @@
-use std::cmp::Reverse;
+use std::{borrow::Cow, cmp::Reverse};
 
 use egui::{Color32, Rect, ScrollArea, Sense, Ui, vec2};
 use laurus_render::{Gpu, HeldFor, Room, Weight};
-use laurus_runtime::{HeldBesides, Stage, resident};
+use laurus_runtime::{HeldBesides, Stage, Streaming, resident};
 
 use crate::{glyph::Icon, look};
 
@@ -15,6 +15,7 @@ pub struct Held {
     reserved: u64,
     room: Room,
     besides: Option<[(HeldBesides, u64); HeldBesides::ALL.len()]>,
+    streaming: Option<Streaming>,
     frames: u64,
     resident: Option<u64>,
 }
@@ -22,7 +23,7 @@ pub struct Held {
 struct Line {
     name: &'static str,
     bytes: u64,
-    told: &'static str,
+    told: Cow<'static, str>,
     is_the_rest: bool,
 }
 
@@ -83,6 +84,7 @@ impl Held {
             reserved: gpu.memory().reserved,
             room: gpu.room(),
             besides: stage.map(Stage::holds),
+            streaming: stage.map(Stage::streaming),
             frames,
             resident: resident(),
         }
@@ -119,6 +121,19 @@ impl Held {
             .collect()
     }
 
+    fn said_of(&self, held: HeldFor, told: &'static str) -> Cow<'static, str> {
+        match self.streaming {
+            Some(streaming) if held == HeldFor::Textures && streaming.textures > 0 => format!(
+                "{told}\n{} of models and terrains, {} wanted by what is seen",
+                Weight(streaming.held),
+                Weight(streaming.wanted)
+            )
+            .into(),
+
+            _ => told.into(),
+        }
+    }
+
     fn lines_of_the_card(&self) -> Vec<Line> {
         let mut lines: Vec<Line> = self
             .card
@@ -129,7 +144,7 @@ impl Held {
                 Line {
                     name,
                     bytes: *bytes,
-                    told,
+                    told: self.said_of(*held, told),
                     is_the_rest: false,
                 }
             })
@@ -140,7 +155,7 @@ impl Held {
         lines.push(Line {
             name: "Free in what was reserved",
             bytes: self.reserved.saturating_sub(used),
-            told: "Taken from the system and holding nothing now, for what comes next",
+            told: "Taken from the system and holding nothing now, for what comes next".into(),
             is_the_rest: true,
         });
         lines
@@ -157,7 +172,7 @@ impl Held {
                 Line {
                     name,
                     bytes: *bytes,
-                    told,
+                    told: told.into(),
                     is_the_rest: false,
                 }
             })
@@ -166,7 +181,7 @@ impl Held {
         lines.push(Line {
             name: "Frames recorded",
             bytes: self.frames,
-            told: "What this pane keeps of the frames it recorded",
+            told: "What this pane keeps of the frames it recorded".into(),
             is_the_rest: false,
         });
 
@@ -177,7 +192,8 @@ impl Held {
                 name: "Everything else",
                 bytes: resident.saturating_sub(counted),
                 told: "The rest of what the system says this program has: the program itself, \
-                       the driver, the editor and what nothing here counts",
+                       the driver, the editor and what nothing here counts"
+                    .into(),
                 is_the_rest: true,
             });
         }
