@@ -36,7 +36,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   which `Judge` does not weigh.
 - [M] **A picture held back until its turn** (`scene.md`): frames held for two refreshes come one early or late where the card takes 12 to
   24 ms by turns, as nothing holds a finished picture back. Beside a capture 71 to 73 of a hundred were shown for as long as held.
-- [S] **A hosted compositor outlives a test that is killed** (`platform.md`): each leaves a `kwin_wayland --virtual` behind.
 - [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
   more; the rest, the editor's among them, have had the gate's second and whatever they were written with. Run all for ten minutes,
   on a machine nothing else is building or drawing on, since they take every core.
@@ -71,5 +70,7 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [M · blocked: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
   `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER`
   run on every push as the hosted job runs the rest (`build.md`, *CI*).
+- [S] **`--changed` follows a file a test takes from another crate** (`build.md`): the suites of `laurus-pipewire` and `laurus-atspi` include
+  `watched.rs` and `killed.rs` of `laurus-wayland` by their path and do not depend on it, so a change to those files alone is not known to reach them.
 - [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.
