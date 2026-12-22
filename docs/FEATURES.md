@@ -14,6 +14,9 @@ and holds what comes next.
   rules for probes is taken over.
 - [S] **A walk lit by raster, captured**: `laurus capture --lighting rasterized --walking 1.5` fails with "a graph upscales
   pictures of other formats or sizes than an upscaler takes" where FSR reconstructs; `--upscaler laurus` avoids it.
+- [S] **A still capture without grain** (`scene.md`): it is the mean of 256 frames as traced, which is not enough where little
+  light comes from small things, as a fire at dusk: it was grainy there and nearly clean at 2048. It is to go on until what is left
+  of the noise is under a bound, or to say how much is left.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
@@ -263,8 +266,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the language a project is made in and
   the fonts of its scripts chosen in the project's settings, and the engine's menus in further languages, a table each
   once somebody can vouch for it.
-- [M] **Accessibility**: every binding changed by the player, colours for those who see them otherwise, text at the size
-  asked for, and menus told to a screen reader.
+- [M] **The editor told to a screen reader** (`accessibility.md`): egui already describes itself through accesskit; what it says
+  is to be handed to `laurus-atspi`, and the painted panels and the viewport need names.
+- [S] **Accessibility, further** (`accessibility.md`): an action bound to a key held with another; a colour named by a scene or a
+  script by what it means, and another given to who sees otherwise; the keyboard on the screen told to a reader; and better words
+  for the wheel's actions, as "Wheel at nothing less" says little.
 
 ## Editor
 

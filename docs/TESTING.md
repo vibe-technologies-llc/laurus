@@ -58,10 +58,13 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   `--frames` on the desktop's own output, at its own refresh, where a light frame was seen about 75 ms after it was begun
   before the queue was kept short.
 
+- [S] **A session heard with Orca** (`accessibility.md`): what is told to a reader is read by a test over a bus of its own; a real
+  window has not been listened to, in a language that runs right or one that runs left.
+
 ## Tools and plumbing
 
 - [M · blocked: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
-  `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND`
+  `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER`
   run on every push as the hosted job runs the rest (`build.md`, *CI*).
 - [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.
