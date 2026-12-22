@@ -6,8 +6,8 @@ use bevy_ecs::{
     world::World,
 };
 use laurus_asset::Rig;
-use laurus_scene::Id;
-use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_scene::{Id, Part};
+use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 use super::{
     parts::Morph,
@@ -117,6 +117,8 @@ fn set_morph(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     }
 
     if let Some(there) = there {
+        a_script_wrote(world, there, Morph::NAME, &["weight", "share"]);
+
         return Ok(Said::Entity(there));
     }
 

@@ -74,6 +74,10 @@ fn each_frame(seconds) {
   What is given is checked against `Takes` before the function sees it, what it gives against `Gives` after
   (`a_verb_that_gives_what_it_did_not_say_is_refused`), and what a verb will not do is a `Refusal`, which a
   script can `catch`.
+- **A verb that changes the world says so**, a plugin's too: `a_script_wrote` names the fields it changed in a part,
+  `a_script_put` a part it put on or took off, `a_script_did` the `Deed` of making an entity with an id, hanging it elsewhere or
+  naming it, and `a_script_takes_away` despawns one and notes all that went with it. They cost nothing where nobody asks; where one
+  joined over the network, what a verb did not say stays as it left it there though the host has it otherwise (`net.md`).
 - **`find` looks beside the one who asks first**: from `gate/flame`, `find("hook")` is `gate/hook` if
   there is one, then outward to the scene's own
   (`what_is_inside_something_placed_finds_what_stands_beside_it_first`), so a script in a prefab
@@ -267,8 +271,9 @@ it, so a key the walk uses is not heard by a script meanwhile.
 - One who joined over the network is a player of the host's game under the number it gave them, read and hooked as
   a pad at its screen is, so a script for several at one screen plays over the network unchanged; the numberless
   verbs are who is at this screen alone (`net.md`, *Who joined plays*).
-- What a script writes into a part on the machine of one who joined goes back to what the host has unless the host's own
-  script writes the same, but for the interface, which is each screen's own (`net.md`, *A world played by several*).
+- What a script does on the machine of one who joined, a part written, an entity made, taken away, hung elsewhere or named,
+  goes back to what the host has unless the host's own script does the same, but for the interface, which is each screen's
+  own (`net.md`, *A world played by several*).
 - `first_keeps_to_the_keyboard(true)` leaves every pad, the only one too, to who joins.
 - A `person` whose `player` is another's is led by them with no script; `leads` is for what is no person.
 - `send_away(player)` lets one go. That and `asks_for_players` show in `players()` from the next frame on.

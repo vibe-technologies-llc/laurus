@@ -4,7 +4,7 @@ mod tests;
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World as Entities};
 use glam::Vec3;
 use laurus_scene::{Kinds, Painted, Part, Place, Tilemap, Tiles, truly_standing};
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 const TILEMAP: (&str, Takes) = ("tilemap", Takes::Entity);
 const COLUMN: (&str, Takes) = ("column", Takes::Number);
@@ -133,6 +133,7 @@ fn paint_tiles(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
         && let Some(mut tilemap) = world.get_mut::<Tilemap>(entity)
     {
         tilemap.tiles = tiles.into();
+        a_script_wrote(world, entity, Tilemap::NAME, &["tiles"]);
     }
 
     Ok(Said::Nothing)

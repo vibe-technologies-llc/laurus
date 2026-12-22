@@ -19,7 +19,7 @@ use laurus_render::{Aged, Begins, Emitter, Pages, Puffs};
 use laurus_scene::{
     Clock, Id, Known, Part, Particles, Place, Standing, Whole, Wind, truly_standing,
 };
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 pub use crate::particles::pictured::PicturesOfParticles;
 use crate::{
@@ -292,38 +292,39 @@ pub fn emitters_into(
     }));
 }
 
-fn particles_of<'w>(
-    world: &'w mut Entities,
+fn changes(
+    world: &mut Entities,
     call: &Call<'_>,
-) -> Result<bevy_ecs::world::Mut<'w, Particles>, Refusal> {
+    field: &'static str,
+    change: impl FnOnce(&mut Particles),
+) -> Result<Said, Refusal> {
     let entity = call.entity(0)?;
 
     if world.get_entity(entity).is_err() {
         return Err(Refusal::Gone);
     }
 
-    world.get_mut::<Particles>(entity).ok_or(Refusal::Without {
+    let mut particles = world.get_mut::<Particles>(entity).ok_or(Refusal::Without {
         part: Particles::NAME,
-    })
+    })?;
+
+    change(&mut particles);
+    a_script_wrote(world, entity, Particles::NAME, &[field]);
+
+    Ok(Said::Nothing)
 }
 
 fn burst(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
     let count = call.number(1)?.clamp(0.0, MOST_AT_ONCE) as u32;
-    let mut particles = particles_of(world, call)?;
-
-    particles.let_go = particles.let_go.wrapping_add(count);
-
-    Ok(Said::Nothing)
+    changes(world, call, "let_go", |particles| {
+        particles.let_go = particles.let_go.wrapping_add(count);
+    })
 }
 
 fn start(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
-    particles_of(world, call)?.plays = true;
-
-    Ok(Said::Nothing)
+    changes(world, call, "plays", |particles| particles.plays = true)
 }
 
 fn stop(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
-    particles_of(world, call)?.plays = false;
-
-    Ok(Said::Nothing)
+    changes(world, call, "plays", |particles| particles.plays = false)
 }

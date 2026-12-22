@@ -15,7 +15,7 @@ use crate::{
     used::USE,
     verb::{Refusal, Takes, Verb},
     verbs::{Allowance, says},
-    written::{WrittenByAScript, is_noted},
+    written::{Deed, WrittenByAScript, a_script_did, is_noted},
 };
 
 const MOST_OPERATIONS: u64 = 200_000;
@@ -287,6 +287,8 @@ impl Host {
                     }
                 };
 
+                a_script_did(&mut self.world, Deed::Named(of));
+
                 return Ok(());
             }
 
@@ -334,6 +336,7 @@ impl Host {
     fn set_parent(&mut self, of: Entity, to: &Dynamic) -> Result<(), Refusal> {
         if to.is_unit() {
             self.world.entity_mut(of).remove::<ChildOf>();
+            a_script_did(&mut self.world, Deed::HungElsewhere(of));
 
             return Ok(());
         }
@@ -358,6 +361,7 @@ impl Host {
         }
 
         self.world.entity_mut(of).insert(ChildOf(parent));
+        a_script_did(&mut self.world, Deed::HungElsewhere(of));
 
         Ok(())
     }

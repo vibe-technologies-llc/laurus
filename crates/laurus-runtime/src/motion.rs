@@ -37,8 +37,8 @@ use laurus_physics::{
     Doing, Groundwork, KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks,
 };
 use laurus_render::Pose;
-use laurus_scene::{Between, Clock, Id, Known, Model, Place, Standing, truly_standing};
-use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_scene::{Between, Clock, Id, Known, Model, Part, Place, Standing, truly_standing};
+use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 use rayon::prelude::*;
 
 pub use self::{
@@ -144,14 +144,32 @@ pub const VERBS: &[Verb] = &[
         says: "Sets the value of that name below the entity: a number to a number, a flag to true or false.",
         example: "try {\n    set_value(find(\"guard\"), \"speed\", 1.5);\n} catch (refused) {\n    print(refused);\n}",
         does: |world, call| {
-            let mut value = found_value(world, call)?;
+            let of = found_value(world, call)?;
+            let mut value = world.get_mut::<Value>(of).ok_or(Refusal::Gone)?;
 
-            match call.said(2) {
-                Said::Flag(set) => value.set = *set,
-                Said::Number(number) if number.is_finite() => value.number = *number as f32,
-                Said::Count(count) => value.number = *count as f32,
+            let field = match call.said(2) {
+                Said::Flag(set) => {
+                    value.set = *set;
+
+                    "set"
+                }
+
+                Said::Number(number) if number.is_finite() => {
+                    value.number = *number as f32;
+
+                    "number"
+                }
+
+                Said::Count(count) => {
+                    value.number = *count as f32;
+
+                    "number"
+                }
+
                 _ => return Err(call.refusal(2, Takes::Number)),
-            }
+            };
+
+            a_script_wrote(world, of, Value::NAME, &[field]);
 
             Ok(Said::Nothing)
         },
@@ -164,7 +182,10 @@ pub const VERBS: &[Verb] = &[
         says: "Sets the trigger of that name below the entity, until a way of its graph takes it back.",
         example: "try {\n    trigger(find(\"guard\"), \"jump\");\n} catch (refused) {\n    print(refused);\n}",
         does: |world, call| {
-            found_value(world, call)?.set = true;
+            let of = found_value(world, call)?;
+
+            world.get_mut::<Value>(of).ok_or(Refusal::Gone)?.set = true;
+            a_script_wrote(world, of, Value::NAME, &["set"]);
 
             Ok(Said::Nothing)
         },
@@ -201,13 +222,12 @@ fn value_below(world: &World, entity: Entity, name: &str) -> Option<Entity> {
         })
 }
 
-fn found_value<'w>(world: &'w mut World, call: &Call<'_>) -> Result<Mut<'w, Value>, Refusal> {
+fn found_value(world: &World, call: &Call<'_>) -> Result<Entity, Refusal> {
     let name = call.text(1)?;
-    let value = value_below(world, call.entity(0)?, name).ok_or_else(|| Refusal::NoSuchValue {
-        name: name.to_owned(),
-    })?;
 
-    world.get_mut::<Value>(value).ok_or(Refusal::Gone)
+    value_below(world, call.entity(0)?, name).ok_or_else(|| Refusal::NoSuchValue {
+        name: name.to_owned(),
+    })
 }
 
 fn play_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

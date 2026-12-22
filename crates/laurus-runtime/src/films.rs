@@ -20,7 +20,9 @@ use laurus_render::{
     Stillness, Texels, TextureId, Textured, World,
 };
 use laurus_scene::{Clock, Kind, Part, Standing};
-use laurus_script::{Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, scripts_answer};
+use laurus_script::{
+    Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, a_script_wrote, scripts_answer,
+};
 use laurus_video::{Film, Rolling, Still};
 
 pub use self::developing::{Developer, Developing, LeftToTheProcessor};
@@ -264,6 +266,7 @@ fn changed(
 
     if let Some(mut video) = world.get_mut::<Video>(entity) {
         change(&mut video);
+        a_script_wrote(world, entity, Video::NAME, &["plays", "paused"]);
     }
 
     Ok(Said::Nothing)

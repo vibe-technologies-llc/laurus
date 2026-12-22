@@ -5,6 +5,7 @@ use laurus_scene::{Clock, Id, Known, Place, Registry, Standing, Whole, truly_sta
 use crate::{
     said::Said,
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
+    written::{Deed, a_script_did, a_script_takes_away, is_made_by_the_host_already},
 };
 
 pub const MOST_MADE: usize = 1_000;
@@ -266,18 +267,23 @@ fn make(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     };
 
     if let Some(id) = &id
-        && world.resource::<Known>().entity(id).is_some()
+        && let Some(there) = world.resource::<Known>().entity(id)
     {
-        return Err(Refusal::AlreadyThere { id: id.to_string() });
+        return if is_made_by_the_host_already(world, id) {
+            Ok(Said::Entity(there))
+        } else {
+            Err(Refusal::AlreadyThere { id: id.to_string() })
+        };
     }
 
-    let mut made = world.spawn((Place::default(), Standing::default()));
+    let made = world.spawn((Place::default(), Standing::default())).id();
 
     if let Some(id) = id {
-        made.insert(id);
+        world.entity_mut(made).insert(id);
+        a_script_did(world, Deed::Made(made));
     }
 
-    Ok(Said::Entity(made.id()))
+    Ok(Said::Entity(made))
 }
 
 fn remove(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
@@ -287,7 +293,7 @@ fn remove(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         return Err(Refusal::TheSceneItself);
     }
 
-    Ok(Said::Flag(world.despawn(entity)))
+    Ok(Said::Flag(a_script_takes_away(world, entity)))
 }
 
 fn exists(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

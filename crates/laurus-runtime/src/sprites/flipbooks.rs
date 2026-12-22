@@ -9,7 +9,7 @@ use bevy_ecs::{
     world::{Mut, World as Entities},
 };
 use laurus_scene::{Clip, Clips, Clock, Flipbook, Part, Sprite};
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 use crate::regions::Afar;
 
@@ -226,6 +226,7 @@ fn play_frames(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
     flipbook.clip = name.to_owned();
     flipbook.seconds = 0.0;
     flipbook.plays = true;
+    a_script_wrote(world, entity, Flipbook::NAME, &["clip", "seconds", "plays"]);
 
     Ok(Said::Nothing)
 }

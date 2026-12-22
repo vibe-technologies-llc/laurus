@@ -29,6 +29,7 @@ use crate::{
     record::Record,
 };
 
+mod alone;
 pub(crate) mod driven;
 pub(crate) mod files;
 pub(crate) mod following;

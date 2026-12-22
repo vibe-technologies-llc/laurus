@@ -3,7 +3,9 @@ use glam::DVec3;
 use laurus_navigation::{Able, Mesh};
 use laurus_physics::Walker;
 use laurus_scene::{Part, Place, truly_standing};
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{
+    Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_put, a_script_wrote,
+};
 
 use super::{
     agents::{Headings, Navigates},
@@ -161,11 +163,14 @@ fn sends(world: &mut World, call: &Call<'_>, to: Option<DVec3>) -> Result<Said, 
         return Ok(Said::Nothing);
     }
 
-    let mut walker = world.entity_mut(walker);
+    if world.get::<Navigates>(walker).is_none() {
+        world.entity_mut(walker).insert(Navigates::default());
+        a_script_put(world, walker, Navigates::NAME);
+    }
 
-    let mut navigates = walker.entry::<Navigates>().or_default();
-
-    let mut navigates = navigates.get_mut();
+    let Some(mut navigates) = world.get_mut::<Navigates>(walker) else {
+        return Err(Refusal::Gone);
+    };
     let to = to.map(|to| to.to_array());
 
     if navigates.to != to {
@@ -174,6 +179,13 @@ fn sends(world: &mut World, call: &Call<'_>, to: Option<DVec3>) -> Result<Said, 
         navigates.falls_short = false;
         navigates.stood_at = None;
     }
+
+    a_script_wrote(
+        world,
+        walker,
+        Navigates::NAME,
+        &["to", "arrived", "falls_short", "stood_at"],
+    );
 
     Ok(Said::Nothing)
 }

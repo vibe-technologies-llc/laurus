@@ -14,7 +14,7 @@ use laurus_physics::{
     Blow, Doing, Laid, Limbs, Limp, Walker, Walking, ground_under, struck, who_walks,
 };
 use laurus_scene::{Between, Clock, Kind, Part, Place, Standing, View, truly_standing};
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 pub use self::{fallen::Fallen, lain::Lain};
 use self::{
@@ -652,6 +652,8 @@ fn limp_or_not(world: &mut World, call: &Call<'_>, limp: bool) -> Result<Said, R
         ragdoll.is_limp = limp;
     }
 
+    a_script_wrote(world, figure, Ragdoll::NAME, &["is_limp"]);
+
     Ok(Said::Flag(was != limp))
 }
 
@@ -698,6 +700,8 @@ fn strike(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         if let Some(mut ragdoll) = world.get_mut::<Ragdoll>(figure) {
             ragdoll.is_limp = true;
         }
+
+        a_script_wrote(world, figure, Ragdoll::NAME, &["is_limp"]);
     }
 
     Ok(Said::Flag(is_limp(world, figure)))

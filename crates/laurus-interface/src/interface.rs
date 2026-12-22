@@ -17,7 +17,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, Id, MadeFrom, Order, Standing};
+use laurus_scene::{DEEPEST, Id, MadeFrom, Order, Part, Parts, Standing};
 
 pub use self::{
     hands::{Stroke, Taken, Toward},
@@ -625,6 +625,20 @@ pub fn is_of_the_interface(entity: EntityRef<'_>) -> bool {
         || entity.contains::<Bar>();
 
     shows && !entity.contains::<Style>()
+}
+
+pub fn are_of_the_interface(parts: &Parts) -> bool {
+    let shows = [
+        Panel::NAME,
+        Words::NAME,
+        Picture::NAME,
+        Eyepiece::NAME,
+        Bar::NAME,
+    ]
+    .into_iter()
+    .any(|name| parts.contains_key(name));
+
+    shows && !parts.contains_key(Style::NAME)
 }
 
 fn held_by(

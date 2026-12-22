@@ -15,7 +15,7 @@ use laurus_physics::{
 };
 use laurus_platform::{Key, PadButton, Rumble, Side};
 use laurus_scene::{Between, Clock, Part, Place, Standing, View, truly_standing};
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Deed, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_did};
 
 use crate::{
     behind::VIEW_BEHIND,
@@ -640,7 +640,13 @@ fn get_in(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         });
     }
 
-    Ok(Said::Flag(sits_down(world, person, seat)))
+    let sits = sits_down(world, person, seat);
+
+    if sits {
+        a_script_did(world, Deed::HungElsewhere(person));
+    }
+
+    Ok(Said::Flag(sits))
 }
 
 pub const VERBS: &[Verb] = &[
@@ -755,7 +761,13 @@ pub const VERBS: &[Verb] = &[
         does: |world, call| {
             let person = a_walker(world, call)?;
 
-            Ok(Said::Flag(stands_up(world, person)))
+            let stands = stands_up(world, person);
+
+            if stands {
+                a_script_did(world, Deed::HungElsewhere(person));
+            }
+
+            Ok(Said::Flag(stands))
         },
     },
 ];

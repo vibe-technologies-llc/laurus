@@ -1,6 +1,6 @@
 use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use laurus_scene::Part;
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 use super::parts::{Intent, Mind};
 
@@ -38,11 +38,13 @@ pub const VERBS: &[Verb] = &[
         example: "try {\n    signal(find(\"guard\"), \"alarm\");\n} catch (refused) {\n    print(refused);\n}",
         does: |world, call| {
             let word = call.text(1)?.to_owned();
+            let minded = call.entity(0)?;
             let mut mind = world
-                .get_mut::<Mind>(call.entity(0)?)
+                .get_mut::<Mind>(minded)
                 .ok_or(Refusal::Without { part: Mind::NAME })?;
 
             mind.heard = word;
+            a_script_wrote(world, minded, Mind::NAME, &["heard", "state"]);
 
             Ok(Said::Nothing)
         },
@@ -83,6 +85,8 @@ fn set_mind_state(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         mind.state = state.to_owned();
         mind.seconds = 0.0;
     }
+
+    a_script_wrote(world, entity, Mind::NAME, &["state", "seconds"]);
 
     Ok(Said::Nothing)
 }

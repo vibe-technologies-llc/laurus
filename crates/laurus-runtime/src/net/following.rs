@@ -15,8 +15,8 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Doing, Moving, WalkedApart, Walker, Walking};
 use laurus_scene::{
-    self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Parts, Place, Registry, Scene,
-    Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
+    self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Name, Parts, Place, Registry,
+    Scene, Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
 };
 use laurus_script::WhatScriptsWrote;
 
@@ -25,6 +25,7 @@ use crate::{
     driving::standing,
     game::STEP,
     net::{
+        alone::{Alone, hangs, hangs_below},
         driven::{Driven, Seeming},
         limbs::{LiesLimp, Lying},
         moves::{Bearing, MILLISECONDS_BETWEEN_TELLINGS, Moves, Path, Sample},
@@ -75,6 +76,7 @@ pub struct Follower {
     lying: Lying,
     seeming: Seeming,
     unconfirmed: Unconfirmed,
+    alone: Alone,
     clock: HostsClock,
     tides: Tides,
     began_with: BTreeSet<Id>,
@@ -109,7 +111,14 @@ impl HostsClock {
     }
 }
 
-fn is_put(world: &mut World, entity: Entity, place: &Place) {
+fn is_not_put_back(error: &Unfollowed) {
+    tracing::warn!(
+        error = error as &dyn std::error::Error,
+        "what a script did here was not put back as the host has it"
+    );
+}
+
+pub fn is_put(world: &mut World, entity: Entity, place: &Place) {
     if let Some(mut between) = world.get_mut::<Between>(entity)
         && between.before != *place
     {
@@ -123,7 +132,7 @@ fn is_put(world: &mut World, entity: Entity, place: &Place) {
     }
 }
 
-fn hangs_from(world: &World, entity: Entity) -> Option<Id> {
+pub fn hangs_from(world: &World, entity: Entity) -> Option<Id> {
     let above = world.get::<ChildOf>(entity)?.parent();
 
     world.get::<Id>(above).cloned()
@@ -221,6 +230,8 @@ pub fn stamp_read(bytes: &[u8]) -> Result<(u32, &[u8]), Unpacking> {
 
 impl Follower {
     pub fn of(world: &mut World) -> Self {
+        WhatScriptsWrote::is_asked(world);
+
         let mut ids = world.query::<&Id>();
 
         Self {
@@ -251,12 +262,19 @@ impl Follower {
 
         self.clock.hears(at.into());
 
+        let shown = self.clock.shown.unwrap_or_default();
+
+        if let Err(error) = self.hears_what_scripts_did(world, shown, led) {
+            is_not_put_back(&error);
+        }
+
         world.resource_scope(|world, registry: Mut<'_, Registry>| {
             let followed = Wire::of(&registry).unpacked(bytes, &mut self.seen)?;
+            let changed = self.what_may_be_followed(world, followed.changed, shown);
 
             self.is_as_told(
                 (world, &registry),
-                &followed.changed,
+                &changed,
                 |id| followed.placed.contains(id).then_some(at),
                 led,
             )?;
@@ -269,6 +287,172 @@ impl Follower {
         })
     }
 
+    fn hears_what_scripts_did(
+        &mut self,
+        world: &mut World,
+        at: f64,
+        led: &EntityHashSet,
+    ) -> Result<(), Unfollowed> {
+        let again = self.alone.hears_what_scripts_did(world, &self.seen, at);
+
+        self.is_told_again(world, &again, led)
+    }
+
+    fn is_told_again(
+        &mut self,
+        world: &mut World,
+        again: &BTreeSet<Id>,
+        led: &EntityHashSet,
+    ) -> Result<(), Unfollowed> {
+        if again.is_empty() {
+            return Ok(());
+        }
+
+        world.resource_scope(|world, registry: Mut<'_, Registry>| {
+            self.is_as_told((world, &registry), again, |_| None, led)
+        })
+    }
+
+    fn what_may_be_followed(
+        &mut self,
+        world: &mut World,
+        changed: BTreeSet<Id>,
+        at: f64,
+    ) -> BTreeSet<Id> {
+        let held: Vec<Entity> = self.alone.hung_elsewhere().collect();
+
+        self.alone
+            .takes_the_names_the_host_gave(world, &self.seen, &changed, at);
+        self.alone.are_the_hosts_too(world, &self.seen, &changed);
+
+        for entity in held {
+            if !self.alone.keeps_where_it_hangs(entity)
+                && let Some(id) = world.get::<Id>(entity)
+            {
+                self.paths.remove(id);
+            }
+        }
+
+        for id in &changed {
+            if !self.is_told_of(id)
+                && let Some(entity) = world.resource::<Known>().entity(id)
+            {
+                self.is_emptied_of_what_is_told(world, entity);
+            }
+        }
+
+        if !self.has_heard_it_all {
+            return changed;
+        }
+
+        changed
+            .into_iter()
+            .filter(|id| !self.alone.withholds(world, &self.seen, id))
+            .collect()
+    }
+
+    fn is_emptied_of_what_is_told(&mut self, world: &mut World, entity: Entity) {
+        for (entity, id) in self.alone.hangs_back_from_under(world, &self.seen, entity) {
+            self.hangs_as_told(world, entity, &id);
+        }
+    }
+
+    fn hangs_as_told(&mut self, world: &mut World, entity: Entity, id: &Id) {
+        let Some(written) = self.seen.written(id) else {
+            return;
+        };
+        let place = written.part::<Place>();
+        let was = standing(world, entity);
+        let above = written
+            .parent
+            .as_ref()
+            .and_then(|above| world.resource::<Known>().entity(above));
+
+        let in_the_way = above
+            .map(|above| self.taken_out_from_between(world, above, entity))
+            .unwrap_or_default();
+
+        self.alone.is_hung_back(entity);
+        hangs(world, entity, above);
+
+        if !self.paths.contains_key(id)
+            && let Some(place) = place
+        {
+            is_put(world, entity, &place);
+        }
+
+        is_seen_from(world, entity, &was, METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE);
+
+        for (entity, id) in in_the_way {
+            self.hangs_as_told(world, entity, &id);
+        }
+    }
+
+    fn taken_out_from_between(
+        &self,
+        world: &mut World,
+        below: Entity,
+        top: Entity,
+    ) -> Vec<(Entity, Id)> {
+        let mut taken_out = Vec::new();
+
+        for entity in hangs_below(world, below, top) {
+            let id = world.get::<Id>(entity).cloned();
+            let told = id.as_ref().and_then(|id| self.seen.written(id));
+
+            if let Some(told) = told
+                && hangs_from(world, entity) == told.parent
+            {
+                continue;
+            }
+
+            hangs(world, entity, None);
+            taken_out.extend(id.map(|id| (entity, id)));
+        }
+
+        taken_out
+    }
+
+    fn what_scripts_did_goes_back(
+        &mut self,
+        world: &mut World,
+        at: f64,
+        led: &EntityHashSet,
+    ) -> Result<(), Unfollowed> {
+        self.hears_what_scripts_did(world, at, led)?;
+
+        if !self.has_heard_it_all {
+            return Ok(());
+        }
+
+        let back = self.alone.comes_back(world, &self.seen, at);
+
+        self.is_told_again(world, &back, led)?;
+
+        for id in &back {
+            self.rests_where_it_was_told(world, id, led);
+        }
+
+        for (entity, id) in self.alone.hangs_back(world, &self.seen, at, led) {
+            self.hangs_as_told(world, entity, &id);
+        }
+
+        self.alone.is_named_back(world, &self.seen, at);
+
+        let unmade = world.resource_scope(|world, registry: Mut<'_, Registry>| {
+            self.alone.is_the_hosts_to_make((world, &registry), at)
+        });
+
+        for entity in unmade {
+            if world.get_entity(entity).is_ok() {
+                self.is_emptied_of_what_is_told(world, entity);
+                world.despawn(entity);
+            }
+        }
+
+        Ok(())
+    }
+
     fn is_as_told(
         &mut self,
         (world, registry): (&mut World, &Registry),
@@ -277,6 +461,11 @@ impl Follower {
         led: &EntityHashSet,
     ) -> Result<(), Unfollowed> {
         let mut told = Scene::default();
+        let hung: Vec<(Entity, Option<Entity>)> = self
+            .alone
+            .hung_elsewhere()
+            .map(|entity| (entity, world.get::<ChildOf>(entity).map(ChildOf::parent)))
+            .collect();
 
         for id in changed {
             match self.seen.written(id).cloned() {
@@ -293,7 +482,24 @@ impl Follower {
             }
         }
 
+        let is_hung_anew = told.entities.iter().any(|(id, written)| {
+            world
+                .resource::<Known>()
+                .entity(id)
+                .is_some_and(|entity| hangs_from(world, entity) != written.parent)
+        });
+
         told.followed_by(world, registry, changed)?;
+
+        if is_hung_anew {
+            for (entity, _) in &hung {
+                hangs(world, *entity, None);
+            }
+        }
+
+        for (entity, above) in hung {
+            hangs(world, entity, above);
+        }
 
         for id in changed {
             let body = self.seen.written(id).and_then(Written::part::<Body>);
@@ -306,14 +512,25 @@ impl Follower {
         Ok(())
     }
 
-    fn whole_is_as_told(&self, world: &mut World, registry: &Registry) -> Result<(), Unfollowed> {
+    fn whole_is_as_told(
+        &mut self,
+        world: &mut World,
+        registry: &Registry,
+    ) -> Result<(), Unfollowed> {
         let mut told = Scene {
             whole: self.seen.whole().clone(),
             ..Scene::default()
         };
         let mut wholes = world.query_filtered::<Entity, With<Whole>>();
 
-        if let Some(whole) = wholes.iter(world).next()
+        let whole = wholes.iter(world).next();
+
+        if let Some(whole) = whole {
+            self.unconfirmed
+                .stays_till_the_host_says((world, registry), whole, &mut told.whole);
+        }
+
+        if let Some(whole) = whole
             && let Some(rolls) = world.get_resource::<ToldRolls>()
         {
             is_covered(
@@ -413,7 +630,15 @@ impl Follower {
             return written;
         };
 
+        self.unconfirmed
+            .stays_till_the_host_says((world, registry), entity, &mut written.parts);
         as_it_rolls_here((world, registry), entity, &mut written);
+
+        if self.alone.keeps_its_name(entity) {
+            written.name = world.get::<Name>(entity).map(|name| name.0.clone());
+        }
+
+        let hangs_elsewhere = self.alone.keeps_where_it_hangs(entity);
 
         let Some(here) = world.get::<Place>(entity) else {
             return written;
@@ -424,6 +649,28 @@ impl Follower {
 
         if is_led_here {
             as_held_here(world, entity, &mut written);
+
+            if hangs_elsewhere {
+                written.parent = hangs_from(world, entity);
+            }
+
+            return written;
+        }
+
+        if hangs_elsewhere {
+            if let (Some(at), Some(path)) = (placed_at, self.paths.get_mut(id)) {
+                path.goes_on(
+                    Sample {
+                        at: at.into(),
+                        place,
+                        walks: None,
+                    },
+                    true,
+                );
+            }
+
+            written.parent = hangs_from(world, entity);
+            written.put(here);
 
             return written;
         }
@@ -472,11 +719,15 @@ impl Follower {
             let here = || {
                 let entity = world.resource::<Known>().entity(id)?;
 
+                if self.alone.keeps_where_it_hangs(entity) {
+                    return Some(one.place.clone());
+                }
+
                 world.get::<Place>(entity).cloned()
             };
             let sample = Sample {
                 at,
-                place: one.place,
+                place: one.place.clone(),
                 walks: one.walks,
             };
 
@@ -545,6 +796,8 @@ impl Follower {
 
     pub fn has_been_told_it_all(&mut self, world: &mut World) {
         self.has_heard_it_all = true;
+        self.alone
+            .is_given_as_long_from(world, self.clock.shown.unwrap_or_default());
 
         if let Some(mut told) = world.get_resource_mut::<ToldRolls>() {
             told.is_told_the_world = true;
@@ -597,7 +850,17 @@ impl Follower {
 
         let led = &self.moved_here(world, at, led);
 
-        self.puts_back_what_was_moved_here(world, led);
+        if let Err(error) = self.what_scripts_did_goes_back(world, at, led) {
+            is_not_put_back(&error);
+        }
+
+        let kept_here: EntityHashSet = led
+            .iter()
+            .copied()
+            .chain(self.alone.hung_elsewhere())
+            .collect();
+
+        self.puts_back_what_was_moved_here(world, &kept_here);
 
         let mut over = Vec::new();
 
@@ -608,7 +871,7 @@ impl Follower {
                 continue;
             };
 
-            if led.contains(&entity) {
+            if kept_here.contains(&entity) {
                 continue;
             }
 

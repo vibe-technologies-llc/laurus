@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use bevy_ecs::{entity::Entity, query::With};
 use laurus_interface::Words;
-use laurus_scene::{Lamp, Scene, Whole, Wind};
+use laurus_scene::{Lamp, Registry, Scene, Value, Whole, Wind};
 use laurus_script::{Error, Faults, Said, Scripts, Telling, Told, WhatScriptsWrote};
 
 use super::{
@@ -99,15 +101,106 @@ fn each_frame(seconds) {
 }
 "#;
 
+const A_WORKSHOP: &str = r#"
+[entities.wall]
+tilemap.tiles = """
+1 1 1
+1 1 1
+"""
+
+[entities.flag]
+sprite.columns = 4
+flipbook = { clips = "waves 0-3 6\nstands 1 3", clip = "waves" }
+
+[entities.guard]
+place.at = [6.0, 0.0, 6.0]
+walker = {}
+mind.state = "rests"
+
+[entities.rests]
+parent = "guard"
+intent = { name = "rests", begins = true }
+
+[entities.watches]
+parent = "guard"
+intent.name = "watches"
+
+[entities.alarmed]
+parent = "guard"
+intent.name = "alarmed"
+
+[entities.is-told]
+parent = "guard"
+turn = { from = "rests", to = "alarmed", when = "alarm" }
+
+[entities.sentry]
+place.at = [-6.0, 0.0, 6.0]
+walker = {}
+mind.state = "sits"
+
+[entities.sits]
+parent = "sentry"
+intent = { name = "sits", begins = true }
+
+[entities.looks]
+parent = "sentry"
+intent.name = "looks"
+
+[entities.runner]
+place.at = [6.0, 0.0, -6.0]
+walker = {}
+
+[entities.speed]
+parent = "figure"
+value.name = "speed"
+
+[entities.leaps]
+parent = "figure"
+value = { name = "leaps", is = "trigger" }
+
+[entities.smile]
+parent = "figure"
+morph = { name = "smile", share = 0.4 }
+
+[entities.fire]
+particles.plays = true
+
+[entities.screen]
+video.plays = false
+
+[entities.doll]
+ragdoll = {}
+"#;
+const WORKS: &str = r#"
+fn told(what, with_it) {
+    paint_tiles(find("wall"), 0, 0, 2, 1, 5);
+    play_frames(find("flag"), "stands");
+    signal(find("guard"), "alarm");
+    set_mind_state(find("sentry"), "looks");
+    go_to(find("runner"), vec(9, 0, -9));
+    set_value(find("figure"), "speed", 3.0);
+    trigger(find("figure"), "leaps");
+    set_morph(find("figure"), "smile", 0.5);
+    burst(find("fire"), 7);
+    stop_particles(find("fire"));
+    play_video(find("screen"));
+    go_limp(find("doll"));
+}
+"#;
+
 fn begun() -> Game {
+    begun_with(A_ROOM, KEEPS)
+}
+
+fn begun_with(scene: &str, script: &str) -> Game {
     let mut game = Game::default();
 
     game.world
         .resource_mut::<Scripts>()
-        .read("keeps.rhai", KEEPS)
+        .read("keeps.rhai", script)
         .expect("a script");
 
-    let scene = Scene::read(A_ROOM, game.registry()).expect("a scene");
+    let scene = Scene::read(scene, game.registry()).expect("a scene");
 
     game.begin(&scene).expect("it begins");
     game
@@ -143,6 +236,17 @@ fn says(game: &Game) -> String {
         .expect("words")
         .says
         .clone()
+}
+
+fn is_in(game: &Game, of: &str, part: &str, field: &str) -> Value {
+    let registry = game.world.resource::<Registry>();
+    let entity = game.world.entity(entity(game, of).expect("known"));
+
+    registry
+        .part(part)
+        .expect("a part")
+        .get(entity, field)
+        .unwrap_or(Value::Nothing)
 }
 
 fn wind(game: &mut Game) -> f32 {
@@ -183,6 +287,83 @@ fn what_a_script_of_who_joined_writes_alone_goes_back_to_what_the_host_has() {
     assert_eq!(wind(guest), 2.0);
     assert_eq!(lumens(guest, "flicker"), Some(31.0));
     assert_eq!(says(guest), "mine");
+}
+
+#[test]
+fn what_a_verb_changes_in_a_part_goes_back_as_what_a_script_writes_does() {
+    const CHANGED: [(&str, &str, &str); 13] = [
+        ("wall", "tilemap", "tiles"),
+        ("flag", "flipbook", "clip"),
+        ("guard", "mind", "state"),
+        ("sentry", "mind", "state"),
+        ("runner", "navigates", "to"),
+        ("speed", "value", "number"),
+        ("leaps", "value", "set"),
+        ("smile", "morph", "weight"),
+        ("smile", "morph", "share"),
+        ("fire", "particles", "let_go"),
+        ("fire", "particles", "plays"),
+        ("screen", "video", "plays"),
+        ("doll", "ragdoll", "is_limp"),
+    ];
+
+    for frames in [30, 60, 144] {
+        let [host, guest] = [0, 1].map(|_| begun_with(&format!("{A_ROOM}{A_WORKSHOP}"), WORKS));
+
+        let mut played = Played::by(host, guest, Weather::FAR_OFF).at_frames_a_second(frames);
+
+        let all = |game: &Game| {
+            CHANGED.map(|(of, part, field)| ((of, field), is_in(game, of, part, field)))
+        };
+
+        played.is_seated();
+
+        let before = all(&played.guest);
+
+        is_told(&mut played.guest, "work");
+        played.milliseconds(400);
+
+        for (was, is) in before.iter().zip(all(&played.guest)) {
+            assert!(*was != is, "{is:?} at {frames}");
+        }
+
+        played.milliseconds(1100);
+
+        assert_eq!(all(&played.guest), before);
+        assert_eq!(all(&played.host), before);
+    }
+}
+
+#[test]
+fn what_a_verb_does_on_both_stays_from_the_first_though_the_host_tells_of_that_part_all_along() {
+    for frames in [30, 60, 144] {
+        let [host, guest] = [0, 1].map(|_| begun_with(&format!("{A_ROOM}{A_WORKSHOP}"), WORKS));
+
+        let mut played = Played::by(host, guest, Weather::FAR_OFF).at_frames_a_second(frames);
+
+        played.is_seated();
+        is_told(&mut played.guest, "work");
+        played.milliseconds(100);
+        is_told(&mut played.host, "work");
+
+        let ends = played.middle.now() + Duration::from_millis(1500);
+
+        while played.middle.now() < ends {
+            for (of, part, field, holds) in [
+                ("flag", "flipbook", "clip", "stands"),
+                ("guard", "mind", "state", "alarmed"),
+                ("sentry", "mind", "state", "looks"),
+            ] {
+                assert_eq!(
+                    is_in(&played.guest, of, part, field),
+                    Value::Text(holds.to_owned()),
+                    "{of} at {frames}"
+                );
+            }
+
+            played.frame();
+        }
+    }
 }
 
 #[test]

@@ -145,10 +145,38 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   write is seen at once and stays (`what_a_script_writes_on_both_is_seen_at_once_and_stays`). The scripts' seam notes each
   write while there is a host (`WhatScriptsWrote`): a field goes back alone, so a clip's seconds go on, and a part put on or
   taken off goes back whole. Only what is still as the script left it goes back, so what the engine or the host changed since
-  is let be, and what a script writes every frame stays while it does.
-- **What stays theirs**: all of what shows on their screen (`is_of_the_interface`), so a script may keep a score of their own;
-  the walk and the person they play; a part a cutscene holds; what a verb did and not a write; and an entity made, taken away or hung
-  elsewhere. `body` and a cutscene's own going are the host's by other ways.
+  is let be, and what a script writes every frame stays while it does. Till then the host's next word on that part, which
+  may come many times a second as a flipbook goes on, is followed only once it says something new of what was written.
+- **So does what a verb changes in a part**, as each such verb notes the fields it changed (`a_script_wrote`, `script.md`;
+  `what_a_verb_changes_in_a_part_goes_back_as_what_a_script_writes_does`,
+  `what_a_verb_does_on_both_stays_from_the_first_though_the_host_tells_of_that_part_all_along`). The state of a mind goes
+  back even where the engine turned it since, or a word said to it here alone would turn it for good.
+- **And so does what a script there does to a whole entity** (`alone.rs`, `Alone`), after the same second: the seam notes each
+  as a `Deed`, and what is to go back is read out of what the host has told (`Seen`), so nothing more is told and the host
+  never hears of it.
+  - **One taken away comes back** with all told to be below it, by a verb or by `goes_after`; until then what the host tells of it is
+    withheld, so it never flashes up where the host takes it away a moment later
+    (`what_a_script_of_who_joined_takes_away_alone_comes_back_with_all_below_it`).
+  - **One made under an id or brought goes** unless the host told of it too
+    (`what_a_script_of_who_joined_makes_alone_goes_and_the_host_never_hears_of_it`), and what the host has elsewhere does not go with
+    it (`what_hangs_from_what_goes_does_not_go_with_it_where_the_host_has_it_elsewhere`).
+  - **One hung elsewhere or named anew** keeps that and its place until the host says where it hangs, or the second is over
+    (`what_a_script_of_who_joined_hangs_elsewhere_or_names_alone_goes_back_to_what_the_host_has`,
+    `what_scripts_of_both_take_away_hang_elsewhere_or_name_stays_so_without_a_flicker`). Where the two ways of hanging would
+    make a ring, what is theirs lets go first
+    (`what_both_hang_from_one_another_never_hangs_from_itself_and_ends_as_the_host_has_it`).
+  - **What both bring is one thing**, though each end counts its own `brought-N` and the counts drift apart. Whichever came
+    first, one of the other end from the same file within the second is it, the one hung alike and standing nearest where there are
+    several (`Origin`): theirs takes the ids the host gave, and where the host's came first theirs takes its place, so what `bring`
+    gave the script stays good (`what_scripts_of_both_bring_is_one_thing_from_first_to_last_though_each_counts_its_own`,
+    `each_of_several_brought_on_both_is_the_one_that_stands_where_it_does`,
+    `what_is_brought_for_a_moment_on_both_is_not_seen_a_second_time_when_the_host_tells_of_it`). One of theirs from another
+    file that has the id the host gave is given another. `make` under an id gives what the host made under it within the second
+    before and refuses it only later (`what_scripts_of_both_make_under_one_id_is_one_thing_whoever_made_it_first`).
+- **What stays theirs**: all of what shows on their screen (`is_of_the_interface`), so a script may keep a score or bring a label of
+  their own (`what_shows_on_the_screen_of_who_joined_alone_stays_theirs`); the walk and the person they play; a part a cutscene
+  holds; and what is made with no id, which is told to nobody, each end having its own. `body` and a cutscene's own going are the
+  host's by other ways. A script that keeps an entity it brought asks `exists` of it, as what the host never had is gone after the second.
 - **What the host tells is not trusted**: what makes no sense is refused whole, said and dropped, the game going on
   (`what_a_host_tells_in_any_bytes_is_followed_or_refused`).
 - **Time is given**: `Net` counts what its game was advanced by, so a game under test runs over a middle that loses,

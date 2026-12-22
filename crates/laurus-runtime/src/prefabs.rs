@@ -324,11 +324,22 @@ impl PrefabFiles {
     }
 }
 
-pub fn was_brought(id: &Id) -> bool {
+pub fn number_brought_as(id: &Id) -> Option<u64> {
     id.as_str()
-        .strip_prefix(BROUGHT)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|number| number.parse::<u64>().is_ok())
+        .strip_prefix(BROUGHT)?
+        .strip_prefix('-')?
+        .parse()
+        .ok()
+}
+
+pub fn was_brought(id: &Id) -> bool {
+    number_brought_as(id).is_some()
+}
+
+pub fn unused(world: &mut World) -> Option<Id> {
+    world.try_resource_scope(|world, mut files: Mut<'_, PrefabFiles>| {
+        files.unused(world.resource(), world.resource())
+    })?
 }
 
 pub struct Instance {

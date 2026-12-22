@@ -41,5 +41,8 @@ pub use crate::{
     used::{Used, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
     verbs::{Allowance, Dice, Later, MOST_MADE, Telling, Told, VERBS},
-    written::{WhatScriptsWrote, WrittenByAScript},
+    written::{
+        Deed, WhatScriptsWrote, WrittenByAScript, a_script_did, a_script_put, a_script_takes_away,
+        a_script_wrote,
+    },
 };

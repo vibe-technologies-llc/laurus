@@ -7,8 +7,11 @@ use bevy_ecs::{
     query::{Or, With, Without},
     world::World,
 };
-use laurus_scene::{Clock, Id, MadeFrom, Parts, Place, Registry, Whole};
-use laurus_script::{Allowance, Call, Gives, MOST_MADE, Refusal, Refuses, Said, Takes, Verb};
+use laurus_scene::{Clock, Id, Known, MadeFrom, Parts, Place, Registry, Whole};
+use laurus_script::{
+    Allowance, Call, Deed, Gives, MOST_MADE, Refusal, Refuses, Said, Takes, Verb, a_script_did,
+    a_script_takes_away,
+};
 
 use crate::{
     error::Error,
@@ -215,6 +218,12 @@ fn bring(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         top.insert(ChildOf(above));
     }
 
+    for id in scene.entities.keys() {
+        if let Some(made) = world.resource::<Known>().entity(id) {
+            a_script_did(world, Deed::Made(made));
+        }
+    }
+
     Ok(Said::Entity(brought))
 }
 
@@ -302,8 +311,8 @@ pub fn what_is_let_go_goes(world: &mut World) {
     }
 
     for entity in gone {
-        if let Ok(entity) = world.get_entity_mut(entity) {
-            entity.despawn();
+        if world.get_entity(entity).is_ok() {
+            a_script_takes_away(world, entity);
         }
     }
 }
