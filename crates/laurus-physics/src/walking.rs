@@ -379,6 +379,10 @@ fn is_on_the_ground(does: Doing) -> bool {
     matches!(does, Doing::OnFoot | Doing::Sliding)
 }
 
+fn seconds_to_gather_pace_on_foot(walker: &Walker) -> f64 {
+    f64::from(walker.gathers).max(LEAST_SECONDS_TO_GATHER_PACE)
+}
+
 impl Walking {
     pub fn does(&self) -> Doing {
         if let Some(seems) = self.seems {
@@ -464,8 +468,8 @@ impl Walking {
         self.goes = within_the_plane(self.goes);
     }
 
-    fn gathers_pace_over_the_plane(&mut self, seconds: f64) {
-        let held = DVec3::new(1.0, 1.0, 0.0) / SECONDS_TO_GATHER_PACE;
+    fn gathers_pace_over_the_plane(&mut self, walker: &Walker, seconds: f64) {
+        let held = DVec3::new(1.0, 1.0, 0.0) / seconds_to_gather_pace_on_foot(walker);
         let urge = Urge {
             toward: self.wanted.as_dvec3() * held,
             held,
@@ -579,7 +583,7 @@ impl Walking {
 
     fn seconds_to_gather_pace(&self, walker: &Walker) -> f64 {
         if self.stands {
-            f64::from(walker.gathers).max(LEAST_SECONDS_TO_GATHER_PACE)
+            seconds_to_gather_pace_on_foot(walker)
         } else {
             SECONDS_TO_GATHER_PACE_IN_THE_AIR
         }
@@ -1007,7 +1011,7 @@ impl Physics {
             met: Vec::new(),
         };
 
-        walking.gathers_pace_over_the_plane(seconds);
+        walking.gathers_pace_over_the_plane(walker, seconds);
         walk.looks_around(stood, walking.goes.length() * seconds, None, [0.0; 2]);
 
         let pushes_at = walking.goes;
