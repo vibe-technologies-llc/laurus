@@ -148,6 +148,19 @@ impl Physics {
     }
 
     pub fn still_as_it_was(&self, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
+        let mut hasher = DefaultHasher::new();
+
+        self.solids_as_they_were(least, most, past)
+            .hash(&mut hasher);
+
+        for number in self.thickets.numbers_met(self.layers.past(past.layers)) {
+            number.hash(&mut hasher);
+        }
+
+        hasher.finish()
+    }
+
+    pub fn solids_as_they_were(&self, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
         let (_, found) = self.still_within(least, most, past.layers);
         let mut hasher = DefaultHasher::new();
 
@@ -169,10 +182,6 @@ impl Physics {
             Arc::as_ptr(&solid.shared_shape().0)
                 .cast::<()>()
                 .hash(&mut hasher);
-        }
-
-        for number in self.thickets.numbers_met(self.layers.past(past.layers)) {
-            number.hash(&mut hasher);
         }
 
         hasher.finish()

@@ -40,7 +40,13 @@ const STEPS_KEPT_WHILE_NOTHING_IS_NEAR: u32 = 120;
 const WIDEST_THAT_FEELS: f64 = 1000.0;
 
 type Cell = [i32; 2];
-type Growing<'a> = (Entity, &'a Thicket, &'a Strewn, &'a Solid, &'a ChildOf);
+type Growing<'a> = (
+    Entity,
+    &'a Thicket,
+    &'a Strewn,
+    &'a Solid,
+    Option<&'a ChildOf>,
+);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stem {
@@ -378,7 +384,12 @@ pub fn thickets_stand(
         .collect();
 
     for (entity, thicket, strewn, solid, hangs_from) in &growing {
-        let standing = whereabouts.standing(hangs_from.parent());
+        let boxed = strewn.box_about(&whereabouts.standing(entity));
+        let standing = match (boxed, hangs_from) {
+            (Some((bottom, _)), _) => bottom,
+            (None, Some(hangs_from)) => whereabouts.standing(hangs_from.parent()),
+            (None, None) => continue,
+        };
         let is_cast_anew = forms.is_changed() && solid.cast().is_some();
 
         let before = thickets.remove(&entity).and_then(|felt| {

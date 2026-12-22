@@ -6,6 +6,7 @@ mod met;
 mod paged;
 mod relief;
 mod road;
+mod sounded;
 mod sown;
 mod stroke;
 #[cfg(test)]
@@ -22,6 +23,7 @@ pub use crate::terrain::{
     paged::Area,
     relief::Relief,
     road::{Bed, Road},
+    sounded::Underfoot,
     sown::{Grown, PatchId, Sowing},
     stroke::{Brush, Does, Stroke},
 };

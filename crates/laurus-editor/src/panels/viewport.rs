@@ -7,7 +7,7 @@ use egui::{
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Flat, Reveal, Standing as InTheWorld, View};
 use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
-use laurus_scene::{Decal, Id, Lamp, Spot, Standing, View as Seen, Written};
+use laurus_scene::{Decal, Id, Lamp, Spot, Standing, Strewn, View as Seen, Written};
 
 use super::{
     dollies::Dollies,
@@ -1655,6 +1655,10 @@ impl Viewport {
                 box_of_a_decal(&standing, &decal, line);
             }
 
+            if let Some(size) = written.part::<Strewn>().and_then(|strewn| strewn.size) {
+                box_about(&standing, size, line);
+            }
+
             if let Some(lamp) = written.part::<Lamp>() {
                 circle(&standing, 0.0, lamp.radius, line);
 
@@ -1710,15 +1714,21 @@ fn edges_between(corners: [DVec3; 8], line: impl Fn(DVec3, DVec3)) {
     }
 }
 
-fn box_of_a_decal(standing: &Standing, decal: &Decal, line: impl Fn(DVec3, DVec3)) {
-    let half = DVec3::from(decal.size).as_vec3() * 0.5;
+fn box_about(standing: &Standing, size: [f64; 3], line: impl Fn(DVec3, DVec3)) {
+    let half = DVec3::from(size).as_vec3() * 0.5;
     let corners = corners_of(&Reach {
         standing: *standing,
         within: [-half, half],
     });
 
-    edges_between(corners, &line);
-    line(standing.at, standing.point(Vec3::Z * half.z));
+    edges_between(corners, line);
+}
+
+fn box_of_a_decal(standing: &Standing, decal: &Decal, line: impl Fn(DVec3, DVec3)) {
+    let deep = DVec3::from(decal.size).as_vec3().z;
+
+    box_about(standing, decal.size, &line);
+    line(standing.at, standing.point(Vec3::Z * deep * 0.5));
 }
 
 fn circle(standing: &Standing, ahead: f32, radius: f32, line: impl Fn(DVec3, DVec3)) {

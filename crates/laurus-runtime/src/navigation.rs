@@ -15,7 +15,8 @@ pub(crate) use self::{
 pub use self::{
     agents::{Headings, Navigates, agents_go},
     crossings::Crossing,
-    shown::{Grounds, a_still_world_is_surveyed},
+    promised::Promised,
+    shown::{Grounds, a_still_world_is_surveyed, what_stands_still_is_placed},
     tiles::{Navigation, REACH_OF_AN_AGENT, tiles_are_laid},
     verbs::VERBS,
 };

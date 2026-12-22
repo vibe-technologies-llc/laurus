@@ -312,7 +312,7 @@ impl Sight<'_> {
     }
 }
 
-fn surveyed(world: &mut World, seen_from: DVec3) {
+fn placed_while(world: &mut World, looks: impl FnOnce(&mut World)) {
     let nowhere: Vec<Entity> = world
         .query_filtered::<Entity, NowhereYet>()
         .iter(world)
@@ -328,13 +328,7 @@ fn surveyed(world: &mut World, seen_from: DVec3) {
     }
 
     world.resource_mut::<Physics>().finds_what_was_placed();
-    world
-        .resource_mut::<Navigation>()
-        .is_looked_at_from(seen_from);
-
-    if let Err(failed) = world.run_system_cached(tiles_are_laid) {
-        tracing::warn!(%failed, "what stands still could not be looked over");
-    }
+    looks(world);
 
     let surveyed: Vec<Entity> = world
         .query_filtered::<Entity, OnlySurveyed>()
@@ -350,6 +344,22 @@ fn surveyed(world: &mut World, seen_from: DVec3) {
     for entity in nowhere {
         world.entity_mut(entity).remove::<Place>();
     }
+}
+
+pub fn what_stands_still_is_placed(world: &mut World) {
+    placed_while(world, |_| ());
+}
+
+fn surveyed(world: &mut World, seen_from: DVec3) {
+    placed_while(world, |world| {
+        world
+            .resource_mut::<Navigation>()
+            .is_looked_at_from(seen_from);
+
+        if let Err(failed) = world.run_system_cached(tiles_are_laid) {
+            tracing::warn!(%failed, "what stands still could not be looked over");
+        }
+    });
 }
 
 pub fn a_still_world_is_surveyed(world: &mut World, seen_from: DVec3, until_it_is_whole: bool) {

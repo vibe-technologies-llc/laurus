@@ -365,3 +365,96 @@ fn grass_that_was_trodden_stands_again_after_the_same_time_at_any_number_of_fram
         assert!((few - many).abs() < 0.01, "{few} {many}");
     }
 }
+
+const YARD: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.crate]
+place.at = [2.0, 1.0, 0.0]
+solid.size = [3.0, 2.0, 3.0]
+
+[entities.stones]
+place.at = [0.0, 2.0, 0.0]
+strewn = { model = "stone.glb", size = [10.0, 5.0, 10.0], a_square_metre = 6.0, number = 3 }
+solid = { shape = "hull" }
+
+[entities.above]
+name = "above"
+place = { at = [0.0, 20.0, 0.0], pitch = -90.0 }
+view = {}
+"#;
+
+#[test]
+fn what_is_strewn_in_a_box_stands_on_what_is_solid_there_and_again_as_that_changes() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    fs::write(scratch.path("scene.toml"), YARD).expect("a scene");
+    plant_into(&scratch.path("stone.glb"), Plant::Stone, 1).expect("a plant");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.play_for(Duration::from_secs(1));
+
+    let heights_met = |stage: &Stage, [from, to]: [f64; 2]| {
+        let world = &stage.game.world;
+        let stones = world
+            .resource::<Known>()
+            .entity(&Id::new("stones").expect("an id"))
+            .expect("they are there");
+
+        (0..400)
+            .map(|number| f64::from(number) * 0.618_034)
+            .map(|along| DVec3::new(from + (to - from) * along.fract(), 9.0, along % 2.4 - 1.2))
+            .filter_map(|over| {
+                world
+                    .resource::<Physics>()
+                    .ray(over, Vec3::NEG_Y, 20.0, Past::default())
+                    .filter(|met| met.entity == stones)
+                    .map(|met| met.at.y)
+            })
+            .collect::<Vec<f64>>()
+    };
+    let over_the_crate = [0.7, 3.3];
+
+    let on_it = heights_met(&stage, over_the_crate);
+    let beside_it = heights_met(&stage, [-4.0, 0.0]);
+    let past_the_box = heights_met(&stage, [7.0, 12.0]);
+
+    assert!(on_it.len() > 20, "{}", on_it.len());
+    assert!(on_it.iter().all(|height| *height > 1.95));
+    assert!(beside_it.len() > 20, "{}", beside_it.len());
+    assert!(beside_it.iter().all(|height| *height < 1.5));
+    assert!(past_the_box.is_empty());
+
+    let world = &mut stage.game.world;
+    let gone = world
+        .resource::<Known>()
+        .entity(&Id::new("crate").expect("an id"))
+        .expect("it is there");
+
+    world.despawn(gone);
+    stage.play_for(Duration::from_secs(1));
+
+    let where_it_was = heights_met(&stage, over_the_crate);
+
+    assert!(where_it_was.len() > 20, "{}", where_it_was.len());
+    assert!(where_it_was.iter().all(|height| *height < 1.5));
+    assert!(stage.missing().is_empty());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}

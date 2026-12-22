@@ -1570,6 +1570,8 @@ impl Stage {
         self.terrains.keeps_what_went_beside(plays);
         self.terrains
             .follow_until_all_is_here(&mut self.game.world, &mut self.world, &sights);
+        self.strewing
+            .sounds_its_boxes(&mut self.game.world, !plays, true);
         self.strewing.follow_until_all_is_here(
             &mut self.game.world,
             &self.terrains,
@@ -1653,6 +1655,8 @@ impl Stage {
         self.terrains.keeps_what_went_beside(plays);
         self.terrains
             .follow(&mut self.game.world, &mut self.world, &sights, passed);
+        self.strewing
+            .sounds_its_boxes(&mut self.game.world, !plays, false);
         self.strewing.follow(
             &mut self.game.world,
             &self.terrains,

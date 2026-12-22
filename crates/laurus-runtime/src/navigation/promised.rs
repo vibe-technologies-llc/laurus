@@ -44,6 +44,10 @@ impl<T: Send + 'static> Promised<T> {
         }
     }
 
+    pub fn is_made(&self) -> bool {
+        self.made.lock().is_some()
+    }
+
     pub fn kept(&self) -> T {
         self.is_taken_up();
 

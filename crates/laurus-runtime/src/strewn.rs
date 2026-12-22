@@ -1,3 +1,4 @@
+mod boxes;
 mod bringing;
 
 use std::{
@@ -27,8 +28,11 @@ use crate::{
     hands::IN_ITS_TIME,
     regions::Afar,
     roots::Roots,
-    strewn::bringing::{
-        Bringer, Brought, Need, OfTriangles, Patch, Resowing, Resown, Sapling, sowing_of,
+    strewn::{
+        boxes::Boxes,
+        bringing::{
+            Bringer, Brought, Need, OfTriangles, Patch, Resowing, Resown, Sapling, sowing_of,
+        },
     },
     terrains::{Shaped, Sight, Terrains},
     watch::Watcher,
@@ -107,6 +111,7 @@ struct Stands {
 pub struct Strewing {
     bringer: Arc<Bringer>,
     wanted: Wanted,
+    boxes: Boxes,
     held: BTreeMap<Entity, Held>,
     dresses: BTreeMap<String, Dress>,
     written: BTreeMap<String, u32>,
@@ -172,6 +177,18 @@ impl Grows for Growing {
             })
             .collect()
     }
+}
+
+fn stands_on(entities: &Entities, entity: Entity, strewn: &Strewn) -> Option<Standing> {
+    if strewn.size.is_none() {
+        let hangs_from = entities.get::<ChildOf>(entity)?;
+
+        return entities.get::<Standing>(hangs_from.parent()).copied();
+    }
+
+    let (bottom, _) = strewn.box_about(entities.get::<Standing>(entity)?)?;
+
+    Some(bottom)
 }
 
 fn number_of(patch: PatchId, mesh: usize) -> u64 {
@@ -490,6 +507,7 @@ impl Strewing {
                 eye,
             }),
             wanted,
+            boxes: Boxes::default(),
             held: BTreeMap::new(),
             dresses: BTreeMap::new(),
             written: BTreeMap::new(),
@@ -531,22 +549,26 @@ impl Strewing {
     }
 
     fn asked(&self, entities: &mut Entities, terrains: &Terrains) -> Vec<Stands> {
-        let mut strewn = entities.query_filtered::<(Entity, &Strewn, &ChildOf), Without<Afar>>();
+        let mut strewn = entities.query_filtered::<(Entity, &Strewn), Without<Afar>>();
 
         strewn
             .iter(entities)
-            .filter(|(_, strewn, _)| !strewn.model.is_empty())
-            .filter_map(|(entity, strewn, hangs_from)| {
-                let terrain = hangs_from.parent();
+            .filter(|(_, strewn)| !strewn.model.is_empty())
+            .filter_map(|(entity, strewn)| {
+                let ground = if strewn.size.is_some() {
+                    self.boxes.ground_of(entity)
+                } else {
+                    terrains.ground_of(entities.get::<ChildOf>(entity)?.parent())
+                };
 
                 Some(Stands {
                     entity,
                     asked: Asked {
                         strewn: strewn.clone(),
                         painted_written: self.how_often_written(&strewn.painted),
-                        ground: Arc::clone(terrains.ground_of(terrain)?),
+                        ground: Arc::clone(ground?),
                     },
-                    standing: entities.get::<Standing>(terrain).copied()?,
+                    standing: stands_on(entities, entity, strewn)?,
                 })
             })
             .collect()
@@ -598,6 +620,10 @@ impl Strewing {
             self.sent_for_last = Some(entity);
             self.send_for(need, waited);
         }
+    }
+
+    pub fn sounds_its_boxes(&mut self, entities: &mut Entities, stands_still: bool, waits: bool) {
+        self.boxes.follow(entities, stands_still, waits);
     }
 
     fn can_be_felt(&self, entities: &mut Entities) {
@@ -920,12 +946,9 @@ impl Strewing {
             let Some(dress) = self.dresses.get(&field.asked.strewn.model) else {
                 continue;
             };
-            let standing = entities
-                .get::<ChildOf>(*entity)
-                .and_then(|hangs_from| entities.get::<Standing>(hangs_from.parent()));
 
-            if let Some(standing) = standing {
-                field.crowds_into(crowds, dress, *entity, standing, angle_of_a_pixel);
+            if let Some(standing) = stands_on(entities, *entity, &field.asked.strewn) {
+                field.crowds_into(crowds, dress, *entity, &standing, angle_of_a_pixel);
             }
         }
     }

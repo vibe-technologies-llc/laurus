@@ -21,6 +21,7 @@ pub const QUADS_ACROSS_A_TILE: u32 = 64;
 const FINEST_TEXELS_A_QUAD: u32 = 4;
 const TEXELS_AROUND: u32 = 4;
 const LEVELS_OF_A_TEXTURE: u32 = 3;
+const WHOLLY_BORNE: f32 = 0.999;
 const SKIRT_PAST_THE_ERROR: f32 = 2.0;
 const SKIRT_IN_SPACINGS: f32 = 0.02;
 
@@ -59,6 +60,7 @@ pub struct Ground {
     rows: Arc<[Row]>,
     beside: Beside,
     roads: Arc<[Road]>,
+    pub(super) bears: Option<Arc<Heights>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -323,6 +325,7 @@ impl Ground {
             rows: rows.into(),
             beside,
             roads: Arc::default(),
+            bears: None,
         }
     }
 
@@ -349,7 +352,16 @@ impl Ground {
             .then(|| Area::of_both(kept_off(self), kept_off(before)))
             .flatten();
 
-        Area::of_both(self.heights.differs_in(&before.heights), roads)
+        let whole = Area::whole(self.heights.wide(), self.heights.deep());
+        let bears = match (&self.bears, &before.bears) {
+            (Some(bears), Some(before)) => bears.differs_in(before),
+            (None, None) => None,
+            _ => Some(whole),
+        };
+
+        [self.heights.differs_in(&before.heights), roads, bears]
+            .into_iter()
+            .fold(None, Area::of_both)
     }
 
     #[must_use]
@@ -399,6 +411,7 @@ impl Ground {
             rows,
             beside,
             roads: Arc::clone(&self.roads),
+            bears: self.bears.clone(),
         };
 
         (ground, touched)
@@ -545,7 +558,22 @@ impl Ground {
         let across_it = from_the_corner / (Vec2::new(half.x, half.z) * 2.0);
         let degrees = normal.y.clamp(-1.0, 1.0).acos().to_degrees();
 
+        if !self.bears_at(across_it) {
+            return 0.0;
+        }
+
         covering.lies(&self.lay, (from_the_corner, across_it), height, degrees)
+    }
+
+    fn bears_at(&self, across_it: Vec2) -> bool {
+        self.bears.as_ref().is_none_or(|bears| {
+            let along = |share: f32, samples: u32| share * (samples - 1) as f32;
+
+            bears.between(
+                along(across_it.x, bears.wide()),
+                along(across_it.y, bears.deep()),
+            ) > WHOLLY_BORNE
+        })
     }
 
     fn lean(&self, x: u32, z: u32, step: u32) -> Vec3 {

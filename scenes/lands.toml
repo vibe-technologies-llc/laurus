@@ -165,6 +165,31 @@ gait = { of = "paces", clip = "stand" }
 parent = "stroller"
 gait = { of = "paces", clip = "walk", x = 1.4 }
 
+[entities.ledge]
+name = "a ledge of stone"
+place = { at = [4.0, 10.8, 12.5], bearing = 20.0 }
+model.file = "lands/ledge.glb"
+solid.size = [5.0, 1.4, 3.0]
+
+[entities.ledge-grass]
+parent = "ledge"
+place.at = [0.0, 1.2, 0.0]
+strewn = {
+    model = "lands/grass.glb",
+    size = [5.0, 2.0, 3.0],
+    a_square_metre = 6.0,
+    smallest = 0.3,
+    largest = 0.6,
+    sways = 1.0,
+    yields = 1.0,
+    number = 5
+}
+
+[entities.planted]
+name = "planted"
+place = { at = [0.0, 13.1, 17.0], bearing = 42.0, pitch = -22.0 }
+view = {}
+
 [entities.meadow]
 name = "meadow"
 place = { at = [-3.0, 12.4, 15.0], bearing = 25.0, pitch = -30.0 }

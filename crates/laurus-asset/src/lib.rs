@@ -48,6 +48,7 @@ pub use crate::{
     terrain::{
         Area, Bed, Beside, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER,
         Neighbour, PatchId, Relief, Road, Side, Sides, Sowing, Stroke, Tile, TileId, Touched,
+        Underfoot,
     },
     texture::{Levels, Role, Since, Texture},
     tidied::{Change, Tidied},

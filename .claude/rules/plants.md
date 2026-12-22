@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/laurus-asset/src/terrain/sown.rs"
+  - "crates/laurus-asset/src/terrain/sounded.rs"
   - "crates/laurus-asset/src/sparser.rs"
   - "crates/laurus-asset/src/plain/grown.rs"
   - "crates/laurus-render/src/crowd.rs"
@@ -16,7 +17,7 @@ paths:
   - "crates/laurus-scene/src/parts.rs"
 ---
 
-# What is strewn over a terrain
+# What is strewn over a terrain or in a box
 
 - **A `strewn` part hangs from a terrain as `ground` does**: one model, how many of it `a_square_metre`, from its
   `smallest` to its `largest` size, how far it `leans` with the slope, `sinks` into it and `sways` in the wind, and the
@@ -42,6 +43,20 @@ paths:
   until the new one is whole. A capture waits for all of it.
 
 - **Nothing grows where a road runs** (`Road::keeps_off`, `terrain.md`), and what grows beside it is what grew there before.
+
+## In a box
+
+- **A `strewn` with a `size` grows in the box about its entity**, on the topmost of what is solid and stands still there: on a
+  roof, a wall, a rug or the floor of a room, over any terrain and without one. Down is the box's own, so one that is turned over
+  sows a wall. What is under a ceiling is sown by a box that ends below it.
+- **What is solid is sounded into a ground nobody sees** (`Ground::sounded`): heights at most `MOST_ACROSS` samples across, and
+  which of them bear. Nothing grows where a sample has nothing under it, inside of something solid or beside a drop
+  (`what_is_sown_in_a_box_stands_on_what_is_solid_in_it_and_nowhere_else`). From there on it is a terrain's sowing: patches, detail, wind, the trunks
+  that are felt.
+- **It is sounded again as what stands still there changes** (`Boxes`), told by `Physics::solids_as_they_were`, looked at every `LOOKED_OVER_EVERY`
+  frames and worked out on a thread
+  (`what_is_strewn_in_a_box_stands_on_what_is_solid_there_and_again_as_that_changes`). What moves bears nothing. In the editor, where no step is taken, the
+  solids are placed for it as they are for the ways shown there (`what_stands_still_is_placed`).
 
 ## Detail
 

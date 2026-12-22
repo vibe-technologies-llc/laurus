@@ -1,4 +1,6 @@
-use crate::{clips::MOST_FRAMES, value::Kind};
+use glam::{DVec3, Vec3};
+
+use crate::{clips::MOST_FRAMES, standing::Standing, value::Kind};
 
 const WHOLE_TURNS: Kind = Kind::number(-360.0, 360.0, "°");
 const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
@@ -151,8 +153,9 @@ crate::part! {
 }
 
 crate::part! {
-    "strewn" => Strewn says "Plants or stones sown over a terrain, on an entity that hangs from it: one model, many times over." {
+    "strewn" => Strewn says "Plants or stones sown over the terrain its entity hangs from, or over what is solid in a box about it: one model, many times over." {
         model: String = String::new(), Kind::Text, "The model that is sown.";
+        size: Option<[f64; 3]> = None, Kind::Size, "How wide, high and deep the box about its entity is that they grow in, on the topmost of what is solid and stands still there; nothing sows them over the terrain it hangs from.";
         a_square_metre: f32 = 1.0, Kind::number(1e-6, 1000.0, "/m²"), "How many are sown to a square metre.";
         smallest: f32 = 0.8, TIMES, "How many times as large the smallest is.";
         largest: f32 = 1.2, TIMES, "How many times as large the largest is.";
@@ -171,6 +174,7 @@ crate::part! {
     shown: {
         "" [
             model,
+            size as "Box",
             a_square_metre as "Density" in 0.0 .. 20.0,
             gathers as "Patches",
             number as "Seed",
@@ -181,7 +185,7 @@ crate::part! {
             leans as "Leans to slope",
             sinks in -1.0 .. 1.0,
             sways as "Sways in wind" in 0.0 .. 3.0,
-            yields as "Bends underfoot",
+            yields as "Bends under",
         ]
         "Where they grow" [
             flattest as "Least slope",
@@ -452,6 +456,18 @@ crate::part! {
             thins_over as "Soft edge" in 0.0 .. 5.0,
             forward as "Scatters ahead" in -0.95 .. 0.95,
         ]
+    }
+}
+
+impl Strewn {
+    pub fn box_about(&self, standing: &Standing) -> Option<(Standing, Vec3)> {
+        let size = DVec3::from(self.size?).as_vec3();
+        let bottom = Standing {
+            at: standing.point(Vec3::NEG_Y * size.y * 0.5),
+            turned: standing.turned,
+        };
+
+        Some((bottom, size))
     }
 }
 
