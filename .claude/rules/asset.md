@@ -59,6 +59,12 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   are nowhere below where it cuts, is solid, and rays skip the test for it
   (`a_material_is_cut_only_where_its_picture_or_its_colour_lets_something_through`). `least_alpha` reads it from the
   blocks' end points, which bound what is in them, so it never claims too much.
+- **What a material is made of is guessed for the ear alone** (`Stuff`, `Material::made_of`, `sound.md`): glass where it transmits light or is
+  faint all over with no picture, else what it is `said_to_be`, else metal by its factors, else stone. `said_to_be` is settled as the model
+  is cooked, from what is not kept after: a whole plain word of the material's name (`Stuff::named_in`, wood or cloth and a few words
+  for them, none where two disagree), or metal where the mean of the metalness picture (`Texture::metalness`) times its factor is half or
+  more (`what_a_material_is_made_of_is_guessed_from_what_it_says_and_is_stone_where_it_says_nothing`,
+  `a_name_says_wood_or_cloth_only_by_a_plain_word_of_it`).
 - **How a texture is laid is settled as it is cooked, never in a frame** (`laying.rs`). Each set of coordinates a
   material's textures name, moved, turned and scaled as each asks, is a `Laying`, and equal ones are one. The colour's is
   the corner's own `at`, so whatever cuts by alpha reads one place; each other is a further pair beside the corners,
@@ -491,6 +497,8 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
     (`a_damaged_page_is_refused_and_every_page_before_it_is_read`). `imported` reads all of them and cooks the model again if any is damaged.
   - **A model kept before that is held whole** (`with_no_pages`): its geometry all stands in the head, and nothing of it is streamed
     (`a_model_stored_before_any_came_in_pages_is_stepped_up_and_read`). One in the library is cooked again; this is for packs.
+    One stored before it was told what its materials are said to be keeps its pages and is said nothing of
+    (`a_model_stored_before_it_was_told_what_it_is_made_of_is_stepped_up_and_read`).
   - **The code for triangles begins a triangle at another corner than it did**, so how far each was turned stands behind it in
     two bits (`triangles_that_begin_at_any_corner_begin_there_again`). A triangle begun elsewhere has other last
     bits of what lies between its corners, and the finest clusters are to be the mesh to the last bit (`render.md`).

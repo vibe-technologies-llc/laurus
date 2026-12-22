@@ -224,6 +224,11 @@ impl<'a> Reader<'a> {
         }
     }
 
+    #[cfg(test)]
+    pub const fn bytes_left(&self) -> usize {
+        self.left.len()
+    }
+
     pub const fn is_at_its_end(&self) -> bool {
         self.left.is_empty()
     }

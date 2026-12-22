@@ -16,7 +16,7 @@ use crate::{
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 14;
+pub const MODELS_COOKED_AS: u32 = 15;
 pub const CUT_AS: u32 = 1;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 
@@ -40,6 +40,7 @@ pub const MODELS: Shelf = Shelf {
         model::with_no_dials,
         without_being_pressed,
         with_no_pages,
+        with_nothing_said_of_their_stuff,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
@@ -114,6 +115,18 @@ fn with_no_pages(bytes: Vec<u8>) -> Result<Vec<u8>> {
         .ok_or(Error::Unreadable { kind: Kind::Model })?;
 
     Ok([says_how, &model::pages::with_no_pages(pressed)?].concat())
+}
+
+fn with_nothing_said_of_their_stuff(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let (says_how, paged) = bytes
+        .split_at_checked(MODELS.bytes_that_say_how())
+        .ok_or(Error::Unreadable { kind: Kind::Model })?;
+
+    Ok([
+        says_how,
+        &model::pages::with_nothing_said_of_their_stuff(paged)?,
+    ]
+    .concat())
 }
 
 fn cook_of(said: &[u8], today: &[u32]) -> Cook {

@@ -41,7 +41,7 @@ use crate::{
     library::{Cooked, Library},
     model::{
         BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing,
-        Reflects, RoughnessIn, Surface, Textured, View,
+        Reflects, RoughnessIn, Stuff, Surface, Textured, View,
         pages::{Begun, HowFar},
     },
     rig::{name_short_enough_to_keep, rows_of},
@@ -83,6 +83,7 @@ struct Kept {
     place: u32,
     coding: Coding,
     least_alpha: u8,
+    metalness: f32,
 }
 
 struct Pictures {
@@ -272,7 +273,12 @@ impl Pictures {
                         Role::Normal | Role::RoughnessAndMetalness => u8::MAX,
                     };
 
-                    Ok((name, it.coding, least_alpha))
+                    let metalness = match role {
+                        Role::RoughnessAndMetalness => it.metalness(),
+                        Role::Colour | Role::CutColour { .. } | Role::Normal => 0.0,
+                    };
+
+                    Ok((name, it.coding, least_alpha, metalness))
                 },
             )
             .collect::<Result<Vec<_>>>()?;
@@ -283,14 +289,14 @@ impl Pictures {
         let cooked: BTreeMap<_, _> = wanted
             .into_iter()
             .zip(cooked)
-            .map(|(asked, (name, coding, least_alpha))| {
+            .map(|(asked, (name, coding, least_alpha, metalness))| {
                 let place = *places.entry(name).or_insert_with(|| {
                     names.push(name);
 
                     names.len() as u32 - 1
                 });
 
-                (asked, (place, coding, least_alpha))
+                (asked, (place, coding, least_alpha, metalness))
             })
             .collect();
 
@@ -298,7 +304,7 @@ impl Pictures {
         let mut kept = BTreeMap::new();
 
         for (image, role, sampling) in asked {
-            let (texture, coding, least_alpha) = cooked[&(image, role)];
+            let (texture, coding, least_alpha, metalness) = cooked[&(image, role)];
 
             let place = if sampling == Sampling::SMOOTH_AND_REPEATED {
                 texture
@@ -321,6 +327,7 @@ impl Pictures {
                     place,
                     coding,
                     least_alpha,
+                    metalness,
                 },
             );
         }
@@ -429,6 +436,29 @@ fn inside_of(volume: &Volume) -> Inside {
     }
 }
 
+fn said_to_be(
+    document: &Document,
+    pictures: &Pictures,
+    material: &document::Material,
+) -> Result<Option<Stuff>> {
+    if let Some(named) = material.name.as_deref().and_then(Stuff::named_in) {
+        return Ok(Some(named));
+    }
+
+    if material.extensions.specular_glossiness.is_some() {
+        return Ok(None);
+    }
+
+    let metal = &material.pbr_metallic_roughness;
+    let texture = pictures.of(
+        document,
+        metal.metallic_roughness_texture,
+        Role::RoughnessAndMetalness,
+    )?;
+
+    Ok(texture.and_then(|kept| Stuff::metal_by(metal.metallic_factor, kept.metalness)))
+}
+
 fn material_of(
     document: &Document,
     pictures: &Pictures,
@@ -529,6 +559,7 @@ fn material_of(
             .clamp(0.0, 1.0),
         reflects: reflects_of(material, |texture| place(texture, Role::Colour))?,
         sets: Layings::of(material).sets,
+        said_to_be: said_to_be(document, pictures, material)?,
     })
 }
 

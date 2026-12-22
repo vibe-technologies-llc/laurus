@@ -10,7 +10,9 @@ use glam::Vec3;
 use laurus_core::{BYTES_OF_A_CORNER, Besides, Cluster, Group, Hierarchy, Sphere, Stage};
 use rayon::prelude::*;
 
-use super::{Clump, Mesh, Model, NoSuchVariant};
+use super::{
+    Clump, Mesh, Model, NoSuchVariant, read_what_each_is_said_to_be, write_what_each_is_said_to_be,
+};
 use crate::{
     clusters::{
         adds_up, each_cluster_s, names_its_own_corners, read_cluster, sphere_about, write_cluster,
@@ -642,6 +644,21 @@ pub fn with_no_pages(before: &[u8]) -> Result<Vec<u8>> {
     Ok(sealed(&pressed_not_at_all(&head)))
 }
 
+pub fn with_nothing_said_of_their_stuff(before: &[u8]) -> Result<Vec<u8>> {
+    const NO_MATERIAL_IS_SAID_TO_BE_ANYTHING: u32 = 0;
+
+    let head = head_in(before)?;
+    let (_, pages) = before
+        .split_at_checked(bytes_of_a_sealed(head.len() as u64) as usize)
+        .ok_or_else(unreadable)?;
+
+    let mut head = pressed::unpressed(Kind::Model, head)?;
+
+    head.extend_from_slice(&NO_MATERIAL_IS_SAID_TO_BE_ANYTHING.to_le_bytes());
+
+    Ok([&sealed(&pressed_not_at_all(&head)), pages].concat())
+}
+
 fn all_first_then_each<T: Copy>(of: &[Vec<T>]) -> Vec<(usize, usize, T)> {
     let first = of
         .iter()
@@ -728,6 +745,7 @@ impl Model {
         let mut writer = head.written();
 
         writer.each(&each, |writer, (leaves, _)| write_leaves(writer, leaves));
+        write_what_each_is_said_to_be(&mut writer, &self.materials);
 
         let (whole, streams) = writer.with_its_streams();
 
@@ -989,6 +1007,7 @@ impl Paged {
         let mut head = Model::read(&mut reader)?;
         let leaves = reader.each(read_leaves)?;
 
+        read_what_each_is_said_to_be(&mut reader, &mut head.materials)?;
         reader.end()?;
 
         let mut pages: Vec<Option<Arc<Pages>>> = vec![None; head.all_meshes().count()];

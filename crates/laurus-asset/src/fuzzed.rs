@@ -33,7 +33,12 @@ use crate::{
     },
     model::{
         Mesh, Model,
-        pages::{Paged, tests::with_right_digests as with_right_digests_of_pages},
+        pages::{
+            Paged,
+            tests::{
+                pressed_before_stuff_was_told, with_right_digests as with_right_digests_of_pages,
+            },
+        },
         tests::{
             BYTES_OF_NO_CHIPS, BYTES_OF_NO_DIALS, BYTES_OF_NO_MORPHS, BYTES_OF_NO_PAGES,
             BYTES_OF_NO_VARIANTS, BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT,
@@ -388,6 +393,7 @@ fn a_texture_of_any_bytes_is_whole_or_refused() {
             if let Ok(texture) = &read {
                 texture_holds(texture);
                 texture.least_alpha();
+                texture.metalness();
 
                 if let Some(laid) = &texture.laid {
                     laid.corners_of(0);
@@ -424,6 +430,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_pressed = before_any_came_in_pages(with_a_hierarchy()).packed();
     let before_pressed = &before_pressed[..before_pressed.len() - BYTES_OF_NO_PAGES];
     let before_pages = pressed_before_any_came_in_pages(with_a_hierarchy());
+    let before_stuff = pressed_before_stuff_was_told(with_a_hierarchy());
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -438,6 +445,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_dials,
         saying_before_pressed,
         saying_before_pages,
+        saying_before_stuff,
     ] = [
         before_besides,
         before_hierarchies,
@@ -448,6 +456,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         before_dials,
         before_pressed,
         &before_pages,
+        &before_stuff,
     ]
     .map(saying_how);
 
@@ -477,6 +486,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_dials,
         &saying_before_pressed,
         &saying_before_pages,
+        &saying_before_stuff,
     ]
     .into_iter()
     .enumerate()

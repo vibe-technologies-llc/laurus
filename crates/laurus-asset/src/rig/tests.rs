@@ -1117,3 +1117,48 @@ fn how_far_a_dial_goes_is_told_over_every_clip_and_its_rest() {
     assert!((rig.farthest_a_dial_goes(0) - 1.0).abs() < f32::EPSILON);
     assert!((rig.farthest_a_dial_goes(1) - 0.7).abs() < f32::EPSILON);
 }
+
+#[test]
+fn a_joint_swings_with_the_nearest_a_clip_moves_and_not_with_one_a_clip_only_holds_at_rest() {
+    let quarter = Quat::from_rotation_y(FRAC_PI_2).to_array();
+    let still = [0.0, 0.0, 0.0, 1.0];
+    let turned = |joint, keys: [[f32; 4]; 2]| {
+        track(
+            joint,
+            Between::Straight,
+            &[0.0, 1.0],
+            Keys::Turns(keys.to_vec()),
+        )
+    };
+
+    let gate = Rig {
+        joints: vec![
+            placed("frame", None, Vec3::Y),
+            placed("hinge", Some(0), Vec3::X),
+            placed("plank", Some(1), Vec3::X),
+            placed("latch", Some(2), Vec3::X),
+        ],
+        clips: vec![clip(
+            "opens",
+            vec![
+                turned(0, [still, still]),
+                turned(1, [still, quarter]),
+                turned(2, [still, still]),
+                track(
+                    3,
+                    Between::Straight,
+                    &[0.0],
+                    Keys::Places(vec![[1.0, 0.5, 0.0]]),
+                ),
+            ],
+        )],
+        ..Rig::default()
+    };
+
+    assert_eq!(
+        gate.what_each_swings_with(),
+        [None, Some(1), Some(1), Some(3)]
+    );
+    assert_eq!(gate.are_of_a_skeleton(), [false; 4]);
+    assert_eq!(arm().are_of_a_skeleton(), [true; 2]);
+}

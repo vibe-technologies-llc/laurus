@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use glam::Vec3;
 use laurus_asset::{
     Block, Cut, Error, Follows, Library, Light, Made, Model, Part, Plain, Plant, Playing,
-    RoughnessIn, Surface, Unsupported, Wanted, imported,
+    RoughnessIn, Stuff, Surface, Unsupported, Wanted, imported,
 };
 use laurus_core::{BYTES_OF_A_HOLD, Coding};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::Scratch;
 
@@ -1012,5 +1012,70 @@ fn a_file_says_that_its_coordinates_are_kept_exactly() {
         assert_eq!(says(part, Value::from(1)), 0.0);
         assert!(says(part, Value::Bool(false)) > 0.0);
         assert!(says(part, Value::from("no word we know")) > 0.0);
+    }
+}
+
+fn rough_and_metallic(metal: u8) -> Vec<u8> {
+    let texels: Vec<u8> = (0..64).flat_map(|_| [0, 128, metal]).collect();
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, 8, 8);
+
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+
+    let mut writer = encoder.write_header().expect("a header");
+
+    writer.write_image_data(&texels).expect("pixels");
+    drop(writer);
+
+    bytes
+}
+
+#[test]
+fn what_a_material_is_made_of_is_guessed_from_what_it_says_and_is_stone_where_it_says_nothing() {
+    let bench = Bench::set_up();
+
+    bench.scratch.write("rust.png", &rough_and_metallic(40));
+    bench.scratch.write("steel.png", &rough_and_metallic(230));
+
+    let made_of = |material: Value| {
+        let text = square(|document| {
+            document["images"] = json!([{ "uri": "rust.png" }, { "uri": "steel.png" }]);
+            document["textures"] = json!([{ "source": 0 }, { "source": 1 }]);
+            document["materials"] = json!([material]);
+            document["extensionsRequired"] = json!([]);
+        });
+
+        bench.model(&text).expect("a model").materials[0].made_of()
+    };
+    let textured = |image: u32| json!({ "metallicRoughnessTexture": { "index": image } });
+    let with = |metallic: f32| json!({ "metallicFactor": metallic });
+    let transmits = json!({ "KHR_materials_transmission": { "transmissionFactor": 0.9 } });
+    let faint = json!({ "metallicFactor": 0, "baseColorFactor": [1, 1, 1, 0.2] });
+
+    for (material, stuff) in [
+        (json!({ "pbrMetallicRoughness": with(0.0) }), Stuff::Stone),
+        (json!({ "pbrMetallicRoughness": with(1.0) }), Stuff::Metal),
+        (json!({ "pbrMetallicRoughness": textured(0) }), Stuff::Stone),
+        (json!({ "pbrMetallicRoughness": textured(1) }), Stuff::Metal),
+        (
+            json!({ "name": "Wood_01", "pbrMetallicRoughness": textured(0) }),
+            Stuff::Wood,
+        ),
+        (
+            json!({ "name": "RedCurtain", "pbrMetallicRoughness": with(0.0) }),
+            Stuff::Cloth,
+        ),
+        (
+            json!({ "name": "wood", "extensions": transmits }),
+            Stuff::Glass,
+        ),
+        (
+            json!({ "alphaMode": "BLEND", "pbrMetallicRoughness": faint }),
+            Stuff::Glass,
+        ),
+    ] {
+        assert_eq!(made_of(material.clone()), stuff, "{material}");
     }
 }

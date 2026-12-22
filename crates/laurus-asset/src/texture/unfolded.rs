@@ -39,9 +39,14 @@ fn standing_out([across, up, _, alpha]: [u8; 4]) -> [u8; 4] {
 }
 
 impl Texture {
-    fn pixels(&self, block_of: fn(&[u8; block::BYTES]) -> Unfolded) -> Option<Picture> {
-        let (blocks, _) = self.levels.first()?.as_chunks::<{ block::BYTES }>();
-        let (width, height) = (self.width as usize, self.height as usize);
+    fn pixels(
+        &self,
+        level: usize,
+        block_of: fn(&[u8; block::BYTES]) -> Unfolded,
+    ) -> Option<Picture> {
+        let (blocks, _) = self.levels.get(level)?.as_chunks::<{ block::BYTES }>();
+        let sides = Coding::level_of(self.width, self.height, level as u32);
+        let (width, height) = (sides.0 as usize, sides.1 as usize);
         let across = width.div_ceil(ACROSS);
 
         let unfolded: Vec<Unfolded> = blocks
@@ -59,10 +64,41 @@ impl Texture {
             .collect();
 
         Some(Picture {
-            width: self.width,
-            height: self.height,
+            width: sides.0,
+            height: sides.1,
             pixels,
         })
+    }
+
+    pub fn metalness(&self) -> f32 {
+        let Some(coarsest) = self.levels.len().checked_sub(1) else {
+            return 0.0;
+        };
+
+        let metalness: Vec<u8> = match self.coding {
+            Coding::FourBytes | Coding::FourCurvedBytes => {
+                let (texels, _) = self.levels[coarsest].as_chunks::<4>();
+
+                texels.iter().map(|[_, _, metal, _]| *metal).collect()
+            }
+
+            Coding::TwoChannelBlocks => self
+                .pixels(coarsest, two_channels)
+                .into_iter()
+                .flat_map(|picture| picture.pixels)
+                .map(|[_, metal, ..]| metal)
+                .collect(),
+
+            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => self
+                .pixels(coarsest, four_channels)
+                .into_iter()
+                .flat_map(|picture| picture.pixels)
+                .map(|[_, _, metal, _]| metal)
+                .collect(),
+        };
+        let all: u64 = metalness.iter().map(|metal| u64::from(*metal)).sum();
+
+        all as f32 / 255.0 / metalness.len().max(1) as f32
     }
 
     pub fn unfolded(&self) -> Option<Coloured> {
@@ -74,7 +110,7 @@ impl Texture {
         }
 
         Some(Coloured {
-            picture: self.pixels(four_channels)?,
+            picture: self.pixels(0, four_channels)?,
             colours: self.colours,
         })
     }
@@ -84,7 +120,7 @@ impl Texture {
 
         let mut unfolded = if holds_two {
             Coloured {
-                picture: self.pixels(two_channels)?,
+                picture: self.pixels(0, two_channels)?,
                 colours: self.colours,
             }
         } else {

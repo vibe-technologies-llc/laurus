@@ -4,6 +4,7 @@ mod dialling;
 mod matching;
 mod pairing;
 mod posing;
+mod swinging;
 mod wearing;
 mod weighing;
 

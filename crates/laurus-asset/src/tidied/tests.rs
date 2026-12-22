@@ -41,6 +41,7 @@ const fn solid() -> Material {
         lets_through: 0.0,
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,
+        said_to_be: None,
     }
 }
 

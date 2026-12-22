@@ -234,6 +234,7 @@ pub enum AlphaMode {
 #[derive(Debug, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Material {
+    pub name: Option<String>,
     pub pbr_metallic_roughness: MetallicRoughness,
     pub normal_texture: Option<TextureInfo>,
     pub emissive_texture: Option<TextureInfo>,
@@ -246,6 +247,7 @@ pub struct Material {
 impl Default for Material {
     fn default() -> Self {
         Self {
+            name: None,
             pbr_metallic_roughness: MetallicRoughness::default(),
             normal_texture: None,
             emissive_texture: None,
@@ -270,6 +272,7 @@ impl Material {
         } = self.pbr_metallic_roughness;
 
         *self = Self {
+            name: self.name.take(),
             pbr_metallic_roughness: MetallicRoughness {
                 base_color_factor,
                 base_color_texture,

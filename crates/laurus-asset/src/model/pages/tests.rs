@@ -10,7 +10,10 @@ use crate::{
     library::shelf::MODELS,
     model::{
         Mesh, Model,
-        tests::{before_any_came_in_pages, pressed_before_any_came_in_pages, with_a_hierarchy},
+        tests::{
+            BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF, before_any_came_in_pages, before_stuff_was_told,
+            pressed_before_any_came_in_pages, with_a_hierarchy,
+        },
     },
     packed::{Reader, Writer},
     pressed::{pressed_not_at_all, unpressed},
@@ -38,7 +41,7 @@ fn with_the_digests_of_its_pages(head: &[u8], pages: &[u8]) -> Option<Vec<u8>> {
 
     let mut leaves = reader.each(super::read_leaves).ok()?;
 
-    reader.end().ok()?;
+    let bytes_of_their_stuff = reader.bytes_left();
 
     let bytes_of_the_leaves = |leaves: &[super::Leaves]| {
         let mut writer = Writer::default();
@@ -46,6 +49,7 @@ fn with_the_digests_of_its_pages(head: &[u8], pages: &[u8]) -> Option<Vec<u8>> {
         writer.each(leaves, super::write_leaves);
         writer.done()
     };
+    let of_their_stuff = whole.split_off(whole.len().checked_sub(bytes_of_their_stuff)?);
     let before = whole
         .len()
         .checked_sub(bytes_of_the_leaves(&leaves).len())?;
@@ -69,6 +73,7 @@ fn with_the_digests_of_its_pages(head: &[u8], pages: &[u8]) -> Option<Vec<u8>> {
 
     whole.truncate(before);
     whole.extend_from_slice(&bytes_of_the_leaves(&leaves));
+    whole.extend_from_slice(&of_their_stuff);
 
     is_changed.then(|| pressed_not_at_all(&whole))
 }
@@ -244,7 +249,7 @@ fn a_model_stored_before_any_came_in_pages_is_stepped_up_and_read() {
         pressed_before_any_came_in_pages(model.clone()),
     ]
     .concat();
-    let steps = &MODELS.steps[..MODELS.steps.len() - 1];
+    let steps = &MODELS.steps[..MODELS.steps.len() - 2];
 
     write_stored(&path, Kind::Model, steps, &older).expect("a stored model");
 
@@ -302,4 +307,43 @@ fn a_model_dressed_otherwise_has_the_pages_of_what_stands_in() {
         begun.model.meshes[1].triangles(),
         own.begun_with(1).triangles()
     );
+}
+
+pub fn pressed_before_stuff_was_told(model: Model) -> Vec<u8> {
+    let pressed = before_stuff_was_told(model).pressed();
+    let (head, end) = whole_in(&pressed).expect("a sealed head");
+    let mut whole = unpressed(Kind::Model, &head).expect("a head");
+
+    whole.truncate(whole.len() - BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF);
+
+    [
+        &sealed(&pressed_not_at_all(&whole)),
+        &pressed[end + BYTES_OF_A_DIGEST..],
+    ]
+    .concat()
+}
+
+#[test]
+fn a_model_stored_before_it_was_told_what_it_is_made_of_is_stepped_up_and_read() {
+    const COOKED_AS: [u32; 2] = [14, 5];
+
+    let scratch = Scratch::made();
+    let path = scratch.path("older");
+    let model = with_a_hierarchy();
+    let older = [
+        COOKED_AS.map(u32::to_le_bytes).concat(),
+        pressed_before_stuff_was_told(model.clone()),
+    ]
+    .concat();
+    let steps = &MODELS.steps[..MODELS.steps.len() - 1];
+
+    write_stored(&path, Kind::Model, steps, &older).expect("a stored model");
+
+    let whole = MODELS
+        .in_pages(&path)
+        .and_then(|paged| paged.whole())
+        .expect("a model of an older shape");
+
+    assert!(whole == before_stuff_was_told(model.clone()));
+    assert!(whole != model);
 }

@@ -356,6 +356,7 @@ fn material_of_the_inside(outside: Material) -> Material {
         lets_through: 0.0,
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,
+        said_to_be: outside.said_to_be,
     };
 
     if !is_seen_through {

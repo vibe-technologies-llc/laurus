@@ -1,4 +1,5 @@
 pub mod pages;
+mod stuff;
 mod variants;
 
 use std::{iter, sync::Arc};
@@ -9,7 +10,10 @@ use laurus_core::{
     spot_of_a_corner,
 };
 
-pub use self::variants::{NoSuchVariant, Variant, Worn, with_no_variants};
+pub use self::{
+    stuff::Stuff,
+    variants::{NoSuchVariant, Variant, Worn, with_no_variants},
+};
 use crate::{
     clusters::Kept,
     error::Result,
@@ -82,6 +86,7 @@ pub struct Material {
     pub lets_through: f32,
     pub reflects: Reflects,
     pub sets: Sets,
+    pub said_to_be: Option<Stuff>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -324,6 +329,7 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
         lets_through: reader.float()?,
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,
+        said_to_be: None,
     })
 }
 
@@ -358,6 +364,34 @@ fn read_what_came_later(reader: &mut Reader<'_>) -> Result<(Sets, Reflects)> {
             },
         },
     ))
+}
+
+pub fn write_what_each_is_said_to_be(writer: &mut Writer, materials: &[Material]) {
+    write_each_or_none(
+        writer,
+        materials,
+        |material| material.said_to_be.is_some(),
+        |writer, material| {
+            writer.maybe(material.said_to_be.as_ref(), |writer, stuff| {
+                writer.byte(stuff.number());
+            });
+        },
+    );
+}
+
+pub fn read_what_each_is_said_to_be(
+    reader: &mut Reader<'_>,
+    materials: &mut [Material],
+) -> Result<()> {
+    read_each_or_none(
+        reader,
+        materials,
+        |reader| {
+            reader
+                .maybe(|reader| Stuff::numbered(reader.byte()?).ok_or_else(|| reader.unreadable()))
+        },
+        |material, stuff| material.said_to_be = stuff,
+    )
 }
 
 fn write_lamp(writer: &mut Writer, lamp: &Lamp) {
@@ -790,7 +824,10 @@ impl Mesh {
 
 impl Model {
     pub fn packed(&self) -> Vec<u8> {
-        self.written().done()
+        let mut writer = self.written();
+
+        write_what_each_is_said_to_be(&mut writer, &self.materials);
+        writer.done()
     }
 
     fn written(&self) -> Writer {
@@ -1024,8 +1061,9 @@ impl Model {
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(Kind::Model, bytes);
 
-        let model = Self::read(&mut reader)?;
+        let mut model = Self::read(&mut reader)?;
 
+        read_what_each_is_said_to_be(&mut reader, &mut model.materials)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1166,9 +1204,9 @@ pub mod tests {
 
     use super::{
         Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model,
-        NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch, Variant,
-        View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_dials, with_no_hierarchy,
-        with_no_morphs, with_no_variants, with_nothing_beside_its_corners,
+        NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Stuff, Surface, Textured, Touch,
+        Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_dials,
+        with_no_hierarchy, with_no_morphs, with_no_variants, with_nothing_beside_its_corners,
         with_textures_that_repeat,
     };
     use crate::{
@@ -1199,7 +1237,8 @@ pub mod tests {
     pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
     pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4 + BYTES_OF_NO_DIALS;
     pub const BYTES_OF_NO_DIALS: usize = 4 + 4 + BYTES_OF_NO_PAGES;
-    pub const BYTES_OF_NO_PAGES: usize = 4 + 4;
+    pub const BYTES_OF_NO_PAGES: usize = 4 + 4 + BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF;
+    pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1390,6 +1429,7 @@ pub mod tests {
                 },
             },
             sets: Sets::of_each([0, 1, 0, 2, 0]),
+            said_to_be: matches!(cut, Cut::Below(_)).then_some(Stuff::Cloth),
         };
 
         let mesh = Mesh {
@@ -1545,7 +1585,17 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_any_came_in_pages(mut model: Model) -> Model {
+    pub fn before_stuff_was_told(mut model: Model) -> Model {
+        for material in &mut model.materials {
+            material.said_to_be = None;
+        }
+
+        model
+    }
+
+    pub fn before_any_came_in_pages(model: Model) -> Model {
+        let mut model = before_stuff_was_told(model);
+
         for mesh in model.meshes.iter_mut().chain(&mut model.alternates) {
             mesh.pages.clear();
         }
@@ -1556,7 +1606,7 @@ pub mod tests {
     pub fn pressed_before_any_came_in_pages(model: Model) -> Vec<u8> {
         let (mut whole, streams) = before_any_came_in_pages(model).written().with_its_streams();
 
-        whole.truncate(whole.len() - BYTES_OF_NO_PAGES);
+        whole.truncate(whole.len() - (BYTES_OF_NO_PAGES - BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF));
 
         pressed(&whole, &streams)
     }
