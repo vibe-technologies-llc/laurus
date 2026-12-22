@@ -292,12 +292,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Rumble felt on real pads** (`platform.md`): an Xbox, a PlayStation and a Steam pad, for how strong each motor is.
   Only the kernel's virtual pads have been shaken.
-- [S] **Several at one screen, further** (`platform.md`, *Players*). Left: one at the keyboard and another with the only pad, since the
-  first pad pressed is the first player's; and a `person` that says whose it is, where the first player alone leads one and a script the rest.
-- [S] **Input methods, further** (`platform.md`): the text around the caret told to them, so one can take letters back
-  there; and one tried for real, since the tests have a compositor without any.
-- [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
-  no tablet events).
+- [M] **Several at one screen, seen and met as one is** (`platform.md`, *Players*): regions follow the first player alone, minds take only
+  the first for the player, and all share one picture.
+- [S] **Seats, pens, input methods and the frame tried for real** (`platform.md`): a GNOME session, a tablet, two seats and an input method
+  that takes letters back, which the tests have only from a compositor of their own.
+- [S] **Rings, strips and dials of a tablet** (`platform.md`), which are not heard.
 
 ## Sound
 
@@ -315,11 +314,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   takes explicit primaries and luminances, as KWin does. One that takes named primaries
   alone, or no luminances, could still be told of sRGB, Display P3 and BT.2020 pixels by
   name and of PQ by its own defaults; none is on the development machine to test against.
-- [M] **Our own decorations for a game's window** where the compositor offers none, as on
-  GNOME: a game asks the compositor for them, and there it has no title bar. The editor
-  already draws its own in its application bar.
-- [S] **More than one window, and more than one seat.** A window is its own connection today
-  and listens to the first seat alone.
+- [L] **More than one window.** A second window is a connection of its own, which already works. As one process with several, the seam's
+  events must say which window they are of, the backend's state must part into the connection with its seats and each window's own, the
+  renderer must part into the card with its pipelines and each window's swapchain and history, and the editor needs a face for each.
 - [L · blocked: a Windows machine] **Windows.** A window and events backend, a sound backend,
   the swapchain's colour space described the Windows way, the upscaler DLLs loaded directly,
   and the workspace cross-checked from Linux before each push.
