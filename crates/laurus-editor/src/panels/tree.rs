@@ -543,9 +543,12 @@ fn would_land(
     placed: Placed,
 ) -> Option<Would> {
     match load {
-        Load::File(_) | Load::Outside(_) => Some(Would::Do(Does::Places(spot))),
-        Load::Folder(_) => Some(Would::Not(Refused::TakesNoFolder)),
         Load::Pack { .. } => None,
+
+        Load::File(_) | Load::Outside(_) | Load::Folder(_) => Some(
+            load.refused_by_a_scene()
+                .map_or(Would::Do(Does::Places(spot)), Would::Not),
+        ),
 
         Load::Entities(ids) => {
             let document = bench.document.as_ref()?;

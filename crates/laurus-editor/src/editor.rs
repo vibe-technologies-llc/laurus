@@ -22,7 +22,7 @@ use tracing::Level;
 use crate::{
     asked::Stands,
     bench::{Ask, Bench, Offered},
-    bringing::{Copying, Dropped},
+    bringing::{Copying, Dropped, NotTaken, refused},
     camera::{rounded, stood_and_seen},
     decorations,
     dialog::{Answer, Beginning, Dialog},
@@ -1231,10 +1231,16 @@ impl Editor {
         for event in events {
             match event {
                 Event::FilesOver { at } => carried.over = Some(in_points(*at)),
-                Event::FilesGone => carried.over = None,
+                Event::FilesNamed { files } => carried.named.clone_from(files),
+
+                Event::FilesGone => {
+                    carried.over = None;
+                    carried.named.clear();
+                }
 
                 Event::FilesDropped { at, files } => {
                     carried.over = None;
+                    carried.named.clear();
                     carried.dropped = Some(Dropped {
                         at: in_points(*at),
                         files: files.clone(),
@@ -1247,14 +1253,23 @@ impl Editor {
     }
 
     fn takes_in_files(&mut self) {
-        if self.bench.bringing.carried.dropped.take().is_some() {
+        let carried = &mut self.bench.bringing.carried;
+        let not_taken = carried
+            .refused
+            .take()
+            .and_then(|refused| NotTaken::where_dropped(&refused));
+
+        if let Some(dropped) = carried.dropped.take() {
             let said = if self.bench.plays {
                 "Files are taken once the game is stopped"
             } else {
                 "Files are taken by the view, the entities, the Files pane and the file of a part"
             };
 
-            self.bench.messages.say(Level::WARN, said.to_owned());
+            match (not_taken, dropped.files.into_iter().next()) {
+                (Some(why), Some(file)) => self.bench.messages.complain(&refused(file, why)),
+                _ => self.bench.messages.say(Level::WARN, said.to_owned()),
+            }
         }
 
         let viewport = &self.panels.viewport;

@@ -76,6 +76,19 @@ tilemap = {}
 place.at = [0.0, 1.0, 6.0]
 view = {}
 ";
+const A_SIGN: &str = "laurus = \"scene\"
+version = 1
+
+[entities.sign]
+words = {}
+
+[entities.post]
+place.at = [2.0, 0.0, 0.0]
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
 const GAME: &str = "game";
 const STEPS_OF_A_DRAG: usize = 4;
 const FRAMES_A_ROW_IS_LINGERED_OVER: usize = 50;
@@ -113,6 +126,7 @@ impl Driven {
                 ("props/stool.glb", chair.as_slice()),
                 ("sounds/hums.ogg", b"hums".as_slice()),
                 ("pictures/sky.png", b"sky".as_slice()),
+                ("fonts/serif.ttf", b"serif".as_slice()),
             ] {
                 let path = game.join(file);
 
@@ -438,6 +452,105 @@ fn a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_an
             Some("pictures/sky.png")
         );
     }
+}
+
+#[test]
+fn a_font_dragged_onto_the_font_of_words_sets_it_and_is_refused_where_nothing_wears_it() {
+    let Some(mut driven) = Driven::to_drag_among("drag-font", A_SIGN) else {
+        return;
+    };
+
+    driven.editor.choose("sign").expect("a sign");
+    driven.frame(&[]);
+    driven.click_on("Models");
+    driven.opens_among_the_files("models");
+
+    let target = driven.place_of_said("Font") + vec2(150.0, 0.0);
+    let chair = driven.place_of_said("chair.glb");
+
+    driven.drags(chair, target);
+
+    assert!(driven.says("Takes a font"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.named_file("sign", "words", "font"), None);
+
+    driven.click_on("Fonts");
+    driven.opens_among_the_files("fonts");
+
+    let serif = driven.place_of_said("serif.ttf");
+    let middle = driven.editor.panels.viewport.shown_in.center();
+
+    driven.drags(serif, target);
+
+    assert!(driven.says("Set Font"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(
+        driven.named_file("sign", "words", "font").as_deref(),
+        Some("fonts/serif.ttf")
+    );
+
+    for nowhere in [middle, driven.row_of("post")] {
+        let entities = driven.document().scene().entities.len();
+
+        driven.drags(serif, nowhere);
+
+        assert!(
+            driven.says("Nothing but a field takes a font"),
+            "{:?}",
+            driven.said()
+        );
+
+        driven.lets_go();
+
+        assert_eq!(driven.document().scene().entities.len(), entities);
+    }
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.named_file("sign", "words", "font"), None);
+}
+
+#[test]
+fn a_font_from_elsewhere_dropped_on_the_font_of_words_is_copied_among_the_fonts_and_worn() {
+    let Some(mut driven) = Driven::to_drag_among("drag-outside-font", A_SIGN) else {
+        return;
+    };
+
+    driven.editor.choose("sign").expect("a sign");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let hand = driven.elsewhere("Hand.otf", b"hand");
+    let lamp = driven.elsewhere("Old Lamp.glb", &Plain::Reed.as_glb());
+    let target = driven.place_of_said("Font") + vec2(150.0, 0.0);
+    let over = Event::FilesOver { at: at(target) };
+
+    driven.frame(&[over.clone(), Event::FilesNamed { files: vec![lamp] }]);
+    driven.frame(std::slice::from_ref(&over));
+
+    assert!(driven.says("Old Lamp.glb"), "{:?}", driven.said());
+    assert!(driven.says("Takes a font"), "{:?}", driven.said());
+
+    driven.frame(&[Event::FilesGone]);
+    driven.frame(std::slice::from_ref(&over));
+    driven.frame(std::slice::from_ref(&over));
+
+    assert!(driven.says("Files from elsewhere"), "{:?}", driven.said());
+    assert!(driven.says("Set Font"), "{:?}", driven.said());
+
+    driven.frame(&[Event::FilesDropped {
+        at: at(target),
+        files: vec![hand],
+    }]);
+    driven.until("a font", |driven| {
+        driven.named_file("sign", "words", "font").as_deref() == Some("fonts/Hand.otf")
+    });
+
+    assert!(driven.game().join("fonts/Hand.otf").is_file());
 }
 
 #[test]
@@ -855,6 +968,15 @@ fn files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_ev
         return;
     };
 
+    let files = ["/from/Old Lamp.glb", "/from/sky.png", "/from/notes.txt"].map(PathBuf::from);
+    let named = Event::FilesNamed {
+        files: files.to_vec(),
+    };
+    let ghosts = [
+        (Vec::new(), "Files from elsewhere"),
+        (vec![named], "Old Lamp.glb and 2 more"),
+    ];
+
     for (size, scale) in WINDOWS {
         driven.frame_at(&[], size, scale);
         driven.frame_at(&[], size, scale);
@@ -862,44 +984,72 @@ fn files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_ev
         let post = driven.row_of("post") * scale;
         let over = Event::FilesOver { at: at(post) };
 
-        driven.frame_at(std::slice::from_ref(&over), size, scale);
-        driven.frame_at(std::slice::from_ref(&over), size, scale);
+        for (told, ghost) in &ghosts {
+            driven.frame_at(std::slice::from_ref(&over), size, scale);
+            driven.frame_at(told, size, scale);
 
-        let window = Rect::from_min_size(
-            Pos2::ZERO,
-            vec2(size.width as f32, size.height as f32) / scale,
-        );
-        let within = |said: &str| {
-            driven
-                .editor
-                .face
-                .said
-                .iter()
-                .rfind(|(text, _)| text == said)
-                .map(|(_, within)| *within)
-        };
+            let window = Rect::from_min_size(
+                Pos2::ZERO,
+                vec2(size.width as f32, size.height as f32) / scale,
+            );
+            let is_whole = |said: &str| {
+                driven
+                    .editor
+                    .face
+                    .said
+                    .iter()
+                    .rfind(|(text, _)| text == said)
+                    .is_some_and(|(_, within)| window.contains_rect(*within))
+            };
 
-        assert!(
-            within("Files from elsewhere").is_some_and(|ghost| window.contains_rect(ghost)),
-            "{:?} at {size:?} times {scale}",
-            driven.said()
-        );
-        assert!(
-            within("Place as a child of post").is_some_and(|hint| window.contains_rect(hint)),
-            "{:?} at {size:?} times {scale}",
-            driven.said()
-        );
-        assert!(
-            driven.editor.face.cut_short.is_empty(),
-            "{:?} at {size:?} times {scale}",
-            driven.editor.face.cut_short
-        );
+            assert!(
+                is_whole(ghost) && is_whole("Place as a child of post"),
+                "{:?} at {size:?} times {scale}",
+                driven.said()
+            );
+            assert!(
+                driven.editor.face.cut_short.is_empty(),
+                "{:?} at {size:?} times {scale}",
+                driven.editor.face.cut_short
+            );
+        }
 
         driven.frame_at(&[Event::FilesGone], size, scale);
         driven.frame_at(&[], size, scale);
 
-        assert!(!driven.says("Files from elsewhere"));
+        assert!(ghosts.iter().all(|(_, ghost)| !driven.says(ghost)));
     }
+}
+
+#[test]
+fn files_of_no_kind_are_refused_by_every_surface_as_soon_as_they_are_named() {
+    let Some(mut driven) = Driven::to_drag_in("drag-outside-no-kind") else {
+        return;
+    };
+
+    let notes = driven.elsewhere("notes.txt", b"notes");
+    let middle = driven.editor.panels.viewport.shown_in.center();
+
+    for spot in [middle, driven.row_of("post"), driven.place_of_said("props")] {
+        let over = Event::FilesOver { at: at(spot) };
+        let named = Event::FilesNamed {
+            files: vec![notes.clone()],
+        };
+
+        driven.frame(&[over.clone(), named]);
+        driven.frame(&[over]);
+
+        assert!(driven.says("notes.txt"), "{:?}", driven.said());
+        assert!(
+            driven.says("It is of no kind a project takes"),
+            "{:?}",
+            driven.said()
+        );
+
+        driven.frame(&[Event::FilesGone]);
+    }
+
+    assert_eq!(driven.document().can_undo(), None);
 }
 
 #[test]

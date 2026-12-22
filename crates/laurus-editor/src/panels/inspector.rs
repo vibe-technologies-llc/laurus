@@ -1326,7 +1326,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 18] = [
+    const NAMED: [(&str, &str, FileKind); 19] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("video", FILE, FileKind::Video),
@@ -1345,6 +1345,7 @@ fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("tilemap", "tileset", FileKind::Picture),
         ("tilemap", "normals", FileKind::Picture),
         ("tilemap", "glow", FileKind::Picture),
+        ("words", "font", FileKind::Font),
     ];
 
     NAMED
@@ -1375,10 +1376,9 @@ fn takes_what_is_dragged(
     let sets = || Would::Do(Does::Sets(offers.called.clone()));
 
     let would = match (load, &offers.files, offers.entities) {
-        (Load::File(found), Some(into), _) if found.kind == into.takes => sets(),
-        (Load::File(_), Some(into), _) => Would::Not(Refused::TakesAnotherKind(into.takes)),
-        (Load::Outside(_), Some(_), _) => sets(),
-        (Load::Folder(_), Some(_), _) => Would::Not(Refused::TakesNoFolder),
+        (Load::File(_) | Load::Outside(_) | Load::Folder(_), Some(into), _) => load
+            .refused_by_a_field_of(into.takes)
+            .map_or_else(sets, Would::Not),
         (Load::Entities(ids), _, Some(_)) if ids.len() == 1 => sets(),
         (Load::Entities(_), _, Some(_)) => Would::Not(Refused::TakesOneEntity),
         _ => return None,

@@ -345,7 +345,7 @@ impl Pictured {
                 self.portraits.as_ref()
             }
 
-            Kind::Scene | Kind::Sound | Kind::Script => None,
+            Kind::Scene | Kind::Sound | Kind::Script | Kind::Font => None,
         }
     }
 

@@ -13,7 +13,10 @@ use laurus_asset::{files, links_of, write_through};
 use parking_lot::Mutex;
 
 use super::name_of;
-use crate::files::{Found, Kind, relative};
+use crate::{
+    dragging::Refused,
+    files::{Found, Kind, relative},
+};
 
 const BYTES_AT_A_TIME: usize = 1 << 20;
 const MOST_TURNS: u32 = 1000;
@@ -31,10 +34,12 @@ pub enum NotTaken {
     IsALink,
     #[error("it is no file that can be read")]
     IsNoFile,
-    #[error("it is no scene, model, sound, script or picture")]
+    #[error("it is no scene, model, sound, script, picture, video or font")]
     OfNoKind,
     #[error("this field takes another kind of file")]
     OfAnotherKind,
+    #[error("it stands in no scene by itself, and is set in a field of a part")]
+    IsSetInAField,
     #[error("it is a scene outside the project, and the files it names would be left behind")]
     IsASceneOfAnotherPlace,
     #[error("its name is not text, so no scene can name it")]
@@ -106,6 +111,18 @@ enum Stands {
     Free,
     TheSame,
     Another,
+}
+
+impl NotTaken {
+    pub const fn where_dropped(refused: &Refused) -> Option<Self> {
+        match refused {
+            Refused::OfNoKind => Some(Self::OfNoKind),
+            Refused::TakesAnotherKind(_) => Some(Self::OfAnotherKind),
+            Refused::IsSetInAField(_) => Some(Self::IsSetInAField),
+            Refused::NoProject => Some(Self::NoProjectToCopyItInto),
+            _ => None,
+        }
+    }
 }
 
 impl Copying {
@@ -236,6 +253,7 @@ const fn folder_of(kind: Kind) -> &'static str {
         Kind::Script => "scripts",
         Kind::Picture => "pictures",
         Kind::Video => "videos",
+        Kind::Font => "fonts",
     }
 }
 

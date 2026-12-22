@@ -51,9 +51,12 @@ const MOST_HIGH: f32 = 1e5;
 
 fn would_land_in_the_view(load: &Load) -> Option<Would> {
     match load {
-        Load::File(_) | Load::Outside(_) => Some(Would::Do(Does::Places(Where::InTheView))),
-        Load::Folder(_) => Some(Would::Not(Refused::TakesNoFolder)),
         Load::Entities(_) | Load::Pack { .. } => None,
+
+        Load::File(_) | Load::Outside(_) | Load::Folder(_) => Some(
+            load.refused_by_a_scene()
+                .map_or(Would::Do(Does::Places(Where::InTheView)), Would::Not),
+        ),
     }
 }
 

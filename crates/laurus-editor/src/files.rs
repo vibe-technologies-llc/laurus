@@ -31,6 +31,7 @@ pub enum Kind {
     Script,
     Picture,
     Video,
+    Font,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,13 +64,14 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
         Self::Script,
         Self::Picture,
         Self::Video,
+        Self::Font,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -84,6 +86,7 @@ impl Kind {
             "rhai" => Some(Self::Script),
             "png" | "jpg" | "jpeg" | "webp" => Some(Self::Picture),
             "webm" | "mkv" => Some(Self::Video),
+            "ttf" | "otf" => Some(Self::Font),
             _ => None,
         }
     }
@@ -96,6 +99,7 @@ impl Kind {
             Self::Script => "Scripts",
             Self::Picture => "Pictures",
             Self::Video => "Videos",
+            Self::Font => "Fonts",
         }
     }
 
@@ -107,7 +111,12 @@ impl Kind {
             Self::Script => Icon::Script,
             Self::Picture => Icon::Picture,
             Self::Video => Icon::Film,
+            Self::Font => Icon::Font,
         }
+    }
+
+    pub const fn stands_in_a_scene(self) -> bool {
+        !matches!(self, Self::Font)
     }
 }
 
@@ -335,6 +344,7 @@ mod tests {
         let folder = env::temp_dir().join(format!("laurus-editor-files-{}", process::id()));
 
         fs::create_dir_all(folder.join("a/b")).expect("a folder");
+        fs::create_dir_all(folder.join("fonts")).expect("a folder");
 
         for file in [
             "a/b/Chair.GLB",
@@ -343,6 +353,8 @@ mod tests {
             "hymn.opus",
             "a/intro.WebM",
             "a/outro.mkv",
+            "fonts/Serif.TTF",
+            "fonts/sans.otf",
             ".hidden.ogg",
         ] {
             fs::write(folder.join(file), []).expect("a file");
@@ -360,6 +372,7 @@ mod tests {
         assert_eq!(files.of(Kind::Sound).count(), 2);
         assert_eq!(files.of(Kind::Script).count(), 0);
         assert_eq!(files.of(Kind::Video).count(), 2);
+        assert_eq!(files.of(Kind::Font).count(), 2);
 
         fs::remove_dir_all(&folder).ok();
     }

@@ -404,7 +404,7 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   menu where the head is narrow.
 - **A tile of a picture shows the picture, one of a model the model and one of a video a still of it** (`Pictured`, `pictured.rs`): fitted inside its
   well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
-  picture on whole pixels. Scenes, sounds and scripts keep their icons, and so does every row of the list. A tile shows its
+  picture on whole pixels. Scenes, sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
   icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
   (`a_picture_shows_its_icon_until_it_is_ready_and_then_itself_and_a_broken_one_keeps_its_icon`).
 - **No frame waits for a picture.** A picture is read, decoded and shrunk to `MOST_TEXELS_ACROSS` on a thread of its own,
@@ -443,9 +443,11 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
 - **What is seen**: the ghost beside the pointer with the icon and name of what is carried and how many more, the target
   outlined in `ACCENT` or a line between rows, and one line under the ghost saying what letting go does (`Does`), as
   *Place as a child of lamp*, *Set At*, *Move to props/*. A target that will not take it is dimmed and the line says why in
-  `WARNING` (`Refused`); letting go there does nothing. Files from elsewhere
-  show a ghost reading *Files from elsewhere*, since the platform tells their paths only with the drop, and the line
-  under it. Both stay whole inside the window at every size the pictures are taken at
+  `WARNING` (`Refused`); letting go there does nothing. Files from elsewhere show the icon and name of the first and how
+  many more as soon as the platform names them (`FilesNamed`, `platform.md`), and *Files from elsewhere* until then, when
+  every surface that takes files at all says that it would; once named, one is refused where none of them would be taken
+  (`files_of_no_kind_are_refused_by_every_surface_as_soon_as_they_are_named`), and one let go before that is refused in the
+  messages (`where_dropped`). Both stay whole inside the window at every size the pictures are taken at
   (`a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window`,
   `files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window`).
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
@@ -458,10 +460,12 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   hung from itself or from what hangs from it is refused by name
   (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over
   opens after `OPENS_AFTER`, and the list scrolls near its edges by `POINTS_A_SECOND_IT_SCROLLS`.
-- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, and the
-  pictures of terrain, ground, strewn, picture, sprite and tilemap parts,
+- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, the font of
+  words, and the pictures of terrain, ground, strewn, picture, sprite and tilemap parts,
   `a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_another_kind_is_refused`)
-  and refuses one of another kind by the kind it takes; one entity on a field that names an entity, and on the Parent
+  and refuses one of another kind by the kind it takes. A font is for a field alone: the view and the tree refuse it, since
+  it is nothing that stands in a scene (`stands_in_a_scene`,
+  `a_font_dragged_onto_the_font_of_words_sets_it_and_is_refused_where_nothing_wears_it`). The inspector takes one entity on a field that names an entity, and on the Parent
   row of the heading, which hangs what is chosen from it and is shown for an entity at the root too, empty
   (`an_entity_dragged_onto_the_parent_row_of_an_entity_at_the_root_hangs_it_from_that_one`).
 - **The Files pane** (*The Files pane* above): a file or folder dropped on a folder, a step of its path, or beside a file in
@@ -486,7 +490,7 @@ a file (`bringing.rs`).
   (`a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project`). It is placed as one from
   the Files pane is, each in a deed of its own, and not while something is dragged.
 - **A file the scene can name already is named where it is**, beside the scene, in the project or among the sources. Any
-  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/` or `videos/`
+  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/`, `videos/` or `fonts/`
   (`a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another`): one of the same bytes is used as it is, and one
   of the same name and other bytes gets a number, as does one that another beside the scene would hide.
 - **A model that links to files gets a folder of its own** with all of them, so its links are whole and two documents that

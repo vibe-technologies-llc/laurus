@@ -20,6 +20,7 @@ use parking_lot::Mutex;
 pub use self::copying::{Brought, Copying, NotTaken, Roots};
 use self::copying::{Hands, brought};
 use crate::{
+    dragging::Refused,
     error::{Error, Result},
     files::Found,
 };
@@ -38,7 +39,9 @@ pub struct Dropped {
 #[derive(Debug, Default)]
 pub struct Carried {
     pub over: Option<Pos2>,
+    pub named: Vec<PathBuf>,
     pub dropped: Option<Dropped>,
+    pub refused: Option<Refused>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -13,7 +13,7 @@ use egui::{
 use laurus_scene::Id;
 
 use crate::{
-    bringing::{Carried, is_under},
+    bringing::{Carried, is_under, name_of},
     document::{Document, Placed},
     files::{Found, Kind},
     glyph::Icon,
@@ -72,6 +72,8 @@ pub enum Refused {
     DrawnHere,
     IsUsed(String),
     NoScene,
+    OfNoKind,
+    IsSetInAField(Kind),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,6 +119,7 @@ pub const fn one_of(kind: Kind) -> &'static str {
         Kind::Script => "a script",
         Kind::Picture => "a picture",
         Kind::Video => "a video",
+        Kind::Font => "a font",
     }
 }
 
@@ -187,6 +190,11 @@ impl fmt::Display for Refused {
             Self::DrawnHere => write!(formatter, "It is drawn in this scene and not saved"),
             Self::IsUsed(name) => write!(formatter, "{name} is in the project already"),
             Self::NoScene => write!(formatter, "No scene is open"),
+            Self::OfNoKind => write!(formatter, "It is of no kind a project takes"),
+
+            Self::IsSetInAField(kind) => {
+                write!(formatter, "Nothing but a field takes {}", one_of(*kind))
+            }
         }
     }
 }
@@ -242,11 +250,56 @@ fn ghost_of(load: &Load, document: Option<&Document>) -> Option<Ghost> {
             })
         }
 
-        Load::Outside(_) => Some(Ghost {
-            icon: Icon::List,
-            named: FROM_ELSEWHERE.to_owned(),
-            more: 0,
-        }),
+        Load::Outside(files) => Some(files.first().map_or_else(
+            || Ghost {
+                icon: Icon::List,
+                named: FROM_ELSEWHERE.to_owned(),
+                more: 0,
+            },
+            |first| Ghost {
+                icon: Kind::of(first).map_or(Icon::List, Kind::glyph),
+                named: name_of(first),
+                more: files.len() - 1,
+            },
+        )),
+    }
+}
+
+impl Load {
+    pub fn refused_by_a_scene(&self) -> Option<Refused> {
+        let kinds: Vec<Option<Kind>> = match self {
+            Self::File(found) => vec![Some(found.kind)],
+            Self::Outside(files) => files.iter().map(|file| Kind::of(file)).collect(),
+            Self::Folder(_) => return Some(Refused::TakesNoFolder),
+            Self::Entities(_) | Self::Pack { .. } => return None,
+        };
+        let known = kinds.iter().flatten();
+
+        if kinds.is_empty() || known.clone().any(|kind| kind.stands_in_a_scene()) {
+            return None;
+        }
+
+        Some(
+            known
+                .copied()
+                .next()
+                .map_or(Refused::OfNoKind, Refused::IsSetInAField),
+        )
+    }
+
+    pub fn refused_by_a_field_of(&self, takes: Kind) -> Option<Refused> {
+        let has_one = match self {
+            Self::File(found) => found.kind == takes,
+
+            Self::Outside(files) => {
+                files.is_empty() || files.iter().any(|file| Kind::of(file) == Some(takes))
+            }
+
+            Self::Folder(_) => return Some(Refused::TakesNoFolder),
+            Self::Entities(_) | Self::Pack { .. } => return None,
+        };
+
+        (!has_one).then_some(Refused::TakesAnotherKind(takes))
     }
 }
 
@@ -270,7 +323,12 @@ impl Dragging {
                 true,
             )
         } else if let Some(over) = carried.over {
-            (Load::Outside(Vec::new()), Some(over), false, true)
+            (
+                Load::Outside(carried.named.clone()),
+                Some(over),
+                false,
+                true,
+            )
         } else {
             self.carrying = None;
             self.at = None;
@@ -376,6 +434,10 @@ impl Dragging {
         if self.lets_go {
             if self.from_outside && self.taken.get() {
                 carried.dropped = None;
+            } else if self.from_outside
+                && let Some(Would::Not(refused)) = aimed
+            {
+                carried.refused = Some(refused);
             }
 
             self.carrying = None;

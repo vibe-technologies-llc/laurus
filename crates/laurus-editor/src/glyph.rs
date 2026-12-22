@@ -123,6 +123,7 @@ icons! {
     Panel,
     Button,
     Words,
+    Font,
     Picture,
     Terrain,
     Water,
@@ -406,6 +407,10 @@ impl Icon {
                 Line(&[[-10, -6], [-10, -10], [10, -10], [10, -6]]),
                 Line(&[[0, -10], [0, 10]]),
                 Line(&[[-4, 10], [4, 10]]),
+            ],
+            Self::Font => &[
+                Line(&[[-10, 10], [0, -10], [10, 10]]),
+                Line(&[[-6, 4], [6, 4]]),
             ],
             Self::Picture => &[
                 Frame([-12, -10], [12, 10], 3),

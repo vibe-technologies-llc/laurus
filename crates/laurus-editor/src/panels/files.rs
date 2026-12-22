@@ -21,8 +21,8 @@ use crate::{
     pictured::{Look, Pictured},
 };
 
-const FULL_FILTERS: f32 = 640.0;
-const ROOM_FOR_A_SIZE: f32 = 800.0;
+const FULL_FILTERS: f32 = 704.0;
+const ROOM_FOR_A_SIZE: f32 = 864.0;
 const SEARCH_WIDTH: f32 = 212.0;
 const NARROWEST_SEARCH: f32 = 96.0;
 const SEARCH_SHARE: f32 = 0.4;
@@ -734,21 +734,24 @@ impl Files {
                 response.dnd_set_drag_payload(Load::File(found.clone()));
 
                 let in_git = changed.map_or("", |kind| git::letter_of(kind).2);
-                let opens = if found.kind == Kind::Script {
-                    "\nRight-click to open it in the Scripts pane"
-                } else {
-                    ""
+                let does = match found.kind {
+                    Kind::Font => "Drag onto the font of words to set it",
+
+                    Kind::Script => {
+                        "Double-click or drag into the viewport to place\n\
+                         Right-click to open it in the Scripts pane"
+                    }
+
+                    _ => "Double-click or drag into the viewport to place",
                 };
                 let unshown = match seen_as {
                     Look::Unpictured(why) => format!("\nIts picture is not shown: {why}"),
                     Look::Icon | Look::Picture { .. } => String::new(),
                 };
-                let response = response.on_hover_text(format!(
-                    "{}\nDouble-click or drag into the viewport to place{opens}{unshown}\n{in_git}",
-                    found.file
-                ));
+                let response =
+                    response.on_hover_text(format!("{}\n{does}{unshown}\n{in_git}", found.file));
 
-                if response.double_clicked() {
+                if response.double_clicked() && found.kind.stands_in_a_scene() {
                     *to_place = Some(found.clone());
                 }
 
@@ -861,6 +864,12 @@ impl Files {
 
                 (Some(_), Some(_)) => Would::Do(Does::AddsThePack(name.clone())),
             },
+
+            Load::Outside(files)
+                if !files.is_empty() && files.iter().all(|file| Kind::of(file).is_none()) =>
+            {
+                Would::Not(Refused::OfNoKind)
+            }
 
             Load::Outside(_) => match bench.shelves().and_then(|shelves| shelves.folder(into)) {
                 Ok(_) => Would::Do(Does::CopiesInto(shown_as(into, THE_PROJECT))),
@@ -1041,7 +1050,7 @@ fn context_menu_of(
     to_place: &mut Option<Found>,
 ) {
     response.context_menu(|ui| {
-        if ui.button((Icon::Place.atom(), "Place")).clicked() {
+        if found.kind.stands_in_a_scene() && ui.button((Icon::Place.atom(), "Place")).clicked() {
             *to_place = Some(found.clone());
         }
 
