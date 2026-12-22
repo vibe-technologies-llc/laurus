@@ -141,14 +141,11 @@ Detail is chosen every frame from what the view can resolve, never authored as a
 distance. One system decides it for everything the frame pays for, by the error it shows and never by the
 clock: nothing is made coarser to keep a frame on time (`render.md`).
 
-- [L] **Dynamic detail for geometry.** Every mesh no joint holds is cooked into a hierarchy of clusters, and nothing is drawn
-  from it yet (`asset.md`). Left: each frame the GPU cuts through the hierarchy, cluster by cluster, taking the coarsest
-  whose error projects to under a pixel for that view, so detail follows distance, field of view and resolution with no
-  level per object, no popping and nothing to cross-fade. Hans picked one level a mesh by screen coverage on the CPU and hid
-  the swap with a ghost that was rasterized but never traced. `Hierarchy::cut` is what the shader is held to.
 - [M] **Foliage lighter within its hierarchy.** Leaves, blades and twigs are pieces of a few triangles, and no piece is dropped, so
   280 000 of Bistro's 1.7 million triangles are left at the top (`asset.md`). Dropping pieces and widening the rest, as
   `Mesh::lighter` does, takes corners of their own, which no level has today.
+- [S] **Glowing meshes by their hierarchies.** What glows is drawn at its finest, since its triangles are lights by number
+  (`render.md`, *Drawn by clusters*).
 - [L] **Detail the rays agree with.** An acceleration structure cannot follow a cut that
   changes per cluster per frame, so the traced world keeps a cut of its own: coarser, chosen
   per instance with hysteresis, rebuilt under the streaming budget. The distance between the
@@ -176,7 +173,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Simulation that follows attention.** Entities far from every view tick less often:
   scripts, animation graphs, physics asleep or on a coarser step, with the rule that nothing
   the player can observe changes its outcome because of it.
-- [S] **Seeing the detail.** Views that colour clusters by level and by projected error,
+- [S] **Seeing the detail.** `--shows levels` colours clusters by level. Left: views that colour them by projected error,
   show where the traced cut and the rasterized one differ, and what is resident against what
   was wanted.
 
