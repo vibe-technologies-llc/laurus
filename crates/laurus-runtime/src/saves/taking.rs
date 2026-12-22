@@ -17,13 +17,14 @@ use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR, HANDBRAKE, HOLDS,
-    HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
+    ABOUT_TO_BREAK, ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR, HANDBRAKE,
+    HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
     MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS,
     STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride,
     names_what_has_none, three,
 };
 use crate::{
+    breaking::{AboutToBreak, about_to_break},
     brought::on_their_way_out,
     cloths::{Hangs, Lies},
     course::Kept,
@@ -48,6 +49,7 @@ struct GoesOn {
     limp: Vec<(Entity, Lain)>,
     cloths: Vec<(Entity, Lies)>,
     films: Vec<(Entity, f64)>,
+    about_to_break: Vec<(Entity, AboutToBreak)>,
     later: Vec<(f64, Telling)>,
 }
 
@@ -157,6 +159,7 @@ impl GoesOn {
                 .map(|(entity, playhead)| (entity, playhead.stands_at()))
                 .filter(|(_, seconds)| *seconds > 0.0)
                 .collect(),
+            about_to_break: about_to_break(world),
             scripts: scripts_keep(world),
             later,
         }
@@ -196,6 +199,10 @@ impl GoesOn {
                 .films
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            about_to_break: self
+                .about_to_break
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             later: self
                 .later
                 .extract_if(.., |(_, telling)| among.contains(&telling.to))
@@ -203,7 +210,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 9] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 10] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -270,6 +277,11 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, seconds)| Some((names(*entity)?.to_string(), (*seconds).into())))
             .collect();
+        let about_to_break: Table = self
+            .about_to_break
+            .iter()
+            .filter_map(|(entity, waits)| Some((names(*entity)?.to_string(), waits.written(names))))
+            .collect();
         let later: Vec<Value> = self
             .later
             .iter()
@@ -292,6 +304,7 @@ impl GoesOn {
             (LIMP, limp.into()),
             (CLOTHS, cloths.into()),
             (FILMS, films.into()),
+            (ABOUT_TO_BREAK, about_to_break.into()),
             (LATER, later.into()),
         ]
     }

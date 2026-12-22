@@ -31,6 +31,7 @@ pub use self::{
     taking::{Taken, section_of, taken},
 };
 use crate::{
+    breaking::AboutToBreak,
     brought::what_was_brought_is_counted_again,
     cloths::Lies,
     course::Kept,
@@ -85,6 +86,7 @@ const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
 const FILMS: &str = "films";
+const ABOUT_TO_BREAK: &str = "about_to_break";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
@@ -443,6 +445,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
         .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
         .collect();
+    let about_to_break: Vec<(Entity, AboutToBreak)> = table(ABOUT_TO_BREAK)
+        .filter_map(|(id, value)| Some((entity(id)?, AboutToBreak::read(value, known)?)))
+        .collect();
     let films: Vec<(Entity, Playhead)> = table(FILMS)
         .filter_map(|(id, value)| {
             let seconds = value
@@ -508,6 +513,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, lies) in cloths {
         world.entity_mut(entity).insert(lies);
+    }
+
+    for (entity, waits) in about_to_break {
+        world.entity_mut(entity).insert(waits);
     }
 
     for (entity, playhead) in films {

@@ -4,12 +4,12 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With};
-use glam::DVec3;
-use laurus_asset::{Library, Model, Plain, imported};
+use glam::{DVec3, Vec3};
+use laurus_asset::{Library, MOST_CHIPS, Model, Plain, imported};
 use laurus_physics::{Blow, Body, Breaks, Cuts, Forms, Moving, Shard, Solid};
 use laurus_scene::{
     Clock, Dress, Id, Known, Lamp, Model as Wears, Place, Scene, Standing, Written,
@@ -35,6 +35,8 @@ const WALL: &str = "models/wall.glb";
 const BREAKS: &str = "scripts/breaks.rhai";
 const ALL_IS_BROKEN_AT: u64 = 150;
 const ALL_LIES_AT: u64 = 420;
+const WALLS_IN_A_ROW: usize = 7;
+const METRES_BETWEEN_WALLS: f64 = 12.0;
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -228,6 +230,86 @@ fn back_from(section: &Table, scene: &Scene, steps: u64) -> Game {
     back
 }
 
+fn a_row_of_walls(walls: usize) -> Scene {
+    let mut scene = scene();
+
+    let wall = scene.entities.remove(&id("wall")).expect("a wall");
+    let place = wall.part::<Place>().expect("a place");
+
+    scene.entities.retain(|id, _| id.as_str() == "floor");
+
+    for nth in 0..walls {
+        let [_, height, _] = place.at;
+        let at = [0.0, height, -METRES_BETWEEN_WALLS * nth as f64];
+
+        scene.entities.insert(
+            id(&format!("wall-{nth}")),
+            wall.clone().with(&Place {
+                at,
+                ..place.clone()
+            }),
+        );
+        scene.entities.insert(
+            id(&format!("ball-{nth}")),
+            Written::default()
+                .with(&Place {
+                    at: [0.0, height + 0.3, at[2] + 1.0],
+                    scale: 0.36,
+                    ..Place::default()
+                })
+                .with(&Solid {
+                    shape: "ball".to_owned(),
+                    ..Solid::default()
+                })
+                .with(&Body {
+                    kilograms: Some(150.0),
+                    ..Body::default()
+                }),
+        );
+    }
+
+    scene
+}
+
+fn struck_together(walls: usize) -> Game {
+    let mut game = begun(&a_row_of_walls(walls));
+
+    for nth in 0..walls {
+        let ball = entity(&game, &format!("ball-{nth}"));
+
+        game.world.entity_mut(ball).insert(Moving {
+            velocity: Vec3::NEG_Z * 15.0,
+            ..Moving::default()
+        });
+    }
+
+    game
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_a_row_of_walls_struck_together_costs() {
+    for walls in [1, 4, 8, 16] {
+        let mut slowest = [0.0_f64; 5];
+
+        for slowest in &mut slowest {
+            let mut game = struck_together(walls);
+
+            game.advance(A_SIXTIETH);
+
+            while game.world.resource::<Clock>().steps < 40 {
+                let began = Instant::now();
+
+                game.advance(A_SIXTIETH);
+                *slowest = slowest.max(began.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+
+        slowest.sort_by(f64::total_cmp);
+        println!("{walls} walls: the slowest step {:.2} ms", slowest[2]);
+    }
+}
+
 #[test]
 fn a_wall_opens_where_it_is_struck_and_stands_around_the_hole() {
     let mut game = begun(&scene());
@@ -336,6 +418,90 @@ fn what_breaks_a_wall_goes_on_through_it_with_what_breaking_left_it() {
         assert!(goes_on_at.z < 0.2 * came_at.z, "{goes_on_at}");
         assert!(goes_on_at.length() < came_at.length(), "{goes_on_at}");
     }
+}
+
+fn walls_broken(game: &Game) -> usize {
+    (0..WALLS_IN_A_ROW)
+        .filter(|nth| is_broken(game, &format!("wall-{nth}")))
+        .count()
+}
+
+fn balls_go_through(game: &Game) -> usize {
+    (0..WALLS_IN_A_ROW)
+        .filter(|nth| {
+            let ball = entity(game, &format!("ball-{nth}"));
+            let wall = entity(game, &format!("wall-{nth}"));
+
+            stands_now(&game.world, ball).at.z < stands_now(&game.world, wall).at.z - 0.5
+        })
+        .count()
+}
+
+#[test]
+fn walls_struck_together_break_a_few_a_step_and_the_same_at_every_frame_rate() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let mut game = struck_together(WALLS_IN_A_ROW);
+        let mut pieces = 0;
+        let mut steps_that_broke = 0;
+
+        while game.world.resource::<Clock>().steps < 60 {
+            let before = game.world.resource::<Clock>().steps;
+
+            game.advance(frame);
+
+            let steps = (game.world.resource::<Clock>().steps - before) as usize;
+            let mut shards = game.world.query::<&Shard>();
+
+            let now = shards.iter(&game.world).count();
+
+            assert!(now - pieces <= steps * MOST_CHIPS, "{now} after {pieces}");
+
+            steps_that_broke += usize::from(now > pieces);
+            pieces = now;
+        }
+
+        assert!(steps_that_broke > 1);
+        assert_eq!(walls_broken(&game), WALLS_IN_A_ROW);
+        assert_eq!(balls_go_through(&game), WALLS_IN_A_ROW);
+
+        lie(&mut game)
+    });
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+}
+
+#[test]
+fn walls_waiting_for_their_turn_to_break_break_after_a_save_as_they_would_have() {
+    let scene = a_row_of_walls(WALLS_IN_A_ROW);
+
+    let mut game = struck_together(WALLS_IN_A_ROW);
+
+    while walls_broken(&game) == 0 {
+        game.advance(A_SIXTIETH);
+    }
+
+    let steps = game.world.resource::<Clock>().steps;
+    let kept = section(&mut game, &scene);
+    let kept: Table = kept.to_string().parse().expect("toml");
+    let before_any_waited = {
+        let mut kept = kept.clone();
+
+        kept.remove("about_to_break").expect("some wait");
+        kept
+    };
+
+    assert!(walls_broken(&game) < WALLS_IN_A_ROW);
+
+    let [back, from_an_older] = [kept, before_any_waited].map(|kept| {
+        let mut back = back_from(&kept, &scene, steps);
+
+        plays_until(&mut back, A_SIXTIETH, steps + 60);
+        back
+    });
+
+    assert_eq!(walls_broken(&back), WALLS_IN_A_ROW);
+    assert_eq!(balls_go_through(&back), WALLS_IN_A_ROW);
+    assert!(walls_broken(&from_an_older) >= 1);
 }
 
 #[test]

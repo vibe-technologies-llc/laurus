@@ -76,10 +76,17 @@ the parts and says how hard a thing was hit, `laurus-runtime` decides what comes
   stop them all.
 - **Pieces go**: `goes_after` seconds after they came loose they shrink away, and no more than `MOST_LOOSE_PIECES` lie loose in the world, the first to
   come loose going first (`no_more_pieces_lie_loose_than_may_and_the_first_to_come_loose_go_first`). What still stands stays.
+- **What breaks in one step is spread over several**: no more than `MOST_PIECES_BROKEN_IN_A_STEP` pieces a step, counted by the pieces of a thing that
+  still hold together, whether they come loose or not, and never by the clock, so a slow machine and a tape break the same things in the same steps
+  (`walls_struck_together_break_a_few_a_step_and_the_same_at_every_frame_rate`). One thing breaks however many it is of. The first struck is the first to
+  break, and among those struck in one step the ones something waits to go through, then by id. The rest are `AboutToBreak`: solid and whole until their
+  turn, their blow kept where it fell on them. One not cut yet waits the same way, and after `STEPS_A_STRIKER_IS_WAITED_FOR` its
+  strikers are forgotten, for they have gone elsewhere.
 - **`broke` is told** to the thing and all above it (`told(what, with_it)`), each time pieces come loose.
 - **All of it is done by the fixed step on its own clock** (`things_break`, `pieces_go`), so it lies the same to the bit at every frame
   rate and on a tape (`what_breaks_lies_the_same_to_the_bit_at_every_frame_rate`). A save keeps the pieces as the entities they are
-  (`what_broke_comes_back_from_a_save_in_the_same_pieces_and_goes_on_from_there`).
+  (`what_broke_comes_back_from_a_save_in_the_same_pieces_and_goes_on_from_there`), and what is struck and has not broken yet in its section
+  `about_to_break` (`walls_waiting_for_their_turn_to_break_break_after_a_save_as_they_would_have`).
 - **Over the network the host breaks things and tells the pieces** as it tells any entity, by ids made from the whole's
   (`name_of_a_piece`); who joined breaks nothing by itself and cuts the same pieces from its own files
   (`a_wall_struck_on_the_host_breaks_for_who_joined_into_the_pieces_the_host_has`). One whose whole has no id, as what a script makes, is
@@ -94,6 +101,8 @@ Measured in release on a Ryzen 7 7700 and an RX 9070 XT beside other work.
 - **A step**: 5000 things that may break and do not are a third of a millisecond. A crate that breaks into 28 is about one, once. A loose piece
   is some 10 microseconds while it tumbles among others and 2 to 4 once it lies: 476 of them 4.5 to 7.5 milliseconds a step at the worst second and 1 to 3
   after, which is why `MOST_LOOSE_PIECES` is 512 and a scene that breaks much gives a shorter `goes_after`.
+- **Sixteen walls of 56 pieces struck together** (`what_a_row_of_walls_struck_together_costs`): the steps they break in take 1.1 to 1.9 milliseconds each. Broken all in one
+  they took 7 in the step their pieces became solid and 8.5 when these met one another. What tumbles afterwards is 4 at the worst.
 - **A frame at 1920 by 1080**: `scenes/breaking.toml` broken into some 130 pieces takes 0.07 milliseconds more to build its structure for and 0.6 more
   to trace than whole.
 
