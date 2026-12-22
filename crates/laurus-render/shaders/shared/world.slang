@@ -1278,9 +1278,38 @@ float wideEnoughToBeSeen(Decal decal, float3 place, Footprint footprint)
     return saturate(across / metresOfAShownPixel(length(place)) - 1.0);
 }
 
-float3 leansBy(Decal decal, Material material, Read read, float3 normal)
+struct Pictured
 {
-    float3 leaned = leanedBy(material, read);
+    float4 colour;
+    float2 finish;
+    float3 leaned;
+    bool isRaised;
+};
+
+Pictured picturedBy(Material material, Read read)
+{
+    Pictured pictured;
+
+    pictured.colour = colourOf(material, read.at, read.reach);
+    pictured.finish = 1.0;
+    pictured.leaned = float3(0.0, 0.0, 1.0);
+    pictured.isRaised = material.reliefTexture != NO_TEXTURE;
+
+    if (material.surfaceTexture != NO_TEXTURE)
+    {
+        pictured.finish = finishIn(material, sampled(material.surfaceTexture, read));
+    }
+
+    if (pictured.isRaised)
+    {
+        pictured.leaned = leanedBy(material, read);
+    }
+
+    return pictured;
+}
+
+float3 leansBy(Decal decal, float3 leaned, float3 normal)
+{
     float3 right = decal.rightward();
     float3 tangent = right - normal * dot(normal, right);
 
@@ -1318,26 +1347,15 @@ Coat coatOver(uint instance, Surface surface, uint smooth, Footprint footprint)
         }
 
         Material material = materials[decal.material];
-        Read read = readOn(decal, within, footprint);
-        float4 colour = decal.colour * colourOf(material, read.at, read.reach);
-        float2 finish = float2(decal.roughness, decal.metalness);
+        Pictured pictured = picturedBy(material, readOn(decal, within, footprint));
+        float4 colour = decal.colour * pictured.colour;
+        float2 finish = float2(decal.roughness, decal.metalness) * pictured.finish;
         float4 covers = decal.strengths * (seen * saturate(colour.a));
 
-        if (material.surfaceTexture != NO_TEXTURE)
-        {
-            finish *= finishIn(material, sampled(material.surfaceTexture, read));
-        }
-
-        if (material.reliefTexture != NO_TEXTURE)
-        {
-            coat.leans += leansBy(decal, material, read, surface.normal) * (coat.bare.y * covers.y);
-        }
-        else
-        {
-            covers.y = 0.0;
-        }
+        covers.y = pictured.isRaised ? covers.y : 0.0;
 
         coat.colour += saturate(working(colour.rgb, material.flags)) * (coat.bare.x * covers.x);
+        coat.leans += leansBy(decal, pictured.leaned, surface.normal) * (coat.bare.y * covers.y);
         coat.finish += saturate(finish) * coat.bare.zw * covers.zw;
         coat.bare *= 1.0 - covers;
     }
