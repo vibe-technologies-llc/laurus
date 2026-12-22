@@ -1,0 +1,216 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::{
+    entity::Entity,
+    hierarchy::ChildOf,
+    system::{Query, SystemParam},
+};
+use glam::DVec3;
+use laurus_navigation::{By, End, LinkId, Shape, Sought};
+use laurus_scene::{Kind as Unit, Place, Standing, truly_standing};
+
+pub const WALK: &str = "walk";
+pub const DOOR: &str = "door";
+pub const CLIMB: &str = "climb";
+pub const DROP: &str = "drop";
+pub const LEAP: &str = "leap";
+pub const VAULT: &str = "vault";
+
+const GROUND_IS_BELOW_WITHIN: f64 = 1.0;
+const A_DOOR_IS_THICK: f64 = 0.2;
+const A_DOOR_GOES_UNDER_THE_GROUND_BY: f64 = 0.5;
+const A_DOOR_STANDS_HIGH: f64 = 2.0;
+const CORNERS_OF_THE_FACES_OF_A_BOX: [[usize; 3]; 12] = [
+    [0, 2, 1],
+    [1, 2, 3],
+    [4, 5, 6],
+    [5, 7, 6],
+    [0, 1, 4],
+    [1, 5, 4],
+    [2, 6, 3],
+    [3, 6, 7],
+    [0, 4, 2],
+    [2, 4, 6],
+    [1, 3, 5],
+    [3, 7, 5],
+];
+
+laurus_scene::part! {
+    "crossing" => Crossing says "Leads walkers sent somewhere from where it stands to its other end, where the ground alone would not." {
+        to: [f64; 3] = [0.0, 0.0, -2.0], Unit::Place, "Where its other end is, from its own place, in metres.";
+        by: String = WALK.to_owned(), Unit::OneOf(&[WALK, DOOR, CLIMB, DROP, LEAP, VAULT]), "How one gets over it: walk, door, which keeps everyone else from its middle and is told of who comes and waited for, climb, drop, leap or vault.";
+        goes_back: bool = true, Unit::Flag, "Whether it is crossed from its other end too, which a drop never is.";
+        shut: bool = false, Unit::Flag, "Whether nobody is led over it now.";
+        costs: f32 = 0.0, Unit::number(0.0, 10_000.0, "m"), "How much further than it is it counts as when ways are compared, in metres.";
+        within: f32 = 1.0, Unit::number(0.05, 10.0, "m"), "How far from each end ground to stand on is looked for, in metres.";
+        serves: String = String::new(), Unit::Text, "The layers of the walkers it is for, named with commas between, or everyone where none is named.";
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Placed {
+    pub sought: Sought,
+    pub serves: String,
+    pub is_shut: bool,
+}
+
+#[derive(SystemParam)]
+pub struct Crossings<'w, 's> {
+    placed: Query<'w, 's, (Entity, &'static Crossing)>,
+    places: Query<'w, 's, &'static Place>,
+    above: Query<'w, 's, &'static ChildOf>,
+}
+
+pub(super) const fn said(by: By) -> &'static str {
+    match by {
+        By::Walk => WALK,
+        By::Door => DOOR,
+        By::Climb => CLIMB,
+        By::Drop => DROP,
+        By::Leap => LEAP,
+        By::Vault => VAULT,
+    }
+}
+
+fn named(by: &str) -> By {
+    match by {
+        DOOR => By::Door,
+        CLIMB => By::Climb,
+        DROP => By::Drop,
+        LEAP => By::Leap,
+        VAULT => By::Vault,
+        _ => By::Walk,
+    }
+}
+
+fn names(text: &str) -> impl Iterator<Item = &str> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}
+
+impl Placed {
+    fn of(crossing: &Crossing, standing: &Standing) -> Self {
+        let end = |at: DVec3| End {
+            at,
+            across: f64::from(crossing.within),
+            below: GROUND_IS_BELOW_WITHIN,
+            above: GROUND_IS_BELOW_WITHIN,
+        };
+
+        let by = named(&crossing.by);
+        let beyond = standing.with(&Place {
+            at: crossing.to,
+            ..Place::default()
+        });
+
+        Self {
+            sought: Sought {
+                from: end(standing.at),
+                to: end(beyond.at),
+                by,
+                over: 0.0,
+                costs: f64::from(crossing.costs),
+                goes_back: crossing.goes_back && by != By::Drop,
+            },
+            serves: crossing.serves.clone(),
+            is_shut: crossing.shut,
+        }
+    }
+
+    fn is_somewhere(&self) -> bool {
+        let Sought {
+            from, to, costs, ..
+        } = &self.sought;
+
+        from.at.is_finite()
+            && to.at.is_finite()
+            && from.across.is_finite()
+            && costs.is_finite()
+            && *costs >= 0.0
+    }
+
+    fn corners_of_the_door(&self) -> Option<[DVec3; 8]> {
+        if self.sought.by != By::Door {
+            return None;
+        }
+
+        let (from, to) = (self.sought.from.at, self.sought.to.at);
+
+        let along = (to - from).with_y(0.0).try_normalize()?;
+
+        let across = DVec3::new(-along.z, 0.0, along.x) * self.sought.from.across;
+        let through = along * A_DOOR_IS_THICK / 2.0;
+        let lowest = from.midpoint(to) - DVec3::Y * A_DOOR_GOES_UNDER_THE_GROUND_BY;
+        let up = DVec3::Y * (A_DOOR_GOES_UNDER_THE_GROUND_BY + A_DOOR_STANDS_HIGH);
+
+        let corner = |bits: usize| {
+            let signed = |bit: usize| if bits & bit == 0 { -1.0 } else { 1.0 };
+            let raised = if bits & 4 == 0 { 0.0 } else { 1.0 };
+
+            lowest + across * signed(1) + through * signed(2) + up * raised
+        };
+
+        Some(std::array::from_fn(corner))
+    }
+
+    pub fn door_between(&self, least: DVec3, most: DVec3) -> Option<Shape> {
+        let corners = self.corners_of_the_door()?;
+        let lowest = corners.iter().copied().fold(DVec3::INFINITY, DVec3::min);
+        let highest = corners
+            .iter()
+            .copied()
+            .fold(DVec3::NEG_INFINITY, DVec3::max);
+
+        let is_met = lowest.cmple(most).all() && highest.cmpge(least).all();
+
+        is_met.then(|| Shape {
+            triangles: CORNERS_OF_THE_FACES_OF_A_BOX
+                .iter()
+                .map(|face| face.map(|corner| corners[corner]))
+                .collect(),
+            is_filled: true,
+            is_climbed: false,
+        })
+    }
+
+    pub fn is_for(&self, layer: &str) -> bool {
+        names(&self.serves).next().is_none()
+            || names(&self.serves).any(|name| names(layer).any(|other| other == name))
+    }
+}
+
+pub(super) fn kept_from<'a>(
+    placed: &'a BTreeMap<Entity, Placed>,
+    layer: &'a str,
+) -> impl Iterator<Item = LinkId> + 'a {
+    placed
+        .iter()
+        .filter(|(_, placed)| !placed.is_for(layer))
+        .map(|(entity, _)| LinkId::Placed(entity.to_bits()))
+}
+
+pub(super) fn placed_as(id: LinkId) -> Option<Entity> {
+    match id {
+        LinkId::Placed(bits) => Entity::try_from_bits(bits),
+        LinkId::Laid { .. } => None,
+    }
+}
+
+impl Crossings<'_, '_> {
+    pub(super) fn now(&self) -> BTreeMap<Entity, Placed> {
+        self.placed
+            .iter()
+            .map(|(entity, crossing)| {
+                let standing = truly_standing(
+                    entity,
+                    |of| self.places.get(of).ok().cloned(),
+                    |of| self.above.get(of).ok().map(ChildOf::parent),
+                );
+
+                (entity, Placed::of(crossing, &standing))
+            })
+            .filter(|(_, placed)| placed.is_somewhere())
+            .collect()
+    }
+}

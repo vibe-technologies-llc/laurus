@@ -1,11 +1,13 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::DVec3;
+use laurus_navigation::{Able, Mesh};
 use laurus_physics::Walker;
 use laurus_scene::{Part, Place, truly_standing};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use super::{
-    agents::Navigates,
+    agents::{Headings, Navigates},
+    crossings,
     tiles::{Kind, Navigation},
 };
 
@@ -64,39 +66,71 @@ pub const VERBS: &[Verb] = &[
             let to = call.vector(1)?;
             let navigation = world.resource::<Navigation>();
 
-            let (mesh, from) = match call.said(0) {
+            let (mesh, able, from) = match call.said(0) {
                 Said::Entity(walker) => {
-                    let kind = world.get::<Walker>(*walker).map(Kind::of);
+                    let (mesh, able) = how_one_goes(world, *walker).unzip();
 
-                    (
-                        kind.and_then(|kind| navigation.mesh_of(&kind)),
-                        feet_of(world, *walker),
-                    )
+                    (mesh, able.unwrap_or_default(), feet_of(world, *walker))
                 }
 
-                Said::Vector(from) => (navigation.meshes().next(), *from),
+                Said::Vector(from) => (navigation.meshes().next(), Able::default(), *from),
 
                 _ => return Err(call.refusal(0, Takes::Anything)),
             };
 
-            let way = mesh.and_then(|mesh| mesh.way(from, to).ok());
+            let way = mesh.and_then(|mesh| mesh.way_of(&able, from, to).ok());
 
             Ok(way.map_or(Said::Nothing, |way| {
                 Said::List(way.points.into_iter().map(Said::Vector).collect())
             }))
         },
     },
+    Verb {
+        name: "can_reach",
+        takes: &[WALKER, ("place", Takes::Vector)],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether a walker that navigates finds a way to a place now, by the ground and by what it can climb, drop from, leap and vault.",
+        example: "if !can_reach(find(\"guard\"), vec(4, 0, -2)) {\n    print(\"the guard cannot get there\");\n}",
+        does: |world, call| {
+            let walker = call.entity(0)?;
+            let to = call.vector(1)?;
+
+            Ok(Said::Flag(
+                to.is_finite() && reaches(world, walker, feet_of(world, walker), to),
+            ))
+        },
+    },
+    Verb {
+        name: "crosses_by",
+        takes: &[WALKER],
+        gives: Gives::OrNothing(&Gives::Text),
+        refuses: &[],
+        says: "How a walker sent somewhere leaves the ground of its way now: walk, door, climb, drop, leap or vault, or () while it walks on it.",
+        example: "if crosses_by(find(\"guard\")) == \"climb\" {\n    print(\"the guard is on a ladder\");\n}",
+        does: |world, call| {
+            let by = world.resource::<Headings>().crosses_by(call.entity(0)?);
+
+            Ok(by.map_or(Said::Nothing, |by| {
+                Said::Text(crossings::said(by).to_owned())
+            }))
+        },
+    },
 ];
 
-pub(crate) fn reaches(world: &World, walker: Entity, from: DVec3, to: DVec3) -> bool {
-    let Some(kind) = world.get::<Walker>(walker).map(Kind::of) else {
-        return false;
-    };
+fn how_one_goes(world: &World, walker: Entity) -> Option<(&Mesh, Able)> {
+    let walks = world.get::<Walker>(walker)?;
+    let navigates = world.get::<Navigates>(walker).cloned().unwrap_or_default();
+    let navigation = world.resource::<Navigation>();
 
-    world
-        .resource::<Navigation>()
-        .mesh_of(&kind)
-        .is_some_and(|mesh| mesh.way(from, to).is_ok())
+    Some((
+        navigation.mesh_of(&Kind::of(walks, &navigates))?,
+        navigation.able(walks, &navigates),
+    ))
+}
+
+pub(crate) fn reaches(world: &World, walker: Entity, from: DVec3, to: DVec3) -> bool {
+    how_one_goes(world, walker).is_some_and(|(mesh, able)| mesh.way_of(&able, from, to).is_ok())
 }
 
 pub(crate) fn feet_of(world: &World, walker: Entity) -> DVec3 {
@@ -129,6 +163,7 @@ fn sends(world: &mut World, call: &Call<'_>, to: Option<DVec3>) -> Result<Said, 
     if navigates.to != to {
         navigates.to = to;
         navigates.arrived = false;
+        navigates.falls_short = false;
     }
 
     Ok(Said::Nothing)

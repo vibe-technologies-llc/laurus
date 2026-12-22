@@ -9,15 +9,24 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec2, DVec3, Vec3};
-use laurus_navigation::{Crowd, MOST_SEARCHED, Mover, TileAt, Way};
-use laurus_physics::{Moving, Walker, Walking};
+use laurus_navigation::{Able, By, Crowd, Link, LinkId, MOST_SEARCHED, Mesh, Mover, TileAt, Way};
+use laurus_physics::{Doing, Moving, Physics, Walker, Walking};
 use laurus_scene::{Clock, Kind as Unit, Place};
 use rayon::prelude::*;
 
-use super::tiles::{Kind, Lineage, Navigation};
-use crate::verbs::tells_it_and_all_above;
+use super::{
+    crossings::placed_as,
+    leading::{Goes, Leads, Led},
+    queues::{Queues, Upon, waits},
+    tiles::{Kind, Lineage, Navigation},
+};
+use crate::verbs::{tells, tells_it_and_all_above};
 
 const ARRIVED: &str = "arrived";
+const FALLS_SHORT: &str = "falls_short";
+const ASKS_TO_PASS: &str = "asks_to_pass";
+const METRES_OR_NONE: Unit = Unit::number(0.0, 100.0, "m");
+const SPEED: Unit = Unit::number(0.0, 100.0, "m/s");
 const METRES: Unit = Unit::number(0.01, 1000.0, "m");
 const MOST_PLANNED_IN_A_STEP: usize = 16;
 const STEPS_BEFORE_A_WAY_SHORT_OF_IT_IS_SOUGHT_AGAIN: u64 = 60;
@@ -27,6 +36,15 @@ const CORNER_REACHED_WITHIN: f64 = 0.3;
 const SLOWS_WITHIN_SECONDS: f64 = 0.4;
 const DEGREES_TURNED_IN_A_SECOND: f64 = 360.0;
 const LEAST_SPEED_TURNED_TO: f64 = 0.1;
+const A_LINK_BEGINS_WITHIN: f64 = 0.2;
+const A_LINK_IS_SOUGHT_WITHIN: f64 = 4.0;
+const STEPS_A_LINK_THAT_FAILED_IS_KEPT_FROM: u64 = 20 * 60;
+const STEPS_BETWEEN_ASKING_TO_PASS: u64 = 60;
+const STEPS_A_DOOR_IS_WAITED_FOR: u64 = 10 * 60;
+const SHARE_OF_A_WIDTH_THAT_PASSES_A_DOOR: f64 = 0.8;
+const STEPS_BEFORE_IT_SAYS_IT_FALLS_SHORT: u64 = 3 * 60;
+const OFF_A_LADDER_WITHIN: f64 = 0.6;
+const RUN_UPS: [f64; 5] = [1.5, 1.2, 0.9, 0.6, 0.3];
 
 laurus_scene::part! {
     "navigates" => Navigates says "Lets a walker be sent somewhere and led there around what stands in its way." {
@@ -35,6 +53,11 @@ laurus_scene::part! {
         radius: Option<f32> = None, METRES, "How far it keeps from the others of a crowd, or half its walker's width.";
         within: f32 = 0.25, METRES, "How near the place it was sent counts as arrived, in metres.";
         arrived: bool = false, Unit::Flag, "Whether it has come where it was sent, which a save keeps.";
+        falls_short: bool = false, Unit::Flag, "Whether it has gone as far as it can and nothing leads it on to where it was sent.";
+        climbs: bool = true, Unit::Flag, "Whether it is led up and down ladders.";
+        drops: f32 = 0.0, METRES_OR_NONE, "How far down it is led off an edge, in metres; 0 never is.";
+        leaps: f32 = 0.0, SPEED, "How fast up it leaps over a gap it is led across, in metres a second; 0 never leaps.";
+        runs: f32 = 4.0, SPEED, "How fast it runs at the most to leap a gap or vault a wall, in metres a second.";
     }
 }
 
@@ -49,10 +72,26 @@ struct Heading {
     judged_at: u64,
     judged_from: DVec3,
     is_stuck: bool,
+    led: Option<Led>,
+    kept_from: Vec<(LinkId, u64)>,
+    asks_since: Option<u64>,
+    is_short_since: Option<u64>,
 }
 
-#[derive(Default, Resource)]
-pub struct Headings(BTreeMap<Entity, Heading>);
+#[derive(Debug, Default, Resource)]
+pub struct Headings {
+    of: BTreeMap<Entity, Heading>,
+    queues: Queues,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Follows {
+    Stands,
+    Goes(DVec2),
+    Seeks(Link),
+    Arrives,
+    FallsShort,
+}
 
 struct Agent {
     entity: Entity,
@@ -62,7 +101,11 @@ struct Agent {
     speed: f64,
     radius: f64,
     height: f64,
+    width: f64,
+    step: f64,
     within: f64,
+    able: Able,
+    walking: Walking,
 }
 
 type Agents<'a> = (
@@ -75,12 +118,22 @@ type Agents<'a> = (
 );
 type Others<'a> = (Entity, &'a Walker, &'a Place, Option<&'a Moving>);
 
+impl Headings {
+    pub(super) fn crosses_by(&self, entity: Entity) -> Option<By> {
+        Some(self.of.get(&entity)?.led?.link.by)
+    }
+}
+
 fn flat(at: DVec3) -> DVec2 {
     DVec2::new(at.x, at.z)
 }
 
 impl Heading {
     fn needs_a_way(&self, navigation: &Navigation, kind: &Kind, step: u64) -> bool {
+        if self.led.is_some() {
+            return false;
+        }
+
         let Some(mesh) = navigation.mesh_of(kind) else {
             return false;
         };
@@ -112,13 +165,33 @@ impl Heading {
         self.is_stuck = false;
     }
 
-    fn wanted(&mut self, agent: &Agent) -> (DVec2, bool) {
+    fn seeks(&self) -> Option<Link> {
+        let way = self.way.as_ref()?;
+
+        way.crossed
+            .first()
+            .filter(|crossed| crossed.begins <= self.next)
+            .map(|crossed| crossed.link)
+    }
+
+    fn follows(&mut self, agent: &Agent) -> Follows {
         let Some(way) = &self.way else {
-            return (DVec2::ZERO, false);
+            return Follows::Stands;
         };
         let last = way.points.len().saturating_sub(1);
+        let ends = |way: &Way| {
+            if way.reaches {
+                Follows::Arrives
+            } else {
+                Follows::FallsShort
+            }
+        };
 
         while self.next < last {
+            if let Some(link) = self.seeks() {
+                return Follows::Seeks(link);
+            }
+
             let (from, to) = (flat(way.points[self.next - 1]), flat(way.points[self.next]));
 
             let along = to - from;
@@ -133,7 +206,7 @@ impl Heading {
         }
 
         let Some(toward) = way.points.get(self.next) else {
-            return (DVec2::ZERO, way.reaches);
+            return ends(way);
         };
         let left = flat(*toward) - flat(agent.feet);
         let is_the_end = self.next >= last;
@@ -142,7 +215,7 @@ impl Heading {
             && left.length() <= agent.within
             && (toward.y - agent.feet.y).abs() < agent.height
         {
-            return (DVec2::ZERO, way.reaches);
+            return ends(way);
         }
 
         let pace = if is_the_end {
@@ -151,7 +224,29 @@ impl Heading {
             agent.speed
         };
 
-        (left.normalize_or_zero() * pace, false)
+        Follows::Goes(left.normalize_or_zero() * pace)
+    }
+
+    fn is_across(&mut self) {
+        self.led = None;
+        self.asks_since = None;
+
+        if let Some(way) = &mut self.way
+            && !way.crossed.is_empty()
+        {
+            let crossed = way.crossed.remove(0);
+
+            self.next = (crossed.begins + 2).min(way.points.len().saturating_sub(1));
+        }
+    }
+
+    fn keeps_from(&mut self, link: LinkId, step: u64) {
+        self.led = None;
+        self.asks_since = None;
+        self.way = None;
+        self.kept_from.retain(|(id, _)| *id != link);
+        self.kept_from
+            .push((link, step + STEPS_A_LINK_THAT_FAILED_IS_KEPT_FROM));
     }
 
     fn judge(&mut self, feet: DVec3, speed: f64, step: u64, seconds: f64) {
@@ -181,38 +276,273 @@ pub(crate) fn turned_toward(bearing: f32, velocity: DVec2, seconds: f64) -> f32 
     (f64::from(bearing) + apart.clamp(-most, most)) as f32
 }
 
+fn way_of(mesh: &Mesh, able: &Able, from: DVec3, to: DVec3) -> Option<Way> {
+    mesh.way_toward(able, from, to, MOST_SEARCHED).ok()
+}
+
+fn off_a_ladder(mesh: &Mesh, agent: &Agent) -> Option<Link> {
+    let hangs = matches!(agent.walking.does(), Doing::Climbing | Doing::InTheAir);
+    let goal = agent.goal.filter(|_| hangs && agent.able.climbs)?;
+    let link = mesh.climb_beside(agent.feet, OFF_A_LADDER_WITHIN)?;
+
+    let back = Link {
+        from: link.to,
+        to: link.from,
+        ..link
+    };
+    let costs = |link: &Link| {
+        way_of(mesh, &agent.able, link.to, goal).map_or((true, f64::INFINITY), |way| {
+            let climbs = (link.to.y - agent.feet.y).abs();
+
+            (!way.reaches, way.costs() + climbs)
+        })
+    };
+
+    let (up, down) = (costs(&link), costs(&back));
+
+    let is_better_down = down.0.cmp(&up.0).then(down.1.total_cmp(&up.1)).is_lt();
+
+    Some(if is_better_down { back } else { link })
+}
+
+fn runs_up_from(mesh: &Mesh, link: &Link) -> Option<DVec3> {
+    if !Led::needs_a_run_up(link) {
+        return None;
+    }
+
+    let toward = link.along().normalize_or_zero();
+
+    RUN_UPS
+        .into_iter()
+        .map(|far| link.from - DVec3::new(toward.x, 0.0, toward.y) * far)
+        .find(|back| mesh.stands(*back) && mesh.stands(back.midpoint(link.from)))
+}
+
+struct Steps<'a> {
+    navigation: &'a Navigation,
+    physics: &'a Physics,
+    step: u64,
+    seconds: f64,
+}
+
+struct Wish {
+    wanted: DVec2,
+    leaps: f32,
+    is_steered: bool,
+    arrives: bool,
+    falls_short: bool,
+    asks_to_pass: Option<LinkId>,
+}
+
+impl Wish {
+    const NOTHING: Self = Self {
+        wanted: DVec2::ZERO,
+        leaps: 0.0,
+        is_steered: true,
+        arrives: false,
+        falls_short: false,
+        asks_to_pass: None,
+    };
+
+    fn going(wanted: DVec2) -> Self {
+        Self {
+            wanted,
+            ..Self::NOTHING
+        }
+    }
+}
+
+impl Heading {
+    fn is_led_on(
+        &mut self,
+        agent: &Agent,
+        steps: &Steps<'_>,
+        queues: &mut Queues,
+        is_walker: &dyn Fn(Entity) -> bool,
+    ) -> Wish {
+        if let Some(led) = &mut self.led {
+            let leads = Leads {
+                able: &agent.able,
+                speed: agent.speed,
+                step: agent.step,
+            };
+
+            match led.goes(agent.feet, &agent.walking, &leads, steps.seconds) {
+                Goes::On { wanted, leaps } => {
+                    return Wish {
+                        leaps,
+                        is_steered: false,
+                        ..Wish::going(wanted)
+                    };
+                }
+
+                Goes::Across => self.is_across(),
+
+                Goes::Astray => {
+                    let link = led.link.id;
+
+                    self.keeps_from(link, steps.step);
+
+                    return Wish::NOTHING;
+                }
+            }
+        }
+
+        match self.follows(agent) {
+            Follows::Stands => Wish::NOTHING,
+            Follows::Goes(wanted) => Wish::going(wanted),
+            Follows::Seeks(link) => self.comes_to(&link, agent, steps, queues, is_walker),
+
+            Follows::Arrives => Wish {
+                arrives: true,
+                ..Wish::NOTHING
+            },
+
+            Follows::FallsShort => {
+                let since = *self.is_short_since.get_or_insert(steps.step);
+                let is_all_there_is = agent
+                    .goal
+                    .is_some_and(|goal| steps.navigation.has_seen_to(&agent.kind, goal));
+
+                Wish {
+                    falls_short: is_all_there_is
+                        || steps.step >= since + STEPS_BEFORE_IT_SAYS_IT_FALLS_SHORT,
+                    ..Wish::NOTHING
+                }
+            }
+        }
+    }
+
+    fn comes_to(
+        &mut self,
+        link: &Link,
+        agent: &Agent,
+        steps: &Steps<'_>,
+        queues: &mut Queues,
+        is_walker: &dyn Fn(Entity) -> bool,
+    ) -> Wish {
+        let left = flat(link.from) - flat(agent.feet);
+
+        if left.length() > A_LINK_IS_SOUGHT_WITHIN {
+            return Wish::going(left.normalize_or_zero() * agent.speed);
+        }
+
+        let Some(mesh) = steps
+            .navigation
+            .mesh_of(&agent.kind)
+            .filter(|mesh| mesh.has_the_link(link))
+        else {
+            self.way = None;
+
+            return Wish::NOTHING;
+        };
+
+        if let Some(place) = queues.place_of(agent.entity, link, agent.height) {
+            return Wish::going(waits(link, place, agent.feet, agent.speed));
+        }
+
+        let is_at_it = left.length() <= A_LINK_BEGINS_WITHIN && agent.walking.stands;
+
+        if !is_at_it {
+            let pace = agent.speed.min(left.length() / SLOWS_WITHIN_SECONDS);
+
+            return Wish::going(left.normalize_or_zero() * pace);
+        }
+
+        if link.by == By::Door && !lets_pass(steps.physics, link, agent, is_walker) {
+            return self.waits_to_pass(link, steps.step);
+        }
+
+        queues.is_begun_by_one_from(link, agent.feet);
+        self.led = Some(Led::over(*link, runs_up_from(mesh, link)));
+
+        Wish {
+            is_steered: false,
+            ..Wish::NOTHING
+        }
+    }
+
+    fn waits_to_pass(&mut self, link: &Link, step: u64) -> Wish {
+        let since = *self.asks_since.get_or_insert(step);
+
+        if step >= since + STEPS_A_DOOR_IS_WAITED_FOR {
+            self.keeps_from(link.id, step);
+
+            return Wish::NOTHING;
+        }
+
+        Wish {
+            asks_to_pass: (step - since)
+                .is_multiple_of(STEPS_BETWEEN_ASKING_TO_PASS)
+                .then_some(link.id),
+            ..Wish::NOTHING
+        }
+    }
+}
+
+fn lets_pass(
+    physics: &Physics,
+    link: &Link,
+    agent: &Agent,
+    is_walker: &dyn Fn(Entity) -> bool,
+) -> bool {
+    let up = DVec3::Y * agent.height / 2.0;
+    let along = link.to - link.from;
+    let across = agent.width * SHARE_OF_A_WIDTH_THAT_PASSES_A_DOOR;
+
+    physics.room_past(
+        link.from + up,
+        along.as_vec3(),
+        [along.length(), across],
+        is_walker,
+    ) >= along.length()
+}
+
 pub fn agents_go(
     mut commands: Commands<'_, '_>,
-    (clock, navigation): (Res<'_, Clock>, Res<'_, Navigation>),
+    (clock, navigation, physics): (Res<'_, Clock>, Res<'_, Navigation>, Res<'_, Physics>),
     mut headings: ResMut<'_, Headings>,
     mut agents: Query<'_, '_, Agents<'_>>,
     others: Query<'_, '_, Others<'_>, Without<Navigates>>,
     lineage: Lineage<'_, '_>,
 ) {
-    let step = clock.steps;
-    let seconds = f64::from(clock.seconds());
+    let steps = Steps {
+        navigation: &navigation,
+        physics: &physics,
+        step: clock.steps,
+        seconds: f64::from(clock.seconds()),
+    };
+    let Steps { step, seconds, .. } = steps;
+    let Headings { of, queues } = &mut *headings;
+
+    of.retain(|entity, _| agents.contains(*entity));
 
     let mut found: Vec<Agent> = agents
         .iter()
-        .map(|(entity, walker, navigates, _, place, parent)| Agent {
-            entity,
-            kind: Kind::of(walker),
-            feet: lineage.feet_of(entity, place, parent),
-            goal: navigates.to.map(DVec3::from),
-            speed: f64::from(navigates.speed),
-            radius: f64::from(navigates.radius.unwrap_or(walker.width / 2.0)),
-            height: f64::from(walker.height),
-            within: f64::from(navigates.within),
-        })
+        .map(
+            |(entity, walker, navigates, walking, place, parent)| Agent {
+                entity,
+                kind: Kind::of(walker, navigates),
+                feet: lineage.feet_of(entity, place, parent),
+                goal: navigates.to.map(DVec3::from),
+                speed: f64::from(navigates.speed),
+                radius: f64::from(navigates.radius.unwrap_or(walker.width / 2.0)),
+                height: f64::from(walker.height),
+                width: f64::from(walker.width),
+                step: f64::from(walker.step),
+                within: f64::from(navigates.within),
+                able: navigation.able(walker, navigates),
+                walking: *walking,
+            },
+        )
         .collect();
 
     found.sort_by_key(|agent| agent.entity);
-    headings.0.retain(|entity, _| agents.contains(*entity));
 
     let mut stopped = Vec::new();
 
-    for agent in &found {
-        let heading = headings.0.entry(agent.entity).or_default();
+    for agent in &mut found {
+        let heading = of.entry(agent.entity).or_default();
 
         if heading.goal != agent.goal {
             if agent.goal.is_none() {
@@ -223,20 +553,37 @@ pub fn agents_go(
                 goal: agent.goal,
                 judged_at: step,
                 judged_from: agent.feet,
+                led: heading.led.filter(|_| agent.goal.is_some()),
                 ..Heading::default()
             };
 
             if let Ok((.., mut navigates, _, _, _)) = agents.get_mut(agent.entity) {
                 navigates.arrived = false;
+                navigates.falls_short = false;
             }
+        }
+
+        heading.kept_from.retain(|(_, until)| step < *until);
+        agent
+            .able
+            .keeps_from
+            .extend(heading.kept_from.iter().map(|(link, _)| *link));
+
+        if heading.led.is_none()
+            && !agent.walking.stands
+            && let Some(link) = navigation
+                .mesh_of(&agent.kind)
+                .and_then(|mesh| off_a_ladder(mesh, agent))
+        {
+            heading.led = Some(Led::over(link, None));
+            heading.way = None;
         }
     }
 
     let asked: Vec<&Agent> = found
         .iter()
         .filter(|agent| {
-            agent.goal.is_some()
-                && headings.0[&agent.entity].needs_a_way(&navigation, &agent.kind, step)
+            agent.goal.is_some() && of[&agent.entity].needs_a_way(&navigation, &agent.kind, step)
         })
         .take(MOST_PLANNED_IN_A_STEP)
         .collect();
@@ -245,7 +592,7 @@ pub fn agents_go(
         .map(|agent| {
             let way = navigation
                 .mesh_of(&agent.kind)
-                .and_then(|mesh| mesh.way_toward(agent.feet, agent.goal?, MOST_SEARCHED).ok());
+                .and_then(|mesh| way_of(mesh, &agent.able, agent.feet, agent.goal?));
 
             (agent.entity, way)
         })
@@ -253,45 +600,76 @@ pub fn agents_go(
 
     for (entity, way) in ways {
         if let Some(agent) = found.iter().find(|agent| agent.entity == entity) {
-            headings
-                .0
-                .entry(entity)
+            of.entry(entity)
                 .or_default()
                 .takes(way, &navigation, &agent.kind, step);
         }
     }
 
+    let seek: BTreeMap<Entity, LinkId> = found
+        .iter()
+        .filter_map(|agent| {
+            let heading = of
+                .get(&agent.entity)
+                .filter(|heading| heading.led.is_none())?;
+            let link = heading.seeks().filter(|_| agent.goal.is_some())?;
+            let is_near = flat(agent.feet).distance(flat(link.from)) <= A_LINK_IS_SOUGHT_WITHIN;
+
+            is_near.then_some((agent.entity, link.id))
+        })
+        .collect();
+
+    queues.are_now(
+        &seek,
+        found.iter().filter_map(|agent| {
+            let led = of.get(&agent.entity)?.led?;
+            let upon = Upon {
+                from: led.link.from,
+                feet: agent.feet,
+            };
+
+            Some((led.link.id, upon))
+        }),
+        step,
+    );
+
+    let is_walker = |entity: Entity| {
+        others.contains(entity)
+            || found
+                .binary_search_by_key(&entity, |agent| agent.entity)
+                .is_ok()
+    };
     let mut movers = Vec::new();
-    let mut led = Vec::new();
-    let mut arriving = Vec::new();
+    let mut wishes = Vec::new();
 
     for agent in &found {
-        let heading = headings.0.entry(agent.entity).or_default();
+        let heading = of.entry(agent.entity).or_default();
         let is_led = agent.goal.is_some()
             && agents
                 .get(agent.entity)
                 .is_ok_and(|(_, _, navigates, ..)| !navigates.arrived);
 
-        let (wanted, arrives) = if is_led {
-            heading.wanted(agent)
+        let wish = if is_led {
+            heading.is_led_on(agent, &steps, queues, &is_walker)
         } else {
-            (DVec2::ZERO, false)
+            Wish::NOTHING
         };
+        let gives_way = is_led && !wish.arrives && wish.is_steered;
 
-        if arrives {
-            arriving.push(agent.entity);
-        }
-
-        led.push(is_led && !arrives);
         movers.push(Mover {
             at: agent.feet,
-            velocity: heading.velocity,
-            wanted,
+            velocity: if wish.is_steered {
+                heading.velocity
+            } else {
+                flat(agent.walking.goes())
+            },
+            wanted: wish.wanted,
             radius: agent.radius,
             height: agent.height,
             fastest: agent.speed,
-            gives_way: is_led && !arrives,
+            gives_way,
         });
+        wishes.push((is_led && !wish.arrives, wish));
     }
 
     let mut others: Vec<_> = others.iter().collect();
@@ -317,23 +695,30 @@ pub fn agents_go(
 
     let steered = Crowd::default().steered(&movers, seconds);
 
-    for ((agent, is_led), velocity) in found.iter().zip(led).zip(steered) {
-        let heading = headings.0.entry(agent.entity).or_default();
-        let Ok((_, _, mut navigates, mut walking, mut place, _)) = agents.get_mut(agent.entity)
-        else {
+    for ((agent, (is_led, wish)), steered) in found.iter().zip(wishes).zip(steered) {
+        let entity = agent.entity;
+        let heading = of.entry(entity).or_default();
+        let Ok((_, _, mut navigates, mut walking, mut place, _)) = agents.get_mut(entity) else {
             continue;
         };
 
-        if stopped.contains(&agent.entity) || arriving.contains(&agent.entity) {
+        if stopped.contains(&entity) || wish.arrives {
             walking.wanted = Vec3::ZERO;
         }
 
-        if arriving.contains(&agent.entity) {
+        if wish.arrives {
             navigates.arrived = true;
-
-            let entity = agent.entity;
-
             commands.queue(move |world: &mut World| tells_it_and_all_above(world, entity, ARRIVED));
+        }
+
+        if wish.falls_short && !navigates.falls_short {
+            navigates.falls_short = true;
+            commands
+                .queue(move |world: &mut World| tells_it_and_all_above(world, entity, FALLS_SHORT));
+        }
+
+        if let Some(asked) = wish.asks_to_pass.and_then(placed_as) {
+            commands.queue(move |world: &mut World| tells(world, asked, ASKS_TO_PASS, entity));
         }
 
         if !is_led {
@@ -342,11 +727,40 @@ pub fn agents_go(
             continue;
         }
 
+        let velocity = if wish.is_steered {
+            steered
+        } else {
+            wish.wanted
+        };
+
+        if wish.wanted != DVec2::ZERO {
+            heading.is_short_since = None;
+
+            if navigates.falls_short {
+                navigates.falls_short = false;
+            }
+        }
+
         heading.velocity = velocity;
-        heading.judge(agent.feet, agent.speed, step, seconds);
+
+        if wish.is_steered {
+            heading.judge(agent.feet, agent.speed, step, seconds);
+        } else {
+            heading.judged_at = step;
+            heading.judged_from = agent.feet;
+        }
+
         walking.wanted = Vec3::new(velocity.x as f32, 0.0, velocity.y as f32);
 
-        let bearing = turned_toward(place.bearing, velocity, seconds);
+        if wish.leaps > 0.0 {
+            walking.leaps = wish.leaps;
+        }
+
+        let faces = match &heading.led {
+            Some(led) if velocity != DVec2::ZERO => led.faces(),
+            _ => velocity,
+        };
+        let bearing = turned_toward(place.bearing, faces, seconds);
 
         if bearing != place.bearing {
             place.bearing = bearing;

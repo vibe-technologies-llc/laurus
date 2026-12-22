@@ -662,3 +662,42 @@ fn a_mind_hears_neither_itself_nor_music_nor_what_is_everywhere() {
         game.world.entity_mut(bell).insert(ChildOf(listener));
     }));
 }
+
+#[test]
+fn a_mind_that_is_sent_where_no_way_leads_turns_once_it_falls_short() {
+    const A_SEEKER: &str = r#"
+[entities.island]
+place.at = [30.0, 0.0, 0.0]
+solid.size = [6.0, 1.0, 6.0]
+
+[entities.seeker]
+place.at = [17.0, 0.02, 0.0]
+walker = {}
+mind = {}
+
+[entities.seeker-goes]
+parent = "seeker"
+intent = { name = "goes", does = "go", to = [30.0, 0.5, 0.0], begins = true }
+
+[entities.seeker-returns]
+parent = "seeker"
+intent = { name = "returns", does = "go", to = [14.0, 0.0, 0.0] }
+
+[entities.seeker-gives-up]
+parent = "seeker"
+turn = { from = "goes", to = "returns", when = "falls_short" }
+"#;
+
+    let mut game = begun(A_SEEKER);
+
+    let gives_up = until(&mut game, 20, |game| {
+        mind(game, "seeker").state == "returns"
+    });
+    let turned_at = at(&game, "seeker");
+    let is_back = until(&mut game, 10, |game| {
+        apart(at(game, "seeker"), DVec3::new(14.0, 0.0, 0.0)) < 0.4
+    });
+
+    assert!(gives_up && turned_at.x > 19.0, "{turned_at}");
+    assert!(is_back, "{}", at(&game, "seeker"));
+}

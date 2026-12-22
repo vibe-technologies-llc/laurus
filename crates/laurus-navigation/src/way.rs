@@ -7,17 +7,34 @@ use glam::{DVec2, DVec3};
 
 use crate::{
     error::{Error, Result},
-    mesh::{Mesh, Spot},
+    link::{Able, Link},
+    mesh::{Leads, Mesh, Spot},
     tile::TileAt,
 };
 
 pub const MOST_SEARCHED: usize = 4096;
+
+const TOO_LITTLE_TO_MATTER: f64 = 1e-9;
+const STOOD_ON_WITHIN: f64 = 1e-6;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Way {
     pub points: Vec<DVec3>,
     pub spots: Vec<Spot>,
     pub reaches: bool,
+    pub crossed: Vec<Crossed>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crossed {
+    pub begins: usize,
+    pub link: Link,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Through {
+    Side([DVec3; 2]),
+    Link(Link),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -30,7 +47,13 @@ struct Open {
 struct Reached {
     gone: f64,
     at: DVec3,
-    from: Option<(Spot, [DVec3; 2])>,
+    from: Option<(Spot, Through)>,
+}
+
+impl Reached {
+    fn guess(&self, to: DVec3) -> f64 {
+        self.gone + self.at.distance(to)
+    }
 }
 
 impl PartialEq for Open {
@@ -89,7 +112,28 @@ fn crossed_toward(from: DVec3, to: DVec3, [one, other]: [DVec3; 2]) -> DVec3 {
     one.lerp(other, share.clamp(0.0, 1.0))
 }
 
+fn holds(portal: &[DVec3; 2], point: DVec3) -> bool {
+    let (one, along) = (flat(portal[0]), flat(portal[1]) - flat(portal[0]));
+
+    let share = (flat(point) - one).dot(along) / along.length_squared().max(f64::MIN_POSITIVE);
+
+    (one + along * share.clamp(0.0, 1.0)).distance(flat(point)) < STOOD_ON_WITHIN
+}
+
+fn still_ahead(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> &[[DVec3; 2]] {
+    let first = portals.iter().take_while(|gate| holds(gate, from)).count();
+    let ahead = &portals[first..];
+    let last = ahead
+        .iter()
+        .rev()
+        .take_while(|gate| holds(gate, to))
+        .count();
+
+    &ahead[..ahead.len() - last]
+}
+
 fn pulled_taut(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> Vec<DVec3> {
+    let portals = still_ahead(from, to, portals);
     let mut gates = Vec::with_capacity(portals.len() + 2);
 
     gates.push([from, from]);
@@ -145,13 +189,48 @@ fn pulled_taut(from: DVec3, to: DVec3, portals: &[[DVec3; 2]]) -> Vec<DVec3> {
     points
 }
 
+fn pulled_taut_between_links(
+    from: DVec3,
+    to: DVec3,
+    through: &[Through],
+) -> (Vec<DVec3>, Vec<Crossed>) {
+    let mut points = Vec::new();
+    let mut crossed = Vec::new();
+    let mut portals = Vec::new();
+    let mut begins = from;
+
+    for passed in through {
+        match passed {
+            Through::Side(portal) => portals.push(*portal),
+
+            Through::Link(link) => {
+                points.extend(pulled_taut(begins, link.from, &portals));
+                portals.clear();
+                crossed.push(Crossed {
+                    begins: points.len() - 1,
+                    link: *link,
+                });
+                begins = link.to;
+            }
+        }
+    }
+
+    points.extend(pulled_taut(begins, to, &portals));
+
+    (points, crossed)
+}
+
 impl Mesh {
     pub fn way(&self, from: DVec3, to: DVec3) -> Result<Way> {
+        self.way_of(&Able::default(), from, to)
+    }
+
+    pub fn way_of(&self, able: &Able, from: DVec3, to: DVec3) -> Result<Way> {
         if self.nearest(to).is_none() {
             return Err(Error::OffTheMesh { at: to.to_array() });
         }
 
-        let way = self.way_toward(from, to, MOST_SEARCHED)?;
+        let way = self.way_toward(able, from, to, MOST_SEARCHED)?;
 
         if way.reaches {
             Ok(way)
@@ -163,7 +242,13 @@ impl Mesh {
         }
     }
 
-    pub fn way_toward(&self, from: DVec3, to: DVec3, most_searched: usize) -> Result<Way> {
+    pub fn way_toward(
+        &self,
+        able: &Able,
+        from: DVec3,
+        to: DVec3,
+        most_searched: usize,
+    ) -> Result<Way> {
         let (start, from) = self.nearest(from).ok_or(Error::OffTheMesh {
             at: from.to_array(),
         })?;
@@ -197,21 +282,48 @@ impl Mesh {
                 continue;
             };
 
-            if guess > here.gone + here.at.distance(to) + 1e-9 {
+            if guess > here.guess(to) + TOO_LITTLE_TO_MATTER {
                 continue;
+            }
+
+            if Some(spot) == end {
+                found = true;
+
+                break;
             }
 
             searched += 1;
 
-            for (next, portal) in self.next_to(spot) {
+            let sides = self.next_to(spot).into_iter().map(|(next, portal)| {
                 let at = crossed_toward(here.at, to, portal);
+
+                (next, Through::Side(portal), at, here.at.distance(at))
+            });
+            let links = self
+                .led_from(spot)
+                .iter()
+                .filter(|leads| able.crosses(&leads.link))
+                .map(|Leads { to: next, link }| {
+                    (
+                        *next,
+                        Through::Link(*link),
+                        link.to,
+                        here.at.distance(link.from) + link.costs,
+                    )
+                });
+
+            for (next, through, at, far) in sides.chain(links) {
                 let is_the_end = Some(next) == end;
 
-                let gone = here.gone
-                    + here.at.distance(at)
-                    + if is_the_end { at.distance(to) } else { 0.0 };
+                let gone = here.gone + far + if is_the_end { at.distance(to) } else { 0.0 };
+                let at = if is_the_end { to } else { at };
 
-                if reached.get(&next).is_some_and(|before| before.gone <= gone) {
+                let guess = gone + at.distance(to);
+
+                if reached
+                    .get(&next)
+                    .is_some_and(|before| before.guess(to) <= guess + TOO_LITTLE_TO_MATTER)
+                {
                     continue;
                 }
 
@@ -220,7 +332,7 @@ impl Mesh {
                     Reached {
                         gone,
                         at,
-                        from: Some((spot, portal)),
+                        from: Some((spot, through)),
                     },
                 );
 
@@ -230,16 +342,7 @@ impl Mesh {
                     nearest = (left, next);
                 }
 
-                if is_the_end {
-                    found = true;
-
-                    break;
-                }
-
-                open.push(Reverse(Open {
-                    guess: gone + at.distance(to),
-                    spot: next,
-                }));
+                open.push(Reverse(Open { guess, spot: next }));
             }
         }
 
@@ -249,20 +352,26 @@ impl Mesh {
             nearest.1
         };
         let mut spots = vec![last];
-        let mut portals = Vec::new();
+        let mut through = Vec::new();
 
-        while let Some((before, portal)) = reached
+        while let Some((before, passed)) = reached
             .get(spots.last().unwrap_or(&start))
             .and_then(|reached| reached.from)
         {
-            let middle = self.middle_of(before).unwrap_or(portal[0]);
+            through.push(match passed {
+                Through::Side(portal) => {
+                    let middle = self.middle_of(before).unwrap_or(portal[0]);
 
-            portals.push(is_left_of(middle, portal));
+                    Through::Side(is_left_of(middle, portal))
+                }
+
+                Through::Link(_) => passed,
+            });
             spots.push(before);
         }
 
         spots.reverse();
-        portals.reverse();
+        through.reverse();
 
         let ends = if found {
             to
@@ -272,10 +381,13 @@ impl Mesh {
             tile.map_or(from, |tile| tile.nearest_within(last.polygon, flat(to)))
         };
 
+        let (points, crossed) = pulled_taut_between_links(from, ends, &through);
+
         Ok(Way {
-            points: pulled_taut(from, ends, &portals),
+            points,
             spots,
             reaches: found,
+            crossed,
         })
     }
 }
@@ -294,5 +406,15 @@ impl Way {
             .windows(2)
             .map(|pair| pair[0].distance(pair[1]))
             .sum()
+    }
+
+    pub fn costs(&self) -> f64 {
+        let more: f64 = self
+            .crossed
+            .iter()
+            .map(|Crossed { link, .. }| link.costs - link.from.distance(link.to))
+            .sum();
+
+        self.length() + more
     }
 }

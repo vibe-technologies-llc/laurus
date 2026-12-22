@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    hash::{DefaultHasher, Hash, Hasher},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -15,12 +16,15 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_core::span;
-use laurus_navigation::{METRES_OF_A_TILE, Mesh, Shape, Stride, Tile, TileAt};
-use laurus_physics::{Felt, Past, Physics, Walker};
+use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Shape, Stride, Tile, TileAt};
+use laurus_physics::{Felt, Grove, Past, Physics, Walker};
 use laurus_scene::{Clock, Place, truly_standing};
 use parking_lot::{Condvar, Mutex};
 
-use super::agents::Navigates;
+use super::{
+    agents::Navigates,
+    crossings::{Crossings, Placed, kept_from},
+};
 
 pub const REACH_OF_AN_AGENT: f64 = 48.0;
 
@@ -35,6 +39,7 @@ const PAST_THE_BORDER: f64 = 0.1;
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Kind {
     stride: [i64; 4],
+    leaves_the_ground: bool,
     passes: String,
 }
 
@@ -42,6 +47,7 @@ struct Job {
     at: TileAt,
     stride: Stride,
     shapes: Vec<Shape>,
+    groves: Vec<Grove>,
     is_taken: AtomicBool,
     made: Mutex<Option<Tile>>,
     done: Condvar,
@@ -58,17 +64,39 @@ struct Grown {
     kept: BTreeMap<TileAt, u64>,
     building: BTreeMap<TileAt, Building>,
     looked_at: usize,
+    placed: BTreeMap<Entity, Placed>,
 }
 
 #[derive(Default, Resource)]
 pub struct Navigation {
     grown: BTreeMap<Kind, Grown>,
+    placed: BTreeMap<Entity, Placed>,
 }
 
-type Agents<'a> = (Entity, &'a Walker, &'a Place, Option<&'a ChildOf>);
+type Agents<'a> = (
+    Entity,
+    &'a Walker,
+    &'a Navigates,
+    &'a Place,
+    Option<&'a ChildOf>,
+);
+
+fn able(walker: &Walker, navigates: &Navigates) -> Able {
+    let anyone = Able::default();
+
+    Able {
+        climbs: navigates.climbs,
+        drops: f64::from(navigates.drops),
+        leaps: f64::from(navigates.leaps),
+        falls: anyone.falls * f64::from(walker.gravity),
+        runs: f64::from(navigates.runs.max(navigates.speed)),
+        vaults: f64::from(walker.vaults),
+        ..anyone
+    }
+}
 
 impl Kind {
-    pub fn of(walker: &Walker) -> Self {
+    pub fn of(walker: &Walker, navigates: &Navigates) -> Self {
         let in_centimetres = |metres: f32| (f64::from(metres) * CENTIMETRES).round() as i64;
 
         Self {
@@ -78,6 +106,7 @@ impl Kind {
                 in_centimetres(walker.step),
                 in_centimetres(walker.slope),
             ],
+            leaves_the_ground: able(walker, navigates).leaves_the_ground(),
             passes: walker.passes.clone(),
         }
     }
@@ -90,13 +119,17 @@ impl Kind {
             height,
             step,
             slope,
+            leaves_the_ground: self.leaves_the_ground,
         }
     }
 }
 
 impl Job {
     fn build(&self) -> Tile {
-        Tile::built(self.at, &self.stride, &self.shapes).unwrap_or_else(|failed| {
+        let grown = self.groves.iter().flat_map(Grove::felt).map(shaped);
+        let shapes: Vec<Shape> = self.shapes.iter().cloned().chain(grown).collect();
+
+        Tile::built(self.at, &self.stride, &shapes).unwrap_or_else(|failed| {
             tracing::warn!(at = %self.at, %failed, "a tile could not be laid; nothing is walked there");
 
             Tile::built(self.at, &self.stride, &[]).unwrap_or_default()
@@ -135,6 +168,7 @@ fn shaped(felt: Felt) -> Shape {
     Shape {
         triangles: felt.triangles,
         is_filled: felt.is_filled,
+        is_climbed: felt.is_climbed,
     }
 }
 
@@ -145,6 +179,7 @@ impl Grown {
             kept: BTreeMap::new(),
             building: BTreeMap::new(),
             looked_at: 0,
+            placed: BTreeMap::new(),
         }
     }
 
@@ -162,6 +197,27 @@ impl Grown {
         )
     }
 
+    fn doors_between(&self, least: DVec3, most: DVec3) -> Vec<Shape> {
+        self.placed
+            .values()
+            .filter_map(|placed| placed.door_between(least, most))
+            .collect()
+    }
+
+    fn signed(&self, physics: &Physics, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
+        let mut hasher = DefaultHasher::new();
+
+        physics.still_as_it_was(least, most, past).hash(&mut hasher);
+
+        for door in self.doors_between(least, most) {
+            for corner in door.triangles.iter().flatten() {
+                corner.to_array().map(f64::to_bits).hash(&mut hasher);
+            }
+        }
+
+        hasher.finish()
+    }
+
     fn begin(&mut self, at: TileAt, physics: &Physics, passes: &str, step: u64) {
         let (least, most) = self.bounds(at);
         let past = Past {
@@ -176,14 +232,16 @@ impl Grown {
                 .still_felt(least, most, past)
                 .into_iter()
                 .map(shaped)
+                .chain(self.doors_between(least, most))
                 .collect(),
+            groves: physics.groves_between(least, most, past),
             is_taken: AtomicBool::new(false),
             made: Mutex::new(None),
             done: Condvar::new(),
         });
         let building = Building {
             due: step + STEPS_TO_LAY_A_TILE,
-            signed: physics.still_as_it_was(least, most, past),
+            signed: self.signed(physics, least, most, past),
             job: Arc::clone(&job),
         };
 
@@ -193,6 +251,26 @@ impl Grown {
             job.is_taken_up();
         });
         self.building.insert(at, building);
+    }
+
+    fn takes_up(&mut self, placed: &BTreeMap<Entity, Placed>) {
+        if self.placed == *placed {
+            return;
+        }
+
+        for (entity, was) in &self.placed {
+            if placed.get(entity) != Some(was) {
+                self.mesh.takes_away(entity.to_bits());
+            }
+        }
+
+        for (entity, now) in placed {
+            if !now.is_shut && self.placed.get(entity) != Some(now) {
+                self.mesh.places(entity.to_bits(), now.sought);
+            }
+        }
+
+        self.placed.clone_from(placed);
     }
 
     fn follow(&mut self, physics: &Physics, passes: &str, near: &[DVec3], step: u64) {
@@ -248,7 +326,8 @@ impl Grown {
             let tile = kept[(self.looked_at + index) % kept.len()];
             let (least, most) = self.bounds(tile);
 
-            let signed = physics.still_as_it_was(
+            let signed = self.signed(
+                physics,
                 least,
                 most,
                 Past {
@@ -269,6 +348,19 @@ impl Grown {
 impl Navigation {
     pub fn mesh_of(&self, kind: &Kind) -> Option<&Mesh> {
         self.grown.get(kind).map(|grown| &grown.mesh)
+    }
+
+    pub(super) fn able(&self, walker: &Walker, navigates: &Navigates) -> Able {
+        Able {
+            keeps_from: kept_from(&self.placed, &walker.layer).collect(),
+            ..able(walker, navigates)
+        }
+    }
+
+    pub(super) fn has_seen_to(&self, kind: &Kind, at: DVec3) -> bool {
+        self.grown
+            .get(kind)
+            .is_some_and(|grown| grown.kept.contains_key(&TileAt::of(at)))
     }
 
     pub fn meshes(&self) -> impl Iterator<Item = &Mesh> {
@@ -314,6 +406,7 @@ pub fn tiles_are_laid(
     physics: Res<'_, Physics>,
     mut navigation: ResMut<'_, Navigation>,
     agents: Query<'_, '_, Agents<'_>, With<Navigates>>,
+    crossings: Crossings<'_, '_>,
     lineage: Lineage<'_, '_>,
 ) {
     let mut near: BTreeMap<Kind, Vec<DVec3>> = BTreeMap::new();
@@ -322,19 +415,28 @@ pub fn tiles_are_laid(
 
     agents.sort_by_key(|(entity, ..)| *entity);
 
-    for (entity, walker, place, parent) in agents {
-        near.entry(Kind::of(walker))
+    for (entity, walker, navigates, place, parent) in agents {
+        near.entry(Kind::of(walker, navigates))
             .or_default()
             .push(lineage.feet_of(entity, place, parent));
     }
 
     navigation.grown.retain(|kind, _| near.contains_key(kind));
 
+    navigation.placed = if near.is_empty() {
+        BTreeMap::new()
+    } else {
+        crossings.now()
+    };
+
+    let Navigation { grown, placed } = &mut *navigation;
+
     for (kind, near) in near {
-        navigation
-            .grown
+        let grown = grown
             .entry(kind.clone())
-            .or_insert_with(|| Grown::new(kind.stride()))
-            .follow(&physics, &kind.passes, &near, clock.steps);
+            .or_insert_with(|| Grown::new(kind.stride()));
+
+        grown.takes_up(placed);
+        grown.follow(&physics, &kind.passes, &near, clock.steps);
     }
 }

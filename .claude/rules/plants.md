@@ -61,4 +61,4 @@ paths:
 - **It is felt where it is drawn**: `Ground::grown_between` asks the same chances as `Ground::grown_in`, of the few numbers
   that can land there, and `Grown::turned` turns it as the shader does. Every pixel of a patch of stones is held to a ray
   (`stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else`). What thins with distance is
-  still felt, and what the wind bows is felt upright.
+  still felt, and what the wind bows is felt upright. Walkers sent somewhere go round it (`navigation.md`).

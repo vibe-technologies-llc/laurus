@@ -10,7 +10,8 @@ paths:
 # Navigation
 
 Walkers sent somewhere find their own way: a mesh of where a walker can stand, laid in tiles around those who need
-it, ways found over it, and crowds that step around one another, all driving the walk through its one wish
+it, links where one leaves the ground (a ladder, a drop, a leap, a vault, a door), ways found over both, and crowds that
+step around one another, all driving the walk through its one wish
 (`physics.md`, *The walk*). `laurus-navigation` holds the mesh, the ways and the crowd and reaches no workspace crate:
 it is handed triangles and gives back points and velocities. `laurus-runtime` feeds it from the physics and drives
 the walkers (`navigation/` beside `game.rs`).
@@ -19,7 +20,7 @@ the walkers (`navigation/` beside `game.rs`).
 
 - **The tiles are laid by `rerecast`**, a pure-Rust port of Recast: heightfield, filters, compact field, erosion by the
   radius, watershed regions, contours and polygons. It is what Recast has been proved by for years, and none of it is
-  worth writing again. Recast's C++ was not taken.
+  worth writing again. Recast's C++ was not taken, nor its off-mesh links: they are laid into a tile and cannot cross one.
 - **Everything after the polygons is ours**, in doubles: the joins between tiles, the search, the funnel and the
   crowd. landmass was passed over: it keeps its world in single floats, and a world here is far from its origin and
   played back from a tape to the bit. oxidized-navigation lives in Bevy's app and schedule, which this world has not.
@@ -29,7 +30,9 @@ the walkers (`navigation/` beside `game.rs`).
 - **A tile is `METRES_OF_A_TILE` across, named by `TileAt`**, whatever the walker; the cells inside it are about half
   its radius, so a tile is `Stride::cells` of a whole number of them. What a walker is (`Stride`: radius,
   height, step, slope) is a walker's own fields, so walkers of one size and `passes` share a mesh, and another size
-  has one of its own.
+  has one of its own. One who may leave the ground (`Able::leaves_the_ground`: it drops, leaps or vaults) shares with
+  others who may, since its tiles read `LEAPT_ACROSS_AT_MOST` further and look for ledges; who walks and climbs alone pays
+  for none of it.
 - **A tile is laid in its own frame**, its corner and lowest point taken away in doubles before anything is single, so
   one far from the origin is laid as well as one beside it (`a_tile_far_from_the_origin_is_laid_where_its_floor_is`).
 - **What fills is sliced**: Recast sees surfaces, so a box would be a room with a floor inside it. A shape that is
@@ -45,11 +48,41 @@ the walkers (`navigation/` beside `game.rs`).
 - **`Mesh::lay` and `Mesh::lift` add and take away one tile** and its joins, and `Mesh::laid_as` counts how often a
   place was laid, so a way knows when what it went over changed.
 
+## Links
+
+- **A link leads from one place of the mesh to another over what the mesh does not lay** (`Link`: two ends, `By` what one gets
+  over it, how high it goes `over`, what it `costs` in metres). It leads one way; one that `goes_back` is two. What is looked for
+  is a `Sought`, two `End`s with how far around each ground is taken, kept beside the tiles and tied again to the polygons
+  nearest whenever a tile under an end is laid or lifted, so a link may cross from one tile to another
+  (`a_gap_on_the_edge_between_two_tiles_is_leapt_as_any_other`).
+- **A ladder is found in the world**: a shape with `Shape::is_climbed` gives a link at each of its wide upright faces, from its foot to the
+  ground past its top (`ladder_of`), both ways. One that stands out above its top by more than a step leads up alone, since the walk
+  takes hold of a ladder from above only where it hangs under an edge
+  (`a_ladder_that_stands_out_above_its_top_leads_up_alone`).
+- **Ledges are found with the tile** (`past_the_ledges_of`): each metre along every side of a polygon that is a wall, the heightfield's own columns are
+  walked outward as wide as the walker is, up to `LEAPT_ACROSS_AT_MOST` metres. Ground lower and right past the edge is a drop,
+  ground past a gap a leap, ground past something low and thin a vault; a rail, a wall or a roof too low stops it, and
+  a whole foot must stand where it lands
+  (`nobody_is_led_off_an_edge_through_a_rail_or_onto_what_is_too_low_to_stand_under`). A tile keeps `MOST_IN_A_TILE` at the most.
+- **What one can do is asked by the search and never of the mesh** (`Able`): whether it climbs, how far it drops, how fast it leaps up, runs and falls, how high it
+  vaults, and links kept from it. So those who can do more and less share tiles
+  (`one_who_cannot_climb_goes_round_by_the_stair_and_one_who_can_takes_what_is_shorter`), and a leap is
+  taken only if the arc carries over it (`Able::pace_of_a_leap`).
+- **What the world does not say is authored**: `crossing` leads from its place `to` another, `by` walk, door, climb, drop, leap or vault,
+  back too where it `goes_back`, not while it is `shut`, only for walkers of the layers it `serves`, and costing more by `costs`
+  (`a_crossing_leads_who_it_serves_while_it_is_not_shut`). An end with no ground `within` it leads nowhere until there is some.
+- **A door stands in the mesh**, a wall across the middle of its crossing as wide as its `within` either side, whatever its leaf is made of: a
+  leaf that swings is a body and no part of what stands still, and the mesh would run through it.
+
 ## Ways
 
 - **`Mesh::way` is a search over polygons and a funnel through their sides**: each polygon is entered where its side
   is nearest the line toward the goal, so the search's lengths are those of the way and not of polygons' middles
-  (`a_way_goes_around_a_wall_as_short_as_it_can`), and the funnel pulls the corners taut.
+  (`a_way_goes_around_a_wall_as_short_as_it_can`), and the funnel pulls the corners taut. A polygon come to twice keeps
+  the way whose length and what is left together are less, not the one gone least: links come in at places far apart
+  (`a_wall_is_vaulted_near_the_straight_way_and_not_far_aside`).
+- **`Mesh::way_of` and `Mesh::way_toward` are asked what one is `Able` to do** and go over links as over sides; `Mesh::way` is for who only walks. The
+  funnel is pulled taut between links, and `Way::crossed` says at which point each begins, so the point after it is its far end.
 - **A start or a goal is the nearest place on the mesh** within two metres across and a walker's height up or down,
   heights counting double. A start off the mesh is refused (`a_way_from_the_air_is_refused`), as a goal is by
   `Mesh::way`.
@@ -81,18 +114,37 @@ the walkers (`navigation/` beside `game.rs`).
   has, the step waits for it. So the mesh is the same on every machine and at any rate of frames
   (`the_same_tape_plays_the_same_way_at_any_rate_of_frames`).
 - **What a tile is made of is what stands still**: `Physics::still_felt` gives the triangles of every solid with no
-  body or a fixed one, that is no sensor, that the walker's layers meet, and that is not strewn, each marked filled
-  or not. `Physics::still_as_it_was` signs the same set, and a few tiles a step are signed again; one whose signature
+  body or a fixed one, that is no sensor and that the walker's layers meet, each marked filled or not, and
+  `Physics::groves_between` what is strewn there, whose trunks are worked out on the tile's thread by `Grove::felt` whether anyone is near them or not
+  (`trunks_that_are_strewn_are_walked_round`). `Physics::still_as_it_was` signs the same set, a grove by a number it is given each time it changes, and a few tiles a step are signed again; one whose signature
   changed is built again. That is how a region that comes or goes changes the mesh, as anything placed or removed
   does (`tiles_come_with_what_is_solid_and_go_with_it_and_a_way_over_them_goes_too`).
 - **Built when it is needed, never cooked**: a tile of sixteen metres with forty boxes takes 5 ms in release and one
   over a mesh of twenty thousand triangles 8 ms, on a thread and three steps ahead of being needed. So there is no
   stored form of a tile and nothing to migrate.
+- **What one may do is on the `navigates` it has**: `climbs` ladders unless told not to, `drops` so many metres, `leaps` up so fast and `runs` so fast for it, all of them
+  none unless said, so a scene that says nothing walks as before; what it `vaults` is the walker's own.
 - **`agents_go` drives them in `Fixed::Decide`**, before the walk: who needs a way is given one off the step's thread,
   sixteen a step, when it was sent, when a tile it goes over was laid again, when its way fell short and a second has
   passed, or when it has gone nowhere for half a second while meaning to. It then follows the corners of its way, the
   crowd steers everyone together, and the velocity is its `Walking::wanted`, turned toward at a turn a second.
   Walkers that do not navigate are in the crowd as ones who do not give way.
+- **One on a link is led by its wish alone** (`Led`, `leading.rs`): the wish into a ladder climbs it and the wish away comes down, a leap is
+  the walk's own leap with the pace that lands it, taken with a run up where there is ground for one, a vault is a wall run at. So collisions, saves, tapes and the network hold
+  as they do for a person, and it ends the same at 30, 60 and 144 frames a second (`a_climb_ends_alike_at_every_rate_of_frames`, and so for a drop, a leap and
+  a vault). It is in the crowd as one who does not give way.
+- **One that does not get over in time, or lands beside it, keeps from that link for twenty seconds** and looks for another way; on a ladder it first
+  comes back down.
+- **Nothing of a link is kept in a save**: one who hangs on a ladder with somewhere to go and no link takes up the one it is on, toward whichever end is
+  the shorter way (`off_a_ladder`, `a_save_made_halfway_up_a_ladder_goes_on_up_once_loaded`).
+- **A link is waited for in turn** (`Queues`): who comes within four metres takes a place, the first goes to its foot, the rest stand off, further the later they came, clear of whoever comes off.
+  On a ladder one follows another up a height and a third apart; nobody sets out against someone coming, so a crowd going both ways shares one
+  (`a_crowd_going_up_and_down_one_ladder_shares_it_and_all_arrive`). A first that does not come in six seconds goes to the back, so one hemmed in locks nobody out
+  (`the_first_of_a_queue_that_never_comes_lets_the_next_go_before_it`).
+- **A door is asked**: its crossing is told `asks_to_pass` with who asks, once a second, and the walker goes through once nothing stands between the ends
+  (`Physics::room_past`), or gives it up after ten seconds (`a_door_is_asked_to_open_and_waited_for_and_gone_through`).
+- **One that has gone as far as it can says so**: `falls_short` is set and told once the goal's tile is laid and no way reaches it, or it has stood short for three seconds; it looks again
+  every second and goes on if a way comes (`one_who_does_not_climb_goes_round_by_the_ramp_or_says_it_cannot_get_there`).
 - **A mind sends its walker through `navigates`** (`minds.md`): it gives one that has none `navigates`, sets its
   `speed` and `within`, and sends it again as what it goes to moves.
 - **Arriving stops it** and tells it and all above it `arrived` (`an_agent_walks_round_the_wall_and_up_the_stair_to_where_it_was_sent`).
@@ -101,8 +153,9 @@ the walkers (`navigation/` beside `game.rs`).
 
 `VERBS` of `navigation/verbs.rs`: `go_to` sends a walker (and gives it `navigates` if it had none), `stop` sends it
 nowhere, `arrived` says whether it is there, and `path` gives the points of a way from a walker or a place to a
-place, or nothing where there is none
-(`a_script_sends_a_walker_along_the_path_it_asked_for_and_hears_it_arrive`).
+place, or nothing where there is none; `can_reach` says whether a walker finds a way to a place by all it can do, and `crosses_by` by what it leaves the ground now
+(`a_script_hears_that_its_walker_falls_short_and_asks_what_it_crosses_by`,
+`a_script_sends_a_walker_along_the_path_it_asked_for_and_hears_it_arrive`).
 
 `scenes/crowd.toml` is the sample: two crowds crossing through the gaps of a wall, and one who goes down a stair and
 over and back up again, each sent back where it came from as it arrives

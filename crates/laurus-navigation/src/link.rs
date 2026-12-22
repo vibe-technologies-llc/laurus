@@ -1,0 +1,252 @@
+use glam::{DVec2, DVec3};
+
+use crate::tile::TileAt;
+
+const FALLS_AS_ON_EARTH: f64 = 9.81;
+const METRES_A_CLIMB_COSTS_FOR_EACH: f64 = 2.0;
+const METRES_MORE_FOR_LEAVING_THE_GROUND: f64 = 1.0;
+const METRES_MORE_FOR_A_LEAP: f64 = 2.0;
+const ANYONE_WHO_LEAPS_FALLS: f64 = 0.6;
+const CLEARED_BY: f64 = 0.08;
+const PACE_KEPT_FOR_A_LEAP: f64 = 1.1;
+const FORGIVEN_OF_A_HEIGHT: f64 = 0.05;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum By {
+    Walk,
+    Door,
+    Climb,
+    Drop,
+    Leap,
+    Vault,
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LinkId {
+    Laid { tile: TileAt, number: u32 },
+    Placed(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct End {
+    pub at: DVec3,
+    pub across: f64,
+    pub below: f64,
+    pub above: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sought {
+    pub from: End,
+    pub to: End,
+    pub by: By,
+    pub over: f64,
+    pub costs: f64,
+    pub goes_back: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Link {
+    pub id: LinkId,
+    pub from: DVec3,
+    pub to: DVec3,
+    pub by: By,
+    pub over: f64,
+    pub costs: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Able {
+    pub climbs: bool,
+    pub drops: f64,
+    pub leaps: f64,
+    pub falls: f64,
+    pub runs: f64,
+    pub vaults: f64,
+    pub keeps_from: Vec<LinkId>,
+}
+
+impl Default for Able {
+    fn default() -> Self {
+        Self {
+            climbs: false,
+            drops: 0.0,
+            leaps: 0.0,
+            falls: FALLS_AS_ON_EARTH,
+            runs: 0.0,
+            vaults: 0.0,
+            keeps_from: Vec::new(),
+        }
+    }
+}
+
+impl Link {
+    pub fn along(&self) -> DVec2 {
+        DVec2::new(self.to.x - self.from.x, self.to.z - self.from.z)
+    }
+
+    pub fn rises(&self) -> f64 {
+        self.to.y - self.from.y
+    }
+
+    pub(crate) fn costing(self, more: f64) -> Self {
+        let far = self.from.distance(self.to);
+
+        let costs = match self.by {
+            By::Walk => far,
+
+            By::Climb => {
+                self.along().length()
+                    + self.rises().abs() * METRES_A_CLIMB_COSTS_FOR_EACH
+                    + METRES_MORE_FOR_LEAVING_THE_GROUND
+            }
+
+            By::Door | By::Drop | By::Vault => far + METRES_MORE_FOR_LEAVING_THE_GROUND,
+            By::Leap => far + METRES_MORE_FOR_A_LEAP,
+        };
+
+        Self {
+            costs: costs + more.max(0.0),
+            ..self
+        }
+    }
+
+    pub(crate) fn turned_back(self) -> Self {
+        Self {
+            from: self.to,
+            to: self.from,
+            ..self
+        }
+    }
+}
+
+impl Able {
+    pub fn leaves_the_ground(&self) -> bool {
+        self.drops > 0.0 || self.leaps > 0.0 || self.vaults > 0.0
+    }
+
+    pub fn seconds_in_the_air(&self, up: f64, rises: f64) -> Option<f64> {
+        let left = up * up - 2.0 * self.falls * rises;
+
+        (up > 0.0 && self.falls > 0.0 && left >= 0.0).then(|| (up + left.sqrt()) / self.falls)
+    }
+
+    pub fn pace_of_a_leap(&self, link: &Link) -> Option<f64> {
+        let rises = link.rises();
+        let in_the_air = self.seconds_in_the_air(self.leaps, rises + CLEARED_BY)?;
+
+        let pace = link.along().length() / in_the_air * PACE_KEPT_FOR_A_LEAP;
+        let falls_no_further = -rises <= self.drops.max(ANYONE_WHO_LEAPS_FALLS);
+
+        (falls_no_further && pace <= self.runs).then_some(pace)
+    }
+
+    pub fn crosses(&self, link: &Link) -> bool {
+        let can = match link.by {
+            By::Walk | By::Door => true,
+            By::Climb => self.climbs,
+            By::Drop => self.drops > 0.0 && -link.rises() <= self.drops + FORGIVEN_OF_A_HEIGHT,
+            By::Leap => self.pace_of_a_leap(link).is_some(),
+            By::Vault => self.vaults > 0.0 && link.over <= self.vaults,
+        };
+
+        can && !self.keeps_from.contains(&link.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::DVec3;
+
+    use super::{Able, By, Link, LinkId};
+
+    fn link(by: By, to: [f64; 3]) -> Link {
+        Link {
+            id: LinkId::Placed(1),
+            from: DVec3::ZERO,
+            to: DVec3::from(to),
+            by,
+            over: 0.8,
+            costs: 0.0,
+        }
+    }
+
+    #[test]
+    fn no_link_costs_less_than_the_way_through_the_air() {
+        for by in [By::Walk, By::Door, By::Climb, By::Drop, By::Leap, By::Vault] {
+            for to in [[1.0, 0.0, 0.0], [0.1, 3.0, 0.0], [2.0, -4.0, 1.0]] {
+                let link = link(by, to).costing(-3.0);
+
+                assert!(link.costs >= link.from.distance(link.to), "{link:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_kind_of_link_is_for_who_can_and_none_for_who_only_walks() {
+        let walks = Able::default();
+        let climbs = Able {
+            climbs: true,
+            ..Able::default()
+        };
+        let drops = Able {
+            drops: 2.0,
+            ..Able::default()
+        };
+        let vaults = Able {
+            vaults: 0.9,
+            ..Able::default()
+        };
+
+        let up = link(By::Climb, [0.8, 3.0, 0.0]);
+        let down = link(By::Drop, [0.8, -1.9, 0.0]);
+        let far_down = link(By::Drop, [0.8, -2.5, 0.0]);
+        let over = link(By::Vault, [1.2, 0.0, 0.0]);
+
+        assert!(walks.crosses(&link(By::Door, [1.0, 0.0, 0.0])));
+        assert!([&up, &down, &over].iter().all(|link| !walks.crosses(link)));
+        assert!(climbs.crosses(&up) && !climbs.crosses(&down));
+        assert!(drops.crosses(&down) && !drops.crosses(&far_down));
+        assert!(vaults.crosses(&over));
+        assert!(
+            !Able {
+                vaults: 0.7,
+                ..vaults
+            }
+            .crosses(&over)
+        );
+        assert!(
+            !Able {
+                keeps_from: vec![LinkId::Placed(1)],
+                ..climbs
+            }
+            .crosses(&up)
+        );
+    }
+
+    #[test]
+    fn a_leap_is_as_wide_as_one_runs_and_as_high_as_one_leaps() {
+        let leaps = Able {
+            leaps: 4.0,
+            runs: 4.0,
+            ..Able::default()
+        };
+
+        let pace = leaps
+            .pace_of_a_leap(&link(By::Leap, [2.0, 0.0, 0.0]))
+            .expect("two metres are leapt");
+
+        assert!((2.4..3.2).contains(&pace), "{pace}");
+        assert!(!leaps.crosses(&link(By::Leap, [4.0, 0.0, 0.0])));
+        assert!(leaps.crosses(&link(By::Leap, [1.5, 0.6, 0.0])));
+        assert!(!leaps.crosses(&link(By::Leap, [1.5, 0.9, 0.0])));
+        assert!(!leaps.crosses(&link(By::Leap, [1.5, -2.0, 0.0])));
+        assert!(
+            Able {
+                drops: 2.0,
+                ..leaps
+            }
+            .crosses(&link(By::Leap, [1.5, -2.0, 0.0]))
+        );
+    }
+}

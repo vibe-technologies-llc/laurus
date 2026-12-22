@@ -68,7 +68,7 @@ fn each_frame(seconds) {
   `motion.rs`, with `value`, `set_value` and `trigger` for a graph's values and `play_over`, which makes a child that
   plays a clip over a model and leaves once it ends, so it counts as one made, `morphs`, `morph` and `set_morph` of
   `shaped.rs` for the shapes of a model, `motion.md`, `play_frames` and `frame_of` in
-  `flipbooks.rs` for a sprite's sheet and `paint_tiles`, `tile_at` and `cell_at` in `painting.rs` for a tilemap, `2d.md`, and `go_to`, `stop`, `arrived` and `path` of `navigation.md`, and `mind_state`, `set_mind_state` and `signal` of
+  `flipbooks.rs` for a sprite's sheet and `paint_tiles`, `tile_at` and `cell_at` in `painting.rs` for a tilemap, `2d.md`, and `go_to`, `stop`, `arrived`, `path`, `can_reach` and `crosses_by` of `navigation.md`, and `mind_state`, `set_mind_state` and `signal` of
   `minds.md`); a plugin
   adds its own through `Game::verbs`.
   What is given is checked against `Takes` before the function sees it, what it gives against `Gives` after

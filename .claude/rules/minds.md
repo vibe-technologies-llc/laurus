@@ -97,7 +97,7 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
   (`a_mind_hears_neither_itself_nor_music_nor_what_is_everywhere`). Volumes a person sets change nothing of it.
 - **At most one turn a step**: the turns from the state, then from any, by `rank`, the first whose condition holds;
   else `then`, once the intent is done. A turn or a `then` to the state it is in, or to one no intent names, is never taken.
-- **A condition reads the mind's own names first**: `seconds`, `done`, `arrived`, `sees`, `unseen` (never seen is
+- **A condition reads the mind's own names first**: `seconds`, `done`, `arrived`, `falls_short` (no way leads on to where it was sent), `sees`, `unseen` (never seen is
   as long as can be), `distance` to the watched one, `hears`, `unheard` (as `unseen`) and the word `heard`; then a `value` below the entity, then a
   variable its script keeps. A word heard is heeded at the next step and forgotten after it, whether a turn took it
   or not; the last one told in a step is the one heard

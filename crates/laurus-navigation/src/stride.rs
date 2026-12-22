@@ -1,5 +1,7 @@
 use glam::DVec3;
 
+use crate::ledges::LEAPT_ACROSS_AT_MOST;
+
 pub const METRES_OF_A_TILE: f64 = 16.0;
 
 const CELLS_ACROSS_A_RADIUS: f64 = 2.0;
@@ -22,6 +24,7 @@ pub struct Stride {
     pub height: f64,
     pub step: f64,
     pub slope: f64,
+    pub leaves_the_ground: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +50,7 @@ impl Default for Stride {
             height: 1.8,
             step: 0.35,
             slope: 50.0,
+            leaves_the_ground: false,
         }
     }
 }
@@ -60,13 +64,18 @@ impl Stride {
         let across = METRES_OF_A_TILE / in_a_tile;
         let rise = (self.step / RISES_IN_A_STEP).clamp(LEAST_RISE, MOST_RISE);
         let radius = (self.radius / across).ceil() as u16;
+        let felt_past_a_ledge = if self.leaves_the_ground {
+            (LEAPT_ACROSS_AT_MOST / across).ceil() as u16
+        } else {
+            0
+        };
         let in_cells = |metres: f64| (metres / across).round().max(1.0) as u16;
 
         Cells {
             across,
             rise,
             in_a_tile: in_a_tile as u16,
-            border: radius + CELLS_OF_THE_BORDER_PAST_THE_RADIUS,
+            border: radius + CELLS_OF_THE_BORDER_PAST_THE_RADIUS + felt_past_a_ledge,
             radius,
             height: (self.height / rise).ceil() as u16,
             climb: ((self.step / rise).floor() as u16).saturating_sub(RISES_LOST_TO_ROUNDING),

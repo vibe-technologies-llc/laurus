@@ -1,5 +1,5 @@
 use glam::{DVec2, DVec3};
-use laurus_navigation::{Error, Mesh, Stride, TileAt};
+use laurus_navigation::{Able, Error, Mesh, Stride, TileAt};
 
 use crate::shapes::{boxed, floor, laid, stair, tiles};
 
@@ -116,7 +116,9 @@ fn a_way_over_a_tile_lifted_away_is_refused_and_one_short_of_it_says_so() {
 
     mesh.lift(row[1]);
 
-    let toward = mesh.way_toward(from, to, 4096).expect("part of a way");
+    let toward = mesh
+        .way_toward(&Able::default(), from, to, 4096)
+        .expect("part of a way");
 
     assert!(matches!(
         mesh.way(from, to),

@@ -4,6 +4,7 @@ use glam::{DVec2, DVec3};
 pub struct Shape {
     pub triangles: Vec<[DVec3; 3]>,
     pub is_filled: bool,
+    pub is_climbed: bool,
 }
 
 fn crossed_at(triangles: &[[DVec3; 3]], x: f64) -> Vec<DVec2> {

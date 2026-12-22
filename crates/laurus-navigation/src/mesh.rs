@@ -1,8 +1,12 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use glam::{DVec2, DVec3};
 
 use crate::{
+    link::{By, End, Link, LinkId, Sought},
     stride::Stride,
     tile::{Edge, Side, Tile, TileAt},
 };
@@ -10,6 +14,7 @@ use crate::{
 const LEAST_OVERLAP_OF_A_JOIN: f64 = 0.05;
 const SOUGHT_ACROSS: f64 = 2.0;
 const HEIGHT_COUNTS_TIMES: f64 = 2.0;
+const FARTHEST_ASIDE_OF_A_LINK: f64 = 0.3;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Spot {
@@ -36,6 +41,83 @@ pub struct Mesh {
     stride: Stride,
     tiles: BTreeMap<TileAt, Laid>,
     lays: u64,
+    links: Links,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Leads {
+    pub to: Spot,
+    pub link: Link,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Links {
+    sought: BTreeMap<LinkId, Sought>,
+    beside: BTreeMap<TileAt, BTreeSet<LinkId>>,
+    held: BTreeMap<LinkId, [Spot; 2]>,
+    from: BTreeMap<Spot, Vec<Leads>>,
+}
+
+impl Links {
+    fn lets_go(&mut self, id: LinkId) {
+        for spot in self.held.remove(&id).into_iter().flatten() {
+            if let Some(leads) = self.from.get_mut(&spot) {
+                leads.retain(|leads| leads.link.id != id);
+
+                if leads.is_empty() {
+                    self.from.remove(&spot);
+                }
+            }
+        }
+    }
+
+    fn holds(&mut self, id: LinkId, [one, other]: [Spot; 2], link: Link, goes_back: bool) {
+        self.held.insert(id, [one, other]);
+        self.from
+            .entry(one)
+            .or_default()
+            .push(Leads { to: other, link });
+
+        if goes_back {
+            self.from.entry(other).or_default().push(Leads {
+                to: one,
+                link: link.turned_back(),
+            });
+        }
+    }
+
+    fn seeks(&mut self, id: LinkId, sought: Sought) {
+        for tile in tiles_beside(&sought) {
+            self.beside.entry(tile).or_default().insert(id);
+        }
+
+        self.sought.insert(id, sought);
+    }
+
+    fn forgets(&mut self, id: LinkId) -> Option<Sought> {
+        self.lets_go(id);
+
+        let sought = self.sought.remove(&id)?;
+
+        for tile in tiles_beside(&sought) {
+            if let Some(ids) = self.beside.get_mut(&tile) {
+                ids.remove(&id);
+
+                if ids.is_empty() {
+                    self.beside.remove(&tile);
+                }
+            }
+        }
+
+        Some(sought)
+    }
+}
+
+fn tiles_beside(sought: &Sought) -> BTreeSet<TileAt> {
+    [sought.from, sought.to]
+        .into_iter()
+        .flat_map(|end| TileAt::within(end.at, end.across))
+        .collect()
 }
 
 fn along(edge: Edge, point: DVec3) -> f64 {
@@ -120,6 +202,7 @@ impl Mesh {
             stride,
             tiles: BTreeMap::new(),
             lays: 0,
+            links: Links::default(),
         }
     }
 
@@ -149,7 +232,15 @@ impl Mesh {
 
         self.lift(at);
 
+        for (number, sought) in tile.links.iter().enumerate() {
+            let number = number as u32;
+
+            self.links.seeks(LinkId::Laid { tile: at, number }, *sought);
+        }
+
         if tile.is_empty() {
+            self.links_anew(at);
+
             return;
         }
 
@@ -179,10 +270,144 @@ impl Mesh {
                 joins,
             },
         );
+        self.links_anew(at);
+    }
+
+    fn links_anew(&mut self, at: TileAt) {
+        let ids = self.links.beside.get(&at).cloned().unwrap_or_default();
+
+        for id in ids {
+            self.is_linked(id);
+        }
+    }
+
+    fn is_linked(&mut self, id: LinkId) {
+        self.links.lets_go(id);
+
+        let Some(sought) = self.links.sought.get(&id).copied() else {
+            return;
+        };
+        let (Some((one, from)), Some((other, to))) =
+            (self.found_at(&sought.from), self.found_at(&sought.to))
+        else {
+            return;
+        };
+
+        let aside = |end: DVec3, meant: DVec3| {
+            let along = sought.to.at - sought.from.at;
+            let along = DVec2::new(along.x, along.z).normalize_or_zero();
+
+            DVec2::new(end.x - meant.x, end.z - meant.z)
+                .perp_dot(along)
+                .abs()
+        };
+        let is_askew = matches!(id, LinkId::Laid { .. })
+            && aside(from, sought.from.at).max(aside(to, sought.to.at)) > FARTHEST_ASIDE_OF_A_LINK;
+
+        if one == other || is_askew {
+            return;
+        }
+
+        let stands_out = sought.by == By::Climb && sought.to.at.y - to.y > self.stride.step;
+        let link = Link {
+            id,
+            from,
+            to,
+            by: sought.by,
+            over: sought.over,
+            costs: 0.0,
+        }
+        .costing(sought.costs);
+
+        self.links
+            .holds(id, [one, other], link, sought.goes_back && !stands_out);
+    }
+
+    pub fn places(&mut self, by: u64, sought: Sought) {
+        let id = LinkId::Placed(by);
+
+        self.links.forgets(id);
+        self.links.seeks(id, sought);
+        self.is_linked(id);
+    }
+
+    pub fn takes_away(&mut self, by: u64) {
+        self.links.forgets(LinkId::Placed(by));
+    }
+
+    pub fn links(&self) -> impl Iterator<Item = &Link> {
+        self.links.from.values().flatten().map(|leads| &leads.link)
+    }
+
+    pub fn has_the_link(&self, link: &Link) -> bool {
+        self.links.held.get(&link.id).is_some_and(|ends| {
+            ends.iter()
+                .flat_map(|spot| self.led_from(*spot))
+                .any(|leads| leads.link == *link)
+        })
+    }
+
+    pub(crate) fn led_from(&self, spot: Spot) -> &[Leads] {
+        self.links.from.get(&spot).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn climb_beside(&self, feet: DVec3, within: f64) -> Option<Link> {
+        TileAt::within(feet, SOUGHT_ACROSS)
+            .into_iter()
+            .filter_map(|tile| self.links.beside.get(&tile))
+            .flatten()
+            .filter_map(|id| {
+                let [one, _] = self.links.held.get(id)?;
+
+                self.led_from(*one)
+                    .iter()
+                    .map(|leads| leads.link)
+                    .find(|link| link.id == *id && link.by == By::Climb)
+            })
+            .filter(|link| {
+                let (low, high) = (link.from.y.min(link.to.y), link.from.y.max(link.to.y));
+
+                feet.y > low + self.stride.step && feet.y < high
+            })
+            .map(|link| {
+                let from = DVec2::new(link.from.x, link.from.z);
+                let share = (DVec2::new(feet.x, feet.z) - from).dot(link.along())
+                    / link.along().length_squared().max(f64::EPSILON);
+
+                let beside = from + link.along() * share.clamp(0.0, 1.0);
+
+                (beside.distance(DVec2::new(feet.x, feet.z)), link)
+            })
+            .filter(|(apart, _)| *apart <= within)
+            .min_by(|one, other| one.0.total_cmp(&other.0))
+            .map(|(_, link)| link)
     }
 
     pub fn lift(&mut self, at: TileAt) -> Option<Arc<Tile>> {
-        let lifted = self.tiles.remove(&at)?;
+        let of_it: Vec<LinkId> = self
+            .links
+            .sought
+            .range(
+                LinkId::Laid {
+                    tile: at,
+                    number: 0,
+                }..=LinkId::Laid {
+                    tile: at,
+                    number: u32::MAX,
+                },
+            )
+            .map(|(id, _)| *id)
+            .collect();
+
+        for id in of_it {
+            self.links.forgets(id);
+        }
+
+        let lifted = self.tiles.remove(&at);
+
+        self.links_anew(at);
+
+        let lifted = lifted?;
 
         for edge in Edge::ALL {
             if let Some(beyond) = self.tiles.get_mut(&at.beyond(edge)) {
@@ -244,18 +469,40 @@ impl Mesh {
     }
 
     pub fn nearest(&self, at: DVec3) -> Option<(Spot, DVec3)> {
-        let reach = DVec3::new(SOUGHT_ACROSS, self.stride.height, SOUGHT_ACROSS);
+        let end = End {
+            at,
+            across: SOUGHT_ACROSS,
+            below: self.stride.height,
+            above: self.stride.height,
+        };
+
+        self.nearest_among(&end, HEIGHT_COUNTS_TIMES)
+    }
+
+    fn found_at(&self, end: &End) -> Option<(Spot, DVec3)> {
+        self.nearest_among(end, 0.0)
+    }
+
+    fn nearest_among(&self, end: &End, height_counts: f64) -> Option<(Spot, DVec3)> {
+        let End {
+            at,
+            across,
+            below,
+            above,
+        } = *end;
+
+        let [lower, upper] = [below, above].map(|height| DVec3::new(across, height, across));
         let flat = DVec2::new(at.x, at.z);
         let mut best: Option<(f64, Spot, DVec3)> = None;
 
-        for tile in TileAt::within(at, SOUGHT_ACROSS) {
+        for tile in TileAt::within(at, across) {
             let Some(laid) = self.tile(tile) else {
                 continue;
             };
 
             for (index, polygon) in laid.polygons.iter().enumerate() {
-                let is_near = (polygon.least - reach).cmple(at).all()
-                    && (polygon.most + reach).cmpge(at).all();
+                let is_near = (polygon.least - upper).cmple(at).all()
+                    && (polygon.most + lower).cmpge(at).all();
 
                 if !is_near {
                     continue;
@@ -263,22 +510,20 @@ impl Mesh {
 
                 let index = index as u32;
                 let on = laid.nearest_within(index, flat);
-                let rises = (on.y - at.y).abs();
+                let rises = on.y - at.y;
 
-                if rises > self.stride.height {
+                if rises > above || -rises > below {
                     continue;
                 }
 
-                let apart = DVec2::new(on.x, on.z).distance_squared(flat)
-                    + (rises * HEIGHT_COUNTS_TIMES).powi(2);
+                let apart =
+                    DVec2::new(on.x, on.z).distance_squared(flat) + (rises * height_counts).powi(2);
                 let spot = Spot {
                     tile,
                     polygon: index,
                 };
 
-                if apart <= SOUGHT_ACROSS * SOUGHT_ACROSS
-                    && best.is_none_or(|(nearest, ..)| apart < nearest)
-                {
+                if apart <= across * across && best.is_none_or(|(nearest, ..)| apart < nearest) {
                     best = Some((apart, spot, on));
                 }
             }

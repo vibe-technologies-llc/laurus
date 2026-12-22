@@ -8,6 +8,9 @@ use rerecast::{
 use crate::{
     error::{Error, Result},
     filling::{Shape, slices},
+    ladders::ladder_of,
+    ledges::{Columns, past_the_ledges_of},
+    link::Sought,
     stride::{Cells, METRES_OF_A_TILE, Stride},
 };
 
@@ -49,6 +52,7 @@ pub struct Tile {
     pub(crate) at: TileAt,
     pub(crate) corners: Vec<DVec3>,
     pub(crate) polygons: Vec<Polygon>,
+    pub(crate) links: Vec<Sought>,
 }
 
 impl fmt::Display for TileAt {
@@ -156,6 +160,7 @@ fn laid_out(stride: &Stride, origin: DVec3, shapes: &[Shape], frame: [f64; 2]) -
                 .map(|corners| corners.map(|corner| corner - origin))
                 .collect(),
             is_filled: shape.is_filled,
+            is_climbed: shape.is_climbed,
         };
 
         triangles.extend(
@@ -241,11 +246,31 @@ impl Tile {
         };
         let mesh = laid_out(stride, origin, shapes, [-border, across + border]);
 
-        let Some(polygons) = polygons_of(at, &cells, framed, &mesh)? else {
-            return Ok(empty);
+        let climbed = shapes
+            .iter()
+            .flat_map(|shape| ladder_of(shape, at, stride))
+            .collect();
+
+        let laid = polygons_of(at, &cells, framed, &mesh, stride.leaves_the_ground)?;
+        let Some((polygons, columns)) = laid else {
+            return Ok(Self {
+                links: climbed,
+                ..empty
+            });
         };
 
-        Ok(Self::from_polygons(at, &cells, origin, &polygons))
+        let mut tile = Self {
+            links: climbed,
+            ..Self::from_polygons(at, &cells, origin, &polygons)
+        };
+
+        if let Some(columns) = columns {
+            let ledges = past_the_ledges_of(&tile, &columns, &cells, origin);
+
+            tile.links.extend(ledges);
+        }
+
+        Ok(tile)
     }
 
     fn from_polygons(at: TileAt, cells: &Cells, origin: DVec3, built: &PolygonNavmesh) -> Self {
@@ -296,6 +321,7 @@ impl Tile {
             at,
             corners,
             polygons,
+            links: Vec::new(),
         }
     }
 
@@ -400,7 +426,8 @@ fn polygons_of(
     cells: &Cells,
     framed: Aabb3d,
     mesh: &TriMesh,
-) -> Result<Option<PolygonNavmesh>> {
+    leaves_the_ground: bool,
+) -> Result<Option<(PolygonNavmesh, Option<Columns>)>> {
     let mut heights = HeightfieldBuilder {
         aabb: framed,
         cell_size: cells.across as f32,
@@ -417,6 +444,9 @@ fn polygons_of(
             Error::LaidInCells { at }
         })?;
     heights.filter_low_hanging_walkable_obstacles(cells.climb);
+
+    let columns = leaves_the_ground.then(|| Columns::of(&heights));
+
     heights.filter_ledge_spans(cells.height, cells.climb);
     heights.filter_walkable_low_height_spans(cells.height);
 
@@ -450,6 +480,6 @@ fn polygons_of(
 
     contours
         .into_polygon_mesh(cells.corners)
-        .map(Some)
+        .map(|polygons| Some((polygons, columns)))
         .map_err(|source| Error::Polygons { at, source })
 }

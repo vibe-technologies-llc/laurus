@@ -69,7 +69,7 @@ use crate::{
         Motion, Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
         motions_hold_still, strides_are_taken,
     },
-    navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
+    navigation::{self, Crossing, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
     net::{
         self, Shared,
         leading::{
@@ -289,6 +289,7 @@ impl Default for Game {
                 .with::<Body>()
                 .with::<Walker>()
                 .with::<Navigates>()
+                .with::<Crossing>()
                 .with::<Mind>()
                 .with::<Intent>()
                 .with::<Turn>()

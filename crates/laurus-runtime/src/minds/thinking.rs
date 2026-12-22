@@ -32,6 +32,7 @@ const NEVER: f32 = f32::MAX;
 const SECONDS: &str = "seconds";
 const DONE: &str = "done";
 const ARRIVED: &str = "arrived";
+const FALLS_SHORT: &str = "falls_short";
 const SEES: &str = "sees";
 const UNSEEN: &str = "unseen";
 const DISTANCE: &str = "distance";
@@ -126,6 +127,12 @@ impl Sensed<'_> {
                 self.world
                     .get::<Navigates>(self.entity)
                     .is_some_and(|navigates| navigates.arrived),
+            ),
+
+            FALLS_SHORT => as_a_number(
+                self.world
+                    .get::<Navigates>(self.entity)
+                    .is_some_and(|navigates| navigates.falls_short),
             ),
 
             SEES => as_a_number(self.sight.sees),
@@ -370,6 +377,7 @@ fn sends(world: &mut World, entity: Entity, to: Option<DVec3>, intent: &Intent, 
         None if wanted.to.is_some() => {
             wanted.to = None;
             wanted.arrived = false;
+            wanted.falls_short = false;
         }
 
         None => {}
@@ -381,6 +389,7 @@ fn sends(world: &mut World, entity: Entity, to: Option<DVec3>, intent: &Intent, 
             {
                 wanted.to = Some(to.to_array());
                 wanted.arrived = false;
+                wanted.falls_short = false;
             }
 
             wanted.speed = intent.speed;

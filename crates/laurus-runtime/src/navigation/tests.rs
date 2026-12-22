@@ -15,6 +15,8 @@ use crate::{
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
 };
 
+mod links;
+
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const SECONDS: usize = 60;
 

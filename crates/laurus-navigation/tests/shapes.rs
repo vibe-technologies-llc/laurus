@@ -20,6 +20,7 @@ pub fn block(corners: [DVec3; 8]) -> Shape {
     Shape {
         triangles,
         is_filled: true,
+        ..Shape::default()
     }
 }
 
