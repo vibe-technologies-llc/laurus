@@ -47,6 +47,7 @@ pub(crate) mod rolls;
 pub(crate) mod stood;
 mod telling;
 pub(crate) mod tides;
+pub(crate) mod unconfirmed;
 
 pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
 pub use telling::Shared;

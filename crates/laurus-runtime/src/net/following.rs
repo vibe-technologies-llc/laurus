@@ -18,6 +18,7 @@ use laurus_scene::{
     self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Parts, Place, Registry, Scene,
     Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
 };
+use laurus_script::WhatScriptsWrote;
 
 use crate::{
     cutscenes::{Cutscene, Rollings},
@@ -30,6 +31,7 @@ use crate::{
         righting::{METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE, is_seen_from},
         rolls::{Roll, ToldRolls},
         tides::{Stood, Tides},
+        unconfirmed::Unconfirmed,
     },
     person::Person,
 };
@@ -72,6 +74,7 @@ pub struct Follower {
     paths: BTreeMap<Id, Path>,
     lying: Lying,
     seeming: Seeming,
+    unconfirmed: Unconfirmed,
     clock: HostsClock,
     tides: Tides,
     began_with: BTreeSet<Id>,
@@ -490,6 +493,8 @@ impl Follower {
     }
 
     pub fn lets_go(self, world: &mut World) {
+        WhatScriptsWrote::is_no_longer_asked(world);
+
         let mut apart = world.query_filtered::<Entity, With<WalkedApart>>();
 
         let apart: Vec<Entity> = apart.iter(world).collect();
@@ -633,6 +638,10 @@ impl Follower {
 
         for id in over {
             self.paths.remove(&id);
+        }
+
+        if self.has_heard_it_all {
+            self.unconfirmed.are_put_back(world, &self.seen, at, led);
         }
 
         self.lying.is_shown(world, at);

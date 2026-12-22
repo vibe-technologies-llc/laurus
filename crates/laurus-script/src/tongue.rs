@@ -15,6 +15,7 @@ use crate::{
     used::USE,
     verb::{Refusal, Takes, Verb},
     verbs::{Allowance, says},
+    written::{WrittenByAScript, is_noted},
 };
 
 const MOST_OPERATIONS: u64 = 200_000;
@@ -294,8 +295,15 @@ impl Host {
 
         let part = registered(&self.world, name)?;
 
+        let written = WrittenByAScript {
+            entity: of,
+            part: part.name,
+            field: None,
+        };
+
         if to.is_unit() {
             part.take_from(&mut self.world.entity_mut(of));
+            is_noted(&mut self.world, written);
 
             return Ok(());
         }
@@ -317,7 +325,10 @@ impl Host {
             .map_err(|source| Refusal::Part {
                 part: part.name,
                 source,
-            })
+            })?;
+        is_noted(&mut self.world, written);
+
+        Ok(())
     }
 
     fn set_parent(&mut self, of: Entity, to: &Dynamic) -> Result<(), Refusal> {
@@ -382,7 +393,20 @@ impl Host {
             .map_err(|source| Refusal::Part {
                 part: part.name,
                 source,
-            })
+            })?;
+
+        if let Some(field) = part.fields.iter().find(|field| field.name == name) {
+            is_noted(
+                &mut self.world,
+                WrittenByAScript {
+                    entity: of.entity,
+                    part: part.name,
+                    field: Some(field.name),
+                },
+            );
+        }
+
+        Ok(())
     }
 
     fn done(&mut self, verb: &Verb, given: &[Said]) -> Result<Said, Refusal> {

@@ -17,6 +17,7 @@ mod tongue;
 mod used;
 mod verb;
 mod verbs;
+mod written;
 
 pub use crate::{
     defined::{Defined, Defines, defined_in},
@@ -39,4 +40,5 @@ pub use crate::{
     used::{Used, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
     verbs::{Allowance, Dice, Later, MOST_MADE, Telling, Told, VERBS},
+    written::{WhatScriptsWrote, WrittenByAScript},
 };

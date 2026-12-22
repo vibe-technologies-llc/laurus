@@ -139,6 +139,16 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   goes, and what the scene of who joined began with and the host has not is gone once all has been told. Where the host is
   lost it is all let loose again and the game goes on with what was told
   (`when_the_host_is_gone_the_world_of_who_joined_goes_on_by_itself_and_they_walk_in_it`).
+- **What a script there writes into a part goes back too, a second after it last wrote it** (`unconfirmed.rs`,
+  `MILLISECONDS_THE_HOST_IS_GIVEN_TO_SAY_THE_SAME`) where the host has it otherwise
+  (`what_a_script_of_who_joined_writes_alone_goes_back_to_what_the_host_has`). The same script runs on the host, so what both
+  write is seen at once and stays (`what_a_script_writes_on_both_is_seen_at_once_and_stays`). The scripts' seam notes each
+  write while there is a host (`WhatScriptsWrote`): a field goes back alone, so a clip's seconds go on, and a part put on or
+  taken off goes back whole. Only what is still as the script left it goes back, so what the engine or the host changed since
+  is let be, and what a script writes every frame stays while it does.
+- **What stays theirs**: all of what shows on their screen (`is_of_the_interface`), so a script may keep a score of their own;
+  the walk and the person they play; a part a cutscene holds; what a verb did and not a write; and an entity made, taken away or hung
+  elsewhere. `body` and a cutscene's own going are the host's by other ways.
 - **What the host tells is not trusted**: what makes no sense is refused whole, said and dropped, the game going on
   (`what_a_host_tells_in_any_bytes_is_followed_or_refused`).
 - **Time is given**: `Net` counts what its game was advanced by, so a game under test runs over a middle that loses,
