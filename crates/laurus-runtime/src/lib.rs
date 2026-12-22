@@ -24,6 +24,8 @@ mod course;
 #[cfg(target_os = "linux")]
 mod crashes;
 #[cfg(target_os = "linux")]
+mod cuts;
+#[cfg(target_os = "linux")]
 mod cutscenes;
 mod decals;
 #[cfg(target_os = "linux")]

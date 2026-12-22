@@ -1,5 +1,5 @@
 use std::{
-    iter,
+    iter::{self, Peekable},
     path::Path,
     time::{Duration, Instant},
 };
@@ -339,12 +339,39 @@ impl Studio {
 
         eye.start_over();
 
+        self.filmed_onward(world, &mut eye, &mut shots, (pixels, cover))
+    }
+
+    pub fn filmed_through<'a>(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shots: impl IntoIterator<Item = Shot<'a>>,
+        pixels: &ImageDescription,
+    ) -> Result<Filmed> {
+        self.painter.counts_rays(self.counts_rays);
+
+        self.filmed_onward(
+            world,
+            eye,
+            &mut shots.into_iter().peekable(),
+            (pixels, None),
+        )
+    }
+
+    fn filmed_onward<'a>(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shots: &mut Peekable<impl Iterator<Item = Shot<'a>>>,
+        kept: (&ImageDescription, Option<(&Cover<'_>, Size)>),
+    ) -> Result<Filmed> {
         let mut times = Times::default();
 
         while let Some(shot) = shots.next() {
-            let last = shots.peek().is_none().then_some((pixels, cover));
+            let last = shots.peek().is_none().then_some(kept);
             let begun = Instant::now();
-            let filmed = self.filmed_once(world, &mut eye, &shot, last)?;
+            let filmed = self.filmed_once(world, eye, &shot, last)?;
 
             if last.is_none() {
                 times.shots += 1;

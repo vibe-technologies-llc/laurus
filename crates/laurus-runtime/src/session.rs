@@ -29,6 +29,7 @@ use crate::{
     capture::SDR,
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     crashes::{self, Crashes, Lookout},
+    cuts::{Cuts, Looking},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
@@ -95,6 +96,7 @@ struct Playing {
     stage: Stage,
     eye: Eye,
     others: Eyes,
+    cuts: Cuts,
     walk: Walk,
     menu: Option<Menu>,
     found: Option<Option<Pointed>>,
@@ -169,7 +171,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
 
         Wish::StartOver => {
             stage.start_over(makes.another_after(&stage.game)?)?;
-            playing.eye.start_over();
+            playing.eye.cuts();
         }
 
         Wish::Save { slot, by } => stage.save(slot, Some(*by))?,
@@ -185,7 +187,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             }
 
             stage.comes_back(path, saved, makes.another_after(&stage.game)?)?;
-            playing.eye.start_over();
+            playing.eye.cuts();
         }
     }
 
@@ -798,6 +800,7 @@ impl Session {
                     stage,
                     eye: Eye::new(),
                     others: Eyes::new(),
+                    cuts: Cuts::default(),
                     walk: Walk::from(view),
                     menu: None,
                     found: None,
@@ -1218,6 +1221,14 @@ impl Session {
                 }
 
                 let view = playing.view();
+                let looking = Looking {
+                    through: playing.stage.game.world.resource::<Seat>().watches,
+                    from: view.position,
+                };
+
+                if playing.cuts.is_one_to(looking, passed) {
+                    playing.eye.cuts();
+                }
 
                 playing.stage.also_shows(overseen.beside.iter().copied());
                 playing.stage.is_seen_by(&view, self.renderer.size());

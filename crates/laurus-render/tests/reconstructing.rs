@@ -4,7 +4,7 @@ use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Effort, Guide, Origin, Placings, ReconstructedBy, Scene, Shot, Traced, What,
+    Account, Effort, Eye, Guide, Origin, Placings, ReconstructedBy, Scene, Shot, Traced, What,
 };
 
 use crate::{
@@ -20,9 +20,13 @@ const SMALLER: Size = Size {
     width: 40,
     height: 24,
 };
+const ONE_PIXEL: Size = Size {
+    width: 1,
+    height: 1,
+};
 const HALF_OF_EACH_SIDE: u32 = 50;
 const FRAMES_BEFORE: usize = 2;
-const PASSES_THAT_REMEMBER: [&str; 2] = ["shaded", "blended"];
+const PASSES_THAT_REMEMBER: [&str; 4] = ["merged", "shaded", "blended", "resolved"];
 
 fn shot(placings: &Placings, effort: Effort, size: Size) -> Shot<'_> {
     Shot {
@@ -63,7 +67,11 @@ fn remembers(account: &Account, pass: &str) -> bool {
         .ran()
         .filter(|(_, told)| told.name == pass)
         .flat_map(|(_, told)| &told.reads)
-        .any(|read| account.things[read.thing].origin == Origin::LeftByAnEarlierGraph)
+        .map(|read| &account.things[read.thing])
+        .any(|thing| {
+            thing.origin == Origin::LeftByAnEarlierGraph
+                && !matches!(thing.what, What::Picture { size, .. } if size == ONE_PIXEL)
+        })
 }
 
 #[test]
@@ -132,6 +140,58 @@ fn a_view_that_does_not_follow_starts_the_reconstruction_over_and_a_change_of_wh
             unreconstructed.ran().all(|(_, told)| told.name != pass),
             "{pass}"
         );
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_cut_remembers_nothing_of_what_was_seen_and_the_frame_after_it_remembers_again() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.5)]);
+    let mut eye = Eye::new();
+    let Lit {
+        studio,
+        world,
+        placings,
+        ..
+    } = &mut lit;
+
+    studio.accounts(true);
+
+    let mut account_after = |eye: &mut Eye, frames: usize| {
+        studio
+            .filmed_through(
+                world,
+                eye,
+                (0..frames).map(|_| shot(placings, Effort::LIVE, SHOWN)),
+                &ImageDescription::UNDESCRIBED,
+            )
+            .expect("frames that ran")
+            .spent
+            .account
+            .expect("an account")
+    };
+
+    let before = account_after(&mut eye, FRAMES_BEFORE);
+
+    eye.start_over();
+
+    let begun_anew = account_after(&mut eye, 1);
+
+    eye.cuts();
+
+    let cut = account_after(&mut eye, 1);
+    let after = account_after(&mut eye, 1);
+
+    for pass in PASSES_THAT_REMEMBER {
+        assert!(remembers(&before, pass), "{pass}");
+        assert!(remembers(&begun_anew, pass), "{pass}");
+        assert!(!remembers(&cut, pass), "{pass}");
+        assert!(remembers(&after, pass), "{pass}");
     }
 
     lit.heard_nothing();
