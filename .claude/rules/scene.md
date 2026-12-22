@@ -64,6 +64,25 @@ spot = { inner = 20.0, outer = 45.0 }
   `[versions]` which parts are past their first
   (`a_part_written_by_an_older_game_goes_through_every_step_since`), and `STEPS` are those of the
   scene around them. Steps work on the table, before anything is read from it.
+- **What an entity was once called is said by the scene itself**, right under its header (`CalledAnew`, `called.rs` in
+  `laurus-scene`), so that a player's save from an older release finds it:
+
+  ```toml
+  called_anew = [
+      ["lamp", "lantern"],
+  ]
+  ```
+
+  Each line says what was called one thing is called another from there on; they stand in the order it happened, and are only ever added to. It is a
+  log and not a property of the entity, so it outlives one that is taken out and tells apart two that had one name in turn. The ids are
+  those of the scene's own entities: a name inside a prefab is said by the prefab's file, once, however many scenes
+  place it. A line with a slash, two ids alike or anything but two ids refuses the scene
+  (`what_is_no_pair_of_two_ids_of_the_scenes_own_is_refused_by_its_number`), as do more than `MOST_CALLED_ANEW`. Going through the lines
+  once each, in turn, is all that is ever done with them, so no ring of names goes on
+  (`a_name_becomes_what_it_was_called_last_however_often_it_changed_and_no_ring_goes_on`). A scene without any reads and is written as it was.
+- **The editor writes them, for every project** (`editor.md`). It cannot know whether a game was given to anyone, as a folder is copied, pulled or
+  exported without it, and what is lost by a wrong guess is a player's progress, against a line for each rename. Someone who edits by
+  hand adds the line in the release that renames.
 - **A part nothing here knows is kept and written back**
   (`a_part_nothing_here_knows_is_kept_and_written_back`), and said in the log: a scene of a game
   opened without it loses nothing, whatever the part and its fields are called, as a name is written in quotes
@@ -404,10 +423,31 @@ gone = true
   (`a_slot_saved_to_again_and_loaded_at_once_comes_back_as_it_was_last_asked_for`), and a stage that goes waits for all it was asked to
   save, so none is lost to leaving (`a_save_asked_for_as_the_game_is_left_is_on_the_disk_whole`,
   `a_game_that_saves_and_leaves_at_once_is_saved`). More than `MOST_WAITING` slots at once make the frame wait.
-- **A save can be told that an id changed** (`SaveText`, `saves/called.rs`), as the editor does once a person says so (`editor.md`): its
-  changes, what scripts keep, what waits, films, limbs and regions name the entity by its new one, and a text a script only says is left
-  (`a_save_names_one_called_anew_so_wherever_it_names_an_entity_and_nowhere_else`). It is read with the steps any save is and
-  written as one; a save nobody told keeps the old id, and what it says of it falls on nothing.
+- **A save goes on with whoever was called anew since it was written**, with nobody asked (`Saved::with_the_names_of_now`,
+  `saves/called.rs`), by the `called_anew` of the scene and of every prefab it is made from (*What an entity was once called*
+  above). A save holds, for each of those files, the lines it had (`called_anew`, empty ones too), so the lines it lacks are what
+  came since (`CalledAnew::since`), and all of them are gone through in order as the save is laid over the scene: what changed, what is gone,
+  who hangs from whom, what fields and variables name, what scripts keep, what waits, bodies, limbs, films, blows and regions
+  (`everything_in_a_save_that_names_an_entity_names_it_as_it_is_called_now_and_nothing_else_does`). An id is read a prefab at a time, the
+  outermost first, each part by the list of the file it stands in, inside what a script brought and in regions that are away too
+  (`a_name_within_a_prefab_is_followed_wherever_it_is_placed_and_within_prefabs_of_prefabs`,
+  `a_name_within_a_region_is_followed_whether_the_region_is_there_or_was_left_behind`). So a rename of a rename, one made back and two that swapped
+  are each found from any release before (`one_called_anew_twice_is_found_by_a_save_from_before_between_and_after`,
+  `two_that_swapped_their_names_are_told_apart`).
+- **An old name taken by another means the first in a save from before it and the other in one from after**
+  (`a_name_another_took_means_the_first_in_a_save_from_before_and_the_other_in_one_from_after`). What a save from before says of one that
+  was taken out, and whose name another got by a rename, is let go rather than laid on that other
+  (`what_a_save_says_of_one_taken_out_is_let_go_where_another_has_its_name_now`).
+- **Where it cannot be told, nothing is guessed**: the names of that file stay as the save says them and the log names it. That is
+  where a line that came since shares a name with one the save knew and the scene no longer has, or with one further down that it knew, as after an edit by hand
+  (`a_scene_edited_by_hand_moves_nothing_it_cannot_tell_of`), and where the save never heard of the file, unless the list it knew under a
+  name that is gone lies whole in this one, as when a prefab was moved
+  (`a_prefab_that_was_moved_is_known_by_its_list_and_one_that_was_copied_is_left_as_it_is`).
+- **A save that holds no lists was written before scenes had any**, so it is from before every line. Only a line written by hand
+  for a rename older than that could be wrong of it, which shows where the save already names someone by the new name: that file is
+  then left as it is. What plugins hold keeps what it says (`Holding`), since only they know what in it is a name.
+- **It is done once, as the save is loaded**, and reads the file of every region the save holds something of, whether or not it is near:
+  0.3 ms for each, 34 ms in all for a save of 100 and 0.6 s for one of 1600, of ten things each.
 - **A save has a picture beside it**, `<slot>.png`, of the world as it looked in the frame the save was asked for, without what is
   laid over it: 480 pixels at the longer side, in sRGB as a capture is. The session asks the renderer for it as it sees the wish
   (`Renderer::wants_a_likeness`), it is read once it lands and made into a PNG by the same thread, so no frame waits

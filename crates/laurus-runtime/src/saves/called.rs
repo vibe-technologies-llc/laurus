@@ -1,323 +1,739 @@
-use std::{collections::BTreeSet, fs, io, mem, path::Path};
+#[cfg(test)]
+mod tests;
 
-use laurus_scene::{Error, Id, Parts, Registry, Result, Scene, headed, undated};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    iter, mem,
+    sync::Arc,
+};
+
+use laurus_scene::{CalledAnew, Changes, Id, Parts, Registry, Scene, Unfolded, Written};
 use toml::{Table, Value};
 
 use super::{
-    CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT, KEPT_BEFORE, KIND, LATER, LIMP,
-    MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, REGIONS, SCENE, SCRIPTS, STEPS, TABLE, WALKING, WATCHES,
+    ABOUT_TO_BREAK, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT, KEPT_BEFORE,
+    LATER, LIMP, MIDWAY, MOVING, NOTHING, SCRIPTS, SHELTERED, Saved, TABLE, WALKING, WATCHES,
     changes_in,
 };
+use crate::{
+    breaking::{STRIKERS, WHO},
+    prefabs::PrefabFiles,
+};
 
-const NAMED_BY_ENTITY: [&str; 8] = [
-    SCRIPTS, MOVING, WALKING, DRIVING, MIDWAY, LIMP, CLOTHS, FILMS,
+const NAMED_BY_ENTITY: [&str; 10] = [
+    SCRIPTS,
+    MOVING,
+    WALKING,
+    DRIVING,
+    MIDWAY,
+    LIMP,
+    CLOTHS,
+    SHELTERED,
+    FILMS,
+    ABOUT_TO_BREAK,
 ];
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SaveText {
-    scene: String,
+pub type Heard = BTreeMap<String, CalledAnew>;
+
+type Becomes = Arc<BTreeMap<Id, Option<Id>>>;
+
+#[derive(Default)]
+struct Told {
+    said: HashSet<Id>,
+    said_now: HashSet<Id>,
+    gone: HashSet<Id>,
+    gone_now: HashSet<Id>,
+    placed_from: HashMap<Id, String>,
+}
+
+struct Names<'a> {
+    began: &'a Unfolded,
+    files: PrefabFiles,
+    registry: &'a Registry,
+    scene: &'a str,
+    knows: Option<&'a Heard>,
+    heard: Heard,
+    told: Told,
+    written: HashMap<String, Option<Arc<Scene>>>,
+    from: HashMap<Id, Option<String>>,
+    becomes: HashMap<String, Becomes>,
+    now: HashMap<Id, Option<Id>>,
+    taken_over_in: HashMap<Id, String>,
+    left_alone: BTreeSet<String>,
+    starts_over: bool,
+}
+
+struct Layer {
+    from: Option<String>,
+    is_gone: bool,
+    is_where_it_is_from: bool,
+}
+
+enum Refers {
+    AsItDid,
+    To(Id),
+    ToNobody,
+}
+
+#[derive(Clone)]
+struct Section {
     held: Table,
+    changes: Changes,
 }
 
-fn text_anew(text: &mut String, anew: &impl Fn(&Id) -> Id) {
-    if let Some(id) = Id::new(text) {
-        *text = anew(&id).to_string();
-    }
+fn last_of(id: &Id) -> Id {
+    id.around()
+        .next()
+        .and_then(|outer| id.as_said_in(&outer))
+        .unwrap_or_else(|| id.clone())
 }
 
-fn said_anew(said: &mut Value, anew: &impl Fn(&Id) -> Id, deep: usize) {
-    let Some(deeper) = deep.checked_sub(1) else {
-        return;
-    };
-
-    match said {
-        Value::Array(list) => {
-            for said in list {
-                said_anew(said, anew, deeper);
-            }
-        }
-
-        Value::Table(table) => {
-            if let Some(Value::String(id)) = table.get_mut(ENTITY) {
-                text_anew(id, anew);
-            } else if let Some(Value::Table(held)) = table.get_mut(TABLE) {
-                every_said_anew(held, anew, deeper);
-            }
-        }
-
-        _ => {}
-    }
+fn nobody() -> Value {
+    Table::from_iter([(NOTHING.to_owned(), true.into())]).into()
 }
 
-fn every_said_anew(held: &mut Table, anew: &impl Fn(&Id) -> Id, deep: usize) {
-    for (_, said) in held.iter_mut() {
-        said_anew(said, anew, deep);
-    }
-}
+impl Told {
+    fn by<'a>(all: impl Iterator<Item = &'a Changes>) -> Self {
+        let mut told = Self::default();
 
-fn keys_anew(table: &mut Table, anew: &impl Fn(&Id) -> Id) {
-    let held = mem::take(table);
+        for changes in all {
+            told.gone.extend(changes.gone().iter().cloned());
 
-    table.extend(held.into_iter().map(|(mut key, value)| {
-        text_anew(&mut key, anew);
+            for (id, written) in changes.entities() {
+                told.said.insert(id.clone());
 
-        (key, value)
-    }));
-}
-
-fn section_anew(
-    section: &mut Table,
-    anew: &impl Fn(&Id) -> Id,
-    (after, whole): (&Scene, Option<&Parts>),
-    registry: &Registry,
-) -> Result<()> {
-    let changes = changes_in(section, registry)?;
-    let whole = whole.unwrap_or(changes.whole()).clone();
-
-    let changes = changes.called_anew(anew, after).with_whole(whole);
-
-    section.insert(CHANGES.to_owned(), changes.written(registry).into());
-
-    for key in NAMED_BY_ENTITY {
-        let Some(Value::Table(table)) = section.get_mut(key) else {
-            continue;
-        };
-
-        keys_anew(table, anew);
-
-        if key == SCRIPTS {
-            for (_, keeps) in table.iter_mut() {
-                if let Value::Table(keeps) = keeps {
-                    every_said_anew(keeps, anew, DEEPEST_SAID);
+                if let Some(from) = &written.from {
+                    told.placed_from.insert(id.clone(), from.clone());
                 }
             }
         }
+
+        told
+    }
+}
+
+impl<'a> Names<'a> {
+    fn of(
+        saved: &'a Saved,
+        told: Told,
+        (began, files, registry): (&'a Unfolded, &PrefabFiles, &'a Registry),
+    ) -> Self {
+        Self {
+            began,
+            files: files.heard_by_nobody(),
+            registry,
+            scene: &saved.scene,
+            knows: saved.knows.as_ref(),
+            heard: saved.knows.clone().unwrap_or_default(),
+            told,
+            written: HashMap::new(),
+            from: HashMap::new(),
+            becomes: HashMap::new(),
+            now: HashMap::new(),
+            taken_over_in: HashMap::new(),
+            left_alone: BTreeSet::new(),
+            starts_over: false,
+        }
     }
 
-    if let Some(Value::Array(later)) = section.get_mut(LATER) {
-        for told in later {
-            if let Some([_, Value::String(to), _, with_it]) =
-                told.as_array_mut().map(Vec::as_mut_slice)
+    fn knows_all_its_names_now(&mut self) {
+        let now_of = |names: &mut Self, all: &HashSet<Id>| {
+            all.iter().filter_map(|id| names.named_now(id)).collect()
+        };
+        let told = mem::take(&mut self.told);
+
+        self.told.placed_from.clone_from(&told.placed_from);
+
+        let said_now = now_of(self, &told.said);
+        let gone_now = now_of(self, &told.gone);
+
+        self.told = Told {
+            said_now,
+            gone_now,
+            ..told
+        };
+    }
+
+    fn starts_over(&mut self) -> bool {
+        let starts_over = mem::take(&mut self.starts_over);
+
+        if starts_over {
+            self.becomes.clear();
+            self.now.clear();
+            self.taken_over_in.clear();
+        }
+
+        starts_over
+    }
+
+    fn as_written(&mut self, file: &str) -> Option<Arc<Scene>> {
+        if let Some(written) = self.written.get(file) {
+            return written.clone();
+        }
+
+        let written = self
+            .files
+            .as_written(file, self.registry)
+            .inspect_err(|error| {
+                tracing::debug!(
+                    error = error as &dyn std::error::Error,
+                    file,
+                    "what entities were called in what a save names cannot be read"
+                );
+            })
+            .ok();
+
+        self.written.insert(file.to_owned(), written.clone());
+
+        written
+    }
+
+    fn list_of(&mut self, file: &str) -> Option<CalledAnew> {
+        if file == self.scene {
+            return Some(self.began.scene.called_anew.clone());
+        }
+
+        match self.began.called_anew.get(file) {
+            Some(called_anew) => Some(called_anew.clone()),
+            None => Some(self.as_written(file)?.called_anew.clone()),
+        }
+    }
+
+    fn known_of(&self, file: &str, list: &CalledAnew) -> Option<CalledAnew> {
+        let Some(knows) = self.knows else {
+            return Some(CalledAnew::default());
+        };
+
+        if let Some(known) = knows.get(file) {
+            return Some(known.clone());
+        }
+
+        if list.is_empty() {
+            return Some(CalledAnew::default());
+        }
+
+        let mut as_it_was_named: Vec<&CalledAnew> = knows
+            .iter()
+            .filter(|(other, known)| {
+                !known.is_empty() && list.holds_all_of(known) && !self.files.is_there(other)
+            })
+            .map(|(_, known)| known)
+            .collect();
+
+        as_it_was_named.dedup();
+
+        match as_it_was_named.as_slice() {
+            [known] => Some((*known).clone()),
+            _ => None,
+        }
+    }
+
+    fn becomes_in(&mut self, file: &str) -> Becomes {
+        if let Some(becomes) = self.becomes.get(file) {
+            return Arc::clone(becomes);
+        }
+
+        let becomes = match self.list_of(file) {
+            None => Becomes::default(),
+
+            Some(list) => {
+                let since = self
+                    .known_of(file, &list)
+                    .and_then(|known| list.since(&known));
+
+                if since.is_none() {
+                    self.left_alone.insert(file.to_owned());
+                }
+
+                self.heard.insert(file.to_owned(), list);
+
+                since
+                    .filter(|_| !self.left_alone.contains(file))
+                    .map(|since| Arc::new(since.becomes()))
+                    .unwrap_or_default()
+            }
+        };
+
+        self.becomes.insert(file.to_owned(), Arc::clone(&becomes));
+
+        becomes
+    }
+
+    fn now(&mut self, id: &Id) -> Option<Id> {
+        if let Some(now) = self.now.get(id) {
+            return now.clone();
+        }
+
+        let now = self.found_now(id);
+
+        self.now.insert(id.clone(), now.clone());
+
+        now
+    }
+
+    fn found_now(&mut self, id: &Id) -> Option<Id> {
+        let outer = id.around().next();
+        let mut outer_now = None;
+        let mut file = Some(self.scene.to_owned());
+
+        if let Some(outer) = &outer {
+            let now = self.now(outer);
+
+            if now.is_none()
+                && let Some(file) = self.taken_over_in.get(outer).cloned()
             {
-                text_anew(to, anew);
-                said_anew(with_it, anew, DEEPEST_SAID);
+                self.taken_over_in.insert(id.clone(), file);
+            }
+
+            let now = now?;
+
+            file = match self.told.placed_from.get(outer) {
+                Some(from) => Some(from.clone()),
+                None => self.placed_from(&now),
+            };
+            outer_now = Some(now);
+        }
+
+        let last = last_of(id);
+        let becomes = file.as_ref().map(|file| self.becomes_in(file));
+
+        let last = match becomes.as_ref().and_then(|becomes| becomes.get(&last)) {
+            None => last,
+            Some(Some(now)) => now.clone(),
+
+            Some(None) => {
+                self.taken_over_in
+                    .insert(id.clone(), file.unwrap_or_default());
+
+                return None;
+            }
+        };
+
+        match outer_now {
+            Some(outer) => last.within(&outer),
+            None => Some(last),
+        }
+    }
+
+    fn named_now(&mut self, id: &Id) -> Option<Id> {
+        let now = self.now(id);
+
+        if now.is_none()
+            && self.knows.is_none()
+            && let Some(file) = self.taken_over_in.get(id)
+        {
+            self.starts_over |= self.left_alone.insert(file.clone());
+        }
+
+        now
+    }
+
+    fn is_in_a_region(&self, id: &Id) -> bool {
+        id.around()
+            .any(|outer| self.began.regions.contains_key(&outer))
+    }
+
+    fn layers(&mut self, id: &Id) -> Vec<Layer> {
+        let layer = |written: &Written, is_where_it_is_from| Layer {
+            from: written.from.clone(),
+            is_gone: written.is_gone,
+            is_where_it_is_from,
+        };
+        let mut around: Vec<Id> = id.around().collect();
+
+        around.reverse();
+
+        let mut layers: Vec<Layer> = around
+            .iter()
+            .filter_map(|outer| self.began.regions.get(outer)?.entities.get(id))
+            .map(|written| layer(written, false))
+            .collect();
+
+        for outer in around {
+            let Some(file) = self.placed_from(&outer) else {
+                continue;
+            };
+            let Some((scene, inner)) = self.as_written(&file).zip(id.as_said_in(&outer)) else {
+                continue;
+            };
+
+            if let Some(written) = scene.entities.get(&inner) {
+                layers.push(layer(written, !inner.is_inside()));
+            }
+        }
+
+        layers
+    }
+
+    fn placed_from(&mut self, id: &Id) -> Option<String> {
+        if let Some(written) = self.began.scene.entities.get(id) {
+            return written.from.clone();
+        }
+
+        if !self.is_in_a_region(id) {
+            return None;
+        }
+
+        if let Some(from) = self.from.get(id) {
+            return from.clone();
+        }
+
+        let from = self.layers(id).into_iter().find_map(|layer| layer.from);
+
+        self.from.insert(id.clone(), from.clone());
+
+        from
+    }
+
+    fn is_in_the_scene(&mut self, id: &Id) -> bool {
+        if self.began.scene.entities.contains_key(id) {
+            return true;
+        }
+
+        if !self.is_in_a_region(id) {
+            return false;
+        }
+
+        let layers = self.layers(id);
+
+        layers.iter().any(|layer| layer.is_where_it_is_from)
+            && !layers.iter().any(|layer| layer.is_gone)
+    }
+
+    fn was_there(&mut self, id: &Id) -> bool {
+        self.told.said.contains(id)
+            || (!self.told.gone.contains(id)
+                && self.now(id).is_some_and(|now| self.is_in_the_scene(&now)))
+    }
+
+    fn is_there(&mut self, id: &Id) -> bool {
+        self.told.said_now.contains(id)
+            || (!self.told.gone_now.contains(id) && self.is_in_the_scene(id))
+    }
+
+    fn means_now(&mut self, asking: Option<&Id>, said: &Id) -> Option<Id> {
+        said.may_mean_to(asking).find(|id| self.is_there(id))
+    }
+
+    fn refers_now(&mut self, asking: Option<&Id>, said: &Id) -> Refers {
+        let asks = asking.and_then(|asking| self.now(asking));
+        let is_as_it_was = asks.as_ref() == asking
+            && said
+                .may_mean_to(asking)
+                .all(|id| self.now(&id).as_ref() == Some(&id));
+
+        if is_as_it_was {
+            return Refers::AsItDid;
+        }
+
+        let Some(meant) = said.may_mean_to(asking).find(|id| self.was_there(id)) else {
+            return Refers::AsItDid;
+        };
+        let was_said_whole = meant == *said;
+
+        let Some(meant) = self.now(&meant) else {
+            return Refers::ToNobody;
+        };
+
+        if self.means_now(asks.as_ref(), said).as_ref() == Some(&meant) {
+            return Refers::AsItDid;
+        }
+
+        let shortened = asks
+            .iter()
+            .flat_map(|asks| iter::once(asks.clone()).chain(asks.around()))
+            .filter_map(|outer| meant.as_said_in(&outer));
+        let mut ways: Vec<Id> = shortened.chain([meant.clone()]).collect();
+
+        if was_said_whole {
+            ways.rotate_right(1);
+        }
+
+        let finds_it = ways
+            .into_iter()
+            .find(|said| self.means_now(asks.as_ref(), said).as_ref() == Some(&meant));
+
+        match finds_it {
+            Some(said) => Refers::To(said),
+            None if self.means_now(asks.as_ref(), &meant).is_none() => Refers::To(meant),
+            None => Refers::ToNobody,
+        }
+    }
+
+    fn parts_now(&mut self, asking: Option<&Id>, parts: &mut Parts) {
+        let registry = self.registry;
+
+        let named: Vec<(String, String, Id)> = registry
+            .entities_named_in(parts)
+            .map(|(part, key, said)| (part.to_owned(), key.to_owned(), said))
+            .collect();
+
+        for (part, key, said) in named {
+            let refers = self.refers_now(asking, &said);
+            let is_a_field = || {
+                registry
+                    .part(&part)
+                    .is_some_and(|part| part.fields.iter().any(|field| field.name == key))
+            };
+
+            let Some(table) = parts.get_mut(&part) else {
+                continue;
+            };
+
+            match refers {
+                Refers::AsItDid => {}
+
+                Refers::To(said) => {
+                    table.insert(key, said.as_str().into());
+                }
+
+                Refers::ToNobody if is_a_field() => {
+                    table.remove(&key);
+                }
+
+                Refers::ToNobody => {}
             }
         }
     }
 
-    Ok(())
-}
+    fn stands_by_now(&mut self, order: Id) -> Option<Id> {
+        let outer = order.around().next();
 
-impl SaveText {
-    pub fn opened(path: &Path) -> crate::Result<(String, Self)> {
-        let reading = |source| crate::Error::ReadingASave {
-            path: path.to_owned(),
-            source,
-        };
-        let bytes = fs::metadata(path).map_err(reading)?.len();
-
-        if bytes > MOST_BYTES_OF_A_SAVE {
-            return Err(reading(io::ErrorKind::FileTooLarge.into()));
-        }
-
-        let text = fs::read_to_string(path).map_err(reading)?;
-
-        let save = Self::read(&text).map_err(|source| crate::Error::Save {
-            path: path.to_owned(),
-            source,
-        })?;
-
-        Ok((text, save))
-    }
-
-    pub fn read(text: &str) -> Result<Self> {
-        let mut held = undated(text, KIND, STEPS)?;
-
-        match held.remove(SCENE) {
-            Some(Value::String(scene)) => Ok(Self { scene, held }),
-            _ => Err(Error::NotOfItsKind { kind: KIND }),
+        match outer {
+            None => Some(order),
+            Some(outer) => last_of(&order).within(&self.now(&outer)?),
         }
     }
 
-    pub fn scene(&self) -> &str {
-        &self.scene
-    }
+    fn changes_now(&mut self, changes: Changes) -> Changes {
+        let (mut whole, entities, gone) = changes.into_parts();
 
-    fn regions(&self) -> impl Iterator<Item = &Table> {
-        self.held
-            .get(REGIONS)
-            .and_then(Value::as_table)
+        self.parts_now(None, &mut whole);
+
+        let entities = entities
             .into_iter()
-            .flatten()
-            .filter_map(|(_, section)| section.as_table())
+            .filter_map(|(id, mut written)| {
+                let now = self.now(&id)?;
+
+                self.parts_now(Some(&id), &mut written.parts);
+
+                let written = Written {
+                    parent: written.parent.and_then(|parent| self.named_now(&parent)),
+                    order: written.order.and_then(|order| self.stands_by_now(order)),
+                    ..written
+                };
+
+                Some((now, written))
+            })
+            .collect();
+        let gone = gone.iter().filter_map(|id| self.now(id)).collect();
+
+        Changes::of(whole, entities, gone)
     }
 
-    pub fn names(&self, registry: &Registry) -> Result<BTreeSet<Id>> {
-        let mut names = BTreeSet::new();
-
-        for section in [&self.held].into_iter().chain(self.regions()) {
-            let changes = changes_in(section, registry)?;
-
-            names.extend(changes.entities().keys().cloned());
-            names.extend(changes.gone().iter().cloned());
+    fn text_now(&mut self, said: &str) -> Option<String> {
+        match Id::new(said) {
+            Some(id) => Some(self.named_now(&id)?.to_string()),
+            None => Some(said.to_owned()),
         }
-
-        Ok(names)
     }
 
-    pub fn made_of(&self, mut scene: Scene, registry: &Registry) -> Result<Scene> {
-        let changes = changes_in(&self.held, registry)?;
+    fn said_now(&mut self, said: &mut Value, deep: usize) {
+        let Some(deeper) = deep.checked_sub(1) else {
+            return;
+        };
 
-        scene.whole.clone_from(changes.whole());
+        match said {
+            Value::Array(list) => {
+                for said in list {
+                    self.said_now(said, deeper);
+                }
+            }
 
-        let regions = self
-            .regions()
-            .map(|section| changes_in(section, registry))
-            .collect::<Result<Vec<_>>>()?;
+            Value::Table(table) => {
+                if let Some(Value::String(id)) = table.get_mut(ENTITY) {
+                    match self.text_now(id) {
+                        Some(now) => *id = now,
+                        None => *said = nobody(),
+                    }
+                } else if let Some(Value::Table(held)) = table.get_mut(TABLE) {
+                    self.every_said_now(held, deeper);
+                }
+            }
 
-        for changes in [changes].into_iter().chain(regions) {
-            scene.entities.retain(|id, _| !changes.gone().contains(id));
-            scene.entities.extend(changes.entities().clone());
+            _ => {}
         }
-
-        Ok(scene)
     }
 
-    pub fn called_anew(
-        mut self,
-        anew: impl Fn(&Id) -> Id,
-        after: &Scene,
-        registry: &Registry,
-    ) -> Result<Self> {
-        let whole = Some(&after.whole);
+    fn every_said_now(&mut self, held: &mut Table, deep: usize) {
+        for (_, said) in held.iter_mut() {
+            self.said_now(said, deep);
+        }
+    }
 
-        section_anew(&mut self.held, &anew, (after, whole), registry)?;
+    fn keys_now(&mut self, table: &mut Table) {
+        *table = mem::take(table)
+            .into_iter()
+            .filter_map(|(key, value)| Some((self.text_now(&key)?, value)))
+            .collect();
+    }
 
-        if let Some(Value::Table(regions)) = self.held.get_mut(REGIONS) {
-            keys_anew(regions, &anew);
+    fn strikers_now(&mut self, waits: &mut Value) {
+        let strikers = waits
+            .as_table_mut()
+            .and_then(|waits| waits.get_mut(STRIKERS)?.as_array_mut());
 
-            for (_, section) in regions.iter_mut() {
-                if let Value::Table(section) = section {
-                    section_anew(section, &anew, (after, None), registry)?;
+        if let Some(strikers) = strikers {
+            strikers.retain_mut(|striker| {
+                let who = striker
+                    .as_table_mut()
+                    .and_then(|striker| striker.get_mut(WHO));
+
+                let Some(Value::String(who)) = who else {
+                    return true;
+                };
+
+                self.text_now(who).map(|now| *who = now).is_some()
+            });
+        }
+    }
+
+    fn goes_on_now(&mut self, held: &mut Table) {
+        for key in NAMED_BY_ENTITY {
+            let Some(Value::Table(table)) = held.get_mut(key) else {
+                continue;
+            };
+
+            self.keys_now(table);
+
+            for (_, value) in table.iter_mut() {
+                match (key, value) {
+                    (SCRIPTS, Value::Table(keeps)) => self.every_said_now(keeps, DEEPEST_SAID),
+                    (ABOUT_TO_BREAK, waits) => self.strikers_now(waits),
+                    _ => {}
                 }
             }
         }
 
+        if let Some(Value::Array(later)) = held.get_mut(LATER) {
+            later.retain_mut(|told| {
+                let Some([_, Value::String(to), _, with_it]) =
+                    told.as_array_mut().map(Vec::as_mut_slice)
+                else {
+                    return true;
+                };
+
+                self.said_now(with_it, DEEPEST_SAID);
+                self.text_now(to).map(|now| *to = now).is_some()
+            });
+        }
+    }
+
+    fn besides_now(&mut self, held: &mut Table) {
         for key in [KEPT, KEPT_BEFORE] {
-            if let Some(Value::Table(kept)) = self.held.get_mut(key) {
-                every_said_anew(kept, &anew, DEEPEST_SAID);
+            if let Some(Value::Table(kept)) = held.get_mut(key) {
+                self.every_said_now(kept, DEEPEST_SAID);
             }
         }
 
-        if let Some(Value::String(watches)) = self.held.get_mut(WATCHES) {
-            text_anew(watches, &anew);
+        if let Some(Value::String(watches)) = held.get(WATCHES) {
+            match self.text_now(&watches.clone()) {
+                Some(now) => held.insert(WATCHES.to_owned(), now.into()),
+                None => held.remove(WATCHES),
+            };
         }
-
-        Ok(self)
-    }
-
-    pub fn written(&self) -> String {
-        let mut table = self.held.clone();
-
-        table.insert(SCENE.to_owned(), self.scene.as_str().into());
-
-        format!("{}\n{table}", headed(KIND, STEPS))
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use laurus_scene::{Id, Registry, Scene};
+impl Section {
+    fn goes_on_now(&mut self, names: &mut Names<'_>) {
+        let changes = mem::take(&mut self.changes);
 
-    use super::SaveText;
+        self.changes = names.changes_now(changes);
+        names.goes_on_now(&mut self.held);
+    }
 
-    const SAVE: &str = r#"laurus = "save"
-version = 1
-scene = "street.toml"
-watches = "hut/lamp"
-later = [[13.0, "hut/lamp", "later", { table = { of = { entity = "hut/lamp" } } }]]
+    fn written(self, registry: &Registry) -> Table {
+        let mut held = self.held;
 
-[changes]
-gone = ["hut/lamp/glass"]
+        held.insert(CHANGES.to_owned(), self.changes.written(registry).into());
+        held
+    }
+}
 
-[changes.versions]
-place = 1
+impl Saved {
+    pub fn with_the_names_of_now(
+        self,
+        began: &Unfolded,
+        files: &PrefabFiles,
+        registry: &Registry,
+    ) -> (Self, Heard) {
+        let whole = Section {
+            held: self.held.clone(),
+            changes: self.changes.clone(),
+        };
+        let regions: Vec<(Id, Section)> = self
+            .regions
+            .iter()
+            .filter_map(|(id, section)| {
+                let changes = changes_in(section, registry).ok()?;
+                let held = Table::clone(section);
 
-[changes.whole]
+                Some((id.clone(), Section { held, changes }))
+            })
+            .collect();
 
-[changes.entities.guard]
-place.at = [3.0, 4.0, 5.0]
+        let all = regions.iter().map(|(_, section)| section).chain([&whole]);
 
-[changes.entities."hut/lamp"]
-parent = "hut/shelf"
+        let told = Told::by(all.map(|section| &section.changes));
+        let mut names = Names::of(&self, told, (began, files, registry));
 
-[kept]
-coins = 4
-friend = { entity = "hut/lamp" }
-said = "hut/lamp"
-all = [{ entity = "hut/lamp" }, { entity = "guard" }]
+        let (whole, regions) = loop {
+            names.knows_all_its_names_now();
 
-[kept_before]
-coins = 3
+            let mut whole = whole.clone();
 
-[scripts."hut/lamp"]
-near = { entity = "guard" }
-own = { entity = "hut/lamp/wick" }
+            whole.goes_on_now(&mut names);
+            names.besides_now(&mut whole.held);
 
-[films]
-"hut/lamp" = 12.25
+            let regions: Vec<(Id, Section)> = regions
+                .iter()
+                .filter_map(|(id, section)| {
+                    let id = names.named_now(id)?;
+                    let mut section = section.clone();
 
-[regions."hut/lamp/yard"]
-moving = { "hut/lamp/yard/ball" = [[1.0, 0.0, 2.0], [0.0, 3.0, 0.0]] }
+                    section.goes_on_now(&mut names);
 
-[regions."hut/lamp/yard".changes]
-gone = []
+                    Some((id, section))
+                })
+                .collect();
 
-[regions."hut/lamp/yard".changes.versions]
-
-[regions."hut/lamp/yard".changes.whole]
-
-[regions."hut/lamp/yard".changes.entities."hut/lamp/yard/ball"]
-parent = "hut/lamp/yard"
-"#;
-
-    #[test]
-    fn a_save_names_one_called_anew_so_wherever_it_names_an_entity_and_nowhere_else() {
-        let registry = Registry::default();
-        let [from, to] = ["hut/lamp", "hut/lantern"].map(|text| Id::new(text).expect("an id"));
-
-        let anew = |id: &Id| {
-            if *id == from || id.is_in(&from) {
-                id.moved(&from, &to).expect("an id")
-            } else {
-                id.clone()
+            if !names.starts_over() {
+                break (whole, regions);
             }
         };
 
-        let save = SaveText::read(SAVE).expect("a save");
-        let mut after = Scene::default();
-
-        for (id, written) in save
-            .made_of(Scene::default(), &registry)
-            .expect("a scene")
-            .entities
-        {
-            let parent = written.parent.as_ref().map(&anew);
-
-            after
-                .entities
-                .insert(anew(&id), laurus_scene::Written { parent, ..written });
+        for file in &names.left_alone {
+            tracing::warn!(
+                file,
+                scene = names.scene,
+                "it cannot be told what a save means by names that were given anew; they are left \
+                 as they are"
+            );
         }
 
-        let called = save
-            .called_anew(anew, &after, &registry)
-            .expect("a save, as it was");
-        let expected = SAVE
-            .replace("hut/lamp", "hut/lantern")
-            .replace("said = \"hut/lantern\"", "said = \"hut/lamp\"");
+        let heard = names.heard;
 
-        assert_eq!(called, SaveText::read(&expected).expect("a save"));
-        assert_eq!(SaveText::read(&called.written()).expect("a save"), called);
-        assert_eq!(called.scene(), "street.toml");
+        let saved = Self {
+            changes: whole.changes,
+            regions: regions
+                .into_iter()
+                .map(|(id, section)| (id, Arc::new(section.written(registry))))
+                .collect(),
+            held: whole.held,
+            ..self
+        };
+
+        (saved, heard)
     }
 }

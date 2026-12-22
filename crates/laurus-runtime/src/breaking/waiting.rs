@@ -9,8 +9,8 @@ const AT: &str = "at";
 const IMPULSE: &str = "impulse";
 const JOULES: &str = "joules";
 const IS_BORNE_ALREADY: &str = "is_borne_already";
-const STRIKERS: &str = "strikers";
-const WHO: &str = "who";
+pub const STRIKERS: &str = "strikers";
+pub const WHO: &str = "who";
 const KILOGRAMS: &str = "kilograms";
 const VELOCITY: &str = "velocity";
 

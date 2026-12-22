@@ -61,12 +61,18 @@ goes in the window, which events the world hears and where the eye stands.
 - **The text of scripts is the person's**: a line that would still find the entity by its old id is told in the
   messages with its file and line, for what carries the script (`StillSaid`), and is not touched. Quotes are read by
   `laurus-script` (`quoted_in`), which knows the language.
-- **An id that changed is followed into other files once the scene is saved, and only when the person says so** (`Following`,
+- **A scene is saved with what its entities were once called** (`called_anew`, `scene.md`), for players' saves, and nobody is asked:
+  as it lies on the disk and then every rename since, of what lay there (`CalledAnew::and_since`). One of an entity made since is none, and neither is a rename undone or made back
+  before the save; one made back after it is a line more, since a save from between has the other name
+  (`a_scene_says_what_was_called_anew_once_it_is_saved_and_nothing_of_what_was_never_on_disk`). The lines are with the document from the rename on, so
+  a game played from what is edited, and work taken up again, have them too
+  (`what_is_played_before_it_is_saved_and_what_is_kept_of_it_say_what_was_called_anew_too`). Past `MOST_CALLED_ANEW` the oldest go.
+- **An id that changed is followed into other scenes once the scene is saved, and only when the person says so** (`Following`,
   `following.rs`). A document keeps what was called anew since it was last saved (`called_since_it_was_saved`): a rename undone, or
   made back, is not among it. As the scene is saved, what else says the old id is worked out from the file as it lay on the disk: every
-  scene of the project that places this one, or places one that does, however deep, and every saved game of any of them
-  (`an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep_and_into_a_save`,
-  `a_game_saved_before_an_id_changed_goes_on_with_what_it_did_to_the_one_called_so`). The scene itself is written at once and a dialog
+  scene of the project that places this one, or places one that does, however deep
+  (`an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep`). Saved games need none of it: they find who is meant as they are loaded
+  (`a_game_saved_before_an_id_changed_goes_on_with_what_it_did_to_the_one_called_so`). The scene itself is written at once and a dialog
   (`NamedElsewhere`) names each file, how many of its lines change and whether its own layout or comments go; *Rename there too*
   writes them, *Leave them* writes nothing, and what waited for the save waits for the answer
   (`what_waited_for_the_save_waits_for_the_answer_and_what_is_left_is_not_written`). A name is followed where it is meant and as it was said, by the
@@ -75,7 +81,7 @@ goes in the window, which events the world hears and where the eye stands.
   the new id already, or in which another would be found by it, stays as it is and the dialog says why, and so does every scene that places it.
   Each is read again right before it is written and left where something else wrote it meanwhile, and goes through a temporary
   file, a sync and a rename (`what_cannot_be_told_apart_or_was_written_meanwhile_stays_as_it_is`). Packs are never written, *Save as* follows nothing,
-  and what plugins hold in a save and the scripts of other scenes keep what they say.
+  and the scripts of other scenes keep what they say.
 - **A prefab made of entities stands in for them** (`stands_in`, `standing_in.rs`): the file is written
   (`prefab_of`), then one deed takes them out and places it under the parent they had, where the first of them stood,
   its own place left out of the file. Undo brings them back as they were and leaves the file, as it leaves one brought

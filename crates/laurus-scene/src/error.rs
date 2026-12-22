@@ -165,6 +165,12 @@ pub enum Error {
     ClipTwice { name: String },
     #[error("a flipbook holds more than {most} clips")]
     TooManyClips { most: usize },
+    #[error(
+        "number {number} of what was called anew is no two ids: what an entity of the scene was called and what it is called since"
+    )]
+    NotCalledAnew { number: usize },
+    #[error("more than {most} entities of a scene were called anew")]
+    TooManyCalledAnew { most: usize },
     #[error("two parts are called {part}")]
     RegisteredTwice { part: &'static str },
 }

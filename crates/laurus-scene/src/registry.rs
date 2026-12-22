@@ -11,6 +11,7 @@ use toml::Table;
 use crate::{
     error::{Error, Result},
     form::{Form, Grids},
+    id::Id,
     mirror::stirred_among,
     moment::of_every,
     part::{Part, Wrong},
@@ -19,13 +20,14 @@ use crate::{
         Point, Region, River, Road, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View,
         Water, Wind,
     },
+    scene::Parts as WrittenParts,
     showing::Group,
     spelt::{
         Spelt, form_of, is_as_told, is_put, is_set, is_taken, plain, written_as_spelt, written_of,
         written_with,
     },
     tiles::WrittenTiles,
-    value::{Field, Step, Value},
+    value::{Field, Kind, Step, Value},
 };
 
 const FIELDS_THAT_TELL_A_PART: usize = 2;
@@ -308,6 +310,28 @@ impl Default for Registry {
 }
 
 impl Registry {
+    pub fn entities_named_in<'a>(
+        &'a self,
+        parts: &'a WrittenParts,
+    ) -> impl Iterator<Item = (&'a str, &'a str, Id)> {
+        parts
+            .iter()
+            .filter_map(|(name, table)| Some((self.part(name)?, table)))
+            .flat_map(|(part, table)| {
+                table
+                    .iter()
+                    .filter(|(key, _)| {
+                        part.fields
+                            .iter()
+                            .find(|field| field.name == *key)
+                            .is_none_or(|field| field.kind == Kind::Entity)
+                    })
+                    .filter_map(|(key, value)| {
+                        Some((part.name, key.as_str(), Id::new(value.as_str()?)?))
+                    })
+            })
+    }
+
     #[must_use]
     #[track_caller]
     pub fn with<T: Part>(mut self) -> Self {

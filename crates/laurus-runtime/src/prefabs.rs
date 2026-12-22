@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use bevy_ecs::{
@@ -108,6 +109,28 @@ impl PrefabFiles {
 
     pub(crate) fn played(&self) -> FilesPlayed {
         self.played.clone()
+    }
+
+    pub(crate) fn heard_by_nobody(&self) -> Self {
+        Self {
+            eye: Eye::default(),
+            played: FilesPlayed::default(),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn is_there(&self, file: &str) -> bool {
+        self.roots.found(file).is_ok()
+    }
+
+    pub(crate) fn as_written(&self, file: &str, registry: &Registry) -> Result<Arc<Scene>> {
+        if let Some(held) = self.prefabs.held(file) {
+            return Ok(Arc::clone(held));
+        }
+
+        let path = self.roots.found(file)?;
+
+        read_and_noted(&path, registry, &self.played, (file, Holds::APrefab)).map(Arc::new)
     }
 
     pub(crate) fn leaving_regions_folded(self) -> Self {
@@ -374,6 +397,12 @@ pub fn instance(
         }
 
         let unfolded = files.unfolded(&scene, None, world.resource(), most);
+
+        if let Ok(unfolded) = &unfolded {
+            world
+                .resource_mut::<Regions>()
+                .hears(unfolded.called_anew.clone());
+        }
 
         Some(unfolded.map(|unfolded| {
             let lacks = unfolded.amiss.iter().find_map(|amiss| match amiss {

@@ -24,7 +24,7 @@ use laurus_physics::{
 };
 use laurus_scene::{Clock, Id, Known, Model, Place, Standing, Static};
 
-pub use self::waiting::AboutToBreak;
+pub use self::waiting::{AboutToBreak, STRIKERS, WHO};
 use self::{
     loosened::{
         Piece, Thrown, comes_loose, held_below, joules_of, kept_within, kilograms_near, thrown,

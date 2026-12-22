@@ -1,22 +1,19 @@
 use std::fs;
 
 use laurus_fuzz::{Fuzzer, Verdict};
-use laurus_runtime::SaveText;
 use laurus_scene::{Id, Scene};
 
-use super::tests::{SAVE, STREET, TOWN, Village, id};
+use super::tests::{STREET, TOWN, Village, id};
 use crate::document::called_anew;
 
-const WORDS: [&str; 30] = [
+const WORDS: [&str; 26] = [
     "laurus",
     "version",
     "\"scene\"",
-    "\"save\"",
     "scene",
     "from",
     "gone",
     "parent",
-    "changes",
     "entities",
     "entities.first",
     "entities.\"first/lamp\"",
@@ -30,8 +27,6 @@ const WORDS: [&str; 30] = [
     "\"first/lamp\"",
     "gaze.at",
     "script",
-    "watches",
-    "kept",
     "entity",
     "[]",
     "{}",
@@ -40,12 +35,9 @@ const WORDS: [&str; 30] = [
     "nan",
 ];
 
-const OF_A_SAVE: &str = "\"save\"";
-
 #[test]
-fn an_id_followed_into_any_scene_and_any_save_leaves_them_as_they_were_but_for_it_or_untouched() {
+fn an_id_followed_into_any_scene_leaves_it_as_it_was_but_for_it_or_untouched() {
     let village = Village::of("fuzzed", &[("street.toml", STREET), ("town.toml", TOWN)]);
-    let slot = village.folder.join("../beside/saves/Huts/slot-1.toml");
     let street = village.folder.join("street.toml");
     let [from, to] = ["lamp", "lantern"].map(id);
 
@@ -71,15 +63,8 @@ fn an_id_followed_into_any_scene_and_any_save_leaves_them_as_they_were_but_for_i
 
     let hut = fs::read_to_string(village.folder.join("hut.toml")).expect("the hut");
 
-    Fuzzer::of_text([STREET, SAVE], WORDS).texts(|text| {
-        let [scene, save] = if text.contains(OF_A_SAVE) {
-            [STREET, text]
-        } else {
-            [text, SAVE]
-        };
-
-        fs::write(&street, scene).expect("a scene");
-        fs::write(&slot, save).expect("a save");
+    Fuzzer::of_text([STREET], WORDS).texts(|text| {
+        fs::write(&street, text).expect("a scene");
 
         let before = village.looked_into("street.toml");
         let following = village.following(&document);
@@ -87,12 +72,6 @@ fn an_id_followed_into_any_scene_and_any_save_leaves_them_as_they_were_but_for_i
             .follows
             .iter()
             .find(|follows| follows.named == "street.toml");
-
-        for follows in &following.follows {
-            if follows.is_a_save {
-                SaveText::read(&follows.becomes).expect("a save, as it was");
-            }
-        }
 
         if let Some(follows) = of_the_street {
             saves_the_hut(&village, &hut);

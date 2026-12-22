@@ -5,11 +5,11 @@ use std::{
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_runtime::{Folders, Opened, PrefabFiles, Roots, SaveText, Saves};
+use laurus_runtime::{Folders, Opened, PrefabFiles};
 use laurus_scene::{Id, Registry, Scene};
 
 use crate::{
-    document::{Document, Told, Unfollowed, called_anew},
+    document::{Document, Told, Unfollowed},
     error::{Error, Result},
     files::{Files, Kind, relative},
     versions::refuses_what_wants_a_lock,
@@ -21,7 +21,6 @@ const PLACES: &str = "from";
 pub struct Follows {
     pub path: PathBuf,
     pub named: String,
-    pub is_a_save: bool,
     pub lines: usize,
     pub is_laid_out_anew: bool,
     was: String,
@@ -31,7 +30,7 @@ pub struct Follows {
 #[derive(Debug)]
 enum Why {
     NotRead(Box<laurus_runtime::Error>),
-    NoSave(Box<laurus_scene::Error>),
+    NotUnderstood(Box<laurus_scene::Error>),
     Names(Unfollowed),
     Places { left: String },
 }
@@ -53,7 +52,6 @@ struct Followed {
     before: Scene,
     becomes: Scene,
     lacks: BTreeSet<Id>,
-    called: Vec<[Id; 2]>,
 }
 
 enum Seen {
@@ -89,18 +87,12 @@ impl fmt::Display for Why {
                     ..
                 } => formatter.write_str("it does not read as a scene"),
 
-                laurus_runtime::Error::Save {
-                    source: laurus_scene::Error::NotText { .. },
-                    ..
-                } => formatter.write_str("it does not read as a saved game"),
-
-                laurus_runtime::Error::Scene { source, .. }
-                | laurus_runtime::Error::Save { source, .. } => source.fmt(formatter),
+                laurus_runtime::Error::Scene { source, .. } => source.fmt(formatter),
 
                 source => source.fmt(formatter),
             },
 
-            Self::NoSave(source) => source.fmt(formatter),
+            Self::NotUnderstood(source) => source.fmt(formatter),
             Self::Names(unfollowed) => unfollowed.fmt(formatter),
             Self::Places { left } => write!(formatter, "it places {left}, which stays as it is"),
         }
@@ -115,7 +107,7 @@ impl From<laurus_runtime::Error> for Why {
 
 impl From<laurus_scene::Error> for Why {
     fn from(source: laurus_scene::Error) -> Self {
-        Self::NoSave(Box::new(source))
+        Self::NotUnderstood(Box::new(source))
     }
 }
 
@@ -132,9 +124,6 @@ impl Why {
             Self::NotRead(source) if matches!(
                 &**source,
                 laurus_runtime::Error::Scene {
-                    source: laurus_scene::Error::NotOfItsKind { .. },
-                    ..
-                } | laurus_runtime::Error::Save {
                     source: laurus_scene::Error::NotOfItsKind { .. },
                     ..
                 }
@@ -257,7 +246,6 @@ impl Looking<'_> {
             becomes: prefabs.folded(&after, self.registry)?,
             before,
             lacks: BTreeSet::new(),
-            called: self.called.to_vec(),
         };
 
         self.seen
@@ -366,86 +354,28 @@ impl Looking<'_> {
         let becomes = prefabs_after.folded(&after, self.registry)?;
         let text = becomes.written(self.registry);
 
-        self.takes(path, false, [was, laid_out, text]);
+        self.takes(path, [was, laid_out, text]);
 
         Ok(Seen::Follows(Box::new(Followed {
             before,
             becomes,
             lacks,
-            called,
         })))
     }
 
-    fn takes(&mut self, path: &Path, is_a_save: bool, [was, laid_out, becomes]: [String; 3]) {
+    fn takes(&mut self, path: &Path, [was, laid_out, becomes]: [String; 3]) {
         if laid_out == becomes {
             return;
         }
 
         self.following.follows.push(Follows {
             path: path.to_owned(),
-            named: if is_a_save {
-                path.file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned()
-            } else {
-                self.named(path)
-            },
-            is_a_save,
+            named: self.named(path),
             lines: lines_apart(&laid_out, &becomes),
             is_laid_out_anew: laid_out != was,
             was,
             becomes,
         });
-    }
-
-    fn looks_at_a_save(&mut self, path: &Path, roots: &Roots) -> Followable<()> {
-        let (was, save) = SaveText::opened(path)?;
-        let Ok(scene) = roots.found(save.scene()) else {
-            return Ok(());
-        };
-        let scene = whole(&scene);
-
-        self.looks_at(&scene);
-
-        let followed = match self.seen.get(&scene) {
-            Some(Seen::Follows(followed)) => followed,
-
-            Some(Seen::Stays) => {
-                return Err(Why::Places {
-                    left: self.named(&scene),
-                });
-            }
-
-            Some(Seen::PlacesNoneOfIt) | None => return Ok(()),
-        };
-
-        let scene = save.made_of(followed.before.clone(), self.registry)?;
-        let lacks = followed
-            .once_there()
-            .filter(|id| !scene.entities.contains_key(id))
-            .cloned()
-            .collect();
-
-        let told = Told {
-            scene,
-            said: save.names(self.registry)?,
-            lacks,
-        };
-
-        let after = self.follows_all(told, &followed.called)?;
-
-        let anew = |id: &Id| {
-            followed.called.iter().fold(id.clone(), |id, [from, to]| {
-                called_anew(&id, [from, to]).unwrap_or(id)
-            })
-        };
-        let laid_out = save.written();
-        let becomes = save.called_anew(anew, &after, self.registry)?.written();
-
-        self.takes(path, true, [was, laid_out, becomes]);
-
-        Ok(())
     }
 }
 
@@ -485,20 +415,6 @@ impl Following {
 
             if files::pack_around(&path).is_none() {
                 looking.looks_at(&path);
-            }
-        }
-
-        let saves = Saves::of_the_game_of(&itself, project, &folders.saves);
-        let roots = Roots::of(&itself, project, &folders.sources);
-
-        for (slot, _) in saves.all() {
-            let Some(slot) = Id::new(&slot) else {
-                continue;
-            };
-            let path = saves.path(&slot);
-
-            if let Err(why) = looking.looks_at_a_save(&path, &roots) {
-                looking.leaves(&path, format!("the saved game {slot}"), &why);
             }
         }
 

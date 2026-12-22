@@ -73,11 +73,6 @@ fn a_scene_saved_with_an_id_that_changed_says_who_else_says_it_and_renames_it_th
         driven.said()
     );
     assert!(driven.finds("room.toml").is_some());
-    assert!(
-        driven.finds("Saved game slot-1").is_some(),
-        "{:?}",
-        driven.said()
-    );
 
     driven.click_on(RENAMES_ELSEWHERE);
 
@@ -86,12 +81,8 @@ fn a_scene_saved_with_an_id_that_changed_says_who_else_says_it_and_renames_it_th
         driven.text("room.toml"),
         A_ROOM.replace("first/lamp", "first/lantern")
     );
-    assert!(
-        driven
-            .text("saves/Lifts/slot-1.toml")
-            .contains("watches = \"lantern\"")
-    );
-    assert!(driven.was_told("Renamed in room.toml, slot-1 too"));
+    assert_eq!(driven.text("saves/Lifts/slot-1.toml"), A_SAVE);
+    assert!(driven.was_told("Renamed in room.toml too"));
 
     driven.calls("other", "another");
     driven.press_with_control(Key::KeyS);
@@ -189,7 +180,6 @@ fn begins() {
     driven.frame(&[]);
     driven.click_on(RENAMES_ELSEWHERE);
 
-    let save = driven.text("saves/Lifts/carried.toml");
     let mut goes_on =
         Stage::open(&driven.gpu, &room, &folders, Game::default()).expect("the game begins");
 
@@ -199,6 +189,4 @@ fn begins() {
 
     assert_eq!(stands("first/lamp"), None);
     assert_eq!(stands("first/lantern"), Some(DVec3::new(7.0, 0.0, 0.0)));
-    assert!(save.contains("first/lantern"), "{save}");
-    assert!(!save.contains("lamp\""), "{save}");
 }

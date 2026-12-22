@@ -943,6 +943,7 @@ impl Document {
 
         self.prefabs = prefabs;
         self.as_saved = as_saved;
+        self.remembers_what_was_called_otherwise();
         self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, &[]);
 
         if is_saved {
@@ -1437,6 +1438,17 @@ impl Document {
 
             self.called_anew.push([from, to]);
         }
+
+        self.remembers_what_was_called_otherwise();
+    }
+
+    fn remembers_what_was_called_otherwise(&mut self) {
+        let was_there = |id: &Id| self.as_saved.entities.contains_key(id);
+
+        self.scene.called_anew = self
+            .as_saved
+            .called_anew
+            .and_since(&self.called_since_saved, was_there);
     }
 
     pub fn called_since_it_was_saved(&self) -> &[[Id; 2]] {

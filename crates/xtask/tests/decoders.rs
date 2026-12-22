@@ -126,9 +126,8 @@ const EDITOR_UNSAVED: &[&str] =
     &["what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const FETCHED_BEFORE: &[&str] =
     &["where_what_was_fetched_lies_in_any_text_is_read_and_written_as_the_same_or_refused"];
-const FOLLOWED: &[&str] = &[
-    "an_id_followed_into_any_scene_and_any_save_leaves_them_as_they_were_but_for_it_or_untouched",
-];
+const FOLLOWED: &[&str] =
+    &["an_id_followed_into_any_scene_leaves_it_as_it_was_but_for_it_or_untouched"];
 const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SCRIPTS: &[&str] = &[
     "a_script_of_any_text_plays_within_its_bounds_or_is_refused",

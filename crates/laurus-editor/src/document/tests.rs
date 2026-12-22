@@ -627,6 +627,105 @@ fn what_nobody_watches_is_taken_up_when_it_is_asked_after() {
     );
 }
 
+fn said_to_have_been_called(path: &Path) -> Vec<String> {
+    let text = fs::read_to_string(path).expect("a scene");
+
+    text.lines()
+        .skip_while(|line| !line.starts_with("called_anew"))
+        .skip(1)
+        .take_while(|line| *line != "]")
+        .map(|line| line.trim().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_scene_says_what_was_called_anew_once_it_is_saved_and_nothing_of_what_was_never_on_disk() {
+    let scratch = Scratch::new("says-what-was-called");
+    let path = scratch.0.join("scene.toml");
+
+    let mut document = scratch.opened(STREET);
+
+    document.save().expect("a save");
+
+    let untouched = fs::read_to_string(&path).expect("a scene");
+
+    assert!(!untouched.contains("called_anew"), "{untouched}");
+
+    let stone = document
+        .add("stone", Written::default().with(&at(4.0)), &Among::ByItsId)
+        .expect("a stone");
+
+    document.calls(&stone, &id("rock"));
+    document.calls(&id("post"), &id("pole"));
+    document.calls(&id("lamp"), &id("lantern"));
+    document.undo();
+
+    assert_eq!(said_to_have_been_called(&path), Vec::<String>::new());
+
+    document.save().expect("a save");
+
+    assert_eq!(said_to_have_been_called(&path), ["[\"post\", \"pole\"],"]);
+
+    document.calls(&id("rock"), &id("boulder"));
+    document.calls(&id("pole"), &id("post"));
+    document.save().expect("a save");
+
+    let all = [
+        "[\"post\", \"pole\"],",
+        "[\"rock\", \"boulder\"],",
+        "[\"pole\", \"post\"],",
+    ];
+
+    assert_eq!(said_to_have_been_called(&path), all);
+
+    document.undo();
+    document.save().expect("a save");
+
+    assert_eq!(said_to_have_been_called(&path)[..3], all);
+    assert_eq!(
+        said_to_have_been_called(&path)[3..],
+        ["[\"post\", \"pole\"],"]
+    );
+    assert_eq!(
+        document.scene().called_anew,
+        scratch.again().scene().called_anew
+    );
+}
+
+#[test]
+fn what_is_played_before_it_is_saved_and_what_is_kept_of_it_say_what_was_called_anew_too() {
+    let scratch = Scratch::new("says-it-before-it-is-saved");
+
+    let mut document = scratch.opened(STREET);
+
+    document.calls(&id("post"), &id("pole"));
+
+    let kept = document.put_into_text()().expect("a text");
+
+    assert!(kept.contains("[\"post\", \"pole\"]"), "{kept}");
+
+    let written = fs::read_to_string(scratch.0.join("scene.toml")).expect("a scene");
+
+    fs::write(
+        scratch.0.join("scene.toml"),
+        written.replace(
+            "version = 1\n",
+            "version = 1\ncalled_anew = [[\"kerb\", \"lamp\"]]\n",
+        ),
+    )
+    .expect("a scene");
+    document
+        .takes_up_what_was_written_elsewhere()
+        .expect("it follows");
+
+    let kept = document.put_into_text()().expect("a text");
+
+    assert!(
+        kept.contains("    [\"kerb\", \"lamp\"],\n    [\"post\", \"pole\"],\n"),
+        "{kept}"
+    );
+}
+
 #[test]
 fn many_deeds_gathered_are_undone_and_done_again_as_one() {
     let scratch = Scratch::new("gathered");
@@ -796,7 +895,8 @@ fn every_place_that_names_an_entity_follows_it_to_another_id_and_comes_back_at_o
 
     document.undo();
 
-    assert_eq!(document.scene(), &opened);
+    assert_eq!(document.scene().entities, opened.entities);
+    assert_eq!(document.scene().strays, opened.strays);
     assert_eq!(
         document.take_what_is_called_anew(),
         [[id("shed"), id("hut")]]

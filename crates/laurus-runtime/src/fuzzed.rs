@@ -42,13 +42,14 @@ use crate::{
     record::{self, Record},
     regions::with_the_regions,
     roots::Roots,
-    saves::{SaveText, Saved, picture_meant, plain, taken},
+    saves::{Saved, picture_meant, plain, taken},
     settings::Page,
     stage::{Folders, begun_or_come_back},
 };
 
 const START: &str = r#"laurus = "scene"
 version = 1
+called_anew = [["case", "box"], ["ring", "ball"], ["guard", "aside"], ["aside", "guard"]]
 
 [sky]
 sun_height = 38.0
@@ -302,6 +303,7 @@ turn = { from = "flees", to = "wanders", when = "on and seconds >= 1e9 and dista
 "#;
 const VILLAGE: &str = r#"laurus = "scene"
 version = 1
+called_anew = [["wheel", "mill"]]
 
 [entities.crate]
 place.at = [1, 2, 0]
@@ -343,8 +345,12 @@ looks_from = [0.0, 1.7, 3.0]
 players = 3
 later = [[13.0, "box", "later", { nothing = true }], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
 
+[called_anew]
+"start.toml" = [["case", "box"]]
+"village.toml" = []
+
 [changes]
-gone = ["ball"]
+gone = ["ball", "ring"]
 
 [changes.versions]
 place = 1
@@ -367,6 +373,7 @@ steer = { less = ["KeyA"], more = ["KeyD"] }
 coins = 4
 best = { vector = [1.0, 2.0, 3.0] }
 friend = { entity = "box" }
+miller = { entity = "village/wheel" }
 
 [kept_before]
 coins = 3
@@ -454,7 +461,8 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 81] = [
+const WORDS: [&str; 82] = [
+    "called_anew",
     "laurus",
     "version",
     "scene",
@@ -693,25 +701,6 @@ fn a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused() {
             let mut game = game();
 
             scratch.write("save.toml", text.as_bytes());
-
-            let [was, is] = ["box", "crate"].map(|text| Id::new(text).expect("an id"));
-
-            let called = SaveText::read(text).and_then(|save| {
-                let after = save.made_of(Scene::default(), game.registry())?;
-
-                save.called_anew(
-                    |id| if *id == was { is.clone() } else { id.clone() },
-                    &after,
-                    game.registry(),
-                )
-            });
-
-            if let Ok(called) = called {
-                let again = SaveText::read(&called.written()).expect("a save, as it was");
-                let names = again.names(game.registry()).expect("the same changes");
-
-                assert!(!names.contains(&was));
-            }
 
             let read =
                 Saved::read(&path, game.registry(), game.world.resource()).and_then(|saved| {

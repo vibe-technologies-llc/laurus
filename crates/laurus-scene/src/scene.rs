@@ -14,6 +14,7 @@ use bevy_ecs::{
 use toml::{Table, Value};
 
 use crate::{
+    called::{CALLED_ANEW, CalledAnew},
     error::{Error, Result},
     form::{Form, Grids},
     header::{headed, undated},
@@ -55,6 +56,7 @@ pub struct Written {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
+    pub called_anew: CalledAnew,
     pub whole: Parts,
     pub entities: BTreeMap<Id, Written>,
     pub strays: BTreeMap<Id, Written>,
@@ -425,6 +427,10 @@ impl Scene {
     pub fn read(text: &str, registry: &Registry) -> Result<Self> {
         let mut table = undated(text, KIND, STEPS)?;
 
+        let called_anew = table
+            .remove(CALLED_ANEW)
+            .map_or_else(|| Ok(CalledAnew::default()), |said| CalledAnew::read(&said))?;
+
         let mut named = |key: &str| match table.remove(key) {
             None => Ok(Table::new()),
             Some(Value::Table(table)) => Ok(table),
@@ -436,6 +442,7 @@ impl Scene {
 
         let reading = Reading::of(registry, versions, KIND)?;
         let scene = Self {
+            called_anew,
             whole: table
                 .into_iter()
                 .map(|(name, written)| Ok((name.clone(), reading.part(KIND, &name, written)?)))
@@ -529,6 +536,9 @@ impl Scene {
 
     pub fn written(&self, registry: &Registry) -> String {
         let mut text = headed(KIND, STEPS);
+
+        self.called_anew.write(&mut text);
+
         let versions: Vec<_> = self
             .parts_named()
             .into_iter()
@@ -661,6 +671,7 @@ impl Scene {
         entities: impl IntoIterator<Item = Entity>,
     ) -> Self {
         Self {
+            called_anew: CalledAnew::default(),
             whole: Self::whole_of(world, registry),
             entities: entities
                 .into_iter()

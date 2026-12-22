@@ -8,6 +8,7 @@ use std::{
 use toml::Table;
 
 use crate::{
+    called::CalledAnew,
     error::{Error, Result},
     id::Id,
     part::Part as _,
@@ -35,6 +36,7 @@ pub enum Amiss {
 pub struct Unfolded {
     pub scene: Scene,
     pub regions: BTreeMap<Id, Scene>,
+    pub called_anew: BTreeMap<String, CalledAnew>,
     pub amiss: Vec<Amiss>,
 }
 
@@ -294,6 +296,17 @@ impl<'a> Unfolding<'a> {
         Ok(&self.contents[file.as_str()])
     }
 
+    fn called_anew(&self) -> BTreeMap<String, CalledAnew> {
+        self.contents
+            .keys()
+            .filter_map(|file| {
+                let scene = self.prefabs.held(file)?;
+
+                Some(((*file).to_owned(), scene.called_anew.clone()))
+            })
+            .collect()
+    }
+
     fn place(&mut self, file: &str, around: &Id, into: &mut Contents) -> Result<()> {
         let most = self.most;
 
@@ -541,6 +554,10 @@ impl Prefabs {
         self.files.retain(|file, _| !files.contains(file));
     }
 
+    pub fn held(&self, file: &str) -> Option<&Arc<Scene>> {
+        self.files.get(file)
+    }
+
     pub fn has(&self, file: &str) -> bool {
         self.files.contains_key(file)
     }
@@ -604,6 +621,7 @@ impl Prefabs {
             })
             .collect();
         let scene = Scene {
+            called_anew: scene.called_anew.clone(),
             whole: scene.whole.clone(),
             entities,
             strays,
@@ -614,6 +632,7 @@ impl Prefabs {
         Ok(Unfolded {
             scene,
             regions,
+            called_anew: unfolding.called_anew(),
             amiss: unfolding.amiss,
         })
     }
@@ -624,6 +643,7 @@ impl Prefabs {
         let mut unfolding = Unfolding::of(self);
         let mut expected = Contents::default();
         let mut folded = Scene {
+            called_anew: scene.called_anew.clone(),
             whole: scene.whole.clone(),
             entities: scene.strays.clone(),
             strays: Entities::new(),

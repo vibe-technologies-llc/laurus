@@ -29,6 +29,7 @@ const VALLEY: &str = include_str!("../../../scenes/valley.toml");
 const LANTERN: &str = include_str!("../../../scenes/lantern.toml");
 const EVERY_KEY: &str = r#"laurus = "scene"
 version = 1
+called_anew = [["road", "street"], ["street", "lane"], ["lane", "street"]]
 
 [versions]
 lamp = 1

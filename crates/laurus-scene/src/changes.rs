@@ -68,26 +68,15 @@ impl Changes {
         &self.gone
     }
 
-    #[must_use]
-    pub fn with_whole(self, whole: Parts) -> Self {
-        Self { whole, ..self }
+    pub fn into_parts(self) -> (Parts, BTreeMap<Id, Written>, BTreeSet<Id>) {
+        (self.whole, self.entities, self.gone)
     }
 
-    #[must_use]
-    pub fn called_anew(self, anew: impl Fn(&Id) -> Id, after: &Scene) -> Self {
+    pub const fn of(whole: Parts, entities: BTreeMap<Id, Written>, gone: BTreeSet<Id>) -> Self {
         Self {
-            whole: self.whole,
-            entities: self
-                .entities
-                .into_iter()
-                .map(|(id, written)| {
-                    let id = anew(&id);
-                    let written = after.entities.get(&id).cloned().unwrap_or(written);
-
-                    (id, written)
-                })
-                .collect(),
-            gone: self.gone.iter().map(anew).collect(),
+            whole,
+            entities,
+            gone,
         }
     }
 

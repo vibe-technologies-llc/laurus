@@ -3,7 +3,7 @@ use std::{
     fmt, iter, mem,
 };
 
-use laurus_scene::{Id, Kind, Parts, Registry, Scene, Written};
+use laurus_scene::{Id, Parts, Registry, Scene, Written};
 use laurus_script::quoted_in;
 
 use super::Editing;
@@ -474,22 +474,7 @@ impl<'a> Calling<'a> {
     }
 
     fn named_in<'b>(&'b self, parts: &'b Parts) -> impl Iterator<Item = (&'b str, &'b str, Id)> {
-        parts
-            .iter()
-            .filter_map(|(name, table)| Some((self.registry.part(name)?, table)))
-            .flat_map(|(part, table)| {
-                table
-                    .iter()
-                    .filter(|(key, _)| {
-                        part.fields
-                            .iter()
-                            .find(|field| field.name == *key)
-                            .is_none_or(|field| field.kind == Kind::Entity)
-                    })
-                    .filter_map(|(key, value)| {
-                        Some((part.name, key.as_str(), Id::new(value.as_str()?)?))
-                    })
-            })
+        self.registry.entities_named_in(parts)
     }
 
     fn parts_after(&self, asking: Option<&Id>, parts: &Parts) -> Option<Parts> {

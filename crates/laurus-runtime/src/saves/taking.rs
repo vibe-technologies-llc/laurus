@@ -17,10 +17,10 @@ use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR, HANDBRAKE,
-    HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER,
-    LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM,
-    SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE,
+    ABOUT_TO_BREAK, ASKS, BRAKE, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR,
+    HANDBRAKE, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND,
+    LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS,
+    RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE,
     VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
 };
 use crate::{
@@ -373,6 +373,20 @@ fn asked_in(world: &World) -> Table {
         .collect()
 }
 
+fn known_to(began: &Unfolded, regions: &Regions, scene: &str) -> Value {
+    let mut known = regions.heard().clone();
+
+    known.extend(began.called_anew.clone());
+    known.insert(scene.to_owned(), began.scene.called_anew.clone());
+
+    Value::Table(
+        known
+            .into_iter()
+            .map(|(file, called_anew)| (file, called_anew.written()))
+            .collect(),
+    )
+}
+
 fn besides(world: &World, scene: &str) -> Table {
     let clock = world.resource::<Clock>();
     let seat = world.resource::<Seat>();
@@ -415,6 +429,9 @@ pub fn taken(
     names_what_has_none(world, regions);
 
     let registry = world.resource::<Registry>().clone();
+    let mut besides = besides(world, scene);
+
+    besides.insert(CALLED_ANEW.to_owned(), known_to(began, regions, scene));
 
     Taken {
         moment: Moment::of(world, &registry),
@@ -427,7 +444,7 @@ pub fn taken(
         holds: world.resource::<Holdings>().copied(world),
         kept: world.resource::<Kept>().clone(),
         kept_before: kept_before.clone(),
-        besides: besides(world, scene),
+        besides,
     }
 }
 

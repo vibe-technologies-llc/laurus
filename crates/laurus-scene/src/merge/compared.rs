@@ -7,6 +7,7 @@ use super::{
     is_of, of_the_whole,
 };
 use crate::{
+    called::CalledAnew,
     id::Id,
     registry::Registry,
     rewritten::{are_alike, fields_that_differ},
@@ -88,6 +89,7 @@ fn plainly(written: &Written, is_a_change: bool, registry: &Registry) -> Written
 
 fn as_compared(scene: &Scene, registry: &Registry) -> Scene {
     Scene {
+        called_anew: scene.called_anew.clone(),
         whole: plainly(&of_the_whole(scene.whole.clone()), false, registry).parts,
         entities: scene
             .strays
@@ -944,7 +946,14 @@ pub(super) fn merged(base: &Scene, ours: &Scene, theirs: &Scene, registry: &Regi
 
     let mut comparing = Comparing {
         registry,
-        begun: ours.clone(),
+        begun: Scene {
+            called_anew: CalledAnew::merged(
+                &base.called_anew,
+                &ours.called_anew,
+                &theirs.called_anew,
+            ),
+            ..ours.clone()
+        },
         hung_by_ours: ours.hung_anew(&base, &theirs),
         hung_by_theirs: theirs.hung_anew(&base, &ours),
         base,

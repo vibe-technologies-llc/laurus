@@ -38,7 +38,7 @@ pub enum NotReconciled {
 pub enum Reconciled {
     NoScene,
     AsAWhole(NotReconciled),
-    ByEntity(Merge),
+    ByEntity(Box<Merge>),
 }
 
 impl fmt::Display for Version {
@@ -114,13 +114,13 @@ fn merged(sides: &Sides, registry: &Registry) -> Result<Merge, NotReconciled> {
 impl Reconciled {
     pub fn from(sides: &Sides, registry: &Registry) -> Self {
         match merged(sides, registry) {
-            Ok(merge) => Self::ByEntity(merge),
+            Ok(merge) => Self::ByEntity(Box::new(merge)),
             Err(why) if why.is_of_another_kind() => Self::NoScene,
             Err(why) => Self::AsAWhole(why),
         }
     }
 
-    pub const fn merge(&self) -> Option<&Merge> {
+    pub fn merge(&self) -> Option<&Merge> {
         match self {
             Self::ByEntity(merge) => Some(merge),
             Self::NoScene | Self::AsAWhole(_) => None,

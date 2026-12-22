@@ -59,8 +59,6 @@ const LONGEST_BEFORE_A_PICTURE: f64 = 60.0;
 const LONGEST_PLAYED: f64 = 120.0;
 const MOST_BYTES_OF_A_SCRIPT: usize = 1 << 20;
 const MOST_COOKED_NAMED: usize = 200;
-const SAVED_GAMES_ARE_THE_PERSONS: &str =
-    "saved games are the person's, and nothing here writes them";
 const TITLE_OF_AN_ANCHOR: &str = "<a id=";
 
 const HOOKS: &str = "hooks";
@@ -527,8 +525,7 @@ fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
 fn save_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     with_the_scene(held, given, |held, open| {
         let following = Following::of(&open.document, Some(&held.project), &held.folders);
-        let (saves, scenes): (Vec<_>, Vec<_>) =
-            following.follows.iter().partition(|one| one.is_a_save);
+        let scenes = &following.follows;
         let elsewhere = given.says(ELSEWHERE);
 
         if elsewhere.is_none() && !scenes.is_empty() {
@@ -548,12 +545,6 @@ fn save_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
             .left
             .iter()
             .map(|left| json!({ "in": left.named, "why": left.why }))
-            .chain(saves.iter().map(|save| {
-                json!({
-                    "in": format!("the saved game {}", save.named),
-                    "why": SAVED_GAMES_ARE_THE_PERSONS,
-                })
-            }))
             .collect();
 
         for scene in scenes {

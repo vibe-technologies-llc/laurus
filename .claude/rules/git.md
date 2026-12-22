@@ -238,6 +238,8 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
 - **A ring is one question over every parent that makes it**: neither side has it, so taking either's parents for all
   of them breaks it. It is looked for among all the parents any answer could give (`rings`), so no two answers that are
   each allowed close one together. One through the insides of a prefab counts as if all in it hung from it.
+- **What entities were once called is never asked about** (`CalledAnew::merged`): the lines of ours, then those theirs added, so a
+  save from either side is told of the other's (`two_who_each_called_something_anew_keep_what_both_did_once_their_scenes_are_merged`).
 - **A merge that would be no scene with every answer ours, or every one theirs, is none** (`Merge::of` refuses it), as two
   halves of a chain too deep together, and the file is settled whole. `Merge::settled` reads the scene it comes to as text again
   before it gives it, so what is written is known to open.

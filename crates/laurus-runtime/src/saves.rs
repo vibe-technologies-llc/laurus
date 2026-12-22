@@ -21,14 +21,14 @@ use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
 use laurus_physics::{Driving, Midstride, Moving, Walking};
 use laurus_render::{Likeness, LikenessId};
-use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Tide, Whole, undated};
+use laurus_scene::{CalledAnew, Changes, Clock, Id, Known, Registry, Step, Tide, Whole, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
 use toml::{Table, Value};
 
 use self::scribe::{Order, Scribe};
 pub(crate) use self::taking::table_of;
 pub use self::{
-    called::SaveText,
+    called::Heard,
     scribe::Went,
     taking::{Taken, section_of, taken},
 };
@@ -98,6 +98,7 @@ const KEEPS_TO_THE_KEYBOARD: &str = "first_keeps_to_the_keyboard";
 const REGIONS: &str = "regions";
 const LOOKS_FROM: &str = "looks_from";
 const HOLDS: &str = "holds";
+const CALLED_ANEW: &str = "called_anew";
 
 const NOTHING: &str = "nothing";
 const VECTOR: &str = "vector";
@@ -114,6 +115,7 @@ pub struct Saved {
     pub scene: String,
     pub changes: Changes,
     pub regions: BTreeMap<Id, Arc<Table>>,
+    knows: Option<Heard>,
     held: Table,
     holds: TakenBack,
 }
@@ -588,8 +590,20 @@ impl Saved {
             Some(_) => return Err(not_one()),
         };
 
+        let knows = match held.remove(CALLED_ANEW) {
+            None => None,
+            Some(Value::Table(knows)) => Some(
+                knows
+                    .into_iter()
+                    .map(|(file, said)| Ok((file, CalledAnew::read(&said)?)))
+                    .collect::<laurus_scene::Result<_>>()?,
+            ),
+            Some(_) => return Err(not_one()),
+        };
+
         Ok(Self {
             scene,
+            knows,
             changes: Changes::read(changes, registry)?,
             regions: regions
                 .into_iter()

@@ -1,6 +1,6 @@
 use std::{env, fs, path::PathBuf, process};
 
-use laurus_runtime::{Folders, Game, Opened, PrefabFiles, SaveText};
+use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
 use laurus_scene::{Id, Registry, Scene};
 
 use super::Following;
@@ -64,22 +64,6 @@ version = 1
 from = \"hut.toml\"
 [entities.\"hut/lamp\"
 ";
-pub(super) const SAVE: &str = "laurus = \"save\"
-version = 1
-scene = \"town.toml\"
-watches = \"street/first/lamp\"
-
-[changes]
-gone = [\"street/guard\"]
-
-[changes.entities.\"street/first/shelf\"]
-parent = \"street/first\"
-gaze.at = \"lamp\"
-
-[changes.entities.\"street/first/lamp\"]
-parent = \"street/first/shelf\"
-";
-
 pub(super) struct Village {
     pub(super) folder: PathBuf,
     folders: Folders,
@@ -108,9 +92,7 @@ impl Village {
             registry: Game::default().registry().clone(),
         };
 
-        for folder in [&village.folder, &village.folders.saves.join("Huts")] {
-            fs::create_dir_all(folder).expect("a folder");
-        }
+        fs::create_dir_all(&village.folder).expect("a folder");
 
         for (file, text) in [("project.toml", PROJECT), ("hut.toml", HUT)]
             .iter()
@@ -161,7 +143,7 @@ impl Drop for Village {
 }
 
 #[test]
-fn an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep_and_into_a_save() {
+fn an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep() {
     let village = Village::of(
         "deep",
         &[
@@ -172,11 +154,6 @@ fn an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep_a
             (
                 "words.toml",
                 "laurus = \"words\"\nversion = 1\nlamp = \"Lampe\"\n",
-            ),
-            ("../beside/saves/Huts/slot-1.toml", SAVE),
-            (
-                "../beside/saves/Huts/broken.toml",
-                "\"street/first/lamp\" = ",
             ),
         ],
     );
@@ -189,19 +166,12 @@ fn an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep_a
     let named: Vec<_> = following
         .follows
         .iter()
-        .map(|one| (one.named.as_str(), one.is_a_save, one.is_laid_out_anew))
+        .map(|one| (one.named.as_str(), one.is_laid_out_anew))
         .collect();
     let left: Vec<&str> = following.left.iter().map(|left| &*left.named).collect();
 
-    assert_eq!(
-        named,
-        [
-            ("street.toml", false, false),
-            ("town.toml", false, true),
-            ("slot-1", true, true),
-        ]
-    );
-    assert_eq!(left, ["broken.toml", "the saved game broken"]);
+    assert_eq!(named, [("street.toml", false), ("town.toml", true)]);
+    assert_eq!(left, ["broken.toml"]);
     assert_eq!(following.follows[0].lines, 5);
     assert_eq!(village.text("street.toml"), STREET);
 
@@ -258,16 +228,6 @@ gone = true
         after.entities[&id("eyes")].parts["gaze"]["at"].as_str(),
         Some("street/first/lantern")
     );
-
-    let save = SaveText::read(&village.text("../beside/saves/Huts/slot-1.toml")).expect("a save");
-    let text = save.written();
-
-    assert!(
-        text.contains("watches = \"street/first/lantern\""),
-        "{text}"
-    );
-    assert!(text.contains("at = \"lantern\""), "{text}");
-    assert!(!text.contains("lamp"), "{text}");
 }
 
 #[test]

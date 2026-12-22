@@ -1,3 +1,4 @@
+mod called;
 mod changed;
 mod changes;
 mod clips;
@@ -41,6 +42,7 @@ mod wire;
 pub use bevy_ecs as ecs;
 
 pub use crate::{
+    called::{CALLED_ANEW, CalledAnew, MOST_CALLED_ANEW},
     changed::Rows,
     changes::Changes,
     clips::{Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},

@@ -40,7 +40,7 @@ use crate::{
     game::Seat,
     net::Net,
     prefabs::PrefabFiles,
-    saves,
+    saves::{self, Heard},
 };
 
 const TIMES_ITS_REACH_WHERE_IT_GOES: f64 = 1.1;
@@ -81,6 +81,7 @@ pub struct Regions {
     looked_up_to: Option<Id>,
     going: Going,
     weighed: Weighed,
+    called_anew: Heard,
 }
 
 #[derive(Default)]
@@ -135,6 +136,7 @@ struct Read {
     flat: Scene,
     stands: Scene,
     regions: BTreeMap<Id, Scene>,
+    called_anew: Heard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -207,7 +209,12 @@ fn read(
     left: Option<&Table>,
     registry: &Registry,
 ) -> Result<Read> {
-    let Unfolded { scene, regions, .. } = files.region(region, folded, registry)?;
+    let Unfolded {
+        scene,
+        regions,
+        called_anew,
+        ..
+    } = files.region(region, folded, registry)?;
 
     let stands = match left {
         None => scene.clone(),
@@ -221,6 +228,7 @@ fn read(
         flat: scene.plainly(registry),
         stands,
         regions,
+        called_anew,
     })
 }
 
@@ -293,6 +301,7 @@ impl Entering {
             flat,
             mut stands,
             regions,
+            ..
         } = read;
 
         let forms = stands
@@ -392,6 +401,22 @@ impl Regions {
 
         regions.know(folded);
         regions
+    }
+
+    #[must_use]
+    pub fn having_heard(self, called_anew: Heard) -> Self {
+        Self {
+            called_anew,
+            ..self
+        }
+    }
+
+    pub fn hears(&mut self, mut called_anew: Heard) {
+        self.called_anew.append(&mut called_anew);
+    }
+
+    pub const fn heard(&self) -> &Heard {
+        &self.called_anew
     }
 
     fn know(&mut self, folded: BTreeMap<Id, Scene>) {
@@ -639,7 +664,9 @@ impl Regions {
         };
 
         match come.read {
-            Ok(read) => {
+            Ok(mut read) => {
+                self.called_anew.append(&mut read.called_anew);
+
                 let itself: BTreeSet<String> = region
                     .folded
                     .entities

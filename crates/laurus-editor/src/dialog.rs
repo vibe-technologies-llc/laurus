@@ -897,7 +897,7 @@ fn named_elsewhere(ui: &mut Ui, following: &Following, then: Option<&Ask>) -> Op
     headed(
         ui,
         &title,
-        "The scene is saved. These place it or were saved in it, and still use the old ID.",
+        "The scene is saved. These place it, and still use the old ID.",
     );
 
     let room = ui.ctx().content_rect().height() * SHARE_OF_WHAT_NAMES_IT;
@@ -948,18 +948,13 @@ fn follows_row(ui: &mut Ui, follows: &Follows) {
     } else {
         lines
     };
-    let named = if follows.is_a_save {
-        format!("Saved game {}", follows.named)
-    } else {
-        follows.named.clone()
-    };
 
     let details_from = rect.right() - rect.width() * SHARE_OF_THE_LINES;
 
     look::name(
         ui,
         rect.with_max_x(details_from - look::GAP),
-        &named,
+        &follows.named,
         look::TEXT,
     );
     look::name(ui, rect.with_min_x(details_from), &detail, look::DIM);

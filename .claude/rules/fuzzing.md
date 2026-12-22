@@ -78,7 +78,7 @@ its file to the list.
 - **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own
   (`memory/fuzzed.rs`: settings, what was opened, where each scene was stood in, the raw layout), the layout alone
   (`layout/fuzzed.rs`: every pane once, shares finite and within their cap, nesting within its guard, and the dock
-  drawn once in a headless frame), and what was left unsaved (`unsaved/fuzzed.rs`, pictures beside it included), and the scenes and saves an id is
+  drawn once in a headless frame), and what was left unsaved (`unsaved/fuzzed.rs`, pictures beside it included), and the scenes an id is
   followed into (`following/fuzzed.rs`: the same entities after as before, but for the one renamed). The
   layout reads a value another file already parsed, so no call in `READS` shows it and its line in the list is kept by
   hand. A script the Scripts pane opens is any text, and what the pane makes of it, its tokens, its faults and the

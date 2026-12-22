@@ -508,12 +508,15 @@ pub(crate) fn begun_or_come_back(
         return Ok(());
     };
 
+    let (saved, heard) = saved.with_the_names_of_now(began, &files, game.registry());
     let scene = saved
         .changes
         .clone()
         .made_to(began.scene.clone())
         .map_err(|source| Error::Spawning { source })?;
-    let regions = Regions::of(began.regions.clone(), saved.regions.clone(), files);
+
+    let regions =
+        Regions::of(began.regions.clone(), saved.regions.clone(), files).having_heard(heard);
 
     game.fill(&scene)?;
     begun_around(game, regions, saved.looked_from());

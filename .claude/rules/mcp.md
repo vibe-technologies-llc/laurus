@@ -57,7 +57,7 @@ agent started is the one it speaks to and signals. No window is opened, and noth
 - **A save that would leave other scenes behind says so first.** Where an id changed and scenes that place this one still say
   it (`Following`, `editor.md`), `save_scene` is refused with their names until `elsewhere` says `rename` or `leave`
   (`a_save_after_an_id_changed_says_first_which_scenes_still_say_it_and_renames_or_leaves_it_there`). Saved games are the person's
-  and lie outside the project, so an agent writes none: the answer says which still have the old id, as it does for a file that did not read.
+  and lie outside the project, so an agent writes none, and none has to be: they find who is meant as they are loaded (`scene.md`).
 - **What is seen and played is what is edited**, saved or not (`seeing.rs`). One stage and one device are kept between captures and
   let go of after two idle minutes, so a server that is left running holds nothing of the graphics card. Before each use the
   stage is given what differs between what it was last given and the document (`follows`), the document's prefabs among it: a prefab
