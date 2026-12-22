@@ -423,6 +423,10 @@ impl Streams {
         self.are_any_textures() || self.are_any_shapes()
     }
 
+    pub fn bytes_of_the_tail(&self, stream: u32) -> u64 {
+        self.policy.bytes_of_the_tail(stream)
+    }
+
     pub fn bytes_past_the_tails(&self) -> u64 {
         self.policy.bytes_past_the_tails()
     }

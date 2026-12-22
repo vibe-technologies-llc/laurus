@@ -1331,6 +1331,15 @@ impl Models {
         &self.missing
     }
 
+    pub fn least_bytes_of(&self, file: &str, world: &World) -> u64 {
+        self.held
+            .get(file)
+            .into_iter()
+            .flatten()
+            .map(|held| world.least_bytes_of(held.parcel))
+            .sum()
+    }
+
     pub const fn changes(&self) -> u64 {
         self.changes
     }

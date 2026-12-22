@@ -1,3 +1,6 @@
+mod going;
+mod room;
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
     iter, mem,
@@ -21,11 +24,16 @@ use laurus_core::span;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
     Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Standing,
-    Terrain, Unfolded, truly_standing,
+    Strewn, Terrain, Unfolded, truly_standing,
 };
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
 
+pub use self::room::{Most, Room};
+use self::{
+    going::{Going, Way},
+    room::{Wanted, Weighed},
+};
 use crate::{
     cutscenes::Rollings,
     error::{Error, Result},
@@ -40,6 +48,7 @@ const LOOKED_AT_IN_A_FRAME: usize = 256;
 const SPENT_ON_A_FRAME: Duration = Duration::from_micros(1500);
 const BRINGS_A_REGION: &str = "laurus-region";
 const CAME: &str = "came";
+const SHARE_OF_ITS_REACH_ABOUT_IT: f64 = 0.25;
 const WHAT_ACTS: [&str; 3] = [Script::NAME, Body::NAME, Walker::NAME];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -70,13 +79,24 @@ pub struct Regions {
     coming: Option<Coming>,
     awake: BTreeSet<Id>,
     looked_up_to: Option<Id>,
+    going: Going,
+    weighed: Weighed,
 }
 
+#[derive(Default)]
 struct Region {
     folded: Scene,
     flat: Arc<Scene>,
+    names: BTreeSet<String>,
+    spreads: f64,
     stands: Stands,
     cannot_come: bool,
+}
+
+pub struct Following<'a> {
+    pub missing: &'a BTreeSet<String>,
+    pub passed: Duration,
+    pub room: Room<'a>,
 }
 
 pub struct Here {
@@ -119,9 +139,16 @@ struct Read {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Away {
-    Near(f64),
+    Near,
     Neither,
     Far,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HowFar {
+    away: Away,
+    order: f64,
+    is_stood_in: bool,
 }
 
 pub struct Anew {
@@ -195,6 +222,40 @@ fn read(
         stands,
         regions,
     })
+}
+
+fn names_in(scene: &Scene) -> BTreeSet<String> {
+    scene
+        .entities
+        .values()
+        .flat_map(|written| {
+            [
+                written.part::<Model>().map(|model| model.file),
+                written.part::<Strewn>().map(|strewn| strewn.model),
+                written.part::<Terrain>().map(|terrain| terrain.heights),
+            ]
+        })
+        .flatten()
+        .filter(|file| !file.is_empty())
+        .collect()
+}
+
+fn spread_of(scene: &Scene, around: &Id) -> f64 {
+    let mut places = vec![(around, Standing::default())];
+    let mut spread = 0.0_f64;
+    let children = scene.children();
+
+    while let Some((id, under)) = places.pop() {
+        spread = spread.max(under.at.length());
+
+        for child in children.get(&Some(id)).into_iter().flatten() {
+            let place = scene.entities[*child].part::<Place>().unwrap_or_default();
+
+            places.push((child, under.with(&place)));
+        }
+    }
+
+    spread
 }
 
 fn in_subtrees(scene: Scene, around: &Id) -> VecDeque<Scene> {
@@ -339,9 +400,7 @@ impl Regions {
                 id,
                 Region {
                     folded,
-                    flat: Arc::default(),
-                    stands: Stands::Away,
-                    cannot_come: false,
+                    ..Region::default()
                 },
             );
         }
@@ -359,7 +418,7 @@ impl Regions {
         }
     }
 
-    fn how_far(&self, id: &Id, world: &World, from: DVec3) -> Option<Away> {
+    fn how_far(&self, id: &Id, world: &World, way: &Way) -> Option<HowFar> {
         let known = world.resource::<Known>();
         let also_looked = &world.resource::<AlsoLooked>().0;
         let beside = &world.resource::<LooksBeside>().0;
@@ -368,44 +427,105 @@ impl Regions {
             let root = known.entity(id)?;
             let reach = f64::from(world.get::<Reaches>(root)?.reach);
             let stands = where_it_truly_is(world, root);
-            let away = also_looked
+            let others = also_looked
                 .iter()
                 .chain(beside)
                 .map(|also| also.distance(stands))
-                .fold(from.distance(stands), f64::min);
+                .fold(f64::INFINITY, f64::min);
 
-            Some((root, reach, away))
+            let stood_away = way.from.distance(stands).min(others);
+            let passes = way.passes(stands).min(others);
+
+            Some((root, reach, [stood_away, passes]))
         };
         let is_far = |away: f64, reach: f64| away > reach * TIMES_ITS_REACH_WHERE_IT_GOES;
 
-        let (root, reach, away) = away_from(id)?;
+        let (root, reach, [stood_away, passes]) = away_from(id)?;
         let watches = world.resource::<Seat>().watches;
+
+        let holds_who_is_watched = watches.is_some_and(|eyes| is_under(world, eyes, root));
         let goes_with_what_it_is_in = || {
             id.around()
                 .filter(|outer| self.all.contains_key(outer))
                 .filter_map(|outer| away_from(&outer))
-                .any(|(_, reach, away)| is_far(away, reach))
+                .any(|(_, reach, [_, passes])| is_far(passes, reach))
         };
+        let spreads = self.all.get(id).map_or(0.0, |region| region.spreads);
+        let about_it = (spreads + reach * SHARE_OF_ITS_REACH_ABOUT_IT).min(reach);
 
-        Some(if watches.is_some_and(|eyes| is_under(world, eyes, root)) {
-            Away::Near(0.0)
-        } else if is_far(away, reach) || goes_with_what_it_is_in() {
+        let away = if holds_who_is_watched {
+            Away::Near
+        } else if is_far(passes, reach) || goes_with_what_it_is_in() {
             Away::Far
-        } else if away <= reach {
-            Away::Near(away)
+        } else if passes <= reach {
+            Away::Near
         } else {
             Away::Neither
+        };
+
+        Some(HowFar {
+            away,
+            order: if holds_who_is_watched {
+                0.0
+            } else {
+                f64::midpoint(stood_away, passes)
+            },
+            is_stood_in: holds_who_is_watched || stood_away <= about_it,
         })
     }
 
-    fn how_far_all_are(&self, world: &World, from: DVec3) -> BTreeMap<Id, Away> {
+    fn how_far_all_are(&self, world: &World, way: &Way) -> BTreeMap<Id, HowFar> {
         self.all
             .keys()
-            .filter_map(|id| Some((id.clone(), self.how_far(id, world, from)?)))
+            .filter_map(|id| Some((id.clone(), self.how_far(id, world, way)?)))
             .collect()
     }
 
-    fn looks_further_around(&mut self, world: &World, from: DVec3) -> BTreeMap<Id, Away> {
+    fn counts_with_what_it_holds(&self, id: &Id, how_far: &BTreeMap<Id, HowFar>) -> HowFar {
+        let inner = how_far
+            .iter()
+            .filter(|(inner, _)| inner.is_in(id))
+            .filter(|(inner, _)| {
+                self.all
+                    .get(*inner)
+                    .is_some_and(|region| !matches!(region.stands, Stands::Away))
+            })
+            .map(|(_, inner)| *inner);
+
+        inner.fold(how_far[id], |counts, inner| HowFar {
+            away: counts.away,
+            order: counts.order.min(inner.order),
+            is_stood_in: counts.is_stood_in || inner.is_stood_in,
+        })
+    }
+
+    fn shuts_out_what_has_no_room(&mut self, how_far: &BTreeMap<Id, HowFar>, room: &Room<'_>) {
+        let mut weighed = mem::take(&mut self.weighed);
+
+        weighed.weighs(self.all.values().flat_map(|region| &region.names), room);
+
+        let wanted = how_far
+            .iter()
+            .filter_map(|(id, how)| {
+                let region = self.all.get(id)?;
+                let is_here = matches!(region.stands, Stands::Here | Stands::Entering(_));
+                let counts = self.counts_with_what_it_holds(id, how_far);
+
+                (is_here || how.away == Away::Near).then_some(Wanted {
+                    id,
+                    away: counts.order,
+                    is_here,
+                    is_stood_in: counts.is_stood_in,
+                    names: &region.names,
+                })
+            })
+            .collect();
+
+        weighed.shuts_out(wanted);
+        self.weighed = weighed;
+    }
+
+    fn looks_further_around(&mut self, world: &World, way: &Way) -> BTreeMap<Id, HowFar> {
         let next: Vec<Id> = match &self.looked_up_to {
             Some(last) => self
                 .all
@@ -437,36 +557,33 @@ impl Regions {
                 continue;
             }
 
-            let (Some(region), Some(away)) = (self.all.get(&id), self.how_far(&id, world, from))
+            let (Some(region), Some(how)) = (self.all.get(&id), self.how_far(&id, world, way))
             else {
                 continue;
             };
 
-            if !matches!(region.stands, Stands::Away) || matches!(away, Away::Near(_)) {
+            if !matches!(region.stands, Stands::Away) || how.away == Away::Near {
                 self.awake.insert(id.clone());
-                how_far.insert(id, away);
+                how_far.insert(id, how);
             }
         }
 
         how_far
     }
 
-    fn nearest_to_come(&self, how_far: &BTreeMap<Id, Away>) -> Option<Id> {
+    fn nearest_to_come(&self, how_far: &BTreeMap<Id, HowFar>) -> Option<Id> {
         let may_come = |id: &Id| {
             self.all
                 .get(id)
                 .is_some_and(|region| matches!(region.stands, Stands::Away) && !region.cannot_come)
+                && !self.weighed.shuts(id)
         };
 
         how_far
             .iter()
-            .filter_map(|(id, how_far)| match how_far {
-                Away::Near(away) => Some((*away, id)),
-                Away::Neither | Away::Far => None,
-            })
-            .filter(|(_, id)| may_come(id))
-            .min_by(|(one, _), (other, _)| one.total_cmp(other))
-            .map(|(_, id)| id.clone())
+            .filter(|(id, how)| how.away == Away::Near && may_come(id))
+            .min_by(|(_, one), (_, other)| one.order.total_cmp(&other.order))
+            .map(|(id, _)| id.clone())
     }
 
     fn send_for(&mut self, id: Id, world: &World) {
@@ -533,6 +650,8 @@ impl Regions {
                 let (flat, entering) = Entering::of(read, &id);
 
                 self.files = Some(come.files.without(&itself));
+                region.names = names_in(&flat);
+                region.spreads = spread_of(&flat, &id);
                 region.flat = Arc::new(flat);
                 region.stands = Stands::Entering(entering);
             }
@@ -667,7 +786,13 @@ impl Regions {
             .any(|(other, region)| other.is_in(id) && !matches!(region.stands, Stands::Away))
     }
 
-    pub fn follow(&mut self, world: &mut World, missing: &BTreeSet<String>) {
+    pub fn follow(&mut self, world: &mut World, following: &Following<'_>) {
+        let Following {
+            missing,
+            passed,
+            room,
+        } = following;
+
         let is_told_instead = world
             .get_resource::<Net>()
             .is_some_and(Net::holds_what_was_told);
@@ -684,12 +809,20 @@ impl Regions {
         let Some(from) = from_where_one_looks(world).or(who_joined) else {
             return;
         };
-        let how_far = self.looks_further_around(world, from);
+
+        self.going.is_at(from, *passed);
+
+        let how_far = self.looks_further_around(world, &self.going.from(from));
+
+        if self.weighed.is_due(*passed) {
+            self.shuts_out_what_has_no_room(&how_far, room);
+        }
+
         let ids: Vec<Id> = how_far
             .iter()
-            .filter(|(id, away)| match self.all[*id].stands {
+            .filter(|(id, how)| match self.all[*id].stands {
                 Stands::Away => false,
-                Stands::Here => **away == Away::Far,
+                Stands::Here => how.away == Away::Far || self.weighed.shuts(id),
                 Stands::Entering(_) | Stands::Leaving(_) => true,
             })
             .map(|(id, _)| id.clone())
@@ -752,7 +885,9 @@ impl Regions {
                 while self.enters_further(id, world) {}
             }
 
-            let Some(next) = self.nearest_to_come(&self.how_far_all_are(world, from)) else {
+            let Some(next) =
+                self.nearest_to_come(&self.how_far_all_are(world, &Way::standing(from)))
+            else {
                 return;
             };
 
@@ -767,7 +902,7 @@ impl Regions {
 
         self.coming.is_none()
             && self
-                .nearest_to_come(&self.how_far_all_are(world, from))
+                .nearest_to_come(&self.how_far_all_are(world, &Way::standing(from)))
                 .is_none()
             && self
                 .all
@@ -776,7 +911,14 @@ impl Regions {
     }
 
     pub fn follow_with_no_picture(&mut self, world: &mut World) {
-        self.follow(world, &BTreeSet::new());
+        self.follow(
+            world,
+            &Following {
+                missing: &BTreeSet::new(),
+                passed: Duration::ZERO,
+                room: Room::ANY,
+            },
+        );
         self.settle(world);
     }
 
@@ -853,12 +995,7 @@ impl Regions {
         self.all.retain(|id, _| folded.contains_key(id));
 
         for (id, folded) in folded {
-            let region = self.all.entry(id.clone()).or_insert_with(|| Region {
-                folded: Scene::default(),
-                flat: Arc::default(),
-                stands: Stands::Away,
-                cannot_come: false,
-            });
+            let region = self.all.entry(id.clone()).or_default();
 
             region.folded = folded;
 
@@ -1040,5 +1177,54 @@ mod tests {
         assert_eq!(from(47.0), Vec::<String>::new());
         assert_eq!(from(44.0), ["town/well", "town/yard", "town/yard/hen"]);
         assert_eq!(from(60.0), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_region_ahead_comes_before_one_behind_that_is_as_near_and_from_further_off() {
+        let mut game = Game::default();
+
+        for (id, across) in [("a-behind", -40.0), ("z-ahead", 40.0), ("z-further", 90.0)] {
+            game.world.spawn((
+                Id::new(id).expect("an id"),
+                Place {
+                    at: [across, 0.0, 0.0],
+                    ..Place::default()
+                },
+                Reaches { reach: 50.0 },
+                MadeFrom("a.toml".to_owned()),
+            ));
+        }
+
+        let mut regions = Regions::default();
+
+        regions.know(
+            ["a-behind", "z-ahead", "z-further"]
+                .map(|id| (Id::new(id).expect("an id"), Scene::default()))
+                .into(),
+        );
+
+        let comes_in_turn = |way: &Way| {
+            let mut left = regions.how_far_all_are(&game.world, way);
+            let mut came = Vec::new();
+
+            while let Some(next) = regions.nearest_to_come(&left) {
+                left.remove(&next);
+                came.push(next.to_string());
+            }
+
+            came
+        };
+
+        assert_eq!(
+            comes_in_turn(&Way::standing(DVec3::ZERO)),
+            ["a-behind", "z-ahead"]
+        );
+        assert_eq!(
+            comes_in_turn(&Way {
+                from: DVec3::ZERO,
+                ahead: DVec3::X * 60.0
+            }),
+            ["z-ahead", "a-behind", "z-further"]
+        );
     }
 }

@@ -389,6 +389,22 @@ impl Terrains {
             .sum()
     }
 
+    pub fn least_bytes_of(&self, file: &str, world: &World) -> u64 {
+        self.held
+            .values()
+            .flat_map(|held| held.stands.iter().chain(&held.next))
+            .filter(|state| state.asked.terrain.heights == file)
+            .flat_map(|state| {
+                state
+                    .tiles
+                    .values()
+                    .map(|tiled| tiled.parcel)
+                    .chain([state.covers])
+            })
+            .map(|parcel| world.least_bytes_of(parcel))
+            .sum()
+    }
+
     pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
         let (eye, written_again) = watcher.eye();
 

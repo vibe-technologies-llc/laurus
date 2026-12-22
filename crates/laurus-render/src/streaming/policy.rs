@@ -330,6 +330,12 @@ impl Policy {
         changes
     }
 
+    pub fn bytes_of_the_tail(&self, stream: u32) -> u64 {
+        self.streams
+            .get(&stream)
+            .map_or(0, |held| held.bytes_since(held.tail))
+    }
+
     pub const fn held(&self) -> u64 {
         self.held
     }

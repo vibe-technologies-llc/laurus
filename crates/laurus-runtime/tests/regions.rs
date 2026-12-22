@@ -6,6 +6,7 @@ use std::{
 
 use bevy_ecs::change_detection::Tick;
 use glam::DVec3;
+use laurus_asset::Plain;
 use laurus_runtime::{
     Beside, Effort, EyeId, Game, PrefabFiles, Size, Stage, Validation, without_a_window,
 };
@@ -355,4 +356,101 @@ fn a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away() {
         place_of(&stage, "village/pot"),
         Some(DVec3::new(0.0, 9.0, 0.0))
     );
+}
+
+const ISLES: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.eyes]
+place.at = [0.0, 2.0, 0.0]
+view = {}
+
+[entities.isle]
+from = "isle.toml"
+region.reach = 400.0
+
+[entities.islet]
+from = "islet.toml"
+place.at = [200.0, 0.0, 0.0]
+region.reach = 400.0
+"#;
+
+fn isles_that_may_take(megabytes: u32) -> Scratch {
+    let scratch = Scratch::with_a_scene();
+
+    for isle in ["isle", "islet"] {
+        let mut text = "laurus = \"scene\"\nversion = 1\n".to_owned();
+
+        for (which, plain) in [Plain::Figure, Plain::Rover, Plain::Face, Plain::Ball]
+            .into_iter()
+            .enumerate()
+        {
+            let file = format!("models/{isle}-{which}.glb");
+
+            fs::write(scratch.path(&file), plain.as_glb()).expect("a model");
+            text.push_str(&format!(
+                "[entities.thing-{which}]\nplace.at = [{which}.0, 0.0, 0.0]\nmodel.file = \"{file}\"\n"
+            ));
+        }
+
+        fs::write(scratch.path(&format!("{isle}.toml")), text).expect("a file");
+    }
+
+    fs::write(scratch.path("scene.toml"), ISLES).expect("a file");
+    fs::write(
+        scratch.path("project.toml"),
+        format!("laurus = \"project\"\nversion = 2\nmemory_for_regions = {megabytes}\n"),
+    )
+    .expect("a project");
+
+    scratch
+}
+
+#[test]
+fn the_farthest_region_goes_where_there_is_no_room_and_never_one_that_is_stood_in() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let are_here = |stage: &Stage| ["isle/thing-0", "islet/thing-0"].map(|id| is_there(stage, id));
+
+    let [roomy, narrow] = [1000, 1].map(|megabytes| {
+        let scratch = isles_that_may_take(megabytes);
+        let stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
+
+        (scratch, stage)
+    });
+    let (_kept, mut roomy) = roomy;
+    let (_also_kept, mut narrow) = narrow;
+
+    for stage in [&mut roomy, &mut narrow] {
+        stage.wait_for_what_is_coming();
+
+        for _ in 0..120 {
+            stage.advance(A_SIXTIETH);
+            sleep(Duration::from_millis(1));
+        }
+    }
+
+    assert_eq!(are_here(&roomy), [true, true]);
+    assert_eq!(are_here(&narrow), [true, false]);
+
+    narrow.looks_from(DVec3::new(200.0, 2.0, 0.0));
+    moves(&mut narrow, "eyes", [200.0, 2.0, 0.0]);
+
+    assert!(until(&mut narrow, |stage| are_here(stage) == [false, true]));
+
+    for _ in 0..120 {
+        narrow.advance(A_SIXTIETH);
+
+        assert_eq!(are_here(&narrow), [false, true]);
+    }
 }

@@ -189,6 +189,12 @@ impl Opened {
         }
     }
 
+    pub fn memory_for_regions(&self) -> Option<u64> {
+        self.project
+            .memory_for_regions
+            .map(|megabytes| u64::from(megabytes) << 20)
+    }
+
     pub fn around(scene: &Path) -> Option<Self> {
         let scene = path::absolute(scene).ok()?;
         let folder = scene

@@ -118,6 +118,14 @@ pub struct Strewing {
     fields_made: u64,
 }
 
+impl Strewing {
+    pub fn least_bytes_of(&self, file: &str, world: &World) -> u64 {
+        self.dresses
+            .get(file)
+            .map_or(0, |dress| world.least_bytes_of(dress.parcel))
+    }
+}
+
 impl PartialEq for Asked {
     fn eq(&self, other: &Self) -> bool {
         self.strewn == other.strewn

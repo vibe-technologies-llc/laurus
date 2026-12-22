@@ -19,6 +19,7 @@ const ICON: &str = "icon";
 const WAITING: &str = "waiting";
 const FLIGHT: &str = "flight";
 const FRAMES_A_SECOND: &str = "frames_a_second";
+const MEMORY_FOR_REGIONS: &str = "memory_for_regions";
 const BINDINGS: &str = "bindings";
 const WINDOW: &str = "window";
 const SIZE: &str = "size";
@@ -48,6 +49,7 @@ pub struct Project {
     pub waiting: Option<String>,
     pub flight: bool,
     pub frames_a_second: Option<f32>,
+    pub memory_for_regions: Option<u32>,
     pub lighting: Option<Lighting>,
     pub window: Windowed,
     pub bindings: Table,
@@ -74,6 +76,7 @@ impl Default for Project {
             waiting: None,
             flight: true,
             frames_a_second: None,
+            memory_for_regions: None,
             lighting: None,
             window: Windowed::default(),
             bindings: Table::new(),
@@ -199,6 +202,12 @@ pub fn frames_a_second(said: &Value) -> Option<f32> {
     Some(frames as f32).filter(|frames| Project::FRAMES_A_SECOND.contains(frames))
 }
 
+fn megabytes(said: &Value) -> Option<u32> {
+    u32::try_from(said.as_integer()?)
+        .ok()
+        .filter(|megabytes| *megabytes > 0)
+}
+
 fn sides(said: &Value) -> Option<[u32; 2]> {
     let sides: Vec<u32> = said
         .as_array()?
@@ -271,6 +280,7 @@ impl Project {
             waiting,
             flight: said(&mut says, FLIGHT, |said| said.as_bool())?.unwrap_or(true),
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
+            memory_for_regions: said(&mut says, MEMORY_FOR_REGIONS, |said| megabytes(&said))?,
             lighting: said(&mut says, LIGHTING, |said| Lighting::named(said.as_str()?))?,
             window: Windowed::read(window)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
@@ -312,6 +322,10 @@ impl Project {
 
         if let Some(frames) = self.frames_a_second {
             says.insert(FRAMES_A_SECOND.to_owned(), f64::from(frames).into());
+        }
+
+        if let Some(megabytes) = self.memory_for_regions {
+            says.insert(MEMORY_FOR_REGIONS.to_owned(), i64::from(megabytes).into());
         }
 
         if !self.packs.is_empty() {
@@ -369,6 +383,7 @@ icon = "pictures/walk.png"
 waiting = "panels/waiting.toml"
 flight = false
 frames_a_second = 120
+memory_for_regions = 3000
 
 [window]
 size = [1600, 900]
@@ -386,6 +401,7 @@ leap = ["KeyJ"]
         assert_eq!(project.icon.as_deref(), Some("pictures/walk.png"));
         assert_eq!(project.waiting.as_deref(), Some("panels/waiting.toml"));
         assert_eq!(project.frames_a_second, Some(120.0));
+        assert_eq!(project.memory_for_regions, Some(3000));
         assert_eq!(project.lighting, Some(Lighting::Rasterized));
         assert_eq!(project.window.size, Some([1600, 900]));
         assert!(project.bindings.contains_key("on-foot"));

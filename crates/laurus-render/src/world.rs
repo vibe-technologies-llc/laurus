@@ -214,6 +214,22 @@ pub(crate) struct Mesh {
     pub shaped_at: u64,
 }
 
+impl Mesh {
+    fn bytes(&self) -> u64 {
+        let placed = [
+            Some(&self.corners),
+            Some(&self.indices),
+            self.besides.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(Placed::bytes)
+        .sum::<u64>();
+
+        placed + self.bottom.bytes()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Numbers {
     meshes: AtomicU32,
@@ -1402,6 +1418,50 @@ impl World {
 
     pub fn room(&self) -> Room {
         self.device.room()
+    }
+
+    pub fn room_with_textures_at_their_coarsest(&self) -> Room {
+        let Room { most, used } = self.device.room();
+
+        Room {
+            most,
+            used: used.saturating_sub(self.streams.bytes_past_the_tails()),
+        }
+    }
+
+    pub fn least_bytes_of(&self, ParcelId(id): ParcelId) -> u64 {
+        let Some(contents) = self.parcels.get(&id) else {
+            return 0;
+        };
+
+        let whole_textures = contents
+            .textures
+            .iter()
+            .filter(|texture| !self.streams.holds(texture.slot()))
+            .map(Texture::bytes);
+        let tails = contents
+            .streams
+            .iter()
+            .map(|stream| self.streams.bytes_of_the_tail(*stream));
+        let streamed: BTreeSet<u32> = contents
+            .streams
+            .iter()
+            .filter_map(|stream| self.streams.shape(*stream))
+            .flat_map(|shape| shape.meshes.iter().copied())
+            .collect();
+        let meshes = contents
+            .meshes
+            .iter()
+            .filter(|mesh| !streamed.contains(mesh))
+            .filter_map(|mesh| self.meshes[*mesh as usize].as_deref())
+            .map(Mesh::bytes);
+        let grounds = contents.grounds.iter().map(Placed::bytes);
+
+        whole_textures
+            .chain(tails)
+            .chain(meshes)
+            .chain(grounds)
+            .sum()
     }
 
     pub fn fitting(&self) -> Fitting {

@@ -79,7 +79,8 @@ use crate::{
     project::Opened,
     record::Record,
     regions::{
-        Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
+        Afar, Following, LooksFrom, Most, Regions, Room, from_where_one_looks, where_it_truly_is,
+        with_the_regions,
     },
     rivers::Rivers,
     roots::Roots,
@@ -1396,13 +1397,12 @@ impl Stage {
             return;
         }
 
-        let missing = &self.missing();
         let mut waits = self.waits_for_regions;
 
-        with_the_regions(&mut self.game.world, |regions, world| {
+        self.follows_the_regions(passed, |follows, regions, world| {
             let _follows = span("follow the regions");
 
-            regions.follow(world, missing);
+            regions.follow(world, follows);
             waits = waits && !regions.are_settled(world);
         });
 
@@ -1557,16 +1557,56 @@ impl Stage {
         );
     }
 
-    fn brings_in_the_regions_around(&mut self) -> bool {
+    fn follows_the_regions<T>(
+        &mut self,
+        passed: Duration,
+        follows: impl FnOnce(&Following<'_>, &mut Regions, &mut Everything) -> T,
+    ) -> T {
         let missing = &self.missing();
+        let most = self.project.as_ref().and_then(Opened::memory_for_regions);
+        let Self {
+            game,
+            models,
+            strewing,
+            terrains,
+            world: drawn,
+            ..
+        } = self;
+        let room = drawn.room_with_textures_at_their_coarsest();
 
-        with_the_regions(&mut self.game.world, |regions, world| {
+        let following = Following {
+            missing,
+            passed,
+
+            room: Room {
+                most: most.map_or(
+                    Most::OfTheDevice {
+                        most: room.most,
+                        used: room.used,
+                    },
+                    Most::Told,
+                ),
+                weighs: &|file| {
+                    models.least_bytes_of(file, drawn)
+                        + strewing.least_bytes_of(file, drawn)
+                        + terrains.least_bytes_of(file, drawn)
+                },
+            },
+        };
+
+        with_the_regions(&mut game.world, |regions, world| {
+            follows(&following, regions, world)
+        })
+    }
+
+    fn brings_in_the_regions_around(&mut self) -> bool {
+        self.follows_the_regions(Duration::ZERO, |follows, regions, world| {
             if regions.are_settled(world) {
                 return false;
             }
 
             regions.bring_in_at_once(world);
-            regions.follow(world, missing);
+            regions.follow(world, follows);
 
             true
         })
