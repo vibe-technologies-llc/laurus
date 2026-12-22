@@ -4,7 +4,8 @@ use glam::{DAffine3, DVec3, Mat3, Vec3};
 
 use super::{
     air::{Blowing, Gusts},
-    met::{Capsule, Meets, Nearby, Touching},
+    met::{Across, Capsule, Meets, Nearby, Touching},
+    upon::{Corners, Felt, Side, Upon},
     weave::{Tether, Thread, Weave},
 };
 
@@ -25,6 +26,7 @@ const METRES_LOOKED_AROUND: f64 = 0.5;
 const METRES_ONE_LET_GO_IS_LOOKED_AHEAD_OF: f32 = 2.0;
 const METRES_FROM_ITS_ORIGIN_IT_MAY_GO: f32 = 32.0;
 const FASTEST_AT_REST: f32 = 0.03;
+const METRES_ONE_AT_REST_FLUTTERS: f32 = 0.004;
 const STEPS_STILL_BEFORE_IT_RESTS: u32 = 45;
 const SHORTEST_LENGTH: f32 = 1e-6;
 const LIGHTEST_AREA: f32 = 1e-7;
@@ -36,6 +38,8 @@ pub struct Wears {
     pub drag: f32,
     pub thick: f32,
     pub friction: f32,
+    pub meets_itself: bool,
+    pub meets_cloths: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,7 +89,125 @@ pub struct Hung {
     holders: Vec<DAffine3>,
     limbs: Vec<Capsule>,
     nearby: Vec<Nearby>,
+    stood: Vec<Vec3>,
     still_for: u32,
+}
+
+struct Turns {
+    seconds: f32,
+    gives: [f32; 3],
+    targets: Vec<[Vec3; 2]>,
+    drifts: Vec3,
+    touching: Vec<Touching>,
+    across: Vec<Across>,
+    limbs: Vec<(u32, u32)>,
+    folded: Vec<Upon>,
+    blows: Vec<Vec3>,
+    before: Vec<Vec3>,
+}
+
+struct Laid {
+    over: usize,
+    under: usize,
+    from: Vec3,
+    upon: Vec<Upon>,
+}
+
+fn laid_over_one_another(cloths: &[(&mut Hung, Around<'_>)]) -> Vec<Laid> {
+    let mut laid = Vec::new();
+
+    for (over, (one, around)) in cloths.iter().enumerate() {
+        let is_met =
+            |other: usize| other != over && (one.meets_cloths() || cloths[other].0.meets_cloths());
+
+        if !(0..cloths.len()).any(is_met) {
+            continue;
+        }
+
+        let seconds = around.seconds as f32;
+        let felt = one.felt(seconds);
+        let corners = Corners::of(&felt);
+
+        for (under, (other, _)) in cloths
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| is_met(*other))
+        {
+            let from = near(other.origin, one.origin);
+            let upon = felt.upon_another(&corners, &other.felt(seconds), from);
+
+            if !upon.is_empty() {
+                laid.push(Laid {
+                    over,
+                    under,
+                    from,
+                    upon,
+                });
+            }
+        }
+    }
+
+    laid
+}
+
+fn part_from_one_another(cloths: &mut [(&mut Hung, Around<'_>)], turns: &[Turns], laid: &[Laid]) {
+    for Laid {
+        over,
+        under,
+        from,
+        upon,
+    } in laid
+    {
+        let Ok([(one, _), (other, _)]) = cloths.get_disjoint_mut([*over, *under]) else {
+            continue;
+        };
+
+        let friction = one.wears.friction;
+        let mut below = other.side(&turns[*under].before);
+
+        one.side(&turns[*over].before)
+            .parts_from(&mut below, *from, upon, friction);
+    }
+}
+
+pub fn go_on_together(cloths: &mut [(&mut Hung, Around<'_>)]) {
+    if cloths
+        .iter()
+        .all(|(hung, around)| hung.goes_on_as_before(around))
+    {
+        for (hung, _) in cloths {
+            hung.stays_as_it_is();
+        }
+
+        return;
+    }
+
+    let mut turns = Vec::with_capacity(cloths.len());
+
+    for (hung, around) in cloths.iter_mut() {
+        hung.gets_ready(around);
+        turns.push(hung.steps_through(around));
+    }
+
+    let laid = laid_over_one_another(cloths);
+
+    for turn in 0..TURNS_A_STEP {
+        let share = (turn + 1) as f32 / TURNS_A_STEP as f32;
+
+        for ((hung, _), turns) in cloths.iter_mut().zip(&mut turns) {
+            hung.hangs_freely(turns, share);
+        }
+
+        part_from_one_another(cloths, &turns, &laid);
+
+        for ((hung, around), turns) in cloths.iter_mut().zip(&turns) {
+            hung.is_kept_out(turns, around, share);
+        }
+    }
+
+    for (hung, around) in cloths {
+        hung.has_gone_on(around);
+    }
 }
 
 fn near(at: DVec3, origin: DVec3) -> Vec3 {
@@ -235,6 +357,7 @@ impl Hung {
         Self {
             speeds: vec![Vec3::ZERO; at.len()],
             was: at.clone(),
+            stood: at.clone(),
             at,
             weave,
             wears,
@@ -320,18 +443,21 @@ impl Hung {
     }
 
     pub fn goes_on(&mut self, around: &Around<'_>) {
-        if self.goes_on_as_before(around) {
-            self.was.clone_from(&self.at);
-            self.holders_were.clone_from(&self.holders);
+        go_on_together(&mut [(self, *around)]);
+    }
 
-            return;
-        }
+    fn stays_as_it_is(&mut self) {
+        self.was.clone_from(&self.at);
+        self.holders_were.clone_from(&self.holders);
+    }
 
+    fn gets_ready(&mut self, around: &Around<'_>) {
         self.leaps_with_its_holders(around.holders);
         self.is_kept_near_its_origin();
         self.was.clone_from(&self.at);
-        self.moves(around);
+    }
 
+    fn has_gone_on(&mut self, around: &Around<'_>) {
         if !self.at.iter().all(|at| at.is_finite()) {
             self.at.clone_from(&self.was);
             self.speeds.fill(Vec3::ZERO);
@@ -341,11 +467,23 @@ impl Hung {
         self.limbs = around.limbs.to_vec();
         self.nearby = around.nearby.to_vec();
 
-        self.still_for = if self.fastest() < FASTEST_AT_REST {
-            self.still_for.saturating_add(1)
+        if self.is_still() {
+            self.still_for = self.still_for.saturating_add(1);
         } else {
-            0
-        };
+            self.still_for = 0;
+            self.stood.clone_from(&self.at);
+        }
+    }
+
+    fn is_still(&self) -> bool {
+        self.speeds
+            .iter()
+            .zip(self.at.iter().zip(&self.stood))
+            .all(|(speed, (at, stood))| {
+                speed.length_squared() < FASTEST_AT_REST * FASTEST_AT_REST
+                    || at.distance_squared(*stood)
+                        < METRES_ONE_AT_REST_FLUTTERS * METRES_ONE_AT_REST_FLUTTERS
+            })
     }
 
     fn goes_on_as_before(&self, around: &Around<'_>) -> bool {
@@ -354,6 +492,10 @@ impl Hung {
             && self.holders == around.holders
             && self.limbs == around.limbs
             && self.nearby == around.nearby
+    }
+
+    pub fn meets_cloths(&self) -> bool {
+        self.wears.meets_cloths
     }
 
     pub fn may_go_as_far_as(&self, holders: &[DAffine3]) -> [DVec3; 2] {
@@ -437,7 +579,8 @@ impl Hung {
         }
     }
 
-    fn moves(&mut self, around: &Around<'_>) {
+    fn steps_through(&self, around: &Around<'_>) -> Turns {
+        let seconds_of_a_step = around.seconds as f32;
         let seconds = (around.seconds / TURNS_A_STEP as f64) as f32;
         let gives = |by: f32| by / (seconds * seconds);
         let [threads_give, slants_give, folds_give] = [
@@ -471,6 +614,12 @@ impl Hung {
             thick: self.wears.thick,
         };
         let touching = meets.solids(&self.at, &self.speeds, &self.lightness, around.nearby);
+        let across = meets.thin_solids(
+            (&self.at, &self.speeds),
+            &self.weave.triangles,
+            self.weave.longest_thread * self.scale,
+            around.nearby,
+        );
         let limbs = meets.limbs(&self.at, &self.speeds, &self.lightness, around.limbs);
 
         let gusts = Gusts::about(self.origin, &around.blowing);
@@ -487,68 +636,112 @@ impl Hung {
             })
             .collect();
 
-        let mut before = vec![Vec3::ZERO; self.at.len()];
+        let folded = if self.wears.meets_itself {
+            let felt = self.felt(seconds_of_a_step);
 
-        for turn in 0..TURNS_A_STEP {
-            let share = (turn + 1) as f32 / TURNS_A_STEP as f32;
+            felt.upon_itself(&Corners::of(&felt))
+        } else {
+            Vec::new()
+        };
 
-            self.falls_and_is_blown(&blows, drifts, seconds);
-            before.clone_from(&self.at);
+        Turns {
+            seconds,
+            gives: [threads_give, slants_give, folds_give],
+            targets,
+            drifts,
+            touching,
+            across,
+            limbs,
+            folded,
+            blows,
+            before: Vec::new(),
+        }
+    }
 
-            for (at, speed) in self.at.iter_mut().zip(&self.speeds) {
-                *at += *speed * seconds;
-            }
+    fn felt(&self, seconds: f32) -> Felt<'_> {
+        Felt {
+            at: &self.at,
+            speeds: &self.speeds,
+            lightness: &self.lightness,
+            weave: &self.weave,
+            scale: self.scale,
+            thick: self.wears.thick,
+            seconds,
+        }
+    }
 
-            for (pin, [from, to]) in self.pins.iter().zip(&targets) {
-                self.at[pin.corner as usize] = from.lerp(*to, share);
-            }
+    fn side<'a>(&'a mut self, before: &'a [Vec3]) -> Side<'a> {
+        Side {
+            at: &mut self.at,
+            before,
+            lightness: &self.lightness,
+            weave: &self.weave,
+            yields: self.wears.meets_cloths,
+        }
+    }
 
+    fn hangs_freely(&mut self, turns: &mut Turns, share: f32) {
+        let seconds = turns.seconds;
+        let [threads_give, slants_give, folds_give] = turns.gives;
+
+        self.falls_and_is_blown(&turns.blows, turns.drifts, seconds);
+        turns.before.clone_from(&self.at);
+
+        for (at, speed) in self.at.iter_mut().zip(&self.speeds) {
+            *at += *speed * seconds;
+        }
+
+        for (pin, [from, to]) in self.pins.iter().zip(&turns.targets) {
+            self.at[pin.corner as usize] = from.lerp(*to, share);
+        }
+
+        for (threads, gives) in [
+            (&self.weave.folds, folds_give),
+            (&self.weave.slants, slants_give),
+            (&self.threads, threads_give),
+        ] {
             pulled(
                 &mut self.at,
                 &self.lightness,
-                self.weave.folds.iter(),
+                threads.iter(),
                 self.scale,
-                folds_give,
+                gives,
             );
-            pulled(
-                &mut self.at,
-                &self.lightness,
-                self.weave.slants.iter(),
-                self.scale,
-                slants_give,
-            );
-            pulled(
-                &mut self.at,
-                &self.lightness,
-                self.threads.iter(),
-                self.scale,
-                threads_give,
-            );
-            pulled(
-                &mut self.at,
-                &self.lightness,
-                self.threads.iter().rev(),
-                self.scale,
-                threads_give,
-            );
-            self.is_kept_on_its_tethers();
-            self.is_kept_out(&before, &touching, seconds);
+        }
 
-            for (corner, limb) in &limbs {
-                let corner = *corner as usize;
+        pulled(
+            &mut self.at,
+            &self.lightness,
+            self.threads.iter().rev(),
+            self.scale,
+            threads_give,
+        );
+        self.is_kept_on_its_tethers();
 
-                self.at[corner] = around.limbs[*limb as usize].kept_out_of(
-                    self.origin,
-                    self.at[corner],
-                    before[corner],
-                    [share, 1.0 / TURNS_A_STEP as f32],
-                    &self.wears,
-                );
-            }
+        let friction = self.wears.friction;
 
-            for ((speed, at), before) in self.speeds.iter_mut().zip(&self.at).zip(&before) {
-                *speed = (*at - *before) / seconds;
-            }
+        self.side(&turns.before)
+            .parts_from_itself(&turns.folded, friction);
+    }
+
+    fn is_kept_out(&mut self, turns: &Turns, around: &Around<'_>, share: f32) {
+        self.is_kept_out_across(&turns.before, &turns.across, turns.seconds);
+        self.is_kept_out_at_corners(&turns.before, &turns.touching, turns.seconds);
+
+        for (corner, limb) in &turns.limbs {
+            let corner = *corner as usize;
+
+            self.at[corner] = around.limbs[*limb as usize].kept_out_of(
+                self.origin,
+                self.at[corner],
+                turns.before[corner],
+                [share, 1.0 / TURNS_A_STEP as f32],
+                &self.wears,
+            );
+        }
+
+        for ((speed, at), before) in self.speeds.iter_mut().zip(&self.at).zip(&turns.before) {
+            *speed = (*at - *before) / turns.seconds;
         }
     }
 
@@ -621,11 +814,45 @@ impl Hung {
         }
     }
 
-    fn is_kept_out(&mut self, before: &[Vec3], touching: &[Touching], seconds: f32) {
+    fn is_kept_out_across(&mut self, before: &[Vec3], across: &[Across], seconds: f32) {
+        for Across {
+            corners,
+            shares,
+            kept,
+        } in across
+        {
+            let corners = corners.map(|corner| corner as usize);
+            let met = |all: &[Vec3]| -> Vec3 {
+                corners
+                    .iter()
+                    .zip(shares)
+                    .map(|(corner, share)| all[*corner] * *share)
+                    .sum()
+            };
+            let yields: f32 = corners
+                .iter()
+                .zip(shares)
+                .map(|(corner, share)| share * share * self.lightness[*corner])
+                .sum();
+
+            if yields <= 0.0 {
+                continue;
+            }
+
+            let at = met(&self.at);
+            let push = kept.kept_out(at, met(before), seconds, self.wears.friction) - at;
+
+            for (corner, share) in corners.into_iter().zip(shares) {
+                self.at[corner] += push * (share * self.lightness[corner] / yields);
+            }
+        }
+    }
+
+    fn is_kept_out_at_corners(&mut self, before: &[Vec3], touching: &[Touching], seconds: f32) {
         for touch in touching {
             let corner = touch.corner as usize;
 
-            self.at[corner] = touch.kept_out(
+            self.at[corner] = touch.kept.kept_out(
                 self.at[corner],
                 before[corner],
                 seconds,

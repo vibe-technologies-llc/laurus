@@ -42,6 +42,11 @@ place = { at = [0.75, 1.3, -0.9], pitch = -90.0 }
 model.file = "models/flag.glb"
 cloth = { drag = 0.0, thick = 0.012 }
 
+[entities.throw]
+place = { at = [1.17, 1.6, -1.24], bearing = 35.0, pitch = -90.0 }
+model.file = "models/flag.glb"
+cloth = { weighs = 0.4, drag = 0.0, thick = 0.012, meets_itself = true, meets_cloths = true }
+
 [entities.near-post]
 place.at = [-0.9, 1.0, -2.6]
 model.file = "models/post.glb"

@@ -47,16 +47,28 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
   no corner is lost (`no_corner_is_lost_however_the_holder_is_shaken_and_however_long_a_step_is`).
 - **Limbs are capsules that are asked as they go** (`Capsule`), those of a ragdoll (`limbs_of`), so `bone` parts fit them too. Solids are
   a copy of what physics has near it at the step (`Physics::nearby`, `Nearby`), each corner kept from the nearest place on them; its own
-  figure, and all that hangs from who carries it, is left out for the limbs. Thin things are met by corners alone, so what is
-  narrower than the threads are apart can poke through.
-- **A cloth does not meet itself.** It folds through itself where it is thrown together.
-- **It rests** once it has been slow for `STEPS_STILL_BEFORE_IT_RESTS` with no air, holder, limb or solid near it changed, and then costs a comparison.
+  figure, and all that hangs from who carries it, is left out for the limbs. - **A solid thinner than the threads are apart is met by whole triangles as well** (`thin_solids`): the nearest place between the two, found once a step, is
+  kept out by the triangle's three corners by their shares, so a rail holds a cloth up between its corners
+  (`a_rail_thinner_than_the_threads_are_apart_holds_a_cloth_up_between_its_corners`). It is known by its shape, so only one that bulges
+  everywhere counts: a thin bar within a `mesh` is met by corners alone, and limbs always are.
+- **A cloth meets itself where it says so** (`meets_itself`), corner against triangle, both ways and by weight. The sides are those they stood on when the
+  step began, so what is tangled stays so and gets no worse, and layers found too near part slowly rather than burst apart. Neighbours that
+  lie as far apart as they do at rest are passed over (`SHARE_OF_ITS_REST_AT_WHICH_IT_IS_FOLDED`), or an unfolded cloth would check itself against itself everywhere.
+  Thread against thread is not looked for, so an edge can still slip through an edge: a sheet dropped in a heap keeps a twentieth of the crossings it has without
+  (`a_cloth_that_falls_in_a_heap_goes_through_itself_only_where_it_does_not_meet_itself`).
+- **Cloths meet one another where one says so** (`meets_cloths`), and only those that say so give way. The ones near each other are solved together, turn by turn
+  (`go_on_together`). Meeting the other as it lay a step ago was tried and shook them for a quarter of a minute.
+- **It rests** once it has been slow for `STEPS_STILL_BEFORE_IT_RESTS` with no air, holder, limb or solid near it changed, and then costs a comparison. A corner that only
+  flutters in place between two contacts, within `METRES_ONE_AT_REST_FLUTTERS`, counts as slow. Cloths solved together rest together
+  (`a_cloth_laid_on_another_lies_over_it_and_both_rest`).
 
 ## Steps and frames
 
 - A fixed step notes where the holders, the figure and what is near truly stand and how it blows (`cloths_feel_a_step`), and the frame
   takes the steps up to what it shows (`cloths_hang`), once figures are posed: their joints are taken between the last frame's pose and this one's.
-  A flag is so the same to the bit at every frame rate (`a_flag_flies_the_way_the_wind_blows_the_same_at_every_frame_rate`); a cape is the
+  All cloths take a step before any takes the next, for those that meet.
+  A flag is so the same to the bit at every frame rate (`a_flag_flies_the_way_the_wind_blows_the_same_at_every_frame_rate`), and so are cloths that meet
+  (`a_sheet_thrown_on_another_lies_over_it_the_same_at_every_frame_rate`); a cape is the
   same on a tape and within a hand's breadth at another rate (`a_cape_hangs_alike_at_every_frame_rate`).
 - **What is shown is between the last two steps, carried by where its holders are shown now**, and is pushed out of the limbs once
   more, so a pin never slides and a running figure's cape is no deeper than two centimetres in it
@@ -80,6 +92,8 @@ what is near it and when it goes on (`cloths.rs`), and draws it.
 ## What it costs
 
 A step costs 0.8 to 1 microsecond a corner on one thread of a Ryzen 7 7700 measured beside other work, limbs near it a tenth more, and several cloths go on
-at once on several threads: a flag of 651 corners 0.6 ms a step. Three of them cost the GPU 0.07 ms a frame to bend and refit.
+at once on several threads: a flag of 651 corners 0.6 ms a step. `meets_itself` costs as much again and a half, 0.7 to 0.9 ms a step for the cape and the same for the three flags of the sample on
+threads of their own, which is why it is off unless asked for; `meets_cloths` costs nothing that can be measured until cloths are near each other, and those that are share one thread. What thin solids add
+is lost in the noise (`what_the_cloths_of_the_samples_cost_a_step`). Three of them cost the GPU 0.07 ms a frame to bend and refit.
 
 `laurus plain flag <file.glb>` and `laurus plain cape <file.glb>` make the two of `scenes/cloths.toml` and `scenes/cape.toml`; the cape fits `Plain::Figure`.

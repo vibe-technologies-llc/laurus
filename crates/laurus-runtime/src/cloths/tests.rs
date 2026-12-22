@@ -3,7 +3,7 @@ use std::{
     path::Path,
     process,
     sync::atomic::{AtomicUsize, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bevy_ecs::entity::Entity;
@@ -30,6 +30,8 @@ const RATES: [Duration; 3] = [SLOWEST, A_SIXTIETH, FAST];
 
 const METRES_APART_AT_ANOTHER_FRAME_RATE: f64 = 0.12;
 
+type Way<'a> = (&'a str, &'a dyn Fn(&str) -> String);
+
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
 fn model_of(plain: Plain) -> Model {
@@ -53,6 +55,10 @@ fn model_of(plain: Plain) -> Model {
 }
 
 fn begun(sample: &str) -> (Game, Scene) {
+    begun_as(sample, str::to_owned)
+}
+
+fn begun_as(sample: &str, changed: impl Fn(&str) -> String) -> (Game, Scene) {
     let mut game = Game::default();
     let mut weaves = Weaves::default();
 
@@ -87,7 +93,7 @@ fn begun(sample: &str) -> (Game, Scene) {
         .join("../../scenes")
         .join(sample);
     let text = fs::read_to_string(path).expect("a sample scene");
-    let scene = Scene::read(&text, game.registry()).expect("a scene");
+    let scene = Scene::read(&changed(&text), game.registry()).expect("a scene");
 
     game.begin(&scene).expect("it begins");
 
@@ -334,4 +340,107 @@ fn a_cloth_no_eye_is_near_waits_and_is_carried_along_with_what_holds_it() {
     plays_until(&mut game, A_SIXTIETH, 300);
 
     assert_ne!(hangs(&game, "flag"), carried);
+}
+
+fn over_the_crate(game: &Game, name: &str) -> f64 {
+    let hangs = hangs(game, name);
+    let on_top: Vec<f64> = hangs
+        .corners()
+        .filter(|at| (1.25..1.75).contains(&at.x) && (-0.65..-0.15).contains(&at.z))
+        .map(|at| at.y)
+        .collect();
+
+    on_top.iter().sum::<f64>() / on_top.len() as f64
+}
+
+#[test]
+fn a_sheet_thrown_on_another_lies_over_it_the_same_at_every_frame_rate() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = begun("cloths.toml");
+
+        plays_until(&mut game, frame, 240);
+
+        let above = over_the_crate(&game, "throw") - over_the_crate(&game, "sheet");
+
+        assert!(above > 0.009, "{above}");
+
+        ["sheet", "throw"].map(|name| hangs(&game, name))
+    });
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+
+    let (mut through, _) = begun_as("cloths.toml", |sample| {
+        sample.replace("meets_cloths = true", "meets_cloths = false")
+    });
+
+    plays_until(&mut through, A_SIXTIETH, 240);
+
+    let above = over_the_crate(&through, "throw") - over_the_crate(&through, "sheet");
+
+    assert!(above < 0.004, "{above}");
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_the_cloths_of_the_samples_cost_a_step() {
+    let folds = |sample: &str| {
+        sample
+            .replace(
+                "meets_itself = true,\n    meets_cloths = true",
+                "meets_itself = true",
+            )
+            .replace("cloth = {}", "cloth.meets_itself = true")
+            .replace("thick = 0.012", "thick = 0.012, meets_itself = true")
+            .replace(
+                "cloth.stiff = 0.0",
+                "cloth = { stiff = 0.0, meets_itself = true }",
+            )
+            .replace(
+                "cloth.weighs = 0.35",
+                "cloth = { weighs = 0.35, meets_itself = true }",
+            )
+    };
+    let meets = |sample: &str| folds(sample).replace("meets_itself", "meets_cloths");
+    let meets_neither = |sample: &str| {
+        sample
+            .replace("meets_itself = true", "meets_itself = false")
+            .replace("meets_cloths = true", "meets_cloths = false")
+    };
+
+    let ways: [Way<'_>; 3] = [
+        ("meeting neither", &meets_neither),
+        ("meeting itself", &folds),
+        ("meeting others", &meets),
+    ];
+
+    for (sample, (how, changed)) in ["cloths.toml", "cape.toml"]
+        .into_iter()
+        .flat_map(|sample| ways.map(|way| (sample, way)))
+    {
+        let mut medians: Vec<f64> = (0..5)
+            .map(|_| {
+                let (mut game, _) = begun_as(sample, changed);
+
+                plays_until(&mut game, A_SIXTIETH, 60);
+
+                let mut frames: Vec<f64> = (0..300)
+                    .map(|_| {
+                        let began = Instant::now();
+
+                        game.advance(A_SIXTIETH);
+                        began.elapsed().as_secs_f64() * 1e3
+                    })
+                    .collect();
+
+                frames.sort_by(f64::total_cmp);
+                frames[frames.len() / 2]
+            })
+            .collect();
+
+        medians.sort_by(f64::total_cmp);
+        println!(
+            "{sample} {how}: {:.3} ms a step, {:.3} at least",
+            medians[2], medians[0]
+        );
+    }
 }

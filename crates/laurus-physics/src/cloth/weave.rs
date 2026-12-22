@@ -5,6 +5,8 @@ use std::{
 
 use glam::Vec3;
 
+use super::upon::{mean, of_the_triangle};
+
 pub const MOST_CORNERS_OF_A_CLOTH: usize = 8192;
 
 const SHARE_OF_THE_REACH_THAT_IS_ONE_CORNER: f32 = 2e-5;
@@ -39,6 +41,8 @@ pub struct Weave {
     pub(super) threads: Vec<Thread>,
     pub(super) slants: Vec<Thread>,
     pub(super) folds: Vec<Thread>,
+    pub(super) longest_thread: f32,
+    pub(super) middles: Vec<Vec3>,
     stands_for: Vec<u32>,
 }
 
@@ -208,7 +212,19 @@ impl Weave {
             .map(|faces| faces.normalize_or(Vec3::Z))
             .collect();
 
+        let longest_thread = threads
+            .iter()
+            .map(|thread: &Thread| thread.length)
+            .fold(0.0, f32::max);
+
+        let middles = triangles
+            .iter()
+            .map(|triangle| mean(of_the_triangle(*triangle, &rest)))
+            .collect();
+
         Ok(Self {
+            longest_thread,
+            middles,
             rest,
             facing,
             along,
@@ -227,6 +243,10 @@ impl Weave {
 
     pub fn stands_for(&self) -> &[u32] {
         &self.stands_for
+    }
+
+    pub fn triangles(&self) -> &[[u32; 3]] {
+        &self.triangles
     }
 
     pub fn at_rest(&self) -> &[Vec3] {

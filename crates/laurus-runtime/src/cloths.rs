@@ -19,6 +19,7 @@ use bevy_ecs::{
 use glam::{Affine3A, DAffine3, DVec3, Vec3};
 use laurus_physics::{
     Around, Blowing, Capsule, Cloth, Hanging as How, Hung, Nearby, Past, Physics, Weave,
+    go_on_together,
 };
 use laurus_render::Pose;
 use laurus_scene::{Clock, Dress, Model, Standing, Whole, Wind};
@@ -37,6 +38,7 @@ use crate::{
 const STEPS_IT_IS_DRAPED_FOR: usize = 45;
 const METRES_ONE_IS_SEEN_TO_MOVE_FROM: f64 = 80.0;
 const METRES_BEHIND_THE_EYES_ONE_IS_LEFT_ALONE: f64 = 15.0;
+const METRES_OTHER_CLOTHS_ARE_LOOKED_FOR: f64 = 0.25;
 const ANCESTORS_LOOKED_THROUGH: usize = 64;
 
 #[derive(Clone, Debug, Default, Resource)]
@@ -59,6 +61,13 @@ struct AStep {
     number: f64,
     stands: Vec<DAffine3>,
     figure: DAffine3,
+    nearby: Vec<Nearby>,
+    blowing: Blowing,
+}
+
+struct Dressed {
+    holders: Vec<DAffine3>,
+    limbs: Vec<Capsule>,
     nearby: Vec<Nearby>,
     blowing: Blowing,
 }
@@ -88,6 +97,8 @@ struct Now {
     held: Held,
     is_left_alone: bool,
 }
+
+type Stepping<'a> = (&'a mut Box<Hanging>, &'a Now, AStep);
 
 struct Eyes {
     at: DVec3,
@@ -183,6 +194,18 @@ impl Eyes {
     }
 }
 
+impl Dressed {
+    fn around(&self) -> Around<'_> {
+        Around {
+            seconds: STEP.as_secs_f64(),
+            holders: &self.holders,
+            limbs: &self.limbs,
+            nearby: &self.nearby,
+            blowing: self.blowing,
+        }
+    }
+}
+
 impl Hanging {
     fn anew(world: &World, dressing: Dressing, lay: Option<&How>, shown_at: f64) -> Self {
         let said = &dressing.said;
@@ -223,7 +246,7 @@ impl Hanging {
         self.shown_at = now.at;
     }
 
-    fn goes_on_to(&mut self, now: &Now) {
+    fn begins_toward(&mut self, now: &Now) {
         if now.is_left_alone {
             self.drops_what_it_did_not_see(now);
             self.is_left_alone = true;
@@ -235,16 +258,25 @@ impl Hanging {
             self.hung.comes_along_with(&now.held.holders);
             self.drops_what_it_did_not_see(now);
         }
+    }
 
-        while let Some(step) = self.steps.pop_front_if(|step| step.number <= now.at) {
-            self.takes(&step, now);
+    fn next_step(&self, now: &Now) -> Option<f64> {
+        self.steps
+            .front()
+            .map(|step| step.number)
+            .filter(|number| *number <= now.at)
+    }
+
+    fn has_come_to(&mut self, now: &Now) {
+        if self.is_left_alone {
+            return;
         }
 
         self.joints_were.clone_from(&now.joints);
         self.shown_at = now.at;
     }
 
-    fn takes(&mut self, step: &AStep, now: &Now) {
+    fn dresses_for(&mut self, step: AStep, now: &Now) -> Dressed {
         let passed = now.at - self.shown_at;
         let share = if passed > 0.0 {
             ((step.number - self.shown_at) / passed).clamp(0.0, 1.0) as f32
@@ -290,11 +322,14 @@ impl Hanging {
             }
         }
 
-        self.hung.goes_on(&Around {
-            limbs: &limbs,
-            ..around
-        });
-        self.limbs_were = limbs;
+        self.limbs_were.clone_from(&limbs);
+
+        Dressed {
+            holders,
+            limbs,
+            nearby: step.nearby,
+            blowing: step.blowing,
+        }
     }
 
     fn shown(&mut self, now: &Now) -> Option<Draped> {
@@ -494,6 +529,71 @@ fn now_of(world: &World, hanging: &Hanging, eyes: &[Eyes], (at, share): (f64, f3
     }
 }
 
+fn is_near([least, most]: &[DVec3; 2], [from, to]: &[DVec3; 2]) -> bool {
+    let around = DVec3::splat(METRES_OTHER_CLOTHS_ARE_LOOKED_FOR);
+
+    (*least - around).cmple(*to).all() && (*most + around).cmpge(*from).all()
+}
+
+fn ones_that_meet(hanging: &[Box<Hanging>]) -> Vec<usize> {
+    let reaches: Vec<[DVec3; 2]> = hanging.iter().map(|hanging| hanging.hung.reach()).collect();
+    let mut with: Vec<usize> = (0..hanging.len()).collect();
+
+    for one in 0..hanging.len() {
+        for other in 0..one {
+            let is_met = [one, other]
+                .iter()
+                .any(|index| hanging[*index].hung.meets_cloths())
+                && is_near(&reaches[one], &reaches[other]);
+            let [into, from] = [with[one].min(with[other]), with[one].max(with[other])];
+
+            if is_met && into != from {
+                with.iter_mut()
+                    .filter(|with| **with == from)
+                    .for_each(|with| *with = into);
+            }
+        }
+    }
+
+    with
+}
+
+fn takes_a_step(hanging: &mut [Box<Hanging>], now: &[Now], number: f64) {
+    let with = if hanging.iter().any(|hanging| hanging.hung.meets_cloths()) {
+        ones_that_meet(hanging)
+    } else {
+        (0..hanging.len()).collect()
+    };
+    let mut together: BTreeMap<usize, Vec<Stepping<'_>>> = BTreeMap::new();
+
+    for ((hanging, now), with) in hanging.iter_mut().zip(now).zip(with) {
+        if let Some(step) = hanging.steps.pop_front_if(|step| step.number == number) {
+            together.entry(with).or_default().push((hanging, now, step));
+        }
+    }
+
+    together
+        .into_values()
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .for_each(|cloths| {
+            let mut dressed: Vec<(&mut Hung, Dressed)> = cloths
+                .into_iter()
+                .map(|(hanging, now, step)| {
+                    let dressed = hanging.dresses_for(step, now);
+
+                    (&mut hanging.hung, dressed)
+                })
+                .collect();
+            let mut cloths: Vec<(&mut Hung, Around<'_>)> = dressed
+                .iter_mut()
+                .map(|(hung, dressed)| (&mut **hung, dressed.around()))
+                .collect();
+
+            go_on_together(&mut cloths);
+        });
+}
+
 pub fn cloths_hang(world: &mut World) {
     let mut unmade = world.query_filtered::<Entity, (With<Draped>, Without<Cloth>)>();
     let mut cloths =
@@ -523,25 +623,38 @@ pub fn cloths_hang(world: &mut World) {
     }
 
     let eyes = Eyes::all_in(world);
-    let mut hanging: Vec<(Entity, Box<Hanging>)> = cloths
+    let (cloths, mut hanging): (Vec<Entity>, Vec<Box<Hanging>>) = cloths
         .iter()
         .filter_map(|entity| Some((*entity, world.get_mut::<Hangs>(*entity)?.0.take()?)))
-        .collect();
+        .unzip();
     let now: Vec<Now> = hanging
         .iter()
-        .map(|(_, hanging)| now_of(world, hanging, &eyes, (at, share)))
+        .map(|hanging| now_of(world, hanging, &eyes, (at, share)))
         .collect();
+
+    for (hanging, now) in hanging.iter_mut().zip(&now) {
+        hanging.begins_toward(now);
+    }
+
+    while let Some(number) = hanging
+        .iter()
+        .zip(&now)
+        .filter_map(|(hanging, now)| hanging.next_step(now))
+        .min_by(f64::total_cmp)
+    {
+        takes_a_step(&mut hanging, &now, number);
+    }
 
     let shown: Vec<Option<Draped>> = hanging
         .par_iter_mut()
         .zip(&now)
-        .map(|((_, hanging), now)| {
-            hanging.goes_on_to(now);
+        .map(|(hanging, now)| {
+            hanging.has_come_to(now);
             hanging.shown(now)
         })
         .collect();
 
-    for ((entity, hanging), draped) in hanging.into_iter().zip(shown) {
+    for ((entity, hanging), draped) in cloths.into_iter().zip(hanging).zip(shown) {
         if let Some(mut hangs) = world.get_mut::<Hangs>(entity) {
             hangs.0 = Some(hanging);
         }

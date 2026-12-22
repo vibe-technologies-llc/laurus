@@ -42,7 +42,7 @@ pub use crate::{
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     cloth::{
         Around, Blowing, Capsule, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH, Nearby,
-        Pin, Unwoven, Wears, Weave,
+        Pin, Unwoven, Wears, Weave, go_on_together,
     },
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, Piece},

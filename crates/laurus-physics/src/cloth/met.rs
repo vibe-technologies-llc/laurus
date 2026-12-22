@@ -4,7 +4,7 @@ use bevy_ecs::entity::Entity;
 use glam::{DAffine3, DVec3, Vec3};
 use rapier3d_f64::{
     geometry::BoundingVolume,
-    parry::query::PointQuery,
+    parry::query::{PointQuery, contact},
     prelude::{Aabb, Collider, ColliderHandle, Pose, SharedShape, Triangle, Vector},
 };
 
@@ -16,6 +16,7 @@ use crate::{
 
 const METRES_LOOKED_AHEAD: f32 = 0.03;
 const METRES_UNDER_THE_GROUND_IT_IS_FOUND: f64 = 2.0;
+const SHARE_THAT_IS_AT_A_CORNER: f32 = 0.97;
 const SHORTEST_WAY_OUT: f32 = 1e-6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,12 +37,24 @@ pub struct Nearby {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Touching {
-    pub corner: u32,
+pub(super) struct Kept {
     facing: Vec3,
     lies_at: f32,
     velocity: Vec3,
     friction: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Touching {
+    pub corner: u32,
+    pub kept: Kept,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Across {
+    pub corners: [u32; 3],
+    pub shares: [f32; 3],
+    pub kept: Kept,
 }
 
 pub(super) struct Meets {
@@ -72,7 +85,7 @@ fn nearest_on(ends: [Vec3; 2], at: Vec3) -> Vec3 {
     ends[0] + along * share
 }
 
-fn held_back(moved: Vec3, facing: Vec3, pressed: f32, friction: f32) -> Vec3 {
+pub(super) fn held_back(moved: Vec3, facing: Vec3, pressed: f32, friction: f32) -> Vec3 {
     let slides = moved.reject_from_normalized(facing);
     let far = slides.length();
     let holds = pressed * friction;
@@ -82,6 +95,21 @@ fn held_back(moved: Vec3, facing: Vec3, pressed: f32, friction: f32) -> Vec3 {
     } else {
         slides * (holds / far)
     }
+}
+
+fn shares_at(at: Vector, [a, b, c]: [Vector; 3]) -> Option<[f32; 3]> {
+    let faces = (b - a).cross(c - a);
+    let whole = faces.length_squared();
+
+    if whole <= f64::MIN_POSITIVE {
+        return None;
+    }
+
+    let of = |one: Vector, other: Vector| {
+        ((one - at).cross(other - at).dot(faces) / whole).clamp(0.0, 1.0) as f32
+    };
+
+    Some([of(b, c), of(c, a), of(a, b)])
 }
 
 impl Capsule {
@@ -190,6 +218,36 @@ impl Nearby {
         self.velocity + self.spin.cross(at - self.middle)
     }
 
+    fn fits_between_threads(&self, longest_thread: f32) -> bool {
+        let thinnest = self.shape.compute_local_aabb().extents().min_element();
+
+        self.shape.as_support_map().is_some() && thinnest < f64::from(longest_thread)
+    }
+
+    fn met_across(&self, stands: [DVec3; 3], ahead: f64) -> Option<([f32; 3], DVec3, Vec3)> {
+        let [a, b, c] = stands.map(|at| self.pose.inverse_transform_point(vector(at)));
+
+        let triangle = Triangle::new(a, b, c);
+
+        let met = contact(
+            &Pose::IDENTITY,
+            &triangle,
+            &Pose::IDENTITY,
+            &*self.shape.0,
+            ahead,
+        )
+        .ok()??;
+
+        let shares = shares_at(met.point1, [a, b, c])?;
+        let is_at_a_corner = shares
+            .iter()
+            .any(|share| *share > SHARE_THAT_IS_AT_A_CORNER);
+        let facing = wide(self.pose.transform_vector(met.normal2)).as_vec3();
+
+        (!is_at_a_corner && facing.is_normalized())
+            .then(|| (shares, wide(self.pose.transform_point(met.point2)), facing))
+    }
+
     fn nearest_to(
         &self,
         at: DVec3,
@@ -269,15 +327,72 @@ impl Meets {
 
                 touching.push(Touching {
                     corner: corner as u32,
-                    facing,
-                    lies_at: (on - self.origin).as_vec3().dot(facing) + self.thick,
-                    velocity: moves.as_vec3(),
-                    friction: solid.friction,
+                    kept: self.kept_from(solid, on, facing),
                 });
             }
         }
 
         touching
+    }
+
+    fn kept_from(&self, solid: &Nearby, on: DVec3, facing: Vec3) -> Kept {
+        Kept {
+            facing,
+            lies_at: (on - self.origin).as_vec3().dot(facing) + self.thick,
+            velocity: solid.moves_at(on).as_vec3(),
+            friction: solid.friction,
+        }
+    }
+
+    pub fn thin_solids(
+        &self,
+        (at, speeds): (&[Vec3], &[Vec3]),
+        triangles: &[[u32; 3]],
+        longest_thread: f32,
+        nearby: &[Nearby],
+    ) -> Vec<Across> {
+        let mut across = Vec::new();
+
+        for solid in nearby
+            .iter()
+            .filter(|solid| solid.fits_between_threads(longest_thread))
+        {
+            let reach = solid.shape.compute_aabb(&solid.pose);
+            let moves = solid.velocity.length() as f32 * self.seconds;
+
+            for corners in triangles {
+                let [stands, goes] =
+                    [at, speeds].map(|all| corners.map(|corner| all[corner as usize]));
+
+                let speed = goes.map(Vec3::length).into_iter().fold(0.0, f32::max);
+                let ahead = self.thick + speed * self.seconds + moves + METRES_LOOKED_AHEAD;
+                let [least, most] = [
+                    stands.into_iter().fold(Vec3::INFINITY, Vec3::min),
+                    stands.into_iter().fold(Vec3::NEG_INFINITY, Vec3::max),
+                ]
+                .map(|end| vector(self.origin + end.as_dvec3()));
+
+                if !reach
+                    .loosened(f64::from(ahead))
+                    .intersects(&Aabb::new(least, most))
+                {
+                    continue;
+                }
+
+                if let Some((shares, on, facing)) = solid.met_across(
+                    stands.map(|stands| self.origin + stands.as_dvec3()),
+                    f64::from(ahead),
+                ) {
+                    across.push(Across {
+                        corners: *corners,
+                        shares,
+                        kept: self.kept_from(solid, on, facing),
+                    });
+                }
+            }
+        }
+
+        across
     }
 
     pub fn limbs(
@@ -313,7 +428,7 @@ impl Meets {
     }
 }
 
-impl Touching {
+impl Kept {
     pub fn kept_out(&self, at: Vec3, before: Vec3, seconds: f32, friction: f32) -> Vec3 {
         let pressed = self.lies_at - at.dot(self.facing);
 
