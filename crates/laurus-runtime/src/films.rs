@@ -29,7 +29,7 @@ use crate::{
     preferences::Volumes,
     regions::Afar,
     roots::Roots,
-    sound::{CUTSCENES, GROUPS, recorded_at},
+    sound::{CUTSCENES, GROUPS, OnASheet, Sound, recorded_at},
     subtitles::{HeardFrom, Speaking},
 };
 
@@ -42,6 +42,7 @@ const LONGEST_WAIT_FOR_A_FILM: Duration = Duration::from_secs(10);
 const SECONDS_ROLLED_THROUGH: f64 = 1.0;
 const SECONDS_BACK_THAT_ARE_NONE: f64 = 0.02;
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
+const METRES_ITS_SOUND_STANDS_BEFORE_A_SHEET: f64 = 0.05;
 const VIDEO: (&str, Takes) = ("video", Takes::Entity);
 
 laurus_scene::part! {
@@ -392,18 +393,43 @@ fn made(asked: Asked, world: &mut World) -> laurus_render::Result<Surface> {
     })
 }
 
-fn sounding(wanted: &Wanted, ears: &Ears) -> Sounding {
+pub fn sounds_from(standing: &Standing) -> DVec3 {
+    let facing = standing.turned.as_dmat3().z_axis.normalize_or_zero();
+
+    standing.at + facing * METRES_ITS_SOUND_STANDS_BEFORE_A_SHEET
+}
+
+pub fn sound_of(video: &Video) -> Sound {
+    Sound {
+        file: video.file.clone(),
+        plays: true,
+        loops: video.loops,
+        decibels: video.decibels,
+        across: video.wide * 0.5,
+        everywhere: video.fills_the_screen,
+        group: video.group.clone(),
+        ..Sound::default()
+    }
+}
+
+fn heard_everywhere(wanted: &Wanted, ears: &Ears) -> Sounding {
     Sounding {
-        at: wanted.at.unwrap_or(ears.at),
+        at: ears.at,
         decibels: wanted.video.decibels,
         pitch: 1.0,
         across: wanted.video.wide * 0.5,
-        is_everywhere: wanted.video.fills_the_screen || wanted.at.is_none(),
+        is_everywhere: true,
         comes_nearer: 0.0,
         passes: Bands::OPEN,
         bent: None,
         sent: 0.0,
         mirrored: [None; MOST_REFLECTIONS],
+    }
+}
+
+impl Wanted {
+    fn is_on_a_sheet(&self) -> bool {
+        !self.video.fills_the_screen && self.at.is_some()
     }
 }
 
@@ -444,6 +470,10 @@ impl Playing {
         *self = again;
 
         Ok(())
+    }
+
+    const fn is_heard(&self) -> bool {
+        self.opened.sound.is_some() && self.has_shown && !self.sound_is_over
     }
 
     fn has_ended(&mut self) -> bool {
@@ -580,7 +610,7 @@ impl Films {
             .map(|(entity, video, standing)| Wanted {
                 entity,
                 video: video.clone(),
-                at: standing.map(|standing| standing.at),
+                at: standing.map(sounds_from),
             })
             .collect()
     }
@@ -827,7 +857,7 @@ impl Films {
     fn follows_the_surfaces(&mut self, wanted: &[Wanted], world: &mut World) {
         let asked: BTreeMap<Entity, Asked> = wanted
             .iter()
-            .filter(|one| !one.video.fills_the_screen && one.at.is_some())
+            .filter(|one| one.is_on_a_sheet())
             .map(|one| {
                 let size = match self.held.get(&one.video.file) {
                     Some(Held::Here(opened)) => opened.film.size(),
@@ -934,12 +964,38 @@ impl Films {
         scripts_answer(entities, Hook::Ends, &[Said::Entity(entity)]);
     }
 
+    pub fn on_sheets(&self, entities: &mut Entities) -> Vec<OnASheet> {
+        let is_still = entities
+            .get_resource::<Clock>()
+            .is_some_and(|clock| clock.is_paused);
+
+        if is_still {
+            return Vec::new();
+        }
+
+        Self::wanted(entities)
+            .into_iter()
+            .filter(|one| {
+                let is_heard = self.playing.get(&one.entity).is_some_and(Playing::is_heard);
+
+                is_heard && !one.video.paused && one.is_on_a_sheet()
+            })
+            .filter_map(|one| {
+                Some(OnASheet {
+                    of: one.entity,
+                    sound: sound_of(&one.video),
+                    at: one.at?,
+                })
+            })
+            .collect()
+    }
+
     pub fn hear(
         &mut self,
         entities: &mut Entities,
         desk: Option<&mut Desk>,
-        ears: &Ears,
-        volume: f32,
+        (ears, volume): (&Ears, f32),
+        from_sheets: &[(Entity, Sounding)],
     ) {
         let Some(desk) = desk else {
             self.leaving.clear();
@@ -961,16 +1017,27 @@ impl Films {
             let Some(playing) = self.playing.get_mut(&one.entity) else {
                 continue;
             };
+
+            if one.video.paused || !playing.is_heard() {
+                continue;
+            }
+
+            let from_its_sheet = from_sheets
+                .iter()
+                .find(|(of, _)| *of == one.entity)
+                .map(|(_, sounding)| *sounding);
+
+            let sounding = match from_its_sheet {
+                Some(sounding) => sounding,
+                None if one.is_on_a_sheet() => continue,
+                None => heard_everywhere(one, ears),
+            };
             let Some(sound) = &playing.opened.sound else {
                 continue;
             };
 
-            if one.video.paused || playing.sound_is_over || !playing.has_shown {
-                continue;
-            }
-
             let heard = ears
-                .hear(&sounding(one, ears))
+                .hear(&sounding)
                 .quieted(volumes.share(&one.video.group) * volume * volume);
 
             match playing.voice {

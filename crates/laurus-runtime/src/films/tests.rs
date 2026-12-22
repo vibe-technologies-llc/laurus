@@ -14,11 +14,19 @@ use std::{
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_audio::{Desk, Ears, Mixer, RATE, desk_and_mixer};
+use laurus_physics::{Barrier, Forms, Sounds as Stuff, Traced};
 use laurus_render::{Gpu, Validation, World};
+use laurus_scene::{Clock, Model, Place, Standing};
 use laurus_video::{Film, Handover, Screen, Unfit};
 
 use super::{Developing, Films, LeftToTheProcessor, Playhead, Shows, Video};
-use crate::{game::Game, roots::Roots, sound::recorded_at};
+use crate::{
+    game::Game,
+    roots::Roots,
+    sound::{Sounds, recorded_at},
+    stage::hears_what_plays,
+    watch::Watcher,
+};
 
 const GPU: &str = "LAURUS_GPU";
 const SKIPPED: &str = "skip";
@@ -28,6 +36,7 @@ const EARS: Ears = Ears {
     ahead: Vec3::NEG_Z,
     up: Vec3::Y,
 };
+const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const A_FRAME_OF_THE_FILM: f64 = 1.0 / 24.0;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(5);
 const TURNS_TO_CATCH_UP: usize = 400;
@@ -108,11 +117,19 @@ impl Bench {
         let channels = self.mixer.bytes_of_a_frame() / size_of::<f32>();
         let frames = (seconds * f64::from(RATE)) as usize;
 
-        self.films
-            .hear(&mut self.game.world, Some(&mut self.desk), &EARS, 1.0);
+        self.films.hear(
+            &mut self.game.world,
+            Some(&mut self.desk),
+            (&EARS, 1.0),
+            &[],
+        );
         self.mixer.fill(&mut vec![0.0; frames * channels]);
-        self.films
-            .hear(&mut self.game.world, Some(&mut self.desk), &EARS, 1.0);
+        self.films.hear(
+            &mut self.game.world,
+            Some(&mut self.desk),
+            (&EARS, 1.0),
+            &[],
+        );
     }
 
     fn playhead(&self) -> Playhead {
@@ -317,4 +334,114 @@ fn a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it(
     assert!(bench.films.playing.is_empty());
     assert_eq!(*bench.video(), video);
     assert_eq!(bench.game.world.get::<Playhead>(bench.video), None);
+}
+
+fn stands_at(z: f64) -> (Place, Standing) {
+    let at = DVec3::Z * z;
+    let place = Place {
+        at: at.to_array(),
+        ..Place::default()
+    };
+    let standing = Standing {
+        at,
+        ..Standing::default()
+    };
+
+    (place, standing)
+}
+
+fn a_wall(wide: f32) -> Barrier {
+    let half = wide / 2.0;
+    let points = vec![
+        Vec3::new(-half, -half, 0.0),
+        Vec3::new(half, -half, 0.0),
+        Vec3::new(half, half, 0.0),
+        Vec3::new(-half, half, 0.0),
+    ];
+    let traced = Traced::all_of(Stuff::Stone, points, vec![[0, 1, 2], [0, 2, 3]]);
+
+    Barrier::of(traced, Vec::new()).expect("a wall")
+}
+
+impl Bench {
+    fn stands_on_a_sheet(&mut self) {
+        let sheet = stands_at(-4.0);
+
+        self.video().fills_the_screen = false;
+        self.game.world.entity_mut(self.video).insert(sheet);
+    }
+
+    fn has_a_wall_before_it(&mut self) {
+        let wall = Model {
+            file: "wall.glb".to_owned(),
+            ..Model::default()
+        };
+
+        self.game
+            .world
+            .resource_mut::<Forms>()
+            .keep_barrier(wall.file.clone(), Some(a_wall(40.0)));
+        self.game.world.spawn((wall, stands_at(-2.0)));
+    }
+
+    fn how_loud_for(&mut self, sounds: &mut Sounds, frames: usize) -> f32 {
+        let channels = self.mixer.bytes_of_a_frame() / size_of::<f32>();
+        let mut heard = Vec::new();
+
+        for _ in 0..frames {
+            let mut samples = vec![0.0; RATE as usize / 60 * channels];
+
+            self.game.advance(A_FRAME);
+            hears_what_plays(
+                &mut self.game.world,
+                (sounds, &mut self.films),
+                Some(&mut self.desk),
+                (&EARS, 1.0),
+                A_FRAME,
+            );
+            self.mixer.fill(&mut samples);
+            heard.extend(samples);
+        }
+
+        (heard.iter().map(|sample| sample * sample).sum::<f32>() / heard.len() as f32).sqrt()
+    }
+}
+
+#[test]
+fn a_film_on_a_sheet_is_muffled_by_the_wall_before_it_and_silent_while_the_world_is_still() {
+    const FRAMES: usize = 15;
+
+    let how_loud = |named: &str, is_walled: bool, is_still: bool| {
+        let mut bench = Bench::new(named)?;
+
+        let roots = Roots::of(&bench.folder.join("scene.toml"), None, &bench.folder);
+        let mut sounds = Sounds::within(roots.clone(), &Watcher::within(roots));
+
+        bench.stands_on_a_sheet();
+
+        if is_walled {
+            bench.has_a_wall_before_it();
+        }
+
+        bench.films.follow_until_all_is_here(
+            &mut bench.game.world,
+            &mut bench.world,
+            Shows::AsTheWorldSays,
+        );
+        bench.game.world.resource_mut::<Clock>().is_paused = is_still;
+
+        let loud = bench.how_loud_for(&mut sounds, FRAMES);
+
+        Some(loud)
+    };
+
+    let Some(open) = how_loud("open", false, false) else {
+        return;
+    };
+    let walled = how_loud("walled", true, false).expect("a device");
+    let still = how_loud("still", false, true).expect("a device");
+
+    assert!(open > 1e-3, "{open}");
+    assert!(walled > 0.0 && walled < open / 3.0, "{walled} of {open}");
+    assert_eq!(still, 0.0);
 }

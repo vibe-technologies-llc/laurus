@@ -11,6 +11,7 @@ use crate::{
 
 const PAST_A_CROSSING: f64 = 1e-3;
 const DRAWN_AROUND_A_SOLID: f64 = 0.5;
+const MOST_FACES_MET: usize = 32;
 
 #[derive(Clone, Copy)]
 pub struct Drawn<'a> {
@@ -67,12 +68,14 @@ impl<'a> Hearing<'a> {
             return None;
         }
 
-        let is_met = |entity: Entity| {
-            Some(entity) != self.of
+        let has_no_more_to_say = |entity: Entity| {
+            barriers.is_alike(entity)
                 && crossed
                     .iter()
-                    .all(|stopped| stopped.by != By::AModel(entity))
-                && !is_felt(entity)
+                    .any(|stopped| stopped.by == By::AModel(entity))
+        };
+        let is_met = |entity: Entity| {
+            Some(entity) != self.of && !has_no_more_to_say(entity) && !is_felt(entity)
         };
 
         barriers
@@ -120,7 +123,11 @@ impl<'a> Hearing<'a> {
         let solids = crossed.len();
         let mut gone = 0.0;
 
-        while crossed.len() < solids + most && gone < farthest {
+        for _ in 0..MOST_FACES_MET {
+            if crossed.len() >= solids + most || gone >= farthest {
+                break;
+            }
+
             let Some(mut stopped) = self.drawn_met(
                 from + toward * gone,
                 toward,
@@ -132,7 +139,14 @@ impl<'a> Hearing<'a> {
 
             stopped.met.distance += gone;
             gone = stopped.met.distance + PAST_A_CROSSING;
-            crossed.push(stopped);
+
+            let is_counted = crossed[solids..]
+                .iter()
+                .any(|other| (other.by, other.sounds) == (stopped.by, stopped.sounds));
+
+            if !is_counted {
+                crossed.push(stopped);
+            }
         }
 
         let (solids, drawn) = crossed.split_at(solids);

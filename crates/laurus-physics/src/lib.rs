@@ -41,7 +41,7 @@ mod weighed;
 
 pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
-    barriers::{Barrier, Barriers},
+    barriers::{Barrier, Barriers, Leaf, Traced},
     boats::{Boat, Rudder, Screw, boats_sail},
     breaking::{Borne, Breaks, Shard, Striker, jolted, strikers_of},
     bulk::{Bulk, Contour, all_one_with, bulk_of},

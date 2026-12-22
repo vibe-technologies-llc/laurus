@@ -124,15 +124,33 @@ for them (`Sink`, in `laurus-pipewire`).
   `everywhere` keeps real time and pauses with the rest.
 - **What a sound meets on its way is asked of `Hearing`** (`physics.md`): the solids, and the models that have none.
   A model without a `solid` is a wall by its own triangles, off by a fiftieth of its size and at most a tenth of a metre
-  (`barrier_of`, `models/heard.rs`), and sounds like stone; what light goes through, what is cut by its picture and what is skinned is left out, as
-  leaves, panes and people are no walls. The model itself was chosen over a box or a hull around it, since a house is one model
+  (`barrier_of`, `models/heard.rs`). What is cut by its picture, a leaf light falls through and what is skinned or hangs from a
+  skeleton's joints is left out, as foliage, nets and people are no walls
+  (`leaves_and_what_is_cut_are_no_wall_nor_is_a_figure`). The model itself was chosen over a box or a hull around it, since a house is one model
   and its doorway must stay open (`a_house_is_heard_as_it_stands_with_its_doorway_open`). A whole street of four million triangles is kept
   by 80 000, off by 0.4 m, in 14 MB: `MOST_TRIANGLES` is the most, and what has more is taken twice as coarse until it has not.
   It is worked out where the model is read and never on a frame.
+- **What such a model is made of is guessed from its materials, triangle by triangle** (`Material::made_of`, `asset.md`): glass where
+  light passes, wood or cloth where a plain word of the material's name says so, metal where it is mostly metal, and stone for all
+  the rest, so a guess is only made where the file says something
+  (`a_model_sounds_of_what_its_materials_are_and_of_stone_where_they_say_nothing`). A wall of brick with a pane in it
+  is stone and glass where each is, and each stuff of one model is crossed once however many of its faces are met, up to
+  `MOST_FACES_MET` (`each_stuff_of_one_model_on_the_way_is_crossed_once_and_told_by_the_triangle_met`).
+- **What a clip moves of a model stops a sound where it is now**, as the leaf of a large gate: its triangles are kept apart by the joint they
+  swing with (`Rig::what_each_swings_with`, a `Leaf` each), and each frame a leaf goes where the `Posture` has its joint
+  (`what_a_clip_moves_of_a_model_is_heard_where_its_joint_has_it_and_the_rest_where_it_stands`). So a sound comes in as the gate opens, alike
+  at any frame rate (`a_gate_a_clip_opens_stops_a_sound_while_it_is_shut_and_lets_it_in_alike_at_any_frame_rate`), and
+  nothing clicks, as what a wall lets by glides and the mixer fades (`nothing_clicks_as_a_gate_opens`). Only the model's own clips say what
+  swings: what a clip of another model alone would move is heard where the model's own leave it. Of more than
+  `Barrier::MOST_LEAVES` the widest are kept
+  (`of_more_leaves_than_are_kept_the_widest_are`). What hangs from a moving model that is no wall itself is worn by a figure and is none
+  either (`what_hangs_from_a_figure_that_moves_is_no_wall_and_what_hangs_from_a_gate_is_one`). A gate whose leaves are skinned is taken
+  for a figure and stops nothing; it is given a `solid`.
 - **A solid has the last word**: a model with one on it, above it or below it is heard by that alone, and so is one that is
-  walked, moved by clips, a piece or a cloth (`Barred`, `sound/barred.rs`,
-  `a_model_with_a_solid_is_heard_as_its_solid_says_and_one_worn_by_a_walker_is_no_wall`). So a model that should let sound by, or sound
-  like wood, is given a `solid`. A model within half a metre of a solid on the same way is that same wall and
+  walked, a piece or a cloth (`Barred`, `sound/barred.rs`,
+  `a_model_with_a_solid_is_heard_as_its_solid_says_and_one_worn_by_a_walker_is_no_wall`). So a model that should let sound by, or whose
+  stuff is guessed wrong, is given a `solid`, and its `sounds_like` is what is heard
+  (`a_model_lets_by_as_much_as_what_it_is_made_of_and_a_solid_has_the_last_word`). A model within half a metre of a solid on the same way is that same wall and
   counts once (`a_wall_drawn_by_one_entity_and_solid_by_another_is_one_wall`). What is narrower than `NARROWEST_HEARD` is no wall, and a
   sound passes over the model it hangs from while that is a thing and no room, under three metres
   (`a_sound_in_the_model_that_makes_it_is_not_muffled_by_it`).
@@ -178,6 +196,10 @@ for them (`Sink`, in `laurus-pipewire`).
   (`a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not`). It rings for as long as it is told in
   each band (`a_room_rings_for_as_long_as_it_is_told_in_each_band`) and gives back about what it is sent however long
   that is. Silent, it does nothing.
+- **A film on a sheet is heard as a sound that stands there** (`OnASheet`, `video.md`): `Sounds::hear` is told of every one and gives back
+  what reaches the ears of each, through the same walls, room and echoes and ranked among the same loudest, with no pitch bent as one nears it
+  (`a_film_on_a_sheet_meets_walls_is_echoed_and_rings_in_a_room_as_a_sound_there_does`,
+  `a_wall_that_comes_before_a_film_shuts_it_out_alike_at_any_frame_rate`). `Films` keeps its voice and its clock.
 - **What a scene names is read before it opens**; what a script names later is read on a thread of
   its own and is heard when it is there. One that is missing or makes no sense is said once and is
   over at once.

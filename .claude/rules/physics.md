@@ -39,7 +39,9 @@ before `Answer`.
   to as many as it is asked for (`a_ray_of_sound_crosses_each_thing_once_and_says_what_it_is_made_of`).
 - **What has no solid can still stop a sound** (`Barriers`): a `Barrier` is the triangles of a model kept for sound alone,
   shared by all that wear it and kept beside the forms (`Forms::barrier_of`), and a tree over where each stands is
-  mended as few move and built anew as many do (`many_models_moved_at_once_are_met_as_few_are`). Nothing touches it, and no
+  mended as few move and built anew as many do (`many_models_moved_at_once_are_met_as_few_are`). Each triangle says what it sounds like
+  (`Traced`), and what a joint moves is a `Leaf` apart, which `Barriers::hangs` puts where the joint is
+  (`a_leaf_is_met_where_its_joint_has_it_and_at_rest_where_no_joint_says`); an entity is one in the tree with its leaves around it. Nothing touches it, and no
   body, walk or ray of a script asks it. `Hearing` is given it as `Drawn`, with who is left out, or is `by_the_solids` alone
   (`sound.md`).
 - **`walker` stands upright on its feet**, where its place is, and is no `solid` of its own.

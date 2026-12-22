@@ -6,7 +6,7 @@ use laurus_scene::Standing;
 
 use crate::{
     cutscenes::{cued_at, cued_ever},
-    films::Video,
+    films::{self, Films, Video},
     sound::{Cued, Sound, Sounds},
 };
 
@@ -29,17 +29,23 @@ pub(super) struct Listening {
     since_a_place: Duration,
 }
 
-fn sound_of_a_film(video: &Video) -> Sound {
-    Sound {
-        file: video.file.clone(),
-        plays: true,
-        loops: video.loops,
-        decibels: video.decibels,
-        across: video.wide * 0.5,
-        everywhere: video.fills_the_screen,
-        group: video.group.clone(),
-        ..Sound::default()
-    }
+pub(crate) fn hears_what_plays(
+    world: &mut World,
+    (sounds, films): (&mut Sounds, &mut Films),
+    mut desk: Option<&mut Desk>,
+    (ears, volume): (&Ears, f32),
+    really_passed: Duration,
+) {
+    let on_sheets = films.on_sheets(world);
+    let from_sheets = sounds.hear(
+        world,
+        desk.as_deref_mut(),
+        (ears, volume),
+        &on_sheets,
+        really_passed,
+    );
+
+    films.hear(world, desk, (ears, volume), &from_sheets);
 }
 
 fn cued<'a>(
@@ -67,11 +73,17 @@ fn cued<'a>(
         } else if let Some(video) = world.get::<Video>(of)
             && let Some(piece) = sound_of(&video.file)
         {
-            let mut sound = sound_of_a_film(video);
+            let mut sound = films::sound_of(video);
 
             sound.everywhere |= stands.is_none();
             sounds.lends(&video.file, piece);
-            cued.push(heard(sound, stands.unwrap_or_default()));
+            cued.push(heard(
+                sound,
+                world
+                    .get::<Standing>(of)
+                    .map(films::sounds_from)
+                    .unwrap_or_default(),
+            ));
         }
     }
 

@@ -99,9 +99,7 @@ enum Held {
     Missing,
 }
 
-struct Playing {
-    file: String,
-    seconds: f64,
+struct Arriving {
     was: Option<f64>,
     nears: f64,
     passes: Bands,
@@ -109,6 +107,12 @@ struct Playing {
     reached: Option<Reached>,
     stood: Option<DVec3>,
     mirrored: Mirrors,
+}
+
+struct Playing {
+    file: String,
+    seconds: f64,
+    arriving: Arriving,
     revs: Option<Revs>,
     voice: Option<VoiceId>,
 }
@@ -143,10 +147,26 @@ struct Passing {
     is_still: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct OnASheet {
+    pub of: Entity,
+    pub sound: Sound,
+    pub at: DVec3,
+}
+
+struct Asked<'a> {
+    of: Entity,
+    sound: &'a Sound,
+    at: DVec3,
+    past: Entity,
+    was: Option<Reached>,
+}
+
 #[derive(Default)]
 struct Heeded {
     ended: Vec<Entity>,
     sent: Vec<Entity>,
+    from_sheets: Vec<(Entity, Sounding)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -170,6 +190,7 @@ pub struct Sounds {
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
+    from_sheets: HashMap<Entity, Arriving>,
     barred: Barred,
     room: Option<Room>,
     turn: u64,
@@ -247,10 +268,10 @@ fn is_told_by_the_walls(sound: &Sound, at: DVec3, ears: &Ears) -> bool {
     !sound.everywhere && at.distance(ears.at) < WALLS_MATTER_WITHIN
 }
 
-fn loudest_first(wanted: &[Wanted], ears: &Ears, volumes: &Volumes) -> HashMap<Entity, usize> {
-    let mut told: Vec<(f64, Entity)> = wanted
+fn loudest_first(asked: &[Asked<'_>], ears: &Ears, volumes: &Volumes) -> HashMap<Entity, usize> {
+    let mut told: Vec<(f64, Entity)> = asked
         .iter()
-        .filter(|one| is_told_by_the_walls(&one.sound, one.at, ears))
+        .filter(|one| is_told_by_the_walls(one.sound, one.at, ears))
         .map(|one| {
             let away = one.at.distance(ears.at).max(f64::from(one.sound.across));
             let turned_to = f64::from(volumes.share(&one.sound.group)) / away.max(f64::EPSILON);
@@ -315,11 +336,9 @@ fn goes_toward(
     }
 }
 
-impl Playing {
-    fn of(file: &str) -> Self {
+impl Default for Arriving {
+    fn default() -> Self {
         Self {
-            file: file.to_owned(),
-            seconds: 0.0,
             was: None,
             nears: 0.0,
             passes: Bands::OPEN,
@@ -327,11 +346,11 @@ impl Playing {
             reached: None,
             stood: None,
             mirrored: [None; MOST_REFLECTIONS],
-            revs: None,
-            voice: None,
         }
     }
+}
 
+impl Arriving {
     fn follows(&mut self, Carried { reached, mirrored }: Carried, at: DVec3, passed: f64) {
         self.reached = Some(reached);
 
@@ -366,20 +385,6 @@ impl Playing {
             .filter(|bent| bent.kept.loudness() > NOTHING_HEARD_OF_IT),
             (None, None) => None,
         };
-    }
-
-    fn revs_toward(&mut self, sound: &Sound, wanted: Revs, passed: f64) -> Sound {
-        let revs = self.revs.map_or(wanted, |was| {
-            was.toward(wanted, share(passed, SECONDS_AN_ENGINE_GLIDES_OVER) as f32)
-        });
-
-        self.revs = Some(revs);
-
-        Sound {
-            pitch: sound.pitch * revs.pitch,
-            decibels: sound.decibels - revs.quieter_by,
-            ..sound.clone()
-        }
     }
 
     fn sounding(
@@ -426,6 +431,32 @@ impl Playing {
     }
 }
 
+impl Playing {
+    fn of(file: &str) -> Self {
+        Self {
+            file: file.to_owned(),
+            seconds: 0.0,
+            arriving: Arriving::default(),
+            revs: None,
+            voice: None,
+        }
+    }
+
+    fn revs_toward(&mut self, sound: &Sound, wanted: Revs, passed: f64) -> Sound {
+        let revs = self.revs.map_or(wanted, |was| {
+            was.toward(wanted, share(passed, SECONDS_AN_ENGINE_GLIDES_OVER) as f32)
+        });
+
+        self.revs = Some(revs);
+
+        Sound {
+            pitch: sound.pitch * revs.pitch,
+            decibels: sound.decibels - revs.quieter_by,
+            ..sound.clone()
+        }
+    }
+}
+
 impl Sounds {
     pub fn bytes(&self) -> u64 {
         self.pieces
@@ -447,6 +478,7 @@ impl Sounds {
             says,
             said,
             playing: HashMap::new(),
+            from_sheets: HashMap::new(),
             barred: Barred::default(),
             room: None,
             turn: 0,
@@ -593,6 +625,8 @@ impl Sounds {
     }
 
     pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
+        self.from_sheets.clear();
+
         let voices = self
             .playing
             .drain()
@@ -609,10 +643,10 @@ impl Sounds {
         &mut self,
         world: &mut World,
         mut desk: Option<&mut Desk>,
-        ears: Ears,
+        (ears, volume): (&Ears, f32),
+        on_sheets: &[OnASheet],
         really_passed: Duration,
-        volume: f32,
-    ) {
+    ) -> Vec<(Entity, Sounding)> {
         self.takes_what_was_read(desk.as_deref_mut());
 
         if let Some(desk) = &mut desk {
@@ -644,7 +678,11 @@ impl Sounds {
             is_still: clock.is_paused || clock.pace <= 0.0,
         };
 
-        let Heeded { ended, sent } = self.heeds(world, desk, (&ears, volume), &wanted, passing);
+        let Heeded {
+            ended,
+            sent,
+            from_sheets,
+        } = self.heeds(world, desk, (ears, volume), (&wanted, on_sheets), passing);
 
         for of in sent {
             world.entity_mut(of).remove::<SentTo>();
@@ -657,6 +695,8 @@ impl Sounds {
                 sound.plays = false;
             }
         }
+
+        from_sheets
     }
 
     pub(crate) fn hears_what_is_cued(
@@ -711,7 +751,7 @@ impl Sounds {
             is_still: false,
         };
 
-        let heeded = self.heeds(world, desk, (ears, volume), &wanted, passing);
+        let heeded = self.heeds(world, desk, (ears, volume), (&wanted, &[]), passing);
 
         !heeded.sent.is_empty()
     }
@@ -732,7 +772,7 @@ impl Sounds {
         world: &World,
         mut desk: Option<&mut Desk>,
         (ears, volume): (&Ears, f32),
-        wanted: &[Wanted],
+        (wanted, on_sheets): (&[Wanted], &[OnASheet]),
         passing: Passing,
     ) -> Heeded {
         let works: Vec<Option<Working>> = wanted
@@ -741,25 +781,45 @@ impl Sounds {
             .collect();
         let volumes = *world.resource::<Volumes>();
 
-        let ranks = loudest_first(wanted, ears, &volumes);
+        let of_the_wanted = wanted.iter().zip(&works).map(|(wanted, working)| Asked {
+            of: wanted.of,
+            sound: &wanted.sound,
+            at: wanted.at,
+            past: working.map_or(wanted.of, |working| working.of),
+            was: self
+                .playing
+                .get(&wanted.of)
+                .and_then(|playing| playing.arriving.reached),
+        });
+        let of_the_sheets = on_sheets.iter().map(|sheet| Asked {
+            of: sheet.of,
+            sound: &sheet.sound,
+            at: sheet.at,
+            past: sheet.of,
+            was: self
+                .from_sheets
+                .get(&sheet.of)
+                .and_then(|arriving| arriving.reached),
+        });
+
+        let asked: Vec<Asked<'_>> = of_the_wanted.chain(of_the_sheets).collect();
+        let ranks = loudest_first(&asked, ears, &volumes);
         let around_the_ears = self.barred.heard(world, None, |hearing| {
             faces_around(hearing, ears.at, SHORT_OF_THE_EARS)
         });
-        let (barred, playing, turn) = (&self.barred, &self.playing, self.turn);
+        let (barred, turn) = (&self.barred, self.turn);
 
-        let carried: Vec<Carried> = wanted
+        let mut carried: Vec<Carried> = asked
             .par_iter()
-            .zip(&works)
             .map_init(
                 || span("carry sounds"),
-                |_, (wanted, working)| {
-                    let Some(rank) = ranks.get(&wanted.of).copied() else {
+                |_, asked| {
+                    let Some(rank) = ranks.get(&asked.of).copied() else {
                         return Carried::OPEN;
                     };
-                    let was = playing.get(&wanted.of).and_then(|playing| playing.reached);
 
-                    if let Some(reached) = was
-                        && !is_looked_at_again(wanted.of, rank, turn)
+                    if let Some(reached) = asked.was
+                        && !is_looked_at_again(asked.of, rank, turn)
                     {
                         return Carried {
                             reached,
@@ -767,21 +827,29 @@ impl Sounds {
                         };
                     }
 
-                    let of = working.map_or(wanted.of, |working| working.of);
                     let around_the_ears = (rank < MOST_ECHOING).then_some(&around_the_ears);
 
-                    barred.heard(world, Some(of), |hearing| {
-                        carried(hearing, wanted.at, ears.at, around_the_ears)
+                    barred.heard(world, Some(asked.past), |hearing| {
+                        carried(hearing, asked.at, ears.at, around_the_ears)
                     })
                 },
             )
             .collect();
 
+        let carried_from_sheets = carried.split_off(wanted.len());
+
         self.hears_the_room(world, ears, desk.as_deref_mut(), passing.in_the_world);
 
         let room = self.room;
         let mut audible = Vec::new();
-        let mut heeded = Heeded::default();
+        let mut heeded = Heeded {
+            from_sheets: self.arrives_from_sheets(
+                (on_sheets, carried_from_sheets),
+                ears,
+                passing.in_the_world,
+            ),
+            ..Heeded::default()
+        };
 
         for ((one, carried), working) in wanted.iter().zip(carried).zip(&works) {
             let Wanted {
@@ -842,7 +910,11 @@ impl Sounds {
             let sound = revved.as_ref().unwrap_or(sound);
 
             let heard = ears
-                .hear(&playing.sounding(sound, *at, ears, (carried, room), passed))
+                .hear(
+                    &playing
+                        .arriving
+                        .sounding(sound, *at, ears, (carried, room), passed),
+                )
                 .paced(pace)
                 .quieted(volumes.share(&sound.group) * volume * volume);
 
@@ -880,6 +952,36 @@ impl Sounds {
         self.gives_voices(desk, &audible, wanted, &heeded.ended);
 
         heeded
+    }
+
+    fn arrives_from_sheets(
+        &mut self,
+        (on_sheets, carried): (&[OnASheet], Vec<Carried>),
+        ears: &Ears,
+        passed: f64,
+    ) -> Vec<(Entity, Sounding)> {
+        let room = self.room;
+
+        self.from_sheets
+            .retain(|of, _| on_sheets.iter().any(|sheet| sheet.of == *of));
+
+        on_sheets
+            .iter()
+            .zip(carried)
+            .map(|(sheet, carried)| {
+                let arriving = self.from_sheets.entry(sheet.of).or_default();
+                let sounding =
+                    arriving.sounding(&sheet.sound, sheet.at, ears, (carried, room), passed);
+
+                (
+                    sheet.of,
+                    Sounding {
+                        comes_nearer: 0.0,
+                        ..sounding
+                    },
+                )
+            })
+            .collect()
     }
 
     fn hears_the_room(&mut self, world: &World, ears: &Ears, desk: Option<&mut Desk>, passed: f64) {

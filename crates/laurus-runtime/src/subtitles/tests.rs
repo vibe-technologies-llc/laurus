@@ -193,7 +193,7 @@ fn a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over() {
 
     for _ in 0..14 {
         game.advance(A_TWENTIETH);
-        sounds.hear(&mut game.world, None, EARS, A_TWENTIETH, 1.0);
+        sounds.hear(&mut game.world, None, (&EARS, 1.0), &[], A_TWENTIETH);
 
         let speaking = sounds.speaking(&game.world);
 

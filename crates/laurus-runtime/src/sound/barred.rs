@@ -1,14 +1,17 @@
 use std::iter;
 
 use bevy_ecs::{
-    entity::Entity,
+    entity::{Entity, EntityHashSet},
     hierarchy::{ChildOf, Children},
     world::World,
 };
 use laurus_physics::{Barriers, Body, Cloth, Drawn, Forms, Hearing, Physics, Shard, Solid, Walker};
 use laurus_scene::{Model, Standing};
 
-use crate::{motion::Motion, sprites::Followed};
+use crate::{
+    motion::{Motion, Posture, Rigs},
+    sprites::Followed,
+};
 
 const MOST_LOOKED_THROUGH_FOR_A_SOLID: usize = 64;
 
@@ -16,6 +19,7 @@ const MOST_LOOKED_THROUGH_FOR_A_SOLID: usize = 64;
 pub struct Barred {
     barriers: Barriers,
     followed: Option<Followed<Model>>,
+    swinging: EntityHashSet,
     changes: u64,
 }
 
@@ -31,9 +35,17 @@ fn is_solid_or_goes_about(world: &World, of: Entity) -> bool {
     of.contains::<Solid>()
         || of.contains::<Body>()
         || of.contains::<Walker>()
-        || of.contains::<Motion>()
         || of.contains::<Shard>()
         || of.contains::<Cloth>()
+}
+
+fn is_worn_by_a_figure(world: &World, of: Entity) -> bool {
+    and_above(world, of).skip(1).any(|above| {
+        let is_no_wall =
+            |model: &Model| world.resource::<Forms>().barrier_of(&model.file).is_none();
+
+        world.get::<Motion>(above).is_some() && world.get::<Model>(above).is_none_or(is_no_wall)
+    })
 }
 
 fn has_a_solid_below(world: &World, of: Entity) -> bool {
@@ -61,7 +73,21 @@ fn has_a_solid_below(world: &World, of: Entity) -> bool {
 
 fn is_felt(world: &World, of: Entity) -> bool {
     and_above(world, of).any(|one| is_solid_or_goes_about(world, one))
+        || is_worn_by_a_figure(world, of)
         || has_a_solid_below(world, of)
+}
+
+fn swings(barriers: &mut Barriers, world: &World, of: Entity) {
+    let posture = world.get::<Posture>(of).filter(|posture| {
+        world.get::<Model>(of).is_some_and(|model| {
+            world
+                .resource::<Rigs>()
+                .of(&model.file)
+                .is_some_and(|rig| posture.is_of(&model.file, &rig))
+        })
+    });
+
+    barriers.hangs(of, |joint| posture?.joint(joint).copied());
 }
 
 impl Barred {
@@ -76,6 +102,7 @@ impl Barred {
         let Self {
             barriers,
             followed: Some(followed),
+            swinging,
             changes,
         } = self
         else {
@@ -90,6 +117,7 @@ impl Barred {
 
         for gone in turned.gone {
             barriers.goes(gone);
+            swinging.remove(&gone);
         }
 
         for of in turned.changed {
@@ -98,10 +126,22 @@ impl Barred {
                 continue;
             };
 
-            match forms.barrier_of(&model.file) {
+            let barrier = forms.barrier_of(&model.file);
+
+            match barrier {
                 Some(barrier) => barriers.stands(of, barrier, standing),
                 None => barriers.goes(of),
             }
+
+            if barrier.is_some_and(|barrier| barrier.moves()) {
+                swinging.insert(of);
+            } else {
+                swinging.remove(&of);
+            }
+        }
+
+        for of in &*swinging {
+            swings(barriers, world, *of);
         }
 
         barriers.settles();

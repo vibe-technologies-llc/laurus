@@ -153,7 +153,10 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
   `laurus capture` takes the same path through `Studio::screens_under`, the interface and the subtitles laid over the
   footage as a window lays them, and footage under nothing comes out as it does through `Studio::screens`.
 - **On a sheet in the world** the still is a texture of a parcel of its own, painted again in place
-  (`World::repaint`) and read by an emissive material in working colours, so the screen lights what is near it.
+  (`World::repaint`) and read by an emissive material in working colours, so the screen lights what is near it. Its sound stands
+  five centimetres before its front, or a wall it hangs on would muffle it, and meets walls, a room and echoes as any other does
+  (`Films::on_sheets`, `hears_what_plays`, `sound.md`); while the world is paused it is silent
+  (`a_film_on_a_sheet_is_muffled_by_the_wall_before_it_and_silent_while_the_world_is_still`).
 - **Packing**: a video's file is gathered and exported as a sound's is, and `webm` and `mkv` are among the files a
   script may name.
 

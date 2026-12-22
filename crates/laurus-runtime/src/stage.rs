@@ -41,6 +41,7 @@ use laurus_scene::{
 };
 use laurus_script::{Said, Scripts, Telling, Told, bytes_scripts_keep};
 
+pub(crate) use self::listening::hears_what_plays;
 use self::{eyes::EyesOfPanels, recordings::Recordings, scrubbed::Scrubbed};
 pub use self::{
     panels::{InPixels, PanelThere},
@@ -1883,10 +1884,13 @@ impl Stage {
             return;
         }
 
-        self.films
-            .hear(&mut self.game.world, desk.as_deref_mut(), &ears, volume);
-        self.sounds
-            .hear(&mut self.game.world, desk, ears, really_passed, volume);
+        hears_what_plays(
+            &mut self.game.world,
+            (&mut self.sounds, &mut self.films),
+            desk,
+            (&ears, volume),
+            really_passed,
+        );
     }
 
     pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {
