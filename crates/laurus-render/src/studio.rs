@@ -30,11 +30,15 @@ use crate::{
     renderer::{WORKING, screened_onto, shown_into},
     shaders::shown,
     shone::LampsLit,
+    wanted::{SLOTS_HEEDED_AT_ONCE, Tells},
     world::World,
 };
 
 const FRAMES_TO_METER_BY: usize = 2;
 const FRAMES_PLAYED_BEFORE_A_WALK: usize = 64;
+const FRAMES_THAT_ASK: u32 = 4;
+const TIMES_ASKED: usize = 2;
+const FRAMES_UNTIL_ALL_LANDED: usize = 8;
 
 pub struct Studio {
     recorder: Recorder,
@@ -424,6 +428,61 @@ impl Studio {
         })
     }
 
+    fn asks(&mut self, world: &World, shots: &[Shot<'_>]) -> Result<()> {
+        let mut eye = Eye::new();
+        let turns_until_all_are_told = world
+            .slots_told_of()
+            .map_or(0, |slots| slots.div_ceil(SLOTS_HEEDED_AT_ONCE));
+
+        eye.tells(Tells::EveryPixel);
+
+        let last = shots.last().map(|last| (last, turns_until_all_are_told));
+        let all = shots.iter().map(|shot| (shot, FRAMES_THAT_ASK)).chain(last);
+
+        for (shot, frames) in all {
+            let shot = Shot {
+                effort: Effort {
+                    candidates: 1,
+                    reconstructed: false,
+                    ..shot.effort
+                },
+                reveals: None,
+                ..*shot
+            };
+
+            for _ in 0..frames {
+                self.lit_once(world, &mut eye, &shot, false)?;
+            }
+        }
+
+        for _ in 0..FRAMES_UNTIL_ALL_LANDED {
+            self.recorder.run(Graph::new())?;
+            world.hears(self.recorder.landed());
+        }
+
+        Ok(())
+    }
+
+    pub fn brings_the_textures_wanted(
+        &mut self,
+        world: &mut World,
+        shots: &[Shot<'_>],
+    ) -> Result<()> {
+        for _ in 0..TIMES_ASKED {
+            if world.slots_told_of().is_none() {
+                return Ok(());
+            }
+
+            self.asks(world, shots)?;
+
+            if !world.settles_what_was_asked()? {
+                return Ok(());
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn plays_one(&mut self, world: &World, eye: &mut Eye, shot: &Shot<'_>) -> Result<u64> {
         let _draws = span("draw the frame");
 
@@ -519,6 +578,8 @@ impl Studio {
 
         let light = reading.map(|reading| ran.pixels(reading));
 
+        world.hears(self.recorder.landed());
+
         eye.saw(readied);
 
         Ok(light)
@@ -610,6 +671,7 @@ impl Studio {
             spent: Spent::default(),
         });
 
+        world.hears(self.recorder.landed());
         eye.saw(readied);
 
         Ok(filmed)

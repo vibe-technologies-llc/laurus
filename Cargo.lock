@@ -3732,6 +3732,7 @@ dependencies = [
  "laurus-shader",
  "laurus-vk",
  "parking_lot 0.13.0",
+ "rayon",
  "thiserror 2.0.21",
  "tracing",
 ]

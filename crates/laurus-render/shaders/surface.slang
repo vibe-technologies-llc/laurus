@@ -2,6 +2,7 @@ import shared.cloud;
 import shared.fog;
 import shared.viewed;
 import shared.shape;
+import shared.wanting;
 import shared.world;
 
 [[vk::binding(5, 0)]] Texture2D<uint2> seen;
@@ -139,6 +140,10 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     Material material = tinted(materials[instance.material], instance, found.y, between);
     Surface surface = surfaceOf(instance, reached, material, laying, -normalize(along));
+
+    takesItsTurnToTell(thread.xy);
+    tellsWhatAPixelWants(material, laying);
+
     float3 before = placed(
         instance.worldFromGridBefore,
         gridPlaceBefore(instance, found.y, triangle, between));

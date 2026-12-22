@@ -41,9 +41,11 @@ mod shone;
 mod sight;
 mod stillness;
 mod stood;
+mod streaming;
 mod studio;
 mod sunward;
 mod volume;
+mod wanted;
 mod waves;
 mod world;
 
@@ -96,7 +98,9 @@ pub use crate::{
     shone::LampsLit,
     sight::{Seeable, Sight},
     stillness::Stillness,
+    streaming::{Brought, Raise, Stored, Streamed, Streaming},
     studio::{Filmed, Played, Sighting, Spent, Studio},
+    wanted::Tells,
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
         Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, World,

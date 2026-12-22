@@ -30,6 +30,7 @@ use crate::{
         found, grounded, metered, placed, settled, silhouette, strewn, surface, traced,
     },
     shone::Shiner,
+    wanted::{Heeder, Telling},
     world::World,
 };
 
@@ -59,6 +60,7 @@ pub struct Painter {
     glare: Glare,
     revealer: Revealer,
     counter: Counter,
+    heeder: Heeder,
     counts_rays: bool,
 }
 
@@ -154,6 +156,7 @@ impl Painter {
             glare: Glare::new(gpu)?,
             revealer: Revealer::new(gpu)?,
             counter: Counter::new(gpu)?,
+            heeder: Heeder::new(gpu)?,
             counts_rays: false,
         })
     }
@@ -242,6 +245,7 @@ impl Painter {
         world: &'a World,
         readied: &Readied,
         seen: Picture,
+        telling: &mut Telling,
     ) -> Surfaces {
         let size = readied.size;
         let picture_of = |graph: &mut Graph<'a>, guide: Guide| graph.picture(size, guide.format());
@@ -251,10 +255,12 @@ impl Painter {
         let facing = picture_of(graph, Guide::Facing);
         let away = picture_of(graph, Guide::Away);
         let motion = picture_of(graph, Guide::Motion);
+        let room = telling.room(graph);
         let mut pass = graph.compute(&self.surface, size, &[]);
 
         shows_the_world(&mut pass, world, readied);
         pass.reads(surface::bound::SEEN, seen);
+        telling.writes(&mut pass, surface::bound::WANTED, room);
 
         Surfaces {
             diffuse: pass.writes(surface::bound::DIFFUSE, diffuse),
@@ -403,6 +409,7 @@ impl Painter {
             );
         knows_the_heavens(&mut pass, &given.charts);
         tally.writes(&mut pass, traced::bound::RAY_COUNTS, room);
+        tally.tells(&mut pass, traced::bound::WANTED, room);
 
         pass.writes(traced::bound::LIGHT, blank)
     }
@@ -484,7 +491,9 @@ impl Painter {
             .seen(graph, world, &eye.seen, readied, stands.boxes);
         let seen = whole.seen;
 
-        let mut surfaces = self.surfaces(graph, world, readied, seen);
+        let mut telling = self.heeder.heeds(graph, &eye.wants.kept, readied.heeded);
+
+        let mut surfaces = self.surfaces(graph, world, readied, seen, &mut telling);
 
         if readied.judging.cuts_through() && readied.shone.is_none() {
             surfaces = self.grounded(graph, world, readied, (seen, structure), surfaces);
@@ -535,7 +544,7 @@ impl Painter {
             laid,
         };
 
-        let mut tally = Tally::not_counting();
+        let mut tally = Tally::not_counting(telling);
 
         let (light, reference, live, handed) = if let Some(shone) = shone {
             let Mingled {
@@ -572,7 +581,7 @@ impl Painter {
         } else if readied.reconstructs() {
             tally = self
                 .counter
-                .begins(graph, readied.size, readied.counts_rays);
+                .begins(graph, readied.size, readied.counts_rays, telling);
 
             let found = self.reconstruction.of(
                 graph,
@@ -596,7 +605,7 @@ impl Painter {
         } else {
             tally = self
                 .counter
-                .begins(graph, readied.size, readied.counts_rays);
+                .begins(graph, readied.size, readied.counts_rays, telling);
 
             let light = self.traced(graph, world, readied, &given, &mut tally);
             let light = self
@@ -614,6 +623,8 @@ impl Painter {
 
             (mean, mean, None, None)
         };
+
+        tally.telling().stays_in(graph, &eye.wants.kept);
 
         let told = Told {
             seen,

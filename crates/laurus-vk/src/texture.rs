@@ -256,6 +256,10 @@ impl Table {
         self.most
     }
 
+    pub const fn slots_ever_held(&self) -> u32 {
+        self.untouched
+    }
+
     pub fn layout_alike(&self, device: &ash::Device) -> Result<vk::DescriptorSetLayout> {
         let bindings = [
             vk::DescriptorSetLayoutBinding::default()
@@ -339,5 +343,10 @@ impl Table {
 impl Device {
     pub fn most_textures(&self) -> u32 {
         self.shared().with_the_textures(|table, _| table.most())
+    }
+
+    pub fn slots_of_textures(&self) -> u32 {
+        self.shared()
+            .with_the_textures(|table, _| table.slots_ever_held())
     }
 }

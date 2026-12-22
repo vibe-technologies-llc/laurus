@@ -15,6 +15,7 @@ laurus-core.workspace = true
 laurus-platform.workspace = true
 laurus-vk.workspace = true
 parking_lot.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

@@ -946,7 +946,8 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   which count every program, through an extension asked for where it is offered; without it four
   fifths of the heap and what is held here. `hold_to` holds it to less, which is how a smaller
   device is tried: `laurus capture --memory 2000`, and `--times` says what is in use.
-- **What does not fit sheds its finest levels, the largest textures first and all alike** (`Fitting`):
+- **What does not fit sheds its finest levels, the largest textures first and all alike** (`Fitting`),
+  among those that are held whole; what is streamed has a policy of its own (`streaming.md`):
   the size none may be over is halved until what is held and what comes fit into four fifths of the
   room, the rest being for the frame's pictures. A `Loader` made by a world leaves those levels out
   as it loads; what stands there already is copied without them on the device (`Device::coarser`),
@@ -955,8 +956,8 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   for 3.3 GB whole, looks the same in 2 and holds together in 1.2.
 - **A running game looks at the room every frame** (`keeps_to_the_room`): with less than a sixteenth
   to spare it lets go of models nothing wears, and then sheds, a second apart, since memory comes
-  back only once the frames that read it have landed. Nothing grows finer again until its model is
-  brought in anew.
+  back only once the frames that read it have landed. What is held whole grows no finer again until it
+  is brought in anew.
 - **What is left alone in a block mostly empty is moved out when a running game sheds**
   (`closes_holes_and_sheds_textures_over`), or the block would keep its whole size until the last
   thing in it goes. A block is mostly empty while less than a quarter of it is used
@@ -1078,7 +1079,8 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   `Nearest`). The eighteen are eighteen samplers made with the device and fixed in the table's own set
   (`a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says`), and the number of one sits above the slot in the
   word a material holds (`SAMPLING_FROM`), put there by `TextureId::past_its_edges` and `TextureId::filtered`. Five bits
-  hold it and the slot keeps twenty-seven, far above the most textures a table holds. `sampled` is the one place that
+  hold it, the slot has the lowest sixteen, as many as the most textures a table holds, and between them stands how a
+  level fades (`streaming.md`). `sampled` is the one place that
   reads the word, so a cut, a shadow ray, an outline and the cascades' `holed` see the same edge and the same texels as
   the surface (`what_is_cut_past_the_edge_of_its_texture_is_cut_for_the_eye_and_for_the_light_alike`), and what swaps
   slots swaps the bits of the slot alone. Repeating smoothly is number zero and costs nothing: over five runs in turn

@@ -604,7 +604,7 @@ impl Particles {
         let is_fresh = had.is_none();
 
         let room = had.unwrap_or_else(|| graph.records(bytes));
-        let uncounted = graph.records(BYTES_OF_A_PLACE_IN_LINE);
+        let [uncounted, untold] = [(); 2].map(|()| graph.records(BYTES_OF_A_PLACE_IN_LINE));
         let mut pass = graph.compute(
             &self.basked,
             over_groups(wafted.told.emitters),
@@ -625,6 +625,7 @@ impl Particles {
             .reads_records(basked::bound::LINE, adrift.line);
         knows_the_heavens(&mut pass, &given.charts);
         pass.writes_records(basked::bound::RAY_COUNTS, uncounted);
+        pass.writes_records(basked::bound::WANTED, untold);
 
         let gathered = if is_fresh {
             pass.writes_records(basked::bound::GATHERED, room)

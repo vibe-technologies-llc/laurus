@@ -25,7 +25,13 @@ static const float HELD_OF_A_LEAF = 4.0;
 static const float STEPS = 32767.0;
 static const uint SETS_FROM = 10;
 static const uint SAMPLING_FROM = 27;
-static const uint BITS_OF_THE_SLOT = 0x07ffffff;
+public static const uint BITS_OF_THE_SLOT = 0xffff;
+static const uint FADES_FROM = 16;
+static const uint IS_LEAVING = 0x00800000;
+static const uint TICKS_TOLD_APART = 128;
+static const uint LEVELS_FADED_FROM = 24;
+static const uint MOST_LEVELS_FADED = 7;
+static const float TICKS_OF_A_FADE = 20.0;
 static const uint WAYS_A_TEXTURE_IS_READ = 18;
 static const uint BITS_OF_A_SET = 3;
 static const uint SET_OF_THE_SURFACE = 0;
@@ -37,6 +43,7 @@ static const uint IS_TINTED = 1;
 static const uint WORDS_OF_A_TINT = 2;
 static const uint WORDS_OF_A_SPOT = 2;
 static const float MOST_OF_A_TEXTURE_A_PIXEL = 64.0;
+static const float MOST_ALONG_ONE_WAY = 16.0;
 static const uint WORDS_OF_A_CORNER = 5;
 static const uint WORDS_OF_A_GROUND = 6;
 static const uint WORDS_OF_A_COVER = 5;
@@ -267,6 +274,31 @@ public struct Laying
         }
 
         return read;
+    }
+
+    public Reach ofTheSurface(Material material)
+    {
+        return by(material, SET_OF_THE_SURFACE).reach;
+    }
+
+    public Reach ofTheGlow(Material material)
+    {
+        return by(material, SET_OF_THE_GLOW).reach;
+    }
+
+    public Reach ofTheRelief(Material material)
+    {
+        return by(material, SET_OF_THE_RELIEF).reach;
+    }
+
+    public Reach ofTheStrength(Material material)
+    {
+        return by(material, SET_OF_THE_STRENGTH).reach;
+    }
+
+    public Reach ofWhatIsReflected(Material material)
+    {
+        return by(material, SET_OF_WHAT_IS_REFLECTED).reach;
     }
 };
 
@@ -536,22 +568,59 @@ public Reached reachedIn(Instance instance, Triangle triangle, float2 between)
     return reached;
 }
 
+float finestShownYet(uint texture)
+{
+    uint levels = (texture >> LEVELS_FADED_FROM) & MOST_LEVELS_FADED;
+
+    if (levels == 0)
+    {
+        return 0.0;
+    }
+
+    float stamped = float((texture >> FADES_FROM) & (TICKS_TOLD_APART - 1));
+    float since = frame.ticks - stamped;
+    float gone = saturate((since < 0.0 ? since + float(TICKS_TOLD_APART) : since) / TICKS_OF_A_FADE);
+
+    return float(levels) * ((texture & IS_LEAVING) != 0 ? gone : 1.0 - gone);
+}
+
+float widenedTo(float finest, float2 size, Reach reach)
+{
+    float2 over = reach.over * size;
+    float2 under = reach.under * size;
+    float longest = max(max(length(over), length(under)), 1e-6);
+    float across = max(
+        abs(over.x * under.y - over.y * under.x) / longest,
+        longest / MOST_ALONG_ONE_WAY);
+
+    return max(exp2(finest) / max(across, 1e-6), 1.0);
+}
+
 public float4 sampled(uint texture, float2 at, Reach reach)
 {
     Texture2D<float4> held = textures[NonUniformResourceIndex(texture & BITS_OF_THE_SLOT)];
     SamplerState sampling = samplers[NonUniformResourceIndex(texture >> SAMPLING_FROM)];
+    float finest = finestShownYet(texture);
 
-    if (reach.level < 0.0)
+    if (reach.level < 0.0 && finest <= 0.0)
     {
         return held.SampleGrad(sampling, at, reach.over, reach.under);
     }
 
-    float width;
-    float height;
+    float2 size;
 
-    held.GetDimensions(width, height);
+    held.GetDimensions(size.x, size.y);
 
-    return held.SampleLevel(sampling, at, log2(max(reach.level * sqrt(width * height), 1e-6)));
+    if (reach.level < 0.0)
+    {
+        float wider = widenedTo(finest, size, reach);
+
+        return held.SampleGrad(sampling, at, reach.over * wider, reach.under * wider);
+    }
+
+    float level = log2(max(reach.level * sqrt(size.x * size.y), 1e-6));
+
+    return held.SampleLevel(sampling, at, max(level, finest));
 }
 
 float4 sampled(uint texture, Read read)
@@ -735,6 +804,36 @@ struct Ground
         return cover;
     }
 };
+
+public struct Covering
+{
+    public uint material;
+    public float turns;
+};
+
+public uint coversOf(Material material)
+{
+    return Ground.at(material.ground).covers;
+}
+
+public Covering coveringOf(Material material, uint index)
+{
+    Ground ground = Ground.at(material.ground);
+    Cover cover = ground.cover(index);
+    Covering covering;
+
+    covering.material = cover.material;
+    covering.turns = cover.turnsAMetre / ground.textureAMetre;
+
+    return covering;
+}
+
+public float4 sharesOfTheCovers(Material material, Laying laying)
+{
+    return float4(
+        sampled(material.colourTexture, laying.at, laying.reach).rg,
+        sampled(material.surfaceTexture, laying.at, laying.reach).rg);
+}
 
 struct Laid
 {

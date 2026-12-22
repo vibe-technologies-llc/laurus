@@ -1,4 +1,4 @@
-use std::{cell::OnceCell, collections::BTreeMap, time::Duration};
+use std::{cell::OnceCell, collections::BTreeMap, mem, time::Duration};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
@@ -26,6 +26,7 @@ use crate::{
     shone::{self, Lamplit, LampsLit, Shone},
     stood::{Moved, Stood, Strewing},
     sunward::Sunward,
+    wanted::{Heeded, Tells, Wants},
     waves::waves,
     world::{MeshId, Stock, World},
 };
@@ -202,6 +203,9 @@ pub struct Eye {
     pub(crate) charted: Charted,
     pub(crate) berths: Berths,
     pub(crate) maps: Maps,
+    pub(crate) wants: Wants,
+    tells: Tells,
+    sharpened: u64,
     stood: Stood,
     known: Option<Known>,
     pub(crate) clouding: Clouding,
@@ -294,6 +298,7 @@ pub(crate) struct Readied {
     pub share_of_new_light: f32,
     pub since_the_last: Duration,
     pub reveals: Option<Reveal>,
+    pub heeded: Option<Heeded>,
     looked: Looked,
 }
 
@@ -585,6 +590,10 @@ impl Eye {
         self.cuts = Some(cuts);
     }
 
+    pub const fn tells(&mut self, tells: Tells) {
+        self.tells = tells;
+    }
+
     pub const fn start_over(&mut self) {
         self.settled = 0;
         self.rays_counted = 0;
@@ -644,11 +653,11 @@ impl Eye {
             clouds: scene.clouds,
             effort: effort.however_hurried(),
         };
-        let settled = if self.before.as_ref() == Some(&looked) {
-            self.settled
-        } else {
-            0
-        };
+        let sharpened = mem::replace(&mut self.sharpened, world.sharpened());
+
+        let is_as_before = self.before.as_ref() == Some(&looked) && sharpened == self.sharpened;
+        let settled = if is_as_before { self.settled } else { 0 };
+        let heeded = world.slots_told_of().map(|slots| self.wants.heeds(slots));
         let index = self.index;
         let posing = self.bodies.posed(world, scene.placings)?;
         let (lit, are_numbered_alike) =
@@ -781,6 +790,8 @@ impl Eye {
             shows_stars: stars.is_some().into(),
             stars_turned: stars.map_or([1.0, 0.0], |stars| stars.turned),
             murks,
+            tells_one_in: heeded.map_or(0, |_| self.tells.one_in()),
+            ticks: world.ticks(),
             murk,
             clouds,
             waves: waves(looked.wind.as_ref(), view.position),
@@ -858,6 +869,7 @@ impl Eye {
             jitter: jitter.to_array(),
             settled,
             counts_rays: false,
+            heeded,
             rays_remembered: if size_before == size {
                 self.rays_counted
             } else {

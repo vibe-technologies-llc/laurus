@@ -310,9 +310,10 @@ of a processor's time on Intel's curtains alone.
   compression at the coarsest level kept, with two texels of room there on each side, and levels are kept while a cell is
   at least eight texels across; for a side that is a power of two that is two and a quarter times the texels. A set
   too long for that (`LONGEST_SIDE`) keeps fewer levels, and one too long even for one, one that is a single cell or
-  one that comes in blocks is left whole. `Laid` says where the cells are, stored behind the levels only where there are
-  cells, so a texture stored without reads as it did
-  (`a_texture_in_cells_is_read_back_as_it_was_stored_and_one_stored_before_there_were_cells_is_whole`), and how it is cut is part
+  one that comes in blocks is left whole. `Laid` says where the cells are, in shares of the picture that
+  hold at every level, stored in the index of a texture only where there are cells, and behind the levels of one kept in
+  one piece
+  (`a_texture_in_cells_is_read_back_as_it_was_stored_in_one_piece_or_by_its_levels`), and how it is cut is part
   of its name, so the whole picture and the cut one lie side by side
   (`a_picture_in_cells_is_kept_beside_the_whole_one_and_the_whole_one_keeps_its_name`,
   `every_cell_keeps_its_texels_and_is_surrounded_by_those_of_its_own_edge`).

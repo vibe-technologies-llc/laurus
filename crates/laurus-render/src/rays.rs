@@ -9,6 +9,7 @@ use crate::{
     gpu::Gpu,
     likeness::THE_LIKENESS,
     shaders::{Raying, Unraying, rayed, unrayed},
+    wanted::Telling,
 };
 
 pub(crate) const THE_RAYS: u64 = THE_LIKENESS + 1;
@@ -59,6 +60,13 @@ pub(crate) struct Counter {
 
 pub(crate) struct Tally {
     counted: Option<Counted>,
+    telling: Telling,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Rooms {
+    counts: Records,
+    wanted: Records,
 }
 
 #[derive(Clone, Copy)]
@@ -90,25 +98,39 @@ impl Either {
 }
 
 impl Tally {
-    pub const fn not_counting() -> Self {
-        Self { counted: None }
-    }
-
-    pub fn room(&self, graph: &mut Graph<'_>) -> Records {
-        match self.counted {
-            Some(counted) => counted.counts,
-            None => graph.records(BYTES_OF_ONE_NOT_COUNTED),
+    pub const fn not_counting(telling: Telling) -> Self {
+        Self {
+            counted: None,
+            telling,
         }
     }
 
-    pub fn writes<'a>(&mut self, pass: &mut Pass<'_, 'a>, binding: Binding, room: Records) {
+    pub fn room(&self, graph: &mut Graph<'_>) -> Rooms {
+        Rooms {
+            counts: match self.counted {
+                Some(counted) => counted.counts,
+                None => graph.records(BYTES_OF_ONE_NOT_COUNTED),
+            },
+            wanted: self.telling.room(graph),
+        }
+    }
+
+    pub fn writes<'a>(&mut self, pass: &mut Pass<'_, 'a>, binding: Binding, room: Rooms) {
         match &mut self.counted {
-            Some(counted) => counted.counts = pass.writes_upon_records(binding, room),
+            Some(counted) => counted.counts = pass.writes_upon_records(binding, room.counts),
 
             None => {
-                pass.writes_records(binding, room);
+                pass.writes_records(binding, room.counts);
             }
         }
+    }
+
+    pub fn tells<'a>(&mut self, pass: &mut Pass<'_, 'a>, binding: Binding, room: Rooms) {
+        self.telling.writes(pass, binding, room.wanted);
+    }
+
+    pub const fn telling(&self) -> Telling {
+        self.telling
     }
 }
 
@@ -122,9 +144,15 @@ impl Counter {
         })
     }
 
-    pub fn begins<'a>(&'a self, graph: &mut Graph<'a>, size: Size, is_asked: bool) -> Tally {
+    pub fn begins<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        size: Size,
+        is_asked: bool,
+        telling: Telling,
+    ) -> Tally {
         if !is_asked {
-            return Tally::not_counting();
+            return Tally::not_counting(telling);
         }
 
         let counts =
@@ -141,6 +169,7 @@ impl Counter {
                 counts: pass.writes_records(unrayed::bound::COUNTS, counts),
                 totals: pass.writes_records(unrayed::bound::TOTALS, totals),
             }),
+            telling,
         }
     }
 

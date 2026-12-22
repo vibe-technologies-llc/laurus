@@ -90,6 +90,8 @@ public struct Frame
     public uint showsStars;
     public float2 starsTurned;
     public uint murks;
+    public uint tellsOneIn;
+    public float ticks;
     public Murk murk[MOST_MURKS];
     public Clouds clouds;
     public float4 waves[MOST_WAVES];

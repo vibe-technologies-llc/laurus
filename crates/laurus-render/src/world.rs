@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     mem,
     ops::Range,
     sync::{
@@ -32,6 +32,7 @@ use crate::{
     morphed::{self, Morphed},
     projector::Projected,
     shaders,
+    streaming::{Source, Streamed, Streams},
     volume::shared_by_pairs,
 };
 
@@ -54,7 +55,8 @@ const WAVES: u32 = 256;
 const REFLECTS_IN_COLOUR: u32 = 512;
 const SETS_FROM: u32 = 10;
 const SAMPLING_FROM: u32 = 27;
-const BITS_OF_THE_SLOT: u32 = (1 << SAMPLING_FROM) - 1;
+const BITS_OF_THE_SLOT: u32 = 0xffff;
+const BITS_OF_THE_SAMPLING: u32 = u32::MAX << SAMPLING_FROM;
 const NOTHING_BESIDE: u32 = u32::MAX;
 const NO_CLUSTERS: u32 = u32::MAX;
 const DRAWN_BY_THE_FIRST: u32 = u32::MAX - 1;
@@ -236,6 +238,14 @@ struct Contents {
     beds: Vec<u32>,
     materials: Vec<MaterialNumber>,
     textures: Vec<Texture>,
+    streams: Vec<u32>,
+}
+
+pub(crate) struct Exchange {
+    pub parcel: u32,
+    pub texture: u32,
+    pub with: Option<Texture>,
+    pub faded: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -251,7 +261,8 @@ pub(crate) struct Stock {
 pub struct World {
     pub(crate) heap: Heap,
     pub(crate) table: Ledger,
-    device: Device,
+    pub(crate) device: Device,
+    pub(crate) streams: Streams,
     numbers: Arc<Numbers>,
     changes: u64,
     redressed: u64,
@@ -273,6 +284,7 @@ pub struct Loader {
     finest: u64,
     fitting: Option<Fitting>,
     textures: Vec<Texture>,
+    streamed: Vec<Source>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
@@ -284,6 +296,7 @@ pub struct Parcel {
     numbers: Arc<Numbers>,
     finest: u64,
     textures: Vec<Texture>,
+    streamed: Vec<Source>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
@@ -629,7 +642,7 @@ fn casts_as(material: &shaders::Material) -> (bool, Option<[u32; 4]>) {
             material.flags & (CUT_BELOW | CUT_BY_CHANCE),
             material.cut_below.to_bits(),
             material.colour[3].to_bits(),
-            material.colour_texture,
+            material.colour_texture & (BITS_OF_THE_SLOT | BITS_OF_THE_SAMPLING),
         ]
     });
 
@@ -692,6 +705,7 @@ impl Loader {
             finest: WHOLE,
             fitting: None,
             textures: Vec::new(),
+            streamed: Vec::new(),
             materials: Vec::new(),
             grounds: Vec::new(),
             meshes: Vec::new(),
@@ -735,12 +749,54 @@ impl Loader {
     }
 
     pub fn textures(&mut self, texels: &[Texels<'_>]) -> Result<Vec<TextureId>> {
+        self.textures_no_finer_than(texels, self.finest)
+    }
+
+    pub fn streamed(&mut self, streamed: &[Streamed<'_>]) -> Result<Vec<TextureId>> {
+        let tails: Vec<Texels<'_>> = streamed.iter().map(|one| one.tail).collect();
+
+        if let Some(one) = streamed
+            .iter()
+            .find(|one| size_after(one.size, one.left_out) != one.tail.size)
+        {
+            return Err(Error::NotTheTailOfIt {
+                size: one.size,
+                left_out: one.left_out,
+                tail: one.tail.size,
+            });
+        }
+
+        let ids = self.textures_no_finer_than(&tails, WHOLE)?;
+
+        self.streamed.extend(
+            streamed
+                .iter()
+                .zip(&ids)
+                .filter(|(one, _)| one.left_out > 0)
+                .map(|(one, id)| Source {
+                    texture: id.index,
+                    coding: one.tail.coding,
+                    size: one.size,
+                    levels: one.left_out + one.tail.levels.len() as u32,
+                    left_out: one.left_out,
+                    from: Arc::clone(&one.from),
+                }),
+        );
+
+        Ok(ids)
+    }
+
+    fn textures_no_finer_than(
+        &mut self,
+        texels: &[Texels<'_>],
+        finest: u64,
+    ) -> Result<Vec<TextureId>> {
         let first = self.textures.len();
         let kept: Vec<_> = texels
             .iter()
             .map(|one| {
                 let bytes = one.levels.iter().map(|level| level.len() as u64).sum();
-                let shed = levels_shed(bytes, self.finest, one.levels.len() as u32);
+                let shed = levels_shed(bytes, finest, one.levels.len() as u32);
                 let levels: Vec<_> = one
                     .levels
                     .iter()
@@ -1047,6 +1103,7 @@ impl Loader {
             numbers: self.numbers,
             finest: self.finest,
             textures: self.textures,
+            streamed: self.streamed,
             materials: self.materials,
             grounds: self.grounds,
             meshes: self.meshes,
@@ -1118,6 +1175,7 @@ impl World {
             table: table_of(device, &[])?,
             heap: heap.clone(),
             device: device.clone(),
+            streams: Streams::default(),
             numbers: Arc::clone(numbers),
             changes: 0,
             redressed: 0,
@@ -1208,7 +1266,95 @@ impl World {
         Ok(())
     }
 
+    fn rewrites(&mut self, changed: &[(u32, shaders::Material)]) -> Result<()> {
+        let each = size_of::<shaders::Material>() as u64;
+        let written: Vec<(u64, _)> = changed
+            .iter()
+            .map(|(number, material)| (u64::from(*number) * each, material.bytes()))
+            .collect();
+        let written: Vec<(u64, &[u8])> = written
+            .iter()
+            .map(|(at, bytes)| (*at, bytes.as_slice()))
+            .collect();
+
+        if written.is_empty() {
+            return Ok(());
+        }
+
+        self.table.write(&written)?;
+
+        for (number, material) in changed {
+            self.materials[*number as usize] = *material;
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn texture_of(&self, parcel: u32, texture: u32) -> Option<Texture> {
+        self.parcels
+            .get(&parcel)?
+            .textures
+            .get(texture as usize)
+            .cloned()
+    }
+
+    pub(crate) fn exchanges(&mut self, exchanges: Vec<Exchange>) -> Result<()> {
+        let mut words: BTreeMap<u32, BTreeMap<u32, u32>> = BTreeMap::new();
+
+        for exchange in &exchanges {
+            let Some(had) = self.texture_of(exchange.parcel, exchange.texture) else {
+                continue;
+            };
+            let slot = exchange.with.as_ref().unwrap_or(&had).slot();
+
+            words
+                .entry(exchange.parcel)
+                .or_default()
+                .insert(had.slot(), slot | exchange.faded);
+        }
+
+        let mut changed = Vec::new();
+
+        for (parcel, words) in &words {
+            let numbers: BTreeSet<u32> = self.parcels[parcel]
+                .materials
+                .iter()
+                .map(|numbered| numbered.number)
+                .collect();
+
+            for number in numbers {
+                let mut material = self.materials[number as usize];
+
+                if redirected(&mut material, |slot| words.get(&slot).copied()) {
+                    changed.push((number, material));
+                }
+            }
+        }
+
+        self.rewrites(&changed)?;
+
+        for exchange in exchanges {
+            if let Some(with) = exchange.with
+                && let Some(contents) = self.parcels.get_mut(&exchange.parcel)
+            {
+                contents.textures[exchange.texture as usize] = with;
+            }
+        }
+
+        Ok(())
+    }
+
     fn holds(&mut self, parcel: Parcel) -> ParcelId {
+        let id = self.taken_in;
+        let streams = parcel
+            .streamed
+            .into_iter()
+            .map(|source| {
+                let slot = parcel.textures[source.texture as usize].slot();
+
+                self.streams.adds(id, slot, source)
+            })
+            .collect();
         let contents = Contents {
             grounds: parcel.grounds,
             meshes: parcel.meshes.iter().map(|(number, _)| *number).collect(),
@@ -1219,6 +1365,7 @@ impl World {
                 .map(|(numbered, _)| numbered)
                 .collect(),
             textures: parcel.textures,
+            streams,
         };
 
         for (number, mesh) in parcel.meshes {
@@ -1228,8 +1375,6 @@ impl World {
         for (number, bed) in parcel.beds {
             put_at(&mut self.beds, number, Some(bed), || None);
         }
-
-        let id = self.taken_in;
 
         self.taken_in += 1;
         self.parcels.insert(id, contents);
@@ -1258,6 +1403,10 @@ impl World {
 
         for bed in &contents.beds {
             self.beds[*bed as usize] = None;
+        }
+
+        for stream in contents.streams {
+            self.streams.removes(stream);
         }
 
         self.changes += 1;
@@ -1343,10 +1492,12 @@ impl World {
             .parcels
             .values()
             .flat_map(|parcel| &parcel.textures)
+            .filter(|texture| !self.streams.holds(texture.slot()))
             .map(Texture::bytes)
             .collect();
+        let let_go_of_if_need_be = self.streams.bytes_past_the_tails();
 
-        Fitting::within(most, used, held)
+        Fitting::within(most, used.saturating_sub(let_go_of_if_need_be), held)
     }
 
     pub fn sheds_textures_over(&mut self, bytes: u64) -> Result<u64> {
@@ -1358,6 +1509,7 @@ impl World {
     }
 
     fn coarsened_over(&mut self, bytes: u64, stranded: Stranded) -> Result<u64> {
+        let streams = &self.streams;
         let given: Vec<(u32, usize, u32)> = self
             .parcels
             .iter()
@@ -1367,7 +1519,11 @@ impl World {
                     .iter()
                     .enumerate()
                     .map(move |(index, texture)| {
-                        let shed = levels_shed(texture.bytes(), bytes, texture.levels());
+                        let shed = if streams.holds(texture.slot()) {
+                            0
+                        } else {
+                            levels_shed(texture.bytes(), bytes, texture.levels())
+                        };
 
                         (*id, index, shed)
                     })
@@ -1404,21 +1560,14 @@ impl World {
         let mut materials = self.materials.clone();
 
         for material in &mut materials {
-            for slot in [
-                &mut material.colour_texture,
-                &mut material.surface_texture,
-                &mut material.glow_texture,
-                &mut material.relief_texture,
-                &mut material.strength_texture,
-                &mut material.reflected_texture,
-            ] {
-                if let Some(coarser) = slots.get(&(*slot & BITS_OF_THE_SLOT)) {
-                    *slot = *slot & !BITS_OF_THE_SLOT | coarser;
-                }
-            }
+            redirected(material, |slot| slots.get(&slot).copied());
         }
 
         self.writes_down(materials)?;
+
+        for (had, moved) in &slots {
+            self.streams.moves(*had, *moved);
+        }
 
         for ((id, index, _), copied) in given.into_iter().zip(copied) {
             if let Some(parcel) = self.parcels.get_mut(&id)
@@ -1472,6 +1621,30 @@ impl World {
             .and_then(Option::as_deref)
             .ok_or(Error::NotOfThisWorld { index })
     }
+}
+
+fn redirected(material: &mut shaders::Material, to: impl Fn(u32) -> Option<u32>) -> bool {
+    let mut is_changed = false;
+
+    for word in [
+        &mut material.colour_texture,
+        &mut material.surface_texture,
+        &mut material.glow_texture,
+        &mut material.relief_texture,
+        &mut material.strength_texture,
+        &mut material.reflected_texture,
+    ] {
+        if *word != NO_TEXTURE
+            && let Some(now) = to(*word & BITS_OF_THE_SLOT)
+        {
+            let now = *word & BITS_OF_THE_SAMPLING | now;
+
+            is_changed |= *word != now;
+            *word = now;
+        }
+    }
+
+    is_changed
 }
 
 fn put_at<T>(into: &mut Vec<T>, number: u32, what: T, nothing: impl Fn() -> T) {

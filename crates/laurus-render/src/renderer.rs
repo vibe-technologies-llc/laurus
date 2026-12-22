@@ -701,6 +701,11 @@ impl Renderer {
 
         self.sights.hears(asked, self.recorder.landed());
         self.likenesses.hears(likened, self.recorder.landed());
+
+        if let Some((world, ..)) = &seen {
+            world.hears(self.recorder.landed());
+        }
+
         self.stale = ran.presented() == Some(Presented::Stale);
         self.following.pictures_a_frame = 1;
 

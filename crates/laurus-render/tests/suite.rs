@@ -27,6 +27,7 @@ mod rays;
 mod reconstructing;
 mod starting;
 mod staying;
+mod streaming;
 mod upscaling;
 mod waiting;
 mod water;

@@ -3,6 +3,7 @@ import shared.chance;
 import shared.fog;
 import shared.lighting;
 import shared.viewed;
+import shared.wanting;
 
 [[vk::binding(9, 0)]] Texture2D<float4> metered;
 [[vk::binding(15, 0)]] RWTexture2D<float4> straight;
@@ -22,6 +23,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
+    takesItsTurnToTell(thread.xy);
+
     uint2 pixel = pixelWhoseFogIsMet(thread.xy);
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
     float far = metresTo(pixel, through);
@@ -36,4 +39,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, most), found.far));
     around[thread.xy] = toTheNearestHalf(float4(sound(found.around, min(most, MOST_LIGHT / float(TURNS_AROUND_THE_FOG))), 1.0) * counts);
     tallysTheRays(pixel);
+    tellsWhatTheRaysMet();
 }

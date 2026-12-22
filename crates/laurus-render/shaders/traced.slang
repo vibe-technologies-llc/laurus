@@ -4,6 +4,7 @@ import shared.filled;
 import shared.fog;
 import shared.haze;
 import shared.viewed;
+import shared.wanting;
 import shared.lighting;
 import shared.overcast;
 import shared.scattering;
@@ -24,6 +25,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         return;
     }
+
+    takesItsTurnToTell(thread.xy);
 
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
     float3 along = normalize(through);
@@ -57,6 +60,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             sound(throughCloudsAndFog(beyondTheAir(along), clouded, along, fogged, fog), MOST_LIGHT),
             1.0);
         tallysTheRays(pixel);
+        tellsWhatTheRaysMet();
 
         return;
     }
@@ -77,4 +81,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     found = hazedBefore(along, metres).over(found);
     light[pixel] = float4(sound(throughCloudsAndFog(found, clouded, along, fogged, fog), MOST_LIGHT), 1.0);
     tallysTheRays(pixel);
+    tellsWhatTheRaysMet();
 }

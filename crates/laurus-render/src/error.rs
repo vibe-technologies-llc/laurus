@@ -1,3 +1,5 @@
+use laurus_platform::Size;
+
 use crate::{
     overlay::SheetId,
     reconstructor::{ReconstructedBy, Unreconstructed},
@@ -13,6 +15,12 @@ pub enum Error {
     NoDisplay,
     #[error("number {index} names nothing the world holds")]
     NotOfThisWorld { index: u32 },
+    #[error("a tail of {tail:?} is not what is left of {size:?} with {left_out} levels left out")]
+    NotTheTailOfIt {
+        size: Size,
+        left_out: u32,
+        tail: Size,
+    },
     #[error("what was loaded for another world is given to this one")]
     OfAnotherWorld,
     #[error("{given} materials are given for what has {held}")]

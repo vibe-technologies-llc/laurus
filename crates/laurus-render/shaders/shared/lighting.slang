@@ -10,6 +10,7 @@ import shared.overcast;
 import shared.viewed;
 import shared.scattering;
 import shared.shape;
+import shared.wanting;
 import shared.world;
 
 static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;
@@ -1016,12 +1017,11 @@ Along gathered(inout Opening opening, Ray first, uint bounces, inout Chance chan
             Reached reached = reachedIn(instance, triangle, hit.between);
 
             width = ray.width + ray.spread * hit.far;
-            surface = surfaceOf(
-                instance,
-                reached,
-                material,
-                layingAlong(instance, hit, reached, width, ray.along),
-                -ray.along);
+
+            Laying laying = layingAlong(instance, hit, reached, width, ray.along);
+
+            surface = surfaceOf(instance, reached, material, laying, -ray.along);
+            remembersWhatARayMet(instance.material, laying, step);
 
             if (step == 0)
             {

@@ -514,6 +514,7 @@ impl Reconstruction {
             );
         knows_the_heavens(&mut pass, &given.charts);
         tally.writes(&mut pass, bounced::bound::RAY_COUNTS, room);
+        tally.tells(&mut pass, bounced::bound::WANTED, room);
 
         Bounces {
             held: pass.writes_records(bounced::bound::ARRIVED, blank),
@@ -646,6 +647,7 @@ impl Reconstruction {
             );
         knows_the_heavens(&mut pass, &given.charts);
         tally.writes(&mut pass, fogged::bound::RAY_COUNTS, room);
+        tally.tells(&mut pass, fogged::bound::WANTED, room);
 
         Fog {
             straight: pass.writes(fogged::bound::STRAIGHT, blank[0]),

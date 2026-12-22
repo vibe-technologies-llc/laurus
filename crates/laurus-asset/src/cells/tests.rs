@@ -152,8 +152,7 @@ fn png_of(picture: &Picture) -> Vec<u8> {
 }
 
 #[test]
-fn a_texture_in_cells_is_read_back_as_it_was_stored_and_one_stored_before_there_were_cells_is_whole()
- {
+fn a_texture_in_cells_is_read_back_as_it_was_stored_in_one_piece_or_by_its_levels() {
     let png = png_of(&numbered(64, 32));
 
     let in_cells = Texture::from_source(

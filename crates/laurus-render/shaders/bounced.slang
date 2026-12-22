@@ -6,6 +6,7 @@ import shared.lighting;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
+import shared.wanting;
 import shared.world;
 
 static const float FARTHEST_HIT = 1000.0;
@@ -90,6 +91,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
+    takesItsTurnToTell(thread.xy);
+
     float far = away[pixel];
     Returned now;
 
@@ -111,4 +114,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     fresh[pixel] = toTheNearestHalf(float4(sound(now.light * float(frame.turns), MOST_LIGHT), 1.0));
     sharp[pixel] = toTheNearestHalf(float4(sound(now.sharp, MOST_LIGHT), now.far));
     tallysTheRays(pixel);
+    tellsWhatTheRaysMet();
 }
