@@ -682,6 +682,13 @@ that is.
   matt walls, are each as bright as traced with eight bounces to within 5 %, 5 % and 20 %, and every sixteenth of the picture to within a
   half. A closed room beside a bright one is lit by less than 0.3 % of it (`a_dark_room_beside_a_bright_one_stays_dark`) and one under a bright sky by less
   than half a thousandth (`a_closed_room_keeps_the_sky_out`), through walls of no thickness.
+- **By day a closed room of real walls still lets daylight in, which is a defect.** The tests above do not see it: theirs are lit by a lamp next door, or have walls that
+  run well past the corners. In a house of slabs 0.2 m thick, black when traced, what comes in outshines a lamp of 3000 lm in it: grey
+  all over, with white lines where walls, floor and boxes meet and white patches where the 2.5 m lattice takes over. The same house by night is as traced. The day is
+  some thousand times what is within, so a hundredth of the weight given to a probe outside is already ten times too much, and what it lights is then given back by
+  the probes inside. A mean and a square of distances cannot be that sure of a probe near a corner of the house, which sees past it one way and its wall
+  another. Tried together and not enough: asking from further toward the eye, weighing less by facing, and blending roots of light rather than light, which
+  halved what was burnt out of the picture, from 4.6 % of it to 2.3. What is inside has to be told by a ray and not by those distances.
 - **Light is known no finer than its lattice.** A place nearer than a metre to a small thing that glows is lit as if it were further off, and what is
   smaller than a cell throws no shade of its own into what is given back.
 
@@ -690,6 +697,18 @@ heard, hits lit as matt from the probes of the frame before, and a mirror never 
 placed by hand or by the bounds of a scene, since a world is streamed and has none; probes moved out of walls, since telling the buried ones apart and
 standing them close was enough in the scenes held to the tracer; and geometry captured per probe to be lit again, since a device that is let in
 traces rays.
+
+**What the light of raster costs**, ms of the device at 1920x1080 while walking (RDNA 4, measured beside other work). Before any of it Sponza took 1.78
+together:
+
+| Pass | Sponza | Bistro, 92 lamps | Bistro in fog |
+|---|---|---|---|
+| `probed` | 0.19 | 0.57 | 0.95 |
+| `beyond` | 0.14 | 1.04 | 1.2 |
+| `shone` | 0.33 | 2.23 | 2.6 |
+| `shafted` | 0.26 | none | 2.47 |
+| `aired` | 0.62 | 0.47 | 0.51 |
+| the whole frame | 2.92 | 5.99 | 9.42 |
 
 **On a device that cannot trace rays**, which is refused today, the same atlases would be filled another way: a block's probes each drawn once by raster
 into a small picture of albedo, normal and depth by direction, of what does not move, and `probed` would read those and light them again where it now traces, with the maps of
