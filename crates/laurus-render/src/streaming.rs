@@ -349,6 +349,22 @@ impl Streams {
             .map(|held| (held.parcel, &held.source))
     }
 
+    pub fn levels_short_of(&self, stream: u32) -> Option<i32> {
+        self.policy.levels_short_of(stream)
+    }
+
+    pub fn textures_short_of(&self, slot: u32) -> Option<i32> {
+        self.slots
+            .get(&slot)
+            .and_then(|heeded| self.levels_short_of(heeded.stream))
+    }
+
+    pub fn stream_of_each_mesh(&self) -> impl Iterator<Item = (u32, u32)> {
+        self.shapes
+            .iter()
+            .flat_map(|(stream, held)| held.source.meshes.iter().map(move |mesh| (*mesh, *stream)))
+    }
+
     pub fn hears_of_shapes(&self, wanted: impl Iterator<Item = Wanting>) {
         let mut asked = self.asked_of_shapes.lock();
 

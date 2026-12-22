@@ -20,6 +20,12 @@ static const float A_LEVEL_ON_THE_RAMP = 0.12;
 static const float COARSEST_ON_THE_RAMP = 1.0;
 static const float WITHOUT_LEVELS = 0.08;
 static const float LEAST_OF_A_CLUSTER = 0.65;
+static const uint HELD_AS_WANTED = 128;
+static const float MOST_LEVELS_SHORT = 5.0;
+static const float3 AS_MUCH_AS_WANTED = float3(0.15, 0.7, 0.25);
+static const float3 MORE_THAN_WANTED = float3(0.2, 0.45, 0.95);
+static const float3 A_LITTLE_SHORT = float3(0.95, 0.85, 0.15);
+static const float3 FAR_SHORT = float3(0.9, 0.08, 0.05);
 static const uint SCALE_LENGTH = 256;
 static const uint SCALE_THICKNESS = 8;
 static const uint SCALE_MARGIN = 16;
@@ -34,6 +40,7 @@ struct Revealing
 [[vk::binding(21, 0)]] Texture2D<float4> motion;
 [[vk::binding(22, 0)]] Texture2D<float4> told;
 [[vk::binding(23, 0)]] RWTexture2D<float4> bare;
+[[vk::binding(24, 0)]] StructuredBuffer<uint> heldFor;
 [[vk::push_constant]] Revealing revealing;
 
 float3 ofADirection(float3 direction)
@@ -65,6 +72,43 @@ float3 ofALevel(uint slot, uint triangle)
     float told = float(mixed(number + 1) & 255) / 255.0;
 
     return ramped(min(along, COARSEST_ON_THE_RAMP)) * lerp(LEAST_OF_A_CLUSTER, 1.0, told);
+}
+
+float shadeOfACluster(uint slot, uint triangle)
+{
+    Instance instance = instances[slot];
+    uint number = slot;
+
+    if (hasClusters(instance.clusters))
+    {
+        number = Clusters.read(heap, instance.clusters).clusterOf(heap, triangle);
+    }
+
+    return lerp(LEAST_OF_A_CLUSTER, 1.0, float(mixed(number + 1) & 255) / 255.0);
+}
+
+float3 ofWhatIsHeld(uint told)
+{
+    if (told == 0)
+    {
+        return WITHOUT_LEVELS;
+    }
+
+    float levels = float(int(told) - int(HELD_AS_WANTED));
+
+    if (levels < 0.0)
+    {
+        return asSignal(MORE_THAN_WANTED);
+    }
+
+    if (levels == 0.0)
+    {
+        return asSignal(AS_MUCH_AS_WANTED);
+    }
+
+    float along = saturate((levels - 1.0) / (MOST_LEVELS_SHORT - 1.0));
+
+    return asSignal(lerp(A_LITTLE_SHORT, FAR_SHORT, along));
 }
 
 bool isOnTheScale(uint2 shownAt)
@@ -131,6 +175,16 @@ float4 revealedOf(uint2 pixel, uint2 shownAt)
 
     case LEVELS:
         return float4(ofALevel(seen[pixel].x - 1, seen[pixel].y), ALREADY_A_COLOUR);
+
+    case CLUSTERS_HELD:
+        return float4(
+            ofWhatIsHeld(heldFor[seen[pixel].x - 1]) * shadeOfACluster(seen[pixel].x - 1, seen[pixel].y),
+            ALREADY_A_COLOUR);
+
+    case TEXTURES_HELD:
+        return float4(
+            ofWhatIsHeld(heldFor[instances[seen[pixel].x - 1].material]),
+            ALREADY_A_COLOUR);
 
     case OBJECTS:
         return float4(ofANumber(seen[pixel].x), ALREADY_A_COLOUR);

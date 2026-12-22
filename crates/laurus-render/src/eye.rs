@@ -313,6 +313,7 @@ pub(crate) struct Readied {
     pub share_of_new_light: f32,
     pub since_the_last: Duration,
     pub reveals: Option<Reveal>,
+    pub held_for: Shared,
     pub heeded: Option<Heeded>,
     looked: Looked,
 }
@@ -984,6 +985,7 @@ impl Eye {
             lights_numbered,
             share_of_new_light: share_of_new_light(since_the_last),
             since_the_last,
+            held_for: world.told_held(reveals.map(|reveal| reveal.aspect), scene.placings),
             reveals,
             looked,
         })

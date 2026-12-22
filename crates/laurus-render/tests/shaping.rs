@@ -681,3 +681,56 @@ fn a_picture_taken_of_shapes_is_the_same_whatever_was_played_before() {
     assert!(near_first == at_once);
     assert!(far_first == at_once);
 }
+
+#[test]
+fn what_of_a_shape_is_held_against_what_is_wanted_is_shown_by_its_colour() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = plates(&[Plate::lighter_the_finer()]);
+    let looks = |lit: &mut Lit, aspect| -> [f32; 3] {
+        let shot = Shot {
+            scene: Scene {
+                placings: &lit.placings,
+                sky: NOON,
+                ..Scene::default()
+            },
+            view: over(0, 1.0),
+            effort: Effort::LIVE,
+            size: SMALL,
+            since_the_last: A_SLOW_FRAME,
+            reveals: Some(Reveal::of(aspect)),
+        };
+        let shown = lit
+            .studio
+            .filmed(&lit.world, [shot], &ImageDescription::UNDESCRIBED)
+            .expect("a frame that ran")
+            .developed;
+        let [red, green, blue, _] = shown[shown.len() / 2];
+
+        [red, green, blue]
+    };
+    let whole = |[red, green, blue]: [f32; 3]| green > red * 1.5 && green > blue * 1.5;
+    let short = |[red, green, blue]: [f32; 3]| red > green && green > blue * 1.5;
+    let grey =
+        |[red, green, blue]: [f32; 3]| (red - blue).abs() < 0.01 && (red - green).abs() < 0.01;
+
+    looks(&mut lit, Aspect::ClustersHeld);
+    lit.world.gives_what_is_streamed(Some(0));
+    streams(&mut lit);
+
+    let lacking = looks(&mut lit, Aspect::ClustersHeld);
+
+    lit.world.gives_what_is_streamed(None);
+    looks_and_brings(&mut lit, over(0, 1.0));
+
+    let held = looks(&mut lit, Aspect::ClustersHeld);
+    let of_no_texture = looks(&mut lit, Aspect::TexturesHeld);
+
+    assert!(short(lacking), "{lacking:?}");
+    assert!(whole(held), "{held:?}");
+    assert!(grey(of_no_texture), "{of_no_texture:?}");
+
+    lit.heard_nothing();
+}

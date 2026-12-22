@@ -62,6 +62,14 @@ impl Aspect {
                 "How coarse each cluster is, from the finest in violet to the coarsest in yellow, and grey what has none"
             }
 
+            Self::ClustersHeld => {
+                "How much of each mesh is held: all that is wanted in green, less from yellow to red, more in blue, and grey what always comes whole"
+            }
+
+            Self::TexturesHeld => {
+                "How much of what each material reads is held, in the colours of the clusters"
+            }
+
             Self::Objects => "Each placed mesh in a colour of its own",
 
             Self::Light => {
@@ -108,6 +116,8 @@ impl Aspect {
             | Self::Motion
             | Self::Triangles
             | Self::Levels
+            | Self::ClustersHeld
+            | Self::TexturesHeld
             | Self::Objects => Some(told.surfaces.diffuse),
         }
     }
@@ -152,7 +162,8 @@ impl Revealer {
             pass.reads_records(revealed::bound::INSTANCES, written.instances);
         }
 
-        pass.shares(revealed::bound::FRAME, &readied.frame)
+        pass.shares(revealed::bound::HELD_FOR, &readied.held_for)
+            .shares(revealed::bound::FRAME, &readied.frame)
             .reads_heap(revealed::bound::HEAP, &world.heap)
             .reads(revealed::bound::DIFFUSE, told.surfaces.diffuse)
             .reads(revealed::bound::SPECULAR, told.surfaces.specular)

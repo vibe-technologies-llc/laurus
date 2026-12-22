@@ -5,6 +5,7 @@ paths:
   - "crates/laurus-render/src/wanted.rs"
   - "crates/laurus-render/src/world.rs"
   - "crates/laurus-render/src/world/shapes.rs"
+  - "crates/laurus-render/src/world/held.rs"
   - "crates/laurus-render/src/studio.rs"
   - "crates/laurus-render/shaders/heeded.slang"
   - "crates/laurus-render/shaders/shared/wanting.slang"
@@ -182,3 +183,10 @@ A capture takes 0.2 to 0.4 s longer from start to end, since it asks before it c
 - `--times` says `streamed` of textures and of meshes, what is held and what is wanted, and how many levels all make do without where
   any do. The Memory pane says the first two under its textures and its meshes, where what is said of meshes holds their
   structures too.
+- **Two aspects show it on the picture** (`render.md`, *Looking inside*): `clusters-held` a mesh at a time and
+  `textures-held` by the worst of what a material reads. Green is as much as is wanted, yellow to red ever less, blue more than is
+  asked for now, and grey what comes whole. What each is short of is worked out by the processor (`told_held`), and only while it is looked at. A
+  capture waits for what it wants, so it is green unless room is short (`--memory`); the editor and a game show it as it comes
+  (`what_of_a_shape_is_held_against_what_is_wanted_is_shown_by_its_colour`,
+  `what_of_a_texture_is_held_against_what_is_wanted_is_shown_by_the_colour_of_its_material`). A ground is grey, its covers
+  being materials of their own.

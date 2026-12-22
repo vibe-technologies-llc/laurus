@@ -10,6 +10,8 @@ pub enum Aspect {
     Motion,
     Triangles,
     Levels,
+    ClustersHeld,
+    TexturesHeld,
     Objects,
     Light,
     Reflections,
@@ -21,7 +23,7 @@ pub enum Aspect {
 }
 
 impl Aspect {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Colour,
         Self::MirroredColour,
         Self::Roughness,
@@ -32,6 +34,8 @@ impl Aspect {
         Self::Motion,
         Self::Triangles,
         Self::Levels,
+        Self::ClustersHeld,
+        Self::TexturesHeld,
         Self::Objects,
         Self::Light,
         Self::Reflections,
@@ -54,6 +58,8 @@ impl Aspect {
             Self::Motion => "motion",
             Self::Triangles => "triangles",
             Self::Levels => "levels",
+            Self::ClustersHeld => "clusters-held",
+            Self::TexturesHeld => "textures-held",
             Self::Objects => "objects",
             Self::Light => "light",
             Self::Reflections => "reflections",

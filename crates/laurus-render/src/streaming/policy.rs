@@ -251,6 +251,12 @@ impl Policy {
         self.streams.get(&stream).map(|held| held.resident)
     }
 
+    pub fn levels_short_of(&self, stream: u32) -> Option<i32> {
+        self.streams
+            .get(&stream)
+            .map(|held| held.resident as i32 - held.wants[0] as i32)
+    }
+
     pub fn bytes_of(&self, stream: u32) -> u64 {
         self.streams
             .get(&stream)

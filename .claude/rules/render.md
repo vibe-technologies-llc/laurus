@@ -772,6 +772,7 @@ beside (`bytes_of_a_hierarchy`, which `makes_do` counts before textures are give
 - **`levels` shows what was cut**: each cluster in a shade of its own, from violet for the finest to yellow for the coarsest, grey where a
   mesh has no hierarchy
   (`each_cluster_is_shown_in_the_colour_of_its_level_and_what_has_none_in_grey`).
+- **`clusters-held` and `textures-held` show what is held against what is wanted** (`streaming.md`).
 - The list is one enum (`aspect.rs`), which the build script also reads to number it for the shader.
 - It is the engine's, not the editor's: a game sets `Revealed` in its world, `laurus` goes through
   them with F3 and captures one with `--shows`, the editor has a menu. Where walkers can stand is shown beside them and is no aspect: it

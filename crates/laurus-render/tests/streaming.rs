@@ -12,8 +12,8 @@ use laurus_color::ImageDescription;
 use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, EyeId, Eyes, Finish, Glance, HeldFor, Loader, Material, MeshId, Scene, Shot, Stored,
-    Streamed, Texels, TextureId, View,
+    Aspect, Effort, EyeId, Eyes, Finish, Glance, HeldFor, Loader, Material, MeshId, Reveal, Scene,
+    Shot, Stored, Streamed, Texels, TextureId, View,
 };
 
 use crate::{
@@ -441,6 +441,54 @@ fn a_level_that_comes_is_faded_in_and_one_that_goes_is_faded_out() {
     );
     assert!(largest_step(&comes) < whole * 0.15, "{comes:?}");
     assert!(largest_step(&goes) < whole * 0.15, "{goes:?}");
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn what_of_a_texture_is_held_against_what_is_wanted_is_shown_by_the_colour_of_its_material() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = one_floor(&Greys::darker_the_coarser());
+    let view = down_at(0.0, 1.0);
+
+    let looks = |lit: &mut Lit| {
+        let shot = Shot {
+            scene: Scene {
+                placings: &lit.placings,
+                sky: NIGHT,
+                ..Scene::default()
+            },
+            view,
+            effort: Effort::LIVE,
+            size: square_of(48),
+            since_the_last: A_SLOW_FRAME,
+            reveals: Some(Reveal::of(Aspect::TexturesHeld)),
+        };
+        let shown = lit
+            .studio
+            .filmed(&lit.world, [shot], &ImageDescription::UNDESCRIBED)
+            .expect("a frame that ran")
+            .developed;
+
+        shown[shown.len() / 2]
+    };
+
+    lit.world.gives_what_is_streamed(Some(0));
+    looks_and_brings(&mut lit, view);
+
+    let [red, green, blue, _] = looks(&mut lit);
+
+    assert!(red > green && green > blue, "{red} {green} {blue}");
+
+    lit.world.gives_what_is_streamed(None);
+    looks_and_brings(&mut lit, view);
+
+    let [red, green, blue, _] = looks(&mut lit);
+
+    assert!(green > red && green > blue, "{red} {green} {blue}");
 
     lit.heard_nothing();
 }
