@@ -4,14 +4,17 @@ use egui::{Pos2, Rect, vec2};
 use glam::DVec3;
 use laurus_asset::Plain;
 use laurus_platform::Key;
-use laurus_runtime::{Gait, State, Way};
+use laurus_runtime::{Gait, Repertoire, State, Way};
 use laurus_scene::{Part, Value};
 
 use super::{Driven, id, looks::WINDOWS};
 use crate::{
     dock::Pane,
     graphing::{Chart, Opened},
-    panels::motion::{CONDITION, MAKES_A_STATE, PREVIEWS, STOPS_PREVIEWING},
+    panels::motion::{
+        CONDITION, MAKES_A_STATE, PREVIEWS, STOPS_PREVIEWING,
+        matched::{NOTHING_CHOSEN, THE_ONE_LEFT},
+    },
 };
 
 const FIGURE: &str = "laurus = \"scene\"
@@ -90,11 +93,43 @@ place = { at = [0.0, 1.2, 3.4], pitch = -8.0 }
 view = {}
 ";
 
+const ROVER: &str = "laurus = \"scene\"
+version = 1
+
+[entities.figure]
+model.file = \"figure.glb\"
+motion.clip = \"body\"
+
+[entities.roams]
+parent = \"figure\"
+state = { of = \"body\", name = \"roams\", plays = \"legs\", begins = true, x = 0.0, y = 0.0 }
+
+[entities.waits]
+parent = \"figure\"
+state = { of = \"body\", name = \"waits\", plays = \"stand\", x = 0.0, y = 120.0 }
+
+[entities.legs]
+parent = \"figure\"
+repertoire = { name = \"legs\", feet = \"left foot, right foot\" }
+
+[entities.view]
+place = { at = [0.0, 1.2, 3.4], pitch = -8.0 }
+view = {}
+";
+
 impl Driven {
     fn with_a_figure(named: &str) -> Option<Self> {
+        Self::with_one_who_moves(named, Plain::Figure, FIGURE)
+    }
+
+    fn with_a_rover(named: &str) -> Option<Self> {
+        Self::with_one_who_moves(named, Plain::Rover, ROVER)
+    }
+
+    fn with_one_who_moves(named: &str, plain: Plain, scene: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
-            fs::write(folder.join("figure.glb"), Plain::Figure.as_glb()).expect("a model");
-            fs::write(folder.join("scene.toml"), FIGURE).expect("a scene");
+            fs::write(folder.join("figure.glb"), plain.as_glb()).expect("a model");
+            fs::write(folder.join("scene.toml"), scene).expect("a scene");
         })?;
 
         driven.stage.wait_for_what_is_coming();
@@ -356,6 +391,101 @@ fn the_pane_follows_the_state_a_game_switches_to_while_it_plays() {
     driven.frames(3);
 
     assert_eq!(driven.editor.panels.motion.current(), Some("stands"));
+}
+
+#[test]
+fn the_pane_says_which_clip_a_repertoire_chose_and_what_each_thing_it_weighs_cost() {
+    let Some(mut driven) = Driven::with_a_rover("motion-matched") else {
+        return;
+    };
+
+    driven.chooses_in_the_graph("legs");
+
+    assert_eq!(
+        driven.editor.panels.motion.opened(),
+        Some(&Opened::Repertoire("legs".to_owned()))
+    );
+    assert!(
+        driven.finds(NOTHING_CHOSEN).is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    let scene = driven.document().scene().clone();
+
+    driven.click_on(PREVIEWS);
+    driven.frames(10);
+
+    assert!(driven.finds("stand").is_some(), "{:?}", driven.said());
+
+    let slider = driven.bounds_of("along");
+
+    driven.drag(slider.left_center() + vec2(8.0, 0.0), slider.right_center());
+    driven.frames(20);
+
+    let chosen = driven.said();
+
+    assert!(driven.finds("stand").is_none(), "{chosen:?}");
+    assert!(driven.finds("Way ahead").is_some(), "{chosen:?}");
+    assert!(driven.finds(THE_ONE_LEFT).is_some(), "{chosen:?}");
+    assert!(
+        driven.state_shown().is_some_and(|state| state == "roams"),
+        "{:?}",
+        driven.state_shown()
+    );
+    assert_eq!(driven.document().scene(), &scene);
+}
+
+#[test]
+fn what_a_repertoire_counts_is_weighed_in_the_pane_as_one_deed() {
+    let Some(mut driven) = Driven::with_a_rover("motion-weighed") else {
+        return;
+    };
+
+    driven.chooses_in_the_graph("legs");
+
+    let facing = driven.bounds_of("Facing").center();
+
+    driven.drag(facing, facing + vec2(60.0, 0.0));
+    driven.frame(&[]);
+
+    assert!(driven.part_of::<Repertoire>("legs").faces > 1.1);
+    assert_eq!(
+        driven.document().can_undo(),
+        Some("weigh a repertoire otherwise")
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.part_of::<Repertoire>("legs").faces, 1.0);
+}
+
+#[test]
+fn what_a_repertoire_chose_is_not_cut_short_in_any_window_at_any_scale() {
+    let Some(mut driven) = Driven::with_a_rover("motion-matched-short") else {
+        return;
+    };
+
+    driven.chooses_in_the_graph("legs");
+
+    for tries in [false, true] {
+        if tries {
+            driven.click_on(PREVIEWS);
+            driven.frames(10);
+        }
+
+        for (size, scale) in WINDOWS {
+            driven.frame_at(&[], size, scale);
+            driven.frame_at(&[], size, scale);
+
+            let cut_short = &driven.editor.face.cut_short;
+
+            assert!(
+                cut_short.is_empty(),
+                "{cut_short:?} at {size:?} times {scale}"
+            );
+        }
+    }
 }
 
 #[test]

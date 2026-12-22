@@ -1,13 +1,13 @@
 use std::{collections::BTreeSet, fmt, ops::Range};
 
 use laurus_runtime::{
-    Condition, Error as Misread, Gait, Motion, Space, State, Value as Valued, Way,
+    Condition, Error as Misread, Gait, Motion, Repertoire, Space, State, Value as Valued, Way,
 };
 use laurus_scene::{Id, Part, Parts, Written};
 
 use crate::{
     document::{Document, Hand},
-    moving::{GAIT, MOTION, SPACE, STATE, VALUE, WAY},
+    moving::{GAIT, MOTION, REPERTOIRE, SPACE, STATE, VALUE, WAY},
 };
 
 pub const MAKES_A_STATE: &str = "make a state";
@@ -22,6 +22,7 @@ pub const BEGINS_HERE: &str = "begin here";
 pub const ADDS_A_SAMPLE: &str = "add a sample";
 pub const MOVES_A_SAMPLE: &str = "move a sample";
 pub const REMOVES_A_SAMPLE: &str = "remove a sample";
+pub const WEIGHS_OTHERWISE: &str = "weigh a repertoire otherwise";
 pub const MAKES_A_GRAPH: &str = "make a graph";
 pub const FIRST_GRAPH: &str = "body";
 pub const ACROSS_A_GRID: f32 = 176.0;
@@ -37,6 +38,7 @@ const DIGITS_OF_A_SAMPLE: f32 = 2.0;
 pub enum Opened {
     Graph(String),
     Space(String),
+    Repertoire(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +57,7 @@ pub struct Chart {
     pub values: Vec<(Id, Valued)>,
     pub spaces: Vec<(Id, Space)>,
     pub gaits: Vec<(Id, Gait)>,
+    pub repertoires: Vec<(Id, Repertoire)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,7 +76,7 @@ pub struct Fault {
 impl Opened {
     pub fn name(&self) -> &str {
         match self {
-            Self::Graph(name) | Self::Space(name) => name,
+            Self::Graph(name) | Self::Space(name) | Self::Repertoire(name) => name,
         }
     }
 }
@@ -171,6 +174,12 @@ impl Chart {
             {
                 chart.gaits.push((id.clone(), gait));
             }
+
+            if has(REPERTOIRE)
+                && let Some(repertoire) = read::<Repertoire>(written)
+            {
+                chart.repertoires.push((id.clone(), repertoire));
+            }
         }
 
         chart.states.sort_by(|(one_id, one), (other_id, other)| {
@@ -200,6 +209,14 @@ impl Chart {
             .collect()
     }
 
+    pub fn repertoires(&self) -> BTreeSet<&str> {
+        self.repertoires
+            .iter()
+            .map(|(_, repertoire)| repertoire.name.as_str())
+            .filter(|name| !name.is_empty())
+            .collect()
+    }
+
     pub fn is_a_graph(&self, name: &str) -> bool {
         !name.is_empty() && self.states.iter().any(|(_, state)| state.of == name)
     }
@@ -217,6 +234,8 @@ impl Chart {
             Some(Opened::Graph(name.to_owned()))
         } else if self.is_a_space(name) || self.space(name).is_some() {
             Some(Opened::Space(name.to_owned()))
+        } else if self.repertoires().contains(name) {
+            Some(Opened::Repertoire(name.to_owned()))
         } else {
             None
         }
@@ -280,6 +299,10 @@ impl Chart {
             return Some(Opened::Graph(way.of.clone()));
         }
 
+        if let Some(repertoire) = self.repertoire(id) {
+            return Some(Opened::Repertoire(repertoire.name.clone()));
+        }
+
         self.gait(id).map(|gait| Opened::Space(gait.of.clone()))
     }
 
@@ -325,6 +348,13 @@ impl Chart {
             .iter()
             .find(|(of, _)| of == id)
             .map(|(_, gait)| gait)
+    }
+
+    pub fn repertoire(&self, id: &Id) -> Option<&Repertoire> {
+        self.repertoires
+            .iter()
+            .find(|(of, _)| of == id)
+            .map(|(_, repertoire)| repertoire)
     }
 
     pub fn entry(&self, graph: &str) -> Option<&Id> {
@@ -720,6 +750,14 @@ pub fn changes_a_sample(
     document.edit(MOVES_A_SAMPLE, Some(hand), |editing| {
         if let Some(written) = editing.entity(id) {
             put(written, GAIT, &changed);
+        }
+    });
+}
+
+pub fn weighs_otherwise(document: &mut Document, id: &Id, hand: Hand, weighed: &Repertoire) {
+    document.edit(WEIGHS_OTHERWISE, Some(hand), |editing| {
+        if let Some(written) = editing.entity(id) {
+            put(written, REPERTOIRE, weighed);
         }
     });
 }

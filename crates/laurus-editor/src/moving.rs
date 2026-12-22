@@ -17,6 +17,7 @@ pub const GAZE: &str = "gaze";
 pub const REACH: &str = "reach";
 pub const FOOT: &str = "foot";
 pub const SPACE: &str = "space";
+pub const REPERTOIRE: &str = "repertoire";
 pub const STATE: &str = "state";
 pub const WAY: &str = "way";
 pub const VALUE: &str = "value";
@@ -28,6 +29,7 @@ const CLIPS_OF: &str = "clips_of";
 const CARRIES: &str = "carries";
 const JOINT: &str = "joint";
 const HIPS: &str = "hips";
+const ROOT: &str = "root";
 const PACE: &str = "pace";
 const PLAYS: &str = "plays";
 const FROM: &str = "from";
@@ -68,7 +70,7 @@ impl Moves {
 
         let has = |part: &str| written.parts.contains_key(part);
         let of = if [
-            MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT, SPACE, STATE, WAY, VALUE,
+            MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT, SPACE, REPERTOIRE, STATE, WAY, VALUE,
         ]
         .into_iter()
         .any(has)
@@ -113,9 +115,10 @@ impl Moves {
                 clips.clips.iter().map(|clip| clip.name.as_str()).collect()
             }
 
-            (GRIP | OVER | GAZE | REACH | FOOT, JOINT) | (FOOT, HIPS) | (MOTION, CARRIES) => {
-                rig.joints.iter().map(|joint| joint.name.as_str()).collect()
-            }
+            (GRIP | OVER | GAZE | REACH | FOOT, JOINT)
+            | (FOOT, HIPS)
+            | (REPERTOIRE, ROOT)
+            | (MOTION, CARRIES) => rig.joints.iter().map(|joint| joint.name.as_str()).collect(),
 
             _ => Vec::new(),
         }
@@ -128,6 +131,12 @@ impl Moves {
         let clip = rig.clip_named(word(written, MOTION, CLIP)?)?;
 
         Some(rig.clips[clip].seconds)
+    }
+
+    pub fn seconds_of(&self, clip: &str) -> Option<f32> {
+        let rig = self.clips.as_ref()?;
+
+        Some(rig.clips[rig.clip_named(clip)?].seconds)
     }
 
     pub const fn whose(&self) -> Option<&Id> {

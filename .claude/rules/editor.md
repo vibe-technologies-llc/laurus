@@ -806,6 +806,12 @@ layout stored before it gets it there (`ADDED_LATER`).
 - **A space is drawn as its plane**, or its line where it has no `y`: the samples as points named by their clips, the
   triangles the runtime shares by (`triangles_between`), and where the posture stands. A sample is dragged for its `x`
   and `y`, tidied to the span the drag began in.
+- **A repertoire says what it chose and why** (`panels/motion/matched.rs`, `motion.md`): opened from a state that plays it or
+  as what the motion plays, while a game plays or values are tried it shows the clip and where in it, what each thing it
+  weighs costs now, and over that a bar of what the moment it left cost
+  (`the_pane_says_which_clip_a_repertoire_chose_and_what_each_thing_it_weighs_cost`). Chosen, its weights are beside, each
+  change one deed. Tried by hand it goes by `along` and `across`; `scenes/roams.toml` with `--pane motion --selects legs --plays`
+  shows it.
 - **Values are tried by hand without a word of the scene changing**: with Try on, each `value` is a slider, a tick or a
   Fire, and a click on the plane sets the space's two; the stage is handed them (`tries_on`, `Stage::tries`) and the
   model goes on alone in the edited world, as a game would play it (`GoesOnAlone`). Trying stops when the pane is hidden,

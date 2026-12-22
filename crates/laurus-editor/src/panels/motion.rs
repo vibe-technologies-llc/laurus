@@ -1,4 +1,5 @@
 mod canvas;
+pub mod matched;
 mod plane;
 mod side;
 
@@ -30,6 +31,7 @@ pub const CONDITION: &str = "Condition";
 const SIDE_LEAST: f32 = 160.0;
 const SIDE_MOST: f32 = 288.0;
 const SIDE_SHARE: f32 = 0.4;
+const PACES_ASKED_FOR: [(&str, [f32; 2]); 2] = [(ALONG, [-1.0, 3.0]), (ACROSS, [-1.0, 1.0])];
 const ROOM_FOR_A_SLIDER_BEYOND: f32 = 1.5;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -211,6 +213,23 @@ impl Motion {
                 },
                 &mut self.held,
             ),
+
+            Opened::Repertoire(_) => {
+                let matches = self
+                    .live
+                    .as_ref()
+                    .filter(|_| self.is_live())
+                    .and_then(|live| live.matches.as_ref());
+
+                matched::matched(
+                    &mut drawn,
+                    &matched::Seen {
+                        matches,
+                        lasts: matches.and_then(|matches| bench.moves.seconds_of(&matches.clip)),
+                    },
+                );
+                Vec::new()
+            }
         });
 
         self.canvases.insert(key, canvas);
@@ -339,9 +358,12 @@ impl Motion {
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if look::icon_button(ui, Icon::Select, FITS)
-                    .on_hover_text(FITS)
-                    .clicked()
+                let is_drawn = !matches!(at, Opened::Repertoire(_));
+
+                if is_drawn
+                    && look::icon_button(ui, Icon::Select, FITS)
+                        .on_hover_text(FITS)
+                        .clicked()
                 {
                     self.canvases.retain(|(_, opened), _| opened != at);
                 }
@@ -378,6 +400,8 @@ impl Motion {
                         })
                         .on_hover_text(ADDS_A_SAMPLE);
                     }
+
+                    Opened::Repertoire(_) => {}
                 }
 
                 if !self.plays {
@@ -546,6 +570,14 @@ impl Motion {
             }
         }
 
+        if !self.chart.repertoires.is_empty() {
+            PACES_ASKED_FOR
+                .into_iter()
+                .filter(|(asked, _)| *asked == name)
+                .flat_map(|(_, span)| span)
+                .for_each(&mut widen);
+        }
+
         for (_, way) in &self.chart.ways {
             let Ok(condition) = Condition::read(&way.when) else {
                 continue;
@@ -610,7 +642,7 @@ impl Motion {
                     let made = match ask {
                         Asked::MakeAState(at_) => match at {
                             Opened::Graph(graph) => makes_a_state(document, chart, graph, at_),
-                            Opened::Space(_) => None,
+                            Opened::Space(_) | Opened::Repertoire(_) => None,
                         },
 
                         Asked::Moves(id, to) => {
@@ -620,7 +652,7 @@ impl Motion {
 
                         Asked::DrawsAWay { from, to } => match at {
                             Opened::Graph(graph) => draws_a_way(document, chart, graph, &from, &to),
-                            Opened::Space(_) => None,
+                            Opened::Space(_) | Opened::Repertoire(_) => None,
                         },
 
                         Asked::Deletes(id) => {
@@ -653,7 +685,7 @@ impl Motion {
                                 adds_a_sample(document, chart, space, &clip, to)
                             }
 
-                            Opened::Graph(_) => None,
+                            Opened::Graph(_) | Opened::Repertoire(_) => None,
                         },
 
                         Asked::RemovesASample(id) => {

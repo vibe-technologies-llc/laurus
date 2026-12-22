@@ -290,6 +290,7 @@ fn plays_said(chart: &Chart, plays: &str) -> String {
     match chart.opens(plays) {
         Some(Opened::Graph(_)) => format!("graph {plays}"),
         Some(Opened::Space(_)) => format!("space {plays}"),
+        Some(Opened::Repertoire(_)) => format!("repertoire {plays}"),
         None if plays.is_empty() => "plays nothing".to_owned(),
         None => plays.to_owned(),
     }

@@ -2,7 +2,7 @@ use egui::{
     ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Response, RichText, ScrollArea, Sense,
     Slider, SliderClamping, Stroke, TextBuffer, TextEdit, TextFormat, Ui, text::LayoutJob, vec2,
 };
-use laurus_runtime::{ACROSS, ALONG, FLAG, Given, NUMBER, State, Way};
+use laurus_runtime::{ACROSS, ALONG, FLAG, Given, NUMBER, Repertoire, State, Way};
 use laurus_scene::Id;
 
 use super::{CONDITION, Motion, is_a_trigger};
@@ -11,6 +11,7 @@ use crate::{
     graphing::{
         DELETES_A_WAY, Opened, REMOVES_A_SAMPLE, begins_with, changes_a_sample, changes_a_state,
         changes_a_way, deletes, deletes_a_state, fault_in, renames_a_state, sets_a_condition,
+        weighs_otherwise,
     },
     look,
     moving::{CLIP, GAIT, STATE},
@@ -45,7 +46,12 @@ fn title(ui: &mut Ui, said: &str) {
     ui.add(egui::Label::new(look::title(said)).truncate());
 }
 
-fn row<Shown>(ui: &mut Ui, label: &str, wide: f32, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
+pub fn row<Shown>(
+    ui: &mut Ui,
+    label: &str,
+    wide: f32,
+    shows: impl FnOnce(&mut Ui) -> Shown,
+) -> Shown {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = look::GAP;
 
@@ -145,14 +151,52 @@ fn chosen(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, wide: f32) {
                 deletes(document, REMOVES_A_SAMPLE, &id);
             }
         }
+    } else if let Some(repertoire) = motion.chart.repertoire(&id).cloned() {
+        weights(ui, bench, &id, &repertoire, wide);
     } else {
         nothing_chosen(ui, motion);
+    }
+}
+
+fn weights(ui: &mut Ui, bench: &mut Bench, id: &Id, repertoire: &Repertoire, wide: f32) {
+    title(ui, "Counts");
+
+    let hand = bench.hand();
+    let mut weighed = repertoire.clone();
+
+    for (label, weight) in [
+        ("Way ahead", &mut weighed.way),
+        ("Facing", &mut weighed.faces),
+        ("Hips", &mut weighed.hips),
+        ("Stance", &mut weighed.stance),
+        ("Steps", &mut weighed.steps),
+    ] {
+        row(ui, label, wide, |ui| {
+            let given = look::number(
+                ui,
+                ui.available_width(),
+                DragValue::new(weight)
+                    .speed(0.01)
+                    .range(0.0..=100.0)
+                    .max_decimals(2)
+                    .suffix("×"),
+            );
+
+            look::named_as(ui, &given, egui::Role::SpinButton, label);
+        });
+    }
+
+    if weighed != *repertoire
+        && let Some(document) = &mut bench.document
+    {
+        weighs_otherwise(document, id, hand, &weighed);
     }
 }
 
 fn nothing_chosen(ui: &mut Ui, motion: &Motion) {
     let said = match motion.opened.last() {
         Some(Opened::Space(_)) => "Choose a sample",
+        Some(Opened::Repertoire(_)) => "Choose the repertoire",
         _ => "Choose a state or a way",
     };
 
@@ -197,9 +241,11 @@ fn state_rows(
     let mut plays: Vec<&str> = bench.moves.names(STATE, PLAYS);
     let graphs = chart.graphs();
     let spaces = chart.spaces();
+    let repertoires = chart.repertoires();
 
     plays.extend(graphs.iter().filter(|graph| **graph != state.of));
     plays.extend(spaces.iter());
+    plays.extend(repertoires.iter());
 
     let mut changed = state.clone();
 
@@ -417,13 +463,14 @@ fn values(ui: &mut Ui, motion: &mut Motion, bench: &mut Bench, model: &Id, wide:
     let axes: Vec<String> = [ALONG, ACROSS]
         .into_iter()
         .filter(|axis| {
-            motion.chart.spaces().iter().any(|space| {
-                motion
-                    .axes_of(space)
-                    .iter()
-                    .flatten()
-                    .any(|name| name == axis)
-            })
+            !motion.chart.repertoires.is_empty()
+                || motion.chart.spaces().iter().any(|space| {
+                    motion
+                        .axes_of(space)
+                        .iter()
+                        .flatten()
+                        .any(|name| name == axis)
+                })
         })
         .filter(|axis| values.iter().all(|(name, _)| name != axis))
         .map(str::to_owned)
