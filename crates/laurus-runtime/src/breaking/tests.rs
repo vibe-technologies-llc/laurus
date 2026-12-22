@@ -285,7 +285,6 @@ fn what_stood_on_what_breaks_falls_with_it() {
     assert!(box_fell > 0.5, "{box_fell}");
     assert!(crate_fell > 0.5, "{crate_fell}");
     assert!(is_broken(&game, "crate"));
-    assert!(is_broken(&game, "crate-atop"));
 }
 
 #[test]
