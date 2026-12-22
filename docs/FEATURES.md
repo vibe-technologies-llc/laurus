@@ -12,6 +12,8 @@ and holds what comes next.
   from what glows; what is seen through glass and water, and the tint glass gives the light of a lamp; penumbrae of
   lamps, which are points to their maps; and shafts in fog and murk of its own colour. To decide: how much of hans's
   rules for probes is taken over.
+- [S] **Terrain in deep shade, lit by raster**: darker patches with hard edges on the ground, seen in the `river` view of
+  `scenes/cove.toml`, with no water in it either.
 - [S] **A walk lit by raster, captured**: `laurus capture --lighting rasterized --walking 1.5` fails with "a graph upscales
   pictures of other formats or sizes than an upscaler takes" where FSR reconstructs; `--upscaler laurus` avoids it.
 - [S] **A still capture without grain** (`scene.md`): it is the mean of 256 frames as traced, which is not enough where little
@@ -103,9 +105,12 @@ and holds what comes next.
   bright patches by glass and water, which shadow rays pass straight through; a solid inside
   another, a drink in a glass, bent by what they share; textures of transmission and
   thickness; and the colours of a prism.
-- [M] **Water, further** (`water.md`). Left: waves that rise and fall at a shore and against what stands in
-  the water, foam where they break, wakes and rings from what moves in it; rivers, which run down; bodies
-  that ride the waves; and patches of wind on it.
+- [M] **Rivers, further** (`water.md`). Left: rivers that part and meet; rings in them and foam against banks and rocks; bends sharper than
+  half the width, whose inner side folds; and water over water, where a wave that runs up over a mouth shows a patch a little darker
+  with a straight edge.
+- [M] **What is beneath water, lit by raster** (`water.md`): only the mirror of the sky and the water's own colour are shown.
+- [S] **Wakes that are felt** (`water.md`): nothing rides the wake of another, since rings lie about the eye of who sees them.
+- [S] **Shores of large waters** (`water.md`): a sheet over three kilometres has none.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
 - [S] **Solid shapes follow the shapes of a mesh** (`motion.md`): what is solid, how far a model reaches and what is strewn of it go
