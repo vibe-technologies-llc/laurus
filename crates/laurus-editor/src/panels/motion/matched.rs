@@ -10,7 +10,7 @@ pub const THE_ONE_LEFT: &str = "The one left";
 const IN_ALL: &str = "In all";
 const LABEL_SHARE: f32 = 0.3;
 const WIDEST_LABEL: f32 = 88.0;
-const FIGURE_WIDE: f32 = 36.0;
+const FIGURE_WIDE: f32 = 52.0;
 const BAR: f32 = 4.0;
 const LEAST_OF_A_BAR: f32 = 0.05;
 

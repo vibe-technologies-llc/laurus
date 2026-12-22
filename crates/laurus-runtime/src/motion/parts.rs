@@ -116,7 +116,7 @@ laurus_scene::part! {
     shown: {
         "" [name, clips, feet, root]
         "Choice" [every as "Chosen every" in 0.0 .. 1.0, over as "Eased over" in 0.0 .. 1.0, stays as "Stays unless" in 0.0 .. 1.0, gives as "Pace gives"]
-        "Weights" [way as "Way ahead" in 0.0 .. 4.0, faces as "Facing" in 0.0 .. 4.0, hips as "Hip speed" in 0.0 .. 4.0, stance as "Foot places" in 0.0 .. 4.0, steps as "Foot speed" in 0.0 .. 4.0]
+        "Weights" [way as "Way ahead" in 0.0 .. 4.0, faces as "Facing" in 0.0 .. 4.0, hips in 0.0 .. 4.0, stance in 0.0 .. 4.0, steps in 0.0 .. 4.0]
     }
 }
 
