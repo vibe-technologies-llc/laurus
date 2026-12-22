@@ -217,6 +217,14 @@ impl<'a> Calling<'a> {
         .unwrap_or_else(|| id.clone())
     }
 
+    fn stands_after(&self, order: &Id) -> Id {
+        match self.change {
+            Change::Another { from, to } if order.is_in(from) => order.moved(from, to),
+            Change::Another { .. } | Change::Within { .. } => None,
+        }
+        .unwrap_or_else(|| order.clone())
+    }
+
     fn is_there_after(&self, id: &Id) -> bool {
         match self.change {
             Change::Another { from, to } => {
@@ -375,15 +383,20 @@ impl<'a> Calling<'a> {
             .filter_map(|(id, written)| {
                 let to = self.after(id);
                 let parent = written.parent.as_ref().map(|parent| self.after(parent));
+                let order = written.order.as_ref().map(|order| self.stands_after(order));
                 let parts = self.parts_after(Some(id), &written.parts);
 
-                let is_changed = to != *id || parent != written.parent || parts.is_some();
+                let is_changed = to != *id
+                    || parent != written.parent
+                    || order != written.order
+                    || parts.is_some();
 
                 is_changed.then(|| Renamed {
                     from: id.clone(),
                     to,
                     written: Written {
                         parent,
+                        order,
                         parts: parts.unwrap_or_else(|| written.parts.clone()),
                         ..written.clone()
                     },

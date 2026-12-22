@@ -10,7 +10,7 @@ use super::{
     refusal::{Near, Refusal, Result},
     telling,
 };
-use crate::document::{Document, Hand, PARTS_OF_THE_WHOLE, Unfit, called_after};
+use crate::document::{Among, Document, Hand, PARTS_OF_THE_WHOLE, Placed, Unfit, called_after};
 
 pub const MOST_CHANGES: usize = 256;
 
@@ -34,6 +34,8 @@ const PARTS: &str = "parts";
 const ID: &str = "id";
 const NAME: &str = "name";
 const UNDER: &str = "under";
+const BEFORE: &str = "before";
+const AFTER: &str = "after";
 const FILE: &str = "file";
 const DO: &str = "do";
 
@@ -77,7 +79,7 @@ const EVERY_DOES: [Does; 8] = [
     Does {
         named: HANG,
         needs: &[ENTITIES],
-        may_take: &[UNDER],
+        may_take: &[UNDER, BEFORE, AFTER],
     },
     Does {
         named: RENAME,
@@ -99,7 +101,7 @@ pub const CHANGE: &[Takes] = &[
             HANG,
             RENAME,
         ]),
-        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. rename: the id of one entity, which everything that names it follows, or the name it is shown by.",
+        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world, and with before or after also where among the siblings they are shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by.",
     ),
     Takes::may(
         ENTITIES,
@@ -128,6 +130,16 @@ pub const CHANGE: &[Takes] = &[
         UNDER,
         Kind::Text,
         "The id of the entity it hangs from. For add, place and hang.",
+    ),
+    Takes::may(
+        BEFORE,
+        Kind::Text,
+        "The id of the entity they are to stand right before, hung from what it hangs from. For hang, without after.",
+    ),
+    Takes::may(
+        AFTER,
+        Kind::Text,
+        "The id of the entity they are to stand right after, hung from what it hangs from. For hang, without before.",
     ),
     Takes::may(
         FILE,
@@ -412,8 +424,13 @@ impl Changing<'_> {
                 .ok_or(Refusal::NoIdLeft)?,
         };
 
-        self.document
-            .places(&id, &file, &Place::default(), under.as_ref())?;
+        self.document.places(
+            &id,
+            &file,
+            &Place::default(),
+            under.as_ref(),
+            &Among::ByItsId,
+        )?;
 
         if let Some(file) = self.would_hold_itself(&id) {
             return Err(Refusal::WouldHoldItself {
@@ -451,13 +468,41 @@ impl Changing<'_> {
 
     fn hangs(&mut self, given: &Given<'_>) -> Result<()> {
         let ids = self.all_there(given)?;
-        let under = self.of_one_that_is_there(given, UNDER)?;
+        let before = self.of_one_that_is_there(given, BEFORE)?;
+        let after = self.of_one_that_is_there(given, AFTER)?;
+        let mut under = self.of_one_that_is_there(given, UNDER)?;
+
+        let beside = match (&before, &after) {
+            (Some(_), Some(_)) => return Err(Refusal::BeforeAndAfter),
+            (one, other) => one.as_ref().or(other.as_ref()),
+        };
+
+        if let Some(beside) = beside {
+            if ids.contains(beside) {
+                return Err(Refusal::StandsBesideItself { id: beside.clone() });
+            }
+
+            let hangs_from = self.document.parent(beside).cloned();
+
+            if under.is_some() && under != hangs_from {
+                return Err(Refusal::HangsFromAnother { id: beside.clone() });
+            }
+
+            under = hangs_from;
+        }
+
+        let among = match (before, after) {
+            (Some(before), _) => Among::Before(before),
+            (None, Some(after)) => Among::After(after),
+            (None, None) => Among::ByItsId,
+        };
 
         if let Some(id) = self.document.would_hang_from_itself(&ids, under.as_ref()) {
             return Err(Refusal::HangsFromItself { id });
         }
 
-        self.document.hang(&ids, under.as_ref());
+        self.document
+            .hang_placed(&ids, under.as_ref(), &among, Placed::WhereItStands);
 
         Ok(())
     }

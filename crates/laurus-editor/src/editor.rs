@@ -28,7 +28,7 @@ use crate::{
     decorations,
     dialog::{Answer, Beginning, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
-    document::Document,
+    document::{Document, Toward},
     error::{Error, Result},
     face::{Face, pixels_of},
     glyph::Icon,
@@ -1779,6 +1779,15 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     if pressed(Modifiers::COMMAND, Pressed::D) {
         bench.duplicate_the_chosen();
+    }
+
+    for (key, toward) in [
+        (Pressed::ArrowUp, Toward::TheFirst),
+        (Pressed::ArrowDown, Toward::TheLast),
+    ] {
+        if pressed(Modifiers::ALT, key) {
+            bench.moves_the_chosen(toward);
+        }
     }
 
     if pressed(Modifiers::NONE, Pressed::Delete) && !bench.removes_the_chosen_key() {

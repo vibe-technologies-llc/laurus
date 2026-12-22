@@ -20,6 +20,7 @@ use parking_lot::Mutex;
 pub use self::copying::{Brought, Copying, NotTaken, Roots};
 use self::copying::{Hands, brought};
 use crate::{
+    document::Among,
     dragging::Refused,
     error::{Error, Result},
     files::Found,
@@ -56,6 +57,7 @@ pub enum Goes {
     },
     ToTheTree {
         under: Option<Id>,
+        among: Among,
     },
     ToAFolder {
         folder: Option<String>,
@@ -244,6 +246,19 @@ impl Bringing {
         }
     }
 
+    pub fn goes_on_after(&mut self, ticket: Ticket, placed: &Id) {
+        for coming in &mut self.coming {
+            if coming.ticket == ticket
+                && let Goes::ToTheTree {
+                    among: Among::After(before),
+                    ..
+                } = &mut coming.goes
+            {
+                before.clone_from(placed);
+            }
+        }
+    }
+
     pub fn hears_what_came(&mut self) -> Vec<Result<Brought>> {
         let Some(bringer) = &self.bringer else {
             return Vec::new();
@@ -276,12 +291,18 @@ impl Bringing {
     pub fn take_what_is_ready(
         &mut self,
         is_still_learned: impl Fn(Ticket) -> bool,
-    ) -> Vec<(Goes, Vec<Found>)> {
+    ) -> Vec<(Ticket, Goes, Vec<Found>)> {
         let ready = self
             .coming
             .iter_mut()
             .filter(|coming| !coming.found.is_empty() && !is_still_learned(coming.ticket))
-            .map(|coming| (coming.goes.clone(), mem::take(&mut coming.found)))
+            .map(|coming| {
+                (
+                    coming.ticket,
+                    coming.goes.clone(),
+                    mem::take(&mut coming.found),
+                )
+            })
             .collect();
 
         self.coming

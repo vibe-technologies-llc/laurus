@@ -7,6 +7,7 @@ use laurus_scene::{Id, Part, Place, Scene, Written};
 
 use super::{
     Document, StillSaid,
+    among::{sequences_in_order, stand_alone_in},
     calling::{Calling, Lost},
     tidied, unused_in,
 };
@@ -117,6 +118,8 @@ impl Document {
                 written.put(&tidied(&before, &stands));
             }
         }
+
+        stand_alone_in(&mut scene, &self.as_they_stand(taking.tops));
 
         self.prefabs
             .copied(&scene, &self.registry)
@@ -253,6 +256,19 @@ impl Document {
             .cloned()
             .collect();
 
+        let sequences = sequences_in_order(&self.scene, |held| held == anchor)
+            .into_iter()
+            .map(|sequence| {
+                sequence
+                    .into_iter()
+                    .filter_map(|held| match held == *anchor {
+                        true => Some(id.clone()),
+                        false => (!taking.taken.contains(&held)).then_some(held),
+                    })
+                    .collect()
+            })
+            .collect();
+
         self.edit(MAKES_A_PREFAB, None, |editing| {
             for taken in &taking.taken {
                 editing.take(taken);
@@ -281,6 +297,8 @@ impl Document {
 
                 editing.put(&brought, written);
             }
+
+            editing.keeps_in_order(sequences, &BTreeSet::from([id.clone()]));
         });
 
         Ok(Ok((id, still_said)))

@@ -92,6 +92,12 @@ view = {}
 const GAME: &str = "game";
 const STEPS_OF_A_DRAG: usize = 4;
 const FRAMES_A_ROW_IS_LINGERED_OVER: usize = 50;
+const ALT: Modifiers = Modifiers {
+    shift: false,
+    control: false,
+    alt: true,
+    logo: false,
+};
 const SHIFT: Modifiers = Modifiers {
     shift: true,
     control: false,
@@ -245,6 +251,12 @@ impl Driven {
         self.document().scene().entities[&id(word)].parent.clone()
     }
 
+    fn at_the_root(&self) -> String {
+        let root = self.document().scene().siblings(None);
+
+        root.iter().map(Id::as_str).collect::<Vec<_>>().join(" ")
+    }
+
     fn named_file(&self, word: &str, part: &str, field: &str) -> Option<String> {
         let parts = &self.document().scene().entities.get(&id(word))?.parts;
         let file = parts.get(part)?.get(field)?;
@@ -348,11 +360,77 @@ fn a_file_dragged_onto_a_row_is_placed_under_it_and_between_rows_beside_it() {
 
     driven.drags(chair, between);
 
-    assert!(driven.says("Place beside post"), "{:?}", driven.said());
+    assert!(driven.says("Place above post"), "{:?}", driven.said());
 
     driven.lets_go();
 
     assert_eq!(driven.parent_of("chair"), None);
+    assert_eq!(driven.at_the_root(), "eye lamp chair post seat view");
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.at_the_root(), "eye lamp post seat view");
+}
+
+#[test]
+fn a_row_dropped_between_two_rows_stands_where_the_line_was_drawn() {
+    let Some(mut driven) = Driven::to_drag_in("drag-order") else {
+        return;
+    };
+
+    let edge = vec2(0.0, look::ROW * 0.5 - 2.0);
+    let [view, lamp, eye] = ["view", "lamp", "eye"].map(|word| driven.row_of(word));
+
+    driven.drags(view, lamp - edge);
+
+    assert!(driven.says("Move above lamp"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.at_the_root(), "eye view lamp post seat");
+    assert!(driven.row_of("view").y < driven.row_of("lamp").y);
+
+    let view = driven.row_of("view");
+
+    driven.drags(view, eye + edge);
+
+    assert!(driven.says("It is there already"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    let below = driven.row_of("seat") + vec2(0.0, look::ROW * 2.0);
+
+    driven.drags(eye, below);
+
+    assert!(driven.says("Move last at the root"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.at_the_root(), "view lamp post seat eye");
+}
+
+#[test]
+fn what_is_chosen_goes_up_and_down_among_its_siblings_by_the_keys() {
+    let Some(mut driven) = Driven::to_drag_in("order-keys") else {
+        return;
+    };
+
+    driven.editor.choose("post").expect("a post");
+    driven.press_with(ALT, Key::ArrowUp);
+    driven.press_with(ALT, Key::ArrowUp);
+
+    assert_eq!(driven.at_the_root(), "post eye lamp seat view");
+
+    driven.press_with(ALT, Key::ArrowDown);
+
+    assert_eq!(driven.at_the_root(), "eye post lamp seat view");
+
+    driven.press_with_control(Key::KeyZ);
+    driven.press_with_control(Key::KeyZ);
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.at_the_root(), "eye lamp post seat view");
+    assert!(!driven.document().is_unsaved());
 }
 
 #[test]
@@ -963,6 +1041,32 @@ fn files_from_elsewhere_dropped_on_a_row_are_placed_under_it() {
 }
 
 #[test]
+fn files_from_elsewhere_dropped_between_rows_stand_there_in_the_order_they_came() {
+    let Some(mut driven) = Driven::to_drag_in("drag-outside-between") else {
+        return;
+    };
+
+    let files: Vec<PathBuf> = ["Zebra.glb", "Oak.glb"]
+        .iter()
+        .map(|file| driven.elsewhere(file, &Plain::Reed.as_glb()))
+        .collect();
+    let below_eye = driven.row_of("eye") + vec2(0.0, look::ROW * 0.5 - 2.0);
+
+    driven.frame(&[Event::FilesOver { at: at(below_eye) }]);
+    driven.frame(&[Event::FilesOver { at: at(below_eye) }]);
+
+    assert!(driven.says("Place below eye"), "{:?}", driven.said());
+
+    driven.frame(&[Event::FilesDropped {
+        at: at(below_eye),
+        files,
+    }]);
+    driven.until_there("oak");
+
+    assert_eq!(driven.at_the_root(), "eye zebra oak lamp post seat view");
+}
+
+#[test]
 fn files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window() {
     let Some(mut driven) = Driven::to_drag_in("drag-outside-ghost") else {
         return;
@@ -1276,11 +1380,11 @@ fn the_room_below_the_rows_takes_a_click_to_choose_nothing_and_a_drop_to_the_roo
 
     driven.drags(wick, room);
 
-    assert!(driven.says("Move at the root"), "{:?}", driven.said());
+    assert!(driven.says("Move last at the root"), "{:?}", driven.said());
 
     driven.lets_go();
 
-    assert_eq!(driven.parent_of("wick"), None);
+    assert_eq!(driven.at_the_root(), "eye lamp post seat view wick");
 }
 
 #[test]

@@ -21,7 +21,7 @@ const LONGEST_LINE: usize = 512;
 const NEEDS_A_DEVICE_TIME_OR_THE_DISK: [&str; 4] = ["capture", "play", "cook", "save_scene"];
 const YARD: &str = "yard.toml";
 const STREET: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\n\n[entities.post]\nname = \"Post\"\nplace.at = [1.0, 0.0, 0.0]\n\n[entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 3.0, 0.0]\nlamp.lumens = 900.0\nscript = { file = \"lamp.rhai\", speed = 2.0 }\n";
-const WORDS: [&str; 62] = [
+const WORDS: [&str; 63] = [
     "\"jsonrpc\":\"2.0\"",
     "\"id\"",
     "\"method\"",
@@ -40,6 +40,7 @@ const WORDS: [&str; 62] = [
     "{\"do\":\"duplicate\",\"entities\":[\"post\"]}",
     "{\"do\":\"hang\",\"entities\":[\"post\"],\"under\":\"lamp\"}",
     "{\"do\":\"hang\",\"entities\":[\"lamp\"]}",
+    "{\"do\":\"hang\",\"entities\":[\"lamp\"],\"after\":\"post\"}",
     "{\"do\":\"rename\",\"entities\":[\"post\"],\"id\":\"pole\"}",
     "{\"do\":\"place\",\"file\":\"yard.toml\",\"id\":\"b\"}",
     "{\"do\":\"place\",\"file\":\"street.toml\"}",
@@ -142,6 +143,7 @@ fn seeds() -> Vec<String> {
         { "do": "set", "entities": ["yard/tree"], "parts": { "place": { "scale": 3 } } },
         { "do": "duplicate", "entities": ["yard", "stone"] },
         { "do": "hang", "entities": ["stone"] },
+        { "do": "hang", "entities": ["stone"], "before": "post" },
         { "do": "rename", "entities": ["post"], "id": "pole", "name": "Pole" },
         { "do": "remove_part", "entities": ["lamp"], "part": "lamp" },
         { "do": "delete", "entities": ["stone"] },

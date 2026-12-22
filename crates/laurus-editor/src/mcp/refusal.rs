@@ -81,6 +81,14 @@ pub enum Refusal {
     IdUnfit { id: String, unfit: Unfit },
     #[error("{id} would hang from itself")]
     HangsFromItself { id: Id },
+    #[error("before and after are not both taken: one says where they stand")]
+    BeforeAndAfter,
+    #[error("{id} cannot stand beside itself")]
+    StandsBesideItself { id: Id },
+    #[error(
+        "{id} does not hang from the entity named by under; without under it is what {id} hangs from"
+    )]
+    HangsFromAnother { id: Id },
     #[error("{does} takes no {argument}; it takes {takes}")]
     NotTakenToDoIt {
         argument: &'static str,

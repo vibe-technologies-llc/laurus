@@ -5,7 +5,7 @@ use laurus_scene::{Id, Place, Written};
 
 use crate::{
     bench::{Ask, Bench},
-    document::{Document, Placed, called_anew},
+    document::{Among, Document, Placed, Toward, called_anew},
     dragging::{Does, Load, Mark, Refused, Where, Would, below_the_rows},
     glyph::Icon,
     look::{self, INDENT, Marked, ROW},
@@ -219,7 +219,7 @@ impl Tree {
             bench.choose_nothing();
         }
 
-        at_the_root(ui, bench, whole.rect);
+        at_the_root(ui, bench, whole.rect, (Among::ByItsId, Where::AtTheRoot));
 
         look::rule(ui);
 
@@ -278,7 +278,7 @@ impl Tree {
                 bench.choose_nothing();
             }
 
-            at_the_root(ui, bench, rest);
+            at_the_root(ui, bench, rest, (Among::Last, Where::LastAtTheRoot));
         }
 
         if let Some(id) = opened
@@ -538,7 +538,7 @@ fn named(document: &Document, id: &Id) -> String {
 fn would_land(
     bench: &Bench,
     load: &Load,
-    under: Option<&Id>,
+    (under, among): (Option<&Id>, &Among),
     spot: Where,
     placed: Placed,
 ) -> Option<Would> {
@@ -555,21 +555,25 @@ fn would_land(
 
             Some(match document.would_hang_from_itself(ids, under) {
                 Some(itself) => Would::Not(Refused::IntoItself(named(document, &itself))),
-                None if document.hangs_already(ids, under) => Would::Not(Refused::AlreadyThere),
+
+                None if document.stand_already(ids, under, among) => {
+                    Would::Not(Refused::AlreadyThere)
+                }
+
                 None => Would::Do(Does::Moves(spot, placed)),
             })
         }
     }
 }
 
-fn lands(bench: &mut Bench, load: Load, under: Option<Id>, placed: Placed) {
+fn lands(bench: &mut Bench, load: Load, (under, among): (Option<Id>, Among), placed: Placed) {
     match load {
-        Load::File(found) => bench.place_under(&found, under),
-        Load::Outside(files) => bench.brings_into_the_tree(files, under),
+        Load::File(found) => bench.place_under(&found, under, among),
+        Load::Outside(files) => bench.brings_into_the_tree(files, under, among),
 
         Load::Entities(ids) => {
             if let Some(document) = &mut bench.document {
-                document.hang_placed(&ids, under.as_ref(), placed);
+                document.hang_placed(&ids, under.as_ref(), &among, placed);
                 bench.scrolls_to_the_foremost = true;
             }
         }
@@ -586,18 +590,18 @@ fn placed_by(ui: &Ui) -> Placed {
     }
 }
 
-fn at_the_root(ui: &Ui, bench: &mut Bench, rect: Rect) {
+fn at_the_root(ui: &Ui, bench: &mut Bench, rect: Rect, (among, spot): (Among, Where)) {
     let placed = placed_by(ui);
     let Some(load) = bench.dragging.over(ui, rect) else {
         return;
     };
 
-    let Some(would) = would_land(bench, load, None, Where::AtTheRoot, placed) else {
+    let Some(would) = would_land(bench, load, (None, &among), spot, placed) else {
         return;
     };
 
     if let Some(load) = bench.dragging.aims(ui, Mark::Around(rect), would) {
-        lands(bench, load, None, placed);
+        lands(bench, load, (None, among), placed);
     }
 }
 
@@ -627,23 +631,28 @@ fn onto_a_row(
         return false;
     };
 
-    let (under, spot, mark) = match lands_where {
+    let (under, among, spot, mark) = match lands_where {
         Lands::On => (
             Some(row.id.clone()),
+            Among::ByItsId,
             Where::Under(named(document, &row.id)),
             Mark::Around(rect),
         ),
 
         Lands::Above | Lands::Below => {
-            let y = if lands_where == Lands::Above {
-                rect.top()
+            let beside = row.id.clone();
+            let named = named(document, &row.id);
+
+            let (y, among, spot) = if lands_where == Lands::Above {
+                (rect.top(), Among::Before(beside), Where::Above(named))
             } else {
-                rect.bottom()
+                (rect.bottom(), Among::After(beside), Where::Below(named))
             };
 
             (
                 row.parent.clone(),
-                Where::Beside(named(document, &row.id)),
+                among,
+                spot,
                 Mark::Between {
                     at: pos2(starts, y),
                     to: rect.right(),
@@ -652,12 +661,12 @@ fn onto_a_row(
         }
     };
 
-    let Some(would) = would_land(bench, load, under.as_ref(), spot, placed) else {
+    let Some(would) = would_land(bench, load, (under.as_ref(), &among), spot, placed) else {
         return false;
     };
 
     if let Some(load) = bench.dragging.aims(ui, mark, would) {
-        lands(bench, load, under, placed);
+        lands(bench, load, (under, among), placed);
     }
 
     lands_where == Lands::On
@@ -782,6 +791,18 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
         .clicked()
     {
         bench.duplicate_the_chosen();
+    }
+
+    for (said, keys, toward) in [
+        ("Move up", "Alt+Up", Toward::TheFirst),
+        ("Move down", "Alt+Down", Toward::TheLast),
+    ] {
+        if ui
+            .add(egui::Button::new(said).shortcut_text(keys))
+            .clicked()
+        {
+            bench.moves_the_chosen(toward);
+        }
     }
 
     if ui.button("Clear parent").clicked() {

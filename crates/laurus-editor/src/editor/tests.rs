@@ -22,7 +22,7 @@ use laurus_runtime::{
     Around, Bound, Folders, FrameTold, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage,
     Template, Watched,
 };
-use laurus_scene::{Id, Lamp, Place, Value};
+use laurus_scene::{Id, Lamp, Parts, Place, Value, Written};
 
 mod colours;
 mod decorations;
@@ -274,7 +274,11 @@ impl Driven {
     }
 
     fn press_with_control(&mut self, key: Key) -> Oversight {
-        let pressed = self.frame(&[Event::Modified(CONTROL), key_event(key, Press::Pressed)]);
+        self.press_with(CONTROL, key)
+    }
+
+    fn press_with(&mut self, held: Modifiers, key: Key) -> Oversight {
+        let pressed = self.frame(&[Event::Modified(held), key_event(key, Press::Pressed)]);
 
         self.frame(&[
             key_event(key, Press::Released),
@@ -550,15 +554,17 @@ fn what_is_added_to_an_interface_goes_below_the_rest_of_the_panel_it_is_added_to
     driven.frame(&[]);
 
     let entities = &driven.document().scene().entities;
-    let of_the_panel = |of: &str, rank: f64| {
-        let added = &entities[&id(of)];
+    let of_the_panel = driven.document().scene().siblings(Some(&id("panel")));
 
-        assert_eq!(added.parent, Some(id("panel")));
-        assert_eq!(added.parts["panel"]["rank"].as_float(), Some(rank));
-    };
-
-    of_the_panel("words", 1.0);
-    of_the_panel("button", 2.0);
+    assert_eq!(
+        of_the_panel.iter().map(Id::as_str).collect::<Vec<_>>(),
+        ["words", "button"]
+    );
+    assert!(
+        of_the_panel
+            .iter()
+            .all(|added| entities[added].parts["panel"].get("rank").is_none())
+    );
 
     assert!(
         driven
@@ -566,6 +572,32 @@ fn what_is_added_to_an_interface_goes_below_the_rest_of_the_panel_it_is_added_to
             .written()
             .is_some_and(|written| written.entities.contains_key(&id("button")))
     );
+}
+
+#[test]
+fn what_is_added_beside_panels_that_say_a_rank_says_one_past_them() {
+    let Some(mut driven) = Driven::new("ranked") else {
+        return;
+    };
+
+    let ranked: Parts = toml::from_str("panel.rank = 3.0").expect("parts");
+
+    driven.editor.bench.add(
+        "ranked",
+        Written {
+            parts: ranked,
+            ..Written::default()
+        },
+    );
+    driven.editor.bench.choose_nothing();
+    driven
+        .editor
+        .bench
+        .add_to_the_interface("another", &Parts::new());
+
+    let another = &driven.document().scene().entities[&id("another")];
+
+    assert_eq!(another.parts["panel"]["rank"].as_float(), Some(4.0));
 }
 
 #[test]

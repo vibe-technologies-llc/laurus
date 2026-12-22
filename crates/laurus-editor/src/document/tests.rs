@@ -16,8 +16,12 @@ use laurus_asset::{Heights, write_whole};
 use laurus_runtime::{Folders, Game, Held, PrefabFiles};
 use laurus_scene::{Id, Lamp, Part as _, Place, Registry, Scene, Sky, Value, Written};
 
-use super::{Document, Hand, Hung, Unfit, called_after, standing_in::ACTS_ON_WHAT_IT_HANGS_FROM};
+use super::{
+    Among, Document, Hand, Hung, Unfit, called_after, standing_in::ACTS_ON_WHAT_IT_HANGS_FROM,
+};
 use crate::error::{Error, Result};
+
+mod among;
 
 const HILLS: &str = "hills.png";
 const COMES_WITHIN: Duration = Duration::from_secs(20);
@@ -231,7 +235,7 @@ fn what_was_done_is_undone_and_done_again_and_says_what_the_world_must_follow() 
     assert!(document.scene().entities.is_empty());
 
     document.undo();
-    document.add("wall", Written::default());
+    document.add("wall", Written::default(), &Among::ByItsId);
 
     assert_eq!(document.can_redo(), None);
 }
@@ -346,7 +350,7 @@ fn prefabs_are_placed_copied_and_written_back_as_what_changes_in_them() {
     let mut document = scratch.opened("laurus = \"scene\"\nversion = 1\n");
 
     let placed = document
-        .place_under("Old Lantern.toml", &at(3.0), None)
+        .place_under("Old Lantern.toml", &at(3.0), None, &Among::ByItsId)
         .expect("a prefab")
         .expect("an id");
 
@@ -392,7 +396,7 @@ fn what_is_remembered_is_bounded_and_what_was_forgotten_is_still_unsaved() {
     let mut document = scratch.opened("laurus = \"scene\"\nversion = 1\n");
 
     for _ in 0..1100 {
-        document.add("wall", Written::default());
+        document.add("wall", Written::default(), &Among::ByItsId);
     }
 
     while document.can_undo().is_some() {
@@ -479,7 +483,7 @@ place.at = [0.0, 1.0, 0.0]
     );
 
     let shelf = document
-        .place_under("shelf.toml", &at(3.0), None)
+        .place_under("shelf.toml", &at(3.0), None, &Among::ByItsId)
         .expect("a prefab")
         .expect("an id");
     let text = document
@@ -627,7 +631,7 @@ fn many_deeds_gathered_are_undone_and_done_again_as_one() {
 
     let made = document
         .as_one(|document| -> Result<_> {
-            let stone = document.add("stone", Written::default().with(&at(4.0)));
+            let stone = document.add("stone", Written::default().with(&at(4.0)), &Among::ByItsId);
 
             document.rename(&id("post"), "a post", Hand(1));
             document.calls(&id("post"), &id("pole"));
@@ -676,7 +680,7 @@ fn deeds_gathered_are_all_taken_back_when_one_is_refused_and_none_is_left_of_not
 
     let refused = document.as_one(|document| {
         document.delete(&ids(&["post"]));
-        document.add("stone", Written::default());
+        document.add("stone", Written::default(), &Among::ByItsId);
 
         Err::<(), _>("enough")
     });
@@ -687,7 +691,7 @@ fn deeds_gathered_are_all_taken_back_when_one_is_refused_and_none_is_left_of_not
     assert_eq!(document.can_redo(), Some("rename"));
 
     let nothing = document.as_one(|document| -> std::result::Result<(), ()> {
-        document.add("stone", Written::default());
+        document.add("stone", Written::default(), &Among::ByItsId);
         document.delete(&ids(&["stone"]));
 
         Ok(())
@@ -1017,7 +1021,7 @@ fn a_save_that_fails_leaves_the_document_unsaved_and_the_scene_as_it_was() {
 
     let shaped = drawn(&mut document, 0.7);
 
-    document.add("wall", Written::default());
+    document.add("wall", Written::default(), &Among::ByItsId);
 
     let scene = fs::read_to_string(scratch.0.join("scene.toml")).expect("a scene");
 

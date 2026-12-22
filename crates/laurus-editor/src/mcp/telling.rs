@@ -136,6 +136,7 @@ fn named(id: &str, written: &Written) -> Map<String, Value> {
     let said = [
         ("name", written.name.as_deref()),
         ("parent", written.parent.as_ref().map(Id::as_str)),
+        ("order", written.order.as_ref().map(Id::as_str)),
         ("from", written.from.as_deref()),
     ];
 

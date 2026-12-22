@@ -38,8 +38,10 @@ pub enum Load {
 pub enum Where {
     InTheView,
     Under(String),
-    Beside(String),
+    Above(String),
+    Below(String),
     AtTheRoot,
+    LastAtTheRoot,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,8 +130,10 @@ impl fmt::Display for Where {
         match self {
             Self::InTheView => write!(formatter, "where it is dropped"),
             Self::Under(named) => write!(formatter, "as a child of {named}"),
-            Self::Beside(named) => write!(formatter, "beside {named}"),
+            Self::Above(named) => write!(formatter, "above {named}"),
+            Self::Below(named) => write!(formatter, "below {named}"),
             Self::AtTheRoot => write!(formatter, "at the root"),
+            Self::LastAtTheRoot => write!(formatter, "last at the root"),
         }
     }
 }

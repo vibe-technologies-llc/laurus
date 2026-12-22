@@ -46,7 +46,10 @@ agent started is the one it speaks to and signals. No window is opened, and noth
 - **A change goes through the document** (`changing.rs`), never around it. `change_scene` takes a list of changes and
   `Document::as_one` makes them one deed: one undo takes all back, and one refused leaves none
   (`a_change_of_three_entities_is_undone_by_one_undo_and_one_that_is_refused_changes_none`). Each `do` says what it needs
-  and may take, and what it does not take is refused rather than passed over in silence.
+  and may take, and what it does not take is refused rather than passed over in silence. `hang` takes the sibling to stand
+  right `before` or `after`, which says the parent too
+  (`an_entity_is_hung_right_before_or_after_another_and_what_cannot_be_is_refused`); lists stay in the order of ids, which
+  their pages go by, and tell an entity's `order` where it has one.
 - **What another program wrote is taken up before anything is done to a scene** (`Held::takes`), by
   `takes_up_what_was_written_elsewhere`, so a person with the same scene open in the editor loses nothing and neither does the
   agent (`what_is_saved_is_read_by_others_and_what_others_wrote_is_kept`). Nothing is written before `save_scene`.

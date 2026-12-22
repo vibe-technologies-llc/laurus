@@ -35,6 +35,14 @@ goes in the window, which events the world hears and where the eye stands.
 - **What is copied is scene text**, folded as a file is, with what hung from something left behind
   standing where it stood. Pasting reads it as a scene is read and gives each entity an id that is
   free, as duplicating does (`takes_in`), so a piece of a scene can come from a file or a message.
+- **Where a thing is put among its siblings is said by `Among`** (`among.rs`): by its id, right before or after one, or last. A
+  deed that hangs, places or adds takes it along, so it is one undo, and several moved at once keep the order they stood in.
+  A copy, a duplicate, a prefab made and the one that stands in for what it was made of, and an entity given another id keep
+  the order there was: only a group that had one is written again, and only where the new ids would break it
+  (`another_id_leaves_every_row_where_it_stood`,
+  `what_is_copied_or_duplicated_keeps_its_order_and_stands_beside_what_it_was_made_of`,
+  `a_prefab_keeps_the_order_it_was_made_with_and_stands_where_what_it_took_stood`). A panel added is last, by its order and
+  not by a `rank`, unless one beside it has a `rank`, which would come before any order.
 - **An entity is given another id in one deed with every place that names it** (`Calling`): what is inside it and
   hangs from it, changes waiting in `Strays`, fields of `Kind::Entity`, and texts a part keeps beyond its fields, as
   a script's variables. A name is written again only where it would no longer find the entity, and as it was
@@ -457,9 +465,12 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
 - **The view** places a file where it is dropped, with the ring (below). **A row of the tree** takes a file as a child and
   entities hang from it; a video so placed stands as a sheet where it is put and does not fill the screen
-  (`a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a_sheet`); its top and bottom quarter take them beside it, under the same parent, with a line between the
-  rows. The scene keeps no order of siblings, so between rows says under which parent, not where among them. The scene's
-  row and what lies below the rows take them to the root. Entities keep where they stand in the world, or with Shift
+  (`a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a_sheet`); its top and bottom quarter take them right above or below it, under the same parent, with a line between the
+  rows where they will stand (`a_row_dropped_between_two_rows_stands_where_the_line_was_drawn`). Onto a row they stand by
+  their ids. The scene's row takes them to the root, by their ids, and what lies below the rows to the end of it. Where nothing would
+  change the hint says so. **Alt+Up and Alt+Down**, and *Move up* and *Move down* of the menu, take what is chosen one sibling on
+  under the parent it has, each parent's apart
+  (`what_is_chosen_goes_up_and_down_among_its_siblings_by_the_keys`). What a search finds stays in the order of ids. Entities keep where they stand in the world, or with Shift
   their place as written; several chosen go together, a row not chosen goes alone and the choice stays as it was. One
   hung from itself or from what hangs from it is refused by name
   (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over

@@ -1,3 +1,4 @@
+mod among;
 mod beside;
 mod calling;
 mod pictures;
@@ -9,6 +10,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     mem,
     path::{Path, PathBuf},
+    slice,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -20,11 +22,13 @@ use laurus_runtime::PrefabFiles;
 use laurus_scene::{Id, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
 
 pub use self::{
+    among::{Among, Toward},
     beside::{Beside, Hung},
     calling::{StillSaid, Unfit, called_anew},
     pictures::Drawn,
 };
 use self::{
+    among::{PUTS_IN_ORDER, sequences_in_order, stand_alone_in},
     calling::Calling,
     pictures::{Pictures, Sides},
 };
@@ -1010,16 +1014,7 @@ impl Document {
     }
 
     pub fn children(&self) -> BTreeMap<Option<&Id>, Vec<&Id>> {
-        let mut children: BTreeMap<Option<&Id>, Vec<&Id>> = BTreeMap::new();
-
-        for (id, written) in &self.scene.entities {
-            children
-                .entry(written.parent.as_ref())
-                .or_default()
-                .push(id);
-        }
-
-        children
+        self.scene.children()
     }
 
     pub fn with_all_below(&self, tops: impl IntoIterator<Item = Id>) -> BTreeSet<Id> {
@@ -1063,10 +1058,14 @@ impl Document {
         unused_in(&self.scene, &BTreeSet::new(), like)
     }
 
-    pub fn add(&mut self, like: &str, written: Written) -> Option<Id> {
+    pub fn add(&mut self, like: &str, written: Written, among: &Among) -> Option<Id> {
         let id = self.unused(like)?;
+        let under = written.parent.clone();
 
-        self.edit("add", None, |editing| editing.put(&id, written));
+        self.edit("add", None, |editing| {
+            editing.put(&id, written);
+            editing.stands_among(slice::from_ref(&id), under.as_ref(), among);
+        });
 
         Some(id)
     }
@@ -1076,17 +1075,25 @@ impl Document {
         file: &str,
         place: &Place,
         under: Option<&Id>,
+        among: &Among,
     ) -> Result<Option<Id>> {
         let Some(id) = self.unused(&called_after(file)) else {
             return Ok(None);
         };
 
-        self.places(&id, file, place, under)?;
+        self.places(&id, file, place, under, among)?;
 
         Ok(Some(id))
     }
 
-    pub fn places(&mut self, id: &Id, file: &str, place: &Place, under: Option<&Id>) -> Result<()> {
+    pub fn places(
+        &mut self,
+        id: &Id,
+        file: &str,
+        place: &Place,
+        under: Option<&Id>,
+        among: &Among,
+    ) -> Result<()> {
         let placed = self
             .prefabs
             .placing(id, file, place, &self.registry)
@@ -1103,6 +1110,8 @@ impl Document {
 
                 editing.put(&placed, written);
             }
+
+            editing.stands_among(slice::from_ref(id), under, among);
         });
 
         Ok(())
@@ -1137,7 +1146,7 @@ impl Document {
             .collect()
     }
 
-    fn parent(&self, id: &Id) -> Option<&Id> {
+    pub fn parent(&self, id: &Id) -> Option<&Id> {
         self.scene.entities.get(id)?.parent.as_ref()
     }
 
@@ -1157,8 +1166,9 @@ impl Document {
     }
 
     pub fn copied(&self, tops: &BTreeSet<Id>) -> Result<String> {
-        let tops = self.outermost(tops);
+        let tops = self.as_they_stand(self.outermost(tops));
         let mut scene = Scene::default();
+        let mut let_go = Vec::new();
 
         for id in self.with_all_below(tops.iter().cloned()) {
             if let Some(written) = self.scene.entities.get(&id) {
@@ -1175,8 +1185,11 @@ impl Document {
                 let before = written.part::<Place>().unwrap_or_default();
 
                 written.put(&tidied(&before, &stands));
+                let_go.push(id.clone());
             }
         }
+
+        stand_alone_in(&mut scene, &let_go);
 
         self.prefabs
             .copied(&scene, &self.registry)
@@ -1232,11 +1245,35 @@ impl Document {
             }
         }
 
+        let brought = Scene {
+            entities,
+            ..Scene::default()
+        };
+        let sequences = sequences_in_order(&brought, |_| true)
+            .into_iter()
+            .map(|sequence| {
+                sequence
+                    .iter()
+                    .filter_map(|id| called.get(id).cloned())
+                    .collect()
+            })
+            .collect();
+
         self.edit(named, None, |editing| {
-            for (id, mut written) in entities {
+            for (id, mut written) in brought.entities {
                 let Some(new) = called.get(&id) else {
                     continue;
                 };
+
+                let order_inside = written.order.as_ref().and_then(|order| {
+                    order
+                        .around()
+                        .find_map(|around| order.moved(&around, called.get(&around)?))
+                });
+
+                if order_inside.is_some() {
+                    written.order = order_inside;
+                }
 
                 if let Some(parent) = &mut written.parent
                     && let Some(new) = called.get(parent)
@@ -1246,6 +1283,8 @@ impl Document {
 
                 editing.put(new, written);
             }
+
+            editing.keeps_in_order(sequences, &taken);
         });
 
         tops.iter()
@@ -1254,7 +1293,7 @@ impl Document {
     }
 
     pub fn hang(&mut self, hung: &BTreeSet<Id>, from: Option<&Id>) {
-        self.hang_placed(hung, from, Placed::WhereItStands);
+        self.hang_placed(hung, from, &Among::ByItsId, Placed::WhereItStands);
     }
 
     pub fn would_hang_from_itself(&self, hung: &BTreeSet<Id>, from: Option<&Id>) -> Option<Id> {
@@ -1271,14 +1310,14 @@ impl Document {
         None
     }
 
-    pub fn hangs_already(&self, hung: &BTreeSet<Id>, from: Option<&Id>) -> bool {
-        self.outermost(hung)
-            .iter()
-            .all(|id| self.parent(id) == from)
-    }
-
-    pub fn hang_placed(&mut self, hung: &BTreeSet<Id>, from: Option<&Id>, placed: Placed) {
-        let tops = self.outermost(hung);
+    pub fn hang_placed(
+        &mut self,
+        hung: &BTreeSet<Id>,
+        from: Option<&Id>,
+        among: &Among,
+        placed: Placed,
+    ) {
+        let tops = self.as_they_stand(self.outermost(hung));
         let under = from.map(|from| self.standing(from)).unwrap_or_default();
 
         let would_hang_from_itself = |id: &Id| {
@@ -1294,17 +1333,23 @@ impl Document {
 
             false
         };
-        let moves: Vec<(Id, Place)> = tops
+        let tops: Vec<Id> = tops
             .into_iter()
-            .filter(|id| !would_hang_from_itself(id) && self.parent(id) != from)
-            .map(|id| {
-                let place = under.place_of(&self.standing(&id));
-
-                (id, place)
-            })
+            .filter(|id| !would_hang_from_itself(id))
+            .filter(|id| *among != Among::ByItsId || self.parent(id) != from)
             .collect();
+        let moves: Vec<(Id, Place)> = tops
+            .iter()
+            .filter(|id| self.parent(id) != from)
+            .map(|id| (id.clone(), under.place_of(&self.standing(id))))
+            .collect();
+        let named = if moves.is_empty() {
+            PUTS_IN_ORDER
+        } else {
+            "hang"
+        };
 
-        self.edit("hang", None, |editing| {
+        self.edit(named, None, |editing| {
             for (id, place) in &moves {
                 if let Some(written) = editing.entity(id) {
                     written.parent = from.cloned();
@@ -1317,6 +1362,8 @@ impl Document {
                     }
                 }
             }
+
+            editing.stands_among(&tops, from, among);
         });
     }
 
@@ -1361,7 +1408,23 @@ impl Document {
             .everywhere([id.clone(), anew.clone()]);
         let follow = renaming.others_that_follow();
 
-        self.edit("give another id", None, |editing| renaming.done(editing));
+        let called = |held: Id| called_anew(&held, [id, anew]).unwrap_or(held);
+        let sequences: Vec<Vec<Id>> =
+            sequences_in_order(&self.scene, |held| called_anew(held, [id, anew]).is_some())
+                .into_iter()
+                .map(|sequence| sequence.into_iter().map(called).collect())
+                .collect();
+        let moved = sequences
+            .iter()
+            .flatten()
+            .filter(|held| *held == anew || held.is_in(anew))
+            .cloned()
+            .collect();
+
+        self.edit("give another id", None, |editing| {
+            renaming.done(editing);
+            editing.keeps_in_order(sequences, &moved);
+        });
 
         follow
     }

@@ -15,7 +15,7 @@ use laurus_scene::{
 
 use crate::{
     bench::{Ask, Bench, FieldOfAFile},
-    document::{Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
+    document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
     glyph::Icon,
@@ -631,7 +631,11 @@ fn hung_from_what_is_dropped(
 
         Some(from) => match document.would_hang_from_itself(chosen, Some(from)) {
             Some(itself) => Would::Not(Refused::IntoItself(named_in(document, &itself))),
-            None if document.hangs_already(chosen, Some(from)) => Would::Not(Refused::AlreadyThere),
+
+            None if document.stand_already(chosen, Some(from), &Among::ByItsId) => {
+                Would::Not(Refused::AlreadyThere)
+            }
+
             None => Would::Do(Does::HangsFrom(named_in(document, from))),
         },
     };

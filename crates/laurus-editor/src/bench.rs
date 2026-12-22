@@ -19,7 +19,7 @@ use tracing::Level;
 
 use crate::{
     bringing::{Bringing, Brought, Goes, NotTaken, Roots, Ticket, refused},
-    document::{Document, Hand, StillSaid, called_after, called_anew},
+    document::{Among, Document, Hand, StillSaid, Toward, called_after, called_anew},
     dragging::{Dragging, Refused},
     error::{Error, Result},
     exporting::Exporting,
@@ -161,7 +161,7 @@ pub struct Bench {
 
 enum Lies {
     InTheWorld([f64; 3]),
-    InTheTree(Option<Id>),
+    InTheTree(Option<Id>, Among),
 }
 
 fn is_a_panel(written: &Written) -> bool {
@@ -827,6 +827,13 @@ impl Bench {
         }
     }
 
+    pub fn moves_the_chosen(&mut self, toward: Toward) {
+        if let Some(document) = &mut self.document {
+            document.moves_among_its_siblings(&self.chosen, toward);
+            self.scrolls_to_the_foremost = true;
+        }
+    }
+
     pub fn duplicate_the_chosen(&mut self) {
         if let Some(document) = &mut self.document {
             let copies = document.duplicate(&self.chosen);
@@ -837,8 +844,12 @@ impl Bench {
     }
 
     pub fn add(&mut self, like: &str, written: Written) {
+        self.add_among(like, written, &Among::ByItsId);
+    }
+
+    fn add_among(&mut self, like: &str, written: Written, among: &Among) {
         if let Some(document) = &mut self.document
-            && let Some(id) = document.add(like, written)
+            && let Some(id) = document.add(like, written, among)
         {
             self.choose(&id, false);
             self.scrolls_to_the_foremost = true;
@@ -856,21 +867,45 @@ impl Bench {
             .clone()
             .filter(|id| entities.get(id).is_some_and(is_a_panel));
 
-        self.add_to_the_interface_under(like, parts, parent);
+        self.add_to_the_interface_under(like, parts, parent, &Among::Last);
     }
 
-    fn add_to_the_interface_under(&mut self, like: &str, parts: &Parts, parent: Option<Id>) {
+    fn add_to_the_interface_under(
+        &mut self,
+        like: &str,
+        parts: &Parts,
+        parent: Option<Id>,
+        among: &Among,
+    ) {
         let Some(document) = &self.document else {
             return;
         };
         let entities = &document.scene().entities;
 
-        let rank = entities
-            .values()
-            .filter(|beside| beside.parent == parent)
-            .filter_map(|beside| beside.parts.get(PANEL)?.get(RANK)?.as_float())
-            .fold(0.0, f64::max)
-            + 1.0;
+        let rank_of = |beside: &Written| {
+            beside
+                .parts
+                .get(PANEL)?
+                .get(RANK)?
+                .as_float()
+                .filter(|rank| *rank != 0.0)
+        };
+        let rank_past_all = || {
+            entities
+                .values()
+                .filter(|beside| beside.parent == parent)
+                .filter_map(rank_of)
+                .reduce(f64::max)
+                .map(|highest| highest.max(0.0) + 1.0)
+        };
+
+        let (among, rank) = match among {
+            Among::Before(beside) | Among::After(beside) => {
+                (among, entities.get(beside).and_then(rank_of))
+            }
+
+            Among::ByItsId | Among::Last => (&Among::Last, rank_past_all()),
+        };
 
         let mut written = Written {
             parent,
@@ -878,12 +913,13 @@ impl Bench {
             ..Written::default()
         };
 
-        written
-            .parts
-            .entry(PANEL.to_owned())
-            .or_default()
-            .insert(RANK.to_owned(), rank.into());
-        self.add(like, written);
+        let panel = written.parts.entry(PANEL.to_owned()).or_default();
+
+        if let Some(rank) = rank {
+            panel.insert(RANK.to_owned(), rank.into());
+        }
+
+        self.add_among(like, written, among);
     }
 
     pub fn brings_into_the_view(
@@ -896,8 +932,10 @@ impl Bench {
         self.tried(begun)
     }
 
-    pub fn brings_into_the_tree(&mut self, files: Vec<PathBuf>, under: Option<Id>) {
-        let begun = self.bringing.begins(files, Goes::ToTheTree { under });
+    pub fn brings_into_the_tree(&mut self, files: Vec<PathBuf>, under: Option<Id>, among: Among) {
+        let begun = self
+            .bringing
+            .begins(files, Goes::ToTheTree { under, among });
 
         self.tried(begun);
     }
@@ -941,7 +979,7 @@ impl Bench {
             }
         }
 
-        for (goes, found) in self.bringing.take_what_is_ready(is_still_learned) {
+        for (ticket, goes, found) in self.bringing.take_what_is_ready(is_still_learned) {
             match goes {
                 Goes::IntoTheView { stands } => {
                     for found in &found {
@@ -957,9 +995,19 @@ impl Bench {
                     }
                 }
 
-                Goes::ToTheTree { under } => {
+                Goes::ToTheTree { under, mut among } => {
                     for found in &found {
-                        self.place_under(found, under.clone());
+                        let foremost_before = self.foremost.clone();
+
+                        self.place_under(found, under.clone(), among.clone());
+
+                        if self.foremost != foremost_before
+                            && let (Among::After(before), Some(placed)) =
+                                (&mut among, &self.foremost)
+                        {
+                            before.clone_from(placed);
+                            self.bringing.goes_on_after(ticket, placed);
+                        }
                     }
                 }
 
@@ -997,8 +1045,8 @@ impl Bench {
         self.puts(found, &Lies::InTheWorld(at));
     }
 
-    pub fn place_under(&mut self, found: &Found, under: Option<Id>) {
-        self.puts(found, &Lies::InTheTree(under));
+    pub fn place_under(&mut self, found: &Found, under: Option<Id>, among: Among) {
+        self.puts(found, &Lies::InTheTree(under, among));
     }
 
     fn puts(&mut self, found: &Found, lies: &Lies) {
@@ -1019,8 +1067,8 @@ impl Bench {
             match lies {
                 Lies::InTheWorld(_) => self.add_to_the_interface(&like, &parts),
 
-                Lies::InTheTree(under) => {
-                    self.add_to_the_interface_under(&like, &parts, under.clone())
+                Lies::InTheTree(under, among) => {
+                    self.add_to_the_interface_under(&like, &parts, under.clone(), among)
                 }
             }
 
@@ -1030,24 +1078,26 @@ impl Bench {
         let Some(document) = &mut self.document else {
             return;
         };
-        let (place, under) = match lies {
+        let (place, under, among) = match lies {
             Lies::InTheWorld(at) => (
                 Place {
                     at: *at,
                     ..Place::default()
                 },
                 None,
+                &Among::ByItsId,
             ),
 
-            Lies::InTheTree(None) => (
+            Lies::InTheTree(None, among) => (
                 Place {
                     at: self.ahead.to_array(),
                     ..Place::default()
                 },
                 None,
+                among,
             ),
 
-            Lies::InTheTree(Some(under)) => (Place::default(), Some(under.clone())),
+            Lies::InTheTree(Some(under), among) => (Place::default(), Some(under.clone()), among),
         };
         let hung = |written: Written| Written {
             parent: under.clone(),
@@ -1056,7 +1106,7 @@ impl Bench {
         let file = Value::Text(found.file.clone());
 
         let placed = match found.kind {
-            Kind::Scene => document.place_under(&found.file, &place, under.as_ref()),
+            Kind::Scene => document.place_under(&found.file, &place, under.as_ref(), among),
 
             Kind::Picture => {
                 let on_the_plane = Place {
@@ -1070,6 +1120,7 @@ impl Bench {
                         picture: found.file.clone(),
                         ..Sprite::default()
                     })),
+                    among,
                 ))
             }
 
@@ -1079,6 +1130,7 @@ impl Bench {
                     file: found.file.clone(),
                     ..Model::default()
                 })),
+                among,
             )),
 
             Kind::Sound => {
@@ -1093,7 +1145,7 @@ impl Bench {
                     written.parts.insert(SOUND.to_owned(), table);
                 }
 
-                Ok(document.add(&called_after(&found.file), written))
+                Ok(document.add(&called_after(&found.file), written, among))
             }
 
             Kind::Video => {
@@ -1108,7 +1160,7 @@ impl Bench {
                     written.parts.insert(VIDEO.to_owned(), table);
                 }
 
-                Ok(document.add(&called_after(&found.file), written))
+                Ok(document.add(&called_after(&found.file), written, among))
             }
 
             Kind::Font => return,
@@ -1126,7 +1178,7 @@ impl Bench {
 
                 written.parts.extend(script);
 
-                Ok(document.add(&called_after(&found.file), written))
+                Ok(document.add(&called_after(&found.file), written, among))
             }
         };
 

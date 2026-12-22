@@ -399,6 +399,74 @@ fn a_change_of_three_entities_is_undone_by_one_undo_and_one_that_is_refused_chan
 }
 
 #[test]
+fn an_entity_is_hung_right_before_or_after_another_and_what_cannot_be_is_refused() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let hang = |given: Value| {
+        let mut change = json!({ "do": "hang" });
+
+        change
+            .as_object_mut()
+            .expect("a change")
+            .extend(given.as_object().expect("arguments").clone());
+
+        json!({ "scene": STREET, "changes": [change] })
+    };
+
+    client.does(
+        "change_scene",
+        hang(json!({ "entities": ["post"], "before": "ball" })),
+    );
+    client.does(
+        "change_scene",
+        hang(json!({ "entities": ["eyes"], "after": "lamp", "under": "post" })),
+    );
+
+    for (given, why) in [
+        (
+            json!({ "entities": ["eyes"], "before": "lamp", "after": "ball" }),
+            "not both taken",
+        ),
+        (
+            json!({ "entities": ["ball"], "before": "ball" }),
+            "beside itself",
+        ),
+        (
+            json!({ "entities": ["ball"], "before": "lamp", "under": "eyes" }),
+            "does not hang from",
+        ),
+        (
+            json!({ "entities": ["post"], "after": "lamp" }),
+            "hang from itself",
+        ),
+        (
+            json!({ "entities": ["post"], "after": "bal" }),
+            "near it: ball",
+        ),
+    ] {
+        let refused = client.is_refused("change_scene", hang(given));
+
+        assert!(refused.contains(why), "{refused}");
+    }
+
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    let scene = scratch.scene();
+    let hung = |under: Option<&Id>| {
+        scene
+            .siblings(under)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(hung(None), ["post", "ball"]);
+    assert_eq!(hung(Some(&id("post"))), ["lamp", "eyes"]);
+
+    client.ends_well();
+}
+
+#[test]
 fn what_is_saved_is_read_by_others_and_what_others_wrote_is_kept() {
     let scratch = Scratch::made();
     let mut client = scratch.client();
