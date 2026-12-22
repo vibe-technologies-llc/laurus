@@ -122,10 +122,9 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [L] **Streaming acceleration structures.** Builds and compactions on a second queue under a
   per-frame budget, a top-level structure over what is near enough to matter, coarse stand-ins
   beyond it.
-- [L] **Texture streaming.** What does not fit sheds its finest levels, every texture alike
-  (`render.md`). Left: mip tails first and the rest as it is wanted, by feedback from what rays and
-  pixels actually sampled; levels brought back when there is room again; and a cooked texture read
-  a level at a time.
+- [M] **Textures as they are wanted, further** (`streaming.md`). Left: the pictures of sprites, particles and portraits, which are
+  whole; large textures packed closer in memory, where two of 4096 texels a side leave a third of a block of 64 MB over; and a
+  ray that asks by the coordinates each texture is laid by, where it asks by the first set.
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
   budget of memory that goes before a reach does; and regions that come sooner the way one is going.
@@ -175,7 +174,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the player can observe changes its outcome because of it.
 - [S] **Seeing the detail.** `--shows levels` colours clusters by level. Left: views that colour them by projected error,
   show where the traced cut and the rasterized one differ, and what is resident against what
-  was wanted.
+  was wanted, of clusters and of the levels of textures alike (`streaming.md`).
 
 ## Assets
 
@@ -186,7 +185,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   skies from both, ambientCG's models, which come as OBJ and USD alone, and what one project fetched being taken from
   there by another.
 - [L] **Stored formats, further.** Cooked files have one header and a chain of steps
-  (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
+  (`asset.md`). Left: models and their geometry in chunks so they stream, as textures do, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
   from every scene.
 - [M] **Import, further.** glTF is read, with textures in KTX2 and WebP, each going on past its edges and filtered as asked, and instances of a
