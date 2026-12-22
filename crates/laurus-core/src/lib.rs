@@ -5,6 +5,7 @@ mod coding;
 mod corner;
 mod edges;
 mod hold;
+mod morph;
 mod reading;
 mod spans;
 
@@ -21,6 +22,7 @@ pub use crate::{
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},
     edges::{Edge, Edges, Filter, Sampling},
     hold::{BYTES_OF_A_HOLD, Hold},
+    morph::{Morph, PackedShift, Shift, WORDS_OF_A_SHIFT},
     reading::{Asking, Asks, Is, Read, ReadId, Reading, Slid, Typed},
     spans::{
         Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Span, Spanning, are_spans_recorded,

@@ -18,6 +18,11 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   (`a_corner_comes_back_within_a_step_of_where_it_was`).
 - **A `Hold` is sixteen bytes a corner** (`BYTES_OF_A_HOLD`): four joints of the mesh's skin and
   the share each has in it, which add up to one. glTF may name more; the strongest four are kept.
+- **What a morph does to a corner is a `Shift` of twelve bytes** (`morph.rs`): how far it goes in three steps of sixteen
+  bits, and in twelve bits each how its normal leans on three axes and how its tangent turns about the leaning normal
+  from where the resting one falls in its plane. A `Morph` keeps the shifts of the corners it does move and their
+  numbers, in order, with the farthest and the most it leans as the scale of its steps. `Shift::moves` is what the
+  shader does, on the processor.
 - **What few corners have stands beside them** (`Besides`, `beside.rs`), in a stream of its own that a mesh without it
   does not carry: a colour of four channels of sixteen bits, then up to `MOST_SETS_BESIDE` further pairs of coordinates,
   corner by corner. `Beside` says in one word which of these there are. `Sets` is a material's, and says which pair each
@@ -92,7 +97,7 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 
 - **What moves in a model is its `Rig`**: joints, each under one that comes before it; skins, which
   name joints and what brings a corner into each; and clips of tracks. Every node of a document with
-  a skin or a clip is a joint, so anything in it can be gripped by name; a model with neither has an
+  a skin, a clip or a morph is a joint, so anything in it can be gripped by name; a model with none has an
   empty rig. A
   placing `Follows` nothing, a joint or a skin, and a lamp may have a joint of its own.
 - **`Rig::stands` blends by share**: what several clips give a joint is weighed against each other
@@ -103,17 +108,33 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **A skinned placing's own `rows` are its first joint's at rest**, which is what a solid model is
   made from; what is drawn is placed by the pose alone, as glTF asks.
 
+- **A mesh's morphs are glTF's targets** (`Mesh::morphs`), the same number of them on every primitive (`UnevenMesh`
+  else) with those that move nothing left empty, and none at all on a primitive none of them moves, which stays a still
+  mesh with a hierarchy. Their deltas may be sparse, normalized or both, as any accessor's. A primitive without normals
+  or without tangents it needs is given each shape's own (`Moves::with_flat_normals`, `Moves::with_tangents`), as it is
+  given those at rest; one whose target says nothing of normals keeps those it has. Corners are one only where every morph
+  moves both alike, and a triangle flat at rest is kept if a morph opens it.
+- **A morph's name and weight are the rig's** (`Rig::morphs`, a `Morphing` each), a run of them for every node that has
+  the mesh, which its `Placing::morphs` names the first of: names from the mesh's `targetNames`, else `morph 1`,
+  `morph 2`; resting weights from the node, else the mesh. Every node of a document with morphs is a joint, as
+  with clips. `Morphing::joint` is the joint that goes with it, for a layer that moves only a branch: its node's, or the one
+  that pulls most of what it moves if a skin holds the mesh.
+- **A clip's weights are its `weighings`**, one a morph, split from glTF's keys of all of them at once, with keys that say
+  nothing new dropped, so a face of a hundred shapes keeps the few its clip moves. `Rig::weights_under` blends them as
+  joints are, by share, layer and branch, and what a clip borrowed from another model weighs goes by the morphs' names.
 - **Plain shapes are made as glTF** (`Plain::as_glb`), a metre apart in their grid, and written into a
   new project as files like any other, so there is one way a model comes in and a person can replace
-  them. Two of them move: `Plain::Reed`, four joints and the clips `sway` and `bow`, and `Plain::Figure`, a person of
-  1.8 metres who faces +Z and rests with arms held out, with `stand`, `walk` and `turn`. The last two carry `hips`: 0.9
+  them. Some of them move: `Plain::Reed`, four joints and the clips `sway` and `bow`, and `Plain::Figure`, a person of
+  1.8 metres who faces +Z and rests with arms held out, with `stand`, `walk` and `turn`. The last two of these carry `hips`: 0.9
   metres a round and a quarter to the left, without a foot sliding. The rest (`figure/nimble.rs`) stay in place, as who is
   moved by a `walker` wants them: `jog`, `run`, `sprint` and `creep` at 2.5, 6.5, 9.6 and 1.9 metres a second, `leap`,
   `fall`, `slide`, `vault`, `hang`, `pull up`, `wall at the left`, `wall at the right` and `cheer`. `Plain::Runner` is the same
   figure dressed, by a picture of its cloths, and `Plain::Rover` the figure with a minute and a half of clips that go over
   the ground, for a repertoire (`motion.md`): walks and jogs straight and round, and from each to another, to a halt, to the
   sides and about. Its feet are planned as steps on the ground, so none slides
-  (`a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_joint_jumping`). `laurus plain <what> <file.glb>` writes any of them.
+  (`a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_joint_jumping`).
+  `Plain::Face` is a head on a neck with five morphs, `smile`, `frown`, `gape`,
+  `blink` and `puff`, the clip `moods` that weighs them and `nod` that does not. `laurus plain <what> <file.glb>` writes any of them.
 - **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge
   catches the light. A place's scale is one number, so every size is a file of its own, of a few kilobytes.
 
@@ -150,8 +171,8 @@ nothing to turn off. In order:
    coordinates are the same too; where light goes through or a layer is drawn by chance, each counts and all stay.
 5. **The mesh is cut into `Clump`s** (`clumped.rs`), as a bounding hierarchy is cut, by the area a ray may hit. Each is
    a mesh of its own once loaded, with its own bottom structure and a placing a clump, so the top structure tells parts
-   that lie apart from each other; the raster draws them as one, by the hierarchy of the whole (`render.md`). All are on the mesh's one `Grid`, so no seam opens between them. A held mesh is one
-   clump, since it is bent whole.
+   that lie apart from each other; the raster draws them as one, by the hierarchy of the whole (`render.md`). All are on the mesh's one `Grid`, so no seam opens between them. A mesh that deforms
+   (`Mesh::deforms`), held or morphed, is one clump, since it is bent whole.
 6. **Triangles are put in the order the vertex cache is kind to** (`ordered.rs`, tipsify) and corners in the order
    they are first named.
 
@@ -245,8 +266,8 @@ It is measured on what was made, not taken from the simplifier, whose quadrics a
 - **Leaves, blades and twigs stop early.** No piece is dropped, since a crown would thin: `lighter` drops them and
   widens the rest, which takes corners of their own that no level here has. So a mesh of a thousand pieces hardly goes below
   a few triangles a piece, whether its material is cut or not.
-- **What a joint holds has none**, for its spheres and errors would be those of a body at rest.
-- A model stored before this, in a pack for one, has empty hierarchies (`with_no_hierarchy`); one in the library is cooked again.
+- **What a joint holds or a morph moves has none**, for its spheres and errors would be those of a body at rest.
+- A model stored before this, in a pack for one, has empty hierarchies (`with_no_hierarchy`); one in the library is cooked again, as one from before morphs is (`with_no_morphs`).
 - **What is read is checked** (`Hierarchy::is_of`): counts that add up, indices the mesh has, as many finest triangles as the mesh, and each group
   above what made its clusters, all of it finite. So what was read is cut without a look outside the mesh, and no
   cluster is drawn together with one above it.
@@ -275,7 +296,7 @@ of a processor's time on Intel's curtains alone.
   a single piece, or with pieces too large to lose, is gathered into cells (`coarser`), its sheets of texture kept
   apart. What stands beside the corners comes along (`loose.rs`), as it is or as a mean.
 - **`Model::as_one_thing` is a model as a mesh a material**, every placing folded in: what is strewn is an instance a
-  material, however many nodes its file has.
+  material, however many nodes its file has, in the shape its resting weights give it. No sparser mesh has morphs.
 
 ## Textures
 

@@ -120,7 +120,7 @@ fn every_cluster_is_of(hierarchy: &Hierarchy, mesh: &Mesh) -> bool {
 impl Kept for Hierarchy {
     fn is_of(&self, mesh: &Mesh) -> bool {
         *self == Self::default()
-            || (mesh.holds.is_empty()
+            || (!mesh.deforms()
                 && self.groups.iter().all(is_sound)
                 && adds_up(self)
                 && every_group_stands_above_what_made_its_clusters(self)
@@ -182,7 +182,7 @@ impl Model {
         let surfaces: Vec<Option<Surface>> = self
             .meshes
             .par_iter()
-            .map(|mesh| mesh.holds.is_empty().then(|| Surface::of(mesh)))
+            .map(|mesh| (!mesh.deforms()).then(|| Surface::of(mesh)))
             .collect();
         let grids: Vec<Grid> = self.meshes.iter().map(|mesh| mesh.grid).collect();
 

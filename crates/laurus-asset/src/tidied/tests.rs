@@ -92,6 +92,7 @@ fn rough(places: Vec<[f32; 3]>, indices: Vec<u32>) -> Rough {
         besides: Besides::default(),
         places,
         indices,
+        morphs: Vec::new(),
     }
 }
 
@@ -226,6 +227,7 @@ fn copied(rough: &Rough) -> Rough {
         holds: rough.holds.clone(),
         besides: rough.besides.clone(),
         indices: rough.indices.clone(),
+        morphs: Vec::new(),
     }
 }
 
@@ -509,6 +511,7 @@ fn tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored() {
         besides: Besides::default(),
         places,
         indices: vec![0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4],
+        morphs: Vec::new(),
     };
 
     let (mesh, report) = made(source, &in_relief());
@@ -817,6 +820,7 @@ fn no_number_a_file_can_hold_stops_a_mesh_from_being_tidied() {
             holds: Vec::new(),
             besides: Besides::default(),
             indices,
+            morphs: Vec::new(),
         };
 
         let (mesh, report) = source.tidied(&in_relief(), 0);

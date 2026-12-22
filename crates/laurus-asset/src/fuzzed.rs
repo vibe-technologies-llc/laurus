@@ -33,9 +33,10 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS,
-            BYTES_SINCE_HIERARCHIES, before_anything_stood_beside, before_edges_were_told_apart,
-            one_of_everything, with_a_hierarchy,
+            BYTES_OF_NO_MORPHS, BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT,
+            BYTES_OF_THE_CLUMPS, BYTES_SINCE_HIERARCHIES, before_anything_stood_beside,
+            before_edges_were_told_apart, before_meshes_had_morphs, one_of_everything,
+            with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -52,6 +53,7 @@ use crate::{
 
 const SQUARE: &str = include_str!("../tests/square.gltf");
 const HELD: &str = include_str!("../tests/held.gltf");
+const MORPHED: &str = include_str!("../tests/morphed.gltf");
 const JPEGS: [&[u8]; 3] = [
     include_bytes!("../tests/coloured.jpg"),
     include_bytes!("../tests/progressive.jpg"),
@@ -175,11 +177,15 @@ fn sealed(bytes: &[u8], kind: Kind, steps: &[Step]) -> Vec<u8> {
 fn poses(model: &Model) {
     for clip in 0..=model.rig.clips.len() {
         for seconds in [0.0, 0.7, -1.0, f32::MAX] {
-            let stands = model.rig.stands(&[Playing {
+            let playing = [Playing {
                 clip,
                 seconds,
                 share: 1.0,
-            }]);
+            }];
+            let stands = model.rig.stands(&playing);
+            let weights = model.rig.weights_under(&playing, &[]);
+
+            assert_eq!(weights.len(), model.rig.morphs.len());
 
             for skin in 0..=model.rig.skins.len() {
                 model.rig.bends(skin, &stands);
@@ -297,6 +303,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &before_hierarchies[..before_hierarchies.len() - BYTES_SINCE_HIERARCHIES];
     let before_edges = before_edges_were_told_apart(with_a_hierarchy()).packed();
     let before_edges = &before_edges[..before_edges.len() - BYTES_OF_TEXTURES_THAT_REPEAT];
+    let before_morphs = before_meshes_had_morphs(with_a_hierarchy()).packed();
+    let before_morphs = &before_morphs[..before_morphs.len() - BYTES_OF_NO_MORPHS];
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -305,7 +313,14 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_besides,
         saying_before_hierarchies,
         saying_before_edges,
-    ] = [before_besides, before_hierarchies, before_edges].map(saying_how);
+        saying_before_morphs,
+    ] = [
+        before_besides,
+        before_hierarchies,
+        before_edges,
+        before_morphs,
+    ]
+    .map(saying_how);
 
     let mut seeds = Vec::new();
 
@@ -327,6 +342,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_besides,
         &saying_before_hierarchies,
         &saying_before_edges,
+        &saying_before_morphs,
     ]
     .into_iter()
     .enumerate()
@@ -722,6 +738,7 @@ fn a_gltf_document_of_any_words_is_a_model_or_refused() {
         "\"sparse\"",
         "\"byteStride\"",
         "\"sampler\": 0",
+        "\"targets\": [{ \"POSITION\": 0 }]",
         "\"samplers\": [{ \"wrapS\": 33648 }]",
         "\"EXT_mesh_gpu_instancing\": { \"attributes\": { \"TRANSLATION\": 0 } }",
         "5120",
@@ -731,7 +748,7 @@ fn a_gltf_document_of_any_words_is_a_model_or_refused() {
         "[]",
     ];
 
-    Fuzzer::of_text([SQUARE, HELD], words).texts(|text| {
+    Fuzzer::of_text([SQUARE, HELD, MORPHED], words).texts(|text| {
         fs::write(&path, text).expect("a scratch file");
 
         imports(&path, &shelved)

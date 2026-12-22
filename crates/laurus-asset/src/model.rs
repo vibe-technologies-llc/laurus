@@ -1,15 +1,18 @@
 use std::sync::Arc;
 
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hierarchy, Hold, MOST_SETS_BESIDE,
-    Sampling, Sets, spot_of_a_corner,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Grid, Hierarchy, Hold,
+    MOST_SETS_BESIDE, Morph, PackedShift, Sampling, Sets, Shift, WORDS_OF_A_SHIFT,
+    spot_of_a_corner,
 };
 
 use crate::{
     clusters::Kept,
     error::Result,
     packed::{Reader, Writer},
-    rig::{Rig, read_name, read_rows},
+    rig::{
+        Rig, read_morphing, read_name, read_rows, read_weighing, write_morphing, write_weighing,
+    },
     stored::Kind,
 };
 
@@ -85,6 +88,7 @@ pub struct Mesh {
     pub besides: Besides<Vec<u8>>,
     pub clumps: Vec<Clump>,
     pub hierarchy: Hierarchy,
+    pub morphs: Vec<Morph>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +117,7 @@ pub struct Placing {
     pub mesh: u32,
     pub rows: [[f32; 4]; 3],
     pub follows: Follows,
+    pub morphs: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -476,6 +481,61 @@ pub fn with_nothing_beside_its_corners(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub fn with_no_morphs(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_MESH_HAS_MORPHS: u32 = 0;
+    const NO_MORPH_IS_NAMED: u32 = 0;
+    const NO_PLACING_IS_MORPHED: u32 = 0;
+    const NO_CLIP_WEIGHS_A_MORPH: u32 = 0;
+
+    for nothing in [
+        NO_MESH_HAS_MORPHS,
+        NO_MORPH_IS_NAMED,
+        NO_PLACING_IS_MORPHED,
+        NO_CLIP_WEIGHS_A_MORPH,
+    ] {
+        bytes.extend_from_slice(&nothing.to_le_bytes());
+    }
+
+    Ok(bytes)
+}
+
+fn write_each_or_none<T>(
+    writer: &mut Writer,
+    of: &[T],
+    says_anything: impl Fn(&T) -> bool,
+    write: impl FnMut(&mut Writer, &T),
+) {
+    if of.iter().any(says_anything) {
+        writer.each(of, write);
+    } else {
+        writer.number(0);
+    }
+}
+
+fn write_morph(writer: &mut Writer, morph: &Morph) {
+    writer.floats(&[morph.farthest, morph.tilts_at_most]);
+    writer.numbers(&morph.corners);
+    writer.numbers(morph.shifts.as_flattened());
+}
+
+fn read_morph(reader: &mut Reader<'_>) -> Result<Morph> {
+    Ok(Morph {
+        farthest: reader.float()?,
+        tilts_at_most: reader.float()?,
+        corners: reader.numbers()?,
+        shifts: {
+            let words = reader.numbers()?;
+            let (shifts, rest): (&[PackedShift], _) = words.as_chunks::<WORDS_OF_A_SHIFT>();
+
+            if !rest.is_empty() {
+                return Err(reader.unreadable());
+            }
+
+            shifts.to_vec()
+        },
+    })
+}
+
 fn read_each_or_none<T, R>(
     reader: &mut Reader<'_>,
     of: &mut [T],
@@ -590,6 +650,37 @@ impl Mesh {
         })
     }
 
+    pub fn weighed(&self, weights: &[f32]) -> Vec<Corner> {
+        let corners = self.corners.as_chunks::<BYTES_OF_A_CORNER>().0;
+        let mut shifts = vec![Shift::default(); corners.len()];
+
+        for (morph, weight) in self.morphs.iter().zip(weights) {
+            for (corner, shift) in morph.each() {
+                let shifts = &mut shifts[corner as usize];
+
+                *shifts = shifts.and(&shift, *weight);
+            }
+        }
+
+        corners
+            .iter()
+            .zip(shifts)
+            .map(|(corner, shift)| {
+                let corner = self.grid.unpacked(corner);
+
+                if shift == Shift::default() {
+                    corner
+                } else {
+                    shift.moves(&corner)
+                }
+            })
+            .collect()
+    }
+
+    pub const fn deforms(&self) -> bool {
+        !self.holds.is_empty() || !self.morphs.is_empty()
+    }
+
     fn is_whole(&self) -> bool {
         let (corners, rest) = self.corners.as_chunks::<BYTES_OF_A_CORNER>();
         let (holds, rest_of_the_holds) = self.holds.as_chunks::<BYTES_OF_A_HOLD>();
@@ -607,6 +698,7 @@ impl Mesh {
             && !self.clumps.is_empty()
             && self.clumps_are_sound()
             && self.hierarchy.is_of(self)
+            && self.morphs.iter().all(|morph| morph.is_for(corners.len()))
     }
 
     pub fn joints(&self) -> usize {
@@ -701,6 +793,29 @@ impl Model {
             writer.number(edged.texture);
             writer.byte(edged.sampling.number());
         });
+        write_each_or_none(
+            &mut writer,
+            &self.meshes,
+            |mesh| !mesh.morphs.is_empty(),
+            |writer, mesh| writer.each(&mesh.morphs, write_morph),
+        );
+        writer.each(&self.rig.morphs, write_morphing);
+        write_each_or_none(
+            &mut writer,
+            &self.placings,
+            |placing| placing.morphs.is_some(),
+            |writer, placing| {
+                writer.maybe(placing.morphs.as_ref(), |writer, first| {
+                    writer.number(*first);
+                });
+            },
+        );
+        write_each_or_none(
+            &mut writer,
+            &self.rig.clips,
+            |clip| !clip.weighings.is_empty(),
+            |writer, clip| writer.each(&clip.weighings, write_weighing),
+        );
 
         writer.done()
     }
@@ -721,6 +836,14 @@ impl Model {
         }
     }
 
+    fn is_morphed(&self, placing: &Placing) -> bool {
+        let morphs = self.meshes[placing.mesh as usize].morphs.len();
+
+        placing
+            .morphs
+            .is_none_or(|first| first as usize + morphs <= self.rig.morphs.len())
+    }
+
     pub(crate) fn is_whole(&self) -> bool {
         let joints: Vec<usize> = self.meshes.iter().map(Mesh::joints).collect();
         let textures = self.textures.len() + self.edged.len();
@@ -739,7 +862,9 @@ impl Model {
                 .iter()
                 .all(|mesh| (mesh.material as usize) < self.materials.len() && mesh.is_whole())
             && self.placings.iter().all(|placing| {
-                (placing.mesh as usize) < self.meshes.len() && self.is_followed(placing, &joints)
+                (placing.mesh as usize) < self.meshes.len()
+                    && self.is_followed(placing, &joints)
+                    && self.is_morphed(placing)
             })
             && self.lamps.iter().all(|lamp| {
                 lamp.joint
@@ -772,6 +897,7 @@ impl Model {
                     besides: Besides::default(),
                     clumps: Vec::new(),
                     hierarchy: Hierarchy::default(),
+                    morphs: Vec::new(),
                 }
                 .in_one_clump())
             })?,
@@ -785,6 +911,7 @@ impl Model {
                         2 => Follows::Skin(reader.number()?),
                         _ => return Err(reader.unreadable()),
                     },
+                    morphs: None,
                 })
             })?,
             lamps: reader.each(read_lamp)?,
@@ -797,8 +924,9 @@ impl Model {
                     vertical_field: reader.float()?,
                 })
             })?,
-            rig: Arc::new(Rig::read(&mut reader)?),
+            rig: Arc::default(),
         };
+        let mut rig = Rig::read(&mut reader)?;
 
         read_clumps(&mut reader, &mut model.meshes)?;
         read_each_or_none(
@@ -823,6 +951,26 @@ impl Model {
             |mesh, hierarchy| mesh.hierarchy = hierarchy,
         )?;
         model.edged = reader.each(read_edged)?;
+        read_each_or_none(
+            &mut reader,
+            &mut model.meshes,
+            |reader| reader.each(read_morph),
+            |mesh, morphs| mesh.morphs = morphs,
+        )?;
+        rig.morphs = reader.each(read_morphing)?;
+        read_each_or_none(
+            &mut reader,
+            &mut model.placings,
+            |reader| reader.maybe(Reader::number),
+            |placing, morphs| placing.morphs = morphs,
+        )?;
+        read_each_or_none(
+            &mut reader,
+            &mut rig.clips,
+            |reader| reader.each(read_weighing),
+            |clip, weighings| clip.weighings = weighings,
+        )?;
+        model.rig = Arc::new(rig);
         reader.end()?;
 
         if model.is_whole() {
@@ -839,15 +987,16 @@ pub mod tests {
 
     use laurus_core::{
         BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Edge, Edges, Filter, Grid,
-        Hierarchy, Hold, MOST_SETS_BESIDE, Sampling, Sets, packed_spot, packed_tint,
+        Hierarchy, Hold, MOST_SETS_BESIDE, Morph, Sampling, Sets, Shift, packed_spot, packed_tint,
     };
 
     use super::{
         Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
         Reflects, RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
-        with_no_hierarchy, with_nothing_beside_its_corners, with_textures_that_repeat,
+        with_no_hierarchy, with_no_morphs, with_nothing_beside_its_corners,
+        with_textures_that_repeat,
     };
-    use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
+    use crate::rig::{Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing};
 
     const STRAIGHT: [[f32; 4]; 3] = [
         [1.0, 0.0, 0.0, 9.0],
@@ -863,7 +1012,8 @@ pub mod tests {
     pub const BYTES_OF_THE_CLUMPS: usize = 4 + 4 + CLUMPS.len() * 8;
     pub const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
     pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_OF_TEXTURES_THAT_REPEAT;
-    pub const BYTES_OF_TEXTURES_THAT_REPEAT: usize = 4;
+    pub const BYTES_OF_TEXTURES_THAT_REPEAT: usize = 4 + BYTES_OF_NO_MORPHS;
+    pub const BYTES_OF_NO_MORPHS: usize = 4 * 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -909,8 +1059,34 @@ pub mod tests {
                     track(Keys::Turns(vec![[0.0, 0.0, 0.0, 1.0]])),
                     track(Keys::Sizes(vec![[2.0; 3]])),
                 ],
+                weighings: vec![Weighing {
+                    morph: 1,
+                    between: Between::Curved,
+                    seconds: vec![0.5],
+                    keys: vec![0.0, 0.75, 0.0],
+                }],
             }],
+            morphs: ["frown", "smile", "wink"]
+                .map(|name| Morphing {
+                    name: name.to_owned(),
+                    at_rest: 0.25,
+                    joint: 1,
+                })
+                .to_vec(),
         }
+    }
+
+    fn morphs() -> Vec<Morph> {
+        let shift = |by: f32| Shift {
+            place: [by, 0.5, 0.0],
+            normal: [0.0, by, 0.0],
+            turn: 0.5,
+        };
+
+        vec![
+            Morph::of(&[(1, shift(1.0)), (6, shift(-1.0))]),
+            Morph::default(),
+        ]
     }
 
     fn besides() -> Besides<Vec<u8>> {
@@ -1018,12 +1194,14 @@ pub mod tests {
                 clumps: CLUMPS.to_vec(),
                 besides: besides(),
                 hierarchy: Hierarchy::default(),
+                morphs: morphs(),
             }],
             placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
                 .map(|follows| Placing {
                     mesh: 0,
                     rows: STRAIGHT,
                     follows,
+                    morphs: (follows != Follows::Nothing).then_some(1),
                 })
                 .to_vec(),
             lamps: vec![
@@ -1101,6 +1279,7 @@ pub mod tests {
                 besides: Besides::default(),
                 clumps: Vec::new(),
                 hierarchy: Hierarchy::default(),
+                morphs: Vec::new(),
             }
             .in_one_clump(),
         );
@@ -1108,7 +1287,29 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_edges_were_told_apart(mut model: Model) -> Model {
+    pub fn before_meshes_had_morphs(mut model: Model) -> Model {
+        let rig = Arc::make_mut(&mut model.rig);
+
+        rig.morphs.clear();
+
+        for clip in &mut rig.clips {
+            clip.weighings.clear();
+        }
+
+        for mesh in &mut model.meshes {
+            mesh.morphs.clear();
+        }
+
+        for placing in &mut model.placings {
+            placing.morphs = None;
+        }
+
+        model
+    }
+
+    pub fn before_edges_were_told_apart(model: Model) -> Model {
+        let mut model = before_meshes_had_morphs(model);
+
         model.edged.clear();
 
         for material in &mut model.materials {
@@ -1171,6 +1372,7 @@ pub mod tests {
 
         let stepped = with_no_hierarchy(older)
             .and_then(with_textures_that_repeat)
+            .and_then(with_no_morphs)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1185,7 +1387,23 @@ pub mod tests {
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_textures_that_repeat(older).expect("a newer shape");
+        let stepped = with_textures_that_repeat(older)
+            .and_then(with_no_morphs)
+            .expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_stored_before_meshes_had_morphs_comes_back_with_none() {
+        let model = before_meshes_had_morphs(with_a_hierarchy());
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_NO_MORPHS);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_no_morphs(older).expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
     }
@@ -1231,6 +1449,7 @@ pub mod tests {
         let stepped = with_nothing_beside_its_corners(older)
             .and_then(with_no_hierarchy)
             .and_then(with_textures_that_repeat)
+            .and_then(with_no_morphs)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1251,6 +1470,7 @@ pub mod tests {
             .and_then(with_nothing_beside_its_corners)
             .and_then(with_no_hierarchy)
             .and_then(with_textures_that_repeat)
+            .and_then(with_no_morphs)
             .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
@@ -1317,7 +1537,7 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 24] = [
+        let naming_wrongly: [fn(&mut Model); 32] = [
             |model| model.meshes[0].hierarchy.topmost = 1,
             |model| model.meshes[0].indices[2] = 3,
             |model| model.meshes[0].indices[8] = 7,
@@ -1347,6 +1567,14 @@ pub mod tests {
             |model| model.materials[0].sets.glow = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].besides.bytes.truncate(24),
             |model| model.meshes[0].besides.what.sets = MOST_SETS_BESIDE + 1,
+            |model| model.meshes[0].morphs[0].corners[1] = 7,
+            |model| model.meshes[0].morphs[0].corners[1] = 1,
+            |model| model.meshes[0].morphs[0].shifts.truncate(1),
+            |model| model.meshes[0].morphs[0].farthest = -1.0,
+            |model| model.placings[1].morphs = Some(2),
+            |model| Arc::make_mut(&mut model.rig).morphs.truncate(2),
+            |model| Arc::make_mut(&mut model.rig).morphs[2].joint = 2,
+            |model| Arc::make_mut(&mut model.rig).clips[0].weighings[0].morph = 3,
         ];
 
         for name_wrongly in naming_wrongly {

@@ -1,5 +1,6 @@
 mod clumped;
 mod leaning;
+pub mod moves;
 pub mod ordered;
 
 use std::{
@@ -10,11 +11,15 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid, Hierarchy};
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid, Hierarchy, Morph};
+use rayon::prelude::*;
 
 use crate::{
     model::{Clump, Cut, Material, Mesh},
-    tidied::ordered::{Renumbered, misses},
+    tidied::{
+        moves::{Moves, OfAMorph, Shifted, Spread},
+        ordered::{Renumbered, misses},
+    },
 };
 
 const ANY_WAY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
@@ -31,6 +36,7 @@ pub struct Rough {
     pub at: Vec<[f32; 2]>,
     pub holds: Vec<PackedHold>,
     pub besides: Besides<Vec<u8>>,
+    pub morphs: Vec<Moves>,
     pub indices: Vec<u32>,
 }
 
@@ -70,6 +76,7 @@ struct Stood<'a> {
     at: [u32; 2],
     hold: Option<PackedHold>,
     beside: &'a [u8],
+    shifts: &'a [OfAMorph],
 }
 
 struct Welded {
@@ -77,6 +84,8 @@ struct Welded {
     corners: Vec<PackedCorner>,
     holds: Vec<PackedHold>,
     besides: Besides<Vec<u8>>,
+    morphs: Vec<Morph>,
+    shifts: Shifted,
     triangles: Vec<[u32; 3]>,
 }
 
@@ -188,6 +197,11 @@ impl Rough {
                     .copied()
                     .collect(),
             },
+            morphs: self
+                .morphs
+                .par_iter()
+                .map(|moves| moves.unshared(self.places.len(), of))
+                .collect(),
             indices: (0..of.len() as u32).collect(),
         }
     }
@@ -200,7 +214,14 @@ impl Rough {
         let apart = self.with_every_triangle_on_its_own();
         let normals = leaning::flat_normals(&apart.places);
 
+        let morphs = apart
+            .morphs
+            .par_iter()
+            .map(|moves| moves.with_flat_normals(&apart.places, &normals))
+            .collect();
+
         Self {
+            morphs,
             normals: Some(normals),
             tangents: None,
             ..apart
@@ -228,13 +249,21 @@ impl Rough {
         }
 
         let apart = self.with_every_triangle_on_its_own();
-        let tangents = leaning::tangents(
-            &apart.places,
-            apart.normals.as_deref().unwrap_or_default(),
-            &apart.spots_of(set),
-        );
+        let spread = Spread {
+            places: &apart.places,
+            normals: apart.normals.as_deref().unwrap_or_default(),
+            at: &apart.spots_of(set),
+        };
+
+        let tangents = leaning::tangents(spread.places, spread.normals, spread.at);
+        let morphs = apart
+            .morphs
+            .par_iter()
+            .map(|moves| moves.with_tangents(&spread, &tangents))
+            .collect();
 
         Self {
+            morphs,
             tangents: Some(tangents),
             ..apart
         }
@@ -262,10 +291,23 @@ impl Rough {
             })
         };
 
+        let morphs: Vec<Morph> = self
+            .morphs
+            .par_iter()
+            .map(|moves| {
+                moves.as_a_morph(
+                    self.normals.as_deref().unwrap_or_default(),
+                    self.tangents.as_deref(),
+                )
+            })
+            .collect();
+        let shifted = Shifted::each_corner_of(self.places.len(), &morphs);
+
         let mut first_alike = HashMap::new();
         let mut corners = Vec::new();
         let mut holds = Vec::new();
         let mut beside = Vec::new();
+        let mut shifts = Shifted::default();
         let mut becomes = vec![None; self.places.len()];
 
         let triangles = self
@@ -282,12 +324,15 @@ impl Rough {
                         let hold = self.holds.get(index).copied();
 
                         let stands_beside = self.besides.of_corner(index);
-                        let key = (corner, hold, stands_beside);
+                        let shifted_by = shifted.of_corner(index);
+
+                        let key = (corner, hold, stands_beside, shifted_by);
 
                         *first_alike.entry(key).or_insert_with(|| {
                             corners.push(corner);
                             holds.extend(hold);
                             beside.extend_from_slice(stands_beside);
+                            shifts.takes(shifted_by);
 
                             corners.len() as u32 - 1
                         })
@@ -304,6 +349,8 @@ impl Rough {
                 what: self.besides.what,
                 bytes: beside,
             },
+            morphs,
+            shifts,
             triangles,
         })
     }
@@ -320,7 +367,8 @@ impl Rough {
             },
             bytes: Change {
                 before: bytes_in(self.places.len(), self.holds.len(), self.indices.len())
-                    + self.besides.bytes.len() as u64,
+                    + self.besides.bytes.len() as u64
+                    + self.morphs.iter().map(Moves::bytes).sum::<usize>() as u64,
                 after: 0,
             },
             misses: Change {
@@ -369,6 +417,7 @@ impl Rough {
                 after: (mesh.corners.len()
                     + mesh.holds.len()
                     + mesh.besides.bytes.len()
+                    + mesh.morphs.iter().map(Morph::bytes).sum::<usize>()
                     + mesh.indices.len() * BYTES_OF_AN_INDEX) as u64,
                 ..given.bytes
             },
@@ -395,10 +444,16 @@ impl Welded {
     }
 
     fn drops_what_collapsed(&mut self) -> u64 {
-        self.drops(|corners, triangle| {
-            let [a, b, c] = triangle.map(|corner| place_of(&corners[corner as usize]));
+        let shifts = self.shifts.clone();
 
-            a == b || b == c || c == a
+        self.drops(|corners, triangle| {
+            let [a, b, c] = triangle.map(|corner| corner as usize);
+            let is_one = |one: usize, other: usize| {
+                place_of(&corners[one]) == place_of(&corners[other])
+                    && shifts.go_together(one, other)
+            };
+
+            is_one(a, b) || is_one(b, c) || is_one(c, a)
         })
     }
 
@@ -409,6 +464,7 @@ impl Welded {
 
         let holds = self.holds.clone();
         let besides = self.besides.clone();
+        let shifts = self.shifts.clone();
         let mut covered = HashSet::with_capacity(self.triangles.len());
 
         self.drops(|corners, triangle| {
@@ -431,6 +487,7 @@ impl Welded {
                     } else {
                         besides.of_corner(corner as usize)
                     },
+                    shifts: shifts.of_corner(corner as usize),
                 }
             });
 
@@ -450,12 +507,14 @@ impl Welded {
             corners,
             holds,
             besides,
+            mut morphs,
+            shifts,
             triangles,
         } = self;
 
         let places: Vec<Place> = corners.iter().map(place_of).collect();
 
-        let clumps = if holds.is_empty() {
+        let clumps = if holds.is_empty() && shifts.is_empty() {
             clumped::clumped(&places, triangles)
         } else {
             vec![triangles]
@@ -474,7 +533,17 @@ impl Welded {
             },
             clumps: Vec::with_capacity(clumps.len()),
             hierarchy: Hierarchy::default(),
+            morphs: Vec::new(),
         };
+
+        if shifts.is_empty() {
+            morphs.clear();
+        }
+
+        for morph in &mut morphs {
+            morph.corners.clear();
+            morph.shifts.clear();
+        }
 
         for clump in clumps {
             let first = (mesh.corners.len() / BYTES_OF_A_CORNER) as u32;
@@ -497,13 +566,20 @@ impl Welded {
                     .map(|corner| first + renumbered.of(met[*corner as usize])),
             );
 
-            for corner in renumbered.met() {
+            for (own, corner) in (first..).zip(renumbered.met()) {
                 mesh.corners.extend(corners[*corner as usize]);
                 mesh.holds
                     .extend(holds.get(*corner as usize).into_iter().flatten());
                 mesh.besides
                     .bytes
                     .extend_from_slice(besides.of_corner(*corner as usize));
+
+                for (number, shift) in shifts.of_corner(*corner as usize) {
+                    let morph = &mut morphs[*number as usize];
+
+                    morph.corners.push(own);
+                    morph.shifts.push(*shift);
+                }
             }
 
             mesh.clumps.push(Clump {
@@ -511,6 +587,8 @@ impl Welded {
                 indices: (clump.len() * 3) as u32,
             });
         }
+
+        mesh.morphs = morphs;
 
         Some(mesh)
     }

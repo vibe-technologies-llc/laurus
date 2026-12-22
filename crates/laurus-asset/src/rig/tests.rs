@@ -3,8 +3,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 use glam::{Affine3A, Quat, Vec3};
 
 use super::{
-    Above, Between, Carried, Clip, Gone, Joint, Keys, Nudge, Playing, Rig, Skin, Sole, Track,
-    Unpaired, rows_of,
+    Above, Between, Carried, Clip, Gone, Joint, Keys, Morphing, Nudge, Playing, Rig, Skin, Sole,
+    Track, Unpaired, Weighing, rows_of,
 };
 
 fn placed(name: &str, under: Option<u32>, at: Vec3) -> Joint {
@@ -29,6 +29,7 @@ fn clip(name: &str, tracks: Vec<Track>) -> Clip {
         name: name.to_owned(),
         seconds: 1.0,
         tracks,
+        weighings: Vec::new(),
     }
 }
 
@@ -67,6 +68,7 @@ fn arm() -> Rig {
                 )],
             ),
         ],
+        morphs: Vec::new(),
     }
 }
 
@@ -146,6 +148,7 @@ fn a_clip_holds_its_ends_and_is_read_as_its_keys_say() {
                 "goes",
                 vec![track(0, between, &[1.0, 3.0], Keys::Places(keys))],
             )],
+            morphs: Vec::new(),
         };
 
         rig.stands(&[playing(0, at, 1.0)])[0].translation.x
@@ -185,6 +188,7 @@ fn turns_go_the_short_way_round() {
                 Keys::Turns(vec![[0.0, 0.0, 0.0, 1.0], the_long_way]),
             )],
         )],
+        morphs: Vec::new(),
     };
 
     let halfway = rig.stands(&[playing(0, 0.5, 1.0)])[0];
@@ -528,6 +532,7 @@ fn turning() -> Rig {
                 ),
             ],
         )],
+        morphs: Vec::new(),
     }
 }
 
@@ -887,4 +892,96 @@ fn joints_that_cannot_be_paired_are_named_and_the_others_go_on() {
         joint: "toes.r".to_owned()
     }));
     assert!(crossed.pairs[..9].iter().all(Option::is_some));
+}
+
+fn morphing(name: &str, joint: u32) -> Morphing {
+    Morphing {
+        name: name.to_owned(),
+        at_rest: 0.0,
+        joint,
+    }
+}
+
+fn weighing(morph: u32, between: Between, seconds: &[f32], keys: &[f32]) -> Weighing {
+    Weighing {
+        morph,
+        between,
+        seconds: seconds.to_vec(),
+        keys: keys.to_vec(),
+    }
+}
+
+#[test]
+fn a_clip_of_another_model_weighs_the_morphs_that_share_its_names() {
+    let mut own = someone(0.0, 0.0, Quat::IDENTITY);
+    let mut theirs = someone(0.0, 0.0, Quat::IDENTITY);
+
+    raises_an_arm(&mut theirs);
+    own.morphs = vec![morphing("blink", 0), morphing("smile", 0)];
+    theirs.morphs = vec![morphing("smile", 0), morphing("sneer", 0)];
+    theirs.clips[0].weighings = vec![
+        weighing(0, Between::Straight, &[0.0, 1.0], &[0.0, 1.0]),
+        weighing(1, Between::Straight, &[0.0, 1.0], &[1.0, 0.0]),
+    ];
+
+    let pairing = own.paired_with(&theirs);
+    let worn = own.worn(&theirs, &pairing, 0).expect("a clip");
+
+    assert_eq!(
+        worn.weighings,
+        [weighing(1, Between::Straight, &[0.0, 1.0], &[0.0, 1.0])]
+    );
+}
+
+#[test]
+fn a_layer_weighs_the_morphs_that_go_with_its_branch_alone() {
+    let mut rig = arm();
+
+    rig.morphs = vec![morphing("shrug", 0), morphing("flex", 1)];
+    rig.clips[0].weighings = vec![
+        weighing(0, Between::Held, &[0.0], &[1.0]),
+        weighing(1, Between::Held, &[0.0], &[1.0]),
+    ];
+
+    let playing = [playing(0, 0.0, 1.0)];
+    let over = Above {
+        playing: &playing,
+        below: Some(1),
+        adds: false,
+        from: None,
+        share: 0.25,
+        nudged: &[],
+    };
+
+    assert_eq!(rig.weights_under(&[], &[over]), [0.0, 0.25]);
+    assert_eq!(rig.weights_under(&playing, &[]), [1.0, 1.0]);
+}
+
+#[test]
+fn keys_that_say_nothing_new_are_dropped_and_the_curve_stays_what_it_was() {
+    let seconds: Vec<f32> = (0..8_u8).map(f32::from).collect();
+
+    for (between, keys, kept) in [
+        (
+            Between::Straight,
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0][..],
+            5,
+        ),
+        (Between::Held, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0], 3),
+        (Between::Straight, &[0.5; 8], 1),
+        (Between::Curved, &[0.0, 0.25, 0.0].repeat(8), 1),
+        (Between::Curved, &[0.0, 0.25, 1.0].repeat(8), 24),
+    ] {
+        let whole = weighing(0, between, &seconds, keys);
+        let thin = whole.clone().thinned();
+
+        assert_eq!(thin.keys.len(), kept, "{between:?} {keys:?}");
+        assert!(thin.is_whole(1));
+
+        for step in 0..=80_u8 {
+            let at = f32::from(step) / 10.0 - 0.5;
+
+            assert_eq!(whole.at(at), thin.at(at), "{between:?} {at}");
+        }
+    }
 }

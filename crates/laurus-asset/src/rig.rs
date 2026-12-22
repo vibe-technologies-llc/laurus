@@ -4,12 +4,14 @@ mod matching;
 mod pairing;
 mod posing;
 mod wearing;
+mod weighing;
 
 use std::ops::{Add, Mul, Sub};
 
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 
 use self::posing::Stance;
+pub(crate) use self::weighing::{read_morphing, read_weighing, write_morphing, write_weighing};
 pub use self::{
     bending::Sole,
     carrying::{Carried, Gone, Measured},
@@ -18,6 +20,7 @@ pub use self::{
     },
     pairing::{Pairing, Unpaired},
     posing::{Above, Nudge},
+    weighing::{Morphing, Weighing},
 };
 use crate::{
     error::Result,
@@ -66,6 +69,7 @@ pub struct Clip {
     pub name: String,
     pub seconds: f32,
     pub tracks: Vec<Track>,
+    pub weighings: Vec<Weighing>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,6 +84,7 @@ pub struct Rig {
     pub joints: Vec<Joint>,
     pub skins: Vec<Skin>,
     pub clips: Vec<Clip>,
+    pub morphs: Vec<Morphing>,
 }
 
 #[derive(Clone, Copy)]
@@ -109,7 +114,12 @@ impl Rig {
             .sum::<usize>();
         let tracks = self.clips.iter().flat_map(|clip| &clip.tracks);
 
-        size_of_val(&self.joints[..]) + skins + tracks.map(Track::bytes).sum::<usize>()
+        let weighings = self.clips.iter().flat_map(|clip| &clip.weighings);
+
+        size_of_val(&self.joints[..])
+            + skins
+            + tracks.map(Track::bytes).sum::<usize>()
+            + weighings.map(Weighing::bytes).sum::<usize>()
     }
 }
 
@@ -171,22 +181,62 @@ where
         + arriving * ((cubed - squared) * apart)
 }
 
+fn is_timed(between: Between, seconds: &[f32], keys: usize) -> bool {
+    let wanted = match between {
+        Between::Held | Between::Straight => Some(seconds.len()),
+        Between::Curved => seconds.len().checked_mul(3),
+    };
+
+    !seconds.is_empty()
+        && wanted == Some(keys)
+        && seconds.iter().all(|key| key.is_finite())
+        && seconds.is_sorted_by(|one, next| one < next)
+}
+
+fn read_between<T, K>(
+    (between, seconds): (Between, &[f32]),
+    keys: &[K],
+    at: f32,
+    of: impl Fn(&K) -> T,
+    straight: impl Fn(T, T, f32) -> T,
+) -> Option<T>
+where
+    T: Add<Output = T> + Sub<Output = T> + Mul<f32, Output = T> + Copy,
+{
+    let Within {
+        before,
+        after,
+        share,
+        apart,
+    } = within(seconds, at);
+
+    let key = |index: usize| keys.get(index).map(&of);
+
+    match between {
+        Between::Held => key(before),
+        Between::Straight => Some(straight(key(before)?, key(after)?, share)),
+
+        Between::Curved => Some(curved(
+            [
+                key(before * 3 + 1)?,
+                key(before * 3 + 2)?,
+                key(after * 3 + 1)?,
+                key(after * 3)?,
+            ],
+            share,
+            apart,
+        )),
+    }
+}
+
 impl Track {
     pub(crate) fn is_whole(&self, joints: usize) -> bool {
         let keys = match &self.keys {
             Keys::Places(keys) | Keys::Sizes(keys) => keys.len(),
             Keys::Turns(keys) => keys.len(),
         };
-        let wanted = match self.between {
-            Between::Held | Between::Straight => Some(self.seconds.len()),
-            Between::Curved => self.seconds.len().checked_mul(3),
-        };
 
-        (self.joint as usize) < joints
-            && !self.seconds.is_empty()
-            && wanted == Some(keys)
-            && self.seconds.iter().all(|key| key.is_finite())
-            && self.seconds.is_sorted_by(|one, next| one < next)
+        (self.joint as usize) < joints && is_timed(self.between, &self.seconds, keys)
     }
 
     fn read<T, K>(
@@ -199,30 +249,7 @@ impl Track {
     where
         T: Add<Output = T> + Sub<Output = T> + Mul<f32, Output = T> + Copy,
     {
-        let Within {
-            before,
-            after,
-            share,
-            apart,
-        } = within(&self.seconds, at);
-
-        let key = |index: usize| keys.get(index).map(&of);
-
-        match self.between {
-            Between::Held => key(before),
-            Between::Straight => Some(straight(key(before)?, key(after)?, share)),
-
-            Between::Curved => Some(curved(
-                [
-                    key(before * 3 + 1)?,
-                    key(before * 3 + 2)?,
-                    key(after * 3 + 1)?,
-                    key(after * 3)?,
-                ],
-                share,
-                apart,
-            )),
-        }
+        read_between((self.between, &self.seconds), keys, at, of, straight)
     }
 
     fn poses(&self, at: f32, stance: &mut Stance) {
@@ -307,6 +334,15 @@ impl Rig {
                 .iter()
                 .flat_map(|clip| &clip.tracks)
                 .all(|track| track.is_whole(joints))
+            && self
+                .morphs
+                .iter()
+                .all(|morph| (morph.joint as usize) < joints)
+            && self
+                .clips
+                .iter()
+                .flat_map(|clip| &clip.weighings)
+                .all(|weighing| weighing.is_whole(self.morphs.len()))
     }
 
     pub(crate) fn write(&self, writer: &mut Writer) {
@@ -348,8 +384,10 @@ impl Rig {
                     name: read_name(reader)?,
                     seconds: reader.float()?,
                     tracks: reader.each(read_track)?,
+                    weighings: Vec::new(),
                 })
             })?,
+            morphs: Vec::new(),
         })
     }
 }
@@ -374,13 +412,28 @@ pub fn read_rows(reader: &mut Reader<'_>) -> Result<[[f32; 4]; 3]> {
     Ok([reader.floats()?, reader.floats()?, reader.floats()?])
 }
 
+impl Between {
+    const fn number(self) -> u8 {
+        match self {
+            Self::Held => 0,
+            Self::Straight => 1,
+            Self::Curved => 2,
+        }
+    }
+}
+
+fn read_how_between(reader: &mut Reader<'_>) -> Result<Between> {
+    match reader.byte()? {
+        0 => Ok(Between::Held),
+        1 => Ok(Between::Straight),
+        2 => Ok(Between::Curved),
+        _ => Err(reader.unreadable()),
+    }
+}
+
 fn write_track(writer: &mut Writer, track: &Track) {
     writer.number(track.joint);
-    writer.byte(match track.between {
-        Between::Held => 0,
-        Between::Straight => 1,
-        Between::Curved => 2,
-    });
+    writer.byte(track.between.number());
     writer.each(&track.seconds, |writer, key| writer.floats(&[*key]));
 
     match &track.keys {
@@ -404,12 +457,7 @@ fn write_track(writer: &mut Writer, track: &Track) {
 fn read_track(reader: &mut Reader<'_>) -> Result<Track> {
     Ok(Track {
         joint: reader.number()?,
-        between: match reader.byte()? {
-            0 => Between::Held,
-            1 => Between::Straight,
-            2 => Between::Curved,
-            _ => return Err(reader.unreadable()),
-        },
+        between: read_how_between(reader)?,
         seconds: reader.each(Reader::float)?,
         keys: match reader.byte()? {
             0 => Keys::Places(reader.each(Reader::floats)?),

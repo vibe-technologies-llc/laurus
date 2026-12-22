@@ -83,6 +83,7 @@ fn packed(corners: &[Corner], loose: &Loose, indices: Vec<u32>, material: u32) -
         besides: loose.packed(),
         clumps: Vec::new(),
         hierarchy: Hierarchy::default(),
+        morphs: Vec::new(),
     };
 
     Some(mesh.in_one_clump())
@@ -559,14 +560,20 @@ impl Model {
                 let mut loose = Loose::empty(all_beside(placed().map(|(_, mesh)| mesh)));
                 let mut indices = Vec::new();
 
+                let at_rest = self.rig.weights_at_rest();
+
                 for (placing, mesh) in placed() {
+                    let weights = placing
+                        .morphs
+                        .and_then(|first| at_rest.get(first as usize..))
+                        .unwrap_or_default();
                     let column = |column: usize| Vec3::from(placing.rows.map(|row| row[column]));
                     let turned = Mat3::from_cols(column(0), column(1), column(2));
                     let is_mirrored = turned.determinant() < 0.0;
                     let facing = turned.inverse().transpose();
                     let first = corners.len() as u32;
 
-                    corners.extend(corners_of(mesh).into_iter().zip(0..).map(
+                    corners.extend(mesh.weighed(weights).into_iter().zip(0..).map(
                         |(corner, number)| {
                             loose.takes(mesh, number, corner.at);
 

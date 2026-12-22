@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::gltf::squeezed::{Filter, Mode};
 
@@ -98,6 +99,7 @@ pub struct Node {
     pub mesh: Option<usize>,
     pub skin: Option<usize>,
     pub camera: Option<usize>,
+    pub weights: Vec<f32>,
     pub extensions: NodeExtensions,
 }
 
@@ -124,6 +126,10 @@ pub struct NodeLight {
 #[derive(Debug, Deserialize)]
 pub struct Mesh {
     pub primitives: Vec<Primitive>,
+    #[serde(default)]
+    pub weights: Vec<f32>,
+    #[serde(default)]
+    pub extras: Value,
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,6 +139,8 @@ pub struct Primitive {
     pub material: Option<usize>,
     #[serde(default = "triangles")]
     pub mode: u32,
+    #[serde(default)]
+    pub targets: Vec<BTreeMap<String, usize>>,
     #[serde(default)]
     pub extensions: PrimitiveExtensions,
 }
@@ -630,4 +638,12 @@ const fn white() -> [f32; 3] {
 
 const fn triangles() -> u32 {
     4
+}
+
+impl Mesh {
+    pub fn morphs(&self) -> usize {
+        self.primitives
+            .first()
+            .map_or(0, |primitive| primitive.targets.len())
+    }
 }

@@ -1,4 +1,5 @@
 mod block;
+mod face;
 mod figure;
 mod grown;
 mod reed;
@@ -54,6 +55,7 @@ pub enum Plain {
     Figure,
     Runner,
     Rover,
+    Face,
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +74,7 @@ struct Swings {
     seconds: Vec<f32>,
     turns: Vec<Vec<Quat>>,
     places: Option<Moves>,
+    weights: Vec<f32>,
 }
 
 struct Jointed {
@@ -88,6 +91,13 @@ struct Built {
     within: Vec<Vec2>,
     indices: Vec<u32>,
     holds: Vec<Hold>,
+    morphs: Vec<Morphed>,
+}
+
+#[derive(Default)]
+struct Morphed {
+    places: Vec<Vec3>,
+    normals: Vec<Vec3>,
 }
 
 impl Built {
@@ -403,6 +413,16 @@ fn swung(document: &mut Value, held: &mut Held, name: &str, holds: &[Hold], join
                 );
             }
 
+            if !swings.weights.is_empty() {
+                let keys = held.floats("SCALAR", &swings.weights, |weight| [*weight]);
+
+                channels.push(json!({
+                    "sampler": samplers.len(),
+                    "target": { "node": 0, "path": "weights" },
+                }));
+                samplers.push(json!({ "input": seconds, "output": keys }));
+            }
+
             json!({ "name": swings.name, "samplers": samplers, "channels": channels })
         })
         .collect();
@@ -426,6 +446,22 @@ fn attributes_of(held: &mut Held, built: &Built) -> Value {
     held.accessors[places]["max"] = json!(most.to_array());
 
     json!({ "POSITION": places, "NORMAL": normals, "TEXCOORD_0": within })
+}
+
+fn morphed(document: &mut Value, held: &mut Held, morphs: &[Morphed], names: &[&str]) {
+    let targets: Vec<Value> = morphs
+        .iter()
+        .map(|morph| {
+            json!({
+                "POSITION": held.floats("VEC3", &morph.places, Vec3::to_array),
+                "NORMAL": held.floats("VEC3", &morph.normals, Vec3::to_array),
+            })
+        })
+        .collect();
+    let mesh = &mut document["meshes"][0];
+
+    mesh["primitives"][0]["targets"] = Value::Array(targets);
+    mesh["extras"] = json!({ "targetNames": names });
 }
 
 fn indices_of(held: &mut Held, built: &Built) -> usize {
@@ -520,7 +556,7 @@ fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
 }
 
 impl Plain {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Ground,
         Self::Box,
         Self::Ball,
@@ -529,6 +565,7 @@ impl Plain {
         Self::Figure,
         Self::Runner,
         Self::Rover,
+        Self::Face,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -541,6 +578,7 @@ impl Plain {
             Self::Figure => "figure",
             Self::Runner => "runner",
             Self::Rover => "rover",
+            Self::Face => "face",
         }
     }
 
@@ -564,6 +602,7 @@ impl Plain {
             Self::Reed => reed::built(),
             Self::Figure | Self::Rover => figure::built(),
             Self::Runner => figure::dressed(),
+            Self::Face => face::built(),
         }
     }
 
@@ -573,6 +612,7 @@ impl Plain {
             Self::Reed => Some(reed::jointed()),
             Self::Figure | Self::Runner => Some(figure::jointed()),
             Self::Rover => Some(figure::roaming()),
+            Self::Face => Some(face::jointed()),
         }
     }
 
@@ -609,6 +649,10 @@ impl Plain {
             "samplers": [{ "magFilter": 9729, "minFilter": 9987 }],
             "images": [{ "bufferView": picture, "mimeType": "image/png" }],
         });
+
+        if !built.morphs.is_empty() {
+            morphed(&mut document, &mut held, &built.morphs, &face::MORPHS);
+        }
 
         if let Some(jointed) = self.jointed() {
             swung(

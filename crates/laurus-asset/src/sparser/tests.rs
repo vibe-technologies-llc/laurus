@@ -181,6 +181,7 @@ fn a_model_becomes_a_mesh_a_material_with_all_of_it_where_it_was_placed() {
             [0.0, 0.0, 1.0, at[2]],
         ],
         follows: Follows::Nothing,
+        morphs: None,
     };
 
     let model = Model {
@@ -335,6 +336,7 @@ fn a_mesh_with_nothing_beside_it_is_white_and_read_by_its_own_coordinates_among_
             [0.0, 0.0, 1.0, 0.0],
         ],
         follows: Follows::Nothing,
+        morphs: None,
     };
     let model = Model {
         materials: vec![plain()],

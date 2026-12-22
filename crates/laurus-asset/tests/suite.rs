@@ -3,6 +3,7 @@ mod folding;
 mod importing;
 mod instancing;
 mod matching;
+mod morphing;
 mod packing;
 mod storing;
 mod swatching;
@@ -20,7 +21,8 @@ use std::{
 use laurus_asset::Model;
 use laurus_core::Hierarchy;
 
-pub const BYTES_SINCE_EDGES: usize = 4;
+pub const BYTES_SINCE_EDGES: usize = 4 + BYTES_SINCE_MORPHS;
+pub const BYTES_SINCE_MORPHS: usize = 4 * 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;
 pub const BYTES_SINCE_ANYTHING_STOOD_BESIDE: usize = 4 + 4 + BYTES_SINCE_HIERARCHIES;
 

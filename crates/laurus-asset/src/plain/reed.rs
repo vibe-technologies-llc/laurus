@@ -95,6 +95,7 @@ fn swinging(name: &'static str, seconds: f32, turn: impl Fn(f32, usize) -> Quat)
             .map(|joint| shares.iter().map(|share| turn(*share, joint)).collect())
             .collect(),
         places: None,
+        weights: Vec::new(),
     }
 }
 

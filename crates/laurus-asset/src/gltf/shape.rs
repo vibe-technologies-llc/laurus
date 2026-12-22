@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use glam::Vec3;
 use laurus_core::{BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, WHITE, packed_spot, packed_tint};
+use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result, Unsupported},
@@ -8,7 +11,10 @@ use crate::{
         document::{AlphaMode, Primitive},
         laying::{Laying, Layings},
     },
-    tidied::Rough,
+    tidied::{
+        Rough,
+        moves::{Moved, Moves},
+    },
 };
 
 const TINTS: &str = "COLOR_0";
@@ -164,6 +170,41 @@ fn besides_of(
     Besides { what, bytes }
 }
 
+fn moves_of(
+    data: &Data<'_>,
+    target: &BTreeMap<String, usize>,
+    corners: usize,
+) -> Result<Option<Moves>> {
+    let column = |name: &str| {
+        target
+            .get(name)
+            .map(|deltas| data.finite_floats::<3>(*deltas))
+            .transpose()
+    };
+    let columns = [column("POSITION")?, column("NORMAL")?, column("TANGENT")?];
+
+    if columns
+        .iter()
+        .flatten()
+        .any(|deltas| deltas.len() != corners)
+    {
+        return Ok(None);
+    }
+
+    let [places, normals, tangents] = columns;
+    let of = |deltas: &Option<Vec<[f32; 3]>>, corner: usize| {
+        deltas
+            .as_ref()
+            .map_or(Vec3::ZERO, |deltas| Vec3::from(deltas[corner]))
+    };
+
+    Ok(Some(Moves::of((0..corners).map(|corner| Moved {
+        place: of(&places, corner),
+        normal: of(&normals, corner),
+        tangent: of(&tangents, corner),
+    }))))
+}
+
 pub fn rough_of(
     data: &Data<'_>,
     mesh: usize,
@@ -240,6 +281,11 @@ pub fn rough_of(
     Ok(Rough {
         holds: holds_of(data, primitive, places.len())?.ok_or_else(uneven)?,
         besides: besides_of(tints.as_deref(), &others, places.len()),
+        morphs: primitive
+            .targets
+            .par_iter()
+            .map(|target| moves_of(data, target, places.len())?.ok_or_else(uneven))
+            .collect::<Result<_>>()?,
         places,
         normals,
         tangents,

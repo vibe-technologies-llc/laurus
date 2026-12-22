@@ -11,8 +11,8 @@ use laurus_asset::{
 };
 
 use crate::{
-    BYTES_SINCE_ANYTHING_STOOD_BESIDE, BYTES_SINCE_EDGES, BYTES_SINCE_HIERARCHIES, Scratch,
-    in_no_hierarchies,
+    BYTES_SINCE_ANYTHING_STOOD_BESIDE, BYTES_SINCE_EDGES, BYTES_SINCE_HIERARCHIES,
+    BYTES_SINCE_MORPHS, Scratch, in_no_hierarchies,
 };
 
 const LONGER_THAN_A_CHUNK: usize = (2 << 20) + 77;
@@ -221,6 +221,17 @@ fn a_model_packed_before_textures_had_edges_is_read_all_the_same() {
         let says_how = COOKED_AS.map(u32::to_le_bytes).concat();
 
         [says_how, without_the_last(BYTES_SINCE_EDGES, now.packed())].concat()
+    });
+}
+
+#[test]
+fn a_model_packed_before_meshes_had_morphs_is_read_all_the_same() {
+    const COOKED_AS: [u32; 2] = [9, 5];
+
+    is_read_as_it_is_now(&[Ok, Ok, Ok, Ok, Ok], |now| {
+        let says_how = COOKED_AS.map(u32::to_le_bytes).concat();
+
+        [says_how, without_the_last(BYTES_SINCE_MORPHS, now.packed())].concat()
     });
 }
 

@@ -36,7 +36,7 @@ use crate::{
     folder::{Folder, INLINE},
     library::{Cooked, Library},
     model::{
-        BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Model, Placing,
+        BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing,
         Reflects, RoughnessIn, Surface, Textured, View,
     },
     rig::{name_short_enough_to_keep, rows_of},
@@ -765,6 +765,14 @@ fn made(
     for (index, mesh) in document.meshes.iter().enumerate() {
         first_of.push(asked.len());
 
+        if mesh
+            .primitives
+            .iter()
+            .any(|primitive| primitive.targets.len() != mesh.morphs())
+        {
+            return Err(Error::UnevenMesh { mesh: index });
+        }
+
         for primitive in &mesh.primitives {
             let material = primitive.material.unwrap_or(document.materials.len());
 
@@ -866,14 +874,24 @@ fn made(
                 |instances| stands_of(placed, &instances, &mut rigged, joint),
             )?;
 
-            for mesh in numbers[first..first + mesh.primitives.len()]
+            let own: Vec<usize> = numbers[first..first + mesh.primitives.len()]
                 .iter()
                 .copied()
                 .flatten()
-            {
+                .collect();
+            let morphs = rigged.morphs_of(placed.index);
+
+            if let (Some(morphs), Some(skin)) = (morphs, placed.node.skin) {
+                let own: Vec<&Mesh> = own.iter().map(|mesh| &model.meshes[*mesh]).collect();
+
+                rigged.morphs_go_with_what_pulls_them(morphs, skin, &own);
+            }
+
+            for mesh in own {
                 let held_by = model.meshes[mesh].joints();
                 let skin = placed.node.skin.filter(|_| held_by > 0);
 
+                let morphs = morphs.filter(|_| !model.meshes[mesh].morphs.is_empty());
                 let mesh = mesh as u32;
 
                 if let Some(skin) = skin {
@@ -882,6 +900,7 @@ fn made(
                         mesh,
                         rows: rigged.rows_at_rest(skin),
                         follows: Follows::Skin(skin as u32),
+                        morphs,
                     });
 
                     continue;
@@ -893,6 +912,7 @@ fn made(
                         mesh,
                         rows: *rows,
                         follows: joint.map_or(Follows::Nothing, Follows::Joint),
+                        morphs,
                     }));
             }
         }

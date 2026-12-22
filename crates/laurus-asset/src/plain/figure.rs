@@ -388,6 +388,7 @@ fn moving(name: &'static str, seconds: f32, stands: impl Fn(f32) -> Stands) -> S
             joint: HIPS,
             places: poses.iter().map(|(hips, _)| *hips).collect(),
         }),
+        weights: Vec::new(),
     }
 }
 

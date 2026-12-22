@@ -100,6 +100,7 @@ impl Shape {
             holds: Vec::new(),
             besides: Besides::default(),
             indices: self.indices,
+            morphs: Vec::new(),
         };
 
         rough.tidied(&PLAIN, 0).0.expect("a mesh")
@@ -567,6 +568,7 @@ fn where_two_meshes_meet_neither_moves_and_elsewhere_an_open_border_may() {
                 mesh,
                 rows: IN_PLACE,
                 follows: Follows::Nothing,
+                morphs: None,
             })
             .to_vec(),
         ..Model::default()
@@ -636,6 +638,7 @@ fn a_placing_that_turns_and_stretches_is_met_where_it_stands() {
         mesh: 0,
         rows,
         follows: Follows::Nothing,
+        morphs: None,
     };
     let turned_about = placing([
         [-3.0, 0.0, 0.0, 0.0],
@@ -736,6 +739,7 @@ fn whatever_is_thrown_at_it_is_cooked_into_a_hierarchy_that_makes_sense() {
             holds: Vec::new(),
             besides: Besides::default(),
             indices: shape.indices,
+            morphs: Vec::new(),
         }
         .tidied(&PLAIN, 0)
         .0

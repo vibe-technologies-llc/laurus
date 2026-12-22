@@ -35,6 +35,7 @@ impl Rig {
                     name: clip.name.clone(),
                     seconds: clip.seconds,
                     tracks: Vec::new(),
+                    weighings: Vec::new(),
                 })
                 .collect(),
             ..self.clone()
@@ -57,6 +58,7 @@ impl Rig {
             name: clip.name.clone(),
             seconds: clip.seconds,
             tracks: Vec::new(),
+            weighings: self.worn_weighings(clips_of, clip),
         };
         let Some((top, their_top)) = top else {
             return Some(of_a_clip);

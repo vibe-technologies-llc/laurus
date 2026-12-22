@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 9;
+pub const MODELS_COOKED_AS: u32 = 10;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 
 const NOT_SAID: u32 = 0;
@@ -29,6 +29,7 @@ pub const MODELS: Shelf = Shelf {
         model::with_nothing_beside_its_corners,
         model::with_no_hierarchy,
         model::with_textures_that_repeat,
+        model::with_no_morphs,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
