@@ -1137,7 +1137,9 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   writes), and one of the same device under another name makes way when it is written. It is
   derived, so nothing migrates: a file cut short, changed or of another device is compiled over
   (`taken_out_of`, `was_compiled_by`), since a driver trusts what it is handed, and one that
-  cannot be written is a warning. It is written only when something new was compiled.
+  cannot be written is a warning. It is written only when something new was compiled,
+  which its length tells: a driver pads what it hands over by the order it holds it in, so a length a few bytes off is
+  the same pipelines (`LESS_THAN_ANY_PIPELINE_TAKES`).
   What a game compiles takes over half a second, and a millisecond to take in; a driver that keeps
   its own cache is as quick until it drops it to make room for another program's. The driver fills the one cache from
   any thread (`FILLED_FROM_ANY_THREAD`) and only its destruction has to be alone, so that takes the cache itself

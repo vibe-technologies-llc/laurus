@@ -19,6 +19,7 @@ const ENDING: &str = "compiled";
 const TITLE: [u8; 16] = *b"laurus pipes v1\n";
 const BYTES_OF_A_DIGEST: usize = 32;
 const MOST_BYTES: u64 = 256 << 20;
+const LESS_THAN_ANY_PIPELINE_TAKES: usize = 8;
 const FILLED_FROM_ANY_THREAD: vk::PipelineCacheCreateFlags = vk::PipelineCacheCreateFlags::empty();
 
 pub struct Compiled {
@@ -177,7 +178,7 @@ impl Compiled {
         let compiled = unsafe { device.get_pipeline_cache_data(self.raw) }
             .map_err(Op::ReadingAPipelineCache.failed())?;
 
-        if compiled.len() == *bytes_kept {
+        if compiled.len().abs_diff(*bytes_kept) < LESS_THAN_ANY_PIPELINE_TAKES {
             return Ok(());
         }
 
