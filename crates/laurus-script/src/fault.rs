@@ -1,6 +1,6 @@
 use std::{fmt, ops::Range, sync::Arc};
 
-use rhai::{ParseErrorType, Position};
+use rhai::ParseErrorType;
 
 use crate::{
     defined::{Defines, defined_in},
@@ -67,10 +67,10 @@ pub fn where_in(source: &str, offset: usize) -> Where {
     }
 }
 
-fn offset_of(source: &str, position: Position) -> usize {
-    let (Some(line), Some(column)) = (position.line(), position.position()) else {
+fn offset_of(source: &str, Where { line, column }: Where) -> usize {
+    if line == 0 || column == 0 {
         return source.len();
-    };
+    }
 
     let mut lines = source.split_inclusive('\n');
 
@@ -110,11 +110,15 @@ fn span_at(source: &str, offset: usize) -> Range<usize> {
     }
 }
 
+pub fn span_of(source: &str, at: Where) -> Range<usize> {
+    span_at(source, offset_of(source, at).min(source.len()))
+}
+
 pub fn faults_of(source: &str) -> Vec<Fault> {
     let engine = engine(&Arc::default(), &Taken::default(), []);
 
     if let Err(error) = engine.compile(source) {
-        let offset = offset_of(source, error.1).min(source.len());
+        let offset = offset_of(source, error.1.into()).min(source.len());
 
         return vec![Fault {
             span: span_at(source, offset),

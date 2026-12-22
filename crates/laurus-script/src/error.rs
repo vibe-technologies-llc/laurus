@@ -1,8 +1,10 @@
 use std::fmt;
 
+use rhai::EvalAltResult;
+
 use crate::hook::Hook;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Where {
     pub line: usize,
     pub column: usize,
@@ -21,7 +23,7 @@ pub enum Error {
         file: String,
         hook: Option<Hook>,
         at: Where,
-        source: Box<rhai::EvalAltResult>,
+        source: Box<EvalAltResult>,
     },
     #[error("{file}: {} takes {} and is written to take {written}", hook.name(), takes(*hook))]
     AnotherShape {
@@ -73,7 +75,53 @@ fn within(hook: Option<Hook>) -> String {
     hook.map_or_else(String::new, |hook| format!(" in {}", hook.name()))
 }
 
+fn words_of(error: &EvalAltResult) -> String {
+    match error {
+        EvalAltResult::ErrorInFunctionCall(_, _, within, _) => words_of(within),
+
+        EvalAltResult::ErrorRuntime(thrown, _) if !thrown.is_unit() => thrown.to_string(),
+
+        error => {
+            let said = error.to_string();
+            let place = format!(" ({})", error.position());
+
+            said.strip_suffix(&place).unwrap_or(&said).to_owned()
+        }
+    }
+}
+
 impl Error {
+    pub fn words(&self) -> String {
+        match self {
+            Self::NotAScript { source, .. } => source.err_type().to_string(),
+            Self::WentWrong { source, .. } => words_of(source),
+            Self::KeepsTooMuch { most, .. } => format!("what it keeps is past {most} bytes"),
+            error => error.to_string(),
+        }
+    }
+
+    pub const fn file(&self) -> &str {
+        match self {
+            Self::NotAScript { file, .. }
+            | Self::WentWrong { file, .. }
+            | Self::AnotherShape { file, .. }
+            | Self::TakesWhatIsNotThere { file, .. }
+            | Self::TakesTooMany { file, .. }
+            | Self::KeepsTooMuch { file, .. } => file.as_str(),
+        }
+    }
+
+    pub const fn hook(&self) -> Option<Hook> {
+        match self {
+            Self::WentWrong { hook, .. } => *hook,
+            Self::AnotherShape { hook, .. } => Some(*hook),
+            Self::NotAScript { .. }
+            | Self::TakesWhatIsNotThere { .. }
+            | Self::TakesTooMany { .. }
+            | Self::KeepsTooMuch { .. } => None,
+        }
+    }
+
     pub fn at(&self) -> Where {
         match self {
             Self::NotAScript { at, .. } | Self::WentWrong { at, .. } => *at,

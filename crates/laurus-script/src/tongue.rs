@@ -12,6 +12,7 @@ use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 
 use crate::{
     said::Said,
+    used::USE,
     verb::{Refusal, Takes, Verb},
     verbs::{Allowance, says},
 };
@@ -25,7 +26,6 @@ const MOST_IN_A_TABLE: usize = 1_000;
 const MOST_VARIABLES: usize = 256;
 const MOST_FUNCTIONS: usize = 256;
 const DEEPEST_VALUE: usize = 32;
-const TAKES: &str = "use";
 const A_FILE: &str = "$string$";
 const THAT_IS_ALL: &str = ";";
 
@@ -504,7 +504,7 @@ fn what_is_taken_is_heard_of(engine: &mut Engine, taken: &Taken) {
     let taken = taken.clone();
 
     engine.register_custom_syntax_with_state_raw(
-        TAKES,
+        USE,
         move |symbols, _, _| {
             Ok(match symbols {
                 [_] => Some(A_FILE.into()),

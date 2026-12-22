@@ -150,6 +150,13 @@ it runs a script, and every span is a byte range on whole letters of the text it
   own words are kept in `Unread`, which says itself and shows no rhai type.
 - **`defined_in` finds each function with what it takes and the span of its body, and each variable** (`let`,
   `const`, a loop's and a `catch`'s name) where it is written (`Defined`).
+- **`used_in` finds each file a `use` names and where**, in a text that does not read as in one that does
+  (`the_files_a_script_uses_are_found_where_they_are_named_in_a_text_that_does_not_read`), where `files_used_by`, which
+  what runs goes by, says nothing of a broken one. The two agree on every text that reads, which the fuzzer holds.
+- **What went wrong as a script ran says itself in parts**: the file (`file`), the hook, the place and the words alone
+  (`words`), without a line in them or the calls that led there, and `span_of` finds the place in the text
+  (`what_went_wrong_is_said_in_words_alone_and_where_it_did_is_found_in_the_text`). `Faults` is touched only as a fault is
+  found or a script is taken up again, so its change tick tells whoever shows them that there is something to read.
 
 ## What a script may take
 

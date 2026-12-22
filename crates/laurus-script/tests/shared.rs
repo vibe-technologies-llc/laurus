@@ -1,5 +1,5 @@
 use laurus_scene::Place;
-use laurus_script::{Error, Faults, Script, Scripts};
+use laurus_script::{Error, Faults, Hook, Script, Scripts, span_of};
 
 use crate::stood::{Stood, id};
 
@@ -99,6 +99,45 @@ fn what_goes_wrong_in_what_is_used_is_said_of_the_file_it_is_written_in() {
             [(_, Error::WentWrong { file, at, .. })] if file == "helps.rhai" && at.line == 4
         ),
         "{faults:?}"
+    );
+}
+
+#[test]
+fn what_went_wrong_is_said_in_words_alone_and_where_it_did_is_found_in_the_text() {
+    let mut stood = Stood::default();
+    let text = "fn begins() {\n    let a = 1 / 0;\n}";
+
+    stood.write("a.rhai", text);
+    stood.put("one", "a.rhai", &[]);
+    stood.write(
+        "b.rhai",
+        "fn begins() { helps(); } fn helps() { throw \"no way\"; }",
+    );
+    stood.put("other", "b.rhai", &[]);
+    stood.write(
+        "c.rhai",
+        "fn begins() { let it = find(\"one\"); it.nothing = 3; }",
+    );
+    stood.put("third", "c.rhai", &[]);
+    stood.write("d.rhai", "fn begins() { loop {} }");
+    stood.put("fourth", "d.rhai", &[]);
+    stood.frames(1);
+
+    let faults = &stood.world.resource::<Faults>().0;
+    let words: Vec<String> = faults.iter().map(|(_, error)| error.words()).collect();
+    let (_, first) = &faults[0];
+
+    assert_eq!(first.file(), "a.rhai");
+    assert_eq!(first.hook(), Some(Hook::Begins));
+    assert_eq!(&text[span_of(text, first.at())], "/");
+    assert_eq!(
+        words,
+        [
+            "Division by zero: 1 / 0",
+            "no way",
+            "there is no part or property nothing",
+            "Too many operations",
+        ]
     );
 }
 

@@ -7,7 +7,7 @@ use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 use crate::{
     Hook, Result, Resumes, Script, Scripting, Scripts, VERBS, defined_in, faults_of, files_used_by,
     quoted_in, script_keeps, scripts_are_known, scripts_begin, scripts_each_frame,
-    scripts_each_step, scripts_hear, scripts_touch,
+    scripts_each_step, scripts_hear, scripts_touch, span_of, used_in,
 };
 
 const SHIPPED: [&str; 4] = [
@@ -274,7 +274,27 @@ fn what_a_script_quotes_and_takes_is_found_in_any_text() {
             );
         }
 
-        files_used_by(text);
+        let used = used_in(text);
+
+        for used in &used {
+            assert!(
+                text.get(used.span.clone())
+                    .is_some_and(|quoted| quoted.contains(&used.file)),
+                "{used:?}"
+            );
+        }
+
+        for file in files_used_by(text) {
+            let is_plain =
+                |letter: char| letter.is_ascii_alphanumeric() || "./-_ ".contains(letter);
+
+            assert!(
+                file.is_empty()
+                    || !file.chars().all(is_plain)
+                    || used.iter().any(|used| used.file == file),
+                "{file} among {used:?}"
+            );
+        }
 
         Verdict::Taken
     });
@@ -305,6 +325,7 @@ fn the_tokens_faults_and_names_of_any_text_lie_within_it() {
 
         for fault in faults_of(text) {
             assert!(text.get(fault.span.clone()).is_some(), "{fault:?}");
+            assert!(text.get(span_of(text, fault.at)).is_some(), "{fault:?}");
         }
 
         Verdict::Taken

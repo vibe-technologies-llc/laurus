@@ -27,7 +27,7 @@ use crate::{
 };
 
 const MOST_BYTES_KEPT: usize = 1 << 18;
-const MOST_TAKEN: usize = 32;
+pub const MOST_TAKEN: usize = 32;
 const MOST_FAULTS_KEPT: usize = 64;
 
 struct Program {
