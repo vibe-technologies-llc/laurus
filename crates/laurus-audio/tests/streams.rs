@@ -12,7 +12,8 @@ use std::{
 
 use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Bands, Clip, Desk, Ears, Heard, Mixer, Piece, RATE as MIXED, Sounding, VoiceId, desk_and_mixer,
+    Bands, Clip, Desk, Ears, Heard, MOST_REFLECTIONS, Mixer, Piece, RATE as MIXED, Sounding,
+    VoiceId, desk_and_mixer,
 };
 
 use crate::{ogg::Recording, wave::wave};
@@ -106,6 +107,7 @@ fn everywhere() -> Heard {
         passes: Bands::OPEN,
         bent: None,
         sent: 0.0,
+        mirrored: [None; MOST_REFLECTIONS],
     })
 }
 

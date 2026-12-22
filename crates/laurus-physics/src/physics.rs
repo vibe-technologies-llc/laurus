@@ -469,26 +469,14 @@ impl Physics {
         })
     }
 
-    pub fn sounds_met(
-        &self,
-        from: DVec3,
-        toward: Vec3,
-        farthest: f64,
-        past: Past<'_>,
-    ) -> Option<(Met, Sounds)> {
-        self.sounds_crossed(from, toward, farthest, past, 1)
-            .into_iter()
-            .next()
-    }
-
-    pub fn sounds_crossed(
+    pub(crate) fn solids_crossed(
         &self,
         from: DVec3,
         toward: Vec3,
         farthest: f64,
         past: Past<'_>,
         most: usize,
-    ) -> Vec<(Met, Sounds)> {
+    ) -> Vec<(ColliderHandle, Met, Sounds)> {
         let Some(toward) = self.along(toward).try_normalize() else {
             return Vec::new();
         };
@@ -532,9 +520,6 @@ impl Physics {
         }
 
         crossed
-            .into_iter()
-            .map(|(_, met, sounds)| (met, sounds))
-            .collect()
     }
 
     pub(crate) fn ground(&mut self) -> RigidBodyHandle {

@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     mem,
+    sync::Arc,
 };
 
 use bevy_ecs::resource::Resource;
@@ -11,7 +12,7 @@ use rapier3d_f64::{
 };
 use rayon::prelude::*;
 
-use crate::breaking::Shard;
+use crate::{barriers::Barrier, breaking::Shard};
 
 const LEAST_FELT: f64 = 0.02;
 const LEAST_SHARE_FELT: f64 = 0.02;
@@ -46,6 +47,8 @@ pub struct Forms {
     cast: HashMap<(String, Cast), Form>,
     chips: HashMap<(String, Cuts), Vec<Form>>,
     cast_anew: HashSet<String>,
+    barriers: HashMap<String, Arc<Barrier>>,
+    changes_of_the_barriers: u64,
 }
 
 pub fn vector(of: DVec3) -> Vector {
@@ -260,7 +263,28 @@ impl Forms {
         }
     }
 
+    pub fn keep_barrier(&mut self, file: String, barrier: Option<Barrier>) {
+        match barrier {
+            Some(barrier) => self.barriers.insert(file, Arc::new(barrier)),
+            None => self.barriers.remove(&file),
+        };
+
+        self.changes_of_the_barriers += 1;
+    }
+
+    pub fn barrier_of(&self, file: &str) -> Option<&Arc<Barrier>> {
+        self.barriers.get(file)
+    }
+
+    pub const fn changes_of_the_barriers(&self) -> u64 {
+        self.changes_of_the_barriers
+    }
+
     pub fn let_go(&mut self, file: &str) {
+        if self.barriers.remove(file).is_some() {
+            self.changes_of_the_barriers += 1;
+        }
+
         self.cast.retain(|(of, _), _| of != file);
         self.chips.retain(|(of, _), _| of != file);
     }

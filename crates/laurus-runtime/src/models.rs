@@ -1,4 +1,5 @@
 pub mod broken;
+pub mod heard;
 pub mod woven;
 
 use std::{
@@ -17,7 +18,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
-use laurus_physics::{Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
+use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
@@ -29,6 +30,7 @@ use rayon::prelude::*;
 
 use self::{
     broken::{Cut as CutInto, Cuttings, broken},
+    heard::barrier_of,
     woven::{unmoved, woven},
 };
 use crate::{
@@ -104,6 +106,7 @@ struct Brought {
     seen: Option<Seen>,
     moves: Option<Arc<Rig>>,
     forms: Vec<(Cast, Form)>,
+    heard: Option<Option<Barrier>>,
 }
 
 struct Following {
@@ -940,6 +943,7 @@ impl Bringer {
             .map(|cast| (*cast, Form::cast(*cast, &pieces)))
             .collect();
 
+        let heard = (*is_seen && *guise == Guise::Whole).then(|| barrier_of(&model));
         let weave = (*is_seen && *guise == Guise::Woven)
             .then(|| wove(&mut model, &asked.file))
             .flatten();
@@ -991,6 +995,7 @@ impl Bringer {
             seen,
             moves,
             forms,
+            heard,
         })
     }
 }
@@ -1201,6 +1206,10 @@ impl Models {
             }
 
             forms.keep(brought.file.clone(), cast, form);
+        }
+
+        if let Some(barrier) = brought.heard {
+            forms.keep_barrier(brought.file.clone(), barrier);
         }
 
         if let Some(mut rig) = brought.moves {

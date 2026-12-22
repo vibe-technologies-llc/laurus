@@ -53,7 +53,7 @@ const KEEPS_NUMBERS_NORMAL: f32 = 1e-18;
 
 const _: () = assert!(LATEST + SHOULDER_ANSWERS_WITHIN + BEFORE <= REMEMBERED);
 
-pub const BLOCKS_TO_RING_OUT: u8 = (REMEMBERED / Block::FRAMES) as u8 + 1;
+pub const BLOCKS_TO_RING_OUT: u16 = (REMEMBERED / Block::FRAMES) as u16 + 1;
 
 type Lanes = [f32; LANES];
 

@@ -14,7 +14,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::{Library, Pack, Plain, imported};
-use laurus_physics::{Past, Physics};
+use laurus_physics::{Forms, Past, Physics};
 use laurus_render::Spot;
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
@@ -1089,6 +1089,50 @@ fn a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_wa
 
     assert_eq!(until(&mut stage, (true, true)), (true, true));
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn a_model_is_kept_for_sound_as_it_is_read_and_again_as_it_is_written_again() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let kept = |stage: &Stage| {
+        let forms = stage.game.world.resource::<Forms>();
+        let triangles = forms
+            .barrier_of("models/square.gltf")
+            .map(|barrier| barrier.triangles());
+
+        (triangles, forms.changes_of_the_barriers())
+    };
+
+    let (triangles, changes) = kept(&stage);
+
+    fs::write(scratch.path("models/square.bin"), square_across(4.0)).expect("a buffer");
+
+    let began = Instant::now();
+
+    while kept(&stage).1 == changes && began.elapsed() < Duration::from_secs(20) {
+        stage.advance(Duration::from_millis(20));
+        thread::sleep(Duration::from_millis(20));
+    }
+
+    let (triangles_again, changes_again) = kept(&stage);
+
+    assert_eq!(triangles, Some(2));
+    assert_eq!(triangles_again, Some(2));
+    assert!(changes_again > changes);
 }
 
 #[test]

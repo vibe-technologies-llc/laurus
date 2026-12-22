@@ -7,7 +7,7 @@ use crate::{
     clip::Clip,
     error::{Error, Result},
     flow::{Opens, Reel},
-    heard::{Echoes, Heard},
+    heard::{Bands, Heard},
     mixer::{HeardThrough, Mixer, Source},
     whereabouts::Whereabouts,
 };
@@ -98,7 +98,7 @@ pub(crate) enum Order {
 
     HearThrough(HeardThrough),
 
-    Echoes(Echoes),
+    RingsFor(Bands),
 }
 
 pub(crate) struct Finished {
@@ -125,7 +125,7 @@ pub struct Desk {
     slots: [Slot; MOST_VOICES],
     whereabouts: Arc<Whereabouts>,
     heard_through: HeardThrough,
-    echoes: Echoes,
+    rings_for: Bands,
 }
 
 pub fn desk_and_mixer() -> (Desk, Mixer) {
@@ -140,7 +140,7 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
             slots: [Slot::default(); MOST_VOICES],
             whereabouts: whereabouts.clone(),
             heard_through: HeardThrough::default(),
-            echoes: Echoes::default(),
+            rings_for: Bands::SHUT,
         },
         Mixer::new(obeyed, gone, whereabouts),
     )
@@ -196,9 +196,9 @@ impl Desk {
         }
     }
 
-    pub fn echoes(&mut self, echoes: Echoes) {
-        if echoes != self.echoes && self.orders.push(Order::Echoes(echoes)).is_ok() {
-            self.echoes = echoes;
+    pub fn rings_for(&mut self, rings_for: Bands) {
+        if rings_for != self.rings_for && self.orders.push(Order::RingsFor(rings_for)).is_ok() {
+            self.rings_for = rings_for;
         }
     }
 

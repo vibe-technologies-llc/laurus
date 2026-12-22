@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 
 use super::Block;
 use crate::{
-    Bands, Clip, Desk, Ears, Echoes, Heard, HeardThrough, MOST_VOICES, Mixer, Piece, RATE, Seat,
-    Sounding, Speakers, desk_and_mixer,
+    Bands, Clip, Desk, Ears, Heard, HeardThrough, MOST_REFLECTIONS, MOST_VOICES, Mirrored, Mixer,
+    Piece, RATE, Seat, Sounding, Speakers, desk_and_mixer,
 };
 
 const EARS: Ears = Ears {
@@ -34,6 +34,7 @@ fn at(toward: DVec3, pitch: f32) -> Heard {
         passes: Bands::OPEN,
         bent: None,
         sent: 0.0,
+        mirrored: [None; MOST_REFLECTIONS],
     })
 }
 
@@ -48,6 +49,7 @@ fn everywhere() -> Heard {
         passes: Bands::OPEN,
         bent: None,
         sent: 0.0,
+        mirrored: [None; MOST_REFLECTIONS],
     })
 }
 
@@ -401,16 +403,14 @@ fn a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not()
             passes: Bands::OPEN,
             bent: None,
             sent: share,
+            mirrored: [None; MOST_REFLECTIONS],
         })
     };
 
     let after = |share: f32| {
         let (mut desk, mut mixer, _) = playing(&clap, false, sent(share));
 
-        desk.echoes(Echoes {
-            rings_for: Bands::splat(1.5),
-            ..Echoes::default()
-        });
+        desk.rings_for(Bands::splat(1.5));
         heard(&mut mixer, 4800, 2);
 
         strength(&heard(&mut mixer, 9600, 2)[0])
@@ -421,6 +421,48 @@ fn a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not()
 
     assert!(in_a_room > 1e-3, "{in_a_room}");
     assert!(nowhere < 1e-9, "{nowhere}");
+}
+
+#[test]
+fn a_sound_nobody_hears_straight_is_heard_by_its_echo_and_its_echo_outlasts_it() {
+    let clip = tone(48_000, 440.0, 0.1);
+    let mut mirrored = [None; MOST_REFLECTIONS];
+
+    mirrored[0] = Some(Mirrored {
+        at: DVec3::X * 40.0,
+        kept: Bands::splat(0.9),
+    });
+
+    let behind_a_wall = EARS.hear(&Sounding {
+        at: DVec3::NEG_Z * 2.0,
+        decibels: 30.0,
+        pitch: 1.0,
+        across: 0.1,
+        is_everywhere: false,
+        comes_nearer: 0.0,
+        passes: Bands::SHUT,
+        bent: None,
+        sent: 0.0,
+        mirrored,
+    });
+    let (mut desk, mut mixer, voice) = playing(&clip, false, behind_a_wall);
+
+    let before_it_is_back = heard(&mut mixer, 4800, 2);
+    let as_it_is_back = heard(&mut mixer, 4800, 2);
+
+    assert!(strength(&before_it_is_back[1]) < 1e-6);
+    assert!(strength(&as_it_is_back[1]) > 0.1);
+    assert!(strength(&as_it_is_back[0]) < 0.01);
+
+    desk.tidy();
+
+    assert!(desk.is_heard(voice));
+
+    heard(&mut mixer, 4800, 2);
+    desk.tidy();
+
+    assert!(!desk.is_heard(voice));
+    assert!(strength(&heard(&mut mixer, 4800, 2)[1]) < 1e-9);
 }
 
 #[test]

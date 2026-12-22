@@ -117,7 +117,7 @@ impl Listening {
 
     pub fn hears<'a>(
         &mut self,
-        (world, sounds): (&World, &mut Sounds),
+        (world, sounds): (&mut World, &mut Sounds),
         sound_of: impl Fn(&str) -> Option<&'a Piece>,
         desk: Option<&mut Desk>,
         at: Option<HeardAt>,

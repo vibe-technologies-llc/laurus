@@ -93,7 +93,9 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
 - **It hears what sounds in the world** (`Noises`, `minds/hearing.rs`): a `sound` that plays, of the group effects or
   voices and not `everywhere`. `hearing` is how far one of 0 dB carries to it, ten times as far for 20 dB more, and what
   stands between leaves less of that, by what the acoustics let through or bring round an edge
-  (`a_louder_sound_is_heard_from_farther_and_one_behind_a_wall_from_nearer`). It is deaf until it says otherwise. The
+  (`a_louder_sound_is_heard_from_farther_and_one_behind_a_wall_from_nearer`). It goes by the solids alone
+  (`by_the_solids`), and not by models without one as a listener does (`sound.md`), since a game played from a tape has read
+  no models and must end the same. It is deaf until it says otherwise. The
   one heard best is where it was heard. Its own sounds are not heard: what hangs from it, and what its script plays,
   which `play` marks with who asked (`PlayedBy`)
   (`a_mind_hears_neither_itself_nor_music_nor_what_is_everywhere`). Volumes a person sets change nothing of it.

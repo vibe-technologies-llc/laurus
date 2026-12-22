@@ -122,7 +122,7 @@ impl Stage {
 
         if let Some(edited) = &mut self.edited {
             edited.scrubbed.listening.hears(
-                (&self.game.world, &mut self.sounds),
+                (&mut self.game.world, &mut self.sounds),
                 |file| self.films.sound_of(file),
                 desk,
                 at,

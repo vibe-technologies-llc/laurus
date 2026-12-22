@@ -34,8 +34,13 @@ before `Answer`.
 - **`kilograms` wins over `density`**, spread over the solids by their volume.
 - **`sounds_like` is what a solid is to sound** (`Sounds`): stone unless said, or wood, glass, cloth, metal, earth or
   water, each with what it absorbs and what it lets through in three bands. It is packed into the collider beside the
-  entity, so `sounds_met` and `sounds_crossed` answer it without the world; the second crosses each thing once, up
+  entity, so `Hearing` answers it without the world, the first thing met or each thing crossed once, up
   to as many as it is asked for (`a_ray_of_sound_crosses_each_thing_once_and_says_what_it_is_made_of`).
+- **What has no solid can still stop a sound** (`Barriers`): a `Barrier` is the triangles of a model kept for sound alone,
+  shared by all that wear it and kept beside the forms (`Forms::barrier_of`), and a tree over where each stands is
+  mended as few move and built anew as many do (`many_models_moved_at_once_are_met_as_few_are`). Nothing touches it, and no
+  body, walk or ray of a script asks it. `Hearing` is given it as `Drawn`, with who is left out, or is `by_the_solids` alone
+  (`sound.md`).
 - **`walker` stands upright on its feet**, where its place is, and is no `solid` of its own.
 
 ## Layers

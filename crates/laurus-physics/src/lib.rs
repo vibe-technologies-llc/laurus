@@ -1,5 +1,6 @@
 mod allowed;
 mod around;
+mod barriers;
 mod boats;
 mod breaking;
 mod bulk;
@@ -8,6 +9,7 @@ mod cloth;
 mod fluids;
 mod form;
 mod hanging;
+mod hearing;
 mod joints;
 mod layers;
 mod limbs;
@@ -29,6 +31,7 @@ mod walking;
 
 pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
+    barriers::{Barrier, Barriers},
     boats::{Boat, Rudder, Screw, boats_sail},
     breaking::{Borne, Breaks, Shard, jolted},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
@@ -39,6 +42,7 @@ pub use crate::{
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, Piece},
     hanging::would_be_a_body,
+    hearing::{Drawn, Hearing, Stopped},
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     limbs::{
         Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, limbs_follow, limbs_hold,

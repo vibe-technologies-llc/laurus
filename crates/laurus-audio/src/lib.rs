@@ -1,6 +1,7 @@
 mod clip;
 mod decoding;
 mod desk;
+mod echo;
 mod error;
 mod flow;
 #[cfg(test)]
@@ -27,9 +28,7 @@ pub use crate::{
     desk::{Desk, Piece, VoiceId, desk_and_mixer},
     error::{Error, Result},
     flow::{Opens, Reel},
-    heard::{
-        Bands, Bent, Ears, Echoes, Heard, MOST_REFLECTIONS, Reflection, Sounding, Space, Wall,
-    },
+    heard::{Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Reflection, Sounding},
     mixer::{HeardThrough, Mixer},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
 };

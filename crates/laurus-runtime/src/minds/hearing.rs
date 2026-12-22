@@ -1,11 +1,10 @@
 use bevy_ecs::{entity::Entity, world::World};
 use glam::DVec3;
-use laurus_audio::Bands;
-use laurus_physics::{Past, Physics};
+use laurus_physics::{Hearing, Physics};
 
 use super::thinking::{eyes_of, is_of, standing};
 use crate::{
-    acoustics,
+    acoustics::{self, Reached},
     sound::{EFFECTS, PlayedBy, Sound, VOICES},
 };
 
@@ -27,16 +26,9 @@ fn is_heeded(sound: &Sound) -> bool {
 }
 
 fn let_through(world: &World, noise: &Noise, ears: DVec3) -> f64 {
-    let physics = world.resource::<Physics>();
-    let past = Past::one(noise.of);
-
-    let passes = acoustics::passes(physics, noise.at, ears, past);
-
-    let round = if passes == Bands::OPEN {
-        0.0
-    } else {
-        acoustics::bent(physics, noise.at, ears, past).map_or(0.0, |bent| bent.kept.loudness())
-    };
+    let hearing = Hearing::by_the_solids(world.resource::<Physics>(), Some(noise.of));
+    let Reached { passes, bent } = acoustics::reached(&hearing, noise.at, ears);
+    let round = bent.map_or(0.0, |bent| bent.kept.loudness());
 
     f64::from(passes.loudness().max(round))
 }

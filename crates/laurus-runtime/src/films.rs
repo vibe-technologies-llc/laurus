@@ -12,7 +12,7 @@ use bevy_ecs::{
     world::{World as Entities, WorldId},
 };
 use glam::{DVec3, Vec3};
-use laurus_audio::{Bands, Desk, Ears, Piece, Sounding, VoiceId};
+use laurus_audio::{Bands, Desk, Ears, MOST_REFLECTIONS, Piece, Sounding, VoiceId};
 use laurus_core::{Besides, Coding, Corner, Grid, span};
 use laurus_platform::Size;
 use laurus_render::{
@@ -403,6 +403,7 @@ fn sounding(wanted: &Wanted, ears: &Ears) -> Sounding {
         passes: Bands::OPEN,
         bent: None,
         sent: 0.0,
+        mirrored: [None; MOST_REFLECTIONS],
     }
 }
 

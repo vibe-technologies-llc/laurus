@@ -22,8 +22,9 @@ for them (`Sink`, in `laurus-pipewire`).
   has. A voice is read between its samples by a windowed sinc, dulled by two poles, panned over the
   `Speakers` by their bearings and faded over 12 ms whenever what is heard of it changes, so nothing
   clicks. The limiter after it is the only place loudness is bent.
-- **At most `MOST_VOICES`, the loudest.** All 64 cost about 7% of one core in a release build before speakers, and about 11%
-  through headphones as the head turns (`what_all_voices_cost_as_a_head_turns`).
+- **At most `MOST_VOICES`, the loudest.** All 64 cost about 8 to 10% of one core in a release build before speakers, and about 12%
+  through headphones as the head turns; with the echoes of 16 of them, the most there are, about 2% more either way
+  (`what_all_voices_cost_as_a_head_turns`).
   `laurus-audio` is built at `opt-level = 3` even for `dev`, as the callback is not in time at 0.
 - **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
   with distance, higher as it nears, kept by what it passes through in three `Bands`, and heard from round
@@ -91,6 +92,12 @@ for them (`Sink`, in `laurus-pipewire`).
   lanes side by side, over 8 blocks, and the next turn begins from where that ended. A whole turn a second, told 60 times,
   leaves what it adds to a tone 38 dB below it
   (`a_head_that_turns_quickly_hears_neither_a_step_nor_a_second_tone`).
+- **Each voice has a line of its echoes** (`echo.rs`): what it plays, kept for two thirds of a second and tapped once for each
+  `Reflection`, later, duller and from its own side, by the speakers' panning or by the two ears of a sphere. A tap whose delay
+  moves by less than a hundredth of a second glides there, as an echo's pitch bends when one walks to a wall; a farther one is
+  another wall, and is faded out before the new one is faded in. A voice with no echo keeps no line filled and costs
+  nothing, and one that ended goes on for as long as its echoes are still under way
+  (`a_sound_nobody_hears_straight_is_heard_by_its_echo_and_its_echo_outlasts_it`).
 - **A voice that ended rings out** for as long as a `Head` remembers (`BLOCKS_TO_RING_OUT`), so the far ear hears its end.
   `KEEPS_NUMBERS_NORMAL` is added to what goes in, as filters that run out into silence are slow in subnormal numbers.
 
@@ -115,25 +122,57 @@ for them (`Sink`, in `laurus-pipewire`).
   heard from where it has got to. Setting `plays` again begins it again.
 - **The world's clock is the sound's**: paused is silent, half as fast is an octave lower. What is
   `everywhere` keeps real time and pauses with the rest.
-- **What lies between is traced against the solids** (`acoustics.rs`), passing over what makes the sound and
-  stopping short of the listener's own body (`SHORT_OF_THE_EARS`). Each thing crossed, up to four, keeps of the sound
+- **What a sound meets on its way is asked of `Hearing`** (`physics.md`): the solids, and the models that have none.
+  A model without a `solid` is a wall by its own triangles, off by a fiftieth of its size and at most a tenth of a metre
+  (`barrier_of`, `models/heard.rs`), and sounds like stone; what light goes through, what is cut by its picture and what is skinned is left out, as
+  leaves, panes and people are no walls. The model itself was chosen over a box or a hull around it, since a house is one model
+  and its doorway must stay open (`a_house_is_heard_as_it_stands_with_its_doorway_open`). A whole street of four million triangles is kept
+  by 80 000, off by 0.4 m, in 14 MB: `MOST_TRIANGLES` is the most, and what has more is taken twice as coarse until it has not.
+  It is worked out where the model is read and never on a frame.
+- **A solid has the last word**: a model with one on it, above it or below it is heard by that alone, and so is one that is
+  walked, moved by clips, a piece or a cloth (`Barred`, `sound/barred.rs`,
+  `a_model_with_a_solid_is_heard_as_its_solid_says_and_one_worn_by_a_walker_is_no_wall`). So a model that should let sound by, or sound
+  like wood, is given a `solid`. A model within half a metre of a solid on the same way is that same wall and
+  counts once (`a_wall_drawn_by_one_entity_and_solid_by_another_is_one_wall`). What is narrower than `NARROWEST_HEARD` is no wall, and a
+  sound passes over the model it hangs from while that is a thing and no room, under three metres
+  (`a_sound_in_the_model_that_makes_it_is_not_muffled_by_it`).
+- **What lies between keeps some of a sound** (`acoustics/openings.rs`), passing over what makes it and
+  stopping short of the listener's own body (`SHORT_OF_THE_EARS`). Each thing crossed, up to four, keeps
   what its `sounds_like` lets through, so a curtain and a wall are not the same
-  (`a_curtain_lets_more_through_than_a_wall_and_two_walls_less_than_one`). Where the way is not open, points round where
-  it was stopped, in eight ways and four widths, are tried for one both ends see, and the shortest is heard from there,
+  (`a_curtain_lets_more_through_than_a_wall_and_two_walls_less_than_one`). Where the way is not open, the edge of what stops it is
+  sought in eight ways up to ten metres off, going on past what stands beside it, and the sound is heard from that edge,
   later and duller by Maekawa's loss over how much farther it is, at most 24 dB
-  (`a_sound_round_a_corner_is_heard_from_its_edge_farther_away_and_duller`). Both glide over 0.15 s. Sounds are traced
-  on rayon's threads.
+  (`a_sound_round_a_corner_is_heard_from_its_edge_farther_away_and_duller`).
+- **An opening lets in as much as it is wide** beside the waves that go through it: half the width of the first Fresnel zone
+  to either side lets a band by whole, half as much lets half by, so a gap keeps its highs and
+  loses its lows (`a_narrow_opening_lets_less_in_than_a_wide_one_and_least_of_its_lows`). The same measure is taken where the way
+  is open and where it goes round an edge, and both say the same where one becomes the other. So a sound comes in little by little
+  as a door is opened and never at once as the leaf leaves the line
+  (`a_sound_is_let_in_little_by_little_as_a_door_is_opened`,
+  `a_door_that_is_opened_lets_a_sound_in_alike_at_any_frame_rate`). What runs alongside the way, a floor or the walls of a corridor,
+  narrows nothing. All of it glides over 0.15 s. Sounds are traced on rayon's threads.
+- **An echo comes from where the sound is** (`acoustics/echoes.rs`): the walls to the six sides of the sound and to the six
+  sides of the listener each mirror the sound behind them, and the image is heard if the way to it meets that wall and the wall is seen
+  from the sound (`an_echo_comes_from_the_wall_beside_a_sound_that_the_listener_does_not_stand_by`). So two sounds in one place are echoed
+  apart. An echo keeps what the wall reflects, less what it scatters. One that is under 0.7 m
+  longer than the straight way colours a sound and is not heard apart from it, and is left out until 1.7 m
+  (`an_echo_too_close_behind_the_sound_to_be_told_apart_is_left_out`), or every floor would comb what stands on it.
+  Only the `MOST_ECHOING` loudest are echoed, within 300 m, so the echoes of many cost no more than those of sixteen
+  (`only_the_loudest_of_many_sounds_are_echoed`). An echo that goes to another wall fades out before the next is heard.
 - **The room is traced from the ears once a frame**: 64 rays over a sphere turned each frame, three bounces each, give
   the mean free path and what is absorbed in each band, a ray that leaves counting as absorbed whole. Eyring's
   formula gives how long each band rings, within a fifth of it for a closed box
   (`a_closed_room_rings_as_long_as_eyring_says_and_by_what_its_walls_absorb`), and the critical distance how much a
-  sound sends to the room, times what reaches the room of it. Six more rays, one to each side, are the walls an echo
-  comes back from. It glides over half a second and reaches the mixer as `Echoes` through `Desk::echoes`, sent only as it changes.
-  What is traced is the solids, not the renderer's triangles: what has no `solid` neither stops nor echoes a sound.
+  sound sends to the room, times what reaches the room of it. It glides over half a second and reaches the mixer
+  through `Desk::rings_for`, sent only as it changes.
+- **What all of it costs a frame** (`what_many_sounds_in_a_town_cost_a_frame`, 144 houses of five walls): of one core,
+  0.06 ms with one sound, 0.4 to 0.5 with 16, 1.5 with 64 and 2.5 with 300 where the walls are solids, and about 0.08, 0.7, 2.4 and 4.5
+  where they are models without one; with threads to spare, 0.5 to 0.7 ms with 64. It stops growing at `MOST_VOICES`: what is not among so many loudest
+  before any wall is looked at again every fourth frame, which the glide hides
+  (`a_sound_among_too_many_to_be_heard_at_once_still_learns_of_a_wall_put_before_it`).
 - **The room rings in the mixer** (`reverb.rs`): sixteen lines of prime lengths mixed by a Householder matrix, each
-  keeping its three bands by how long they ring, after a pre-delay, with the six echoes tapped from the same line and
-  panned from their sides. Each voice sends to it as much as `sent` says, faded with the rest, so a voice that ends rings
-  on and one sent nothing does not
+  keeping its three bands by how long they ring, after a pre-delay. Each voice sends to it as much as `sent` says, faded with the
+  rest and turned down with the volume it is under, so a voice that ends rings on and one sent nothing does not
   (`a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not`). It rings for as long as it is told in
   each band (`a_room_rings_for_as_long_as_it_is_told_in_each_band`) and gives back about what it is sent however long
   that is. Silent, it does nothing.

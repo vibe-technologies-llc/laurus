@@ -135,7 +135,7 @@ impl Bench {
         });
 
         self.listening.hears(
-            (&self.game.world, &mut self.sounds),
+            (&mut self.game.world, &mut self.sounds),
             |_| None,
             Some(&mut self.desk),
             at,

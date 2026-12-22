@@ -27,15 +27,9 @@ pub struct Bent {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Wall {
+pub struct Mirrored {
     pub at: DVec3,
-    pub kept: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Space {
-    pub rings_for: Bands,
-    pub walls: [Option<Wall>; MOST_REFLECTIONS],
+    pub kept: Bands,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -43,12 +37,7 @@ pub struct Reflection {
     pub toward: Vec3,
     pub after: f32,
     pub gain: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Echoes {
-    pub rings_for: Bands,
-    pub reflections: [Reflection; MOST_REFLECTIONS],
+    pub highest: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +58,7 @@ pub struct Sounding {
     pub passes: Bands,
     pub bent: Option<Bent>,
     pub sent: f32,
+    pub mirrored: [Option<Mirrored>; MOST_REFLECTIONS],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,6 +71,7 @@ pub struct Heard {
     pub(crate) spread: f32,
     pub(crate) is_everywhere: bool,
     pub(crate) sent: f32,
+    pub(crate) reflections: [Reflection; MOST_REFLECTIONS],
 }
 
 impl Bands {
@@ -141,13 +132,14 @@ impl Bands {
     }
 }
 
-impl Default for Echoes {
-    fn default() -> Self {
-        Self {
-            rings_for: Bands::SHUT,
-            reflections: [Reflection::default(); MOST_REFLECTIONS],
-        }
-    }
+fn highest_heard(kept: Bands, over: f32) -> f32 {
+    let through_air = HIGHEST_HEARD / (1.0 + over / AIR_HALVES_THE_HIGHEST_OVER);
+    let dulled = 1.0 - kept.highs_kept();
+
+    through_air
+        .ln()
+        .lerp(HIGHEST_THROUGH_A_WALL.min(through_air).ln(), dulled)
+        .exp()
 }
 
 impl Heard {
@@ -172,9 +164,14 @@ impl Heard {
     }
 
     #[must_use]
-    pub const fn quieted(self, share: f32) -> Self {
+    pub fn quieted(self, share: f32) -> Self {
         Self {
             gain: self.gain * share,
+            sent: self.sent * share,
+            reflections: self.reflections.map(|reflection| Reflection {
+                gain: reflection.gain * share,
+                ..reflection
+            }),
             ..self
         }
     }
@@ -214,6 +211,7 @@ impl Ears {
                 spread: 1.0,
                 is_everywhere: true,
                 sent: 0.0,
+                reflections: [Reflection::default(); MOST_REFLECTIONS],
             };
         }
 
@@ -237,13 +235,6 @@ impl Ears {
             .lerp(toward.normalize_or_zero(), 1.0 - straight_share)
             .normalize_or(apart.normalize_or_zero());
 
-        let through_air = HIGHEST_HEARD / (1.0 + distance / AIR_HALVES_THE_HIGHEST_OVER);
-        let dulled = 1.0 - heard.highs_kept();
-
-        let highest = through_air
-            .ln()
-            .lerp(HIGHEST_THROUGH_A_WALL.min(through_air).ln(), dulled)
-            .exp();
         let nears = sounding.comes_nearer;
         let doppler = if nears.abs() > FASTEST {
             1.0
@@ -256,30 +247,27 @@ impl Ears {
             away,
             gain: loud * heard.loudness(),
             pace: pitch * doppler,
-            highest,
+            highest: highest_heard(heard, distance),
             spread: (1.0 - distance / around).clamp(0.0, 1.0),
             is_everywhere: false,
             sent: loud * sounding.sent.max(0.0),
+            reflections: sounding.mirrored.map(|mirrored| {
+                mirrored.map_or_else(Reflection::default, |mirrored| {
+                    self.reflection(&mirrored, loud, away)
+                })
+            }),
         }
     }
 
-    pub fn echoes(&self, space: &Space) -> Echoes {
-        let reflections = space.walls.map(|wall| {
-            wall.map_or_else(Reflection::default, |wall| {
-                let apart = (wall.at - self.at).as_vec3();
-                let there_and_back = 2.0 * apart.length();
+    fn reflection(&self, mirrored: &Mirrored, loud: f32, away: f32) -> Reflection {
+        let apart = (mirrored.at - self.at).as_vec3();
+        let way = apart.length().max(away);
 
-                Reflection {
-                    toward: self.turned(apart.normalize_or_zero()),
-                    after: there_and_back / SOUND_GOES as f32,
-                    gain: wall.kept.clamp(0.0, 1.0) / there_and_back.max(1.0),
-                }
-            })
-        });
-
-        Echoes {
-            rings_for: space.rings_for,
-            reflections,
+        Reflection {
+            toward: self.turned(apart.normalize_or_zero()),
+            after: (way - away) / SOUND_GOES as f32,
+            gain: loud * mirrored.kept.loudness() / way,
+            highest: highest_heard(mirrored.kept, way),
         }
     }
 }
@@ -288,7 +276,7 @@ impl Ears {
 mod tests {
     use glam::{DVec3, Vec3};
 
-    use super::{Bands, Bent, Ears, MOST_REFLECTIONS, SOUND_GOES, Sounding, Space, Wall};
+    use super::{Bands, Bent, Ears, MOST_REFLECTIONS, Mirrored, SOUND_GOES, Sounding};
 
     const EARS: Ears = Ears {
         at: DVec3::new(1000.0, 2.0, 0.0),
@@ -307,6 +295,7 @@ mod tests {
             passes: Bands::OPEN,
             bent: None,
             sent: 0.0,
+            mirrored: [None; MOST_REFLECTIONS],
         }
     }
 
@@ -413,24 +402,38 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_beside_the_ears_echoes_back_after_the_time_sound_takes_there_and_back() {
-        let wall = Wall {
-            at: EARS.at + DVec3::Z * 17.15,
-            kept: 0.8,
-        };
-        let mut walls = [None; MOST_REFLECTIONS];
+    fn a_wall_brings_a_sound_back_as_from_behind_it_later_by_the_longer_way() {
+        let bell_ahead = EARS.at + DVec3::X * 10.0;
+        let behind_a_wall_at_the_right = bell_ahead + DVec3::Z * 24.0;
+        let mut mirrored = [None; MOST_REFLECTIONS];
 
-        walls[0] = Some(wall);
-
-        let echoes = EARS.echoes(&Space {
-            rings_for: Bands::splat(1.2),
-            walls,
+        mirrored[2] = Some(Mirrored {
+            at: behind_a_wall_at_the_right,
+            kept: Bands {
+                low: 0.8,
+                mid: 0.8,
+                high: 0.2,
+            },
         });
-        let first = echoes.reflections[0];
 
-        assert!((first.after - 34.3 / SOUND_GOES as f32).abs() < 1e-4);
-        assert!(first.toward.distance(Vec3::X) < 1e-5);
-        assert!((first.gain - 0.8 / 34.3).abs() < 1e-5);
-        assert!(echoes.reflections[1..].iter().all(|none| none.gain == 0.0));
+        let heard = EARS.hear(&Sounding {
+            at: bell_ahead,
+            mirrored,
+            ..bell()
+        });
+        let quieter = heard.quieted(0.5);
+
+        let echo = heard.reflections[2];
+
+        assert!((echo.after - 16.0 / SOUND_GOES as f32).abs() < 1e-4);
+        assert!(
+            echo.toward
+                .distance(Vec3::new(24.0, 0.0, -10.0).normalize())
+                < 1e-5
+        );
+        assert!((echo.gain - 0.8 / 26.0).abs() < 1e-5);
+        assert!(echo.highest < 0.5 * heard.highest);
+        assert!((quieter.reflections[2].gain - 0.4 / 26.0).abs() < 1e-5);
+        assert!(heard.reflections[0].gain == 0.0);
     }
 }

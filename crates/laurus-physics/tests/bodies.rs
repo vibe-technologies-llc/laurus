@@ -1,7 +1,7 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_physics::{
-    Body, Cast, Form, Forms, Moving, Past, Physics, Piece, Solid, Sounds, Touches, Walker,
+    Body, Cast, Form, Forms, Hearing, Moving, Past, Physics, Piece, Solid, Sounds, Touches, Walker,
     would_meet,
 };
 use laurus_scene::{Model, Place, Terrain};
@@ -366,13 +366,20 @@ fn a_ray_of_sound_crosses_each_thing_once_and_says_what_it_is_made_of() {
     let physics = yard.world.resource::<Physics>();
     let from = DVec3::new(0.0, 1.0, 0.0);
 
-    let crossed = physics.sounds_crossed(from, Vec3::NEG_Z, 100.0, Past::default(), 4);
-    let two = physics.sounds_crossed(from, Vec3::NEG_Z, 100.0, Past::default(), 2);
-    let first = physics.sounds_met(from, Vec3::NEG_Z, 100.0, Past::default());
+    let hearing = Hearing::by_the_solids(physics, None);
+    let past_the_curtain = Hearing::by_the_solids(physics, Some(curtain));
+
+    let crossed = hearing.crossed(from, DVec3::NEG_Z, 100.0, 4);
+    let two = hearing.crossed(from, DVec3::NEG_Z, 100.0, 2);
+    let first_by = |hearing: &Hearing<'_>| {
+        hearing
+            .first_met(from, DVec3::NEG_Z, 100.0)
+            .map(|stopped| (stopped.met.entity, stopped.sounds))
+    };
 
     let whose: Vec<(Entity, Sounds)> = crossed
         .iter()
-        .map(|(met, sounds)| (met.entity, *sounds))
+        .map(|stopped| (stopped.met.entity, stopped.sounds))
         .collect();
 
     assert_eq!(
@@ -383,18 +390,10 @@ fn a_ray_of_sound_crosses_each_thing_once_and_says_what_it_is_made_of() {
             (behind, Sounds::Wood)
         ]
     );
-    assert!((crossed[1].0.distance - 4.5).abs() < 1e-6, "{crossed:?}");
+    assert!((crossed[1].met.distance - 4.5).abs() < 1e-6, "{crossed:?}");
     assert_eq!(two.len(), 2);
-    assert_eq!(
-        first.map(|(met, sounds)| (met.entity, sounds)),
-        Some((curtain, Sounds::Cloth))
-    );
-    assert_eq!(
-        physics
-            .ray(from, Vec3::NEG_Z, 100.0, Past::one(curtain))
-            .map(|met| met.entity),
-        Some(wall)
-    );
+    assert_eq!(first_by(&hearing), Some((curtain, Sounds::Cloth)));
+    assert_eq!(first_by(&past_the_curtain), Some((wall, Sounds::Stone)));
 }
 
 #[test]

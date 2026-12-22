@@ -10,19 +10,23 @@ use bevy_ecs::{component::Component, entity::Entity, query::Has, world::World};
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_audio::{
-    Bands, Bent, Desk, Ears, Heard, MOST_VOICES, MediaSource, Piece, Sounding, VoiceId,
+    Bands, Bent, Desk, Ears, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored, Piece,
+    Sounding, VoiceId,
 };
 use laurus_core::span;
-use laurus_physics::{Past, Physics};
+use laurus_physics::Hearing;
 use laurus_scene::{Clock, Kind, Standing};
 use rayon::prelude::*;
 
 use crate::{
-    acoustics::{self, Room},
+    acoustics::{self, Face, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached},
     error::{Error, Result},
     preferences::Volumes,
     roots::Roots,
-    sound::engine::{Engine, Revs, Working},
+    sound::{
+        barred::Barred,
+        engine::{Engine, Revs, Working},
+    },
     subtitles::{HeardFrom, Speaking},
     watch::{Eye, Watcher},
 };
@@ -32,7 +36,10 @@ const WALLS_MATTER_WITHIN: f64 = 300.0;
 const A_WALL_IS_HEARD_OVER: f64 = 0.15;
 const SPEED_IS_HEARD_OVER: f64 = 0.06;
 const A_ROOM_IS_HEARD_OVER: f64 = 0.5;
-const NOTHING_BENT: f32 = 1e-3;
+const NOTHING_HEARD_OF_IT: f32 = 1e-3;
+const MOST_ECHOING: usize = 16;
+const FRAMES_BETWEEN_TWO_LOOKS: u64 = 4;
+const AS_FAR_AS_ONE_WALL_MOVES: f64 = 0.5;
 const SECONDS_AN_ENGINE_GLIDES_OVER: f64 = 0.1;
 
 pub const EFFECTS: &str = "effects";
@@ -70,6 +77,7 @@ laurus_scene::part! {
     }
 }
 
+mod barred;
 pub(crate) mod engine;
 
 const LONGEST_READING: Duration = Duration::from_secs(10);
@@ -98,14 +106,26 @@ struct Playing {
     nears: f64,
     passes: Bands,
     bent: Option<Bent>,
+    reached: Option<Reached>,
+    stood: Option<DVec3>,
+    mirrored: Mirrors,
     revs: Option<Revs>,
     voice: Option<VoiceId>,
 }
 
+type Mirrors = [Option<Mirrored>; MOST_REFLECTIONS];
+
 #[derive(Clone, Copy, Debug)]
-struct Reached {
-    passes: Bands,
-    bent: Option<Bent>,
+struct Carried {
+    reached: Reached,
+    mirrored: Mirrors,
+}
+
+impl Carried {
+    const OPEN: Self = Self {
+        reached: Reached::OPEN,
+        mirrored: [None; MOST_REFLECTIONS],
+    };
 }
 
 struct Wanted {
@@ -150,6 +170,7 @@ pub struct Sounds {
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
+    barred: Barred,
     room: Option<Room>,
     turn: u64,
     eye: Eye,
@@ -222,24 +243,76 @@ fn toward(was: Bands, is: Bands, by: f32) -> Bands {
     was.plus(is.plus(was.scaled(-1.0)).scaled(by))
 }
 
-fn reached(of: Entity, sound: &Sound, at: DVec3, ears: &Ears, physics: &Physics) -> Reached {
-    let distance = at.distance(ears.at);
+fn is_told_by_the_walls(sound: &Sound, at: DVec3, ears: &Ears) -> bool {
+    !sound.everywhere && at.distance(ears.at) < WALLS_MATTER_WITHIN
+}
 
-    if sound.everywhere || distance >= WALLS_MATTER_WITHIN {
-        return Reached {
-            passes: Bands::OPEN,
-            bent: None,
-        };
+fn loudest_first(wanted: &[Wanted], ears: &Ears, volumes: &Volumes) -> HashMap<Entity, usize> {
+    let mut told: Vec<(f64, Entity)> = wanted
+        .iter()
+        .filter(|one| is_told_by_the_walls(&one.sound, one.at, ears))
+        .map(|one| {
+            let away = one.at.distance(ears.at).max(f64::from(one.sound.across));
+            let turned_to = f64::from(volumes.share(&one.sound.group)) / away.max(f64::EPSILON);
+            let loud = f64::from(one.sound.decibels) + 20.0 * turned_to.log10();
+
+            (loud, one.of)
+        })
+        .collect();
+
+    told.sort_by(|(one, of), (other, by)| other.total_cmp(one).then(of.cmp(by)));
+    told.into_iter()
+        .enumerate()
+        .map(|(rank, (_, of))| (of, rank))
+        .collect()
+}
+
+fn carried(
+    hearing: &Hearing<'_>,
+    from: DVec3,
+    ears: DVec3,
+    around_the_ears: Option<&[Option<Face>; MOST_REFLECTIONS]>,
+) -> Carried {
+    Carried {
+        reached: reached(hearing, from, ears),
+        mirrored: around_the_ears.map_or([None; MOST_REFLECTIONS], |faces| {
+            mirrored(hearing, from, ears, faces)
+        }),
     }
+}
 
-    let passes = acoustics::passes(physics, at, ears.at, Past::one(of));
-    let bent = if passes == Bands::OPEN {
-        None
-    } else {
-        acoustics::bent(physics, at, ears.at, Past::one(of))
-    };
+fn is_looked_at_again(of: Entity, rank: usize, turn: u64) -> bool {
+    let is_its_turn = (u64::from(of.index_u32()) + turn).is_multiple_of(FRAMES_BETWEEN_TWO_LOOKS);
 
-    Reached { passes, bent }
+    rank < MOST_VOICES || is_its_turn
+}
+
+fn goes_toward(
+    was: Option<Mirrored>,
+    is: Option<Mirrored>,
+    moved: f64,
+    by: f32,
+) -> Option<Mirrored> {
+    let is_the_same_wall =
+        |was: &Mirrored, is: &Mirrored| was.at.distance(is.at) <= moved + AS_FAR_AS_ONE_WALL_MOVES;
+
+    match (was, is) {
+        (Some(was), Some(is)) if is_the_same_wall(&was, &is) => Some(Mirrored {
+            kept: toward(was.kept, is.kept, by),
+            ..is
+        }),
+
+        (Some(was), _) => Some(Mirrored {
+            kept: toward(was.kept, Bands::SHUT, by),
+            ..was
+        })
+        .filter(|mirrored| mirrored.kept.loudness() > NOTHING_HEARD_OF_IT),
+
+        (None, is) => is.map(|is| Mirrored {
+            kept: toward(Bands::SHUT, is.kept, by),
+            ..is
+        }),
+    }
 }
 
 impl Playing {
@@ -251,19 +324,30 @@ impl Playing {
             nears: 0.0,
             passes: Bands::OPEN,
             bent: None,
+            reached: None,
+            stood: None,
+            mirrored: [None; MOST_REFLECTIONS],
             revs: None,
             voice: None,
         }
     }
 
-    fn follows(&mut self, reached: Reached, is_new: bool, passed: f64) {
-        if is_new {
+    fn follows(&mut self, Carried { reached, mirrored }: Carried, at: DVec3, passed: f64) {
+        self.reached = Some(reached);
+
+        let Some(stood) = self.stood.replace(at) else {
             self.passes = reached.passes;
             self.bent = reached.bent;
-            return;
-        }
+            self.mirrored = mirrored;
 
+            return;
+        };
         let by = share(passed, A_WALL_IS_HEARD_OVER) as f32;
+        let moved = stood.distance(at);
+
+        for (was, is) in self.mirrored.iter_mut().zip(mirrored) {
+            *was = goes_toward(*was, is, moved, by);
+        }
 
         self.passes = toward(self.passes, reached.passes, by);
         self.bent = match (self.bent, reached.bent) {
@@ -279,7 +363,7 @@ impl Playing {
                 kept: toward(was.kept, Bands::SHUT, by),
                 ..was
             })
-            .filter(|bent| bent.kept.loudness() > NOTHING_BENT),
+            .filter(|bent| bent.kept.loudness() > NOTHING_HEARD_OF_IT),
             (None, None) => None,
         };
     }
@@ -303,11 +387,10 @@ impl Playing {
         sound: &Sound,
         at: DVec3,
         ears: &Ears,
-        (reached, room): (Reached, Option<Room>),
+        (carried, room): (Carried, Option<Room>),
         passed: f64,
     ) -> Sounding {
         let distance = at.distance(ears.at);
-        let is_new = self.was.is_none();
 
         if passed > 0.0 {
             let nears = self.was.map_or(0.0, |was| (was - distance) / passed);
@@ -316,7 +399,7 @@ impl Playing {
             self.was = Some(distance);
         }
 
-        self.follows(reached, is_new, passed);
+        self.follows(carried, at, passed);
 
         let reaches_the_room = self
             .bent
@@ -338,6 +421,7 @@ impl Playing {
             passes: self.passes,
             bent: self.bent,
             sent,
+            mirrored: self.mirrored,
         }
     }
 }
@@ -363,6 +447,7 @@ impl Sounds {
             says,
             said,
             playing: HashMap::new(),
+            barred: Barred::default(),
             room: None,
             turn: 0,
             eye,
@@ -524,6 +609,8 @@ impl Sounds {
             desk.tidy();
         }
 
+        self.barred.follows(world);
+
         let clock = *world.resource::<Clock>();
         let mut sounding =
             world.query::<(Entity, &Sound, &Standing, Has<Engine>, Option<&SentTo>)>();
@@ -564,7 +651,7 @@ impl Sounds {
 
     pub(crate) fn hears_what_is_cued(
         &mut self,
-        world: &World,
+        world: &mut World,
         mut desk: Option<&mut Desk>,
         (ears, volume): (&Ears, f32),
         (cued, strays): (&[Cued], f64),
@@ -579,6 +666,8 @@ impl Sounds {
         if cued.is_empty() && self.playing.is_empty() {
             return false;
         }
+
+        self.barred.follows(world);
 
         let wanted: Vec<Wanted> = cued
             .iter()
@@ -640,26 +729,48 @@ impl Sounds {
             .iter()
             .map(|wanted| engine::working(world, wanted.of))
             .collect();
-        let physics = world.resource::<Physics>();
         let volumes = *world.resource::<Volumes>();
 
-        let reached: Vec<Reached> = wanted
+        let ranks = loudest_first(wanted, ears, &volumes);
+        let around_the_ears = self.barred.heard(world, None, |hearing| {
+            faces_around(hearing, ears.at, SHORT_OF_THE_EARS)
+        });
+        let (barred, playing, turn) = (&self.barred, &self.playing, self.turn);
+
+        let carried: Vec<Carried> = wanted
             .par_iter()
             .zip(&works)
             .map(|(wanted, working)| {
-                let past = working.map_or(wanted.of, |working| working.of);
+                let Some(rank) = ranks.get(&wanted.of).copied() else {
+                    return Carried::OPEN;
+                };
+                let was = playing.get(&wanted.of).and_then(|playing| playing.reached);
 
-                reached(past, &wanted.sound, wanted.at, ears, physics)
+                if let Some(reached) = was
+                    && !is_looked_at_again(wanted.of, rank, turn)
+                {
+                    return Carried {
+                        reached,
+                        ..Carried::OPEN
+                    };
+                }
+
+                let of = working.map_or(wanted.of, |working| working.of);
+                let around_the_ears = (rank < MOST_ECHOING).then_some(&around_the_ears);
+
+                barred.heard(world, Some(of), |hearing| {
+                    carried(hearing, wanted.at, ears.at, around_the_ears)
+                })
             })
             .collect();
 
-        self.hears_the_room(physics, ears, desk.as_deref_mut(), passing.in_the_world);
+        self.hears_the_room(world, ears, desk.as_deref_mut(), passing.in_the_world);
 
         let room = self.room;
         let mut audible = Vec::new();
         let mut heeded = Heeded::default();
 
-        for ((one, reached), working) in wanted.iter().zip(reached).zip(&works) {
+        for ((one, carried), working) in wanted.iter().zip(carried).zip(&works) {
             let Wanted {
                 of,
                 sound,
@@ -718,7 +829,7 @@ impl Sounds {
             let sound = revved.as_ref().unwrap_or(sound);
 
             let heard = ears
-                .hear(&playing.sounding(sound, *at, ears, (reached, room), passed))
+                .hear(&playing.sounding(sound, *at, ears, (carried, room), passed))
                 .paced(pace)
                 .quieted(volumes.share(&sound.group) * volume * volume);
 
@@ -758,14 +869,10 @@ impl Sounds {
         heeded
     }
 
-    fn hears_the_room(
-        &mut self,
-        physics: &Physics,
-        ears: &Ears,
-        desk: Option<&mut Desk>,
-        passed: f64,
-    ) {
-        let is = acoustics::room(physics, ears.at, self.turn);
+    fn hears_the_room(&mut self, world: &World, ears: &Ears, desk: Option<&mut Desk>, passed: f64) {
+        let is = self.barred.heard(world, None, |hearing| {
+            acoustics::room(hearing, ears.at, self.turn)
+        });
 
         self.turn += 1;
 
@@ -776,10 +883,7 @@ impl Sounds {
                 let by = share(passed, A_ROOM_IS_HEARD_OVER) as f32;
 
                 Room {
-                    space: laurus_audio::Space {
-                        rings_for: toward(was.space.rings_for, is.space.rings_for, by),
-                        walls: is.space.walls,
-                    },
+                    rings_for: toward(was.rings_for, is.rings_for, by),
                     sent: was.sent + (is.sent - was.sent) * by,
                 }
             }
@@ -788,7 +892,7 @@ impl Sounds {
         self.room = Some(room);
 
         if let Some(desk) = desk {
-            desk.echoes(ears.echoes(&room.space));
+            desk.rings_for(room.rings_for);
         }
     }
 

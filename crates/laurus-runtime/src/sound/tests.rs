@@ -6,14 +6,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use bevy_ecs::{entity::Entity, world::Mut};
 use glam::{DVec3, Vec3};
-use laurus_audio::{Clip, Desk, Ears, Mixer, Piece, desk_and_mixer};
-use laurus_physics::{Driving, Solid, Vehicle};
-use laurus_scene::{Clock, Id, Known, Place, Scene, Written};
+use laurus_audio::{Clip, Desk, Ears, MOST_VOICES, Mixer, Piece, desk_and_mixer};
+use laurus_physics::{Barrier, Driving, Forms, Solid, Vehicle, Walker};
+use laurus_scene::{Clock, Id, Known, Model, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
-    GoesWhenHeard, Held, SentTo, Sound, Sounds,
+    GoesWhenHeard, Held, MOST_ECHOING, SentTo, Sound, Sounds,
     engine::{Engine, Revs},
 };
 use crate::{game::Game, preferences::Volumes, roots::Roots, watch::Watcher};
@@ -559,4 +560,433 @@ fn an_engine_comes_back_from_a_save_at_the_pitch_its_rpm_was() {
     filled(&mut room, 1);
 
     assert_eq!(heard_of_the_engine(&room).pitch, engine.at_most);
+}
+
+const FACES_OF_A_BOX: [[u32; 4]; 6] = [
+    [0, 1, 3, 2],
+    [4, 6, 7, 5],
+    [0, 4, 5, 1],
+    [2, 3, 7, 6],
+    [0, 2, 6, 4],
+    [1, 5, 7, 3],
+];
+const DOOR: &str = "door.glb";
+const SECONDS_TO_OPEN_IT: f64 = 1.0;
+const OPENED_BY: f64 = 90.0;
+
+fn a_box(size: [f32; 3], middle: [f32; 3]) -> Barrier {
+    let corners: Vec<Vec3> = (0..8)
+        .map(|corner| {
+            let side = |axis: usize| f32::from(corner >> axis & 1 == 1) - 0.5;
+
+            Vec3::from(middle) + Vec3::new(side(0), side(1), side(2)) * Vec3::from(size)
+        })
+        .collect();
+    let triangles = FACES_OF_A_BOX
+        .iter()
+        .flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]])
+        .collect();
+
+    Barrier::of(&corners, triangles).expect("a barrier")
+}
+
+fn model(file: &str) -> Model {
+    Model {
+        file: file.to_owned(),
+        ..Model::default()
+    }
+}
+
+impl Room {
+    fn brings(&mut self, file: &str, barrier: Barrier) {
+        self.game
+            .world
+            .resource_mut::<Forms>()
+            .keep_barrier(file.to_owned(), Some(barrier));
+    }
+
+    fn entity(&self, of: &str) -> Entity {
+        self.game
+            .world
+            .resource::<Known>()
+            .entity(&Id::new(of).expect("an id"))
+            .expect("an entity")
+    }
+
+    fn passes_for(&mut self, seconds: f64) {
+        for _ in 0..(seconds / A_TWENTIETH.as_secs_f64()).ceil() as usize {
+            self.passes(true);
+        }
+    }
+
+    fn let_through(&self, of: &str) -> f32 {
+        let playing = &self.sounds.playing[&self.entity(of)];
+        let round = playing.bent.map_or(0.0, |bent| bent.kept.loudness());
+
+        playing.passes.loudness().hypot(round)
+    }
+
+    fn echoes(&self, of: &str) -> Vec<DVec3> {
+        self.sounds.playing[&self.entity(of)]
+            .mirrored
+            .iter()
+            .flatten()
+            .map(|mirrored| mirrored.at)
+            .collect()
+    }
+
+    fn place(&mut self, of: &str) -> Mut<'_, Place> {
+        let entity = self.entity(of);
+
+        self.game.world.get_mut(entity).expect("a place")
+    }
+}
+
+fn ringing_on() -> Sound {
+    Sound {
+        loops: true,
+        ..ringing()
+    }
+}
+
+#[test]
+fn a_model_without_a_solid_stops_a_sound_and_echoes_it_wherever_it_is_moved_to() {
+    let mut room = Room::with([
+        ("bell", at([0.0, 0.0, -8.0]).with(&ringing_on())),
+        ("wall", at([0.0, 0.0, -4.0]).with(&model("wall.glb"))),
+    ]);
+
+    room.passes_for(1.0);
+
+    let before_it_is_brought = room.let_through("bell");
+
+    room.brings("wall.glb", a_box([20.0, 20.0, 0.4], [0.0; 3]));
+    room.passes_for(2.0);
+
+    let behind_it = room.let_through("bell");
+
+    room.place("wall").at = [0.0, 0.0, -20.0];
+    room.passes_for(2.0);
+
+    let before_it = room.let_through("bell");
+    let echoes = room.echoes("bell");
+
+    room.game.world.resource_mut::<Forms>().let_go("wall.glb");
+    room.passes_for(2.0);
+
+    assert_eq!(before_it_is_brought, 1.0);
+    assert!(behind_it < 0.1, "{behind_it}");
+    assert!(before_it > 0.99, "{before_it}");
+    assert_eq!(echoes.len(), 1);
+    assert!(echoes[0].distance(DVec3::NEG_Z * 31.6) < 1e-3, "{echoes:?}");
+    assert!(room.echoes("bell").is_empty());
+}
+
+#[test]
+fn a_model_with_a_solid_is_heard_as_its_solid_says_and_one_worn_by_a_walker_is_no_wall() {
+    let through = |wears: &dyn Fn(Written) -> Written| {
+        let wall = at([0.0, 0.0, -4.0]).with(&model("wall.glb"));
+        let mut room = Room::with([
+            ("bell", at([0.0, 0.0, -8.0]).with(&ringing_on())),
+            ("wall", wears(wall)),
+        ]);
+
+        room.brings("wall.glb", a_box([20.0, 20.0, 0.4], [0.0; 3]));
+        room.passes_for(1.0);
+        room.let_through("bell")
+    };
+    let solid = |sounds_like: &str| Solid {
+        size: [20.0, 20.0, 0.4],
+        sounds_like: sounds_like.to_owned(),
+        ..Solid::default()
+    };
+
+    let by_the_model = through(&|wall| wall);
+    let by_cloth = through(&|wall| wall.with(&solid("cloth")));
+    let by_one_who_walks = through(&|wall| wall.with(&Walker::default()));
+
+    assert!(by_cloth > 3.0 * by_the_model, "{by_cloth} {by_the_model}");
+    assert!(by_cloth < 0.9, "{by_cloth}");
+    assert!(by_one_who_walks > 0.8, "{by_one_who_walks}");
+}
+
+#[test]
+fn a_wall_drawn_by_one_entity_and_solid_by_another_is_one_wall() {
+    let through = |with_the_model: bool| {
+        let solid = Solid {
+            size: [20.0, 20.0, 0.3],
+            ..Solid::default()
+        };
+        let mut room = Room::with([
+            ("bell", at([0.0, 0.0, -8.0]).with(&ringing_on())),
+            ("wall", at([0.0, 0.0, -4.0]).with(&model("wall.glb"))),
+            ("felt", at([0.0, 0.0, -4.0]).with(&solid)),
+        ]);
+
+        if with_the_model {
+            room.brings("wall.glb", a_box([20.0, 20.0, 0.4], [0.0; 3]));
+        }
+
+        room.passes_for(1.0);
+        room.sounds.playing[&room.entity("bell")].passes
+    };
+
+    assert_eq!(through(true), through(false));
+}
+
+#[test]
+fn a_sound_in_the_model_that_makes_it_is_not_muffled_by_it() {
+    let through = |size: f32| {
+        let mut room = Room::with([
+            ("set", at([0.0, 0.0, -8.0]).with(&model("set.glb"))),
+            (
+                "bell",
+                Written {
+                    parent: Some(Id::new("set").expect("an id")),
+                    ..at([0.0; 3]).with(&ringing_on())
+                },
+            ),
+        ]);
+
+        room.brings("set.glb", a_box([size; 3], [0.0; 3]));
+        room.passes_for(1.0);
+        room.let_through("bell")
+    };
+
+    assert_eq!(through(2.0), 1.0);
+    assert!(through(8.0) < 0.2);
+}
+
+fn heard_as_a_door_opens(frames_a_second: u32) -> Vec<f32> {
+    let mut room = Room::with([
+        ("bell", at([0.3, 0.0, -4.0]).with(&ringing_on())),
+        ("left", at([-5.5, 0.0, 0.0]).with(&model("wall.glb"))),
+        ("right", at([5.5, 0.0, 0.0]).with(&model("wall.glb"))),
+        ("door", at([-0.5, 0.0, 0.0]).with(&model(DOOR))),
+    ]);
+    let ears = Ears {
+        at: DVec3::new(0.1, 0.0, 4.0),
+        ..EARS
+    };
+    let a_frame = Duration::from_secs(1) / frames_a_second;
+
+    room.brings("wall.glb", a_box([10.0, 40.0, 0.3], [0.0; 3]));
+    room.brings(DOOR, a_box([1.0, 40.0, 0.05], [0.5, 0.0, 0.0]));
+
+    let mut heard = Vec::new();
+
+    for frame in 0..frames_a_second * 2 {
+        let gone = f64::from(frame + 1) / f64::from(frames_a_second);
+
+        room.place("door").bearing = (OPENED_BY * (gone / SECONDS_TO_OPEN_IT).min(1.0)) as f32;
+        room.game.advance(a_frame);
+        room.sounds.hear(
+            &mut room.game.world,
+            Some(&mut room.desk),
+            ears,
+            a_frame,
+            1.0,
+        );
+        room.mixer
+            .fill(&mut vec![0.0; 2 * 48_000 / frames_a_second as usize]);
+
+        if (frame + 1) % (frames_a_second / 6) == 0 {
+            heard.push(20.0 * room.let_through("bell").log10());
+        }
+    }
+
+    heard
+}
+
+#[test]
+fn a_door_that_is_opened_lets_a_sound_in_alike_at_any_frame_rate() {
+    let [slow, fast] = [30, 144].map(heard_as_a_door_opens);
+
+    let all_the_louder = slow.windows(2).all(|step| step[1] > step[0] - 0.5);
+    let apart = slow
+        .iter()
+        .zip(&fast)
+        .map(|(slow, fast)| (slow - fast).abs())
+        .fold(0.0, f32::max);
+
+    assert!(slow[0] < -20.0, "{slow:?}");
+    assert!(slow[slow.len() - 1] > -4.0, "{slow:?}");
+    assert!(all_the_louder, "{slow:?}");
+    assert!(apart < 1.5, "{slow:?} {fast:?}");
+}
+
+#[test]
+fn only_the_loudest_of_many_sounds_are_echoed() {
+    let named: Vec<String> = (0..2 * MOST_ECHOING)
+        .map(|bell| format!("bell-{bell}"))
+        .collect();
+    let mut room = Room::with(
+        named
+            .iter()
+            .enumerate()
+            .map(|(bell, name)| {
+                let sound = Sound {
+                    decibels: -(bell as f32),
+                    ..ringing_on()
+                };
+
+                (
+                    &*name.clone().leak(),
+                    at([bell as f64 * 0.1, 0.0, -8.0]).with(&sound),
+                )
+            })
+            .chain([("wall", at([0.0, 0.0, -20.0]).with(&model("wall.glb")))]),
+    );
+
+    room.brings("wall.glb", a_box([40.0, 40.0, 0.4], [0.0; 3]));
+    room.passes(true);
+
+    let echoed: Vec<bool> = named
+        .iter()
+        .map(|name| !room.echoes(name).is_empty())
+        .collect();
+
+    assert!(echoed[..MOST_ECHOING].iter().all(|is_echoed| *is_echoed));
+    assert!(echoed[MOST_ECHOING..].iter().all(|is_echoed| !is_echoed));
+}
+
+#[test]
+fn a_sound_among_too_many_to_be_heard_at_once_still_learns_of_a_wall_put_before_it() {
+    let named: Vec<String> = (0..3 * MOST_VOICES)
+        .map(|bell| format!("bell-{bell}"))
+        .collect();
+    let mut room = Room::with(
+        named
+            .iter()
+            .map(|name| {
+                (
+                    &*name.clone().leak(),
+                    at([0.0, 0.0, -8.0]).with(&ringing_on()),
+                )
+            })
+            .chain([("wall", at([0.0, 0.0, -4.0]).with(&model("wall.glb")))]),
+    );
+
+    room.passes_for(0.5);
+
+    let are_open = named.iter().all(|name| room.let_through(name) == 1.0);
+
+    room.brings("wall.glb", a_box([20.0, 20.0, 0.4], [0.0; 3]));
+    room.passes_for(1.5);
+
+    let are_shut = named.iter().all(|name| room.let_through(name) < 0.1);
+
+    assert!(are_open);
+    assert!(are_shut);
+}
+
+const HOUSES_A_SIDE: usize = 12;
+const FROM_HOUSE_TO_HOUSE: f64 = 14.0;
+const FRAMES_MEASURED: usize = 600;
+const SIDES_OF_A_HOUSE: [([f64; 2], [f64; 3]); 5] = [
+    ([0.0, -3.0], [6.0, 3.0, 0.3]),
+    ([-3.0, 0.0], [0.3, 3.0, 6.0]),
+    ([3.0, 0.0], [0.3, 3.0, 6.0]),
+    ([-1.8, 3.0], [2.4, 3.0, 0.3]),
+    ([1.8, 3.0], [2.4, 3.0, 0.3]),
+];
+
+fn a_town(sounds: usize, are_solid: bool) -> Vec<(String, Written)> {
+    let middle = (HOUSES_A_SIDE as f64 - 1.0) / 2.0;
+    let across = HOUSES_A_SIDE as f64 * FROM_HOUSE_TO_HOUSE;
+
+    let ground = at([0.0, -0.5, 0.0]).with(&Solid {
+        size: [across, 1.0, across],
+        ..Solid::default()
+    });
+    let mut town = vec![("ground".to_owned(), ground)];
+
+    for house in 0..HOUSES_A_SIDE * HOUSES_A_SIDE {
+        let [x, z] = [house % HOUSES_A_SIDE, house / HOUSES_A_SIDE]
+            .map(|step| (step as f64 - middle) * FROM_HOUSE_TO_HOUSE);
+
+        for (side, ([aside, along], size)) in SIDES_OF_A_HOUSE.into_iter().enumerate() {
+            let stands = at([x + aside, 1.5, z + along]);
+
+            let wall = if are_solid {
+                stands.with(&Solid {
+                    size,
+                    ..Solid::default()
+                })
+            } else {
+                stands.with(&model(&format!("wall-{side}.glb")))
+            };
+
+            town.push((format!("house-{house}-{side}"), wall));
+        }
+    }
+
+    for sound in 0..sounds {
+        let house = sound * 7 % (HOUSES_A_SIDE * HOUSES_A_SIDE);
+        let [x, z] = [house % HOUSES_A_SIDE, house / HOUSES_A_SIDE]
+            .map(|step| (step as f64 - middle) * FROM_HOUSE_TO_HOUSE);
+
+        town.push((
+            format!("bell-{sound}"),
+            at([x + (sound % 5) as f64, 1.2, z + (sound % 3) as f64 * 2.5]).with(&Sound {
+                loops: true,
+                decibels: 20.0,
+                ..ringing()
+            }),
+        ));
+    }
+
+    town
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_many_sounds_in_a_town_cost_a_frame() {
+    for (sounds, are_solid) in [1, 16, 64, 300]
+        .into_iter()
+        .flat_map(|sounds| [(sounds, true), (sounds, false)])
+    {
+        let named = a_town(sounds, are_solid);
+        let mut room = Room::with(
+            named
+                .iter()
+                .map(|(name, written)| (&*name.clone().leak(), written.clone())),
+        );
+        let mut spent = Vec::new();
+
+        for (side, (_, size)) in SIDES_OF_A_HOUSE.into_iter().enumerate() {
+            room.brings(
+                &format!("wall-{side}.glb"),
+                a_box(size.map(|metres| metres as f32), [0.0; 3]),
+            );
+        }
+
+        room.passes(true);
+
+        for frame in 0..FRAMES_MEASURED {
+            let gone = frame as f64 / FRAMES_MEASURED as f64;
+            let ears = Ears {
+                at: DVec3::new(-60.0 + 120.0 * gone, 1.7, 5.0 + 3.0 * (gone * 20.0).sin()),
+                ..EARS
+            };
+            let began = Instant::now();
+
+            room.sounds.hear(
+                &mut room.game.world,
+                Some(&mut room.desk),
+                ears,
+                A_SIXTIETH_OF_A_SECOND,
+                1.0,
+            );
+            spent.push(began.elapsed().as_secs_f64() * 1e3);
+            room.mixer.fill(&mut [0.0; 1600]);
+        }
+
+        spent.sort_by(f64::total_cmp);
+        println!(
+            "{sounds} sounds, solids {are_solid}: {:.3} ms in the middle, {:.3} ms of a hundred the worst",
+            spent[spent.len() / 2],
+            spent[spent.len() * 99 / 100]
+        );
+    }
 }
