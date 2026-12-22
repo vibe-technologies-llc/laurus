@@ -317,6 +317,8 @@ repertoire = { name = "legs", feet = "left foot, right foot" }
 - **`motion.state` ends in the clip chosen** (`goes/walk left`), so a save comes back in it, the editor reads it, and a script
   that writes a clip there sends the figure to it
   (`a_script_that_writes_a_clip_of_it_into_the_state_sends_a_repertoire_there`). `chosen` in `midway` keeps it for a clip fading.
+  The walker's own pace and wish are in the save too (*The walk* in `physics.md`), so a figure saved as it walks goes on in its stride
+  and takes no step to a halt (`a_figure_matched_to_its_walk_goes_on_after_a_save_in_the_stride_it_was_in`).
 - **It goes by the fixed step and is shown between two** (`matched.rs`, `choosing.rs`): each step writes down how the body
   goes (`strides_are_taken`), and a frame takes the strides since the last from where they left the clip (`Matched`) and then
   shows it ahead by the share of a step gone, which the next frame takes back. So the same tape plays the same clips, to the

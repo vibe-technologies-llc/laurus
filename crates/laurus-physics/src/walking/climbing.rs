@@ -36,7 +36,7 @@ pub struct Hold {
     pub held: Held,
     pub solid: ColliderHandle,
     pub into: DVec3,
-    facing: DVec3,
+    pub facing: DVec3,
 }
 
 pub fn straight_into(facing: DVec3) -> Option<DVec3> {

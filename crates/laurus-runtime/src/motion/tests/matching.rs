@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::{
     resource::Resource,
-    system::{Local, Query, Res},
+    system::{Query, Res, ResMut},
     world::Mut,
 };
 use glam::{DVec3, Vec3};
@@ -63,10 +63,13 @@ struct Course {
     gathers: f32,
 }
 
+#[derive(Clone, Copy, Default, Resource)]
+struct Bearing(f32);
+
 fn is_led(
     course: Res<'_, Course>,
     clock: Res<'_, Clock>,
-    mut bearing: Local<'_, f32>,
+    mut bearing: ResMut<'_, Bearing>,
     mut walkers: Query<'_, '_, (&mut Walking, &mut Place, &mut Walker)>,
 ) {
     let now = clock.steps as f32 * STEP.as_secs_f32();
@@ -87,11 +90,11 @@ fn is_led(
     let faces = faces.to_radians();
     let share = 1.0 - (-STEP.as_secs_f32() / course.gathers).exp();
 
-    *bearing += (faces - *bearing) * share;
+    bearing.0 += (faces - bearing.0) * share;
 
     for (mut walking, mut place, mut walker) in &mut walkers {
         walking.wanted = Vec3::new(faces.sin(), 0.0, faces.cos()) * wanted;
-        place.bearing = -bearing.to_degrees();
+        place.bearing = -bearing.0.to_degrees();
         walker.gathers = course.gathers;
     }
 }
@@ -175,6 +178,7 @@ fn with_a_rover(legs: &'static [Leg]) -> Game {
         legs,
         gathers: GATHERS_OVER,
     });
+    game.world.init_resource::<Bearing>();
     game.every_step(Fixed::Decide, is_led);
     game
 }
@@ -615,6 +619,50 @@ fn a_game_saved_while_it_is_matched_comes_back_in_the_clip_it_was_in() {
                 assert!(is.translation.distance(was.translation) < 0.001);
             }
         }
+    }
+}
+
+const ALWAYS_WALKING: &[Leg] = &[leg(600.0, 1.4, 0.0)];
+const ALWAYS_TURNING: &[Leg] = &[leg(600.0, 1.4, 40.0)];
+
+#[test]
+fn a_figure_matched_to_its_walk_goes_on_after_a_save_in_the_stride_it_was_in() {
+    for (legs, frames) in [
+        (ALWAYS_WALKING, 90),
+        (ALWAYS_WALKING, 143),
+        (ALWAYS_TURNING, 100),
+        (ALWAYS_TURNING, 171),
+    ] {
+        let mut game = with_a_rover(legs);
+
+        let scene = read(MATCHED, &game);
+
+        game.begin(&scene).expect("it begins");
+        advanced(&mut game, frames);
+
+        let section = saved(&mut game, &scene);
+        let mut back = loaded_into(with_a_rover(legs), &section, &scene);
+        let steps = game.world.resource::<Clock>().steps;
+        let bearing = *game.world.resource::<Bearing>();
+
+        back.world.resource_mut::<Clock>().steps = steps;
+        back.world.insert_resource(bearing);
+
+        for frame in 0..60 {
+            advanced(&mut game, 1);
+            advanced(&mut back, 1);
+
+            let [is, was] = [&back, &game].map(|game| joints(game, "someone"));
+            let farthest = is
+                .iter()
+                .zip(&was)
+                .map(|(is, was)| is.translation.distance(was.translation))
+                .fold(0.0, f32::max);
+
+            assert!(farthest < 0.005, "{frame} after {frames}: {farthest}");
+        }
+
+        assert_eq!(clip(&back), clip(&game));
     }
 }
 

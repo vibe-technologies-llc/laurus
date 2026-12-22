@@ -499,7 +499,7 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
-const fn in_words(doing: Doing) -> &'static str {
+pub(crate) const fn in_words(doing: Doing) -> &'static str {
     match doing {
         Doing::OnFoot => "on foot",
         Doing::InTheAir => "in the air",

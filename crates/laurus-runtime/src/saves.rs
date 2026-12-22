@@ -1,3 +1,4 @@
+mod midstride;
 mod scribe;
 mod taking;
 
@@ -17,7 +18,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
-use laurus_physics::{Driving, Moving};
+use laurus_physics::{Driving, Midstride, Moving, Walking};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Whole, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
@@ -70,6 +71,7 @@ const KEPT: &str = "kept";
 const KEPT_BEFORE: &str = "kept_before";
 const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
+const WALKING: &str = "walking";
 const DRIVING: &str = "driving";
 const GEAR: &str = "gear";
 const RPM: &str = "rpm";
@@ -255,6 +257,10 @@ impl Saves {
     }
 }
 
+fn three(three: DVec3) -> Value {
+    Value::Array(three.to_array().map(Value::Float).to_vec())
+}
+
 fn is_three(value: &Value) -> Option<DVec3> {
     let parts: Vec<f64> = value
         .as_array()?
@@ -416,6 +422,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
             ))
         })
         .collect();
+    let walking: Vec<(Entity, Midstride)> = table(WALKING)
+        .filter_map(|(id, value)| Some((entity(id)?, midstride::read(value)?)))
+        .collect();
     let driving: Vec<(Entity, Driving)> = table(DRIVING)
         .filter_map(|(id, value)| Some((entity(id)?, driving_in(value.as_table()?)?)))
         .collect();
@@ -462,6 +471,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, moving) in moving {
         world.entity_mut(entity).insert(moving);
+    }
+
+    for (entity, midstride) in walking {
+        world.entity_mut(entity).insert(Walking::resumed(midstride));
     }
 
     for (entity, driving) in driving {

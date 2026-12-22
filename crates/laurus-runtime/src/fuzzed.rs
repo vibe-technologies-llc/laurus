@@ -372,6 +372,9 @@ coins = 3
 [moving]
 box = [[1.0, 0.0, 2.0], [0.0, 3.0, 0.0]]
 
+[walking]
+box = { does = "hanging", goes = [0.0, -0.5, 0.0], wanted = [1.5, 0.0, 0.0], let_go_of = [0.0, 0.0, 1.0], holds = { held = "ledge", above_the_feet = 1.8, into = [1.0, 0.0, 0.0], facing = [-1.0, 0.0, 0.0] } }
+
 [driving]
 box = { gear = 2, rpm = 3200.0, throttle = 0.5, steer = -0.25, steered = -0.1, brake = 0.0, handbrake = false }
 

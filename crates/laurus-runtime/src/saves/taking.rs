@@ -6,13 +6,12 @@ use std::{
 
 use bevy_ecs::{
     entity::Entity,
-    query::AnyOf,
+    query::{AnyOf, With},
     world::{Mut, World},
 };
-use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_input::Player;
-use laurus_physics::{Driving, Limbs, Moving};
+use laurus_physics::{Driving, Limbs, Midstride, Moving, Walker, Walking};
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
 use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
@@ -21,7 +20,7 @@ use super::{
     ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, GEAR, HANDBRAKE, HOLDS, HOLDS_THE_POINTER,
     IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE,
     MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEERED, STEPS,
-    STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WATCHES, names_what_has_none,
+    STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
 };
 use crate::{
     brought::on_their_way_out,
@@ -41,6 +40,7 @@ pub(crate) type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
 struct GoesOn {
     scripts: Vec<(Entity, BTreeMap<String, Said>)>,
     moving: Vec<(Entity, Moving)>,
+    walking: Vec<(Entity, Midstride)>,
     driving: Vec<(Entity, Driving)>,
     midway: Vec<(Entity, Midway)>,
     limp: Vec<(Entity, Lain)>,
@@ -64,10 +64,6 @@ pub struct Taken {
 
 fn single(key: &str, value: Value) -> Value {
     Value::Table(Table::from_iter([(key.to_owned(), value)]))
-}
-
-fn three(three: DVec3) -> Value {
-    Value::Array(three.to_array().map(Value::Float).to_vec())
 }
 
 fn written(said: &Said, names: Names<'_>) -> Value {
@@ -111,6 +107,7 @@ impl GoesOn {
             .collect();
 
         let mut moving = world.query::<(Entity, &Moving)>();
+        let mut walking = world.query_filtered::<(Entity, &Walking), With<Walker>>();
         let mut driving = world.query::<(Entity, &Driving)>();
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
         let mut limp = world.query::<(Entity, &Limbs)>();
@@ -121,6 +118,10 @@ impl GoesOn {
                 .iter(world)
                 .filter(|(_, moving)| **moving != Moving::default())
                 .map(|(entity, moving)| (entity, *moving))
+                .collect(),
+            walking: walking
+                .iter(world)
+                .filter_map(|(entity, walking)| Some((entity, walking.midstride()?)))
                 .collect(),
             driving: driving
                 .iter(world)
@@ -162,6 +163,10 @@ impl GoesOn {
                 .moving
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            walking: self
+                .walking
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             driving: self
                 .driving
                 .extract_if(.., |(entity, _)| among.contains(entity))
@@ -185,7 +190,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 7] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 8] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -206,6 +211,13 @@ impl GoesOn {
                 ];
 
                 Some((names(*entity)?.to_string(), Value::Array(ways)))
+            })
+            .collect();
+        let walking: Table = self
+            .walking
+            .iter()
+            .filter_map(|(entity, walking)| {
+                Some((names(*entity)?.to_string(), midstride::written(walking)))
             })
             .collect();
         let driving: Table = self
@@ -256,6 +268,7 @@ impl GoesOn {
         [
             (SCRIPTS, scripts.into()),
             (MOVING, moving.into()),
+            (WALKING, walking.into()),
             (DRIVING, driving.into()),
             (MIDWAY, midway.into()),
             (LIMP, limp.into()),

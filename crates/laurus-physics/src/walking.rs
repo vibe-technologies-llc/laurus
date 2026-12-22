@@ -1,5 +1,6 @@
 mod climbing;
 mod ledges;
+mod midstride;
 mod nimble;
 mod steeped;
 
@@ -21,7 +22,11 @@ use rapier3d_f64::prelude::{
     ColliderHandle, QueryFilter, QueryPipeline, Ray, RigidBody, RigidBodyHandle,
 };
 
-pub use self::steeped::Steeped;
+pub use self::{
+    climbing::Held,
+    midstride::{Grip, Midstride},
+    steeped::Steeped,
+};
 use self::{
     climbing::Hold,
     nimble::{Nimble, furthest_felt},

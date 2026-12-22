@@ -287,6 +287,13 @@ three halls and a tenth of one as a rule.
 - **One who is `WalkedApart` is passed over by the step** and walked by `walks_alone` as often as whoever asks for it has
   steps to take, or by nobody: so the network walks one by the steps of who plays them, and again from where a host
   had them (`net.md`, *What one plays moves at once*).
+- **A save keeps how each goes** (`Midstride`, `walking` beside `moving`): what it does, its pace, the wish it is led by and what it
+  holds, so one a script set walking once walks on, a leap lands where it would have
+  (`who_is_saved_in_a_leap_flies_on_and_lands_where_they_would_have`) and who hangs from an edge or stands on a ladder comes back
+  holding it (`a_game_saved_on_a_ladder_comes_back_holding_it_and_climbs_on`). Which solid is held is not written: the hold is resumed
+  without one (`Walking::resumed`) and felt for in the first step, as in every other. A vault or a run along a wall comes back
+  in the air at the speed it had. A save without it comes back with everyone standing where they are
+  (`a_save_from_before_a_walkers_pace_was_kept_comes_back_with_them_standing`).
 
 ### Crouching
 

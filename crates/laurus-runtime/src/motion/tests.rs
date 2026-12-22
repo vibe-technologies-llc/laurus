@@ -1,5 +1,6 @@
 mod graphs;
 mod matching;
+mod midstride;
 mod midway;
 mod shaping;
 mod treading;

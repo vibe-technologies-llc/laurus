@@ -60,7 +60,7 @@ pub use crate::{
         sliding_share, treads_of, vehicles_drive,
     },
     walking::{
-        Doing, KEPT_FROM_WHAT_IS_MET, WalkedApart, Walking, walkers_walk, walks_alone,
-        walks_over_again,
+        Doing, Grip, Held, KEPT_FROM_WHAT_IS_MET, Midstride, WalkedApart, Walking, walkers_walk,
+        walks_alone, walks_over_again,
     },
 };
