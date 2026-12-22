@@ -215,9 +215,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
   points, and not corrected (`motion.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
-- [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
-  loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
-  its bed.
+- [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
+  `fluid` in the lake of `valley`, which is walked through on its bed.
 - [M] **Minds, further** (`minds.md`): a mind drawn and edited as a graph in the editor, as motion's are.
 - [S] **Walkers who have arrived step aside** (`navigation.md`): one who stands where it was sent is still in the way of the
   others, even at the foot of a ladder.
@@ -239,8 +238,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [M] **Motion matching, further** (`motion.md`): moments over uneven ground and stairs, and a repertoire tried on captured
   clips, where only made ones were.
-- [S] **A walker's pace kept in a save** (`motion.md`): it comes back standing now, so a figure matched to its walk may take a
-  step to a halt before it goes on.
 
 ## Cutscenes and video
 
@@ -250,11 +247,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: RADV tells no status of a decode] **Damage told by the card** (`video.md`): damage inside a tile ends a film
   decoded by rav1d, and on the card the film plays on wrong until its next key picture. The status of a decode asked for where
   the queue offers it would hand such a film to rav1d.
-- [S] **Video, further** (`video.md`): a save that keeps where a video playing stands, which it keeps no record of now.
-- [S] **Subtitles, further** (`video.md`): a font a project chooses for them, where they are in the interface's own
-  letters now; leaning, heavy and underlined words shown so, which are read and shown plainly while the interface has
-  no such letters; subtitles written again while a game plays read again, where they are read once each time it
-  begins; and lifted above the keyboard on the screen while it is up.
+- [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
+  emphasised words, which are slanted and thickened out of one font now.
 - [S] **Cutscenes, heard and seen in the editor** (`cutscenes.md`): sounds and videos while the timeline is scrubbed and played
   there, which is silent and shows no video now; and a key whose moment is typed, where it is only dragged.
 - [S] **Keys set from the viewport** (`cutscenes.md`): moving what a lane drives while the timeline stands at a moment writes the
@@ -266,12 +260,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [M] **A view of the world from another eye shown in a panel**, for a map or a mirror: what is left of what a game shows
   while it is played (`interface.md`), and `scenes/heads-up.toml` shows it once it is there.
-- [S] **Styles, further** (`interface.md`, *Styles*): a wearer that says "nothing" of a field its style gives, such as `wide`; and a
-  prefab brought again and again whose style is missing, which is said in the log once for each copy.
-
-- [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the language a project is made in and
-  the fonts of its scripts chosen in the project's settings, and the engine's menus in further languages, a table each
-  once somebody can vouch for it.
+- [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
+  table each once somebody can vouch for it.
 - [M] **The editor told to a screen reader** (`accessibility.md`): egui already describes itself through accesskit; what it says
   is to be handed to `laurus-atspi`, and the painted panels and the viewport need names.
 - [S] **Accessibility, further** (`accessibility.md`): an action bound to a key held with another; a colour named by a scene or a
@@ -358,8 +348,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   measured beside other work, a third of it bounced light and a fifth fog.
 - [S] **The parkour game played by hand**: its feel, sounds and music judged by a person, with keys and with a pad. It has been
   finished by tapes alone.
-- [S] **A script that keeps a record**: a script has nowhere to keep a value from one run of a game to the next, so the parkour game
-  hides its best time in the name of a save.
 
 ## 2D
 
