@@ -79,6 +79,12 @@ pub struct Playhead {
     pub sought: Option<f64>,
 }
 
+impl Playhead {
+    pub fn stands_at(&self) -> f64 {
+        self.sought.unwrap_or(self.seconds)
+    }
+}
+
 #[derive(Clone)]
 struct Opened {
     film: Film,
@@ -220,7 +226,7 @@ pub const VERBS: &[Verb] = &[
 
             let playhead = world.get::<Playhead>(entity).copied().unwrap_or_default();
 
-            Ok(Said::Number(playhead.sought.unwrap_or(playhead.seconds)))
+            Ok(Said::Number(playhead.stands_at()))
         },
     },
 ];
@@ -676,11 +682,12 @@ impl Films {
         }
 
         let is_held = one.video.paused || !one.video.fills_the_screen && clock.is_paused;
+        let is_only_waited_for = passed.is_zero();
 
         if is_held {
             self.leaving.extend(playing.voice.take());
         } else if playing.has_shown || !playing.rolling.waits_for_its_first() {
-            playing.seconds += if one.video.fills_the_screen {
+            playing.seconds += if one.video.fills_the_screen || is_only_waited_for {
                 passed.as_secs_f64()
             } else {
                 clock.passed.as_secs_f64()

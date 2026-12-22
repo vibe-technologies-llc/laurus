@@ -17,16 +17,18 @@ use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, GEAR, HANDBRAKE, HOLDS, HOLDS_THE_POINTER,
-    IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE,
-    MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEERED, STEPS,
-    STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride, names_what_has_none, three,
+    ASKS, BRAKE, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR, HANDBRAKE, HOLDS,
+    HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
+    MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS,
+    STEER, STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WALKING, WATCHES, midstride,
+    names_what_has_none, three,
 };
 use crate::{
     brought::on_their_way_out,
     cloths::{Hangs, Lies},
     course::Kept,
     error::{Error, Result},
+    films::{Playhead, Video},
     game::{Bound, Seat},
     holdings::{self, Holdings},
     motion::{Midway, Over, Posture},
@@ -45,6 +47,7 @@ struct GoesOn {
     midway: Vec<(Entity, Midway)>,
     limp: Vec<(Entity, Lain)>,
     cloths: Vec<(Entity, Lies)>,
+    films: Vec<(Entity, f64)>,
     later: Vec<(f64, Telling)>,
 }
 
@@ -112,6 +115,7 @@ impl GoesOn {
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
         let mut limp = world.query::<(Entity, &Limbs)>();
         let mut cloths = world.query::<(Entity, AnyOf<(&Hangs, &Lies)>)>();
+        let mut films = world.query_filtered::<(Entity, &Playhead), With<Video>>();
 
         Self {
             moving: moving
@@ -148,6 +152,11 @@ impl GoesOn {
                     Some((entity, lies))
                 })
                 .collect(),
+            films: films
+                .iter(world)
+                .map(|(entity, playhead)| (entity, playhead.stands_at()))
+                .filter(|(_, seconds)| *seconds > 0.0)
+                .collect(),
             scripts: scripts_keep(world),
             later,
         }
@@ -183,6 +192,10 @@ impl GoesOn {
                 .cloths
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            films: self
+                .films
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             later: self
                 .later
                 .extract_if(.., |(_, telling)| among.contains(&telling.to))
@@ -190,7 +203,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 8] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 9] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -252,6 +265,11 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, lies)| Some((names(*entity)?.to_string(), lies.written())))
             .collect();
+        let films: Table = self
+            .films
+            .iter()
+            .filter_map(|(entity, seconds)| Some((names(*entity)?.to_string(), (*seconds).into())))
+            .collect();
         let later: Vec<Value> = self
             .later
             .iter()
@@ -273,6 +291,7 @@ impl GoesOn {
             (MIDWAY, midway.into()),
             (LIMP, limp.into()),
             (CLOTHS, cloths.into()),
+            (FILMS, films.into()),
             (LATER, later.into()),
         ]
     }

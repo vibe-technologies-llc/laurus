@@ -35,6 +35,7 @@ use crate::{
     cloths::Lies,
     course::Kept,
     error::{Error, Result},
+    films::Playhead,
     game::{Bound, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
     motion::Midway,
@@ -83,6 +84,7 @@ const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
+const FILMS: &str = "films";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
@@ -441,6 +443,21 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
         .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
         .collect();
+    let films: Vec<(Entity, Playhead)> = table(FILMS)
+        .filter_map(|(id, value)| {
+            let seconds = value
+                .as_float()
+                .filter(|seconds| (0.0..=LONGEST_PLAYED.as_secs_f64()).contains(seconds))?;
+
+            Some((
+                entity(id)?,
+                Playhead {
+                    seconds,
+                    sought: None,
+                },
+            ))
+        })
+        .collect();
     let resumes: Vec<(Entity, Resumes)> = table(SCRIPTS)
         .filter_map(|(id, value)| {
             let keeps = said_in(value.as_table()?, known, DEEPEST_SAID);
@@ -491,6 +508,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, lies) in cloths {
         world.entity_mut(entity).insert(lies);
+    }
+
+    for (entity, playhead) in films {
+        world.entity_mut(entity).insert(playhead);
     }
 
     for (entity, resumes) in resumes {

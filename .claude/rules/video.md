@@ -138,6 +138,12 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
 - **A video that ends, is stopped or is taken away calls `ends(video)`** of every script that has it, once, and its
   `Playhead` goes back to the start; one that loops begins again instead.
   `a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights_a_screen` plays it all through.
+- **A save keeps where each video stands** (`films`, seconds by entity), so one saved as it plays goes on from there, one that is
+  paused shows the still it was held at, and the sound begins at the same place. A place sought and not come to yet is the one kept.
+  A video a cutscene cues is sent to where its cue is instead (`cutscenes.md`). A save without it begins them at their start
+  (`a_game_saved_while_videos_play_comes_back_with_each_where_it_stood`).
+- **Waiting for what is coming moves no video on** (`follow_until_all_is_here`), on a sheet either, so a capture's is where the
+  world's clock says.
 - **Verbs**: `play_video`, `pause_video`, `stop_video`, `seek_video(video, seconds)` and `video_at(video)`. A video
   that a press skips is a script that asks for the press and calls `stop_video` on it, or the cue of a cutscene
   (`cutscenes.md`).

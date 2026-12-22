@@ -11,7 +11,7 @@ use laurus_asset::Wanted;
 use laurus_color::{Primaries, Transfer};
 use laurus_render::Area;
 use laurus_runtime::{
-    Capture, Error, Filming, Game, Playhead, Portraits, Size, Stage, captured,
+    Capture, Error, Filming, Game, Playhead, Portraits, Saves, Size, Stage, Video, captured,
     settings::{Change, SUBTITLE_SIZE, SUBTITLES},
 };
 use laurus_scene::{Id, Known};
@@ -74,6 +74,27 @@ version = 1
 
 [entities.cutscene]
 video = { file = "cut.webm" }
+
+[entities.eye]
+name = "eye"
+place = { at = [0.0, 1.0, 0.0] }
+view = { field = 60.0 }
+"#;
+
+const TWO_FILMS: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.cutscene]
+video = { file = "cut.webm" }
+
+[entities.held]
+place = { at = [0.0, 1.0, -3.0] }
+video = { file = "cut.webm", fills_the_screen = false, wide = 2.0 }
+
+[entities.untouched]
+place = { at = [3.0, 1.0, -3.0] }
+video = { file = "cut.webm", fills_the_screen = false, wide = 2.0, plays = false }
 
 [entities.eye]
 name = "eye"
@@ -491,4 +512,98 @@ fn the_still_a_video_is_shown_by_is_one_some_way_in_as_the_film_is_shown() {
     );
     assert!(apart[0] > STEPS_OF_A_CODE_APART, "{apart:?}");
     assert!(matches!(broken, Err(Error::Film { .. })));
+}
+
+fn stood_at(stage: &Stage, id: &str) -> f64 {
+    let world = &stage.game.world;
+    let video = world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .expect("a video");
+
+    world
+        .get::<Playhead>(video)
+        .copied()
+        .unwrap_or_default()
+        .seconds
+}
+
+#[test]
+fn a_game_saved_while_videos_play_comes_back_with_each_where_it_stood() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let slot = Id::new("halfway").expect("an id");
+    let folders = scratch.folders();
+
+    fs::write(scratch.path("cut.webm"), FILM).expect("a film");
+    fs::write(scratch.path("scene.toml"), TWO_FILMS).expect("a scene");
+
+    let opened = || {
+        Stage::open(&gpu, &scratch.path("scene.toml"), &folders, Game::default()).expect("a scene")
+    };
+    let mut stage = opened();
+
+    stage.play_for(Duration::from_millis(100));
+
+    let held = stage
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("held").expect("an id"))
+        .expect("a video");
+
+    stage
+        .game
+        .world
+        .get_mut::<Video>(held)
+        .expect("a video")
+        .paused = true;
+    stage.play_for(Duration::from_millis(150));
+
+    let [played, paused] = ["cutscene", "held"].map(|id| stood_at(&stage, id));
+
+    stage.save(&slot, None).expect("it is asked for");
+    stage.wait_for_its_saves().expect("it is saved");
+    drop(stage);
+
+    let mut back = opened();
+
+    back.load(&slot, Game::default()).expect("it is loaded");
+    back.play_for(A_STEP);
+
+    let [played_on, still_paused] = ["cutscene", "held"].map(|id| stood_at(&back, id));
+
+    assert!(
+        played > 0.2 && paused > 0.05 && paused < played - 0.1,
+        "{played} {paused}"
+    );
+    assert!(
+        (played..played + 0.1).contains(&played_on),
+        "{played} {played_on}"
+    );
+    assert!((still_paused - paused).abs() < 1e-9);
+    assert!(stood_at(&back, "untouched") <= 0.0);
+    assert!(back.footage_on_screen().is_some());
+
+    let file = back.game.world.resource::<Saves>().path(&slot);
+    let text = fs::read_to_string(&file).expect("a save");
+    let older: String = text
+        .split("\n[films]\n")
+        .enumerate()
+        .map(|(which, part)| match which {
+            0 => part,
+            _ => part.find("\n[").map_or("", |next| &part[next..]),
+        })
+        .collect();
+
+    fs::write(&file, &older).expect("a save");
+    back.load(&slot, Game::default()).expect("it is loaded");
+    back.play_for(A_STEP);
+
+    assert_ne!(older, text);
+    assert!(stood_at(&back, "cutscene") < 0.1);
 }
