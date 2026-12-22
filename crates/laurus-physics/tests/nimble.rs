@@ -424,6 +424,123 @@ fn a_wall_is_run_along_only_when_leapt_beside_and_headed_along() {
 }
 
 #[test]
+fn a_wall_taken_to_at_its_beginning_is_left_at_its_end_and_neither_turns_who_runs() {
+    let wall = ([6.5, 3.0, 0.8], [4.0, 6.0, 1.0]);
+
+    for before in 0_u8..12 {
+        let start = [f64::from(before) * 0.04, 0.0, 0.0];
+        let mut course = Course::of(&[FLOOR, wall], start, runner());
+        let mut ran = 0;
+
+        course.goes_on(AHEAD, 40);
+        course.leaps();
+
+        for _ in 0..60 {
+            course.step(ALONG);
+
+            if course.does() == Doing::RunningOnAWall {
+                ran += 1;
+
+                assert!(
+                    course.goes().z.abs() < 0.05,
+                    "from {before} it goes {} at {}",
+                    course.goes(),
+                    course.at()
+                );
+            }
+        }
+
+        assert!(ran > 20, "from {before} it ran {ran}");
+    }
+}
+
+fn turned_from_the_wall(degrees: f32, side: f32) -> [f32; 3] {
+    let (sine, cosine) = degrees.to_radians().sin_cos();
+
+    [PACE * cosine, 0.0, PACE * sine * side]
+}
+
+#[test]
+fn a_wall_is_taken_to_from_either_side_and_any_way_that_is_not_straight_at_it() {
+    for side in [1.0_f32, -1.0] {
+        for degrees in [5.0, 15.0, 30.0, 45.0, 55.0] {
+            let wall = ([20.0, 3.0, 0.9 * f64::from(side)], [60.0, 6.0, 1.0]);
+            let way = turned_from_the_wall(degrees, side);
+            let mut course = beside_a_wall(&[wall]);
+            let mut runs = 0;
+            let mut before = None;
+
+            for _ in 0..60 {
+                course.step(way);
+
+                if course.does() == Doing::RunningOnAWall {
+                    let goes = course.goes();
+                    let line = course.at().z.abs();
+
+                    if runs > 6 && degrees < 50.0 {
+                        assert!(goes.x > f64::from(PACE) * 0.95, "{goes} at {degrees}");
+                    }
+
+                    if runs > 12 {
+                        assert!(
+                            before.is_none_or(|was: f64| (line - was).abs() < 1e-3),
+                            "it leaves its line at {degrees}"
+                        );
+                    }
+
+                    before = Some(line);
+                    runs += 1;
+                }
+            }
+
+            assert!(runs > 30, "it ran for {runs} at {degrees} on {side}");
+        }
+    }
+}
+
+#[test]
+fn taking_to_a_wall_and_leaving_it_is_no_jolt() {
+    let wall = ([12.0, 3.0, 0.9], [20.0, 6.0, 1.0]);
+    let way = [PACE, 0.0, PACE * 0.35];
+    let mut rose_or_fell = [false; 2];
+
+    for off in [0.0, -0.4, -0.6, -0.7, -0.8, -0.9] {
+        let mut course = Course::of(&[FLOOR, wall], [0.0, 0.0, off], runner());
+
+        course.goes_on(AHEAD, 25);
+        course.leaps();
+        course.step(way);
+
+        let mut was = (course.goes(), course.does());
+
+        assert!(
+            was.0.y > 5.5,
+            "a leap beside a wall lost its push: {}",
+            was.0
+        );
+
+        while course.does() != Doing::OnFoot {
+            course.step(way);
+
+            let (goes, does) = (course.goes(), course.does());
+
+            if does != Doing::OnFoot {
+                assert!((goes.y - was.0.y).abs() < 1.0, "{was:?} to {goes}");
+                assert!(goes.with_y(0.0).length() > f64::from(PACE) * 0.93, "{goes}");
+            }
+
+            if does == Doing::RunningOnAWall && was.1 == Doing::InTheAir {
+                rose_or_fell[usize::from(was.0.y < -1.5)] = true;
+            }
+
+            was = (goes, does);
+        }
+    }
+
+    assert_eq!(rose_or_fell, [true; 2]);
+}
+
+#[test]
 fn a_seam_between_two_walls_run_along_is_not_felt() {
     let whole = beside_a_wall(&[([18.0, 3.0, 0.8], [32.0, 6.0, 1.0])]).goes_on(ALONG, 70);
     let parts: Vec<_> = (0..16)
@@ -628,6 +745,36 @@ fn off_a_roof(walker: Walker, late: usize) -> bool {
     course.leaps();
     course.step(AHEAD);
     course.goes().y > 0.0
+}
+
+#[test]
+fn who_runs_off_an_edge_leaves_it_at_its_height_but_follows_stairs_down() {
+    let roof = ([0.0, 4.5, 0.0], [10.0, 1.0, 10.0]);
+    let stairs: Vec<_> = (0_u8..9)
+        .map(|down| {
+            let down = f64::from(down);
+
+            (
+                [5.25 + down * 0.5, 4.35 - down * 0.3, 0.0],
+                [0.5, 1.0, 10.0],
+            )
+        })
+        .chain([roof, FLOOR])
+        .collect();
+
+    let mut course = Course::of(&[roof, FLOOR], [0.0, 5.0, 0.0], runner());
+
+    course.until(AHEAD, |course| course.does() == Doing::InTheAir);
+
+    assert!(course.at().y > 4.98, "{}", course.at());
+
+    let mut course = Course::of(&stairs, [0.0, 5.0, 0.0], runner());
+
+    while course.at().y > 2.9 {
+        course.step(AHEAD);
+
+        assert_eq!(course.does(), Doing::OnFoot, "at {}", course.at());
+    }
 }
 
 #[test]
@@ -1014,4 +1161,47 @@ fn who_is_set_down_elsewhere_is_shown_there_and_not_on_the_way() {
     course.step(STILL);
 
     assert!(before(&course).distance(DVec3::new(30.0, 0.01, 30.0)) < 1e-9);
+}
+
+#[test]
+fn walls_vaulted_one_after_another_never_slow_who_vaults_them() {
+    let ways = [
+        ([0.0, -14.4, -49.75], [5.0, 30.0, 22.5]),
+        ([0.0, 1.05, -45.2], [5.0, 0.9, 0.4]),
+        ([0.0, 1.05, -50.7], [5.0, 0.9, 0.4]),
+        ([0.0, 1.15, -56.4], [5.0, 1.1, 1.6]),
+    ];
+
+    for fast in [6.5_f32, 7.5, 8.45, 9.5] {
+        for off in 0_u8..30 {
+            let start = [0.0, 0.6, -40.0 - f64::from(off) * 0.05];
+            let mut course = Course::of(&ways, start, runner());
+
+            let mut was = course.at();
+            let mut vaults = 0;
+
+            for step in 0..140 {
+                let before = course.does();
+
+                course.step([0.0, 0.0, -fast]);
+
+                let at = course.at();
+                let gone = (was.z - at.z) * 60.0;
+
+                vaults +=
+                    usize::from(before != Doing::Vaulting && course.does() == Doing::Vaulting);
+                was = at;
+
+                if step > 15 && at.z > -58.0 {
+                    assert!(
+                        gone > f64::from(fast) * 0.9,
+                        "{fast} from {off}, step {step}: {gone} at {at}, {:?}",
+                        course.does()
+                    );
+                }
+            }
+
+            assert_eq!(vaults, 3, "{fast} from {off}");
+        }
+    }
 }

@@ -5,6 +5,7 @@ use crate::around::{Bar, Meeting};
 
 const PAST_THE_FACE_OF_A_LEDGE: f64 = 0.06;
 const FELT_FOR_ABOVE_A_LEDGE: f64 = 0.04;
+const LIFTED_TO_FEEL_AHEAD: f64 = 0.005;
 const STEEPEST_LEAN_OF_A_FACE: f64 = 0.35;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,9 +23,12 @@ impl Walk<'_> {
         farthest: f64,
         highest: f64,
     ) -> Option<Ledge> {
-        let face = self.cast(from, toward * farthest).filter(|face| {
-            !self.is_walkable(face.facing) && face.facing.y > -STEEPEST_LEAN_OF_A_FACE
-        })?;
+        let off_the_ground = from + DVec3::Y * LIFTED_TO_FEEL_AHEAD;
+        let face = self
+            .cast(off_the_ground, toward * farthest)
+            .filter(|face| {
+                !self.is_walkable(face.facing) && face.facing.y > -STEEPEST_LEAN_OF_A_FACE
+            })?;
         let into = straight_into(face.facing)?;
 
         self.top_over(from, toward * face.far.max(0.0), into, highest)

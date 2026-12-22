@@ -46,12 +46,16 @@ const LEAST_LIFT_TO_STAY_OFF_THE_GROUND: f64 = 0.97;
 const METRES_A_SECOND_LETTING_GO: f64 = 1.5;
 const MOST_SURFACES_SLID_ALONG: usize = 5;
 const LEAST_MOVE: f64 = 1e-6;
+const THE_SAME_SURFACE: f64 = 0.9999;
+const LIFTED_OFF_A_SURFACE_MET_AGAIN: f64 = 1e-4;
 const MOST_TIMES_PUSHED_OUT: usize = 4;
 const LEAST_DEPTH_THAT_MATTERS: f64 = 1e-5;
 const LEAST_SNAP: f64 = 0.05;
 const LEAST_OF_AN_EDGE_LANDED_ON: f64 = 0.5;
 const FELT_FOR_PAST_AN_EDGE: f64 = 0.02;
 const FELT_FOR_FROM_ABOVE: f64 = 0.05;
+const LEAST_METRES_A_SECOND_TO_RUN_OFF_AN_EDGE: f64 = 3.0;
+const LEAST_FALLING_AWAY_OF_AN_EDGE: f64 = 0.02;
 const HOLD_OF_A_SOLE: f64 = 0.8;
 const LEAST_SPEED_LOOKED_AROUND_FOR: f64 = 6.0;
 const SHARE_OF_THE_BODY_DRAWN_UP_OVER: f64 = 0.9;
@@ -98,6 +102,7 @@ struct Walk<'a> {
     step: f64,
     steepest: f64,
     is_low: bool,
+    least_gone_to_run_off_an_edge: f64,
     met: Vec<Meeting>,
 }
 
@@ -250,8 +255,16 @@ impl Walk<'_> {
                 return (at, DVec3::ZERO);
             }
 
+            let is_met_again = along
+                .iter()
+                .any(|other| facing.dot(*other) > THE_SAME_SURFACE);
+
+            at = if is_met_again {
+                self.nudged(at, hit.facing * LIFTED_OFF_A_SURFACE_MET_AGAIN)
+            } else {
+                at + hit.facing * LEAST_MOVE
+            };
             along.push(facing);
-            at += hit.facing * LEAST_MOVE;
         }
 
         (at, left)
@@ -305,10 +318,9 @@ impl Walk<'_> {
 
         let landed = self.landed(low, self.step.max(LEAST_SNAP));
 
-        if landed
-            .ground
-            .is_some_and(|hit| self.can_be_stood_on(&hit, landed.at))
-        {
+        if landed.ground.is_some_and(|hit| {
+            self.can_be_stood_on(&hit, landed.at) && !self.is_run_off(&hit, low, by)
+        }) {
             landed
         } else {
             Landed {
@@ -316,6 +328,24 @@ impl Walk<'_> {
                 ground: None,
             }
         }
+    }
+
+    fn is_run_off(&self, hit: &Meeting, at: DVec3, by: DVec3) -> bool {
+        let gone = by.with_y(0.0).length();
+        let toward = by.with_y(0.0).normalize_or_zero();
+
+        if gone < self.least_gone_to_run_off_an_edge
+            || hit.facing.dot(toward) < LEAST_FALLING_AWAY_OF_AN_EDGE
+        {
+            return false;
+        }
+
+        let further = at + toward * (self.round + STARTED_BEHIND);
+        let ahead = self.landed(further, self.step.max(self.round));
+
+        !ahead
+            .ground
+            .is_some_and(|hit| self.can_be_stood_on(&hit, ahead.at))
     }
 
     fn off_the_ground(&mut self, from: DVec3, by: DVec3, lands: bool) -> Landed {
@@ -569,7 +599,9 @@ impl Walking {
             .nimble
             .along_the_wall(self.goes, wanted, walker, seconds)
         {
-            along.with_y(self.goes.y + falls * seconds)
+            let rises = self.nimble.rises_along_the_wall(self.goes.y, seconds);
+
+            along.with_y(rises + falls * seconds)
         } else if self.stands && self.nimble.slides() {
             self.nimble
                 .slid(self.goes, wanted, walker, -gravity, seconds)
@@ -703,7 +735,14 @@ impl Walking {
         self.goes.length().max(least)
     }
 
-    fn sets_about_a_vault(&mut self, walk: &Walk<'_>, walker: &Walker, from: DVec3, falls: f64) {
+    fn sets_about_a_vault(
+        &mut self,
+        walk: &Walk<'_>,
+        walker: &Walker,
+        from: DVec3,
+        falls: f64,
+        seconds: f64,
+    ) {
         if walker.crouches || self.holds.is_some() || self.swims {
             return;
         }
@@ -713,7 +752,7 @@ impl Walking {
             walker,
             from,
             (self.goes, self.wanted.as_dvec3().with_y(0.0)),
-            (self.stands, falls),
+            (self.stands, falls, seconds),
         );
     }
 
@@ -929,6 +968,11 @@ pub fn walkers_walk(
             step: f64::from(walker.step),
             steepest: f64::from(walker.slope).to_radians().cos(),
             is_low: false,
+            least_gone_to_run_off_an_edge: if walker.leaps_late > 0.0 {
+                LEAST_METRES_A_SECOND_TO_RUN_OFF_AN_EDGE * seconds
+            } else {
+                f64::INFINITY
+            },
             met: Vec::new(),
         };
 
@@ -948,7 +992,7 @@ pub fn walkers_walk(
             let from = walk.freed(feet + DVec3::Y * walk.half_its_height);
             let falls = gravity * f64::from(walker.gravity);
 
-            walking.sets_about_a_vault(&walk, &walker, from, falls);
+            walking.sets_about_a_vault(&walk, &walker, from, falls, seconds);
         }
 
         let is_low = walker.crouches && !walking.swims

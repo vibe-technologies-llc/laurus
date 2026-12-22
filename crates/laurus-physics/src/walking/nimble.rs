@@ -33,7 +33,13 @@ const MOST_OF_A_WISH_AWAY: f64 = 0.35;
 const LEAST_WEIGHT_ON_A_WALL: f64 = 0.2;
 const HELD_A_LITTLE_OFF: f64 = 0.005;
 const METRES_A_SECOND_DRAWN_TO_A_WALL: f64 = 3.0;
+const MORE_OF_A_WISH_ALONG_A_WALL: f64 = 2.0;
+const SECONDS_TO_CATCH_A_FALL: f64 = 0.06;
+const SECONDS_A_FALL_IS_CAUGHT_FOR: f64 = 0.25;
+const SECONDS_TO_HOLD_A_RISE_BACK: f64 = 0.1;
 const ALIKE: f64 = 0.8;
+const METRES_A_WALL_IS_FELT_AHEAD: f64 = 0.2;
+const LEAST_ALIKE_AHEAD: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Waiting {
@@ -241,7 +247,7 @@ impl Nimble {
         walker: &Walker,
         from: DVec3,
         (goes, wanted): (DVec3, DVec3),
-        (stands, gravity): (bool, f64),
+        (stands, gravity, seconds): (bool, f64, f64),
     ) {
         let highest = f64::from(walker.vaults);
         let speed = level(goes).length();
@@ -256,8 +262,8 @@ impl Nimble {
         }
 
         let toward = level(goes) / speed;
-        let farthest =
-            speed * (highest + CLEARED_BY) / METRES_A_SECOND_A_VAULT_RISES + KEPT_FROM_WHAT_IS_MET;
+        let rises_for = (highest + CLEARED_BY) / METRES_A_SECOND_A_VAULT_RISES;
+        let farthest = speed * (rises_for + seconds) + KEPT_FROM_WHAT_IS_MET;
 
         let Some(ledge) = walk
             .ledge_ahead(from, toward, farthest, highest)
@@ -274,9 +280,8 @@ impl Nimble {
         } else {
             goes.y * there_in + gravity * there_in * there_in / 2.0 > ledge.above_the_feet
         };
-        let has_to_rise_now = far
-            <= speed * (ledge.above_the_feet + CLEARED_BY) / METRES_A_SECOND_A_VAULT_RISES
-                + STARTED_BEHIND;
+        let rises_for = (ledge.above_the_feet + CLEARED_BY) / METRES_A_SECOND_A_VAULT_RISES;
+        let has_to_rise_now = far <= speed * (rises_for + seconds) + STARTED_BEHIND;
 
         if gets_over_by_itself || !has_to_rise_now {
             return;
@@ -359,6 +364,22 @@ impl Nimble {
         })
     }
 
+    pub fn rises_along_the_wall(&self, rises: f64, seconds: f64) -> f64 {
+        let is_caught = self
+            .on_a_wall
+            .is_some_and(|on| on.ran < SECONDS_A_FALL_IS_CAUGHT_FOR);
+
+        if rises > FASTEST_RISE_ALONG_A_WALL {
+            let beyond = rises - FASTEST_RISE_ALONG_A_WALL;
+
+            FASTEST_RISE_ALONG_A_WALL + beyond * (-seconds / SECONDS_TO_HOLD_A_RISE_BACK).exp()
+        } else if is_caught && rises < 0.0 {
+            rises * (-seconds / SECONDS_TO_CATCH_A_FALL).exp()
+        } else {
+            rises
+        }
+    }
+
     pub fn along_the_wall(
         &self,
         goes: DVec3,
@@ -368,7 +389,7 @@ impl Nimble {
     ) -> Option<DVec3> {
         let on = self.on_a_wall.as_ref()?;
         let speed = level(goes).dot(on.along).max(0.0);
-        let most = wanted.dot(on.along).max(0.0);
+        let most = (wanted.dot(on.along) * MORE_OF_A_WISH_ALONG_A_WALL).clamp(0.0, wanted.length());
 
         let over = if speed > most {
             f64::from(walker.keeps)
@@ -415,11 +436,16 @@ impl Nimble {
                 && speed >= LEAST_METRES_A_SECOND_ALONG_A_WALL * SHARE_OF_THAT_KEPT_RUNNING_ON
         });
 
-        let Some(face) = face else {
+        if face.is_none() {
             self.leaves_the_wall();
 
             return Some(Landed { at, ground: None });
-        };
+        }
+
+        let face = walk.wall_ahead(at, into, on.along).unwrap_or(Meeting {
+            far: HELD_A_LITTLE_OFF,
+            ..on.face
+        });
 
         let straight = straight_into(face.facing).unwrap_or(into);
         let nearer = (face.far - HELD_A_LITTLE_OFF).min(METRES_A_SECOND_DRAWN_TO_A_WALL * seconds);
@@ -480,7 +506,8 @@ impl Nimble {
         let face = [aside, -aside]
             .into_iter()
             .filter(|into| -wanted.dot(*into) <= wanted.length() * MOST_OF_A_WISH_AWAY)
-            .filter_map(|into| walk.wall_beside(at, into))
+            .filter(|into| walk.wall_beside(at, *into).is_some())
+            .filter_map(|into| walk.wall_ahead(at, into, toward))
             .filter(|face| self.is_another_wall(face.facing))
             .min_by(|one, other| one.far.total_cmp(&other.far));
 
@@ -508,8 +535,7 @@ impl Nimble {
         self.on_a_wall
             .filter(|on| on.ran == 0.0)
             .map_or(goes, |on| {
-                on.along * level(goes).length()
-                    + DVec3::Y * goes.y.clamp(0.0, FASTEST_RISE_ALONG_A_WALL)
+                on.along * level(goes).length() + DVec3::Y * goes.y
             })
     }
 
@@ -577,6 +603,28 @@ impl Nimble {
 }
 
 impl Walk<'_> {
+    fn wall_ahead(&self, at: DVec3, into: DVec3, along: DVec3) -> Option<Meeting> {
+        let ahead = at + along * METRES_A_WALL_IS_FELT_AHEAD;
+        let past_a_corner = ahead + along * (self.round + STARTED_BEHIND);
+
+        let near = self.wall_beside(ahead, into)?;
+        let further = self.wall_beside(past_a_corner, into)?;
+        let bends = |face: &Meeting| face.facing.dot(along).abs();
+
+        let face = if bends(&further) < bends(&near) {
+            further
+        } else {
+            near
+        };
+
+        straight_into(face.facing)
+            .is_some_and(|into_it| into_it.dot(into) >= LEAST_ALIKE_AHEAD)
+            .then_some(Meeting {
+                far: near.far,
+                ..face
+            })
+    }
+
     pub fn wall_beside(&self, at: DVec3, into: DVec3) -> Option<Meeting> {
         self.cast(at, into * FURTHEST_WALL_RUN_ON).filter(|face| {
             face.facing.y.abs() <= STEEPEST_LEAN_OF_A_WALL && !self.is_loose(face.solid)
@@ -594,7 +642,7 @@ pub fn furthest_felt(walker: &Walker, goes: DVec3) -> [f64; 2] {
         0.0
     };
     let beside = if walker.runs_on_walls > 0.0 || walker.kicks_off > 0.0 {
-        FURTHEST_WALL_RUN_ON
+        FURTHEST_WALL_RUN_ON + METRES_A_WALL_IS_FELT_AHEAD + f64::from(walker.width)
     } else {
         0.0
     };

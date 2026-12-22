@@ -267,7 +267,9 @@ Fields of `walker`, each 0 or neutral unless a scene says so, so who names none 
 - **`keeps` is momentum**: speed beyond the wish falls away over that many seconds instead of at once, along the wish.
   With it, how fast one goes on foot is how far one went, so a wall ends a run and nothing flickers before it.
 - **A leap is not lost**: `leaps_late` after an edge or a wall ran out it is still made, `leaps_early` before landing it
-  waits. One leap has one push; who leapt has no late one.
+  waits. One leap has one push; who leapt has no late one. Who has late leaps and runs off an edge leaves the ground
+  as they pass it instead of rolling down its round (`is_run_off`), so a late leap starts at the edge's height; stairs
+  down are still followed.
 - **Crouching at a run slides** (`slides`) at crouched height, steered little, gathering down slopes, until it is slow, or
   the crouch is let go and there is room above. A slide goes over edges, where creeping keeps from them.
 - **What is no higher than `vaults` is gone over without a leap**, begun just far enough before it that the feet are over its
@@ -277,9 +279,14 @@ Fields of `walker`, each 0 or neutral unless a scene says so, so who names none 
   sideways goes along it and around its corners, no wish hangs still, a crouch lets go and a leap goes off behind.
 - **`runs_on_walls` is how long a wall leapt beside is run along**, its weight growing back meanwhile
   (`weight_on_a_wall`). It takes a leap, speed along the wall and a wish not away from it; one wall is not taken twice
-  before the ground or another.
+  before the ground or another. A wish partly into the wall still runs at full pace, the leap's rise is eased down and a
+  fall caught over some steps, never cut (`rises_along_the_wall`). Its face is felt a little ahead (`wall_ahead`), so the
+  corners it begins and ends at turn nobody.
 - **`kicks_off` is how fast a leap goes away from a wall**, run along or merely touched; never twice off one that faces the
   same way, so one wall is not climbed and two that face are.
+- **One move goes into the next at the speed it had**: only a leap, a kick and something in the way change it at once
+  (`walls_vaulted_one_after_another_never_slow_who_vaults_them`, `taking_to_a_wall_and_leaving_it_is_no_jolt`). What is
+  met behind where a cast starts counts only if it is still closed on, or an edge just passed would hold them.
 - **`is_thrown` gives them a speed from outside**, forgetting every hold.
 
 ### Ladders

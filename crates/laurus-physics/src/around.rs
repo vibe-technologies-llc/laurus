@@ -241,6 +241,23 @@ impl Obstacle {
         }
     }
 
+    fn facing_of(&self, apart: &Apart, toward: DVec3) -> DVec3 {
+        let between = apart.on_the_bar - apart.on_the_obstacle;
+        let length = between.length();
+
+        if length > f64::EPSILON {
+            between / length
+        } else {
+            self.faced_from(-toward)
+        }
+    }
+
+    fn is_closed_on(&self, bar: &Bar, toward: DVec3) -> bool {
+        let facing = self.facing_of(&self.apart_from(bar), toward);
+
+        -facing.dot(toward) > MET_WITHIN
+    }
+
     fn met_by(
         &self,
         bar: &Bar,
@@ -253,14 +270,9 @@ impl Obstacle {
 
         for _ in 0..TRIES_TO_MEET {
             let apart = self.apart_from(&bar.moved(toward * far));
-            let between = apart.on_the_bar - apart.on_the_obstacle;
-            let length = between.length();
+            let length = (apart.on_the_bar - apart.on_the_obstacle).length();
 
-            let facing = if length > f64::EPSILON {
-                between / length
-            } else {
-                self.faced_from(-toward)
-            };
+            let facing = self.facing_of(&apart, toward);
             let closes_by = -facing.dot(toward);
             let left = length - self.round - bar.round - kept;
 
@@ -269,6 +281,10 @@ impl Obstacle {
             }
 
             if left <= MET_WITHIN {
+                if far < 0.0 && !self.is_closed_on(bar, toward) {
+                    return None;
+                }
+
                 return Some(Meeting {
                     solid: self.solid,
                     far,
@@ -467,6 +483,18 @@ mod tests {
         assert!(nearly(at_the_ball, 2.25 - KEPT, [-1.0, 0.0, 0.0]));
         assert!(nearly(at_the_rod, 2.25 - KEPT, [-1.0, 0.0, 0.0]));
         assert!(nearly(on_the_ball, 4.0 - 0.9 - 0.5 - KEPT, [0.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn a_face_already_gone_past_is_not_met_behind_who_goes_on() {
+        let side = around([[3.0, -5.0, 0.0], [0.0, 0.0, 0.0], [-3.0, -5.0, 0.0]]);
+        let sunk = Bar::upright(DVec3::new(0.0, 0.9 + KEPT - 1e-4, -0.001), 0.9, 0.25);
+        let short = Bar::upright(DVec3::new(0.0, 0.9 + KEPT - 1e-3, 0.02), 0.9, 0.25);
+
+        let on = |bar: &Bar| side.met(bar, DVec3::NEG_Z, -0.02, 1.0, KEPT);
+
+        assert!(on(&sunk).is_none());
+        assert!(on(&short).is_some());
     }
 
     #[test]
