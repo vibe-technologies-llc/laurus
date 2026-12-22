@@ -1,8 +1,14 @@
-use std::{env, iter::successors, path::PathBuf};
+use std::{
+    env,
+    iter::{repeat_n, successors},
+    path::{Path, PathBuf},
+};
 
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_render::{Brand, Effort, Error, Exposure, MadeWhole, Traced, View, parts_of};
+use laurus_render::{
+    Brand, Effort, Error, Exposure, Lit as Lighting, MadeWhole, Studio, Traced, View, parts_of,
+};
 
 use crate::{
     gpu_is_skipped,
@@ -91,37 +97,26 @@ fn error_of(found: &[[f32; 4]], wanted: &[[f32; 4]]) -> f32 {
     apart / together
 }
 
-fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
+fn folder_or_passed_over(brand: Brand) -> Option<PathBuf> {
     if gpu_is_skipped() {
-        return;
+        return None;
     }
 
-    let Some(folder) = folder(brand) else {
+    let found = folder(brand);
+
+    if found.is_none() {
         eprintln!(
             "passed over: {brand} is in neither {} nor the person's data folder",
             variable_of(brand)
         );
+    }
 
-        return;
-    };
+    found
+}
 
-    let mut lit = Lit::of(&bars_before_a_wall()).seen_at(SHOWN);
-
-    let passes = |lit: &mut Lit| {
-        let views = successors(Some(FRAMES - 1), |left| left.checked_sub(1))
-            .map(|left| seen_from(-METRES_A_FRAME * f64::from(left)));
-
-        lit.filmed(&[], NIGHT, HALF_AS_MANY_ACROSS, views)
-    };
-    let truth = lit.shot(&[], NIGHT, seen_from(0.0), 256);
-
-    let by_itself = error_of(&passes(&mut lit), &truth);
-
-    assert_eq!(lit.studio.upscaled_by(), None);
-    assert_eq!(*lit.studio.made_whole(), MadeWhole::ByLaurus);
-
-    match lit.studio.upscale_with(brand, &folder) {
-        Ok(()) => {}
+fn upscales_with(studio: &mut Studio, brand: Brand, folder: &Path) -> bool {
+    match studio.upscale_with(brand, folder) {
+        Ok(()) => true,
 
         Err(Error::Vulkan(
             laurus_vk::Error::DeviceCannotUpscale { .. }
@@ -132,13 +127,38 @@ fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
         )) => {
             eprintln!("passed over: this device does not run {brand}");
 
-            return;
+            false
         }
 
         Err(wrong) => panic!("{wrong:?}"),
     }
+}
 
-    let by_another = error_of(&passes(&mut lit), &truth);
+fn passed_by(lit: &mut Lit, effort: Effort) -> Vec<[f32; 4]> {
+    let views = successors(Some(FRAMES - 1), |left| left.checked_sub(1))
+        .map(|left| seen_from(-METRES_A_FRAME * f64::from(left)));
+
+    lit.filmed(&[], NIGHT, effort, views)
+}
+
+fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
+    let Some(folder) = folder_or_passed_over(brand) else {
+        return;
+    };
+
+    let mut lit = Lit::of(&bars_before_a_wall()).seen_at(SHOWN);
+
+    let truth = lit.shot(&[], NIGHT, seen_from(0.0), 256);
+    let by_itself = error_of(&passed_by(&mut lit, HALF_AS_MANY_ACROSS), &truth);
+
+    assert_eq!(lit.studio.upscaled_by(), None);
+    assert_eq!(*lit.studio.made_whole(), MadeWhole::ByLaurus);
+
+    if !upscales_with(&mut lit.studio, brand, &folder) {
+        return;
+    }
+
+    let by_another = error_of(&passed_by(&mut lit, HALF_AS_MANY_ACROSS), &truth);
 
     let made_whole = lit.studio.made_whole().to_string();
 
@@ -165,4 +185,43 @@ fn a_view_passed_by_is_nearer_the_truth_made_whole_by_xess_than_by_laurus_itself
 #[test]
 fn a_view_passed_by_is_nearer_the_truth_made_whole_by_dlss_than_by_laurus_itself() {
     is_nearer_the_truth_than_laurus_itself(Brand::Dlss, "· 310.9.16");
+}
+
+#[test]
+fn a_walk_lit_by_raster_is_made_whole_by_fsr_as_one_lit_by_paths_is() {
+    let Some(folder) = folder_or_passed_over(Brand::Fsr) else {
+        return;
+    };
+
+    let mut lit = Lit::of(&bars_before_a_wall()).seen_at(SHOWN);
+
+    if !upscales_with(&mut lit.studio, Brand::Fsr, &folder) {
+        return;
+    }
+
+    for traced in [Traced::WHOLE, Traced::percent_of_each_side(50)] {
+        let effort = Effort {
+            traced,
+            lit: Lighting::Rasterized,
+            ..Effort::LIVE
+        };
+        let truth = lit.filmed(
+            &[],
+            NIGHT,
+            Effort {
+                lit: Lighting::Rasterized,
+                ..Effort::REFERENCE
+            },
+            repeat_n(seen_from(0.0), 64),
+        );
+
+        let walked = error_of(&passed_by(&mut lit, effort), &truth);
+
+        assert!(
+            matches!(lit.studio.made_whole(), MadeWhole::By(runs) if runs.brand() == Brand::Fsr)
+        );
+        assert!(walked < 0.1, "{walked}");
+    }
+
+    lit.heard_nothing();
 }
