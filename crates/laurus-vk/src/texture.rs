@@ -51,6 +51,42 @@ impl Texture {
         levels: u32,
         landing: &Landing,
     ) -> Result<Self> {
+        Self::used_for(
+            device,
+            format,
+            (size, levels),
+            vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::TRANSFER_SRC
+                | vk::ImageUsageFlags::TRANSFER_DST,
+            landing,
+        )
+    }
+
+    pub(crate) fn painted(
+        device: &Arc<device::Shared>,
+        format: Format,
+        size: Size,
+        landing: &Landing,
+    ) -> Result<Self> {
+        Self::used_for(
+            device,
+            format,
+            (size, 1),
+            vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::STORAGE
+                | vk::ImageUsageFlags::TRANSFER_SRC
+                | vk::ImageUsageFlags::TRANSFER_DST,
+            landing,
+        )
+    }
+
+    fn used_for(
+        device: &Arc<device::Shared>,
+        format: Format,
+        (size, levels): (Size, u32),
+        usage: vk::ImageUsageFlags,
+        landing: &Landing,
+    ) -> Result<Self> {
         let image = Image::with_levels(
             device,
             format,
@@ -61,9 +97,7 @@ impl Texture {
                 },
                 levels,
             ),
-            vk::ImageUsageFlags::SAMPLED
-                | vk::ImageUsageFlags::TRANSFER_SRC
-                | vk::ImageUsageFlags::TRANSFER_DST,
+            usage,
             HeldFor::Textures,
         )?;
         let slot = device.with_the_textures(|table, _| table.hold())?;
@@ -100,6 +134,10 @@ impl Texture {
 
     pub fn has_landed(&self) -> bool {
         self.0.landing.has_landed()
+    }
+
+    pub(crate) fn is_waiting_for(&self, landing: &Landing) -> bool {
+        self.0.landing.is(landing)
     }
 
     pub(crate) const fn sampled(&self) -> &Arc<Sampled> {

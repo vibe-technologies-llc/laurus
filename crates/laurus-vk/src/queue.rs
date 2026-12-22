@@ -10,6 +10,7 @@ pub enum Lane {
     #[default]
     Frames,
     Loads,
+    Films,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,16 +23,18 @@ pub struct Submission {
 pub struct Reached {
     pub frames: u64,
     pub loads: u64,
+    pub films: u64,
 }
 
 impl Reached {
     pub const EVERYTHING: Self = Self {
         frames: u64::MAX,
         loads: u64::MAX,
+        films: u64::MAX,
     };
 
     pub const fn includes(self, other: Self) -> bool {
-        self.frames >= other.frames && self.loads >= other.loads
+        self.frames >= other.frames && self.loads >= other.loads && self.films >= other.films
     }
 }
 
@@ -39,6 +42,7 @@ impl Reached {
 pub struct Families {
     pub frames: u32,
     pub loads: Option<u32>,
+    pub films: Option<u32>,
 }
 
 impl Families {
@@ -55,10 +59,14 @@ impl Families {
             })
             .map(|(index, _)| index);
 
-        Self { frames, loads }
+        Self {
+            frames,
+            loads,
+            films: None,
+        }
     }
 
-    pub fn all(self) -> Vec<u32> {
+    pub fn drawn_and_loaded(self) -> Vec<u32> {
         [self.frames].into_iter().chain(self.loads).collect()
     }
 }
@@ -113,6 +121,13 @@ impl Queue {
         unsafe { device.get_semaphore_counter_value(self.landed) }.unwrap_or(0)
     }
 
+    pub fn reaching(&self, number: u64) -> vk::SemaphoreSubmitInfo<'static> {
+        vk::SemaphoreSubmitInfo::default()
+            .semaphore(self.landed)
+            .value(number)
+            .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+    }
+
     pub fn submit(
         &self,
         device: &ash::Device,
@@ -121,12 +136,6 @@ impl Queue {
         signalled: &[vk::SemaphoreSubmitInfo<'_>],
         loads: Option<&Self>,
     ) -> Result<u64> {
-        let of = |queue: &Self, number| {
-            vk::SemaphoreSubmitInfo::default()
-                .semaphore(queue.landed)
-                .value(number)
-                .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-        };
         let newest_load = loads.map(|loads| (loads, loads.landed(device)));
 
         let mut submitted = self.submitted.lock();
@@ -136,13 +145,13 @@ impl Queue {
         let waited_for: Vec<_> = waited_for
             .iter()
             .copied()
-            .chain(unseen.map(|(loads, landed)| of(loads, landed)))
-            .chain(submitted.bound_by.map(|number| of(self, number)))
+            .chain(unseen.map(|(loads, landed)| loads.reaching(landed)))
+            .chain(submitted.bound_by.map(|number| self.reaching(number)))
             .collect();
         let signalled: Vec<_> = signalled
             .iter()
             .copied()
-            .chain([of(self, number)])
+            .chain([self.reaching(number)])
             .collect();
         let run = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
 
@@ -240,17 +249,22 @@ mod tests {
         ];
         let alone = [family(everything), family(everything)];
 
-        assert_eq!(Families::beside(0, &offered).all(), [0, 2]);
-        assert_eq!(Families::beside(0, &alone).all(), [0]);
+        assert_eq!(Families::beside(0, &offered).drawn_and_loaded(), [0, 2]);
+        assert_eq!(Families::beside(0, &alone).drawn_and_loaded(), [0]);
     }
 
     #[test]
-    fn what_is_let_go_waits_for_both_lanes() {
-        let reached = |frames, loads| Reached { frames, loads };
+    fn what_is_let_go_waits_for_every_lane() {
+        let reached = |frames, loads, films| Reached {
+            frames,
+            loads,
+            films,
+        };
 
-        assert!(reached(3, 2).includes(reached(3, 2)));
-        assert!(!reached(4, 1).includes(reached(3, 2)));
-        assert!(!reached(2, 9).includes(reached(3, 2)));
-        assert!(Reached::EVERYTHING.includes(reached(3, 2)));
+        assert!(reached(3, 2, 1).includes(reached(3, 2, 1)));
+        assert!(!reached(4, 1, 1).includes(reached(3, 2, 1)));
+        assert!(!reached(2, 9, 1).includes(reached(3, 2, 1)));
+        assert!(!reached(4, 9, 0).includes(reached(3, 2, 1)));
+        assert!(Reached::EVERYTHING.includes(reached(3, 2, 1)));
     }
 }

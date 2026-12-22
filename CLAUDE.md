@@ -110,7 +110,8 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay, an
   │     │                     and a relay; reaches no other workspace crate
   │     ├── laurus-pipewire   Linux: the PipeWire sink
   │     ├── laurus-atspi      Linux: what is on the screen told to a screen reader over AT-SPI
-  │     ├── laurus-video      WebM read, AV1 decoded by rav1d, frames turned into working light
+  │     ├── laurus-video      WebM read, AV1 parsed for the card or decoded by rav1d, frames turned
+  │     │                     into working light
   │     ├── laurus-script     the scripting seam over the scene's parts, rhai behind it
   │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
   │     ├── laurus-evdev      Linux: gamepads from the kernel's event devices

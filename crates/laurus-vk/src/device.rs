@@ -20,6 +20,7 @@ use crate::{
     emptying::Resident,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
+    films::{Films, decodes_films},
     format::Format,
     heap::BYTES_OF_A_CHUNK,
     instance::{self, Instance},
@@ -40,6 +41,7 @@ use crate::{
 const FIRST_IN_LINE: [f32; 1] = [1.0];
 const TELLS_ITS_DRIVER: Version = Version::new(1, 2, 0);
 const LAST_IN_LINE: [f32; 1] = [0.0];
+const IN_THE_MIDDLE_OF_THE_LINE: [f32; 1] = [0.5];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -142,7 +144,7 @@ impl Candidate {
     ) -> Result<Self> {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
-        let extensions = unsafe { instance.enumerate_device_extension_properties(physical) }
+        let listed = unsafe { instance.enumerate_device_extension_properties(physical) }
             .map_err(Op::ListingDeviceExtensions.failed())?;
 
         let version = Version::unpacked(properties.api_version);
@@ -164,7 +166,7 @@ impl Candidate {
             }
         }
 
-        let extensions: BTreeSet<CString> = extensions
+        let extensions: BTreeSet<CString> = listed
             .iter()
             .filter_map(|extension| extension.extension_name_as_c_str().ok())
             .map(Into::into)
@@ -172,6 +174,7 @@ impl Candidate {
         let features = features::offered_by(instance, physical, &extensions);
 
         let lowering = Lowering::offered(&extensions, features, surfaces_tell_more);
+        let films = decodes_films(instance, physical, &extensions);
 
         Ok(Self {
             physical,
@@ -193,7 +196,10 @@ impl Candidate {
                 adds_up_over_subgroups: adds_up_over_subgroups(instance, physical),
             },
             lowering,
-            families: main_family.map(|frames| Families::beside(frames, &families)),
+            families: main_family.map(|frames| Families {
+                films,
+                ..Families::beside(frames, &families)
+            }),
         })
     }
 }
@@ -258,6 +264,7 @@ pub(crate) struct Shared {
     calls: Calls,
     frames: Arc<Queue>,
     loads: Option<Arc<Queue>>,
+    films: Option<Films>,
     families: Vec<u32>,
     retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
@@ -304,7 +311,12 @@ impl Shared {
         match lane {
             Lane::Frames => &self.frames,
             Lane::Loads => self.loads.as_ref().unwrap_or(&self.frames),
+            Lane::Films => self.films.as_ref().map_or(&self.frames, Films::queue),
         }
+    }
+
+    pub(crate) const fn films(&self) -> Option<&Films> {
+        self.films.as_ref()
     }
 
     pub(crate) const fn largest_picture(&self) -> u32 {
@@ -394,6 +406,10 @@ impl Shared {
         Ok(Submission { lane, number })
     }
 
+    pub(crate) fn reaching(&self, submission: Submission) -> vk::SemaphoreSubmitInfo<'static> {
+        self.queue(submission.lane).reaching(submission.number)
+    }
+
     pub(crate) fn bind(
         &self,
         lane: Lane,
@@ -426,6 +442,10 @@ impl Shared {
                 .loads
                 .as_ref()
                 .map_or(0, |loads| loads.landed(&self.raw)),
+            films: self
+                .films
+                .as_ref()
+                .map_or(0, |films| films.queue().landed(&self.raw)),
         }
     }
 
@@ -433,6 +453,10 @@ impl Shared {
         Reached {
             frames: self.frames.submitted(),
             loads: self.loads.as_ref().map_or(0, |loads| loads.submitted()),
+            films: self
+                .films
+                .as_ref()
+                .map_or(0, |films| films.queue().submitted()),
         }
     }
 
@@ -527,7 +551,12 @@ impl Shared {
     }
 
     pub(crate) fn wait_until_idle(&self) -> Result<()> {
-        let idle = || unsafe { self.raw.device_wait_idle() };
+        let idle = || match &self.films {
+            Some(films) => films
+                .queue()
+                .while_held(|_| unsafe { self.raw.device_wait_idle() }),
+            None => unsafe { self.raw.device_wait_idle() },
+        };
 
         self.frames
             .while_held(|_| match &self.loads {
@@ -565,9 +594,10 @@ impl Drop for Shared {
             }
         }
 
-        for queue in [Some(&self.frames), self.loads.as_ref()]
+        for queue in [Some(&*self.frames), self.loads.as_deref()]
             .into_iter()
             .flatten()
+            .chain(self.films.as_ref().map(Films::queue))
         {
             queue.destroy(&self.raw);
         }
@@ -693,6 +723,11 @@ impl Device {
         let queues: Vec<_> = [queue(families.frames, &FIRST_IN_LINE)]
             .into_iter()
             .chain(families.loads.map(|family| queue(family, &LAST_IN_LINE)))
+            .chain(
+                families
+                    .films
+                    .map(|family| queue(family, &IN_THE_MIDDLE_OF_THE_LINE)),
+            )
             .collect();
         let extensions: Vec<_> = EXTENSIONS
             .into_iter()
@@ -704,6 +739,7 @@ impl Device {
                     .flat_map(|brand| brand.extensions().iter().copied()),
             )
             .chain(lowering.extensions())
+            .chain(families.films.into_iter().flat_map(|_| Films::EXTENSIONS))
             .map(CStr::as_ptr)
             .collect();
         let asked_for = Features::required()
@@ -725,11 +761,23 @@ impl Device {
                 .map(|family| Queue::of(&device, family))
                 .transpose()
                 .inspect_err(|_| frames.destroy(&device))?;
+            let films = families
+                .films
+                .map(|family| Films::of(instance.shared(), &device, family))
+                .transpose()
+                .inspect_err(|_| {
+                    frames.destroy(&device);
 
-            Ok((frames, loads))
+                    if let Some(loads) = &loads {
+                        loads.destroy(&device);
+                    }
+                })?;
+
+            Ok((frames, loads, films))
         });
 
-        let (frames, loads) = made.inspect_err(|_| unsafe { device.destroy_device(None) })?;
+        let (frames, loads, films) =
+            made.inspect_err(|_| unsafe { device.destroy_device(None) })?;
         let memory_offered = unsafe { raw.get_physical_device_memory_properties(physical) };
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
@@ -780,7 +828,8 @@ impl Device {
             calls,
             frames,
             loads,
-            families: families.all(),
+            films,
+            families: families.drawn_and_loaded(),
             retired: Mutex::new(Graveyard::default()),
             memory: Mutex::new(Allocator::new(memory_offered)),
             tells_the_room_left,
@@ -900,6 +949,7 @@ mod tests {
             families: Some(Families {
                 frames: 0,
                 loads: None,
+                films: None,
             }),
         }
     }

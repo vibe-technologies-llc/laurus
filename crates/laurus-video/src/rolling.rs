@@ -1,16 +1,22 @@
 use std::{
     collections::VecDeque,
     fmt,
-    sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, SyncSender, TryRecvError, sync_channel},
+    },
     thread::Builder,
 };
 
+use laurus_core::av1::{Held, Picture};
+
 use crate::{
-    converting::Converter,
     decoding::{Decoded, Decoding, MOST_PIXELS},
     error::{Error, Result},
     film::{Film, opened},
+    pictures::{Pictures, Step, Unfit},
     reading::{Packet, Reading},
+    screen::{Handover, OnTheProcessor, Screen, Shot, Stopped},
     sequence::is_a_key_picture,
 };
 
@@ -21,29 +27,29 @@ const SECONDS_LOOKED_BACK_FOR_A_KEY: [f64; 8] = [0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 
 const LEEWAY_OF_A_PLACE: f64 = 1e-6;
 
 #[derive(Clone, PartialEq)]
-pub struct Still {
+pub struct Still<Texels = Vec<u8>> {
     pub seconds: f64,
     pub lasts: f64,
     pub size: [u32; 2],
-    pub texels: Vec<u8>,
+    pub texels: Texels,
 }
 
-enum Coming {
-    Still(Still),
+enum Coming<S: Screen> {
+    Still(Still<S::Texels>),
     Ends,
-    Fails(Error),
+    Fails(Stopped<S::Error>),
 }
 
-pub struct Rolling {
-    coming: Receiver<Coming>,
-    waiting: VecDeque<Still>,
+pub struct Rolling<S: Screen = OnTheProcessor> {
+    coming: Receiver<Coming<S>>,
+    waiting: VecDeque<Still<S::Texels>>,
     shown: Option<f64>,
     has_ended: bool,
-    failed: Option<Error>,
+    failed: Option<Stopped<S::Error>>,
     dropped: usize,
 }
 
-impl fmt::Debug for Still {
+impl<Texels> fmt::Debug for Still<Texels> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Still")
@@ -54,10 +60,39 @@ impl fmt::Debug for Still {
     }
 }
 
-struct Roller {
+struct Roller<S: Screen> {
     film: Film,
+    screen: S,
     from: f64,
-    into: SyncSender<Coming>,
+    given: Option<f64>,
+    into: SyncSender<Coming<S>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Goes {
+    On,
+    Unheard,
+}
+
+enum Rolled<E: std::error::Error + 'static> {
+    Through,
+    HandsOver(Handover<E>),
+}
+
+struct Kept<Taken>(Vec<(Arc<Picture>, Taken)>);
+
+impl<Taken> Kept<Taken> {
+    fn of(&self, picture: &Arc<Picture>) -> Option<&Taken> {
+        self.0
+            .iter()
+            .find(|(kept, _)| Arc::ptr_eq(kept, picture))
+            .map(|(_, taken)| taken)
+    }
+
+    fn only_what_is(&mut self, held: &Held) {
+        self.0
+            .retain(|(kept, _)| held.iter().flatten().any(|held| Arc::ptr_eq(held, kept)));
+    }
 }
 
 fn keyed_from(film: &Film, from: f64) -> Result<(Reading, Option<Packet>)> {
@@ -93,39 +128,150 @@ fn keyed_from(film: &Film, from: f64) -> Result<(Reading, Option<Packet>)> {
     keyed_from(film, 0.0)
 }
 
-impl Roller {
-    fn gives(&self, decoded: &mut Vec<Decoded>, converter: &Converter) -> bool {
+impl<S: Screen> Roller<S> {
+    fn passes_over(&self, seconds: f64, lasts: f64) -> bool {
+        let is_before = lasts > 0.0 && seconds + lasts <= self.from + LEEWAY_OF_A_PLACE;
+        let was_given = self
+            .given
+            .is_some_and(|given| seconds <= given + LEEWAY_OF_A_PLACE);
+
+        is_before || was_given
+    }
+
+    fn gives(&mut self, (seconds, lasts): (f64, f64), size: [u32; 2], texels: S::Texels) -> Goes {
+        let still = Still {
+            seconds,
+            lasts,
+            size,
+            texels,
+        };
+
+        self.given = Some(seconds);
+
+        match self.into.send(Coming::Still(still)) {
+            Ok(()) => Goes::On,
+            Err(_) => Goes::Unheard,
+        }
+    }
+
+    fn gives_the_decoded(
+        &mut self,
+        decoded: &mut Vec<Decoded>,
+    ) -> std::result::Result<Goes, Stopped<S::Error>> {
         for one in decoded.drain(..) {
-            if one.lasts > 0.0 && one.seconds + one.lasts <= self.from + LEEWAY_OF_A_PLACE {
+            if self.passes_over(one.seconds, one.lasts) {
                 continue;
             }
 
-            let still = Still {
-                seconds: one.seconds,
-                lasts: one.lasts,
-                size: one.planes.size,
-                texels: converter.halves(&one.planes),
-            };
+            let texels = self
+                .screen
+                .develops(Shot::Decoded(&one.planes))
+                .map_err(|source| Stopped::Screen { source })?;
 
-            if self.into.send(Coming::Still(still)).is_err() {
-                return false;
+            if self.gives((one.seconds, one.lasts), one.planes.size, texels) == Goes::Unheard {
+                return Ok(Goes::Unheard);
             }
         }
 
-        true
+        Ok(Goes::On)
     }
 
-    fn rolls(&self) -> Result<()> {
-        let converter = self.film.converter()?;
-        let (mut reading, first) = keyed_from(&self.film, self.from)?;
+    fn gives_the_taken(
+        &mut self,
+        packet: &Packet,
+        size: [u32; 2],
+        taken: &S::Taken,
+    ) -> std::result::Result<Goes, Handover<S::Error>> {
+        if self.passes_over(packet.seconds, packet.lasts) {
+            return Ok(Goes::On);
+        }
+
+        let texels = self
+            .screen
+            .develops(Shot::Taken(taken))
+            .map_err(|source| Handover::Refused { source })?;
+
+        Ok(self.gives((packet.seconds, packet.lasts), size, texels))
+    }
+
+    fn takes(
+        &mut self,
+        packet: &Packet,
+        pictures: &mut Pictures,
+        kept: &mut Kept<S::Taken>,
+    ) -> std::result::Result<Goes, Handover<S::Error>> {
+        for step in pictures.steps(&packet.data)? {
+            let went = match step {
+                Step::Begins(sequence) => {
+                    self.screen
+                        .takes(&sequence)
+                        .map_err(|source| Handover::Refused { source })?;
+
+                    Goes::On
+                }
+
+                Step::Decodes(coded) => {
+                    let taken = self
+                        .screen
+                        .decodes(&coded.within(&packet.data))
+                        .map_err(|source| Handover::Refused { source })?;
+
+                    if coded.picture.can_be_shown_later {
+                        kept.0.push((Arc::clone(&coded.picture), taken.clone()));
+                    }
+
+                    if coded.picture.is_shown {
+                        self.gives_the_taken(packet, coded.picture.size, &taken)?
+                    } else {
+                        Goes::On
+                    }
+                }
+
+                Step::ShowsAgain(picture) => {
+                    let taken = kept.of(&picture).ok_or(Unfit::ShowsWhatIsNotKept)?;
+
+                    self.gives_the_taken(packet, picture.size, taken)?
+                }
+            };
+
+            if went == Goes::Unheard {
+                return Ok(Goes::Unheard);
+            }
+        }
+
+        kept.only_what_is(pictures.held());
+
+        Ok(Goes::On)
+    }
+
+    fn rolls_on_the_screen(&mut self) -> Result<Rolled<S::Error>> {
+        let (mut reading, mut next) = keyed_from(&self.film, self.from)?;
+        let mut pictures = Pictures::of(*self.film.sequence());
+        let mut kept = Kept(Vec::new());
+
+        while let Some(packet) = next {
+            match self.takes(&packet, &mut pictures, &mut kept) {
+                Ok(Goes::On) => {}
+                Ok(Goes::Unheard) => return Ok(Rolled::Through),
+                Err(why) => return Ok(Rolled::HandsOver(why)),
+            }
+
+            next = reading.next()?;
+        }
+
+        Ok(Rolled::Through)
+    }
+
+    fn rolls_by_itself(&mut self) -> std::result::Result<(), Stopped<S::Error>> {
+        let from = self.given.unwrap_or(self.from).max(self.from);
+        let (mut reading, mut next) = keyed_from(&self.film, from)?;
         let mut decoding = Decoding::new(reading.sequence(), MOST_PIXELS)?;
         let mut decoded = Vec::new();
-        let mut next = first;
 
         while let Some(packet) = next {
             decoding.give(packet, &mut decoded)?;
 
-            if !self.gives(&mut decoded, &converter) {
+            if self.gives_the_decoded(&mut decoded)? == Goes::Unheard {
                 return Ok(());
             }
 
@@ -133,16 +279,33 @@ impl Roller {
         }
 
         decoding.drain(&mut decoded)?;
-        self.gives(&mut decoded, &converter);
+        self.gives_the_decoded(&mut decoded)?;
 
         Ok(())
     }
+
+    fn rolls(&mut self) -> std::result::Result<(), Stopped<S::Error>> {
+        if self.screen.decodes_films() {
+            match self.rolls_on_the_screen()? {
+                Rolled::Through => return Ok(()),
+                Rolled::HandsOver(why) => self.screen.hands_over(why),
+            }
+        }
+
+        self.rolls_by_itself()
+    }
 }
 
-impl Rolling {
-    pub(crate) fn of(film: Film, from: f64) -> Result<Self> {
+impl<S: Screen> Rolling<S> {
+    pub(crate) fn of(film: Film, screen: S, from: f64) -> Result<Self> {
         let (into, coming) = sync_channel(STILLS_AHEAD);
-        let roller = Roller { film, from, into };
+        let mut roller = Roller {
+            film,
+            screen,
+            from,
+            given: None,
+            into,
+        };
 
         Builder::new()
             .name(ROLLER.to_owned())
@@ -182,8 +345,8 @@ impl Rolling {
         }
     }
 
-    pub fn at(&mut self, seconds: f64) -> Option<Still> {
-        let mut chosen: Option<Still> = None;
+    pub fn at(&mut self, seconds: f64) -> Option<Still<S::Texels>> {
+        let mut chosen: Option<Still<S::Texels>> = None;
 
         loop {
             self.takes_what_came();
@@ -232,7 +395,7 @@ impl Rolling {
         self.dropped
     }
 
-    pub const fn take_failure(&mut self) -> Option<Error> {
+    pub const fn take_failure(&mut self) -> Option<Stopped<S::Error>> {
         self.failed.take()
     }
 }

@@ -69,8 +69,14 @@ type WasOpened = (String, Option<Opened>);
 
 enum Held {
     Opening,
-    Here(Opened),
+    Here(Box<Opened>),
     Missing,
+}
+
+impl Held {
+    fn of(opened: Option<Opened>) -> Self {
+        opened.map_or(Self::Missing, |opened| Self::Here(Box::new(opened)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -469,14 +475,13 @@ impl Films {
 
     fn takes_what_was_opened(&mut self) {
         while let Ok((file, opened)) = self.said.try_recv() {
-            self.held
-                .insert(file, opened.map_or(Held::Missing, Held::Here));
+            self.held.insert(file, Held::of(opened));
         }
     }
 
     fn opened(&mut self, file: &str) -> Option<Opened> {
         match self.held.get(file) {
-            Some(Held::Here(opened)) => Some(opened.clone()),
+            Some(Held::Here(opened)) => Some(Opened::clone(opened)),
             Some(Held::Opening | Held::Missing) => None,
 
             None => {
@@ -869,8 +874,7 @@ impl Films {
 
             match self.said.recv_timeout(LOOKS_AGAIN_AFTER) {
                 Ok((file, opened)) => {
-                    self.held
-                        .insert(file, opened.map_or(Held::Missing, Held::Here));
+                    self.held.insert(file, Held::of(opened));
                 }
 
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {

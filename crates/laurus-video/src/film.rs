@@ -4,6 +4,7 @@ use std::{
 };
 
 use laurus_color::Coded;
+use laurus_core::av1::Sequence;
 use symphonia::core::io::MediaSource;
 
 use crate::{
@@ -13,7 +14,7 @@ use crate::{
     error::{Error, Result},
     reading::Reading,
     rolling::Rolling,
-    sequence::Sequence,
+    screen::{OnTheProcessor, Screen},
 };
 
 pub type Opens = fn(&Path) -> io::Result<Box<dyn MediaSource>>;
@@ -97,7 +98,15 @@ impl Film {
         self.opens
     }
 
+    pub(crate) const fn sequence(&self) -> &Sequence {
+        &self.sequence
+    }
+
     pub fn rolls(&self, from: f64) -> Result<Rolling> {
-        Rolling::of(self.clone(), from)
+        self.rolls_on(OnTheProcessor::of(self)?, from)
+    }
+
+    pub fn rolls_on<S: Screen>(&self, screen: S, from: f64) -> Result<Rolling<S>> {
+        Rolling::of(self.clone(), screen, from)
     }
 }

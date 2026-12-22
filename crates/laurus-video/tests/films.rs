@@ -2,12 +2,17 @@ use std::{
     fs::File,
     io,
     path::{Path, PathBuf},
+    sync::mpsc::{Sender, channel},
     thread::sleep,
     time::{Duration, Instant},
 };
 
 use laurus_color::{Curve, Mixing, Primaries, Range};
-use laurus_video::{Converter, Error, Film, MediaSource, Planes, Rolling, Still, Subsampled};
+use laurus_core::av1::{Frame, Sequence};
+use laurus_video::{
+    Converter, Error, Film, Handover, MediaSource, Planes, Rolling, Screen, Shot, Still,
+    Subsampled, Unfit,
+};
 
 const SIZE: [u32; 2] = [64, 32];
 const FRAMES: u32 = 12;
@@ -51,7 +56,7 @@ fn made_from(frame: u32) -> Planes {
     }
 }
 
-fn next_of(rolling: &mut Rolling, at: f64) -> Option<Still> {
+fn next_of<S: Screen>(rolling: &mut Rolling<S>, at: f64) -> Option<Still<S::Texels>> {
     let began = Instant::now();
 
     loop {
@@ -69,6 +74,48 @@ fn next_of(rolling: &mut Rolling, at: f64) -> Option<Still> {
 
 fn frame_at(seconds: f64) -> u32 {
     (seconds * FRAMES_A_SECOND + 0.5) as u32
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum By {
+    TheCard,
+    TheProcessor,
+}
+
+struct GivesUpAfter {
+    pictures: usize,
+    says: Sender<Handover<Unfit>>,
+}
+
+impl Screen for GivesUpAfter {
+    type Texels = By;
+    type Taken = ();
+    type Error = Unfit;
+
+    fn decodes_films(&self) -> bool {
+        true
+    }
+
+    fn takes(&mut self, _: &Sequence) -> Result<(), Unfit> {
+        Ok(())
+    }
+
+    fn decodes(&mut self, _: &Frame<'_>) -> Result<(), Unfit> {
+        self.pictures = self.pictures.checked_sub(1).ok_or(Unfit::EndsEarly)?;
+
+        Ok(())
+    }
+
+    fn develops(&mut self, shot: Shot<'_, ()>) -> Result<By, Unfit> {
+        Ok(match shot {
+            Shot::Taken(()) => By::TheCard,
+            Shot::Decoded(_) => By::TheProcessor,
+        })
+    }
+
+    fn hands_over(&mut self, why: Handover<Unfit>) {
+        self.says.send(why).ok();
+    }
 }
 
 fn a_tone_film() -> Film {
@@ -267,4 +314,37 @@ fn a_file_that_is_no_film_is_refused_and_one_broken_inside_ends_without_a_panic(
 
     assert!(matches!(refused, Err(Error::OfNoKnownForm { .. })));
     assert!(matches!(missing, Err(Error::Opening { .. })));
+}
+
+#[test]
+fn a_card_that_gives_up_hands_the_rest_to_the_processor_and_no_still_is_lost_or_shown_twice() {
+    for pictures in [0, 1, 4, 7, usize::MAX] {
+        let (says, said) = channel();
+        let screen = GivesUpAfter { pictures, says };
+        let mut rolling = a_tone_film().rolls_on(screen, 0.0).expect("a rolling film");
+
+        let shown: Vec<(u32, By)> = (0..FRAMES)
+            .filter_map(|frame| next_of(&mut rolling, (f64::from(frame) + 0.5) / FRAMES_A_SECOND))
+            .map(|still| (frame_at(still.seconds), still.texels))
+            .collect();
+        let frames: Vec<u32> = shown.iter().map(|(frame, _)| *frame).collect();
+        let by_the_card = shown
+            .iter()
+            .take_while(|(_, by)| *by == By::TheCard)
+            .count();
+
+        assert_eq!(frames, (0..FRAMES).collect::<Vec<_>>(), "after {pictures}");
+        assert!(by_the_card <= pictures && (by_the_card > 0) == (pictures > 0));
+        assert!(
+            shown[by_the_card..]
+                .iter()
+                .all(|(_, by)| *by == By::TheProcessor)
+        );
+        assert!(next_of(&mut rolling, 10.0).is_none() && rolling.has_ended());
+        assert!(rolling.take_failure().is_none());
+        assert_eq!(
+            said.try_iter().count(),
+            usize::from(by_the_card < FRAMES as usize)
+        );
+    }
 }

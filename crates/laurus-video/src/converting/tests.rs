@@ -1,7 +1,8 @@
 use laurus_color::{Coded, Curve, Mixing, Primaries, Range};
+use laurus_core::av1::Subsampled;
 
 use super::{Converter, Planes};
-use crate::{half::half_of, sequence::Subsampled};
+use crate::half::half_of;
 
 const MOST_APART: f64 = 2e-3;
 

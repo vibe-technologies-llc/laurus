@@ -3,6 +3,7 @@
 mod clusters;
 mod cooking;
 mod cutscenes;
+mod decoding;
 mod exporting;
 mod films;
 mod generating;

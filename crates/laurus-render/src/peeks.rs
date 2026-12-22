@@ -25,7 +25,7 @@ pub struct Peeks {
 const fn read_as(format: Format) -> Reads {
     match format {
         Format::TwoUints => Reads::Numbers,
-        Format::OneFloat | Format::Depth => Reads::Parts(1),
+        Format::OneShort | Format::OneFloat | Format::Depth => Reads::Parts(1),
         Format::TwoHalves | Format::TwoChannelBlocks => Reads::Parts(2),
         Format::FourFloats
         | Format::FourHalves

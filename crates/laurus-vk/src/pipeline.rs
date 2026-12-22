@@ -502,6 +502,10 @@ impl Raster {
 }
 
 impl Compute {
+    pub(crate) const fn laid_out(&self) -> &Arc<Laid> {
+        &self.laid
+    }
+
     pub fn new(device: &Device, program: &Program, entry: &Entry) -> Result<Self> {
         Self::counting(device, program, entry, Counts::Nothing)
     }

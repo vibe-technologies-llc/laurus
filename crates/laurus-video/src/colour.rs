@@ -1,9 +1,7 @@
 use laurus_color::{Coded, Curve, Mixing, Primaries, Range};
+use laurus_core::av1::Described;
 
-use crate::{
-    error::{Error, Result},
-    sequence::Described,
-};
+use crate::error::{Error, Result};
 
 fn primaries(code: u8) -> Result<Primaries> {
     match code {
@@ -55,9 +53,10 @@ pub fn coded(described: Described) -> Result<Coded> {
 #[cfg(test)]
 mod tests {
     use laurus_color::{Curve, Mixing, Primaries, Range};
+    use laurus_core::av1::Described;
 
     use super::coded;
-    use crate::{error::Error, sequence::Described};
+    use crate::error::Error;
 
     #[test]
     fn what_is_left_unsaid_is_taken_for_bt709_and_never_for_srgb() {

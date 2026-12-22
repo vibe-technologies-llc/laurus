@@ -14,6 +14,11 @@ pub struct Presenting {
     pub surface: Arc<surface::Shared>,
 }
 
+pub struct Filming {
+    pub session: vk::VideoSessionKHR,
+    pub told: vk::VideoSessionParametersKHR,
+}
+
 pub enum Retired {
     Buffer {
         raw: vk::Buffer,
@@ -39,6 +44,7 @@ pub enum Retired {
     },
     Memory,
     Presenting(Box<Presenting>),
+    Filming(Filming),
     Upscaling(upscaler::Context),
 }
 
@@ -81,6 +87,13 @@ impl Retired {
 
             Self::Placed { ground, span } => ground.lock().give_back(of, span),
             Self::Memory => {}
+
+            Self::Filming(Filming { session, told }) => {
+                if let Some(films) = of.films() {
+                    films.destroy(device, session, told);
+                }
+            }
+
             Self::Upscaling(context) => context.destroy(),
 
             Self::Presenting(presenting) => {

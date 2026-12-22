@@ -1,5 +1,6 @@
 use std::{fmt::Write, io::Cursor, time::Duration};
 
+use laurus_core::av1::Sequence;
 use laurus_fuzz::{Fuzzer, Verdict};
 
 use crate::{
@@ -7,14 +8,17 @@ use crate::{
     converting::Converter,
     decoding::{Decoding, MOST_A_SIDE, checked},
     error::{Error, Result},
+    pictures::{Coded, Pictures, Step},
     reading::Reading,
-    sequence::{Sequence, is_a_key_picture},
+    sequence::{in_obus, is_a_key_picture},
     subtitles::{MOST_CUES, MOST_LETTERS_OF_A_CUE, Style, Subtitles},
 };
 
 const OPUS: &[u8] = include_bytes!("../tests/opus.webm");
 const FLAC: &[u8] = include_bytes!("../tests/flac.mkv");
 const PQ: &[u8] = include_bytes!("../tests/pq.webm");
+const HIDDEN: &[u8] = include_bytes!("../tests/hidden.webm");
+const GRAINED: &[u8] = include_bytes!("../tests/grained.webm");
 
 const SPOKEN: [&str; 3] = [
     "WEBVTT\n\n00:00.000 --> 00:01.500\nThe first words\n\n00:01.500 --> 00:03.000\n<i>over</i> two\n<b>lines</b> &amp; more\n",
@@ -131,7 +135,7 @@ fn a_sequence_of_any_bytes_is_read_or_refused() {
     Fuzzer::of_bytes(seeds)
         .no_larger_than(MOST_BYTES)
         .each(|bytes| {
-            let read = Sequence::in_obus(bytes).and_then(checked);
+            let read = in_obus(bytes).and_then(checked);
 
             if let Ok(sequence) = &read {
                 assert!(matches!(sequence.bits, 8 | 10 | 12));
@@ -144,6 +148,71 @@ fn a_sequence_of_any_bytes_is_read_or_refused() {
             }
 
             Verdict::of(&read)
+        });
+}
+
+fn every_packet_of(bytes: &[u8]) -> Vec<u8> {
+    let mut reading =
+        Reading::of(Box::new(Cursor::new(bytes.to_vec())), Some("webm")).expect("a film");
+    let mut packets = Vec::new();
+
+    while let Some(packet) = reading.next().expect("a packet") {
+        packets.extend_from_slice(&packet.data);
+    }
+
+    packets
+}
+
+fn is_sound(coded: &Coded, sequence: &Sequence, bytes: &[u8]) {
+    let frame = coded.within(bytes);
+    let picture = frame.picture;
+    let covered = [&picture.tiles.across, &picture.tiles.down]
+        .map(|side| side.iter().map(|side| u32::from(*side)).sum::<u32>());
+
+    assert_eq!(frame.tiles.len(), picture.tiles.count());
+    assert_eq!(covered, picture.blocks(&sequence.tools));
+    assert!(
+        picture
+            .size
+            .iter()
+            .zip(sequence.most)
+            .all(|(side, most)| (1..=most).contains(side))
+    );
+    assert!(
+        frame
+            .tiles
+            .iter()
+            .all(|(at, size)| *size > 0 && *at as usize + *size as usize <= frame.bytes.len())
+    );
+    assert!(
+        picture.kind.is_intra()
+            || picture
+                .refers_to
+                .iter()
+                .all(|slot| frame.before[usize::from(*slot)].is_some())
+    );
+}
+
+#[test]
+fn the_pictures_of_any_bytes_are_told_to_a_card_soundly_or_not_at_all() {
+    let seeds = [OPUS, PQ, HIDDEN, GRAINED].map(every_packet_of);
+
+    Fuzzer::of_bytes(seeds)
+        .no_larger_than(MOST_BYTES)
+        .each(|bytes| {
+            let promised = in_obus(bytes).unwrap_or_default();
+            let mut sequence = promised;
+            let told = Pictures::of(promised).steps(bytes);
+
+            for step in told.iter().flatten() {
+                match step {
+                    Step::Begins(begun) => sequence = *begun,
+                    Step::Decodes(coded) => is_sound(coded, &sequence, bytes),
+                    Step::ShowsAgain(picture) => assert!(picture.can_be_shown_later),
+                }
+            }
+
+            Verdict::of(&told)
         });
 }
 

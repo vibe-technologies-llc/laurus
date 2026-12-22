@@ -10,6 +10,7 @@ doctest = false
 
 [dependencies]
 laurus-color.workspace = true
+laurus-core.workspace = true
 rav1d.workspace = true
 rayon.workspace = true
 symphonia.workspace = true

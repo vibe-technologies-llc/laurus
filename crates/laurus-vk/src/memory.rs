@@ -46,10 +46,11 @@ pub enum HeldFor {
     Tables,
     HandedOver,
     Staging,
+    Films,
 }
 
 impl HeldFor {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Textures,
         Self::Meshes,
         Self::Structures,
@@ -58,6 +59,7 @@ impl HeldFor {
         Self::Tables,
         Self::HandedOver,
         Self::Staging,
+        Self::Films,
     ];
 }
 
@@ -667,13 +669,22 @@ impl Buffer {
     ) -> Result<(Self, vk::MemoryRequirements)> {
         let (sharing, families) = shared_between(device.families());
 
-        let asked = asked_of_a_buffer(bytes, usage, sharing, families).flags(flags);
+        Self::unbound_as(
+            device,
+            &asked_of_a_buffer(bytes, usage, sharing, families).flags(flags),
+        )
+    }
+
+    fn unbound_as(
+        device: &Arc<device::Shared>,
+        asked: &vk::BufferCreateInfo<'_>,
+    ) -> Result<(Self, vk::MemoryRequirements)> {
         let buffer = Self {
-            raw: unsafe { device.raw().create_buffer(&asked, None) }
+            raw: unsafe { device.raw().create_buffer(asked, None) }
                 .map_err(Op::CreatingABuffer.failed())?,
             held: None,
             upon: None,
-            bytes,
+            bytes: asked.size,
             device: Arc::clone(device),
         };
 
@@ -699,10 +710,23 @@ impl Buffer {
         device: &Arc<device::Shared>,
         bytes: u64,
         usage: vk::BufferUsageFlags,
+        kept: (Memory, HeldFor),
+    ) -> Result<Self> {
+        let (sharing, families) = shared_between(device.families());
+
+        Self::made_as(
+            device,
+            &asked_of_a_buffer(bytes, usage, sharing, families),
+            kept,
+        )
+    }
+
+    pub fn made_as(
+        device: &Arc<device::Shared>,
+        asked: &vk::BufferCreateInfo<'_>,
         (wanted, held_for): (Memory, HeldFor),
     ) -> Result<Self> {
-        let (mut buffer, needed) =
-            Self::unbound(device, bytes, usage, vk::BufferCreateFlags::empty())?;
+        let (mut buffer, needed) = Self::unbound_as(device, asked)?;
         let held = device.hold(needed.into(), wanted, (Holding::Buffers, held_for))?;
 
         let bound = unsafe {
@@ -901,7 +925,16 @@ impl Image {
         let asked = asked_of_an_image(format, extent, levels, usage)
             .sharing_mode(sharing)
             .queue_family_indices(families);
-        let mut image = Self::unbound(device, &asked)?;
+
+        Self::unviewed(device, &asked, held_for)?.viewed(format)
+    }
+
+    pub fn unviewed(
+        device: &Arc<device::Shared>,
+        asked: &vk::ImageCreateInfo<'_>,
+        held_for: HeldFor,
+    ) -> Result<Self> {
+        let mut image = Self::unbound(device, asked)?;
 
         let needed = Needed::by(device.raw(), image.raw);
         let held = device.hold(needed, Memory::OnTheDevice, (Holding::Images, held_for))?;
@@ -915,7 +948,7 @@ impl Image {
         image.held = Some(held);
         bound.map_err(Op::BindingMemory.failed())?;
 
-        image.viewed(format)
+        Ok(image)
     }
 
     pub fn needs(

@@ -775,7 +775,8 @@ world it must eventually hold, not for the test scene in front of it.
   a scene and building its structures does not hold up the frames drawn meanwhile. A device
   without one runs both lanes on the main queue
   (`loads_go_to_a_family_that_computes_and_does_not_draw`). Each `Queue` sits behind a lock of
-  its own, so any thread may submit.
+  its own, so any thread may submit. Where the device decodes AV1 there is a third, `Lane::Films`, a queue of the
+  family that does and of no other use (*Films*, below).
 - **What both lanes touch is shared, never handed over**: buffers, and images that are copied
   into, are concurrent between the two families; a picture a graph makes stays exclusive to the
   main one. A frame's submission waits on the timeline of the loads for the newest one that has
@@ -973,11 +974,32 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
 **Dropping a GPU object never waits and is never too soon.** Every submission
 goes through the device, which numbers it and has it signal its lane's timeline semaphore; a
 `Submission` is that lane and number. What is dropped goes to the device's `Graveyard` under the
-numbers last submitted to each lane and is destroyed, its memory given back, once both timelines
-have passed them (`what_is_let_go_waits_for_both_lanes`): at
+numbers last submitted to each lane and is destroyed, its memory given back, once every timeline
+has passed them (`what_is_let_go_waits_for_every_lane`): at
 once when nothing is in flight, otherwise at the next submission or when something is retired
 after it. So no caller counts frames, and a pipeline, a buffer, an image or a swapchain
 replaced in the middle of play stalls nothing. A command buffer waits on the same numbers.
+
+## Films
+
+`FilmDecoder` (`laurus-vk/src/films`) decodes AV1 through `VK_KHR_video_decode_av1`, a session for one `Sequence`; what is
+parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both sides share.
+
+- **Optional, asked for when the device is opened.** `Films` is there only where a family of queues decodes AV1 and the
+  extensions are offered; `Offered` then asks what is taken of the very profile a stream is in (depth, 4:2:0, with or
+  without grain), and what is not is `FilmNotDecodedHere` with the reason (`Undecoded`), before anything is made
+  (`a_film_of_another_depth_or_with_all_its_colour_is_not_decoded_here`).
+- **Nothing a stream says reaches the driver unchecked.** `decode` holds the size, the tiles, their bytes, the points of
+  the grain, the modes and every reference to what the session and the specification allow and answers
+  `FilmMisdescribed` (`a_picture_that_does_not_hold_together_is_refused_before_the_driver_hears_of_it`), whatever the
+  parser before it looked at.
+- **What is referred to and what is shown are two images.** The pictures referred to are layers of one image only the
+  decoder touches, nine for AV1's eight slots and the one being decoded, each told by which `Picture` is in it and not by
+  the stream's slot numbers, so a picture kept in several is held once. What is shown is an image of its own from a pool,
+  taken again once every `FilmPicture` of it is let go; only there is film grain, which references must not have.
+- **One picture is decoded at a time**, on the thread that asked: `decode` submits and returns, and the next waits for it,
+  since the bytes are written over. A frame waits for none of it.
+- RADV answers no status query and tells of no damage inside a tile, so none is asked.
 
 ## Loading
 
@@ -998,6 +1020,11 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   its worst frame is 12.
 - **Loads finished together are one** (`takes_along`, `Loader::parcels`): each of its own waits twice for the card, once
   for its structures and once for their compacting.
+- **A load may paint a texture itself** (`Load::painted`): a `Painting` is a compute shader, what it sees (textures that
+  have landed, and the luma or the chroma of a `FilmPicture`), and the texture it writes, which lands with the load like any
+  other. What it is given is checked against what the shader declares, and the submission waits on the lane of the films
+  for the newest picture it sees, on the card and not on a thread. It is always finished on the lane of the loads, so a
+  thread of its own waits for it and no frame does.
 - **Vertices and indices live in one `Heap`**, a buffer that is at once read by shaders, drawn
   from and traced from, so what is rasterized and what is hit cannot differ. A `Placed` is a
   stretch of it that goes back when the last holder lets go and no frame can still read it

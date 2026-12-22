@@ -223,6 +223,10 @@ pub enum Error {
         rendered: Size,
         shown: Size,
     },
+    #[error("its pictures are not decoded by this card: {why}")]
+    FilmNotDecodedHere { why: Undecoded },
+    #[error("a picture of a film {why}")]
+    FilmMisdescribed { why: Misdescribed },
     #[error("a graph upscales pictures of other formats or sizes than an upscaler takes")]
     NotUpscaledFrom,
     #[error("a graph generates a frame from pictures of other formats or sizes than it takes")]
@@ -319,6 +323,82 @@ impl fmt::Display for Unfit {
             Self::System => "the system is too old",
             Self::Vulkan => "it is not made for Vulkan here",
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Undecoded {
+    Device,
+    Depth { bits: u32 },
+    Subsampling,
+    Kind,
+    Size { width: u32, height: u32 },
+    Slots { offered: u32 },
+    Together,
+    Laid,
+}
+
+impl fmt::Display for Undecoded {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Device => formatter.write_str("it decodes no AV1 through Vulkan"),
+            Self::Depth { bits } => write!(formatter, "it takes no samples of {bits} bits"),
+            Self::Subsampling => formatter.write_str("their colour is not halved both ways"),
+            Self::Kind => formatter.write_str("it does not take what they are coded with"),
+
+            Self::Size { width, height } => {
+                write!(formatter, "it takes none of {width} by {height}")
+            }
+
+            Self::Slots { offered } => {
+                write!(
+                    formatter,
+                    "it keeps {offered} pictures to refer to, too few"
+                )
+            }
+
+            Self::Together => {
+                formatter.write_str("it writes what is shown over what is referred to")
+            }
+
+            Self::Laid => formatter.write_str("it writes them in no format that is read here"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Misdescribed {
+    Sized { width: u32, height: u32 },
+    Tiled,
+    Bytes,
+    Referring { name: usize },
+    Grained,
+    Moded,
+}
+
+impl fmt::Display for Misdescribed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sized { width, height } => {
+                write!(
+                    formatter,
+                    "is {width} by {height}, which its decoder does not take"
+                )
+            }
+
+            Self::Tiled => formatter.write_str("is not covered by its tiles"),
+            Self::Bytes => formatter.write_str("has tiles that lie outside its bytes"),
+
+            Self::Referring { name } => {
+                write!(
+                    formatter,
+                    "refers by its name {name} to what was not decoded"
+                )
+            }
+
+            Self::Grained => formatter.write_str("has more points of film grain than there are"),
+            Self::Moded => formatter.write_str("is in a mode there is none of"),
+        }
     }
 }
 
@@ -422,6 +502,8 @@ pub enum Op {
     ReadingCompactedSizes,
     BindingMemory,
     MappingMemory,
+    AskingWhatIsDecoded,
+    CreatingAVideoSession,
 }
 
 impl fmt::Display for Op {
@@ -474,6 +556,8 @@ impl fmt::Display for Op {
             Self::AllocatingMemory => "allocating memory",
             Self::BindingMemory => "binding memory",
             Self::MappingMemory => "mapping memory",
+            Self::AskingWhatIsDecoded => "asking what videos are decoded",
+            Self::CreatingAVideoSession => "creating a video session",
         })
     }
 }

@@ -1,12 +1,12 @@
 use std::thread;
 
+use laurus_core::av1::{Sequence, Subsampled};
 use rav1d::{Decoder, Picture, PixelLayout, PlanarImageComponent, Rav1dError, Settings};
 
 use crate::{
     converting::Planes,
     error::{Error, Result},
     reading::Packet,
-    sequence::{Sequence, Subsampled},
 };
 
 pub const MOST_A_SIDE: u32 = 4096;

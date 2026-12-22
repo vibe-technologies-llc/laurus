@@ -15,6 +15,7 @@ mod device;
 mod emptying;
 mod error;
 mod features;
+mod films;
 mod format;
 #[cfg(test)]
 mod fuzzed;
@@ -50,7 +51,10 @@ pub use crate::{
     brand::{Brand, Vendor},
     compiling::Behind,
     device::{Description, Device, Kind},
-    error::{Call, Crash, Error, Memory, Op, Refusals, Refused, Result, Unfit},
+    error::{
+        Call, Crash, Error, Memory, Misdescribed, Op, Refusals, Refused, Result, Undecoded, Unfit,
+    },
+    films::{FilmDecoder, FilmPicture},
     format::Format,
     graph::{
         Account, BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Barrier, Bend, Clip, Counted, Draw,
@@ -61,7 +65,7 @@ pub use crate::{
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
     ledger::Ledger,
-    load::{Load, Pixels},
+    load::{Load, Painting, Pixels, Seen},
     memory::{HeldFor, MemoryUse, Room},
     pipeline::{Canvas, Compute, Counts, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},

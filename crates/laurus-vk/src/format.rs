@@ -8,6 +8,7 @@ pub enum Format {
     FourHalves,
     TwoHalves,
     OneFloat,
+    OneShort,
     TwoUints,
     FourBytes,
     FourCurvedBytes,
@@ -36,6 +37,7 @@ impl Format {
             Self::FourHalves => vk::Format::R16G16B16A16_SFLOAT,
             Self::TwoHalves => vk::Format::R16G16_SFLOAT,
             Self::OneFloat => vk::Format::R32_SFLOAT,
+            Self::OneShort => vk::Format::R16_UNORM,
             Self::TwoUints => vk::Format::R32G32_UINT,
             Self::FourBytes => vk::Format::R8G8B8A8_UNORM,
             Self::FourCurvedBytes => vk::Format::R8G8B8A8_SRGB,
@@ -52,6 +54,7 @@ impl Format {
             Self::FourHalves => "four halves",
             Self::TwoHalves => "two halves",
             Self::OneFloat => "one float",
+            Self::OneShort => "one short",
             Self::TwoUints => "two uints",
             Self::FourBytes => "four bytes",
             Self::FourCurvedBytes => "four curved bytes",
@@ -67,6 +70,7 @@ impl Format {
             Self::FourFloats => 16,
             Self::FourHalves | Self::TwoUints => 8,
             Self::TwoHalves | Self::OneFloat | Self::Depth => 4,
+            Self::OneShort => 2,
             Self::FourBytes => return Coding::FourBytes.bytes_of(size.width, size.height),
 
             Self::FourCurvedBytes => {
@@ -97,6 +101,7 @@ impl Format {
             | Self::FourHalves
             | Self::TwoHalves
             | Self::OneFloat
+            | Self::OneShort
             | Self::TwoUints
             | Self::FourBytes
             | Self::FourCurvedBytes

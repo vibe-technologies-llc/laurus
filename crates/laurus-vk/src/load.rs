@@ -9,14 +9,18 @@ use laurus_platform::Size;
 use rayon::prelude::*;
 
 use crate::{
+    binding::{Filled, Laid, Sets},
     device::{self, Device},
     emptying::Resident,
     error::{Error, Memory, Op, Result},
+    films::FilmPicture,
     format::Format,
     heap::{Heap, Landing, Placed},
     memory::{Buffer, HeldFor, WHOLE_COLOUR_IMAGE},
+    pipeline::Compute,
     queue::{Lane, Submission},
     retired::Retired,
+    shader::{Binding, Kind},
     structure::{
         Asked, Bottom, Built, STAYS_AS_BUILT, Triangles, aligned_for_scratch, asking, scratch_of,
         sizes_of,
@@ -73,10 +77,38 @@ struct Batch {
     scratch: u64,
 }
 
+#[derive(Clone, Copy)]
+pub enum Seen<'a> {
+    Texture(&'a Texture),
+    Luma(&'a FilmPicture),
+    Chroma(&'a FilmPicture),
+}
+
+pub struct Painting<'a> {
+    pub with: &'a Compute,
+    pub sees: &'a [(Binding, Seen<'a>)],
+    pub into: Binding,
+    pub format: Format,
+    pub size: Size,
+    pub pushed: &'a [u8],
+}
+
+struct ToBePainted {
+    with: Arc<Laid>,
+    sets: Vec<vk::DescriptorSet>,
+    pushed: Vec<u8>,
+    groups: [u32; 2],
+    into: Arc<Sampled>,
+    _seen: Vec<Arc<Sampled>>,
+    films: Vec<FilmPicture>,
+}
+
 #[must_use]
 pub struct Load {
     to_heaps: Vec<ToAHeap>,
     to_textures: Vec<ToATexture>,
+    to_paint: Vec<ToBePainted>,
+    sets: Vec<Sets>,
     to_build: Vec<Asked>,
     landing: Landing,
     lands_too: Vec<Landing>,
@@ -88,6 +120,8 @@ impl Load {
         Self {
             to_heaps: Vec::new(),
             to_textures: Vec::new(),
+            to_paint: Vec::new(),
+            sets: Vec::new(),
             to_build: Vec::new(),
             landing: Landing::default(),
             lands_too: Vec::new(),
@@ -102,6 +136,8 @@ impl Load {
 
         self.to_heaps.extend(other.to_heaps);
         self.to_textures.extend(other.to_textures);
+        self.to_paint.extend(other.to_paint);
+        self.sets.extend(other.sets);
         self.to_build.extend(other.to_build);
         self.lands_too.push(other.landing);
         self.lands_too.extend(other.lands_too);
@@ -266,6 +302,200 @@ impl Load {
         self.to_build.push(asked);
 
         Ok(bottom)
+    }
+
+    pub fn painted(&mut self, painting: &Painting<'_>) -> Result<Texture> {
+        let laid = painting.with.laid_out();
+        let Size { width, height } = painting.size;
+
+        if !laid.is_of(&self.device) {
+            return Err(Error::OfAnotherDevice);
+        }
+
+        laid.takes(painting.pushed)?;
+
+        let most = self.device.limits().max_compute_work_group_count;
+        let groups = painting.with.groups_over(painting.size);
+
+        if groups.contains(&0) || groups[0] > most[0] || groups[1] > most[1] {
+            return Err(Error::NotComputedOver { width, height });
+        }
+
+        let mut seen = Vec::new();
+        let mut films = Vec::new();
+        let mut filled = Vec::with_capacity(painting.sees.len() + 1);
+
+        for (binding, one) in painting.sees {
+            let is_ours = match one {
+                Seen::Texture(texture) => texture.sampled().image().is_of(&self.device),
+                Seen::Luma(film) | Seen::Chroma(film) => film.is_of(&self.device),
+            };
+
+            if !is_ours {
+                return Err(Error::OfAnotherDevice);
+            }
+
+            let view = match one {
+                Seen::Texture(texture) => {
+                    if !texture.has_landed() && !texture.is_waiting_for(&self.landing) {
+                        return Err(Error::NotLoadedYet);
+                    }
+
+                    seen.push(Arc::clone(texture.sampled()));
+
+                    texture.sampled().image().view()
+                }
+
+                Seen::Luma(film) => {
+                    films.push((*film).clone());
+
+                    film.luma()
+                }
+
+                Seen::Chroma(film) => {
+                    films.push((*film).clone());
+
+                    film.chroma()
+                }
+            };
+
+            filled.push((
+                *binding,
+                Kind::SampledImage,
+                Filled::Image(
+                    vk::DescriptorImageInfo::default()
+                        .image_view(view)
+                        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                ),
+            ));
+        }
+
+        let texture =
+            Texture::painted(&self.device, painting.format, painting.size, &self.landing)?;
+
+        filled.push((
+            painting.into,
+            Kind::StorageImage,
+            Filled::Image(
+                vk::DescriptorImageInfo::default()
+                    .image_view(texture.sampled().image().view())
+                    .image_layout(vk::ImageLayout::GENERAL),
+            ),
+        ));
+
+        for (at, (binding, kind, _)) in filled.iter().enumerate() {
+            let Binding { set, binding, .. } = *binding;
+
+            let is_twice = filled[..at]
+                .iter()
+                .any(|(other, _, _)| (other.set, other.binding) == (set, binding));
+            let declared = laid
+                .bindings
+                .iter()
+                .find(|declared| (declared.set, declared.binding) == (set, binding))
+                .filter(|_| !is_twice)
+                .ok_or(Error::NotBoundHere { set, binding })?;
+
+            if declared.kind != *kind {
+                return Err(Error::BoundAsAnotherKind { set, binding });
+            }
+        }
+
+        if let Some(unbound) = laid.used.iter().find(|used| {
+            !filled
+                .iter()
+                .any(|(bound, _, _)| (bound.set, bound.binding) == (used.set, used.binding))
+        }) {
+            return Err(Error::NothingBound {
+                program: laid.program,
+                set: unbound.set,
+                binding: unbound.binding,
+            });
+        }
+
+        let filled: Vec<_> = filled
+            .into_iter()
+            .map(|(binding, _, filled)| (binding, filled))
+            .collect();
+        let mut sets = Sets::new(&self.device);
+
+        self.to_paint.push(ToBePainted {
+            sets: sets.filled(laid, &filled)?,
+            with: Arc::clone(laid),
+            pushed: painting.pushed.to_vec(),
+            groups,
+            into: Arc::clone(texture.sampled()),
+            _seen: seen,
+            films,
+        });
+        self.sets.push(sets);
+
+        Ok(texture)
+    }
+
+    fn paint(&self, raw: &ash::Device, commands: vk::CommandBuffer) -> Result<()> {
+        let over = |image| {
+            vk::ImageMemoryBarrier2::default()
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .image(image)
+                .subresource_range(WHOLE_COLOUR_IMAGE)
+        };
+
+        let to_be_painted: Vec<_> = self
+            .to_paint
+            .iter()
+            .map(|one| {
+                over(one.into.image().raw())
+                    .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                    .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                    .old_layout(vk::ImageLayout::UNDEFINED)
+                    .new_layout(vk::ImageLayout::GENERAL)
+            })
+            .collect();
+        let to_be_sampled: Vec<_> = self
+            .to_paint
+            .iter()
+            .map(|one| {
+                over(one.into.image().raw())
+                    .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                    .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                    .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                    .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
+                    .old_layout(vk::ImageLayout::GENERAL)
+                    .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+            })
+            .collect();
+
+        unsafe {
+            raw.cmd_pipeline_barrier2(
+                commands,
+                &vk::DependencyInfo::default().image_memory_barriers(&to_be_painted),
+            );
+        }
+
+        for one in &self.to_paint {
+            one.with.bind(commands, &one.sets, &one.pushed)?;
+
+            unsafe { raw.cmd_dispatch(commands, one.groups[0], one.groups[1], 1) };
+        }
+
+        unsafe {
+            raw.cmd_pipeline_barrier2(
+                commands,
+                &vk::DependencyInfo::default().image_memory_barriers(&to_be_sampled),
+            );
+        }
+
+        Ok(())
+    }
+
+    fn waits_for(&self) -> Option<Submission> {
+        self.to_paint
+            .iter()
+            .flat_map(|one| &one.films)
+            .map(FilmPicture::decoded_by)
+            .max_by_key(|by| by.number)
     }
 
     fn copy(&self, raw: &ash::Device, commands: vk::CommandBuffer) {
@@ -476,13 +706,17 @@ impl Load {
             copy.into.show();
         }
 
+        for one in &self.to_paint {
+            one.into.show();
+        }
+
         for landing in self.lands_too.iter().chain([&self.landing]) {
             landing.lands();
         }
     }
 
     pub fn finish_among_the_frames(self) -> Result<()> {
-        if !self.to_heaps.is_empty() || !self.to_build.is_empty() {
+        if !self.to_heaps.is_empty() || !self.to_build.is_empty() || !self.to_paint.is_empty() {
             return self.finish();
         }
 
@@ -500,8 +734,14 @@ impl Load {
 
         self.copy(self.device.raw(), commands.buffer);
 
+        if !self.to_paint.is_empty() {
+            self.paint(self.device.raw(), commands.buffer)?;
+        }
+
+        let waits_for: Vec<_> = self.waits_for().into_iter().collect();
+
         if self.to_build.is_empty() {
-            let landed = commands.submitted()?;
+            let landed = commands.submitted_after(&waits_for)?;
 
             self.device.wait_for(landed)?;
             self.show();
@@ -511,7 +751,7 @@ impl Load {
 
         let (built, _scratch) = self.build(&commands)?;
         let sizes = Queried::of(&self.device, &commands, &built)?;
-        let landed = commands.submitted()?;
+        let landed = commands.submitted_after(&waits_for)?;
 
         self.device.wait_for(landed)?;
 
@@ -779,11 +1019,22 @@ impl Commands {
         Ok(commands)
     }
 
-    pub fn submitted(mut self) -> Result<Submission> {
+    pub fn submitted(self) -> Result<Submission> {
+        self.submitted_after(&[])
+    }
+
+    pub fn submitted_after(mut self, others: &[Submission]) -> Result<Submission> {
+        let waited_for: Vec<_> = others
+            .iter()
+            .map(|other| self.device.reaching(*other))
+            .collect();
+
         unsafe { self.device.raw().end_command_buffer(self.buffer) }
             .map_err(Op::RecordingCommands.failed())?;
 
-        let submission = self.device.submit(self.lane, self.buffer, &[], &[])?;
+        let submission = self
+            .device
+            .submit(self.lane, self.buffer, &waited_for, &[])?;
 
         self.submitted = Some(submission);
 

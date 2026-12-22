@@ -1,7 +1,8 @@
 use laurus_color::{Coded, Curve, Matrix};
+use laurus_core::av1::Subsampled;
 use rayon::prelude::*;
 
-use crate::{half::half_of, sequence::Subsampled};
+use crate::half::half_of;
 
 const READ_FROM: f32 = -1.25;
 const READ_UP_TO: f32 = 2.25;

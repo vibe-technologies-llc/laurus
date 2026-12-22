@@ -289,7 +289,7 @@ impl Portraits {
                 return Ok(Some(still));
             }
 
-            if let Some(failure) = rolling.take_failure() {
+            if let Some(laurus_video::Stopped::Film(failure)) = rolling.take_failure() {
                 return Err(failure);
             }
 

@@ -57,6 +57,9 @@ its file to the list.
 
 - **A video is tried whole and in its parts** (`laurus-video/src/fuzzed.rs`): a file of any bytes is opened, rolled,
   decoded and converted under a small cap on pixels, or refused, and a sequence header of any bytes is read or refused.
+  Pictures of any bytes are parsed for the card, and each one told holds together (its tiles cover it and lie in its
+  bytes, what it refers to is there) or none is. The card itself is given broken films only by the tests of
+  `laurus-runtime`, a few and always the same: a driver is not ours to break.
   Subtitles of any text are read, said at a few times within their cues, written as WebVTT again and read back as the
   same, or refused (`laurus-video/src/fuzzed.rs`, `video.md`).
 - **What an agent sends is tried down the pipe and as a conversation** (`laurus-editor/src/mcp/fuzzed.rs`, `mcp.md`): bytes cut into

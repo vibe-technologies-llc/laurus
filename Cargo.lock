@@ -3815,6 +3815,7 @@ name = "laurus-video"
 version = "0.1.0"
 dependencies = [
  "laurus-color",
+ "laurus-core",
  "laurus-fuzz",
  "rav1d",
  "rayon",

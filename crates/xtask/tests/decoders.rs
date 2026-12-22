@@ -147,6 +147,7 @@ const ARCHIVES: &[&str] = &["an_archive_of_any_bytes_is_unpacked_into_its_folder
 const FILMS: &[&str] = &[
     "a_film_of_any_bytes_is_shown_or_refused",
     "a_sequence_of_any_bytes_is_read_or_refused",
+    "the_pictures_of_any_bytes_are_told_to_a_card_soundly_or_not_at_all",
 ];
 const TABLES_OF_WORDS: &[&str] = &["a_table_of_any_words_is_said_in_any_language_or_refused"];
 const VALUES_OF_WORDS: &[&str] =
@@ -427,6 +428,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-shader/src/slangc.rs", LeftOut(MadeByOurBuild)),
     ("laurus-shader/src/spirv.rs", LeftOut(MadeByOurBuild)),
     ("laurus-video/src/decoding.rs", TriedBy(FILMS)),
+    ("laurus-video/src/pictures.rs", TriedBy(FILMS)),
     ("laurus-video/src/reading.rs", TriedBy(FILMS)),
     ("laurus-video/src/sequence.rs", TriedBy(FILMS)),
     ("laurus-video/src/subtitles.rs", TriedBy(SUBTITLES)),

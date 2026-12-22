@@ -18,8 +18,8 @@ screen as a cutscene or on a sheet in the world, its sound heard through the mix
 
 ## The crate
 
-`laurus-video` reads, decodes and converts; it reaches `laurus-color` alone (`ALLOWED`), and knows nothing of the
-renderer, the mixer or the scene.
+`laurus-video` reads, decodes and converts; it reaches `laurus-color` and `laurus-core` alone (`ALLOWED`), and knows
+nothing of the renderer, the mixer or the scene.
 
 - **The file is read by symphonia's Matroska reader** (`Reading`, the `mkv` feature): pure Rust, with a depth guard of
   its own. What it lacks is done beside it: it seeks to the frame covering a time and not to a key picture, so a
@@ -29,7 +29,7 @@ renderer, the mixer or the scene.
 - **The sequence header is ours** (`Sequence`, `sequence.rs`): size, depth, subsampling and the colour description,
   from `av1C` or from the first packets. Every count read is bounded (an `leb128` of eight bytes at most, a `uvlc` of
   32 zeros), and a side over `MOST_A_SIDE` or a depth other than 8, 10 or 12 is refused before a decoder is made.
-- **AV1 is decoded by rav1d**, the pure-Rust port of dav1d, on threads of its own (`MOST_THREADS`), one frame in
+- **AV1 is decoded by the card where it can** (*On the card*, below), **and by rav1d** where not, the pure-Rust port of dav1d, on threads of its own (`MOST_THREADS`), one frame in
   flight, grain applied, the size capped by `MOST_PIXELS` (`dependencies.md` for why a git revision). A packet the
   decoder will not take after `MOST_TRIES_TO_HAND_OVER_A_PACKET` is an error, never a spin.
 - **A frame becomes light in the working space on the thread that decoded it** (`Converter::halves`, rows over
@@ -42,6 +42,32 @@ renderer, the mixer or the scene.
   is taken once (`Rolling::take_failure`).
 - **What is not yet built**: Vulkan Video's AV1 on the GPU where a device has it (the hardware path is an open item of
   `docs/FEATURES.md`), and the conversion of planes on the GPU rather than the processor.
+
+## On the card
+
+- **The card is reached through a seam, `Screen`**, which whoever rolls a film fills (`Film::rolls_on`): it says whether
+  it decodes at all, takes a `Sequence`, decodes a `Frame` into something of its own, develops that (or the `Planes`
+  rav1d made) into what a still shows, and is told once when and why the card hands over. `Film::rolls` fills it with the
+  processor alone. So the crate knows nothing of Vulkan, and what a `Rolling` promises is the same either way.
+- **The bitstream is parsed here** (`bits.rs`, `header.rs`, `pictures.rs`), as Vulkan leaves it to the application: OBUs,
+  the whole uncompressed header with all it takes over from what it refers to, and the tile groups. `Pictures::steps`
+  turns a packet into `Step`s: a sequence begins, a picture is decoded, one kept is shown again. Everything is held to the
+  specification before it is told, every number bounded by the bits it is read from, and what does not hold is `Unfit`.
+  The parser is ours since rav1d keeps its own to itself.
+- **The sequence that counts is the stream's**, not the container's: FFmpeg writes one for SVT-AV1 whose tools are not
+  those the pictures use. What the film said of its size, depth and colour has to hold (`Unfit::OtherwiseThanSaid`); the
+  tools may differ, and a sequence that changes begins the decoder anew.
+- **What the card does not take goes to rav1d, wherever it stands.** Whatever fails (a device without it, a stream that
+  is `Unfit`, a call the driver refuses) ends the card's part: the roller goes back to the key picture before
+  the last still it gave and goes on with rav1d, passing over those already given, so none is lost or shown twice
+  (`a_card_that_gives_up_hands_the_rest_to_the_processor_and_no_still_is_lost_or_shown_twice`). A film with damaged
+  headers so ends exactly as it does on the processor
+  (`a_film_whose_headers_are_damaged_ends_as_it_does_on_the_processor`).
+- **Damage inside a tile is where the two differ.** rav1d finds it and ends the film; the card gives a wrong picture and
+  tells no one, so the film plays on and is right again at its next key picture
+  (`a_film_whose_tiles_are_damaged_comes_to_its_end_on_the_card_and_nothing_is_told_wrongly`).
+- **Both ways give the very same samples**, grain, scaled references and all
+  (`the_card_decodes_every_picture_to_the_very_samples_the_processor_does`).
 
 ## Colour
 
@@ -134,10 +160,16 @@ renderer, the mixer or the scene.
 
 ## Tests and fixtures
 
-`crates/laurus-video/tests/` holds three fixtures made for these tests, a few kilobytes each: `opus.webm` and `flac.mkv`
+`crates/laurus-video/tests/` holds fixtures made for these tests, a few kilobytes each: `opus.webm` and `flac.mkv`
 (64×32, twelve frames at 24 a second, lossless, a key picture every fourth, BT.709 limited, a tone of 480 Hz) and
-`pq.webm` (10-bit BT.2020 PQ, full range). Their pictures are a pattern `made_from` in `tests/films.rs` writes again, so
+`pq.webm` (10-bit BT.2020 PQ, full range); and for the card `hidden.webm` (8-bit, pictures hidden and shown again, two
+tiles), `grained.webm` (10-bit, odd sizes that change, references of another size, film grain) and `whole_colour.webm`
+(4:4:4, which it does not take). rav1d's own checks abort a debug build on a film that uses super-resolution, so no fixture
+does; made by hand and played with those checks off, such films come out the same both ways.
+
+The pictures of `opus.webm` and `flac.mkv` are a pattern `made_from` in `tests/films.rs` writes again, so
 `a_film_made_without_loss_is_decoded_to_the_very_samples_it_was_made_from` compares sample by sample. The fuzz targets
-are `a_film_of_any_bytes_is_shown_or_refused`, `a_sequence_of_any_bytes_is_read_or_refused` and
+are `a_film_of_any_bytes_is_shown_or_refused`, `a_sequence_of_any_bytes_is_read_or_refused`,
+`the_pictures_of_any_bytes_are_told_to_a_card_soundly_or_not_at_all` and
 `subtitles_of_any_text_are_read_and_written_as_the_same_or_refused`, which writes what it read as WebVTT again and reads
 it back as the same.

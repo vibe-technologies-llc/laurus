@@ -38,6 +38,10 @@ impl Landing {
         self.0.load(Ordering::Acquire)
     }
 
+    pub fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn lands(&self) {
         self.0.store(true, Ordering::Release);
     }
@@ -304,7 +308,7 @@ impl Placed {
     }
 
     pub(crate) fn is_waiting_for(&self, landing: &Landing) -> bool {
-        Arc::ptr_eq(&self.0.landing.0, &landing.0)
+        self.0.landing.is(landing)
     }
 }
 

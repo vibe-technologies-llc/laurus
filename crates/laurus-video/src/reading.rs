@@ -1,5 +1,6 @@
 use std::mem;
 
+use laurus_core::av1::Sequence;
 use symphonia::{
     core::{
         codecs::{
@@ -17,7 +18,7 @@ use symphonia::{
 
 use crate::{
     error::{Error, Result},
-    sequence::Sequence,
+    sequence::{in_a_configuration, in_obus},
 };
 
 const MOST_PACKETS_LOOKED_THROUGH_FOR_A_SEQUENCE: usize = 64;
@@ -88,7 +89,7 @@ impl Reading {
                     .iter()
                     .find(|extra| extra.id == VIDEO_EXTRA_DATA_ID_AV1_DECODER_CONFIG)
             })
-            .and_then(|extra| Sequence::in_a_configuration(&extra.data).ok());
+            .and_then(|extra| in_a_configuration(&extra.data).ok());
         let ticks = track.time_base.ok_or(Error::HoldsNoPicture)?;
         let lasts = format
             .media_info()
@@ -119,7 +120,7 @@ impl Reading {
             let Some(packet) = self.read()? else {
                 break;
             };
-            let found = Sequence::in_obus(&packet.data);
+            let found = in_obus(&packet.data);
 
             self.waiting.push(packet);
 

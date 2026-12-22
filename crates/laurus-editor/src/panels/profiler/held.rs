@@ -57,6 +57,7 @@ const fn on_the_card(held: HeldFor) -> (&'static str, &'static str) {
             "On its way",
             "What is being copied to the card, built on it or read back from it",
         ),
+        HeldFor::Films => ("Films", "Pictures of videos while the card decodes them"),
     }
 }
 
