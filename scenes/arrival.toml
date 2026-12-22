@@ -1,0 +1,188 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -1.0
+sun_bearing = 250.0
+
+[wind]
+toward = 70.0
+speed = 1.2
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.eye]
+name = "Beside the fire"
+place = { at = [1.6, 1.6, 4.2], bearing = -20.0, pitch = -7.0 }
+view = {}
+
+[entities.crate]
+place = { at = [2.6, 0.5, -2.4], bearing = 24.0 }
+model.file = "models/box.glb"
+
+[entities.ramp]
+place = { at = [-4.4, 0.0, -5.5], bearing = 60.0 }
+model.file = "models/ramp.glb"
+
+[entities.figure]
+name = "The traveller"
+place.at = [-1.3, 0.0, -6.5]
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips" }
+
+[entities.face]
+parent = "figure"
+place.at = [0.0, 1.5, 0.0]
+
+[entities.night]
+sound = {
+    file = "sounds/night-air.ogg",
+    plays = false,
+    loops = true,
+    everywhere = true,
+    decibels = -14.0
+}
+
+[entities.fire]
+name = "The fire"
+place.at = [0.0, 0.1, 0.0]
+sound = { file = "sounds/flame.ogg", plays = false, loops = true, decibels = -4.0 }
+
+[entities.light]
+parent = "fire"
+place.at = [0.0, 0.45, 0.0]
+lamp = { lumens = 300.0, kelvin = 1900.0, radius = 0.12 }
+
+[entities.flames]
+parent = "fire"
+particles = {
+    a_second = 90.0,
+    life = 1.0,
+    varies = 0.5,
+    from = "ball",
+    size = [0.5, 0.1, 0.5],
+    speed = 0.9,
+    spread = 8.0,
+    weight = -0.3,
+    drag = 1.2,
+    swirls = 0.2,
+    streaks = 0.12,
+    ripe = 0.25,
+    young_size = 0.24,
+    young_colour = [1.0, 0.55, 0.16],
+    young_opacity = 0.0,
+    young_nits = 2500.0,
+    ripe_size = 0.3,
+    ripe_colour = [1.0, 0.42, 0.08],
+    ripe_opacity = 0.4,
+    ripe_nits = 2200.0,
+    old_size = 0.08,
+    old_colour = [1.0, 0.16, 0.02],
+    old_opacity = 0.0,
+    old_nits = 800.0,
+    ragged = 1.0,
+    number = 1
+}
+
+[entities.arrival]
+name = "The arrival"
+cutscene = { plays = true, lasts = 15.0, comes_back_over = 1.5 }
+script.file = "scripts/arrival.rhai"
+
+[entities.sweep]
+name = "In from the dark"
+parent = "arrival"
+dolly = {}
+
+[entities.sweep-1]
+parent = "sweep"
+place.at = [4.6, 0.5, -7.5]
+point.rank = 1
+
+[entities.sweep-2]
+parent = "sweep"
+place.at = [3.4, 0.8, -4.6]
+point.rank = 2
+
+[entities.sweep-3]
+parent = "sweep"
+place.at = [2.6, 1.0, -0.6]
+point.rank = 3
+
+[entities.sweep-4]
+parent = "sweep"
+place.at = [1.4, 1.3, 2.4]
+point.rank = 4
+
+[entities.wide]
+name = "Out of the dark"
+parent = "arrival"
+view.field = 42.0
+shot = { along = "sweep", sees = "face" }
+
+[entities.beside]
+name = "Beside him"
+parent = "arrival"
+place = { at = [-3.6, 1.2, -2.6], bearing = 90.0 }
+view.field = 34.0
+shot = { begins = 5.0, sees = "face" }
+
+[entities.over-the-fire]
+name = "Over the fire"
+parent = "arrival"
+place = { at = [1.9, 1.05, 0.5], bearing = -80.0 }
+view.field = 38.0
+shot = { begins = 8.5, sees = "face" }
+
+[entities.away]
+name = "And away"
+parent = "arrival"
+place.at = [3.6, 2.3, 2.6]
+view.field = 46.0
+shot = { begins = 10.8, eases_over = 3.0, sees = "face" }
+
+[entities.walks]
+parent = "arrival"
+act = { of = "figure", clip = "walk" }
+
+[entities.turns]
+parent = "arrival"
+act = { begins = 7.0, of = "figure", clip = "turn", loops = false }
+
+[entities.stands]
+parent = "arrival"
+act = { begins = 8.2, of = "figure", clip = "stand", blends_over = 0.4 }
+
+[entities.night-falls]
+parent = "arrival"
+lane = { sets = "sky.sun_height", keys = "0 -1\n12 -6" }
+
+[entities.fire-flares]
+parent = "arrival"
+lane = { of = "light", sets = "lamp.lumens", keys = "0 300\n8.5 300 in-out\n10 1300 out\n13 900" }
+
+[entities.night-is-heard]
+parent = "arrival"
+cue = { of = "night", goes_on = true }
+
+[entities.fire-is-heard]
+parent = "arrival"
+cue = { begins = 3.0, of = "fire", goes_on = true }
+
+[entities.line-1]
+parent = "arrival"
+line = { begins = 1.0, lasts = 3.2, says = "It was past nine when he saw the smoke." }
+
+[entities.line-2]
+parent = "arrival"
+line = { begins = 5.6, lasts = 2.8, says = "Somebody had kept the fire going." }
+
+[entities.line-3]
+parent = "arrival"
+line = { begins = 10.4, lasts = 3.0, says = "There was nobody there." }
+
+[entities.warms]
+parent = "arrival"
+prompt = { begins = 9.0, tells = "warms" }

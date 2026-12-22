@@ -1,3 +1,4 @@
+mod acted;
 mod condition;
 mod footing;
 mod graph;
@@ -35,6 +36,7 @@ use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb}
 use rayon::prelude::*;
 
 pub use self::{
+    acted::{Acted, Latecomers, LedByAnAct, SetAt, carried, has_acted},
     condition::{Clause, Compared, Condition, Heeded, Values},
     midway::Midway,
     parts::{
@@ -959,6 +961,15 @@ pub(crate) fn turned_about_the_upright(place: &Place, by: f32) -> Place {
     }
 }
 
+fn gone_along(place: &Place, along: Vec3) -> Place {
+    let by = (place.turned() * along * place.scale).as_dvec3();
+
+    Place {
+        at: (DVec3::from(place.at) + by).to_array(),
+        ..place.clone()
+    }
+}
+
 fn is_turned(world: &mut World, entity: Entity, by: f32) {
     if by == 0.0 {
         return;
@@ -989,9 +1000,7 @@ fn is_carried(world: &mut World, entity: Entity, went: Gone, passed: Duration) {
     } else if went.along != Vec3::ZERO
         && let Some(mut place) = world.get_mut::<Place>(entity)
     {
-        let by = (place.turned() * went.along * place.scale).as_dvec3();
-
-        place.at = (DVec3::from(place.at) + by).to_array();
+        *place = gone_along(&place, went.along);
     }
 
     is_turned(world, entity, went.turned);
@@ -1018,6 +1027,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     let walked = how_each_walks(world);
     let held = world.resource::<HeldAt>().0;
     let alone = *world.resource::<GoesOnAlone>();
+    let late = acted::how_late_each_is(world);
     let mut state = SystemState::<(
         Query<'_, '_, BelowParts<'_>, AnyBelow>,
         Query<'_, '_, Moving<'_>>,
@@ -1047,7 +1057,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                                     .map(|(_, seconds)| seconds),
                             }
                         },
-                        Passing::By,
+                        |passed| Passing::By(late.get(&entity).copied().unwrap_or(passed)),
                     );
                     let whose = whose_gaits(entity, above, is_over);
 
@@ -1082,8 +1092,9 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     let went = followed
         .into_iter()
-        .filter(|(_, carries, _)| *carries)
-        .map(|(entity, _, followed)| (entity, followed.went));
+        .filter(|(entity, carries, _)| *carries && world.get::<LedByAnAct>(*entity).is_none())
+        .map(|(entity, _, followed)| (entity, followed.went))
+        .collect::<Vec<_>>();
 
     if let Some(passed) = passed {
         for (entity, went) in went {

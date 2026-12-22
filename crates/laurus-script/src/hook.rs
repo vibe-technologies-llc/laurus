@@ -60,7 +60,7 @@ impl Hook {
             Self::Touches | Self::LetsGo => OTHER,
             Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
             Self::Joins | Self::Leaves => PLAYER,
-            Self::Ends => &[("video", Takes::Entity)],
+            Self::Ends => &[("what", Takes::Entity)],
             Self::TurnsTo => &[("state", Takes::Text)],
             Self::Speaks => &[("language", Takes::Text)],
         }
@@ -96,7 +96,7 @@ impl Hook {
             Self::Leaves => "Called when a player leaves, but never the first.",
 
             Self::Ends => {
-                "Called when a video ends, is stopped or is taken away, with that video; one that loops never ends."
+                "Called when a video or a cutscene ends or is stopped, with that entity; a video that loops never ends."
             }
 
             Self::TurnsTo => {
@@ -134,7 +134,7 @@ impl Hook {
 
             Self::Joins => "fn joins(player) {\n    print(`player ${player} joins`);\n}",
             Self::Leaves => "fn leaves(player) {\n    print(`player ${player} leaves`);\n}",
-            Self::Ends => "fn ends(video) {\n    print(`${video.id} is over`);\n}",
+            Self::Ends => "fn ends(what) {\n    print(`${what.id} is over`);\n}",
             Self::TurnsTo => "fn turns_to(state) {\n    print(`now it ${state}`);\n}",
 
             Self::Speaks => "fn speaks(language) {\n    print(words_of(\"menu.play\"));\n}",

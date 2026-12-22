@@ -35,7 +35,8 @@ spot = { inner = 20.0, outer = 45.0 }
   refuses the second and `with`, which the engine lists its own by, stops the program
   (`every_part_the_engine_plays_with_has_a_name_of_its_own`). **A field that names an entity says so
   by its kind** (`Kind::Entity`), which is how the editor finds it as the entity gets another id; any text fits, since
-  who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`).
+  who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`). **A field that is
+  text with a shape of its own says so by its kind too** (`Kind::Keys`, `cutscenes.md`), so what is wrong in it refuses the scene.
 - **Only what differs from the unsaid value is written**, so changing one is a change of format
   and takes a step. **The fields a part names as its `looks` are the exception**, those a style may say in its place
   (`interface.md`): one that was said is written though it says the unsaid value, since it then stands over a style. `Spelt`

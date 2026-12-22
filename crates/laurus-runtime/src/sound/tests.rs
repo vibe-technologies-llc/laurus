@@ -13,7 +13,7 @@ use laurus_scene::{Clock, Id, Known, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
-    GoesWhenHeard, Held, Sound, Sounds,
+    GoesWhenHeard, Held, SentTo, Sound, Sounds,
     engine::{Engine, Revs},
 };
 use crate::{game::Game, preferences::Volumes, roots::Roots, watch::Watcher};
@@ -150,6 +150,33 @@ fn a_sound_is_over_when_it_has_been_heard_and_is_heard_again_when_asked_for() {
     room.passes(true);
 
     assert!(room.passes(true) < SILENT);
+}
+
+#[test]
+fn a_sound_sent_to_a_moment_goes_on_from_there_and_is_over_the_sooner() {
+    let mut room = Room::with([("bell", at([0.0, 0.0, -1.0]).with(&ringing()))]);
+
+    let bell = room
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("bell").expect("an id"))
+        .expect("a bell");
+
+    room.passes(true);
+    room.game
+        .world
+        .entity_mut(bell)
+        .insert(SentTo(f64::from(SECONDS_OF_THE_BELL) - 0.12));
+
+    assert!(room.passes(true) > 0.01);
+    assert!(room.game.world.get::<SentTo>(bell).is_none());
+    assert!(room.sound("bell").plays);
+
+    room.passes(true);
+    room.passes(true);
+
+    assert!(!room.sound("bell").plays);
 }
 
 #[test]

@@ -68,8 +68,9 @@ renderer, the mixer or the scene.
 - **A video that ends, is stopped or is taken away calls `ends(video)`** of every script that has it, once, and its
   `Playhead` goes back to the start; one that loops begins again instead.
   `a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights_a_screen` plays it all through.
-- **Verbs**: `play_video`, `pause_video`, `stop_video`, `seek_video(video, seconds)` and `video_at(video)`. A skippable
-  cutscene is a script that asks for a press and calls `stop_video` on it; which press is the game's to say.
+- **Verbs**: `play_video`, `pause_video`, `stop_video`, `seek_video(video, seconds)` and `video_at(video)`. A video
+  that a press skips is a script that asks for the press and calls `stop_video` on it, or the cue of a cutscene
+  (`cutscenes.md`).
 - **Over the whole screen** the frame shows `Showing::Footage` instead of the world: the last still in a `Footage` of
   four halves, drawn by `screened.slang` into the working picture with bars where its shape leaves room, and then
   through the same display mapping as the world. The interface is still laid over it, subtitles with it.

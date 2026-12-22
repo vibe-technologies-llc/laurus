@@ -18,6 +18,8 @@ mod course;
 #[cfg(target_os = "linux")]
 mod crashes;
 #[cfg(target_os = "linux")]
+mod cutscenes;
+#[cfg(target_os = "linux")]
 mod driving;
 #[cfg(target_os = "linux")]
 mod entry;
@@ -157,6 +159,7 @@ pub use crate::{
     counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},
     crashes::{Crashes, Ended, Lately, Lookout},
+    cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, MOST_POINTS, Point, Prompt, Rail, Shot},
     error::{Error, Result},
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
     films::{Playhead, Video},
@@ -197,7 +200,10 @@ pub use crate::{
     session::{Session, Step},
     sound::{Sound, engine::Engine},
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
-    stage::{Felt, Folders, Given, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
+    stage::{
+        Felt, Folders, Given, InPixels, Led, Moment, PanelThere, PointedOut, Preview, Reach, Stage,
+        Touch,
+    },
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},

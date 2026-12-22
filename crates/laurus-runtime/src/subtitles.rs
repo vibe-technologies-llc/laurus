@@ -20,6 +20,7 @@ use laurus_interface::{Interface, Language, Panel, Rect, Speech, Words};
 use laurus_video::{MOST_BYTES_OF_SUBTITLES, Subtitles};
 
 use crate::{
+    cutscenes::SaidIn,
     error::{Error, Result},
     interface::says_what_is_not_said,
     roots::Roots,
@@ -255,7 +256,13 @@ impl Captions {
         })
     }
 
-    pub fn follow(&mut self, speaking: &[Speaking], ears: DVec3, asked: Asked, speech: &Speech) {
+    pub fn follow(
+        &mut self,
+        (speaking, lines): (&[Speaking], &[SaidIn]),
+        ears: DVec3,
+        asked: Asked,
+        speech: &Speech,
+    ) {
         self.takes_what_was_found();
         is_spoken_in(&mut self.world, speech.clone());
 
@@ -284,6 +291,13 @@ impl Captions {
                     .filter(|(_, says)| !says.trim().is_empty()),
             );
         }
+
+        said.extend(
+            lines
+                .iter()
+                .filter(|line| (asked.on || line.always) && !line.says.trim().is_empty())
+                .map(|line| (f32::INFINITY, line.says.clone())),
+        );
 
         let mut seen = HashSet::new();
 

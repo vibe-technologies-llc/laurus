@@ -1,4 +1,5 @@
 mod panels;
+mod scrubbed;
 mod settings;
 mod touch;
 mod tried;
@@ -36,8 +37,10 @@ use laurus_scene::{
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
+use self::scrubbed::Scrubbed;
 pub use self::{
     panels::{InPixels, PanelThere},
+    scrubbed::{Led, Moment},
     settings::Preview,
     touch::{Felt, Touch},
     tried::Given,
@@ -48,6 +51,7 @@ use crate::{
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
+    cutscenes::{filmed, lines_said},
     error::{Error, Result},
     films::{Films, Video},
     game::{Bound, Game, Revealed, Seat},
@@ -194,6 +198,7 @@ struct Edited {
     set_aside: Option<Game>,
     path: PathBuf,
     written_again: BTreeSet<String>,
+    scrubbed: Scrubbed,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -363,7 +368,7 @@ fn seen_flat(view: &View, size: Size) -> Option<Seen> {
     })
 }
 
-fn view_of(view: &scene::View, standing: &Standing) -> View {
+pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
     View {
         position: standing.at,
         toward: standing.toward(Vec3::NEG_Z),
@@ -644,6 +649,7 @@ impl Stage {
                     set_aside: None,
                     path: path.to_owned(),
                     written_again: BTreeSet::new(),
+                    scrubbed: Scrubbed::default(),
                 })
             }
         };
@@ -837,7 +843,11 @@ impl Stage {
 
                 Ok(())
             })
-            .map_err(|source| Error::Spawning { source })
+            .map_err(|source| Error::Spawning { source })?;
+
+        edited.scrubbed.is_stale = true;
+
+        Ok(())
     }
 
     pub fn play(&mut self, game: Game) -> Result<()> {
@@ -1282,6 +1292,7 @@ impl Stage {
         if self.is_still() {
             self.lets_the_tried_go_on(passed);
             the_tried_go_on(&mut self.game.world, passed);
+            self.shows_the_moment();
             self.game.stand();
             self.lets_the_tried_go_on(Duration::ZERO);
             the_tried_go_on(&mut self.game.world, Duration::ZERO);
@@ -1329,7 +1340,18 @@ impl Stage {
     pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
         self.wait_for_what_is_coming();
 
-        let view = self.view(view)?;
+        let filmed = view
+            .is_none()
+            .then(|| {
+                let eye = self.watched().or_else(|| self.view(None).ok());
+
+                self.filmed(eye)
+            })
+            .flatten();
+        let view = match filmed {
+            Some(filmed) => filmed,
+            None => self.view(view)?,
+        };
 
         self.waits_for_all_in_sight_of(&view, size);
 
@@ -1652,6 +1674,12 @@ impl Stage {
         watched(&self.game.world)
     }
 
+    pub fn filmed(&self, otherwise: Option<View>) -> Option<View> {
+        let world = &self.game.world;
+
+        filmed(world, otherwise).map(|view| flattened(view, flat_of(world).as_ref()))
+    }
+
     pub fn footage_on_screen(&self) -> Option<&Footage> {
         self.films.on_screen()
     }
@@ -1775,9 +1803,18 @@ impl Stage {
     fn follows_what_is_said(&mut self, view: &View) {
         let speaking = self.speaking();
         let asked = self.subtitling();
+        let lines = if self.is_still() {
+            self.lines_at_the_moment()
+        } else {
+            lines_said(&self.game.world)
+        };
 
-        self.captions
-            .follow(&speaking, view.position, asked, self.words.speech());
+        self.captions.follow(
+            (&speaking, &lines),
+            view.position,
+            asked,
+            self.words.speech(),
+        );
     }
 
     pub fn subtitles_shown(&self) -> Vec<(String, Rect)> {

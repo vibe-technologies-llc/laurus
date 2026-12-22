@@ -195,7 +195,7 @@ fn a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over() {
         let speaking = sounds.speaking(&game.world);
 
         captions.wait_for_all_of(&speaking);
-        captions.follow(&speaking, EARS.at, SAID, &Speech::default());
+        captions.follow((&speaking, &[]), EARS.at, SAID, &Speech::default());
 
         let seconds = speaking.first().map(|one| one.seconds);
 
@@ -250,7 +250,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
         (spoken_by("voice.wav", 0.1), true),
     ] {
         captions.follow(
-            std::slice::from_ref(&speaking),
+            (std::slice::from_ref(&speaking), &[]),
             DVec3::ZERO,
             SAID,
             &Speech::default(),
@@ -260,7 +260,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
     }
 
     captions.follow(
-        &[spoken_by("voice.wav", 0.1)],
+        (&[spoken_by("voice.wav", 0.1)], &[]),
         DVec3::ZERO,
         Asked { on: false, ..SAID },
         &Speech::default(),
@@ -282,7 +282,7 @@ fn subtitles_stand_at_the_bottom_in_the_middle_and_grow_as_they_are_asked_to() {
 
     let mut laid = |larger: f32| {
         captions.follow(
-            &speaking,
+            (&speaking, &[]),
             DVec3::ZERO,
             Asked { larger, ..SAID },
             &Speech::default(),

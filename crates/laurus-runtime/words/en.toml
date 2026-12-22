@@ -167,6 +167,7 @@ done = "Done"
 
 [engine.context]
 at-the-wheel = "AT-THE-WHEEL"
+cutscene = "CUTSCENE"
 flying = "FLYING"
 interface = "INTERFACE"
 keyboard = "KEYBOARD"
@@ -187,6 +188,9 @@ swivel-right = "Swivel right"
 throttle-less = "Throttle less"
 throttle-more = "Throttle more"
 view-behind = "View behind"
+
+[engine.action.cutscene]
+skip-cutscene = "Skip cutscene"
 
 [engine.action.flying]
 go-on-foot = "Go on foot"

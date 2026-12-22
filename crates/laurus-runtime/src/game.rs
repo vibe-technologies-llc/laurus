@@ -37,6 +37,10 @@ use crate::{
     behind::{Trailing, ViewsBehind, the_view_follows, the_view_is_chosen},
     brought::{self, what_is_let_go_goes},
     course::{self, FillsTheScreen, Kept, Wished},
+    cutscenes::{
+        self, Act, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt, Rollings, Shot,
+        cutscenes_are_known, cutscenes_go_on, in_a_cutscene, scripts_hear_what_is_over,
+    },
     driving::{
         self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
         wheels_turn,
@@ -51,8 +55,8 @@ use crate::{
     },
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     motion::{
-        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Space,
-        State, Value, Way, Worn, motions_go_on, motions_hold_still,
+        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Motion, Over, Reach,
+        Rigs, Space, State, Value, Way, Worn, motions_go_on, motions_hold_still,
     },
     navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
     net,
@@ -179,6 +183,7 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
         .declare(FLYING, flying())
         .declare(ON_FOOT, on_foot())
         .declare(DRIVING, driving::driving())
+        .declare(CUTSCENE, in_a_cutscene())
         .declare(INTERFACE, among_buttons())
         .declare(KEYBOARD, on_the_keyboard())
         .declare(SCRIPTED, Context::default());
@@ -238,6 +243,9 @@ impl Default for Game {
         world.init_resource::<Navigation>();
         world.init_resource::<Headings>();
         world.init_resource::<Minds>();
+        world.init_resource::<Rollings>();
+        world.init_resource::<cutscenes::Over>();
+        world.init_resource::<Latecomers>();
         world.init_resource::<Turned>();
         world.insert_resource(
             Registry::default()
@@ -292,7 +300,16 @@ impl Default for Game {
                 .with::<Field>()
                 .with::<Scrolls>()
                 .with::<Style>()
-                .with::<Wears>(),
+                .with::<Wears>()
+                .with::<Cutscene>()
+                .with::<Shot>()
+                .with::<Dolly>()
+                .with::<Point>()
+                .with::<Act>()
+                .with::<Cue>()
+                .with::<Line>()
+                .with::<Prompt>()
+                .with::<Lane>(),
         );
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
@@ -309,6 +326,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world.resource_mut::<Scripts>().also_know(speech::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
+        world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         world.resource_mut::<Scripts>().also_know(particles::VERBS);
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
@@ -363,6 +381,7 @@ impl Default for Game {
         fixed.add_systems(limp_figures_lie_and_rise.told().in_set(Limp::Lies));
         fixed.add_systems(
             (
+                cutscenes_go_on,
                 people_get_in_and_out,
                 who_is_played_rises,
                 a_person_walks_where_asked,
@@ -408,6 +427,7 @@ impl Default for Game {
                 scripts_begin,
                 players_come_and_go,
                 scripts_hear,
+                scripts_hear_what_is_over,
                 scripts_each_frame,
             )
                 .told()
@@ -418,6 +438,7 @@ impl Default for Game {
             (
                 flipbooks_show,
                 everything_stands,
+                cutscenes_are_known,
                 particles_begin,
                 wheels_turn,
                 the_view_follows,

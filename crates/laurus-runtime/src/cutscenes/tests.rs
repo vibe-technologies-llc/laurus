@@ -1,0 +1,801 @@
+use std::{f32::consts::FRAC_PI_2, sync::Arc, time::Duration};
+
+use bevy_ecs::{component::Component, entity::Entity, world::Mut};
+use glam::{Affine3A, DVec3, Quat, Vec3};
+use laurus_asset::{Between as Goes, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
+use laurus_interface::{Speech, Tongue, Vocabulary, Words};
+use laurus_platform::{Event, Key, Press};
+use laurus_render::{Exposure, View};
+use laurus_scene::{Between, Id, Known, Lamp, Place, Prefabs, Registry, Scene, Sky, Whole};
+use laurus_script::{Faults, Scripts};
+
+use super::{Cutscene, SaidIn, filmed, filmed_at, lines_at, lines_said};
+use crate::{
+    game::{Bound, Game, STEP, Taped},
+    motion::{Motion, Rigs},
+    person::ON_FOOT,
+    sound::{SentTo, Sound},
+};
+
+const RATES: [u32; 3] = [30, 60, 144];
+const SECONDS_WATCHED: u32 = 6;
+const SCRIPT: &str = r#"
+fn told(what, with_it) { let notes = find("notes"); notes.words.says += what + " "; }
+fn ends(what) { let notes = find("notes"); notes.words.says += "over:" + what.id + " "; }
+"#;
+const ARRIVAL: &str = r#"laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 30
+
+[entities.arrival]
+cutscene = { plays = true, lasts = 4 }
+script = { file = "a.rhai" }
+
+[entities.near]
+parent = "arrival"
+place = { at = [0, 2, 10] }
+view = { field = 40, stops = 10 }
+shot = {}
+
+[entities.far]
+parent = "arrival"
+place = { at = [10, 2, 0], bearing = 90 }
+view = { field = 60, stops = 12 }
+shot = { begins = 2, eases_over = 1 }
+
+[entities.lights-up]
+parent = "arrival"
+lane = { of = "lamp", sets = "lamp.lumens", keys = "0.5 100\n2.5 900 in-out\n3.5 300" }
+
+[entities.dusk]
+parent = "arrival"
+lane = { sets = "sky.sun_height", keys = "1 30\n3 5" }
+
+[entities.rises]
+parent = "arrival"
+lane = { of = "crate", sets = "place.at", keys = "0 0 0 0\n3 0 6 0 in" }
+
+[entities.hums]
+parent = "arrival"
+cue = { begins = 1, lasts = 1, of = "engine" }
+
+[entities.birds-sing]
+parent = "arrival"
+cue = { begins = 2.5, of = "birds", goes_on = true }
+
+[entities.wind-blows]
+parent = "arrival"
+cue = { begins = 3, of = "gust" }
+
+[entities.first]
+parent = "arrival"
+prompt = { begins = 0, tells = "first" }
+
+[entities.then]
+parent = "arrival"
+prompt = { begins = 2.2, tells = "then" }
+
+[entities.last]
+parent = "arrival"
+prompt = { begins = 4, tells = "last", to = "arrival" }
+
+[entities.hello]
+parent = "arrival"
+line = { begins = 1, lasts = 1.5, says = "Hello there." }
+
+[entities.sign]
+parent = "arrival"
+line = { begins = 2, lasts = 1, key = "sign", says = "To the harbour", always = true }
+
+[entities.lamp]
+lamp = { lumens = 5 }
+
+[entities.crate]
+place = {}
+
+[entities.engine]
+sound = { file = "engine.ogg", plays = false }
+
+[entities.birds]
+sound = { file = "birds.ogg", plays = false, loops = true }
+
+[entities.gust]
+sound = { file = "gust.ogg", plays = false }
+
+[entities.notes]
+words = {}
+"#;
+
+fn id(id: &str) -> Id {
+    Id::new(id).expect("an id")
+}
+
+fn read(text: &str) -> Scene {
+    Scene::read(text, Game::default().registry()).expect("a scene")
+}
+
+fn begun(scene: &Scene) -> Game {
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("a.rhai", SCRIPT)
+        .expect("a script");
+    game.begin(scene).expect("a scene");
+
+    game
+}
+
+fn entity(game: &Game, name: &str) -> Entity {
+    game.world
+        .resource::<Known>()
+        .entity(&id(name))
+        .expect("it is known")
+}
+
+fn part<T: Component + Clone>(game: &Game, name: &str) -> T {
+    game.world
+        .get::<T>(entity(game, name))
+        .expect("the part is there")
+        .clone()
+}
+
+fn snapshot(game: &mut Game) -> Scene {
+    let faults = &game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+
+    game.world
+        .resource_scope(|world, registry: Mut<'_, Registry>| Scene::of(world, &registry))
+}
+
+fn told(game: &Game) -> String {
+    part::<Words>(game, "notes").says
+}
+
+fn steps(game: &mut Game, count: u32) {
+    for _ in 0..count {
+        game.advance(STEP);
+    }
+}
+
+fn hears(game: &mut Game, key: Key, press: Press) {
+    game.world
+        .resource_mut::<Bound>()
+        .0
+        .hear(&Event::Key { key, press });
+}
+
+fn taped_at(scene: &Scene, frames_a_second: u32) -> (Game, Vec<Taped>) {
+    let mut game = begun(scene);
+
+    game.record();
+
+    for _ in 0..frames_a_second * SECONDS_WATCHED {
+        game.advance(Duration::from_secs(1) / frames_a_second);
+    }
+
+    let tape = game.recorded();
+
+    (game, tape)
+}
+
+#[test]
+fn a_cutscene_plays_to_the_same_snapshot_at_any_frame_rate_and_again_from_its_tape() {
+    let scene = read(ARRIVAL);
+
+    let mut ended = RATES.map(|rate| {
+        let (mut played, tape) = taped_at(&scene, rate);
+        let mut replayed = begun(&scene);
+
+        for frame in &tape {
+            replayed.replay(frame);
+        }
+
+        assert_eq!(snapshot(&mut played), snapshot(&mut replayed), "{rate}");
+
+        played
+    });
+
+    let heard = ended.each_ref().map(told);
+    let [slow, usual, fast] = ended.each_mut().map(snapshot);
+
+    assert_eq!(slow, usual);
+    assert_eq!(usual, fast);
+    assert_eq!(heard, ["first then last over:arrival "; 3]);
+
+    let [game, ..] = &ended;
+
+    assert_eq!(part::<Lamp>(game, "lamp").lumens, 300.0);
+    assert_eq!(part::<Place>(game, "crate").at, [0.0, 6.0, 0.0]);
+    assert!(!part::<Sound>(game, "engine").plays);
+    assert!(part::<Sound>(game, "birds").plays);
+    assert!(!part::<Sound>(game, "gust").plays);
+    assert!(!part::<Cutscene>(game, "arrival").plays);
+    assert_eq!(part::<Cutscene>(game, "arrival").seconds, 0.0);
+    assert!(game.world.get::<Between>(entity(game, "crate")).is_none());
+}
+
+#[test]
+fn a_cutscene_skipped_at_any_moment_lands_where_its_end_would_have() {
+    let scene = read(ARRIVAL);
+
+    let mut watched = begun(&scene);
+
+    steps(&mut watched, 300);
+
+    let (landed, heard) = (snapshot(&mut watched), told(&watched));
+
+    for before in (0..240).step_by(7) {
+        let mut skipped = begun(&scene);
+
+        steps(&mut skipped, before);
+        hears(&mut skipped, Key::Enter, Press::Pressed);
+        steps(&mut skipped, 3);
+
+        assert_eq!(snapshot(&mut skipped), landed, "skipped after {before}");
+        assert_eq!(told(&skipped), heard, "skipped after {before}");
+    }
+}
+
+#[test]
+fn one_that_may_not_be_skipped_goes_on_and_one_stopped_leaves_all_where_it_is() {
+    let mut kept = begun(&read(
+        &ARRIVAL.replace("plays = true, lasts = 4", "plays = true, skips = false"),
+    ));
+    let mut stopped = begun(&read(ARRIVAL));
+
+    steps(&mut kept, 30);
+    hears(&mut kept, Key::Enter, Press::Pressed);
+    steps(&mut kept, 30);
+    steps(&mut stopped, 90);
+
+    let arrival = entity(&stopped, "arrival");
+    let lit = part::<Lamp>(&stopped, "lamp");
+
+    assert!(part::<Cutscene>(&kept, "arrival").seconds > 0.9);
+    assert!(part::<Sound>(&stopped, "engine").plays);
+
+    stopped
+        .world
+        .get_mut::<Cutscene>(arrival)
+        .expect("a cutscene")
+        .plays = false;
+    steps(&mut stopped, 30);
+
+    assert_eq!(part::<Lamp>(&stopped, "lamp"), lit);
+    assert!(!part::<Sound>(&stopped, "engine").plays);
+    assert_eq!(part::<Cutscene>(&stopped, "arrival").seconds, 0.0);
+    assert_eq!(filmed(&stopped.world, None), None);
+    assert_eq!(told(&stopped), "first over:arrival ");
+}
+
+#[test]
+fn a_cutscene_taken_out_of_the_world_lets_go_of_all_it_held() {
+    let mut game = begun(&read(ARRIVAL));
+
+    steps(&mut game, 90);
+
+    let arrival = entity(&game, "arrival");
+
+    game.world.despawn(arrival);
+    steps(&mut game, 5);
+
+    assert!(!part::<Sound>(&game, "engine").plays);
+    assert!(game.world.get::<Between>(entity(&game, "crate")).is_none());
+    assert_eq!(filmed(&game.world, None), None);
+}
+
+#[test]
+fn a_cutscene_kept_halfway_goes_on_from_there_to_the_same_end() {
+    let scene = read(ARRIVAL);
+
+    let mut watched = begun(&scene);
+
+    steps(&mut watched, 100);
+
+    let halfway = snapshot(&mut watched);
+    let written = halfway.written(watched.registry());
+
+    steps(&mut watched, 200);
+
+    let mut again = begun(&read(&written));
+
+    steps(&mut again, 1);
+
+    let sent = again
+        .world
+        .get::<SentTo>(entity(&again, "engine"))
+        .expect("the engine is taken up where it was");
+
+    assert!((sent.0 - 100.0 / 60.0 + 1.0).abs() < 0.01, "{sent:?}");
+
+    steps(&mut again, 199);
+
+    let heard = told(&again);
+
+    assert_eq!(
+        snapshot(&mut again).entities,
+        snapshot(&mut watched).entities
+    );
+    assert_eq!(heard, "first then last over:arrival ");
+}
+
+#[test]
+fn a_cutscene_sent_elsewhere_is_taken_up_there() {
+    let mut game = begun(&read(ARRIVAL));
+
+    steps(&mut game, 90);
+
+    let arrival = entity(&game, "arrival");
+    let sends = |game: &mut Game, seconds: f64| {
+        game.world
+            .get_mut::<Cutscene>(arrival)
+            .expect("a cutscene")
+            .seconds = seconds;
+        steps(game, 1);
+    };
+
+    sends(&mut game, 3.2);
+
+    assert!(!part::<Sound>(&game, "engine").plays);
+    assert!(part::<Sound>(&game, "birds").plays);
+    assert!((280.0..500.0).contains(&part::<Lamp>(&game, "lamp").lumens));
+
+    sends(&mut game, 1.2);
+
+    assert!(part::<Sound>(&game, "engine").plays);
+    assert!(!part::<Sound>(&game, "birds").plays);
+}
+
+fn seen(game: &Game, seconds: f64) -> View {
+    filmed_at(&game.world, entity(game, "arrival"), seconds, None).expect("a view")
+}
+
+fn is_near(found: DVec3, wanted: DVec3) -> bool {
+    found.distance(wanted) < 1e-3
+}
+
+#[test]
+fn shots_cut_and_ease_from_one_to_the_next_in_place_turn_field_and_exposure() {
+    let game = begun(&read(ARRIVAL));
+
+    let [first, still, halfway, last] = [0.0, 1.99, 2.5, 3.5].map(|at| seen(&game, at));
+
+    assert_eq!(first.position, DVec3::new(0.0, 2.0, 10.0));
+    assert_eq!(first, still);
+    assert!(is_near(halfway.position, DVec3::new(5.0, 2.0, 5.0)));
+    assert!(
+        halfway
+            .toward
+            .distance(Vec3::new(1.0, 0.0, -1.0).normalize())
+            < 1e-3
+    );
+    assert!((halfway.vertical_field.to_degrees() - 50.0).abs() < 1e-3);
+    assert_eq!(halfway.exposure, Exposure::Held { stops: 11.0 });
+    assert_eq!(last.position, DVec3::new(10.0, 2.0, 0.0));
+    assert!(last.toward.distance(Vec3::X) < 1e-6);
+}
+
+#[test]
+fn the_view_is_the_same_however_long_the_frames_are_and_goes_back_to_who_plays() {
+    let scene = read(&ARRIVAL.replace("lasts = 4", "lasts = 4, comes_back_over = 1"));
+    let eye = View {
+        position: DVec3::new(0.0, 50.0, 0.0),
+        ..seen(&begun(&scene), 0.0)
+    };
+
+    let shown = |frames_a_second: u32| {
+        let mut game = begun(&scene);
+
+        for _ in 0..frames_a_second * 5 / 2 {
+            game.advance(Duration::from_secs(1) / frames_a_second);
+        }
+
+        filmed(&game.world, Some(eye)).expect("a view").position
+    };
+    let game = begun(&scene);
+    let at = |seconds: f64| {
+        filmed_at(&game.world, entity(&game, "arrival"), seconds, Some(eye)).expect("a view")
+    };
+
+    let [slow, usual, fast] = RATES.map(shown);
+
+    assert!(slow.distance(usual) < 0.05, "{slow} {usual}");
+    assert!(usual.distance(fast) < 0.05, "{usual} {fast}");
+    assert_eq!(at(3.0).position, DVec3::new(10.0, 2.0, 0.0));
+    assert!(is_near(at(3.5).position, DVec3::new(5.0, 26.0, 0.0)));
+    assert!(is_near(at(4.0).position, eye.position));
+}
+
+#[test]
+fn a_camera_is_led_along_a_dolly_facing_along_it_or_keeping_its_face_to_someone() {
+    let scene = r#"laurus = "scene"
+version = 1
+
+[entities.arrival]
+cutscene = { plays = true }
+
+[entities.along]
+parent = "arrival"
+shot = { along = "track", eases = "linear", faces_along = true }
+
+[entities.back]
+parent = "arrival"
+view = { field = 30 }
+shot = { begins = 5, along = "track", leaves_at = 1, comes_to = 0.5, eases = "linear", sees = "crate" }
+
+[entities.crate]
+place = { at = [5, 1, -20] }
+
+[entities.track]
+place = { at = [0, 1, 0] }
+dolly = {}
+
+[entities.a]
+parent = "track"
+place = {}
+point = { rank = 1 }
+
+[entities.b]
+parent = "track"
+place = { at = [10, 0, 0] }
+point = { rank = 2 }
+"#;
+    let game = begun(&read(scene));
+
+    let [left, halfway, back] = [0.0, 2.5, 5.0].map(|at| seen(&game, at));
+
+    assert_eq!(left.position, DVec3::Y);
+    assert!(is_near(halfway.position, DVec3::new(5.0, 1.0, 0.0)));
+    assert!(halfway.toward.distance(Vec3::X) < 1e-6);
+    assert!(is_near(back.position, DVec3::new(10.0, 1.0, 0.0)));
+    assert!(is_near(
+        seen(&game, 10.0).position,
+        DVec3::new(5.0, 1.0, 0.0)
+    ));
+    assert!(seen(&game, 10.0).toward.distance(Vec3::NEG_Z) < 1e-3);
+    assert!((back.vertical_field.to_degrees() - 30.0).abs() < 1e-3);
+}
+
+#[test]
+fn who_plays_is_held_still_while_a_cutscene_says_so() {
+    let scene = |holds: bool| {
+        read(&format!(
+            r#"laurus = "scene"
+version = 1
+
+[entities.floor]
+place = {{ at = [0, -0.5, 0] }}
+solid = {{ size = [100, 1, 100] }}
+
+[entities.someone]
+place = {{}}
+walker = {{}}
+person = {{ is_played = true }}
+
+[entities.eyes]
+parent = "someone"
+place = {{ at = [0, 1.6, 0] }}
+view = {{}}
+
+[entities.arrival]
+cutscene = {{ plays = true, lasts = 1, holds = {holds} }}
+"#
+        ))
+    };
+    let walks = |holds: bool| {
+        let mut game = begun(&scene(holds));
+
+        hears(&mut game, Key::KeyW, Press::Pressed);
+        steps(&mut game, 50);
+
+        let during = part::<Place>(&game, "someone").at;
+
+        hears(&mut game, Key::KeyW, Press::Released);
+        steps(&mut game, 30);
+        hears(&mut game, Key::KeyW, Press::Pressed);
+        steps(&mut game, 30);
+
+        let after = part::<Place>(&game, "someone").at;
+
+        assert!(game.world.resource::<Bound>().0.is_in(ON_FOOT));
+
+        [during, after].map(|at| -at[2])
+    };
+
+    let [held, freed] = walks(true);
+    let [free, _] = walks(false);
+
+    assert!(held < 0.1, "{held}");
+    assert!(freed > 0.3, "{freed}");
+    assert!(free > 0.8, "{free}");
+}
+
+fn who_goes_and_turns() -> Rig {
+    let rows = rows_of(&Affine3A::IDENTITY);
+    let clip = |name: &str, seconds: f32, ends_at: Vec3, turned: f32| Clip {
+        name: name.to_owned(),
+        seconds,
+        tracks: vec![
+            Track {
+                joint: 0,
+                between: Goes::Straight,
+                seconds: vec![0.0, seconds],
+                keys: Keys::Places(vec![[0.0; 3], ends_at.to_array()]),
+            },
+            Track {
+                joint: 0,
+                between: Goes::Straight,
+                seconds: vec![0.0, seconds],
+                keys: Keys::Turns(vec![
+                    Quat::IDENTITY.to_array(),
+                    Quat::from_rotation_y(turned).to_array(),
+                ]),
+            },
+        ],
+    };
+
+    Rig {
+        joints: vec![Joint {
+            name: "hips".to_owned(),
+            under: None,
+            rows,
+        }],
+        skins: vec![Skin {
+            joints: vec![0],
+            into_the_joints: vec![rows],
+        }],
+        clips: vec![
+            clip("walk", 0.8, Vec3::Z * 1.2, 0.0),
+            clip("turn", 1.0, Vec3::ZERO, FRAC_PI_2),
+            clip("stand", 2.0, Vec3::ZERO, 0.0),
+        ],
+    }
+}
+
+const WALKS: &str = r#"laurus = "scene"
+version = 1
+
+[entities.arrival]
+cutscene = { plays = true, lasts = 4.9999 }
+
+[entities.goes]
+parent = "arrival"
+act = { begins = 0.33, of = "guard", clip = "walk" }
+
+[entities.turns]
+parent = "arrival"
+act = { begins = 2.13, of = "guard", clip = "turn", loops = false }
+
+[entities.goes-on]
+parent = "arrival"
+act = { begins = 3.4, of = "guard", clip = "walk", pace = 0.5, blends_over = 0.4 }
+
+[entities.guard]
+place = { at = [1, 0, 2], bearing = 30, scale = 2 }
+model = { file = "guard.glb" }
+motion = { clip = "stand", carries = "hips" }
+"#;
+
+fn walking(scene: &Scene) -> Game {
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Rigs>()
+        .keep("guard.glb", &mut Arc::new(who_goes_and_turns()));
+    game.begin(scene).expect("a scene");
+
+    game
+}
+
+fn is_the_same(one: &Game, other: &Game, metres: f64) -> bool {
+    let [one_at, other_at] = [one, other].map(|game| part::<Place>(game, "guard"));
+    let [one_does, other_does] = [one, other].map(|game| part::<Motion>(game, "guard"));
+
+    let apart = DVec3::from(one_at.at).distance(DVec3::from(other_at.at));
+
+    apart <= metres
+        && (one_at.bearing - other_at.bearing).abs() < 1e-3
+        && one_does.clip == other_does.clip
+        && one_does.plays == other_does.plays
+        && (one_does.seconds - other_does.seconds).abs() < 1e-3
+}
+
+#[test]
+fn a_figure_goes_as_far_as_its_acts_carry_it_at_any_frame_rate_and_skipped_at_any_moment() {
+    let scene = read(WALKS);
+
+    let watched = RATES.map(|rate| {
+        let mut game = walking(&scene);
+
+        for _ in 0..rate * 6 {
+            game.advance(Duration::from_secs(1) / rate);
+        }
+
+        game
+    });
+    let mut landed = walking(&scene);
+
+    steps(&mut landed, 300);
+
+    let place = part::<Place>(&landed, "guard");
+    let first = 1.2 * (2.13 - 0.33) / 0.8 * 2.0;
+    let second = 1.2 * (5.0 - 3.4) * 0.5 / 0.8 * 2.0;
+    let gone = DVec3::from(place.at).distance(DVec3::new(1.0, 0.0, 2.0));
+
+    assert!(
+        (gone - f64::hypot(first, second)).abs() < 0.03,
+        "{gone} {first} {second}"
+    );
+    assert!((place.bearing - -60.0).abs() < 1e-3, "{place:?}");
+    assert!(
+        is_the_same(&watched[0], &watched[1], 1e-3),
+        "{:?} {:?}",
+        part::<Motion>(&watched[0], "guard"),
+        part::<Motion>(&watched[1], "guard")
+    );
+    assert!(is_the_same(&watched[1], &watched[2], 1e-3));
+
+    for before in (1..300).step_by(23) {
+        let mut skipped = walking(&scene);
+
+        steps(&mut skipped, before);
+        hears(&mut skipped, Key::Enter, Press::Pressed);
+        steps(&mut skipped, 1);
+
+        assert!(
+            is_the_same(&skipped, &landed, 1e-3),
+            "skipped after {before}: {:?} {place:?} {:?} {:?}",
+            part::<Place>(&skipped, "guard"),
+            part::<Motion>(&skipped, "guard"),
+            part::<Motion>(&landed, "guard")
+        );
+    }
+}
+
+#[test]
+fn a_figure_whose_cutscene_is_kept_halfway_is_carried_on_to_the_same_place() {
+    let mut watched = walking(&read(WALKS));
+
+    steps(&mut watched, 80);
+
+    let halfway = snapshot(&mut watched).written(watched.registry());
+
+    let mut again = walking(&read(&halfway));
+
+    steps(&mut watched, 240);
+    steps(&mut again, 240);
+
+    assert!(is_the_same(&watched, &again, 2e-2));
+}
+
+#[test]
+fn lines_are_shown_while_they_last_by_their_words_where_no_table_has_their_key() {
+    let mut game = begun(&read(ARRIVAL));
+
+    let arrival = entity(&game, "arrival");
+    let says = |seconds: f64| {
+        lines_at(&game.world, arrival, seconds)
+            .into_iter()
+            .map(|SaidIn { says, always }| (says, always))
+            .collect::<Vec<_>>()
+    };
+    let hello = ("Hello there.".to_owned(), false);
+    let sign = ("To the harbour".to_owned(), true);
+
+    assert_eq!(says(0.9), []);
+    assert_eq!(says(1.0), std::slice::from_ref(&hello));
+    assert_eq!(says(2.2), [hello, sign]);
+    assert_eq!(says(3.0), []);
+
+    steps(&mut game, 70);
+
+    assert_eq!(lines_said(&game.world).len(), 1);
+
+    steps(&mut game, 300);
+
+    assert_eq!(lines_said(&game.world), []);
+}
+
+#[test]
+fn a_line_is_said_in_the_language_the_game_speaks() {
+    let mut game = begun(&read(ARRIVAL));
+    let table = |text: &str| {
+        Vocabulary::read(&format!("laurus = \"words\"\nversion = 1\n\n{text}\n")).expect("a table")
+    };
+    let tongue = |language, text| Tongue {
+        language,
+        of_the_game: vec![Arc::new(table(text))],
+        of_the_engine: None,
+    };
+    let speech = Speech::of(
+        vec![
+            tongue("en", "sign = \"To the harbour\""),
+            tongue("pl", "sign = \"Do portu\""),
+        ],
+        None,
+        [].into(),
+    );
+
+    let mut says = |language| {
+        game.world.insert_resource(speech.speaking(Some(language)));
+
+        lines_at(&game.world, entity(&game, "arrival"), 2.8)
+            .into_iter()
+            .map(|line| line.says)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(says("pl"), ["Do portu"]);
+    assert_eq!(says("en"), ["To the harbour"]);
+}
+
+#[test]
+fn a_prefab_that_holds_a_cutscene_plays_apart_wherever_it_is_placed() {
+    let street = r#"laurus = "scene"
+version = 1
+
+[entities.left]
+from = "arrival"
+
+[entities.right]
+from = "arrival"
+
+[entities."right/arrival"]
+cutscene = { plays = false }
+"#;
+    let mut prefabs = Prefabs::default();
+
+    prefabs.keep("arrival".to_owned(), read(ARRIVAL));
+
+    let unfolded = prefabs.unfolded(&read(street), 1000).expect("it unfolds");
+    let mut game = begun(&unfolded.scene);
+
+    steps(&mut game, 300);
+
+    assert_eq!(part::<Lamp>(&game, "left/lamp").lumens, 300.0);
+    assert_eq!(part::<Lamp>(&game, "right/lamp").lumens, 5.0);
+
+    let right = entity(&game, "right/arrival");
+
+    game.world
+        .get_mut::<Cutscene>(right)
+        .expect("a cutscene")
+        .plays = true;
+    steps(&mut game, 300);
+
+    assert_eq!(part::<Lamp>(&game, "right/lamp").lumens, 300.0);
+}
+
+#[test]
+fn keys_that_cannot_be_read_refuse_the_scene_with_the_line_that_is_wrong() {
+    let broken = ARRIVAL.replace("2.5 900 in-out", "2.5 900 slowly");
+
+    let refused = Scene::read(&broken, Game::default().registry()).expect_err("a refusal");
+    let said = format!("{refused} {refused:?}");
+
+    assert!(said.contains("NotAWay { line: 2 }"), "{said}");
+}
+
+#[test]
+fn a_lane_that_names_nothing_there_is_left_out_and_the_rest_plays() {
+    let broken = ARRIVAL
+        .replace(
+            "of = \"lamp\", sets = \"lamp.lumens\"",
+            "of = \"lamp\", sets = \"lamp.nothing\"",
+        )
+        .replace("of = \"engine\"", "of = \"no-one\"");
+
+    let mut game = begun(&read(&broken));
+
+    steps(&mut game, 300);
+
+    let mut skies = game.world.query::<(&Sky, &Whole)>();
+
+    assert_eq!(skies.single(&game.world).expect("a sky").0.sun_height, 5.0);
+    assert_eq!(part::<Lamp>(&game, "lamp").lumens, 5.0);
+    assert_eq!(part::<Place>(&game, "crate").at, [0.0, 6.0, 0.0]);
+}

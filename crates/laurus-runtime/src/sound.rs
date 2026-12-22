@@ -62,6 +62,9 @@ pub struct GoesWhenHeard;
 #[derive(Clone, Copy, Debug, Component)]
 pub struct PlayedBy(pub Entity);
 
+#[derive(Clone, Copy, Debug, PartialEq, Component)]
+pub struct SentTo(pub f64);
+
 type WasRead = (String, Option<Piece>);
 
 enum Held {
@@ -491,6 +494,7 @@ impl Sounds {
         let room = self.room;
         let mut audible = Vec::new();
         let mut ended = Vec::new();
+        let mut sent = Vec::new();
 
         for (((of, sound, at), reached), working) in wanted.iter().zip(reached).zip(&works) {
             let piece = self.piece(&sound.file);
@@ -517,6 +521,24 @@ impl Sounds {
                 && let Some(desk) = &mut desk
             {
                 desk.leave(voice);
+            }
+
+            if let Some(SentTo(seconds)) = world.get::<SentTo>(*of).copied() {
+                let was = self.playing.insert(
+                    *of,
+                    Playing {
+                        seconds,
+                        ..Playing::of(&sound.file)
+                    },
+                );
+
+                sent.push(*of);
+
+                if let Some(voice) = was.and_then(|playing| playing.voice)
+                    && let Some(desk) = &mut desk
+                {
+                    desk.leave(voice);
+                }
             }
 
             let playing = self
@@ -563,6 +585,10 @@ impl Sounds {
         });
         audible.truncate(MOST_VOICES);
         self.gives_voices(desk, &audible, &wanted, &ended);
+
+        for of in sent {
+            world.entity_mut(of).remove::<SentTo>();
+        }
 
         for of in ended {
             if world.get::<GoesWhenHeard>(of).is_some() {

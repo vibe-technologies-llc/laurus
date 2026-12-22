@@ -27,6 +27,7 @@ use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
 
 use crate::{
+    cutscenes::Rollings,
     error::{Error, Result},
     game::Seat,
     prefabs::PrefabFiles,
@@ -131,17 +132,16 @@ pub fn where_it_truly_is(world: &World, entity: Entity) -> DVec3 {
 }
 
 pub fn from_where_one_looks(world: &World) -> Option<DVec3> {
-    let who_is_watched = || {
-        let watches = world.resource::<Seat>().watches;
+    let watches = world.resource::<Seat>().watches;
+    let who_is_watched = watches.map(|eyes| where_it_truly_is(world, eyes));
 
-        watches.map(|eyes| where_it_truly_is(world, eyes))
+    let looks = match *world.resource::<LooksFrom>() {
+        LooksFrom::WhoIsWatched => who_is_watched,
+        LooksFrom::WhoIsWatchedOr(at) => Some(who_is_watched.unwrap_or(at)),
+        LooksFrom::Here(at) => return Some(at),
     };
 
-    match *world.resource::<LooksFrom>() {
-        LooksFrom::WhoIsWatched => who_is_watched(),
-        LooksFrom::WhoIsWatchedOr(at) => Some(who_is_watched().unwrap_or(at)),
-        LooksFrom::Here(at) => Some(at),
-    }
+    world.resource::<Rollings>().films_from.or(looks)
 }
 
 fn is_under(world: &World, entity: Entity, above: Entity) -> bool {

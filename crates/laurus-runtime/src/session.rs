@@ -362,8 +362,11 @@ impl Playing {
     }
 
     fn view(&self) -> View {
+        let eye = self.stage.watched().unwrap_or_else(|| self.walk.view());
+
         self.stage
-            .as_the_scene_sees(self.stage.watched().unwrap_or_else(|| self.walk.view()))
+            .filmed(Some(eye))
+            .unwrap_or_else(|| self.stage.as_the_scene_sees(eye))
     }
 
     fn is_being_played(&self) -> bool {

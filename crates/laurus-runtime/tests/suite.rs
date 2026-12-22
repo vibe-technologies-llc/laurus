@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 mod cooking;
+mod cutscenes;
 mod exporting;
 mod films;
 mod generating;

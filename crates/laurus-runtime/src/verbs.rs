@@ -785,19 +785,21 @@ fn all_that_hold_it_are_told(world: &mut World, joint: Entity) {
     world.resource_mut::<Told>().0.extend(telling);
 }
 
-pub fn tells_it_and_all_above(world: &mut World, entity: Entity, what: &str) {
-    if what.is_empty() {
-        return;
+pub fn tells(world: &mut World, to: Entity, what: &str, with_it: Entity) {
+    if !what.is_empty() {
+        world.resource_mut::<Told>().0.push(Telling {
+            to,
+            what: what.to_owned(),
+            with_it: Said::Entity(with_it),
+        });
     }
+}
 
+pub fn tells_it_and_all_above(world: &mut World, entity: Entity, what: &str) {
     let mut to = Some(entity);
 
     while let Some(one) = to {
-        world.resource_mut::<Told>().0.push(Telling {
-            to: one,
-            what: what.to_owned(),
-            with_it: Said::Entity(entity),
-        });
+        tells(world, one, what, entity);
         to = world.get::<ChildOf>(one).map(ChildOf::parent);
     }
 }

@@ -15,6 +15,7 @@ use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standi
 
 use crate::{
     behind::{EYES_PITCH_BEHIND, ViewsBehind},
+    cutscenes::Rollings,
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
     walk::{FLYING, SWIVEL, swivelled, swivels, walks},
@@ -147,7 +148,7 @@ pub fn who_is_played_takes_the_seat(world: &mut World) {
 }
 
 pub fn the_seat_is_taken_or_left(
-    asked: Res<'_, Asked>,
+    (asked, rollings): (Res<'_, Asked>, Res<'_, Rollings>),
     people: People<'_, '_>,
     mut seat: ResMut<'_, Seat>,
     mut bound: ResMut<'_, Bound>,
@@ -186,7 +187,7 @@ pub fn the_seat_is_taken_or_left(
         (ON_FOOT, sits.is_some() && !drives),
         (DRIVING, drives),
     ] {
-        if is_in {
+        if is_in && !rollings.holds_who_plays {
             bound.0.enter(context);
         } else {
             bound.0.leave(context);

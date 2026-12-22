@@ -1,0 +1,155 @@
+use std::collections::BTreeSet;
+
+use bevy_ecs::{entity::Entity, world::Mut};
+use glam::DVec3;
+use laurus_render::View;
+use laurus_scene::{Id, Known, Registry, Whole};
+
+use super::{Stage, flat_of, flattened};
+use crate::{
+    cutscenes::{SaidIn, StoodAt, filmed_at, lines_at, points_of, rail_of, stands_at},
+    error::{Error, Result},
+    motion::Rigs,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moment {
+    pub cutscene: Id,
+    pub seconds: f64,
+}
+
+#[derive(Default)]
+pub(super) struct Scrubbed {
+    wanted: Option<Moment>,
+    shown: Option<Moment>,
+    pub(super) is_stale: bool,
+    touched: BTreeSet<Id>,
+    has_touched_the_whole: bool,
+    rigs: Rigs,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Led {
+    pub points: Vec<(Id, DVec3)>,
+    pub along: Vec<DVec3>,
+}
+
+impl Stage {
+    pub fn stands_at_a_moment(&mut self, moment: Option<Moment>) {
+        if let Some(edited) = &mut self.edited {
+            edited.scrubbed.wanted = moment;
+        }
+    }
+
+    pub fn moment(&self) -> Option<&Moment> {
+        self.edited
+            .as_ref()
+            .filter(|edited| edited.set_aside.is_none())
+            .and_then(|edited| edited.scrubbed.wanted.as_ref())
+    }
+
+    fn scrubbed(&self) -> Option<(Entity, f64)> {
+        let moment = self.moment()?;
+        let cutscene = self
+            .game
+            .world
+            .resource::<Known>()
+            .entity(&moment.cutscene)?;
+
+        Some((cutscene, moment.seconds))
+    }
+
+    pub fn filmed_at_the_moment(&self, otherwise: View) -> Option<View> {
+        let (cutscene, seconds) = self.scrubbed()?;
+        let world = &self.game.world;
+
+        filmed_at(world, cutscene, seconds, Some(otherwise))
+            .map(|view| flattened(view, flat_of(world).as_ref()))
+    }
+
+    pub(super) fn lines_at_the_moment(&self) -> Vec<SaidIn> {
+        self.scrubbed()
+            .map_or_else(Vec::new, |(cutscene, seconds)| {
+                lines_at(&self.game.world, cutscene, seconds)
+            })
+    }
+
+    pub fn led_by(&self, dolly: &Id) -> Option<Led> {
+        let world = &self.game.world;
+        let dolly = world.resource::<Known>().entity(dolly)?;
+
+        let rail = rail_of(world, dolly)?;
+
+        Some(Led {
+            points: points_of(world, dolly)
+                .into_iter()
+                .filter_map(|(point, at)| Some((world.get::<Id>(point)?.clone(), at)))
+                .collect(),
+            along: rail.drawn().collect(),
+        })
+    }
+
+    pub(super) fn shows_the_moment(&mut self) {
+        let Some(edited) = &mut self.edited else {
+            return;
+        };
+        let scrubbed = &mut edited.scrubbed;
+
+        let rigs = self.game.world.resource::<Rigs>();
+        let has_a_rig_come = scrubbed.wanted.is_some() && !rigs.is(&scrubbed.rigs);
+
+        if scrubbed.wanted == scrubbed.shown && !scrubbed.is_stale && !has_a_rig_come {
+            return;
+        }
+
+        scrubbed.rigs = rigs.clone();
+        scrubbed.shown.clone_from(&scrubbed.wanted);
+        scrubbed.is_stale = false;
+
+        if let Err(error) = self.puts_back_what_was_scrubbed() {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "what a cutscene moved is not put back as it is written"
+            );
+        }
+
+        let Some((cutscene, seconds)) = self.scrubbed() else {
+            return;
+        };
+        let world = &mut self.game.world;
+
+        let StoodAt { touched, lacks } = stands_at(world, cutscene, seconds);
+        let ids = touched
+            .iter()
+            .filter_map(|of| world.get::<Id>(*of).cloned())
+            .collect();
+        let has_touched_the_whole = touched.iter().any(|of| world.get::<Whole>(*of).is_some());
+
+        if let Some(edited) = &mut self.edited {
+            edited.scrubbed.touched = ids;
+            edited.scrubbed.has_touched_the_whole = has_touched_the_whole;
+            edited.scrubbed.is_stale = lacks;
+        }
+    }
+
+    fn puts_back_what_was_scrubbed(&mut self) -> Result<()> {
+        let Some(edited) = &mut self.edited else {
+            return Ok(());
+        };
+        let touched = std::mem::take(&mut edited.scrubbed.touched);
+        let has_touched_the_whole = std::mem::take(&mut edited.scrubbed.has_touched_the_whole);
+
+        self.game
+            .world
+            .resource_scope(|world, registry: Mut<'_, Registry>| {
+                edited.written.followed_by(world, &registry, &touched)?;
+
+                if has_touched_the_whole {
+                    edited.written.whole_followed_by(world, &registry)?;
+                }
+
+                Ok(())
+            })
+            .map_err(|source| Error::Spawning { source })
+    }
+}

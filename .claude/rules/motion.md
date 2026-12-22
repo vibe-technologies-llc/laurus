@@ -29,6 +29,8 @@ what comes of it. `motion.rs` of `laurus-runtime` holds what is played from fram
 - **Motions go on after `Move` and before `Settle`**, so what a frame asked for is seen in it, and by the
   frame rather than the step, since nothing solid is made of a pose: a solid model keeps the shape
   it has at rest.
+- **An act of a cutscene leads what its clip carries** (`cutscenes.md`): what is `LedByAnAct` is moved by the steps of the
+  cutscene, and `Latecomers` go on by less than the frame they were begun in.
 - **A `mark` is a moment of a clip**, on a child of what moves: when the clip it names, or any where it
   names none, comes by its `seconds`, its entity and everything it hangs from is `told` what it
   `tells`, in the order of the moments and once each time round, backwards too
