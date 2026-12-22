@@ -9,6 +9,7 @@ pub mod free;
 pub mod git;
 pub mod graph;
 pub mod inspector;
+pub mod locks;
 pub mod messages;
 pub mod mind;
 pub mod motion;

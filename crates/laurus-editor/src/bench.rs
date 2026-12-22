@@ -10,7 +10,7 @@ use egui::Context;
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_color::ImageDescription;
-use laurus_git::{Side, Tracks};
+use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes, facing_out};
 use laurus_scene::{
@@ -102,6 +102,10 @@ pub enum Ask {
     CommitTracking(Vec<Tracks>),
     Track(Vec<Tracks>),
     FetchLargeFiles,
+    SeekSpareLargeFiles,
+    SeekLocks,
+    Lock(String),
+    Unlock(Box<Lock>),
     StopGit,
     SwitchTo(String),
     NewBranch,

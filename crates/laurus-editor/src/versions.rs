@@ -8,8 +8,8 @@ use std::{
 };
 
 use laurus_git::{
-    Change, Commit, Diff, Error as GitError, Fetched, Id, Kind, Look, Merged, Progress, Pushed,
-    Repository, Side, Step, Tracks,
+    Change, Commit, Diff, Error as GitError, Fetched, Id, Kind, Lock, Look, Merged, Progress,
+    Pushed, Repository, Side, Spare, Step, Tracks,
 };
 use laurus_scene::{Id as EntityId, Registry};
 
@@ -41,6 +41,19 @@ pub enum Deed {
     Aborting,
     Fetching,
     Tracking,
+    SeekingSpare,
+    Freeing,
+    AskingForLocks,
+    Locking,
+    Unlocking,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Locks {
+    #[default]
+    Unasked,
+    NotKept,
+    Kept(BTreeMap<String, Lock>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +94,11 @@ pub enum Done {
         files: usize,
         bytes: u64,
     },
+    Spare(Spare),
+    Freed(Spare),
+    ToldLocks(Locks),
+    Locked(String),
+    Unlocked(Box<Lock>),
 }
 
 enum Asked {
@@ -110,6 +128,14 @@ enum Asked {
     AbortMerge,
     FetchLargeFiles,
     Track(Vec<Tracks>),
+    LookForSpare,
+    FreeLargeFiles,
+    AskForLocks,
+    Lock(String),
+    Unlock {
+        lock: Box<Lock>,
+        by_force: bool,
+    },
 }
 
 enum Told {
@@ -119,6 +145,7 @@ enum Told {
     Diff(Of, Diff),
     Reconciled(String, Box<Reconciled>),
     ChangedBy(Id, Vec<Change>),
+    Locks(Locks),
     Done(Done),
     Failed(Deed, laurus_git::Error),
     Answered,
@@ -128,6 +155,7 @@ struct Server {
     folder: PathBuf,
     repository: Option<Repository>,
     progress: Progress,
+    keeps_no_locks: bool,
 }
 
 struct Thread {
@@ -154,6 +182,7 @@ pub struct Versions {
     pub diff: Option<(Of, Diff)>,
     pub reconciled: Option<(String, Box<Reconciled>)>,
     pub going: Option<Deed>,
+    pub locks: Locks,
     changed: BTreeMap<PathBuf, Kind>,
     waits: usize,
     looks: bool,
@@ -164,7 +193,16 @@ impl Deed {
     pub const fn can_be_stopped(self) -> bool {
         matches!(
             self,
-            Self::Pulling | Self::Pushing | Self::Fetching | Self::Switching | Self::Merging
+            Self::Pulling
+                | Self::Pushing
+                | Self::Fetching
+                | Self::Switching
+                | Self::Merging
+                | Self::SeekingSpare
+                | Self::Freeing
+                | Self::AskingForLocks
+                | Self::Locking
+                | Self::Unlocking
         )
     }
 
@@ -184,6 +222,11 @@ impl Deed {
             Self::Aborting => "Aborting the merge",
             Self::Fetching => "Fetching large files",
             Self::Tracking => "Tracking large files",
+            Self::SeekingSpare => "Looking for large files no longer needed",
+            Self::Freeing => "Freeing large files",
+            Self::AskingForLocks => "Asking for locks",
+            Self::Locking => "Locking a file",
+            Self::Unlocking => "Unlocking a file",
         }
     }
 }
@@ -205,6 +248,11 @@ impl fmt::Display for Deed {
             Self::Aborting => "The merge was not aborted",
             Self::Fetching => "Not every large file was fetched",
             Self::Tracking => "Nothing more is kept by Git LFS",
+            Self::SeekingSpare => "Nobody knows which large files are no longer needed",
+            Self::Freeing => "Not every large file no longer needed was freed",
+            Self::AskingForLocks => "Nobody knows which files are locked",
+            Self::Locking => "The file was not locked",
+            Self::Unlocking => "The file was not unlocked",
         })
     }
 }
@@ -244,6 +292,18 @@ fn done_but(done: Done, unfetched: Option<GitError>) -> Vec<Told> {
     std::iter::once(Told::Done(done))
         .chain(unfetched.map(|error| Told::Failed(Deed::Fetching, error)))
         .collect()
+}
+
+fn kept_for_the_remote(formatter: &mut fmt::Formatter<'_>, spare: &Spare) -> fmt::Result {
+    match spare.kept_for_the_remote {
+        0 => Ok(()),
+        1 => formatter.write_str("; 1 more stays, since the remote does not have it"),
+
+        count => write!(
+            formatter,
+            "; {count} more stay, since the remote does not have them"
+        ),
+    }
 }
 
 fn in_conflict(files: &[String]) -> String {
@@ -378,6 +438,51 @@ impl fmt::Display for Done {
                 sized(*bytes)
             ),
 
+            Self::Spare(spare) => {
+                match spare.files {
+                    0 => formatter.write_str("No large file can be freed")?,
+
+                    files => write!(
+                        formatter,
+                        "{}, {}, can be freed in the Git pane",
+                        large_files(files),
+                        sized(spare.bytes)
+                    )?,
+                }
+
+                kept_for_the_remote(formatter, spare)
+            }
+
+            Self::Freed(spare) => {
+                write!(
+                    formatter,
+                    "Freed {}, {}",
+                    large_files(spare.files),
+                    sized(spare.bytes)
+                )?;
+                kept_for_the_remote(formatter, spare)
+            }
+
+            Self::ToldLocks(Locks::Unasked | Locks::NotKept) => {
+                formatter.write_str("The host of this repository keeps no locks")
+            }
+
+            Self::ToldLocks(Locks::Kept(locks)) => match locks.len() {
+                0 => formatter.write_str("No file is locked"),
+                1 => formatter.write_str("1 file is locked"),
+                count => write!(formatter, "{count} files are locked"),
+            },
+
+            Self::Locked(file) => write!(formatter, "Locked {file}"),
+
+            Self::Unlocked(lock) if lock.is_ours => write!(formatter, "Unlocked {}", lock.file),
+
+            Self::Unlocked(lock) => write!(
+                formatter,
+                "Took the lock of {} from {}",
+                lock.file, lock.owner
+            ),
+
             Self::Pushed(Pushed::UpToDate) => formatter.write_str("Nothing to push: up to date"),
 
             Self::Pushed(Pushed::Sent { commits: count }) => {
@@ -387,12 +492,33 @@ impl fmt::Display for Done {
     }
 }
 
+impl Locks {
+    pub fn of(&self, file: &str) -> Option<&Lock> {
+        match self {
+            Self::Unasked | Self::NotKept => None,
+            Self::Kept(locks) => locks.get(file),
+        }
+    }
+
+    fn told(locks: Option<Vec<Lock>>) -> Self {
+        locks.map_or(Self::NotKept, |locks| {
+            Self::Kept(
+                locks
+                    .into_iter()
+                    .map(|lock| (lock.file.clone(), lock))
+                    .collect(),
+            )
+        })
+    }
+}
+
 impl Server {
     const fn of(folder: PathBuf, progress: Progress) -> Self {
         Self {
             folder,
             repository: None,
             progress,
+            keeps_no_locks: false,
         }
     }
 
@@ -416,6 +542,11 @@ impl Server {
             Asked::AbortMerge => Deed::Aborting,
             Asked::FetchLargeFiles => Deed::Fetching,
             Asked::Track(_) => Deed::Tracking,
+            Asked::LookForSpare => Deed::SeekingSpare,
+            Asked::FreeLargeFiles => Deed::Freeing,
+            Asked::AskForLocks => Deed::AskingForLocks,
+            Asked::Lock(_) => Deed::Locking,
+            Asked::Unlock { .. } => Deed::Unlocking,
         }
     }
 
@@ -425,6 +556,46 @@ impl Server {
         }
 
         Ok(self.repository.as_ref())
+    }
+
+    fn locks_after(&mut self, deed: Deed, told: &[Told]) -> Option<Locks> {
+        let is_worth_asking = told.iter().all(|told| {
+            !matches!(
+                told,
+                Told::Failed(_, error) if !matches!(error, GitError::LockedAlready { .. })
+            )
+        });
+        let keeps_large_files = told.iter().any(
+            |told| matches!(told, Told::Looked(look) if look.large.sorts.iter().any(|sort| sort.is_tracked)),
+        );
+
+        let is_asked = match deed {
+            Deed::Locking | Deed::Unlocking => is_worth_asking,
+
+            Deed::Pulling | Deed::Pushing => {
+                is_worth_asking && keeps_large_files && !self.keeps_no_locks
+            }
+
+            _ => false,
+        };
+
+        if !is_asked {
+            return None;
+        }
+
+        match self.repository.as_ref()?.locks(&self.progress) {
+            Ok(locks) => {
+                self.keeps_no_locks = locks.is_none();
+
+                Some(Locks::told(locks))
+            }
+
+            Err(error) => {
+                tracing::warn!(%error, "the remote would not say what is locked");
+
+                None
+            }
+        }
     }
 
     fn answer(&mut self, asked: Asked) -> Vec<Told> {
@@ -470,6 +641,7 @@ impl Server {
             }
         }
 
+        told.extend(self.locks_after(deed, &told).map(Told::Locks));
         told.push(Told::Answered);
         told
     }
@@ -597,6 +769,30 @@ impl Server {
 
                 Told::Done(Done::Tracked(tracks))
             }
+
+            Asked::LookForSpare => {
+                Told::Done(Done::Spare(repository.spare_large_files(&progress)?))
+            }
+
+            Asked::FreeLargeFiles => {
+                Told::Done(Done::Freed(repository.frees_large_files(&progress)?))
+            }
+
+            Asked::AskForLocks => {
+                let locks = repository.locks(&progress)?;
+
+                self.keeps_no_locks = locks.is_none();
+
+                Told::Done(Done::ToldLocks(Locks::told(locks)))
+            }
+
+            Asked::Lock(file) => Told::Done(Done::Locked(repository.lock(&file, &progress)?.file)),
+
+            Asked::Unlock { lock, by_force } => {
+                repository.unlock(&lock, by_force, &progress)?;
+
+                Told::Done(Done::Unlocked(lock))
+            }
         }])
     }
 }
@@ -655,6 +851,7 @@ impl Default for Versions {
             diff: None,
             reconciled: None,
             going: None,
+            locks: Locks::Unasked,
             changed: BTreeMap::new(),
             waits: 0,
             looks: false,
@@ -710,6 +907,32 @@ impl Versions {
         let path = std::path::absolute(path).ok()?;
 
         self.changed.get(&path).copied()
+    }
+
+    pub fn file_of(&self, path: &Path) -> Option<String> {
+        let path = std::path::absolute(path).ok()?;
+        let within = path.strip_prefix(self.root.as_ref()?).ok()?;
+
+        within
+            .iter()
+            .map(|part| part.to_str())
+            .collect::<Option<Vec<_>>>()
+            .map(|parts| parts.join("/"))
+    }
+
+    pub fn lock_of(&self, path: &Path) -> Option<&Lock> {
+        match &self.locks {
+            Locks::Kept(locks) if !locks.is_empty() => locks.get(&self.file_of(path)?),
+            Locks::Unasked | Locks::NotKept | Locks::Kept(_) => None,
+        }
+    }
+
+    pub fn may_lock(&self) -> bool {
+        self.locks != Locks::NotKept
+            && self
+                .look
+                .as_ref()
+                .is_some_and(|look| look.tracking.is_some())
     }
 
     pub fn looks_again(&mut self) {
@@ -781,6 +1004,34 @@ impl Versions {
 
     pub fn tracks(&mut self, tracks: Vec<Tracks>) {
         self.does(Deed::Tracking, Asked::Track(tracks));
+    }
+
+    pub fn seeks_spare_large_files(&mut self) {
+        self.does(Deed::SeekingSpare, Asked::LookForSpare);
+    }
+
+    pub fn frees_large_files(&mut self) {
+        self.does(Deed::Freeing, Asked::FreeLargeFiles);
+    }
+
+    pub fn asks_for_locks(&mut self) {
+        self.does(Deed::AskingForLocks, Asked::AskForLocks);
+    }
+
+    pub fn locks(&mut self, file: String) {
+        self.does(Deed::Locking, Asked::Lock(file));
+    }
+
+    pub fn unlocks(&mut self, lock: Box<Lock>) {
+        let by_force = false;
+
+        self.does(Deed::Unlocking, Asked::Unlock { lock, by_force });
+    }
+
+    pub fn takes_the_lock_away(&mut self, lock: Box<Lock>) {
+        let by_force = true;
+
+        self.does(Deed::Unlocking, Asked::Unlock { lock, by_force });
     }
 
     pub fn stops(&self) {
@@ -917,8 +1168,15 @@ impl Versions {
                 Told::Reconciled(file, reconciled) => self.reconciled = Some((file, reconciled)),
                 Told::ChangedBy(id, changes) => self.changed_by = Some((id, changes)),
 
+                Told::Locks(locks) => self.locks = locks,
+
                 Told::Done(done) => {
                     self.going = None;
+
+                    if let Done::ToldLocks(locks) = &done {
+                        self.locks = locks.clone();
+                    }
+
                     heard.push(Ok(done));
                 }
 

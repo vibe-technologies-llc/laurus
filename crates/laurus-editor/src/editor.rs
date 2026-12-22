@@ -944,6 +944,18 @@ impl Editor {
 
             Ask::Track(tracks) => self.bench.versions.tracks(tracks),
             Ask::FetchLargeFiles => self.bench.versions.fetches_large_files(),
+            Ask::SeekSpareLargeFiles => self.bench.versions.seeks_spare_large_files(),
+            Ask::SeekLocks => self.bench.versions.asks_for_locks(),
+            Ask::Lock(file) => self.bench.versions.locks(file),
+
+            Ask::Unlock(lock) => {
+                if lock.is_ours {
+                    self.bench.versions.unlocks(lock);
+                } else {
+                    self.dialog = Some(Dialog::TakeALock(lock));
+                }
+            }
+
             Ask::StopGit => self.bench.versions.stops(),
 
             Ask::SwitchTo(branch) => {
@@ -1052,6 +1064,15 @@ impl Editor {
                 Ok(done) => {
                     if matches!(done, Done::Committed { .. } | Done::Finished(_)) {
                         self.panels.git.committed();
+                    }
+
+                    if let Done::Spare(spare) = &done
+                        && spare.files > 0
+                        && self.dialog.is_none()
+                    {
+                        self.dialog = Some(Dialog::Spare(*spare));
+
+                        continue;
                     }
 
                     let level = if matches!(done, Done::Lacking { .. }) {
@@ -1255,6 +1276,8 @@ impl Editor {
                 self.bench.asks.push(Ask::CommitTracking(tracks));
             }
 
+            Answer::FreesLargeFiles => self.bench.versions.frees_large_files(),
+            Answer::TakesTheLock(lock) => self.bench.versions.takes_the_lock_away(lock),
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
 
             Answer::TheProjectIs(said) => {

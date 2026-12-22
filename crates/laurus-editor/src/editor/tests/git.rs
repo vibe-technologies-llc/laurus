@@ -190,7 +190,7 @@ fn diverged(named: &str, [file, ours, theirs]: [&str; 3]) -> Option<Driven> {
 }
 
 impl Driven {
-    fn waits_for_git(&mut self) {
+    pub(super) fn waits_for_git(&mut self) {
         for _ in 0..FRAMES_UNTIL_GIT_ANSWERS {
             self.frame(&[]);
 
@@ -247,7 +247,7 @@ impl Driven {
             .expect("a merge underway")
     }
 
-    fn shows_git(&mut self) {
+    pub(super) fn shows_git(&mut self) {
         self.editor.brings_up(Some(Pane::Git));
         self.waits_for_git();
     }

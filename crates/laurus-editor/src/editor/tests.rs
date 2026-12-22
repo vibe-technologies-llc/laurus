@@ -41,6 +41,7 @@ mod git;
 #[path = "../../../laurus-atspi/tests/hosted.rs"]
 mod hosted;
 mod hub;
+mod locks;
 mod looks;
 mod minds;
 mod motion;

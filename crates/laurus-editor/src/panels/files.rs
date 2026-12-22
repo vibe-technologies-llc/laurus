@@ -8,10 +8,10 @@ mod tile;
 
 use egui::{
     Align, ComboBox, FontId, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Slider,
-    Ui, UiBuilder, vec2,
+    Ui, UiBuilder, Vec2, vec2,
 };
 use folders::{Did, Folders};
-use laurus_git::Kind as Changed;
+use laurus_git::{Kind as Changed, Lock};
 use laurus_runtime::Gpu;
 pub use tile::{Tile, across as tile_across, shows_a_picture, size as size_of_a_tile, tile};
 
@@ -24,7 +24,7 @@ use crate::{
     glyph::Icon,
     hub::picture_of_a_scene,
     look::{self, Blank, Marked, ROW},
-    panels::git,
+    panels::{git, locks},
     pictured::{Look, Pictured},
 };
 
@@ -864,6 +864,11 @@ impl Files {
             Item::Folder(_) => None,
         };
 
+        let lock = match item {
+            Item::File(found) => lock_in_git(bench, &found.file),
+            Item::Folder(_) => None,
+        };
+
         let seen_as = match (self.seen, item) {
             (Seen::Tiles, Item::File(found)) => self.look_of(ui, bench, found),
             _ => Look::Icon,
@@ -894,9 +899,19 @@ impl Files {
 
                     git::letter(ui, mark, kind);
                 }
+
+                if let Some(lock) = lock {
+                    let mark = Rect::from_min_size(
+                        rect.left_top() + Vec2::splat(look::SMALL),
+                        Vec2::splat(look::ICON),
+                    );
+
+                    ui.painter().rect_filled(mark, look::NESTED, look::GLASS);
+                    locks::mark(ui, mark, lock);
+                }
             }
 
-            Seen::Rows => self.row(ui, &response, item, marked, changed),
+            Seen::Rows => self.row(ui, &response, item, marked, (changed, lock)),
         }
 
         self.is_pressed |= response.clicked() || response.drag_started();
@@ -943,6 +958,7 @@ impl Files {
                 response.dnd_set_drag_payload(Load::File(found.clone()));
 
                 let in_git = changed.map_or("", |kind| git::letter_of(kind).2);
+                let locked = lock.map(locks::whose).unwrap_or_default();
                 let does = match found.kind {
                     Kind::Font => "Drag onto the font of words to set it",
 
@@ -959,7 +975,10 @@ impl Files {
                         Look::Icon | Look::Picture { .. } => String::new(),
                     };
 
-                    ui.label(format!("{}\n{does}{unshown}\n{in_git}", found.file));
+                    ui.label(format!(
+                        "{}\n{does}{unshown}\n{in_git}\n{locked}",
+                        found.file
+                    ));
                 });
 
                 if response.double_clicked() && found.kind.stands_in_a_scene() {
@@ -1033,6 +1052,13 @@ impl Files {
             }
 
             self.moves_into(ui, bench, &found.file);
+
+            if let Some(file) = places_of(bench, &found.file)
+                .find(|path| path.is_file())
+                .and_then(|path| bench.versions.file_of(&path))
+            {
+                locks::of_a_file(ui, &bench.versions, &file, &mut bench.asks);
+            }
         });
     }
 
@@ -1099,7 +1125,7 @@ impl Files {
         response: &Response,
         item: &Item,
         marked: Marked,
-        changed: Option<Changed>,
+        (changed, lock): (Option<Changed>, Option<&Lock>),
     ) {
         let rect = response.rect;
         let icon = rect.left_center() + vec2(look::PAD + look::ICON * 0.5, 0.0);
@@ -1115,6 +1141,13 @@ impl Files {
             let mark = named.with_min_x(named.right() - look::ICON);
 
             git::letter(ui, mark, kind);
+            named.max.x = mark.left() - look::GAP;
+        }
+
+        if let Some(lock) = lock {
+            let mark = named.with_min_x(named.right() - look::ICON);
+
+            locks::mark(ui, mark, lock);
             named.max.x = mark.left() - look::GAP;
         }
 
@@ -1307,16 +1340,20 @@ fn told_of(bench: &Bench, item: &Item) -> String {
 
         Item::File(found) => {
             let kind = found.kind.of_one();
+            let changed = changed_in_git(bench, &found.file)
+                .map(|changed| git::letter_of(changed).2.to_owned());
+            let locked = lock_in_git(bench, &found.file).map(locks::whose);
 
-            changed_in_git(bench, &found.file).map_or_else(
-                || format!("{name}, {kind}"),
-                |changed| format!("{name}, {kind}, {}", git::letter_of(changed).2),
-            )
+            [Some(format!("{name}, {kind}")), changed, locked]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ")
         }
     }
 }
 
-fn changed_in_git(bench: &Bench, file: &str) -> Option<Changed> {
+fn places_of(bench: &Bench, file: &str) -> impl Iterator<Item = PathBuf> + use<> {
     let beside = bench
         .document
         .as_ref()
@@ -1326,10 +1363,15 @@ fn changed_in_git(bench: &Bench, file: &str) -> Option<Changed> {
         .as_ref()
         .map(|project| project.folder.join(file));
 
-    [beside, in_the_project]
-        .into_iter()
-        .flatten()
-        .find_map(|path| bench.versions.kind_of(&path))
+    [beside, in_the_project].into_iter().flatten()
+}
+
+fn changed_in_git(bench: &Bench, file: &str) -> Option<Changed> {
+    places_of(bench, file).find_map(|path| bench.versions.kind_of(&path))
+}
+
+fn lock_in_git<'a>(bench: &'a Bench, file: &str) -> Option<&'a Lock> {
+    places_of(bench, file).find_map(|path| bench.versions.lock_of(&path))
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use egui::{
     Align, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, Response, RichText,
     ScrollArea, Sense, Ui, vec2,
 };
-use laurus_git::{Heavy, Tracks};
+use laurus_git::{Heavy, Lock, Spare, Tracks};
 use laurus_platform::Event;
 use laurus_runtime::Template;
 use laurus_scene::{Project, Windowed};
@@ -25,6 +25,7 @@ use crate::{
     panels::{
         free::sized,
         git::{name_of, track_of},
+        locks::since,
     },
     unsaved::Left,
     versions::pattern_said,
@@ -40,6 +41,8 @@ pub const RENAMES_ELSEWHERE: &str = "Rename there too";
 pub const LEAVES_ELSEWHERE: &str = "Leave them";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
 pub const COMMITS_WHOLE: &str = "Commit whole";
+pub const FREES: &str = "Free them";
+pub const TAKES_THE_LOCK: &str = "Take it";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -69,6 +72,8 @@ pub enum Dialog {
     Heavy {
         files: Vec<Heavy>,
     },
+    Spare(Spare),
+    TakeALock(Box<Lock>),
     Unsaved {
         then: Ask,
     },
@@ -101,6 +106,8 @@ pub enum Answer {
     Export(String),
     NewBranch(String),
     CommitsTracking(Vec<Tracks>),
+    FreesLargeFiles,
+    TakesTheLock(Box<Lock>),
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
@@ -239,6 +246,8 @@ impl Dialog {
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Heavy { files } => heavy(ui, files),
+                    Self::Spare(spare) => frees(ui, *spare),
+                    Self::TakeALock(lock) => takes_a_lock(ui, lock),
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::Left(left) => not_saved_before(ui, left),
@@ -291,7 +300,11 @@ fn confirm(ui: &mut Ui, does: &str, enabled: bool) -> bool {
 }
 
 fn discards(ui: &mut Ui) -> bool {
-    let said = RichText::new("Discard").color(look::WRONG);
+    undoes(ui, "Discard")
+}
+
+fn undoes(ui: &mut Ui, does: &str) -> bool {
+    let said = RichText::new(does).color(look::WRONG);
 
     ui.add(Button::new(said).min_size(BUTTON)).clicked()
 }
@@ -676,6 +689,63 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
             .clicked()
         {
             return Some(Answer::CommitsTracking(Vec::new()));
+        }
+
+        cancels(ui)
+    })
+}
+
+fn frees(ui: &mut Ui, spare: Spare) -> Option<Answer> {
+    let title = match spare.files {
+        1 => format!("Free 1 large file, {}?", sized(spare.bytes)),
+        files => format!("Free {files} large files, {}?", sized(spare.bytes)),
+    };
+
+    headed(
+        ui,
+        &title,
+        "No branch, stash or recent commit here needs them. Those that older commits need are \
+         fetched again when one goes back to them; those that were never committed are gone for \
+         good.",
+    );
+
+    let stays = match spare.kept_for_the_remote {
+        0 => None,
+        1 => Some("1 more stays, since the remote does not have it.".to_owned()),
+        count => Some(format!(
+            "{count} more stay, since the remote does not have them."
+        )),
+    };
+
+    if let Some(stays) = stays {
+        look::quiet(ui, &stays);
+    }
+
+    answered(ui, |ui| {
+        if confirm(ui, FREES, true) {
+            return Some(Answer::FreesLargeFiles);
+        }
+
+        cancels(ui)
+    })
+}
+
+fn takes_a_lock(ui: &mut Ui, lock: &Lock) -> Option<Answer> {
+    headed(
+        ui,
+        &format!("Take the lock from {}?", lock.owner),
+        &format!(
+            "{} is working on {}{}. If both of you change it, only one of the two can be kept: \
+             ask first.",
+            lock.owner,
+            lock.file,
+            since(lock)
+        ),
+    );
+
+    answered(ui, |ui| {
+        if undoes(ui, TAKES_THE_LOCK) {
+            return Some(Answer::TakesTheLock(Box::new(lock.clone())));
         }
 
         cancels(ui)

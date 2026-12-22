@@ -294,8 +294,22 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
 - **What is told of large files heads the list of changes and scrolls with it**, so the message and Commit stay in reach in
   a low pane: those not here, with a button that fetches them, broken pointers, and files of `BYTES_HEAVY_IN_GIT` or more that
   no kind tracks, with one that tracks them. A project opened with files missing says so once in the messages too.
+  Files left out by `lfs.fetchexclude` are said at the foot of Large files alone, since somebody chose that.
 - **A heavy file is asked about before it is committed** (`Dialog::Heavy`): with Git LFS, whole, or not at all. History keeps
   it for good and most hosts refuse one over 100 MB at the push, when it is hard to undo.
+- **Large files no longer needed are looked for from the same menu and freed only after `Dialog::Spare`**, which says how many,
+  how much, and how many stay because the remote lacks them
+  (`large_files_no_longer_needed_are_told_and_freed_once_a_person_says_so`).
+- **Who has locked a file is asked of the host by a press of Locks**, after a file is locked or unlocked, and after a pull or a push of a project
+  that keeps large files, unless the host said it keeps no locks: nothing reaches the network that a person did not ask for. An answer
+  that does not come after a pull or a push is only logged. `Versions` keeps what was told (`Locks`), and a padlock stands before the letter on
+  the rows of changes and on Files' tiles and rows (`panels/locks.rs`), quiet where it is ours and `WARNING` where it is another's; a changed file
+  another holds heads the list too, since its push is refused.
+- **Lock, Unlock and Take the lock from … are on the row of a file in either pane, by a right click**, and Locks lists every one held. **One of another's
+  goes only after `Dialog::TakeALock`** has named them and since when
+  (`a_file_another_holds_is_marked_and_told_and_taken_only_after_asking_twice`): whichever way it is asked, `Ask::Unlock` looks at
+  whose it is. A repository with no remote, or whose host keeps no locks, offers none of it
+  (`a_host_that_keeps_no_locks_offers_none_and_all_else_goes_on`).
 - **Stop takes the place of Pull and Push** while something goes that can be stopped (`can_be_stopped`).
 - **Commit, a switch, a pull, a merge, a settle and an abort ask first about unsaved work**, as leaving does, since
   what they act on is what is on disk.
@@ -315,7 +329,9 @@ listens on, which fails at the greeting and not before. The same server keeps la
 is told to (`Conduct`): lying sizes, wrong digests, forgotten credentials, silence
 (`a_project_of_large_files_is_pushed_cloned_opened_changed_and_pulled_over_http`,
 `a_remote_that_lies_or_fails_gives_nothing_and_leaves_a_pull_done_with_the_file_missing`), and
-`git_lfs_itself_agrees_with_what_was_written_where_it_is_installed` says nothing where it is not. The editor's drive the pane
+`git_lfs_itself_agrees_with_what_was_written_where_it_is_installed` says nothing where it is not. It speaks TLS under a certificate
+made for the test and keeps locks too, for two clones who come under two names
+(`a_file_one_locks_is_told_as_theirs_to_the_other_and_what_changes_it_is_not_pushed`); the editor's tests of locks have a smaller one of their own (`Host`). The editor's drive the pane
 (`what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git_pane`,
 `a_merge_in_conflict_is_shown_settled_and_finished_from_the_git_pane`). How a scene is merged is held by a table of cases, each with what
 it asks and what it comes to with ours and with theirs
@@ -323,5 +339,5 @@ it asks and what it comes to with ours and with theirs
 (`a_merge_looked_at_from_the_other_side_asks_the_same_and_comes_to_the_same`), and by any three texts merged under any answers
 (`a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered`). What comes from outside is
 given broken input in `fuzzed.rs`: two files of any bytes diffed, each given back whole around what changed, and any
-report a remote makes of a push; and in `large/fuzzed.rs` a pointer, the answer to a batch, and what a project's
+report a remote makes of a push; and in `large/fuzzed.rs` a pointer, the answers to a batch and about locks, and what a project's
 configuration or a remote over ssh says of where large files are. The bytes a commit takes are only copied, and a merge's message is any letters.

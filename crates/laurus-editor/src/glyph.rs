@@ -197,6 +197,7 @@ icons! {
     Pack,
     Fetch,
     Branch,
+    Locked,
     Hierarchy,
     Grid,
     OneView,
@@ -753,6 +754,12 @@ impl Icon {
                 Line(&[[0, -12], [0, 4]]),
                 Line(&[[-6, -2], [0, 4], [6, -2]]),
                 Line(&[[-10, 6], [-10, 12], [10, 12], [10, 6]]),
+            ],
+            Self::Locked => &[
+                Frame([-8, -2], [8, 10], 2),
+                Line(&[[-6, -2], [-6, -4]]),
+                Line(&[[6, -2], [6, -4]]),
+                Arc([0, -4], 6, [180, 360]),
             ],
             Self::Branch => &[
                 Ring([-6, -8], 4),

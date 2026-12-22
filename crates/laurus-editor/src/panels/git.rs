@@ -8,7 +8,8 @@ use egui::{
     vec2,
 };
 use laurus_git::{
-    Change, Commit, Diff, Head, Heavy, Id, Kind, Large, Line, Look, Merging, Side, Sort, Tracks,
+    Change, Commit, Diff, Head, Heavy, Id, Kind, Large, Line, Lock, Look, Merging, Side, Sort,
+    Tracks,
 };
 use laurus_scene::{Merge, Whose};
 
@@ -20,8 +21,9 @@ use crate::{
     panels::{
         conflicts::{self, Conflicts, Showing as Seen},
         free::sized,
+        locks,
     },
-    versions::{Deed, Of, Reconciled, Versions, may_be_a_scene, pattern_said, side_named},
+    versions::{Deed, Locks, Of, Reconciled, Versions, may_be_a_scene, pattern_said, side_named},
 };
 
 const LETTER: f32 = 14.0;
@@ -43,6 +45,7 @@ pub const ABORTS: &str = "Abort the merge";
 pub const FETCHES: &str = "Fetch them";
 pub const STOPS: &str = "Stop";
 pub const LARGE_FILES: &str = "Large files";
+pub const FREES_LARGE_FILES: &str = "Free those no longer needed…";
 const BYTES_WORTH_OFFERING: u64 = 1 << 20;
 const ALWAYS_OFFERED: [&str; 6] = ["glb", "bin", "png", "jpg", "ktx2", "wav"];
 const READ_AS_LINES: [&str; 5] = ["toml", "rhai", "md", "txt", "gitignore"];
@@ -144,6 +147,18 @@ fn offered(large: &Large) -> Vec<Sort> {
     offered
 }
 
+fn left_out(large: &Large) -> String {
+    let bytes = large.left_out.iter().map(|missing| missing.bytes).sum();
+
+    match large.left_out.len() {
+        1 => format!("1 is not fetched, as Git LFS is told, {}", sized(bytes)),
+        count => format!(
+            "{count} are not fetched, as Git LFS is told, {}",
+            sized(bytes)
+        ),
+    }
+}
+
 fn kinds(ui: &mut Ui, large: &Large, is_free: bool, asks: &mut Vec<Ask>) {
     ui.menu_button(LARGE_FILES, |ui| {
         ui.label(
@@ -177,6 +192,27 @@ fn kinds(ui: &mut Ui, large: &Large, is_free: bool, asks: &mut Vec<Ask>) {
                 }
             }
         });
+
+        if !large.left_out.is_empty() {
+            ui.separator();
+            ui.label(RichText::new(left_out(large)).small().color(look::QUIET))
+                .on_hover_text(names_of(
+                    large.left_out.iter().map(|missing| missing.file.as_str()),
+                ));
+        }
+
+        ui.separator();
+
+        if ui
+            .add_enabled(is_free, egui::Button::new(FREES_LARGE_FILES))
+            .on_hover_text(
+                "Looks for old versions of large files that nothing recent needs, and asks before \
+                 any of them goes",
+            )
+            .clicked()
+        {
+            asks.push(Ask::SeekSpareLargeFiles);
+        }
     })
     .response
     .on_hover_text("Choose which kinds of files are kept by Git LFS");
@@ -254,6 +290,29 @@ fn large_files_to_tell(large: &Large) -> Vec<Telling> {
     }
 
     tellings
+}
+
+fn locked_files_to_tell(changes: &[Change], locks: &Locks) -> Option<Telling> {
+    let locked: Vec<&Lock> = changes
+        .iter()
+        .filter_map(|change| locks.of(&change.file))
+        .filter(|lock| !lock.is_ours)
+        .collect();
+
+    let said = match locked.as_slice() {
+        [] => return None,
+        [one] => format!("{} is locked by {}", name_of(&one.file), one.owner),
+        many => format!("{} changed files are locked by others", many.len()),
+    };
+
+    Some(Telling {
+        said,
+        hint: format!(
+            "Pushing a change of them is refused:\n{}",
+            names_of(locked.iter().map(|lock| lock.file.as_str()))
+        ),
+        does: None,
+    })
 }
 
 fn heavy_files_to_tell(heavy: &[Heavy]) -> Option<Telling> {
@@ -503,14 +562,22 @@ fn conflict_row(ui: &mut Ui, file: &str, marked: Marked, is_free: bool) -> (bool
 fn file_row(
     ui: &mut Ui,
     change: &Change,
+    lock: Option<&Lock>,
     marked: Marked,
     ticked: Option<&mut bool>,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
     let (folder, name) = change.file.rsplit_once('/').unwrap_or(("", &change.file));
     let (_, _, said) = letter_of(change.kind);
+    let locked = lock.map(locks::whose);
 
-    look::named(ui, &response, &format!("{}, {said}", change.file));
+    let told = [Some(change.file.as_str()), Some(said), locked.as_deref()];
+
+    look::named(
+        ui,
+        &response,
+        &told.into_iter().flatten().collect::<Vec<_>>().join(", "),
+    );
     look::band(ui, &response, marked);
 
     let mut left = rect.left() + look::SPACE;
@@ -531,6 +598,16 @@ fn file_row(
 
     letter(ui, mark, change.kind);
 
+    if let Some(lock) = lock {
+        let sign = egui::Rect::from_center_size(
+            mark.left_center() - vec2(look::GAP + look::ICON * 0.5, 0.0),
+            vec2(look::ICON, look::ICON),
+        );
+
+        locks::mark(ui, sign, lock);
+        words.max.x = sign.left() - look::GAP;
+    }
+
     let width = words.width();
 
     if !folder.is_empty() && width > NARROWEST_LIST * 0.5 {
@@ -543,7 +620,7 @@ fn file_row(
 
     look::name(ui, words, name, look::TEXT);
 
-    response.on_hover_text(format!("{}\n{said}", change.file))
+    response.on_hover_text(told.into_iter().flatten().collect::<Vec<_>>().join("\n"))
 }
 
 fn above_a_message(ui: &Ui) -> (egui::Rect, egui::Rect) {
@@ -594,6 +671,10 @@ impl Git {
                 branches(ui, look, &mut bench.asks);
                 merges(ui, look, versions.going.is_none(), &mut bench.asks);
                 kinds(ui, &look.large, versions.going.is_none(), &mut bench.asks);
+
+                if look.tracking.is_some() {
+                    locks::all(ui, versions, &mut bench.asks);
+                }
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -737,6 +818,7 @@ impl Git {
 
         let files = self.files_to_commit(&look);
 
+        tellings.extend(locked_files_to_tell(&look.changes, &versions.locks));
         tellings.extend(heavy_files_to_tell(&self.heavy_to_commit(&look)));
 
         let (listed, below) = above_a_message(ui);
@@ -780,7 +862,16 @@ impl Git {
                             Marked::Not
                         };
 
-                        if file_row(ui, change, marked, Some(&mut ticked)).clicked() {
+                        let lock = versions.locks.of(&change.file);
+                        let response = file_row(ui, change, lock, marked, Some(&mut ticked));
+
+                        if versions.may_lock() {
+                            response.context_menu(|ui| {
+                                locks::of_a_file(ui, versions, &change.file, &mut bench.asks);
+                            });
+                        }
+
+                        if response.clicked() {
                             self.chosen = Some(change.file.clone());
                             versions.shows(Of::Working(change.file.clone()));
                         }
@@ -1068,7 +1159,7 @@ impl Git {
                         Marked::Not
                     };
 
-                    if file_row(ui, change, marked, None).clicked() {
+                    if file_row(ui, change, None, marked, None).clicked() {
                         chosen = Some(change.file.clone());
                     }
                 }
