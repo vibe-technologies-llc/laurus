@@ -531,6 +531,65 @@ fn moments(way: (&'static [Leg], Pace)) -> Vec<Moment> {
     moments
 }
 
+fn asked_once(named: &'static str) -> Taped {
+    Taped {
+        steps: vec![Input::default().with(named, pressed()); 2],
+        ..stands_still()
+    }
+}
+
+#[test]
+fn who_falls_is_back_at_the_last_disc_at_once_and_a_key_begins_again() {
+    let mut played = Played::begun();
+    let mut pilot = Pilot::on(THE_WAY_TAUGHT, Eyes::TurnWithTheWay, Pace::Runs);
+
+    let begun = played.at();
+
+    while played.keeps("reached") != Said::Count(1) {
+        let frame = pilot.asks(&played);
+
+        played.takes(&[frame]);
+
+        assert!(pilot.since < LONGEST_LEG, "stuck at {}", played.at());
+    }
+
+    let aside = Taped {
+        steps: vec![walking(DVec2::X, played.bearing()); 2],
+        ..stands_still()
+    };
+    let disc = played.at();
+    let mut lowest = disc.y;
+
+    while played.keeps("falls") == Said::Count(0) {
+        lowest = lowest.min(played.at().y);
+        played.takes(std::slice::from_ref(&aside));
+
+        assert!(played.at().y > -20.0, "nothing catches who falls");
+    }
+
+    played.takes(&vec![stands_still(); 30]);
+
+    assert!(lowest < disc.y - 8.0, "{lowest}");
+    assert!(
+        played.at().distance(disc) < 3.0,
+        "{} not {disc}",
+        played.at()
+    );
+    assert_eq!(played.keeps("reached"), Said::Count(1));
+
+    played.takes(&[asked_once("again")]);
+    played.takes(&vec![stands_still(); 30]);
+
+    assert!(
+        played.at().xz().distance(begun.xz()) < 0.5,
+        "{}",
+        played.at()
+    );
+    assert_eq!(played.keeps("reached"), Said::Count(0));
+    assert_eq!(played.keeps("falls"), Said::Count(0));
+    assert_eq!(played.keeps("is_timed"), Said::Flag(false));
+}
+
 const MOST_DEGREES_ROLLED_A_STEP: f32 = 1.0;
 const MOST_DEGREES_WIDENED_A_STEP: f32 = 0.3;
 const MOST_THE_EYES_JERK_BY_THEMSELVES: f64 = 3.2;
