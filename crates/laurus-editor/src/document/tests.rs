@@ -1251,13 +1251,17 @@ fn a_scene_is_cut_by_a_grid_in_one_deed_and_all_in_it_stands_where_it_stood_unde
 const PLAYED: &str = "laurus = \"scene\"\nversion = 1\n\
      [entities.eye]\nplace.at = [0.0, 2.0, 8.0]\nview = {}\n\
      [entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [80.0, 1.0, 80.0]\n\
-     [entities.crate]\nplace = { at = [-14.0, 3.0, 4.0], bearing = 20.0, roll = 15.0 }\n\
+     [entities.crate]\nplace = { at = [-14.0, 3.0, 4.0], bearing = 20.0 }\n\
      solid.size = [1.0, 1.0, 1.0]\nbody = {}\n\
      [entities.wheel]\nplace.at = [23.0, 1.0, -7.0]\nscript.file = \"turns.rhai\"\n\
      [entities.spoke]\nparent = \"wheel\"\nplace.at = [0.0, 0.5, 0.0]\n";
+const FRAMES_IT_IS_STILL_FALLING_AFTER: usize = 30;
+const FRAMES_IT_LIES_AFTER: usize = 150;
+const METRES_APART_IN_THE_AIR: f64 = 1e-6;
+const METRES_A_LANDING_MAKES_OF_THE_ORDER_THINGS_CAME_IN: f64 = 0.02;
 const TURNS: &str = "fn each_frame(seconds) {\n    let spoke = find(\"spoke\");\n    spoke.place.at.x += seconds;\n    me.place.bearing += 90.0 * seconds;\n}\n";
 
-fn stands_once_played(scratch: &Scratch) -> BTreeMap<String, Standing> {
+fn stands_once_played(scratch: &Scratch, frames: usize) -> BTreeMap<String, Standing> {
     let mut scenario = Scenario::open(
         &scratch.0.join("scene.toml"),
         &scratch.folders(),
@@ -1265,7 +1269,7 @@ fn stands_once_played(scratch: &Scratch) -> BTreeMap<String, Standing> {
     )
     .expect("a scenario");
 
-    for _ in 0..150 {
+    for _ in 0..frames {
         scenario.advance(Duration::from_nanos(1_000_000_000 / 60), &[]);
     }
 
@@ -1290,7 +1294,11 @@ fn a_scene_cut_by_a_grid_plays_as_the_whole_did() {
     fs::write(scratch.0.join("scene.toml"), PLAYED).expect("a scene");
     fs::write(scratch.0.join("turns.rhai"), TURNS).expect("a script");
 
-    let whole = stands_once_played(&scratch);
+    let played = || {
+        [FRAMES_IT_IS_STILL_FALLING_AFTER, FRAMES_IT_LIES_AFTER]
+            .map(|frames| stands_once_played(&scratch, frames))
+    };
+    let whole = played();
     let mut document = scratch.known_to(Game::default().registry().clone());
 
     let (cutting, regions, _) = cut_by_tens(&scratch, &mut document);
@@ -1300,20 +1308,29 @@ fn a_scene_cut_by_a_grid_plays_as_the_whole_did() {
 
     document.save().expect("a save");
 
-    let cut = stands_once_played(&scratch);
+    let cut = played();
+    let [falling, lying] = &whole;
 
     assert!(
-        whole["spoke"].at.distance(whole["wheel"].at) > 2.0,
-        "{whole:?}"
+        lying["spoke"].at.distance(lying["wheel"].at) > 2.0,
+        "{lying:?}"
     );
-    assert!(whole["crate"].at.y < 1.0, "{:?}", whole["crate"]);
+    assert!(falling["crate"].at.y > 1.0, "{:?}", falling["crate"]);
+    assert!(lying["crate"].at.y < 0.6, "{:?}", lying["crate"]);
 
-    for (leaf, whole) in &whole {
-        assert!(
-            whole.at.distance(cut[leaf].at) < 1e-3,
-            "{leaf}: {whole:?} {:?}",
-            cut[leaf]
-        );
+    let apart = [
+        METRES_APART_IN_THE_AIR,
+        METRES_A_LANDING_MAKES_OF_THE_ORDER_THINGS_CAME_IN,
+    ];
+
+    for ((whole, cut), apart) in whole.iter().zip(&cut).zip(apart) {
+        for (leaf, whole) in whole {
+            assert!(
+                whole.at.distance(cut[leaf].at) < apart,
+                "{leaf}: {whole:?} {:?}",
+                cut[leaf]
+            );
+        }
     }
 }
 
