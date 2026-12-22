@@ -259,8 +259,13 @@ it (`thickets.rs`, `plants.md`).
 - **Only what is near a `walker` or a loose body is there**, in cells of `METRES_OF_A_CELL` over the terrain, made in the step
   something comes near and let go `STEPS_KEPT_WHILE_NOTHING_IS_NEAR` after. A million trees cost what stands around who
   is among them (`a_trunk_stops_who_walks_and_is_there_only_while_someone_is_near_it`).
-- **So a ray, a sweep and `within` meet a trunk only where something moves near it**; a shot across a wood passes
-  through (`docs/FEATURES.md`).
+- **A ray, a sweep and `within` ask the sowing itself** (`thickets/asked.rs`), so a shot, a look of a mind and what a script
+  asks meet a trunk whether anything moves near it or not, and all three say the same as where it stands
+  (`a_ray_a_sweep_and_a_look_around_meet_a_trunk_with_nothing_near_as_they_do_with_someone_by_it`). What grows is worked out a stretch
+  of the line at a time, from its near end, inside the box around the terrain, and no further than the first that
+  is met: some five microseconds for eight metres of a wood, so a shot of a hundred metres is well under a tenth of
+  a millisecond and one that skims a kilometre of it about one. What goes straight through the world (`room_toward`, what is heard) meets
+  what stands alone.
 - **What grows is asked through `Grows`**, which knows nothing of terrains; the runtime answers from the sowing that is
   drawn, so nothing is stored or sent. All of them are the one entity, which is what is met and touched.
 - Such an entity is no solid of its own: `bodies_take_their_places` passes it by.

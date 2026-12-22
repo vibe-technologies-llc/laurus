@@ -193,7 +193,7 @@ fn what_is_strewn_grows_elsewhere_as_the_ground_under_it_is_shaped() {
 }
 
 #[test]
-fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() {
+fn stones_strewn_about_are_felt_as_they_are_seen_near_who_walks_and_far_from_anyone() {
     if gpu_is_skipped() {
         return;
     }
@@ -241,8 +241,9 @@ fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() 
     let felt: Vec<bool> = (0..pixels)
         .map(|pixel| is_met(DVec3::new(3.0, 40.5, -5.0), seen_along(pixel)))
         .collect();
-    let felt_afar =
-        (0..pixels).any(|pixel| is_met(DVec3::new(-40.0, 40.5, 40.0), seen_along(pixel)));
+    let felt_afar = (0..pixels)
+        .filter(|pixel| is_met(DVec3::new(-40.0, 40.5, 40.0), seen_along(*pixel)))
+        .count();
 
     let capture = Capture {
         view: Some("above"),
@@ -277,6 +278,6 @@ fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() 
 
     assert!(felt.iter().filter(|felt| **felt).count() > pixels / 50);
     assert!(alike > LEAST_ALIKE, "{alike}");
-    assert!(!felt_afar);
+    assert!(felt_afar > pixels / 50, "{felt_afar}");
     assert!(stage.missing().is_empty());
 }

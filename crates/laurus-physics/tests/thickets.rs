@@ -20,6 +20,10 @@ impl Grows for InRows {
         2.0
     }
 
+    fn around(&self) -> [Vec3; 2] {
+        [Vec3::new(-400.0, 0.0, -400.0), Vec3::new(400.0, 0.0, 400.0)]
+    }
+
     fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
         let [first, end] =
             [least, most].map(|at| (at / APART).ceil().to_array().map(|step| step as i32));
@@ -56,12 +60,18 @@ fn strewn_over(yard: &mut Yard, stands: Place, solid: Solid) -> Entity {
     ))
 }
 
-fn is_felt(yard: &Yard, grove: Entity, at: DVec3) -> bool {
-    yard.world
-        .resource::<Physics>()
-        .within(at + DVec3::Y, 0.5, Past::default())
-        .iter()
-        .any(|(entity, _)| *entity == grove)
+fn stands_in_the_way(yard: &Yard, at: DVec3) -> bool {
+    const FROM_ABOVE: f64 = 6.0;
+    const A_TRUNK_IS_HIGHER_THAN: f64 = 1.0;
+
+    let room = yard.world.resource::<Physics>().room_toward(
+        at + DVec3::Y * FROM_ABOVE,
+        Vec3::NEG_Y,
+        FROM_ABOVE,
+        0.1,
+    );
+
+    room < FROM_ABOVE - A_TRUNK_IS_HIGHER_THAN
 }
 
 fn walked(yard: &mut Yard, walker: Entity, wanted: Vec3, steps: usize) -> DVec3 {
@@ -89,19 +99,19 @@ fn a_trunk_stops_who_walks_and_is_there_only_while_someone_is_near_it() {
     let stopped = walked(&mut yard, walker, Vec3::X * 2.0, A_SECOND * 2);
 
     assert!((3.45..3.55).contains(&stopped.x), "{stopped}");
-    assert!(is_felt(&yard, grove, first));
-    assert!(!is_felt(&yard, grove, afar));
+    assert!(stands_in_the_way(&yard, first));
+    assert!(!stands_in_the_way(&yard, afar));
 
     yard.world.get_mut::<Place>(walker).expect("a place").at = [34.0, 0.05, 34.0];
     yard.steps(A_SECOND * 3);
 
-    assert!(!is_felt(&yard, grove, first));
-    assert!(is_felt(&yard, grove, afar));
+    assert!(!stands_in_the_way(&yard, first));
+    assert!(stands_in_the_way(&yard, afar));
 
     yard.world.entity_mut(grove).remove::<Solid>();
     yard.steps(1);
 
-    assert!(!is_felt(&yard, grove, afar));
+    assert!(!stands_in_the_way(&yard, afar));
 }
 
 #[test]
@@ -144,7 +154,7 @@ fn trunks_are_felt_by_what_asks_where_they_stand_with_nobody_near_and_told_of_as
     let felt = groves(&yard, "")[0].felt();
     let before = signed(&yard);
 
-    assert!(!is_felt(&yard, grove, DVec3::new(1008.0, 0.0, 8.0)));
+    assert!(!stands_in_the_way(&yard, DVec3::new(1008.0, 0.0, 8.0)));
     assert_eq!(felt.len(), 4);
     assert!(felt.iter().all(|felt| {
         let middle =
@@ -174,7 +184,7 @@ fn what_rolls_is_stopped_by_a_trunk_that_stands_with_its_terrain() {
         ..at([-1.0, 0.0, 3.0])
     };
 
-    let grove = strewn_over(&mut yard, stands, trunk());
+    strewn_over(&mut yard, stands, trunk());
 
     let ball = yard.put((
         at([3.0, 0.5, 3.0]),
@@ -194,7 +204,7 @@ fn what_rolls_is_stopped_by_a_trunk_that_stands_with_its_terrain() {
     let stopped = yard.at(ball);
 
     assert!(stopped.x < 6.05, "{stopped}");
-    assert!(is_felt(&yard, grove, DVec3::new(7.0, 0.0, 3.0)));
+    assert!(stands_in_the_way(&yard, DVec3::new(7.0, 0.0, 3.0)));
 }
 
 #[test]
@@ -249,4 +259,133 @@ fn what_is_solid_as_its_model_is_felt_once_the_model_is_here_and_alters_with_it(
 
         assert!((found - wanted).abs() < 1e-3, "{found} against {wanted}");
     }
+}
+
+#[test]
+fn a_ray_a_sweep_and_a_look_around_meet_a_trunk_with_nothing_near_as_they_do_with_someone_by_it() {
+    let mut yard = Yard::with_ground();
+    let stands = Place {
+        bearing: 25.0,
+        scale: 1.5,
+        ..at([0.0, 0.5, 0.0])
+    };
+
+    let grove = strewn_over(
+        &mut yard,
+        stands,
+        Solid {
+            layer: "woods".to_owned(),
+            ..trunk()
+        },
+    );
+
+    yard.steps(2);
+
+    let asked = |yard: &Yard| {
+        let physics = yard.world.resource::<Physics>();
+
+        (0..160)
+            .flat_map(|turn| {
+                let bearing = f64::from(turn) * 0.0393;
+                let from = DVec3::new(30.0, 1.6, 40.0);
+                let toward = Vec3::new(bearing.cos() as f32, -0.02, bearing.sin() as f32);
+
+                let beside = from + toward.as_dvec3() * 5.0;
+
+                [
+                    physics.ray(from, toward, 12.0, Past::default()),
+                    physics.sweep(from, toward, 12.0, 0.4, Past::default()),
+                ]
+                .map(|met| met.map(|met| (met.entity, met.at, met.facing, met.distance)))
+                .into_iter()
+                .chain(
+                    physics
+                        .within(beside, 1.0, Past::default())
+                        .into_iter()
+                        .map(|(entity, away)| Some((entity, DVec3::ZERO, Vec3::ZERO, away))),
+                )
+                .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let with_nothing_near = asked(&yard);
+
+    let turned = Quat::from_rotation_y(-25_f32.to_radians()).as_dquat();
+    let mut on_the_side = 0;
+
+    for (entity, met, facing, _) in with_nothing_near.iter().flatten() {
+        if *entity != grove || facing.y != 0.0 || *facing == Vec3::ZERO {
+            continue;
+        }
+
+        let over = (turned.inverse() * (*met - DVec3::Y * 0.5) / 6.0).with_y(0.0);
+        let from_its_middle = (over - over.round()).length() * 6.0;
+
+        assert!((from_its_middle - 0.375).abs() < 1e-3, "{from_its_middle}");
+
+        on_the_side += 1;
+    }
+
+    assert!(on_the_side > 30, "{on_the_side}");
+
+    for x in 0..5 {
+        for z in 0..5 {
+            yard.put((
+                at([18.0 + x as f32 * 6.0, 9.0, 28.0 + z as f32 * 6.0].map(f64::from)),
+                Walker::default(),
+            ));
+        }
+    }
+
+    yard.steps(2);
+
+    let with_some_about = asked(&yard);
+
+    let met = with_nothing_near.iter().flatten();
+
+    assert!(met.filter(|(entity, ..)| *entity == grove).count() > 40);
+    assert_eq!(with_nothing_near.len(), with_some_about.len());
+
+    for (nobody, someone) in with_nothing_near.iter().zip(&with_some_about) {
+        match (nobody, someone) {
+            (Some(nobody), Some(someone)) => {
+                assert_eq!(nobody.0, someone.0);
+                assert!(
+                    nobody.1.distance(someone.1) < 1e-3,
+                    "{nobody:?} {someone:?}"
+                );
+                assert!(
+                    nobody.2.distance(someone.2) < 1e-3,
+                    "{nobody:?} {someone:?}"
+                );
+                assert!((nobody.3 - someone.3).abs() < 1e-3);
+            }
+
+            (nobody, someone) => assert_eq!(nobody, someone),
+        }
+    }
+}
+
+#[test]
+fn a_ray_meets_the_first_of_a_whole_wood_and_passes_what_it_is_told_to() {
+    let mut yard = Yard::with_ground();
+
+    let grove = strewn_over(&mut yard, at([0.0; 3]), trunk());
+
+    yard.steps(2);
+
+    let physics = yard.world.resource::<Physics>();
+    let shot = |from: [f64; 3], past| physics.ray(from.into(), Vec3::X, 2000.0, past);
+
+    let first = shot([-900.0, 1.0, 0.0], Past::default()).expect("a trunk");
+    let between_the_rows = shot([-900.0, 1.0, 2.0], Past::default());
+    let over_them = shot([-900.0, 5.0, 0.0], Past::default());
+    let past_them_all = shot([-900.0, 1.0, 0.0], Past::one(grove));
+
+    assert_eq!(first.entity, grove);
+    assert!((first.at.x + 400.25).abs() < 0.3, "{first:?}");
+    assert!(first.facing.abs_diff_eq(Vec3::NEG_X, 1e-3));
+    assert_eq!(between_the_rows, None);
+    assert_eq!(over_them, None);
+    assert_eq!(past_them_all, None);
 }

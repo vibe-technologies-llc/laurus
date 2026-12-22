@@ -1,9 +1,12 @@
+mod asked;
+
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     mem,
     sync::Arc,
 };
 
+pub(crate) use asked::Line;
 use bevy_ecs::{
     change_detection::DetectChanges,
     component::Component,
@@ -48,6 +51,8 @@ pub struct Stem {
 
 pub trait Grows: Send + Sync {
     fn largest(&self) -> f32;
+
+    fn around(&self) -> [Vec3; 2];
 
     fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem>;
 }
@@ -101,9 +106,7 @@ impl Thickets {
     }
 
     fn met(&self, past: InteractionGroups) -> impl Iterator<Item = &Felt> {
-        self.felt
-            .values()
-            .filter(move |felt| !felt.growth.solid.lets_through && felt.meets.test(past))
+        self.felt.values().filter(move |felt| felt.is_met(past))
     }
 
     pub(crate) fn numbers_met(&self, past: InteractionGroups) -> impl Iterator<Item = u64> {
@@ -191,27 +194,28 @@ impl Growth {
         least: DVec2,
         most: DVec2,
     ) -> impl Iterator<Item = (Pose, SharedShape)> {
-        let turned = pose_of(&self.standing);
-        let scale = f64::from(self.standing.scale());
-
         self.grows
             .grown_between(least.as_vec2(), most.as_vec2())
             .into_iter()
-            .flat_map(move |stem| {
-                let stands = turned
-                    * pose(
-                        stem.at.as_dvec3() * scale,
-                        DQuat::from_array(stem.turned.to_array().map(f64::from)).normalize(),
-                    );
+            .flat_map(|stem| self.stood(&stem))
+    }
 
-                shapes_of(
-                    &self.solid,
-                    self.form.as_ref(),
-                    scale * f64::from(stem.size),
-                )
-                .into_iter()
-                .map(move |(part, shape)| (stands * part, shape))
-            })
+    fn stood(&self, stem: &Stem) -> Vec<(Pose, SharedShape)> {
+        let scale = f64::from(self.standing.scale());
+        let stands = pose_of(&self.standing)
+            * pose(
+                stem.at.as_dvec3() * scale,
+                DQuat::from_array(stem.turned.to_array().map(f64::from)).normalize(),
+            );
+
+        shapes_of(
+            &self.solid,
+            self.form.as_ref(),
+            scale * f64::from(stem.size),
+        )
+        .into_iter()
+        .map(|(part, shape)| (stands * part, shape))
+        .collect()
     }
 }
 
@@ -248,6 +252,10 @@ impl Grove {
 }
 
 impl Felt {
+    fn is_met(&self, past: InteractionGroups) -> bool {
+        !self.growth.solid.lets_through && self.meets.test(past)
+    }
+
     fn is_still_what_grows(
         &self,
         Thicket(grows): &Thicket,

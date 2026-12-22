@@ -25,7 +25,7 @@ use crate::{
     parts::Solid,
     plane::{Plane, within_the_plane},
     sounds::Sounds,
-    thickets::Thickets,
+    thickets::{Line, Thickets},
 };
 
 const IS_CLIMBED: u128 = 1 << u64::BITS;
@@ -361,14 +361,25 @@ impl Physics {
         let is_met = past.predicate();
         let filter = self.filter(past).predicate(&is_met);
 
-        self.met(self.world.cast_shape(
-            &Pose::from_translation(vector(self.felt_at(from))),
-            vector(toward),
-            &Ball::new(across / 2.0),
-            ShapeCastOptions::with_max_time_of_impact(farthest),
-            filter,
-        )?)
-        .map(|met| self.told_at(met, from))
+        let met = self
+            .world
+            .cast_shape(
+                &Pose::from_translation(vector(self.felt_at(from))),
+                vector(toward),
+                &Ball::new(across / 2.0),
+                ShapeCastOptions::with_max_time_of_impact(farthest),
+                filter,
+            )
+            .and_then(|found| self.met(found))
+            .map(|met| self.told_at(met, from));
+        let line = Line {
+            from,
+            toward,
+            farthest,
+            across,
+        };
+
+        self.or_what_grows(met, line, past)
     }
 
     pub fn room_toward(&self, from: DVec3, toward: Vec3, farthest: f64, across: f64) -> f64 {
@@ -430,6 +441,14 @@ impl Physics {
             }
         }
 
+        let groups = self.layers.past(past.layers);
+
+        for (entity, distance) in self.thickets.within(at, reach, groups, past.one) {
+            let nearest = found.entry(entity).or_insert(distance);
+
+            *nearest = nearest.min(distance);
+        }
+
         let mut found: Vec<_> = found.into_iter().collect();
 
         found.sort_by(|(one, near), (other, far)| near.total_cmp(far).then(one.cmp(other)));
@@ -457,16 +476,37 @@ impl Physics {
         let filter = self.filter(past).predicate(&is_met);
         let ray = Ray::new(vector(self.felt_at(from)), vector(toward));
 
-        let (handle, hit) = self
+        let met = self
             .world
-            .cast_ray_and_get_normal(&ray, farthest, true, filter)?;
+            .cast_ray_and_get_normal(&ray, farthest, true, filter)
+            .and_then(|(handle, hit)| {
+                Some(Met {
+                    entity: self.owner_of(handle)?,
+                    at: from + toward * hit.time_of_impact,
+                    facing: near(hit.normal),
+                    distance: hit.time_of_impact,
+                })
+            });
+        let line = Line {
+            from,
+            toward,
+            farthest,
+            across: 0.0,
+        };
 
-        Some(Met {
-            entity: self.owner_of(handle)?,
-            at: from + toward * hit.time_of_impact,
-            facing: near(hit.normal),
-            distance: hit.time_of_impact,
-        })
+        self.or_what_grows(met, line, past)
+    }
+
+    fn or_what_grows(&self, met: Option<Met>, line: Line, past: Past<'_>) -> Option<Met> {
+        let line = Line {
+            farthest: met.map_or(line.farthest, |met| met.distance),
+            ..line
+        };
+
+        self.thickets
+            .first_met(line, self.layers.past(past.layers), past.one)
+            .filter(|grown| met.is_none_or(|met| grown.distance < met.distance))
+            .or(met)
     }
 
     pub(crate) fn solids_crossed(

@@ -565,6 +565,10 @@ impl Grows for InRows {
         1.0
     }
 
+    fn around(&self) -> [Vec3; 2] {
+        [-1.0, 1.0].map(|side| Vec3::new(side, 0.0, side) * 1000.0)
+    }
+
     fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
         let [first, end] = [least, most].map(|at| {
             (at / TRUNKS_APART)

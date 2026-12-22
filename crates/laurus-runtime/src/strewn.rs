@@ -157,6 +157,10 @@ impl Grows for Growing {
         self.sowing.largest()
     }
 
+    fn around(&self) -> [Vec3; 2] {
+        self.ground.around(self.ground.whole())
+    }
+
     fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
         self.ground
             .grown_between(&self.sowing, least, most)
