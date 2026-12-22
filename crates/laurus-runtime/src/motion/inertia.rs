@@ -30,15 +30,34 @@ struct Eased {
     turned: Decay,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Weighed {
+    is_below: bool,
+    decays: Decay,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Inertia {
     joints: Vec<Eased>,
+    weights: Vec<Weighed>,
     since: f32,
 }
 
-pub(super) type Posed = Vec<(Vec3, Quat)>;
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Posed {
+    pub joints: Vec<(Vec3, Quat)>,
+    pub weights: Vec<f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Nudges {
+    pub joints: Vec<Nudge>,
+    pub weights: Vec<f32>,
+}
 
 pub(super) type Joint = [f32; 12];
+
+pub(super) type Weight = [f32; 3];
 
 impl Decay {
     pub(super) fn of(from: f32, speed: f32, over: f32) -> Self {
@@ -154,6 +173,76 @@ impl Eased {
     }
 }
 
+impl Weighed {
+    fn between(was: f32, before: f32, is: f32, passed: f32, over: f32) -> Self {
+        let apart = was - is;
+        let is_below = apart < 0.0;
+        let far = |weight: f32| {
+            if is_below { is - weight } else { weight - is }
+        };
+        let speed = if passed == 0.0 {
+            0.0
+        } else {
+            (far(was) - far(before)) / passed
+        };
+
+        let decays = Decay::of(far(was), speed, over);
+
+        Self {
+            is_below: is_below && decays != Decay::default(),
+            decays,
+        }
+    }
+
+    fn said(&self) -> Option<Weight> {
+        let [from, speed, lasts] = self.decays.said();
+
+        (self.decays != Decay::default()).then_some([
+            if self.is_below { -from } else { from },
+            speed,
+            lasts,
+        ])
+    }
+
+    fn again(said: Option<Weight>) -> Self {
+        let Some([from, speed, lasts]) =
+            said.filter(|said| said.iter().all(|number| number.is_finite()))
+        else {
+            return Self::default();
+        };
+
+        Self {
+            is_below: from < 0.0,
+            decays: Decay::again([from.abs(), speed, lasts]),
+        }
+    }
+
+    fn at(&self, since: f32) -> f32 {
+        let far = self.decays.at(since);
+
+        if self.is_below { -far } else { far }
+    }
+}
+
+impl Nudges {
+    pub(super) const fn is_empty(&self) -> bool {
+        self.joints.is_empty() && self.weights.is_empty()
+    }
+}
+
+impl Posed {
+    pub(super) fn nudged(&mut self, nudges: &Nudges) {
+        for ((place, turn), nudge) in self.joints.iter_mut().zip(&nudges.joints) {
+            *place += nudge.place;
+            *turn = (nudge.turn * *turn).normalize();
+        }
+
+        for (weight, nudge) in self.weights.iter_mut().zip(&nudges.weights) {
+            *weight += nudge;
+        }
+    }
+}
+
 fn twist_about(turn: Quat, axis: Vec3) -> f32 {
     let turn = if turn.w < 0.0 { -turn } else { turn };
 
@@ -208,20 +297,32 @@ fn eased(
 
 impl Inertia {
     pub(super) fn between(
-        was: &[(Vec3, Quat)],
-        before: &[(Vec3, Quat)],
-        is: &[(Vec3, Quat)],
+        was: &Posed,
+        before: &Posed,
+        is: &Posed,
         passed: f32,
         over: f32,
     ) -> Option<Self> {
-        let joints: Vec<Eased> = was
+        let joints = was
+            .joints
             .iter()
-            .zip(before)
-            .zip(is)
+            .zip(&before.joints)
+            .zip(&is.joints)
             .map(|((was, before), is)| eased(*was, *before, *is, passed, over))
             .collect();
+        let weights = was
+            .weights
+            .iter()
+            .zip(&before.weights)
+            .zip(&is.weights)
+            .map(|((was, before), is)| Weighed::between(*was, *before, *is, passed, over))
+            .collect();
 
-        let inertia = Self { joints, since: 0.0 };
+        let inertia = Self {
+            joints,
+            weights,
+            since: 0.0,
+        };
 
         (!inertia.is_over()).then_some(inertia)
     }
@@ -229,9 +330,11 @@ impl Inertia {
     pub(super) fn again(
         since: f32,
         joints: impl IntoIterator<Item = Option<Joint>>,
+        weights: impl IntoIterator<Item = Option<Weight>>,
     ) -> Option<Self> {
         let inertia = Self {
             joints: joints.into_iter().map(Eased::again).collect(),
+            weights: weights.into_iter().map(Weighed::again).collect(),
             since: if since.is_finite() {
                 since.clamp(0.0, LONGEST)
             } else {
@@ -250,12 +353,24 @@ impl Inertia {
         self.joints.iter().map(Eased::said)
     }
 
+    pub(super) fn weights(&self) -> impl Iterator<Item = Option<Weight>> {
+        self.weights.iter().map(Weighed::said)
+    }
+
     pub(super) fn eases(&self) -> usize {
         self.joints.len()
     }
 
     pub(super) const fn stands_at(&mut self, since: f32) {
         self.since = since;
+    }
+
+    pub(super) fn of_a_model_with(mut self, morphs: usize) -> Self {
+        if self.weights.len() != morphs {
+            self.weights.clear();
+        }
+
+        self
     }
 
     pub(super) fn goes_on(&mut self, passed: f32) {
@@ -266,10 +381,15 @@ impl Inertia {
         self.joints
             .iter()
             .all(|joint| self.since >= joint.placed.lasts && self.since >= joint.turned.lasts)
+            && self
+                .weights
+                .iter()
+                .all(|weight| self.since >= weight.decays.lasts)
     }
 
-    pub(super) fn nudges(&self) -> Vec<Nudge> {
-        self.joints
+    pub(super) fn nudges(&self) -> Nudges {
+        let joints = self
+            .joints
             .iter()
             .map(|joint| Nudge {
                 place: joint.toward * joint.placed.at(self.since),
@@ -279,14 +399,14 @@ impl Inertia {
                     Quat::from_axis_angle(joint.about, joint.turned.at(self.since))
                 },
             })
-            .collect()
-    }
-}
+            .collect();
+        let weights = self
+            .weights
+            .iter()
+            .map(|weight| weight.at(self.since))
+            .collect();
 
-pub(super) fn nudged(posed: &mut Posed, nudges: &[Nudge]) {
-    for ((place, turn), nudge) in posed.iter_mut().zip(nudges) {
-        *place += nudge.place;
-        *turn = (nudge.turn * *turn).normalize();
+        Nudges { joints, weights }
     }
 }
 
@@ -294,7 +414,7 @@ pub(super) fn nudged(posed: &mut Posed, nudges: &[Nudge]) {
 mod tests {
     use glam::{Quat, Vec3};
 
-    use super::{Decay, Inertia, nudged};
+    use super::{Decay, Inertia, Posed};
 
     const A_STEP: f32 = 1e-3;
 
@@ -341,24 +461,52 @@ mod tests {
 
     #[test]
     fn a_pose_eased_from_another_is_that_one_at_the_switch_and_its_own_once_eased() {
-        let was = vec![(Vec3::new(1.0, 2.0, 0.0), Quat::from_rotation_z(1.0))];
-        let before = vec![(Vec3::new(0.9, 2.0, 0.0), Quat::from_rotation_z(0.9))];
-        let is = vec![(Vec3::new(-1.0, 0.0, 0.5), Quat::from_rotation_x(0.5))];
+        let posed = |place: Vec3, turn: Quat, weights: [f32; 3]| Posed {
+            joints: vec![(place, turn)],
+            weights: weights.to_vec(),
+        };
+
+        let was = posed(
+            Vec3::new(1.0, 2.0, 0.0),
+            Quat::from_rotation_z(1.0),
+            [1.0, 0.0, 0.5],
+        );
+        let before = posed(
+            Vec3::new(0.9, 2.0, 0.0),
+            Quat::from_rotation_z(0.9),
+            [0.9, 0.0, 0.5],
+        );
+        let is = posed(
+            Vec3::new(-1.0, 0.0, 0.5),
+            Quat::from_rotation_x(0.5),
+            [0.25, 0.75, 0.5],
+        );
 
         let mut inertia = Inertia::between(&was, &before, &is, 0.1, 0.3).expect("an offset");
 
         let mut at_once = is.clone();
 
-        nudged(&mut at_once, &inertia.nudges());
+        at_once.nudged(&inertia.nudges());
 
-        assert!(at_once[0].0.distance(was[0].0) < 1e-5);
-        assert!(at_once[0].1.angle_between(was[0].1) < 1e-4);
+        assert!(at_once.joints[0].0.distance(was.joints[0].0) < 1e-5);
+        assert!(at_once.joints[0].1.angle_between(was.joints[0].1) < 1e-4);
+        assert_eq!(at_once.weights, was.weights);
 
-        inertia.goes_on(0.3);
+        inertia.goes_on(0.1);
+
+        let [falls, rises, rests] = inertia.nudges().weights[..] else {
+            panic!("a nudge for each weight");
+        };
+
+        assert!(falls > 0.0 && falls < 0.75, "{falls}");
+        assert!(rises < 0.0 && rises > -0.75, "{rises}");
+        assert_eq!(rests, 0.0);
+
+        inertia.goes_on(0.2);
 
         let mut eased = is.clone();
 
-        nudged(&mut eased, &inertia.nudges());
+        eased.nudged(&inertia.nudges());
 
         assert!(inertia.is_over());
         assert_eq!(eased, is);

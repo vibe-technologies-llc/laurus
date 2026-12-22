@@ -3,6 +3,7 @@ mod choosing;
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     mem,
+    ops::Range,
     sync::Arc,
     time::Duration,
 };
@@ -13,7 +14,7 @@ use bevy_ecs::{
     entity::Entity,
 };
 use glam::{Affine3A, Quat, Vec3};
-use laurus_asset::{Above, Carried, Gone, Nudge, Playing, Rig};
+use laurus_asset::{Above, Carried, Gone, Playing, Rig};
 use laurus_render::Pose;
 
 use self::choosing::{Choice, clip_after};
@@ -22,7 +23,7 @@ use super::{
     footing::{Footing, Treading},
     graph::{Below, Moment, Steering, WITHIN, written},
     in_step::{Steps, Synced, in_step, steps_of},
-    inertia::{Inertia, Posed, nudged},
+    inertia::{Inertia, Nudges, Posed},
     lying::{Lying, risen},
     matched::{Matched, Matching, Paced, Reason},
     midway::{Midway, Played},
@@ -88,7 +89,14 @@ pub(super) struct LaidOver {
     pub adds: bool,
     pub from: Option<usize>,
     pub share: f32,
-    pub nudges: Vec<Nudge>,
+    pub nudges: Nudges,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Weighs {
+    pub morph: usize,
+    pub weight: f32,
+    pub share: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -167,9 +175,12 @@ pub struct Posture {
     carries: Option<Carried>,
     stands: Vec<Affine3A>,
     poses: Vec<Pose>,
+    set: Vec<Weighs>,
+    weights: Vec<f32>,
+    has_weighed: Vec<bool>,
     is_trodden: bool,
     inertia: Option<Inertia>,
-    nudges: Vec<Nudge>,
+    nudges: Nudges,
     stashed: Gone,
     since_taken_up: f32,
     heeded: Heeded,
@@ -232,6 +243,20 @@ fn shares_of(layers: &[Layer]) -> Vec<(&Layer, f32)> {
             left -= share;
 
             (layer, share)
+        })
+        .collect()
+}
+
+fn all_above(over: &[LaidOver]) -> Vec<Above<'_>> {
+    over.iter()
+        .map(|over| Above {
+            playing: &over.playing,
+            below: over.joint,
+            adds: over.adds,
+            from: over.from,
+            share: over.share,
+            nudged: &over.nudges.joints,
+            weighs_besides: &over.nudges.weights,
         })
         .collect()
 }
@@ -629,8 +654,14 @@ impl Posture {
 
         self.layers = layers;
         self.since_taken_up = midway.since;
-        self.inertia = midway.inertia.filter(|inertia| inertia.eases() == joints);
-        self.nudges = self.inertia.as_ref().map_or_else(Vec::new, Inertia::nudges);
+        self.inertia = midway
+            .inertia
+            .filter(|inertia| inertia.eases() == joints)
+            .map(|inertia| inertia.of_a_model_with(self.moves.morphs.len()));
+        self.nudges = self
+            .inertia
+            .as_ref()
+            .map_or_else(Nudges::default, Inertia::nudges);
 
         let since = self.inertia.as_ref().map_or(0.0, Inertia::since);
 
@@ -966,12 +997,15 @@ impl Posture {
         layer.seconds = layer.seconds_for(&self.moves, is, there);
     }
 
-    fn pose_of(&self, layers: &[Layer], nudges: &[Nudge]) -> Posed {
-        let mut posed = self
-            .moves
-            .posed(&playing_of(&self.moves, layers), self.carries);
+    fn pose_of(&self, layers: &[Layer], nudges: &Nudges) -> Posed {
+        let playing = playing_of(&self.moves, layers);
 
-        nudged(&mut posed, nudges);
+        let mut posed = Posed {
+            joints: self.moves.posed(&playing, self.carries),
+            weights: self.moves.weights_under(&playing, &[]),
+        };
+
+        posed.nudged(nudges);
         posed
     }
 
@@ -988,7 +1022,7 @@ impl Posture {
             }
 
             Easing::Sudden | Easing::Inertia(_) => {
-                let target = self.pose_of(std::slice::from_ref(&layer), &[]);
+                let target = self.pose_of(std::slice::from_ref(&layer), &Nudges::default());
 
                 self.inertia = match easing {
                     Easing::Inertia(over) => {
@@ -1026,10 +1060,12 @@ impl Posture {
 
     fn where_it_was(&self, switched: Switched) -> (Posed, Posed, f32) {
         let nudges_after = |by: f32| {
-            self.inertia.clone().map_or_else(Vec::new, |mut inertia| {
-                inertia.goes_on(by);
-                inertia.nudges()
-            })
+            self.inertia
+                .clone()
+                .map_or_else(Nudges::default, |mut inertia| {
+                    inertia.goes_on(by);
+                    inertia.nudges()
+                })
         };
 
         match switched {
@@ -1325,7 +1361,7 @@ impl Posture {
             self.passages.clear();
             self.carries = None;
             self.inertia = None;
-            self.nudges.clear();
+            self.nudges = Nudges::default();
             self.layers.clear();
             self.is_to_stand_anew(!before.is_empty() || had_nudges);
 
@@ -1376,7 +1412,10 @@ impl Posture {
             self.inertia = None;
         }
 
-        self.nudges = self.inertia.as_ref().map_or_else(Vec::new, Inertia::nudges);
+        self.nudges = self
+            .inertia
+            .as_ref()
+            .map_or_else(Nudges::default, Inertia::nudges);
 
         motion.set_if_neq(moved);
         self.is_to_stand_anew(
@@ -1407,7 +1446,7 @@ impl Posture {
         playing_of(&self.moves, &self.layers)
     }
 
-    pub(super) fn nudges(&self) -> &[Nudge] {
+    pub(super) const fn nudges(&self) -> &Nudges {
         &self.nudges
     }
 
@@ -1486,20 +1525,45 @@ impl Posture {
     }
 
     pub(super) fn as_the_clips_have_it(&self, over: &[LaidOver]) -> Vec<Affine3A> {
-        let above: Vec<Above<'_>> = over
-            .iter()
-            .map(|over| Above {
-                playing: &over.playing,
-                below: over.joint,
-                adds: over.adds,
-                from: over.from,
-                share: over.share,
-                nudged: &over.nudges,
-            })
-            .collect();
+        self.moves.stands_nudged(
+            &self.playing(),
+            &self.nudges.joints,
+            &all_above(over),
+            self.carries,
+        )
+    }
 
-        self.moves
-            .stands_nudged(&self.playing(), &self.nudges, &above, self.carries)
+    pub(super) fn weighs(&mut self, over: &[LaidOver], set: Vec<Weighs>) -> bool {
+        let is_as_it_was = !self.stands.is_empty() && self.over == over && self.set == set;
+
+        if self.rig.morphs.is_empty() || is_as_it_was {
+            return false;
+        }
+
+        let mut weights =
+            self.moves
+                .weights_nudged(&self.playing(), &self.nudges.weights, &all_above(over));
+
+        for Weighs {
+            morph,
+            weight,
+            share,
+        } in &set
+        {
+            weights[*morph] += (weight - weights[*morph]) * share;
+        }
+
+        let is_changed = self.weights != weights;
+
+        self.has_weighed.resize(weights.len(), false);
+
+        for (has_weighed, weight) in self.has_weighed.iter_mut().zip(&weights) {
+            *has_weighed |= *weight != 0.0;
+        }
+
+        self.set = set;
+        self.weights = weights;
+        is_changed
     }
 
     pub(super) fn stands(
@@ -1615,6 +1679,16 @@ impl Posture {
                 Some((by, turned))
             }
         }
+    }
+
+    pub fn weights(&self) -> &[f32] {
+        &self.weights
+    }
+
+    pub fn has_ever_weighed(&self, morphs: Range<usize>) -> bool {
+        self.has_weighed
+            .get(morphs)
+            .is_some_and(|weighed| weighed.contains(&true))
     }
 
     pub fn pose(&self, skin: u32) -> Option<&Pose> {

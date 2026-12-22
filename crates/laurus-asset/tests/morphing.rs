@@ -151,6 +151,7 @@ fn clips_weigh_morphs_along_every_kind_of_curve_and_blend_as_joints_do() {
         from: None,
         share: 0.5,
         nudged: &[],
+        weighs_besides: &[],
     };
     let blended = model.rig.weights_under(&half, &[]);
 

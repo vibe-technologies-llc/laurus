@@ -12,6 +12,7 @@ pub struct Above<'a> {
     pub from: Option<usize>,
     pub share: f32,
     pub nudged: &'a [Nudge],
+    pub weighs_besides: &'a [f32],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -37,6 +37,7 @@ crate::part! {
         nits: f32 = 1.0, TIMES, "How many times brighter what glows in it is made.";
         lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
         kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
+        keeps_volume: f32 = 0.0, SHARE, "How far what twists between two joints keeps its volume, from 0 to 1; 0 bends it as glTF does.";
     }
 }
 

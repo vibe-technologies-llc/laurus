@@ -1,6 +1,7 @@
 mod graphs;
 mod matching;
 mod midway;
+mod shaping;
 mod treading;
 
 use std::{
@@ -11,7 +12,7 @@ use std::{
 
 use bevy_ecs::{bundle::Bundle, entity::Entity, hierarchy::ChildOf};
 use glam::{Affine3A, DVec3, Quat, Vec3};
-use laurus_asset::{Between, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
+use laurus_asset::{Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing, rows_of};
 use laurus_physics::{Solid, Walker};
 use laurus_scene::{Id, Model, Place, Scene, Standing};
 use laurus_script::{Faults, Script, Scripts};
@@ -36,6 +37,23 @@ fn clip(name: &str, seconds: f32, ends_at: Vec3) -> Clip {
     }
 }
 
+fn weighing(morph: u32, from: f32, to: f32, over: f32) -> Weighing {
+    Weighing {
+        morph,
+        between: Between::Straight,
+        seconds: vec![0.0, over],
+        keys: vec![from, to],
+    }
+}
+
+fn morphing(name: &str, at_rest: f32) -> Morphing {
+    Morphing {
+        name: name.to_owned(),
+        at_rest,
+        joint: 0,
+    }
+}
+
 fn sliding() -> Rig {
     let rows = rows_of(&Affine3A::IDENTITY);
 
@@ -50,10 +68,16 @@ fn sliding() -> Rig {
             into_the_joints: vec![rows],
         }],
         clips: vec![
-            clip("out", 4.0, Vec3::X * 4.0),
-            clip("up", 1.0, Vec3::Y * 10.0),
+            Clip {
+                weighings: vec![weighing(0, 0.0, 1.0, 4.0)],
+                ..clip("out", 4.0, Vec3::X * 4.0)
+            },
+            Clip {
+                weighings: vec![weighing(0, 1.0, 0.0, 1.0)],
+                ..clip("up", 1.0, Vec3::Y * 10.0)
+            },
         ],
-        morphs: Vec::new(),
+        morphs: vec![morphing("smile", 0.0), morphing("frown", 0.25)],
     }
 }
 
@@ -115,6 +139,13 @@ fn hand(game: &Game, arm: Entity) -> Vec3 {
         .expect("a hand")
         .translation
         .into()
+}
+
+fn weights(game: &Game, arm: Entity) -> [f32; 2] {
+    game.world
+        .get::<Posture>(arm)
+        .and_then(|posture| posture.weights().try_into().ok())
+        .expect("a weight for each morph")
 }
 
 fn is_near(found: Vec3, wanted: Vec3) -> bool {

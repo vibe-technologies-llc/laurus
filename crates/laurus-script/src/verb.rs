@@ -56,6 +56,7 @@ pub enum Refuses {
     NotConnected,
     NoSuchCurve,
     NoSuchValue,
+    NoSuchMorph,
     NoSuchClip,
     NoTiles,
     NoSuchKindOfTile,
@@ -113,6 +114,8 @@ pub enum Refusal {
     GaveOtherwise { verb: &'static str, gives: Gives },
     #[error("nothing below it is a value called {name}")]
     NoSuchValue { name: String },
+    #[error("its model has no shape called {name}")]
+    NoSuchMorph { name: String },
     #[error("its flipbook has no clip called {name}, or its clips make no sense")]
     NoSuchClip { name: String },
     #[error("its tiles make no sense; the log says why")]
@@ -241,6 +244,7 @@ impl fmt::Display for Refuses {
             Self::NotConnected => "when this game neither hosts nor has joined one",
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
+            Self::NoSuchMorph => "when the entity's model has no shape of that name",
             Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
             Self::NoTiles => "when the grid of the tilemap cannot be read",
             Self::NoSuchKindOfTile => "when the tilemap has no kind of that name",
@@ -277,6 +281,7 @@ impl Refusal {
             Self::NotConnected => Refuses::NotConnected,
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
+            Self::NoSuchMorph { .. } => Refuses::NoSuchMorph,
             Self::NoSuchClip { .. } => Refuses::NoSuchClip,
             Self::NoTiles => Refuses::NoTiles,
             Self::NoSuchKindOfTile { .. } => Refuses::NoSuchKindOfTile,

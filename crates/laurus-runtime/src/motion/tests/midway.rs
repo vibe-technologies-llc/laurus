@@ -5,7 +5,7 @@ use laurus_scene::{Id, Known, Scene};
 use laurus_script::{Faults, Scripts};
 use toml::Table;
 
-use super::{FILE, hand, sliding};
+use super::{FILE, hand, sliding, weights};
 use crate::{
     game::Game,
     motion::{Over, Posture, Rigs, Value, graphed},
@@ -142,7 +142,13 @@ fn goes_on_as_if_it_had_never_been_saved(text: &str, before: impl FnOnce(&mut Ga
         let [was_switching, is_switching] = [(&game, arm), (&back, arm_again)]
             .map(|(game, arm)| graphed(&game.world, arm).map(|graphed| graphed.switching));
 
+        let [had, has] = [weights(&game, arm), weights(&back, arm_again)];
+
         assert!(was.distance(is) < CLOSE_ENOUGH, "{frame}: {was} {is}");
+        assert!(
+            (had[0] - has[0]).abs() < CLOSE_ENOUGH,
+            "{frame}: {had:?} {has:?}"
+        );
         assert_eq!(was_switching, is_switching, "{frame}");
     }
 }

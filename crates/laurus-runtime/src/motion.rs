@@ -10,6 +10,7 @@ mod matched;
 mod midway;
 mod parts;
 mod posture;
+mod shaped;
 mod space;
 
 use std::{
@@ -43,10 +44,11 @@ pub use self::{
     matched::{Matchings, Reason, strides_are_taken},
     midway::Midway,
     parts::{
-        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, Mark, Motion, NUMBER, Over,
-        Reach, Repertoire, Space, State, TRIGGER, Value, Way,
+        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, Mark, Morph, Motion, NUMBER,
+        Over, Reach, Repertoire, Space, State, TRIGGER, Value, Way,
     },
     posture::{Matches, Posture},
+    shaped::VERBS as VERBS_OF_MORPHS,
 };
 use self::{
     footing::{Carriage, Tread, Under, smooth},
@@ -810,7 +812,7 @@ fn what_is_laid_over(world: &mut World) -> EntityHashMap<Vec<LaidOver>> {
                 adds: over.adds,
                 from,
                 share: over.share * posture.fades_by(over.fades_over),
-                nudges: posture.nudges().to_vec(),
+                nudges: posture.nudges().clone(),
             });
         }
     }
@@ -1285,6 +1287,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         feet_tread(world, &over, passed)
     });
     let bends = what_bends(world, passing);
+    let mut set = shaped::what_is_set_of_each(world);
     let mut standing = world.query_filtered::<(Entity, &mut Posture), With<Model>>();
 
     standing
@@ -1292,11 +1295,13 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         .map(|(entity, posture)| {
             let over = over.remove(&entity).unwrap_or_default();
 
-            (entity, posture, over, trodden.remove(&entity))
+            let set = set.remove(&entity).unwrap_or_default();
+
+            (entity, posture, over, trodden.remove(&entity), set)
         })
         .collect::<Vec<_>>()
         .into_par_iter()
-        .for_each(|(entity, mut posture, over, trodden)| {
+        .for_each(|(entity, mut posture, over, trodden, set)| {
             let bends = bends.get(&entity).map_or(&[][..], Vec::as_slice);
 
             if let Some(passed) = passed {
@@ -1305,9 +1310,12 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                     .rises_on(passed.as_secs_f32());
             }
 
+            let is_shaped = posture.bypass_change_detection().weighs(&over, set);
+
             if posture
                 .bypass_change_detection()
                 .stands(over, trodden, bends)
+                || is_shaped
             {
                 posture.set_changed();
             }

@@ -28,7 +28,7 @@ what comes of it. `motion.rs` of `laurus-runtime` holds what is played from fram
   `plays` again.
 - **Motions go on after `Move` and before `Settle`**, so what a frame asked for is seen in it, and by the
   frame rather than the step, since nothing solid is made of a pose: a solid model keeps the shape
-  it has at rest.
+  it has at rest, that of its resting weights.
 - **An act of a cutscene leads what its clip carries** (`cutscenes.md`): what is `LedByAnAct` is moved by the steps of the
   cutscene, and `Latecomers` go on by less than the frame they were begun in.
 - **A `mark` is a moment of a clip**, on a child of what moves: when the clip it names, or any where it
@@ -100,6 +100,25 @@ foot.joint = "b_LeftFoot01_017"
   one; no further than `most` from where the clips have it. `ahead` is the way the joint faces in the model at
   rest. **`reach` puts a joint there** by bending the two above it, the bend on the side it was. Both come after
   the clips and the feet, in the order of their ids, and cost nothing where there are none.
+
+- **The shapes of a model go with its joints.** What a clip's `weighings` say is blended as its tracks are, through fades,
+  spaces, graphs and layers (`Rig::weights_nudged`), a switch eased by inertia eases each weight by a decay of its own and a
+  save keeps those (`Weight` in `inertia.rs`; a save without them eases the joints alone,
+  `an_easing_saved_before_models_had_morphs_eases_the_joints_alone`). A layer from a joint outward weighs the shapes of the
+  nodes in its branch. A figure lying limp keeps the face it fell with, and takes what it is given.
+- **A `morph` on a child sets a shape by its name** (`shaped.rs`), over what the clips say by its `share`: every morph of
+  that name, so one name moves a face, its teeth and its beard alike, one `morph` after another in the order of their ids.
+  It is a part as any other, so the inspector, a lane of a cutscene and a script move its `weight`, and it is let go by
+  taking it away (`a_shape_set_by_its_name_takes_the_place_of_what_the_clips_say_until_it_is_let_go`). A model with no
+  motion, and one in a scene that is only looked at, shows it too. The editor offers the names.
+- **Scripts name shapes**: `morphs(entity)` lists them, `morph(entity, name)` reads how much of one shows with everything
+  laid over it, and `set_morph(entity, name, weight)` sets the child that holds one, made the first time, and gives it.
+- **A model with shapes and no joints is posed from the first time one shows** and from then on
+  (`Posture::has_ever_weighed`), so one at rest costs what a still mesh does and a blink does not make a bent body anew
+  each time (`a_model_with_shapes_and_no_joints_is_posed_from_the_first_time_one_shows`).
+- **`keeps_volume` of a `model` keeps what twists between two joints from narrowing** (`render.md`), by the share it says:
+  `Rig::pivots` gives where each joint stood when its skin was bound, about which its turn is told from its going. None by
+  default, for most models are painted to be bent as glTF bends them.
 
 ## Graphs of motion
 

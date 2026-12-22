@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     env, fs, panic,
     path::{Path, PathBuf},
     process, slice,
@@ -1051,6 +1052,68 @@ fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
 
         assert_eq!(names.first().copied(), first, "{chosen}");
     }
+}
+
+#[test]
+fn a_shape_is_offered_by_its_name_and_shows_as_it_is_set_and_goes_as_that_is_undone() {
+    let face = "laurus = \"scene\"\nversion = 1\n\n[entities.face]\nmodel.file = \"face.glb\"\n\n[entities.smile]\nparent = \"face\"\nmorph.name = \"smile\"\n";
+    let Some(mut driven) = Driven::with("shapes", |folder| {
+        fs::write(folder.join("face.glb"), Plain::Face.as_glb()).expect("a model");
+        fs::write(folder.join("scene.toml"), face).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.choose("smile").expect("it is there");
+
+    let mut shown = |change: fn(&mut Driven)| {
+        change(&mut driven);
+
+        for _ in 0..3 {
+            driven.frame(&[]);
+        }
+
+        driven
+            .stage
+            .placings()
+            .all()
+            .filter_map(|(_, placing)| placing.pose.clone())
+            .collect::<Vec<_>>()
+    };
+
+    let rests = shown(|_| {});
+    let smiles = shown(|driven| {
+        driven
+            .editor
+            .bench
+            .document
+            .as_mut()
+            .expect("a document")
+            .set(
+                &BTreeSet::from([id("smile")]),
+                "morph",
+                "weight",
+                &Value::Number(1.0),
+                None,
+            );
+    });
+    let undone = shown(|driven| {
+        driven
+            .editor
+            .bench
+            .document
+            .as_mut()
+            .expect("a document")
+            .undo();
+    });
+
+    let names = driven.editor.bench.moves.names("morph", "name");
+
+    assert_eq!(names, ["blink", "frown", "gape", "puff", "smile"]);
+    assert!(!rests.is_empty());
+    assert_ne!(rests, smiles);
+    assert_eq!(rests, undone);
 }
 
 #[test]

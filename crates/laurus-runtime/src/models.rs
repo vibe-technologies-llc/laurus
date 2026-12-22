@@ -1,6 +1,8 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    mem, panic,
+    mem,
+    ops::Range,
+    panic,
     path::PathBuf,
     sync::{Arc, mpsc::Receiver},
     thread::{Builder, JoinHandle},
@@ -11,13 +13,13 @@ use bevy_ecs::world::World as Entities;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
-use laurus_core::span;
+use laurus_core::{Morph, span};
 use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    Parcel, ParcelId, Part, Placing, Reflects, RoughnessIn, Shape, Stillness, Texels, TextureId,
-    Textured, View, World, bytes_of_a_hierarchy,
+    Parcel, ParcelId, Part, Placing, Pose, Reflects, RoughnessIn, Shape, Stillness, Texels,
+    TextureId, Textured, View, World, bytes_of_a_hierarchy,
 };
 use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
@@ -81,6 +83,7 @@ struct Brought {
 struct Following {
     placing: Placing,
     follows: Follows,
+    morphs: Option<Range<usize>>,
 }
 
 struct Shining {
@@ -95,6 +98,7 @@ pub struct Held {
     textures: Vec<TextureId>,
     parcel: ParcelId,
     placings: Vec<Following>,
+    pivots: Vec<Arc<[Vec3]>>,
     lamps: Vec<Shining>,
     views: Vec<Named>,
     unworn: Duration,
@@ -333,7 +337,7 @@ pub(crate) fn meshes_of(
                 material: materials[mesh.material as usize],
                 holds: &mesh.holds,
                 besides: mesh.besides.as_slice(),
-                morphs: &[],
+                morphs: &mesh.morphs,
             };
             let parts: Vec<Part> = mesh
                 .clumps
@@ -359,6 +363,7 @@ pub fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model)
 
 fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
     let poses = at_rest(&model.rig);
+    let weights = model.rig.weights_at_rest();
 
     model
         .placings
@@ -371,6 +376,12 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
         .zip(0..)
         .map(|((placing, mesh), whose)| {
             let follows = placing.follows;
+            let morphs = placing.morphs.map(|first| {
+                let first = first as usize;
+
+                first..first + model.meshes[placing.mesh as usize].morphs.len()
+            });
+            let weighs = morphs.clone().and_then(|morphs| weights.get(morphs));
 
             let placing = match follows {
                 Follows::Skin(skin) => Placing {
@@ -378,7 +389,10 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
                     mesh,
                     turned: Mat3::IDENTITY,
                     at: DVec3::ZERO,
-                    pose: poses.get(skin as usize).cloned(),
+                    pose: poses
+                        .get(skin as usize)
+                        .cloned()
+                        .map(|pose| pose.weighed(weighs.into_iter().flatten().copied())),
                     stillness: Stillness::Moves,
                 },
 
@@ -390,13 +404,19 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
                         mesh,
                         turned,
                         at: at.as_dvec3(),
-                        pose: None,
+                        pose: weighs
+                            .filter(|weighs| weighs.iter().any(|weight| *weight != 0.0))
+                            .map(|weighs| Pose::of([]).weighed(weighs.iter().copied())),
                         stillness: Stillness::Moves,
                     }
                 }
             };
 
-            Following { placing, follows }
+            Following {
+                placing,
+                follows,
+                morphs,
+            }
         })
         .collect()
 }
@@ -445,18 +465,46 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Shining> {
         .collect()
 }
 
+fn shape_at_rest(model: &Model, mesh: usize) -> Vec<Vec3> {
+    let weights = model.rig.weights_at_rest();
+    let weighs = model
+        .placings
+        .iter()
+        .find(|placing| placing.mesh as usize == mesh)
+        .and_then(|placing| weights.get(placing.morphs? as usize..));
+    let mesh = &model.meshes[mesh];
+
+    let is_weighed = weighs
+        .into_iter()
+        .flatten()
+        .zip(&mesh.morphs)
+        .any(|(weight, _)| *weight != 0.0);
+
+    if let Some(weighs) = weighs.filter(|_| is_weighed) {
+        return mesh
+            .weighed(weighs)
+            .into_iter()
+            .map(|corner| Vec3::from(corner.position))
+            .collect();
+    }
+
+    let (corners, _) = mesh.corners.as_chunks();
+
+    corners
+        .iter()
+        .map(|corner| Vec3::from(mesh.grid.unpacked(corner).position))
+        .collect()
+}
+
 pub fn reach_of(model: &Model) -> Option<[Vec3; 2]> {
     let around = |one: [Vec3; 2], other: [Vec3; 2]| [one[0].min(other[0]), one[1].max(other[1])];
 
-    let reaches: Vec<Option<[Vec3; 2]>> = model
-        .meshes
-        .par_iter()
+    let reaches: Vec<Option<[Vec3; 2]>> = (0..model.meshes.len())
+        .into_par_iter()
         .map(|mesh| {
-            let (corners, _) = mesh.corners.as_chunks();
-
-            corners
-                .iter()
-                .map(|corner| [Vec3::from(mesh.grid.unpacked(corner).position); 2])
+            shape_at_rest(model, mesh)
+                .into_iter()
+                .map(|place| [place; 2])
                 .reduce(around)
         })
         .collect();
@@ -502,6 +550,28 @@ fn views_of(model: &Model) -> Vec<Named> {
         .collect()
 }
 
+fn shaped(
+    pose: Option<Pose>,
+    morphs: Option<&Range<usize>>,
+    posture: Option<&Posture>,
+) -> Option<Pose> {
+    let Some((morphs, posture)) = morphs.zip(posture) else {
+        return pose;
+    };
+
+    let Some(weights) = posture.weights().get(morphs.clone()) else {
+        return pose;
+    };
+
+    if pose.is_none() && !posture.has_ever_weighed(morphs.clone()) {
+        return None;
+    }
+
+    let pose = pose.unwrap_or_else(|| Pose::of([]));
+
+    Some(pose.weighed(weights.iter().copied()))
+}
+
 impl Held {
     pub const fn reach(&self) -> Option<[Vec3; 2]> {
         self.reach
@@ -514,16 +584,20 @@ impl Held {
     pub fn stood<'a>(
         &'a self,
         whose: u32,
-        file: &str,
+        asked: &scene::Model,
         standing: &'a Standing,
         posture: Option<&'a Posture>,
         stillness: Stillness,
     ) -> impl Iterator<Item = Placing> + use<'a> {
-        let posture = self.posture(file, posture);
+        let posture = self.posture(&asked.file, posture);
+        let keeps_volume = asked.keeps_volume;
 
-        self.placings
-            .iter()
-            .map(move |Following { placing, follows }| {
+        self.placings.iter().map(
+            move |Following {
+                      placing,
+                      follows,
+                      morphs,
+                  }| {
                 let (turned, at, pose) = match *follows {
                     Follows::Joint(joint) => {
                         let moved = posture.and_then(|posture| posture.joint(joint));
@@ -532,20 +606,28 @@ impl Held {
                                 (moved.matrix3.into(), moved.translation.into())
                             });
 
-                        (turned, at, None)
+                        (turned, at, placing.pose.clone())
                     }
 
                     Follows::Skin(skin) => {
                         let bent = posture.and_then(|posture| posture.pose(skin));
+                        let pose = bent.or(placing.pose.as_ref()).cloned();
+                        let pivots = self.pivots.get(skin as usize);
 
-                        (
-                            placing.turned,
-                            placing.at.as_vec3(),
-                            bent.or(placing.pose.as_ref()).cloned(),
-                        )
+                        let pose = match pivots.filter(|_| keeps_volume > 0.0) {
+                            Some(pivots) => {
+                                pose.map(|pose| pose.keeping_volume(keeps_volume, pivots))
+                            }
+
+                            None => pose,
+                        };
+
+                        (placing.turned, placing.at.as_vec3(), pose)
                     }
 
-                    Follows::Nothing => (placing.turned, placing.at.as_vec3(), None),
+                    Follows::Nothing => {
+                        (placing.turned, placing.at.as_vec3(), placing.pose.clone())
+                    }
                 };
 
                 Placing {
@@ -553,10 +635,11 @@ impl Held {
                     turned: standing.turned * turned,
                     at: standing.point(at),
                     mesh: placing.mesh,
-                    pose,
+                    pose: shaped(pose, morphs.as_ref(), posture),
                     stillness,
                 }
-            })
+            },
+        )
     }
 
     pub fn lit<'a>(
@@ -608,20 +691,20 @@ fn pieces_of(model: &Model) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = model
         .meshes
         .par_iter()
-        .map(|mesh| {
+        .enumerate()
+        .map(|(index, mesh)| {
             let one_walks_through_it = model.materials[mesh.material as usize].transmission > 0.0;
 
             if one_walks_through_it {
                 return Piece::default();
             }
 
-            let (corners, _) = mesh.corners.as_chunks();
             let (triangles, _) = mesh.indices.as_chunks();
 
             Piece {
-                points: corners
+                points: shape_at_rest(model, index)
                     .iter()
-                    .map(|corner| mesh.grid.unpacked(corner).position)
+                    .map(Vec3::to_array)
                     .collect(),
                 triangles: triangles.to_vec(),
                 placed: Vec::new(),
@@ -653,8 +736,10 @@ fn bytes_of_meshes(model: &Model) -> u64 {
         .iter()
         .map(|mesh| {
             let indices = size_of_val(&mesh.indices[..]);
+            let morphs = mesh.morphs.iter().map(Morph::bytes).sum::<usize>();
 
-            (mesh.corners.len() + indices + mesh.holds.len() + mesh.besides.bytes.len()) as u64
+            (mesh.corners.len() + indices + mesh.holds.len() + mesh.besides.bytes.len() + morphs)
+                as u64
         })
         .sum()
 }
@@ -975,6 +1060,9 @@ impl Models {
         held.push(Held {
             shade: seen.shade,
             reach: seen.reach,
+            pivots: (0..model.rig.skins.len())
+                .map(|skin| model.rig.pivots(skin).into())
+                .collect(),
             lamps: lamps_of(&model, kelvin),
             views: views_of(&model),
             model,

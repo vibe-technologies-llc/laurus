@@ -152,6 +152,7 @@ impl Look {
             material,
             holds: &[],
             besides: Besides::NOTHING,
+            morphs: &[],
         })?;
 
         Ok(Some(Made { mesh, loader }))

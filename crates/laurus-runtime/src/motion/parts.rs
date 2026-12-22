@@ -153,6 +153,14 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
+    "morph" => Morph says "Sets how much of one of the shapes of its parent's model shows, over what the clips say." {
+        name: String = String::new(), Kind::Text, "The shape, by its name.";
+        weight: f32 = 0.0, Kind::number(-10.0, 10.0, "×"), "How much of it shows: nothing at 0, all of it at 1.";
+        share: f32 = 1.0, A_SHARE, "How much of the way the shape goes there from what the clips say, from 0 to 1.";
+    }
+}
+
+laurus_scene::part! {
     "foot" => Foot says "Puts a foot on the ground under it, bending the leg and turning the sole to the slope." {
         joint: String = String::new(), Kind::Text, "The joint at the ankle.";
         hips: String = String::new(), Kind::Text, "The joint of the hips, where it is not the nearest above every leg.";

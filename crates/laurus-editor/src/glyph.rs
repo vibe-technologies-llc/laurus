@@ -8,7 +8,7 @@ const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
 const DEGREES_A_STEP: f32 = 6.0;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 88] = [
+const PARTS: [(&str, Icon); 89] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -80,6 +80,7 @@ const PARTS: [(&str, Icon); 88] = [
     ("gait", Icon::Motion),
     ("reach", Icon::Motion),
     ("foot", Icon::Motion),
+    ("morph", Icon::Motion),
     ("grip", Icon::Motion),
     ("mark", Icon::Motion),
     ("gaze", Icon::Marks),

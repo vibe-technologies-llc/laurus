@@ -317,13 +317,7 @@ impl Placed {
 
         self.placings.stand_as(
             slots,
-            held.stood(
-                entity.index_u32(),
-                &model.file,
-                standing,
-                posture,
-                stillness,
-            ),
+            held.stood(entity.index_u32(), model, standing, posture, stillness),
         );
 
         let lamps: Vec<Lamp> = held.lit(model, standing, posture).collect();

@@ -7,7 +7,7 @@ use super::{Easing, Layer, Matches, Posture, Switched, Wanted, Went};
 use crate::motion::{
     Below, Gone, Motion, Repertoire,
     graph::{Steering, WITHIN},
-    inertia::Inertia,
+    inertia::{Inertia, Nudges},
     matched::{Asking, Body, Chosen, Matched, Matching, Paced, Reason, swept_along},
 };
 
@@ -245,7 +245,7 @@ impl Posture {
         let stands = |layers: &[Layer]| {
             self.moves.stands_nudged(
                 &super::playing_of(&self.moves, layers),
-                &self.nudges,
+                &self.nudges.joints,
                 &[],
                 Some(matching.held),
             )
@@ -481,7 +481,10 @@ impl Posture {
         for (at, stride) in paced.strides.iter().enumerate() {
             let left = (paced.strides.len() - 1 - at) as f32 * paced.each + paced.ahead;
 
-            self.nudges = self.inertia.as_ref().map_or_else(Vec::new, Inertia::nudges);
+            self.nudges = self
+                .inertia
+                .as_ref()
+                .map_or_else(Nudges::default, Inertia::nudges);
             self.plays_on(pace * matched.pace * paced.each);
             self.eases_on(paced.each);
             self.passes(from_shown, has_just_begun, paced.each, left);

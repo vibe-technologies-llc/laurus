@@ -16,6 +16,7 @@ pub const GAIT: &str = "gait";
 pub const GAZE: &str = "gaze";
 pub const REACH: &str = "reach";
 pub const FOOT: &str = "foot";
+pub const MORPH: &str = "morph";
 pub const SPACE: &str = "space";
 pub const REPERTOIRE: &str = "repertoire";
 pub const STATE: &str = "state";
@@ -30,6 +31,7 @@ const CARRIES: &str = "carries";
 const JOINT: &str = "joint";
 const HIPS: &str = "hips";
 const ROOT: &str = "root";
+const NAME: &str = "name";
 const PACE: &str = "pace";
 const PLAYS: &str = "plays";
 const FROM: &str = "from";
@@ -70,7 +72,7 @@ impl Moves {
 
         let has = |part: &str| written.parts.contains_key(part);
         let of = if [
-            MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT, SPACE, REPERTOIRE, STATE, WAY, VALUE,
+            MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT, SPACE, REPERTOIRE, STATE, WAY, VALUE, MORPH,
         ]
         .into_iter()
         .any(has)
@@ -119,6 +121,15 @@ impl Moves {
             | (FOOT, HIPS)
             | (REPERTOIRE, ROOT)
             | (MOTION, CARRIES) => rig.joints.iter().map(|joint| joint.name.as_str()).collect(),
+
+            (MORPH, NAME) => {
+                let mut names: Vec<&str> =
+                    rig.morphs.iter().map(|morph| morph.name.as_str()).collect();
+
+                names.sort_unstable();
+                names.dedup();
+                names
+            }
 
             _ => Vec::new(),
         }

@@ -120,6 +120,7 @@ impl Rig {
             + skins
             + tracks.map(Track::bytes).sum::<usize>()
             + weighings.map(Weighing::bytes).sum::<usize>()
+            + size_of_val(&self.morphs[..])
     }
 }
 
@@ -315,6 +316,15 @@ impl Rig {
                 })
                 .collect()
         })
+    }
+
+    pub fn pivots(&self, skin: usize) -> Vec<Vec3> {
+        self.skins
+            .get(skin)
+            .into_iter()
+            .flat_map(|skin| &skin.into_the_joints)
+            .map(|into| affine_of(into).inverse().translation.into())
+            .collect()
     }
 
     pub(crate) fn is_whole(&self) -> bool {

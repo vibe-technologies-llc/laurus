@@ -454,6 +454,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         course::VERBS,
         net::VERBS,
         motion::VERBS,
+        motion::VERBS_OF_MORPHS,
         interface::VERBS,
         films::VERBS,
         cutscenes::VERBS,

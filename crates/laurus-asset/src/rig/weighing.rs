@@ -20,6 +20,10 @@ pub struct Weighing {
     pub keys: Vec<f32>,
 }
 
+fn beside(besides: &[f32], morph: usize) -> f32 {
+    besides.get(morph).copied().unwrap_or(0.0)
+}
+
 pub fn write_morphing(writer: &mut Writer, morph: &Morphing) {
     writer.bytes(morph.name.as_bytes());
     writer.floats(&[morph.at_rest]);
@@ -175,11 +179,21 @@ impl Rig {
     }
 
     pub fn weights_under(&self, playing: &[Playing], above: &[Above<'_>]) -> Vec<f32> {
+        self.weights_nudged(playing, &[], above)
+    }
+
+    pub fn weights_nudged(
+        &self,
+        playing: &[Playing],
+        besides: &[f32],
+        above: &[Above<'_>],
+    ) -> Vec<f32> {
         let mut weights: Vec<f32> = self
             .weighed(playing)
             .into_iter()
             .zip(&self.morphs)
-            .map(|(weight, morph)| weight.unwrap_or(morph.at_rest))
+            .enumerate()
+            .map(|(at, (weight, morph))| weight.unwrap_or(morph.at_rest) + beside(besides, at))
             .collect();
 
         if weights.is_empty() {
@@ -206,6 +220,8 @@ impl Rig {
         if !above.adds {
             for (morph, over) in self.weighed(above.playing).into_iter().enumerate() {
                 if let Some(over) = over.filter(|_| is_moved(morph)) {
+                    let over = over + beside(above.weighs_besides, morph);
+
                     weights[morph] += (over - weights[morph]) * share;
                 }
             }
@@ -227,6 +243,8 @@ impl Rig {
 
             for (morph, (first, now)) in first.into_iter().zip(now).enumerate() {
                 if let (Some(first), Some(now), true) = (first, now, is_moved(morph)) {
+                    let now = now + beside(above.weighs_besides, morph);
+
                     weights[morph] += (now - first) * share * one.share;
                 }
             }

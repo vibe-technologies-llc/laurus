@@ -25,6 +25,7 @@ mod saving;
 mod scripting;
 mod seeing_out;
 mod shapes;
+mod shaping;
 mod sprites;
 mod staging;
 mod standing;

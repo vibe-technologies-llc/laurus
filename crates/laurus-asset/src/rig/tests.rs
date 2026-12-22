@@ -273,6 +273,7 @@ fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there()
                 from: None,
                 share,
                 nudged: &[],
+                weighs_besides: &[],
             }],
             None,
         )
@@ -294,6 +295,7 @@ fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there()
             from: None,
             share: 1.0,
             nudged: &[],
+            weighs_besides: &[],
         }],
         None,
     );
@@ -328,6 +330,7 @@ fn a_layer_that_adds_takes_its_changes_from_the_first_moment_of_the_clip_it_name
                 from,
                 share: 1.0,
                 nudged: &[],
+                weighs_besides: &[],
             }],
             None,
         )
@@ -951,6 +954,7 @@ fn a_layer_weighs_the_morphs_that_go_with_its_branch_alone() {
         from: None,
         share: 0.25,
         nudged: &[],
+        weighs_besides: &[],
     };
 
     assert_eq!(rig.weights_under(&[], &[over]), [0.0, 0.25]);
@@ -984,4 +988,46 @@ fn keys_that_say_nothing_new_are_dropped_and_the_curve_stays_what_it_was() {
             assert_eq!(whole.at(at), thin.at(at), "{between:?} {at}");
         }
     }
+}
+
+#[test]
+fn a_weight_is_eased_by_what_is_laid_beside_it_where_a_layer_plays_it() {
+    let mut rig = arm();
+
+    rig.morphs = vec![morphing("shrug", 0), morphing("flex", 1)];
+    rig.clips[0].weighings = vec![weighing(1, Between::Held, &[0.0], &[1.0])];
+
+    let playing = [playing(0, 0.0, 1.0)];
+    let over = Above {
+        playing: &playing,
+        below: None,
+        adds: false,
+        from: None,
+        share: 0.5,
+        nudged: &[],
+        weighs_besides: &[0.5, -0.5],
+    };
+
+    assert_eq!(
+        rig.weights_nudged(&playing, &[0.25, -0.75], &[]),
+        [0.25, 0.25]
+    );
+    assert_eq!(rig.weights_nudged(&[], &[], &[over]), [0.0, 0.25]);
+}
+
+#[test]
+fn a_skin_turns_about_where_its_joints_stood_when_it_was_bound() {
+    let mut rig = arm();
+
+    let bound = Affine3A::from_rotation_translation(Quat::from_rotation_z(0.5), Vec3::splat(2.0));
+
+    rig.skins = vec![Skin {
+        joints: vec![1],
+        into_the_joints: vec![rows_of(&bound.inverse())],
+    }];
+
+    let pivots = rig.pivots(0);
+
+    assert!(pivots[0].distance(Vec3::splat(2.0)) < 1e-5, "{pivots:?}");
+    assert!(rig.pivots(1).is_empty());
 }

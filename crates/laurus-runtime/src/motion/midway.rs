@@ -3,12 +3,13 @@ use laurus_scene::Part;
 use toml::{Table, Value};
 
 use super::{
-    inertia::{Inertia, Joint},
+    inertia::{Inertia, Joint, Weight},
     parts::Way,
     posture::MOST_BLENDED,
 };
 
 const MOST_JOINTS: usize = 4096;
+const MOST_WEIGHTS: usize = 65_536;
 const LONGEST_NAME: usize = 1024;
 const LONGEST: f32 = 60.0;
 const FARTHEST_IN_A_CLIP: f32 = 1e6;
@@ -19,6 +20,7 @@ const PLAYED: &str = "played";
 const SINCE: &str = "since";
 const INERTIA: &str = "inertia";
 const JOINTS: &str = "joints";
+const WEIGHTS: &str = "weights";
 const SWITCH: &str = "switch";
 const CLIP: &str = "clip";
 const STATE: &str = "state";
@@ -154,29 +156,45 @@ fn inertia_written(inertia: &Inertia) -> Value {
         .map(|joint| numbers(joint.as_ref().map_or(&[][..], |joint| &joint[..])))
         .collect();
 
-    Value::Table(Table::from_iter([
+    let weights: Vec<Value> = inertia
+        .weights()
+        .map(|weight| numbers(weight.as_ref().map_or(&[][..], |weight| &weight[..])))
+        .collect();
+
+    let mut table = Table::from_iter([
         (SINCE.to_owned(), number(inertia.since())),
         (JOINTS.to_owned(), Value::Array(joints)),
-    ]))
+    ]);
+
+    if !weights.is_empty() {
+        table.insert(WEIGHTS.to_owned(), Value::Array(weights));
+    }
+
+    Value::Table(table)
+}
+
+fn each_read<const COUNT: usize>(said: &[Value], most: usize) -> Option<Vec<Option<[f32; COUNT]>>> {
+    if said.len() > most {
+        return None;
+    }
+
+    said.iter()
+        .map(|one| match one.as_array() {
+            Some(said) if said.is_empty() => Some(None),
+            _ => finite::<COUNT>(one, f32::MAX).map(Some),
+        })
+        .collect()
 }
 
 fn inertia_read(value: &Value) -> Option<Inertia> {
     let table = value.as_table()?;
-    let joints = table.get(JOINTS)?.as_array()?;
+    let joints: Vec<Option<Joint>> = each_read(table.get(JOINTS)?.as_array()?, MOST_JOINTS)?;
+    let weights: Vec<Option<Weight>> = match table.get(WEIGHTS) {
+        None => Vec::new(),
+        Some(weights) => each_read(weights.as_array()?, MOST_WEIGHTS)?,
+    };
 
-    if joints.len() > MOST_JOINTS {
-        return None;
-    }
-
-    let joints = joints
-        .iter()
-        .map(|joint| match joint.as_array() {
-            Some(said) if said.is_empty() => Some(None),
-            _ => finite::<12>(joint, f32::MAX).map(Some),
-        })
-        .collect::<Option<Vec<Option<Joint>>>>()?;
-
-    Inertia::again(within(table, SINCE, 0.0, LONGEST)?, joints)
+    Inertia::again(within(table, SINCE, 0.0, LONGEST)?, joints, weights)
 }
 
 impl Midway {

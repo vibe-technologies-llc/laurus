@@ -61,8 +61,8 @@ use crate::{
     },
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     motion::{
-        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Motion,
-        Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
+        self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Latecomers, Mark, Matchings, Morph,
+        Motion, Over, Reach, Repertoire, Rigs, Space, State, Value, Way, Worn, motions_go_on,
         motions_hold_still, strides_are_taken,
     },
     navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
@@ -312,6 +312,7 @@ impl Default for Game {
                 .with::<Gaze>()
                 .with::<Reach>()
                 .with::<Foot>()
+                .with::<Morph>()
                 .with::<Mark>()
                 .with::<Grip>()
                 .with::<Panel>()
@@ -349,6 +350,9 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(motion::VERBS_OF_MORPHS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world.resource_mut::<Scripts>().also_know(speech::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
