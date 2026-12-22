@@ -505,6 +505,13 @@ impl Sounds {
         }
     }
 
+    pub(crate) fn lasts_of(&self, file: &str) -> Option<f64> {
+        match self.pieces.get(file)? {
+            Held::Here(piece) => Some(piece.lasts().as_secs_f64()),
+            Held::Reading | Held::Missing => None,
+        }
+    }
+
     pub(crate) fn asks_for(&mut self, file: &str) {
         let _will_be_read = self.piece(file);
     }

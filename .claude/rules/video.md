@@ -212,7 +212,8 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
 - **The person says** (`interface.md`, the Graphics page beside how large words are): whether they are shown
   (`SUBTITLES`, on until said), how large (`SUBTITLE_SIZE`, up to twice, through `Interface::writes_larger`, so only the
   words and what holds them grow) and, for all words, in which language. All three are kept in `preferences.toml` and followed as they
-  change. Nothing is said while a scene is edited.
+  change. While a scene is edited nothing is said but
+  what a cutscene's timeline cues at the moment it stands at (`cutscenes.md`).
 - **Packing**: an export packs the subtitles beside every sound or video it gathers from outside the project
   (`names_beside`), as everything inside the project goes anyway
   (`the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_found`).

@@ -7,7 +7,7 @@ use bevy_ecs::{entity::Entity, world::Mut};
 use glam::DVec3;
 use laurus_audio::{Desk, Ears};
 use laurus_render::View;
-use laurus_scene::{Id, Known, Registry, Whole};
+use laurus_scene::{Id, Known, Registry, Standing, Whole};
 
 use super::{
     Stage, as_the_world_sees,
@@ -20,6 +20,8 @@ use crate::{
     error::{Error, Result},
     films::Video,
     motion::Rigs,
+    sound::Sound,
+    subtitles::{HeardFrom, Speaking},
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +47,14 @@ pub(super) struct Scrubbed {
 pub struct Led {
     pub points: Vec<(Id, DVec3)>,
     pub along: Vec<DVec3>,
+}
+
+fn come_to(gone: f64, loops: bool, lasts: Option<f64>) -> Option<f64> {
+    match lasts.filter(|lasts| *lasts > 0.0) {
+        Some(lasts) if loops => Some(gone.rem_euclid(lasts)),
+        Some(lasts) => Some(gone).filter(|gone| *gone < lasts),
+        None => Some(gone),
+    }
 }
 
 impl Stage {
@@ -145,6 +155,48 @@ impl Stage {
             .map_or_else(Vec::new, |(cutscene, seconds)| {
                 lines_at(&self.game.world, cutscene, seconds)
             })
+    }
+
+    pub(super) fn speaking_at_the_moment(&self) -> Vec<Speaking> {
+        let Some((cutscene, seconds)) = self.scrubbed() else {
+            return Vec::new();
+        };
+        let world = &self.game.world;
+
+        cued_at(world, cutscene, seconds)
+            .into_iter()
+            .filter_map(|(of, seconds)| self.speaking_of(of, seconds))
+            .collect()
+    }
+
+    fn speaking_of(&self, of: Entity, seconds: f64) -> Option<Speaking> {
+        let world = &self.game.world;
+        let at = world.get::<Standing>(of).map(|standing| standing.at);
+        let heard = |everywhere: bool, decibels: f32| match at.filter(|_| !everywhere) {
+            Some(at) => HeardFrom::At { at, decibels },
+            None => HeardFrom::Everywhere,
+        };
+
+        if let Some(sound) = world.get::<Sound>(of)
+            && at.is_some()
+            && !sound.file.is_empty()
+        {
+            let gone = seconds * f64::from(sound.pitch);
+
+            return Some(Speaking {
+                file: sound.file.clone(),
+                seconds: come_to(gone, sound.loops, self.sounds.lasts_of(&sound.file))?,
+                heard: heard(sound.everywhere, sound.decibels),
+            });
+        }
+
+        let video = world.get::<Video>(of)?;
+
+        Some(Speaking {
+            file: video.file.clone(),
+            seconds: come_to(seconds, video.loops, self.films.lasts_of(&video.file))?,
+            heard: heard(video.fills_the_screen, video.decibels),
+        })
     }
 
     pub fn led_by(&self, dolly: &Id) -> Option<Led> {

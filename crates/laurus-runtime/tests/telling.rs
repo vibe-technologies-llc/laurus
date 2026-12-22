@@ -165,8 +165,8 @@ fn a_session_tells_each_frame_by_its_spans_and_the_card_by_the_frame_that_asked_
     assert!(!are_spans_recorded());
 }
 
-fn a_hum() -> Vec<u8> {
-    let bytes = SAMPLES * 2;
+pub fn a_hum(samples: u32) -> Vec<u8> {
+    let bytes = samples * 2;
     let rate = 48_000_u32;
 
     [
@@ -200,7 +200,7 @@ fn a_stage_tells_what_its_sounds_and_parts_hold_and_no_more_than_the_system_does
     let written = fs::read_to_string(&scene).expect("a scene");
 
     fs::create_dir_all(scratch.path("sounds")).expect("a folder");
-    fs::write(scratch.path("sounds/hum.wav"), a_hum()).expect("a sound");
+    fs::write(scratch.path("sounds/hum.wav"), a_hum(SAMPLES)).expect("a sound");
 
     let gpu = gpu();
     let held = |written: &str| {

@@ -166,7 +166,9 @@ pub struct Bench {
     pub display: ImageDescription,
     pub picks: Option<(String, String)>,
     pub key: Option<KeyOfALane>,
+    pub holds_the_timeline: bool,
     pub scripts: Scripts,
+    typed_at: Option<(Hand, f64)>,
     gesture: u64,
 }
 
@@ -231,6 +233,8 @@ impl Bench {
             display: ImageDescription::UNDESCRIBED,
             picks: None,
             key: None,
+            holds_the_timeline: false,
+            typed_at: None,
             scripts: Scripts::default(),
             gesture: 0,
         }
@@ -632,6 +636,19 @@ impl Bench {
 
     pub const fn hand(&self) -> Hand {
         Hand(self.gesture)
+    }
+
+    pub fn types_at(&mut self, moment: f64) -> f64 {
+        let hand = self.hand();
+        let at = match self.typed_at {
+            Some((typed_by, at)) if typed_by == hand => at,
+            _ => moment,
+        };
+
+        self.typed_at = Some((hand, at));
+        self.holds_the_timeline = true;
+
+        at
     }
 
     pub fn chooses_a_key(&mut self, key: KeyOfALane) {

@@ -1,6 +1,7 @@
 mod eyes;
 mod listening;
 mod panels;
+mod recordings;
 mod scrubbed;
 mod settings;
 mod touch;
@@ -39,9 +40,10 @@ use laurus_scene::{
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
-use self::{eyes::EyesOfPanels, scrubbed::Scrubbed};
+use self::{eyes::EyesOfPanels, recordings::Recordings, scrubbed::Scrubbed};
 pub use self::{
     panels::{InPixels, PanelThere},
+    recordings::Recording,
     scrubbed::{Led, Moment},
     settings::Preview,
     touch::{Felt, Touch},
@@ -217,6 +219,7 @@ struct Edited {
     path: PathBuf,
     written_again: BTreeSet<String>,
     scrubbed: Scrubbed,
+    recordings: Recordings,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -709,6 +712,7 @@ impl Stage {
                     path: path.to_owned(),
                     written_again: BTreeSet::new(),
                     scrubbed: Scrubbed::default(),
+                    recordings: Recordings::within(roots.clone(), &watcher),
                 })
             }
         };
@@ -1503,11 +1507,11 @@ impl Stage {
                 &mut self.world,
                 Shows::AsTheWorldSays,
             );
-
-            let speaking = self.speaking();
-
-            self.captions.wait_for_all_of(&speaking);
         }
+
+        let speaking = self.speaking();
+
+        self.captions.wait_for_all_of(&speaking);
 
         if a_posture_is_lacking(&mut self.game.world) {
             if self.is_still() {
@@ -2016,7 +2020,7 @@ impl Stage {
 
     fn speaking(&self) -> Vec<Speaking> {
         if self.is_still() {
-            return Vec::new();
+            return self.speaking_at_the_moment();
         }
 
         let world = &self.game.world;

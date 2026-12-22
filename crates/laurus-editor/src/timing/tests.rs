@@ -1,10 +1,12 @@
-use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
+use std::sync::Arc;
+
+use laurus_runtime::{Act, Cutscene, Lane, Line, Recording, Shot};
 use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Point, Standing, Value, View};
 
 use super::{
-    Edge, Ends, KeyOfALane, Lays, Sets, Timeline, Track, adds_a_point, begins_of, cutscene_of,
-    dolly_of, ends_at, lays, makes_a_cutscene, moves, moves_a_key, puts_a_key, removes_a_key,
-    trims, value_at,
+    Edge, Ends, KeyOfALane, Lays, Recordings, Sets, Timeline, Track, adds_a_point, begins_of,
+    cutscene_of, dolly_of, ends_at, lays, makes_a_cutscene, moves, moves_a_key, puts_a_key,
+    removes_a_key, trims, value_at,
 };
 use crate::{
     document::{Document, Hand},
@@ -89,7 +91,7 @@ fn id(text: &str) -> Id {
 }
 
 fn arrival(document: &Document) -> Timeline {
-    Timeline::of(document, &id("arrival")).expect("a cutscene")
+    Timeline::of(document, &id("arrival"), &Recordings::new()).expect("a cutscene")
 }
 
 fn part<T: Part>(document: &Document, of: &str) -> T {
@@ -413,4 +415,64 @@ fn a_shot_and_a_point_stand_where_they_are_added_whatever_they_hang_from() {
     assert_eq!(part::<Point>(&document, point.as_str()).rank, 2);
     assert_eq!(part::<Point>(&document, "sweep-2").rank, 3);
     assert_eq!(part::<Act>(&document, "stops").begins, 6.0);
+}
+
+#[test]
+fn a_cue_is_as_long_as_what_it_plays_unless_it_says_when_it_ends() {
+    let recordings: Recordings = [("bell.ogg", 3.0), ("long.ogg", 30.0), ("film.webm", 4.0)]
+        .map(|(file, lasts)| {
+            let recording = Recording {
+                lasts,
+                envelope: None,
+            };
+
+            (file.to_owned(), Arc::new(recording))
+        })
+        .into();
+    let ends = |of: &str, cue: &str| {
+        let scratch = Scratch::new("timing-cued");
+        let document = scratch.opened(&format!(
+            "laurus = \"scene\"
+version = 1
+
+[entities.bell]
+{of}
+
+[entities.arrival]
+cutscene = {{ lasts = 10.0 }}
+
+[entities.rings]
+parent = \"arrival\"
+cue = {{ begins = 2.0, of = \"bell\"{cue} }}
+"
+        ));
+        let timeline = Timeline::of(&document, &id("arrival"), &recordings).expect("a cutscene");
+        let bar = timeline.bar(&id("rings")).expect("a cue");
+
+        (bar.to, bar.ends.clone())
+    };
+
+    let with_it = |to: f64| (to, Ends::WithWhatItPlays);
+    let with_all = (10.0, Ends::WithTheCutscene);
+
+    assert_eq!(ends("sound.file = \"bell.ogg\"", ""), with_it(5.0));
+    assert_eq!(
+        ends("sound = { file = \"bell.ogg\", pitch = 2.0 }", ""),
+        with_it(3.5)
+    );
+    assert_eq!(ends("video.file = \"film.webm\"", ""), with_it(6.0));
+    assert_eq!(
+        ends("sound.file = \"bell.ogg\"", ", lasts = 4.0"),
+        (6.0, Ends::ByItself)
+    );
+    assert_eq!(ends("sound.file = \"long.ogg\"", ""), with_all);
+    assert_eq!(
+        ends("sound.file = \"long.ogg\"", ", goes_on = true"),
+        with_it(32.0)
+    );
+    assert_eq!(
+        ends("sound = { file = \"bell.ogg\", loops = true }", ""),
+        with_all
+    );
+    assert_eq!(ends("sound.file = \"unread.ogg\"", ""), with_all);
 }

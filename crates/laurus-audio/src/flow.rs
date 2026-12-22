@@ -98,6 +98,10 @@ impl Reel {
         self.lasts
     }
 
+    pub(crate) fn decoded(&self) -> Result<Decoding> {
+        opened(&self.path, self.opens)
+    }
+
     pub(crate) fn flows(&self, from: f64, loops: bool) -> Option<Flow> {
         let Form { rate, channels } = self.form;
 

@@ -156,27 +156,25 @@ fn led_in(document: &Document, cutscene: &Id, of: &Id) -> Vec<Led> {
     led
 }
 
-impl Led {
-    fn with_a_key(&self, at: f64, is: Keyed) -> Option<Written> {
-        let mut keys = self.keys.clone();
+pub(super) fn with_a_key(written: &Written, keys: &Keys, at: f64, is: Keyed) -> Option<Written> {
+    let mut keys = keys.clone();
 
-        let goes = keys
-            .iter()
-            .take_while(|key| key.at <= at)
-            .last()
-            .map_or_else(Onward::default, |key| key.goes);
+    let goes = keys
+        .iter()
+        .take_while(|key| key.at <= at)
+        .last()
+        .map_or_else(Onward::default, |key| key.goes);
 
-        keys.put(Key { at, is, goes })?;
+    keys.put(Key { at, is, goes })?;
 
-        let mut written = self.written.clone();
+    let mut written = written.clone();
 
-        written
-            .parts
-            .get_mut(Lane::NAME)?
-            .insert(KEYS.to_owned(), keys.written().into());
+    written
+        .parts
+        .get_mut(Lane::NAME)?
+        .insert(KEYS.to_owned(), keys.written().into());
 
-        Some(written)
-    }
+    Some(written)
 }
 
 impl Keying {
@@ -244,7 +242,9 @@ impl Keying {
 
                 match led {
                     Some(led) => {
-                        let keyed = has_moved.then(|| led.with_a_key(self.at, is)).flatten();
+                        let keyed = has_moved
+                            .then(|| with_a_key(&led.written, &led.keys, self.at, is))
+                            .flatten();
 
                         puts.push((
                             led.lane.clone(),

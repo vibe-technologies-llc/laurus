@@ -1,21 +1,26 @@
 use std::{
     collections::BTreeSet,
+    fs,
     path::{Path, PathBuf},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
 use bevy_ecs::component::Component;
 use glam::DVec3;
-use laurus_runtime::{Event, Game, Key, Moment, Motion, Press, Scenario, Stage};
+use laurus_render::Area;
+use laurus_runtime::{Event, Game, Key, Moment, Motion, Press, Scenario, Size, Stage};
 use laurus_scene::{Id, Known, Lamp, Place, Scene};
 
 use crate::{
     gpu_is_skipped,
     staging::{Scratch, gpu},
+    telling::a_hum,
 };
 
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const SECONDS_WATCHED: u32 = 16;
+const SAMPLES_A_SECOND: u32 = 48_000;
 const ENTER: fn(Press) -> Event = |press| Event::Key {
     key: Key::Enter,
     press,
@@ -238,4 +243,95 @@ fn an_edited_scene_stands_as_a_cutscene_has_it_at_a_moment_and_is_put_back_as_it
         (&after.0, &after.1, after.2),
         (&before.0, &before.1, before.2)
     );
+}
+
+#[test]
+fn what_is_cued_is_measured_and_its_subtitles_are_shown_at_the_moment() {
+    const SPEAKS: &str = "laurus = \"scene\"
+version = 1
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+
+[entities.voice]
+place.at = [0.0, 1.0, 2.0]
+sound = { file = \"voice.wav\", plays = false, pitch = 2.0 }
+
+[entities.tells]
+cutscene = { lasts = 10.0 }
+
+[entities.speaks]
+parent = \"tells\"
+cue = { begins = 4.0, of = \"voice\" }
+";
+    const SAYS: &str =
+        "WEBVTT\n\n00:00.000 --> 00:01.000\nCome\n\n00:01.000 --> 00:03.000\nnearer\n";
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let scene = scratch.path("speaks.toml");
+
+    fs::write(&scene, SPEAKS).expect("a scene");
+    fs::write(scratch.path("voice.wav"), a_hum(2 * SAMPLES_A_SECOND)).expect("a voice");
+    fs::write(scratch.path("voice.vtt"), SAYS).expect("subtitles");
+
+    let mut stage = Stage::open_to_edit(&gpu, &scene, &scratch.folders(), Game::default())
+        .expect("it is edited");
+    let files = BTreeSet::from(["voice.wav".to_owned(), "nowhere.wav".to_owned()]);
+    let began = Instant::now();
+
+    let measured = loop {
+        let (recordings, are_all_read) =
+            stage.follows_the_recordings(&files).expect("it is edited");
+
+        if are_all_read || began.elapsed() > Duration::from_secs(20) {
+            break recordings.clone();
+        }
+
+        thread::sleep(Duration::from_millis(5));
+    };
+    let voice = &measured["voice.wav"];
+
+    assert_eq!(measured.len(), 1);
+    assert!((voice.lasts - 2.0).abs() < 1e-6);
+    assert!(voice.envelope.is_some());
+
+    let view = stage.view(None).expect("a view");
+    let mut said_at = |seconds: Option<f64>| {
+        stage.stands_at_a_moment(seconds.map(|seconds| Moment {
+            cutscene: id("tells"),
+            seconds,
+            goes: false,
+            is_looked_through: true,
+        }));
+        stage.advance(A_FRAME);
+        stage.wait_for_what_is_coming();
+        stage
+            .lays_its_whole_interface(
+                Area::whole(Size {
+                    width: 800,
+                    height: 600,
+                }),
+                &view,
+            )
+            .expect("it is laid out");
+
+        stage
+            .subtitles_shown()
+            .into_iter()
+            .map(|(says, _)| says)
+            .collect::<Vec<String>>()
+    };
+
+    assert!(said_at(None).is_empty());
+    assert!(said_at(Some(3.0)).is_empty());
+    assert_eq!(said_at(Some(4.2)), ["Come"]);
+    assert_eq!(said_at(Some(4.6)), ["nearer"]);
+    assert!(said_at(Some(5.5)).is_empty());
+    assert!(said_at(None).is_empty());
 }

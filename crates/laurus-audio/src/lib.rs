@@ -2,6 +2,7 @@ mod clip;
 mod decoding;
 mod desk;
 mod echo;
+mod envelope;
 mod error;
 mod flow;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub use symphonia::core::io::MediaSource;
 pub use crate::{
     clip::Clip,
     desk::{Desk, Piece, VoiceId, desk_and_mixer},
+    envelope::Envelope,
     error::{Error, Result},
     flow::{Opens, Reel},
     heard::{Bands, Bent, Ears, Heard, MOST_REFLECTIONS, Mirrored, Reflection, Sounding},

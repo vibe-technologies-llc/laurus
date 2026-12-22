@@ -1,6 +1,6 @@
 use egui::{
-    Color32, CursorIcon, FontId, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    Color32, CursorIcon, FontId, Mesh, Painter, PointerButton, Pos2, Rect, Response, Sense, Shape,
+    Stroke, StrokeKind, Ui, pos2, vec2,
 };
 use laurus_scene::{Id, Key, Keyed, Keys, Onward};
 
@@ -13,7 +13,9 @@ use crate::{
         tree::chosen_menu,
         viewport::{Sight, colour_around},
     },
-    timing::{self, Bar, Edge, Ends, KeyOfALane, Row, Track, begins_of, chosen_on_it, puts_a_key},
+    timing::{
+        self, Bar, Edge, Ends, KeyOfALane, Played, Row, Track, begins_of, chosen_on_it, puts_a_key,
+    },
 };
 
 const PITCH: f32 = 20.0;
@@ -26,6 +28,9 @@ const NARROWEST_NAMED: f32 = 20.0;
 const ROOM_FOR_EDGES: f32 = 18.0;
 const POINTS_BETWEEN_SAMPLES: f32 = 3.0;
 const UNDER_A_CURVE: f32 = 4.0;
+const POINTS_BETWEEN_LEVELS: f32 = 2.0;
+const WIDTH_OF_A_LEVEL: f32 = 1.0;
+const LEAST_OF_A_LEVEL: f32 = 0.5;
 const NO_KEYS: &str = "No keys yet";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -571,6 +576,34 @@ fn fill_of(bench: &Bench, id: &Id, is_pointed: bool) -> Color32 {
     }
 }
 
+fn loud(paint: &Painter, (rect, lane): (Rect, Rect), (from, scale): (f64, Scale), plays: &Played) {
+    let seen = rect.intersect(lane);
+    let within = seen.shrink2(vec2(0.0, INSET));
+    let first = (seen.left() / POINTS_BETWEEN_LEVELS).ceil() as i32;
+    let last = (seen.right() / POINTS_BETWEEN_LEVELS).floor() as i32;
+    let mut levels = Mesh::default();
+
+    for at in first..last {
+        let x = at as f32 * POINTS_BETWEEN_LEVELS;
+        let [begins, ends] =
+            [x, x + POINTS_BETWEEN_LEVELS].map(|x| (scale.seconds(x) - from).max(0.0));
+
+        let half = plays.is_as_loud_as(begins, ends) * within.height() * 0.5;
+
+        if half >= LEAST_OF_A_LEVEL {
+            levels.add_colored_rect(
+                Rect::from_center_size(
+                    pos2(x + WIDTH_OF_A_LEVEL * 0.5, within.center().y),
+                    vec2(WIDTH_OF_A_LEVEL, half * 2.0),
+                ),
+                look::DIM.gamma_multiply(0.5),
+            );
+        }
+    }
+
+    paint.add(Shape::mesh(levels));
+}
+
 fn drawn(
     ui: &Ui,
     bench: &Bench,
@@ -588,7 +621,13 @@ fn drawn(
         return;
     }
 
-    paint.rect_filled(rect, look::ROUND, fill_of(bench, &bar.id, is_pointed));
+    let fill = fill_of(bench, &bar.id, is_pointed);
+
+    paint.rect_filled(rect, look::ROUND, fill);
+
+    if let Some(plays) = &bar.plays {
+        loud(&paint, (rect, lane), (bar.from, scale), plays);
+    }
 
     let eased = scale.at(bar.from + bar.eases_over).min(rect.right());
 
@@ -611,13 +650,18 @@ fn drawn(
     let words = rect.intersect(lane).shrink2(vec2(look::GAP, 0.0));
 
     if words.width() >= NARROWEST_NAMED {
-        look::said_in(
-            ui,
-            words,
-            &bar.named,
-            look::TEXT,
-            FontId::proportional(look::SMALL_TYPE),
-        );
+        let font = FontId::proportional(look::SMALL_TYPE);
+
+        if bar.plays.is_some() {
+            let said = paint.layout_no_wrap(bar.named.clone(), font.clone(), look::TEXT);
+            let behind = words
+                .with_max_x((words.left() + said.size().x).min(words.right()))
+                .expand2(vec2(look::SMALL, -INSET));
+
+            paint.rect_filled(behind, look::NESTED, fill);
+        }
+
+        look::said_in(ui, words, &bar.named, look::TEXT, font);
     }
 }
 

@@ -98,6 +98,17 @@ impl Clip {
         (power / self.samples.len() as f64).sqrt() as f32
     }
 
+    pub(crate) const fn form(&self) -> Form {
+        Form {
+            rate: self.rate,
+            channels: self.channels,
+        }
+    }
+
+    pub(crate) fn samples(&self) -> &[f32] {
+        &self.samples
+    }
+
     pub(crate) fn sample(&self, frame: usize, channel: usize) -> f32 {
         self.samples[frame * self.channels + channel]
     }

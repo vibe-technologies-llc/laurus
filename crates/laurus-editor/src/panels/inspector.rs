@@ -31,13 +31,13 @@ use crate::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
         spoken::{Keys, what_a_key_says},
-        timeline::said_of_a_way,
+        timeline::{said_of_a_way, told},
         tree::glyph_of,
         viewport::Sight,
         worn::{self, Pressed, Worn},
     },
     speaking::is_a_key,
-    timing::{exact, kind_of as kind_of_a_lane},
+    timing::{AtTheMoment, exact, kind_of as kind_of_a_lane},
 };
 
 const LABEL_SHARE: f32 = 0.36;
@@ -149,14 +149,32 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         return;
     };
 
-    let tables: Vec<&Parts> = if bench.chosen.is_empty() {
-        vec![&document.scene().whole]
+    let whose: Vec<(Option<&Id>, &Parts)> = if bench.chosen.is_empty() {
+        vec![(None, &document.scene().whole)]
     } else {
         bench
             .chosen
             .iter()
-            .filter_map(|id| Some(&document.scene().entities.get(id)?.parts))
+            .filter_map(|id| Some((Some(id), &document.scene().entities.get(id)?.parts)))
             .collect()
+    };
+    let moment = sight
+        .and_then(|sight| sight.stage.moment())
+        .map(|moment| AtTheMoment::of(document, moment, &bench.chosen))
+        .filter(|moment| !moment.drives_nothing());
+    let at_the_moment: Vec<Parts> = moment
+        .iter()
+        .flat_map(|moment| {
+            whose
+                .iter()
+                .map(|(of, parts)| moment.as_it_has(document, *of, parts))
+        })
+        .collect();
+
+    let tables: Vec<&Parts> = if moment.is_some() {
+        at_the_moment.iter().collect()
+    } else {
+        whose.iter().map(|(_, parts)| *parts).collect()
     };
     let mut shared: Vec<&Registered> = document
         .registry()
@@ -222,11 +240,15 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                         .here()
                         .map(|beside| Playing { beside, kept: None });
 
-                    let outcome = fields(ui, &shown, (bench, worn.as_ref()), playing.as_mut());
+                    let by = GivenBy {
+                        worn: worn.as_ref(),
+                        moment: moment.as_ref(),
+                    };
+                    let outcome = fields(ui, &shown, (bench, by), playing.as_mut());
 
                     match outcome {
                         Some(Outcome::Changed(made)) => change = Some(made),
-                        Some(Outcome::GoesTo(style)) => goes_to = Some(style),
+                        Some(Outcome::GoesTo(of)) => goes_to = Some(of),
                         None => {}
                     }
 
@@ -302,6 +324,18 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         return;
     }
 
+    let is_keyed = |change: &Change| {
+        moment.as_ref().is_some_and(|moment| {
+            let is_a_value = matches!(change.value, To::This(_));
+
+            is_a_value && moment.lane_of(change.part, &change.field).is_some()
+        })
+    };
+    let typed_at = moment
+        .as_ref()
+        .filter(|_| change.as_ref().is_some_and(is_keyed))
+        .map(|moment| bench.types_at(moment.at));
+
     let hand = bench.hand();
     let Some(document) = &mut bench.document else {
         return;
@@ -325,7 +359,13 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                 key.goes_where_it_is_written(document, &value);
             }
 
-            document.set(&bench.chosen, part, &field, &value, Some(hand));
+            let is_a_key = moment.as_ref().zip(typed_at).is_some_and(|(moment, at)| {
+                moment.is_typed(document, &bench.chosen, (part, &field, &value), (at, hand))
+            });
+
+            if !is_a_key {
+                document.set(&bench.chosen, part, &field, &value, Some(hand));
+            }
         }
 
         Some(Change { part, field, .. }) => document.leaves_unsaid(&bench.chosen, part, &field),
@@ -793,7 +833,7 @@ enum Outcome {
 fn fields(
     ui: &mut Ui,
     shown: &Shown<'_>,
-    (bench, worn): (&Bench, Option<&Worn<'_>>),
+    (bench, by): (&Bench, GivenBy<'_>),
     mut playing: Option<&mut Playing<'_>>,
 ) -> Option<Outcome> {
     let mut change = None;
@@ -810,14 +850,13 @@ fn fields(
                     field,
                     shows,
                 };
-                let Some(outcome) = at.show(ui, shown, (bench, worn), playing.as_deref_mut())
-                else {
+                let Some(outcome) = at.show(ui, shown, (bench, by), playing.as_deref_mut()) else {
                     continue;
                 };
 
                 match outcome {
                     Outcome::Changed(made) => change = Some(made),
-                    Outcome::GoesTo(style) => goes_to = Some(style),
+                    Outcome::GoesTo(of) => goes_to = Some(of),
                 }
             }
         };
@@ -1138,6 +1177,12 @@ fn beside_its_end<Shown>(ui: &mut Ui, room: Rect, shows: impl FnOnce(&mut Ui) ->
     .inner
 }
 
+#[derive(Clone, Copy)]
+struct GivenBy<'a> {
+    worn: Option<&'a Worn<'a>>,
+    moment: Option<&'a AtTheMoment>,
+}
+
 struct Row<'a> {
     part: &'a Registered,
     field: &'a Field,
@@ -1177,7 +1222,7 @@ impl Row<'_> {
         &self,
         ui: &mut Ui,
         shown: &Shown<'_>,
-        (bench, worn): (&Bench, Option<&Worn<'_>>),
+        (bench, by): (&Bench, GivenBy<'_>),
         playing: Option<&mut Playing<'_>>,
     ) -> Option<Outcome> {
         let Self { part, field, .. } = self;
@@ -1190,8 +1235,26 @@ impl Row<'_> {
         let is_said = shown.says(field.name);
         let mut goes_to = None;
 
-        let to = match worn.and_then(|worn| worn.gives(part, field.name)) {
-            Some((style, styled)) => {
+        let driven = by
+            .moment
+            .and_then(|moment| Some((moment.lane_of(part.name, field.name)?, moment.at)));
+        let styled = by
+            .worn
+            .filter(|_| driven.is_none())
+            .and_then(|worn| worn.gives(part, field.name));
+
+        let to = match (driven, styled) {
+            (Some(driven), _) => {
+                let (changed, goes) = self.driven(ui, driven, (&value, alike), whole, bench);
+
+                if goes {
+                    goes_to = Some(driven.0.clone());
+                }
+
+                changed.map(To::This)
+            }
+
+            (None, Some((style, styled))) => {
                 let value = if is_said { &value } else { &styled };
 
                 let (to, pressed) = self.worn(ui, (style, is_said), value, whole, bench);
@@ -1203,7 +1266,7 @@ impl Row<'_> {
                 to
             }
 
-            None => self.plain(
+            (None, None) => self.plain(
                 ui,
                 &Told {
                     value: &value,
@@ -1297,6 +1360,37 @@ impl Row<'_> {
                         None
                     }
                 })
+            })
+            .inner
+        })
+        .inner
+    }
+
+    fn driven(
+        &self,
+        ui: &mut Ui,
+        (lane, at): (&Id, f64),
+        (value, alike): (&Value, bool),
+        whole: bool,
+        bench: &Bench,
+    ) -> (Option<Value>, bool) {
+        let Self { part, field, .. } = self;
+
+        ui.push_id((part.name, field.name), |ui| {
+            ui.horizontal(|ui| {
+                label(ui, &self.said(), alike, true).on_hover_ui(|ui| self.helps(ui));
+
+                let (goes_to_the_lane, room) = at_its_end(ui, look::CONTROL, |ui| {
+                    look::icon_button(ui, Icon::Key, &format!("{} set by {lane}", field.name))
+                        .on_hover_text(format!(
+                            "{lane} sets it. What is typed is a key at {}. Go to it",
+                            told(at)
+                        ))
+                        .clicked()
+                });
+                let changed = beside_its_end(ui, room, |ui| self.edited(ui, value, whole, bench));
+
+                (changed, goes_to_the_lane)
             })
             .inner
         })

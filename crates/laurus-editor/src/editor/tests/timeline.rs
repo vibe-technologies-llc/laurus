@@ -1,8 +1,9 @@
-use std::{collections::BTreeSet, fs, time::Duration};
+use std::{collections::BTreeSet, fs, thread, time::Duration};
 
 use egui::{Pos2, Rect, pos2, vec2};
 use laurus_asset::Plain;
-use laurus_platform::{Button, Event, Key, Press, Scroll};
+use laurus_platform::{Button, Event, Key, Press, Scroll, Size};
+use laurus_render::Area;
 use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
 use laurus_scene::{Id, Keyed, Keys, Part, View as Seen};
 
@@ -91,6 +92,20 @@ sound = { file = \"bell.wav\", plays = false }
 parent = \"arrival\"
 cue = { begins = 2.0, lasts = 5.0, of = \"bell\" }
 ";
+const A_VOICE_THAT_SPEAKS: &str = "
+[entities.voice]
+place.at = [0.0, 1.0, 2.0]
+sound = { file = \"voice.wav\", plays = false }
+
+[entities.speaks]
+parent = \"arrival\"
+cue = { begins = 6.0, of = \"voice\" }
+";
+const WHAT_THE_VOICE_SAYS: &str = "WEBVTT
+
+00:00.500 --> 00:01.500
+Come nearer
+";
 const LASTS: f32 = 10.0;
 const BEFORE_THE_START: f32 = 0.1;
 const ACROSS: f32 = 10.5;
@@ -178,6 +193,39 @@ impl Driven {
         self.document().scene().entities[&id(word)]
             .part::<T>()
             .expect("a part")
+    }
+
+    fn goes_on_until(&mut self, is_so: impl Fn(&Self) -> bool) {
+        for _ in 0..500 {
+            self.goes_on(2);
+
+            if is_so(self) {
+                return;
+            }
+
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        panic!("it has not come to that");
+    }
+
+    fn writes_the_first_number_of(&mut self, label: &str, typed: &str) {
+        let row = self.within(label);
+        let mut axes = self.editor.face.said.iter();
+
+        let (_, axis) = axes
+            .find(|(text, within)| {
+                text.starts_with("X ") && row.y_range().contains(within.center().y)
+            })
+            .expect("the first of three numbers");
+        let at = axis.center();
+
+        self.click(at);
+        self.goes_on(1);
+        self.press_with_control(Key::KeyA);
+        self.types(typed);
+        self.press(Key::Enter);
+        self.goes_on(2);
     }
 
     fn writes_the_moment(&mut self, seconds: &str) {
@@ -712,4 +760,104 @@ fn a_game_takes_the_view_and_the_moment_and_gives_the_view_back() {
     driven.goes_on(3);
 
     assert_eq!(driven.view, stood);
+}
+
+#[test]
+fn a_cue_is_drawn_as_long_as_its_sound_and_what_it_says_is_shown_at_the_moment() {
+    let scene = format!("{ARRIVES}{A_VOICE_THAT_SPEAKS}");
+    let Some(mut driven) = Driven::with("timeline-speaks", |folder| {
+        fs::write(folder.join("figure.glb"), Plain::Figure.as_glb()).expect("a model");
+        fs::write(folder.join("voice.wav"), a_wave(2)).expect("a voice");
+        fs::write(folder.join("voice.vtt"), WHAT_THE_VOICE_SAYS).expect("subtitles");
+        fs::write(folder.join("scene.toml"), &scene).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.brings_up(Some(Pane::Timeline));
+    driven.editor.choose("arrival").expect("it is there");
+    driven.goes_on(3);
+    driven.goes_on_until(|driven| !driven.editor.panels.timeline.is_reading());
+
+    let spoken = driven.editor.panels.timeline.bar(&id("speaks"));
+
+    assert_eq!(spoken, Some([6.0, 8.0]));
+
+    let said = |driven: &mut Driven, seconds: f32| {
+        driven.scrubs(seconds);
+        driven.stage.wait_for_what_is_coming();
+
+        let view = driven.view;
+
+        driven
+            .stage
+            .lays_its_interface(
+                Area::whole(Size {
+                    width: 800,
+                    height: 600,
+                }),
+                &view,
+            )
+            .expect("it is laid out");
+        driven
+            .stage
+            .subtitles_shown()
+            .into_iter()
+            .map(|(says, _)| says)
+            .collect::<Vec<String>>()
+    };
+
+    assert_eq!(said(&mut driven, 7.0), ["Come nearer"]);
+    assert!(said(&mut driven, 6.2).is_empty());
+    assert!(said(&mut driven, 7.8).is_empty());
+    assert_eq!(said(&mut driven, 2.0), ["There it is."]);
+}
+
+#[test]
+fn a_place_typed_in_the_inspector_at_a_moment_is_a_key_and_the_scene_keeps_what_it_says() {
+    let scene = format!("{ARRIVES}{A_BOX_THAT_SLIDES}");
+    let Some(mut driven) = Driven::with_a_timeline("timeline-typed-place", &scene, "box") else {
+        return;
+    };
+
+    driven.scrubs(4.0);
+
+    let written = driven.document().scene().entities[&id("box")].clone();
+    let before = driven.document().scene().clone();
+    let stands = |driven: &Driven| driven.stage.standing_of(&id("box")).expect("a box").at;
+
+    assert!((stands(&driven).x - 1.0).abs() < 1e-3);
+
+    driven.writes_the_first_number_of("Position", "3");
+
+    let keys = Keys::read(&driven.laid::<Lane>("slides").keys).expect("keys");
+
+    assert_eq!(keys.count(), 3);
+    assert_eq!(keys.at(4.0), Some(Keyed::Three([3.0, 1.0, 0.0])));
+    assert_eq!(driven.document().scene().entities[&id("box")], written);
+    assert!((stands(&driven).x - 3.0).abs() < 1e-3);
+    assert_eq!(driven.editor.bench.foremost, Some(id("box")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &before);
+
+    driven.click_on("at set by slides");
+    driven.goes_on(1);
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("slides")));
+
+    driven.editor.choose("box").expect("it is there");
+    driven.click_on(STANDS_AT_THE_MOMENT);
+    driven.goes_on(2);
+    driven.writes_the_first_number_of("Position", "3");
+
+    let place = driven.laid::<laurus_scene::Place>("box");
+
+    assert_eq!(place.at, [3.0, 1.0, 0.0]);
+    assert_eq!(
+        driven.document().scene().entities[&id("slides")],
+        before.entities[&id("slides")]
+    );
 }

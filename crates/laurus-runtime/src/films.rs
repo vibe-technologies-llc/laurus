@@ -710,6 +710,13 @@ impl Films {
         }
     }
 
+    pub(crate) fn lasts_of(&self, file: &str) -> Option<f64> {
+        match self.held.get(file)? {
+            Held::Here(opened) => opened.film.lasts(),
+            Held::Opening | Held::Missing => None,
+        }
+    }
+
     pub(crate) fn sound_of(&self, file: &str) -> Option<&Piece> {
         match self.held.get(file)? {
             Held::Here(opened) => opened.sound.as_ref(),

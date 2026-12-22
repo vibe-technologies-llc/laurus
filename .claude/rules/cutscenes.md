@@ -5,6 +5,7 @@ paths:
   - "crates/laurus-runtime/src/net/rolls.rs"
   - "crates/laurus-runtime/src/net/tests/together.rs"
   - "crates/laurus-runtime/src/stage/scrubbed.rs"
+  - "crates/laurus-runtime/src/stage/recordings.rs"
   - "crates/laurus-runtime/src/stage/listening.rs"
   - "crates/laurus-runtime/src/stage/listening/**"
   - "crates/laurus-runtime/src/motion/acted.rs"
@@ -197,6 +198,13 @@ it last showed, else the first of the scene.
 - **What it shows is read from the document** (`Timeline::of`, `timing.rs`, which names no egui), a row each for shots, lines,
   prompts, each figure's acts, each thing cued and each lane, and read again when the `revision` moves. A shot or an act has no
   end of its own, so its bar ends where the next begins and trimming that end moves the next (`Ends`).
+- **A cue is as long as it sounds**: to the end it says, else to that of its sound or video at its `pitch`, else, where that loops, goes on past the
+  cutscene without `goes_on` or is not known, to the end of the cutscene
+  (`a_cue_is_as_long_as_what_it_plays_unless_it_says_when_it_ends`). Behind its name stands how loud it is along the way (`Envelope`, a hundred
+  levels a second, of the first two hours), told against the loudest of it, since what is looked for is where it begins and ends and not how loud
+  it is beside another. Lengths and levels are read off the frame and followed as files are written again (`Recording`,
+  `Stage::follows_the_recordings`), the length first, since a long sound takes a while to be gone through
+  (`what_is_cued_is_measured_and_its_subtitles_are_shown_at_the_moment`).
 - **Every edit is one deed** through the free functions of `timing.rs`, each worked out from what stood as the press began and
   carrying its `Hand`, so a drag is one deed and Escape takes it back
   (`every_deed_of_a_timeline_is_undone_and_done_again`,
@@ -221,7 +229,9 @@ it last showed, else the first of the scene.
   `what_is_cued_is_heard_while_the_timeline_is_scrubbed_and_played_and_stops_with_it`). Its sounds are read as one comes to stand in the cutscene
   (`cued_ever`, `a_sound_is_read_before_its_cue_is_come_to_so_the_first_scrub_over_it_is_heard`). A video stands at the moment (`Shows::AtAMoment`), over the whole view only while one looks
   through the shots, and is sought again only once the last seek has shown its still
-  (`a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it`). The subtitles of a sound or video are not shown there, the lines of the cutscene are.
+  (`a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it`). The subtitles of what is cued are shown beside
+  the lines of the cutscene, those of where in it the moment is, worked out from the moment too, so they stand while a place scrubbed to is
+  silent again (`a_cue_is_drawn_as_long_as_its_sound_and_what_it_says_is_shown_at_the_moment`).
 - **What is moved in the view while the timeline stands at a moment is keyed there** (`Keying`, `timing/keying.rs`): what a lane of the
   cutscene sets of the `place` that is dragged, turned or scaled gets a key at that moment, and the entity goes on saying what it said
   (`what_a_lane_drives_is_keyed_by_a_drag_in_the_view_and_the_scene_keeps_where_it_stood`). The moment is that of the press, and holding a handle stops the
@@ -229,6 +239,11 @@ it last showed, else the first of the scene.
   where the cutscene has it (`what_no_lane_drives_is_moved_in_the_scene_by_as_much_as_it_was_dragged`), so a figure an act has carried away
   stays where it sets out from. A turn is keyed the short way round from what the lane says
   (`a_turn_is_keyed_the_short_way_from_what_the_lane_said_and_put_back_leaves_no_key`).
+- **The Inspector shows what a lane sets as the lane has it at the moment**, a place as any other field, with a button at the row's end that goes to
+  the lane, and what is typed or dragged there is a key of it at that moment (`AtTheMoment`, `timing/typing.rs`), while the scene keeps what it says
+  (`a_place_typed_in_the_inspector_at_a_moment_is_a_key_and_the_scene_keeps_what_it_says`). Every field a lane may set goes by it, since otherwise
+  what is typed would change nothing one sees. Of several chosen those a lane sets are keyed and the others say it, in one deed
+  (`of_several_typed_into_those_a_lane_moves_are_keyed_and_the_others_say_it`). It stops the timeline, and one gesture keys the one moment it began at.
 - **The viewport follows the shots** (`looks_through`): where the person stood is kept and given back. Who flies, turns or
   scrolls the view meanwhile leaves the camera and goes on from there with the lens they had
   (`who_flies_while_looking_through_the_shots_goes_on_from_there_with_their_own_lens`).

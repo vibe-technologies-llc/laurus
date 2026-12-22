@@ -242,7 +242,7 @@ impl Editor {
     }
 
     pub fn is_picturing(&self) -> bool {
-        self.panels.files.is_picturing() || self.is_fetching()
+        self.panels.files.is_picturing() || self.panels.timeline.is_reading() || self.is_fetching()
     }
 
     pub fn is_fetching(&self) -> bool {
@@ -1622,7 +1622,9 @@ impl Overseer for Editor {
             self.bench.hears_the_faults_of(&watched.stage.game.world);
             self.bench.follows_the_motion(watched.stage, around.passed);
 
-            if self.panels.viewport.holds_a_handle() {
+            let is_typed_into = mem::take(&mut self.bench.holds_the_timeline);
+
+            if is_typed_into || self.panels.viewport.holds_a_handle() {
                 self.panels.timeline.holds_still();
             }
 

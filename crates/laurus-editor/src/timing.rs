@@ -1,15 +1,21 @@
 mod keying;
+mod typing;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use laurus_core::MOST_POINTS;
-use laurus_runtime::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot};
+use laurus_runtime::{
+    Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Recording, Shot, Sound, Video,
+};
 use laurus_scene::{
     Id, Key, Keyed, Keys, Kind, LONGEST_CUTSCENE, Onward, Part, Parts, Place, Point, Standing,
     Unkeyed, Value, View as Seen, Written,
 };
 
-pub use self::keying::Keying;
+pub use self::{keying::Keying, typing::AtTheMoment};
 use crate::{
     camera::rounded,
     document::{Document, Hand},
@@ -66,10 +72,21 @@ pub enum Track {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ends {
     ByItself,
+    WithWhatItPlays,
     WithTheNext(Id),
     WithTheCutscene,
     AtOnce,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Played {
+    pub file: String,
+    pub pace: f64,
+    pub loops: bool,
+    pub recording: Option<Arc<Recording>>,
+}
+
+pub type Recordings = BTreeMap<String, Arc<Recording>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bar {
@@ -81,6 +98,7 @@ pub struct Bar {
     pub eases_over: f64,
     pub ends: Ends,
     pub depth: u16,
+    pub plays: Option<Played>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -177,10 +195,58 @@ impl Row {
     }
 }
 
+impl Played {
+    fn of(written: &Written, recordings: &Recordings) -> Option<Self> {
+        let of_a_sound = written
+            .part::<Sound>()
+            .filter(|sound| !sound.file.is_empty())
+            .map(|sound| (sound.file, f64::from(sound.pitch), sound.loops));
+        let (file, pace, loops) = of_a_sound.or_else(|| {
+            let video = written.part::<Video>()?;
+
+            Some((video.file, 1.0, video.loops))
+        })?;
+
+        Some(Self {
+            recording: recordings.get(&file).cloned(),
+            file,
+            pace,
+            loops,
+        })
+    }
+
+    fn lasts(&self) -> Option<f64> {
+        self.recording
+            .as_ref()
+            .filter(|_| !self.loops)
+            .map(|recording| recording.lasts / self.pace)
+    }
+
+    pub fn is_as_loud_as(&self, from: f64, to: f64) -> f32 {
+        let envelope = self
+            .recording
+            .as_ref()
+            .and_then(|recording| Some((recording.lasts, recording.envelope.as_ref()?)));
+        let Some((lasts, envelope)) = envelope.filter(|(_, envelope)| envelope.loudest() > 0.0)
+        else {
+            return 0.0;
+        };
+
+        let begins = if self.loops {
+            (from * self.pace).rem_euclid(lasts)
+        } else {
+            from * self.pace
+        };
+        let ends = begins + (to - from) * self.pace;
+
+        envelope.loudest_between(begins, ends) / envelope.loudest()
+    }
+}
+
 impl Bar {
     pub fn has_an_end_to_trim(&self) -> bool {
         match self.ends {
-            Ends::ByItself | Ends::WithTheNext(_) => true,
+            Ends::ByItself | Ends::WithWhatItPlays | Ends::WithTheNext(_) => true,
             Ends::WithTheCutscene => self.part == Cue::NAME,
             Ends::AtOnce => false,
         }
@@ -346,7 +412,7 @@ fn named_after(document: &Document, asking: &Id, name: &str, otherwise: &str) ->
 }
 
 impl Timeline {
-    pub fn of(document: &Document, cutscene: &Id) -> Option<Self> {
+    pub fn of(document: &Document, cutscene: &Id, recordings: &Recordings) -> Option<Self> {
         let said = document
             .scene()
             .entities
@@ -365,6 +431,7 @@ impl Timeline {
             eases_over: 0.0,
             ends,
             depth: 0,
+            plays: None,
         };
         let mut rows = Vec::new();
 
@@ -427,19 +494,24 @@ impl Timeline {
         }
 
         for (id, written, cue) in lying(document, &below, |cue: &Cue| cue.begins) {
-            let (to, ends) = match cue.ends() {
-                Some(ends) => (ends, Ends::ByItself),
-                None => (lasts.max(cue.begins), Ends::WithTheCutscene),
+            let plays = found(document, cutscene, &cue.of)
+                .and_then(|(_, written)| Played::of(written, recordings));
+
+            let is_over = plays
+                .as_ref()
+                .and_then(Played::lasts)
+                .map(|lasts| cue.begins + lasts)
+                .filter(|over| cue.goes_on || *over < lasts);
+            let (to, ends) = match (cue.ends(), is_over) {
+                (Some(ends), _) => (ends, Ends::ByItself),
+                (None, Some(over)) => (over, Ends::WithWhatItPlays),
+                (None, None) => (lasts.max(cue.begins), Ends::WithTheCutscene),
             };
 
-            cues.entry(cue.of).or_default().push(bar(
-                id,
-                Cue::NAME,
-                name_of(id, written),
-                cue.begins,
-                to,
-                ends,
-            ));
+            cues.entry(cue.of).or_default().push(Bar {
+                plays,
+                ..bar(id, Cue::NAME, name_of(id, written), cue.begins, to, ends)
+            });
         }
 
         if !shots.is_empty() {
@@ -505,6 +577,14 @@ impl Timeline {
         self.bars().find(|bar| bar.id == *id)
     }
 
+    pub fn files_played(&self) -> BTreeSet<String> {
+        self.bars()
+            .filter_map(|bar| bar.plays.as_ref())
+            .map(|plays| plays.file.clone())
+            .filter(|file| !file.is_empty())
+            .collect()
+    }
+
     pub fn keys_of(&self, lane: &Id) -> Option<&Keys> {
         self.rows
             .iter()
@@ -522,7 +602,7 @@ impl Timeline {
         let bars = || self.bars().filter(|bar| !but(&bar.id, bar.from));
         let begins = bars().map(|bar| bar.from);
         let ends = bars()
-            .filter(|bar| bar.ends == Ends::ByItself)
+            .filter(|bar| matches!(bar.ends, Ends::ByItself | Ends::WithWhatItPlays))
             .map(|bar| bar.to);
         let keys = self.rows.iter().flat_map(|row| {
             let lane = match &row.track {

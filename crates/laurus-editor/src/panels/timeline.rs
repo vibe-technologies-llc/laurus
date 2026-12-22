@@ -19,8 +19,8 @@ use crate::{
     look::{self, Blank},
     panels::viewport::Sight,
     timing::{
-        self, Bar, Edge, KeyOfALane, Track, cutscene_of, cutscenes, exact, lays, makes_a_cutscene,
-        puts_a_key, to_a_tenth, value_at,
+        self, Bar, Edge, KeyOfALane, Recordings, Track, cutscene_of, cutscenes, exact, lays,
+        makes_a_cutscene, puts_a_key, to_a_tenth, value_at,
     },
 };
 
@@ -78,6 +78,9 @@ pub struct Timeline {
     looks: bool,
     snaps: bool,
     stood: Option<View>,
+    recordings: Recordings,
+    is_reading: bool,
+    has_heard_anew: bool,
 }
 
 impl Default for Timeline {
@@ -93,6 +96,9 @@ impl Default for Timeline {
             looks: true,
             snaps: true,
             stood: None,
+            recordings: Recordings::new(),
+            is_reading: false,
+            has_heard_anew: false,
         }
     }
 }
@@ -163,7 +169,31 @@ impl Timeline {
         }
     }
 
-    pub fn stands_on(&self, stage: &mut Stage) {
+    pub const fn is_reading(&self) -> bool {
+        self.is_shown && (self.is_reading || self.has_heard_anew)
+    }
+
+    fn follows_what_is_played(&mut self, stage: &mut Stage) {
+        let Some((.., timeline)) = self.read.as_ref().filter(|_| self.is_shown) else {
+            return;
+        };
+        let Some((recordings, are_all_read)) =
+            stage.follows_the_recordings(&timeline.files_played())
+        else {
+            return;
+        };
+
+        self.is_reading = !are_all_read;
+
+        if *recordings != self.recordings {
+            self.recordings.clone_from(recordings);
+            self.has_heard_anew = true;
+        }
+    }
+
+    pub fn stands_on(&mut self, stage: &mut Stage) {
+        self.follows_what_is_played(stage);
+
         let moment = self
             .read
             .as_ref()
@@ -236,6 +266,13 @@ impl Timeline {
     }
 
     #[cfg(test)]
+    pub fn bar(&self, id: &Id) -> Option<[f64; 2]> {
+        let (.., timeline) = self.read.as_ref()?;
+
+        timeline.bar(id).map(|bar| [bar.from, bar.to])
+    }
+
+    #[cfg(test)]
     pub const fn looks(&self) -> bool {
         self.looks && self.stood.is_some()
     }
@@ -266,14 +303,17 @@ impl Timeline {
 
         let revision = document.revision();
 
+        let has_heard_anew = std::mem::take(&mut self.has_heard_anew);
+
         if let Some((of, read_at, timeline)) = self.read.take()
+            && !has_heard_anew
             && of == cutscene
             && read_at == revision
         {
             return Some(timeline);
         }
 
-        timing::Timeline::of(document, &cutscene)
+        timing::Timeline::of(document, &cutscene, &self.recordings)
     }
 
     fn lets_go(&mut self) {
