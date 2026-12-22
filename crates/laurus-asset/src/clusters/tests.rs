@@ -20,7 +20,7 @@ use crate::{
     model::{
         Cut, Follows, Inside, Material, Mesh, Model, Placing, Reflects, Surface as Finish, Textured,
     },
-    tidied::{Place, Rough, place_of},
+    tidied::{Place, Rough, Spots, place_of},
 };
 
 const PLAIN: Material = Material {
@@ -101,6 +101,7 @@ impl Shape {
             besides: Besides::default(),
             indices: self.indices,
             morphs: Vec::new(),
+            spots: Spots::Exactly,
         };
 
         rough.tidied(&PLAIN, 0).0.expect("a mesh")
@@ -771,6 +772,7 @@ fn whatever_is_thrown_at_it_is_cooked_into_a_hierarchy_that_makes_sense() {
             besides: Besides::default(),
             indices: shape.indices,
             morphs: Vec::new(),
+            spots: Spots::Exactly,
         }
         .tidied(&PLAIN, 0)
         .0

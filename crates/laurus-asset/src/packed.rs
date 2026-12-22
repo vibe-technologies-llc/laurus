@@ -1,10 +1,28 @@
+use std::ops::Range;
+
 use crate::{
     error::{Error, Result},
     stored::Kind,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Told {
+    Attributes { stride: u8 },
+    Triangles,
+    Sequence,
+    Clusters { each: Vec<[u8; 2]> },
+}
+
+pub struct Stream {
+    pub within: Range<usize>,
+    pub told: Told,
+}
+
 #[derive(Default)]
-pub struct Writer(Vec<u8>);
+pub struct Writer {
+    bytes: Vec<u8>,
+    streams: Vec<Stream>,
+}
 
 pub struct Reader<'a> {
     kind: Kind,
@@ -13,36 +31,59 @@ pub struct Reader<'a> {
 
 impl Writer {
     pub fn byte(&mut self, value: u8) {
-        self.0.push(value);
+        self.bytes.push(value);
     }
 
     pub fn number(&mut self, value: u32) {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
     pub fn long(&mut self, value: u64) {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
     pub fn floats(&mut self, values: &[f32]) {
         for value in values {
-            self.0.extend_from_slice(&value.to_le_bytes());
+            self.bytes.extend_from_slice(&value.to_le_bytes());
         }
     }
 
     pub fn fixed<const N: usize>(&mut self, bytes: &[u8; N]) {
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
     }
 
     pub fn bytes(&mut self, bytes: &[u8]) {
         self.long(bytes.len() as u64);
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
     }
 
     pub fn numbers(&mut self, values: &[u32]) {
         self.long(values.len() as u64 * 4);
-        self.0
+        self.bytes
             .extend(values.iter().flat_map(|value| value.to_le_bytes()));
+    }
+
+    pub fn stream(&mut self, bytes: &[u8], told: Told) {
+        self.bytes(bytes);
+        self.the_last_is(bytes.len(), told);
+    }
+
+    pub fn indices(&mut self, indices: &[u32], told: Told) {
+        self.numbers(indices);
+        self.the_last_is(size_of_val(indices), told);
+    }
+
+    fn the_last_is(&mut self, bytes: usize, told: Told) {
+        let end = self.bytes.len();
+
+        self.streams.push(Stream {
+            within: end - bytes..end,
+            told,
+        });
+    }
+
+    pub fn with_its_streams(self) -> (Vec<u8>, Vec<Stream>) {
+        (self.bytes, self.streams)
     }
 
     pub fn each<T>(&mut self, of: &[T], mut write: impl FnMut(&mut Self, &T)) {
@@ -62,7 +103,7 @@ impl Writer {
     }
 
     pub fn done(self) -> Vec<u8> {
-        self.0
+        self.bytes
     }
 }
 
@@ -125,7 +166,13 @@ impl<'a> Reader<'a> {
     }
 
     pub fn bytes(&mut self) -> Result<&'a [u8]> {
-        let count = usize::try_from(self.long()?).map_err(|_| self.unreadable())?;
+        let count = self.long()?;
+
+        self.taken_as_long_as(count)
+    }
+
+    pub fn taken_as_long_as(&mut self, count: u64) -> Result<&'a [u8]> {
+        let count = usize::try_from(count).map_err(|_| self.unreadable())?;
 
         self.taken(count)
     }

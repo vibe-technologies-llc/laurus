@@ -19,7 +19,7 @@ use crate::{
         Chip, Cut, Follows, Inside, MOST_CHIPS, Material, Mesh, Model, Placing, Reflects, Surface,
         Textured, Touch,
     },
-    tidied::Rough,
+    tidied::{Rough, Spots},
 };
 
 const FEWEST_CHIPS: u32 = 2;
@@ -203,6 +203,7 @@ fn nothing_yet(what: Beside) -> Rough {
         },
         indices: Vec::new(),
         morphs: Vec::new(),
+        spots: Spots::Exactly,
     }
 }
 

@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::gltf::squeezed::{Filter, Mode};
+use crate::{
+    gltf::squeezed::{Filter, Mode},
+    tidied::Spots,
+};
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
 pub const WRAPPED_BY_REPEATING: u32 = 10_497;
@@ -30,6 +33,37 @@ pub struct Document {
     pub skins: Vec<Skin>,
     pub animations: Vec<Animation>,
     pub extensions: DocumentExtensions,
+}
+
+const KEPT_EXACTLY: &str = "laurus_exact";
+
+fn is_to_be_exact(extras: &Value) -> bool {
+    match &extras[KEPT_EXACTLY] {
+        Value::Bool(is_exact) => *is_exact,
+        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
+        _ => false,
+    }
+}
+
+impl Document {
+    pub fn scene_shown(&self) -> Option<&Scene> {
+        self.scenes.get(self.scene.unwrap_or(0))
+    }
+
+    pub fn spots_of(&self, mesh: usize) -> Spots {
+        let of_the_scene = self.scene_shown().map(|scene| &scene.extras);
+        let of_the_mesh = self.meshes.get(mesh).map(|mesh| &mesh.extras);
+
+        if of_the_scene
+            .into_iter()
+            .chain(of_the_mesh)
+            .any(is_to_be_exact)
+        {
+            Spots::Exactly
+        } else {
+            Spots::InFineSteps
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -99,6 +133,7 @@ impl Default for Spot {
 #[serde(default)]
 pub struct Scene {
     pub nodes: Vec<usize>,
+    pub extras: Value,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -1,4 +1,4 @@
-mod data;
+pub mod data;
 pub mod document;
 pub mod folded;
 mod instanced;
@@ -45,7 +45,7 @@ use crate::{
     },
     rig::{name_short_enough_to_keep, rows_of},
     texture::Role,
-    tidied::Tidied,
+    tidied::{Rough, Tidied},
 };
 
 const READ_EXTENSIONS: [&str; 20] = [
@@ -573,7 +573,7 @@ fn transform_of(node: &Node) -> Affine3A {
 }
 
 fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
-    let roots = match document.scenes.get(document.scene.unwrap_or(0)) {
+    let roots = match document.scene_shown() {
         Some(scene) => scene.nodes.clone(),
 
         None if document.scenes.is_empty() => {
@@ -874,7 +874,10 @@ fn made(
                 ..
             } = asked;
 
-            let rough = shape::rough_of(data, *mesh, primitive, &dressed.dressing(*material))?;
+            let rough = Rough {
+                spots: document.spots_of(*mesh),
+                ..shape::rough_of(data, *mesh, primitive, &dressed.dressing(*material))?
+            };
 
             Ok(rough.tidied(&materials[*material as usize], *material))
         })

@@ -11,7 +11,10 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid, Hierarchy, Morph};
+use laurus_core::{
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid, Hierarchy, Morph, packed_spot,
+    unpacked_spot,
+};
 use rayon::prelude::*;
 
 use crate::{
@@ -24,6 +27,8 @@ use crate::{
 
 const ANY_WAY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const BYTES_OF_AN_INDEX: usize = 4;
+const STEPS_OF_A_REPEAT: f32 = 65_536.0;
+const STEPS_ARE_WIDER_FROM: f32 = 256.0;
 
 type PackedCorner = [u8; BYTES_OF_A_CORNER];
 type PackedHold = [u8; BYTES_OF_A_HOLD];
@@ -38,6 +43,7 @@ pub struct Rough {
     pub besides: Besides<Vec<u8>>,
     pub morphs: Vec<Moves>,
     pub indices: Vec<u32>,
+    pub spots: Spots,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +67,13 @@ pub struct Tidied {
     pub given_tangents: u64,
     pub found_solid: u64,
     pub moved_at_most: f32,
+    pub slid_at_most: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spots {
+    Exactly,
+    InFineSteps,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,6 +131,7 @@ impl Add for Tidied {
             given_tangents: self.given_tangents + other.given_tangents,
             found_solid: self.found_solid + other.found_solid,
             moved_at_most: self.moved_at_most.max(other.moved_at_most),
+            slid_at_most: self.slid_at_most.max(other.slid_at_most),
         }
     }
 }
@@ -139,6 +153,7 @@ impl Tidied {
             given_tangents = self.given_tangents,
             found_solid = self.found_solid,
             moved_at_most = self.moved_at_most,
+            slid_at_most = self.slid_at_most,
             "cooked a model's meshes"
         );
     }
@@ -162,6 +177,24 @@ impl Layers {
             Cut::ByChance => Self::AllSeen,
         }
     }
+}
+
+fn in_fine_steps(along: f32) -> f32 {
+    if along.abs() < STEPS_ARE_WIDER_FROM {
+        (along * STEPS_OF_A_REPEAT).round() / STEPS_OF_A_REPEAT
+    } else {
+        along
+    }
+}
+
+pub fn laid_out(
+    grid: Grid,
+    corners: Vec<PackedCorner>,
+    besides: Besides<Vec<u8>>,
+    indices: &[u32],
+    material: u32,
+) -> Option<Mesh> {
+    Welded::of_loose_corners(grid, corners, besides, indices).laid_out(material)
 }
 
 pub fn place_of(corner: &PackedCorner) -> Place {
@@ -203,6 +236,7 @@ impl Rough {
                 .map(|moves| moves.unshared(self.places.len(), of))
                 .collect(),
             indices: (0..of.len() as u32).collect(),
+            spots: self.spots,
         }
     }
 
@@ -267,6 +301,42 @@ impl Rough {
             tangents: Some(tangents),
             ..apart
         }
+    }
+
+    fn with_spots_as_they_are_kept(mut self) -> (Self, f32) {
+        if self.spots == Spots::Exactly {
+            return (self, 0.0);
+        }
+
+        let mut slid = 0.0_f32;
+
+        let mut in_steps = |spot: &mut [f32; 2]| {
+            let was = *spot;
+
+            *spot = was.map(in_fine_steps);
+
+            for (was, is) in was.into_iter().zip(*spot) {
+                slid = slid.max((was - is).abs());
+            }
+        };
+
+        self.at.iter_mut().for_each(&mut in_steps);
+
+        let what = self.besides.what;
+        let each = what.bytes_a_corner().max(1);
+
+        for corner in self.besides.bytes.chunks_exact_mut(each) {
+            for within in (1..=what.sets).filter_map(|set| what.spot_within(set)) {
+                if let Some(kept) = corner[within].first_chunk_mut() {
+                    let mut spot = unpacked_spot(kept);
+
+                    in_steps(&mut spot);
+                    *kept = packed_spot(spot);
+                }
+            }
+        }
+
+        (self, slid)
     }
 
     fn welded(&self) -> Option<Welded> {
@@ -380,13 +450,18 @@ impl Rough {
             ..Tidied::default()
         };
 
-        let Some(mut welded) = self
+        let (kept, slid_at_most) = self
             .with_normals()
             .with_the_tangents_relief_is_read_by(
                 material.relief.texture.map(|_| material.sets.relief),
             )
-            .welded()
-        else {
+            .with_spots_as_they_are_kept();
+        let given = Tidied {
+            slid_at_most,
+            ..given
+        };
+
+        let Some(mut welded) = kept.welded() else {
             return (None, given);
         };
 
@@ -434,6 +509,29 @@ impl Rough {
 }
 
 impl Welded {
+    fn of_loose_corners(
+        grid: Grid,
+        corners: Vec<PackedCorner>,
+        besides: Besides<Vec<u8>>,
+        indices: &[u32],
+    ) -> Self {
+        let mut shifts = Shifted::default();
+
+        for _ in &corners {
+            shifts.takes(&[]);
+        }
+
+        Self {
+            grid,
+            corners,
+            holds: Vec::new(),
+            besides,
+            morphs: Vec::new(),
+            shifts,
+            triangles: indices.as_chunks().0.to_vec(),
+        }
+    }
+
     fn drops(&mut self, mut goes: impl FnMut(&[PackedCorner], &[u32; 3]) -> bool) -> u64 {
         let before = self.triangles.len();
         let corners = &self.corners;

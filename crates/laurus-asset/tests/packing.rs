@@ -273,6 +273,17 @@ fn a_model_packed_before_any_had_dials_is_read_all_the_same() {
 }
 
 #[test]
+fn a_model_packed_before_its_meshes_were_pressed_is_read_all_the_same() {
+    const COOKED_AS: [u32; 2] = [12, 5];
+
+    is_read_as_it_is_now(&[Ok, Ok, Ok, Ok, Ok, Ok, Ok, Ok, Ok], |now| {
+        let says_how = COOKED_AS.map(u32::to_le_bytes).concat();
+
+        [says_how, now.packed()].concat()
+    });
+}
+
+#[test]
 fn a_model_in_a_pack_is_the_cooked_one() {
     let scratch = Scratch::made();
     let source = scratch.write("box.glb", &Plain::Box.as_glb());

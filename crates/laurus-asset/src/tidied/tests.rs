@@ -9,7 +9,7 @@ use laurus_core::{
     packed_tint,
 };
 
-use super::{Place, Rough, Tidied, place_of};
+use super::{Place, Rough, STEPS_OF_A_REPEAT, Spots, Tidied, place_of};
 use crate::model::{Cut, Inside, Material, Mesh, Reflects, Surface, Textured};
 
 const SIDE_OF_THE_SHEET: u32 = 48;
@@ -93,6 +93,7 @@ fn rough(places: Vec<[f32; 3]>, indices: Vec<u32>) -> Rough {
         places,
         indices,
         morphs: Vec::new(),
+        spots: Spots::Exactly,
     }
 }
 
@@ -228,6 +229,7 @@ fn copied(rough: &Rough) -> Rough {
         besides: rough.besides.clone(),
         indices: rough.indices.clone(),
         morphs: Vec::new(),
+        spots: Spots::Exactly,
     }
 }
 
@@ -512,6 +514,7 @@ fn tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored() {
         places,
         indices: vec![0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4],
         morphs: Vec::new(),
+        spots: Spots::Exactly,
     };
 
     let (mesh, report) = made(source, &in_relief());
@@ -821,6 +824,7 @@ fn no_number_a_file_can_hold_stops_a_mesh_from_being_tidied() {
             besides: Besides::default(),
             indices,
             morphs: Vec::new(),
+            spots: Spots::Exactly,
         };
 
         let (mesh, report) = source.tidied(&in_relief(), 0);
@@ -841,5 +845,61 @@ fn no_number_a_file_can_hold_stops_a_mesh_from_being_tidied() {
             assert!(corner.tangent.into_iter().all(f32::is_finite));
             assert!(corner.position.into_iter().all(f32::is_finite));
         }
+    }
+}
+
+#[test]
+fn coordinates_are_kept_in_fine_steps_unless_they_are_to_be_exact() {
+    let farthest = 0.5 / STEPS_OF_A_REPEAT;
+    let source = sheet();
+    let places = source.places.clone();
+    let own = |[x, _, z]: [f32; 3]| [x * 0.317 - 1.0, z * 0.113];
+
+    let mut source = with_beside(source, |corner| ([1.0; 4], [900.001, places[corner][0]]));
+
+    source.at = places.iter().copied().map(own).collect();
+
+    let spots_under = |spots| {
+        let (mesh, report) = made(
+            Rough {
+                spots,
+                ..copied(&source)
+            },
+            &solid(),
+        );
+        let (corners, _) = mesh.corners.as_chunks();
+
+        let spots: Vec<[[f32; 2]; 2]> = (0..)
+            .zip(corners)
+            .map(|(number, corner)| {
+                let beside = mesh.besides.spot(number, 1).expect("a second set");
+
+                [mesh.grid.unpacked(corner).at, beside]
+            })
+            .collect();
+
+        (spots, report.slid_at_most)
+    };
+    let (exact, none) = spots_under(Spots::Exactly);
+    let (stepped, slid) = spots_under(Spots::InFineSteps);
+
+    assert_eq!(none, 0.0);
+    assert!(slid > 0.0 && slid <= farthest, "{slid}");
+    assert!(
+        source
+            .at
+            .iter()
+            .all(|at| exact.iter().any(|[own, _]| own == at))
+    );
+    assert_eq!(exact.len(), stepped.len());
+
+    for [own, beside] in &stepped {
+        let in_steps = [own[0], own[1], beside[1]].map(|along| along * STEPS_OF_A_REPEAT);
+
+        assert!(in_steps.iter().all(|steps| steps.fract() == 0.0));
+        assert_eq!(beside[0], 900.001);
+        assert!(exact.iter().any(|[was, _]| {
+            (was[0] - own[0]).abs() <= farthest && (was[1] - own[1]).abs() <= farthest
+        }));
     }
 }

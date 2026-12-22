@@ -907,3 +907,43 @@ fn a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_join
         }
     }
 }
+
+#[test]
+fn a_file_says_that_its_coordinates_are_kept_exactly() {
+    let bench = Bench::set_up();
+    let mut bytes = buffer([0, 1, 2, 3]);
+
+    bytes[52] = 100;
+    bench.scratch.write("square.bin", &bytes);
+
+    let slid = |changed: &dyn Fn(&mut Value)| {
+        let cooked = imported(&bench.document(&square(changed)), &bench.library).expect("a model");
+        let [mesh] = &cooked.it.meshes[..] else {
+            panic!("{:?}", cooked.it.meshes);
+        };
+
+        let is_exact = mesh
+            .corners
+            .as_chunks()
+            .0
+            .iter()
+            .any(|corner| mesh.grid.unpacked(corner).at[0] == 100.0 / 255.0);
+        let slid = cooked.tidied.expect("cooked just now").slid_at_most;
+
+        assert_eq!(is_exact, slid == 0.0);
+
+        slid
+    };
+    let says = |part: &'static str, what: Value| {
+        slid(&move |document| document[part][0]["extras"]["laurus_exact"] = what.clone())
+    };
+
+    assert!(slid(&|_| {}) > 0.0);
+
+    for part in ["scenes", "meshes"] {
+        assert_eq!(says(part, Value::Bool(true)), 0.0);
+        assert_eq!(says(part, Value::from(1)), 0.0);
+        assert!(says(part, Value::Bool(false)) > 0.0);
+        assert!(says(part, Value::from("no word we know")) > 0.0);
+    }
+}

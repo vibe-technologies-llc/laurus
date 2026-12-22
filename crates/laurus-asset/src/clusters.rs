@@ -19,7 +19,7 @@ use crate::{
     clusters::{borders::that_must_stay, climb::climbed, surface::Surface},
     error::Result,
     model::{Mesh, Model, Placing},
-    packed::{Reader, Writer},
+    packed::{Reader, Told, Writer},
 };
 
 const MADE_BY_NONE: u32 = u32::MAX;
@@ -144,8 +144,13 @@ impl Kept for Hierarchy {
             writer.byte(cluster.corners);
             writer.byte(cluster.triangles);
         });
-        writer.numbers(&self.corners);
-        writer.bytes(self.triangles.as_flattened());
+        writer.indices(&self.corners, Told::Sequence);
+        writer.stream(
+            self.triangles.as_flattened(),
+            Told::Clusters {
+                each: each_cluster_s(&self.clusters),
+            },
+        );
     }
 
     fn read(reader: &mut Reader<'_>) -> Result<Self> {
@@ -180,6 +185,13 @@ impl Kept for Hierarchy {
             },
         })
     }
+}
+
+fn each_cluster_s(clusters: &[Cluster]) -> Vec<[u8; 2]> {
+    clusters
+        .iter()
+        .map(|cluster| [cluster.corners, cluster.triangles])
+        .collect()
 }
 
 fn hierarchies_of(

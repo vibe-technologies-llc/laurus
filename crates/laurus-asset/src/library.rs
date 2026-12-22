@@ -287,7 +287,7 @@ impl Library {
 
         Ok(Cooked::before(
             Self::name_of_a_packed_model(path),
-            MODELS.used(path, Model::unpacked)?,
+            MODELS.used(path, Model::unpressed)?,
         ))
     }
 
@@ -297,7 +297,7 @@ impl Library {
         let name = name_of_chips(&model.packed(), cutting);
         let path = self.path_of_model(&name);
 
-        if let Ok(it) = MODELS.used(&path, Model::unpacked) {
+        if let Ok(it) = MODELS.used(&path, Model::unpressed) {
             return Ok(Cooked::before(name, it));
         }
 
@@ -308,7 +308,7 @@ impl Library {
         };
 
         if !self.is_packed() {
-            MODELS.keeps(&path, &it.packed())?;
+            MODELS.keeps(&path, &it.pressed())?;
         }
 
         Ok(Cooked {
@@ -433,7 +433,7 @@ impl Library {
         let name = Self::name_of_a_model_from(source);
         let path = self.path_of_model(&name);
 
-        if let Ok(it) = MODELS.used(&path, Model::unpacked) {
+        if let Ok(it) = MODELS.used(&path, Model::unpressed) {
             let all_there = it
                 .textures
                 .iter()
@@ -450,7 +450,7 @@ impl Library {
             make()?
         };
 
-        MODELS.keeps(&path, &it.packed())?;
+        MODELS.keeps(&path, &it.pressed())?;
 
         Ok(Cooked {
             name,

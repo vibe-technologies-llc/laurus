@@ -175,8 +175,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 
 ## Tidied meshes
 
-`Rough::tidied` (`tidied.rs`) makes what is kept out of what a file holds, for every mesh, with nothing to author and
-nothing to turn off. In order:
+`Rough::tidied` (`tidied.rs`) makes what is kept out of what a file holds, for every mesh, with nothing to author.
+In order:
 
 1. **A mesh without normals is flat, and one without tangents is given MikkTSpace's** (`leaning.rs`), which is what
    glTF says and what normal maps are baked in. Where normals are missing the tangents beside them are made again too.
@@ -184,25 +184,33 @@ nothing to turn off. In order:
    so (`tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored`). A mesh whose material has no relief keeps
    no tangents: nothing reads them, and they would hold corners apart. Where the relief is read by coordinates beside the
    corner's own, the tangents run along those.
-2. **Corners are one where every byte kept of them is the same**, their hold and what stands beside them among it, so one that differs in normal
+2. **Texture coordinates are rounded to steps of 2^-16 of a repeat** (`Spots::InFineSteps`), those beside a corner with its
+   own, once the tangents are worked out: at most half a step, a thirty-second of a texel of a picture of 4096. The last
+   bits of a float are noise nothing sees and no code can press. From 128 repeats on a float is no finer than that
+   anyway, and stays as it is.
+3. **Corners are one where every byte kept of them is the same**, their hold and what stands beside them among it, so one that differs in normal
    or coordinates stays two. Corners nothing names are gone and the `Grid` is laid round what is left.
-3. **A triangle with two corners in one place of the grid goes.** It is a line, and its two other edges are the same
+4. **A triangle with two corners in one place of the grid goes.** It is a line, and its two other edges are the same
    edge, so what lies beside it still meets
    (`a_closed_surface_stays_closed_when_what_is_flat_or_double_is_dropped`). One with three places in a line stays: it
    is what closes the seam between one long edge and two short ones
    (`a_flat_triangle_that_fills_the_seam_between_one_long_edge_and_two_short_ones_stays`).
-4. **A triangle over another, wound either way, goes where it could not be told**: nothing is culled by its facing
+5. **A triangle over another, wound either way, goes where it could not be told**: nothing is culled by its facing
    (`render.md`), so of a pair made for two sides only the first is ever seen. Under a cut it goes only if its
    coordinates are the same too; where light goes through or a layer is drawn by chance, each counts and all stay.
-5. **The mesh is cut into `Clump`s** (`clumped.rs`), as a bounding hierarchy is cut, by the area a ray may hit. Each is
+6. **The mesh is cut into `Clump`s** (`clumped.rs`), as a bounding hierarchy is cut, by the area a ray may hit. Each is
    a mesh of its own once loaded, with its own bottom structure and a placing a clump, so the top structure tells parts
    that lie apart from each other; the raster draws them as one, by the hierarchy of the whole (`render.md`). All are on the mesh's one `Grid`, so no seam opens between them. A mesh that deforms
    (`Mesh::deforms`), held or morphed, is one clump, since it is bent whole.
-6. **Triangles are put in the order the vertex cache is kind to** (`ordered.rs`, tipsify) and corners in the order
+7. **Triangles are put in the order the vertex cache is kind to** (`ordered.rs`, tipsify) and corners in the order
    they are first named.
 
-- **No step loses anything the picture is made of**, so nothing can be forbidden in a file. The one thing that moves a
-  place is the grid, by no more than `moves_a_place_at_most`, and `Tidied` says it.
+- **What a step loses is said of every asset and can be forbidden.** `Tidied` says how far a place moved at most, by
+  the grid (`moves_a_place_at_most`), and how far a coordinate slid at most, in repeats, as measured (`slid_at_most`).
+  `"laurus_exact": true` in the `extras` of a mesh, or of the scene for all of them, keeps the coordinates to the last
+  bit (`a_file_says_that_its_coordinates_are_kept_exactly`); a custom property of a scene or a mesh is written there by
+  what models are made in. Chips are cut from what was cooked and round nothing again. No other step loses anything the
+  picture is made of.
 - **`Tidied` is what the cook did**, summed over a model, in `Cooked` when it was cooked just now and logged. It is the
   same, as the bytes are, whatever the number of threads.
 - **MikkTSpace walks by recursion round a place**, so a mesh with more than `MOST_ROUND_ONE_PLACE` corners in one is
@@ -218,7 +226,7 @@ Measured and passed over:
 - **Triangles along a space-filling curve**: nothing traced, and up to a third more to raster what is cut.
 - **Clumps of at least 512 triangles**, which give back most of what 128 gain; of 64, no better. **A grid a clump**, 5 %
   of a raster of a quarter of a millisecond, for seams that open.
-- **Welding tangents that are nearly the same**: 0.3 % of the corners, and the one lossy step.
+- **Welding tangents that are nearly the same**: 0.3 % of the corners.
 - **Marking single triangles of a cut material solid**: 2 % of Bistro's cut triangles, 0.05 % of their area.
 
 ## Hierarchies of clusters
@@ -324,6 +332,10 @@ of a processor's time on Intel's curtains alone.
   apart. What stands beside the corners comes along (`loose.rs`), as it is or as a mean.
 - **`Model::as_one_thing` is a model as a mesh a material**, every placing folded in: what is strewn is an instance a
   material, however many nodes its file has, in the shape its resting weights give it. No sparser mesh has morphs.
+- **What is made so is laid out as a cooked mesh is** (`tidied::laid_out`): in clumps, its triangles in the order the
+  cache is kind to and its corners in the order they are named
+  (`what_is_made_lighter_is_in_clumps_and_in_the_order_the_cache_is_kind_to`). What is strewn loads it as one mesh all
+  the same, since a clump each would multiply its instances.
 
 ## Textures
 
@@ -439,6 +451,32 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   a texture read a level at a time, and an older version goes through every `Step` since, in order
   (`each_older_shape_goes_through_every_step_since_and_the_newest_through_none`). A kind's version
   is the number of its steps and one more, so a step cannot be forgotten in it.
+- **A model is pressed as it is kept** (`pressed.rs`, `Model::pressed`): the plain layout `Model::packed` writes, cut into
+  pieces where a `Writer` was `Told` what a stream holds. Corners, holds, what stands beside them and shifts go through
+  meshoptimizer's code for attributes, triangles through its code for triangles, a mesh's named corners through the one
+  for sequences, and a cluster's triangles through the one for triangles too, numbered on from cluster to cluster so
+  that it finds its edges. Each piece then goes through LZ4 where that is smaller, and pieces are pressed and unpressed
+  on every thread. **Only the bytes on the disk differ**: what is unpressed is the plain layout to the last byte, so
+  every check and every older step reads what it always did, and one from before is a single plain piece
+  (`pressed_not_at_all`).
+  - **The code for triangles begins a triangle at another corner than it did**, so how far each was turned stands behind it in
+    two bits (`triangles_that_begin_at_any_corner_begin_there_again`). A triangle begun elsewhere has other last
+    bits of what lies between its corners, and the finest clusters are to be the mesh to the last bit (`render.md`).
+  - **A piece is unpressed once as it is made and kept another way if it differs**
+    (`what_a_code_cannot_keep_is_kept_another_way`).
+  - The readers are the ones glTF's `EXT_meshopt_compression` is read by, and a piece may come to no more than
+    `MOST_OUT_OF_A_BYTE` times what is held of it at each of its two steps, and all of them together to no more than
+    that of the whole (`a_piece_that_claims_more_than_it_may_or_ends_early_is_refused`).
+
+  | | plain | pressed | read, plain and pressed |
+  |---|---|---|---|
+  | Bistro | 80.8 MB | 25.2 MB | 0.06 to 0.09 s, 0.10 to 0.15 s |
+  | Intel's Sponza | 130.4 MB | 43.0 MB | 0.08 to 0.11 s, 0.10 to 0.27 s |
+  | its curtains | 69.3 MB | 23.0 MB | 0.04 to 0.05 s, 0.05 to 0.10 s |
+
+  Cooking takes as long as it did, 5 to 14 s of which pressing is lost in the noise. Coordinates left exact are 1.9 MB
+  more of Bistro and 3.7 MB of Intel's Sponza; steps of 2^-10 would save 1.1 and 2.4 MB more and be seen. A corner cut
+  in two streams saves 2 to 3 %.
 - **A texture is read a level at a time** (`texture/apart.rs`, `Library::texture_since`): behind the versions it was
   cooked by stands an index, what it is and a digest of every level, sealed by a digest of its own, and then the levels,
   **coarsest first**, so the index and the tail come in one short read and nothing finer is touched

@@ -12,7 +12,7 @@ use crate::{
         laying::{Laying, Layings},
     },
     tidied::{
-        Rough,
+        Rough, Spots,
         moves::{Moved, Moves},
     },
 };
@@ -291,5 +291,6 @@ pub fn rough_of(
         tangents,
         at,
         indices,
+        spots: Spots::InFineSteps,
     })
 }

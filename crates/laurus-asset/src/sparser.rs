@@ -3,11 +3,12 @@ mod loose;
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use glam::{Mat3, Vec3, Vec4};
-use laurus_core::{BYTES_OF_A_CORNER, Beside, Corner, Grid, Hierarchy};
+use laurus_core::{BYTES_OF_A_CORNER, Beside, Corner, Grid};
 
 use crate::{
     model::{Follows, Mesh, Model},
     sparser::loose::Loose,
+    tidied::laid_out,
 };
 
 const FEWEST_PIECES: usize = 8;
@@ -68,25 +69,16 @@ fn corners_of(mesh: &Mesh) -> Vec<Corner> {
         .collect()
 }
 
-fn packed(corners: &[Corner], loose: &Loose, indices: Vec<u32>, material: u32) -> Option<Mesh> {
+fn packed(corners: &[Corner], loose: &Loose, indices: &[u32], material: u32) -> Option<Mesh> {
     let grid = Grid::around(corners.iter().map(|corner| corner.position))?;
 
-    let mesh = Mesh {
+    laid_out(
         grid,
-        corners: corners
-            .iter()
-            .flat_map(|corner| grid.packed(corner))
-            .collect(),
+        corners.iter().map(|corner| grid.packed(corner)).collect(),
+        loose.packed(),
         indices,
         material,
-        holds: Vec::new(),
-        besides: loose.packed(),
-        clumps: Vec::new(),
-        hierarchy: Hierarchy::default(),
-        morphs: Vec::new(),
-    };
-
-    Some(mesh.in_one_clump())
+    )
 }
 
 fn pieces_of(corners: &[Corner], indices: &[u32]) -> Vec<Piece> {
@@ -490,7 +482,7 @@ impl Mesh {
 
         let (corners, loose) = without_the_unused(&corners, &loose, &mut indices);
 
-        packed(&corners, &loose, indices, self.material)
+        packed(&corners, &loose, &indices, self.material)
     }
 
     pub fn sparser(&self, share: f32) -> Option<Self> {
@@ -529,7 +521,7 @@ impl Mesh {
             }
         }
 
-        packed(&kept, &kept_loose, indices, self.material)
+        packed(&kept, &kept_loose, &indices, self.material)
     }
 
     pub const fn triangles(&self) -> usize {
@@ -609,7 +601,7 @@ impl Model {
                     );
                 }
 
-                packed(&corners, &loose, indices, material)
+                packed(&corners, &loose, &indices, material)
             })
             .collect()
     }

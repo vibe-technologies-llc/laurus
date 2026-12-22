@@ -12,7 +12,8 @@ pub use self::variants::{NoSuchVariant, Variant, Worn, with_no_variants};
 use crate::{
     clusters::Kept,
     error::Result,
-    packed::{Reader, Writer},
+    packed::{Reader, Told, Writer},
+    pressed,
     rig::{
         Rig, read_dial, read_morphing, read_name, read_rows, read_weighing, write_dial,
         write_morphing, write_weighing,
@@ -582,8 +583,13 @@ fn write_each_or_none<T>(
 
 fn write_morph(writer: &mut Writer, morph: &Morph) {
     writer.floats(&[morph.farthest, morph.tilts_at_most]);
-    writer.numbers(&morph.corners);
-    writer.numbers(morph.shifts.as_flattened());
+    writer.indices(&morph.corners, Told::Sequence);
+    writer.indices(
+        morph.shifts.as_flattened(),
+        Told::Attributes {
+            stride: size_of::<PackedShift>() as u8,
+        },
+    );
 }
 
 fn read_morph(reader: &mut Reader<'_>) -> Result<Morph> {
@@ -782,6 +788,20 @@ impl Mesh {
 
 impl Model {
     pub fn packed(&self) -> Vec<u8> {
+        self.written().done()
+    }
+
+    pub fn pressed(&self) -> Vec<u8> {
+        let (whole, streams) = self.written().with_its_streams();
+
+        pressed::pressed(&whole, &streams)
+    }
+
+    pub fn unpressed(bytes: &[u8]) -> Result<Self> {
+        Self::unpacked(&pressed::unpressed(Kind::Model, bytes)?)
+    }
+
+    fn written(&self) -> Writer {
         let mut writer = Writer::default();
 
         writer.each(&self.textures, |writer, name| writer.bytes(name));
@@ -789,10 +809,20 @@ impl Model {
         writer.each(&self.meshes, |writer, mesh| {
             writer.floats(&mesh.grid.centre);
             writer.floats(&[mesh.grid.half]);
-            writer.bytes(&mesh.corners);
-            writer.numbers(&mesh.indices);
+            writer.stream(
+                &mesh.corners,
+                Told::Attributes {
+                    stride: BYTES_OF_A_CORNER as u8,
+                },
+            );
+            writer.indices(&mesh.indices, Told::Triangles);
             writer.number(mesh.material);
-            writer.bytes(&mesh.holds);
+            writer.stream(
+                &mesh.holds,
+                Told::Attributes {
+                    stride: BYTES_OF_A_HOLD as u8,
+                },
+            );
         });
         writer.each(&self.placings, |writer, placing| {
             writer.number(placing.mesh);
@@ -841,7 +871,12 @@ impl Model {
         {
             writer.each(&self.meshes, |writer, mesh| {
                 writer.number(mesh.besides.what.in_a_word());
-                writer.bytes(&mesh.besides.bytes);
+                writer.stream(
+                    &mesh.besides.bytes,
+                    Told::Attributes {
+                        stride: mesh.besides.what.bytes_a_corner() as u8,
+                    },
+                );
             });
         } else {
             writer.number(0);
@@ -894,7 +929,7 @@ impl Model {
             |writer, clip| writer.each(&clip.turnings, write_weighing),
         );
 
-        writer.done()
+        writer
     }
 
     fn is_followed(&self, placing: &Placing, joints: &[usize]) -> bool {

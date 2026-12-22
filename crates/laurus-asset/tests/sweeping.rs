@@ -78,7 +78,7 @@ const A_MODEL: (Kind, &[Step]) = (
     Kind::Model,
     &[
         unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped,
-        unstepped,
+        unstepped, unstepped,
     ],
 );
 const A_MODEL_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Model, &[unstepped]);
@@ -216,13 +216,13 @@ fn what_an_older_laurus_cooked_goes_at_once_and_what_a_newer_one_did_goes_by_its
         &older_model,
         A_MODEL,
         &[OLDER_THAN_ANY; 2],
-        &now.it.packed(),
+        &now.it.pressed(),
     );
     cooked_as(
         &newer_model,
         A_MODEL,
         &[NEWER_THAN_ANY; 2],
-        &now.it.packed(),
+        &now.it.pressed(),
     );
     cooked_as(&older_texture, A_TEXTURE, &[OLDER_THAN_ANY], &packed);
     cooked_as(&newer_texture, A_TEXTURE, &[NEWER_THAN_ANY], &packed);

@@ -9,12 +9,13 @@ use std::{
 use crate::{
     error::{Error, Result},
     files, model,
+    pressed::pressed_not_at_all,
     stored::{BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored},
     texture::{self, Levels, Since, Texture, Unread},
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 12;
+pub const MODELS_COOKED_AS: u32 = 13;
 pub const CUT_AS: u32 = 1;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 
@@ -36,6 +37,7 @@ pub const MODELS: Shelf = Shelf {
         model::with_no_chips,
         model::with_no_variants,
         model::with_no_dials,
+        without_being_pressed,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
@@ -94,6 +96,14 @@ fn without_saying_how_it_was_cooked<const NUMBERS: usize>(mut bytes: Vec<u8>) ->
     bytes.splice(0..0, not_said.collect::<Vec<u8>>());
 
     Ok(bytes)
+}
+
+fn without_being_pressed(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let (says_how, packed) = bytes
+        .split_at_checked(MODELS.bytes_that_say_how())
+        .ok_or(Error::Unreadable { kind: Kind::Model })?;
+
+    Ok([says_how, &pressed_not_at_all(packed)].concat())
 }
 
 fn cook_of(said: &[u8], today: &[u32]) -> Cook {

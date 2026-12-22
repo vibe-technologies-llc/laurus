@@ -33,6 +33,10 @@ const MODELS: &[&str] = &[
     "a_model_of_any_bytes_is_whole_or_refused",
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
 ];
+const PRESSED: &[&str] = &[
+    "what_is_pressed_of_any_bytes_comes_out_whole_or_is_refused",
+    "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
+];
 const STORED: &[&str] = &[
     "a_model_of_any_bytes_is_whole_or_refused",
     "a_texture_of_any_bytes_is_whole_or_refused",
@@ -203,6 +207,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/picture.rs", TriedBy(PICTURES)),
     ("laurus-asset/src/picture/profile.rs", TriedBy(PROFILES)),
     ("laurus-asset/src/picture/told.rs", TriedBy(PICTURES)),
+    ("laurus-asset/src/pressed.rs", TriedBy(PRESSED)),
     ("laurus-asset/src/rig.rs", TriedBy(MODELS)),
     ("laurus-asset/src/stored.rs", TriedBy(STORED)),
     (

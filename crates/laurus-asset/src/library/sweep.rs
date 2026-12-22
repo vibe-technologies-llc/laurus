@@ -173,7 +173,7 @@ fn is_a_folder_itself(path: &Path) -> Result<bool> {
 }
 
 fn textures_named_by(path: &Path) -> Result<Option<Vec<[u8; BYTES_OF_A_NAME]>>> {
-    match MODELS.looked_into(path, Model::unpacked) {
+    match MODELS.looked_into(path, Model::unpressed) {
         Ok(model) => Ok(Some(model.textures)),
         Err(Error::FromTheFuture { .. }) => Ok(Some(Vec::new())),
 

@@ -303,6 +303,25 @@ fn a_model_of_any_bytes_is_whole_or_refused() {
     });
 }
 
+#[test]
+fn what_is_pressed_of_any_bytes_comes_out_whole_or_is_refused() {
+    let models = [with_a_hierarchy(), one_of_everything(), Model::default()];
+
+    Fuzzer::of_bytes(models.map(|model| model.pressed())).each(|bytes| {
+        let read = Model::unpressed(bytes);
+
+        if let Ok(model) = &read {
+            let again = Model::unpressed(&model.pressed()).expect("what was pressed");
+
+            model_holds(model);
+
+            assert!(again == *model);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
 fn in_cells(png: &[u8]) -> Texture {
     let read_as = ReadAs {
         role: Role::Colour,
@@ -359,7 +378,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let scratch = Scratch::made();
     let path = scratch.path("stored");
 
-    let model = with_a_hierarchy().packed();
+    let pressed = with_a_hierarchy().pressed();
+    let before_pressed = with_a_hierarchy().packed();
     let png = &pngs()[0];
     let texture = Texture::from_source(png, Role::Colour).expect("a texture");
 
@@ -388,6 +408,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_chips,
         saying_before_variants,
         saying_before_dials,
+        saying_before_pressed,
     ] = [
         before_besides,
         before_hierarchies,
@@ -396,6 +417,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         before_chips,
         before_variants,
         before_dials,
+        &before_pressed,
     ]
     .map(saying_how);
 
@@ -406,7 +428,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         seeds.push(fs::read(&path).expect("what was kept"));
     };
 
-    kept(&|| MODELS.keeps(&path, &model).expect("a model is kept"));
+    kept(&|| MODELS.keeps(&path, &pressed).expect("a model is kept"));
     kept(&|| {
         TEXTURES
             .keeps(&path, &texture.packed())
@@ -423,6 +445,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_chips,
         &saying_before_variants,
         &saying_before_dials,
+        &saying_before_pressed,
     ]
     .into_iter()
     .enumerate()
@@ -467,7 +490,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
             MODELS.looks(&path).expect("a file that is there");
             TEXTURES.looks(&path).expect("a file that is there");
 
-            let model = MODELS.looked_into(&path, Model::unpacked);
+            let model = MODELS.looked_into(&path, Model::unpressed);
             let texture = TEXTURES.looked_into(&path, Texture::unpacked);
 
             if let Ok(model) = &model {

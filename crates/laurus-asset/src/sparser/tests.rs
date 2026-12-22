@@ -1,11 +1,12 @@
 use std::f32::consts::{PI, TAU};
 
 use glam::Vec3;
-use laurus_core::{Beside, Besides, Corner, Sets, packed_spot, packed_tint};
+use laurus_core::{BYTES_OF_A_CORNER, Beside, Besides, Corner, Sets, packed_spot, packed_tint};
 
 use super::{Loose, corners_of, packed, pieces_of};
-use crate::model::{
-    Cut, Follows, Inside, Material, Mesh, Model, Placing, Reflects, Surface, Textured,
+use crate::{
+    model::{Cut, Follows, Inside, Material, Mesh, Model, Placing, Reflects, Surface, Textured},
+    tidied::ordered::misses,
 };
 
 const fn plain() -> Material {
@@ -78,7 +79,7 @@ fn bush() -> Mesh {
         strip(&mut corners, &mut indices, root, [0.05, 0.1]);
     }
 
-    packed(&corners, &Loose::default(), indices, 3).expect("a mesh")
+    packed(&corners, &Loose::default(), &indices, 3).expect("a mesh")
 }
 
 #[test]
@@ -134,7 +135,7 @@ fn long_blades_grow_wider_and_no_longer() {
         );
     }
 
-    let sparser = packed(&corners, &Loose::default(), indices, 0)
+    let sparser = packed(&corners, &Loose::default(), &indices, 0)
         .and_then(|tuft| tuft.sparser(0.25))
         .expect("a sparser one");
 
@@ -159,7 +160,7 @@ fn what_is_of_one_piece_is_not_made_sparser() {
 
     strip(&mut corners, &mut indices, Vec3::ZERO, [1.0, 1.0]);
 
-    let whole = packed(&corners, &Loose::default(), indices, 0).expect("a mesh");
+    let whole = packed(&corners, &Loose::default(), &indices, 0).expect("a mesh");
 
     assert!(whole.sparser(0.1).is_none());
 }
@@ -171,8 +172,7 @@ fn a_model_becomes_a_mesh_a_material_with_all_of_it_where_it_was_placed() {
 
     strip(&mut corners, &mut indices, Vec3::ZERO, [1.0, 2.0]);
 
-    let mesh =
-        |material| packed(&corners, &Loose::default(), indices.clone(), material).expect("a mesh");
+    let mesh = |material| packed(&corners, &Loose::default(), &indices, material).expect("a mesh");
     let placed = |mesh, at: [f32; 3], flip: f32| Placing {
         mesh,
         rows: [
@@ -250,7 +250,7 @@ fn a_thing_of_one_piece_is_made_of_fewer_triangles_and_keeps_its_shape() {
         }
     }
 
-    let ball = packed(&corners, &Loose::default(), indices, 0).expect("a ball");
+    let ball = packed(&corners, &Loose::default(), &indices, 0).expect("a ball");
     let coarse = ball.coarser(0.1).expect("a coarser one");
 
     let share = coarse.triangles() as f32 / ball.triangles() as f32;
@@ -326,7 +326,7 @@ fn a_mesh_with_nothing_beside_it_is_white_and_read_by_its_own_coordinates_among_
 
     strip(&mut corners, &mut indices, Vec3::ZERO, [1.0, 2.0]);
 
-    let plainly = packed(&corners, &Loose::default(), indices, 0).expect("a mesh");
+    let plainly = packed(&corners, &Loose::default(), &indices, 0).expect("a mesh");
 
     let placed = |mesh| Placing {
         mesh,
@@ -368,4 +368,44 @@ fn a_mesh_with_nothing_beside_it_is_white_and_read_by_its_own_coordinates_among_
                 .all(|(found, wanted)| (found - wanted).abs() < 2e-3)
         );
     }
+}
+
+#[test]
+fn what_is_made_lighter_is_in_clumps_and_in_the_order_the_cache_is_kind_to() {
+    let (mut corners, mut indices) = (Vec::new(), Vec::new());
+
+    for number in 0..1200 {
+        let at = Vec3::new((number * 7 % 40) as f32, 0.0, (number * 13 % 30) as f32);
+
+        strip(&mut corners, &mut indices, at, [0.4, 0.6]);
+    }
+
+    indices
+        .as_chunks_mut::<3>()
+        .0
+        .sort_by_key(|triangle| (triangle[0] * 31 + triangle[2]) * 7919 % 4801);
+
+    let shuffled = misses(&indices, corners.len());
+    let whole = packed(&corners, &Loose::default(), &indices, 0).expect("a mesh");
+    let lighter = whole.lighter(0.5).expect("a lighter one");
+
+    for mesh in [&whole, &lighter] {
+        let count = mesh.corners.len() / BYTES_OF_A_CORNER;
+        let in_clumps: u32 = mesh.clumps.iter().map(|clump| clump.indices).sum();
+
+        let mut met = 0;
+
+        for index in &mesh.indices {
+            assert!(*index <= met);
+
+            met = met.max(index + 1);
+        }
+
+        assert!(mesh.clumps.len() > 1);
+        assert_eq!(in_clumps as usize, mesh.indices.len());
+        assert_eq!(misses(&mesh.indices, count), count as u64);
+    }
+
+    assert_eq!(whole.triangles(), indices.len() / 3);
+    assert!(misses(&whole.indices, corners.len()) < shuffled);
 }

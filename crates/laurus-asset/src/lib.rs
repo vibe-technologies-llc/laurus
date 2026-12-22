@@ -16,6 +16,7 @@ mod pack;
 mod packed;
 mod picture;
 mod plain;
+mod pressed;
 mod rig;
 mod sparser;
 mod stored;
