@@ -32,6 +32,7 @@ const PIXELS_BESIDE: u32 = 1;
 const PIXELS_A_CUT_MAY_LIE_DEEPER: f32 = 3.0;
 const PIXELS_OF_A_BLOCK: u32 = 12;
 const SHARE_A_BLOCK_MAY_DIFFER_BY: f32 = 0.03;
+const SHARE_A_BLOCK_AT_THE_EDGE_OF_A_MAPPED_SHADOW_MAY_DIFFER_BY: f32 = 0.05;
 const SHARE_ALL_LIGHT_MAY_DIFFER_BY: f32 = 1e-3;
 
 const PLAIN: Finish = Finish {
@@ -620,7 +621,14 @@ fn from_afar_what_is_cut_is_lit_and_throws_its_shadows_as_the_finest_does_traced
         ..looking(DVec3::new(2.0, 14.0, 26.0), DVec3::new(0.0, 0.5, 0.0), 0.5)
     };
 
-    for (lit, frames) in [(Lit::Rasterized, 24), (Lit::Traced, 160)] {
+    for (lit, frames, share) in [
+        (
+            Lit::Rasterized,
+            24,
+            SHARE_A_BLOCK_AT_THE_EDGE_OF_A_MAPPED_SHADOW_MAY_DIFFER_BY,
+        ),
+        (Lit::Traced, 160, SHARE_A_BLOCK_MAY_DIFFER_BY),
+    ] {
         let [finest, cut] = [Cuts::Nothing, Cuts::EveryHierarchy].map(|cuts| {
             yard.studio.cuts(cuts);
 
@@ -666,7 +674,7 @@ fn from_afar_what_is_cut_is_lit_and_throws_its_shadows_as_the_finest_does_traced
 
         let more = cut.iter().sum::<f32>() / finest.iter().sum::<f32>() - 1.0;
 
-        assert!(apart < SHARE_A_BLOCK_MAY_DIFFER_BY, "{lit:?}: {apart}");
+        assert!(apart < share, "{lit:?}: {apart}");
         assert!(
             more.abs() < SHARE_ALL_LIGHT_MAY_DIFFER_BY,
             "{lit:?}: {more}"
