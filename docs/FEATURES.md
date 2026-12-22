@@ -206,9 +206,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Wind that knows a shelter** (`physics.md`): it blows on limbs and cloth indoors as it does outside.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
-- [S] **What a guest shoves on foot** (`net.md`): what is tied to it by a joint does not move with it at once.
-- [S] **What a guest's own script does to whole entities** (`net.md`): one taken away, hung elsewhere or changed by a verb stays so,
-  where what it writes into a part goes back to what the host has.
+- [S] **A guest who shoves something at a high frame rate** (`net.md`): at 144 frames a second they lose their lead over it, since their walk is
+  played again against where it is now.
 - [S] **Figures that walk backwards** (`motion.md`): in `scenes/crowd.toml` and `scenes/watch.toml` a figure faces away from where its
   walker goes, and stands as it does.
 
@@ -340,5 +339,5 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Walkers seen from the side make room for one another** (`navigation.md`): they pass through each other in a flat scene.
 - [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
 - [S] **Feels marked by a click in the palette** (`editor.md`): how a tile feels is written as text today.
-- [S] **A flat scene over the network, measured** (`net.md`): a painted map is probably told to guests as whole text at each change, and a
-  vehicle a guest drives is probably not predicted ahead in a plane.
+- [S] **A flat scene over the network, measured** (`net.md`): a painted map is probably told to guests as whole text at each change, what a
+  guest's own script paints is noted and compared as whole text too, and a vehicle a guest drives is probably not predicted ahead in a plane.
