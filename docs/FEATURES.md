@@ -201,9 +201,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scene and runtime
 
-- [S] **Motion in the editor, further** (`motion.md`): a layer looked at, where only the clip of the model itself is
-  played; a mark set from the moment a motion is held at, where the clip of the motion is shown and not that of the
-  mark; and feet on the ground, which an edited world has none of that is solid.
 - [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
   toes go into the riser; and figures no one sees, which ask for the ground as those in view do.
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
@@ -235,9 +232,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the queue offers it would hand such a film to rav1d.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
-- [S] **The timeline, further** (`cutscenes.md`, `editor.md`): a cue drawn as long as its sound or video lasts, with its
-  waveform, where one without `lasts` is drawn to the end; the subtitles of what is cued shown at a moment, as the cutscene's own
-  lines are; and a place typed in the inspector while the timeline stands at a moment set as a key.
 - [S] **Who has asked to skip, shown** (`cutscenes.md`): while a skip waits for the others nothing is shown by itself; a game asks
   `asked_to_skip` and shows it as it likes.
 
@@ -254,32 +248,22 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [S] **Scripts written in the editor, of packs and by a dot** (`editor.md`): a function in a pack's script is gone to in a tab, but
-  saving it does not change what the pack holds; and one called by a dot (`me.goes_to(…)`) is not offered, hinted or gone to.
-- [S] **A fault in a used function that shares its name with one of the script's own** (`script.md`): where the two take different
-  numbers of arguments, `went_wrong` names the wrong file.
+- [S] **The engine's own verbs called by a dot** (`editor.md`): `me.fade(…)` is not offered, hinted or gone to, as a script's own functions are.
 - [S] **The profiler, further** (`profiling.md`): spans for the thread that decodes videos and for loops spread over
   threads, a step still running shown before it ends, and what solid shapes, scripts and the interface hold in memory; and the passes of other eyes in the card's lane.
 - [S] **Large files, further** (`git.md`): objects in `.git/lfs` that no recent commit needs freed; a half-fetched one gone on with; git's
   `http.*` proxy and certificate settings and `lfs.fetchexclude` heeded; thousands committed at once sooner than 15 s for
   5000, which are likely synced one by one; and *Stop* heard at once while commits are fetched from a host that hangs.
 - [M] **Files locked while one works on them** (`git.md`), by Git LFS's locks, since models and pictures cannot be merged.
-- [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
-  saved games.
+- [S] **Players' saves after an id changed** (`editor.md`, `scene.md`): saves of a released game are out of the editor's reach; the scene
+  would have to remember what its entities were once called.
+- [S] **A copy given up leaves its folder** (`editor.md`): an empty `sounds/` stays in the project after a copy was stopped.
 - [S] **Several views, further** (`editor.md`): a plane that cuts away what stands before a view seen straight on, where the front of a
   closed room shows its outer wall; lines between views dragged; true outlines and hidden marks in views not worked in, and navigation
   drawn there; and one that stays on a cutscene's camera while another is worked in.
 - [S] **F on what holds models without being one** (`editor.md`) comes too close, for it is framed as a point even where models hang from it.
-- [S] **A panel dropped onto another keeps its `rank`** (`editor.md`): only one put before, after or last takes the rank of what is there.
-- [S] **A state of a motion without a name, renamed** (`motion.md`): ways from any state have an empty `from` too, so they may be taken
-  for its own. Seen in the code and not tried.
-- [S] **An agent adds and places at a spot** (`mcp.md`): `add` and `place` say only what a thing is put under, so standing beside a
-  sibling takes a `hang` after them.
 - [S] **The redesigned editor used by hand** (`editor.md`): its workspaces, palette, foldable groups and motion have been seen in
   pictures and driven by tests, and no one has worked in it.
-- [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
-  a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
-  They follow the look in code and have been seen by no one.
 
 ## Input
 
