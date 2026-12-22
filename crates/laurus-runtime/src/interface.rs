@@ -29,7 +29,8 @@ use laurus_platform::{
     Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
 };
 use laurus_render::{
-    Area, Corner, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Shows, Sight, Standing, View,
+    Area, Corner, EyeId, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Shows, Sight, Standing,
+    View,
 };
 use laurus_scene::{Clock, Id, Known};
 
@@ -449,6 +450,10 @@ pub fn the_interface_hears(world: &mut World) {
     }
 
     world.resource_mut::<Chosen>().0 = chosen;
+}
+
+pub(crate) const fn eye_in(panel: Entity) -> EyeId {
+    EyeId(panel.to_bits())
 }
 
 pub(crate) fn looked_for(world: &mut World, screen: Size) -> Vec<Sight> {
@@ -884,10 +889,11 @@ impl Screen {
         self.pieces.extend(drawn.runs.iter().map(|run: &Run| Piece {
             first_index: run.first_index + first_index,
             indices: run.indices,
-            shows: Shows::Sheet(match run.from {
-                From::Sheet => ground,
-                From::Picture(picture) => sheet_of(picture),
-            }),
+            shows: match run.from {
+                From::Sheet => Shows::Sheet(ground),
+                From::Picture(picture) => Shows::Sheet(sheet_of(picture)),
+                From::Eye(shown_by) => Shows::Eye(eye_in(shown_by)),
+            },
             within: world_in,
             stands: run.ahead.map(|ahead| Standing {
                 ahead,

@@ -10,7 +10,9 @@ use super::{Interface, Seen, Stroke, Taken, Toward, Way};
 use crate::{
     drawn::{Drawn, Source},
     easing::Eased,
-    parts::{Bar, Button, Field, Followed, Label, Panel, Picture, Scrolls, Slider, Tick, Words},
+    parts::{
+        Bar, Button, Eyepiece, Field, Followed, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
+    },
 };
 
 const SIZE: [u32; 2] = [1920, 1080];
@@ -2028,4 +2030,150 @@ fn a_panel_grows_in_the_steps_a_label_shrinks_in_and_no_farther_than_eight_times
     assert!((wide_at(a_step * 0.999) - 200.0 * a_step).abs() < 1e-3);
     assert_eq!(wide_at(100.0), 1600.0);
     assert_eq!(wide_at(f32::NAN), wide_at(0.0));
+}
+
+fn from_the_door() -> Eyepiece {
+    Eyepiece {
+        of: "door".to_owned(),
+        ..Eyepiece::default()
+    }
+}
+
+#[test]
+fn a_panel_with_an_eye_is_filled_by_what_is_seen_and_worn_as_a_picture_is() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let panel = Panel {
+        wide: Some(400.0),
+        high: Some(100.0),
+        within: 10.0,
+        ..Panel::default()
+    };
+    let half_of_it = Picture {
+        colour: LIT,
+        opacity: 0.5,
+        share: 0.5,
+        ..Picture::default()
+    };
+
+    let plain = world.spawn((panel.clone(), from_the_door())).id();
+    let tinted = world.spawn((panel, from_the_door(), half_of_it)).id();
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    let eyes = interface.eyes();
+    let drawn = interface.drawn();
+    let run_of = |panel: Entity| {
+        drawn
+            .runs
+            .iter()
+            .find(|run| run.from == Source::Eye(panel))
+            .copied()
+            .expect("a run")
+    };
+
+    let area_of = |panel: Entity| {
+        let run = run_of(panel);
+
+        area_where(drawn, |index| {
+            (run.first_index..run.first_index + run.indices).contains(&(index as u32))
+        })
+    };
+    let colour_of = |panel: Entity| {
+        let first = drawn.indices[run_of(panel).first_index as usize];
+
+        drawn.corners[first as usize].colour
+    };
+
+    assert_eq!(eyes.len(), 2);
+    assert!(eyes.iter().all(|laid| laid.size == [380.0, 80.0]));
+    assert_eq!(area_of(plain), 380.0 * 80.0);
+    assert_eq!(area_of(tinted), 190.0 * 80.0);
+    assert_eq!(colour_of(plain), [1.0; 4]);
+    assert_eq!(colour_of(tinted), ink(LIT, 0.5));
+    assert!(interface.pictures_lacking().is_empty());
+}
+
+#[test]
+fn an_eye_is_open_only_where_something_of_it_is_seen() {
+    let is_open = |panel: Panel, opacity: f32, of: &str| {
+        let mut world = World::new();
+        let mut interface = Interface::default();
+
+        world.spawn((
+            panel,
+            Picture {
+                opacity,
+                ..Picture::default()
+            },
+            Eyepiece {
+                of: of.to_owned(),
+                ..Eyepiece::default()
+            },
+        ));
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        !interface.eyes().is_empty()
+    };
+    let hidden = Panel {
+        shown: false,
+        ..Panel::default()
+    };
+    let closed = Panel {
+        high: Some(0.0),
+        ..Panel::default()
+    };
+
+    assert!(is_open(Panel::default(), 1.0, "door"));
+    assert!(!is_open(Panel::default(), 0.0, "door"));
+    assert!(!is_open(Panel::default(), 1.0, ""));
+    assert!(!is_open(hidden, 1.0, "door"));
+    assert!(!is_open(closed, 1.0, "door"));
+}
+
+#[test]
+fn an_eye_scrolled_out_of_its_list_is_closed_and_a_mirror_turns_over_what_it_sees() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let list = world
+        .spawn((
+            Panel {
+                wide: Some(200.0),
+                high: Some(100.0),
+                ..Panel::default()
+            },
+            Scrolls::default(),
+        ))
+        .id();
+    let [first, _] = [0, 1].map(|rank| {
+        world
+            .spawn((
+                Panel {
+                    rank,
+                    high: Some(150.0),
+                    ..Panel::default()
+                },
+                Eyepiece {
+                    flips: true,
+                    ..from_the_door()
+                },
+                ChildOf(list),
+            ))
+            .id()
+    });
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    let open: Vec<Entity> = interface.eyes().iter().map(|laid| laid.shown_by).collect();
+    let across: Vec<f32> = interface.drawn().corners[..2]
+        .iter()
+        .map(|corner| corner.within[0])
+        .collect();
+
+    assert_eq!(open, [first]);
+    assert_eq!(across, [1.0, 0.0]);
 }

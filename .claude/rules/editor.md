@@ -729,7 +729,8 @@ itself is `2d.md`).
 - **What a frame costs is what the device took over each pass** (`Costs`), handed on by the session as the
   renderer measured it (`Around`'s `timed`, the same `capture --times` prints), and above them as large figures the frame as a whole,
   how many meshes were drawn, outside the view and hidden, and under the pointer how many clusters and triangles that came to (`Around`'s `culled`). Passes of one name are one
-  cost, in the order they run, each averaged over the last frames, and one that no longer runs fades and goes.
+  cost, in the order they run, each averaged over the last frames, and one that no longer runs fades and goes. What other eyes were drawn in the frame
+  are one cost together, `other eyes` (`Eyes::took`).
   A picture has no session to time, so with the pane in front `--picture` films a few frames as played first,
   and so it does for the graph.
 - **How many rays each traced pixel cast is told beside it**, as a figure of its own: the mean, the most and

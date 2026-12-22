@@ -1,3 +1,5 @@
+use bevy_ecs::entity::Entity;
+
 use crate::{
     filled::{Region, Ring},
     laid::Rect,
@@ -16,6 +18,7 @@ pub struct Corner {
 pub enum Source {
     Sheet,
     Picture(PictureId),
+    Eye(Entity),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,7 +79,7 @@ impl Drawn {
 
     pub fn turned_picture(
         &mut self,
-        picture: PictureId,
+        from: Source,
         (cut, regions): (&Cut, Option<&[Region]>),
         (middle, toward): ([f32; 2], [f32; 2]),
         colour: [f32; 4],
@@ -98,10 +101,7 @@ impl Drawn {
                 })
                 .collect();
 
-            self.fan(
-                Source::Picture(picture),
-                &around_cut_to(self.cut.as_ref(), around),
-            );
+            self.fan(from, &around_cut_to(self.cut.as_ref(), around));
         }
     }
 
@@ -127,16 +127,13 @@ impl Drawn {
 
     pub fn picture(
         &mut self,
-        picture: PictureId,
+        from: Source,
         (cut, regions): (&Cut, Option<&[Region]>),
         colour: [f32; 4],
     ) {
         if regions.is_some() {
             for piece in pieces_of(cut, regions, colour) {
-                self.fan(
-                    Source::Picture(picture),
-                    &around_cut_to(self.cut.as_ref(), piece),
-                );
+                self.fan(from, &around_cut_to(self.cut.as_ref(), piece));
             }
 
             return;
@@ -144,12 +141,7 @@ impl Drawn {
 
         let corners = |rect: &Rect| [rect.at, [0, 1].map(|axis| rect.at[axis] + rect.size[axis])];
 
-        self.four_of(
-            Source::Picture(picture),
-            corners(&cut.rect),
-            corners(&cut.within),
-            colour,
-        );
+        self.four_of(from, corners(&cut.rect), corners(&cut.within), colour);
     }
 
     pub fn ring(&mut self, ring: &Ring, colour: [f32; 4], sheet: &mut Sheet) -> Result<(), Full> {
@@ -475,7 +467,7 @@ fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{Drawn, cut_to};
+    use super::{Drawn, Source, cut_to};
     use crate::{
         laid::Rect,
         pictures::{Cut, PictureId},
@@ -554,7 +546,7 @@ mod tests {
 
             drawn.is_cut_to(cut);
             drawn.turned_picture(
-                PictureId(0),
+                Source::Picture(PictureId(0)),
                 (&of, None),
                 ([20.0, 30.0], [1.0, 0.0]),
                 [1.0; 4],

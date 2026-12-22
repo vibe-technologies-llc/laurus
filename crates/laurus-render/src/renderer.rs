@@ -100,6 +100,7 @@ struct ForWorlds {
 pub struct Renderer {
     compiling: Behind,
     recorder: Recorder,
+    timed: Vec<Timed>,
     pattern: Pipeline,
     waiting: Pipeline,
     screened: Pipeline,
@@ -173,6 +174,7 @@ impl Renderer {
         Ok(Self {
             compiling,
             recorder: Recorder::new(gpu.device())?,
+            timed: Vec::new(),
             pattern,
             waiting,
             screened,
@@ -344,7 +346,7 @@ impl Renderer {
     }
 
     pub fn timed(&self) -> &[Timed] {
-        self.recorder.timed()
+        &self.timed
     }
 
     pub const fn measured(&self) -> &Measured {
@@ -723,6 +725,9 @@ impl Renderer {
 
         self.waited += ran.waited();
         self.run_drawn = Some(ran.run());
+        self.timed.clear();
+        self.timed.extend_from_slice(self.recorder.timed());
+        self.timed.extend(others.took());
 
         self.sights.hears(asked, self.recorder.landed());
         self.likenesses.hears(likened, self.recorder.landed());

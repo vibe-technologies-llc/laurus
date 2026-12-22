@@ -63,6 +63,10 @@ panel = { wide = 3.0, high = 16.0, colour = [0.95, 0.96, 0.98], opacity = 1.0, r
 style.rests_on = "needle"
 panel = { wide = 6.0, high = 6.0, opacity = 0.8, round = 3.0 }
 
+[entities.framed]
+style.rests_on = "plate"
+panel = { within = 4.0, gap = 0.0, round = 6.0 }
+
 [entities.named]
 style.rests_on = "plate"
 panel = { stands = "bottom", within = 8.0, apart = 0.0, opacity = 0.5, round = 8.0 }

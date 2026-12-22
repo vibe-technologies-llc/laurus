@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::time::Duration;
+use std::{collections::BTreeMap, mem, time::Duration};
 
 use laurus_platform::Size;
 use laurus_render::{Crowd, Effort, EyeId, Glance, Reveal, Scene, Shot, View};
@@ -22,6 +22,34 @@ pub struct Beside {
 pub struct Onlooker {
     pub looks: Beside,
     pub crowds: Vec<Crowd>,
+}
+
+#[derive(Default)]
+pub struct Sizes(BTreeMap<EyeId, Sized>);
+
+#[derive(Clone, Copy)]
+struct Sized {
+    asked: Size,
+    drawn: Size,
+}
+
+impl Sizes {
+    pub fn once_they_stay(&mut self, asked: impl IntoIterator<Item = (EyeId, Size)>) {
+        let before = mem::take(&mut self.0);
+
+        self.0.extend(asked.into_iter().map(|(eye, asked)| {
+            let drawn = match before.get(&eye) {
+                Some(sized) if sized.asked != asked => sized.drawn,
+                _ => asked,
+            };
+
+            (eye, Sized { asked, drawn })
+        }));
+    }
+
+    pub fn of(&self, eye: EyeId) -> Option<Size> {
+        self.0.get(&eye).map(|sized| sized.drawn)
+    }
 }
 
 pub fn angle_of_a_pixel(view: &View, size: Size) -> f32 {

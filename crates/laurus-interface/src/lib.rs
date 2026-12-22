@@ -23,13 +23,13 @@ pub use crate::{
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
-        Eye, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, UNITS_DOWN_THE_SCREEN, Way,
-        WritesAt, is_of_the_interface, read_as,
+        Eye, EyeLaid, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, UNITS_DOWN_THE_SCREEN,
+        Way, WritesAt, is_of_the_interface, read_as,
     },
     laid::Rect,
     parts::{
-        Bar, Button, Field, Followed, Follows, Label, MOST_TYPED, Panel, Picture, Scrolls, Slider,
-        Style, Tick, Wears, Words,
+        Bar, Button, Eyepiece, Field, Followed, Follows, Label, LitAs, MOST_TYPED, Panel, Picture,
+        Scrolls, Slider, Style, Tick, Wears, Words,
     },
     pictures::{Lacking, PictureId},
     sheet::Sheet,

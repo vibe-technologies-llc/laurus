@@ -13,8 +13,8 @@ use bevy_ecs::{
 use laurus_core::span;
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Bar, Button, Field, Follows, Interface, Label, Language, Panel, Picture, Scrolls, Slider,
-    Speech, Style, Tick, Wears, Words,
+    Bar, Button, Eyepiece, Field, Follows, Interface, Label, Language, Panel, Picture, Scrolls,
+    Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
     Boat, Body, Breaks, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rivers, Rope, Rudder,
@@ -347,6 +347,7 @@ impl Default for Game {
                 .with::<Panel>()
                 .with::<Words>()
                 .with::<Picture>()
+                .with::<Eyepiece>()
                 .with::<Bar>()
                 .with::<Follows>()
                 .with::<Label>()

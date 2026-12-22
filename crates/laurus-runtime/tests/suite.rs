@@ -9,6 +9,7 @@ mod cutscenes;
 mod decals;
 mod decoding;
 mod exporting;
+mod eyes;
 mod films;
 mod generating;
 #[path = "../../laurus-wayland/tests/hosted.rs"]

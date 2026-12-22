@@ -63,6 +63,8 @@ threads by rayon.
   (`the_last_frames_are_told_what_the_card_took_once_it_is_stopped_and_no_more_are_kept`). Going on lets go of the choice.
 - **With none chosen the newest frame is followed**, one for a quarter of a second, or nothing could be read.
 - **A frame is late from a quarter past what it was meant to take**, and is `WARNING` in the strip, its line the time meant.
+- **The card's lane is the frame's own graph.** Other eyes run graphs of their own before it (`render.md`), so what they took is read in the
+  Costs pane, together.
 - **Lanes stand main thread first, then the card, then the others.** A thread that only waited has none. The wheel zooms about the
   pointer, a drag moves, a double click fits a span or the whole frame. A bar is lighter the more of the frame it took
   *alone*, without what ran inside it, which is also what the costliest are sorted by; waits are sunken and stand last.

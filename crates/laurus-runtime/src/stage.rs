@@ -1,3 +1,4 @@
+mod eyes;
 mod listening;
 mod panels;
 mod scrubbed;
@@ -29,9 +30,8 @@ use laurus_physics::{Forms, Shard};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
-    Found, Glance, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay,
-    Placing, Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind,
-    World,
+    Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
+    Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -39,7 +39,7 @@ use laurus_scene::{
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
-use self::scrubbed::Scrubbed;
+use self::{eyes::EyesOfPanels, scrubbed::Scrubbed};
 pub use self::{
     panels::{InPixels, PanelThere},
     scrubbed::{Led, Moment},
@@ -77,8 +77,7 @@ use crate::{
     project::Opened,
     record::Record,
     regions::{
-        Afar, LooksBeside, LooksFrom, Regions, from_where_one_looks, where_it_truly_is,
-        with_the_regions,
+        Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
     },
     rivers::Rivers,
     roots::Roots,
@@ -200,6 +199,8 @@ pub struct Stage {
     watcher: Watcher,
     eye: Eye,
     onlookers: Vec<Onlooker>,
+    beside: Vec<Beside>,
+    eyes_of_panels: EyesOfPanels,
     written_again: Receiver<String>,
 }
 
@@ -760,6 +761,8 @@ impl Stage {
             watcher,
             eye,
             onlookers: Vec::new(),
+            beside: Vec::new(),
+            eyes_of_panels: EyesOfPanels::default(),
             written_again,
         };
 
@@ -1422,60 +1425,6 @@ impl Stage {
         );
     }
 
-    pub fn also_shows(&mut self, beside: impl IntoIterator<Item = Beside>) {
-        let Self {
-            game,
-            strewing,
-            onlookers,
-            ..
-        } = self;
-
-        let mut before = mem::take(onlookers);
-
-        onlookers.extend(beside.into_iter().map(|looks| {
-            let sight = looks.sight();
-            let is_it = |onlooker: &Onlooker| {
-                onlooker.looks.eye == looks.eye
-                    && onlooker.looks.sight().angle_of_a_pixel == sight.angle_of_a_pixel
-            };
-
-            let crowds = match before.iter().position(is_it) {
-                Some(known) => before.swap_remove(known).crowds,
-
-                None => {
-                    let mut crowds = Vec::new();
-
-                    strewing.stood_into(&game.world, sight.angle_of_a_pixel, &mut crowds);
-                    crowds
-                }
-            };
-
-            Onlooker { looks, crowds }
-        }));
-
-        game.world.insert_resource(LooksBeside(
-            onlookers
-                .iter()
-                .map(|onlooker| onlooker.looks.view.position)
-                .collect(),
-        ));
-    }
-
-    pub(crate) fn glances(&self, since_the_last: Duration) -> Vec<Glance<'_>> {
-        self.onlookers
-            .iter()
-            .map(|onlooker| {
-                let scene = self.shown.scene_seen_from(
-                    onlooker.looks.view.position,
-                    &self.waters,
-                    &self.rivers,
-                );
-
-                onlooker.glance(scene, since_the_last)
-            })
-            .collect()
-    }
-
     pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
         self.wait_for_what_is_coming();
 
@@ -1950,11 +1899,17 @@ impl Stage {
             waters,
             rivers,
             finer,
+            onlookers,
             ..
         } = self;
 
         finer.wait_for_what_comes(world);
 
+        let of_other_eyes = onlookers.iter().map(|onlooker| {
+            let scene = shown.scene_seen_from(onlooker.looks.view.position, waters, rivers);
+
+            onlooker.glance(scene, Duration::MAX).shot
+        });
         let shots: Vec<Pictured<'_>> = views
             .iter()
             .map(|view| Pictured {
@@ -1968,6 +1923,7 @@ impl Stage {
                 since_the_last: Duration::MAX,
                 reveals: None,
             })
+            .chain(of_other_eyes)
             .collect();
 
         studio
@@ -2002,6 +1958,7 @@ impl Stage {
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
         self.draws_the_grounds(world_in, view, false);
+        self.opens_every_eye();
         self.screen
             .shows_captions(&mut self.captions, &self.game.world, world_in)
     }
@@ -2010,6 +1967,14 @@ impl Stage {
         self.follows_what_is_said(view);
         self.screen
             .shows_once_all_is_there(&mut self.game.world, world_in, view)?;
+        self.opens_every_eye();
+
+        if !self.onlookers.is_empty() {
+            self.wait_for_what_is_coming();
+            self.screen
+                .shows_once_all_is_there(&mut self.game.world, world_in, view)?;
+        }
+
         self.draws_the_grounds(world_in, view, true);
         self.screen
             .shows_captions(&mut self.captions, &self.game.world, world_in)

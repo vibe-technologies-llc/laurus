@@ -44,6 +44,28 @@ parent = "someone"
 place = { at = [0.0, 1.6, 0.0], pitch = -6.0 }
 view = {}
 
+[entities.car]
+place = { at = [5.0, 0.0, 9.5], bearing = 60.0 }
+model.file = "models/car.glb"
+
+[entities.crate]
+place = { at = [-2.6, 0.5, 1.2], bearing = 25.0 }
+model.file = "models/crate.glb"
+
+[entities.other-crate]
+place = { at = [1.2, 0.5, 8.4], bearing = -12.0 }
+model.file = "models/crate.glb"
+
+[entities.above]
+parent = "someone"
+place = { at = [0.0, 24.0, 0.0], pitch = -90.0 }
+view = { field = 36.0, rank = 1 }
+
+[entities.behind]
+parent = "someone"
+place = { at = [0.0, 1.6, 0.0], bearing = 180.0 }
+view = { field = 40.0, rank = 2 }
+
 [entities.heads-up]
 script = { file = "scripts/heads-up.rhai", strikes_after = 0.6 }
 
@@ -67,6 +89,23 @@ scrolls = {}
 parent = "compass"
 wears.style = "look/needle"
 panel = { rank = 1, stands = "top" }
+
+[entities.map]
+parent = "heads-up"
+wears.style = "look/framed"
+panel = { stands = "top-right", holds = "over", wide = 260.0, high = 260.0 }
+eye = { of = "above", every = 2 }
+
+[entities.who-plays]
+parent = "map"
+wears.style = "look/dot"
+panel.stands = "middle"
+
+[entities.mirror]
+parent = "heads-up"
+wears.style = "look/framed"
+panel = { stands = "top-left", wide = 360.0, high = 140.0 }
+eye = { of = "behind", flips = true }
 
 [entities.vitals]
 parent = "heads-up"

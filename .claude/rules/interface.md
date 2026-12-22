@@ -13,7 +13,7 @@ What a game shows over its world is entities of the scene with the parts `panel`
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
 `scenes/heads-up.toml` shows what a game is played under: shares and numbers that follow a script, a compass, a name over
-an entity and numbers that rise where something was struck, every look of them from the styles of `scenes/looks.toml`.
+an entity, numbers that rise where something was struck, a map from above and a mirror, every look of them from the styles of `scenes/looks.toml`.
 
 ## Player settings
 
@@ -145,6 +145,55 @@ bar.share = 0.5
 - **`save:<slot>` is the picture beside a save** (`picture_meant`, `scene.md`): looked for in the game's own saves and nowhere else,
   never packed, and read again as its slot is saved again.
 - **A picture is tinted by its `colour`**: every corner of it carries the colour, and the overlay multiplies what it samples by it.
+
+## What another eye sees
+
+A panel with an `eye` shows the world as it is seen from another entity, a map, a mirror or a screen somebody watches:
+
+```toml
+[entities.above]
+parent = "someone"
+place = { at = [0.0, 24.0, 0.0], pitch = -90.0 }
+view = { field = 36.0 }
+
+[entities.map]
+panel = { stands = "top-right", wide = 260.0, high = 260.0 }
+eye = { of = "above", every = 2 }
+```
+
+- **It sees from the entity its `of` names**, looked for beside the panel first and then outward, by its `view` or as a plain one
+  there, so what the eye follows is said by what it hangs from
+  (`a_panel_shows_what_is_seen_from_something_in_the_scene_wherever_that_goes`). One named wrongly shows its panel alone and is said
+  once in the log (`EyesOfPanels`).
+- **It is laid as a picture is, but always fills the inside of its panel**, whose shape it takes: 320 by 180 where the panel says no size.
+  A `picture` beside it, with no file, says how it is tinted, seen through, filled by a share and turned, and a style gives both
+  (`a_panel_with_an_eye_is_filled_by_what_is_seen_and_worn_as_a_picture_is`). `flips` turns it over as a mirror does.
+- **What it costs is the game's to say**: `times` how many pixels it draws for each it is shown on, a side, `every` one frame in how many it is drawn
+  anew, and `lit` by what. Left unsaid it is as sharp as the panel, drawn each frame and lit by raster.
+- **It is closed where nothing of it is seen**: hidden, faded to nothing, of no size or scrolled out of its list
+  (`an_eye_is_open_only_where_something_of_it_is_seen`,
+  `an_eye_scrolled_out_of_its_list_is_closed_and_a_mirror_turns_over_what_it_sees`), and while an aspect of the picture is looked at.
+- **A panel that grows or shrinks keeps the size its eye was drawn at until it has stayed one frame** (`Sizes`), or every frame of an
+  easing would begin the eye anew.
+- **It sees the world and nothing laid over it**: no interface, no outline, and so never the panel it is shown in (`render.md`, *Other eyes*).
+  It meters its own exposure, or keeps the one its `view` says. Regions, ground, plants and textures come for it as for who plays, and
+  a capture waits for them.
+- **Where one joined another's world** an eye far from who plays sees only what the host tells them of (`net.md`).
+
+Measured in release beside other work, half of 120 frames below each number, as the card's time for one eye that goes slowly forward,
+on an RX 9070 XT:
+
+| | 256x256 | 480x270 | 960x540 | 1920x1080 |
+|---|---|---|---|---|
+| Sponza, rasterized | 0.40 ms | 0.43 | 0.56 | 1.0 |
+| Sponza, traced | 0.99 ms | 1.4 | 3.8 | 13 |
+| Bistro by night, rasterized | 0.18 ms | 0.22 | 0.39 | 1.1 |
+| Bistro by night, traced | 1.3 ms | 1.8 | 4.7 | 17 |
+
+So by raster is the default, and one frame in two for a map halves what is little already: `every` is for what is traced or large. A
+frame in between costs the read of a picture and nothing else. Of memory a rasterized eye holds 90 to 200 MB whatever its size, 64 of them the cascades of
+the sun and 64 the atlas of the lamps, and a traced one 21 to 46 MB as small as these. Cascades of 512 texels for a small
+eye were tried and passed over: the shadows on a map from 24 m up were gone but for a smudge.
 
 ## Shares
 

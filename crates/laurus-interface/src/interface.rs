@@ -28,17 +28,17 @@ use self::{
     moved::Moved,
 };
 use crate::{
-    drawn::Drawn,
+    drawn::{Drawn, Source},
     easing::Eased,
     emphasis::{Emphasised, UNEMPHASISED},
     faces::{Faces, Inked, Line, Shaped, Unwritten},
     filled::{Fill, Filled, Ring},
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
-        ACROSS, Bar, Button, END, Field, Followed, Label, MIDDLE, OVER, Panel, Picture, START,
-        STRETCHED, Scrolls, Slider, Style, Tick, Words, shares_of,
+        ACROSS, Bar, Button, END, Eyepiece, Field, Followed, Label, MIDDLE, OVER, Panel, Picture,
+        START, STRETCHED, Scrolls, Slider, Style, Tick, Words, shares_of,
     },
-    pictures::{Cut, Lacking, PictureId, Pictures, cut, size_in},
+    pictures::{Cut, Lacking, PictureId, Pictures, all_of_it, cut, size_in, size_of_an_eye},
     sheet::{Form, Full, Sheet},
     speech::{
         Lack, Speech, Unsaid,
@@ -233,6 +233,13 @@ struct Top {
     stands: Stands,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct EyeLaid {
+    pub shown_by: Entity,
+    pub eye: Eyepiece,
+    pub size: [f32; 2],
+}
+
 struct Shown {
     of: Entity,
     panel: Panel,
@@ -240,6 +247,7 @@ struct Shown {
     emphasised: Emphasised,
     button: Option<Button>,
     picture: Option<Picture>,
+    eye: Option<Eyepiece>,
     bar: Option<Bar>,
     label: Option<(Label, [f64; 3])>,
     does: Does,
@@ -455,7 +463,13 @@ fn shares_where(stands: &str, mirrors: bool) -> [f32; 2] {
 }
 
 type OfTheInterface = (
-    Or<(With<Panel>, With<Words>, With<Picture>, With<Bar>)>,
+    Or<(
+        With<Panel>,
+        With<Words>,
+        With<Picture>,
+        With<Eyepiece>,
+        With<Bar>,
+    )>,
     Without<Style>,
 );
 
@@ -605,6 +619,7 @@ pub fn is_of_the_interface(entity: EntityRef<'_>) -> bool {
     let shows = entity.contains::<Panel>()
         || entity.contains::<Words>()
         || entity.contains::<Picture>()
+        || entity.contains::<Eyepiece>()
         || entity.contains::<Bar>();
 
     shows && !entity.contains::<Style>()
@@ -637,7 +652,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
         Option<&Words>,
         Option<&Button>,
         (
-            Option<&Picture>,
+            (Option<&Picture>, Option<&Eyepiece>),
             Option<&Bar>,
             Option<&Label>,
             Option<&Standing>,
@@ -666,7 +681,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                 panel,
                 words,
                 button,
-                (picture, bar, label, standing),
+                ((picture, eye), bar, label, standing),
                 (tick, slider, field, scrolls),
                 (above, emphasised),
             )| {
@@ -706,6 +721,13 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                     .cloned()
                     .unwrap_or_default();
 
+                let eye = worn.over_any(eye).filter(|eye| !eye.of.is_empty());
+                let picture = worn
+                    .over_any(picture)
+                    .or_else(|| eye.as_ref().map(|_| Picture::default()))
+                    .filter(|picture| eye.is_some() || !picture.file.is_empty())
+                    .map(|picture| knows.picture(of, picture));
+
                 let shown = Shown {
                     of,
                     emphasised,
@@ -715,10 +737,8 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                     scrolls: worn.over_any(scrolls),
                     is_unseen: id.is_some_and(|id| knows.unseen.contains(id)),
                     button: worn.over_any(button),
-                    picture: worn
-                        .over_any(picture)
-                        .filter(|picture| !picture.file.is_empty())
-                        .map(|picture| knows.picture(of, picture)),
+                    picture,
+                    eye,
                     bar: worn.over_any(bar).map(|bar| knows.bar(of, bar)),
                     label: worn
                         .over_any(label)
@@ -1085,6 +1105,33 @@ impl Interface {
             .collect()
     }
 
+    pub fn eyes(&self) -> Vec<EyeLaid> {
+        self.laid
+            .order
+            .iter()
+            .filter(|ordered| !ordered.closes)
+            .filter_map(|ordered| {
+                let Ordered { block, top, .. } = *ordered;
+                let shown = &self.laid.shown[block];
+                let eye = shown.eye.as_ref()?;
+
+                let opacity = self.laid.tops[top].opacity
+                    * self.laid.faded[block]
+                    * shown.picture.as_ref()?.opacity;
+
+                let room = self.laid.inside(block);
+                let seen = room.cut_to(self.laid.within[block].cut.as_ref());
+                let is_seen = opacity > 0.0 && seen.size.iter().all(|side| *side > 0.0);
+
+                is_seen.then(|| EyeLaid {
+                    shown_by: shown.of,
+                    eye: eye.clone(),
+                    size: room.size,
+                })
+            })
+            .collect()
+    }
+
     pub fn is_laid_in(&self, of: Entity) -> Option<Rect> {
         self.laid
             .opened()
@@ -1178,7 +1225,9 @@ impl Interface {
         }
 
         for ordered in &order {
-            if let Some(picture) = &shown[ordered.block].picture {
+            let shown = &shown[ordered.block];
+
+            if let Some(picture) = shown.picture.as_ref().filter(|_| shown.eye.is_none()) {
                 self.pictures.asks_for(&picture.file);
             }
         }
@@ -1229,6 +1278,10 @@ impl Interface {
                     .picture
                     .as_ref()
                     .and_then(|picture| {
+                        if shown.eye.is_some() {
+                            return Some(size_of_an_eye(picture, scale.a_unit, room));
+                        }
+
                         let (_, size) = pictures.of(&picture.file)?;
 
                         Some(size_in(picture, size, scale.a_unit, room))
@@ -1511,6 +1564,27 @@ impl Typing {
     }
 }
 
+impl Shown {
+    fn pictured(
+        &self,
+        pictures: &Pictures,
+        scale: Scale,
+        [whole, inside]: [&Rect; 2],
+    ) -> Option<(Source, Vec<Cut>)> {
+        if let Some(eye) = &self.eye {
+            return Some((Source::Eye(self.of), vec![all_of_it(*inside, eye.flips)]));
+        }
+
+        let picture = self.picture.as_ref()?;
+        let (id, size) = pictures.of(&picture.file)?;
+
+        Some((
+            Source::Picture(id),
+            cut(picture, size, scale.a_unit, whole, inside),
+        ))
+    }
+}
+
 impl Laid {
     fn is_seen(&self, block: usize) -> bool {
         let shown = &self.shown[block];
@@ -1660,10 +1734,9 @@ impl Pen {
             let inside = rect.within(scale.pixels(shown.panel.within));
 
             if let Some(picture) = &shown.picture
-                && let Some((id, size)) = pictures.of(&picture.file)
+                && let Some((from, cuts)) = shown.pictured(pictures, scale, [rect, &inside])
             {
                 let colour = ink(shining(picture.colour, picture.shines), picture.opacity);
-                let cuts = cut(picture, size, scale.a_unit, rect, &inside);
                 let regions =
                     Filled::new(Fill::where_it_mirrors(&picture.way, mirrors), picture.share)
                         .regions(&covering(&cuts));
@@ -1671,9 +1744,14 @@ impl Pen {
 
                 for cut in &cuts {
                     if !picture.points {
-                        into.picture(id, (cut, regions), colour);
+                        into.picture(from, (cut, regions), colour);
                     } else if let Some(toward) = under.held_toward {
-                        into.turned_picture(id, (cut, regions), (inside.middle(), toward), colour);
+                        into.turned_picture(
+                            from,
+                            (cut, regions),
+                            (inside.middle(), toward),
+                            colour,
+                        );
                     }
                 }
             }

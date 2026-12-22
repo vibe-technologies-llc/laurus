@@ -17,6 +17,7 @@ use crate::{
 };
 
 const FRAMES_KEPT_WHILE_UNASKED: u32 = 60;
+const OTHER_EYES: &str = "other eyes";
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EyeId(pub u64);
@@ -81,6 +82,17 @@ impl Eyes {
             (open.waited == 0).then_some(())?;
 
             Some((*eye, open.recorder.as_ref()?.timed()))
+        })
+    }
+
+    pub fn took(&self) -> Option<Timed> {
+        (self.drawn > 0).then(|| Timed {
+            pass: OTHER_EYES,
+            took: self
+                .timed()
+                .flat_map(|(_, timed)| timed)
+                .map(|timed| timed.took)
+                .sum(),
         })
     }
 

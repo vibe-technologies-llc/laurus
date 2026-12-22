@@ -27,6 +27,10 @@ pub const LEFT: &str = "left";
 const HOLDS: [&str; 3] = [DOWN, ACROSS, OVER];
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
 const FILLS: [&str; 4] = [ACROSS, DOWN, UP, AROUND];
+const RASTERIZED: &str = "rasterized";
+const TRACED: &str = "traced";
+const AS_PLAYED: &str = "as-played";
+const LIGHTS: [&str; 3] = [RASTERIZED, TRACED, AS_PLAYED];
 const LENGTH: Kind = Kind::number(0.0, 1e5, "");
 const METRES: Kind = Kind::number(0.0, 1e6, "m");
 const SHINES: Kind = Kind::number(0.0, 100.0, "×");
@@ -259,6 +263,28 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
+    "eye" => Eyepiece says "Shows in a panel what is seen from something in the scene, as a map or a mirror does; a picture beside it says how that is tinted, filled and turned." {
+        of: String = String::new(), Kind::Entity, "The entity it sees from, looked for beside this one first and then outward: by its view or, where it has none, as a plain view there would.";
+        times: f32 = 1.0, Kind::number(0.05, 4.0, "×"), "How many pixels are drawn for each it is shown on, a side; half as many cost a quarter and are softer.";
+        every: i32 = 1, Kind::number(1.0, 600.0, ""), "It is drawn anew one frame in so many, and shows what it saw last in between.";
+        lit: String = RASTERIZED.to_owned(), Kind::OneOf(&LIGHTS), "How what it sees is lit: rasterized, which costs least, traced, or as the game itself is played.";
+        flips: bool = false, Kind::Flag, "Whether it is turned over from left to right, as a mirror shows what is behind.";
+    },
+    looks: [times, every, lit, flips],
+    shown: {
+        "" [
+            of as "Sees from",
+            flips as "Mirrored",
+        ]
+        "Cost" [
+            times as "Resolution" in 0.1 .. 2.0,
+            every as "Every n frames" in 1.0 .. 30.0,
+            lit as "Lighting",
+        ]
+    }
+}
+
+laurus_scene::part! {
     "bar" => Bar says "A bar filled by a share, which is no button and cannot be dragged." {
         share: f32 = 1.0, SHARE, "How much of it is filled, from 0 to 1.";
         way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS), "The way it fills: across, down, up or around as a ring.";
@@ -322,6 +348,23 @@ laurus_scene::part! {
         must_be_seen: bool = false, Kind::Flag, "Whether a button in it can be chosen only where it is not hidden.";
     },
     looks: [hides, reaches, shrinks_from, smallest, stays_on_screen]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LitAs {
+    Rasterized,
+    Traced,
+    Played,
+}
+
+impl Eyepiece {
+    pub fn lit_as(&self) -> LitAs {
+        match self.lit.as_str() {
+            TRACED => LitAs::Traced,
+            AS_PLAYED => LitAs::Played,
+            _ => LitAs::Rasterized,
+        }
+    }
 }
 
 impl Slider {

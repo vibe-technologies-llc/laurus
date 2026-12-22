@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::{laid::Rect, parts::Picture};
 
+const UNITS_OF_AN_EYE: [f32; 2] = [320.0, 180.0];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PictureId(pub u32);
 
@@ -80,6 +82,34 @@ pub fn size_in(picture: &Picture, size: [f32; 2], pixels_a_unit: f32, room: f32)
     };
 
     whole.map(|side| side * fits)
+}
+
+pub fn size_of_an_eye(picture: &Picture, pixels_a_unit: f32, room: f32) -> [f32; 2] {
+    let as_it_is = Picture {
+        edge: 0.0,
+        ..picture.clone()
+    };
+
+    size_in(&as_it_is, UNITS_OF_AN_EYE, pixels_a_unit, room)
+}
+
+pub const fn all_of_it(inside: Rect, flips: bool) -> Cut {
+    let within = if flips {
+        Rect {
+            at: [1.0, 0.0],
+            size: [-1.0, 1.0],
+        }
+    } else {
+        Rect {
+            at: [0.0; 2],
+            size: [1.0; 2],
+        }
+    };
+
+    Cut {
+        rect: inside,
+        within,
+    }
 }
 
 fn in_its_shape(size: [f32; 2], inside: &Rect) -> Rect {
