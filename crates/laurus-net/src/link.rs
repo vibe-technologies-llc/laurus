@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -15,12 +15,15 @@ const WORDS_OF_THE_WINDOW: usize = (REPLAY_WINDOW / 64) as usize;
 const FIRST_ROUND_TRIP: Duration = Duration::from_millis(100);
 const SOONEST_RESEND: Duration = Duration::from_millis(20);
 const LATEST_RESEND: Duration = Duration::from_secs(1);
+const LATEST_RESEND_OF_A_LITTLE: Duration = Duration::from_millis(150);
+const BYTES_THAT_ARE_A_LITTLE: usize = 4 * PART_BYTES;
 const RESENT_AFTER_ROUND_TRIPS: f64 = 1.5;
 const ROUND_TRIP_HEEDS_THE_NEWEST_BY: f64 = 0.125;
+const A_LATE_ACK_IS_HEEDED_FOR: Duration = Duration::from_secs(4);
 const KEEPS_ALIVE_EVERY: Duration = Duration::from_millis(250);
 const MESSAGES_AHEAD_TAKEN: u64 = 1024;
 const MOST_BYTES_WAITING: usize = 4 * LARGEST_MESSAGE;
-const MOST_IN_FLIGHT: usize = 4096;
+const MOST_IN_FLIGHT: usize = ACKS_KEPT as usize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Received {
@@ -42,9 +45,16 @@ struct Window {
     seen: [u64; WORDS_OF_THE_WINDOW],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct PartOf {
+    message: u64,
+    part: u16,
+}
+
 struct Flight {
     sent: Instant,
     parts: Vec<Piece>,
+    is_sent_again: bool,
 }
 
 struct Assembly {
@@ -55,7 +65,9 @@ struct Assembly {
 pub struct Link {
     next_sequence: u64,
     window: Window,
-    in_flight: BTreeMap<u64, Flight>,
+    flights: BTreeMap<u64, Flight>,
+    in_flight: usize,
+    unheard: BTreeSet<PartOf>,
     waiting: VecDeque<Piece>,
     unreliable: VecDeque<Vec<u8>>,
     sequenced: Option<(u64, Vec<u8>)>,
@@ -64,6 +76,7 @@ pub struct Link {
     delivered_up_to: u64,
     assembling: BTreeMap<u64, Assembly>,
     bytes_waiting: usize,
+    bytes_ahead: usize,
     last_sequenced: u64,
     round_trip: Duration,
     owes_an_ack: bool,
@@ -130,12 +143,26 @@ impl Window {
     }
 }
 
+impl PartOf {
+    const fn told_by(piece: &Piece) -> Option<Self> {
+        match piece {
+            Piece::Reliable { message, part, .. } => Some(Self {
+                message: *message,
+                part: *part,
+            }),
+            Piece::Unreliable(_) | Piece::Sequenced { .. } | Piece::Close => None,
+        }
+    }
+}
+
 impl Link {
     pub fn new() -> Self {
         Self {
             next_sequence: FIRST_SEQUENCE,
             window: Window::new(),
-            in_flight: BTreeMap::new(),
+            flights: BTreeMap::new(),
+            in_flight: 0,
+            unheard: BTreeSet::new(),
             waiting: VecDeque::new(),
             unreliable: VecDeque::new(),
             sequenced: None,
@@ -144,6 +171,7 @@ impl Link {
             delivered_up_to: 0,
             assembling: BTreeMap::new(),
             bytes_waiting: 0,
+            bytes_ahead: 0,
             last_sequenced: 0,
             round_trip: FIRST_ROUND_TRIP,
             owes_an_ack: false,
@@ -154,6 +182,10 @@ impl Link {
 
     pub const fn round_trip(&self) -> Duration {
         self.round_trip
+    }
+
+    pub const fn bytes_ahead(&self) -> usize {
+        self.bytes_ahead
     }
 
     pub fn send(&mut self, channel: Channel, bytes: &[u8]) -> Result<()> {
@@ -182,14 +214,18 @@ impl Link {
                 let message = self.next_message;
 
                 self.next_message += 1;
+                self.bytes_ahead += bytes.len();
 
                 for part in 0..parts {
                     let begins = part * PART_BYTES;
                     let ends = (begins + PART_BYTES).min(bytes.len());
 
+                    let part = u16::try_from(part).unwrap_or(u16::MAX);
+
+                    self.unheard.insert(PartOf { message, part });
                     self.waiting.push_back(Piece::Reliable {
                         message,
-                        part: u16::try_from(part).unwrap_or(u16::MAX),
+                        part,
                         parts: u16::try_from(parts).unwrap_or(u16::MAX),
                         bytes: bytes[begins..ends].to_vec(),
                     });
@@ -205,31 +241,50 @@ impl Link {
     }
 
     fn resend_after(&self) -> Duration {
+        let latest = if self.bytes_ahead <= BYTES_THAT_ARE_A_LITTLE {
+            LATEST_RESEND_OF_A_LITTLE
+        } else {
+            LATEST_RESEND
+        };
+
         self.round_trip
             .mul_f64(RESENT_AFTER_ROUND_TRIPS)
-            .clamp(SOONEST_RESEND, LATEST_RESEND)
+            .clamp(SOONEST_RESEND, latest)
     }
 
     fn lost(&mut self, now: Instant) {
         let after = self.resend_after();
-        let lost: Vec<u64> = self
-            .in_flight
-            .iter()
-            .filter(|(_, flight)| now.duration_since(flight.sent) >= after)
-            .map(|(sequence, _)| *sequence)
-            .collect();
+        let mut lost = Vec::new();
 
-        for sequence in lost.into_iter().rev() {
-            if let Some(flight) = self.in_flight.remove(&sequence) {
-                for part in flight.parts.into_iter().rev() {
-                    self.waiting.push_front(part);
-                }
+        for flight in self.flights.values_mut() {
+            if !flight.is_sent_again && now.duration_since(flight.sent) >= after {
+                flight.is_sent_again = true;
+                self.in_flight -= 1;
+                lost.extend(flight.parts.iter().cloned());
+            }
+        }
+
+        self.flights.retain(|_, flight| {
+            !flight.is_sent_again || now.duration_since(flight.sent) < A_LATE_ACK_IS_HEEDED_FOR
+        });
+
+        for part in lost.into_iter().rev() {
+            if self.is_unheard(&part) {
+                self.waiting.push_front(part);
             }
         }
     }
 
+    fn is_unheard(&self, piece: &Piece) -> bool {
+        PartOf::told_by(piece).is_some_and(|part| self.unheard.contains(&part))
+    }
+
+    fn sends_what_must_arrive(&self) -> bool {
+        (self.closes || self.in_flight < MOST_IN_FLIGHT) && !self.waiting.is_empty()
+    }
+
     fn has_more(&self) -> bool {
-        !self.waiting.is_empty()
+        self.sends_what_must_arrive()
             || !self.unreliable.is_empty()
             || self.sequenced.is_some()
             || self.closes
@@ -244,10 +299,6 @@ impl Link {
         let mut frames = Vec::new();
 
         while self.has_more() || (frames.is_empty() && (self.owes_an_ack || is_quiet_too_long)) {
-            if self.in_flight.len() >= MOST_IN_FLIGHT && !self.waiting.is_empty() {
-                break;
-            }
-
             let mut frame = Frame {
                 ack: self.window.highest,
                 acks: self.window.acks(),
@@ -263,7 +314,15 @@ impl Link {
                 frame.pieces.push(piece);
             }
 
-            while let Some(part) = self.waiting.front() {
+            let takes_what_must_arrive = self.sends_what_must_arrive();
+
+            while let Some(part) = self.waiting.front().filter(|_| takes_what_must_arrive) {
+                if !self.is_unheard(part) {
+                    self.waiting.pop_front();
+
+                    continue;
+                }
+
                 if part.room() > room {
                     break;
                 }
@@ -298,11 +357,13 @@ impl Link {
             self.next_sequence += 1;
 
             if !reliable.is_empty() {
-                self.in_flight.insert(
+                self.in_flight += 1;
+                self.flights.insert(
                     sequence,
                     Flight {
                         sent: now,
                         parts: reliable,
+                        is_sent_again: false,
                     },
                 );
             }
@@ -326,16 +387,28 @@ impl Link {
                     && acks & 1 << (ack - sequence - 1) != 0)
         };
         let acked: Vec<u64> = self
-            .in_flight
+            .flights
             .range(..=ack)
             .map(|(sequence, _)| *sequence)
             .filter(|sequence| is_acked(*sequence))
             .collect();
 
         for sequence in acked {
-            if let Some(flight) = self.in_flight.remove(&sequence)
-                && sequence == ack
-            {
+            let Some(flight) = self.flights.remove(&sequence) else {
+                continue;
+            };
+
+            if !flight.is_sent_again {
+                self.in_flight -= 1;
+            }
+
+            for piece in &flight.parts {
+                if PartOf::told_by(piece).is_some_and(|part| self.unheard.remove(&part)) {
+                    self.bytes_ahead -= piece.length();
+                }
+            }
+
+            if sequence == ack {
                 let took = now.duration_since(flight.sent);
 
                 self.round_trip = self

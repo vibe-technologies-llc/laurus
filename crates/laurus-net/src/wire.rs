@@ -291,6 +291,15 @@ impl Piece {
         }
     }
 
+    pub const fn length(&self) -> usize {
+        match self {
+            Self::Unreliable(bytes)
+            | Self::Sequenced { bytes, .. }
+            | Self::Reliable { bytes, .. } => bytes.len(),
+            Self::Close => 0,
+        }
+    }
+
     fn read(reader: &mut Reader<'_>) -> Option<Self> {
         Some(match reader.byte()? {
             UNRELIABLE => Self::Unreliable(reader.sized()?),

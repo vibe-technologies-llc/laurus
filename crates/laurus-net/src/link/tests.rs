@@ -1,4 +1,7 @@
-use std::time::{Duration, Instant};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 use super::{Heard, Link, Received};
 use crate::{
@@ -7,6 +10,7 @@ use crate::{
 };
 
 const A_TURN: Duration = Duration::from_millis(10);
+const DATAGRAMS_A_SOCKET_HOLDS: usize = 90;
 
 struct Dice(u64);
 
@@ -113,6 +117,85 @@ fn over_a_link_that_drops_and_reorders_what_must_arrive_arrives_whole_and_in_ord
 
     assert_eq!(heard.len(), sent.len());
     assert!(heard == sent);
+}
+
+#[test]
+fn many_large_messages_arrive_and_little_of_them_twice_where_a_socket_holds_few_datagrams() {
+    let mut now = Instant::now();
+    let mut one = Link::new();
+    let mut other = Link::new();
+    let mut heard = 0;
+    let mut stale_heard = 0;
+    let mut sent = 0;
+
+    for number in 0..16 {
+        one.send(Channel::Reliable, &vec![number; 48 << 10])
+            .expect("sent");
+    }
+
+    assert_eq!(one.bytes_ahead(), 16 * (48 << 10));
+
+    for _ in 0..200 {
+        one.send(Channel::Unreliable, b"where").expect("sent");
+
+        let mut going = one.frames(now);
+
+        sent += going.iter().map(|(_, plain)| plain.len()).sum::<usize>();
+        going.truncate(DATAGRAMS_A_SOCKET_HOLDS);
+
+        for received in heard_by(&mut other, going, now) {
+            match received.channel {
+                Channel::Reliable => heard += 1,
+                Channel::Unreliable | Channel::Sequenced => stale_heard += 1,
+            }
+        }
+
+        let coming = other.frames(now);
+
+        heard_by(&mut one, coming, now);
+        now += A_TURN;
+    }
+
+    assert_eq!(heard, 16);
+    assert_eq!(stale_heard, 200);
+    assert!(sent < 17 * (48 << 10), "{sent}");
+    assert_eq!(one.bytes_ahead(), 0);
+}
+
+#[test]
+fn what_must_arrive_is_sent_no_more_once_it_is_heard_however_far_the_other_is() {
+    for turns_away in [1, 8, 30] {
+        let mut now = Instant::now();
+        let mut one = Link::new();
+        let mut other = Link::new();
+        let mut on_the_way = VecDeque::from(vec![(Vec::new(), Vec::new()); turns_away]);
+        let mut heard = 0;
+        let mut sent = 0;
+
+        for turn in 0..400 {
+            if turn < 100 {
+                one.send(Channel::Reliable, &[7; 900]).expect("sent");
+            }
+
+            let going = one.frames(now);
+
+            if turn >= 300 {
+                sent += going.iter().map(|(_, plain)| plain.len()).sum::<usize>();
+            }
+
+            on_the_way.push_back((going, other.frames(now)));
+
+            let (going, coming) = on_the_way.pop_front().expect("something");
+
+            heard += heard_by(&mut other, going, now).len();
+            heard_by(&mut one, coming, now);
+            now += A_TURN;
+        }
+
+        assert_eq!(heard, 100);
+        assert_eq!(one.bytes_ahead(), 0, "{turns_away}");
+        assert!(sent < 900, "{turns_away}: {sent}");
+    }
 }
 
 #[test]

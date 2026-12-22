@@ -41,6 +41,16 @@ with no world.
   the last heard is given, for where one is and what is held; `Reliable`, in order and whole, sent again after a round
   trip and a half, cut into parts of `PART_BYTES` up to `LARGEST_MESSAGE`
   (`what_must_arrive_arrives_whole_and_in_order_past_a_middle_that_drops_and_reorders`).
+- **No more than 64 datagrams of what must arrive are on their way at once** (`MOST_IN_FLIGHT`), which is what an
+  acknowledgement reaches back over and what the memory a socket is given holds. The rest waits, and what is soon stale goes
+  past it. With thousands at once a socket dropped most of a burst, what was heard past the 64 was never acknowledged, and it was
+  all sent again and again (`many_large_messages_arrive_and_little_of_them_twice_where_a_socket_holds_few_datagrams`).
+- **A part is heard once any datagram that bore it is acknowledged**, one long given up too (`A_LATE_ACK_IS_HEEDED_FOR`), and the
+  round trip is learnt from that one. Forgotten as they were sent again, a way of more than 150 ms there and back was never learnt, and all
+  that was ever sent was sent again for good: 620 KB in a quiet second for 90 KB once told
+  (`what_must_arrive_is_sent_no_more_once_it_is_heard_however_far_the_other_is`).
+- **Where little is waited for it is sent again after 150 ms however far the other is** (`LATEST_RESEND_OF_A_LITTLE`): a few datagrams said two or
+  three times cost nothing, and one lost would else hold up all behind it for half a second.
 - **What is waited for is bounded**: parts a reader says it has are checked against their count before anything is
   made for them, no more than 1024 messages ahead are taken, and no more than four of the largest wait at once.
 - **A quiet link still speaks** every quarter second, and one heard nothing of for ten seconds is let go

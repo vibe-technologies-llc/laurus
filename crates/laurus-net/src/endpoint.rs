@@ -191,6 +191,13 @@ impl Endpoint {
             .map(|(id, peer)| (*id, peer.path))
     }
 
+    pub fn bytes_ahead(&self, peer: PeerId) -> usize {
+        match self.peers.get(&peer).map(|peer| &peer.stage) {
+            Some(Stage::Open { link, .. }) => link.bytes_ahead(),
+            Some(Stage::Calling { .. } | Stage::Answering { .. }) | None => 0,
+        }
+    }
+
     pub fn round_trip(&self, peer: PeerId) -> Option<Duration> {
         match &self.peers.get(&peer)?.stage {
             Stage::Open { link, .. } => Some(link.round_trip()),
