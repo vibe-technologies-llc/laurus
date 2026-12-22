@@ -27,10 +27,11 @@ mod here {
         Aspect, Bound, Capture, Culled, Drawn, Effort, FRAMES_THE_TRUTH_SETTLES_OVER, Filming,
         Folders, Game, Gpu, Lags, Language, MeetingPlace, Net, Opened, Reveal, Room, Scenario,
         Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Template, Timed,
-        Traced, Validation, account_into, captured, definitions_written, exported, hills_into,
-        key_of_this_person, pack_made, packed_beside, plant_into, reference_written,
-        rendezvous_of_this_person, scene_asked_for, scored as scored_against_the_truth,
-        upscaler_taken_in, upscalers_for, window_for, without_a_window_beside,
+        Traced, Validation, account_into, block_into, captured, definitions_written, exported,
+        hills_into, key_of_this_person, pack_made, packed_beside, plain_into, plant_into,
+        reference_written, rendezvous_of_this_person, scene_asked_for,
+        scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
+        without_a_window_beside,
     };
 
     use crate::{
@@ -342,6 +343,16 @@ mod here {
                 number,
             } => {
                 plant_into(&into, plant, number)?;
+                println!("{}", into.display());
+            }
+
+            Asked::Plain { plain, into } => {
+                plain_into(&into, plain)?;
+                println!("{}", into.display());
+            }
+
+            Asked::Block { block, into } => {
+                block_into(&into, &block)?;
                 println!("{}", into.display());
             }
 

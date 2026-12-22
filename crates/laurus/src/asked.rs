@@ -6,8 +6,8 @@ use std::{
 };
 
 use laurus_runtime::{
-    Aspect, Brand, Language, Latency, Lighting, MeetingCode, PORT, Plant, Role, UpscaledBy,
-    settings::understood,
+    Aspect, Block, Brand, Language, Latency, Lighting, MeetingCode, PORT, Plain, Plant, Role,
+    UpscaledBy, settings::understood,
 };
 
 use crate::error::{Error, Result};
@@ -25,6 +25,11 @@ const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const DAYS_UNUSED: u32 = 30;
 const MOST_DAYS: u32 = 36_500;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
+const THINNEST_BLOCK: f32 = 0.01;
+const WIDEST_BLOCK: f32 = 10_000.0;
+const DIGITS_OF_A_COLOUR: usize = 6;
+const MOST_TIMES_AS_BRIGHT: f32 = 1e6;
+const COLOUR_OF_A_BLOCK: [u8; 3] = [0xd8, 0xd4, 0xcc];
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler dlss|fsr|xess|laurus]
@@ -46,6 +51,8 @@ laurus fsr <folder>
 laurus xess <folder>
 laurus hills <file.png> [--samples n] [--number n]
 laurus plant <what> <file.glb> [--number n]
+laurus plain <what> <file.glb>
+laurus block <WxHxD> <file.glb> [--colour rrggbb] [--top rrggbb] [--glows times] [--round]
 laurus views <scene>
 laurus aspects
 laurus bindings [scene]
@@ -70,6 +77,12 @@ samples to a side as are asked for, 1025 unless said, and other hills for anothe
 
 Plant grows a model to strew over a terrain: grass, bush, broadleaf, conifer or stone, and
 another one of its kind for another number.
+
+Plain makes one of the plain models a project begins with: ground, box, ball, cylinder, reed, figure,
+or runner, the figure dressed. The last two stand, walk, run, leap, slide, vault, climb and hang.
+
+Block makes a painted box with eased edges, so many metres wide, high and deep, or with --round a drum:
+in one colour, or with --top in another on top, which glows so many times as bright as white with --glows.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
@@ -241,6 +254,16 @@ pub enum Asked {
         number: u32,
     },
 
+    Plain {
+        plain: Plain,
+        into: PathBuf,
+    },
+
+    Block {
+        block: Block,
+        into: PathBuf,
+    },
+
     Views {
         scene: PathBuf,
     },
@@ -320,6 +343,10 @@ struct Options {
     join: Option<Wants>,
     rendezvous: Option<SocketAddr>,
     hosts: bool,
+    colour: Option<[u8; 3]>,
+    top: Option<[u8; 3]>,
+    glows: f32,
+    is_round: bool,
 }
 
 impl Options {
@@ -361,6 +388,41 @@ fn plant(word: &str) -> Result<Plant> {
             word: word.to_owned(),
             known: Plant::ALL.map(Plant::name).to_vec(),
         })
+}
+
+fn plain(word: &str) -> Result<Plain> {
+    Plain::named(word).ok_or_else(|| Error::NoSuchPlain {
+        word: word.to_owned(),
+        known: Plain::ALL.map(Plain::name).to_vec(),
+    })
+}
+
+fn metres(value: &str) -> Option<[f32; 3]> {
+    let mut parts = value.split('x').map(|part| {
+        part.parse::<f32>()
+            .ok()
+            .filter(|part| (THINNEST_BLOCK..=WIDEST_BLOCK).contains(part))
+    });
+
+    let size = [parts.next()??, parts.next()??, parts.next()??];
+
+    parts.next().is_none().then_some(size)
+}
+
+fn colour(value: &str) -> Option<[u8; 3]> {
+    let is_one =
+        value.len() == DIGITS_OF_A_COLOUR && value.bytes().all(|digit| digit.is_ascii_hexdigit());
+    let whole = is_one.then(|| u32::from_str_radix(value, 16).ok())??;
+    let [_, red, green, blue] = whole.to_be_bytes();
+
+    Some([red, green, blue])
+}
+
+fn times(value: &str) -> Option<f32> {
+    value
+        .parse::<f32>()
+        .ok()
+        .filter(|times| (0.0..=MOST_TIMES_AS_BRIGHT).contains(times))
 }
 
 fn pace(value: &str) -> Option<f32> {
@@ -431,6 +493,25 @@ impl Options {
                 "--scored" => options.scored = true,
                 "--remove" => options.removes = true,
                 "--hosts" => options.hosts = true,
+                "--round" => options.is_round = true,
+
+                "--colour" => {
+                    let asked = value()?;
+
+                    options.colour = Some(colour(&asked).ok_or(Error::NotAColour { word: asked })?);
+                }
+
+                "--top" => {
+                    let asked = value()?;
+
+                    options.top = Some(colour(&asked).ok_or(Error::NotAColour { word: asked })?);
+                }
+
+                "--glows" => {
+                    let asked = value()?;
+
+                    options.glows = times(&asked).ok_or(Error::NotTimes { word: asked })?;
+                }
 
                 "--port" => {
                     let asked = value()?;
@@ -621,6 +702,28 @@ impl Asked {
                 number: options.number.unwrap_or(0),
             }),
 
+            ["plain"] | ["plain", _] => Err(Error::NoPlain),
+
+            ["plain", what, into] => Ok(Self::Plain {
+                plain: plain(what)?,
+                into: PathBuf::from(into),
+            }),
+
+            ["block"] | ["block", _] => Err(Error::NoBlock),
+
+            ["block", size, into] => Ok(Self::Block {
+                block: Block {
+                    size: metres(size).ok_or_else(|| Error::NotMetres {
+                        word: (*size).to_owned(),
+                    })?,
+                    is_round: options.is_round,
+                    colour: options.colour.unwrap_or(COLOUR_OF_A_BLOCK),
+                    top: options.top,
+                    glows: options.glows,
+                },
+                into: PathBuf::from(into),
+            }),
+
             ["hills", into] => Ok(Self::Hills {
                 into: PathBuf::from(into),
                 samples: options.samples.unwrap_or(SAMPLES_OF_HILLS),
@@ -732,7 +835,9 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::{Aspect, Latency, Lighting, MeetingCode, PORT, Plant, Role, UpscaledBy};
+    use laurus_runtime::{
+        Aspect, Block, Latency, Lighting, MeetingCode, PORT, Plain, Plant, Role, UpscaledBy,
+    };
 
     use super::{Asked, Wants};
     use crate::error::{Error, Result};
@@ -1141,6 +1246,50 @@ mod tests {
             asked("plant weed a.glb"),
             Err(Error::NoSuchPlant { word, .. }) if word == "weed"
         ));
+    }
+
+    #[test]
+    fn a_block_is_asked_for_by_its_size_and_its_colours() {
+        let made = asked("block 4x0.5x2 kit/step.glb --colour 204060 --top ff5a36 --glows 3")
+            .expect("a block");
+        let block = Block {
+            size: [4.0, 0.5, 2.0],
+            is_round: false,
+            colour: [0x20, 0x40, 0x60],
+            top: Some([0xff, 0x5a, 0x36]),
+            glows: 3.0,
+        };
+
+        assert_eq!(
+            made,
+            Asked::Block {
+                block,
+                into: PathBuf::from("kit/step.glb"),
+            }
+        );
+        assert_eq!(
+            asked("plain runner runner.glb").expect("a runner"),
+            Asked::Plain {
+                plain: Plain::Runner,
+                into: PathBuf::from("runner.glb"),
+            }
+        );
+        assert!(matches!(asked("block 4x4x4"), Err(Error::NoBlock)));
+        assert!(matches!(asked("plain figure"), Err(Error::NoPlain)));
+
+        for wrong in ["4x4", "4x0x4", "4x4x4x4", "wide", "nanx1x1"] {
+            assert!(matches!(
+                asked(&format!("block {wrong} a.glb")),
+                Err(Error::NotMetres { word }) if word == wrong
+            ));
+        }
+
+        for wrong in ["red", "12345", "1234567", "+12345"] {
+            assert!(matches!(
+                asked(&format!("block 1x1x1 a.glb --colour {wrong}")),
+                Err(Error::NotAColour { word }) if word == wrong
+            ));
+        }
     }
 
     #[test]

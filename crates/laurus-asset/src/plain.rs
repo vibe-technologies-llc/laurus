@@ -1,3 +1,4 @@
+mod block;
 mod figure;
 mod grown;
 mod reed;
@@ -9,10 +10,12 @@ use std::{
 };
 
 use glam::{Mat4, Quat, Vec2, Vec3};
+use laurus_color::Transfer;
 use laurus_core::Hold;
 use serde_json::{Value, json};
 
 pub use self::{
+    block::Block,
     grown::Plant,
     swatch::{Roughness, Swatch, cut_out, rough_and_metal},
 };
@@ -36,6 +39,7 @@ const GREY_OF_A_QUARTER: u8 = 152;
 const GREY_OF_A_METRE: u8 = 112;
 
 const GROUND: Vec3 = Vec3::new(40.0, 0.5, 40.0);
+const ROUGHNESS_OF_PAINT: f32 = 0.55;
 const ROWS_OF_A_BALL: u32 = 24;
 const SIDES_OF_A_BALL: u32 = 48;
 const SIDES_OF_A_CYLINDER: u32 = 48;
@@ -48,6 +52,13 @@ pub enum Plain {
     Cylinder,
     Reed,
     Figure,
+    Runner,
+}
+
+#[derive(Clone, Copy)]
+struct Paint {
+    colour: [u8; 3],
+    glows: f32,
 }
 
 struct Moves {
@@ -85,6 +96,14 @@ impl Built {
         self.within.push(within);
 
         self.places.len() as u32 - 1
+    }
+
+    fn reach(&self) -> [Vec3; 2] {
+        self.places
+            .iter()
+            .fold([Vec3::INFINITY, Vec3::NEG_INFINITY], |reach, place| {
+                [reach[0].min(*place), reach[1].max(*place)]
+            })
     }
 
     fn quad(&mut self, [a, b, c, d]: [u32; 4]) {
@@ -207,6 +226,21 @@ impl Built {
     }
 }
 
+fn pictured(colours: png::ColorType, [width, height]: [u32; 2], pixels: &[u8]) -> Vec<u8> {
+    let mut bytes = Cursor::new(Vec::new());
+
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+
+    encoder.set_color(colours);
+    encoder.set_depth(png::BitDepth::Eight);
+
+    if let Ok(mut writer) = encoder.write_header() {
+        writer.write_image_data(pixels).ok();
+    }
+
+    bytes.into_inner()
+}
+
 fn tile() -> Vec<u8> {
     let quarter = ACROSS_A_TILE / TILES_IN_A_METRE;
     let pixels: Vec<u8> = (0..ACROSS_A_TILE)
@@ -223,18 +257,8 @@ fn tile() -> Vec<u8> {
             }
         })
         .collect();
-    let mut bytes = Cursor::new(Vec::new());
 
-    let mut encoder = png::Encoder::new(&mut bytes, ACROSS_A_TILE, ACROSS_A_TILE);
-
-    encoder.set_color(png::ColorType::Grayscale);
-    encoder.set_depth(png::BitDepth::Eight);
-
-    if let Ok(mut writer) = encoder.write_header() {
-        writer.write_image_data(&pixels).ok();
-    }
-
-    bytes.into_inner()
+    pictured(png::ColorType::Grayscale, [ACROSS_A_TILE; 2], &pixels)
 }
 
 fn padded(bytes: &mut Vec<u8>, with: u8) {
@@ -390,6 +414,83 @@ fn swung(document: &mut Value, held: &mut Held, name: &str, holds: &[Hold], join
     document["animations"] = Value::Array(animations);
 }
 
+fn attributes_of(held: &mut Held, built: &Built) -> Value {
+    let [least, most] = built.reach();
+
+    let places = held.floats("VEC3", &built.places, Vec3::to_array);
+    let normals = held.floats("VEC3", &built.normals, Vec3::to_array);
+    let within = held.floats("VEC2", &built.within, Vec2::to_array);
+
+    held.accessors[places]["min"] = json!(least.to_array());
+    held.accessors[places]["max"] = json!(most.to_array());
+
+    json!({ "POSITION": places, "NORMAL": normals, "TEXCOORD_0": within })
+}
+
+fn indices_of(held: &mut Held, built: &Built) -> usize {
+    held.accessor(
+        UNSIGNED_INT,
+        "SCALAR",
+        built.indices.len(),
+        built.indices.iter().flat_map(|index| index.to_le_bytes()),
+    )
+}
+
+fn painted(name: &str, parts: &[(Built, Paint)]) -> Vec<u8> {
+    let mut held = Held::default();
+
+    let primitives: Vec<Value> = parts
+        .iter()
+        .enumerate()
+        .map(|(material, (built, _))| {
+            json!({
+                "attributes": attributes_of(&mut held, built),
+                "indices": indices_of(&mut held, built),
+                "material": material,
+            })
+        })
+        .collect();
+    let materials: Vec<Value> = parts
+        .iter()
+        .map(|(_, paint)| {
+            let [red, green, blue] = paint
+                .colour
+                .map(|part| Transfer::Srgb.decoded(f64::from(part) / 255.0));
+
+            let mut material = json!({
+                "name": "paint",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [red, green, blue, 1.0],
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": ROUGHNESS_OF_PAINT,
+                },
+            });
+
+            if paint.glows > 0.0 {
+                material["emissiveFactor"] = json!([red, green, blue]);
+                material["extensions"] = json!({
+                    "KHR_materials_emissive_strength": { "emissiveStrength": paint.glows },
+                });
+            }
+
+            material
+        })
+        .collect();
+
+    as_one_file(
+        json!({
+            "asset": { "version": "2.0", "generator": "laurus" },
+            "extensionsUsed": ["KHR_materials_emissive_strength"],
+            "scene": 0,
+            "scenes": [{ "nodes": [0] }],
+            "nodes": [{ "name": name, "mesh": 0 }],
+            "meshes": [{ "name": name, "primitives": primitives }],
+            "materials": materials,
+        }),
+        held,
+    )
+}
+
 fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
     let Held {
         binary,
@@ -418,7 +519,17 @@ fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
 }
 
 impl Plain {
-    const fn named(self) -> &'static str {
+    pub const ALL: [Self; 7] = [
+        Self::Ground,
+        Self::Box,
+        Self::Ball,
+        Self::Cylinder,
+        Self::Reed,
+        Self::Figure,
+        Self::Runner,
+    ];
+
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Ground => "ground",
             Self::Box => "box",
@@ -426,6 +537,18 @@ impl Plain {
             Self::Cylinder => "cylinder",
             Self::Reed => "reed",
             Self::Figure => "figure",
+            Self::Runner => "runner",
+        }
+    }
+
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|plain| plain.name() == word)
+    }
+
+    fn picture(self) -> Vec<u8> {
+        match self {
+            Self::Runner => figure::clothes(),
+            _ => tile(),
         }
     }
 
@@ -437,6 +560,7 @@ impl Plain {
             Self::Cylinder => Built::cylinder(),
             Self::Reed => reed::built(),
             Self::Figure => figure::built(),
+            Self::Runner => figure::dressed(),
         }
     }
 
@@ -444,43 +568,27 @@ impl Plain {
         match self {
             Self::Ground | Self::Box | Self::Ball | Self::Cylinder => None,
             Self::Reed => Some(reed::jointed()),
-            Self::Figure => Some(figure::jointed()),
+            Self::Figure | Self::Runner => Some(figure::jointed()),
         }
     }
 
     pub fn as_glb(self) -> Vec<u8> {
         let built = self.built();
-        let reach = built
-            .places
-            .iter()
-            .fold([Vec3::INFINITY, Vec3::NEG_INFINITY], |reach, place| {
-                [reach[0].min(*place), reach[1].max(*place)]
-            });
         let mut held = Held::default();
 
-        let picture = held.view(&tile());
-        let places = held.floats("VEC3", &built.places, Vec3::to_array);
-        let normals = held.floats("VEC3", &built.normals, Vec3::to_array);
-        let within = held.floats("VEC2", &built.within, Vec2::to_array);
-        let indices = held.accessor(
-            UNSIGNED_INT,
-            "SCALAR",
-            built.indices.len(),
-            built.indices.iter().flat_map(|index| index.to_le_bytes()),
-        );
-
-        held.accessors[places]["min"] = json!(reach[0].to_array());
-        held.accessors[places]["max"] = json!(reach[1].to_array());
+        let picture = held.view(&self.picture());
+        let attributes = attributes_of(&mut held, &built);
+        let indices = indices_of(&mut held, &built);
 
         let mut document = json!({
             "asset": { "version": "2.0", "generator": "laurus" },
             "scene": 0,
             "scenes": [{ "nodes": [0] }],
-            "nodes": [{ "name": self.named(), "mesh": 0 }],
+            "nodes": [{ "name": self.name(), "mesh": 0 }],
             "meshes": [{
-                "name": self.named(),
+                "name": self.name(),
                 "primitives": [{
-                    "attributes": { "POSITION": places, "NORMAL": normals, "TEXCOORD_0": within },
+                    "attributes": attributes,
                     "indices": indices,
                     "material": 0,
                 }],
@@ -502,7 +610,7 @@ impl Plain {
             swung(
                 &mut document,
                 &mut held,
-                self.named(),
+                self.name(),
                 &built.holds,
                 &jointed,
             );

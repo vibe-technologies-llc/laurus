@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use laurus_asset::{Heights, Plant, write_whole};
+use laurus_asset::{Block, Heights, Plain, Plant, write_whole};
 
 use crate::error::{Error, Result};
 
@@ -20,4 +20,12 @@ pub fn hills_into(path: &Path, samples: u32, number: u32) -> Result<()> {
 
 pub fn plant_into(path: &Path, plant: Plant, number: u32) -> Result<()> {
     written(path, || plant.as_glb(number))
+}
+
+pub fn plain_into(path: &Path, plain: Plain) -> Result<()> {
+    written(path, || plain.as_glb())
+}
+
+pub fn block_into(path: &Path, block: &Block) -> Result<()> {
+    written(path, || block.as_glb())
 }

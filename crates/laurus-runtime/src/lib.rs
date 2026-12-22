@@ -136,7 +136,7 @@ mod walk;
 mod watch;
 mod water;
 
-pub use laurus_asset::{Plant, Stale, Swept, Why};
+pub use laurus_asset::{Block, Plain, Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, Speech, Style, Styles, Wears, values_read,
@@ -175,7 +175,7 @@ pub use crate::{
     icon::mark,
     interface::{Chosen, Pointing, Strokes, Unseen},
     latency::{Lags, Latency},
-    making::{hills_into, plant_into},
+    making::{block_into, hills_into, plain_into, plant_into},
     minds::{Intent, Mind, Turn},
     models::Named,
     motion::{

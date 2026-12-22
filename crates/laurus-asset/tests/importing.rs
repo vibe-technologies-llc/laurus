@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use glam::Vec3;
 use laurus_asset::{
-    Cut, Error, Follows, Library, Light, Made, Model, Part, Plain, Plant, Playing, RoughnessIn,
-    Surface, Unsupported, Wanted, imported,
+    Block, Cut, Error, Follows, Library, Light, Made, Model, Part, Plain, Plant, Playing,
+    RoughnessIn, Surface, Unsupported, Wanted, imported,
 };
 use laurus_core::{BYTES_OF_A_HOLD, Coding};
 use serde_json::Value;
@@ -452,6 +452,138 @@ fn every_plain_shape_is_imported_and_faces_outward() {
 }
 
 #[test]
+fn a_block_is_as_large_as_it_was_asked_and_faces_outward_in_its_colours() {
+    let bench = Bench::set_up();
+    let grey = Block {
+        size: [1.0; 3],
+        is_round: false,
+        colour: [128; 3],
+        top: None,
+        glows: 0.0,
+    };
+
+    for (block, paints) in [
+        (grey, 1),
+        (
+            Block {
+                size: [4.0, 0.3, 2.5],
+                top: Some([255, 90, 54]),
+                ..grey
+            },
+            2,
+        ),
+        (
+            Block {
+                size: [1.5, 6.0, 1.5],
+                is_round: true,
+                top: Some([255, 90, 54]),
+                glows: 40.0,
+                ..grey
+            },
+            2,
+        ),
+    ] {
+        let path = bench.scratch.write("block.glb", &block.as_glb());
+        let model = imported(&path, &bench.library).expect("a model").it;
+
+        let mut least = Vec3::INFINITY;
+        let mut most = Vec3::NEG_INFINITY;
+
+        let bare = 1;
+
+        assert_eq!(model.materials.len(), bare + paints);
+
+        for mesh in &model.meshes {
+            let (corners, _) = mesh.corners.as_chunks();
+            let corners: Vec<_> = corners
+                .iter()
+                .map(|corner| mesh.grid.unpacked(corner))
+                .collect();
+
+            for corner in &corners {
+                least = least.min(corner.position.into());
+                most = most.max(corner.position.into());
+            }
+
+            for side in mesh.indices.as_chunks::<3>().0 {
+                let [a, b, c] = side.map(|index| &corners[index as usize]);
+
+                let [at_a, at_b, at_c] = [a, b, c].map(|corner| Vec3::from(corner.position));
+
+                let faces = (at_b - at_a).cross(at_c - at_a);
+                let normals = [a, b, c].map(|corner| Vec3::from(corner.normal));
+
+                assert!(faces.dot(normals.iter().sum()) >= 0.0, "{block:?} {side:?}");
+            }
+        }
+
+        let size = Vec3::from(block.size);
+
+        assert!((most - least).abs_diff_eq(size, 2e-3), "{least} {most}");
+        assert!((most + least).abs_diff_eq(Vec3::ZERO, 2e-3));
+    }
+}
+
+const CLIPS_OF_NIMBLE_MOVES: [&str; 13] = [
+    "jog",
+    "run",
+    "sprint",
+    "creep",
+    "leap",
+    "fall",
+    "slide",
+    "vault",
+    "hang",
+    "pull up",
+    "wall at the left",
+    "wall at the right",
+    "cheer",
+];
+
+#[test]
+fn a_figure_runs_leaps_and_climbs_in_place_without_a_jump_from_key_to_key() {
+    let bench = Bench::set_up();
+
+    for plain in [Plain::Figure, Plain::Runner] {
+        let path = bench.scratch.write("nimble.glb", &plain.as_glb());
+        let rig = imported(&path, &bench.library).expect("a model").it.rig;
+        let hips = rig.joint_named("hips").expect("hips");
+
+        for name in CLIPS_OF_NIMBLE_MOVES {
+            let clip = rig.clip_named(name).expect("a clip");
+            let lasts = rig.clips[clip].seconds;
+
+            let at = |share: f32| {
+                rig.stands(&[Playing {
+                    clip,
+                    seconds: lasts * share,
+                    share: 1.0,
+                }])
+            };
+            let mut before = at(0.0);
+
+            for step in 1..=200_u8 {
+                let now = at(f32::from(step) / 200.0);
+
+                for (joint, (was, is)) in before.iter().zip(&now).enumerate() {
+                    let [was, is] = [was, is].map(|stands| Vec3::from(stands.translation));
+
+                    assert!(is.is_finite(), "{name} {joint}");
+                    assert!(was.distance(is) < 0.08, "{name} {step} {joint} {was} {is}");
+                    assert!(is.length() < 2.7, "{name} {step} {joint} {is}");
+                }
+
+                let middle = Vec3::from(now[hips].translation).with_y(0.0);
+
+                assert!(middle.length() < 0.2, "{name} {step} {middle}");
+
+                before = now;
+            }
+        }
+    }
+}
+
+#[test]
 fn a_plain_figure_stands_on_its_feet_and_walks_without_one_sliding() {
     let bench = Bench::set_up();
     let path = bench.scratch.write("figure.glb", &Plain::Figure.as_glb());
@@ -481,7 +613,8 @@ fn a_plain_figure_stands_on_its_feet_and_walks_without_one_sliding() {
         })
     };
 
-    assert_eq!(names, ["stand", "walk", "turn"]);
+    assert_eq!(names[..3], ["stand", "walk", "turn"]);
+    assert_eq!(names[3..], CLIPS_OF_NIMBLE_MOVES);
     assert!((0..rig.skins[0].joints.len()).all(is_held));
 
     for (clip, lasts) in [("stand", 4.0), ("walk", 1.0), ("turn", 1.2)] {

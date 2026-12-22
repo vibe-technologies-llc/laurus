@@ -21,6 +21,21 @@ pub enum Error {
         word: String,
         known: Vec<&'static str>,
     },
+    #[error("a plain model is asked for as what and into which file, as laurus plain box box.glb")]
+    NoPlain,
+    #[error("{word} is no plain model; there are {}", known.join(", "))]
+    NoSuchPlain {
+        word: String,
+        known: Vec<&'static str>,
+    },
+    #[error("a block is asked for by its size and into which file, as laurus block 4x1x4 slab.glb")]
+    NoBlock,
+    #[error("{word} is not a size in metres such as 4x0.5x2")]
+    NotMetres { word: String },
+    #[error("{word} is not a colour of six digits such as ff5a36")]
+    NotAColour { word: String },
+    #[error("{word} is not how many times as bright, from 0 to a million")]
+    NotTimes { word: String },
     #[error("{word} is not a number of samples from 65 to 8193")]
     NotSamples { word: String },
     #[error("{word} is not a whole number")]

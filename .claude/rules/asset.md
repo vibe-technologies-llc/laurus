@@ -107,7 +107,12 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   new project as files like any other, so there is one way a model comes in and a person can replace
   them. Two of them move: `Plain::Reed`, four joints and the clips `sway` and `bow`, and `Plain::Figure`, a person of
   1.8 metres who faces +Z and rests with arms held out, with `stand`, `walk` and `turn`. The last two carry `hips`: 0.9
-  metres a round and a quarter to the left, without a foot sliding.
+  metres a round and a quarter to the left, without a foot sliding. The rest (`figure/nimble.rs`) stay in place, as who is
+  moved by a `walker` wants them: `jog`, `run`, `sprint` and `creep` at 2.5, 6.5, 9.6 and 1.9 metres a second, `leap`,
+  `fall`, `slide`, `vault`, `hang`, `pull up`, `wall at the left`, `wall at the right` and `cheer`. `Plain::Runner` is the same
+  figure dressed, by a picture of its cloths. `laurus plain <what> <file.glb>` writes any of them.
+- **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge
+  catches the light. A place's scale is one number, so every size is a file of its own, of a few kilobytes.
 
 - **Plants are made the same way** (`Plant::as_glb`, `laurus plant <what> <file.glb>`): grass, a bush, two trees and
   a stone, all of them real geometry and no cut-outs, so a ray never asks a texture whether a leaf is there. Grass is a

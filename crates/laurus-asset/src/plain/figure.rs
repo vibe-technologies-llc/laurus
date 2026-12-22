@@ -1,3 +1,6 @@
+mod clothes;
+mod nimble;
+
 use std::{
     array::from_fn,
     f32::consts::{FRAC_PI_2, PI, TAU},
@@ -7,6 +10,7 @@ use std::{
 use glam::{Mat3, Quat, Vec2, Vec3};
 use laurus_core::Hold;
 
+pub use self::clothes::{clothes, dressed};
 use super::{Built, Jointed, Moves, Swings};
 
 const KEYS_A_SECOND: f32 = 30.0;
@@ -29,6 +33,10 @@ const ARMS_SWING: f32 = 0.4;
 const ELBOWS_BEND: f32 = 0.25;
 
 const HIPS: usize = 0;
+const SPINE: usize = 1;
+const CHEST: usize = 2;
+const NECK: usize = 3;
+const HEAD: usize = 4;
 const LEGS: [[usize; 3]; 2] = [[11, 12, 13], [15, 16, 17]];
 const ARMS: [[usize; 2]; 2] = [[5, 6], [8, 9]];
 const SIDEWAYS: [f32; 2] = [1.0, -1.0];
@@ -148,20 +156,25 @@ const LIMBS: [(usize, Vec3, Vec3, Vec2); 15] = [
     ),
 ];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Foot {
     ankle: Vec3,
     turned: f32,
     tipped: f32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Stands {
     sinks: f32,
     along: f32,
     turned: f32,
     feet: [Foot; 2],
     swing: [f32; 2],
+    leans: f32,
+    rolls: f32,
+    nods: f32,
+    raised: [f32; 2],
+    elbows: [f32; 2],
 }
 
 const fn rest(joint: usize) -> Vec3 {
@@ -251,6 +264,11 @@ pub fn built() -> Built {
         limb(&mut built, joint, [from, to], thick);
     }
 
+    shod(&mut built);
+    built
+}
+
+fn shod(built: &mut Built) {
     for ([_, _, foot], side) in LEGS.into_iter().zip(SIDEWAYS) {
         let middle = rest(foot).x;
         let [inner, outer] = [middle - 0.04 * side, middle + 0.05 * side];
@@ -258,20 +276,18 @@ pub fn built() -> Built {
         let [least, most] = [inner.min(outer), inner.max(outer)];
 
         block(
-            &mut built,
+            built,
             foot,
             Vec3::new(least, 0.0, -0.07),
             Vec3::new(most, 0.07, 0.12),
         );
         block(
-            &mut built,
+            built,
             foot + 1,
             Vec3::new(least, 0.0, 0.12),
             Vec3::new(most, 0.045, 0.19),
         );
     }
-
-    built
 }
 
 fn turned_from(rest: Vec3, ahead_at_rest: Vec3, to: Vec3, ahead: Vec3) -> Quat {
@@ -313,9 +329,16 @@ fn leg(hips: Vec3, turned: Quat, foot: Foot, bones: [usize; 3]) -> [Quat; 3] {
 }
 
 fn turns_of(stands: &Stands) -> (Vec3, [Quat; JOINTS.len()]) {
-    let turned = Quat::from_rotation_y(stands.turned);
+    let turned = Quat::from_rotation_y(stands.turned) * Quat::from_rotation_z(stands.rolls);
     let hips = rest(HIPS) + Vec3::new(0.0, -stands.sinks, stands.along);
+    let torso = turned * Quat::from_rotation_x(stands.leans);
+    let looks = turned * Quat::from_rotation_x(stands.nods);
     let mut whole = [turned; JOINTS.len()];
+
+    whole[SPINE] = turned * Quat::from_rotation_x(stands.leans / 2.0);
+    whole[CHEST] = torso;
+    whole[NECK] = turned * Quat::from_rotation_x((stands.leans + stands.nods) / 2.0);
+    whole[HEAD] = looks;
 
     for (index, [thigh, shin, foot]) in LEGS.into_iter().enumerate() {
         let [upper, lower, sole] = leg(hips, turned, stands.feet[index], [thigh, shin, foot]);
@@ -327,11 +350,11 @@ fn turns_of(stands: &Stands) -> (Vec3, [Quat; JOINTS.len()]) {
     }
 
     for (index, [arm, forearm]) in ARMS.into_iter().enumerate() {
-        let hangs = Quat::from_rotation_z(-ARMS_HANG * SIDEWAYS[index]);
-        let swung = |by: f32| turned * Quat::from_rotation_x(-by) * hangs;
+        let hangs = Quat::from_rotation_z((stands.raised[index] - ARMS_HANG) * SIDEWAYS[index]);
+        let swung = |by: f32| torso * Quat::from_rotation_x(-by) * hangs;
 
         whole[arm] = swung(stands.swing[index]);
-        whole[forearm] = swung(stands.swing[index] + ELBOWS_BEND);
+        whole[forearm] = swung(stands.swing[index] + ELBOWS_BEND + stands.elbows[index]);
         whole[forearm + 1] = whole[forearm];
     }
 
@@ -384,7 +407,7 @@ fn breathes(share: f32) -> Stands {
         along: 0.0,
         turned: 0.0,
         feet: [planted(0), planted(1)],
-        swing: [0.0; 2],
+        ..Stands::default()
     }
 }
 
@@ -418,6 +441,7 @@ fn strides(share: f32) -> Stands {
         turned: 0.0,
         feet: [foot(0), foot(1)],
         swing: [-swing, swing],
+        ..Stands::default()
     }
 }
 
@@ -439,7 +463,7 @@ fn turns_about(share: f32) -> Stands {
         along: 0.0,
         turned: smooth(share) * FRAC_PI_2,
         feet: [foot(0), foot(1)],
-        swing: [0.0; 2],
+        ..Stands::default()
     }
 }
 
@@ -448,10 +472,13 @@ pub fn jointed() -> Jointed {
         names: JOINTS.map(|(name, ..)| name.to_owned()).to_vec(),
         under: JOINTS.map(|(_, under, _)| under).to_vec(),
         stand: JOINTS.map(|(.., at)| at).to_vec(),
-        clips: vec![
+        clips: [
             moving("stand", SECONDS_OF_A_BREATH, breathes),
             moving("walk", SECONDS_OF_A_STRIDE, strides),
             moving("turn", SECONDS_OF_A_TURN, turns_about),
-        ],
+        ]
+        .into_iter()
+        .chain(nimble::clips())
+        .collect(),
     }
 }
