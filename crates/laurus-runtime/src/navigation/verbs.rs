@@ -164,6 +164,7 @@ fn sends(world: &mut World, call: &Call<'_>, to: Option<DVec3>) -> Result<Said, 
         navigates.to = to;
         navigates.arrived = false;
         navigates.falls_short = false;
+        navigates.stood_at = None;
     }
 
     Ok(Said::Nothing)

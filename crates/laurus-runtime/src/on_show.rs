@@ -1,6 +1,9 @@
+use std::time::Duration;
+
 use laurus_render::{Aspect, Reveal};
 
 const NAVIGATION: &str = "navigation";
+const UNTIL_ONE_SEES_WHERE_TO_WALK: Duration = Duration::from_millis(2500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnShow {
@@ -41,6 +44,13 @@ impl OnShow {
         match self {
             Self::Aspect(aspect) => Some(Reveal::of(aspect)),
             Self::Navigation => None,
+        }
+    }
+
+    pub fn played_for(shown: Option<Self>, asked: Duration) -> Duration {
+        match shown {
+            Some(Self::Navigation) => asked.max(UNTIL_ONE_SEES_WHERE_TO_WALK),
+            Some(Self::Aspect(_)) | None => asked,
         }
     }
 }

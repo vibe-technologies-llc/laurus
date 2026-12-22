@@ -43,7 +43,6 @@ mod here {
 
     const EDITOR: &str = "laurus-editor";
     const AS_ANSWERING: &str = "--mcp";
-    const UNTIL_ONE_SEES_WHERE_TO_WALK: Duration = Duration::from_millis(2500);
     const HALF_OF_THEM: f64 = 0.5;
     const ALL_BUT_THE_LATEST: f64 = 0.95;
 
@@ -555,15 +554,9 @@ mod here {
                 let staged = started.elapsed();
                 let upscalers = upscalers_for(upscaler, gpu.vendor(), &Folders::of_this_person()?)?;
 
-                let shows_where_one_walks = shows == Some(OnShow::Navigation);
-
-                stage.play_for(if shows_where_one_walks {
-                    after.max(UNTIL_ONE_SEES_WHERE_TO_WALK)
-                } else {
-                    after
-                });
+                stage.play_for(OnShow::played_for(shows, after));
                 stage.reveals(shows.and_then(OnShow::reveal));
-                stage.shows_where_one_walks(shows_where_one_walks)?;
+                stage.shows_where_one_walks(shows == Some(OnShow::Navigation))?;
                 stage.lit_by(lighting);
 
                 let pace = pace.or(scored.then_some(0.0));

@@ -746,3 +746,66 @@ fn a_captured_picture_is_of_the_size_asked_for_and_shows_what_was_not_saved() {
 
     client.ends_well();
 }
+
+#[test]
+fn a_capture_shows_where_walkers_can_stand_over_a_scene_edited_and_one_that_plays_and_not_after() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "add", "id": "floor", "parts": {
+                "place": { "at": [0, -0.5, 0] },
+                "solid": { "size": [12, 1, 12] },
+            } },
+            { "do": "add", "id": "guard", "parts": {
+                "place": { "at": [3, 0, 0] },
+                "walker": {},
+                "navigates": {},
+            } },
+        ] }),
+    );
+
+    let mut captured = |mut shot: Value| {
+        shot["scene"] = json!(STREET);
+        shot["width"] = json!(96);
+        shot["height"] = json!(64);
+
+        let result = client.calls("capture", shot);
+
+        assert_eq!(result["isError"], false, "{result}");
+
+        let png = result["content"][0]["data"].as_str().expect("its data");
+        let png = STANDARD.decode(png).expect("base64");
+        let picture = laurus_asset::decoded(&png).expect("a picture");
+
+        (picture.pixels, result["structuredContent"].clone())
+    };
+
+    let (plain, _) = captured(json!({}));
+    let (still, told_still) = captured(json!({ "aspect": "navigation" }));
+    let (again, _) = captured(json!({}));
+    let (played, told_played) = captured(json!({ "aspect": "navigation", "after_seconds": 0.1 }));
+
+    let apart = |shown: &[[u8; 4]]| {
+        shown
+            .iter()
+            .zip(&plain)
+            .filter(|(one, other)| (0..3).any(|part| one[part].abs_diff(other[part]) > 12))
+            .count()
+    };
+
+    assert!(apart(&still) > 200, "{}", apart(&still));
+    assert!(apart(&played) > 200, "{}", apart(&played));
+    assert_eq!(apart(&again), 0);
+    assert_eq!(told_still["aspect"], "navigation");
+    assert_eq!(told_still["played_seconds"], 0.0);
+    assert_eq!(told_played["played_seconds"], 2.5);
+
+    client.ends_well();
+}

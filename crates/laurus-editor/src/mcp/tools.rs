@@ -2,7 +2,7 @@ use std::{fmt::Write as _, time::Duration};
 
 use laurus_platform::Size;
 use laurus_render::Aspect;
-use laurus_runtime::{OneCooked, cooked_ahead};
+use laurus_runtime::{OnShow, OneCooked, cooked_ahead};
 use laurus_script::{Hook, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -63,11 +63,11 @@ const VERBS: &str = "verbs";
 const HANDLES: &str = "handles";
 const SECTIONS: [&str; 4] = [HOOKS, VERBS, HANDLES, PARTS];
 
-const NAMES_OF_ASPECTS: [&str; Aspect::ALL.len()] = {
-    let mut names = [""; Aspect::ALL.len()];
+const NAMES_OF_WHAT_IS_SHOWN: [&str; Aspect::ALL.len() + 1] = {
+    let mut names = [OnShow::Navigation.name(); Aspect::ALL.len() + 1];
     let mut at = 0;
 
-    while at < names.len() {
+    while at < Aspect::ALL.len() {
         names[at] = Aspect::ALL[at].name();
         at += 1;
     }
@@ -255,8 +255,8 @@ pub const TOOLS: [Tool; 14] = [
             Takes::may(AT, Kind::Three, "The point to look at instead, in metres."),
             Takes::may(
                 ASPECT,
-                Kind::OneOf(&NAMES_OF_ASPECTS),
-                "One aspect of the picture instead of the whole.",
+                Kind::OneOf(&NAMES_OF_WHAT_IS_SHOWN),
+                "One aspect of the picture instead of the whole, or with navigation where walkers sent somewhere can stand, drawn over it.",
             ),
             Takes::may(
                 WIDTH,
@@ -535,7 +535,7 @@ fn capture(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
             width: given.whole(WIDTH).unwrap_or(SIZE.width),
             height: given.whole(HEIGHT).unwrap_or(SIZE.height),
         },
-        aspect: given.says(ASPECT).and_then(Aspect::named),
+        shows: given.says(ASPECT).and_then(OnShow::named),
         after: Duration::from_secs_f64(given.number(AFTER_SECONDS).unwrap_or(0.0)),
     };
 

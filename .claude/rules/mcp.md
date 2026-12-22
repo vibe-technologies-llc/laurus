@@ -57,6 +57,9 @@ agent started is the one it speaks to and signals. No window is opened, and noth
   let go of after two idle minutes, so a server that is left running holds nothing of the graphics card. Before each use the
   stage is given what differs between what it was last given and the document (`follows`), the document's prefabs among it: a prefab
   placed since the stage was opened is not among its own, and playing would refuse it.
+- **A capture's `aspect` is all that `--shows` takes** (`OnShow`), where one walks among them: drawn over a still scene once all of it is laid, and over one that plays after two and a half
+  seconds of it at the least, which the answer says
+  (`a_capture_shows_where_walkers_can_stand_over_a_scene_edited_and_one_that_plays_and_not_after`).
 - **A scene is played without a device where nothing in it needs one**, through `Scenario::of_what_is_edited` (`scene.md`). Terrain,
   solids shaped by a model, motion, ragdolls and regions need what models bring, so with any of them (`needs_a_stage`) it is
   played on the stage, and where there is no device it is played without them and the answer and its log say so. A game that asks

@@ -5,9 +5,9 @@ use std::{
 
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_render::{Aspect, Gpu, Reveal, View};
+use laurus_render::{Gpu, View};
 use laurus_runtime::{
-    Folders, Game, Scenario, Stage, Validation, Wish, Wished, settled_picture,
+    Folders, Game, OnShow, Scenario, Stage, Validation, Wish, Wished, settled_picture,
     without_a_window_beside,
 };
 use laurus_scene::{Id, Known, Registry, Scene, Standing, Written, ecs::world::World};
@@ -62,7 +62,7 @@ pub struct From<'a> {
 pub struct Shot<'a> {
     pub from: From<'a>,
     pub size: Size,
-    pub aspect: Option<Aspect>,
+    pub shows: Option<OnShow>,
     pub after: Duration,
 }
 
@@ -239,30 +239,44 @@ fn seen_from(stage: &mut Stage, from: From<'_>) -> Result<View> {
     Ok(looked(stage.as_the_scene_sees(view), from))
 }
 
-fn pictured(gpu: &Gpu, stage: &mut Stage, shot: &Shot<'_>, halt: &Halt) -> Result<Picture> {
+fn shows(stage: &mut Stage, shown: Option<OnShow>) -> Result<()> {
+    stage.reveals(shown.and_then(OnShow::reveal));
+    stage.shows_where_one_walks(shown == Some(OnShow::Navigation))?;
+
+    Ok(())
+}
+
+fn pictured(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    (shot, played): (&Shot<'_>, Duration),
+    halt: &Halt,
+) -> Result<Picture> {
     stage.wait_for_what_is_coming();
 
     let view = seen_from(stage, shot.from)?;
 
     stage.waits_for_all_in_sight_of(&view, shot.size);
-    stage.reveals(shot.aspect.map(Reveal::of));
     halt.goes_on()?;
+    shows(stage, shot.shows)?;
 
-    let png = settled_picture(gpu, stage, view, shot.size, FRAMES_OF_A_PICTURE)?;
+    let drawn = settled_picture(gpu, stage, view, shot.size, FRAMES_OF_A_PICTURE);
 
-    stage.reveals(None);
+    shows(stage, None)?;
+
+    let png = drawn?;
 
     let mut told = json!({
         "width": shot.size.width,
         "height": shot.size.height,
         "seen_from": view.position.to_array(),
         "looking_toward": view.toward.to_array(),
-        "played_seconds": shot.after.as_secs_f64(),
+        "played_seconds": played.as_secs_f64(),
     });
 
-    if let Some(aspect) = shot.aspect {
-        told["aspect"] = Value::from(aspect.name());
-        told["aspect_shows"] = Value::from(aspect.said());
+    if let Some(shown) = shot.shows {
+        told["aspect"] = Value::from(shown.name());
+        told["aspect_shows"] = Value::from(shown.said());
     }
 
     let missing = stage.missing();
@@ -466,13 +480,15 @@ impl Seeing {
         let (gpu, stage) = self.stage_of(open, (open.document.scene(), None), folders)?;
 
         if shot.after.is_zero() {
-            return pictured(gpu, stage, shot, halt);
+            return pictured(gpu, stage, (shot, Duration::ZERO), halt);
         }
+
+        let lasts = OnShow::played_for(shot.shows, shot.after);
 
         stage.play(Game::default())?;
 
-        let went = plays_on(&mut Playing::OnAStage(stage), shot.after, halt)
-            .and_then(|_| pictured(gpu, stage, shot, halt));
+        let went = plays_on(&mut Playing::OnAStage(stage), lasts, halt)
+            .and_then(|(played, ..)| pictured(gpu, stage, (shot, played), halt));
 
         stage.stop();
 

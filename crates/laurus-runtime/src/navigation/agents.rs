@@ -17,6 +17,7 @@ use laurus_scene::{Clock, Kind as Unit, Place};
 use rayon::prelude::*;
 
 use super::{
+    asides::{Aside, Ground, Standing, ahead_of},
     crossings::placed_as,
     leading::{Goes, Leads, Led},
     queues::{Queues, Upon, waits},
@@ -56,6 +57,7 @@ laurus_scene::part! {
         within: f32 = 0.25, METRES, "How near the place it was sent counts as arrived, in metres.";
         arrived: bool = false, Unit::Flag, "Whether it has come where it was sent, which a save keeps.";
         falls_short: bool = false, Unit::Flag, "Whether it has gone as far as it can and nothing leads it on to where it was sent.";
+        stood_at: Option<[f64; 3]> = None, Unit::Place, "Where it stood before it stepped aside for one who passes, to go back to; nowhere while it has not.";
         climbs: bool = true, Unit::Flag, "Whether it is led up and down ladders.";
         drops: f32 = 0.0, METRES_DOWN, "How far down it is led off an edge, in metres; 0 never is.";
         leaps: f32 = 0.0, SPEED, "How fast up it leaps over a gap it is led across, in metres a second; 0 never leaps.";
@@ -64,7 +66,7 @@ laurus_scene::part! {
     shown: {
         "" [to as "Sent to", speed in 0.0 .. 10.0, within as "Arrives within" in 0.0 .. 5.0, radius as "Keeps away" in 0.0 .. 5.0]
         "Off the ground" [climbs as "Climbs ladders", drops as "Drops up to", leaps as "Leaps up at" in 0.0 .. 10.0, runs as "Runs up at" in 0.0 .. 12.0]
-        "Now" folded [arrived as "Has arrived", falls_short as "Falls short"]
+        "Now" folded [arrived as "Has arrived", falls_short as "Falls short", stood_at as "Stepped aside from"]
     }
 }
 
@@ -83,6 +85,7 @@ struct Heading {
     kept_from: Vec<(LinkId, u64)>,
     asks_since: Option<u64>,
     is_short_since: Option<u64>,
+    steps_to: Option<DVec3>,
 }
 
 #[derive(Debug, Default, Resource)]
@@ -113,6 +116,8 @@ struct Agent {
     within: f64,
     able: Able,
     walking: Walking,
+    has_arrived: bool,
+    stood_at: Option<DVec3>,
 }
 
 type Agents<'a> = (
@@ -143,6 +148,10 @@ fn flat(at: DVec3) -> DVec2 {
     DVec2::new(at.x, at.z)
 }
 
+fn over_the_ground(velocity: DVec2) -> Vec3 {
+    Vec3::new(velocity.x as f32, 0.0, velocity.y as f32)
+}
+
 impl Heading {
     fn needs_a_way(&self, navigation: &Navigation, kind: &Kind, step: u64) -> bool {
         if self.led.is_some() {
@@ -163,6 +172,24 @@ impl Heading {
                 .any(|(tile, laid)| mesh.laid_as(*tile) != *laid)
             || (!way.reaches
                 && step >= self.planned_at + STEPS_BEFORE_A_WAY_SHORT_OF_IT_IS_SOUGHT_AGAIN)
+    }
+
+    fn goes_over(&self, agent: &Agent) -> Vec<DVec3> {
+        if let Some(led) = &self.led {
+            return vec![agent.feet, led.link.to];
+        }
+
+        let Some(way) = &self.way else {
+            return vec![agent.feet];
+        };
+        let stops_short_by = if way.reaches { agent.within } else { 0.0 };
+
+        ahead_of(
+            agent.feet,
+            way.points.get(self.next..).unwrap_or_default(),
+            agent.speed,
+            stops_short_by,
+        )
     }
 
     fn takes(&mut self, way: Option<Way>, navigation: &Navigation, kind: &Kind, step: u64) {
@@ -548,6 +575,8 @@ pub fn agents_go(
                 within: f64::from(navigates.within),
                 able: navigation.able(walker, navigates),
                 walking: *walking,
+                has_arrived: navigates.arrived,
+                stood_at: navigates.stood_at.map(DVec3::from),
             },
         )
         .collect();
@@ -557,7 +586,10 @@ pub fn agents_go(
     let mut stopped = Vec::new();
 
     for agent in &mut found {
-        let heading = of.entry(agent.entity).or_default();
+        let heading = of.entry(agent.entity).or_insert_with(|| Heading {
+            goal: agent.goal.filter(|_| agent.has_arrived),
+            ..Heading::default()
+        });
 
         if heading.goal != agent.goal {
             if agent.goal.is_none() {
@@ -575,7 +607,11 @@ pub fn agents_go(
             if let Ok((.., mut navigates, _, _, _)) = agents.get_mut(agent.entity) {
                 navigates.arrived = false;
                 navigates.falls_short = false;
+                navigates.stood_at = None;
             }
+
+            agent.has_arrived = false;
+            agent.stood_at = None;
         }
 
         heading.kept_from.retain(|(_, until)| step < *until);
@@ -659,10 +695,7 @@ pub fn agents_go(
 
     for agent in &found {
         let heading = of.entry(agent.entity).or_default();
-        let is_led = agent.goal.is_some()
-            && agents
-                .get(agent.entity)
-                .is_ok_and(|(_, _, navigates, ..)| !navigates.arrived);
+        let is_led = agent.goal.is_some() && !agent.has_arrived;
 
         let wish = if is_led {
             heading.is_led_on(agent, &steps, queues, &is_walker)
@@ -690,6 +723,79 @@ pub fn agents_go(
     let mut others: Vec<_> = others.iter().collect();
 
     others.sort_by_key(|(entity, ..)| *entity);
+
+    let mut ground = Ground::default();
+
+    for (agent, (is_led, _)) in found.iter().zip(&wishes) {
+        let room = [agent.radius, agent.height];
+
+        if !is_led {
+            ground.is_stood_on(agent.entity, agent.feet, room);
+
+            continue;
+        }
+
+        let heading = &of[&agent.entity];
+        let link = match &heading.led {
+            Some(led) => Some(led.link),
+            None => heading.seeks().filter(|_| seek.contains_key(&agent.entity)),
+        };
+
+        ground.is_gone_over(agent.entity, heading.goes_over(agent), room);
+
+        for end in link.iter().flat_map(|link| [link.from, link.to]) {
+            ground.is_gone_over(agent.entity, vec![end], room);
+        }
+    }
+
+    for (entity, walker, place, _) in &others {
+        let room = [walker.width / 2.0, walker.height].map(f64::from);
+
+        ground.is_stood_on(*entity, DVec3::from(place.at), room);
+    }
+
+    let mut asides: BTreeMap<Entity, Aside> = BTreeMap::new();
+
+    for (agent, mover) in found.iter().zip(&mut movers) {
+        let stands_there = agent.has_arrived && agent.goal.is_some() && agent.walking.stands;
+        let Some(mesh) = navigation.mesh_of(&agent.kind).filter(|_| stands_there) else {
+            continue;
+        };
+        let one = Standing {
+            entity: agent.entity,
+            feet: agent.feet,
+            radius: agent.radius,
+            height: agent.height,
+            mesh,
+        };
+        let begins = || agent.walking.wanted == Vec3::ZERO && ground.asks_to_step_aside(&one);
+
+        let Some(stood_at) = agent.stood_at.or_else(|| begins().then_some(agent.feet)) else {
+            continue;
+        };
+        let heading = of.entry(agent.entity).or_default();
+
+        let aside = ground.steps_aside(&one, stood_at, heading.steps_to);
+
+        heading.steps_to = None;
+
+        if let Aside::StepsTo(to) = aside {
+            let left = flat(to) - flat(agent.feet);
+
+            heading.steps_to = Some(to);
+            mover.wanted =
+                left.normalize_or_zero() * agent.speed.min(left.length() / SLOWS_WITHIN_SECONDS);
+            mover.gives_way = true;
+            ground.is_stood_on(agent.entity, to, [agent.radius, agent.height]);
+        }
+
+        if let Ok((_, _, mut navigates, ..)) = agents.get_mut(agent.entity) {
+            navigates.stood_at = (aside != Aside::IsBack).then_some(stood_at.to_array());
+        }
+
+        asides.insert(agent.entity, aside);
+    }
+
     movers.extend(others.into_iter().map(|(_, walker, place, moving)| {
         let velocity = flat(
             moving
@@ -736,6 +842,16 @@ pub fn agents_go(
             commands.queue(move |world: &mut World| tells(world, asked, ASKS_TO_PASS, entity));
         }
 
+        if let Some(aside) = asides.get(&entity) {
+            heading.velocity = match aside {
+                Aside::StepsTo(_) => steered,
+                Aside::Stays | Aside::IsBack => DVec2::ZERO,
+            };
+            walking.wanted = over_the_ground(heading.velocity);
+
+            continue;
+        }
+
         if !is_led {
             heading.velocity = DVec2::ZERO;
 
@@ -765,7 +881,7 @@ pub fn agents_go(
             heading.judged_from = agent.feet;
         }
 
-        walking.wanted = Vec3::new(velocity.x as f32, 0.0, velocity.y as f32);
+        walking.wanted = over_the_ground(velocity);
 
         if wish.leaps > 0.0 {
             walking.leaps = wish.leaps;
