@@ -58,7 +58,7 @@ use crate::{
     },
     error::{Error, Result},
     films::{self, Video},
-    heading::{Heads, who_goes_is_headed_there},
+    heading::{Heads, sprites_are_mirrored_the_way_they_head, who_goes_is_headed_there},
     holdings::{Holding, Holdings},
     interface::{
         self, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress, Pointing,
@@ -497,6 +497,7 @@ impl Default for Game {
                 eyes_look_around,
                 eyes_go_down_and_up,
                 who_goes_is_headed_there,
+                sprites_are_mirrored_the_way_they_head,
                 the_driver_feels_the_road,
             )
                 .told()

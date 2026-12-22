@@ -1,4 +1,4 @@
-use std::sync::mpsc;
+use std::{collections::HashSet, sync::mpsc};
 
 use bevy_ecs::{
     component::Component,
@@ -74,6 +74,7 @@ pub struct Physics {
     pub(crate) let_go_limbs: Vec<RigidBodyHandle>,
     ground: Option<RigidBodyHandle>,
     pub(crate) plane: Option<Plane>,
+    pub(crate) afloat: HashSet<RigidBodyHandle>,
     pub(crate) is_laid_anew: bool,
 }
 
@@ -311,6 +312,10 @@ impl Physics {
         } else {
             met
         }
+    }
+
+    pub const fn is_flat(&self) -> bool {
+        self.plane.is_some()
     }
 
     pub(crate) fn is_laid_in(&mut self, plane: Option<Plane>) -> bool {

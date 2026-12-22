@@ -18,6 +18,7 @@ use rapier3d_f64::{
 
 use crate::{
     boats::Boat,
+    craft::Craft,
     form::vector,
     hanging::{Hanging, Whereabouts},
     parts::Walker,
@@ -312,6 +313,17 @@ impl<'a> Flow<'a> {
     }
 
     fn face_in(&self, solid: &Collider, at: DVec3, half_its_height: f64) -> Option<Face> {
+        if self.gravity == DVec3::ZERO {
+            return solid
+                .shape()
+                .contains_point(solid.position(), vector(at))
+                .then_some(Face {
+                    top: f64::INFINITY,
+                    velocity: self.velocity,
+                    slope: DVec3::ZERO,
+                });
+        }
+
         let (bottom, still) = (self.reaches.mins.y, self.reaches.maxs.y);
 
         let just_under = still - half_its_height.min(still - bottom) / 2.0;
@@ -537,8 +549,12 @@ pub fn fluids_push(
             }
 
             let keel = owner(body.user_data)
-                .and_then(|entity| boats.get(entity).ok())
-                .map(|boat| boat.keel(turn_of(*body.position())));
+                .and_then(|entity| Some((entity, boats.get(entity).ok()?)))
+                .map(|(entity, boat)| {
+                    let craft = Craft::of(physics.plane, &whereabouts.standing(entity));
+
+                    boat.keel(turn_of(craft.borne_by(*body.position())))
+                });
             let wakes = is_stirred || (keel.is_some() && flow.carries(body));
 
             pushed.push((
@@ -550,6 +566,12 @@ pub fn fluids_push(
     }
 
     drop(flows);
+
+    physics.afloat = pushed
+        .iter()
+        .filter(|(.., pushes)| !pushes.is_empty())
+        .map(|(body, ..)| *body)
+        .collect();
 
     for (body, wakes, pushes) in pushed {
         let Some(body) = physics.world.bodies.get_mut(body) else {

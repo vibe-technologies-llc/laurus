@@ -144,7 +144,7 @@ impl Plane {
 impl Physics {
     pub(crate) fn grips_what_lies_on_it(
         &mut self,
-        bodies: impl Iterator<Item = RigidBodyHandle>,
+        bodies: impl IntoIterator<Item = RigidBodyHandle>,
         seconds: f64,
     ) {
         for body in bodies {

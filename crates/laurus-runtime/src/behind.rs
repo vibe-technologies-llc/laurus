@@ -116,16 +116,19 @@ pub fn the_view_follows(
     places: Query<'_, '_, &Place>,
     mut trailing: ResMut<'_, Trailing>,
 ) {
-    let found = seat.watches.filter(|_| views.0).and_then(|eyes| {
-        let car = driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)?;
-        let seating = above
-            .iter_ancestors(eyes)
-            .find(|above| seated.contains(*above))
-            .and_then(|seat| seats.get(seat).ok())
-            .filter(|seating| seating.behind > 0.0)?;
+    let found = seat
+        .watches
+        .filter(|_| views.0 && !physics.is_flat())
+        .and_then(|eyes| {
+            let car = driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)?;
+            let seating = above
+                .iter_ancestors(eyes)
+                .find(|above| seated.contains(*above))
+                .and_then(|seat| seats.get(seat).ok())
+                .filter(|seating| seating.behind > 0.0)?;
 
-        Some((eyes, car, seating, *stood.get(car).ok()?))
-    });
+            Some((eyes, car, seating, *stood.get(car).ok()?))
+        });
 
     let Some((eyes, car, seating, stands)) = found else {
         trailing.car = None;

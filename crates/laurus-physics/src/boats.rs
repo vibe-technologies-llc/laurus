@@ -14,6 +14,7 @@ use rapier3d_f64::prelude::{InteractionGroups, Pose, RigidBodyHandle};
 
 use self::{blade::holds, wash::Wash};
 use crate::{
+    craft::Craft,
     fluids::{Flow, Fluid, Keel, immersed},
     form::vector,
     hanging::{Hanging, Whereabouts},
@@ -128,7 +129,7 @@ impl Driving {
 }
 
 impl Fitting {
-    fn read((entity, in_body): (Entity, Pose), parts: Fittings<'_>) -> Option<Self> {
+    fn read((entity, in_body): (Entity, Pose), craft: &Craft, parts: Fittings<'_>) -> Option<Self> {
         let (screw, rudder, rolling) = parts;
 
         let (kept, steers) = match (screw, rudder) {
@@ -153,7 +154,7 @@ impl Fitting {
             entity,
             kept,
             steers,
-            in_body,
+            in_body: craft.carries(in_body),
             rolling: rolling.copied().unwrap_or_default(),
         })
     }
@@ -282,6 +283,7 @@ impl Stern<'_> {
 
 pub(crate) fn fittings_of<'a>(
     boat: Entity,
+    craft: &Craft,
     whereabouts: &impl Hanging,
     is_a_body: impl Fn(Entity) -> bool,
     parts_of: impl Fn(Entity) -> Option<Fittings<'a>>,
@@ -290,7 +292,7 @@ pub(crate) fn fittings_of<'a>(
         parts_of(below).is_some_and(|(screw, rudder, _)| screw.is_some() || rudder.is_some())
     })
     .into_iter()
-    .filter_map(|carried| Fitting::read(carried, parts_of(carried.0)?))
+    .filter_map(|carried| Fitting::read(carried, craft, parts_of(carried.0)?))
     .collect();
 
     fittings.sort_by(|one, other| {
@@ -305,18 +307,23 @@ pub(crate) fn sails_on(
     physics: &Physics,
     body: RigidBodyHandle,
     flows: &[Flow<'_>],
-    boat: &Boat,
+    (boat, craft): (&Boat, &Craft),
     now: &mut Driving,
     fittings: &mut [Fitting],
     seconds: f64,
 ) -> Option<Chassis> {
     let sails = physics.world.bodies.get(body)?;
 
-    now.steers_toward(boat.steers_in, seconds);
-    now.revs(boat, seconds);
-
-    let at = *sails.position();
+    let at = craft.borne_by(*sails.position());
     let ahead = turn_of(at) * DVec3::NEG_Z;
+    let is_seen_from_the_side = physics
+        .plane
+        .is_some_and(|plane| !plane.is_seen_from_above());
+
+    now.within_the_picture(is_seen_from_the_side.then_some(ahead.x), |now| {
+        now.steers_toward(boat.steers_in, seconds);
+        now.revs(boat, seconds);
+    });
 
     let stern = Stern {
         flows,
@@ -403,8 +410,10 @@ pub fn boats_sail(
             continue;
         }
 
+        let craft = Craft::of(physics.plane, &whereabouts.standing(entity));
         let mut fittings = fittings_of(
             entity,
+            &craft,
             &whereabouts,
             |below| bodies.contains(below),
             |below| parts.get(below).ok(),
@@ -414,7 +423,7 @@ pub fn boats_sail(
             &physics,
             embodied.body,
             &flows,
-            boat,
+            (boat, &craft),
             &mut now,
             &mut fittings,
             seconds,

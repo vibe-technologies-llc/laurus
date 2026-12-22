@@ -12,6 +12,7 @@ use laurus_scene::{
     Between, Clock, Elsewhere, FlatShape, Found, Model, Place, Rows, Standing, Strewn, Terrain,
     Tilemap, truly_standing,
 };
+use rapier3d_f64::prelude::RigidBodyHandle;
 
 use crate::{
     apart::KeptApart,
@@ -24,6 +25,7 @@ use crate::{
     plane::{Flattened, Plane, flat},
     sorting::{Looks, Sorting, dressed},
     underway::place_of_body,
+    vehicles::Vehicle,
     walking::Walking,
 };
 
@@ -359,6 +361,7 @@ pub fn bodies_take_their_places(
 
 type Moved<'a> = (Entity, &'a mut Embodied, &'a mut Moving);
 type Loose = (With<Body>, Without<Walker>);
+type Shards<'a> = (Entity, &'a Shard, &'a ChildOf);
 
 pub fn bodies_move(
     mut physics: ResMut<'_, Physics>,
@@ -367,7 +370,7 @@ pub fn bodies_move(
     mut bodies: Query<'_, '_, Moved<'_>, Loose>,
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
-    shards: Query<'_, '_, (Entity, &Shard, &ChildOf)>,
+    (shards, on_wheels): (Query<'_, '_, Shards<'_>>, Query<'_, '_, (), With<Vehicle>>),
 ) {
     let is_in_a_plane = physics.plane.is_some();
 
@@ -393,7 +396,15 @@ pub fn bodies_move(
     let seconds = clock.passed.as_secs_f64();
 
     if physics.plane.is_some_and(Plane::is_seen_from_above) {
-        physics.grips_what_lies_on_it(bodies.iter().map(|(_, embodied, _)| embodied.body), seconds);
+        let lying: Vec<RigidBodyHandle> = bodies
+            .iter()
+            .filter(|(entity, embodied, _)| {
+                !on_wheels.contains(*entity) && !physics.afloat.contains(&embodied.body)
+            })
+            .map(|(_, embodied, _)| embodied.body)
+            .collect();
+
+        physics.grips_what_lies_on_it(lying, seconds);
     }
 
     let kept_apart = KeptApart::now(&clock, &shards);

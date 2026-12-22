@@ -15,7 +15,7 @@ use glam::{DQuat, DVec3};
 use laurus_scene::{Clock, Kind};
 use rapier3d_f64::{
     parry::query::ShapeCastOptions,
-    prelude::{Cylinder, Pose, QueryFilter, RigidBodyHandle},
+    prelude::{Collider, ColliderHandle, Cylinder, Pose, QueryFilter, Ray, RigidBodyHandle},
 };
 
 use self::{
@@ -29,10 +29,12 @@ pub use self::{
     tyres::sliding_share,
 };
 use crate::{
+    craft::Craft,
     form::{pose, vector},
     hanging::{Hanging, Whereabouts},
     parts::{Body, Walker},
-    physics::{Embodied, Physics, pose_of, turn_of, wide},
+    physics::{Embodied, Physics, is_a_platform, pose_of, turn_of, wide},
+    plane::{Plane, WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE},
 };
 
 const RPM: Kind = Kind::number(0.0, 1e5, "rpm");
@@ -48,6 +50,8 @@ const SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO: f64 = 0.8;
 const METRES_AN_AXLE_IS_TOLD_APART: f64 = 0.3;
 const LONGEST_SHIFT: f64 = 100.0;
 const BRAKE_THAT_LOCKS_NO_WHEEL: f32 = 0.5;
+const METRES_FELT_FROM_OVER_A_PLATFORM: f64 = 0.01;
+const METRES_A_TYRE_GIVES: f64 = 0.05;
 
 laurus_scene::part! {
     "vehicle" => Vehicle says "Makes a loose body a car that rolls on the wheels below it." {
@@ -213,6 +217,27 @@ impl Driving {
         }
     }
 
+    pub(crate) fn within_the_picture<T>(
+        &mut self,
+        heads_across: Option<f64>,
+        works: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let Some(heads_across) = heads_across else {
+            return works(self);
+        };
+        let asked = [self.throttle, self.steer];
+
+        self.throttle =
+            (self.throttle + self.steer * heads_across.signum() as f32).clamp(-1.0, 1.0);
+        self.steer = 0.0;
+
+        let done = works(self);
+
+        [self.throttle, self.steer] = asked;
+
+        done
+    }
+
     pub fn is_idle(&self) -> bool {
         self.throttle == 0.0 && f64::from(self.steer.clamp(-1.0, 1.0)) == self.steered
     }
@@ -259,7 +284,7 @@ pub(crate) struct Touch {
 #[derive(Clone, Copy)]
 pub(crate) struct Felt {
     pub(crate) touch: Option<Touch>,
-    up: DVec3,
+    pub(crate) up: DVec3,
     pub(crate) axle: DVec3,
     pub(crate) sunk: f64,
     pub(crate) load: f64,
@@ -280,6 +305,7 @@ pub(crate) struct Car<'a> {
     pub(crate) vehicle: &'a Vehicle,
     pub(crate) body: RigidBodyHandle,
     pub(crate) at: Pose,
+    pub(crate) borne_from_above: Option<f64>,
     pub(crate) seconds: f64,
 }
 
@@ -312,6 +338,7 @@ pub(crate) fn carried_by(
 
 pub(crate) fn hubs_of<'a>(
     car: Entity,
+    craft: &Craft,
     whereabouts: &impl Hanging,
     is_a_body: impl Fn(Entity) -> bool,
     wheel_of: impl Fn(Entity) -> Option<(&'a Wheel, Rolling)>,
@@ -322,6 +349,7 @@ pub(crate) fn hubs_of<'a>(
     .into_iter()
     .filter_map(|(entity, in_body)| {
         let (wheel, rolling) = wheel_of(entity)?;
+        let in_body = craft.carries(in_body);
         let at = wide(in_body.translation);
 
         Some(Hub {
@@ -395,15 +423,42 @@ impl Car<'_> {
         let steering = DQuat::from_axis_angle(up, steered);
 
         let axle = steering * (turned * DVec3::X);
+
+        if let Some(load) = self.borne_from_above {
+            return Felt {
+                touch: Some(Touch {
+                    at: wide(stands.translation),
+                    facing: up,
+                    ground: None,
+                }),
+                up,
+                axle,
+                sunk: 0.0,
+                load,
+            };
+        }
+
         let travel = f64::from(wheel.travel);
         let from = wide(stands.translation) + up * travel;
 
         let shape = Cylinder::new(f64::from(wheel.width) / 2.0, f64::from(wheel.radius));
         let laid = pose(from, steering * turned * DQuat::from_rotation_z(-FRAC_PI_2));
+        let lowest = wide(stands.translation) + up * (hub.rolling.sunk - f64::from(wheel.radius));
+        let is_pressed_home = hub.rolling.touches && hub.rolling.sunk >= travel;
+        let gives = if is_pressed_home {
+            f64::from(wheel.radius)
+        } else {
+            METRES_A_TYRE_GIVES
+        };
+
+        let is_borne = |_: ColliderHandle, solid: &Collider| {
+            !is_a_platform(solid.user_data) || self.is_over(solid, lowest, gives)
+        };
         let filter = QueryFilter::new()
             .exclude_sensors()
             .exclude_rigid_body(self.body)
-            .groups(self.physics.meets(self.body));
+            .groups(self.physics.meets(self.body))
+            .predicate(&is_borne);
         let options = ShapeCastOptions {
             max_time_of_impact: travel,
             stop_at_penetration: false,
@@ -463,6 +518,29 @@ impl Car<'_> {
             sunk,
             load,
         }
+    }
+
+    fn is_over(&self, platform: &Collider, lowest: DVec3, gives: f64) -> bool {
+        let falls = self
+            .physics
+            .world
+            .bodies
+            .get(self.body)
+            .map_or(0.0, |body| (-body.linvel().y).max(0.0));
+        let highest = platform.compute_aabb().maxs.y;
+        let above = lowest.with_y(highest + METRES_FELT_FROM_OVER_A_PLATFORM);
+
+        let top = platform
+            .shape()
+            .cast_ray(
+                platform.position(),
+                &Ray::new(vector(above), vector(DVec3::NEG_Y)),
+                f64::INFINITY,
+                false,
+            )
+            .map_or(highest, |far| above.y - far);
+
+        top <= lowest.y + gives + falls * self.seconds
     }
 
     fn ground_moves_at(&self, touch: &Touch) -> DVec3 {
@@ -597,6 +675,7 @@ pub(crate) fn rolls_on(
     body: RigidBodyHandle,
     vehicle: &Vehicle,
     now: &mut Driving,
+    craft: &Craft,
     hubs: &mut [Hub],
     seconds: f64,
 ) {
@@ -604,13 +683,24 @@ pub(crate) fn rolls_on(
         return;
     };
 
-    let at = *rolls.position();
+    let at = craft.borne_by(*rolls.position());
     let mut chassis = Chassis::of(rolls);
+
+    let borne_from_above = physics
+        .plane
+        .is_some_and(Plane::is_seen_from_above)
+        .then(|| {
+            chassis.kilograms() * WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE * rolls.gravity_scale()
+                / hubs.len().max(1) as f64
+        });
+    let is_seen_from_the_side = physics.plane.is_some() && borne_from_above.is_none();
     let falls = wide(physics.world.gravity) * rolls.gravity_scale() * seconds;
     let ahead = turn_of(at) * DVec3::NEG_Z;
 
     let speed = chassis.velocity.dot(ahead);
-    let asked = now.works(vehicle, driven_spins(hubs, speed), speed, seconds);
+    let asked = now.within_the_picture(is_seen_from_the_side.then_some(ahead.x), |now| {
+        now.works(vehicle, driven_spins(hubs, speed), speed, seconds)
+    });
     let steered = -now.steered * f64::from(vehicle.steers).to_radians();
 
     let car = Car {
@@ -618,6 +708,7 @@ pub(crate) fn rolls_on(
         vehicle,
         body,
         at,
+        borne_from_above,
         seconds,
     };
 
@@ -722,8 +813,10 @@ pub fn vehicles_drive(
             continue;
         }
 
+        let craft = Craft::of(physics.plane, &whereabouts.standing(entity));
         let mut hubs = hubs_of(
             entity,
+            &craft,
             &whereabouts,
             |below| bodies.contains(below),
             |below| {
@@ -738,6 +831,7 @@ pub fn vehicles_drive(
             embodied.body,
             vehicle,
             &mut now,
+            &craft,
             &mut hubs,
             seconds,
         );

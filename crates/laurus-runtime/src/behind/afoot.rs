@@ -136,17 +136,20 @@ pub fn a_view_trails(
     walkers: Query<'_, '_, Carries>,
     mut trailing: ResMut<'_, Trailing>,
 ) {
-    let found = seat.watches.and_then(|eyes| {
-        let (trails, looks) = views.get(eyes).ok()?;
-        let carries = above
-            .iter_ancestors(eyes)
-            .find(|above| walkers.contains(*above))?;
-        let sits = above
-            .get(carries)
-            .is_ok_and(|above| seats.contains(above.parent()));
+    let found = seat
+        .watches
+        .filter(|_| !physics.is_flat())
+        .and_then(|eyes| {
+            let (trails, looks) = views.get(eyes).ok()?;
+            let carries = above
+                .iter_ancestors(eyes)
+                .find(|above| walkers.contains(*above))?;
+            let sits = above
+                .get(carries)
+                .is_ok_and(|above| seats.contains(above.parent()));
 
-        (!sits).then_some((eyes, trails, *looks, walkers.get(carries).ok()?))
-    });
+            (!sits).then_some((eyes, trails, *looks, walkers.get(carries).ok()?))
+        });
 
     let Some((eyes, trails, looks, (walker, walking, stands))) = found else {
         trailing.walker = None;

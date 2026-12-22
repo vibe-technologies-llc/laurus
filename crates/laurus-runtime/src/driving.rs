@@ -10,7 +10,8 @@ use bevy_ecs::{
 use glam::{DVec3, Mat3, Vec3};
 use laurus_input::{Context, Input, Player, Reads, Source};
 use laurus_physics::{
-    Boat, Driving, Hands, Rolling, Rudder, Screw, Seating, Vehicle, Walker, Wheel, is_driven,
+    Boat, Driving, Flattened, Hands, Plane, Rolling, Rudder, Screw, Seating, Vehicle, Walker,
+    Wheel, is_driven, turned_as_seen,
 };
 use laurus_platform::{Key, PadButton, Rumble, Side};
 use laurus_scene::{Between, Clock, Part, Place, Standing, View, truly_standing};
@@ -211,7 +212,8 @@ pub fn sits_down(world: &mut World, person: Entity, seat: Entity) -> bool {
 
     let scale = world.get::<Place>(person).map_or(1.0, |place| place.scale);
     let eyes = eyes_of(world, person);
-    let from_the_feet = eyes.map_or(DVec3::ZERO, |eyes| {
+    let is_seen_whole = Plane::of_the_world(world).is_some();
+    let from_the_feet = eyes.filter(|_| !is_seen_whole).map_or(DVec3::ZERO, |eyes| {
         let feet = standing(world, person);
 
         DVec3::from(feet.place_of(&standing(world, eyes)).at)
@@ -480,12 +482,16 @@ fn as_shown(rolling: &Rolling, share: f64) -> (f64, f64, f64) {
 
 pub fn wheels_turn(
     clock: Res<'_, Clock>,
+    flattened: Flattened<'_, '_>,
     wheels: Query<'_, '_, Turning<'_>, IsTurned>,
     below: Query<'_, '_, &Children>,
     places: Query<'_, '_, (&Place, Option<&Between>)>,
     mut stood: Query<'_, '_, &mut Standing>,
 ) {
     let share = clock.share_of_a_step;
+    let plane = flattened.plane();
+    let turned_about =
+        |axis: DVec3, radians: f64| Mat3::from_quat(turned_as_seen(plane, axis, radians).as_quat());
 
     for (entity, rolling, place, between, above, is_a_screw) in &wheels {
         let Ok(under) = stood.get(above.parent()).copied() else {
@@ -495,15 +501,13 @@ pub fn wheels_turn(
         let hub = under.with_what_is_shown(place, between, share);
         let (sunk, steered, turned) = as_shown(rolling, f64::from(share));
 
-        let spun = if is_a_screw {
-            Mat3::from_rotation_z(-turned as f32)
-        } else {
-            Mat3::from_rotation_x(-turned as f32)
-        };
+        let spins_about = if is_a_screw { DVec3::Z } else { DVec3::X };
 
         let shown = Standing {
             at: hub.at + hub.toward(Vec3::Y).as_dvec3() * sunk,
-            turned: hub.turned * Mat3::from_rotation_y(steered as f32) * spun,
+            turned: hub.turned
+                * turned_about(DVec3::Y, steered)
+                * turned_about(spins_about, -turned),
         };
         let mut to_stand = vec![(entity, shown)];
 
@@ -758,6 +762,8 @@ pub const VERBS: &[Verb] = &[
 
 #[cfg(test)]
 mod afloat;
+#[cfg(test)]
+mod flat;
 #[cfg(test)]
 mod following;
 #[cfg(test)]

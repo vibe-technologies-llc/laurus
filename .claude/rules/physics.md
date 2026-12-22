@@ -5,6 +5,7 @@ paths:
   - "crates/laurus-runtime/src/behind.rs"
   - "crates/laurus-runtime/src/behind/**"
   - "crates/laurus-runtime/src/heading.rs"
+  - "crates/laurus-runtime/src/heading/**"
   - "crates/laurus-runtime/src/game.rs"
   - "crates/laurus-runtime/src/driving.rs"
   - "crates/laurus-runtime/src/driving/**"
@@ -228,7 +229,26 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   `what_is_shoved_over_a_plane_seen_from_above_slides_to_rest`).
 - **A person's keys go across and up the picture** (`a_person_walks_where_asked`), and the pointer turns no eyes: up is climbing and
   swimming from the side, where it takes nothing from going across, and walking from above.
-- **Vehicles, boats and ways found over ground are for 3D.** A cart is a body with wheels on hinges.
+- **A vehicle or a boat is made as it is seen** (`Craft`): from the side it heads along its own +X and its wheels stand below it, from
+  above it heads up the picture, along its own +Y, and a `bearing` of 180° mirrors it with all it carries
+  (`a_car_seen_from_the_side_stands_on_its_springs_and_drives_the_way_it_is_made_or_mirrored`). Everything the two are worked out by (*Vehicles*,
+  *Boats*) is what they are in 3D, reckoned in the craft's own turning, so a wheel, a screw, a rudder and a seat are the same parts. One turned
+  90° into the picture is not taken: its solids have no such turn in a plane.
+- **From the side what steers drives**: there is nothing to steer into, so the wish to a side is a throttle that way
+  (`within_the_picture`), whichever way the craft faces, and the throttle goes on along its own heading
+  (`steering_right_drives_a_car_seen_from_the_side_to_the_right_whichever_way_it_faces`).
+- **From above the ground is behind the picture.** Each wheel bears its share of the weight with no spring to give, and slips, steers and
+  brakes by it; the wheels are its grip on the ground and `Plane::grips` leaves it alone
+  (`a_car_seen_from_above_turns_the_way_it_is_steered_and_stays_when_it_has_stopped`). A fluid is under all that lies in it, so a hull in one
+  floats, drags and drifts and is not gripped, and one off it is aground
+  (`a_boat_seen_from_above_answers_its_rudder_and_drifts_where_it_floats_and_not_ashore`).
+- **A wheel is borne by a platform it is over and passes one it would only brush** (`is_over`): what tells is the platform's top against the
+  lowest of the tyre, what the tyre gives and one step of the fall
+  (`a_car_drives_under_a_platform_it_would_only_brush_and_is_borne_by_one_it_falls_onto`).
+- **Only what turns about the way through the picture is shown turning** (`turned_as_seen`): a wheel from the side rolls, one from above
+  is steered, and neither is turned edge on. Who sits in a seat has their feet where it is, since they are seen, and no view goes
+  behind them (`a_person_drives_the_way_the_key_points_in_a_plane_with_the_wheels_turning_in_the_picture`).
+- **A guest does not play a vehicle in a plane ahead of its host** (`drives_again`): there it is shown as it is told.
 
 ## Fluids
 
@@ -474,6 +494,7 @@ would lag by one.
   `MOST_LAG`; across the ground it is exact. So stairs do not shake it and frames of any length end alike.
 - **`heads` turns what is below a walker the way that one goes**, into the wall it hangs from: put it between the walker,
   which never turns, and the figure's model, turned half around since models face the other way.
+  On a sprite of a flat scene it mirrors instead (*Sprites* in `2d.md`).
 
 ## Vehicles
 

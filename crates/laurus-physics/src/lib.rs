@@ -7,6 +7,7 @@ mod breaking;
 mod bulk;
 mod closers;
 mod cloth;
+mod craft;
 mod fluids;
 mod form;
 mod groundwork;
@@ -47,6 +48,7 @@ pub use crate::{
         Around, Blowing, Capsule, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH, Nearby,
         Pin, Unwoven, Wears, Weave, go_on_together,
     },
+    craft::turned_as_seen,
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, LaidForm, Piece},
     groundwork::{Groundwork, groundwork_is_laid},
@@ -59,6 +61,7 @@ pub use crate::{
     },
     parts::{Body, Solid, Walker},
     physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
+    plane::{Flattened, Plane},
     rivers::{Rivers, rivers_are_laid},
     shores::{Shores, shores_are_sounded},
     sounds::Sounds,

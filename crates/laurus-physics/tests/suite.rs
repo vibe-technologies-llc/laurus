@@ -5,6 +5,7 @@ mod breaking;
 mod climbing;
 mod closing;
 mod cloths;
+mod crafts;
 mod crouching;
 mod fluids;
 mod joints;

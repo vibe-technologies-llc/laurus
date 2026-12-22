@@ -19,11 +19,13 @@ use rapier3d_f64::{
 use crate::{
     apart::KeptApart,
     boats::{Boat, Fitting, Rudder, Screw, fittings_of, is_pushed_along, sails_on},
+    craft::Craft,
     fluids::{Flow, Fluid},
     form::vector,
     hanging::{Hanging, would_be_a_body},
     parts::Body,
     physics::{Embodied, Moving, Physics, near, owner, pose_of, turn_of, wide},
+    plane::Plane,
     rivers::Rivers,
     swells::{seas_of_the_last, swells_in},
     vehicles::{Car, Driving, Hands, Hub, Rolling, Vehicle, Wheel, hubs_of, rolls_on},
@@ -75,9 +77,19 @@ pub(crate) fn place_of_body(parent: &Standing, scale: f32, body: &RigidBody) -> 
     }
 }
 
+fn craft_of(world: &World, craft: Entity) -> Craft {
+    Craft::of(
+        world
+            .get_resource::<Physics>()
+            .and_then(|physics| physics.plane),
+        &Hanging::standing(world, craft),
+    )
+}
+
 fn hubs_in(world: &World, vehicle: Entity) -> Vec<Hub> {
     hubs_of(
         vehicle,
+        &craft_of(world, vehicle),
         world,
         |below| would_be_a_body(world, below),
         |below| {
@@ -368,6 +380,7 @@ struct Driven<'a> {
     vehicle: Option<&'a Vehicle>,
     boat: Option<&'a Boat>,
     driving: Driving,
+    craft: Craft,
     hubs: Vec<Hub>,
     fittings: Vec<Fitting>,
 }
@@ -397,10 +410,12 @@ impl<'a> Driven<'a> {
             vehicle,
             boat,
             driving: from.driving,
+            craft: craft_of(world, *entity),
             hubs,
             fittings: boat.map_or_else(Vec::new, |_| {
                 fittings_of(
                     *entity,
+                    &craft_of(world, *entity),
                     world,
                     |below| would_be_a_body(world, below),
                     |below| {
@@ -432,6 +447,7 @@ impl<'a> Driven<'a> {
                 self.body,
                 vehicle,
                 &mut self.driving,
+                &self.craft,
                 &mut self.hubs,
                 seconds,
             );
@@ -446,7 +462,7 @@ impl<'a> Driven<'a> {
                 &aside.physics,
                 self.body,
                 flows,
-                boat,
+                (boat, &self.craft),
                 &mut self.driving,
                 &mut self.fittings,
                 seconds,
@@ -698,7 +714,13 @@ fn wheels_seem(
 ) -> Option<Vec<(Entity, Rolling)>> {
     let is = Hanging::standing(world, entity);
     let body = world.get::<Embodied>(entity)?.body;
-    let [was, at] = [before, &is].map(pose_of);
+    let craft = craft_of(world, entity);
+
+    let [was, at] = [before, &is].map(|standing| craft.standing(standing));
+    let borne_from_above = physics
+        .plane
+        .is_some_and(Plane::is_seen_from_above)
+        .then_some(0.0);
     let steered = -driving.steered() * f64::from(vehicle.steers).to_radians();
 
     let car = Car {
@@ -706,6 +728,7 @@ fn wheels_seem(
         vehicle,
         body,
         at,
+        borne_from_above,
         seconds,
     };
 
@@ -716,7 +739,7 @@ fn wheels_seem(
                 let steered = if hub.wheel.steers { steered } else { 0.0 };
                 let felt = car.feels(&hub, steered);
                 let [from, to] = [was, at].map(|stands| wide((stands * hub.in_body).translation));
-                let ahead = DVec3::Y.cross(felt.axle).normalize_or_zero();
+                let ahead = felt.up.cross(felt.axle).normalize_or_zero();
 
                 let went = (to - from).dot(ahead);
                 let is_held = driving.handbrake && hub.wheel.held_by_hand
@@ -761,19 +784,21 @@ fn screws_seem(
     driving: &Driving,
     seconds: f64,
 ) -> Option<Vec<(Entity, Rolling)>> {
-    let middle = physics
+    let craft = craft_of(world, entity);
+    let body = physics
         .world
         .bodies
-        .get(world.get::<Embodied>(entity)?.body)?
-        .mass_properties()
-        .local_mprops
-        .local_com
+        .get(world.get::<Embodied>(entity)?.body)?;
+
+    let middle = craft
+        .seen_from_its_body(wide(body.mass_properties().local_mprops.local_com))
         .z;
     let steered = driving.steered() * f64::from(boat.steers).to_radians();
     let turns = f64::from(driving.gear.signum()) * f64::from(driving.rpm) / 60.0 * TAU * seconds;
 
     let fittings = fittings_of(
         entity,
+        &craft,
         world,
         |below| would_be_a_body(world, below),
         |below| {
@@ -827,7 +852,7 @@ pub fn seems_driven(
 
     let physics = world.resource::<Physics>();
     let is = Hanging::standing(world, entity);
-    let ahead = is.toward(Vec3::NEG_Z).as_dvec3();
+    let ahead = turn_of(craft_of(world, entity).standing(&is)) * DVec3::NEG_Z;
     let seen = match (world.get::<Vehicle>(entity), world.get::<Boat>(entity)) {
         (Some(vehicle), _) => {
             wheels_seem(world, physics, (entity, vehicle), &driving, before, seconds)
