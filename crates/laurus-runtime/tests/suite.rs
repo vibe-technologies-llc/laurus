@@ -37,6 +37,7 @@ mod together;
 mod waiting;
 mod walking;
 mod water;
+mod yard;
 
 pub const GPU: &str = "LAURUS_GPU";
 
