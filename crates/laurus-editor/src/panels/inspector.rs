@@ -1510,11 +1510,10 @@ struct Edited<'a> {
     whole: bool,
 }
 
-fn filled(held: f64, [low, high]: [f64; 2]) -> [f32; 2] {
+fn from_zero_to(held: f64, [low, high]: [f64; 2]) -> [f32; 2] {
     let share = |of: f64| ((of - low) / (high - low)).clamp(0.0, 1.0) as f32;
-    let [from, to] = [share(0.0_f64.clamp(low, high)), share(held)];
 
-    [from.min(to), from.max(to)]
+    [share(0.0_f64.clamp(low, high)), share(held)]
 }
 
 impl Edited<'_> {
@@ -1533,7 +1532,7 @@ impl Edited<'_> {
         let drag = if whole { drag.max_decimals(0) } else { drag };
 
         let response = match usual {
-            Some(usual) => look::number_between(ui, width, filled(held, usual), drag),
+            Some(usual) => look::number_between(ui, width, from_zero_to(held, usual), drag),
             None => look::number(ui, width, drag),
         };
 
@@ -1930,4 +1929,17 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     }
 
     picked.map(Value::Text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::from_zero_to;
+
+    #[test]
+    fn a_number_is_filled_from_its_zero_or_from_the_end_nearest_to_it() {
+        assert_eq!(from_zero_to(45.0, [-90.0, 90.0]), [0.5, 0.75]);
+        assert_eq!(from_zero_to(-90.0, [-90.0, 90.0]), [0.5, 0.0]);
+        assert_eq!(from_zero_to(3.0, [1.0, 5.0]), [0.0, 0.5]);
+        assert_eq!(from_zero_to(900.0, [0.0, 100.0]), [0.0, 1.0]);
+    }
 }

@@ -4,8 +4,8 @@ use egui::{
 };
 
 use super::{
-    BODY, BORDER, BRIGHT, CHOSEN, CONTROL, FLOATS, GLASS, HOVERED, ICON, INPUT, NESTED, PAD, QUIET,
-    RAISED, ROUND, SMALL, SMALL_TYPE, TEXT, TIGHT, UNDER_ALL, hairline, medium, named,
+    BODY, BORDER, BRIGHT, CHOSEN, CONTROL, DIM, FLOATS, GLASS, HOVERED, ICON, INPUT, NESTED, PAD,
+    QUIET, RAISED, ROUND, SMALL, SMALL_TYPE, TEXT, TIGHT, UNDER_ALL, hairline, medium, named,
     number_as_it_is, ring,
 };
 use crate::glyph::Icon;
@@ -104,10 +104,10 @@ pub fn switch(ui: &mut Ui, current: &mut bool, name: &str) -> Response {
 pub fn number_between(
     ui: &mut Ui,
     width: f32,
-    [from, to]: [f32; 2],
+    [zero, stands]: [f32; 2],
     field: DragValue<'_>,
 ) -> Response {
-    let (behind, filled) = (ui.painter().add(Shape::Noop), ui.painter().add(Shape::Noop));
+    let [behind, filled, marked] = [(); 3].map(|()| ui.painter().add(Shape::Noop));
     let response = ui
         .scope(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
@@ -128,7 +128,13 @@ pub fn number_between(
     ui.painter()
         .set(behind, RectShape::filled(rect, ROUND, INPUT));
 
-    if !response.has_focus() && to > from {
+    if response.has_focus() {
+        return response;
+    }
+
+    let [from, to] = [zero.min(stands), zero.max(stands)];
+
+    if to > from {
         let share = Rect::from_x_y_ranges(
             rect.left() + rect.width() * from..=rect.left() + rect.width() * to,
             rect.y_range(),
@@ -141,6 +147,14 @@ pub fn number_between(
 
         ui.painter()
             .set(filled, RectShape::filled(share, ROUND, fill));
+    }
+
+    if zero > 0.0 && zero < 1.0 {
+        let at = rect.left() + rect.width() * zero;
+        let line = [pos2(at, rect.top()), pos2(at, rect.bottom())];
+
+        ui.painter()
+            .set(marked, Shape::line_segment(line, hairline(ui.ctx(), DIM)));
     }
 
     response

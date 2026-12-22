@@ -682,7 +682,7 @@ itself is `2d.md`).
   without digits it does not need, its unit dim after it. What acts on a row (a tick that sets it, a file's menu, back to the script or the
   style) stands at the row's end, so a label has its whole column and each that a part declares is whole in the narrowest window
   (`every_label_of_every_part_is_whole_in_the_narrowest_window`). A number whose range is usual or its only one is filled up to where
-  it stands (`number_between`); typing goes past what is usual, to what the kind allows.
+  it stands from its zero, which is marked where it lies within (`number_between`); typing goes past what is usual, to what the kind allows.
 - **"Add part" is searched as it opens**, by what a part is called and what it is for, and Enter adds the first
   (`a_part_is_found_by_what_it_does_and_added_by_enter`).
 - **A colour field is one control**, sunk as a number is: a swatch at its left, the three channels after it, and the
