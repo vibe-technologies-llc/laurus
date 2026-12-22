@@ -789,9 +789,34 @@ impl Tiled {
         }
     }
 
+    fn looks_within(&self, window: &Windows, asked: &Tilemap, map: &Map) -> bool {
+        let is_of_the_same_look = Tilemap {
+            tiles: self.asked.tiles.clone(),
+            kinds: self.asked.kinds.clone(),
+            feels: self.asked.feels.clone(),
+            ..asked.clone()
+        } == self.asked;
+
+        is_of_the_same_look
+            && self.map.as_ref().is_some_and(|own| {
+                own.tiles.is_of_the_size_of(&map.tiles)
+                    && window
+                        .tiles()
+                        .all(|[from, to]| own.tiles.is_alike_within(&map.tiles, from, to))
+            })
+    }
+
     fn after(self, mut before: Self, world: &mut World) -> Self {
-        if before.held.is_none() {
+        let is_still_shown = before
+            .held
+            .as_ref()
+            .zip(before.map.as_deref())
+            .is_some_and(|(held, map)| self.looks_within(&held.window, &before.asked, map));
+
+        if is_still_shown || before.held.is_none() {
             return Self {
+                held: before.held,
+                coming: before.coming,
                 shown_until_held: before.shown_until_held,
                 ..self
             };
@@ -802,8 +827,26 @@ impl Tiled {
         }
 
         Self {
+            coming: before.coming,
             shown_until_held: Some(Box::new(before)),
             ..self
+        }
+    }
+
+    fn arrived(&mut self, (asked, map): (&Tilemap, &Arc<Map>), held: Held, world: &mut World) {
+        if self.looks_within(&held.window, asked, map) {
+            self.is_held(held, world);
+        } else if self.held.is_some() {
+            held.goes(world);
+        } else {
+            self.forgets_what_was_shown(world);
+            self.shown_until_held = Some(Box::new(Self {
+                asked: asked.clone(),
+                map: Some(Arc::clone(map)),
+                held: Some(held),
+                coming: false,
+                shown_until_held: None,
+            }));
         }
     }
 
@@ -1111,11 +1154,14 @@ impl Sprites {
 
         self.missing.insert(need.file().to_owned());
 
-        if let Need::Chunks { entity, .. } = need
+        if let Need::Chunks { entity, asked, .. } = need
             && let Some(tiled) = self.tilemaps.get_mut(entity)
         {
-            tiled.map = None;
             tiled.coming = false;
+
+            if tiled.asked == *asked {
+                tiled.map = None;
+            }
         }
     }
 
@@ -1161,8 +1207,8 @@ impl Sprites {
                 Need::Chunks {
                     entity,
                     asked,
+                    map,
                     window,
-                    ..
                 },
                 Brought::Chunks {
                     chunks,
@@ -1170,11 +1216,7 @@ impl Sprites {
                     parcel,
                 },
             ) => {
-                let Some(tiled) = self
-                    .tilemaps
-                    .get_mut(entity)
-                    .filter(|tiled| tiled.asked == *asked)
-                else {
+                let Some(tiled) = self.tilemaps.get_mut(entity) else {
                     return Ok(());
                 };
                 let parcel = world.take_in(parcel).map_err(render)?;
@@ -1189,7 +1231,8 @@ impl Sprites {
 
                 tiled.coming = false;
 
-                tiled.is_held(
+                tiled.arrived(
+                    (asked, map),
                     Held {
                         window: window.clone(),
                         parcel,

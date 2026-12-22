@@ -428,7 +428,7 @@ fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
     let ground = entities
         .spawn((
             Tilemap {
-                tiles: "0 0\n".to_owned(),
+                tiles: "0 0\n".into(),
                 ..Tilemap::default()
             },
             standing,
@@ -438,7 +438,7 @@ fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
         entities
             .get_mut::<Tilemap>(ground)
             .expect("a tilemap")
-            .tiles = tiles.to_owned();
+            .tiles = tiles.into();
     };
 
     sprites.follow_until_all_is_here(&mut entities, &mut world);
@@ -470,6 +470,94 @@ fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
     assert_eq!(changed.len(), 1);
     assert_ne!(changed[0].mesh, at_first[0].mesh);
     assert!(cleared.is_empty());
+}
+
+#[test]
+fn a_tilemap_painted_every_frame_is_shown_as_it_was_a_little_before_and_painted_unseen_stays() {
+    const FRAMES: u32 = 40;
+    const COLUMNS: usize = 1000;
+
+    if env::var(GPU).as_deref() == Ok(SKIPPED) {
+        return;
+    }
+
+    let folder = env::temp_dir();
+    let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
+    let watcher = Watcher::within(roots.clone());
+    let gpu = Gpu::without_a_window(c"tilemaps", Validation::Off).expect("a device");
+
+    let mut world = World::new(&gpu).expect("a world");
+    let mut entities = Entities::new();
+    let mut sprites = Sprites::kept_in(folder.join("library"), roots, &watcher, Wanted::default());
+
+    let standing = Standing::default();
+    let ground = entities
+        .spawn((
+            Tilemap {
+                tiles: vec![vec!["0"; COLUMNS].join(" "); 40].join("\n").into(),
+                ..Tilemap::default()
+            },
+            standing,
+        ))
+        .id();
+    let paints = |entities: &mut Entities, cell: [usize; 2], tile: u32| {
+        let mut tilemap = entities.get_mut::<Tilemap>(ground).expect("a tilemap");
+
+        let mut tiles = tilemap.tiles.grid().expect("a grid");
+
+        assert!(tiles.put(cell, Some(tile)));
+
+        tilemap.tiles = tiles.into();
+    };
+
+    let shown = |sprites: &Sprites| -> Vec<_> {
+        sprites
+            .tilemap_stood(ground, &standing, 0.0)
+            .iter()
+            .map(|placing| placing.mesh)
+            .collect()
+    };
+
+    sprites.sees([seen_at(10.0, -5.0)]);
+    sprites.follow_until_all_is_here(&mut entities, &mut world);
+
+    let at_first = shown(&sprites);
+
+    paints(&mut entities, [COLUMNS - 1, 0], 7);
+    sprites.follow(&mut entities, &mut world);
+
+    assert!(!at_first.is_empty());
+    assert_eq!(sprites.is_bringing(), None);
+    assert_eq!(shown(&sprites), at_first);
+
+    let mut before = at_first;
+    let mut times_shown_anew = 0;
+
+    for frame in 0..FRAMES {
+        paints(&mut entities, [2, 2], 1 + frame);
+
+        while frame % 3 == 0
+            && let [coming] = &sprites.coming[..]
+            && !coming.thread.is_finished()
+        {
+            thread::yield_now();
+        }
+
+        sprites.follow(&mut entities, &mut world);
+
+        let now = shown(&sprites);
+
+        assert!(!now.is_empty(), "nothing is shown in frame {frame}");
+        assert!(sprites.coming.len() <= 1);
+
+        times_shown_anew += u32::from(now != before);
+        before = now;
+    }
+
+    assert!(
+        times_shown_anew >= FRAMES / 4,
+        "shown anew {times_shown_anew} times while painted"
+    );
 }
 
 fn what_each_tile_reads(cut: &Cut) -> Vec<Vec2> {

@@ -1,6 +1,6 @@
 use glam::{DVec3, Vec3};
 
-use crate::{clips::MOST_FRAMES, standing::Standing, value::Kind};
+use crate::{clips::MOST_FRAMES, standing::Standing, tiles::WrittenTiles, value::Kind};
 
 const WHOLE_TURNS: Kind = Kind::number(-360.0, 360.0, "°");
 const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
@@ -727,7 +727,7 @@ crate::part! {
         nits: f32 = 0.0, NITS, "How brightly what glows shines.";
         pixels: u32 = 16, Kind::number(1.0, 4096.0, "px"), "How many pixels a tile is across in the picture.";
         metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How far across a tile is, in metres.";
-        tiles: String = String::new(), Kind::Text, "The grid as text, a row a line from the top: the number of a tile counted along the set, or . for none.";
+        tiles: WrittenTiles = WrittenTiles::default(), Kind::Text, "The grid as text, a row a line from the top: the number of a tile counted along the set, or . for none.";
         kinds: String = String::new(), Kind::Text, "What its tiles are of, a kind a line, for painting that chooses each tile by its neighbours: a name, how it is laid out in the set, other kinds it joins as if they were its own, and tiles with the sides they join, as grass edges 0 4 +dirt or dirt 2:all 5:n+e.";
         feels: String = String::new(), Kind::Text, "How its tiles are to the touch where it is solid, a line a way: open, platform, ladder, slope 0 1 or ceiling 0 1, and the tiles that are so, by number, as 4-7 or by kind. A tile not named is whole.";
         cycles: String = String::new(), Kind::Text, "Tiles that turn into one another by themselves, a cycle a line: the tiles in order, as 12-15, and how many go by a second.";

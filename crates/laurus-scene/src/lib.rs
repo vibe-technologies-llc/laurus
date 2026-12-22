@@ -78,7 +78,7 @@ pub use crate::{
     showing::{Group, Shown},
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
-    tiles::{MOST_TILES, Tiles},
+    tiles::{MOST_TILES, Tiles, WrittenTiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
     wire::{Followed, Garbled, MOST_TOLD, Seen, Telling, Wire},
 };

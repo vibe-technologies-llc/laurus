@@ -1,3 +1,5 @@
+mod costs;
+
 use std::time::Duration;
 
 use laurus_scene::{Id, Known, Place, Scene, Tilemap, Written};
@@ -36,7 +38,7 @@ fn painted_by(script: &str) -> (Tilemap, Vec<String>) {
                     ..Place::default()
                 })
                 .with(&Tilemap {
-                    tiles: ". . . .\n. . . .\n. . . .\n".to_owned(),
+                    tiles: ". . . .\n. . . .\n. . . .\n".into(),
                     kinds: "grass edges 0 4\n".to_owned(),
                     ..Tilemap::default()
                 })
@@ -77,7 +79,7 @@ fn a_script_paints_kinds_and_tiles_clears_them_and_reads_what_lies_in_a_cell() {
     let (ground, faults) = painted_by(DIGS_AND_BUILDS);
 
     assert!(faults.is_empty(), "{faults:?}");
-    assert_eq!(ground.tiles, ". . . 30\n0 . 1 3\n9 14 10 11\n");
+    assert_eq!(ground.tiles.text(), ". . . 30\n0 . 1 3\n9 14 10 11\n");
     assert_eq!(ground.nits, 5.0);
     assert_eq!(ground.layer, 1);
 }
@@ -86,7 +88,7 @@ fn a_script_paints_kinds_and_tiles_clears_them_and_reads_what_lies_in_a_cell() {
 fn a_script_that_paints_a_kind_there_is_not_is_told_so_and_nothing_changes() {
     let (ground, faults) = painted_by("fn begins() { paint_tiles(me, 0, 0, 2, 2, \"water\"); }");
 
-    assert_eq!(ground.tiles, ". . . .\n. . . .\n. . . .\n");
+    assert_eq!(ground.tiles.text(), ". . . .\n. . . .\n. . . .\n");
     assert!(
         faults.iter().any(|fault| fault.contains("water")),
         "{faults:?}"

@@ -282,7 +282,7 @@ fn a_kind_is_added_and_taken_out_and_never_takes_anothers_tiles() {
 #[test]
 fn a_tilemap_written_before_there_were_kinds_has_none_and_paints_as_it_did() {
     let tilemap = Tilemap {
-        tiles: "1 1\n".to_owned(),
+        tiles: "1 1\n".into(),
         ..Tilemap::default()
     };
 

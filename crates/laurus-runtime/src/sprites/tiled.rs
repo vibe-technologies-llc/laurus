@@ -134,6 +134,16 @@ impl Windows {
             .all(|wanted| wanted.is_empty() || self.0.iter().any(|window| window.holds(wanted)))
     }
 
+    pub fn tiles(&self) -> impl Iterator<Item = [[usize; 2]; 2]> + use<'_> {
+        self.0
+            .iter()
+            .filter(|window| !window.is_empty())
+            .map(|window| {
+                [window.from, window.to]
+                    .map(|corner| corner.map(|chunk| (chunk * TILES_A_CHUNK) as usize))
+            })
+    }
+
     pub fn has(&self, chunk: [u32; 2]) -> bool {
         self.0.iter().any(|window| window.has(chunk))
     }

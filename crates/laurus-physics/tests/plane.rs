@@ -32,7 +32,7 @@ fn with_ground() -> Yard {
 
 fn tiles(rows: &str) -> (Tilemap, Solid) {
     let tilemap = Tilemap {
-        tiles: rows.to_owned(),
+        tiles: rows.into(),
         ..Tilemap::default()
     };
 
@@ -302,7 +302,7 @@ fn tiles_painted_anew_are_felt_anew() {
 
     let stood = yard.at(walker).y;
 
-    yard.world.get_mut::<Tilemap>(map).expect("a tilemap").tiles = "1 . .".to_owned();
+    yard.world.get_mut::<Tilemap>(map).expect("a tilemap").tiles = "1 . .".into();
     yard.walks(walker, [0.0; 3], A_SECOND);
 
     assert!(stood.abs() < 0.02, "{stood}");

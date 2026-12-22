@@ -1,5 +1,13 @@
-use std::fmt::Write;
+#[cfg(test)]
+mod tests;
+mod written;
 
+use std::{
+    fmt::Write,
+    sync::{Arc, LazyLock},
+};
+
+pub use self::written::WrittenTiles;
 use crate::{
     error::{Error, Result},
     parts::Tilemap,
@@ -7,14 +15,61 @@ use crate::{
 
 pub const MOST_TILES: usize = 1 << 24;
 pub const NO_TILE: &str = ".";
+const CELLS_ALONG_A_BLOCK: usize = 64;
+
+const CELLS_IN_A_BLOCK: usize = CELLS_ALONG_A_BLOCK * CELLS_ALONG_A_BLOCK;
+
+type Block = [Option<u32>; CELLS_IN_A_BLOCK];
+
+static EMPTY: LazyLock<Arc<Block>> = LazyLock::new(|| Arc::new([None; CELLS_IN_A_BLOCK]));
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tiles {
     wide: usize,
-    cells: Vec<Option<u32>>,
+    high: usize,
+    blocks: Arc<Vec<Arc<Block>>>,
+}
+
+const fn within_a_block(column: usize, row: usize) -> usize {
+    row % CELLS_ALONG_A_BLOCK * CELLS_ALONG_A_BLOCK + column % CELLS_ALONG_A_BLOCK
+}
+
+fn blocks_along(cells: usize) -> usize {
+    cells.div_ceil(CELLS_ALONG_A_BLOCK)
+}
+
+fn block_of<'a>(rows: impl Iterator<Item = &'a [Option<u32>]>, from: usize) -> Arc<Block> {
+    let mut block = [None; CELLS_IN_A_BLOCK];
+    let mut holds_any = false;
+
+    for (into, row) in block.chunks_mut(CELLS_ALONG_A_BLOCK).zip(rows) {
+        let held = row.get(from..).unwrap_or_default();
+
+        for (into, tile) in into.iter_mut().zip(held) {
+            *into = *tile;
+            holds_any |= tile.is_some();
+        }
+    }
+
+    if holds_any {
+        Arc::new(block)
+    } else {
+        Arc::clone(&EMPTY)
+    }
 }
 
 impl Tiles {
+    fn empty(wide: usize, high: usize) -> Self {
+        Self {
+            wide,
+            high,
+            blocks: Arc::new(vec![
+                Arc::clone(&EMPTY);
+                blocks_along(wide) * blocks_along(high)
+            ]),
+        }
+    }
+
     pub fn read(text: &str) -> Result<Self> {
         let rows: Vec<Vec<Option<u32>>> = text
             .trim_matches(|letter: char| letter == '\n' || letter == '\r')
@@ -41,57 +96,123 @@ impl Tiles {
             return Err(Error::TooManyTiles { most: MOST_TILES });
         }
 
-        let cells = rows
-            .into_iter()
-            .flat_map(|mut row| {
-                row.resize(wide, None);
-                row
+        if wide == 0 {
+            return Ok(Self::default());
+        }
+
+        let blocks = rows
+            .chunks(CELLS_ALONG_A_BLOCK)
+            .flat_map(|rows| {
+                (0..wide)
+                    .step_by(CELLS_ALONG_A_BLOCK)
+                    .map(move |from| block_of(rows.iter().map(Vec::as_slice), from))
             })
             .collect();
 
-        Ok(Self { wide, cells })
+        Ok(Self {
+            wide,
+            high: rows.len(),
+            blocks: Arc::new(blocks),
+        })
     }
 
     pub fn of(tilemap: &Tilemap) -> Result<Self> {
-        Self::read(&tilemap.tiles)
+        tilemap.tiles.grid()
     }
 
-    pub fn wide(&self) -> usize {
+    pub const fn wide(&self) -> usize {
         self.wide
     }
 
-    pub fn high(&self) -> usize {
-        self.cells.len().checked_div(self.wide).unwrap_or(0)
+    pub const fn high(&self) -> usize {
+        self.high
+    }
+
+    fn block_at(&self, column: usize, row: usize) -> usize {
+        row / CELLS_ALONG_A_BLOCK * blocks_along(self.wide) + column / CELLS_ALONG_A_BLOCK
+    }
+
+    fn block(&self, across: usize, down: usize) -> Option<&Arc<Block>> {
+        let blocks = blocks_along(self.wide);
+
+        (across < blocks)
+            .then(|| self.blocks.get(down * blocks + across))
+            .flatten()
     }
 
     pub fn at(&self, column: usize, row: usize) -> Option<u32> {
-        (column < self.wide)
-            .then(|| self.cells.get(row * self.wide + column).copied().flatten())
-            .flatten()
+        if column >= self.wide || row >= self.high {
+            return None;
+        }
+
+        self.blocks[self.block_at(column, row)][within_a_block(column, row)]
     }
 
     pub fn holds(&self, [column, row]: [i64; 2]) -> bool {
         let within = |at: i64, size: usize| usize::try_from(at).is_ok_and(|at| at < size);
 
-        within(column, self.wide) && within(row, self.high())
+        within(column, self.wide) && within(row, self.high)
     }
 
     pub fn put(&mut self, [column, row]: [usize; 2], tile: Option<u32>) -> bool {
-        if column >= self.wide || row >= self.high() {
+        if column >= self.wide || row >= self.high || self.at(column, row) == tile {
             return false;
         }
 
-        let cell = &mut self.cells[row * self.wide + column];
-        let changed = *cell != tile;
+        let block = self.block_at(column, row);
+        let blocks = Arc::make_mut(&mut self.blocks);
 
-        *cell = tile;
+        Arc::make_mut(&mut blocks[block])[within_a_block(column, row)] = tile;
 
-        changed
+        true
+    }
+
+    pub fn is_of_the_size_of(&self, other: &Self) -> bool {
+        [self.wide, self.high] == [other.wide, other.high]
+    }
+
+    pub fn is_alike_within(&self, other: &Self, from: [usize; 2], to: [usize; 2]) -> bool {
+        if Arc::ptr_eq(&self.blocks, &other.blocks) {
+            return true;
+        }
+
+        let blocks =
+            |axis: usize| from[axis] / CELLS_ALONG_A_BLOCK..to[axis].div_ceil(CELLS_ALONG_A_BLOCK);
+        let cells = |axis: usize, block: usize| {
+            let first = block * CELLS_ALONG_A_BLOCK;
+
+            from[axis].max(first)..to[axis].min(first + CELLS_ALONG_A_BLOCK)
+        };
+        let shares_the_block = |across: usize, down: usize| {
+            self.block(across, down)
+                .zip(other.block(across, down))
+                .is_some_and(|(one, other)| Arc::ptr_eq(one, other))
+        };
+
+        blocks(1).all(|down| {
+            blocks(0).all(|across| {
+                shares_the_block(across, down)
+                    || cells(1, down).all(|row| {
+                        cells(0, across).all(|column| self.at(column, row) == other.at(column, row))
+                    })
+            })
+        })
+    }
+
+    fn row(&self, row: usize) -> impl Iterator<Item = Option<u32>> + '_ {
+        let blocks = blocks_along(self.wide);
+        let first = row / CELLS_ALONG_A_BLOCK * blocks;
+        let from = within_a_block(0, row);
+
+        self.blocks[first..first + blocks]
+            .iter()
+            .flat_map(move |block| block[from..from + CELLS_ALONG_A_BLOCK].iter().copied())
+            .take(self.wide)
     }
 
     pub fn grown_to_hold(&mut self, least: [i64; 2], most: [i64; 2]) -> Result<[i64; 2]> {
-        let size = [self.wide, self.high()].map(|side| i64::try_from(side).unwrap_or(i64::MAX));
-        let is_empty = self.cells.is_empty();
+        let size = [self.wide, self.high].map(|side| i64::try_from(side).unwrap_or(i64::MAX));
+        let is_empty = self.wide == 0;
 
         let from: [i64; 2] = std::array::from_fn(|axis| {
             if is_empty {
@@ -120,23 +241,22 @@ impl Tiles {
             return Err(Error::TooManyTiles { most: MOST_TILES });
         }
 
-        if !is_empty && sides == [self.wide, self.high()] {
+        if !is_empty && sides == [self.wide, self.high] {
             return Ok([0, 0]);
         }
 
         let [wide, high] = sides;
         let [across, down] = [0, 1].map(|axis| usize::try_from(-from[axis]).unwrap_or(0));
 
-        let mut cells = vec![None; wide * high];
+        let mut grown = Self::empty(wide, high);
 
-        for (row, line) in self.cells.chunks(self.wide.max(1)).enumerate() {
-            let start = (row + down) * wide + across;
-
-            cells[start..start + line.len()].copy_from_slice(line);
+        for row in 0..self.high {
+            for (column, tile) in self.row(row).enumerate() {
+                grown.put([column + across, row + down], tile);
+            }
         }
 
-        self.wide = wide;
-        self.cells = cells;
+        *self = grown;
 
         Ok(from)
     }
@@ -144,107 +264,21 @@ impl Tiles {
     pub fn written(&self) -> String {
         let mut text = String::new();
 
-        for row in self.cells.chunks(self.wide.max(1)) {
-            let words: Vec<String> = row
-                .iter()
-                .map(|cell| cell.map_or_else(|| NO_TILE.to_owned(), |tile| tile.to_string()))
-                .collect();
+        for row in 0..self.high {
+            for (column, tile) in self.row(row).enumerate() {
+                if column > 0 {
+                    text.push(' ');
+                }
 
-            writeln!(text, "{}", words.join(" ")).ok();
+                match tile {
+                    Some(tile) => write!(text, "{tile}").unwrap_or_default(),
+                    None => text.push_str(NO_TILE),
+                }
+            }
+
+            text.push('\n');
         }
 
         text
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{MOST_TILES, Tiles};
-    use crate::error::Error;
-
-    #[test]
-    fn a_grid_is_read_row_by_row_from_the_top_with_dots_for_nothing() {
-        let tiles = Tiles::read("\n0 1 2\n. 4\n7 . 9 10\n").expect("a grid");
-
-        assert_eq!((tiles.wide(), tiles.high()), (4, 3));
-        assert_eq!(tiles.at(0, 0), Some(0));
-        assert_eq!(tiles.at(2, 0), Some(2));
-        assert_eq!(tiles.at(3, 0), None);
-        assert_eq!(tiles.at(0, 1), None);
-        assert_eq!(tiles.at(1, 1), Some(4));
-        assert_eq!(tiles.at(3, 2), Some(10));
-        assert_eq!(tiles.at(4, 2), None);
-        assert_eq!(tiles.at(0, 3), None);
-    }
-
-    #[test]
-    fn a_grid_written_reads_back_as_it_was() {
-        let tiles = Tiles::read("3 . 5\n. . 1\n").expect("a grid");
-
-        assert_eq!(Tiles::read(&tiles.written()).expect("a grid"), tiles);
-        assert_eq!(Tiles::read("").expect("nothing"), Tiles::default());
-    }
-
-    #[test]
-    fn a_word_that_is_no_tile_is_refused_with_where_it_stands() {
-        assert!(matches!(
-            Tiles::read("1 2\n3 x 4"),
-            Err(Error::NotATile { row: 2, column: 2, word }) if word == "x"
-        ));
-        assert!(matches!(Tiles::read("-1"), Err(Error::NotATile { .. })));
-    }
-
-    #[test]
-    fn a_tile_is_put_only_inside_the_grid_and_says_whether_it_changed() {
-        let mut tiles = Tiles::read("0 1\n2 .\n").expect("a grid");
-
-        assert!(tiles.put([1, 1], Some(7)));
-        assert!(!tiles.put([1, 1], Some(7)));
-        assert!(!tiles.put([2, 0], Some(7)));
-        assert!(!tiles.put([0, 2], Some(7)));
-        assert!(tiles.put([0, 0], None));
-
-        assert_eq!(tiles.written(), ". 1\n2 7\n");
-        assert!(tiles.holds([1, 1]) && !tiles.holds([-1, 0]) && !tiles.holds([0, 2]));
-    }
-
-    #[test]
-    fn a_grid_grown_up_and_left_keeps_its_tiles_where_they_were_counted_from_its_old_corner() {
-        let mut tiles = Tiles::read("0 1\n2 3\n").expect("a grid");
-
-        assert_eq!(tiles.grown_to_hold([-1, -2], [-1, -2]).ok(), Some([-1, -2]));
-        assert_eq!((tiles.wide(), tiles.high()), (3, 4));
-        assert_eq!(tiles.written(), ". . .\n. . .\n. 0 1\n. 2 3\n");
-
-        assert_eq!(tiles.grown_to_hold([3, 4], [4, 4]).ok(), Some([0, 0]));
-        assert_eq!((tiles.wide(), tiles.high()), (5, 5));
-        assert_eq!(tiles.at(2, 3), Some(3));
-
-        assert_eq!(tiles.grown_to_hold([0, 0], [1, 1]).ok(), Some([0, 0]));
-        assert_eq!((tiles.wide(), tiles.high()), (5, 5));
-    }
-
-    #[test]
-    fn an_empty_grid_grows_around_what_it_is_to_hold_alone() {
-        let mut tiles = Tiles::default();
-
-        assert_eq!(tiles.grown_to_hold([3, 2], [4, 2]).ok(), Some([3, 2]));
-        assert_eq!(tiles.written(), ". .\n");
-    }
-
-    #[test]
-    fn a_grid_is_never_grown_past_the_most_tiles_it_may_hold() {
-        let mut tiles = Tiles::read("1").expect("a grid");
-        let far = i64::try_from(MOST_TILES).expect("a number");
-
-        assert!(matches!(
-            tiles.grown_to_hold([0, 0], [far, 1]),
-            Err(Error::TooManyTiles { most: MOST_TILES })
-        ));
-        assert!(matches!(
-            tiles.grown_to_hold([i64::MIN, 0], [i64::MAX, 0]),
-            Err(Error::TooManyTiles { .. })
-        ));
-        assert_eq!(tiles.written(), "1\n");
     }
 }

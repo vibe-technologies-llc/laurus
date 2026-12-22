@@ -96,7 +96,7 @@ fn mirrored(place: Place) -> Place {
 
 fn tiles(rows: &str, feels: &str) -> (Tilemap, Solid) {
     let tilemap = Tilemap {
-        tiles: rows.to_owned(),
+        tiles: rows.into(),
         feels: feels.to_owned(),
         ..Tilemap::default()
     };

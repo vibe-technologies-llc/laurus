@@ -111,7 +111,8 @@ fn within(from: i64, along: i64, size: usize) -> std::ops::Range<usize> {
 
 fn paint_tiles(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
     let (entity, tilemap) = a_tilemap(world, call)?;
-    let mut tiles = tiles_of(tilemap)?;
+    let before = tiles_of(tilemap)?;
+    let mut tiles = before.clone();
 
     let kinds = Kinds::of(tilemap).unwrap_or_default();
     let what = what_is_painted(&kinds, call, 5)?;
@@ -128,12 +129,10 @@ fn paint_tiles(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
 
     kinds.paints(&mut tiles, &painted);
 
-    let written = tiles.written();
-
-    if let Some(mut tilemap) = world.get_mut::<Tilemap>(entity)
-        && tilemap.tiles != written
+    if tiles != before
+        && let Some(mut tilemap) = world.get_mut::<Tilemap>(entity)
     {
-        tilemap.tiles = written;
+        tilemap.tiles = tiles.into();
     }
 
     Ok(Said::Nothing)

@@ -24,7 +24,7 @@ fn meshed() -> Solid {
 
 fn map(tiles: &str, feels: &str) -> (Tilemap, Solid) {
     let tilemap = Tilemap {
-        tiles: tiles.to_owned(),
+        tiles: tiles.into(),
         feels: feels.to_owned(),
         ..Tilemap::default()
     };
