@@ -178,7 +178,7 @@ pub trait Holds: Sized {
     fn taken(value: &Value) -> Option<Self>;
 }
 
-fn as_it_is_said(number: f32) -> f64 {
+pub(crate) fn as_it_is_said(number: f32) -> f64 {
     number
         .to_string()
         .parse()

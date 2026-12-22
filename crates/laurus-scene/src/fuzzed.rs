@@ -7,15 +7,17 @@ use toml::{Table, Value};
 use crate::{
     changes::Changes,
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
-    id::Known,
+    id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     manifest::{Manifest, is_a_name_within},
     merge::{Merge, Whose},
+    parts::Place,
     prefab::Prefabs,
     project::{Project, Windowed},
     registry::Registry,
-    scene::{Parts, Scene},
+    scene::{Parts, Scene, Written},
     tiles::{MOST_TILES, Tiles},
+    wire::{Seen, Telling, Wire},
 };
 
 const VALLEY: &str = include_str!("../../../scenes/valley.toml");
@@ -515,6 +517,102 @@ fn changes_of_any_text_are_read_and_written_as_the_same_or_refused() {
                 assert!(is_sound(&changed, &registry));
 
                 lived(&changed, &registry);
+            }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused() {
+    let registry = Registry::default();
+    let wire = Wire::of(&registry);
+    let scenes =
+        [VALLEY, LANTERN, EVERY_KEY].map(|text| Scene::read(text, &registry).expect("a scene"));
+    let before = Seen::default();
+
+    let told = |whole: [&Parts; 2], comes: &[(u32, &Id, &Written)]| {
+        let mut bytes = Vec::new();
+        let whole = Telling::Whole {
+            before: whole[0],
+            after: whole[1],
+        };
+
+        wire.packed(whole, &mut bytes);
+
+        for (number, id, written) in comes {
+            wire.packed(
+                Telling::Comes {
+                    number: *number,
+                    id,
+                    written,
+                },
+                &mut bytes,
+            );
+        }
+
+        bytes
+    };
+    let seeds: Vec<Vec<u8>> = scenes
+        .iter()
+        .map(|scene| {
+            let mut comes: Vec<_> = scene.entities.iter().collect();
+
+            comes.truncate(12);
+
+            let numbered: Vec<_> = (1..)
+                .zip(comes)
+                .map(|(number, (id, written))| (number, id, written))
+                .collect();
+            let mut bytes = told([&Parts::new(), &scene.whole], &numbered);
+
+            for (number, _, written) in &numbered {
+                wire.packed(
+                    Telling::Changes {
+                        number: *number,
+                        before: written,
+                        after: &Written::default().with(&Place::default()),
+                    },
+                    &mut bytes,
+                );
+            }
+
+            wire.packed(Telling::Goes { number: 1 }, &mut bytes);
+            bytes
+        })
+        .collect();
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let mut seen = before.clone();
+
+        let read = wire.unpacked(bytes, &mut seen);
+
+        match &read {
+            Err(_) => assert_eq!(seen, before),
+
+            Ok(_) => {
+                let comes: Vec<_> = (1..)
+                    .zip(seen.ids())
+                    .filter_map(|(number, id)| Some((number, id, seen.written(id)?)))
+                    .collect();
+                let mut again = Seen::default();
+
+                assert!(are_sound(seen.whole(), &registry));
+                assert!(
+                    comes
+                        .iter()
+                        .all(|(.., written)| are_sound(&written.parts, &registry))
+                );
+
+                wire.unpacked(&told([&Parts::new(), seen.whole()], &comes), &mut again)
+                    .expect("what was seen is told again");
+
+                assert_eq!(said(&again.whole()), said(&seen.whole()));
+                assert!(
+                    seen.ids()
+                        .all(|id| said(&again.written(id)) == said(&seen.written(id)))
+                );
             }
         }
 

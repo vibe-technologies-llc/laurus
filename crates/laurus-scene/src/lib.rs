@@ -13,7 +13,9 @@ mod id;
 mod keys;
 mod manifest;
 mod merge;
+mod mirror;
 mod moment;
+mod packed;
 mod part;
 mod parts;
 mod prefab;
@@ -25,6 +27,7 @@ mod spelt;
 mod standing;
 mod tiles;
 mod value;
+mod wire;
 
 pub use bevy_ecs as ecs;
 
@@ -41,7 +44,9 @@ pub use crate::{
     keys::{Key, Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS, Onward, Unkeyed},
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
+    mirror::{Mirror, Mirrored, Stirred},
     moment::{Moment, Remembered},
+    packed::{Packs, Unpacked, Unpacking},
     part::{Look, Part, Wrong, refusal},
     parts::{
         Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place, Region, Sky,
@@ -56,4 +61,5 @@ pub use crate::{
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     tiles::{MOST_TILES, Tiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
+    wire::{Followed, Garbled, MOST_TOLD, Seen, Telling, Wire},
 };

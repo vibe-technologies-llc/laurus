@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use bevy_ecs::{
-    entity::Entity,
+    entity::{Entity, EntityHashSet},
     query::With,
     resource::Resource,
     world::{EntityRef, EntityWorldMut, World},
@@ -10,6 +10,7 @@ use toml::Table;
 
 use crate::{
     error::{Error, Result},
+    mirror::stirred_among,
     moment::of_every,
     part::{Part, Wrong},
     parts::{
@@ -44,6 +45,7 @@ pub struct Registered {
     set: fn(&mut EntityWorldMut<'_>, &str, &Value) -> Option<std::result::Result<(), Wrong>>,
     with: fn(&Table, &str, &Value) -> std::result::Result<Table, Wrong>,
     within: fn(&Table, &str) -> Option<Value>,
+    stirred: fn(&mut World, &mut EntityHashSet),
 }
 
 #[derive(Clone, Resource)]
@@ -116,6 +118,7 @@ impl Registered {
             },
 
             within: |table, field| T::read(table).ok()?.get(field),
+            stirred: stirred_among::<T>,
         }
     }
 
@@ -158,6 +161,10 @@ impl Registered {
 
     pub fn every(&self, world: &mut World) -> Vec<Entity> {
         (self.every)(world)
+    }
+
+    pub(crate) fn stirred(&self, world: &mut World, stirred: &mut EntityHashSet) {
+        (self.stirred)(world, stirred);
     }
 
     pub fn is_in(&self, entity: EntityRef<'_>) -> bool {

@@ -74,6 +74,8 @@ const SCENES: &[&str] = &[
     "changes_of_any_text_are_read_and_written_as_the_same_or_refused",
     "a_game_of_any_scene_plays_or_is_refused",
 ];
+const TELLINGS: &[&str] =
+    &["what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused"];
 const VERSIONS_OF_A_SCENE: &[&str] = &[
     "a_scene_of_any_text_is_read_and_written_as_the_same_or_refused",
     "a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered",
@@ -359,6 +361,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/header.rs", TriedBy(SCENES)),
     ("laurus-scene/src/keys.rs", TriedBy(KEYS_OF_LANES)),
     ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),
+    ("laurus-scene/src/packed.rs", TriedBy(TELLINGS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
     ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),
     ("laurus-scene/src/project.rs", TriedBy(PROJECTS)),
@@ -368,6 +371,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/spelt.rs", TriedBy(SCENES)),
     ("laurus-scene/src/tiles.rs", TriedBy(TILES)),
     ("laurus-scene/src/value.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/wire.rs", TriedBy(TELLINGS)),
     ("laurus-script/src/said.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/script.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/tongue.rs", TriedBy(SCRIPTS)),

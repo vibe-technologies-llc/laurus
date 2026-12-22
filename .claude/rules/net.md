@@ -1,6 +1,9 @@
 ---
 paths:
   - "crates/laurus-net/**"
+  - "crates/laurus-scene/src/wire.rs"
+  - "crates/laurus-scene/src/packed.rs"
+  - "crates/laurus-scene/src/mirror.rs"
   - "crates/laurus-runtime/src/net.rs"
   - "crates/laurus-runtime/src/net/**"
   - "crates/laurus-runtime/src/serving.rs"
@@ -67,6 +70,29 @@ with no world.
   one has is said in the log and nothing joins
   (`a_host_is_given_a_code_by_a_rendezvous_and_one_who_has_it_joins_by_it`,
   `a_code_no_one_hosts_joins_nothing_and_a_host_without_a_rendezvous_has_no_code`).
+
+## A scene over the wire
+
+`laurus-scene` says what changed in a scene in bytes, for the wire alone: a file stays text a diff can read.
+
+- **It is derived from `part!`** (`Wire`, made of a `Registry`): a part is the number of its place among those
+  registered, a field a bit of a mask, a value a tag and as few bytes as it can be told in and read back the same, so a
+  part declared by a game is told with nothing written for it. A step of a place is some fifteen bytes
+  (`one_step_of_a_place_is_told_in_a_few_bytes`).
+- **Only the fields that differ are told** (`Telling`): an entity comes by its id and a number, changes by that number and
+  goes by it. One that comes again by an id there is takes the place of the first
+  (`what_comes_again_by_an_id_there_is_takes_its_place_and_the_first_goes_unheard`).
+- **A part no plugin registered is not told**: nobody there would know what it does, and what it holds is text of any
+  shape, which nothing here reads from the network.
+- **Both ends must have the same parts**, which `digest` says of a registry in eight bytes: the numbers are places in it
+  (`a_registry_of_other_parts_has_another_digest`).
+- **It is read into what was seen, whole or not at all** (`Seen`): lengths are held against the bytes there are before
+  anything is made for them, a number that is none is refused, each part is held to its own refusals, and what hangs
+  from nothing, from itself or more than `DEEPEST` deep is refused with everything beside it
+  (`what_hangs_from_nothing_from_itself_or_too_deep_is_refused_and_nothing_of_it_kept`).
+- **A `Mirror` holds a world as it was last written** and is brought up to date from what changed since, so a
+  world that stands still is not written again to be compared
+  (`a_mirror_holds_the_world_and_says_only_what_stirred_in_it`).
 
 ## A world played by several
 
