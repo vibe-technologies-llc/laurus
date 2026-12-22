@@ -273,17 +273,15 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
   range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
   inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
-- [S] **The engine's own verbs called by a dot** (`editor.md`): `me.fade(…)` is not offered, hinted or gone to, as a script's own functions are.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Done by the pointer alone** (`editor-aloud.md`): strokes of a brush, painting tiles, resizing panes and dragging tabs.
-- [S] **Files read-only until they are locked** (`git.md`): git's `lockable` attribute is not heeded.
+- [S] **Lockable files, further** (`git.md`): files a plain `git` checked out stay writable until the next deed of ours, as opening a
+  project sweeps nothing, and `GIT_LFS_SET_LOCKABLE_READONLY` in the environment is not heeded.
 - [S] **Players' saves after an id changed** (`editor.md`, `scene.md`): saves of a released game are out of the editor's reach; the scene
   would have to remember what its entities were once called.
-- [S] **A copy given up leaves its folder** (`editor.md`): an empty `sounds/` stays in the project after a copy was stopped.
 - [S] **Several views, further** (`editor.md`): a plane that cuts away what stands before a view seen straight on, where the front of a
   closed room shows its outer wall; lines between views dragged; true outlines and hidden marks in views not worked in, and navigation
   drawn there; and one that stays on a cutscene's camera while another is worked in.
-- [S] **F on what holds models without being one** (`editor.md`) comes too close, for it is framed as a point even where models hang from it.
 - [S] **The redesigned editor used by hand** (`editor.md`): its workspaces, palette, foldable groups and motion have been seen in
   pictures and driven by tests, and no one has worked in it.
 
