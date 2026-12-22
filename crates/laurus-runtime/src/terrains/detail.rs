@@ -130,7 +130,7 @@ impl Cut {
 mod tests {
     use std::{collections::BTreeSet, sync::Arc};
 
-    use glam::Vec3;
+    use glam::{Vec2, Vec3};
     use laurus_asset::{Ground, Heights, Lay, TileId};
 
     use super::{Cut, SeenFrom};
@@ -147,6 +147,7 @@ mod tests {
             Lay {
                 across: ACROSS,
                 rises: 200.0,
+                aside: Vec2::ZERO,
             },
             &[],
         )

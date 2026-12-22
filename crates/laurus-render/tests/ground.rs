@@ -119,6 +119,7 @@ fn laid(
             leans,
             shares,
             texels_a_metre: 0.5 / HALF,
+            aside: [0.0; 2],
             covers,
         })
         .expect("ground");
@@ -286,6 +287,7 @@ fn ground_is_dressed_by_its_covers_alone() {
             leans: blank,
             shares: [blank; 2],
             texels_a_metre: 1.0,
+            aside: [0.0; 2],
             covers: &[all_of(&covers[0])],
         })
         .expect("ground");

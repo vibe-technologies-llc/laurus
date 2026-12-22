@@ -6,7 +6,7 @@ use rapier3d_f64::prelude::{Aabb, Pose, Shape, Vector};
 use crate::{
     breaking::Shard,
     cloth::Pin,
-    form::{Form, Forms, vector},
+    form::{Form, Forms, LaidForm, vector},
     hanging::{Hanging, would_be_a_body},
     outline::Outline,
     parts::{Body, Solid, Walker},
@@ -218,6 +218,7 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
     let looks = Looks {
         model: world.get::<Model>(entity),
         terrain: world.get::<Terrain>(entity),
+        laid: world.get::<LaidForm>(entity),
         tilemap: world.get::<Tilemap>(entity),
         shape: world.get::<FlatShape>(entity),
         shard: world.get::<Shard>(entity),

@@ -130,13 +130,14 @@ impl Ground {
 mod tests {
     use std::sync::Arc;
 
-    use glam::Vec3;
+    use glam::{Vec2, Vec3};
 
     use crate::terrain::{Ground, Heights, Lay};
 
     const LAY: Lay = Lay {
         across: 400.0,
         rises: 60.0,
+        aside: Vec2::ZERO,
     };
 
     fn hills() -> Ground {

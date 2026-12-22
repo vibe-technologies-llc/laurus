@@ -8,7 +8,7 @@ use std::{
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
-use laurus_asset::Heights;
+use laurus_asset::{Ground, Heights};
 use laurus_physics::{Past, Physics};
 use laurus_runtime::{Capture, Filming, Game, Gpu, Size, Stage, captured};
 use laurus_scene::{Id, Known, Standing};
@@ -261,5 +261,163 @@ fn a_ground_shaped_while_it_is_edited_is_seen_so_and_felt_so_once_it_is_played()
         as_written
     );
     assert!(stage.missing().is_empty());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const LANDS: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.west]
+terrain = { heights = "west.png", across = 512.0, rises = 100.0 }
+solid = { shape = "mesh" }
+
+[entities.west-green]
+parent = "west"
+ground = { tint = [0.0, 0.5, 0.0] }
+
+[entities.east]
+from = "east.toml"
+place.at = [512.0, 0.0, 0.0]
+region.reach = 500.0
+
+[entities.track]
+road = { wide = 8.0, shoulders = 12.0 }
+ground = { tint = [0.4, 0.3, 0.2] }
+
+[entities.track-1]
+parent = "track"
+place.at = [120.0, 60.0, 0.0]
+point.rank = 1
+
+[entities.track-2]
+parent = "track"
+place.at = [256.0, 66.0, 30.0]
+point.rank = 2
+
+[entities.track-3]
+parent = "track"
+place.at = [420.0, 58.0, -20.0]
+point.rank = 3
+
+[entities.stone]
+place.at = [200.0, 90.0, 18.0]
+solid = { shape = "box", size = [1.0, 1.0, 1.0] }
+body = {}
+
+[entities.eyes]
+place.at = [-200.0, 110.0, 0.0]
+view = {}
+"#;
+
+const EAST: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.land]
+terrain = { heights = "east.png", across = 512.0, rises = 100.0 }
+solid = { shape = "mesh" }
+
+[entities.green]
+parent = "land"
+ground = { tint = [0.0, 0.5, 0.0] }
+"#;
+
+fn ground_of(stage: &Stage, id: &str) -> Option<Arc<Ground>> {
+    stage
+        .ground_of(&Id::new(id).expect("an id"))
+        .map(|(_, ground)| ground)
+}
+
+#[test]
+fn two_terrains_that_are_regions_of_their_own_meet_and_a_road_goes_over_both() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let last = SAMPLES - 1;
+
+    let west = Heights::made(SAMPLES, SAMPLES, rolls);
+    let east = Heights::made(SAMPLES, SAMPLES, |x, z| rolls(x + last, z) + 0.06);
+
+    fs::write(scratch.path("west.png"), west.as_png()).expect("a picture");
+    fs::write(scratch.path("east.png"), east.as_png()).expect("a picture");
+    fs::write(scratch.path("east.toml"), EAST).expect("a region");
+    fs::write(scratch.path("scene.toml"), LANDS).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.play_for(Duration::from_secs(1));
+
+    assert!(ground_of(&stage, "east/land").is_none());
+
+    let alone = ground_of(&stage, "west").expect("a ground");
+
+    assert_eq!(alone.heights().at(last, 3), west.at(last, 3));
+    assert_eq!(alone.coverings().len(), 1);
+
+    stage.looks_from(DVec3::new(250.0, 110.0, 0.0));
+
+    let meet = |stage: &Stage| {
+        let grounds = [ground_of(stage, "west"), ground_of(stage, "east/land")];
+        let [Some(west), Some(east)] = grounds else {
+            return false;
+        };
+
+        (0..SAMPLES).all(|z| west.heights().at(last, z) == east.heights().at(0, z))
+    };
+
+    assert!(until(&mut stage, meet));
+
+    stage.play_for(Duration::from_secs(4));
+
+    assert!(meet(&stage));
+
+    let felt = |stage: &Stage, x: f64, z: f64| {
+        height_felt(stage, DVec3::new(x, 0.0, z)).expect("a ground")
+    };
+
+    for z in [-140.0, 30.0, 90.0] {
+        let [west, east] = [255.99, 256.01].map(|x| felt(&stage, x, z));
+
+        assert!((west - east).abs() < 0.03, "{z}: {west} {east}");
+    }
+
+    for aside in [-3.5, 0.0, 3.5] {
+        for x in [255.0, 256.5] {
+            let on_the_road = felt(&stage, x, 30.0 + aside);
+
+            assert!(
+                (on_the_road - 66.0).abs() < 0.2,
+                "{x} {aside}: {on_the_road}"
+            );
+        }
+    }
+
+    let stone = lies_at(&stage, "stone");
+    let under = felt(&stage, stone.x, stone.z);
+
+    assert!((0.45..0.9).contains(&(stone.y - under)), "{stone} {under}");
+
+    let together = ground_of(&stage, "west").expect("a ground");
+
+    stage.looks_from(DVec3::new(-250.0, 110.0, 0.0));
+
+    assert!(until(&mut stage, |stage| ground_of(stage, "east/land").is_none()));
+
+    stage.play_for(Duration::from_secs(1));
+
+    assert!(Arc::ptr_eq(
+        &together,
+        &ground_of(&stage, "west").expect("a ground")
+    ));
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

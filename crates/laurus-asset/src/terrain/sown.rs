@@ -266,20 +266,27 @@ impl Ground {
             goes_at: [least, most],
         } = plot;
 
+        let lies = self.lay().number();
+
         numbers
             .filter_map(|number| {
-                let mut chance = Chance::of([sowing.number, level, x, z, number, 0]);
+                let mut chance = Chance::of([sowing.number, level, x, z, number, lies]);
 
                 let within = Vec2::new((number % across) as f32, (number / across) as f32)
                     + Vec2::new(chance.one(), chance.one());
 
                 let at = corner + within * cell;
+
+                if self.roads().iter().any(|road| road.keeps_off(at)) {
+                    return None;
+                }
+
                 let height = self.height_at(at.x, at.y)?;
                 let normal = self.facing_at(at.x, at.y)?;
 
                 let is_there = chance.one()
                     < stands
-                        * sowing.gathered(at)
+                        * sowing.gathered(at + self.lay().aside)
                         * self.lets_stand(&sowing.grows, at, height, normal);
                 let [smallest, largest] = sowing.sizes;
 
@@ -307,7 +314,7 @@ mod tests {
     use glam::{Vec2, Vec3};
 
     use super::{Grown, PatchId, Sowing};
-    use crate::terrain::{Area, Covering, Ground, Heights, Lay};
+    use crate::terrain::{Area, Beside, Covering, Ground, Heights, Lay};
 
     const ACROSS: f32 = 512.0;
 
@@ -319,6 +326,7 @@ mod tests {
             Lay {
                 across: ACROSS,
                 rises: 100.0,
+                aside: Vec2::ZERO,
             },
             &[],
         )
@@ -449,7 +457,7 @@ mod tests {
 
         let heights = ground.heights();
         let raised = heights.with(area, |x, z| heights.steps_at(x, z) as u16 + 500);
-        let (changed, _) = ground.changed_to(Arc::new(raised), &[]);
+        let (changed, _) = ground.changed_to(Arc::new(raised), &[], Beside::default());
 
         let mut kept = 0;
         let mut grown_otherwise = 0;

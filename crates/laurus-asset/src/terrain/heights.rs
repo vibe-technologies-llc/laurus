@@ -148,6 +148,11 @@ impl Heights {
         Self(self.0.with(area, step))
     }
 
+    #[must_use]
+    pub fn only_at_the_edge(&self, toward: [i32; 2]) -> Self {
+        Self(self.0.only_at_the_edge(toward))
+    }
+
     pub fn differs_in(&self, other: &Self) -> Option<Area> {
         self.0.differs_in(&other.0)
     }

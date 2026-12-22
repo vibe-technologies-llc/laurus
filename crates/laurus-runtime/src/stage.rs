@@ -1546,7 +1546,9 @@ impl Stage {
 
     fn brings_the_ground(&mut self) {
         let sights = self.sights();
+        let plays = !self.is_still();
 
+        self.terrains.keeps_what_went_beside(plays);
         self.terrains
             .follow_until_all_is_here(&mut self.game.world, &mut self.world, &sights);
         self.strewing.follow_until_all_is_here(
@@ -1625,9 +1627,11 @@ impl Stage {
         }
 
         let sights = self.sights();
+        let plays = !self.is_still();
 
         let grounds = span("follow the ground");
 
+        self.terrains.keeps_what_went_beside(plays);
         self.terrains
             .follow(&mut self.game.world, &mut self.world, &sights, passed);
         self.strewing.follow(

@@ -13,7 +13,7 @@ use rapier3d_f64::prelude::{
 
 use crate::{
     breaking::Shard,
-    form::{Cast, Form, Forms, vector},
+    form::{Cast, Form, Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
     outline::Outline,
     parts::{Body, Shape, Solid, Walker},
@@ -76,6 +76,7 @@ fn capsule_of(
 pub struct Looks<'a> {
     pub model: Option<&'a Model>,
     pub terrain: Option<&'a Terrain>,
+    pub laid: Option<&'a LaidForm>,
     pub shard: Option<&'a Shard>,
     pub tilemap: Option<&'a Tilemap>,
     pub shape: Option<&'a FlatShape>,
@@ -128,15 +129,17 @@ pub enum Made<'a> {
 }
 
 impl<'a> Made<'a> {
-    pub fn of(solid: &'a Solid, looks: Looks<'_>, forms: &'a Forms) -> Option<Self> {
+    pub fn of(solid: &'a Solid, looks: Looks<'a>, forms: &'a Forms) -> Option<Self> {
         let Some(cast) = solid.cast() else {
             return Some(Self::Plainly(solid));
         };
         let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
 
         if let Some(terrain) = terrain {
-            return forms
-                .of(&terrain.heights, Cast::Mesh)
+            return looks
+                .laid
+                .and_then(|laid| laid.0.as_ref())
+                .or_else(|| forms.of(&terrain.heights, Cast::Mesh))
                 .map(|form| Self::AsItsGround {
                     form,
                     across: f64::from(terrain.across),

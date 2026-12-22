@@ -95,7 +95,7 @@ impl Resowing {
         } = self;
 
         let touched = Area::of_both(
-            ground.heights().differs_in(ground_before.heights()),
+            ground.grows_otherwise_in(&ground_before),
             sowing
                 .grows
                 .lies_otherwise_in(&sowing_before.grows, ground.heights()),

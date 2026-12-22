@@ -20,7 +20,7 @@ use rapier3d_f64::{
 use crate::{
     breaking::Shard,
     fluids::Fluid,
-    form::{Forms, vector},
+    form::{Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
     layers::Layers,
     parts::{Solid, Walker},
@@ -37,6 +37,7 @@ type Looked<'a> = (
     &'a Solid,
     Option<&'a Model>,
     Option<&'a Terrain>,
+    Option<&'a LaidForm>,
     Option<&'a Shard>,
     Option<&'a Fluid>,
     Option<&'a Strewn>,
@@ -47,6 +48,7 @@ type Touched = (
         Changed<Solid>,
         Changed<Model>,
         Changed<Terrain>,
+        Changed<LaidForm>,
         Changed<Shard>,
         Changed<Standing>,
     )>,
@@ -91,7 +93,7 @@ fn sorted(leaves: Vec<(u32, Aabb)>) -> Bvh {
 
 impl Laid {
     fn of(
-        (solid, model, terrain, shard, fluid, strewn): Looked<'_>,
+        (solid, model, terrain, laid, shard, fluid, strewn): Looked<'_>,
         standing: &Standing,
         forms: &Forms,
         layers: &mut Layers,
@@ -99,6 +101,7 @@ impl Laid {
         let looks = Looks {
             model,
             terrain,
+            laid,
             shard,
             tilemap: None,
             shape: None,
@@ -288,10 +291,10 @@ mod tests {
         world::World,
     };
     use glam::DVec3;
-    use laurus_scene::{Clock, Place, Standing, everything_stands};
+    use laurus_scene::{Clock, Place, Standing, Terrain, everything_stands};
 
     use super::{Groundwork, groundwork_is_laid};
-    use crate::{Forms, Solid, Walker};
+    use crate::{Cast, Form, Forms, LaidForm, Solid, Walker};
 
     fn at(at: [f64; 3]) -> (Place, Standing) {
         let place = Place {
@@ -370,5 +373,57 @@ mod tests {
         schedule.run(&mut world);
 
         assert_eq!(under(&world, 1.0), None);
+    }
+
+    #[test]
+    fn a_foot_stands_on_a_road_laid_into_a_terrain_as_soon_as_it_is_solid() {
+        const HILLS: &str = "hills.png";
+        const RISES: f32 = 10.0;
+
+        let mut world = World::new();
+        let mut schedule = Schedule::default();
+        let mut forms = Forms::default();
+
+        let level = |share: f64| Form::ground(5, 5, |_, _| share).expect("ground");
+
+        forms.keep(HILLS.to_owned(), Cast::Mesh, level(0.2));
+        world.insert_resource(forms);
+        world.init_resource::<Clock>();
+        world.init_resource::<Groundwork>();
+        schedule.add_systems((everything_stands, groundwork_is_laid).chain());
+
+        let whose = world.spawn(at([0.0; 3])).id();
+        let ground = world
+            .spawn((
+                at([0.0; 3]),
+                Solid {
+                    shape: "mesh".to_owned(),
+                    ..Solid::default()
+                },
+                Terrain {
+                    heights: HILLS.to_owned(),
+                    across: 100.0,
+                    rises: RISES,
+                },
+            ))
+            .id();
+
+        let under = |world: &World| {
+            world
+                .resource::<Groundwork>()
+                .ground_under(world, whose, DVec3::new(0.0, RISES.into(), 0.0), 20.0)
+                .map(|met| (met.at.y * 1e3).round())
+        };
+
+        schedule.run(&mut world);
+
+        let bare = under(&world).expect("the hills");
+
+        world.entity_mut(ground).insert(LaidForm(Some(level(0.5))));
+        schedule.run(&mut world);
+
+        let on_the_road = under(&world).expect("the road");
+
+        assert_eq!(on_the_road - bare, 3000.0);
     }
 }

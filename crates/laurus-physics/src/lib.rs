@@ -47,7 +47,7 @@ pub use crate::{
         Pin, Unwoven, Wears, Weave, go_on_together,
     },
     fluids::{Fluid, fluids_push},
-    form::{Cast, Cuts, Form, Forms, Piece},
+    form::{Cast, Cuts, Form, Forms, LaidForm, Piece},
     groundwork::{Groundwork, groundwork_is_laid},
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},

@@ -261,7 +261,24 @@ crate::part! {
 }
 
 crate::part! {
-    "point" => Point says "A point the dolly or the river above it goes through, where its entity stands." {
+    "road" => Road says "A road, or the bed of a river, laid into the ground of every terrain under the points right below its entity." {
+        wide: f32 = 5.0, Kind::number(0.1, 1e3, "m"), "How far it is from side to side, in metres; it is level across.";
+        shoulders: f32 = 4.0, Kind::number(0.0, 1e3, "m"), "How far beside it the ground is as it was again, in metres.";
+        sinks: f32 = 0.0, Kind::number(0.0, 100.0, "m"), "How far below its points its middle lies, in metres, which makes it the bed of a river and no road.";
+        clears: f32 = 0.5, Kind::number(0.0, 1e3, "m"), "How far beside it nothing that is strewn grows, in metres.";
+    },
+    shown: {
+        "" [
+            wide as "Width" in 1.0 .. 30.0,
+            shoulders in 0.0 .. 30.0,
+            sinks as "Bed depth" in 0.0 .. 10.0,
+            clears as "Clear of plants" in 0.0 .. 10.0,
+        ]
+    }
+}
+
+crate::part! {
+    "point" => Point says "A point the dolly, the river or the road above it goes through, where its entity stands." {
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the way; the lowest is where it leaves from.";
     }
 }

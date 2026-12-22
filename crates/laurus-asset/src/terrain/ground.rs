@@ -8,9 +8,11 @@ use rayon::prelude::*;
 use crate::{
     terrain::{
         Covering, Heights, Lay, MOST_LAID_OVER,
+        beside::{Beside, Sides, Touched},
         heights::over_the_two_triangles,
         paged::Area,
         relief::{Cell, Relief},
+        road::Road,
     },
     texture::{Texture, in_blocks},
 };
@@ -53,8 +55,10 @@ struct Errors {
 pub struct Ground {
     heights: Arc<Heights>,
     lay: Lay,
-    relief: Relief,
-    rows: Vec<Row>,
+    relief: Arc<Relief>,
+    rows: Arc<[Row]>,
+    beside: Beside,
+    roads: Arc<[Road]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -293,6 +297,10 @@ fn stepped(part: f32) -> u8 {
 
 impl Ground {
     pub fn of(heights: Arc<Heights>, lay: Lay, coverings: &[Covering]) -> Self {
+        Self::among(heights, lay, coverings, Beside::default())
+    }
+
+    pub fn among(heights: Arc<Heights>, lay: Lay, coverings: &[Covering], beside: Beside) -> Self {
         let quads = [heights.wide() - 1, heights.deep() - 1];
         let levels = (0_u32..)
             .find(|level| {
@@ -309,11 +317,39 @@ impl Ground {
         }
 
         Self {
-            relief: Relief::of(Arc::clone(&heights), lay, coverings),
+            relief: Arc::new(Relief::of(Arc::clone(&heights), lay, coverings)),
             heights,
             lay,
-            rows,
+            rows: rows.into(),
+            beside,
+            roads: Arc::default(),
         }
+    }
+
+    #[must_use]
+    pub fn crossed_by(mut self, roads: Arc<[Road]>) -> Self {
+        self.roads = roads;
+
+        self
+    }
+
+    pub const fn roads(&self) -> &Arc<[Road]> {
+        &self.roads
+    }
+
+    pub fn grows_otherwise_in(&self, before: &Self) -> Option<Area> {
+        let kept_off = |ground: &Self| {
+            ground
+                .roads
+                .iter()
+                .filter_map(|road| road.keeps_off_in(&self.lay, &self.heights))
+                .reduce(Area::with)
+        };
+        let roads = (self.roads != before.roads)
+            .then(|| Area::of_both(kept_off(self), kept_off(before)))
+            .flatten();
+
+        Area::of_both(self.heights.differs_in(&before.heights), roads)
     }
 
     #[must_use]
@@ -321,68 +357,72 @@ impl Ground {
         &self,
         heights: Arc<Heights>,
         coverings: &[Covering],
-    ) -> (Self, Option<Area>) {
+        beside: Beside,
+    ) -> (Self, Touched) {
         if !heights.is_as_large_as(&self.heights) {
             let whole = Area::whole(heights.wide(), heights.deep());
+            let ground = Self::among(heights, self.lay, coverings, beside);
 
-            return (Self::of(heights, self.lay, coverings), Some(whole));
+            return (ground, Touched::new(Some(whole), Sides::default()));
         }
 
         let risen = heights.differs_in(&self.heights);
-        let touched = Area::of_both(risen, self.is_covered_otherwise_in(coverings));
+        let within = Area::of_both(risen, self.relief.is_covered_otherwise_in(coverings));
 
         let rows = match risen {
-            None => self.rows.clone(),
+            None => Arc::clone(&self.rows),
 
             Some(risen) => {
                 let mut rows: Vec<Row> = Vec::with_capacity(self.rows.len());
 
-                for (level, before) in (0..).zip(&self.rows) {
+                for (level, before) in (0..).zip(self.rows.iter()) {
                     rows.push(Row::of(&heights, level, rows.last(), Some((before, risen))));
                 }
 
-                rows
+                rows.into()
             }
         };
+        let relief = match within {
+            None => Arc::clone(&self.relief),
+
+            Some(_) => Arc::new(
+                self.relief
+                    .changed_in(Arc::clone(&heights), coverings, within),
+            ),
+        };
+        let touched = Touched::new(within, beside.differs_from(&self.beside));
+
         let ground = Self {
-            relief: self
-                .relief
-                .changed_in(Arc::clone(&heights), coverings, touched),
-            heights,
+            heights: Arc::clone(relief.heights()),
+            relief,
             lay: self.lay,
             rows,
+            beside,
+            roads: Arc::clone(&self.roads),
         };
 
         (ground, touched)
     }
 
-    fn is_covered_otherwise_in(&self, coverings: &[Covering]) -> Option<Area> {
-        let before = self.relief.coverings();
-        let coverings = &coverings[..coverings.len().min(MOST_LAID_OVER)];
-        let whole = Area::whole(self.heights.wide(), self.heights.deep());
-
-        if before.len() != coverings.len() {
-            return Some(whole);
-        }
-
-        before
-            .iter()
-            .zip(coverings)
-            .map(|(before, after)| after.lies_otherwise_in(before, &self.heights))
-            .fold(None, Area::of_both)
+    pub const fn relief(&self) -> &Arc<Relief> {
+        &self.relief
     }
 
-    pub fn is_cut_as_before(&self, before: &Self, touched: Option<Area>, tile: TileId) -> bool {
+    pub const fn beside(&self) -> &Beside {
+        &self.beside
+    }
+
+    pub fn is_cut_as_before(&self, before: &Self, touched: &Touched, tile: TileId) -> bool {
         let [x, z] = tile.from();
         let around = (1 << tile.level).max(TEXELS_AROUND) + 1;
+        let quads = [self.heights.wide() - 1, self.heights.deep() - 1];
 
         let read = Area {
             least: [x, z],
             most: [x + tile.across(), z + tile.across()],
-        }
-        .wider_by(around);
+        };
 
-        !touched.is_some_and(|touched| touched.touches(read))
+        !touched.reaches(quads, read, around)
             && self.hangs_by(tile).to_bits() == before.hangs_by(tile).to_bits()
     }
 
@@ -510,19 +550,51 @@ impl Ground {
 
     fn lean(&self, x: u32, z: u32, step: u32) -> Vec3 {
         let heights = &self.heights;
-        let [left, right] = [x.saturating_sub(step), (x + step).min(heights.wide() - 1)];
-        let [near, far] = [z.saturating_sub(step), (z + step).min(heights.deep() - 1)];
+        let lasts = [heights.wide() - 1, heights.deep() - 1];
+        let is_at_an_edge = [x, z]
+            .iter()
+            .zip(lasts)
+            .any(|(at, last)| *at == 0 || *at == last);
+        let step = if is_at_an_edge { 1 } else { step };
+
         let spacing = self.lay.spacing(heights);
-        let fall = |from: f32, to: f32, samples: u32| {
-            (from - to) * self.lay.rises / (samples.max(1) as f32 * spacing)
+        let at = [x, z].map(i64::from);
+
+        let toward = |axis: usize, by: i64| {
+            let mut there = at;
+
+            there[axis] += by;
+
+            heights.beyond(&self.beside, there).map_or_else(
+                || {
+                    let held = there[axis].clamp(0, i64::from(lasts[axis]));
+                    let mut there = at;
+
+                    there[axis] = held;
+
+                    let [x, z] = there.map(|at| at as u32);
+
+                    (heights.at(x, z), (held - at[axis]).unsigned_abs() as u32)
+                },
+                |height| (height, step),
+            )
+        };
+        let fall = |axis: usize| {
+            let (from, before) = toward(axis, -i64::from(step));
+            let (to, after) = toward(axis, i64::from(step));
+
+            (from - to) * self.lay.rises / ((before + after).max(1) as f32 * spacing)
         };
 
-        Vec3::new(
-            fall(heights.at(left, z), heights.at(right, z), right - left),
-            1.0,
-            fall(heights.at(x, near), heights.at(x, far), far - near),
-        )
-        .normalize_or(Vec3::Y)
+        Vec3::new(fall(0), 1.0, fall(1)).normalize_or(Vec3::Y)
+    }
+
+    pub(super) fn stands(&self, x: u32, z: u32, step: u32) -> (Vec3, Vec3) {
+        (self.lay.place(&self.heights, x, z), self.lean(x, z, step))
+    }
+
+    pub(super) fn cell(&self, level: usize, at: [i64; 2]) -> Cell {
+        self.beside.cell(&self.relief, level, at)
     }
 
     pub fn cut(&self, tile: TileId) -> Option<Tile> {
@@ -556,7 +628,7 @@ impl Ground {
         let corner = |right: u32, down: u32, sunk: f32| {
             let (x, z) = sample(right, down);
 
-            let normal = self.lean(x, z, step);
+            let (place, normal) = self.stands(x, z, step);
             let along = Vec3::X - normal * normal.x;
             let within = |from: u32, at: u32| {
                 (TEXELS_AROUND as f32 + (at - from) as f32 * finest as f32 / step as f32)
@@ -564,7 +636,7 @@ impl Ground {
             };
 
             Corner {
-                position: (self.lay.place(heights, x, z) - Vec3::Y * sunk).to_array(),
+                position: (place - Vec3::Y * sunk).to_array(),
                 normal: normal.to_array(),
                 tangent: along.normalize_or(Vec3::X).extend(1.0).to_array(),
                 at: [within(from_x, x), within(from_z, z)],
@@ -631,15 +703,17 @@ impl Ground {
         let cells: Vec<Vec<Cell>> = (0..LEVELS_OF_A_TEXTURE)
             .map(|level| {
                 let around = TEXELS_AROUND >> level;
-                let [x, z] = from.map(|from| from >> (coarseness + level));
+                let [x, z] = from.map(|from| i64::from(from >> (coarseness + level)));
 
                 (0..size >> level)
                     .flat_map(|down| (0..size >> level).map(move |right| (right, down)))
                     .map(|(right, down)| {
-                        self.relief.cell(
+                        self.cell(
                             (coarseness + level) as usize,
-                            (x + right).saturating_sub(around),
-                            (z + down).saturating_sub(around),
+                            [
+                                x + i64::from(right) - i64::from(around),
+                                z + i64::from(down) - i64::from(around),
+                            ],
                         )
                     })
                     .collect()

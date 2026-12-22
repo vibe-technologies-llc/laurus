@@ -24,12 +24,13 @@ use crate::{
     terrains::{
         Asked,
         detail::{Cut, SeenFrom},
+        lying::Lies,
     },
     watch::Eye,
 };
 
 pub const TILES_CUT_AT_ONCE: usize = 16;
-const BARE: [f32; 3] = [0.3, 0.28, 0.25];
+pub const BARE: [f32; 3] = [0.3, 0.28, 0.25];
 
 pub struct Bringer {
     pub library: Library,
@@ -52,7 +53,9 @@ pub type Shaped = BTreeMap<String, Arc<Heights>>;
 pub struct Reshaping {
     pub number: u64,
     pub before: Arc<Ground>,
-    pub heights: Arc<Heights>,
+    pub raw: Arc<Heights>,
+    pub own: Option<Arc<Heights>>,
+    pub lies: Lies,
     pub coverings: Vec<Covering>,
     pub laid: Laid,
     pub seen: Vec<SeenFrom>,
@@ -67,7 +70,7 @@ pub enum Need {
         heights: Option<Arc<Heights>>,
     },
     Made {
-        asked: Asked,
+        asked: Box<Asked>,
         heights: Option<Arc<Heights>>,
         shaped: Shaped,
         loader: Box<Loader>,
@@ -77,7 +80,8 @@ pub enum Need {
 }
 
 pub struct Made {
-    pub heights: Arc<Heights>,
+    pub raw: Arc<Heights>,
+    pub own: Arc<Heights>,
     pub ground: Arc<Ground>,
     pub covers: Vec<(MaterialId, f32)>,
     pub parcel: Parcel,
@@ -87,6 +91,8 @@ pub type Tiles = Vec<(TileId, MeshId, Parcel)>;
 
 pub struct Reshaped {
     pub number: u64,
+    pub raw: Arc<Heights>,
+    pub own: Arc<Heights>,
     pub ground: Arc<Ground>,
     pub stale: BTreeSet<TileId>,
     pub tiles: Tiles,
@@ -209,6 +215,7 @@ fn cut(
         leans,
         shares,
         texels_a_metre: *texels_a_metre,
+        aside: ground.lay().aside.to_array(),
         covers: &laid.0,
     })?;
     let mesh = loader.mesh(&Shape {
@@ -260,8 +267,10 @@ impl Reshaping {
         let Self {
             number,
             before,
-            heights,
-            coverings,
+            raw,
+            own,
+            lies,
+            mut coverings,
             laid,
             seen,
             held,
@@ -269,11 +278,23 @@ impl Reshaping {
             loader,
         } = self;
 
-        let (ground, touched) = before.changed_to(heights, &coverings);
+        let own = own.unwrap_or_else(|| {
+            for (covering, sheet) in coverings
+                .iter_mut()
+                .rev()
+                .zip(lies.sheets(&raw, &before.lay()).into_iter().rev())
+            {
+                covering.painted = Some(sheet);
+            }
+
+            lies.own(&raw, &before.lay())
+        });
+        let (ground, touched) = before.changed_to(lies.together(&own), &coverings, lies.beside());
+        let ground = ground.crossed_by(Arc::clone(&lies.roads));
 
         let stale: BTreeSet<TileId> = held
             .iter()
-            .filter(|tile| !ground.is_cut_as_before(&before, touched, **tile))
+            .filter(|tile| !ground.is_cut_as_before(&before, &touched, **tile))
             .copied()
             .collect();
 
@@ -300,6 +321,8 @@ impl Reshaping {
 
         Ok(Reshaped {
             number,
+            raw,
+            own,
             tiles: all_cut(&ground, &laid, tiles)?,
             ground: Arc::new(ground),
             stale,
@@ -375,19 +398,11 @@ impl Bringer {
     ) -> Result<Made> {
         let file = &asked.terrain.heights;
 
-        let heights = match heights {
+        let raw = match heights {
             Some(heights) => heights,
             None => Arc::new(self.heights(file)?),
         };
-        let bare = [Cover {
-            tint: BARE,
-            ..Cover::default()
-        }];
-        let covers = if asked.covers.is_empty() {
-            &bare[..]
-        } else {
-            &asked.covers[..]
-        };
+        let covers = &asked.covers[..];
 
         if covers.len() > MOST_LAID_OVER + 1 {
             tracing::warn!(
@@ -398,17 +413,38 @@ impl Bringer {
         }
 
         let covers = &covers[..covers.len().min(MOST_LAID_OVER + 1)];
-        let coverings: Vec<Covering> = covers[1..]
-            .iter()
-            .map(|cover| covering_of(cover, self.painted(&cover.painted, shaped)))
-            .collect();
+        let lies = &asked.lies;
         let lay = Lay {
             across: asked.terrain.across,
             rises: asked.terrain.rises,
+            aside: lies.aside,
         };
 
+        let sheets = lies.sheets(&raw, &lay);
+        let not_along_a_road = asked.covers.len() - sheets.len();
+
+        let coverings: Vec<Covering> = covers
+            .iter()
+            .enumerate()
+            .skip(1)
+            .map(|(index, cover)| {
+                let painted = index
+                    .checked_sub(not_along_a_road)
+                    .and_then(|road| sheets.get(road).cloned())
+                    .or_else(|| self.painted(&cover.painted, shaped));
+
+                covering_of(cover, painted)
+            })
+            .collect();
+
+        let own = lies.own(&raw, &lay);
+        let heights = lies.together(&own);
+
         let (ground, pictures) = rayon::join(
-            || Ground::of(Arc::clone(&heights), lay, &coverings),
+            || {
+                Ground::among(Arc::clone(&heights), lay, &coverings, lies.beside())
+                    .crossed_by(Arc::clone(&lies.roads))
+            },
             || {
                 covers
                     .par_iter()
@@ -447,7 +483,8 @@ impl Bringer {
 
         Ok(Made {
             ground: Arc::new(ground),
-            heights,
+            raw,
+            own,
             covers: materials,
             parcel: loader.parcel().map_err(render)?,
         })

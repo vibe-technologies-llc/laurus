@@ -63,7 +63,7 @@ fn rises_past(least: f32, over: f32, value: f32) -> f32 {
 
 impl Covering {
     pub fn lies(&self, lay: &Lay, (at, across): (Vec2, Vec2), height: f32, degrees: f32) -> f32 {
-        let aside = ragged(at);
+        let aside = ragged(at + lay.aside);
 
         let metres = (lay.rises * FADES_OVER_A_SHARE_OF_THE_RISE).max(f32::MIN_POSITIVE);
         let degrees = degrees + aside * FADES_OVER_DEGREES;
@@ -138,6 +138,61 @@ impl Relief {
 
     pub fn coverings(&self) -> &[Covering] {
         &self.coverings
+    }
+
+    pub const fn heights(&self) -> &Arc<Heights> {
+        &self.heights
+    }
+
+    #[must_use]
+    pub fn only_at_the_edge(&self, toward: [i32; 2]) -> Self {
+        Self {
+            heights: Arc::new(self.heights.only_at_the_edge(toward)),
+            lay: self.lay,
+            coverings: self.coverings.clone(),
+            coarser: self
+                .coarser
+                .iter()
+                .map(|cells| cells.only_at_the_edge(toward))
+                .collect(),
+        }
+    }
+
+    pub fn cells_across(&self, level: usize) -> [u32; 2] {
+        let coarser = level
+            .checked_sub(1)
+            .and_then(|level| self.coarser.get(level).or_else(|| self.coarser.last()));
+
+        coarser.map_or_else(
+            || [self.heights.wide() - 1, self.heights.deep() - 1],
+            |cells| [cells.wide(), cells.deep()],
+        )
+    }
+
+    pub fn is_covered_otherwise_in(&self, coverings: &[Covering]) -> Option<Area> {
+        let coverings = &coverings[..coverings.len().min(MOST_LAID_OVER)];
+        let whole = Area::whole(self.heights.wide(), self.heights.deep());
+
+        if self.coverings.len() != coverings.len() {
+            return Some(whole);
+        }
+
+        self.coverings
+            .iter()
+            .zip(coverings)
+            .map(|(before, after)| after.lies_otherwise_in(before, &self.heights))
+            .fold(None, Area::of_both)
+    }
+
+    pub fn differs_in(&self, before: &Self) -> Option<Area> {
+        if !self.heights.is_as_large_as(&before.heights) || self.lay != before.lay {
+            return Some(Area::whole(self.heights.wide(), self.heights.deep()));
+        }
+
+        Area::of_both(
+            self.heights.differs_in(&before.heights),
+            before.is_covered_otherwise_in(&self.coverings),
+        )
     }
 
     pub fn changed_in(
@@ -238,12 +293,15 @@ impl Relief {
 mod tests {
     use std::sync::Arc;
 
+    use glam::Vec2;
+
     use super::Relief;
     use crate::terrain::{Covering, Heights, Lay};
 
     const LAY: Lay = Lay {
         across: 64.0,
         rises: 64.0,
+        aside: Vec2::ZERO,
     };
 
     fn covering() -> Covering {

@@ -20,7 +20,7 @@ use crate::{
     breaking::Shard,
     bulk::all_one_with,
     fluids::Fluid,
-    form::{Forms, pose, vector},
+    form::{Forms, LaidForm, pose, vector},
     hanging::{Hanging, would_be_a_body},
     layers::Layers,
     parts::Solid,
@@ -83,6 +83,7 @@ fn ground_of(world: &World, car: Entity) -> Vec<Ground> {
         let looks = Looks {
             model: world.get::<Model>(entity),
             terrain: world.get::<Terrain>(entity),
+            laid: world.get::<LaidForm>(entity),
             tilemap: None,
             shape: None,
             shard: world.get::<Shard>(entity),

@@ -17,7 +17,7 @@ use crate::{
     apart::KeptApart,
     breaking::Shard,
     fluids::Fluid,
-    form::{Forms, vector},
+    form::{Forms, LaidForm, vector},
     hanging::{Hanging, Whereabouts},
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
@@ -41,7 +41,7 @@ type Solids<'a> = (
     Entity,
     &'a Solid,
     Option<&'a Model>,
-    Option<&'a Terrain>,
+    (Option<&'a Terrain>, Option<&'a LaidForm>),
     Option<&'a Tilemap>,
     Option<&'a FlatShape>,
     Option<&'a Shard>,
@@ -54,6 +54,7 @@ type Rebuilt = (
     Ref<'static, Solid>,
     Option<Ref<'static, Model>>,
     Option<Ref<'static, Terrain>>,
+    Option<Ref<'static, LaidForm>>,
     Option<Ref<'static, Tilemap>>,
     Option<Ref<'static, FlatShape>>,
     Option<Ref<'static, Fluid>>,
@@ -100,7 +101,7 @@ impl Changes<'_, '_> {
         );
         found.entities.extend(&self.not_built);
 
-        for (entities, solids, models, terrains, tilemaps, shapes, fluids) in self
+        for (entities, solids, models, terrains, laid, tilemaps, shapes, fluids) in self
             .rebuilt
             .contiguous_iter()
             .expect("parts stand in tables")
@@ -108,6 +109,7 @@ impl Changes<'_, '_> {
             let (_, solids) = Rows::changed_among(solids);
             let (_, models) = models.map(Rows::changed_among).unzip();
             let (_, terrains) = terrains.map(Rows::changed_among).unzip();
+            let (_, laid) = laid.map(Rows::changed_among).unzip();
             let (_, tilemaps) = tilemaps.map(Rows::changed_among).unzip();
             let (_, shapes) = shapes.map(Rows::changed_among).unzip();
             let (_, fluids) = fluids.map(Rows::changed_among).unzip();
@@ -116,6 +118,7 @@ impl Changes<'_, '_> {
                 solids,
                 models.flatten(),
                 terrains.flatten(),
+                laid.flatten(),
                 tilemaps.flatten(),
                 shapes.flatten(),
             ];
@@ -183,18 +186,21 @@ pub fn bodies_take_their_places(
         to_build.extend(
             solids
                 .iter()
-                .filter(|(_, _, model, terrain, tilemap, shape, shard, held, ..)| {
-                    let looks = Looks {
-                        model: *model,
-                        terrain: *terrain,
-                        tilemap: *tilemap,
-                        shape: *shape,
-                        shard: *shard,
-                    };
+                .filter(
+                    |(_, _, model, (terrain, laid), tilemap, shape, shard, held, ..)| {
+                        let looks = Looks {
+                            model: *model,
+                            terrain: *terrain,
+                            laid: *laid,
+                            tilemap: *tilemap,
+                            shape: *shape,
+                            shard: *shard,
+                        };
 
-                    held.is_some_and(|held| held.waits_for_its_form)
-                        || looks.are_of_one_in(&cast_anew)
-                })
+                        held.is_some_and(|held| held.waits_for_its_form)
+                            || looks.are_of_one_in(&cast_anew)
+                    },
+                )
                 .map(|(entity, ..)| entity),
         );
     }
@@ -294,7 +300,7 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_build) {
-        let Ok((_, solid, model, terrain, tilemap, shape, shard, held, walks, is_a_fluid)) =
+        let Ok((_, solid, model, (terrain, laid), tilemap, shape, shard, held, walks, is_a_fluid)) =
             solids.get_mut(entity)
         else {
             continue;
@@ -303,6 +309,7 @@ pub fn bodies_take_their_places(
         let looks = Looks {
             model,
             terrain,
+            laid,
             tilemap,
             shape,
             shard,

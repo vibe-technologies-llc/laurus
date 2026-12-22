@@ -215,6 +215,34 @@ impl<T: Copy + Default + PartialEq + Send + Sync> Paged<T> {
         with
     }
 
+    #[must_use]
+    pub fn only_at_the_edge(&self, toward: [i32; 2]) -> Self {
+        let blank: Arc<[T]> = Arc::from(vec![T::default(); IN_A_PAGE]);
+        let across = self.pages_wide as usize;
+        let down = self.pages.len() / across;
+
+        let is_at_it = |at: usize, pages: usize, toward: i32| match toward {
+            0 => true,
+            toward if toward < 0 => at == 0,
+            _ => at + 1 == pages,
+        };
+
+        Self {
+            pages: self
+                .pages
+                .iter()
+                .enumerate()
+                .map(|(page, held)| {
+                    let is_kept = is_at_it(page % across, across, toward[0])
+                        && is_at_it(page / across, down, toward[1]);
+
+                    Arc::clone(if is_kept { held } else { &blank })
+                })
+                .collect(),
+            ..*self
+        }
+    }
+
     pub fn differs_in(&self, other: &Self) -> Option<Area> {
         if (self.wide, self.deep) != (other.wide, other.deep) {
             return Some(Area::whole(self.wide, self.deep));

@@ -1,9 +1,11 @@
+mod beside;
 mod ground;
 mod heights;
 mod hills;
 mod met;
 mod paged;
 mod relief;
+mod road;
 mod sown;
 mod stroke;
 #[cfg(test)]
@@ -11,12 +13,15 @@ mod tests;
 
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 pub use crate::terrain::{
+    beside::{Beside, Neighbour, Side, Sides, Touched},
     ground::{Ground, Tile, TileId},
     heights::Heights,
     paged::Area,
+    relief::Relief,
+    road::{Bed, Road},
     sown::{Grown, PatchId, Sowing},
     stroke::{Brush, Does, Stroke},
 };
@@ -27,6 +32,7 @@ pub const MOST_LAID_OVER: usize = 4;
 pub struct Lay {
     pub across: f32,
     pub rises: f32,
+    pub aside: Vec2,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,6 +91,14 @@ impl Area {
 }
 
 impl Lay {
+    fn number(&self) -> u32 {
+        if self.aside == Vec2::ZERO {
+            return 0;
+        }
+
+        self.aside.x.to_bits().rotate_left(16) ^ self.aside.y.to_bits()
+    }
+
     pub fn spacing(&self, heights: &Heights) -> f32 {
         self.across / (heights.wide() - 1) as f32
     }

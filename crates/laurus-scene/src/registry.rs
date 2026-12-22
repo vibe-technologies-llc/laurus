@@ -15,8 +15,8 @@ use crate::{
     part::{Part, Wrong},
     parts::{
         Clouds, Decal, Flat, FlatShape, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place,
-        Point, Region, River, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water,
-        Wind,
+        Point, Region, River, Road, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View,
+        Water, Wind,
     },
     showing::Group,
     spelt::{Spelt, is_put, is_set, is_taken, plain, written_as_spelt, written_of, written_with},
@@ -230,6 +230,7 @@ impl Default for Registry {
             .with::<Particles>()
             .with::<Water>()
             .with::<River>()
+            .with::<Road>()
             .with::<Point>()
             .with::<Wind>()
             .with::<Flat>()

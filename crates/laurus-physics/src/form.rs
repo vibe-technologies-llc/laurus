@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use bevy_ecs::resource::Resource;
+use bevy_ecs::{component::Component, resource::Resource};
 use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
 use laurus_core::span;
 use laurus_scene::Dress;
@@ -37,6 +37,10 @@ pub struct Piece {
 pub struct Form {
     pub(crate) parts: Vec<(Pose, SharedShape)>,
 }
+
+#[derive(Clone, Default, Component)]
+#[component(summary_tick)]
+pub struct LaidForm(pub Option<Form>);
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cuts {
