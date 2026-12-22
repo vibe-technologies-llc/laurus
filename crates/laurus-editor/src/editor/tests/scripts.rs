@@ -1,11 +1,13 @@
 use std::{fs, os::unix::fs::MetadataExt, path::PathBuf, slice, thread, time::Duration};
 
 use egui::Pos2;
-use laurus_platform::{Button, Key, Press};
+use laurus_platform::{Button, Key, Press, Size};
 
 use super::{Driven, button, id, looks::WINDOWS, moved};
 use crate::{
     dialog::Dialog,
+    editor::THE_SCRIPTS_BESIDE,
+    layout::written,
     panels::{
         inspector::OPENS_THE_SCRIPT,
         scripts::{CLOSES_A_SCRIPT, THE_REFERENCE},
@@ -143,6 +145,82 @@ fn a_script_is_opened_from_the_files_pane_and_from_the_inspector() {
     driven.frame(&[]);
 
     assert_eq!(driven.opened_scripts(), [path]);
+}
+
+#[test]
+fn a_script_opens_beside_the_view_and_the_view_has_the_room_back_once_it_is_closed() {
+    let Some(mut driven) = Driven::with_a_cart("script-beside") else {
+        return;
+    };
+
+    driven.frame(&[]);
+
+    let alone = driven.editor.panels.viewport.shown_in;
+
+    driven.editor.opens_a_script(CART).expect("a script");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let beside = driven.editor.panels.viewport.shown_in;
+    let closes = driven.finds(CLOSES_A_SCRIPT).expect("the script shown");
+
+    assert!(driven.editor.panels.viewport.is_shown);
+    assert!(beside.width() < alone.width() * 0.7);
+    assert!(beside.width() > alone.width() * 0.4);
+    assert!(closes.x > beside.right());
+
+    driven.click_on(CLOSES_A_SCRIPT);
+    driven.frame(&[]);
+
+    assert_eq!(driven.editor.panels.viewport.shown_in, alone);
+
+    driven.click_on("Edit");
+    driven.click_on(THE_SCRIPTS_BESIDE);
+    driven.frame(&[]);
+
+    assert!(driven.finds("No script open").is_some());
+    assert!(driven.editor.panels.viewport.is_shown);
+}
+
+#[test]
+fn scripts_with_no_room_beside_the_view_are_a_tab_of_it_until_there_is_and_are_kept_beside_it() {
+    let Some(mut driven) = Driven::with_a_cart("script-no-room") else {
+        return;
+    };
+    let [narrow, wide] = [(1280, 720), (1920, 1080)].map(|(width, height)| Size { width, height });
+    let kept = |driven: &Driven| {
+        let dock = driven.editor.dock.as_ref().expect("a dock");
+        let kept = driven.editor.panels.where_written.as_it_is_kept(dock);
+
+        written(&kept).expect("a layout")["across"][1]["down"][0]["across"].clone()
+    };
+
+    driven.frame_at(&[], narrow, 2.0);
+    driven.editor.opens_a_script(CART).expect("a script");
+
+    for _ in 0..3 {
+        driven.frame_at(&[], narrow, 2.0);
+
+        assert!(!driven.editor.panels.viewport.is_shown);
+        assert!(driven.finds(CLOSES_A_SCRIPT).is_some());
+        assert_eq!(kept(&driven).as_array().map(Vec::len), Some(2));
+    }
+
+    for _ in 0..3 {
+        driven.frame_at(&[], wide, 1.0);
+    }
+
+    assert!(driven.editor.panels.viewport.is_shown);
+    assert!(driven.finds(CLOSES_A_SCRIPT).is_some());
+
+    driven.frame_at(&[], narrow, 2.0);
+    driven.frame_at(&[], narrow, 2.0);
+    driven.editor.bench.scripts.closes_all();
+    driven.frame_at(&[], narrow, 2.0);
+    driven.frame_at(&[], narrow, 2.0);
+
+    assert!(driven.editor.panels.viewport.is_shown);
+    assert!(driven.finds(CLOSES_A_SCRIPT).is_none());
 }
 
 #[test]

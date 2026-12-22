@@ -10,7 +10,10 @@ use laurus_runtime::settings;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    layout::part_the_scripts_from_the_view,
+};
 
 const KIND: &str = "editor";
 const FILE: &str = "editor.toml";
@@ -25,7 +28,7 @@ const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
 const LENGTH_OF_A_UNIT_WITHIN: f32 = 1e-6;
 
-const STEPS: &[Step] = &[opened_as_tables];
+const STEPS: &[Step] = &[opened_as_tables, scripts_beside_the_view];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stood {
@@ -72,6 +75,14 @@ fn opened_as_tables(mut table: Table) -> Table {
                 )]));
             }
         }
+    }
+
+    table
+}
+
+fn scripts_beside_the_view(mut table: Table) -> Table {
+    if let Some(panes) = table.get_mut(PANES) {
+        part_the_scripts_from_the_view(panes);
     }
 
     table
@@ -311,7 +322,7 @@ mod tests {
     use laurus_runtime::settings::{INVERT, QUALITY, SPEED};
 
     use super::{FILE, MOST_OPENED, Memory, Visit};
-    use crate::error::Error;
+    use crate::{error::Error, layout};
 
     const OPENED_BEFORE_IT_SAID_WHEN: &str = "laurus = \"editor\"
 version = 1
@@ -326,6 +337,74 @@ scene = \"/\"
 at = [1.5, 2.0, 3.0]
 toward = [0.0, 0.5, 1.0]
 ";
+
+    const WITH_THE_SCRIPTS_AMONG_THE_TABS_OF_THE_VIEW: &str = "laurus = \"editor\"
+version = 2
+opened = []
+stood = []
+
+[panes]
+shares = [0.5, 2.0, 0.5]
+
+[[panes.across]]
+front = 0
+tabs = [\"entities\"]
+
+[[panes.across]]
+shares = [1.5, 0.5]
+
+[[panes.across.down]]
+front = 1
+tabs = [\"view\", \"scripts\"]
+
+[[panes.across.down]]
+front = 2
+tabs = [\"files\", \"git\", \"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"]
+
+[[panes.across]]
+front = 1
+tabs = [\"parts\", \"motion\"]
+";
+
+    #[test]
+    fn an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it() {
+        let settings = env::temp_dir().join(format!("laurus-editor-beside-{}", process::id()));
+
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::write(
+            settings.join(FILE),
+            WITH_THE_SCRIPTS_AMONG_THE_TABS_OF_THE_VIEW,
+        )
+        .expect("a file");
+
+        let older = Memory::within(&settings).expect("a memory");
+
+        older.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        let [first, second] = [&older, &again].map(|memory| {
+            let dock = memory
+                .panes()
+                .and_then(layout::read)
+                .expect("the arrangement");
+
+            layout::written(&dock).expect("a layout")
+        });
+        let middle = &first["across"][1];
+
+        assert_eq!(first, second);
+        assert_eq!(first["across"][0]["tabs"][0].as_str(), Some("entities"));
+        assert_eq!(first["across"][2]["front"].as_integer(), Some(1));
+        assert_eq!(middle["shares"][0].as_float(), Some(1.5));
+        assert_eq!(middle["down"][1]["front"].as_integer(), Some(2));
+        assert_eq!(
+            middle["down"][0]["across"].to_string().replace('\n', ""),
+            "[{ front = 0, tabs = [\"view\"] }, { front = 0, tabs = [\"scripts\"] }]"
+        );
+    }
 
     #[test]
     fn what_was_opened_is_remembered_the_latest_first() {
@@ -442,7 +521,7 @@ toward = [0.0, 0.5, 1.0]
         fs::remove_dir_all(&settings).ok();
 
         assert!(
-            written.starts_with("laurus = \"editor\"\nversion = 2\n"),
+            written.starts_with("laurus = \"editor\"\nversion = 3\n"),
             "{written}"
         );
         assert_eq!(again.opened(), older.opened());

@@ -221,7 +221,12 @@ impl Editor {
                 .stands(document.path(), view.position, view.toward);
         }
 
-        if let Some(panes) = self.dock.as_ref().and_then(layout::written) {
+        let kept = self
+            .dock
+            .as_ref()
+            .map(|dock| self.panels.where_written.as_it_is_kept(dock));
+
+        if let Some(panes) = kept.as_ref().and_then(layout::written) {
             self.memory.panes_are(panes);
         }
 
@@ -1372,6 +1377,10 @@ impl Editor {
             } else {
                 let dock = dock.get_or_insert_with(|| laid_out(ui.available_size()));
 
+                bench.scripts.is_open |= *brings_up == Some(Pane::Scripts);
+                bench.scripts.is_typed_in = false;
+                panels.where_written.settles(dock, bench.scripts.is_open);
+
                 if let Some(asked) = brings_up.take() {
                     dock.make_active(|_, tile| matches!(tile, Tile::Pane(pane) if *pane == asked));
                 }
@@ -1967,6 +1976,8 @@ fn sound_menu(ui: &mut Ui, bench: &mut Bench) {
     }
 }
 
+const THE_SCRIPTS_BESIDE: &str = "Scripts beside the view";
+
 fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
     ui.menu_button("Edit", |ui| {
         let can_undo = bench
@@ -2013,6 +2024,8 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
             crate::panels::tree::chosen_menu(ui, bench);
         });
         ui.separator();
+        look::checkbox(ui, &mut bench.scripts.is_open, THE_SCRIPTS_BESIDE)
+            .on_hover_text("Shows the scripts open, and what a script can reach");
 
         if ui
             .add(Button::new("Settings…").shortcut_text("Ctrl+,"))

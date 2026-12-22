@@ -26,7 +26,7 @@ front = 0
 "#;
 const ONLY_TABS: &str =
     "panes.tabs = [\"view\", \"entities\", \"parts\", \"files\", \"messages\"]\n";
-const WORDS: [&str; 37] = [
+const WORDS: [&str; 38] = [
     "panes",
     "[panes]",
     "[[panes.across]]",
@@ -42,6 +42,7 @@ const WORDS: [&str; 37] = [
     "\"messages\"",
     "\"costs\"",
     "\"graph\"",
+    "\"scripts\"",
     "\"grid\"",
     "[]",
     "{}",

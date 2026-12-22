@@ -27,6 +27,8 @@ use crate::{
 
 const MOST_FAULTS_SHOWN: usize = 4;
 const SHARE_OF_THE_REFERENCE: f32 = 0.38;
+const SHARE_ABOVE_THE_REFERENCE: f32 = 0.55;
+const NARROWEST_FOR_BOTH_ACROSS: f32 = 520.0;
 const NARROWEST_REFERENCE: f32 = 200.0;
 const WIDEST_REFERENCE: f32 = 440.0;
 const WIDEST_TAB: f32 = 180.0;
@@ -303,6 +305,34 @@ fn indent_of_the_line(text: &str, caret: usize) -> String {
     }
 }
 
+fn parted_for_the_reference(whole: Rect, is_shown: bool, hair: f32) -> [Rect; 3] {
+    if !is_shown {
+        return [whole, Rect::NOTHING, Rect::NOTHING];
+    }
+
+    if whole.width() < NARROWEST_FOR_BOTH_ACROSS {
+        let writes_in = whole.with_max_y(whole.top() + whole.height() * SHARE_ABOVE_THE_REFERENCE);
+        let looks_up_in = whole.with_min_y(writes_in.bottom() + hair);
+
+        let between = whole
+            .with_min_y(writes_in.bottom())
+            .with_max_y(looks_up_in.top());
+
+        return [writes_in, between, looks_up_in];
+    }
+
+    let reference =
+        (whole.width() * SHARE_OF_THE_REFERENCE).clamp(NARROWEST_REFERENCE, WIDEST_REFERENCE);
+    let writes_in = whole.with_max_x(whole.right() - reference);
+    let looks_up_in = whole.with_min_x(writes_in.right() + hair);
+
+    let between = whole
+        .with_min_x(writes_in.right())
+        .with_max_x(looks_up_in.left());
+
+    [writes_in, between, looks_up_in]
+}
+
 impl Writing {
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
         let now = ui.input(|input| input.time);
@@ -315,18 +345,8 @@ impl Writing {
         look::rule(ui);
 
         let whole = ui.available_rect_before_wrap();
-        let reference = if scripts.shows_the_reference {
-            (whole.width() * SHARE_OF_THE_REFERENCE).clamp(
-                NARROWEST_REFERENCE.min(whole.width() * 0.5),
-                WIDEST_REFERENCE,
-            )
-        } else {
-            0.0
-        };
-        let hair = look::hair(ui.ctx());
-
-        let writes_in = whole.with_max_x(whole.right() - reference);
-        let looks_up_in = whole.with_min_x(writes_in.right() + hair);
+        let [writes_in, between, looks_up_in] =
+            parted_for_the_reference(whole, scripts.shows_the_reference, look::hair(ui.ctx()));
 
         ui.scope_builder(UiBuilder::new().max_rect(writes_in), |ui| {
             self.writes(ui, scripts, now);
@@ -335,13 +355,7 @@ impl Writing {
         if let Some(scripting) = scripts.scripting.clone()
             && scripts.shows_the_reference
         {
-            ui.painter().rect_filled(
-                whole
-                    .with_min_x(writes_in.right())
-                    .with_max_x(looks_up_in.left()),
-                0.0,
-                look::UNDER_ALL,
-            );
+            ui.painter().rect_filled(between, 0.0, look::UNDER_ALL);
             ui.scope_builder(UiBuilder::new().max_rect(looks_up_in), |ui| {
                 ui.set_clip_rect(looks_up_in);
                 self.reference(ui, scripts, &scripting);
@@ -455,7 +469,6 @@ impl Writing {
         } = scripts;
 
         let Some(tab) = tabs.get_mut(front) else {
-            *is_typed_in = false;
             look::quiet(ui, "No script open");
             look::quiet(
                 ui,

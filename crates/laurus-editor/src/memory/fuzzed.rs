@@ -63,6 +63,20 @@ path = "/somewhere/first.toml"
 path = "/somewhere/far"
 at = -4
 "#;
+const REMEMBERED_WITH_SCRIPTS_IN_TABS: &str = r#"laurus = "editor"
+version = 2
+
+[panes]
+shares = [1.5, 0.5]
+
+[[panes.down]]
+tabs = ["view", { tabs = ["scripts", "costs", "view"], front = 2 }, "scripts"]
+front = 2
+
+[[panes.down]]
+tabs = ["files", "messages"]
+front = 1
+"#;
 const MEANT_TO_BE_DROPPED: &str = r#"laurus = "editor"
 version = 1
 opened = ["relative.toml", 4, "/somewhere/kept.toml"]
@@ -87,7 +101,7 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 40] = [
+const WORDS: [&str; 42] = [
     "laurus",
     "version",
     "\"editor\"",
@@ -122,6 +136,8 @@ const WORDS: [&str; 40] = [
     "down",
     "shares",
     "front",
+    "\"view\"",
+    "\"scripts\"",
     "\"/somewhere/else.toml\"",
     "[0.0, 0.0, 0.0]",
     "[1e308, 1e308, 1e308]",
@@ -157,7 +173,12 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
     let scratch = Scratch::made();
 
     Fuzzer::of_text(
-        [REMEMBERED, REMEMBERED_WITH_WHEN, MEANT_TO_BE_DROPPED],
+        [
+            REMEMBERED,
+            REMEMBERED_WITH_WHEN,
+            REMEMBERED_WITH_SCRIPTS_IN_TABS,
+            MEANT_TO_BE_DROPPED,
+        ],
         WORDS,
     )
     .texts(|text| {

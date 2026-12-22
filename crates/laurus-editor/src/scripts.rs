@@ -30,6 +30,7 @@ pub struct Scripts {
     serials: u64,
     checking: Checking,
     pub scripting: Option<Arc<Scripting>>,
+    pub is_open: bool,
     pub is_typed_in: bool,
     pub shows_the_reference: bool,
     pub shows: Option<Entry>,
@@ -96,12 +97,15 @@ impl Scripts {
             if self.front > at || self.front >= self.tabs.len() {
                 self.front = self.front.saturating_sub(1);
             }
+
+            self.is_open &= !self.tabs.is_empty();
         }
     }
 
     pub fn closes_all(&mut self) {
         self.tabs.clear();
         self.front = 0;
+        self.is_open = false;
     }
 
     pub fn checks(&mut self, now: f64) {

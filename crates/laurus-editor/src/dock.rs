@@ -1,3 +1,5 @@
+pub mod writing;
+
 use egui::{
     Align2, Color32, FontId, Frame, HighlightState, Id, Response, Role, Sense, Stroke, StrokeKind,
     Ui, Vec2, Visuals, WidgetInfo, WidgetText, vec2,
@@ -9,6 +11,7 @@ use laurus_render::View;
 
 use crate::{
     bench::Bench,
+    dock::writing::{WhereWritten, both},
     glyph::Icon,
     look,
     panels::{
@@ -135,6 +138,7 @@ pub struct Panels {
     pub files: Files,
     pub git: Git,
     pub scripts: Writing,
+    pub where_written: WhereWritten,
     pub costs: Costs,
     pub graph: Graph,
     pub profiler: Profiler,
@@ -183,7 +187,10 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let below = tiles.insert_tab_tile(vec![
         files, git, messages, costs, graph, profiler, packs, free, timeline,
     ]);
-    let ahead = tiles.insert_tab_tile(vec![view, scripts]);
+    let seen = tiles.insert_tab_tile(vec![view]);
+    let typed = tiles.insert_tab_tile(vec![scripts]);
+
+    let ahead = tiles.insert_container(both(seen, typed));
 
     let middle = tiles.insert_vertical_tile(vec![ahead, below]);
     let beside = tiles.insert_tab_tile(vec![parts, motion]);

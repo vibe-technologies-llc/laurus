@@ -114,13 +114,17 @@ goes in the window, which events the world hears and where the eye stands.
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
   header and steps: what was opened and when (`Visit`), where one stood in each scene, and the panes (`layout.rs`, written as
   what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over, but one
-  stored before a pane was added (`ADDED_LATER`) keeps all it says and gets the new one in the tabs of another
+  stored before a pane was added (`ADDED_LATER`) keeps all it says and gets the new one in the tabs of another, the
+  scripts alone at the right of the view (`put_at_the_right`)
   (`a_layout_stored_before_a_pane_was_added_keeps_all_it_says_and_has_the_pane_beside_another`). It is
   written as a scene is left and when Settings closes, since a write waits for the disk. A project opens the scene of
   it last open here. One that cannot be read is said and then left as it is, not written over, and an
   editor without a window (`--picture`) keeps nothing (`remembering`). Version 1 said what was opened as paths alone;
   its step makes each a table with no time (`opened_as_tables`,
-  `what_was_opened_before_the_memory_said_when_is_kept_in_its_order`).
+  `what_was_opened_before_the_memory_said_when_is_kept_in_its_order`). Version 2 could hold the scripts among the tabs
+  of the view, where an open one hid the scene; its step parts them and changes nothing else
+  (`part_the_scripts_from_the_view`,
+  `an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it`).
 
 ## The hub
 
@@ -659,11 +663,20 @@ itself is `2d.md`).
 
 ## The Scripts pane
 
-A script is written in a pane of its own (`Writing`, over `Scripts` on the bench), beside the viewport by default and
-added to a layout saved before it (`ADDED_LATER`). It opens from the Files pane (right-click, Open), from the band of an
+A script is written in a pane of its own (`Writing`, over `Scripts` on the bench), at the right of the view, so the scene
+it acts on is seen while it is written. It opens from the Files pane (right-click, Open), from the band of an
 entity's script part in the inspector (`OPENS_THE_SCRIPT`), from `--script file.rhai` and by `opens_a_script`, found
 beside the scene, in the project or among the sources and never outside them (`script_at`).
 
+- **The pane takes room only while it is open** (`is_open`, `WhereWritten::settles`): opening a script shows it, closing the
+  last one gives the view its room back, and *Scripts beside the view* in the Edit menu shows it with no script open,
+  for the reference, or puts it away with its scripts kept
+  (`a_script_opens_beside_the_view_and_the_view_has_the_room_back_once_it_is_closed`). Where a person has dragged it
+  among the tabs of other panes it is a tab like them and always there.
+- **Where a window is too narrow for both** (`LEAST_FOR_BOTH`) it is a tab of the view until there is room, and the
+  arrangement kept still has it beside
+  (`scripts_with_no_room_beside_the_view_are_a_tab_of_it_until_there_is_and_are_kept_beside_it`). The reference stands
+  beside the text, and under it in a pane narrower than `NARROWEST_FOR_BOTH_ACROSS`.
 - **A script is a `Tab`, not a deed of the document**: each keeps its own undo, a gesture at a time
   (`a_tab_undoes_a_gesture_at_a_time_and_its_faults_follow_the_text`), with the pane's own keys for it, so Ctrl+Z
   in a script never undoes the scene. One over `MOST_BYTES` is refused. Its name carries a dot while it is unsaved.
