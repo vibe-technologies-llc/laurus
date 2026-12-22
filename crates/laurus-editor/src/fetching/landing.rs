@@ -12,6 +12,7 @@ use laurus_runtime::MANIFEST;
 use laurus_scene::{Credit, Item, Licence, Manifest, Sort};
 
 use super::{NotFetched, lent::Lent};
+use crate::bringing::Missing;
 
 const MODELS: &str = "models";
 const MATERIALS: &str = "materials";
@@ -205,6 +206,29 @@ fn said_of(offer: &Offer) -> Manifest {
 }
 
 pub fn taken_in(
+    reach: &Reach,
+    wanted: (&Offer, &Form),
+    places: (&Path, &Path),
+    going: &Going,
+) -> Result<Taken, NotFetched> {
+    let (offer, form) = wanted;
+    let (project, _) = places;
+
+    let missing = project
+        .join(folder_of(offer, form))
+        .parent()
+        .map(Missing::down_to);
+
+    let taken = lands(reach, wanted, places, going);
+
+    if let (Err(_), Some(missing)) = (&taken, missing) {
+        missing.taken_away();
+    }
+
+    taken
+}
+
+fn lands(
     reach: &Reach,
     (offer, form): (&Offer, &Form),
     (project, settings): (&Path, &Path),

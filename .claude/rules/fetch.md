@@ -56,6 +56,8 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 
 - **A form is fetched into a hidden folder beside where it goes** (`staged`), each file synced, and the folder is renamed once all is
   there (`Standing::lands`). One that is dropped takes its folder with it, and one a crash left is swept a day later.
+  A fetch that fails or is stopped takes the empty folders it made above that one as well, as a copy does (`Missing` in
+  `editor.md`).
 - **Two threads** (`Fetching`): one looks (searches, sizes and pictures; `Looker`) and one fetches, one after the other in the order asked.
   A new search calls off what is being looked at, and sizes come before pictures. Every wait is cut into steps of
   `LOOKS_WHETHER_IT_IS_WANTED_EVERY`, so Stop, another search and closing the editor take effect at once, a silent server

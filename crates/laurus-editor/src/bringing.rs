@@ -19,7 +19,7 @@ use laurus_runtime::Opened;
 use laurus_scene::Id;
 use parking_lot::Mutex;
 
-pub use self::copying::{Brought, Copying, NotTaken, Roots};
+pub use self::copying::{Brought, Copying, Missing, NotTaken, Roots};
 use self::copying::{Hands, brought, kept};
 use crate::{
     document::Among,

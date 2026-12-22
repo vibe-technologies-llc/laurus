@@ -1,10 +1,7 @@
 #[path = "../../../../laurus-fetch/tests/served.rs"]
 mod served;
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::fs;
 
 use laurus_asset::{Library, Made, Pack, imported};
 use laurus_fetch::Through;
@@ -128,32 +125,6 @@ impl Driven {
             driven.stage.is_bringing().is_none() && driven.stage.missing().is_empty()
         });
     }
-
-    fn holds_nothing_of(&self, shelf: &str) -> bool {
-        let shelf = self.folder.join(shelf);
-
-        !shelf.exists()
-            || walked(&shelf)
-                .iter()
-                .all(|path| path.is_dir() && !path.ends_with("ArmChair_01-1k-jpg"))
-    }
-}
-
-fn walked(folder: &Path) -> Vec<PathBuf> {
-    fs::read_dir(folder)
-        .expect("a folder")
-        .flatten()
-        .map(|entry| entry.path())
-        .flat_map(|path| {
-            let beneath = if path.is_dir() {
-                walked(&path)
-            } else {
-                Vec::new()
-            };
-
-            beneath.into_iter().chain([path])
-        })
-        .collect()
 }
 
 #[test]
@@ -387,7 +358,7 @@ fn a_fetch_that_is_stopped_leaves_nothing_behind() {
 
     assert_eq!(last.level, Level::INFO);
     assert_eq!(last.said, "Arm Chair 01 is not fetched after all");
-    assert!(driven.holds_nothing_of("models"));
+    assert!(!driven.folder.join("models").exists());
 
     driven.until_said(FETCHES);
 }
@@ -422,7 +393,7 @@ fn what_is_not_what_the_library_says_it_is_is_refused_and_said() {
         "{}",
         last.said
     );
-    assert!(driven.holds_nothing_of("models"));
+    assert!(!driven.folder.join("models").exists());
 }
 
 #[test]

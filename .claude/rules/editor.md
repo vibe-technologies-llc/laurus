@@ -645,7 +645,9 @@ a file (`bringing.rs`).
   files would stay behind, anything new where there is no project or in an exported game.
 - **Copies are written through `write_through`, a mebibyte at a time, by one thread** (`Bringer`), so two files never choose
   the same name, the document last, so it is never there without what it links to. One that fails takes away what it
-  wrote, and so does one given up as another scene is opened or the editor is left. The status bar says how far it is
+  wrote and the folders it made for it, and so does one given up as another scene is opened or the editor is left. Only
+  folders that were not there before are taken, and only empty ones, so one somebody has put something in since stays
+  (`Missing`; `a_copy_given_up_takes_the_folders_it_made_and_leaves_those_that_were_there`). The status bar says how far it is
   (`what_is_copied_is_told_in_the_status_bar_and_leaves_the_rest_of_it_whole`).
 - **An undo takes the entity away and leaves the file**, as it would one that was there before.
 

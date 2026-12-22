@@ -409,7 +409,7 @@ fn a_copy_that_fails_leaves_nothing_of_itself() {
 
     fs::remove_file(scratch.folder.join("elsewhere/b/c.png")).expect("gone");
 
-    let why = super::copied(&parts, &blocked, &hands()).expect_err("it is gone");
+    let why = super::copied(&parts, &hands()).expect_err("it is gone");
 
     assert!(matches!(why, NotTaken::Copying { .. }), "{why:?}");
     assert_eq!(scratch.holds("game/models"), ["kept/"]);
@@ -423,4 +423,41 @@ fn a_copy_that_fails_leaves_nothing_of_itself() {
         scratch.brings(&model).expect_err("no name is free"),
         NotTaken::NoNameIsLeft { .. }
     ));
+}
+
+#[test]
+fn a_copy_given_up_takes_the_folders_it_made_and_leaves_those_that_were_there() {
+    let scratch = Scratch::new();
+
+    let sound = scratch.put("elsewhere/step.wav", b"a step");
+    let given_up = hands();
+    let into = scratch.folder.join("game/sounds/steps/left");
+
+    let parts = super::parts_of(&sound, &Default::default(), &into, 1).expect("parts");
+
+    given_up.give_up.store(true, Ordering::Relaxed);
+
+    assert!(super::copied(&parts, &given_up).is_err());
+    assert_eq!(scratch.holds("game"), ["scenes/"]);
+
+    fs::create_dir(scratch.folder.join("game/sounds")).expect("a folder");
+
+    assert!(super::copied(&parts, &given_up).is_err());
+    assert_eq!(scratch.holds("game"), ["scenes/", "sounds/"]);
+}
+
+#[test]
+fn a_folder_made_for_a_copy_stays_once_something_is_put_in_it() {
+    let scratch = Scratch::new();
+
+    let made = super::Missing::down_to(&scratch.folder.join("game/sounds/steps"));
+
+    scratch.put("game/sounds/kept.wav", b"kept");
+    fs::create_dir(scratch.folder.join("game/sounds/steps")).expect("a folder");
+    made.taken_away();
+
+    assert_eq!(
+        scratch.holds("game"),
+        ["scenes/", "sounds/", "sounds/kept.wav"]
+    );
 }

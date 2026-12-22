@@ -102,6 +102,8 @@ pub struct Hands {
     pub copying: Arc<Mutex<Option<Copying>>>,
 }
 
+pub struct Missing(Vec<PathBuf>);
+
 struct Part {
     from: PathBuf,
     to: PathBuf,
@@ -358,20 +360,36 @@ fn parts_of(
         .collect())
 }
 
-fn taken_away(written: &[&Part], folder: &Path) {
-    for part in written.iter().rev() {
-        fs::remove_file(&part.to).ok();
+impl Missing {
+    pub fn down_to(folder: &Path) -> Self {
+        Self(
+            folder
+                .ancestors()
+                .take_while(|above| {
+                    fs::symlink_metadata(above)
+                        .is_err_and(|error| error.kind() == ErrorKind::NotFound)
+                })
+                .map(Path::to_owned)
+                .collect(),
+        )
+    }
 
-        part.to
-            .ancestors()
-            .skip(1)
-            .take_while(|above| *above != folder)
-            .take_while(|above| fs::remove_dir(above).is_ok())
-            .for_each(drop);
+    pub fn taken_away(&self) {
+        for folder in &self.0 {
+            fs::remove_dir(folder).ok();
+        }
     }
 }
 
-fn copied(parts: &[Part], folder: &Path, hands: &Hands) -> Result<(), NotTaken> {
+fn taken_away(written: &[&Part], made: &[Missing]) {
+    for part in written.iter().rev() {
+        fs::remove_file(&part.to).ok();
+    }
+
+    made.iter().rev().for_each(Missing::taken_away);
+}
+
+fn copied(parts: &[Part], hands: &Hands) -> Result<(), NotTaken> {
     let missing: Vec<&Part> = parts
         .iter()
         .filter(|part| hands.what_stands_at(part) == Stands::Free)
@@ -387,11 +405,15 @@ fn copied(parts: &[Part], folder: &Path, hands: &Hands) -> Result<(), NotTaken> 
         of: bytes,
     });
 
+    let mut made = Vec::new();
+
     for (turn, part) in missing.iter().enumerate() {
+        made.extend(part.to.parent().map(Missing::down_to));
+
         let written = write_through(&part.to, |into| hands.copy(&part.from, into));
 
         if let Err(source) = written {
-            taken_away(&missing[..=turn], folder);
+            taken_away(&missing[..=turn], &made);
 
             return Err(NotTaken::Copying { source });
         }
@@ -457,7 +479,7 @@ pub fn brought(
             continue;
         }
 
-        copied(&parts, &folder, hands)?;
+        copied(&parts, hands)?;
 
         return Ok(Brought {
             found: Found { kind, file: name },
