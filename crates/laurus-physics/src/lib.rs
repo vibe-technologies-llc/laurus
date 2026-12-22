@@ -45,7 +45,7 @@ pub use crate::{
         limbs_lie_as, struck,
     },
     parts::{Body, Solid, Walker},
-    physics::{Met, Moving, Past, Physics, Touches, would_meet},
+    physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
     still::Felt,

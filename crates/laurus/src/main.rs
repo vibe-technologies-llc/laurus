@@ -24,12 +24,12 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Culled, CulledClusters, Drawn, Effort,
-        FRAMES_THE_TRUTH_SETTLES_OVER, Filming, Folders, Game, Gpu, Lags, Language, MeetingPlace,
-        Net, Opened, Reveal, Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn,
-        Stage, Step, Template, Timed, Traced, Validation, account_into, block_into, captured,
-        definitions_written, exported, hills_into, key_of_this_person, pack_made, packed_beside,
-        plain_into, plant_into, reference_written, rendezvous_of_this_person, scene_asked_for,
+        Bound, Capture, Culled, CulledClusters, Drawn, Effort, FRAMES_THE_TRUTH_SETTLES_OVER,
+        Filming, Folders, Game, Gpu, Lags, Language, MeetingPlace, Net, OnShow, Opened, Room,
+        Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Template,
+        Timed, Traced, Validation, account_into, block_into, captured, definitions_written,
+        exported, hills_into, key_of_this_person, pack_made, packed_beside, plain_into, plant_into,
+        reference_written, rendezvous_of_this_person, scene_asked_for,
         scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
         without_a_window_beside,
     };
@@ -43,6 +43,7 @@ mod here {
 
     const EDITOR: &str = "laurus-editor";
     const AS_ANSWERING: &str = "--mcp";
+    const UNTIL_ONE_SEES_WHERE_TO_WALK: Duration = Duration::from_millis(2500);
     const HALF_OF_THEM: f64 = 0.5;
     const ALL_BUT_THE_LATEST: f64 = 0.95;
 
@@ -235,8 +236,8 @@ mod here {
             Asked::Help => {}
 
             Asked::Aspects => {
-                for aspect in Aspect::ALL {
-                    println!("{:>15}  {}", aspect.name(), aspect.said());
+                for shown in OnShow::all() {
+                    println!("{:>15}  {}", shown.name(), shown.said());
                 }
             }
 
@@ -525,8 +526,15 @@ mod here {
                 let staged = started.elapsed();
                 let upscalers = upscalers_for(upscaler, gpu.vendor(), &Folders::of_this_person()?)?;
 
-                stage.play_for(after);
-                stage.reveals(shows.map(Reveal::of));
+                let shows_where_one_walks = shows == Some(OnShow::Navigation);
+
+                stage.play_for(if shows_where_one_walks {
+                    after.max(UNTIL_ONE_SEES_WHERE_TO_WALK)
+                } else {
+                    after
+                });
+                stage.reveals(shows.and_then(OnShow::reveal));
+                stage.shows_where_one_walks(shows_where_one_walks)?;
                 stage.lit_by(lighting);
 
                 let pace = pace.or(scored.then_some(0.0));

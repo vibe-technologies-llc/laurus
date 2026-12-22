@@ -339,6 +339,14 @@ const SOLIDS: Command = asks(
     Needs::AScene,
     |bench, _| bench.shows_what_is_felt = !bench.shows_what_is_felt,
 );
+const NAVIGATION: Command = asks(
+    "Show or hide navigation",
+    "",
+    Icon::Person,
+    Needs::AScene,
+    |bench, _| bench.shows_where_one_walks = !bench.shows_where_one_walks,
+)
+.hinted("Where walkers can stand, and the ways they are led over");
 const INTERFACE: Command = asks(
     "Show or hide the game's interface",
     "",
@@ -347,7 +355,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 33] = [
+pub const ALL: [Command; 34] = [
     PLAY,
     SAVE,
     SAVE_AS,
@@ -369,6 +377,7 @@ pub const ALL: [Command; 33] = [
     LOCAL_AXES,
     MARKS,
     SOLIDS,
+    NAVIGATION,
     INTERFACE,
     PROJECT_SETTINGS,
     OPENS_FIRST,

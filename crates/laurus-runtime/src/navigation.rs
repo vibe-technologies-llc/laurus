@@ -2,6 +2,7 @@ mod agents;
 mod crossings;
 mod leading;
 mod queues;
+mod shown;
 mod tiles;
 mod verbs;
 
@@ -12,6 +13,7 @@ pub(crate) use self::{
 pub use self::{
     agents::{Headings, Navigates, agents_go},
     crossings::Crossing,
+    shown::{Grounds, a_still_world_is_surveyed},
     tiles::{Navigation, REACH_OF_AN_AGENT, tiles_are_laid},
     verbs::VERBS,
 };

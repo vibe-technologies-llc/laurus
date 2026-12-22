@@ -18,7 +18,7 @@ use glam::DVec3;
 use laurus_core::span;
 use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Shape, Stride, Tile, TileAt};
 use laurus_physics::{Felt, Grove, Past, Physics, Walker};
-use laurus_scene::{Clock, Place, truly_standing};
+use laurus_scene::{Place, truly_standing};
 use parking_lot::{Condvar, Mutex};
 
 use super::{
@@ -71,6 +71,8 @@ struct Grown {
 pub struct Navigation {
     grown: BTreeMap<Kind, Grown>,
     placed: BTreeMap<Entity, Placed>,
+    steps: u64,
+    looked_at_from: Option<DVec3>,
 }
 
 type Agents<'a> = (
@@ -363,6 +365,16 @@ impl Navigation {
             .is_some_and(|grown| grown.kept.contains_key(&TileAt::of(at)))
     }
 
+    pub(super) const fn is_looked_at_from(&mut self, from: DVec3) {
+        self.looked_at_from = Some(from);
+    }
+
+    pub(super) fn is_whole(&self) -> bool {
+        self.grown
+            .values()
+            .all(|grown| grown.building.is_empty() && !grown.kept.is_empty())
+    }
+
     pub fn meshes(&self) -> impl Iterator<Item = &Mesh> {
         self.grown.values().map(|grown| &grown.mesh)
     }
@@ -402,7 +414,6 @@ impl Lineage<'_, '_> {
 }
 
 pub fn tiles_are_laid(
-    clock: Res<'_, Clock>,
     physics: Res<'_, Physics>,
     mut navigation: ResMut<'_, Navigation>,
     agents: Query<'_, '_, Agents<'_>, With<Navigates>>,
@@ -421,6 +432,17 @@ pub fn tiles_are_laid(
             .push(lineage.feet_of(entity, place, parent));
     }
 
+    if let Some(from) = navigation.looked_at_from {
+        if near.is_empty() {
+            near.insert(
+                Kind::of(&Walker::default(), &Navigates::default()),
+                Vec::new(),
+            );
+        }
+
+        near.values_mut().for_each(|near| near.push(from));
+    }
+
     navigation.grown.retain(|kind, _| near.contains_key(kind));
 
     navigation.placed = if near.is_empty() {
@@ -429,7 +451,14 @@ pub fn tiles_are_laid(
         crossings.now()
     };
 
-    let Navigation { grown, placed } = &mut *navigation;
+    navigation.steps += 1;
+
+    let Navigation {
+        grown,
+        placed,
+        steps,
+        ..
+    } = &mut *navigation;
 
     for (kind, near) in near {
         let grown = grown
@@ -437,6 +466,6 @@ pub fn tiles_are_laid(
             .or_insert_with(|| Grown::new(kind.stride()));
 
         grown.takes_up(placed);
-        grown.follow(&physics, &kind.passes, &near, clock.steps);
+        grown.follow(&physics, &kind.passes, &near, *steps);
     }
 }

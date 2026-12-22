@@ -1,28 +1,24 @@
 use laurus_runtime::{
-    Around, Aspect, Event, Key, Nobody, Overlay, Overseer, Oversight, Press, Result, Reveal,
+    Around, Event, Key, Nobody, OnShow, Overlay, Overseer, Oversight, Press, Result, Reveal,
 };
 
 pub struct Looking {
-    aspect: Option<Aspect>,
+    shown: Option<OnShow>,
     beside: bool,
 }
 
 impl Looking {
-    pub const fn at(aspect: Option<Aspect>) -> Self {
+    pub const fn at(shown: Option<OnShow>) -> Self {
         Self {
-            aspect,
+            shown,
             beside: false,
         }
     }
 
-    fn next(&self) -> Option<Aspect> {
-        match self.aspect {
-            None => Aspect::ALL.first().copied(),
-
-            Some(shown) => Aspect::ALL
-                .into_iter()
-                .skip_while(|aspect| *aspect != shown)
-                .nth(1),
+    fn next(&self) -> Option<OnShow> {
+        match self.shown {
+            None => OnShow::all().next(),
+            Some(shown) => OnShow::all().skip_while(|next| *next != shown).nth(1),
         }
     }
 
@@ -38,12 +34,12 @@ impl Looking {
         if *press == Press::Pressed {
             match key {
                 Key::F2 => self.beside = !self.beside,
-                Key::F3 => self.aspect = self.next(),
-                _ => self.aspect = None,
+                Key::F3 => self.shown = self.next(),
+                _ => self.shown = None,
             }
 
-            if let Some(aspect) = self.aspect {
-                tracing::info!(aspect = aspect.name(), "{}", aspect.said());
+            if let Some(shown) = self.shown {
+                tracing::info!(shown = shown.name(), "{}", shown.said());
             }
         }
 
@@ -51,9 +47,11 @@ impl Looking {
     }
 
     fn reveal(&self) -> Option<Reveal> {
-        self.aspect.map(|aspect| Reveal {
-            aspect,
+        let reveal = self.shown?.reveal()?;
+
+        Some(Reveal {
             from: if self.beside { 0.5 } else { 0.0 },
+            ..reveal
         })
     }
 }
@@ -69,6 +67,9 @@ impl Overseer for Looking {
 
         if let Some(watched) = &mut around.watched {
             watched.stage.reveals(self.reveal());
+            watched
+                .stage
+                .shows_where_one_walks(self.shown == Some(OnShow::Navigation))?;
         }
 
         Nobody.oversees(Around {
@@ -84,7 +85,7 @@ impl Overseer for Looking {
 
 #[cfg(test)]
 mod tests {
-    use laurus_runtime::{Aspect, Event, Key, Press};
+    use laurus_runtime::{Event, Key, OnShow, Press};
 
     use super::Looking;
 
@@ -99,13 +100,14 @@ mod tests {
     fn a_key_steps_through_every_aspect_and_back_to_the_picture() {
         let mut looking = Looking::at(None);
 
-        for aspect in Aspect::ALL {
+        for shown in OnShow::all() {
             assert!(looking.hears(&pressed(Key::F3)));
-            assert_eq!(looking.reveal().map(|reveal| reveal.aspect), Some(aspect));
+            assert_eq!(looking.shown, Some(shown));
+            assert_eq!(looking.reveal(), shown.reveal());
         }
 
         assert!(looking.hears(&pressed(Key::F3)));
-        assert_eq!(looking.reveal(), None);
+        assert_eq!(looking.shown, None);
 
         looking.hears(&pressed(Key::F3));
         looking.hears(&pressed(Key::F2));
@@ -114,7 +116,7 @@ mod tests {
 
         looking.hears(&pressed(Key::F4));
 
-        assert_eq!(looking.reveal(), None);
+        assert_eq!(looking.shown, None);
         assert!(!looking.hears(&pressed(Key::F5)));
     }
 }

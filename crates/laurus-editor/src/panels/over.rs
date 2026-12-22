@@ -108,6 +108,9 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
     look::checkbox(ui, &mut bench.shows_what_is_felt, "Solids and joints").on_hover_text(
         "The shapes things are solid in and what their joints allow, of all that is near",
     );
+    look::checkbox(ui, &mut bench.shows_where_one_walks, "Navigation").on_hover_text(
+        "Where walkers sent somewhere can stand around the view, and the ladders, drops and leaps they are led over",
+    );
     look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
         .on_hover_text("The picture on the left, what is shown of it on the right");
     look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")

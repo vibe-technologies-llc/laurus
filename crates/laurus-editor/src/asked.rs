@@ -4,8 +4,7 @@ use std::{
 };
 
 use laurus_platform::Key;
-use laurus_render::Aspect;
-use laurus_runtime::{Language, settings::understood};
+use laurus_runtime::{Language, OnShow, settings::understood};
 
 use crate::{
     dock::{Pane, workspaces::Workspace},
@@ -35,7 +34,8 @@ Open Settings from Edit or with Ctrl+, to adjust the editor and game.
 
 With --picture no window is opened: the editor is drawn once, as it would show the
 scene, and written into the file. With --selects an entity of it is selected first,
-with --shows the view shows one aspect of the picture: colour, normals and so on, and
+with --shows the view shows one aspect of the picture: colour, normals and so on, or
+with navigation where walkers sent somewhere can stand, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
 paint or unpaint over a terrain, pencil, erase, rectangle, fill or pick over a tilemap.
 With --pane a pane is brought to the front: entities, view, scripts, parts, files, git,
@@ -76,7 +76,7 @@ pub enum Does {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stands {
     pub selects: Option<String>,
-    pub shows: Option<Aspect>,
+    pub shows: Option<OnShow>,
     pub shapes: Option<Wielded>,
     pub pane: Option<Pane>,
     pub workspace: Option<Workspace>,
@@ -211,7 +211,7 @@ impl Asked {
                     let asked = value()?;
 
                     stands.shows =
-                        Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
+                        Some(OnShow::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
                 }
 
                 "--shapes" => {
@@ -298,6 +298,7 @@ mod tests {
 
     use laurus_platform::Key;
     use laurus_render::Aspect;
+    use laurus_runtime::OnShow;
 
     use super::{Asked, Does, Stands};
     use crate::{
@@ -353,7 +354,7 @@ mod tests {
                 scale: 1.5,
                 stands: Box::new(Stands {
                     selects: Some("lamp".to_owned()),
-                    shows: Some(Aspect::Normals),
+                    shows: Some(OnShow::Aspect(Aspect::Normals)),
                     shapes: Some(Wielded::Ground(Sculpt::Paint)),
                     pane: Some(Pane::Graph),
                     workspace: Some(Workspace::Measure),

@@ -157,6 +157,19 @@ place, or nothing where there is none; `can_reach` says whether a walker finds a
 (`a_script_hears_that_its_walker_falls_short_and_asks_what_it_crosses_by`,
 `a_script_sends_a_walker_along_the_path_it_asked_for_and_hears_it_arrive`).
 
-`scenes/crowd.toml` is the sample: two crowds crossing through the gaps of a wall, and one who goes down a stair and
+## Seen
+
+- **Tiles, links and ways are drawn over the picture** (`Grounds`, `navigation/shown.rs`) as an overlay that stands in the world (`Standing`), sliced by how far it
+  is so what hides it leaves it faint: each kind of walker's ground in a colour, ways white, ladders yellow, drops red, leaps pink, vaults
+  green, doors blue. `--shows navigation` asks for it of `laurus` and of the editor, F3 comes to it after the aspects (`OnShow`), and the editor's Display menu has it.
+  It lies over any aspect and changes nothing of what is played.
+- **A world that stands still is surveyed for it** (`a_still_world_is_surveyed`): bodies take their places, what is strewn is looked over and tiles are laid around the
+  walkers and the eye, for a plain walker where none navigates, and what that added to the world is taken away again, so the scene edited is the one saved
+  (`where_one_walks_is_shown_over_a_scene_that_plays_and_one_that_is_edited_and_changes_neither`).
+- A capture with it plays two and a half seconds at the least, or the heaviest tiles would not be laid yet.
+
+## Samples
+
+`scenes/crowd.toml` is that of crowds: two crowds crossing through the gaps of a wall, and one who goes down a stair and
 over and back up again, each sent back where it came from as it arrives
 (`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).

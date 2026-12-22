@@ -1232,7 +1232,7 @@ impl Session {
 
                 let stage = &playing.stage;
 
-                overlays.extend(stage.overlay());
+                overlays.extend(stage.overlays());
                 overlays.extend(playing.menu.as_ref().map(Menu::overlay));
 
                 outlines = stage.outlines();

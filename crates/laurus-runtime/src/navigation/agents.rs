@@ -119,6 +119,14 @@ type Agents<'a> = (
 type Others<'a> = (Entity, &'a Walker, &'a Place, Option<&'a Moving>);
 
 impl Headings {
+    pub(super) fn ways(&self) -> impl Iterator<Item = Vec<DVec3>> + '_ {
+        self.of.values().filter_map(|heading| {
+            let way = heading.goal.and(heading.way.as_ref())?;
+
+            Some(way.points.get(heading.next.saturating_sub(1)..)?.to_vec())
+        })
+    }
+
     pub(super) fn crosses_by(&self, entity: Entity) -> Option<By> {
         Some(self.of.get(&entity)?.led?.link.by)
     }

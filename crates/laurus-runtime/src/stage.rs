@@ -59,6 +59,7 @@ use crate::{
     interface::Screen,
     models::{Dressing, Guise, METERED, Models, Named, Needed, light_of},
     motion::{HeldAt, Rigs, a_posture_is_lacking},
+    navigation::{Grounds, a_still_world_is_surveyed},
     overseer::Pointed,
     pace::A_SIXTIETH,
     packs::PACKS,
@@ -178,6 +179,7 @@ pub struct Stage {
     shown: Shown,
     pointed_out: PointedOut,
     screen: Screen,
+    grounds: Grounds,
     played: Played,
     saves: Saves,
     not_saved: Option<Error>,
@@ -708,6 +710,7 @@ impl Stage {
             shown: Shown::default(),
             pointed_out: PointedOut::default(),
             screen,
+            grounds: Grounds::new(gpu),
             played,
             saves,
             not_saved: None,
@@ -1810,6 +1813,7 @@ impl Stage {
         self.follow_the_language();
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
+        self.draws_the_grounds(world_in, view, false);
         self.screen.shows_captions(&mut self.captions, world_in)
     }
 
@@ -1817,7 +1821,26 @@ impl Stage {
         self.follows_what_is_said(view);
         self.screen
             .shows_once_all_is_there(&mut self.game.world, world_in, view)?;
+        self.draws_the_grounds(world_in, view, true);
         self.screen.shows_captions(&mut self.captions, world_in)
+    }
+
+    fn draws_the_grounds(&mut self, world_in: Area, view: &View, until_it_is_whole: bool) {
+        if !self.grounds.is_shown() {
+            return;
+        }
+
+        let _draws = span("draw where one walks");
+
+        if self.is_still() {
+            a_still_world_is_surveyed(&mut self.game.world, view.position, until_it_is_whole);
+        }
+
+        self.grounds.follow(&self.game.world, world_in, view);
+    }
+
+    pub fn shows_where_one_walks(&mut self, is_shown: bool) -> Result<()> {
+        self.grounds.shows(is_shown)
     }
 
     fn speaking(&self) -> Vec<Speaking> {
@@ -1855,8 +1878,10 @@ impl Stage {
         self.captions.laid_in()
     }
 
-    pub(crate) fn overlay(&self) -> Option<Overlay<'_>> {
-        self.revealed().is_none().then(|| self.screen.overlay())
+    pub(crate) fn overlays(&self) -> impl Iterator<Item = Overlay<'_>> {
+        let of_the_game = self.revealed().is_none().then(|| self.screen.overlay());
+
+        self.grounds.overlay().into_iter().chain(of_the_game)
     }
 
     pub fn volumes(&self) -> Volumes {

@@ -182,6 +182,10 @@ impl Physics {
             .collect()
     }
 
+    pub fn finds_what_was_placed(&mut self) {
+        self.world.detect_collisions(&(), &());
+    }
+
     pub fn groves_between(&self, least: DVec3, most: DVec3, past: Past<'_>) -> Vec<Grove> {
         self.thickets
             .groves_between(least, most, self.layers.past(past.layers))

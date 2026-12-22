@@ -8,10 +8,10 @@ use egui::{Key as Pressed, Pos2, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
 use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size, Steer};
-use laurus_render::{Account, Area, Aspect, Overlay, View};
+use laurus_render::{Account, Area, Overlay, View};
 use laurus_runtime::{
-    Around, Crashes, Folders, Game, Language, Lookout, Opened, Overseer, Oversight, Snapshot,
-    Stage, Wish, begin_a_scene, scene_asked_for,
+    Around, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overseer, Oversight,
+    Snapshot, Stage, Wish, begin_a_scene, scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use tracing::Level;
@@ -246,8 +246,9 @@ impl Editor {
         self.bench.speaking.looked_at_in = language;
     }
 
-    pub const fn shows(&mut self, aspect: Option<Aspect>) {
-        self.bench.reveals = aspect;
+    pub fn shows(&mut self, shown: Option<OnShow>) {
+        self.bench.reveals = shown.and_then(OnShow::reveal).map(|reveal| reveal.aspect);
+        self.bench.shows_where_one_walks = shown == Some(OnShow::Navigation);
     }
 
     pub const fn brings_up(&mut self, pane: Option<Pane>) {
@@ -1667,6 +1668,14 @@ impl Overseer for Editor {
 
         if let Some(watched) = &mut watched {
             watched.stage.reveals(self.bench.reveal());
+
+            if let Err(source) = watched
+                .stage
+                .shows_where_one_walks(self.bench.shows_where_one_walks)
+            {
+                self.bench.messages.complain(&Error::Runtime { source });
+            }
+
             watched
                 .stage
                 .hides_its_interface(self.bench.hides_the_interface);

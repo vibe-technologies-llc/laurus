@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Aspect, Block, Brand, Language, Latency, Lighting, MeetingCode, PORT, Plain, Plant, Role,
+    Block, Brand, Language, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role,
     UpscaledBy, settings::understood,
 };
 
@@ -126,8 +126,8 @@ the sun and the lamps cast shadows from maps of what they see and the sky lights
 With --times it is also told how many lamps were lit so and how many of them by maps.
 With --language its words are said in that language, as ar or pl. A capture says them otherwise in
 the one its project is made in, and a game in a window in the one of its settings or the system.
-With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
-lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
+With --shows one aspect of the picture is shown, as its normals or its roughness, or with
+navigation where walkers sent somewhere can stand; aspects lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
 A game is shown at full resolution, its edges smoothed by the upscaler of the device's maker where it
 was taken in and the device can run it: NVIDIA's DLSS on NVIDIA, AMD's FSR 4 on AMD, Intel's XeSS on
@@ -288,7 +288,7 @@ pub enum Asked {
         rendezvous: Option<SocketAddr>,
         scene: Option<PathBuf>,
         view: Option<String>,
-        shows: Option<Aspect>,
+        shows: Option<OnShow>,
         upscaler: Option<UpscaledBy>,
         latency: Option<Latency>,
         language: Option<Language>,
@@ -305,7 +305,7 @@ pub enum Asked {
         times: bool,
         scored: bool,
         after: Duration,
-        shows: Option<Aspect>,
+        shows: Option<OnShow>,
         memory: Option<u64>,
         upscaler: Option<UpscaledBy>,
         lighting: Option<Lighting>,
@@ -328,7 +328,7 @@ struct Options {
     times: bool,
     scored: bool,
     after: Duration,
-    shows: Option<Aspect>,
+    shows: Option<OnShow>,
     memory: Option<u64>,
     upscaler: Option<UpscaledBy>,
     latency: Option<Latency>,
@@ -596,7 +596,7 @@ impl Options {
                     let asked = value()?;
 
                     options.shows =
-                        Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
+                        Some(OnShow::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
                 }
 
                 "--upscaler" => {
@@ -840,7 +840,7 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     use laurus_runtime::{
-        Aspect, Block, Latency, Lighting, MeetingCode, PORT, Plain, Plant, Role, UpscaledBy,
+        Aspect, Block, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role, UpscaledBy,
     };
 
     use super::{Asked, Wants};
@@ -1084,7 +1084,7 @@ mod tests {
                 times: true,
                 scored: true,
                 after: Duration::from_millis(2500),
-                shows: Some(Aspect::MirroredColour),
+                shows: Some(OnShow::Aspect(Aspect::MirroredColour)),
                 memory: Some(4096),
                 upscaler: Some(UpscaledBy::Laurus),
                 lighting: Some(Lighting::Rasterized),

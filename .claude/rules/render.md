@@ -692,7 +692,8 @@ beside (`bytes_of_a_hierarchy`, which `makes_do` counts before textures are give
   (`each_cluster_is_shown_in_the_colour_of_its_level_and_what_has_none_in_grey`).
 - The list is one enum (`aspect.rs`), which the build script also reads to number it for the shader.
 - It is the engine's, not the editor's: a game sets `Revealed` in its world, `laurus` goes through
-  them with F3 and captures one with `--shows`, the editor has a menu.
+  them with F3 and captures one with `--shows`, the editor has a menu. Where walkers can stand is shown beside them and is no aspect: it
+  lies over the picture (`navigation.md`, *Seen*).
 - **Any picture of the graph can be shown instead of the world, as it stood right after the pass that wrote it**
   (`Peeks`, `peeks_at` with a `Spot`). It is read in the graph by the version that pass wrote, so it outlives what
   later replaces it, and nothing is copied out or read back. The frame is made in full beneath, its light and its

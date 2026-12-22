@@ -262,7 +262,7 @@ fn encoded_under(
     }
 
     if let Some(footage) = stage.footage_on_screen() {
-        let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();
+        let overlays: Vec<Overlay<'_>> = stage.overlays().chain(over).collect();
         let cover = Cover {
             world_in,
             overlays: &overlays,
@@ -292,7 +292,7 @@ fn encoded_under(
     studio.peeks_at(capture.peeks_at);
     stage.lays_its_whole_interface(world_in, &view)?;
 
-    let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();
+    let overlays: Vec<Overlay<'_>> = stage.overlays().chain(over).collect();
     let cover = Cover {
         world_in,
         overlays: &overlays,
