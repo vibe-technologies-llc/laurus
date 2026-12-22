@@ -127,14 +127,11 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Textures as they are wanted, further** (`streaming.md`). Left: the pictures of sprites, decals, particles and portraits, which
   are whole; large textures packed closer in memory, where two of 4096 texels a side leave a third of a block of 64 MB over; and a
   ray that asks by the coordinates each texture is laid by, where it asks by the first set.
-- [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
-  regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
-  budget of memory that goes before a reach does; and regions that come sooner the way one is going.
-- [M] **Plants, further** (`plants.md`). Left: a box to strew in for what has no terrain; grass
-  that bends under who treads on it; rays and sweeps of a script that meet a trunk nothing moves near; and thick
-  growth that costs fewer rays.
-- [M] **Terrain, further.** A terrain is one picture held whole (`terrain.md`). Left: several side by side that meet without a seam, each a region; stones
-  and ledges that stand out of it by the relief of its covers; and roads and river beds laid into it.
+- [M] **Thick growth that costs fewer rays** (`plants.md` says what was measured and does not help): a meadow's grass makes its light three
+  times as dear. Left: fewer overlapping tufts near the eye without it standing in clumps, such as sowing more evenly.
+- [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
+  imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
+- [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
 
 ## Level of detail
 
