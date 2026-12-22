@@ -411,12 +411,16 @@ pub const VERBS: &[Verb] = &[
         takes: &[ENTITY, ("to", Takes::Vector)],
         gives: Gives::Nothing,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Sets how fast the entity's body moves; one without a body is refused.",
+        says: "Sets how fast the entity's body moves, or throws a walker at that velocity; what is neither is refused.",
         example: "set_velocity(find(\"crate\"), vec(0, 3, 0));",
         does: |world, call| {
             let velocity = finite(call, 1)?;
 
-            changes(world, call, |moving| moving.velocity = velocity)
+            if world.get::<Walker>(call.entity(0)?).is_some() {
+                walks(world, call, |walking| walking.is_thrown(velocity))
+            } else {
+                changes(world, call, |moving| moving.velocity = velocity)
+            }
         },
     },
     Verb {
@@ -453,7 +457,10 @@ pub const VERBS: &[Verb] = &[
         says: "Asks a walker to leap so many metres high.",
         example: "leap(find(\"guard\"), 0.5);",
         does: |world, call| {
-            let speed = speed_of_a_leap(call.number(1)?.clamp(0.0, 1000.0) as f32);
+            let metres = call.number(1)?.clamp(0.0, 1000.0) as f32;
+            let speed = world
+                .get::<Walker>(call.entity(0)?)
+                .map_or(0.0, |walker| speed_of_a_leap(metres, walker));
 
             walks(world, call, |walking| walking.leaps = speed)
         },
@@ -476,7 +483,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[ENTITY],
         gives: Gives::OrNothing(&Gives::Text),
         refuses: &[],
-        says: "What a walker is doing: on foot, in the air, climbing or swimming, or () of what is no walker.",
+        says: "What a walker is doing: on foot, in the air, climbing, swimming, sliding, vaulting, hanging or running on a wall, or () of what is no walker.",
         example: "if doing(find(\"guard\")) == \"swimming\" {\n    print(\"the guard swims\");\n}",
         does: |world, call| {
             let entity = call.entity(0)?;
@@ -498,6 +505,10 @@ const fn in_words(doing: Doing) -> &'static str {
         Doing::InTheAir => "in the air",
         Doing::Climbing => "climbing",
         Doing::Swimming => "swimming",
+        Doing::Sliding => "sliding",
+        Doing::Vaulting => "vaulting",
+        Doing::Hanging => "hanging",
+        Doing::RunningOnAWall => "running on a wall",
     }
 }
 

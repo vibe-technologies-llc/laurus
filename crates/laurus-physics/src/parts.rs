@@ -17,6 +17,8 @@ const METRES: Kind = Kind::number(0.01, 1000.0, "m");
 const KILOGRAMS: Kind = Kind::number(1e-4, 1e9, "kg");
 const DENSITY: Kind = Kind::number(1e-3, 1e6, "kg/m³");
 const A_SECOND: Kind = Kind::number(0.0, 1000.0, "1/s");
+const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
+const METRES_OR_NONE: Kind = Kind::number(0.0, 100.0, "m");
 
 laurus_scene::part! {
     "solid" => Solid says "What a thing is made of to the touch, which stands still unless a body moves it." {
@@ -54,6 +56,15 @@ laurus_scene::part! {
         crouched: f32 = 1.1, METRES, "How tall they stand crouched, in metres.";
         crouches: bool = false, Kind::Flag, "Whether they are asked to crouch.";
         is_low: bool = false, Kind::Flag, "Whether they are crouched now.";
+        gravity: f32 = 1.0, Kind::number(0.0, 100.0, "×"), "How many times as strongly they fall as other things do.";
+        keeps: f32 = 0.0, SECONDS, "How many seconds speed beyond what they are asked to go at takes to fall away; 0 loses it at once.";
+        leaps_late: f32 = 0.0, SECONDS, "How many seconds after running off an edge they can still leap.";
+        leaps_early: f32 = 0.0, SECONDS, "How many seconds a leap asked for in the air is remembered, so it is made on landing.";
+        slides: f32 = 0.0, SECONDS, "How many seconds the speed of a slide takes to fall away, begun by crouching at a run; 0 never slides.";
+        vaults: f32 = 0.0, METRES_OR_NONE, "The highest thing they go over at a run without a leap, in metres; 0 never vaults.";
+        reaches: f32 = 0.0, METRES_OR_NONE, "The highest edge their hands take hold of from the air, in metres above their feet; 0 takes none.";
+        runs_on_walls: f32 = 0.0, SECONDS, "How many seconds they run along a wall they leap beside; 0 never does.";
+        kicks_off: f32 = 0.0, Kind::number(0.0, 100.0, "m/s"), "How fast a leap pushes them away from a wall they are at in the air, in metres a second; 0 never does.";
         layer: String = String::new(), Kind::Text, "The name of the layer they are on.";
         passes: String = String::new(), Kind::Text, "The layers they go through, named with commas between.";
     }

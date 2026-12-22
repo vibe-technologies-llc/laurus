@@ -69,6 +69,10 @@ pub const fn doing_told(does: Doing) -> u8 {
         Doing::InTheAir => 1,
         Doing::Climbing => 2,
         Doing::Swimming => 3,
+        Doing::Sliding => 4,
+        Doing::Vaulting => 5,
+        Doing::Hanging => 6,
+        Doing::RunningOnAWall => 7,
     }
 }
 
@@ -78,6 +82,10 @@ pub fn doing_read(told: u8) -> Result<Doing, Garbled> {
         1 => Ok(Doing::InTheAir),
         2 => Ok(Doing::Climbing),
         3 => Ok(Doing::Swimming),
+        4 => Ok(Doing::Sliding),
+        5 => Ok(Doing::Vaulting),
+        6 => Ok(Doing::Hanging),
+        7 => Ok(Doing::RunningOnAWall),
         other => Err(Garbled::NoSuchDoing(other)),
     }
 }

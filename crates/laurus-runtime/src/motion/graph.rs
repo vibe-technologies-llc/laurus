@@ -14,6 +14,14 @@ pub const IN_THE_AIR: &str = "in_the_air";
 pub const CLIMBING: &str = "climbing";
 pub const SWIMMING: &str = "swimming";
 pub const ON_THE_GROUND: &str = "on_the_ground";
+pub const GOING_UP: &str = "going_up";
+pub const SLIDING: &str = "sliding";
+pub const VAULTING: &str = "vaulting";
+pub const HANGING: &str = "hanging";
+pub const PULLED_UP: &str = "pulled_up";
+pub const RUNNING_ON_A_WALL: &str = "running_on_a_wall";
+pub const WALL_AT_THE_LEFT: &str = "wall_at_the_left";
+pub const CROUCHED: &str = "crouched";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Walked {
@@ -24,6 +32,14 @@ pub struct Walked {
     pub climbing: bool,
     pub swimming: bool,
     pub on_the_ground: bool,
+    pub up: f32,
+    pub sliding: bool,
+    pub vaulting: bool,
+    pub hanging: bool,
+    pub pulled_up: bool,
+    pub running_on_a_wall: bool,
+    pub wall_at_the_left: bool,
+    pub crouched: bool,
 }
 
 #[derive(Debug, Default)]
@@ -66,6 +82,7 @@ impl Walked {
         match name {
             GOING_ALONG => Some(self.along),
             GOING_ACROSS => Some(self.across),
+            GOING_UP => Some(self.up),
             _ => self.is_set(name).map(as_a_number),
         }
     }
@@ -77,6 +94,14 @@ impl Walked {
             CLIMBING => Some(self.climbing),
             SWIMMING => Some(self.swimming),
             ON_THE_GROUND => Some(self.on_the_ground),
+            SLIDING => Some(self.sliding),
+            VAULTING => Some(self.vaulting),
+            HANGING => Some(self.hanging),
+            PULLED_UP => Some(self.pulled_up),
+            RUNNING_ON_A_WALL => Some(self.running_on_a_wall),
+            WALL_AT_THE_LEFT => Some(self.wall_at_the_left),
+            CROUCHED => Some(self.crouched),
+            GOING_UP => Some(self.up != 0.0),
             GOING_ALONG => Some(self.along != 0.0),
             GOING_ACROSS => Some(self.across != 0.0),
             _ => None,

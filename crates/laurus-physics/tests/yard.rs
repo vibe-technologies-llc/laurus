@@ -118,6 +118,10 @@ impl Yard {
         self.world.get::<Walking>(walker).expect("it walks").does()
     }
 
+    pub fn goes(&self, walker: Entity) -> DVec3 {
+        self.world.get::<Walking>(walker).expect("it walks").goes()
+    }
+
     pub fn is_low(&self, walker: Entity) -> bool {
         self.world.get::<Walker>(walker).expect("it walks").is_low
     }

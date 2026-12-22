@@ -17,12 +17,18 @@ const HIGHER_THAN_A_STEP: f64 = 0.15;
 const FELT_FOR_OVER_AN_EDGE: f64 = 0.1;
 const LEAST_SHARE_OF_A_WISH: f64 = 0.5;
 const SHARE_OF_A_PACE_CLIMBED: f64 = 0.5;
+const METRES_A_SECOND_PULLED_UP: f64 = 2.8;
+const METRES_A_SECOND_SUNK_TO_HANG: f64 = 1.2;
+const SHARE_OF_A_PACE_SIDLED: f64 = 0.25;
+const LEVEL_WITHIN: f64 = 0.05;
+const PULLED_UP_PAST_IT: f64 = 0.15;
 const WAYS_ALONG_AN_EDGE: [f64; 5] = [0.0, 0.6, -0.6, 1.2, -1.2];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Held {
-    ByAClimbedSolid,
-    ByAnEdge,
+    AClimbedSolid,
+    AnEdge,
+    ALedge { above_the_feet: f64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,7 +39,7 @@ pub struct Hold {
     facing: DVec3,
 }
 
-fn straight_into(facing: DVec3) -> Option<DVec3> {
+pub fn straight_into(facing: DVec3) -> Option<DVec3> {
     (-facing).with_y(0.0).try_normalize()
 }
 
@@ -43,13 +49,33 @@ impl Hold {
         let up = (wanted.y + wanted.dot(self.into)).clamp(-most, most);
 
         match self.held {
-            Held::ByAClimbedSolid => up * SHARE_OF_A_PACE_CLIMBED,
-            Held::ByAnEdge => up,
+            Held::AClimbedSolid => up * SHARE_OF_A_PACE_CLIMBED,
+            Held::AnEdge => up,
+            Held::ALedge { .. } if self.is_pulled_up_by(wanted) => METRES_A_SECOND_PULLED_UP,
+            Held::ALedge { .. } => 0.0,
+        }
+    }
+
+    pub fn is_pulled_up_by(&self, wanted: DVec3) -> bool {
+        wanted != DVec3::ZERO && wanted.dot(self.into) >= wanted.length() * LEAST_SHARE_OF_A_WISH
+    }
+
+    pub fn above_the_feet(&self) -> Option<f64> {
+        match self.held {
+            Held::ALedge { above_the_feet } => Some(above_the_feet),
+            Held::AClimbedSolid | Held::AnEdge => None,
+        }
+    }
+
+    pub fn is_by_an_edge_as_high_as(self, above_the_feet: f64) -> Self {
+        Self {
+            held: Held::ALedge { above_the_feet },
+            ..self
         }
     }
 
     pub fn lets_go_by_itself(&self, wanted: DVec3) -> bool {
-        self.held == Held::ByAnEdge && self.speed(wanted) <= 0.0
+        self.held == Held::AnEdge && self.speed(wanted) <= 0.0
     }
 }
 
@@ -75,8 +101,8 @@ impl Walk<'_> {
 
     fn felt(&self, at: DVec3, into: DVec3, held: Held) -> Option<Meeting> {
         let half = match held {
-            Held::ByAClimbedSolid => (self.half_its_height / 2.0).max(self.round),
-            Held::ByAnEdge => self.half_its_height,
+            Held::AClimbedSolid => (self.half_its_height / 2.0).max(self.round),
+            Held::AnEdge | Held::ALedge { .. } => self.half_its_height,
         };
         let bar = Bar::upright(
             at - DVec3::Y * (self.half_its_height - half),
@@ -92,14 +118,14 @@ impl Walk<'_> {
                 REACH_OF_A_HAND,
                 KEPT_FROM_WHAT_IS_MET,
             )
-            .filter(|hit| held == Held::ByAnEdge || self.is_climbed(hit))
+            .filter(|hit| held != Held::AClimbedSolid || self.is_climbed(hit))
     }
 
     fn held_at(&self, at: DVec3, into: DVec3) -> Option<Hold> {
-        let hit = self.felt(at, into, Held::ByAClimbedSolid)?;
+        let hit = self.felt(at, into, Held::AClimbedSolid)?;
 
         Some(Hold {
-            held: Held::ByAClimbedSolid,
+            held: Held::AClimbedSolid,
             solid: hit.solid,
             into,
             facing: hit.facing,
@@ -134,7 +160,7 @@ impl Walk<'_> {
                 }
 
                 let edge = Hold {
-                    held: Held::ByAnEdge,
+                    held: Held::AnEdge,
                     solid: hit.solid,
                     into,
                     facing: hit.facing,
@@ -201,7 +227,7 @@ impl Walk<'_> {
             .cast(at, hold.into * felt.far)
             .map_or(felt.far, |hit| hit.far.min(felt.far))
             - HELD_A_LITTLE_OFF;
-        let at = at + hold.into * far;
+        let at = self.nudged(at, hold.into * far);
 
         let is_over = rises > 0.0
             && felt.facing.y >= LEAST_OF_AN_EDGE_LANDED_ON
@@ -225,6 +251,93 @@ impl Walk<'_> {
                 into: straight_into(felt.facing).unwrap_or(hold.into),
                 facing: felt.facing,
             }),
+        )
+    }
+
+    pub fn grasped(&self, at: DVec3, wanted: DVec3, highest: f64) -> Option<Hold> {
+        let wish = wanted.with_y(0.0);
+        let least = wish.length() * LEAST_SHARE_OF_A_WISH;
+
+        if highest <= 0.0 || least <= 0.0 {
+            return None;
+        }
+
+        self.met
+            .iter()
+            .filter(|hit| !self.is_walkable(hit.facing))
+            .filter_map(|hit| straight_into(hit.facing))
+            .filter(|into| wish.dot(*into) >= least)
+            .find_map(|into| self.ledge_ahead(at, into, REACH_OF_A_HAND, highest))
+            .map(|ledge| Hold {
+                held: Held::ALedge {
+                    above_the_feet: ledge.above_the_feet,
+                },
+                solid: ledge.face.solid,
+                into: ledge.into,
+                facing: ledge.face.facing,
+            })
+    }
+
+    pub fn hangs(
+        &mut self,
+        from: DVec3,
+        hold: &Hold,
+        above_the_feet: f64,
+        (wanted, goes_up, highest): (DVec3, f64, f64),
+        seconds: f64,
+    ) -> (Landed, Option<Hold>) {
+        if hold.is_pulled_up_by(wanted) {
+            let rises = hold.speed(wanted).max(goes_up) * seconds;
+            let (landed, held) = self.climbs(from, hold, rises);
+            let left = above_the_feet - (landed.at.y - from.y);
+
+            return (
+                landed,
+                held.filter(|_| left > -PULLED_UP_PAST_IT)
+                    .map(|held| held.is_by_an_edge_as_high_as(left)),
+            );
+        }
+
+        let sinks = (highest - above_the_feet).clamp(0.0, METRES_A_SECOND_SUNK_TO_HANG * seconds);
+        let (landed, held) = self.climbs(from, hold, -sinks);
+
+        let Some(held) = held else {
+            return (landed, None);
+        };
+
+        let along = DVec3::Y.cross(held.into);
+        let aside = along * wanted.dot(along) * SHARE_OF_A_PACE_SIDLED * seconds;
+        let (beside, _) = self.slid(landed.at, aside, false);
+
+        let still_there = [beside, landed.at].into_iter().find_map(|at| {
+            self.ledge_ahead(at, held.into, REACH_OF_A_HAND, highest + LEVEL_WITHIN)
+                .filter(|ledge| {
+                    (ledge.above_the_feet - above_the_feet - sinks).abs() <= LEVEL_WITHIN
+                })
+                .map(|ledge| (at, ledge))
+        });
+
+        still_there.map_or(
+            (
+                Landed {
+                    at: landed.at,
+                    ground: None,
+                },
+                None,
+            ),
+            |(at, ledge)| {
+                (
+                    Landed { at, ground: None },
+                    Some(Hold {
+                        held: Held::ALedge {
+                            above_the_feet: ledge.above_the_feet,
+                        },
+                        solid: ledge.face.solid,
+                        into: ledge.into,
+                        facing: ledge.face.facing,
+                    }),
+                )
+            },
         )
     }
 

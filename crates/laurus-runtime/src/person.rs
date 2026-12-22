@@ -328,7 +328,7 @@ pub fn a_person_walks_where_asked(
     walking.wanted = way.clamp_length_max(1.0) * pace;
 
     if asked.pressed(LEAP) && !swims {
-        walking.leaps = speed_of_a_leap(person.leap);
+        walking.leaps = speed_of_a_leap(person.leap, &walker);
     }
 
     let crouches = if crouch_stays.0.unwrap_or(person.crouch_stays) {
@@ -342,8 +342,8 @@ pub fn a_person_walks_where_asked(
     }
 }
 
-pub fn speed_of_a_leap(metres: f32) -> f32 {
-    (2.0 * FALLS_A_SECOND * metres).sqrt()
+pub fn speed_of_a_leap(metres: f32, walker: &Walker) -> f32 {
+    (2.0 * FALLS_A_SECOND * walker.gravity.max(0.0) * metres).sqrt()
 }
 
 pub fn stands_where_one_flew(world: &mut World, eyes: Entity, view: &View) {

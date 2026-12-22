@@ -8,6 +8,7 @@ mod fluids;
 mod joints;
 mod limbs;
 mod motors;
+mod nimble;
 mod still;
 mod swimming;
 mod swinging;

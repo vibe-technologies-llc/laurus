@@ -124,8 +124,12 @@ fn as_held_here(world: &World, entity: Entity, written: &mut Written) {
 
 fn at_rest(does: Doing) -> Doing {
     match does {
-        Doing::OnFoot | Doing::InTheAir => Doing::OnFoot,
-        does @ (Doing::Climbing | Doing::Swimming) => does,
+        Doing::OnFoot
+        | Doing::InTheAir
+        | Doing::Sliding
+        | Doing::Vaulting
+        | Doing::RunningOnAWall => Doing::OnFoot,
+        does @ (Doing::Climbing | Doing::Swimming | Doing::Hanging) => does,
     }
 }
 

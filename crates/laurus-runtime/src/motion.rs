@@ -478,6 +478,9 @@ fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
     let back = stands.turned.transpose() * (1.0 / scale.max(f32::MIN_POSITIVE));
     let goes = back * walking.goes().as_vec3();
     let doing = walking.does();
+    let wall = walking
+        .wall()
+        .map_or(Vec3::ZERO, |facing| back * facing.as_vec3());
 
     Some(Walked {
         along: goes.z,
@@ -487,6 +490,16 @@ fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
         climbing: doing == Doing::Climbing,
         swimming: doing == Doing::Swimming,
         on_the_ground: walking.stands,
+        up: goes.y,
+        sliding: doing == Doing::Sliding,
+        vaulting: doing == Doing::Vaulting,
+        hanging: doing == Doing::Hanging,
+        pulled_up: walking.is_pulled_up(),
+        running_on_a_wall: doing == Doing::RunningOnAWall,
+        wall_at_the_left: wall.x < 0.0,
+        crouched: world
+            .get::<Walker>(walker)
+            .is_some_and(|walker| walker.is_low),
     })
 }
 

@@ -227,8 +227,12 @@ three halls and a tenth of one as a rule.
   for the steep side of its own corner.
 - **What it stands on carries it**, if that is led.
 - In the air it keeps its way, slides along what it meets and lands on what is not too steep.
-- **What it does is one of four** (`Doing`): on foot, in the air, climbing, swimming. Scripts ask by `doing`. Crouched is
-  said apart, by `is_low`, since one is on foot or in the air the while.
+- **It never backs out of a surface along its own way further than it came in that step** (`slid`), and is put back at its
+  centimetre along the surface's facing, as far as there is room behind (`nudged`). Backing freely pushed it into
+  what stood behind it wherever two solids meet (`nothing_is_ever_entered_however_fast_and_whatever_is_asked`).
+- **What it does is one of eight** (`Doing`): on foot, in the air, climbing, swimming, and what is told under *Nimble
+  moves*: sliding, vaulting, hanging and running on a wall. Scripts ask by `doing`. Crouched is said apart, by
+  `is_low`, since one is on foot or in the air the while.
 - **All of it is steered by the one wish** (`Walking::wanted`), whose height counts in water and on a ladder alone, and
   by `leaps`, so who is led by a script does all a person does. Who leads says how fast; nothing is slowed for them
   but by water and wind.
@@ -245,6 +249,33 @@ three halls and a tenth of one as a rule.
 - **Feet stay where they are and the collider is the same one, of another shape**, so what it stands in hears nothing.
 - **Low, it goes along an edge and not over it** (`on_foot_and_kept_from_edges`): where a step would end on nothing it
   tries ever more sideways. A crack narrower than itself and stairs are no edge.
+
+### Nimble moves
+
+Fields of `walker`, each 0 or neutral unless a scene says so, so who names none walks as ever
+(`who_is_given_none_of_these_moves_makes_none`). `nimble.rs` holds their state, `ledges.rs` feels for tops.
+
+- **All of it is state in `Walking` and arithmetic on `Around`**, so a step taken again from a copy ends in the same
+  place (`a_step_taken_again_from_what_was_kept_ends_in_the_same_place`). `Around` is gathered further only by what the
+  moves asked for can reach (`furthest_felt`).
+- **`gravity` is how many times as strongly they fall**, for leaps that are quick; a leap is as high as it is told all the same.
+- **`keeps` is momentum**: speed beyond the wish falls away over that many seconds instead of at once, along the wish.
+  With it, how fast one goes on foot is how far one went, so a wall ends a run and nothing flickers before it.
+- **A leap is not lost**: `leaps_late` after an edge or a wall ran out it is still made, `leaps_early` before landing it
+  waits. One leap has one push; who leapt has no late one.
+- **Crouching at a run slides** (`slides`) at crouched height, steered little, gathering down slopes, until it is slow, or
+  the crouch is let go and there is room above. A slide goes over edges, where creeping keeps from them.
+- **What is no higher than `vaults` is gone over without a leap**, begun just far enough before it that the feet are over its
+  top on reaching it, at the speed run, low while over it. Only what has room above for a crouched body, a top to be
+  stood on, and is not loose. A top just past `step` is vaulted too, so set both.
+- **Leaping at an edge up to `reaches` above the feet takes hold of it** (`Held::ALedge`): into it pulls up and over,
+  sideways goes along it and around its corners, no wish hangs still, a crouch lets go and a leap goes off behind.
+- **`runs_on_walls` is how long a wall leapt beside is run along**, its weight growing back meanwhile
+  (`weight_on_a_wall`). It takes a leap, speed along the wall and a wish not away from it; one wall is not taken twice
+  before the ground or another.
+- **`kicks_off` is how fast a leap goes away from a wall**, run along or merely touched; never twice off one that faces the
+  same way, so one wall is not climbed and two that face are.
+- **`is_thrown` gives them a speed from outside**, forgetting every hold.
 
 ### Ladders
 
