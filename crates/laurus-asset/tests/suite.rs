@@ -1,3 +1,4 @@
+mod breaking;
 mod dressing;
 mod folding;
 mod importing;
@@ -22,7 +23,8 @@ use laurus_asset::Model;
 use laurus_core::Hierarchy;
 
 pub const BYTES_SINCE_EDGES: usize = 4 + BYTES_SINCE_MORPHS;
-pub const BYTES_SINCE_MORPHS: usize = 4 * 4;
+pub const BYTES_SINCE_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
+pub const BYTES_OF_NO_CHIPS: usize = 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;
 pub const BYTES_SINCE_ANYTHING_STOOD_BESIDE: usize = 4 + 4 + BYTES_SINCE_HIERARCHIES;
 

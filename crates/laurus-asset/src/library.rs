@@ -14,11 +14,12 @@ use laurus_core::span;
 
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
+    breaking::{Cutting, chipped},
     cells::ReadAs,
     error::{Error, Result},
     files,
     library::shelf::{
-        MODELS, MODELS_COOKED_AS, PICTURES, PORTRAITS, PORTRAITS_DRAWN_AS, Shelf, TEXTURES,
+        CUT_AS, MODELS, MODELS_COOKED_AS, PICTURES, PORTRAITS, PORTRAITS_DRAWN_AS, Shelf, TEXTURES,
         TEXTURES_COOKED_AS,
     },
     model::{BYTES_OF_A_NAME, Model},
@@ -117,6 +118,12 @@ fn name_of_a_texture(source: &[u8], ReadAs { role, cells }: ReadAs) -> [u8; BYTE
             &[&role.tag(), &cells, source],
         ),
     }
+}
+
+fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
+    let [pieces, seed] = [cutting.pieces(), cutting.seed()].map(u32::to_le_bytes);
+
+    named(b"chips", CUT_AS, &[model, &pieces, &seed])
 }
 
 fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
@@ -258,6 +265,34 @@ impl Library {
             Self::name_of_a_packed_model(path),
             MODELS.used(path, Model::unpacked)?,
         ))
+    }
+
+    pub fn chips_of(&self, model: &Model, cutting: Cutting) -> Result<Cooked<Model>> {
+        self.wanted.still()?;
+
+        let name = name_of_chips(&model.packed(), cutting);
+        let path = self.path_of_model(&name);
+
+        if let Ok(it) = MODELS.used(&path, Model::unpacked) {
+            return Ok(Cooked::before(name, it));
+        }
+
+        let it = {
+            let _cuts = span("cut a model into pieces");
+
+            chipped(model, cutting)?
+        };
+
+        if !self.is_packed() {
+            MODELS.keeps(&path, &it.packed())?;
+        }
+
+        Ok(Cooked {
+            name,
+            made: Made::JustNow,
+            tidied: None,
+            it,
+        })
     }
 
     pub fn picture(&self, path: &Path, read_as: impl Into<ReadAs>) -> Result<Cooked<Texture>> {

@@ -2,7 +2,7 @@ use std::{io, path::PathBuf};
 
 use draco_core::DracoError;
 
-use crate::stored::Kind;
+use crate::{breaking::Uncut, stored::Kind};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -173,6 +173,8 @@ pub enum Error {
     Damaged { path: PathBuf },
     #[error("a stored thing of kind {kind:?} is cut short or says what it cannot hold")]
     Unreadable { kind: Kind },
+    #[error("the model cannot be cut into pieces")]
+    Uncut(#[source] Uncut),
     #[error("the work was given up before it was done")]
     GivenUp,
 }

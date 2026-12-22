@@ -1,4 +1,5 @@
 mod block;
+mod breaking;
 mod cells;
 mod clusters;
 mod dds;
@@ -23,13 +24,14 @@ mod texture;
 mod tidied;
 
 pub use crate::{
+    breaking::{Cutting, Uncut},
     cells::{Cells, Laid, ReadAs},
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
     model::{
-        Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
-        Reflects, RoughnessIn, Surface, Textured, View,
+        Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS, Material, Mesh, Model,
+        OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch, View,
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},

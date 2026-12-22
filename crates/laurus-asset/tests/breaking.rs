@@ -1,0 +1,299 @@
+use std::collections::BTreeSet;
+
+use glam::{DVec3, Mat4, Vec3};
+use laurus_asset::{Block, Chip, Cutting, Error, Library, Made, Model, Placing, Uncut, imported};
+use laurus_core::BYTES_OF_A_CORNER;
+
+use crate::Scratch;
+
+const WALL: [f32; 3] = [4.0, 2.5, 0.3];
+
+struct Measured {
+    cubic_metres: f64,
+    left_open: f64,
+    square_metres: f64,
+}
+
+fn block(size: [f32; 3]) -> Block {
+    Block {
+        size,
+        is_round: false,
+        colour: [140, 130, 120],
+        top: None,
+        glows: 0.0,
+    }
+}
+
+fn made(scratch: &Scratch, block: &Block) -> Model {
+    let path = scratch.write("block.glb", &block.as_glb());
+
+    imported(&path, &library(scratch)).expect("a block").it
+}
+
+fn library(scratch: &Scratch) -> Library {
+    Library::in_folder(scratch.path("library"))
+}
+
+fn chips_of(scratch: &Scratch, model: &Model, pieces: u32, seed: u32) -> Model {
+    library(scratch)
+        .chips_of(model, Cutting::into(pieces, seed))
+        .expect("it is cut")
+        .it
+}
+
+fn placings_of(model: &Model, chip: usize) -> &[Placing] {
+    let before: u32 = model.chips[..chip].iter().map(|chip| chip.placings).sum();
+
+    &model.placings[before as usize..][..model.chips[chip].placings as usize]
+}
+
+fn triangles_of(model: &Model, placings: &[Placing]) -> Vec<[DVec3; 3]> {
+    placings
+        .iter()
+        .flat_map(|placing| {
+            let mesh = &model.meshes[placing.mesh as usize];
+            let [x, y, z] = placing.rows;
+
+            let placed = Mat4::from_cols_array_2d(&[x, y, z, [0.0, 0.0, 0.0, 1.0]]).transpose();
+            let turns_over = placed.determinant() < 0.0;
+
+            let places: Vec<DVec3> = mesh
+                .corners
+                .as_chunks::<BYTES_OF_A_CORNER>()
+                .0
+                .iter()
+                .map(|corner| {
+                    placed
+                        .transform_point3(Vec3::from(mesh.grid.unpacked(corner).position))
+                        .as_dvec3()
+                })
+                .collect();
+
+            mesh.indices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|corners| {
+                    let [a, b, c] = corners.map(|corner| places[corner as usize]);
+
+                    if turns_over { [a, c, b] } else { [a, b, c] }
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn measured(triangles: &[[DVec3; 3]]) -> Measured {
+    let mut cubic_metres = 0.0;
+    let mut faces = DVec3::ZERO;
+    let mut square_metres = 0.0;
+
+    for [a, b, c] in triangles {
+        let face = (b - a).cross(c - a) / 2.0;
+
+        cubic_metres += a.dot(b.cross(*c)) / 6.0;
+        faces += face;
+        square_metres += face.length();
+    }
+
+    Measured {
+        cubic_metres,
+        left_open: faces.length() / square_metres,
+        square_metres,
+    }
+}
+
+fn holds_together(whole: &Model, cut: &Model, wide: f64) {
+    let whole = measured(&triangles_of(whole, &whole.placings));
+    let mut together = 0.0;
+
+    for (number, chip) in cut.chips.iter().enumerate() {
+        let one = measured(&triangles_of(cut, placings_of(cut, number)));
+
+        assert!(one.left_open < 1e-3, "chip {number}: {}", one.left_open);
+        assert!(
+            (one.cubic_metres - f64::from(chip.cubic_metres)).abs() < whole.cubic_metres * 1e-4,
+            "chip {number}: {} and {}",
+            one.cubic_metres,
+            chip.cubic_metres
+        );
+
+        together += one.cubic_metres;
+    }
+
+    assert!(
+        (together - whole.cubic_metres).abs() < whole.square_metres * wide * 1e-3,
+        "{together} of {}",
+        whole.cubic_metres
+    );
+}
+
+fn touch_one_another(chips: &[Chip]) {
+    for (number, chip) in (0..).zip(chips) {
+        assert!(!chip.touches.is_empty(), "{number}");
+
+        for touch in &chip.touches {
+            let back = chips[touch.chip as usize]
+                .touches
+                .iter()
+                .find(|back| back.chip == number)
+                .expect("what is touched touches back");
+
+            assert!((back.square_metres - touch.square_metres).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn a_wall_is_cut_into_closed_pieces_that_fill_what_it_was() {
+    let scratch = Scratch::made();
+    let whole = made(&scratch, &block(WALL));
+
+    let cut = chips_of(&scratch, &whole, 24, 7);
+
+    assert_eq!(cut.chips.len(), 24);
+    assert_eq!(cut.materials.len(), whole.materials.len() + 1);
+    assert!(cut.meshes.iter().all(|mesh| !mesh.hierarchy.is_empty()));
+
+    holds_together(&whole, &cut, 0.01);
+    touch_one_another(&cut.chips);
+}
+
+#[test]
+fn a_round_block_of_two_materials_is_cut_through_both() {
+    let scratch = Scratch::made();
+    let whole = made(
+        &scratch,
+        &Block {
+            is_round: true,
+            top: Some([20, 90, 30]),
+            ..block([1.2, 0.9, 1.2])
+        },
+    );
+
+    let cut = chips_of(&scratch, &whole, 12, 3);
+    let worn: BTreeSet<u32> = cut.meshes.iter().map(|mesh| mesh.material).collect();
+
+    let of_the_whole: BTreeSet<u32> = whole.meshes.iter().map(|mesh| mesh.material).collect();
+
+    assert_eq!(of_the_whole.len(), 2);
+    assert!(worn.is_superset(&of_the_whole));
+    assert_eq!(worn.last(), Some(&(cut.materials.len() as u32 - 1)));
+
+    holds_together(&whole, &cut, 0.01);
+    touch_one_another(&cut.chips);
+}
+
+#[test]
+fn what_is_hollow_stays_hollow_in_pieces() {
+    let scratch = Scratch::made();
+    let mut whole = made(&scratch, &block([1.0, 1.0, 1.0]));
+
+    let turned_inside_out = Placing {
+        rows: [
+            [-0.8, 0.0, 0.0, 0.0],
+            [0.0, 0.8, 0.0, 0.0],
+            [0.0, 0.0, 0.8, 0.0],
+        ],
+        ..whole.placings[0]
+    };
+
+    whole.placings.push(turned_inside_out);
+
+    let inside = whole.placings.len() - 1;
+    let of_the_inside = whole.placings[inside].mesh as usize;
+    let mut mesh = whole.meshes[of_the_inside].clone();
+
+    for corners in mesh.indices.as_chunks_mut::<3>().0 {
+        corners.swap(1, 2);
+    }
+
+    whole.placings[inside].mesh = whole.meshes.len() as u32;
+    whole.meshes.push(mesh);
+
+    let cut = chips_of(&scratch, &whole, 16, 1);
+    let chips: f32 = cut.chips.iter().map(|chip| chip.cubic_metres).sum();
+
+    assert!((chips - (1.0 - 0.8_f32.powi(3))).abs() < 0.02, "{chips}");
+
+    holds_together(&whole, &cut, 0.01);
+}
+
+#[test]
+fn a_wall_set_down_turned_over_is_cut_as_one_that_is_not() {
+    let scratch = Scratch::made();
+    let mut whole = made(&scratch, &block(WALL));
+
+    whole.placings[0].rows = [
+        [-2.0, 0.0, 0.0, 30.0],
+        [0.0, 2.0, 0.0, 4.0],
+        [0.0, 0.0, 2.0, -9.0],
+    ];
+
+    let cut = chips_of(&scratch, &whole, 10, 5);
+
+    holds_together(&whole, &cut, 0.02);
+
+    for chip in &cut.chips {
+        assert!((chip.middle[0] - 30.0).abs() < 4.0);
+    }
+}
+
+#[test]
+fn the_same_cutting_gives_the_same_pieces_and_another_seed_others() {
+    let scratch = Scratch::made();
+    let whole = made(&scratch, &block(WALL));
+    let cutting = Cutting::into(16, 9);
+
+    let first = library(&scratch).chips_of(&whole, cutting).expect("cut");
+    let again = library(&scratch).chips_of(&whole, cutting).expect("cut");
+    let elsewhere = Library::in_folder(scratch.path("another"))
+        .chips_of(&whole, cutting)
+        .expect("cut");
+    let other = chips_of(&scratch, &whole, 16, 10);
+
+    assert_eq!((first.made, again.made), (Made::JustNow, Made::Before));
+    assert_eq!(first.it, again.it);
+    assert_eq!(first.it, elsewhere.it);
+    assert_ne!(first.it.chips, other.chips);
+}
+
+#[test]
+fn what_is_not_closed_is_not_cut() {
+    let scratch = Scratch::made();
+    let mut whole = made(&scratch, &block(WALL));
+
+    let mesh = &mut whole.meshes[0];
+
+    mesh.indices.truncate(mesh.indices.len() - 3);
+
+    let refused = library(&scratch).chips_of(&whole, Cutting::into(8, 1));
+
+    assert!(matches!(
+        refused,
+        Err(Error::Uncut(Uncut::NotClosed { open_edges: 3 }))
+    ));
+}
+
+#[test]
+fn the_whole_and_its_pieces_stand_in_one_model() {
+    let scratch = Scratch::made();
+    let whole = made(&scratch, &block(WALL));
+
+    let cut = chips_of(&scratch, &whole, 6, 2);
+
+    let both = whole.clone().beside_its_chips(cut.clone());
+    let of_each: Vec<Option<u32>> = both.chip_of_each_placing().collect();
+
+    assert_eq!(both.placed_whole(), whole.placings.len());
+    assert_eq!(of_each[0], None);
+    assert_eq!(of_each.last(), Some(&Some(5)));
+    assert_eq!(
+        Model::unpacked(&both.packed()).expect("a whole model"),
+        both
+    );
+    assert_eq!(
+        triangles_of(&both, &both.placings[whole.placings.len()..]),
+        triangles_of(&cut, &cut.placings)
+    );
+}

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{iter, sync::Arc};
 
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Grid, Hierarchy, Hold,
@@ -17,6 +17,7 @@ use crate::{
 };
 
 pub const BYTES_OF_A_NAME: usize = 32;
+pub const MOST_CHIPS: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoughnessIn {
@@ -158,6 +159,21 @@ pub struct Edged {
     pub sampling: Sampling,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Touch {
+    pub chip: u32,
+    pub square_metres: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Chip {
+    pub middle: [f32; 3],
+    pub reach: [[f32; 3]; 2],
+    pub cubic_metres: f32,
+    pub placings: u32,
+    pub touches: Vec<Touch>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
     pub textures: Vec<[u8; BYTES_OF_A_NAME]>,
@@ -165,6 +181,7 @@ pub struct Model {
     pub materials: Vec<Material>,
     pub meshes: Vec<Mesh>,
     pub placings: Vec<Placing>,
+    pub chips: Vec<Chip>,
     pub lamps: Vec<Lamp>,
     pub views: Vec<View>,
     pub rig: Arc<Rig>,
@@ -385,6 +402,32 @@ fn read_lamp(reader: &mut Reader<'_>) -> Result<Lamp> {
     })
 }
 
+fn write_chip(writer: &mut Writer, chip: &Chip) {
+    writer.floats(&chip.middle);
+    writer.floats(chip.reach.as_flattened());
+    writer.floats(&[chip.cubic_metres]);
+    writer.number(chip.placings);
+    writer.each(&chip.touches, |writer, touch| {
+        writer.number(touch.chip);
+        writer.floats(&[touch.square_metres]);
+    });
+}
+
+fn read_chip(reader: &mut Reader<'_>) -> Result<Chip> {
+    Ok(Chip {
+        middle: reader.floats()?,
+        reach: [reader.floats()?, reader.floats()?],
+        cubic_metres: reader.float()?,
+        placings: reader.number()?,
+        touches: reader.each(|reader| {
+            Ok(Touch {
+                chip: reader.number()?,
+                square_metres: reader.float()?,
+            })
+        })?,
+    })
+}
+
 impl Reflects {
     pub const AS_ITS_INDEX_SAYS: Self = Self {
         strength: Textured {
@@ -467,6 +510,14 @@ pub fn with_textures_that_repeat(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     const NO_TEXTURE_HAS_OTHER_EDGES: u32 = 0;
 
     bytes.extend_from_slice(&NO_TEXTURE_HAS_OTHER_EDGES.to_le_bytes());
+
+    Ok(bytes)
+}
+
+pub fn with_no_chips(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const IT_IS_CUT_INTO_NOTHING: u32 = 0;
+
+    bytes.extend_from_slice(&IT_IS_CUT_INTO_NOTHING.to_le_bytes());
 
     Ok(bytes)
 }
@@ -816,6 +867,7 @@ impl Model {
             |clip| !clip.weighings.is_empty(),
             |writer, clip| writer.each(&clip.weighings, write_weighing),
         );
+        writer.each(&self.chips, write_chip);
 
         writer.done()
     }
@@ -871,6 +923,35 @@ impl Model {
                     .is_none_or(|joint| (joint as usize) < self.rig.joints.len())
             })
             && self.rig.is_whole()
+            && self.chips_are_sound()
+    }
+
+    fn chips_are_sound(&self) -> bool {
+        let placed: u64 = self.chips.iter().map(|chip| u64::from(chip.placings)).sum();
+
+        placed <= self.placings.len() as u64
+            && self.chips.len() <= MOST_CHIPS
+            && self.chips.iter().all(|chip| {
+                chip.cubic_metres > 0.0
+                    && chip
+                        .touches
+                        .iter()
+                        .all(|touch| (touch.chip as usize) < self.chips.len())
+            })
+    }
+
+    pub fn placed_whole(&self) -> usize {
+        let of_the_chips: usize = self.chips.iter().map(|chip| chip.placings as usize).sum();
+
+        self.placings.len() - of_the_chips
+    }
+
+    pub fn chip_of_each_placing(&self) -> impl Iterator<Item = Option<u32>> {
+        let of_the_chips = (0..)
+            .zip(&self.chips)
+            .flat_map(|(chip, cut)| iter::repeat_n(Some(chip), cut.placings as usize));
+
+        iter::repeat_n(None, self.placed_whole()).chain(of_the_chips)
     }
 
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
@@ -883,6 +964,7 @@ impl Model {
                 reader.bytes()?.try_into().map_err(|_| unreadable)
             })?,
             edged: Vec::new(),
+            chips: Vec::new(),
             materials: reader.each(read_material)?,
             meshes: reader.each(|reader| {
                 Ok(Mesh {
@@ -971,6 +1053,7 @@ impl Model {
             |clip, weighings| clip.weighings = weighings,
         )?;
         model.rig = Arc::new(rig);
+        model.chips = reader.each(read_chip)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -991,10 +1074,10 @@ pub mod tests {
     };
 
     use super::{
-        Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
-        Reflects, RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
-        with_no_hierarchy, with_no_morphs, with_nothing_beside_its_corners,
-        with_textures_that_repeat,
+        Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump,
+        Placing, Reflects, RoughnessIn, Surface, Textured, Touch, View,
+        with_every_mesh_in_one_clump, with_no_chips, with_no_hierarchy, with_no_morphs,
+        with_nothing_beside_its_corners, with_textures_that_repeat,
     };
     use crate::rig::{Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing};
 
@@ -1013,7 +1096,8 @@ pub mod tests {
     pub const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
     pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_OF_TEXTURES_THAT_REPEAT;
     pub const BYTES_OF_TEXTURES_THAT_REPEAT: usize = 4 + BYTES_OF_NO_MORPHS;
-    pub const BYTES_OF_NO_MORPHS: usize = 4 * 4;
+    pub const BYTES_OF_NO_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
+    pub const BYTES_OF_NO_CHIPS: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1204,6 +1288,16 @@ pub mod tests {
                     morphs: (follows != Follows::Nothing).then_some(1),
                 })
                 .to_vec(),
+            chips: vec![Chip {
+                middle: [0.5; 3],
+                reach: [[0.0; 3], [1.0; 3]],
+                cubic_metres: 0.75,
+                placings: 1,
+                touches: vec![Touch {
+                    chip: 0,
+                    square_metres: 0.25,
+                }],
+            }],
             lamps: vec![
                 Lamp {
                     light: Light::Sun { lux: [1e5; 3] },
@@ -1287,7 +1381,15 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_meshes_had_morphs(mut model: Model) -> Model {
+    pub fn before_any_was_cut(mut model: Model) -> Model {
+        model.chips.clear();
+
+        model
+    }
+
+    pub fn before_meshes_had_morphs(model: Model) -> Model {
+        let mut model = before_any_was_cut(model);
+
         let rig = Arc::make_mut(&mut model.rig);
 
         rig.morphs.clear();
@@ -1373,6 +1475,7 @@ pub mod tests {
         let stepped = with_no_hierarchy(older)
             .and_then(with_textures_that_repeat)
             .and_then(with_no_morphs)
+            .and_then(with_no_chips)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1389,6 +1492,7 @@ pub mod tests {
 
         let stepped = with_textures_that_repeat(older)
             .and_then(with_no_morphs)
+            .and_then(with_no_chips)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1403,7 +1507,23 @@ pub mod tests {
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_no_morphs(older).expect("a newer shape");
+        let stepped = with_no_morphs(older)
+            .and_then(with_no_chips)
+            .expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_stored_before_any_was_cut_comes_back_whole() {
+        let model = before_any_was_cut(one_of_everything());
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_NO_CHIPS);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_no_chips(older).expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
     }
@@ -1450,6 +1570,7 @@ pub mod tests {
             .and_then(with_no_hierarchy)
             .and_then(with_textures_that_repeat)
             .and_then(with_no_morphs)
+            .and_then(with_no_chips)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1471,6 +1592,7 @@ pub mod tests {
             .and_then(with_no_hierarchy)
             .and_then(with_textures_that_repeat)
             .and_then(with_no_morphs)
+            .and_then(with_no_chips)
             .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
@@ -1537,7 +1659,10 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 32] = [
+        let naming_wrongly: [fn(&mut Model); 35] = [
+            |model| model.chips[0].placings = 4,
+            |model| model.chips[0].touches[0].chip = 1,
+            |model| model.chips[0].cubic_metres = 0.0,
             |model| model.meshes[0].hierarchy.topmost = 1,
             |model| model.meshes[0].indices[2] = 3,
             |model| model.meshes[0].indices[8] = 7,

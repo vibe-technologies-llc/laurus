@@ -6,8 +6,8 @@ use std::{
 };
 
 use laurus_asset::{
-    Error, Kind, Library, Made, Model, Role, Step, Swept, Why, imported, name_of_a_model,
-    write_stored,
+    Cutting, Error, Kind, Library, Made, Model, Plain, Role, Step, Swept, Why, imported,
+    name_of_a_model, write_stored,
 };
 
 use crate::{
@@ -77,7 +77,7 @@ const A_TEXTURE_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Texture, &[]);
 const A_MODEL: (Kind, &[Step]) = (
     Kind::Model,
     &[
-        unstepped, unstepped, unstepped, unstepped, unstepped, unstepped,
+        unstepped, unstepped, unstepped, unstepped, unstepped, unstepped, unstepped,
     ],
 );
 const A_MODEL_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Model, &[unstepped]);
@@ -163,6 +163,33 @@ fn a_texture_no_model_names_goes_once_no_cook_can_be_about_to_name_it() {
 
     assert_eq!(told(&swept), [(&*textures[0], Why::NamedByNothing)]);
     assert_eq!(all_in(&bench.library), textures[1..]);
+}
+
+#[test]
+fn pieces_a_model_was_cut_into_keep_their_textures_and_go_once_long_unused() {
+    let scratch = Scratch::made();
+    let source = scratch.write("box.glb", &Plain::Box.as_glb());
+    let library = Library::in_folder(scratch.path("library"));
+
+    let whole = imported(&source, &library).expect("a model");
+    let pieces = library
+        .chips_of(&whole.it, Cutting::into(6, 1))
+        .expect("pieces");
+
+    let [whole, pieces] = [&whole.name, &pieces.name].map(|name| library.path_of_model(name));
+
+    unused_for(&whole, 31);
+
+    let swept = library.swept(A_MONTH).expect("a sweep");
+
+    assert_eq!(told(&swept), [(&*whole, Why::LongUnused)]);
+    assert!(pieces.is_file());
+
+    unused_for(&pieces, 31);
+
+    let swept = library.swept(A_MONTH).expect("a later sweep");
+
+    assert!(told(&swept).contains(&(&*pieces, Why::LongUnused)));
 }
 
 #[test]

@@ -16,6 +16,7 @@ use laurus_core::{BYTES_OF_A_CORNER, Coding, Seen};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
+    breaking::{Cutting, chipped},
     cells::{Cells, ReadAs},
     dds,
     files::{self, Opened},
@@ -33,10 +34,10 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NO_MORPHS, BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT,
-            BYTES_OF_THE_CLUMPS, BYTES_SINCE_HIERARCHIES, before_anything_stood_beside,
-            before_edges_were_told_apart, before_meshes_had_morphs, one_of_everything,
-            with_a_hierarchy,
+            BYTES_OF_NO_CHIPS, BYTES_OF_NO_MORPHS, BYTES_OF_NOTHING_BESIDE,
+            BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS, BYTES_SINCE_HIERARCHIES,
+            before_any_was_cut, before_anything_stood_beside, before_edges_were_told_apart,
+            before_meshes_had_morphs, one_of_everything, with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -45,6 +46,7 @@ use crate::{
         decoded,
         tests::{as_webp, in_a_canvas},
     },
+    plain::Plain,
     rig::Playing,
     stored::{BYTES_OF_A_HEADER, Kind, Step, header_of, write_stored},
     terrain::Heights,
@@ -231,6 +233,17 @@ fn model_holds(model: &Model) {
     poses(model);
 }
 
+fn pieces_hold(model: &Model) {
+    if let Ok(cut) = chipped(model, Cutting::into(5, 3)) {
+        let both = model.clone().beside_its_chips(cut);
+
+        assert_eq!(
+            Model::unpacked(&both.packed()).expect("a model beside its pieces"),
+            both
+        );
+    }
+}
+
 fn texture_holds(texture: &Texture) {
     let again = Texture::unpacked(&texture.packed()).expect("what was packed is read again");
 
@@ -239,13 +252,25 @@ fn texture_holds(texture: &Texture) {
 
 #[test]
 fn a_model_of_any_bytes_is_whole_or_refused() {
-    let models = [with_a_hierarchy(), one_of_everything(), Model::default()];
+    let scratch = Scratch::made();
+    let block = scratch.write("block.glb", &Plain::Box.as_glb());
+    let library = Library::in_folder(scratch.path("library"));
+
+    let closed = imported(&block, &library).expect("a block").it;
+
+    let models = [
+        with_a_hierarchy(),
+        one_of_everything(),
+        Model::default(),
+        closed,
+    ];
 
     Fuzzer::of_bytes(models.map(|model| model.packed())).each(|bytes| {
         let read = Model::unpacked(bytes);
 
         if let Ok(model) = &read {
             model_holds(model);
+            pieces_hold(model);
         }
 
         Verdict::of(&read)
@@ -305,6 +330,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_edges = &before_edges[..before_edges.len() - BYTES_OF_TEXTURES_THAT_REPEAT];
     let before_morphs = before_meshes_had_morphs(with_a_hierarchy()).packed();
     let before_morphs = &before_morphs[..before_morphs.len() - BYTES_OF_NO_MORPHS];
+    let before_chips = before_any_was_cut(with_a_hierarchy()).packed();
+    let before_chips = &before_chips[..before_chips.len() - BYTES_OF_NO_CHIPS];
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -314,11 +341,13 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_hierarchies,
         saying_before_edges,
         saying_before_morphs,
+        saying_before_chips,
     ] = [
         before_besides,
         before_hierarchies,
         before_edges,
         before_morphs,
+        before_chips,
     ]
     .map(saying_how);
 
@@ -343,6 +372,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_hierarchies,
         &saying_before_edges,
         &saying_before_morphs,
+        &saying_before_chips,
     ]
     .into_iter()
     .enumerate()
