@@ -1,23 +1,25 @@
 use std::{
+    cell::RefCell,
     collections::HashSet,
     env, fs,
     path::PathBuf,
     process,
     sync::atomic::{AtomicUsize, Ordering},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
 use glam::{DVec3, Vec3};
 use laurus_audio::Ears;
-use laurus_interface::Speech;
+use laurus_interface::{Rect, Speech};
 use laurus_scene::{Id, Known, Place, Scene, Written};
 
-use super::{Asked, Captions, HeardFrom, Speaking, Subtitled, names_beside};
+use super::{Asked, Captions, HeardFrom, Speaking, Subtitled, TypedWith, names_beside};
 use crate::{
     game::Game,
     roots::Roots,
     sound::{Sound, Sounds},
-    watch::Watcher,
+    watch::{Eye, Watcher},
 };
 
 const RATE: u32 = 8000;
@@ -28,6 +30,7 @@ const EARS: Ears = Ears {
     ahead: Vec3::NEG_Z,
     up: Vec3::Y,
 };
+const A_FONT: &[u8] = include_bytes!("../../../laurus-interface/src/fuzzed/few-signs.ttf");
 const SCREEN: [u32; 2] = [1920, 1080];
 const SAID: Asked = Asked {
     on: true,
@@ -125,9 +128,9 @@ fn subtitles_are_found_beside_their_file_and_said_in_the_language_asked_for() {
             .map(|subtitles| subtitles.at(0.5)[0].plain())
     };
 
-    let intro = Subtitled::found_beside(&scratch.roots(), "intro.webm");
-    let outro = Subtitled::found_beside(&scratch.roots(), "outro.ogg");
-    let none = Subtitled::found_beside(&scratch.roots(), "nothing.ogg");
+    let intro = Subtitled::found_beside(&scratch.roots(), "intro.webm", &Eye::default());
+    let outro = Subtitled::found_beside(&scratch.roots(), "outro.ogg", &Eye::default());
+    let none = Subtitled::found_beside(&scratch.roots(), "nothing.ogg", &Eye::default());
 
     assert_eq!(said(&intro, Some("fr")).as_deref(), Some("en français"));
     assert_eq!(said(&intro, Some("de")).as_deref(), Some("as made"));
@@ -164,7 +167,7 @@ fn a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over() {
     let watcher = Watcher::within(roots.clone());
 
     let mut sounds = Sounds::within(roots.clone(), &watcher);
-    let mut captions = Captions::within(roots);
+    let mut captions = Captions::within(roots, &watcher);
     let mut game = Game::default();
 
     sounds.bring(&HashSet::from(["voice.wav".to_owned()]));
@@ -195,11 +198,18 @@ fn a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over() {
         let speaking = sounds.speaking(&game.world);
 
         captions.wait_for_all_of(&speaking);
-        captions.follow((&speaking, &[]), EARS.at, SAID, &Speech::default());
+        captions.follow((&speaking, &[]), EARS.at, SAID, (&Speech::default(), ""));
 
         let seconds = speaking.first().map(|one| one.seconds);
 
-        heard.push((seconds, captions.said().to_vec()));
+        heard.push((
+            seconds,
+            captions
+                .said()
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+        ));
     }
 
     let entity = game
@@ -231,7 +241,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
 
     scratch.holds("voice.vtt", VOICE);
 
-    let mut captions = Captions::within(scratch.roots());
+    let mut captions = Captions::within(scratch.roots(), &Watcher::default());
 
     let at = |metres: f64| Speaking {
         heard: HeardFrom::At {
@@ -253,7 +263,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
             (std::slice::from_ref(&speaking), &[]),
             DVec3::ZERO,
             SAID,
-            &Speech::default(),
+            (&Speech::default(), ""),
         );
 
         assert_eq!(!captions.said().is_empty(), is_said, "{speaking:?}");
@@ -263,7 +273,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
         (&[spoken_by("voice.wav", 0.1)], &[]),
         DVec3::ZERO,
         Asked { on: false, ..SAID },
-        &Speech::default(),
+        (&Speech::default(), ""),
     );
 
     assert!(captions.said().is_empty());
@@ -275,7 +285,7 @@ fn subtitles_stand_at_the_bottom_in_the_middle_and_grow_as_they_are_asked_to() {
 
     scratch.holds("voice.vtt", VOICE);
 
-    let mut captions = Captions::within(scratch.roots());
+    let mut captions = Captions::within(scratch.roots(), &Watcher::default());
     let speaking = [spoken_by("voice.wav", 0.1)];
 
     captions.wait_for_all_of(&speaking);
@@ -285,10 +295,10 @@ fn subtitles_stand_at_the_bottom_in_the_middle_and_grow_as_they_are_asked_to() {
             (&speaking, &[]),
             DVec3::ZERO,
             Asked { larger, ..SAID },
-            &Speech::default(),
+            (&Speech::default(), ""),
         );
         captions
-            .shows(SCREEN, &ink, &|_, _| {})
+            .shows(SCREEN, None, &ink, &|_, _| {})
             .expect("words are shown");
 
         let laid = captions.laid_in();
@@ -315,4 +325,195 @@ fn subtitles_stand_at_the_bottom_in_the_middle_and_grow_as_they_are_asked_to() {
         larger.at[1] + larger.size[1] < SCREEN[1] as f32,
         "{larger:?}"
     );
+}
+
+#[test]
+fn words_of_a_cue_that_lean_are_heavy_or_underlined_are_written_so_and_those_said_alike_once() {
+    let scratch = Scratch::new("emphasised");
+
+    scratch.holds(
+        "voice.vtt",
+        "WEBVTT\n\n00:00.000 --> 00:01.000\nno <i>never</i> <b><u>go</u></b>\n\n00:00.000 --> 00:01.000\nno never go\n",
+    );
+    scratch.holds(
+        "plain.vtt",
+        "WEBVTT\n\n00:00.000 --> 00:01.000\nno never go\n",
+    );
+
+    let mut captions = Captions::within(scratch.roots(), &Watcher::default());
+
+    let mut drawn = |file: &str| {
+        let speaking = [spoken_by(file, 0.1)];
+
+        captions.wait_for_all_of(&speaking);
+        captions.follow(
+            (&speaking, &[]),
+            DVec3::ZERO,
+            SAID,
+            (&Speech::default(), ""),
+        );
+
+        assert_eq!(captions.said(), ["no never go"]);
+
+        captions
+            .shows(SCREEN, None, &ink, &|_, _| {})
+            .expect("words are shown")
+            .drawn()
+            .clone()
+    };
+
+    let emphasised = drawn("voice.wav");
+    let plain = drawn("plain.wav");
+    let corners_of_a_line = 4;
+
+    assert_eq!(
+        emphasised.corners.len(),
+        plain.corners.len() + corners_of_a_line
+    );
+    assert_ne!(
+        emphasised.corners.last().map(|corner| corner.within),
+        plain.corners.last().map(|corner| corner.within)
+    );
+}
+
+#[test]
+fn subtitles_written_again_or_beside_what_speaks_again_are_read_again() {
+    const WRITTEN_WITHIN: Duration = Duration::from_secs(20);
+
+    let scratch = Scratch::new("again");
+    let watcher = Watcher::within(scratch.roots());
+    let speaking = [spoken_by("voice.wav", 0.1)];
+    let says = |words: &str| format!("WEBVTT\n\n00:00.000 --> 00:01.000\n{words}\n");
+
+    let mut captions = Captions::within(scratch.roots(), &watcher);
+
+    let mut follows = |speaking: &[Speaking], meant: &[&str]| {
+        let began = Instant::now();
+
+        while began.elapsed() < WRITTEN_WITHIN {
+            captions.follow((speaking, &[]), DVec3::ZERO, SAID, (&Speech::default(), ""));
+
+            if captions.said() == meant {
+                return true;
+            }
+
+            thread::sleep(A_TWENTIETH);
+        }
+
+        false
+    };
+
+    scratch.holds("voice.vtt", says("as first written"));
+
+    assert!(follows(&speaking, &["as first written"]));
+
+    scratch.holds("voice.vtt", says("written again, and longer"));
+
+    assert!(follows(&speaking, &["written again, and longer"]));
+
+    scratch.holds("voice.vtt", "no longer what it was");
+
+    assert!(follows(&speaking, &[]));
+
+    scratch.holds("voice.vtt", says("mended"));
+
+    assert!(follows(&speaking, &["mended"]));
+
+    scratch.holds("other.vtt", says("beside another"));
+    fs::remove_file(scratch.0.join("voice.vtt")).expect("a file taken away");
+
+    assert!(follows(&speaking, &[]));
+
+    scratch.holds("voice.vtt", says("back beside it"));
+
+    assert!(follows(&[], &[]));
+    assert!(follows(&speaking, &["back beside it"]));
+}
+
+#[test]
+fn subtitles_stand_above_the_keyboard_and_above_the_words_typed_with_it() {
+    let scratch = Scratch::new("lifted");
+
+    scratch.holds("voice.vtt", VOICE);
+
+    let mut captions = Captions::within(scratch.roots(), &Watcher::default());
+    let speaking = [spoken_by("voice.wav", 0.1)];
+
+    captions.wait_for_all_of(&speaking);
+    captions.follow(
+        (&speaking, &[]),
+        DVec3::ZERO,
+        SAID,
+        (&Speech::default(), ""),
+    );
+
+    let mut foot_with = |typed: Option<TypedWith>| {
+        captions
+            .shows(SCREEN, typed, &ink, &|_, _| {})
+            .expect("words are shown");
+
+        let (_, rect) = captions.laid_in().remove(0);
+
+        rect.at[1] + rect.size[1]
+    };
+    let field = |top: f32| {
+        Some(Rect {
+            at: [400.0, top],
+            size: [1100.0, 60.0],
+        })
+    };
+    let typed = |into: Option<Rect>| {
+        Some(TypedWith {
+            room_below: 400.0,
+            into,
+        })
+    };
+
+    let alone = foot_with(None);
+
+    assert_eq!(foot_with(typed(None)), 1080.0 - 400.0 - 16.0);
+    assert_eq!(foot_with(typed(field(100.0))), 1080.0 - 400.0 - 16.0);
+    assert_eq!(foot_with(typed(field(600.0))), 600.0 - 16.0);
+    assert_eq!(foot_with(None), alone);
+}
+
+#[test]
+fn subtitles_are_written_in_the_font_a_project_names_for_them() {
+    let scratch = Scratch::new("font");
+
+    scratch.holds("voice.vtt", "WEBVTT\n\n00:00.000 --> 00:01.000\nAVA AV\n");
+
+    let mut captions = Captions::within(scratch.roots(), &Watcher::default());
+    let speaking = [spoken_by("voice.wav", 0.1)];
+
+    captions.wait_for_all_of(&speaking);
+
+    let mut brought_in = |font: &str| {
+        let brought = RefCell::new(Vec::new());
+
+        captions.follow(
+            (&speaking, &[]),
+            DVec3::ZERO,
+            SAID,
+            (&Speech::default(), font),
+        );
+        captions
+            .shows(SCREEN, None, &ink, &|file, interface| {
+                brought.borrow_mut().push(file.to_owned());
+                interface.give_font(file, A_FONT.to_vec());
+            })
+            .expect("words are shown");
+
+        (brought.into_inner(), captions.laid_in()[0].1.size)
+    };
+
+    let (nothing, of_the_engine) = brought_in("");
+    let (film, of_the_film) = brought_in("fonts/film.ttf");
+    let (no_more, still) = brought_in("fonts/film.ttf");
+
+    assert!(nothing.is_empty() && no_more.is_empty());
+    assert_eq!(film, ["fonts/film.ttf"]);
+    assert_ne!(of_the_film, of_the_engine);
+    assert_eq!(still, of_the_film);
+    assert_eq!(brought_in("").1, of_the_engine);
 }

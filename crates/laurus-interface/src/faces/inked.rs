@@ -1,5 +1,5 @@
 use super::{Faces, Line};
-use crate::typed::on_one_line;
+use crate::{emphasis::UNEMPHASISED, typed::on_one_line};
 
 const MOST_ACROSS: u32 = 4096;
 const MOST_HIGH: u32 = 512;
@@ -38,6 +38,7 @@ impl Faces {
             size,
             within: None,
             across: 0.0,
+            emphasised: &UNEMPHASISED,
         });
         let [wide, high] = shaped.size.map(|side| side.ceil() as u32);
 

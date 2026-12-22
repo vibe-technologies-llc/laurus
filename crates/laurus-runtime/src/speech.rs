@@ -36,6 +36,7 @@ const MOST_TOLD_AT_ONCE: usize = 40;
 struct SaidByTheProject {
     made_in: Option<Language>,
     fonts: BTreeMap<String, String>,
+    subtitle_font: String,
     packs: Vec<String>,
 }
 
@@ -108,6 +109,7 @@ impl SaidByTheProject {
         Self {
             made_in,
             fonts,
+            subtitle_font: project.subtitle_font.clone().unwrap_or_default(),
             packs: project.packs.clone(),
         }
     }
@@ -243,6 +245,10 @@ impl WordFiles {
             SpokenIn::WhatItIsMadeIn => None,
             SpokenIn::This(language) => Some(language),
         }
+    }
+
+    pub fn subtitle_font(&self) -> &str {
+        &self.project.subtitle_font
     }
 
     pub const fn speech(&self) -> &Speech {

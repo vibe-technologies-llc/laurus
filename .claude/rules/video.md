@@ -171,14 +171,19 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
   a whole number of milliseconds and finite. Control letters go, and a line that says nothing leaves no empty line.
 - **Words are kept as `Span`s of a `Style`**: `<i>`, `<b>` and `<u>` are read, `<v>`, `<c>`, `<lang>`, `<ruby>` and
   times inside a cue are read through for their words, and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;`,
-  `&lrm;` and `&rlm;` are the letters they stand for. The interface has no leaning or heavy letters, so a cue is shown
-  plainly (`Cue::plain`).
+  `&lrm;` and `&rlm;` are the letters they stand for. Words between `<i>`, `<b>` and `<u>` are shown leaning, heavy and
+  underlined (`Emphasised`, `interface.md`), and cues that say the same are said once however they are written
+  (`words_of_a_cue_that_lean_are_heavy_or_underlined_are_written_so_and_those_said_alike_once`).
 - **`Subtitles::at` says every cue whose start is passed and whose end is not**, in the order they begin, by a search
   bounded by the longest cue, so overlapping cues are said together.
 - **Subtitles lie beside what speaks**: for `intro.webm`, `intro.vtt` as made and `intro.<language>.vtt` in each language
   of the Settings (`languages`, codes of ISO 639-1), found as any file a scene names is (`Roots`), so in a pack too.
   `Subtitled::found_beside` reads them all on rayon the first time the file speaks, and a file that is missing,
   too large or no WebVTT is said once and left out. The same goes for a sound's file, so a voice line has its own.
+- **They are read again as they are written again** (`Watcher`), while they are said too: those found are watched, and each time
+  a file begins to speak it is looked at once more what lies beside it, so a language added since is found with no watch kept
+  on every name it could have. What was read before is said until then. A packed game looks once, as nothing in it changes
+  (`subtitles_written_again_or_beside_what_speaks_again_are_read_again`).
 - **Which language**: the one everything a game shows is in (`interface.md`, *Words in every language*), chosen in
   Settings (`LANGUAGE`, kept as its code in `language`), or with `Automatic` the
   system's (`language_of_the_system`: `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG`, the first said, cut at `_`, `.`,
@@ -196,8 +201,14 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
   once, and no more than three at a time.
 - **Shown over everything** (`Captions`, `subtitles.rs`): a world and an `Interface` of their own, laid out anew only
   as what is said or its size changes, drawn by `Screen::shows_captions` after the game's interface and the keyboard on a
-  sheet of their own, at the bottom in the middle, in the interface's own letters, white on a rounded black at two
+  sheet of their own, at the bottom in the middle, white on a rounded black at two
   thirds, within four fifths of the screen's width and broken into lines there.
+- **In the font the project names for them**, `subtitle_font = "fonts/film.ttf"` in `project.toml`, or the interface's own
+  letters. It is found, exported and written again as the font of any words is, chosen in the project's settings
+  (`editor.md`), and what is said in a cutscene's lines is written in it too
+  (`the_subtitles_of_a_project_are_written_in_the_font_it_names_for_them`).
+- **Lifted above the keyboard on the screen while it is up** (`TypedWith`), and above the field typed into where they would
+  lie over it, so nobody types blindly (`subtitles_stand_above_the_keyboard_and_above_the_words_typed_with_it`).
 - **The person says** (`interface.md`, the Graphics page beside how large words are): whether they are shown
   (`SUBTITLES`, on until said), how large (`SUBTITLE_SIZE`, up to twice, through `Interface::writes_larger`, so only the
   words and what holds them grow) and, for all words, in which language. All three are kept in `preferences.toml` and followed as they

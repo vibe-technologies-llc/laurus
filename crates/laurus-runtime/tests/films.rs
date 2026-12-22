@@ -23,6 +23,8 @@ use crate::{
     staging::{Scratch, gpu, shown},
 };
 
+const A_FONT: &[u8] = include_bytes!("../../laurus-interface/src/fuzzed/few-signs.ttf");
+const SAID_IN_FEW_LETTERS: &str = "WEBVTT\n\n00:00.000 --> 00:00.450\nAVA AV\n";
 const FILM: &[u8] = include_bytes!("../../laurus-video/tests/opus.webm");
 const AS_LARGE_AS_THE_FILM: Size = Size {
     width: 64,
@@ -326,6 +328,52 @@ fn said_at(seconds: f64) -> &'static [&'static str] {
         _ if (0.25..0.45).contains(&seconds) => &["Then more"],
         _ => &[],
     }
+}
+
+#[test]
+fn the_subtitles_of_a_project_are_written_in_the_font_it_names_for_them() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let project = "laurus = \"project\"\nversion = 2\nname = \"Film\"\nopens = \"scene.toml\"\n";
+
+    fs::write(scratch.path("cut.webm"), FILM).expect("a film");
+    fs::write(scratch.path("cut.vtt"), SAID_IN_FEW_LETTERS).expect("subtitles");
+    fs::write(scratch.path("film.ttf"), A_FONT).expect("a font");
+    fs::write(scratch.path("scene.toml"), SUBTITLED).expect("a scene");
+
+    let wide = |says: &str| {
+        fs::write(scratch.path("project.toml"), says).expect("a project");
+
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
+
+        let view = stage.view(Some("eye")).expect("a view");
+
+        stage.play_for(Duration::from_millis(100));
+        stage
+            .lays_its_interface(Area::whole(SUBTITLED_AT), &view)
+            .expect("an interface");
+
+        let shown = stage.subtitles_shown();
+
+        assert_eq!(shown[0].0, "AVA AV");
+
+        shown[0].1.size[0]
+    };
+
+    let of_the_engine = wide(project);
+    let of_the_project = wide(&format!("{project}subtitle_font = \"film.ttf\"\n"));
+
+    assert_ne!(of_the_engine, of_the_project);
 }
 
 #[test]

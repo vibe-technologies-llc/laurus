@@ -16,6 +16,8 @@ use crate::sheet::Image;
 const WEIGHT: Tag = Tag::from_be_bytes(*b"wght");
 const NOTHING_OF_THE_FONT_BEFORE: [NormalizedCoord; 0] = [];
 const LEANS_BY_DEGREES: f32 = 14.0;
+const HEAVIER_BY: f32 = 0.022;
+pub const HEAVY: CacheKeyFlags = CacheKeyFlags::from_bits_retain(1 << 31);
 const FARTHEST_FROM_ITS_PLACE: f32 = 8000.0;
 const MOST_PIXELS: f32 = 16_000_000.0;
 const MOST_LAYERS: usize = 1024;
@@ -196,12 +198,11 @@ impl Pen {
         let form = letter.form;
         let font = letter.font.as_swash();
         let has = |flag| form.flags.contains(flag);
-        let leans = has(CacheKeyFlags::FAKE_ITALIC).then(|| {
-            Transform::skew(
-                Angle::from_degrees(LEANS_BY_DEGREES),
-                Angle::from_degrees(0.0),
-            )
-        });
+        let leans = if has(CacheKeyFlags::FAKE_ITALIC) {
+            LEANS_BY_DEGREES
+        } else {
+            0.0
+        };
 
         let mut scaler = self
             .context
@@ -225,10 +226,22 @@ impl Pen {
             return None;
         }
 
+        let heavier_by = if has(HEAVY) && matches!(source, Source::Outline) {
+            letter.size() * HEAVIER_BY
+        } else {
+            0.0
+        };
+
+        let drawn = Transform::translation(-heavier_by, -heavier_by).then(&Transform::skew(
+            Angle::from_degrees(leans),
+            Angle::from_degrees(0.0),
+        ));
+
         Render::new(&[source])
             .format(Format::Alpha)
             .offset(Vector::new(form.x_bin.as_float(), form.y_bin.as_float()))
-            .transform(leans)
+            .embolden(heavier_by)
+            .transform(Some(drawn))
             .render(&mut scaler, form.glyph_id)
             .and_then(taken_from)
     }

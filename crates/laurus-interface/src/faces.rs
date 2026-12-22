@@ -8,7 +8,8 @@ use std::{
 };
 
 use cosmic_text::{
-    Align, Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Wrap,
+    Align, Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, LayoutGlyph, Metrics,
+    Shaping, Wrap,
     fontdb::{Database, ID, Source, Stretch, Style, Weight},
 };
 use unicode_script::{Script, UnicodeScript};
@@ -17,7 +18,9 @@ use unicode_segmentation::UnicodeSegmentation;
 pub use self::inked::Inked;
 use self::leftward::each_after_the_one_before;
 use crate::{
-    pen::{Letter, Pen},
+    emphasis::{Emphasis, Emphasised},
+    laid::Rect,
+    pen::{HEAVY, Letter, Pen},
     sheet::Image,
 };
 
@@ -32,6 +35,9 @@ const KEPT_UNSEEN_FOR: u64 = 4;
 const TOUCHES: f32 = 0.5;
 const FARTHEST_ALONG_A_LINE: i32 = 1 << 24;
 const NO_LETTER: u16 = 0;
+const UNDERLINED: usize = 1;
+const THICKNESS_OF_A_LINE_BELOW: f32 = 0.06;
+const A_LINE_BELOW: f32 = 0.1;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct Unwritten {
@@ -55,6 +61,7 @@ struct Wanted {
     size: u32,
     within: Option<u32>,
     across: u8,
+    emphasised: Emphasised,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,6 +82,7 @@ struct Cluster {
 pub struct Shaped {
     pub size: [f32; 2],
     pub glyphs: Vec<Glyph>,
+    pub underlines: Vec<Rect>,
     pub runs_left: bool,
     clusters: Vec<Cluster>,
 }
@@ -86,6 +94,7 @@ pub struct Line<'a> {
     pub size: f32,
     pub within: Option<f32>,
     pub across: f32,
+    pub emphasised: &'a Emphasised,
 }
 
 impl Face {
@@ -95,6 +104,24 @@ impl Face {
             .weight(self.weight)
             .style(self.style)
             .stretch(self.stretch)
+    }
+
+    fn emphasised(&self, emphasis: Emphasis) -> Attrs<'_> {
+        let mut flags = CacheKeyFlags::empty();
+
+        flags.set(
+            CacheKeyFlags::FAKE_ITALIC,
+            emphasis.leans && self.style == Style::Normal,
+        );
+        flags.set(HEAVY, emphasis.is_heavy);
+
+        self.attributes()
+            .cache_key_flags(flags)
+            .metadata(if emphasis.is_underlined {
+                UNDERLINED
+            } else {
+                0
+            })
     }
 }
 
@@ -138,6 +165,38 @@ fn clustered(glyphs: impl Iterator<Item = Cluster>) -> Vec<Cluster> {
     clusters.sort_by_key(|cluster| cluster.of.start);
 
     clusters
+}
+
+fn whole_pixel(along: f32) -> f32 {
+    (along.round() as i32).clamp(-FARTHEST_ALONG_A_LINE, FARTHEST_ALONG_A_LINE) as f32
+}
+
+fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<[f32; 2]> {
+    let mut lines = Vec::new();
+    let mut open: Option<[f32; 2]> = None;
+
+    for glyph in glyphs {
+        if glyph.metadata != UNDERLINED {
+            lines.extend(open.take());
+
+            continue;
+        }
+
+        let is_blank = says
+            .get(glyph.start..glyph.end)
+            .is_none_or(|letters| letters.trim().is_empty());
+
+        if is_blank {
+            continue;
+        }
+
+        let [from, to] = open.unwrap_or([f32::INFINITY, f32::NEG_INFINITY]);
+
+        open = Some([from.min(glyph.x), to.max(glyph.x + glyph.w)]);
+    }
+
+    lines.extend(open);
+    lines
 }
 
 impl Shaped {
@@ -431,6 +490,7 @@ impl Faces {
             size: size.to_bits(),
             within: line.within.map(|within| within.max(1.0).ceil() as u32),
             across: (line.across.clamp(0.0, 1.0) * 2.0).round() as u8,
+            emphasised: line.emphasised.clone(),
         };
 
         if let Some((shaped, seen)) = self.shaped.get_mut(&wanted) {
@@ -460,6 +520,16 @@ impl Faces {
             return Shaped::default();
         };
         let parts = self.by_font(&wanted.says, &face);
+        let pieces: Vec<(Range<usize>, &Face, Emphasis)> = parts
+            .iter()
+            .flat_map(|(range, face)| {
+                wanted
+                    .emphasised
+                    .within(&wanted.says, range.clone())
+                    .into_iter()
+                    .map(move |(range, emphasis)| (range, face, emphasis))
+            })
+            .collect();
         let across = match wanted.across {
             0 => Align::Left,
             1 => Align::Center,
@@ -477,9 +547,9 @@ impl Faces {
             Wrap::None
         });
         buffer.set_rich_text(
-            parts
-                .iter()
-                .map(|(range, face)| (&wanted.says[range.clone()], face.attributes())),
+            pieces.iter().map(|(range, face, emphasis)| {
+                (&wanted.says[range.clone()], face.emphasised(*emphasis))
+            }),
             &face.attributes(),
             Shaping::Advanced,
             Some(Align::Left),
@@ -505,6 +575,7 @@ impl Faces {
 
         let mut high: f32 = 0.0;
         let mut glyphs = Vec::new();
+        let mut underlines = Vec::new();
         let mut clusters = Vec::new();
         let mut runs_left = false;
         let mut unwritten = Vec::new();
@@ -528,6 +599,17 @@ impl Faces {
                     .map(|glyph| run.text.get(glyph.start..glyph.end)?.chars().next()),
             );
             high = high.max(run.line_top + run.line_height);
+            underlines.extend(underlined(run.text, &laid).into_iter().map(|ends| {
+                let [from, to] = ends.map(whole_pixel);
+
+                Rect {
+                    at: [from, whole_pixel(run.line_y + size * A_LINE_BELOW)],
+                    size: [
+                        to - from,
+                        (size * THICKNESS_OF_A_LINE_BELOW).round().max(1.0),
+                    ],
+                }
+            }));
             glyphs.extend(laid.iter().map(|glyph| {
                 let placed = glyph.physical((0.0, 0.0), 1.0);
 
@@ -546,6 +628,7 @@ impl Faces {
         Shaped {
             size: [wide, high],
             glyphs,
+            underlines,
             runs_left,
             clusters,
         }
@@ -565,8 +648,13 @@ impl Faces {
 
 #[cfg(test)]
 mod tests {
-    use super::{Faces, Line};
-    use crate::fuzzed::{FEW_LETTERS, FEW_SIGNS};
+    use std::sync::Arc;
+
+    use super::{Faces, Line, Shaped};
+    use crate::{
+        emphasis::{Emphasis, Emphasised, UNEMPHASISED},
+        fuzzed::{FEW_LETTERS, FEW_SIGNS},
+    };
 
     const UNITS_PER_EM_IN_HEAD: usize = 18;
     const STRIKES_IN_SBIX: usize = 4;
@@ -611,6 +699,7 @@ mod tests {
             size: 24.0,
             within: None,
             across: 0.0,
+            emphasised: &UNEMPHASISED,
         }
     }
 
@@ -673,6 +762,161 @@ mod tests {
         faces.shaped(&other);
 
         assert!(faces.take_what_is_lacking().is_empty());
+    }
+
+    const PLAIN: Emphasis = Emphasis {
+        leans: false,
+        is_heavy: false,
+        is_underlined: false,
+    };
+
+    fn emphasised_of(faces: &mut Faces, says: &str, emphasis: Emphasis) -> Arc<Shaped> {
+        let (says, emphasised) = Emphasised::read([(says, emphasis)]);
+
+        faces.shaped(&Line {
+            emphasised: &emphasised,
+            size: 48.0,
+            ..line(&says)
+        })
+    }
+
+    fn rows_of(faces: &mut Faces, shaped: &Shaped) -> Vec<Vec<[f32; 2]>> {
+        shaped
+            .glyphs
+            .iter()
+            .map(|glyph| {
+                let image = faces.image(glyph.form).expect("an image");
+
+                image
+                    .pixels
+                    .chunks_exact(image.size[0] as usize)
+                    .map(|row| {
+                        let covers = |pixel: &[u8; 4]| f32::from(pixel[3]) / 255.0;
+                        let covered: f32 = row.iter().map(covers).sum();
+                        let along: f32 = row
+                            .iter()
+                            .enumerate()
+                            .map(|(at, pixel)| at as f32 * covers(pixel))
+                            .sum();
+
+                        [covered, image.offset[0] as f32 + along / covered.max(1e-6)]
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn heavy_letters_cover_more_and_stand_where_plain_ones_do() {
+        let mut faces = Faces::default();
+
+        let plain = emphasised_of(&mut faces, "heavy", PLAIN);
+        let heavy = emphasised_of(
+            &mut faces,
+            "heavy",
+            Emphasis {
+                is_heavy: true,
+                ..PLAIN
+            },
+        );
+
+        let places = |shaped: &Shaped| shaped.glyphs.iter().map(|glyph| glyph.at).collect();
+        let [plain_at, heavy_at]: [Vec<[i32; 2]>; 2] = [places(&plain), places(&heavy)];
+
+        assert_eq!(plain_at, heavy_at);
+        assert_eq!(plain.size, heavy.size);
+
+        let covered = |rows: Vec<Vec<[f32; 2]>>| -> Vec<f32> {
+            rows.iter()
+                .map(|rows| rows.iter().map(|[covered, _]| covered).sum())
+                .collect()
+        };
+        let [plain, heavy] = [&plain, &heavy].map(|shaped| covered(rows_of(&mut faces, shaped)));
+
+        for (plain, heavy) in plain.iter().zip(&heavy) {
+            assert!((1.25..1.8).contains(&(heavy / plain)), "{plain} {heavy}");
+        }
+    }
+
+    #[test]
+    fn a_leaning_letter_stands_farther_right_the_higher_it_goes() {
+        let mut faces = Faces::default();
+        let leans = Emphasis {
+            leans: true,
+            ..PLAIN
+        };
+
+        let [plain, leaning] = [PLAIN, leans].map(|emphasis| {
+            let shaped = emphasised_of(&mut faces, "l", emphasis);
+            let rows = rows_of(&mut faces, &shaped).remove(0);
+
+            rows[1][1] - rows[rows.len() - 2][1]
+        });
+
+        assert!(plain.abs() < 1.0, "{plain}");
+        assert!((6.0..12.0).contains(&leaning), "{leaning}");
+    }
+
+    #[test]
+    fn a_line_is_drawn_below_what_is_underlined_on_each_line_and_not_below_the_blank_around_it() {
+        let mut faces = Faces::default();
+        let underlined = Emphasis {
+            is_underlined: true,
+            ..PLAIN
+        };
+
+        let (says, emphasised) = Emphasised::read([
+            ("plain ", PLAIN),
+            (" one two ", underlined),
+            ("plain\n", PLAIN),
+            ("three", underlined),
+        ]);
+
+        let of = Line {
+            emphasised: &emphasised,
+            ..line(&says)
+        };
+
+        let shaped = faces.shaped(&of);
+        let before = faces.shaped(&line("plain  "));
+        let whole = faces.shaped(&line("plain  one two"));
+        let [first, second] = shaped.underlines.as_slice() else {
+            panic!("{:?}", shaped.underlines)
+        };
+
+        assert!((first.at[0] - before.size[0]).abs() <= 1.0, "{first:?}");
+        assert!((first.at[0] + first.size[0] - whole.size[0]).abs() <= 1.0);
+        assert_eq!(second.at[0], 0.0);
+        assert_eq!(second.at[1] - first.at[1], 30.0);
+        assert!((20.0..30.0).contains(&first.at[1]), "{first:?}");
+        assert!(faces.shaped(&line(&says)).underlines.is_empty());
+    }
+
+    #[test]
+    fn letters_that_join_stay_joined_where_their_emphasis_changes() {
+        let mut faces = Faces::default();
+        let leans = Emphasis {
+            leans: true,
+            is_heavy: true,
+            ..PLAIN
+        };
+        let (says, emphasised) = Emphasised::read([("ff", PLAIN), ("i AV", leans)]);
+
+        let forms = |shaped: Arc<Shaped>| -> Vec<(u16, [i32; 2])> {
+            shaped
+                .glyphs
+                .iter()
+                .map(|glyph| (glyph.form.glyph_id, glyph.at))
+                .collect()
+        };
+
+        assert_eq!(
+            forms(faces.shaped(&Line {
+                emphasised: &emphasised,
+                ..line(&says)
+            })),
+            forms(faces.shaped(&line(&says)))
+        );
     }
 
     #[test]

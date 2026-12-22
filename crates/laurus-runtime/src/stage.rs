@@ -699,7 +699,7 @@ impl Stage {
         tidings.progress.steps_on();
 
         let films = Films::within(roots.clone(), gpu);
-        let captions = Captions::within(roots.clone());
+        let captions = Captions::within(roots.clone(), &watcher);
 
         let mut stage = Self {
             world,
@@ -1867,7 +1867,8 @@ impl Stage {
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
         self.draws_the_grounds(world_in, view, false);
-        self.screen.shows_captions(&mut self.captions, world_in)
+        self.screen
+            .shows_captions(&mut self.captions, &self.game.world, world_in)
     }
 
     pub fn lays_its_whole_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
@@ -1875,7 +1876,8 @@ impl Stage {
         self.screen
             .shows_once_all_is_there(&mut self.game.world, world_in, view)?;
         self.draws_the_grounds(world_in, view, true);
-        self.screen.shows_captions(&mut self.captions, world_in)
+        self.screen
+            .shows_captions(&mut self.captions, &self.game.world, world_in)
     }
 
     fn draws_the_grounds(&mut self, world_in: Area, view: &View, until_it_is_whole: bool) {
@@ -1923,7 +1925,7 @@ impl Stage {
             (&speaking, &lines),
             view.position,
             asked,
-            self.words.speech(),
+            (self.words.speech(), self.words.subtitle_font()),
         );
     }
 

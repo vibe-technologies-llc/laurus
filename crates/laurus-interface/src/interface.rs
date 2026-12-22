@@ -30,6 +30,7 @@ use self::{
 use crate::{
     drawn::Drawn,
     easing::Eased,
+    emphasis::{Emphasised, UNEMPHASISED},
     faces::{Faces, Inked, Line, Shaped, Unwritten},
     filled::{Fill, Filled, Ring},
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
@@ -51,7 +52,7 @@ const AROUND_BACKED_WORDS: f32 = 6.0;
 const OPACITY_OF_A_BACKING: f32 = 0.66;
 const ENOUGH_OF_A_GROUND: f32 = 0.6;
 const MIDDLE_OF_THE_LIGHT: f32 = 0.18;
-const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
+pub const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
 const MOST_BLOCKS: usize = 1 << 14;
 const MOST_STARTS_OVER: usize = 4;
 const FADES_OVER: f32 = 0.2;
@@ -236,6 +237,7 @@ struct Shown {
     of: Entity,
     panel: Panel,
     words: Option<Words>,
+    emphasised: Emphasised,
     button: Option<Button>,
     picture: Option<Picture>,
     bar: Option<Bar>,
@@ -259,6 +261,12 @@ struct Track {
 }
 
 #[derive(Clone, Copy)]
+struct Lettered<'a> {
+    words: &'a Words,
+    emphasised: &'a Emphasised,
+}
+
+#[derive(Clone, Copy)]
 struct Scale {
     a_unit: f32,
     letters: f32,
@@ -270,6 +278,15 @@ struct TimesLarger(f32);
 impl Default for TimesLarger {
     fn default() -> Self {
         Self(1.0)
+    }
+}
+
+impl<'a> Lettered<'a> {
+    fn plainly(words: &'a Words) -> Self {
+        Self {
+            words,
+            emphasised: &UNEMPHASISED,
+        }
     }
 }
 
@@ -394,8 +411,15 @@ impl Scale {
         }
     }
 
-    fn shaped(&self, faces: &mut Faces, words: &Words, room: f32, mirrors: bool) -> Arc<Shaped> {
+    fn shaped(
+        &self,
+        faces: &mut Faces,
+        Lettered { words, emphasised }: Lettered<'_>,
+        room: f32,
+        mirrors: bool,
+    ) -> Arc<Shaped> {
         faces.shaped(&Line {
+            emphasised,
             says: &words.says,
             font: &words.font,
             size: self.letters(words),
@@ -411,6 +435,7 @@ impl Scale {
             .map(|word| {
                 faces
                     .shaped(&Line {
+                        emphasised: &UNEMPHASISED,
                         says: word,
                         font: &words.font,
                         size: self.letters(words),
@@ -623,7 +648,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
             Option<&Field>,
             Option<&Scrolls>,
         ),
-        Option<&ChildOf>,
+        (Option<&ChildOf>, Option<&Emphasised>),
     ), OfTheInterface>();
 
     let world: &World = world;
@@ -643,12 +668,13 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                 button,
                 (picture, bar, label, standing),
                 (tick, slider, field, scrolls),
-                above,
+                (above, emphasised),
             )| {
                 let (worn, lacks) = Worn::by(world, of);
 
                 unworn.extend(lacks);
 
+                let authored = words;
                 let words = worn.over_any(words);
                 let does = match (tick, slider, field) {
                     (Some(tick), ..) => Does::Tick(worn.over(tick)),
@@ -669,8 +695,20 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                         .filter(|words| !words.says.is_empty()),
                 };
 
+                let emphasised = emphasised
+                    .filter(|_| {
+                        let is_as_written = |shown: &Words| {
+                            authored.is_some_and(|authored| authored.says == shown.says)
+                        };
+
+                        words.as_ref().is_some_and(is_as_written)
+                    })
+                    .cloned()
+                    .unwrap_or_default();
+
                 let shown = Shown {
                     of,
+                    emphasised,
                     panel: knows.panel(worn.over(panel.unwrap_or(&plain)), &mut unsaid),
                     words,
                     does,
@@ -1173,7 +1211,12 @@ impl Interface {
 
                 let words = shown.words.as_ref().map_or([0.0; 2], |words| {
                     let room = (room - beside).max(0.0);
-                    let [wide, high] = scale.shaped(faces, words, room, mirrors[block]).size;
+                    let lettered = Lettered {
+                        words,
+                        emphasised: &shown.emphasised,
+                    };
+
+                    let [wide, high] = scale.shaped(faces, lettered, room, mirrors[block]).size;
                     let least = if is_larger && words.wraps {
                         scale.longest_word(faces, words)
                     } else {
@@ -1304,7 +1347,12 @@ impl Interface {
         let inside = self.laid.inside(block);
         let mirrors = self.laid.mirrors[block];
 
-        let shaped = scale.shaped(&mut pen.faces, &written.words, 0.0, mirrors);
+        let shaped = scale.shaped(
+            &mut pen.faces,
+            Lettered::plainly(&written.words),
+            0.0,
+            mirrors,
+        );
 
         let caret = typing.drawn(written, &shaped).x;
         let from_the_start = if mirrors {
@@ -1640,6 +1688,10 @@ impl Pen {
                 self.writes_what_is_typed(laid, (*block, written), typing, ink, into)?;
             } else if let Some(words) = &shown.words {
                 let room = shown.room_for_words(scale, &inside, mirrors);
+                let words = Lettered {
+                    words,
+                    emphasised: &shown.emphasised,
+                };
 
                 if laid.backs_its_words && laid.lacks_a_ground(*block) {
                     self.backs(words, &room, (scale, mirrors), ink, into)?;
@@ -1825,7 +1877,12 @@ impl Pen {
         let mirrors = laid.mirrors[block];
         let words = &written.words;
 
-        let shaped = scale.shaped(&mut self.faces, words, inside.size[0], mirrors);
+        let shaped = scale.shaped(
+            &mut self.faces,
+            Lettered::plainly(words),
+            inside.size[0],
+            mirrors,
+        );
 
         let drawing = typing.map(|typing| typing.drawn(written, &shaped));
         let slid = typing.map_or(0.0, |typing| scale.pixels(typing.slid));
@@ -1858,7 +1915,7 @@ impl Pen {
                 size: [ROOM_FOR_ONE_LINE, inside.size[1]],
             };
 
-            self.writes(words, &room, (scale, false), ink, into)?;
+            self.writes(Lettered::plainly(words), &room, (scale, false), ink, into)?;
         }
 
         let Some(drawing) = drawing else {
@@ -1889,13 +1946,14 @@ impl Pen {
 
     fn backs(
         &mut self,
-        words: &Words,
+        lettered: Lettered<'_>,
         inside: &Rect,
         (scale, mirrors): (Scale, bool),
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        let shaped = scale.shaped(&mut self.faces, words, inside.size[0], mirrors);
+        let shaped = scale.shaped(&mut self.faces, lettered, inside.size[0], mirrors);
+        let words = lettered.words;
 
         if shaped.glyphs.is_empty() {
             return Ok(());
@@ -1928,13 +1986,14 @@ impl Pen {
 
     fn writes(
         &mut self,
-        words: &Words,
+        lettered: Lettered<'_>,
         inside: &Rect,
         (scale, mirrors): (Scale, bool),
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        let shaped = scale.shaped(&mut self.faces, words, inside.size[0], mirrors);
+        let shaped = scale.shaped(&mut self.faces, lettered, inside.size[0], mirrors);
+        let words = lettered.words;
         let shares = shares_where(&words.stands, mirrors);
 
         let at = [0, 1].map(|axis| {
@@ -1943,6 +2002,15 @@ impl Pen {
         });
         let colour = ink(shining(words.colour, words.shines), words.opacity);
         let uncoloured = ink([words.shines; 3], words.opacity);
+
+        for line in &shaped.underlines {
+            let line = Rect {
+                at: [0, 1].map(|axis| line.at[axis] + at[axis] as f32),
+                ..*line
+            };
+
+            into.rounded(&line, 0.0, colour, &mut self.sheet)?;
+        }
 
         for glyph in &shaped.glyphs {
             let faces = &mut self.faces;

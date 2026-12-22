@@ -3,6 +3,7 @@ use super::{
     word_at, word_before,
 };
 use crate::{
+    emphasis::UNEMPHASISED,
     faces::{Faces, Line as Asked, Shaped},
     parts::{Field, Words},
 };
@@ -17,6 +18,7 @@ fn shaped(written: &Written) -> std::sync::Arc<Shaped> {
         size: 24.0,
         within: None,
         across: 0.0,
+        emphasised: &UNEMPHASISED,
     })
 }
 

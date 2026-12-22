@@ -46,7 +46,7 @@ use crate::{
     roots::Roots,
     saves::picture_meant,
     stage::watched,
-    subtitles::Captions,
+    subtitles::{Captions, TypedWith},
     verbs::tells_it_and_all_above,
     watch::{Eye, Watcher},
 };
@@ -348,6 +348,18 @@ impl Hearing<'_> {
     }
 }
 
+fn typed_with(world: &World, screen: [u32; 2]) -> Option<TypedWith> {
+    let room_below = world.get_resource::<Keyboard>()?.room_below(screen)?;
+    let interface = world.get_resource::<Interface>()?;
+
+    Some(TypedWith {
+        room_below,
+        into: interface
+            .typed_in()
+            .and_then(|field| interface.is_laid_in(field)),
+    })
+}
+
 fn says_what_is_unworn(interface: &mut Interface) {
     for unworn in interface.take_what_is_newly_unworn() {
         tracing::warn!(%unworn, "a style is left out, and what wears it is shown as it is written");
@@ -516,6 +528,7 @@ pub struct Screen {
     subtitles_sheet_shown: Option<u64>,
     eye: Eye,
     written_again: Receiver<String>,
+    fonts_written_again: Vec<String>,
     saves: PathBuf,
     saved_again: Vec<String>,
     is_of_another_game: bool,
@@ -529,6 +542,7 @@ impl Screen {
         Self {
             eye,
             written_again,
+            fonts_written_again: Vec::new(),
             saves: PathBuf::new(),
             saved_again: Vec::new(),
             roots: Arc::new(roots),
@@ -721,6 +735,7 @@ impl Screen {
                     self.brings(file);
                 } else {
                     self.brings_a_font(&file, &mut interface);
+                    self.fonts_written_again.push(file);
                 }
             }
 
@@ -775,7 +790,20 @@ impl Screen {
         })
     }
 
-    pub(crate) fn shows_captions(&mut self, captions: &mut Captions, world_in: Area) -> Result<()> {
+    pub(crate) fn shows_captions(
+        &mut self,
+        captions: &mut Captions,
+        world: &World,
+        world_in: Area,
+    ) -> Result<()> {
+        let fonts_written_again = mem::take(&mut self.fonts_written_again);
+
+        for file in fonts_written_again {
+            captions.takes_a_font_again(&file, &|file, interface| {
+                self.brings_a_font(file, interface);
+            });
+        }
+
         if self.is_hidden || world_in.is_empty() {
             return Ok(());
         }
@@ -786,7 +814,7 @@ impl Screen {
         let ink = |colour, opacity| ink(to_bt709, colour, opacity);
         let brings = |file: &str, interface: &mut Interface| self.brings_a_font(file, interface);
 
-        if let Some(said) = captions.shows(size, &ink, &brings) {
+        if let Some(said) = captions.shows(size, typed_with(world, size), &ink, &brings) {
             self.subtitles_sheet_shown = self.takes_on(
                 said,
                 world_in,

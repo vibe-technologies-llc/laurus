@@ -244,8 +244,14 @@ impl Gathering<'_> {
         }
     }
 
-    fn takes_the_fonts_of_scripts(&mut self) {
-        let fonts = self.opened.project.fonts.values().cloned().collect();
+    fn takes_its_fonts(&mut self) {
+        let project = &self.opened.project;
+        let fonts = project
+            .fonts
+            .values()
+            .chain(&project.subtitle_font)
+            .cloned()
+            .collect();
 
         self.takes_what_is_asked_for(&self.roots_around(&self.opened.folder), fonts);
     }
@@ -398,7 +404,7 @@ impl Gathered {
             }
         }
 
-        gathering.takes_the_fonts_of_scripts();
+        gathering.takes_its_fonts();
         gathering.takes_what_its_packs_hold();
 
         Ok(gathering.gathered)

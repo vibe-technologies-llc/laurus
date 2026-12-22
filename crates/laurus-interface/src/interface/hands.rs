@@ -4,7 +4,7 @@ use bevy_ecs::{entity::Entity, world::World};
 use laurus_core::Asks;
 use laurus_scene::Id;
 
-use super::{Does, Interface, LineOfAField, Pressed, Reachable, Scrolled, Typing, Way};
+use super::{Does, Interface, Lettered, LineOfAField, Pressed, Reachable, Scrolled, Typing, Way};
 use crate::{
     faces::Shaped,
     parts::{Field, Scrolls, Slider, Tick, Words},
@@ -400,7 +400,12 @@ impl Interface {
         let written = Written::of(field, words.as_ref(), None);
         let mirrors = self.laid.mirrors[block];
 
-        let shaped = scale.shaped(&mut self.pen.as_mut()?.faces, &written.words, 0.0, mirrors);
+        let shaped = scale.shaped(
+            &mut self.pen.as_mut()?.faces,
+            Lettered::plainly(&written.words),
+            0.0,
+            mirrors,
+        );
         let slid = self.typing.as_ref().map_or(0.0, |typing| typing.slid);
 
         let begins = self

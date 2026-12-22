@@ -446,7 +446,7 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   (`makes_room_below`), and while a field is typed in, the whole top panel it hangs from is lifted so the field ends a little
   above that room and no farther than its own top allows
   (`a_field_that_lies_in_the_room_taken_is_lifted_above_it_while_it_is_typed_in`,
-  `a_field_low_on_the_screen_stays_in_sight_above_the_keyboard`).
+  `a_field_low_on_the_screen_stays_in_sight_above_the_keyboard`). Subtitles are lifted above it too (`video.md`).
 - **It follows `WORDS`**: its keys grow by what larger words lack of them and the room it takes is what it came to
   (`the_keyboard_follows_how_large_words_are_and_stays_on_the_screen`).
 - A key held down does not repeat; only a way does.
@@ -490,6 +490,15 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
 - **Letters are shaped by `cosmic-text`** and come from Inter and two fonts of signs built in,
   or from the file `words` names in `font`, found as a model is. A font that is missing or none is
   said once in the log and stood in for.
+- **Words with an `Emphasised` beside them lean, are heavy or are underlined in parts** (`emphasis.rs`): no part a scene
+  stores, but a component the runtime spawns with the words, made with them out of spans (`Emphasised::read`) and heeded while
+  the panel shows just what is written in it. One font is enough: a leaning letter is slanted unless its font leans already,
+  a heavy one's outline is grown on every side by the pen (`HEAVY`, a flag of ours in the letter's `CacheKey`, so it has a spot
+  of its own on the sheet), and neither moves a letter, so what joins stays joined and what is laid out is as wide as if it
+  were plain (`letters_that_join_stay_joined_where_their_emphasis_changes`,
+  `heavy_letters_cover_more_and_stand_where_plain_ones_do`). The line below the underlined goes under the blanks between words
+  and not under those at its ends
+  (`a_line_is_drawn_below_what_is_underlined_on_each_line_and_not_below_the_blank_around_it`).
 - **Letters are drawn by `swash`, through `Pen` (`pen.rs`)**, which asks for a letter's bounds first: an outline
   farther out than `FARTHEST_FROM_ITS_PLACE`, larger than `MOST_PIXELS` or of more than `MOST_LAYERS` colours is not drawn,
   as it would be filled in memory nobody has. **The pictures a font holds of its signs never reach `swash`**, whose

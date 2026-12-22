@@ -8,7 +8,7 @@ use tracing_subscriber::{layer::SubscriberExt as _, registry};
 use super::{Driven, id};
 use crate::{
     bench::Ask,
-    lettering::{CHOOSES_A_FONT, LANGUAGE, NEW_FONT},
+    lettering::{CHOOSES_A_FONT, LANGUAGE, NEW_FONT, OF_THE_ENGINE, SUBTITLE_FONT},
     log::Messages,
 };
 
@@ -240,6 +240,8 @@ fn the_language_and_the_fonts_of_a_project_are_chosen_in_its_settings_and_spoken
     driven.click_on("Polish");
     driven.click_beside("Arabic font", "fonts/arabic.ttf");
     driven.click_on("fonts/other.ttf");
+    driven.click_beside(SUBTITLE_FONT, CHOOSES_A_FONT);
+    driven.click_on("fonts/arabic.ttf");
 
     assert_eq!(project().language.as_deref(), Some("en"));
 
@@ -250,8 +252,10 @@ fn the_language_and_the_fonts_of_a_project_are_chosen_in_its_settings_and_spoken
     assert_eq!(driven.stage.speech_as_asked().language(), "pl");
     assert_eq!(project().language.as_deref(), Some("pl"));
     assert_eq!(project().fonts["arabic"], "fonts/other.ttf");
+    assert_eq!(project().subtitle_font.as_deref(), Some("fonts/arabic.ttf"));
 
     opens(&mut driven);
+    driven.click_beside(SUBTITLE_FONT, OF_THE_ENGINE);
     driven.click_beside("Arabic font", "Leave Arabic without a font");
     driven.click_beside(NEW_FONT, "Arabic");
     driven.click_on("Hebrew");
@@ -266,6 +270,7 @@ fn the_language_and_the_fonts_of_a_project_are_chosen_in_its_settings_and_spoken
         project().fonts,
         [("hebrew".to_owned(), "fonts/arabic.ttf".to_owned())].into()
     );
+    assert_eq!(project().subtitle_font, None);
 }
 
 #[test]

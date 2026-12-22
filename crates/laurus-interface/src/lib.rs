@@ -1,5 +1,6 @@
 mod drawn;
 mod easing;
+mod emphasis;
 mod error;
 mod faces;
 mod filled;
@@ -18,11 +19,12 @@ mod worn;
 pub use crate::{
     drawn::{Corner, Drawn, Run, Source},
     easing::{Ease, Eased, Eases, Over},
+    emphasis::{Emphasis, Emphasised},
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
-        Eye, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, Way, WritesAt,
-        is_of_the_interface, read_as,
+        Eye, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, UNITS_DOWN_THE_SCREEN, Way,
+        WritesAt, is_of_the_interface, read_as,
     },
     laid::Rect,
     parts::{

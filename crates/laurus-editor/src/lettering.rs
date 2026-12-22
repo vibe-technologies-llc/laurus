@@ -17,13 +17,16 @@ const UNLESS_SAID: &str = "en";
 const WRITTEN_WITHOUT_A_FONT: [&str; 3] = ["cyrillic", "greek", "latin"];
 const WIDTH_OF_A_CHOICE: f32 = 180.0;
 const ROWS_OF_FONTS_SEEN: usize = 4;
-const ROWS_BESIDE_THE_FONTS: usize = 2;
+const ROWS_BESIDE_THE_FONTS: usize = 3;
 const HINT_OF_THE_LANGUAGE: &str =
     "What the game is written in. A word another language lacks is said in it.";
 const HINT_OF_A_FONT: &str =
     "The letters of this script are drawn from it, wherever the font of the words has none";
 pub const LANGUAGE: &str = "Language";
 pub const NEW_FONT: &str = "Font for";
+const HINT_OF_THE_SUBTITLES: &str = "What is said beneath a film or a sound is written in it, and in the font of the engine without one";
+pub const OF_THE_ENGINE: &str = "Write subtitles in the font of the engine";
+pub const SUBTITLE_FONT: &str = "Subtitle font";
 pub const CHOOSES_A_FONT: &str = "Choose a font";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -106,6 +109,7 @@ impl Lettering {
             .show(ui, |ui| self.fonts_of_scripts(ui, project));
 
         self.another(ui, project);
+        self.of_the_subtitles(ui, project);
     }
 
     fn font(&self, ui: &mut Ui, salt: &str, file: Option<&str>) -> Option<&str> {
@@ -144,20 +148,49 @@ impl Lettering {
                     taken_away = Some(script.clone());
                 }
 
-                ui.label(
-                    RichText::new(if self.fonts.contains(file) {
-                        ""
-                    } else {
-                        "Not among the project's fonts"
-                    })
-                    .color(look::WARNING),
-                );
+                self.says_what_is_missing(ui, file);
             });
         }
 
         if let Some(script) = taken_away {
             project.fonts.remove(&script);
         }
+    }
+
+    fn says_what_is_missing(&self, ui: &mut Ui, file: &str) {
+        if !self.fonts.iter().any(|font| font == file) {
+            ui.label(RichText::new("Not among the project's fonts").color(look::WARNING));
+        }
+    }
+
+    fn of_the_subtitles(&self, ui: &mut Ui, project: &mut Project) {
+        labelled(ui, SUBTITLE_FONT, |ui| {
+            let of = &mut project.subtitle_font;
+
+            if self.fonts.is_empty() && of.is_none() {
+                ui.label(RichText::new("No font is among its files").color(look::DIM));
+
+                return;
+            }
+
+            if let Some(font) = self.font(ui, "subtitles", of.as_deref()) {
+                *of = Some(font.to_owned());
+            }
+
+            let Some(file) = of.clone() else {
+                return;
+            };
+
+            if look::icon_button(ui, Icon::Remove, OF_THE_ENGINE)
+                .on_hover_text(OF_THE_ENGINE)
+                .clicked()
+            {
+                *of = None;
+            }
+
+            self.says_what_is_missing(ui, &file);
+        })
+        .on_hover_text(HINT_OF_THE_SUBTITLES);
     }
 
     fn another(&mut self, ui: &mut Ui, project: &mut Project) {

@@ -149,7 +149,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is
   (*Staging*). A project without it shows the engine's picture alone; the editor keeps the line and has no row for it.
 - **`language = "en"` is the language the game is made in and `fonts.arabic = "fonts/arabic.ttf"` the font of a script**
-  (`interface.md`, *Words in every language*). One laurus does not know is said in the log and left out. Both are
+  (`interface.md`, *Words in every language*). One laurus does not know is said in the log and left out.
+  `subtitle_font = "fonts/film.ttf"` is the font subtitles are written in (`video.md`). All three are
   chosen in the editor's project settings (`editor.md`, *The language of a project*).
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
   one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit

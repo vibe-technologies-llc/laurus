@@ -4,6 +4,7 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 
 use super::{SIZE, ink};
 use crate::{
+    emphasis::UNEMPHASISED,
     faces::{Faces, Inked, Line, Shaped, Unwritten},
     interface::{Interface, Stroke, Way},
     laid::Rect,
@@ -95,6 +96,7 @@ fn shaped(says: &str) -> Arc<Shaped> {
         size: 32.0,
         within: None,
         across: 0.0,
+        emphasised: &UNEMPHASISED,
     });
 
     assert_eq!(faces.take_what_no_font_writes(), []);

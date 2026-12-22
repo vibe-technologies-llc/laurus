@@ -836,6 +836,7 @@ beside the scene, in the project or among the sources and never outside them (`s
   the Settings, a script is offered as one of them is written in it (`scripts_written_in`), those Inter has no letters of
   first, and a font is one of the files of the project's folder. What the project names and nobody has is shown as it is written, in `WARNING`
   (`a_language_and_a_font_a_project_cannot_have_are_shown_as_they_are_written`). A script none of the languages takes is named in the file.
+  The font of the subtitles (`video.md`) is chosen beneath them, or left to be the engine's.
 - Written by Save as the keys are, and the open scene speaks the language at once, whether it plays or not
   (`the_language_and_the_fonts_of_a_project_are_chosen_in_its_settings_and_spoken_at_once`).
 

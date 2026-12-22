@@ -184,7 +184,7 @@ fn a_table_beside_the_scene_is_heeded_before_its_projects_and_that_before_its_pa
 
     scratch.says(
         "project.toml",
-        "laurus = \"project\"\nversion = 2\nname = \"Words\"\nlanguage = \"pl\"\npacks = [\"more\"]\nfonts = { arabic = \"a.ttf\", klingon = \"k.ttf\" }\n",
+        "laurus = \"project\"\nversion = 2\nname = \"Words\"\nlanguage = \"pl\"\npacks = [\"more\"]\nsubtitle_font = \"film.ttf\"\nfonts = { arabic = \"a.ttf\", klingon = \"k.ttf\" }\n",
     );
     scratch.table("scenes/words/en.toml", "near = \"beside\"");
     scratch.table("words/en.toml", "near = \"project\"\nmiddle = \"project\"");
@@ -204,6 +204,7 @@ fn a_table_beside_the_scene_is_heeded_before_its_projects_and_that_before_its_pa
     assert_eq!(says(&speech, "far").as_deref(), Some("pack"));
     assert_eq!(speech.languages_of_the_game(), ["en", "pl"]);
     assert_eq!(speech.fonts().keys().collect::<Vec<_>>(), ["arabic"]);
+    assert_eq!(files.subtitle_font(), "film.ttf");
     assert_eq!(says(files.speech(), "far").as_deref(), Some("dalej"));
     assert_eq!(says(files.speech(), "farthest"), None);
 }

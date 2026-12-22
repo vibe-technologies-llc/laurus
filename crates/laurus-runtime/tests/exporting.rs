@@ -134,7 +134,7 @@ fn the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export() {
     let scratch = Scratch::with_a_scene();
     let project = begun(
         &scratch,
-        "laurus = \"project\"\nversion = 2\n\nname = \"Letters\"\nopens = \"first.toml\"\nfonts = { arabic = \"fonts/arabic.ttf\", hebrew = \"fonts/hebrew.ttf\", thai = \"fonts/thai.ttf\" }\n",
+        "laurus = \"project\"\nversion = 2\n\nname = \"Letters\"\nopens = \"first.toml\"\nsubtitle_font = \"fonts/film.ttf\"\nfonts = { arabic = \"fonts/arabic.ttf\", hebrew = \"fonts/hebrew.ttf\", thai = \"fonts/thai.ttf\" }\n",
     );
     let into = scratch.path("export");
 
@@ -145,6 +145,7 @@ fn the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export() {
             "laurus = \"words\"\nversion = 1\n",
         ),
         (project.join("fonts"), "arabic.ttf", "a font"),
+        (scratch.path("sources/fonts"), "film.ttf", "a font"),
         (scratch.path("sources/fonts"), "hebrew.ttf", "a font"),
     ] {
         fs::create_dir_all(&folder).expect("a folder");
@@ -162,7 +163,12 @@ fn the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export() {
     let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
     let named: Vec<&str> = pack.names().collect();
 
-    for packed in ["words/ar.toml", "fonts/arabic.ttf", "fonts/hebrew.ttf"] {
+    for packed in [
+        "words/ar.toml",
+        "fonts/arabic.ttf",
+        "fonts/hebrew.ttf",
+        "fonts/film.ttf",
+    ] {
         assert!(named.contains(&packed), "{packed} {named:?}");
     }
 

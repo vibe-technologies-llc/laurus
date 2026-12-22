@@ -13,13 +13,14 @@ use laurus_script::{Faults, Scripts};
 
 use super::{
     Chosen, INTERFACE, KEYBOARD, Keyboard, Pointing, Strokes, Unseen, hears_what_was_seen,
-    looked_for, writes_at,
+    looked_for, typed_with, writes_at,
 };
 use crate::{
     course::{Wish, Wished},
     game::{Bound, Game},
     preferences::Volumes,
     reading::is_asked_of,
+    subtitles::TypedWith,
 };
 
 const WORLD_IN: Area = Area {
@@ -973,6 +974,18 @@ fn a_pad_that_chooses_a_field_brings_the_keyboard_and_types_into_it_and_the_tape
             .is_some_and(|room| (200.0..540.0).contains(&room))
     );
 
+    assert_eq!(
+        typed_with(&game.world, screen),
+        game.world
+            .resource::<Keyboard>()
+            .room_below(screen)
+            .map(|room_below| TypedWith {
+                room_below,
+                into: game.world.resource::<Interface>().is_laid_in(name),
+            })
+    );
+    assert!(typed_with(&game.world, screen).is_some_and(|typed| typed.into.is_some()));
+
     types_on_the_screen(&mut game, &["Shift", "A", "b", "1"]);
 
     assert_eq!(says(&game, "name"), "Ab1");
@@ -990,6 +1003,7 @@ fn a_pad_that_chooses_a_field_brings_the_keyboard_and_types_into_it_and_the_tape
 
     assert_eq!(game.world.resource::<Interface>().typed_in(), None);
     assert!(!game.world.resource::<Keyboard>().is_up());
+    assert_eq!(typed_with(&game.world, screen), None);
     assert!(!game.world.resource::<Bound>().0.is_in(KEYBOARD));
     assert!(game.world.resource::<Bound>().0.is_in(INTERFACE));
     assert_eq!(says(&game, "named"), "Ab1");

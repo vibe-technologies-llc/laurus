@@ -16,8 +16,10 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_core::span;
-use laurus_interface::{Interface, Language, Panel, Rect, Speech, Words};
-use laurus_video::{MOST_BYTES_OF_SUBTITLES, Subtitles};
+use laurus_interface::{
+    Emphasis, Emphasised, Interface, Language, Panel, Rect, Speech, UNITS_DOWN_THE_SCREEN, Words,
+};
+use laurus_video::{Cue, MOST_BYTES_OF_SUBTITLES, Subtitles};
 
 use crate::{
     cutscenes::SaidIn,
@@ -26,6 +28,7 @@ use crate::{
     roots::Roots,
     settings::{language_of_the_system, languages},
     speech::is_spoken_in,
+    watch::{Eye, Watcher},
 };
 
 pub const EXTENSION: &str = "vtt";
@@ -42,6 +45,8 @@ const BACKING_OPACITY: f32 = 0.66;
 const SHARE_OF_THE_SCREEN: f32 = 0.8;
 const ABOVE_THE_BOTTOM: f32 = 54.0;
 const BETWEEN: f32 = 10.0;
+const ABOVE_WHAT_IS_TYPED_WITH: f32 = 16.0;
+const BELOW_EVERY_LINE: i32 = i32::MAX;
 const AROUND_THE_WORDS: f32 = 12.0;
 const ROUND: f32 = 8.0;
 const BOTTOM: &str = "bottom";
@@ -71,11 +76,26 @@ pub(crate) struct Asked {
 #[derive(Debug, Default)]
 pub(crate) struct Subtitled {
     said: Vec<(Option<&'static str>, Subtitles)>,
+    read_from: Vec<String>,
 }
 
-enum Held {
-    Looking,
-    Here(Arc<Subtitled>),
+#[derive(Default)]
+struct Held {
+    here: Option<Arc<Subtitled>>,
+    is_looked_for: bool,
+    is_to_be_looked_for_again: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Said {
+    says: String,
+    emphasised: Emphasised,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TypedWith {
+    pub room_below: f32,
+    pub into: Option<Rect>,
 }
 
 type WasFound = (String, Subtitled);
@@ -85,11 +105,16 @@ pub(crate) struct Captions {
     held: HashMap<String, Held>,
     says: Sender<WasFound>,
     said: Receiver<WasFound>,
+    eye: Eye,
+    written_again: Receiver<String>,
+    speaking: HashSet<String>,
     of_the_system: Option<&'static str>,
-    shown: Vec<String>,
+    shown: Vec<Said>,
     larger: f32,
+    font: String,
     world: World,
     root: Option<Entity>,
+    foot: Option<Entity>,
     words: Vec<Entity>,
 }
 
@@ -149,11 +174,36 @@ fn read(roots: &Roots, name: &str) -> Option<Result<Subtitles>> {
     Some(read)
 }
 
+impl From<&Cue> for Said {
+    fn from(cue: &Cue) -> Self {
+        let (says, emphasised) = Emphasised::read(cue.spans.iter().map(|span| {
+            let emphasis = Emphasis {
+                leans: span.style.italic,
+                is_heavy: span.style.bold,
+                is_underlined: span.style.underlined,
+            };
+
+            (span.text.as_str(), emphasis)
+        }));
+
+        Self { says, emphasised }
+    }
+}
+
 impl Subtitled {
-    pub fn found_beside(roots: &Roots, file: &str) -> Self {
-        let said = names_beside(file)
-            .filter_map(|(language, name)| match read(roots, &name)? {
-                Ok(subtitles) => Some((language, subtitles)),
+    pub fn found_beside(roots: &Roots, file: &str, eye: &Eye) -> Self {
+        let found: Vec<(Option<&'static str>, String)> = names_beside(file)
+            .filter(|(_, name)| roots.found(name).is_ok())
+            .collect();
+
+        for (_, name) in &found {
+            eye.on(name);
+        }
+
+        let said = found
+            .iter()
+            .filter_map(|(language, name)| match read(roots, name)? {
+                Ok(subtitles) => Some((*language, subtitles)),
 
                 Err(error) => {
                     tracing::warn!(
@@ -166,7 +216,10 @@ impl Subtitled {
             })
             .collect();
 
-        Self { said }
+        Self {
+            said,
+            read_from: found.into_iter().map(|(_, name)| name).collect(),
+        }
     }
 
     pub fn in_language(&self, wanted: Option<&str>) -> Option<&Subtitles> {
@@ -199,8 +252,9 @@ impl HeardFrom {
 }
 
 impl Captions {
-    pub fn within(roots: Roots) -> Self {
+    pub fn within(roots: Roots, watcher: &Watcher) -> Self {
         let (says, said) = channel();
+        let (eye, written_again) = watcher.eye();
         let mut world = World::new();
 
         world.insert_resource(Interface::default());
@@ -210,50 +264,108 @@ impl Captions {
             held: HashMap::new(),
             says,
             said,
+            eye,
+            written_again,
+            speaking: HashSet::new(),
             of_the_system: language_of_the_system(|variable| env::var(variable).ok()),
             shown: Vec::new(),
             larger: 1.0,
+            font: String::new(),
             world,
             root: None,
+            foot: None,
             words: Vec::new(),
         }
     }
 
-    fn takes_what_was_found(&mut self) {
-        while let Ok((file, subtitled)) = self.said.try_recv() {
-            self.held.insert(file, Held::Here(Arc::new(subtitled)));
+    fn is_found(&mut self, (file, subtitled): WasFound) {
+        let Some(held) = self.held.get_mut(&file) else {
+            return;
+        };
+
+        held.here = Some(Arc::new(subtitled));
+        held.is_looked_for = false;
+
+        if held.is_to_be_looked_for_again {
+            self.looks_for(&file);
         }
     }
 
-    fn subtitled(&mut self, file: &str) -> Option<Arc<Subtitled>> {
-        match self.held.get(file) {
-            Some(Held::Here(subtitled)) => Some(Arc::clone(subtitled)),
-            Some(Held::Looking) => None,
+    fn takes_what_was_found(&mut self) {
+        while let Ok(found) = self.said.try_recv() {
+            self.is_found(found);
+        }
+    }
 
-            None => {
-                let (roots, says, file) = (self.roots.clone(), self.says.clone(), file.to_owned());
+    fn looks_for(&mut self, file: &str) {
+        let held = self.held.entry(file.to_owned()).or_default();
 
-                self.held.insert(file.clone(), Held::Looking);
-                rayon::spawn(move || {
-                    let _reads = span("read subtitles");
-                    let subtitled = Subtitled::found_beside(&roots, &file);
+        if held.is_looked_for {
+            held.is_to_be_looked_for_again = true;
 
-                    says.send((file, subtitled)).ok();
-                });
+            return;
+        }
 
-                None
+        held.is_looked_for = true;
+        held.is_to_be_looked_for_again = false;
+
+        let (roots, says, eye) = (self.roots.clone(), self.says.clone(), self.eye.clone());
+        let file = file.to_owned();
+
+        rayon::spawn(move || {
+            let _reads = span("read subtitles");
+            let subtitled = Subtitled::found_beside(&roots, &file, &eye);
+
+            says.send((file, subtitled)).ok();
+        });
+    }
+
+    fn looks_for_all_of(&mut self, speaking: &[Speaking]) {
+        self.takes_what_was_found();
+
+        let written_again: HashSet<String> = self.written_again.try_iter().collect();
+        let changed: Vec<String> = self
+            .held
+            .iter()
+            .filter(|(_, held)| {
+                held.here.as_ref().is_some_and(|subtitled| {
+                    subtitled
+                        .read_from
+                        .iter()
+                        .any(|name| written_again.contains(name))
+                })
+            })
+            .map(|(file, _)| file.clone())
+            .collect();
+
+        for file in changed {
+            self.looks_for(&file);
+        }
+
+        for one in speaking {
+            let begins = !self.speaking.contains(&one.file);
+            let may_have_changed = begins && !self.roots.are_packed();
+
+            if may_have_changed || !self.held.contains_key(&one.file) {
+                self.looks_for(&one.file);
             }
         }
+
+        self.speaking.clear();
+        self.speaking
+            .extend(speaking.iter().map(|one| one.file.clone()));
+    }
+
+    fn subtitled(&self, file: &str) -> Option<Arc<Subtitled>> {
+        self.held.get(file)?.here.clone()
     }
 
     pub fn are_said_in(&self, language: Language) -> bool {
-        self.held.values().any(|held| match held {
-            Held::Looking => false,
-            Held::Here(subtitled) => subtitled
-                .said
-                .iter()
-                .any(|(said_in, _)| *said_in == Some(language)),
-        })
+        self.held
+            .values()
+            .filter_map(|held| held.here.as_ref())
+            .flat_map(|subtitled| &subtitled.said)
+            .any(|(said_in, _)| *said_in == Some(language))
     }
 
     pub fn follow(
@@ -261,12 +373,12 @@ impl Captions {
         (speaking, lines): (&[Speaking], &[SaidIn]),
         ears: DVec3,
         asked: Asked,
-        speech: &Speech,
+        (speech, font): (&Speech, &str),
     ) {
-        self.takes_what_was_found();
+        self.looks_for_all_of(speaking);
         is_spoken_in(&mut self.world, speech.clone());
 
-        let mut said: Vec<(f32, String)> = Vec::new();
+        let mut said: Vec<(f32, Said)> = Vec::new();
 
         for one in speaking {
             let Some(subtitled) = self.subtitled(&one.file) else {
@@ -287,8 +399,8 @@ impl Captions {
                 subtitles
                     .at(one.seconds)
                     .into_iter()
-                    .map(|cue| (loudness, cue.plain()))
-                    .filter(|(_, says)| !says.trim().is_empty()),
+                    .map(|cue| (loudness, Said::from(cue)))
+                    .filter(|(_, said)| !said.says.trim().is_empty()),
             );
         }
 
@@ -296,20 +408,32 @@ impl Captions {
             lines
                 .iter()
                 .filter(|line| (asked.on || line.always) && !line.says.trim().is_empty())
-                .map(|line| (f32::INFINITY, line.says.clone())),
+                .map(|line| {
+                    let said = Said {
+                        says: line.says.clone(),
+                        ..Said::default()
+                    };
+
+                    (f32::INFINITY, said)
+                }),
         );
 
         let mut seen = HashSet::new();
 
-        said.sort_by(|one, other| other.0.total_cmp(&one.0).then_with(|| one.1.cmp(&other.1)));
-        said.retain(|(_, says)| seen.insert(says.clone()));
+        said.sort_by(|(loudness, one), (other_loudness, other)| {
+            other_loudness
+                .total_cmp(loudness)
+                .then_with(|| one.says.cmp(&other.says))
+        });
+        said.retain(|(_, one)| seen.insert(one.says.clone()));
         said.truncate(MOST_SAID_AT_ONCE);
 
-        let shown: Vec<String> = said.into_iter().map(|(_, says)| says).collect();
+        let shown: Vec<Said> = said.into_iter().map(|(_, one)| one).collect();
 
-        if shown != self.shown || asked.larger != self.larger {
+        if shown != self.shown || asked.larger != self.larger || font != self.font {
             self.shown = shown;
             self.larger = asked.larger;
+            font.clone_into(&mut self.font);
             self.lays_them_out_anew();
         }
     }
@@ -317,38 +441,31 @@ impl Captions {
     pub fn wait_for_all_of(&mut self, speaking: &[Speaking]) {
         let began = Instant::now();
 
-        self.takes_what_was_found();
+        self.looks_for_all_of(speaking);
 
-        for one in speaking {
-            self.subtitled(&one.file);
-        }
-
-        while began.elapsed() < LONGEST_WAIT
-            && self.held.values().any(|held| matches!(held, Held::Looking))
-        {
+        while began.elapsed() < LONGEST_WAIT && self.held.values().any(|held| held.is_looked_for) {
             match self.said.recv_timeout(LOOKS_AGAIN_AFTER) {
-                Ok((file, subtitled)) => {
-                    self.held.insert(file, Held::Here(Arc::new(subtitled)));
-                }
-
+                Ok(found) => self.is_found(found),
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
             }
         }
     }
 
     #[cfg(test)]
-    pub fn said(&self) -> &[String] {
-        &self.shown
+    pub fn said(&self) -> Vec<&str> {
+        self.shown.iter().map(|one| one.says.as_str()).collect()
     }
 
     pub fn starts_over(&mut self) {
         self.held.clear();
+        self.speaking.clear();
         self.shown.clear();
         self.lets_them_go();
     }
 
     fn lets_them_go(&mut self) {
         self.words.clear();
+        self.foot = None;
 
         if let Some(root) = self.root.take() {
             self.world.despawn(root);
@@ -380,7 +497,7 @@ impl Captions {
 
         self.root = Some(root);
 
-        for (rank, says) in self.shown.iter().enumerate() {
+        for (rank, one) in self.shown.iter().enumerate() {
             let words = self.world.spawn((
                 Panel {
                     rank: rank as i32,
@@ -391,12 +508,14 @@ impl Captions {
                     ..Panel::default()
                 },
                 Words {
-                    says: says.clone(),
+                    says: one.says.clone(),
                     size: SIZE,
+                    font: self.font.clone(),
                     colour: INK,
                     stands: MIDDLE.to_owned(),
                     ..Words::default()
                 },
+                one.emphasised.clone(),
                 ChildOf(root),
             ));
 
@@ -404,16 +523,32 @@ impl Captions {
         }
     }
 
-    pub fn shows(
-        &mut self,
-        screen: [u32; 2],
-        ink: &dyn Fn([f32; 3], f32) -> [f32; 4],
-        brings_a_font: &dyn Fn(&str, &mut Interface),
-    ) -> Option<&Interface> {
-        if self.shown.is_empty() {
-            return None;
+    fn stands_clear_of(&mut self, pixels: f32, screen: [u32; 2]) {
+        let units = pixels * UNITS_DOWN_THE_SCREEN / screen[1].max(1) as f32;
+        let high = units + ABOVE_WHAT_IS_TYPED_WITH - ABOVE_THE_BOTTOM - BETWEEN;
+
+        if let Some(foot) = self.foot.take() {
+            self.world.despawn(foot);
         }
 
+        if let Some(root) = self.root
+            && pixels > 0.0
+            && high > 0.0
+        {
+            let foot = self.world.spawn((
+                Panel {
+                    rank: BELOW_EVERY_LINE,
+                    high: Some(high),
+                    ..Panel::default()
+                },
+                ChildOf(root),
+            ));
+
+            self.foot = Some(foot.id());
+        }
+    }
+
+    fn lays_out(&mut self, screen: [u32; 2], brings_a_font: &dyn Fn(&str, &mut Interface)) {
         self.world
             .resource_scope(|world, mut interface: Mut<'_, Interface>| {
                 interface.lays_out(world, screen, &|_| None);
@@ -427,12 +562,46 @@ impl Captions {
 
                     interface.lays_out(world, screen, &|_| None);
                 }
-
-                says_what_is_not_said(&mut interface);
-                interface.draws(ink);
             });
+    }
+
+    fn lies_over(&self, other: &Rect) -> bool {
+        self.laid_in()
+            .iter()
+            .any(|(_, rect)| rect.cut_to(Some(other)).size.iter().all(|side| *side > 0.0))
+    }
+
+    pub fn shows(
+        &mut self,
+        screen: [u32; 2],
+        typed: Option<TypedWith>,
+        ink: &dyn Fn([f32; 3], f32) -> [f32; 4],
+        brings_a_font: &dyn Fn(&str, &mut Interface),
+    ) -> Option<&Interface> {
+        if self.shown.is_empty() {
+            return None;
+        }
+
+        self.stands_clear_of(typed.map_or(0.0, |typed| typed.room_below), screen);
+        self.lays_out(screen, brings_a_font);
+
+        if let Some(into) = typed.and_then(|typed| typed.into)
+            && self.lies_over(&into)
+        {
+            self.stands_clear_of(screen[1] as f32 - into.at[1], screen);
+            self.lays_out(screen, brings_a_font);
+        }
+
+        let mut interface = self.world.resource_mut::<Interface>();
+
+        says_what_is_not_said(&mut interface);
+        interface.draws(ink);
 
         Some(self.world.resource::<Interface>())
+    }
+
+    pub fn takes_a_font_again(&mut self, file: &str, brings_a_font: &dyn Fn(&str, &mut Interface)) {
+        brings_a_font(file, &mut self.world.resource_mut::<Interface>());
     }
 
     pub fn laid_in(&self) -> Vec<(String, Rect)> {
@@ -441,7 +610,7 @@ impl Captions {
         self.shown
             .iter()
             .zip(&self.words)
-            .filter_map(|(says, words)| Some((says.clone(), interface.is_laid_in(*words)?)))
+            .filter_map(|(one, words)| Some((one.says.clone(), interface.is_laid_in(*words)?)))
             .collect()
     }
 }

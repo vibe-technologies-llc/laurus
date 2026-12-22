@@ -2,6 +2,7 @@ use bevy_ecs::world::World;
 use laurus_fuzz::{Fuzzer, Verdict};
 
 use crate::{
+    emphasis::{Emphasis, Emphasised},
     faces::{Faces, Line},
     interface::Interface,
     parts::{Field, MOST_TYPED, Panel, Words},
@@ -19,6 +20,11 @@ const FONT: &str = "font.ttf";
 const SIZE: [u32; 2] = [1920, 1080];
 const A_WHOLE_SHEET_AND_WHAT_GOES_ON_IT: u64 = 1 << 30;
 const ROOM: usize = 40;
+const EVERY_EMPHASIS: Emphasis = Emphasis {
+    leans: true,
+    is_heavy: true,
+    is_underlined: true,
+};
 const MOST_OF_A_TABLE: u64 = 1 << 26;
 const SPOKEN: [Language; 3] = ["en", "ar", "fa"];
 const A_TABLE: &str = r#"laurus = "words"
@@ -79,6 +85,11 @@ fn a_font_of_any_bytes_writes_words_or_is_refused() {
                 60.0,
             ));
 
+            world.spawn((
+                shows(Words::default(), 800.0),
+                Emphasised::read([(SAYS, EVERY_EMPHASIS)]).1,
+            ));
+
             interface.lays_out(&mut world, SIZE, &|_| None);
             interface.draws(&ink);
 
@@ -134,6 +145,10 @@ fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
             };
             let composed = Composed::of(says, Some([at, says.len() / 3]));
             let mut text = says.chars().take(ROOM).collect::<String>();
+            let (_, emphasised) = Emphasised::read([
+                (says.get(..at / 2).unwrap_or(says), Emphasis::default()),
+                (says, EVERY_EMPHASIS),
+            ]);
 
             let stands = put_in(&mut text, caret, says, ROOM);
 
@@ -158,6 +173,7 @@ fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
                     size: 24.0,
                     within: None,
                     across: 0.0,
+                    emphasised: &emphasised,
                 });
 
                 let line = written.line(&shaped, 0.0);

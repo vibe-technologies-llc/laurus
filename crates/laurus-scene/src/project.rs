@@ -28,6 +28,7 @@ const LONGEST_NAME_OF_A_PACK: usize = 64;
 const LIGHTING: &str = "lighting";
 const LANGUAGE: &str = "language";
 const FONTS: &str = "fonts";
+const SUBTITLE_FONT: &str = "subtitle_font";
 const TRACED: &str = "traced";
 const RASTERIZED: &str = "rasterized";
 
@@ -53,6 +54,7 @@ pub struct Project {
     pub packs: Vec<String>,
     pub language: Option<String>,
     pub fonts: BTreeMap<String, String>,
+    pub subtitle_font: Option<String>,
     besides: Table,
 }
 
@@ -78,6 +80,7 @@ impl Default for Project {
             packs: Vec::new(),
             language: None,
             fonts: BTreeMap::new(),
+            subtitle_font: None,
             besides: Table::new(),
         }
     }
@@ -259,6 +262,7 @@ impl Project {
         let waiting = file_within(&mut says, WAITING)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
         let fonts = files_by_name(&mut says, FONTS)?;
+        let subtitle_font = file_within(&mut says, SUBTITLE_FONT)?;
 
         Ok(Self {
             name: said(&mut says, NAME, text)?.unwrap_or_default(),
@@ -273,6 +277,7 @@ impl Project {
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
             language: said(&mut says, LANGUAGE, text)?,
             fonts,
+            subtitle_font,
             besides: says,
         })
     }
@@ -294,6 +299,7 @@ impl Project {
             (ICON, &self.icon),
             (WAITING, &self.waiting),
             (LANGUAGE, &self.language),
+            (SUBTITLE_FONT, &self.subtitle_font),
         ] {
             if let Some(said) = said {
                 says.insert(key.to_owned(), Value::String(said.clone()));
@@ -445,6 +451,7 @@ leap = ["KeyJ"]
             ("language = 7", "language"),
             ("fonts = \"arabic.ttf\"", "fonts"),
             ("fonts.arabic = [\"arabic.ttf\"]", "fonts"),
+            ("subtitle_font = [\"film.ttf\"]", "subtitle_font"),
         ] {
             assert!(
                 matches!(read(wrong), Err(Error::SaysWrong { key, .. }) if key == of),
@@ -461,6 +468,8 @@ leap = ["KeyJ"]
             ("waiting", "/etc/waiting.toml"),
             ("fonts.arabic", "../arabic.ttf"),
             ("fonts.arabic", "/etc/arabic.ttf"),
+            ("subtitle_font", "../film.ttf"),
+            ("subtitle_font", "/etc/film.ttf"),
         ] {
             assert!(matches!(
                 read(&format!("{key} = \"{file}\"")),
@@ -495,6 +504,24 @@ leap = ["KeyJ"]
             Project::read(&project.written()).expect("a project"),
             project
         );
+    }
+
+    #[test]
+    fn a_project_names_a_font_for_its_subtitles_and_one_written_before_it_could_names_none() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Letters\"\n";
+        let newer = format!("{older}subtitle_font = \"fonts/film.ttf\"\n");
+
+        let [older, newer] = [older, &newer].map(|text| Project::read(text).expect("a project"));
+
+        assert_eq!(older.subtitle_font, None);
+        assert_eq!(newer.subtitle_font.as_deref(), Some("fonts/film.ttf"));
+
+        for project in [older, newer] {
+            assert_eq!(
+                Project::read(&project.written()).expect("a project"),
+                project
+            );
+        }
     }
 
     #[test]
