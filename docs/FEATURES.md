@@ -220,21 +220,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
-- [S] **Walkers who have arrived step aside** (`navigation.md`): one who stands where it was sent is still in the way of the
-  others, even at the foot of a ladder.
-- [S] **Navigation seen by an agent** (`mcp.md`): the server's `aspect` does not offer what `--shows navigation` draws.
-- [S] **Figures that climb** (`motion.md`, `asset.md`): the plain figures have no clip for a ladder, so they glide up it.
-- [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, and the time it has
-  lain still and a rise half done kept by a save.
-- [S] **Breaking many things at once** (`breaking.md`): what breaks in one step spread over several, so a row of walls
-  struck together does not make a late frame.
-- [S] **What strikes goes through** (`breaking.md`): what breaks a thing carries on with the speed it has left, where it
-  now bounces off as it would from the whole.
-- [M] **Cloth, further** (`cloth.md`): cloth that meets itself and other cloth, and thin solids met by its triangles and
-  not by its corners alone.
-- [S] **What a driven vehicle tows, put right with it** (`net.md`): a trailer tied by a joint is not driven again with the vehicle of
-  one who joined when the host corrects it.
-- [S] **What a guest's own script changes** (`net.md`) in a part, other than a place, stays until the host next changes it.
+- [S] **Wind that knows a shelter** (`physics.md`): it blows on limbs and cloth indoors as it does outside.
+- [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
+  too, and what is once tangled is not undone.
+- [S] **What a guest shoves on foot** (`net.md`): what is tied to it by a joint does not move with it at once.
+- [S] **What a guest's own script does to whole entities** (`net.md`): one taken away, hung elsewhere or changed by a verb stays so,
+  where what it writes into a part goes back to what the host has.
+- [S] **Figures that walk backwards** (`motion.md`): in `scenes/crowd.toml` and `scenes/watch.toml` a figure faces away from where its
+  walker goes, and stands as it does.
 
 ## Animation
 
