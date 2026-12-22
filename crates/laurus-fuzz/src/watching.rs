@@ -7,6 +7,7 @@ use std::{
 
 use crate::{
     budget::{SEED, seed_asked},
+    clocks::{STALLED_AFTER, processor_time_of, taken_of, waits_for_what_sleeps},
     kept::Kept,
     scratch::Scratch,
     shrinking::shrunk,
@@ -16,7 +17,6 @@ pub const WITHIN: &str = "LAURUS_FUZZ_WITHIN";
 pub const INPUT: &str = "LAURUS_FUZZ_INPUT";
 
 const LOOKED_AT_LEAST_EVERY: Duration = Duration::from_millis(50);
-const STALLED_AFTER: u32 = 15;
 const STARTS_WITHIN: Duration = Duration::from_secs(60);
 const SHRUNK_WITHIN: Duration = Duration::from_secs(30);
 const LETTERS_SHOWN: usize = 1200;
@@ -27,6 +27,7 @@ const LINES_OF_WHAT_IS_SAID: usize = 12;
 enum Ending {
     Passed,
     Stalled,
+    Slept,
     Died { status: ExitStatus, said: String },
 }
 
@@ -117,6 +118,10 @@ fn words_for(ending: &Ending, waited: Duration) -> String {
     match ending {
         Ending::Passed => "the run ended without saying how it went".to_owned(),
         Ending::Stalled => format!("was not done after {:.0} s", waited.as_secs_f64()),
+        Ending::Slept => format!(
+            "was not done after {:.0} s, asleep for most of them",
+            waits_for_what_sleeps(waited).as_secs_f64()
+        ),
         Ending::Died { status, said } => format!("ended the process ({status})\n{said}"),
     }
 }
@@ -140,6 +145,7 @@ fn ending_of(mut run: Command, kept: &Kept, patience: Duration) -> Ending {
     let mut wait = Duration::from_millis(1);
     let mut last = None;
     let mut since = Instant::now();
+    let mut had_by_then = processor_time_of(child.id());
 
     loop {
         if let Some(status) = child.try_wait().expect("a child of our own") {
@@ -158,17 +164,30 @@ fn ending_of(mut run: Command, kept: &Kept, patience: Duration) -> Ending {
         if now != last {
             last = now;
             since = Instant::now();
+            had_by_then = processor_time_of(child.id());
         }
 
-        let patience = if last.is_none() {
-            patience.max(STARTS_WITHIN)
+        let wall = since.elapsed();
+
+        let stalled = if last.is_none() {
+            (wall >= patience.max(STARTS_WITHIN)).then_some(Ending::Stalled)
         } else {
-            patience
+            let processor = had_by_then
+                .zip(processor_time_of(child.id()))
+                .map(|(before, now)| now.saturating_sub(before));
+
+            (taken_of(wall, processor, patience) >= patience).then(|| {
+                if processor.is_some_and(|processor| processor < patience) {
+                    Ending::Slept
+                } else {
+                    Ending::Stalled
+                }
+            })
         };
 
-        if since.elapsed() >= patience {
+        if let Some(ending) = stalled {
             ended(&mut child);
-            return Ending::Stalled;
+            return ending;
         }
 
         thread::sleep(wait);

@@ -11,7 +11,7 @@ doctest = false
 parking_lot.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["param", "process", "time"] }
 
 [lints]
 workspace = true

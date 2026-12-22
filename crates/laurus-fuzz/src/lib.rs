@@ -3,6 +3,7 @@ mod tests;
 
 mod budget;
 mod bytes;
+mod clocks;
 mod dice;
 mod kept;
 mod limits;
@@ -23,6 +24,7 @@ use std::{
 pub use crate::scratch::Scratch;
 use crate::{
     budget::{Budget, seed_asked},
+    clocks::Stopwatch,
     dice::{Dice, told_apart},
     kept::{Kept, Trying},
     pool::Pool,
@@ -151,9 +153,9 @@ impl<'a> Fuzzer<'a> {
             trying.now(&input);
         }
 
-        let began = Instant::now();
+        let stopwatch = Stopwatch::started();
         let verdict = check(&input);
-        let took = began.elapsed();
+        let took = stopwatch.taken(self.longest);
 
         println!("{verdict:?} after {:.3} s", took.as_secs_f64());
 

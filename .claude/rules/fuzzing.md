@@ -23,6 +23,12 @@ our seals nor what we call sound.
   written down before it is tried, so it is there whatever the child died of.
   The clock runs from there, and a child that has yet to begin has `STARTS_WITHIN`, so a busy machine is not taken for a decoder that
   hangs (`a_slow_start_is_not_taken_for_a_run_that_never_ends`).
+- **An input is timed by what it had on a processor** (`clocks.rs`): the child by the processor time of its process, so
+  all its threads, the parent by the same read from `/proc`, and neither says longer than the clock on the wall does, so
+  work on many threads is not charged for each. A machine with much else to do then fails no sound input
+  (`an_input_that_waits_without_a_processor_is_not_said_to_hang`). What sleeps or waits for ever uses no processor, so
+  past `waits_for_what_sleeps`, five times the patience and between 5 s and 240 s, the wall clock alone is heeded
+  (`a_run_that_sleeps_for_ever_is_found`). A system without `/proc` has the wall clock only.
 - **Every seed must be taken.** A seed that is refused tests the refusal and nothing behind it, and fails the target.
 - What is taken, and what is refused for a reason not seen before, joins the seeds (`pool.rs`), so a run works
   its way in.
@@ -34,7 +40,7 @@ our seals nor what we call sound.
 ## What is watched
 
 No panic, overflow or index past an end; no more memory than `within` allows (256 MiB unless said); no input
-that takes longer than `no_longer_than` (2 s unless said). The rest is the closure's to assert of what was
+that takes longer than `no_longer_than` (2 s unless said, on a processor). The rest is the closure's to assert of what was
 taken: every number finite, every index naming something, every path inside its folder, and **what is taken can be
 written and read back as the same**, which is what finds a check the writer and the reader do not share.
 

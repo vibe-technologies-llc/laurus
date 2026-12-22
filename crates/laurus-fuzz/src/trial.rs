@@ -5,12 +5,12 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use parking_lot::Mutex;
 
-use crate::Verdict;
+use crate::{Verdict, clocks::Stopwatch};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -96,9 +96,9 @@ impl<'a> Trials<'a> {
     fn timed(&self, input: &[u8]) -> Result<(Verdict, Duration), Failure> {
         self.heard.listening.store(true, Ordering::Relaxed);
 
-        let began = Instant::now();
+        let stopwatch = Stopwatch::started();
         let ended = panic::catch_unwind(AssertUnwindSafe(|| (self.check)(input)));
-        let took = began.elapsed();
+        let took = stopwatch.taken(self.longest);
 
         self.heard.listening.store(false, Ordering::Relaxed);
 

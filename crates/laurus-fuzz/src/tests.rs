@@ -180,6 +180,40 @@ fn a_slow_start_is_not_taken_for_a_run_that_never_ends() {
     never_ends_past_four_bytes(Duration::from_millis(200));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn an_input_that_waits_without_a_processor_is_not_said_to_hang() {
+    Fuzzer::of_bytes([b"seed"])
+        .no_longer_than(Duration::from_millis(40))
+        .each(|bytes| {
+            if bytes == b"seed" {
+                thread::sleep(Duration::from_secs(1));
+            }
+
+            Verdict::Taken
+        });
+}
+
+#[test]
+fn a_run_that_sleeps_for_ever_is_found() {
+    let found = found_by(|| {
+        Fuzzer::of_bytes([[1]])
+            .no_longer_than(Duration::from_millis(40))
+            .each(|bytes| {
+                while bytes.len() > 4 {
+                    thread::sleep(Duration::from_secs(1));
+                }
+
+                Verdict::Taken
+            });
+    });
+
+    let Some(found) = found else { return };
+
+    assert!(found.said.contains("was not done after"), "{}", found.said);
+    assert!(found.input.len() > 4, "{}", found.said);
+}
+
 #[test]
 fn a_seed_that_is_refused_is_a_failure() {
     let found = found_by(|| Fuzzer::of_bytes([b"seed"]).each(|_| Verdict::REFUSED));
