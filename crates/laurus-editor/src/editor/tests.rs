@@ -38,6 +38,7 @@ mod free;
 mod git;
 mod hub;
 mod looks;
+mod minds;
 mod motion;
 mod packs;
 mod panels;

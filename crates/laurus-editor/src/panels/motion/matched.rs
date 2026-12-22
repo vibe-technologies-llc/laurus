@@ -2,8 +2,7 @@ use egui::{Rect, Sense, Ui, UiBuilder, vec2};
 use laurus_asset::Likeness;
 use laurus_runtime::Matches;
 
-use super::side::row;
-use crate::look;
+use crate::{look, panels::canvas::side::row};
 
 pub const NOTHING_CHOSEN: &str = "Play it, or try its values, to see what it chooses";
 pub const THE_ONE_LEFT: &str = "The one left";

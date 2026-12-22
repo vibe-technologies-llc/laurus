@@ -8,7 +8,7 @@ use laurus_scene::{Decal, Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
     dollies::Dollies,
-    over,
+    over, senses,
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of},
@@ -29,11 +29,11 @@ use crate::{
 
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
 const MOST_MARKS: usize = 4096;
-const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
+pub const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
 pub const SHARE_OF_WHAT_IS_HIDDEN: f32 = 0.25;
 pub const MOST_OUTLINED: usize = 256;
 const FARTHEST_MARK: f64 = 250.0;
-const AROUND_A_MARK: f32 = 13.0;
+pub const AROUND_A_MARK: f32 = 13.0;
 const METRES_AHEAD_AT_FIRST: f32 = 5.0;
 const FARTHEST_PLACED: f32 = 60.0;
 const NEARER_A_POINT: f32 = 0.0025;
@@ -382,6 +382,7 @@ impl Viewport {
                 );
             }
 
+            senses::paint(bench, sight.stage, &camera, &ui.painter_at(self.shown_in));
             self.shows_that_it_plays(ui);
 
             if !self.is_in_the_game {
@@ -407,6 +408,7 @@ impl Viewport {
         self.outline(bench, sight.stage, &camera, &painter);
         self.dollies.paint(bench, sight.stage, &camera, &painter);
         self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
+        senses::paint(bench, sight.stage, &camera, &painter);
         self.shows_where_files_go(bench, &camera, &painter);
 
         self.outline_the_panels(bench, sight.stage, &painter);

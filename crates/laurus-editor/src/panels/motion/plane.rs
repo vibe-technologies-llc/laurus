@@ -2,12 +2,12 @@ use egui::{Key, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use laurus_runtime::triangles_between;
 use laurus_scene::Id;
 
-use super::{
-    Asked, Held,
-    canvas::{width_of, words},
-    within,
+use super::Asked;
+use crate::{
+    graphing::Chart,
+    look,
+    panels::canvas::{width_of, within, words},
 };
-use crate::{graphing::Chart, look};
 
 const LEFT: f32 = 60.0;
 const BELOW: f32 = 28.0;
@@ -26,6 +26,17 @@ pub struct Seen<'a> {
     pub is_live: bool,
     pub chosen: Option<&'a Id>,
     pub clips: Vec<&'a str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Held {
+    Sample {
+        id: Id,
+        at: [f32; 2],
+        from: Pos2,
+        span: [[f32; 2]; 2],
+    },
+    Point,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -193,7 +204,7 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
         );
 
         if response.clicked() {
-            asked.push(Asked::Choose(id.clone()));
+            asked.push(Asked::Chooses(id.clone()));
         }
 
         if response.drag_started()
@@ -205,7 +216,7 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
                 from,
                 span,
             });
-            asked.push(Asked::Choose(id.clone()));
+            asked.push(Asked::Chooses(id.clone()));
         }
 
         if let Some(Held::Sample {

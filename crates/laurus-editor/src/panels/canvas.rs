@@ -1,15 +1,12 @@
+pub mod side;
+
 use egui::{
     Color32, Key, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, TextStyle,
     TextWrapMode, Ui, Vec2, WidgetText, vec2,
 };
-use laurus_runtime::Way;
 use laurus_scene::Id;
 
-use super::{Asked, Held, within};
-use crate::{
-    graphing::{ACROSS_A_GRID, Boxed, Chart, Opened},
-    look,
-};
+use crate::look;
 
 const BOX: Vec2 = vec2(128.0, 40.0);
 const MARGIN: f32 = 24.0;
@@ -30,6 +27,10 @@ const ZOOM_A_POINT_SCROLLED: f32 = 0.002;
 const ENTRY: f32 = 14.0;
 const STACKED: f32 = 4.0;
 const SAID_UNDER: f32 = 4.0;
+const BOXES_ACROSS_A_ROW: usize = 4;
+const ACROSS_A_GRID: f32 = 176.0;
+const DOWN_A_GRID: f32 = 88.0;
+pub const FITS: &str = "Fit it in the view";
 pub const ANY_STATE: &str = "Any state";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,12 +42,66 @@ pub struct Canvas {
     shown_in: Rect,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Boxed<'a> {
+    pub id: &'a Id,
+    pub name: &'a str,
+    pub says: String,
+    pub at: Option<[f32; 2]>,
+    pub begins: bool,
+    pub opens: Option<&'static str>,
+    pub is_a_graph: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line<'a> {
+    pub id: &'a Id,
+    pub of_its_own: bool,
+    pub from: &'a str,
+    pub to: &'a str,
+    pub said: String,
+    pub taken: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Words {
+    pub draws: &'static str,
+    pub makes_one_to: &'static str,
+    pub makes_one_from_any_to: &'static str,
+}
+
 pub struct Seen<'a> {
-    pub chart: &'a Chart,
-    pub graph: &'a str,
+    pub boxes: Vec<Boxed<'a>>,
+    pub lines: Vec<Line<'a>>,
     pub current: Option<&'a str>,
-    pub switching: Option<(&'a Way, f32)>,
     pub chosen: Option<&'a Id>,
+    pub words: Words,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Held {
+    Pans { pan: Vec2, from: Pos2 },
+    State { id: Id, at: [f32; 2], from: Pos2 },
+    Line { from: String },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Asked {
+    Choose(Id),
+    ChooseNothing,
+    Open(Id),
+    MakeAState([f32; 2]),
+    Moves(Id, [f32; 2]),
+    Joins { from: String, to: String },
+    Deletes(Id),
+    DeletesALine(Id),
+    Begins(Id),
+    GivesUp,
+}
+
+struct Placed<'a> {
+    of: &'a Boxed<'a>,
+    at: [f32; 2],
 }
 
 struct Drawn<'a> {
@@ -55,8 +110,9 @@ struct Drawn<'a> {
     rect: Rect,
 }
 
-struct Line<'a> {
+struct Shown<'a> {
     id: &'a Id,
+    of_its_own: bool,
     from: Pos2,
     to: Pos2,
     said: Option<Rect>,
@@ -166,6 +222,16 @@ impl Canvas {
     }
 }
 
+pub fn within(rect: Rect, clip: Rect) -> Rect {
+    let seen = rect.intersect(clip);
+
+    if seen.is_positive() {
+        seen
+    } else {
+        Rect::from_min_size(rect.min, Vec2::ZERO)
+    }
+}
+
 pub fn words(ui: &Ui, rect: Rect, said: &str, size: f32, colour: Color32) {
     if !rect.is_positive() {
         return;
@@ -268,52 +334,56 @@ fn distance_to(point: Pos2, [from, to]: [Pos2; 2]) -> f32 {
     point.distance(from + along * share)
 }
 
-pub fn said_of(way: &Way) -> String {
-    let mut said = Vec::new();
+pub fn laid_out(places: &[Option<[f32; 2]>]) -> Vec<[f32; 2]> {
+    let below = places
+        .iter()
+        .flatten()
+        .map(|at| at[1] + DOWN_A_GRID)
+        .reduce(f32::max)
+        .unwrap_or_default();
+    let mut laid = 0;
 
-    if !way.when.is_empty() {
-        said.push(way.when.clone());
-    }
+    let mut next = || {
+        let at = [
+            ACROSS_A_GRID * (laid % BOXES_ACROSS_A_ROW) as f32,
+            below + DOWN_A_GRID * (laid / BOXES_ACROSS_A_ROW) as f32,
+        ];
 
-    if way.ended {
-        said.push("at its end".to_owned());
-    }
+        laid += 1;
+        at
+    };
 
-    if !way.marked.is_empty() {
-        said.push(format!("at {}", way.marked));
-    }
-
-    said.join(", ")
+    places
+        .iter()
+        .map(|at| at.unwrap_or_else(&mut next))
+        .collect()
 }
 
-fn plays_said(chart: &Chart, plays: &str) -> String {
-    match chart.opens(plays) {
-        Some(Opened::Graph(_)) => format!("graph {plays}"),
-        Some(Opened::Space(_)) => format!("space {plays}"),
-        Some(Opened::Repertoire(_)) => format!("repertoire {plays}"),
-        None if plays.is_empty() => "plays nothing".to_owned(),
-        None => plays.to_owned(),
-    }
-}
+fn placed<'a>(boxes: &'a [Boxed<'a>]) -> Vec<Placed<'a>> {
+    let places: Vec<Option<[f32; 2]>> = boxes.iter().map(|boxed| boxed.at).collect();
 
-fn bounds_of(boxes: &[Boxed<'_>], any: Option<[f32; 2]>) -> Rect {
     boxes
         .iter()
-        .map(|boxed| boxed.at)
+        .zip(laid_out(&places))
+        .map(|(of, at)| Placed { of, at })
+        .collect()
+}
+
+fn bounds_of(placed: &[Placed<'_>], any: Option<[f32; 2]>) -> Rect {
+    placed
+        .iter()
+        .map(|placed| placed.at)
         .chain(any)
         .map(|at| Rect::from_min_size(Pos2::from(at), BOX))
         .reduce(|one, other| one.union(other))
         .unwrap_or(Rect::from_min_size(Pos2::ZERO, BOX))
 }
 
-fn any_at(seen: &Seen<'_>, boxes: &[Boxed<'_>]) -> Option<[f32; 2]> {
-    let has_any = seen
-        .chart
-        .ways_of(seen.graph)
-        .any(|(_, way)| way.from.is_empty());
-    let least = boxes
+fn any_at(lines: &[Line<'_>], placed: &[Placed<'_>]) -> Option<[f32; 2]> {
+    let has_any = lines.iter().any(|line| line.from.is_empty());
+    let least = placed
         .iter()
-        .map(|boxed| boxed.at)
+        .map(|placed| placed.at)
         .reduce(|one, other| [one[0].min(other[0]), one[1].min(other[1])])
         .unwrap_or_default();
 
@@ -329,22 +399,22 @@ pub fn graph(
     let rect = ui.max_rect();
     let mut asked = Vec::new();
 
-    let boxes = seen.chart.boxes(seen.graph);
-    let any = any_at(seen, &boxes);
+    let placed = placed(&seen.boxes);
+    let any = any_at(&seen.lines, &placed);
 
-    canvas.frames(rect, bounds_of(&boxes, any));
+    canvas.frames(rect, bounds_of(&placed, any));
 
     let background = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
 
     canvas.zooms(ui);
 
     let pointer = ui.input(|input| input.pointer.interact_pos());
-    let drawn: Vec<Drawn<'_>> = boxes
+    let drawn: Vec<Drawn<'_>> = placed
         .iter()
-        .map(|boxed| Drawn {
-            id: Some(boxed.id),
-            name: &boxed.state.name,
-            rect: canvas.box_at(boxed.at),
+        .map(|placed| Drawn {
+            id: Some(placed.of.id),
+            name: placed.of.name,
+            rect: canvas.box_at(placed.at),
         })
         .chain(any.map(|at| Drawn {
             id: None,
@@ -353,10 +423,10 @@ pub fn graph(
         }))
         .collect();
 
-    let lines = ways(ui, seen, canvas, &drawn, rect);
+    let lines = lines(ui, seen, canvas, &drawn, rect);
 
-    for (boxed, shown) in boxes.iter().zip(&drawn) {
-        asked.extend(state(ui, seen, canvas, boxed, shown.rect, &drawn, held));
+    for (placed, shown) in placed.iter().zip(&drawn) {
+        asked.extend(state(ui, seen, canvas, placed, shown.rect, &drawn, held));
     }
 
     if let Some(at) = any {
@@ -369,21 +439,23 @@ pub fn graph(
         }
     }
 
-    let ports: Vec<Response> = boxes
+    let ports: Vec<Response> = placed
         .iter()
         .zip(&drawn)
-        .map(|(boxed, shown)| port(ui, canvas, boxed, shown.rect, rect))
+        .map(|(placed, shown)| {
+            port(ui, canvas, placed.of, shown.rect, rect).on_hover_text(seen.words.draws)
+        })
         .collect();
 
-    for (boxed, port) in boxes.iter().zip(&ports) {
+    for (placed, port) in placed.iter().zip(&ports) {
         if port.drag_started() {
-            *held = Some(Held::Way {
-                from: boxed.state.name.clone(),
+            *held = Some(Held::Line {
+                from: placed.of.name.to_owned(),
             });
         }
     }
 
-    if let Some(Held::Way { from }) = held.clone() {
+    if let Some(Held::Line { from }) = held.clone() {
         let start = drawn
             .iter()
             .find(|shown| shown.id.is_some() && shown.name == from)
@@ -406,7 +478,7 @@ pub fn graph(
             });
 
             if let Some(to) = to {
-                asked.push(Asked::DrawsAWay {
+                asked.push(Asked::Joins {
                     from,
                     to: to.name.to_owned(),
                 });
@@ -460,76 +532,67 @@ pub fn graph(
             asked.push(Asked::MakeAState(canvas.meant(at)));
         }
 
-        look::submenu(ui, "Make a way from any state to", |ui| {
-            for boxed in &boxes {
-                if ui.button(&boxed.state.name).clicked() {
-                    asked.push(Asked::DrawsAWay {
+        look::submenu(ui, seen.words.makes_one_from_any_to, |ui| {
+            for boxed in &seen.boxes {
+                if ui.button(boxed.name).clicked() {
+                    asked.push(Asked::Joins {
                         from: String::new(),
-                        to: boxed.state.name.clone(),
+                        to: boxed.name.to_owned(),
                     });
                 }
             }
         });
     });
 
-    if seen
-        .chosen
-        .is_some_and(|chosen| lines.iter().any(|line| line.id == chosen))
-        && ui.input(|input| input.key_pressed(Key::Delete))
+    if seen.chosen.is_some_and(|chosen| {
+        lines
+            .iter()
+            .any(|line| line.of_its_own && line.id == chosen)
+    }) && ui.input(|input| input.key_pressed(Key::Delete))
         && background.hovered()
         && let Some(chosen) = seen.chosen
     {
-        asked.push(Asked::DeletesAWay(chosen.clone()));
+        asked.push(Asked::DeletesALine(chosen.clone()));
     }
 
     asked
 }
 
-fn ways<'a>(
+fn lines<'a>(
     ui: &Ui,
-    seen: &Seen<'a>,
+    seen: &'a Seen<'a>,
     canvas: &Canvas,
     drawn: &[Drawn<'_>],
     clip: Rect,
-) -> Vec<Line<'a>> {
+) -> Vec<Shown<'a>> {
     let rect_of = |name: &str| {
         drawn
             .iter()
             .find(|shown| shown.id.is_some() == !name.is_empty() && shown.name == name)
             .map(|shown| shown.rect)
     };
-    let ways: Vec<&(Id, Way)> = seen.chart.ways_of(seen.graph).collect();
-    let mut lines = Vec::new();
+    let mut shown = Vec::new();
 
-    for (id, way) in &ways {
-        let (Some(from), Some(to)) = (rect_of(&way.from), rect_of(&way.to)) else {
+    for (at, line) in seen.lines.iter().enumerate() {
+        let (Some(from), Some(to)) = (rect_of(line.from), rect_of(line.to)) else {
             continue;
         };
-        let alike: Vec<&Id> = ways
+        let nth = seen.lines[..at]
             .iter()
-            .filter(|(_, other)| other.from == way.from && other.to == way.to)
-            .map(|(id, _)| id)
-            .collect();
-        let nth = alike
-            .iter()
-            .position(|other| *other == id)
-            .unwrap_or_default();
+            .filter(|other| other.from == line.from && other.to == line.to)
+            .count();
         let offset = APART * canvas.zoom * (nth as f32 + 0.5);
-        let is_paired = ways.iter().any(|(other_id, other)| {
-            other_id != id
-                && ((other.from == way.from && other.to == way.to)
-                    || (other.from == way.to && other.to == way.from))
+        let is_paired = seen.lines.iter().enumerate().any(|(other_at, other)| {
+            other_at != at
+                && ((other.from == line.from && other.to == line.to)
+                    || (other.from == line.to && other.to == line.from))
         });
 
-        let is_chosen = seen.chosen == Some(id);
-        let switching = seen
-            .switching
-            .filter(|(switching, _)| *switching == way)
-            .map(|(_, share)| share);
+        let is_chosen = line.of_its_own && seen.chosen == Some(line.id);
 
         let colour = if is_chosen {
             look::ACCENT
-        } else if switching.is_some() {
+        } else if line.taken.is_some() {
             look::SUCCESS
         } else {
             look::DIM
@@ -552,14 +615,14 @@ fn ways<'a>(
             [start, end]
         };
 
-        if let Some(share) = switching {
+        if let Some(share) = line.taken {
             let at = start.lerp(end, share.clamp(0.0, 1.0));
 
             ui.painter_at(clip)
                 .circle_filled(at, PORT * canvas.zoom.max(0.5), look::SUCCESS);
         }
 
-        let said = said_of(way);
+        let said = &line.said;
         let mut told = None;
 
         let label = canvas
@@ -591,8 +654,9 @@ fn ways<'a>(
                 Rect::from_center_size(middle, vec2(wide, high))
             });
 
-        lines.push(Line {
-            id,
+        shown.push(Shown {
+            id: line.id,
+            of_its_own: line.of_its_own,
             from: start,
             to: end,
             said: label,
@@ -600,20 +664,21 @@ fn ways<'a>(
         });
     }
 
-    lines
+    shown
 }
 
 fn state(
     ui: &mut Ui,
     seen: &Seen<'_>,
     canvas: &Canvas,
-    boxed: &Boxed<'_>,
+    placed: &Placed<'_>,
     rect: Rect,
     drawn: &[Drawn<'_>],
     held: &mut Option<Held>,
 ) -> Vec<Asked> {
     let clip = canvas.shown_in;
     let mut asked = Vec::new();
+    let boxed = placed.of;
     let id = boxed.id;
 
     let seen_of_it = within(rect, clip);
@@ -623,11 +688,10 @@ fn state(
         Sense::click_and_drag(),
     );
 
-    look::named(ui, &response, &boxed.state.name);
+    look::named(ui, &response, boxed.name);
 
     let is_chosen = seen.chosen == Some(id);
-    let is_current = seen.current == Some(boxed.state.name.as_str());
-    let opens = seen.chart.opens(&boxed.state.plays);
+    let is_current = seen.current == Some(boxed.name);
     let painter = ui.painter_at(clip);
 
     let fill = if is_chosen {
@@ -638,7 +702,7 @@ fn state(
         look::RAISED
     };
 
-    if matches!(opens, Some(Opened::Graph(_))) {
+    if boxed.is_a_graph {
         let behind = rect.translate(Vec2::splat(STACKED * canvas.zoom));
 
         painter.rect(
@@ -673,7 +737,7 @@ fn state(
         );
     }
 
-    if seen.chart.entry(seen.graph) == Some(id) {
+    if boxed.begins {
         let left = rect.left_center();
         let begins = left - vec2(ENTRY * canvas.zoom, 0.0);
 
@@ -692,31 +756,22 @@ fn state(
             ui,
             above.translate(vec2(0.0, SAID_UNDER * canvas.zoom * 0.25)),
             clip,
-            &boxed.state.name,
+            boxed.name,
             size,
             if is_chosen { look::BRIGHT } else { look::TEXT },
         );
     }
 
     if let Some(size) = canvas.type_of(look::SMALL_TYPE) {
-        words_within(
-            ui,
-            below,
-            clip,
-            &plays_said(seen.chart, &boxed.state.plays),
-            size,
-            look::DIM,
-        );
+        words_within(ui, below, clip, &boxed.says, size, look::DIM);
     }
 
     if response.clicked() {
         asked.push(Asked::Choose(id.clone()));
     }
 
-    if response.double_clicked()
-        && let Some(opens) = &opens
-    {
-        asked.push(Asked::Open(opens.clone()));
+    if boxed.opens.is_some() && response.double_clicked() {
+        asked.push(Asked::Open(id.clone()));
     }
 
     if response.drag_started()
@@ -724,7 +779,7 @@ fn state(
     {
         *held = Some(Held::State {
             id: id.clone(),
-            at: boxed.at,
+            at: placed.at,
             from,
         });
         asked.push(Asked::Choose(id.clone()));
@@ -752,21 +807,21 @@ fn state(
     }
 
     response.context_menu(|ui| {
-        if let Some(opens) = &opens
-            && ui.button("Open").clicked()
+        if let Some(opens) = boxed.opens
+            && ui.button(opens).clicked()
         {
-            asked.push(Asked::Open(opens.clone()));
+            asked.push(Asked::Open(id.clone()));
         }
 
         if ui.button("Begin here").clicked() {
             asked.push(Asked::Begins(id.clone()));
         }
 
-        look::submenu(ui, "Make a way to", |ui| {
+        look::submenu(ui, seen.words.makes_one_to, |ui| {
             for other in drawn.iter().filter(|other| other.id.is_some()) {
                 if ui.button(other.name).clicked() {
-                    asked.push(Asked::DrawsAWay {
-                        from: boxed.state.name.clone(),
+                    asked.push(Asked::Joins {
+                        from: boxed.name.to_owned(),
                         to: other.name.to_owned(),
                     });
                 }
@@ -830,9 +885,7 @@ fn port(ui: &mut Ui, canvas: &Canvas, boxed: &Boxed<'_>, rect: Rect, clip: Rect)
         );
     }
 
-    response
-        .on_hover_cursor(egui::CursorIcon::Crosshair)
-        .on_hover_text("Draw a way from here to another state")
+    response.on_hover_cursor(egui::CursorIcon::Crosshair)
 }
 
 #[cfg(test)]

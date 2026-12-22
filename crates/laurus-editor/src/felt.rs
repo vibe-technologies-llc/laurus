@@ -44,7 +44,7 @@ fn turn_about(axis: DVec3) -> [DVec3; 2] {
     [one, axis.cross(one)]
 }
 
-fn arc(of: impl Fn(f64) -> DVec3, [from, to]: [f64; 2], into: &mut Vec<Line>) {
+pub fn arc(of: impl Fn(f64) -> DVec3, [from, to]: [f64; 2], into: &mut Vec<Line>) {
     let sides = ((to - from).abs() / TAU * SIDES_OF_A_WHOLE_TURN)
         .ceil()
         .clamp(1.0, SIDES_OF_A_WHOLE_TURN);
@@ -53,7 +53,7 @@ fn arc(of: impl Fn(f64) -> DVec3, [from, to]: [f64; 2], into: &mut Vec<Line>) {
     into.extend((0..sides as usize).map(|side| [at(side), at(side + 1)]));
 }
 
-fn ring(middle: DVec3, axis: DVec3, round: f64, into: &mut Vec<Line>) {
+pub fn ring(middle: DVec3, axis: DVec3, round: f64, into: &mut Vec<Line>) {
     let [one, other] = turn_about(axis);
 
     arc(

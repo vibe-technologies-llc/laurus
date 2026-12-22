@@ -25,11 +25,8 @@ pub const REMOVES_A_SAMPLE: &str = "remove a sample";
 pub const WEIGHS_OTHERWISE: &str = "weigh a repertoire otherwise";
 pub const MAKES_A_GRAPH: &str = "make a graph";
 pub const FIRST_GRAPH: &str = "body";
-pub const ACROSS_A_GRID: f32 = 176.0;
-pub const DOWN_A_GRID: f32 = 88.0;
 const FIRST_STATE: &str = "stands";
 const A_NEW_STATE: &str = "state";
-const BOXES_ACROSS_A_ROW: usize = 4;
 const AND: &str = " and ";
 const WITHIN: char = '/';
 const DIGITS_OF_A_SAMPLE: f32 = 2.0;
@@ -39,13 +36,6 @@ pub enum Opened {
     Graph(String),
     Space(String),
     Repertoire(String),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Boxed<'a> {
-    pub id: &'a Id,
-    pub state: &'a State,
-    pub at: [f32; 2],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -107,6 +97,19 @@ pub fn called(words: &[&str]) -> String {
     }
 }
 
+pub fn a_free_name(is_free: impl Fn(&str) -> bool) -> String {
+    (1..)
+        .map(|turn| {
+            if turn == 1 {
+                A_NEW_STATE.to_owned()
+            } else {
+                format!("{A_NEW_STATE}-{turn}")
+            }
+        })
+        .find(|name| is_free(name))
+        .unwrap_or_default()
+}
+
 pub fn hung_from<T: Part>(model: &Id, part: &str, value: &T) -> Written {
     Written {
         parent: Some(model.clone()),
@@ -115,7 +118,7 @@ pub fn hung_from<T: Part>(model: &Id, part: &str, value: &T) -> Written {
     }
 }
 
-fn put<T: Part>(written: &mut Written, part: &str, value: &T) {
+pub fn put<T: Part>(written: &mut Written, part: &str, value: &T) {
     written.parts.insert(part.to_owned(), value.written());
 }
 
@@ -364,39 +367,6 @@ impl Chart {
             .map(|(id, _)| id)
     }
 
-    pub fn boxes<'a>(&'a self, graph: &'a str) -> Vec<Boxed<'a>> {
-        let placed: Vec<Boxed<'a>> = self
-            .states_of(graph)
-            .filter_map(|(id, state)| {
-                Some(Boxed {
-                    id,
-                    state,
-                    at: [state.x?, state.y?],
-                })
-            })
-            .collect();
-        let below = placed
-            .iter()
-            .map(|boxed| boxed.at[1] + DOWN_A_GRID)
-            .reduce(f32::max)
-            .unwrap_or_default();
-
-        let unplaced = self
-            .states_of(graph)
-            .filter(|(_, state)| state.x.is_none() || state.y.is_none())
-            .enumerate()
-            .map(|(at, (id, state))| Boxed {
-                id,
-                state,
-                at: [
-                    ACROSS_A_GRID * (at % BOXES_ACROSS_A_ROW) as f32,
-                    below + DOWN_A_GRID * (at / BOXES_ACROSS_A_ROW) as f32,
-                ],
-            });
-
-        placed.into_iter().chain(unplaced).collect()
-    }
-
     pub fn may_name(&self, id: &Id, name: &str) -> Result<(), Misnamed> {
         let graph = self.state(id).map_or("", |state| state.of.as_str());
         let is_taken = self
@@ -415,18 +385,7 @@ impl Chart {
     }
 
     fn unused_name(&self, graph: &str) -> String {
-        let is_free = |name: &str| !self.states_of(graph).any(|(_, state)| state.name == name);
-
-        (1..)
-            .map(|turn| {
-                if turn == 1 {
-                    A_NEW_STATE.to_owned()
-                } else {
-                    format!("{A_NEW_STATE}-{turn}")
-                }
-            })
-            .find(|name| is_free(name))
-            .unwrap_or_default()
+        a_free_name(|name| !self.states_of(graph).any(|(_, state)| state.name == name))
     }
 
     pub fn span_of(&self, space: &str) -> [[f32; 2]; 2] {
@@ -680,9 +639,7 @@ pub fn sets_a_condition(
         return Err(fault);
     }
 
-    let read = Condition::read(typed)
-        .map(|condition| condition.to_string())
-        .unwrap_or_default();
+    let read = as_it_reads(typed);
 
     changes_a_way(document, chart, id, hand, |way| way.when = read);
 
@@ -760,6 +717,12 @@ pub fn weighs_otherwise(document: &mut Document, id: &Id, hand: Hand, weighed: &
             put(written, REPERTOIRE, weighed);
         }
     });
+}
+
+pub fn as_it_reads(typed: &str) -> String {
+    Condition::read(typed)
+        .map(|condition| condition.to_string())
+        .unwrap_or_default()
 }
 
 pub fn fault_in(typed: &str) -> Option<Fault> {

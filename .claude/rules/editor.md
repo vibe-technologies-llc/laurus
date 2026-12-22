@@ -135,7 +135,9 @@ goes in the window, which events the world hears and where the eye stands.
   `an_arrangement_kept_with_the_scripts_among_the_tabs_of_the_view_opens_with_them_beside_it`). Version 3 held one
   arrangement of every pane; its step keeps it as that of Build, less what another workspace holds now
   (`panes_of_the_workspace_that_builds`,
-  `an_arrangement_of_every_pane_is_what_one_builds_in_less_what_another_workspace_holds`).
+  `an_arrangement_of_every_pane_is_what_one_builds_in_less_what_another_workspace_holds`). Version 4 had no pane for minds;
+  its step puts it beside the motion where one animates (`a_mind_beside_the_motion`,
+  `an_arrangement_to_animate_in_kept_before_there_were_minds_has_their_pane_beside_the_motion`).
 
 ## The hub
 
@@ -876,7 +878,7 @@ value chosen; it stands below the view in the workspace that animates.
   A drag is one deed when it is let go. A name is checked as it is typed (`Misnamed`).
 - **Where a box stands is the state's `x` and `y`**, so a layout is kept by a save. A state without them is laid on a
   grid by its order, and keeps where it is put once moved
-  (`a_graph_written_before_its_boxes_had_places_is_laid_out_and_keeps_them_once_moved`).
+  (`a_graph_written_before_its_boxes_had_places_keeps_them_once_moved`).
 - **A graph is framed to the canvas it has**, on open and each time the canvas is resized, at the zoom that fits it between
   `READABLE_ZOOM` and `MOST_FITTED_ZOOM`, so a few states are neither small in a tall pane nor absurdly large. A pan or a
   zoom by the person ends the following: a resize leaves what they set until the button *Fit it in the view* frames it
@@ -905,6 +907,35 @@ value chosen; it stands below the view in the workspace that animates.
   look of their own against *The look*, and are tied to one egui; the boxes and arrows are the painter's.
 - `scenes/figure.toml` is a graph with a graph within it and a space of four gaits, to look at it with
   `--pane motion --selects sets-off`, `--selects steps` or `--plays`.
+- **There is one canvas for states and what leads between them** (`panels/canvas.rs`): it is told boxes and lines (`Boxed`,
+  `Line`), what to call them (`Words`), which is chosen and which one is in, and answers with what was `Asked`, never touching the
+  document. The Motion pane and the Mind pane both draw by it, with the rows beside it in `panels/canvas/side.rs`, so neither has
+  a box, a wire or a condition field of its own.
+
+## Graphs of minds
+
+The Mind pane (`panels/mind.rs`) edits the mind (`minds.md`) of the character chosen, or of the one above a state or turn chosen, on the
+canvas of motion's graphs; it stands beside Motion in the workspace that animates.
+
+- **What it shows is the document's** (`Chart`, `minding.rs`, which names no egui): the `intent`s under the character as boxes that say
+  what each does, its `turn`s as arrows, and each `then` as an arrow too, saying when it is gone along. That one is no thing of its own,
+  so it is changed at its state and not chosen or deleted by itself.
+- **Every edit is one deed** through the functions of `minding.rs`: a state made, renamed (its turns, every `then` to it and a `mind` written to
+  be in it follow), moved, begun with, deleted with its turns and every `then` to it; a turn drawn, changed, deleted
+  (`each_edit_of_a_mind_is_one_deed_that_undo_takes_back_and_redo_does_again`,
+  `a_state_of_a_mind_made_named_moved_joined_and_deleted_is_a_deed_each_that_is_undone`). A character that walks and has no mind
+  is given one with a state to begin in, in one deed (`a_walker_is_given_a_mind_in_the_pane_and_one_undo_takes_it_away`).
+- **While a game plays the pane is live** (`Stage::mind_of`): the state it is in is outlined in `SUCCESS`, a dot runs along the turn that brought it there,
+  and beside stand how long it has been in it, what it came by, and what it sees, hears and last did
+  (`the_pane_and_the_view_follow_a_mind_while_a_game_plays`).
+- **A mind is tried by hand without a game** (`Tried`): one says what it sees, hears, is told and has done, a double click puts it in a state, and
+  the same `States` a game asks says where it turns. Neither the scene nor the edited world is touched, so nobody walks, and it is over when
+  another is chosen or a game plays
+  (`a_mind_tried_by_hand_walks_its_graph_and_leaves_the_scene_and_the_world_as_they_were`).
+- **What a chosen mind senses is drawn in the view**, while editing and while a game plays (`panels/senses.rs`): how far and how wide it sees from its eyes, how
+  far it hears as a fainter ring, a line in `SUCCESS` to whom it senses now, and marks where it last saw or heard one and where it goes. `senses.rs` makes the
+  lines, with no egui (`what_a_mind_sees_is_drawn_as_far_and_as_wide_as_it_sees_and_what_it_hears_all_round`), and they are cut by depth as a solid's are.
+- `scenes/watch.toml` has one mind laid out and one left to its order: `--pane mind --selects guard`, `--selects patrol --plays`.
 
 ## The timeline of a cutscene
 

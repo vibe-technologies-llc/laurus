@@ -24,6 +24,7 @@ use crate::{
         graph::Graph,
         inspector,
         messages::Told,
+        mind::Thinking,
         motion::Motion,
         packs::Packs,
         profiler::Profiler,
@@ -52,11 +53,12 @@ pub enum Pane {
     Packs,
     Free,
     Motion,
+    Mind,
     Timeline,
 }
 
 impl Pane {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -70,6 +72,7 @@ impl Pane {
         Self::Packs,
         Self::Free,
         Self::Motion,
+        Self::Mind,
         Self::Timeline,
     ];
 
@@ -88,6 +91,7 @@ impl Pane {
             Self::Packs => "Packs",
             Self::Free => "Free assets",
             Self::Motion => "Motion",
+            Self::Mind => "Mind",
             Self::Timeline => "Timeline",
         }
     }
@@ -107,6 +111,7 @@ impl Pane {
             Self::Packs => Icon::Pack,
             Self::Free => Icon::Fetch,
             Self::Motion => Icon::Motion,
+            Self::Mind => Icon::Mind,
             Self::Timeline => Icon::Timeline,
         }
     }
@@ -126,6 +131,7 @@ impl Pane {
             Self::Packs => "packs",
             Self::Free => "free",
             Self::Motion => "motion",
+            Self::Mind => "mind",
             Self::Timeline => "timeline",
         }
     }
@@ -149,6 +155,7 @@ pub struct Panels {
     pub free: Free,
     pub messages: Told,
     pub motion: Motion,
+    pub mind: Thinking,
     pub timeline: Timeline,
 }
 
@@ -285,6 +292,7 @@ impl Shown<'_, '_> {
             Pane::Packs => self.panels.packs.show(ui, self.bench),
             Pane::Scripts => self.panels.scripts.show(ui, self.bench),
             Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
+            Pane::Mind => self.panels.mind.show(ui, self.bench, self.sight),
             Pane::Timeline => self.panels.timeline.show(ui, self.bench, self.sight),
             Pane::View => {}
 

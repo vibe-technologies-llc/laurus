@@ -50,12 +50,12 @@ const THE_TOP_OF_ITS_TRAVEL: DVec3 = DVec3::new(1.0, 2.2, 0.0);
 const A_POLE_OF_THE_BALL: DVec3 = DVec3::new(-2.0, 1.5, 0.0);
 const A_CORNER_OF_THE_GHOST: DVec3 = DVec3::new(2.5, 1.5, 0.5);
 
-struct Seen {
-    corner: Corner,
+pub struct Seen {
+    pub corner: Corner,
     stands: Standing,
 }
 
-fn is_of(corner: &Corner, colour: Color32) -> bool {
+pub fn is_of(corner: &Corner, colour: Color32) -> bool {
     let [red, green, blue, opacity] = corner.colour;
     let meant = colour.to_normalized_gamma_f32();
 
@@ -73,7 +73,7 @@ impl Driven {
         })
     }
 
-    fn stands_in_the_world(&self) -> Vec<Seen> {
+    pub fn stands_in_the_world(&self) -> Vec<Seen> {
         let overlay = self.editor.face.overlay().expect("it is drawn");
 
         overlay

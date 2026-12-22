@@ -4,9 +4,9 @@ use laurus_runtime::{Error as Misread, Folders, Gait, Game, PrefabFiles, State, 
 use laurus_scene::{Id, Scene};
 
 use super::{
-    Chart, DOWN_A_GRID, Misnamed, Opened, adds_a_sample, begins_with, changes_a_way,
-    deletes_a_state, draws_a_way, fault_in, makes_a_graph, makes_a_state, moves_a_sample,
-    moves_a_state, renames_a_state, sets_a_condition,
+    Chart, Misnamed, Opened, adds_a_sample, begins_with, changes_a_way, deletes_a_state,
+    draws_a_way, fault_in, makes_a_graph, makes_a_state, moves_a_sample, moves_a_state,
+    renames_a_state, sets_a_condition,
 };
 use crate::document::{Document, Hand};
 
@@ -321,18 +321,11 @@ fn a_sample_moved_changes_its_x_and_y_tidied_and_one_added_and_removed_is_a_deed
 }
 
 #[test]
-fn a_graph_written_before_its_boxes_had_places_is_laid_out_and_keeps_them_once_moved() {
+fn a_graph_written_before_its_boxes_had_places_keeps_them_once_moved() {
     let scratch = Scratch::new("places");
     let mut document = scratch.opened(FOX);
 
-    let laid: Vec<[f32; 2]> = chart(&document)
-        .boxes("body")
-        .iter()
-        .map(|boxed| boxed.at)
-        .collect();
-
-    assert_eq!(laid.len(), 2);
-    assert_ne!(laid[0], laid[1]);
+    assert_eq!(state(&document, "goes").x, None);
 
     let now = chart(&document);
 
@@ -342,16 +335,10 @@ fn a_graph_written_before_its_boxes_had_places_is_laid_out_and_keeps_them_once_m
     while document.finishes_saving().is_none() && document.is_saving() {}
 
     let again = scratch.again();
-    let boxes = chart(&again);
-    let placed = boxes.boxes("body");
+    let moved = state(&again, "goes");
 
-    assert_eq!(state(&again, "goes").x, Some(300.0));
-    assert!(placed.iter().any(|boxed| boxed.at == [300.0, 120.0]));
-    assert!(
-        placed
-            .iter()
-            .any(|boxed| boxed.at[1] >= 120.0 + DOWN_A_GRID)
-    );
+    assert_eq!((moved.x, moved.y), (Some(300.0), Some(120.0)));
+    assert_eq!(state(&again, "stands").x, None);
 }
 
 #[test]

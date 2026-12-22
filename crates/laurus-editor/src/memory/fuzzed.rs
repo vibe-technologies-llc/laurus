@@ -85,6 +85,9 @@ workspace = "measure"
 tabs = ["view", "files"]
 front = 1
 
+[workspaces.animate]
+tabs = ["view", { tabs = ["motion", 4] }]
+
 [workspaces.measure]
 down = ["view", "costs"]
 shares = [1.0, 1.0]

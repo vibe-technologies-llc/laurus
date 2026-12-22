@@ -1,15 +1,15 @@
-mod canvas;
 pub mod matched;
 mod plane;
 mod side;
 
 use std::collections::BTreeMap;
 
-use egui::{Button, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
-use laurus_runtime::{ACROSS, ALONG, Clause, Condition, Given, Graphed, NUMBER, Stage, TRIGGER};
+use egui::{Button, Sense, Ui, vec2};
+use laurus_runtime::{
+    ACROSS, ALONG, Clause, Condition, Given, Graphed, NUMBER, Stage, TRIGGER, Way,
+};
 use laurus_scene::Id;
 
-use self::canvas::Canvas;
 use crate::{
     bench::Bench,
     glyph::Icon,
@@ -18,56 +18,30 @@ use crate::{
         deletes_a_state, draws_a_way, makes_a_graph, makes_a_state, moves_a_sample, moves_a_state,
     },
     look::{self, Blank},
-    panels::viewport::Sight,
+    panels::{
+        canvas::{self, Boxed, Canvas, FITS, Line, Words, side::drawn_and_its_side},
+        viewport::Sight,
+    },
 };
 
 pub const PREVIEWS: &str = "Try the values on the model";
 pub const STOPS_PREVIEWING: &str = "Stop trying the values";
 pub const MAKES_A_STATE: &str = "Make a state";
 pub const ADDS_A_SAMPLE: &str = "Add a sample";
-pub const FITS: &str = "Fit it in the view";
 pub const MAKES_A_GRAPH: &str = "Make a graph";
-pub const CONDITION: &str = "Condition";
-const SIDE_LEAST: f32 = 160.0;
-const SIDE_MOST: f32 = 288.0;
-const SIDE_SHARE: f32 = 0.4;
+const OPEN: &str = "Open";
+const WORDS: Words = Words {
+    draws: "Draw a way from here to another state",
+    makes_one_to: "Make a way to",
+    makes_one_from_any_to: "Make a way from any state to",
+};
 const PACES_ASKED_FOR: [(&str, [f32; 2]); 2] = [(ALONG, [-1.0, 3.0]), (ACROSS, [-1.0, 1.0])];
 const ROOM_FOR_A_SLIDER_BEYOND: f32 = 1.5;
 
 #[derive(Clone, Debug, PartialEq)]
-enum Held {
-    Pans {
-        pan: Vec2,
-        from: Pos2,
-    },
-    State {
-        id: Id,
-        at: [f32; 2],
-        from: Pos2,
-    },
-    Way {
-        from: String,
-    },
-    Sample {
-        id: Id,
-        at: [f32; 2],
-        from: Pos2,
-        span: [[f32; 2]; 2],
-    },
-    Point,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 enum Asked {
-    Choose(Id),
-    ChooseNothing,
-    Open(Opened),
-    MakeAState([f32; 2]),
-    Moves(Id, [f32; 2]),
-    DrawsAWay { from: String, to: String },
-    Deletes(Id),
-    DeletesAWay(Id),
-    Begins(Id),
+    OnTheCanvas(canvas::Asked),
+    Chooses(Id),
     GivesUp,
     MovesASample(Id, [f32; 2]),
     AddsASample(String, [f32; 2]),
@@ -89,7 +63,8 @@ pub struct Motion {
     read_at: Option<(Id, u64)>,
     opened: Vec<Opened>,
     canvases: BTreeMap<(Id, Opened), Canvas>,
-    held: Option<Held>,
+    held: Option<canvas::Held>,
+    sampled: Option<plane::Held>,
     tried: Option<Tried>,
     live: Option<Graphed>,
     plays: bool,
@@ -114,7 +89,77 @@ fn level_of<'a>(chart: &'a Chart, state: &'a str, graph: &str) -> Option<&'a str
     None
 }
 
+fn said_of(way: &Way) -> String {
+    let mut said = Vec::new();
+
+    if !way.when.is_empty() {
+        said.push(way.when.clone());
+    }
+
+    if way.ended {
+        said.push("at its end".to_owned());
+    }
+
+    if !way.marked.is_empty() {
+        said.push(format!("at {}", way.marked));
+    }
+
+    said.join(", ")
+}
+
+fn plays_said(chart: &Chart, plays: &str) -> String {
+    match chart.opens(plays) {
+        Some(Opened::Graph(_)) => format!("graph {plays}"),
+        Some(Opened::Space(_)) => format!("space {plays}"),
+        Some(Opened::Repertoire(_)) => format!("repertoire {plays}"),
+        None if plays.is_empty() => "plays nothing".to_owned(),
+        None => plays.to_owned(),
+    }
+}
+
+fn boxes<'a>(chart: &'a Chart, graph: &'a str) -> Vec<Boxed<'a>> {
+    let entry = chart.entry(graph);
+
+    chart
+        .states_of(graph)
+        .map(|(id, state)| {
+            let opens = chart.opens(&state.plays);
+
+            Boxed {
+                id,
+                name: &state.name,
+                says: plays_said(chart, &state.plays),
+                at: state.x.zip(state.y).map(<[f32; 2]>::from),
+                begins: entry == Some(id),
+                is_a_graph: matches!(opens, Some(Opened::Graph(_))),
+                opens: opens.map(|_| OPEN),
+            }
+        })
+        .collect()
+}
+
+fn lines<'a>(chart: &'a Chart, graph: &'a str, switching: Option<&(Way, f32)>) -> Vec<Line<'a>> {
+    chart
+        .ways_of(graph)
+        .map(|(id, way)| Line {
+            id,
+            of_its_own: true,
+            from: &way.from,
+            to: &way.to,
+            said: said_of(way),
+            taken: switching
+                .filter(|(switching, _)| switching == way)
+                .map(|(_, share)| *share),
+        })
+        .collect()
+}
+
 impl Motion {
+    fn lets_go(&mut self) {
+        self.held = None;
+        self.sampled = None;
+    }
+
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         self.is_shown = true;
         self.plays = bench.plays;
@@ -165,21 +210,9 @@ impl Motion {
 
         look::rule(ui);
 
-        let rect = ui.available_rect_before_wrap();
-        let [drawn_in, side_in] = parted(rect);
-
-        ui.allocate_rect(rect, Sense::hover());
-        look::rule_over(ui, side_in);
-        ui.painter().vline(
-            side_in.min.x,
-            side_in.y_range(),
-            look::hairline(ui.ctx(), look::UNDER_ALL),
-        );
-
+        let [mut drawn, mut beside] = drawn_and_its_side(ui);
         let key = (model.clone(), at.clone());
         let mut canvas = self.canvases.get(&key).copied().unwrap_or_default();
-
-        let mut drawn = ui.new_child(UiBuilder::new().max_rect(drawn_in));
 
         asked.extend(match &at {
             Opened::Graph(graph) => {
@@ -194,21 +227,23 @@ impl Motion {
                     .live
                     .as_ref()
                     .filter(|_| is_live)
-                    .and_then(|live| live.switching.as_ref())
-                    .map(|(way, share)| (way, *share));
+                    .and_then(|live| live.switching.as_ref());
 
                 canvas::graph(
                     &mut drawn,
                     &canvas::Seen {
-                        chart: &self.chart,
-                        graph,
+                        boxes: boxes(&self.chart, graph),
+                        lines: lines(&self.chart, graph, switching),
                         current: self.current.as_deref().filter(|_| is_live),
-                        switching,
                         chosen: bench.foremost.as_ref(),
+                        words: WORDS,
                     },
                     &mut canvas,
                     &mut self.held,
                 )
+                .into_iter()
+                .map(Asked::OnTheCanvas)
+                .collect()
             }
 
             Opened::Space(space) => plane::plane(
@@ -221,7 +256,7 @@ impl Motion {
                     chosen: bench.foremost.as_ref(),
                     clips: bench.moves.names(crate::moving::GAIT, crate::moving::CLIP),
                 },
-                &mut self.held,
+                &mut self.sampled,
             ),
 
             Opened::Repertoire(_) => {
@@ -243,8 +278,6 @@ impl Motion {
         });
 
         self.canvases.insert(key, canvas);
-
-        let mut beside = ui.new_child(UiBuilder::new().max_rect(side_in));
 
         side::show(&mut beside, self, bench, &model);
 
@@ -307,7 +340,7 @@ impl Motion {
 
         if is_another {
             self.opened = self.chart.first().into_iter().collect();
-            self.held = None;
+            self.lets_go();
             self.tried = None;
         }
 
@@ -335,7 +368,7 @@ impl Motion {
             && self.opened.last() != Some(&holder)
         {
             self.opened = self.chart.path_to(&holder);
-            self.held = None;
+            self.lets_go();
         }
     }
 
@@ -369,7 +402,7 @@ impl Motion {
 
             if let Some(back) = crumbs(ui, &self.opened, room) {
                 self.opened.truncate(back + 1);
-                self.held = None;
+                self.lets_go();
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -389,7 +422,9 @@ impl Motion {
                             .on_hover_text(MAKES_A_STATE)
                             .clicked()
                         {
-                            asked.push(Asked::MakeAState(self.middle_of(bench, at)));
+                            asked.push(Asked::OnTheCanvas(canvas::Asked::MakeAState(
+                                self.middle_of(bench, at),
+                            )));
                         }
                     }
 
@@ -623,122 +658,131 @@ impl Motion {
         }
     }
 
-    fn does(&mut self, asked: Vec<Asked>, bench: &mut Bench, model: &Id, at: &Opened) {
+    fn does_on_the_canvas(
+        &mut self,
+        asked: canvas::Asked,
+        bench: &mut Bench,
+        (model, graph): (&Id, &str),
+    ) {
         let hand = bench.hand();
+        let chart = &self.chart;
 
+        if let canvas::Asked::Open(id) = &asked {
+            let opens = chart
+                .state(id)
+                .and_then(|state| self.chart.opens(&state.plays));
+
+            if let Some(opens) = opens {
+                self.opened.push(opens);
+                self.lets_go();
+            }
+
+            return;
+        }
+
+        let Some(document) = &mut bench.document else {
+            return;
+        };
+
+        let chooses = match asked {
+            canvas::Asked::Choose(id) => Some(id),
+            canvas::Asked::ChooseNothing => Some(model.clone()),
+            canvas::Asked::MakeAState(at) => makes_a_state(document, chart, graph, at),
+
+            canvas::Asked::Joins { from, to } => draws_a_way(document, chart, graph, &from, &to),
+
+            canvas::Asked::Moves(id, to) => {
+                moves_a_state(document, chart, &id, to, hand);
+                None
+            }
+
+            canvas::Asked::Deletes(id) => {
+                deletes_a_state(document, chart, &id);
+                None
+            }
+
+            canvas::Asked::DeletesALine(id) => {
+                deletes(document, DELETES_A_WAY, &id);
+                None
+            }
+
+            canvas::Asked::Begins(id) => {
+                begins_with(document, chart, &id);
+                None
+            }
+
+            canvas::Asked::GivesUp => {
+                document.takes_back(hand);
+                None
+            }
+
+            canvas::Asked::Open(_) => None,
+        };
+
+        if let Some(id) = chooses {
+            bench.choose(&id, false);
+        }
+    }
+
+    fn does(&mut self, asked: Vec<Asked>, bench: &mut Bench, model: &Id, at: &Opened) {
         for ask in asked {
-            match ask {
-                Asked::Choose(id) => bench.choose(&id, false),
-                Asked::ChooseNothing => bench.choose(model, false),
-
-                Asked::Open(opened) => {
-                    self.opened.push(opened);
-                    self.held = None;
+            match (ask, at) {
+                (Asked::OnTheCanvas(ask), Opened::Graph(graph)) => {
+                    self.does_on_the_canvas(ask, bench, (model, graph));
                 }
 
-                Asked::PointsAt([x, y]) => {
-                    if let Opened::Space(space) = at {
-                        let [along, across] = self.axes_of(space);
-
-                        for (name, figure) in [(along, x), (across, y)] {
-                            if let Some(name) = name {
-                                self.gives(bench, &name, Given::Number(figure));
-                            }
-                        }
-                    }
-                }
-
-                ask => {
-                    let Some(document) = &mut bench.document else {
-                        continue;
-                    };
-                    let chart = &self.chart;
-
-                    let made = match ask {
-                        Asked::MakeAState(at_) => match at {
-                            Opened::Graph(graph) => makes_a_state(document, chart, graph, at_),
-                            Opened::Space(_) | Opened::Repertoire(_) => None,
-                        },
-
-                        Asked::Moves(id, to) => {
-                            moves_a_state(document, chart, &id, to, hand);
-                            None
-                        }
-
-                        Asked::DrawsAWay { from, to } => match at {
-                            Opened::Graph(graph) => draws_a_way(document, chart, graph, &from, &to),
-                            Opened::Space(_) | Opened::Repertoire(_) => None,
-                        },
-
-                        Asked::Deletes(id) => {
-                            deletes_a_state(document, chart, &id);
-                            None
-                        }
-
-                        Asked::DeletesAWay(id) => {
-                            deletes(document, DELETES_A_WAY, &id);
-                            None
-                        }
-
-                        Asked::Begins(id) => {
-                            begins_with(document, chart, &id);
-                            None
-                        }
-
-                        Asked::GivesUp => {
-                            document.takes_back(hand);
-                            None
-                        }
-
-                        Asked::MovesASample(id, to) => {
-                            moves_a_sample(document, chart, &id, to, hand);
-                            None
-                        }
-
-                        Asked::AddsASample(clip, to) => match at {
-                            Opened::Space(space) => {
-                                adds_a_sample(document, chart, space, &clip, to)
-                            }
-
-                            Opened::Graph(_) | Opened::Repertoire(_) => None,
-                        },
-
-                        Asked::RemovesASample(id) => {
-                            deletes(document, REMOVES_A_SAMPLE, &id);
-                            None
-                        }
-
-                        Asked::Choose(_)
-                        | Asked::ChooseNothing
-                        | Asked::Open(_)
-                        | Asked::PointsAt(_) => None,
-                    };
-
-                    if let Some(made) = made {
-                        bench.choose(&made, false);
-                    }
-                }
+                (ask, Opened::Space(space)) => self.does_in_a_space(ask, bench, space),
+                _ => {}
             }
         }
     }
-}
 
-fn parted(rect: Rect) -> [Rect; 2] {
-    if rect.width() < rect.height() {
-        let side_high = (rect.height() * SIDE_SHARE).max(SIDE_LEAST.min(rect.height() * 0.5));
-        let drawn_in = rect.with_max_y(rect.max.y - side_high);
+    fn does_in_a_space(&mut self, asked: Asked, bench: &mut Bench, space: &str) {
+        let hand = bench.hand();
 
-        return [drawn_in, rect.with_min_y(drawn_in.max.y)];
+        if let Asked::PointsAt([x, y]) = asked {
+            let [along, across] = self.axes_of(space);
+
+            for (name, figure) in [(along, x), (across, y)] {
+                if let Some(name) = name {
+                    self.gives(bench, &name, Given::Number(figure));
+                }
+            }
+
+            return;
+        }
+
+        let Some(document) = &mut bench.document else {
+            return;
+        };
+        let chart = &self.chart;
+
+        let chooses = match asked {
+            Asked::Chooses(id) => Some(id),
+            Asked::AddsASample(clip, to) => adds_a_sample(document, chart, space, &clip, to),
+
+            Asked::MovesASample(id, to) => {
+                moves_a_sample(document, chart, &id, to, hand);
+                None
+            }
+
+            Asked::RemovesASample(id) => {
+                deletes(document, REMOVES_A_SAMPLE, &id);
+                None
+            }
+
+            Asked::GivesUp => {
+                document.takes_back(hand);
+                None
+            }
+
+            Asked::OnTheCanvas(_) | Asked::PointsAt(_) => None,
+        };
+
+        if let Some(id) = chooses {
+            bench.choose(&id, false);
+        }
     }
-
-    let side_wide = if rect.width() < SIDE_LEAST * 2.0 {
-        rect.width() * 0.5
-    } else {
-        (rect.width() * SIDE_SHARE).clamp(SIDE_LEAST, SIDE_MOST)
-    };
-    let drawn_in = rect.with_max_x(rect.max.x - side_wide);
-
-    [drawn_in, rect.with_min_x(drawn_in.max.x)]
 }
 
 fn crumbs(ui: &mut Ui, opened: &[Opened], room: f32) -> Option<usize> {
@@ -796,16 +840,6 @@ fn crumbs(ui: &mut Ui, opened: &[Opened], room: f32) -> Option<usize> {
     }
 
     back
-}
-
-fn within(rect: Rect, clip: Rect) -> Rect {
-    let seen = rect.intersect(clip);
-
-    if seen.is_positive() {
-        seen
-    } else {
-        Rect::from_min_size(pos2(rect.min.x, rect.min.y), Vec2::ZERO)
-    }
 }
 
 fn is_a_trigger(is: &str) -> bool {

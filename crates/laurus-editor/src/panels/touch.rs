@@ -9,7 +9,7 @@ use crate::{
     camera::Camera,
     document::Document,
     face::stands_in_the_world,
-    felt::{Sliced, lines_of},
+    felt::{Lines, Sliced, lines_of},
     look,
 };
 
@@ -27,7 +27,7 @@ pub struct AllFelt {
     ids: Vec<Id>,
 }
 
-struct Drawn<'a> {
+pub struct Drawn<'a> {
     camera: &'a Camera,
     within: Rect,
     inks: Vec<Color32>,
@@ -38,10 +38,21 @@ fn is_felt(written: &Written) -> bool {
     FELT.iter().any(|part| written.parts.contains_key(*part))
 }
 
-impl Drawn<'_> {
-    fn add(&mut self, felt: &Felt, colour: Color32) {
-        let lines = lines_of(felt, self.camera);
+impl<'a> Drawn<'a> {
+    pub fn seen_by(camera: &'a Camera, within: Rect) -> Self {
+        Self {
+            camera,
+            within,
+            inks: Vec::new(),
+            sliced: Sliced::default(),
+        }
+    }
 
+    fn add(&mut self, felt: &Felt, colour: Color32) {
+        self.add_lines(lines_of(felt, self.camera), colour);
+    }
+
+    pub fn add_lines(&mut self, lines: Lines, colour: Color32) {
         for (lines, colour) in [
             (lines.faint, colour.gamma_multiply(OF_A_FAINT_LINE)),
             (lines.plain, colour),
@@ -56,7 +67,7 @@ impl Drawn<'_> {
         }
     }
 
-    fn paint(self, painter: &Painter) {
+    pub fn paint(self, painter: &Painter) {
         for slice in self.sliced.slices() {
             let within = stands_in_the_world(
                 painter.ctx(),
@@ -107,12 +118,7 @@ impl AllFelt {
     }
 
     pub fn paint(&self, bench: &Bench, stage: &Stage, camera: &Camera, painter: &Painter) {
-        let mut drawn = Drawn {
-            camera,
-            within: painter.clip_rect(),
-            inks: Vec::new(),
-            sliced: Sliced::default(),
-        };
+        let mut drawn = Drawn::seen_by(camera, painter.clip_rect());
         let neutral = look::TEXT.gamma_multiply(OF_WHAT_IS_NOT_CHOSEN);
 
         if bench.shows_what_is_felt {

@@ -1,6 +1,6 @@
 use egui::{Rect, pos2};
 
-use super::{BOX, Canvas, MARGIN, MOST_FITTED_ZOOM};
+use super::{ACROSS_A_GRID, BOX, Canvas, DOWN_A_GRID, MARGIN, MOST_FITTED_ZOOM, laid_out};
 
 const TWO_STATES: Rect = Rect {
     min: pos2(0.0, 0.0),
@@ -81,4 +81,15 @@ fn a_graph_the_person_set_is_framed_again_when_the_canvas_is_forgotten() {
 
     assert_ne!(canvas.zoom, forgotten.zoom);
     assert!(forgotten.is_following);
+}
+
+#[test]
+fn boxes_without_places_are_laid_on_a_grid_below_those_that_have_one() {
+    assert_eq!(laid_out(&[None, None]), [[0.0, 0.0], [ACROSS_A_GRID, 0.0]]);
+
+    let laid = laid_out(&[None, Some([300.0, 120.0]), None]);
+    let below = 120.0 + DOWN_A_GRID;
+
+    assert_eq!(laid, [[0.0, below], [300.0, 120.0], [ACROSS_A_GRID, below]]);
+    assert_eq!(laid_out(&[None; 5])[4], [0.0, DOWN_A_GRID]);
 }

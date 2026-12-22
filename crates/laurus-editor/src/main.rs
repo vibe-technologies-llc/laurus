@@ -65,6 +65,8 @@ mod mcp;
 #[cfg(target_os = "linux")]
 mod memory;
 #[cfg(target_os = "linux")]
+mod minding;
+#[cfg(target_os = "linux")]
 mod moving;
 
 mod palette;
@@ -78,6 +80,8 @@ mod pictured;
 mod profiling;
 #[cfg(target_os = "linux")]
 mod scripts;
+#[cfg(target_os = "linux")]
+mod senses;
 #[cfg(target_os = "linux")]
 mod settings;
 #[cfg(target_os = "linux")]

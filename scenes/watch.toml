@@ -124,19 +124,27 @@ gait = { of = "paces", clip = "walk", x = 1.4 }
 
 [entities.guard-watches]
 parent = "guard"
-intent = { name = "watches", begins = true }
+intent = { name = "watches", begins = true, x = 0.0, y = 130.0 }
 
 [entities.guard-chases]
 parent = "guard"
-intent = { name = "chases", does = "follow", within = 1.5, speed = 1.2 }
+intent = { name = "chases", does = "follow", within = 1.5, speed = 1.2, x = 0.0, y = 0.0 }
 
 [entities.guard-returns]
 parent = "guard"
-intent = { name = "returns", does = "go", to = [6.0, 0.0, 4.0], then = "faces" }
+intent = { name = "returns", does = "go", to = [6.0, 0.0, 4.0], then = "faces", x = 320.0, y = 0.0 }
 
 [entities.guard-faces]
 parent = "guard"
-intent = { name = "faces", does = "look", to = [0.0, 0.0, 4.0], lasts = 1.0, then = "watches" }
+intent = {
+    name = "faces",
+    does = "look",
+    to = [0.0, 0.0, 4.0],
+    lasts = 1.0,
+    then = "watches",
+    x = 320.0,
+    y = 130.0
+}
 
 [entities.guard-spots]
 parent = "guard"

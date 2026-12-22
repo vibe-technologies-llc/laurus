@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{glyph::Icon, layout, look};
 
-const BELOW: [Pane; 9] = [
+const BELOW: [Pane; 10] = [
     Pane::Files,
     Pane::Packs,
     Pane::Free,
@@ -18,6 +18,7 @@ const BELOW: [Pane; 9] = [
     Pane::Messages,
     Pane::Timeline,
     Pane::Motion,
+    Pane::Mind,
     Pane::Costs,
     Pane::Graph,
 ];
@@ -49,7 +50,7 @@ impl Workspace {
     pub const fn says(self) -> &'static str {
         match self {
             Self::Build => "Put a scene together: its entities, files and packs",
-            Self::Animate => "Lay out cutscenes and the motion of characters",
+            Self::Animate => "Lay out cutscenes, and the motion and minds of characters",
             Self::Script => "Write scripts beside the scene they drive",
             Self::Measure => "See where the time of a frame goes",
         }
@@ -81,7 +82,7 @@ impl Workspace {
 
     pub const fn home_of(pane: Pane) -> Self {
         match pane {
-            Pane::Motion | Pane::Timeline => Self::Animate,
+            Pane::Motion | Pane::Mind | Pane::Timeline => Self::Animate,
             Pane::Costs | Pane::Graph | Pane::Profiler => Self::Measure,
             _ => Self::Build,
         }
@@ -183,7 +184,13 @@ impl Laying {
 
             Workspace::Animate => {
                 let ahead = self.view_and_scripts();
-                let below = self.tabs(&[Pane::Timeline, Pane::Motion, Pane::Files, Pane::Messages]);
+                let below = self.tabs(&[
+                    Pane::Timeline,
+                    Pane::Motion,
+                    Pane::Mind,
+                    Pane::Files,
+                    Pane::Messages,
+                ]);
                 let high = self.below(0.36);
                 let above = self.among_its_sides(ahead);
 

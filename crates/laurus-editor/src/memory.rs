@@ -13,7 +13,10 @@ use toml::{Table, Value};
 use crate::{
     dock::workspaces::Workspace,
     error::{Error, Result},
-    layout::{leave_to_build_what_is_built_with, part_the_scripts_from_the_view},
+    layout::{
+        leave_to_build_what_is_built_with, part_the_scripts_from_the_view,
+        puts_the_mind_beside_the_motion,
+    },
 };
 
 const KIND: &str = "editor";
@@ -35,6 +38,7 @@ const STEPS: &[Step] = &[
     opened_as_tables,
     scripts_beside_the_view,
     panes_of_the_workspace_that_builds,
+    a_mind_beside_the_motion,
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +115,17 @@ fn panes_of_the_workspace_that_builds(mut table: Table) -> Table {
                 panes,
             )])),
         );
+    }
+
+    table
+}
+
+fn a_mind_beside_the_motion(mut table: Table) -> Table {
+    if let Some(animate) = table
+        .get_mut(WORKSPACES)
+        .and_then(|workspaces| workspaces.get_mut(Workspace::Animate.word()))
+    {
+        puts_the_mind_beside_the_motion(animate);
     }
 
     table
@@ -457,6 +472,21 @@ front = 0
 tabs = [\"entities\"]
 ";
 
+    const ARRANGED_TO_ANIMATE_BEFORE_THERE_WERE_MINDS: &str = "laurus = \"editor\"
+version = 4
+opened = []
+stood = []
+workspace = \"animate\"
+
+[workspaces.build]
+down = [{ across = [{ tabs = [\"view\"], front = 0 }, { tabs = [\"scripts\"], front = 0 }], shares = [1.0, 1.0] }, { tabs = [\"files\"], front = 0 }]
+shares = [1.0, 1.0]
+
+[workspaces.animate]
+down = [{ across = [{ tabs = [\"view\"], front = 0 }, { tabs = [\"scripts\"], front = 0 }], shares = [1.0, 1.0] }, { tabs = [\"motion\", \"files\"], front = 1 }]
+shares = [1.5, 0.5]
+";
+
     fn read_twice(named: &str, stored: &str) -> [Docks; 2] {
         let settings = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
 
@@ -544,6 +574,23 @@ tabs = [\"entities\"]
 
         assert_eq!(opened.now(), Workspace::Measure);
         assert_eq!(opened.written(), docks.written());
+    }
+
+    #[test]
+    fn an_arrangement_to_animate_in_kept_before_there_were_minds_has_their_pane_beside_the_motion()
+    {
+        let [first, second] = read_twice("minded", ARRANGED_TO_ANIMATE_BEFORE_THERE_WERE_MINDS);
+        let animate = first.kept(Workspace::Animate).expect("the arrangement");
+        let build = first.kept(Workspace::Build).expect("the arrangement");
+
+        assert_eq!(first.written(), second.written());
+        assert_eq!(first.now(), Workspace::Animate);
+        assert_eq!(
+            animate["down"][1]["tabs"].to_string(),
+            "[\"motion\", \"files\", \"mind\"]"
+        );
+        assert_eq!(animate["down"][1]["front"].as_integer(), Some(1));
+        assert!(!build.to_string().contains("mind"));
     }
 
     #[test]
@@ -661,7 +708,7 @@ tabs = [\"entities\"]
         fs::remove_dir_all(&settings).ok();
 
         assert!(
-            written.starts_with("laurus = \"editor\"\nversion = 4\n"),
+            written.starts_with("laurus = \"editor\"\nversion = 5\n"),
             "{written}"
         );
         assert_eq!(again.opened(), older.opened());

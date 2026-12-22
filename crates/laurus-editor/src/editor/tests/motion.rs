@@ -11,9 +11,12 @@ use super::{Driven, id, looks::WINDOWS};
 use crate::{
     dock::Pane,
     graphing::{Chart, Opened},
-    panels::motion::{
-        CONDITION, MAKES_A_STATE, PREVIEWS, STOPS_PREVIEWING,
-        matched::{NOTHING_CHOSEN, THE_ONE_LEFT},
+    panels::{
+        canvas::side::CONDITION,
+        motion::{
+            MAKES_A_STATE, PREVIEWS, STOPS_PREVIEWING,
+            matched::{NOTHING_CHOSEN, THE_ONE_LEFT},
+        },
     },
 };
 
@@ -139,7 +142,7 @@ impl Driven {
         Some(driven)
     }
 
-    fn chooses_in_the_graph(&mut self, word: &str) {
+    pub fn chooses_in_the_graph(&mut self, word: &str) {
         self.editor.choose(word).expect("it is there");
 
         for _ in 0..3 {
@@ -147,7 +150,7 @@ impl Driven {
         }
     }
 
-    fn bounds_of(&self, said: &str) -> Rect {
+    pub fn bounds_of(&self, said: &str) -> Rect {
         let found = self.editor.face.said.iter().rfind(|(text, _)| text == said);
 
         found.map_or_else(
@@ -160,7 +163,7 @@ impl Driven {
         Chart::of(self.document(), &id("figure"))
     }
 
-    fn part_of<T: Part>(&self, word: &str) -> T {
+    pub fn part_of<T: Part>(&self, word: &str) -> T {
         self.document().scene().entities[&id(word)]
             .part::<T>()
             .expect("a part")
@@ -176,7 +179,7 @@ impl Driven {
             .map(|graphed| graphed.state)
     }
 
-    fn frames(&mut self, many: usize) {
+    pub fn frames(&mut self, many: usize) {
         for _ in 0..many {
             self.frame(&[]);
         }

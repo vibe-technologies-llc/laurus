@@ -1407,6 +1407,7 @@ impl Editor {
         panels.costs.is_shown = false;
         panels.git.is_shown = false;
         panels.motion.is_shown = false;
+        panels.mind.is_shown = false;
         panels.timeline.is_shown = false;
 
         let cursor = face.drawn(around, hears_keys, |ui| {
