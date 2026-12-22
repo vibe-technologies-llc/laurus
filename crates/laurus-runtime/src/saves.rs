@@ -24,6 +24,7 @@ use laurus_script::{Dice, Later, Resumes, Said, Telling};
 use toml::{Table, Value};
 
 use self::scribe::{Order, Scribe};
+pub(crate) use self::taking::table_of;
 pub use self::{
     scribe::Went,
     taking::{Taken, section_of, taken},
@@ -50,7 +51,7 @@ const PICTURE_OF: &str = "save:";
 const STEPS: &[Step] = &[];
 const MOST_BYTES_OF_A_SAVE: u64 = 64 << 20;
 const MOST_SAVES: usize = 1000;
-const DEEPEST_SAID: usize = 32;
+pub(crate) const DEEPEST_SAID: usize = 32;
 const LONGEST_PLAYED: Duration = Duration::from_hours(24 * 365 * 100);
 const LONGEST_NAME: usize = 64;
 const MADE: &str = "made";
@@ -294,7 +295,7 @@ fn said(value: &Value, known: &Known, deep: usize) -> Option<Said> {
     })
 }
 
-fn said_in(table: &Table, known: &Known, deep: usize) -> BTreeMap<String, Said> {
+pub(crate) fn said_in(table: &Table, known: &Known, deep: usize) -> BTreeMap<String, Said> {
     table
         .iter()
         .filter_map(|(name, value)| Some((name.clone(), said(value, known, deep)?)))

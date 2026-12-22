@@ -47,6 +47,7 @@ impl Makes {
         let mut game = self.another()?;
 
         game.has_the_players_of(before);
+        game.has_the_record_of(before);
 
         Ok(game)
     }
@@ -268,6 +269,12 @@ fn wished(world: &mut World, wish: Wish) -> Said {
     Said::Nothing
 }
 
+pub(crate) fn weighed(name: &str, said: &Said) -> Refused<usize> {
+    said.weight_without_entities()
+        .map(|weight| weight + name.len())
+        .ok_or(Refusal::OfItsSceneAlone)
+}
+
 fn keep(world: &mut World, call: &Call<'_>) -> Refused<Said> {
     let (name, what) = (call.text(0)?, call.said(1));
     let kept = &mut world.resource_mut::<Kept>().0;
@@ -278,15 +285,10 @@ fn keep(world: &mut World, call: &Call<'_>) -> Refused<Said> {
         return Ok(Said::Nothing);
     }
 
-    let weighs = |name: &str, said: &Said| {
-        said.weight_without_entities()
-            .map(|weight| weight + name.len())
-            .ok_or(Refusal::OfItsSceneAlone)
-    };
-    let mut weight = weighs(name, what)?;
+    let mut weight = weighed(name, what)?;
 
     for (other, said) in kept.iter().filter(|(other, _)| *other != name) {
-        weight += weighs(other, said)?;
+        weight += weighed(other, said)?;
     }
 
     if weight > MOST_BYTES_KEPT {

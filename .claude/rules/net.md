@@ -200,6 +200,14 @@ Which cutscene plays, where it is, how fast it goes and how it was over is told 
 the changes of the same telling so that what it holds is known before they are heard. What it means, and who may skip, is in
 `cutscenes.md`. While one plays each who joined is told of what is near its camera too, as the host's regions come for it.
 
+## What is recorded
+
+What a script finds with `recorded` is the host's for who joined (`recorded.rs`, `script.md`): the host tells it whole as they greet, before the
+world, and then what changed of it, on the `Reliable` channel. What a script records there is passed over, since `begins` and the rest run on
+both ends and only the host's count. Until the host tells it, nothing is recorded, so `begins` of who joins finds nothing. Their own record is
+neither read nor written, whatever becomes of the host
+(`who_joined_finds_what_the_host_recorded_and_their_own_record_stays_as_it_was`).
+
 ## Who joined plays
 
 What one who joined holds is played on the host as a pad at its screen would be, under a number of its own, so a

@@ -26,6 +26,7 @@ use crate::{
         rolls::ToldRolls,
         telling::Teller,
     },
+    record::Record,
 };
 
 pub(crate) mod driven;
@@ -39,6 +40,7 @@ pub(crate) mod leading;
 pub(crate) mod limbs;
 pub(crate) mod moves;
 mod queued;
+mod recorded;
 pub(crate) mod riding;
 pub(crate) mod righting;
 pub(crate) mod rolls;
@@ -62,6 +64,7 @@ const LIMBS: u8 = 8;
 const DRIVEN: u8 = 9;
 const FILES: u8 = 10;
 const ROLLS: u8 = 11;
+const RECORDED: u8 = 12;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 
@@ -367,6 +370,7 @@ pub fn tells(world: &mut World) {
 
     if is_due && net.hosts() {
         net.last_told = Some(net.passed);
+        net.tells_what_is_recorded(world);
         net.tells_the_world(world);
     }
 
@@ -524,6 +528,7 @@ impl Net {
                 } else if !joined.is_greeted {
                     joined.is_greeted = true;
                     joined.follower = Some(Follower::of(world));
+                    world.resource_mut::<Record>().is_the_hosts();
                 }
             }
 

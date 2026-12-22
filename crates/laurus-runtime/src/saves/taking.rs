@@ -36,7 +36,7 @@ use crate::{
     verbs::SCRIPTED,
 };
 
-type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
+pub(crate) type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
 
 struct GoesOn {
     scripts: Vec<(Entity, BTreeMap<String, Said>)>,
@@ -89,7 +89,7 @@ fn written(said: &Said, names: Names<'_>) -> Value {
     }
 }
 
-fn table_of(said: &BTreeMap<String, Said>, names: Names<'_>) -> Table {
+pub(crate) fn table_of(said: &BTreeMap<String, Said>, names: Names<'_>) -> Table {
     said.iter()
         .map(|(name, said)| (name.clone(), written(said, names)))
         .collect()

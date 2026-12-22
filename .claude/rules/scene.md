@@ -365,7 +365,8 @@ gone = true
   the play. Started over, a scene begins anew on the same stage, its models still there; another one
   is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene, and `another_after` has the players of the one before.
 - **`Kept` goes from scene to scene**: plain values by name, `keep` and `kept` for scripts. Started over,
-  it is what it was as the scene began. An entity is of its own scene and is refused.
+  it is what it was as the scene began. An entity is of its own scene and is refused. What outlives the game is recorded
+  (`script.md`, *What is kept from run to run*).
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
   bodies move, what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
@@ -579,7 +580,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `parkour` is a game to play, over rooftops through the eyes of a runner with every move of the walk (`physics.md`, *Nimble
   moves* and *Through the eyes*): a clock, a disc to come back to after each fall, two ways home. Its blocks, hills and
   bushes are made by `laurus block`, `laurus hills` and `laurus plant`, its sounds and music synthesised, all nobody's. Its
-  best time is kept as the name of a save, the one thing a script keeps from one run of a game to the next. A tape runs
+  best time is recorded from run to run (`script.md`, *What is kept from run to run*). A tape runs
   the whole course in tests, by both ways and at any number of frames a second
   (`the_course_is_finished_by_the_way_it_teaches_and_by_a_quicker_one`); who moves a block of it runs them.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.

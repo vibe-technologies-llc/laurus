@@ -12,15 +12,33 @@ fn begins() {
     asks("again", "KeyR, PadBack");
     asks("back", "KeyQ, PadNorth");
 
+    let is_recorded = recorded("best") != ();
+
+    if is_recorded { best = recorded("best"); } else { best = best_among_saves(); }
+    if !is_recorded && best > 0.0 { record("best", best); }
+    if is_recorded { forget_best_among_saves(); }
+
+    me.stands_ready();
+}
+
+fn best_among_saves() {
+    let best = 0.0;
+
     for save in saves() {
         if save.name.starts_with("best-") {
-            let hundredths = parse_int(save.name.sub_string(5));
+            let seconds = parse_int(save.name.sub_string(5)) / 100.0;
 
-            if best == 0.0 || hundredths < best * 100.0 { best = hundredths / 100.0; }
+            if best == 0.0 || seconds < best { best = seconds; }
         }
     }
 
-    me.stands_ready();
+    best
+}
+
+fn forget_best_among_saves() {
+    for save in saves() {
+        if save.name.starts_with("best-") { remove_save(save.name); }
+    }
 }
 
 fn comes_back() {
@@ -116,12 +134,8 @@ fn told(what, with_it) {
         is_home = true;
 
         if is_best {
-            for save in saves() {
-                if save.name.starts_with("best-") { remove_save(save.name); }
-            }
-
             best = clock;
-            save(`best-${(clock * 100.0).round().to_int()}`);
+            record("best", best);
         }
 
         title.words.key = if is_best { "done.best" } else { "done.title" };

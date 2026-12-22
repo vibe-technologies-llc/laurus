@@ -1,5 +1,5 @@
 use std::{
-    iter,
+    fs, iter,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -9,9 +9,11 @@ use glam::{DVec2, DVec3, Vec3, Vec3Swizzles};
 use laurus_input::{Input, Now};
 use laurus_physics::{Doing, Past, Physics, Walking};
 use laurus_render::View;
-use laurus_runtime::{Folders, Game, Scenario, Taped};
+use laurus_runtime::{Folders, Game, Opened, Saves, Scenario, Taped};
 use laurus_scene::{Clock, Id, Known, Place};
-use laurus_script::{Faults, Said, script_keeps_the};
+use laurus_script::{Faults, Said, Telling, Told, script_keeps_the};
+
+use crate::staging::Scratch;
 
 const STEPS_A_SECOND: u32 = 60;
 const A_STEP: Duration = Duration::from_nanos(1_000_000_000 / STEPS_A_SECOND as u64 + 1);
@@ -141,8 +143,11 @@ struct Played {
 
 impl Played {
     fn begun() -> Self {
-        let mut scenario =
-            Scenario::open(&course(), &folders(), Game::default()).expect("the course opens");
+        Self::begun_by(Game::default(), &folders())
+    }
+
+    fn begun_by(game: Game, folders: &Folders) -> Self {
+        let mut scenario = Scenario::open(&course(), folders, game).expect("the course opens");
 
         scenario.advance(A_STEP, &[]);
 
@@ -444,6 +449,100 @@ fn the_course_is_finished_by_the_way_it_teaches_and_by_a_quicker_one() {
     });
 
     assert!(quick < taught - 5.0, "{quick} s against {taught} s");
+}
+
+struct Player(Scratch);
+
+impl Player {
+    fn new() -> Self {
+        Self(Scratch::with_a_scene())
+    }
+
+    fn saves(&self) -> Saves {
+        let project = Opened::around(&course());
+
+        Saves::of_the_game_of(&course(), project.as_ref(), &self.0.folders().saves)
+    }
+
+    fn begins(&self) -> Played {
+        let folders = self.0.folders();
+        let mut game = Game::default();
+
+        game.world.insert_resource(self.saves());
+        game.keeps_the_record_of_this_person(&course(), &folders);
+
+        let played = Played::begun_by(game, &folders);
+
+        played.nothing_is_amiss();
+
+        played
+    }
+}
+
+fn runs_home_in(played: &mut Played, seconds: f64) {
+    let to = played.entity("game");
+
+    for (what, at) in [("off", 10.0), ("home", 10.0 + seconds)] {
+        played
+            .scenario
+            .game
+            .world
+            .resource_mut::<Told>()
+            .0
+            .push(Telling {
+                to,
+                what: what.to_owned(),
+                with_it: Said::Number(at),
+            });
+        played.scenario.advance(A_STEP, &[]);
+    }
+
+    played.nothing_is_amiss();
+}
+
+#[test]
+fn the_best_time_is_there_when_the_game_is_begun_again() {
+    let player = Player::new();
+
+    for (seconds, best) in [(45.5, 45.5), (41.25, 41.25), (60.0, 41.25)] {
+        runs_home_in(&mut player.begins(), seconds);
+
+        assert_eq!(player.begins().keeps("best"), Said::Number(best));
+    }
+
+    assert!(player.saves().all().is_empty());
+}
+
+#[test]
+fn a_best_time_kept_as_the_name_of_a_save_is_taken_over_once_and_the_save_goes_after() {
+    let player = Player::new();
+    let folder = player.saves().folder().to_owned();
+
+    fs::create_dir_all(&folder).expect("a folder");
+
+    for older in ["best-6500", "best-6125", "checkpoint"] {
+        fs::write(folder.join(older).with_extension("toml"), "").expect("a save");
+    }
+
+    let left = || {
+        let mut names: Vec<String> = player
+            .saves()
+            .all()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+
+        names.sort();
+        names
+    };
+
+    assert_eq!(player.begins().keeps("best"), Said::Number(61.25));
+    assert_eq!(left(), ["best-6125", "best-6500", "checkpoint"]);
+
+    fs::write(folder.join("best-1.toml"), "").expect("a save");
+
+    assert_eq!(player.begins().keeps("best"), Said::Number(61.25));
+    assert_eq!(left(), ["checkpoint"]);
 }
 
 fn stands_still() -> Taped {

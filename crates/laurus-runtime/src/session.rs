@@ -618,8 +618,21 @@ impl Session {
 
         let opening = move || {
             let _opens = span("open a scene");
-            let mut stage =
-                Stage::open_while(&heeded, &tidings, &gpu, &scene, &folders, game, opened_to)?;
+            let (mut game, saved) = game;
+
+            if opened_to == OpenedTo::Play {
+                game.keeps_the_record_of_this_person(&scene, &folders);
+            }
+
+            let mut stage = Stage::open_while(
+                &heeded,
+                &tidings,
+                &gpu,
+                &scene,
+                &folders,
+                (game, saved),
+                opened_to,
+            )?;
 
             let view = stage.view(view.as_deref())?;
 

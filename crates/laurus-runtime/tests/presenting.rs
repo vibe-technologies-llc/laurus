@@ -10,10 +10,11 @@ use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Decorations, Event, Size, Wait, Window as _};
 use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, Spot, View};
 use laurus_runtime::{
-    Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Request, Session, Stage,
-    Step, Validation, Window, window_for,
+    Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Record, Request, Session,
+    Stage, Step, Validation, Window, window_for,
 };
 use laurus_scene::{Clock, Id};
+use laurus_script::Said;
 use laurus_vk::{
     Acquired, Device, Error as VulkanError, Graph, Instance, Recorder, Surface, Swapchain,
 };
@@ -369,9 +370,16 @@ script.file = "guide.rhai"
 const SAYS_WHERE: &str = r#"
 let goes_to = "";
 
+fn begins() {
+    if goes_to != "" { record("gone", if recorded("gone") == () { 1 } else { recorded("gone") + 1 }); }
+}
+
 fn each_frame(seconds) {
     if goes_to == "" {
-        if kept("crowns") == 3 { leave(); }
+        if kept("crowns") == 3 && recorded("gone") > 0 {
+            record("left", recorded("gone"));
+            leave();
+        }
     } else {
         keep("crowns", 3);
         go_to(goes_to);
@@ -405,26 +413,39 @@ fn a_script_goes_to_another_scene_with_what_it_kept_and_leaves() {
         fs::write(scratch.path(file), text).expect("a file");
     }
 
-    let mut session = session_in(&compositor);
+    for runs in 1..=2 {
+        let mut session = session_in(&compositor);
 
-    session
-        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
-            Ok(Game::default())
-        })
-        .expect("a thread to open a scene on");
+        session
+            .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+                Ok(Game::default())
+            })
+            .expect("a thread to open a scene on");
 
-    let began = Instant::now();
+        let began = Instant::now();
 
-    while session.frame().expect("a frame") != Step::Closed {
-        assert!(began.elapsed() < SETTLES_WITHIN);
+        while session.frame().expect("a frame") != Step::Closed {
+            assert!(began.elapsed() < SETTLES_WITHIN);
+        }
+
+        assert_eq!(
+            session.complaints().heard,
+            0,
+            "{:?}",
+            session.complaints().kept
+        );
+
+        drop(session);
+
+        let mut again = Game::default();
+
+        again.keeps_the_record_of_this_person(&scratch.path("scene.toml"), &scratch.folders());
+
+        assert_eq!(
+            again.world.resource::<Record>().of("left"),
+            Some(&Said::Count(runs))
+        );
     }
-
-    assert_eq!(
-        session.complaints().heard,
-        0,
-        "{:?}",
-        session.complaints().kept
-    );
 }
 
 const SAVES: &str = r#"

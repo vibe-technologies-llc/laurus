@@ -90,6 +90,7 @@ use crate::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
         limp_figures_lie_and_rise, who_is_played_rises,
     },
+    record::{self, Record},
     regions::{AlsoLooked, Faded, LooksFrom, Regions, far_regions_fade},
     rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
@@ -179,6 +180,7 @@ pub struct Taped {
     pub led: Vec<StepsOfEach>,
     pub also_looked: AlsoLooked,
     pub at_the_screen: AtTheScreen,
+    pub record: Option<Record>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -361,6 +363,7 @@ impl Default for Game {
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
         world.init_resource::<Kept>();
+        world.init_resource::<Record>();
         world.init_resource::<FillsTheScreen>();
         world.init_resource::<Saves>();
         world.init_resource::<Holdings>();
@@ -368,6 +371,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(brought::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world.resource_mut::<Scripts>().also_know(record::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         world
@@ -653,6 +657,7 @@ impl Game {
 
     pub(crate) fn comes_to_life(&mut self) {
         who_is_played_takes_the_seat(&mut self.world);
+        self.world.resource_mut::<Record>().begins();
         self.once.run(&mut self.world);
     }
 
@@ -697,7 +702,11 @@ impl Game {
         net::tells(&mut self.world);
 
         if let Some(tape) = &mut self.tape {
-            tape.push(taped);
+            let record = tape
+                .is_empty()
+                .then(|| self.world.resource::<Record>().as_it_began());
+
+            tape.push(Taped { record, ..taped });
         }
     }
 
@@ -708,6 +717,7 @@ impl Game {
         self.world.insert_resource(taped.also_looked.clone());
         self.world.insert_resource(taped.at_the_screen);
         self.world.insert_resource(taped.unseen.clone());
+        self.world.resource_mut::<Record>().is_kept_no_more();
         is_spoken_as_asked(&mut self.world, taped.language);
         self.ran(
             taped.passed,
@@ -812,6 +822,7 @@ impl Game {
             led,
             also_looked,
             at_the_screen,
+            record: None,
         }
     }
 

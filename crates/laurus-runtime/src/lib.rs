@@ -87,6 +87,8 @@ mod portrait;
 mod prefabs;
 #[cfg(target_os = "linux")]
 mod ragdolls;
+#[cfg(target_os = "linux")]
+mod record;
 
 #[cfg(target_os = "linux")]
 mod acoustics;
@@ -209,6 +211,7 @@ pub use crate::{
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{DEFINED_IN, Opened, Template, begin_a_scene, making_of, scene_asked_for},
+    record::Record,
     roots::Roots,
     rumble::Rumbling,
     saves::Saves,

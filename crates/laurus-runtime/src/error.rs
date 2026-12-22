@@ -136,6 +136,20 @@ pub enum Error {
     },
     #[error("the save {} would be {bytes} bytes long, which could not be loaded again", path.display())]
     SaveTooLarge { path: PathBuf, bytes: u64 },
+    #[error("what the game recorded could not be read from {}", path.display())]
+    ReadingARecord {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("what the game recorded in {} makes no sense", path.display())]
+    Record {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("more is recorded in {} than a game may record", path.display())]
+    RecordTooLarge { path: PathBuf },
     #[error("the picture {} of a save that is no more could not be taken away", path.display())]
     TakingAPictureAway {
         path: PathBuf,

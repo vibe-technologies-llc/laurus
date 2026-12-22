@@ -62,6 +62,7 @@ pub enum Refuses {
     NoSuchKindOfTile,
     NoSuchState,
     NotToBeSaid,
+    NotToBeRecorded,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -126,6 +127,8 @@ pub enum Refusal {
     NoSuchState { name: String },
     #[error("{name} is neither a number nor a text, which are what words name in braces")]
     NotToBeSaid { name: String },
+    #[error("a number that is none, or what holds others too deep, is not recorded")]
+    NotToBeRecorded,
 }
 
 #[derive(Clone, Copy)]
@@ -250,6 +253,10 @@ impl fmt::Display for Refuses {
             Self::NoSuchKindOfTile => "when the tilemap has no kind of that name",
             Self::NoSuchState => "when nothing below the entity's mind is an intent of that name",
             Self::NotToBeSaid => "when a value is neither a number nor a text",
+
+            Self::NotToBeRecorded => {
+                "when what is recorded holds a number that is none, or others too deep within each other"
+            }
         })
     }
 }
@@ -287,6 +294,7 @@ impl Refusal {
             Self::NoSuchKindOfTile { .. } => Refuses::NoSuchKindOfTile,
             Self::NoSuchState { .. } => Refuses::NoSuchState,
             Self::NotToBeSaid { .. } => Refuses::NotToBeSaid,
+            Self::NotToBeRecorded => Refuses::NotToBeRecorded,
         })
     }
 }

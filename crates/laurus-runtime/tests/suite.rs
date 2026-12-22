@@ -22,6 +22,7 @@ mod packs;
 mod parkour;
 mod particles;
 mod presenting;
+mod recording;
 mod regions;
 mod resting;
 mod saving;

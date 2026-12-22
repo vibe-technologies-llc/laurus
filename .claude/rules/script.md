@@ -173,6 +173,38 @@ keys and nesting counted, which rhai does not count.
 was wrong is logged and put in `Faults` with the file, the line and the hook. rhai says no line for a
 budget that ran out.
 
+## What is kept from run to run
+
+**`record(name, what)` keeps something from one run of the game to the next and `recorded(name)` finds it**: a best time, levels
+unlocked, a choice. With `()` it is forgotten. It is `Record` (`record.rs`), apart from saves: loading a game or starting over leaves
+it as it is, where `keep` and `kept` go back with a save and are gone once the game is left (`scene.md`).
+
+- **It is one file a game, `_record.toml` in the folder of its saves**, a name no slot can have
+  (`what_a_script_records_is_there_in_the_next_run_of_the_game_and_nowhere_among_its_saves`): text of the kind `record`, versioned and
+  stepped as every authored text is, a value written as a save writes one.
+- **It is bounded**: `MOST_NAMES` names and `MOST_BYTES_RECORDED` in all. An entity, a number that is none and what would not be read
+  back as the same are refused (`what_could_not_be_read_again_or_is_too_much_is_refused_and_changes_nothing`).
+- **It is written off the frame, at once and then no more than once a second** (`Keeper`), however often a script records, and whole
+  before a game is left (`what_is_recorded_over_and_over_is_written_at_once_and_then_once_in_a_while`). What could not be written is said
+  and tried again. Two copies of one game running at once each hold their own, and the last to write has the last word.
+- **A file that makes no sense is neither read nor written over**
+  (`what_makes_no_sense_as_a_record_is_neither_read_nor_written_over`): the game goes on with a record of that run alone, which the log
+  says. A single value of no sense is left out alone.
+- **Only a session and a server open the person's** (`keeps_the_record_of_this_person`). A capture, a `Scenario` and a tape have one of their
+  own in memory, so a picture and a test never depend on who made them
+  (`a_stage_played_by_itself_as_for_a_picture_neither_reads_nor_writes_a_record`).
+- **What is played from the editor records in memory**, from nothing and for as long as the project is open there: what one play recorded the
+  next finds, and the person's own is neither read nor written, so a time made by trying a course out is no record
+  (`a_game_played_in_the_editor_records_for_as_long_as_it_is_open_there_and_leaves_the_persons_alone`).
+- **A tape holds the record its game began with** (`Taped`'s `record`). A game given it before it begins (`has_the_record_of_a_tape`) plays the
+  same whatever is kept on that machine, and what is played from a tape is never written
+  (`a_tape_plays_the_same_at_any_rate_whatever_is_recorded_on_the_machine_that_plays_it`).
+- **Who joined over the network finds the host's** (`net.md`, *What is recorded*).
+
+`scenes/parkour` keeps its best time so. One kept by an earlier release, as the name of a save, is taken over by its script the first time and
+the save taken away the next, once the record is known to be on the disk
+(`a_best_time_kept_as_the_name_of_a_save_is_taken_over_once_and_the_save_goes_after`).
+
 ## Files
 
 `ScriptFiles` (`laurus-runtime`) finds a script as a model is found, beside the scene or among the

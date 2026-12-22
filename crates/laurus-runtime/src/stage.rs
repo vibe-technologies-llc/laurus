@@ -71,6 +71,7 @@ use crate::{
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
+    record::Record,
     regions::{
         Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
     },
@@ -957,6 +958,7 @@ impl Stage {
             .insert_resource(self.game.world.resource::<PrefabFiles>().clone());
         game.world.insert_resource(volumes);
         game.world.insert_resource(self.saves.clone());
+        game.has_the_record_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
         begun_or_come_back(
             &mut game,
@@ -1323,6 +1325,7 @@ impl Stage {
 
         world.insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
         world.insert_resource(*played.world.resource::<Volumes>());
+        world.insert_resource(played.world.resource::<Record>().clone());
         world.insert_resource(*played.world.resource::<ViewsBehind>());
         self.falls_silent = true;
         self.saves.tell_nobody();

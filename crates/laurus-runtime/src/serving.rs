@@ -50,6 +50,7 @@ impl Server {
 
         game.world.insert_resource(net);
         game.world.insert_resource(AtTheScreen { is_nobody: true });
+        game.keeps_the_record_of_this_person(scene, folders);
 
         Ok(Self {
             scenario: Scenario::open(scene, folders, game)?,

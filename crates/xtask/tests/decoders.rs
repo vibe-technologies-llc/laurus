@@ -99,6 +99,10 @@ const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the
 const PREFERENCES: &[&str] =
     &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SAVES: &[&str] = &["a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused"];
+const RECORDS: &[&str] = &[
+    "a_record_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "what_a_host_says_is_recorded_in_any_bytes_is_taken_whole_or_refused",
+];
 const BINDINGS: &[&str] = &[
     "bindings_of_any_text_are_read_and_written_as_the_same_or_leave_all_as_it_was",
     "what_a_project_says_of_its_bindings_is_bound_and_said_as_the_same_or_refused",
@@ -419,6 +423,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/preferences.rs", TriedBy(PREFERENCES)),
     ("laurus-runtime/src/project.rs", TriedBy(PROJECTS)),
+    ("laurus-runtime/src/record.rs", TriedBy(RECORDS)),
     ("laurus-runtime/src/regions.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/roots.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),

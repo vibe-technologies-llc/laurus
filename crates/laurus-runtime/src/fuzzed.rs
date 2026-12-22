@@ -37,6 +37,7 @@ use crate::{
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
+    record::{self, Record},
     regions::with_the_regions,
     roots::Roots,
     saves::{Saved, picture_meant, plain, taken},
@@ -308,6 +309,24 @@ body = {}
 [entities.mill]
 script.file = "a.rhai"
 "#;
+const RECORD: &str = r#"laurus = "record"
+version = 1
+
+[recorded]
+best = 41.25
+runs = 12
+clean = true
+at = { vector = [1.0, -2.5, 3e10] }
+levels = ["roofs", { table = { name = "bay", open = false, by = { nothing = true } } }]
+never = nan
+day = 2025-12-21
+"#;
+
+const RECORD_TOLD: &str = r#"best = 41.25
+forgotten = { nothing = true }
+levels = ["roofs", { table = { at = { vector = [1.0, 2.0, 3.0] } } }]
+"#;
+
 const SAVE: &str = r#"laurus = "save"
 version = 1
 scene = "start.toml"
@@ -728,6 +747,50 @@ fn preferences_of_any_text_are_read_and_written_as_the_same_or_refused() {
 
         fs::remove_file(path).expect("the preferences");
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_record_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let scratch = Scratch::made();
+
+    Fuzzer::of_text([RECORD], WORDS).texts(|text| {
+        let path = scratch.write("record.toml", text.as_bytes());
+        let read = record::read(&path);
+
+        if let Ok(recorded) = &read {
+            scratch.write("record.toml", record::text_of(recorded).as_bytes());
+
+            assert_eq!(
+                &record::read(&path).expect("what was written is read"),
+                recorded
+            );
+        }
+
+        fs::remove_file(path).expect("the record");
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_a_host_says_is_recorded_in_any_bytes_is_taken_whole_or_refused() {
+    Fuzzer::of_text([RECORD_TOLD], WORDS).each(|bytes| {
+        let mut record = Record::default();
+
+        let told = record.is_told(bytes);
+
+        if told.is_ok() {
+            let mut again = Record::default();
+            let written = record::recorded_written(record.holds()).to_string();
+
+            again
+                .is_told(written.as_bytes())
+                .expect("what was told is told again");
+
+            assert_eq!(again, record);
+        }
+
+        Verdict::of(&told)
     });
 }
 

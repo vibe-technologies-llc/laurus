@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -30,6 +30,7 @@ use crate::{
         telling::{ToTell, ToldTo},
     },
     person::Person,
+    record::Contents,
     regions::{AlsoLooked, where_it_truly_is},
 };
 
@@ -64,6 +65,7 @@ impl Peer {
             rolls: RollsToldTo::default(),
             tellings: 0,
             files: Compared::default(),
+            recorded: Arc::default(),
         }
     }
 }
@@ -80,6 +82,7 @@ pub(super) struct Peer {
     pub(super) rolls: RollsToldTo,
     pub(super) tellings: u32,
     pub(super) files: Compared,
+    pub(super) recorded: Arc<Contents>,
 }
 
 fn presses_anew(before: &Holds, now: &Holds) -> bool {

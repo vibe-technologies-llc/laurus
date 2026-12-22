@@ -12,7 +12,8 @@ use laurus_net::{Channel, PeerId};
 use laurus_scene::Clock;
 
 use super::{
-    CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS,
+    CHANGES, DRIVEN, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL,
+    WORDS,
 };
 use crate::{
     game::{Bound, STEP, Seat},
@@ -29,6 +30,7 @@ use crate::{
         stood::stood_read,
     },
     person::ON_FOOT,
+    record::Record,
     verbs::SCRIPTED,
 };
 
@@ -265,6 +267,12 @@ impl Net {
                     tracing::warn!(?garbled, "the seat the host told was not read");
                 }
             },
+
+            RECORDED => {
+                if let Err(why) = world.resource_mut::<Record>().is_told(rest) {
+                    tracing::warn!(?why, "what the host recorded was not read");
+                }
+            }
 
             WORDS => self.hears_words(None, rest),
             _ => {}
