@@ -3,51 +3,39 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use gix::{
-    Remote, Url,
-    credentials::{helper::Action, protocol::Outcome},
-    progress::Count,
-};
+use gix::{Remote, progress::Count};
 use reqwest::{
-    Method,
-    header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
+    Method, Response, StatusCode,
+    header::{CONTENT_RANGE, CONTENT_TYPE, HeaderValue, RANGE},
 };
-use tokio::{
-    runtime::{Builder, Runtime},
-    task::JoinSet,
-};
+use tokio::task::JoinSet;
 
 use crate::{
     Repository,
     error::{Error, Result},
     large::{
         batch::{self, Bound, MOST_OBJECTS_ASKED_AT_ONCE, Way, answered, asking, confirming},
-        door::{Door, Person, Web, addressed, headed},
+        caller::{Caller, Reached, beside, spoken},
+        door::{addressed, headed},
         pointer::Pointer,
-        reach::{Errand, Line, Load, Tally, authorized_by, basic, hidden, host_of},
-        store::Store,
+        reach::{Errand, Line, Load, Tally, host_of},
+        store::{Incoming, Store},
     },
     progress::{Carrying, Progress},
 };
 
-const SPOKEN: HeaderValue = HeaderValue::from_static("application/vnd.git-lfs+json");
 const ANY_BYTES: HeaderValue = HeaderValue::from_static("application/octet-stream");
+const IN_BYTES: &str = "bytes";
 const BATCH: &str = "objects/batch";
 const MOST_BYTES_OF_AN_ANSWER: u64 = 8 << 20;
 const MOST_CARRIED_AT_ONCE: usize = 8;
 
-struct Carrier<'repository> {
-    repository: &'repository Repository,
+struct Carrier<'going, 'repository> {
+    caller: &'going mut Caller<'repository>,
     bound: Bound,
-    branch: &'repository str,
+    branch: &'going str,
     store: Store,
-    line: Arc<Line>,
-    person: Person,
-    over_ssh: Option<Url>,
-    runtime: Option<Runtime>,
-    asked: Option<Outcome>,
-    is_let_in_again: bool,
-    progress: &'repository Progress,
+    asks_alone: bool,
     carried: Arc<AtomicUsize>,
 }
 
@@ -58,22 +46,80 @@ struct Trip {
     tally: Tally,
 }
 
-fn spoken() -> HeaderMap {
-    [(ACCEPT, SPOKEN), (CONTENT_TYPE, SPOKEN)]
-        .into_iter()
-        .collect()
+fn goes_on_from(answer: &Response, from: u64) -> bool {
+    answer.status() == StatusCode::PARTIAL_CONTENT
+        && answer
+            .headers()
+            .get(CONTENT_RANGE)
+            .and_then(|range| range.to_str().ok())
+            .and_then(|range| range.strip_prefix(IN_BYTES))
+            .and_then(|range| range.trim_start().split_once('-'))
+            .is_some_and(|(begins, _)| begins.parse() == Ok(from))
 }
 
-async fn brought(line: &Line, store: &Store, trip: &Trip) -> Result<()> {
-    let mut incoming = store.begins()?;
+async fn the_rest(line: &Line, trip: &Trip, incoming: &mut Incoming) -> Result<()> {
+    let whole = trip.pointer.bytes;
+    let from = incoming.bytes();
 
-    line.reads(&trip.by, trip.pointer.bytes, |piece| {
+    if from == whole {
+        return Ok(());
+    }
+
+    if from > 0 {
+        let mut by = trip.by.clone();
+
+        if let Ok(range) = HeaderValue::from_str(&format!("{IN_BYTES}={from}-")) {
+            by.headers.insert(RANGE, range);
+        }
+
+        match line.runs(&by).await {
+            Ok((host, answer)) if goes_on_from(&answer, from) => {
+                return line
+                    .hears(&host, answer, whole - from, |piece| {
+                        trip.tally.adds(piece.len());
+                        incoming.takes(piece)
+                    })
+                    .await;
+            }
+
+            Ok(_) => {}
+            Err(Error::Turned { status, .. }) if status == StatusCode::RANGE_NOT_SATISFIABLE => {}
+            Err(error) => return Err(error),
+        }
+
+        trip.tally.is_undone();
+        incoming.starts_over()?;
+    }
+
+    line.reads(&trip.by, whole, |piece| {
         trip.tally.adds(piece.len());
         incoming.takes(piece)
     })
-    .await?;
+    .await
+}
 
-    incoming.lands(store, &trip.pointer)
+async fn brought(line: &Line, store: &Store, trip: &Trip) -> Result<()> {
+    let mut incoming = store.goes_on_with(&trip.pointer, || line.unless_stopped())?;
+
+    let had = incoming.bytes();
+
+    trip.tally.adds(had as usize);
+    the_rest(line, trip, &mut incoming).await?;
+
+    match incoming.lands(store, &trip.pointer) {
+        Err(Error::AnotherDigest { oid }) if had > 0 => {
+            tracing::warn!(%oid, "a large file half fetched before was not what it was and is fetched whole");
+            trip.tally.is_undone();
+            drop(incoming);
+
+            let mut incoming = store.goes_on_with(&trip.pointer, || line.unless_stopped())?;
+
+            the_rest(line, trip, &mut incoming).await?;
+            incoming.lands(store, &trip.pointer)
+        }
+
+        landed => landed,
+    }
 }
 
 async fn sent(line: &Line, trip: &Trip) -> Result<()> {
@@ -99,7 +145,7 @@ async fn made(line: Arc<Line>, store: Store, bound: Bound, trip: Trip) -> (Point
     (trip.pointer, done)
 }
 
-impl Carrier<'_> {
+impl Carrier<'_, '_> {
     fn trip(
         &self,
         pointer: Pointer,
@@ -110,7 +156,7 @@ impl Carrier<'_> {
         let to = |action: &batch::Action, method, load| {
             Ok(Errand {
                 method,
-                address: addressed(&action.href, self.line.takes_plain())?,
+                address: addressed(&action.href, self.caller.line.takes_plain())?,
                 headers: headed(action.header.as_ref())?,
                 load,
             })
@@ -157,19 +203,16 @@ impl Carrier<'_> {
     }
 
     async fn ways(&self, left: &[Pointer]) -> Result<Vec<(Pointer, Way)>> {
-        let address = format!(
-            "{}/{BATCH}",
-            self.line.home().as_str().trim_end_matches('/')
-        );
         let errand = Errand {
             method: Method::POST,
-            address: addressed(&address, self.line.takes_plain())?,
+            address: beside(&self.caller.line, BATCH)?,
             headers: spoken(),
             load: Load::Words(asking(self.bound, self.branch, left)?),
         };
         let mut said = Vec::new();
 
-        self.line
+        self.caller
+            .line
             .reads(&errand, MOST_BYTES_OF_AN_ANSWER, |piece| {
                 said.extend_from_slice(piece);
 
@@ -186,6 +229,8 @@ impl Carrier<'_> {
 
         for (pointer, way) in self.ways(left).await? {
             match way {
+                Way::Carried { .. } if self.asks_alone => left.retain(|other| *other != pointer),
+
                 Way::Carried { by, confirmed } => {
                     if self.bound == Bound::There && !self.store.has(&pointer) {
                         lacking.push(pointer);
@@ -204,7 +249,7 @@ impl Carrier<'_> {
 
                 Way::Refused { status } => {
                     trouble.get_or_insert(Error::Turned {
-                        host: host_of(self.line.home()),
+                        host: host_of(self.caller.line.home()),
                         status,
                     });
                 }
@@ -220,7 +265,7 @@ impl Carrier<'_> {
                 && let Some(trip) = trips.next()
             {
                 under_way.spawn(made(
-                    Arc::clone(&self.line),
+                    Arc::clone(&self.caller.line),
                     self.store.clone(),
                     self.bound,
                     trip,
@@ -244,132 +289,34 @@ impl Carrier<'_> {
         trouble.map_or(Ok(()), Err)
     }
 
-    fn is_known_now(&mut self, host: &str) -> Result<bool> {
-        if host != host_of(self.line.home()) {
-            return Ok(false);
-        }
-
-        if let Some(url) = self.over_ssh.clone() {
-            if self.is_let_in_again {
-                return Ok(false);
-            }
-
-            let web = self
-                .repository
-                .let_in_over_ssh(&url, self.bound, self.progress)?;
-
-            self.is_let_in_again = true;
-            self.opens(web)?;
-
-            return Ok(true);
-        }
-
-        if let Some(refused) = self.asked.take() {
-            self.answers()?(refused.next.erase()).ok();
-
-            return Ok(false);
-        }
-
-        if !self.line.takes_credentials() || self.line.headers.contains_key(AUTHORIZATION) {
-            return Ok(false);
-        }
-
-        let mut url = self.url()?;
-
-        url.set_user(self.person.user.clone());
-
-        let outcome = self.answers()?(Action::get_for_url(url.to_bstring()));
-
-        let Ok(Some(outcome)) = outcome else {
-            return Ok(false);
-        };
-        let Some(authorized) = authorized_by(&outcome) else {
-            return Ok(false);
-        };
-
-        self.asked = Some(outcome);
-        self.is_authorized_by(authorized)?;
-
-        Ok(true)
-    }
-
-    fn is_authorized_by(&mut self, authorized: HeaderValue) -> Result<()> {
-        let mut headers = self.line.headers.clone();
-
-        headers.insert(AUTHORIZATION, authorized);
-        self.line = Arc::new(Line::to(
-            self.line.home().clone(),
-            self.line.takes_plain(),
-            headers,
-            self.progress.stopping(),
-        )?);
-
-        Ok(())
-    }
-
-    fn opens(&mut self, web: Web) -> Result<()> {
-        self.line = Arc::new(Line::to(
-            web.address,
-            web.takes_plain,
-            web.headers,
-            self.progress.stopping(),
-        )?);
-
-        Ok(())
-    }
-
-    fn url(&self) -> Result<Url> {
-        let home = self.line.home().as_str();
-
-        gix::url::parse(home).map_err(|_| Error::LeadsElsewhere {
-            address: home.to_owned(),
-        })
-    }
-
-    fn answers(&self) -> Result<crate::pushing::Answers> {
-        self.repository.answers_for(self.url()?)
-    }
-
     fn carries(&mut self, wanted: &[Pointer]) -> Result<Vec<Pointer>> {
         let mut lacking = Vec::new();
 
-        let Some(runtime) = self.runtime.take() else {
-            return Ok(lacking);
-        };
-        let done = self.carries_on(&runtime, wanted, &mut lacking);
-
-        runtime.shutdown_background();
-        done?;
-
-        if let Some(asked) = self.asked.take() {
-            self.answers()?(asked.next.store()).ok();
-        }
+        self.carries_on(wanted, &mut lacking)?;
+        self.caller.is_served()?;
 
         Ok(lacking)
     }
 
-    fn carries_on(
-        &mut self,
-        runtime: &Runtime,
-        wanted: &[Pointer],
-        lacking: &mut Vec<Pointer>,
-    ) -> Result<()> {
+    fn carries_on(&mut self, wanted: &[Pointer], lacking: &mut Vec<Pointer>) -> Result<()> {
         for asked in wanted.chunks(MOST_OBJECTS_ASKED_AT_ONCE) {
             let mut left = asked.to_vec();
 
-            self.is_let_in_again = false;
+            self.caller.asks_anew();
 
             while !left.is_empty() {
                 let before = left.len();
 
-                match runtime.block_on(self.goes(&mut left, lacking)) {
+                match self.caller.waits_for(self.goes(&mut left, lacking)) {
                     Ok(()) => break,
                     Err(Error::Stopped) => return Err(Error::Stopped),
 
                     Err(Error::Unknown { host }) => {
-                        self.is_let_in_again &= left.len() == before;
+                        if left.len() < before {
+                            self.caller.asks_anew();
+                        }
 
-                        if !self.is_known_now(&host)? && left.len() == before {
+                        if !self.caller.is_known_now(&host)? && left.len() == before {
                             return Err(Error::Unknown { host });
                         }
                     }
@@ -418,7 +365,7 @@ impl Repository {
     pub(crate) fn carries_large_files(
         &self,
         wanted: &[Pointer],
-        remote: &Remote<'_>,
+        reached: &mut Reached<'_>,
         branch: &str,
         bound: Bound,
         progress: &Progress,
@@ -436,52 +383,58 @@ impl Repository {
         step.init(Some(whole as usize), None);
 
         let store = self.store();
-        let web = match self.door(remote, bound, progress)? {
-            Door::Web(web) => *web,
 
-            Door::Folder(folder) => {
-                let there = Store::of(&folder);
+        match reached {
+            Reached::Folder(there) => {
                 let (from, to) = match bound {
-                    Bound::Here => (&there, &store),
-                    Bound::There => (&store, &there),
+                    Bound::Here => (&*there, &store),
+                    Bound::There => (&store, &*there),
                 };
 
-                return handed(from, to, wanted, progress, &step.counter());
+                handed(from, to, wanted, progress, &step.counter())
             }
-        };
 
-        let runtime = Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|source| Error::NoRuntime { source })?;
+            Reached::Web(caller) => Carrier {
+                caller,
+                bound,
+                branch,
+                store,
+                asks_alone: false,
+                carried: step.counter(),
+            }
+            .carries(wanted),
+        }
+    }
 
-        let mut headers = web.headers.clone();
-
-        if let Person {
-            user,
-            password: Some(password),
-        } = &web.person
-            && let Some(authorized) = hidden(&basic(user.as_deref().unwrap_or_default(), password))
-        {
-            headers.insert(AUTHORIZATION, authorized);
+    pub(crate) fn lacked_by(
+        &self,
+        remote: &Remote<'_>,
+        wanted: &[Pointer],
+        branch: &str,
+        progress: &Progress,
+    ) -> Result<Vec<Pointer>> {
+        if wanted.is_empty() {
+            return Ok(Vec::new());
         }
 
-        let line = Line::to(web.address, web.takes_plain, headers, progress.stopping())?;
+        let bound = Bound::Here;
 
-        Carrier {
-            repository: self,
-            bound,
-            branch,
-            store,
-            line: Arc::new(line),
-            person: web.person,
-            over_ssh: web.over_ssh,
-            runtime: Some(runtime),
-            asked: None,
-            is_let_in_again: false,
-            progress,
-            carried: step.counter(),
+        match self.reaches(remote, bound, progress)? {
+            Reached::Folder(there) => Ok(wanted
+                .iter()
+                .filter(|pointer| !there.has(pointer))
+                .copied()
+                .collect()),
+
+            Reached::Web(mut caller) => Carrier {
+                caller: &mut caller,
+                bound,
+                branch,
+                store: self.store(),
+                asks_alone: true,
+                carried: Arc::default(),
+            }
+            .carries(wanted),
         }
-        .carries(wanted)
     }
 }

@@ -1,6 +1,6 @@
 use std::{fmt, io, path::PathBuf};
 
-use crate::large::{Broken, Oid};
+use crate::large::{Broken, Oid, Owner};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -144,6 +144,14 @@ pub enum Error {
     AnotherLength { oid: Oid, promised: u64, came: u64 },
     #[error("a large file came as something else than was promised ({oid})")]
     AnotherDigest { oid: Oid },
+    #[error("{file} is locked by {owner}: ask them to unlock it")]
+    LockedAlready { file: String, owner: Owner },
+    #[error("{host} keeps no locks on files")]
+    NoLocks { host: String },
+    #[error("a remote that is a folder keeps no locks on files")]
+    NoLocksInAFolder,
+    #[error("the remote says it locked something else than {file}")]
+    AnotherLock { file: String },
     #[error("{address} is not where large files may come from")]
     LeadsElsewhere { address: String },
     #[error("{host} keeps no large files that it tells of over ssh")]
@@ -197,6 +205,17 @@ pub enum Error {
     SentOnWithoutEnd { host: String },
     #[error("{host} says more than the {most} bytes that were asked for")]
     TooLong { host: String, most: u64 },
+    #[error("{} holds no certificate that can be used", path.display())]
+    NotACertificate {
+        path: PathBuf,
+        #[source]
+        source: Box<reqwest::Error>,
+    },
+    #[error("the proxy in git's configuration is none that can be gone through")]
+    NotAProxy {
+        #[source]
+        source: Box<reqwest::Error>,
+    },
     #[error("nothing could be made to reach the remote with")]
     NoClient {
         #[source]
@@ -204,6 +223,11 @@ pub enum Error {
     },
     #[error("nothing could be made to wait for the remote with")]
     NoRuntime {
+        #[source]
+        source: io::Error,
+    },
+    #[error("no thread could be started to reach the remote on")]
+    NoThread {
         #[source]
         source: io::Error,
     },

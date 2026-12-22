@@ -29,19 +29,10 @@ impl Repository {
         let branch = self.branch_on()?;
         let full = branch_named(&branch)?;
         let remote = self.remote_for(&full, Direction::Fetch)?;
-        let url = remote.url(Direction::Fetch).ok_or(Error::NoRemote)?.clone();
 
-        let interrupted = progress.stopping();
-        let fetching = progress.step("Fetching");
-
-        let fetched = remote
-            .connect(Direction::Fetch)
-            .doing(Doing::Connecting)?
-            .with_credentials(self.answers_for(url)?)
-            .prepare_fetch(Discard, Default::default())
-            .doing(Doing::ShakingHands)?
-            .receive(fetching, &interrupted)
-            .doing(Doing::Fetching);
+        let fetched = self.unless_it_hangs(progress, |repository, progress| {
+            repository.fetches(progress)
+        });
 
         progress.unless_stopped()?;
         fetched?;
@@ -65,6 +56,30 @@ impl Repository {
         )?;
 
         Ok(Pulled { merged, unfetched })
+    }
+
+    fn fetches(&self, progress: &Progress) -> Result<()> {
+        let full = branch_named(&self.branch_on()?)?;
+        let remote = self.remote_for(&full, Direction::Fetch)?;
+        let url = remote.url(Direction::Fetch).ok_or(Error::NoRemote)?.clone();
+
+        let interrupted = progress.stopping();
+        let fetching = progress.step("Fetching");
+
+        let mut connection = remote.connect(Direction::Fetch).doing(Doing::Connecting)?;
+
+        if let Some(configured) = self.transport_options(&remote, &url)? {
+            connection.set_transport_options(configured);
+        }
+
+        connection
+            .with_credentials(self.answers_for(url)?)
+            .prepare_fetch(Discard, Default::default())
+            .doing(Doing::ShakingHands)?
+            .receive(fetching, &interrupted)
+            .doing(Doing::Fetching)?;
+
+        Ok(())
     }
 
     pub(crate) fn tracking(&self, branch: &str) -> Result<Option<Tracking>> {

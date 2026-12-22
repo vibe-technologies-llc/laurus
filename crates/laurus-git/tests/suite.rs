@@ -4,9 +4,12 @@ mod committing;
 mod diffs;
 mod history;
 mod large;
+mod locks;
 mod merging;
 mod remotes;
 mod served;
+mod sweeping;
+mod web;
 
 use std::{
     fs::{self, OpenOptions},

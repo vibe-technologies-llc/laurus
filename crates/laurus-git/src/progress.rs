@@ -4,12 +4,13 @@ use std::sync::{
 };
 
 use gix::progress::tree::{Item, Root};
+use parking_lot::Mutex;
 
 use crate::error::{Error, Result};
 
 #[derive(Clone)]
 pub struct Progress {
-    going: Arc<Root>,
+    going: Arc<Mutex<Arc<Root>>>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -41,7 +42,7 @@ impl Carrying {
 impl Default for Progress {
     fn default() -> Self {
         Self {
-            going: Root::new(),
+            going: Arc::new(Mutex::new(Root::new())),
             stopped: Arc::default(),
         }
     }
@@ -51,7 +52,7 @@ impl Progress {
     pub fn steps(&self) -> Vec<Step> {
         let mut tasks = Vec::new();
 
-        self.going.sorted_snapshot(&mut tasks);
+        self.going.lock().sorted_snapshot(&mut tasks);
 
         tasks
             .into_iter()
@@ -92,7 +93,18 @@ impl Progress {
         }
     }
 
+    pub(crate) fn apart(&self) -> Self {
+        Self {
+            going: Arc::new(Mutex::new(Arc::clone(&self.going.lock()))),
+            stopped: Arc::default(),
+        }
+    }
+
+    pub(crate) fn lets_go_of_its_steps(&self) {
+        *self.going.lock() = Root::new();
+    }
+
     pub(crate) fn step(&self, name: &str) -> Item {
-        self.going.add_child(name)
+        self.going.lock().add_child(name)
     }
 }

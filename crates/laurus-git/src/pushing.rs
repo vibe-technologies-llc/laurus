@@ -51,6 +51,21 @@ pub enum Pushed {
 
 pub(crate) type Answers = Box<dyn FnMut(Action) -> gix::Result<Option<Outcome>>>;
 
+pub(crate) fn answers_of(git: &gix::Repository, url: Url) -> Result<Answers> {
+    let (mut cascade, _, mut prompt) = git
+        .config_snapshot()
+        .credential_helpers(url)
+        .doing(Doing::ReadingTheConfiguration)?;
+
+    if prompt.askpass.is_none() {
+        prompt.mode = Mode::Disable;
+    }
+
+    Ok(Box::new(move |action| {
+        cascade.invoke(action, prompt.clone())
+    }))
+}
+
 fn foreign(error: impl std::error::Error + Send + Sync + 'static) -> gix::Error {
     gix::Error::from_error(error)
 }
@@ -87,6 +102,10 @@ fn tips(refs: &[Ref]) -> impl Iterator<Item = ObjectId> + '_ {
 
 impl Repository {
     pub fn push(&self, progress: &Progress) -> Result<Pushed> {
+        self.unless_it_hangs(progress, |repository, progress| repository.sends(progress))
+    }
+
+    fn sends(&self, progress: &Progress) -> Result<Pushed> {
         let branch = self.branch_on()?;
         let full = branch_named(&branch)?;
         let ours = self.head_commit()?.ok_or(Error::NoCommits)?;
@@ -110,13 +129,7 @@ impl Repository {
         )
         .doing(Doing::Connecting)?;
 
-        let written = url.to_bstring();
-        let configured = self
-            .git
-            .transport_options(written.as_slice(), remote.name().map(|name| name.as_bstr()))
-            .doing(Doing::ReadingTheConfiguration)?;
-
-        if let Some(configured) = configured {
+        if let Some(configured) = self.transport_options(&remote, &url)? {
             transport.configure(&*configured).doing(Doing::Connecting)?;
         }
 
@@ -207,19 +220,7 @@ impl Repository {
     }
 
     pub(crate) fn answers_for(&self, url: Url) -> Result<Answers> {
-        let (mut cascade, _, mut prompt) = self
-            .git
-            .config_snapshot()
-            .credential_helpers(url)
-            .doing(Doing::ReadingTheConfiguration)?;
-
-        if prompt.askpass.is_none() {
-            prompt.mode = Mode::Disable;
-        }
-
-        Ok(Box::new(move |action| {
-            cascade.invoke(action, prompt.clone())
-        }))
+        answers_of(&self.git, url)
     }
 
     fn tracks(&self, tracking: &str, ours: ObjectId) -> Result<()> {

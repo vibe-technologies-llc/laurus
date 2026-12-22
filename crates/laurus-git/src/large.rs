@@ -1,12 +1,16 @@
 mod batch;
+mod caller;
 mod carrying;
 mod door;
 #[cfg(test)]
 mod fuzzed;
+mod locks;
 mod marks;
 mod pointer;
 mod reach;
 mod store;
+mod sweeping;
+mod wanted;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -28,9 +32,15 @@ use gix::{
     remote::Direction,
 };
 
-pub use self::pointer::{Broken, Oid};
-pub(crate) use self::{batch::Bound, marks::Marks, pointer::Pointer, store::Store};
-use self::{pointer::BYTES_NO_POINTER_REACHES, store::summed};
+pub(crate) use self::{
+    batch::Bound, door::is_this_machine, marks::Marks, pointer::Pointer, store::Store,
+};
+use self::{locks::unless_locked_by_others, pointer::BYTES_NO_POINTER_REACHES, store::summed};
+pub use self::{
+    locks::{Lock, Owner},
+    pointer::{Broken, Oid},
+    sweeping::Spare,
+};
 use crate::{
     Repository,
     across::across,
@@ -76,6 +86,7 @@ pub struct Sort {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Large {
     pub missing: Vec<Missing>,
+    pub left_out: Vec<Missing>,
     pub broken: Vec<String>,
     pub heavy: Vec<Heavy>,
     pub sorts: Vec<Sort>,
@@ -397,6 +408,7 @@ impl Repository {
         marks: &mut Marks<'_>,
     ) -> Result<Large> {
         let mut large = Large::default();
+        let wanted = self.wanted_large_files()?;
         let mut sorts: BTreeMap<String, (usize, u64)> = BTreeMap::new();
 
         let mut counts = |file: &str, bytes: u64| {
@@ -427,7 +439,14 @@ impl Repository {
                 match pointer_at(&self.path_of(&file))? {
                     Some(Ok(pointer)) => {
                         bytes = pointer.bytes;
-                        large.missing.push(Missing {
+
+                        let lacked = if wanted.has(&file) {
+                            &mut large.missing
+                        } else {
+                            &mut large.left_out
+                        };
+
+                        lacked.push(Missing {
                             file: file.clone().into_owned(),
                             bytes,
                         });
@@ -586,11 +605,13 @@ impl Repository {
         let index = self.git.index_from_tree(&to).doing(Doing::ReadingATree)?;
         let mut marks = self.marks_within(&index)?;
         let store = self.store();
+        let wanted = self.wanted_large_files()?;
         let mut lacking = BTreeSet::new();
 
         for changed in self.changed_between(from, to)? {
             if let (Some(id), Some(mode)) = (changed.id, changed.mode)
                 && mode.is_blob()
+                && wanted.has(&changed.file)
                 && marks.is_large(&changed.file)?
                 && let Some(pointer) = self.pointer_of(id)?
                 && !store.has(&pointer)
@@ -604,7 +625,10 @@ impl Repository {
 
     fn brings(&self, wanted: &[Pointer], remote: &Remote<'_>, progress: &Progress) -> Result<()> {
         let branch = branch_named(&self.branch_on()?)?.as_bstr().to_string();
-        let lacking = self.carries_large_files(wanted, remote, &branch, Bound::Here, progress)?;
+        let mut reached = self.reaches(remote, Bound::Here, progress)?;
+
+        let lacking =
+            self.carries_large_files(wanted, &mut reached, &branch, Bound::Here, progress)?;
 
         match lacking.len() {
             0 => Ok(()),
@@ -690,6 +714,7 @@ impl Repository {
             self.followed_in(&mut index.clone(), "", &mut marks)?
         };
         let (store, root) = (self.store(), self.root());
+        let chosen = self.wanted_large_files()?;
 
         let mut pointers = Vec::new();
         let mut broken = None;
@@ -715,6 +740,7 @@ impl Repository {
 
         let wanted: BTreeSet<Pointer> = pointers
             .iter()
+            .filter(|(file, _)| chosen.has(file))
             .map(|(_, pointer)| *pointer)
             .filter(|pointer| !store.has(pointer))
             .collect();
@@ -772,7 +798,11 @@ impl Repository {
         branch: &str,
         progress: &Progress,
     ) -> Result<()> {
+        let index = self.index()?;
+        let mut marks = self.marks_on_disk(&index)?;
+        let mut touched = BTreeSet::new();
         let mut named = BTreeSet::new();
+        let mut is_any_large = false;
 
         for commit in commits {
             let (tree, parent) = self.trees_of(crate::Id(*commit))?;
@@ -785,11 +815,31 @@ impl Repository {
                 {
                     named.insert(pointer);
                 }
+
+                is_any_large = is_any_large || marks.is_large(&changed.file)?;
+                touched.insert(changed.file);
             }
         }
 
+        if named.is_empty() && !is_any_large {
+            return Ok(());
+        }
+
+        let mut reached = match self.reaches(remote, Bound::There, progress) {
+            Err(error) if named.is_empty() && !matches!(error, Error::Stopped) => {
+                tracing::warn!(%error, "the remote would not say what is locked");
+
+                return Ok(());
+            }
+
+            reached => reached?,
+        };
+
+        unless_locked_by_others(&mut reached, branch, &touched)?;
+
         let named: Vec<Pointer> = named.into_iter().collect();
-        let lacking = self.carries_large_files(&named, remote, branch, Bound::There, progress)?;
+        let lacking =
+            self.carries_large_files(&named, &mut reached, branch, Bound::There, progress)?;
 
         match lacking.len() {
             0 => Ok(()),

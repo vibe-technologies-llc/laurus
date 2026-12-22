@@ -212,7 +212,8 @@ included, and not its threads: the editor gives it one of its own. It cannot pus
 project, writes the pack a push sends. Its HTTP transport is **`reqwest`** (gix's `blocking-http-transport-reqwest`,
 which brings `hyper`, `h2` and a small `tokio` of reqwest's own), taken by us only to turn on its
 `rustls-no-provider` feature: gix's own TLS flavours of it, `blocking-http-transport-reqwest-rust-tls` and the native one,
-pull in `aws-lc-rs` and OpenSSL. TLS is **`rustls`** with the `ring` feature alone, its provider installed by
+pull in `aws-lc-rs` and OpenSSL; its `blocking` is named because the client gix sends through is built by us, and `socks` for
+proxies that speak it. TLS is **`rustls`** with the `ring` feature alone, its provider installed by
 `laurus-git`, and certificates are checked by `rustls-platform-verifier` against the system's roots. No released
 provider is pure Rust, so the C and assembly of ring's primitives is taken, as the smaller and longer proven of the two,
 over `aws-lc-rs`; `snow` carries ring already. rustls 0.23.48 deprecated ring's provider for lacking post-quantum key
@@ -220,6 +221,8 @@ exchange, which `aws-lc-rs` has; until a pure-Rust provider is released, or the 
 deprecation is expected in the two calls that install it, `laurus-git`'s and `laurus-fetch`'s.
 `cargo tree -i aws-lc-sys`, `-i openssl-sys` and `-i native-tls` find nothing. `git2`, which binds libgit2 and OpenSSL,
 was passed over.
+
+The certificates its tests show and ask for are made by **`rcgen`**, for tests alone, with the `ring` that is there.
 
 Large files (`git.md`) are carried by the same `reqwest`, asked asynchronously on **`tokio`**'s runtime of one thread, for a
 wait that can be given up at any moment. A file is sent as it is read by a body of our own (**`http-body`** over

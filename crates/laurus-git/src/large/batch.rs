@@ -41,8 +41,8 @@ pub(crate) enum Way {
 }
 
 #[derive(Serialize)]
-struct Branch<'a> {
-    name: &'a str,
+pub(crate) struct Branch<'a> {
+    pub name: &'a str,
 }
 
 #[derive(Serialize)]
@@ -109,7 +109,7 @@ impl From<&Pointer> for Named {
     }
 }
 
-fn worded(said: &impl Serialize) -> Result<Vec<u8>> {
+pub(crate) fn worded(said: &impl Serialize) -> Result<Vec<u8>> {
     serde_json::to_vec(said).map_err(|source| Error::Unsayable {
         source: Box::new(source),
     })

@@ -17,9 +17,10 @@ use bytes::Bytes;
 use gix::{credentials::protocol::Outcome, sec::identity::Credentials};
 use http_body::{Body as Streamed, Frame, SizeHint};
 use reqwest::{
-    Body, Client, Method, Response, StatusCode, Url as Address,
-    header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, LOCATION},
-    redirect::Policy,
+    Body, Method, Response, StatusCode, Url as Address,
+    header::{
+        ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, LOCATION, RANGE,
+    },
 };
 use tokio::time::timeout;
 
@@ -30,13 +31,12 @@ use crate::{
         LOOKS_WHETHER_IT_IS_WANTED_EVERY,
         door::{held_to, is_this_machine},
     },
-    pulling::speaks_tls,
+    web::Settings,
 };
 
-const SAYS_IT_IS: &str = concat!("laurus/", env!("CARGO_PKG_VERSION"));
 const MOST_TIMES_SENT_ON: usize = 4;
 const BYTES_AT_ONCE: usize = 1 << 17;
-const PASSES_TO_ANOTHER_HOST: [HeaderName; 2] = [ACCEPT, CONTENT_TYPE];
+const PASSES_TO_ANOTHER_HOST: [HeaderName; 3] = [ACCEPT, CONTENT_TYPE, RANGE];
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tally {
@@ -64,7 +64,7 @@ pub(crate) struct Errand {
 }
 
 pub(crate) struct Line {
-    client: Client,
+    settings: Arc<Settings>,
     home: Address,
     takes_plain: bool,
     pub headers: HeaderMap,
@@ -228,31 +228,19 @@ impl Line {
         takes_plain: bool,
         headers: HeaderMap,
         stopped: Arc<AtomicBool>,
-    ) -> Result<Self> {
-        speaks_tls();
+        settings: Arc<Settings>,
+    ) -> Self {
+        let mut said = settings.headers_at(&home);
 
-        let building = Client::builder()
-            .user_agent(SAYS_IT_IS)
-            .referer(false)
-            .redirect(Policy::none())
-            .https_only(!takes_plain);
-        let building = if is_this_machine(&home) {
-            building.no_proxy()
-        } else {
-            building
-        };
+        said.extend(headers);
 
-        let client = building.build().map_err(|source| Error::NoClient {
-            source: Box::new(source),
-        })?;
-
-        Ok(Self {
-            client,
+        Self {
+            settings,
             home,
             takes_plain,
-            headers,
+            headers: said,
             stopped,
-        })
+        }
     }
 
     pub(crate) const fn home(&self) -> &Address {
@@ -267,7 +255,7 @@ impl Line {
         is_out_of_sight(&self.home)
     }
 
-    fn unless_stopped(&self) -> Result<()> {
+    pub(crate) fn unless_stopped(&self) -> Result<()> {
         if self.stopped.load(Ordering::Relaxed) {
             Err(Error::Stopped)
         } else {
@@ -336,12 +324,42 @@ impl Line {
     }
 
     pub(crate) async fn runs(&self, errand: &Errand) -> Result<(String, Response)> {
+        let (host, answer) = self.asks(errand).await?;
+        let status = answer.status();
+
+        if status.is_success() {
+            Ok((host, answer))
+        } else {
+            Err(Error::Turned {
+                host,
+                status: status.as_u16(),
+            })
+        }
+    }
+
+    pub(crate) async fn says(&self, errand: &Errand, most: u64) -> Result<(StatusCode, Vec<u8>)> {
+        let (host, answer) = self.asks(errand).await?;
+        let status = answer.status();
+        let mut said = Vec::new();
+
+        self.hears(&host, answer, most, |piece| {
+            said.extend_from_slice(piece);
+
+            Ok(())
+        })
+        .await?;
+
+        Ok((status, said))
+    }
+
+    async fn asks(&self, errand: &Errand) -> Result<(String, Response)> {
         let mut address = errand.address.clone();
 
         for _ in 0..=MOST_TIMES_SENT_ON {
             let host = host_of(&address);
             let mut asked = self
-                .client
+                .settings
+                .client_for(&address, self.takes_plain)?
                 .request(errand.method.clone(), address.clone())
                 .headers(self.headers_for(errand, &address));
 
@@ -368,13 +386,8 @@ impl Line {
                 address = held_to(next, takes_plain)?;
             } else if status == StatusCode::UNAUTHORIZED {
                 return Err(Error::Unknown { host });
-            } else if status.is_success() {
-                return Ok((host, answer));
             } else {
-                return Err(Error::Turned {
-                    host,
-                    status: status.as_u16(),
-                });
+                return Ok((host, answer));
             }
         }
 
@@ -387,11 +400,22 @@ impl Line {
         &self,
         errand: &Errand,
         most: u64,
+        takes: impl FnMut(&[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let (host, answer) = self.runs(errand).await?;
+
+        self.hears(&host, answer, most, takes).await
+    }
+
+    pub(crate) async fn hears(
+        &self,
+        host: &str,
+        mut answer: Response,
+        most: u64,
         mut takes: impl FnMut(&[u8]) -> Result<()>,
     ) -> Result<()> {
-        let (host, mut answer) = self.runs(errand).await?;
         let too_long = || Error::TooLong {
-            host: host.clone(),
+            host: host.to_owned(),
             most,
         };
         let mut came = 0;
@@ -400,7 +424,7 @@ impl Line {
             return Err(too_long());
         }
 
-        while let Some(piece) = self.while_wanted(&host, || 0, answer.chunk()).await? {
+        while let Some(piece) = self.while_wanted(host, || 0, answer.chunk()).await? {
             came += piece.len() as u64;
 
             if came > most {
@@ -434,7 +458,7 @@ mod tests {
 
         headers.insert(AUTHORIZATION, hidden("Basic secret").expect("a header"));
 
-        Line::to(address(home), true, headers, Arc::default()).expect("a line")
+        Line::to(address(home), true, headers, Arc::default(), Arc::default())
     }
 
     fn errand(to: &str, authorized: Option<&'static str>) -> Errand {

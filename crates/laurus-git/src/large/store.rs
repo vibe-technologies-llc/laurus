@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, ErrorKind, Read, Seek, Write},
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
@@ -17,6 +17,8 @@ use crate::{
 const FOLDER: &str = "lfs";
 const OBJECTS: &str = "objects";
 const UNFINISHED: &str = "tmp";
+const HALF_FETCHED: &str = "incomplete";
+const ENDS_A_HALF: &str = ".part";
 const SPOILT: &str = "bad";
 const BYTES_AT_ONCE: usize = 1 << 17;
 
@@ -25,11 +27,19 @@ pub(crate) struct Store {
     root: PathBuf,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Left {
+    TakenAway,
+    ToBeGoneOnWith,
+    InPlace,
+}
+
 pub(crate) struct Incoming {
     file: File,
     path: PathBuf,
     sum: Sha256,
     bytes: u64,
+    left: Left,
 }
 
 fn read_of(path: &Path) -> impl Fn(io::Error) -> Error {
@@ -70,6 +80,10 @@ pub(crate) fn summed(path: &Path) -> Result<Pointer> {
 }
 
 impl Incoming {
+    pub(crate) const fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
     pub(crate) fn takes(&mut self, piece: &[u8]) -> Result<()> {
         self.file.write_all(piece).map_err(write_of(&self.path))?;
         self.sum.update(piece);
@@ -78,7 +92,35 @@ impl Incoming {
         Ok(())
     }
 
-    pub(crate) fn lands(mut self, store: &Store, promised: &Pointer) -> Result<()> {
+    pub(crate) fn starts_over(&mut self) -> Result<()> {
+        self.file
+            .set_len(0)
+            .and_then(|()| self.file.rewind())
+            .map_err(write_of(&self.path))?;
+        self.sum.reset();
+        self.bytes = 0;
+
+        Ok(())
+    }
+
+    fn goes_on(&mut self, is_wanted: impl Fn() -> Result<()>) -> Result<()> {
+        let mut piece = vec![0; BYTES_AT_ONCE];
+
+        loop {
+            is_wanted()?;
+
+            let read = self.file.read(&mut piece).map_err(read_of(&self.path))?;
+
+            if read == 0 {
+                return Ok(());
+            }
+
+            self.sum.update(&piece[..read]);
+            self.bytes += read as u64;
+        }
+    }
+
+    pub(crate) fn lands(&mut self, store: &Store, promised: &Pointer) -> Result<()> {
         if self.bytes != promised.bytes {
             return Err(Error::AnotherLength {
                 oid: promised.oid,
@@ -88,16 +130,29 @@ impl Incoming {
         }
 
         if Oid::of(self.sum.finalize_reset().into()) != promised.oid {
+            self.left = Left::TakenAway;
+
             return Err(Error::AnotherDigest { oid: promised.oid });
         }
 
-        store.keeps(&self.file, &self.path, promised)
+        store.keeps(&self.file, &self.path, promised)?;
+        self.left = Left::InPlace;
+
+        Ok(())
     }
 }
 
 impl Drop for Incoming {
     fn drop(&mut self) {
-        fs::remove_file(&self.path).ok();
+        let is_taken_away = match self.left {
+            Left::TakenAway => true,
+            Left::ToBeGoneOnWith => self.bytes == 0,
+            Left::InPlace => false,
+        };
+
+        if is_taken_away {
+            fs::remove_file(&self.path).ok();
+        }
     }
 }
 
@@ -116,6 +171,14 @@ impl Store {
             .join(&name[..2])
             .join(&name[2..4])
             .join(name)
+    }
+
+    pub(crate) fn objects_folder(&self) -> PathBuf {
+        self.root.join(OBJECTS)
+    }
+
+    pub(crate) fn folders_of_leftovers(&self) -> [PathBuf; 3] {
+        [UNFINISHED, HALF_FETCHED, SPOILT].map(|folder| self.root.join(folder))
     }
 
     pub(crate) fn has(&self, pointer: &Pointer) -> bool {
@@ -147,7 +210,47 @@ impl Store {
             path,
             sum: Sha256::new(),
             bytes: 0,
+            left: Left::TakenAway,
         })
+    }
+
+    pub(crate) fn goes_on_with(
+        &self,
+        pointer: &Pointer,
+        is_wanted: impl Fn() -> Result<()>,
+    ) -> Result<Incoming> {
+        let folder = self.root.join(HALF_FETCHED);
+        let path = folder.join(format!("{}{ENDS_A_HALF}", pointer.oid));
+
+        fs::create_dir_all(&folder).map_err(write_of(&folder))?;
+
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(write_of(&path))?;
+
+        if file.try_lock().is_err() {
+            return self.begins();
+        }
+
+        let mut incoming = Incoming {
+            file,
+            path,
+            sum: Sha256::new(),
+            bytes: 0,
+            left: Left::ToBeGoneOnWith,
+        };
+
+        incoming.goes_on(is_wanted)?;
+
+        if incoming.bytes > pointer.bytes {
+            incoming.starts_over()?;
+        }
+
+        Ok(incoming)
     }
 
     fn keeps(&self, file: &File, path: &Path, pointer: &Pointer) -> Result<()> {
@@ -159,7 +262,11 @@ impl Store {
         }
 
         file.sync_all().map_err(&failed)?;
-        fs::rename(path, &kept).map_err(failed)
+
+        match fs::rename(path, &kept) {
+            Err(error) if error.kind() == ErrorKind::NotFound && self.has(pointer) => Ok(()),
+            renamed => renamed.map_err(failed),
+        }
     }
 
     pub(crate) fn takes(&self, file: &Path) -> Result<Pointer> {

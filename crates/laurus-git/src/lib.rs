@@ -1,4 +1,5 @@
 mod across;
+mod apart;
 mod branches;
 mod changes;
 mod committing;
@@ -13,6 +14,7 @@ mod moving;
 mod progress;
 mod pulling;
 mod pushing;
+mod web;
 
 use std::{
     cell::RefCell,
@@ -28,7 +30,9 @@ pub use crate::{
     diff::{Diff, Hunk, Line},
     error::{Doing, Error, Refusal, Result},
     history::{Commit, Person},
-    large::{Broken, Fetched, Heavy, Large, Missing, Oid, Sort, Tracks, extension_of},
+    large::{
+        Broken, Fetched, Heavy, Large, Lock, Missing, Oid, Owner, Sort, Spare, Tracks, extension_of,
+    },
     merging::{Merged, Merging, Side, Sides},
     progress::{Progress, Step},
     pulling::Pulled,

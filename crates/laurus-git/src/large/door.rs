@@ -279,7 +279,7 @@ impl Repository {
         })))
     }
 
-    fn configured_by_the_project(&self) -> Result<Option<Config>> {
+    pub(crate) fn configured_by_the_project(&self) -> Result<Option<Config>> {
         let path = self.root().join(SAID_BY_THE_PROJECT);
         let is_short = std::fs::symlink_metadata(&path).is_ok_and(|metadata| {
             metadata.is_file() && metadata.len() <= MOST_BYTES_OF_A_CONFIGURATION

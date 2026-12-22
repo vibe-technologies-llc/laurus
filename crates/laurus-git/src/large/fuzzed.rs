@@ -1,12 +1,16 @@
 use laurus_fuzz::{Fuzzer, Verdict};
 
-use crate::large::{
-    batch::{Bound, Way, answered},
-    door::{addressed, headed, let_in, said_by_the_project},
-    pointer::{Oid, Pointer},
+use crate::{
+    committing::leads_out,
+    large::{
+        batch::{Bound, Way, answered},
+        door::{addressed, headed, let_in, said_by_the_project},
+        locks::{lock_in, page_of},
+        pointer::{Oid, Pointer},
+    },
 };
 
-const WORDS: [&str; 12] = [
+const WORDS: [&str; 18] = [
     "version https://git-lfs.github.com/spec/v1",
     "oid sha256:",
     "size ",
@@ -19,6 +23,12 @@ const WORDS: [&str; 12] = [
     "\"header\"",
     "\"error\":{\"code\":404}",
     "\"href\":\"https://example.org\"",
+    "\"ours\"",
+    "\"theirs\"",
+    "\"locks\"",
+    "\"next_cursor\"",
+    "\"owner\":{\"name\":\"ada\"}",
+    "../",
 ];
 const ASKED: [Pointer; 2] = [
     Pointer {
@@ -139,5 +149,33 @@ fn where_large_files_are_said_to_be_in_any_bytes_is_a_safe_address_or_refused() 
             (Err(reason), _) => Verdict::refused_for(&reason),
             (Ok(None), Ok(None)) => Verdict::Taken,
         }
+    });
+}
+
+#[test]
+fn what_a_remote_says_of_locks_names_files_inside_the_repository_or_nothing() {
+    let lock = "{\"id\":\"1\",\"path\":\"models/rock.glb\",\"locked_at\":\"2026-12-22T10:00:00Z\",\"owner\":{\"name\":\"ada\"}}";
+    let seeds = [
+        format!("{{\"ours\":[{lock}],\"theirs\":[{lock}],\"next_cursor\":\"2\"}}"),
+        format!("{{\"locks\":[{lock},{lock}]}}"),
+        format!("{{\"lock\":{lock},\"message\":\"held\"}}"),
+    ];
+
+    Fuzzer::of_text(seeds, WORDS).each(|bytes| {
+        let page = page_of(bytes);
+        let lock = lock_in(bytes, true);
+
+        let told = page
+            .iter()
+            .flat_map(|page| &page.locks)
+            .chain(lock.iter().flatten());
+
+        for lock in told {
+            assert!(!lock.file.is_empty() && !leads_out(&lock.file));
+            assert!(!lock.id.is_empty() && lock.id != "." && lock.id != "..");
+            assert!(!lock.owner.to_string().chars().any(char::is_control));
+        }
+
+        page.map_or_else(|reason| Verdict::refused_for(&reason), |_| Verdict::Taken)
     });
 }

@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -9,11 +9,13 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use laurus_git::{Merged, Progress, Pushed, Repository};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use laurus_git::{Error, Merged, Progress, Pushed, Repository};
 use parking_lot::Mutex;
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -27,6 +29,8 @@ const SOMEONE: &str = "tester";
 const LARGE_FILES: &str = "/info/lfs/";
 const BATCH: &str = "/info/lfs/objects/batch";
 const OBJECTS: &str = "/info/lfs/objects/";
+const LOCKS: &str = "/info/lfs/locks";
+const LOCKS_OF_A_PAGE: usize = 2;
 const VERIFIES: &str = "/info/lfs/verify";
 const SPOKEN: &str = "application/vnd.git-lfs+json";
 const BETWEEN_LOOKS: Duration = Duration::from_millis(5);
@@ -39,13 +43,17 @@ pub enum Conduct {
     GivesOtherBytes,
     GivesMore,
     CutsShort,
+    BreaksOffAfter(usize),
+    GivesNoPieces,
     SendsOnTo(String),
     Carries(String),
     SaysNothing,
+    SaysNothingOfCommits,
     LacksAll,
     RefusesAll,
     CarriesByAnotherWay,
     ForgetsWhoAsksAfter(usize),
+    LetsNobodyVerify,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,18 +61,41 @@ pub struct Heard {
     pub method: String,
     pub path: String,
     pub authorization: Option<String>,
+    pub range: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    pub id: usize,
+    pub file: String,
+    pub owner: String,
+}
+
+impl Held {
+    fn told(&self) -> Value {
+        json!({
+            "id": self.id.to_string(),
+            "path": self.file,
+            "locked_at": "2026-12-22T10:00:00Z",
+            "owner": { "name": self.owner },
+        })
+    }
 }
 
 #[derive(Default)]
 pub struct Shelf {
     pub folder: PathBuf,
     pub knows: Option<String>,
+    pub origin: Option<String>,
+    pub is_behind_tls: bool,
+    pub locks: Option<Mutex<Vec<Held>>>,
     pub conduct: Mutex<Conduct>,
     pub heard: Mutex<Vec<Heard>>,
 }
 
 pub struct Served {
     pub shelf: Arc<Shelf>,
+    scheme: &'static str,
     address: SocketAddr,
     stops: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -78,6 +109,7 @@ struct Asked {
     content_type: Option<String>,
     authorization: Option<String>,
     protocol: Option<String>,
+    range: Option<String>,
     is_chunked: bool,
     length: usize,
 }
@@ -99,6 +131,14 @@ impl Shelf {
         }
     }
 
+    fn said_to_be_at(&self, address: SocketAddr) -> String {
+        self.origin.clone().unwrap_or_else(|| {
+            let scheme = if self.is_behind_tls { "https" } else { "http" };
+
+            format!("{scheme}://{address}")
+        })
+    }
+
     pub fn holds(&self, bytes: &[u8]) -> bool {
         fs::read(self.folder.join(named(bytes))).is_ok_and(|kept| kept == bytes)
     }
@@ -111,7 +151,7 @@ impl Shelf {
         let conduct = self.conduct.lock().clone();
         let href = match conduct {
             Conduct::Carries(href) => href,
-            _ => format!("http://{address}{repository}{OBJECTS}{oid}"),
+            _ => format!("{}{repository}{OBJECTS}{oid}", self.said_to_be_at(address)),
         };
 
         json!({ "href": href, "header": { "X-Carried": "yes" }, "expires_in": 3600 })
@@ -154,7 +194,7 @@ impl Shelf {
                 "size": size,
                 "actions": {
                     "upload": self.action(address, repository, oid),
-                    "verify": { "href": format!("http://{address}{repository}{VERIFIES}") },
+                    "verify": { "href": format!("{}{repository}{VERIFIES}", self.said_to_be_at(address)) },
                 },
             }),
         }
@@ -182,7 +222,7 @@ impl Shelf {
 
     fn answers(
         &self,
-        stream: &mut TcpStream,
+        stream: &mut dyn Write,
         asked: &Asked,
         body: &[u8],
         address: SocketAddr,
@@ -192,6 +232,7 @@ impl Shelf {
             method: asked.method.clone(),
             path: asked.path.clone(),
             authorization: asked.authorization.clone(),
+            range: asked.range.clone(),
         });
 
         let is_unknown = self
@@ -210,7 +251,9 @@ impl Shelf {
             .split_once(LARGE_FILES)
             .map_or("", |(repository, _)| repository);
 
-        if asked.path.ends_with(BATCH) {
+        if let Some((_, does)) = asked.path.split_once(LOCKS) {
+            self.answers_of_locks(stream, asked, does, body);
+        } else if asked.path.ends_with(BATCH) {
             let asked: Value = serde_json::from_slice(body).expect("a batch");
             let operation = asked["operation"].as_str().expect("an operation");
 
@@ -251,9 +294,135 @@ impl Shelf {
         }
     }
 
+    fn answers_of_locks(&self, stream: &mut dyn Write, asked: &Asked, does: &str, body: &[u8]) {
+        let Some(locks) = &self.locks else {
+            says(stream, "404 Not Found", "", b"");
+
+            return;
+        };
+        let mut locks = locks.lock();
+        let who = asked
+            .authorization
+            .as_deref()
+            .map_or_else(String::new, |authorization| {
+                let said = STANDARD
+                    .decode(authorization.trim_start_matches("Basic "))
+                    .expect("who asks");
+                let said = String::from_utf8(said).expect("text");
+
+                said.split_once(':').expect("a password").0.to_owned()
+            });
+
+        let asked_for: Value = serde_json::from_slice(body).unwrap_or_default();
+        let mut tells = |status: &str, told: &Value| {
+            says(
+                stream,
+                status,
+                &format!("Content-Type: {SPOKEN}\r\n"),
+                told.to_string().as_bytes(),
+            );
+        };
+
+        let page = |cursor: Option<usize>| {
+            let from = cursor.unwrap_or(0);
+            let held = &locks[from.min(locks.len())..];
+
+            let next = (held.len() > LOCKS_OF_A_PAGE).then(|| (from + LOCKS_OF_A_PAGE).to_string());
+
+            (held[..held.len().min(LOCKS_OF_A_PAGE)].to_vec(), next)
+        };
+        let all = |held: &[Held], ours: bool| -> Vec<Value> {
+            held.iter()
+                .filter(|held| (held.owner == who) == ours)
+                .map(Held::told)
+                .collect()
+        };
+
+        match (asked.method.as_str(), does) {
+            ("POST", "/verify") if *self.conduct.lock() == Conduct::LetsNobodyVerify => {
+                tells("403 Forbidden", &json!({ "message": "no" }));
+            }
+
+            ("POST", "/verify") => {
+                let (held, next) = page(
+                    asked_for["cursor"]
+                        .as_str()
+                        .map(|cursor| cursor.parse().expect("a cursor")),
+                );
+
+                tells(
+                    "200 OK",
+                    &json!({
+                        "ours": all(&held, true),
+                        "theirs": all(&held, false),
+                        "next_cursor": next,
+                    }),
+                );
+            }
+
+            ("GET", "") => {
+                let cursor = asked
+                    .query
+                    .split('&')
+                    .find_map(|said| said.strip_prefix("cursor="))
+                    .map(|cursor| cursor.parse().expect("a cursor"));
+                let (held, next) = page(cursor);
+                let held: Vec<Value> = held.iter().map(Held::told).collect();
+
+                tells("200 OK", &json!({ "locks": held, "next_cursor": next }));
+            }
+
+            ("POST", "") => {
+                let file = asked_for["path"].as_str().expect("a path");
+
+                if let Some(held) = locks.iter().find(|held| held.file == file) {
+                    tells(
+                        "409 Conflict",
+                        &json!({ "lock": held.told(), "message": "already locked" }),
+                    );
+
+                    return;
+                }
+
+                let held = Held {
+                    id: locks.iter().map(|held| held.id).max().unwrap_or(0) + 1,
+                    file: file.to_owned(),
+                    owner: who,
+                };
+
+                tells("201 Created", &json!({ "lock": held.told() }));
+                locks.push(held);
+            }
+
+            ("POST", unlocks) => {
+                let id: usize = unlocks
+                    .trim_start_matches('/')
+                    .trim_end_matches("/unlock")
+                    .parse()
+                    .expect("a lock");
+                let at = locks
+                    .iter()
+                    .position(|held| held.id == id)
+                    .expect("a lock that is held");
+
+                if locks[at].owner != who && asked_for["force"] != true {
+                    tells("403 Forbidden", &json!({ "message": "not yours" }));
+
+                    return;
+                }
+
+                let held = locks.remove(at);
+
+                tells("200 OK", &json!({ "lock": held.told() }));
+            }
+
+            _ => tells("404 Not Found", &json!({})),
+        }
+    }
+
     fn carries(
         &self,
-        stream: &mut TcpStream,
+        stream: &mut dyn Write,
         asked: &Asked,
         oid: &str,
         body: &[u8],
@@ -318,11 +487,51 @@ impl Shelf {
             _ => {}
         }
 
-        says(stream, "200 OK", "", &bytes);
+        let from = asked
+            .range
+            .as_deref()
+            .filter(|_| conduct != Conduct::GivesNoPieces)
+            .and_then(|range| {
+                range
+                    .strip_prefix("bytes=")?
+                    .strip_suffix('-')?
+                    .parse()
+                    .ok()
+            });
+
+        match (from, conduct) {
+            (Some(from), _) if from >= bytes.len() => {
+                says(stream, "416 Range Not Satisfiable", "", b"");
+            }
+
+            (Some(from), _) => says(
+                stream,
+                "206 Partial Content",
+                &format!(
+                    "Content-Range: bytes {from}-{}/{}\r\n",
+                    bytes.len() - 1,
+                    bytes.len()
+                ),
+                &bytes[from..],
+            ),
+
+            (None, Conduct::BreaksOffAfter(most)) => {
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+                    bytes.len()
+                )
+                .ok();
+                stream.write_all(&bytes[..most]).ok();
+                stream.flush().ok();
+            }
+
+            _ => says(stream, "200 OK", "", &bytes),
+        }
     }
 }
 
-fn says(stream: &mut TcpStream, status: &str, headers: &str, body: &[u8]) {
+fn says(stream: &mut dyn Write, status: &str, headers: &str, body: &[u8]) {
     write!(
         stream,
         "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
@@ -339,6 +548,11 @@ impl Served {
     }
 
     pub fn with(root: &Path, shelf: Shelf) -> Self {
+        Self::behind(root, shelf, None)
+    }
+
+    pub fn behind(root: &Path, shelf: Shelf, tls: Option<Arc<ServerConfig>>) -> Self {
+        let scheme = if tls.is_some() { "https" } else { "http" };
         let shelf = Arc::new(shelf);
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = listener.local_addr().expect("its address");
@@ -355,7 +569,19 @@ impl Served {
                         return;
                     }
 
-                    if let Ok(stream) = stream {
+                    let Ok(stream) = stream else {
+                        continue;
+                    };
+
+                    if let Some(tls) = &tls {
+                        let connection =
+                            ServerConnection::new(Arc::clone(tls)).expect("a connection");
+                        let mut stream = StreamOwned::new(connection, stream);
+
+                        answers(&mut stream, &root, &shelf, address, &stops);
+                        stream.conn.send_close_notify();
+                        stream.flush().ok();
+                    } else {
                         answers(stream, &root, &shelf, address, &stops);
                     }
                 }
@@ -364,14 +590,19 @@ impl Served {
 
         Self {
             shelf,
+            scheme,
             address,
             stops,
             thread: Some(thread),
         }
     }
 
+    pub fn origin(&self) -> String {
+        format!("{}://{}", self.scheme, self.address)
+    }
+
     pub fn url_of(&self, repository: &str) -> String {
-        format!("http://{}/{repository}", self.address)
+        format!("{}/{repository}", self.origin())
     }
 }
 
@@ -386,6 +617,13 @@ impl Drop for Served {
     }
 }
 
+fn asked_through_a_proxy(target: &str) -> &str {
+    target
+        .strip_prefix("http://")
+        .and_then(|target| target.find('/').map(|at| &target[at..]))
+        .unwrap_or(target)
+}
+
 fn asked_of(reader: &mut impl BufRead) -> Option<Asked> {
     let mut line = String::new();
 
@@ -394,7 +632,7 @@ fn asked_of(reader: &mut impl BufRead) -> Option<Asked> {
     let mut words = line.split_whitespace();
 
     let method = words.next()?.to_owned();
-    let target = words.next()?;
+    let target = asked_through_a_proxy(words.next()?);
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
 
     let mut asked = Asked {
@@ -420,6 +658,7 @@ fn asked_of(reader: &mut impl BufRead) -> Option<Asked> {
         match name.to_ascii_lowercase().as_str() {
             "authorization" => asked.authorization = Some(value),
             "content-type" => asked.content_type = Some(value),
+            "range" => asked.range = Some(value),
             "git-protocol" => asked.protocol = Some(value),
             "content-length" => asked.length = value.parse().ok()?,
             "transfer-encoding" => asked.is_chunked = value.eq_ignore_ascii_case("chunked"),
@@ -472,8 +711,14 @@ fn split_at_the_headers(output: &[u8]) -> (&[u8], &[u8]) {
         .unwrap_or((&[], output))
 }
 
-fn answers(stream: TcpStream, root: &Path, shelf: &Shelf, address: SocketAddr, stops: &AtomicBool) {
-    let mut reader = BufReader::new(stream.try_clone().expect("the stream again"));
+fn answers(
+    mut stream: impl Read + Write,
+    root: &Path,
+    shelf: &Shelf,
+    address: SocketAddr,
+    stops: &AtomicBool,
+) {
+    let mut reader = BufReader::new(&mut stream);
 
     let Some(asked) = asked_of(&mut reader) else {
         return;
@@ -482,10 +727,20 @@ fn answers(stream: TcpStream, root: &Path, shelf: &Shelf, address: SocketAddr, s
         return;
     };
 
-    let mut stream = stream;
+    drop(reader);
 
     if asked.path.contains(LARGE_FILES) {
         shelf.answers(&mut stream, &asked, &body, address, stops);
+
+        return;
+    }
+
+    if *shelf.conduct.lock() == Conduct::SaysNothingOfCommits {
+        while !stops.load(Ordering::Relaxed)
+            && *shelf.conduct.lock() == Conduct::SaysNothingOfCommits
+        {
+            thread::sleep(BETWEEN_LOOKS);
+        }
 
         return;
     }
@@ -613,4 +868,62 @@ fn what_is_pushed_over_http_is_pulled_over_it_and_merged_where_both_moved() {
         Merged::FastForwarded { commits: 2 }
     );
     assert_eq!(read(&one_folder, "lamp.rhai"), "fn ready() {}\n");
+}
+
+#[test]
+fn a_host_that_hangs_is_let_go_of_as_soon_as_one_stops_and_can_be_reached_again() {
+    const AT_ONCE: Duration = Duration::from_secs(1);
+
+    let scratch = Scratch::made();
+    let served = Served::from(&bare_in(&scratch));
+    let url = served.url_of("game.git");
+    let (one_folder, two_folder) = (scratch.path("one"), scratch.path("two"));
+
+    let (one, two) = (reaching(&one_folder, &url), reaching(&two_folder, &url));
+    let progress = Progress::default();
+
+    written(&one_folder, "scene.toml", SCENE);
+    committed(&one, &["scene.toml"], "Begin");
+    one.push(&progress).expect("pushed");
+    written(&one_folder, "lamp.rhai", "fn ready() {}\n");
+    committed(&one, &["lamp.rhai"], "Script");
+
+    let stopped = |does: &dyn Fn() -> Option<Error>| {
+        progress.starts_over();
+        served.shelf.conducts(Conduct::SaysNothingOfCommits);
+
+        let since = thread::scope(|scope| {
+            let stopping = scope.spawn(|| {
+                thread::sleep(BETWEEN_LOOKS * 60);
+                progress.stops();
+
+                Instant::now()
+            });
+
+            let failed = does();
+            let since = stopping.join().expect("stopped");
+
+            assert!(matches!(failed, Some(Error::Stopped)), "{failed:?}");
+
+            since
+        });
+
+        assert!(since.elapsed() < AT_ONCE, "{:?}", since.elapsed());
+        assert_eq!(progress.steps(), []);
+
+        progress.starts_over();
+        served.shelf.conducts(Conduct::Honest);
+    };
+
+    stopped(&|| two.pull(&progress).err());
+    stopped(&|| one.push(&progress).err());
+
+    assert_eq!(
+        one.push(&progress).expect("pushed"),
+        Pushed::Sent { commits: 1 }
+    );
+    assert_eq!(
+        two.pull(&progress).expect("pulled").merged,
+        Merged::FastForwarded { commits: 2 }
+    );
 }

@@ -18,14 +18,14 @@ use crate::{
     weighty, written,
 };
 
-const ROCK: &str = "models/rock.glb";
-const TREE: &str = "models/tree.glb";
+pub const ROCK: &str = "models/rock.glb";
+pub const TREE: &str = "models/tree.glb";
 const ATTRIBUTES: &str = ".gitattributes";
 const TRACKS_MODELS: &str = "*.glb filter=lfs diff=lfs merge=lfs -text\n";
-const CLEANS_AS_GIT_LFS_DOES: &str = r#"t=$(mktemp); cat > $t; printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %s\n' $(sha256sum < $t | cut -d' ' -f1) $(stat -c %s $t); rm $t"#;
+pub const CLEANS_AS_GIT_LFS_DOES: &str = r#"t=$(mktemp); cat > $t; printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %s\n' $(sha256sum < $t | cut -d' ' -f1) $(stat -c %s $t); rm $t"#;
 const SECRET: &str = "Basic YWRhOnNlY3JldA==";
 
-fn heap(seed: u64, length: usize) -> Vec<u8> {
+pub fn heap(seed: u64, length: usize) -> Vec<u8> {
     let mut state = seed;
 
     (0..length)
@@ -39,7 +39,7 @@ fn heap(seed: u64, length: usize) -> Vec<u8> {
         .collect()
 }
 
-fn pointer_to(bytes: &[u8]) -> String {
+pub fn pointer_to(bytes: &[u8]) -> String {
     format!(
         "version https://git-lfs.github.com/spec/v1\noid sha256:{}\nsize {}\n",
         named(bytes),
@@ -47,11 +47,11 @@ fn pointer_to(bytes: &[u8]) -> String {
     )
 }
 
-fn bytes_of(folder: &Path, file: &str) -> Vec<u8> {
+pub fn bytes_of(folder: &Path, file: &str) -> Vec<u8> {
     fs::read(folder.join(file)).expect("a file")
 }
 
-fn git_says(folder: &Path, arguments: &[&str]) -> String {
+pub fn git_says(folder: &Path, arguments: &[&str]) -> String {
     let output = Command::new("git")
         .args(arguments)
         .current_dir(folder)
@@ -73,7 +73,7 @@ fn status_of(folder: &Path) -> String {
     git_says(folder, &["-c", &cleans, "status", "--porcelain"])
 }
 
-fn object_in(git: &Path, bytes: &[u8]) -> PathBuf {
+pub fn object_in(git: &Path, bytes: &[u8]) -> PathBuf {
     let name = named(bytes);
 
     git.join("lfs/objects")
@@ -82,19 +82,19 @@ fn object_in(git: &Path, bytes: &[u8]) -> PathBuf {
         .join(name)
 }
 
-fn tracking_models(repository: &Repository) {
+pub fn tracking_models(repository: &Repository) {
     repository
         .track(&[Tracks::Extension("glb".to_owned())])
         .expect("tracked");
 }
 
-fn begun_with(repository: &Repository, folder: &Path, file: &str, bytes: &[u8]) {
+pub fn begun_with(repository: &Repository, folder: &Path, file: &str, bytes: &[u8]) {
     tracking_models(repository);
     weighty(folder, file, bytes);
     committed(repository, &[ATTRIBUTES, file], "Begin");
 }
 
-fn first_branch(repository: &Repository) -> String {
+pub fn first_branch(repository: &Repository) -> String {
     repository
         .head()
         .expect("a head")
@@ -589,13 +589,13 @@ fn an_object_spoilt_on_disk_is_set_aside_and_never_written_into_the_project() {
     assert!(folder.join(".git/lfs/bad").join(named(&rock)).is_file());
 }
 
-struct Shared {
-    scratch: Scratch,
-    served: Served,
-    url: String,
+pub struct Shared {
+    pub scratch: Scratch,
+    pub served: Served,
+    pub url: String,
 }
 
-fn shared(knows: Option<&str>) -> Shared {
+pub fn shared(knows: Option<&str>) -> Shared {
     let scratch = Scratch::made();
 
     let shelf = Shelf {
@@ -1024,6 +1024,168 @@ fn a_pull_stopped_while_large_files_come_moves_nothing_and_is_taken_up_again() {
     assert_eq!(two.history(1).expect("a history"), []);
 
     drop(served);
+}
+
+fn half_of(folder: &Path, bytes: &[u8]) -> PathBuf {
+    folder
+        .join(".git/lfs/incomplete")
+        .join(format!("{}.part", named(bytes)))
+}
+
+fn asked_from(served: &Served) -> Vec<Option<String>> {
+    served
+        .shelf
+        .heard
+        .lock()
+        .drain(..)
+        .filter(|heard| heard.method == "GET")
+        .map(|heard| heard.range)
+        .collect()
+}
+
+#[test]
+fn a_large_file_that_broke_off_is_gone_on_with_from_where_it_was() {
+    const CAME: usize = 200_000;
+
+    let Shared {
+        scratch,
+        served,
+        url,
+    } = shared(None);
+    let (one_folder, two_folder) = (scratch.path("one"), scratch.path("two"));
+
+    let (one, two) = (reaching(&one_folder, &url), reaching(&two_folder, &url));
+    let progress = Progress::default();
+    let rock = heap(1, 300_000);
+
+    begun_with(&one, &one_folder, ROCK, &rock);
+    one.push(&progress).expect("pushed");
+    served.shelf.conducts(Conduct::BreaksOffAfter(CAME));
+
+    let half = half_of(&two_folder, &rock);
+    let pulled = two.pull(&progress).expect("pulled");
+
+    assert!(matches!(
+        pulled.unfetched.as_deref(),
+        Some(Error::Unreached { .. })
+    ));
+    assert_eq!(fs::read(&half).expect("a half"), rock[..CAME]);
+    assert_eq!(asked_from(&served), [None]);
+
+    served.shelf.conducts(Conduct::Honest);
+
+    assert_eq!(
+        two.fetch_large_files(&progress).expect("the rest"),
+        Fetched {
+            files: 1,
+            bytes: 300_000
+        }
+    );
+    assert_eq!(asked_from(&served), [Some(format!("bytes={CAME}-"))]);
+    assert_eq!(bytes_of(&two_folder, ROCK), rock);
+    assert!(!half.exists());
+}
+
+#[test]
+fn a_half_that_cannot_be_gone_on_with_is_fetched_whole() {
+    let Shared {
+        scratch,
+        served,
+        url,
+    } = shared(None);
+    let one_folder = scratch.path("one");
+
+    let one = reaching(&one_folder, &url);
+    let progress = Progress::default();
+    let rock = heap(1, 30_000);
+
+    begun_with(&one, &one_folder, ROCK, &rock);
+    one.push(&progress).expect("pushed");
+    served.shelf.heard.lock().clear();
+
+    let (mut spoilt, mut long) = (rock[..9000].to_vec(), rock.clone());
+
+    spoilt[17] ^= 1;
+    long.push(0);
+
+    let from = |bytes: usize| Some(format!("bytes={bytes}-"));
+    let cases = [
+        (
+            Conduct::GivesNoPieces,
+            &rock[..9000],
+            vec![from(9000), None],
+        ),
+        (Conduct::Honest, &spoilt[..], vec![from(9000), None]),
+        (Conduct::Honest, &long[..], vec![None]),
+        (Conduct::Honest, &rock[..], vec![]),
+    ];
+
+    for (at, (conduct, half, asked)) in cases.into_iter().enumerate() {
+        let folder = scratch.path(&format!("clone-{at}"));
+        let clone = reaching(&folder, &url);
+
+        served.shelf.conducts(conduct);
+        weighty(
+            &folder,
+            &format!(".git/lfs/incomplete/{}.part", named(&rock)),
+            half,
+        );
+
+        let pulled = clone.pull(&progress).expect("pulled");
+
+        assert!(pulled.unfetched.is_none(), "{at}: {:?}", pulled.unfetched);
+        assert_eq!(bytes_of(&folder, ROCK), rock, "{at}");
+        assert_eq!(asked_from(&served), asked, "{at}");
+        assert!(!half_of(&folder, &rock).exists());
+    }
+}
+
+#[test]
+fn what_the_configuration_excludes_is_neither_fetched_nor_told_as_missing() {
+    let Shared {
+        scratch,
+        served,
+        url,
+    } = shared(None);
+    let (one_folder, two_folder) = (scratch.path("one"), scratch.path("two"));
+
+    let one = reaching(&one_folder, &url);
+    let progress = Progress::default();
+    let (rock, tree) = (heap(1, 3000), heap(2, 4000));
+
+    tracking_models(&one);
+    weighty(&one_folder, ROCK, &rock);
+    weighty(&one_folder, "drafts/tree.glb", &tree);
+    committed(&one, &[ATTRIBUTES, ROCK, "drafts/tree.glb"], "Begin");
+    one.push(&progress).expect("pushed");
+    served.shelf.heard.lock().clear();
+
+    drop(reaching(&two_folder, &url));
+    appended(
+        &two_folder.join(".git/config"),
+        "[lfs]\n\tfetchexclude = drafts\n",
+    );
+
+    let two = opened(&two_folder);
+    let pulled = two.pull(&progress).expect("pulled");
+    let large = two.looked().expect("a look").large;
+
+    assert!(pulled.unfetched.is_none());
+    assert_eq!(bytes_of(&two_folder, ROCK), rock);
+    assert_eq!(read(&two_folder, "drafts/tree.glb"), pointer_to(&tree));
+    assert_eq!(large.missing, []);
+    assert_eq!(
+        large.left_out,
+        [Missing {
+            file: "drafts/tree.glb".to_owned(),
+            bytes: 4000
+        }]
+    );
+    assert_eq!(
+        two.fetch_large_files(&progress).expect("nothing"),
+        Fetched::default()
+    );
+    assert_eq!(asked_from(&served), [None]);
 }
 
 #[test]

@@ -155,6 +155,8 @@ const DIFFS: &[&str] = &["a_diff_of_any_two_files_gives_back_each_as_it_was_arou
 const REPORTS_OF_A_PUSH: &[&str] = &["what_a_remote_reports_of_any_push_is_read_whole_or_refused"];
 const POINTERS_TO_LARGE_FILES: &[&str] =
     &["a_pointer_of_any_bytes_is_written_as_the_same_or_refused"];
+const LOCKS: &[&str] =
+    &["what_a_remote_says_of_locks_names_files_inside_the_repository_or_nothing"];
 const ANSWERS_ABOUT_LARGE_FILES: &[&str] =
     &["what_a_remote_answers_of_large_files_is_of_those_asked_for_or_refused"];
 const WHERE_LARGE_FILES_ARE: &[&str] =
@@ -307,9 +309,14 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(ANSWERS_ABOUT_LARGE_FILES),
     ),
     (
+        "laurus-git/src/large/carrying.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
         "laurus-git/src/large/door.rs",
         TriedBy(WHERE_LARGE_FILES_ARE),
     ),
+    ("laurus-git/src/large/locks.rs", TriedBy(LOCKS)),
     (
         "laurus-git/src/large/pointer.rs",
         TriedBy(POINTERS_TO_LARGE_FILES),
@@ -324,6 +331,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-git/src/merging.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/pushing.rs", TriedBy(REPORTS_OF_A_PUSH)),
+    ("laurus-git/src/web.rs", LeftOut(GivenByThePerson)),
     ("laurus-input/src/named.rs", TriedBy(PADS)),
     ("laurus-input/src/source.rs", TriedBy(BINDINGS)),
     ("laurus-input/src/written.rs", TriedBy(BINDINGS)),

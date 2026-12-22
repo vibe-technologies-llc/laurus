@@ -114,7 +114,7 @@ enum Asked {
 
 enum Told {
     Opened(Option<PathBuf>),
-    Looked(Look),
+    Looked(Box<Look>),
     History(Vec<Commit>),
     Diff(Of, Diff),
     Reconciled(String, Box<Reconciled>),
@@ -449,7 +449,7 @@ impl Server {
 
         if looks_again && let Ok(Some(repository)) = self.opened() {
             match repository.looked() {
-                Ok(look) => told.push(Told::Looked(look)),
+                Ok(look) => told.push(Told::Looked(Box::new(look))),
                 Err(error) => told.push(Told::Failed(Deed::Looking, error)),
             }
 
@@ -489,7 +489,7 @@ impl Server {
 
         Ok(vec![match asked {
             Asked::Make => return Ok(Vec::new()),
-            Asked::Look => Told::Looked(repository.looked()?),
+            Asked::Look => Told::Looked(Box::new(repository.looked()?)),
             Asked::History => Told::History(repository.history(MOST_COMMITS)?),
 
             Asked::Diff(of) => {
@@ -909,7 +909,7 @@ impl Versions {
                         }));
                     }
 
-                    self.takes_in(look);
+                    self.takes_in(*look);
                 }
 
                 Told::History(history) => self.history = history,

@@ -145,9 +145,40 @@ How they come and go (`Carrier`):
   (`LeadsElsewhere`).
 - **It can be stopped at any moment** (`Progress::stops`), and a host that says nothing for `LONGEST_SILENCE` is given
   up. What came whole stays, so a fetch begun again asks only for the rest.
+- **A file that broke off is gone on with** from the byte it had come to
+  (`a_large_file_that_broke_off_is_gone_on_with_from_where_it_was`): it lies in `.git/lfs/incomplete` under the name
+  `git-lfs` gives it, so either goes on with the other's, held by a lock of the file while one writes it. What is there is
+  digested first, and a host that gives no pieces, or a half that turns out not to be the file's, begins it anew by itself.
+- **What `lfs.fetchexclude` names, or `lfs.fetchinclude` does not, is not fetched** (`Wanted`), said by git's configuration or
+  the project's `.lfsconfig`, in patterns as `.gitignore`'s. It is told apart from what is missing (`left_out`).
 
-Locking, rewriting history and transfers of another kind are not done. Of git's `http` settings, its proxy and
-certificates among them, large files heed none.
+What is no longer needed is freed when a person asks (`frees_large_files`, `sweeping.rs`), and `spare_large_files` says how
+much it would be without touching anything:
+
+- **Kept is whatever anything here still leads to**
+  (`what_anything_here_still_leads_to_is_kept_however_old_it_is`): the trees of every local branch, of the head and the index of
+  each worktree, of a merge underway and every stash, whole; those of every commit the remote does not have; those of every
+  commit of the last ten days, and of where the head stood in them. An object that lies there for less than that stays too. The ten days
+  are `git-lfs`'s own, 7 of `lfs.fetchrecentrefsdays` and 3 of `lfs.pruneoffsetdays`, and heeded as set.
+- **One an older commit names is freed only where the remote says it has it**, asked by the batch protocol as if to fetch it;
+  one it lacks is kept and counted (`kept_for_the_remote`). A remote that cannot be asked frees nothing. One that no commit names
+  at all goes without asking.
+- **Trees are walked, never compared**, each once (`Needs`), so that what a commit needs is exactly known and a long history
+  costs only what changed in it. Halves, leftovers and what was set aside go once they are as old.
+
+Locks (`locks.rs`) are Git LFS's, for models and pictures that nobody can merge:
+
+- **A lock belongs to whom the host says** (`Owner`, `is_ours`): whose it is is told by `locks/verify`, which knows who asks, and
+  no name of ours is compared. One who may only read is refused that and reads the plain list, where every lock is another's.
+- **One of another's is never taken away unless that is said** (`unlock` with `by_force`): without it nothing is even asked of
+  the host.
+- **A push that changes what another has locked is refused** (`LockedAlready`) before any file is sent. It asks for locks only
+  where the commits touch a large file, and goes on where the host will not say.
+- **A host without locks answers 404 or 501, and a remote that is a folder has none**: `locks` is then nothing, and all goes as
+  before (`a_host_or_a_folder_that_keeps_no_locks_is_worked_with_as_before`). The attribute `lockable`, which has `git-lfs` make
+  files read-only until they are locked, is not heeded.
+
+Rewriting history and transfers of another kind are not done.
 
 ## A scene in conflict
 
@@ -195,8 +226,16 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
   `git-upload-pack` and `git-receive-pack`. HTTP and HTTPS are gix's smart-HTTP transport through `reqwest` and
   `rustls` (`dependencies.md`), a push included: receive-pack's commands and pack go as one request's body and its
   report comes back as the answer, so `push` speaks the same lines over it, the transport configured from the person's
-  `http` settings first (`transport_options`). How far a branch is from its remote is read from the refs already
+  `http` settings first. How far a branch is from its remote is read from the refs already
   here, so a remote is followed in the pane and on the hub without being reached.
+- **Git's `http` settings are heeded for commits and large files alike** (`Settings`, `web.rs`): `proxy` and the remote's own,
+  `sslCAInfo`, `sslCAPath`, `sslCert`, `sslKey`, `sslVerify` and `extraHeader`, each as said nearest to the address reached
+  (`http.<url>.*`), from files the person owns alone and never from the project. `gix` reads some of them and its
+  `reqwest` transport heeds none, nor one said of an address, so its client is built by us (`transport_options`,
+  `configure_client`). Each host a large file is sent on to has a client of its own (`client_for`), so what is said of one host, a
+  certificate not checked or one shown, holds for no other. Roots named replace the system's, as they do for git. A proxy
+  that names a user and no password has it asked of the credential helpers. With none said, the environment's
+  proxies are gone through, and never to this machine.
 - **TLS is rustls with ring**, installed as the process's provider the first time an HTTP remote is reached
   (`speaks_tls`), since `reqwest` is built without one of its own and builds its client with TLS even for plain HTTP.
   Certificates are checked against the system's own roots. rustls marks ring's provider deprecated for lacking
@@ -205,8 +244,11 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
   on the terminal is never shown: where no `core.askPass` is set, prompting is off. gix sends no credentials over plain
   HTTP.
 - **What a pull or a push is doing is shown as it goes** (`Progress`, read by `steps`), and a failure says which step and
-  what git said (`Doing`, `Refusal`). A step of bytes, as large files are, is told in MB. Stop is heeded between
-  gix's own steps and at any moment while large files go.
+  what git said (`Doing`, `Refusal`). A step of bytes, as large files are, is told in MB. Stop is heeded
+  at any moment: gix waits for a host with no way to call it off, so what speaks with one, the fetch of a pull and the
+  whole of a push, runs on a thread with a repository opened for it (`unless_it_hangs`), told to stop, given
+  `LONGEST_FAREWELL` to do so and then left to end by itself, with a progress of its own so that nothing of it shows in what comes next
+  (`a_host_that_hangs_is_let_go_of_as_soon_as_one_stops_and_can_be_reached_again`). What moves the working files never does.
 
 ## In the editor
 

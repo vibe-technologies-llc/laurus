@@ -14,7 +14,8 @@ bytes.workspace = true
 gix.workspace = true
 gix-pack.workspace = true
 http-body.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["blocking", "socks"] }
+parking_lot.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,7 +26,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 laurus-fuzz.workspace = true
-parking_lot.workspace = true
+rcgen.workspace = true
 
 [[test]]
 name = "suite"
