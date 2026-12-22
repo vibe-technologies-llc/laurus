@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{collections::BTreeSet, ops::Range};
 
 use laurus_scene::{Field, Kind, Registered};
 use laurus_script::{
@@ -6,12 +6,14 @@ use laurus_script::{
     is_a_letter_of_a_name,
 };
 
-use crate::scripts::{outline::taken_by, reach::Shared};
+use crate::scripts::{
+    outline::{THIS, of_what_they_are_called_on, taken_by},
+    reach::Shared,
+};
 
 const DEEPEST: usize = 8;
 const ENTITY: &str = "entity";
 const VECTOR: &str = "vector";
-const THIS: &str = "this";
 const DOTS: [&str; 2] = [".", "?."];
 const OPENS: [&str; 2] = ["{", "${"];
 
@@ -33,6 +35,7 @@ pub struct Lexed {
     pub all: Vec<Token>,
     pub code: Vec<Token>,
     pub defined: Vec<Defined>,
+    called_on: BTreeSet<usize>,
 }
 
 pub struct Read<'a> {
@@ -41,12 +44,14 @@ pub struct Read<'a> {
     pub all: &'a [Token],
     pub code: &'a [Token],
     pub defined: &'a [Defined],
+    called_on: &'a BTreeSet<usize>,
     pub shared: &'a [Shared],
 }
 
 pub struct Function<'a> {
     pub name: &'a str,
     pub takes: Vec<String>,
+    pub is_of_what_it_is_called_on: bool,
     pub written: Written<'a>,
 }
 
@@ -101,16 +106,18 @@ pub fn word_before(source: &str, caret: usize) -> usize {
 impl Lexed {
     pub fn of(scripting: &Scripting, source: &str) -> Self {
         let all = scripting.tokens_of(source);
-        let code = all
+        let defined = defined_in(source);
+        let code: Vec<Token> = all
             .iter()
             .filter(|token| token.sort != Sort::Remark)
             .cloned()
             .collect();
 
         Self {
+            called_on: of_what_they_are_called_on(source, &code, &defined),
             all,
             code,
-            defined: defined_in(source),
+            defined,
         }
     }
 }
@@ -128,6 +135,7 @@ impl<'a> Read<'a> {
             all: lexed.all.as_slice(),
             code: lexed.code.as_slice(),
             defined: lexed.defined.as_slice(),
+            called_on: &lexed.called_on,
             shared,
         }
     }
@@ -238,7 +246,7 @@ impl<'a> Read<'a> {
     }
 
     pub fn functions_reached(&self) -> impl Iterator<Item = Function<'a>> {
-        let defined = self.defined;
+        let (defined, called_on) = (self.defined, self.called_on);
         let own = defined
             .iter()
             .filter(|defined| defined.what != Defines::Variable);
@@ -252,6 +260,7 @@ impl<'a> Read<'a> {
         own.map(move |function| Function {
             name: &function.name,
             takes: taken_by(defined, function),
+            is_of_what_it_is_called_on: called_on.contains(&function.span.start),
             written: Written::Here(&function.span),
         })
         .chain(
@@ -261,6 +270,7 @@ impl<'a> Read<'a> {
                 .map(|shared| Function {
                     name: &shared.name,
                     takes: shared.takes.clone(),
+                    is_of_what_it_is_called_on: shared.is_of_what_it_is_called_on,
                     written: Written::In(shared),
                 }),
         )
@@ -311,6 +321,20 @@ impl<'a> Read<'a> {
             .unwrap_or(0);
 
         (place < named.len()).then(|| named.swap_remove(place))
+    }
+
+    pub fn function_called_on_what_is_before(&self, at: usize) -> Option<Function<'a>> {
+        let dot = at.checked_sub(1).filter(|dot| self.is_a_dot(*dot))?;
+        let given = self.given_at(at)?;
+        let function = self.function_called(at)?;
+
+        let takes_as_many = function.takes.len() == given;
+        let is_a_member = || {
+            self.of_what_is_before(dot)
+                .is_some_and(|of| self.reached(of, self.said(at)).is_some())
+        };
+
+        (takes_as_many || !is_a_member()).then_some(function)
     }
 
     pub fn function_around(&self, offset: usize) -> Option<&Defined> {

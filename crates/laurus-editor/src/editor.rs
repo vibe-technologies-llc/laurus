@@ -42,6 +42,7 @@ use crate::{
         graph::shown_as,
         viewport::{Sight, pointed_out},
     },
+    scripts::tab::copied_into,
     settings::Settings,
     shaping::Wielded,
     shortcuts::shortcuts,
@@ -529,6 +530,23 @@ impl Editor {
         Ok(())
     }
 
+    fn copies_a_script(&mut self, path: &Path) -> Result<()> {
+        let project = self
+            .bench
+            .project
+            .as_ref()
+            .ok_or_else(|| Error::NoProjectForTheScript {
+                path: path.to_owned(),
+            })?;
+
+        let copy = copied_into(&project.folder, path)?;
+
+        self.bench.scripts.opens(&copy)?;
+        self.bench.versions.looks_again();
+
+        Ok(())
+    }
+
     fn saves_a_script(&mut self, path: &Path) -> bool {
         let saved = self.bench.scripts.saves(path);
         let is_saved = self.bench.tried(saved).is_some();
@@ -708,6 +726,12 @@ impl Editor {
                 let gone = self.bench.scripts.goes_into(&path, &name, takes);
 
                 self.bench.tried(gone);
+            }
+
+            Ask::CopyScript(path) => {
+                let copied = self.copies_a_script(&path);
+
+                self.bench.tried(copied);
             }
 
             Ask::SaveScript => {

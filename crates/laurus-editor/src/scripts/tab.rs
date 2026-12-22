@@ -22,6 +22,8 @@ use crate::{
 pub const MOST_BYTES: u64 = 1 << 20;
 pub const WAITS: f64 = 0.3;
 const ONE_GESTURE: f64 = 1.0;
+const MOST_COPIES: u32 = 1000;
+const THE_SCRIPTS: &str = "scripts";
 const MOST_UNDONE: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +42,7 @@ pub struct Flaw {
 
 pub struct Tab {
     pub path: PathBuf,
+    pub pack: Option<String>,
     pub serial: u64,
     pub text: String,
     saved: String,
@@ -118,12 +121,45 @@ pub fn text_of(path: &Path) -> Result<String> {
     files::read_to_string(path).map_err(reading)
 }
 
+fn pack_of(path: &Path) -> Option<String> {
+    let pack = files::pack_around(path)?;
+
+    Some(pack.file_stem()?.to_string_lossy().into_owned())
+}
+
+pub fn copied_into(project: &Path, path: &Path) -> Result<PathBuf> {
+    let text = text_of(path)?;
+    let folder = project.join(THE_SCRIPTS);
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+
+    let copy = (1..=MOST_COPIES)
+        .map(|turn| match turn {
+            1 => folder.join(format!("{stem}.{extension}")),
+            turn => folder.join(format!("{stem}-{turn}.{extension}")),
+        })
+        .find(|copy| !copy.exists() || text_of(copy).is_ok_and(|there| there == text))
+        .ok_or_else(|| Error::NoNameForTheScript {
+            path: path.to_owned(),
+        })?;
+
+    if !copy.exists() {
+        write_whole(&copy, &[text.as_bytes()]).map_err(|source| Error::SavingAScript {
+            path: copy.clone(),
+            source,
+        })?;
+    }
+
+    Ok(copy)
+}
+
 impl Tab {
     pub fn read(path: &Path, serial: u64) -> Result<Self> {
         let text = text_of(path)?;
 
         Ok(Self {
             path: path.to_owned(),
+            pack: pack_of(path),
             serial,
             saved: text.clone(),
             is_gone: false,
@@ -152,7 +188,7 @@ impl Tab {
     }
 
     pub fn is_unsaved(&self) -> bool {
-        self.is_gone || self.text != self.saved
+        self.pack.is_none() && (self.is_gone || self.text != self.saved)
     }
 
     pub fn changed_from(&mut self, before: String, caret: usize, now: f64, is_typed: bool) {
@@ -243,6 +279,13 @@ impl Tab {
     }
 
     pub fn writes(&mut self) -> Result<()> {
+        if let Some(pack) = &self.pack {
+            return Err(Error::ScriptOfAPack {
+                path: self.path.clone(),
+                pack: pack.clone(),
+            });
+        }
+
         write_whole(&self.path, &[self.text.as_bytes()]).map_err(|source| {
             Error::SavingAScript {
                 path: self.path.clone(),

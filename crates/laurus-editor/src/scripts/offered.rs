@@ -1,8 +1,8 @@
 use laurus_script::{Hook, ME, Member, Scripting, Sort, Takes, Way, hook_written};
 
-use crate::scripts::reading::{Of, Reached, Read, word_before};
+use crate::scripts::reading::{Function, Of, Reached, Read, word_before};
 
-const MOST_OFFERED: usize = 64;
+const MOST_OFFERED: usize = 256;
 const INDENT: &str = "    ";
 const FN: &str = "fn";
 
@@ -93,6 +93,63 @@ fn member_offered(member: &Member) -> Offer {
         detail,
         sort: Sort::Handle,
     }
+}
+
+fn function_offered(function: &Function<'_>) -> Offer {
+    let insert = format!("{}()", function.name);
+    let takes = function.takes.len();
+
+    Offer {
+        label: function.name.to_owned(),
+        caret: if takes == 0 {
+            insert.len()
+        } else {
+            function.name.len() + 1
+        },
+        insert,
+        detail: format!("a function of {}, taking {takes}", function.home()),
+        sort: Sort::Name,
+    }
+}
+
+fn after_a_dot(read: &Read<'_>, dot: usize) -> Vec<Offer> {
+    let of = read.of_what_is_before(dot);
+    let may_be_an_entity = matches!(of, None | Some(Of::Entity));
+
+    let mut offers = of.map(|of| members_of(read, of)).unwrap_or_default();
+
+    if may_be_an_entity {
+        offers.extend(
+            read.functions_reached()
+                .filter(|function| {
+                    function.is_of_what_it_is_called_on
+                        && read.scripting.hook_named(function.name).is_none()
+                })
+                .map(|function| function_offered(&function)),
+        );
+    }
+
+    offers
+}
+
+fn hinted_as(functions: Vec<Function<'_>>, argument: usize) -> Option<Hint> {
+    let mut functions = functions;
+
+    functions.sort_by_key(|function| function.takes.len());
+
+    let place = functions
+        .iter()
+        .position(|function| function.takes.len() > argument)
+        .or(functions.len().checked_sub(1))?;
+    let function = functions.swap_remove(place);
+
+    Some(Hint {
+        name: function.name.to_owned(),
+        says: format!("A function of {}", function.home()),
+        takes: function.takes,
+        gives: None,
+        argument,
+    })
 }
 
 fn members_of(read: &Read<'_>, of: Of) -> Vec<Offer> {
@@ -226,24 +283,11 @@ fn anywhere(read: &Read<'_>, from: usize) -> Vec<Offer> {
         });
     }
 
-    for function in read.functions_reached() {
-        if scripting.hook_named(function.name).is_none() {
-            let insert = format!("{}()", function.name);
-            let takes = function.takes.len();
-
-            offers.push(Offer {
-                label: function.name.to_owned(),
-                caret: if takes == 0 {
-                    insert.len()
-                } else {
-                    function.name.len() + 1
-                },
-                insert,
-                detail: format!("a function of {}, taking {takes}", function.home()),
-                sort: Sort::Name,
-            });
-        }
-    }
+    offers.extend(
+        read.functions_reached()
+            .filter(|function| scripting.hook_named(function.name).is_none())
+            .map(|function| function_offered(&function)),
+    );
 
     for defined in read.variables_seen_from(from) {
         if !offers.iter().any(|offer| offer.label == defined.name) {
@@ -290,10 +334,7 @@ pub fn offered(read: &Read<'_>, caret: usize) -> Offers {
     let before = read.last_before(from);
 
     let offers = match before {
-        Some(dot) if read.is_a_dot(dot) => read
-            .of_what_is_before(dot)
-            .map(|of| members_of(read, of))
-            .unwrap_or_default(),
+        Some(dot) if read.is_a_dot(dot) => after_a_dot(read, dot),
 
         Some(at) if read.sort(at) == Some(Sort::Keyword) && read.said(at) == FN => {
             if read.depth_at(from) == 0 {
@@ -369,6 +410,15 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
     let called = opens?.checked_sub(1)?;
     let name = read.said(called);
 
+    let functions = read
+        .functions_reached()
+        .filter(|function| function.name == name)
+        .collect();
+
+    if let Some(hint) = hinted_as(functions, argument) {
+        return Some(hint);
+    }
+
     if called > 0 && read.is_a_dot(called - 1) {
         let object = read.of_what_is_before(called - 1)?;
         let Reached::Member(_, member) = read.reached(object, name)? else {
@@ -385,29 +435,6 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
             gives: Some(member.gives.to_string()),
             argument,
             says: member.says.to_owned(),
-        });
-    }
-
-    let mut functions: Vec<_> = read
-        .functions_reached()
-        .filter(|function| function.name == name)
-        .collect();
-
-    if !functions.is_empty() {
-        functions.sort_by_key(|function| function.takes.len());
-
-        let place = functions
-            .iter()
-            .position(|function| function.takes.len() > argument)
-            .unwrap_or(functions.len() - 1);
-        let function = functions.swap_remove(place);
-
-        return Some(Hint {
-            name: name.to_owned(),
-            says: format!("A function of {}", function.home()),
-            takes: function.takes,
-            gives: None,
-            argument,
         });
     }
 

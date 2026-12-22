@@ -34,6 +34,7 @@ fn each_frame(seconds) {
     print(`door at ${me.place.at} and ${all[0].name}`);
     swings(opens_by);
     helps(1, vec(2, 3, 4));
+    me.helps(opens_by);
 }
 
 fn touches(other) {
@@ -108,6 +109,7 @@ fn what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it() {
             path: PathBuf::from("/helps.rhai"),
             name: name.to_owned(),
             takes: vec!["by".to_owned(); takes],
+            is_of_what_it_is_called_on: takes == 1,
         });
 
     Fuzzer::of_text([SEED], words).texts(|text| {

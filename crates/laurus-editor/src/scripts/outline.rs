@@ -1,9 +1,14 @@
-use laurus_script::{Defined, Defines, Used, defined_in, used_in};
+use std::{collections::BTreeSet, ops::Range};
+
+use laurus_script::{Defined, Defines, Token, Used, defined_in, tokens_in, used_in};
+
+pub const THIS: &str = "this";
 
 #[derive(Debug, Default)]
 pub struct Outline {
     pub defined: Vec<Defined>,
     pub uses: Vec<Used>,
+    of_what_they_are_called_on: BTreeSet<usize>,
 }
 
 pub fn taken_by(defined: &[Defined], function: &Defined) -> Vec<String> {
@@ -22,6 +27,30 @@ pub fn taken_by(defined: &[Defined], function: &Defined) -> Vec<String> {
         .collect()
 }
 
+pub fn of_what_they_are_called_on(
+    text: &str,
+    tokens: &[Token],
+    defined: &[Defined],
+) -> BTreeSet<usize> {
+    let this: Vec<usize> = tokens
+        .iter()
+        .filter(|token| text[token.span.clone()] == *THIS)
+        .map(|token| token.span.start)
+        .collect();
+    let is_said_within = |body: &Range<usize>| {
+        this.get(this.partition_point(|at| *at < body.start))
+            .is_some_and(|at| *at < body.end)
+    };
+
+    defined
+        .iter()
+        .filter(|function| {
+            matches!(&function.what, Defines::Function { body, .. } if is_said_within(body))
+        })
+        .map(|function| function.span.start)
+        .collect()
+}
+
 pub fn function_of<'a>(defined: &'a [Defined], name: &str, takes: usize) -> Option<&'a Defined> {
     let named = |one: &&Defined| one.name == name && one.what != Defines::Variable;
     let takes_as_many =
@@ -36,10 +65,22 @@ pub fn function_of<'a>(defined: &'a [Defined], name: &str, takes: usize) -> Opti
 
 impl Outline {
     pub fn of(text: &str) -> Self {
+        let defined = defined_in(text);
+
         Self {
-            defined: defined_in(text),
+            of_what_they_are_called_on: of_what_they_are_called_on(
+                text,
+                &tokens_in(text),
+                &defined,
+            ),
+            defined,
             uses: used_in(text),
         }
+    }
+
+    pub fn is_of_what_it_is_called_on(&self, function: &Defined) -> bool {
+        self.of_what_they_are_called_on
+            .contains(&function.span.start)
     }
 
     pub fn functions(&self) -> impl Iterator<Item = &Defined> {

@@ -7,7 +7,10 @@ use laurus_runtime::{MANIFEST, Opened, pack_made};
 use super::{A_PROJECT, Driven, SCENE};
 use crate::{
     dock::Pane,
-    panels::packs::{ADDS_IT, IS_BEING_COPIED, TAKES_IT_OUT},
+    panels::{
+        packs::{ADDS_IT, IS_BEING_COPIED, TAKES_IT_OUT},
+        scripts::COPIES_A_SCRIPT,
+    },
 };
 
 const SAID_OF_THE_PACK: &str = "laurus = \"pack\"
@@ -197,4 +200,81 @@ fn a_pack_without_a_picture_of_its_own_shows_some_of_the_models_it_holds() {
     });
 
     assert!(!shows(&driven, "b.glb"));
+}
+
+#[test]
+fn a_script_of_a_pack_is_read_and_never_written_and_a_copy_in_the_project_is_edited() {
+    const STEPS: &str = "fn strides(by) { this.place.at.x += by; }\n";
+    const OF_THE_PACK: &str = "packs/forest/scripts/steps.rhai";
+
+    let Some(mut driven) = Driven::with("packs-scripts", |folder| {
+        let said = A_PROJECT.replace("opens =", "packs = [\"forest\"]\nopens =");
+
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join("project.toml"), said).expect("a project");
+        fs::create_dir_all(folder.join("packs")).expect("a folder");
+        Pack::written_with(
+            &folder.join("packs/forest.laurus"),
+            &[],
+            &[
+                (MANIFEST, SAID_OF_THE_PACK.as_bytes()),
+                ("scripts/steps.rhai", STEPS.as_bytes()),
+            ],
+        )
+        .expect("a pack");
+    }) else {
+        return;
+    };
+
+    let copy = driven.folder.join("scripts/steps.rhai");
+    let pack = fs::read(driven.folder.join("packs/forest.laurus")).expect("a pack");
+
+    driven.editor.opens_a_script(OF_THE_PACK).expect("a script");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert!(driven.finds("Read only, of forest").is_some());
+
+    driven.click(driven.finds(STEPS).expect("the script shown"));
+    driven.types("let more = 1;");
+    driven.press(Key::Enter);
+    driven.press(Key::Tab);
+    driven.press_with_control(Key::KeyS);
+    driven.frame(&[]);
+
+    let front = driven.editor.bench.scripts.front().expect("a tab");
+
+    assert_eq!(front.text, STEPS);
+    assert!(!front.is_unsaved());
+    assert!(!driven.folder.join("packs/forest").exists());
+    assert_eq!(
+        fs::read(driven.folder.join("packs/forest.laurus")).expect("a pack"),
+        pack
+    );
+
+    driven.click_on(COPIES_A_SCRIPT);
+    driven.frame(&[]);
+
+    let front = driven.editor.bench.scripts.front().expect("a tab");
+
+    assert_eq!(front.path, copy);
+    assert!(driven.finds(COPIES_A_SCRIPT).is_none());
+
+    driven.click(driven.finds(STEPS).expect("the copy shown"));
+    driven.types("let more = 1;");
+    driven.press_with_control(Key::KeyS);
+    driven.frame(&[]);
+
+    let written = fs::read_to_string(&copy).expect("a copy");
+
+    assert!(written.contains("let more = 1;"), "{written}");
+
+    driven.editor.opens_a_script(OF_THE_PACK).expect("a script");
+    driven.frame(&[]);
+    driven.click_on(COPIES_A_SCRIPT);
+
+    let front = driven.editor.bench.scripts.front().expect("a tab");
+
+    assert_eq!(front.path, driven.folder.join("scripts/steps-2.rhai"));
+    assert_eq!(front.text, STEPS);
 }

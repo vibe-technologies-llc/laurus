@@ -40,6 +40,7 @@ const WHERE: f32 = 64.0;
 const INDENT: &str = "    ";
 const UNSAVED: &str = " •";
 pub const THE_REFERENCE: &str = "Reference";
+pub const COPIES_A_SCRIPT: &str = "Copy into the project";
 pub const CLOSES_A_SCRIPT: &str = "Close the script";
 
 #[derive(Default)]
@@ -64,6 +65,16 @@ struct Pressed {
     finds: bool,
     indents: bool,
     breaks: bool,
+}
+
+impl Pressed {
+    fn only_read(self) -> Self {
+        Self {
+            goes: self.goes,
+            finds: self.finds,
+            ..Self::default()
+        }
+    }
 }
 
 struct Laid {
@@ -436,8 +447,13 @@ impl Writing {
                     if is_front { look::BRIGHT } else { look::QUIET },
                 );
 
+                let what_it_is = match &tab.pack {
+                    Some(pack) => format!("Of the pack {pack}, and only read"),
+                    None => "Ctrl+S saves it".to_owned(),
+                };
+
                 if response
-                    .on_hover_text(format!("{}\nCtrl+S saves it", tab.path.display()))
+                    .on_hover_text(format!("{}\n{what_it_is}", tab.path.display()))
                     .clicked()
                 {
                     scripts.front = at;
@@ -490,6 +506,12 @@ impl Writing {
         if self.finds {
             self.finding(ui, tab);
             look::rule(ui);
+        }
+
+        if let Some(pack) = &tab.pack
+            && of_a_pack(ui, pack)
+        {
+            asks.push(Ask::CopyScript(tab.path.clone()));
         }
 
         let shown = tab
@@ -621,10 +643,10 @@ impl Writing {
         let context = ui.ctx().clone();
 
         let has_focus = context.memory(|memory| memory.has_focus(id));
-        let pressed = if has_focus {
-            pressed(ui, tab.completing.is_some())
-        } else {
-            Pressed::default()
+        let pressed = match (has_focus, &tab.pack) {
+            (true, None) => pressed(ui, tab.completing.is_some()),
+            (true, Some(_)) => pressed(ui, false).only_read(),
+            (false, _) => Pressed::default(),
         };
 
         let caret = caret_in(&context, id, &tab.text);
@@ -862,7 +884,15 @@ impl Writing {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(gutter);
 
-                    let output = TextEdit::multiline(&mut tab.text)
+                    let of_a_pack = tab.pack.as_ref().map(|_| tab.text.clone());
+                    let mut only_read = of_a_pack.as_deref();
+
+                    let text: &mut dyn TextBuffer = match &mut only_read {
+                        Some(text) => text,
+                        None => &mut tab.text,
+                    };
+
+                    let output = TextEdit::multiline(text)
                         .id(id)
                         .font(look::code(look::BODY))
                         .frame(Frame::NONE)
@@ -1194,6 +1224,30 @@ impl Writing {
                 .rect_filled(rect.with_max_x(rect.left() + look::RULE), 0.0, look::ACCENT);
         }
     }
+}
+
+fn of_a_pack(ui: &mut Ui, pack: &str) -> bool {
+    let is_copied = look::head(ui, |ui| {
+        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            let is_copied = ui
+                .button(COPIES_A_SCRIPT)
+                .on_hover_text(
+                    "Written among the scripts of the project and opened here.\n\
+                     What names the one of the pack goes on with that.",
+                )
+                .clicked();
+            let left = ui.available_rect_before_wrap();
+
+            look::name(ui, left, &format!("Read only, of {pack}"), look::QUIET);
+
+            is_copied
+        })
+        .inner
+    });
+
+    look::rule(ui);
+
+    is_copied
 }
 
 fn section(ui: &mut Ui, said: &str) {

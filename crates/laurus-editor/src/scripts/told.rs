@@ -158,6 +158,10 @@ pub fn told_at(read: &Read<'_>, offset: usize) -> Option<(Range<usize>, Told)> {
         return None;
     }
 
+    if let Some(function) = read.function_called_on_what_is_before(at) {
+        return Some((span, of_a_function(&function)));
+    }
+
     if let Some(reached) = reached_at(read, at) {
         return Some((span, of_reached(&reached)));
     }
@@ -203,6 +207,18 @@ pub fn told_at(read: &Read<'_>, offset: usize) -> Option<(Range<usize>, Told)> {
     of_verbs(&verbs).map(|told| (span, told))
 }
 
+fn to_a_function(function: &Function<'_>) -> Goes {
+    match function.written {
+        Written::Here(span) => Goes::Within(span.clone()),
+
+        Written::In(shared) => Goes::Into {
+            path: shared.path.clone(),
+            name: shared.name.clone(),
+            takes: shared.takes.len(),
+        },
+    }
+}
+
 pub fn goes_from(read: &Read<'_>, offset: usize) -> Option<Goes> {
     let scripting = read.scripting;
     let at = read
@@ -213,6 +229,10 @@ pub fn goes_from(read: &Read<'_>, offset: usize) -> Option<Goes> {
 
     let said = read.said(at);
     let span = read.code[at].span.clone();
+
+    if let Some(function) = read.function_called_on_what_is_before(at) {
+        return Some(to_a_function(&function));
+    }
 
     if let Some(reached) = reached_at(read, at) {
         return Some(Goes::To(match reached {
@@ -240,14 +260,7 @@ pub fn goes_from(read: &Read<'_>, offset: usize) -> Option<Goes> {
     }
 
     if let Some(function) = read.function_called(at) {
-        return Some(match function.written {
-            Written::Here(span) => Goes::Within(span.clone()),
-            Written::In(shared) => Goes::Into {
-                path: shared.path.clone(),
-                name: shared.name.clone(),
-                takes: shared.takes.len(),
-            },
-        });
+        return Some(to_a_function(&function));
     }
 
     if said == ME {

@@ -496,6 +496,86 @@ fn a_function_of_a_file_used_is_offered_hinted_told_and_gone_to_through_a_ring_o
 }
 
 #[test]
+fn a_function_called_by_a_dot_is_offered_hinted_told_and_gone_to_as_one_called_without() {
+    const CALLS: &str = "use \"places.rhai\";
+
+fn steps(by) { this.place.at.x += by; }
+fn adds(one, other) { one + other }
+
+fn begins() {
+    let lamp = find(\"lamp\");
+
+    me.goes_to(1, 2);
+    lamp.steps(3);
+    me.lamp.lumens = 4;
+    me.
+}
+";
+    const PLACES: &str = "fn goes_to(x, y) { this.place.at = vec(x, y, 0); }
+fn half(of) { of / 2 }
+fn distance_to(one, other, by) { this.place.at.x = by; }
+";
+
+    let mut beside = Beside::with("dotted", &[("calls.rhai", CALLS), ("places.rhai", PLACES)]);
+
+    beside.opens("calls.rhai");
+    beside.waits_until(|beside| beside.reaches("goes_to"));
+
+    let reached = beside.scripts.reached.clone();
+    let offers = offered_with(
+        &beside.scripting,
+        beside.front(),
+        &reached,
+        after(CALLS, "4;\n    me."),
+    );
+    let of_scripts: Vec<_> = offers
+        .iter()
+        .filter(|offer| offer.sort == Sort::Name)
+        .map(|offer| offer.insert.as_str())
+        .collect();
+
+    assert_eq!(of_scripts, ["distance_to()", "goes_to()", "steps()"]);
+    assert!(offers.iter().any(|offer| offer.label == "place"));
+
+    let (of_a_part, caret) = written_into(CALLS, after(CALLS, "lumens = 4;"), " me.lamp.");
+
+    beside.types(&of_a_part);
+
+    let offers = offered_with(&beside.scripting, beside.front(), &reached, caret);
+
+    assert!(offers.iter().all(|offer| offer.sort != Sort::Name));
+
+    beside.types(CALLS);
+
+    let lexed = Lexed::of(&beside.scripting, CALLS);
+    let read = Read::of(&beside.scripting, CALLS, &lexed, &reached.functions);
+    let hint = offered::hint_at(&read, after(CALLS, "me.goes_to(1, ")).expect("a hint");
+    let (_, told) = told::told_at(&read, after(CALLS, "me.go")).expect("goes_to");
+
+    assert_eq!(
+        (hint.takes, hint.argument),
+        (vec!["x".into(), "y".into()], 1)
+    );
+    assert_eq!(told.written, ["fn goes_to(x, y)"]);
+
+    let own = after(CALLS, "fn ")..after(CALLS, "fn steps");
+    let of_another = beside.goes_from(after(CALLS, "me.go"));
+
+    assert_eq!(
+        beside.goes_from(after(CALLS, "lamp.st")),
+        Some(Goes::Within(own))
+    );
+    assert!(
+        matches!(&of_another, Some(Goes::Into { takes: 2, path, .. }) if path.ends_with("places.rhai")),
+        "{of_another:?}"
+    );
+    assert_eq!(
+        beside.goes_from(after(CALLS, "me.la")),
+        Some(Goes::To(Entry::Part("lamp")))
+    );
+}
+
+#[test]
 fn a_function_of_the_same_name_in_both_is_the_scripts_own_where_it_takes_as_many() {
     let mut beside = Beside::with(
         "both",

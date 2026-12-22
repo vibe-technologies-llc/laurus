@@ -213,6 +213,12 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("{} is of the pack {pack}, which is read and never written; copy it into the project to change it", path.display())]
+    ScriptOfAPack { path: PathBuf, pack: String },
+    #[error("the scene is in no project to copy {} into", path.display())]
+    NoProjectForTheScript { path: PathBuf },
+    #[error("no name is left for a copy of {}", path.display())]
+    NoNameForTheScript { path: PathBuf },
     #[error("there is no script {file} beside the scene, in the project or among the sources")]
     NoSuchScript { file: String },
     #[error("the folder of the project, {}, could not be looked into", path.display())]

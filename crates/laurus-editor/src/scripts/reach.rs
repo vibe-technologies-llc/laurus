@@ -19,6 +19,7 @@ pub struct Shared {
     pub path: PathBuf,
     pub name: String,
     pub takes: Vec<String>,
+    pub is_of_what_it_is_called_on: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,6 +80,7 @@ impl Reached {
                     path: path.to_owned(),
                     name: function.name.clone(),
                     takes,
+                    is_of_what_it_is_called_on: outline.is_of_what_it_is_called_on(function),
                 });
             }
         }

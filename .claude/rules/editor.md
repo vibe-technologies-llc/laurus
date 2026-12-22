@@ -856,6 +856,14 @@ beside the scene, in the project or among the sources and never outside them (`s
   (`a_function_of_a_file_used_is_offered_hinted_told_and_gone_to_through_a_ring_of_files`,
   `a_function_of_the_same_name_in_both_is_the_scripts_own_where_it_takes_as_many`). A file open in a tab counts as it is
   typed there, saved or not.
+- **One called by a dot, `me.goes_to(1)`, is offered, hinted, said and gone to as well**: after a dot stand those whose body says
+  `this` (`is_of_what_it_is_called_on`), where what is before the dot is an entity or cannot be told; and as in a play one that takes as many as
+  are given comes before a member of that name (`function_called_on_what_is_before`,
+  `a_function_called_by_a_dot_is_offered_hinted_told_and_gone_to_as_one_called_without`).
+- **A script of a pack is read and never written**, since what a pack holds is the same for everyone who has it: its tab takes no
+  typing, says whose it is and offers *Copy into the project*, which writes it among the `scripts/` under a name that is free and
+  opens that, while what names the pack's goes on with the pack's (`copied_into`,
+  `a_script_of_a_pack_is_read_and_never_written_and_a_copy_in_the_project_is_edited`).
 - **Files are looked at on a thread of their own** (`Shelf`), twice a second and at once when another is asked for, never in
   the frame: those used, by the name a script says, and those open. What is told is a whole file or that there is none, so
   one written again, gone or back is taken up as it is

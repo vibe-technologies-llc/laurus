@@ -8,6 +8,7 @@ use std::{
 
 use egui::Context;
 use glam::DVec3;
+use laurus_asset::files;
 use laurus_color::ImageDescription;
 use laurus_git::{Side, Tracks};
 use laurus_render::View;
@@ -80,6 +81,7 @@ pub enum Ask {
     ReloadBindings,
     OpenThis(PathBuf),
     OpenScript(String),
+    CopyScript(PathBuf),
     GoIntoScript {
         path: PathBuf,
         name: String,
@@ -544,7 +546,7 @@ impl Bench {
             .flatten()
             .filter(|_| stays)
             .map(|root| root.join(relative))
-            .find(|path| path.is_file())
+            .find(|path| files::is_file(path))
             .ok_or_else(|| Error::NoSuchScript {
                 file: file.to_owned(),
             })
