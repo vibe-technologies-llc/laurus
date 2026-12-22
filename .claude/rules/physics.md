@@ -245,8 +245,9 @@ it (`thickets.rs`, `plants.md`).
 ## What stands still
 
 `still.rs` answers what the navigation lays its mesh from, and reads the physics without changing it:
-`Physics::still_felt` gives the triangles of every solid in a box that has no body or a fixed one, is no sensor, meets
-the layers asked, marked `Felt::is_filled` where it has an inside and `Felt::is_climbed` where it is a ladder. What is strewn is given apart, as `Grove`s of
+`Physics::still_between` gives every solid in a box that has no body or a fixed one, is no sensor and meets
+the layers asked, as a `Stood` that holds its shape and works out its triangles when asked (`Stood::felt`), so a thread may do it; they are marked `Felt::is_filled`
+where there is an inside and `Felt::is_climbed` where it is a ladder. What is strewn is given apart, as `Grove`s of
 `Physics::groves_between` that work out their trunks when asked for them (`Grove::felt`), on another thread and with nobody near, by the same sowing as is met
 (`trunks_are_felt_by_what_asks_where_they_stand_with_nobody_near_and_told_of_as_they_change`). `Physics::still_as_it_was`
 signs the same set by handle, pose and shape, and what is strewn by the number it was given when it last changed, so what changed there is seen without the triangles

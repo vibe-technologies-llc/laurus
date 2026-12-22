@@ -48,7 +48,7 @@ pub use crate::{
     physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
-    still::Felt,
+    still::{Felt, Stood},
     thickets::{Grove, Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
     underway::{

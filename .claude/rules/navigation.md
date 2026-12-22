@@ -110,19 +110,24 @@ the walkers (`navigation/` beside `game.rs`).
 - **Tiles are laid around who `navigates`, and around nobody else**: each tile within `REACH_OF_AN_AGENT` of one,
   nearest first, sixteen begun a step, and lifted once none is within a quarter more. So nothing grows with the world,
   only with who is in it; a walker given `navigates = {}` and sent nowhere has the mesh laid around it for `path`.
-- **A tile is built on a thread and laid a set number of steps after it was begun** (`STEPS_TO_LAY_A_TILE`), in
-  `Fixed::Answer` (`tiles_are_laid`): if the thread has not taken it up by then the step builds it itself, and if it
-  has, the step waits for it. So the mesh is the same on every machine and at any rate of frames
+- **A tile is made on threads and laid a set number of steps after it was begun**, in `Fixed::Answer` (`tiles_are_laid`): the triangles it is
+  made of are gathered first (`STEPS_TO_GATHER_A_TILE`) and then laid, over `STEPS_TO_LAY_A_TILE` and one more for every `TRIANGLES_LAID_IN_A_STEP`
+  (`a_heavy_tile_is_given_more_steps_to_be_laid_than_a_light_one`), so what waits is worked out from the world and never from a clock. What is due is
+  waited for, and made by the step itself where no thread has taken it up (`Promised`). So the mesh is the same on every machine and at any rate of frames
   (`the_same_tape_plays_the_same_way_at_any_rate_of_frames`).
-- **What a tile is made of is what stands still**: `Physics::still_felt` gives the triangles of every solid with no
-  body or a fixed one, that is no sensor and that the walker's layers meet, each marked filled or not, and
+- **What a tile is made of is what stands still**: `Physics::still_between` gives every solid with no
+  body or a fixed one, that is no sensor and that the walker's layers meet, whose triangles are worked out on the tile's thread by `Stood::felt`, and
   `Physics::groves_between` what is strewn there, whose trunks are worked out on the tile's thread by `Grove::felt` whether anyone is near them or not
   (`trunks_that_are_strewn_are_walked_round`). `Physics::still_as_it_was` signs the same set, a grove by a number it is given each time it changes, and a few tiles a step are signed again; one whose signature
   changed is built again. That is how a region that comes or goes changes the mesh, as anything placed or removed
   does (`tiles_come_with_what_is_solid_and_go_with_it_and_a_way_over_them_goes_too`).
-- **Built when it is needed, never cooked**: a tile of sixteen metres with forty boxes takes 5 ms in release and one
-  over a mesh of twenty thousand triangles 8 ms, on a thread and three steps ahead of being needed. So there is no
-  stored form of a tile and nothing to migrate.
+- **Built when it is needed, never cooked**: in release a tile with forty boxes takes 5 ms and one over twenty thousand triangles 4 ms, 6 and 8 ms
+  for who may leave the ground. In `valley` a tile takes 7 ms, and 12 to 20 ms for who may leave the ground; in
+  `bistro-day`, whose heaviest tile is a million triangles, the median is 5 ms and the longest 0.2 s, and 25 ms and 0.3 to 0.5 s for who may leave
+  the ground, beside other work. All of it is on threads, within the steps it is given, and beginning one costs the step a few microseconds, while a walker is eight
+  seconds' run from the edge of what is laid. So there is no stored form of a tile and nothing to migrate.
+- **A way costs a third to half a millisecond** over a hundred metres of four thousand polygons with four thousand links, a fifth more for who
+  can take them all than for who only walks.
 - **What one may do is on the `navigates` it has**: `climbs` ladders unless told not to, `drops` so many metres, `leaps` up so fast and `runs` so fast for it, all of them
   none unless said, so a scene that says nothing walks as before; what it `vaults` is the walker's own.
 - **`agents_go` drives them in `Fixed::Decide`**, before the walk: who needs a way is given one off the step's thread,

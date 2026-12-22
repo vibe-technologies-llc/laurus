@@ -1,10 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     hash::{DefaultHasher, Hash, Hasher},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
 
 use bevy_ecs::{
@@ -15,21 +12,22 @@ use bevy_ecs::{
     system::{Query, Res, ResMut, SystemParam},
 };
 use glam::DVec3;
-use laurus_core::span;
 use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Shape, Stride, Tile, TileAt};
-use laurus_physics::{Felt, Grove, Past, Physics, Walker};
+use laurus_physics::{Felt, Grove, Past, Physics, Stood, Walker};
 use laurus_scene::{Place, truly_standing};
-use parking_lot::{Condvar, Mutex};
 
 use super::{
     agents::Navigates,
     crossings::{Crossings, Placed, kept_from},
+    promised::Promised,
 };
 
 pub const REACH_OF_AN_AGENT: f64 = 48.0;
 
 const KEPT_WITHIN_TIMES: f64 = 1.25;
+const STEPS_TO_GATHER_A_TILE: u64 = 6;
 const STEPS_TO_LAY_A_TILE: u64 = 3;
+const TRIANGLES_LAID_IN_A_STEP: u64 = 10_000;
 const MOST_BEGUN_IN_A_STEP: usize = 16;
 const MOST_LOOKED_AT_IN_A_STEP: usize = 32;
 const HIGHEST: f64 = 1.0e7;
@@ -43,20 +41,15 @@ pub struct Kind {
     passes: String,
 }
 
-struct Job {
-    at: TileAt,
-    stride: Stride,
-    shapes: Vec<Shape>,
-    groves: Vec<Grove>,
-    is_taken: AtomicBool,
-    made: Mutex<Option<Tile>>,
-    done: Condvar,
+enum Making {
+    Gathered(Arc<Promised<Vec<Shape>>>),
+    Laid(Arc<Promised<Tile>>),
 }
 
 struct Building {
     due: u64,
     signed: u64,
-    job: Arc<Job>,
+    making: Making,
 }
 
 struct Grown {
@@ -126,44 +119,18 @@ impl Kind {
     }
 }
 
-impl Job {
-    fn build(&self) -> Tile {
-        let grown = self.groves.iter().flat_map(Grove::felt).map(shaped);
-        let shapes: Vec<Shape> = self.shapes.iter().cloned().chain(grown).collect();
+fn built(at: TileAt, stride: &Stride, shapes: &[Shape]) -> Tile {
+    Tile::built(at, stride, shapes).unwrap_or_else(|failed| {
+        tracing::warn!(%at, %failed, "a tile could not be laid; nothing is walked there");
 
-        Tile::built(self.at, &self.stride, &shapes).unwrap_or_else(|failed| {
-            tracing::warn!(at = %self.at, %failed, "a tile could not be laid; nothing is walked there");
+        Tile::built(at, stride, &[]).unwrap_or_default()
+    })
+}
 
-            Tile::built(self.at, &self.stride, &[]).unwrap_or_default()
-        })
-    }
+fn steps_to_lay(shapes: &[Shape]) -> u64 {
+    let triangles: usize = shapes.iter().map(|shape| shape.triangles.len()).sum();
 
-    fn is_taken_up(&self) {
-        if self.is_taken.swap(true, Ordering::AcqRel) {
-            return;
-        }
-
-        let tile = self.build();
-
-        *self.made.lock() = Some(tile);
-        self.done.notify_all();
-    }
-
-    fn taken(&self) -> Tile {
-        if !self.is_taken.swap(true, Ordering::AcqRel) {
-            return self.build();
-        }
-
-        let mut made = self.made.lock();
-
-        loop {
-            if let Some(tile) = made.take() {
-                return tile;
-            }
-
-            self.done.wait(&mut made);
-        }
-    }
+    STEPS_TO_LAY_A_TILE + triangles as u64 / TRIANGLES_LAID_IN_A_STEP
 }
 
 fn shaped(felt: Felt) -> Shape {
@@ -227,32 +194,56 @@ impl Grown {
             layers: passes,
         };
 
-        let job = Arc::new(Job {
-            at,
-            stride: *self.mesh.stride(),
-            shapes: physics
-                .still_felt(least, most, past)
-                .into_iter()
+        let doors = self.doors_between(least, most);
+        let still = physics.still_between(least, most, past);
+        let groves = physics.groves_between(least, most, past);
+        let signed = self.signed(physics, least, most, past);
+
+        let gathered = Promised::to("gather what a tile is made of", move || {
+            still
+                .iter()
+                .filter_map(Stood::felt)
+                .chain(groves.iter().flat_map(Grove::felt))
                 .map(shaped)
-                .chain(self.doors_between(least, most))
-                .collect(),
-            groves: physics.groves_between(least, most, past),
-            is_taken: AtomicBool::new(false),
-            made: Mutex::new(None),
-            done: Condvar::new(),
+                .chain(doors)
+                .collect()
         });
-        let building = Building {
-            due: step + STEPS_TO_LAY_A_TILE,
-            signed: self.signed(physics, least, most, past),
-            job: Arc::clone(&job),
-        };
 
-        rayon::spawn(move || {
-            let _lays = span("lay a tile to walk on");
+        self.building.insert(
+            at,
+            Building {
+                due: step + STEPS_TO_GATHER_A_TILE,
+                signed,
+                making: Making::Gathered(gathered),
+            },
+        );
+    }
 
-            job.is_taken_up();
-        });
-        self.building.insert(at, building);
+    fn goes_on(&mut self, at: TileAt, building: Building, step: u64) {
+        match building.making {
+            Making::Gathered(gathered) => {
+                let shapes = gathered.kept();
+                let stride = *self.mesh.stride();
+
+                let due = step + steps_to_lay(&shapes);
+                let laid =
+                    Promised::to("lay a tile to walk on", move || built(at, &stride, &shapes));
+
+                self.building.insert(
+                    at,
+                    Building {
+                        due,
+                        making: Making::Laid(laid),
+                        ..building
+                    },
+                );
+            }
+
+            Making::Laid(laid) => {
+                self.mesh.lay(laid.kept());
+                self.kept.insert(at, building.signed);
+            }
+        }
     }
 
     fn takes_up(&mut self, placed: &BTreeMap<Entity, Placed>) {
@@ -305,8 +296,7 @@ impl Grown {
 
         for tile in due {
             if let Some(building) = self.building.remove(&tile) {
-                self.mesh.lay(building.job.taken());
-                self.kept.insert(tile, building.signed);
+                self.goes_on(tile, building, step);
             }
         }
 
@@ -467,5 +457,26 @@ pub fn tiles_are_laid(
 
         grown.takes_up(placed);
         grown.follow(&physics, &kind.passes, &near, *steps);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_heavy_tile_is_given_more_steps_to_be_laid_than_a_light_one() {
+        let of = |triangles: usize| Shape {
+            triangles: vec![[DVec3::ZERO; 3]; triangles],
+            is_filled: false,
+            is_climbed: false,
+        };
+
+        assert_eq!(steps_to_lay(&[]), STEPS_TO_LAY_A_TILE);
+        assert_eq!(steps_to_lay(&[of(500), of(500)]), STEPS_TO_LAY_A_TILE);
+        assert_eq!(
+            steps_to_lay(&[of(600_000), of(400_000)]),
+            STEPS_TO_LAY_A_TILE + 1_000_000 / TRIANGLES_LAID_IN_A_STEP
+        );
     }
 }

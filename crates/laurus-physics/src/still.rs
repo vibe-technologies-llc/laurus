@@ -7,7 +7,7 @@ use glam::DVec3;
 use rapier3d_f64::{
     parry::{
         bounding_volume::Aabb,
-        shape::{Shape, TypedShape},
+        shape::{Shape, SharedShape, TypedShape},
     },
     prelude::{Collider, ColliderHandle, Pose, QueryFilter, Vector},
 };
@@ -26,6 +26,14 @@ pub struct Felt {
     pub triangles: Vec<[DVec3; 3]>,
     pub is_filled: bool,
     pub is_climbed: bool,
+}
+
+#[derive(Clone)]
+pub struct Stood {
+    shape: SharedShape,
+    pose: Pose,
+    region: Aabb,
+    is_climbed: bool,
 }
 
 fn placed((points, triangles): (Vec<Vector>, Vec<[u32; 3]>), pose: Pose) -> Vec<[DVec3; 3]> {
@@ -89,6 +97,13 @@ pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool
         ))),
 
         _ => None,
+    }
+}
+
+impl Stood {
+    pub fn felt(&self) -> Option<Felt> {
+        felt(&*self.shape.0, self.pose, self.region, self.is_climbed)
+            .filter(|felt| !felt.triangles.is_empty())
     }
 }
 
@@ -165,20 +180,17 @@ impl Physics {
         hasher.finish()
     }
 
-    pub fn still_felt(&self, least: DVec3, most: DVec3, past: Past<'_>) -> Vec<Felt> {
+    pub fn still_between(&self, least: DVec3, most: DVec3, past: Past<'_>) -> Vec<Stood> {
         let (region, found) = self.still_within(least, most, past.layers);
 
         found
             .into_iter()
-            .filter_map(|(_, solid)| {
-                felt(
-                    solid.shape(),
-                    *solid.position(),
-                    region,
-                    is_climbed(solid.user_data),
-                )
+            .map(|(_, solid)| Stood {
+                shape: solid.shared_shape().clone(),
+                pose: *solid.position(),
+                region,
+                is_climbed: is_climbed(solid.user_data),
             })
-            .filter(|felt| !felt.triangles.is_empty())
             .collect()
     }
 

@@ -1,5 +1,5 @@
 use glam::DVec3;
-use laurus_physics::{Body, Past, Physics, Solid, Walker};
+use laurus_physics::{Body, Felt, Past, Physics, Solid, Stood, Walker};
 use laurus_scene::Place;
 
 use crate::yard::{Yard, at, slab};
@@ -10,7 +10,7 @@ const MOST: DVec3 = DVec3::new(10.0, 10.0, 10.0);
 fn still(yard: &Yard, past: &str) -> usize {
     yard.world
         .resource::<Physics>()
-        .still_felt(
+        .still_between(
             LEAST,
             MOST,
             Past {
@@ -51,10 +51,13 @@ fn what_stands_still_is_felt_whole_and_what_moves_is_not() {
     ));
     yard.steps(1);
 
-    let felt = yard
+    let felt: Vec<Felt> = yard
         .world
         .resource::<Physics>()
-        .still_felt(LEAST, MOST, Past::default());
+        .still_between(LEAST, MOST, Past::default())
+        .iter()
+        .filter_map(Stood::felt)
+        .collect();
     let before = kept(&yard);
 
     assert_eq!(felt.len(), 3);
