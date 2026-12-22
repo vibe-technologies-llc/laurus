@@ -211,7 +211,7 @@ Decided; do not propose again without new evidence.
   `-- rendezvous` lets hosts be found, and `--rendezvous <address>` or `rendezvous` in `preferences.toml` says which to ask (`net.md`), `-- cook [project]` cooks all it needs ahead, `-- pack <folder> [--name …]` makes a pack of a folder for projects to take in and `-- sweep [--remove] [--days n]` frees what the library no longer needs
   (`scene.md`, `asset.md`); `-- mcp [project]` lets an AI agent work on one over standard input and output (`mcp.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- plain <what> <file.glb>` one of the plain models and `-- block <WxHxD> <file.glb>` a painted box (`asset.md`); `-- dlss <folder>`, `-- fsr <folder>` and `-- xess <folder>` take NVIDIA's, AMD's and Intel's upscalers in from where they were downloaded (`upscaling.md`); `-- capture <scene>`
-  writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
+  writes a PNG of one once its grain is too fine to be seen, or after `--frames <n>`, which is how a change to the picture is looked at (`scene.md`), with
   `--shows <aspect>` of one part of it alone (`render.md`), `--lighting rasterized` lit by raster and not by paths, `--language ar` in a language of its tables and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do, `--reference <folder>` writes it with an example of each as Markdown and
   HTML and `--definitions <folder>` as rhai's definitions for an editor's language server (`script.md`).

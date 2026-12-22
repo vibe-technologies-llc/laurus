@@ -19,6 +19,7 @@ mod footage;
 mod glare;
 mod glowing;
 mod gpu;
+mod grain;
 mod ground;
 mod heavens;
 mod lampward;
@@ -80,6 +81,7 @@ pub use crate::{
     fitting::Fitting,
     footage::Footage,
     gpu::Gpu,
+    grain::Until,
     ground::{Covered, Ground, Look, MOST_COVERS},
     lasting::{Lost, MadeWhole},
     likeness::{Likeness, LikenessId},

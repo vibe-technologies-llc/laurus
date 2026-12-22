@@ -923,7 +923,7 @@ fn a_capture_shows_where_walkers_can_stand_over_a_scene_edited_and_one_that_play
         (picture.pixels, result["structuredContent"].clone())
     };
 
-    let (plain, _) = captured(json!({}));
+    let (plain, told_plain) = captured(json!({}));
     let (still, told_still) = captured(json!({ "aspect": "navigation" }));
     let (again, _) = captured(json!({}));
     let (played, told_played) = captured(json!({ "aspect": "navigation", "after_seconds": 0.1 }));
@@ -939,6 +939,11 @@ fn a_capture_shows_where_walkers_can_stand_over_a_scene_edited_and_one_that_play
     assert!(apart(&still) > 200, "{}", apart(&still));
     assert!(apart(&played) > 200, "{}", apart(&played));
     assert_eq!(apart(&again), 0);
+    assert_eq!(told_plain["frames"], 64);
+    assert!(
+        told_plain["grain_left_in_steps_of_255"].is_f64(),
+        "{told_plain}"
+    );
     assert_eq!(told_still["aspect"], "navigation");
     assert_eq!(told_still["played_seconds"], 0.0);
     assert_eq!(told_played["played_seconds"], 2.5);

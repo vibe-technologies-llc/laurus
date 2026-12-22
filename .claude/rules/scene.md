@@ -634,8 +634,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   watches one of its own: WASD or the arrows, E and Q up and down, shift to hurry, the wheel for
   pace, a held button to look, which holds the pointer so it never meets an edge, the digits to
   stand at a view.
-- **`settled_picture` hands back the PNG** of a still view and writes no file, for whoever sends it on (`mcp.md`).
-- **`laurus capture` writes a PNG** of a view after so many frames of the reference, through the
+- **`settled_picture` hands back the PNG** of a still view and what it took, and writes no file, for whoever sends it on (`mcp.md`).
+- **`laurus capture` writes a PNG** of a view as the reference settles it, through the
   same display mapping as a window, with a cICP chunk that says what it is: sRGB in eight bits,
   or BT.2020 under PQ in sixteen
   (`a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described`). With
@@ -646,6 +646,32 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   as text, whole with its developing and its readings: a report a person or a diff reads, never read back, so it
   carries no version and is free to change (`account_into`). Plain, it is of the reference's graph; with `--walking 0`
   of the one a game runs.
+- **A still capture goes on until it is clean** (`Filming::UntilClean`, `Studio::settled_under`, `grain.rs`): the mean of 256 frames is
+  fine by day and grainy where little light comes from small things. It ends once what is left of the grain is no more than
+  `GRAIN_TOO_FINE_TO_SEE`, a step and a quarter of the 255 of eight bits, or after `MOST_FRAMES_UNTIL_CLEAN`, and says how many frames it took, how
+  much is left and which of the two it was. The clock has no say in it, so one scene ends alike on every machine.
+  - **A count is taken to the letter**: `--frames` is `Filming::Settled`, exactly so many, and tells its grain too. A walk, `--scored` and
+    `--shows` are of 256 frames unless told otherwise (`filming_of`); of an aspect no grain is told, since it is not the light that is
+    shown. `--graph` and `--hdr` settle as any still does, and the last frame, whose graph is written, never holds a look at the grain.
+  - **What is left is read from the mean itself**: a mean that took in as many frames again has moved by as much as it is still
+    off, whatever the noise is like, so the mean is kept at each look and set beside the one at the next (`grown_to_the_whole` for looks
+    not twice as far apart). It costs nothing in the frames between, where halves summed apart would cost each of them a picture. The
+    variance kept for `eased` would not do: it takes the jitter for noise, so every edge and leaf would seem grainy for ever.
+  - **It is judged as it is seen**: both means go through the exposure and the display mapping and are set apart in steps of the sRGB curve,
+    on a display that shows brighter than white as well, over blocks of eight by eight pixels (`grained`), and what counts
+    is what all but a hundredth of the blocks stay under: one grainy corner is not hidden by a clean sky, and a few sparks do
+    not keep it going (`what_a_few_blocks_have_is_not_heeded_and_what_a_corner_has_is`). It comes out within three tenths of the distance
+    from many more frames (`the_grain_told_is_how_far_the_picture_is_from_one_of_many_more_frames`).
+  - **Looks fall on whole rounds of 36 frames** (`FRAMES_THAT_COVER_A_PIXEL`), where the jitter has been once in each of 4 by 9
+    parts of a pixel, or edges would pass for grain; the jitter as a whole repeats only after 4096. The first look only keeps
+    the mean, so 73 frames are the fewest, counted from when the picture begins to settle, after what the probes and the maps of lamps wait for
+    (`render.md`). The next look is where the grain should have fallen far enough, after a quarter as many frames again to as many again.
+  - A look is one pass and a read of a number a block, under 0.1 ms at 1920 by 1080, and there are seven or so. The pictures of other eyes laid over it
+    settle by themselves and are not judged.
+  - The editor's pictures are of a count.
+  - At 1920 by 1080, by turns with 256 frames on an RX 9070 XT held to 250 W: the figure by day takes 181 frames and 0.9 times
+    as long, the campfire at dusk 1657 to 2048 and 4 to 5 times. The meadow of `valley` ends at the most with 1.5 left, and Sponza with 6.9 where
+    256 frames left about 18, both after 6 to 9 times as long: a look at a change to either is worth a `--frames`.
 - **`laurus capture --scored` holds a walk as played to the truth** (`scored`, `Studio::played`): the walk, a still one
   without `--walking`, is begun as one in play, its first view played for 64 frames with the eye adapted at once, and four
   pairs of its frames are each set beside their own view settled over `FRAMES_THE_TRUTH_SETTLES_OVER` frames, traced as deep

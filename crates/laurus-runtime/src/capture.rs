@@ -5,7 +5,7 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio,
+    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio, Until,
     Validation, View, World,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
@@ -33,6 +33,8 @@ const HDR: ImageDescription = ImageDescription {
     },
     target: None,
 };
+pub const GRAIN_TOO_FINE_TO_SEE: f32 = 1.25;
+pub const MOST_FRAMES_UNTIL_CLEAN: u32 = 2048;
 pub const SDR: ImageDescription = ImageDescription {
     transfer: Transfer::Srgb,
     ..ImageDescription::UNDESCRIBED
@@ -51,6 +53,10 @@ const DESCRIBED_AS_HDR: [u8; 4] = [BT2020_IN_H273, PQ_IN_H273, RGB_IN_H273, FULL
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Filming {
     Settled,
+
+    UntilClean {
+        grain: f32,
+    },
 
     Walking {
         metres_a_second: f32,
@@ -140,7 +146,7 @@ fn before_it_walked(view: View, frames_left: u32, metres_a_second: f32) -> View 
 
 fn seen_along(filming: Filming, view: View, frames: u32) -> Vec<View> {
     match filming {
-        Filming::Settled => vec![view],
+        Filming::Settled | Filming::UntilClean { .. } => vec![view],
 
         Filming::Walking {
             metres_a_second, ..
@@ -249,7 +255,7 @@ pub fn settled_picture(
     view: View,
     size: Size,
     frames: u32,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, Spent)> {
     let capture = Capture {
         view: None,
         size,
@@ -263,7 +269,7 @@ pub fn settled_picture(
         into: Path::new(""),
     };
 
-    encoded_under(gpu, stage, view, &capture, (Area::whole(size), None)).map(|(png, _)| png)
+    encoded_under(gpu, stage, view, &capture, (Area::whole(size), None))
 }
 
 fn encoded_under(
@@ -296,7 +302,12 @@ fn encoded_under(
             .map_err(render)?;
         let png = as_png(&developed, capture.size, capture.hdr)?;
 
-        return Ok((png, Spent::default()));
+        let spent = Spent {
+            frames: 1,
+            ..Spent::default()
+        };
+
+        return Ok((png, spent));
     }
 
     if let Some(upscalers) = capture.upscalers {
@@ -350,9 +361,21 @@ fn encoded_under(
     let over = Some((&cover, capture.size));
 
     let filmed = match capture.filming {
-        Filming::Settled => studio.filmed_under(
+        Filming::Settled => studio.settled_under(
             &stage.world,
-            repeat_n(settled, capture.frames as usize),
+            &settled,
+            Until::after(capture.frames),
+            pixels,
+            over,
+        ),
+
+        Filming::UntilClean { grain } => studio.settled_under(
+            &stage.world,
+            &settled,
+            Until {
+                frames: capture.frames,
+                grain: Some(grain),
+            },
             pixels,
             over,
         ),
@@ -427,7 +450,7 @@ pub fn scored(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Sco
     }
 
     let (metres_a_second, effort) = match capture.filming {
-        Filming::Settled => (0.0, Effort::LIVE),
+        Filming::Settled | Filming::UntilClean { .. } => (0.0, Effort::LIVE),
 
         Filming::Walking {
             metres_a_second,

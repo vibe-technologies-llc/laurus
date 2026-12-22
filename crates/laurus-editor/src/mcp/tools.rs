@@ -255,7 +255,7 @@ pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "capture",
         title: "Capture a picture",
-        says: "Draws the scene as it is now, saved or not, and hands back the picture. Needs a graphics card, and the first picture of a scene waits for its models to be cooked. Look at what you changed.",
+        says: "Draws the scene as it is now, saved or not, and hands back the picture. Needs a graphics card, and the first picture of a scene waits for its models to be cooked. It is of few frames, so it may be grainy where the scene is not: how much of that is left is said with it. Look at what you changed.",
         takes: &[
             THE_SCENE,
             Takes::may(

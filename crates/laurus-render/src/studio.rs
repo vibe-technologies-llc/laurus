@@ -1,5 +1,6 @@
 use std::{
     iter::{self, Peekable},
+    mem,
     path::Path,
     time::{Duration, Instant},
 };
@@ -22,6 +23,7 @@ use crate::{
     eyes::{EyeId, Eyes, Glance, Onlooking},
     footage::{Footage, screened_into},
     gpu::Gpu,
+    grain::{Grained, Looks, Until},
     lasting::MadeWhole,
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
@@ -50,6 +52,7 @@ pub struct Studio {
     underneath: Developing,
     layer: Layer,
     peeks: Peeks,
+    grained: Grained,
     screened: Pipeline,
     shown: Pipeline,
     shown_underneath: Pipeline,
@@ -82,6 +85,8 @@ pub struct Played {
 
 #[derive(Clone, Debug, Default)]
 pub struct Spent {
+    pub frames: u32,
+    pub grain: Option<f32>,
     pub timed: Vec<Timed>,
     pub account: Option<Account>,
     pub processor: Duration,
@@ -106,9 +111,21 @@ pub struct Sighting {
     pub decals: DecalsDrawn,
 }
 
+enum Then<'a, 'o> {
+    GoesOn,
+    IsKept((&'a ImageDescription, Option<(&'a Cover<'o>, Size)>)),
+
+    IsLookedAt {
+        looks: &'a mut Looks,
+        pixels: &'a ImageDescription,
+        still_to_come: u32,
+    },
+}
+
 #[derive(Default)]
 struct Times {
     shots: u32,
+    averaged: u32,
     processor: Duration,
     frames: u32,
     together: Vec<Timed>,
@@ -133,7 +150,11 @@ impl Times {
     }
 
     fn of_a_frame(self) -> Spent {
+        let before_the_last = self.averaged.max(1);
+
         Spent {
+            frames: self.shots,
+            grain: None,
             timed: self
                 .together
                 .into_iter()
@@ -143,8 +164,8 @@ impl Times {
                 })
                 .collect(),
             account: None,
-            processor: self.processor / self.shots.max(1),
-            sent: self.sent / self.shots.max(1),
+            processor: self.processor / before_the_last,
+            sent: self.sent / before_the_last,
             culled: self.culled,
             rays: self.rays,
             lamps: self.lamps,
@@ -168,6 +189,7 @@ impl Studio {
                 underneath: Developing::onto(&light)?,
                 layer: Layer::new(together, &canvas)?,
                 peeks: Peeks::new(together)?,
+                grained: Grained::new(together)?,
                 screened: screened_into(&working)?,
                 shown: shown_into(&canvas)?,
                 shown_underneath: shown_into(&light)?,
@@ -312,12 +334,64 @@ impl Studio {
         pixels: &ImageDescription,
         cover: Option<(&Cover<'_>, Size)>,
     ) -> Result<Filmed> {
-        let cover = cover
-            .filter(|(cover, whole)| self.peeks_at.is_some() || cover.changes_what_is_seen(*whole));
+        let cover = self.heeds(cover);
+        let mut shots = shots.into_iter().peekable();
 
+        let mut eye = self.adapted(world, shots.peek())?;
+
+        self.filmed_onward(world, &mut eye, &mut shots, (pixels, cover))
+    }
+
+    pub fn settled_under(
+        &mut self,
+        world: &World,
+        shot: &Shot<'_>,
+        until: Until,
+        pixels: &ImageDescription,
+        cover: Option<(&Cover<'_>, Size)>,
+    ) -> Result<Filmed> {
+        let cover = self.heeds(cover);
+        let has_grain_told = !shot.effort.reconstructed && shot.reveals.is_none();
+        let mut eye = self.adapted(world, Some(shot))?;
+        let mut looks = Looks::new(until);
+        let mut times = Times::default();
+
+        for left in (0..until.frames).rev() {
+            let then = if left == 0 || looks.is_clean() {
+                Then::IsKept((pixels, cover))
+            } else if has_grain_told {
+                Then::IsLookedAt {
+                    looks: &mut looks,
+                    pixels,
+                    still_to_come: left - 1,
+                }
+            } else {
+                Then::GoesOn
+            };
+
+            if let Some(filmed) =
+                self.filmed_and_timed(world, &mut eye, shot, (then, &mut times))?
+            {
+                return Ok(Filmed {
+                    spent: Spent {
+                        grain: looks.left(),
+                        ..filmed.spent
+                    },
+                    ..filmed
+                });
+            }
+        }
+
+        Err(Error::NothingToSee)
+    }
+
+    fn heeds<'c, 'o>(&self, cover: Option<(&'c Cover<'o>, Size)>) -> Option<(&'c Cover<'o>, Size)> {
+        cover.filter(|(cover, whole)| self.peeks_at.is_some() || cover.changes_what_is_seen(*whole))
+    }
+
+    fn adapted(&mut self, world: &World, first: Option<&Shot<'_>>) -> Result<Eye> {
         self.painter.counts_rays(self.counts_rays);
 
-        let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
 
         if let Some(culls) = self.culls {
@@ -328,18 +402,15 @@ impl Studio {
             eye.cuts(cuts);
         }
 
-        let metering = shots
-            .peek()
-            .filter(|first| !first.effort.reconstructed)
-            .copied();
+        let metering = first.filter(|first| !first.effort.reconstructed);
 
         for shot in iter::repeat_n(metering, FRAMES_TO_METER_BY).flatten() {
-            self.filmed_once(world, &mut eye, &shot, None)?;
+            self.filmed_once(world, &mut eye, shot, Then::GoesOn)?;
         }
 
         eye.start_over();
 
-        self.filmed_onward(world, &mut eye, &mut shots, (pixels, cover))
+        Ok(eye)
     }
 
     pub fn filmed_through<'a>(
@@ -369,35 +440,55 @@ impl Studio {
         let mut times = Times::default();
 
         while let Some(shot) = shots.next() {
-            let last = shots.peek().is_none().then_some(kept);
-            let begun = Instant::now();
-            let filmed = self.filmed_once(world, eye, &shot, last)?;
+            let then = match shots.peek() {
+                None => Then::IsKept(kept),
+                Some(_) => Then::GoesOn,
+            };
 
-            if last.is_none() {
-                times.shots += 1;
-                times.processor += begun.elapsed().saturating_sub(self.waited);
-                times.sent += self.sent;
-            }
-
-            times.adds(self.recorder.timed());
-            times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
-            times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
-            times.lamps = self.lamps;
-            times.particles = self.particles;
-            times.decals = self.decals;
-
-            if let Some(filmed) = filmed {
-                return Ok(Filmed {
-                    spent: Spent {
-                        account: self.recorder.waits_for_the_account_of_the_last()?,
-                        ..times.of_a_frame()
-                    },
-                    ..filmed
-                });
+            if let Some(filmed) = self.filmed_and_timed(world, eye, &shot, (then, &mut times))? {
+                return Ok(filmed);
             }
         }
 
         Err(Error::NothingToSee)
+    }
+
+    fn filmed_and_timed(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+        (then, times): (Then<'_, '_>, &mut Times),
+    ) -> Result<Option<Filmed>> {
+        let begun = Instant::now();
+        let filmed = self.filmed_once(world, eye, shot, then)?;
+
+        times.shots += 1;
+
+        if filmed.is_none() {
+            times.averaged += 1;
+            times.processor += begun.elapsed().saturating_sub(self.waited);
+            times.sent += self.sent;
+        }
+
+        times.adds(self.recorder.timed());
+        times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
+        times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
+        times.lamps = self.lamps;
+        times.particles = self.particles;
+        times.decals = self.decals;
+
+        let Some(filmed) = filmed else {
+            return Ok(None);
+        };
+
+        Ok(Some(Filmed {
+            spent: Spent {
+                account: self.recorder.waits_for_the_account_of_the_last()?,
+                ..mem::take(times).of_a_frame()
+            },
+            ..filmed
+        }))
     }
 
     pub fn played<'a>(
@@ -434,7 +525,7 @@ impl Studio {
         });
 
         for shot in iter::repeat_n(metering, FRAMES_TO_METER_BY).flatten() {
-            self.filmed_once(world, &mut eye, &shot, None)?;
+            self.filmed_once(world, &mut eye, &shot, Then::GoesOn)?;
         }
 
         for shot in iter::repeat_n(first, FRAMES_PLAYED_BEFORE_A_WALK).flatten() {
@@ -449,6 +540,7 @@ impl Studio {
             light.extend(self.lit_once(world, &mut eye, &shot, kept(index))?);
 
             times.shots += 1;
+            times.averaged += 1;
             times.processor += begun.elapsed().saturating_sub(self.waited);
             times.sent += self.sent;
             times.lamps = self.lamps;
@@ -683,9 +775,19 @@ impl Studio {
         world: &World,
         eye: &mut Eye,
         shot: &Shot<'_>,
-        pixels: Option<(&ImageDescription, Option<(&Cover<'_>, Size)>)>,
+        then: Then<'_, '_>,
     ) -> Result<Option<Filmed>> {
         let mut others = Eyes::new();
+        let (pixels, looking) = match then {
+            Then::GoesOn => (None, None),
+            Then::IsKept(kept) => (Some(kept), None),
+
+            Then::IsLookedAt {
+                looks,
+                pixels,
+                still_to_come,
+            } => (None, Some((looks, pixels, still_to_come))),
+        };
 
         others.hear_as_does(eye);
 
@@ -766,7 +868,35 @@ impl Studio {
             graph.is_accounted_for();
         }
 
+        let settled = readied.settled + 1;
+        let looking = looking.and_then(|(looks, pixels, still_to_come)| {
+            looks
+                .is_due(settled, still_to_come)
+                .then_some((looks, pixels))
+        });
+
+        let looked = match &looking {
+            None => None,
+
+            Some((looks, pixels)) => {
+                let display =
+                    display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
+
+                Some(looks.compares(
+                    &mut graph,
+                    &self.grained,
+                    (&painted, shot.size),
+                    &display,
+                    settled,
+                ))
+            }
+        };
+
         let ran = self.recorder.run(graph)?;
+
+        if let Some(((looks, _), looked)) = looking.zip(looked) {
+            looks.saw(&looked, &ran);
+        }
 
         self.waited = ran.waited();
         self.sent = readied.sent.count();

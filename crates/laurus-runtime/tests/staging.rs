@@ -155,6 +155,52 @@ pub fn shown(path: &Path) -> (png::OutputInfo, Vec<u8>) {
 }
 
 #[test]
+fn a_still_capture_ends_once_it_is_clean_or_after_the_most_frames_and_tells_which() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a stage");
+
+    let mut took = |frames, grain| {
+        let capture = Capture {
+            view: None,
+            size: Size {
+                width: 64,
+                height: 64,
+            },
+            frames,
+            filming: Filming::UntilClean { grain },
+            hdr: false,
+            upscalers: None,
+            accounts: false,
+            counts_rays: false,
+            peeks_at: None,
+            into: &into,
+        };
+        let spent = captured(&gpu, &mut stage, &capture).expect("a capture");
+
+        (spent.frames, spent.grain.expect("grain told"))
+    };
+
+    let (until_clean, left) = took(1000, 100.0);
+    let (at_most, left_at_most) = took(80, -1.0);
+
+    assert_eq!((until_clean, at_most), (73, 80));
+    assert!(left <= 100.0 && left_at_most >= 0.0);
+}
+
+#[test]
 fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
     if gpu_is_skipped() {
         return;

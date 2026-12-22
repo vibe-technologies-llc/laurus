@@ -14,7 +14,6 @@ use crate::error::{Error, Result};
 
 const SCENES: &str = "scenes";
 const EXPORT: &str = "export";
-const FRAMES_OF_A_CAPTURE: u32 = 256;
 const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
 const SAMPLES_OF_HILLS: u32 = 1025;
@@ -114,6 +113,10 @@ editor that answers, laurus-editor beside this program. The project is the folde
 is started in, and nothing outside of it is read or written by what is asked.
 
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
+A still one goes on until what is left of its grain is too fine to be seen: a step and a quarter of the 255
+of a picture of eight bits, in all of it but the grainiest hundredth. It stops at 2048 frames
+all the same, and says how many it took and how much is left. With --frames it is of so many and
+no other number. A walk, and a picture of one aspect, is of 256 frames unless told otherwise.
 With --traced each side of a walk's frame is traced at that share of what is shown.
 With --scored the frames of a walk as played, a still one without --walking, are held to the truth:
 four pairs of them spread over the walk, each against its own view settled over 4096 frames, traced
@@ -297,7 +300,7 @@ pub enum Asked {
     Capture {
         scene: PathBuf,
         view: Option<String>,
-        frames: u32,
+        frames: Option<u32>,
         pace: Option<f32>,
         traced: Option<u32>,
         size: [u32; 2],
@@ -795,7 +798,7 @@ impl Asked {
             ["capture", named] => Ok(Self::Capture {
                 scene: scene(named),
                 view: options.view,
-                frames: options.frames.unwrap_or(FRAMES_OF_A_CAPTURE),
+                frames: options.frames,
                 pace: options.pace,
                 traced: options.traced,
                 size: options.size.unwrap_or(SIZE_OF_A_CAPTURE),
@@ -1076,7 +1079,7 @@ mod tests {
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
                 view: Some("Camera".to_owned()),
-                frames: 8,
+                frames: Some(8),
                 pace: Some(1.5),
                 traced: Some(50),
                 size: [64, 32],

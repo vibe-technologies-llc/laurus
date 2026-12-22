@@ -1,5 +1,7 @@
 mod asked;
 mod error;
+#[cfg(target_os = "linux")]
+mod filming;
 mod log;
 #[cfg(target_os = "linux")]
 mod looking;
@@ -24,12 +26,12 @@ mod here {
     };
 
     use laurus_runtime::{
-        Bound, Capture, Culled, CulledClusters, Drawn, Effort, FRAMES_THE_TRUTH_SETTLES_OVER,
-        Filming, Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, OnShow, Opened,
-        Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step,
-        Streaming, Template, Timed, Traced, Validation, account_into, block_into, captured,
-        definitions_written, exported, hills_into, key_of_this_person, pack_made, packed_beside,
-        plain_into, plant_into, reference_written, rendezvous_of_this_person, scene_asked_for,
+        Bound, Capture, Culled, CulledClusters, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER, Folders,
+        Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, OnShow, Opened, Room, Scenario,
+        Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template,
+        Timed, Validation, account_into, block_into, captured, definitions_written, exported,
+        hills_into, key_of_this_person, pack_made, packed_beside, plain_into, plant_into,
+        reference_written, rendezvous_of_this_person, scene_asked_for,
         scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
         without_a_window_beside,
     };
@@ -37,6 +39,7 @@ mod here {
     use crate::{
         asked::Asked,
         error::{Error, Result},
+        filming::{self, filming_of, grain_told},
         looking::Looking,
         shelved::{cooked, swept},
     };
@@ -119,6 +122,8 @@ mod here {
             particles,
             decals,
             account: _,
+            frames: _,
+            grain: _,
         } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
 
@@ -583,17 +588,18 @@ mod here {
                 stage.lit_by(lighting);
 
                 let pace = pace.or(scored.then_some(0.0));
+                let (filming, frames) = filming_of(filming::Asked {
+                    pace,
+                    traced,
+                    frames,
+                    shows,
+                });
+
                 let capture = Capture {
                     view: view.as_deref(),
                     size: Size { width, height },
                     frames,
-                    filming: pace.map_or(Filming::Settled, |metres_a_second| Filming::Walking {
-                        metres_a_second,
-                        effort: Effort {
-                            traced: traced.map_or(Traced::WHOLE, Traced::percent_of_each_side),
-                            ..Effort::LIVE
-                        },
-                    }),
+                    filming,
                     hdr,
                     upscalers: pace.is_some().then_some(&upscalers),
                     accounts: graph.is_some(),
@@ -617,11 +623,16 @@ mod here {
                 let spent = captured(&gpu, &mut stage, &capture)?;
 
                 println!(
-                    "{}: {frames} frames in {:.1} s, the scene brought in in {:.1} s",
+                    "{}: {} frames in {:.1} s, the scene brought in in {:.1} s",
                     into.display(),
+                    spent.frames,
                     (started.elapsed() - staged).as_secs_f32(),
                     staged.as_secs_f32()
                 );
+
+                if let Some(grain) = spent.grain {
+                    println!("{}", grain_told(grain, filming));
+                }
 
                 if let Some((graph, account)) = graph.zip(spent.account.as_ref()) {
                     account_into(&graph, account)?;

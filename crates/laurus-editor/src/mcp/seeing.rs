@@ -246,6 +246,10 @@ fn shows(stage: &mut Stage, shown: Option<OnShow>) -> Result<()> {
     Ok(())
 }
 
+fn in_hundredths(value: f32) -> f64 {
+    (f64::from(value) * 100.0).round() / 100.0
+}
+
 fn pictured(
     gpu: &Gpu,
     stage: &mut Stage,
@@ -264,7 +268,7 @@ fn pictured(
 
     shows(stage, None)?;
 
-    let png = drawn?;
+    let (png, spent) = drawn?;
 
     let mut told = json!({
         "width": shot.size.width,
@@ -272,11 +276,16 @@ fn pictured(
         "seen_from": view.position.to_array(),
         "looking_toward": view.toward.to_array(),
         "played_seconds": played.as_secs_f64(),
+        "frames": spent.frames,
     });
 
     if let Some(shown) = shot.shows {
         told["aspect"] = Value::from(shown.name());
         told["aspect_shows"] = Value::from(shown.said());
+    }
+
+    if let Some(grain) = spent.grain {
+        told["grain_left_in_steps_of_255"] = Value::from(in_hundredths(grain));
     }
 
     let missing = stage.missing();
