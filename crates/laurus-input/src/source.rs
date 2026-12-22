@@ -11,8 +11,20 @@ pub enum Source {
     Pad(PadButton),
     Stick { side: Side, way: Way },
     Trigger(Side),
+    Together { held: Single, struck: Single },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Single {
+    Key(Key),
+    Button { code: u32 },
+    WheelUp,
+    WheelDown,
+    Pad(PadButton),
+    Trigger(Side),
+}
+
+const TOGETHER: char = '+';
 const OTHER_BUTTON: &str = "Mouse";
 const WHEEL_UP: &str = "WheelUp";
 const WHEEL_DOWN: &str = "WheelDown";
@@ -87,6 +99,19 @@ impl From<PadButton> for Source {
     }
 }
 
+impl From<Single> for Source {
+    fn from(single: Single) -> Self {
+        match single {
+            Single::Key(key) => Self::Key(key),
+            Single::Button { code } => Self::Button { code },
+            Single::WheelUp => Self::WheelUp,
+            Single::WheelDown => Self::WheelDown,
+            Single::Pad(button) => Self::Pad(button),
+            Single::Trigger(side) => Self::Trigger(side),
+        }
+    }
+}
+
 impl From<PadPart> for Source {
     fn from(part: PadPart) -> Self {
         match part {
@@ -103,7 +128,65 @@ impl Source {
             Self::Pad(button) => Some(PadPart::Button(button)),
             Self::Stick { side, way } => Some(PadPart::Stick { side, way }),
             Self::Trigger(side) => Some(PadPart::Trigger(side)),
-            Self::Key(_) | Self::Button { .. } | Self::WheelUp | Self::WheelDown => None,
+
+            Self::Key(_)
+            | Self::Button { .. }
+            | Self::WheelUp
+            | Self::WheelDown
+            | Self::Together { .. } => None,
+        }
+    }
+
+    const fn single(self) -> Option<Single> {
+        match self {
+            Self::Key(key) => Some(Single::Key(key)),
+            Self::Button { code } => Some(Single::Button { code }),
+            Self::WheelUp => Some(Single::WheelUp),
+            Self::WheelDown => Some(Single::WheelDown),
+            Self::Pad(button) => Some(Single::Pad(button)),
+            Self::Trigger(side) => Some(Single::Trigger(side)),
+            Self::Stick { .. } | Self::Together { .. } => None,
+        }
+    }
+
+    pub fn is_a_turn_of_the_wheel(self) -> bool {
+        matches!(
+            self.struck_last().unwrap_or(self),
+            Self::WheelUp | Self::WheelDown
+        )
+    }
+
+    pub const fn may_be_held(self) -> bool {
+        matches!(
+            self,
+            Self::Key(_) | Self::Button { .. } | Self::Pad(_) | Self::Trigger(_)
+        )
+    }
+
+    pub fn held_with(self, struck: Self) -> Option<Self> {
+        if self == struck || !self.may_be_held() {
+            return None;
+        }
+
+        Some(Self::Together {
+            held: self.single()?,
+            struck: struck.single()?,
+        })
+    }
+
+    pub fn parts(self) -> impl Iterator<Item = Self> {
+        let (held, struck) = match self {
+            Self::Together { held, struck } => (Some(held.into()), struck.into()),
+            single => (None, single),
+        };
+
+        held.into_iter().chain([struck])
+    }
+
+    pub fn struck_last(self) -> Option<Self> {
+        match self {
+            Self::Together { struck, .. } => Some(struck.into()),
+            _ => None,
         }
     }
 
@@ -121,6 +204,10 @@ impl Source {
     }
 
     pub fn named(name: &str) -> Option<Self> {
+        if let Some((held, struck)) = name.split_once(TOGETHER) {
+            return Self::named(held)?.held_with(Self::named(struck)?);
+        }
+
         let button = || {
             NAMED_BUTTONS
                 .iter()
@@ -153,6 +240,13 @@ impl fmt::Display for Source {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Key(key) => key.fmt(formatter),
+            Self::Together { held, struck } => write!(
+                formatter,
+                "{}{TOGETHER}{}",
+                Self::from(*held),
+                Self::from(*struck)
+            ),
+
             Self::WheelUp => formatter.write_str(WHEEL_UP),
             Self::WheelDown => formatter.write_str(WHEEL_DOWN),
 
@@ -178,6 +272,27 @@ mod tests {
     use laurus_platform::{Button, Key};
 
     use super::{ON_A_PAD, Source};
+
+    #[test]
+    fn two_together_are_named_by_both_and_by_no_more_than_two() {
+        let saves = Source::from(Key::ControlLeft).held_with(Key::KeyS.into());
+
+        assert_eq!(saves.expect("both").to_string(), "ControlLeft+KeyS");
+        assert_eq!(Source::named("ControlLeft+KeyS"), saves);
+        assert!(Source::named("AltLeft+WheelUp").is_some());
+        assert!(Source::named("PadLeftTrigger+PadSouth").is_some());
+
+        for nothing in [
+            "ControlLeft+",
+            "+KeyS",
+            "KeyS+KeyS",
+            "WheelUp+KeyS",
+            "ControlLeft+PadLeftStickUp",
+            "ControlLeft+ShiftLeft+KeyS",
+        ] {
+            assert_eq!(Source::named(nothing), None, "{nothing}");
+        }
+    }
 
     #[test]
     fn every_source_is_found_again_by_the_name_it_is_written_with() {

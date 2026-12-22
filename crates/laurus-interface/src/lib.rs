@@ -40,5 +40,8 @@ pub use crate::{
         language::{ENGLISH, Form, Number, is_written_from_right_to_left},
     },
     typed::on_one_line,
-    worn::{FoundStyle, LacksAStyle, MOST_STYLES_RESTED_ON, Styles, Unworn, Wearer},
+    worn::{
+        FoundStyle, LacksAStyle, MOST_STYLES_RESTED_ON, PARTS_WITH_A_COLOUR, Sees, Styles, Unworn,
+        Wearer, colour_as_seen,
+    },
 };

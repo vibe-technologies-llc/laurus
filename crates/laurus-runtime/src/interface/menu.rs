@@ -22,8 +22,7 @@ use crate::{
     person::ON_FOOT,
     screen::WINDOW as OF_THE_WINDOW,
     settings::{
-        CROUCH, Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, capitalized,
-        opens,
+        CROUCH, Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, opens, title_in,
     },
     speech::engine::{EngineWords, said_by_the_name},
     stage::Stage,
@@ -63,6 +62,7 @@ const DONE: EngineWords = EngineWords::by("engine.menu.done");
 const UNBOUND: EngineWords = EngineWords::by("engine.menu.unbound");
 const PRESS_ANYTHING: EngineWords = EngineWords::by("engine.menu.press-anything");
 const GIVES_UP_IN: EngineWords = EngineWords::by("engine.menu.gives-up-in");
+const OR_ANOTHER_WITH_IT: EngineWords = EngineWords::by("engine.menu.or-another-with-it");
 const REPLACE: EngineWords = EngineWords::by("engine.menu.replace");
 const REMOVE: EngineWords = EngineWords::by("engine.menu.remove");
 const ADD_ANOTHER: EngineWords = EngineWords::by("engine.menu.add-another");
@@ -156,6 +156,13 @@ pub(crate) struct Menu {
 
 impl Capture {
     fn said_by(&self, speech: &Speech) -> String {
+        if let Some(held) = self.listening.held() {
+            return OR_ANOTHER_WITH_IT.said_with(
+                speech,
+                &[("source".to_owned(), Given::Text(held.label()))].into(),
+            );
+        }
+
         let seconds = Number {
             is: self.left.as_secs_f64().ceil(),
             decimals: Some(0),
@@ -446,7 +453,7 @@ impl Layout {
 
     fn binding(&mut self, list: Entity, binding: &Binding, index: usize, clashes: bool) {
         let row = self.raised_row(list);
-        let mut title = limited(&title_of(binding, &self.speech), LONGEST_NAME_OF_AN_ACTION);
+        let mut title = limited(&title_in(&self.speech, binding), LONGEST_NAME_OF_AN_ACTION);
 
         if clashes {
             title.insert_str(0, "!  ");
@@ -532,7 +539,7 @@ impl Layout {
 
     fn sources_of(&mut self, list: Entity, binding: &Binding, all: &[Binding]) {
         let speech = self.speech.clone();
-        let title = title_of(binding, &speech);
+        let title = title_in(&speech, binding);
 
         self.heading(list, &title, &title_of_a_context(binding.context, &speech));
 
@@ -591,7 +598,7 @@ impl Layout {
 
         self.heading(
             list,
-            &title_of(&clash.binding, &speech),
+            &title_in(&speech, &clash.binding),
             &title_of_a_context(clash.binding.context, &speech),
         );
 
@@ -602,7 +609,7 @@ impl Layout {
         for other in &clash.others {
             let said = format!(
                 "{}   ·   {}",
-                title_of(other, &speech),
+                title_in(&speech, other),
                 title_of_a_context(other.context, &speech)
             );
 
@@ -638,7 +645,7 @@ impl Layout {
 
         self.text(
             room,
-            &title_of(&capture.listening.binding, &speech),
+            &title_in(&speech, &capture.listening.binding),
             TYPE,
             SECONDARY,
             None,
@@ -659,7 +666,7 @@ impl Layout {
 fn also_does(binding: &Binding, source: Source, all: &[Binding], speech: &Speech) -> Vec<String> {
     binding
         .is_shared_with(source, all, are_heard_together)
-        .map(|other| title_of(other, speech))
+        .map(|other| title_in(speech, other))
         .collect()
 }
 
@@ -676,18 +683,11 @@ fn may_be_pressed_once(binding: &Binding) -> bool {
         && !binding
             .sources
             .iter()
-            .all(|source| matches!(source, Source::WheelUp | Source::WheelDown))
+            .all(|source| source.is_a_turn_of_the_wheel())
 }
 
 fn title_of_a_context(context: &str, speech: &Speech) -> String {
     said_by_the_name(speech, "context", context).unwrap_or_else(|| context.to_uppercase())
-}
-
-fn title_of(binding: &Binding, speech: &Speech) -> String {
-    let label = binding.label();
-
-    said_by_the_name(speech, &format!("action.{}", binding.context), &label)
-        .unwrap_or_else(|| capitalized(&label))
 }
 
 fn limited(text: &str, most: usize) -> String {
@@ -1114,13 +1114,11 @@ impl Menu {
         };
 
         self.capture = Some(Capture {
-            listening: Listening {
-                binding: binding.clone(),
-                slot,
-            },
+            listening: Listening::to(binding.clone(), slot),
             left: LISTENS_FOR,
         });
         self.controls.let_go();
+        self.controls.since_the_last_frame();
         self.going = Going::default();
         self.build(stage, false);
     }

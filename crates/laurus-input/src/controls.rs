@@ -74,6 +74,7 @@ struct Audible<'a> {
     heard: &'a Heard,
     context: &'static str,
     taken: &'a BTreeSet<Source>,
+    is_said_with_another: BTreeSet<Source>,
     push_is_taken: bool,
     keys_are_typed_with: bool,
     stays: &'a Stays,
@@ -178,6 +179,8 @@ impl Audible<'_> {
 
         !is_typed_with
             && !self.taken.contains(&source)
+            && !source.parts().any(|part| self.taken.contains(&part))
+            && !self.is_said_with_another.contains(&source)
             && !self.ears.is_deaf_to(self.context, source)
     }
 
@@ -210,10 +213,12 @@ impl Audible<'_> {
             return 0.0;
         }
 
-        match source {
-            Source::WheelUp => self.heard.notches.max(0.0),
-            Source::WheelDown => (-self.heard.notches).max(0.0),
-            source => f32::from(u8::from(self.heard.struck.contains(&source))),
+        let is_struck = self.heard.struck.contains(&source);
+
+        match source.struck_last().unwrap_or(source) {
+            Source::WheelUp if is_struck => self.heard.notches.max(0.0),
+            Source::WheelDown if is_struck => (-self.heard.notches).max(0.0),
+            _ => f32::from(u8::from(is_struck)),
         }
     }
 
@@ -456,6 +461,7 @@ impl Controls {
             .context(context)
             .into_iter()
             .flat_map(Context::sources)
+            .flat_map(|source| source.parts().chain([source]))
             .collect();
 
         self.entered.retain(|entered| *entered != context);
@@ -668,11 +674,17 @@ impl Controls {
             let Some(context) = self.contexts.get(entered) else {
                 continue;
             };
+            let is_said_with_another: BTreeSet<Source> = context
+                .sources()
+                .filter(|source| heard.struck.contains(source) || ears.began_together(*source))
+                .filter_map(Source::struck_last)
+                .collect();
             let audible = Audible {
                 ears,
                 heard,
                 context: entered,
                 taken: &taken,
+                is_said_with_another: is_said_with_another.clone(),
                 push_is_taken,
                 keys_are_typed_with: self.keys_are_typed_with,
                 stays: &self.stays,
@@ -699,6 +711,7 @@ impl Controls {
             }
 
             taken.extend(context.sources());
+            taken.extend(is_said_with_another);
         }
 
         for action in self

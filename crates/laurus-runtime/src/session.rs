@@ -37,7 +37,7 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
-    reading::{Aloud, is_asked_of},
+    reading::{Aloud, is_asked_of, reads_the_game},
     rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
@@ -264,9 +264,7 @@ impl Playing {
             return menu.reads(&self.stage, title);
         }
 
-        let world = &self.stage.game.world;
-
-        world.resource::<Interface>().reads(world, title)
+        reads_the_game(&self.stage.game.world, title)
     }
 
     fn opens_the_settings(&mut self, gpu: &Gpu) {

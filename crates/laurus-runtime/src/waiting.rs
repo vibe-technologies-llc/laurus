@@ -76,7 +76,7 @@ impl Tidings {
         project: Option<&Opened>,
         roots: &Roots,
         registry: &Registry,
-        (speech, words_are_larger_by): (Speech, f32),
+        (speech, pointing): (Speech, Pointing),
     ) {
         let Some(sends) = &self.waiting else {
             return;
@@ -86,7 +86,7 @@ impl Tidings {
             return;
         };
 
-        match panel_at(&path, roots, registry, words_are_larger_by) {
+        match panel_at(&path, roots, registry, pointing) {
             Ok(mut world) => {
                 world.insert_resource(speech);
 
@@ -107,17 +107,14 @@ pub fn panel_at(
     path: &Path,
     roots: &Roots,
     registry: &Registry,
-    words_are_larger_by: f32,
+    pointing: Pointing,
 ) -> Result<World> {
     let scene = PrefabFiles::within(roots.clone()).opened(path, registry)?;
     let mut world = World::new();
 
     world.init_resource::<Known>();
     world.init_resource::<Interface>();
-    world.insert_resource(Pointing {
-        words_are_larger_by,
-        ..Pointing::default()
-    });
+    world.insert_resource(pointing);
 
     scene
         .spawned(&mut world, registry)

@@ -5,8 +5,8 @@ use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading};
 use laurus_interface::Interface;
 use laurus_platform::Key;
 
-use super::{super::title_of as title_of_an_action, SIZE, Seen, opened};
-use crate::settings::{FULL, Kind, Page, Setting};
+use super::{SIZE, Seen, opened};
+use crate::settings::{FULL, Kind, Page, Setting, title_in};
 
 fn is_a_button(part: &Read) -> bool {
     matches!(
@@ -181,7 +181,7 @@ fn what_the_menu_waits_for_is_spoken_and_nothing_else_is() {
     assert_eq!(speaking_up(&seen.reads()), Vec::<String>::new());
 
     let reading = seen.reads();
-    let action = title_of_an_action(&seen.menu.bindings[0], &seen.stage.speech_as_asked());
+    let action = title_in(&seen.stage.speech_as_asked(), &seen.menu.bindings[0]);
 
     let opens = named(&reading, &action).id;
 

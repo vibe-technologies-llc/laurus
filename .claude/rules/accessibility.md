@@ -32,6 +32,18 @@ authored**, whatever the person at the machine asks for.
   here only, shared, or left (`a_clash_is_said_and_a_key_is_taken_from_what_had_it_or_shared_or_left`). Two actions clash in
   one context, or where one is heard whatever is played (`are_heard_together`: the window's and a script's own). On foot,
   flying and at the wheel are never heard at once, and an interface takes its keys from all of them.
+- **A key may be held with another** (`Source::Together`, written `ControlLeft+KeyS`): any key, button or trigger held, and
+  another or a turn of the wheel struck while it is. Struck so, the second does what the two do together and nothing it
+  does alone, until it is let go and struck again, though the first is let go before it
+  (`a_key_held_with_another_does_its_own_and_not_what_the_other_does_alone`), and nothing of it is left for what lies below
+  (`two_together_that_close_a_menu_do_nothing_to_what_is_below_it`). The one held goes on doing its own. So a key alone and
+  one held with another are no clash. A stick is neither, and three are not asked for.
+- **What is bound is heard as it is let go**, so that a second may be struck with it (`Picking`); the wheel and a stick at once.
+  While one is held the page says so
+  (`a_key_held_with_another_is_picked_as_the_second_is_struck_and_kept`).
+- **An action is said by what it does** ("Scroll down", "Fly faster", "Steer left") and never by its side (`title_in`,
+  `the_wheel_and_what_goes_two_ways_are_said_by_what_they_do`), from the engine's words, in the editor's settings too, where
+  the hint says the name a script and a file know it by.
 - **What is held is pressed once instead where a person says so**, for each side of each action played
   (`is_pressed_once`, `press-once` in `bindings.toml`, by context). A press turns it over; pressing a side lets go of the one
   against it, so walking back ends walking on. `pressed` is still heard at each press, so what asks for no more than that is
@@ -61,6 +73,13 @@ authored**, whatever the person at the machine asks for.
   the display shows as any colour is
   (`colours_are_corrected_in_the_world_and_over_it_alike_and_nothing_is_touched_where_none_are`). In the editor it is over
   the played world alone and not over the editor.
+- **A colour is named by what it means as a style** (`interface.md`, *Styles*), and its `otherwise` is another style that has the
+  last word over it for whoever asked for colours to be parted (`Sees`): danger is then blue, or larger, and not only
+  moved (`a_style_says_by_another_what_it_means_to_whoever_sees_colours_otherwise`). A script takes such a colour with
+  `colour_seen` for what wears no style, a sprite or a decal
+  (`a_script_takes_a_colour_by_what_it_means_as_whoever_plays_is_shown_it`). `struck-hard` of `scenes/looks.toml` shows it. In
+  the editor what is edited is as it is made
+  (`who_asks_for_colours_to_be_parted_is_shown_what_styles_say_otherwise_while_playing`).
 - **Off, nothing is drawn otherwise**: no pass is added and no number changed
   (`what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_alone`).
 - **Less motion** (`CALM`) leaves nothing of the interface sliding, growing or shaking: it stands at once where it was
@@ -113,5 +132,7 @@ authored**, whatever the person at the machine asks for.
 - **The hosted test starts a bus, `at-spi-bus-launcher` and the registry of its own** in a scratch folder and reads a game
   through `busctl` as a reader would (`a_reader_hears_a_game_and_plays_it`), touching neither the person's bus nor their
   settings. `LAURUS_HOSTED_READER=skip` passes over it.
-- Not told: the keyboard on the screen, which opens for a pad alone, subtitles, which are heard, and labels' places in the
-  world.
+- **The keyboard on the screen is told over the game while it is up** (`reads_the_game`), as it comes, its signs by their names
+  ("Question mark") and Shift as ticked or not. What a reader presses on it types as the pad does, as `Strokes`, so a tape
+  needs no keyboard (`the_keyboard_on_the_screen_is_told_to_a_reader_and_typed_on_by_one`).
+- Not told: subtitles, which are heard, and labels' places in the world.

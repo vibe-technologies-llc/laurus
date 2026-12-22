@@ -326,7 +326,7 @@ impl Settings {
         } else if listening {
             if let Some(change) = self
                 .listening
-                .as_ref()
+                .as_mut()
                 .and_then(|capture| capture.heard(events))
             {
                 self.changes.extend(change);
@@ -558,7 +558,7 @@ impl Settings {
 
             for there in those {
                 ui.horizontal_wrapped(|ui| {
-                    keys::label(ui, &there.pad.name, false);
+                    keys::label(ui, &there.pad.name, &there.pad.name, false);
 
                     let names = match (is_known, there.is_named) {
                         (true, _) => "Name it again",
@@ -600,10 +600,7 @@ impl Settings {
             None => return,
 
             Some(Rowed::Listens(slot)) => {
-                self.listening = Some(Listening {
-                    binding: binding.clone(),
-                    slot,
-                });
+                self.listening = Some(Listening::to(binding.clone(), slot));
 
                 return;
             }

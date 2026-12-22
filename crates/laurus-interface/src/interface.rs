@@ -45,7 +45,7 @@ use crate::{
         given::{Values, values_read},
     },
     typed::{Caret, Composed, Line as LineOfAField, Written},
-    worn::{SaidUnworn, Unworn, Worn},
+    worn::{SaidUnworn, Sees, Unworn, Worn},
 };
 
 const AROUND_BACKED_WORDS: f32 = 6.0;
@@ -144,6 +144,7 @@ pub struct Interface {
     larger: TimesLarger,
     room_taken_below: f32,
     backs_its_words: bool,
+    sees: Sees,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -499,6 +500,7 @@ struct Knows<'a> {
     unseen: &'a BTreeSet<Id>,
     followed: &'a BTreeMap<Entity, Followed>,
     speech: &'a Speech,
+    sees: Sees,
 }
 
 impl Knows<'_> {
@@ -685,7 +687,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                 (tick, slider, field, scrolls),
                 (above, emphasised),
             )| {
-                let (worn, lacks) = Worn::by(world, of);
+                let (worn, lacks) = Worn::by(world, of, knows.sees);
 
                 unworn.extend(lacks);
 
@@ -1054,6 +1056,10 @@ impl Interface {
         self.backs_its_words = backs;
     }
 
+    pub const fn is_seen(&mut self, sees: Sees) {
+        self.sees = sees;
+    }
+
     pub const fn writes_larger(&mut self, times: f32) {
         self.larger = TimesLarger(times.max(1.0).min(MOST_TIMES_LARGER));
     }
@@ -1182,6 +1188,7 @@ impl Interface {
             typing: self.typing.as_ref(),
             unseen: &self.unseen,
             followed: &self.followed,
+            sees: self.sees,
         };
         let Gathered {
             shown,

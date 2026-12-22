@@ -22,8 +22,8 @@ use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Inked, Interface, PictureId, Run, Seen, Source as From, Speech, Stroke,
-    Unwritten, Way, Words, WritesAt,
+    Button, Eye as Eyes, Inked, Interface, PictureId, Run, Seen, Sees, Source as From, Speech,
+    Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
     Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
@@ -104,6 +104,7 @@ pub struct Pointing {
     pub screen: [u32; 2],
     pub words_are_larger_by: f32,
     pub moves_less: bool,
+    pub sees: Sees,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -124,6 +125,7 @@ impl Default for Pointing {
             screen: [1920, 1080],
             words_are_larger_by: 1.0,
             moves_less: false,
+            sees: Sees::AsItIsMade,
         }
     }
 }
@@ -402,6 +404,7 @@ pub fn the_interface_hears(world: &mut World) {
         interface.knows_what_is_unseen(&unseen);
         interface.time_passes(passed);
         interface.writes_larger(pointing.words_are_larger_by);
+        interface.is_seen(pointing.sees);
         interface.lays_out(world, pointing.screen, &eye);
         says_what_is_unworn(&mut interface);
         says_what_is_not_said(&mut interface);
@@ -739,6 +742,7 @@ impl Screen {
 
             if let Some(pointing) = world.get_resource::<Pointing>() {
                 interface.writes_larger(pointing.words_are_larger_by);
+                interface.is_seen(pointing.sees);
             }
 
             let eye = seen_by(view, size);

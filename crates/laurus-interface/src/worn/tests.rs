@@ -1,7 +1,7 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use laurus_scene::{Id, Known, MadeFrom, Registry, Scene, Value};
 
-use super::{LacksAStyle, MOST_STYLES_RESTED_ON};
+use super::{LacksAStyle, MOST_STYLES_RESTED_ON, Sees, colour_as_seen};
 use crate::{
     interface::Interface,
     laid::Rect,
@@ -516,4 +516,73 @@ fn a_style_is_looked_for_beside_its_wearer_first_and_then_outward() {
             .get::<Panel>(wearer)
             .is_some_and(|panel| panel.wide.is_none())
     );
+}
+
+#[test]
+fn a_style_says_by_another_what_it_means_to_whoever_sees_colours_otherwise() {
+    let mut world = world_of(
+        r#"laurus = "scene"
+version = 1
+
+[entities.danger]
+style = { otherwise = "danger-otherwise" }
+panel = { wide = 40.0, high = 20.0, opacity = 1.0, colour = [1.0, 0.0, 0.0] }
+
+[entities.danger-otherwise]
+style = {}
+panel = { wide = 90.0, colour = [0.0, 0.0, 1.0] }
+
+[entities.great-danger]
+style = { rests_on = "danger", otherwise = "nowhere" }
+panel = { high = 60.0 }
+
+[entities.sign]
+wears.style = "danger"
+panel = {}
+
+[entities.great-sign]
+wears.style = "great-danger"
+panel = { stands = "bottom" }
+"#,
+    );
+    let mut interface = Interface::default();
+    let red = ink([1.0, 0.0, 0.0], 1.0);
+    let blue = ink([0.0, 0.0, 1.0], 1.0);
+
+    let sizes = |interface: &mut Interface, world: &mut World| {
+        ["sign", "great-sign"].map(|id| laid(interface, world, id).expect("it is laid").size)
+    };
+
+    assert_eq!(
+        sizes(&mut interface, &mut world),
+        [[40.0, 20.0], [40.0, 60.0]]
+    );
+    assert_eq!(colours(&mut interface), [red]);
+    assert!(interface.take_what_is_newly_unworn().is_empty());
+
+    interface.is_seen(Sees::Otherwise);
+
+    assert_eq!(
+        sizes(&mut interface, &mut world),
+        [[90.0, 20.0], [90.0, 60.0]]
+    );
+    assert_eq!(colours(&mut interface), [blue]);
+    assert_eq!(interface.take_what_is_newly_unworn().len(), 1);
+
+    let seen = |id: &str, part, sees| colour_as_seen(&world, entity(&world, id), part, sees);
+
+    for id in ["danger", "sign", "great-danger", "great-sign"] {
+        assert_eq!(
+            seen(id, "panel", Sees::AsItIsMade),
+            Some([1.0, 0.0, 0.0]),
+            "{id}"
+        );
+        assert_eq!(
+            seen(id, "panel", Sees::Otherwise),
+            Some([0.0, 0.0, 1.0]),
+            "{id}"
+        );
+    }
+
+    assert_eq!(seen("danger", "words", Sees::Otherwise), None);
 }

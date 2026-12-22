@@ -80,5 +80,9 @@ words = { size = 34.0, colour = [0.98, 0.86, 0.5], shines = 1.5, stands = "middl
 label = { hides = false, shrinks_from = 8.0, smallest = 0.5 }
 
 [entities.struck-hard]
-style.rests_on = "struck"
+style = { rests_on = "struck", otherwise = "struck-hard-otherwise" }
 words = { size = 54.0, colour = [1.0, 0.36, 0.16], shines = 2.5 }
+
+[entities.struck-hard-otherwise]
+style = {}
+words.colour = [0.3, 0.6, 1.0]

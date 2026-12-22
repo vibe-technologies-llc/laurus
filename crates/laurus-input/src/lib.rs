@@ -9,6 +9,7 @@ mod input;
 mod listening;
 mod made;
 mod named;
+mod picking;
 mod players;
 mod source;
 mod stays;
@@ -23,6 +24,7 @@ pub use crate::{
     listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},
     made::{Made, MadeOf, Making},
     named::{NamedPad, NamedPads},
+    picking::Picking,
     players::Player,
     source::Source,
     written::Wishes,

@@ -6,7 +6,7 @@ use laurus_input::{Made, Making, Reads};
 use laurus_platform::Event;
 use laurus_runtime::{
     Binding, Source, making_of,
-    settings::{Change, Listening, capitalized},
+    settings::{Change, Listening, capitalized, title_of, title_of_an_action},
 };
 use laurus_scene::Project;
 
@@ -103,7 +103,7 @@ pub fn room_of_a_label(ui: &Ui) -> f32 {
     (ui.available_width() * SHARE_OF_A_LABEL).min(WIDEST_LABEL)
 }
 
-pub fn label(ui: &mut Ui, said: &str, is_changed: bool) {
+pub fn label(ui: &mut Ui, said: &str, asked_as: &str, is_changed: bool) {
     let width = room_of_a_label(ui);
     let said_as = if is_changed {
         RichText::new(said).family(look::medium()).color(look::TEXT)
@@ -116,7 +116,8 @@ pub fn label(ui: &mut Ui, said: &str, is_changed: bool) {
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.set_min_width(width);
-            ui.add(Label::new(said_as).truncate()).on_hover_text(said);
+            ui.add(Label::new(said_as).truncate())
+                .on_hover_text(asked_as);
         },
     );
 }
@@ -129,7 +130,7 @@ pub fn row(
 ) -> Option<Rowed> {
     let mut asked = None;
 
-    label(ui, &capitalized(&binding.label()), is_changed);
+    label(ui, &title_of(binding), &binding.label(), is_changed);
 
     for (slot, source) in binding.sources.iter().enumerate() {
         let mut said = RichText::new(source.label());
@@ -185,13 +186,23 @@ fn gives_up(ui: &mut Ui, said: &str, hint: &str) -> bool {
 }
 
 pub fn asks_for_a_key(ui: &mut Ui, listening: &Listening) {
-    ui.colored_label(
-        look::ACCENT,
-        format!(
-            "{}: press a key, a mouse button or a pad button. Esc cancels.",
-            capitalized(&listening.binding.label())
-        ),
+    let title = title_of(&listening.binding);
+    let says = listening.held().map_or_else(
+        || {
+            format!(
+                "{title}: press a key, a mouse button or a pad button, or hold one and press \
+                 another. Esc cancels."
+            )
+        },
+        |held| {
+            format!(
+                "{title}: {} + … or let go for it alone. Esc cancels.",
+                held.label()
+            )
+        },
     );
+
+    ui.colored_label(look::ACCENT, says);
 }
 
 fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
@@ -243,7 +254,7 @@ impl OfTheProject {
     pub fn hears(&mut self, events: &[Event]) {
         let Some(heard) = self
             .listening
-            .as_ref()
+            .as_mut()
             .and_then(|listening| listening.heard(events))
         else {
             return;
@@ -419,11 +430,9 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
     ui.push_id((made.context, made.action.as_ref()), |ui| {
         if bindings.is_empty() || matches!(made.reads, Reads::Wheel { .. }) {
             ui.horizontal(|ui| {
-                label(
-                    ui,
-                    &capitalized(&made.action.replace('-', " ")),
-                    made.is_said,
-                );
+                let title = title_of_an_action(made.context, &made.action);
+
+                label(ui, &title, &made.action, made.is_said);
 
                 if let Some(reads) = times(ui, &made.reads) {
                     asked = Some(Asks::Says(made.clone(), reads));
@@ -443,10 +452,9 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
                 let rowed = row(ui, binding, made.is_said, None);
 
                 asked = match rowed {
-                    Some(Rowed::Listens(slot)) => Some(Asks::Listens(Listening {
-                        binding: binding.clone(),
-                        slot,
-                    })),
+                    Some(Rowed::Listens(slot)) => {
+                        Some(Asks::Listens(Listening::to(binding.clone(), slot)))
+                    }
 
                     Some(Rowed::Becomes(sources)) => Some(Asks::Says(
                         made.clone(),

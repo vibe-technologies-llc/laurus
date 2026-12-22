@@ -1,13 +1,13 @@
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_core::{Asking, ReadId, Reading};
-use laurus_interface::Stroke;
+use laurus_interface::{Interface, Stroke};
 use laurus_platform::{ActionRequest, Reader as _, TreeUpdate};
 use laurus_scene::Id;
 
 use crate::{
     backend::Reader,
     error::{Error, Result},
-    interface::Strokes,
+    interface::{Keyboard, Strokes},
 };
 
 pub struct Aloud {
@@ -66,7 +66,27 @@ impl Aloud {
     }
 }
 
+pub(crate) fn reads_the_game(world: &World, title: String) -> Reading {
+    let mut reading = world.resource::<Interface>().reads(world, title);
+
+    if let Some(keyboard) = world.resource::<Keyboard>().reads() {
+        reading.parts.extend(keyboard.parts);
+        reading.tops.extend(keyboard.tops);
+        reading.stands_on = keyboard.stands_on.or(reading.stands_on);
+    }
+
+    reading
+}
+
 pub(crate) fn is_asked_of(world: &mut World, asking: Asking) {
+    let typed = world.resource_mut::<Keyboard>().is_asked(&asking);
+
+    if let Some(stroke) = typed {
+        world.resource_mut::<Strokes>().makes(stroke);
+
+        return;
+    }
+
     let ReadId(bits) = asking.of;
     let id = Entity::try_from_bits(bits)
         .and_then(|of| world.get::<Id>(of))

@@ -233,7 +233,7 @@ rules, wherever in the file it stands:
 
 **A key is asked for by what it does**: the project names it (`scene.md`), or
 `asks("open", "KeyE, PadWest")` adds an action, with any of
-the keys and buttons named, to the context
+the keys and buttons named, or two together as `ControlLeft+KeyS`, to the context
 `scripted`, which the person's bindings rebind like any other though they were read before the script
 ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`).
 

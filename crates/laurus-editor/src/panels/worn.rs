@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use egui::{RichText, Ui};
-use laurus_runtime::{FoundStyle, Style, Styles, Wears};
+use laurus_runtime::{FoundStyle, Sees, Style, Styles, Wears};
 use laurus_scene::{Id, Part, Parts, Registered, Value};
 
 use crate::{document::Document, glyph::Icon, look};
@@ -24,18 +24,24 @@ impl<'a> Worn<'a> {
 
         let wears: Wears = entities.get(only)?.part()?;
 
-        let styles = Styles::worn(&wears.style, Some(only), |asking, named| {
-            let id = named
-                .may_mean_to(asking)
-                .find(|id| entities.contains_key(id))?;
-            let style = entities.get(&id)?.part::<Style>();
+        let styles = Styles::worn(
+            &wears.style,
+            Some(only),
+            Sees::AsItIsMade,
+            |asking, named| {
+                let id = named
+                    .may_mean_to(asking)
+                    .find(|id| entities.contains_key(id))?;
+                let style = entities.get(&id)?.part::<Style>();
 
-            Some(FoundStyle {
-                of: id.clone(),
-                id: Some(id),
-                rests_on: style.map(|style| style.rests_on),
-            })
-        });
+                Some(FoundStyle {
+                    of: id.clone(),
+                    id: Some(id),
+                    rests_on: style.as_ref().map(|style| style.rests_on.clone()),
+                    otherwise: style.map(|style| style.otherwise),
+                })
+            },
+        );
 
         Some(Self {
             nearest_first: styles

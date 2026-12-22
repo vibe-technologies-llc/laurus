@@ -6,8 +6,11 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
+use laurus_core::{Asking, Asks, Is, ReadId, Reading};
 use laurus_input::{Context, Input, Reads, Source};
-use laurus_interface::{Button, Interface, Panel, Speech, Stroke, Taken, Toward, Way, Words};
+use laurus_interface::{
+    Button, Interface, Panel, Speech, Stroke, Taken, Toward, Way, Words, read_as,
+};
 use laurus_platform::{Event, PadButton, Press, Side, Way as Leaning};
 
 use super::{
@@ -31,6 +34,8 @@ const KEY_WAYS: [(&str, Way); 4] = [
     ("key-down", Way::Down),
 ];
 
+const LAYER_OF_SIGNS: &str = "?123";
+const OF_THE_KEYBOARD: u64 = 1 << 63 | 1 << 62;
 const DIGITS: &str = "1234567890";
 const LETTER_ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const SYMBOL_ROWS: [&str; 3] = ["!@#$%^&*()", "-_=+[];:?", "`'\",./\\"];
@@ -151,6 +156,54 @@ const DELETE: EngineWords = EngineWords::by("engine.keyboard.delete");
 const SHIFT: EngineWords = EngineWords::by("engine.keyboard.shift");
 const DONE: &str = "engine.keyboard.done";
 
+const ITSELF: EngineWords = EngineWords::by("engine.keyboard.itself");
+const TAKES_BACK: EngineWords = EngineWords::by("engine.keyboard.takes-back");
+const TO_THE_SIGNS: EngineWords = EngineWords::by("engine.keyboard.to-the-signs");
+const TO_THE_LETTERS: EngineWords = EngineWords::by("engine.keyboard.to-the-letters");
+const SIGNS: [(char, EngineWords); 27] = [
+    ('~', EngineWords::by("engine.sign.tilde")),
+    ('!', EngineWords::by("engine.sign.exclamation")),
+    ('@', EngineWords::by("engine.sign.at")),
+    ('#', EngineWords::by("engine.sign.hash")),
+    ('$', EngineWords::by("engine.sign.dollar")),
+    ('%', EngineWords::by("engine.sign.percent")),
+    ('^', EngineWords::by("engine.sign.caret")),
+    ('&', EngineWords::by("engine.sign.ampersand")),
+    ('*', EngineWords::by("engine.sign.asterisk")),
+    ('(', EngineWords::by("engine.sign.opens")),
+    (')', EngineWords::by("engine.sign.closes")),
+    ('-', EngineWords::by("engine.sign.hyphen")),
+    ('_', EngineWords::by("engine.sign.underscore")),
+    ('=', EngineWords::by("engine.sign.equals")),
+    ('+', EngineWords::by("engine.sign.plus")),
+    ('[', EngineWords::by("engine.sign.opens-square")),
+    (']', EngineWords::by("engine.sign.closes-square")),
+    (';', EngineWords::by("engine.sign.semicolon")),
+    (':', EngineWords::by("engine.sign.colon")),
+    ('?', EngineWords::by("engine.sign.question")),
+    ('`', EngineWords::by("engine.sign.backtick")),
+    ('\'', EngineWords::by("engine.sign.apostrophe")),
+    ('"', EngineWords::by("engine.sign.quotation")),
+    (',', EngineWords::by("engine.sign.comma")),
+    ('.', EngineWords::by("engine.sign.full-stop")),
+    ('/', EngineWords::by("engine.sign.slash")),
+    ('\\', EngineWords::by("engine.sign.backslash")),
+];
+
+fn called(key: &Key, speech: &Speech) -> String {
+    match key.does {
+        Does::Letter(letter) => SIGNS
+            .iter()
+            .find(|(sign, _)| *sign == letter)
+            .map_or_else(|| key.label.clone(), |(_, said)| said.said_by(speech)),
+
+        Does::Delete => TAKES_BACK.said_by(speech),
+        Does::Layers if key.label == LAYER_OF_SIGNS => TO_THE_SIGNS.said_by(speech),
+        Does::Layers => TO_THE_LETTERS.said_by(speech),
+        Does::Space | Does::Shift | Does::Done => key.label.clone(),
+    }
+}
+
 fn key_of(does: Does, layer: Layer, is_shifted: bool, speech: &Speech) -> Key {
     let label = match does {
         Does::Letter(letter) if is_shifted => letter.to_ascii_uppercase().to_string(),
@@ -158,7 +211,7 @@ fn key_of(does: Does, layer: Layer, is_shifted: bool, speech: &Speech) -> Key {
         Does::Space => SPACE.said_by(speech),
         Does::Delete => DELETE.said_by(speech),
         Does::Shift => SHIFT.said_by(speech),
-        Does::Layers if layer == Layer::Letters => "?123".to_owned(),
+        Does::Layers if layer == Layer::Letters => LAYER_OF_SIGNS.to_owned(),
         Does::Layers => "ABC".to_owned(),
         Does::Done => EngineWords::by(DONE).said_by(speech),
     };
@@ -253,7 +306,7 @@ impl Builder {
         );
     }
 
-    fn cap(&mut self, above: Entity, key: Key, is_shifted: bool) -> Cap {
+    fn cap(&mut self, above: Entity, key: Key, is_shifted: bool, speech: &Speech) -> Cap {
         let wide = wide_of(key.does);
         let colour = colour_of(&key, is_shifted);
 
@@ -265,6 +318,7 @@ impl Builder {
                 colour,
                 round: KEY_ROUND,
                 opacity: 1.0,
+                called: called(&key, speech),
                 ..Panel::default()
             },
         );
@@ -304,6 +358,8 @@ impl Up {
                 round: BOARD_ROUND,
                 opacity: BOARD_OPACITY,
                 colour: WINDOW,
+                called: ITSELF.said_by(speech),
+                speaks_up: true,
                 ..Panel::default()
             })
             .id();
@@ -319,7 +375,7 @@ impl Up {
             }
 
             for key in row {
-                caps.push(builder.cap(above, key, false));
+                caps.push(builder.cap(above, key, false, speech));
             }
 
             if is_centred {
@@ -374,6 +430,7 @@ impl Up {
 
             if let Some(mut panel) = self.world.get_mut::<Panel>(cap.entity) {
                 panel.colour = colour_of(&cap.key, self.is_shifted);
+                panel.called = called(&cap.key, &speech);
             }
         }
     }
@@ -483,6 +540,54 @@ impl Up {
         strokes
     }
 
+    fn reads(&self) -> Reading {
+        let mut reading = self
+            .world
+            .resource::<Interface>()
+            .reads(&self.world, String::new());
+
+        for part in &mut reading.parts {
+            let key = self.caps.iter().find(|cap| read_as(cap.entity) == part.id);
+
+            if key.is_some() {
+                part.says.clear();
+            }
+
+            if key.is_some_and(|cap| cap.key.does == Does::Shift) {
+                part.is = Is::Tick {
+                    is_ticked: self.is_shifted,
+                };
+            }
+
+            part.id = told_as(part.id);
+            part.holds
+                .iter_mut()
+                .for_each(|held| *held = told_as(*held));
+        }
+
+        reading.tops.iter_mut().for_each(|top| *top = told_as(*top));
+        reading.stands_on = reading.stands_on.map(told_as);
+
+        reading
+    }
+
+    fn is_asked(&mut self, asking: &Asking) -> Option<Stroke> {
+        let cap = self
+            .caps
+            .iter()
+            .find(|cap| told_as(read_as(cap.entity)) == asking.of)?;
+        let (entity, does) = (cap.entity, cap.key.does);
+
+        self.world
+            .resource_scope(|world, mut interface: Mut<'_, Interface>| {
+                interface.is_asked(world, entity, &Asks::StandsOnIt);
+            });
+
+        (asking.what == Asks::ChoosesIt)
+            .then(|| self.does(does))
+            .flatten()
+    }
+
     fn room_below(&self, screen: [u32; 2]) -> f32 {
         self.world
             .resource::<Interface>()
@@ -491,7 +596,19 @@ impl Up {
     }
 }
 
+const fn told_as(id: ReadId) -> ReadId {
+    ReadId(id.0 ^ OF_THE_KEYBOARD)
+}
+
 impl Keyboard {
+    pub fn reads(&self) -> Option<Reading> {
+        self.up.as_ref().map(Up::reads)
+    }
+
+    pub fn is_asked(&mut self, asking: &Asking) -> Option<Stroke> {
+        self.up.as_mut()?.is_asked(asking)
+    }
+
     pub fn closes(&mut self) {
         self.typing = None;
         self.up = None;

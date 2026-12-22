@@ -31,6 +31,7 @@ pub struct Ears {
     pub frame: Heard,
     pub step: Heard,
     deaf_to: BTreeMap<&'static str, BTreeSet<Source>>,
+    began_together: BTreeSet<Source>,
     pads: PadState,
 }
 
@@ -68,8 +69,8 @@ impl PressedOnce {
     }
 }
 
-pub const fn is_a_key(source: &Source) -> bool {
-    matches!(source, Source::Key(_))
+pub fn is_a_key(source: &Source) -> bool {
+    source.parts().any(|part| matches!(part, Source::Key(_)))
 }
 
 fn as_one<'a>(pads: impl IntoIterator<Item = &'a PadState>) -> PadState {
@@ -115,11 +116,22 @@ impl Ears {
         }
 
         for source in let_go {
-            self.held.remove(&source);
+            self.held
+                .retain(|held| held.parts().all(|part| part != source));
+            self.began_together
+                .retain(|began| began.struck_last() != Some(source));
         }
+
+        let together: Vec<Source> = struck
+            .iter()
+            .flat_map(|struck| self.held.iter().filter_map(|held| held.held_with(*struck)))
+            .collect();
+
+        struck.extend(&together);
 
         if stays_held {
             self.held.extend(&struck);
+            self.began_together.extend(together);
         }
 
         if keys_are_typed_with {
@@ -162,6 +174,7 @@ impl Ears {
 
     pub fn let_everything_go(&mut self) {
         self.held.clear();
+        self.began_together.clear();
         self.leans.clear();
         self.pads = PadState::default();
 
@@ -178,6 +191,10 @@ impl Ears {
             heard.pushed = [0.0; 2];
             heard.notches = 0.0;
         }
+    }
+
+    pub fn began_together(&self, source: Source) -> bool {
+        self.began_together.contains(&source)
     }
 
     pub fn is_deaf_to(&self, context: &str, source: Source) -> bool {

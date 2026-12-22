@@ -120,6 +120,8 @@ fn the_english_table_says_all_the_settings_and_actions_show_and_as_the_editor_do
     let english = in_english();
     let mut lacking = Vec::new();
 
+    let mut unsaid = Vec::new();
+
     let mut held = |key: String, plainly: &str| {
         if says(english, &key).as_deref() != Some(plainly) {
             lacking.push(format!("{key} = {plainly:?}"));
@@ -168,11 +170,22 @@ fn the_english_table_says_all_the_settings_and_actions_show_and_as_the_editor_do
             format!("engine.context.{}", binding.context),
             &binding.context.to_uppercase(),
         );
-        held(
-            format!("engine.action.{}.{}", binding.context, slug(&label)),
-            &capitalized(&label),
-        );
+
+        let key = format!("engine.action.{}.{}", binding.context, slug(&label));
+
+        match says(english, &key) {
+            None => unsaid.push(format!("{key} = {:?}", capitalized(&label))),
+
+            Some(said) => assert!(
+                !["less", "more", "nothing"]
+                    .iter()
+                    .any(|word| said.to_lowercase().split(' ').any(|said| said == *word)),
+                "{key} is said as {said}"
+            ),
+        }
     }
+
+    lacking.extend(unsaid);
 
     assert!(lacking.is_empty(), "{}", lacking.join("\n"));
     assert_eq!(LANGUAGE.shown(1.0), "English");

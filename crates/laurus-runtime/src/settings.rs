@@ -6,14 +6,15 @@ use std::{
 
 use laurus_audio::HeardThrough;
 use laurus_color::Dichromacy;
-use laurus_input::{Binding, DEAD_ZONE, NamedPad, Source, WIDEST_DEAD_ZONE};
-use laurus_interface::Speech;
+use laurus_input::{Binding, DEAD_ZONE, NamedPad, Picking, Source, WIDEST_DEAD_ZONE};
+use laurus_interface::{Sees, Speech};
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Model, Traced};
 use laurus_scene::Project;
 use toml::{Table, Value};
 
 use crate::{
+    interface::Pointing,
     preferences::{Volumes, WHOLE},
     speech::engine::{EngineWords, in_english, said_by_the_name},
     upscaling::UpscaledBy,
@@ -81,7 +82,8 @@ pub enum Change {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Listening {
     pub binding: Binding,
-    pub slot: usize,
+    slot: usize,
+    picking: Picking,
 }
 
 const BY_THE_MODE: &str = "By the mode";
@@ -457,6 +459,26 @@ impl Setting {
     }
 }
 
+fn titled(speech: &Speech, context: &str, label: &str) -> String {
+    let of = format!("action.{context}");
+
+    said_by_the_name(speech, &of, label)
+        .or_else(|| said_by_the_name(in_english(), &of, label))
+        .unwrap_or_else(|| capitalized(label))
+}
+
+pub fn title_in(speech: &Speech, binding: &Binding) -> String {
+    titled(speech, binding.context, &binding.label())
+}
+
+pub fn title_of(binding: &Binding) -> String {
+    title_in(in_english(), binding)
+}
+
+pub fn title_of_an_action(context: &str, action: &str) -> String {
+    titled(in_english(), context, &action.replace('-', " "))
+}
+
 pub fn capitalized(text: &str) -> String {
     let mut letters = text.chars();
 
@@ -541,6 +563,19 @@ pub fn understood(named: &str) -> Option<&'static str> {
     languages().iter().copied().find(|known| *known == code)
 }
 
+pub fn read_as_asked(value: impl Fn(Setting) -> f32) -> Pointing {
+    Pointing {
+        words_are_larger_by: times_larger(value(WORDS)),
+        moves_less: value(CALM) != 0.0,
+        sees: if helped_to_see(value(HELPED_TO_SEE)).is_some() {
+            Sees::Otherwise
+        } else {
+            Sees::AsItIsMade
+        },
+        ..Pointing::default()
+    }
+}
+
 pub fn helped_to_see(chosen: f32) -> Option<Dichromacy> {
     let at = (chosen as usize).checked_sub(1)?;
 
@@ -565,13 +600,39 @@ pub fn opens(source: Source) -> bool {
     )
 }
 
-impl Listening {
-    pub fn heard(&self, events: &[Event]) -> Option<Option<Change>> {
-        let source = events.iter().find_map(Source::struck)?;
+fn gives_up(event: &Event) -> bool {
+    Source::struck(event).is_some_and(|source| opens(source) || source == Source::Key(Key::Escape))
+}
 
-        if opens(source) || source == Source::Key(Key::Escape) {
-            return Some(None);
+impl Listening {
+    pub fn to(binding: Binding, slot: usize) -> Self {
+        Self {
+            binding,
+            slot,
+            picking: Picking::default(),
         }
+    }
+
+    pub fn held(&self) -> Option<Source> {
+        self.picking.held()
+    }
+
+    pub fn heard(&mut self, events: &[Event]) -> Option<Option<Change>> {
+        let mut picked = None;
+
+        for event in events {
+            if gives_up(event) {
+                return Some(None);
+            }
+
+            picked = self.picking.hears(event);
+
+            if picked.is_some() {
+                break;
+            }
+        }
+
+        let source = picked?;
 
         let mut sources = self.binding.sources.clone();
 
@@ -764,17 +825,20 @@ mod tests {
             Context::default().with("jump", Reads::button([Key::Space])),
         );
 
-        let capture = Listening {
-            binding: controls.bindings().remove(0),
-            slot: 0,
-        };
+        let binding = controls.bindings().remove(0);
+        let mut capture = Listening::to(binding.clone(), 0);
         let press = Press::Pressed;
+        let released = Press::Released;
 
-        for (event, source) in [
+        for (event, let_go, source) in [
             (
                 Event::Key {
                     key: Key::KeyW,
                     press,
+                },
+                Event::Key {
+                    key: Key::KeyW,
+                    press: released,
                 },
                 laurus_input::Source::from(Key::KeyW),
             ),
@@ -782,6 +846,10 @@ mod tests {
                 Event::PointerButton {
                     button: Button::Middle,
                     press,
+                },
+                Event::PointerButton {
+                    button: Button::Middle,
+                    press: released,
                 },
                 Button::Middle.into(),
             ),
@@ -791,10 +859,15 @@ mod tests {
                     button: PadButton::North,
                     press,
                 },
+                Event::PadButton {
+                    pad: PadId(1),
+                    button: PadButton::North,
+                    press: released,
+                },
                 PadButton::North.into(),
             ),
         ] {
-            let Some(Some(Change::Bind(_, Some(sources)))) = capture.heard(&[event]) else {
+            let Some(Some(Change::Bind(_, Some(sources)))) = capture.heard(&[event, let_go]) else {
                 panic!("a binding")
             };
 

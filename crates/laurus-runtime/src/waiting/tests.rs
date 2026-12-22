@@ -13,6 +13,7 @@ use super::{Progress, panel_at, shown_while_opening};
 use crate::{
     error::{Error, Result},
     game::Game,
+    interface::Pointing,
     project::Opened,
     roots::Roots,
 };
@@ -85,7 +86,12 @@ impl Drop for Scratch {
 fn read(opened: &Opened, roots: &Roots) -> Result<World> {
     let path = opened.waiting().expect("a panel named");
 
-    panel_at(&path, roots, Game::default().registry(), 1.0)
+    panel_at(
+        &path,
+        roots,
+        Game::default().registry(),
+        Pointing::default(),
+    )
 }
 
 #[test]

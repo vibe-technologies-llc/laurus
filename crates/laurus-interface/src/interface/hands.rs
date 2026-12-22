@@ -394,7 +394,7 @@ impl Interface {
         let scale = self.laid.scales[block];
         let field = world.get::<Field>(of)?;
 
-        let (worn, _) = Worn::by(world, of);
+        let (worn, _) = Worn::by(world, of, self.sees);
         let words = worn.over_any(world.get::<Words>(of));
 
         let written = Written::of(field, words.as_ref(), None);

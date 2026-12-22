@@ -21,7 +21,7 @@ use crate::{
         BACKED, CALM, CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE,
         INVERT, INVERT_STICK, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST,
         STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, VIEW_MOVES, WORDS, effort,
-        heard_through, helped_to_see, language, times_larger,
+        heard_through, helped_to_see, language, read_as_asked, times_larger,
     },
     speech::{
         SpokenIn,
@@ -115,20 +115,25 @@ impl Stage {
     }
 
     pub(crate) fn follow_how_the_interface_is_read(&mut self) {
-        let times = if self.is_still() {
-            1.0
-        } else {
-            self.times_words_are_larger()
+        let asked = |setting: Setting| {
+            if self.is_still() {
+                setting.default
+            } else {
+                self.setting(setting)
+            }
         };
-
-        let is_asked_for = |setting| !self.is_still() && self.setting(setting) != 0.0;
-        let [moves_less, backs_its_words] = [CALM, BACKED].map(is_asked_for);
+        let read = read_as_asked(asked);
+        let backs_its_words = asked(BACKED) != 0.0;
 
         let world = &mut self.game.world;
         let mut pointing = world.resource_mut::<Pointing>();
 
-        pointing.words_are_larger_by = times;
-        pointing.moves_less = moves_less;
+        *pointing = Pointing {
+            words_are_larger_by: read.words_are_larger_by,
+            moves_less: read.moves_less,
+            sees: read.sees,
+            ..*pointing
+        };
         world
             .resource_mut::<Interface>()
             .backs_its_words(backs_its_words);
@@ -570,6 +575,7 @@ mod tests {
 
     use glam::{DVec3, Vec3};
     use laurus_audio::{HeardThrough, desk_and_mixer};
+    use laurus_interface::Sees;
     use laurus_platform::Size;
     use laurus_render::{Area, Exposure, Gpu, Validation, View};
 
@@ -577,7 +583,7 @@ mod tests {
         capture::without_a_window,
         game::Game,
         interface::Pointing,
-        settings::{Change, HEARD_THROUGH, Page, WORDS},
+        settings::{Change, HEARD_THROUGH, HELPED_TO_SEE, Page, WORDS},
         stage::{Folders, Stage},
     };
 
@@ -677,5 +683,26 @@ mod tests {
 
         assert_eq!(larger(played), 1.5);
         assert_eq!(larger(edited), 1.0);
+    }
+
+    #[test]
+    fn who_asks_for_colours_to_be_parted_is_shown_what_styles_say_otherwise_while_playing() {
+        let Some((_scratch, gpu, scene, folders)) = with_a_scene("sees-otherwise") else {
+            return;
+        };
+        let sees = |mut stage: Stage| {
+            [0.0, 2.0].map(|asked| {
+                stage.adjust(Change::Set(HELPED_TO_SEE, asked));
+                stage.follow_how_the_interface_is_read();
+
+                stage.game.world.resource::<Pointing>().sees
+            })
+        };
+
+        let played = Stage::open(&gpu, &scene, &folders, Game::default()).expect("a stage");
+        let edited = Stage::open_to_edit(&gpu, &scene, &folders, Game::default()).expect("a stage");
+
+        assert_eq!(sees(played), [Sees::AsItIsMade, Sees::Otherwise]);
+        assert_eq!(sees(edited), [Sees::AsItIsMade; 2]);
     }
 }

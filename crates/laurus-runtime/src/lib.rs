@@ -155,7 +155,8 @@ mod water;
 pub use laurus_asset::{Block, Plain, Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
-    Answer, FoundStyle, INTER, Inked, Lack, Language, Speech, Style, Styles, Wears, values_read,
+    Answer, FoundStyle, INTER, Inked, Lack, Language, Sees, Speech, Style, Styles, Wears,
+    values_read,
 };
 pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
 pub use laurus_physics::{

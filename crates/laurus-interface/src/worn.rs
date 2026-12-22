@@ -1,16 +1,26 @@
 use std::{collections::BTreeSet, fmt, mem};
 
 use bevy_ecs::{
+    component::Component,
     entity::Entity,
     hierarchy::ChildOf,
     query::With,
     world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, Id, Known, Look, MadeFrom, Spelling, Spelt};
+use laurus_scene::{DEEPEST, Id, Known, Look, MadeFrom, Part, Spelling, Spelt};
 
-use crate::parts::{Style, Wears};
+use crate::parts::{Bar, Panel, Picture, Scrolls, Slider, Style, Tick, Wears, Words};
 
 pub const MOST_STYLES_RESTED_ON: usize = 16;
+pub const PARTS_WITH_A_COLOUR: [&str; 7] = [
+    Panel::NAME,
+    Words::NAME,
+    Picture::NAME,
+    Bar::NAME,
+    Tick::NAME,
+    Slider::NAME,
+    Scrolls::NAME,
+];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Wearer {
@@ -39,6 +49,14 @@ pub struct FoundStyle<T> {
     pub of: T,
     pub id: Option<Id>,
     pub rests_on: Option<String>,
+    pub otherwise: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sees {
+    #[default]
+    AsItIsMade,
+    Otherwise,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,9 +175,27 @@ impl SaidUnworn {
 }
 
 impl<T: PartialEq> Styles<T> {
+    fn otherwise(&mut self, of: &FoundStyle<T>, found: impl Fn(&Id) -> Option<FoundStyle<T>>) {
+        let Some(named) = of.otherwise.as_ref().filter(|named| !named.is_empty()) else {
+            return;
+        };
+
+        match Id::new(named).and_then(|id| found(&id)) {
+            None => self.lacks = Some((named.clone(), LacksAStyle::NothingThere)),
+
+            Some(style) if style.rests_on.is_none() => {
+                self.lacks = Some((named.clone(), LacksAStyle::NoStyle));
+            }
+
+            Some(style) if self.nearest_first.contains(&style.of) => {}
+            Some(style) => self.nearest_first.push(style.of),
+        }
+    }
+
     pub fn worn(
         style: &str,
         asking: Option<&Id>,
+        sees: Sees,
         found: impl Fn(Option<&Id>, &Id) -> Option<FoundStyle<T>>,
     ) -> Self {
         let mut worn = Self {
@@ -197,6 +233,10 @@ impl<T: PartialEq> Styles<T> {
                 break;
             };
 
+            if sees == Sees::Otherwise {
+                worn.otherwise(&next, |id| found(next.id.as_ref(), id));
+            }
+
             worn.nearest_first.push(next.of);
             asking = next.id;
             named = next.rests_on.unwrap_or_default();
@@ -215,21 +255,29 @@ pub struct Worn<'w> {
 fn style_in(world: &World, asking: Option<&Id>, id: &Id) -> Option<FoundStyle<Entity>> {
     let of = world.get_resource::<Known>()?.found_from(asking, id)?;
 
+    let style = world.get::<Style>(of);
+
     Some(FoundStyle {
         of,
         id: world.get::<Id>(of).cloned(),
-        rests_on: world.get::<Style>(of).map(|style| style.rests_on.clone()),
+        rests_on: style.map(|style| style.rests_on.clone()),
+        otherwise: style.map(|style| style.otherwise.clone()),
     })
 }
 
 impl<'w> Worn<'w> {
-    pub fn by(world: &'w World, of: Entity) -> (Self, Option<Unworn>) {
-        let Some(wears) = world.get::<Wears>(of) else {
-            return (Self::default(), None);
+    pub fn by(world: &'w World, of: Entity, sees: Sees) -> (Self, Option<Unworn>) {
+        let id = world.get::<Id>(of);
+
+        let wears = world.get::<Wears>(of);
+
+        let style = match (wears, world.get::<Style>(of)) {
+            (Some(wears), _) => wears.style.as_str(),
+            (None, Some(_)) => id.map(Id::as_str).unwrap_or_default(),
+            (None, None) => return (Self::default(), None),
         };
 
-        let id = world.get::<Id>(of);
-        let styles = Styles::worn(&wears.style, id, |asking, id| style_in(world, asking, id));
+        let styles = Styles::worn(style, id, sees, |asking, id| style_in(world, asking, id));
 
         let unworn = styles.lacks.map(|(style, lacks)| Unworn {
             wearer: Wearer::of(world, of),
@@ -238,7 +286,7 @@ impl<'w> Worn<'w> {
         });
 
         let worn = Self {
-            spelt: world.get::<Spelt>(of),
+            spelt: world.get::<Spelt>(of).filter(|_| wears.is_some()),
             styles: styles
                 .nearest_first
                 .into_iter()
@@ -268,6 +316,36 @@ impl<'w> Worn<'w> {
 
     pub fn over_any<T: Look>(&self, own: Option<&T>) -> Option<T> {
         own.map(|own| self.over(own))
+    }
+}
+
+pub fn colour_as_seen(world: &World, of: Entity, part: &str, sees: Sees) -> Option<[f32; 3]> {
+    let (worn, _) = Worn::by(world, of, sees);
+
+    fn of_its<T: Component + Default + Look>(
+        (world, of, worn): (&World, Entity, &Worn<'_>),
+        colour: fn(&T) -> [f32; 3],
+    ) -> Option<[f32; 3]> {
+        let own = world.get::<T>(of)?;
+
+        Some(colour(&if world.get::<Style>(of).is_some() {
+            worn.over(&T::default())
+        } else {
+            worn.over(own)
+        }))
+    }
+
+    let its = (world, of, &worn);
+
+    match part {
+        Panel::NAME => of_its::<Panel>(its, |panel| panel.colour),
+        Words::NAME => of_its::<Words>(its, |words| words.colour),
+        Picture::NAME => of_its::<Picture>(its, |picture| picture.colour),
+        Bar::NAME => of_its::<Bar>(its, |bar| bar.colour),
+        Tick::NAME => of_its::<Tick>(its, |tick| tick.colour),
+        Slider::NAME => of_its::<Slider>(its, |slider| slider.colour),
+        Scrolls::NAME => of_its::<Scrolls>(its, |scrolls| scrolls.colour),
+        _ => None,
     }
 }
 

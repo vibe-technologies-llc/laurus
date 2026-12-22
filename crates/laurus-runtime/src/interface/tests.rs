@@ -19,7 +19,7 @@ use crate::{
     course::{Wish, Wished},
     game::{Bound, Game},
     preferences::Volumes,
-    reading::is_asked_of,
+    reading::{is_asked_of, reads_the_game},
     subtitles::TypedWith,
 };
 
@@ -1328,4 +1328,78 @@ fn the_sample_menu_is_told_to_a_reader_and_gone_through_by_one() {
             .map(|(id, asks)| Stroke::AsksOf { id, asks })
             .collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn the_keyboard_on_the_screen_is_told_to_a_reader_and_typed_on_by_one() {
+    let mut game = with_a_form();
+    let is_told = |game: &Game, name: &str| {
+        reads_the_game(&game.world, "A game".into())
+            .parts
+            .iter()
+            .any(|part| part.name == name)
+    };
+
+    assert!(!is_told(&game, "Keyboard on the screen"));
+
+    begins_typing_with_the_pad(&mut game);
+
+    let presses = |game: &mut Game, name: &str| {
+        let reading = reads_the_game(&game.world, "A game".into());
+        let of = reading
+            .parts
+            .iter()
+            .find(|part| part.name == name && !matches!(part.is, Is::Field(_)))
+            .unwrap_or_else(|| panic!("no {name}"))
+            .id;
+
+        is_asked_of(
+            &mut game.world,
+            Asking {
+                of,
+                what: Asks::ChoosesIt,
+            },
+        );
+        hears(game, &[]);
+
+        let reading = reads_the_game(&game.world, "A game".into());
+
+        assert_eq!(reading.stands_on, Some(of), "{name}");
+    };
+
+    assert!(is_told(&game, "Keyboard on the screen"));
+
+    game.record();
+
+    for key in [
+        "Shift",
+        "A",
+        "b",
+        "Signs",
+        "Question mark",
+        "Full stop",
+        "Delete",
+    ] {
+        presses(&mut game, key);
+    }
+
+    assert_eq!(says(&game, "name"), "Ab?");
+    assert!(is_told(&game, "Letters") && !is_told(&game, "Signs"));
+
+    let before = reads_the_game(&game.world, "A game".into()).stands_on;
+
+    taps_the_pad(&mut game, PadButton::Left);
+
+    assert_ne!(
+        reads_the_game(&game.world, "A game".into()).stands_on,
+        before
+    );
+
+    let strokes: Vec<Stroke> = game
+        .recorded()
+        .iter()
+        .flat_map(|taped| taped.strokes.made().to_vec())
+        .collect();
+
+    assert_eq!(strokes.len(), 5, "{strokes:?}");
 }

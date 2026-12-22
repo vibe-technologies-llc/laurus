@@ -6,7 +6,9 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
-use laurus_interface::{Eases, Interface, Over, is_of_the_interface};
+use laurus_interface::{
+    Eases, Interface, Over, PARTS_WITH_A_COLOUR, colour_as_seen, is_of_the_interface,
+};
 use laurus_scene::{Clock, Curve};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
@@ -94,6 +96,32 @@ pub const VERBS: &[Verb] = &[
         says: "Whether the person asked for less motion: the interface then slides, grows and shakes no more by itself, and a script can leave out what shakes or sways the view.",
         example: "if !moves_less() {\n    find(\"label\").shake(8.0, 0.4, \"out\");\n}",
         does: |world, _| Ok(Said::Flag(asks_for_less_motion(world))),
+    },
+    Verb {
+        name: "colour_seen",
+        takes: &[ENTITY, ("part", Takes::Text)],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone, Refuses::NoSuchPart, Refuses::Without],
+        says: "The colour of a part of the interface as whoever plays is shown it, with the styles it wears: of a style, what it says itself, or what its otherwise says to a person who asked for colours to be parted. So a colour is named by what it means wherever it is used.",
+        example: "let danger = find(\"label\").colour_seen(\"words\");\n\nme.decal = #{ tint: danger };",
+        does: |world, call| {
+            let of = call.entity(0)?;
+            let part = call.text(1)?;
+            let sees = world.resource::<Pointing>().sees;
+
+            world.get_entity(of).map_err(|_| Refusal::Gone)?;
+
+            let part = PARTS_WITH_A_COLOUR
+                .into_iter()
+                .find(|known| *known == part)
+                .ok_or_else(|| Refusal::NoSuchPart {
+                    name: part.to_owned(),
+                })?;
+
+            colour_as_seen(world, of, part, sees)
+                .map(|colour| Said::Vector(colour.map(f64::from).into()))
+                .ok_or(Refusal::Without { part })
+        },
     },
 ];
 

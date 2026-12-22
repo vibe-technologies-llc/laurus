@@ -104,7 +104,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[("action", Takes::Text), ("keys", Takes::Text)],
         gives: Gives::Nothing,
         refuses: &[Refuses::NotAnId, Refuses::NoSuchKey, Refuses::TooMany],
-        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned.",
+        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, or two together as ControlLeft+KeyS, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned.",
         example: "asks(\"open\", \"KeyE, PadWest\");",
         does: asks,
     },

@@ -99,6 +99,9 @@ bar.share = 0.5
   (`a_style_changed_in_one_place_changes_every_wearer_at_once_and_none_of_them_as_written`,
   `a_style_changed_in_the_editor_changes_every_wearer_and_nothing_of_them_is_written`). A script reads of a part what is
   written there, not what its style gives.
+- **A style's `otherwise` is another style that has the last word over it** for whoever asked for colours to be parted
+  (`accessibility.md`), whether it is worn itself or rested on; what that one leaves unsaid is as it was. It is one deep: what it
+  rests on itself is not asked. One that is missing is said as any other is.
 - **A style `rests_on` another**, which says what it leaves unsaid, at most `MOST_STYLES_RESTED_ON` deep. One that is missing, is
   no style, rests on itself or on too many is left out from there on: it is said once in the log (`SaidUnworn`) and its wearer is
   shown with what was found before it, or as written

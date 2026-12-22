@@ -2086,6 +2086,8 @@ lift = { less = [\"KeyQ\"], more = [\"KeyE\"] }
 
 impl Driven {
     fn scrolls_to(&mut self, row: &str) {
+        self.frame(&[]);
+
         for notches_down in [-3.0, 3.0] {
             for _ in 0..40 {
                 if self.finds(row).is_some() {

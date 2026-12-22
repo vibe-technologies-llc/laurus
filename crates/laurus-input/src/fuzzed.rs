@@ -40,7 +40,7 @@ close = "as-it-is-made"
 const PRESSED_ONCE: &str = "[press-once]
 on-foot = [\"jump\", \"walk forward\"]
 ";
-const WORDS: [&str; 34] = [
+const WORDS: [&str; 36] = [
     "laurus",
     "version",
     "bindings",
@@ -62,6 +62,8 @@ const WORDS: [&str; 34] = [
     "\"PadLeftTrigger\"",
     "\"WheelDown\"",
     "\"Unplaced183\"",
+    "\"ControlLeft+KeyS\"",
+    "\"+\"",
     "\"button 4294967295\"",
     "\"axis 65535 more\"",
     "\"+810:+501:+110\"",

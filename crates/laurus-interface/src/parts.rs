@@ -329,6 +329,7 @@ laurus_scene::part! {
 laurus_scene::part! {
     "style" => Style says "Makes its entity a style: how the parts beside it look is taken by whatever wears it, and it is shown nowhere itself." {
         rests_on: String = String::new(), Kind::Entity, "Another style this one rests on, which says what this one leaves unsaid.";
+        otherwise: String = String::new(), Kind::Entity, "A style that has the last word over this one for whoever asked for colours to be parted: what the colour means, said by another colour.";
     }
 }
 

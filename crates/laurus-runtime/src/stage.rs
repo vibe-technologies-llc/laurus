@@ -85,7 +85,7 @@ use crate::{
     roots::Roots,
     saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
-    settings::{WORDS, times_larger},
+    settings::read_as_asked,
     shapes::{Shapes, reach_of_a_shape},
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
@@ -610,7 +610,7 @@ impl Stage {
             project.as_ref(),
             &roots,
             game.registry(),
-            (speech, times_larger(preferences.value(WORDS))),
+            (speech, read_as_asked(|setting| preferences.value(setting))),
         );
 
         let binding_files = BindingFiles::new(&watcher, &folders.settings, project.as_ref());

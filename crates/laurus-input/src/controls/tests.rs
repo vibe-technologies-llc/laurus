@@ -1,7 +1,7 @@
 use laurus_platform::{Button, Event, Key, Lean, PadButton, PadId, Position, Press, Scroll, Side};
 
 use super::{Context, Controls, Reads};
-use crate::{error::Error, input::Now, source::Source};
+use crate::{error::Error, input::Now, picking::Picking, source::Source};
 
 const PAD: PadId = PadId(1);
 
@@ -618,4 +618,194 @@ fn of_two_contexts_that_ask_by_one_name_the_one_above_is_answered() {
 
     assert_eq!(above.toward("look"), [2.0, 4.0]);
     assert_eq!(below.toward("look"), [1.0, 2.0]);
+}
+
+fn hurried(controls: &mut Controls) -> [Now; 2] {
+    let input = controls.since_the_last_frame();
+
+    ["save", "walk"].map(|action| input.now(action))
+}
+
+fn with_two_together() -> Controls {
+    let mut controls = controls();
+
+    controls.also_asks(
+        "on-foot",
+        "save",
+        Reads::button([Source::named("ControlLeft+KeyS").expect("two together")]),
+    );
+    controls.also_asks("on-foot", "crouch", Reads::button([Key::ControlLeft]));
+    controls
+}
+
+#[test]
+fn a_key_held_with_another_does_its_own_and_not_what_the_other_does_alone() {
+    let mut controls = with_two_together();
+
+    down(&mut controls, Key::KeyS);
+
+    let [save, walk] = hurried(&mut controls);
+
+    assert!(!save.held && walk.held);
+
+    down(&mut controls, Key::ControlLeft);
+
+    let [save, walk] = hurried(&mut controls);
+
+    assert!(!save.held && walk.held);
+
+    up(&mut controls, Key::KeyS);
+    down(&mut controls, Key::KeyS);
+
+    let [save, walk] = hurried(&mut controls);
+
+    assert!(save.pressed && save.held && !walk.held);
+    assert!(controls.since_the_last_step().held("crouch"));
+
+    up(&mut controls, Key::ControlLeft);
+
+    let [save, walk] = hurried(&mut controls);
+
+    assert!(save.released && !walk.held && !walk.pressed);
+
+    up(&mut controls, Key::KeyS);
+    down(&mut controls, Key::KeyS);
+
+    let [save, walk] = hurried(&mut controls);
+
+    assert!(!save.held && walk.held);
+}
+
+#[test]
+fn two_together_tapped_between_two_frames_are_heard_once_by_each() {
+    let mut controls = with_two_together();
+
+    down(&mut controls, Key::ControlLeft);
+    down(&mut controls, Key::KeyS);
+    up(&mut controls, Key::KeyS);
+    up(&mut controls, Key::ControlLeft);
+
+    assert!(controls.since_the_last_step().pressed("save"));
+
+    let [save, walk] = hurried(&mut controls);
+
+    assert!(save.pressed && save.released && !walk.held);
+    assert!(!controls.since_the_last_frame().pressed("save"));
+}
+
+#[test]
+fn the_wheel_turned_with_a_key_held_is_not_the_wheel_alone() {
+    let mut controls = controls();
+    let turned = |controls: &mut Controls| {
+        controls.hear(&Event::Scrolled(Scroll {
+            notches_down: -2.0,
+            ..Scroll::default()
+        }));
+
+        let input = controls.since_the_last_frame();
+
+        ["pace", "zoom"].map(|action| input.along(action))
+    };
+
+    controls.also_asks(
+        "on-foot",
+        "zoom",
+        Reads::Wheel {
+            times: 1.0,
+            less: vec![Source::named("AltLeft+WheelDown").expect("two together")],
+            more: vec![Source::named("AltLeft+WheelUp").expect("two together")],
+        },
+    );
+
+    assert_eq!(turned(&mut controls), [2.0, 0.0]);
+
+    down(&mut controls, Key::AltLeft);
+
+    assert_eq!(turned(&mut controls), [0.0, 2.0]);
+}
+
+#[test]
+fn two_together_that_close_a_menu_do_nothing_to_what_is_below_it() {
+    let mut controls = controls();
+
+    controls.also_asks(
+        "menu",
+        "leave",
+        Reads::button([Source::named("ShiftLeft+KeyW").expect("two together")]),
+    );
+    controls.enter("menu");
+
+    down(&mut controls, Key::ShiftLeft);
+    down(&mut controls, Key::KeyW);
+
+    let input = controls.since_the_last_frame();
+
+    assert!(input.pressed("leave") && !input.held("walk"));
+
+    controls.leave("menu");
+    up(&mut controls, Key::ShiftLeft);
+
+    assert!(!controls.since_the_last_frame().held("walk"));
+
+    up(&mut controls, Key::KeyW);
+    down(&mut controls, Key::KeyW);
+
+    assert!(controls.since_the_last_frame().held("walk"));
+}
+
+#[test]
+fn what_a_person_picks_is_one_key_let_go_or_two_together_as_the_second_is_struck() {
+    let picked = |events: &[(&str, Press)]| {
+        let mut picking = Picking::default();
+
+        events
+            .iter()
+            .map(|(named, press)| {
+                let event = match Source::named(named) {
+                    Some(Source::Key(which)) => key(which, *press),
+                    Some(Source::Pad(button)) => Event::PadButton {
+                        pad: PAD,
+                        button,
+                        press: *press,
+                    },
+                    Some(Source::WheelUp) => Event::Scrolled(Scroll {
+                        notches_down: -1.0,
+                        ..Scroll::default()
+                    }),
+                    Some(Source::Trigger(side)) => Event::PadTrigger {
+                        pad: PAD,
+                        side,
+                        to: f32::from(u8::from(*press == Press::Pressed)),
+                    },
+                    other => panic!("{other:?}"),
+                };
+
+                picking.hears(&event)
+            })
+            .map(|source| source.map(|source| source.to_string()).unwrap_or_default())
+            .collect::<Vec<_>>()
+    };
+    let (down, up) = (Press::Pressed, Press::Released);
+
+    assert_eq!(
+        picked(&[("Enter", up), ("KeyW", down), ("KeyW", up)]),
+        ["", "", "KeyW"]
+    );
+    assert_eq!(
+        picked(&[("ControlLeft", down), ("KeyS", down)]),
+        ["", "ControlLeft+KeyS"]
+    );
+    assert_eq!(
+        picked(&[("AltLeft", down), ("WheelUp", down)]),
+        ["", "AltLeft+WheelUp"]
+    );
+    assert_eq!(picked(&[("WheelUp", down)]), ["WheelUp"]);
+    assert_eq!(
+        picked(&[
+            ("PadLeftTrigger", down),
+            ("PadLeftTrigger", down),
+            ("PadLeftTrigger", up)
+        ]),
+        ["", "", "PadLeftTrigger"]
+    );
 }

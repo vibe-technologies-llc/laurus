@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use bevy_ecs::{entity::Entity, world::Mut};
-use laurus_interface::{Interface, Panel};
-use laurus_scene::{Clock, Id, Known, Scene};
+use laurus_interface::{Interface, Panel, Sees};
+use laurus_scene::{Clock, Decal, Id, Known, Scene};
 use laurus_script::{Said, Scripts, script_keeps_the};
 
 use super::asks_for_less_motion;
@@ -223,4 +223,69 @@ fn a_fade_a_script_turns_back_mid_way_turns_from_where_it_stands() {
         "{turned} {after}"
     );
     assert!(*opacities.last().expect("frames") < 1.0);
+}
+
+#[test]
+fn a_script_takes_a_colour_by_what_it_means_as_whoever_plays_is_shown_it() {
+    let mut game = Game::default();
+
+    let scene = Scene::read(
+        r#"laurus = "scene"
+version = 1
+
+[entities.danger]
+style.otherwise = "danger-otherwise"
+words = { says = "", colour = [1.0, 0.25, 0.0] }
+
+[entities.danger-otherwise]
+style = {}
+words = { says = "", colour = [0.0, 0.25, 1.0] }
+
+[entities.beacon]
+decal = {}
+script = { file = "warns.rhai" }
+"#,
+        game.registry(),
+    )
+    .expect("a scene");
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read(
+            "warns.rhai",
+            r#"
+let refused = 0;
+
+fn each_frame(seconds) {
+    me.decal.tint = find("danger").colour_seen("words");
+    refused = 0;
+
+    try { find("danger").colour_seen("panel"); } catch { refused += 1; }
+    try { find("danger").colour_seen("lamp"); } catch { refused += 1; }
+}
+"#,
+        )
+        .expect("a script");
+    game.begin(&scene).expect("it begins");
+
+    let beacon = game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("beacon").expect("an id"))
+        .expect("it is known");
+
+    let mut lit = |sees| {
+        game.world.resource_mut::<Pointing>().sees = sees;
+        game.advance(A_SIXTIETH);
+
+        assert_eq!(
+            script_keeps_the(&game.world, beacon, "refused"),
+            Some(Said::Count(2))
+        );
+
+        game.world.get::<Decal>(beacon).expect("a decal").tint
+    };
+
+    assert_eq!(lit(Sees::AsItIsMade), [1.0, 0.25, 0.0]);
+    assert_eq!(lit(Sees::Otherwise), [0.0, 0.25, 1.0]);
 }

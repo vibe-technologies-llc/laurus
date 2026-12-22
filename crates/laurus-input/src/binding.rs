@@ -63,6 +63,12 @@ impl Binding {
 
 impl Source {
     pub fn label(self) -> String {
+        if let Self::Together { held, struck } = self {
+            return [held, struck]
+                .map(|single| Self::from(single).label())
+                .join(" + ");
+        }
+
         let written = self.to_string();
 
         if let Some(letter) = written
