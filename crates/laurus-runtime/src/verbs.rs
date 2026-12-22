@@ -214,7 +214,7 @@ pub const VERBS: &[Verb] = &[
         gives: Gives::Number,
         refuses: &[],
         says: "How far an axis is pushed, from -1 to 1, how hard a trigger or a pen is pressed, from 0 to 1, or how many notches the wheel turned since the frame before.",
-        example: "me.place.bearing += along(\"steer\") * 2.0;",
+        example: "me.place.bearing = (me.place.bearing + along(\"steer\") * 2.0) % 360.0;",
         does: along,
     },
     Verb {

@@ -123,7 +123,7 @@ impl Hook {
             Self::ComesBack => "fn comes_back() {\n    print(\"loaded again\");\n}",
 
             Self::EachFrame => {
-                "fn each_frame(seconds) {\n    me.place.bearing += 45.0 * seconds;\n}"
+                "fn each_frame(seconds) {\n    me.place.bearing = (me.place.bearing + 45.0 * seconds) % 360.0;\n}"
             }
 
             Self::EachStep => {

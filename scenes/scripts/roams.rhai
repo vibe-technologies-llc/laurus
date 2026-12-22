@@ -39,7 +39,7 @@ fn each_step(seconds) {
 
     if !is_led {
         pace = course[leg][1];
-        heading += course[leg][2] * seconds;
+        heading = (heading + course[leg][2] * seconds) % 360.0;
         since += seconds;
 
         if since >= course[leg][0] {
@@ -51,12 +51,24 @@ fn each_step(seconds) {
         pace = if held("hurry") { 3.0 } else { 1.4 * min(pushed.length(), 1.0) };
     }
 
-    let by = (heading - faces_to + 540.0) % 360.0 - 180.0;
+    let by = shorter_way(heading - faces_to);
     let ahead = heading.to_radians();
 
-    faces_to += by * (1.0 - exp(-seconds / me.walker.gathers));
+    faces_to = (faces_to + by * (1.0 - exp(-seconds / me.walker.gathers))) % 360.0;
     me.place.bearing = -faces_to;
     walk(me, vec(sin(ahead), 0.0, cos(ahead)) * pace);
+}
+
+fn shorter_way(turn) {
+    let turn = turn % 360.0;
+
+    if turn > 180.0 {
+        turn - 360.0
+    } else if turn < -180.0 {
+        turn + 360.0
+    } else {
+        turn
+    }
 }
 
 fn each_frame(seconds) {

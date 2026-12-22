@@ -7,8 +7,10 @@ use std::{
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With, world::World};
 use glam::{DVec3, Vec3};
 use laurus_physics::Walking;
+use laurus_render::Gpu;
 use laurus_runtime::{Game, Motion, Scenario, Stage};
-use laurus_scene::{Id, Model, Standing};
+use laurus_scene::{Id, Known, Model, Standing};
+use laurus_script::Faults;
 
 use crate::{
     gpu_is_skipped,
@@ -16,7 +18,11 @@ use crate::{
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
-const FRAMES_PLAYED: usize = 30 * 60;
+const FRAMES_PLAYED: usize = 45 * 60;
+const FRAMES_OF_A_ROUND: usize = 18 * 60;
+const METRES_ACROSS_HIS_ROUND_AT_LEAST: f64 = 6.0;
+const SECONDS_UNTIL_HE_IS_ON_HIS_WAY: u64 = 2;
+const METRES_OFF_WHERE_A_ROUND_BEGAN: f64 = 0.5;
 const FRAMES_SEEN_GOING_AT_LEAST: usize = 60;
 const METRES_A_SECOND_OF_WHO_GOES: f64 = 0.5;
 const SHARE_OF_THE_WAY_FACED_AT_LEAST: f64 = 0.9;
@@ -51,6 +57,19 @@ fn way_of_its_walker(world: &World, figure: Entity) -> Option<DVec3> {
     None
 }
 
+fn opened(gpu: &Gpu, sample: &str, scratch: &Scratch) -> Stage {
+    let mut stage = Stage::open(
+        gpu,
+        &the_sample(sample),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("the sample plays");
+
+    stage.play_for(Duration::from_millis(50));
+    stage
+}
+
 impl Seen {
     fn looks_at(&mut self, world: &mut World) {
         let mut figures =
@@ -65,6 +84,12 @@ impl Seen {
                 going.faced += usize::from(faces.dot(goes) > 0.0);
             }
         }
+    }
+
+    fn no_script_failed(sample: &str, world: &World) {
+        let faults = &world.resource::<Faults>().0;
+
+        assert!(faults.is_empty(), "{sample}: {faults:?}");
     }
 
     fn all_faced_where_they_went(&self, sample: &str, figures: usize) {
@@ -105,6 +130,7 @@ fn every_figure_of_the_samples_faces_where_its_walker_goes() {
             seen.looks_at(&mut scenario.game.world);
         }
 
+        Seen::no_script_failed(sample, &scenario.game.world);
         seen.all_faced_where_they_went(sample, figures);
     }
 }
@@ -117,22 +143,61 @@ fn every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_go
 
     let gpu = gpu();
 
-    let scratch = Scratch::with_a_scene();
-    let mut stage = Stage::open(
-        &gpu,
-        &the_sample("climbs.toml"),
-        &scratch.folders(),
-        Game::default(),
-    )
-    .expect("the sample plays");
-    let mut seen = Seen::default();
+    for (sample, figures) in [("climbs.toml", 5), ("lands.toml", 1)] {
+        let scratch = Scratch::with_a_scene();
+        let mut stage = opened(&gpu, sample, &scratch);
+        let mut seen = Seen::default();
 
-    stage.play_for(Duration::from_millis(50));
+        for _ in 0..FRAMES_PLAYED {
+            stage.play_for(A_SIXTIETH);
+            seen.looks_at(&mut stage.game.world);
+        }
 
-    for _ in 0..FRAMES_PLAYED {
-        stage.play_for(A_SIXTIETH);
-        seen.looks_at(&mut stage.game.world);
+        Seen::no_script_failed(sample, &stage.game.world);
+        seen.all_faced_where_they_went(sample, figures);
+    }
+}
+
+#[test]
+fn the_stroller_of_the_lands_goes_round_and_round_the_meadow() {
+    if gpu_is_skipped() {
+        return;
     }
 
-    seen.all_faced_where_they_went("climbs.toml", 5);
+    let scratch = Scratch::with_a_scene();
+    let mut stage = opened(&gpu(), "lands.toml", &scratch);
+
+    let stands = |stage: &Stage| {
+        let world = &stage.game.world;
+        let stroller = world
+            .resource::<Known>()
+            .entity(&Id::new("stroller").expect("an id"))
+            .expect("he is there");
+
+        world.get::<Standing>(stroller).expect("he stands").at
+    };
+
+    stage.play_for(Duration::from_secs(SECONDS_UNTIL_HE_IS_ON_HIS_WAY));
+
+    for _ in 0..2 {
+        let began = stands(&stage);
+        let away: Vec<f64> = (0..FRAMES_OF_A_ROUND)
+            .map(|_| {
+                stage.play_for(A_SIXTIETH);
+
+                stands(&stage).distance(began)
+            })
+            .collect();
+
+        let farthest = away.iter().copied().fold(0.0, f64::max);
+        let comes_back_to = away.last().copied().expect("a round was gone");
+
+        assert!(farthest > METRES_ACROSS_HIS_ROUND_AT_LEAST, "{farthest}");
+        assert!(
+            comes_back_to < METRES_OFF_WHERE_A_ROUND_BEGAN,
+            "{comes_back_to}"
+        );
+    }
+
+    Seen::no_script_failed("lands.toml", &stage.game.world);
 }

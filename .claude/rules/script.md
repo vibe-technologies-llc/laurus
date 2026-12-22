@@ -59,6 +59,9 @@ fn each_frame(seconds) {
   puts one there, `me.lamp = other.lamp` copies it and `me.lamp = ()` takes it away. A part
   declared by `part!` needs nothing more to be reached. What a call returns cannot be
   assigned into in rhai: `let door = find("door"); door.place = ...`.
+- **A turn that goes round and round is kept within one**: `bearing`, `pitch` and `roll` take up to a whole turn either way and a script that
+  writes more fails there, so what adds to one ends with `% 360.0`, as `scenes/scripts/rounds.rhai` does. The samples play for
+  45 seconds without a fault (`every_figure_of_the_samples_faces_where_its_walker_goes`).
 - **`scene()` is the handle of the scene as a whole**, even if it has no parts yet. For example,
   `let weather = scene(); weather.wind = #{ speed: 8.0 };` sets the wind everywhere. The scene
   cannot be removed, given a name or made either end of a parent relationship.

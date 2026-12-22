@@ -147,7 +147,7 @@ point.rank = 11
 
 [entities.stroller]
 name = "who goes round in the meadow"
-place.at = [-4.0, 10.4, 8.0]
+place.at = [-5.5, 10.4, 7.0]
 model.file = "models/figure.glb"
 motion.clip = "paces"
 walker = {}

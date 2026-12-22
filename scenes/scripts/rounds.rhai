@@ -1,7 +1,7 @@
 let heading = 0.0;
 
 fn each_step(seconds) {
-    heading += 20.0 * seconds;
+    heading = (heading + 20.0 * seconds) % 360.0;
 
     let ahead = heading.to_radians();
 

@@ -103,7 +103,8 @@ foot.joint = "b_LeftFoot01_017"
   from where it goes, and hears a `going_along` below nothing, so its gaits leave it standing. A script that turns the walker
   the other way itself does as well. The samples are held to it
   (`every_figure_of_the_samples_faces_where_its_walker_goes`,
-  `every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_goes`).
+  `every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_goes`,
+  `the_stroller_of_the_lands_goes_round_and_round_the_meadow`).
 - **`gaze` turns a joint to see** where its own entity stands, or the one it names by `at`, found as `find` finds
   one; no further than `most` from where the clips have it. `ahead` is the way the joint faces in the model at
   rest. **`reach` puts a joint there** by bending the two above it, the bend on the side it was. Both come after

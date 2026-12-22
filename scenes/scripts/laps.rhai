@@ -3,7 +3,7 @@ let radius = 8.0;
 let bearing = 0.0;
 
 fn each_step(seconds) {
-    bearing += to_degrees(speed / radius) * seconds;
+    bearing = (bearing + to_degrees(speed / radius) * seconds) % 360.0;
     me.place.bearing = bearing;
     walk(me, ahead(bearing) * speed);
 }
