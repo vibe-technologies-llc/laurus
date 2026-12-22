@@ -398,6 +398,7 @@ impl Stage {
             .0
             .take_bindings_from(made);
         self.bindings_at = Some(file);
+        self.words.is_of(project.as_ref());
         self.project = project;
 
         Ok(())

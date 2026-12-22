@@ -493,6 +493,21 @@ pub fn name_of_a_language(code: &str) -> &'static str {
         .map_or("", |at| NAMES_OF_LANGUAGES[at])
 }
 
+pub fn scripts_written_in(language: &str) -> &'static [&'static str] {
+    match language {
+        "el" => &["greek"],
+        "ru" | "uk" => &["cyrillic"],
+        "ar" | "fa" => &["arabic"],
+        "he" => &["hebrew"],
+        "hi" => &["devanagari"],
+        "th" => &["thai"],
+        "ja" => &["han", "hiragana", "katakana"],
+        "ko" => &["hangul"],
+        "zh" => &["han"],
+        _ => &["latin"],
+    }
+}
+
 pub fn languages() -> &'static [&'static str] {
     &LANGUAGES[1..]
 }
@@ -576,13 +591,28 @@ impl Listening {
 mod tests {
     use laurus_audio::HeardThrough;
     use laurus_input::{Context, Controls, Reads};
+    use laurus_interface::is_a_script;
     use laurus_platform::{Button, Event, Key, PadButton, PadId, Press};
     use toml::{Table, Value};
 
     use super::{
         Change, HEARD_THROUGH, LANGUAGE, Listening, Page, QUALITY, RATE, SPEED, SUBTITLE_SIZE,
-        SUBTITLES, WORDS, effort, heard_through, language, language_of_the_system, times_larger,
+        SUBTITLES, WORDS, effort, heard_through, language, language_of_the_system, languages,
+        scripts_written_in, times_larger,
     };
+
+    #[test]
+    fn every_language_is_written_in_scripts_a_project_can_name_a_font_for() {
+        for language in languages() {
+            let scripts = scripts_written_in(language);
+
+            assert!(!scripts.is_empty(), "{language}");
+            assert!(
+                scripts.iter().all(|script| is_a_script(script)),
+                "{language}: {scripts:?}"
+            );
+        }
+    }
 
     #[test]
     fn each_setting_round_trips_and_invalid_values_fall_back_to_its_default() {

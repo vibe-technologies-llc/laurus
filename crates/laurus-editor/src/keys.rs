@@ -10,11 +10,12 @@ use laurus_runtime::{
 };
 use laurus_scene::Project;
 
-use crate::{glyph::Icon, look};
+use crate::{glyph::Icon, lettering::Lettering, look};
 
 const SHARE_OF_A_LABEL: f32 = 0.32;
 const WIDEST_LABEL: f32 = 180.0;
 const MOST_TIMES: f32 = 100.0;
+const LOWEST: f32 = 120.0;
 const HIGHEST: f32 = 340.0;
 const TIMES: f32 = 72.0;
 pub const ADDS_A_BINDING: &str = "Add binding";
@@ -34,6 +35,7 @@ enum Sort {
 #[derive(Clone, Debug, PartialEq)]
 pub struct OfTheProject {
     pub project: Project,
+    pub lettering: Lettering,
     listening: Option<Listening>,
     action: String,
     sort: Sort,
@@ -221,9 +223,10 @@ fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
 }
 
 impl OfTheProject {
-    pub fn of(project: Project) -> Self {
+    pub fn of(project: Project, lettering: Lettering) -> Self {
         Self {
             project,
+            lettering,
             listening: None,
             action: String::new(),
             sort: Sort::default(),
@@ -271,7 +274,8 @@ impl OfTheProject {
         let made = making.made_of(&self.project.bindings);
         let mut asked = None;
 
-        let height = (ui.ctx().content_rect().height() - look::DIALOG).clamp(120.0, HIGHEST);
+        let taken = look::DIALOG + Lettering::height(&self.project);
+        let height = (ui.ctx().content_rect().height() - taken).clamp(LOWEST, HIGHEST);
 
         ui.label(look::title("Keys"));
         ui.label(

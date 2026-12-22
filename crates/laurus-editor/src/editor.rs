@@ -33,6 +33,7 @@ use crate::{
     handles::Tool,
     hub::{Album, Hub, Portrayed},
     keys::OfTheProject,
+    lettering::Lettering,
     log::Messages,
     look,
     memory::Memory,
@@ -1057,8 +1058,11 @@ impl Editor {
         let read = Opened::at(&opened.folder).map_err(|source| Error::Runtime { source });
 
         if let Some(opened) = self.bench.tried(read) {
+            let lettering = Lettering::among(&self.bench.files, &opened.folder);
+
             self.dialog = Some(Dialog::OfTheProject(Box::new(OfTheProject::of(
                 opened.project,
+                lettering,
             ))));
         }
     }

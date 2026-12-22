@@ -149,8 +149,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is
   (*Staging*). A project without it shows the engine's picture alone; the editor keeps the line and has no row for it.
 - **`language = "en"` is the language the game is made in and `fonts.arabic = "fonts/arabic.ttf"` the font of a script**
-  (`interface.md`, *Words in every language*). One laurus does not know is said in the log and left out. The editor keeps
-  the lines and has no row for them.
+  (`interface.md`, *Words in every language*). One laurus does not know is said in the log and left out. Both are
+  chosen in the editor's project settings (`editor.md`, *The language of a project*).
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
   one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit
   ground and a person who walks it; `Template::Empty` with a sky and a view
@@ -271,8 +271,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   both the global and per-game bindings, including personal files outside a pack. `Controls::remade`
   starts with the engine and plugin declarations, then project defaults, then actions added during play.
   The person's bindings apply last. A bad revision leaves both the playing game and the one set aside
-  with their previous keys, and suspends writes until the files read cleanly. The frame limit and
-  fullscreen preference follow the project. Window creation, the initial scene and save location are
+  with their previous keys, and suspends writes until the files read cleanly. The frame limit,
+  the fullscreen preference, the language the game is made in and the fonts of its scripts follow the project. Window creation, the initial scene and save location are
   chosen on opening.
 - **What was there stays until what replaces it is here, and for good if that makes no sense**
   (`a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_was`). A model is watched with

@@ -641,7 +641,9 @@ itself is `2d.md`).
   they differ.
 - **A field a style gives is shown as the style has it**, dimmed, with a button beside its name that says which style and goes to it
   (`worn.rs`). Changed there it is said by the wearer, whose button then leaves it to the style again
-  (`a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_by_a_button`). Styles are walked by the same
+  (`a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_by_a_button`). A field that may be nothing has
+  its box beside the button, which says nothing over the style
+  (`a_field_a_style_gives_is_said_to_be_nothing_by_its_box_and_one_no_style_gives_is_left_unsaid`). Styles are walked by the same
   `Styles::worn` the game goes by, over the scene as written, for one wearer chosen alone; what is missing is said under
   `wears`.
 - **A key says beneath itself what it says** in the language the view is looked at in, with the values beside it, and in the
@@ -827,6 +829,15 @@ beside the scene, in the project or among the sources and never outside them (`s
   dialog. `project.toml` is written by Save alone and is no deed of the scene's (its packs are, *Packs*), so it is taken back by
   leaving the dialog (`the_keys_of_a_project_are_shown_bound_added_and_taken_away`). Saving calls `reload_bindings` in the
   same frame, so Controls follows additions, resets and removals even before playing.
+
+## The language of a project
+
+- **The project's settings choose the language a game is made in and a font for each script** (`Lettering`): the languages are those of
+  the Settings, a script is offered as one of them is written in it (`scripts_written_in`), those Inter has no letters of
+  first, and a font is one of the files of the project's folder. What the project names and nobody has is shown as it is written, in `WARNING`
+  (`a_language_and_a_font_a_project_cannot_have_are_shown_as_they_are_written`). A script none of the languages takes is named in the file.
+- Written by Save as the keys are, and the open scene speaks the language at once, whether it plays or not
+  (`the_language_and_the_fonts_of_a_project_are_chosen_in_its_settings_and_spoken_at_once`).
 
 ## Packs
 

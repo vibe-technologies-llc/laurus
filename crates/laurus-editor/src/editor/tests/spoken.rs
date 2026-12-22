@@ -1,11 +1,16 @@
 use std::fs;
 
 use laurus_platform::Key;
+use laurus_runtime::Opened;
 use tracing::subscriber::with_default;
 use tracing_subscriber::{layer::SubscriberExt as _, registry};
 
 use super::{Driven, id};
-use crate::log::Messages;
+use crate::{
+    bench::Ask,
+    lettering::{CHOOSES_A_FONT, LANGUAGE, NEW_FONT},
+    log::Messages,
+};
 
 const SCENE: &str = "laurus = \"scene\"
 version = 1
@@ -202,4 +207,91 @@ fn keys_missing_in_a_language_are_listed_among_the_messages() {
         .collect();
 
     assert_eq!(said, ["`only.english` is said in `en` and not in `ar`"]);
+}
+
+#[test]
+fn the_language_and_the_fonts_of_a_project_are_chosen_in_its_settings_and_spoken_at_once() {
+    let Some(mut driven) = Driven::at_a_stall("lettering") else {
+        return;
+    };
+    let folder = driven.folder.clone();
+    let project = || Opened::at(&folder).expect("a project").project;
+    let opens = |driven: &mut Driven| {
+        driven.editor.bench.asks.push(Ask::OfTheProject);
+
+        for _ in 0..16 {
+            driven.frame(&[]);
+        }
+    };
+
+    fs::write(folder.join("fonts/other.ttf"), FEW_ARABIC).expect("a font");
+    fs::write(
+        folder.join("words/pl.toml"),
+        "laurus = \"words\"\nversion = 1\nstall.title = \"Owoce\"\n",
+    )
+    .expect("a table");
+    driven.editor.bench.files.look_again();
+    driven.settles();
+
+    let before = driven.stage.speech_as_asked().language();
+
+    opens(&mut driven);
+    driven.click_beside(LANGUAGE, "English");
+    driven.click_on("Polish");
+    driven.click_beside("Arabic font", "fonts/arabic.ttf");
+    driven.click_on("fonts/other.ttf");
+
+    assert_eq!(project().language.as_deref(), Some("en"));
+
+    driven.click_on("Save");
+    driven.frame(&[]);
+
+    assert_eq!(before, "en");
+    assert_eq!(driven.stage.speech_as_asked().language(), "pl");
+    assert_eq!(project().language.as_deref(), Some("pl"));
+    assert_eq!(project().fonts["arabic"], "fonts/other.ttf");
+
+    opens(&mut driven);
+    driven.click_beside("Arabic font", "Leave Arabic without a font");
+    driven.click_beside(NEW_FONT, "Arabic");
+    driven.click_on("Hebrew");
+    driven.click_beside(NEW_FONT, CHOOSES_A_FONT);
+    driven.click_on("fonts/arabic.ttf");
+
+    assert!(driven.finds("Hebrew font").is_some(), "{:?}", driven.said());
+
+    driven.click_on("Save");
+
+    assert_eq!(
+        project().fonts,
+        [("hebrew".to_owned(), "fonts/arabic.ttf".to_owned())].into()
+    );
+}
+
+#[test]
+fn a_language_and_a_font_a_project_cannot_have_are_shown_as_they_are_written() {
+    let Some(mut driven) = Driven::at_a_stall("lettering-wrong") else {
+        return;
+    };
+
+    fs::write(
+        driven.folder.join("project.toml"),
+        PROJECT
+            .replace("\"en\"", "\"xx\"")
+            .replace("arabic.ttf", "gone.ttf"),
+    )
+    .expect("a project");
+    driven.editor.bench.asks.push(Ask::OfTheProject);
+
+    for _ in 0..16 {
+        driven.frame(&[]);
+    }
+
+    for said in [
+        "xx is not known",
+        "fonts/gone.ttf",
+        "Not among the project's fonts",
+    ] {
+        assert!(driven.finds(said).is_some(), "{said}: {:?}", driven.said());
+    }
 }

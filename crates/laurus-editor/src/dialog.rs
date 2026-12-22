@@ -5,8 +5,8 @@ use std::{
 };
 
 use egui::{
-    Align, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, RichText, ScrollArea, Sense,
-    Ui, vec2,
+    Align, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, Response, RichText,
+    ScrollArea, Sense, Ui, vec2,
 };
 use laurus_git::{Heavy, Tracks};
 use laurus_platform::Event;
@@ -476,14 +476,17 @@ fn begins(
     answer.or_else(|| folder.filter(|_| entered).map(given))
 }
 
-fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) {
+pub fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) -> Response {
     ui.horizontal(|ui| {
         let room = vec2(room_of_a_label(ui), look::CONTROL);
-        let (within, _) = ui.allocate_exact_size(room, Sense::hover());
+        let (within, labelled) = ui.allocate_exact_size(room, Sense::hover());
 
         look::name(ui, within, label, look::QUIET);
         shows(ui);
-    });
+
+        labelled
+    })
+    .inner
 }
 
 fn said_or_not<T: Copy>(
@@ -519,6 +522,7 @@ fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
 
     ui.add_enabled_ui(of.listening().is_none(), |ui| {
         said_of_the_project(ui, &mut of.project);
+        of.lettering.rows(ui, &mut of.project);
         ui.add_space(look::PAD);
         look::rule(ui);
         ui.add_space(look::SMALL);
