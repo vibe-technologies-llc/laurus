@@ -59,9 +59,11 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
   its sense tells of, `by` sight the watched one where it is seen or was last, `by` sound where one was heard), how near is there (`within`), how far it wanders or flees (`reach`),
   how fast (`speed`), how long it `lasts`, the state it turns to `then`, once it is done, a clip it `plays` over the
   model as it is entered, and whether it `begins`.
+  Its `x` and `y` are where the editor draws its box; no game reads them, and they are written only once it was moved.
 - **`turn`** leads `from` a state, or from any where it names none, `to` another, `when` its condition holds; a
   lower `rank` is asked first.
-- The parts are new and at their first version, with no steps.
+- The parts are at their first version, with no steps: a field added since is one a scene may leave out
+  (`where_a_box_of_a_state_stands_is_written_only_where_it_was_put`).
 
 ## What an intent does
 
@@ -105,6 +107,20 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
 - **A minded walker navigates.** It is given `navigates` if it has none, so tiles are laid around it before it is
   sent, and an intent that moves sets its `speed` and `within` there. An intent that does not move sends it
   nowhere.
+
+## Asked from outside
+
+- **`States` is the machine and names nothing of the world**: the intents and turns of one mind in the order they are
+  asked, the one it begins in, and `takes`, which turn is taken from a state where a condition holds. `minds_think`
+  goes by it, and so does the editor as a mind is tried by hand (`editor.md`), so neither can turn where the other
+  would not. What a condition reads of the mind itself is a `Sense`, looked up by `Mind`'s `knows` from the mind and the
+  `Senses` of a moment.
+- **`Stage::mind_of` tells a mind as it is now** (`Minded`): the part, what it senses, where its eyes, feet and aim are,
+  the one it watches, and the turn that brought it to its state (`Taken`), which says by what (`By`): a `turn`, being
+  done, or another hand, as a script's
+  (`a_mind_tells_what_it_sees_and_which_turn_brought_it_to_its_state`). It is worked out when it is asked for and
+  changes nothing, so a mind nobody looks at costs what it did. The turn is held in `Minds` and not saved: a game loaded
+  tells none until the next. Of a scene that is edited it tells what the mind would see from where it stands.
 
 ## Kept and played again
 

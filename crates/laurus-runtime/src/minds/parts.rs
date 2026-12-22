@@ -13,6 +13,7 @@ pub const BY_SOUND: &str = "sound";
 
 const SENSES: [&str; 2] = [BY_SIGHT, BY_SOUND];
 const DOINGS: [&str; 6] = [WAITS, GOES, FOLLOWS, FLEES, WANDERS, LOOKS];
+const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const SECONDS: Kind = Kind::number(0.0, MOST_SECONDS, "s");
 const HIGHEST_RANK: f64 = 1e6;
@@ -68,6 +69,8 @@ laurus_scene::part! {
         then: String = String::new(), Kind::Text, "The state it turns to once it is done.";
         plays: String = String::new(), Kind::Text, "A clip played over the model as it is entered.";
         begins: bool = false, Kind::Flag, "Whether the mind begins in it.";
+        x: Option<f32> = None, A_FIGURE, "Where the editor draws its box across; no game reads it.";
+        y: Option<f32> = None, A_FIGURE, "Where the editor draws its box down; no game reads it.";
     },
     shown: {
         "" [
@@ -88,6 +91,10 @@ laurus_scene::part! {
             lasts,
             then,
         ]
+        "In the graph" folded [
+            x as "Across",
+            y as "Down",
+        ]
     }
 }
 
@@ -97,5 +104,13 @@ laurus_scene::part! {
         to: String = String::new(), Kind::Text, "The state it leads to.";
         when: String = String::new(), Kind::Text, "The condition that takes it, as a way's is written.";
         rank: i32 = 0, Kind::number(-HIGHEST_RANK, HIGHEST_RANK, ""), "Which is asked first among turns that could be taken, the lowest first.";
+    },
+    shown: {
+        "" [
+            from,
+            to,
+            when,
+            rank as "Asked at",
+        ]
     }
 }

@@ -191,11 +191,11 @@ pub use crate::{
     interface::{Chosen, Pointing, Strokes, Unseen},
     latency::{Lags, Latency},
     making::{block_into, hills_into, plain_into, plant_into},
-    minds::{Intent, Mind, Turn},
+    minds::{By, Intent, Mind, Minded, Sense, Senses, States, Taken, Turn},
     models::Named,
     motion::{
         ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Matches, Morph,
-        Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value, Way,
+        Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value, Values, Way,
         triangles_between,
     },
     naming::{HOW_TO_GO_ON, Heard, Naming},

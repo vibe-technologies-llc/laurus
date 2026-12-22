@@ -6,6 +6,7 @@ use laurus_scene::{Id, Known, Registry};
 
 use super::Stage;
 use crate::{
+    minds::{Minded, minded},
     motion::{ACROSS, ALONG, GoesOnAlone, Graphed, Motion, NUMBER, Value, graphed},
     particles::{tries_out, whose},
 };
@@ -19,14 +20,17 @@ pub enum Given {
 
 impl Stage {
     pub fn graph_of(&self, id: &Id) -> Option<Graphed> {
-        let world = &self.game.world;
-        let is_shown = self.is_still() || self.plays_what_is_edited();
+        graphed(&self.game.world, self.shown_of_what_is_edited(id)?)
+    }
 
-        let entity = is_shown
-            .then(|| world.resource::<Known>().entity(id))
-            .flatten()?;
+    pub fn mind_of(&self, id: &Id) -> Option<Minded> {
+        minded(&self.game.world, self.shown_of_what_is_edited(id)?)
+    }
 
-        graphed(world, entity)
+    fn shown_of_what_is_edited(&self, id: &Id) -> Option<Entity> {
+        (self.is_still() || self.plays_what_is_edited())
+            .then(|| self.game.world.resource::<Known>().entity(id))
+            .flatten()
     }
 
     pub fn tries(&mut self, of: Option<&Id>, given: &[(String, Given)]) {

@@ -6,7 +6,7 @@ use laurus_scene::{Clock, Id, Known, Place, Scene};
 use laurus_script::{Faults, Said, Scripts, script_keeps_the};
 use toml::Table;
 
-use super::Mind;
+use super::{By, Mind, Minded, minded};
 use crate::{
     game::Game,
     regions::with_the_regions,
@@ -247,6 +247,98 @@ fn until(game: &mut Game, most_seconds: u64, holds: impl Fn(&Game) -> bool) -> b
     }
 
     holds(game)
+}
+
+fn told(game: &Game, id: &str) -> Minded {
+    minded(&game.world, entity(game, id)).expect("a mind")
+}
+
+#[test]
+fn a_mind_tells_what_it_sees_and_which_turn_brought_it_to_its_state() {
+    let mut game = begun(&format!("{A_GUARD}{AN_INTRUDER_BEHIND}"));
+
+    steps(&mut game, 5);
+
+    let watching = told(&game, "guard");
+
+    assert_eq!(watching.mind.state, "watches");
+    assert_eq!(watching.took, None);
+    assert!(!watching.senses.sees);
+    assert!(watching.watched.is_some());
+    assert!(watching.ahead.distance(DVec3::NEG_Z) < 1e-6);
+
+    put(&mut game, "intruder", [0.0, 0.02, -6.0]);
+    steps(&mut game, 5);
+
+    let chasing = told(&game, "guard");
+    let took = chasing.took.expect("a turn");
+
+    assert!(chasing.senses.sees);
+    assert_eq!(
+        (took.from.as_str(), took.to.as_str()),
+        ("watches", "chases")
+    );
+    assert!(matches!(took.by, By::ItsTurn(turn) if turn.when == "sees"));
+    assert!(chasing.goes_to.is_some_and(|to| to.z < -5.0));
+
+    put(&mut game, "intruder", [0.0, 0.02, 30.0]);
+    steps(&mut game, 2 * STEPS_A_SECOND);
+
+    let returning = told(&game, "guard");
+
+    assert_eq!(returning.mind.state, "returns");
+    assert_eq!(returning.goes_to, Some(DVec3::ZERO));
+
+    let of_the_guard = entity(&game, "guard");
+
+    game.world
+        .get_mut::<Mind>(of_the_guard)
+        .expect("a mind")
+        .state = "chases".to_owned();
+    steps(&mut game, 1);
+
+    assert!(
+        told(&game, "guard")
+            .took
+            .is_some_and(|took| took.by == By::AnotherHand && took.from == "returns")
+    );
+}
+
+#[test]
+fn a_state_that_was_done_tells_that_it_went_on_by_being_done() {
+    let mut game = begun(A_DEER);
+
+    let deer = entity(&game, "deer");
+
+    game.world.get_mut::<Mind>(deer).expect("a mind").state = "looks".to_owned();
+    steps(&mut game, 2 * STEPS_A_SECOND);
+
+    let took = told(&game, "deer").took.expect("a turn");
+
+    assert_eq!((took.from.as_str(), took.to.as_str()), ("looks", "grazes"));
+    assert_eq!(took.by, By::BeingDone);
+}
+
+#[test]
+fn where_a_box_of_a_state_stands_is_written_only_where_it_was_put() {
+    let game = Game::default();
+    let before = read(A_GUARD, &game);
+
+    let guard = &before.entities[&Id::new("guard-watches").expect("an id")];
+    let mut intent = guard.part::<super::Intent>().expect("an intent");
+
+    assert_eq!((intent.x, intent.y), (None, None));
+    assert!(!before.written(game.registry()).contains("x ="));
+
+    intent.x = Some(120.0);
+
+    let written = laurus_scene::Part::written(&intent);
+
+    assert_eq!(
+        written.get("x").and_then(toml::Value::as_float),
+        Some(120.0)
+    );
+    assert!(written.get("y").is_none());
 }
 
 #[test]

@@ -16,6 +16,7 @@ use laurus_script::{Dice, Hook, Said, script_keeps_the, scripts_answer_each};
 use super::{
     hearing::Noises,
     parts::{BY_SOUND, FLEES, FOLLOWS, GOES, Intent, LOOKS, MOST_SECONDS, Mind, Turn, WANDERS},
+    states::{By, Senses, States, Taken},
 };
 use crate::{
     motion::{HIGHEST_RANK, Heeded, Motion, NUMBER, Over, Value, Values},
@@ -27,46 +28,32 @@ const SHARE_OF_A_WALKER_ITS_EYES_ARE_UP: f64 = 0.92;
 const SECONDS_A_CLIP_PLAYED_AS_IT_TURNS_FADES: f32 = 0.2;
 const PLACES_TRIED_TO_WANDER_TO_IN_A_STEP: usize = 4;
 const SHARE_OF_ITS_REACH_A_FLIGHT_IS_SENT_AGAIN_PAST: f64 = 0.25;
-const NEVER: f32 = f32::MAX;
-
-const SECONDS: &str = "seconds";
-const DONE: &str = "done";
-const ARRIVED: &str = "arrived";
-const FALLS_SHORT: &str = "falls_short";
-const SEES: &str = "sees";
-const UNSEEN: &str = "unseen";
-const DISTANCE: &str = "distance";
-const HEARS: &str = "hears";
-const UNHEARD: &str = "unheard";
 
 #[derive(Default, Resource)]
 pub struct Minds {
-    known: BTreeMap<Entity, String>,
+    known: BTreeMap<Entity, Last>,
     heeded: Heeded,
+}
+
+struct Last {
+    state: String,
+    took: Option<Taken>,
 }
 
 #[derive(Default, Resource)]
 pub struct Turned(Vec<(Entity, String)>);
 
-#[derive(Default)]
-struct Below {
-    intents: Vec<Intent>,
-    turns: Vec<Turn>,
-}
-
-struct Sight {
-    watched: Option<Entity>,
-    sees: bool,
-    distance: f64,
+pub(super) struct Sight {
+    pub watched: Option<Entity>,
+    pub sees: bool,
+    pub distance: f64,
 }
 
 struct Sensed<'a> {
     world: &'a World,
     entity: Entity,
     mind: &'a Mind,
-    done: bool,
-    sight: &'a Sight,
-    hears: bool,
+    senses: Senses,
 }
 
 fn as_a_number(flag: bool) -> f32 {
@@ -77,97 +64,26 @@ fn flat(at: DVec3) -> DVec2 {
     DVec2::new(at.x, at.z)
 }
 
-impl Below {
-    fn of(world: &World, entity: Entity) -> Self {
-        let mut below = Self::default();
-
-        for child in world.get::<Children>(entity).into_iter().flatten() {
-            if let Some(intent) = world.get::<Intent>(*child) {
-                below.intents.push(intent.clone());
-            }
-
-            if let Some(turn) = world.get::<Turn>(*child) {
-                below.turns.push(turn.clone());
-            }
-        }
-
-        below
-            .intents
-            .sort_by(|one, other| one.name.cmp(&other.name));
-        below.turns.sort_by(|one, other| {
-            (one.rank, &one.from, &one.to, &one.when).cmp(&(
-                other.rank,
-                &other.from,
-                &other.to,
-                &other.when,
-            ))
-        });
-        below
-    }
-
-    fn beginning(&self) -> Option<&Intent> {
-        self.intents
-            .iter()
-            .find(|intent| intent.begins)
-            .or_else(|| self.intents.first())
-    }
-
-    fn intent(&self, state: &str) -> Option<&Intent> {
-        self.intents.iter().find(|intent| intent.name == state)
+impl Minds {
+    pub(super) fn took(&self, entity: Entity) -> Option<&Taken> {
+        self.known.get(&entity)?.took.as_ref()
     }
 }
 
+pub(super) fn states_of(world: &World, entity: Entity) -> States {
+    let below = || world.get::<Children>(entity).into_iter().flatten();
+
+    States::of(
+        below()
+            .filter_map(|child| world.get::<Intent>(*child).cloned())
+            .collect(),
+        below()
+            .filter_map(|child| world.get::<Turn>(*child).cloned())
+            .collect(),
+    )
+}
+
 impl Sensed<'_> {
-    fn own(&self, name: &str) -> Option<f32> {
-        Some(match name {
-            SECONDS => self.mind.seconds as f32,
-            DONE => as_a_number(self.done),
-
-            ARRIVED => as_a_number(
-                self.world
-                    .get::<Navigates>(self.entity)
-                    .is_some_and(|navigates| navigates.arrived),
-            ),
-
-            FALLS_SHORT => as_a_number(
-                self.world
-                    .get::<Navigates>(self.entity)
-                    .is_some_and(|navigates| navigates.falls_short),
-            ),
-
-            SEES => as_a_number(self.sight.sees),
-
-            UNSEEN => {
-                if self.mind.seen_at.is_some() {
-                    self.mind.unseen as f32
-                } else {
-                    NEVER
-                }
-            }
-
-            HEARS => as_a_number(self.hears),
-
-            UNHEARD => {
-                if self.mind.heard_at.is_some() {
-                    self.mind.unheard as f32
-                } else {
-                    NEVER
-                }
-            }
-
-            DISTANCE => {
-                if self.sight.watched.is_some() {
-                    self.sight.distance as f32
-                } else {
-                    NEVER
-                }
-            }
-
-            _ if name == self.mind.heard => 1.0,
-            _ => return None,
-        })
-    }
-
     fn value(&self, name: &str) -> Option<f32> {
         let value = self
             .world
@@ -198,7 +114,8 @@ impl Sensed<'_> {
 
 impl Values for Sensed<'_> {
     fn number(&self, name: &str) -> f32 {
-        self.own(name)
+        self.mind
+            .knows(&self.senses, name)
             .or_else(|| self.value(name))
             .or_else(|| self.kept(name))
             .unwrap_or_default()
@@ -259,7 +176,7 @@ fn is_in_view(ahead: DVec2, toward: DVec2, view: f32) -> bool {
     ahead.dot(toward).clamp(-1.0, 1.0).acos().to_degrees() <= f64::from(view) / 2.0
 }
 
-fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
+pub(super) fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
     let watched = if mind.watches.is_empty() {
         player(world)
     } else {
@@ -300,7 +217,7 @@ fn sense(world: &World, entity: Entity, mind: &Mind) -> Sight {
     }
 }
 
-fn aim_of(
+pub(super) fn aim_of(
     world: &World,
     entity: Entity,
     mind: &Mind,
@@ -325,7 +242,7 @@ fn aim_of(
     }
 }
 
-fn is_done(
+pub(super) fn is_done(
     world: &World,
     entity: Entity,
     mind: &Mind,
@@ -353,6 +270,25 @@ fn is_done(
 
             _ => false,
         }
+}
+
+pub(super) fn senses_of(
+    world: &World,
+    entity: Entity,
+    sight: &Sight,
+    hears: bool,
+    done: bool,
+) -> Senses {
+    let navigates = world.get::<Navigates>(entity);
+
+    Senses {
+        sees: sight.sees,
+        hears,
+        done,
+        arrived: navigates.is_some_and(|navigates| navigates.arrived),
+        falls_short: navigates.is_some_and(|navigates| navigates.falls_short),
+        distance: sight.watched.map(|_| sight.distance),
+    }
 }
 
 fn sends(world: &mut World, entity: Entity, to: Option<DVec3>, intent: &Intent, again_past: f64) {
@@ -516,48 +452,29 @@ fn plays(world: &mut World, entity: Entity, clip: &str) {
     ));
 }
 
-fn turned_by(
-    minds: &mut Minds,
-    sensed: &Sensed<'_>,
-    below: &Below,
-    intent: Option<&Intent>,
-) -> Option<String> {
-    let state = sensed.mind.state.as_str();
-
-    let heeded = below
-        .turns
-        .iter()
-        .filter(|turn| turn.to != state && below.intent(&turn.to).is_some())
-        .filter(|turn| turn.from.is_empty() || turn.from == state)
-        .find(|turn| {
-            minds
-                .heeded
-                .of(&turn.when)
-                .is_some_and(|condition| condition.holds(sensed))
-        });
-
-    heeded.map(|turn| turn.to.clone()).or_else(|| {
-        intent
-            .filter(|intent| {
-                sensed.done && intent.then != state && below.intent(&intent.then).is_some()
-            })
-            .map(|intent| intent.then.clone())
-    })
-}
-
 fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity, seconds: f64) {
     let Some(mut mind) = world.get::<Mind>(entity).cloned() else {
         return;
     };
-    let below = Below::of(world, entity);
+    let states = states_of(world, entity);
+
+    let last = minds.known.get(&entity);
+    let mut took = last.and_then(|last| last.took.clone());
+
+    let turned_elsewhere = last
+        .filter(|last| last.state != mind.state)
+        .map(|last| Taken {
+            from: last.state.clone(),
+            to: mind.state.clone(),
+            by: By::AnotherHand,
+        });
 
     let mut entered = if mind.state.is_empty() {
-        below.beginning().map(|intent| intent.name.clone())
-    } else if minds
-        .known
-        .get(&entity)
-        .is_some_and(|known| *known != mind.state)
-    {
+        took = None;
+        states.beginning().map(|intent| intent.name.clone())
+    } else if turned_elsewhere.is_some() {
+        took = turned_elsewhere;
+
         Some(mind.state.clone())
     } else {
         mind.seconds = (mind.seconds + seconds).min(MOST_SECONDS);
@@ -584,7 +501,7 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
     }
 
     if entered.is_none() {
-        let intent = below.intent(&mind.state);
+        let intent = states.intent(&mind.state);
         let done = intent.is_some_and(|intent| {
             let aim = aim_of(world, entity, &mind, intent, &sight);
 
@@ -594,12 +511,21 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
             world: &*world,
             entity,
             mind: &mind,
-            done,
-            sight: &sight,
-            hears: heard.is_some(),
+            senses: senses_of(world, entity, &sight, heard.is_some(), done),
         };
 
-        entered = turned_by(minds, &sensed, &below, intent);
+        let turned = states.takes(&mind.state, done, |when| {
+            minds
+                .heeded
+                .of(when)
+                .is_some_and(|condition| condition.holds(&sensed))
+        });
+
+        if let Some(turned) = turned {
+            entered = Some(turned.to.clone());
+            took = Some(turned);
+        }
+
         mind.heard.clear();
     }
 
@@ -612,9 +538,15 @@ fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity,
             .push((entity, state.clone()));
     }
 
-    minds.known.insert(entity, mind.state.clone());
+    minds.known.insert(
+        entity,
+        Last {
+            state: mind.state.clone(),
+            took,
+        },
+    );
 
-    let intent = below.intent(&mind.state).cloned();
+    let intent = states.intent(&mind.state).cloned();
     let aim = intent
         .as_ref()
         .and_then(|intent| aim_of(world, entity, &mind, intent, &sight));
