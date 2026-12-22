@@ -530,16 +530,16 @@ fn a_sled_on_a_rope_behind_a_car_of_who_joined_goes_with_it_at_once_and_ends_whe
     }
 }
 
-#[test]
-fn a_crate_a_car_of_who_joined_runs_into_is_shoved_at_once_and_both_end_where_the_host_has_them() {
-    let mut played = two_in_a_yard(
-        r#"
+const A_CRATE_AHEAD: &str = r#"
 [entities.crate]
 place.at = [0.3, 0.4, -14.0]
 solid.size = [0.8, 0.8, 0.8]
 body.kilograms = 60.0
-"#,
-    );
+"#;
+
+#[test]
+fn a_crate_a_car_of_who_joined_runs_into_is_shoved_at_once_and_both_end_where_the_host_has_them() {
+    let mut played = two_in_a_yard(A_CRATE_AHEAD);
 
     let from = place(&played.guest, "crate");
 
@@ -568,6 +568,33 @@ body.kilograms = 60.0
             "{what} {}",
             apart(&played, what)
         );
+    }
+}
+
+#[test]
+fn a_car_of_who_joined_left_against_a_crate_stays_as_still_as_the_host_has_it() {
+    for frames_it_is_driven in [160, 163] {
+        let mut played = two_in_a_yard(A_CRATE_AHEAD);
+
+        taps(&mut played, Pressed::KeyE);
+        played.frames(40);
+        presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+        played.frames(frames_it_is_driven);
+        presses(&mut played.guest, Pressed::KeyW, Press::Released);
+        presses(&mut played.guest, Pressed::Space, Press::Pressed);
+        played.frames(400);
+
+        let stood = place(&played.host, "car");
+
+        for _ in 0..600 {
+            played.frame();
+
+            let off = apart(&played, "car");
+
+            assert!(off < 0.02, "{frames_it_is_driven}: {off}");
+        }
+
+        assert!(place(&played.host, "car").distance(stood) < 1e-3);
     }
 }
 

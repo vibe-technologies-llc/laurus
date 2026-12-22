@@ -334,9 +334,16 @@ fn all_are_put_right_on_their_way(
         })
         .collect();
 
-    let goes = train.iter().any(|one| is_driven(world, *one))
-        && told.iter().any(|told| !rests(&told.moving));
-    let are_driven = goes && are_driven_again(world, (train, &told), &beside, remembered);
+    let went_here = train
+        .iter()
+        .filter_map(|one| remembered[0].things.get(one)?.goes.as_ref());
+    let goes = told
+        .iter()
+        .chain(went_here)
+        .any(|underway| !rests(&underway.moving));
+    let are_driven = goes
+        && train.iter().any(|one| is_driven(world, *one))
+        && are_driven_again(world, (train, &told), &beside, remembered);
 
     if !are_driven {
         for (one, told) in train.iter().zip(&told) {

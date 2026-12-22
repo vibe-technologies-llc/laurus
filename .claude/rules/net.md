@@ -296,6 +296,9 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   yet answered (`drives_again`), with what it tows, against what stands near it and the loose things the host told beside it, up to
   `MOST_STEPS_DRIVEN_AGAIN`; what is seen of it goes over a tenth of a second, turn and place, and five metres at once
   (`a_car_the_host_has_elsewhere_is_put_right_without_a_jump_while_it_is_driven`).
+- **It is driven again as long as either end has it going**, and shifted only where it rests at both. A shift adds how much
+  faster the host had it many steps ago, which its tyres have braked away here since; added at every telling, that shook a
+  parked car up by a metre (`a_car_of_who_joined_left_against_a_crate_stays_as_still_as_the_host_has_it`).
 - **What a vehicle tows is theirs with it** (`driven_and_towed_by`): all that joints tie to what they drive, one after another
   and up to `MOST_TOWED`, however far behind, so a sled on a rope goes the frame it is drawn
   (`a_sled_on_a_rope_behind_a_car_of_who_joined_goes_with_it_at_once_and_ends_where_the_host_has_it`). The host tells of it as
