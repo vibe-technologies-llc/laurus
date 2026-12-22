@@ -87,8 +87,7 @@ and holds what comes next.
 - [M] **Particles, further** (`particles.md`). Left: splashes; sparks and drops that meet what the depth picture shows;
   smoke that shades the ground and itself; particles seen in mirrors, through glass and in water; flames that light what
   is around them without a lamp hung in them.
-- [M] **Decals, further** (`decals.md`). Left: marks told to who joined, by their part, their place and what they hang from, which
-  the host alone sees until the game is saved; marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
+- [M] **Decals, further** (`decals.md`). Left: marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
   crack, which stays on one piece as the thing breaks; and a dropped picture whose box has the proportions of the picture, and not a
   square's.
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
@@ -229,8 +228,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Shelter by what has no solid** (`physics.md`): a model with no `solid` and what is strewn keep no wind off cloths and limbs.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
-- [S] **A guest who shoves something at a high frame rate** (`net.md`): at 144 frames a second they lose their lead over it, since their walk is
-  played again against where it is now.
 
 ## Animation
 
