@@ -64,7 +64,39 @@ laurus_scene::part! {
         called_key: String = String::new(), Kind::Text, "The key that name is looked up by in the tables of each language.";
         speaks_up: bool = false, Kind::Flag, "Whether a screen reader says it at once as it comes or changes, as it would a notice.";
     },
-    looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round, mirrors]
+    looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round, mirrors],
+    shown: {
+        "" [
+            shown,
+            rank as "Order",
+            stands as "Anchor",
+        ]
+        "Layout" [
+            holds as "Direction",
+            gathers as "Align",
+            gap in 0.0 .. 100.0,
+            within as "Padding" in 0.0 .. 100.0,
+            apart as "Margin" in 0.0 .. 100.0,
+        ]
+        "Size" [
+            wide as "Width",
+            high as "Height",
+            share,
+            fills as "Fills the rest",
+        ]
+        "Look" [
+            colour,
+            opacity,
+            round as "Roundness" in 0.0 .. 100.0,
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+        "Spoken" [
+            called as "Name",
+            called_key as "Key",
+            speaks_up as "Announce",
+            mirrors as "Mirrors",
+        ]
+    }
 }
 
 laurus_scene::part! {
@@ -80,7 +112,25 @@ laurus_scene::part! {
         key: String = String::new(), Kind::Text, "The key the words are looked up by in the tables of each language; nothing shows them as they are written.";
         given: String = String::new(), Kind::Text, "The values the looked up words name in braces, a line each, as coins = 3.";
     },
-    looks: [size, colour, opacity, shines, stands, wraps, font]
+    looks: [size, colour, opacity, shines, stands, wraps, font],
+    shown: {
+        "" [
+            says as "Text",
+            key,
+            given,
+        ]
+        "Type" [
+            font,
+            size in 1.0 .. 200.0,
+            stands as "Align",
+            wraps,
+        ]
+        "Look" [
+            colour,
+            opacity,
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+    }
 }
 
 laurus_scene::part! {
@@ -91,7 +141,18 @@ laurus_scene::part! {
         over_opacity: f32 = 1.0, SHARE, "How much that colour hides what is behind it, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     },
-    looks: [over, over_opacity, shines]
+    looks: [over, over_opacity, shines],
+    shown: {
+        "" [
+            tells,
+            is_on as "Enabled",
+        ]
+        "When chosen" [
+            over as "Colour",
+            over_opacity as "Opacity",
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+    }
 }
 
 laurus_scene::part! {
@@ -102,7 +163,11 @@ laurus_scene::part! {
         ground: [f32; 3] = GROUND, Kind::Colour, "The colour of the box behind it.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     },
-    looks: [size, colour, ground, shines]
+    looks: [size, colour, ground, shines],
+    shown: {
+        "" [is_ticked as "Ticked"]
+        "Look" [size in 1.0 .. 100.0, colour, ground as "Behind", shines as "Brightness" in 0.0 .. 5.0]
+    }
 }
 
 laurus_scene::part! {
@@ -117,7 +182,22 @@ laurus_scene::part! {
         knob: [f32; 3] = [0.95; 3], Kind::Colour, "The colour of the knob.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     },
-    looks: [thick, colour, ground, knob, shines]
+    looks: [thick, colour, ground, knob, shines],
+    shown: {
+        "" [
+            at as "Value",
+            least,
+            most,
+            step,
+        ]
+        "Look" [
+            thick as "Thickness" in 0.0 .. 100.0,
+            colour,
+            ground as "Behind",
+            knob,
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+    }
 }
 
 laurus_scene::part! {
@@ -128,7 +208,10 @@ laurus_scene::part! {
         is_secret: bool = false, Kind::Flag, "Whether what is typed is hidden, as a password is.";
         chosen: [f32; 3] = CHOSEN, Kind::Colour, "The colour behind the letters that are chosen.";
     },
-    looks: [chosen]
+    looks: [chosen],
+    shown: {
+        "" [hint, hint_key as "Hint key", most as "Most letters", is_secret as "Hidden", chosen as "Behind chosen"]
+    }
 }
 
 laurus_scene::part! {
@@ -154,7 +237,25 @@ laurus_scene::part! {
         share: f32 = 1.0, SHARE, "How much of it is shown, from 0 to 1.";
         way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS), "The way it is cut by its share: across, down, up or around.";
     },
-    looks: [file, edge, times, keeps_its_shape, colour, opacity, shines, way]
+    looks: [file, edge, times, keeps_its_shape, colour, opacity, shines, way],
+    shown: {
+        "" [
+            file,
+            keeps_its_shape as "Keeps shape",
+            times as "Scale" in 0.0 .. 4.0,
+            edge as "Edge kept",
+        ]
+        "Look" [
+            colour,
+            opacity,
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+        "Fill" [
+            share,
+            way as "Direction",
+            points as "Points at label",
+        ]
+    }
 }
 
 laurus_scene::part! {
@@ -168,7 +269,23 @@ laurus_scene::part! {
         ground_opacity: f32 = 1.0, SHARE, "How much what lies under it hides, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     },
-    looks: [way, thick, round, colour, ground, ground_opacity, shines]
+    looks: [way, thick, round, colour, ground, ground_opacity, shines],
+    shown: {
+        "" [
+            share,
+            way as "Direction",
+        ]
+        "Shape" [
+            thick as "Thickness" in 0.0 .. 100.0,
+            round as "Roundness" in 0.0 .. 100.0,
+        ]
+        "Look" [
+            colour,
+            ground as "Behind",
+            ground_opacity as "Behind opacity",
+            shines as "Brightness" in 0.0 .. 5.0,
+        ]
+    }
 }
 
 laurus_scene::part! {

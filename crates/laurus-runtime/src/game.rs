@@ -872,6 +872,28 @@ mod tests {
     }
 
     #[test]
+    fn every_field_of_a_part_arranged_in_groups_stands_in_one_of_them_once() {
+        for part in Game::default().registry().parts() {
+            let mut arranged: Vec<&str> = part
+                .shown
+                .iter()
+                .flat_map(|group| group.fields)
+                .map(|shown| shown.field)
+                .collect();
+            let mut fields: Vec<&str> = part.fields.iter().map(|field| field.name).collect();
+
+            if arranged.is_empty() {
+                continue;
+            }
+
+            arranged.sort_unstable();
+            fields.sort_unstable();
+
+            assert_eq!(arranged, fields, "{}", part.name);
+        }
+    }
+
+    #[test]
     fn phases_run_in_their_order_and_steps_before_the_frame_that_shows_them() {
         let mut game = Game::default();
 

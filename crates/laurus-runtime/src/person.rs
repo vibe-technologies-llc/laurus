@@ -47,6 +47,22 @@ scene::part! {
         lowered: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far their eyes are lowered, in metres, which a save keeps.";
         is_played: bool = false, Kind::Flag, "Whether the person plays them as the scene begins.";
         player: u32 = 1, Kind::number(1.0, 8.0, ""), "Which player walks as them: 1 is who plays or hosts the game, the others who join it over the network.";
+    },
+    shown: {
+        "" [
+            is_played as "Is played",
+            player,
+        ]
+        "Speed" [
+            pace as "Walks" in 0.0 .. 10.0,
+            hurry as "Hurries" in 1.0 .. 5.0,
+            creep as "Creeps",
+            leap as "Leaps" in 0.0 .. 3.0,
+        ]
+        "Crouching" [
+            crouch_stays as "Stays down",
+            lowered as "Eyes lowered",
+        ]
     }
 }
 

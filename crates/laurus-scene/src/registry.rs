@@ -17,6 +17,7 @@ use crate::{
         Clouds, Flat, FlatShape, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place,
         Region, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
+    showing::Group,
     spelt::{Spelt, is_put, is_set, is_taken, plain, written_as_spelt, written_of, written_with},
     value::{Field, Step, Value},
 };
@@ -32,6 +33,7 @@ pub struct Registered {
     pub says: &'static str,
     pub fields: &'static [Field],
     pub looks: &'static [&'static str],
+    pub shown: &'static [Group],
     pub(crate) steps: &'static [Step],
     pub(crate) checked: fn(&Table) -> std::result::Result<(), Wrong>,
     plain: fn(&Table) -> Option<Table>,
@@ -60,6 +62,7 @@ impl Registered {
             says: T::SAYS,
             fields: T::FIELDS,
             looks: T::LOOKS,
+            shown: T::SHOWN,
             steps: T::STEPS,
             checked: |table| T::read(table).map(|_| ()),
             plain: plain::<T>,

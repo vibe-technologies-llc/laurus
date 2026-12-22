@@ -44,6 +44,26 @@ laurus_scene::part! {
         carries: String = String::new(), Kind::Text, "The joint whose way over the ground moves the entity.";
         clips_of: String = String::new(), Kind::Text, "The file of another model whose clips this skeleton wears.";
         state: String = String::new(), Kind::Text, "Where it is in a graph of states, the names of states with a slash between.";
+    },
+    shown: {
+        "" [
+            clip,
+            plays as "Playing",
+            loops,
+            pace in -2.0 .. 2.0,
+            seconds as "Time",
+            next,
+        ]
+        "Blending" [
+            blends_over as "Blends over" in 0.0 .. 2.0,
+            along as "Speed ahead",
+            across as "Speed aside",
+            state,
+        ]
+        "Skeleton" [
+            carries as "Moved by joint",
+            clips_of as "Clips from",
+        ]
     }
 }
 

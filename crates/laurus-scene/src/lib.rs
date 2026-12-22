@@ -26,6 +26,7 @@ mod registry;
 mod rewritten;
 mod scene;
 mod shapes;
+mod showing;
 mod spelt;
 mod standing;
 mod tiles;
@@ -67,6 +68,7 @@ pub use crate::{
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     shapes::{Cut, FARTHEST_CORNER, MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
+    showing::{Group, Shown},
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     tiles::{MOST_TILES, Tiles},

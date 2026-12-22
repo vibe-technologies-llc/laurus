@@ -2,6 +2,7 @@ use bevy_ecs::component::{Component, Mutable};
 use toml::Table;
 
 use crate::{
+    showing::Group,
     spelt::Spelling,
     value::{Field, Refused, Step, Value},
 };
@@ -24,6 +25,7 @@ pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
     const SAYS: &'static str;
     const FIELDS: &'static [Field];
     const LOOKS: &'static [&'static str] = &[];
+    const SHOWN: &'static [Group] = &[];
     const STEPS: &'static [Step];
 
     fn get(&self, field: &str) -> Option<Value>;
@@ -97,6 +99,11 @@ macro_rules! part {
             $($field:ident: $held:ty = $unsaid:expr, $kind:expr, $field_says:literal;)*
         }
         $(, looks: [$($look:ident),* $(,)?])?
+        $(, shown: {$(
+            $title:literal $($folded:ident)? [$(
+                $of:ident $(as $label:literal)? $(in $low:literal .. $high:literal)?
+            ),* $(,)?]
+        )*})?
         $(, steps: $steps:expr)?
     ) => {
         #[derive(Clone, Debug, PartialEq)]
@@ -132,6 +139,31 @@ macro_rules! part {
                 },)*
             ];
             $(const LOOKS: &'static [&'static str] = &[$(stringify!($look),)*];)?
+            $(const SHOWN: &'static [$crate::Group] = {
+                const _: fn(&$part) = |part| {
+                    $($(let _ = &part.$of;)*)*
+                };
+
+                &[$($crate::Group {
+                    title: $title,
+                    is_folded: !<[&str]>::is_empty(&[$(stringify!($folded))?]),
+                    fields: &[$($crate::Shown {
+                        field: stringify!($of),
+                        label: {
+                            let _label: Option<&'static str> = None;
+                            $(let _label: Option<&'static str> = Some($label);)?
+
+                            _label
+                        },
+                        usual: {
+                            let _usual: Option<[f64; 2]> = None;
+                            $(let _usual: Option<[f64; 2]> = Some([$low, $high]);)?
+
+                            _usual
+                        },
+                    },)*],
+                },)*]
+            };)?
             const STEPS: &'static [$crate::Step] = {
                 let _steps: &'static [$crate::Step] = &[];
                 $(let _steps: &'static [$crate::Step] = $steps;)?

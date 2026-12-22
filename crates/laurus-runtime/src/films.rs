@@ -53,6 +53,23 @@ laurus_scene::part! {
         nits: f32 = 200.0, Kind::number(0.0, 10_000.0, "nits"), "How bright its white is, in nits.";
         decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud its sound is; 0 is as it was recorded.";
         group: String = CUTSCENES.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings its sound follows.";
+    },
+    shown: {
+        "" [
+            file,
+            plays as "Playing",
+            paused,
+            loops,
+        ]
+        "Picture" [
+            fills_the_screen as "Fills screen",
+            wide as "Width" in 0.0 .. 20.0,
+            nits as "Brightness" in 0.0 .. 1000.0,
+        ]
+        "Sound" [
+            decibels as "Volume" in -60.0 .. 20.0,
+            group,
+        ]
     }
 }
 

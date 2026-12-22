@@ -51,6 +51,22 @@ laurus_scene::part! {
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
         everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
         group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
+    },
+    shown: {
+        "" [
+            file,
+            plays as "Playing",
+            loops,
+            group,
+        ]
+        "Loudness" [
+            decibels as "Volume" in -60.0 .. 20.0,
+            pitch in 0.0 .. 3.0,
+        ]
+        "Place" [
+            everywhere as "Everywhere",
+            across as "Size" in 0.0 .. 10.0,
+        ]
     }
 }
 

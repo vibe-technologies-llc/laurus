@@ -65,6 +65,34 @@ laurus_scene::part! {
         drag: f32 = 0.4, Kind::number(0.0, 1e5, "N·s²/m²"), "How much the air holds it back as it speeds up.";
         anti_roll: f32 = 0.0, NEWTONS_A_METRE, "How hard a bar between the wheels of an axle keeps the car from leaning, in newtons a metre.";
         holds_grip: bool = true, Kind::Flag, "Whether a driven wheel is kept from spinning away under power.";
+    },
+    shown: {
+        "Engine" [
+            torque in 0.0 .. 1000.0,
+            peak_at as "Best at",
+            idle,
+            redline,
+        ]
+        "Gearbox" [
+            gears,
+            reverse,
+            final_drive as "Final drive",
+            shifts_by_hand as "By hand",
+            shifts_in as "Shifts in" in 0.0 .. 1.0,
+        ]
+        "Brakes" [
+            brakes as "Brake",
+            handbrake,
+        ]
+        "Steering" [
+            steers as "Most",
+            steers_in as "Turns in" in 0.0 .. 2.0,
+        ]
+        "Handling" [
+            drag,
+            anti_roll as "Anti-roll",
+            holds_grip as "Holds grip",
+        ]
     }
 }
 
@@ -80,6 +108,24 @@ laurus_scene::part! {
         held_by_hand: bool = false, Kind::Flag, "Whether the handbrake holds it.";
         grip: f32 = 1.0, Kind::number(0.0, 10.0, ""), "How well it holds the ground, as a multiple of its load.";
         kilograms: f32 = 15.0, Kind::number(0.1, 1e5, "kg"), "How heavy it is, in kilograms.";
+    },
+    shown: {
+        "" [
+            radius,
+            width,
+            grip in 0.0 .. 3.0,
+            kilograms as "Mass",
+        ]
+        "Spring" [
+            travel in 0.0 .. 1.0,
+            stiffness,
+            damping,
+        ]
+        "Role" [
+            steers,
+            drives,
+            held_by_hand as "Handbrake",
+        ]
     }
 }
 

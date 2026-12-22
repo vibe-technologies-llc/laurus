@@ -49,6 +49,23 @@ laurus_scene::part! {
         slowed: f32 = 1.0, Kind::number(0.0, 100.0, ""), "How much it is held back from swinging past its rest: 1 shuts it, below it swings through and above it creeps.";
         breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
         is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
+    },
+    shown: {
+        "Limits" [
+            least,
+            most,
+            breaks_over as "Breaks over",
+            is_broken as "Is broken",
+        ]
+        "Motor" [
+            turns as "Speed",
+            strength,
+        ]
+        "Rest" [
+            rests_at as "Rests at",
+            pull,
+            slowed in 0.0 .. 3.0,
+        ]
     }
 }
 

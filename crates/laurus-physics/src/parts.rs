@@ -32,6 +32,24 @@ laurus_scene::part! {
         layer: String = String::new(), Kind::Text, "The name of the layer it is on.";
         passes: String = String::new(), Kind::Text, "The layers it goes through, named with commas between.";
         sounds_like: String = Sounds::Stone.name().to_owned(), Kind::OneOf(&Sounds::NAMES), "What it is made of to sound: stone, wood, glass, cloth, metal, earth or water.";
+    },
+    shown: {
+        "" [
+            shape,
+            size,
+        ]
+        "Surface" [
+            friction in 0.0 .. 2.0,
+            bounce,
+            density in 0.0 .. 8000.0,
+            sounds_like as "Sounds like",
+        ]
+        "Contact" [
+            lets_through as "Lets through",
+            is_climbed as "Can be climbed",
+            layer,
+            passes as "Goes through",
+        ]
     }
 }
 
@@ -42,6 +60,15 @@ laurus_scene::part! {
         gravity: f32 = 1.0, Kind::number(-100.0, 100.0, "×"), "How many times as strongly it falls as other things do.";
         drag: f32 = 0.0, A_SECOND, "How fast it loses speed as it goes, a share every second.";
         spin_drag: f32 = 0.1, A_SECOND, "How fast it loses spin as it turns, a share every second.";
+    },
+    shown: {
+        "" [
+            moves,
+            kilograms as "Mass",
+            gravity in -2.0 .. 2.0,
+            drag in 0.0 .. 5.0,
+            spin_drag as "Spin drag" in 0.0 .. 5.0,
+        ]
     }
 }
 
@@ -68,6 +95,40 @@ laurus_scene::part! {
         kicks_off: f32 = 0.0, Kind::number(0.0, 100.0, "m/s"), "How fast a leap pushes them away from a wall they are at in the air, in metres a second; 0 never does.";
         layer: String = String::new(), Kind::Text, "The name of the layer they are on.";
         passes: String = String::new(), Kind::Text, "The layers they go through, named with commas between.";
+    },
+    shown: {
+        "" [
+            height,
+            width,
+            crouched as "Crouched height",
+            kilograms as "Mass",
+            density in 0.0 .. 2000.0,
+        ]
+        "Ground" [
+            step as "Step up" in 0.0 .. 1.0,
+            slope as "Steepest slope",
+            keeps as "Keeps speed" in 0.0 .. 3.0,
+            slides in 0.0 .. 3.0,
+        ]
+        "Air" [
+            gravity in 0.0 .. 3.0,
+            leaps_late as "Leaps late" in 0.0 .. 0.5,
+            leaps_early as "Leaps early" in 0.0 .. 0.5,
+        ]
+        "Agility" [
+            vaults as "Vaults up to",
+            reaches as "Grabs up to",
+            runs_on_walls as "Runs on walls" in 0.0 .. 3.0,
+            kicks_off as "Kicks off walls" in 0.0 .. 10.0,
+        ]
+        "Contact" [
+            layer,
+            passes as "Goes through",
+        ]
+        "Now" folded [
+            crouches,
+            is_low as "Is crouched",
+        ]
     }
 }
 

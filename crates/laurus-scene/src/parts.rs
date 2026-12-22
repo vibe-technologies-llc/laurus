@@ -28,6 +28,15 @@ crate::part! {
         pitch: f32 = 0.0, WHOLE_TURNS, "How far it looks up, in degrees; negative looks down.";
         roll: f32 = 0.0, WHOLE_TURNS, "How far it leans to the right, in degrees.";
         scale: f32 = 1.0, Kind::number(1e-6, 1e6, "×"), "How many times as large it is.";
+    },
+    shown: {
+        "" [
+            at as "Position",
+            bearing,
+            pitch,
+            roll,
+            scale,
+        ]
     }
 }
 
@@ -38,12 +47,30 @@ crate::part! {
         lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
         kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
         keeps_volume: f32 = 0.0, SHARE, "How far what twists between two joints keeps its volume, from 0 to 1; 0 bends it as glTF does.";
+    },
+    shown: {
+        "" [
+            file,
+        ]
+        "Light" [
+            nits as "Glow" in 0.0 .. 10.0,
+            lamps as "Lamps" in 0.0 .. 10.0,
+            kelvin as "Temperature" in 1000.0 .. 12_000.0,
+        ]
+        "Bending" [
+            keeps_volume as "Keeps volume" in 0.0 .. 1.0,
+        ]
     }
 }
 
 crate::part! {
     "static" => Static says "Says a thing never moves, so its light may be kept from one frame to the next." {
         bakes: bool = true, Kind::Flag, "Whether its light goes into what is kept of bounced light.";
+    },
+    shown: {
+        "" [
+            bakes as "Keeps its light",
+        ]
     }
 }
 
@@ -52,6 +79,13 @@ crate::part! {
         heights: String = String::new(), Kind::Text, "The picture of heights, from black for the lowest to white for the highest.";
         across: f32 = 1000.0, Kind::number(1.0, 1e5, "m"), "How far across its longer side is, in metres.";
         rises: f32 = 100.0, Kind::number(0.0, 1e5, "m"), "How high white stands over black, in metres.";
+    },
+    shown: {
+        "" [
+            heights as "Height map",
+            across as "Width",
+            rises as "Height",
+        ]
     }
 }
 
@@ -70,6 +104,29 @@ crate::part! {
         lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The lowest height it lies at, in metres; nothing sets no least.";
         highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The highest height it lies at, in metres; nothing sets no most.";
         painted: String = String::new(), Kind::Text, "A picture that says where it lies, white where it does and black where it does not.";
+    },
+    shown: {
+        "" [
+            over as "Order",
+            repeats as "Repeats every" in 0.1 .. 20.0,
+            tint,
+        ]
+        "Pictures" [
+            colour,
+            relief,
+            rough as "Roughness",
+        ]
+        "Surface" [
+            roughness,
+            stands_out as "Relief" in 0.0 .. 3.0,
+        ]
+        "Where it lies" [
+            flattest as "Least slope",
+            steepest as "Most slope",
+            lowest as "Least height",
+            highest as "Most height",
+            painted as "Mask",
+        ]
     }
 }
 
@@ -89,6 +146,28 @@ crate::part! {
         lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The lowest height they grow at, in metres; nothing sets no least.";
         highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The highest height they grow at, in metres; nothing sets no most.";
         painted: String = String::new(), Kind::Text, "A picture that says where they grow, white where they do and black where they do not.";
+    },
+    shown: {
+        "" [
+            model,
+            a_square_metre as "Density" in 0.0 .. 20.0,
+            gathers as "Patches",
+            number as "Seed",
+        ]
+        "Each one" [
+            smallest in 0.0 .. 3.0,
+            largest in 0.0 .. 3.0,
+            leans as "Leans to slope",
+            sinks in -1.0 .. 1.0,
+            sways as "Sways in wind" in 0.0 .. 3.0,
+        ]
+        "Where they grow" [
+            flattest as "Least slope",
+            steepest as "Most slope",
+            lowest as "Least height",
+            highest as "Most height",
+            painted as "Mask",
+        ]
     }
 }
 
@@ -96,6 +175,12 @@ crate::part! {
     "wind" => Wind says "The wind of the whole scene, which raises waves, moves clouds and sways what is sown." {
         toward: f32 = 90.0, WHOLE_TURNS, "The bearing it blows toward, in degrees.";
         speed: f32 = 4.0, Kind::number(0.0, 100.0, "m/s"), "How fast it blows, in metres a second.";
+    },
+    shown: {
+        "" [
+            toward as "Direction",
+            speed in 0.0 .. 30.0,
+        ]
     }
 }
 
@@ -107,12 +192,29 @@ crate::part! {
         clear: f32 = 8.0, Kind::number(1e-3, 1e5, "m"), "How many metres one sees into it before it is dark.";
         murky: f32 = 0.06, SHARE, "How much of its colour the water takes up, from 0 to 1.";
         ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as high its waves are.";
+    },
+    shown: {
+        "" [
+            wide as "Width",
+            long as "Length",
+            ripples as "Waves" in 0.0 .. 3.0,
+        ]
+        "Colour" [
+            colour,
+            clear as "Clarity" in 0.0 .. 50.0,
+            murky as "Murkiness",
+        ]
     }
 }
 
 crate::part! {
     "region" => Region says "Makes what an entity holds a region of a world that is never loaded whole." {
         reach: f32 = 200.0, Kind::number(1.0, 1e6, "m"), "How near an eye must come for it to be loaded, in metres.";
+    },
+    shown: {
+        "" [
+            reach as "Loads within",
+        ]
     }
 }
 
@@ -121,6 +223,13 @@ crate::part! {
         lumens: f32 = 800.0, Kind::number(0.0, 1e12, "lm"), "How much light it gives, in lumens.";
         kelvin: f32 = 2700.0, LIGHT_OF_A_BODY, "The colour of its light, in kelvin.";
         radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m"), "How large the light itself is, in metres, which softens its shadows.";
+    },
+    shown: {
+        "" [
+            lumens as "Brightness" in 0.0 .. 5000.0,
+            kelvin as "Temperature" in 1000.0 .. 12_000.0,
+            radius as "Source size" in 0.0 .. 1.0,
+        ]
     }
 }
 
@@ -128,6 +237,12 @@ crate::part! {
     "spot" => Spot says "Makes a lamp a cone of light that shines the way its entity faces." {
         inner: f32 = 20.0, Kind::number(0.0, 90.0, "°"), "How far from its middle the light is still at full strength, in degrees.";
         outer: f32 = 40.0, Kind::number(0.0, 90.0, "°"), "How far from its middle the light has gone out, in degrees.";
+    },
+    shown: {
+        "" [
+            inner as "Inner angle",
+            outer as "Outer angle",
+        ]
     }
 }
 
@@ -139,6 +254,17 @@ crate::part! {
         stops: Option<f32> = None, STOPS, "A fixed exposure in stops; nothing meters the light.";
         brighter: f32 = 0.0, STOPS, "How many stops brighter than metered the picture is made.";
         white: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light the eye is used to, in kelvin; nothing leaves it to the scene.";
+    },
+    shown: {
+        "" [
+            field as "Field of view",
+            rank as "Order",
+        ]
+        "Exposure" [
+            stops as "Fixed" in -10.0 .. 20.0,
+            brighter as "Correction" in -4.0 .. 4.0,
+            white as "White balance" in 2000.0 .. 12_000.0,
+        ]
     }
 }
 
@@ -157,6 +283,29 @@ crate::part! {
         moon_across: f32 = 0.52, Kind::number(0.0, 90.0, "°"), "How wide the moon looks, in degrees.";
         stars: f32 = 0.0, TIMES, "How many times as bright the stars are; 0 is none.";
         stars_bearing: f32 = 0.0, WHOLE_TURNS, "How far the stars are turned about what is straight up, in degrees.";
+    },
+    shown: {
+        "Sun" [
+            sun_height as "Height",
+            sun_bearing as "Bearing",
+            lux as "Brightness" in 0.0 .. 130_000.0,
+            kelvin as "Temperature" in 1000.0 .. 12_000.0,
+            sun_across as "Size" in 0.0 .. 5.0,
+        ]
+        "Air" [
+            haze in 0.0 .. 10.0,
+            ground as "Light off ground",
+            above_the_sea as "Altitude",
+        ]
+        "Moon" folded [
+            moon_height as "Height",
+            moon_bearing as "Bearing",
+            moon_across as "Size" in 0.0 .. 5.0,
+        ]
+        "Stars" folded [
+            stars as "Brightness" in 0.0 .. 10.0,
+            stars_bearing as "Bearing",
+        ]
     }
 }
 
@@ -167,6 +316,17 @@ crate::part! {
         forward: f32 = 0.7, Kind::number(-0.95, 0.95, ""), "How much of that light goes on ahead, from -0.95 to 0.95.";
         level: f64 = 0.0, Kind::number(-1e7, 1e7, "m"), "The height it is full up to, in metres.";
         thins_over: f32 = 30.0, Kind::number(0.01, 1e6, "m"), "How many metres above its level it falls to a third.";
+    },
+    shown: {
+        "" [
+            visibility,
+            colour,
+        ]
+        "Shape" [
+            level as "Height",
+            thins_over as "Thins over" in 0.0 .. 200.0,
+            forward as "Scatters ahead" in -0.95 .. 0.95,
+        ]
     }
 }
 
@@ -178,6 +338,18 @@ crate::part! {
         visibility: f32 = 80.0, Kind::number(1.0, 1e6, "m"), "How far one sees within them, in metres.";
         across: f32 = 2500.0, Kind::number(10.0, 1e6, "m"), "How far across a cloud is, in metres.";
         pattern: u32 = 0, Kind::number(0.0, 1e6, ""), "Tells one sky from another.";
+    },
+    shown: {
+        "" [
+            covers as "Coverage",
+            across as "Size" in 100.0 .. 10_000.0,
+            pattern as "Seed",
+        ]
+        "Layer" [
+            level as "Base",
+            thick as "Thickness" in 0.0 .. 4000.0,
+            visibility as "Seen within",
+        ]
     }
 }
 
@@ -189,6 +361,18 @@ crate::part! {
         colour: [f32; 3] = [0.95; 3], Kind::Colour, "What colour of the light it meets it gives back.";
         forward: f32 = 0.7, Kind::number(-0.95, 0.95, ""), "How much of that light goes on ahead, from -0.95 to 0.95.";
         thins_over: f32 = 0.5, Kind::number(0.0, 1e6, "m"), "How many metres at its edges it thins over.";
+    },
+    shown: {
+        "" [
+            shape,
+            size,
+            visibility,
+            colour,
+        ]
+        "Look" [
+            thins_over as "Soft edge" in 0.0 .. 5.0,
+            forward as "Scatters ahead" in -0.95 .. 0.95,
+        ]
     }
 }
 
@@ -234,6 +418,56 @@ crate::part! {
         columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across.";
         rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down.";
         number: u32 = 0, Kind::number(0.0, 1e6, ""), "Tells one from another; the same number does the same every time.";
+    },
+    shown: {
+        "" [
+            plays as "Playing",
+            a_second as "Rate" in 0.0 .. 500.0,
+            life as "Lifetime" in 0.0 .. 10.0,
+            varies as "Variation",
+            already_going as "Already going",
+        ]
+        "Start" [
+            from as "Starts in",
+            size,
+            speed in 0.0 .. 20.0,
+            spread,
+            burst as "At once" in 0.0 .. 500.0,
+            let_go as "Bursts so far",
+        ]
+        "Motion" [
+            weight in -2.0 .. 2.0,
+            drag in 0.0 .. 10.0,
+            swirls as "Swirl" in 0.0 .. 5.0,
+            spin in 0.0 .. 720.0,
+            streaks as "Stretch" in 0.0 .. 1.0,
+        ]
+        "Picture" [
+            picture,
+            columns,
+            rows,
+            ragged as "Raggedness",
+            number as "Seed",
+        ]
+        "Young" [
+            young_size as "Size" in 0.0 .. 5.0,
+            young_colour as "Colour",
+            young_opacity as "Opacity",
+            young_nits as "Glow",
+        ]
+        "Ripe" [
+            ripe as "Ripe at",
+            ripe_size as "Size" in 0.0 .. 5.0,
+            ripe_colour as "Colour",
+            ripe_opacity as "Opacity",
+            ripe_nits as "Glow",
+        ]
+        "Old" [
+            old_size as "Size" in 0.0 .. 5.0,
+            old_colour as "Colour",
+            old_opacity as "Opacity",
+            old_nits as "Glow",
+        ]
     }
 }
 
@@ -251,6 +485,12 @@ crate::part! {
     "flat" => Flat says "Makes a scene flat: every view looks straight down and sprites and tilemaps stand in it." {
         high: f32 = 10.0, HIGH_IN_A_VIEW, "How many metres a view shows from bottom to top where it says no height of its own.";
         falls: bool = true, Kind::Flag, "Whether things fall down the picture, as seen from the side; without it they lie on the plane, as seen from above.";
+    },
+    shown: {
+        "" [
+            high as "Height shown",
+            falls as "Things fall",
+        ]
     }
 }
 
@@ -272,6 +512,19 @@ crate::part! {
         columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across.";
         rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down.";
         frame: u32 = 0, FRAME, "Which frame of the sheet it shows, counted along the rows.";
+    },
+    shown: {
+        "" [picture, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
+        "Order" [layer, nearest as "Pixel art"]
+        "Size" [
+            wide as "Width",
+            high as "Height",
+            pivot_across as "Pivot across",
+            pivot_up as "Pivot up",
+            flips_across as "Flip across",
+            flips_up as "Flip up",
+        ]
+        "Sheet" [columns, rows, frame]
     }
 }
 
@@ -282,6 +535,15 @@ crate::part! {
         plays: bool = true, Kind::Flag, "Whether it is playing.";
         seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "How far into the clip it is, in seconds.";
         next: String = String::new(), Kind::Text, "The clip that follows where this one ends; nothing goes on with it.";
+    },
+    shown: {
+        "" [
+            clip,
+            plays as "Playing",
+            seconds as "Time",
+            next,
+            clips,
+        ]
     }
 }
 
@@ -312,5 +574,10 @@ crate::part! {
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
+    },
+    shown: {
+        "" [tileset, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
+        "Grid" [pixels as "Tile in pixels", metres as "Tile in metres", tiles]
+        "Order" [layer, nearest as "Pixel art"]
     }
 }

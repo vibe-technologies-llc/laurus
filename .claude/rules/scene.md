@@ -47,6 +47,14 @@ spot = { inner = 20.0, outer = 45.0 }
   by its kind** (`Kind::Entity`), which is how the editor finds it as the entity gets another id; any text fits, since
   who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`). **A field that is
   text with a shape of its own says so by its kind too** (`Kind::Keys`, `cutscenes.md`), so what is wrong in it refuses the scene.
+- **How a part is laid out for a person is declared with it**, `shown:` after its `looks`: its fields in groups (`Group`),
+  each with a title, the first without one, and `folded` where a scene seldom needs it. A field may be given a
+  label plainer than its name and the range that is usual of it, narrower than what it may hold, which is what a drag runs over
+  (`Shown`, `a_part_says_in_which_groups_and_by_which_words_its_fields_are_shown`). A share from 0 to 1 and an angle need no range said.
+  It names fields and holds nothing a file stores, so arranging a part again is no change of format. A group that names
+  a field the part lacks does not compile, one that forgets a field or has it twice fails
+  `every_field_of_a_part_arranged_in_groups_stands_in_one_of_them_once`, and a part with none shows its fields as they
+  are declared.
 - **Only what differs from the unsaid value is written**, so changing one is a change of format
   and takes a step. **The fields a part names as its `looks` are the exception**, those a style may say in its place
   (`interface.md`): one that was said is written though it says the unsaid value, since it then stands over a style. `Spelt`

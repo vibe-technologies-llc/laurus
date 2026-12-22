@@ -30,6 +30,27 @@ laurus_scene::part! {
         heard_at: Option<[f64; 3]> = None, Kind::Place, "Where the last sound it heard came from.";
         unheard: f64 = 0.0, SECONDS, "How long it has heard no sound, in seconds.";
         heard: String = String::new(), Kind::Text, "A word it was told, heeded at its next step.";
+    },
+    shown: {
+        "" [
+            state,
+            watches,
+        ]
+        "Sight" [
+            sight as "Sees up to",
+            view as "Sees across",
+            seen_at as "Last seen at",
+            unseen as "Unseen for",
+        ]
+        "Hearing" [
+            hearing as "Hears up to",
+            heard_at as "Heard at",
+            unheard as "Unheard for",
+            heard as "Was told",
+        ]
+        "Now" folded [
+            seconds as "In state for",
+        ]
     }
 }
 
@@ -47,6 +68,26 @@ laurus_scene::part! {
         then: String = String::new(), Kind::Text, "The state it turns to once it is done.";
         plays: String = String::new(), Kind::Text, "A clip played over the model as it is entered.";
         begins: bool = false, Kind::Flag, "Whether the mind begins in it.";
+    },
+    shown: {
+        "" [
+            name,
+            does,
+            begins as "Begins here",
+            plays as "Plays clip",
+        ]
+        "Where" [
+            at as "Toward",
+            to as "Place",
+            by as "Led by",
+            within as "There within",
+            reach as "Reaches",
+            speed in 0.0 .. 10.0,
+        ]
+        "After" [
+            lasts,
+            then,
+        ]
     }
 }
 

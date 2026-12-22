@@ -11,6 +11,18 @@ laurus_scene::part! {
         skips: bool = true, Kind::Flag, "Whether whoever plays may skip it.";
         holds: bool = true, Kind::Flag, "Whether whoever plays is held still while it plays.";
         comes_back_over: f64 = 0.0, SECONDS, "How many of its last seconds the view eases back over to where whoever plays looks from.";
+    },
+    shown: {
+        "" [
+            plays as "Playing",
+            seconds as "Time",
+            lasts as "Length",
+        ]
+        "Whoever plays" [
+            skips as "May skip",
+            holds as "Held still",
+            comes_back_over as "Eases back",
+        ]
     }
 }
 
@@ -25,6 +37,21 @@ laurus_scene::part! {
         eases: String = EASED_IN_AND_OUT.to_owned(), Kind::OneOf(&CURVES), "The curve it goes along the dolly by: linear, in, out or in-out.";
         faces_along: bool = false, Kind::Flag, "Whether the camera faces the way the dolly leads.";
         sees: String = String::new(), Kind::Entity, "Whom the camera keeps its face to; nothing leaves it turned as its view is.";
+    },
+    shown: {
+        "" [
+            begins,
+            from as "View",
+            sees as "Looks at",
+            eases_over as "Eases over" in 0.0 .. 5.0,
+        ]
+        "Along a dolly" [
+            along as "Dolly",
+            leaves_at as "Starts at",
+            comes_to as "Ends at",
+            eases as "Curve",
+            faces_along as "Faces ahead",
+        ]
     }
 }
 
