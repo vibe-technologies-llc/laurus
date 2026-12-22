@@ -10,8 +10,8 @@ use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Decorations, Event, Size, Wait, Window as _};
 use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, Spot, View};
 use laurus_runtime::{
-    Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Record, Request, Session,
-    Stage, Step, Validation, Window, window_for,
+    Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Pointed, Press, Record, Request,
+    Session, Stage, Step, Validation, Window, window_for,
 };
 use laurus_scene::{Clock, Id};
 use laurus_script::Said;
@@ -707,7 +707,7 @@ struct Editing {
     sheets: Sheets,
     frames: usize,
     looks: Option<View>,
-    found: Vec<Option<Id>>,
+    found: Vec<Option<Pointed>>,
     was_still: Vec<bool>,
     accounts: Vec<Option<Account>>,
 }
@@ -771,7 +771,7 @@ impl Overseer for Editing {
 
         if let Some(watched) = around.watched {
             if let Some(found) = watched.found {
-                self.found.push(found.map(|pointed| pointed.id));
+                self.found.push(found);
             }
 
             self.works_on(watched.stage);
@@ -872,7 +872,16 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
 
     let square = Id::new("square").expect("an id");
 
-    assert_eq!(editing.found[2], Some(square));
+    let looks = editing.looks.expect("a view");
+    let found = editing.found[2].as_ref().expect("the square");
+
+    assert_eq!(found.id, square);
+    assert!(
+        found.facing.dot(looks.toward) < -0.999,
+        "{} seen toward {}",
+        found.facing,
+        looks.toward
+    );
     assert_eq!(editing.found.last(), Some(&None));
     assert!(editing.was_still[..10].iter().all(|is_still| *is_still));
     assert!(editing.was_still[10..15].iter().all(|is_still| !is_still));

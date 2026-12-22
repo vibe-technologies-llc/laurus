@@ -13,6 +13,7 @@ use std::{
 };
 
 use egui::{Pos2, Rect, Ui};
+use glam::Vec3;
 use laurus_core::span;
 use laurus_scene::Id;
 use parking_lot::Mutex;
@@ -46,10 +47,20 @@ pub struct Carried {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Beneath {
+    pub id: Id,
+    pub facing: Vec3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Landing {
+    pub at: [f64; 3],
+    pub under: Option<Beneath>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Goes {
-    IntoTheView {
-        stands: [f64; 3],
-    },
+    IntoTheView(Landing),
     IntoAField {
         of: BTreeSet<Id>,
         part: String,
@@ -236,12 +247,12 @@ impl Bringing {
         Ok(ticket)
     }
 
-    pub fn is_seen_to_stand(&mut self, ticket: Ticket, at: [f64; 3]) {
+    pub fn is_seen_to_stand(&mut self, ticket: Ticket, at: &Landing) {
         for coming in &mut self.coming {
             if coming.ticket == ticket
-                && let Goes::IntoTheView { stands } = &mut coming.goes
+                && let Goes::IntoTheView(spot) = &mut coming.goes
             {
-                *stands = at;
+                spot.clone_from(at);
             }
         }
     }

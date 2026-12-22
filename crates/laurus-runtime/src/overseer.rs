@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Framing, Key, Size, Steer, Writing};
 use laurus_render::{Account, Area, Culled, Gpu, Overlay, Rays, Spot, Timed, View};
@@ -11,6 +12,7 @@ use crate::{error::Result, stage::Stage, telling::FrameTold};
 pub struct Pointed {
     pub id: Id,
     pub metres_ahead: f32,
+    pub facing: Vec3,
 }
 
 #[derive(Clone, Debug, PartialEq)]

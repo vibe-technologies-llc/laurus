@@ -4,7 +4,7 @@ use egui::{Color32, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, Ui,
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Flat, Standing as InTheWorld, View};
 use laurus_runtime::{InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
-use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen, Written};
+use laurus_scene::{Decal, Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
     dollies::Dollies,
@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     bench::Bench,
-    bringing::{Goes, Ticket},
+    bringing::{Beneath, Goes, Landing, Ticket},
     camera::Camera,
     document::{Document, Hand, Stood},
     dragging::{Does, Load, Mark, Refused, Where, Would},
@@ -197,9 +197,17 @@ impl Marks {
             .filter(|(_, written)| {
                 has_a_place(written)
                     && !written.parts.contains_key("model")
-                    && ["view", "lamp", "sound", "walker", "particles", "point"]
-                        .iter()
-                        .any(|part| written.parts.contains_key(*part))
+                    && [
+                        "view",
+                        "lamp",
+                        "sound",
+                        "walker",
+                        "particles",
+                        "point",
+                        "decal",
+                    ]
+                    .iter()
+                    .any(|part| written.parts.contains_key(*part))
             })
             .take(MOST_MARKS)
             .map(|(id, written)| (id.clone(), glyph_of(written)))
@@ -517,7 +525,7 @@ impl Viewport {
             (Why::Choosing { adds: true, .. }, None) => {}
 
             (Why::Placing(file), found) => {
-                bench.place(&file, rounded(self.point_under(camera, at, found.as_ref())));
+                bench.place(&file, self.spot_under(camera, at, found.as_ref()));
             }
 
             (Why::Carrying, found) => {
@@ -525,10 +533,20 @@ impl Viewport {
             }
 
             (Why::Dropping(ticket), found) => {
-                let stands = rounded(self.point_under(camera, at, found.as_ref()));
+                let spot = self.spot_under(camera, at, found.as_ref());
 
-                bench.bringing.is_seen_to_stand(ticket, stands);
+                bench.bringing.is_seen_to_stand(ticket, &spot);
             }
+        }
+    }
+
+    fn spot_under(&self, camera: &Camera, at: Pos2, found: Option<&Pointed>) -> Landing {
+        Landing {
+            at: rounded(self.point_under(camera, at, found)),
+            under: found.map(|pointed| Beneath {
+                id: pointed.id.clone(),
+                facing: pointed.facing,
+            }),
         }
     }
 
@@ -604,10 +622,10 @@ impl Viewport {
             }
 
             Load::Outside(files) => {
-                let stands = rounded(self.point_under(camera, at, None));
+                let spot = self.spot_under(camera, at, None);
 
                 self.pointing = bench
-                    .brings_into_the_view(files, stands)
+                    .brings_into_the_view(files, spot)
                     .map(|ticket| Pointing {
                         at,
                         why: Why::Dropping(ticket),
@@ -624,7 +642,7 @@ impl Viewport {
             .coming()
             .iter()
             .filter_map(|coming| match coming.goes {
-                Goes::IntoTheView { stands } => Some(DVec3::from(stands)),
+                Goes::IntoTheView(ref spot) => Some(DVec3::from(spot.at)),
                 Goes::IntoAField { .. } | Goes::ToTheTree { .. } | Goes::ToAFolder { .. } => None,
             });
 
@@ -1134,6 +1152,10 @@ impl Viewport {
                 frustum(&standing, view.field, self.shown_in.aspect_ratio(), line);
             }
 
+            if let Some(decal) = written.part::<Decal>() {
+                box_of_a_decal(&standing, &decal, line);
+            }
+
             if let Some(lamp) = written.part::<Lamp>() {
                 circle(&standing, 0.0, lamp.radius, line);
 
@@ -1179,6 +1201,22 @@ fn rounded(stands: DVec3) -> [f64; 3] {
     stands
         .to_array()
         .map(|part| (part * 1000.0).round() / 1000.0)
+}
+
+fn box_of_a_decal(standing: &Standing, decal: &Decal, line: impl Fn(DVec3, DVec3)) {
+    let half = DVec3::from(decal.size).as_vec3() * 0.5;
+    let corners = corners_of(&Reach {
+        standing: *standing,
+        within: [-half, half],
+    });
+
+    for from in 0..corners.len() {
+        for axis in (0..3).filter(|axis| from >> axis & 1 == 0) {
+            line(corners[from], corners[from | 1 << axis]);
+        }
+    }
+
+    line(standing.at, standing.point(Vec3::Z * half.z));
 }
 
 fn circle(standing: &Standing, ahead: f32, radius: f32, line: impl Fn(DVec3, DVec3)) {

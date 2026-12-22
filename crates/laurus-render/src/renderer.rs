@@ -4,6 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_core::{span, waiting};
 use laurus_platform::{Size, Window};
@@ -56,6 +57,7 @@ pub struct Seen<'a> {
 pub struct Found {
     pub whose: u64,
     pub metres_ahead: f32,
+    pub facing: Vec3,
 }
 
 pub enum Showing<'a> {
@@ -720,12 +722,13 @@ impl Renderer {
         }
 
         self.found = reading.and_then(|reading| {
-            let [number, metres_ahead, ..] = *ran.pixels(reading).first()?;
+            let [number, metres_ahead, across, up] = *ran.pixels(reading).first()?;
             let (_, _, readied) = seen.as_ref()?;
 
             Some(Found {
                 whose: readied.whose(standing?, (number as u32).checked_sub(1)?)?,
                 metres_ahead,
+                facing: unfolded([across, up]),
             })
         });
 
@@ -735,6 +738,18 @@ impl Renderer {
 
         Ok(Drawn::Presented)
     }
+}
+
+fn unfolded([across, up]: [f32; 2]) -> Vec3 {
+    let ahead = 1.0 - across.abs() - up.abs();
+    let under = (-ahead).max(0.0);
+
+    Vec3::new(
+        across - under.copysign(across),
+        up - under.copysign(up),
+        ahead,
+    )
+    .normalize_or(Vec3::Y)
 }
 
 pub(crate) fn screened_onto<'a>(

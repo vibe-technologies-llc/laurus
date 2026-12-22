@@ -57,7 +57,7 @@ struct Struck {
     facing: Vec3,
 }
 
-fn facing_out(facing: Vec3) -> Mat3 {
+pub fn facing_out(facing: Vec3) -> Mat3 {
     let up = if f64::from(facing.y.abs()) > COSINE_OF_WHAT_LIES_FLAT {
         Vec3::NEG_Z
     } else {

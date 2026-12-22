@@ -1753,6 +1753,7 @@ impl Stage {
             .map(|(_, id)| Pointed {
                 id: id.clone(),
                 metres_ahead: found.metres_ahead,
+                facing: found.facing,
             })
     }
 

@@ -7,6 +7,7 @@ public struct Finding
 [[vk::binding(0, 0)]] Texture2D<uint2> seen;
 [[vk::binding(1, 0)]] Texture2D<float> away;
 [[vk::binding(2, 0)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> found;
+[[vk::binding(3, 0)]] Texture2D<float4> facing;
 [[vk::push_constant]] Finding finding;
 
 [shader("compute")]
@@ -19,5 +20,5 @@ void computeMain(uint3 pixel : SV_DispatchThreadID)
 
     uint2 at = min(uint2((float2(finding.shownAt) + 0.5) / float2(finding.shown) * float2(traced)), traced - 1);
 
-    found[pixel.xy] = float4(float(seen[at].x), away[at], 0.0, 0.0);
+    found[pixel.xy] = float4(float(seen[at].x), away[at], facing[at].zw);
 }

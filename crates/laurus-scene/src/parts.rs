@@ -405,6 +405,33 @@ crate::part! {
         fades: f32 = 0.2, SHARE, "The share of its depth it fades over toward each end, from 0 to 1.";
         over: u32 = 0, Kind::number(0.0, 1e6, ""), "Where it lies in the order of decals; a higher one lies over a lower.";
         laid: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "Which of the marks a game has left it is, counted from the first; the first go when there are too many, and 0 is none of them.";
+    },
+    shown: {
+        "" [
+            picture,
+            size,
+            tint,
+            opacity,
+            falls_on,
+        ]
+        "Surface" [
+            relief,
+            finish,
+            roughness,
+            metal,
+        ]
+        "How much shows" folded [
+            colour_shows as "Colour",
+            relief_shows as "Relief",
+            rough_shows as "Roughness",
+            metal_shows as "Metal",
+        ]
+        "Edges and order" folded [
+            leans as "Leans at most",
+            fades,
+            over,
+            laid,
+        ]
     }
 }
 

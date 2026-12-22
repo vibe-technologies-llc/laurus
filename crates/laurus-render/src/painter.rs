@@ -80,6 +80,7 @@ pub(crate) struct Painted {
     pub bare: Option<Picture>,
     pub seen: Seen,
     pub away: Picture,
+    pub facing: Picture,
     pub motion: Picture,
     pub handed: Option<Handed>,
 }
@@ -661,6 +662,7 @@ impl Painter {
             bare,
             seen: whole,
             away: given.surfaces.away,
+            facing: given.surfaces.facing,
             motion: given.surfaces.motion,
             handed,
         })
@@ -737,7 +739,8 @@ impl Painter {
         let mut pass = graph.compute(&self.found, ONE_NUMBER, &finding.bytes());
 
         pass.reads(found::bound::SEEN, painted.seen.seen)
-            .reads(found::bound::AWAY, painted.away);
+            .reads(found::bound::AWAY, painted.away)
+            .reads(found::bound::FACING, painted.facing);
 
         let found = pass.writes(found::bound::FOUND, blank);
 

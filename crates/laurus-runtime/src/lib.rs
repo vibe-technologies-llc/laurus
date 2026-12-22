@@ -179,6 +179,7 @@ pub use crate::{
     course::{Kept, Makes, Wish, Wished},
     crashes::{Crashes, Ended, Lately, Lookout},
     cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, MOST_POINTS, Point, Prompt, Rail, Shot},
+    decals::facing_out,
     error::{Error, Result},
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
     films::{Playhead, Video},

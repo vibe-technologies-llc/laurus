@@ -1,7 +1,7 @@
 use std::{fs, path::PathBuf, thread, time::Duration};
 
 use egui::{Pos2, vec2};
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_asset::Plain;
 use laurus_platform::{Event, Key, Position};
 use laurus_runtime::{Opened, Pointed, Template};
@@ -109,6 +109,7 @@ fn a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_th
     let on_a_wall = Some(Some(Pointed {
         id: id("lamp"),
         metres_ahead: 4.0,
+        facing: Vec3::Z,
     }));
 
     driven.found = None;

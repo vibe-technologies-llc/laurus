@@ -504,7 +504,8 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   (`a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window`,
   `files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window`).
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
-- **The view** places a file where it is dropped, with the ring (below). **A row of the tree** takes a file as a child and
+- **The view** places a file where it is dropped, with the ring (below); a picture dropped on a surface is a decal on it
+  (`decals.md`), on nothing a part of the interface. **A row of the tree** takes a file as a child and
   entities hang from it; a video so placed stands as a sheet where it is put and does not fill the screen
   (`a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a_sheet`); its top and bottom quarter take them right above or below it, under the same parent, with a line between the
   rows where they will stand (`a_row_dropped_between_two_rows_stands_where_the_line_was_drawn`). Onto a row they stand by

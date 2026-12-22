@@ -11,6 +11,7 @@ use toml::Table;
 
 use super::{falls_on, marks::MOST_MARKS};
 use crate::{
+    breaking::tests::sample,
     game::{Game, Taped},
     motion::{Grip, Motion, Posture, Rigs, stands_now},
     regions::Regions,
@@ -534,4 +535,37 @@ fn a_script_hears_why_no_mark_was_left() {
         assert!(faults.contains(said), "{asked}: {faults}");
         assert!(marks(&mut game).is_empty(), "{asked}");
     }
+}
+
+#[test]
+fn the_sample_leaves_marks_on_its_wall_and_on_a_crate_that_falls() {
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("scripts/marks.rhai", &sample("scripts/marks.rhai"))
+        .expect("a script");
+    game.begin(&scene(&sample("marks.toml")))
+        .expect("it begins");
+
+    let atop = entity(&game, "crate-atop");
+    let stood_at = stands_now(&game.world, atop).at;
+
+    plays_until(&mut game, A_SIXTIETH, 300);
+    no_script_failed(&game);
+
+    let on = |game: &mut Game, name: &str| {
+        let whole = entity(game, name);
+
+        marks(game)
+            .into_iter()
+            .filter(|(mark, _)| above(game, *mark) == whole)
+            .count()
+    };
+
+    assert!(marks(&mut game).len() >= 14);
+    assert!(on(&mut game, "wall") >= 8);
+    assert!(on(&mut game, "crate") >= 1);
+    assert!(on(&mut game, "crate-atop") >= 1);
+    assert!(stood_at.y - stands_now(&game.world, atop).at.y > 0.4);
 }

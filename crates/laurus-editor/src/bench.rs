@@ -11,14 +11,15 @@ use glam::DVec3;
 use laurus_color::ImageDescription;
 use laurus_git::{Side, Tracks};
 use laurus_render::{Aspect, Reveal, View};
-use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes};
+use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes, facing_out};
 use laurus_scene::{
-    Flat, Id, Model, Parts, Place, Registry, Sprite, Value, Written, ecs::world::World,
+    Decal, Flat, Id, Model, Parts, Place, Registry, Sprite, Standing, Value, Written,
+    ecs::world::World,
 };
 use tracing::Level;
 
 use crate::{
-    bringing::{Bringing, Brought, Goes, NotTaken, Roots, Ticket, refused},
+    bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
     dock::{Pane, workspaces::Workspace},
     document::{Among, Document, Hand, StillSaid, Toward, called_after, called_anew},
     dragging::{Dragging, Refused},
@@ -170,8 +171,21 @@ pub struct Bench {
 }
 
 enum Lies {
-    InTheWorld([f64; 3]),
+    InTheWorld(Landing),
     InTheTree(Option<Id>, Among),
+}
+
+fn tidied(place: Place) -> Place {
+    let to_a_hundredth = |degrees: f32| (degrees * 100.0).round() / 100.0;
+    let to_a_millimetre = |metres: f64| (metres * 1000.0).round() / 1000.0;
+
+    Place {
+        at: place.at.map(to_a_millimetre),
+        bearing: to_a_hundredth(place.bearing),
+        pitch: to_a_hundredth(place.pitch),
+        roll: to_a_hundredth(place.roll),
+        scale: (place.scale * 1000.0).round() / 1000.0,
+    }
 }
 
 fn is_a_panel(written: &Written) -> bool {
@@ -953,12 +967,8 @@ impl Bench {
         self.add_among(like, written, among);
     }
 
-    pub fn brings_into_the_view(
-        &mut self,
-        files: Vec<PathBuf>,
-        stands: [f64; 3],
-    ) -> Option<Ticket> {
-        let begun = self.bringing.begins(files, Goes::IntoTheView { stands });
+    pub fn brings_into_the_view(&mut self, files: Vec<PathBuf>, spot: Landing) -> Option<Ticket> {
+        let begun = self.bringing.begins(files, Goes::IntoTheView(spot));
 
         self.tried(begun)
     }
@@ -1012,9 +1022,9 @@ impl Bench {
 
         for (ticket, goes, found) in self.bringing.take_what_is_ready(is_still_learned) {
             match goes {
-                Goes::IntoTheView { stands } => {
+                Goes::IntoTheView(spot) => {
                     for found in &found {
-                        self.place(found, stands);
+                        self.place(found, spot.clone());
                     }
                 }
 
@@ -1072,8 +1082,45 @@ impl Bench {
         }
     }
 
-    pub fn place(&mut self, found: &Found, at: [f64; 3]) {
-        self.puts(found, &Lies::InTheWorld(at));
+    pub fn place(&mut self, found: &Found, spot: Landing) {
+        self.puts(found, &Lies::InTheWorld(spot));
+    }
+
+    fn lays_over(&mut self, found: &Found, at: [f64; 3], under: &Beneath) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+
+        let parent = document
+            .scene()
+            .entities
+            .contains_key(&under.id)
+            .then(|| under.id.clone());
+        let hangs_from = parent
+            .as_ref()
+            .map_or_else(Standing::default, |id| document.standing(id));
+        let place = hangs_from.place_of(&Standing {
+            at: at.into(),
+            turned: facing_out(under.facing),
+        });
+
+        let written = Written {
+            parent,
+            ..Written::default().with(&tidied(place)).with(&Decal {
+                picture: found.file.clone(),
+                ..Decal::default()
+            })
+        };
+        let added = document.add(&called_after(&found.file), written, &Among::ByItsId);
+
+        self.chooses_what_was_added(added);
+    }
+
+    fn chooses_what_was_added(&mut self, added: Option<Id>) {
+        if let Some(id) = added {
+            self.choose(&id, false);
+            self.scrolls_to_the_foremost = true;
+        }
     }
 
     pub fn place_under(&mut self, found: &Found, under: Option<Id>, among: Among) {
@@ -1082,6 +1129,16 @@ impl Bench {
 
     fn puts(&mut self, found: &Found, lies: &Lies) {
         if found.kind == Kind::Picture && !self.edits_a_flat_scene() {
+            if let Lies::InTheWorld(Landing {
+                at,
+                under: Some(under),
+            }) = lies
+            {
+                self.lays_over(found, *at, under);
+
+                return;
+            }
+
             let Some(document) = &self.document else {
                 return;
             };
@@ -1105,9 +1162,9 @@ impl Bench {
             return;
         };
         let (place, under, among) = match lies {
-            Lies::InTheWorld(at) => (
+            Lies::InTheWorld(spot) => (
                 Place {
-                    at: *at,
+                    at: spot.at,
                     ..Place::default()
                 },
                 None,
@@ -1208,9 +1265,8 @@ impl Bench {
             }
         };
 
-        if let Some(Some(id)) = self.tried(placed) {
-            self.choose(&id, false);
-            self.scrolls_to_the_foremost = true;
-        }
+        let placed = self.tried(placed).flatten();
+
+        self.chooses_what_was_added(placed);
     }
 }

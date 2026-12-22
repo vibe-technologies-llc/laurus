@@ -1,7 +1,7 @@
 use std::fs;
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_platform::{Key, Size};
 use laurus_runtime::Pointed;
 
@@ -89,7 +89,7 @@ impl Driven {
         )
     }
 
-    fn is_outlined(&self, rect: Rect) -> bool {
+    pub(super) fn is_outlined(&self, rect: Rect) -> bool {
         let overlay = self.editor.face.overlay().expect("it is drawn");
         let accent = look::ACCENT.to_normalized_gamma_f32();
 
@@ -233,6 +233,7 @@ fn a_label_is_chosen_unless_the_world_hides_it() {
         Some(Some(Pointed {
             id: id("view"),
             metres_ahead,
+            facing: Vec3::Z,
         }))
     };
 

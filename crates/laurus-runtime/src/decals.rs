@@ -16,7 +16,7 @@ use laurus_render::{Decal as Laid, FallsOn, Leaning, Look, Strengths};
 use laurus_scene::{Decal, FlatShape, Id, Model, Sprite, Standing, Terrain, Tilemap};
 
 pub use self::{
-    marks::{VERBS, marks_go},
+    marks::{VERBS, facing_out, marks_go},
     pictured::PicturesOfDecals,
 };
 use crate::{films::Video, regions::Afar};

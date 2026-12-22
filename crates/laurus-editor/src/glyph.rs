@@ -10,7 +10,7 @@ const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
 const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 94] = [
+const PARTS: [(&str, Icon); 95] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -29,6 +29,7 @@ const PARTS: [(&str, Icon); 94] = [
     ("fog", Icon::Fog),
     ("murk", Icon::Fog),
     ("particles", Icon::Fire),
+    ("decal", Icon::Paint),
     ("clouds", Icon::Cloud),
     ("flat", Icon::Picture),
     ("sprite", Icon::Picture),

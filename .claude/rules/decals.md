@@ -11,6 +11,8 @@ paths:
   - "crates/laurus-runtime/src/decals/**"
   - "crates/laurus-runtime/tests/decals.rs"
   - "crates/laurus-scene/src/parts.rs"
+  - "crates/laurus-editor/src/bench.rs"
+  - "crates/laurus-editor/src/editor/tests/decals.rs"
   - "scenes/marks.toml"
   - "scenes/scripts/marks.rhai"
 ---
@@ -82,6 +84,15 @@ game leaves. It changes what a surface is and adds no geometry, so it is lit, sh
 - They are left and go in steps, so a tape and every frame rate agree
   (`marks_lie_the_same_to_the_bit_at_every_frame_rate_and_when_a_tape_is_played_back`).
 - **A joined player is not told of marks**: a mark has no id until it is saved, and only what has one is sent.
+
+## In the editor
+
+- **A picture dropped on a surface is a decal there**, facing out of it, upright, and hanging from what it lies on
+  (`a_picture_dropped_on_a_surface_is_a_decal_facing_out_of_it_that_hangs_from_what_it_lies_on`). What is seen at a pixel
+  says which way it faces (`Pointed`), told by the renderer from the G-buffer beside its distance. What comes with a prefab is no
+  entity of the document, so there it hangs from nothing. In a flat scene a picture is a sprite as ever.
+- It has no surface to click, so it has a mark, and its box is drawn while it is chosen
+  (`a_decal_is_chosen_by_its_mark_shown_as_its_box_and_moved_by_its_handles`).
 
 ## Bounds and cost
 
