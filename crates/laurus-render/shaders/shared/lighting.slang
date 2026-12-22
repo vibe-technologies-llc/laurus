@@ -11,6 +11,7 @@ import shared.viewed;
 import shared.scattering;
 import shared.shape;
 import shared.wanting;
+import shared.wearing;
 import shared.world;
 
 static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;

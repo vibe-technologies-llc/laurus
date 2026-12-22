@@ -3,6 +3,7 @@ import shared.fog;
 import shared.viewed;
 import shared.shape;
 import shared.wanting;
+import shared.wearing;
 import shared.world;
 
 [[vk::binding(5, 0)]] Texture2D<uint2> seen;

@@ -6,7 +6,7 @@ paths:
   - "crates/laurus-render/tests/decals.rs"
   - "crates/laurus-render/shaders/surface.slang"
   - "crates/laurus-render/shaders/shared/laidover.slang"
-  - "crates/laurus-render/shaders/shared/world.slang"
+  - "crates/laurus-render/shaders/shared/wearing.slang"
   - "crates/laurus-runtime/src/decals.rs"
   - "crates/laurus-runtime/src/decals/**"
   - "crates/laurus-runtime/tests/decals.rs"
@@ -65,7 +65,7 @@ game leaves. It changes what a surface is and adds no geometry, so it is lit, sh
   nothing is sent while nothing moves, and far from the origin they are as exact as beside it.
 - **Without any the resolve is a program that knows of none** (`computeMain` against `decalledMain`), so a scene without
   decals is drawn bit for bit as it was and pays nothing that can be measured.
-- **A decal's pictures are read in one place**, `picturedBy`, by a footprint `readOn` makes.
+- **A decal's pictures are read in one place**, `picturedBy` of `shared/wearing.slang`, by a footprint `readOn` makes.
 - **The picture is filtered by where the pixel's neighbours land on it**, not by the texture coordinates of what is under it,
   and by the width of the ray at a hit, so it is grey where it is finer than a pixel
   (`a_picture_finer_than_a_pixel_is_as_grey_as_it_is_on_the_whole_far_off_and_at_a_slant`). One narrower than two pixels

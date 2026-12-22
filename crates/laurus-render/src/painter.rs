@@ -105,6 +105,16 @@ pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, rea
     shows_the_world_from(pass, world, readied, &readied.frame);
 }
 
+pub(crate) fn shows_the_world_and_its_decals<'a>(
+    pass: &mut Pass<'_, 'a>,
+    world: &'a World,
+    readied: &Readied,
+) {
+    shows_the_world(pass, world, readied);
+    pass.shares(surface::bound::DECALS, &readied.decals.table)
+        .shares(surface::bound::TWIGS, &readied.decals.tree);
+}
+
 pub(crate) fn shows_the_world_from<'a>(
     pass: &mut Pass<'_, 'a>,
     world: &'a World,
@@ -114,9 +124,7 @@ pub(crate) fn shows_the_world_from<'a>(
     pass.shares(surface::bound::FRAME, frame)
         .reads_heap(surface::bound::HEAP, &world.heap)
         .reads_ledger(surface::bound::MATERIALS, &world.table)
-        .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated)
-        .shares(surface::bound::DECALS, &readied.decals.table)
-        .shares(surface::bound::TWIGS, &readied.decals.tree);
+        .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated);
 
     if let Some(written) = readied.written.get() {
         pass.reads_records(surface::bound::INSTANCES, written.instances);
@@ -269,7 +277,7 @@ impl Painter {
 
         let mut pass = graph.compute(resolving, size, &[]);
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.reads(surface::bound::SEEN, seen);
         telling.writes(&mut pass, surface::bound::WANTED, room);
 
@@ -403,7 +411,7 @@ impl Painter {
         let room = tally.room(graph);
         let mut pass = graph.compute(self.traced.by(tally), readied.size, &[]);
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(traced::bound::TRACED, given.structure)
             .shares(traced::bound::LIGHTS, &readied.lights)
             .shares(traced::bound::BOUGHS, &readied.boughs)

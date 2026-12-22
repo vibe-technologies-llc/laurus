@@ -18,7 +18,7 @@ paths:
 # Textures as they are wanted
 
 Textures of models, of what is strewn and of a terrain's covers are brought in by their tails, the levels no longer
-than `ACROSS_A_TAIL` texels, and a finer level comes once a pixel or a ray asked for it. Sprites, particles, water,
+than `ACROSS_A_TAIL` texels, and a finer level comes once a pixel or a ray asked for it. Sprites, decals, particles, water,
 films, the interface, portraits and a ground's own leans and shares are whole, and shed as `render.md` says.
 
 ## Who asks

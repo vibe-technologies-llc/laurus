@@ -11,7 +11,7 @@ use crate::{
     eye::{NEAREST, Readied, fogged_over},
     gpu::Gpu,
     heavens::{Charts, knows_the_heavens},
-    painter::{Settled, Surfaces, shows_the_world},
+    painter::{Settled, Surfaces, shows_the_world_and_its_decals},
     particles::{Laid, Particles},
     rays::{Either, Tally},
     reconstructor::{Denoiser, Filtered, Guide, History, ReconstructedBy, Remade},
@@ -465,7 +465,7 @@ impl Reconstruction {
 
         let mut pass = graph.compute(self.reused.by(tally), size, &reusing.bytes());
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.traces(reused::bound::TRACED, given.structure)
             .shares(reused::bound::LIGHTS, &readied.lights)
@@ -501,7 +501,7 @@ impl Reconstruction {
         let room = tally.room(graph);
         let mut pass = graph.compute(self.bounced.by(tally), readied.traced_over(), &[]);
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.traces(bounced::bound::TRACED, given.structure)
             .shares(bounced::bound::LIGHTS, &readied.lights)
@@ -585,7 +585,7 @@ impl Reconstruction {
         let room = tally.room(graph);
         let mut pass = graph.compute(self.lit.by(tally), size, &[]);
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.traces(lit::bound::TRACED, given.structure)
             .shares(lit::bound::LIGHTS, &readied.lights)
@@ -635,7 +635,7 @@ impl Reconstruction {
         let room = tally.room(graph);
         let mut pass = graph.compute(self.fogged.by(tally), size, &[]);
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(fogged::bound::TRACED, given.structure)
             .shares(fogged::bound::LIGHTS, &readied.lights)
             .shares(fogged::bound::BOUGHS, &readied.boughs)

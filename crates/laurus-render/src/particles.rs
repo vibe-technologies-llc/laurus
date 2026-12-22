@@ -12,7 +12,7 @@ use crate::{
     ground::Look,
     heavens::knows_the_heavens,
     lasting::Given,
-    painter::{Surfaces, shows_the_world},
+    painter::{Surfaces, shows_the_world_and_its_decals},
     reconstructor::Guide,
     shaders::{
         self, Basking, Bathed, Bathing, Emitted, Mingling, Moment, Puff, Ranking, Wafting, basked,
@@ -611,7 +611,7 @@ impl Particles {
             &basking.bytes(),
         );
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(basked::bound::TRACED, given.structure)
             .shares(basked::bound::LIGHTS, &readied.lights)
             .shares(basked::bound::BOUGHS, &readied.boughs)
@@ -692,7 +692,7 @@ impl Particles {
             &bathing.bytes(),
         );
 
-        shows_the_world(&mut pass, world, readied);
+        shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(bathed::bound::TRACED, given.structure)
             .shares(bathed::bound::LAMPS, &bath.lamplit.lamps)
             .shares(bathed::bound::GLEAMS, &bath.lamplit.gleams)
