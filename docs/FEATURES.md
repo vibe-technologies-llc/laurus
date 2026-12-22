@@ -248,8 +248,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   letters now; leaning, heavy and underlined words shown so, which are read and shown plainly while the interface has
   no such letters; subtitles written again while a game plays read again, where they are read once each time it
   begins; and lifted above the keyboard on the screen while it is up.
-- [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, a
-  camera led along a rail drawn in the scene, and all of it played by a script, skipped by a press.
+- [S] **Cutscenes, heard and seen in the editor** (`cutscenes.md`): sounds and videos while the timeline is scrubbed and played
+  there, which is silent and shows no video now; and a key whose moment is typed, where it is only dragged.
+- [S] **Keys set from the viewport** (`cutscenes.md`): moving what a lane drives while the timeline stands at a moment writes the
+  scene, and should set a key there.
+- [M] **Cutscenes over the network** (`net.md`): everyone in a session sees the same one, and it is settled who may skip it.
 
 ## Interface
 
