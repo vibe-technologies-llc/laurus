@@ -69,8 +69,15 @@ paths:
   thousand triangles. It must reach very few triangles: what a far forest costs is its coarsest mesh times its trees,
   and a chain that stopped at ten thousand cost six milliseconds where one that goes on costs one.
 - **What thick growth costs is rays, not triangles**: at 1920×1080 on the development machine a meadow under trees takes
-  about 28 ms a frame traced whole, 19 of them rays, and a wooded valley from above 16 ms, whatever the meshes' detail. It is the
-  boxes a ray passes through that count.
+  about 28 ms a frame traced whole, 19 of them rays, and a wooded valley from above 16 ms. In the meadow of `scenes/lands.toml`
+  `bounced` and `lit` take 13.8 ms with its grass and 4.7 without, for a tenth more rays: it is what a ray passes through on its way,
+  mostly within the nearest 40 m (what grows beyond costs 0.6 ms).
+- **The same blades cost less in fewer, thicker tufts**: twice the blades in a tuft and half as many tufts are 15 % off that
+  frame, four times and a quarter 25 %. That is for whoever makes the plant to choose, since it stands in clumps then, which the
+  eye sees; the engine joins none by itself.
+- **What does not help a ray**: turning tufts by quarters so that the box about each is no larger than the tuft (2 %), and blades of
+  fewer and longer triangles (nothing, or dearer: a long triangle aslant has a large box). Taking coarser meshes sooner is 5 to 8 % off,
+  and what grows far off is seen to be made of blots.
 - **Leaves and blades let light through** (`render.md`): `Plant` writes the share into its materials, for grass and broad
   leaves nearly as much as they throw back and for needles little of it. Without it a meadow seen against the sun was
   black. It costs about a millisecond of the meadow's.
