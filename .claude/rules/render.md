@@ -1146,7 +1146,7 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
 - **`Room` is what the device can spare**: the driver's own budget and use of the heap textures go to,
   which count every program, through an extension asked for where it is offered; without it four
   fifths of the heap and what is held here. `hold_to` holds it to less, which is how a smaller
-  device is tried: `laurus capture --memory 2000`, and `--times` says what is in use.
+  device is tried: `laurus capture --memory 2000`, and `--times` says what is in use, and how much of it meshes and structures hold.
 - **What does not fit sheds its finest levels, the largest textures first and all alike** (`Fitting`),
   among those that are held whole; what is streamed has a policy of its own (`streaming.md`):
   the size none may be over is halved until what is held and what comes fit into four fifths of the
@@ -1246,6 +1246,22 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
   its worst frame is 12.
 - **Loads finished together are one** (`takes_along`, `Loader::parcels`): each of its own waits twice for the card, once
   for its structures and once for their compacting.
+- **Structures are built at a pace** (`Pace`): a load that `builds_at_the_pace_of` one builds and compacts no more triangles
+  between two of its `turns` than a turn has room for, each turn's a submission of its own, waited for by the thread of the load
+  (`structures_are_built_and_compacted_within_what_a_frame_has_for_them`). The two lanes share the card, so a second queue alone keeps
+  no frame on time: a whole region built at once would be in the way of the frame beside it. A structure larger than a turn has one to
+  itself and the turns after pay for it. Where nobody turns a pace, before the first frame or where a capture waits, and on the thread
+  that turns it, nothing is held back: nobody waits for what he alone could bring
+  (`who_turns_it_is_never_kept_waiting_by_what_it_builds_itself`). A card with one queue does the same on that one, a turn between two
+  frames (`where_there_is_no_second_queue_structures_are_built_on_the_one_there_is`, `Device::open_with_one_queue`).
+- **A `World` has one pace for all its loaders** and turns it once a frame, first thing in `World::streams`: `TRIANGLES_BUILT_A_FRAME`,
+  131 072 for whatever comes at once, pages, models, regions and ground together, a compaction counting as much as a build. `World::built`
+  says what was built and the most in one frame
+  (`shapes_that_come_while_frames_are_drawn_are_built_a_little_a_frame_until_all_are_whole`,
+  `shapes_come_as_well_to_a_card_that_has_one_queue_for_all`). Walked at 3 m/s down the nave of Intel's Sponza from the moment it is
+  opened, 1280x720 on an RX 9070 XT, the worst of the first sixty frames, in which nearly all of it arrives, is 8.8 ms and was 12.9 with
+  everything built as it came (medians of seven rounds by turns, beside other work); over the whole walk and in Bistro the difference is
+  lost in the noise. Half the budget gains nothing more and brings a fifth less in while one walks.
 - **A load may paint a texture itself** (`Load::painted`): a `Painting` is a compute shader, what it sees (textures that
   have landed, and the luma or the chroma of a `FilmPicture`), and the texture it writes, which lands with the load like any
   other. What it is given is checked against what the shader declares, and the submission waits on the lane of the films

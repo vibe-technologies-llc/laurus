@@ -26,6 +26,7 @@ mod latency;
 mod ledger;
 mod load;
 mod memory;
+mod pace;
 mod pipeline;
 mod queue;
 mod reading_back;
@@ -69,6 +70,7 @@ pub use crate::{
     ledger::Ledger,
     load::{Load, Painting, Pixels, Seen},
     memory::{HeldFor, MemoryUse, Room},
+    pace::{BuiltSoFar, Pace},
     pipeline::{Canvas, Compute, Counts, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     runs::{Mode, Model, Preset, Runs},

@@ -5,6 +5,7 @@ mod shapes;
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
+    num::NonZeroU64,
     ops::Range,
     sync::{
         Arc,
@@ -20,7 +21,7 @@ use laurus_core::{
     MOST_SETS_BESIDE, Morph, Sampling, Sets, sea::shore::Shore,
 };
 use laurus_platform::Size;
-use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pixels, Placed, Room, Texture};
+use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pace, Pixels, Placed, Room, Texture};
 use parking_lot::Mutex;
 
 use self::outfits::Outfit;
@@ -45,6 +46,7 @@ use crate::{
 };
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
+const TRIANGLES_BUILT_A_FRAME: NonZeroU64 = NonZeroU64::new(1 << 17).unwrap();
 const FEWEST_MATERIALS: usize = 256;
 pub(crate) const AT_A_WORD: u64 = 4;
 pub(crate) const AT_A_CORNER: u64 = AT_A_WORD;
@@ -287,6 +289,7 @@ pub struct World {
     pub(crate) device: Device,
     pub(crate) streams: Streams,
     pub(crate) numbers: Arc<Numbers>,
+    pub(crate) pace: Arc<Pace>,
     changes: u64,
     redressed: u64,
     reshaped: u64,
@@ -304,6 +307,7 @@ pub struct Loader {
     device: Device,
     heap: Heap,
     numbers: Arc<Numbers>,
+    pace: Option<Arc<Pace>>,
     load: Load,
     staged: u64,
     finest: u64,
@@ -709,6 +713,15 @@ fn table_of(device: &Device, materials: &[shaders::Material]) -> Result<Ledger> 
     Ok(Ledger::of(device, &bytes_of(&table))?)
 }
 
+fn paced(device: &Device, pace: Option<&Arc<Pace>>) -> Load {
+    let load = Load::new(device);
+
+    match pace {
+        Some(pace) => load.builds_at_the_pace_of(pace),
+        None => load,
+    }
+}
+
 fn runs_that_differ(now: &[shaders::Material], before: &[shaders::Material]) -> Vec<Range<usize>> {
     let mut runs: Vec<Range<usize>> = Vec::new();
 
@@ -732,14 +745,25 @@ impl Loader {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device();
 
-        Ok(Self::into(device, &Heap::new(device)?, &Arc::default()))
+        Ok(Self::into(
+            device,
+            &Heap::new(device)?,
+            &Arc::default(),
+            None,
+        ))
     }
 
-    pub(crate) fn into(device: &Device, heap: &Heap, numbers: &Arc<Numbers>) -> Self {
+    pub(crate) fn into(
+        device: &Device,
+        heap: &Heap,
+        numbers: &Arc<Numbers>,
+        pace: Option<&Arc<Pace>>,
+    ) -> Self {
         Self {
             heap: heap.clone(),
             numbers: Arc::clone(numbers),
-            load: Load::new(device),
+            load: paced(device, pace),
+            pace: pace.map(Arc::clone),
             staged: 0,
             finest: WHOLE,
             fitting: None,
@@ -757,7 +781,7 @@ impl Loader {
     pub fn another(&self) -> Self {
         Self {
             fitting: self.fitting.clone(),
-            ..Self::into(&self.device, &self.heap, &self.numbers)
+            ..Self::into(&self.device, &self.heap, &self.numbers, self.pace.as_ref())
         }
     }
 
@@ -766,14 +790,16 @@ impl Loader {
     }
 
     pub(crate) fn lands(&mut self) -> Result<()> {
-        mem::replace(&mut self.load, Load::new(&self.device)).finish()?;
+        let another = paced(&self.device, self.pace.as_ref());
+
+        mem::replace(&mut self.load, another).finish()?;
 
         Ok(())
     }
 
     fn staging(&mut self, bytes: u64) -> Result<()> {
         if self.staged > 0 && self.staged + bytes > BYTES_STAGED_AT_ONCE {
-            mem::replace(&mut self.load, Load::new(&self.device)).finish()?;
+            self.lands()?;
             self.staged = 0;
         }
 
@@ -1076,6 +1102,7 @@ impl World {
             device: device.clone(),
             streams: Streams::default(),
             numbers: Arc::clone(numbers),
+            pace: Arc::new(Pace::of(TRIANGLES_BUILT_A_FRAME)),
             changes: 0,
             redressed: 0,
             reshaped: 0,
@@ -1092,7 +1119,7 @@ impl World {
     pub fn loader(&self) -> Loader {
         Loader {
             fitting: Some(self.fitting()),
-            ..Loader::into(&self.device, &self.heap, &self.numbers)
+            ..Loader::into(&self.device, &self.heap, &self.numbers, Some(&self.pace))
         }
     }
 

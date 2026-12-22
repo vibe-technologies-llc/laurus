@@ -198,6 +198,11 @@ impl Lit {
     pub(crate) fn with(load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {
         let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
             .expect("a device that can trace rays");
+
+        Self::on(gpu, load)
+    }
+
+    pub(crate) fn on(gpu: Gpu, load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {
         let mut loader = Loader::new(&gpu).expect("a loader");
 
         let placings = load(&mut loader)

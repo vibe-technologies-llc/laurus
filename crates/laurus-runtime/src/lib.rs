@@ -167,8 +167,8 @@ pub use laurus_physics::{
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Account, Aspect, Brand, Complaints, Culled, CulledClusters, Drawn, Effort, EyeId, Gpu,
-    HeldAndWanted, Lit, Overlay, Placing, Placings, Rays, Reveal, Room, Spent, Streaming, Timed,
-    Traced, Turns, Validation, Vendor,
+    HeldAndWanted, HeldFor, Lit, Overlay, Placing, Placings, Rays, Reveal, Room, Spent, Streaming,
+    Timed, Traced, Turns, Validation, Vendor,
 };
 pub use laurus_scene::Lighting;
 

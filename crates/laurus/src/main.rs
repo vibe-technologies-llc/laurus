@@ -25,9 +25,9 @@ mod here {
 
     use laurus_runtime::{
         Bound, Capture, Culled, CulledClusters, Drawn, Effort, FRAMES_THE_TRUTH_SETTLES_OVER,
-        Filming, Folders, Game, Gpu, Lags, Language, MeetingPlace, Net, OnShow, Opened, Room,
-        Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming,
-        Template, Timed, Traced, Validation, account_into, block_into, captured,
+        Filming, Folders, Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, OnShow, Opened,
+        Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step,
+        Streaming, Template, Timed, Traced, Validation, account_into, block_into, captured,
         definitions_written, exported, hills_into, key_of_this_person, pack_made, packed_beside,
         plain_into, plant_into, reference_written, rendezvous_of_this_person, scene_asked_for,
         scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
@@ -236,6 +236,20 @@ mod here {
         let Room { most, used } = gpu.room();
 
         println!("{:>12} {:>7} MB of {} MB", "memory", used >> 20, most >> 20);
+
+        for (name, what) in [
+            ("meshes", HeldFor::Meshes),
+            ("structures", HeldFor::Structures),
+        ] {
+            let held: u64 = gpu
+                .memory_held()
+                .into_iter()
+                .filter(|(held, _)| *held == what)
+                .map(|(_, bytes)| bytes)
+                .sum();
+
+            println!("{name:>12} {:>7} MB", held >> 20);
+        }
     }
 
     fn print_streaming(streaming: Streaming) {

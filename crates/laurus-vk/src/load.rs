@@ -17,6 +17,7 @@ use crate::{
     format::Format,
     heap::{Heap, Landing, Placed},
     memory::{Buffer, HeldFor, WHOLE_COLOUR_IMAGE},
+    pace::Pace,
     pipeline::Compute,
     queue::{Lane, Submission},
     retired::Retired,
@@ -105,6 +106,7 @@ struct ToBePainted {
 
 #[must_use]
 pub struct Load {
+    pace: Option<Arc<Pace>>,
     to_heaps: Vec<ToAHeap>,
     to_textures: Vec<ToATexture>,
     to_paint: Vec<ToBePainted>,
@@ -118,6 +120,7 @@ pub struct Load {
 impl Load {
     pub fn new(device: &Device) -> Self {
         Self {
+            pace: None,
             to_heaps: Vec::new(),
             to_textures: Vec::new(),
             to_paint: Vec::new(),
@@ -126,6 +129,13 @@ impl Load {
             landing: Landing::default(),
             lands_too: Vec::new(),
             device: Arc::clone(device.shared()),
+        }
+    }
+
+    pub fn builds_at_the_pace_of(self, pace: &Arc<Pace>) -> Self {
+        Self {
+            pace: Some(Arc::clone(pace)),
+            ..self
         }
     }
 
@@ -590,16 +600,11 @@ impl Load {
         batches
     }
 
-    fn build(&self, commands: &Commands) -> Result<(Vec<Built>, Vec<Buffer>)> {
+    fn build(&self, to_build: &[Asked], commands: &Commands) -> Result<(Vec<Built>, Buffer)> {
         let raw = self.device.raw();
         let alignment = self.device.scratch_alignment();
-        let geometries: Vec<_> = self
-            .to_build
-            .iter()
-            .map(|asked| [asked.geometry()])
-            .collect();
-        let sizes: Vec<_> = self
-            .to_build
+        let geometries: Vec<_> = to_build.iter().map(|asked| [asked.geometry()]).collect();
+        let sizes: Vec<_> = to_build
             .iter()
             .zip(&geometries)
             .map(|(asked, geometry)| {
@@ -643,7 +648,7 @@ impl Load {
                         .scratch_data(vk::DeviceOrHostAddressKHR { device_address: at }),
                 );
                 ranges.push([vk::AccelerationStructureBuildRangeInfoKHR::default()
-                    .primitive_count(self.to_build[*index].triangles)]);
+                    .primitive_count(to_build[*index].triangles)]);
                 at += scratches[*index];
             }
 
@@ -662,7 +667,7 @@ impl Load {
             }
         }
 
-        Ok((built, vec![scratch]))
+        Ok((built, scratch))
     }
 
     fn compacted(&self, built: &[Built], sizes: &[u64]) -> Result<(Vec<Built>, Submission)> {
@@ -729,6 +734,40 @@ impl Load {
         Ok(())
     }
 
+    fn builds(&self, to_build: &[Asked], commands: Commands, after: &[Submission]) -> Result<()> {
+        let (built, _scratch) = self.build(to_build, &commands)?;
+        let sizes = Queried::of(&self.device, &commands, &built)?;
+
+        self.device.wait_for(commands.submitted_after(after)?)?;
+        self.waits_to_build(to_build);
+
+        let (compacted, _) = self.compacted(&built, &sizes.read()?)?;
+
+        for (asked, compacted) in to_build.iter().zip(compacted) {
+            let into: &OnceLock<Built> = &asked.into;
+
+            into.set(compacted).ok();
+        }
+
+        Ok(())
+    }
+
+    fn waits_to_build(&self, to_build: &[Asked]) {
+        if let Some(pace) = &self.pace {
+            pace.takes(triangles_of(to_build));
+        }
+    }
+
+    fn turns(&self) -> Vec<&[Asked]> {
+        let a_turn = self
+            .pace
+            .as_ref()
+            .filter(|pace| pace.is_awaited())
+            .map_or(u64::MAX, |pace| pace.triangles_a_turn());
+
+        in_turns_of(&self.to_build, a_turn, |asked| asked.triangles.into())
+    }
+
     pub fn finish(self) -> Result<()> {
         let commands = Commands::begun(&self.device)?;
 
@@ -739,34 +778,56 @@ impl Load {
         }
 
         let waits_for: Vec<_> = self.waits_for().into_iter().collect();
+        let turns = self.turns();
 
-        if self.to_build.is_empty() {
-            let landed = commands.submitted_after(&waits_for)?;
+        if let [all] = turns[..] {
+            self.waits_to_build(all);
+            self.builds(all, commands, &waits_for)?;
+        } else {
+            self.device
+                .wait_for(commands.submitted_after(&waits_for)?)?;
 
-            self.device.wait_for(landed)?;
-            self.show();
-
-            return Ok(());
-        }
-
-        let (built, _scratch) = self.build(&commands)?;
-        let sizes = Queried::of(&self.device, &commands, &built)?;
-        let landed = commands.submitted_after(&waits_for)?;
-
-        self.device.wait_for(landed)?;
-
-        let (compacted, _) = self.compacted(&built, &sizes.read()?)?;
-
-        for (asked, compacted) in self.to_build.iter().zip(compacted) {
-            let into: &OnceLock<Built> = &asked.into;
-
-            into.set(compacted).ok();
+            for turn in turns {
+                self.waits_to_build(turn);
+                self.builds(turn, Commands::begun(&self.device)?, &[])?;
+            }
         }
 
         self.show();
 
         Ok(())
     }
+}
+
+fn triangles_of(to_build: &[Asked]) -> u64 {
+    to_build
+        .iter()
+        .map(|asked| u64::from(asked.triangles))
+        .sum()
+}
+
+fn in_turns_of<T>(all: &[T], most: u64, weighs: impl Fn(&T) -> u64) -> Vec<&[T]> {
+    let mut turns = Vec::new();
+    let mut first = 0;
+    let mut weight = 0;
+
+    for (at, one) in all.iter().enumerate() {
+        let own = weighs(one);
+
+        if at > first && own > most.saturating_sub(weight) {
+            turns.push(&all[first..at]);
+            first = at;
+            weight = 0;
+        }
+
+        weight += own;
+    }
+
+    if first < all.len() {
+        turns.push(&all[first..]);
+    }
+
+    turns
 }
 
 fn coarser_levels(texture: &Texture, fewer: u32) -> Vec<vk::ImageCopy> {
@@ -1106,5 +1167,27 @@ impl Queried {
 impl Drop for Queried {
     fn drop(&mut self) {
         self.device.retire(Retired::QueryPool(self.pool), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_turns_of;
+
+    #[test]
+    fn what_is_built_is_parted_into_turns_that_hold_no_more_than_one_may() {
+        let parted = |all: &[u64], most| -> Vec<Vec<u64>> {
+            in_turns_of(all, most, |one| *one)
+                .into_iter()
+                .map(<[u64]>::to_vec)
+                .collect()
+        };
+
+        assert_eq!(
+            parted(&[3, 4, 5, 20, 1, 9, 1], 10),
+            [vec![3, 4], vec![5], vec![20], vec![1, 9], vec![1]]
+        );
+        assert_eq!(parted(&[3, 4, 5], u64::MAX), [[3, 4, 5]]);
+        assert!(parted(&[], 10).is_empty());
     }
 }

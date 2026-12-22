@@ -59,10 +59,10 @@ pub mod shaders {
 }
 
 pub use laurus_vk::{
-    Account, Barrier, Brand, Complaint, Complaints, Description, Dropped, Fate, FilmPicture,
-    Format, HeldFor, LaidOut, Life, Lying, Measured, Mode, Model, Named, Origin, Point, Presents,
-    Preset, Room, Runs, Spot, Thing, Timed, Told, Touched, Validation, Vendor, Weight, What,
-    name_of_the_upscalers_part, parts_of, parts_that_generate_frames,
+    Account, Barrier, Brand, BuiltSoFar, Complaint, Complaints, Description, Dropped, Fate,
+    FilmPicture, Format, HeldFor, LaidOut, Life, Lying, Measured, Mode, Model, Named, Origin,
+    Point, Presents, Preset, Room, Runs, Spot, Thing, Timed, Told, Touched, Validation, Vendor,
+    Weight, What, name_of_the_upscalers_part, parts_of, parts_that_generate_frames,
 };
 
 pub use crate::{

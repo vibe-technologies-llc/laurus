@@ -44,9 +44,17 @@ pub struct Bench {
 
 impl Bench {
     pub fn set_up() -> Self {
+        Self::on(Device::open)
+    }
+
+    pub fn with_one_queue() -> Self {
+        Self::on(Device::open_with_one_queue)
+    }
+
+    fn on(open: impl FnOnce(&Instance) -> laurus_vk::Result<Device>) -> Self {
         let instance =
             Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
-        let device = Device::open(&instance).expect("a device that can trace rays");
+        let device = open(&instance).expect("a device that can trace rays");
 
         Self {
             recorder: Recorder::new(&device).expect("a recorder"),

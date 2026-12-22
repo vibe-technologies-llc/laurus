@@ -24,6 +24,15 @@ impl Gpu {
         })
     }
 
+    pub fn with_one_queue(application: &CStr, validation: Validation) -> Result<Self> {
+        let instance = Instance::new(application, validation)?;
+
+        Ok(Self {
+            device: Device::open_with_one_queue(&instance)?,
+            instance,
+        })
+    }
+
     pub(crate) fn for_a_window<W: Window + ?Sized>(
         window: &W,
         application: &CStr,

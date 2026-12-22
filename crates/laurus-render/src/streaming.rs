@@ -9,7 +9,7 @@ use std::{
 
 use laurus_core::{Coding, span};
 use laurus_platform::Size;
-use laurus_vk::{Device, Heap, Landed, MemoryUse, Pixels, Room, Texture};
+use laurus_vk::{BuiltSoFar, Device, Heap, Landed, MemoryUse, Pixels, Room, Texture};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -520,6 +520,14 @@ impl World {
         self.streams.told()
     }
 
+    pub fn triangles_built_a_frame(&self) -> u64 {
+        self.pace.triangles_a_turn()
+    }
+
+    pub fn built(&self) -> BuiltSoFar {
+        self.pace.built()
+    }
+
     pub const fn gives_what_is_streamed(&mut self, bytes: Option<u64>) {
         self.streams.given = bytes;
     }
@@ -555,6 +563,8 @@ impl World {
     }
 
     pub fn streams(&mut self, passed: Duration) -> Result<Option<Raise>> {
+        self.pace.turns();
+
         if !self.streams.are_any() {
             return Ok(None);
         }
@@ -628,7 +638,7 @@ impl World {
         self.streams.coming = raises.len() as u32;
 
         Some(Raise {
-            loader: Loader::into(&self.device, &self.heap, &self.numbers),
+            loader: Loader::into(&self.device, &self.heap, &self.numbers, Some(&self.pace)),
             shapes: raises
                 .iter()
                 .filter_map(|Change { stream, to }| {

@@ -664,6 +664,12 @@ fn texture_of_nothing(device: &Arc<Shared>) -> Result<Image> {
     Ok(image)
 }
 
+#[derive(Clone, Copy)]
+enum Queues {
+    AllThereAre,
+    OneForAll,
+}
+
 #[derive(Clone)]
 pub struct Device {
     shared: Arc<Shared>,
@@ -672,7 +678,15 @@ pub struct Device {
 
 impl Device {
     pub fn open(instance: &Instance) -> Result<Self> {
-        Self::opened(instance, None)
+        Self::opened(instance, None, Queues::AllThereAre)
+    }
+
+    pub fn open_with_one_queue(instance: &Instance) -> Result<Self> {
+        Self::opened(instance, None, Queues::OneForAll)
+    }
+
+    pub fn has_a_queue_for_loads(&self) -> bool {
+        self.shared.loads.is_some()
     }
 
     pub fn open_to_present(instance: &Instance, surface: &Surface) -> Result<Self> {
@@ -680,10 +694,14 @@ impl Device {
             return Err(Error::OfAnotherInstance);
         }
 
-        Self::opened(instance, Some(surface.shared()))
+        Self::opened(instance, Some(surface.shared()), Queues::AllThereAre)
     }
 
-    fn opened(instance: &Instance, presenting_to: Option<&surface::Shared>) -> Result<Self> {
+    fn opened(
+        instance: &Instance,
+        presenting_to: Option<&surface::Shared>,
+        queues: Queues,
+    ) -> Result<Self> {
         let raw = instance.shared().raw();
         let physicals =
             unsafe { raw.enumerate_physical_devices() }.map_err(Op::ListingDevices.failed())?;
@@ -709,6 +727,14 @@ impl Device {
             brands_taken,
             lowering,
         } = chosen(candidates)?;
+        let families = match queues {
+            Queues::AllThereAre => families,
+            Queues::OneForAll => Families {
+                frames: families.frames,
+                loads: None,
+                films: None,
+            },
+        };
         let lowering = if presenting_to.is_some() {
             lowering
         } else {

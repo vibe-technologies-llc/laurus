@@ -4,6 +4,7 @@ use std::{
         Arc,
         atomic::{AtomicU32, Ordering},
     },
+    thread,
     time::Duration,
 };
 
@@ -14,8 +15,9 @@ use laurus_core::{
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Effort, Eye, EyeId, Eyes, Glance, HeldFor, Loader, Material, MeshId, Part, Placing,
-    Placings, Reveal, Scene, Shape, Shaped, Shot, Sky, Stillness, StoredShape, StreamedShape, View,
+    Aspect, Effort, Eye, EyeId, Eyes, Glance, Gpu, HeldFor, Loader, Material, MeshId, Part,
+    Placing, Placings, Reveal, Scene, Shape, Shaped, Shot, Sky, Stillness, StoredShape,
+    StreamedShape, Validation, View,
 };
 
 use crate::{
@@ -736,4 +738,69 @@ fn what_of_a_shape_is_held_against_what_is_wanted_is_shown_by_its_colour() {
     assert!(grey(of_no_texture), "{of_no_texture:?}");
 
     lit.heard_nothing();
+}
+
+fn plates_are_brought_within_what_a_frame_has_for_them(gpu: Gpu) {
+    const PLATES: usize = 24;
+
+    let mut lit = Lit::on(gpu, |loader| {
+        (0..PLATES)
+            .flat_map(|_| streamed(loader, &Plate::lighter_the_finer(), &matt(1.0, 0.0)))
+            .map(|mesh| (mesh, Vec3::ZERO))
+            .collect()
+    });
+
+    for _ in 0..FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN {
+        lit.nits(&[], NOON, over(0, 1.0), 1);
+
+        let Some(raise) = lit.world.streams(A_SLOW_FRAME).expect("what streams") else {
+            continue;
+        };
+        let brings = thread::spawn(move || raise.brought());
+
+        while !brings.is_finished() {
+            let comes_twice = lit.world.streams(Duration::ZERO).expect("what streams");
+
+            assert!(comes_twice.is_none());
+
+            thread::sleep(Duration::from_millis(1));
+        }
+
+        lit.world
+            .takes_up(brings.join().expect("a thread that ends"))
+            .expect("the shapes brought");
+    }
+
+    let built = lit.world.built();
+    let a_frame = lit.world.triangles_built_a_frame();
+
+    assert!(built.triangles > a_frame);
+    assert!(built.most_in_a_turn > 0 && built.most_in_a_turn <= a_frame);
+    assert!(is_as_light_as(&mut lit, over(0, 1.0), 0.8));
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn shapes_that_come_while_frames_are_drawn_are_built_a_little_a_frame_until_all_are_whole() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
+        .expect("a device that can trace rays");
+
+    plates_are_brought_within_what_a_frame_has_for_them(gpu);
+}
+
+#[test]
+fn shapes_come_as_well_to_a_card_that_has_one_queue_for_all() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = Gpu::with_one_queue(c"laurus-render tests", Validation::Required)
+        .expect("a device that can trace rays");
+
+    plates_are_brought_within_what_a_frame_has_for_them(gpu);
 }

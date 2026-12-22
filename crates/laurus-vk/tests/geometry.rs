@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, num::NonZeroU64, sync::Arc, thread, time::Duration};
 
 use laurus_core::{Edge, Edges, Filter, Sampling};
 use laurus_platform::Size;
 use laurus_vk::{
     BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Clip, Compute,
-    Counted, Device, Draw, Error, Format, Graph, Heap, Kept, Load, Misdeclared, Over, Pass, Pixels,
-    Placed, Raster, Recorder, Records, Sampler, Texture, Then, Traced, Triangles,
+    Counted, Device, Draw, Error, Format, Graph, Heap, Kept, Load, Misdeclared, Over, Pace, Pass,
+    Pixels, Placed, Raster, Recorder, Records, Sampler, Texture, Then, Traced, Triangles,
 };
 
 use crate::{
@@ -1574,4 +1574,92 @@ fn a_picture_that_stays_is_drawn_upon_where_it_lies_and_loses_only_what_is_wiped
     drop((follow, raster));
     drop((mesh, heap));
     bench.heard_nothing();
+}
+
+fn many_squares(load: &mut Load, heap: &Heap, count: u32) -> Vec<(Placed, Placed, Bottom)> {
+    let indices: Vec<u8> = ITS_INDICES
+        .iter()
+        .flat_map(|index| index.to_ne_bytes())
+        .collect();
+
+    (0..count)
+        .map(|_| {
+            let corners = load
+                .place(heap, &bytes_of(&A_SQUARE), AT_A_CORNER)
+                .expect("room for the corners");
+            let indices = load
+                .place(heap, &indices, AT_AN_INDEX)
+                .expect("room for the indices");
+
+            let bottom = load
+                .bottom(&Triangles {
+                    vertices: &corners,
+                    bytes_a_vertex: BYTES_A_CORNER,
+                    indices: &indices,
+                    first_triangle: 0,
+                    triangles: 2,
+                    is_opaque: true,
+                })
+                .expect("triangles to trace");
+
+            (corners, indices, bottom)
+        })
+        .collect()
+}
+
+fn no_frame_has_more_built_than_it_has_room_for(bench: &Bench) {
+    const SQUARES: u32 = 12;
+    const TRIANGLES_A_TURN: u64 = 6;
+
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
+    let pace = Arc::new(Pace::of(
+        NonZeroU64::new(TRIANGLES_A_TURN).expect("more than nothing"),
+    ));
+    let mut load = Load::new(&bench.device).builds_at_the_pace_of(&pace);
+
+    let squares = many_squares(&mut load, &heap, SQUARES);
+
+    pace.turns();
+
+    let builds = thread::spawn(move || load.finish());
+
+    while !builds.is_finished() {
+        thread::sleep(Duration::from_millis(1));
+        pace.turns();
+    }
+
+    builds
+        .join()
+        .expect("a thread that ends")
+        .expect("a load that landed");
+
+    let built = pace.built();
+
+    assert!(squares.iter().all(|(_, _, bottom)| bottom.has_landed()));
+    assert_eq!(built.triangles, 2 * 2 * u64::from(SQUARES));
+    assert_eq!(built.most_in_a_turn, TRIANGLES_A_TURN);
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn structures_are_built_and_compacted_within_what_a_frame_has_for_them() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    no_frame_has_more_built_than_it_has_room_for(&Bench::set_up());
+}
+
+#[test]
+fn where_there_is_no_second_queue_structures_are_built_on_the_one_there_is() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let bench = Bench::with_one_queue();
+
+    assert!(!bench.device.has_a_queue_for_loads());
+
+    no_frame_has_more_built_than_it_has_room_for(&bench);
 }
