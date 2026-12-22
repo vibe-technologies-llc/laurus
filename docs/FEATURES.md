@@ -110,6 +110,9 @@ and holds what comes next.
   with a straight edge.
 - [M] **What is beneath water, lit by raster** (`water.md`): only the mirror of the sky and the water's own colour are shown.
 - [S] **Wakes that are felt** (`water.md`): nothing rides the wake of another, since rings lie about the eye of who sees them.
+- [S] **Where a river meets the sea** (`water.md`): seen from above, the end of the river's sheet is a hard straight edge and the
+  reach the two share is plainly darker (the `above` view of `scenes/cove.toml`), and a hollow of dry sand below the sea's level holds a
+  pool no wave reaches.
 - [S] **Shores of large waters** (`water.md`): a sheet over three kilometres has none.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
