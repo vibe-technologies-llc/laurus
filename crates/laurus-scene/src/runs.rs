@@ -15,14 +15,48 @@ pub fn run_of(word: &str) -> Option<Run> {
             to: to.parse().ok()?,
         }),
 
-        None => word.parse().ok().map(|alone| Run {
-            from: alone,
-            to: alone,
-        }),
+        None => word.parse().ok().map(Run::one),
     }
 }
 
 impl Run {
+    pub const fn one(tile: u32) -> Self {
+        Self {
+            from: tile,
+            to: tile,
+        }
+    }
+
+    pub const fn rises(self) -> bool {
+        self.from <= self.to
+    }
+
+    pub fn holds(self, tile: u32) -> bool {
+        (self.from.min(self.to)..=self.from.max(self.to)).contains(&tile)
+    }
+
+    pub fn without(self, tile: u32) -> impl Iterator<Item = Self> {
+        let [before, after] = if self.rises() {
+            [tile.checked_sub(1), tile.checked_add(1)]
+        } else {
+            [tile.checked_add(1), tile.checked_sub(1)]
+        };
+        let upto = before
+            .filter(|_| tile != self.from)
+            .map(|to| Self { to, ..self });
+        let onward = after
+            .filter(|_| tile != self.to)
+            .map(|from| Self { from, ..self });
+
+        let left = if self.holds(tile) {
+            [upto, onward]
+        } else {
+            [Some(self), None]
+        };
+
+        left.into_iter().flatten()
+    }
+
     pub fn count(self) -> usize {
         usize::try_from(self.from.abs_diff(self.to))
             .unwrap_or(usize::MAX)
@@ -30,7 +64,7 @@ impl Run {
     }
 
     pub fn each(self) -> impl Iterator<Item = u32> {
-        let falls = self.from > self.to;
+        let falls = !self.rises();
 
         (0..=self.from.abs_diff(self.to)).map(move |by| {
             if falls {

@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use egui::{Pos2, Vec2};
 use glam::DVec3;
 use laurus_platform::{Button, Event, Key, Modifiers, Press};
-use laurus_scene::{Tilemap, Tiles};
+use laurus_scene::{Part as _, Tilemap, Tiles};
 
 use super::{CONTROL, Driven, button, id, looks::WINDOWS, moved};
 use crate::{
@@ -82,6 +82,25 @@ impl Driven {
 
     fn tiles(&self) -> String {
         Tiles::of(&self.tilemap()).expect("tiles").written()
+    }
+
+    fn says_how_its_tiles_feel(&mut self, feels: &str) {
+        let feels = toml::Value::from(feels);
+
+        self.editor
+            .bench
+            .document
+            .as_mut()
+            .expect("a document")
+            .edit("feels", None, |editing| {
+                if let Some(written) = editing.entity(&id("ground"))
+                    && let Some(table) = written.parts.get_mut(Tilemap::NAME)
+                {
+                    table.insert("feels".to_owned(), feels);
+                }
+            });
+        self.frame(&[]);
+        self.frame(&[]);
     }
 
     fn over_the_tile(&self, tile: u32, away: [f32; 2]) -> Pos2 {
@@ -400,4 +419,96 @@ fn a_kind_is_said_to_join_another_while_its_sides_are_marked_and_undone_as_one_d
     assert_eq!(joined, "kind\nkind-2 +kind\n");
     assert_eq!(undone, Some("join kinds of tile"));
     assert_eq!(driven.tilemap().kinds, apart);
+}
+
+#[test]
+fn a_feel_laid_by_a_click_or_a_drag_over_the_palette_is_written_as_text_and_undone_as_one() {
+    let Some(mut driven) = Driven::over_tiles("tiles-felt") else {
+        return;
+    };
+    let begun = "platform 6-7\nslope 0.2 0.7 3\n";
+
+    driven.says_how_its_tiles_feel(begun);
+    driven.click_on("Say how each tile feels");
+    driven.click_on("Lay a slope from 0 at its left to 0.5 at its right");
+    driven.click(driven.over_the_tile(1, [0.0, 0.0]));
+    driven.frame(&[]);
+
+    let sloped = driven.tilemap().feels;
+    let undone = driven.document().can_undo();
+
+    driven.click_on("Lay open");
+    driven.drag(
+        driven.over_the_tile(5, [0.0, 0.0]),
+        driven.over_the_tile(7, [0.0, 0.0]),
+    );
+    driven.frame(&[]);
+
+    let opened = driven.tilemap().feels;
+
+    driven.press_with_control(Key::KeyZ);
+
+    let undone_once = driven.tilemap().feels;
+
+    driven.click_on("Lay whole");
+    driven.click(driven.over_the_tile(1, [0.0, 0.0]));
+    driven.frame(&[]);
+
+    assert_eq!(sloped, format!("{begun}slope 0 0.5 1\n"));
+    assert_eq!(undone, Some("say how tiles feel"));
+    assert_eq!(opened, "slope 0.2 0.7 3\nslope 0 0.5 1\nopen 5-7\n");
+    assert_eq!(undone_once, sloped);
+    assert_eq!(driven.tilemap().feels, begun);
+    assert_eq!(driven.editor.bench.tiling.stamp, Stamp::default());
+}
+
+#[test]
+fn how_tiles_feel_that_makes_no_sense_is_said_and_never_thrown_away_by_a_click() {
+    let Some(mut driven) = Driven::over_tiles("tiles-felt-as-nothing") else {
+        return;
+    };
+    let begun = "platform 6\nsoft 4\n";
+
+    driven.says_how_its_tiles_feel(begun);
+    driven.click_on("Say how each tile feels");
+    driven.click(driven.over_the_tile(5, [0.0, 0.0]));
+    driven.frame(&[]);
+
+    let warned = driven
+        .said()
+        .iter()
+        .any(|said| said.starts_with("soft in line 2 of how a tilemap feels"));
+
+    assert!(warned, "{:?}", driven.said());
+    assert_eq!(driven.tilemap().feels, begun);
+}
+
+#[test]
+fn every_feel_fits_beside_the_palette_in_any_window_at_any_scale() {
+    let Some(mut driven) = Driven::over_tiles("tiles-felt-cut-short") else {
+        return;
+    };
+
+    driven.says_how_its_tiles_feel("ladder 2\nceiling 1 0 3\n");
+    driven.click_on("Say how each tile feels");
+
+    for (size, scale) in WINDOWS {
+        driven.frame_at(&[], size, scale);
+        driven.frame_at(&[], size, scale);
+
+        let cut_short = &driven.editor.face.cut_short;
+
+        assert!(
+            driven.finds("Tile 0").is_some()
+                && driven
+                    .finds("Lay a ceiling down by 0.5 at its left and 1 at its right")
+                    .is_some(),
+            "{:?} at {size:?} times {scale}",
+            driven.said()
+        );
+        assert!(
+            cut_short.is_empty(),
+            "{cut_short:?} at {size:?} times {scale}"
+        );
+    }
 }

@@ -67,3 +67,60 @@ fn a_tilemap_written_before_its_tiles_could_feel_otherwise_is_whole_all_over() {
     assert_eq!(feels, read(""));
     assert_eq!(feels.of_tile(0), Feel::Whole);
 }
+
+#[test]
+fn a_tile_said_to_feel_otherwise_leaves_the_rest_as_it_was_written_and_the_text_as_short() {
+    let kinds = Kinds::read("planks 4 5 6").expect("kinds");
+    let begun = "platform planks 12-10\nopen 16-19\nslope 0.2 0.7 20\n";
+
+    let after = |text: &str, tile: u32, feel: Feel| {
+        let feels = Feels::read(text, &kinds).expect("how tiles feel");
+        let said = feels.felt_as(&kinds, tile, feel).expect("another feel");
+
+        assert_eq!(said.of_tile(tile), feel, "{tile} in {text}");
+        assert!(
+            (0..32)
+                .filter(|other| *other != tile)
+                .all(|other| said.of_tile(other) == feels.of_tile(other))
+        );
+
+        said.written()
+    };
+
+    let ladder = after(begun, 17, Feel::Ladder);
+    let open_again = after(&ladder, 17, Feel::Open);
+    let of_its_kind = after(begun, 5, Feel::Whole);
+
+    assert_eq!(
+        ladder,
+        "platform planks 12-10\nopen 16 18-19\nslope 0.2 0.7 20\nladder 17\n"
+    );
+    assert_eq!(open_again, begun);
+    assert_eq!(of_its_kind, format!("{begun}whole 5\n"));
+    assert_eq!(after(&of_its_kind, 5, Feel::Platform), begun);
+    assert_eq!(after(begun, 17, Feel::Open), begun);
+    assert_eq!(
+        after(begun, 11, Feel::Whole),
+        "platform planks 12 10\nopen 16-19\nslope 0.2 0.7 20\n"
+    );
+    assert_eq!(
+        after(begun, 20, Feel::Slope([0.0, 1.0])),
+        "platform planks 12-10\nopen 16-19\nslope 0 1 20\n"
+    );
+    assert_eq!(after("open 1-3 9\n", 6, Feel::Open), "open 1-3 6 9\n");
+    assert_eq!(after("open 1-3 5\n", 4, Feel::Open), "open 1-5\n");
+}
+
+#[test]
+fn a_tile_past_as_many_as_may_be_felt_is_refused_and_the_text_is_left() {
+    let most = Feels::read(
+        &format!("open 0-{}", MOST_TILES_FELT - 1),
+        &Kinds::default(),
+    )
+    .expect("as many as may be");
+
+    assert!(matches!(
+        most.felt_as(&Kinds::default(), 1 << 20, Feel::Open),
+        Err(Error::TooManyTilesFelt { .. })
+    ));
+}

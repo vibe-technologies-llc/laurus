@@ -38,6 +38,7 @@ enum Named {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Feels {
     lines: Vec<(Feel, Vec<Named>)>,
+    by_kind: BTreeMap<u32, Feel>,
     of_tiles: BTreeMap<u32, Feel>,
 }
 
@@ -109,6 +110,47 @@ impl fmt::Display for Named {
     }
 }
 
+fn without(named: &[Named], tile: u32) -> Vec<Named> {
+    named
+        .iter()
+        .flat_map(|names| match names {
+            Named::Run(run) => run.without(tile).map(Named::Run).collect(),
+            Named::Kind(_) => vec![names.clone()],
+        })
+        .collect()
+}
+
+fn adds(named: &mut Vec<Named>, tile: u32) {
+    let run = |names: &Named| match names {
+        Named::Run(run) => Some(*run),
+        Named::Kind(_) => None,
+    };
+    let touches = |names: &Named| {
+        run(names).is_some_and(|run| {
+            run.rises()
+                && (run.to.checked_add(1) == Some(tile) || tile.checked_add(1) == Some(run.from))
+        })
+    };
+    let lies_past_it = |names: &Named| run(names).is_some_and(|run| run.from.min(run.to) > tile);
+
+    let at = named
+        .iter()
+        .position(touches)
+        .or_else(|| named.iter().position(lies_past_it))
+        .unwrap_or(named.len());
+    let joined = named
+        .iter()
+        .filter(|names| touches(names))
+        .filter_map(run)
+        .fold(Run::one(tile), |joined, run| Run {
+            from: joined.from.min(run.from),
+            to: joined.to.max(run.to),
+        });
+
+    named.retain(|names| !touches(names));
+    named.insert(at, Named::Run(joined));
+}
+
 impl Feels {
     pub fn read(text: &str, kinds: &Kinds) -> Result<Self> {
         let mut lines = Vec::new();
@@ -169,11 +211,15 @@ impl Feels {
             lines.push((feel, named));
         }
 
-        let mut of_tiles = by_kind;
+        let mut of_tiles = by_kind.clone();
 
         of_tiles.extend(by_number);
 
-        Ok(Self { lines, of_tiles })
+        Ok(Self {
+            lines,
+            by_kind,
+            of_tiles,
+        })
     }
 
     pub fn of(tilemap: &Tilemap) -> Result<Self> {
@@ -193,6 +239,35 @@ impl Feels {
                 format!("{feel}{names}\n")
             })
             .collect()
+    }
+
+    pub fn felt_as(&self, kinds: &Kinds, tile: u32, feel: Feel) -> Result<Self> {
+        if self.of_tile(tile) == feel {
+            return Ok(self.clone());
+        }
+
+        let by_its_kind = self.by_kind.get(&tile).copied().unwrap_or_default();
+        let mut lines: Vec<(Feel, Vec<Named>)> = self
+            .lines
+            .iter()
+            .map(|(said, named)| (*said, named, without(named, tile)))
+            .filter(|(_, named, left)| named.is_empty() || !left.is_empty())
+            .map(|(said, _, left)| (said, left))
+            .collect();
+
+        if feel != by_its_kind {
+            match lines.iter_mut().find(|(said, _)| *said == feel) {
+                Some((_, named)) => adds(named, tile),
+                None => lines.push((feel, vec![Named::Run(Run::one(tile))])),
+            }
+        }
+
+        let after = Self {
+            lines,
+            ..Self::default()
+        };
+
+        Self::read(&after.written(), kinds)
     }
 
     pub fn of_tile(&self, tile: u32) -> Feel {

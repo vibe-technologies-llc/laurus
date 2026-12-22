@@ -8,7 +8,7 @@ use crate::{
     changes::Changes,
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
-    feels::Feels,
+    feels::{Feel, Feels},
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     kinds::{Kinds, MOST_KINDS, Painted},
@@ -487,6 +487,18 @@ fn how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused() {
             let felt = tiles.felt(feels);
 
             assert_eq!(&again, feels);
+
+            for (tile, feel) in [(21, Feel::Ladder), (31, Feel::Whole)] {
+                if let Ok(said) = feels.felt_as(&kinds, tile, feel) {
+                    assert_eq!(said.of_tile(tile), feel);
+                    assert!(
+                        (0..64)
+                            .filter(|other| *other != tile)
+                            .all(|other| said.of_tile(other) == feels.of_tile(other))
+                    );
+                }
+            }
+
             assert!(
                 felt.sides
                     .iter()

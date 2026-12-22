@@ -1,29 +1,29 @@
+mod feels;
+mod grid;
 mod kinds;
 
 use std::{fmt, fs, path::PathBuf, time::SystemTime};
 
 use egui::{
-    Key, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
-    TextureOptions, Ui, pos2, vec2,
+    Key, Painter, Rect, RichText, ScrollArea, Stroke, TextureHandle, TextureOptions, Ui, vec2,
 };
 use laurus_asset::{files, shown_in_srgb};
 use laurus_runtime::Stage;
-use laurus_scene::{Error as Unread, Id, Kinds, Tilemap, Tiles};
+use laurus_scene::{Error as Unread, Feels, Id, Kinds, Tilemap, Tiles};
 
-use self::kinds::{Asked, Marking, Naming};
+use self::grid::{Choosing, Known, TILE_SHOWN};
 use super::{packs::shrunk, shaping::Pointed, viewport::Sight};
 use crate::{
     bench::Bench,
     camera::Camera,
     document::Hand,
+    glyph::Icon,
     look,
     pen::AtHand,
     shaping::Cannot,
-    tiling::{Cell, Lay, Laying, Map, Stamp, Tiling, footprint, says_its_kinds},
+    tiling::{Cell, Lay, Laying, Map, Marks, Says, Stamp, Tiling, footprint, says_of_its_tiles},
 };
 
-const TILE_SHOWN: f32 = 40.0;
-const PICTURE_INSET: f32 = 4.0;
 const MOST_TEXELS_ACROSS_A_SET: u32 = 2048;
 const MOST_BYTES_OF_A_SET: u64 = 1 << 26;
 const SHARE_OF_THE_VIEW_A_PALETTE_TAKES: f32 = 0.4;
@@ -35,13 +35,6 @@ pub struct Tilework {
     palette: Palette,
     choosing: Choosing,
     refused: Option<Unread>,
-}
-
-#[derive(Default)]
-struct Choosing {
-    from: Option<u32>,
-    marking: Option<Marking>,
-    naming: Naming,
 }
 
 #[derive(Default)]
@@ -79,11 +72,19 @@ struct Chosen {
     tilemap: Tilemap,
     tiles: Tiles,
     kinds: Result<Kinds, Unread>,
+    feels: Result<Feels, Unread>,
 }
 
 struct Shown<'a> {
     set: Result<&'a Set, Unshown>,
     kinds: Result<&'a Kinds, &'a Unread>,
+    feels: Result<&'a Feels, &'a Unread>,
+}
+
+struct Asked {
+    deed: &'static str,
+    hand: Option<Hand>,
+    says: Result<Says, Unread>,
 }
 
 struct Held {
@@ -222,6 +223,7 @@ fn chosen(bench: &Bench, stage: &Stage) -> Result<Chosen, Cannot> {
             metres: tilemap.metres,
         },
         kinds: Kinds::of(&tilemap),
+        feels: Feels::of(&tilemap),
         tilemap,
         tiles,
     })
@@ -304,6 +306,7 @@ impl Tilework {
             Ok(chosen) => Some(Shown {
                 set: self.palette.set(ui, sight.stage, &chosen.tilemap),
                 kinds: chosen.kinds.as_ref(),
+                feels: chosen.feels.as_ref(),
             }),
             Err(_) => None,
         };
@@ -330,9 +333,9 @@ impl Tilework {
             return;
         };
 
-        self.refused = match asked.kinds {
-            Ok(kinds) => {
-                says_its_kinds(document, id, (asked.deed, asked.hand), &kinds);
+        self.refused = match asked.says {
+            Ok(says) => {
+                says_of_its_tiles(document, id, (asked.deed, asked.hand), &says);
 
                 None
             }
@@ -492,12 +495,16 @@ fn bar(
                 };
 
                 ui.label(RichText::new(said).color(look::QUIET));
+
+                if shown.is_some() {
+                    turns_to_the_feels(ui, tiling);
+                }
             });
 
             let nothing = Kinds::default();
 
-            match shown.map(|shown| (shown.set, shown.kinds)) {
-                Some((Ok(set), kinds)) => {
+            match shown.map(|shown| (shown.set, shown.kinds, shown.feels)) {
+                Some((Ok(set), kinds, feels)) => {
                     match kinds {
                         Ok(kinds) => {
                             asked = kinds::row(ui, tiling, &mut choosing.naming, (kinds, set));
@@ -506,6 +513,15 @@ fn bar(
                         Err(unread) => {
                             ui.label(RichText::new(unread.to_string()).color(look::WARNING));
                         }
+                    }
+
+                    if let (Ok(_), Err(unread)) = (kinds, feels) {
+                        ui.label(
+                            RichText::new(format!("{unread}, so every tile is whole"))
+                                .color(look::WARNING),
+                        );
+                    } else if tiling.marks == Marks::Feels {
+                        feels::row(ui, tiling);
                     }
 
                     let room = vec2(
@@ -517,16 +533,20 @@ fn bar(
                         .max_width(room.x)
                         .max_height(room.y)
                         .show(ui, |ui| {
-                            let kinds = kinds.unwrap_or(&nothing);
+                            let known = Known {
+                                set,
+                                kinds: kinds.unwrap_or(&nothing),
+                                feels: feels.ok(),
+                            };
 
-                            tiles_of(ui, tiling, (set, kinds), choosing, hand)
+                            choosing.show(ui, tiling, known, hand)
                         })
                         .inner;
 
                     asked = asked.take().or(marks);
                 }
 
-                Some((Err(unshown), _)) => {
+                Some((Err(unshown), ..)) => {
                     ui.label(
                         RichText::new(format!("{unshown}, so its tiles are not shown"))
                             .color(look::WARNING),
@@ -549,6 +569,16 @@ fn bar(
         .inner
     })
     .inner
+}
+
+fn turns_to_the_feels(ui: &mut Ui, tiling: &mut Tiling) {
+    let is_on = tiling.marks == Marks::Feels;
+    let turned = look::icon_toggle(ui, Icon::Solid, "Say how each tile feels", is_on)
+        .on_hover_text("Say how each tile feels where the map is solid: choose a feel and click or drag over the tiles that are so");
+
+    if turned.clicked() {
+        tiling.marks = if is_on { Marks::Nothing } else { Marks::Feels };
+    }
 }
 
 fn lays(ui: &mut Ui, tiling: &mut Tiling, erases: bool) {
@@ -578,160 +608,4 @@ fn lays(ui: &mut Ui, tiling: &mut Tiling, erases: bool) {
     }
 
     ui.spacing_mut().item_spacing.x = look::GAP;
-}
-
-fn tiles_of(
-    ui: &mut Ui,
-    tiling: &mut Tiling,
-    (set, kinds): (&Set, &Kinds),
-    choosing: &mut Choosing,
-    hand: Hand,
-) -> Option<Asked> {
-    let marked = tiling.kind_among(kinds).filter(|_| tiling.marks);
-    let columns = set.columns;
-    let grid = vec2(columns as f32, set.rows as f32) * TILE_SHOWN;
-    let (whole, _) = ui.allocate_exact_size(grid, Sense::hover());
-    let chosen = tiling
-        .stamp
-        .in_the_set(columns)
-        .filter(|_| tiling.kind_among(kinds).is_none());
-    let mut pressed_on = false;
-    let (pressed, down, pointer) = ui.input(|input| {
-        (
-            input.pointer.primary_pressed(),
-            input.pointer.primary_down(),
-            input.pointer.interact_pos(),
-        )
-    });
-    let painter = ui.painter_at(whole);
-    let seen = ui.clip_rect();
-
-    let place_of = |column: u32, row: u32| {
-        Rect::from_min_size(
-            whole.min + vec2(column as f32, row as f32) * TILE_SHOWN,
-            vec2(TILE_SHOWN, TILE_SHOWN),
-        )
-    };
-    let is_chosen = |column: u32, row: u32| {
-        chosen.is_some_and(|[from, to]| {
-            (from[0]..=to[0]).contains(&column) && (from[1]..=to[1]).contains(&row)
-        })
-    };
-
-    for row in 0..set.rows {
-        for column in 0..columns {
-            let rect = place_of(column, row);
-
-            if !seen.intersects(rect) {
-                continue;
-            }
-
-            let tile = row * columns + column;
-            let response = ui.interact(
-                rect,
-                ui.scope_id().with(("tile", tile)),
-                Sense::click_and_drag(),
-            );
-
-            look::named(ui, &response, &format!("Tile {tile}"));
-
-            if pressed && response.hovered() {
-                pressed_on = true;
-
-                if marked.is_none() {
-                    choosing.from = Some(tile);
-                }
-            }
-
-            let fill = if is_chosen(column, row) {
-                look::CHOSEN
-            } else if response.hovered() {
-                look::RAISED
-            } else {
-                look::INPUT
-            };
-            let uv = Rect::from_min_size(
-                pos2(column as f32 * set.tile.x, row as f32 * set.tile.y),
-                set.tile,
-            );
-
-            painter.rect_filled(rect, 0.0, fill);
-            painter.image(
-                set.texture.id(),
-                rect.shrink(if marked.is_some() {
-                    look::TIGHT
-                } else {
-                    PICTURE_INSET
-                }),
-                uv,
-                egui::Color32::WHITE,
-            );
-
-            for (over, colour) in marked
-                .into_iter()
-                .flat_map(|kind| kinds::shown_over(kinds, kind, tile, rect.shrink(look::TIGHT)))
-            {
-                painter.rect_filled(over, 0.0, colour);
-            }
-        }
-    }
-
-    if let Some([from, to]) = chosen {
-        let around = place_of(from[0], from[1]).union(place_of(to[0], to[1]));
-
-        painter.rect_stroke(
-            around,
-            0.0,
-            Stroke::new(look::RULE, look::ACCENT),
-            StrokeKind::Inside,
-        );
-    }
-
-    if let Some(kind) = marked {
-        let pointed = pointer
-            .filter(|at| whole.contains(*at) && seen.contains(*at))
-            .map(|at| {
-                let [column, row] = under(whole, at, [columns, set.rows]);
-
-                (row * columns + column, place_of(column, row), at)
-            });
-        let asked = kinds::marks(
-            &mut choosing.marking,
-            kinds,
-            kind,
-            pointed,
-            (pressed_on, hand),
-        );
-
-        if !down {
-            choosing.marking = None;
-        }
-
-        return asked;
-    }
-
-    let from = choosing.from?;
-
-    if let Some(pointer) = pointer {
-        let under = under(whole, pointer, [columns, set.rows]);
-
-        tiling.takes(Stamp::of_the_set(
-            columns,
-            [from % columns, from / columns],
-            under,
-        ));
-    }
-
-    if !down {
-        choosing.from = None;
-    }
-
-    None
-}
-
-fn under(whole: Rect, pointer: Pos2, [columns, rows]: [u32; 2]) -> [u32; 2] {
-    let at = (pointer - whole.min) / TILE_SHOWN;
-
-    [(at.x, columns), (at.y, rows)]
-        .map(|(along, count)| (along.floor().max(0.0) as u32).min(count.saturating_sub(1)))
 }

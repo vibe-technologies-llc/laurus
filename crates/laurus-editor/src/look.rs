@@ -3,7 +3,7 @@ use std::{iter, sync::Arc};
 use egui::{
     Align, Align2, Button, Color32, Context, CornerRadius, CursorIcon, DragValue, FontData,
     FontDefinitions, FontFamily, FontId, FontTweak, Frame, Galley, IntoAtoms, Key, Layout, Margin,
-    Modifiers, Rect, Response, RichText, Role, ScrollArea, Sense, Shadow, Slider, Stroke,
+    Modifiers, Painter, Rect, Response, RichText, Role, ScrollArea, Sense, Shadow, Slider, Stroke,
     StrokeKind, Style, TextBuffer, TextEdit, TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals,
     WidgetInfo, WidgetText,
     containers::menu::SubMenuButton,
@@ -479,11 +479,22 @@ fn held(ui: &Ui, response: &Response, is_on: bool) -> (Color32, Color32) {
 }
 
 fn icon_in(ui: &mut Ui, icon: Icon, name: &str, is_on: bool) -> Response {
+    painted_in(ui, name, is_on, |painter, rect, colour| {
+        icon.paint(painter, rect.center(), colour);
+    })
+}
+
+pub fn painted_in(
+    ui: &mut Ui,
+    name: &str,
+    is_on: bool,
+    paints: impl FnOnce(&Painter, Rect, Color32),
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(CONTROL, CONTROL), Sense::click());
     let (fill, colour) = held(ui, &response, is_on);
 
     ui.painter().rect_filled(rect, ROUND, fill);
-    icon.paint(ui.painter(), rect.center(), colour);
+    paints(ui.painter(), rect, colour);
     ring(ui, &response, rect);
     named(ui, &response, name);
 

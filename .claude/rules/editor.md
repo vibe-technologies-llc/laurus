@@ -705,6 +705,14 @@ itself is `2d.md`).
   are marked, and beside it each other kind is a chip that says whether the one in hand joins it
   (`a_kind_is_said_to_join_another_while_its_sides_are_marked_and_undone_as_one_deed`); a drag marks or clears all it crosses as one deed
   (`a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_it`).
+- **Every tile of the palette shows how it feels** (`panels/tiling/feels.rs`): the line of a slope, a ceiling or a platform, the
+  rungs of a ladder, a ring in the corner of what is open, and nothing on what is whole. While feels are laid the solid of each
+  is filled over its picture instead.
+- **A feel is laid by a click or a drag over the palette** (`Marks::Feels`), chosen in a row of its own: `open`, `whole`, `platform`,
+  `ladder` and the slopes and ceilings of a whole tile and of the two halves of a gentle one, both ways. One drag is one deed,
+  the text stays what is stored, and heights between are written in the inspector and kept
+  (`a_feel_laid_by_a_click_or_a_drag_over_the_palette_is_written_as_text_and_undone_as_one`). **Text that makes no sense is said in
+  the bar and no click touches it** (`how_tiles_feel_that_makes_no_sense_is_said_and_never_thrown_away_by_a_click`).
 - **The pointer meets the tilemap's own plane** (`cell_under`), not what is drawn at the pixel, so it is answered in the
   same frame and a test needs no window. A stroke keeps the standing it began with, so a map that grows up or left under
   it is not met a frame late where its place has moved. The cells it would lay are outlined in `ACCENT`, the map's

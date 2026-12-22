@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use glam::{DVec3, Vec3};
-use laurus_scene::{Id, Kinds, Painted, Part, Place, Standing, Tilemap, Tiles};
+use laurus_scene::{Feel, Feels, Id, Kinds, Painted, Part, Place, Standing, Tilemap, Tiles};
 use toml::Table;
 
 use crate::{
@@ -13,6 +13,7 @@ use crate::{
 
 const TILES: &str = "tiles";
 const KINDS: &str = "kinds";
+const FEELS: &str = "feels";
 const REACHES_PAST_AN_EDGE: i64 = 64;
 const MOST_STEPS_OF_A_STROKE: i64 = 4096;
 const FARTHEST: f32 = 1e12;
@@ -42,12 +43,27 @@ pub enum Brush {
     Kind(usize),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Marks {
+    #[default]
+    Nothing,
+    Sides,
+    Feels,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tiling {
     pub does: Lay,
     pub stamp: Stamp,
     pub kind: Option<String>,
-    pub marks: bool,
+    pub marks: Marks,
+    pub feel: Feel,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Says {
+    Kinds(Kinds),
+    Feels(Feels),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,6 +155,34 @@ impl Lay {
             (Self::Rectangle, true) => "clear a rectangle",
             (Self::Fill, false) => "fill tiles",
             (Self::Fill, true) => "clear tiles",
+        }
+    }
+}
+
+impl Default for Tiling {
+    fn default() -> Self {
+        Self {
+            does: Lay::default(),
+            stamp: Stamp::default(),
+            kind: None,
+            marks: Marks::default(),
+            feel: Feel::Open,
+        }
+    }
+}
+
+impl Says {
+    const fn field(&self) -> &'static str {
+        match self {
+            Self::Kinds(_) => KINDS,
+            Self::Feels(_) => FEELS,
+        }
+    }
+
+    fn written(&self) -> String {
+        match self {
+            Self::Kinds(kinds) => kinds.written(),
+            Self::Feels(feels) => feels.written(),
         }
     }
 }
@@ -280,7 +324,7 @@ impl Tiling {
     pub fn takes(&mut self, stamp: Stamp) {
         self.stamp = stamp;
         self.kind = None;
-        self.marks = false;
+        self.marks = Marks::Nothing;
         self.lays_again();
     }
 
@@ -309,13 +353,14 @@ impl Tiling {
     }
 }
 
-pub fn says_its_kinds(
+pub fn says_of_its_tiles(
     document: &mut Document,
     id: &Id,
     (deed, hand): (&'static str, Option<Hand>),
-    kinds: &Kinds,
+    says: &Says,
 ) {
-    let text = kinds.written();
+    let field = says.field();
+    let text = says.written();
 
     document.edit(deed, hand, |editing| {
         let Some(table) = editing
@@ -326,9 +371,9 @@ pub fn says_its_kinds(
         };
 
         if text.is_empty() {
-            table.remove(KINDS);
+            table.remove(field);
         } else {
-            table.insert(KINDS.to_owned(), text.into());
+            table.insert(field.to_owned(), text.into());
         }
     });
 }

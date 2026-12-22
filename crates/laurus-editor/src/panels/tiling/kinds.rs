@@ -1,8 +1,16 @@
 use egui::{Color32, Image, Pos2, Rect, RichText, TextEdit, Ui, load::SizedTexture, pos2, vec2};
 use laurus_scene::{Error as Unread, Kinds, LaidOut, Layout, Sides};
 
-use super::{Set, TILE_SHOWN};
-use crate::{document::Hand, glyph::Icon, look, tiling::Tiling};
+use super::{
+    Asked, Set,
+    grid::{Standing, TILE_SHOWN},
+};
+use crate::{
+    document::Hand,
+    glyph::Icon,
+    look,
+    tiling::{Marks, Says, Tiling},
+};
 
 pub const ADDS: &str = "add a kind of tile";
 pub const TAKES_OUT: &str = "take out a kind of tile";
@@ -11,8 +19,8 @@ pub const MARKS: &str = "mark tiles";
 pub const JOINS: &str = "join kinds of tile";
 const LIKE: &str = "kind";
 const WIDE_OF_A_NAME: f32 = 96.0;
-const MARKS_ACROSS_A_TILE: f32 = 3.0;
-const OF_A_TILE_NOT_OF_IT: f32 = 0.35;
+pub const MARKS_ACROSS_A_TILE: f32 = 3.0;
+pub const OF_A_TILE_NOT_OF_IT: f32 = 0.35;
 const BETWEEN_MARKS: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,23 +35,19 @@ pub struct Marking {
     hand: Hand,
 }
 
-pub struct Asked {
-    pub deed: &'static str,
-    pub hand: Option<Hand>,
-    pub kinds: Result<Kinds, Unread>,
-}
-
 #[derive(Default)]
 pub struct Naming(Option<[String; 2]>);
 
-impl Asked {
-    const fn once(deed: &'static str, kinds: Result<Kinds, Unread>) -> Self {
-        Self {
-            deed,
-            hand: None,
-            kinds,
-        }
+fn asked(deed: &'static str, hand: Option<Hand>, kinds: Result<Kinds, Unread>) -> Asked {
+    Asked {
+        deed,
+        hand,
+        says: kinds.map(Says::Kinds),
     }
+}
+
+fn once(deed: &'static str, kinds: Result<Kinds, Unread>) -> Asked {
+    asked(deed, None, kinds)
 }
 
 fn unused_among(kinds: &Kinds) -> String {
@@ -97,7 +101,7 @@ impl Naming {
             tiling.paints_with(&typed);
         }
 
-        Some(Asked::once(RENAMES, renamed))
+        Some(once(RENAMES, renamed))
     }
 }
 
@@ -111,10 +115,14 @@ fn adds(ui: &mut Ui, tiling: &mut Tiling, kinds: &Kinds, set: &Set) -> Option<As
 
         if more.is_ok() {
             tiling.paints_with(&name);
-            tiling.marks = laid_out.is_none();
+            tiling.marks = if laid_out.is_none() {
+                Marks::Sides
+            } else {
+                Marks::Nothing
+            };
         }
 
-        asked = Some(Asked::once(ADDS, more));
+        asked = Some(once(ADDS, more));
     };
 
     look::icon_menu(ui, Icon::Add, "Add a kind of tile", |ui| {
@@ -176,7 +184,7 @@ pub fn row(
             if chip.clicked() {
                 if is_chosen {
                     tiling.kind = None;
-                    tiling.marks = false;
+                    tiling.marks = Marks::Nothing;
                 } else {
                     tiling.paints_with(kind.name());
                 }
@@ -199,14 +207,17 @@ pub fn row(
             ui,
             Icon::Marks,
             "Mark the sides each tile joins",
-            tiling.marks,
+            tiling.marks == Marks::Sides,
         )
         .on_hover_text(
             "Mark the sides each tile joins: click the middle of a tile to make it of the kind, and its edges and corners where it goes on",
         )
         .clicked()
         {
-            tiling.marks = !tiling.marks;
+            tiling.marks = match tiling.marks {
+                Marks::Sides => Marks::Nothing,
+                Marks::Nothing | Marks::Feels => Marks::Sides,
+            };
         }
 
         if look::icon_button(ui, Icon::Remove, "Take out the kind")
@@ -214,11 +225,11 @@ pub fn row(
             .clicked()
         {
             tiling.kind = None;
-            tiling.marks = false;
-            asked = Some(Asked::once(TAKES_OUT, Ok(kinds.without(chosen))));
+            tiling.marks = Marks::Nothing;
+            asked = Some(once(TAKES_OUT, Ok(kinds.without(chosen))));
         }
 
-        if tiling.marks
+        if tiling.marks == Marks::Sides
             && let Some(joined) = joins(ui, kinds, chosen)
         {
             asked = Some(joined);
@@ -246,7 +257,7 @@ fn joins(ui: &mut Ui, kinds: &Kinds, chosen: usize) -> Option<Asked> {
                 .on_hover_text("Lay it as if tiles of this kind were its own, so it runs into them without an edge");
 
             if chip.clicked() {
-                Some(Asked::once(
+                Some(once(
                     JOINS,
                     Ok(kinds.joining(chosen, other, !is_joined)),
                 ))
@@ -317,6 +328,46 @@ fn is_marked(kinds: &Kinds, kind: usize, tile: u32, meant: Meant) -> bool {
     }
 }
 
+const fn side_of([across, down]: [i64; 2]) -> &'static str {
+    match (across, down) {
+        (-1, -1) => "its upper left corner",
+        (0, -1) => "its top",
+        (1, -1) => "its upper right corner",
+        (-1, 0) => "its left",
+        (1, 0) => "its right",
+        (-1, 1) => "its lower left corner",
+        (0, 1) => "its bottom",
+        (1, 1) => "its lower right corner",
+        _ => "its middle",
+    }
+}
+
+pub fn said(kinds: &Kinds, kind: usize, tile: u32, stood: Option<Standing>) -> String {
+    let named = kinds.at(kind).map(|kind| kind.name()).unwrap_or_default();
+    let is_of_it = is_marked(kinds, kind, tile, Meant::TheTile);
+
+    let whole = if is_of_it {
+        format!("of {named}")
+    } else {
+        format!("not of {named}")
+    };
+
+    match stood.map(Standing::away) {
+        None | Some([0, 0]) => whole,
+
+        Some(away) => {
+            let side = side_of(away);
+            let joins = if is_marked(kinds, kind, tile, Meant::Side { away }) {
+                "joins"
+            } else {
+                "does not join"
+            };
+
+            format!("{whole}, {side} {joins}")
+        }
+    }
+}
+
 pub fn marks(
     marking: &mut Option<Marking>,
     kinds: &Kinds,
@@ -342,11 +393,7 @@ pub fn marks(
         return None;
     }
 
-    Some(Asked {
-        deed: MARKS,
-        hand: Some(marking.hand),
-        kinds: after,
-    })
+    Some(asked(MARKS, Some(marking.hand), after))
 }
 
 pub fn shown_over(kinds: &Kinds, kind: usize, tile: u32, rect: Rect) -> Vec<(Rect, Color32)> {
