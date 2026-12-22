@@ -30,6 +30,7 @@ pub use self::{
 };
 use crate::{
     brought::what_was_brought_is_counted_again,
+    cloths::Lies,
     course::Kept,
     error::{Error, Result},
     game::{Bound, Seat, pace_within_bounds},
@@ -78,6 +79,7 @@ const BRAKE: &str = "brake";
 const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
 const LIMP: &str = "limp";
+const CLOTHS: &str = "cloths";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
@@ -426,6 +428,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let lain: Vec<(Entity, Lain)> = table(LIMP)
         .filter_map(|(id, value)| Some((entity(id)?, Lain::read(value)?)))
         .collect();
+    let cloths: Vec<(Entity, Lies)> = table(CLOTHS)
+        .filter_map(|(id, value)| Some((entity(id)?, Lies::read(value)?)))
+        .collect();
     let resumes: Vec<(Entity, Resumes)> = table(SCRIPTS)
         .filter_map(|(id, value)| {
             let keeps = said_in(value.as_table()?, known, DEEPEST_SAID);
@@ -468,6 +473,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, lain) in lain {
         world.entity_mut(entity).insert(lain);
+    }
+
+    for (entity, lies) in cloths {
+        world.entity_mut(entity).insert(lies);
     }
 
     for (entity, resumes) in resumes {

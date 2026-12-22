@@ -13,10 +13,14 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
-use laurus_physics::{Cast, Solid};
+use laurus_physics::{Cast, Cloth, Solid};
 use laurus_scene::{Model, Rows, Strewn};
 
-use crate::{models::Shade, motion::Motion, regions::Afar};
+use crate::{
+    models::{Guise, Shade},
+    motion::Motion,
+    regions::Afar,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask<File> {
@@ -49,6 +53,7 @@ type Watching = (
     Parts<Strewn>,
     Parts<Motion>,
     Parts<Solid, Or<(With<Model>, With<Strewn>)>>,
+    Parts<Cloth, With<Model>>,
 );
 
 trait MayAsk: Component {
@@ -105,7 +110,7 @@ impl Ask<String> {
 impl MayAsk for Model {
     fn surely_asks_as(&self, [seen, ..]: &Kept) -> bool {
         match seen.as_deref() {
-            Some(Ask::Seen { file, shade, .. }) => *shade == Shade::of(self) && *file == self.file,
+            Some(Ask::Seen { file, shade, .. }) => shade.is_of(self) && *file == self.file,
 
             _ => self.file.is_empty(),
         }
@@ -124,6 +129,8 @@ impl MayAsk for Motion {
 impl MayAsk for Strewn {}
 
 impl MayAsk for Solid {}
+
+impl MayAsk for Cloth {}
 
 fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
     let model = entity.get::<Model>();
@@ -144,7 +151,7 @@ fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
         .filter(|model| !model.file.is_empty())
         .map(|model| Ask::Seen {
             file: model.file.as_str(),
-            shade: Shade::of(model),
+            shade: Shade::of(model, Guise::of(entity.get::<Cloth>())),
             cast,
         });
     let felt = strewn
@@ -185,6 +192,7 @@ impl Askers {
         hears_of_the_loss_of::<Strewn>(entities);
         hears_of_the_loss_of::<Motion>(entities);
         hears_of_the_loss_of::<Solid>(entities);
+        hears_of_the_loss_of::<Cloth>(entities);
 
         entities
             .register_component_hooks::<Afar>()
@@ -219,14 +227,15 @@ impl Askers {
             .unwrap_or_else(|| SystemState::new(entities));
         let mut stirred = mem::take(&mut self.stirred);
 
-        let (models, strewn, motions, solids) = watching
+        let (models, strewn, motions, solids, cloths) = watching
             .get(entities)
             .expect("queries that only read a world");
 
         let rows_gone_through = self.stir(&mut stirred, &models)
             + self.stir(&mut stirred, &strewn)
             + self.stir(&mut stirred, &motions)
-            + self.stir(&mut stirred, &solids);
+            + self.stir(&mut stirred, &solids)
+            + self.stir(&mut stirred, &cloths);
 
         for entity in &stirred {
             let asks = entities.get_entity(*entity).ok().and_then(asks_of);

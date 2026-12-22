@@ -3696,6 +3696,7 @@ dependencies = [
  "laurus-scene",
  "rapier3d-f64",
  "rayon",
+ "thiserror 2.0.21",
  "tracing",
 ]
 

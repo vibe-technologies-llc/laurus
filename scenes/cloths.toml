@@ -1,0 +1,73 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 34.0
+sun_bearing = 150.0
+
+[wind]
+toward = 40.0
+speed = 6.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.pole]
+place.at = [-1.6, 1.6, 0.0]
+model.file = "models/pole.glb"
+solid = { shape = "cylinder", size = [0.07, 3.2, 0.07] }
+
+[entities.flag]
+parent = "pole"
+place.at = [0.04, 1.5, 0.0]
+model.file = "models/flag.glb"
+cloth = {}
+
+[entities.hoist]
+parent = "flag"
+pin = { at = [0.0, -0.5, 0.0], size = [0.02, 1.1, 0.1] }
+
+[entities.crate]
+place = { at = [1.5, 0.5, -0.4], bearing = 20.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.sheet]
+place = { at = [0.75, 1.3, -0.9], pitch = -90.0 }
+model.file = "models/flag.glb"
+cloth = { drag = 0.0, thick = 0.012 }
+
+[entities.near-post]
+place.at = [-0.9, 1.0, -2.6]
+model.file = "models/post.glb"
+
+[entities.far-post]
+place.at = [0.7, 1.0, -2.6]
+model.file = "models/post.glb"
+
+[entities.washing]
+place.at = [-0.85, 1.95, -2.6]
+model.file = "models/flag.glb"
+cloth.stiff = 0.0
+
+[entities.near-peg]
+parent = "washing"
+pin = { at = [0.0, 0.0, 0.0], size = [0.12, 0.02, 0.1] }
+
+[entities.far-peg]
+parent = "washing"
+pin = { at = [1.5, 0.0, 0.0], size = [0.12, 0.02, 0.1] }
+
+[entities.middle-peg]
+parent = "washing"
+place.at = [0.0, 0.02, 0.0]
+pin = { at = [0.75, 0.0, 0.0], size = [0.12, 0.02, 0.1] }
+
+[entities.view]
+place = { at = [0.3, 1.8, 5.0], bearing = -3.0, pitch = -8.0 }
+view = {}

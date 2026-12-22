@@ -13,7 +13,7 @@ use super::{
 };
 use crate::error::{Error, Result};
 
-pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 18] = [
+pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 19] = [
     "ground",
     "strewn",
     "over",
@@ -32,6 +32,7 @@ pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 18] = [
     "bone",
     "intent",
     "turn",
+    "pin",
 ];
 const MAKES_A_PREFAB: &str = "make a prefab";
 

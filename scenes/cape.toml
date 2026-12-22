@@ -1,0 +1,39 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 34.0
+sun_bearing = 150.0
+
+[wind]
+toward = 70.0
+speed = 2.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.runner]
+place.at = [8.0, 0.0, 0.0]
+walker = {}
+model.file = "models/figure.glb"
+motion.clip = "run"
+script = { file = "scripts/laps.rhai", speed = 6.5, radius = 8.0 }
+
+[entities.cape]
+parent = "runner"
+model.file = "models/cape.glb"
+cloth.weighs = 0.35
+
+[entities.collar]
+parent = "cape"
+pin = { at = [0.0, 1.47, -0.1], size = [0.6, 0.04, 0.4], joint = "chest" }
+
+[entities.view]
+parent = "runner"
+place = { at = [-1.9, 1.5, -3.1], bearing = 150.0, pitch = -8.0 }
+view = {}

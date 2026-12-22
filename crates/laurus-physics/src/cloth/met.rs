@@ -1,0 +1,364 @@
+use std::sync::Arc;
+
+use bevy_ecs::entity::Entity;
+use glam::{DAffine3, DVec3, Vec3};
+use rapier3d_f64::{
+    geometry::BoundingVolume,
+    parry::query::PointQuery,
+    prelude::{Aabb, Collider, ColliderHandle, Pose, SharedShape, Triangle, Vector},
+};
+
+use super::hung::Wears;
+use crate::{
+    form::vector,
+    physics::{Past, Physics, owner, wide},
+};
+
+const METRES_LOOKED_AHEAD: f32 = 0.03;
+const METRES_UNDER_THE_GROUND_IT_IS_FOUND: f64 = 2.0;
+const SHORTEST_WAY_OUT: f32 = 1e-6;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Capsule {
+    pub was: [DVec3; 2],
+    pub is: [DVec3; 2],
+    pub round: f64,
+}
+
+#[derive(Clone)]
+pub struct Nearby {
+    pose: Pose,
+    shape: SharedShape,
+    velocity: DVec3,
+    spin: DVec3,
+    middle: DVec3,
+    friction: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Touching {
+    pub corner: u32,
+    facing: Vec3,
+    lies_at: f32,
+    velocity: Vec3,
+    friction: f32,
+}
+
+pub(super) struct Meets {
+    pub origin: DVec3,
+    pub seconds: f32,
+    pub thick: f32,
+}
+
+impl PartialEq for Nearby {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shape.0, &other.shape.0)
+            && self.pose == other.pose
+            && self.velocity == other.velocity
+            && self.spin == other.spin
+    }
+}
+
+fn nearest_on(ends: [Vec3; 2], at: Vec3) -> Vec3 {
+    let along = ends[1] - ends[0];
+    let long = along.length_squared();
+
+    let share = if long > 0.0 {
+        ((at - ends[0]).dot(along) / long).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    ends[0] + along * share
+}
+
+fn held_back(moved: Vec3, facing: Vec3, pressed: f32, friction: f32) -> Vec3 {
+    let slides = moved.reject_from_normalized(facing);
+    let far = slides.length();
+    let holds = pressed * friction;
+
+    if far <= holds {
+        slides
+    } else {
+        slides * (holds / far)
+    }
+}
+
+impl Capsule {
+    pub fn standing(at: [DVec3; 2], round: f64) -> Self {
+        Self {
+            was: at,
+            is: at,
+            round,
+        }
+    }
+
+    pub fn of_a_limb(stands: &DAffine3, reaches: Vec3, round: f64) -> Self {
+        Self::standing(
+            [
+                stands.translation,
+                stands.transform_point3(reaches.as_dvec3()),
+            ],
+            round,
+        )
+    }
+
+    #[must_use]
+    pub fn since(self, before: &Self) -> Self {
+        Self {
+            was: before.is,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn at_a_share(&self, after: &Self, share: f64) -> Self {
+        Self::standing(
+            [0, 1].map(|end| self.is[end].lerp(after.is[end], share)),
+            self.round,
+        )
+    }
+
+    fn ends(&self, origin: DVec3, share: f32) -> [Vec3; 2] {
+        [0, 1].map(|end| (self.was[end].lerp(self.is[end], f64::from(share)) - origin).as_vec3())
+    }
+
+    fn goes(&self) -> f32 {
+        let [near, far] = [0, 1].map(|end| self.was[end].distance(self.is[end]));
+
+        near.max(far) as f32
+    }
+
+    pub fn depth_of(&self, at: DVec3) -> f64 {
+        let [near, far] = self.ends(at, 1.0);
+
+        self.round - f64::from(nearest_on([near, far], Vec3::ZERO).length())
+    }
+
+    pub(super) fn kept_out_of(
+        &self,
+        origin: DVec3,
+        at: Vec3,
+        before: Vec3,
+        [share, of_a_turn]: [f32; 2],
+        wears: &Wears,
+    ) -> Vec3 {
+        let on = nearest_on(self.ends(origin, share), at);
+        let out = at - on;
+        let away = out.length();
+        let least = self.round as f32 + wears.thick;
+
+        if away >= least {
+            return at;
+        }
+
+        let facing = if away > SHORTEST_WAY_OUT {
+            out / away
+        } else {
+            (before - on).normalize_or(Vec3::Y)
+        };
+        let pressed = least - away;
+        let goes = (self.is[0] - self.was[0]).as_vec3() * of_a_turn;
+
+        on + facing * least - held_back(at - before - goes, facing, pressed, wears.friction)
+    }
+
+    pub(super) fn pushes_out(
+        &self,
+        anchor: DVec3,
+        thick: f32,
+        lightness: &[f32],
+        shown: &mut [Vec3],
+    ) {
+        let ends = self.ends(anchor, 1.0);
+        let least = self.round as f32 + thick;
+
+        for (at, lightness) in shown.iter_mut().zip(lightness) {
+            let on = nearest_on(ends, *at);
+            let out = *at - on;
+            let away = out.length_squared();
+
+            if *lightness > 0.0 && away < least * least && away > SHORTEST_WAY_OUT {
+                *at = on + out * (least / away.sqrt());
+            }
+        }
+    }
+}
+
+impl Nearby {
+    fn moves_at(&self, at: DVec3) -> DVec3 {
+        self.velocity + self.spin.cross(at - self.middle)
+    }
+
+    fn nearest_to(
+        &self,
+        at: DVec3,
+        farthest: f64,
+        ground: &mut Vec<Triangle>,
+    ) -> Option<(DVec3, bool)> {
+        let own = self.pose.inverse_transform_point(vector(at));
+
+        let (nearest, is_inside) = if let Some(heights) = self.shape.as_heightfield() {
+            let reach = Aabb::new(own, own).loosened(farthest);
+            let deep = Aabb::new(
+                reach.mins,
+                reach.maxs + Vector::Y * METRES_UNDER_THE_GROUND_IT_IS_FOUND,
+            );
+
+            ground.clear();
+            heights.map_elements_in_local_aabb(&deep, &mut |_, triangle| ground.push(*triangle));
+
+            let far = |point: &Vector| (*point - own).length_squared();
+            let nearest = ground
+                .iter()
+                .map(|triangle| triangle.project_local_point(own, false).point)
+                .min_by(|one, other| far(one).total_cmp(&far(other)))?;
+
+            (nearest, own.y < nearest.y)
+        } else {
+            let nearest = self.shape.project_local_point(own, false);
+
+            (nearest.point, nearest.is_inside)
+        };
+
+        Some((wide(self.pose.transform_point(nearest)), is_inside))
+    }
+}
+
+impl Meets {
+    pub fn solids(
+        &self,
+        at: &[Vec3],
+        speeds: &[Vec3],
+        lightness: &[f32],
+        nearby: &[Nearby],
+    ) -> Vec<Touching> {
+        let mut touching = Vec::new();
+
+        for solid in nearby {
+            let reach = solid.shape.compute_aabb(&solid.pose);
+            let mut ground = Vec::new();
+
+            for (corner, ((at, speed), lightness)) in
+                at.iter().zip(speeds).zip(lightness).enumerate()
+            {
+                let farthest = f64::from(self.looks_ahead(*speed));
+                let place = self.origin + at.as_dvec3();
+
+                let is_far = !reach.loosened(farthest).contains_local_point(vector(place));
+
+                if *lightness == 0.0 || is_far {
+                    continue;
+                }
+
+                let Some((on, is_inside)) = solid.nearest_to(place, farthest, &mut ground) else {
+                    continue;
+                };
+
+                let out = if is_inside { on - place } else { place - on };
+                let away = out.length();
+                let moves = solid.moves_at(on);
+
+                if !is_inside && away > farthest + moves.length() * f64::from(self.seconds)
+                    || away < f64::from(SHORTEST_WAY_OUT)
+                {
+                    continue;
+                }
+
+                let facing = (out / away).as_vec3();
+
+                touching.push(Touching {
+                    corner: corner as u32,
+                    facing,
+                    lies_at: (on - self.origin).as_vec3().dot(facing) + self.thick,
+                    velocity: moves.as_vec3(),
+                    friction: solid.friction,
+                });
+            }
+        }
+
+        touching
+    }
+
+    pub fn limbs(
+        &self,
+        at: &[Vec3],
+        speeds: &[Vec3],
+        lightness: &[f32],
+        limbs: &[Capsule],
+    ) -> Vec<(u32, u32)> {
+        let mut near = Vec::new();
+
+        for (limb, index) in limbs.iter().zip(0..) {
+            let ends = limb.ends(self.origin, 1.0);
+            let reaches = limb.round as f32 + limb.goes();
+
+            for (corner, ((at, speed), lightness)) in
+                at.iter().zip(speeds).zip(lightness).enumerate()
+            {
+                let within = reaches + self.looks_ahead(*speed);
+
+                if *lightness > 0.0 && nearest_on(ends, *at).distance_squared(*at) < within * within
+                {
+                    near.push((corner as u32, index));
+                }
+            }
+        }
+
+        near
+    }
+
+    fn looks_ahead(&self, speed: Vec3) -> f32 {
+        self.thick + speed.length() * self.seconds + METRES_LOOKED_AHEAD
+    }
+}
+
+impl Touching {
+    pub fn kept_out(&self, at: Vec3, before: Vec3, seconds: f32, friction: f32) -> Vec3 {
+        let pressed = self.lies_at - at.dot(self.facing);
+
+        if pressed <= 0.0 {
+            return at;
+        }
+
+        let slides = at - before - self.velocity * seconds;
+
+        at + self.facing * pressed
+            - held_back(slides, self.facing, pressed, friction * self.friction)
+    }
+}
+
+impl Physics {
+    pub fn nearby(
+        &self,
+        [least, most]: [DVec3; 2],
+        past: Past<'_>,
+        is_past: impl Fn(Entity) -> bool,
+    ) -> Vec<Nearby> {
+        let is_met =
+            |_: ColliderHandle, solid: &Collider| !owner(solid.user_data).is_some_and(&is_past);
+        let filter = self.filter(past).predicate(&is_met);
+        let queries = self.world.query_pipeline_with_filter(filter);
+
+        let mut found: Vec<(u32, Nearby)> = queries
+            .intersect_aabb_conservative(Aabb::new(vector(least), vector(most)))
+            .map(|(handle, solid)| {
+                let body = solid.parent().and_then(|body| self.world.bodies.get(body));
+
+                let nearby = Nearby {
+                    pose: *solid.position(),
+                    shape: solid.shared_shape().clone(),
+                    velocity: body.map_or(DVec3::ZERO, |body| wide(body.linvel())),
+                    spin: body.map_or(DVec3::ZERO, |body| wide(body.angvel())),
+                    middle: body.map_or(DVec3::ZERO, |body| wide(body.center_of_mass())),
+                    friction: solid.friction() as f32,
+                };
+
+                (handle.into_raw_parts().0, nearby)
+            })
+            .collect();
+
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, nearby)| nearby).collect()
+    }
+}

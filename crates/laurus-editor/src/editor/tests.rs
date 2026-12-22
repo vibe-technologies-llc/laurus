@@ -116,6 +116,14 @@ foot.joint = \"joint 4\"
 parent = \"reed\"
 mark = { clip = \"bow\", seconds = 1.0, tells = \"rustle\" }
 
+[entities.pennant]
+parent = \"reed\"
+cloth = {}
+
+[entities.pinned]
+parent = \"pennant\"
+pin.joint = \"joint 4\"
+
 [entities.view]
 place.at = [0.0, 1.0, 6.0]
 view = {}
@@ -1041,6 +1049,7 @@ fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
         ("rustles", "mark", "clip", Some("sway")),
         ("tip", "grip", "joint", Some("reed")),
         ("foot", "foot", "joint", Some("reed")),
+        ("pinned", "pin", "joint", Some("reed")),
         ("foot", "foot", "hips", Some("reed")),
         ("rustles", "mark", "tells", None),
         ("view", "motion", "clip", None),

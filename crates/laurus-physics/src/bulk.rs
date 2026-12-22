@@ -1,9 +1,10 @@
 use bevy_ecs::{entity::Entity, world::World};
 use glam::{DQuat, DVec2, DVec3};
-use laurus_scene::{FlatShape, Model, Strewn, Terrain, Tilemap};
+use laurus_scene::{FlatShape, Model, Standing, Strewn, Terrain, Tilemap};
 use rapier3d_f64::prelude::{Aabb, Pose, Shape, Vector};
 
 use crate::{
+    cloth::Pin,
     form::{Form, Forms, vector},
     hanging::{Hanging, would_be_a_body},
     outline::Outline,
@@ -176,6 +177,18 @@ impl Bulk {
     }
 }
 
+impl Pin {
+    fn holds_within(&self, standing: &Standing) -> Bulk {
+        let half = DVec3::from(self.size) * 0.5 * f64::from(standing.scale());
+
+        Bulk {
+            at: standing.point(DVec3::from(self.at).as_vec3()),
+            turned: turn_of(pose_of(standing)),
+            contour: Contour::Box { half },
+        }
+    }
+}
+
 pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
     let standing = world.standing(entity);
 
@@ -186,7 +199,11 @@ pub fn bulk_of(world: &World, entity: Entity) -> Option<Bulk> {
         return Some(Bulk::standing(pose, contour_of(&*shape)?));
     }
 
-    let solid = world.get::<Solid>(entity)?;
+    let Some(solid) = world.get::<Solid>(entity) else {
+        let pin = world.get::<Pin>(entity)?;
+
+        return Some(pin.holds_within(&standing));
+    };
     let is_loose = world
         .itself_or_above(entity, |entity| would_be_a_body(world, entity))
         .filter(|bearer| world.get::<Walker>(*bearer).is_none())

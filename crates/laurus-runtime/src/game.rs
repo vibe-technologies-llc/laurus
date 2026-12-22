@@ -17,8 +17,8 @@ use laurus_interface::{
     Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Boat, Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Rudder, Screw, Seating, Socket, Solid,
-    Spring, Touches, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
+    Boat, Body, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rope, Rudder, Screw, Seating,
+    Socket, Solid, Spring, Touches, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
     bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow, limbs_hold,
     thickets_stand, vehicles_drive, walkers_walk,
 };
@@ -41,6 +41,7 @@ use crate::{
     },
     brought::{self, what_is_let_go_goes},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
+    cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
         self, Act, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt, Rollings, Shot,
@@ -124,6 +125,9 @@ struct BeforeAStep;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 struct Moving;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+struct Hanging;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 enum Limp {
@@ -257,6 +261,8 @@ impl Default for Game {
         world.init_resource::<Rigs>();
         world.init_resource::<Worn>();
         world.init_resource::<Matchings>();
+        world.init_resource::<Weaves>();
+        world.init_resource::<Blows>();
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
@@ -290,6 +296,8 @@ impl Default for Game {
                 .with::<Screw>()
                 .with::<Rudder>()
                 .with::<Seating>()
+                .with::<Cloth>()
+                .with::<Pin>()
                 .with::<Person>()
                 .with::<Shared>()
                 .with::<Trails>()
@@ -374,6 +382,7 @@ impl Default for Game {
                 Phase::Move,
                 Moving,
                 Phase::Settle,
+                Hanging,
             )
                 .chain(),
         );
@@ -433,6 +442,7 @@ impl Default for Game {
             (
                 tiles_are_laid,
                 particles_let_go,
+                cloths_feel_a_step,
                 a_view_is_borne,
                 strides_are_taken,
             )
@@ -506,6 +516,7 @@ impl Default for Game {
                 .chain()
                 .in_set(Moving),
         );
+        frame.add_systems(cloths_hang.told().in_set(Hanging));
         still.add_systems(
             (
                 motions_hold_still,

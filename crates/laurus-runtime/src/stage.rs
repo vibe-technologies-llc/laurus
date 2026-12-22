@@ -24,7 +24,7 @@ use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_core::span;
 use laurus_interface::Rect;
-use laurus_physics::Forms;
+use laurus_physics::{Cloth, Forms};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Emitter, Exposure, Flat, Fog, Footage, Form, Found, Gpu,
@@ -57,7 +57,7 @@ use crate::{
     films::{Films, Video},
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
-    models::{METERED, Models, Named, Needed, light_of},
+    models::{Guise, METERED, Models, Named, Needed, light_of},
     motion::{HeldAt, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     pace::A_SIXTIETH,
@@ -764,7 +764,10 @@ impl Stage {
 
         let of_its_model = || {
             self.models
-                .worn_by(world.get::<scene::Model>(entity)?)?
+                .worn_by(
+                    world.get::<scene::Model>(entity)?,
+                    Guise::of(world.get(entity)),
+                )?
                 .reach()
         };
         let of_its_murk = || {
@@ -1905,7 +1908,7 @@ impl Stage {
             })
             .collect();
 
-        let mut standing_models = world.query::<(&Id, &scene::Model, &Standing)>();
+        let mut standing_models = world.query::<(&Id, &scene::Model, &Standing, Option<&Cloth>)>();
 
         let mut standing_models: Vec<_> = standing_models.iter(world).collect();
 
@@ -1913,7 +1916,9 @@ impl Stage {
         named.extend(
             standing_models
                 .into_iter()
-                .filter_map(|(_, model, standing)| Some((models.worn_by(model)?, standing)))
+                .filter_map(|(_, model, standing, cloth)| {
+                    Some((models.worn_by(model, Guise::of(cloth))?, standing))
+                })
                 .flat_map(|(held, standing)| held.seen(standing)),
         );
 

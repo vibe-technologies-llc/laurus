@@ -492,7 +492,7 @@ impl Posture {
         self.plays_clips_of(&own);
     }
 
-    pub(crate) fn rig(&self) -> &Rig {
+    pub(crate) fn rig(&self) -> &Arc<Rig> {
         &self.rig
     }
 

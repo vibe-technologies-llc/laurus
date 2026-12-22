@@ -7,14 +7,14 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::Plain;
-use laurus_physics::Solid;
+use laurus_physics::{Cloth, Solid};
 use laurus_render::{Gpu, Validation};
 use laurus_scene::{Id, Model, Place, Standing, Strewn};
 
 use super::{Ask, Askers};
 use crate::{
     game::Game,
-    models::Shade,
+    models::{Guise, Shade},
     motion::Motion,
     regions::Afar,
     stage::{Folders, Stage},
@@ -57,6 +57,7 @@ type AllThatAsk<'a> = (
     Option<&'a Strewn>,
     Option<&'a Motion>,
     Option<&'a Solid>,
+    Option<&'a Cloth>,
 );
 type HasAPartThatAsks = Or<(With<Model>, With<Strewn>, With<Motion>)>;
 
@@ -159,7 +160,7 @@ fn counted_in_full(entities: &mut Entities) -> Counted {
     let mut all = entities.query_filtered::<AllThatAsk<'_>, Without<Afar>>();
     let mut counted = Counted::new();
 
-    for (model, strewn, motion, solid) in all.iter(entities) {
+    for (model, strewn, motion, solid, cloth) in all.iter(entities) {
         let cast = solid.and_then(Solid::cast);
         let mut asks = Vec::new();
 
@@ -168,7 +169,7 @@ fn counted_in_full(entities: &mut Entities) -> Counted {
         {
             asks.push(Ask::Seen {
                 file: model.file.clone(),
-                shade: Shade::of(model),
+                shade: Shade::of(model, Guise::of(cloth)),
                 cast,
             });
         }
@@ -222,7 +223,7 @@ fn changes_one(entities: &mut Entities, dice: &mut Dice) {
         .query_filtered::<Entity, HasAPartThatAsks>()
         .iter(entities)
         .collect();
-    let what = dice.under(if all.len() < 5 { 4 } else { 16 });
+    let what = dice.under(if all.len() < 5 { 4 } else { 18 });
 
     match what {
         0 => {
@@ -299,6 +300,14 @@ fn changes_what_is_there(one: &mut EntityWorldMut<'_>, what: usize, dice: &mut D
 
         14 => {
             one.remove::<Afar>();
+        }
+
+        15 => {
+            one.insert(Cloth::default());
+        }
+
+        16 => {
+            one.remove::<Cloth>();
         }
 
         _ => {

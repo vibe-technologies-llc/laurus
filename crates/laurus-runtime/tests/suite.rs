@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+mod cloths;
 mod clusters;
 mod cooking;
 mod cutscenes;

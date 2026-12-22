@@ -3,6 +3,7 @@ mod boats;
 mod bodies;
 mod climbing;
 mod closing;
+mod cloths;
 mod crouching;
 mod fluids;
 mod joints;

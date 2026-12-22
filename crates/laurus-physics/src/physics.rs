@@ -445,7 +445,7 @@ impl Physics {
             .map_or_else(InteractionGroups::all, Collider::collision_groups)
     }
 
-    fn filter<'a>(&self, past: Past<'_>) -> QueryFilter<'a> {
+    pub(crate) fn filter<'a>(&self, past: Past<'_>) -> QueryFilter<'a> {
         QueryFilter::new()
             .exclude_sensors()
             .groups(self.layers.past(past.layers))

@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, f64::consts::FRAC_PI_2};
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_physics::{
-    Allows, Body, Bulk, Cast, Contour, Form, Forms, Hinge, Joint, Past, Physics, Piece, Rail, Rope,
-    Sliding, Socket, Solid, Swinging, Turning, Walker, all_one_with, bulk_of, joint_of,
+    Allows, Body, Bulk, Cast, Contour, Form, Forms, Hinge, Joint, Past, Physics, Piece, Pin, Rail,
+    Rope, Sliding, Socket, Solid, Swinging, Turning, Walker, all_one_with, bulk_of, joint_of,
     joints_that_hold,
 };
 use laurus_scene::{Model, Place};
@@ -49,6 +49,41 @@ fn sliding(joint: &Joint) -> Sliding {
 
 fn bulk(yard: &Yard, of: Entity) -> Bulk {
     bulk_of(&yard.world, of).expect("it is solid")
+}
+
+#[test]
+fn a_pin_tells_of_the_box_in_which_it_holds_a_cloth() {
+    let mut yard = Yard::empty();
+
+    let cloth = yard.put(Place {
+        at: [4.0, 2.0, 0.0],
+        bearing: 90.0,
+        scale: 2.0,
+        ..Place::default()
+    });
+    let pin = yard.put_in(
+        cloth,
+        (
+            Place::default(),
+            Pin {
+                at: [1.0, 0.0, 0.0],
+                size: [0.1, 0.2, 0.4],
+                ..Pin::default()
+            },
+        ),
+    );
+    let held = bulk_of(&yard.world, pin).expect("it holds");
+
+    assert!(
+        held.at.distance(DVec3::new(4.0, 2.0, 2.0)) < 1e-6,
+        "{held:?}"
+    );
+    assert_eq!(
+        held.contour,
+        Contour::Box {
+            half: DVec3::new(0.1, 0.2, 0.4)
+        }
+    );
 }
 
 #[test]

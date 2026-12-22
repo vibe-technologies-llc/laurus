@@ -360,7 +360,7 @@ gone = true
   it is what it was as the scene began. An entity is of its own scene and is refused.
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
-  bodies move, what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  bodies move, what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), how cloths hang (`cloth.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene
@@ -507,7 +507,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   fewer than were placed; one that comes near again was marked by whoever took its `Afar` away. Terrains and waters are
   few and are asked each frame, and what is the same of them is sent no more than the rest.
 
-- **Entities of one file, `nits` and `kelvin` share their meshes** (`Shade`, `models.rs`).
+- **Entities of one file, `nits`, `kelvin` and `Guise` share their meshes** (`Shade`, `models.rs`); the guise says whether the
+  model is drawn whole or as a cloth (`cloth.md`).
 - **What a running game asks for is brought in while it plays.** `Models` goes each frame over what is asked
   for, each thing once however many ask for it, sends for what is lacking one model at a time on a thread of its own,
   what is seen before what is only felt or moved by and the one asked for longest first, and takes it in between two frames; what nothing has worn for half a minute is let go of

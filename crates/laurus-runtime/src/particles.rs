@@ -74,12 +74,14 @@ pub struct TriedOut {
     owed: Duration,
 }
 
-fn blowing(winds: &Query<'_, '_, &Wind, With<Whole>>) -> DVec3 {
-    winds.iter().next().map_or(DVec3::ZERO, |wind| {
-        let bearing = f64::from(wind.toward).to_radians();
+pub fn blows_toward(wind: &Wind) -> DVec3 {
+    let bearing = f64::from(wind.toward).to_radians();
 
-        DVec3::new(bearing.sin(), 0.0, -bearing.cos()) * f64::from(wind.speed)
-    })
+    DVec3::new(bearing.sin(), 0.0, -bearing.cos()) * f64::from(wind.speed)
+}
+
+fn blowing(winds: &Query<'_, '_, &Wind, With<Whole>>) -> DVec3 {
+    winds.iter().next().map_or(DVec3::ZERO, blows_toward)
 }
 
 fn stands(standing: &Standing) -> Stands {

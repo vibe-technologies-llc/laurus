@@ -9,6 +9,7 @@ use crate::document::Document;
 pub const MOTION: &str = "motion";
 pub const MARK: &str = "mark";
 pub const GRIP: &str = "grip";
+pub const PIN: &str = "pin";
 pub const CLIP: &str = "clip";
 
 pub const OVER: &str = "over";
@@ -61,6 +62,12 @@ pub fn is_held_by_a_joint(written: &Written, stage: &Stage) -> bool {
         .is_some()
 }
 
+fn figure_over_the_cloth_of<'a>(document: &'a Document, pin: &'a Written) -> Option<&'a Id> {
+    let cloth = pin.parent.as_ref()?;
+
+    document.scene().entities.get(cloth)?.parent.as_ref()
+}
+
 impl Moves {
     pub fn of(document: &Document, stage: &Stage, foremost: Option<&Id>) -> Self {
         let Some(id) = foremost else {
@@ -78,6 +85,8 @@ impl Moves {
         .any(has)
         {
             written.parent.as_ref()
+        } else if has(PIN) {
+            figure_over_the_cloth_of(document, written)
         } else if has(MOTION) {
             Some(id)
         } else {
@@ -117,7 +126,7 @@ impl Moves {
                 clips.clips.iter().map(|clip| clip.name.as_str()).collect()
             }
 
-            (GRIP | OVER | GAZE | REACH | FOOT, JOINT)
+            (GRIP | OVER | GAZE | REACH | FOOT | PIN, JOINT)
             | (FOOT, HIPS)
             | (REPERTOIRE, ROOT)
             | (MOTION, CARRIES) => rig.joints.iter().map(|joint| joint.name.as_str()).collect(),

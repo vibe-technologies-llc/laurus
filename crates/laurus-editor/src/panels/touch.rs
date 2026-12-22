@@ -13,8 +13,8 @@ use crate::{
     look,
 };
 
-const FELT: [&str; 8] = [
-    "solid", "walker", "hinge", "rail", "socket", "weld", "rope", "spring",
+const FELT: [&str; 9] = [
+    "solid", "walker", "hinge", "rail", "socket", "weld", "rope", "spring", "pin",
 ];
 const MOST_FELT: usize = 256;
 const FARTHEST_FELT: f64 = 100.0;

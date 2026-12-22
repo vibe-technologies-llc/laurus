@@ -1,3 +1,5 @@
+pub mod woven;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
@@ -14,7 +16,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
-use laurus_physics::{Cast, Form, Forms, Piece, Solid};
+use laurus_physics::{Cast, Cloth, Form, Forms, Piece, Solid, Weave};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
@@ -24,8 +26,10 @@ use laurus_render::{
 use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
 
+use self::woven::{unmoved, woven};
 use crate::{
     askers::{Ask, Askers},
+    cloths::{Draped, Weaves},
     error::{Error, Result},
     motion::{Motion, Posture, Rigs, at_rest},
     roots::Roots,
@@ -50,15 +54,24 @@ pub struct Named {
     pub view: View,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Guise {
+    #[default]
+    Whole,
+    Woven,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Shade {
     nits: u32,
     kelvin: Option<u32>,
+    guise: Guise,
 }
 
 #[derive(Clone, Debug)]
 struct Need {
     asked: scene::Model,
+    guise: Guise,
     is_seen: bool,
     only_moves: bool,
     casts: BTreeSet<Cast>,
@@ -71,6 +84,7 @@ struct Seen {
     textures: Vec<TextureId>,
     placings: Vec<Following>,
     parcel: Parcel,
+    weave: Option<Arc<Weave>>,
 }
 
 struct Brought {
@@ -96,6 +110,7 @@ pub struct Held {
     reach: Option<[Vec3; 2]>,
     model: Model,
     textures: Vec<TextureId>,
+    weave: Option<Arc<Weave>>,
     parcel: ParcelId,
     placings: Vec<Following>,
     pivots: Vec<Arc<[Vec3]>>,
@@ -124,6 +139,7 @@ pub struct Models {
     missing: BTreeSet<String>,
     coming: Option<Coming>,
     rigs: Rigs,
+    weaves: Weaves,
     only_moves: BTreeSet<String>,
     since_it_shed: Duration,
     changes: u64,
@@ -131,12 +147,32 @@ pub struct Models {
     forms_outdated: BTreeMap<String, BTreeSet<Cast>>,
 }
 
+impl Guise {
+    pub const fn of(cloth: Option<&Cloth>) -> Self {
+        match cloth {
+            Some(_) => Self::Woven,
+            None => Self::Whole,
+        }
+    }
+}
+
+impl Need {
+    fn shade(&self) -> Shade {
+        Shade::of(&self.asked, self.guise)
+    }
+}
+
 impl Shade {
-    pub fn of(model: &scene::Model) -> Self {
+    pub fn of(model: &scene::Model, guise: Guise) -> Self {
         Self {
             nits: model.nits.to_bits(),
             kelvin: model.kelvin.map(f32::to_bits),
+            guise,
         }
+    }
+
+    pub fn is_of(&self, model: &scene::Model) -> bool {
+        *self == Self::of(model, self.guise)
     }
 
     fn asked_of(self, file: &str) -> scene::Model {
@@ -361,7 +397,7 @@ pub fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model)
         .collect()
 }
 
-fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
+fn placings_of(model: &Model, meshes: &[Vec<MeshId>], rests: Option<&Pose>) -> Vec<Following> {
     let poses = at_rest(&model.rig);
     let weights = model.rig.weights_at_rest();
 
@@ -404,9 +440,11 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
                         mesh,
                         turned,
                         at: at.as_dvec3(),
-                        pose: weighs
-                            .filter(|weighs| weighs.iter().any(|weight| *weight != 0.0))
-                            .map(|weighs| Pose::of([]).weighed(weighs.iter().copied())),
+                        pose: rests.cloned().or_else(|| {
+                            weighs
+                                .filter(|weighs| weighs.iter().any(|weight| *weight != 0.0))
+                                .map(|weighs| Pose::of([]).weighed(weighs.iter().copied()))
+                        }),
                         stillness: Stillness::Moves,
                     }
                 }
@@ -422,7 +460,7 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
 }
 
 pub(crate) fn standing_alone(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Placing> {
-    placings_of(model, meshes)
+    placings_of(model, meshes, None)
         .into_iter()
         .map(|following| following.placing)
         .collect()
@@ -642,6 +680,23 @@ impl Held {
         )
     }
 
+    pub fn hung<'a>(
+        &'a self,
+        whose: u32,
+        draped: &'a Draped,
+    ) -> Option<impl Iterator<Item = Placing> + use<'a>> {
+        self.weave.as_ref()?;
+
+        Some(self.placings.iter().map(move |following| Placing {
+            whose: u64::from(whose) << 32 | following.placing.whose,
+            turned: Mat3::IDENTITY,
+            at: draped.at,
+            mesh: following.placing.mesh,
+            pose: Some(draped.pose.clone()),
+            stillness: Stillness::Moves,
+        }))
+    }
+
     pub fn lit<'a>(
         &'a self,
         asked: &scene::Model,
@@ -768,10 +823,27 @@ pub fn makes_do(library: &Library, loader: &mut Loader, model: &Model, file: &st
     }
 }
 
+fn wove(model: &mut Model, file: &str) -> Option<Arc<Weave>> {
+    match woven(model) {
+        Ok(weave) => Some(Arc::new(weave)),
+
+        Err(why) => {
+            tracing::error!(
+                error = &why as &dyn std::error::Error,
+                file,
+                "a model that makes no cloth hangs stiffly"
+            );
+
+            None
+        }
+    }
+}
+
 impl Bringer {
     fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
         let Need {
             asked,
+            guise,
             is_seen,
             only_moves,
             casts,
@@ -810,6 +882,10 @@ impl Bringer {
             .map(|cast| (*cast, Form::cast(*cast, &pieces)))
             .collect();
 
+        let weave = (*is_seen && *guise == Guise::Woven)
+            .then(|| wove(&mut model, &asked.file))
+            .flatten();
+
         let moves = only_moves.then(|| Arc::clone(&model.rig));
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
@@ -819,14 +895,17 @@ impl Bringer {
             let textures = textures_of(&mut loader, library, &model)?;
 
             let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
-            let placings = placings_of(&model, &meshes);
+            let rests = weave.as_ref().map(|weave| unmoved(weave.corners()));
+
+            let placings = placings_of(&model, &meshes, rests.as_ref());
             let reach = reach_of(&model);
 
             model.meshes = Vec::new();
 
             Some(Seen {
-                shade: Shade::of(asked),
+                shade: need.shade(),
                 reach,
+                weave,
                 model,
                 textures,
                 placings,
@@ -863,7 +942,7 @@ impl Held {
             &materials_of(&self.model, &self.textures, asked),
         )?;
 
-        self.shade = Shade::of(asked);
+        self.shade = Shade::of(asked, self.shade.guise);
         self.lamps = lamps_of(&self.model, asked.kelvin);
         self.unworn = Duration::ZERO;
 
@@ -875,10 +954,13 @@ pub struct Needed(Vec<Need>);
 
 impl Needed {
     pub fn by(written: &scene::Scene) -> Self {
-        let asked = written
-            .entities
-            .values()
-            .filter_map(|entity| Some((entity.part::<scene::Model>()?, entity.part::<Solid>())));
+        let asked = written.entities.values().filter_map(|entity| {
+            Some((
+                entity.part::<scene::Model>()?,
+                Guise::of(entity.part::<Cloth>().as_ref()),
+                entity.part::<Solid>(),
+            ))
+        });
 
         let moves: BTreeSet<String> = written
             .entities
@@ -911,13 +993,13 @@ impl Needed {
     }
 }
 
-fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<Need> {
+fn needs_of(models: impl Iterator<Item = (scene::Model, Guise, Option<Solid>)>) -> Vec<Need> {
     let mut needs: Vec<Need> = Vec::new();
 
-    for (asked, solid) in models.filter(|(model, _)| !model.file.is_empty()) {
+    for (asked, guise, solid) in models.filter(|(model, ..)| !model.file.is_empty()) {
         let cast = solid.and_then(|solid| solid.cast());
         let same = needs.iter().position(|need| {
-            need.asked.file == asked.file && Shade::of(&need.asked) == Shade::of(&asked)
+            need.asked.file == asked.file && need.shade() == Shade::of(&asked, guise)
         });
 
         let need = match same {
@@ -925,6 +1007,7 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<
 
             None => needs.push_mut(Need {
                 asked,
+                guise,
                 is_seen: true,
                 only_moves: false,
                 casts: BTreeSet::new(),
@@ -943,6 +1026,7 @@ fn only_felt(file: &str, cast: Cast) -> Need {
             file: file.to_owned(),
             ..scene::Model::default()
         },
+        guise: Guise::Whole,
         is_seen: false,
         only_moves: false,
         casts: BTreeSet::from([cast]),
@@ -955,6 +1039,7 @@ fn only_moves(file: &str) -> Need {
             file: file.to_owned(),
             ..scene::Model::default()
         },
+        guise: Guise::Whole,
         is_seen: false,
         only_moves: true,
         casts: BTreeSet::new(),
@@ -978,6 +1063,7 @@ impl Models {
             missing: BTreeSet::new(),
             coming: None,
             rigs: Rigs::default(),
+            weaves: Weaves::default(),
             only_moves: BTreeSet::new(),
             since_it_shed: Duration::MAX,
             changes: 0,
@@ -1016,12 +1102,14 @@ impl Models {
         self.changes
     }
 
-    pub fn worn_by(&self, model: &scene::Model) -> Option<&Held> {
+    pub fn worn_by(&self, model: &scene::Model, guise: Guise) -> Option<&Held> {
         let held = self.held.get(&model.file)?;
+        let asked = Shade::of(model, guise);
+        let in_that_guise = |held: &&Held| held.shade.guise == guise;
 
         held.iter()
-            .find(|held| held.shade == Shade::of(model))
-            .or_else(|| held.first())
+            .find(|held| held.shade == asked)
+            .or_else(|| held.iter().find(in_that_guise))
     }
 
     fn take_in(&mut self, brought: Brought, forms: &mut Forms, world: &mut World) -> Result<()> {
@@ -1050,7 +1138,12 @@ impl Models {
 
         self.rigs.keep(&brought.file, &mut model.rig);
 
-        let held = self.held.entry(brought.file).or_default();
+        let file = brought.file;
+        let held = self.held.entry(file.clone()).or_default();
+
+        if let Some(weave) = &seen.weave {
+            self.weaves.keep(&file, weave);
+        }
 
         for before in held.extract_if(.., |held| held.shade == seen.shade) {
             world.let_go(before.parcel);
@@ -1067,6 +1160,7 @@ impl Models {
             views: views_of(&model),
             model,
             textures: seen.textures,
+            weave: seen.weave,
             placings: seen.placings,
             parcel,
             unworn: Duration::ZERO,
@@ -1136,6 +1230,7 @@ impl Models {
 
         (is_seen || cast.is_some()).then(|| Need {
             asked: shade.asked_of(file),
+            guise: shade.guise,
             is_seen,
             only_moves: false,
             casts: cast.into_iter().collect(),
@@ -1190,6 +1285,10 @@ impl Models {
             entities.insert_resource(self.rigs.clone());
         }
 
+        if !entities.resource::<Weaves>().is(&self.weaves) {
+            entities.insert_resource(self.weaves.clone());
+        }
+
         if let (None, Some(need)) = (&self.coming, lacking.into_iter().next()) {
             self.send_for(need, world);
         }
@@ -1209,7 +1308,7 @@ impl Models {
             return false;
         }
 
-        let shade = Shade::of(&need.asked);
+        let shade = need.shade();
         let Some(held) = self.held.get_mut(&need.asked.file) else {
             return false;
         };
@@ -1218,10 +1317,12 @@ impl Models {
             return !held.is_outdated;
         }
 
-        let Some(idle) = held
-            .iter_mut()
-            .find(|held| !held.unworn.is_zero() && !held.is_outdated && held.can_be_redressed())
-        else {
+        let Some(idle) = held.iter_mut().find(|held| {
+            held.shade.guise == shade.guise
+                && !held.unworn.is_zero()
+                && !held.is_outdated
+                && held.can_be_redressed()
+        }) else {
             return false;
         };
 
@@ -1295,6 +1396,10 @@ impl Models {
                 world.let_go(gone.parcel);
                 self.changes += 1;
                 tracing::info!(file, "let go of a model nothing wears");
+            }
+
+            if held.iter().all(|held| held.weave.is_none()) {
+                self.weaves.let_go(file);
             }
 
             if held.is_empty() {

@@ -3,6 +3,7 @@ mod around;
 mod boats;
 mod bulk;
 mod closers;
+mod cloth;
 mod fluids;
 mod form;
 mod hanging;
@@ -28,6 +29,10 @@ pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
     boats::{Boat, Rudder, Screw, boats_sail},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
+    cloth::{
+        Around, Blowing, Capsule, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH, Nearby,
+        Pin, Unwoven, Wears, Weave,
+    },
     fluids::{Fluid, fluids_push},
     form::{Cast, Form, Forms, Piece},
     hanging::would_be_a_body,

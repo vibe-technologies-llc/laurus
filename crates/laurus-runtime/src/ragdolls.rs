@@ -23,6 +23,7 @@ use self::{
     plan::planned,
 };
 use crate::{
+    cloths::Limb,
     game::Asked,
     motion::{
         HIGHEST_RANK, Motion, Over, Posture, shown_now, stands_now, turned_about_the_upright,
@@ -99,6 +100,21 @@ fn bones_below(world: &World, figure: Entity) -> Vec<Bone> {
 
     bones.sort_by(|one, other| one.joint.cmp(&other.joint));
     bones
+}
+
+pub fn limbs_of(world: &World, figure: Entity) -> Vec<Limb> {
+    let Some(posture) = world.get::<Posture>(figure) else {
+        return Vec::new();
+    };
+
+    planned(posture.rig(), &bones_below(world, figure))
+        .into_iter()
+        .map(|planned| Limb {
+            joint: planned.joint,
+            reaches: planned.reaches,
+            round: planned.round,
+        })
+        .collect()
 }
 
 fn eyes_below(world: &World, entity: Entity) -> Option<Entity> {
