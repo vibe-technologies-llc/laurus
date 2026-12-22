@@ -188,25 +188,18 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Assets
 
-- [S] **Packs, further** (`scene.md`, `editor.md`). Left: a pack kept in a project on another file system than the
-  library is copied while the frame waits, where a file brought goes on a thread of its own; and a pack shows the
-  picture its maker gives it, never one the engine makes of what it holds.
-- [S] **Free assets, further.** Poly Haven and ambientCG are looked through and fetched from in the editor (`fetch.md`). Left:
-  skies from both, ambientCG's models, which come as OBJ and USD alone, and what one project fetched being taken from
-  there by another.
+- [S] **Free assets, further** (`fetch.md`). Left: skies from both libraries, which wait on a sky set from a picture; and
+  ambientCG's models, which come as OBJ and USD alone.
+- [M] **A sky from a picture**: a panorama in high range, read from EXR or HDR, shown and lit from. A sky is worked out from its
+  sun and air today.
 - [L] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: models and their geometry in chunks so they stream, as textures do, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
   from every scene.
-- [M] **Import, further.** glTF is read, with textures in KTX2 and WebP, each going on past its edges and filtered as asked, and instances of a
-  mesh (`asset.md`). Left: variants of a material chosen in a scene; clips that move more than joints (`KHR_animation_pointer`); transmission and the colour of diffuse transmission by
-  texture, which want two more words in the material the GPU reads and a second diffuse colour in the G-buffer; KTX2 for panels and
-  icons; images that are not glTF's with their colour tags read, and chromatic adaptation for a source whose white is not the working
-  space's; fonts. Pure-Rust readers throughout (hans imported models through a C++ library).
-- [M] **Meshes tidied, further** (`asset.md`). Left: corners kept smaller, whose coordinates are still eight whole
-  bytes of twenty and whose indices are always of 32 bits; what is made lighter as it is loaded (`Mesh::lighter`,
-  `Model::as_one_thing`) ordered and clumped too; and, with the first step that loses anything, its error stated
-  per asset and an asset that can forbid it.
+- [M] **Import, further** (`asset.md`). Left: transmission and the colour of diffuse transmission by texture, which want two more words in
+  the material the GPU reads and a second diffuse colour in the G-buffer; and fonts. Pure-Rust readers throughout.
+- [M] **Indices of 16 bits where a mesh allows** (`asset.md`): the passes read them as 32-bit words from the heap, so the shaders and
+  the acceleration structures change together.
 - [M] **Automatic optimization across a scene.** Meshes that are the same by content are
   stored once and placed as instances, however many files they came from; small static
   pieces that share a material are gathered by cell; a mesh larger than a cell is split so
