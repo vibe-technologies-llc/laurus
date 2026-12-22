@@ -243,8 +243,10 @@ impl Renderer {
         self.lowers_latency = lowered;
     }
 
-    pub fn waits_before_input(&mut self) -> Result<()> {
-        Ok(self.swapchain.waits_before_input(self.lowers_latency)?)
+    pub fn waits_before_input(&mut self, on_their_way: u32) -> Result<()> {
+        Ok(self
+            .swapchain
+            .waits_before_input(self.lowers_latency, on_their_way)?)
     }
 
     pub const fn waited(&self) -> Duration {

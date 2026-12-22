@@ -15,6 +15,13 @@ const TAKEN_UP_AHEAD_AT_FIRST: Duration = Duration::from_micros(4_500);
 const MOST_REFRESHES_AHEAD: u32 = 3;
 const CLEAR_OF_THE_EDGE: Duration = Duration::from_micros(500);
 const UNHEARD_FOR_TOO_LONG: Duration = Duration::from_millis(250);
+const FEWEST_ON_THEIR_WAY: u32 = 2;
+const MOST_ON_THEIR_WAY: u32 = 4;
+const A_WAY_IN_SO_MANY_MAY_BE_LONGER: usize = 5;
+const FRAMES_OF_A_TRIAL: usize = 4;
+const FEWER_ARE_TRIED_AFTER: Duration = Duration::from_secs(2);
+const FEWER_ARE_TRIED_AFTER_AT_MOST: Duration = Duration::from_secs(64);
+const HELD_FOR_LESS_AGAIN_AFTER_AT_MOST: Duration = Duration::from_secs(16);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Took {
@@ -71,7 +78,115 @@ impl Works {
 #[derive(Clone, Copy, Debug)]
 struct Awaited {
     picture: Picture,
+    begun: Instant,
     ready: Instant,
+}
+
+#[derive(Debug)]
+struct OnTheirWay {
+    at_most: u32,
+    since: Instant,
+    is_tried: bool,
+    fewer_are_tried_after: Duration,
+    were_longer_than_let: VecDeque<bool>,
+}
+
+impl OnTheirWay {
+    fn from(now: Instant) -> Self {
+        Self {
+            at_most: FEWEST_ON_THEIR_WAY,
+            since: now,
+            is_tried: false,
+            fewer_are_tried_after: FEWER_ARE_TRIED_AFTER,
+            were_longer_than_let: VecDeque::new(),
+        }
+    }
+
+    fn lets(&mut self, at_most: u32, now: Instant) {
+        self.at_most = at_most;
+        self.since = now;
+        self.were_longer_than_let.clear();
+    }
+
+    fn are_often_longer_than_let(&self) -> bool {
+        let weighed = self.were_longer_than_let.len();
+        let longer = self
+            .were_longer_than_let
+            .iter()
+            .filter(|was_longer| **was_longer)
+            .count();
+
+        if weighed == FRAMES_WEIGHED {
+            longer > weighed / A_WAY_IN_SO_MANY_MAY_BE_LONGER
+        } else {
+            self.is_tried && weighed >= FRAMES_OF_A_TRIAL && longer > weighed / 2
+        }
+    }
+
+    fn takes(&mut self, was_longer_than_let: bool, now: Instant) {
+        if self.were_longer_than_let.len() == FRAMES_WEIGHED {
+            self.were_longer_than_let.pop_front();
+        }
+
+        self.were_longer_than_let.push_back(was_longer_than_let);
+
+        if self.at_most < MOST_ON_THEIR_WAY && self.are_often_longer_than_let() {
+            let lasted = now.saturating_duration_since(self.since);
+
+            if self.is_tried {
+                self.fewer_are_tried_after = if lasted < self.fewer_are_tried_after {
+                    (self.fewer_are_tried_after * 2).min(FEWER_ARE_TRIED_AFTER_AT_MOST)
+                } else {
+                    FEWER_ARE_TRIED_AFTER
+                };
+            }
+
+            self.is_tried = false;
+            self.lets(self.at_most + 1, now);
+        }
+    }
+
+    fn tries_fewer(&mut self, works: Duration, each_is_shown_for: Duration, now: Instant) {
+        let have_been_let_long_enough =
+            now.saturating_duration_since(self.since) > self.fewer_are_tried_after;
+
+        if self.at_most > FEWEST_ON_THEIR_WAY
+            && have_been_let_long_enough
+            && works < each_is_shown_for * (self.at_most - 1)
+        {
+            self.is_tried = true;
+            self.lets(self.at_most - 1, now);
+        }
+    }
+}
+
+#[derive(Debug)]
+struct HeldForLess {
+    since: Option<Instant>,
+    is_tried_after: Duration,
+}
+
+impl HeldForLess {
+    const NEVER_YET: Self = Self {
+        since: None,
+        is_tried_after: Duration::ZERO,
+    };
+
+    fn proved_too_little(&mut self, now: Instant) {
+        let lasted = self
+            .since
+            .take()
+            .map(|since| now.saturating_duration_since(since));
+        let was_too_soon =
+            lasted.is_some_and(|lasted| lasted < self.is_tried_after.max(FEWER_ARE_TRIED_AFTER));
+
+        self.is_tried_after = if was_too_soon {
+            (self.is_tried_after * 2)
+                .clamp(FEWER_ARE_TRIED_AFTER, HELD_FOR_LESS_AGAIN_AFTER_AT_MOST)
+        } else {
+            Duration::ZERO
+        };
+    }
 }
 
 #[derive(Debug)]
@@ -84,7 +199,11 @@ pub struct Pace {
     taken_up_ahead: Duration,
     works: Works,
     refreshes_each: u32,
+    refreshes_changed: Instant,
+    held_for_less: HeldForLess,
     pictures_each: u32,
+    keeps_latency_low: bool,
+    on_their_way: OnTheirWay,
     weighed_for: usize,
     began: Instant,
     due: Option<Instant>,
@@ -119,7 +238,11 @@ impl Pace {
             taken_up_ahead: TAKEN_UP_AHEAD_AT_FIRST,
             works: Works::default(),
             refreshes_each: 1,
+            refreshes_changed: now,
+            held_for_less: HeldForLess::NEVER_YET,
             pictures_each: 1,
+            keeps_latency_low: false,
+            on_their_way: OnTheirWay::from(now),
             weighed_for: 0,
             began: now,
             due: None,
@@ -130,6 +253,9 @@ impl Pace {
     pub fn starts_over(&mut self, now: Instant) {
         self.works = Works::default();
         self.refreshes_each = 1;
+        self.refreshes_changed = now;
+        self.held_for_less = HeldForLess::NEVER_YET;
+        self.on_their_way = OnTheirWay::from(now);
         self.weighed_for = 0;
         self.began = now;
         self.world = None;
@@ -147,20 +273,45 @@ impl Pace {
         self.refreshes_each.max(self.pictures_each)
     }
 
+    pub fn keeps_latency_low(&mut self, is_low: bool) {
+        if self.keeps_latency_low != is_low {
+            self.keeps_latency_low = is_low;
+            self.on_their_way = OnTheirWay::from(self.began);
+        }
+    }
+
+    pub const fn frames_on_their_way(&self) -> u32 {
+        self.on_their_way.at_most
+    }
+
+    fn weighs_the_way(&mut self, begun: Instant, seen: Instant) {
+        if !self.keeps_latency_low || self.varies || begun < self.on_their_way.since {
+            return;
+        }
+
+        let refreshes = self.held_for() * self.on_their_way.at_most - (self.pictures_each - 1);
+        let way = seen.saturating_duration_since(begun);
+
+        let was_longer_than_let = way > self.refresh * refreshes + self.refresh / 2;
+
+        self.on_their_way.takes(was_longer_than_let, seen);
+    }
+
     pub fn sees(&mut self, picture: Picture, at: Instant, refresh: Option<Duration>) {
         self.varies = refresh.is_none();
         self.refresh = refresh
             .filter(|refresh| !refresh.is_zero())
             .unwrap_or(self.refresh);
 
-        let ready = self
+        let seen = self
             .awaited
             .iter()
             .find(|awaited| awaited.picture == picture)
-            .map(|awaited| awaited.ready);
+            .copied();
 
-        if let Some(ready) = ready {
-            self.learns_when_pictures_are_taken_up(ready, at);
+        if let Some(seen) = seen {
+            self.learns_when_pictures_are_taken_up(seen.ready, at);
+            self.weighs_the_way(seen.begun, at);
         }
 
         self.awaited.retain(|awaited| awaited.picture > picture);
@@ -307,13 +458,19 @@ impl Pace {
 
         self.awaited.push_back(Awaited {
             picture,
+            begun: self.began,
             ready: free + self.works.usual(|worked| worked.device),
         });
 
-        self.weigh();
+        self.weigh(now);
+        self.on_their_way.tries_fewer(
+            self.works.usual(|worked| worked.processor) + self.works.usual(|worked| worked.device),
+            self.meant_to_take(),
+            now,
+        );
     }
 
-    fn weigh(&mut self) {
+    fn weigh(&mut self, now: Instant) {
         self.weighed_for += 1;
 
         if !self.works.are_enough() || self.weighed_for < FRAMES_WEIGHED {
@@ -327,14 +484,25 @@ impl Pace {
         let [needed, surely_enough] =
             [SELDOM_LATE, HARDLY_EVER_LATE].map(|late| (refreshes - late).ceil().max(1.0) as u32);
 
+        let may_be_held_for_less = now.saturating_duration_since(self.refreshes_changed)
+            >= self.held_for_less.is_tried_after;
+
         let held_for = if needed > self.refreshes_each {
+            self.held_for_less.proved_too_little(now);
+
             needed
+        } else if surely_enough < self.refreshes_each && may_be_held_for_less {
+            self.held_for_less.since = Some(now);
+
+            surely_enough
         } else {
-            self.refreshes_each.min(surely_enough)
+            self.refreshes_each
         };
 
         if held_for != self.refreshes_each {
             self.refreshes_each = held_for;
+            self.refreshes_changed = now;
+            self.on_their_way.were_longer_than_let.clear();
             self.weighed_for = 0;
         }
     }

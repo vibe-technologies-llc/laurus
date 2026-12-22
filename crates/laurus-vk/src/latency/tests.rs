@@ -67,7 +67,11 @@ fn lowered(lowering: Lowering) -> Latency {
 }
 
 fn a_frame(latency: &mut Latency) -> Vec<Step> {
-    let mut steps = latency.before_input();
+    a_frame_with(latency, 2)
+}
+
+fn a_frame_with(latency: &mut Latency, on_their_way: u32) -> Vec<Step> {
+    let mut steps = latency.before_input(on_their_way);
 
     steps.extend(latency.before_submitting());
     steps.extend(latency.before_presenting());
@@ -245,6 +249,34 @@ fn the_frame_before_the_last_is_waited_for_and_never_one_of_a_swapchain_before()
 }
 
 #[test]
+fn as_many_frames_are_let_on_their_way_as_is_asked_each_time() {
+    let mut latency = lowered(lowering(Some(PresentWait::Second), None));
+
+    let waited = [2, 2, 2, 3, 3, 4, 2, 2].map(|on_their_way| {
+        a_frame_with(&mut latency, on_their_way)
+            .into_iter()
+            .find_map(|step| match step {
+                Step::WaitFor { present } => Some(present),
+                _ => None,
+            })
+    });
+
+    assert_eq!(
+        waited,
+        [
+            None,
+            None,
+            Some(1),
+            Some(1),
+            Some(2),
+            Some(2),
+            Some(5),
+            Some(6)
+        ]
+    );
+}
+
+#[test]
 fn a_frame_begun_again_without_a_present_between_is_not_held_back_twice() {
     let mut latency = lowered(lowering(Some(PresentWait::First), Some(Marks::Reflex)));
 
@@ -252,15 +284,15 @@ fn a_frame_begun_again_without_a_present_between_is_not_held_back_twice() {
     a_frame(&mut latency);
 
     assert_eq!(
-        latency.before_input().first(),
+        latency.before_input(2).first(),
         Some(&Step::WaitFor { present: 1 })
     );
-    assert_eq!(latency.before_input(), []);
+    assert_eq!(latency.before_input(2), []);
 
     latency.presented();
 
     assert_eq!(
-        latency.before_input().first(),
+        latency.before_input(2).first(),
         Some(&Step::WaitFor { present: 2 })
     );
 }

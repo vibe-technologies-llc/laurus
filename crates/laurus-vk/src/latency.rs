@@ -216,7 +216,7 @@ impl Latency {
         }
     }
 
-    pub(crate) fn before_input(&mut self) -> Vec<Step> {
+    pub(crate) fn before_input(&mut self, on_their_way: u32) -> Vec<Step> {
         let next = self.next();
 
         if !self.is_lowered || self.readied == Some(next) {
@@ -225,8 +225,8 @@ impl Latency {
 
         self.readied = Some(next);
 
-        let before_the_last = next
-            .checked_sub(2)
+        let must_be_seen = next
+            .checked_sub(u64::from(on_their_way))
             .filter(|present| {
                 *present >= self.first
                     && self.lowering.waits.is_some()
@@ -254,7 +254,7 @@ impl Latency {
             None => Vec::new(),
         };
 
-        before_the_last.into_iter().chain(marks).collect()
+        must_be_seen.into_iter().chain(marks).collect()
     }
 
     pub(crate) fn before_submitting(&self) -> Vec<Step> {

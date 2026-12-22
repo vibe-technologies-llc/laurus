@@ -980,13 +980,16 @@ impl Session {
             return Ok(Step::Closed);
         }
 
-        self.renderer.lowers_latency(self.lowers_latency());
+        let lowers_latency = self.lowers_latency();
+
+        self.renderer.lowers_latency(lowers_latency);
+        self.pace.keeps_latency_low(lowers_latency);
 
         {
             let _waits = waiting("wait to keep latency low");
 
             self.renderer
-                .waits_before_input()
+                .waits_before_input(self.pace.frames_on_their_way())
                 .map_err(|source| Error::Render { source })?;
         }
 

@@ -29,6 +29,9 @@ struct Display {
     waiting: VecDeque<(Picture, Instant)>,
     shown: Vec<Shown>,
     chance: u64,
+    lowers_latency: bool,
+    on_the_device: Duration,
+    device_free: Instant,
 }
 
 fn ms(milliseconds: f64) -> Duration {
@@ -52,6 +55,9 @@ impl Display {
             waiting: VecDeque::new(),
             shown: Vec::new(),
             chance: 1,
+            lowers_latency: false,
+            on_the_device: Duration::ZERO,
+            device_free: began,
         }
     }
 
@@ -101,6 +107,19 @@ impl Display {
 
     fn frame(&mut self, works: Duration) {
         self.pace.shows_pictures_a_frame(self.pictures);
+        self.pace.keeps_latency_low(self.lowers_latency);
+
+        if self.lowers_latency
+            && let Some(must_be_seen) = self
+                .shown
+                .len()
+                .checked_sub(self.pace.frames_on_their_way() as usize)
+        {
+            let is_shown_whole = self.shown[must_be_seen].at + A_SIXTIETH * (self.pictures - 1);
+
+            self.now = self.now.max(is_shown_whole);
+        }
+
         self.hears();
 
         if let Some(due) = self.pace.begins_at(self.limit, self.now) {
@@ -123,14 +142,17 @@ impl Display {
             self.now += waited;
         }
 
-        let at = self.would_show(self.now);
+        let done = self.now.max(self.device_free) + self.on_the_device;
+        let at = self.would_show(done);
+
+        self.device_free = done;
 
         self.pace.drew(
             picture,
             self.now,
             Took {
                 waited,
-                on_the_device: Duration::ZERO,
+                on_the_device: self.on_the_device,
             },
         );
         self.waiting.push_back((picture, at));
@@ -328,6 +350,23 @@ fn where_the_refresh_varies_nothing_is_held_and_the_world_goes_by_when_frames_ar
 }
 
 #[test]
+fn frames_are_shown_evenly_again_once_pictures_wait_their_turn_again() {
+    let mut display = Display::new();
+
+    display.frames(A_WHILE, 25.0, 3.0);
+    display.pace.shows_in_turn(false);
+    display.frames(A_WHILE, 25.0, 3.0);
+
+    assert_eq!(display.pace.begins_at(None, display.now), None);
+
+    display.pace.shows_in_turn(true);
+    display.frames(2 * A_WHILE, 25.0, 3.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [2; A_WHILE]);
+    assert!(display.farthest_from_where_it_should_be_of_the_last(A_WHILE) < WHAT_ROUNDING_LEAVES);
+}
+
+#[test]
 fn a_display_that_says_nothing_is_stepped_by_when_frames_are_begun() {
     let mut display = Display::new();
 
@@ -374,4 +413,242 @@ fn a_world_that_has_just_been_opened_begins_with_no_time_gone_by() {
     display.pace.starts_over(display.now);
 
     assert_eq!(display.pace.begins(display.now), Duration::ZERO);
+}
+
+struct Way {
+    works: f64,
+    on_the_device: f64,
+    takes_up_ahead: f64,
+}
+
+impl Display {
+    fn keeping_latency_low(way: &Way) -> Self {
+        let mut display = Self::new();
+
+        display.lowers_latency = true;
+        display.takes(way);
+
+        display
+    }
+
+    fn takes(&mut self, way: &Way) {
+        self.on_the_device = ms(way.on_the_device);
+        self.takes_up_ahead = ms(way.takes_up_ahead);
+    }
+
+    fn frames_until_so_many_are_let(&mut self, on_their_way: u32, works: f64) {
+        for _ in 0..A_WHILE {
+            if self.pace.frames_on_their_way() == on_their_way {
+                break;
+            }
+
+            self.frames(1, works, 1.0);
+        }
+
+        assert_eq!(self.pace.frames_on_their_way(), on_their_way);
+    }
+
+    fn how_many_were_not_shown_at_every_refresh_from(&self, first: usize) -> usize {
+        self.refreshes_each_of_the_last(self.shown.len() - first - 1)
+            .into_iter()
+            .filter(|refreshes| *refreshes != 1)
+            .count()
+    }
+}
+
+const UNTIL_IT_IS_EVEN: usize = 20;
+const ONCE_LET: usize = 30;
+const A_LIGHT_WAY: Way = Way {
+    works: 8.0,
+    on_the_device: 2.0,
+    takes_up_ahead: 4.0,
+};
+const LONGER_THAN_TWO_REFRESHES: Way = Way {
+    works: 14.0,
+    on_the_device: 14.0,
+    takes_up_ahead: 8.0,
+};
+
+#[test]
+fn frames_that_fit_are_shown_evenly_while_latency_is_low_however_long_their_way_to_the_display_is()
+{
+    let cases = [
+        (A_LIGHT_WAY, 1, 2),
+        (LONGER_THAN_TWO_REFRESHES, 1, 3),
+        (
+            Way {
+                works: 8.0,
+                on_the_device: 1.0,
+                takes_up_ahead: 30.0,
+            },
+            1,
+            3,
+        ),
+        (
+            Way {
+                works: 25.0,
+                on_the_device: 25.0,
+                takes_up_ahead: 4.0,
+            },
+            2,
+            2,
+        ),
+        (
+            Way {
+                works: 25.0,
+                on_the_device: 25.0,
+                takes_up_ahead: 20.0,
+            },
+            2,
+            3,
+        ),
+    ];
+
+    for (way, refreshes, on_their_way) in cases {
+        let mut display = Display::keeping_latency_low(&way);
+
+        display.frames(UNTIL_IT_IS_EVEN, way.works, 1.0);
+        display.frames_until_so_many_are_let(on_their_way, way.works);
+        display.frames(UNTIL_IT_IS_EVEN + ONCE_LET, way.works, 1.0);
+
+        let told = format!(
+            "{} ms of work, {} on the device, taken up {} ahead",
+            way.works, way.on_the_device, way.takes_up_ahead
+        );
+
+        assert_eq!(
+            display.refreshes_each_of_the_last(ONCE_LET),
+            [refreshes; ONCE_LET],
+            "{told}"
+        );
+        assert!(
+            display.farthest_from_where_it_should_be_of_the_last(ONCE_LET) < WHAT_ROUNDING_LEAVES,
+            "{told}"
+        );
+        assert_eq!(display.pace.frames_on_their_way(), on_their_way, "{told}");
+    }
+}
+
+#[test]
+fn a_frame_in_eight_that_is_late_while_latency_is_low_lets_no_more_on_their_way() {
+    let mut display = Display::keeping_latency_low(&A_LIGHT_WAY);
+
+    for _ in 0..A_WHILE {
+        display.frames(7, A_LIGHT_WAY.works, 1.0);
+        display.frames(1, 36.0, 1.0);
+    }
+
+    assert_eq!(display.pace.frames_on_their_way(), 2);
+}
+
+#[test]
+fn frames_with_one_generated_between_are_shown_evenly_however_long_their_way_is_too() {
+    let mut display = Display::keeping_latency_low(&A_LIGHT_WAY);
+
+    display.pictures = 2;
+    display.frames(2 * A_WHILE, A_LIGHT_WAY.works, 1.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [2; A_WHILE]);
+    assert_eq!(display.pace.frames_on_their_way(), 2);
+
+    display.takes_up_ahead = ms(50.0);
+    display.frames_until_so_many_are_let(3, A_LIGHT_WAY.works);
+    display.frames(UNTIL_IT_IS_EVEN + ONCE_LET, A_LIGHT_WAY.works, 1.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(ONCE_LET), [2; ONCE_LET]);
+    assert_eq!(display.pace.frames_on_their_way(), 3);
+}
+
+#[test]
+fn fewer_frames_are_let_on_their_way_again_once_the_way_is_short() {
+    const THREE_SECONDS: usize = 3 * A_WHILE;
+
+    let mut display = Display::keeping_latency_low(&LONGER_THAN_TWO_REFRESHES);
+
+    display.frames(A_WHILE, LONGER_THAN_TWO_REFRESHES.works, 1.0);
+
+    assert_eq!(display.pace.frames_on_their_way(), 3);
+
+    let first = display.shown.len();
+
+    display.takes(&A_LIGHT_WAY);
+    display.frames(THREE_SECONDS, A_LIGHT_WAY.works, 1.0);
+
+    assert_eq!(display.pace.frames_on_their_way(), 2);
+    assert_eq!(
+        display.how_many_were_not_shown_at_every_refresh_from(first),
+        0
+    );
+}
+
+#[test]
+fn trying_fewer_frames_on_their_way_costs_a_few_uneven_pictures_and_ever_more_seldom() {
+    const A_MINUTE: usize = 60 * A_WHILE;
+    const UNEVEN_PICTURES_OF_A_TRIAL: usize = 4;
+
+    let mut display = Display::keeping_latency_low(&LONGER_THAN_TWO_REFRESHES);
+
+    display.frames(A_WHILE, LONGER_THAN_TWO_REFRESHES.works, 1.0);
+
+    let mut uneven = Vec::new();
+
+    for _ in 0..3 {
+        let first = display.shown.len();
+
+        display.frames(A_MINUTE, LONGER_THAN_TWO_REFRESHES.works, 1.0);
+        uneven.push(display.how_many_were_not_shown_at_every_refresh_from(first));
+    }
+
+    assert!(uneven[0] <= 5 * UNEVEN_PICTURES_OF_A_TRIAL, "{uneven:?}");
+    assert!(
+        uneven[1] + uneven[2] <= 2 * UNEVEN_PICTURES_OF_A_TRIAL,
+        "{uneven:?}"
+    );
+}
+
+#[test]
+fn frames_that_only_seem_lighter_while_they_are_held_for_longer_are_not_held_now_for_one_and_now_for_two()
+ {
+    const HELD_FOR_ONE: f64 = 20.0;
+    const HELD_FOR_TWO: f64 = 14.0;
+
+    let mut display = Display::new();
+
+    let changes = |display: &mut Display, frames: usize| {
+        (0..frames)
+            .filter(|_| {
+                let before = display.pace.refreshes_each;
+
+                display.frames(
+                    1,
+                    if before == 1 {
+                        HELD_FOR_ONE
+                    } else {
+                        HELD_FOR_TWO
+                    },
+                    1.0,
+                );
+
+                display.pace.refreshes_each != before
+            })
+            .count()
+    };
+
+    changes(&mut display, 10 * A_WHILE);
+
+    let once_it_is_known = changes(&mut display, 10 * A_WHILE);
+
+    assert!(once_it_is_known <= 4, "{once_it_is_known} changes");
+
+    display.frames(40 * A_WHILE, 8.0, 2.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [1; A_WHILE]);
+
+    display.frames(2 * A_WHILE, 25.0, 2.0);
+    display.frames(A_WHILE, 8.0, 2.0);
+
+    assert_eq!(
+        display.refreshes_each_of_the_last(A_WHILE / 2),
+        [1; A_WHILE / 2]
+    );
 }

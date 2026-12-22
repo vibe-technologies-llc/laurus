@@ -537,16 +537,36 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
   since the last frame was begun** and nothing is held but a limit. A varying display shows a picture as long after its frame was
   begun as the frame took, and every smoothing of that tried was farther off than none (1.8 to 3.1 ms against 1.7).
 - **`tears` lets a game's pictures tear** (`TEARS`, *Allow tearing*): off unless a person asks, for a game that is played and never in
-  the editor. The compositor tears only what fills the screen
+  the editor. The compositor tears only what fills the screen, and the world steps by whole refreshes again once it does not
   (`pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do_not`).
 - **The queue before the display is kept short before input is read** (`waits_before_input`, *Latency* in `render.md`)
   while *Low latency* asks for it (`LATENCY`, `low_latency` in `preferences.toml`), which is on until a person says
-  otherwise, and `--latency low` or `usual` says it for a run; never while unpaced. The wait comes before a frame is begun, so
+  otherwise (`frames_wait_before_input_while_a_person_keeps_latency_low_and_not_otherwise`), and `--latency low` or `usual` says it for a run; never while unpaced. The wait comes before a frame is begun, so
   it is not counted as its work. A light frame is then seen two refreshes after it was begun, where it was six
   (`a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise`). What that gives up
   is slack: frames that keep up are still shown at every refresh
   (`frames_that_keep_up_are_shown_at_every_refresh_while_latency_is_low`), and one in eight of 22 ms is hidden, but one of
-  28 ms is late once. `Lags` keeps how long after its frame was begun each picture was seen, which `--frames` says.
+  28 ms is late once (`a_frame_in_eight_that_is_late_while_latency_is_low_lets_no_more_on_their_way`). `Lags` keeps how long
+  after its frame was begun each picture was seen, which `--frames` says.
+- **How many frames are let on their way is learnt** (`OnTheirWay`, `frames_on_their_way`): two, until more than one in five
+  of the last sixteen pictures were seen later after their frame was begun than two frames are shown for, then three, and
+  four at most. A frame whose processor, device and compositor each keep up takes the three of them one after another, so 14 ms and
+  14 ms taken up 8 ahead are 36, and with two let on their way it was shown for 1, 2, 1, 2 refreshes for as long as that
+  lasted, while it waited 15 to 22 ms before input each second frame
+  (`frames_that_fit_are_shown_evenly_while_latency_is_low_however_long_their_way_to_the_display_is`,
+  `frames_with_one_generated_between_are_shown_evenly_however_long_their_way_is_too`). Beside a capture on the same card,
+  pictures of 12 ms were shown for one refresh 66 to 77 of a hundred times with two let and 85 to 97 with up to four, seen 49 ms
+  after they were begun and not 42. Fewer are tried again after two seconds, and after twice as long each time it fails up to a
+  minute, but never where the frames' own work alone takes longer; a trial that fails costs a few uneven pictures
+  (`fewer_frames_are_let_on_their_way_again_once_the_way_is_short`,
+  `trying_fewer_frames_on_their_way_costs_a_few_uneven_pictures_and_ever_more_seldom`). Where the refresh varies nothing is learnt.
+- **Frames that look lighter once they are held for longer are not flipped between the two** (`HeldForLess`). On a card another
+  program draws on, handing a picture over blocks for 5 to 26 ms inside the driver, which reads as work of the frame's own: it is
+  held for two refreshes, blocks for less, looks light and goes back to one, every sixteen frames (the window of `Works`) for as
+  long as the card is shared. Being held for less that proves too little within two seconds is tried again after two, then after
+  twice as long up to sixteen; one that lasted is tried at once the next time
+  (`frames_that_only_seem_lighter_while_they_are_held_for_longer_are_not_held_now_for_one_and_now_for_two`: 38 turns in 600 frames
+  without it, 4 at most with it).
 - **A frame with one generated before it is held two refreshes at least** (`shows_pictures_a_frame`, *Frame generation*
   in `upscaling.md`), so each of its pictures is shown a refresh
   (`frames_shown_with_one_generated_between_are_two_refreshes_apart_and_heavier_ones_three`).

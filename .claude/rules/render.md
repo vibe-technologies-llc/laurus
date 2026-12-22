@@ -1089,11 +1089,13 @@ world it must eventually hold, not for the test scene in front of it.
 ## Latency
 
 A light frame was seen six refreshes after it was begun: Mesa gives a swapchain that presents in turn four images on a
-compositor with the fifo protocol, and nothing waits in `vkQueuePresentKHR`, so the queue before the display fills. Laurus
+compositor with the fifo protocol, and nothing waits in `vkQueuePresentKHR` while the card is the game's own (beside another program's drawing it blocks, `scene.md`), so the queue before the display fills. Laurus
 keeps it short where a person lets it (*Low latency*, `scene.md`).
 
 - **A frame waits for the one before the last to be shown before it is begun** (`waits_before_input`), so one picture
-  waits for the display while the next is made. Only where pictures are shown in their turn: one that tears or replaces
+  waits for the display while the next is made. Where the way to the display takes longer than two frames are shown for, the pace
+  lets three or four on it and the wait is for one earlier (`frames_on_their_way`, *When a frame is begun* in `scene.md`,
+  `as_many_frames_are_let_on_their_way_as_is_asked_each_time`). Only where pictures are shown in their turn: one that tears or replaces
   the one before builds no queue there
   (`a_swapchain_that_shows_pictures_out_of_their_turn_waits_for_none_and_is_marked_still`). It waits by the second present
   wait where the device has it and the surface says it serves it, which is asked through `VK_KHR_get_surface_capabilities2`

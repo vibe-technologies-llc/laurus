@@ -261,12 +261,12 @@ impl Swapchain {
         self.rebuild(size, presents, carries)
     }
 
-    pub fn waits_before_input(&mut self, lowered: bool) -> Result<()> {
+    pub fn waits_before_input(&mut self, lowered: bool, on_their_way: u32) -> Result<()> {
         let turned = self.latency.turned(lowered);
 
         self.carry_out(turned)?;
 
-        let before_input = self.latency.before_input();
+        let before_input = self.latency.before_input(on_their_way);
 
         self.carry_out(before_input)
     }
