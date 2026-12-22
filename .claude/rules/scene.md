@@ -670,7 +670,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
     settle by themselves and are not judged.
   - The editor's pictures are of a count.
   - At 1920 by 1080, by turns with 256 frames on an RX 9070 XT held to 250 W: the figure by day takes 181 frames and 0.9 times
-    as long, the campfire at dusk 1657 to 2048 and 4 to 5 times. The meadow of `valley` ends at the most with 1.5 left, and Sponza with 6.9 where
+    as long, the campfire at dusk 1657 to 2048 and 3 to 5 times. The meadow of `valley` ends at the most with 1.5 left, and Sponza with 6.9 where
     256 frames left about 18, both after 6 to 9 times as long: a look at a change to either is worth a `--frames`.
 - **`laurus capture --scored` holds a walk as played to the truth** (`scored`, `Studio::played`): the walk, a still one
   without `--walking`, is begun as one in play, its first view played for 64 frames with the eye adapted at once, and four

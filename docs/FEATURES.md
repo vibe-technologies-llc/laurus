@@ -16,9 +16,8 @@ and holds what comes next.
 - [S] **Light going round in dense murk, lit by raster**: about a tenth too dark.
 - [L] **Probes filled without ray tracing** (`render.md` has the design): what a device without hardware ray tracing runs, which means
   opening one and building no structures there.
-- [S] **A still capture without grain** (`scene.md`): it is the mean of 256 frames as traced, which is not enough where little
-  light comes from small things, as a fire at dusk: it was grainy there and nearly clean at 2048. It is to go on until what is left
-  of the noise is under a bound, or to say how much is left.
+- [S] **Stills of large scenes clean sooner** (`scene.md`): Sponza has 6.9 steps of 255 left after the 2048 frames a capture takes at the
+  most, and `valley` 1.5, after six to nine times as long as 256 took. Left: a tracer that is less noisy there, or a filter over what is left.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
