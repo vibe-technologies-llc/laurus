@@ -856,6 +856,26 @@ impl Bench {
         }
     }
 
+    pub fn edits_a_flat_scene(&self) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|document| document.scene().part::<Flat>().is_some())
+    }
+
+    pub fn add_to_the_plane(&mut self, like: &str, parts: Parts) {
+        let [across, up, _] = self.ahead.to_array();
+        let mut written = Written {
+            parts,
+            ..Written::default()
+        };
+
+        written.put(&Place {
+            at: [across, up, 0.0],
+            ..Place::default()
+        });
+        self.add(like, written);
+    }
+
     pub fn add_to_the_interface(&mut self, like: &str, parts: &Parts) {
         let Some(document) = &self.document else {
             return;
@@ -1050,12 +1070,7 @@ impl Bench {
     }
 
     fn puts(&mut self, found: &Found, lies: &Lies) {
-        let is_flat = self
-            .document
-            .as_ref()
-            .is_some_and(|document| document.scene().part::<Flat>().is_some());
-
-        if found.kind == Kind::Picture && !is_flat {
+        if found.kind == Kind::Picture && !self.edits_a_flat_scene() {
             let Some(document) = &self.document else {
                 return;
             };

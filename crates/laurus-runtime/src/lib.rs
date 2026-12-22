@@ -112,6 +112,7 @@ mod serving;
 mod session;
 #[cfg(target_os = "linux")]
 pub mod settings;
+mod shapes;
 #[cfg(target_os = "linux")]
 mod sound;
 #[cfg(target_os = "linux")]

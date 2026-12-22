@@ -14,8 +14,8 @@ use crate::{
     moment::of_every,
     part::{Part, Wrong},
     parts::{
-        Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place, Region, Sky,
-        Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
+        Clouds, Flat, FlatShape, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place,
+        Region, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     spelt::{Spelt, is_put, is_set, is_taken, plain, written_as_spelt, written_of, written_with},
     value::{Field, Step, Value},
@@ -228,6 +228,7 @@ impl Default for Registry {
             .with::<Flat>()
             .with::<Sprite>()
             .with::<Flipbook>()
+            .with::<FlatShape>()
             .with::<Tilemap>()
     }
 }

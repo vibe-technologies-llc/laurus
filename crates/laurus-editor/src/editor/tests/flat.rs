@@ -3,12 +3,13 @@ use std::fs;
 use glam::{DVec3, Vec3};
 use laurus_platform::{Event, Scroll};
 use laurus_render::Flat;
-use laurus_scene::Sprite;
+use laurus_scene::{FlatShape, Place, Sprite};
 
 use super::{Driven, id, moved};
 use crate::{
     camera::stood_and_seen,
     files::{Found, Kind},
+    panels::tree::OF_A_FLAT_SCENE,
 };
 
 const FRAMES_THE_WHEEL_TAKES: usize = 30;
@@ -87,4 +88,52 @@ fn a_picture_placed_in_a_flat_scene_is_a_sprite_standing_in_its_plane() {
     );
     assert!(x.abs() < 0.05 && y.abs() < 0.05, "{x} {y}");
     assert_eq!(z, 0.0);
+}
+
+#[test]
+fn what_is_added_to_a_flat_scene_stands_in_its_plane_and_is_reached_as_it_is_drawn() {
+    let Some(mut driven) = Driven::with("flat-shapes", |folder| {
+        fs::write(folder.join("scene.toml"), FLAT).expect("a scene");
+    }) else {
+        return;
+    };
+
+    for (said, parts) in OF_A_FLAT_SCENE {
+        let parts = toml::from_str(parts).expect("parts");
+
+        driven
+            .editor
+            .bench
+            .add_to_the_plane(&said.to_lowercase(), parts);
+        driven.frame(&[]);
+        driven.frame(&[]);
+    }
+
+    let entities = &driven.document().scene().entities;
+
+    for (said, _) in OF_A_FLAT_SCENE {
+        let added = &entities[&id(&said.to_lowercase())];
+
+        assert_eq!(
+            added.part::<Place>().map_or([0.0; 3], |place| place.at),
+            [0.0; 3]
+        );
+
+        if let Some(shape) = added.part::<FlatShape>() {
+            assert!(
+                shape.cut().is_ok_and(|cut| !cut.triangles.is_empty()),
+                "{said}"
+            );
+        }
+    }
+
+    let reach = driven
+        .stage
+        .reach_of(&id("disc"))
+        .expect("a disc is reached");
+
+    assert_eq!(
+        reach.within,
+        [Vec3::new(-0.5, -0.5, 0.0), Vec3::new(0.5, 0.5, 0.0)]
+    );
 }

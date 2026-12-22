@@ -4,6 +4,7 @@ mod sheet;
 #[cfg(test)]
 mod tests;
 mod tiled;
+mod wearers;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -13,11 +14,7 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
-use bevy_ecs::{
-    entity::{Entity, EntityHashMap},
-    query::Without,
-    world::World as Entities,
-};
+use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Cells, Laid, Library, ReadAs, Role, Texture, Wanted};
 use laurus_core::{Besides, Filter, span};
@@ -33,6 +30,7 @@ pub use crate::sprites::{
     flipbooks::{VERBS, flipbooks_show, flipbooks_turn},
     followed::Followed,
     tiled::Seen,
+    wearers::Wearers,
 };
 use crate::{
     error::{Error, Result},
@@ -160,9 +158,8 @@ struct Coming {
 pub struct Sprites {
     dresser: Arc<Dresser>,
     looks: BTreeMap<Look, Worn>,
-    followed: Option<Followed>,
-    worn_by: EntityHashMap<Look>,
-    wearers: BTreeMap<Look, usize>,
+    followed: Option<Followed<Sprite>>,
+    wearers: Wearers<Look>,
     changes: u64,
     tilemaps: BTreeMap<Entity, Tiled>,
     coming: Vec<Coming>,
@@ -336,11 +333,11 @@ fn proportions_of(texture: Option<&Texture>) -> f32 {
     })
 }
 
-fn layered(at: DVec3, layer: i32) -> DVec3 {
+pub fn layered(at: DVec3, layer: i32) -> DVec3 {
     at + DVec3::Z * (f64::from(layer) * METRES_A_LAYER)
 }
 
-fn whose(entity: Entity, chunk: u32) -> u64 {
+pub fn whose(entity: Entity, chunk: u32) -> u64 {
     u64::from(entity.index_u32()) << BITS_OF_A_CHUNK | u64::from(chunk)
 }
 
@@ -721,8 +718,7 @@ impl Sprites {
             }),
             looks: BTreeMap::new(),
             followed: None,
-            worn_by: EntityHashMap::default(),
-            wearers: BTreeMap::new(),
+            wearers: Wearers::default(),
             changes: 0,
             tilemaps: BTreeMap::new(),
             coming: Vec::new(),
@@ -798,39 +794,13 @@ impl Sprites {
         }
     }
 
-    fn is_worn(&mut self, entity: Entity, look: Option<Look>) {
-        let before = match &look {
-            Some(look) => self.worn_by.insert(entity, look.clone()),
-            None => self.worn_by.remove(&entity),
-        };
-
-        if before == look {
-            return;
-        }
-
-        if let Some(before) = before
-            && let Some(wearers) = self.wearers.get_mut(&before)
-        {
-            *wearers -= 1;
-
-            if *wearers == 0 {
-                self.wearers.remove(&before);
-            }
-        }
-
-        if let Some(look) = look {
-            *self.wearers.entry(look).or_default() += 1;
-        }
-    }
-
     fn follows_the_sprites(&mut self, entities: &mut Entities, world: &mut World) {
         let mut followed = self
             .followed
             .take()
             .filter(|followed| followed.is_of(entities))
             .unwrap_or_else(|| {
-                self.worn_by.clear();
-                self.wearers.clear();
+                self.wearers = Wearers::default();
 
                 Followed::new(entities)
             });
@@ -840,21 +810,18 @@ impl Sprites {
         self.followed = Some(followed);
 
         for entity in turned.gone {
-            self.is_worn(entity, None);
+            self.wearers.is_worn(entity, None);
         }
 
         for entity in turned.changed {
             let look = entities.get::<Sprite>(entity).map(Look::of);
 
-            self.is_worn(entity, look);
+            self.wearers.is_worn(entity, look);
         }
 
         let asked = &self.wearers;
 
-        for (_, worn) in self
-            .looks
-            .extract_if(.., |look, _| !asked.contains_key(look))
-        {
+        for (_, worn) in self.looks.extract_if(.., |look, _| !asked.wears(look)) {
             world.let_go(worn.parcel);
             self.changes += 1;
         }
@@ -869,7 +836,7 @@ impl Sprites {
             .collect();
         let needed: Vec<Look> = self
             .wearers
-            .keys()
+            .looks()
             .filter(|look| !self.looks.contains_key(*look) && !coming.contains(look))
             .cloned()
             .collect();

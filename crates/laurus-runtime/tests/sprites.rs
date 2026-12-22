@@ -69,11 +69,11 @@ pub fn sized_picture_into(
         .expect("a picture");
 }
 
-fn brightness_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> f64 {
+pub fn brightness_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> f64 {
     channels_over(pixels, across, up).iter().sum()
 }
 
-fn channels_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> [f64; 3] {
+pub fn channels_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> [f64; 3] {
     let column = |metres: f64| (WIDE as f64 * 0.5 + metres * PIXELS_A_METRE) as usize;
     let row = |metres: f64| (HIGH as f64 * 0.5 - metres * PIXELS_A_METRE) as usize;
 
@@ -92,7 +92,7 @@ fn channels_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> [f64; 3] {
         })
 }
 
-fn capture_of<'a>(into: &'a Path) -> Capture<'a> {
+pub fn capture_of<'a>(into: &'a Path) -> Capture<'a> {
     Capture {
         view: Some("looking"),
         size: LOOKED_AT,

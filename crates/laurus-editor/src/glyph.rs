@@ -31,6 +31,7 @@ const PARTS: [(&str, Icon); 87] = [
     ("flat", Icon::Picture),
     ("sprite", Icon::Picture),
     ("tilemap", Icon::Tiles),
+    ("shape", Icon::Rectangle),
     ("flipbook", Icon::Film),
     ("video", Icon::Film),
     ("sound", Icon::Sound),

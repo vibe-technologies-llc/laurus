@@ -75,7 +75,7 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const FIRST_SAID: [&str; 37] = [
+    const FIRST_SAID: [&str; 38] = [
         "style",
         "cutscene",
         "dolly",
@@ -93,6 +93,7 @@ pub fn glyph_of(written: &Written) -> Icon {
         "terrain",
         "tilemap",
         "sprite",
+        "shape",
         "water",
         "strewn",
         "ground",
@@ -737,7 +738,42 @@ pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
     }
 
     ui.separator();
+
+    if bench.edits_a_flat_scene() {
+        look::icon_submenu(ui, Icon::Rectangle, "Flat", |ui| flat_menu(ui, bench));
+    }
+
     look::icon_submenu(ui, Icon::Panel, "Interface", |ui| interface_menu(ui, bench));
+}
+
+pub const OF_A_FLAT_SCENE: [(&str, &str); 5] = [
+    ("Rectangle", "shape = {}"),
+    ("Disc", "shape = { form = \"disc\" }"),
+    (
+        "Polygon",
+        "shape = { form = \"polygon\", points = \"-0.5 -0.5, 0.5 -0.5, 0 0.5\" }",
+    ),
+    (
+        "Line",
+        "shape = { form = \"line\", points = \"-1 0, 1 0\" }",
+    ),
+    ("Tilemap", "tilemap = {}"),
+];
+
+fn flat_menu(ui: &mut Ui, bench: &mut Bench) {
+    for (said, parts) in OF_A_FLAT_SCENE {
+        let icon = if said == "Tilemap" {
+            Icon::Tiles
+        } else {
+            Icon::Rectangle
+        };
+
+        if ui.button((icon.atom(), said)).clicked()
+            && let Ok(parts) = toml::from_str(parts)
+        {
+            bench.add_to_the_plane(&said.to_lowercase(), parts);
+        }
+    }
 }
 
 pub const OF_AN_INTERFACE: [(&str, &str); 3] = [

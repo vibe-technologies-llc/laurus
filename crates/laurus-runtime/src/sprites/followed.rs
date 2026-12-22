@@ -1,21 +1,22 @@
 use bevy_ecs::{
+    component::Component,
     entity::{Entity, EntityHashSet},
     query::{With, Without},
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
 };
-use laurus_scene::{Rows, Sprite, Standing};
+use laurus_scene::{Rows, Standing};
 
 use crate::regions::Afar;
 
-type Asked = (
-    Query<'static, 'static, (Entity, Ref<'static, Sprite>, Ref<'static, Standing>), Without<Afar>>,
-    Query<'static, 'static, Entity, (With<Sprite>, With<Standing>, Without<Afar>)>,
+type Asked<P> = (
+    Query<'static, 'static, (Entity, Ref<'static, P>, Ref<'static, Standing>), Without<Afar>>,
+    Query<'static, 'static, Entity, (With<P>, With<Standing>, Without<Afar>)>,
 );
 
-pub struct Followed {
+pub struct Followed<P: Component> {
     of: WorldId,
-    asked: SystemState<Asked>,
+    asked: SystemState<Asked<P>>,
     known: EntityHashSet,
     is_new: bool,
 }
@@ -27,7 +28,7 @@ pub struct Turned {
     pub looked_at: usize,
 }
 
-impl Followed {
+impl<P: Component> Followed<P> {
     pub fn new(entities: &mut Entities) -> Self {
         Self {
             of: entities.id(),
@@ -46,14 +47,14 @@ impl Followed {
 
         self.is_new = false;
 
-        let (sprites, all) = self
+        let (parts, all) = self
             .asked
             .get(entities)
             .expect("queries that only read a world");
         let mut turned = Turned::default();
 
-        for (rows, sprites, standing) in sprites.contiguous_iter().expect("parts stand in tables") {
-            let (_, are_changed) = Rows::changed_among(sprites);
+        for (rows, parts, standing) in parts.contiguous_iter().expect("parts stand in tables") {
+            let (_, are_changed) = Rows::changed_among(parts);
             let (_, have_moved) = Rows::changed_among(standing);
 
             let changed = [are_changed, have_moved];
@@ -130,7 +131,7 @@ mod tests {
         let mut game = Game::default();
 
         let all = many_sprites(&mut game);
-        let mut followed = Followed::new(&mut game.world);
+        let mut followed = Followed::<Sprite>::new(&mut game.world);
 
         let mut after_a_frame = |game: &mut Game, change: &dyn Fn(&mut Entities)| {
             change(&mut game.world);
@@ -174,7 +175,7 @@ mod tests {
 
         many_sprites(&mut game);
 
-        let mut followed = Followed::new(&mut game.world);
+        let mut followed = Followed::<Sprite>::new(&mut game.world);
 
         followed.follow(&mut game.world, false);
         game.advance(A_FRAME);

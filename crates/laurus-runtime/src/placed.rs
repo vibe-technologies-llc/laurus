@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, mem};
 
 use bevy_ecs::{
+    component::Component,
     entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
     query::{Has, With, Without},
@@ -9,12 +10,13 @@ use bevy_ecs::{
 };
 use laurus_physics::Body;
 use laurus_render::{Lamp, Placing, Placings, Stillness};
-use laurus_scene::{Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
+use laurus_scene::{FlatShape, Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
 
 use crate::{
     models::Models,
     motion::Posture,
     regions::Afar,
+    shapes::Shapes,
     sprites::{Followed, Sprites},
     terrains::Terrains,
     water::Waters,
@@ -50,6 +52,17 @@ struct Asking {
     changes_of_the_models: u64,
 }
 
+struct InThePlane<P: Component> {
+    slots: EntityHashMap<Vec<u32>>,
+    followed: Option<Followed<P>>,
+    changes: u64,
+}
+
+pub struct LaidFlat<'a> {
+    pub sprites: &'a Sprites,
+    pub shapes: &'a Shapes,
+}
+
 #[derive(Default)]
 pub struct Placed {
     placings: Placings,
@@ -57,9 +70,8 @@ pub struct Placed {
     models: EntityHashMap<Vec<u32>>,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
-    sprites: EntityHashMap<Vec<u32>>,
-    sprites_followed: Option<Followed>,
-    changes_of_the_sprites: u64,
+    sprites: InThePlane<Sprite>,
+    shapes: InThePlane<FlatShape>,
     flat: BTreeMap<Entity, Vec<u32>>,
     told_it_moves: EntityHashSet,
 }
@@ -82,6 +94,50 @@ fn is_carried(hanging: &Hanging<'_, '_>, entity: Entity) -> bool {
     false
 }
 
+impl<P: Component> Default for InThePlane<P> {
+    fn default() -> Self {
+        Self {
+            slots: EntityHashMap::default(),
+            followed: None,
+            changes: 0,
+        }
+    }
+}
+
+impl<P: Component> InThePlane<P> {
+    fn follow(
+        &mut self,
+        entities: &mut Entities,
+        placings: &mut Placings,
+        changes: u64,
+        stood: impl Fn(Entity, &P, &Standing) -> Option<Placing>,
+    ) {
+        let anew = self.changes != changes;
+
+        self.changes = changes;
+
+        let turned = self
+            .followed
+            .get_or_insert_with(|| Followed::new(entities))
+            .follow(entities, anew);
+
+        for entity in turned.gone {
+            if let Some(mut slots) = self.slots.remove(&entity) {
+                placings.stand_as(&mut slots, []);
+            }
+        }
+
+        for entity in turned.changed {
+            let stood = entities
+                .get::<P>(entity)
+                .zip(entities.get::<Standing>(entity))
+                .and_then(|(part, standing)| stood(entity, part, standing));
+
+            placings.stand_as(self.slots.entry(entity).or_default(), stood);
+        }
+    }
+}
+
 impl Placed {
     pub const fn placings(&self) -> &Placings {
         &self.placings
@@ -97,7 +153,8 @@ impl Placed {
         of_a_model
             .into_iter()
             .chain(self.sheets.get(&entity))
-            .chain(self.sprites.get(&entity))
+            .chain(self.sprites.slots.get(&entity))
+            .chain(self.shapes.slots.get(&entity))
             .chain(self.flat.get(&entity))
             .flatten()
             .copied()
@@ -107,7 +164,8 @@ impl Placed {
         &mut self,
         entities: &mut Entities,
         models: &Models,
-        (terrains, waters, screens, sprites): (&Terrains, &Waters, &[(Entity, Placing)], &Sprites),
+        (terrains, waters, screens): (&Terrains, &Waters, &[(Entity, Placing)]),
+        LaidFlat { sprites, shapes }: LaidFlat<'_>,
     ) {
         let of = entities.id();
 
@@ -117,7 +175,19 @@ impl Placed {
 
         self.follow_the_models(entities, models);
         self.follow_the_sheets(entities, (terrains, waters, screens));
-        self.follow_the_sprites(entities, sprites);
+        self.sprites.follow(
+            entities,
+            &mut self.placings,
+            sprites.changes(),
+            |entity, sprite, standing| sprites.sprite_stood(entity, sprite, standing),
+        );
+        self.shapes.follow(
+            entities,
+            &mut self.placings,
+            shapes.changes(),
+            |entity, shape, standing| shapes.stood(entity, shape, standing),
+        );
+        self.follow_the_tilemaps(entities, sprites);
     }
 
     fn follow_the_models(&mut self, entities: &mut Entities, models: &Models) {
@@ -271,40 +341,6 @@ impl Placed {
         }
 
         self.lit.remove(&entity);
-    }
-
-    fn follow_the_sprites(&mut self, entities: &mut Entities, sprites: &Sprites) {
-        let changes = sprites.changes();
-        let anew = self.changes_of_the_sprites != changes;
-
-        self.changes_of_the_sprites = changes;
-
-        let mut followed = self
-            .sprites_followed
-            .take()
-            .unwrap_or_else(|| Followed::new(entities));
-
-        let turned = followed.follow(entities, anew);
-
-        self.sprites_followed = Some(followed);
-
-        for entity in turned.gone {
-            if let Some(mut slots) = self.sprites.remove(&entity) {
-                self.placings.stand_as(&mut slots, []);
-            }
-        }
-
-        for entity in turned.changed {
-            let stood = entities
-                .get::<Sprite>(entity)
-                .zip(entities.get::<Standing>(entity))
-                .and_then(|(sprite, standing)| sprites.sprite_stood(entity, sprite, standing));
-
-            self.placings
-                .stand_as(self.sprites.entry(entity).or_default(), stood);
-        }
-
-        self.follow_the_tilemaps(entities, sprites);
     }
 
     fn follow_the_tilemaps(&mut self, entities: &mut Entities, sprites: &Sprites) {

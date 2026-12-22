@@ -65,7 +65,7 @@ use crate::{
     pads::Pads,
     particles::{PicturesOfParticles, emitters_into, reach_of_particles, the_tried_go_on},
     person::who_is_played_takes_the_seat,
-    placed::Placed,
+    placed::{LaidFlat, Placed},
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
@@ -76,6 +76,7 @@ use crate::{
     saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
     settings::{WORDS, times_larger},
+    shapes::{Shapes, reach_of_a_shape},
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
@@ -166,6 +167,7 @@ pub struct Stage {
     waters: Waters,
     films: Films,
     sprites: Sprites,
+    shapes: Shapes,
     of_particles: PicturesOfParticles,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
@@ -693,6 +695,7 @@ impl Stage {
             waters: Waters::default(),
             films,
             sprites,
+            shapes: Shapes::default(),
             of_particles,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
@@ -778,6 +781,7 @@ impl Stage {
                 .or_else(|| self.waters.reach_of(entity))
                 .or_else(|| self.films.reach_of(entity))
                 .or_else(|| self.sprites.reach_of(world, entity))
+                .or_else(|| world.get(entity).and_then(reach_of_a_shape))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)
                 .or_else(|| world.get(entity).map(reach_of_particles))?,
@@ -1495,6 +1499,7 @@ impl Stage {
             let _sprites = span("follow the sprites");
 
             self.sprites.follow(&mut self.game.world, &mut self.world);
+            self.shapes.follow(&mut self.game.world, &mut self.world);
         }
 
         {
@@ -1521,6 +1526,7 @@ impl Stage {
             waters,
             films,
             sprites,
+            shapes,
             of_particles,
             angle_of_a_pixel,
             shown,
@@ -1551,9 +1557,12 @@ impl Stage {
         {
             let _places = span("place what is drawn");
 
-            shown
-                .placed
-                .follow(world, models, (terrains, waters, &screens, sprites));
+            shown.placed.follow(
+                world,
+                models,
+                (terrains, waters, &screens),
+                LaidFlat { sprites, shapes },
+            );
         }
 
         shown.lamps.extend(shown.placed.lamps());
@@ -1674,6 +1683,7 @@ impl Stage {
             With<Video>,
             With<scene::Sprite>,
             With<scene::Tilemap>,
+            With<scene::FlatShape>,
         )>>();
 
         standing
