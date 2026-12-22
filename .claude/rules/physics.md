@@ -350,8 +350,8 @@ would lag by one.
   soon, so it ducks before a beam, and what is over it now has the last word
   (`eyes_go_under_what_is_low_and_never_through_it`).
 - **Each step taken is told to the walker** as `step`, on foot and along a wall, in time with the bob, so a script makes it heard.
-- **A person has all of it but the springs turned down or off** by `View movement` on the Controls page (`ViewMoves`,
-  `VIEW_MOVES`), kept in `preferences.toml`.
+- **A person has all of it but the springs turned down or off** by `View movement` on the Accessibility page (`ViewMoves`,
+  `VIEW_MOVES`), kept in `preferences.toml`, and off altogether by `Less motion` there (`CALM`).
 
 ### Seen from behind
 

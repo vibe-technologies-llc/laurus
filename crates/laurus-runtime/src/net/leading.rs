@@ -150,7 +150,7 @@ fn wishes(world: &mut World, figure: Entity, wish: Option<&Wish>) {
         .clamp_length_max(fastest(person, walker) * SLACK_OF_A_PACE);
     let leaps = wish
         .leaps()
-        .min(speed_of_a_leap(person.leap) * SLACK_OF_A_PACE);
+        .min(speed_of_a_leap(person.leap, walker) * SLACK_OF_A_PACE);
     let crouches_anew = walker.crouches != wish.crouches;
 
     if let Some(mut walking) = world.get_mut::<Walking>(figure) {

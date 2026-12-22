@@ -93,7 +93,7 @@ tells_as_many_as!([(A, MarkerOfA, 0)](B, MarkerOfB, 1)(C, MarkerOfC, 2)(
     H, MarkerOfH, 7
 )(I, MarkerOfI, 8)(J, MarkerOfJ, 9)(K, MarkerOfK, 10)(
     L, MarkerOfL, 11
-));
+)(M, MarkerOfM, 12)(N, MarkerOfN, 13));
 
 #[cfg(test)]
 mod tests {

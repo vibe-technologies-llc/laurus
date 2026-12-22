@@ -3,7 +3,7 @@ use std::{fs, thread::sleep, time::Duration};
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_input::Player;
-use laurus_physics::{Body, Solid, Walker};
+use laurus_physics::{Body, Doing, Solid, Walker, Walking};
 use laurus_platform::{Event, Key as Pressed, Position, Press};
 use laurus_scene::{Id, Known, Place, Registry, Scene, Standing, View, Written};
 use laurus_script::{Faults, Script, Scripts};
@@ -268,6 +268,88 @@ fn who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them() {
         place(&played.host, "someone-1"),
         place(&played.guest, "someone-1")
     );
+}
+
+fn two_nimble_beside_a_wall(weather: Weather) -> Played {
+    let entities = || {
+        let nimble = Walker {
+            keeps: 1.8,
+            slides: 1.4,
+            runs_on_walls: 1.2,
+            leaps_late: 0.12,
+            leaps_early: 0.15,
+            ..Walker::default()
+        };
+        let wall = (
+            id("wall"),
+            Written::default()
+                .with(&at([3.9, 3.0, -20.0]))
+                .with(&Solid {
+                    size: [1.0, 6.0, 60.0],
+                    ..Solid::default()
+                }),
+        );
+        let [(who, one), eyes] = someone(2, [3.0, 0.0, 0.0]);
+
+        let runner = one.with(&nimble).with(&Person {
+            pace: 6.5,
+            leap: 1.25,
+            player: 2,
+            ..Person::default()
+        });
+
+        [floor(), wall, (who, runner), eyes]
+            .into_iter()
+            .chain(someone(1, [0.0; 3]))
+    };
+
+    Played::by(begun(entities(), ""), begun(entities(), ""), weather)
+}
+
+#[test]
+fn who_joined_slides_and_runs_along_a_wall_and_ends_where_the_host_has_them() {
+    let mut played = two_nimble_beside_a_wall(Weather::FOUL);
+
+    played.is_seated();
+
+    let does = |game: &Game| {
+        let someone = entity(game, "someone-2").expect("known");
+
+        game.world
+            .get::<Walking>(someone)
+            .expect("they walk")
+            .does()
+    };
+    let mut seen = [Vec::new(), Vec::new()];
+
+    for frame in 0..260 {
+        match frame {
+            0 => presses(&mut played.guest, Pressed::KeyW, Press::Pressed),
+            50 => presses(&mut played.guest, Pressed::KeyC, Press::Pressed),
+            90 => presses(&mut played.guest, Pressed::KeyC, Press::Released),
+            130 => presses(&mut played.guest, Pressed::Space, Press::Pressed),
+            135 => presses(&mut played.guest, Pressed::Space, Press::Released),
+            230 => presses(&mut played.guest, Pressed::KeyW, Press::Released),
+            _ => {}
+        }
+
+        played.frame();
+
+        for (seen, game) in seen.iter_mut().zip([&played.guest, &played.host]) {
+            seen.push(does(game));
+        }
+    }
+
+    for (seen, who) in seen.iter().zip(["who joined", "the host"]) {
+        assert!(seen.contains(&Doing::Sliding), "{who} saw no slide");
+        assert!(seen.contains(&Doing::RunningOnAWall), "{who} saw no run");
+    }
+
+    played.frames(90);
+
+    let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-2"));
+
+    assert!((here - there).length() < 2e-3, "{here} {there}");
 }
 
 fn furthest_in_a_frame(played: &mut Played, id: &str, frames: usize) -> f64 {
