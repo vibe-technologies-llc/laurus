@@ -338,10 +338,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [M] **Very large solid maps painted while played** (`2d.md`, `physics.md`): a solid tilemap's outline is made whole at each change, 470 ms at
-  4096 tiles a side. It wants colliders by block, made anew only where cells changed. Runs of ground must not be cut at the seams, or loose
-  bodies catch on them, and navigation tells inside from outside by counting an outline's sides, so it must be given the solid cells instead.
 - [S] **Walkers seen from the side make room for one another** (`navigation.md`): they pass through each other in a flat scene.
+- [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
 - [S] **Feels marked by a click in the palette** (`editor.md`): how a tile feels is written as text today.
 - [S] **A flat scene over the network, measured** (`net.md`): a painted map is probably told to guests as whole text at each change, and a
   vehicle a guest drives is probably not predicted ahead in a plane.
