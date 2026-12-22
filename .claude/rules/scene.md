@@ -562,6 +562,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   whose pictures were drawn by a program, nobody's too (`2d.md`).
   `crowd` is walkers crossing a wall of boxes and climbing a stair (`navigation.md`), over the plain models a new
   project is given, which a program makes and so are in `scenes/models/`, nobody's.
+  `roams` is a figure matched to its walk (`motion.md`), going a course of its own until one leads it by the keys.
   `parkour` is a game to play, over rooftops through the eyes of a runner with every move of the walk (`physics.md`, *Nimble
   moves* and *Through the eyes*): a clock, a disc to come back to after each fall, two ways home. Its blocks, hills and
   bushes are made by `laurus block`, `laurus hills` and `laurus plant`, its sounds and music synthesised, all nobody's. Its

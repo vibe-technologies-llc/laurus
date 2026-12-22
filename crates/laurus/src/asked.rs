@@ -79,7 +79,8 @@ Plant grows a model to strew over a terrain: grass, bush, broadleaf, conifer or 
 another one of its kind for another number.
 
 Plain makes one of the plain models a project begins with: ground, box, ball, cylinder, reed, figure,
-or runner, the figure dressed. The last two stand, walk, run, leap, slide, vault, climb and hang.
+runner, the figure dressed, or rover. The figure and the runner stand, walk, run, leap, slide, vault, climb and hang; the
+rover walks and jogs, turns, sets off and halts, for a repertoire to choose from.
 
 Block makes a painted box with eased edges, so many metres wide, high and deep, or with --round a drum:
 in one colour, or with --top in another on top, which glows so many times as bright as white with --glows.

@@ -1,0 +1,34 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 42.0
+sun_bearing = 150.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.rover]
+place.at = [0.0, 0.02, 0.0]
+model.file = "models/rover.glb"
+motion.clip = "legs"
+walker.gathers = 0.2
+script.file = "scripts/roams.rhai"
+
+[entities.legs]
+parent = "rover"
+repertoire = { name = "legs", feet = "left foot, right foot" }
+
+[entities.left-foot]
+parent = "rover"
+foot = { joint = "left foot", holds = 0.25 }
+
+[entities.right-foot]
+parent = "rover"
+foot = { joint = "right foot", holds = 0.25 }
+
+[entities.view]
+place = { at = [3.4, 1.5, 2.6], bearing = -52.6, pitch = -8.0 }
+view = {}
