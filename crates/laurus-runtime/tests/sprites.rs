@@ -490,3 +490,100 @@ fn a_sprite_shows_its_frame_of_a_sheet_and_none_of_its_neighbours_under_either_l
 
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
+
+const IN_FOG: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+high = 4.0
+
+[sky]
+sun_height = 45.0
+sun_bearing = 180.0
+
+[fog]
+visibility = 12.0
+level = 2.0
+thins_over = 1.0
+
+[entities.near]
+place.at = [-1.0, 0.0, 0.0]
+sprite = { picture = "red.png", wide = 1.0, high = 3.0 }
+
+[entities.far]
+place.at = [1.0, 0.0, -60.0]
+sprite = { picture = "red.png", wide = 1.0, high = 3.0 }
+
+[entities.looking]
+name = "looking"
+place = {}
+view = {}
+"#;
+
+const FOG: &str = "[fog]
+visibility = 12.0
+level = 2.0
+thins_over = 1.0
+";
+const CLOUDS: &str = "[clouds]
+covers = 1.0
+level = -200.0
+thick = 400.0
+visibility = 12.0
+";
+
+fn how_red(pixels: &[u8], across: [f64; 2]) -> f64 {
+    let [red, green, _] = channels_over(pixels, across, [-1.0, 1.0]);
+
+    (red - green) / red.max(1.0)
+}
+
+#[test]
+fn fog_and_clouds_in_a_flat_scene_begin_at_its_plane_and_not_at_its_far_eye() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    picture_into(&scratch.path("red.png"), |_| RED);
+
+    for (which, scene) in [
+        ("fog", IN_FOG.to_owned()),
+        ("clouds", IN_FOG.replace(FOG, CLOUDS)),
+    ] {
+        fs::write(scratch.path("scene.toml"), scene).expect("a scene");
+
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
+
+        for lighting in [Lighting::Traced, Lighting::Rasterized] {
+            stage.lit_by(Some(lighting));
+
+            captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+
+            let (_, pixels) = shown(&into);
+            let near = how_red(&pixels, [-1.3, -0.7]);
+            let far = how_red(&pixels, [0.7, 1.3]);
+
+            assert!(
+                near > 0.6,
+                "{lighting:?}: what stands in the plane keeps only {near} of its red in {which}"
+            );
+            assert!(
+                far < near * 0.5,
+                "{lighting:?}: what stands far behind it keeps {far} of its red in {which}"
+            );
+        }
+    }
+
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}

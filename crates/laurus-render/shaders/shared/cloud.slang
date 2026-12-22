@@ -308,7 +308,7 @@ public Crossing crossingTheClouds(float3 from, float3 along, float far)
     Between base = Between.under(above, climb, bends);
     Crossing crossing;
 
-    crossing.near = max(top.first, 0.0);
+    crossing.near = max(top.first, metresLeftClear(from));
     crossing.far = min(top.last, far);
     crossing.beneathFrom = WITHOUT_END;
 

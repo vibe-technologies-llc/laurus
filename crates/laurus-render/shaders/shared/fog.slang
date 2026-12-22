@@ -24,6 +24,11 @@ public bool thereIsFog()
     return frame.fogThickness > 0.0 || frame.murks > 0;
 }
 
+public float metresLeftClear(float3 from)
+{
+    return all(from == 0.0) ? frame.metresUnhazed : 0.0;
+}
+
 Crossed crossed(float3 from, float3 along, float far)
 {
     float start = from.y + frame.eyeAboveTheFog;
@@ -77,7 +82,8 @@ float thickOverTheWhole(float3 from, float3 along, float far)
         return 0.0;
     }
 
-    Crossed crossed = crossed(from, along, far);
+    float clear = metresLeftClear(from);
+    Crossed crossed = crossed(from + along * clear, along, max(far - clear, 0.0));
 
     return frame.fogThickness
         * (crossed.beneath + thickAbove(crossed, abs(along.y) * frame.fogThinning));
@@ -107,22 +113,23 @@ public float clearOver(float3 from, float3 along, float far)
 
 float metreOfTheWhole(float3 from, float3 along, float far, float thick)
 {
-    Crossed crossed = crossed(from, along, far);
+    float clear = metresLeftClear(from);
+    Crossed crossed = crossed(from + along * clear, along, max(far - clear, 0.0));
     float climb = abs(along.y) * frame.fogThinning;
     float level = thick / frame.fogThickness;
 
     if (along.y >= 0.0)
     {
-        return level < crossed.beneath || crossed.above <= 0.0
+        return clear + (level < crossed.beneath || crossed.above <= 0.0
             ? level
-            : crossed.beneath + metresThrough(crossed.lowest, climb, level - crossed.beneath);
+            : crossed.beneath + metresThrough(crossed.lowest, climb, level - crossed.beneath));
     }
 
     float above = thickAbove(crossed, climb);
 
-    return level < above
+    return clear + (level < above
         ? crossed.above - metresThrough(crossed.lowest, climb, above - level)
-        : crossed.above + (level - above);
+        : crossed.above + (level - above));
 }
 
 float metreAt(uint of, float3 from, float3 along, float far, float thick)

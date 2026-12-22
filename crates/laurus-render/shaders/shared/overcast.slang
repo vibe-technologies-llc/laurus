@@ -122,6 +122,7 @@ Marched marchedThrough(float3 from, float3 along, Crossing crossing, float jitte
 {
     Marched marched;
     Lighting lighting = Lighting.over(along);
+    float clear = metresLeftClear(from);
     float longest = frame.clouds.thickness
         / (finely ? STEPS_OVER_THE_THICKNESS_RETRACED : STEPS_OVER_THE_THICKNESS);
     float perMetre = finely ? STEP_FOR_EACH_METRE_AWAY * 0.3 : STEP_FOR_EACH_METRE_AWAY;
@@ -129,7 +130,7 @@ Marched marchedThrough(float3 from, float3 along, Crossing crossing, float jitte
 
     perMetre = max(
         perMetre,
-        log(max(crossing.far * perMetre / max(crossing.near * perMetre, longest), 1.0))
+        log(max((crossing.far - clear) * perMetre / max((crossing.near - clear) * perMetre, longest), 1.0))
             / (SHARE_OF_THE_STEPS_FAR_OFF * float(most)));
 
     float reached = crossing.near;
@@ -142,8 +143,8 @@ Marched marchedThrough(float3 from, float3 along, Crossing crossing, float jitte
     for (uint index = 0; index < most && reached < crossing.far && marched.passed > LEAST_LEFT; index++)
     {
         float step = max(
-            min(longest, STEP_BESIDE_THE_EYE + reached * STEP_FOR_EACH_METRE_WITHIN),
-            reached * perMetre);
+            min(longest, STEP_BESIDE_THE_EYE + (reached - clear) * STEP_FOR_EACH_METRE_WITHIN),
+            (reached - clear) * perMetre);
 
         step = index + 1 == most ? crossing.far - reached : min(step, crossing.far - reached);
 
@@ -152,7 +153,7 @@ Marched marchedThrough(float3 from, float3 along, Crossing crossing, float jitte
         float above = aboveTheSea(place);
         float high = highIn(above);
         float body = bodyAt(place.xz);
-        float dense = denseAt(place.xz, high, body, far);
+        float dense = denseAt(place.xz, high, body, far - clear);
 
         if (dense > 0.0)
         {
