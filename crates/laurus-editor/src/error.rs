@@ -18,6 +18,8 @@ pub enum Error {
     NotAScale { word: String },
     #[error("{word} is not a place in the picture, such as 640,360")]
     NotAPlace { word: String },
+    #[error("{word} is not a file at a place in the picture, such as chair.glb@640,360")]
+    NotAFileAtAPlace { word: String },
     #[error("{word} is not a key by its place on the board, such as Tab or KeyA")]
     NoSuchKey { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]

@@ -392,6 +392,14 @@ impl Bringing {
         ready
     }
 
+    #[cfg(test)]
+    pub fn is_seen_to_copy(&mut self, copying: Copying) {
+        let begun = Bringer::begun().expect("a thread to copy by");
+
+        *begun.hands.copying.lock() = Some(copying);
+        self.bringer = Some(begun);
+    }
+
     pub fn copying(&self) -> Option<Copying> {
         self.bringer.as_ref()?.hands.copying.lock().clone()
     }

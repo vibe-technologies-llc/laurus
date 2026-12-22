@@ -27,7 +27,7 @@ use crate::{
         Pane, Panels, Room, Shown, Wanted, absent, sheets, views_alone,
         workspaces::{Docks, Workspace, simplified},
     },
-    document::Document,
+    document::{Document, Kept},
     error::{Error, Result},
     face::{Face, pixels_of},
     following::{Following, Follows},
@@ -48,7 +48,7 @@ use crate::{
     shaping::Wielded,
     shortcuts::shortcuts,
     status::{Told, status},
-    unsaved::Unsaved,
+    unsaved::{Left, Unsaved},
     versions::Done,
     views::{Facing, Split},
 };
@@ -299,6 +299,20 @@ impl Editor {
         }
     }
 
+    pub fn stopped_before(&mut self, ago: Duration) -> Result<()> {
+        if let Some(document) = &self.bench.document {
+            let kept = Kept {
+                text: document.put_into_text()()?,
+                pictures: document.changed_pictures(),
+                called: document.called_since_it_was_saved().to_vec(),
+            };
+
+            self.dialog = Some(Dialog::Left(Left { kept, ago }));
+        }
+
+        Ok(())
+    }
+
     pub const fn holds_a_brush(&mut self, wielded: Option<Wielded>) {
         match wielded {
             Some(Wielded::Ground(sculpt)) => self.bench.shaping.does = sculpt,
@@ -426,6 +440,14 @@ impl Editor {
     }
 
     pub fn choose(&mut self, word: &str) -> Result<()> {
+        self.chooses(word, false)
+    }
+
+    pub fn chooses_too(&mut self, word: &str) -> Result<()> {
+        self.chooses(word, true)
+    }
+
+    fn chooses(&mut self, word: &str, adds: bool) -> Result<()> {
         let known = Id::new(word).filter(|id| {
             self.bench
                 .document
@@ -439,7 +461,7 @@ impl Editor {
             });
         };
 
-        self.bench.choose(&id, false);
+        self.bench.choose(&id, adds);
         self.bench.scrolls_to_the_foremost = true;
 
         Ok(())

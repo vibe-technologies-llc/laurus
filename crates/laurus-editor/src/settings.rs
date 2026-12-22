@@ -1,13 +1,11 @@
 use egui::{
-    Align, Atom, Button, ComboBox, Context, CornerRadius, Frame, Id, Key, Layout, Modal, RichText,
-    ScrollArea, Sense, Slider, Ui, UiBuilder, vec2,
+    Align, Atom, Button, ComboBox, Context, CornerRadius, Frame, Id, Key, Label, Layout, Modal,
+    RichText, ScrollArea, Sense, Slider, Ui, UiBuilder, vec2,
 };
 use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
     Binding, HOW_TO_GO_ON, Heard, Naming, Preview, Stage,
-    settings::{
-        Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER, capitalized,
-    },
+    settings::{Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER},
 };
 use toml::Table;
 
@@ -345,8 +343,19 @@ impl Settings {
         if let Some(naming) = &self.naming {
             let (step, steps) = naming.step();
 
-            ui.colored_label(look::ACCENT, naming.asks().to_string());
-            ui.weak(format!("{step} of {steps}. {HOW_TO_GO_ON}"));
+            let answered = format!("{step} of {steps}, {}", naming.name());
+            let how = RichText::new(HOW_TO_GO_ON.to_string()).small();
+
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = look::TIGHT;
+                ui.spacing_mut().interact_size.y = 0.0;
+
+                ui.horizontal(|ui| {
+                    ui.colored_label(look::ACCENT, naming.asks().to_string());
+                    ui.add(Label::new(RichText::new(answered).color(look::DIM)).truncate());
+                });
+                ui.add(Label::new(how.color(look::QUIET)).truncate());
+            });
 
             return false;
         }
@@ -549,7 +558,7 @@ impl Settings {
 
             for there in those {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(&there.pad.name);
+                    keys::label(ui, &there.pad.name, false);
 
                     let names = match (is_known, there.is_named) {
                         (true, _) => "Name it again",
@@ -577,7 +586,7 @@ impl Settings {
                 context = binding.context;
 
                 ui.add_space(look::SPACE);
-                group(ui, &capitalized(context));
+                group(ui, &keys::named_context(context));
             }
 
             ui.horizontal_wrapped(|ui| {

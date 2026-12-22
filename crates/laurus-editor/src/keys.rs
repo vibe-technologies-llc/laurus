@@ -86,6 +86,10 @@ impl Sort {
     }
 }
 
+pub fn named_context(context: &str) -> String {
+    capitalized(&context.replace('-', " "))
+}
+
 pub fn group(ui: &mut Ui, label: &str) {
     ui.label(
         RichText::new(label)
@@ -99,14 +103,12 @@ pub fn room_of_a_label(ui: &Ui) -> f32 {
     (ui.available_width() * SHARE_OF_A_LABEL).min(WIDEST_LABEL)
 }
 
-fn label(ui: &mut Ui, said: &str, is_changed: bool) {
+pub fn label(ui: &mut Ui, said: &str, is_changed: bool) {
     let width = room_of_a_label(ui);
     let said_as = if is_changed {
-        RichText::new(capitalized(said))
-            .family(look::medium())
-            .color(look::TEXT)
+        RichText::new(said).family(look::medium()).color(look::TEXT)
     } else {
-        RichText::new(capitalized(said)).color(look::QUIET)
+        RichText::new(said).color(look::QUIET)
     };
 
     ui.allocate_ui_with_layout(
@@ -127,7 +129,7 @@ pub fn row(
 ) -> Option<Rowed> {
     let mut asked = None;
 
-    label(ui, &binding.label(), is_changed);
+    label(ui, &capitalized(&binding.label()), is_changed);
 
     for (slot, source) in binding.sources.iter().enumerate() {
         let mut said = RichText::new(source.label());
@@ -315,7 +317,7 @@ impl OfTheProject {
                     if one.context != context {
                         context = one.context;
                         ui.add_space(look::SPACE);
-                        group(ui, &capitalized(context));
+                        group(ui, &named_context(context));
                     }
 
                     asked = action(ui, one).or(asked.take());
@@ -414,7 +416,11 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
     ui.push_id((made.context, made.action.as_ref()), |ui| {
         if bindings.is_empty() || matches!(made.reads, Reads::Wheel { .. }) {
             ui.horizontal(|ui| {
-                label(ui, &made.action.replace('-', " "), made.is_said);
+                label(
+                    ui,
+                    &capitalized(&made.action.replace('-', " ")),
+                    made.is_said,
+                );
 
                 if let Some(reads) = times(ui, &made.reads) {
                     asked = Some(Asks::Says(made.clone(), reads));

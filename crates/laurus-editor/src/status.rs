@@ -15,6 +15,9 @@ use crate::{
     },
 };
 
+const TRACK: egui::Vec2 = vec2(48.0, look::SMALL);
+const A_DOT: f32 = TRACK.y / TRACK.x;
+
 pub struct Told {
     pub fraction_of_a_second: f32,
     pub copies: Option<Copying>,
@@ -28,9 +31,15 @@ fn counted(count: usize, one: &str, several: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { several })
 }
 
-fn going_on(ui: &mut Ui, bench: &mut Bench, told: &Told) {
-    const TRACK: egui::Vec2 = vec2(48.0, look::SMALL);
+fn how_far(ui: &mut Ui, said: &str, share: f32) {
+    let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
+    let said = format!("{said}  {:.0}%", share * 100.0);
 
+    look::share(ui, track, share.max(A_DOT));
+    ui.add(egui::Label::new(RichText::new(said).small().color(look::QUIET)).truncate());
+}
+
+fn going_on(ui: &mut Ui, bench: &mut Bench, told: &Told) {
     let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
 
     if let Some(opens_for) = told.opens_for {
@@ -44,17 +53,9 @@ fn going_on(ui: &mut Ui, bench: &mut Bench, told: &Told) {
     }
 
     if let Some(copying) = &told.copies {
-        let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
-        let said = format!("Copying {}  {:.0}%", copying.file, copying.share() * 100.0);
-
-        look::share(ui, track, copying.share());
-        ui.add(egui::Label::new(quiet(said)).truncate());
+        how_far(ui, &format!("Copying {}", copying.file), copying.share());
     } else if let Some(fetch) = bench.fetching.first() {
-        let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
-        let said = format!("Fetching {}  {:.0}%", fetch.named, fetch.share() * 100.0);
-
-        look::share(ui, track, fetch.share());
-        ui.add(egui::Label::new(quiet(said)).truncate());
+        how_far(ui, &format!("Fetching {}", fetch.named), fetch.share());
     } else if let Some(deed) = bench.versions.going {
         let step = bench
             .versions

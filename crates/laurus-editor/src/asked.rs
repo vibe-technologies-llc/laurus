@@ -1,6 +1,6 @@
 use std::{
     ops::RangeInclusive,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
 };
 
 use laurus_platform::{Key, Modifiers};
@@ -16,6 +16,7 @@ use crate::{
 const SCENES: &str = "scenes";
 const HERE: &str = ".";
 const HELD_WITH: char = '+';
+const AT: char = '@';
 const MCP: &str = "--mcp";
 const SIZE_OF_A_PICTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
@@ -26,8 +27,8 @@ laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
               [--workspace name] [--views count] [--finds text] [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
               [--plays] [--project] [--language code]
-              [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
-              [--types text]
+              [--hub] [--crashed] [--pad name] [--clicks X,Y] [--holds X,Y] [--points X,Y]
+              [--menus X,Y] [--presses key] [--types text] [--carries file@X,Y] [--drops file@X,Y]
 laurus-editor --mcp [project]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
@@ -35,7 +36,8 @@ project, which says what it opens. With none, the project one stands in is opene
 Open Settings from Edit or with Ctrl+, to adjust the editor and game.
 
 With --picture no window is opened: the editor is drawn once, as it would show the
-scene, and written into the file. With --selects an entity of it is selected first,
+scene, and written into the file. With --selects an entity of it is selected first, and with
+several of them each beside those before it,
 with --shows the view shows one aspect of the picture: colour, normals and so on, or
 with navigation where walkers sent somewhere can stand, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
@@ -53,12 +55,15 @@ With --picks the picker of one of the colours the selected entity has is open: p
 With --language the view speaks that language, by its code: en, pl, ar.
 With --project the settings of its project are open. With --hub the scene is not opened
 and the start is shown instead, with the projects opened before, as the editor started with
-nothing shows it. With --scale a point of the
+nothing shows it. With --crashed it is asked whether to recover the scene, as after a crash, and
+with --pad a pad of that name is plugged in that the system does not know. With --scale a point of the
 interface is that many pixels, as on a display that asks for it: 1.25, 1.5, 2.
 
 What comes after is done in the order it is written, as often as it is written, with
 places in pixels of the picture: --clicks presses and lets go there, --holds presses and
-keeps it down, --points leaves the pointer there until a hint has come, --presses
+keeps it down, --points leaves the pointer there until a hint has come, --menus opens the
+menu of what is there, --carries holds a file from another program over it, --drops lets one
+go there, which copies it into the project, --presses
 presses a key by its place on the board, Tab or KeyA, with those held before it,
 Control+KeyS or Control+Shift+KeyZ, and --types types a text.
 
@@ -73,13 +78,16 @@ pub enum Does {
     Clicks([u32; 2]),
     Holds([u32; 2]),
     Points([u32; 2]),
+    Menus([u32; 2]),
+    Carries { file: PathBuf, at: [u32; 2] },
+    Drops { file: PathBuf, at: [u32; 2] },
     Presses { held: Modifiers, key: Key },
     Types(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stands {
-    pub selects: Option<String>,
+    pub selects: Vec<String>,
     pub shows: Option<OnShow>,
     pub shapes: Option<Wielded>,
     pub pane: Option<Pane>,
@@ -93,6 +101,8 @@ pub struct Stands {
     pub plays: bool,
     pub project: bool,
     pub hub: bool,
+    pub crashed: bool,
+    pub pads: Vec<String>,
     pub does: Vec<Does>,
 }
 
@@ -122,6 +132,16 @@ fn place(value: &str) -> Option<[u32; 2]> {
     let within = |part: &str| part.parse::<u32>().ok().filter(|part| *part <= MOST_ACROSS);
 
     Some([within(across)?, within(down)?])
+}
+
+fn file_at(value: &str) -> Option<(PathBuf, [u32; 2])> {
+    let (file, at) = value.rsplit_once(AT)?;
+
+    if file.is_empty() {
+        return None;
+    }
+
+    Some((path::absolute(file).ok()?, place(at)?))
 }
 
 fn scale(value: &str) -> Option<f32> {
@@ -210,7 +230,9 @@ impl Asked {
                 "--plays" => stands.plays = true,
                 "--project" => stands.project = true,
                 "--hub" => stands.hub = true,
-                "--selects" => stands.selects = Some(value()?),
+                "--selects" => stands.selects.push(value()?),
+                "--crashed" => stands.crashed = true,
+                "--pad" => stands.pads.push(value()?),
                 "--picks" => stands.picks = Some(value()?),
                 "--finds" => stands.finds = Some(value()?),
 
@@ -279,14 +301,27 @@ impl Asked {
                     times = scale(&asked).ok_or(Error::NotAScale { word: asked })?;
                 }
 
-                "--clicks" | "--holds" | "--points" => {
+                "--clicks" | "--holds" | "--points" | "--menus" => {
                     let asked = value()?;
                     let at = place(&asked).ok_or(Error::NotAPlace { word: asked })?;
 
                     stands.does.push(match word.as_str() {
                         "--clicks" => Does::Clicks(at),
                         "--holds" => Does::Holds(at),
+                        "--menus" => Does::Menus(at),
                         _ => Does::Points(at),
+                    });
+                }
+
+                "--carries" | "--drops" => {
+                    let asked = value()?;
+                    let (file, at) =
+                        file_at(&asked).ok_or(Error::NotAFileAtAPlace { word: asked })?;
+
+                    stands.does.push(if word == "--carries" {
+                        Does::Carries { file, at }
+                    } else {
+                        Does::Drops { file, at }
                     });
                 }
 
@@ -379,13 +414,13 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --project --hub --crashed --selects post --pad Stick --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
                 scale: 1.5,
                 stands: Box::new(Stands {
-                    selects: Some("lamp".to_owned()),
+                    selects: vec!["lamp".to_owned(), "post".to_owned()],
                     shows: Some(OnShow::Aspect(Aspect::Normals)),
                     shapes: Some(Wielded::Ground(Sculpt::Paint)),
                     pane: Some(Pane::Graph),
@@ -399,6 +434,8 @@ mod tests {
                     plays: true,
                     project: true,
                     hub: true,
+                    crashed: true,
+                    pads: vec!["Stick".to_owned()],
                     does: Vec::new(),
                 }),
                 into: PathBuf::from("b.png"),
@@ -409,7 +446,7 @@ mod tests {
     #[test]
     fn what_is_done_before_a_picture_is_kept_in_the_order_it_is_written() {
         let Ok(Asked::Picture { stands, scale, .. }) = asked(
-            "bistro --picture b.png --clicks 40,20 --points 8,300 --presses Tab --types lamp --presses Control+Shift+KeyZ --holds 0,0 --clicks 40,20",
+            "bistro --picture b.png --clicks 40,20 --points 8,300 --presses Tab --types lamp --presses Control+Shift+KeyZ --holds 0,0 --menus 9,8 --carries /from/a@b.glb@7,6 --drops /from/a.ogg@5,4 --clicks 40,20",
         ) else {
             panic!("a picture");
         };
@@ -434,6 +471,15 @@ mod tests {
                     key: Key::KeyZ,
                 },
                 Does::Holds([0, 0]),
+                Does::Menus([9, 8]),
+                Does::Carries {
+                    file: PathBuf::from("/from/a@b.glb"),
+                    at: [7, 6],
+                },
+                Does::Drops {
+                    file: PathBuf::from("/from/a.ogg"),
+                    at: [5, 4],
+                },
                 Does::Clicks([40, 20]),
             ]
         );
@@ -481,6 +527,14 @@ mod tests {
         assert!(matches!(
             asked("bistro --clicks 40"),
             Err(Error::NotAPlace { word }) if word == "40"
+        ));
+        assert!(matches!(
+            asked("bistro --carries a.glb"),
+            Err(Error::NotAFileAtAPlace { word }) if word == "a.glb"
+        ));
+        assert!(matches!(
+            asked("bistro --drops @4,4"),
+            Err(Error::NotAFileAtAPlace { word }) if word == "@4,4"
         ));
         assert!(matches!(
             asked("bistro --presses Any"),

@@ -6,7 +6,9 @@ use std::{
 };
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Button, Decorations, Event, Framing, Modifiers, Position, Press, Size};
+use laurus_platform::{
+    Button, Decorations, Event, Framing, Modifiers, PadModel, Position, Press, Size, WiredPad,
+};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
@@ -33,14 +35,29 @@ const AS_PLAYED: Filming = Filming::Walking {
     effort: Effort::LIVE,
 };
 const FRAME: Duration = Duration::from_millis(16);
+const STOPPED_BEFORE: Duration = Duration::from_mins(12);
 const LONGEST_WAITED_FOR_PICTURES: Duration = Duration::from_secs(60);
 
-fn points_at([x, y]: [u32; 2]) -> Event {
-    Event::PointerMoved {
-        to: Position {
-            x: f64::from(x),
-            y: f64::from(y),
+fn place([x, y]: [u32; 2]) -> Position {
+    Position {
+        x: f64::from(x),
+        y: f64::from(y),
+    }
+}
+
+fn points_at(at: [u32; 2]) -> Event {
+    Event::PointerMoved { to: place(at) }
+}
+
+fn unknown_pad((number, name): (usize, &String)) -> WiredPad {
+    WiredPad {
+        model: PadModel {
+            vendor: u16::MAX,
+            product: number as u16,
+            version: 0,
         },
+        name: name.clone(),
+        is_known: false,
     }
 }
 
@@ -49,10 +66,9 @@ fn points_at_the_middle(of: Area) -> Event {
 }
 
 fn heard_of(does: &Does) -> Vec<Vec<Event>> {
-    let button = |press| Event::PointerButton {
-        button: Button::Left,
-        press,
-    };
+    let with = |button, press| Event::PointerButton { button, press };
+    let button = |press| with(Button::Left, press);
+
     let (heard, settles) = match does {
         Does::Clicks(at) => (
             vec![
@@ -69,6 +85,33 @@ fn heard_of(does: &Does) -> Vec<Vec<Event>> {
         ),
 
         Does::Points(at) => (vec![vec![points_at(*at)]], FRAMES_A_HINT_COMES_IN),
+
+        Does::Menus(at) => (
+            vec![
+                vec![points_at(*at)],
+                vec![with(Button::Right, Press::Pressed)],
+                vec![with(Button::Right, Press::Released)],
+            ],
+            FRAMES_A_DIALOG_COMES_IN,
+        ),
+
+        Does::Carries { file, at } => (
+            vec![vec![
+                Event::FilesOver { at: place(*at) },
+                Event::FilesNamed {
+                    files: vec![file.clone()],
+                },
+            ]],
+            FRAMES_A_DIALOG_COMES_IN,
+        ),
+
+        Does::Drops { file, at } => (
+            vec![vec![Event::FilesDropped {
+                at: place(*at),
+                files: vec![file.clone()],
+            }]],
+            FRAMES_BEFORE_IT_SETTLES,
+        ),
 
         Does::Presses { held, key } => (
             vec![
@@ -117,6 +160,10 @@ pub fn taken(
     let size = Size { width, height };
 
     let mut stage = Stage::open_to_edit(&gpu, scene, &folders, Game::default()).map_err(runtime)?;
+    let pads: Vec<WiredPad> = stands.pads.iter().enumerate().map(unknown_pad).collect();
+
+    stage.pads_are_there(&pads);
+
     let mut editor = Editor::new(messages, folders);
 
     editor.answers_git_at_once();
@@ -140,7 +187,12 @@ pub fn taken(
     let mut spent = Spent::default();
     let mut peeks_at = None;
     let mut told = VecDeque::new();
+    let mut lands_on_the_ground = None;
 
+    let brings_files = stands
+        .does
+        .iter()
+        .any(|does| matches!(does, Does::Carries { .. } | Does::Drops { .. }));
     let is_profiled = stands.pane == Some(Pane::Profiler);
     let is_timed = matches!(stands.pane, Some(Pane::Costs | Pane::Graph));
 
@@ -162,7 +214,7 @@ pub fn taken(
         (is_profiled, FRAMES_TO_PROFILE as usize),
         (stands.plays, FRAMES_PLAYED),
         (
-            stands.project || stands.picks.is_some() || stands.finds.is_some(),
+            stands.project || stands.crashed || stands.picks.is_some() || stands.finds.is_some(),
             FRAMES_A_DIALOG_COMES_IN,
         ),
     ]
@@ -213,7 +265,7 @@ pub fn taken(
                 watched: Some(Watched {
                     stage: &mut stage,
                     view,
-                    found: None,
+                    found: lands_on_the_ground.take(),
                 }),
             })
             .map_err(runtime)?;
@@ -222,6 +274,7 @@ pub fn taken(
             .filter(|seen_in| !seen_in.is_empty())
             .unwrap_or(Area::whole(size));
         peeks_at = overseen.peeks_at;
+        lands_on_the_ground = (brings_files && overseen.asks_what_is_at.is_some()).then_some(None);
         view = overseen.stands_at.unwrap_or(view);
         stage.also_shows(overseen.beside);
         stage.looks_from(view.position);
@@ -235,8 +288,12 @@ pub fn taken(
             .is_some()
             .then(|| points_at_the_middle(world_in));
 
-        if let (0, Some(word)) = (frame, &stands.selects) {
-            editor.choose(word)?;
+        if let (0, Some((first, others))) = (frame, stands.selects.split_first()) {
+            editor.choose(first)?;
+
+            for word in others {
+                editor.chooses_too(word)?;
+            }
         }
 
         if let (0, Some(word)) = (frame, &stands.picks) {
@@ -250,6 +307,10 @@ pub fn taken(
         if frame == 0 {
             editor.is_asked_first(stands);
             editor.looks_for(stands.finds.as_deref());
+
+            if stands.crashed {
+                editor.stopped_before(STOPPED_BEFORE)?;
+            }
         }
 
         if frame == 1 && is_profiled {

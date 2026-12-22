@@ -1,12 +1,16 @@
-use egui::{FontId, vec2};
-use laurus_platform::{Key, Modifiers, Size};
-use laurus_runtime::Template;
+use std::time::Duration;
+
+use egui::{FontId, Rect, vec2};
+use laurus_platform::{Key, Modifiers, PadModel, Size, WiredPad};
+use laurus_runtime::{Template, settings::Page};
 use tracing::Level;
 
 use super::{Driven, id, looks::WINDOWS, moved};
 use crate::{
     bar::FINDS_ANYTHING,
     bench::Ask,
+    bringing::Copying,
+    commands::CLEAR_PARENT,
     dialog::Dialog,
     dock::{Pane, workspaces::Workspace},
     handles::Tool,
@@ -242,6 +246,15 @@ fn no_workspace_and_no_menu_cuts_what_it_says_short_in_any_window() {
 }
 
 impl Driven {
+    fn places_of(&self, text: &str) -> Vec<Rect> {
+        let said = &self.editor.face.said;
+
+        said.iter()
+            .filter(|(said, _)| said == text)
+            .map(|(_, within)| *within)
+            .collect()
+    }
+
     fn cuts_nothing_short(&mut self, of: &str) {
         for (size, scale) in WINDOWS {
             self.frame_at(&[], size, scale);
@@ -313,6 +326,114 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
 
         assert!(driven.finds("Cancel").is_some(), "{said}");
     }
+}
+
+#[test]
+fn a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window() {
+    const BESIDE: &str = "Accessibility";
+
+    let Some(mut driven) = Driven::new("pads-cut-short") else {
+        return;
+    };
+
+    let pads = ["Plain Stick", &"A stick of a long name, ".repeat(8)].map(|name| WiredPad {
+        model: PadModel {
+            vendor: 1,
+            product: name.len() as u16,
+            version: 0,
+        },
+        name: name.to_owned(),
+        is_known: false,
+    });
+
+    driven.stage.pads_are_there(&pads);
+    driven
+        .editor
+        .settings
+        .opens_at(Section::Game(Page::Controls));
+    driven.cuts_nothing_short("the pads");
+
+    assert!(driven.finds("Pads unknown to the system").is_some());
+
+    let buttons = driven.places_of("Name its buttons");
+    let rail = driven.places_of(BESIDE);
+
+    assert_eq!(buttons.len(), 2);
+    assert_eq!(buttons[0].left(), buttons[1].left());
+
+    driven.editor.settings.names(pads[1].clone());
+    driven.cuts_nothing_short("a pad being named");
+
+    assert_eq!(driven.places_of(BESIDE), rail, "the settings grew");
+
+    driven.press(Key::Escape);
+    driven.click_on("Space");
+    driven.cuts_nothing_short("a key being asked for");
+
+    let asks = driven
+        .said()
+        .iter()
+        .any(|said| said.contains("Esc cancels"));
+
+    assert!(asks, "{:?}", driven.said());
+
+    assert_eq!(driven.places_of(BESIDE), rail, "the settings grew");
+}
+
+#[test]
+fn what_is_copied_is_told_in_the_status_bar_and_leaves_the_rest_of_it_whole() {
+    let Some(mut driven) = Driven::new("copying-told") else {
+        return;
+    };
+
+    driven.editor.bench.bringing.is_seen_to_copy(Copying {
+        file: "A long walk over the hills at dawn, ".repeat(6),
+        copied: 1,
+        of: 4,
+    });
+    driven.cuts_nothing_short("what is copied");
+
+    let begins = |with: &str| driven.said().iter().any(|said| said.starts_with(with));
+
+    assert!(begins("Copying A long walk"), "{:?}", driven.said());
+    assert!(begins("GPU"), "{:?}", driven.said());
+}
+
+#[test]
+fn a_scene_not_saved_as_the_editor_stopped_is_asked_about_whole_in_any_window() {
+    let Some(mut driven) = Driven::new("left-cut-short") else {
+        return;
+    };
+
+    driven
+        .editor
+        .stopped_before(Duration::from_hours(50))
+        .expect("a scene as text");
+
+    assert!(matches!(driven.editor.dialog, Some(Dialog::Left(_))));
+
+    driven.cuts_nothing_short("the question after a crash");
+
+    assert!(driven.finds("Recover").is_some());
+    assert!(driven.finds("Discard").is_some());
+}
+
+#[test]
+fn only_what_hangs_from_something_is_offered_to_hang_from_nothing() {
+    let Some(mut driven) = Driven::new("clears-a-parent") else {
+        return;
+    };
+
+    driven.editor.choose("lamp").expect("a lamp");
+
+    assert!(!CLEAR_PARENT.is_possible(&driven.editor.bench));
+
+    let document = driven.editor.bench.document.as_mut().expect("a scene");
+
+    document.hang(&[id("other")].into(), Some(&id("lamp")));
+    driven.editor.chooses_too("other").expect("another lamp");
+
+    assert!(CLEAR_PARENT.is_possible(&driven.editor.bench));
 }
 
 #[test]

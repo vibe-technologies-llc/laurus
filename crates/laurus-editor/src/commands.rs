@@ -16,6 +16,7 @@ pub enum Needs {
     AProject,
     NoOtherExport,
     SomethingChosen,
+    SomethingThatHangs,
     SomethingToUndo,
     SomethingToRedo,
     ARemote,
@@ -71,6 +72,21 @@ impl Command {
             }
 
             Needs::SomethingChosen => !bench.chosen.is_empty() && !bench.plays,
+
+            Needs::SomethingThatHangs => {
+                let hangs = |document: &Document| {
+                    let entities = &document.scene().entities;
+
+                    bench
+                        .chosen
+                        .iter()
+                        .filter_map(|id| entities.get(id))
+                        .any(|written| written.parent.is_some())
+                };
+
+                !bench.plays && document.is_some_and(hangs)
+            }
+
             Needs::SomethingToUndo => document.and_then(Document::can_undo).is_some(),
             Needs::SomethingToRedo => document.and_then(Document::can_redo).is_some(),
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
@@ -257,7 +273,7 @@ pub const CLEAR_PARENT: Command = asks(
     "Clear parent",
     "",
     Icon::Hierarchy,
-    Needs::SomethingChosen,
+    Needs::SomethingThatHangs,
     |bench, _| {
         let chosen = bench.chosen.clone();
 

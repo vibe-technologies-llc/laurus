@@ -141,7 +141,8 @@ goes in the window, which events the world hears and where the eye stands.
   before they were kept lacks and reads as none
   (`an_id_that_changed_before_the_editor_stopped_is_still_followed_once_the_work_is_taken_up`). What is still there as a scene is opened is offered, and taking it up is a
   deed like any other, so it can be undone
-  (`work_that_was_not_saved_when_the_editor_stopped_is_offered_again`).
+  (`work_that_was_not_saved_when_the_editor_stopped_is_offered_again`,
+  `a_scene_not_saved_as_the_editor_stopped_is_asked_about_whole_in_any_window`).
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
@@ -225,7 +226,11 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
 - Game pages share the player's declarations and act on the open stage. Graphics says beneath the upscaler what makes
   the viewport's picture now, in the words of the game's menu (`said_of_what_upscales`, `upscaling.md`). Fullscreen is for
   the game window. The editor keeps its own window, scale and viewport preferences.
-  Escape leaves capture first, then the window. Play keys wait while Settings is open
+- **Pads plugged in stand over the bindings**, those the system does not know first, each name and its buttons in the columns
+  of the bindings. Naming one asks in two lines at the foot of the window: what to press, how far it has come and for which pad, and
+  under it the keys that pass one over, go back or give up. Neither it nor a key asked for makes the window wider
+  (`a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window`).
+- Escape leaves capture first, then the window. Play keys wait while Settings is open
   (`settings_take_the_shortcut_and_keep_the_game_keys_until_closed`).
 
 ## Drawing
@@ -635,7 +640,8 @@ a file (`bringing.rs`).
   files would stay behind, anything new where there is no project or in an exported game.
 - **Copies are written through `write_through`, a mebibyte at a time, by one thread** (`Bringer`), so two files never choose
   the same name, the document last, so it is never there without what it links to. One that fails takes away what it
-  wrote, and so does one given up as another scene is opened or the editor is left. The status bar says how far it is.
+  wrote, and so does one given up as another scene is opened or the editor is left. The status bar says how far it is
+  (`what_is_copied_is_told_in_the_status_bar_and_leaves_the_rest_of_it_whole`).
 - **An undo takes the entity away and leaves the file**, as it would one that was there before.
 
 ## Shaping a terrain
@@ -1061,14 +1067,19 @@ The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--language code]
-  [--workspace name] [--views count] [--finds text]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--crashed]
+  [--pad name] [--language code] [--workspace name] [--views count] [--finds text]` draws it into a file, with several entities selected where
+  `--selects` is said more than once, with a brush held over the middle of the view, a pane brought to the
   front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, in a language of its tables,
   in a workspace, with the palette open over it and a text sought,
-  the project's settings open over it or the hub instead of the scene, with what this person's editor remembers read and never written (`recalling`),
+  the project's settings open over it, the question after a crash (`stopped_before`) or the hub instead of the scene, a pad of a
+  name plugged in that the system does not know, with what this person's editor remembers read and never written (`recalling`),
   at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.
 - **A state no flag names is reached as a person reaches it** (`Does`): `--clicks X,Y`, `--holds X,Y`, `--points X,Y`,
-  `--presses key`, with those held before it as in `Control+KeyS`, and `--types text` are done in the order they are written, places in pixels of the picture.
+  `--menus X,Y`, `--carries file@X,Y`, `--drops file@X,Y`, `--presses key`, with those held before it as in `Control+KeyS`, and `--types text` are done in the order they are written, places in pixels of the picture.
   What is pressed there is done: *Save* writes the scene, so a picture that saves is taken of a copy. A click opens
-  a menu or a dialog, a hold shows what is pressed or dragged, pointing waits until a hint has come, Tab shows what the keyboard is at.
+  a menu or a dialog, a hold shows what is pressed or dragged, pointing waits until a hint has come, `--menus` presses the right button,
+  `--carries` holds a file from another program there and `--drops` lets it go, which copies it into the project. The renderer
+  is not asked what lies under it, so over the view it stands on the ground. A file of some gigabytes shows
+  the line that says how far a copy is, Tab shows what the keyboard is at.
