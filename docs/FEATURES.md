@@ -153,10 +153,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   surface a pixel shows and the surface its rays leave from is bounded by the two errors and
   is carried into the ray's offset, so a shadow or a reflection never betrays the difference
   as self-intersection or a floating contact.
-- [L] **Detail that streams.** Clusters are stored in pages; the coarsest levels of
-  everything loaded stay resident so any view has something correct to draw, and finer pages
-  are asked for by what the cut wanted and could not have, loaded against a memory budget
-  and dropped when nothing has wanted them for a while. The cut never waits on the disk.
+  The traced shape is one per mesh today, of the finest triangles held, so a cut an instance
+  needs a structure an instance, or one a mesh and a level.
+- [M] **Detail that streams, further** (`streaming.md`). Left: pages laid out by place within a mesh, so a large one seen from
+  a corner asks for that corner alone; streaming what glows and what bends; cooking a page again
+  that is found damaged; and what finer textures cost once geometry is coarser, 128 MB more in
+  Intel's Sponza.
 - [L] **Stand-ins for the far field.** A cell of the world seen from far away is one object:
   its geometry merged and simplified, its materials baked down, built by the cook in a
   hierarchy so a whole region is a handful of draws and a handful of instances to trace.
@@ -173,9 +175,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Simulation that follows attention.** Entities far from every view tick less often:
   scripts, animation graphs, physics asleep or on a coarser step, with the rule that nothing
   the player can observe changes its outcome because of it.
-- [S] **Seeing the detail.** `--shows levels` colours clusters by level. Left: views that colour them by projected error,
-  show where the traced cut and the rasterized one differ, and what is resident against what
-  was wanted, of clusters and of the levels of textures alike (`streaming.md`).
+- [S] **Seeing the detail.** `--shows levels` colours clusters by level. Left: views that colour them by projected error
+  and show where the traced cut and the rasterized one differ.
 
 ## Assets
 
@@ -183,10 +184,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   ambientCG's models, which come as OBJ and USD alone.
 - [M] **A sky from a picture**: a panorama in high range, read from EXR or HDR, shown and lit from. A sky is worked out from its
   sun and air today.
-- [L] **Stored formats, further.** Cooked files have one header and a chain of steps
-  (`asset.md`). Left: models and their geometry in chunks so they stream, as textures do, and the authored text formats beyond
-  the first. Hans's header had no type and one global version, and a changed component vanished
-  from every scene.
+- [M] **Stored formats, further.** Cooked files have one header and a chain of steps
+  (`asset.md`). Left: the authored text formats beyond the first. Hans's header had no type and
+  one global version, and a changed component vanished from every scene.
 - [M] **Import, further** (`asset.md`). Left: transmission and the colour of diffuse transmission by texture, which want two more words in
   the material the GPU reads and a second diffuse colour in the G-buffer; and fonts. Pure-Rust readers throughout.
 - [M] **Indices of 16 bits where a mesh allows** (`asset.md`): the passes read them as 32-bit words from the heap, so the shaders and
