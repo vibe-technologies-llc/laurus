@@ -17,6 +17,7 @@ mod carried;
 mod cloths;
 #[cfg(target_os = "linux")]
 mod companions;
+#[cfg(target_os = "linux")]
 mod cook;
 #[cfg(target_os = "linux")]
 mod counted;
