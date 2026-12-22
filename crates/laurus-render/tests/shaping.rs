@@ -14,13 +14,14 @@ use laurus_core::{
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Effort, EyeId, Eyes, Glance, HeldFor, Loader, Material, MeshId, Part, Placing,
+    Aspect, Effort, Eye, EyeId, Eyes, Glance, HeldFor, Loader, Material, MeshId, Part, Placing,
     Placings, Reveal, Scene, Shape, Shaped, Shot, Sky, Stillness, StoredShape, StreamedShape, View,
 };
 
 use crate::{
     gpu_is_skipped,
     lighting::{self, Lit, NIGHT, NO_STOPS, held, loaded, matt},
+    staying::of_a_half,
 };
 
 const HALF: f32 = 20.0;
@@ -576,6 +577,7 @@ fn a_shape_that_comes_while_it_is_looked_at_seems_to_have_moved_nowhere() {
     }
 
     let mut lit = plates(&[Plate::lighter_the_finer()]);
+    let mut eye = Eye::new();
     let mut changes = 0;
 
     for _ in 0..FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN {
@@ -594,18 +596,19 @@ fn a_shape_that_comes_while_it_is_looked_at_seems_to_have_moved_nowhere() {
             effort: Effort::LIVE,
             size: SMALL,
             since_the_last: A_SLOW_FRAME,
-            reveals: Some(Reveal::of(Aspect::Motion)),
+            reveals: None,
         };
-        let shown = lit
+        let sighting = lit
             .studio
-            .filmed(&lit.world, [shot], &ImageDescription::UNDESCRIBED)
-            .expect("a frame that ran")
-            .developed;
+            .sighted(&lit.world, &mut eye, &shot)
+            .expect("a frame that ran");
 
         assert!(
-            shown.iter().all(|[along, across, ..]| [along, across]
+            sighting
+                .motion_in_halves
                 .iter()
-                .all(|part| (**part - 0.5).abs() < 0.01)),
+                .flat_map(|[along, across, ..]| [along, across])
+                .all(|half| of_a_half(*half).abs() < 0.01),
             "after {changes} changes"
         );
     }
