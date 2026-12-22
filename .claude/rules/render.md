@@ -633,8 +633,10 @@ once and nothing of colour is written twice.
   (`ground_in_full_sun_is_as_bright_rasterized_as_traced`). It measured 1.2%, the sky's own part 11% brighter
   rasterized than traced. A wall takes the light of a point, a beam and a wide beam from the floor behind it and leaves
   it beside, within 3% of what is traced without bounces
-  (`a_wall_takes_the_light_of_a_lamp_from_the_floor_behind_it_as_it_does_traced`), and 117 lamps each light the floor
-  of their own room, all together within 1.5%
+  (`a_wall_takes_the_light_of_a_lamp_from_the_floor_behind_it_as_it_does_traced`), a sheet cut out by its picture
+  lets through its holes what the tracer does and nothing behind the rest
+  (`a_lamp_shines_through_the_holes_of_a_cut_out_sheet_onto_the_floor_as_it_does_traced`), and 117 lamps each light
+  the floor of their own room, all together within 1.5%
   (`a_hundred_lamps_and_more_each_light_the_floor_of_their_own_room_as_traced`).
 - **What lamps cost**, at 1920x1080 on the one card it was measured on (RDNA 4), against the same lamps before, each
   asked by every pixel and none throwing a shadow: with 200 lamps in Sponza by night `shone` takes 1.9 ms where it took

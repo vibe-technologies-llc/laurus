@@ -2,15 +2,16 @@ use std::{iter::repeat_n, time::Duration};
 
 use glam::{DVec3, Vec3};
 use laurus_color::ImageDescription;
+use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
-    Cone, Effort, Exposure, Eye, Lamp, LampsLit, Lit as Lighting, Material, Placing, Placings,
-    Scene, Shot, Sky, View,
+    Cone, Cut, Effort, Exposure, Eye, Lamp, LampsLit, Lit as Lighting, Material, Placing, Placings,
+    Scene, Shot, Sky, Texels, View,
 };
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, Square, floor, matt, mean_nits},
+    lighting::{Lit, NIGHT, Square, floor, loaded, matt, mean_nits},
 };
 
 const PICTURE: Size = Size {
@@ -25,6 +26,8 @@ const SHARE_TRACED_AND_RASTERIZED_MAY_DIFFER_BY_IN_FULL_SUN: f32 = 0.05;
 const IN_THE_SHADOW: DVec3 = DVec3::new(-1.0, 0.0, 0.0);
 const IN_THE_SUN: DVec3 = DVec3::new(-4.0, 0.0, 0.0);
 
+const UNDER_A_HOLE: DVec3 = DVec3::new(-2.0, 0.0, 1.875);
+const UNDER_THE_SHEET: DVec3 = DVec3::new(-2.0, 0.0, -1.875);
 const BEFORE_THE_WALL: DVec3 = DVec3::new(2.0, 0.0, 1.0);
 const BEHIND_THE_WALL: DVec3 = DVec3::new(-2.0, 0.0, 0.0);
 const PAST_THE_SHADOW_OF_THE_WALL: DVec3 = DVec3::new(-4.0, 0.0, 0.0);
@@ -316,6 +319,70 @@ fn a_wall_takes_the_light_of_a_lamp_from_the_floor_behind_it_as_it_does_traced()
                 );
             }
         }
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_lamp_shines_through_the_holes_of_a_cut_out_sheet_onto_the_floor_as_it_does_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let striped = [[255, 255, 255, 0], [255, 255, 255, 255]]
+        .concat()
+        .repeat(2);
+    let mut lit = Lit::with(|loader| {
+        let texture = loader
+            .texture(&Texels {
+                coding: Coding::FourCurvedBytes,
+                size: Size {
+                    width: 4,
+                    height: 1,
+                },
+                levels: &[striped],
+            })
+            .expect("a texture");
+        let mut material = matt(0.5, 0.0);
+
+        material.colour.texture = Some(texture);
+        material.cut = Cut::Below(0.5);
+
+        let sheet = Square { material, ..wall() };
+        let ground = floor(0.5);
+
+        vec![
+            (loaded(loader, &sheet), sheet.centre),
+            (loaded(loader, &ground), ground.centre),
+        ]
+    })
+    .seen_at(PICTURE_OF_LAMPS);
+
+    let lamps = [point(DVec3::new(3.0, 3.0, 0.0), 1000.0)];
+    let mut seen = |effort| {
+        let [with, without] = [&lamps[..], &[]]
+            .map(|lamps| lit.filmed(lamps, NIGHT, effort, repeat_n(at_night(), FRAMES)));
+
+        [UNDER_A_HOLE, UNDER_THE_SHEET]
+            .map(|place| by_a_lamp(&with, place) - by_a_lamp(&without, place))
+    };
+
+    let [through, behind] = seen(SUN_ALONE);
+    let rasterized = seen(RASTERIZED);
+    let live = seen(LIVE_AND_RASTERIZED);
+
+    assert!(through > 0.0 && behind == 0.0, "{through} {behind}");
+
+    for [found_through, found_behind] in [rasterized, live] {
+        assert!(
+            (found_through - through).abs() <= through * SHARE_THE_LIGHT_OF_A_LAMP_MAY_DIFFER_BY,
+            "{found_through} rasterized against {through} traced under a hole"
+        );
+        assert!(
+            found_behind.abs() <= through * SHARE_THE_LIGHT_OF_A_LAMP_MAY_DIFFER_BY,
+            "{found_behind} rasterized under the sheet, {through} under a hole"
+        );
     }
 
     lit.heard_nothing();
