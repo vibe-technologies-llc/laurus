@@ -1,5 +1,5 @@
-use bevy_ecs::{entity::Entity, world::World};
-use laurus_scene::{Id, Known, Registry, Scene, Value};
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use laurus_scene::{Id, Known, MadeFrom, Registry, Scene, Value};
 
 use super::{LacksAStyle, MOST_STYLES_RESTED_ON};
 use crate::{
@@ -294,7 +294,7 @@ panel = { wide = 5.0, high = 5.0 }
     let mut said: Vec<_> = interface
         .take_what_is_newly_unworn()
         .into_iter()
-        .map(|unworn| (unworn.id.expect("an id").to_string(), unworn.lacks))
+        .map(|unworn| (unworn.wearer.to_string(), unworn.lacks))
         .collect();
 
     said.sort_by(|(one, _), (other, _)| one.cmp(other));
@@ -311,6 +311,138 @@ panel = { wide = 5.0, high = 5.0 }
     laid(&mut interface, &mut world, "lost");
 
     assert!(interface.take_what_is_newly_unworn().is_empty());
+}
+
+fn copied(world: &mut World, number: usize) -> Entity {
+    let named = |id: String| Id::new(&id).expect("an id");
+    let wears = |style: &str| Wears {
+        style: style.to_owned(),
+    };
+
+    let top = world
+        .spawn((
+            named(format!("brought-{number}")),
+            MadeFrom("struck.toml".to_owned()),
+            Panel::default(),
+            wears("nowhere"),
+        ))
+        .id();
+
+    world.spawn((
+        named(format!("brought-{number}/number")),
+        ChildOf(top),
+        Panel::default(),
+        wears("nowhere"),
+    ));
+
+    top
+}
+
+#[test]
+fn a_style_every_copy_of_a_prefab_lacks_is_said_once_until_one_has_it_and_lacks_it_again() {
+    let mut world = world_of("laurus = \"scene\"\nversion = 1\n");
+    let mut interface = Interface::default();
+
+    let mut said = |world: &mut World| -> Vec<String> {
+        interface.lays_out(world, SIZE, &|_| None);
+        interface
+            .take_what_is_newly_unworn()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    let both = [
+        "every copy of `struck.toml` wears `nowhere`, which is not there",
+        "number in every copy of `struck.toml` wears `nowhere`, which is not there",
+    ];
+
+    let first = copied(&mut world, 1);
+    let at_first = said(&mut world);
+
+    copied(&mut world, 2);
+
+    let of_another = said(&mut world);
+
+    assert_eq!(at_first, both);
+    assert_eq!(of_another, [""; 0]);
+
+    world.despawn(first);
+
+    for number in 3..9 {
+        let top = copied(&mut world, number);
+        let of_one_more = said(&mut world);
+
+        world.despawn(top);
+
+        let of_none = said(&mut world);
+
+        assert_eq!([of_one_more, of_none], [const { Vec::<String>::new() }; 2]);
+    }
+
+    let style = world
+        .spawn((Id::new("nowhere").expect("an id"), Style::default()))
+        .id();
+    let once_there = said(&mut world);
+
+    world.despawn(style);
+
+    let once_gone = said(&mut world);
+
+    assert_eq!(once_there, [""; 0]);
+    assert_eq!(once_gone, both);
+}
+
+#[test]
+fn a_wearer_that_says_nothing_is_not_as_wide_as_its_style_says() {
+    let mut world = world_of(
+        r#"laurus = "scene"
+version = 1
+
+[entities.wide]
+style = {}
+panel = { wide = 300.0, high = 100.0 }
+
+[entities.only-high]
+style = { rests_on = "wide" }
+panel = { wide = { nothing = true } }
+
+[entities.as-wide]
+wears = { style = "wide" }
+panel = {}
+
+[entities.as-it-holds]
+wears = { style = "wide" }
+panel = { wide = { nothing = true } }
+
+[entities.by-another]
+wears = { style = "only-high" }
+panel = {}
+"#,
+    );
+    let mut interface = Interface::default();
+
+    for (wearer, size) in [
+        ("as-wide", [300.0, 100.0]),
+        ("as-it-holds", [0.0, 100.0]),
+        ("by-another", [0.0, 100.0]),
+    ] {
+        let rect = laid(&mut interface, &mut world, wearer).expect("it is laid");
+
+        assert_eq!(rect.size, size, "{wearer}");
+    }
+
+    sets(&mut world, "as-wide", ["panel", "wide"], &Value::Nothing);
+
+    let rect = laid(&mut interface, &mut world, "as-wide").expect("it is laid");
+    let written = Scene::of(&mut world, &registry()).written(&registry());
+
+    assert_eq!(rect.size, [0.0, 100.0]);
+    assert_eq!(
+        written
+            .matches("panel = { wide = { nothing = true } }")
+            .count(),
+        3
+    );
 }
 
 #[test]

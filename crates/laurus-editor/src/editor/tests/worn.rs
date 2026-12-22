@@ -1,6 +1,8 @@
+use egui::{pos2, vec2};
 use laurus_scene::Value;
 
 use super::{Driven, id};
+use crate::look;
 
 const TWO_THAT_WEAR: &str = "laurus = \"scene\"
 version = 1
@@ -41,6 +43,20 @@ impl Driven {
         let panel = &self.document().scene().entities[&id(word)].parts["panel"];
 
         panel.keys().map(String::as_str).collect()
+    }
+
+    fn clicks_the_box_beside(&mut self, button: &str) {
+        self.scrolls_to(button);
+
+        let at = self.finds(button).expect("it is shown");
+
+        self.click(at - vec2(look::CONTROL * 0.5 + look::SMALL + look::BOX * 0.5, 0.0));
+    }
+
+    fn clicks_the_box_at_the_end_of(&mut self, row: &str, ends_as: &str) {
+        let [row, end] = [row, ends_as].map(|text| self.finds(text).expect("it is shown"));
+
+        self.click(pos2(end.x + (look::CONTROL - look::BOX) * 0.5, row.y));
     }
 
     fn sizes(&self) -> [[f32; 2]; 2] {
@@ -93,6 +109,45 @@ fn a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_
             .said()
             .contains(&"nowhere, which is not there. It is shown as written.")
     );
+}
+
+#[test]
+fn a_field_a_style_gives_is_said_to_be_nothing_by_its_box_and_one_no_style_gives_is_left_unsaid() {
+    let Some(mut driven) = Driven::with_a_scene("worn-nothing", TWO_THAT_WEAR) else {
+        return;
+    };
+
+    driven.chooses_the_wearer("first");
+    driven.clicks_the_box_beside("wide from look");
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    let written = driven.document().put_into_text()().expect("it is written");
+    let said = driven.said();
+
+    assert!(
+        written.contains("panel = { stands = \"top-left\", wide = { nothing = true } }"),
+        "{written}"
+    );
+    assert!(said.contains(&"Nothing"), "{said:?}");
+    assert!(driven.sizes()[0][0] < 1.0, "{:?}", driven.sizes());
+
+    driven.click_on("Leave wide to look");
+    driven.frame(&[]);
+
+    assert_eq!(driven.says_of_its_panel("first"), ["stands"]);
+
+    driven.clicks_the_box_at_the_end_of("Share", "wide from look");
+    driven.frame(&[]);
+
+    assert_eq!(driven.says_of_its_panel("first"), ["share", "stands"]);
+
+    driven.clicks_the_box_at_the_end_of("Share", "wide from look");
+    driven.frame(&[]);
+
+    assert_eq!(driven.says_of_its_panel("first"), ["stands"]);
 }
 
 #[test]

@@ -113,7 +113,7 @@ pub const CHANGE: &[Takes] = &[
     Takes::may(
         PARTS,
         Kind::Parts,
-        "Parts and the fields to set in each, such as {\"place\": {\"at\": [0, 1, 0]}}; fields not named stay as they are and null is nothing. For set, add and place.",
+        "Parts and the fields to set in each, such as {\"place\": {\"at\": [0, 1, 0]}}; fields not named stay as they are and null is nothing, whatever a style says of it. For set, add and place.",
     ),
     Takes::may(PART, Kind::Text, "The part to take away. For remove_part."),
     Takes::may(

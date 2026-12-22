@@ -17,7 +17,7 @@ crate::part! {
         hangs: String = "left".to_owned(), Kind::OneOf(&["left", "right"]), "Where it hangs.";
         is_lit: bool = true, Kind::Flag, "Whether it is lit.";
     },
-    looks: [size]
+    looks: [size, wide]
 }
 
 fn id(text: &str) -> Id {
@@ -160,7 +160,7 @@ fn what_is_told_is_seen_as_it_was_written_down_to_the_last_field() {
 fn a_look_said_as_the_engine_has_it_is_told_as_said() {
     let registry = registry();
     let read = Scene::read(
-        "laurus = \"scene\"\nversion = 1\n\n[entities.said]\nsign = { size = 24.0 }\n",
+        "laurus = \"scene\"\nversion = 1\n\n[entities.said]\nsign = { size = 24.0, wide = { nothing = true } }\n",
         &registry,
     )
     .expect("a scene");

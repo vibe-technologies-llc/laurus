@@ -1273,11 +1273,11 @@ impl Row<'_> {
                 });
 
                 if ticked {
-                    return Some(To::This(if is_given {
-                        unsaid(field.kind)
+                    return Some(if is_given {
+                        To::This(unsaid(field.kind))
                     } else {
-                        Value::Nothing
-                    }));
+                        To::WhatIsUnsaid
+                    });
                 }
 
                 beside_its_end(ui, room, |ui| {
@@ -1315,16 +1315,47 @@ impl Row<'_> {
             ui.horizontal(|ui| {
                 label_in(ui, &self.said(), colour).on_hover_ui(|ui| self.helps(ui));
 
-                let (pressed, room) = at_its_end(ui, look::CONTROL, |ui| {
-                    worn::button(ui, field.name, style, is_said_here)
-                });
-                let changed = beside_its_end(ui, room, |ui| self.edited(ui, value, whole, bench));
-
-                if pressed == Some(Pressed::LeavesItToTheStyle) {
-                    (Some(To::WhatIsUnsaid), pressed)
+                let mut is_given = *value != Value::Nothing;
+                let width = if field.may_be_nothing {
+                    look::BOX + look::SMALL + look::CONTROL
                 } else {
-                    (changed.map(To::This), pressed)
-                }
+                    look::CONTROL
+                };
+
+                let ((is_ticked, pressed), room) = at_its_end(ui, width, |ui| {
+                    ui.spacing_mut().item_spacing.x = look::SMALL;
+
+                    let is_ticked = field.may_be_nothing
+                        && look::tick(ui, &mut is_given, &format!("Set {}", field.name))
+                            .on_hover_text("Without it, nothing is said in place of the style")
+                            .changed();
+
+                    (is_ticked, worn::button(ui, field.name, style, is_said_here))
+                });
+                let changed = beside_its_end(ui, room, |ui| {
+                    if *value == Value::Nothing {
+                        ui.add_space(look::SMALL);
+                        ui.label(RichText::new("Nothing").color(look::DIM));
+
+                        None
+                    } else {
+                        self.edited(ui, value, whole, bench)
+                    }
+                });
+
+                let to = if pressed == Some(Pressed::LeavesItToTheStyle) {
+                    Some(To::WhatIsUnsaid)
+                } else if is_ticked {
+                    Some(To::This(if is_given {
+                        unsaid(field.kind)
+                    } else {
+                        Value::Nothing
+                    }))
+                } else {
+                    changed.map(To::This)
+                };
+
+                (to, pressed)
             })
             .inner
         })

@@ -46,8 +46,8 @@ pub fn written_as_spelt<T: Part>(part: &T, spelt: impl IntoIterator<Item = &'sta
     let mut written = part.written();
 
     for field in spelt {
-        if let Some(value) = part.get(field).and_then(|value| value.written()) {
-            written.entry(field).or_insert(value);
+        if let Some(value) = part.get(field) {
+            written.entry(field).or_insert_with(|| value.said());
         }
     }
 
@@ -103,10 +103,7 @@ pub fn is_set<T: Part>(entity: &mut EntityWorldMut<'_>, field: &str) {
         return;
     };
 
-    let is_spelt = is_as_unsaid(part, &T::default(), look)
-        && part
-            .get(look)
-            .is_some_and(|value| value.written().is_some());
+    let is_spelt = is_as_unsaid(part, &T::default(), look);
     let was_spelt = entity
         .get::<Spelt>()
         .is_some_and(|spelt| spelt.of::<T>().has(look));
@@ -191,7 +188,7 @@ version = 1
 sign = { size = 40.0 }
 
 [entities.said]
-sign = { size = 24.0 }
+sign = { size = 24.0, wide = { nothing = true } }
 
 [entities.unsaid]
 sign = {}
@@ -259,12 +256,17 @@ sign = {}
         let small = sets(&mut world, "size", Value::Number(24.0));
         let quiet = sets(&mut world, "says", Value::Text(String::new()));
         let nowhere = sets(&mut world, "wide", Value::Nothing);
+        let wide = sets(&mut world, "wide", Value::Number(5.0));
         let other = sets(&mut world, "size", Value::Number(30.0));
 
         assert_eq!(small.to_string(), "size = 24.0\n");
         assert_eq!(quiet, small);
-        assert_eq!(nowhere, small);
-        assert_eq!(other.to_string(), "size = 30.0\n");
+        assert_eq!(
+            nowhere.to_string(),
+            "size = 24.0\n\n[wide]\nnothing = true\n"
+        );
+        assert_eq!(wide.to_string(), "size = 24.0\nwide = 5.0\n");
+        assert_eq!(other.to_string(), "size = 30.0\nwide = 5.0\n");
         assert!(world.get::<Spelt>(large).is_none());
 
         sets(&mut world, "size", Value::Number(24.0));

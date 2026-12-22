@@ -199,7 +199,7 @@ wears.style = "look"
 
 [entities.look]
 style.rests_on = "plain"
-panel = { opacity = 0, gap = 4 }
+panel = { opacity = 0, gap = 4, wide = { nothing = true } }
 words.size = 24
 
 [entities.plain]

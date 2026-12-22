@@ -91,17 +91,21 @@ bar.share = 0.5
   tells (`what_a_wearer_is_and_not_how_it_looks_is_never_taken_from_a_style`).
 - **What a wearer says is its own, though it is what the engine has unsaid**: `opacity = 0.0` over a style of 0.6 is clear
   (`a_wearer_that_says_what_the_engine_has_unsaid_keeps_it_over_its_style`). `Spelt` is what remembers it (`scene.md`). A
-  field that may be nothing cannot say nothing over a style, since nothing is how it is left unsaid.
+  field that may be nothing says so over a style with `wide = { nothing = true }`, and is then as wide as what it holds
+  (`a_wearer_that_says_nothing_is_not_as_wide_as_its_style_says`): a script with `me.panel.wide = ()`, the inspector with the box
+  of the field, and a style over the one it rests on.
 - **It is put on in the copy that is laid out** (`Worn`), as a followed share is, from the world each time. So a style changed while
   edited or played changes every wearer at once, and what is authored and saved never holds a word of it
   (`a_style_changed_in_one_place_changes_every_wearer_at_once_and_none_of_them_as_written`,
   `a_style_changed_in_the_editor_changes_every_wearer_and_nothing_of_them_is_written`). A script reads of a part what is
   written there, not what its style gives.
 - **A style `rests_on` another**, which says what it leaves unsaid, at most `MOST_STYLES_RESTED_ON` deep. One that is missing, is
-  no style, rests on itself or on too many is left out from there on: it is said once in the log (`Unworn`) and its wearer is
+  no style, rests on itself or on too many is left out from there on: it is said once in the log (`SaidUnworn`) and its wearer is
   shown with what was found before it, or as written
   (`a_style_that_is_missing_or_none_or_rests_on_itself_is_said_once_and_its_wearer_shown_as_written`,
-  `styles_rest_on_so_many_others_and_no_more`).
+  `styles_rest_on_so_many_others_and_no_more`). What hangs in a prefab is known by its place in it (`Wearer`), so a prefab
+  brought in again and again says it once for all its copies, until one of them has its style
+  (`a_style_every_copy_of_a_prefab_lacks_is_said_once_until_one_has_it_and_lacks_it_again`).
 
 ## Larger words
 

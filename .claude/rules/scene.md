@@ -57,7 +57,8 @@ spot = { inner = 20.0, outer = 45.0 }
   are declared.
 - **Only what differs from the unsaid value is written**, so changing one is a change of format
   and takes a step. **The fields a part names as its `looks` are the exception**, those a style may say in its place
-  (`interface.md`): one that was said is written though it says the unsaid value, since it then stands over a style. `Spelt`
+  (`interface.md`): one that was said is written though it says the unsaid value, since it then stands over a style, and one
+  said to be nothing is written `{ nothing = true }` (`Value::said`). `Spelt`
   remembers which, beside the parts, wherever a part is read, set or copied, and an entity that said none has no `Spelt`.
 - **A part has a version of its own.** `steps` are the migrations it has had; a file says in
   `[versions]` which parts are past their first

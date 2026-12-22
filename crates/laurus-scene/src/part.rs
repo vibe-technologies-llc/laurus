@@ -63,7 +63,7 @@ pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
             .iter()
             .filter(|field| self.get(field.name) != unsaid.get(field.name))
             .filter_map(|field| {
-                let written = self.get(field.name)?.written()?;
+                let written = self.get(field.name)?.said();
 
                 Some((field.name.to_owned(), written))
             })

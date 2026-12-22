@@ -48,6 +48,7 @@ pub enum Refused {
     Unkeyed(Unkeyed),
 }
 
+const NOTHING: &str = "nothing";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
 
@@ -148,8 +149,22 @@ impl Value {
                 Some(Self::Three(three.try_into().ok()?))
             }
 
+            toml::Value::Table(table) => {
+                let is_nothing = table.len() == 1
+                    && table
+                        .get(NOTHING)
+                        .is_some_and(|nothing| nothing.as_bool() == Some(true));
+
+                is_nothing.then_some(Self::Nothing)
+            }
+
             written => number(written).map(Self::Number),
         }
+    }
+
+    pub fn said(&self) -> toml::Value {
+        self.written()
+            .unwrap_or_else(|| Table::from_iter([(NOTHING.to_owned(), true.into())]).into())
     }
 
     pub fn written(&self) -> Option<toml::Value> {

@@ -39,6 +39,7 @@ const DOUBLE: u8 = 5;
 const THREE: u8 = 6;
 const TEXT: u8 = 7;
 const CHOICE: u8 = 8;
+const NOTHING: u8 = 9;
 
 const BITS_OF_A_NUMBER: usize = 2;
 const NUMBER_TAGS: [u8; 3] = [WHOLE_NUMBER, SINGLE, DOUBLE];
@@ -195,7 +196,7 @@ fn number_unpacked(tag: u8, bytes: &mut Unpacked<'_>) -> Result<f64> {
 
 fn value_packed(value: &Value, kind: Kind, into: &mut Vec<u8>) {
     match value {
-        Value::Nothing => into.push(UNSAID),
+        Value::Nothing => into.push(NOTHING),
         Value::Flag(flag) => into.push(if *flag { TRUE } else { FALSE }),
 
         Value::Number(number) => {
@@ -244,6 +245,7 @@ fn value_unpacked(
 
     Ok(Some(match bytes.byte()? {
         UNSAID => return Ok(None),
+        NOTHING => Value::Nothing,
         FALSE => Value::Flag(false),
         TRUE => Value::Flag(true),
 
@@ -387,11 +389,10 @@ impl<'a> Wire<'a> {
             told.extend_from_slice(&which);
 
             for (field, value) in &differs {
-                value_packed(
-                    value.as_ref().unwrap_or(&Value::Nothing),
-                    part.fields[*field].kind,
-                    &mut told,
-                );
+                match value {
+                    Some(value) => value_packed(value, part.fields[*field].kind, &mut told),
+                    None => told.push(UNSAID),
+                }
             }
         }
 
@@ -501,7 +502,7 @@ impl<'a> Wire<'a> {
                 .get(index)
                 .ok_or(Garbled::NoSuchField { part: part.name })?;
 
-            match value_unpacked(part, index, bytes)?.and_then(|value| value.written()) {
+            match value_unpacked(part, index, bytes)?.map(|value| value.said()) {
                 Some(value) => {
                     table.insert(field.name.to_owned(), value);
                 }

@@ -44,7 +44,7 @@ use crate::{
         given::{Values, values_read},
     },
     typed::{Caret, Composed, Line as LineOfAField, Written},
-    worn::{Unworn, Worn},
+    worn::{SaidUnworn, Unworn, Worn},
 };
 
 const AROUND_BACKED_WORDS: f32 = 6.0;
@@ -136,8 +136,7 @@ pub struct Interface {
     unseen: BTreeSet<Id>,
     followed: BTreeMap<Entity, Followed>,
     eased: BTreeMap<Entity, Eased>,
-    unworn: Vec<Unworn>,
-    newly_unworn: Vec<Unworn>,
+    unworn: SaidUnworn,
     unsaid: BTreeSet<Unsaid>,
     newly_unsaid: Vec<Unsaid>,
     has_its_values: bool,
@@ -573,7 +572,7 @@ struct Gathered {
     shown: Vec<Shown>,
     blocks: Vec<Block>,
     tops: Vec<usize>,
-    unworn: Vec<Unworn>,
+    unworn: BTreeSet<Unworn>,
     unsaid: Vec<Unsaid>,
 }
 
@@ -629,7 +628,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
 
     let world: &World = world;
     let plain = Panel::default();
-    let mut unworn = Vec::new();
+    let mut unworn = BTreeSet::new();
     let mut unsaid = Vec::new();
 
     let mut all: Vec<_> = held
@@ -962,22 +961,8 @@ impl Interface {
         self.eased = eased;
     }
 
-    fn knows_what_is_unworn(&mut self, unworn: Vec<Unworn>) {
-        if self.unworn == unworn {
-            return;
-        }
-
-        self.newly_unworn.extend(
-            unworn
-                .iter()
-                .filter(|one| !self.unworn.contains(one))
-                .cloned(),
-        );
-        self.unworn = unworn;
-    }
-
     pub fn take_what_is_newly_unworn(&mut self) -> Vec<Unworn> {
-        mem::take(&mut self.newly_unworn)
+        self.unworn.take_what_is_new()
     }
 
     pub fn knows_what_is_unsaid(&mut self, unsaid: impl IntoIterator<Item = Unsaid>) {
@@ -1121,7 +1106,7 @@ impl Interface {
             unsaid,
         } = gathered(world, &knows);
 
-        self.knows_what_is_unworn(unworn);
+        self.unworn.knows(world, &unworn);
         self.knows_what_is_unsaid(unsaid);
 
         let mut tops = standing(&shown, &tops, eye);
