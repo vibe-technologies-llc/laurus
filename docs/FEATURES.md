@@ -5,6 +5,19 @@ and holds what comes next.
 
 ## Rendering
 
+- [M] **What a camera does to a picture** (`color.md`, `render.md`): depth of field, motion blur, colour grading and a vignette, each said by a `view`,
+  eased by a shot of a cutscene and set by a script, and none unless asked for.
+  - Depth of field by an aperture and a distance, or by a thing that is followed, traced through the lens in a still and worked out from the depth while played.
+  - Motion blur by a shutter, from the motion the upscalers are told already, and never of what a person's own turning smears unless they allow it.
+  - Grading in the working space before the display is known, so that one grade holds in SDR and HDR: lift, gamma and gain, saturation, warmth and
+    a table from a file.
+  - A person can turn off motion blur and depth of field among their settings, whatever a game asks.
+- [L] **Weather**: rain, snow and what they do to a place, from one part of the whole scene that a script or a cutscene eases from one weather to the next, with
+  the `clouds`, `fog` and `wind` there are led along with it.
+  - What falls is seen near and far, lit as particles are, blown by the wind, and kept out from under roofs.
+  - What is under the open sky turns wet: darker, smoother, puddles gathering where the ground is flat, drying after; snow lies on what
+    faces up, and is trodden down. By the eye and by every ray alike, so a mirror shows it too.
+  - Rings on water and on puddles, streaks on panes, the sound of it on what it falls on and muffled indoors, lightning that lights the clouds and thunder after it.
 - [M] **Daylight kept out of closed rooms, lit by raster** (`render.md`): by day, probes outside a house of walls 0.2 m thick light its inside,
   grey all over where the tracer has it black. A stored distance cannot tell inside from outside; a ray can. It is to be held by a closed
   house of real walls at noon against the tracer. What was tried halved it and did not close it.
@@ -133,6 +146,9 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
   ray that asks by the coordinates each texture is laid by, where it asks by the first set.
 - [M] **Thick growth that costs fewer rays** (`plants.md` says what was measured and does not help): a meadow's grass makes its light three
   times as dear. Left: fewer overlapping tufts near the eye without it standing in clumps, such as sowing more evenly.
+- [L] **Caves and holes in terrain** (`terrain.md`): a terrain is a picture of heights, so it has one height at a place and is whole everywhere. First holes: a mask painted
+  by a brush, cut alike out of what is seen, traced, felt, walked and sown, so that a cave made as a model can be entered through one. Then ground that
+  overhangs, shaped with brushes as the rest is, in blocks of its own that join the heights without a seam.
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
 - [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
@@ -217,6 +233,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
+- [L] **Clips made and changed in the editor** (`motion.md`, `editor.md`): a pane where the joints of a model are posed by handles, a hand or a foot led with the limb following,
+  and keyed on a line of time with the curves cutscenes have; a clip that came with a model cut, looped, sped up, mirrored or changed by a layer of keys over it,
+  and its marks set. What is made is a file of its own beside the model, which is never written, in text and migrated, and plays wherever a clip does.
 - [L] **A graph of how a body moves, seen whole.** States and the ways between them are drawn in the Motion pane (`editor.md`, *Graphs of
   motion*), while layers, gazes, reaches, feet and grips (`motion.md`) are parts on children that no picture shows together. Left: one clean graph
   a pose flows through from left to right, as from the body's states to the layers over them, to where the feet stand, to what is shown.
@@ -237,6 +256,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
+- [M] **Lips that go with a voice** (`motion.md`, `sound.md`): a face with shapes for speaking moves them by the sound of the voice it speaks with, worked out as a sound is cooked and kept beside it, in
+  any language, over whatever the face does besides. Which shape is which sound is guessed by the names in common use and can be said. In a line of a cutscene and in play
+  alike, softened by how loud it is; by hand where a scene is close.
 - [M] **AV1 on cards that show what they refer to** (`video.md`): a device whose decoder writes the picture shown over the one
   later pictures refer to is left to rav1d.
 - [S] **Films with no colour on the card** (`video.md`): monochrome AV1 goes to rav1d.
@@ -274,6 +296,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
   range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
   inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
+- [M] **A debugger for scripts** (`script.md`, `editor.md`): a line of a script marked to stop at, with a condition or none; the game played in the editor stands still there and the Scripts pane
+  shows the calls that led to it, what each variable and the entity hold, and goes on by a line, into a call or out of it. Through the seam, which names no language. To be settled: rhai
+  tells of each step only when built with its `debugging`, which must cost an exported game nothing, and a script that stands still is not one that ran out of its budget.
+- [L] **Effects made of nodes** (`particles.md`): what is let go, how it moves, looks and ends laid out as a graph on the canvas that materials and motion share, with several emitters
+  in one effect, curves and colours over a life, one effect letting go another, and values a scene and a script set. In a tab of its own with the effect playing beside it. To be settled first: where a
+  particle is follows from its birth and age alone, which is what makes it cheap and the same at every frame rate, so either the nodes are held to
+  what can be worked out so, or an effect that asks for more keeps a state on the card and pays for it. After the materials made of nodes.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
   next opening.
@@ -326,6 +355,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
   as FSR's and XeSS's are (`upscaling.md`).
 
+- [L] **Mods of a finished game** (`scene.md`, *Exporting*): the packs of `added/` are laid over a game today by whoever puts them there. Left: a manifest that says what a mod is, by whom, for which release
+  of the game and what it needs or cannot be with; a list in the menu to turn them on and off and order them, saying where two change the same file; parts of a scene and tables changed without
+  replacing the whole file, so that two mods of one scene both hold; saves that say which mods they were made with and load without one; players of one game told whose mods differ; and an editor that opens a game's
+  own files as something to build on where the game allows it. A game says whether it takes any. Scripts of a mod are held to what every script may take.
 - [M] **Platform services**: achievements, friends, saves kept online and what a storefront asks of a game it sells,
   through the storefront's own library behind a seam that names none, off unless a game asks and sending nothing about
   the person otherwise.
