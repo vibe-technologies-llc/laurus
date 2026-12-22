@@ -4,12 +4,13 @@ use laurus_color::ImageDescription;
 
 use crate::{
     event::{Event, Picture},
+    frame::Letters,
     geometry::{Extent, Position, Scale, Size},
     icon::Icon,
     key::Key,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Request {
     pub title: String,
     pub application: String,
@@ -19,12 +20,14 @@ pub struct Request {
     pub is_a_game: bool,
     pub icon: Vec<Icon>,
     pub decorations: Decorations,
+    pub letters: Option<Letters>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Decorations {
     #[default]
     ByTheCompositor,
+    ByTheBackend,
     ByTheWindow,
 }
 
@@ -88,8 +91,12 @@ impl Framing {
         matches!(self.decorations, Decorations::ByTheWindow) && !self.fills_the_screen
     }
 
+    pub const fn lies_free(self) -> bool {
+        !self.is_maximized && !self.is_tiled && !self.fills_the_screen
+    }
+
     pub const fn is_resized_by_its_edges(self) -> bool {
-        self.draws_its_own() && !self.is_maximized && !self.is_tiled
+        self.draws_its_own() && self.lies_free()
     }
 }
 

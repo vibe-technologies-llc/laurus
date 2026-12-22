@@ -85,6 +85,11 @@ pub struct Launcher {
     surface: WlSurface,
 }
 
+pub struct Hand {
+    witness: Witness,
+    pointer: OrgKdeKwinFakeInput,
+}
+
 pub struct Carrier {
     launcher: Launcher,
     hand: OrgKdeKwinFakeInput,
@@ -123,6 +128,17 @@ impl Witness {
         self.globals
             .bind(&self.queue.handle(), versions, ())
             .expect("a protocol the compositor offers")
+    }
+
+    fn takes_the_pointer(&self) -> OrgKdeKwinFakeInput {
+        let pointer: OrgKdeKwinFakeInput = self.bound_at(THAT_PUTS_THE_POINTER_SOMEWHERE);
+
+        pointer.authenticate(
+            "laurus".to_owned(),
+            "a test of its own compositor".to_owned(),
+        );
+
+        pointer
     }
 
     fn waits_for(&mut self, within: Duration, seen: impl Fn(&Seen) -> bool) -> bool {
@@ -213,6 +229,39 @@ impl Launcher {
     }
 }
 
+impl Hand {
+    pub fn of(compositor: UnixStream) -> Self {
+        let witness = Witness::of(compositor);
+
+        Self {
+            pointer: witness.takes_the_pointer(),
+            witness,
+        }
+    }
+
+    pub fn points_at(&mut self, [x, y]: [f64; 2]) {
+        self.pointer.pointer_motion_absolute(x, y);
+        self.goes_on();
+    }
+
+    pub fn presses(&mut self) {
+        self.pointer.button(LEFT_BUTTON, 1);
+        self.goes_on();
+    }
+
+    pub fn lets_go(&mut self) {
+        self.pointer.button(LEFT_BUTTON, 0);
+        self.goes_on();
+    }
+
+    fn goes_on(&mut self) {
+        self.witness
+            .queue
+            .roundtrip(&mut self.witness.seen)
+            .expect("a living connection");
+    }
+}
+
 impl Carrier {
     pub fn of(compositor: UnixStream) -> Self {
         let mut launcher = Launcher::of(compositor);
@@ -222,16 +271,11 @@ impl Carrier {
         let witness = &launcher.witness;
         let queue = witness.queue.handle();
 
-        let hand: OrgKdeKwinFakeInput = witness.bound_at(THAT_PUTS_THE_POINTER_SOMEWHERE);
+        let hand = witness.takes_the_pointer();
         let manager: WlDataDeviceManager = witness.bound_at(THAT_FINISHES_A_DRAG);
         let device = manager.get_data_device(&witness.seat, &queue, ());
 
         witness.seat.get_pointer(&queue, ());
-        hand.authenticate(
-            "laurus".to_owned(),
-            "a test of its own compositor".to_owned(),
-        );
-
         Self {
             launcher,
             hand,

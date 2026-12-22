@@ -9,7 +9,8 @@ use crate::{
     window::{EACH_WAIT, SETTLES_WITHIN, request, seen_within},
 };
 
-const DECORATIONS: &str = "zxdg_decoration_manager_v1";
+pub const DECORATIONS: &str = "zxdg_decoration_manager_v1";
+const SIDES_OF_A_FRAME: &str = "wl_subcompositor";
 
 fn asking_for(decorations: Decorations) -> Request {
     Request {
@@ -18,7 +19,7 @@ fn asking_for(decorations: Decorations) -> Request {
     }
 }
 
-fn until(window: &mut Window, what: &str, is_so: impl Fn(&Window) -> bool) -> Vec<Event> {
+pub fn until(window: &mut Window, what: &str, is_so: impl Fn(&Window) -> bool) -> Vec<Event> {
     let began = Instant::now();
     let mut seen = Vec::new();
 
@@ -42,7 +43,11 @@ fn a_window_is_answered_with_the_decorations_it_asks_for() {
         return;
     };
 
-    for asked in [Decorations::ByTheCompositor, Decorations::ByTheWindow] {
+    for asked in [
+        Decorations::ByTheCompositor,
+        Decorations::ByTheBackend,
+        Decorations::ByTheWindow,
+    ] {
         let mut window =
             Window::open_over(compositor.connection(), &asking_for(asked)).expect("a window");
 
@@ -58,21 +63,37 @@ fn a_window_is_answered_with_the_decorations_it_asks_for() {
 }
 
 #[test]
-fn without_the_protocol_a_window_draws_its_own_and_only_one_that_asked_otherwise_misses_it() {
+fn without_the_protocol_a_window_is_framed_here_unless_it_draws_its_own_and_misses_nothing() {
     let Some(compositor) = Compositor::hosted("1") else {
         return;
     };
 
-    for (asked, lost) in [
-        (Decorations::ByTheCompositor, vec![DECORATIONS.to_owned()]),
-        (Decorations::ByTheWindow, Vec::new()),
+    for (asked, drawn, hidden, lost) in [
+        (
+            Decorations::ByTheCompositor,
+            Decorations::ByTheBackend,
+            &[DECORATIONS][..],
+            Vec::new(),
+        ),
+        (
+            Decorations::ByTheWindow,
+            Decorations::ByTheWindow,
+            &[DECORATIONS],
+            Vec::new(),
+        ),
+        (
+            Decorations::ByTheCompositor,
+            Decorations::ByTheWindow,
+            &[DECORATIONS, SIDES_OF_A_FRAME],
+            vec![SIDES_OF_A_FRAME.to_owned()],
+        ),
     ] {
-        let narrowed = without(compositor.connection(), &[DECORATIONS]);
+        let narrowed = without(compositor.connection(), hidden);
 
         let (window, missed) =
             what_is_missed(|| Window::open_over(narrowed, &asking_for(asked)).expect("a window"));
 
-        assert_eq!(window.framing().decorations, Decorations::ByTheWindow);
+        assert_eq!(window.framing().decorations, drawn);
         assert_eq!(missed, lost, "{asked:?}");
     }
 }

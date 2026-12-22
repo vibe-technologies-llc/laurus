@@ -249,16 +249,18 @@ paths:
   compositor, the editor draws its own. The compositor's answer is what counts, and `framing` says it
   with whether the window is maximized, tiled or fills the screen and whether it may be minimized
   or maximized, all as the last configure said
-  (`a_window_is_answered_with_the_decorations_it_asks_for`). Where the decoration protocol is not
-  offered, as on GNOME, the window draws its own, and only one that asked the compositor misses it,
-  having then no title bar
-  (`without_the_protocol_a_window_draws_its_own_and_only_one_that_asked_otherwise_misses_it`).
+  (`a_window_is_answered_with_the_decorations_it_asks_for`). Of a window that asked the
+  compositor and is not given a title bar, as on GNOME, the backend draws one (`ByTheBackend`, *A frame of our own*); it may
+  be asked for outright too
+  (`without_the_protocol_a_window_is_framed_here_unless_it_draws_its_own_and_misses_nothing`).
 - **A window that draws its own is moved, resized and minimized by asking** (`steer`, a `Steer`):
   a move or a resize from an `Edge` is begun with the number of the last press of a pointer button,
   which a compositor allows it by, and maximizing is told back through the configure
   (`a_window_maximized_and_restored_is_told_so_and_sized_by_the_compositor`). From a move or a
   resize on, the compositor has the pointer and tells the window nothing of the release, so every
   button held is let go there, as it is when the pointer leaves while one is held.
+- **A pointer over the frame is not over the window**: the application hears `PointerLeft` as it comes there and nothing of
+  what is pressed, and files carried over it are refused.
 - **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`. Its tests hold the order the search needs and that no code or key is placed
   twice.
 - **The keymap is the compositor's, read by `kbvm`** (`typing.rs`), never one of our own making: it is
@@ -325,6 +327,34 @@ paths:
   surface for every swapchain, whatever its mode, and the tearing one where it presents at once. A surface may have
   one of each, and a second ends the connection, so laurus makes none of them, and learns when pictures are shown
   from feedback alone, which any number may ask for. What is done with it is `scene.md`'s, *When a frame is begun*.
+
+### A frame of our own
+
+A game asks the compositor for its title bar, and one that decorates nobody's windows leaves it to the backend (`frame.rs`).
+
+- **It is drawn beside the game's picture and never into it.** The title bar, the sides, their shadow and the line around are
+  four surfaces under the window's own (`Part`), each a picture in shared memory. So a game's size is what it draws, a
+  capture has nothing of them, and the renderer knows of none. They wait for the window's next picture to be shown, so
+  the frame and what it is around change size together.
+- **The size a compositor suggests is of the window with its title bar** (`within_the_frame`), and so are the geometry and the
+  least size told to it; the size asked for in a `Request` is the game's alone, as it is where the compositor decorates.
+- **It is gone while the window fills the screen**, and has neither sides nor shadow while maximized or tiled (`lies_free`)
+  (`nothing_of_the_frame_is_there_while_the_window_fills_the_screen_and_all_of_it_is_after`).
+- **It looks and behaves as the editor's bar does, out of one place** (`frame.rs` of `laurus-platform`): the colours, the
+  height, which controls there are and in what order, their marks, and what an edge reaches (`Edge::held_at` by a `Grip`).
+  The editor's edges are held from within, since its window ends there; these from outside, in the shadow, so no point of
+  the game's picture is taken from it. The drawing itself is apart, egui's there and `painted` here.
+- **Every point is painted at the scale of the display** (`painted.rs`), and the bar, the shadow and
+  the corners are multiples of four points, so a side begins and ends on a whole pixel at every scale of quarters. A picture is painted again only as its `Look` changes.
+- **Its colours are encoded as what an undescribed surface is taken for** (`UNDESCRIBED`), since nothing is declared of them:
+  taken as they are written, the darkest would be twice as bright beside a described window
+  (`the_ground_is_written_as_a_surface_nothing_is_said_of_is_read`).
+- **The letters of the title come through the seam** (`Letters`, in the `Request`), as the backend has no fonts: a game's are
+  the interface's own. A title too long fades before the controls.
+- A press on the bar moves the window once it is carried a few points, so a second press on it can still maximize; a control
+  acts as it is let go; the right button offers the compositor's own menu of the window (`Hand`).
+
+KWin forgets to tell a window that the button was let go which ended a move or a resize, so the tests press once more after each.
 
 ### Testing a window
 

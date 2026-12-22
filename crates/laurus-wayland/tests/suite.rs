@@ -3,6 +3,7 @@
 mod colour;
 mod decorations;
 mod dropped;
+mod framed;
 mod hosted;
 mod narrowed;
 mod session;

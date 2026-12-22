@@ -1,7 +1,8 @@
 use std::{num::NonZeroU32, path::Path};
 
 use laurus_input::{Context, Reads};
-use laurus_platform::{Decorations, Extent, Key, Request};
+use laurus_interface::{Inked, Interface, Speech};
+use laurus_platform::{Decorations, Extent, Key, Lettering, Letters, Request};
 
 use crate::{icon::icon_of, preferences::Preferences, project::Opened, stage::Folders};
 
@@ -23,6 +24,15 @@ fn no_larger_than(most: Extent, wanted: Extent) -> Extent {
 
 pub fn of_the_window() -> Context {
     Context::default().with(FILLS_THE_SCREEN, Reads::button([Key::F11]))
+}
+
+fn lettered(says: &str, size: f32) -> Lettering {
+    let Inked { size, pixels, .. } = Interface::default().inks(says, size, &Speech::default());
+
+    Lettering {
+        size,
+        covered: pixels,
+    }
 }
 
 pub fn window_for(scene: Option<&Path>, folders: &Folders) -> Request {
@@ -54,6 +64,7 @@ pub fn window_for(scene: Option<&Path>, folders: &Folders) -> Request {
         is_a_game: true,
         icon,
         decorations: Decorations::ByTheCompositor,
+        letters: Some(Letters(lettered)),
     }
 }
 
@@ -63,7 +74,7 @@ mod tests {
 
     use laurus_platform::Icon;
 
-    use super::{LEAST, SIZE, window_for};
+    use super::{LEAST, SIZE, lettered, window_for};
     use crate::{icon::mark, preferences::Preferences, stage::Folders};
 
     fn a_png_of([width, height]: [u32; 2]) -> Vec<u8> {
@@ -81,6 +92,16 @@ mod tests {
             .expect("a picture");
 
         file
+    }
+
+    #[test]
+    fn a_title_is_written_in_the_letters_of_the_interface() {
+        let written = lettered("Walk", 26.0);
+        let [wide, high] = written.size;
+
+        assert!(wide > 40 && high >= 26, "{:?}", written.size);
+        assert_eq!(written.covered.len(), (wide * high) as usize);
+        assert!(written.covered.iter().any(|pixel| pixel[3] > 200));
     }
 
     #[test]

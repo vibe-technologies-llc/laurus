@@ -8,11 +8,13 @@ mod composing;
 mod described;
 mod dragging;
 mod error;
+mod frame;
 #[cfg(test)]
 mod fuzzed;
 mod held;
 mod icon;
 mod keys;
+mod memory;
 mod pipes;
 mod seen;
 mod state;

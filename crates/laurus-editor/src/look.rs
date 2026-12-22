@@ -13,6 +13,7 @@ use egui::{
     text_edit::TextEditState,
     vec2,
 };
+use laurus_platform::frame;
 use laurus_script::Sort;
 
 use crate::glyph::Icon;
@@ -39,26 +40,30 @@ const fn rgb(red: u8, green: u8, blue: u8) -> Color32 {
     Color32::from_rgb(red, green, blue)
 }
 
-pub const UNDER_ALL: Color32 = rgb(8, 8, 8);
-pub const WINDOW: Color32 = rgb(18, 18, 18);
+const fn as_the_frame_has([red, green, blue]: [u8; 3]) -> Color32 {
+    rgb(red, green, blue)
+}
+
+pub const UNDER_ALL: Color32 = as_the_frame_has(frame::GROUND);
+pub const WINDOW: Color32 = as_the_frame_has(frame::GROUND_BEHIND_OTHERS);
 pub const INPUT: Color32 = rgb(13, 13, 13);
 pub const PANEL: Color32 = rgb(23, 23, 23);
-pub const PRESSED: Color32 = rgb(29, 29, 29);
-pub const RAISED: Color32 = rgb(35, 35, 35);
+pub const PRESSED: Color32 = as_the_frame_has(frame::PRESSED);
+pub const RAISED: Color32 = as_the_frame_has(frame::RAISED);
 pub const HOVERED: Color32 = rgb(44, 44, 44);
 pub const CHOSEN: Color32 = rgb(54, 54, 54);
-pub const LINE: Color32 = rgb(36, 36, 36);
+pub const LINE: Color32 = as_the_frame_has(frame::LINE);
 pub const BORDER: Color32 = rgb(66, 66, 66);
-pub const TEXT: Color32 = rgb(228, 228, 228);
-pub const QUIET: Color32 = rgb(178, 178, 178);
-pub const DIM: Color32 = rgb(154, 154, 154);
+pub const TEXT: Color32 = as_the_frame_has(frame::TEXT);
+pub const QUIET: Color32 = as_the_frame_has(frame::QUIET);
+pub const DIM: Color32 = as_the_frame_has(frame::DIM);
 pub const BRIGHT: Color32 = Color32::WHITE;
 pub const ACCENT: Color32 = rgb(186, 157, 255);
 pub const HIGHLIGHT: Color32 = rgb(220, 189, 255);
 pub const DOWN: Color32 = rgb(157, 122, 231);
 pub const SUCCESS: Color32 = rgb(124, 213, 145);
 pub const WARNING: Color32 = rgb(246, 166, 93);
-pub const WRONG: Color32 = rgb(250, 141, 132);
+pub const WRONG: Color32 = as_the_frame_has(frame::WRONG);
 pub const AXES: [Color32; 3] = [rgb(253, 114, 115), rgb(119, 209, 99), rgb(99, 177, 249)];
 pub const KEYWORD: Color32 = rgb(228, 164, 226);
 pub const VERB: Color32 = rgb(113, 203, 239);
@@ -78,8 +83,8 @@ pub const CONTROL: f32 = 24.0;
 pub const ROW: f32 = 24.0;
 pub const SECTION: f32 = 32.0;
 pub const TAB: f32 = 36.0;
-pub const BAR: f32 = 40.0;
-pub const WINDOW_CONTROL: f32 = 44.0;
+pub const BAR: f32 = frame::HIGH;
+pub const WINDOW_CONTROL: f32 = frame::A_CONTROL_IS_WIDE;
 pub const STATUS: f32 = 28.0;
 pub const MENU: f32 = 340.0;
 pub const DIALOG: f32 = 440.0;
@@ -87,7 +92,7 @@ pub const WIDE_DIALOG: f32 = 760.0;
 pub const ICON: f32 = 16.0;
 pub const BOX: f32 = 16.0;
 pub const SMALL_TYPE: f32 = 11.0;
-pub const BODY: f32 = 13.0;
+pub const BODY: f32 = frame::LETTERS_ARE_HIGH;
 const LINES_SHOWN: usize = 6;
 pub const CODE: f32 = 12.0;
 pub const HEADING: f32 = 15.0;

@@ -3,11 +3,11 @@ use std::f32::consts::TAU;
 use egui::{
     Atom, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, emath::Rot2, pos2, vec2,
 };
+use laurus_platform::frame::{CLOSES, MAXIMIZES, MINIMIZES, PEN, RESTORES, RESTORES_OVER};
 
 use crate::look;
 
 const HALVES_A_POINT: f32 = 2.0;
-const PEN: f32 = 1.1;
 const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
 const PARTS: [(&str, Icon); 98] = [
@@ -562,13 +562,10 @@ impl Icon {
             ],
             Self::Open => &[Line(&[[-6, -2], [0, 4], [6, -2]])],
             Self::Closed => &[Line(&[[-2, -6], [4, 0], [-2, 6]])],
-            Self::Minimize => &[Line(&[[-6, 0], [6, 0]])],
-            Self::Maximize => &[Frame([-6, -6], [6, 6], 0)],
-            Self::Restore => &[
-                Frame([-6, -2], [2, 6], 0),
-                Line(&[[-2, -2], [-2, -6], [6, -6], [6, 2], [2, 2]]),
-            ],
-            Self::Close => &[Line(&[[-6, -6], [6, 6]]), Line(&[[-6, 6], [6, -6]])],
+            Self::Minimize => &[Line(&MINIMIZES)],
+            Self::Maximize => &[Frame(MAXIMIZES[0], MAXIMIZES[1], 0)],
+            Self::Restore => &[Frame(RESTORES[0], RESTORES[1], 0), Line(&RESTORES_OVER)],
+            Self::Close => &[Line(&CLOSES[0]), Line(&CLOSES[1])],
             Self::Place => &[
                 Ring([0, 0], 6),
                 Line(&[[0, -12], [0, -8]]),

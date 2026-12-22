@@ -2,8 +2,8 @@ use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, 
 
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    Board, Cursor, Decorations, Edge, Event, Framing, Key, Picture, Request, Scale, Scroll, Size,
-    Steer, Wait, Writing,
+    Board, Cursor, Decorations, Event, Framing, Key, Picture, Request, Scale, Scroll, Size, Steer,
+    Wait, Writing,
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -15,7 +15,7 @@ use wayland_client::{
     globals::{GlobalList, registry_queue_init},
     protocol::{
         wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_seat::WlSeat,
-        wl_surface::WlSurface,
+        wl_subcompositor::WlSubcompositor, wl_surface::WlSurface,
     },
 };
 use wayland_protocols::{
@@ -39,10 +39,7 @@ use wayland_protocols::{
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::Mode,
         },
-        shell::client::{
-            xdg_toplevel::{ResizeEdge, XdgToplevel},
-            xdg_wm_base::XdgWmBase,
-        },
+        shell::client::{xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase},
         toplevel_icon::v1::client::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     },
 };
@@ -55,6 +52,7 @@ use crate::{
     composing::Composing,
     dragging::Dragging,
     error::{Error, Op, Result},
+    frame::{Frame, Means},
     held::{Holding, Protocols},
     icon,
     keys::code_of,
@@ -77,8 +75,6 @@ const OPAQUE: u32 = u32::MAX;
 
 pub struct Window {
     queue: EventQueue<State>,
-    toplevel: XdgToplevel,
-    seat: WlSeat,
     state: State,
     presentation: Option<WpPresentation>,
     next: Picture,
@@ -171,9 +167,10 @@ impl Window {
             );
         }
 
+        let frame = framed(request, &compositor, viewporter.as_ref(), &globals, &handle);
         let framing = Framing {
             decorations: decorated(
-                request.decorations,
+                (request.decorations, frame.is_some()),
                 decorations.as_ref(),
                 &toplevel,
                 &handle,
@@ -206,7 +203,12 @@ impl Window {
 
         let mut state = State {
             events: Vec::new(),
+            queue: handle.clone(),
             surface,
+            shell_surface,
+            toplevel,
+            frame,
+            is_active: false,
             viewport,
             scaling,
             suggested: Suggested::default(),
@@ -242,6 +244,7 @@ impl Window {
                 offered(&globals, &handle, TEXT_INPUT_MANAGER),
                 &handle,
             ),
+            seat,
         };
 
         if state.cursor_shapes.is_none() {
@@ -324,8 +327,6 @@ impl Window {
 
         Ok(Self {
             queue,
-            toplevel,
-            seat,
             state,
             presentation,
             next: Picture(0),
@@ -476,9 +477,9 @@ impl laurus_platform::Window for Window {
 
     fn fill_the_screen(&mut self, fills: bool) {
         if fills {
-            self.toplevel.set_fullscreen(None);
+            self.state.toplevel.set_fullscreen(None);
         } else {
-            self.toplevel.unset_fullscreen();
+            self.state.toplevel.unset_fullscreen();
         }
     }
 
@@ -494,26 +495,7 @@ impl laurus_platform::Window for Window {
     }
 
     fn steer(&mut self, steer: Steer) {
-        match steer {
-            Steer::Minimize => self.toplevel.set_minimized(),
-            Steer::Maximize => self.toplevel.set_maximized(),
-            Steer::Restore => self.toplevel.unset_maximized(),
-
-            Steer::Move => {
-                if let Some(serial) = self.state.pressed {
-                    self.toplevel._move(&self.seat, serial);
-                    self.state.lets_the_buttons_go();
-                }
-            }
-
-            Steer::Resize(edge) => {
-                if let Some(serial) = self.state.pressed {
-                    self.toplevel
-                        .resize(&self.seat, serial, resize_edge_of(edge));
-                    self.state.lets_the_buttons_go();
-                }
-            }
-        }
+        self.state.steer(steer);
     }
 
     fn keep_the_screen_lit(&mut self, lit: bool) {
@@ -589,43 +571,67 @@ impl laurus_platform::Window for Window {
     }
 }
 
+fn framed(
+    request: &Request,
+    compositor: &WlCompositor,
+    viewporter: Option<&WpViewporter>,
+    globals: &GlobalList,
+    handle: &QueueHandle<State>,
+) -> Option<Frame> {
+    if request.decorations == Decorations::ByTheWindow {
+        return None;
+    }
+
+    let (parts, memory) =
+        offered(globals, handle, ONLY_VERSION).zip(offered(globals, handle, SHARED_MEMORY))?;
+
+    Some(Frame::of(
+        Means {
+            compositor: compositor.clone(),
+            parts,
+            memory,
+            viewporter: viewporter.cloned(),
+        },
+        request.letters,
+        request.title.clone(),
+        request.least,
+    ))
+}
+
 fn decorated(
-    asked: Decorations,
+    (asked, has_a_frame): (Decorations, bool),
     manager: Option<&ZxdgDecorationManagerV1>,
     toplevel: &XdgToplevel,
     handle: &QueueHandle<State>,
 ) -> Decorations {
-    let Some(manager) = manager else {
-        if asked == Decorations::ByTheCompositor {
-            missing(
-                ZxdgDecorationManagerV1::interface().name,
-                "the window has no title bar",
-            );
-        }
+    let drawn_here = if has_a_frame {
+        Decorations::ByTheBackend
+    } else {
+        Decorations::ByTheWindow
+    };
 
-        return Decorations::ByTheWindow;
+    if asked != Decorations::ByTheWindow && !has_a_frame && manager.is_none() {
+        missing(
+            WlSubcompositor::interface().name,
+            "the window has no title bar",
+        );
+    }
+
+    let Some(manager) = manager else {
+        return drawn_here;
     };
 
     manager
         .get_toplevel_decoration(toplevel, handle, ())
         .set_mode(match asked {
             Decorations::ByTheCompositor => Mode::ServerSide,
-            Decorations::ByTheWindow => Mode::ClientSide,
+            Decorations::ByTheBackend | Decorations::ByTheWindow => Mode::ClientSide,
         });
 
-    asked
-}
-
-const fn resize_edge_of(edge: Edge) -> ResizeEdge {
-    match edge {
-        Edge::Top => ResizeEdge::Top,
-        Edge::Bottom => ResizeEdge::Bottom,
-        Edge::Left => ResizeEdge::Left,
-        Edge::Right => ResizeEdge::Right,
-        Edge::TopLeft => ResizeEdge::TopLeft,
-        Edge::TopRight => ResizeEdge::TopRight,
-        Edge::BottomLeft => ResizeEdge::BottomLeft,
-        Edge::BottomRight => ResizeEdge::BottomRight,
+    if asked == Decorations::ByTheCompositor {
+        asked
+    } else {
+        drawn_here
     }
 }
 

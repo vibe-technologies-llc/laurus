@@ -445,9 +445,17 @@ impl Dispatch<WlDataDevice, ()> for State {
             wl_data_device::Event::Selection { id } => shelf.is_selected(id),
 
             wl_data_device::Event::Enter {
-                id, serial, x, y, ..
+                id,
+                serial,
+                surface,
+                x,
+                y,
             } => {
-                let carried = id.and_then(|offer| shelf.hands_over(&offer));
+                let mut carried = id.and_then(|offer| shelf.hands_over(&offer));
+
+                if let Some(carried) = carried.as_mut().filter(|_| surface != state.surface) {
+                    carried.lists_files = false;
+                }
 
                 state
                     .dragging

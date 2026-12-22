@@ -1,6 +1,8 @@
 use std::{num::NonZeroU32, time::Instant};
 
-use laurus_platform::{Cursor, Decorations, Event, Extent, Framing, Press, Scale, Scroll, Size};
+use laurus_platform::{
+    Cursor, Decorations, Edge, Event, Extent, Framing, Press, Scale, Scroll, Size, Steer,
+};
 use rustix::time::ClockId;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
@@ -38,7 +40,7 @@ use wayland_protocols::{
         },
         shell::client::{
             xdg_surface::{self, XdgSurface},
-            xdg_toplevel::{self, XdgToplevel},
+            xdg_toplevel::{self, ResizeEdge, XdgToplevel},
             xdg_wm_base::{self, XdgWmBase},
         },
     },
@@ -49,6 +51,7 @@ use crate::{
     colour::Colour,
     composing::Composing,
     dragging::Dragging,
+    frame::{Frame, Stroke},
     held::Holding,
     keys::{button_of, key_at},
     typing::Typing,
@@ -69,6 +72,7 @@ pub struct Suggested {
     pub fills_the_screen: bool,
     pub is_maximized: bool,
     pub is_tiled: bool,
+    pub is_active: bool,
     pub decorations: Option<Decorations>,
     pub offers: Option<Offers>,
 }
@@ -81,7 +85,13 @@ pub struct Offers {
 
 pub struct State {
     pub events: Vec<Event>,
+    pub queue: QueueHandle<Self>,
     pub surface: WlSurface,
+    pub shell_surface: XdgSurface,
+    pub toplevel: XdgToplevel,
+    pub seat: WlSeat,
+    pub frame: Option<Frame>,
+    pub is_active: bool,
     pub viewport: Option<WpViewport>,
     pub scaling: Scaling,
     pub suggested: Suggested,
@@ -143,6 +153,7 @@ impl State {
 
     fn rescale(&mut self, scale: Scale) {
         self.scale = scale;
+        self.follow_the_frame();
         self.announce();
     }
 
@@ -155,18 +166,57 @@ impl State {
         }
     }
 
+    pub fn steer(&mut self, steer: Steer) {
+        match steer {
+            Steer::Minimize => self.toplevel.set_minimized(),
+            Steer::Maximize => self.toplevel.set_maximized(),
+            Steer::Restore => self.toplevel.unset_maximized(),
+
+            Steer::Move => {
+                if let Some(serial) = self.pressed {
+                    self.toplevel._move(&self.seat, serial);
+                    self.lets_the_buttons_go();
+                }
+            }
+
+            Steer::Resize(edge) => {
+                if let Some(serial) = self.pressed {
+                    self.toplevel
+                        .resize(&self.seat, serial, resize_edge_of(edge));
+                    self.lets_the_buttons_go();
+                }
+            }
+        }
+    }
+
+    const fn decorations_of(&self, mode: Mode) -> Option<Decorations> {
+        match mode {
+            Mode::ServerSide => Some(Decorations::ByTheCompositor),
+
+            Mode::ClientSide => Some(if self.frame.is_some() {
+                Decorations::ByTheBackend
+            } else {
+                Decorations::ByTheWindow
+            }),
+
+            _ => None,
+        }
+    }
+
     fn settle(&mut self) {
         let Suggested {
             extent,
             fills_the_screen,
             is_maximized,
             is_tiled,
+            is_active,
             decorations,
             offers,
         } = self.suggested;
 
         self.framing.is_maximized = is_maximized;
         self.framing.is_tiled = is_tiled;
+        self.is_active = is_active;
 
         if let Some(decorations) = decorations {
             self.framing.decorations = decorations;
@@ -191,8 +241,8 @@ impl State {
             self.extent
         };
 
-        self.extent = extent.unwrap_or(unsaid);
         self.fills_the_screen = fills_the_screen;
+        self.extent = extent.map_or(unsaid, |whole| self.within_the_frame(whole));
         self.suggested.extent = None;
 
         if let Some(viewport) = &self.viewport {
@@ -200,6 +250,7 @@ impl State {
         }
 
         self.configured = true;
+        self.follow_the_frame();
         self.announce();
         self.paint_blank();
     }
@@ -234,11 +285,16 @@ fn offers_of(capabilities: &[u8]) -> Offers {
     }
 }
 
-const fn decorations_of(mode: Mode) -> Option<Decorations> {
-    match mode {
-        Mode::ServerSide => Some(Decorations::ByTheCompositor),
-        Mode::ClientSide => Some(Decorations::ByTheWindow),
-        _ => None,
+const fn resize_edge_of(edge: Edge) -> ResizeEdge {
+    match edge {
+        Edge::Top => ResizeEdge::Top,
+        Edge::Bottom => ResizeEdge::Bottom,
+        Edge::Left => ResizeEdge::Left,
+        Edge::Right => ResizeEdge::Right,
+        Edge::TopLeft => ResizeEdge::TopLeft,
+        Edge::TopRight => ResizeEdge::TopRight,
+        Edge::BottomLeft => ResizeEdge::BottomLeft,
+        Edge::BottomRight => ResizeEdge::BottomRight,
     }
 }
 
@@ -309,7 +365,7 @@ impl Dispatch<XdgToplevel, ()> for State {
                 states,
             } => {
                 use xdg_toplevel::State::{
-                    Fullscreen, Maximized, TiledBottom, TiledLeft, TiledRight, TiledTop,
+                    Activated, Fullscreen, Maximized, TiledBottom, TiledLeft, TiledRight, TiledTop,
                 };
 
                 state.suggested = Suggested {
@@ -319,6 +375,7 @@ impl Dispatch<XdgToplevel, ()> for State {
                     fills_the_screen: says(&states, &[Fullscreen]),
                     is_maximized: says(&states, &[Maximized]),
                     is_tiled: says(&states, &[TiledLeft, TiledRight, TiledTop, TiledBottom]),
+                    is_active: says(&states, &[Activated]),
                     ..state.suggested
                 };
             }
@@ -506,11 +563,19 @@ impl Dispatch<WlPointer, ()> for State {
         match event {
             wl_pointer::Event::Enter {
                 serial,
+                surface,
                 surface_x,
                 surface_y,
-                ..
             } => {
                 state.holding.entered = Some(serial);
+
+                if let Some(part) = state.part_pointed_at(&surface) {
+                    state.moves_over_the_frame(part, [surface_x, surface_y]);
+                    state.show_the_cursor();
+
+                    return;
+                }
+
                 state.show_the_cursor();
 
                 state.events.push(Event::PointerEntered {
@@ -520,23 +585,30 @@ impl Dispatch<WlPointer, ()> for State {
 
             wl_pointer::Event::Leave { .. } => {
                 state.holding.entered = None;
-                state.lets_the_buttons_go();
-                state.events.push(Event::PointerLeft);
+
+                if !state.leaves_the_frame() {
+                    state.lets_the_buttons_go();
+                    state.events.push(Event::PointerLeft);
+                }
             }
 
             wl_pointer::Event::Motion {
                 surface_x,
                 surface_y,
                 ..
-            } => state.events.push(Event::PointerMoved {
-                to: state.scale.position_in_pixels(surface_x, surface_y),
-            }),
+            } => {
+                if !state.goes_on_over_the_frame([surface_x, surface_y]) {
+                    state.events.push(Event::PointerMoved {
+                        to: state.scale.position_in_pixels(surface_x, surface_y),
+                    });
+                }
+            }
 
             wl_pointer::Event::Button {
                 button,
                 state: WEnum::Value(pressed),
                 serial,
-                ..
+                time,
             } => {
                 let press = press_of(pressed == ButtonState::Pressed);
 
@@ -545,6 +617,19 @@ impl Dispatch<WlPointer, ()> for State {
 
                 if press == Press::Pressed {
                     state.pressed = Some(serial);
+                }
+
+                let stroke = Stroke {
+                    button: button_of(button),
+                    press,
+                    time,
+                };
+
+                if state.strikes_the_frame(stroke) {
+                    return;
+                }
+
+                if press == Press::Pressed {
                     state.held.push(button);
                 }
 
@@ -584,7 +669,7 @@ impl Dispatch<WlPointer, ()> for State {
             wl_pointer::Event::Frame => {
                 let scroll = std::mem::take(&mut state.scroll);
 
-                if !scroll.is_nothing() {
+                if !scroll.is_nothing() && !state.is_over_the_frame() {
                     state.events.push(Event::Scrolled(scroll));
                 }
             }
@@ -607,7 +692,7 @@ impl Dispatch<ZxdgToplevelDecorationV1, ()> for State {
             mode: WEnum::Value(mode),
         } = event
         {
-            state.suggested.decorations = decorations_of(mode);
+            state.suggested.decorations = state.decorations_of(mode);
         }
     }
 }

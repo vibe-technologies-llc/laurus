@@ -48,7 +48,7 @@ pub fn bar(ui: &mut Ui, bench: &mut Bench, docks: &Docks, framing: Framing) -> O
             let bar = whole.expand2(vec2(look::PAD, 0.0));
 
             let ends = if draws_its_own {
-                bar.right() - decorations::width_of_the_controls(framing) - look::PAD
+                bar.right() - framing.width_of_the_controls() - look::PAD
             } else {
                 whole.right()
             };

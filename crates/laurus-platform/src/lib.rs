@@ -1,4 +1,5 @@
 pub mod event;
+pub mod frame;
 pub mod geometry;
 pub mod icon;
 pub mod key;
@@ -9,6 +10,7 @@ pub mod window;
 
 pub use crate::{
     event::{Button, Event, Modifiers, Picture, Press, Scroll},
+    frame::{Control, Grip, Lettering, Letters},
     geometry::{Extent, Position, Scale, Size},
     icon::Icon,
     key::Key,

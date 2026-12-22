@@ -15,7 +15,7 @@ use wayland_protocols::wp::{
     },
 };
 
-use crate::state::State;
+use crate::{frame::Frame, state::State};
 
 pub struct Protocols {
     pub constraints: ZwpPointerConstraintsV1,
@@ -99,7 +99,9 @@ impl State {
 
     pub fn show_the_cursor(&self) {
         if let (Some(cursor), Some(serial)) = (&self.cursor, self.holding.entered) {
-            cursor.set_shape(serial, shape_of(self.points_with));
+            let over_the_frame = self.frame.as_ref().and_then(Frame::cursor);
+
+            cursor.set_shape(serial, shape_of(over_the_frame.unwrap_or(self.points_with)));
         }
     }
 

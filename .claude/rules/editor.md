@@ -378,8 +378,8 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   drawing the title bar itself the bar is only the application's, and there are never two
   (`where_the_compositor_draws_the_title_bar_the_editor_draws_none_of_it`).
 - **The window's edges resize it** while it is neither maximized, tiled nor fills the screen
-  (`is_resized_by_its_edges`): a few points along each edge and more at a corner (`edge_at`, tested without a
-  window), where the cursor says which way and egui hears neither the pointer nor the press
+  (`is_resized_by_its_edges`): a few points along each edge and more at a corner (`edge_at`, over the
+  `Edge::held_at` a game's own frame is held by), where the cursor says which way and egui hears neither the pointer nor the press
   (`an_edge_resizes_the_window_and_what_lies_under_it_hears_nothing_of_the_press`). A drag begun inside is not taken by
   an edge it comes to. Move, resize, minimize and maximize are asked of the window through the seam (`Oversight`'s
   `steers`), never of a backend.

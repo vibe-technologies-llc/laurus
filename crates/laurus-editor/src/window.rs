@@ -33,6 +33,7 @@ fn request() -> Request {
         is_a_game: false,
         icon: mark(),
         decorations: Decorations::ByTheWindow,
+        letters: None,
     }
 }
 

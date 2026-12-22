@@ -42,6 +42,7 @@ pub fn request() -> Request {
         is_a_game: false,
         icon: Vec::new(),
         decorations: Decorations::ByTheCompositor,
+        letters: None,
     }
 }
 

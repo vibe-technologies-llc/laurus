@@ -28,6 +28,7 @@ pub fn request(width: u32, height: u32) -> Request {
         is_a_game: false,
         icon: Vec::new(),
         decorations: Decorations::ByTheCompositor,
+        letters: None,
     }
 }
 
