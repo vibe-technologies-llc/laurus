@@ -18,6 +18,7 @@ const STEPS_HELD_UP_BEFORE_A_LEAP: usize = 6;
 const METRES_A_STEP_WHEN_HELD_UP: f64 = 0.01;
 const THE_FAR_END: f64 = 31.0;
 const THE_NEAR_END: f64 = -14.0;
+const THE_FOOT_OF_THE_LADDER: [f64; 3] = [30.4, -4.0, 0.4];
 const LOOSE: [&str; 4] = ["crate", "crate-atop", "barrel", "swing-plank"];
 
 struct Yard {
@@ -133,6 +134,45 @@ impl Yard {
         self.played.insert(clip);
     }
 
+    fn feet(&self) -> [f64; 2] {
+        let [across, up, _] = self.has::<Place>("runner").at;
+
+        [across, up]
+    }
+
+    fn does(&self) -> Doing {
+        self.has::<Walking>("runner").does()
+    }
+
+    fn asks(&mut self, frames_a_second: u32, by: [f32; 2], leaps: bool) {
+        let walks = Input::default().with(
+            "walk",
+            Now {
+                held: true,
+                by,
+                ..Now::default()
+            },
+        );
+        let input = if leaps {
+            walks.with(
+                "leap",
+                Now {
+                    held: true,
+                    pressed: true,
+                    ..Now::default()
+                },
+            )
+        } else {
+            walks
+        };
+
+        self.scenario.replay(&[Taped {
+            passed: Duration::from_secs(1) / frames_a_second,
+            steps: vec![input; 3],
+            ..Taped::default()
+        }]);
+    }
+
     fn nothing_is_amiss(&self) {
         let faults = &self.scenario.game.world.resource::<Faults>().0;
 
@@ -174,4 +214,70 @@ fn the_yard_is_run_and_leapt_through_to_its_end_and_back_within_its_plane() {
         yard.played.iter().map(String::as_str).collect::<Vec<_>>(),
         ["falls", "leaps", "stands", "walks"]
     );
+}
+
+#[test]
+fn the_ladder_of_the_yard_is_climbed_to_its_walkway_and_that_dropped_through_alike_at_any_rate() {
+    for frames_a_second in [30, 60, 240] {
+        let mut yard = Yard::begun();
+
+        let runner = yard.entity("runner");
+        let entities = &mut yard.scenario.game.world;
+
+        entities.get_mut::<Place>(runner).expect("a place").at = THE_FOOT_OF_THE_LADDER;
+
+        for _ in 0..frames_a_second / 4 {
+            yard.asks(frames_a_second, [0.0; 2], false);
+        }
+
+        let mut climbs = 0;
+
+        while yard.does() != Doing::OnFoot || climbs == 0 {
+            yard.asks(frames_a_second, [0.0, 1.0], false);
+            climbs += 1;
+
+            assert!(climbs < frames_a_second * 4, "{:?}", yard.feet());
+        }
+
+        let seconds = f64::from(climbs) / f64::from(frames_a_second);
+        let [across, atop] = yard.feet();
+
+        assert!((atop + 1.0).abs() < 0.02, "{frames_a_second}: {atop}");
+        assert!(
+            (across - THE_FOOT_OF_THE_LADDER[0]).abs() < 0.01,
+            "{across}"
+        );
+        assert!(
+            (seconds - 1.35).abs() < 0.05,
+            "{frames_a_second}: {seconds}"
+        );
+
+        while yard.at() > 28.5 {
+            yard.asks(frames_a_second, [-1.0, 0.0], false);
+        }
+
+        for _ in 0..frames_a_second / 2 {
+            yard.asks(frames_a_second, [0.0; 2], false);
+        }
+
+        let [_, on_the_walkway] = yard.feet();
+
+        while yard.does() == Doing::OnFoot {
+            yard.asks(frames_a_second, [0.0, -1.0], true);
+        }
+
+        while yard.does() != Doing::OnFoot {
+            yard.asks(frames_a_second, [0.0; 2], false);
+        }
+
+        let [_, on_the_plank_below] = yard.feet();
+
+        assert!((on_the_walkway + 1.0).abs() < 0.02, "{on_the_walkway}");
+        assert!(
+            (on_the_plank_below + 2.0).abs() < 0.02,
+            "{on_the_plank_below}"
+        );
+
+        yard.nothing_is_amiss();
+    }
 }

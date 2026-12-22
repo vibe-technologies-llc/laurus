@@ -696,7 +696,8 @@ itself is `2d.md`).
 - **Kinds are made and marked there** (`panels/tiling/kinds.rs`): one is added in a layout a set is drawn in, from the tile
   chosen on, or empty, to be marked by hand; the one in hand is renamed and taken out beside it. While its sides are marked, each
   tile of the palette is nine squares, the middle one saying it is of the kind and the rest the sides it joins on, lit where they
-  are marked; a drag marks or clears all it crosses as one deed
+  are marked, and beside it each other kind is a chip that says whether the one in hand joins it
+  (`a_kind_is_said_to_join_another_while_its_sides_are_marked_and_undone_as_one_deed`); a drag marks or clears all it crosses as one deed
   (`a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_it`).
 - **The pointer meets the tilemap's own plane** (`cell_under`), not what is drawn at the pixel, so it is answered in the
   same frame and a test needs no window. A stroke keeps the standing it began with, so a map that grows up or left under

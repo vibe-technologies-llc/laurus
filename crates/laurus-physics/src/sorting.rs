@@ -17,7 +17,10 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     outline::Outline,
     parts::{Body, Shape, Solid, Walker},
-    physics::{Embodied, InSolids, Moving, Physics, owned_by, solid_of, thinned_to, volume_of},
+    physics::{
+        Embodied, IS_A_PLATFORM, IS_CLIMBED, InSolids, Moving, Physics, is_a_platform, owned_by,
+        solid_of, thinned_to, volume_of,
+    },
     plane::Plane,
     walking::Walking,
 };
@@ -82,10 +85,29 @@ pub struct Looks<'a> {
     pub shape: Option<&'a FlatShape>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Serves {
+    #[default]
+    Solid,
+    Platform,
+    Ladder,
+}
+
 pub struct Fitted {
     pub at: Pose,
     pub shape: SharedShape,
     pub share: f64,
+    pub serves: Serves,
+}
+
+impl Serves {
+    const fn told(self) -> u128 {
+        match self {
+            Self::Solid => 0,
+            Self::Platform => IS_A_PLATFORM,
+            Self::Ladder => IS_CLIMBED,
+        }
+    }
 }
 
 impl Looks<'_> {
@@ -179,6 +201,7 @@ impl<'a> Made<'a> {
                     at,
                     shape,
                     share: 1.0,
+                    serves: Serves::Solid,
                 })
                 .collect()
         };
@@ -189,6 +212,7 @@ impl<'a> Made<'a> {
                     at: Pose::IDENTITY,
                     shape,
                     share: 1.0,
+                    serves: Serves::Solid,
                 })
                 .map(|fitted| {
                     if is_in_a_plane {
@@ -483,24 +507,45 @@ impl Sorting<'_, '_, '_> {
 
         let solids = shapes
             .into_iter()
-            .map(|Fitted { at, shape, share }| {
-                let built = made_of(solid, shape)
-                    .density(f64::from(solid.density) * share)
-                    .position(within * at)
-                    .sensor(lets_through)
-                    .active_events(tells)
-                    .active_collision_types(told_of)
-                    .active_hooks(hooks)
-                    .collision_groups(meets)
-                    .user_data(solid_of(entity, solid) | thinned_to(share));
+            .map(
+                |Fitted {
+                     at,
+                     shape,
+                     share,
+                     serves,
+                 }| {
+                    let told = self.physics.told_from_its_side(
+                        solid_of(entity, solid) | serves.told() | thinned_to(share),
+                    );
+                    let is_a_ladder = serves == Serves::Ladder;
+                    let hooks = if is_a_platform(told) {
+                        hooks | ActiveHooks::MODIFY_SOLVER_CONTACTS
+                    } else {
+                        hooks
+                    };
 
-                (
-                    at,
-                    self.physics
-                        .world
-                        .insert_collider(built, body.map(|(body, _)| body)),
-                )
-            })
+                    let built = made_of(solid, shape)
+                        .density(f64::from(solid.density) * share)
+                        .position(within * at)
+                        .sensor(lets_through || is_a_ladder)
+                        .active_events(if is_a_ladder && !lets_through {
+                            ActiveEvents::empty()
+                        } else {
+                            tells
+                        })
+                        .active_collision_types(told_of)
+                        .active_hooks(hooks)
+                        .collision_groups(meets)
+                        .user_data(told);
+
+                    (
+                        at,
+                        self.physics
+                            .world
+                            .insert_collider(built, body.map(|(body, _)| body)),
+                    )
+                },
+            )
             .collect();
 
         InSolids {

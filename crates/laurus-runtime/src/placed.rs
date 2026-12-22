@@ -11,7 +11,7 @@ use bevy_ecs::{
 use laurus_physics::{Body, Breaks, Cloth, Shard, Walker};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{
-    FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water,
+    FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tide, Tilemap, Water,
 };
 
 use crate::{
@@ -390,6 +390,9 @@ impl Placed {
         let mut standing_tilemaps =
             entities.query_filtered::<(Entity, &Standing), (With<Tilemap>, Without<Afar>)>();
 
+        let seconds = entities
+            .get_resource::<Tide>()
+            .map_or(0.0, |tide| tide.shown);
         let mut stood = mem::take(&mut self.flat);
 
         let mut stands = |entity: Entity, placings: Vec<Placing>| {
@@ -400,7 +403,7 @@ impl Placed {
         };
 
         for (entity, standing) in standing_tilemaps.iter(entities) {
-            stands(entity, sprites.tilemap_stood(entity, standing));
+            stands(entity, sprites.tilemap_stood(entity, standing, seconds));
         }
 
         for mut slots in stood.into_values() {

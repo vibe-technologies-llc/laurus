@@ -28,7 +28,8 @@ laurus_scene::part! {
         bounce: f32 = 0.0, Kind::number(0.0, 1.0, ""), "How much of a fall it gives back, from 0 to 1.";
         density: f32 = 700.0, DENSITY, "How heavy it is for its size, in kilograms a cubic metre, where its body says no weight.";
         lets_through: bool = false, Kind::Flag, "Whether it stops nothing and only tells who is in it.";
-        is_climbed: bool = false, Kind::Flag, "Whether one that walks into it climbs it, as a ladder.";
+        is_climbed: bool = false, Kind::Flag, "Whether one that walks into it climbs it, as a ladder. In a flat scene one that lets through is climbed in front of.";
+        is_a_platform: bool = false, Kind::Flag, "Whether one leaps up through it and stands on it, and drops through it by leaping crouched or with a wish down.";
         layer: String = String::new(), Kind::Text, "The name of the layer it is on.";
         passes: String = String::new(), Kind::Text, "The layers it goes through, named with commas between.";
         sounds_like: String = Sounds::Stone.name().to_owned(), Kind::OneOf(&Sounds::NAMES), "What it is made of to sound: stone, wood, glass, cloth, metal, earth or water.";
@@ -47,6 +48,7 @@ laurus_scene::part! {
         "Contact" [
             lets_through as "Lets through",
             is_climbed as "Can be climbed",
+            is_a_platform as "Is a platform",
             layer,
             passes as "Goes through",
         ]

@@ -375,3 +375,29 @@ fn a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_
     assert_eq!(painted, "1 1 2 .\n2 2 2 1\n2 . . 2\n");
     assert_eq!(filled, "1 1 2 .\n2 2 2 1\n2 2 2 2\n");
 }
+
+#[test]
+fn a_kind_is_said_to_join_another_while_its_sides_are_marked_and_undone_as_one_deed() {
+    let Some(mut driven) = Driven::over_tiles("tiles-joins") else {
+        return;
+    };
+
+    for _ in 0..2 {
+        driven.click_on("Add a kind of tile");
+        driven.click_on("Tiles marked by hand");
+    }
+
+    let apart = driven.tilemap().kinds;
+
+    driven.click_on("+kind");
+
+    let joined = driven.tilemap().kinds;
+    let undone = driven.document().can_undo();
+
+    driven.click_on("+kind");
+
+    assert_eq!(apart, "kind\nkind-2\n");
+    assert_eq!(joined, "kind\nkind-2 +kind\n");
+    assert_eq!(undone, Some("join kinds of tile"));
+    assert_eq!(driven.tilemap().kinds, apart);
+}

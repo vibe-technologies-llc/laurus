@@ -6,6 +6,7 @@ mod tests;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
+    mem,
 };
 
 pub use self::{layout::Layout, sides::Sides};
@@ -18,6 +19,7 @@ use crate::{
 pub const MOST_KINDS: usize = 256;
 pub const MOST_TILES_OF_KINDS: usize = 1 << 14;
 const BEFORE_ITS_SIDES: char = ':';
+const BEFORE_A_KIND_IT_JOINS: char = '+';
 
 pub type Cell = [usize; 2];
 type Joins = Option<Sides>;
@@ -39,6 +41,7 @@ pub enum Painted {
 pub struct TileKind {
     name: String,
     laid_out: Option<LaidOut>,
+    joins: BTreeSet<String>,
     marked: BTreeMap<u32, Joins>,
     tiles: BTreeMap<u32, Joins>,
     heeds_corners: bool,
@@ -47,6 +50,7 @@ pub struct TileKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Kinds {
     all: Vec<TileKind>,
+    joined: Vec<BTreeSet<usize>>,
     whose: BTreeMap<u32, usize>,
 }
 
@@ -79,7 +83,12 @@ fn marked(line: usize, word: &str) -> Result<(u32, Joins)> {
 }
 
 impl TileKind {
-    fn made(name: String, laid_out: Option<LaidOut>, marked: BTreeMap<u32, Joins>) -> Self {
+    fn made(
+        name: String,
+        laid_out: Option<LaidOut>,
+        joins: BTreeSet<String>,
+        marked: BTreeMap<u32, Joins>,
+    ) -> Self {
         let mut tiles: BTreeMap<u32, Joins> = laid_out
             .map(|laid| laid.layout.tiles(laid.first, laid.across))
             .into_iter()
@@ -94,6 +103,7 @@ impl TileKind {
         Self {
             name,
             laid_out,
+            joins,
             marked,
             tiles,
             heeds_corners,
@@ -130,12 +140,27 @@ impl TileKind {
                 &words[2..],
             ),
         };
+        let (joins, words): (Vec<&str>, Vec<&str>) = words
+            .iter()
+            .partition(|word| word.starts_with(BEFORE_A_KIND_IT_JOINS));
+        let joins = joins
+            .iter()
+            .map(|word| {
+                word.strip_prefix(BEFORE_A_KIND_IT_JOINS)
+                    .filter(|other| may_name_a_kind(other))
+                    .map(str::to_owned)
+                    .ok_or_else(|| Error::NotAMark {
+                        line,
+                        word: (*word).to_owned(),
+                    })
+            })
+            .collect::<Result<_>>()?;
         let marked = words
             .iter()
             .map(|word| marked(line, word))
             .collect::<Result<_>>()?;
 
-        Ok(Self::made((*name).to_owned(), laid_out, marked))
+        Ok(Self::made((*name).to_owned(), laid_out, joins, marked))
     }
 
     pub fn name(&self) -> &str {
@@ -144,6 +169,10 @@ impl TileKind {
 
     pub const fn laid_out(&self) -> Option<LaidOut> {
         self.laid_out
+    }
+
+    pub fn joins(&self) -> impl Iterator<Item = &str> {
+        self.joins.iter().map(String::as_str)
     }
 
     pub fn tiles(&self) -> impl Iterator<Item = (u32, Option<Sides>)> {
@@ -208,6 +237,10 @@ impl TileKind {
             }
         }
 
+        for other in &self.joins {
+            write!(text, " {BEFORE_A_KIND_IT_JOINS}{other}").ok();
+        }
+
         for (tile, joins) in &self.marked {
             match joins {
                 None => write!(text, " {tile}").ok(),
@@ -252,7 +285,26 @@ impl Kinds {
             }
         }
 
-        Ok(Self { all, whose })
+        let joined = all
+            .iter()
+            .enumerate()
+            .map(|(at, kind)| {
+                kind.joins
+                    .iter()
+                    .map(|name| {
+                        all.iter()
+                            .position(|other| other.name == *name)
+                            .ok_or_else(|| Error::JoinsNoKind {
+                                name: kind.name.clone(),
+                                other: name.clone(),
+                            })
+                    })
+                    .chain([Ok(at)])
+                    .collect::<Result<_>>()
+            })
+            .collect::<Result<_>>()?;
+
+        Ok(Self { all, joined, whose })
     }
 
     pub fn read(text: &str) -> Result<Self> {
@@ -317,7 +369,12 @@ impl Kinds {
 
         let mut all = self.all.clone();
 
-        all.push(TileKind::made(name.to_owned(), laid_out, BTreeMap::new()));
+        all.push(TileKind::made(
+            name.to_owned(),
+            laid_out,
+            BTreeSet::new(),
+            BTreeMap::new(),
+        ));
 
         Self::of_all(all)
     }
@@ -326,7 +383,11 @@ impl Kinds {
         let mut all = self.all.clone();
 
         if at < all.len() {
-            all.remove(at);
+            let gone = all.remove(at);
+
+            for kind in &mut all {
+                kind.joins.remove(&gone.name);
+            }
         }
 
         Self::of_all(all).unwrap_or_default()
@@ -340,10 +401,40 @@ impl Kinds {
         let mut all = self.all.clone();
 
         if let Some(kind) = all.get_mut(at) {
-            name.clone_into(&mut kind.name);
+            let before = mem::replace(&mut kind.name, name.to_owned());
+
+            for kind in &mut all {
+                if kind.joins.remove(&before) {
+                    kind.joins.insert(name.to_owned());
+                }
+            }
         }
 
         Self::of_all(all)
+    }
+
+    pub fn joins(&self, at: usize, other: usize) -> bool {
+        self.joined
+            .get(at)
+            .is_some_and(|joined| joined.contains(&other))
+    }
+
+    #[must_use]
+    pub fn joining(&self, at: usize, other: usize, joins: bool) -> Self {
+        let mut all = self.all.clone();
+
+        if at != other
+            && let Some(name) = self.at(other).map(|other| other.name.clone())
+            && let Some(kind) = all.get_mut(at)
+        {
+            if joins {
+                kind.joins.insert(name);
+            } else {
+                kind.joins.remove(&name);
+            }
+        }
+
+        Self::of_all(all).unwrap_or_default()
     }
 
     pub fn marks(&self, at: usize, tile: u32, joins: Option<Sides>) -> Result<Self> {
@@ -383,7 +474,7 @@ impl Kinds {
             let mut laid_out = kind.laid_out;
 
             changes(&mut marked, &mut laid_out);
-            *kind = TileKind::made(kind.name.clone(), laid_out, marked);
+            *kind = TileKind::made(kind.name.clone(), laid_out, kind.joins.clone(), marked);
         }
 
         Self::of_all(all)
@@ -396,7 +487,7 @@ impl Kinds {
                 beside([column, row], *away)
                     .and_then(|[column, row]| tiles.at(column, row))
                     .and_then(|tile| self.kind_of(tile))
-                    == Some(kind)
+                    .is_some_and(|other| self.joins(kind, other))
             })
             .fold(Sides::ALONE, |sides, away| sides.with(Sides::toward(away)))
             .without_loose_corners()

@@ -728,14 +728,16 @@ crate::part! {
         pixels: u32 = 16, Kind::number(1.0, 4096.0, "px"), "How many pixels a tile is across in the picture.";
         metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How far across a tile is, in metres.";
         tiles: String = String::new(), Kind::Text, "The grid as text, a row a line from the top: the number of a tile counted along the set, or . for none.";
-        kinds: String = String::new(), Kind::Text, "What its tiles are of, a kind a line, for painting that chooses each tile by its neighbours: a name, how it is laid out in the set, and tiles with the sides they join, as grass edges 0 4 or dirt 2:all 5:n+e.";
+        kinds: String = String::new(), Kind::Text, "What its tiles are of, a kind a line, for painting that chooses each tile by its neighbours: a name, how it is laid out in the set, other kinds it joins as if they were its own, and tiles with the sides they join, as grass edges 0 4 +dirt or dirt 2:all 5:n+e.";
+        feels: String = String::new(), Kind::Text, "How its tiles are to the touch where it is solid, a line a way: open, platform, ladder, slope 0 1 or ceiling 0 1, and the tiles that are so, by number, as 4-7 or by kind. A tile not named is whole.";
+        cycles: String = String::new(), Kind::Text, "Tiles that turn into one another by themselves, a cycle a line: the tiles in order, as 12-15, and how many go by a second.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
     },
     shown: {
         "" [tileset, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
-        "Grid" [pixels as "Tile in pixels", metres as "Tile in metres", tiles, kinds]
+        "Grid" [pixels as "Tile in pixels", metres as "Tile in metres", tiles, kinds, feels as "To the touch", cycles as "Moving tiles"]
         "Order" [layer, nearest as "Pixel art"]
     }
 }

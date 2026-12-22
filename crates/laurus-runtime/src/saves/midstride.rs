@@ -10,12 +10,14 @@ const GOES: &str = "goes";
 const WANTED: &str = "wanted";
 const HOLDS: &str = "holds";
 const LET_GO_OF: &str = "let_go_of";
+const DROPS: &str = "drops";
 const HELD: &str = "held";
 const ABOVE_THE_FEET: &str = "above_the_feet";
 const INTO: &str = "into";
 const FACING: &str = "facing";
 
 const A_CLIMBED_SOLID: &str = "climbed";
+const A_LADDER_IN_FRONT: &str = "in-front";
 const AN_EDGE: &str = "edge";
 const A_LEDGE: &str = "ledge";
 
@@ -42,6 +44,7 @@ fn pace_in(table: &Table, key: &str) -> Option<DVec3> {
 fn grip_written(grip: &Grip) -> Table {
     let held = match grip.held {
         Held::AClimbedSolid => A_CLIMBED_SOLID,
+        Held::ALadderInFront => A_LADDER_IN_FRONT,
         Held::AnEdge => AN_EDGE,
         Held::ALedge { .. } => A_LEDGE,
     };
@@ -62,6 +65,7 @@ fn grip_read(value: &Value) -> Option<Grip> {
     let table = value.as_table()?;
     let held = match table.get(HELD)?.as_str()? {
         A_CLIMBED_SOLID => Held::AClimbedSolid,
+        A_LADDER_IN_FRONT => Held::ALadderInFront,
         AN_EDGE => Held::AnEdge,
         A_LEDGE => Held::ALedge {
             above_the_feet: table
@@ -86,6 +90,8 @@ pub fn written(midstride: &Midstride) -> Value {
         .map(|grip| (HOLDS, grip_written(grip).into()));
     let let_go_of = midstride.let_go_of.map(|into| (LET_GO_OF, three(into)));
 
+    let drops = midstride.drops.then_some((DROPS, true.into()));
+
     let table: Table = [
         (DOES, in_words(midstride.does).into()),
         (GOES, three(midstride.goes)),
@@ -94,6 +100,7 @@ pub fn written(midstride: &Midstride) -> Value {
     .into_iter()
     .chain(holds)
     .chain(let_go_of)
+    .chain(drops)
     .map(|(key, value)| (key.to_owned(), value))
     .collect();
 
@@ -112,6 +119,10 @@ pub fn read(value: &Value) -> Option<Midstride> {
         wanted: pace_in(table, WANTED)?.as_vec3(),
         holds: table.get(HOLDS).and_then(grip_read),
         let_go_of: table.get(LET_GO_OF).and_then(is_three),
+        drops: table
+            .get(DROPS)
+            .and_then(Value::as_bool)
+            .unwrap_or_default(),
     })
 }
 
@@ -134,6 +145,7 @@ mod tests {
                 facing: DVec3::NEG_X,
             }),
             let_go_of: Some(DVec3::Z),
+            drops: true,
         }
     }
 
@@ -152,6 +164,7 @@ mod tests {
         for does in EVERY_DOING {
             for held in [
                 Held::AClimbedSolid,
+                Held::ALadderInFront,
                 Held::AnEdge,
                 Held::ALedge {
                     above_the_feet: 1.75,

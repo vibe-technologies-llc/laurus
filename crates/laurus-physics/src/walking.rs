@@ -1,4 +1,5 @@
 mod climbing;
+mod fronts;
 mod ledges;
 mod midstride;
 mod nimble;
@@ -19,7 +20,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_scene::{Clock, Place, Standing, truly_standing};
 use rapier3d_f64::prelude::{
-    ColliderHandle, QueryFilter, QueryPipeline, Ray, RigidBody, RigidBodyHandle,
+    Aabb, Collider, ColliderHandle, QueryFilter, QueryPipeline, Ray, RigidBody, RigidBodyHandle,
 };
 
 pub use self::{
@@ -29,15 +30,16 @@ pub use self::{
 };
 use self::{
     climbing::Hold,
+    fronts::{Front, Fronts},
     nimble::{Nimble, furthest_felt},
     steeped::Urge,
 };
 use crate::{
-    around::{Around, Bar, Meeting},
+    around::{Around, Bar, Meeting, Treads},
     form::vector,
     limbs::Limp,
     parts::Walker,
-    physics::{Embodied, Moving, Physics, wide},
+    physics::{Embodied, Moving, Physics, is_climbed, wide},
     plane::{Plane, WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE, flat, within_the_plane},
     vehicles::Seating,
 };
@@ -90,6 +92,8 @@ pub struct Walking {
     holds: Option<Hold>,
     swims: bool,
     let_go_of: Option<DVec3>,
+    drops: bool,
+    is_on_a_platform: bool,
     seems: Option<Seeming>,
     nimble: Nimble,
 }
@@ -112,6 +116,7 @@ pub struct WalksAlone {
 struct Walk<'a> {
     queries: QueryPipeline<'a>,
     around: Around,
+    fronts: Fronts,
     round: f64,
     half_its_height: f64,
     half_when_low: f64,
@@ -221,13 +226,21 @@ impl Walk<'_> {
             return false;
         }
 
-        let away = (hit.at - middle).with_y(0.0).normalize_or_zero();
+        self.is_walkable_just_past(hit, (hit.at - middle).with_y(0.0).normalize_or_zero())
+    }
+
+    fn is_walkable_just_past(&self, hit: &Meeting, away: DVec3) -> bool {
         let above = hit.at + away * FELT_FOR_PAST_AN_EDGE + DVec3::Y * FELT_FOR_FROM_ABOVE;
         let down = Ray::new(vector(above), vector(DVec3::NEG_Y));
 
         self.queries
             .cast_ray_and_get_normal(&down, FELT_FOR_FROM_ABOVE * 2.0, false)
             .is_some_and(|(_, felt)| self.is_walkable(wide(felt.normal)))
+    }
+
+    fn is_among_platforms(&self, middle: DVec3) -> bool {
+        self.around
+            .is_among_platforms(&Bar::upright(middle, self.half_its_height, self.round))
     }
 
     fn is_loose(&self, solid: ColliderHandle) -> bool {
@@ -364,6 +377,10 @@ impl Walk<'_> {
         if gone < self.least_gone_to_run_off_an_edge
             || hit.facing.dot(toward) < LEAST_FALLING_AWAY_OF_AN_EDGE
         {
+            return false;
+        }
+
+        if self.is_walkable_just_past(hit, toward) {
             return false;
         }
 
@@ -551,10 +568,17 @@ impl Walking {
         } else if let Some(hold) = self.holds
             && self.leaps > 0.0
         {
-            self.leaps = 0.0;
+            let up = f64::from(mem::take(&mut self.leaps));
+
             self.holds = None;
-            self.let_go_of = Some(hold.into);
-            self.goes = -hold.into * METRES_A_SECOND_LETTING_GO;
+            self.let_go_of = Some(hold.is_let_go_of_until_away_from());
+            self.goes = if !hold.is_in_front() {
+                -hold.into * METRES_A_SECOND_LETTING_GO
+            } else if wanted.y < 0.0 {
+                DVec3::ZERO
+            } else {
+                wanted.with_y(up)
+            };
         } else if self
             .holds
             .is_some_and(|hold| hold.lets_go_by_itself(wanted))
@@ -626,12 +650,22 @@ impl Walking {
         }
     }
 
+    fn is_asked_to_drop(&mut self, walker: &Walker) {
+        let wants_down = self.wanted.y < 0.0 || walker.crouches;
+
+        if self.stands && self.is_on_a_platform && wants_down && self.nimble.forgets_a_leap() {
+            self.drops = true;
+            self.stands = false;
+        }
+    }
+
     fn gathers(&mut self, walker: &Walker, steeped: &Steeped, seconds: f64, gravity: f64) {
         self.seems = None;
         self.lets_go(walker);
         self.is_lifted_by(steeped);
         self.nimble
             .is_asked_to_leap(f64::from(mem::take(&mut self.leaps)), walker);
+        self.is_asked_to_drop(walker);
 
         if let Some(hold) = self.holds {
             if hold.above_the_feet().is_some() {
@@ -717,6 +751,14 @@ impl Walking {
             self.goes = (landed.at - from) / seconds;
 
             landed
+        } else if let Some(hold) = self.holds.filter(Hold::is_in_front) {
+            let (landed, holds) =
+                walk.climbs_in_front(from, &hold, self.wanted.as_dvec3(), seconds);
+
+            self.holds = holds;
+            self.goes = (landed.at - from) / seconds;
+
+            landed
         } else if let Some(hold) = self.holds {
             let rises = hold.speed(self.wanted.as_dvec3()) * seconds;
             let (landed, holds) = walk.climbs(from, &hold, rises);
@@ -752,6 +794,10 @@ impl Walking {
         self.ground = landed.ground.filter(|_| !is_kept_off).map(|hit| hit.solid);
         self.stands = self.ground.is_some();
         self.swims &= !self.stands;
+        self.is_on_a_platform = self
+            .ground
+            .is_some_and(|ground| walk.is_passed_through(ground));
+        self.drops &= !self.stands && walk.is_among_platforms(landed.at);
 
         if self.holds.is_none() && !is_carried {
             let may_climb = self.let_go_of.is_none();
@@ -760,6 +806,11 @@ impl Walking {
             self.holds = walk
                 .held_ahead(landed.at, wanted, highest_edge, may_climb)
                 .filter(|hold| !self.stands || hold.speed(wanted) > 0.0)
+                .or_else(|| {
+                    may_climb
+                        .then(|| walk.held_in_front(landed.at, wanted, self.ground))
+                        .flatten()
+                })
                 .or_else(|| {
                     walked_off
                         .then(|| walk.held_behind(landed.at, by))
@@ -875,6 +926,26 @@ impl Physics {
         )
     }
 
+    fn climbed_in_front(&self, walker: RigidBodyHandle, [least, most]: [DVec3; 2]) -> Fronts {
+        let is_one =
+            |_: ColliderHandle, solid: &Collider| solid.is_sensor() && is_climbed(solid.user_data);
+        let filter = QueryFilter::new()
+            .exclude_rigid_body(walker)
+            .groups(self.meets(walker))
+            .predicate(&is_one);
+
+        Fronts::of(
+            self.world
+                .query_pipeline_with_filter(filter)
+                .intersect_aabb_conservative(Aabb::new(vector(least), vector(most)))
+                .map(|(solid, front)| Front {
+                    solid,
+                    shape: front.shared_shape().clone(),
+                    pose: *front.position(),
+                }),
+        )
+    }
+
     fn velocity_of(&self, solid: ColliderHandle, at: DVec3, is_heeded: BodyKind) -> DVec3 {
         self.world
             .colliders
@@ -901,6 +972,23 @@ impl Physics {
         }
     }
 
+    fn treads(&self, walking: &Walking, walk: &mut Walk<'_>, middle: DVec3, seconds: f64) {
+        if walking.holds.as_ref().is_some_and(Hold::is_in_front) {
+            walk.around.passes_every_platform();
+
+            return;
+        }
+
+        walk.around.treads(
+            &Treads {
+                from: Bar::upright(middle, walk.half_its_height, walk.round),
+                stands_on: walking.ground.filter(|_| walking.stands),
+                drops: walking.drops,
+            },
+            |solid| self.velocity_of(solid, middle, |_| true).y * seconds,
+        );
+    }
+
     fn gone_on_legs(
         &self,
         walking: &mut Walking,
@@ -920,6 +1008,7 @@ impl Physics {
         let mut walk = Walk {
             queries: self.others_than(body),
             around: Around::default(),
+            fronts: Fronts::default(),
             round: walker.round(upright),
             half_its_height: upright / 2.0,
             half_when_low: walker.height(true) / 2.0,
@@ -947,6 +1036,13 @@ impl Physics {
             furthest_felt(walker, walking.goes),
         );
 
+        if self.plane.is_some() {
+            let reach = DVec3::splat(upright + walking.goes_at_most(walker) * seconds);
+
+            walk.fronts = self.climbed_in_front(body, [feet - reach, feet + reach]);
+            walk.around.has_tops(walk.fronts.tops_under(feet));
+        }
+
         if walker.vaults > 0.0 && !walker.is_low {
             let from = walk.freed(feet + DVec3::Y * walk.half_its_height);
 
@@ -964,6 +1060,9 @@ impl Physics {
         walk.stands_as_tall_as(walker);
 
         let to_the_middle = DVec3::Y * walk.half_its_height;
+
+        self.treads(walking, &mut walk, feet + to_the_middle, seconds);
+
         let from = walk.freed(feet + to_the_middle);
         let by = walking.goes * seconds;
 
@@ -1018,6 +1117,7 @@ impl Physics {
         let mut walk = Walk {
             queries: self.others_than(body),
             around: Around::default(),
+            fronts: Fronts::default(),
             round,
             half_its_height: round,
             half_when_low: round,

@@ -3,8 +3,11 @@ mod changes;
 mod clips;
 mod clock;
 mod curve;
+mod cycles;
 mod elsewhere;
 mod error;
+mod feels;
+mod felt;
 mod following;
 #[cfg(test)]
 mod fuzzed;
@@ -24,6 +27,7 @@ mod prefab;
 mod project;
 mod registry;
 mod rewritten;
+mod runs;
 mod scene;
 mod shapes;
 mod showing;
@@ -41,8 +45,11 @@ pub use crate::{
     clips::{Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     clock::{Clock, Tide},
     curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
+    cycles::{Cycle, Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
+    feels::{Feel, Feels, MOST_TILES_FELT},
+    felt::{Bulk, FeltTiles, Side},
     header::{headed, undated},
     id::{Id, Known},
     keys::{Key, Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS, Onward, Unkeyed},

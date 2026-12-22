@@ -28,12 +28,13 @@ use crate::{
     thickets::{Line, Thickets},
 };
 
-const IS_CLIMBED: u128 = 1 << u64::BITS;
+pub const IS_CLIMBED: u128 = 1 << u64::BITS;
 const ENTITY_BITS: u128 = u64::MAX as u128;
 const SOUNDS_BEGIN_AT: u32 = u64::BITS + 1;
 const SOUNDS_BITS: u128 = 0xff;
 const THINNESS_BEGINS_AT: u32 = SOUNDS_BEGIN_AT + u8::BITS;
 const THINNESS_BITS: u128 = u32::MAX as u128;
+pub const IS_A_PLATFORM: u128 = 1 << (THINNESS_BEGINS_AT + u32::BITS);
 const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -143,6 +144,11 @@ pub fn sounding_as(entity: Entity, sounds: Sounds) -> u128 {
 pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
     sounding_as(entity, Sounds::named(&solid.sounds_like))
         | if solid.is_climbed { IS_CLIMBED } else { 0 }
+        | if solid.is_a_platform {
+            IS_A_PLATFORM
+        } else {
+            0
+        }
 }
 
 pub fn sounds_of(of: u128) -> Sounds {
@@ -164,6 +170,10 @@ pub fn volume_of(solid: &Collider) -> f64 {
 
 pub fn is_climbed(of: u128) -> bool {
     of & IS_CLIMBED != 0
+}
+
+pub fn is_a_platform(of: u128) -> bool {
+    of & IS_A_PLATFORM != 0
 }
 
 pub fn pose_of(standing: &Standing) -> Pose {
@@ -270,6 +280,14 @@ pub fn would_meet(world: &World, entity: Entity, toward: Vec3, farthest: f64) ->
 impl Physics {
     pub(crate) fn pose_of(&self, standing: &Standing) -> Pose {
         Plane::pose_in(self.plane, standing)
+    }
+
+    pub(crate) fn told_from_its_side(&self, of: u128) -> u128 {
+        if self.plane.is_some_and(Plane::is_seen_from_above) {
+            of & !IS_A_PLATFORM
+        } else {
+            of
+        }
     }
 
     pub(crate) fn felt_at(&self, at: DVec3) -> DVec3 {

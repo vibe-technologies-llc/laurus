@@ -7,6 +7,8 @@ use toml::{Table, Value};
 use crate::{
     changes::Changes,
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
+    cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
+    feels::Feels,
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     kinds::{Kinds, MOST_KINDS, Painted},
@@ -419,10 +421,10 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
 #[test]
 fn kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused() {
     Fuzzer::of_text(
-        ["grass edges 0 4 16:alone\ndirt 20:all 21:n+e 22\nstone counted-blob 32\nmoss blob 100 12\n"],
+        ["grass edges 0 4 +dirt 16:alone\ndirt 20:all 21:n+e 22\nstone counted-blob 32\nmoss blob 100 12\n"],
         [
             " ", "\n", "\r\n", ":", "+", "n", "ne", "e", "nw", "all", "alone", "edges", "blob",
-            "counted-edges", "counted-blob", "0", "4", "4294967295", "4294967296",
+            "counted-edges", "counted-blob", "+grass", "+dirt", "0", "4", "4294967295", "4294967296",
         ]
         .map(str::to_owned),
     )
@@ -441,6 +443,98 @@ fn kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused() {
             }
 
             kinds.paints(&mut tiles, &[([2, 2], Painted::Tile(None))]);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused() {
+    let kinds = Kinds::read("grass edges 0 4").expect("kinds");
+    let tiles = Tiles::read("0 1 20 .\n2 20 21 30\n. 32 16 31\n").expect("a grid");
+
+    Fuzzer::of_text(
+        ["platform grass 30-28\nopen 5\nslope 0 0.5 20\nceiling 1 0 21\nladder 31\nwhole 32\n"],
+        [
+            " ",
+            "\n",
+            "\r\n",
+            "-",
+            "open",
+            "whole",
+            "platform",
+            "ladder",
+            "slope",
+            "ceiling",
+            "grass",
+            "0",
+            "1",
+            "0.3",
+            "NaN",
+            "-0",
+            "1e-300",
+            "31",
+            "4294967295",
+        ]
+        .map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = Feels::read(text, &kinds);
+
+        if let Ok(feels) = &read {
+            let again = Feels::read(&feels.written(), &kinds).expect("how tiles feel");
+            let felt = tiles.felt(feels);
+
+            assert_eq!(&again, feels);
+            assert!(
+                felt.sides
+                    .iter()
+                    .chain(&felt.platforms)
+                    .chain(&felt.ladders)
+                    .flatten()
+                    .all(|corner| corner.is_finite() && corner.abs().max_element() <= 4.0)
+            );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn cycles_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text(
+        ["12-15 4\n20 21 20 23 2.5\n"],
+        [
+            " ",
+            "\n",
+            "\r\n",
+            "-",
+            "0",
+            "63",
+            "64",
+            "0.5",
+            "1e3",
+            "NaN",
+            "inf",
+            "4294967295",
+        ]
+        .map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = Cycles::read(text);
+
+        if let Ok(cycles) = &read {
+            let again = Cycles::read(&cycles.written()).expect("cycles");
+
+            assert_eq!(&again, cycles);
+            assert!(cycles.iter().count() <= MOST_CYCLES);
+            assert!(
+                cycles
+                    .iter()
+                    .all(|cycle| cycle.frames() <= MOST_FRAMES_OF_A_CYCLE
+                        && cycle.turned_by(1e6) < cycle.frames())
+            );
         }
 
         Verdict::of(&read)

@@ -1,7 +1,7 @@
 use glam::{DVec2, DVec3, Vec3};
 use laurus_asset::Laid;
 use laurus_core::{Corner, Grid};
-use laurus_scene::{Standing, Tiles};
+use laurus_scene::{Cycle, Cycles, Standing, Tiles};
 
 pub const TILES_A_CHUNK: u32 = 16;
 pub const LEAST_TEXELS_ACROSS_A_TILE: u32 = 4;
@@ -243,13 +243,50 @@ impl Tileset {
     }
 }
 
-pub fn cut(tiles: &Tiles, metres: f32, tileset: Tileset, [across, down]: [u32; 2]) -> Option<Cut> {
+pub fn tiles_in(
+    tiles: &Tiles,
+    [across, down]: [u32; 2],
+) -> impl Iterator<Item = ([usize; 2], u32)> + '_ {
+    let [first_column, first_row] = [across, down].map(|chunk| (chunk * TILES_A_CHUNK) as usize);
+
+    (0..TILES_A_CHUNK as usize)
+        .flat_map(|row| (0..TILES_A_CHUNK as usize).map(move |column| [column, row]))
+        .filter_map(move |[column, row]| {
+            tiles
+                .at(first_column + column, first_row + row)
+                .map(|tile| ([column, row], tile))
+        })
+}
+
+pub fn keeps_still(cycles: &Cycles) -> impl Fn(u32) -> Option<u32> + '_ {
+    |tile| cycles.whose(tile).is_none().then_some(tile)
+}
+
+pub fn turned<'a>(
+    cycles: &'a Cycles,
+    (number, cycle): (usize, &'a Cycle),
+    by: usize,
+) -> impl Fn(u32) -> Option<u32> + 'a {
+    move |tile| {
+        cycles
+            .whose(tile)
+            .filter(|(whose, _)| *whose == number)
+            .map(|(_, begins_at)| cycle.tile_after(begins_at, by))
+    }
+}
+
+pub fn cut(
+    tiles: &Tiles,
+    metres: f32,
+    tileset: Tileset,
+    chunk: [u32; 2],
+    shown: impl Fn(u32) -> Option<u32>,
+) -> Option<Cut> {
     let half = metres * TILES_A_CHUNK as f32 * 0.5;
     let grid = Grid {
         centre: [half, -half, 0.0],
         half,
     };
-    let first = [across, down].map(|chunk| (chunk * TILES_A_CHUNK) as usize);
 
     let mut cut = Cut {
         grid,
@@ -258,38 +295,36 @@ pub fn cut(tiles: &Tiles, metres: f32, tileset: Tileset, [across, down]: [u32; 2
         past_the_set: Vec::new(),
     };
 
-    for row in 0..TILES_A_CHUNK as usize {
-        for column in 0..TILES_A_CHUNK as usize {
-            let Some(tile) = tiles.at(first[0] + column, first[1] + row) else {
-                continue;
-            };
-            let Some([from, to]) = tileset.corners_of(tile) else {
-                cut.past_the_set.push(tile);
+    for ([column, row], tile) in tiles_in(tiles, chunk) {
+        let Some(tile) = shown(tile) else {
+            continue;
+        };
+        let Some([from, to]) = tileset.corners_of(tile) else {
+            cut.past_the_set.push(tile);
 
-                continue;
-            };
-            let [left, top] = [column as f32 * metres, -(row as f32) * metres];
-            let first_corner = (cut.corners.len() / laurus_core::BYTES_OF_A_CORNER) as u32;
+            continue;
+        };
+        let [left, top] = [column as f32 * metres, -(row as f32) * metres];
+        let first_corner = (cut.corners.len() / laurus_core::BYTES_OF_A_CORNER) as u32;
 
-            let corners = [
-                ([left, top], [from[0], from[1]]),
-                ([left + metres, top], [to[0], from[1]]),
-                ([left + metres, top - metres], [to[0], to[1]]),
-                ([left, top - metres], [from[0], to[1]]),
-            ];
+        let corners = [
+            ([left, top], [from[0], from[1]]),
+            ([left + metres, top], [to[0], from[1]]),
+            ([left + metres, top - metres], [to[0], to[1]]),
+            ([left, top - metres], [from[0], to[1]]),
+        ];
 
-            for ([x, y], at) in corners {
-                cut.corners.extend(grid.packed(&Corner {
-                    position: [x, y, 0.0],
-                    normal: Vec3::Z.to_array(),
-                    tangent: [1.0, 0.0, 0.0, 1.0],
-                    at,
-                }));
-            }
-
-            cut.indices
-                .extend(TWO_TRIANGLES.map(|corner| first_corner + corner));
+        for ([x, y], at) in corners {
+            cut.corners.extend(grid.packed(&Corner {
+                position: [x, y, 0.0],
+                normal: Vec3::Z.to_array(),
+                tangent: [1.0, 0.0, 0.0, 1.0],
+                at,
+            }));
         }
+
+        cut.indices
+            .extend(TWO_TRIANGLES.map(|corner| first_corner + corner));
     }
 
     (!cut.indices.is_empty()).then_some(cut)

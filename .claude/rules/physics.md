@@ -187,19 +187,38 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   through the depth, where it may not go, and sink. It weighs and floats by the depth it is written with: the share of it that is
   its own is packed into the collider (`thinned_to`, `volume_of`,
   `a_thing_as_thin_as_paper_stands_and_weighs_as_it_is_written`).
-- **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it, and what is felt is the edge
-  of all that is filled, as straight sides from corner to corner (`sides_of_what_is_filled`), drawn out in depth. A box a tile, or a row
+- **Tiles are solid by one outline.** A `solid` of shape `mesh` beside a `tilemap` is every tile in it as its `feels` says (*How tiles
+  feel* in `2d.md`), and what is felt is the edge of all that is filled, slopes with it, as straight sides from corner to corner
+  (`Tiles::felt`, `FeltTiles`), drawn out in depth. A box a tile, or a row
   of boxes, has a seam at every joint, and a box sliding over one catches on the corner it is a hair below; an outline has none
   inside it (`a_box_and_a_ball_slide_over_a_row_of_solid_tiles_without_catching_on_a_seam`,
   `a_walker_crosses_a_row_of_solid_tiles_without_a_snag_at_any_speed`). Tiles that are only to be seen go in a tilemap of their own
-  without a `solid`. What lets through, or is a fluid, is made of boxes instead (`boxes_of_what_is_filled`), since an outline has no
+  without a `solid`. What lets through, or is a fluid, is made of boxes and wedges instead (`Bulk`), since an outline has no
   inside to be in.
+- **A platform bears from above and lets through from below.** It is a `solid` that `is_a_platform`, or a tile that feels like one. The
+  walk is what decides for a walker (`Around::treads`): a top counts only if the feet were above it when the step began, its own rise
+  taken off, or if it is what is stood on, and nothing else of a platform is met at all, so a leap through one goes as it would with
+  nothing there (`a_leap_through_a_platform_never_snags_on_its_edge_whichever_way_it_goes`). One is dropped through by a leap asked
+  for on it with a wish down or crouched (`is_asked_to_drop`), until the feet are out of every platform, so those one over another are
+  dropped through one at a time. For what is loose the contact is taken out as it is solved (`KeptApart`): a platform bears what comes
+  onto it from above, sunk no deeper than one step of its fall, and lets by what is met deeper or from the side. Rapier's own helper
+  for this turns a pair away for good at the first touch from the side, which every crate sliding onto a platform begins with
+  (`a_crate_slides_from_ground_onto_platforms_over_slopes_and_back_without_catching`). Seen from above a platform is as whole as
+  anything.
+- **A wall of tiles that ends at a platform begins a fiftieth of a tile below it** (`level_with_platforms`), or a crate resting on the
+  platform a hair deep would meet the wall's corner.
 - **A flat `shape` is solid by its own outline** as a `mesh`, and a loose one as a `hull`, as models are
   (`a_flat_shape_is_solid_as_it_is_drawn`).
 - **A hinge turns within the picture**, clockwise as `roll` does, whatever the joint's own up, and its limits and its rest are said so
   (`a_hinge_in_a_flat_scene_swings_within_it_whatever_way_its_up_is`). A rail slides along the joint's up as ever.
 - **A walker walks along X alone.** What faces out of the picture is felt by the way it faces within it, or not at all, so no
   slope of a model's hull leads anyone off sideways. Leaps, ledges, vaults, kicks from a wall, ladders and water go as they do in 3D.
+- **A ladder in a flat scene is climbed in front of**: a `solid` that `is_climbed` and `lets_through`, or a tile that feels like a
+  ladder. In the plane one cannot walk into its face, so a wish up takes hold of what is behind the feet and up to half a body over
+  them (`Fronts`), and a wish down of what goes on below them. On it one goes up and down at the pace of any ladder and steps off
+  sideways once the wish is more across than up. Its top is a platform to stand on and climb down from; ladders one over another are
+  one; platforms it passes stop no climber. A leap lets go of it upward, or falls with a wish down. The hold is kept in a save as `in-front`
+  (`a_ladder_is_climbed_in_front_of_up_to_its_top_stood_on_there_and_come_down`).
 - **What is asked is asked within the plane**: `ray`, `sweep`, `within` and `would_meet` drop the depth of what they are given and
   tell a place at the depth they were asked from (`what_is_asked_of_a_flat_scene_is_asked_within_its_plane`).
 - **With `falls = false` the picture is the ground, seen from above.** Nothing falls. A walker is a disc as wide as it is, about its
@@ -350,7 +369,8 @@ Fields of `walker`, each 0 or neutral unless a scene says so, so who names none 
 - **A leap is not lost**: `leaps_late` after an edge or a wall ran out it is still made, `leaps_early` before landing it
   waits. One leap has one push; who leapt has no late one. Who has late leaps and runs off an edge leaves the ground
   as they pass it instead of rolling down its round (`is_run_off`), so a late leap starts at the edge's height; stairs
-  down are still followed.
+  down are still followed, and so is a slope one can walk that begins right past the crest (`is_walkable_just_past`), or every hill
+  would throw who runs over it (`a_walker_runs_over_a_hundred_seams_and_over_hills_without_leaving_the_ground_or_slowing`).
 - **Crouching at a run slides** (`slides`) at crouched height, steered little, gathering down slopes, until it is slow, or
   the crouch is let go and there is room above. A slide goes over edges, where creeping keeps from them.
 - **What is no higher than `vaults` is gone over without a leap**, begun just far enough before it that the feet are over its
@@ -374,7 +394,8 @@ Fields of `walker`, each 0 or neutral unless a scene says so, so who names none 
 
 - **A `solid` is climbed if it says `is_climbed`.** It is a thing of the touch, as `friction` is, and so a word on the
   solid and no part of its own: any shape has it, a prefab or a trunk that is strewn too, and the walk reads it off the
-  collider it met without asking the world. Give a ladder a box, not its rungs; what `lets_through` is not climbed.
+  collider it met without asking the world. Give a ladder a box, not its rungs; what `lets_through` is climbed in a
+  flat scene alone, in front of it.
 - **It is taken hold of by walking, falling or swimming into it**, and, walking off an edge, where one hangs right
   under: one turns and is on it. The wish into it or up climbs at `SHARE_OF_A_PACE_CLIMBED`, the wish away goes
   down, sideways does nothing, no wish hangs there.

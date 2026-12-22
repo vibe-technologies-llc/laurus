@@ -12,15 +12,15 @@ use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Laid, Texture, Wanted};
 use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_render::{ColoursIn, Gpu, Validation, World};
-use laurus_scene::{Sprite, Standing, Tilemap, Tiles};
+use laurus_scene::{Cycles, Sprite, Standing, Tilemap, Tiles};
 
 use super::{
     HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, Sprites, laid_alike, reach_of_a_sprite,
     sheet::Sheet,
     size_of_a_sprite, sprite_placed,
     tiled::{
-        Chunks, LEAST_TEXELS_ACROSS_A_TILE, TILES_A_CHUNK, Tileset, cut,
-        levels_keeping_tiles_apart, quad,
+        Chunks, Cut, LEAST_TEXELS_ACROSS_A_TILE, TILES_A_CHUNK, Tileset, cut, keeps_still,
+        levels_keeping_tiles_apart, quad, turned,
     },
 };
 use crate::{roots::Roots, watch::Watcher};
@@ -118,8 +118,8 @@ fn a_chunk_is_two_triangles_a_tile_and_says_which_tiles_its_set_lacks() {
     let tiles = Tiles::read("0 1 .\n. 9 3\n").expect("a grid");
     let tileset = Tileset::smooth(64, 32, 16);
 
-    let chunk = cut(&tiles, 2.0, tileset, [0, 0]).expect("a chunk");
-    let none = cut(&tiles, 2.0, tileset, [1, 0]);
+    let chunk = cut(&tiles, 2.0, tileset, [0, 0], Some).expect("a chunk");
+    let none = cut(&tiles, 2.0, tileset, [1, 0], Some);
 
     let corners: Vec<_> = chunk
         .corners
@@ -246,7 +246,7 @@ fn a_tile_read_nearest_is_inset_by_a_share_of_its_coarsest_texel_and_never_reach
     let nearest = Tileset::nearest(32, 32, 16, levels_keeping_tiles_apart([16; 2], [32, 32], 6));
 
     let reads = |tileset: Tileset| {
-        let chunk = cut(&tiles, 1.0, tileset, [0, 0]).expect("a chunk");
+        let chunk = cut(&tiles, 1.0, tileset, [0, 0], Some).expect("a chunk");
 
         chunk
             .corners
@@ -443,26 +443,26 @@ fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
 
     sprites.follow_until_all_is_here(&mut entities, &mut world);
 
-    let at_first = sprites.tilemap_stood(ground, &standing);
+    let at_first = sprites.tilemap_stood(ground, &standing, 0.0);
 
     paints(&mut entities, "0 .\n");
     sprites.follow(&mut entities, &mut world);
 
-    let as_it_changes = sprites.tilemap_stood(ground, &standing);
+    let as_it_changes = sprites.tilemap_stood(ground, &standing, 0.0);
 
     paints(&mut entities, ". 0\n");
     sprites.follow(&mut entities, &mut world);
 
-    let as_it_changes_again = sprites.tilemap_stood(ground, &standing);
+    let as_it_changes_again = sprites.tilemap_stood(ground, &standing, 0.0);
 
     sprites.follow_until_all_is_here(&mut entities, &mut world);
 
-    let changed = sprites.tilemap_stood(ground, &standing);
+    let changed = sprites.tilemap_stood(ground, &standing, 0.0);
 
     paints(&mut entities, "");
     sprites.follow(&mut entities, &mut world);
 
-    let cleared = sprites.tilemap_stood(ground, &standing);
+    let cleared = sprites.tilemap_stood(ground, &standing, 0.0);
 
     assert_eq!(at_first.len(), 1);
     assert_eq!(as_it_changes.len(), 1);
@@ -470,4 +470,46 @@ fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
     assert_eq!(changed.len(), 1);
     assert_ne!(changed[0].mesh, at_first[0].mesh);
     assert!(cleared.is_empty());
+}
+
+fn what_each_tile_reads(cut: &Cut) -> Vec<Vec2> {
+    cut.corners
+        .as_chunks::<BYTES_OF_A_CORNER>()
+        .0
+        .iter()
+        .step_by(4)
+        .map(|bytes| Vec2::from(cut.grid.unpacked(bytes).at) * 64.0)
+        .collect()
+}
+
+#[test]
+fn a_tile_that_turns_is_cut_apart_from_those_that_keep_still_and_begins_from_its_own_place() {
+    let tiles = Tiles::read("0 5 4\n6 1 9\n").expect("a grid");
+    let cycles = Cycles::read("4-6 2\n9 10 1").expect("cycles");
+    let tileset = Tileset::nearest(64, 64, 16, 1);
+
+    let still = cut(&tiles, 1.0, tileset, [0, 0], keeps_still(&cycles)).expect("two tiles");
+    let (number, water) = cycles.iter().enumerate().next().expect("a cycle");
+
+    let reads = |by: usize| {
+        cut(
+            &tiles,
+            1.0,
+            tileset,
+            [0, 0],
+            turned(&cycles, (number, water), by),
+        )
+        .map(|cut| what_each_tile_reads(&cut))
+        .expect("three tiles")
+    };
+    let of_the_tiles =
+        |tiles: [u32; 3]| tiles.map(|tile| Vec2::new((tile % 4) as f32, (tile / 4) as f32) * 16.0);
+
+    assert_eq!(still.indices.len(), 12);
+
+    for (by, tiles) in [[5, 4, 6], [6, 5, 4], [4, 6, 5]].into_iter().enumerate() {
+        for (read, own) in reads(by).into_iter().zip(of_the_tiles(tiles)) {
+            assert!((read - own).abs().max_element() < 0.1, "{by} {read} {own}");
+        }
+    }
 }

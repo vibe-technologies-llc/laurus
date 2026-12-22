@@ -24,7 +24,7 @@ use laurus_render::{
     ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
     Stillness, Texels, TextureId, Textured, World,
 };
-use laurus_scene::{Sprite, Standing, Tilemap, Tiles};
+use laurus_scene::{Cycles, Sprite, Standing, Tilemap, Tiles};
 use parking_lot::Mutex;
 
 pub use crate::sprites::{
@@ -42,8 +42,8 @@ use crate::{
     sprites::{
         sheet::Sheet,
         tiled::{
-            Chunks, Tileset, Windows, chunk_at, cut, levels_keeping_tiles_apart, quad,
-            texels_inset, two_triangles,
+            Chunks, Tileset, Windows, chunk_at, cut, keeps_still, levels_keeping_tiles_apart, quad,
+            texels_inset, tiles_in, turned, two_triangles,
         },
     },
     watch::{Eye, Watcher},
@@ -56,6 +56,7 @@ const SHARE_CUT_BELOW: f32 = 0.5;
 const PLACED_BEYOND_THE_EDGES: f64 = 0.5;
 const HELD_BEYOND_THE_EDGES: f64 = 1.0;
 const BITS_OF_A_CHUNK: u32 = 32;
+const BITS_OF_WHERE_A_CHUNK_IS: u32 = 20;
 const METRES_HIGH_UNSAID: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,15 +108,26 @@ enum Laying {
     Otherwise,
 }
 
+#[derive(Default)]
+struct Chunk {
+    still: Option<MeshId>,
+    turning: Vec<(usize, Vec<Option<MeshId>>)>,
+}
+
 struct Held {
     window: Windows,
     parcel: ParcelId,
-    chunks: BTreeMap<[u32; 2], MeshId>,
+    chunks: BTreeMap<[u32; 2], Chunk>,
+}
+
+struct Map {
+    tiles: Tiles,
+    cycles: Cycles,
 }
 
 struct Tiled {
     asked: Tilemap,
-    tiles: Option<Arc<Tiles>>,
+    map: Option<Arc<Map>>,
     held: Option<Held>,
     coming: bool,
     shown_until_held: Option<Box<Self>>,
@@ -135,7 +147,7 @@ enum Need {
     Chunks {
         entity: Entity,
         asked: Tilemap,
-        tiles: Arc<Tiles>,
+        map: Arc<Map>,
         window: Windows,
     },
 }
@@ -147,7 +159,7 @@ enum Brought {
         proportions: f32,
     },
     Chunks {
-        chunks: BTreeMap<[u32; 2], MeshId>,
+        chunks: BTreeMap<[u32; 2], Chunk>,
         past_the_set: BTreeSet<u32>,
         parcel: Parcel,
     },
@@ -629,7 +641,7 @@ impl Dresser {
     fn chunks(
         &self,
         asked: &Tilemap,
-        tiles: &Tiles,
+        Map { tiles, cycles }: &Map,
         window: &Windows,
         mut loader: Loader,
     ) -> laurus_render::Result<Brought> {
@@ -664,23 +676,46 @@ impl Dresser {
         let mut past_the_set = BTreeSet::new();
 
         for chunk in window.each() {
-            let Some(cut) = cut(tiles, asked.metres, tileset, chunk) else {
-                continue;
+            let mut mesh = |shown: &dyn Fn(u32) -> Option<u32>| {
+                let Some(cut) = cut(tiles, asked.metres, tileset, chunk, shown) else {
+                    return Ok(None);
+                };
+
+                past_the_set.extend(cut.past_the_set.iter().copied());
+
+                loader
+                    .mesh(&Shape {
+                        grid: cut.grid,
+                        corners: &cut.corners,
+                        indices: &cut.indices,
+                        material,
+                        holds: &[],
+                        besides: Besides::NOTHING,
+                        morphs: &[],
+                    })
+                    .map(Some)
             };
 
-            past_the_set.extend(cut.past_the_set.iter().copied());
+            let still = mesh(&keeps_still(cycles))?;
+            let turn_here: BTreeSet<usize> = tiles_in(tiles, chunk)
+                .filter_map(|(_, tile)| cycles.whose(tile))
+                .map(|(cycle, _)| cycle)
+                .collect();
+            let turning = cycles
+                .iter()
+                .enumerate()
+                .filter(|(number, _)| turn_here.contains(number))
+                .map(|(number, cycle)| {
+                    (0..cycle.frames())
+                        .map(|by| mesh(&turned(cycles, (number, cycle), by)))
+                        .collect::<laurus_render::Result<_>>()
+                        .map(|frames| (number, frames))
+                })
+                .collect::<laurus_render::Result<Vec<_>>>()?;
 
-            let mesh = loader.mesh(&Shape {
-                grid: cut.grid,
-                corners: &cut.corners,
-                indices: &cut.indices,
-                material,
-                holds: &[],
-                besides: Besides::NOTHING,
-                morphs: &[],
-            })?;
-
-            chunks.insert(chunk, mesh);
+            if still.is_some() || !turning.is_empty() {
+                chunks.insert(chunk, Chunk { still, turning });
+            }
         }
 
         Ok(Brought::Chunks {
@@ -695,11 +730,8 @@ impl Dresser {
             Need::Look(look) => self.look(look, loader),
 
             Need::Chunks {
-                asked,
-                tiles,
-                window,
-                ..
-            } => self.chunks(asked, tiles, window, loader),
+                asked, map, window, ..
+            } => self.chunks(asked, map, window, loader),
         };
 
         brought.map_err(|source| Error::Render { source })
@@ -731,12 +763,20 @@ impl Tiled {
                     "the tiles of a tilemap make no sense, so it is left out"
                 );
             })
-            .ok()
-            .map(Arc::new);
+            .ok();
+        let cycles = Cycles::of(asked)
+            .inspect_err(|error| {
+                tracing::error!(
+                    error = error as &dyn std::error::Error,
+                    tileset = asked.tileset,
+                    "how the tiles of a tilemap move makes no sense, so all of them keep still"
+                );
+            })
+            .unwrap_or_default();
 
         Self {
             asked: asked.clone(),
-            tiles,
+            map: tiles.map(|tiles| Arc::new(Map { tiles, cycles })),
             held: None,
             coming: false,
             shown_until_held: None,
@@ -769,16 +809,23 @@ impl Tiled {
     }
 
     fn window(&self, standing: &Standing, seen: &[Seen], beyond: f64) -> Windows {
-        let Some(tiles) = &self.tiles else {
+        let Some(map) = &self.map else {
             return Windows::default();
         };
 
         if seen.is_empty() {
-            return [Chunks::all_of(tiles)].into_iter().collect();
+            return [Chunks::all_of(&map.tiles)].into_iter().collect();
         }
 
         seen.iter()
-            .map(|seen| Chunks::seen_in(tiles, self.asked.metres, standing, &seen.grown_by(beyond)))
+            .map(|seen| {
+                Chunks::seen_in(
+                    &map.tiles,
+                    self.asked.metres,
+                    standing,
+                    &seen.grown_by(beyond),
+                )
+            })
             .collect()
     }
 
@@ -975,7 +1022,7 @@ impl Sprites {
             };
             let tiled = self.tilemaps.entry(*entity).or_insert(tiled);
 
-            let Some(tiles) = tiled.tiles.clone() else {
+            let Some(map) = tiled.map.clone() else {
                 tiled.forgets_what_was_shown(world);
 
                 continue;
@@ -1000,7 +1047,7 @@ impl Sprites {
             needs.push(Need::Chunks {
                 entity: *entity,
                 asked: tilemap.clone(),
-                tiles,
+                map,
                 window: tiled.window(standing, &self.seen, HELD_BEYOND_THE_EDGES),
             });
         }
@@ -1023,12 +1070,12 @@ impl Sprites {
                     Need::Chunks {
                         entity,
                         asked,
-                        tiles,
+                        map,
                         window,
                     } => Need::Chunks {
                         entity: *entity,
                         asked: asked.clone(),
-                        tiles: Arc::clone(tiles),
+                        map: Arc::clone(map),
                         window: window.clone(),
                     },
                 };
@@ -1061,7 +1108,7 @@ impl Sprites {
         if let Need::Chunks { entity, .. } = need
             && let Some(tiled) = self.tilemaps.get_mut(entity)
         {
-            tiled.tiles = None;
+            tiled.map = None;
             tiled.coming = false;
         }
     }
@@ -1174,31 +1221,47 @@ impl Sprites {
         })
     }
 
-    pub fn tilemap_stood(&self, entity: Entity, standing: &Standing) -> Vec<Placing> {
+    pub fn tilemap_stood(&self, entity: Entity, standing: &Standing, seconds: f64) -> Vec<Placing> {
         let Some(tiled) = self.tilemaps.get(&entity).map(Tiled::shown) else {
             return Vec::new();
         };
-        let Some(held) = &tiled.held else {
+        let Some((held, map)) = tiled.held.as_ref().zip(tiled.map.as_deref()) else {
             return Vec::new();
         };
 
+        let turned_by: Vec<usize> = map
+            .cycles
+            .iter()
+            .map(|cycle| cycle.turned_by(seconds))
+            .collect();
         let seen = tiled
             .window(standing, &self.seen, PLACED_BEYOND_THE_EDGES)
             .each()
             .filter(|chunk| held.window.has(*chunk))
             .collect::<Vec<_>>();
-        let wide = tiled
-            .tiles
-            .as_ref()
-            .map_or(0, |tiles| tiled::chunks_of(tiles)[0]);
+        let [wide, _] = tiled::chunks_of(&map.tiles);
 
         seen.into_iter()
-            .filter_map(|chunk| {
-                let mesh = *held.chunks.get(&chunk)?;
+            .filter_map(|chunk| held.chunks.get(&chunk).map(|held| (chunk, held)))
+            .flat_map(|(chunk, held)| {
+                let still = held.still.map(|mesh| (0, mesh));
+                let turning = held.turning.iter().filter_map(|(cycle, frames)| {
+                    frames[turned_by[*cycle]].map(|mesh| (*cycle as u32 + 1, mesh))
+                });
+
+                still
+                    .into_iter()
+                    .chain(turning)
+                    .map(move |(layer, mesh)| (chunk, layer, mesh))
+            })
+            .map(|(chunk, layer, mesh)| {
                 let [across, down] = chunk;
 
-                Some(Placing {
-                    whose: whose(entity, down * wide + across),
+                Placing {
+                    whose: whose(
+                        entity,
+                        layer << BITS_OF_WHERE_A_CHUNK_IS | (down * wide + across),
+                    ),
                     mesh,
                     turned: standing.turned,
                     at: layered(
@@ -1207,7 +1270,7 @@ impl Sprites {
                     ),
                     pose: None,
                     stillness: Stillness::Moves,
-                })
+                }
             })
             .collect()
     }
@@ -1226,7 +1289,7 @@ impl Sprites {
         }
 
         let tiled = self.tilemaps.get(&entity)?;
-        let tiles = tiled.tiles.as_ref()?;
+        let tiles = &tiled.map.as_ref()?.tiles;
         let metres = tiled.asked.metres;
 
         Some([

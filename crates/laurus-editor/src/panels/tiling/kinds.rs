@@ -8,6 +8,7 @@ pub const ADDS: &str = "add a kind of tile";
 pub const TAKES_OUT: &str = "take out a kind of tile";
 pub const RENAMES: &str = "rename a kind of tile";
 pub const MARKS: &str = "mark tiles";
+pub const JOINS: &str = "join kinds of tile";
 const LIKE: &str = "kind";
 const WIDE_OF_A_NAME: f32 = 96.0;
 const MARKS_ACROSS_A_TILE: f32 = 3.0;
@@ -216,9 +217,43 @@ pub fn row(
             tiling.marks = false;
             asked = Some(Asked::once(TAKES_OUT, Ok(kinds.without(chosen))));
         }
+
+        if tiling.marks
+            && let Some(joined) = joins(ui, kinds, chosen)
+        {
+            asked = Some(joined);
+        }
     });
 
     asked
+}
+
+fn joins(ui: &mut Ui, kinds: &Kinds, chosen: usize) -> Option<Asked> {
+    if kinds.iter().count() < 2 {
+        return None;
+    }
+
+    ui.add_space(look::PAD);
+    ui.label(RichText::new("Joins").color(look::QUIET));
+
+    kinds
+        .iter()
+        .enumerate()
+        .filter(|(other, _)| *other != chosen)
+        .fold(None, |asked, (other, kind)| {
+            let is_joined = kinds.joins(chosen, other);
+            let chip = look::toggle(ui, is_joined, format!("+{}", kind.name()))
+                .on_hover_text("Lay it as if tiles of this kind were its own, so it runs into them without an edge");
+
+            if chip.clicked() {
+                Some(Asked::once(
+                    JOINS,
+                    Ok(kinds.joining(chosen, other, !is_joined)),
+                ))
+            } else {
+                asked
+            }
+        })
 }
 
 fn meant_at(tile: Rect, at: Pos2) -> Meant {

@@ -130,6 +130,16 @@ impl Nimble {
         }
     }
 
+    pub fn forgets_a_leap(&mut self) -> bool {
+        let was_asked = self.waits.take().is_some();
+
+        if was_asked {
+            self.off_its_feet_for = None;
+        }
+
+        was_asked
+    }
+
     pub fn leaps(&mut self, stands: bool, walker: &Walker) -> Option<f64> {
         let has_just_left = self
             .off_its_feet_for

@@ -98,6 +98,8 @@ const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_no
 const KEYS_OF_LANES: &[&str] = &["keys_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const CLIPS: &[&str] = &["clips_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const KINDS: &[&str] = &["kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused"];
+const FEELS: &[&str] = &["how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused"];
+const CYCLES: &[&str] = &["cycles_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SHAPES: &[&str] =
     &["a_flat_shape_of_any_corners_is_cut_into_no_more_than_it_may_have_or_refused"];
 const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused"];
@@ -480,6 +482,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
     ("laurus-scene/src/clips.rs", TriedBy(CLIPS)),
+    ("laurus-scene/src/cycles.rs", TriedBy(CYCLES)),
+    ("laurus-scene/src/feels.rs", TriedBy(FEELS)),
+    ("laurus-scene/src/runs.rs", TriedBy(FEELS)),
     ("laurus-scene/src/header.rs", TriedBy(SCENES)),
     ("laurus-scene/src/keys.rs", TriedBy(KEYS_OF_LANES)),
     ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),

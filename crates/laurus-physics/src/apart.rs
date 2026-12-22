@@ -4,14 +4,28 @@ use bevy_ecs::{
     system::Query,
 };
 use laurus_scene::Clock;
-use rapier3d_f64::prelude::{ColliderHandle, PairFilterContext, PhysicsHooks, SolverFlags};
+use rapier3d_f64::prelude::{
+    ColliderHandle, ContactModificationContext, PairFilterContext, PhysicsHooks, RigidBodyHandle,
+    SolverFlags,
+};
 
-use crate::{breaking::Shard, physics::owner};
+use crate::{
+    breaking::Shard,
+    physics::{is_a_platform, owner},
+};
+
+const LEAST_UPWARD_TO_BEAR: f64 = 0.54;
+const METRES_SUNK_BY_WHAT_RESTS: f64 = 0.02;
+
+const NOT_MET: u32 = 0;
+const BEARS: u32 = 1;
+const PASSES: u32 = 2;
 
 #[derive(Debug, Default)]
 pub struct KeptApart {
     slipping: EntityHashSet,
     broke_from: EntityHashMap<Entity>,
+    seconds_of_a_step: f64,
 }
 
 impl KeptApart {
@@ -35,6 +49,7 @@ impl KeptApart {
         Self {
             slipping,
             broke_from,
+            seconds_of_a_step: clock.passed.as_secs_f64(),
         }
     }
 
@@ -63,5 +78,53 @@ impl PhysicsHooks for KeptApart {
             .is_some_and(|(one, other)| self.pass(one, other));
 
         (!pass).then_some(SolverFlags::COMPUTE_RIGID_IMPULSES)
+    }
+
+    fn modify_solver_contacts(&self, context: &mut ContactModificationContext<'_>) {
+        let [Some(one), Some(other)] =
+            [context.collider1, context.collider2].map(|solid| context.colliders.get(solid))
+        else {
+            return;
+        };
+
+        let above_the_platform = if is_a_platform(one.user_data) {
+            1.0
+        } else if is_a_platform(other.user_data) {
+            -1.0
+        } else {
+            return;
+        };
+
+        let speed = |body: Option<RigidBodyHandle>| {
+            body.and_then(|body| context.bodies.get(body))
+                .map_or(0.0, |body| body.linvel().y)
+        };
+        let falls = (speed(context.rigid_body1) - speed(context.rigid_body2)) * above_the_platform;
+        let deepest_landed = METRES_SUNK_BY_WHAT_RESTS + falls.max(0.0) * self.seconds_of_a_step;
+
+        let Some(met) = context.rigid_mut() else {
+            return;
+        };
+
+        let faces_up = met.normal.y * above_the_platform >= LEAST_UPWARD_TO_BEAR;
+        let sunk = met
+            .solver_contacts
+            .iter()
+            .map(|contact| -contact.dist)
+            .fold(0.0, f64::max);
+        let is_among_it = sunk > deepest_landed;
+
+        *met.user_data = match (*met.user_data, faces_up) {
+            _ if met.solver_contacts.is_empty() => NOT_MET,
+            (PASSES, true) if sunk <= 0.0 => BEARS,
+            (NOT_MET, true) if !is_among_it => BEARS,
+            (NOT_MET, false) if !is_among_it => NOT_MET,
+            (NOT_MET, _) => PASSES,
+            (before, _) => before,
+        };
+
+        if !faces_up || *met.user_data != BEARS {
+            met.solver_contacts.clear();
+        }
     }
 }

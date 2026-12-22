@@ -1,6 +1,7 @@
 use std::{
     fs::{self, File},
     path::Path,
+    time::Duration,
 };
 
 use glam::Vec3;
@@ -362,6 +363,105 @@ fn a_tileset_seen_from_afar_never_bleeds_a_tile_into_its_neighbour_read_nearest_
             smooth < 0.02,
             "{lighting:?}: a tile read smooth from afar took {smooth} of its red in green"
         );
+    }
+
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const TILES_THAT_MOVE: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+high = 4.0
+
+[sky]
+sun_height = 45.0
+sun_bearing = 180.0
+
+[entities.ground]
+place.at = [-2.0, 1.0, 0.0]
+tilemap = { tileset = "tiles.png", pixels = 16, nearest = true, cycles = "0-2 4", tiles = """
+0 1 3 0
+2 3 3 1
+""" }
+
+[entities.looking]
+name = "looking"
+place = {}
+view = {}
+"#;
+
+#[test]
+fn tiles_that_move_turn_by_the_clock_alike_at_any_frame_rate_beside_those_that_keep_still() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    sized_picture_into(&scratch.path("tiles.png"), [SIDE * 4, SIDE], |across, _| {
+        [
+            [200, 0, 0, 255],
+            [0, 200, 0, 255],
+            [0, 0, 200, 255],
+            [120, 120, 120, 255],
+        ][(across / SIDE) as usize]
+    });
+    fs::write(scratch.path("scene.toml"), TILES_THAT_MOVE).expect("a scene");
+
+    for frames_a_second in [30, 60, 240] {
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
+
+        let mut frames = 0;
+
+        for turned in 0..4_u32 {
+            let frames_by_then = frames_a_second * (2 + 5 * turned) / 20;
+
+            for _ in frames..frames_by_then {
+                stage.advance(Duration::from_secs(1) / frames_a_second);
+            }
+
+            frames = frames_by_then;
+
+            captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+
+            let (_, pixels) = shown(&into);
+            let leads = |left: f64, bottom: f64| {
+                let parts = channels_over(
+                    &pixels,
+                    [left + 0.2, left + 0.8],
+                    [bottom + 0.2, bottom + 0.8],
+                );
+
+                (0..3).max_by(|one, other| parts[*one].total_cmp(&parts[*other]))
+            };
+            let still = channels_over(&pixels, [-0.8, 0.8], [-0.8, -0.2]);
+
+            for (left, bottom, own) in [
+                (-2.0, 0.0, 0),
+                (-1.0, 0.0, 1),
+                (1.0, 0.0, 0),
+                (-2.0, -1.0, 2),
+                (1.0, -1.0, 1),
+            ] {
+                assert_eq!(
+                    leads(left, bottom),
+                    Some((own + turned as usize) % 3),
+                    "{frames_a_second} a second, turned {turned}, {left} {bottom}"
+                );
+            }
+
+            assert!((still[0] - still[1]).abs() < 12.0, "{still:?}");
+        }
     }
 
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);

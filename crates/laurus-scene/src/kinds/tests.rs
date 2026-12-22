@@ -294,3 +294,101 @@ fn a_tilemap_written_before_there_were_kinds_has_none_and_paints_as_it_did() {
     assert!(kinds.is_empty());
     assert_eq!(tiles.written(), "4 1\n");
 }
+
+fn every_way_around() -> impl Iterator<Item = [[bool; 3]; 3]> {
+    (0..1_u32 << 8).map(|way| {
+        let mut around = [[false; 3]; 3];
+
+        for (bit, [across, down]) in Sides::AROUND.into_iter().enumerate() {
+            around[(down + 1) as usize][(across + 1) as usize] = way >> bit & 1 == 1;
+        }
+
+        around[1][1] = true;
+        around
+    })
+}
+
+#[test]
+fn a_kind_that_joins_another_chooses_among_every_arrangement_as_if_that_were_its_own() {
+    let joining = kinds("earth blob 0 12 +stone\nstone blob 48 12\n");
+    let alone = kinds("earth blob 0 12\nstone blob 48 12\n");
+
+    for around in every_way_around() {
+        for turn in 0..3_usize {
+            let of = |column: usize, row: usize| {
+                usize::from([column, row] != [1, 1] && (column + row) % 3 != turn)
+            };
+            let painted = |all_of_one: bool| -> Vec<_> {
+                (0..9)
+                    .map(|at| [at % 3, at / 3])
+                    .filter(|[column, row]| around[*row][*column])
+                    .map(|[column, row]| {
+                        let kind = if all_of_one { 0 } else { of(column, row) };
+
+                        ([column, row], Painted::Kind(kind))
+                    })
+                    .collect()
+            };
+
+            let mut joined = grid(". . .\n. . .\n. . .\n");
+
+            let mut of_one = joined.clone();
+            let mut apart = joined.clone();
+
+            joining.paints(&mut joined, &painted(false));
+            alone.paints(&mut of_one, &painted(true));
+            alone.paints(&mut apart, &painted(false));
+
+            let has_stone = painted(false).iter().any(|([column, row], what)| {
+                let is_an_edge = *column == 1 || *row == 1;
+                let is_held_by_both = around[*row][1] && around[1][*column];
+
+                *what == Painted::Kind(1) && (is_an_edge || is_held_by_both)
+            });
+
+            assert_eq!(joined.at(1, 1), of_one.at(1, 1), "{around:?}");
+            assert_eq!(apart.at(1, 1) != of_one.at(1, 1), has_stone, "{around:?}");
+        }
+    }
+}
+
+#[test]
+fn only_the_kind_that_says_so_joins_and_it_turns_as_the_other_is_painted_beside_it() {
+    let kinds = kinds("earth edges 0 4 +stone\nstone edges 16 4\n");
+    let mut tiles = grid("12 .\n");
+
+    kinds.paints(&mut tiles, &[([1, 0], Painted::Kind(1))]);
+
+    let sides_at = |tiles: &Tiles, column: usize, kind: usize| {
+        kinds
+            .at(kind)
+            .and_then(|kind| kind.sides_of(tiles.at(column, 0)?))
+    };
+
+    assert_eq!(sides_at(&tiles, 0, 0), Some(sides("e")));
+    assert_eq!(sides_at(&tiles, 1, 1), Some(Sides::ALONE));
+
+    kinds.paints(&mut tiles, &[([1, 0], Painted::Tile(None))]);
+
+    assert_eq!(tiles.written(), "12 .\n");
+}
+
+#[test]
+fn a_kind_that_is_joined_is_followed_by_its_name_and_let_go_of_with_it() {
+    let text = "earth edges 0 4 +stone 40:all\nstone counted-edges 16\n";
+    let joined = kinds(text);
+
+    assert_eq!(joined.written(), text);
+    assert!(joined.joins(0, 1) && !joined.joins(1, 0) && joined.joins(1, 1));
+    assert!(joined.renamed(1, "rock").expect("a name").joins(0, 1));
+    assert_eq!(joined.without(1).written(), "earth edges 0 4 40:all\n");
+    assert_eq!(
+        joined.joining(1, 0, true).written(),
+        "earth edges 0 4 +stone 40:all\nstone counted-edges 16 +earth\n"
+    );
+    assert!(!joined.joining(0, 1, false).joins(0, 1));
+    assert!(matches!(
+        Kinds::read("earth 1 +stone"),
+        Err(Error::JoinsNoKind { .. })
+    ));
+}

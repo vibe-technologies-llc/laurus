@@ -87,6 +87,8 @@ pub enum Error {
     NotAMark { line: usize, word: String },
     #[error("two kinds of a tilemap are called {name}")]
     KindTwice { name: String },
+    #[error("{name} joins {other}, and no kind of the tilemap is called that")]
+    JoinsNoKind { name: String, other: String },
     #[error("tile {tile} is both of {one} and of {other}")]
     TileOfTwoKinds {
         tile: u32,
@@ -97,6 +99,41 @@ pub enum Error {
     TooManyKinds { most: usize },
     #[error("the kinds of a tilemap hold more than {most} tiles")]
     TooManyTilesOfKinds { most: usize },
+    #[error(
+        "{word} in line {line} of how a tilemap feels is nothing a tile can feel as: open, whole, platform, ladder, slope 0 1 and ceiling 0 1 are"
+    )]
+    NotAFeel { line: usize, word: String },
+    #[error(
+        "line {line} of how a tilemap feels leans by no two shares of a tile from 0 to 1, at its left and at its right"
+    )]
+    NotASlope { line: usize },
+    #[error(
+        "{word} in line {line} of how a tilemap feels is no tile, no run of them as 4-7 and none of its kinds"
+    )]
+    NoTileOrKind { line: usize, word: String },
+    #[error("how tile {tile} of a tilemap feels is said twice")]
+    TileFeltTwice { tile: u32 },
+    #[error("how a tilemap feels is said of more than {most} tiles")]
+    TooManyTilesFelt { most: usize },
+    #[error("line {line} of a tilemap's cycles is no cycle: its tiles as 4-7 and a rate are")]
+    NotACycle { line: usize },
+    #[error("{word} in line {line} of a tilemap's cycles is no tile and no run of them as 4-7")]
+    NoTileOfACycle { line: usize, word: String },
+    #[error(
+        "{word} in line {line} of a tilemap's cycles is no rate: tiles a second from {least} to {most} are"
+    )]
+    NotTurnedAt {
+        line: usize,
+        word: String,
+        least: f32,
+        most: f32,
+    },
+    #[error("line {line} of a tilemap's cycles goes through more than {most} tiles")]
+    CycleTooLong { line: usize, most: usize },
+    #[error("tile {tile} is in two of a tilemap's cycles")]
+    TileOfTwoCycles { tile: u32 },
+    #[error("a tilemap has more than {most} cycles")]
+    TooManyCycles { most: usize },
     #[error("{text} is no corner of a shape: two numbers of metres, across and up, are")]
     NotACorner { text: String },
     #[error("a shape has more than {most} corners")]

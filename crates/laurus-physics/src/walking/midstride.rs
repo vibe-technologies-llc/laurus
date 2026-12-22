@@ -22,6 +22,7 @@ pub struct Midstride {
     pub wanted: Vec3,
     pub holds: Option<Grip>,
     pub let_go_of: Option<DVec3>,
+    pub drops: bool,
 }
 
 impl Grip {
@@ -47,6 +48,7 @@ impl Walking {
                 facing: hold.facing,
             }),
             let_go_of: self.let_go_of,
+            drops: self.drops,
         })
     }
 
@@ -57,6 +59,7 @@ impl Walking {
             wanted,
             holds,
             let_go_of,
+            drops,
         } = midstride;
 
         Self {
@@ -66,6 +69,7 @@ impl Walking {
             goes,
             holds: holds.and_then(Grip::felt_for_again),
             let_go_of: let_go_of.and_then(DVec3::try_normalize),
+            drops,
             nimble: Nimble::default().put_right(does),
             ..Self::default()
         }

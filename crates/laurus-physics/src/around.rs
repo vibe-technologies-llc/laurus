@@ -4,12 +4,19 @@ use rapier3d_f64::{
     prelude::{ColliderHandle, QueryPipeline, Vector},
 };
 
-use crate::{form::vector, physics::wide, plane::within_the_plane};
+use crate::{
+    form::vector,
+    physics::{is_a_platform, wide},
+    plane::within_the_plane,
+};
 
 const TRIES_TO_MEET: usize = 12;
 const SIDES_OF_A_CYLINDER: u32 = 24;
 const MET_WITHIN: f64 = 1e-6;
 const LEAST_FACED_WITHIN_A_PLANE: f64 = 0.1;
+const LEAST_RISE_OF_WHAT_A_PLATFORM_FACES: f64 = 0.5;
+const SUNK_INTO_A_PLATFORM_AT_MOST: f64 = 1e-3;
+const TOUCHED_WITHIN: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bar {
@@ -25,6 +32,14 @@ struct Obstacle {
     least: DVec3,
     most: DVec3,
     solid: ColliderHandle,
+    is_passed: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Treads {
+    pub from: Bar,
+    pub stands_on: Option<ColliderHandle>,
+    pub drops: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,6 +111,10 @@ fn each_of(
     for corners in triangles {
         sees(corners.map(|corner| points[corner as usize]), 0.0);
     }
+}
+
+fn facing_of([a, b, c]: [DVec3; 3]) -> DVec3 {
+    (b - a).cross(c - a).normalize_or_zero()
 }
 
 fn nearest_on_a_triangle(point: DVec3, [a, b, c]: [DVec3; 3]) -> DVec3 {
@@ -184,6 +203,48 @@ impl Obstacle {
             least: a.min(b).min(c) - round,
             most: a.max(b).max(c) + round,
             solid,
+            is_passed: None,
+        }
+    }
+
+    fn of_a_platform(corners: [DVec3; 3], solid: ColliderHandle) -> Option<Self> {
+        let faces_up = facing_of([corners[0], corners[1], corners[2]]).y;
+
+        (faces_up >= LEAST_RISE_OF_WHAT_A_PLATFORM_FACES).then(|| Self {
+            is_passed: Some(true),
+            ..Self::new(corners, 0.0, solid)
+        })
+    }
+
+    fn is_beside(&self, feet: DVec3, round: f64) -> bool {
+        nearest_on_a_triangle(feet, self.corners).distance(feet) <= round + TOUCHED_WITHIN
+    }
+
+    fn is_trodden(&self, treads: &Treads, rose_by: f64) -> bool {
+        let Bar { low, round, .. } = treads.from;
+
+        if treads.drops && self.is_beside(low, round) {
+            return false;
+        }
+
+        let facing = facing_of(self.corners);
+        let above = (low - self.corners[0]).dot(facing);
+        let nearest = low - nearest_on_a_triangle(low, self.corners);
+
+        let is_rolled_off = || {
+            treads.stands_on == Some(self.solid)
+                && self.is_beside(low, round)
+                && nearest.length() >= round - SUNK_INTO_A_PLATFORM_AT_MOST
+                && nearest.y >= nearest.length() * LEAST_RISE_OF_WHAT_A_PLATFORM_FACES
+        };
+
+        above + rose_by * facing.y >= round - SUNK_INTO_A_PLATFORM_AT_MOST || is_rolled_off()
+    }
+
+    fn stops(&self, facing: DVec3) -> bool {
+        match self.is_passed {
+            None => true,
+            Some(is_passed) => !is_passed && facing.y >= LEAST_RISE_OF_WHAT_A_PLATFORM_FACES,
         }
     }
 
@@ -317,13 +378,17 @@ impl Around {
 
         for (solid, collider) in queries.intersect_aabb_conservative(region) {
             let pose = *collider.position();
-            let mut sees = |corners: [Vector; 3], round: f64| {
-                let obstacle =
-                    Obstacle::new(corners.map(|corner| wide(pose * corner)), round, solid);
+            let is_a_platform = is_a_platform(collider.user_data);
 
-                if obstacle.is_within(least, most) {
-                    obstacles.push(obstacle);
-                }
+            let mut sees = |corners: [Vector; 3], round: f64| {
+                let corners = corners.map(|corner| wide(pose * corner));
+                let obstacle = if is_a_platform {
+                    Obstacle::of_a_platform(corners, solid)
+                } else {
+                    Some(Obstacle::new(corners, round, solid))
+                };
+
+                obstacles.extend(obstacle.filter(|obstacle| obstacle.is_within(least, most)));
             };
 
             match collider.shape().as_typed_shape() {
@@ -370,6 +435,34 @@ impl Around {
         }
     }
 
+    pub fn has_tops(&mut self, tops: impl IntoIterator<Item = ([DVec3; 3], ColliderHandle)>) {
+        self.obstacles.extend(
+            tops.into_iter()
+                .filter_map(|(corners, solid)| Obstacle::of_a_platform(corners, solid)),
+        );
+    }
+
+    pub fn treads(&mut self, treads: &Treads, rose_by: impl Fn(ColliderHandle) -> f64) {
+        for obstacle in &mut self.obstacles {
+            if obstacle.is_passed.is_some() {
+                obstacle.is_passed =
+                    Some(!obstacle.is_trodden(treads, rose_by(obstacle.solid).max(0.0)));
+            }
+        }
+    }
+
+    pub fn passes_every_platform(&mut self) {
+        for obstacle in &mut self.obstacles {
+            obstacle.is_passed = obstacle.is_passed.map(|_| true);
+        }
+    }
+
+    pub fn is_among_platforms(&self, bar: &Bar) -> bool {
+        self.obstacles
+            .iter()
+            .any(|obstacle| obstacle.is_passed.is_some() && obstacle.is_beside(bar.low, bar.round))
+    }
+
     fn faced(&self, facing: DVec3) -> Option<DVec3> {
         if self.is_in_a_plane {
             let within = within_the_plane(facing);
@@ -403,6 +496,7 @@ impl Around {
 
             if let Some(met) = obstacle.met_by(bar, toward, from, farthest, kept)
                 && first.is_none_or(|first| met.far < first.far)
+                && obstacle.stops(met.facing)
                 && let Some(facing) = self.faced(met.facing)
             {
                 first = Some(Meeting { facing, ..met });
@@ -432,7 +526,7 @@ impl Around {
 
                 let depth = bar.round + obstacle.round - length;
 
-                (depth > 0.0).then_some((self.faced(facing)?, depth))
+                (depth > 0.0 && obstacle.stops(facing)).then_some((self.faced(facing)?, depth))
             })
             .max_by(|(_, one), (_, other)| one.total_cmp(other))
     }

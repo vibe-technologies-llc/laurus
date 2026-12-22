@@ -1,0 +1,144 @@
+use glam::DVec2;
+
+use super::{Bulk, Side};
+use crate::{feels::Feels, kinds::Kinds, tiles::Tiles};
+
+fn grid(text: &str) -> Tiles {
+    Tiles::read(text).expect("a grid")
+}
+
+fn feels(text: &str) -> Feels {
+    Feels::read(text, &Kinds::default()).expect("how tiles feel")
+}
+
+fn sides(tiles: &str, how: &str) -> Vec<Side> {
+    grid(tiles).felt(&feels(how)).sides
+}
+
+fn enclosed_by(sides: &[Side]) -> f64 {
+    sides
+        .iter()
+        .map(|[from, to]| from.perp_dot(*to) / 2.0)
+        .sum()
+}
+
+fn is_closed(sides: &[Side]) -> bool {
+    let sorted = |end: usize| {
+        let mut ends: Vec<[f64; 2]> = sides.iter().map(|side| side[end].to_array()).collect();
+
+        ends.sort_by(|one, other| one.partial_cmp(other).expect("finite"));
+        ends
+    };
+
+    sorted(0) == sorted(1)
+}
+
+fn has(sides: &[Side], from: [f64; 2], to: [f64; 2]) -> bool {
+    sides
+        .iter()
+        .any(|side| *side == [DVec2::from(from), DVec2::from(to)])
+}
+
+#[test]
+fn what_is_filled_is_ringed_by_as_few_straight_sides_as_it_has() {
+    for (tiles, count, area) in [
+        ("1 2 3 4\n5 6 7 8\n", 4, 8.0),
+        ("1 1 1\n1 . 1\n1 1 1\n", 8, 8.0),
+        ("1 .\n. 1\n", 8, 2.0),
+    ] {
+        let found = sides(tiles, "");
+
+        assert_eq!(found.len(), count, "{found:?}");
+        assert_eq!(enclosed_by(&found), area, "{found:?}");
+        assert!(is_closed(&found), "{found:?}");
+    }
+
+    assert!(sides(". .\n", "").is_empty());
+    assert!(Tiles::default().felt(&Feels::default()).sides.is_empty());
+}
+
+#[test]
+fn what_is_filled_is_covered_once_by_boxes() {
+    let bulks = grid("1 1 1 .\n1 1 1 .\n1 . 1 1\n")
+        .felt(&Feels::default())
+        .bulks;
+
+    let covered: f64 = bulks
+        .iter()
+        .map(|bulk| match bulk {
+            Bulk::Box([low, high]) => (*high - *low).element_product(),
+            Bulk::Wedge(_) => 0.0,
+        })
+        .sum();
+
+    assert_eq!(
+        bulks[0],
+        Bulk::Box([DVec2::new(0.0, -2.0), DVec2::new(3.0, 0.0)])
+    );
+    assert_eq!((bulks.len(), covered), (3, 9.0));
+}
+
+#[test]
+fn a_slope_of_many_tiles_is_one_side_and_joins_what_is_beside_it() {
+    let hill = ". . 8 9 . .\n. 8 1 1 9 .\n1 1 1 1 1 1\n";
+
+    let found = sides(hill, "slope 0 1 8\nslope 1 0 9");
+
+    assert!(has(&found, [3.0, 0.0], [1.0, -2.0]), "{found:?}");
+    assert!(has(&found, [5.0, -2.0], [3.0, 0.0]), "{found:?}");
+    assert_eq!(found.len(), 7, "{found:?}");
+    assert_eq!(enclosed_by(&found), 10.0);
+    assert!(is_closed(&found), "{found:?}");
+}
+
+#[test]
+fn a_gentle_slope_climbs_a_tile_over_several_and_a_ceiling_hangs_down() {
+    let slope = sides("4 5 1\n", "slope 0 0.5 4\nslope 0.5 1 5");
+    let ceiling = sides("1 6 .\n", "ceiling 1 0 6");
+    let half = sides("7 7 1\n", "slope 0.5 0.5 7");
+
+    assert!(has(&slope, [2.0, 0.0], [0.0, -1.0]), "{slope:?}");
+    assert_eq!((slope.len(), enclosed_by(&slope)), (4, 2.0), "{slope:?}");
+    assert!(has(&ceiling, [1.0, -1.0], [2.0, 0.0]), "{ceiling:?}");
+    assert_eq!((ceiling.len(), enclosed_by(&ceiling)), (4, 1.5));
+    assert!(has(&half, [2.0, -0.5], [2.0, 0.0]) || has(&half, [2.0, 0.0], [2.0, -0.5]));
+    assert_eq!((half.len(), enclosed_by(&half)), (6, 2.0), "{half:?}");
+    assert!(is_closed(&slope) && is_closed(&ceiling) && is_closed(&half));
+}
+
+#[test]
+fn a_platform_is_the_line_along_its_top_and_a_ladder_a_box_and_neither_fills_anything() {
+    let felt = grid("4 4 4 5\n. . . 5\n1 6 . 5\n").felt(&feels("platform 4\nladder 5\nopen 6"));
+
+    assert_eq!(felt.platforms, [[DVec2::new(3.0, 0.0), DVec2::ZERO]]);
+    assert_eq!(
+        felt.ladders,
+        [[DVec2::new(3.0, -3.0), DVec2::new(4.0, 0.0)]]
+    );
+    assert_eq!((felt.sides.len(), felt.bulks.len()), (4, 1));
+}
+
+#[test]
+fn a_part_of_a_map_is_felt_as_it_is_in_the_whole_of_it() {
+    let map = grid("1 1 1 1\n1 . . 1\n1 1 8 1\n1 1 1 1\n");
+    let how = feels("slope 0 1 8");
+
+    let whole = map.felt(&how);
+    let parts: f64 = [[0, 0], [2, 0], [0, 2], [2, 2]]
+        .into_iter()
+        .map(|[column, row]| {
+            map.felt_within(&how, [column, row], [column + 2, row + 2])
+                .sides
+                .iter()
+                .map(|[from, to]| from.distance(*to))
+                .sum::<f64>()
+        })
+        .sum();
+    let around: f64 = whole
+        .sides
+        .iter()
+        .map(|[from, to]| from.distance(*to))
+        .sum();
+
+    assert!((parts - around).abs() < 1e-9, "{parts} {around}");
+}

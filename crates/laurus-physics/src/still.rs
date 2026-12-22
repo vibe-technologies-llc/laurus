@@ -79,6 +79,10 @@ fn each_triangle(shape: &dyn Shape, pose: Pose, region: Aabb, told: &mut impl Fn
     }
 }
 
+pub(crate) fn each_triangle_of(shape: &dyn Shape, pose: Pose, mut told: impl FnMut([DVec3; 3])) {
+    each_triangle(shape, pose, shape.compute_aabb(&pose), &mut told);
+}
+
 pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool) -> Option<Felt> {
     let mut triangles = Vec::new();
 

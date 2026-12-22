@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use bevy_ecs::{query::With, world::World};
-use laurus_scene::{Packs, Tide, Unpacked, Water, Whole, Wind};
+use laurus_scene::{Packs, Tide, Tilemap, Unpacked, Water, Whole, Wind};
 
 use crate::net::moves::Garbled;
 
@@ -26,8 +26,12 @@ pub fn tide_of(world: &mut World) -> Option<f64> {
         .next()
         .is_some_and(|wind| wind.speed > 0.0);
     let is_wet = is_blown && world.query::<&Water>().iter(world).next().is_some();
+    let has_tiles_that_move = world
+        .query::<&Tilemap>()
+        .iter(world)
+        .any(|tilemap| !tilemap.cycles.is_empty());
 
-    is_wet.then(|| world.resource::<Tide>().stepped)
+    (is_wet || has_tiles_that_move).then(|| world.resource::<Tide>().stepped)
 }
 
 impl Stood {

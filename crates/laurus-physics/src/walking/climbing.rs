@@ -13,10 +13,10 @@ use crate::{
 
 const REACH_OF_A_HAND: f64 = 0.2;
 const HELD_A_LITTLE_OFF: f64 = 0.005;
-const HIGHER_THAN_A_STEP: f64 = 0.15;
+pub const HIGHER_THAN_A_STEP: f64 = 0.15;
 const FELT_FOR_OVER_AN_EDGE: f64 = 0.1;
 const LEAST_SHARE_OF_A_WISH: f64 = 0.5;
-const SHARE_OF_A_PACE_CLIMBED: f64 = 0.5;
+pub const SHARE_OF_A_PACE_CLIMBED: f64 = 0.5;
 const METRES_A_SECOND_PULLED_UP: f64 = 3.6;
 const METRES_A_SECOND_SUNK_TO_HANG: f64 = 1.2;
 const SHARE_OF_A_PACE_SIDLED: f64 = 0.25;
@@ -27,6 +27,7 @@ const WAYS_ALONG_AN_EDGE: [f64; 5] = [0.0, 0.6, -0.6, 1.2, -1.2];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Held {
     AClimbedSolid,
+    ALadderInFront,
     AnEdge,
     ALedge { above_the_feet: f64 },
 }
@@ -49,7 +50,7 @@ impl Hold {
         let up = (wanted.y + wanted.dot(self.into)).clamp(-most, most);
 
         match self.held {
-            Held::AClimbedSolid => up * SHARE_OF_A_PACE_CLIMBED,
+            Held::AClimbedSolid | Held::ALadderInFront => up * SHARE_OF_A_PACE_CLIMBED,
             Held::AnEdge => up,
             Held::ALedge { .. } if self.is_pulled_up_by(wanted) => METRES_A_SECOND_PULLED_UP,
             Held::ALedge { .. } => 0.0,
@@ -63,7 +64,19 @@ impl Hold {
     pub fn above_the_feet(&self) -> Option<f64> {
         match self.held {
             Held::ALedge { above_the_feet } => Some(above_the_feet),
-            Held::AClimbedSolid | Held::AnEdge => None,
+            Held::AClimbedSolid | Held::ALadderInFront | Held::AnEdge => None,
+        }
+    }
+
+    pub fn is_in_front(&self) -> bool {
+        self.held == Held::ALadderInFront
+    }
+
+    pub fn is_let_go_of_until_away_from(&self) -> DVec3 {
+        if self.is_in_front() {
+            DVec3::Y
+        } else {
+            self.into
         }
     }
 
@@ -102,7 +115,7 @@ impl Walk<'_> {
     fn felt(&self, at: DVec3, into: DVec3, held: Held) -> Option<Meeting> {
         let half = match held {
             Held::AClimbedSolid => (self.half_its_height / 2.0).max(self.round),
-            Held::AnEdge | Held::ALedge { .. } => self.half_its_height,
+            Held::ALadderInFront | Held::AnEdge | Held::ALedge { .. } => self.half_its_height,
         };
         let bar = Bar::upright(
             at - DVec3::Y * (self.half_its_height - half),
