@@ -141,7 +141,7 @@ pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "open_scene",
         title: "Open a scene",
-        says: "Opens a scene and says how many entities it has, its views, the parts it has as a whole (sky, clouds, fog, wind, flat) and whether it has changes not saved. Every other tool that takes a scene opens it too.",
+        says: "Opens a scene and says how many entities it has, its views, the parts it has as a whole (sky, clouds, fog, wind, flat, grain) and whether it has changes not saved. Every other tool that takes a scene opens it too.",
         takes: &[THE_SCENE],
         effect: Effect::Reads,
         does: open_scene,

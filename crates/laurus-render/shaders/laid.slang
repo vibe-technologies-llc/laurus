@@ -46,7 +46,9 @@ float4 fragmentMain(Varying varying) : SV_Target
     uint2 within = pixel - laid.at;
     bool isInside = all(pixel >= laid.at) && all(within < laid.size);
     float4 top = over[pixel];
-    float3 light = isInside ? under[within].rgb : float3(0.0, 0.0, 0.0);
+    float3 light = isInside
+        ? grained(under[within].rgb, laid.display, pixel)
+        : float3(0.0, 0.0, 0.0);
 
     if (any(top > 0.0))
     {

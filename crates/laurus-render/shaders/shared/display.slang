@@ -12,6 +12,7 @@ public struct Display
     public uint transfer;
     public float stepOfTheCode;
     public uint frame;
+    public float grain;
 };
 
 static const float GAIN = 1.7;
@@ -23,6 +24,13 @@ static const float GAMUT_COMPRESSED_BEYOND = 0.85;
 static const uint DITHER_STREAM = 11;
 static const float TOP_CODE = 1.0;
 static const float WHAT_FLOAT_ERROR_LEAVES_OF_THE_TOP = 1e-5;
+static const uint GRAIN_STREAM = 23;
+static const float GRAIN_OF_A_WHITE = 0.105;
+static const float SHARE_OF_THE_GRAIN_IN_COMMON = 0.87;
+static const float FURTHEST_A_GRAIN_STRAYS = 3.0;
+static const float DEEPEST_SHARE_A_GRAIN_TAKES = 0.6;
+static const float LOGISTIC_SPREADS_TO_ONE = 0.5513289;
+static const float LEAST_CHANCE = 1e-6;
 
 float curved(float light, uint transfer)
 {
@@ -85,6 +93,41 @@ public float3 developed(float3 exposed, Display display)
     float pale = pow(compressed, PALING);
 
     return lerp(within, float3(1.0, 1.0, 1.0), pale) * shown;
+}
+
+float3 logistic(inout Chance chance)
+{
+    float3 drawn = float3(chance.one(), chance.one(), chance.one());
+    float3 held = clamp(drawn, LEAST_CHANCE, 1.0 - LEAST_CHANCE);
+
+    return log(held / (1.0 - held)) * LOGISTIC_SPREADS_TO_ONE;
+}
+
+public float3 grained(float3 light, Display display, uint2 pixel)
+{
+    if (!(display.grain > 0.0))
+    {
+        return light;
+    }
+
+    Chance chance = Chance.of(pixel, display.frame, GRAIN_STREAM);
+    float3 own = logistic(chance);
+    float common = logistic(chance).x;
+    float3 mixed = common * sqrt(SHARE_OF_THE_GRAIN_IN_COMMON)
+        + own * sqrt(1.0 - SHARE_OF_THE_GRAIN_IN_COMMON);
+    float3 strayed = clamp(mixed, -FURTHEST_A_GRAIN_STRAYS, FURTHEST_A_GRAIN_STRAYS);
+
+    float3 counted = max(light, 0.0);
+    float3 squared = counted * counted;
+    float3 emitted = saturate(squared * squared * squared);
+    float3 spread = sqrt(counted * sqrt(counted))
+        * (1.0 - emitted)
+        * (display.grain * GRAIN_OF_A_WHITE);
+    float3 room = max(
+        min(counted * DEEPEST_SHARE_A_GRAIN_TAKES, max(display.headroom, 1.0) - counted),
+        0.0);
+
+    return light + clamp(strayed * spread, -room, room);
 }
 
 float3 dithered(float3 signal, Display display, uint2 pixel)

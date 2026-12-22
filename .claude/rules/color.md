@@ -128,6 +128,27 @@ The last step, and the only one that knows about a display.
   meter's factor and the mapping, and is what makes a lamp at dusk look bright on a display that
   cannot be.
 
+- **Grain is a look a scene may ask for** (`strength` of `[grain]`, `grained` in `shared/display.slang`), and no
+  scene has it unasked: at one it is what a picture traced for 64 frames and not reconstructed has left, chosen by
+  eye and measured on `scenes/yard.toml`, and at none the pass gives to the bit what it gives without it
+  (`with_no_strength_the_picture_is_the_same_to_the_bit_in_every_frame`).
+  - **It is laid on developed light, once for each shown pixel**: after upscaling, the meter and everything
+    remembered between frames, and before the encoding. So exposure never sees it
+    (`the_light_the_meter_reads_has_no_grain`), a still capture comes clean as soon as without it
+    (`a_still_picture_comes_clean_as_soon_with_grain_laid_over_it`) and has it on the picture it writes. Where
+    nothing lies over the world `developed.slang` lays it; where something does, `laid.slang`, on the world
+    alone and beneath the interface (`what_is_laid_over_the_world_has_no_grain`), so a generated picture has
+    grain of its own and none that was moved. Pictures of other eyes, of one aspect, likenesses and films
+    over the whole screen have none (`what_another_eye_sees_has_no_grain`). Raster and paths share both passes.
+  - **Its spread follows the light as noise left of counted light does**: as the three-quarter power of the light,
+    so the darker the more it shows beside what it lies on, fading out toward reference white, where what is
+    seen is what glows and carries none. Each pixel is drawn apart from its neighbours from a long-tailed
+    spread, mostly alike in its three channels and a little coloured, from the pixel and the frame's number.
+  - **It moves no light**: what is added is as often taken away, and never more than the light there, so black
+    stays black (`what_is_black_stays_black_under_any_grain`) and the mean stays
+    (`grain_keeps_the_mean_of_a_grey_within_a_step_dark_or_bright`). A window's seed is its frame and a
+    capture's the eye's, so a capture made twice is the same (`grain_is_new_every_frame_and_the_same_for_the_same_frame`).
+
 ## What the surface declares
 
 An `ImageDescription` says what pixels are: primaries, transfer function, the luminances of

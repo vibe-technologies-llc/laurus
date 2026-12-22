@@ -247,6 +247,7 @@ struct Shown {
     crowds: Vec<Crowd>,
     trod: Vec<Trod>,
     wind: Option<Wind>,
+    grain: f32,
     since: f64,
 }
 
@@ -568,6 +569,7 @@ impl Shown {
             crowds: &self.crowds,
             trod: &self.trod,
             wind: self.wind,
+            grain: self.grain,
             stirring: waters.stirring_near(eye),
         }
     }
@@ -1823,13 +1825,15 @@ impl Stage {
             Option<&scene::Fog>,
             Option<&scene::Wind>,
             Option<&scene::Clouds>,
+            Option<&scene::Grain>,
         ), With<Whole>>();
 
-        let (sky, fog, wind, clouds) = whole.iter(world).next().unwrap_or_default();
+        let (sky, fog, wind, clouds, grain) = whole.iter(world).next().unwrap_or_default();
 
         shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
         shown.fog = fog.map(fog_of);
         shown.clouds = clouds.map(clouds_of);
+        shown.grain = grain.map_or(0.0, |grain| grain.strength);
 
         let since = world.resource::<Clock>().since_the_start.as_secs_f64();
         let &Tide {

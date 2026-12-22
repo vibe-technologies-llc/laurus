@@ -402,6 +402,7 @@ pub(crate) struct Readied {
     pub held_for: Shared,
     pub heeded: Option<Heeded>,
     looked: Looked,
+    grain: f32,
 }
 
 pub(crate) struct Strewn {
@@ -641,6 +642,10 @@ impl Readied {
 
     pub const fn index(&self) -> u32 {
         self.index
+    }
+
+    pub const fn grain(&self) -> f32 {
+        self.grain
     }
 
     pub fn lamps_lit(&self) -> Option<LampsLit> {
@@ -1074,6 +1079,7 @@ impl Eye {
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
+            grain: reveals.map_or(scene.grain, |_| 0.0),
             dome: heavens.dome(exposure),
             overhead: Overhead {
                 sky: scene.sky,

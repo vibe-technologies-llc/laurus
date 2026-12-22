@@ -19,6 +19,14 @@ impl Display {
             ..self
         }
     }
+
+    pub fn grained(self, strength: f32, frame: u32) -> Self {
+        Self {
+            grain: strength,
+            frame,
+            ..self
+        }
+    }
 }
 
 fn step_of_a_code(bits: u32) -> f32 {
@@ -58,6 +66,7 @@ pub fn display_seen_under(pixels: &ImageDescription, white: Option<f32>) -> Opti
         transfer: pixels.transfer.in_a_shader(),
         step_of_the_code: 0.0,
         frame: 0,
+        grain: 0.0,
     };
     let finite = [
         display.signal_of_reference_white,

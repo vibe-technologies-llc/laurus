@@ -7,7 +7,7 @@ use crate::{
     error::Error,
     id::{Id, Known},
     part::{Part, Wrong},
-    parts::{Flat, Flipbook, Fog, Lamp, Model, Place, Spot, Sprite, Static, Tilemap, View},
+    parts::{Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Spot, Sprite, Static, Tilemap, View},
     registry::Registry,
     tiles::Tiles,
     value::{Kind, Refused, Value},
@@ -202,6 +202,28 @@ fn a_scene_goes_through_a_world_and_back_to_the_same_text() {
         scene.entities[&id("front")].part::<View>()
     );
     assert!(!written.contains("kelvin"), "{written}");
+}
+
+#[test]
+fn grain_goes_through_a_world_and_back_and_a_scene_without_it_is_written_as_it_was() {
+    let registry = Registry::default();
+    let plain = "laurus = \"scene\"\nversion = 1\n\n[entities.lamp]\n";
+    let grained = plain.replace("\n\n[entities", "\n\n[grain]\nstrength = 1.0\n\n[entities");
+
+    for text in [plain, &grained] {
+        let scene = Scene::read(text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("a world");
+
+        assert_eq!(scene.written(&registry), text);
+        assert_eq!(Scene::of(&mut world, &registry), scene);
+    }
+
+    let grain: Option<Grain> = Scene::read(&grained, &registry).expect("a scene").part();
+
+    assert_eq!(grain, Some(Grain { strength: 1.0 }));
 }
 
 #[test]

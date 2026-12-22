@@ -8,6 +8,9 @@ high = 9.0
 sun_height = -3.0
 sun_bearing = 130.0
 
+[grain]
+strength = 1.0
+
 [fog]
 visibility = 90.0
 colour = [0.62, 0.7, 0.9]

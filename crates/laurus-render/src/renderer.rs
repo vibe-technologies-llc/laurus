@@ -87,6 +87,7 @@ struct Following {
     inked: Kept,
     generated: u64,
     pictures_a_frame: u32,
+    grain: f32,
 }
 
 struct ForWorlds {
@@ -196,6 +197,7 @@ impl Renderer {
                 inked: Kept::new(),
                 generated: 0,
                 pictures_a_frame: 1,
+                grain: 0.0,
             },
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             frames: 0,
@@ -581,8 +583,15 @@ impl Renderer {
             .and_then(|(_, _, readied)| display_seen_under(&self.pixels, readied.view().white))
             .unwrap_or(self.display)
             .dithered_in(bits, self.frames);
+        let grain = seen.as_ref().map_or(0.0, |(_, _, readied)| readied.grain());
+
         let (into, display_under, developed, shown_through) = match cover {
-            None => (screen, display, &self.developed, &self.shown),
+            None => (
+                screen,
+                display.grained(grain, self.frames),
+                &self.developed,
+                &self.shown,
+            ),
 
             Some(_) => (
                 graph.picture(at_least_a_pixel(size), LIGHT),
@@ -708,12 +717,18 @@ impl Renderer {
                 cover,
                 (generated.unwrap_or(world), inked),
                 screen,
-                (&self.pixels, self.display.dithered_in(bits, self.frames)),
+                (
+                    &self.pixels,
+                    self.display
+                        .dithered_in(bits, self.frames)
+                        .grained(grain, self.frames),
+                ),
             )?;
 
             if generates {
                 graph.keep_picture(world, &self.following.world);
                 graph.keep_picture(inked, &self.following.inked);
+                self.following.grain = grain;
                 following = Some(*cover);
             }
         }
@@ -835,7 +850,12 @@ impl Renderer {
                 cover,
                 kept,
                 screen,
-                (&self.pixels, self.display.dithered_in(bits, self.frames)),
+                (
+                    &self.pixels,
+                    self.display
+                        .dithered_in(bits, self.frames)
+                        .grained(self.following.grain, self.frames),
+                ),
             )?;
         }
 

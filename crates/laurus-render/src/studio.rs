@@ -806,7 +806,11 @@ impl Studio {
                 let display =
                     display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
                 let (format, display_under, developed) = match cover {
-                    None => (Format::FourFloats, display, &self.developed),
+                    None => (
+                        Format::FourFloats,
+                        display.grained(readied.grain(), readied.index()),
+                        &self.developed,
+                    ),
                     Some(_) => (LIGHT, unsignalled(&display), &self.underneath),
                 };
                 let blank = graph.picture(shot.size, format);
@@ -853,7 +857,7 @@ impl Studio {
                             cover,
                             (world, inked),
                             whole,
-                            (pixels, display),
+                            (pixels, display.grained(readied.grain(), readied.index())),
                         )?
                     }
                 };

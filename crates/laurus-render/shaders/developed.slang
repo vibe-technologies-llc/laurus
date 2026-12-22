@@ -20,5 +20,8 @@ float4 fragmentMain(Varying varying) : SV_Target
     float3 light = lerp(working[uint2(varying.position.xy)].rgb, veil.rgb, veil.a);
     float3 exposed = light * metered[uint2(0, 0)].r;
 
-    return float4(signalled(developed(exposed, display), display, uint2(varying.position.xy)), 1.0);
+    uint2 pixel = uint2(varying.position.xy);
+    float3 shown = grained(developed(exposed, display), display, pixel);
+
+    return float4(signalled(shown, display, pixel), 1.0);
 }

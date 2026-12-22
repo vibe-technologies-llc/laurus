@@ -244,6 +244,39 @@ fn a_count_asked_for_is_the_picture_it_was_before_grain_was_told() {
 }
 
 #[test]
+fn a_still_picture_comes_clean_as_soon_with_grain_laid_over_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut place = Place::by_day();
+
+    let mut still_of = |grain| {
+        let shot = still(&place.lit.placings, place.sky, Effort::REFERENCE);
+        let shot = Shot {
+            scene: Scene {
+                grain,
+                ..shot.scene
+            },
+            ..shot
+        };
+
+        place
+            .lit
+            .studio
+            .settled_under(&place.lit.world, &shot, UNTIL_CLEAN, &SRGB, None)
+            .expect("frames that ran")
+    };
+
+    let plain = still_of(0.0);
+    let grained = still_of(4.0);
+
+    assert_eq!(grained.spent.frames, plain.spent.frames);
+    assert_eq!(grained.spent.grain, plain.spent.grain);
+    assert!(grained.developed != plain.developed);
+}
+
+#[test]
 fn what_is_lit_by_raster_is_clean_as_soon_as_its_edges_are_covered() {
     if gpu_is_skipped() {
         return;

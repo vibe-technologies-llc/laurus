@@ -414,6 +414,17 @@ crate::part! {
 }
 
 crate::part! {
+    "grain" => Grain says "The grain of a traced picture laid over the finished one." {
+        strength: f32 = 0.0, Kind::number(0.0, 4.0, "×"), "How strong it is; 1 is that of a picture traced for 64 frames and not reconstructed, 0 is none.";
+    },
+    shown: {
+        "" [
+            strength,
+        ]
+    }
+}
+
+crate::part! {
     "clouds" => Clouds says "A layer of clouds over the whole scene, carried by its wind." {
         covers: f32 = 0.4, SHARE, "How much of the sky they cover, from 0 to 1.";
         level: f64 = 1500.0, Kind::number(-1e5, 1e5, "m"), "How high their base is above the sea, in metres.";

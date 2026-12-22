@@ -242,6 +242,7 @@ pub struct Scene<'a> {
     pub emitters: &'a [Emitter],
     pub decals: &'a [Decal],
     pub clouds: Option<Clouds>,
+    pub grain: f32,
 }
 
 impl Placing {
