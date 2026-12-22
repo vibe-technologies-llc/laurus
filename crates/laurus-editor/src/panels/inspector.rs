@@ -8,7 +8,10 @@ use egui::{
     ScrollArea, Sense, Slider, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
     collapsing_header::CollapsingState, pos2, vec2,
 };
-use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
+use laurus_runtime::Lane;
+use laurus_scene::{
+    Field, Id, Keyed, Keys as Keyframes, Kind, Onward, Parts, Registered, Value, Written,
+};
 
 use crate::{
     bench::{Ask, Bench, FieldOfAFile},
@@ -22,11 +25,13 @@ use crate::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
         spoken::{Keys, what_a_key_says},
+        timeline::{said_of_a_way, told},
         tree::glyph_of,
         viewport::Sight,
         worn::{self, Pressed, Worn},
     },
     speaking::is_a_key,
+    timing::kind_of as kind_of_a_lane,
 };
 
 const LABEL_SHARE: f32 = 0.36;
@@ -1216,6 +1221,8 @@ fn edited(
             picked
         }
 
+        (Kind::Keys, Value::Text(held)) => keys(ui, held, bench),
+
         (_, Value::Text(held)) => {
             let files = names_a_file(part, name).map(|takes| FieldOfAFile {
                 part: part.to_owned(),
@@ -1243,6 +1250,79 @@ fn edited(
 
         _ => None,
     }
+}
+
+fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
+    let keys = match Keyframes::read(held) {
+        Ok(keys) => keys,
+
+        Err(why) => {
+            ui.colored_label(look::WARNING, why.to_string());
+
+            return None;
+        }
+    };
+    let chosen = bench
+        .key
+        .as_ref()
+        .and_then(|key| Some((&key.lane, *keys.get(key.within(&keys)?)?)));
+
+    let Some((lane, key)) = chosen else {
+        ui.label(
+            RichText::new(match keys.count() {
+                1 => "1 key".to_owned(),
+                many => format!("{many} keys"),
+            })
+            .color(look::DIM),
+        );
+
+        return None;
+    };
+    let kind = bench
+        .document
+        .as_ref()
+        .and_then(|document| {
+            let lane = document.scene().entities.get(lane)?.part::<Lane>()?;
+
+            kind_of_a_lane(document, &lane.sets)
+        })
+        .unwrap_or_else(|| kind_of(&key.is.value()));
+    let mut changed = key;
+
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = look::SMALL;
+        ui.label(RichText::new(format!("The key at {}", told(key.at))).color(look::DIM));
+
+        if let Some(is) = edited(ui, "", "value", kind, &key.is.value(), false, bench)
+            .and_then(|value| Keyed::of(&value))
+        {
+            changed.is = is;
+        }
+
+        ComboBox::from_id_salt("way")
+            .icon(look::chevron)
+            .width(ui.available_width())
+            .truncate()
+            .selected_text(said_of_a_way(key.goes))
+            .show_ui(ui, |ui| {
+                for way in Onward::ALL {
+                    if ui
+                        .selectable_label(key.goes == way, said_of_a_way(way))
+                        .clicked()
+                    {
+                        changed.goes = way;
+                    }
+                }
+            });
+    });
+
+    let mut keys = keys;
+
+    (changed != key).then(|| {
+        keys.put(changed);
+
+        Value::Text(keys.written())
+    })
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {

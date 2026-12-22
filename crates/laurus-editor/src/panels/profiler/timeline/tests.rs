@@ -1,8 +1,8 @@
 use egui::{Rect, pos2, vec2};
 use laurus_core::Doing;
 
-use super::{LEAST_SECONDS_ACROSS, Scale, Timeline, seconds_between_ticks, tick};
-use crate::profiling::Laid;
+use super::{LEAST_SECONDS_ACROSS, Timeline, tick};
+use crate::{along::Scale, profiling::Laid};
 
 const WHOLE: [f64; 2] = [0.0, 0.02];
 
@@ -70,7 +70,7 @@ fn a_span_fills_the_view_once_it_is_asked_for() {
 #[test]
 fn ticks_stand_apart_by_one_two_or_five_and_say_as_much_as_tells_them_apart() {
     let lane = Rect::from_min_size(pos2(0.0, 0.0), vec2(720.0, 20.0));
-    let between = |across| seconds_between_ticks(Scale::of([0.0, across], lane));
+    let between = |across| Scale::of([0.0, across], lane).seconds_between_ticks();
 
     assert!(near(between(0.016), 2e-3));
     assert!(near(between(0.045), 5e-3));

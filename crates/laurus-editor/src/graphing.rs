@@ -82,7 +82,7 @@ fn read<T: Part>(written: &Written) -> Option<T> {
     written.part::<T>()
 }
 
-fn called(words: &[&str]) -> String {
+pub fn called(words: &[&str]) -> String {
     let mut called = String::new();
 
     for letter in words.join("-").chars() {
@@ -104,7 +104,7 @@ fn called(words: &[&str]) -> String {
     }
 }
 
-fn hung_from<T: Part>(model: &Id, part: &str, value: &T) -> Written {
+pub fn hung_from<T: Part>(model: &Id, part: &str, value: &T) -> Written {
     Written {
         parent: Some(model.clone()),
         parts: Parts::from([(part.to_owned(), value.written())]),
@@ -775,4 +775,4 @@ impl fmt::Display for Misnamed {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

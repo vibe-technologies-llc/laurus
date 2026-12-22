@@ -22,6 +22,7 @@ use crate::{
         packs::Packs,
         profiler::Profiler,
         scripts::Writing,
+        timeline::Timeline,
         tree::Tree as Entities,
         viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
     },
@@ -44,10 +45,11 @@ pub enum Pane {
     Packs,
     Free,
     Motion,
+    Timeline,
 }
 
 impl Pane {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -61,6 +63,7 @@ impl Pane {
         Self::Packs,
         Self::Free,
         Self::Motion,
+        Self::Timeline,
     ];
 
     const fn title(self) -> &'static str {
@@ -78,6 +81,7 @@ impl Pane {
             Self::Packs => "Packs",
             Self::Free => "Free assets",
             Self::Motion => "Motion",
+            Self::Timeline => "Timeline",
         }
     }
 
@@ -96,6 +100,7 @@ impl Pane {
             Self::Packs => Icon::Pack,
             Self::Free => Icon::Fetch,
             Self::Motion => Icon::Motion,
+            Self::Timeline => Icon::Timeline,
         }
     }
 
@@ -114,6 +119,7 @@ impl Pane {
             Self::Packs => "packs",
             Self::Free => "free",
             Self::Motion => "motion",
+            Self::Timeline => "timeline",
         }
     }
 
@@ -135,6 +141,7 @@ pub struct Panels {
     pub packs: Packs,
     pub free: Free,
     pub motion: Motion,
+    pub timeline: Timeline,
     pub tools_take: f32,
     pub menus_take: f32,
 }
@@ -171,9 +178,10 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let packs = tiles.insert_pane(Pane::Packs);
     let free = tiles.insert_pane(Pane::Free);
     let motion = tiles.insert_pane(Pane::Motion);
+    let timeline = tiles.insert_pane(Pane::Timeline);
 
     let below = tiles.insert_tab_tile(vec![
-        files, git, messages, costs, graph, profiler, packs, free,
+        files, git, messages, costs, graph, profiler, packs, free, timeline,
     ]);
     let ahead = tiles.insert_tab_tile(vec![view, scripts]);
 
@@ -284,6 +292,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Packs => self.panels.packs.show(ui, self.bench),
                 Pane::Scripts => self.panels.scripts.show(ui, self.bench),
                 Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
+                Pane::Timeline => self.panels.timeline.show(ui, self.bench, self.sight),
                 Pane::View => {}
 
                 Pane::Files | Pane::Free => {

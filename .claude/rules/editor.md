@@ -767,6 +767,11 @@ layout stored before it gets it there (`ADDED_LATER`).
 - `scenes/figure.toml` is a graph with a graph within it and a space of four gaits, to look at it with
   `--pane motion --selects sets-off`, `--selects steps` or `--plays`.
 
+## The timeline of a cutscene
+
+The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`cutscenes.md`). Its ruler is the profiler's:
+`Scale` and what zooms and moves it are in `along.rs`, which both draw by.
+
 ## Testing and looking
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no

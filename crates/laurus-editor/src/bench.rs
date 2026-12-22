@@ -32,6 +32,7 @@ use crate::{
     shaping::Shaping,
     speaking::Speaking,
     tiling::Tiling,
+    timing::{KeyOfALane, removes_a_key},
     versions::Versions,
 };
 
@@ -142,6 +143,7 @@ pub struct Bench {
     pub made: Made,
     pub display: ImageDescription,
     pub picks: Option<(String, String)>,
+    pub key: Option<KeyOfALane>,
     pub scripts: Scripts,
     gesture: u64,
 }
@@ -195,6 +197,7 @@ impl Bench {
             made: Made::default(),
             display: ImageDescription::UNDESCRIBED,
             picks: None,
+            key: None,
             scripts: Scripts::default(),
             gesture: 0,
         }
@@ -572,7 +575,21 @@ impl Bench {
         Hand(self.gesture)
     }
 
+    pub fn chooses_a_key(&mut self, key: KeyOfALane) {
+        self.choose(&key.lane, false);
+        self.key = Some(key);
+    }
+
+    pub fn removes_the_chosen_key(&mut self) -> bool {
+        self.key
+            .take()
+            .zip(self.document.as_mut())
+            .is_some_and(|(key, document)| removes_a_key(document, &key))
+    }
+
     pub fn choose(&mut self, id: &Id, adds: bool) {
+        self.key = None;
+
         if !adds {
             self.chosen.clear();
         }
@@ -590,11 +607,13 @@ impl Bench {
     }
 
     pub fn choose_all(&mut self, ids: BTreeSet<Id>) {
+        self.key = None;
         self.foremost = ids.first().cloned();
         self.chosen = ids;
     }
 
     pub fn choose_nothing(&mut self) {
+        self.key = None;
         self.chosen.clear();
         self.foremost = None;
     }

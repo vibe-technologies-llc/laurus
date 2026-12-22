@@ -1,0 +1,520 @@
+use std::{fs, time::Duration};
+
+use egui::{Pos2, Rect, pos2, vec2};
+use laurus_asset::Plain;
+use laurus_platform::{Button, Event, Key, Press, Scroll};
+use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
+use laurus_scene::{Part, View as Seen};
+
+use super::{Driven, FRAME, button, id, looks::WINDOWS, moved};
+use crate::{
+    dock::Pane,
+    look,
+    panels::timeline::{
+        ADDS, LOOKS_THROUGH, MAKES_A_CUTSCENE, PAUSES, PLAYS, RULER, SETS_A_KEY, SNAPS,
+        STANDS_AT_THE_MOMENT,
+    },
+};
+
+const ARRIVES: &str = "laurus = \"scene\"
+version = 1
+
+[entities.figure]
+model.file = \"figure.glb\"
+motion.clip = \"stand\"
+
+[entities.lamp]
+place.at = [0.0, 1.5, 1.0]
+lamp = { lumens = 800.0 }
+
+[entities.view]
+place = { at = [0.0, 1.2, 3.4], pitch = -8.0 }
+view = {}
+
+[entities.arrival]
+cutscene = { lasts = 10.0 }
+
+[entities.wide]
+parent = \"arrival\"
+place.at = [0.0, 1.0, 9.0]
+view.field = 40.0
+shot = {}
+
+[entities.led]
+parent = \"arrival\"
+view = {}
+shot = { begins = 4.0, along = \"sweep\", eases = \"linear\" }
+
+[entities.walks]
+parent = \"arrival\"
+act = { begins = 1.0, of = \"figure\", clip = \"walk\" }
+
+[entities.says]
+parent = \"arrival\"
+line = { begins = 1.0, lasts = 3.0, says = \"There it is.\" }
+
+[entities.dims]
+parent = \"arrival\"
+lane = { of = \"lamp\", sets = \"lamp.lumens\", keys = \"0 800\\n8 100\" }
+
+[entities.sweep]
+parent = \"arrival\"
+dolly = {}
+
+[entities.sweep-1]
+parent = \"sweep\"
+place.at = [-2.0, 1.0, 5.0]
+point.rank = 1
+
+[entities.sweep-2]
+parent = \"sweep\"
+place.at = [2.0, 1.0, 5.0]
+point.rank = 2
+";
+const LASTS: f32 = 10.0;
+const BEFORE_THE_START: f32 = 0.1;
+const ACROSS: f32 = 10.5;
+const LANE: &str = "lamp lamp.lumens";
+
+impl Driven {
+    fn with_an_arrival(named: &str) -> Option<Self> {
+        Self::with_a_timeline(named, ARRIVES, "arrival")
+    }
+
+    fn with_a_timeline(named: &str, scene: &str, chosen: &str) -> Option<Self> {
+        let mut driven = Self::with(named, |folder| {
+            fs::write(folder.join("figure.glb"), Plain::Figure.as_glb()).expect("a model");
+            fs::write(folder.join("scene.toml"), scene).expect("a scene");
+        })?;
+
+        driven.stage.wait_for_what_is_coming();
+        driven.editor.brings_up(Some(Pane::Timeline));
+        driven.editor.choose(chosen).expect("it is there");
+        driven.goes_on(3);
+
+        Some(driven)
+    }
+
+    fn goes_on(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.frame(&[]);
+        }
+    }
+
+    fn within(&self, said: &str) -> Rect {
+        let found = self.editor.face.said.iter().rfind(|(text, _)| text == said);
+
+        found.map_or_else(
+            || panic!("{said} is not among {:?}", self.said()),
+            |(_, within)| *within,
+        )
+    }
+
+    fn moment(&self, seconds: f32) -> f32 {
+        let ruler = self.within(RULER);
+
+        ruler.left() + (seconds + BEFORE_THE_START) / ACROSS * (ruler.width() - look::PAD)
+    }
+
+    fn on(&self, said: &str, seconds: f32) -> Pos2 {
+        let ruler = self.within(RULER);
+        let found = self.editor.face.said.iter().find(|(text, within)| {
+            text == said && within.top() >= ruler.bottom() && within.right() <= ruler.right()
+        });
+        let (_, within) = found.expect("it is on the timeline");
+
+        pos2(self.moment(seconds), within.center().y)
+    }
+
+    fn scrubs(&mut self, seconds: f32) {
+        let at = pos2(self.moment(seconds), self.within(RULER).center().y);
+
+        self.click(at);
+        self.goes_on(2);
+    }
+
+    fn laid<T: Part>(&self, word: &str) -> T {
+        self.document().scene().entities[&id(word)]
+            .part::<T>()
+            .expect("a part")
+    }
+
+    fn stands_at(&self) -> Option<f64> {
+        self.editor.panels.timeline.at()
+    }
+
+    fn drags_and_undoes(&mut self, from: Pos2, to: Pos2, named: &str) {
+        let before = self.document().scene().clone();
+
+        self.drag(from, to);
+        self.goes_on(1);
+
+        assert_eq!(self.document().can_undo(), Some(named));
+
+        let after = self.document().scene().clone();
+
+        self.press_with_control(Key::KeyZ);
+
+        assert_eq!(self.document().scene(), &before, "{named}");
+
+        self.press_with_control(Key::KeyY);
+
+        assert_eq!(self.document().scene(), &after, "{named}");
+        assert_ne!(before, after, "{named}");
+    }
+}
+
+#[test]
+fn scrubbing_shows_the_scene_at_the_moment_through_its_camera_and_letting_go_puts_all_back() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-scrubs") else {
+        return;
+    };
+
+    let scene = driven.document().scene().clone();
+    let stood = driven.view;
+    let lumens = |driven: &Driven| {
+        driven
+            .stage
+            .game
+            .world
+            .resource::<laurus_scene::Known>()
+            .entity(&id("lamp"))
+            .and_then(|lamp| driven.stage.game.world.get::<laurus_scene::Lamp>(lamp))
+            .expect("a lamp")
+            .lumens
+    };
+
+    assert_eq!(driven.stands_at(), None);
+
+    driven.scrubs(2.0);
+
+    let through_the_wide = driven.view;
+    let dimmed = lumens(&driven);
+
+    assert!((driven.stands_at().expect("a moment") - 2.0).abs() < 0.05);
+    assert!((through_the_wide.position.z - 9.0).abs() < 1e-3);
+    assert!((through_the_wide.vertical_field.to_degrees() - 40.0).abs() < 1e-3);
+    assert!((620.0..630.0).contains(&dimmed), "{dimmed}");
+
+    driven.scrubs(7.0);
+
+    let led = driven.view;
+
+    assert!((led.position.z - 5.0).abs() < 1e-3, "{led:?}");
+    assert!(led.position.x.abs() < 0.1, "{led:?}");
+
+    driven.click_on(STANDS_AT_THE_MOMENT);
+    driven.goes_on(2);
+
+    assert_eq!(driven.stands_at(), None);
+    assert_eq!(driven.view, stood);
+    assert_eq!(lumens(&driven), 800.0);
+    assert_eq!(driven.document().scene(), &scene);
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_cutscene_is_played_in_the_view_and_stops_at_its_end() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-plays") else {
+        return;
+    };
+
+    driven.passes = Duration::from_millis(100);
+    driven.click_on(PLAYS);
+
+    let began = driven.stands_at().expect("it plays");
+
+    driven.goes_on(10);
+
+    let went = driven.stands_at().expect("it plays") - began;
+
+    assert!((went - 1.0).abs() < 1e-6, "{went}");
+    assert!(driven.editor.panels.timeline.looks());
+
+    driven.click_on(PAUSES);
+
+    let paused = driven.stands_at();
+
+    driven.goes_on(5);
+
+    assert_eq!(driven.stands_at(), paused);
+
+    driven.click_on(PLAYS);
+    driven.goes_on(120);
+
+    assert_eq!(driven.stands_at(), Some(f64::from(LASTS)));
+    assert!(driven.finds(PLAYS).is_some());
+
+    driven.passes = FRAME;
+}
+
+#[test]
+fn who_flies_while_looking_through_the_shots_goes_on_from_there_with_their_own_lens() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-flies") else {
+        return;
+    };
+
+    let own = driven.view.vertical_field;
+
+    driven.scrubs(2.0);
+
+    let middle = driven.editor.panels.viewport.shown_in.center();
+
+    driven.frame(&[moved(middle)]);
+    driven.frame(&[button(Button::Right, Press::Pressed)]);
+    driven.frame(&[button(Button::Right, Press::Released)]);
+    driven.goes_on(1);
+
+    assert!(!driven.editor.panels.timeline.looks());
+    assert!((driven.view.position.z - 9.0).abs() < 1e-3);
+    assert_eq!(driven.view.vertical_field, own);
+
+    driven.click_on(LOOKS_THROUGH);
+    driven.goes_on(2);
+
+    assert!(driven.editor.panels.timeline.looks());
+    assert_ne!(driven.view.vertical_field, own);
+
+    driven.frame(&[
+        moved(middle),
+        Event::Scrolled(Scroll {
+            notches_down: -2.0,
+            ..Scroll::default()
+        }),
+    ]);
+    driven.goes_on(2);
+
+    let nearer = driven.view;
+
+    assert!(!driven.editor.panels.timeline.looks());
+    assert!(nearer.position.z < 9.0, "{nearer:?}");
+    assert_eq!(nearer.vertical_field, own);
+}
+
+#[test]
+fn what_lies_on_the_timeline_is_dragged_trimmed_and_undone_a_gesture_at_a_time() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-drags") else {
+        return;
+    };
+
+    let says = driven.on("There it is.", 2.0);
+    let to = pos2(driven.moment(4.52), says.y);
+
+    driven.drags_and_undoes(says, to, "move on the timeline");
+
+    assert_eq!(driven.laid::<Line>("says").begins, 3.5);
+    assert_eq!(driven.laid::<Line>("says").lasts, 3.0);
+    assert_eq!(driven.editor.bench.foremost, Some(id("says")));
+
+    let end = driven.on("There it is.", 6.5) - vec2(1.0, 0.0);
+    let to = pos2(driven.moment(9.96), end.y);
+
+    driven.drags_and_undoes(end, to, "trim");
+
+    assert_eq!(driven.laid::<Line>("says").begins, 3.5);
+    assert_eq!(driven.laid::<Line>("says").lasts, 6.5);
+
+    let cut = driven.on("wide", 4.0) - vec2(2.0, 0.0);
+    let to = pos2(driven.moment(5.0) - 2.0, cut.y);
+
+    driven.drags_and_undoes(cut, to, "trim");
+
+    assert_eq!(driven.laid::<Shot>("led").begins, 5.0);
+
+    let act = driven.on("walk", 5.0);
+    let to = pos2(driven.moment(1.0), act.y);
+
+    driven.drags_and_undoes(act, to, "move on the timeline");
+
+    assert_eq!(driven.laid::<Act>("walks").begins, 0.0);
+
+    let end = pos2(driven.moment(LASTS), driven.within(RULER).center().y);
+    let to = pos2(driven.moment(8.0), end.y);
+
+    driven.drags_and_undoes(end, to, "set the end of the cutscene");
+
+    assert_eq!(driven.laid::<Cutscene>("arrival").lasts, 8.0);
+}
+
+#[test]
+fn a_drag_on_the_timeline_given_up_leaves_the_scene_as_it_was() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-gives-up") else {
+        return;
+    };
+
+    let before = driven.document().scene().clone();
+    let says = driven.on("There it is.", 2.0);
+
+    driven.frame(&[moved(says)]);
+    driven.frame(&[button(Button::Left, Press::Pressed)]);
+    driven.frame(&[moved(says + vec2(60.0, 0.0))]);
+
+    assert_ne!(driven.document().scene(), &before);
+
+    driven.press(Key::Escape);
+    driven.frame(&[button(Button::Left, Press::Released)]);
+    driven.goes_on(1);
+
+    assert_eq!(driven.document().scene(), &before);
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn keys_are_set_moved_and_deleted_and_the_lane_they_are_on_stays() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-keys") else {
+        return;
+    };
+
+    driven.click_on(LANE);
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("dims")));
+
+    driven.scrubs(4.0);
+    driven.click_on(SNAPS);
+    driven.click_on(SNAPS);
+
+    let before = driven.document().scene().clone();
+
+    driven.click_on(SETS_A_KEY);
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n4 450\n8 100\n");
+    assert_eq!(driven.document().can_undo(), Some("set a key"));
+
+    let key = driven.on(LANE, 4.0);
+    let to = pos2(driven.moment(6.0), key.y);
+
+    driven.drags_and_undoes(key, to, "move a key");
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n6 450\n8 100\n");
+
+    let key = driven.on(LANE, 6.0);
+
+    driven.click(key);
+    driven.press(Key::Delete);
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n8 100\n");
+    assert_eq!(driven.document().can_undo(), Some("remove a key"));
+
+    for _ in 0..3 {
+        driven.press_with_control(Key::KeyZ);
+    }
+
+    assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn a_cutscene_is_made_and_filled_from_the_pane() {
+    const WITHOUT_ONE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.lamp]
+lamp = {}
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
+    let Some(mut driven) = Driven::with_a_timeline("timeline-makes", WITHOUT_ONE, "lamp") else {
+        return;
+    };
+
+    let before = driven.document().scene().clone();
+
+    driven.click_on(MAKES_A_CUTSCENE);
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("cutscene")));
+
+    driven.goes_on(2);
+    driven.click_on(ADDS);
+    driven.goes_on(2);
+    driven.click_on("Shot from here");
+    driven.goes_on(2);
+
+    let stood = driven.view.position;
+
+    assert_eq!(driven.laid::<Shot>("shot").begins, 0.0);
+    assert!(driven.laid::<Seen>("shot").field > 0.0);
+    assert!(driven.document().standing(&id("shot")).at.distance(stood) < 1e-3);
+
+    driven.press_with_control(Key::KeyZ);
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn a_dolly_is_drawn_in_the_view_and_its_points_are_dragged_there() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-dolly") else {
+        return;
+    };
+
+    let point = driven.document().standing(&id("sweep-2")).at;
+
+    driven.view.position.z = 12.0;
+    driven.goes_on(1);
+    driven.click(driven.shown(point));
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("sweep-2")));
+
+    let led = driven.stage.led_by(&id("sweep")).expect("a dolly");
+
+    assert_eq!(led.points.len(), 2);
+    assert!(led.along.len() > 2);
+
+    let dragged = driven.shown(point + glam::DVec3::X * 0.5);
+
+    driven.drag(dragged, dragged + vec2(60.0, 0.0));
+    driven.goes_on(1);
+
+    let led_then = driven.stage.led_by(&id("sweep")).expect("a dolly");
+
+    assert!(led_then.points[1].1.x > led.points[1].1.x + 0.1);
+    assert_eq!(driven.document().can_undo(), Some("move"));
+}
+
+#[test]
+fn nothing_said_on_the_timeline_is_cut_short_sideways_in_any_window_at_any_scale() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-cut-short") else {
+        return;
+    };
+
+    driven.scrubs(3.0);
+
+    for chosen in ["arrival", "says", "dims", "sweep-1"] {
+        driven.editor.choose(chosen).expect("it is there");
+
+        for (size, scale) in WINDOWS {
+            driven.frame_at(&[], size, scale);
+            driven.frame_at(&[], size, scale);
+
+            let cut_short = &driven.editor.face.cut_short;
+
+            assert!(
+                cut_short.is_empty(),
+                "{cut_short:?} of {chosen} at {size:?} times {scale}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_game_takes_the_view_and_the_moment_and_gives_the_view_back() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-game") else {
+        return;
+    };
+
+    let stood = driven.view;
+
+    driven.scrubs(2.0);
+    driven.press(Key::F5);
+    driven.goes_on(3);
+
+    assert_eq!(driven.stands_at(), None);
+    assert!(driven.editor.bench.plays);
+
+    driven.press(Key::F5);
+    driven.goes_on(3);
+
+    assert_eq!(driven.view, stood);
+}

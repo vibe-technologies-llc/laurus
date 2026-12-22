@@ -7,6 +7,7 @@ use laurus_runtime::{InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
 use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
+    dollies::Dollies,
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of},
@@ -143,6 +144,7 @@ pub struct Viewport {
     stepped: Option<Stepped>,
     marks: Marks,
     all_felt: AllFelt,
+    dollies: Dollies,
     metres_to_the_middle: f32,
     in_a_plane: bool,
 }
@@ -168,6 +170,7 @@ impl Default for Viewport {
             stepped: None,
             marks: Marks::default(),
             all_felt: AllFelt::default(),
+            dollies: Dollies::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
             would_stand: None,
             in_a_plane: false,
@@ -189,7 +192,7 @@ impl Marks {
             .filter(|(_, written)| {
                 has_a_place(written)
                     && !written.parts.contains_key("model")
-                    && ["view", "lamp", "sound", "walker", "particles"]
+                    && ["view", "lamp", "sound", "walker", "particles", "point"]
                         .iter()
                         .any(|part| written.parts.contains_key(*part))
             })
@@ -377,6 +380,7 @@ impl Viewport {
             .filter(|_| response.hovered() || self.gripped.is_some() || self.brushes.are_at_work());
 
         self.outline(bench, sight.stage, &camera, &painter);
+        self.dollies.paint(bench, sight.stage, &camera, &painter);
         self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
         self.shows_where_files_go(bench, &camera, &painter);
 

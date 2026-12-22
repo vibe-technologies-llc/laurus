@@ -7,7 +7,7 @@ use laurus_scene::{Id, Known, Registry, Whole};
 
 use super::{Stage, flat_of, flattened};
 use crate::{
-    cutscenes::{SaidIn, StoodAt, filmed_at, lines_at, points_of, rail_of, stands_at},
+    cutscenes::{Cutscene, SaidIn, StoodAt, filmed_at, lines_at, points_of, rail_of, stands_at},
     error::{Error, Result},
     motion::Rigs,
 };
@@ -46,6 +46,16 @@ impl Stage {
             .as_ref()
             .filter(|edited| edited.set_aside.is_none())
             .and_then(|edited| edited.scrubbed.wanted.as_ref())
+    }
+
+    pub fn rolls_at(&self, cutscene: &Id) -> Option<f64> {
+        let world = &self.game.world;
+        let cutscene = world.resource::<Known>().entity(cutscene)?;
+
+        world
+            .get::<Cutscene>(cutscene)
+            .filter(|said| said.plays)
+            .map(|said| said.seconds)
     }
 
     fn scrubbed(&self) -> Option<(Entity, f64)> {

@@ -11,6 +11,7 @@ const KEY: &str = "key";
 const GIVEN: &str = "given";
 const FIELD: &str = "field";
 const HINT_KEY: &str = "hint_key";
+const LINE: &str = "line";
 
 pub struct Drawn {
     pub texture: TextureHandle,
@@ -26,7 +27,7 @@ pub struct Speaking {
 }
 
 pub fn is_a_key(part: &str, field: &str) -> bool {
-    [(WORDS, KEY), (FIELD, HINT_KEY)].contains(&(part, field))
+    [(WORDS, KEY), (FIELD, HINT_KEY), (LINE, KEY)].contains(&(part, field))
 }
 
 fn said<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {

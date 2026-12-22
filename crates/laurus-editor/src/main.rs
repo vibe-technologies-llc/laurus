@@ -1,4 +1,5 @@
 #[cfg(target_os = "linux")]
+mod along;
 mod asked;
 #[cfg(target_os = "linux")]
 mod bench;
@@ -74,6 +75,8 @@ mod shaping;
 mod speaking;
 #[cfg(target_os = "linux")]
 mod tiling;
+#[cfg(target_os = "linux")]
+mod timing;
 #[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]

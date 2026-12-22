@@ -75,8 +75,16 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const FIRST_SAID: [&str; 29] = [
+    const FIRST_SAID: [&str; 37] = [
         "style",
+        "cutscene",
+        "dolly",
+        "point",
+        "act",
+        "cue",
+        "line",
+        "prompt",
+        "lane",
         "view",
         "spot",
         "lamp",
@@ -682,7 +690,7 @@ fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
 }
 
 pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
-    const KINDS: [(&str, &str, &[&str], Icon); 10] = [
+    const KINDS: [(&str, &str, &[&str], Icon); 11] = [
         ("Empty", "entity", &[], Icon::Entity),
         ("Lamp", "lamp", &["lamp"], Icon::Lamp),
         ("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
@@ -696,6 +704,7 @@ pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
             Icon::Fire,
         ),
         ("Sound", "sound", &["sound"], Icon::Sound),
+        ("Cutscene", "cutscene", &["cutscene"], Icon::Timeline),
         ("Script", "script", &["script"], Icon::Script),
         ("Person", "person", &["walker", "person"], Icon::Person),
     ];

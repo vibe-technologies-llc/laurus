@@ -44,6 +44,7 @@ mod scripts;
 mod shaping;
 mod spoken;
 mod tiles;
+mod timeline;
 mod touch;
 mod worn;
 

@@ -8,7 +8,7 @@ const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
 const DEGREES_A_STEP: f32 = 6.0;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 73] = [
+const PARTS: [(&str, Icon); 82] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -82,6 +82,15 @@ const PARTS: [(&str, Icon); 73] = [
     ("state", Icon::States),
     ("way", Icon::States),
     ("value", Icon::States),
+    ("cutscene", Icon::Timeline),
+    ("shot", Icon::Camera),
+    ("dolly", Icon::Dolly),
+    ("point", Icon::Dolly),
+    ("act", Icon::Motion),
+    ("cue", Icon::Sound),
+    ("line", Icon::Words),
+    ("prompt", Icon::Messages),
+    ("lane", Icon::Key),
 ];
 
 macro_rules! icons {
@@ -160,6 +169,9 @@ icons! {
     Messages,
     Gauge,
     Lanes,
+    Timeline,
+    Dolly,
+    Key,
     Pack,
     Fetch,
     Branch,
@@ -624,6 +636,18 @@ impl Icon {
                 Line(&[[-6, 0], [8, 0]]),
                 Line(&[[2, 8], [12, 8]]),
             ],
+            Self::Timeline => &[
+                Line(&[[-12, -8], [-4, -8]]),
+                Line(&[[4, 0], [12, 0]]),
+                Line(&[[-12, 8], [-4, 8]]),
+                Line(&[[0, -12], [0, 12]]),
+            ],
+            Self::Dolly => &[
+                Ring([-8, 8], 4),
+                Ring([8, -8], 4),
+                Line(&[[-4, 8], [0, 8], [0, -8], [4, -8]]),
+            ],
+            Self::Key => &[Loop(&[[0, -8], [8, 0], [0, 8], [-8, 0]])],
             Self::Pack => &[
                 Frame([-12, -4], [12, 10], 2),
                 Line(&[[-12, -4], [-8, -10], [8, -10], [12, -4]]),

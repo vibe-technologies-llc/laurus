@@ -1,10 +1,12 @@
 use egui::{Pos2, Rect, vec2};
-use glam::{DVec3, Vec3};
-use laurus_render::View;
+use glam::{DVec3, Mat3, Vec3};
+use laurus_render::{Exposure, View};
+use laurus_scene::{Place, Standing, View as Seen};
 
 const NEAREST: f32 = 0.02;
 const PAST_THE_NEAREST: f64 = 1.001;
 const ROOM_AROUND_WHAT_IS_FRAMED: f32 = 1.25;
+const THOUSANDTHS: f32 = 1000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ray {
@@ -20,6 +22,37 @@ pub struct Camera {
     pub toward: Vec3,
     half_height: f32,
     shown_in: Rect,
+}
+
+pub fn stood_and_seen(view: &View) -> (Standing, Seen) {
+    let right = view.toward.cross(view.up).normalize_or(Vec3::X);
+    let stands = Standing {
+        at: view.position,
+        turned: Mat3::from_cols(right, right.cross(view.toward), -view.toward),
+    };
+    let seen = Seen {
+        field: (view.vertical_field.to_degrees() * 100.0).round() / 100.0,
+        stops: match view.exposure {
+            Exposure::Held { stops } => Some(stops),
+            Exposure::Metered { .. } => None,
+        },
+        ..Seen::default()
+    };
+
+    (stands, seen)
+}
+
+pub fn rounded(place: &Place) -> Place {
+    let turned = |degrees: f32| (degrees * THOUSANDTHS).round() / THOUSANDTHS;
+    let metres = |metres: f64| (metres * f64::from(THOUSANDTHS)).round() / f64::from(THOUSANDTHS);
+
+    Place {
+        at: place.at.map(metres),
+        bearing: turned(place.bearing),
+        pitch: turned(place.pitch),
+        roll: turned(place.roll),
+        scale: place.scale,
+    }
 }
 
 impl Ray {

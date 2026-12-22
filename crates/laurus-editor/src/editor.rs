@@ -9,21 +9,21 @@ use egui::{
     Rect, RichText, Sense, Slider, Ui, UiBuilder, pos2, vec2,
 };
 use egui_tiles::Tile;
-use glam::DVec3;
 use laurus_core::span;
 use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
-use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
+use laurus_render::{Account, Area, Aspect, Overlay, Room, View};
 use laurus_runtime::{
     Around, Crashes, Folders, Game, Language, Lookout, Opened, Overseer, Oversight, Snapshot,
     Stage, Template, Volumes, Wish, begin_a_scene, scene_asked_for, settings::Page,
 };
-use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
+use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use tracing::Level;
 
 use crate::{
     asked::Stands,
     bench::{Ask, Bench, Offered},
     bringing::{Copying, Dropped},
+    camera::{rounded, stood_and_seen},
     decorations,
     dialog::{Answer, Beginning, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
@@ -911,7 +911,7 @@ impl Editor {
         if self.bench.tried(played).is_some() {
             self.bench.plays = true;
             self.is_in_the_game = true;
-            self.stood_before_the_game = Some(view);
+            self.stood_before_the_game = Some(self.panels.timeline.stood_before(view));
         }
     }
 
@@ -1004,30 +1004,11 @@ impl Editor {
     }
 
     fn adds_a_view(&mut self, view: &View) {
-        let right = view.toward.cross(view.up).normalize_or(glam::Vec3::X);
-        let stands = Standing {
-            at: view.position,
-            turned: glam::Mat3::from_cols(right, right.cross(view.toward), -view.toward),
-        };
-        let seen = Seen {
-            field: (view.vertical_field.to_degrees() * 100.0).round() / 100.0,
-            stops: match view.exposure {
-                Exposure::Held { stops } => Some(stops),
-                Exposure::Metered { .. } => None,
-            },
-            ..Seen::default()
-        };
-        let place = Standing::default().place_of(&stands);
-        let rounded = |part: f32| (part * 1000.0).round() / 1000.0;
-
+        let (stands, seen) = stood_and_seen(view);
         let place = Place {
-            at: DVec3::from(place.at)
-                .to_array()
-                .map(|part| (part * 1000.0).round() / 1000.0),
-            bearing: rounded(place.bearing),
-            pitch: rounded(place.pitch),
             roll: 0.0,
             scale: 1.0,
+            ..rounded(&Standing::default().place_of(&stands))
         };
 
         self.bench
@@ -1341,6 +1322,7 @@ impl Editor {
         panels.costs.is_shown = false;
         panels.git.is_shown = false;
         panels.motion.is_shown = false;
+        panels.timeline.is_shown = false;
 
         let cursor = face.drawn(around, hears_keys, |ui| {
             let is_another = ui.input(|input| {
@@ -1488,10 +1470,11 @@ impl Overseer for Editor {
             self.bench.volumes = watched.stage.volumes();
 
             if !self.bench.plays {
-                self.stands = Some(watched.view);
+                self.stands = Some(self.panels.timeline.stood_before(watched.view));
             }
 
             self.bench.follows_the_motion(watched.stage, around.passed);
+            self.panels.timeline.goes_on(around.passed);
 
             if let Some(file) = self.bench.scripted_by().map(str::to_owned) {
                 self.bench.offered = Offered {
@@ -1571,6 +1554,7 @@ impl Overseer for Editor {
             );
 
             self.panels.motion.tries_on(watched.stage);
+            self.panels.timeline.stands_on(watched.stage);
             watched.stage.lets_particles_go(&self.bench.chosen);
             watched
                 .stage
@@ -1605,6 +1589,15 @@ impl Overseer for Editor {
             for change in self.settings.changes.drain(..) {
                 watched.stage.adjust(change);
             }
+
+            let viewport = &mut self.panels.viewport;
+            let moved = (viewport.stands_at.take(), viewport.is_flying);
+
+            viewport.stands_at = self.panels.timeline.looks_through(
+                (watched.stage, self.bench.plays),
+                watched.view,
+                moved,
+            );
         }
 
         let passes = self.panels.viewport.is_flying || self.is_in_the_game;
@@ -1716,7 +1709,7 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.duplicate_the_chosen();
     }
 
-    if pressed(Modifiers::NONE, Pressed::Delete) {
+    if pressed(Modifiers::NONE, Pressed::Delete) && !bench.removes_the_chosen_key() {
         bench.delete_the_chosen();
     }
 

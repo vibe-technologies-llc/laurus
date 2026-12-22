@@ -1,6 +1,7 @@
 pub mod beside;
 pub mod conflicts;
 pub mod costs;
+pub mod dollies;
 pub mod files;
 pub mod free;
 pub mod git;
@@ -15,6 +16,7 @@ pub mod scripts;
 pub mod shaping;
 pub mod spoken;
 pub mod tiling;
+pub mod timeline;
 pub mod touch;
 pub mod tree;
 pub mod viewport;

@@ -20,6 +20,8 @@ pub const SPACE: &str = "space";
 pub const STATE: &str = "state";
 pub const WAY: &str = "way";
 pub const VALUE: &str = "value";
+const ACT: &str = "act";
+const OF: &str = "of";
 
 const NEXT: &str = "next";
 const CLIPS_OF: &str = "clips_of";
@@ -78,6 +80,12 @@ impl Moves {
             None
         };
 
+        let acts = word(written, ACT, OF).and_then(Id::new).and_then(|of| {
+            of.may_mean_to(Some(id))
+                .find(|of| document.scene().entities.contains_key(of))
+        });
+        let of = of.or(acts.as_ref());
+
         let rig = of.and_then(|of| stage.rig_of(of));
         let moved = if has(MOTION) {
             Some(written)
@@ -101,7 +109,7 @@ impl Moves {
         };
 
         match (part, field) {
-            (MOTION | MARK | GAIT, CLIP) | (MOTION, NEXT) | (STATE, PLAYS) | (OVER, FROM) => {
+            (MOTION | MARK | GAIT | ACT, CLIP) | (MOTION, NEXT) | (STATE, PLAYS) | (OVER, FROM) => {
                 clips.clips.iter().map(|clip| clip.name.as_str()).collect()
             }
 

@@ -7,6 +7,12 @@ paths:
   - "crates/laurus-runtime/tests/cutscenes.rs"
   - "crates/laurus-scene/src/keys.rs"
   - "crates/laurus-scene/src/curve.rs"
+  - "crates/laurus-editor/src/timing.rs"
+  - "crates/laurus-editor/src/timing/**"
+  - "crates/laurus-editor/src/panels/timeline.rs"
+  - "crates/laurus-editor/src/panels/timeline/**"
+  - "crates/laurus-editor/src/panels/dollies.rs"
+  - "crates/laurus-editor/src/editor/tests/timeline.rs"
   - "scenes/arrival.toml"
   - "scenes/scripts/arrival.rhai"
 ---
@@ -135,3 +141,35 @@ which a video calls too.
 
 `laurus -- capture scenes/arrival.toml --after 6.5` shows it at a moment: a capture that names no view is seen as the cutscene
 films it.
+
+## The Timeline pane
+
+`panels/timeline.rs`, in the tabs below the viewport. It shows the cutscene the chosen entity is or hangs from, else the one
+it last showed, else the first of the scene.
+
+- **What it shows is read from the document** (`Timeline::of`, `timing.rs`, which names no egui), a row each for shots, lines,
+  prompts, each figure's acts, each thing cued and each lane, and read again when the `revision` moves. A shot or an act has no
+  end of its own, so its bar ends where the next begins and trimming that end moves the next (`Ends`).
+- **Every edit is one deed** through the free functions of `timing.rs`, each worked out from what stood as the press began and
+  carrying its `Hand`, so a drag is one deed and Escape takes it back
+  (`every_deed_of_a_timeline_is_undone_and_done_again`,
+  `what_lies_on_the_timeline_is_dragged_trimmed_and_undone_a_gesture_at_a_time`,
+  `a_drag_on_the_timeline_given_up_leaves_the_scene_as_it_was`). Bars chosen together move together.
+- **Snapping** draws to edges, keys, the playhead and the ends of the cutscene, never to what is moved itself (`edge_near`), and
+  to tenths of a second away from those. The toggle turns it off and Shift turns it round.
+- **Choosing a bar chooses its entity**, so the Inspector edits the rest of it and no field is drawn twice. A key is no entity:
+  the bench holds which is chosen (`KeyOfALane`, by its moment), the Inspector shows its value and its way in the row of `keys`,
+  and Delete takes the key and leaves the lane. Choosing anything else lets go of it.
+- **Scrubbing shows a moment and changes nothing of the document.** `Stage::stands_at_a_moment` puts the edited world where the
+  cutscene would have it, worked out from the start each time, and puts back what is written once it is let go of
+  (`scrubbing_shows_the_scene_at_the_moment_through_its_camera_and_letting_go_puts_all_back`). It is silent and shows no
+  video. It lasts while the pane is seen and no game plays; while one does the playhead is the game's, in `SUCCESS`
+  (`Stage::rolls_at`).
+- **The viewport follows the shots** (`looks_through`): where the person stood is kept and given back. Who flies, turns or
+  scrolls the view meanwhile leaves the camera and goes on from there with the lens they had
+  (`who_flies_while_looking_through_the_shots_goes_on_from_there_with_their_own_lens`).
+- **What is added is added at the playhead**, a shot and a dolly where the view stands, a point after the one chosen
+  (`adds_a_point`), a lane with one key of what the scene says.
+- **A dolly is drawn in the viewport** (`Dollies`) as the runtime works it out (`Stage::led_by`), and its points are entities with a
+  mark each, chosen and dragged as everything else that has a place
+  (`a_dolly_is_drawn_in_the_view_and_its_points_are_dragged_there`).

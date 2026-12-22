@@ -12,7 +12,7 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 8] = [
+const ADDED_LATER: [(Pane, Pane); 9] = [
     (Pane::Costs, Pane::Messages),
     (Pane::Graph, Pane::Costs),
     (Pane::Profiler, Pane::Graph),
@@ -21,6 +21,7 @@ const ADDED_LATER: [(Pane, Pane); 8] = [
     (Pane::Free, Pane::Packs),
     (Pane::Scripts, Pane::View),
     (Pane::Motion, Pane::Parts),
+    (Pane::Timeline, Pane::Free),
 ];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
@@ -260,7 +261,7 @@ front = 0
 ";
         let in_tabs = before.replace(
             "\"messages\"]",
-            "\"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\"]",
+            "\"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"]",
         );
         let in_a_line = before.replace(
             "{ tabs = [\"files\", \"messages\"], front = 1 }]",
@@ -268,15 +269,18 @@ front = 0
         );
         let tabbed = in_a_line.replace(
             "\"messages\"]",
-            "{ tabs = [\"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\"], front = 0 }]",
+            "{ tabs = [\"messages\", \"costs\", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"], front = 0 }]",
         );
 
-        let before_the_last = in_tabs.replace(", \"graph\", \"profiler\", \"packs\", \"free\"", "");
+        let before_the_last = in_tabs.replace(
+            ", \"graph\", \"profiler\", \"packs\", \"free\", \"timeline\"",
+            "",
+        );
         let every = before.replace(
             "\"messages\"]",
-            "\"messages\", \"costs\", \"graph\", \"profiler\", \"git\", \"packs\", \"free\"]",
+            "\"messages\", \"costs\", \"graph\", \"profiler\", \"git\", \"packs\", \"free\", \"timeline\"]",
         );
-        let with_git = in_tabs.replace("\"free\"]", "\"free\", \"git\"]");
+        let with_git = in_tabs.replace("\"timeline\"]", "\"timeline\", \"git\"]");
         let tabbed_with_git = tabbed.replace(
             "down = [\"files\",",
             "down = [{ tabs = [\"files\", \"git\"], front = 0 },",

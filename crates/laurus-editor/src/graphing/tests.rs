@@ -50,10 +50,10 @@ parent = \"fox\"
 value = { name = \"speed\" }
 ";
 
-struct Scratch(PathBuf);
+pub struct Scratch(PathBuf);
 
 impl Scratch {
-    fn new(named: &str) -> Self {
+    pub fn new(named: &str) -> Self {
         let folder =
             std::env::temp_dir().join(format!("laurus-graphing-{named}-{}", process::id()));
 
@@ -62,7 +62,7 @@ impl Scratch {
         Self(folder)
     }
 
-    fn opened(&self, text: &str) -> Document {
+    pub fn opened(&self, text: &str) -> Document {
         fs::write(self.0.join("scene.toml"), text).expect("a scene");
 
         self.again()

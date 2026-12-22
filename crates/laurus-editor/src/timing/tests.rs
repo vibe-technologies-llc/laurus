@@ -1,0 +1,416 @@
+use laurus_runtime::{Act, Cutscene, Lane, Line, Point, Shot};
+use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Standing, Value, View};
+
+use super::{
+    Edge, Ends, KeyOfALane, Lays, Sets, Timeline, Track, adds_a_point, begins_of, cutscene_of,
+    dolly_of, ends_at, lays, makes_a_cutscene, moves, moves_a_key, puts_a_key, removes_a_key,
+    trims, value_at,
+};
+use crate::{
+    document::{Document, Hand},
+    graphing::tests::Scratch,
+};
+
+const ARRIVES: &str = "laurus = \"scene\"
+version = 1
+
+[sky]
+sun_height = 30.0
+
+[entities.figure]
+name = \"The traveller\"
+model.file = \"figure.glb\"
+motion.clip = \"stand\"
+
+[entities.lamp]
+lamp = { lumens = 800.0 }
+
+[entities.bell]
+sound.file = \"bell.ogg\"
+
+[entities.elsewhere]
+place.at = [1.0, 0.0, 0.0]
+
+[entities.arrival]
+place = { at = [10.0, 0.0, 0.0], bearing = 90.0 }
+cutscene = { lasts = 10.0, comes_back_over = 1.0 }
+
+[entities.wide]
+parent = \"arrival\"
+view = {}
+shot = { along = \"sweep\" }
+
+[entities.near]
+parent = \"arrival\"
+view = {}
+shot = { begins = 4.0, eases_over = 1.0 }
+
+[entities.walks]
+parent = \"arrival\"
+act = { of = \"figure\", clip = \"walk\" }
+
+[entities.stops]
+parent = \"arrival\"
+act = { begins = 6.0, of = \"figure\", clip = \"stand\" }
+
+[entities.rings]
+parent = \"arrival\"
+cue = { begins = 2.0, of = \"bell\" }
+
+[entities.says]
+parent = \"arrival\"
+line = { begins = 1.0, lasts = 3.0, says = \"There it is.\" }
+
+[entities.answers]
+parent = \"arrival\"
+line = { begins = 3.0, lasts = 2.0, says = \"Where?\" }
+
+[entities.glows]
+parent = \"arrival\"
+lane = { of = \"lamp\", sets = \"lamp.lumens\", keys = \"0 100\\n5 900 in\\n8 200\" }
+
+[entities.sweep]
+parent = \"arrival\"
+dolly = {}
+
+[entities.sweep-1]
+parent = \"sweep\"
+place.at = [0.0, 1.0, 0.0]
+point.rank = 1
+
+[entities.sweep-2]
+parent = \"sweep\"
+place.at = [4.0, 1.0, 0.0]
+point.rank = 2
+";
+
+fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
+
+fn arrival(document: &Document) -> Timeline {
+    Timeline::of(document, &id("arrival")).expect("a cutscene")
+}
+
+fn part<T: Part>(document: &Document, of: &str) -> T {
+    document.scene().entities[&id(of)]
+        .part::<T>()
+        .expect("a part")
+}
+
+fn undoes_and_redoes(document: &mut Document, named: &str, does: impl FnOnce(&mut Document)) {
+    let before = document.scene().clone();
+
+    does(document);
+
+    let after = document.scene().clone();
+
+    assert_ne!(before, after, "{named} changes nothing");
+    assert_eq!(document.can_undo(), Some(named));
+
+    document.undo();
+
+    assert_eq!(document.scene(), &before, "{named} is not undone");
+
+    document.redo();
+
+    assert_eq!(document.scene(), &after, "{named} is not done again");
+}
+
+#[test]
+fn what_lies_on_a_cutscene_is_a_row_each_in_the_order_it_is_looked_for() {
+    let scratch = Scratch::new("timing-rows");
+    let document = scratch.opened(ARRIVES);
+    let timeline = arrival(&document);
+
+    let rows: Vec<(&Track, &str, usize)> = timeline
+        .rows
+        .iter()
+        .map(|row| (&row.track, row.named.as_str(), row.bars.len()))
+        .collect();
+
+    assert_eq!(
+        rows,
+        [
+            (&Track::Shots, "Shots", 2),
+            (&Track::Lines, "Lines", 2),
+            (&Track::Acts("figure".to_owned()), "The traveller", 2),
+            (&Track::Cues("bell".to_owned()), "bell", 1),
+            (&Track::Lane(id("glows")), "lamp lamp.lumens", 0),
+        ]
+    );
+
+    let wide = timeline.bar(&id("wide")).expect("a shot");
+    let near = timeline.bar(&id("near")).expect("a shot");
+    let answers = timeline.bar(&id("answers")).expect("a line");
+
+    assert_eq!([wide.from, wide.to], [0.0, 4.0]);
+    assert_eq!(wide.ends, Ends::WithTheNext(id("near")));
+    assert_eq!([near.from, near.to], [4.0, 10.0]);
+    assert!(!near.has_an_end_to_trim());
+    assert_eq!(answers.depth, 1);
+    assert_eq!(timeline.rows[1].deep(), 2);
+    assert_eq!(timeline.keys_of(&id("glows")).map(Keys::count), Some(3));
+}
+
+#[test]
+fn the_cutscene_and_the_dolly_of_what_lies_below_them_are_found() {
+    let scratch = Scratch::new("timing-found");
+    let document = scratch.opened(ARRIVES);
+
+    assert_eq!(cutscene_of(&document, &id("sweep-2")), Some(id("arrival")));
+    assert_eq!(cutscene_of(&document, &id("figure")), None);
+    assert_eq!(dolly_of(&document, &id("sweep-2")), Some(id("sweep")));
+    assert_eq!(dolly_of(&document, &id("wide")), Some(id("sweep")));
+    assert_eq!(dolly_of(&document, &id("near")), None);
+}
+
+#[test]
+fn a_moment_near_an_edge_is_drawn_to_it_and_never_to_what_is_moved() {
+    let scratch = Scratch::new("timing-snaps");
+    let document = scratch.opened(ARRIVES);
+    let timeline = arrival(&document);
+    let near = |at, but: &str| timeline.edge_near(at, 0.2, Some(7.3), |of, _| of.as_str() == but);
+
+    assert_eq!(near(4.1, ""), Some(4.0));
+    assert_eq!(near(5.9, "stops"), None);
+    assert_eq!(near(4.9, "answers"), Some(5.0));
+    assert_eq!(near(4.9, "glows"), Some(5.0));
+    assert_eq!(near(7.2, ""), Some(7.3));
+    assert_eq!(near(9.95, ""), Some(10.0));
+    assert_eq!(near(9.0, ""), None);
+}
+
+#[test]
+fn every_deed_of_a_timeline_is_undone_and_done_again() {
+    let scratch = Scratch::new("timing-deeds");
+    let mut document = scratch.opened(ARRIVES);
+    let lane = id("glows");
+
+    undoes_and_redoes(&mut document, super::MAKES_A_CUTSCENE, |document| {
+        makes_a_cutscene(document).expect("a cutscene");
+    });
+
+    for (named, what) in [
+        (
+            super::ADDS_A_SHOT,
+            Lays::Shot(Standing::default(), View::default()),
+        ),
+        (
+            super::ADDS_AN_ACT,
+            Lays::Act {
+                of: id("figure"),
+                clip: "walk".to_owned(),
+            },
+        ),
+        (super::ADDS_A_CUE, Lays::Cue { of: id("bell") }),
+        (super::ADDS_A_LINE, Lays::Line),
+        (super::ADDS_A_PROMPT, Lays::Prompt),
+        (
+            super::ADDS_A_LANE,
+            Lays::Lane {
+                of: None,
+                sets: Sets {
+                    part: "sky".to_owned(),
+                    field: "sun_height".to_owned(),
+                },
+            },
+        ),
+        (
+            super::ADDS_A_DOLLY,
+            Lays::Dolly(vec![Standing::default(), Standing::default()]),
+        ),
+    ] {
+        undoes_and_redoes(&mut document, named, |document| {
+            let timeline = arrival(document);
+
+            lays(document, &timeline, &what, 2.5).expect("it is laid");
+        });
+    }
+
+    undoes_and_redoes(&mut document, super::ADDS_A_POINT, |document| {
+        adds_a_point(document, &id("sweep"), None, &Standing::default()).expect("a point");
+    });
+    undoes_and_redoes(&mut document, super::MOVES_ON_THE_TIMELINE, |document| {
+        let stood = begins_of(document, &[id("says"), id("near")]);
+
+        moves(document, &stood, 1.0, Hand(1));
+        moves(document, &stood, 2.0, Hand(1));
+    });
+    undoes_and_redoes(&mut document, super::TRIMS, |document| {
+        let bar = arrival(document).bar(&id("says")).cloned().expect("a line");
+
+        trims(document, &bar, Edge::Ends, 8.0, Hand(2));
+    });
+    undoes_and_redoes(&mut document, super::SETS_THE_END, |document| {
+        ends_at(document, &id("arrival"), 12.0, Hand(3));
+    });
+    undoes_and_redoes(&mut document, super::SETS_A_KEY, |document| {
+        let keys = arrival(document).keys_of(&lane).cloned().expect("keys");
+        let key = Key {
+            at: 6.0,
+            is: Keyed::Number(1.0),
+            goes: Onward::Holds,
+        };
+
+        assert!(puts_a_key(document, &lane, &keys, key, None));
+    });
+    undoes_and_redoes(&mut document, super::MOVES_A_KEY, |document| {
+        let keys = arrival(document).keys_of(&lane).cloned().expect("keys");
+
+        moves_a_key(document, &lane, &keys, 0, 1.5, Hand(4)).expect("it is moved");
+    });
+    undoes_and_redoes(&mut document, super::REMOVES_A_KEY, |document| {
+        assert!(removes_a_key(document, &KeyOfALane::new(&lane, 6.0)));
+    });
+}
+
+#[test]
+fn what_is_moved_together_stays_as_far_apart_and_never_begins_before_the_cutscene() {
+    let scratch = Scratch::new("timing-together");
+    let mut document = scratch.opened(ARRIVES);
+
+    let stood = begins_of(&document, &[id("says"), id("answers"), id("sweep")]);
+
+    assert_eq!(stood.len(), 2);
+
+    moves(&mut document, &stood, -5.0, Hand(1));
+
+    assert_eq!(part::<Line>(&document, "says").begins, 0.0);
+    assert_eq!(part::<Line>(&document, "answers").begins, 2.0);
+}
+
+#[test]
+fn an_end_is_trimmed_by_what_it_ends_with() {
+    let scratch = Scratch::new("timing-trims");
+    let mut document = scratch.opened(ARRIVES);
+
+    let timeline = arrival(&document);
+    let bar = |of: &str| timeline.bar(&id(of)).expect("a bar");
+
+    trims(&mut document, bar("says"), Edge::Begins, 2.0, Hand(1));
+
+    assert_eq!(part::<Line>(&document, "says").begins, 2.0);
+    assert_eq!(part::<Line>(&document, "says").lasts, 2.0);
+
+    trims(&mut document, bar("says"), Edge::Begins, 9.0, Hand(2));
+
+    assert!(part::<Line>(&document, "says").lasts > 0.0);
+
+    trims(&mut document, bar("wide"), Edge::Ends, 5.5, Hand(3));
+
+    assert_eq!(part::<Shot>(&document, "near").begins, 5.5);
+
+    trims(&mut document, bar("rings"), Edge::Ends, 3.25, Hand(4));
+
+    assert_eq!(
+        part::<laurus_runtime::Cue>(&document, "rings").lasts,
+        Some(1.25)
+    );
+
+    let before = document.scene().clone();
+
+    trims(&mut document, bar("stops"), Edge::Ends, 8.0, Hand(5));
+
+    assert_eq!(document.scene(), &before);
+
+    ends_at(&mut document, &id("arrival"), -3.0, Hand(6));
+
+    assert!(part::<Cutscene>(&document, "arrival").lasts > 0.0);
+}
+
+#[test]
+fn a_key_is_not_moved_onto_another_and_a_gesture_begins_from_the_keys_it_found() {
+    let scratch = Scratch::new("timing-keys");
+    let mut document = scratch.opened(ARRIVES);
+    let lane = id("glows");
+
+    let keys = arrival(&document).keys_of(&lane).cloned().expect("keys");
+
+    assert_eq!(
+        moves_a_key(&mut document, &lane, &keys, 0, 5.0, Hand(1)),
+        None
+    );
+    assert_eq!(
+        moves_a_key(&mut document, &lane, &keys, 0, 6.0, Hand(1)),
+        Some(6.0)
+    );
+    assert_eq!(
+        part::<Lane>(&document, "glows").keys,
+        "5 900 in\n6 100\n8 200\n"
+    );
+    assert_eq!(
+        moves_a_key(&mut document, &lane, &keys, 0, 1.0, Hand(1)),
+        Some(1.0)
+    );
+    assert_eq!(
+        part::<Lane>(&document, "glows").keys,
+        "1 100\n5 900 in\n8 200\n"
+    );
+}
+
+#[test]
+fn a_lane_begins_with_what_the_scene_says_and_a_key_set_on_it_with_what_it_is_then() {
+    let scratch = Scratch::new("timing-values");
+    let mut document = scratch.opened(ARRIVES);
+
+    let timeline = arrival(&document);
+
+    let made = lays(
+        &mut document,
+        &timeline,
+        &Lays::Lane {
+            of: Some(id("lamp")),
+            sets: Sets {
+                part: "lamp".to_owned(),
+                field: "lumens".to_owned(),
+            },
+        },
+        3.0,
+    )
+    .expect("a lane");
+    let keys = timeline.keys_of(&id("glows")).expect("keys");
+
+    assert_eq!(part::<Lane>(&document, made.as_str()).keys, "3 800\n");
+    assert_eq!(
+        value_at(&document, &id("glows"), keys, 2.5).map(Keyed::value),
+        Some(Value::Number(500.0))
+    );
+    assert_eq!(
+        value_at(&document, &made, &Keys::default(), 0.0).map(Keyed::value),
+        Some(Value::Number(800.0))
+    );
+}
+
+#[test]
+fn a_shot_and_a_point_stand_where_they_are_added_whatever_they_hang_from() {
+    let scratch = Scratch::new("timing-stands");
+    let mut document = scratch.opened(ARRIVES);
+
+    let timeline = arrival(&document);
+    let stands = Standing::default().with(&Place {
+        at: [3.0, 2.0, 1.0],
+        bearing: 30.0,
+        ..Place::default()
+    });
+
+    let shot = lays(
+        &mut document,
+        &timeline,
+        &Lays::Shot(stands, View::default()),
+        1.0,
+    )
+    .expect("a shot");
+    let point =
+        adds_a_point(&mut document, &id("sweep"), Some(&id("sweep-1")), &stands).expect("a point");
+
+    for added in [&shot, &point] {
+        let away = document.standing(added).at.distance(stands.at);
+
+        assert!(away < 2e-3, "{added} stands {away} m off");
+    }
+
+    assert_eq!(part::<Point>(&document, point.as_str()).rank, 2);
+    assert_eq!(part::<Point>(&document, "sweep-2").rank, 3);
+    assert_eq!(part::<Act>(&document, "stops").begins, 6.0);
+}

@@ -7,6 +7,7 @@ use laurus_core::Doing;
 
 use super::milliseconds;
 use crate::{
+    along::{POINTS_BETWEEN_TICKS, Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
     look,
     profiling::{Frame, Laid, Lane, Row},
 };
@@ -17,9 +18,6 @@ const BAR: f32 = 16.0;
 const PITCH: f32 = BAR + 1.0;
 const PAST_THE_END: f64 = 1.02;
 const LEAST_SECONDS_ACROSS: f64 = 1e-6;
-const MOST_TIMES_THE_FRAME: f64 = 8.0;
-const ZOOM_A_POINT_SCROLLED: f32 = 0.004;
-const POINTS_BETWEEN_TICKS: f32 = 72.0;
 const NARROWEST_NAMED: f32 = 28.0;
 const NEAR_ENOUGH_TO_POINT_AT: f32 = 2.0;
 const WIDTH_OF_A_NUMBER: f32 = 64.0;
@@ -31,31 +29,6 @@ pub struct Timeline {
     across: Option<[f64; 2]>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Scale {
-    from: f64,
-    seconds_a_point: f64,
-    left: f32,
-}
-
-impl Scale {
-    fn of(across: [f64; 2], rect: Rect) -> Self {
-        Self {
-            from: across[0],
-            seconds_a_point: (across[1] - across[0]) / f64::from(rect.width().max(1.0)),
-            left: rect.left(),
-        }
-    }
-
-    fn at(self, seconds: f64) -> f32 {
-        self.left + ((seconds - self.from) / self.seconds_a_point) as f32
-    }
-
-    fn seconds(self, x: f32) -> f64 {
-        self.from + f64::from(x - self.left) * self.seconds_a_point
-    }
-}
-
 fn whole(frame: &Frame, rows: &[Row]) -> [f64; 2] {
     let last = rows
         .iter()
@@ -65,17 +38,6 @@ fn whole(frame: &Frame, rows: &[Row]) -> [f64; 2] {
         .fold(frame.took.as_secs_f64(), f64::max);
 
     [0.0, last.max(LEAST_SECONDS_ACROSS) * PAST_THE_END]
-}
-
-fn seconds_between_ticks(scale: Scale) -> f64 {
-    let least = scale.seconds_a_point * f64::from(POINTS_BETWEEN_TICKS);
-    let ten = 10.0_f64.powf(least.log10().floor());
-
-    [1.0, 2.0, 5.0, 10.0]
-        .map(|times| times * ten)
-        .into_iter()
-        .find(|between| *between >= least)
-        .unwrap_or(10.0 * ten)
 }
 
 fn tick(seconds: f64, between: f64) -> String {
@@ -114,18 +76,12 @@ fn told_of(row: &Row, span: &Laid, frame: f64) -> String {
 
 impl Timeline {
     fn held_within(&mut self, across: [f64; 2], whole: [f64; 2]) {
-        let long = whole[1] - whole[0];
-        let wide = (across[1] - across[0]).clamp(LEAST_SECONDS_ACROSS, long * MOST_TIMES_THE_FRAME);
-        let from = across[0].clamp(whole[0] - wide * 0.5, whole[1] - wide * 0.5);
-
-        self.across = Some([from, from + wide]);
+        self.across = Some(held_within(across, whole, LEAST_SECONDS_ACROSS));
     }
 
-    fn zoomed(&mut self, now: [f64; 2], whole: [f64; 2], (about, times): (f64, f64)) {
-        let across = now.map(|end| about + (end - about) / times);
-
-        if across[1] - across[0] >= LEAST_SECONDS_ACROSS {
-            self.held_within(across, whole);
+    fn zoomed(&mut self, now: [f64; 2], whole: [f64; 2], about: (f64, f64)) {
+        if let Some(across) = zoomed(now, whole, LEAST_SECONDS_ACROSS, about) {
+            self.across = Some(across);
         }
     }
 
@@ -282,7 +238,7 @@ impl Timeline {
 
 fn ruled(ui: &Ui, ruler: Rect, scale: Scale, frame: &Frame) {
     let paint = ui.painter_at(ruler);
-    let between = seconds_between_ticks(scale);
+    let between = scale.seconds_between_ticks();
     let first = (scale.from / between).ceil() as i64;
     let last = (scale.seconds(ruler.right()) / between).floor() as i64;
 
