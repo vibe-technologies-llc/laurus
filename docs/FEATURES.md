@@ -203,13 +203,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
-- [S] **Wind that knows a shelter** (`physics.md`): it blows on limbs and cloth indoors as it does outside.
+- [S] **Shelter by what has no solid** (`physics.md`): a model with no `solid` and what is strewn keep no wind off cloths and limbs.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
 - [S] **A guest who shoves something at a high frame rate** (`net.md`): at 144 frames a second they lose their lead over it, since their walk is
   played again against where it is now.
-- [S] **Figures that walk backwards** (`motion.md`): in `scenes/crowd.toml` and `scenes/watch.toml` a figure faces away from where its
-  walker goes, and stands as it does.
 
 ## Animation
 
