@@ -5,6 +5,7 @@ use bevy_ecs::{
     hierarchy::ChildOf,
     world::{Mut, World},
 };
+use laurus_core::{Asking, Is, Read, ReadId, Reading};
 use laurus_input::{Binding, Controls, Source};
 use laurus_interface::{
     Button, Given, Interface, Number, Panel, Scrolls, Slider, Speech, Way, Words,
@@ -52,6 +53,8 @@ const LONGEST_NAME_OF_AN_ACTION: usize = 26;
 const LONGEST_LIST_OF_KEYS: usize = 44;
 const LISTENS_FOR: Duration = Duration::from_secs(10);
 const CROUCHES: &str = "crouch";
+
+const OF_THE_MENU: u32 = 1 << 31;
 
 const TITLE: &str = "engine.menu.settings";
 const KEYS_THAT_CLOSE: EngineWords = EngineWords::by("engine.menu.keys-that-close");
@@ -127,6 +130,7 @@ struct Capture {
 struct Layout {
     world: World,
     does: BTreeMap<Entity, Does>,
+    shown_of: BTreeMap<Entity, Entity>,
     rank: i32,
     speech: Speech,
 }
@@ -147,6 +151,7 @@ pub(crate) struct Menu {
     going: Going,
     controls: Controls,
     is_written_anew: bool,
+    times_built: u32,
 }
 
 impl Capture {
@@ -241,6 +246,18 @@ impl Layout {
         entity
     }
 
+    fn calls(&mut self, entity: Entity, called: &str) {
+        if let Some(mut panel) = self.world.get_mut::<Panel>(entity) {
+            called.clone_into(&mut panel.called);
+        }
+    }
+
+    fn speaks_up(&mut self, entity: Entity) {
+        if let Some(mut panel) = self.world.get_mut::<Panel>(entity) {
+            panel.speaks_up = true;
+        }
+    }
+
     fn highlight(&mut self, entity: Entity, colour: [f32; 3], text: [f32; 3]) {
         if let Some(mut panel) = self.world.get_mut::<Panel>(entity) {
             panel.colour = colour;
@@ -267,7 +284,9 @@ impl Layout {
             },
         );
 
-        self.text(row, &setting.title_by(&self.speech), TYPE, INK, Some(355.0));
+        let title = setting.title_by(&self.speech);
+
+        self.text(row, &title, TYPE, INK, Some(355.0));
 
         let shown = stage.shown_by(&self.speech, setting, value);
         let does = Does::Alter(setting);
@@ -278,6 +297,7 @@ impl Layout {
         {
             let slider = self.button(row, "", None, does);
 
+            self.calls(slider, &title);
             self.world
                 .entity_mut(slider)
                 .remove::<Words>()
@@ -294,9 +314,11 @@ impl Layout {
             let value = self.text(row, &shown, TYPE, BLUE, Some(130.0));
 
             self.does.insert(value, does);
+            self.shown_of.insert(slider, value);
         } else {
             let button = self.button(row, &shown, None, does);
 
+            self.calls(button, &title);
             self.highlight(button, SELECTED, INK);
         }
     }
@@ -340,44 +362,29 @@ impl Layout {
 
         self.text(row, &name, TYPE, INK, None);
 
-        if there.pad.is_known {
-            self.button(
-                row,
-                &NAME_IT_AGAIN.said_by(&self.speech),
-                Some(250.0),
-                Does::Name(index),
-            );
+        let forgets = || {
+            there
+                .is_named
+                .then_some((FORGET, 130.0, Does::Forget(index)))
+        };
+        let names = |says, wide| Some((says, wide, Does::Name(index)));
 
-            if there.is_named {
-                self.button(
-                    row,
-                    &FORGET.said_by(&self.speech),
-                    Some(130.0),
-                    Does::Forget(index),
-                );
-            }
+        let offered = if there.pad.is_known {
+            [names(NAME_IT_AGAIN, 250.0), forgets()]
         } else if there.is_named {
-            self.button(
-                row,
-                &NAME_AGAIN.said_by(&self.speech),
-                Some(220.0),
-                Does::Name(index),
-            );
-            self.button(
-                row,
-                &FORGET.said_by(&self.speech),
-                Some(130.0),
-                Does::Forget(index),
-            );
+            [names(NAME_AGAIN, 220.0), forgets()]
         } else {
-            let button = self.button(
-                row,
-                &NAME_ITS_BUTTONS.said_by(&self.speech),
-                Some(290.0),
-                Does::Name(index),
-            );
+            [names(NAME_ITS_BUTTONS, 290.0), None]
+        };
 
-            self.highlight(button, SELECTED, INK);
+        for (says, wide, does) in offered.into_iter().flatten() {
+            let button = self.button(row, &says.said_by(&self.speech), Some(wide), does);
+
+            self.calls(button, &name);
+
+            if !there.pad.is_known && !there.is_named {
+                self.highlight(button, SELECTED, INK);
+            }
         }
     }
 
@@ -405,7 +412,10 @@ impl Layout {
             SECONDARY,
             None,
         );
-        self.text(room, &naming.asks().said_by(&self.speech), 42.0, INK, None);
+
+        let asks = self.text(room, &naming.asks().said_by(&self.speech), 42.0, INK, None);
+
+        self.speaks_up(asks);
         self.text(room, &HOW_TO_GO_ON.said_by(&self.speech), TYPE, BLUE, None);
     }
 
@@ -447,6 +457,8 @@ impl Layout {
             Does::Open(index),
         );
 
+        self.calls(button, &title);
+
         if clashes {
             self.highlight(button, RAISED, WARNING);
         }
@@ -475,7 +487,7 @@ impl Layout {
         self.text(row, of, 22.0, BLUE, Some(260.0));
     }
 
-    fn said_in_full(&mut self, list: Entity, says: &str, colour: [f32; 3]) {
+    fn said_in_full(&mut self, list: Entity, says: &str, colour: [f32; 3]) -> Entity {
         let line = self.panel(
             list,
             Panel {
@@ -489,6 +501,8 @@ impl Layout {
             wraps: true,
             ..words(says, TYPE_OF_WHAT_IS_SAID, colour, "left")
         });
+
+        line
     }
 
     fn sources_of(&mut self, list: Entity, binding: &Binding, all: &[Binding]) {
@@ -510,25 +524,16 @@ impl Layout {
                 label = format!("!  {label}   ·   {}", others.join(",  "));
             }
 
-            self.text(
-                row,
-                &limited(&label, LONGEST_LIST_OF_KEYS),
-                TYPE,
-                if others.is_empty() { INK } else { WARNING },
-                None,
-            );
-            self.button(
-                row,
-                &REPLACE.said_by(&speech),
-                Some(190.0),
-                Does::Listen(slot),
-            );
-            self.button(
-                row,
-                &REMOVE.said_by(&speech),
-                Some(190.0),
-                Does::Remove(slot),
-            );
+            let label = limited(&label, LONGEST_LIST_OF_KEYS);
+            let colour = if others.is_empty() { INK } else { WARNING };
+
+            self.text(row, &label, TYPE, colour, None);
+
+            for (says, does) in [(REPLACE, Does::Listen(slot)), (REMOVE, Does::Remove(slot))] {
+                let button = self.button(row, &says.said_by(&speech), Some(190.0), does);
+
+                self.calls(button, &label);
+            }
         }
 
         let row = self.raised_row(list);
@@ -546,14 +551,13 @@ impl Layout {
         let row = self.raised_row(list);
         let said = if binding.stays { PRESS_ONCE } else { HOLD };
 
-        self.text(
-            row,
-            &HOW_IT_IS_HELD.said_by(&self.speech),
-            TYPE,
-            INK,
-            Some(355.0),
-        );
-        self.button(row, &said.said_by(&self.speech), None, Does::PressOnce);
+        let title = HOW_IT_IS_HELD.said_by(&self.speech);
+
+        self.text(row, &title, TYPE, INK, Some(355.0));
+
+        let button = self.button(row, &said.said_by(&self.speech), None, Does::PressOnce);
+
+        self.calls(button, &title);
     }
 
     fn clash(&mut self, list: Entity, clash: &Clash) {
@@ -565,7 +569,10 @@ impl Layout {
             &title_of(&clash.binding, &speech),
             &title_of_a_context(clash.binding.context, &speech),
         );
-        self.said_in_full(list, &ALSO_DOES.said_with(&speech, &source), INK);
+
+        let also_does = self.said_in_full(list, &ALSO_DOES.said_with(&speech, &source), INK);
+
+        self.speaks_up(also_does);
 
         for other in &clash.others {
             let said = format!(
@@ -574,7 +581,9 @@ impl Layout {
                 title_of_a_context(other.context, &speech)
             );
 
-            self.said_in_full(list, &said, WARNING);
+            let other = self.said_in_full(list, &said, WARNING);
+
+            self.speaks_up(other);
         }
 
         for (says, does) in [
@@ -615,6 +624,8 @@ impl Layout {
         if let Some(mut asks) = self.world.get_mut::<Words>(asks) {
             asks.wraps = true;
         }
+
+        self.speaks_up(asks);
 
         self.text(room, &capture.said_by(&speech), TYPE, BLUE, None)
     }
@@ -699,6 +710,7 @@ impl Menu {
             going: Going::default(),
             controls,
             is_written_anew: false,
+            times_built: 0,
         };
 
         menu.build(stage, false);
@@ -707,6 +719,8 @@ impl Menu {
     }
 
     fn build(&mut self, stage: &Stage, keep: bool) {
+        self.times_built += u32::from(!keep);
+
         let speech = stage.speech_as_asked().as_it_says(TITLE);
         let mut layout = Layout {
             speech: speech.clone(),
@@ -1339,9 +1353,84 @@ impl Menu {
                     hearing.chosen
                 });
 
-        if let Some(&entity) = chosen.last()
-            && let Some(&does) = self.layout.does.get(&entity)
+        chosen
+            .last()
+            .is_none_or(|entity| self.stays_after(stage, *entity))
+    }
+
+    pub fn reads(&self, stage: &Stage, title: String) -> Reading {
+        let interface = self.layout.world.resource::<Interface>();
+        let mut reading = interface.reads(&self.layout.world, title);
+
+        let anew = |id: &mut ReadId| *id = self.told_as(*id);
+
+        for part in &mut reading.parts {
+            self.says_what_it_is(stage, part);
+            anew(&mut part.id);
+            part.holds.iter_mut().for_each(anew);
+        }
+
+        reading.tops.iter_mut().for_each(anew);
+        reading.stands_on.iter_mut().for_each(anew);
+
+        reading
+    }
+
+    const fn told_as(&self, id: ReadId) -> ReadId {
+        ReadId(id.0 ^ ((OF_THE_MENU | self.times_built) as u64) << u32::BITS)
+    }
+
+    fn says_what_it_is(&self, stage: &Stage, part: &mut Read) {
+        let Some(entity) = Entity::try_from_bits(part.id.0) else {
+            return;
+        };
+
+        if let Some(shown) = self.layout.shown_of.get(&entity)
+            && let Some(words) = self.layout.world.get::<Words>(*shown)
         {
+            words.says.clone_into(&mut part.says);
+        }
+
+        match self.layout.does.get(&entity) {
+            Some(Does::Show(page)) => {
+                part.is = Is::Tab {
+                    is_open: *page == self.page,
+                };
+            }
+
+            Some(Does::Alter(setting)) if matches!(setting.kind, Kind::Toggle) => {
+                part.says.clear();
+                part.is = Is::Tick {
+                    is_ticked: stage.setting(*setting) > 0.5,
+                };
+            }
+
+            _ => {}
+        }
+    }
+
+    pub fn is_asked(&mut self, stage: &mut Stage, asking: &Asking) -> bool {
+        if self.naming.is_some() || self.capture.is_some() {
+            return true;
+        }
+
+        let Some(entity) = Entity::try_from_bits(self.told_as(asking.of).0) else {
+            return true;
+        };
+        let chosen =
+            self.layout
+                .world
+                .resource_scope(|world, mut interface: Mut<'_, Interface>| {
+                    interface.is_asked(world, entity, &asking.what)
+                });
+
+        chosen
+            .last()
+            .is_none_or(|entity| self.stays_after(stage, *entity))
+    }
+
+    fn stays_after(&mut self, stage: &mut Stage, chosen: Entity) -> bool {
+        if let Some(&does) = self.layout.does.get(&chosen) {
             match does {
                 Does::Show(page) => {
                     self.page = page;
@@ -1349,7 +1438,7 @@ impl Menu {
                     self.build(stage, false);
                 }
 
-                Does::Alter(setting) => self.alter(stage, setting, entity),
+                Does::Alter(setting) => self.alter(stage, setting, chosen),
 
                 Does::Open(index) => {
                     self.shows_now(stage, Shows::Sources(self.bindings[index].clone()));

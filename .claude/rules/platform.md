@@ -13,7 +13,7 @@ paths:
 - **`laurus-platform` is vocabulary and contracts, with no backend in it**: a window, the
   events it delivers, sizes and scales, and the trait a backend fills.
   `laurus-audio` is the same for sound (`sound.md`).
-- **A backend is a crate of its own, empty off its system**: `laurus-wayland` and
+- **A backend is a crate of its own, empty off its system**: `laurus-wayland`, `laurus-atspi` and
   `laurus-pipewire` on Linux, their Windows counterparts later. The crate's root is compiled
   for its system alone and its dependencies sit in that target's table, so the workspace
   builds everywhere.
@@ -27,6 +27,7 @@ paths:
 - **Pads are behind `Gamepads`**: their events, which there are, what shakes one (`Rumble`) and which may be named
   by the person, those the system does not know and those it does.
   It names no system, and knows nothing of players or of what several pads are together.
+- **A screen reader is behind `Reader`**: whether one listens, what it is told and what it asks (`accessibility.md`).
 - **What the display wants and what the pixels are cross the seam as one type**, the
   `ImageDescription` of `laurus-color`: `preferred` answers what the compositor would best be
   given, `declare` says what the next picture is, and `PreferredDescriptionChanged` says the

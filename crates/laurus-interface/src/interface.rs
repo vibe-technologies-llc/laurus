@@ -1,6 +1,7 @@
 mod hands;
 mod mirrored;
 mod moved;
+mod read;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -18,7 +19,10 @@ use bevy_ecs::{
 };
 use laurus_scene::{DEEPEST, Id, MadeFrom, Standing};
 
-pub use self::hands::{Stroke, Taken, Toward};
+pub use self::{
+    hands::{Stroke, Taken, Toward},
+    read::read_as,
+};
 use self::{
     mirrored::{Mirrored, those_that_mirror},
     moved::Moved,
@@ -190,6 +194,7 @@ struct Laid {
     faded: Vec<f32>,
     mirrors: Vec<bool>,
     backs_its_words: bool,
+    screen: [f32; 2],
 }
 
 #[derive(Clone, Copy, Default)]
@@ -541,6 +546,17 @@ impl Knows<'_> {
         }
     }
 
+    fn panel(&self, panel: Panel, unsaid: &mut Vec<Unsaid>) -> Panel {
+        if panel.called_key.is_empty() {
+            return panel;
+        }
+
+        Panel {
+            called: self.looked_up(&panel.called_key, &Values::new(), &panel.called, unsaid),
+            ..panel
+        }
+    }
+
     fn field(&self, field: Field, unsaid: &mut Vec<Unsaid>) -> Field {
         if field.hint_key.is_empty() {
             return field;
@@ -656,7 +672,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
 
                 let shown = Shown {
                     of,
-                    panel: worn.over(panel.unwrap_or(&plain)),
+                    panel: knows.panel(worn.over(panel.unwrap_or(&plain)), &mut unsaid),
                     words,
                     does,
                     scrolls: worn.over_any(scrolls),
@@ -1267,6 +1283,7 @@ impl Interface {
             faded,
             mirrors,
             backs_its_words: self.backs_its_words,
+            screen: room,
         };
         self.buttons = self
             .laid

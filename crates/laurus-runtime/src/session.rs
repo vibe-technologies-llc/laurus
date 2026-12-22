@@ -12,7 +12,7 @@ use bevy_ecs::world::Mut;
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
-use laurus_core::{span, waiting};
+use laurus_core::{Asking, Reading, span, waiting};
 use laurus_input::{Player, Source};
 use laurus_interface::Interface;
 use laurus_platform::{
@@ -25,7 +25,7 @@ use laurus_render::{
 use laurus_scene::Clock;
 
 use crate::{
-    backend::{Pads, Sink, Window},
+    backend::{Pads, Reader, Sink, Window},
     capture::SDR,
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     crashes::{self, Crashes, Lookout},
@@ -36,6 +36,7 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
+    reading::{Aloud, is_asked_of},
     rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
@@ -117,6 +118,7 @@ pub struct Session {
     played: Option<Played>,
     is_left: bool,
     sounding: Option<Sounding>,
+    aloud: Option<Aloud>,
     renderer: Renderer,
     upscaler_unavailable: Option<Unavailable>,
     window: Window,
@@ -240,6 +242,28 @@ impl Playing {
         self.opens_the_settings(gpu);
 
         true
+    }
+
+    fn is_asked(&mut self, asking: Asking) {
+        let Some(menu) = &mut self.menu else {
+            is_asked_of(&mut self.stage.game.world, asking);
+
+            return;
+        };
+
+        if !menu.is_asked(&mut self.stage, &asking) {
+            self.menu = None;
+        }
+    }
+
+    fn reads(&self, title: String) -> Reading {
+        if let Some(menu) = &self.menu {
+            return menu.reads(&self.stage, title);
+        }
+
+        let world = &self.stage.game.world;
+
+        world.resource::<Interface>().reads(world, title)
     }
 
     fn opens_the_settings(&mut self, gpu: &Gpu) {
@@ -426,6 +450,7 @@ impl Session {
             played: None,
             is_left: false,
             sounding: None,
+            aloud: None,
             renderer,
             upscaler_unavailable: None,
             window,
@@ -468,6 +493,20 @@ impl Session {
             Err(error) => tracing::warn!(
                 error = &error as &dyn std::error::Error,
                 "nothing will be heard"
+            ),
+        }
+
+        self
+    }
+
+    #[must_use]
+    pub fn told_to_a_screen_reader(mut self, title: &str) -> Self {
+        match Reader::open() {
+            Ok(reader) => self.aloud = Some(Aloud::by(reader, title)),
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "nothing will be told to a screen reader"
             ),
         }
 
@@ -1051,6 +1090,11 @@ impl Session {
         let mut of_one = BTreeMap::new();
         let mut outlines = Outlines::default();
         let mut helped = None;
+        let asked_aloud = self
+            .aloud
+            .as_mut()
+            .map(Aloud::take_what_is_asked)
+            .unwrap_or_default();
 
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,
@@ -1094,6 +1138,10 @@ impl Session {
                     && let Some(menu) = &mut playing.menu
                 {
                     menu.refresh(&playing.stage);
+                }
+
+                for asking in asked_aloud {
+                    playing.is_asked(asking);
                 }
 
                 let in_settings = playing.settings(&gpu, &overseen.heard, area, passed);
@@ -1171,14 +1219,20 @@ impl Session {
 
                 writing = writing.or(in_the_game);
 
+                if let Some(menu) = &mut playing.menu {
+                    menu.show(area, &view)?;
+                }
+
+                if let Some(aloud) = &mut self.aloud {
+                    let _tells = span("tell a screen reader");
+
+                    aloud.tells(|title| playing.reads(title));
+                }
+
                 let stage = &playing.stage;
 
                 overlays.extend(stage.overlay());
-
-                if let Some(menu) = &mut playing.menu {
-                    menu.show(area, &view)?;
-                    overlays.push(menu.overlay());
-                }
+                overlays.extend(playing.menu.as_ref().map(Menu::overlay));
 
                 outlines = stage.outlines();
                 helped = stage.helps_to_see();
@@ -1206,6 +1260,10 @@ impl Session {
 
         self.shaking
             .shakes(&mut self.pads, (rumble, &of_one), passed);
+
+        if let Some(aloud) = &mut self.aloud {
+            aloud.has_the_keyboard(self.is_focused);
+        }
 
         self.window.takes_text(writing);
 

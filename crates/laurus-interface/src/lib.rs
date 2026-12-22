@@ -22,7 +22,7 @@ pub use crate::{
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
         Eye, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, Way, WritesAt,
-        is_of_the_interface,
+        is_of_the_interface, read_as,
     },
     laid::Rect,
     parts::{

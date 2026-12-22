@@ -15,6 +15,7 @@ icu_decimal.workspace = true
 icu_locale_core.workspace = true
 icu_plurals.workspace = true
 laurus-asset.workspace = true
+laurus-core.workspace = true
 laurus-scene.workspace = true
 swash.workspace = true
 thiserror.workspace = true

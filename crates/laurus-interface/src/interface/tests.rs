@@ -1,3 +1,4 @@
+mod read;
 mod spoken;
 
 use std::{collections::BTreeSet, time::Duration};

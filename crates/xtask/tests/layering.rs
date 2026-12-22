@@ -47,6 +47,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-net",
             "laurus-audio",
             "laurus-pipewire",
+            "laurus-atspi",
             "laurus-video",
             "laurus-script",
             "laurus-asset",
@@ -111,6 +112,7 @@ const ALLOWED: Allowed<'static> = &[
     ),
     ("laurus-audio", &["laurus-core", "laurus-fuzz"]),
     ("laurus-pipewire", &["laurus-core", "laurus-audio"]),
+    ("laurus-atspi", &["laurus-core", "laurus-platform"]),
     ("laurus-video", &["laurus-color", "laurus-fuzz"]),
     (
         "laurus-script",

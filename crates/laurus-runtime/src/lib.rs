@@ -85,6 +85,8 @@ mod particles;
 mod preferences;
 #[cfg(target_os = "linux")]
 mod project;
+#[cfg(target_os = "linux")]
+mod reading;
 mod regions;
 #[cfg(target_os = "linux")]
 mod roots;

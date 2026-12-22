@@ -60,6 +60,9 @@ laurus_scene::part! {
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
         round: f32 = 0.0, LENGTH, "How round its corners are.";
         mirrors: bool = true, Kind::Flag, "Whether what it holds, and on the screen where it stands, is mirrored in a language written from right to left.";
+        called: String = String::new(), Kind::Text, "What a screen reader calls it where nothing it shows says, as a button that is a picture; what it says then stands beside that name.";
+        called_key: String = String::new(), Kind::Text, "The key that name is looked up by in the tables of each language.";
+        speaks_up: bool = false, Kind::Flag, "Whether a screen reader says it at once as it comes or changes, as it would a notice.";
     },
     looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round, mirrors]
 }
@@ -228,15 +231,18 @@ impl Slider {
         self.least + on_a_step.min(whole)
     }
 
-    pub fn a_step_on(&self, sign: f32) -> f32 {
-        let whole = (self.most - self.least).max(0.0);
-        let step = if self.step > 0.0 {
+    pub fn a_step(&self) -> f32 {
+        if self.step > 0.0 {
             self.step
         } else {
-            whole * A_STEP_OF_NONE
-        };
+            (self.most - self.least).max(0.0) * A_STEP_OF_NONE
+        }
+    }
 
-        (self.at + sign * step).clamp(self.least, self.least + whole)
+    pub fn a_step_on(&self, sign: f32) -> f32 {
+        let whole = (self.most - self.least).max(0.0);
+
+        (self.at + sign * self.a_step()).clamp(self.least, self.least + whole)
     }
 }
 

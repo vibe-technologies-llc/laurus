@@ -26,6 +26,8 @@ built in its editor, and a game has a menu for its graphics, sound and controls 
   their own (`LAURUS_HOSTED_COMPOSITOR=skip` passes over them)
 - PipeWire with its headers, and `clang`, which the binding to it is generated with; the sound
   tests host a server and a `wireplumber` of their own (`LAURUS_HOSTED_SOUND=skip` passes over them)
+- `dbus-daemon`, `busctl` and at-spi2-core for the test of what a screen reader is told, which hosts a
+  bus of its own (`LAURUS_HOSTED_READER=skip` passes over it)
 - A GPU and driver with Vulkan 1.4 and hardware ray tracing, and the Vulkan validation
   layers for the tests that open a device (`LAURUS_GPU=skip` passes over them)
 - `slangc`, the Slang compiler (the `shader-slang` package), which builds the shaders
@@ -41,12 +43,12 @@ cargo xtask help             # the other tasks
 ```
 
 `cargo xtask check` is the gate before a push. CI runs it on GitHub without the tests that need a
-GPU, a compositor or a sound server, which a hosted runner has none of.
+GPU, a compositor, a sound server or a bus of screen readers, which a hosted runner has none of.
 
 ### Environment
 
-- `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` set to `skip` pass over the
-  tests that need a GPU, a compositor or a sound server
+- `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER` set to
+  `skip` pass over the tests that need a GPU, a compositor, a sound server or a bus of screen readers
 - `LAURUS_FSR` names the folder the tests look for AMD's FSR libraries in, before the data folder, and
   `LAURUS_XESS` and `LAURUS_DLSS` the ones for Intel's XeSS and NVIDIA's DLSS library
 - `LAURUS_FUZZ` is how long each target is fuzzed, as `30s`, `10m` or `1h`, or how many inputs it is

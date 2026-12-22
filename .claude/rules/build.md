@@ -125,9 +125,9 @@ looked into sit directly under `target` or one level down for a target triple.
 - A crate with integration tests sets `autotests = false` and one `[[test]]` named `suite` at
   `tests/suite.rs`, whose modules are the files beside it: one binary to link, and `-p <crate>
   <module>::` runs one file.
-- A test needing the outside world (a GPU, a compositor, a sound server) fails without it, and an
+- A test needing the outside world (a GPU, a compositor, a sound server, a screen reader's bus) fails without it, and an
   environment variable of its suite set to `skip` passes over it: `LAURUS_GPU`,
-  `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`. The readme lists these and the other
+  `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`, `LAURUS_HOSTED_READER`. The readme lists these and the other
   variables (`LAURUS_FSR`, `LAURUS_VIRTUAL_PAD`, `LAURUS_LOG`), and `variables` holds the list to
   the source.
 - **A test waits for what it waits for, never a fixed time**: a file written again is waited for
@@ -157,10 +157,10 @@ hosted Ubuntu, in three jobs:
   release archive is checked against its SHA-256 before it is unpacked. A new version of Slang
   moves `SLANG_VERSION` and `SLANG_SHA256` together.
 
-A hosted runner has no GPU, compositor or sound server, so CI sets `LAURUS_GPU`,
-`LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` to `skip`, and a test that needs one of them
+A hosted runner has no GPU, compositor, sound server or bus of readers, so CI sets `LAURUS_GPU`,
+`LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER` to `skip`, and a test that needs one of them
 and does not ask its variable fails there first. CI is not the gate: `cargo xtask check` on a
-machine with all three is. Actions are pinned to a release, and the workflow reads the repository
+machine with all four is. Actions are pinned to a release, and the workflow reads the repository
 and nothing else (`permissions: contents: read`).
 
 **CI builds for a portable processor.** `.cargo/config.toml` builds for the machine it runs on

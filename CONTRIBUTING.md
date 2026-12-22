@@ -29,8 +29,8 @@ picture is a defect, and so is a late frame: a change is held to both.
 ## Checking it
 
 `cargo xtask check` runs the format, the advisories, clippy and every test, and is the gate
-before a change lands. The tests that need a GPU, a compositor or a sound server are passed over
-with `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` or `LAURUS_HOSTED_SOUND` set to `skip`; CI runs
+before a change lands. The tests that need a GPU, a compositor, a sound server or a bus of screen readers are passed
+over with `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` or `LAURUS_HOSTED_READER` set to `skip`; CI runs
 without them, so say in the pull request which of them you could not run. A change to the
 picture or the editor is shown with `laurus capture` or `laurus-editor --picture`.
 

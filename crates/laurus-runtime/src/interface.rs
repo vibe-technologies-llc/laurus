@@ -22,8 +22,8 @@ use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Inked, Interface, PictureId, Run, Seen, Source as From, Speech, Unwritten,
-    Way, Words, WritesAt,
+    Button, Eye as Eyes, Inked, Interface, PictureId, Run, Seen, Source as From, Speech, Stroke,
+    Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
     Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
@@ -31,7 +31,7 @@ use laurus_platform::{
 use laurus_render::{
     Area, Corner, Gpu, Overlay, Piece, Seeable, SheetId, Sheets, Sight, Standing, View,
 };
-use laurus_scene::{Clock, Id};
+use laurus_scene::{Clock, Id, Known};
 
 use self::pictures::{Bringing, Come};
 pub use self::{
@@ -230,6 +230,19 @@ impl Hearing<'_> {
         }
     }
 
+    fn is_made(&mut self, stroke: Stroke) {
+        let Stroke::AsksOf { id, asks } = stroke else {
+            self.chosen.extend(self.interface.types(self.world, stroke));
+
+            return;
+        };
+
+        if let Some(of) = self.world.resource::<Known>().entity(&id) {
+            self.chosen
+                .extend(self.interface.is_asked(self.world, of, &asks));
+        }
+    }
+
     fn the_pointer(&mut self, asked: &Input, pointing: &Pointing) {
         if !asked.held(CLICK) {
             self.interface.lets_go();
@@ -400,9 +413,7 @@ pub fn the_interface_hears(world: &mut World) {
         };
 
         for stroke in strokes {
-            let chosen = hearing.interface.types(hearing.world, stroke);
-
-            hearing.chosen.extend(chosen);
+            hearing.is_made(stroke);
         }
 
         hearing.the_keyboard_hears(&asked, passed, &pointing);

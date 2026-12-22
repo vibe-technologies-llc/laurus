@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use bevy_ecs::{entity::Entity, query::With, world::Mut};
+use laurus_core::{Asking, Asks, Is, ReadId, Reading, Slid};
 use laurus_input::Player;
 use laurus_interface::{
     Button as Pressable, Field, Interface, Panel, Rect, Scrolls, Slider, Stroke, Words,
@@ -18,6 +19,7 @@ use crate::{
     course::{Wish, Wished},
     game::{Bound, Game},
     preferences::Volumes,
+    reading::is_asked_of,
 };
 
 const WORLD_IN: Area = Area {
@@ -1244,4 +1246,72 @@ fn the_keyboard_follows_how_large_words_are_and_stays_on_the_screen() {
 
     assert!(larger > plain, "{larger} {plain}");
     assert!(larger < 1080.0, "{larger}");
+}
+
+#[test]
+fn the_sample_menu_is_told_to_a_reader_and_gone_through_by_one() {
+    let mut game = with_the_sample_menu();
+    let read = |game: &Game| {
+        let world = &game.world;
+
+        world
+            .resource::<Interface>()
+            .reads(world, "A game".to_owned())
+    };
+    let named = |reading: &Reading, name: &str| {
+        reading
+            .parts
+            .iter()
+            .find(|part| part.name == name && !matches!(part.is, Is::Words))
+            .unwrap_or_else(|| panic!("no {name} in {reading:?}"))
+            .clone()
+    };
+
+    game.advance(A_SIXTIETH);
+
+    let closed = read(&game);
+
+    tap(&mut game, Key::Escape);
+
+    let opened = read(&game);
+    let music = named(&opened, "Music");
+
+    assert_eq!(closed.parts, []);
+    assert_eq!(named(&opened, "Go on").is, Is::Button);
+    assert!(matches!(music.is, Is::Slider(Slid { most: 1.0, .. })));
+
+    for asking in [
+        Asking {
+            of: music.id,
+            what: Asks::SetsItTo(0.25),
+        },
+        Asking {
+            of: named(&opened, "Go on").id,
+            what: Asks::ChoosesIt,
+        },
+        Asking {
+            of: ReadId(u64::MAX),
+            what: Asks::ChoosesIt,
+        },
+    ] {
+        is_asked_of(&mut game.world, asking);
+    }
+
+    let made = game.world.resource::<Strokes>().made().to_vec();
+
+    game.advance(A_SIXTIETH);
+
+    let volume = game.world.resource::<Volumes>().of("music");
+
+    assert_eq!(volume, Some(0.25));
+    assert!(!is_open(&game));
+    assert_eq!(
+        made,
+        ["music", "go-on"]
+            .map(|id| Id::new(id).expect("an id"))
+            .into_iter()
+            .zip([Asks::SetsItTo(0.25), Asks::ChoosesIt])
+            .map(|(id, asks)| Stroke::AsksOf { id, asks })
+            .collect::<Vec<_>>()
+    );
 }

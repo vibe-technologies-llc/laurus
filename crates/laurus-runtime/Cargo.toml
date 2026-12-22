@@ -36,6 +36,7 @@ tracing-subscriber.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 laurus-evdev.workspace = true
 laurus-pipewire.workspace = true
+laurus-atspi.workspace = true
 laurus-wayland.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

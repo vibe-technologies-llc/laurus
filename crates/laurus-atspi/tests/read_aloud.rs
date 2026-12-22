@@ -1,0 +1,152 @@
+use std::{thread::sleep, time::Duration};
+
+use laurus_atspi::Reader;
+use laurus_core::{Asks, Is, Read, ReadId, Reading, Slid, Typed};
+use laurus_platform::Reader as _;
+
+use crate::hosted::{Person, comes_through, is_the_game_itself};
+
+const ITSELF: &str = "read_aloud::a_reader_hears_a_game_and_plays_it";
+const A_FRAME: Duration = Duration::from_millis(10);
+
+const A_FRAME_WITH_A_TITLE: u64 = 23;
+const A_BUTTON: u64 = 43;
+const A_SLIDER: u64 = 51;
+const AN_ENTRY: u64 = 79;
+
+const SHADOWS: ReadId = ReadId(1);
+const LOUDNESS: ReadId = ReadId(2);
+const NAME: ReadId = ReadId(3);
+
+struct Played {
+    are_soft: bool,
+    loudness: f64,
+    stands_on: ReadId,
+}
+
+impl Played {
+    fn reads(&self) -> Reading {
+        let part = |id, is, name: &str, says: &str| Read {
+            id,
+            is,
+            name: name.to_owned(),
+            says: says.to_owned(),
+            at: [0.0, 0.0],
+            size: [100.0, 20.0],
+            holds: Vec::new(),
+            speaks_up: false,
+        };
+        let loudness = Slid {
+            at: self.loudness,
+            least: 0.0,
+            most: 1.0,
+            step: 0.1,
+        };
+        let typed = Typed {
+            hint: String::new(),
+            chosen: [3, 3],
+            is_secret: false,
+        };
+
+        Reading {
+            title: "A game of ours".to_owned(),
+            language: "en".to_owned(),
+            runs_left: false,
+            size: [800.0, 600.0],
+            parts: vec![
+                part(
+                    SHADOWS,
+                    Is::Button,
+                    "Shadows",
+                    if self.are_soft { "Soft" } else { "Hard" },
+                ),
+                part(LOUDNESS, Is::Slider(loudness), "Loudness", ""),
+                part(NAME, Is::Field(typed), "Name", "Ada"),
+            ],
+            tops: vec![SHADOWS, LOUDNESS, NAME],
+            stands_on: Some(self.stands_on),
+        }
+    }
+
+    fn goes_on(mut self) {
+        let mut reader = Reader::open().expect("a reader");
+        let mut was_listening = false;
+
+        println!("begun, listened to: {}", reader.is_listening());
+        reader.has_the_keyboard(true);
+
+        loop {
+            let is_listening = reader.is_listening();
+
+            for asking in reader.take_what_is_asked() {
+                self.stands_on = asking.of;
+
+                match asking.what {
+                    Asks::ChoosesIt => self.are_soft = !self.are_soft,
+                    Asks::SetsItTo(to) => self.loudness = to,
+                    _ => {}
+                }
+            }
+
+            if is_listening != was_listening {
+                println!("listened to anew: {is_listening}");
+                was_listening = is_listening;
+            }
+
+            if is_listening {
+                reader.reads(self.reads());
+            }
+
+            sleep(A_FRAME);
+        }
+    }
+}
+
+#[test]
+fn a_reader_hears_a_game_and_plays_it() {
+    if is_the_game_itself() {
+        Played {
+            are_soft: true,
+            loudness: 0.5,
+            stands_on: SHADOWS,
+        }
+        .goes_on();
+    }
+
+    let Some(mut person) = Person::at_a_machine_of_their_own() else {
+        return;
+    };
+    let game = person.starts(ITSELF);
+
+    game.says("begun, listened to: false");
+    person.turns_a_reader(true);
+    game.says("listened to anew: true");
+
+    let shadows = person.hears_of("Shadows: Soft");
+    let window = person.hears_of("A game of ours");
+    let loudness = person.hears_of("Loudness");
+    let name = person.hears_of("Name");
+
+    assert_eq!(
+        [&window, &shadows, &loudness, &name].map(|told| told.role),
+        [A_FRAME_WITH_A_TITLE, A_BUTTON, A_SLIDER, AN_ENTRY]
+    );
+    assert_eq!(person.is_set_to(&loudness), Some(0.5));
+    assert_eq!(person.reads_the_text_of(&name).as_deref(), Some("Ada"));
+
+    let heard = person.listens();
+
+    person.chooses(&shadows);
+    person.hears_of("Shadows: Hard");
+
+    assert!(comes_through(&heard, &["Announcement", "Shadows: Hard"]));
+
+    person.sets(&loudness, 0.25);
+    person.stands_on(&loudness);
+
+    assert!(comes_through(&heard, &["StateChanged", "focused"]));
+    assert_eq!(person.is_set_to(&loudness), Some(0.25));
+
+    person.turns_a_reader(false);
+    game.says("listened to anew: false");
+}

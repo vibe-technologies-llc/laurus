@@ -1,6 +1,8 @@
 use std::{sync::Arc, time::Duration};
 
 use bevy_ecs::{entity::Entity, world::World};
+use laurus_core::Asks;
+use laurus_scene::Id;
 
 use super::{Does, Interface, LineOfAField, Pressed, Reachable, Scrolled, Typing, Way};
 use crate::{
@@ -61,6 +63,10 @@ pub enum Stroke {
     Cuts,
     Done,
     GivesUp,
+    AsksOf {
+        id: Id,
+        asks: Asks,
+    },
 }
 
 pub(super) struct Line {
@@ -708,7 +714,7 @@ impl Interface {
                 typing.caret = put_in(&mut words.says, caret, &on_one_line(&says), most);
             }
 
-            Stroke::PastesAt { .. } => {}
+            Stroke::PastesAt { .. } | Stroke::AsksOf { .. } => {}
 
             Stroke::Composes {
                 says,

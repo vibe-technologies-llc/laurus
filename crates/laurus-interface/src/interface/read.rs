@@ -1,0 +1,371 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use bevy_ecs::{entity::Entity, world::World};
+use laurus_core::{Asks, Is, Read, ReadId, Reading, Slid, Typed};
+
+use super::{Does, Interface, Laid, Shown, Stroke, Typing};
+use crate::{
+    parts::{Slider, Words},
+    speech::Speech,
+};
+
+const BETWEEN_WORDS: &str = " ";
+
+pub const fn read_as(of: Entity) -> ReadId {
+    ReadId(of.to_bits())
+}
+
+struct Reads<'a> {
+    laid: &'a Laid,
+    seen: Vec<usize>,
+    button_around: BTreeMap<usize, usize>,
+}
+
+impl Shown {
+    fn says(&self) -> &str {
+        match (&self.does, &self.words) {
+            (Does::Type(_), _) | (_, None) => "",
+            (_, Some(words)) => &words.says,
+        }
+    }
+
+    fn is_called(&self) -> &str {
+        &self.panel.called
+    }
+}
+
+fn joined<'a>(said: impl Iterator<Item = &'a str>) -> String {
+    let said: Vec<&str> = said
+        .map(str::trim)
+        .filter(|words| !words.is_empty())
+        .collect();
+
+    said.join(BETWEEN_WORDS)
+}
+
+impl<'a> Reads<'a> {
+    fn of(laid: &'a Laid) -> Self {
+        let seen: Vec<usize> = laid
+            .opened()
+            .filter(|ordered| {
+                laid.tops[ordered.top].opacity * laid.faded[ordered.block] > 0.0
+                    && !laid.is_hidden(&laid.reached(ordered))
+            })
+            .map(|ordered| ordered.block)
+            .collect();
+        let button_around = seen
+            .iter()
+            .filter_map(|block| {
+                let button = laid
+                    .itself_and_above(*block)
+                    .find(|above| laid.shown[*above].button.is_some())?;
+
+                Some((*block, button))
+            })
+            .collect();
+
+        Self {
+            laid,
+            seen,
+            button_around,
+        }
+    }
+
+    fn shown(&self, block: usize) -> &'a Shown {
+        &self.laid.shown[block]
+    }
+
+    fn is_a_button(&self, block: usize) -> bool {
+        self.shown(block).button.is_some()
+    }
+
+    fn within(&self, above: usize) -> impl Iterator<Item = usize> {
+        self.seen
+            .iter()
+            .copied()
+            .filter(move |block| self.laid.itself_and_above(*block).any(|one| one == above))
+    }
+
+    fn told_inside(&self, button: usize) -> impl Iterator<Item = &'a str> {
+        self.seen
+            .iter()
+            .filter(move |block| self.button_around.get(block) == Some(&button))
+            .map(move |block| {
+                let shown = self.shown(*block);
+
+                if *block == button || shown.is_called().is_empty() {
+                    shown.says()
+                } else {
+                    shown.is_called()
+                }
+            })
+    }
+
+    fn told_beside(&self, button: usize) -> String {
+        self.laid
+            .itself_and_above(button)
+            .skip(1)
+            .take_while(|above| {
+                self.within(*above)
+                    .all(|block| block == button || !self.is_a_button(block))
+            })
+            .map(|above| {
+                joined(
+                    self.within(above)
+                        .filter(|block| !self.button_around.contains_key(block))
+                        .map(|block| self.shown(block).says()),
+                )
+            })
+            .find(|words| !words.is_empty())
+            .unwrap_or_default()
+    }
+
+    fn names_a_button(&self, block: usize) -> (String, String) {
+        let shown = self.shown(block);
+        let inside = joined(self.told_inside(block));
+
+        if !shown.is_called().is_empty() {
+            return (shown.is_called().to_owned(), inside);
+        }
+
+        if !inside.is_empty() {
+            return (inside, String::new());
+        }
+
+        let beside = self.told_beside(block);
+
+        match &shown.does {
+            Does::Type(written) if beside.is_empty() && written.is_a_hint => {
+                (written.words.says.clone(), String::new())
+            }
+
+            _ => (beside, String::new()),
+        }
+    }
+
+    fn is(&self, block: usize, typing: Option<&Typing>, world: &World) -> Option<Is> {
+        let shown = self.shown(block);
+
+        if self.is_a_button(block) {
+            return Some(match &shown.does {
+                Does::Nothing => Is::Button,
+                Does::Tick(tick) => Is::Tick {
+                    is_ticked: tick.is_ticked,
+                },
+                Does::Slide(slider) => Is::Slider(slid(slider)),
+
+                Does::Type(written) => {
+                    let end = if written.is_a_hint {
+                        0
+                    } else {
+                        written.words.says.len()
+                    };
+                    let chosen = typing
+                        .filter(|typing| {
+                            typing.of == shown.of && typing.composed.is_none() && !written.is_secret
+                        })
+                        .map(|typing| {
+                            let says = world.get::<Words>(shown.of).map_or("", |words| &words.says);
+                            let caret = typing.caret.held_in(says);
+
+                            [caret.from, caret.at]
+                        });
+
+                    Is::Field(Typed {
+                        hint: if written.is_a_hint {
+                            written.words.says.clone()
+                        } else {
+                            String::new()
+                        },
+                        chosen: chosen.unwrap_or([end; 2]),
+                        is_secret: written.is_secret,
+                    })
+                }
+            });
+        }
+
+        if self.button_around.contains_key(&block) {
+            return None;
+        }
+
+        let is_called = !shown.is_called().is_empty();
+
+        if !shown.says().trim().is_empty() {
+            Some(Is::Words)
+        } else if self.laid.scrolled.contains_key(&block) {
+            Some(Is::List)
+        } else if !is_called {
+            None
+        } else if shown.picture.is_some() {
+            Some(Is::Picture)
+        } else if let Some(bar) = &shown.bar {
+            Some(Is::Filled {
+                share: f64::from(bar.share),
+            })
+        } else {
+            Some(Is::Group)
+        }
+    }
+
+    fn names(&self, block: usize, is: &Is) -> (String, String) {
+        let shown = self.shown(block);
+        let [called, says] = [shown.is_called(), shown.says().trim()].map(str::to_owned);
+
+        match (is, &shown.does) {
+            (Is::Field(typed), Does::Type(written)) => {
+                let (name, _) = self.names_a_button(block);
+                let says = if typed.hint.is_empty() {
+                    written.words.says.clone()
+                } else {
+                    String::new()
+                };
+
+                (name, says)
+            }
+
+            (Is::Button | Is::Tick { .. } | Is::Slider(_), _) => self.names_a_button(block),
+            _ if called.is_empty() => (says, String::new()),
+            _ => (called, says),
+        }
+    }
+}
+
+fn slid(slider: &Slider) -> Slid {
+    Slid {
+        at: f64::from(slider.at),
+        least: f64::from(slider.least),
+        most: f64::from(slider.most.max(slider.least)),
+        step: f64::from(slider.a_step()),
+    }
+}
+
+impl Interface {
+    pub fn reads(&self, world: &World, title: String) -> Reading {
+        let laid = &self.laid;
+        let reads = Reads::of(laid);
+        let speech = world.get_resource::<Speech>();
+
+        let told: BTreeMap<usize, Is> = reads
+            .seen
+            .iter()
+            .filter_map(|block| Some((*block, reads.is(*block, self.typing.as_ref(), world)?)))
+            .collect();
+        let holds_others = |block: &usize| {
+            matches!(told.get(block), Some(Is::Group | Is::List))
+                || told.contains_key(block) && reads.shown(*block).button.is_none()
+        };
+
+        let mut held: BTreeMap<usize, Vec<ReadId>> = BTreeMap::new();
+        let mut tops = Vec::new();
+
+        for block in reads.seen.iter().filter(|block| told.contains_key(*block)) {
+            let id = read_as(laid.shown[*block].of);
+
+            match laid.itself_and_above(*block).skip(1).find(holds_others) {
+                Some(above) => held.entry(above).or_default().push(id),
+                None => tops.push(id),
+            }
+        }
+
+        let parts: Vec<Read> = reads
+            .seen
+            .iter()
+            .filter_map(|block| {
+                let is = told.get(block)?.clone();
+                let (name, says) = reads.names(*block, &is);
+                let rect = laid.rects[*block];
+
+                Some(Read {
+                    id: read_as(laid.shown[*block].of),
+                    is,
+                    name,
+                    says,
+                    at: rect.at,
+                    size: rect.size,
+                    holds: held.remove(block).unwrap_or_default(),
+                    speaks_up: laid
+                        .itself_and_above(*block)
+                        .any(|above| laid.shown[above].panel.speaks_up),
+                })
+            })
+            .collect();
+        let known: BTreeSet<ReadId> = parts.iter().map(|part| part.id).collect();
+
+        Reading {
+            title,
+            language: speech.map_or("", Speech::language).to_owned(),
+            runs_left: speech.is_some_and(Speech::runs_left),
+            size: laid.screen,
+            parts,
+            tops,
+            stands_on: self
+                .typed_in()
+                .or(self.over)
+                .map(read_as)
+                .filter(|id| known.contains(id)),
+        }
+    }
+
+    pub fn is_asked(&mut self, world: &mut World, of: Entity, asks: &Asks) -> Vec<Entity> {
+        let is_there = self.buttons.iter().any(|button| button.of == of);
+
+        if !is_there {
+            return Vec::new();
+        }
+
+        let is_typed_in = self.typed_in() == Some(of);
+        let mut chosen = Vec::new();
+
+        self.over = Some(of);
+        self.brings_what_is_over_into_sight(world);
+
+        if !is_typed_in {
+            chosen.extend(self.is_done_typing());
+        }
+
+        match asks {
+            Asks::StandsOnIt => {}
+            Asks::ChoosesIt => chosen.extend(self.chooses(world)),
+            Asks::SetsItTo(to) => chosen.extend(slides(world, of, |slider| {
+                let whole = slider.most - slider.least;
+
+                if whole > 0.0 {
+                    slider.at_a_share((*to as f32 - slider.least) / whole)
+                } else {
+                    slider.at
+                }
+            })),
+
+            Asks::TakesAStep { is_more } => {
+                let sign = if *is_more { 1.0 } else { -1.0 };
+
+                chosen.extend(slides(world, of, |slider| slider.a_step_on(sign)));
+            }
+
+            Asks::Writes(says) => {
+                if !is_typed_in {
+                    self.chooses(world);
+                }
+
+                self.types(world, Stroke::ChoosesAll);
+                self.types(world, Stroke::Writes(says.clone()));
+            }
+        }
+
+        chosen
+    }
+}
+
+fn slides(world: &mut World, of: Entity, to: impl Fn(&Slider) -> f32) -> Option<Entity> {
+    let mut slider = world.get_mut::<Slider>(of)?;
+
+    let to = to(&slider);
+
+    if !to.is_finite() || slider.at == to {
+        return None;
+    }
+
+    slider.at = to;
+
+    Some(of)
+}

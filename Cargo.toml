@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/laurus",
     "crates/laurus-asset",
+    "crates/laurus-atspi",
     "crates/laurus-audio",
     "crates/laurus-color",
     "crates/laurus-core",
@@ -43,6 +44,8 @@ result_large_err = "deny"
 disallowed_types = "deny"
 
 [workspace.dependencies]
+accesskit = { version = "0.25.2", default-features = false }
+accesskit_unix = { version = "0.24.2", default-features = false, features = ["async-io"] }
 basisu = { version = "0.1.1", default-features = false, features = ["std", "zstd"] }
 bevy_mikktspace = {
     version = "1.0.0",
@@ -112,6 +115,7 @@ imgio = { version = "0.2.0", default-features = false }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
 laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
+laurus-atspi = { version = "0.1.0", path = "crates/laurus-atspi" }
 laurus-audio = { version = "0.1.0", path = "crates/laurus-audio" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }

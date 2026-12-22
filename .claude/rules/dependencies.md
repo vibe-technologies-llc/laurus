@@ -132,6 +132,11 @@ some hundred and fifty kilobytes of a program, and rules found in under a micros
 the rest of ICU stay out. **`unicode-bidi`** says which way a letter runs and **`unicode-script`** which script it is of; both were in the tree
 already, through `cosmic-text`. Fluent was passed over: its files are a language of their own beside our TOML.
 
+A screen reader is spoken to through **`accesskit_unix`**, with `accesskit` for its vocabulary, by `laurus-atspi` alone
+(`accessibility.md`). It is pure Rust down to the socket (`zbus`), brings some forty crates and is built without tokio. AT-SPI is a protocol of hundreds of calls whose readers lean on habits written down nowhere, so
+it is taken from those who keep it in step with them. `egui` names the same `accesskit`, so there is one in the tree. Passed over:
+`atspi` alone, which is the protocol without the tree or what changed in it.
+
 Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no others, and passed to the
 real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`).
 `laurus-core` carries spans over the same rings (`profiling.md`).
@@ -247,7 +252,7 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 - `laurus-script` reaches `laurus-scene`, whose registry of parts is all it knows of an entity.
 - `laurus-interface` reaches `laurus-scene` for its parts and stays blind to the renderer: it gives
   back triangles and a sheet, and `laurus-runtime` lays them over the world.
-- `laurus-wayland`, `laurus-evdev` and `laurus-pipewire` are reached by `laurus-runtime` alone.
+- `laurus-wayland`, `laurus-evdev`, `laurus-atspi` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-navigation` reaches no workspace crate and is reached by `laurus-runtime` alone: it is handed triangles
   and walkers' sizes and gives back ways and velocities, so the physics and the world stay out of it.
 - `laurus-git` reaches no workspace crate but `laurus-fuzz` for its tests, and is reached by `laurus-editor` alone: a

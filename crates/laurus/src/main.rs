@@ -413,7 +413,8 @@ mod here {
                 let mut session = Session::open(&request, Validation::of_this_build(), &folders)?
                     .upscaled_by(upscaler, &folders)?
                     .with_latency(latency)
-                    .with_sound(&request.title);
+                    .with_sound(&request.title)
+                    .told_to_a_screen_reader(&request.title);
 
                 if is_unpaced {
                     session = session.unpaced();

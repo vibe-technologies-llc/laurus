@@ -27,7 +27,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person, vehicles, boats and their seats, ragdolls |
 | `navigation.md` | `laurus-navigation`, navigation in `laurus-runtime`, `scenes` | where walkers can stand, laid in tiles around who needs them; ways over it, crowds that step around one another, walkers sent somewhere and scripts that send them |
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, words in every language and fonts for them |
-| `accessibility.md` | bindings in `laurus-input`, `laurus-interface`, the menu in `laurus-runtime`, the correction in `laurus-color` and `laurus-render` | what a person changes to play at all: every action bound anew and held or pressed once, clashes, colours for those who tell fewer apart |
+| `accessibility.md` | bindings in `laurus-input`, `laurus-interface`, the menu in `laurus-runtime`, the correction in `laurus-color` and `laurus-render`, `laurus-atspi` | what a person changes to play at all: every action bound anew and held or pressed once, clashes, colours for those who tell fewer apart, what a screen reader is told and asks |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `mcp.md` | the server in `laurus-editor`, `laurus` | an AI agent at work on a project over the Model Context Protocol: the conversation, the tools, one deed a call, what is seen and played, paths, what is never said |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, merging and its conflicts, pulling and pushing and over what, the Git pane |
@@ -78,7 +78,7 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Twenty-six crates, and `xtask` beside them. `laurus-core` is the only universal
+Twenty-seven crates, and `xtask` beside them. `laurus-core` is the only universal
 dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
@@ -108,6 +108,7 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay, an
   │     ├── laurus-net        the network: a sealed protocol over UDP, its channels, a rendezvous
   │     │                     and a relay; reaches no other workspace crate
   │     ├── laurus-pipewire   Linux: the PipeWire sink
+  │     ├── laurus-atspi      Linux: what is on the screen told to a screen reader over AT-SPI
   │     ├── laurus-video      WebM read, AV1 decoded by rav1d, frames turned into working light
   │     ├── laurus-script     the scripting seam over the scene's parts, rhai behind it
   │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
@@ -138,7 +139,7 @@ Invariants the layering protects:
   preconditions true. Every other crate forbids it (`dependencies.md`).
 - **A backend is named in one place.** Windows, surfaces and events reach the engine through
   `laurus-platform`, sound through `laurus-audio`; only `laurus-runtime` names
-  `laurus-wayland`, `laurus-evdev` or `laurus-pipewire`, so a Windows backend fills the same seams
+  `laurus-wayland`, `laurus-evdev`, `laurus-atspi` or `laurus-pipewire`, so a Windows backend fills the same seams
   (`platform.md`). What a Vulkan surface is made from is looked inside by `laurus-vk` alone.
 - **Colour maths is written once, in `laurus-color`**, in Rust, tested against published
   values; a constant a shader needs is generated from it, never typed again (`color.md`).
@@ -191,9 +192,9 @@ Decided; do not propose again without new evidence.
   worktree's `target` (`build.md`).
 - **CI runs what a hosted runner can**: `.github/workflows/check.yml` runs the format (where the
   repository's `RUST_FORMATTER_GIT` variable says where to install the formatter from), the
-  advisories, clippy and the tests with `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and
-  `LAURUS_HOSTED_SOUND` set to `skip`, on every push and pull request. It sees no GPU, so
-  `cargo xtask check` on a machine with all three stays the gate before a push (`build.md`).
+  advisories, clippy and the tests with `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`,
+  `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER` set to `skip`, on every push and pull request. It sees no GPU, so
+  `cargo xtask check` on a machine with all four stays the gate before a push (`build.md`).
 - **Tests run through `cargo nextest run`, never `cargo test`**: every test is a process of
   its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.

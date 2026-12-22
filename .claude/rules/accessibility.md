@@ -1,8 +1,11 @@
 ---
 paths:
+  - "crates/laurus-atspi/**"
   - "crates/laurus-color/src/dichromacy.rs"
+  - "crates/laurus-core/src/reading.rs"
   - "crates/laurus-input/**"
   - "crates/laurus-interface/**"
+  - "crates/laurus-platform/src/reader.rs"
   - "crates/laurus-render/src/overlay.rs"
   - "crates/laurus-render/shaders/laid.slang"
   - "crates/laurus-runtime/**"
@@ -74,3 +77,40 @@ authored**, whatever the person at the machine asks for.
 - F10 and Guide open Settings from anywhere. A person with a pointer alone is offered them by the game's own menu, through
   the verb `open_settings`, as `scenes/menu.toml` does
   (`the_sample_menu_opens_the_settings_for_whoever_has_a_pointer_alone`). In the editor's play mode the editor's open.
+
+## What is told to a screen reader
+
+- **What is on the screen is told as data, a `Reading`** (`laurus-core`, as the interface and the backend are blind to one
+  another): the parts one could read or press, what each is (`Is`), its name, what it says now, where it lies, what it holds,
+  the one stood on, the language and the way it runs. `Interface::reads` makes it of what was laid out last, so a game's panels
+  and the settings menu are told alike and in the language they are shown in. Speech is the reader's own affair.
+- **A button is named by the author's word, else its words, else the words beside it.** `called` of a `panel` (`called_key` in
+  every language) is that word, shown in the inspector: a button that is only a picture needs one, and a panel, a picture or a
+  bar is told only if it has one. Where a button is called something and also says something, the second is what it is set to
+  (`what_is_shown_is_told_by_its_kind_its_name_and_what_it_says`). A row of words and one slider needs nothing said
+  (`the_sample_menu_is_told_to_a_reader_and_gone_through_by_one`).
+- **A panel that says nothing is passed over** and what it holds is told in its place
+  (`a_part_is_told_inside_what_holds_it_and_what_says_nothing_is_passed_over`). What is hidden or faded out is not told; what
+  a list has scrolled out of sight is.
+- **`speaks_up` has a panel spoken as it appears or changes**, wherever one stands: for what a game says once (a warning, what
+  was found). Settings uses it for what it waits for and for a clash. It is never for what counts or ticks.
+- **A secret is told as dots**, as many as are drawn
+  (`a_box_one_types_in_tells_its_words_what_is_chosen_of_them_and_never_a_secret`).
+- **What a reader asks is done as a hand would** (`Asks`): stand on it, choose it, set it, a step more or less, write into it,
+  for buttons alone (`nothing_is_asked_of_what_is_no_button_or_is_not_shown`). In a game it is a `Stroke` by the stable id, so
+  it is on the tape like a key; in Settings it goes to the menu (`a_reader_goes_through_the_menu_and_changes_what_it_holds`).
+  A page of Settings built anew tells its parts under other ids (`told_as`), so nothing meant for one page reaches another.
+- **`Reader` of `laurus-platform` is the seam and `laurus-atspi` fills it on Linux**, by AT-SPI through `accesskit_unix`. A
+  thread of its own compares and tells, at most once in `BETWEEN_TELLINGS` and always the latest, so no frame waits for a bus.
+  The adapter speaks only once the desktop says a reader is on; until then `is_listening` is false and a frame does nothing
+  but ask it (`Aloud`), and where there is no bus nothing is ever told.
+- **What the one stood on is set to is spoken as it changes**: AT-SPI has a value for numbers alone, so the words are part of
+  the name, announced while one stays on it and not as one comes to it
+  (`a_change_of_what_one_stands_on_is_spoken_and_coming_to_it_is_not`).
+- **Only the `laurus` command opens a reader** (`told_to_a_screen_reader`), for its window; captures, tests and the editor
+  open none. The bus is the person's own session: the title and what is on the screen go to it and nowhere else.
+- **The hosted test starts a bus, `at-spi-bus-launcher` and the registry of its own** in a scratch folder and reads a game
+  through `busctl` as a reader would (`a_reader_hears_a_game_and_plays_it`), touching neither the person's bus nor their
+  settings. `LAURUS_HOSTED_READER=skip` passes over it.
+- Not told: the keyboard on the screen, which opens for a pad alone, subtitles, which are heard, and labels' places in the
+  world.

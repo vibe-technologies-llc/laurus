@@ -9,6 +9,7 @@ doctest = false
 
 [dependencies]
 laurus-color.workspace = true
+laurus-core.workspace = true
 
 [lints]
 workspace = true
