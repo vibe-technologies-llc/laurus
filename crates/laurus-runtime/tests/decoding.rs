@@ -1,4 +1,5 @@
 use std::{
+    convert::Infallible,
     fs,
     fs::File,
     path::{Path, PathBuf},
@@ -133,7 +134,7 @@ fn all_shown(path: &Path, card: Option<&Device>) -> Shown {
 
     Shown {
         stills,
-        handed_over: why.try_recv().ok(),
+        handed_over: why.iter().reduce(|first, _| first),
         failed: failed.map(|failure| format!("{failure:?}")),
     }
 }
@@ -160,7 +161,10 @@ fn are_the_same(name: &str, by_the_card: &Shown, by_the_processor: &Shown) {
     }
 }
 
-struct Projects(Projector);
+struct Projects {
+    projector: Projector,
+    _rolls: Sender<Infallible>,
+}
 
 impl Screen for Projects {
     type Texels = Vec<u8>;
@@ -172,18 +176,18 @@ impl Screen for Projects {
     }
 
     fn takes(&mut self, sequence: &Sequence) -> laurus_render::Result<()> {
-        self.0.begins(sequence)
+        self.projector.begins(sequence)
     }
 
     fn decodes(&mut self, frame: &Frame<'_>) -> laurus_render::Result<Self::Taken> {
-        self.0.decodes(frame)
+        self.projector.decodes(frame)
     }
 
     fn develops(&mut self, shot: Shot<'_, Self::Taken>) -> laurus_render::Result<Vec<u8>> {
         match shot {
-            Shot::Taken(picture) => self.0.projects(picture),
+            Shot::Taken(picture) => self.projector.projects(picture),
 
-            Shot::Decoded(planes) => self.0.projects_samples(&Samples {
+            Shot::Decoded(planes) => self.projector.projects_samples(&Samples {
                 size: planes.size,
                 subsampled: planes.subsampled,
                 planes: [0, 1, 2].map(|plane| &*planes.samples[plane]),
@@ -195,8 +199,18 @@ impl Screen for Projects {
     fn hands_over(&mut self, _: Handover<laurus_render::Error>) {}
 }
 
-fn every_still_through<S: Screen>(film: &Film, screen: S) -> Vec<Still<S::Texels>> {
-    all_of(film.rolls_on(screen, 0.0).expect("a film rolling")).stills
+fn every_still_through(film: &Film, projector: Projector) -> Vec<Still<Vec<u8>>> {
+    let (rolls, has_ended) = channel();
+    let screen = Projects {
+        projector,
+        _rolls: rolls,
+    };
+
+    let stills = all_of(film.rolls_on(screen, 0.0).expect("a film rolling")).stills;
+
+    has_ended.recv().ok();
+
+    stills
 }
 
 #[test]
@@ -212,7 +226,7 @@ fn what_the_card_decodes_becomes_the_light_the_processor_makes_of_it() {
         let film = Film::open(&fixture(name), opened).expect("a film");
         let projector = Projector::new(&gpu, Arc::clone(film.tabled())).expect("a projector");
 
-        let found = every_still_through(&film, Projects(projector));
+        let found = every_still_through(&film, projector);
         let wanted = all_of(film.rolls(0.0).expect("a film rolling")).stills;
 
         assert_eq!(found.len(), wanted.len(), "{name}");

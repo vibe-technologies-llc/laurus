@@ -77,7 +77,8 @@ nothing of the renderer, the mixer or the scene.
   thread of the film, so no frame waits: a still comes to the game as a texture that has landed. Why a film is left to
   the processor is logged once a file, and that file is not offered to the card again (`LeftToTheProcessor`).
 - **Whoever lets films go waits for their threads** (`Developing`), so none is still telling the card something as the
-  program ends (`a_film_the_card_gave_up_is_not_offered_to_it_again_and_is_waited_for_when_all_is_let_go`).
+  program ends (`a_film_the_card_gave_up_is_not_offered_to_it_again_and_is_waited_for_when_all_is_let_go`). A test with a screen of its own
+  owes the same: one that did not crashed in the driver as its process ended.
 - **What stays with rav1d**: 12 bits, 4:2:2, 4:4:4 and no colour at all, pictures under 16 pixels a side, lists of tiles,
   layers of several sizes, and any film on a device that decodes AV1 only into the pictures it refers to.
 
