@@ -65,6 +65,8 @@ fn loaded(device: &Device, heap: &Heap) -> Mesh {
             vertices: &corners,
             bytes_a_vertex: BYTES_A_CORNER,
             indices: &indices,
+            first_triangle: 0,
+            triangles: 2,
             is_opaque: true,
         })
         .expect("triangles to trace");
@@ -201,6 +203,111 @@ fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
                 .any(|pixel| pixel[..4] == number.to_ne_bytes())
         }));
     }
+
+    drop(raster);
+    drop(strike);
+    drop(mesh);
+    drop(heap);
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_structure_over_some_of_the_triangles_beside_one_another_is_hit_where_they_are_drawn_alone() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
+    let mesh = loaded(&bench.device, &heap);
+    let raster = Raster::new(
+        &bench.device,
+        &drawn::PROGRAM,
+        [&drawn::VERTEX_MAIN, &drawn::FRAGMENT_MAIN],
+        &[Format::TwoUints],
+        None,
+    )
+    .expect("a pipeline");
+    let strike =
+        Compute::new(&bench.device, &struck::PROGRAM, &struck::TRACE_MAIN).expect("a pipeline");
+    let rows = scaled(0.5, [0.0, 0.0, 0.1]);
+    let looked = Looked {
+        width: SIZE.width,
+        height: SIZE.height,
+        corners: u32::try_from(mesh.corners.offset()).expect("a small heap"),
+    }
+    .bytes();
+    let first_index = u32::try_from(mesh.indices.offset() / 4).expect("a small heap");
+    let over = |first_triangle, triangles| Triangles {
+        vertices: &mesh.corners,
+        bytes_a_vertex: BYTES_A_CORNER,
+        indices: &mesh.indices,
+        first_triangle,
+        triangles,
+        is_opaque: true,
+    };
+
+    for (first_triangle, triangles) in [(0, 0), (0, 3), (1, 2), (2, 1), (u32::MAX, u32::MAX)] {
+        assert!(matches!(
+            Load::new(&bench.device).bottom(&over(first_triangle, triangles)),
+            Err(Error::NoTriangles)
+        ));
+    }
+
+    let mut seen = Vec::new();
+
+    for (first_triangle, triangles) in [(0, 1), (1, 1), (0, 2)] {
+        let mut load = Load::new(&bench.device);
+
+        let bottom = load
+            .bottom(&over(first_triangle, triangles))
+            .expect("triangles to trace");
+
+        load.finish().expect("a load that landed");
+
+        let mut graph = Graph::new();
+
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let draws = vec![Draw {
+            first_index: first_index + first_triangle * 3,
+            indices: triangles * 3,
+            number: 0,
+            times: 1,
+        }];
+        let mut pass = graph.raster(&raster, &heap, draws, &looked);
+
+        pass.reads_heap(drawn::bound::HEAP, &heap)
+            .is_given(drawn::bound::PLACINGS, &by_columns(rows).bytes());
+
+        let drawn = pass.draws_onto(blank, Over::Nothing);
+
+        let structure = graph.structure(vec![Traced {
+            of: &bottom,
+            rows,
+            number: 0,
+            mask: 0xff,
+        }]);
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let mut pass = graph.compute(&strike, SIZE, &looked);
+
+        pass.traces(struck::bound::TRACED, structure);
+
+        let struck = pass.writes(struck::bound::HIT, blank);
+
+        let [of_the_drawn, of_the_struck] = [drawn, struck].map(|picture| graph.read(picture));
+        let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+        let Compared { covered, apart, .. } =
+            compared(ran.bytes(of_the_drawn), ran.bytes(of_the_struck));
+
+        assert!(apart * 20 < covered, "{apart} of {covered}");
+
+        seen.push(covered);
+    }
+
+    assert!(seen[0] > 100 && seen[1] > 100, "{seen:?}");
+    assert_eq!(seen[0] + seen[1], seen[2]);
 
     drop(raster);
     drop(strike);
@@ -480,6 +587,8 @@ fn a_mesh_that_is_bent_is_traced_where_it_is_drawn_frame_after_frame() {
             vertices: &mesh.corners,
             bytes_a_vertex: BYTES_A_CORNER,
             indices: &mesh.indices,
+            first_triangle: 0,
+            triangles: 2,
             is_opaque: true,
         },
     )
@@ -607,6 +716,8 @@ fn a_mesh_is_bent_once_a_graph_and_into_room_enough() {
             vertices: &mesh.corners,
             bytes_a_vertex: BYTES_A_CORNER,
             indices: &mesh.indices,
+            first_triangle: 0,
+            triangles: 2,
             is_opaque: true,
         },
     )
@@ -1248,6 +1359,8 @@ fn what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap() {
             vertices: &corners,
             bytes_a_vertex: BYTES_A_CORNER,
             indices: &indices,
+            first_triangle: 0,
+            triangles: 1,
             is_opaque: true,
         })
         .expect("triangles");

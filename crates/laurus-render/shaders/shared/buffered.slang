@@ -31,7 +31,8 @@ public Surface surfaceAt(uint2 pixel, float3 place)
     surface.specular = mirrored.rgb;
     surface.roughness = mirrored.a;
     surface.glow = shining.rgb;
-    surface.bulge = shining.a;
+    surface.bulge = abs(shining.a);
+    surface.strays = max(-shining.a, 0.0);
 
     return surface;
 }

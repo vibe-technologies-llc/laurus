@@ -71,6 +71,8 @@ public struct Instance
     public uint slotAmongTheBoughs;
     public uint beside;
     public uint stillness;
+    public uint clusters;
+    public uint coarseFrom;
 };
 
 public struct Material
@@ -343,6 +345,7 @@ public struct Surface
     public float letsThrough;
     public float3 absorbed;
     public float bulge;
+    public float strays;
 
     [mutating]
     public void transmitsAs(float packed)
@@ -383,7 +386,7 @@ public struct Surface
     public float3 leftFrom(bool throughIt)
     {
         return throughIt
-            ? pushedOff(place, -facing)
+            ? pushedOff(place - facing * strays, -facing)
             : pushedOff(place + facing * bulge, facing);
     }
 
@@ -1129,6 +1132,7 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     }
 
     surface.bulge = max(dot(bulge, surface.facing), 0.0);
+    surface.strays = 0.0;
 
     if (surface.waved)
     {

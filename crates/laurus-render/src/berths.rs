@@ -137,7 +137,7 @@ impl Dressed<'_> {
 
         Ok(shaders::Berth {
             stands: stand_of(placing, &cast),
-            first_index: (mesh.indices.offset() / 4) as u32,
+            first_index: mesh.first_index(),
             indices: mesh.count,
             material: mesh.material,
             first_light: glows.first_light,
@@ -150,6 +150,7 @@ impl Dressed<'_> {
             box_halves: cast.over.half.to_array(),
             changed_at: at,
             change,
+            clusters: mesh.clusters_word(),
         })
     }
 

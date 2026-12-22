@@ -13,7 +13,7 @@ use laurus_vk::{
 };
 
 use crate::{
-    culling::{Culled, Culls},
+    culling::{Culled, Culls, Cuts, DrawnCluster},
     developing::Developing,
     display::{display_for, display_seen_under},
     error::{Error, Result},
@@ -53,6 +53,7 @@ pub struct Studio {
     lamps: Option<LampsLit>,
     particles: ParticlesDrawn,
     culls: Option<Culls>,
+    cuts: Option<Cuts>,
     accounts: bool,
     counts_rays: bool,
     gpu: Gpu,
@@ -90,6 +91,7 @@ pub struct Sighting {
     pub motion_in_halves: Vec<[u16; 4]>,
     pub sent: u32,
     pub culled: Option<Culled>,
+    pub clusters: Vec<DrawnCluster>,
     pub lamps: Option<LampsLit>,
     pub particles: ParticlesDrawn,
 }
@@ -164,6 +166,7 @@ impl Studio {
                 lamps: None,
                 particles: ParticlesDrawn::default(),
                 culls: None,
+                cuts: None,
                 accounts: false,
                 counts_rays: false,
                 gpu: gpu.clone(),
@@ -173,6 +176,10 @@ impl Studio {
 
     pub const fn culls(&mut self, culls: Culls) {
         self.culls = Some(culls);
+    }
+
+    pub const fn cuts(&mut self, cuts: Cuts) {
+        self.cuts = Some(cuts);
     }
 
     pub const fn accounts(&mut self, is_asked: bool) {
@@ -224,6 +231,12 @@ impl Studio {
             [painted.seen.seen, painted.seen.depth].map(|picture| graph.read(picture));
         let motion = graph.read(painted.motion);
         let tally = graph.read_records(painted.seen.tally);
+        let parted = painted.seen.parted.map(|parted| {
+            parted.map(|parted| {
+                [parted.tasks, parted.dispatched, parted.taken]
+                    .map(|records| graph.read_records(records))
+            })
+        });
 
         let ran = self.recorder.run(graph)?;
         let words = |reading| {
@@ -251,6 +264,15 @@ impl Studio {
                 .collect(),
             sent: readied.sent.count(),
             culled: Culled::read(ran.bytes(tally)),
+            clusters: parted
+                .into_iter()
+                .flatten()
+                .flat_map(|parted| {
+                    let [tasks, dispatched, taken] = parted.map(|reading| ran.bytes(reading));
+
+                    DrawnCluster::each_of(tasks, dispatched, taken)
+                })
+                .collect(),
             lamps: readied.lamps_lit(),
             particles: readied.particles,
         };
@@ -286,6 +308,10 @@ impl Studio {
 
         if let Some(culls) = self.culls {
             eye.culls(culls);
+        }
+
+        if let Some(cuts) = self.cuts {
+            eye.cuts(cuts);
         }
 
         let metering = shots
@@ -347,6 +373,10 @@ impl Studio {
 
         if let Some(culls) = self.culls {
             eye.culls(culls);
+        }
+
+        if let Some(cuts) = self.cuts {
+            eye.cuts(cuts);
         }
 
         let first = shots.peek().map(|first| Shot {

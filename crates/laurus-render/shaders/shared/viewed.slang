@@ -109,6 +109,11 @@ public float3 throughPixel(float2 at)
     return frame.forward + frame.rightward * clip.x + frame.downward * clip.y;
 }
 
+public float metresOfAShownPixel(float away)
+{
+    return away * frame.angleOfAPixel * float(frame.size.y) / float(frame.shown.y);
+}
+
 public float shownBy(float factor)
 {
     return frame.index == 0 ? 1.0 : factor * frame.exposureBefore / frame.exposure;

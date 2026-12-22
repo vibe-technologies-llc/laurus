@@ -4,7 +4,7 @@ use laurus_core::span;
 use laurus_platform::Size;
 use laurus_vk::{
     Brand, Compute, Draw, Format, Generator, Graph, Model, Over, Pass, Picture, Raster, Reading,
-    Records, Sampler, Shared, Upscaler,
+    Records, Sampler, Shared, Structure, Upscaler,
 };
 
 use crate::{
@@ -27,7 +27,7 @@ use crate::{
     scene::Exposure,
     shaders::{
         self, Cast, Casting, Finding, Metering, Placing, Settling, Share, Stand, Strewing, bent,
-        found, metered, placed, settled, silhouette, strewn, surface, traced,
+        found, grounded, metered, placed, settled, silhouette, strewn, surface, traced,
     },
     shone::Shiner,
     world::World,
@@ -46,6 +46,7 @@ pub struct Painter {
     culler: Culler,
     silhouette: Raster,
     surface: Compute,
+    grounded: Compute,
     charting: Charting,
     forecast: Forecast,
     traced: Either,
@@ -136,6 +137,7 @@ impl Painter {
                 Some(Format::Depth),
             )?,
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
+            grounded: Compute::new(device, &grounded::PROGRAM, &grounded::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
             traced: Either::new(
@@ -262,6 +264,34 @@ impl Painter {
         }
     }
 
+    fn grounded<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        readied: &Readied,
+        (seen, structure): (Picture, Structure),
+        surfaces: Surfaces,
+    ) -> Surfaces {
+        let mut pass = graph.compute(&self.grounded, readied.size, &[]);
+
+        pass.traces(grounded::bound::TRACED, structure)
+            .shares(grounded::bound::FRAME, &readied.frame)
+            .reads_heap(grounded::bound::HEAP, &world.heap)
+            .reads(grounded::bound::SEEN, seen)
+            .reads(grounded::bound::DIFFUSE, surfaces.diffuse)
+            .reads(grounded::bound::FACING, surfaces.facing)
+            .reads(grounded::bound::AWAY, surfaces.away);
+
+        if let Some(written) = readied.written.get() {
+            pass.reads_records(grounded::bound::INSTANCES, written.instances);
+        }
+
+        Surfaces {
+            glow: pass.writes_upon(grounded::bound::GLOW, surfaces.glow),
+            ..surfaces
+        }
+    }
+
     fn placed<'a>(
         &'a self,
         graph: &mut Graph<'a>,
@@ -282,6 +312,7 @@ impl Painter {
             slots: berthed.map_or(0, |_| readied.sent.slots()),
             slots_before: readied.sent.slots_before(),
             index: readied.index(),
+            cuts_through: readied.judging.cuts_through().into(),
         };
         let blank = (
             room_for(graph, slots, size_of::<shaders::Instance>() as u64),
@@ -290,7 +321,8 @@ impl Painter {
         );
         let mut pass = graph.compute(&self.placed, over_groups(groups), &placing.bytes());
 
-        pass.reads_ledger(placed::bound::MATERIALS, &world.table);
+        pass.reads_ledger(placed::bound::MATERIALS, &world.table)
+            .reads_heap(placed::bound::HEAP, &world.heap);
 
         match berthed {
             Some(Berthed { berths, .. }) => pass.reads_records(placed::bound::BERTHS, berths),
@@ -450,7 +482,12 @@ impl Painter {
             .seen(graph, world, &eye.seen, readied, stands.boxes);
         let seen = whole.seen;
 
-        let surfaces = self.surfaces(graph, world, readied, seen);
+        let mut surfaces = self.surfaces(graph, world, readied, seen);
+
+        if readied.judging.cuts_through() && readied.shone.is_none() {
+            surfaces = self.grounded(graph, world, readied, (seen, structure), surfaces);
+        }
+
         let clouded = readied.overcast.as_ref().map(|_| {
             self.forecast
                 .clouded(graph, readied, &charts, surfaces.away)
@@ -589,9 +626,10 @@ impl Painter {
                 tally,
             ),
         };
-        let bare = readied
-            .reveals
-            .and_then(|reveal| self.revealer.revealed(graph, readied, reveal, &told));
+        let bare = readied.reveals.and_then(|reveal| {
+            self.revealer
+                .revealed(graph, (world, readied), reveal, &told)
+        });
 
         Ok(Painted {
             light,
@@ -624,7 +662,7 @@ impl Painter {
             .filter_map(|(instance, outline)| {
                 let mesh = world.mesh(placings.get(instance)?.mesh).ok()?;
                 let draw = Draw {
-                    first_index: (mesh.indices.offset() / 4) as u32,
+                    first_index: mesh.first_index(),
                     indices: mesh.count,
                     number: instance,
                     times: 1,

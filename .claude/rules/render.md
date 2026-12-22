@@ -37,6 +37,8 @@ guard, so what it learnt of probes is read before those are built.
   texels, materials and shapes and gives each a number; a scene is `Placings` of meshes, lamps and
   a sky, borrowed for one frame, and an `Eye` is what one view remembers between frames. The
   renderer never learns where any of it came from.
+- **A mesh may come in parts and with a hierarchy** (`Part`, `Loader::meshes`): the parts are what is traced and placed, the
+  hierarchy what is drawn (*Drawn by clusters*). Parts that do not add up to it are refused (`PartsAreNotTheWhole`).
 - **A `View` may be flat** (`Flat`), for a scene seen straight on: `View::drawn` is the eye every pass is given, stood
   far back with a narrow field, and the haze and the sun's cascades leave out the air it stands back over (`2d.md`).
 - **What is loaded comes and goes in parcels.** A `Loader` made by a world fills a `Parcel` on any
@@ -132,7 +134,8 @@ guard, so what it learnt of probes is read before those are built.
 - **A ray carries a width**, so a hit far along a rough path reads a coarse texture level.
 - **A surface smoother than its triangles casts its rays from the surface it stands for**
   (`bulge`): the place is lifted to where the normals say it is, or a coarse curved mesh is
-  covered in black facets where the light grazes it.
+  covered in black facets where the light grazes it. A pixel of a coarse cluster leaves from the finest triangles
+  (*Drawn by clusters*).
 - **A pane passes light straight on, a solid bends it** (`Inside`): a glTF material with a
   thickness is filled, any other that transmits is a pane, one sheet standing for both its faces.
   Rough glass of either kind scatters what it passes (`intoASolid`, `throughAPane`). What a
@@ -550,10 +553,70 @@ once and nothing of colour is written twice.
   atlas with one call each, the vertex shader laying each look into its plot and four clip distances holding it there.
   One pass a side would be a thousand passes for two hundred lamps. How many looks go at once is bounded by the draws
   and the sprigs they could list (`looks_at_once`), and no processor walks the world for any of them.
+- **A mesh with a hierarchy is drawn cluster by cluster** (*Drawn by clusters*); its slot is judged as any other first.
 - **Looking for what hides costs about forty microseconds whatever stands there**, so a scene of fewer triangles than
   `LEAST_WORTH_HIDING` is only judged against the view. `Eye::culls` forces it either way, which is how it is tested.
 - **How many were drawn, outside the view and hidden is told** (`Culled`, `Renderer::culled`, `laurus capture --times`) by the
-  frame before last, without waiting.
+  frame before last, without waiting, and of clusters the same with the triangles drawn (`CulledClusters`).
+
+### Drawn by clusters
+
+- **Each frame the device cuts through every hierarchy in view** (`asset.md`, *Hierarchies of clusters*), taking of each part of a
+  mesh the coarsest whose error comes to no more than `PIXELS_TOLD_APART`, one, of the pixels shown, not of those rendered. Each cluster decides alone
+  from its two groups, the placing and the eye, so detail follows distance, field and resolution, no level belongs to an
+  object, nothing is remembered and nothing is faded. The answer is that of `Hierarchy::cut` under any placing, stretched unevenly
+  too: an error and a radius grow by the most a matrix can stretch, bounded from above
+  (`the_device_cuts_through_a_hierarchy_as_the_reference_does_from_any_eye_and_under_any_placing`).
+- **Close up it is the finest mesh to the last bit** (`close_up_what_is_cut_is_the_finest_mesh_to_the_last_bit`), and from any
+  distance no pixel lies deeper or nearer than what the finest shows within a pixel of it by three pixels' worth of metres,
+  step after step of an eye that comes nearer, which is why nothing pops
+  (`coming_nearer_step_by_step_a_cut_stays_within_pixels_of_the_finest_so_nothing_pops`).
+- **All clumps of a mesh are loaded at once** (`Loader::meshes`), over one run of corners and indices: each has its own
+  `MeshId` and bottom structure over its share of the triangles, and the first is rasterized for all of them (`Raster`),
+  a hierarchy knowing nothing of clumps. Where a scene is cut the others have a box with nothing in it; where it is not, each draws its own.
+  The indices of the clusters follow those of the mesh, the finest first (`finest_first`), so a triangle's number is all a pixel needs:
+  one buffer of corners serves every level, and what is at or past `coarseFrom` is coarse.
+- **A slot that is drawn is listed a page of 64 clusters at a time** (`compacted`), leaving out the pages whose errors cannot meet the
+  cut; `parted` judges a page a group, as many groups as were listed (`compute_as_written`), and `joined` makes one draw of every run of
+  neighbours taken. Neighbours in the order of the climb are neighbours in space, so runs are long, and a draw costs the card about
+  five nanoseconds. Draws keep the order of slots and of clusters within them. `SV_PrimitiveID` starts again with every draw, so
+  a draw brings its first triangle as the first corner of its call, which `SV_StartVertexLocation` reads.
+- **Clusters outside the view or hidden are left out too, and the picture stays the whole one pixel for pixel**
+  (`a_picture_with_hidden_clusters_left_out_is_the_whole_cut_pixel_for_pixel`). Which clusters were seen is not kept, since a cut is
+  another one every step: `early` asks the farthest depths of the frame before, seen from where that eye stood, and what they
+  hide `late` asks again of this frame's. In Intel's Sponza that spares a third of the triangles drawn and of `visible`.
+- **There is no cone to a cluster**: every triangle is drawn from both sides (`asset.md`), so none is left out by how it faces.
+- **There is room for every page and for half of all clusters apart, up to a bound**; a pass with more runs than that draws each page's
+  finest clusters whole, which is more than was asked and never a hole.
+- **Rays meet the finest triangles, so a coarse pixel's leave from there** (`grounded.slang`). `surface` marks what is coarse by a
+  negative lift of a pixel beside its glow, and `grounded` looks a pixel out and in along the facing for the finest triangle of the same
+  mesh, wound the same way, and puts in its place how far off that lies and how much that triangle bulges. Every shader that starts a ray finds it
+  in its `Surface`, and knows nothing of clusters. A lift of the whole pixel was tried: it jumps the layers of dirt that Sponza's columns
+  wear, and they came out a tenth brighter; the coarse triangle's own bulge lit the edges of shadows by 5 %. It asks only for
+  coarse pixels, only where light is traced, and costs 0.05 to 0.15 ms at 2560x1440.
+- **Lit it comes to the same**, traced and rasterized: blocks of twelve pixels within 3 % of the mean, all together within a thousandth
+  (`from_afar_what_is_cut_is_lit_and_throws_its_shadows_as_the_finest_does_traced_and_rasterized`).
+- **Shadows drawn by raster are cut by their own texels**: a cascade to `TEXELS_TOLD_APART`, half of one, the same everywhere in it as its light is
+  parallel; a side of a lamp by the distance from the lamp. What that may move is added to the lift of the bias.
+- **What has no hierarchy is drawn as ever**: posed bodies, what is strewn, what glows (its triangles are lights by number), and models
+  of older packs. **A scene of fewer triangles than `LEAST_WORTH_CUTTING` is not cut**; `Eye::cuts` forces it either way (`Cuts`).
+- **Mesh shaders were passed over**: indirect draws of runs need no second pipeline a pass, and `visible` is a tenth of a millisecond.
+
+What it buys, ms at 2560x1440 while walking (RX 9070 XT, measured beside other work, six rounds by turns, before and after):
+
+| | Bistro, traced | Sponza, traced | Bistro, rasterized | Sponza, rasterized |
+|---|---|---|---|---|
+| `compacted`, `parted`, `joined` | 0.004, 0.028 | 0.003, 0.034 | 0.010, 0.120 | 0.004, 0.042 |
+| `visible` and `cut` | 0.250, 0.233 | 0.368, 0.238 | 0.230, 0.218 | 0.434, 0.252 |
+| `surface` and `grounded` | 0.326, 0.380 | 0.406, 0.543 | 0.346, 0.346 | 0.496, 0.475 |
+| `cast` and `holed` | | | 1.119, 0.892 | |
+| `thrown` and `pierced` | | | 0.457, 0.370 | 0.180, 0.118 |
+| the frame | 45.7, 45.7 | 41.4, 41.1 | 6.1, 5.8 | 4.7, 4.2 |
+
+Both are scenes seen from within, their nearest parts at their finest, so there it breaks even traced and gains a little rasterized.
+It is for what stands far and dense: 24 sets of Sponza's curtains, 30 to 180 m away, went from 2.3 to 0.6 ms of `visible` and from 4.8 to 1.3 of
+`cast`, for 0.5 of `grounded`. On the card the hierarchies take 40 MB in Bistro and 140 in Sponza, about as much as the corners and indices they stand
+beside (`bytes_of_a_hierarchy`, which `makes_do` counts before textures are given their room).
 
 ## Counting rays
 
@@ -604,6 +667,9 @@ once and nothing of colour is written twice.
   picture, and `bared` puts it through the same display mapping: a light is developed as the picture
   is, and what is already a colour only encoded
   (`what_is_revealed_is_what_the_surface_holds_and_the_picture_stays_beside_it`).
+- **`levels` shows what was cut**: each cluster in a shade of its own, from violet for the finest to yellow for the coarsest, grey where a
+  mesh has no hierarchy
+  (`each_cluster_is_shown_in_the_colour_of_its_level_and_what_has_none_in_grey`).
 - The list is one enum (`aspect.rs`), which the build script also reads to number it for the shader.
 - It is the engine's, not the editor's: a game sets `Revealed` in its world, `laurus` goes through
   them with F3 and captures one with `--shows`, the editor has a menu.
@@ -637,8 +703,8 @@ world it must eventually hold, not for the test scene in front of it.
 - **Coordinates are relative to the camera on the GPU.** World positions are wide on the CPU
   and are rebased before upload, so precision does not fall with distance from the origin.
 - **Detail is continuous.** Geometry is stored in clusters with levels of detail chosen per
-  cluster on the GPU, and what a ray hits is chosen with the same care as what is rasterized,
-  so the traced world and the rasterized one do not visibly disagree.
+  cluster on the GPU (*Drawn by clusters*). What a ray hits is the finest there is, and a ray leaves a coarse pixel from
+  there, so the traced world and the rasterized one do not visibly disagree.
 - **Many lights are the normal case.** Sampling scales with the lights that matter to a
   pixel, not with the lights in the world.
 - **Quality is what was asked for.** Resolution and rays a pixel are never moved to keep a frame on
@@ -1132,6 +1198,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   that wrote it and keeps what is there
   (`a_shader_that_stores_builds_upon_what_was_drawn_before_it`). Pictures and `Records`, bytes
   a shader reads and writes, go by the same rules.
+- **A pass may run as many groups as an earlier one wrote** (`compute_as_written`): the counts are read from `Records` as any
+  others are, and a place past their end is refused (`DispatchedPastTheEnd`).
 - **Barriers follow from what each pass does.** `Use` is what a pass does to a resource: the
   stage, the access, the layout and whether what is there must survive. `State` is what has
   happened to one so far, its last writer and everyone who has seen that write since, and

@@ -11,6 +11,8 @@ public struct Looking
     public float2 shifted;
     public uint2 across;
     public float depthAtItsEnd;
+    public float3 from;
+    public float aMetreAway;
 };
 
 public uint numberSeenBy(uint look, uint number)

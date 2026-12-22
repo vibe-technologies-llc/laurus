@@ -342,6 +342,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-render/src/bodies.rs",
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
+    (
+        "laurus-render/src/clustered.rs",
+        LeftOut(CheckedByWhoeverHandsItOver),
+    ),
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
     ("laurus-runtime/src/counted.rs", LeftOut(GivenByTheSystem)),
     ("laurus-runtime/src/crashes.rs", TriedBy(MARKS)),

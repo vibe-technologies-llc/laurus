@@ -34,4 +34,5 @@ public struct Berth
     public float3 boxHalves;
     public uint changedAt;
     public uint change;
+    public uint clusters;
 };

@@ -25,6 +25,12 @@ pub enum Error {
     NotHeldEverywhere { holds: usize, corners: usize },
     #[error("{bytes} bytes stand beside the corners of a mesh that needs {wanted}")]
     NotBesideEveryCorner { bytes: usize, wanted: usize },
+    #[error("{parts} parts do not make up a mesh of {corners} corners and {indices} indices")]
+    PartsAreNotTheWhole {
+        parts: usize,
+        corners: usize,
+        indices: usize,
+    },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]
     NoSuchCorner { corner: u32, corners: usize },
     #[error("a bed is given nothing that grows in it")]

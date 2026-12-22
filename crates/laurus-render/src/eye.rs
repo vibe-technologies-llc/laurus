@@ -11,10 +11,10 @@ use crate::{
     bodies::{Bodies, Posing},
     clouds::{Clouding, Clouds, Overcast},
     crowd::{BedId, Crowd, Standing, Wind, shares},
-    culling::{Culls, Judging, SLOTS_OF_A_GROUP, Sorted},
+    culling::{Culls, Cuts, Judging, Remembered, SLOTS_OF_A_GROUP, Sorted},
     error::{Error, Result},
     heavens::{Charted, Overhead},
-    lampward::{Mapped, Maps, Wanting},
+    lampward::{Mapped, Maps, Throwing, Wanting},
     lasting::Lasting,
     lights::Lighting,
     murk::{Murk, nearest},
@@ -32,6 +32,7 @@ use crate::{
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
 const IS_CUT: u32 = 1 << 31;
+const PIXELS_TOLD_APART: f32 = 1.0;
 const IS_A_SPRIG: u32 = 1 << 30;
 pub(crate) const NEAREST: f32 = 0.02;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
@@ -195,7 +196,7 @@ pub struct Eye {
     pub(crate) squares: Kept,
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
-    pub(crate) seen: Kept,
+    pub(crate) seen: Remembered,
     pub(crate) rays: Kept,
     pub(crate) bodies: Bodies,
     pub(crate) charted: Charted,
@@ -214,6 +215,7 @@ pub struct Eye {
     lights_numbered: u32,
     lights_seen: u32,
     culls: Option<Culls>,
+    cuts: Option<Cuts>,
     strewn_before: BTreeMap<(u64, BedId), Standing>,
 }
 
@@ -235,6 +237,10 @@ impl Known {
 
             most.counts(world.is_cut(mesh.material), mesh.count, (*count, 1));
             are_waved |= world.is_waved(mesh.material);
+
+            if let Some(clustered) = mesh.clustered() {
+                most.counts_clusters(world.is_cut(mesh.material), clustered, *count);
+            }
         }
 
         Ok(Self {
@@ -450,7 +456,7 @@ fn strewn(
 
             let kind = IS_A_SPRIG | number | if is_cut { IS_CUT } else { 0 };
             let detailed = shaders::Detailed {
-                first_index: (mesh.indices.offset() / 4) as u32,
+                first_index: mesh.first_index(),
                 indices: mesh.count,
                 first_listed: listed.min(u64::from(u32::MAX)) as u32,
                 is_cut: u32::from(is_cut),
@@ -575,6 +581,10 @@ impl Eye {
         self.culls = Some(culls);
     }
 
+    pub const fn cuts(&mut self, cuts: Cuts) {
+        self.cuts = Some(cuts);
+    }
+
     pub const fn start_over(&mut self) {
         self.settled = 0;
         self.rays_counted = 0;
@@ -683,6 +693,8 @@ impl Eye {
         let slots = sent.slots().max(1).next_multiple_of(SLOTS_OF_A_GROUP);
         let mut judging = Judging {
             culls: self.culls,
+            cuts: self.cuts,
+            a_metre_away: 2.0 * basis.tangents.y / shown.height as f32 * PIXELS_TOLD_APART,
             slots,
             slots_of_the_placings: slots,
             most,
@@ -801,7 +813,7 @@ impl Eye {
                 maps,
                 heavens.sun_shines.then(|| {
                     Sunward::from(
-                        &frame,
+                        (&frame, judging.cuts_through()),
                         view.position,
                         (basis.forward, basis.tangents, plane),
                         heavens.toward(),
@@ -881,8 +893,15 @@ impl Eye {
             .then(|| self.maps.stays_as_it_is())
             .flatten();
         let mapped = stays.unwrap_or_else(|| {
-            self.maps
-                .follows(&looked.lamps, wanting, &disturbed, judging.most.triangles)
+            self.maps.follows(
+                &looked.lamps,
+                wanting,
+                &disturbed,
+                Throwing {
+                    triangles: judging.most.triangles,
+                    is_cut_through: judging.cuts_through(),
+                },
+            )
         });
 
         Ok((mapped, moved))

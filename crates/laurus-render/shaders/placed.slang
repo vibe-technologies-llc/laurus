@@ -1,5 +1,6 @@
 import shared.berthed;
 import shared.boxed;
+import shared.clusters;
 import shared.slots;
 import shared.world;
 
@@ -12,6 +13,7 @@ struct Placing
     uint slots;
     uint slotsBefore;
     uint index;
+    uint cutsThrough;
 };
 
 [[vk::binding(5, 0)]] StructuredBuffer<Berth> berths;
@@ -57,6 +59,8 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.slotAmongTheBoughs = berth.slotAmongTheBoughs;
     instance.beside = berth.beside;
     instance.stillness = berth.stillness;
+    instance.clusters = berth.clusters;
+    instance.coarseFrom = NOTHING_COARSE;
 
     bool isCut = (materials[berth.material].flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0;
     Boxed boxed;
@@ -66,6 +70,24 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     boxed.indices = berth.indices;
     boxed.kind = isCut ? IS_CUT : 0;
     boxed.slotBefore = slot < placing.slotsBefore ? slot : STOOD_NOWHERE;
+
+    if (placing.cutsThrough != 0 && berth.clusters == DRAWN_BY_THE_FIRST)
+    {
+        boxed = Boxed.nothing();
+    }
+    else if (placing.cutsThrough != 0 && hasClusters(berth.clusters))
+    {
+        Clusters clusters = Clusters.read(heap, berth.clusters);
+
+        boxed.worldFromBox = boxedIn(rows, clusters.centre, clusters.halves);
+        boxed.indices = clusters.indices;
+        boxed.kind |= IS_CLUSTERED | clusters.pages;
+    }
+
+    if (hasClusters(berth.clusters))
+    {
+        instance.coarseFrom = Clusters.read(heap, berth.clusters).coarseFrom;
+    }
 
     allInstances[slot] = instance;
     allStanding[slot] = Standing.of(rows, slot, berth.bottom, berth.stillness);

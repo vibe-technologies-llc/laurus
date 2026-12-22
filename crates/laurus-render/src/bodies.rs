@@ -220,6 +220,8 @@ impl Body {
                     vertices: &mesh.corners,
                     bytes_a_vertex: BYTES_OF_A_CORNER as u32,
                     indices: &mesh.indices,
+                    first_triangle: mesh.first_triangle,
+                    triangles: mesh.count / 3,
                     is_opaque: mesh.is_opaque,
                 },
             )?,

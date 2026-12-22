@@ -8,6 +8,7 @@ use crate::{
     lasting::Light,
     painter::Surfaces,
     shaders::{Revealing, revealed},
+    world::World,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,6 +57,11 @@ impl Aspect {
             Self::Distance => "How far away it is, from a quarter of a metre to a kilometre",
             Self::Motion => "How far each pixel moved since the last frame",
             Self::Triangles => "Each triangle in a colour of its own",
+
+            Self::Levels => {
+                "How coarse each cluster is, from the finest in violet to the coarsest in yellow, and grey what has none"
+            }
+
             Self::Objects => "Each placed mesh in a colour of its own",
 
             Self::Light => {
@@ -101,6 +107,7 @@ impl Aspect {
             | Self::Distance
             | Self::Motion
             | Self::Triangles
+            | Self::Levels
             | Self::Objects => Some(told.surfaces.diffuse),
         }
     }
@@ -128,7 +135,7 @@ impl Revealer {
     pub fn revealed<'a>(
         &'a self,
         graph: &mut Graph<'a>,
-        readied: &Readied,
+        (world, readied): (&'a World, &Readied),
         reveal: Reveal,
         told: &Told,
     ) -> Option<Picture> {
@@ -141,7 +148,12 @@ impl Revealer {
 
         let mut pass = graph.compute(&self.revealed, readied.shown, &revealing.bytes());
 
+        if let Some(written) = readied.written.get() {
+            pass.reads_records(revealed::bound::INSTANCES, written.instances);
+        }
+
         pass.shares(revealed::bound::FRAME, &readied.frame)
+            .reads_heap(revealed::bound::HEAP, &world.heap)
             .reads(revealed::bound::DIFFUSE, told.surfaces.diffuse)
             .reads(revealed::bound::SPECULAR, told.surfaces.specular)
             .reads(revealed::bound::GLOW, told.surfaces.glow)

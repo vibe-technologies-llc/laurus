@@ -146,8 +146,8 @@ nothing to turn off. In order:
    (`render.md`), so of a pair made for two sides only the first is ever seen. Under a cut it goes only if its
    coordinates are the same too; where light goes through or a layer is drawn by chance, each counts and all stay.
 5. **The mesh is cut into `Clump`s** (`clumped.rs`), as a bounding hierarchy is cut, by the area a ray may hit. Each is
-   loaded as a mesh of its own, with its own bottom structure and a placing a clump, so the top structure tells parts
-   that lie apart from each other. All are on the mesh's one `Grid`, so no seam opens between them. A held mesh is one
+   a mesh of its own once loaded, with its own bottom structure and a placing a clump, so the top structure tells parts
+   that lie apart from each other; the raster draws them as one, by the hierarchy of the whole (`render.md`). All are on the mesh's one `Grid`, so no seam opens between them. A held mesh is one
    clump, since it is bent whole.
 6. **Triangles are put in the order the vertex cache is kind to** (`ordered.rs`, tipsify) and corners in the order
    they are first named.

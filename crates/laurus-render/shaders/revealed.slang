@@ -1,8 +1,10 @@
 import generated.aspect;
 import shared.buffered;
+import shared.clusters;
 import shared.shape;
 import shared.telling;
 import shared.viewed;
+import shared.world;
 
 static const float LEFT_AS_IT_IS = 0.0;
 static const float ALREADY_A_COLOUR = 1.0;
@@ -13,6 +15,11 @@ static const float PIXELS_TO_THE_FULL_COLOUR = 32.0;
 static const float MOST_FRAMES = 32.0;
 static const float LINE_BETWEEN = 0.5;
 static const float MOST_RAYS = 32.0;
+static const float FINEST_ON_THE_RAMP = 0.18;
+static const float A_LEVEL_ON_THE_RAMP = 0.12;
+static const float COARSEST_ON_THE_RAMP = 1.0;
+static const float WITHOUT_LEVELS = 0.08;
+static const float LEAST_OF_A_CLUSTER = 0.65;
 static const uint SCALE_LENGTH = 256;
 static const uint SCALE_THICKNESS = 8;
 static const uint SCALE_MARGIN = 16;
@@ -32,6 +39,32 @@ struct Revealing
 float3 ofADirection(float3 direction)
 {
     return asSignal(direction * 0.5 + 0.5);
+}
+
+float3 ofALevel(uint slot, uint triangle)
+{
+    Instance instance = instances[slot];
+
+    if (instance.clusters == NO_CLUSTERS)
+    {
+        return WITHOUT_LEVELS;
+    }
+
+    uint level = 0;
+    uint number = slot;
+
+    if (hasClusters(instance.clusters))
+    {
+        Clusters clusters = Clusters.read(heap, instance.clusters);
+
+        number = clusters.clusterOf(heap, triangle);
+        level = clusters.cluster(heap, number).level;
+    }
+
+    float along = FINEST_ON_THE_RAMP + float(level) * A_LEVEL_ON_THE_RAMP;
+    float told = float(mixed(number + 1) & 255) / 255.0;
+
+    return ramped(min(along, COARSEST_ON_THE_RAMP)) * lerp(LEAST_OF_A_CLUSTER, 1.0, told);
 }
 
 bool isOnTheScale(uint2 shownAt)
@@ -95,6 +128,9 @@ float4 revealedOf(uint2 pixel, uint2 shownAt)
 
     case TRIANGLES:
         return float4(ofANumber(mixed(seen[pixel].x) + seen[pixel].y), ALREADY_A_COLOUR);
+
+    case LEVELS:
+        return float4(ofALevel(seen[pixel].x - 1, seen[pixel].y), ALREADY_A_COLOUR);
 
     case OBJECTS:
         return float4(ofANumber(seen[pixel].x), ALREADY_A_COLOUR);

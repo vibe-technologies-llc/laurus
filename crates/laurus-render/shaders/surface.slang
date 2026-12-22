@@ -145,7 +145,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     diffuse[pixel] = float4(surface.diffuse, transmissionOf(surface));
     specular[pixel] = float4(surface.specular, surface.roughness);
-    glow[pixel] = float4(min(surface.glow, MOST_IN_A_HALF), surface.bulge);
+    glow[pixel] = float4(
+        min(surface.glow, MOST_IN_A_HALF),
+        found.y < instance.coarseFrom
+            ? surface.bulge
+            : -(surface.bulge + metresOfAShownPixel(length(surface.place))));
     facing[pixel] = float4(folded(surface.normal), folded(surface.facing));
     away[pixel] = dot(surface.place, frame.forward);
     motion[pixel] = float4(

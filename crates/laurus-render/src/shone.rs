@@ -332,12 +332,15 @@ impl Shiner {
     ) -> Option<[Picture; CASCADES]> {
         let sunward = shone.sunward.as_ref()?;
 
-        Some(
-            sunward
-                .frames
-                .each_ref()
-                .map(|frame| culler.cast_from(graph, world, (readied, frame), boxes, MAP)),
-        )
+        Some(std::array::from_fn(|index| {
+            culler.cast_from(
+                graph,
+                world,
+                (readied, &sunward.frames[index]),
+                boxes,
+                (MAP, sunward.strays[index]),
+            )
+        }))
     }
 
     pub(crate) fn shone<'a>(

@@ -2,7 +2,9 @@ module boxed;
 
 public static const uint IS_CUT = 0x80000000;
 public static const uint IS_A_SPRIG = 0x40000000;
-public static const uint DETAIL_OF_A_SPRIG = 0x3fffffff;
+public static const uint IS_CLUSTERED = 0x20000000;
+public static const uint DETAIL_OF_A_SPRIG = 0x1fffffff;
+public static const uint PAGES_OF_ITS_CLUSTERS = 0x1fffffff;
 public static const uint STOOD_NOWHERE = 0xffffffff;
 
 static const uint SEEN_FROM_BOTH_SIDES = 0x01000000;
@@ -32,6 +34,11 @@ public struct Boxed
     public bool isThere()
     {
         return indices != 0;
+    }
+
+    public uint pages()
+    {
+        return (kind & IS_CLUSTERED) != 0 ? kind & PAGES_OF_ITS_CLUSTERS : 0;
     }
 };
 

@@ -4,6 +4,7 @@ mod berths;
 mod bodies;
 mod boughs;
 mod clouds;
+mod clustered;
 mod crowd;
 mod culling;
 mod developing;
@@ -56,8 +57,9 @@ pub use laurus_vk::{
 pub use crate::{
     aspect::Aspect,
     clouds::Clouds,
+    clustered::bytes_of_a_hierarchy,
     crowd::{BedId, Crowd, Detail, Details, MOST_DETAILS, Sprig, Wind},
-    culling::{Culled, Culls},
+    culling::{Culled, CulledClusters, Culls, Cuts, DrawnCluster},
     developing::developed_into,
     display::display_for,
     error::{Error, Result},
@@ -92,6 +94,6 @@ pub use crate::{
     studio::{Filmed, Played, Sighting, Spent, Studio},
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
-        Parcel, ParcelId, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, World,
+        Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, World,
     },
 };

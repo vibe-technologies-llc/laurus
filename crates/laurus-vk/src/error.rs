@@ -120,6 +120,8 @@ pub enum Error {
     MoreIsDrawnThanWasWritten { first: u32, most: u32, holds: u64 },
     #[error("a pass draws as many as number {at} of its counts says and the records hold {holds}")]
     CountedPastTheEnd { at: u32, holds: u64 },
+    #[error("a pass runs as many groups as number {at} of its records says and they hold {holds}")]
+    DispatchedPastTheEnd { at: u32, holds: u64 },
     #[error("a pass is told twice what it draws")]
     CountedTwice,
     #[error("a pass draws up to {most} draws at once and the device draws {limit}")]

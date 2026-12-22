@@ -18,7 +18,8 @@ use crate::{
 
 const POSITIONS: vk::Format = vk::Format::R16G16B16A16_SNORM;
 const BYTES_OF_A_POSITION: u64 = 8;
-const BYTES_OF_AN_INDEX: u64 = 4;
+const BYTES_OF_A_WORD: u64 = 4;
+const BYTES_OF_A_TRIANGLE: u64 = 3 * BYTES_OF_A_WORD;
 pub const BYTES_OF_AN_INSTANCE: usize = 64;
 
 pub const STAYS_AS_BUILT: vk::BuildAccelerationStructureFlagsKHR =
@@ -39,6 +40,8 @@ pub struct Triangles<'a> {
     pub vertices: &'a Placed,
     pub bytes_a_vertex: u32,
     pub indices: &'a Placed,
+    pub first_triangle: u32,
+    pub triangles: u32,
     pub is_opaque: bool,
 }
 
@@ -47,6 +50,7 @@ pub struct Asked {
     pub bytes_a_vertex: u32,
     pub highest_vertex: u32,
     pub indices: Placed,
+    pub first_triangle: u32,
     pub triangles: u32,
     pub is_opaque: bool,
     pub into: Arc<OnceLock<Built>>,
@@ -62,25 +66,30 @@ impl Asked {
             vertices,
             bytes_a_vertex,
             indices,
+            first_triangle,
+            triangles,
             is_opaque,
         } = *triangles;
 
         let stride = u64::from(bytes_a_vertex);
         let count = vertices.bytes().checked_div(stride).unwrap_or(0);
-        let corners = indices.bytes() / BYTES_OF_AN_INDEX;
+        let ends = u64::from(first_triangle) + u64::from(triangles);
         let highest = count
             .checked_sub(1)
             .and_then(|last| u32::try_from(last).ok());
 
-        match (highest, u32::try_from(corners / 3)) {
-            (Some(highest_vertex), Ok(triangles))
-                if triangles > 0 && corners.is_multiple_of(3) && stride >= BYTES_OF_A_POSITION =>
+        match highest {
+            Some(highest_vertex)
+                if triangles > 0
+                    && ends * BYTES_OF_A_TRIANGLE <= indices.bytes()
+                    && stride >= BYTES_OF_A_POSITION =>
             {
                 Ok(Self {
                     vertices: vertices.clone(),
                     bytes_a_vertex,
                     highest_vertex,
                     indices: indices.clone(),
+                    first_triangle,
                     triangles,
                     is_opaque,
                     into: Arc::default(),
@@ -113,7 +122,8 @@ impl Asked {
                     .max_vertex(self.highest_vertex)
                     .index_type(vk::IndexType::UINT32)
                     .index_data(vk::DeviceOrHostAddressConstKHR {
-                        device_address: address_of(&self.indices),
+                        device_address: address_of(&self.indices)
+                            + u64::from(self.first_triangle) * BYTES_OF_A_TRIANGLE,
                     }),
             })
     }
@@ -323,7 +333,7 @@ impl Bending {
 
     pub(crate) fn fits_over(&self, vertices: &Placed) -> bool {
         vertices.bytes() >= self.asked.vertices.bytes()
-            && vertices.offset().is_multiple_of(BYTES_OF_AN_INDEX)
+            && vertices.offset().is_multiple_of(BYTES_OF_A_WORD)
     }
 
     pub(crate) fn record(

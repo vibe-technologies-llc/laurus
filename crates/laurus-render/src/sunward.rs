@@ -7,6 +7,7 @@ use crate::{eye::NEAREST, shaders};
 pub(crate) const CASCADES: usize = 4;
 pub(crate) const TEXELS_ACROSS_A_CASCADE: u32 = 2048;
 const REACH_OF_EACH_CASCADE: [f32; CASCADES] = [6.0, 24.0, 96.0, 384.0];
+pub(crate) const TEXELS_TOLD_APART: f32 = 0.5;
 const SHARE_OF_A_CASCADE_FADED: f32 = 0.1;
 const METRES_A_SHADOW_IS_CAST_FROM: f32 = 1000.0;
 const METRES_CAST_BEFORE_A_PLANE: f32 = 3.0;
@@ -18,6 +19,7 @@ pub(crate) const MAP: Size = Size {
 pub(crate) struct Sunward {
     pub frames: [Shared; CASCADES],
     pub cascades: Vec<u8>,
+    pub strays: [f32; CASCADES],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,12 +102,21 @@ impl Cascaded {
         }
     }
 
-    fn written(self, reach: f32, fades_from: f32) -> shaders::Cascade {
+    fn strays(self, is_cut_through: bool) -> f32 {
+        if is_cut_through {
+            self.texel * TEXELS_TOLD_APART
+        } else {
+            0.0
+        }
+    }
+
+    fn written(self, reach: f32, fades_from: f32, strays: f32) -> shaders::Cascade {
         shaders::Cascade {
             clip_from_world: self.clip_from_world.to_cols_array_2d(),
             texel: self.texel,
             reach,
             fades_from,
+            strays,
         }
     }
 }
@@ -134,15 +145,17 @@ fn cascaded(
 
 impl Sunward {
     pub(crate) fn from(
-        frame: &shaders::Frame,
+        (frame, is_cut_through): (&shaders::Frame, bool),
         eye: DVec3,
         seen: (Vec3, Vec2, f32),
         toward: Vec3,
     ) -> Self {
         let cascades = cascaded(eye, seen, toward);
         let begun = begun_at(seen.2);
+        let strays = cascades.map(|cascade| cascade.strays(is_cut_through));
 
         Self {
+            strays,
             frames: cascades.map(|cascade| {
                 Shared::of(
                     &shaders::Frame {
@@ -156,11 +169,13 @@ impl Sunward {
             cascades: cascades
                 .iter()
                 .zip(REACH_OF_EACH_CASCADE)
-                .flat_map(|(cascade, reach)| {
+                .zip(strays)
+                .flat_map(|((cascade, reach), strays)| {
                     cascade
                         .written(
                             begun + reach,
                             begun + reach * (1.0 - SHARE_OF_A_CASCADE_FADED),
+                            strays,
                         )
                         .bytes()
                 })

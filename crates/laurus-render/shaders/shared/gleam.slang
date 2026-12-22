@@ -22,4 +22,5 @@ public struct Side
     public float across;
     public float3 toward;
     public float2 corner;
+    public float texelsAstray;
 };

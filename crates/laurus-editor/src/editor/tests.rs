@@ -1135,6 +1135,7 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
         drawn: 651,
         outside: 666,
         hidden: 1592,
+        ..Culled::default()
     });
     driven.frame(&[]);
 

@@ -15,6 +15,7 @@ use crate::{
     scene::Lamp,
     shaders::{Looking, Side},
     stood::{Ball, Disturbed},
+    sunward::TEXELS_TOLD_APART,
     world::World,
 };
 
@@ -60,6 +61,7 @@ struct Map {
     over: Ball,
     reach: f32,
     is_stale: bool,
+    texels_astray: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,6 +105,12 @@ pub(crate) struct Mapped {
     puts_off: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Throwing {
+    pub triangles: u64,
+    pub is_cut_through: bool,
+}
+
 struct Budget {
     lamps: usize,
     sides: usize,
@@ -116,6 +124,7 @@ struct Choosing<'a> {
     wanting: &'a [Wanting],
     budget: Budget,
     drawn: Vec<u32>,
+    texels_astray: f32,
 }
 
 impl Seen {
@@ -216,6 +225,7 @@ impl Map {
         let nearest = self.seen.nearest;
         let from = (self.seen.from - eye).as_vec3();
         let reach = self.reach;
+        let texels_astray = self.texels_astray;
 
         self.seen.axes().into_iter().zip(self.plots.clone()).map(
             move |([right, up, toward], plot)| {
@@ -240,6 +250,7 @@ impl Map {
                         across: across as f32,
                         toward: toward.to_array(),
                         corner,
+                        texels_astray,
                     },
                     Looking {
                         clip_from_world: clip_from_world.to_cols_array_2d(),
@@ -247,6 +258,8 @@ impl Map {
                         shifted: corner.map(|at| (2.0 * at + across as f32) / whole - 1.0),
                         across: [across; 2],
                         depth_at_its_end: nearest / reach,
+                        from: from.to_array(),
+                        a_metre_away: texels_astray * 2.0 * spread / across as f32,
                     },
                     plot.clip(),
                 )
@@ -538,6 +551,7 @@ impl Choosing<'_> {
             over: lit_by(of, reach),
             reach,
             is_stale: false,
+            texels_astray: self.texels_astray,
         });
         self.held.waited[lamp] = 0;
         self.drawn.push(lamp as u32);
@@ -677,7 +691,7 @@ impl Maps {
         lamps: &[Lamp],
         wanting: &[Wanting],
         disturbed: &Disturbed,
-        triangles_in_the_scene: u64,
+        thrown: Throwing,
     ) -> Mapped {
         let has_an_atlas = self.atlas.holds_a_picture_of(ATLAS, Format::Depth);
 
@@ -689,7 +703,7 @@ impl Maps {
             } else {
                 &Disturbed::Everywhere
             },
-            triangles_in_the_scene,
+            thrown,
         )
     }
 
@@ -698,7 +712,7 @@ impl Maps {
         lamps: &[Lamp],
         wanting: &[Wanting],
         disturbed: &Disturbed,
-        triangles_in_the_scene: u64,
+        thrown: Throwing,
     ) -> Mapped {
         let mut held = self.held.follows(lamps);
 
@@ -711,10 +725,15 @@ impl Maps {
                 lamps: 0,
                 sides: MOST_SIDES_DRAWN_A_FRAME,
                 triangles: MOST_TRIANGLES_THROWN_A_FRAME,
-                each: triangles_in_the_scene,
+                each: thrown.triangles,
                 puts_off: false,
             },
             drawn: Vec::new(),
+            texels_astray: if thrown.is_cut_through {
+                TEXELS_TOLD_APART
+            } else {
+                0.0
+            },
         };
 
         let shines = choosing.chooses();
@@ -835,7 +854,7 @@ mod tests {
 
     use super::{
         Disturbed, LAMPS_DRAWN_WHATEVER_THEY_COST, MOST_TRIANGLES_THROWN_A_FRAME, Mapped, Maps,
-        SIDES_ALL_AROUND, Shines, Wanting,
+        SIDES_ALL_AROUND, Shines, Throwing, Wanting,
     };
     use crate::{
         plots::{LEAST_PLOTS, Level, TEXELS_ACROSS},
@@ -886,7 +905,15 @@ mod tests {
         disturbed: &Disturbed,
         each: u64,
     ) -> Mapped {
-        let mapped = maps.follows_with(lamps, wanting, disturbed, each);
+        let mapped = maps.follows_with(
+            lamps,
+            wanting,
+            disturbed,
+            Throwing {
+                triangles: each,
+                is_cut_through: false,
+            },
+        );
 
         maps.saw(Some(mapped.clone()));
 

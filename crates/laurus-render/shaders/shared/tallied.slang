@@ -11,7 +11,15 @@ static const uint COUNTS_OF_A_PASS = 2;
 public static const uint COUNTED_DRAWN = 4;
 public static const uint COUNTED_OUTSIDE = 5;
 public static const uint COUNTED_HIDDEN = 6;
-static const uint COUNTS = 8;
+public static const uint CLUSTERS_DRAWN = 7;
+public static const uint CLUSTERS_OUTSIDE = 8;
+public static const uint CLUSTERS_HIDDEN = 9;
+public static const uint TRIANGLES_OF_THE_CLUSTERS = 10;
+static const uint COUNTED_PAGES = 11;
+static const uint COUNTS = 13;
+static const uint SUMS_OF_A_BLOCK = 3;
+static const uint WORDS_BEFORE_THE_PILES = 4;
+static const uint WORDS_OF_A_PILE = 2;
 
 public struct Tallying
 {
@@ -39,10 +47,12 @@ public struct Verdict
     public uint2 solid;
     public uint2 cut;
     public uint2 sprigs;
+    public uint2 clustered;
+    public uint pages;
 
     public uint2 drawn()
     {
-        return solid | cut | sprigs;
+        return solid | cut | sprigs | clustered;
     }
 };
 
@@ -74,12 +84,85 @@ public uint countOf(uint when, bool isCut)
     return when * COUNTS_OF_A_PASS + (isCut ? COUNTED_CUT : COUNTED_SOLID);
 }
 
+public uint pagesOf(uint when)
+{
+    return COUNTED_PAGES + when;
+}
+
 public uint sumOf(Tallying tallying, uint when, uint block)
 {
-    return COUNTS + (when * blocksOf(tallying) + block) * COUNTS_OF_A_PASS;
+    return COUNTS + (when * blocksOf(tallying) + block) * SUMS_OF_A_BLOCK;
 }
 
 public uint timesOf(Tallying tallying, uint when, uint detail)
 {
-    return COUNTS + (blocksOf(tallying) * COUNTS_OF_A_PASS + detail) * 2 + when;
+    return COUNTS + (blocksOf(tallying) * SUMS_OF_A_BLOCK + detail) * 2 + when;
+}
+
+public struct Parting
+{
+    public uint asks;
+    public uint when;
+    public uint piles;
+    public uint firstCut;
+    public uint roomForTheSolid;
+    public uint roomForTheCut;
+    public float aMetreAway;
+    public float anywhere;
+
+    public uint joinedAt(bool isCut)
+    {
+        return piles + (isCut ? 1 : 0);
+    }
+
+    public uint aloneAt(bool isCut)
+    {
+        return piles + 2 + (isCut ? 1 : 0);
+    }
+
+    public uint pileOf(uint block)
+    {
+        return piles + WORDS_BEFORE_THE_PILES + block * WORDS_OF_A_PILE;
+    }
+
+    public uint roomFor(bool isCut)
+    {
+        return isCut ? roomForTheCut : roomForTheSolid;
+    }
+};
+
+public struct Task
+{
+    public uint number;
+    public uint page;
+};
+
+public struct Taken
+{
+    public uint2 drawn;
+    public uint2 left;
+};
+
+public static const uint PAGE_OF_WHAT_IS_CUT = 0x80000000;
+
+public struct Dispatched
+{
+    public uint across;
+    public uint down;
+    public uint deep;
+    public uint pages;
+};
+
+public uint2 startsOfTheRuns(uint2 mask)
+{
+    return mask & ~uint2(mask.x << 1, mask.y << 1 | mask.x >> 31);
+}
+
+public uint bitsBefore(uint2 mask, uint thread)
+{
+    uint2 under = thread < 32
+        ? uint2((1u << thread) - 1, 0)
+        : uint2(0xffffffff, (1u << (thread - 32)) - 1);
+
+    return bitsOf(mask & under);
 }

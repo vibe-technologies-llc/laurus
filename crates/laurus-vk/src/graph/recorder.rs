@@ -11,8 +11,8 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsCounted, Bend, Bound, Clip, Clock, Does, Drawing, Graph, Left, Measured, Onto, Over,
-    ReadInto, Reading, Shared, Standing, THE_FRAME, Timed, Work,
+    AsCounted, BYTES_OF_A_COUNT, Bend, Bound, Clip, Clock, Does, Drawing, Graph, Left, Measured,
+    Onto, Over, ReadInto, Reading, Shared, Standing, THE_FRAME, Timed, Work,
     account::{Account, Lies, Moves},
     placing::{Extent, Lying, Placing, Wanted},
     plan::{Declared, Lived, Plan, Version},
@@ -563,7 +563,9 @@ impl Work<'_> {
     fn laid(&self) -> Option<&Laid> {
         match &self.does {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
-            Does::Compute { pipeline, .. } | Does::Bend { pipeline, .. } => Some(pipeline.laid()),
+            Does::Compute { pipeline, .. }
+            | Does::ComputeAsWritten { pipeline, .. }
+            | Does::Bend { pipeline, .. } => Some(pipeline.laid()),
             Does::Raster { pipeline, .. } => Some(pipeline.laid()),
             Does::Read { .. } | Does::Build { .. } | Does::Upscale(_) | Does::Generate(_) => None,
         }
@@ -628,9 +630,11 @@ impl Work<'_> {
 
     const fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
         match self.does {
-            Does::Compute { .. } | Does::Bend { .. } | Does::Upscale(_) | Does::Generate(_) => {
-                vk::PipelineStageFlags2::COMPUTE_SHADER
-            }
+            Does::Compute { .. }
+            | Does::ComputeAsWritten { .. }
+            | Does::Bend { .. }
+            | Does::Upscale(_)
+            | Does::Generate(_) => vk::PipelineStageFlags2::COMPUTE_SHADER,
 
             Does::Build { .. } => vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
 
@@ -709,6 +713,10 @@ impl Work<'_> {
                 own("scratch", *scratch, Use::BUILT),
             ],
             Does::Compute { .. } => Vec::new(),
+
+            Does::ComputeAsWritten { groups, .. } => {
+                vec![own("groups", *groups, Use::DRAWN_AS_WRITTEN)]
+            }
 
             Does::Upscale(upscales) => {
                 let handed_in = match upscales.with.takes() {
@@ -1859,6 +1867,20 @@ impl Recorder {
                 }
 
                 Does::Compute { pipeline, over } => self.dispatched(commands, pipeline, *over)?,
+
+                Does::ComputeAsWritten { groups, at, .. } => {
+                    if let Some(home) = homes.of[*groups]
+                        && let Thing::Buffer(groups) = &self.pool[home].thing
+                    {
+                        let at = u64::from(*at) * BYTES_OF_A_COUNT;
+
+                        unsafe {
+                            self.device
+                                .raw()
+                                .cmd_dispatch_indirect(commands, groups.raw(), at);
+                        }
+                    }
+                }
 
                 Does::Bend {
                     pipeline,

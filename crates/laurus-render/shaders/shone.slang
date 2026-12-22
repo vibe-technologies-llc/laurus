@@ -19,6 +19,7 @@ public struct Cascade
     public float texel;
     public float reach;
     public float fadesFrom;
+    public float strays;
 };
 
 public struct Shining
@@ -92,18 +93,20 @@ float litIn(uint index, float3 place)
     return lit / WEIGHT_OF_THE_FILTER;
 }
 
-float3 liftedToward(Surface surface, float3 toward, float texel)
+float3 liftedToward(Surface surface, float3 toward, float texel, float strays)
 {
     float3 side = dot(surface.facing, toward) >= 0.0 ? surface.facing : -surface.facing;
     float cosine = saturate(dot(side, toward));
     float sine = sqrt(1.0 - cosine * cosine);
 
-    return surface.place + side * (texel * (TEXELS_THE_FILTER_REACHES * sine + TEXELS_LIFTED_STRAIGHT));
+    float lifted = texel * (TEXELS_THE_FILTER_REACHES * sine + TEXELS_LIFTED_STRAIGHT);
+
+    return surface.place + side * (lifted + strays + surface.strays);
 }
 
 float litInCascade(uint index, Surface surface, float3 toward)
 {
-    return litIn(index, liftedToward(surface, toward, cascades[index].texel));
+    return litIn(index, liftedToward(surface, toward, cascades[index].texel, cascades[index].strays));
 }
 
 float sunReaching(Surface surface, float3 toward)
@@ -233,8 +236,9 @@ float lampReaching(Gleam lamp, Surface surface, float3 toward)
     float texel = 2.0 * side.spread * max(dot(between, side.toward), 0.0) / side.across;
     float3 facing = dot(surface.facing, toward) >= 0.0 ? surface.facing : -surface.facing;
     float leaning = abs(dot(facing, side.right)) + abs(dot(facing, side.up));
+    float straight = TEXELS_LIFTED_STRAIGHT + side.texelsAstray;
     float3 lifted = surface.place
-        + facing * (texel * (TEXELS_THE_FILTER_REACHES * leaning + TEXELS_LIFTED_STRAIGHT));
+        + facing * (texel * (TEXELS_THE_FILTER_REACHES * leaning + straight) + surface.strays);
 
     return litFrom(sides[sideFacing(lamp, lifted - side.seenFrom)], lifted);
 }

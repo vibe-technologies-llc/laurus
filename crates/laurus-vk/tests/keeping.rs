@@ -295,6 +295,72 @@ fn a_pipeline_dropped_while_its_frame_is_in_flight_is_retired_until_it_lands() {
 }
 
 #[test]
+fn a_pass_runs_as_many_groups_as_an_earlier_one_wrote_and_no_place_past_the_end_is_read() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const COUNT: u32 = 40;
+    const OF_A_GROUP: usize = 16;
+    const BYTES: u64 = 4 * COUNT as u64;
+
+    let mut bench = Bench::set_up();
+
+    let [add, start] = [&summed::ADD_MAIN, &summed::START_MAIN]
+        .map(|entry| Compute::new(&bench.device, &summed::PROGRAM, entry).expect("a pipeline"));
+    let over = Size {
+        width: COUNT,
+        height: 1,
+    };
+    let adding = |by| Adding { count: COUNT, by }.bytes();
+
+    for groups in [0, 1] {
+        let mut graph = Graph::new();
+
+        let [blank, sums] = [(); 2].map(|()| graph.records(BYTES));
+        let written = graph
+            .compute(&start, over, &adding(groups))
+            .writes_records(summed::bound::SUMS, blank);
+        let sums = graph
+            .compute(&start, over, &adding(7))
+            .writes_records(summed::bound::SUMS, sums);
+
+        let sums = graph
+            .compute_as_written(&add, (written, 3), &adding(5))
+            .writes_upon_records(summed::bound::SUMS, sums);
+        let reading = graph.read_records(sums);
+        let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+        let (words, _) = ran.bytes(reading).as_chunks::<4>();
+        let words: Vec<u32> = words.iter().map(|word| u32::from_ne_bytes(*word)).collect();
+        let added = OF_A_GROUP * groups as usize;
+
+        assert!(words[..added].iter().all(|word| *word == 12));
+        assert!(words[added..].iter().all(|word| *word == 7));
+    }
+
+    let mut graph = Graph::new();
+
+    let [blank, sums] = [(); 2].map(|()| graph.records(BYTES));
+    let written = graph
+        .compute(&start, over, &adding(1))
+        .writes_records(summed::bound::SUMS, blank);
+
+    graph
+        .compute_as_written(&add, (written, COUNT - 2), &adding(5))
+        .writes_records(summed::bound::SUMS, sums);
+
+    assert!(matches!(
+        bench.recorder.run(graph),
+        Err(Error::DispatchedPastTheEnd { at: 38, holds: 40 })
+    ));
+
+    drop(add);
+    drop(start);
+    bench.heard_nothing();
+}
+
+#[test]
 fn records_that_stay_are_built_upon_where_they_lie_and_a_graph_that_fails_adds_nothing() {
     if gpu_is_skipped() {
         return;

@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+mod clusters;
 mod cooking;
 mod cutscenes;
 mod exporting;

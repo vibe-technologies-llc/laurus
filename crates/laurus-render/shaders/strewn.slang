@@ -1,5 +1,6 @@
 import generated.stillness;
 import shared.boxed;
+import shared.clusters;
 import shared.shape;
 import shared.slots;
 import shared.world;
@@ -232,6 +233,8 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.slotAmongTheBoughs = 0;
     instance.beside = detail.beside;
     instance.stillness = MOVES;
+    instance.clusters = NO_CLUSTERS;
+    instance.coarseFrom = NOTHING_COARSE;
 
     float3x4 rows = instance.worldFromGrid;
     bool isGone = all(rows[1].xyz == 0.0);

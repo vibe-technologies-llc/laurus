@@ -43,6 +43,7 @@ const THE_FRAME: usize = 0;
 const LEAST_INSTANCES: u32 = 64;
 pub const BYTES_OF_A_WRITTEN_DRAW: u64 = 20;
 pub const BYTES_OF_A_COUNT: u64 = 4;
+const WORDS_OF_A_DISPATCH: u64 = 3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Picture(Version);
@@ -202,6 +203,11 @@ enum Does<'a> {
     Compute {
         pipeline: &'a Compute,
         over: Size,
+    },
+    ComputeAsWritten {
+        pipeline: &'a Compute,
+        groups: usize,
+        at: u32,
     },
     Bend {
         pipeline: &'a Compute,
@@ -477,6 +483,38 @@ impl<'a> Graph<'a> {
 
         self.heard(said);
         self.pass(Does::Compute { pipeline, over }, pushed, false)
+    }
+
+    pub fn compute_as_written(
+        &mut self,
+        pipeline: &'a Compute,
+        (groups, at): (Records, u32),
+        pushed: &[u8],
+    ) -> Pass<'_, 'a> {
+        let holds = self.holds(groups, BYTES_OF_A_COUNT);
+        let said = pipeline.laid().takes(pushed).and_then(|()| {
+            if u64::from(at) + WORDS_OF_A_DISPATCH > holds {
+                Err(Error::DispatchedPastTheEnd { at, holds })
+            } else {
+                Ok(())
+            }
+        });
+
+        self.heard(said);
+
+        let mut pass = self.pass(
+            Does::ComputeAsWritten {
+                pipeline,
+                groups: groups.0.resource(),
+                at,
+            },
+            pushed,
+            false,
+        );
+
+        pass.read(groups.0);
+
+        pass
     }
 
     fn upscaled_sizes(&self, rendered: Rendered, into: Picture) -> Result<(Size, Size)> {

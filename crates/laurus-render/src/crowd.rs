@@ -228,7 +228,7 @@ impl Detail {
             grid: [x, y, z, mesh.grid.half],
             bottom: [address as u32, (address >> 32) as u32],
             corners: (mesh.corners.offset() / AT_A_CORNER) as u32,
-            indices: (mesh.indices.offset() / AT_A_CORNER) as u32,
+            indices: mesh.first_index(),
             material: mesh.material,
             beside: mesh.beside(),
             from: self.from,

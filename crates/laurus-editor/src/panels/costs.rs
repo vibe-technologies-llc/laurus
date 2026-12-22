@@ -149,6 +149,7 @@ impl Costs {
                 drawn,
                 outside,
                 hidden,
+                clusters,
             }) = self.culled
             {
                 ui.add_space(look::SPACE);
@@ -156,7 +157,11 @@ impl Costs {
                 ui.label(format!(
                     "{drawn}, {outside} outside the view, {hidden} hidden"
                 ))
-                .on_hover_text("Meshes standing in the world, as the GPU last judged them");
+                .on_hover_text(format!(
+                    "Meshes standing in the world, as the GPU last judged them, {} clusters of {} triangles among them",
+                    clusters.drawn,
+                    counted(clusters.triangles.into())
+                ));
             }
 
             if let Some(Cast { mean, most, total }) = self.rays {

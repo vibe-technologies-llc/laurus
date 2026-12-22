@@ -5,13 +5,14 @@ use laurus_vk::{
 };
 
 use crate::{
+    clustered::Clustered,
     error::Result,
     eye::Readied,
     gpu::Gpu,
     painter::shows_the_world_from,
     shaders::{
-        self, Blanking, Drawing, Looking, Tallying, cast, compacted, cut, early, farther, farthest,
-        holed, late, pierced, thrown, undrawn, visible,
+        self, Blanking, Drawing, Looking, Parting, Tallying, cast, compacted, cut, early, farther,
+        farthest, holed, joined, late, parted, pierced, thrown, undrawn, visible,
     },
     world::World,
 };
@@ -21,8 +22,11 @@ const GROUPS_OF_A_BLOCK: u32 = 64;
 const GROUPS_ACROSS: u32 = 1024;
 const BYTES_OF_A_WORD: u64 = 4;
 const WORDS_OF_A_GROUP_SEEN: u32 = 2;
-const COUNTS: u32 = 8;
+const COUNTS: u32 = 13;
 const COUNTS_OF_A_PASS: u32 = 2;
+const SUMS_OF_A_BLOCK: u32 = 3;
+const WORDS_BEFORE_THE_PILES: u32 = 4;
+const WORDS_OF_A_PILE: u32 = 2;
 const PASSES: u32 = 2;
 const COUNTED_DRAWN: usize = 4;
 const LEVELS_OF_THE_FARTHEST: u32 = 9;
@@ -33,12 +37,17 @@ const FOR_WHAT_WAS_SEEN: u32 = 1;
 const FOR_WHAT_IS_IN_VIEW: u32 = 2;
 const FOR_EVERYTHING: u32 = 3;
 const FOR_WHAT_LAMPS_LOOK_AT: u32 = 4;
+const FOR_WHAT_IS_NOT_HIDDEN: u32 = 5;
+const FOR_WHAT_WAS_NOT_HIDDEN: u32 = 6;
 const MOST_LOOKS_AT_ONCE: u32 = 64;
 const MOST_DRAWS_LISTED_AT_ONCE: u32 = 1 << 18;
 const MOST_SPRIGS_LISTED_AT_ONCE: u32 = 1 << 22;
 const LEAST_WORTH_HIDING: u64 = 100_000;
+const PAGE_OF_WHAT_IS_CUT: u32 = 1 << 31;
+const LEAST_WORTH_CUTTING: u64 = 100_000;
 pub(crate) const THE_TALLY: u64 = 0;
 const NOTHING_SEEN: [u8; 4] = [0; 4];
+const NOTHING_FARTHEST: [u8; 4] = [0; 4];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Culls {
@@ -47,11 +56,26 @@ pub enum Culls {
     OutsideAndHidden,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cuts {
+    Nothing,
+    EveryHierarchy,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Culled {
     pub drawn: u32,
     pub outside: u32,
     pub hidden: u32,
+    pub clusters: CulledClusters,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CulledClusters {
+    pub drawn: u32,
+    pub outside: u32,
+    pub hidden: u32,
+    pub triangles: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -59,10 +83,21 @@ pub(crate) struct Sorted {
     pub solid: u32,
     pub cut: u32,
     pub triangles: u64,
+    pub clustered: Clusters,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Clusters {
+    pub pages: u32,
+    pub solid: u32,
+    pub cut: u32,
+    pub triangles: u64,
 }
 
 pub(crate) struct Judging {
     pub culls: Option<Culls>,
+    pub cuts: Option<Cuts>,
+    pub a_metre_away: f32,
     pub slots: u32,
     pub slots_of_the_placings: u32,
     pub most: Sorted,
@@ -75,6 +110,20 @@ pub(crate) struct Seen {
     pub seen: Picture,
     pub depth: Picture,
     pub tally: Records,
+    pub parted: [Option<Parted>; PASSES as usize],
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Parted {
+    pub tasks: Records,
+    pub dispatched: Records,
+    pub taken: Records,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DrawnCluster {
+    pub placing: u32,
+    pub cluster: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -95,6 +144,15 @@ struct Listed {
     draws: Records,
     tally: Records,
     listed: Records,
+    tasks: Records,
+    dispatched: Records,
+    parted: Option<Parted>,
+}
+
+#[derive(Clone, Copy)]
+struct Fineness {
+    a_metre_away: f32,
+    anywhere: f32,
 }
 
 pub struct Culler {
@@ -104,12 +162,20 @@ pub struct Culler {
     farthest: Compute,
     farther: Compute,
     late: Compute,
+    parted: Compute,
+    joined: Compute,
     visible: Raster,
     cut: Raster,
     cast: Raster,
     holed: Raster,
     thrown: Raster,
     pierced: Raster,
+}
+
+#[derive(Default)]
+pub(crate) struct Remembered {
+    seen: Kept,
+    farthest: Kept,
 }
 
 pub(crate) struct Looks {
@@ -125,7 +191,48 @@ struct Culling<'p, 'a> {
     looking: Shared,
     boxes: Records,
     tallying: Tallying,
+    fineness: Fineness,
+    piles: u32,
     words: u32,
+}
+
+impl DrawnCluster {
+    pub(crate) fn each_of(
+        tasks: &[u8],
+        dispatched: &[u8],
+        taken: &[u8],
+    ) -> impl Iterator<Item = Self> {
+        let pages = dispatched
+            .as_chunks::<{ BYTES_OF_A_WORD as usize }>()
+            .0
+            .last()
+            .map_or(0, |pages| u32::from_ne_bytes(*pages));
+        let in_twos = |bytes: &[u8]| -> Vec<[u32; 2]> {
+            let words: Vec<u32> = bytes
+                .as_chunks::<{ BYTES_OF_A_WORD as usize }>()
+                .0
+                .iter()
+                .map(|word| u32::from_ne_bytes(*word))
+                .collect();
+
+            words.as_chunks::<2>().0.to_vec()
+        };
+
+        in_twos(tasks)
+            .into_iter()
+            .zip(in_twos(taken).into_iter().step_by(2))
+            .take(pages as usize)
+            .flat_map(|([placing, page], [low, high])| {
+                let mask = u64::from(high) << u32::BITS | u64::from(low);
+
+                (0..SLOTS_OF_A_GROUP)
+                    .filter(move |bit| mask >> bit & 1 != 0)
+                    .map(move |bit| Self {
+                        placing,
+                        cluster: (page & !PAGE_OF_WHAT_IS_CUT) * SLOTS_OF_A_GROUP + bit,
+                    })
+            })
+    }
 }
 
 impl Culled {
@@ -137,12 +244,29 @@ impl Culled {
 
     pub(crate) fn read(tally: &[u8]) -> Option<Self> {
         let (words, _) = tally.as_chunks::<{ BYTES_OF_A_WORD as usize }>();
-        let [drawn, outside, hidden] = *words.get(COUNTED_DRAWN..)?.first_chunk()?;
+        let [
+            drawn,
+            outside,
+            hidden,
+            clusters,
+            clusters_outside,
+            clusters_hidden,
+            triangles,
+        ] = words
+            .get(COUNTED_DRAWN..)?
+            .first_chunk()?
+            .map(u32::from_ne_bytes);
 
         Some(Self {
-            drawn: u32::from_ne_bytes(drawn),
-            outside: u32::from_ne_bytes(outside),
-            hidden: u32::from_ne_bytes(hidden),
+            drawn,
+            outside,
+            hidden,
+            clusters: CulledClusters {
+                drawn: clusters,
+                outside: clusters_outside,
+                hidden: clusters_hidden,
+                triangles,
+            },
         })
     }
 }
@@ -156,6 +280,36 @@ impl Sorted {
         } else {
             self.solid += draws;
         }
+    }
+
+    pub fn counts_clusters(&mut self, is_cut: bool, of: &Clustered, draws: u32) {
+        let Clusters {
+            pages,
+            solid,
+            cut,
+            triangles,
+        } = &mut self.clustered;
+
+        let clusters = if is_cut { cut } else { solid };
+
+        *pages = pages.saturating_add(of.pages.saturating_mul(draws));
+        *clusters = clusters.saturating_add(of.clusters.saturating_mul(draws));
+        *triangles += u64::from(of.indices / 3) * u64::from(draws);
+    }
+}
+
+impl Clusters {
+    fn room(&self, clusters: u32, looks: u32) -> u32 {
+        if clusters == 0 {
+            return 0;
+        }
+
+        let apart = (clusters / 2).saturating_add(self.pages);
+
+        apart
+            .min(MOST_DRAWS_LISTED_AT_ONCE)
+            .max(self.pages)
+            .saturating_mul(looks)
     }
 }
 
@@ -198,6 +352,10 @@ pub(crate) fn room_for(graph: &mut Graph<'_>, count: u32, bytes: u64) -> Records
     graph.records(u64::from(count.max(1).next_power_of_two()) * bytes)
 }
 
+const fn words_of_the_piles(pages: u32) -> u32 {
+    WORDS_BEFORE_THE_PILES + pages.div_ceil(GROUPS_OF_A_BLOCK) * WORDS_OF_A_PILE
+}
+
 fn tiles_over(size: Size) -> u32 {
     (0..LEVELS_OF_THE_FARTHEST)
         .map(|level| PIXELS_OF_A_TILE << level)
@@ -213,6 +371,26 @@ const fn tiled(size: Size, across: u32) -> Size {
 }
 
 impl Judging {
+    pub(crate) fn cuts_through(&self) -> bool {
+        let Clusters {
+            pages, triangles, ..
+        } = self.most.clustered;
+
+        pages > 0
+            && match self.cuts {
+                Some(cuts) => cuts == Cuts::EveryHierarchy,
+                None => triangles >= LEAST_WORTH_CUTTING,
+            }
+    }
+
+    fn clustered(&self) -> Clusters {
+        if self.cuts_through() {
+            self.most.clustered
+        } else {
+            Clusters::default()
+        }
+    }
+
     const fn groups(&self) -> u32 {
         self.slots.div_ceil(SLOTS_OF_A_GROUP)
     }
@@ -222,7 +400,9 @@ impl Judging {
     }
 
     pub(crate) fn looks_at_once(&self) -> usize {
-        let draws = MOST_DRAWS_LISTED_AT_ONCE / (self.most.solid + self.most.cut).max(1);
+        let placings = self.most.solid + self.most.cut;
+        let draws =
+            MOST_DRAWS_LISTED_AT_ONCE / placings.saturating_add(self.clustered().pages).max(1);
         let sprigs = MOST_SPRIGS_LISTED_AT_ONCE / self.listed.max(1);
 
         MOST_LOOKS_AT_ONCE.min(draws).min(sprigs).max(1) as usize
@@ -241,6 +421,8 @@ impl Culler {
             farthest: Compute::new(device, &farthest::PROGRAM, &farthest::COMPUTE_MAIN)?,
             farther: Compute::new(device, &farther::PROGRAM, &farther::COMPUTE_MAIN)?,
             late: Compute::new(device, &late::PROGRAM, &late::COMPUTE_MAIN)?,
+            parted: Compute::new(device, &parted::PROGRAM, &parted::COMPUTE_MAIN)?,
+            joined: Compute::new(device, &joined::PROGRAM, &joined::COMPUTE_MAIN)?,
             visible: Raster::new(
                 device,
                 &visible::PROGRAM,
@@ -292,13 +474,26 @@ impl Culler {
         world: &'a World,
         (readied, frame): (&Readied, &Shared),
         boxes: Records,
-        size: Size,
+        (size, strays): (Size, f32),
     ) -> Picture {
-        let culling = Culling::of(self, world, (readied, frame), boxes);
+        let culling = Culling {
+            fineness: Fineness {
+                a_metre_away: 0.0,
+                anywhere: strays,
+            },
+            ..Culling::of(self, world, (readied, frame), boxes)
+        };
 
         let tally = culling.blanked(graph);
         let judged = culling.early(graph, tally, FOR_WHAT_IS_IN_VIEW, None);
-        let listed = culling.compacted(graph, When::Early, judged);
+        let listed = culling.compacted(graph, When::Early, judged, None);
+        let listed = culling.parted(
+            graph,
+            When::Early,
+            listed,
+            (FOR_WHAT_IS_IN_VIEW, None),
+            None,
+        );
         let depth = graph.picture(size, Format::Depth);
 
         culling.cast(graph, listed, depth)
@@ -316,7 +511,14 @@ impl Culler {
 
         let tally = culling.blanked(graph);
         let judged = culling.early(graph, tally, FOR_WHAT_LAMPS_LOOK_AT, None);
-        let listed = culling.compacted(graph, When::Early, judged);
+        let listed = culling.compacted(graph, When::Early, judged, None);
+        let listed = culling.parted(
+            graph,
+            When::Early,
+            listed,
+            (FOR_WHAT_LAMPS_LOOK_AT, None),
+            None,
+        );
 
         culling.thrown(graph, listed, (atlas, over), looks.clips)
     }
@@ -325,7 +527,7 @@ impl Culler {
         &'a self,
         graph: &mut Graph<'a>,
         world: &'a World,
-        remembered: &'a Kept,
+        remembered: &'a Remembered,
         readied: &Readied,
         boxes: Records,
     ) -> Seen {
@@ -337,6 +539,7 @@ impl Culler {
             seen: graph.picture(readied.size, Format::TwoUints),
             depth: graph.picture(readied.size, Format::Depth),
             tally,
+            parted: [None; PASSES as usize],
         };
 
         let seen = match judging
@@ -368,6 +571,11 @@ impl<'p, 'a> Culling<'p, 'a> {
             frame,
             boxes,
             looking: Shared::of(&Looking::ZEROED.bytes()),
+            fineness: Fineness {
+                a_metre_away: readied.judging.a_metre_away,
+                anywhere: 0.0,
+            },
+            piles: 0,
             words: 0,
             tallying: Tallying::ZEROED,
         }
@@ -393,12 +601,17 @@ impl<'p, 'a> Culling<'p, 'a> {
         let details = judging.details();
         let blocks = (groups * looks).div_ceil(GROUPS_OF_A_BLOCK);
 
+        let piles = COUNTS + (blocks * SUMS_OF_A_BLOCK + details * looks) * PASSES;
+        let clustered = judging.clustered();
+        let room = clustered.room(clustered.solid, looks);
+
         Self {
-            words: COUNTS + (blocks * COUNTS_OF_A_PASS + details * looks) * PASSES,
+            piles,
+            words: piles + words_of_the_piles(clustered.pages * looks) * PASSES,
             tallying: Tallying {
                 groups,
                 details,
-                first_cut: judging.most.solid * looks,
+                first_cut: judging.most.solid * looks + room,
                 first_listed: judging.slots_of_the_placings,
                 asks: FOR_NOTHING,
                 looks,
@@ -408,10 +621,21 @@ impl<'p, 'a> Culling<'p, 'a> {
         }
     }
 
-    const fn most(&self) -> [u32; 2] {
-        let Sorted { solid, cut, .. } = self.readied.judging.most;
+    fn rooms_for_the_clusters(&self) -> [u32; 2] {
+        let clustered = self.readied.judging.clustered();
 
-        [solid * self.tallying.looks, cut * self.tallying.looks]
+        [clustered.solid, clustered.cut]
+            .map(|clusters| clustered.room(clusters, self.tallying.looks))
+    }
+
+    fn most(&self) -> [u32; 2] {
+        let Sorted { solid, cut, .. } = self.readied.judging.most;
+        let [for_the_solid, for_the_cut] = self.rooms_for_the_clusters();
+
+        [
+            solid * self.tallying.looks + for_the_solid,
+            cut * self.tallying.looks + for_the_cut,
+        ]
     }
 
     const fn groups(&self) -> u32 {
@@ -520,9 +744,13 @@ impl<'p, 'a> Culling<'p, 'a> {
             * BYTES_OF_A_WORD
     }
 
+    fn bytes_of_the_farthest(&self) -> u64 {
+        u64::from(tiles_over(self.readied.size)) * BYTES_OF_A_WORD
+    }
+
     fn farthest(&self, graph: &mut Graph<'a>, depth: Picture) -> Records {
         let size = self.readied.size;
-        let blank = graph.records(u64::from(tiles_over(size)) * BYTES_OF_A_WORD);
+        let blank = graph.records(self.bytes_of_the_farthest());
         let mut pass = graph.compute(&self.by.farthest, tiled(size, PIXELS_OF_A_TILE), &[]);
 
         pass.shares(farthest::bound::FRAME, self.frame)
@@ -536,12 +764,24 @@ impl<'p, 'a> Culling<'p, 'a> {
         pass.writes_upon_records(farther::bound::FARTHEST, near)
     }
 
-    fn compacted(&self, graph: &mut Graph<'a>, when: When, judged: Judged) -> Listed {
+    fn compacted(
+        &self,
+        graph: &mut Graph<'a>,
+        when: When,
+        judged: Judged,
+        listed_earlier: Option<Records>,
+    ) -> Listed {
         let [solid, cut] = self.most();
 
         let blank = room_for(graph, solid + cut, BYTES_OF_A_WRITTEN_DRAW);
         let details = self.tallying.details * self.tallying.looks;
 
+        let pages = self.readied.judging.clustered().pages * self.tallying.looks;
+        let tasks = match listed_earlier {
+            Some(tasks) => tasks,
+            None => room_for(graph, pages, size_of::<shaders::Task>() as u64),
+        };
+        let dispatched = graph.records(size_of::<shaders::Dispatched>() as u64);
         let over = over_groups(self.groups() + details.div_ceil(SLOTS_OF_A_GROUP));
         let mut pass = graph.compute(&self.by.compacted, over, &self.pushed(when as u32));
 
@@ -553,12 +793,88 @@ impl<'p, 'a> Culling<'p, 'a> {
             draws: pass.writes_records(compacted::bound::DRAWN, blank),
             tally: pass.writes_upon_records(compacted::bound::TALLY, judged.tally),
             listed: judged.listed,
+            tasks: match listed_earlier {
+                Some(_) => pass.writes_upon_records(compacted::bound::TASKS, tasks),
+                None => pass.writes_records(compacted::bound::TASKS, tasks),
+            },
+            dispatched: pass.writes_records(compacted::bound::DISPATCHED, dispatched),
+            parted: None,
+        }
+    }
+
+    fn parted(
+        &self,
+        graph: &mut Graph<'a>,
+        when: When,
+        listed: Listed,
+        (asks, farthest): (u32, Option<Records>),
+        earlier: Option<Records>,
+    ) -> Listed {
+        let judging = &self.readied.judging;
+
+        if !judging.cuts_through() {
+            return listed;
+        }
+
+        let pages = judging.clustered().pages * self.tallying.looks;
+        let [for_the_solid, for_the_cut] = self.rooms_for_the_clusters();
+
+        let parting = Parting {
+            asks,
+            when: when as u32,
+            piles: self.piles + words_of_the_piles(pages) * when as u32,
+            first_cut: self.tallying.first_cut,
+            room_for_the_solid: for_the_solid,
+            room_for_the_cut: for_the_cut,
+            a_metre_away: self.fineness.a_metre_away,
+            anywhere: self.fineness.anywhere,
+        }
+        .bytes();
+        let taken = room_for(graph, pages, size_of::<shaders::Taken>() as u64);
+        let groups = (listed.dispatched, 0);
+
+        let mut pass = graph.compute_as_written(&self.by.parted, groups, &parting);
+
+        shows_the_world_from(&mut pass, self.world, self.readied, self.frame);
+        pass.reads_records(parted::bound::TASKS, listed.tasks)
+            .reads_records(parted::bound::DISPATCHED, listed.dispatched)
+            .shares(parted::bound::LOOKING, &self.looking);
+
+        match farthest {
+            Some(farthest) => pass.reads_records(parted::bound::FARTHEST, farthest),
+            None => pass.is_given(parted::bound::FARTHEST, &NOTHING_FARTHEST),
+        };
+
+        match earlier {
+            Some(earlier) => pass.reads_records(parted::bound::EARLIER, earlier),
+            None => pass.is_given(parted::bound::EARLIER, &shaders::Taken::ZEROED.bytes()),
+        };
+
+        let tally = pass.writes_upon_records(parted::bound::TALLY, listed.tally);
+        let taken = pass.writes_records(parted::bound::TAKEN, taken);
+        let mut pass = graph.compute_as_written(&self.by.joined, groups, &parting);
+
+        shows_the_world_from(&mut pass, self.world, self.readied, self.frame);
+        pass.reads_records(joined::bound::TASKS, listed.tasks)
+            .reads_records(joined::bound::DISPATCHED, listed.dispatched)
+            .reads_records(joined::bound::TAKEN, taken);
+
+        Listed {
+            tally: pass.writes_upon_records(joined::bound::TALLY, tally),
+            draws: pass.writes_upon_records(joined::bound::DRAWN, listed.draws),
+            parted: Some(Parted {
+                tasks: listed.tasks,
+                dispatched: listed.dispatched,
+                taken,
+            }),
+            ..listed
         }
     }
 
     fn at_once(&self, graph: &mut Graph<'a>, asks: u32, nothing: Seen) -> Seen {
         let judged = self.early(graph, nothing.tally, asks, None);
-        let listed = self.compacted(graph, When::Early, judged);
+        let listed = self.compacted(graph, When::Early, judged, None);
+        let listed = self.parted(graph, When::Early, listed, (asks, None), None);
 
         self.rastered(graph, When::Early, listed, nothing)
     }
@@ -567,7 +883,7 @@ impl<'p, 'a> Culling<'p, 'a> {
         let Self {
             by, world, readied, ..
         } = *self;
-        let Sorted { solid, cut, .. } = readied.judging.most;
+        let [solid, cut] = self.most();
         let drawing = Drawing {
             placings: readied.judging.slots_of_the_placings,
         };
@@ -590,10 +906,15 @@ impl<'p, 'a> Culling<'p, 'a> {
                 },
             );
 
+        let mut parted = over.parted;
+
+        parted[when as usize] = listed.parted;
+
         let seen = Seen {
             seen: pass.draws_onto(over.seen, onto),
             depth: pass.tests_depth_in(over.depth, onto),
             tally: listed.tally,
+            parted,
         };
 
         if cut == 0 {
@@ -625,7 +946,7 @@ impl<'p, 'a> Culling<'p, 'a> {
         let Self {
             by, world, readied, ..
         } = *self;
-        let Sorted { solid, cut, .. } = readied.judging.most;
+        let [solid, cut] = self.most();
         let drawing = Drawing {
             placings: readied.judging.slots_of_the_placings,
         };
@@ -722,17 +1043,41 @@ impl<'p, 'a> Culling<'p, 'a> {
         pass.tests_depth_in(atlas, Over::WhatIsThere)
     }
 
-    fn in_two(&self, graph: &mut Graph<'a>, remembered: &'a Kept, nothing: Seen) -> Seen {
-        let seen_before = graph.records_left_in(remembered, self.bytes_seen());
+    fn in_two(&self, graph: &mut Graph<'a>, remembered: &'a Remembered, nothing: Seen) -> Seen {
+        let seen_before = graph.records_left_in(&remembered.seen, self.bytes_seen());
+        let farthest_before = graph
+            .records_left_in(&remembered.farthest, self.bytes_of_the_farthest())
+            .filter(|_| self.readied.size == self.readied.size_before);
         let asks = seen_before.map_or(FOR_NOTHING, |_| FOR_WHAT_WAS_SEEN);
 
+        let asks_of_the_clusters =
+            farthest_before.map_or(FOR_WHAT_IS_IN_VIEW, |_| FOR_WHAT_WAS_NOT_HIDDEN);
+
         let judged = self.early(graph, nothing.tally, asks, seen_before);
-        let listed = self.compacted(graph, When::Early, judged);
+        let listed = self.compacted(graph, When::Early, judged, None);
+        let listed = self.parted(
+            graph,
+            When::Early,
+            listed,
+            (asks_of_the_clusters, farthest_before),
+            None,
+        );
         let seen = self.rastered(graph, When::Early, listed, nothing);
         let farthest = self.farthest(graph, seen.depth);
 
-        let judged = self.late(graph, listed, judged.verdicts, farthest, remembered);
-        let listed = self.compacted(graph, When::Late, judged);
+        graph.keep_records(farthest, &remembered.farthest);
+
+        let earlier = listed.parted.map(|parted| (parted.tasks, parted.taken));
+
+        let judged = self.late(graph, listed, judged.verdicts, farthest, &remembered.seen);
+        let listed = self.compacted(graph, When::Late, judged, earlier.map(|(tasks, _)| tasks));
+        let listed = self.parted(
+            graph,
+            When::Late,
+            listed,
+            (FOR_WHAT_IS_NOT_HIDDEN, Some(farthest)),
+            earlier.map(|(_, taken)| taken),
+        );
 
         self.rastered(graph, When::Late, listed, seen)
     }
@@ -742,7 +1087,70 @@ impl<'p, 'a> Culling<'p, 'a> {
 mod tests {
     use laurus_platform::Size;
 
-    use super::{Culled, Culls, Sorted, groups_dispatched_for, over_groups, tiles_over};
+    use super::{
+        Clusters, Culled, CulledClusters, Culls, Cuts, Judging, LEAST_WORTH_CUTTING,
+        MOST_DRAWS_LISTED_AT_ONCE, Sorted, groups_dispatched_for, over_groups, tiles_over,
+    };
+
+    fn judging(cuts: Option<Cuts>, clustered: Clusters) -> Judging {
+        Judging {
+            culls: None,
+            cuts,
+            a_metre_away: 1e-3,
+            slots: 64,
+            slots_of_the_placings: 64,
+            most: Sorted {
+                clustered,
+                ..Sorted::default()
+            },
+            details: Vec::new(),
+            listed: 0,
+        }
+    }
+
+    #[test]
+    fn hierarchies_are_cut_only_where_there_is_enough_to_spare_unless_told() {
+        let of = |cuts, pages, triangles| {
+            judging(
+                cuts,
+                Clusters {
+                    pages,
+                    solid: pages * 64,
+                    cut: 0,
+                    triangles,
+                },
+            )
+            .cuts_through()
+        };
+
+        assert!(!of(None, 1, LEAST_WORTH_CUTTING - 1));
+        assert!(of(None, 1, LEAST_WORTH_CUTTING));
+        assert!(!of(None, 0, LEAST_WORTH_CUTTING));
+
+        assert!(of(Some(Cuts::EveryHierarchy), 1, 1));
+        assert!(!of(Some(Cuts::EveryHierarchy), 0, 1));
+        assert!(!of(Some(Cuts::Nothing), 1, u64::MAX));
+    }
+
+    #[test]
+    fn there_is_a_draw_for_every_page_however_many_there_are() {
+        for (pages, clusters) in [(1, 3), (40, 2560), (1 << 20, 1 << 26)] {
+            let room = Clusters {
+                pages,
+                solid: clusters,
+                ..Clusters::default()
+            }
+            .room(clusters, 1);
+
+            assert!(room >= pages, "{pages}: {room}");
+            assert!(
+                room <= pages.max(MOST_DRAWS_LISTED_AT_ONCE),
+                "{pages}: {room}"
+            );
+        }
+
+        assert_eq!(Clusters::default().room(0, 1), 0);
+    }
 
     #[test]
     fn what_hides_is_looked_for_only_where_there_is_enough_to_draw() {
@@ -784,17 +1192,23 @@ mod tests {
 
     #[test]
     fn what_was_counted_is_read_by_its_place_and_nothing_is_made_of_too_little() {
-        let words: Vec<u8> = (0_u32..8).flat_map(u32::to_ne_bytes).collect();
+        let words: Vec<u8> = (0_u32..13).flat_map(u32::to_ne_bytes).collect();
 
         assert_eq!(
             Culled::read(&words),
             Some(Culled {
                 drawn: 4,
                 outside: 5,
-                hidden: 6
+                hidden: 6,
+                clusters: CulledClusters {
+                    drawn: 7,
+                    outside: 8,
+                    hidden: 9,
+                    triangles: 10
+                }
             })
         );
-        assert_eq!(Culled::read(&[0; 8]), None);
+        assert_eq!(Culled::read(&[0; 40]), None);
         assert_eq!(Culled::read(&[]), None);
     }
 }

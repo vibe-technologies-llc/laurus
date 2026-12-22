@@ -16,8 +16,8 @@ use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    Parcel, ParcelId, Placing, Reflects, RoughnessIn, Shape, Stillness, Texels, TextureId,
-    Textured, View, World,
+    Parcel, ParcelId, Part, Placing, Reflects, RoughnessIn, Shape, Stillness, Texels, TextureId,
+    Textured, View, World, bytes_of_a_hierarchy,
 };
 use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
@@ -326,18 +326,24 @@ pub(crate) fn meshes_of(
         .meshes
         .iter()
         .map(|mesh| {
-            mesh.each_clump()
-                .map(|clump| {
-                    loader.mesh(&Shape {
-                        grid: mesh.grid,
-                        corners: clump.corners,
-                        indices: &clump.indices,
-                        material: materials[mesh.material as usize],
-                        holds: clump.holds,
-                        besides: clump.besides,
-                    })
+            let shape = Shape {
+                grid: mesh.grid,
+                corners: &mesh.corners,
+                indices: &mesh.indices,
+                material: materials[mesh.material as usize],
+                holds: &mesh.holds,
+                besides: mesh.besides.as_slice(),
+            };
+            let parts: Vec<Part> = mesh
+                .clumps
+                .iter()
+                .map(|clump| Part {
+                    corners: clump.corners,
+                    indices: clump.indices,
                 })
-                .collect()
+                .collect();
+
+            loader.meshes(&shape, &parts, &mesh.hierarchy)
         })
         .collect()
 }
@@ -658,7 +664,12 @@ pub fn makes_do(library: &Library, loader: &mut Loader, model: &Model, file: &st
         .iter()
         .map(|name| library.bytes_of_a_texture(name))
         .collect();
-    let beside_them = bytes_of_meshes(model) * (1 + STRUCTURES_TO_CORNERS);
+    let hierarchies: u64 = model
+        .meshes
+        .iter()
+        .map(|mesh| bytes_of_a_hierarchy(&mesh.hierarchy))
+        .sum();
+    let beside_them = bytes_of_meshes(model) * (1 + STRUCTURES_TO_CORNERS) + hierarchies;
 
     let finest = loader.makes_do_with_the_room_there_is(&textures, beside_them);
 

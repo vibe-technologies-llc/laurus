@@ -11,8 +11,8 @@ use std::{
 use glam::Vec3;
 use laurus_color::Primaries;
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, MOST_SETS_BESIDE,
-    Sampling, Sets,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, Hierarchy,
+    MOST_SETS_BESIDE, Sampling, Sets,
 };
 use laurus_platform::Size;
 use laurus_vk::{
@@ -23,6 +23,7 @@ use parking_lot::Mutex;
 use crate::{
     bodies::{Held, Reach, reach_over, reaches_of},
     boughs::{Boughs, Grown, Shines, Within},
+    clustered::{self, Clustered},
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
@@ -53,6 +54,8 @@ const SETS_FROM: u32 = 10;
 const SAMPLING_FROM: u32 = 27;
 const BITS_OF_THE_SLOT: u32 = (1 << SAMPLING_FROM) - 1;
 const NOTHING_BESIDE: u32 = u32::MAX;
+const NO_CLUSTERS: u32 = u32::MAX;
+const DRAWN_BY_THE_FIRST: u32 = u32::MAX - 1;
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
 const LEAST_INDEX: f32 = 1.0;
@@ -165,11 +168,24 @@ pub struct Shape<'a> {
     pub besides: Besides<&'a [u8]>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Part {
+    pub corners: u32,
+    pub indices: u32,
+}
+
+pub(crate) enum Raster {
+    Alone,
+    ForAll(Clustered),
+    ByTheFirst,
+}
+
 pub(crate) struct Mesh {
     pub grid: Grid,
     pub over: Reach,
     pub corners: Placed,
     pub indices: Placed,
+    pub first_triangle: u32,
     pub count: u32,
     pub bottom: Bottom,
     pub is_opaque: bool,
@@ -177,6 +193,7 @@ pub(crate) struct Mesh {
     pub besides: Option<Placed>,
     pub material: u32,
     pub glowing: Option<Glowing>,
+    pub raster: Raster,
 }
 
 pub(crate) struct Glowing {
@@ -353,6 +370,25 @@ impl Reflects {
 }
 
 impl Mesh {
+    pub fn first_index(&self) -> u32 {
+        (self.indices.offset() / AT_A_WORD) as u32 + self.first_triangle * 3
+    }
+
+    pub fn clusters_word(&self) -> u32 {
+        match &self.raster {
+            Raster::Alone => NO_CLUSTERS,
+            Raster::ForAll(clustered) => (clustered.placed.offset() / AT_A_WORD) as u32,
+            Raster::ByTheFirst => DRAWN_BY_THE_FIRST,
+        }
+    }
+
+    pub const fn clustered(&self) -> Option<&Clustered> {
+        match &self.raster {
+            Raster::ForAll(clustered) => Some(clustered),
+            Raster::Alone | Raster::ByTheFirst => None,
+        }
+    }
+
     pub fn beside(&self) -> u32 {
         self.besides.as_ref().map_or(NOTHING_BESIDE, |placed| {
             (placed.offset() / AT_A_WORD) as u32
@@ -409,6 +445,26 @@ fn triangles_of<'a>(shape: &Shape<'a>) -> impl Iterator<Item = [Vec3; 3]> + use<
         .0
         .iter()
         .map(move |triangle| triangle.map(place))
+}
+
+fn cover_all(parts: &[Part], shape: &Shape<'_>) -> bool {
+    let summed = |of: fn(&Part) -> u32| parts.iter().map(|part| of(part) as usize).sum::<usize>();
+
+    parts.iter().all(|part| part.indices.is_multiple_of(3))
+        && summed(|part| part.indices) == shape.indices.len()
+        && summed(|part| part.corners) == shape.corners.len() / BYTES_OF_A_CORNER
+}
+
+fn of_the_corners(corners: &[u8], first: usize, count: u32) -> &[u8] {
+    &corners[first * BYTES_OF_A_CORNER..][..count as usize * BYTES_OF_A_CORNER]
+}
+
+fn of_the_holds(holds: &[u8], first: usize, count: u32) -> &[u8] {
+    if holds.is_empty() {
+        holds
+    } else {
+        &holds[first * BYTES_OF_A_HOLD..][..count as usize * BYTES_OF_A_HOLD]
+    }
 }
 
 fn brightest_of(colour: [f32; 3]) -> f32 {
@@ -771,6 +827,20 @@ impl Loader {
     }
 
     pub fn mesh(&mut self, shape: &Shape<'_>) -> Result<MeshId> {
+        let whole = Part {
+            corners: (shape.corners.len() / BYTES_OF_A_CORNER) as u32,
+            indices: shape.indices.len() as u32,
+        };
+
+        Ok(self.meshes(shape, &[whole], &Hierarchy::default())?[0])
+    }
+
+    pub fn meshes(
+        &mut self,
+        shape: &Shape<'_>,
+        parts: &[Part],
+        hierarchy: &Hierarchy,
+    ) -> Result<Vec<MeshId>> {
         let MaterialId(index) = shape.material;
         let (numbered, material) = self
             .materials
@@ -783,6 +853,7 @@ impl Loader {
         if let Some(corner) = shape
             .indices
             .iter()
+            .chain(&hierarchy.corners)
             .copied()
             .find(|corner| *corner as usize >= corners)
         {
@@ -804,70 +875,130 @@ impl Loader {
             });
         }
 
+        if !cover_all(parts, shape) {
+            return Err(Error::PartsAreNotTheWhole {
+                parts: parts.len(),
+                corners,
+                indices: shape.indices.len(),
+            });
+        }
+
+        let nits = brightest_of(material.glow);
+        let is_cut_through = !hierarchy.is_empty() && shape.holds.is_empty() && nits <= 0.0;
+        let written = is_cut_through.then(|| {
+            clustered::written(
+                hierarchy,
+                &shape.grid,
+                shape.corners,
+                (shape.indices.len() / 3) as u32,
+            )
+        });
+
         let besides: Vec<u8> = what
             .in_a_word()
             .to_ne_bytes()
             .into_iter()
             .chain(shape.besides.bytes.iter().copied())
             .collect();
+        let of_the_clusters = written.iter().flat_map(|written| &written.indices);
         let indices: Vec<u8> = shape
             .indices
             .iter()
+            .chain(of_the_clusters)
             .flat_map(|index| index.to_ne_bytes())
             .collect();
+        let words = written.as_ref().map_or(0, |written| written.words.len());
 
         self.staging(
-            (shape.corners.len() + indices.len() + shape.holds.len() + besides.len()) as u64,
+            (shape.corners.len() + indices.len() + shape.holds.len() + besides.len() + words)
+                as u64,
         )?;
 
         let corners = self.load.place(&self.heap, shape.corners, AT_A_CORNER)?;
         let indices = self.load.place(&self.heap, &indices, AT_A_WORD)?;
         let is_opaque = !is_cut(&material) && material.transmission <= 0.0;
 
-        let bottom = self.load.bottom(&Triangles {
-            vertices: &corners,
-            bytes_a_vertex: BYTES_OF_A_CORNER as u32,
-            indices: &indices,
-            is_opaque,
-        })?;
-        let held = if shape.holds.is_empty() {
-            None
-        } else {
-            Some(Held {
-                by: self.load.place(&self.heap, shape.holds, AT_A_WORD)?,
-                reaches: reaches_of(shape.corners, &shape.grid, shape.holds),
-            })
-        };
         let besides = if what.is_anything() {
             Some(self.load.place(&self.heap, &besides, AT_A_WORD)?)
         } else {
             None
         };
-        let nits = brightest_of(material.glow);
-        let glowing = if nits > 0.0 {
-            Some(self.glowing(shape, nits)?)
-        } else {
+        let holds = if shape.holds.is_empty() {
             None
+        } else {
+            Some(self.load.place(&self.heap, shape.holds, AT_A_WORD)?)
         };
-        let number = self.numbers.mesh();
-
-        let mesh = Mesh {
-            grid: shape.grid,
-            over: reach_over(shape.corners),
-            corners,
-            indices,
-            count: shape.indices.len() as u32,
-            bottom,
-            is_opaque,
-            held,
-            besides,
-            material: of_the_material,
-            glowing,
+        let clustered = match written {
+            Some(written) => Some(Clustered {
+                placed: self.load.place(&self.heap, &written.words, AT_A_WORD)?,
+                indices: shape.indices.len() as u32,
+                pages: written.pages,
+                clusters: written.clusters,
+            }),
+            None => None,
         };
+        let mut raster = clustered.map_or(Raster::Alone, Raster::ForAll);
+        let mut meshes = Vec::with_capacity(parts.len());
+        let mut first_corner = 0;
+        let mut first_index = 0;
 
-        self.meshes.push((number, mesh));
+        for part in parts {
+            let own_corners = of_the_corners(shape.corners, first_corner, part.corners);
+            let own_indices = &shape.indices[first_index..first_index + part.indices as usize];
+            let own_holds = of_the_holds(shape.holds, first_corner, part.corners);
+            let first_triangle = (first_index / 3) as u32;
 
-        Ok(MeshId(number))
+            let bottom = self.load.bottom(&Triangles {
+                vertices: &corners,
+                bytes_a_vertex: BYTES_OF_A_CORNER as u32,
+                indices: &indices,
+                first_triangle,
+                triangles: part.indices / 3,
+                is_opaque,
+            })?;
+            let held = holds.as_ref().map(|by| Held {
+                by: by.clone(),
+                reaches: reaches_of(own_corners, &shape.grid, own_holds),
+            });
+            let glowing = if nits > 0.0 {
+                let own = Shape {
+                    indices: own_indices,
+                    ..*shape
+                };
+
+                Some(self.glowing(&own, nits)?)
+            } else {
+                None
+            };
+            let number = self.numbers.mesh();
+            let of_the_next = match raster {
+                Raster::Alone => Raster::Alone,
+                Raster::ForAll(_) | Raster::ByTheFirst => Raster::ByTheFirst,
+            };
+
+            let mesh = Mesh {
+                grid: shape.grid,
+                over: reach_over(own_corners),
+                corners: corners.clone(),
+                indices: indices.clone(),
+                first_triangle,
+                count: part.indices,
+                bottom,
+                is_opaque,
+                held,
+                besides: besides.clone(),
+                material: of_the_material,
+                glowing,
+                raster: mem::replace(&mut raster, of_the_next),
+            };
+
+            self.meshes.push((number, mesh));
+            meshes.push(MeshId(number));
+            first_corner += part.corners as usize;
+            first_index += part.indices as usize;
+        }
+
+        Ok(meshes)
     }
 
     pub fn bed(&mut self, sprigs: &[Sprig]) -> Result<BedId> {
