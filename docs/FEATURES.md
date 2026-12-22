@@ -286,9 +286,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   saved games.
 - [S] **Things a game made without an id, kept** in the scene as those with one are.
 - [M] **More than one view** of the scene at once, each an eye of its own.
-- [L] **Siblings in an order the person chooses** (`editor.md`, `scene.md`): the scene keeps its entities by id, so a drop
-  between rows of the tree says only under which parent it goes and the rows stand in the order of their ids. An order
-  written in the scene, with its migration, would let a drop there put it where it was let go.
+- [S] **Panels with a `rank` follow the tree** (`interface.md`, `editor.md`): a `rank` comes before the scene's order, so
+  dragging such panels in the tree does not move them on the screen. Moving one could write the ranks again or offer to drop them.
+- [S] **An agent adds and places at a spot** (`mcp.md`): `add` and `place` say only what a thing is put under, so standing beside a
+  sibling takes a `hang` after them.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
   a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
   They follow the look in code and have been seen by no one.
