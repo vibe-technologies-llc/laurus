@@ -55,21 +55,13 @@ and holds what comes next.
   to the RADV that does; a frame between where the refresh varies or pictures tear, where none is made yet; a hosted
   check that the generated picture and the frame's own are each shown a refresh, where only the pace's model holds it;
   and `Lags`, which counts a frame seen when its generated picture is.
-- [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
-  direct and indirect light, and a denoiser built for it in place of `Filters`, behind the seam that is built
-  (`render.md`, *Behind a seam*), each step kept only where `laurus capture --scored` says it helps. Scored at
-  1280x720 with `--upscaler laurus`, the live picture is dark against the truth (sponza's arcade by 23 %,
-  intel-sponza by 21 %, its atrium by 8 %, bistro by 5 %), and that loss is in the filters, not the reuse:
-  `lit`'s raw light is within 5 % of the truth, `blended` loses about 9 % of it (its clamp on sparks and its lag)
-  and `resolved` 12 % more, averaging what sparks remain where the picture is pressed. Left: the spatial
-  output kept as the next frame's history for both reservoirs, generalized pairwise MIS in place of
-  the counts `lit` weighs neighbours by, visibility reuse, and a denoiser that trusts its history by the reservoirs'
-  confidence, follows specular light by hit distance and roughness, and hands `resolved` a picture clean enough
-  to average. Clamping a bounce by its brightest channel, as the reference does, was measured and not kept: the
-  arcade went from 0.125 to 0.167 relative error.
-- [S] **A cut told to the reconstruction**: a view that jumps (a cut, a step across the world) starts nothing over
-  today, and ours drops history pixel by pixel where facing and depth disagree; a vendor's reconstruction wants a reset
-  flag on one, so the runtime is to say when a view does not follow from the last.
+- [M · 0.1.0] **What is seen through glass as sharp as the glass** (`render.md`), still and walked: with our own reconstruction the writing
+  on the bakery's panes in `bistro` is soft while one stands and hard to read while one walks.
+- [M · 0.1.0] **Soft blotches of light on cloth and in half-lit halls**, most of all while walking: the curtains of `intel-sponza`'s aisle, and
+  the walked error is above what it was before in the arcade, the aisle and the meadow, by a tenth to a quarter.
+- [M · 0.1.0] **The cost of reuse won back** without losing light: 17.6 ms of the bakery where it was 14.6, and about one more of the
+  arcade, the gallery, the aisle and the meadow, at 1280x720 on an RX 9070 XT.
+- [S · 0.1.0] **Wires a pixel wide beside a bulb** keep their brightness, and no dark pixels beside bulbs while walking.
 - [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
   the same seam (`render.md`, *Behind a seam*), already first in the order on AMD's cards and kept from them as
   shipped for Direct3D 12 alone: FSR SDK 2.4 carries Ray Regeneration 1.2.1 for it and Windows 11 alone, on an RX
@@ -94,13 +86,12 @@ and holds what comes next.
   of a smoky room while one walks, where history is heeded for few frames.
 - [M] **The shadow of a mountain and of a cloud on the air before it**: shafts of light at dusk and dawn and through
   gaps in the clouds. The haze before the eye is lit as if nothing stood in the sun's way.
-- [M] **Light of lamps that is lost live**: what comes back off the pool of a lamp or the spot of a tight beam is
-  weaker than in the reference, and a floor seen straight down through a very narrow view is darker.
+- [M] **Light of lamps that is lost live**: flames and what comes through the cracks of doors in `intel-sponza`, whose aisle is 20 % short of the
+  reference; what comes back off the pool of a lamp or the spot of a tight beam; and a floor seen straight down through a very narrow view.
 - [S] **The sky by night, further**: single stars in still water and in mirrors, which show their mean; seas on the
   moon's face, and the light of the earth on its dark side; and a fog that follows the curve of the ground, since a
   flat one covers the horizon seen from the edge of the air.
-- [M] **Leaves lit by the sky alone** are darker live than in the reference: 0.76 of it at dusk, 0.79 under stars and
-  0.88 under a moon.
+- [M] **Leaves lit by the sky alone** are still darker live than in the reference: `valley`'s meadow by 8 %, and noisier walked than still.
 - [M] **Refraction, further.** Solids bend and absorb (`render.md`). Left: light gathered into
   bright patches by glass and water, which shadow rays pass straight through; a solid inside
   another, a drink in a glass, bent by what they share; textures of transmission and
