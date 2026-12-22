@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::{self, BufRead},
+    io::{self, BufRead, Write as _},
     mem,
     path::{self, Path, PathBuf},
 };
@@ -262,32 +262,53 @@ pub fn is_cooked(file: &str) -> bool {
     file.split('/').next() == Some(laurus_asset::COOKED)
 }
 
-fn copied(from: &Path, into: &Path) -> Result<()> {
-    let reading = |source| Error::Asset {
+fn not_read(path: &Path) -> impl Fn(io::Error) -> Error + use<> {
+    let path = path.to_owned();
+
+    move |source| Error::Asset {
         source: laurus_asset::Error::Reading {
-            path: from.to_owned(),
+            path: path.clone(),
             source,
         },
-    };
-    let mut source = fs::File::open(from).map_err(reading)?;
+    }
+}
+
+fn copied(from: &Path, into: &Path, told: &mut dyn FnMut(u64) -> io::Result<()>) -> Result<()> {
+    let source = fs::File::open(from).map_err(not_read(from))?;
+    let mut source = io::BufReader::with_capacity(BYTES_COPIED_AT_ONCE, source);
 
     write_through(into, |file| {
-        io::copy(
-            &mut io::BufReader::with_capacity(BYTES_COPIED_AT_ONCE, &mut source),
-            file,
-        )
-        .map(|_| ())
+        loop {
+            let bytes = source.fill_buf()?;
+            let length = bytes.len();
+
+            if length == 0 {
+                return Ok(());
+            }
+
+            file.write_all(bytes)?;
+            source.consume(length);
+            told(length as u64)?;
+        }
     })
     .map_err(|source| Error::Asset { source })
 }
 
 fn linked(from: &Path, into: &Path) -> bool {
-    into.parent()
-        .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
+    let is_a_file_itself = fs::symlink_metadata(from).is_ok_and(|about| about.is_file());
+
+    is_a_file_itself
+        && into
+            .parent()
+            .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
         && fs::hard_link(from, into).is_ok()
 }
 
-fn are_the_same(one: &Path, other: &Path) -> bool {
+fn are_the_same(
+    one: &Path,
+    other: &Path,
+    told: &mut dyn FnMut(u64) -> io::Result<()>,
+) -> io::Result<bool> {
     let opened = |path: &Path| {
         let file = fs::File::open(path)?;
         let bytes = file.metadata()?.len();
@@ -297,31 +318,29 @@ fn are_the_same(one: &Path, other: &Path) -> bool {
             io::BufReader::with_capacity(BYTES_COPIED_AT_ONCE, file),
         ))
     };
-    let (Ok((bytes, mut one)), Ok((others, mut other))) = (opened(one), opened(other)) else {
-        return false;
-    };
+    let (bytes, mut one) = opened(one)?;
+    let (others, mut other) = opened(other)?;
 
     if bytes != others {
-        return false;
+        return Ok(false);
     }
 
     loop {
-        let (Ok(these), Ok(those)) = (one.fill_buf(), other.fill_buf()) else {
-            return false;
-        };
+        let (these, those) = (one.fill_buf()?, other.fill_buf()?);
 
         let length = these.len().min(those.len());
 
         if length == 0 {
-            return these.is_empty() && those.is_empty();
+            return Ok(these.is_empty() && those.is_empty());
         }
 
         if these[..length] != those[..length] {
-            return false;
+            return Ok(false);
         }
 
         one.consume(length);
         other.consume(length);
+        told(length as u64)?;
     }
 }
 
@@ -339,28 +358,44 @@ impl Opened {
         Path::new(PACKS).join(name)
     }
 
+    pub fn links_a_pack(&self, pack: &Path) -> Result<Option<String>> {
+        let name = name_of_a_pack(pack).ok_or_else(|| Error::NotAPackName {
+            path: pack.to_owned(),
+        })?;
+        let kept = self.pack_file(name);
+        let is_itself = || path::absolute(pack).ok() == path::absolute(&kept).ok();
+
+        if kept.exists() {
+            return Ok(is_itself().then(|| name.to_owned()));
+        }
+
+        Pack::opened(pack).map_err(|source| Error::Asset { source })?;
+
+        Ok(linked(pack, &kept).then(|| name.to_owned()))
+    }
+
     pub fn brings_in_a_pack(&self, pack: &Path) -> Result<String> {
+        self.brings_in_a_pack_told(pack, &mut |_| Ok(()))
+    }
+
+    pub fn brings_in_a_pack_told(
+        &self,
+        pack: &Path,
+        told: &mut dyn FnMut(u64) -> io::Result<()>,
+    ) -> Result<String> {
+        if let Some(name) = self.links_a_pack(pack)? {
+            return Ok(name);
+        }
+
         let name = name_of_a_pack(pack).ok_or_else(|| Error::NotAPackName {
             path: pack.to_owned(),
         })?;
         let kept = self.pack_file(name);
 
-        if path::absolute(pack).ok() == path::absolute(&kept).ok() {
-            return Ok(name.to_owned());
-        }
-
-        if kept.exists() {
-            return if are_the_same(pack, &kept) {
-                Ok(name.to_owned())
-            } else {
-                Err(Error::AnotherPackOfThatName { path: kept })
-            };
-        }
-
-        Pack::opened(pack).map_err(|source| Error::Asset { source })?;
-
-        if !linked(pack, &kept) {
-            copied(pack, &kept)?;
+        if !kept.exists() {
+            copied(pack, &kept, told)?;
+        } else if !are_the_same(pack, &kept, told).map_err(not_read(pack))? {
+            return Err(Error::AnotherPackOfThatName { path: kept });
         }
 
         Ok(name.to_owned())

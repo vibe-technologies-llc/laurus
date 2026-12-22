@@ -1,5 +1,7 @@
 use std::{
     fs,
+    io::ErrorKind,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     slice,
 };
@@ -284,6 +286,54 @@ fn a_pack_is_kept_in_a_project_once_and_never_over_another_of_its_name() {
         opened.brings_in_a_pack(&scratch.path("scene.toml")),
         Err(Error::NotAPackName { .. })
     ));
+}
+
+#[test]
+fn a_pack_that_cannot_be_linked_is_copied_told_of_as_it_goes_and_left_out_when_stopped() {
+    let scratch = Scratch::with_a_scene();
+    let folder = a_folder_to_pack(&scratch);
+    let project = a_project(&scratch);
+    let folders = scratch.folders();
+
+    let made = pack_made(&folder, Some("Forest floor"), None, &folders).expect("a pack");
+    let opened = Opened::at(&project).expect("a project");
+    let elsewhere = scratch.path("elsewhere");
+    let pack = elsewhere.join("forest-floor.laurus");
+    let kept = opened.pack_file("forest-floor");
+
+    fs::create_dir_all(&elsewhere).expect("a folder");
+    symlink(&made.path, &pack).expect("a link");
+
+    assert_eq!(opened.links_a_pack(&pack).expect("a pack"), None);
+    assert!(!kept.exists());
+
+    let stopped = opened.brings_in_a_pack_told(&pack, &mut |_| Err(ErrorKind::TimedOut.into()));
+
+    assert!(matches!(stopped, Err(Error::Asset { .. })));
+    assert!(opened.packs_kept().is_empty() && !kept.exists());
+    assert_eq!(
+        fs::read_dir(opened.packs_folder()).map_or(0, Iterator::count),
+        0
+    );
+
+    for _ in 0..2 {
+        let mut told = 0;
+
+        let name = opened.brings_in_a_pack_told(&pack, &mut |bytes| {
+            told += bytes;
+
+            Ok(())
+        });
+
+        assert_eq!(name.expect("the pack, kept"), "forest-floor");
+        assert_eq!(told, made.bytes);
+        assert!(fs::symlink_metadata(&kept).is_ok_and(|about| about.is_file()));
+    }
+
+    assert_eq!(
+        fs::read(&kept).expect("the copy"),
+        fs::read(&made.path).expect("the pack")
+    );
 }
 
 #[test]

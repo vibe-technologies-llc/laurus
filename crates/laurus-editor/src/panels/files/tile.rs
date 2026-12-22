@@ -48,7 +48,7 @@ pub fn size(across: f32) -> Vec2 {
     vec2(across, high_of_a_picture(across) + 3.0 * look::SMALL + name)
 }
 
-fn shows_a_picture(ui: &Ui, room: Rect, texture: egui::TextureId, size: Vec2, fills: bool) {
+pub fn shows_a_picture(ui: &Ui, room: Rect, texture: egui::TextureId, size: Vec2, fills: bool) {
     let by = room.size() / size;
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 

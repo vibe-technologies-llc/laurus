@@ -294,14 +294,25 @@ impl Bench {
             return;
         };
 
-        let kept = project
-            .brings_in_a_pack(pack)
+        let project = project.clone();
+        let linked = project
+            .links_a_pack(pack)
             .map_err(|source| Error::Runtime { source });
 
-        let Some(name) = self.tried(kept) else {
-            return;
-        };
+        match self.tried(linked) {
+            Some(Some(name)) => self.uses_a_pack_kept(name),
 
+            Some(None) => {
+                let begun = self.bringing.begins_a_pack(project, pack.to_owned());
+
+                self.tried(begun);
+            }
+
+            None => {}
+        }
+    }
+
+    fn uses_a_pack_kept(&mut self, name: String) {
         if let Some(document) = &mut self.document
             && !document.packs().contains(&name)
         {
@@ -988,6 +999,14 @@ impl Bench {
                 self.files.look_again();
                 self.messages
                     .say(Level::INFO, format!("{} is in the project now", found.file));
+            }
+        }
+
+        for kept in self.bringing.take_the_packs_kept() {
+            if let Some(name) = self.tried(kept) {
+                self.messages
+                    .say(Level::INFO, format!("{name} is in the project now"));
+                self.uses_a_pack_kept(name);
             }
         }
 

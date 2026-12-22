@@ -15,11 +15,12 @@ use std::{
 use egui::{Pos2, Rect, Ui};
 use glam::Vec3;
 use laurus_core::span;
+use laurus_runtime::Opened;
 use laurus_scene::Id;
 use parking_lot::Mutex;
 
 pub use self::copying::{Brought, Copying, NotTaken, Roots};
-use self::copying::{Hands, brought};
+use self::copying::{Hands, brought, kept};
 use crate::{
     document::Among,
     dragging::Refused,
@@ -83,17 +84,29 @@ pub struct Coming {
     found: Vec<Found>,
 }
 
-struct Wanted {
-    ticket: Ticket,
-    file: PathBuf,
-    into: Option<String>,
-    roots: Arc<Roots>,
+enum Wanted {
+    File {
+        ticket: Ticket,
+        file: PathBuf,
+        into: Option<String>,
+        roots: Arc<Roots>,
+    },
+    Pack {
+        project: Box<Opened>,
+        pack: PathBuf,
+    },
 }
 
-struct Came {
-    ticket: Ticket,
-    file: PathBuf,
-    brought: std::result::Result<Brought, NotTaken>,
+enum Came {
+    File {
+        ticket: Ticket,
+        file: PathBuf,
+        brought: std::result::Result<Brought, NotTaken>,
+    },
+    Pack {
+        pack: PathBuf,
+        kept: laurus_runtime::Result<String>,
+    },
 }
 
 struct Bringer {
@@ -108,6 +121,8 @@ pub struct Bringing {
     pub carried: Carried,
     roots: Option<Arc<Roots>>,
     coming: Vec<Coming>,
+    packs: Vec<PathBuf>,
+    kept: Vec<Result<String>>,
     bringer: Option<Bringer>,
     tickets: u64,
 }
@@ -116,6 +131,40 @@ pub fn refused(file: PathBuf, why: NotTaken) -> Error {
     Error::Bringing {
         file,
         source: Box::new(why),
+    }
+}
+
+impl Wanted {
+    fn done(self, hands: &Hands) -> Came {
+        let came = match self {
+            Self::File {
+                ticket,
+                file,
+                into,
+                roots,
+            } => {
+                let _bringing = span("bring a file in");
+
+                Came::File {
+                    ticket,
+                    brought: brought(&file, &roots, into.as_deref(), hands),
+                    file,
+                }
+            }
+
+            Self::Pack { project, pack } => {
+                let _bringing = span("bring a pack in");
+
+                Came::Pack {
+                    kept: kept(&project, &pack, hands),
+                    pack,
+                }
+            }
+        };
+
+        *hands.copying.lock() = None;
+
+        came
     }
 }
 
@@ -132,28 +181,8 @@ impl Bringer {
         let thread = Builder::new()
             .name(BRINGER.to_owned())
             .spawn(move || {
-                for Wanted {
-                    ticket,
-                    file,
-                    into,
-                    roots,
-                } in wanted
-                {
-                    let brought = {
-                        let _bringing = span("bring a file in");
-
-                        brought(&file, &roots, into.as_deref(), &its_own)
-                    };
-
-                    *its_own.copying.lock() = None;
-
-                    let came = Came {
-                        ticket,
-                        file,
-                        brought,
-                    };
-
-                    if says.send(came).is_err() {
+                for wanted in wanted {
+                    if says.send(wanted.done(&its_own)).is_err() {
                         return;
                     }
                 }
@@ -200,43 +229,73 @@ impl Bringing {
         }
     }
 
+    fn asks_for(&mut self, wanted: impl IntoIterator<Item = Wanted>, first: &Path) -> Result<()> {
+        let bringer = match &self.bringer {
+            Some(bringer) => bringer,
+
+            None => {
+                let begun = Bringer::begun().map_err(|why| refused(first.to_owned(), why))?;
+
+                self.bringer.insert(begun)
+            }
+        };
+
+        if let Some(wants) = &bringer.wants {
+            for wanted in wanted {
+                wants.send(wanted).ok();
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn begins_a_pack(&mut self, project: Opened, pack: PathBuf) -> Result<()> {
+        if self.brings_the_pack(&pack) {
+            return Ok(());
+        }
+
+        let wanted = Wanted::Pack {
+            project: Box::new(project),
+            pack: pack.clone(),
+        };
+
+        self.asks_for([wanted], &pack)?;
+        self.packs.push(pack);
+
+        Ok(())
+    }
+
+    pub fn brings_the_pack(&self, pack: &Path) -> bool {
+        self.packs.iter().any(|coming| coming == pack)
+    }
+
+    pub fn take_the_packs_kept(&mut self) -> Vec<Result<String>> {
+        mem::take(&mut self.kept)
+    }
+
     pub fn begins(&mut self, files: Vec<PathBuf>, goes: Goes) -> Result<Ticket> {
         self.tickets += 1;
 
         let ticket = Ticket(self.tickets);
 
-        let Some(roots) = &self.roots else {
+        let Some(roots) = self.roots.clone() else {
             return Ok(ticket);
-        };
-        let bringer = match &self.bringer {
-            Some(bringer) => bringer,
-
-            None => {
-                let begun = Bringer::begun()
-                    .map_err(|why| refused(files.first().cloned().unwrap_or_default(), why))?;
-
-                self.bringer.insert(begun)
-            }
         };
         let waits_for = files.len();
         let into = match &goes {
             Goes::ToAFolder { folder } => folder.clone(),
             _ => None,
         };
+        let first = files.first().cloned().unwrap_or_default();
 
-        for file in files {
-            let wanted = Wanted {
-                ticket,
-                file,
-                into: into.clone(),
-                roots: Arc::clone(roots),
-            };
+        let wanted = files.into_iter().map(|file| Wanted::File {
+            ticket,
+            file,
+            into: into.clone(),
+            roots: Arc::clone(&roots),
+        });
 
-            if let Some(wants) = &bringer.wants {
-                wants.send(wanted).ok();
-            }
-        }
-
+        self.asks_for(wanted, &first)?;
         self.coming.push(Coming {
             ticket,
             goes,
@@ -276,12 +335,23 @@ impl Bringing {
         };
         let mut heard = Vec::new();
 
-        for Came {
-            ticket,
-            file,
-            brought,
-        } in bringer.came.try_iter()
-        {
+        for came in bringer.came.try_iter() {
+            let (ticket, file, brought) = match came {
+                Came::File {
+                    ticket,
+                    file,
+                    brought,
+                } => (ticket, file, brought),
+
+                Came::Pack { pack, kept } => {
+                    self.packs.retain(|coming| *coming != pack);
+                    self.kept
+                        .push(kept.map_err(|source| Error::Runtime { source }));
+
+                    continue;
+                }
+            };
+
             if let Some(coming) = self.coming.iter_mut().find(|one| one.ticket == ticket) {
                 coming.waits_for = coming.waits_for.saturating_sub(1);
                 coming

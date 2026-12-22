@@ -289,7 +289,13 @@ impl Shown<'_, '_> {
             Pane::Graph => self.panels.graph.show(ui),
             Pane::Profiler => self.panels.profiler.show(ui),
             Pane::Git => self.panels.git.show(ui, self.bench),
-            Pane::Packs => self.panels.packs.show(ui, self.bench),
+
+            Pane::Packs => {
+                let pictured = self.panels.files.pictured();
+
+                self.panels.packs.show(ui, self.bench, pictured);
+            }
+
             Pane::Scripts => self.panels.scripts.show(ui, self.bench),
             Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
             Pane::Mind => self.panels.mind.show(ui, self.bench, self.sight),

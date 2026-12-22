@@ -921,6 +921,14 @@ beside the scene, in the project or among the sources and never outside them (`s
   them from there (`a_pack_is_added_to_the_project_and_taken_out_again_as_deeds_that_are_undone`). Undo leaves the
   file kept, as it leaves a file brought. A model of a pack taken out stays in the world being edited until the scene is opened
   again, as one whose file went does (*Files written again* in `scene.md`); what is opened anew finds it missing.
+- **A pack that cannot be linked is copied by the thread that brings files in** (`begins_a_pack`), with its share in the
+  status bar as a file's is, and becomes a deed when its copy is there
+  (`a_pack_that_must_be_copied_is_added_once_its_copy_is_there_and_no_frame_waits_for_it`). Until then the pane says so in
+  place of its button, asking again does nothing, and opening another scene or closing the editor stops it.
+- **One whose maker gives it no picture shows some of what it holds**: four of its models, or of its pictures where it has no
+  model, spread over its files, as their tiles in the Files pane show them and through the same `Pictured`
+  (`a_pack_without_a_picture_of_its_own_shows_some_of_the_models_it_holds`). They are drawn when the pack is chosen and never put
+  into it, so a pack made before has them too.
 - **The Files pane lists what packs hold where they are read** (`the_files_of_a_pack_laid_in_a_folder_are_listed_where_they_are_read`),
   so a model of a pack is placed as one of the project is.
 

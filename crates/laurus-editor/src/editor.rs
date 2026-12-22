@@ -1584,6 +1584,7 @@ impl Overseer for Editor {
         self.panels
             .files
             .lent(around.gpu, &self.bench.folders.library);
+        self.panels.files.pictured().hears(&self.face.context);
         self.hears_of_files(around.events, around.points_a_pixel);
 
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);

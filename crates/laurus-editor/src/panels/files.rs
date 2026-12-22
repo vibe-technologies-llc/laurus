@@ -13,7 +13,7 @@ use egui::{
 use folders::{Did, Folders};
 use laurus_git::Kind as Changed;
 use laurus_runtime::Gpu;
-pub use tile::{Tile, across as tile_across, size as size_of_a_tile, tile};
+pub use tile::{Tile, across as tile_across, shows_a_picture, size as size_of_a_tile, tile};
 
 use crate::{
     bench::{Ask, Bench},
@@ -249,6 +249,10 @@ impl Files {
     }
 
     #[cfg(test)]
+    pub fn holds_a_picture_of(&self, path: &Path) -> bool {
+        self.pictured.holds(path)
+    }
+
     pub const fn pictured(&mut self) -> &mut Pictured {
         &mut self.pictured
     }
@@ -262,8 +266,6 @@ impl Files {
     }
 
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) -> Option<Found> {
-        self.pictured.hears(ui.ctx());
-
         #[cfg(test)]
         self.drawn_as.clear();
 

@@ -193,6 +193,10 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **Taken out, what it holds goes with it**: the file stays in `packs/` and is laid no more, so a scene that still names
   one of its files finds it missing as any other
   (`a_project_reads_its_packs_under_their_names_and_a_scene_says_what_is_gone_once_one_is_taken_out`).
+- **What takes long is told from what does not**: `links_a_pack` keeps one at once where a link is all it takes and says
+  nothing otherwise, and `brings_in_a_pack_told` copies or compares it, saying how far it is and stopping when it is told to,
+  with nothing left of it (`a_pack_that_cannot_be_linked_is_copied_told_of_as_it_goes_and_left_out_when_stopped`). A pack
+  that is itself a link to a file is copied, so a project never holds a link that leads out of it.
 - **A pack is kept once** (`brings_in_a_pack`): linked where the file system allows, copied otherwise, the same bytes
   again are taken as they are, and another of the same name is refused (`AnotherPackOfThatName`)
   (`a_pack_is_kept_in_a_project_once_and_never_over_another_of_its_name`).

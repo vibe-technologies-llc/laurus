@@ -11,20 +11,25 @@ use laurus_asset::{Pack, Picture, files, shown_in_srgb};
 use laurus_runtime::{MANIFEST, is_cooked, manifest_of, packs_in};
 use laurus_scene::{Credit, Manifest, Sort};
 
+use super::files::shows_a_picture;
 use crate::{
     bench::Bench,
     dragging::{Does, Load, Mark, Refused, Would},
+    files::Kind,
     glyph::Icon,
     look::{self, Marked, ROW},
+    pictured::{Look, Pictured},
 };
 
 pub const ADDS_IT: &str = "Add to the project";
 pub const IN_THE_PROJECT: &str = "In the project";
 pub const TAKES_IT_OUT: &str = "Take out of the project";
+pub const IS_BEING_COPIED: &str = "It is being copied into the project";
 
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 24;
 const MOST_TEXELS_ACROSS: u32 = 256;
 const HIGHEST_PICTURE: f32 = 128.0;
+const MOST_SHOWN_OF_WHAT_IT_HOLDS: usize = 4;
 const ROOM_FOR_DETAILS_BESIDE: f32 = 560.0;
 const SHARE_OF_THE_LIST: f32 = 0.5;
 const RELEASE_BESIDE_THE_NAME: f32 = 240.0;
@@ -42,6 +47,7 @@ struct Listed {
     lies: Lies,
     manifest: Option<Manifest>,
     files: Vec<String>,
+    shows: Vec<(PathBuf, Kind)>,
 }
 
 type Looked = (Option<PathBuf>, Vec<String>);
@@ -60,6 +66,66 @@ fn stem_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+fn shown_of(pack: &Path, files: &[String]) -> Vec<(PathBuf, Kind)> {
+    let all_of = |kind: Kind| -> Vec<&String> {
+        files
+            .iter()
+            .filter(|file| Kind::of(Path::new(file)) == Some(kind))
+            .collect()
+    };
+
+    [Kind::Model, Kind::Picture]
+        .into_iter()
+        .map(|kind| (kind, all_of(kind)))
+        .find(|(_, found)| !found.is_empty())
+        .map(|(kind, found)| {
+            let shown = found.len().min(MOST_SHOWN_OF_WHAT_IT_HOLDS);
+
+            (0..shown)
+                .map(|at| (pack.join(found[at * found.len() / shown]), kind))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn shows_what_it_holds(ui: &mut Ui, shows: &[(PathBuf, Kind)], pictured: &mut Pictured) {
+    let now = ui.input(|input| input.time);
+    let looks: Vec<(Look, Kind)> = shows
+        .iter()
+        .map(|(path, kind)| (pictured.look(now, path, *kind), *kind))
+        .filter(|(look, _)| !matches!(look, Look::Unpictured(_)))
+        .collect();
+
+    if looks.is_empty() {
+        return;
+    }
+
+    let gaps = (MOST_SHOWN_OF_WHAT_IT_HOLDS - 1) as f32 * look::SMALL;
+    let side = ((ui.available_width() - gaps) / MOST_SHOWN_OF_WHAT_IT_HOLDS as f32)
+        .floor()
+        .min(HIGHEST_PICTURE);
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = look::SMALL;
+
+        for (look, kind) in looks {
+            let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+
+            ui.painter().rect_filled(rect, look::ROUND, look::INPUT);
+
+            match look {
+                Look::Picture { texture, size } => {
+                    shows_a_picture(ui, rect, texture, size, false);
+                }
+
+                Look::Icon | Look::Unpictured(_) => {
+                    kind.glyph().paint(ui.painter(), rect.center(), look::QUIET);
+                }
+            }
+        }
+    });
+}
+
 fn listed_as(path: PathBuf, lies: Lies) -> Listed {
     let manifest = manifest_of(&path)
         .inspect_err(|error| {
@@ -70,7 +136,7 @@ fn listed_as(path: PathBuf, lies: Lies) -> Listed {
             );
         })
         .ok();
-    let files = Pack::opened(&path)
+    let files: Vec<String> = Pack::opened(&path)
         .map(|pack| {
             pack.names()
                 .filter(|name| *name != MANIFEST && !is_cooked(name))
@@ -81,6 +147,7 @@ fn listed_as(path: PathBuf, lies: Lies) -> Listed {
 
     Listed {
         name: stem_of(&path),
+        shows: shown_of(&path, &files),
         path,
         lies,
         manifest,
@@ -271,7 +338,7 @@ impl Packs {
         self.picture = None;
     }
 
-    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
+    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, pictured: &mut Pictured) {
         let looked = looked_at(bench);
 
         if self.looked.as_ref() != Some(&looked) {
@@ -323,7 +390,7 @@ impl Packs {
         };
 
         ui.scope_builder(UiBuilder::new().max_rect(list), |ui| {
-            self.lists(ui, bench, carries_a_pack, !is_beside);
+            self.lists(ui, bench, pictured, (carries_a_pack, !is_beside));
         });
 
         if is_beside {
@@ -336,7 +403,7 @@ impl Packs {
                 ScrollArea::vertical()
                     .id_salt("of a pack")
                     .auto_shrink(false)
-                    .show(ui, |ui| self.details(ui, bench));
+                    .show(ui, |ui| self.details(ui, bench, pictured));
             });
         }
     }
@@ -347,7 +414,13 @@ impl Packs {
         self.listed.iter().position(|listed| listed.path == *chosen)
     }
 
-    fn lists(&mut self, ui: &mut Ui, bench: &mut Bench, carries_a_pack: bool, tells_below: bool) {
+    fn lists(
+        &mut self,
+        ui: &mut Ui,
+        bench: &mut Bench,
+        pictured: &mut Pictured,
+        (carries_a_pack, tells_below): (bool, bool),
+    ) {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (heading, of) in [
                 (IN_THE_PROJECT, &[Lies::Used, Lies::Kept][..]),
@@ -382,7 +455,7 @@ impl Packs {
 
             if tells_below && self.shown().is_some() {
                 look::rule(ui);
-                self.details(ui, bench);
+                self.details(ui, bench, pictured);
             }
         });
     }
@@ -446,7 +519,7 @@ impl Packs {
         }
     }
 
-    fn details(&mut self, ui: &mut Ui, bench: &mut Bench) {
+    fn details(&mut self, ui: &mut Ui, bench: &mut Bench, pictured: &mut Pictured) {
         let Some(at) = self.shown() else {
             return;
         };
@@ -462,6 +535,7 @@ impl Packs {
                 ui.spacing_mut().item_spacing.y = look::SMALL;
 
                 let Some(manifest) = &listed.manifest else {
+                    shows_what_it_holds(ui, &listed.shows, pictured);
                     line(ui, look::title(&listed.name));
                     line(
                         ui,
@@ -490,6 +564,8 @@ impl Packs {
                     let shown = shown * (ui.available_width() / shown.x).min(1.0);
 
                     ui.add(Image::new((picture.id(), shown)));
+                } else {
+                    shows_what_it_holds(ui, &listed.shows, pictured);
                 }
 
                 let release = manifest
@@ -566,6 +642,8 @@ fn offers(ui: &mut Ui, bench: &mut Bench, lies: Lies, name: &str, path: &Path) {
         if ui.add(Button::new(TAKES_IT_OUT)).clicked() {
             bench.takes_out_a_pack(name);
         }
+    } else if bench.bringing.brings_the_pack(path) {
+        line(ui, RichText::new(IS_BEING_COPIED).color(look::DIM));
     } else if is_used {
         line(
             ui,

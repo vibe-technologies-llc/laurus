@@ -10,6 +10,7 @@ use std::{
 };
 
 use laurus_asset::{files, links_of, write_through};
+use laurus_runtime::Opened;
 use parking_lot::Mutex;
 
 use super::name_of;
@@ -243,6 +244,22 @@ impl Roots {
 
         files::is_file(&beside) && !is_itself()
     }
+}
+
+pub fn kept(project: &Opened, pack: &Path, hands: &Hands) -> laurus_runtime::Result<String> {
+    *hands.copying.lock() = Some(Copying {
+        file: name_of(pack),
+        copied: 0,
+        of: files::bytes_of(pack).unwrap_or(0),
+    });
+
+    project.brings_in_a_pack_told(pack, &mut |bytes| {
+        if let Some(copying) = &mut *hands.copying.lock() {
+            copying.copied += bytes;
+        }
+
+        hands.are_wanted()
+    })
 }
 
 const fn folder_of(kind: Kind) -> &'static str {
