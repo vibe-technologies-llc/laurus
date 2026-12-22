@@ -111,8 +111,9 @@ paths:
 ## Rivers
 
 - **A `river` part runs through the `point`s right below its entity**, by their `rank`, as a dolly does (`cutscenes.md`): `wide` from bank to
-  bank, `deep` for what floats in it, `speed` for what it carries. The bed is the terrain's own: a river lays water and digs nothing, so it is
-  made a little too wide and the ground hides its edges.
+  bank, `deep` for what floats in it, `speed` for what it carries. A river lays water and digs nothing: its bed
+  is the terrain's own, or a `road` on the same entity whose `sinks` is a little more than the river is `deep` digs it along the same points
+  (`terrain.md`), and the river is made a little too wide, so that the ground hides its edges.
 - **`Course` is the one shape of it** (`river.rs`): a station every metre and a half along the `Rail` through its points, level from side to side and
   never higher than the station before, whatever its points say (`a_river_never_runs_up_whatever_its_points_say`). The ribbon that is drawn is
   its stations joined (`ribbons_down`), and what floats is told the height between two of them, 3 cm apart at most

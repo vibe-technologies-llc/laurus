@@ -408,6 +408,11 @@ fn two_terrains_that_are_regions_of_their_own_meet_and_a_road_goes_over_both() {
     assert!((0.45..0.9).contains(&(stone.y - under)), "{stone} {under}");
 
     let together = ground_of(&stage, "west").expect("a ground");
+    let along_the_road = together.coverings()[0].painted.as_ref().expect("a sheet");
+
+    assert_eq!(along_the_road.at(last, 0), 0.0);
+    assert_eq!(along_the_road.at(last, last), 0.0);
+    assert_eq!(along_the_road.at(last, last / 2 + last * 30 / 512), 1.0);
 
     stage.looks_from(DVec3::new(-250.0, 110.0, 0.0));
 

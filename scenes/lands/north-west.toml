@@ -1,0 +1,43 @@
+laurus = "scene"
+version = 1
+
+[entities.land]
+terrain = { heights = "lands/north-west.png", across = 128.0, rises = 36.0 }
+solid.shape = "mesh"
+
+[entities.earth]
+parent = "land"
+ground = { over = 0, tint = [0.24, 0.18, 0.11], roughness = 0.95 }
+
+[entities.meadow]
+parent = "land"
+ground = { over = 1, tint = [0.12, 0.19, 0.05], roughness = 0.95, steepest = 24.0 }
+
+[entities.rock]
+parent = "land"
+ground = { over = 2, tint = [0.3, 0.27, 0.24], roughness = 0.95, flattest = 34.0 }
+
+[entities.grass]
+parent = "land"
+strewn = {
+    model = "lands/grass.glb",
+    a_square_metre = 1.6,
+    smallest = 0.6,
+    largest = 1.2,
+    sways = 1.0,
+    leans = 0.5,
+    steepest = 26.0
+}
+
+[entities.pines]
+parent = "land"
+strewn = {
+    model = "climbs/pine.glb",
+    a_square_metre = 0.012,
+    smallest = 0.8,
+    largest = 1.7,
+    gathers = 30.0,
+    steepest = 24.0,
+    number = 2
+}
+solid = { shape = "cylinder", size = [0.44, 4.0, 0.44] }

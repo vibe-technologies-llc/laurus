@@ -1,0 +1,176 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 32.0
+sun_bearing = 215.0
+
+[wind]
+toward = 285.0
+speed = 3.0
+
+[entities.north-west]
+from = "lands/north-west.toml"
+place.at = [-64.0, 0.0, -64.0]
+region.reach = 220.0
+
+[entities.north-east]
+from = "lands/north-east.toml"
+place.at = [64.0, 0.0, -64.0]
+region.reach = 220.0
+
+[entities.south-west]
+from = "lands/south-west.toml"
+place.at = [-64.0, 0.0, 64.0]
+region.reach = 220.0
+
+[entities.south-east]
+from = "lands/south-east.toml"
+place.at = [64.0, 0.0, 64.0]
+region.reach = 220.0
+
+[entities.track]
+name = "the road"
+road = { wide = 5.0, shoulders = 5.0 }
+ground = { over = 0, tint = [0.42, 0.36, 0.28], roughness = 0.95 }
+
+[entities.stream]
+name = "the river"
+river = { wide = 8.0, deep = 1.2, speed = 1.6 }
+road = { wide = 8.0, shoulders = 7.0, sinks = 1.4 }
+ground = { over = 1, tint = [0.3, 0.27, 0.22], roughness = 0.95 }
+
+[entities.track-0]
+parent = "track"
+place.at = [-124.0, 19.08, 60.0]
+point.rank = 0
+
+[entities.track-1]
+parent = "track"
+place.at = [-95.0, 15.03, 48.0]
+point.rank = 1
+
+[entities.track-2]
+parent = "track"
+place.at = [-62.0, 12.18, 40.0]
+point.rank = 2
+
+[entities.track-3]
+parent = "track"
+place.at = [-34.0, 10.73, 14.0]
+point.rank = 3
+
+[entities.track-4]
+parent = "track"
+place.at = [-8.0, 8.48, -4.0]
+point.rank = 4
+
+[entities.track-5]
+parent = "track"
+place.at = [6.0, 7.42, -30.0]
+point.rank = 5
+
+[entities.track-6]
+parent = "track"
+place.at = [-6.0, 7.96, -62.0]
+point.rank = 6
+
+[entities.track-7]
+parent = "track"
+place.at = [-30.0, 10.05, -84.0]
+point.rank = 7
+
+[entities.track-8]
+parent = "track"
+place.at = [-52.0, 13.64, -120.0]
+point.rank = 8
+
+[entities.stream-0]
+parent = "stream"
+place.at = [42.4, 2.81, -122.0]
+point.rank = 0
+
+[entities.stream-1]
+parent = "stream"
+place.at = [33.2, 1.84, -100.0]
+point.rank = 1
+
+[entities.stream-2]
+parent = "stream"
+place.at = [27.3, 1.53, -78.0]
+point.rank = 2
+
+[entities.stream-3]
+parent = "stream"
+place.at = [26.3, 1.33, -56.0]
+point.rank = 3
+
+[entities.stream-4]
+parent = "stream"
+place.at = [30.5, 0.94, -34.0]
+point.rank = 4
+
+[entities.stream-5]
+parent = "stream"
+place.at = [38.7, 0.67, -12.0]
+point.rank = 5
+
+[entities.stream-6]
+parent = "stream"
+place.at = [48.5, 0.55, 10.0]
+point.rank = 6
+
+[entities.stream-7]
+parent = "stream"
+place.at = [56.9, 0.43, 32.0]
+point.rank = 7
+
+[entities.stream-8]
+parent = "stream"
+place.at = [61.6, 0.31, 54.0]
+point.rank = 8
+
+[entities.stream-9]
+parent = "stream"
+place.at = [61.0, 0.19, 76.0]
+point.rank = 9
+
+[entities.stream-10]
+parent = "stream"
+place.at = [55.5, 0.07, 98.0]
+point.rank = 10
+
+[entities.stream-11]
+parent = "stream"
+place.at = [46.5, -0.05, 120.0]
+point.rank = 11
+
+[entities.road]
+name = "road"
+place = { at = [-30.0, 14.6, 17.0], bearing = 40.0, pitch = -10.0 }
+view = {}
+
+[entities.middle]
+name = "middle"
+place = { at = [-14.0, 14, 14.0], bearing = 65.0, pitch = -22.0 }
+view = {}
+
+[entities.above]
+name = "above"
+place = { at = [0.0, 150, 60.0], bearing = 0.0, pitch = -68.0 }
+view = {}
+
+[entities.river]
+name = "river"
+place = { at = [50.0, 8.2, 50.0], bearing = 2.0, pitch = -16.0 }
+view = {}
+
+[entities.far]
+name = "far"
+place = { at = [-120.0, 50, 120.0], bearing = 45.0, pitch = -20.0 }
+view = {}
+
+[entities.seam]
+name = "seam"
+place = { at = [-14.0, 12.2, 3.0], bearing = 70.0, pitch = -25.0 }
+view = {}

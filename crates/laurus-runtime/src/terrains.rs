@@ -338,14 +338,18 @@ impl State {
             && asked.lies.dressed == self.asked.lies.dressed;
         let own = (crosses_as_before && Arc::ptr_eq(raw, &self.raw)).then(|| Arc::clone(&self.own));
 
+        let not_along_a_road = asked.covers.len() - asked.lies.dressed.len();
+
         let coverings: Vec<Covering> = asked
             .covers
             .iter()
+            .enumerate()
             .skip(1)
             .take(MOST_LAID_OVER)
             .zip(self.ground.coverings())
-            .map(|(cover, before)| {
+            .map(|((index, cover), before)| {
                 let painted = match shaped.get(&cover.painted) {
+                    _ if index >= not_along_a_road => before.painted.as_ref(),
                     Some(painted) => Some(painted),
                     None if cover.painted.is_empty() => None,
                     None => before.painted.as_ref(),

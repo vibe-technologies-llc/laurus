@@ -5,6 +5,7 @@ use rayon::prelude::*;
 
 const ACROSS_A_PAGE: u32 = 1 << PAGE_BITS;
 const PAGE_BITS: u32 = 6;
+const KEPT_AT_AN_EDGE: u32 = 8;
 const IN_A_PAGE: usize = (ACROSS_A_PAGE * ACROSS_A_PAGE) as usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,13 +219,14 @@ impl<T: Copy + Default + PartialEq + Send + Sync> Paged<T> {
     #[must_use]
     pub fn only_at_the_edge(&self, toward: [i32; 2]) -> Self {
         let blank: Arc<[T]> = Arc::from(vec![T::default(); IN_A_PAGE]);
-        let across = self.pages_wide as usize;
-        let down = self.pages.len() / across;
+        let across = [self.wide, self.deep];
 
-        let is_at_it = |at: usize, pages: usize, toward: i32| match toward {
-            0 => true,
-            toward if toward < 0 => at == 0,
-            _ => at + 1 == pages,
+        let is_at_it = |held: Area| {
+            (0..2).all(|axis| match toward[axis] {
+                0 => true,
+                toward if toward < 0 => held.least[axis] < KEPT_AT_AN_EDGE,
+                _ => held.most[axis] + KEPT_AT_AN_EDGE >= across[axis],
+            })
         };
 
         Self {
@@ -233,10 +235,11 @@ impl<T: Copy + Default + PartialEq + Send + Sync> Paged<T> {
                 .iter()
                 .enumerate()
                 .map(|(page, held)| {
-                    let is_kept = is_at_it(page % across, across, toward[0])
-                        && is_at_it(page / across, down, toward[1]);
-
-                    Arc::clone(if is_kept { held } else { &blank })
+                    Arc::clone(if is_at_it(self.area_of(page)) {
+                        held
+                    } else {
+                        &blank
+                    })
                 })
                 .collect(),
             ..*self

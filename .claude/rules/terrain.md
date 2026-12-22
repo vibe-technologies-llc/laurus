@@ -12,6 +12,8 @@ paths:
   - "crates/laurus-editor/src/shaping.rs"
   - "crates/laurus-editor/src/panels/shaping.rs"
   - "crates/laurus-scene/src/parts.rs"
+  - "scenes/lands.toml"
+  - "scenes/lands/**"
 ---
 
 # Terrain: ground by a picture of its heights
@@ -47,6 +49,39 @@ paths:
   shaped or painted is changed in part (*Shaped*).
 - A capture waits for every tile its view wants (`waits_for_all_seen_from`); a window never waits. Physics holds the
   finest heights of all of it, so what falls far from any eye still lands.
+
+## Beside one another
+
+- **Terrains that lie edge to edge are one ground.** Two are beside each other when they are as large, of as many
+  samples, stand as high, face the same way and are a whole width apart (`Spread::side_of`); each is an entity
+  of its own and may come with a region of its own (`regions.md`). `scenes/lands.toml` is four of them.
+- **What two share is worked out by both from the same numbers**, so no one is asked for the other's result: the
+  border takes the mean of what every terrain that has it says and each goes over to its own within a few samples
+  (`Heights::drawn_together_with`), the way the ground leans there is read a sample to either side whatever the
+  level, and a tile's textures hold the neighbour's own cells past its edge (`Beside::cell`). Heights and normals are the
+  same to the bit at any two levels
+  (`heights_and_normals_where_two_grounds_meet_are_the_same_from_both_sides_at_any_two_levels`).
+- **A cover goes on over the border where the neighbour has one like it** (`alike`), whatever it is painted by.
+  The noises, a cover's ragged edges and the numbers plants are sown by are counted from where the terrain lies in the
+  row (`Lay::aside`), so nothing repeats from one to the next or is broken between them.
+- **A neighbour that comes or goes cuts the tiles along that edge anew and no others** (`Ground::changed_to`, `Touched`). While a
+  game is played one that went with its region is remembered as it was, so the ground does not stir behind who
+  walks off. A neighbour's relief is held by its pages at the edge alone (`Paged::only_at_the_edge`).
+- A brush shapes the terrain it is on; at the border the other one follows by half until it is shaped too.
+
+## Roads
+
+- **A `road` runs through the `point`s right below its entity**, as a river does, over every terrain under it: flat across
+  its `wide`, as high as its points, going over to the ground within its `shoulders`. What is `strewn` stays `clears`
+  metres off it (`no_plant_stands_on_a_road_and_as_many_as_ever_stand_beside_it`).
+- **It is laid into the heights** (`Heights::crossed_by`), not over them, so what is seen, felt, walked and grown on is one
+  ground; the picture's file knows nothing of it and what is shaped is the ground without its roads. A road
+  that is moved is the ground shaped along it.
+- **`sinks` makes a bed of it**: as deep in the middle, rounded to its banks, and never rising the way it runs. A `river` and a
+  `road` on one entity are a river in its bed (`water.md`).
+- **A `ground` beside the `road` is its cover**, over all others, with an edge that wanders. It counts among the
+  `MOST_LAID_OVER`; roads of the same cover share one, and what does not fit is left out and said.
+- A solid terrain that something is beside or a road crosses is felt by a form of its own (`LaidForm`, `physics.md`).
 
 ## Shaped
 

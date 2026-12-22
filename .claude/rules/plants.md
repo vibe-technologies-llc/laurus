@@ -38,6 +38,8 @@ paths:
   (`what_is_strewn_grows_elsewhere_as_the_ground_under_it_is_shaped`). A part that changed, or a terrain made anew, is sown beside what stands, which stays
   until the new one is whole. A capture waits for all of it.
 
+- **Nothing grows where a road runs** (`Road::keeps_off`, `terrain.md`), and what grows beside it is what grew there before.
+
 ## Detail
 
 - **All of it is there while it is `PIXELS_HIGH_WHEN_THINNED` high or more**, and thins beyond; a mesh is worn while it has
