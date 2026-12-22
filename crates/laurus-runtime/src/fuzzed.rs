@@ -33,6 +33,7 @@ use crate::{
         moves::{Bearing, Gone, Move, Moves},
         rolls::{Goes as RollGoes, Roll, rolls_read, rolls_written},
         stood::{Goes, Rolls, Stood, stood_read, stood_written},
+        tides,
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -1127,6 +1128,21 @@ fn how_a_host_says_others_drive_in_any_bytes_is_read_back_or_refused() {
                 .collect();
 
             assert_eq!(&again, driven);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn how_far_a_host_says_its_sea_has_come_in_any_bytes_is_read_back_or_refused() {
+    let seeds = [(0, 0.0), (90_000, 81.25)].map(|(at, seconds)| tides::Stood { at, seconds });
+
+    Fuzzer::of_bytes(seeds.map(tides::Stood::written)).each(|bytes| {
+        let read = tides::Stood::read(bytes);
+
+        if let Ok(stood) = read {
+            assert_eq!(tides::Stood::read(&stood.written()), Ok(stood));
         }
 
         Verdict::of(&read)

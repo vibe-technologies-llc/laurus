@@ -8,6 +8,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+glam.workspace = true
 parking_lot.workspace = true
 rtrb.workspace = true
 

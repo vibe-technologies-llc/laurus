@@ -46,6 +46,7 @@ pub(crate) mod righting;
 pub(crate) mod rolls;
 pub(crate) mod stood;
 mod telling;
+pub(crate) mod tides;
 
 pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
 pub use telling::Shared;
@@ -65,6 +66,7 @@ const DRIVEN: u8 = 9;
 const FILES: u8 = 10;
 const ROLLS: u8 = 11;
 const RECORDED: u8 = 12;
+const TIDE: u8 = 13;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 

@@ -2,6 +2,13 @@ use std::time::Duration;
 
 use bevy_ecs::resource::Resource;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
+pub struct Tide {
+    pub stepped: f64,
+    pub shown: f64,
+    pub ahead: f64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Resource)]
 pub struct Clock {
     pub passed: Duration,
@@ -32,5 +39,20 @@ impl Default for Clock {
 impl Clock {
     pub const fn seconds(&self) -> f32 {
         self.passed.as_secs_f32()
+    }
+}
+
+impl Tide {
+    pub fn follows(&mut self, clock: &Clock, step: Duration) {
+        let step = step.as_secs_f64();
+        let stepped = clock.steps as f64 * step;
+
+        self.stepped = self.ahead + stepped;
+        self.shown = self.stepped - step * (1.0 - f64::from(clock.share_of_a_step));
+    }
+
+    pub fn shows(&mut self, seconds: f64, clock: &Clock, step: Duration) {
+        self.ahead += seconds - self.shown;
+        self.follows(clock, step);
     }
 }

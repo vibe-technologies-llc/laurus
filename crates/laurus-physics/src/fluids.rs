@@ -8,7 +8,9 @@ use glam::{DQuat, DVec3, Vec3};
 use laurus_scene::{Clock, Kind, Standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
-    prelude::{Aabb, Collider, InteractionGroups, RigidBody, RigidBodyHandle},
+    prelude::{
+        Aabb, Collider, ColliderHandle, InteractionGroups, QueryFilter, RigidBody, RigidBodyHandle,
+    },
 };
 
 use crate::{
@@ -17,6 +19,7 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     parts::Walker,
     physics::{InSolids, Physics, owner, turn_of, volume_of, wide},
+    swells::{Seas, Swells},
     vehicles::Vehicle,
     walking::{Steeped, Walking},
 };
@@ -25,6 +28,7 @@ const WATER: f32 = 1000.0;
 const HOLDS_BACK_A_BLUNT_THING: f64 = 1.0;
 const HOLDS_BACK_A_SLOW_THING: f64 = 0.4;
 const HELD_BY_THE_WAVES_IT_MAKES: f64 = 20.0;
+const WAVES_FELT_BENEATH: f64 = 4.0;
 const STREAM_THAT_KEEPS_A_BOAT_AWAKE: f64 = 0.1;
 const SIDES: [f64; 2] = [-0.5, 0.5];
 const PARTS: f64 = 8.0;
@@ -49,6 +53,15 @@ pub struct Flow<'a> {
     velocity: DVec3,
     gravity: DVec3,
     seconds: f64,
+    swells: Option<Swells<'a>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Covered {
+    share: f64,
+    top: f64,
+    velocity: DVec3,
+    slope: DVec3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,11 +97,14 @@ pub fn immersed(
     flows
         .iter()
         .filter(|flow| flow.within.collision_groups().test(meets))
-        .map(|flow| Immersed {
-            density: f64::from(flow.fluid.density) * flow.covers(at, half_its_height),
-            velocity: flow.velocity,
+        .filter_map(|flow| {
+            let covered = flow.covers(at, half_its_height)?;
+
+            Some(Immersed {
+                density: f64::from(flow.fluid.density) * covered.share,
+                velocity: covered.velocity,
+            })
         })
-        .filter(|water| water.density > 0.0)
         .max_by(|one, other| one.density.total_cmp(&other.density))
 }
 
@@ -120,6 +136,7 @@ impl<'a> Flow<'a> {
         toward: DVec3,
         gravity: DVec3,
         seconds: f64,
+        swells: Option<Swells<'a>>,
     ) -> Self {
         Self {
             fluid,
@@ -128,21 +145,68 @@ impl<'a> Flow<'a> {
             velocity: toward * f64::from(fluid.speed),
             gravity,
             seconds,
+            swells,
         }
+    }
+
+    fn may_be_in_it(&self, physics: &Physics, handle: ColliderHandle) -> Vec<ColliderHandle> {
+        let mut found: Vec<ColliderHandle> = physics
+            .world
+            .intersection_pairs_with(handle)
+            .filter(|(.., meets)| *meets)
+            .map(|(one, _, other, ..)| if one == handle { other } else { one })
+            .collect();
+
+        if let Some(swells) = &self.swells {
+            let groups = self.within.collision_groups();
+            let mut crests = self.reaches;
+
+            crests.mins.y = crests.maxs.y;
+            crests.maxs.y += swells.highest();
+            found.extend(
+                physics
+                    .world
+                    .intersect_aabb_conservative(
+                        crests,
+                        QueryFilter::exclude_fixed().exclude_sensors(),
+                    )
+                    .filter(|(_, solid)| groups.test(solid.collision_groups()))
+                    .map(|(solid, _)| solid),
+            );
+            found.sort_unstable_by_key(|solid| solid.into_raw_parts());
+            found.dedup();
+        }
+
+        found
+    }
+
+    fn reaches_with_its_crests(&self) -> Aabb {
+        let mut reaches = self.reaches;
+
+        reaches.maxs.y += self.swells.map_or(0.0, |swells| swells.highest());
+
+        reaches
+    }
+
+    fn rocks(&self, solid: &Collider) -> bool {
+        self.swells.is_some_and(|swells| {
+            let felt_from = self.reaches.maxs.y - WAVES_FELT_BENEATH * swells.highest();
+
+            solid.compute_aabb().maxs.y > felt_from
+        })
     }
 
     fn steeps(&self, walker: &Walker, walking: &Walking, feet: DVec3) -> Steeped {
         let height = walker.height(false);
-        let under = self.covers(feet + DVec3::Y * height / 2.0, height / 2.0);
-
-        if under <= 0.0 {
+        let Some(covered) = self.covers(feet + DVec3::Y * height / 2.0, height / 2.0) else {
             return Steeped::default();
-        }
+        };
+        let under = covered.share;
 
         let density = f64::from(self.fluid.density);
         let is_water = density > f64::from(walker.density);
         let lifts = density * under / f64::from(walker.density);
-        let slips = (self.velocity - walking.goes()).length();
+        let slips = (covered.velocity - walking.goes()).length();
 
         let held = walking.faces(walker)
             * (held_back(density, under, slips) * f64::from(self.fluid.drags)
@@ -151,17 +215,16 @@ impl<'a> Flow<'a> {
         Steeped {
             lifts,
             held,
-            carried: held * self.velocity,
-            water: is_water.then_some(self.reaches.maxs.y),
+            carried: held * covered.velocity,
+            water: is_water.then_some(covered.top),
             is_under: is_water && under >= 1.0,
         }
     }
 
-    fn covers(&self, at: DVec3, half_its_height: f64) -> f64 {
-        let (bottom, top) = (self.reaches.mins.y, self.reaches.maxs.y);
-        let share = ((top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
+    fn covers(&self, at: DVec3, half_its_height: f64) -> Option<Covered> {
+        let (bottom, still) = (self.reaches.mins.y, self.reaches.maxs.y);
 
-        let just_under = top - half_its_height.min(top - bottom) / 2.0;
+        let just_under = still - half_its_height.min(still - bottom) / 2.0;
         let under = DVec3::new(at.x, at.y.min(just_under), at.z);
 
         let is_within = self
@@ -169,7 +232,23 @@ impl<'a> Flow<'a> {
             .shape()
             .contains_point(self.within.position(), vector(under));
 
-        if is_within { share } else { 0.0 }
+        if !is_within {
+            return None;
+        }
+
+        let lifted = self
+            .swells
+            .map(|swells| swells.lifted(at, still - at.y))
+            .unwrap_or_default();
+        let top = still + lifted.height;
+        let share = ((top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
+
+        (share > 0.0).then(|| Covered {
+            share,
+            top,
+            velocity: self.velocity + lifted.velocity,
+            slope: DVec3::new(lifted.slope.x, 0.0, lifted.slope.y),
+        })
     }
 
     fn carries(&self, body: &RigidBody) -> bool {
@@ -184,7 +263,9 @@ impl<'a> Flow<'a> {
                 .within
                 .collision_groups()
                 .test(solid.collision_groups())
-            && self.reaches.intersects(&solid.compute_aabb())
+            && self
+                .reaches_with_its_crests()
+                .intersects(&solid.compute_aabb())
     }
 
     pub(crate) fn pushes_a_body(
@@ -227,16 +308,18 @@ impl<'a> Flow<'a> {
             .flat_map(|[x, y]| SIDES.map(|z| DVec3::new(x, y, z)))
             .filter_map(|side| {
                 let at = stands + turned * (middle + half * side);
-                let covered = self.covers(at, half_its_height.max(1e-6));
+                let Covered {
+                    share,
+                    velocity,
+                    slope,
+                    ..
+                } = self.covers(at, half_its_height.max(1e-6))?;
 
-                if covered <= 0.0 {
-                    return None;
-                }
-
-                let lifts = -self.gravity * density * volume * covered;
-                let slips = self.velocity - (sunk.moves_at)(at);
+                let up = -self.gravity;
+                let lifts = (up - slope * up.length()) * density * volume * share;
+                let slips = velocity - (sunk.moves_at)(at);
                 let [resists, resists_slowly] = [slips.length(), 0.0].map(|speed| {
-                    held_back(density, face * covered, speed) * f64::from(self.fluid.drags)
+                    held_back(density, face * share, speed) * f64::from(self.fluid.drags)
                 });
                 let held = |slips: DVec3, resists: f64| {
                     let never_too_much = 1.0 + resists * self.seconds * PARTS / kilograms;
@@ -265,6 +348,7 @@ impl Physics {
         held: &'a InSolids,
         standing: &Standing,
         seconds: f64,
+        swells: Option<Swells<'a>>,
     ) -> impl Iterator<Item = Flow<'a>> + use<'a> {
         let toward = standing.toward(Vec3::NEG_Z).as_dvec3();
         let gravity = wide(self.world.gravity);
@@ -272,7 +356,7 @@ impl Physics {
         held.solids
             .iter()
             .filter_map(|(_, within)| self.world.colliders.get(*within))
-            .map(move |within| Flow::of(fluid, within, toward, gravity, seconds))
+            .map(move |within| Flow::of(fluid, within, toward, gravity, seconds, swells))
     }
 }
 
@@ -281,26 +365,28 @@ pub fn fluids_push(
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
     fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, &InSolids)>,
+    seas: Seas<'_, '_>,
     boats: Query<'_, '_, &Boat, Without<Vehicle>>,
     mut walkers: Query<'_, '_, (&Walker, &mut Walking)>,
 ) {
     let seconds = clock.passed.as_secs_f64();
     let gravity = wide(physics.world.gravity);
+    let sea = seas.now();
 
     let mut pushed: Vec<(RigidBodyHandle, bool, Vec<Push>)> = Vec::new();
 
     for (entity, fluid, held) in &fluids {
         let toward = whereabouts.standing(entity).toward(Vec3::NEG_Z).as_dvec3();
+        let swells = seas.over(&sea, &whereabouts, entity);
 
         for (_, within) in &held.solids {
             let Some(area) = physics.world.colliders.get(*within) else {
                 continue;
             };
-            let flow = Flow::of(&fluid, area, toward, gravity, seconds);
+            let flow = Flow::of(&fluid, area, toward, gravity, seconds, swells);
 
-            for (one, _, other, _, meets) in physics.world.intersection_pairs_with(*within) {
-                let solid = if one == *within { other } else { one };
-                let Some(solid) = physics.world.colliders.get(solid).filter(|_| meets) else {
+            for solid in flow.may_be_in_it(&physics, *within) {
+                let Some(solid) = physics.world.colliders.get(solid) else {
                     continue;
                 };
                 let Some((handle, body)) = solid
@@ -321,9 +407,9 @@ pub fn fluids_push(
                     continue;
                 }
 
-                let is_pushed = body.is_dynamic()
-                    && !solid.is_sensor()
-                    && (!body.is_sleeping() || fluid.is_changed());
+                let is_stirred = fluid.is_changed() || flow.rocks(solid);
+                let is_pushed =
+                    body.is_dynamic() && !solid.is_sensor() && (!body.is_sleeping() || is_stirred);
 
                 if !is_pushed {
                     continue;
@@ -332,7 +418,7 @@ pub fn fluids_push(
                 let keel = owner(body.user_data)
                     .and_then(|entity| boats.get(entity).ok())
                     .map(|boat| boat.keel(turn_of(*body.position())));
-                let wakes = fluid.is_changed() || (keel.is_some() && flow.carries(body));
+                let wakes = is_stirred || (keel.is_some() && flow.carries(body));
 
                 pushed.push((
                     handle,

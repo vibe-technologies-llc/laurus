@@ -2,6 +2,7 @@ use std::f64::consts::TAU;
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::{DVec3, Mat3, Vec3};
+use laurus_core::sea::SeaNow;
 use laurus_scene::{Clock, Place, Standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
@@ -16,12 +17,14 @@ use crate::{
     limbs::LimbsApart,
     parts::Body,
     physics::{Embodied, Moving, Physics, near, owner, pose_of, turn_of, wide},
+    swells::{seas_of_the_last, swells_in},
     vehicles::{Car, Driving, Hands, Hub, Rolling, Vehicle, Wheel, hubs_of, rolls_on},
 };
 
 const METRES_BEYOND_WHERE_IT_MAY_GET: f64 = 4.0;
 const METRES_A_SECOND_IT_MAY_GAIN_IN_ONE: f64 = 15.0;
 const FARTHEST_A_WHEEL_ROLLS_IN_A_FRAME: f64 = 5.0;
+const FARTHEST_A_WAVE_REACHES_OVER_ITS_WATER: f64 = 8.0;
 const SECONDS_LOOKED_AHEAD_FOR_WHAT_IS_MET: f64 = 0.15;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -130,6 +133,27 @@ pub fn goes_on_as(world: &mut World, entity: Entity, underway: &Underway) {
             sunk: spinning.sunk,
             ..hub.rolling
         });
+    }
+}
+
+struct Filled<'a> {
+    entity: Entity,
+    fluid: &'a Fluid,
+    within: &'a Collider,
+    toward: DVec3,
+    gravity: DVec3,
+}
+
+impl<'a> Filled<'a> {
+    fn flows(&self, world: &World, sea: &'a SeaNow, seconds: f64) -> Flow<'a> {
+        Flow::of(
+            self.fluid,
+            self.within,
+            self.toward,
+            self.gravity,
+            seconds,
+            swells_in(world, sea, self.entity),
+        )
     }
 }
 
@@ -296,7 +320,8 @@ pub fn drives_again(
         hub.rolling.sunk = spinning.sunk;
     }
 
-    let flows = boat.map_or_else(Vec::new, |_| flows_within(world, physics, reaches, seconds));
+    let fluids = boat.map_or_else(Vec::new, |_| fluids_within(world, physics, reaches));
+    let seas = seas_of_the_last(world, hands.len(), seconds);
     let mut fittings = boat.map_or_else(Vec::new, |_| {
         fittings_of(
             entity,
@@ -314,10 +339,15 @@ pub fn drives_again(
     let mut now = from.driving;
     let mut gone = Vec::with_capacity(hands.len());
 
-    for hands in hands {
+    for (hands, sea) in hands.iter().zip(&seas) {
         now.is_handled(hands, vehicle);
 
         if let Some(boat) = boat {
+            let flows: Vec<Flow<'_>> = fluids
+                .iter()
+                .map(|filled| filled.flows(world, sea, seconds))
+                .collect();
+
             aside.floats(handle, boat, &flows);
 
             let chassis = sails_on(
@@ -370,32 +400,28 @@ pub fn drives_again(
     gone
 }
 
-fn flows_within<'a>(
-    world: &'a World,
-    physics: &'a Physics,
-    reaches: Aabb,
-    seconds: f64,
-) -> Vec<Flow<'a>> {
-    let gravity = wide(physics.world.gravity);
+fn fluids_within<'a>(world: &'a World, physics: &'a Physics, reaches: Aabb) -> Vec<Filled<'a>> {
+    let mut around = reaches;
+
+    around.mins.y -= FARTHEST_A_WAVE_REACHES_OVER_ITS_WATER;
 
     physics
         .world
         .query_pipeline_with_filter(QueryFilter::default())
-        .intersect_aabb_conservative(reaches)
+        .intersect_aabb_conservative(around)
         .filter_map(|(handle, _)| {
             let within = physics.world.colliders.get(handle)?;
             let entity = owner(within.user_data).filter(|_| within.is_sensor())?;
-            let toward = Hanging::standing(world, entity)
-                .toward(Vec3::NEG_Z)
-                .as_dvec3();
 
-            Some(Flow::of(
-                world.get::<Fluid>(entity)?,
+            Some(Filled {
+                entity,
+                fluid: world.get::<Fluid>(entity)?,
                 within,
-                toward,
-                gravity,
-                seconds,
-            ))
+                toward: Hanging::standing(world, entity)
+                    .toward(Vec3::NEG_Z)
+                    .as_dvec3(),
+                gravity: wide(physics.world.gravity),
+            })
         })
         .collect()
 }

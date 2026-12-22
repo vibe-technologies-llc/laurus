@@ -114,7 +114,8 @@ fn glow_otherwise<'a>(
 
 fn stand_of(placing: &Placing, cast: &Cast) -> Stand {
     let centre = placing.turned * Vec3::from(cast.grid.centre);
-    let turned = placing.turned * Mat3::from_diagonal(Vec3::splat(cast.grid.half));
+    let turned =
+        placing.turned * Mat3::from_diagonal(Vec3::new(1.0, cast.high, 1.0) * cast.grid.half);
     let (cell, within) = within(placing.at + centre.as_dvec3());
 
     Stand {
@@ -197,8 +198,10 @@ impl Berths {
 
         let (table, room, changes, count) = match held {
             Some((shown, changed)) => {
-                let mut changed: Vec<u32> =
-                    changed.chain(posing.bent_anew.iter().copied()).collect();
+                let mut changed: Vec<u32> = changed
+                    .chain(posing.bent_anew.iter().copied())
+                    .chain(posing.heaved_anew.iter().copied())
+                    .collect();
 
                 if !Arc::ptr_eq(&shown.glows, glows) {
                     changed

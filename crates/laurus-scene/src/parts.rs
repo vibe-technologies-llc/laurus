@@ -187,6 +187,14 @@ crate::part! {
     }
 }
 
+impl Wind {
+    pub fn blows(&self) -> [f32; 2] {
+        let (east, north) = self.toward.to_radians().sin_cos();
+
+        [east, -north]
+    }
+}
+
 crate::part! {
     "water" => Water says "A flat sheet of water, standing at its entity's place." {
         wide: f32 = 100.0, Kind::number(0.1, 1e5, "m"), "How far it reaches across, in metres.";

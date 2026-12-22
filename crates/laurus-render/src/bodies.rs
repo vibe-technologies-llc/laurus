@@ -17,6 +17,7 @@ use crate::{
     placings::{Edition, Placings},
     scene::{Placing, Pose},
     shaders,
+    swell::{Heaving, Swelling, Tide},
     volume::{Rigid, Shared, bulges_at_most, rigids_of},
     world::{AT_A_CORNER, AT_A_WORD, Mesh, MeshId, Stock, World},
 };
@@ -27,6 +28,8 @@ const STEPS_OF_A_CORNER: f32 = 32767.0;
 const BENDS_CORNERS: u32 = u32::MAX;
 const NOT_HELD: u32 = u32::MAX;
 const STEPPED_PAST: f32 = 4.0 / STEPS_OF_A_CORNER;
+const BENT_BY_JOINTS: u32 = u32::MAX;
+const AS_HIGH_AS_WIDE: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reach {
@@ -47,12 +50,20 @@ pub struct Key {
     mesh: MeshId,
 }
 
+#[derive(Clone)]
 struct Stance {
     room: usize,
     grid: Grid,
+    high: f32,
     over: Reach,
-    pose: Pose,
+    bent: Bent,
     glowing_area: f32,
+}
+
+#[derive(Clone, PartialEq)]
+enum Bent {
+    ByJoints(Pose),
+    ByWaves(Box<Heaving>),
 }
 
 struct Body {
@@ -67,11 +78,13 @@ pub struct Bodies {
     of: Option<(Stock, Bottoms)>,
     bodies: BTreeMap<Key, Body>,
     posed_as: Option<Edition>,
+    tide: Option<Tide>,
 }
 
 #[derive(Clone, Copy)]
 pub struct Cast {
     pub grid: Grid,
+    pub high: f32,
     pub over: Reach,
     pub corners: u32,
     pub bottom: u64,
@@ -96,12 +109,15 @@ struct Planned {
 pub struct Posing {
     is_still: bool,
     planned: Vec<Planned>,
-    pub joints: Vec<u8>,
+    joints: Vec<u8>,
     weighed: Vec<u8>,
     rigids: Vec<u8>,
+    pub swelling: Swelling,
     stood: BTreeMap<Key, Stance>,
     posed_as: Option<Edition>,
+    tide: Option<Tide>,
     pub bent_anew: Vec<u32>,
+    pub heaved_anew: Vec<u32>,
 }
 
 pub fn transform_of(rows: &[[f32; 4]; 3]) -> Affine3A {
@@ -233,7 +249,7 @@ pub fn grid_around(held: &Held, pose: &Pose, rigids: &[Rigid]) -> Option<(Grid, 
         .then_some((grid, over))
 }
 
-fn or_nothing<'a>(said: &'a [u8], nothing: &[u8]) -> Cow<'a, [u8]> {
+pub fn or_nothing<'a>(said: &'a [u8], nothing: &[u8]) -> Cow<'a, [u8]> {
     if said.is_empty() {
         Cow::Owned(nothing.to_vec())
     } else {
@@ -294,6 +310,7 @@ impl Body {
     fn cast(&self, stance: &Stance) -> Cast {
         Cast {
             grid: stance.grid,
+            high: stance.high,
             over: stance.over,
             corners: word_of(&self.rooms[stance.room]),
             bottom: address_of(self.bending.bottom()),
@@ -309,6 +326,7 @@ impl Cast {
     pub fn at_rest(mesh: &Mesh) -> Self {
         Self {
             grid: mesh.grid,
+            high: AS_HIGH_AS_WIDE,
             over: mesh.over,
             corners: word_of(&mesh.corners),
             bottom: address_of(&mesh.bottom),
@@ -330,7 +348,8 @@ impl Posing {
         } else {
             Vec::new()
         };
-        let still = body.last.as_ref().filter(|last| last.pose == *pose);
+        let bent = Bent::ByJoints(pose.clone());
+        let still = body.last.as_ref().filter(|last| last.bent == bent);
 
         let (room, (grid, over)) = match (&body.last, still) {
             (_, Some(last)) => (last.room, (last.grid, last.over)),
@@ -375,6 +394,7 @@ impl Posing {
                 tree: body.boughs.as_ref().map_or(0, word_of),
                 levels: mesh.glowing.as_ref().map_or(0, |glowing| glowing.levels),
                 climbs_from: BENDS_CORNERS,
+                swell: BENT_BY_JOINTS,
             };
 
             self.rigids
@@ -422,8 +442,9 @@ impl Posing {
             Stance {
                 room,
                 grid,
+                high: AS_HIGH_AS_WIDE,
                 over,
-                pose: pose.clone(),
+                bent,
                 glowing_area: mesh
                     .glowing
                     .as_ref()
@@ -434,8 +455,71 @@ impl Posing {
         Some(is_bent_anew)
     }
 
+    fn heaves(&mut self, key: Key, mesh: &Mesh, body: &Body, heaving: Heaving) -> bool {
+        let last = body.last.as_ref().and_then(|last| match &last.bent {
+            Bent::ByWaves(was) => Some((last, was)),
+            Bent::ByJoints(_) => None,
+        });
+
+        if let Some((last, was)) = last
+            && **was == heaving
+        {
+            self.stood.insert(key, last.clone());
+
+            return false;
+        }
+
+        let room = last.map_or(0, |(last, _)| 1 - last.room);
+        let before = last.map(|(last, was)| (&**was, word_of(&body.rooms[last.room])));
+
+        let corners = (mesh.corners.bytes() / BYTES_OF_A_CORNER as u64) as u32;
+        let grid = Grid {
+            centre: [0.0; 3],
+            half: heaving.half(),
+        };
+
+        let bend = shaders::Bend {
+            rest: four(&mesh.grid),
+            bent: four(&grid),
+            corners,
+            from: word_of(&mesh.corners),
+            into: word_of(&body.rooms[room]),
+            climbs_from: BENDS_CORNERS,
+            swell: self.swelling.goes(&heaving, before),
+            ..shaders::Bend::ZEROED
+        };
+
+        self.planned.push(Planned {
+            key,
+            room,
+            over: Size {
+                width: corners.min(CORNERS_OF_A_ROW),
+                height: corners.div_ceil(CORNERS_OF_A_ROW),
+            },
+            pushed: bend.bytes().to_vec(),
+            climbs: Vec::new(),
+        });
+        self.stood.insert(
+            key,
+            Stance {
+                room,
+                grid,
+                high: heaving.high() / grid.half,
+                over: heaving.over(),
+                bent: Bent::ByWaves(Box::new(heaving)),
+                glowing_area: 0.0,
+            },
+        );
+
+        true
+    }
+
     pub const fn is_empty(&self) -> bool {
         self.planned.is_empty()
+    }
+
+    pub fn joints_or_nothing(&self) -> Cow<'_, [u8]> {
+        or_nothing(&self.joints, &shaders::Joint::ZEROED.bytes())
     }
 
     pub fn weighed_or_nothing(&self) -> Cow<'_, [u8]> {
@@ -454,7 +538,7 @@ const fn four(grid: &Grid) -> [f32; 4] {
 }
 
 impl Bodies {
-    pub fn posed(&mut self, world: &World, placings: &Placings) -> Result<Posing> {
+    pub fn posed(&mut self, world: &World, placings: &Placings, tide: Tide) -> Result<Posing> {
         let stock = world.stock();
         let same = self
             .of
@@ -469,8 +553,10 @@ impl Bodies {
 
         let edition = placings.edition();
         let mut posing = Posing {
-            is_still: self.posed_as.as_ref() == Some(&edition),
+            is_still: self.posed_as.as_ref() == Some(&edition)
+                && (self.tide == Some(tide) || !self.heaves()),
             posed_as: Some(edition),
+            tide: Some(tide),
             ..Posing::default()
         };
 
@@ -490,27 +576,70 @@ impl Bodies {
                 Entry::Occupied(known) => *known.get(),
 
                 Entry::Vacant(unknown) => {
-                    *unknown.insert(self.poses(world, placing, &mut posing)?)
+                    *unknown.insert(self.poses(world, placing, &tide, &mut posing)?)
                 }
             };
 
             if is_bent_anew {
-                posing.bent_anew.push(slot);
+                let is_heaved = placing
+                    .pose
+                    .as_ref()
+                    .is_some_and(|pose| pose.swell().is_some());
+
+                if is_heaved {
+                    posing.heaved_anew.push(slot);
+                } else {
+                    posing.bent_anew.push(slot);
+                }
             }
         }
 
         Ok(posing)
     }
 
-    fn poses(&mut self, world: &World, placing: &Placing, posing: &mut Posing) -> Result<bool> {
+    fn heaves(&self) -> bool {
+        self.bodies.values().any(|body| {
+            body.last
+                .as_ref()
+                .is_some_and(|last| matches!(last.bent, Bent::ByWaves(_)))
+        })
+    }
+
+    fn poses(
+        &mut self,
+        world: &World,
+        placing: &Placing,
+        tide: &Tide,
+        posing: &mut Posing,
+    ) -> Result<bool> {
         let mesh = world.mesh(placing.mesh)?;
-        let (Some(pose), Some(held)) = (&placing.pose, &mesh.held) else {
+        let Some(pose) = &placing.pose else {
+            return Ok(false);
+        };
+        let key = Key::of(placing);
+
+        if let Some(swell) = pose.swell() {
+            let heaving = Heaving {
+                swell: *swell,
+                turned: placing.turned,
+                at: placing.at,
+                tide: *tide,
+            };
+
+            return Ok(posing.heaves(key, mesh, self.body(world, mesh, key)?, heaving));
+        }
+
+        let Some(held) = &mesh.held else {
             return Ok(false);
         };
 
-        let key = Key::of(placing);
+        Ok(posing
+            .plans(key, (mesh, held), self.body(world, mesh, key)?, pose)
+            .unwrap_or(false))
+    }
 
-        let body = match self.bodies.entry(key) {
+    fn body(&mut self, world: &World, mesh: &Mesh, key: Key) -> Result<&Body> {
+        Ok(match self.bodies.entry(key) {
             Entry::Occupied(had) => had.into_mut(),
 
             Entry::Vacant(none) => {
@@ -522,9 +651,7 @@ impl Bodies {
 
                 none.insert(body)
             }
-        };
-
-        Ok(posing.plans(key, (mesh, held), body, pose).unwrap_or(false))
+        })
     }
 
     pub fn cast(&self, world: &World, placing: &Placing, posing: &Posing) -> Result<Cast> {
@@ -586,10 +713,12 @@ impl Bodies {
             of,
             bodies,
             posed_as,
+            tide,
         } = self;
         let mut stood = posing.stood;
 
         *posed_as = posing.posed_as;
+        *tide = posing.tide;
         bodies.retain(|key, body| {
             body.last = stood.remove(key);
 

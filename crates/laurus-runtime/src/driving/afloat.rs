@@ -67,6 +67,16 @@ const DRIVEN: &str = r#"
 file = "drives.rhai"
 "#;
 
+const WAVES: &str = r#"
+[wind]
+toward = 40.0
+speed = 9.0
+
+[entities.lake.water]
+wide = 1000.0
+long = 1000.0
+"#;
+
 const DRIVES: &str = r#"
 fn each_step(seconds) {
     drive(me, 0.8, 0.5, 0.0);
@@ -126,8 +136,8 @@ fn asked_of_a_step(step: u64) -> Input {
         .with(HANDBRAKE, now(0.0))
 }
 
-fn taped_at(frames_a_second: u64) -> (Place, Driving, [Rolling; 2]) {
-    let (mut game, _) = begun("");
+fn taped_at(also: &str, frames_a_second: u64) -> (Place, Driving, [Rolling; 2]) {
+    let (mut game, _) = begun(also);
     let passed = Duration::from_nanos(1_000_000_000 / frames_a_second);
 
     while game.world.resource::<Clock>().steps < STEPS_TAPED {
@@ -186,13 +196,25 @@ fn back_from(section: &Table, scene: &Scene) -> Game {
 #[test]
 fn a_boat_driven_from_a_tape_ends_alike_at_thirty_and_at_a_hundred_and_forty_four_frames_a_second()
 {
-    let slow = taped_at(30);
-    let fast = taped_at(144);
+    let slow = taped_at("", 30);
+    let fast = taped_at("", 144);
 
     assert!(slow.0.at[0].hypot(slow.0.at[2]) > 8.0, "{:?}", slow.0);
     assert!(slow.0.bearing.abs() > 20.0, "{:?}", slow.0);
     assert_eq!(slow.1.gear, -1, "{:?}", slow.1);
     assert_eq!(slow, fast);
+}
+
+#[test]
+fn a_boat_driven_over_waves_from_a_tape_ends_alike_however_many_frames_there_are_a_second() {
+    let flat = taped_at("", 60);
+    let [slow, usual, fast] = [30, 60, 144].map(|rate| taped_at(WAVES, rate));
+
+    let leans = |(place, ..): &(Place, Driving, [Rolling; 2])| place.pitch.hypot(place.roll);
+
+    assert!(leans(&usual) > leans(&flat) + 1.0, "{usual:?} {flat:?}");
+    assert_eq!(slow, usual);
+    assert_eq!(fast, usual);
 }
 
 #[test]
@@ -252,13 +274,23 @@ fn a_script_drives_a_boat_and_hears_its_speed_its_engine_and_its_screws() {
 
 #[test]
 fn a_boat_saved_under_way_comes_back_under_way_with_its_rudder_as_it_was() {
-    let (mut game, scene) = begun(DRIVEN);
+    comes_back_under_way(DRIVEN);
+}
+
+#[test]
+fn a_boat_saved_on_a_wave_comes_back_on_that_wave() {
+    comes_back_under_way(&format!("{DRIVEN}{WAVES}"));
+}
+
+fn comes_back_under_way(also: &str) {
+    let (mut game, scene) = begun(also);
 
     played(&mut game, 200);
 
     let section = section(&mut game, &scene);
     let mut back = back_from(&section, &scene);
 
+    back.world.resource_mut::<Clock>().steps = game.world.resource::<Clock>().steps;
     back.world
         .resource_mut::<Scripts>()
         .read("drives.rhai", DRIVES)

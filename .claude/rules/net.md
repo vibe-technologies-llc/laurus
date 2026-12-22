@@ -132,6 +132,8 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   move goes evenly between the moments told, and lies as far in the past as the way there takes and a tenth of a
   second (`what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past`). What moves faster than
   150 m/s between two of them is put there at once.
+- **So is the sea it shows** (`Tides`, `water.md`), on the same late clock, or a boat told would ride waves that are not
+  there.
 - **What the host tells has the last word there** (`Follower`): a walker told is not walked by the physics of who joined
   (`WalkedApart`), a loose body is led by what is told, what a script there moved goes back, a region neither comes nor
   goes, and what the scene of who joined began with and the host has not is gone once all has been told. Where the host is

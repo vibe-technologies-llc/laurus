@@ -7,6 +7,7 @@ mod edges;
 mod hold;
 mod morph;
 mod reading;
+pub mod sea;
 mod spans;
 
 pub use crate::{

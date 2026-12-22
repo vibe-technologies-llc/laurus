@@ -45,9 +45,9 @@ mod stood;
 mod streaming;
 mod studio;
 mod sunward;
+mod swell;
 mod volume;
 mod wanted;
-mod waves;
 mod world;
 
 pub mod shaders {
@@ -102,6 +102,7 @@ pub use crate::{
     stillness::Stillness,
     streaming::{Brought, Raise, Stored, Streamed, Streaming},
     studio::{Filmed, Played, Sighting, Spent, Studio},
+    swell::Swell,
     wanted::Tells,
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,

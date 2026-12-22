@@ -1,6 +1,7 @@
-use glam::Vec3;
-use laurus_physics::{Body, Fluid, Moving, Solid};
-use laurus_scene::Place;
+use glam::{DVec2, Vec2, Vec3};
+use laurus_core::sea::Sea;
+use laurus_physics::{Body, Fluid, Moving, Solid, Walker, Walking};
+use laurus_scene::{Place, Tide, Water, Whole, Wind};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -106,4 +107,141 @@ fn wind_blows_a_light_thing_off_and_leaves_a_heavy_one() {
 
     assert!(yard.at(paper).z < -3.0, "{}", yard.at(paper));
     assert!(yard.at(crate_).z.abs() < 0.01, "{}", yard.at(crate_));
+}
+
+const SECONDS_TO_SETTLE: usize = 6;
+
+fn blown(speed: f32) -> (Whole, Wind) {
+    (
+        Whole,
+        Wind {
+            toward: 90.0,
+            speed,
+        },
+    )
+}
+
+fn lake(yard: &mut Yard, ripples: f32) {
+    let sheet = yard.put((
+        at([0.0; 3]),
+        Water {
+            ripples,
+            ..Water::default()
+        },
+    ));
+
+    yard.put_in(
+        sheet,
+        (
+            at([0.0, -10.0, 0.0]),
+            slab([400.0, 20.0, 400.0]),
+            Fluid::default(),
+        ),
+    );
+}
+
+#[test]
+fn a_light_board_lies_on_the_waves_and_leans_as_they_do() {
+    let mut yard = Yard::empty();
+    let sea = Sea::raised_by(Vec2::X, 12.0);
+
+    yard.put(blown(12.0));
+    lake(&mut yard, 1.0);
+
+    let board = yard.put((
+        at([20.0, 0.0, 7.0]),
+        of_density([0.8, 0.2, 0.8], 500.0),
+        Body::default(),
+    ));
+    let mut farthest_off: f64 = 0.0;
+    let mut squares_off: f64 = 0.0;
+    let mut highest: f64 = 0.0;
+    let mut most_leant: f32 = 0.0;
+
+    yard.steps(A_SECOND * SECONDS_TO_SETTLE);
+
+    for _ in 0..A_SECOND * 20 {
+        yard.steps(1);
+
+        let place = yard.place(board).clone();
+        let seconds = yard.world.resource::<Tide>().stepped;
+
+        let face = sea
+            .at(seconds)
+            .lifted(DVec2::new(place.at[0], place.at[2]), 0.0, 1.0);
+
+        let off = (place.at[1] - face.height).abs();
+
+        squares_off += off * off;
+        farthest_off = farthest_off.max(off);
+        highest = highest.max(face.height.abs());
+        most_leant = most_leant.max(place.pitch.abs()).max(place.roll.abs());
+    }
+
+    let mostly_off = (squares_off / (A_SECOND * 20) as f64).sqrt();
+
+    assert!(highest > 0.4, "{highest}");
+    assert!(mostly_off < 0.1 * highest, "{mostly_off} of {highest}");
+    assert!(farthest_off < 0.4 * highest, "{farthest_off} of {highest}");
+    assert!((4.0..45.0).contains(&most_leant), "{most_leant}");
+}
+
+#[test]
+fn a_calm_sheet_or_one_without_ripples_moves_nothing_and_lets_it_sleep() {
+    for (speed, ripples) in [(0.0, 1.0), (12.0, 0.0)] {
+        let mut yard = Yard::empty();
+
+        yard.put(blown(speed));
+        lake(&mut yard, ripples);
+
+        let raft = yard.put((
+            at([0.0, 0.0, 0.0]),
+            of_density([2.0, 0.4, 2.0], 500.0),
+            Body::default(),
+        ));
+
+        yard.steps(A_SECOND * 30);
+
+        let before = yard.at(raft);
+
+        yard.steps(A_SECOND);
+
+        assert!(before.length() < 0.01, "{before}");
+        assert_eq!(before, yard.at(raft));
+    }
+}
+
+#[test]
+fn a_swimmer_goes_up_and_down_with_the_waves() {
+    let mut yard = Yard::empty();
+    let sea = Sea::raised_by(Vec2::X, 12.0);
+
+    yard.put(blown(12.0));
+    lake(&mut yard, 1.0);
+
+    let swimmer = yard.put((at([5.0, -1.4, 5.0]), Walker::default()));
+    let mut depths = [f64::INFINITY, f64::NEG_INFINITY];
+    let mut heights = [f64::INFINITY, f64::NEG_INFINITY];
+
+    yard.steps(A_SECOND * SECONDS_TO_SETTLE);
+
+    for _ in 0..A_SECOND * 20 {
+        yard.steps(1);
+
+        let feet = yard.at(swimmer);
+        let seconds = yard.world.resource::<Tide>().stepped;
+
+        let face = sea.at(seconds).lifted(DVec2::new(feet.x, feet.z), 0.0, 1.0);
+
+        for (span, now) in [(&mut depths, face.height - feet.y), (&mut heights, feet.y)] {
+            *span = [span[0].min(now), span[1].max(now)];
+        }
+    }
+
+    assert!(yard.world.get::<Walking>(swimmer).is_some());
+    assert!(heights[1] - heights[0] > 0.5, "{heights:?}");
+    assert!(
+        depths[1] - depths[0] < 0.6 * (heights[1] - heights[0]),
+        "{depths:?}"
+    );
 }

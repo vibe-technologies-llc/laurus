@@ -33,8 +33,8 @@ use laurus_render::{
     Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind, World,
 };
 use laurus_scene::{
-    self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Unfolded, Value,
-    Whole,
+    self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
+    Value, Whole,
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
@@ -327,8 +327,7 @@ fn murk_of(murk: &scene::Murk, standing: &Standing) -> Murk {
 }
 
 fn wind_of(wind: &scene::Wind, blown_before: DVec2, passed: f64, seconds: f64) -> Wind {
-    let bearing = wind.toward.to_radians();
-    let toward = Vec2::new(bearing.sin(), -bearing.cos());
+    let toward = Vec2::from(wind.blows());
 
     Wind {
         toward,
@@ -518,13 +517,16 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
 
 impl Shown {
     fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
-        let beneath = self.under_water.iter().find(|beneath| beneath.holds(eye));
+        let beneath = self
+            .under_water
+            .iter()
+            .find_map(|beneath| beneath.murk_seen_from(eye));
 
         Scene {
             placings: self.placed.placings(),
             lamps: &self.lamps,
             sky: self.sky,
-            fog: beneath.map(|beneath| beneath.murk).or(self.fog),
+            fog: beneath.or(self.fog),
             murks: &self.murks,
             emitters: &self.emitters,
             decals: &self.decals,
@@ -1708,10 +1710,11 @@ impl Stage {
         shown.clouds = clouds.map(clouds_of);
 
         let since = world.resource::<Clock>().since_the_start.as_secs_f64();
+        let tide = world.resource::<Tide>().shown;
         let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
         let passed = since - mem::replace(&mut shown.since, since);
 
-        shown.wind = wind.map(|wind| wind_of(wind, blown, passed, since));
+        shown.wind = wind.map(|wind| wind_of(wind, blown, passed, tide));
     }
 
     pub fn hear(&mut self, mut desk: Option<&mut Desk>, view: &View, really_passed: Duration) {

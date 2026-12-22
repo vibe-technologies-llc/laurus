@@ -1,4 +1,5 @@
 import shared.shape;
+import shared.swelling;
 
 struct Bend
 {
@@ -19,6 +20,7 @@ struct Bend
     uint tree;
     uint levels;
     uint climbsFrom;
+    uint swell;
 };
 
 struct Box
@@ -62,6 +64,9 @@ struct Shift
 [[vk::binding(1, 0)]] StructuredBuffer<Joint> joints;
 [[vk::binding(2, 0)]] StructuredBuffer<Weighed> weighed;
 [[vk::binding(3, 0)]] StructuredBuffer<Rigid> rigids;
+[[vk::binding(4, 0)]] StructuredBuffer<Swell> swells;
+[[vk::binding(5, 0)]] StructuredBuffer<float> lines;
+[[vk::binding(6, 0)]] StructuredBuffer<float4> trains;
 [[vk::push_constant]] Bend bend;
 
 static const float STEPS = 32767.0;
@@ -83,6 +88,8 @@ static const uint NOTHING = 0xffffffff;
 static const uint BENDS_CORNERS = 0xffffffff;
 static const float ALL_WAYS = -1.0;
 static const uint ACROSS = 1 << 16;
+static const uint BENT_BY_JOINTS = 0xffffffff;
+static const uint NOWHERE = 0xffffffff;
 
 groupshared Box boxes[2 * THREADS];
 
@@ -249,6 +256,46 @@ uint turnOf(float3 normal, float3 tangent, float handed)
     float turn = round(1.0 + saturate((angle + PI) / (2.0 * PI)) * (STEPS - 1.0));
 
     return uint(int(turn * handed)) & 0xffff;
+}
+
+void standsAt(uint into, uint corner, float2 at, float3 stepsOff)
+{
+    uint word = into + corner * WORDS_OF_A_CORNER;
+    float2 fold = folded(float3(0.0, 1.0, 0.0));
+
+    heap[word] = paired(stepsOff.x, stepsOff.y);
+    heap[word + 1] = stepped(stepsOff.z)
+        | (turnOf(float3(0.0, 1.0, 0.0), float3(1.0, 0.0, 0.0), 1.0) << 16);
+    heap[word + 2] = paired(fold.x, fold.y);
+    heap[word + 3] = asuint(at.x);
+    heap[word + 4] = asuint(at.y);
+}
+
+void swellsAt(uint corner)
+{
+    Swell swell = swells[bend.swell];
+    uint2 line = uint2(corner % swell.linesAcross, corner / swell.linesAcross);
+    float2 at = float2(
+        lines[swell.firstLine + line.x],
+        lines[swell.firstLine + swell.linesAcross + line.y]);
+    float2 off = round(at / swell.half * STEPS) / STEPS;
+
+    at = off * swell.half;
+
+    float2 place = swell.fromTheEye + swell.right * at.x + swell.down * at.y;
+    float between = swell.apartAt(at);
+    float height = heightOfTheWaves(trains, 0, place, swell.strength, between);
+
+    standsAt(bend.into, corner, at, float3(off.x, height / swell.high, off.y));
+
+    if (swell.intoBefore == NOWHERE)
+    {
+        return;
+    }
+
+    float before = heightOfTheWaves(trains, MOST_WAVES, place, swell.strengthBefore, between);
+
+    standsAt(swell.intoBefore, corner, at, float3(off.x, before / swell.highBefore, off.y));
 }
 
 Box bare()
@@ -429,6 +476,13 @@ void computeMain(
 
     if (thread.x >= ACROSS || corner >= bend.corners)
     {
+        return;
+    }
+
+    if (bend.swell != BENT_BY_JOINTS)
+    {
+        swellsAt(corner);
+
         return;
     }
 

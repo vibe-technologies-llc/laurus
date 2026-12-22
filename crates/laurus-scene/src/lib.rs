@@ -39,7 +39,7 @@ pub use crate::{
     changed::Rows,
     changes::Changes,
     clips::{Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
-    clock::Clock,
+    clock::{Clock, Tide},
     curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},

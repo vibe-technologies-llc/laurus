@@ -3,6 +3,7 @@ module world;
 import generated.colour;
 import shared.viewed;
 import shared.shape;
+import shared.swelling;
 
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
@@ -62,7 +63,6 @@ static const float WAYS_A_PICTURE_IS_LAID = 8.0;
 static const float SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER = 0.4;
 static const float LEAST_OF_A_WAVE_SEEN = 1e-3;
 static const float LEAST_ABOVE_THE_WATER = 0.01;
-static const float CARRIES_THE_SHORTER_BY = 2.0;
 
 public struct Instance
 {
@@ -1259,7 +1259,7 @@ public Surface surfaceOf(
         bulge = reached.bulgeUnder;
     }
 
-    surface.bulge = max(dot(bulge, surface.facing), 0.0);
+    surface.bulge = surface.waved ? 0.0 : max(dot(bulge, surface.facing), 0.0);
     surface.strays = 0.0;
 
     float3 smooth = (material.flags & GROUND) != 0

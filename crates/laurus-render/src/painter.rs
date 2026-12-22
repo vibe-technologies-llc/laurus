@@ -241,15 +241,20 @@ impl Painter {
             return;
         }
 
+        let swelling = &readied.posing.swelling;
+
         graph
             .bend(
                 &self.bent,
                 (bent::bound::HEAP, &world.heap),
                 eye.bodies.bends(&readied.posing),
             )
-            .is_given(bent::bound::JOINTS, &readied.posing.joints)
+            .is_given(bent::bound::JOINTS, &readied.posing.joints_or_nothing())
             .is_given(bent::bound::WEIGHED, &readied.posing.weighed_or_nothing())
-            .is_given(bent::bound::RIGIDS, &readied.posing.rigids_or_nothing());
+            .is_given(bent::bound::RIGIDS, &readied.posing.rigids_or_nothing())
+            .is_given(bent::bound::SWELLS, &swelling.swells_or_nothing())
+            .is_given(bent::bound::LINES, &swelling.lines_or_nothing())
+            .is_given(bent::bound::TRAINS, &swelling.trains_or_nothing());
     }
 
     fn surfaces<'a>(

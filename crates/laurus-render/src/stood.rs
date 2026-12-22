@@ -55,8 +55,9 @@ impl Ball {
     }
 
     fn of(placing: &Placing, cast: &Cast) -> Self {
-        let centre = Vec3::from(cast.grid.centre) + cast.over.centre * cast.grid.half;
-        let halves = placing.turned * Mat3::from_diagonal(cast.over.half * cast.grid.half);
+        let half = Vec3::new(1.0, cast.high, 1.0) * cast.grid.half;
+        let centre = Vec3::from(cast.grid.centre) + cast.over.centre * half;
+        let halves = placing.turned * Mat3::from_diagonal(cast.over.half * half);
         let reach = halves.x_axis.abs() + halves.y_axis.abs() + halves.z_axis.abs();
 
         Self {

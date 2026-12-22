@@ -25,7 +25,7 @@ use laurus_physics::{
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
 use laurus_scene::{
-    Clock, Known, Part, Registry, Scene, everything_stands, remembers_where_it_was,
+    Clock, Known, Part, Registry, Scene, Tide, everything_stands, remembers_where_it_was,
 };
 use laurus_script::{
     Script, Scripting, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame,
@@ -226,6 +226,7 @@ impl Default for Game {
 
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
+        world.init_resource::<Tide>();
         world.init_resource::<Bound>();
 
         let controls = &mut world.resource_mut::<Bound>().0;
@@ -771,6 +772,7 @@ impl Game {
 
             self.left_over = left;
             self.world.resource_mut::<Asked>().0 = asked.clone();
+            self.turns_the_tide();
 
             {
                 let _steps = span("take a fixed step");
@@ -798,6 +800,7 @@ impl Game {
         clock.share_of_a_step = self.left_over.div_duration_f32(STEP).min(1.0);
 
         self.world.resource_mut::<Asked>().0 = frame.clone();
+        self.turns_the_tide();
 
         {
             let _follows = span("bring the game up to the frame");
@@ -826,6 +829,12 @@ impl Game {
             at_the_screen,
             record: None,
         }
+    }
+
+    fn turns_the_tide(&mut self) {
+        let clock = *self.world.resource::<Clock>();
+
+        self.world.resource_mut::<Tide>().follows(&clock, STEP);
     }
 
     pub fn has_one_order(&mut self) -> Result<()> {

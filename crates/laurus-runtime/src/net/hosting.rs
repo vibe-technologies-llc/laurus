@@ -11,7 +11,7 @@ use laurus_physics::{Body, rests};
 use laurus_scene::{Clock, Packs, Registry};
 
 use super::{
-    CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS,
+    CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, TIDE, WORDS,
 };
 use crate::{
     cutscenes::{Rollings, what_rolls},
@@ -28,6 +28,7 @@ use crate::{
         rolls::{Roll, RollsToldTo, rolls_written},
         stood::{Stood, stood_written},
         telling::{ToTell, ToldTo},
+        tides::{self, tide_of},
     },
     person::Person,
     record::Contents,
@@ -204,7 +205,13 @@ impl Net {
 
         world.insert_resource(AlsoLooked(also_looked));
 
+        let tide = tide_of(world).map(|seconds| tides::Stood { at, seconds }.written());
+
         for one in to_send {
+            if let Some(tide) = &tide {
+                self.sends(one.to, Channel::Unreliable, TIDE, tide);
+            }
+
             self.tells_one(at, one);
         }
     }

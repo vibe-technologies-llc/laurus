@@ -1,0 +1,338 @@
+use std::{borrow::Cow, iter::repeat_n};
+
+use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
+use laurus_core::{
+    Corner, Grid,
+    sea::{Phased, Sea},
+};
+
+use crate::{
+    bodies::{Reach, or_nothing},
+    crowd::Wind,
+    shaders,
+};
+
+const METRES_BETWEEN_THE_FINEST_LINES: f64 = 0.25;
+const LINES_AS_FINE: f64 = 40.0;
+const METRES_BETWEEN_LINES_NO_WAVE_IS_LEFT_BETWEEN: f64 = 32.0;
+const STEPS_OF_A_CORNER: f64 = 32767.0;
+const STEPS_BETWEEN_TWO_LINES: f64 = 2.0;
+const LEAST_HIGH: f64 = 0.05;
+const NO_LINE: [u8; 4] = [0; 4];
+const NO_TRAIN: [u8; 16] = [0; 16];
+const NOWHERE: u32 = u32::MAX;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Swell {
+    pub half: Vec2,
+    pub strength: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tide {
+    pub wind: Option<Wind>,
+    pub eye: DVec3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heaving {
+    pub swell: Swell,
+    pub turned: Mat3,
+    pub at: DVec3,
+    pub tide: Tide,
+}
+
+#[derive(Default)]
+pub struct Swelling {
+    swells: Vec<u8>,
+    lines: Vec<u8>,
+    trains: Vec<u8>,
+}
+
+fn sea_of(wind: Option<&Wind>) -> (Sea, f64) {
+    wind.map_or((Sea::CALM, 0.0), |wind| {
+        (
+            Sea::raised_by(wind.toward, wind.metres_a_second),
+            wind.seconds,
+        )
+    })
+}
+
+pub fn waves(wind: Option<&Wind>, eye: DVec3) -> Phased {
+    let (sea, seconds) = sea_of(wind);
+
+    sea.phased(seconds, DVec2::new(eye.x, eye.z))
+}
+
+fn finest_on(half: f64) -> f64 {
+    METRES_BETWEEN_THE_FINEST_LINES.max(half / STEPS_OF_A_CORNER * STEPS_BETWEEN_TWO_LINES)
+}
+
+fn doublings_that_show(finest: f64) -> f64 {
+    (METRES_BETWEEN_LINES_NO_WAVE_IS_LEFT_BETWEEN / finest)
+        .log2()
+        .ceil()
+}
+
+fn lines_across(half: f64, finest: f64) -> usize {
+    let doublings = (2.0 * half / finest / LINES_AS_FINE)
+        .log2()
+        .ceil()
+        .clamp(0.0, doublings_that_show(finest));
+    let to_one_side = LINES_AS_FINE + doublings * (LINES_AS_FINE / 2.0 + 2.0) + 2.0;
+    let all_as_fine = 2.0 * half / finest + 3.0;
+
+    (2.0 * to_one_side).min(all_as_fine).ceil() as usize
+}
+
+fn lines_about(eye: f64, half: f64, finest: f64) -> Vec<f32> {
+    let count = lines_across(half, finest);
+    let eye = eye.clamp(-half, half) / finest;
+    let edge = half / finest;
+    let farthest = LINES_AS_FINE * doublings_that_show(finest).exp2();
+    let middle = eye.floor() as i64;
+
+    let onward = |way: i64| {
+        let mut at = middle;
+        let mut lines = Vec::new();
+
+        while ((way * at) as f64) < edge.min(way as f64 * eye + farthest) {
+            if (at as f64).abs() < edge {
+                lines.push(at);
+            }
+
+            let coarsest = ((at as f64 - eye).abs() / LINES_AS_FINE)
+                .max(1.0)
+                .log2()
+                .ceil()
+                .exp2() as i64;
+            let aligned = if at == 0 {
+                coarsest
+            } else {
+                1 << at.trailing_zeros()
+            };
+
+            at += way * coarsest.min(aligned);
+        }
+
+        lines
+    };
+    let mut before = onward(-1);
+
+    before.retain(|line| *line != middle);
+    before.reverse();
+
+    let mut lines: Vec<f32> = [-half as f32]
+        .into_iter()
+        .chain(
+            before
+                .into_iter()
+                .chain(onward(1))
+                .map(|line| (line as f64 * finest) as f32),
+        )
+        .take(count - 1)
+        .collect();
+
+    lines.extend(repeat_n(half as f32, count - lines.len()));
+
+    lines
+}
+
+fn halves(half: Vec2) -> (DVec2, f64) {
+    let half = half.as_dvec2();
+
+    (half, half.max_element())
+}
+
+pub fn lattice_of(half: Vec2) -> (Grid, Vec<u8>, Vec<u32>) {
+    let (sides, longest) = halves(half);
+    let finest = finest_on(longest);
+
+    let [across, along] = sides.to_array().map(|side| lines_about(0.0, side, finest));
+    let grid = Grid {
+        centre: [0.0; 3],
+        half: longest as f32,
+    };
+
+    let corners = along
+        .iter()
+        .flat_map(|z| across.iter().map(move |x| [*x, *z]))
+        .flat_map(|[x, z]| {
+            grid.packed(&Corner {
+                position: [x, 0.0, z],
+                normal: Vec3::Y.to_array(),
+                tangent: [1.0, 0.0, 0.0, 1.0],
+                at: [x, z],
+            })
+        })
+        .collect();
+    let row = across.len() as u32;
+    let indices = (0..along.len() as u32 - 1)
+        .flat_map(|down| (0..row - 1).map(move |right| down * row + right))
+        .flat_map(|first| {
+            [
+                first + row,
+                first + row + 1,
+                first + 1,
+                first + row,
+                first + 1,
+                first,
+            ]
+        })
+        .collect();
+
+    (grid, corners, indices)
+}
+
+impl Heaving {
+    pub fn high(&self) -> f32 {
+        let (sea, _) = sea_of(self.tide.wind.as_ref());
+
+        (sea.highest() * f64::from(self.swell.strength)).max(LEAST_HIGH) as f32
+    }
+
+    pub fn over(&self) -> Reach {
+        let half = self.swell.half / self.swell.half.max_element();
+
+        Reach {
+            centre: Vec3::ZERO,
+            half: Vec3::new(half.x, 1.0, half.y),
+        }
+    }
+
+    pub fn half(&self) -> f32 {
+        self.swell.half.max_element()
+    }
+}
+
+impl Swelling {
+    pub fn swells_or_nothing(&self) -> Cow<'_, [u8]> {
+        or_nothing(&self.swells, &shaders::Swell::ZEROED.bytes())
+    }
+
+    pub fn lines_or_nothing(&self) -> Cow<'_, [u8]> {
+        or_nothing(&self.lines, &NO_LINE)
+    }
+
+    pub fn trains_or_nothing(&self) -> Cow<'_, [u8]> {
+        or_nothing(&self.trains, &NO_TRAIN)
+    }
+
+    pub fn goes(&mut self, now: &Heaving, before: Option<(&Heaving, u32)>) -> u32 {
+        let number = (self.swells.len() / size_of::<shaders::Swell>()) as u32;
+        let first_line = (self.lines.len() / size_of::<f32>()) as u32;
+        let (sides, longest) = halves(now.swell.half);
+        let finest = finest_on(longest);
+
+        let from_the_eye = now.at - now.tide.eye;
+        let [right, down] = [now.turned.x_axis, now.turned.z_axis].map(|axis| axis.as_dvec3());
+
+        let eye_at = DVec2::new((-from_the_eye).dot(right), (-from_the_eye).dot(down));
+        let [across, along] = [(eye_at.x, sides.x), (eye_at.y, sides.y)]
+            .map(|(eye, half)| lines_about(eye, half, finest));
+
+        let swell = shaders::Swell {
+            right: [right.x as f32, right.z as f32],
+            down: [down.x as f32, down.z as f32],
+            from_the_eye: [from_the_eye.x as f32, from_the_eye.z as f32],
+            eye_at: eye_at.clamp(-sides, sides).as_vec2().to_array(),
+            half: longest as f32,
+            high: now.high(),
+            high_before: before.map_or(1.0, |(was, _)| was.high()),
+            strength: now.swell.strength,
+            strength_before: before.map_or(0.0, |(was, _)| was.swell.strength),
+            finest: finest as f32,
+            apart_by_distance: (2.0 / LINES_AS_FINE) as f32,
+            into_before: before.map_or(NOWHERE, |(_, into)| into),
+            lines_across: across.len() as u32,
+            first_line,
+        };
+
+        self.swells.extend(swell.bytes());
+        self.lines.extend(
+            across
+                .iter()
+                .chain(&along)
+                .flat_map(|line| line.to_ne_bytes()),
+        );
+
+        if self.trains.is_empty() {
+            let winds = [
+                now.tide.wind.as_ref(),
+                before.map_or(now.tide.wind.as_ref(), |(was, _)| was.tide.wind.as_ref()),
+            ];
+
+            self.trains.extend(
+                winds
+                    .into_iter()
+                    .flat_map(|wind| waves(wind, now.tide.eye))
+                    .flatten()
+                    .flat_map(f32::to_ne_bytes),
+            );
+        }
+
+        number
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec2;
+
+    use super::{
+        LINES_AS_FINE, METRES_BETWEEN_LINES_NO_WAVE_IS_LEFT_BETWEEN, finest_on, lattice_of,
+        lines_about, lines_across,
+    };
+
+    #[test]
+    fn lines_lie_close_about_the_eye_and_wide_far_from_it_from_edge_to_edge() {
+        for half in [3.0_f64, 60.0, 360.0, 5000.0, 50_000.0] {
+            let finest = finest_on(half);
+
+            for eye in [0.0, 1.3, -half, half * 0.61, half * 4.0] {
+                let lines = lines_about(eye, half, finest);
+                let within = eye.clamp(-half, half);
+
+                assert_eq!(lines.len(), lines_across(half, finest));
+                assert!((f64::from(lines[0]) + half).abs() < 1e-2);
+                assert!((f64::from(lines[lines.len() - 1]) - half).abs() < 1e-2);
+                assert!(lines.is_sorted());
+
+                let waved = 0.9 * LINES_AS_FINE * METRES_BETWEEN_LINES_NO_WAVE_IS_LEFT_BETWEEN;
+
+                for pair in lines.windows(2) {
+                    let apart = f64::from(pair[1] - pair[0]);
+                    let away = f64::from(pair[0]) - within;
+                    let away = away.abs().min((f64::from(pair[1]) - within).abs());
+
+                    assert!(
+                        away > waved || apart <= finest.max(0.11 * away) * 1.001 + 1e-3,
+                        "{apart} at {away} of {half}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_stays_where_it_is_as_the_eye_goes_by() {
+        let [here, there] = [100.1, 100.4].map(|eye| lines_about(eye, 300.0, 0.25));
+
+        let stays = here
+            .iter()
+            .filter(|line| there.iter().any(|other| (*line - other).abs() < 1e-4))
+            .count();
+
+        assert!(stays * 20 > here.len() * 19, "{stays} of {}", here.len());
+    }
+
+    #[test]
+    fn a_lattice_has_two_triangles_between_any_four_corners() {
+        let (_, corners, indices) = lattice_of(Vec2::new(40.0, 25.0));
+        let [across, along] = [40.0, 25.0].map(|half| lines_across(half, 0.25));
+
+        assert_eq!(corners.len(), across * along * 20);
+        assert_eq!(indices.len(), (across - 1) * (along - 1) * 6);
+        assert!(indices.iter().all(|at| (*at as usize) < across * along));
+    }
+}

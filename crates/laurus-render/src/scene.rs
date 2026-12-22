@@ -11,6 +11,7 @@ use crate::{
     particles::Emitter,
     placings::Placings,
     stillness::Stillness,
+    swell::Swell,
     world::MeshId,
 };
 
@@ -131,19 +132,38 @@ impl View {
 }
 
 #[derive(Clone, Debug)]
-pub struct Pose {
+pub struct Pose(Posed);
+
+#[derive(Clone, Debug)]
+enum Posed {
+    ByJoints(Jointed),
+    ByWaves(Swell),
+}
+
+#[derive(Clone, Debug, Default)]
+struct Jointed {
     joints: Arc<[[[f32; 4]; 3]]>,
     weights: Arc<[f32]>,
     pivots: Arc<[Vec3]>,
     keeps_volume: f32,
 }
 
-impl PartialEq for Pose {
+impl PartialEq for Jointed {
     fn eq(&self, other: &Self) -> bool {
         (Arc::ptr_eq(&self.joints, &other.joints) || self.joints == other.joints)
             && (Arc::ptr_eq(&self.weights, &other.weights) || self.weights == other.weights)
             && (Arc::ptr_eq(&self.pivots, &other.pivots) || self.pivots == other.pivots)
             && self.keeps_volume.to_bits() == other.keeps_volume.to_bits()
+    }
+}
+
+impl PartialEq for Pose {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Posed::ByJoints(one), Posed::ByJoints(other)) => one == other,
+            (Posed::ByWaves(one), Posed::ByWaves(other)) => one == other,
+            _ => false,
+        }
     }
 }
 
@@ -234,7 +254,7 @@ impl Pose {
     ];
 
     pub fn of(joints: impl IntoIterator<Item = [[f32; 4]; 3]>) -> Self {
-        Self {
+        Self(Posed::ByJoints(Jointed {
             joints: joints
                 .into_iter()
                 .map(|rows| {
@@ -245,54 +265,78 @@ impl Pose {
                     }
                 })
                 .collect(),
-            weights: Arc::default(),
-            pivots: Arc::default(),
-            keeps_volume: 0.0,
+            ..Jointed::default()
+        }))
+    }
+
+    pub const fn swelling(swell: Swell) -> Self {
+        Self(Posed::ByWaves(swell))
+    }
+
+    pub(crate) const fn swell(&self) -> Option<&Swell> {
+        match &self.0 {
+            Posed::ByWaves(swell) => Some(swell),
+            Posed::ByJoints(_) => None,
+        }
+    }
+
+    const fn jointed(&self) -> Option<&Jointed> {
+        match &self.0 {
+            Posed::ByJoints(jointed) => Some(jointed),
+            Posed::ByWaves(_) => None,
+        }
+    }
+
+    fn with(self, changed: impl FnOnce(Jointed) -> Jointed) -> Self {
+        match self.0 {
+            Posed::ByJoints(jointed) => Self(Posed::ByJoints(changed(jointed))),
+            Posed::ByWaves(_) => self,
         }
     }
 
     #[must_use]
     pub fn weighed(self, weights: impl IntoIterator<Item = f32>) -> Self {
-        Self {
+        self.with(|jointed| Jointed {
             weights: weights
                 .into_iter()
                 .map(|weight| if weight.is_finite() { weight } else { 0.0 })
                 .collect(),
-            ..self
-        }
+            ..jointed
+        })
     }
 
     #[must_use]
     pub fn keeping_volume(self, share: f32, pivots: &Arc<[Vec3]>) -> Self {
-        Self {
+        self.with(|jointed| Jointed {
             keeps_volume: if share.is_nan() {
                 0.0
             } else {
                 share.clamp(0.0, 1.0)
             },
             pivots: Arc::clone(pivots),
-            ..self
-        }
+            ..jointed
+        })
     }
 
-    pub(crate) const fn volume_kept(&self) -> f32 {
-        self.keeps_volume
+    pub(crate) fn volume_kept(&self) -> f32 {
+        self.jointed().map_or(0.0, |jointed| jointed.keeps_volume)
     }
 
     pub(crate) fn pivot(&self, joint: usize) -> Vec3 {
-        self.pivots
-            .get(joint)
-            .copied()
+        self.jointed()
+            .and_then(|jointed| jointed.pivots.get(joint).copied())
             .filter(|pivot| pivot.is_finite())
             .unwrap_or(Vec3::ZERO)
     }
 
     pub(crate) fn weights(&self) -> &[f32] {
-        &self.weights
+        self.jointed().map_or(&[], |jointed| &jointed.weights)
     }
 
     pub(crate) fn joint(&self, index: usize) -> [[f32; 4]; 3] {
-        self.joints.get(index).copied().unwrap_or(Self::UNMOVED)
+        self.jointed()
+            .and_then(|jointed| jointed.joints.get(index).copied())
+            .unwrap_or(Self::UNMOVED)
     }
 }
 

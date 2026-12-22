@@ -13,7 +13,7 @@ use laurus_physics::{
     bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow, limbs_hold,
     thickets_stand, vehicles_drive, walkers_walk,
 };
-use laurus_scene::{Clock, Place, remembers_where_it_was};
+use laurus_scene::{Clock, Place, Tide, remembers_where_it_was};
 
 pub const A_SECOND: usize = 60;
 
@@ -48,6 +48,7 @@ impl Yard {
             passed: Duration::from_secs(1) / A_SECOND as u32,
             ..Clock::default()
         });
+        world.init_resource::<Tide>();
         step.add_systems(
             (
                 remembers_where_it_was,
@@ -87,6 +88,16 @@ impl Yard {
     pub fn steps(&mut self, steps: usize) {
         for _ in 0..steps {
             self.step.run(&mut self.world);
+
+            let mut clock = self.world.resource_mut::<Clock>();
+
+            clock.steps += 1;
+
+            let clock = *clock;
+
+            self.world
+                .resource_mut::<Tide>()
+                .follows(&clock, clock.passed);
         }
     }
 

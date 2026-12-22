@@ -217,6 +217,12 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
   anything does, until the fluid itself is changed.
+- **Under a `water` that a wind lifts, its surface is that of the waves that are drawn** (`Seas`, `Swells`, `water.md`):
+  each of the eight points is under the wave over it, is pushed square to that wave's face and is carried round as the
+  water under a wave goes, less with depth. So what is light lies on the waves and leans as they do
+  (`a_light_board_lies_on_the_waves_and_leans_as_they_do`), a long hull bridges the short ones, and who swims goes up and
+  down with them. What stands in a crest over the top of the shape is looked for apart, since nothing touches the shape
+  there. Within `WAVES_FELT_BENEATH` times the highest wave nothing sleeps; in a calm all does.
 - **A `walker` feels it by the same arithmetic** (`Steeped`), of its own `kilograms`, its `density` and the face it
   turns to the flow: its whole front upright, its width alone swimming. What that does to it is in *Swimming and wind*.
 

@@ -419,6 +419,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/net/moves.rs",
         TriedBy(&["what_a_host_says_moves_in_any_bytes_is_read_back_or_refused"]),
     ),
+    (
+        "laurus-runtime/src/net/tides.rs",
+        TriedBy(&["how_far_a_host_says_its_sea_has_come_in_any_bytes_is_read_back_or_refused"]),
+    ),
     ("laurus-runtime/src/packs.rs", TriedBy(MANIFESTS)),
     ("laurus-runtime/src/pads.rs", TriedBy(PADS)),
     ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),

@@ -48,7 +48,7 @@ fn told_as_if_never_before(placings: &Placings, filler: &Placing) -> Placings {
     again
 }
 
-fn of_a_half(bits: u16) -> f32 {
+pub(crate) fn of_a_half(bits: u16) -> f32 {
     let [sign, power, share] = [bits >> 15, bits >> 10 & 31, bits & 1023].map(f32::from);
 
     let size = if power > 0.0 {

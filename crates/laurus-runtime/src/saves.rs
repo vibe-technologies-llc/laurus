@@ -20,7 +20,7 @@ use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
 use laurus_physics::{Driving, Midstride, Moving, Walking};
 use laurus_render::{Likeness, LikenessId};
-use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Whole, undated};
+use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Tide, Whole, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
 use toml::{Table, Value};
 
@@ -655,6 +655,8 @@ impl Saved {
     fn sets_the_clock(&self, world: &mut World) {
         let whole = |key| self.held.get(key).and_then(Value::as_integer);
         let steps = whole(STEPS_TAKEN).and_then(|steps| u64::try_from(steps).ok());
+
+        world.insert_resource(Tide::default());
 
         let mut clock = world.resource_mut::<Clock>();
 

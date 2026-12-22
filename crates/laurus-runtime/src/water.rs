@@ -1,13 +1,20 @@
 use std::collections::BTreeMap;
 
-use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
-use glam::{DVec3, Mat3, Vec3};
-use laurus_core::{Besides, Corner, Grid};
-use laurus_render::{
-    ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Shape, Stillness,
-    Textured, World,
+use bevy_ecs::{
+    entity::Entity,
+    query::{With, Without},
+    world::World as Entities,
 };
-use laurus_scene::{Standing, Water};
+use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
+use laurus_core::{
+    Besides, Corner, Grid,
+    sea::{Sea, SeaNow},
+};
+use laurus_render::{
+    ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Pose, Shape,
+    Stillness, Swell, Textured, World,
+};
+use laurus_scene::{Standing, Tide, Water, Whole, Wind};
 
 use crate::{
     error::{Error, Result},
@@ -20,6 +27,7 @@ const SEEN_SO_MANY_TIMES_AS_FAR: f32 = 4.0;
 const THROWN_FORWARD: f32 = 0.7;
 const SHARE_OF_GREY_IN_THE_MURK: f32 = 0.25;
 const ENDS_AT_ITS_FACE: f32 = 0.01;
+const LEAST_UPRIGHT: f32 = 0.9999;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,21 +36,29 @@ struct Asked {
     scale: f32,
 }
 
+struct Made {
+    still: MeshId,
+    swelling: Option<MeshId>,
+    parcel: ParcelId,
+}
+
 struct Sheet {
     asked: Asked,
-    made: Option<(MeshId, ParcelId)>,
+    made: Option<Made>,
 }
 
 pub struct Beneath {
+    sea: Option<(SeaNow, f64)>,
     from_the_sheet: Mat3,
     at: DVec3,
     half: Vec3,
-    pub murk: Fog,
+    murk: Fog,
 }
 
 #[derive(Default)]
 pub struct Waters {
     sheets: BTreeMap<Entity, Sheet>,
+    sea: Option<SeaNow>,
 }
 
 fn dressed(water: &Water) -> Material {
@@ -72,7 +88,10 @@ fn half_of(water: &Water) -> Vec3 {
     Vec3::new(water.wide, 0.0, water.long) * 0.5
 }
 
-fn sheet(Asked { water, scale }: &Asked, world: &World) -> laurus_render::Result<(MeshId, Parcel)> {
+fn sheet(
+    Asked { water, scale }: &Asked,
+    world: &World,
+) -> laurus_render::Result<(MeshId, Option<MeshId>, Parcel)> {
     let half = half_of(water);
     let grid = Grid {
         centre: [0.0; 3],
@@ -95,7 +114,7 @@ fn sheet(Asked { water, scale }: &Asked, world: &World) -> laurus_render::Result
     let mut loader = world.loader();
 
     let material = loader.material(&dressed(water))?;
-    let mesh = loader.mesh(&Shape {
+    let still = loader.mesh(&Shape {
         grid,
         corners: &corners,
         indices: &TWO_TRIANGLES,
@@ -105,11 +124,31 @@ fn sheet(Asked { water, scale }: &Asked, world: &World) -> laurus_render::Result
         morphs: &[],
     })?;
 
-    Ok((mesh, loader.parcel()?))
+    let swelling = (water.ripples > 0.0)
+        .then(|| loader.sheet_of_water(flat(half * *scale), material))
+        .transpose()?;
+
+    Ok((still, swelling, loader.parcel()?))
+}
+
+const fn flat(of: Vec3) -> Vec2 {
+    Vec2::new(of.x, of.z)
+}
+
+fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
+    let shown = entities.resource::<Tide>().shown;
+    let mut winds = entities.query_filtered::<&Wind, With<Whole>>();
+
+    let wind = winds.iter(entities).next()?;
+
+    Some(Sea::raised_by(Vec2::from(wind.blows()), wind.speed).at(shown))
+        .filter(|sea| !sea.is_calm())
 }
 
 impl Waters {
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
+        self.sea = sea_in(entities);
+
         let mut waters = entities.query_filtered::<(Entity, &Water, &Standing), Without<Afar>>();
 
         let asked: BTreeMap<Entity, Asked> = waters
@@ -146,10 +185,16 @@ impl Waters {
     }
 
     pub fn beneath(&self, entity: Entity, standing: &Standing) -> Option<Beneath> {
-        let water = &self.sheets.get(&entity)?.asked.water;
+        let Asked { water, .. } = &self.sheets.get(&entity)?.asked;
         let colour = Vec3::from(water.colour);
+        let sea = self
+            .sea
+            .clone()
+            .filter(|_| water.ripples > 0.0)
+            .map(|sea| (sea, f64::from(water.ripples)));
 
         Some(Beneath {
+            sea,
             from_the_sheet: standing.turned.inverse(),
             at: standing.at,
             half: half_of(water),
@@ -168,24 +213,55 @@ impl Waters {
     }
 
     pub fn stood(&self, entity: Entity, standing: &Standing) -> Option<Placing> {
-        let (mesh, _) = self.sheets.get(&entity)?.made?;
-
-        Some(Placing {
+        let Sheet { asked, made } = self.sheets.get(&entity)?;
+        let made = made.as_ref()?;
+        let still = Placing {
             whose: u64::from(entity.index_u32()) << 32,
-            mesh,
+            mesh: made.still,
             turned: standing.turned,
             at: standing.at,
             pose: None,
             stillness: Stillness::Moves,
+        };
+        let is_level = standing.toward(Vec3::Y).y > LEAST_UPRIGHT;
+
+        Some(match made.swelling {
+            Some(mesh) if self.sea.is_some() && is_level => Placing {
+                mesh,
+                turned: standing.turned * asked.scale.recip(),
+                pose: Some(Pose::swelling(Swell {
+                    half: flat(half_of(&asked.water) * asked.scale),
+                    strength: asked.water.ripples,
+                })),
+                ..still
+            },
+            _ => still,
         })
     }
 }
 
 impl Beneath {
-    pub fn holds(&self, eye: DVec3) -> bool {
+    fn risen_at(&self, eye: DVec3) -> f64 {
+        self.sea.as_ref().map_or(0.0, |(sea, strength)| {
+            sea.lifted(DVec2::new(eye.x, eye.z), 0.0, *strength).height
+        })
+    }
+
+    pub fn murk_seen_from(&self, eye: DVec3) -> Option<Fog> {
+        let risen = self.risen_at(eye);
+
+        self.holds(eye, risen).then_some(Fog {
+            level: self.murk.level + risen,
+            ..self.murk
+        })
+    }
+
+    fn holds(&self, eye: DVec3, risen: f64) -> bool {
         let within = self.from_the_sheet * (eye - self.at).as_vec3();
 
-        within.y < 0.0 && within.x.abs() <= self.half.x && within.z.abs() <= self.half.z
+        f64::from(within.y) < risen
+            && within.x.abs() <= self.half.x
+            && within.z.abs() <= self.half.z
     }
 }
 
@@ -204,17 +280,21 @@ impl Sheet {
     }
 
     fn goes(self, world: &mut World) {
-        if let Some((_, parcel)) = self.made {
-            world.let_go(parcel);
+        if let Some(made) = self.made {
+            world.let_go(made.parcel);
         }
     }
 }
 
-fn made(asked: &Asked, world: &mut World) -> Result<(MeshId, ParcelId)> {
+fn made(asked: &Asked, world: &mut World) -> Result<Made> {
     let rendering = |source| Error::Render { source };
 
-    let (mesh, parcel) = sheet(asked, world).map_err(rendering)?;
+    let (still, swelling, parcel) = sheet(asked, world).map_err(rendering)?;
     let parcel = world.take_in(parcel).map_err(rendering)?;
 
-    Ok((mesh, parcel))
+    Ok(Made {
+        still,
+        swelling,
+        parcel,
+    })
 }

@@ -1,6 +1,7 @@
 module viewed;
 
-public static const uint MOST_WAVES = 128;
+import shared.swelling;
+
 public static const uint MOST_MURKS = 16;
 
 public struct Murk

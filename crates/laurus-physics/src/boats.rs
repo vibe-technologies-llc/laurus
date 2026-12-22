@@ -19,6 +19,7 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     parts::Body,
     physics::{Embodied, InSolids, Physics, turn_of, wide},
+    swells::Seas,
     vehicles::{Driving, IsABody, Rolling, Vehicle, carried_by, chassis::Chassis},
 };
 
@@ -366,7 +367,7 @@ pub fn boats_sail(
     mut physics: ResMut<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    fluids: Query<'_, '_, (Entity, &Fluid, &InSolids)>,
+    (seas, fluids): (Seas<'_, '_>, Query<'_, '_, (Entity, &Fluid, &InSolids)>),
     boats: Query<'_, '_, Boats<'_>, IsABoat>,
     (parts, bodies): (Query<'_, '_, Fittings<'_>>, Query<'_, '_, (), IsABody>),
 ) {
@@ -376,10 +377,13 @@ pub fn boats_sail(
         return;
     }
 
+    let sea = seas.now();
     let flows: Vec<Flow<'_>> = fluids
         .iter()
         .flat_map(|(entity, fluid, held)| {
-            physics.flows_of(fluid, held, &whereabouts.standing(entity), seconds)
+            let swells = seas.over(&sea, &whereabouts, entity);
+
+            physics.flows_of(fluid, held, &whereabouts.standing(entity), seconds, swells)
         })
         .collect();
 

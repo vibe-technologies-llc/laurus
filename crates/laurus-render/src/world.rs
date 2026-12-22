@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use laurus_color::Primaries;
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, Hierarchy,
@@ -33,6 +33,7 @@ use crate::{
     projector::Projected,
     shaders,
     streaming::{Source, Streamed, Streams},
+    swell::lattice_of,
     volume::shared_by_pairs,
 };
 
@@ -880,6 +881,20 @@ impl Loader {
         };
 
         Ok(self.meshes(shape, &[whole], &Hierarchy::default())?[0])
+    }
+
+    pub fn sheet_of_water(&mut self, half: Vec2, material: MaterialId) -> Result<MeshId> {
+        let (grid, corners, indices) = lattice_of(half);
+
+        self.mesh(&Shape {
+            grid,
+            corners: &corners,
+            indices: &indices,
+            material,
+            holds: &[],
+            besides: Besides::NOTHING,
+            morphs: &[],
+        })
     }
 
     pub fn meshes(

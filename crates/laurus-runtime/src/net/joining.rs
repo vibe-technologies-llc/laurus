@@ -13,7 +13,7 @@ use laurus_scene::Clock;
 
 use super::{
     CHANGES, DRIVEN, LIMBS, MOVES, Net, RECORDED, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL,
-    WORDS,
+    TIDE, WORDS,
 };
 use crate::{
     game::{Bound, STEP, Seat},
@@ -28,6 +28,7 @@ use crate::{
         righting::{Answer, Taken},
         rolls::rolls_read,
         stood::stood_read,
+        tides,
     },
     person::ON_FOOT,
     record::Record,
@@ -212,6 +213,18 @@ impl Net {
 
                 (Err(garbled), _) => {
                     tracing::warn!(?garbled, "which cutscenes the host says roll was not read");
+                }
+            },
+
+            TIDE => match (tides::Stood::read(rest), &mut joined.follower) {
+                (Ok(stood), Some(follower)) => follower.hears_the_tide(stood),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(
+                        ?garbled,
+                        "how far the host says its sea has come was not read"
+                    );
                 }
             },
 

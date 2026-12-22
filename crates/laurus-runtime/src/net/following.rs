@@ -15,19 +15,21 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Doing, Moving, WalkedApart, Walker, Walking};
 use laurus_scene::{
-    self as scene, Between, Elsewhere, Garbled, Id, Known, Parts, Place, Registry, Scene, Seen,
-    Unpacked, Unpacking, Whole, Wire, Written,
+    self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Parts, Place, Registry, Scene,
+    Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
 };
 
 use crate::{
     cutscenes::{Cutscene, Rollings},
     driving::standing,
+    game::STEP,
     net::{
         driven::{Driven, Seeming},
         limbs::{LiesLimp, Lying},
         moves::{Bearing, MILLISECONDS_BETWEEN_TELLINGS, Moves, Path, Sample},
         righting::{METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE, is_seen_from},
         rolls::{Roll, ToldRolls},
+        tides::{Stood, Tides},
     },
     person::Person,
 };
@@ -71,6 +73,7 @@ pub struct Follower {
     lying: Lying,
     seeming: Seeming,
     clock: HostsClock,
+    tides: Tides,
     began_with: BTreeSet<Id>,
     has_heard_it_all: bool,
     elsewhere: Option<SystemState<Elsewhere<'static, 'static>>>,
@@ -516,6 +519,11 @@ impl Follower {
         }
     }
 
+    pub fn hears_the_tide(&mut self, stood: Stood) {
+        self.clock.hears(stood.at.into());
+        self.tides.hears(stood);
+    }
+
     pub fn hears_limbs(&mut self, world: &World, at: u32, limp: Vec<LiesLimp>) {
         let at = f64::from(at);
 
@@ -553,6 +561,13 @@ impl Follower {
 
     pub fn is_shown(&mut self, world: &mut World, passed: Duration, led: &EntityHashSet) {
         let at = self.clock.passes(passed);
+
+        if let Some(seconds) = self.tides.shown(at) {
+            let clock = *world.resource::<Clock>();
+
+            world.resource_mut::<Tide>().shows(seconds, &clock, STEP);
+        }
+
         let mut free =
             world.query_filtered::<(Entity, &Id), (With<Walker>, Without<WalkedApart>)>();
 

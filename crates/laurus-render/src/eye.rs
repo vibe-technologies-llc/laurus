@@ -27,8 +27,8 @@ use crate::{
     shone::{self, Lamplit, LampsLit, Shone},
     stood::{Moved, Stood, Strewing},
     sunward::Sunward,
+    swell::{Tide, waves},
     wanted::{Heeded, Tells, Wants},
-    waves::waves,
     world::{MeshId, Stock, World},
 };
 
@@ -673,7 +673,11 @@ impl Eye {
         let settled = if is_as_before { self.settled } else { 0 };
         let heeded = world.slots_told_of().map(|slots| self.wants.heeds(slots));
         let index = self.index;
-        let posing = self.bodies.posed(world, scene.placings)?;
+        let tide = Tide {
+            wind: looked.wind,
+            eye: view.position,
+        };
+        let posing = self.bodies.posed(world, scene.placings, tide)?;
         let (lit, are_numbered_alike) =
             self.lighting
                 .lit(scene, world, (&self.bodies, &posing), view.position)?;
