@@ -212,7 +212,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   pieces that share a material are gathered by cell; a mesh larger than a cell is split so
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
-- [M] **Texture compression, further** (`asset.md`). Left: high dynamic range in BC6H, once something yields such texels;
+- [M] **Texture compression, further** (`asset.md`). Left: high dynamic range in BC6H, a quarter of what the picture of a sky takes now;
   and roughness widened where a coarse normal level has lost its spread.
 
 ## Scene and runtime
