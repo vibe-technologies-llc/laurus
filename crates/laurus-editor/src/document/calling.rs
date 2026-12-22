@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fmt, iter,
+    fmt, iter, mem,
 };
 
 use laurus_scene::{Id, Kind, Parts, Registry, Scene, Written};
@@ -9,6 +9,7 @@ use laurus_script::quoted_in;
 use super::Editing;
 
 const WITHIN: char = '/';
+static NONE: BTreeSet<Id> = BTreeSet::new();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unfit {
@@ -19,6 +20,13 @@ pub enum Unfit {
     Taken { by: Id },
     TooLongFor { inside: Id },
     MistakenBy { asking: Id },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unfollowed {
+    ChangesOneCalledSo { id: Id },
+    TooLong { id: Id },
+    WouldFindAnother { asking: Id },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,8 +50,16 @@ enum Change<'a> {
     },
 }
 
+#[derive(Clone, Debug)]
+pub struct Told {
+    pub scene: Scene,
+    pub said: BTreeSet<Id>,
+    pub lacks: BTreeSet<Id>,
+}
+
 pub struct Calling<'a> {
     scene: &'a Scene,
+    lacks: &'a BTreeSet<Id>,
     registry: &'a Registry,
     change: Change<'a>,
 }
@@ -94,6 +110,22 @@ impl fmt::Display for Unfit {
 
             Self::MistakenBy { asking } => {
                 write!(formatter, "{asking} names it and would find another")
+            }
+        }
+    }
+}
+
+impl fmt::Display for Unfollowed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ChangesOneCalledSo { id } => {
+                write!(formatter, "it says something of {id} already")
+            }
+
+            Self::TooLong { id } => write!(formatter, "{id} would be too long"),
+
+            Self::WouldFindAnother { asking } => {
+                write!(formatter, "{asking} would find another by the new one")
             }
         }
     }
@@ -179,10 +211,63 @@ pub fn may_be_called(
     }
 }
 
+impl Told {
+    pub fn follows_one_called_anew(
+        &mut self,
+        registry: &Registry,
+        [from, to]: [&Id; 2],
+    ) -> Result<(), Unfollowed> {
+        let is_of = |id: &Id, outer: &Id| id == outer || id.is_in(outer);
+
+        if let Some(id) = self.said.iter().find(|id| is_of(id, to)) {
+            return Err(Unfollowed::ChangesOneCalledSo { id: id.clone() });
+        }
+
+        self.scene.entities.retain(|id, _| !is_of(id, to));
+
+        let too_long = self
+            .scene
+            .entities
+            .keys()
+            .chain(self.scene.strays.keys())
+            .chain(self.said.iter())
+            .find(|id| is_of(id, from) && id.moved(from, to).is_none());
+
+        if let Some(id) = too_long {
+            return Err(Unfollowed::TooLong { id: id.clone() });
+        }
+
+        let calling = Calling {
+            lacks: &self.lacks,
+            ..Calling::of(&self.scene, registry, from, to)
+        };
+
+        if let Some(asking) = calling.mistaken_by() {
+            return Err(Unfollowed::WouldFindAnother {
+                asking: asking.clone(),
+            });
+        }
+
+        calling
+            .everywhere([from.clone(), to.clone()])
+            .made_to(&mut self.scene);
+
+        for ids in [&mut self.said, &mut self.lacks] {
+            *ids = mem::take(ids)
+                .into_iter()
+                .map(|id| called_anew(&id, [from, to]).unwrap_or(id))
+                .collect();
+        }
+
+        Ok(())
+    }
+}
+
 impl<'a> Calling<'a> {
     pub const fn of(scene: &'a Scene, registry: &'a Registry, from: &'a Id, to: &'a Id) -> Self {
         Self {
             scene,
+            lacks: &NONE,
             registry,
             change: Change::Another { from, to },
         }
@@ -197,6 +282,7 @@ impl<'a> Calling<'a> {
     ) -> Self {
         Self {
             scene,
+            lacks: &NONE,
             registry,
             change: Change::Within {
                 placed,
@@ -295,13 +381,27 @@ impl<'a> Calling<'a> {
         })
     }
 
+    fn would_be_lacked(&self, id: &Id) -> bool {
+        match self.change {
+            Change::Another { from, to } => match called_anew(id, [to, from]) {
+                Some(before) => self.lacks.contains(&before),
+                None => self.lacks.contains(id) && called_anew(id, [from, to]).is_none(),
+            },
+
+            Change::Within { .. } => false,
+        }
+    }
+
     fn means(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
         said.may_mean_to(asking)
             .find(|id| self.scene.entities.contains_key(id))
+            .or_else(|| said.may_mean_to(asking).find(|id| self.lacks.contains(id)))
     }
 
     fn would_mean(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
-        said.may_mean_to(asking).find(|id| self.is_there_after(id))
+        said.may_mean_to(asking)
+            .find(|id| self.is_there_after(id))
+            .or_else(|| said.may_mean_to(asking).find(|id| self.would_be_lacked(id)))
     }
 
     fn lost(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
@@ -449,6 +549,25 @@ impl Renaming {
             .iter()
             .filter(|renamed| renamed.from == renamed.to)
             .count()
+    }
+
+    fn made_to(self, scene: &mut Scene) {
+        for (all, renamed) in [
+            (&mut scene.entities, self.entities),
+            (&mut scene.strays, self.strays),
+        ] {
+            for gone in renamed.iter().filter(|one| one.from != one.to) {
+                all.remove(&gone.from);
+            }
+
+            for Renamed { to, written, .. } in renamed {
+                all.insert(to, written);
+            }
+        }
+
+        if let Some(whole) = self.whole {
+            scene.whole = whole;
+        }
     }
 
     pub fn done(self, editing: &mut Editing<'_>) {

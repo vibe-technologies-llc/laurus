@@ -124,6 +124,9 @@ const EDITOR_UNSAVED: &[&str] =
     &["what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const FETCHED_BEFORE: &[&str] =
     &["where_what_was_fetched_lies_in_any_text_is_read_and_written_as_the_same_or_refused"];
+const FOLLOWED: &[&str] = &[
+    "an_id_followed_into_any_scene_and_any_save_leaves_them_as_they_were_but_for_it_or_untouched",
+];
 const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SCRIPTS: &[&str] = &[
     "a_script_of_any_text_plays_within_its_bounds_or_is_refused",
@@ -241,6 +244,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(FETCHED_BEFORE),
     ),
     ("laurus-editor/src/filing.rs", LeftOut(AnyLettersWillDo)),
+    ("laurus-editor/src/following.rs", TriedBy(FOLLOWED)),
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
     ("laurus-editor/src/log.rs", LeftOut(GivenByThePerson)),
@@ -452,6 +456,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/regions.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/roots.rs", TriedBy(NAMES_OF_FILES)),
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),
+    ("laurus-runtime/src/saves/called.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/scripts.rs", TriedBy(SCRIPTS)),
     ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
     ("laurus-runtime/src/speech.rs", TriedBy(TABLES_OF_WORDS)),

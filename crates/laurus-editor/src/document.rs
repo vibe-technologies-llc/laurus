@@ -24,7 +24,7 @@ use laurus_scene::{Id, Part, Parts, Place, Registry, Scene, Standing, Value, Wri
 pub use self::{
     among::{Among, Toward},
     beside::{Beside, Hung},
-    calling::{StillSaid, Unfit, called_anew},
+    calling::{StillSaid, Told, Unfit, Unfollowed, called_anew},
     pictures::Drawn,
 };
 use self::{
@@ -89,6 +89,7 @@ struct Difference {
 pub struct Kept {
     pub text: String,
     pub pictures: Vec<Drawn>,
+    pub called: Vec<[Id; 2]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -122,6 +123,7 @@ pub struct Document {
     gathers_deeds: bool,
     changed: Changed,
     called_anew: Vec<[Id; 2]>,
+    called_since_saved: Vec<[Id; 2]>,
     deeds: u64,
     bottom: u64,
     saved: u64,
@@ -313,6 +315,7 @@ impl Document {
             gathers_deeds: false,
             changed: Changed::default(),
             called_anew: Vec::new(),
+            called_since_saved: Vec::new(),
             deeds: 0,
             bottom: 0,
             saved: 0,
@@ -534,7 +537,7 @@ impl Document {
                 .entities
                 .extend(difference.entities.keys().cloned());
             self.changed.whole |= difference.whole.is_some();
-            self.called_anew.extend_from_slice(&difference.called);
+            self.are_called_anew(difference.called.iter().cloned());
             self.did(named, hand, difference);
             self.forgets_what_was_undone();
         }
@@ -699,14 +702,11 @@ impl Document {
         }
 
         if after {
-            self.called_anew.extend_from_slice(&deed.called);
+            self.are_called_anew(deed.called.iter().cloned());
         } else {
-            self.called_anew.extend(
-                deed.called
-                    .iter()
-                    .rev()
-                    .map(|[before, now]| [now.clone(), before.clone()]),
-            );
+            let back = deed.called.iter().rev().cloned();
+
+            self.are_called_anew(back.map(|[before, now]| [now, before]));
         }
 
         if let Some(whole) = &deed.whole {
@@ -823,6 +823,7 @@ impl Document {
             })?;
 
         self.saved = self.now();
+        self.called_since_saved.clear();
         self.as_saved.clone_from(&self.scene);
         self.on_disk = what_is_at(&self.path);
         self.path_before_saving_as = None;
@@ -995,6 +996,12 @@ impl Document {
         }
 
         self.becomes("take up what was not saved", scene, &kept.pictures);
+
+        if let Some(taken_up) = self.done.back_mut() {
+            taken_up.called.clone_from(&kept.called);
+        }
+
+        self.are_called_anew(kept.called.iter().cloned());
 
         Ok(())
     }
@@ -1401,6 +1408,27 @@ impl Document {
 
     pub fn take_what_is_called_anew(&mut self) -> Vec<[Id; 2]> {
         mem::take(&mut self.called_anew)
+    }
+
+    fn are_called_anew(&mut self, called: impl IntoIterator<Item = [Id; 2]>) {
+        for [from, to] in called {
+            let is_taken_back = self
+                .called_since_saved
+                .last()
+                .is_some_and(|[before, now]| *before == to && *now == from);
+
+            if is_taken_back {
+                self.called_since_saved.pop();
+            } else {
+                self.called_since_saved.push([from.clone(), to.clone()]);
+            }
+
+            self.called_anew.push([from, to]);
+        }
+    }
+
+    pub fn called_since_it_was_saved(&self) -> &[[Id; 2]] {
+        &self.called_since_saved
     }
 
     pub fn may_be_called(&self, id: &Id, typed: &str) -> std::result::Result<Id, Unfit> {

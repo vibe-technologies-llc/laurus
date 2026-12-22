@@ -42,6 +42,7 @@ mod fetching;
 mod files;
 #[cfg(target_os = "linux")]
 mod filing;
+mod following;
 #[cfg(target_os = "linux")]
 mod glyph;
 #[cfg(target_os = "linux")]

@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Button, Decorations, Event, Framing, Position, Press, Size};
+use laurus_platform::{Button, Decorations, Event, Framing, Modifiers, Position, Press, Size};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
@@ -70,11 +70,24 @@ fn heard_of(does: &Does) -> Vec<Vec<Event>> {
 
         Does::Points(at) => (vec![vec![points_at(*at)]], FRAMES_A_HINT_COMES_IN),
 
-        Does::Presses(key) => (
-            [Press::Pressed, Press::Released]
-                .map(|press| vec![Event::Key { key: *key, press }])
-                .to_vec(),
-            FRAMES_BEFORE_IT_SETTLES,
+        Does::Presses { held, key } => (
+            vec![
+                vec![
+                    Event::Modified(*held),
+                    Event::Key {
+                        key: *key,
+                        press: Press::Pressed,
+                    },
+                ],
+                vec![
+                    Event::Key {
+                        key: *key,
+                        press: Press::Released,
+                    },
+                    Event::Modified(Modifiers::default()),
+                ],
+            ],
+            FRAMES_A_DIALOG_COMES_IN,
         ),
 
         Does::Types(text) => (

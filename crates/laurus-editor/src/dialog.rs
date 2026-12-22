@@ -17,6 +17,7 @@ use crate::{
     bench::Ask,
     document::Kept,
     files::Kind,
+    following::{Following, Follows},
     glyph::Icon,
     hub::{TEMPLATES, by_its_end, from_home},
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
@@ -33,6 +34,10 @@ const BUTTON: egui::Vec2 = vec2(72.0, look::SECTION);
 const NUMBER: f32 = 96.0;
 const HEAVY_FILES_NAMED: usize = 8;
 const CANNOT_BE_UNDONE: &str = "Discarding changes cannot be undone.";
+const SHARE_OF_WHAT_NAMES_IT: f32 = 0.4;
+const SHARE_OF_THE_LINES: f32 = 0.36;
+pub const RENAMES_ELSEWHERE: &str = "Rename there too";
+pub const LEAVES_ELSEWHERE: &str = "Leave them";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
 pub const COMMITS_WHOLE: &str = "Commit whole";
 
@@ -72,6 +77,10 @@ pub enum Dialog {
         then: Ask,
     },
     Left(Left),
+    NamedElsewhere {
+        following: Following,
+        then: Option<Box<Ask>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,8 +104,21 @@ pub enum Answer {
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
-    SaveScriptsThen { files: Vec<PathBuf>, then: Ask },
-    LoseScriptsThen { files: Vec<PathBuf>, then: Ask },
+    SaveScriptsThen {
+        files: Vec<PathBuf>,
+        then: Ask,
+    },
+    LoseScriptsThen {
+        files: Vec<PathBuf>,
+        then: Ask,
+    },
+    FollowsElsewhere {
+        follows: Vec<Follows>,
+        then: Option<Box<Ask>>,
+    },
+    StaysElsewhere {
+        then: Option<Box<Ask>>,
+    },
     TakesUp(Kept),
     LeavesIt,
 }
@@ -220,6 +242,10 @@ impl Dialog {
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::Left(left) => not_saved_before(ui, left),
+
+                    Self::NamedElsewhere { following, then } => {
+                        named_elsewhere(ui, following, then.as_deref())
+                    }
                 }
             });
 
@@ -710,6 +736,91 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
 
         cancels(ui)
     })
+}
+
+fn named_elsewhere(ui: &mut Ui, following: &Following, then: Option<&Ask>) -> Option<Answer> {
+    let title = match following.called.as_slice() {
+        [[from, to]] => format!("Rename {from} to {to} elsewhere too?"),
+        called => format!("Change {} IDs elsewhere too?", called.len()),
+    };
+
+    headed(
+        ui,
+        &title,
+        "The scene is saved. These place it or were saved in it, and still say the ID there was.",
+    );
+
+    let room = ui.ctx().content_rect().height() * SHARE_OF_WHAT_NAMES_IT;
+
+    ScrollArea::vertical().max_height(room).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+
+        for follows in &following.follows {
+            follows_row(ui, follows);
+        }
+
+        for left in &following.left {
+            let said = format!("{} stays as it is: {}", left.named, left.why);
+
+            ui.add(egui::Label::new(RichText::new(&said).color(look::WARNING)).truncate())
+                .on_hover_text(said);
+        }
+    });
+
+    answered(ui, |ui| {
+        if confirm(ui, RENAMES_ELSEWHERE, true) {
+            return Some(Answer::FollowsElsewhere {
+                follows: following.follows.clone(),
+                then: then.cloned().map(Box::new),
+            });
+        }
+
+        ui.add(Button::new(LEAVES_ELSEWHERE).min_size(BUTTON))
+            .on_hover_text(
+                "What they say of it is kept, and does nothing until something is called so again",
+            )
+            .clicked()
+            .then(|| Answer::StaysElsewhere {
+                then: then.cloned().map(Box::new),
+            })
+    })
+}
+
+fn follows_row(ui: &mut Ui, follows: &Follows) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), look::ROW), Sense::hover());
+    let lines = match follows.lines {
+        1 => "1 line".to_owned(),
+        lines => format!("{lines} lines"),
+    };
+    let detail = if follows.is_laid_out_anew {
+        format!("{lines}, laid out anew")
+    } else {
+        lines
+    };
+    let named = if follows.is_a_save {
+        format!("Saved game {}", follows.named)
+    } else {
+        follows.named.clone()
+    };
+
+    let details_from = rect.right() - rect.width() * SHARE_OF_THE_LINES;
+
+    look::name(
+        ui,
+        rect.with_max_x(details_from - look::GAP),
+        &named,
+        look::TEXT,
+    );
+    look::name(ui, rect.with_min_x(details_from), &detail, look::DIM);
+
+    let is_laid_out_anew = if follows.is_laid_out_anew {
+        "\nWritten as the editor writes a scene: a comment or a layout of its own goes"
+    } else {
+        ""
+    };
+
+    response.on_hover_text(format!("{}{is_laid_out_anew}", follows.path.display()));
 }
 
 pub fn ago(ago: Duration) -> String {

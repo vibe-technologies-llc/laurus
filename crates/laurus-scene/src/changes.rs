@@ -56,6 +56,41 @@ impl Changes {
         }
     }
 
+    pub const fn whole(&self) -> &Parts {
+        &self.whole
+    }
+
+    pub const fn entities(&self) -> &BTreeMap<Id, Written> {
+        &self.entities
+    }
+
+    pub const fn gone(&self) -> &BTreeSet<Id> {
+        &self.gone
+    }
+
+    #[must_use]
+    pub fn with_whole(self, whole: Parts) -> Self {
+        Self { whole, ..self }
+    }
+
+    #[must_use]
+    pub fn called_anew(self, anew: impl Fn(&Id) -> Id, after: &Scene) -> Self {
+        Self {
+            whole: self.whole,
+            entities: self
+                .entities
+                .into_iter()
+                .map(|(id, written)| {
+                    let id = anew(&id);
+                    let written = after.entities.get(&id).cloned().unwrap_or(written);
+
+                    (id, written)
+                })
+                .collect(),
+            gone: self.gone.iter().map(anew).collect(),
+        }
+    }
+
     pub fn made_to(self, mut scene: Scene) -> Result<Scene> {
         scene.whole = self.whole;
         scene.entities.retain(|id, _| !self.gone.contains(id));

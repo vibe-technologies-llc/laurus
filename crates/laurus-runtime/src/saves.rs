@@ -1,3 +1,4 @@
+mod called;
 mod midstride;
 mod scribe;
 mod taking;
@@ -27,6 +28,7 @@ use toml::{Table, Value};
 use self::scribe::{Order, Scribe};
 pub(crate) use self::taking::table_of;
 pub use self::{
+    called::SaveText,
     scribe::Went,
     taking::{Taken, section_of, taken},
 };

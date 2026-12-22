@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use bevy_ecs::{
@@ -202,6 +202,35 @@ impl PrefabFiles {
             })
     }
 
+    pub fn looked_into(&mut self, path: &Path, registry: &Registry) -> Result<Scene> {
+        let scene = read_and_noted(
+            path,
+            registry,
+            &self.played,
+            (&path.display().to_string(), Holds::TheScene),
+        )?;
+
+        Ok(self
+            .placed_out(&scene, None, registry, MOST_IN_A_SCENE)?
+            .scene)
+    }
+
+    pub fn folded(&self, scene: &Scene, registry: &Registry) -> Result<Scene> {
+        self.prefabs
+            .folded(scene, registry)
+            .map_err(|source| Error::Placing { source })
+    }
+
+    pub fn holds_instead(&mut self, file: &str, scene: Scene) {
+        self.prefabs.keep(file.to_owned(), scene);
+    }
+
+    pub fn placed_files(&self) -> impl Iterator<Item = (&str, PathBuf)> {
+        self.as_read
+            .keys()
+            .filter_map(|file| Some((file.as_str(), self.roots.found(file).ok()?)))
+    }
+
     pub fn placing(
         &mut self,
         id: &Id,
@@ -223,12 +252,7 @@ impl PrefabFiles {
     }
 
     pub fn copied(&self, scene: &Scene, registry: &Registry) -> Result<String> {
-        let folded = self
-            .prefabs
-            .folded(scene, registry)
-            .map_err(|source| Error::Placing { source })?;
-
-        Ok(folded.written(registry))
+        Ok(self.folded(scene, registry)?.written(registry))
     }
 
     pub fn pasted(&mut self, text: &str, registry: &Registry) -> Result<Scene> {
@@ -240,6 +264,22 @@ impl PrefabFiles {
     }
 
     fn unfolded(
+        &mut self,
+        scene: &Scene,
+        region: Option<&Id>,
+        registry: &Registry,
+        most: usize,
+    ) -> Result<Unfolded> {
+        let unfolded = self.placed_out(scene, region, registry, most)?;
+
+        for amiss in &unfolded.amiss {
+            tracing::warn!(%amiss, "a scene asks for what is not there");
+        }
+
+        Ok(unfolded)
+    }
+
+    fn placed_out(
         &mut self,
         scene: &Scene,
         region: Option<&Id>,
@@ -266,16 +306,9 @@ impl PrefabFiles {
             }
         }
 
-        let unfolded = self
-            .prefabs
+        self.prefabs
             .unfolded_around(scene, region, most)
-            .map_err(|source| Error::Placing { source })?;
-
-        for amiss in &unfolded.amiss {
-            tracing::warn!(%amiss, "a scene asks for what is not there");
-        }
-
-        Ok(unfolded)
+            .map_err(|source| Error::Placing { source })
     }
 
     fn unused(&mut self, known: &Known, regions: &Regions) -> Option<Id> {

@@ -41,7 +41,7 @@ use crate::{
     record::{self, Record},
     regions::with_the_regions,
     roots::Roots,
-    saves::{Saved, picture_meant, plain, taken},
+    saves::{SaveText, Saved, picture_meant, plain, taken},
     settings::Page,
     stage::{Folders, begun_or_come_back},
 };
@@ -689,6 +689,25 @@ fn a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused() {
             let mut game = game();
 
             scratch.write("save.toml", text.as_bytes());
+
+            let [was, is] = ["box", "crate"].map(|text| Id::new(text).expect("an id"));
+
+            let called = SaveText::read(text).and_then(|save| {
+                let after = save.made_of(Scene::default(), game.registry())?;
+
+                save.called_anew(
+                    |id| if *id == was { is.clone() } else { id.clone() },
+                    &after,
+                    game.registry(),
+                )
+            });
+
+            if let Ok(called) = called {
+                let again = SaveText::read(&called.written()).expect("a save, as it was");
+                let names = again.names(game.registry()).expect("the same changes");
+
+                assert!(!names.contains(&was));
+            }
 
             let read =
                 Saved::read(&path, game.registry(), game.world.resource()).and_then(|saved| {

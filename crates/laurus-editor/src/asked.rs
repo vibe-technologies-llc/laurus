@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_platform::Key;
+use laurus_platform::{Key, Modifiers};
 use laurus_runtime::{Language, OnShow, settings::understood};
 
 use crate::{
@@ -15,6 +15,7 @@ use crate::{
 
 const SCENES: &str = "scenes";
 const HERE: &str = ".";
+const HELD_WITH: char = '+';
 const MCP: &str = "--mcp";
 const SIZE_OF_A_PICTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
@@ -58,7 +59,8 @@ interface is that many pixels, as on a display that asks for it: 1.25, 1.5, 2.
 What comes after is done in the order it is written, as often as it is written, with
 places in pixels of the picture: --clicks presses and lets go there, --holds presses and
 keeps it down, --points leaves the pointer there until a hint has come, --presses
-presses a key by its place on the board, Tab or KeyA, and --types types a text.
+presses a key by its place on the board, Tab or KeyA, with those held before it,
+Control+KeyS or Control+Shift+KeyZ, and --types types a text.
 
 With --mcp no window is opened either: a program that starts it, such as an AI agent, works on
 the project as a person does here, over standard input and output in the Model Context Protocol.
@@ -71,7 +73,7 @@ pub enum Does {
     Clicks([u32; 2]),
     Holds([u32; 2]),
     Points([u32; 2]),
-    Presses(Key),
+    Presses { held: Modifiers, key: Key },
     Types(String),
 }
 
@@ -135,6 +137,25 @@ fn size(value: &str) -> Option<[u32; 2]> {
     };
 
     Some([across(width)?, across(height)?])
+}
+
+fn pressed(value: &str) -> Option<(Modifiers, Key)> {
+    let (held, key) = value
+        .rsplit_once(HELD_WITH)
+        .map_or((None, value), |(held, key)| (Some(held), key));
+
+    let mut modifiers = Modifiers::default();
+
+    for name in held.into_iter().flat_map(|held| held.split(HELD_WITH)) {
+        *match name {
+            "Control" => &mut modifiers.control,
+            "Shift" => &mut modifiers.shift,
+            "Alt" => &mut modifiers.alt,
+            _ => return None,
+        } = true;
+    }
+
+    Some((modifiers, Key::named(key)?))
 }
 
 fn scene(word: &str) -> PathBuf {
@@ -271,9 +292,9 @@ impl Asked {
 
                 "--presses" => {
                     let asked = value()?;
-                    let key = Key::named(&asked).ok_or(Error::NoSuchKey { word: asked })?;
+                    let (held, key) = pressed(&asked).ok_or(Error::NoSuchKey { word: asked })?;
 
-                    stands.does.push(Does::Presses(key));
+                    stands.does.push(Does::Presses { held, key });
                 }
 
                 "--types" => stands.does.push(Does::Types(value()?)),
@@ -306,7 +327,7 @@ impl Asked {
 mod tests {
     use std::path::PathBuf;
 
-    use laurus_platform::Key;
+    use laurus_platform::{Key, Modifiers};
     use laurus_render::Aspect;
     use laurus_runtime::OnShow;
 
@@ -388,7 +409,7 @@ mod tests {
     #[test]
     fn what_is_done_before_a_picture_is_kept_in_the_order_it_is_written() {
         let Ok(Asked::Picture { stands, scale, .. }) = asked(
-            "bistro --picture b.png --clicks 40,20 --points 8,300 --presses Tab --types lamp --holds 0,0 --clicks 40,20",
+            "bistro --picture b.png --clicks 40,20 --points 8,300 --presses Tab --types lamp --presses Control+Shift+KeyZ --holds 0,0 --clicks 40,20",
         ) else {
             panic!("a picture");
         };
@@ -399,8 +420,19 @@ mod tests {
             [
                 Does::Clicks([40, 20]),
                 Does::Points([8, 300]),
-                Does::Presses(Key::Tab),
+                Does::Presses {
+                    held: Modifiers::default(),
+                    key: Key::Tab,
+                },
                 Does::Types("lamp".to_owned()),
+                Does::Presses {
+                    held: Modifiers {
+                        control: true,
+                        shift: true,
+                        ..Modifiers::default()
+                    },
+                    key: Key::KeyZ,
+                },
                 Does::Holds([0, 0]),
                 Does::Clicks([40, 20]),
             ]
@@ -453,6 +485,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --presses Any"),
             Err(Error::NoSuchKey { word }) if word == "Any"
+        ));
+        assert!(matches!(
+            asked("bistro --presses Hyper+KeyS"),
+            Err(Error::NoSuchKey { word }) if word == "Hyper+KeyS"
         ));
         assert!(matches!(
             asked("bistro --picture"),

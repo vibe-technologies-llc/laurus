@@ -30,6 +30,7 @@ use crate::{
     document::Document,
     error::{Error, Result},
     face::{Face, pixels_of},
+    following::{Following, Follows},
     handles::Tool,
     hub::{Album, Hub, Portrayed},
     keys::OfTheProject,
@@ -82,6 +83,7 @@ pub struct Editor {
     seconds_a_frame: f32,
     brings_up: Option<Pane>,
     after_saving: Option<Ask>,
+    following: Option<Following>,
     steers: Option<Steer>,
     hub: Option<Hub>,
     album: Album,
@@ -166,6 +168,7 @@ impl Editor {
             seconds_a_frame: 0.0,
             brings_up: None,
             after_saving: None,
+            following: None,
             steers: None,
             hub: None,
             album: Album::default(),
@@ -571,12 +574,13 @@ impl Editor {
 
         if !is_done {
             self.after_saving = None;
+            self.following = None;
         } else if !is_saving {
             self.bench.versions.looks_again();
 
-            if let Some(then) = self.after_saving.take() {
-                self.bench.asks.push(then);
-            }
+            let then = self.after_saving.take();
+
+            self.asks_after_saving(then);
         }
     }
 
@@ -587,11 +591,68 @@ impl Editor {
             .is_some_and(Document::is_saving)
     }
 
+    fn asks_after_saving(&mut self, then: Option<Ask>) {
+        let Some(following) = self.following.take() else {
+            self.bench.asks.extend(then);
+
+            return;
+        };
+
+        if following.follows.is_empty() {
+            for left in &following.left {
+                self.bench.messages.say(
+                    Level::WARN,
+                    format!("{} still says the ID there was: {}", left.named, left.why),
+                );
+            }
+
+            self.bench.asks.extend(then);
+
+            return;
+        }
+
+        self.dialog = Some(Dialog::NamedElsewhere {
+            following,
+            then: then.map(Box::new),
+        });
+    }
+
+    fn follows_elsewhere(&mut self, follows: &[Follows]) {
+        let mut followed = Vec::new();
+
+        for one in follows {
+            let written = one.is_written();
+
+            if self.bench.tried(written).is_some() {
+                followed.push(one.named.as_str());
+            }
+        }
+
+        if !followed.is_empty() {
+            self.bench.messages.say(
+                Level::INFO,
+                format!("Renamed in {} too", followed.join(", ")),
+            );
+        }
+
+        self.bench.versions.looks_again();
+    }
+
     fn save(&mut self) -> bool {
+        let following = self
+            .bench
+            .document
+            .as_ref()
+            .map(|document| {
+                Following::of(document, self.bench.project.as_ref(), &self.bench.folders)
+            })
+            .filter(|following| !following.is_nothing());
+
         let saved = self.bench.document.as_mut().map(|document| document.save());
         let is_saved = saved.is_some_and(|saved| self.bench.tried(saved).is_some());
 
         if is_saved {
+            self.following = following;
             self.snapshot_of_the_scene();
         }
 
@@ -774,7 +835,9 @@ impl Editor {
             }
 
             Ask::Save => {
-                self.save();
+                if self.save() && !self.is_saving() {
+                    self.asks_after_saving(None);
+                }
             }
 
             Ask::SaveAs => {
@@ -1193,7 +1256,7 @@ impl Editor {
                     if self.is_saving() {
                         self.after_saving = Some(then);
                     } else {
-                        self.bench.asks.push(then);
+                        self.asks_after_saving(Some(then));
                     }
                 }
             }
@@ -1220,6 +1283,15 @@ impl Editor {
                 }
 
                 self.bench.asks.push(then);
+            }
+
+            Answer::FollowsElsewhere { follows, then } => {
+                self.follows_elsewhere(&follows);
+                self.bench.asks.extend(then.map(|then| *then));
+            }
+
+            Answer::StaysElsewhere { then } => {
+                self.bench.asks.extend(then.map(|then| *then));
             }
 
             Answer::TakesUp(kept) => {

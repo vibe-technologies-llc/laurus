@@ -11,11 +11,11 @@ use super::{
     changing::{self, CHANGE, MOST_CHANGES},
     given::{Given, Kind, Takes, schema_of},
     held::{Halt, Held, Open},
-    refusal::{Faults, Near, Refusal, Result},
+    refusal::{Faults, NamedIn, Near, Refusal, Result},
     seeing::{From, Play, Shot},
     telling::{self, KINDS, Page},
 };
-use crate::{files::Kind as FileKind, scripts::tab::text_of};
+use crate::{files::Kind as FileKind, following::Following, scripts::tab::text_of};
 
 const SCENE: &str = "scene";
 const CONTAINS: &str = "contains";
@@ -41,6 +41,9 @@ const READ: &str = "read";
 const FILE: &str = "file";
 const TEXT: &str = "text";
 const TOPIC: &str = "topic";
+const ELSEWHERE: &str = "elsewhere";
+const RENAMES_THERE: &str = "rename";
+const LEAVES_THEM: &str = "leave";
 
 const MOST_ROWS: u32 = 500;
 const ROWS: usize = 100;
@@ -56,6 +59,8 @@ const LONGEST_BEFORE_A_PICTURE: f64 = 60.0;
 const LONGEST_PLAYED: f64 = 120.0;
 const MOST_BYTES_OF_A_SCRIPT: usize = 1 << 20;
 const MOST_COOKED_NAMED: usize = 200;
+const SAVED_GAMES_ARE_THE_PERSONS: &str =
+    "saved games are the person's, and nothing here writes them";
 const TITLE_OF_AN_ANCHOR: &str = "<a id=";
 
 const HOOKS: &str = "hooks";
@@ -236,7 +241,14 @@ pub const TOOLS: [Tool; 14] = [
         name: "save_scene",
         title: "Save a scene",
         says: "Writes a scene's changes to its file. What another program wrote there since is taken up first, so nobody's work is lost.",
-        takes: &[THE_SCENE],
+        takes: &[
+            THE_SCENE,
+            Takes::may(
+                ELSEWHERE,
+                Kind::OneOf(&[RENAMES_THERE, LEAVES_THEM]),
+                "What becomes of other scenes that place this one and still say an id that changed here: rename writes the new id there too, leave keeps them as they are. Without it, a save that some would be left behind by is refused and says which they are.",
+            ),
+        ],
         effect: Effect::Overwrites,
         does: save_scene,
     },
@@ -513,14 +525,64 @@ fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
 }
 
 fn save_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
-    with_the_scene(held, given, |_, open| {
+    with_the_scene(held, given, |held, open| {
+        let following = Following::of(&open.document, Some(&held.project), &held.folders);
+        let (saves, scenes): (Vec<_>, Vec<_>) =
+            following.follows.iter().partition(|one| one.is_a_save);
+        let elsewhere = given.says(ELSEWHERE);
+
+        if elsewhere.is_none() && !scenes.is_empty() {
+            return Err(Refusal::NamedElsewhere {
+                files: NamedIn(scenes.iter().map(|one| one.named.clone()).collect()),
+            });
+        }
+
         let was_unsaved = open.document.is_unsaved();
 
         if was_unsaved {
             open.document.save()?;
         }
 
-        Ok(json!({ "written": was_unsaved, SCENE: telling::unsaved(open) }).into())
+        let mut renamed_in = Vec::new();
+        let mut still_named_in: Vec<Value> = following
+            .left
+            .iter()
+            .map(|left| json!({ "in": left.named, "why": left.why }))
+            .chain(saves.iter().map(|save| {
+                json!({
+                    "in": format!("the saved game {}", save.named),
+                    "why": SAVED_GAMES_ARE_THE_PERSONS,
+                })
+            }))
+            .collect();
+
+        for scene in scenes {
+            if elsewhere != Some(RENAMES_THERE) {
+                still_named_in.push(json!({ "in": scene.named, "why": "it was asked to be left" }));
+
+                continue;
+            }
+
+            match scene.is_written() {
+                Ok(()) => renamed_in.push(scene.named.as_str()),
+
+                Err(error) => {
+                    still_named_in.push(json!({ "in": scene.named, "why": error.to_string() }));
+                }
+            }
+        }
+
+        let mut told = json!({ "written": was_unsaved, SCENE: telling::unsaved(open) });
+
+        if !renamed_in.is_empty() {
+            told["renamed_in"] = renamed_in.into();
+        }
+
+        if !still_named_in.is_empty() {
+            told["ids_before_still_named_in"] = still_named_in.into();
+        }
+
+        Ok(told.into())
     })
 }
 

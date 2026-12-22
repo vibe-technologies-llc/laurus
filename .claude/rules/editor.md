@@ -61,6 +61,21 @@ goes in the window, which events the world hears and where the eye stands.
 - **The text of scripts is the person's**: a line that would still find the entity by its old id is told in the
   messages with its file and line, for what carries the script (`StillSaid`), and is not touched. Quotes are read by
   `laurus-script` (`quoted_in`), which knows the language.
+- **An id that changed is followed into other files once the scene is saved, and only when the person says so** (`Following`,
+  `following.rs`). A document keeps what was called anew since it was last saved (`called_since_it_was_saved`): a rename undone, or
+  made back, is not among it. As the scene is saved, what else says the old id is worked out from the file as it lay on the disk: every
+  scene of the project that places this one, or places one that does, however deep, and every saved game of any of them
+  (`an_id_that_changes_is_followed_into_every_scene_that_places_it_however_deep_and_into_a_save`,
+  `a_game_saved_before_an_id_changed_goes_on_with_what_it_did_to_the_one_called_so`). The scene itself is written at once and a dialog
+  (`NamedElsewhere`) names each file, how many of its lines change and whether its own layout or comments go; *Rename there too*
+  writes them, *Leave them* writes nothing, and what waited for the save waits for the answer
+  (`what_waited_for_the_save_waits_for_the_answer_and_what_is_left_is_not_written`). A name is followed where it is meant and as it was said, by the
+  same `Calling` as within a scene, one of an entity the scene took out included (`Told::lacks`).
+- **What does not read cleanly is never touched, and nothing is guessed.** A file that does not read, that says something of
+  the new id already, or in which another would be found by it, stays as it is and the dialog says why, and so does every scene that places it.
+  Each is read again right before it is written and left where something else wrote it meanwhile, and goes through a temporary
+  file, a sync and a rename (`what_cannot_be_told_apart_or_was_written_meanwhile_stays_as_it_is`). Packs are never written, *Save as* follows nothing,
+  and what plugins hold in a save and the scripts of other scenes keep what they say.
 - **A prefab made of entities stands in for them** (`stands_in`, `standing_in.rs`): the file is written
   (`prefab_of`), then one deed takes them out and places it under the parent they had, where the first of them stood,
   its own place left out of the file. Undo brings them back as they were and leaves the file, as it leaves one brought
@@ -122,7 +137,9 @@ goes in the window, which events the world hears and where the eye stands.
 - **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change the scene as it would be
   saved is written to `unsaved/` among the person's settings, on a thread of its own, and goes when it is
   saved or lost on purpose. Pictures drawn in lie beside it, those that changed since they were last put there
-  (`strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again`). What is still there as a scene is opened is offered, and taking it up is a
+  (`strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again`), and so do the ids that changed, `called`, which a file from
+  before they were kept lacks and reads as none
+  (`an_id_that_changed_before_the_editor_stopped_is_still_followed_once_the_work_is_taken_up`). What is still there as a scene is opened is offered, and taking it up is a
   deed like any other, so it can be undone
   (`work_that_was_not_saved_when_the_editor_stopped_is_offered_again`).
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
@@ -1049,5 +1066,6 @@ The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`
   at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.
 - **A state no flag names is reached as a person reaches it** (`Does`): `--clicks X,Y`, `--holds X,Y`, `--points X,Y`,
-  `--presses key` and `--types text` are done in the order they are written, places in pixels of the picture. A click opens
+  `--presses key`, with those held before it as in `Control+KeyS`, and `--types text` are done in the order they are written, places in pixels of the picture.
+  What is pressed there is done: *Save* writes the scene, so a picture that saves is taken of a copy. A click opens
   a menu or a dialog, a hold shows what is pressed or dragged, pointing waits until a hint has come, Tab shows what the keyboard is at.

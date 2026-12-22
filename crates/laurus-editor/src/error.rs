@@ -219,6 +219,14 @@ pub enum Error {
     NoProjectForTheScript { path: PathBuf },
     #[error("no name is left for a copy of {}", path.display())]
     NoNameForTheScript { path: PathBuf },
+    #[error("{} could not be written with the ids that changed", path.display())]
+    FollowingIds {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("{} was written by something else meanwhile, and keeps the ids it had", path.display())]
+    WrittenMeanwhile { path: PathBuf },
     #[error("there is no script {file} beside the scene, in the project or among the sources")]
     NoSuchScript { file: String },
     #[error("the folder of the project, {}, could not be looked into", path.display())]

@@ -10,6 +10,7 @@ const MOST_COMPARED: usize = 10_000;
 const LETTERS_COMPARED: usize = 64;
 const LEAST_SLIPS: usize = 2;
 const LETTERS_A_SLIP: usize = 3;
+const MOST_FILES_NAMED: usize = 20;
 
 pub type Result<T> = std::result::Result<T, Refusal>;
 
@@ -18,6 +19,9 @@ pub struct Near(Vec<String>);
 
 #[derive(Debug)]
 pub struct Faults(pub Vec<Fault>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedIn(pub Vec<String>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
@@ -129,6 +133,10 @@ pub enum Refusal {
     NothingToRedo { scene: String },
     #[error("{most} scenes with changes not saved are open: save one first")]
     TooManyUnsaved { most: usize },
+    #[error(
+        "nothing is saved yet: {files} place this scene and still say an id that changed. Say elsewhere: rename to write the new id there too, or leave to keep them as they are, where what they say of it does nothing"
+    )]
+    NamedElsewhere { files: NamedIn },
     #[error("the scene has no view {name}{near}")]
     NoSuchView { name: String, near: Near },
     #[error("either a file or a text is to be checked")]
@@ -172,6 +180,20 @@ impl fmt::Display for Near {
         }
 
         write!(formatter, "; near it: {}", self.0.join(", "))
+    }
+}
+
+impl fmt::Display for NamedIn {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self(files) = self;
+        let named = &files[..files.len().min(MOST_FILES_NAMED)];
+
+        formatter.write_str(&named.join(", "))?;
+
+        match files.len() - named.len() {
+            0 => Ok(()),
+            more => write!(formatter, " and {more} more"),
+        }
     }
 }
 

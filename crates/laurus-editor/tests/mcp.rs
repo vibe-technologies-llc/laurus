@@ -145,6 +145,10 @@ impl Scratch {
         }
     }
 
+    fn read(&self, file: &str) -> String {
+        fs::read_to_string(self.project().join(file)).expect("a file of the project")
+    }
+
     fn scene(&self) -> Scene {
         let registry = Registry::default();
         let text = fs::read_to_string(self.project().join(STREET)).expect("the scene");
@@ -462,6 +466,78 @@ fn an_entity_is_hung_right_before_or_after_another_and_what_cannot_be_is_refused
 
     assert_eq!(hung(None), ["post", "ball"]);
     assert_eq!(hung(Some(&id("post"))), ["lamp", "eyes"]);
+
+    client.ends_well();
+}
+
+#[test]
+fn a_save_after_an_id_changed_says_first_which_scenes_still_say_it_and_renames_or_leaves_it_there()
+{
+    const TOWN: &str = "laurus = \"scene\"
+version = 1
+
+[entities.street]
+from = \"street.toml\"
+
+[entities.\"street/lamp\"]
+lamp.lumens = 40.0
+";
+
+    let scratch = Scratch::made();
+    let town = scratch.project().join("scenes/town.toml");
+
+    fs::write(&town, TOWN).expect("a town");
+
+    let mut client = scratch.client();
+    let renames = |client: &mut Client, id: &str, anew: &str| {
+        client.does(
+            "change_scene",
+            json!({
+                "scene": STREET,
+                "changes": [{ "do": "rename", "entities": [id], "id": anew }],
+            }),
+        );
+    };
+
+    renames(&mut client, "lamp", "lantern");
+
+    let refused = client.is_refused("save_scene", json!({ "scene": STREET }));
+
+    assert!(refused.contains("scenes/town.toml"), "{refused}");
+    assert_eq!(scratch.read(STREET), STREET_AT_FIRST);
+
+    let left = client.does(
+        "save_scene",
+        json!({ "scene": STREET, "elsewhere": "leave" }),
+    );
+
+    assert_eq!(
+        left["ids_before_still_named_in"][0]["in"],
+        "scenes/town.toml"
+    );
+    assert_eq!(scratch.read("scenes/town.toml"), TOWN);
+
+    renames(&mut client, "lantern", "lamp");
+    client.does("save_scene", json!({ "scene": STREET }));
+    renames(&mut client, "lamp", "torch");
+
+    let renamed = client.does(
+        "save_scene",
+        json!({ "scene": STREET, "elsewhere": "rename" }),
+    );
+
+    assert_eq!(renamed["renamed_in"], json!(["scenes/town.toml"]));
+
+    let town: Scene =
+        Scene::read(&scratch.read("scenes/town.toml"), &Registry::default()).expect("the town");
+
+    assert_eq!(
+        town.entities[&id("street/torch")]
+            .part::<Lamp>()
+            .expect("a lamp")
+            .lumens,
+        40.0
+    );
 
     client.ends_well();
 }

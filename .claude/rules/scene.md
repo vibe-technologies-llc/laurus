@@ -403,6 +403,10 @@ gone = true
   (`a_slot_saved_to_again_and_loaded_at_once_comes_back_as_it_was_last_asked_for`), and a stage that goes waits for all it was asked to
   save, so none is lost to leaving (`a_save_asked_for_as_the_game_is_left_is_on_the_disk_whole`,
   `a_game_that_saves_and_leaves_at_once_is_saved`). More than `MOST_WAITING` slots at once make the frame wait.
+- **A save can be told that an id changed** (`SaveText`, `saves/called.rs`), as the editor does once a person says so (`editor.md`): its
+  changes, what scripts keep, what waits, films, limbs and regions name the entity by its new one, and a text a script only says is left
+  (`a_save_names_one_called_anew_so_wherever_it_names_an_entity_and_nowhere_else`). It is read with the steps any save is and
+  written as one; a save nobody told keeps the old id, and what it says of it falls on nothing.
 - **A save has a picture beside it**, `<slot>.png`, of the world as it looked in the frame the save was asked for, without what is
   laid over it: 480 pixels at the longer side, in sRGB as a capture is. The session asks the renderer for it as it sees the wish
   (`Renderer::wants_a_likeness`), it is read once it lands and made into a PNG by the same thread, so no frame waits

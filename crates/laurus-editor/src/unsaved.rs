@@ -10,7 +10,7 @@ use std::{
 };
 
 use laurus_asset::{Heights, write_whole};
-use laurus_scene::{Step, headed, undated};
+use laurus_scene::{Id, Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
@@ -25,8 +25,10 @@ const PICTURES: &str = "pictures";
 const FILE: &str = "file";
 const PATH: &str = "path";
 const DRAWN: &str = "drawn";
+const CALLED: &str = "called";
 const FOLDER: &str = "unsaved";
 const MOST_PICTURES: usize = 256;
+const MOST_CALLED: usize = 1 << 16;
 const MOST_BYTES: u64 = 64 << 20;
 const LONGEST_NAME: usize = 200;
 const WRITTEN_EVERY: Duration = Duration::from_secs(10);
@@ -71,7 +73,23 @@ pub fn named_after(scene: &Path, ending: &str) -> String {
     format!("{}.{ending}", &word[from..])
 }
 
-fn written(scene: &Path, text: String, pictures: &[Beside]) -> String {
+fn called_in(table: &Table) -> Vec<[Id; 2]> {
+    let id = |said: &Value| Id::new(said.as_str()?);
+
+    table
+        .get(CALLED)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(MOST_CALLED)
+        .filter_map(|pair| match pair.as_array()?.as_slice() {
+            [from, to] => Some([id(from)?, id(to)?]),
+            _ => None,
+        })
+        .collect()
+}
+
+fn written(scene: &Path, text: String, pictures: &[Beside], called: &[[Id; 2]]) -> String {
     let said = |path: &Path| Value::String(path.to_string_lossy().into_owned());
     let pictures = pictures
         .iter()
@@ -93,6 +111,15 @@ fn written(scene: &Path, text: String, pictures: &[Beside]) -> String {
 
     if !pictures.is_empty() {
         table.insert(PICTURES.to_owned(), Value::Array(pictures));
+    }
+
+    if !called.is_empty() {
+        let called = called
+            .iter()
+            .map(|pair| Value::Array(pair.iter().map(|id| id.as_str().into()).collect()))
+            .collect();
+
+        table.insert(CALLED.to_owned(), Value::Array(called));
     }
 
     format!("{}\n{table}", headed(KIND, STEPS))
@@ -234,6 +261,7 @@ impl Unsaved {
             _ => return Ok(None),
         };
 
+        let called = called_in(&table);
         let pictures = table
             .get(PICTURES)
             .and_then(Value::as_array)
@@ -244,7 +272,11 @@ impl Unsaved {
             .collect();
 
         Ok(Some(Left {
-            kept: Kept { text, pictures },
+            kept: Kept {
+                text,
+                pictures,
+                called,
+            },
             ago,
         }))
     }
@@ -288,11 +320,12 @@ impl Unsaved {
 
         let pictures = self.put_beside(&place, document.changed_pictures());
         let text = document.put_into_text();
+        let called = document.called_since_it_was_saved().to_vec();
 
         let writes = move || {
             pictures.iter().try_for_each(Beside::write)?;
 
-            let text = written(&scene, text()?, &pictures);
+            let text = written(&scene, text()?, &pictures, &called);
             let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();
 
             write_whole(&place, &[text.as_bytes()]).map_err(|source| Error::Keeping {
@@ -389,6 +422,8 @@ mod fuzzed;
 mod tests {
     use std::{env, fs, path::Path, process};
 
+    use laurus_scene::Id;
+
     use super::{KIND, LONGEST_NAME, Unsaved, named_after};
 
     #[test]
@@ -406,7 +441,8 @@ mod tests {
     }
 
     #[test]
-    fn what_was_left_before_pictures_were_kept_is_read_and_one_that_leads_elsewhere_is_not() {
+    fn what_was_left_before_pictures_and_changed_ids_were_kept_is_read_and_one_that_leads_elsewhere_is_not()
+     {
         const BEFORE: &str = "laurus = \"unsaved\"
 version = 1
 scene = \"/somewhere/scene.toml\"
@@ -440,12 +476,20 @@ drawn = \"../../hills.png\"
             left.expect("something is left").kept
         };
         let before = read(BEFORE.to_owned());
+        let called = read(format!(
+            "{BEFORE}called = [[\"lamp\", \"lantern\"], [\"one\"], [\"no id\", \"two\"]]\n"
+        ));
         let elsewhere = read(format!("{BEFORE}{LEADS_ELSEWHERE}"));
 
         fs::remove_dir_all(&settings).ok();
 
         assert_eq!(before.text, "a scene");
         assert!(before.pictures.is_empty());
+        assert!(before.called.is_empty());
+        assert_eq!(
+            called.called,
+            [["lamp", "lantern"].map(|text| Id::new(text).expect("an id"))]
+        );
         assert_eq!(elsewhere, before);
     }
 }

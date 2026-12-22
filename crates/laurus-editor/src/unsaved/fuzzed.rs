@@ -6,6 +6,7 @@ use std::{
 
 use laurus_asset::Heights;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+use laurus_scene::Id;
 
 use super::{
     Beside, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within, written as written_text,
@@ -113,12 +114,18 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
         .expect("a name")
         .to_string_lossy();
 
+    let called = [["lamp", "lantern"].map(|text| Id::new(text).expect("an id"))];
     let seeds = [
-        written_text(&scene, "laurus = \"scene\"\nversion = 1\n".to_owned(), &[]),
-        written_text(&scene, "a scene".to_owned(), &pictures),
+        written_text(
+            &scene,
+            "laurus = \"scene\"\nversion = 1\n".to_owned(),
+            &[],
+            &[],
+        ),
+        written_text(&scene, "a scene".to_owned(), &pictures, &called),
         format!(
             "{}{}",
-            written_text(&scene, "a scene".to_owned(), &[]),
+            written_text(&scene, "a scene".to_owned(), &[], &called),
             leads_elsewhere(&drawn)
         ),
     ];
@@ -148,7 +155,11 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 beside.write().expect("the picture is written");
             }
 
-            fs::write(&place, written_text(&scene, kept.text.clone(), &besides)).expect("a file");
+            fs::write(
+                &place,
+                written_text(&scene, kept.text.clone(), &besides, &kept.called),
+            )
+            .expect("a file");
 
             let again = unsaved
                 .left_of(&scene)
