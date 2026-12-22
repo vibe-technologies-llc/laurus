@@ -66,6 +66,7 @@ read by nothing, fails it.
 
 ```sh
 cargo run --release -p laurus -- sponza            # walk a scene of scenes/
+cargo run --release -p laurus -- scenes/parkour    # play a game: over the rooftops, against the clock
 cargo run --release -p laurus-editor -- sponza     # edit one
 cargo run --release -p laurus -- capture sponza    # write sponza.png
 cargo run --release -p laurus -- new my-game       # begin a project

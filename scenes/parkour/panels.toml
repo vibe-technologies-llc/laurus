@@ -1,0 +1,78 @@
+laurus = "scene"
+version = 1
+
+[entities.plate]
+style = {}
+panel = {
+    within = 20.0,
+    gap = 6.0,
+    apart = 36.0,
+    colour = [0.03, 0.05, 0.07],
+    opacity = 0.55,
+    round = 18.0
+}
+
+[entities.time]
+wears.style = "plate"
+panel = { stands = "top", gathers = "middle", wide = 270.0, within = 14.0, gap = 0.0 }
+
+[entities.clock]
+parent = "time"
+panel.rank = 1
+words = { says = "0:00.00", size = 52.0, stands = "middle", wraps = false }
+
+[entities.best]
+parent = "time"
+panel.rank = 2
+words = {
+    key = "clock.best",
+    size = 22.0,
+    colour = [1.0, 0.78, 0.35],
+    stands = "middle",
+    wraps = false
+}
+
+[entities.hint]
+wears.style = "plate"
+panel = { stands = "bottom", wide = 860.0, gap = 8.0 }
+
+[entities.hint-title]
+parent = "hint"
+panel.rank = 1
+words = { key = "move-0.title", size = 38.0, colour = [1.0, 0.72, 0.38], stands = "middle" }
+
+[entities.hint-line]
+parent = "hint"
+panel.rank = 2
+words = { key = "move-0.how", size = 25.0, stands = "middle" }
+
+[entities.done]
+wears.style = "plate"
+panel = {
+    shown = false,
+    stands = "middle",
+    wide = 760.0,
+    within = 40.0,
+    gap = 16.0,
+    opacity = 0.72
+}
+
+[entities.done-title]
+parent = "done"
+panel.rank = 1
+words = { key = "done.title", size = 46.0, colour = [1.0, 0.72, 0.38], stands = "middle" }
+
+[entities.done-time]
+parent = "done"
+panel.rank = 2
+words = { says = "0:00.00", size = 96.0, stands = "middle", wraps = false }
+
+[entities.done-line]
+parent = "done"
+panel.rank = 3
+words = { says = "", size = 26.0, colour = [0.75, 0.82, 0.86], stands = "middle" }
+
+[entities.done-again]
+parent = "done"
+panel.rank = 4
+words = { key = "done.again", size = 26.0, stands = "middle" }

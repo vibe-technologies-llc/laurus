@@ -1,0 +1,44 @@
+laurus = "words"
+version = 1
+
+[clock]
+best = "Best {best}"
+
+[move-0]
+title = "Over the Rooftops"
+how = "Run with WASD or the left stick, and leap with Space or A. The clock starts at the gate. R or Back begins again."
+
+[move-1]
+title = "Vault"
+how = "Coral walls are low. Run straight at them and you go over without a leap."
+
+[move-2]
+title = "Slide"
+how = "Hold C or B at a run to slide under the teal. Let the chute carry you, and leap at its end."
+
+[move-3]
+title = "Climb"
+how = "Leap at a yellow edge to take hold of it, and keep pushing ahead to climb over."
+
+[move-4]
+title = "Run along the wall"
+how = "Leap beside a violet wall and keep running along it. Leap again to push off."
+
+[move-5]
+title = "Two ways up"
+how = "The yellow steps are safe. The violet walls are quick: leap from one to the other until you reach the top."
+
+[move-6]
+title = "Homeward"
+how = "All you know, downhill. Q or Y takes you back to the last disc."
+
+[done]
+title = "Home!"
+best = "Your best time!"
+line = {
+    by = "falls",
+    zero = "Best {best}. You never fell.",
+    one = "Best {best}. You fell once.",
+    other = "Best {best}. You fell {falls} times."
+}
+again = "R or Back to run again"

@@ -549,6 +549,12 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   whose pictures were drawn by a program, nobody's too (`2d.md`).
   `crowd` is walkers crossing a wall of boxes and climbing a stair (`navigation.md`), over the plain models a new
   project is given, which a program makes and so are in `scenes/models/`, nobody's.
+  `parkour` is a game to play, over rooftops through the eyes of a runner with every move of the walk (`physics.md`, *Nimble
+  moves* and *Through the eyes*): a clock, a disc to come back to after each fall, two ways home. Its blocks, hills and
+  bushes are made by `laurus block`, `laurus hills` and `laurus plant`, its sounds and music synthesised, all nobody's. Its
+  best time is kept as the name of a save, the one thing a script keeps from one run of a game to the next. A tape runs
+  the whole course in tests, by both ways and at any number of frames a second
+  (`the_course_is_finished_by_the_way_it_teaches_and_by_a_quicker_one`); who moves a block of it runs them.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled

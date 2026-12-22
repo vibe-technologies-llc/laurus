@@ -1,0 +1,272 @@
+laurus = "scene"
+version = 1
+
+[entities.walls]
+place.at = [0.0, -17.3, 0.0]
+model.file = "models/white-7x34x7.glb"
+static = {}
+
+[entities.roof]
+place.at = [0.0, -0.2, 0.0]
+model.file = "models/sage-7_5x0_4x7_5.glb"
+static = {}
+
+[entities.pane-0]
+place.at = [-1.75, -2.1, 3.5]
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-0]
+place.at = [-1.75, -2.92, 3.58]
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-1]
+place.at = [1.75, -2.1, 3.5]
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-1]
+place.at = [1.75, -2.92, 3.58]
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-2]
+place.at = [1.75, -5.2, 3.5]
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-2]
+place.at = [1.75, -6.02, 3.58]
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-3]
+place.at = [1.75, -8.3, 3.5]
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-3]
+place.at = [1.75, -9.12, 3.58]
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-4]
+place.at = [-1.75, -11.4, 3.5]
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-4]
+place.at = [-1.75, -12.22, 3.58]
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-5]
+place = { at = [3.5, -2.1, 1.75], bearing = 90.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-5]
+place = { at = [3.58, -2.92, 1.75], bearing = 90.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-6]
+place = { at = [3.5, -2.1, -1.75], bearing = 90.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-6]
+place = { at = [3.58, -2.92, -1.75], bearing = 90.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-7]
+place = { at = [3.5, -5.2, 1.75], bearing = 90.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-7]
+place = { at = [3.58, -6.02, 1.75], bearing = 90.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-8]
+place = { at = [3.5, -5.2, -1.75], bearing = 90.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-8]
+place = { at = [3.58, -6.02, -1.75], bearing = 90.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-9]
+place = { at = [3.5, -11.4, 1.75], bearing = 90.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-9]
+place = { at = [3.58, -12.22, 1.75], bearing = 90.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-10]
+place = { at = [1.75, -2.1, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-10]
+place = { at = [1.75, -2.92, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-11]
+place = { at = [-1.75, -2.1, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-11]
+place = { at = [-1.75, -2.92, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-12]
+place = { at = [-1.75, -5.2, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-12]
+place = { at = [-1.75, -6.02, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-13]
+place = { at = [1.75, -8.3, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-13]
+place = { at = [1.75, -9.12, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-14]
+place = { at = [-1.75, -8.3, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-14]
+place = { at = [-1.75, -9.12, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-15]
+place = { at = [1.75, -11.4, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-15]
+place = { at = [1.75, -12.22, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-16]
+place = { at = [-1.75, -11.4, -3.5], bearing = 180.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-16]
+place = { at = [-1.75, -12.22, -3.58], bearing = 180.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-17]
+place = { at = [-3.5, -2.1, -1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-17]
+place = { at = [-3.58, -2.92, -1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-18]
+place = { at = [-3.5, -2.1, 1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-18]
+place = { at = [-3.58, -2.92, 1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-19]
+place = { at = [-3.5, -5.2, -1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-19]
+place = { at = [-3.58, -6.02, -1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-20]
+place = { at = [-3.5, -5.2, 1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-20]
+place = { at = [-3.58, -6.02, 1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-21]
+place = { at = [-3.5, -8.3, -1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-21]
+place = { at = [-3.58, -9.12, -1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-22]
+place = { at = [-3.5, -8.3, 1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-22]
+place = { at = [-3.58, -9.12, 1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-23]
+place = { at = [-3.5, -11.4, -1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-23]
+place = { at = [-3.58, -12.22, -1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.pane-24]
+place = { at = [-3.5, -11.4, 1.75], bearing = 270.0 }
+model.file = "models/pane-0_95x1_5x0_14.glb"
+static = {}
+
+[entities.sill-24]
+place = { at = [-3.58, -12.22, 1.75], bearing = 270.0 }
+model.file = "models/white-1_25x0_12x0_3.glb"
+static = {}
+
+[entities.tank]
+place.at = [1.4, 1.1, -1.26]
+model.file = "models/drum-white-2_2x2_2x2_2.glb"
+static = {}
+
+[entities.tank-lid]
+place.at = [1.4, 2.28, -1.26]
+model.file = "models/drum-sage-2_5x0_16x2_5.glb"
+static = {}

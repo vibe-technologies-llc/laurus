@@ -1,0 +1,44 @@
+laurus = "words"
+version = 1
+
+[clock]
+best = "Mejor {best}"
+
+[move-0]
+title = "Por los tejados"
+how = "Corre con WASD o el stick izquierdo y salta con Espacio o A. El reloj empieza en la puerta. R o Back para volver a empezar."
+
+[move-1]
+title = "Saltar muros"
+how = "Los muros coral son bajos. Corre recto hacia ellos y los pasas sin saltar."
+
+[move-2]
+title = "Deslizarse"
+how = "Mantén C o B mientras corres para pasar bajo lo turquesa. Déjate llevar por la rampa y salta al final."
+
+[move-3]
+title = "Trepar"
+how = "Salta hacia un borde amarillo para agarrarte y sigue empujando hacia delante para subir."
+
+[move-4]
+title = "Correr por la pared"
+how = "Salta junto a una pared violeta y sigue corriendo por ella. Salta otra vez para impulsarte."
+
+[move-5]
+title = "Dos caminos arriba"
+how = "Los escalones amarillos son seguros. Las paredes violeta son rápidas: salta de una a otra hasta llegar arriba."
+
+[move-6]
+title = "De vuelta a casa"
+how = "Todo lo que sabes, cuesta abajo. Q o Y te devuelve al último disco."
+
+[done]
+title = "¡En casa!"
+best = "¡Tu mejor tiempo!"
+line = {
+    by = "falls",
+    zero = "Mejor {best}. No te has caído.",
+    one = "Mejor {best}. Te has caído una vez.",
+    other = "Mejor {best}. Te has caído {falls} veces."
+}
+again = "R o Back para correr otra vez"

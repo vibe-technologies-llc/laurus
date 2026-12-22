@@ -14,6 +14,7 @@ mod murk;
 mod narrowed;
 mod pacing;
 mod packs;
+mod parkour;
 mod particles;
 mod presenting;
 mod regions;
