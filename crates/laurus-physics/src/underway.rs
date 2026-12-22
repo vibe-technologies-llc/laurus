@@ -182,6 +182,7 @@ impl Aside<'_> {
 
         for (_, solid) in there.intersect_aabb_conservative(reaches) {
             let mut solid = solid.clone();
+
             let stands = *solid.position();
 
             solid.set_position(stands);
@@ -260,6 +261,7 @@ pub fn drives_again(
     let speed = f64::from(from.moving.velocity.length())
         .max(wide(body.linvel()).length())
         .min(METRES_A_SECOND_IT_MAY_GAIN_IN_ONE * 10.0);
+
     let reach = reach_of(physics, body)
         + METRES_BEYOND_WHERE_IT_MAY_GET
         + (speed + METRES_A_SECOND_IT_MAY_GAIN_IN_ONE * lasts) * lasts;
@@ -275,7 +277,12 @@ pub fn drives_again(
     };
 
     for one in beside.iter().filter(|one| {
-        one.entity != entity && standing_above(world, one.entity).with(&one.place).at.distance(middle) < reach
+        one.entity != entity
+            && standing_above(world, one.entity)
+                .with(&one.place)
+                .at
+                .distance(middle)
+                < reach
     }) {
         aside.is_joined_by(physics, (one.entity, &one.place, &one.moving));
     }
@@ -405,6 +412,7 @@ fn wheels_seem(
     let body = world.get::<Embodied>(entity)?.body;
     let [was, at] = [before, &is].map(pose_of);
     let steered = -driving.steered() * f64::from(vehicle.steers).to_radians();
+
     let car = Car {
         physics,
         vehicle,
@@ -421,9 +429,11 @@ fn wheels_seem(
                 let felt = car.feels(&hub, steered);
                 let [from, to] = [was, at].map(|stands| wide((stands * hub.in_body).translation));
                 let ahead = DVec3::Y.cross(felt.axle).normalize_or_zero();
+
                 let went = (to - from).dot(ahead);
                 let is_held = driving.handbrake && hub.wheel.held_by_hand
                     || went.abs() > FARTHEST_A_WHEEL_ROLLS_IN_A_FRAME;
+
                 let turns = if is_held {
                     0.0
                 } else {
@@ -531,14 +541,10 @@ pub fn seems_driven(
     let is = Hanging::standing(world, entity);
     let ahead = is.toward(Vec3::NEG_Z).as_dvec3();
     let seen = match (world.get::<Vehicle>(entity), world.get::<Boat>(entity)) {
-        (Some(vehicle), _) => wheels_seem(
-            world,
-            physics,
-            (entity, vehicle),
-            &driving,
-            before,
-            seconds,
-        ),
+        (Some(vehicle), _) => {
+            wheels_seem(world, physics, (entity, vehicle), &driving, before, seconds)
+        }
+
         (None, Some(boat)) => screws_seem(world, physics, (entity, boat), &driving, seconds),
         (None, None) => None,
     };
@@ -611,12 +617,6 @@ pub fn bodies_about(world: &World, of: &[Entity], reach: f64) -> Vec<Entity> {
 pub fn rests(world: &World, entity: Entity) -> bool {
     world
         .get::<Embodied>(entity)
-        .and_then(|embodied| {
-            world
-                .resource::<Physics>()
-                .world
-                .bodies
-                .get(embodied.body)
-        })
+        .and_then(|embodied| world.resource::<Physics>().world.bodies.get(embodied.body))
         .is_none_or(|body| body.is_sleeping())
 }

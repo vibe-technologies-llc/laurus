@@ -180,7 +180,10 @@ impl<'a> Flow<'a> {
 
     pub(crate) fn may_push(&self, solid: &Collider) -> bool {
         !solid.is_sensor()
-            && self.within.collision_groups().test(solid.collision_groups())
+            && self
+                .within
+                .collision_groups()
+                .test(solid.collision_groups())
             && self.reaches.intersects(&solid.compute_aabb())
     }
 
@@ -331,7 +334,11 @@ pub fn fluids_push(
                     .map(|boat| boat.keel(turn_of(*body.position())));
                 let wakes = fluid.is_changed() || (keel.is_some() && flow.carries(body));
 
-                pushed.push((handle, wakes, flow.pushes_a_body(solid, body, keel.as_ref())));
+                pushed.push((
+                    handle,
+                    wakes,
+                    flow.pushes_a_body(solid, body, keel.as_ref()),
+                ));
             }
         }
     }

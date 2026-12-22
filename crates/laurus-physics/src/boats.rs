@@ -387,6 +387,7 @@ pub fn boats_sail(
 
     for (entity, boat, embodied, driving) in &boats {
         let mut now = driving.copied().unwrap_or_default();
+
         let is_still = physics.world.bodies.get(embodied.body).is_none_or(|body| {
             !body.is_dynamic() || !body.is_enabled() || body.is_sleeping() && now.lies_still()
         });

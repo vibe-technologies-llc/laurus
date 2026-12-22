@@ -4,7 +4,7 @@ use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_physics::{
     Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Seating, Underway, Vehicle,
-    Walker, Walking, WalkedApart, Wheel, bodies_about, drives_again, goes_on_as, seems_driven,
+    WalkedApart, Walker, Walking, Wheel, bodies_about, drives_again, goes_on_as, seems_driven,
     underway,
 };
 use laurus_scene::{Place, Standing};
@@ -108,6 +108,7 @@ fn a_car_driven_again_from_where_it_was_ends_where_the_world_had_it() {
     let all = round_a_bend(3 * A_SECOND);
     let gone = goes(&mut yard, car, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
+
     let again = drives_again(&yard.world, car, &gone[from], &all[from + 1..], &[]);
 
     let [was, is] = [&gone, &again].map(|gone| gone.last().expect("a step"));
@@ -136,6 +137,7 @@ fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
     let all = round_a_bend(4 * A_SECOND);
     let gone = goes(&mut yard, boat, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
+
     let again = drives_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
 
     let [was, is] = [&gone, &again].map(|gone| gone.last().expect("a step"));
@@ -147,6 +149,7 @@ fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
 #[test]
 fn what_a_car_shoves_is_shoved_again_as_it_is_driven_again() {
     let mut yard = Yard::with_ground();
+
     let car = a_car(&mut yard, [0.0, 0.6, 20.0]);
     let crate_ahead = yard.put((
         at([0.0, 0.5, 0.0]),
@@ -179,6 +182,7 @@ fn what_a_car_shoves_is_shoved_again_as_it_is_driven_again() {
         .position(|crate_ahead| crate_ahead.moving.velocity.length() > 1.0)
         .expect("it is hit");
     let from = met - 10;
+
     let steps = from + 1..met + 10;
     let there = [Beside {
         entity: crate_ahead,
@@ -225,6 +229,7 @@ fn driving_again_costs_by_what_is_near_and_not_by_the_world() {
     let all = round_a_bend(2 * A_SECOND);
     let gone = goes(&mut yard, car, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
+
     let mut took: Vec<_> = (0..20)
         .map(|_| {
             let began = Instant::now();
@@ -236,7 +241,10 @@ fn driving_again_costs_by_what_is_near_and_not_by_the_world() {
         .collect();
 
     took.sort();
-    println!("{STEPS_AT_A_DELAY_OF_150_MILLISECONDS} steps again: {:?}", took[10]);
+    println!(
+        "{STEPS_AT_A_DELAY_OF_150_MILLISECONDS} steps again: {:?}",
+        took[10]
+    );
 
     assert!(took[0].as_millis() < 50, "{:?}", took[0]);
 }
@@ -244,6 +252,7 @@ fn driving_again_costs_by_what_is_near_and_not_by_the_world() {
 #[test]
 fn what_goes_on_as_told_goes_on_from_there() {
     let mut yard = Yard::with_ground();
+
     let car = a_car(&mut yard, [0.0, 0.6, 20.0]);
 
     yard.steps(A_SECOND);
@@ -267,6 +276,7 @@ fn led() -> Body {
 #[test]
 fn the_wheels_of_a_car_led_past_roll_as_far_as_it_goes_and_steer_and_lock_as_told() {
     let mut yard = Yard::with_ground();
+
     let car = a_car(&mut yard, [0.0, 0.5, 0.0]);
 
     yard.world.entity_mut(car).insert(led());
@@ -281,6 +291,7 @@ fn the_wheels_of_a_car_led_past_roll_as_far_as_it_goes_and_steer_and_lock_as_tol
     };
     let mut wheels = yard.world.query::<(&Wheel, &Rolling)>();
     let went = 0.2;
+
     let mut goes = |yard: &mut Yard, driving: Driving| {
         let before = Standing::default().with(yard.place(car));
 
@@ -317,6 +328,7 @@ fn the_wheels_of_a_car_led_past_roll_as_far_as_it_goes_and_steer_and_lock_as_tol
 #[test]
 fn what_is_loose_is_found_before_it_is_met_and_what_is_far_is_not() {
     let mut yard = Yard::with_ground();
+
     let car = a_car(&mut yard, [0.0, 0.6, 20.0]);
     let near = yard.put((at([1.8, 0.5, 20.0]), slab([1.0; 3]), Body::default()));
     let far = yard.put((at([30.0, 0.5, 20.0]), slab([1.0; 3]), Body::default()));
@@ -332,11 +344,17 @@ fn what_is_loose_is_found_before_it_is_met_and_what_is_far_is_not() {
 #[test]
 fn one_walked_apart_is_out_of_the_way_in_a_seat_and_back_as_they_get_out() {
     let mut yard = Yard::with_ground();
+
     let car = a_car(&mut yard, [0.0, 0.6, 0.0]);
     let seat = yard.put_in(car, (at([0.0, 0.3, 0.0]), Seating::default()));
     let sitting = yard.put_in(
         seat,
-        (at([0.0; 3]), Walker::default(), Walking::default(), WalkedApart),
+        (
+            at([0.0; 3]),
+            Walker::default(),
+            Walking::default(),
+            WalkedApart,
+        ),
     );
 
     yard.steps(2 * A_SECOND);

@@ -1,4 +1,4 @@
-use std::f64::consts::FRAC_PI_2;
+use std::{f64::consts::FRAC_PI_2, sync::LazyLock};
 
 const SLIP_AT_THE_PEAK: f64 = 0.1;
 const SLANT_AT_THE_PEAK: f64 = 0.14;
@@ -7,8 +7,12 @@ const SLOWEST_TOLD_APART: f64 = 0.1;
 const LOAD_SENSITIVITY: f64 = 0.1;
 const LEAST_SHARE_OF_GRIP: f64 = 0.6;
 const MOST_SHARE_OF_GRIP: f64 = 1.2;
-const HALVINGS: usize = 64;
+const MOST_GUESSES: usize = 96;
+const GUESSES_TO_A_HALVING: usize = 4;
+const SHARE_OF_THE_SPAN_A_ROOT_MAY_BE_OFF: f64 = 1.0e-10;
 const METRES_A_SECOND_A_TYRE_SLIDES_FROM: f64 = 3.0;
+
+static STEEPNESS: LazyLock<f64> = LazyLock::new(|| (FRAC_PI_2 / SHAPE).tan());
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tyre {
@@ -47,27 +51,57 @@ pub fn slipping_against(speed: f64) -> f64 {
 }
 
 pub fn curve(slip: f64) -> f64 {
-    let steepness = (FRAC_PI_2 / SHAPE).tan();
-
-    (SHAPE * (steepness * slip).atan()).sin()
+    (SHAPE * (*STEEPNESS * slip).atan()).sin()
 }
 
 pub fn sliding_share() -> f64 {
     curve(1.0 / SLIP_AT_THE_PEAK)
 }
 
-fn root(of: impl Fn(f64) -> f64, [mut low, mut high]: [f64; 2]) -> f64 {
-    for _ in 0..HALVINGS {
-        let middle = 0.5 * (low + high);
+fn root(of: impl Fn(f64) -> f64, [low, high]: [f64; 2]) -> f64 {
+    let near_enough = (high - low) * SHARE_OF_THE_SPAN_A_ROOT_MAY_BE_OFF;
+    let mut below = [low, of(low)];
+    let mut above = [high, of(high)];
+    let mut last_was_above = None;
 
-        if of(middle) > 0.0 {
-            high = middle;
-        } else {
-            low = middle;
+    for turn in 0..MOST_GUESSES {
+        if above[0] - below[0] <= near_enough {
+            break;
         }
+
+        let leaned = below[0] - below[1] * (above[0] - below[0]) / (above[1] - below[1]);
+        let middle = 0.5 * (below[0] + above[0]);
+        let is_within = leaned > below[0] && leaned < above[0];
+
+        let guess = if is_within && turn % GUESSES_TO_A_HALVING != 0 {
+            leaned
+        } else {
+            middle
+        };
+        let off = of(guess);
+
+        if off.abs() <= near_enough {
+            return guess;
+        }
+
+        let is_above = off > 0.0;
+
+        if is_above {
+            above = [guess, off];
+        } else {
+            below = [guess, off];
+        }
+
+        if last_was_above == Some(is_above) {
+            let kept = if is_above { &mut below } else { &mut above };
+
+            kept[1] *= 0.5;
+        }
+
+        last_was_above = Some(is_above);
     }
 
-    0.5 * (low + high)
+    0.5 * (below[0] + above[0])
 }
 
 pub fn spun_freely(wheel: &Wheeling, seconds: f64) -> f64 {

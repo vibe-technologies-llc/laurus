@@ -713,6 +713,7 @@ pub fn vehicles_drive(
 
     for (entity, vehicle, embodied, driving) in &mut vehicles {
         let mut now = driving.as_deref().copied().unwrap_or_default();
+
         let is_still = physics.world.bodies.get(embodied.body).is_none_or(|body| {
             !body.is_dynamic() || !body.is_enabled() || body.is_sleeping() && now.is_idle()
         });
