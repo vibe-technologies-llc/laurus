@@ -495,7 +495,9 @@ impl Scene {
                 .unwrap_or_else(|| id.clone())
         };
         let stands_by = |order: &Id| {
-            let is_left_without = order.is_inside() && !self.is_placed_around(order);
+            let is_left_without = order.is_inside()
+                && !self.is_placed_around(order)
+                && renamed.keys().any(|id| id.outermost() == order.outermost());
 
             is_left_without
                 .then(|| Id::new(&order.flattened()))

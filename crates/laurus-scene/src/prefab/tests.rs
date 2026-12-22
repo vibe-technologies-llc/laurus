@@ -515,3 +515,14 @@ fn a_region_is_left_folded_and_is_the_same_once_it_is_unfolded_on_its_own() {
         ["town".to_owned()].into()
     );
 }
+
+#[test]
+fn an_order_named_from_inside_what_is_not_there_is_folded_back_as_it_was_said() {
+    let registry = Registry::default();
+    let text = "[entities.sign]\norder = \"south/a\"";
+
+    let scene = unfolded(&town(), text);
+    let folded = town().folded(&scene, &registry).expect("it folds");
+
+    assert_eq!(folded, read(text).expect("a scene"));
+}
