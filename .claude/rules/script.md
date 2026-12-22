@@ -236,7 +236,7 @@ nothing more. It ends with the game's pause, when the window loses the keyboard,
 taken up again. The world only holds it (`felt_in`, `felt_by_one`); `Session` tells the pads of what changes.
 
 **A walker is led by `walk`, `leap` and its part** (`me.walker.crouches = true`), and `doing` answers `on foot`, `in the air`,
-`climbing` or `swimming` (`physics.md`).
+`climbing`, `swimming`, `sliding`, `vaulting`, `hanging` or `running on a wall` (`physics.md`).
 
 **A vehicle is driven by `drive(car, throttle, steer, brake)`**, with the handbrake as a fifth, and what is asked holds
 until it is asked again; a throttle lets the handbrake go (`physics.md`, *Vehicles*). `gear`, `rpm`, `speed` and

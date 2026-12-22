@@ -48,6 +48,7 @@ pub use self::{
 use crate::{
     behind::{Trailing, ViewsBehind},
     bindings::{BindingFiles, bound_as_this_person_likes},
+    carried::Bearing,
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
@@ -368,6 +369,8 @@ fn seen_flat(view: &View, size: Size) -> Option<Seen> {
     })
 }
 
+const WIDEST_FIELD: f32 = 170.0_f32.to_radians();
+
 pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
     View {
         position: standing.at,
@@ -391,13 +394,21 @@ pub fn watched(world: &Everything) -> Option<View> {
     let behind = world
         .get_resource::<Trailing>()
         .and_then(|trailing| trailing.stands_for(watched));
-    let stands = match behind {
-        Some(behind) => behind,
-        None => *world.get::<Standing>(watched)?,
+    let (stands, wider) = match behind {
+        Some(behind) => (behind, 0.0),
+        None => match world.get_resource::<Bearing>() {
+            Some(bearing) if let Some(carried) = bearing.stands_for(watched) => carried,
+            _ => (*world.get::<Standing>(watched)?, 0.0),
+        },
     };
 
+    let view = view_of(world.get::<scene::View>(watched)?, &stands);
+
     Some(flattened(
-        view_of(world.get::<scene::View>(watched)?, &stands),
+        View {
+            vertical_field: (view.vertical_field + wider.to_radians()).min(WIDEST_FIELD),
+            ..view
+        },
         flat.as_ref(),
     ))
 }

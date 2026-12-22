@@ -70,6 +70,7 @@ invert_stick_y = "Invert stick Y"
 stick_dead_zone = "Stick dead zone"
 rumble = "Pad rumble"
 crouch = "Crouch"
+view_moves = "View movement"
 
 [engine.choice.quality]
 native-aa = "Native AA"

@@ -248,6 +248,7 @@ pub const CROUCH: Setting = Setting {
     kind: Kind::Choice(&["Hold", "Press once"]),
     default: 0.0,
 };
+pub const VIEW_MOVES: Setting = Setting::volume("view_moves", "View movement");
 
 impl Page {
     pub const ALL: [Self; 4] = [
@@ -296,6 +297,7 @@ impl Page {
                 HELPED_TO_SEE,
                 HELPED_BY,
                 CALM,
+                VIEW_MOVES,
             ],
         }
     }

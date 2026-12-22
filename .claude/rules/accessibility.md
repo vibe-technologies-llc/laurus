@@ -65,7 +65,8 @@ authored**, whatever the person at the machine asks for.
   (`what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_alone`).
 - **Less motion** (`CALM`) leaves nothing of the interface sliding, growing or shaking: it stands at once where it was
   going, and only fades (`at_without_moving`). How long an ease takes stays as it is, so what a script waits for comes when
-  it did. The engine shakes no camera of its own; a script that does asks `moves_less` first. What was asked is in `Pointing`
+  it did. A view that moves as a body does (`physics.md`, *Through the eyes*) stands still too, and `VIEW_MOVES` beside it says
+  how much it moves otherwise. A script that shakes a camera asks `moves_less` first. What was asked is in `Pointing`
   and so on the tape (`a_panel_only_fades_where_a_person_asked_for_less_motion_and_scripts_are_told`).
 - **Words that stand over the world are backed** where a person asks (`BACKED`): by black, or by white under dark letters,
   wherever what the words stand on hides less than `ENOUGH_OF_A_GROUND` of what is behind

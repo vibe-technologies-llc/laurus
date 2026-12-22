@@ -14,7 +14,9 @@ const SECONDS_TO_STEER_A_SLIDE: f64 = 0.6;
 
 const LEAST_METRES_A_SECOND_TO_VAULT: f64 = 2.0;
 const METRES_A_SECOND_A_VAULT_RISES: f64 = 4.5;
+const METRES_A_SECOND_A_VAULT_RISES_AT_MOST: f64 = 6.5;
 const CLEARED_BY: f64 = 0.02;
+const CLEARED_IN_A_LEAP_BY: f64 = 0.06;
 const METRES_CARRIED_OVER: f64 = 0.7;
 const LONGEST_VAULT: f64 = 1.2;
 const LEAST_SHARE_HEADED_INTO_IT: f64 = 0.6;
@@ -51,6 +53,7 @@ struct Waiting {
 struct Vault {
     toward: DVec3,
     speed: f64,
+    rises: f64,
     top: f64,
     left: f64,
     lasts: f64,
@@ -278,7 +281,8 @@ impl Nimble {
         let gets_over_by_itself = if stands {
             ledge.above_the_feet <= walk.step
         } else {
-            goes.y * there_in + gravity * there_in * there_in / 2.0 > ledge.above_the_feet
+            goes.y * there_in + gravity * there_in * there_in / 2.0
+                > ledge.above_the_feet + CLEARED_IN_A_LEAP_BY
         };
         let rises_for = (ledge.above_the_feet + CLEARED_BY) / METRES_A_SECOND_A_VAULT_RISES;
         let has_to_rise_now = far <= speed * (rises_for + seconds) + STARTED_BEHIND;
@@ -290,6 +294,10 @@ impl Nimble {
         self.vaults = Some(Vault {
             toward,
             speed,
+            rises: ((ledge.above_the_feet + CLEARED_BY) / there_in.max(seconds)).clamp(
+                METRES_A_SECOND_A_VAULT_RISES,
+                METRES_A_SECOND_A_VAULT_RISES_AT_MOST,
+            ),
             top: from.y - walk.half_its_height + ledge.above_the_feet,
             left: far + METRES_CARRIED_OVER,
             lasts: 0.0,
@@ -311,7 +319,7 @@ impl Nimble {
         } else {
             (vault.top + CLEARED_BY - feet).max(0.0)
         };
-        let rises = (lacks / seconds).min(METRES_A_SECOND_A_VAULT_RISES);
+        let rises = (lacks / seconds).min(vault.rises);
         let goes = vault.toward * vault.speed;
 
         let (at, _) = walk.slid(from, (goes + DVec3::Y * rises) * seconds, true);

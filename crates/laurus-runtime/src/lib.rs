@@ -10,6 +10,8 @@ mod brought;
 #[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
+mod carried;
+#[cfg(target_os = "linux")]
 mod cook;
 #[cfg(target_os = "linux")]
 mod counted;
@@ -160,6 +162,7 @@ pub use crate::{
         Capture, Filming, account_into, as_png, captured, captured_under, frames_told, scored,
         settled_picture, without_a_window, without_a_window_beside,
     },
+    carried::{Carried, ViewMoves},
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},

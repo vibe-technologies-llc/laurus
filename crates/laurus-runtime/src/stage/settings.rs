@@ -9,6 +9,7 @@ use laurus_render::{Effort, Gpu, Helped, MadeWhole, Renderer};
 
 use super::Stage;
 use crate::{
+    carried::ViewMoves,
     error::Result,
     game::Bound,
     interface::{Pointing, Screen},
@@ -19,8 +20,8 @@ use crate::{
     settings::{
         BACKED, CALM, CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, HELPED_BY, HELPED_TO_SEE,
         INVERT, INVERT_STICK, LANGUAGE, MODEL, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST,
-        STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort, heard_through,
-        helped_to_see, language, times_larger,
+        STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, VIEW_MOVES, WORDS, effort,
+        heard_through, helped_to_see, language, times_larger,
     },
     speech::{
         SpokenIn,
@@ -97,6 +98,16 @@ impl Stage {
         let said = self.preferences.said(CROUCH).map(|stays| stays != 0.0);
 
         self.game.world.insert_resource(CrouchStays(said));
+    }
+
+    pub(crate) fn follow_how_much_the_view_moves(&mut self) {
+        let moves = if self.setting(CALM) == 0.0 {
+            self.setting(VIEW_MOVES)
+        } else {
+            0.0
+        };
+
+        self.game.world.insert_resource(ViewMoves(moves));
     }
 
     pub(crate) fn times_words_are_larger(&self) -> f32 {

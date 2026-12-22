@@ -8,7 +8,7 @@ use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_physics::{Physics, Seating, Walker, Walking};
 use laurus_scene::{self as scene, Clock, Kind, Standing};
 
-use super::{Trailing, follows};
+use super::{Trailing, eased, follows, room::Room};
 use crate::game::Seat;
 
 const MOST_LAG: f64 = 0.7;
@@ -19,7 +19,6 @@ const SECONDS_TO_DRAW_IN: [f64; 2] = [0.07, 0.12];
 const SPEED_GATHERED_DRAWING_IN: f64 = 500.0;
 const ROOM_WANTED_BESIDE: f64 = 0.6;
 const SECONDS_TO_LEAN_ASIDE: f32 = 0.15;
-const KEPT_FROM_WHAT_STOPS_IT: f64 = 0.05;
 const SHARE_OF_A_RISE_THERE_IS_ROOM_FOR: f64 = 0.95;
 const DEGREES_FELT_BESIDE: [[f32; 2]; 10] = [
     [6.0, 0.0],
@@ -89,41 +88,11 @@ impl Afoot {
 
 type Carries = (&'static Walker, &'static Walking, &'static Standing);
 
-fn eased(from: f64, to: f64, passed: f64, over: f32) -> f64 {
-    if over > 0.0 {
-        from + (to - from) * (1.0 - (-passed / f64::from(over)).exp())
-    } else {
-        to
-    }
-}
-
 fn held_within(lag: f64) -> f64 {
     MOST_LAG * (lag / MOST_LAG).tanh()
 }
 
-struct Room<'a, 'w, 's> {
-    physics: &'a Physics,
-    walkers: &'a Query<'w, 's, Carries>,
-    across: f64,
-}
-
-impl Room<'_, '_, '_> {
-    fn toward(&self, from: DVec3, way: Vec3, farthest: f64) -> f64 {
-        self.physics
-            .room_past(from, way, [farthest, self.across], |solid| {
-                self.walkers.contains(solid)
-            })
-            .clamp(0.0, farthest)
-    }
-
-    fn gone(&self, from: DVec3, by: DVec3) -> DVec3 {
-        let (way, far) = (by.normalize_or_zero(), by.length());
-
-        let room = self.toward(from, way.as_vec3(), far + KEPT_FROM_WHAT_STOPS_IT);
-
-        from + way * (room - KEPT_FROM_WHAT_STOPS_IT).clamp(0.0, far)
-    }
-
+impl Room<'_> {
     fn once_risen(&self, from: DVec3, turned: Mat3, far: f64, rises: f64) -> Option<f64> {
         let risen = self.gone(from, DVec3::Y * rises);
 
@@ -205,9 +174,11 @@ pub fn a_view_trails(
         walker.height
     });
     let widest = f64::from(walker.width) * SHARE_OF_THE_BODY_THE_VIEW_BEGINS_IN;
+    let is_past = |solid| walkers.contains(solid);
+
     let room = Room {
         physics: &physics,
-        walkers: &walkers,
+        is_past: &is_past,
         across: (f64::from(trails.clear) * 2.0).min(widest),
     };
 

@@ -161,7 +161,8 @@ value = { name = "jump", is = "trigger" }
   (`a_condition_of_any_text_is_read_and_written_as_the_same_or_refused`).
 - **A name is looked for among the values, then in the motion's `along` and `across`, then in the walk** (`Walked`):
   `going_along` and `going_across` are how fast a walker goes in the model's own frame, and `on_foot`, `in_the_air`,
-  `climbing`, `swimming` and `on_the_ground` what `Walking` says it does
+  `climbing`, `swimming`, `on_the_ground`, `sliding`, `vaulting`, `hanging`, `pulled_up`, `running_on_a_wall`,
+  `wall_at_the_left`, `crouched` and `going_up` what `Walking` says it does
   (`a_walker_steers_a_graph_by_how_fast_it_goes_and_whether_it_stands`).
 
 - **A state's `x` and `y` are where the editor draws its box**, nothing to a game; a state without them is laid out

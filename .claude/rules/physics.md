@@ -334,6 +334,25 @@ would lag by one.
 - **The eyes go down and up smoothly, by the frame**, in their own place, so what hangs from them comes along. How far down
   they are is `lowered`, a field of `person`, so a save knows what to give back.
 
+### Through the eyes
+
+- **`carried` on the `view` below a walker moves it as a body moves** (`carried.rs`): it rolls away from a wall run along
+  (`rolls`), dips on landing by how hard it was (`dips`), goes with each step (`bobs`) and widens with speed beyond the
+  person's pace (`widens`). As with `trails` only what is drawn moves (`Bearing::stands_for`); across the ground it is
+  exact, but for the sway of a step.
+- **How far off it stands is worked out by the step and shown between two** (`a_view_is_borne`, `a_view_is_carried`), so it is
+  the same at any number of frames a second. Which way one looks, and so which way a roll goes, is the frame's own
+  (`looking_is_never_a_frame_late`).
+- **Up and down it hangs on springs that take up what the feet do at once**: a stair, the start of a vault, a grab, a
+  crouch. A slope's own speed is handed from the lag to the spring where one leaves the ground, so neither end of a
+  chute is felt. A leap is not softened, or it would feel late.
+- **It goes under what is low and never through it** (`head_kept_under`): what is over the head is felt where one will be
+  soon, so it ducks before a beam, and what is over it now has the last word
+  (`eyes_go_under_what_is_low_and_never_through_it`).
+- **Each step taken is told to the walker** as `step`, on foot and along a wall, in time with the bob, so a script makes it heard.
+- **A person has all of it but the springs turned down or off** by `View movement` on the Controls page (`ViewMoves`,
+  `VIEW_MOVES`), kept in `preferences.toml`.
+
 ### Seen from behind
 
 - **`trails` on the `view` below a walker draws it back** (`behind/afoot.rs`): where the eyes are placed is what is looked

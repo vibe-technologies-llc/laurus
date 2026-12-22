@@ -1,4 +1,5 @@
 pub mod afoot;
+pub mod room;
 
 use std::f64::consts::{PI, TAU};
 
@@ -73,7 +74,15 @@ fn wrapped(radians: f64) -> f64 {
     (radians + PI).rem_euclid(TAU) - PI
 }
 
-fn follows(lag: f64, moved: f64, passed: f64, over: f64) -> f64 {
+pub fn eased(from: f64, to: f64, passed: f64, over: f32) -> f64 {
+    if over > 0.0 {
+        from + (to - from) * (1.0 - (-passed / f64::from(over)).exp())
+    } else {
+        to
+    }
+}
+
+pub fn follows(lag: f64, moved: f64, passed: f64, over: f64) -> f64 {
     if passed <= 0.0 {
         return lag;
     }

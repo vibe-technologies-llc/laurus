@@ -99,7 +99,7 @@ then `replay` the tape on a fresh scenario and compare its `snapshot` with the e
 (`replaying_a_headless_session_reaches_the_expected_scene`). `Scenario::of_what_is_edited` starts the same from a scene as
 it stands in an editor, with nothing of it written
 (`what_is_edited_and_not_saved_is_played_and_the_file_stays_as_it_was`). A snapshot holds authored parts by stable id.
-The caller drives time and supplies text events. Personal bindings, saves, file watching, rendering,
+`seen_from` is the view its picture would be drawn from. The caller drives time and supplies text events. Personal bindings, saves, file watching, rendering,
 sound output, mesh and terrain collision assets and travel between regions stay outside this harness.
 
 ## Projects

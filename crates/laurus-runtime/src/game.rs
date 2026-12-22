@@ -40,6 +40,7 @@ use crate::{
         the_view_follows, the_view_is_chosen,
     },
     brought::{self, what_is_let_go_goes},
+    carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
         self, Act, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt, Rollings, Shot,
@@ -242,6 +243,8 @@ impl Default for Game {
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
         world.init_resource::<CrouchStays>();
+        world.init_resource::<ViewMoves>();
+        world.init_resource::<Bearing>();
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
@@ -288,6 +291,7 @@ impl Default for Game {
                 .with::<Person>()
                 .with::<Shared>()
                 .with::<Trails>()
+                .with::<Carried>()
                 .with::<Heads>()
                 .with::<Ragdoll>()
                 .with::<Bone>()
@@ -416,7 +420,7 @@ impl Default for Game {
         );
         fixed.add_systems(flipbooks_turn.told().in_set(Fixed::Step));
         fixed.add_systems(
-            (tiles_are_laid, particles_let_go)
+            (tiles_are_laid, particles_let_go, a_view_is_borne)
                 .told()
                 .chain()
                 .in_set(Fixed::Answer),
@@ -472,6 +476,7 @@ impl Default for Game {
                 wheels_turn,
                 the_view_follows,
                 a_view_trails,
+                a_view_is_carried,
                 the_interface_follows,
                 the_interface_eases,
                 what_is_let_go_goes,
