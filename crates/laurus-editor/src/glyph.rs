@@ -1,12 +1,12 @@
-use egui::{
-    Atom, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, epaint::CircleShape, pos2,
-};
+use std::f32::consts::TAU;
+
+use egui::{Atom, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2};
 
 use crate::look;
 
 const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
-const DEGREES_A_STEP: f32 = 6.0;
+const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
 const PARTS: [(&str, Icon); 93] = [
     ("place", Icon::Place),
@@ -283,6 +283,13 @@ impl Pen {
         pixels.round().max(1.0) / self.pixels_a_point
     }
 
+    fn steps_round(&self, radius: f32, degrees: f32) -> u16 {
+        let within = PIXELS_OFF_A_ROUND / (radius * self.pixels_a_point);
+        let a_step = 2.0 * (1.0 - within.min(1.0)).acos();
+
+        (degrees.to_radians() / a_step).ceil().max(1.0) as u16
+    }
+
     fn draws(&self, painter: &Painter, mark: Mark) {
         let inked = |points: &[[i8; 2]]| points.iter().map(|at| self.inked(*at)).collect();
 
@@ -304,20 +311,25 @@ impl Pen {
             }
 
             Mark::Ring(middle, radius) => {
-                painter.add(CircleShape::stroke(
-                    self.inked(middle),
-                    self.reach(radius),
-                    self.stroke(),
-                ));
+                let (middle, radius) = (self.inked(middle), self.reach(radius));
+                let steps = self.steps_round(radius, 360.0).next_multiple_of(4);
+
+                let around = (0..steps).map(|step| {
+                    let turned = TAU * f32::from(step) / f32::from(steps);
+
+                    middle + Vec2::angled(turned) * radius
+                });
+
+                painter.add(Shape::closed_line(around.collect(), self.stroke()));
             }
 
             Mark::Arc(middle, radius, [from, to]) => {
                 let (middle, radius) = (self.inked(middle), self.reach(radius));
                 let (from, to) = (f32::from(from), f32::from(to));
 
-                let steps = ((to - from).abs() / DEGREES_A_STEP).ceil().max(1.0);
-                let along = (0..=steps as u16).map(|step| {
-                    let turned = from + (to - from) * f32::from(step) / steps;
+                let steps = self.steps_round(radius, (to - from).abs());
+                let along = (0..=steps).map(|step| {
+                    let turned = from + (to - from) * f32::from(step) / f32::from(steps);
 
                     middle + Vec2::angled(turned.to_radians()) * radius
                 });
@@ -991,6 +1003,30 @@ mod tests {
         assert!(plain.is_empty(), "{plain:?}");
         assert!(unknown.is_empty(), "{unknown:?}");
         assert_eq!(Icon::of_part("a part of a game"), Icon::Part);
+    }
+
+    #[test]
+    fn a_round_is_drawn_with_as_few_corners_as_keep_it_within_a_tenth_of_a_pixel() {
+        let off = |scale: f32, radius: f32| {
+            let pen = Pen::times(scale, pos2(0.0, 0.0), Color32::WHITE, 1);
+            let steps = pen.steps_round(radius, 360.0);
+            let half_a_step = std::f32::consts::PI / f32::from(steps);
+
+            (steps, radius * scale * (1.0 - half_a_step.cos()))
+        };
+
+        for (scale, radius) in SCALES
+            .into_iter()
+            .flat_map(|scale| [1.0, 3.0, 6.0, 10.0].map(|radius| (scale, radius)))
+        {
+            let (steps, off) = off(scale, radius);
+
+            assert!(off <= 0.1, "{off} of {radius} at {scale}");
+            assert!(steps >= 3);
+        }
+
+        assert!(off(1.0, 6.0).0 < 20);
+        assert!(off(3.0, 6.0).0 > off(1.0, 6.0).0);
     }
 
     #[test]
