@@ -16,6 +16,7 @@ mod generating;
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod joints;
+mod judged;
 mod many;
 mod murk;
 #[path = "../../laurus-wayland/tests/narrowed.rs"]

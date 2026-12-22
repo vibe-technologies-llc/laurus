@@ -136,11 +136,30 @@ looked into sit directly under `target` or one level down for a target triple.
   busy machine slows it and does not fail it.
 - **The tests of pacing run alone** (the group `alone-before-the-display` in
   `.config/nextest.toml`, which takes every test thread): they hold pictures to the display's real
-  refreshes, which no wait can stand in for, and with the render and vk suites beside them a frame
-  starved of the processor is late and they fail. Run one at a time with nothing beside them they
-  add their own length, about half a minute, to the gate. The test of latency still checks first
-  that its light frames are seen at every refresh, as otherwise no queue before the display fills
-  and there is nothing to compare; where they never are for a minute it says it passed over.
+  refreshes, which no wait can stand in for, and add their own length, about half a minute, to the gate. Alone in one gate is not
+  alone on the machine, so **they judge a pace by what the machine did to each frame** (`Judge`, `judged.rs`, arithmetic over
+  what a run saw, held by tests of its own):
+  - Sixty pictures in a row shown for the refreshes their work calls for, with the world in its place, are right. So are sixty of
+    seventy-five where something the machine did stands beside or shortly before each of the others: a frame that worked longer than it
+    was asked to and usually does over it, that stood in line for a processor (`schedstat`) or for the card (its marks on the
+    processor's clock), or a compositor that showed a finished picture later or told of one late (`Upset`).
+  - Where the machine upsets more than half of the last 225 pictures, no stretch may come out even whatever the pace does, so it is
+    judged by what it decided over them (`Misjudged`): that the world stepped by whole refreshes, that no frame was begun before its
+    turn or left idle past it, that no more than eight waited before input for so long that they were shown a refresh later for it,
+    and that frames were held for as long as their work calls for. A wait while the card was still at the frame before delayed
+    nothing and is not counted.
+  - Wrong is a quarter of seventy-five pictures with nothing to explain it, a quarter decided wrongly (a third for waits), waits in
+    vain in every stretch of the last five hundred pictures, or none of them held for what their work calls for; it fails at once.
+    A pace never seen to be right fails after a minute. What fails says what each picture was shown for and what the machine did to
+    it. No run is passed over.
+  - **A card that is always shared is no excuse by itself**: with two frames let on their way where more are needed, a judge that
+    took it for one passed eight runs of eight. The bounds are from recordings of both paces, alone, beside a capture and beside a
+    build as well.
+  - How many refreshes are right comes from how long the frames were seen to work and to be on the card, so frames a busy machine
+    made too heavy for one refresh are held to an even two, and may stay at two where being held for one proved too little before.
+  - **They play no scene but where they need its settings**: a frame of a scene works 8 ms on the main thread in a debug build and
+    13 or more once its core is shared, which with what the tests ask on top was more than a refresh, so whole runs failed for as
+    long as others built. The test pattern works 2.5 ms.
 
 ## CI
 
