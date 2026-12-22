@@ -220,10 +220,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
 - [M] **Minds, further** (`minds.md`): a mind drawn and edited as a graph in the editor, as motion's are.
-- [M] **Navigation, further** (`navigation.md`): ladders and other ways the mesh does not lay, as links between its
-  polygons that a walker is led across; what is strewn standing in it, as trunks do to the walk; its tiles shown
-  by `--shows` and in the editor; and tiles cooked ahead, if a world is found whose tiles take too long to lay as it
-  is played.
+- [S] **Walkers who have arrived step aside** (`navigation.md`): one who stands where it was sent is still in the way of the
+  others, even at the foot of a ladder.
+- [S] **Navigation seen by an agent** (`mcp.md`): the server's `aspect` does not offer what `--shows navigation` draws.
+- [S] **Figures that climb** (`motion.md`, `asset.md`): the plain figures have no clip for a ladder, so they glide up it.
 - [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, and the time it has
   lain still and a rise half done kept by a save.
 - [S] **Breaking many things at once** (`breaking.md`): what breaks in one step spread over several, so a row of walls
