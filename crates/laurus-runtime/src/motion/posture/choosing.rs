@@ -418,7 +418,7 @@ impl Posture {
             }
 
             Err(why) => {
-                matched.why = why;
+                matched.why.chosen = why.chosen;
 
                 false
             }

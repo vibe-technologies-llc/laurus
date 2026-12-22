@@ -96,10 +96,10 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "state" => State says "A state of a graph of motion, which plays a clip, a space or another graph." {
+    "state" => State says "A state of a graph of motion, which plays a clip, a space, a repertoire or another graph." {
         of: String = String::new(), Kind::Text, "The name of the graph it belongs to, which a motion's clip names to play it.";
         name: String = String::new(), Kind::Text, "The name it is known by within the graph.";
-        plays: String = String::new(), Kind::Text, "What it plays: a clip, a space or another graph, by name.";
+        plays: String = String::new(), Kind::Text, "What it plays: a clip, a space, a repertoire or another graph, by name.";
         begins: bool = false, Kind::Flag, "Whether the graph begins in it.";
         pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×"), "How many times as fast it plays; below nothing it plays backwards.";
         loops: bool = true, Kind::Flag, "Whether what it plays begins again when it ends.";

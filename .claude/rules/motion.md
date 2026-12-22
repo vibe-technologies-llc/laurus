@@ -289,7 +289,7 @@ repertoire = { name = "legs", feet = "left foot, right foot" }
   the legs hang from.
 - **What is chosen is played until something is nearer by more than `stays`**, looked for `every` so many seconds, at once when
   the wish changes by `A_SUDDEN_CHANGE` and before a clip runs out. Each figure has its own turn, by its id, so a crowd spreads
-  its searches over the steps. A switch is eased by inertia over `over`, and the clip goes up to `gives` quicker or slower
+  its searches over the steps (`a_crowd_takes_turns_to_choose_and_spreads_them_over_the_steps`). A switch is eased by inertia over `over`, and the clip goes up to `gives` quicker or slower
   to keep up with the ground.
 - **A clip that ends as it begins goes round** (`Rig::goes_round`), found and not said. Another is not entered in its last
   0.45 s.

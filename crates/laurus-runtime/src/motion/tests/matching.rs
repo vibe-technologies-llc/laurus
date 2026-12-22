@@ -12,7 +12,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_asset::{Plain, Rig};
 use laurus_physics::{Walker, Walking};
-use laurus_scene::{Clock, Place, Scene};
+use laurus_scene::{Clock, Id, Place, Scene};
 use toml::{Table, Value as Said};
 
 use super::{
@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     game::{Fixed, Game, STEP},
-    motion::{Foot, Mark, Motion, Posture, Rigs, Value},
+    motion::{Foot, Mark, Motion, Posture, Rigs, Value, matched::turn_to_choose},
 };
 
 const BALLS: [&str; 2] = ["left toes", "right toes"];
@@ -535,6 +535,23 @@ fn what_a_mark_keeps_a_repertoire_from_is_not_entered_and_what_it_draws_it_to_is
     assert_eq!(as_before, freely);
     assert!(drawn_to.contains(&other), "{drawn_to:?}");
     assert!(!drawn_to.contains(first), "{drawn_to:?}");
+}
+
+#[test]
+fn a_crowd_takes_turns_to_choose_and_spreads_them_over_the_steps() {
+    let steps = 6;
+    let mut choosing = vec![0; steps as usize];
+
+    for figure in 0..600 {
+        let id = Id::new(&format!("rover-{figure}")).expect("an id");
+
+        choosing[(turn_to_choose(Some(&id)) % steps) as usize] += 1;
+    }
+
+    assert!(
+        choosing.iter().all(|choosing| (60..140).contains(choosing)),
+        "{choosing:?}"
+    );
 }
 
 #[derive(Default, Resource)]
