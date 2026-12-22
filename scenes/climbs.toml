@@ -1,0 +1,247 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 210.0
+
+[entities.ground]
+terrain = { heights = "climbs/ground.png", across = 64.0, rises = 3.0 }
+solid.shape = "mesh"
+
+[entities.grass]
+parent = "ground"
+ground.tint = [0.16, 0.22, 0.09]
+
+[entities.pines]
+parent = "ground"
+strewn = {
+    model = "climbs/pine.glb",
+    a_square_metre = 0.07,
+    smallest = 0.8,
+    largest = 1.2,
+    lowest = 0.5,
+    number = 4
+}
+solid = { shape = "cylinder", size = [0.44, 4.0, 0.44] }
+
+[entities.tower]
+place.at = [3.0, 1.5, -3.0]
+model.file = "climbs/tower.glb"
+solid.size = [6.0, 3.0, 6.0]
+
+[entities.keep]
+place.at = [9.9, 1.5, -3.0]
+model.file = "climbs/keep.glb"
+solid.size = [5.0, 3.0, 6.0]
+
+[entities.ladder]
+place.at = [3.0, 1.5, 0.05]
+model.file = "climbs/ladder.glb"
+solid = { size = [0.6, 3.0, 0.1], is_climbed = true }
+
+[entities.ramp]
+place = { at = [1.2, 1.36, -10.2], pitch = -19.4 }
+model.file = "climbs/ramp.glb"
+solid.size = [2.0, 0.3, 9.0]
+
+[entities.wall]
+place.at = [10.0, 0.4, 4.5]
+model.file = "climbs/wall.glb"
+solid.size = [9.0, 0.8, 0.3]
+
+[entities.messenger]
+place = { at = [10.0, 0.02, 9.0], bearing = 0.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker.vaults = 1.0
+navigates = { drops = 3.2, leaps = 4.0, runs = 4.5 }
+mind = {}
+
+[entities.messenger-paces]
+parent = "messenger"
+space = { name = "paces", x = "going_along" }
+
+[entities.messenger-stands]
+parent = "messenger"
+gait = { of = "paces", clip = "stand" }
+
+[entities.messenger-walks]
+parent = "messenger"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.messenger-goes-1]
+parent = "messenger"
+intent = { name = "goes-1", does = "go", to = [-15.0, 1.2, 5.0], then = "rests-1", begins = true }
+
+[entities.messenger-rests-1]
+parent = "messenger"
+intent = { name = "rests-1", lasts = 1.0, then = "goes-2" }
+
+[entities.messenger-goes-2]
+parent = "messenger"
+intent = { name = "goes-2", does = "go", to = [10.0, 3.0, -4.0], then = "rests-2" }
+
+[entities.messenger-rests-2]
+parent = "messenger"
+intent = { name = "rests-2", lasts = 1.0, then = "goes-3" }
+
+[entities.messenger-goes-3]
+parent = "messenger"
+intent = { name = "goes-3", does = "go", to = [10.0, 0.0, 9.0], then = "rests-3" }
+
+[entities.messenger-rests-3]
+parent = "messenger"
+intent = { name = "rests-3", lasts = 1.0, then = "goes-1" }
+
+[entities.porter-1]
+place = { at = [1.2, 0.02, 7.0], bearing = 0.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+navigates = {}
+mind = {}
+
+[entities.porter-1-paces]
+parent = "porter-1"
+space = { name = "paces", x = "going_along" }
+
+[entities.porter-1-stands]
+parent = "porter-1"
+gait = { of = "paces", clip = "stand" }
+
+[entities.porter-1-walks]
+parent = "porter-1"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.porter-1-goes-1]
+parent = "porter-1"
+intent = { name = "goes-1", does = "go", to = [1.0, 3.0, -2.6], then = "rests-1", begins = true }
+
+[entities.porter-1-rests-1]
+parent = "porter-1"
+intent = { name = "rests-1", lasts = 1.0, then = "goes-2" }
+
+[entities.porter-1-goes-2]
+parent = "porter-1"
+intent = { name = "goes-2", does = "go", to = [1.2, 0.0, 6.0], then = "rests-2" }
+
+[entities.porter-1-rests-2]
+parent = "porter-1"
+intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
+
+[entities.porter-2]
+place = { at = [3.0, 3.02, -4.6], bearing = 0.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+navigates = {}
+mind = {}
+
+[entities.porter-2-paces]
+parent = "porter-2"
+space = { name = "paces", x = "going_along" }
+
+[entities.porter-2-stands]
+parent = "porter-2"
+gait = { of = "paces", clip = "stand" }
+
+[entities.porter-2-walks]
+parent = "porter-2"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.porter-2-goes-1]
+parent = "porter-2"
+intent = { name = "goes-1", does = "go", to = [3.0, 0.0, 8.0], then = "rests-1", begins = true }
+
+[entities.porter-2-rests-1]
+parent = "porter-2"
+intent = { name = "rests-1", lasts = 1.0, then = "goes-2" }
+
+[entities.porter-2-goes-2]
+parent = "porter-2"
+intent = { name = "goes-2", does = "go", to = [3.0, 3.0, -4.6], then = "rests-2" }
+
+[entities.porter-2-rests-2]
+parent = "porter-2"
+intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
+
+[entities.porter-3]
+place = { at = [4.8, 0.02, 8.0], bearing = 0.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+navigates = {}
+mind = {}
+
+[entities.porter-3-paces]
+parent = "porter-3"
+space = { name = "paces", x = "going_along" }
+
+[entities.porter-3-stands]
+parent = "porter-3"
+gait = { of = "paces", clip = "stand" }
+
+[entities.porter-3-walks]
+parent = "porter-3"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.porter-3-goes-1]
+parent = "porter-3"
+intent = { name = "goes-1", does = "go", to = [5.2, 3.0, -2.6], then = "rests-1", begins = true }
+
+[entities.porter-3-rests-1]
+parent = "porter-3"
+intent = { name = "rests-1", lasts = 1.0, then = "goes-2" }
+
+[entities.porter-3-goes-2]
+parent = "porter-3"
+intent = { name = "goes-2", does = "go", to = [4.8, 0.0, 6.5], then = "rests-2" }
+
+[entities.porter-3-rests-2]
+parent = "porter-3"
+intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
+
+[entities.elder]
+place = { at = [-2.0, 0.02, 7.0], bearing = 0.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+navigates = { climbs = false, speed = 1.2 }
+mind = {}
+
+[entities.elder-paces]
+parent = "elder"
+space = { name = "paces", x = "going_along" }
+
+[entities.elder-stands]
+parent = "elder"
+gait = { of = "paces", clip = "stand" }
+
+[entities.elder-walks]
+parent = "elder"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.elder-goes-1]
+parent = "elder"
+intent = { name = "goes-1", does = "go", to = [1.2, 3.0, -4.6], then = "rests-1", begins = true }
+
+[entities.elder-rests-1]
+parent = "elder"
+intent = { name = "rests-1", lasts = 1.0, then = "goes-2" }
+
+[entities.elder-goes-2]
+parent = "elder"
+intent = { name = "goes-2", does = "go", to = [-2.0, 0.0, 7.0], then = "rests-2" }
+
+[entities.elder-rests-2]
+parent = "elder"
+intent = { name = "rests-2", lasts = 1.0, then = "goes-1" }
+
+[entities.view]
+place = { at = [2.0, 12.0, 20.0], pitch = -31.0 }
+view = {}
+
+[entities.wood]
+place = { at = [-9.0, 5.5, 14.0], bearing = -35.0, pitch = -22.0 }
+view.rank = 1

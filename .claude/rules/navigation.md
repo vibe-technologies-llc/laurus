@@ -170,6 +170,9 @@ place, or nothing where there is none; `can_reach` says whether a walker finds a
 
 ## Samples
 
+`scenes/climbs.toml` is the sample of links: a messenger goes through a wood, up a ladder, over a gap, off an edge and over a wall, three porters share the
+ladder both ways, and one who does not climb takes the ramp
+(`the_sample_walkers_go_through_the_wood_up_the_ladder_and_over_the_gap_and_the_wall`).
 `scenes/crowd.toml` is that of crowds: two crowds crossing through the gaps of a wall, and one who goes down a stair and
 over and back up again, each sent back where it came from as it arrives
 (`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).
