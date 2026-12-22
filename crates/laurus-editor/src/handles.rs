@@ -81,6 +81,16 @@ pub fn snapped(metres: f64, snaps: bool) -> f64 {
     }
 }
 
+impl Grip {
+    pub const fn named(self) -> &'static str {
+        match self {
+            Self::Along(_) | Self::Across(_) => "move",
+            Self::Around(_) => "turn",
+            Self::Whole => "scale",
+        }
+    }
+}
+
 impl Change {
     #[must_use]
     pub fn made_to(&self, standing: &Standing, around: DVec3) -> Standing {

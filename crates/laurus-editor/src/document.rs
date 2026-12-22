@@ -41,8 +41,8 @@ const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
 const MOST_ENTITIES_REMEMBERED: usize = 1 << 18;
 const TAKES_UP_WHAT_IS_WRITTEN: &str = "take up what was written elsewhere";
 const SEVERAL_THINGS: &str = "several things at once";
-const METRES_WORTH_WRITING: f64 = 1e-4;
-const DEGREES_WORTH_WRITING: f32 = 1e-3;
+const WRITTEN_A_METRE: f64 = 1e4;
+const WRITTEN_A_DEGREE: f64 = 1e3;
 const DIGITS_OF_A_SCALE: i32 = 5;
 pub const PARTS_OF_THE_WHOLE: [&str; 5] = ["sky", "clouds", "fog", "wind", "flat"];
 
@@ -1566,20 +1566,20 @@ fn what_is_at(path: &Path) -> Option<u64> {
 }
 
 fn tidied_metres(before: f64, after: f64) -> f64 {
-    if (before - after).abs() < METRES_WORTH_WRITING {
+    if (before - after).abs() * WRITTEN_A_METRE < 1.0 {
         before
     } else {
-        (after / METRES_WORTH_WRITING).round() * METRES_WORTH_WRITING
+        (after * WRITTEN_A_METRE).round() / WRITTEN_A_METRE
     }
 }
 
 fn tidied_degrees(before: f32, after: f32) -> f32 {
     let turned = (after - before + 180.0).rem_euclid(360.0) - 180.0;
 
-    if turned.abs() < DEGREES_WORTH_WRITING {
+    if f64::from(turned.abs()) * WRITTEN_A_DEGREE < 1.0 {
         before
     } else {
-        (after / DEGREES_WORTH_WRITING).round() * DEGREES_WORTH_WRITING
+        ((f64::from(after) * WRITTEN_A_DEGREE).round() / WRITTEN_A_DEGREE) as f32
     }
 }
 

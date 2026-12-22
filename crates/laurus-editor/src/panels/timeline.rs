@@ -176,6 +176,10 @@ impl Timeline {
         stage.stands_at_a_moment(moment);
     }
 
+    pub const fn holds_still(&mut self) {
+        self.plays = false;
+    }
+
     pub fn stood_before(&self, view: View) -> View {
         self.stood.unwrap_or(view)
     }

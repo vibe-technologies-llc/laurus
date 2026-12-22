@@ -25,6 +25,7 @@ use crate::{
     handles::{Grip, Handles, paint_the_axes},
     look,
     moving::is_held_by_a_joint,
+    timing::Keying,
 };
 
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
@@ -97,6 +98,7 @@ struct Gripped {
     from: Pos2,
     handles: Handles,
     stood: Vec<Stood>,
+    keying: Option<Keying>,
     hand: Hand,
 }
 
@@ -576,6 +578,10 @@ impl Viewport {
             .is_some_and(|pointing| pointing.why == Why::Dropping(ticket))
     }
 
+    pub const fn holds_a_handle(&self) -> bool {
+        self.gripped.is_some()
+    }
+
     pub const fn is_at_work(&self) -> bool {
         self.gripped.is_some() || self.brushes.are_at_work()
     }
@@ -839,15 +845,20 @@ impl Viewport {
             (pressed, response.hovered(), handles, held, pointer)
             && !ui.input(|input| input.modifiers.alt)
         {
+            let stood: Vec<Stood> = document
+                .outermost(&bench.chosen)
+                .into_iter()
+                .filter_map(|id| where_it_stands(document, stage, id))
+                .collect();
+
             self.gripped = Some(Gripped {
                 grip,
                 from,
                 handles,
-                stood: document
-                    .outermost(&bench.chosen)
-                    .into_iter()
-                    .filter_map(|id| where_it_stands(document, stage, id))
-                    .collect(),
+                keying: stage
+                    .moment()
+                    .map(|moment| Keying::begins(document, moment, grip, &stood)),
+                stood,
                 hand,
             });
         }
@@ -877,15 +888,10 @@ impl Viewport {
                 })
                 .collect::<Vec<_>>();
 
-            document.stand(
-                match gripped.grip {
-                    Grip::Along(_) | Grip::Across(_) => "move",
-                    Grip::Around(_) => "turn",
-                    Grip::Whole => "scale",
-                },
-                gripped.hand,
-                &stood,
-            );
+            match &gripped.keying {
+                Some(keying) => keying.stands(document, gripped.hand, &stood),
+                None => document.stand(gripped.grip.named(), gripped.hand, &stood),
+            }
         }
 
         if !down {

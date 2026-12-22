@@ -1568,6 +1568,11 @@ impl Overseer for Editor {
 
             self.bench.hears_the_faults_of(&watched.stage.game.world);
             self.bench.follows_the_motion(watched.stage, around.passed);
+
+            if self.panels.viewport.holds_a_handle() {
+                self.panels.timeline.holds_still();
+            }
+
             self.panels.timeline.goes_on(around.passed);
 
             if let Some(file) = self.bench.scripted_by().map(str::to_owned) {

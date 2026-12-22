@@ -205,6 +205,13 @@ it last showed, else the first of the scene.
   (`scrubbing_shows_the_scene_at_the_moment_through_its_camera_and_letting_go_puts_all_back`). It is silent and shows no
   video. It lasts while the pane is seen and no game plays; while one does the playhead is the game's, in `SUCCESS`
   (`Stage::rolls_at`).
+- **What is moved in the view while the timeline stands at a moment is keyed there** (`Keying`, `timing/keying.rs`): what a lane of the
+  cutscene sets of the `place` that is dragged, turned or scaled gets a key at that moment, and the entity goes on saying what it said
+  (`what_a_lane_drives_is_keyed_by_a_drag_in_the_view_and_the_scene_keeps_where_it_stood`). The moment is that of the press, and holding a handle stops the
+  timeline, so a drag is one deed and leaves one key; one that ends where it began leaves none. What no lane drives is moved in the scene by as much as it was dragged and is not put
+  where the cutscene has it (`what_no_lane_drives_is_moved_in_the_scene_by_as_much_as_it_was_dragged`), so a figure an act has carried away
+  stays where it sets out from. A turn is keyed the short way round from what the lane says
+  (`a_turn_is_keyed_the_short_way_from_what_the_lane_said_and_put_back_leaves_no_key`).
 - **The viewport follows the shots** (`looks_through`): where the person stood is kept and given back. Who flies, turns or
   scrolls the view meanwhile leaves the camera and goes on from there with the lens they had
   (`who_flies_while_looking_through_the_shots_goes_on_from_there_with_their_own_lens`).

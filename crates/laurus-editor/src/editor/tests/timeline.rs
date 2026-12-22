@@ -4,7 +4,7 @@ use egui::{Pos2, Rect, pos2, vec2};
 use laurus_asset::Plain;
 use laurus_platform::{Button, Event, Key, Press, Scroll};
 use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
-use laurus_scene::{Part, View as Seen};
+use laurus_scene::{Keyed, Keys, Part, View as Seen};
 
 use super::{Driven, FRAME, button, id, looks::WINDOWS, moved};
 use crate::{
@@ -70,6 +70,15 @@ point.rank = 1
 parent = \"sweep\"
 place.at = [2.0, 1.0, 5.0]
 point.rank = 2
+";
+const A_BOX_THAT_SLIDES: &str = "
+[entities.box]
+place.at = [-1.0, 1.0, 0.0]
+lamp = {}
+
+[entities.slides]
+parent = \"arrival\"
+lane = { of = \"box\", sets = \"place.at\", keys = \"0 0 1 0\\n8 2 1 0\" }
 ";
 const LASTS: f32 = 10.0;
 const BEFORE_THE_START: f32 = 0.1;
@@ -441,6 +450,48 @@ view = {}
     driven.press_with_control(Key::KeyZ);
 
     assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn what_a_lane_drives_is_keyed_by_a_drag_in_the_view_and_the_scene_keeps_where_it_stood() {
+    let scene = format!("{ARRIVES}{A_BOX_THAT_SLIDES}");
+    let Some(mut driven) = Driven::with_a_timeline("timeline-keyed-in-the-view", &scene, "box")
+    else {
+        return;
+    };
+
+    driven.scrubs(4.0);
+    driven.click_on(LOOKS_THROUGH);
+    driven.goes_on(2);
+
+    let written = driven.document().scene().entities[&id("box")].clone();
+    let stands = driven.stage.standing_of(&id("box")).expect("a box").at;
+
+    assert!((stands.x - 1.0).abs() < 1e-3, "{stands}");
+
+    let dragged = driven.shown(stands + glam::DVec3::X * 0.5);
+
+    driven.click_on(PLAYS);
+    driven.frame(&[moved(dragged)]);
+    driven.scrubs(4.0);
+    driven.drags_and_undoes(dragged, dragged + vec2(60.0, 0.0), "set a key");
+    driven.goes_on(1);
+
+    let keys = Keys::read(&driven.laid::<Lane>("slides").keys).expect("keys");
+    let set = keys.at(4.0);
+    let stands_then = driven.stage.standing_of(&id("box")).expect("a box").at;
+
+    assert_eq!(keys.count(), 3);
+    assert!(stands_then.x > stands.x + 0.1, "{stands_then}");
+    assert_eq!(set, Some(Keyed::Three(stands_then.to_array())));
+    assert_eq!(driven.document().scene().entities[&id("box")], written);
+
+    driven.click_on(STANDS_AT_THE_MOMENT);
+    driven.goes_on(2);
+
+    let stands_as_written = driven.stage.standing_of(&id("box")).expect("a box").at;
+
+    assert_eq!(stands_as_written, glam::DVec3::new(-1.0, 1.0, 0.0));
 }
 
 #[test]

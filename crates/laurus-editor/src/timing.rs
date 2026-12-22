@@ -1,3 +1,5 @@
+mod keying;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use laurus_runtime::{Act, Cue, Cutscene, Dolly, Lane, Line, MOST_POINTS, Point, Prompt, Shot};
@@ -6,6 +8,7 @@ use laurus_scene::{
     Value, View as Seen, Written,
 };
 
+pub use self::keying::Keying;
 use crate::{
     camera::rounded,
     document::{Document, Hand},
