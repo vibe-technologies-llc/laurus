@@ -27,10 +27,14 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
-- [S] **A pacing test that asks for a quiet machine** (`scene.md`):
-  `frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_where_the_queue_is_let_fill` failed four times running beside
-  other builds and drawing, on a card held to 250 W, then passed three times by turns with the commit before, which once took 47 s of the
-  60 it is given. The load was the same both times, so what upsets it is not known. It is to tell a busy machine from a pace that is wrong.
+- [S] **Pacing on a card another program keeps busy** (`scene.md`, `build.md`): beside a capture at 1920x1080 the test of low latency failed
+  three of fourteen times. The pace does not see that a card finishes a picture only every 1.7 refreshes, since it measures its own passes
+  alone, nor that two frames on their way are too few where each is held for two and kept waiting 44 ms. Learning from how long
+  pictures were shown leaves at most 60 of 300 uneven in a model where 186 were, and passed fourteen of sixteen live, too few to tell.
+  Then twenty rounds of all the pacing tests beside a build and a capture.
+- [M] **A picture held back until its turn** (`scene.md`): frames held for two refreshes come one early or late where the card takes 12 to
+  24 ms by turns, as nothing holds a finished picture back. Beside a capture 71 to 73 of a hundred were shown for as long as held.
+- [S] **A hosted compositor outlives a test that is killed** (`platform.md`): each leaves a `kwin_wayland --virtual` behind.
 - [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
   more; the rest, the editor's among them, have had the gate's second and whatever they were written with. Run all for ten minutes,
   on a machine nothing else is building or drawing on, since they take every core.
