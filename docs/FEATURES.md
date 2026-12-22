@@ -269,10 +269,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
   inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
-- [S] **Lockable files, further** (`git.md`): files a plain `git` checked out stay writable until the next deed of ours, as opening a
-  project sweeps nothing, and `GIT_LFS_SET_LOCKABLE_READONLY` in the environment is not heeded.
-- [S] **Players' saves after an id changed** (`editor.md`, `scene.md`): saves of a released game are out of the editor's reach; the scene
-  would have to remember what its entities were once called.
+- [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
+  next opening.
+- [S] **Players' saves after an id changed, further** (`scene.md`): what a plugin holds keeps the ids it was given, entities that get another
+  id as a prefab is unpacked or cut into regions are not said to have been called otherwise, and loading a save of 1600 regions takes half a
+  second more though nothing was renamed.
 - [S] **Several views, further** (`editor.md`): a plane that cuts away what stands before a view seen straight on, where the front of a
   closed room shows its outer wall; lines between views dragged; true outlines and hidden marks in views not worked in, and navigation
   drawn there; and one that stays on a cutscene's camera while another is worked in.
@@ -334,7 +335,5 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Walkers seen from the side make room for one another** (`navigation.md`): they pass through each other in a flat scene.
 - [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
-- [S] **Feels after a kind of tile is renamed or taken out** (`2d.md`): the text goes on naming what is gone, so every tile turns whole; the
-  palette's bar says so, but nothing mends it.
 - [S · 0.1.0] **Things rub in a flat scene seen from the side** (`physics.md`): a crate shoved over tiles slides for ever, since friction is solved
   along both ways at once and one of them is locked. Perhaps depth is held after each step and not locked.
