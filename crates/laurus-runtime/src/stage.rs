@@ -347,15 +347,19 @@ fn flat_of(world: &Everything) -> Option<scene::Flat> {
 }
 
 fn flattened(view: View, flat: Option<&scene::Flat>) -> View {
-    match (view.flat, flat) {
-        (None, Some(flat)) => View {
+    match flat {
+        Some(flat) => View {
             toward: Vec3::NEG_Z,
             up: Vec3::Y,
-            flat: Some(Flat { high: flat.high }),
+            flat: view.flat.or(Some(Flat { high: flat.high })),
             ..view
         },
-        _ => view,
+        None => View { flat: None, ..view },
     }
+}
+
+pub(crate) fn as_the_world_sees(world: &Everything, view: View) -> View {
+    flattened(view, flat_of(world).as_ref())
 }
 
 fn seen_flat(view: &View, size: Size) -> Option<Seen> {
@@ -384,7 +388,7 @@ pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
             |stops| Exposure::Held { stops },
         ),
         white: view.white,
-        flat: None,
+        flat: view.high.map(|high| Flat { high }),
     }
 }
 
@@ -1688,7 +1692,7 @@ impl Stage {
     pub fn filmed(&self, otherwise: Option<View>) -> Option<View> {
         let world = &self.game.world;
 
-        filmed(world, otherwise).map(|view| flattened(view, flat_of(world).as_ref()))
+        filmed(world, otherwise).map(|view| as_the_world_sees(world, view))
     }
 
     pub fn footage_on_screen(&self) -> Option<&Footage> {
@@ -1696,7 +1700,7 @@ impl Stage {
     }
 
     pub fn as_the_scene_sees(&self, view: View) -> View {
-        flattened(view, flat_of(&self.game.world).as_ref())
+        as_the_world_sees(&self.game.world, view)
     }
 
     pub fn flat(&self) -> Option<scene::Flat> {

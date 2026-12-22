@@ -5,7 +5,7 @@ use glam::DVec3;
 use laurus_render::View;
 use laurus_scene::{Id, Known, Registry, Whole};
 
-use super::{Stage, flat_of, flattened};
+use super::{Stage, as_the_world_sees};
 use crate::{
     cutscenes::{Cutscene, SaidIn, StoodAt, filmed_at, lines_at, points_of, rail_of, stands_at},
     error::{Error, Result},
@@ -74,7 +74,7 @@ impl Stage {
         let world = &self.game.world;
 
         filmed_at(world, cutscene, seconds, Some(otherwise))
-            .map(|view| flattened(view, flat_of(world).as_ref()))
+            .map(|view| as_the_world_sees(world, view))
     }
 
     pub(super) fn lines_at_the_moment(&self) -> Vec<SaidIn> {

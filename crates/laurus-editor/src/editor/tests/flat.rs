@@ -6,7 +6,10 @@ use laurus_render::Flat;
 use laurus_scene::Sprite;
 
 use super::{Driven, id, moved};
-use crate::files::{Found, Kind};
+use crate::{
+    camera::stood_and_seen,
+    files::{Found, Kind},
+};
 
 const FRAMES_THE_WHEEL_TAKES: usize = 30;
 
@@ -48,11 +51,14 @@ fn a_flat_scene_is_seen_straight_on_and_zoomed_about_the_pointer() {
     }
 
     let zoomed = driven.view.flat.expect("still flat");
+    let (stands, taken) = stood_and_seen(&driven.view);
 
     assert_eq!(seen.toward, Vec3::NEG_Z);
     assert_eq!(seen.flat, Some(Flat { high: 6.0 }));
     assert!(zoomed.high < 5.0, "{zoomed:?}");
     assert!(driven.shown(marked).distance(pointer) < 1.0);
+    assert!((taken.high.expect("a height") - zoomed.high).abs() < 0.01);
+    assert_eq!(stands.at, driven.view.position);
 }
 
 #[test]

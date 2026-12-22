@@ -380,6 +380,25 @@ fn shots_cut_and_ease_from_one_to_the_next_in_place_turn_field_and_exposure() {
 }
 
 #[test]
+fn a_view_of_a_flat_scene_shows_its_own_height_or_the_scenes_and_eases_from_one_to_the_other() {
+    let flat = ARRIVAL
+        .replace("field = 60", "high = 40, field = 60")
+        .replace("[sky]", "[flat]\nhigh = 10\n\n[sky]");
+    let game = begun(&read(&flat));
+    let round = begun(&read(
+        &ARRIVAL.replace("field = 60", "high = 40, field = 60"),
+    ));
+
+    let [first, halfway, last] = [0.0, 2.5, 3.5].map(|at| seen(&game, at));
+    let high = |view: View| view.flat.expect("it is flat").high;
+
+    assert_eq!((high(first), high(last)), (10.0, 40.0));
+    assert!((high(halfway) - 20.0).abs() < 1e-3, "{halfway:?}");
+    assert_eq!((last.toward, last.up), (Vec3::NEG_Z, Vec3::Y));
+    assert_eq!(seen(&round, 3.5).flat, None);
+}
+
+#[test]
 fn the_view_is_the_same_however_long_the_frames_are_and_goes_back_to_who_plays() {
     let scene = read(&ARRIVAL.replace("lasts = 4", "lasts = 4, comes_back_over = 1"));
     let eye = View {

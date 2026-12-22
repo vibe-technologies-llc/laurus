@@ -1,6 +1,6 @@
 use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use glam::{DVec3, Mat3, Quat, Vec3};
-use laurus_render::{Exposure, View};
+use laurus_render::{Exposure, Flat, View};
 use laurus_scene::{self as scene, Clock, Curve, Id, Standing};
 
 use super::{
@@ -9,7 +9,7 @@ use super::{
     parts::{Cutscene, Dolly, Point, Shot},
     rail::{OnARail, Rail},
 };
-use crate::stage::view_of;
+use crate::stage::{as_the_world_sees, view_of};
 
 const STRAIGHT_UP: f32 = 0.999;
 
@@ -83,7 +83,12 @@ pub fn blended(from: View, to: View, share: f32) -> View {
         vertical_field: between(from.vertical_field, to.vertical_field),
         exposure,
         white,
-        ..to
+        flat: match (from.flat, to.flat) {
+            (Some(from), Some(to)) => Some(Flat {
+                high: from.high * (to.high / from.high).powf(share),
+            }),
+            (from, to) => to.or(from),
+        },
     }
 }
 
@@ -157,7 +162,7 @@ fn seen_in(world: &World, (shot, said): &(Entity, Shot), ends: f64, seconds: f64
         seen = facing(seen, sees.at - seen.position);
     }
 
-    Some(seen)
+    Some(as_the_world_sees(world, seen))
 }
 
 pub fn filmed_at(

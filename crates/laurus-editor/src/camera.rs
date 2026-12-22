@@ -7,6 +7,7 @@ const NEAREST: f32 = 0.02;
 const PAST_THE_NEAREST: f64 = 1.001;
 const ROOM_AROUND_WHAT_IS_FRAMED: f32 = 1.25;
 const THOUSANDTHS: f32 = 1000.0;
+const LEAST_METRES_HIGH: f32 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ray {
@@ -32,6 +33,9 @@ pub fn stood_and_seen(view: &View) -> (Standing, Seen) {
     };
     let seen = Seen {
         field: (view.vertical_field.to_degrees() * 100.0).round() / 100.0,
+        high: view
+            .flat
+            .map(|flat| ((flat.high * 100.0).round() / 100.0).max(LEAST_METRES_HIGH)),
         stops: match view.exposure {
             Exposure::Held { stops } => Some(stops),
             Exposure::Metered { .. } => None,

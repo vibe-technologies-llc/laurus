@@ -9,6 +9,7 @@ const LAYERS: Kind = Kind::number(-1000.0, 1000.0, "");
 const NITS: Kind = Kind::number(0.0, 1e9, "nt");
 const FRAMES_A_SIDE: Kind = Kind::number(1.0, 32.0, "");
 const FRAME: Kind = Kind::number(0.0, (MOST_FRAMES - 1) as f64, "");
+const HIGH_IN_A_VIEW: Kind = Kind::number(0.01, 1e5, "m");
 const BOX: &str = "box";
 const BALL: &str = "ball";
 const POINT: &str = "point";
@@ -133,6 +134,7 @@ crate::part! {
     "view" => View says "An eye the scene can be seen from, facing the way its entity does." {
         rank: u32 = 0, Kind::number(0.0, 1e6, ""), "Where it comes in the list of views; the first is where the scene opens.";
         field: f32 = 50.0, Kind::number(1.0, 170.0, "°"), "How wide it sees from top to bottom, in degrees.";
+        high: Option<f32> = None, HIGH_IN_A_VIEW, "How many metres it shows from bottom to top in a flat scene; nothing shows as many as the scene says.";
         stops: Option<f32> = None, STOPS, "A fixed exposure in stops; nothing meters the light.";
         brighter: f32 = 0.0, STOPS, "How many stops brighter than metered the picture is made.";
         white: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light the eye is used to, in kelvin; nothing leaves it to the scene.";
@@ -246,7 +248,7 @@ impl Particles {
 
 crate::part! {
     "flat" => Flat says "Makes a scene flat: every view looks straight down and sprites and tilemaps stand in it." {
-        high: f32 = 10.0, Kind::number(0.01, 1e5, "m"), "How many metres a view shows from bottom to top.";
+        high: f32 = 10.0, HIGH_IN_A_VIEW, "How many metres a view shows from bottom to top where it says no height of its own.";
         falls: bool = true, Kind::Flag, "Whether things fall down the picture, as seen from the side; without it they lie on the plane, as seen from above.";
     }
 }
