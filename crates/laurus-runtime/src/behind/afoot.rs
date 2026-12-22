@@ -14,8 +14,13 @@ use crate::game::Seat;
 const MOST_LAG: f64 = 0.7;
 const METRES_A_FRAME_THAT_ARE_A_LEAP: f64 = 4.0;
 const SHARE_OF_THE_BODY_THE_VIEW_BEGINS_IN: f64 = 0.95;
-const SECONDS_TO_DRAW_IN: f64 = 0.07;
 const SECONDS_LOOKED_AHEAD: [f64; 2] = [0.12, 0.25];
+const SECONDS_TO_DRAW_IN: [f64; 2] = [0.07, 0.12];
+const SPEED_GATHERED_DRAWING_IN: f64 = 500.0;
+const ROOM_WANTED_BESIDE: f64 = 0.6;
+const SECONDS_TO_LEAN_ASIDE: f32 = 0.15;
+const KEPT_FROM_WHAT_STOPS_IT: f64 = 0.05;
+const SHARE_OF_A_RISE_THERE_IS_ROOM_FOR: f64 = 0.95;
 const DEGREES_FELT_BESIDE: [[f32; 2]; 10] = [
     [6.0, 0.0],
     [-6.0, 0.0],
@@ -55,12 +60,30 @@ pub struct Afoot {
     lag: f64,
     aside: f64,
     reach: f64,
+    draws_in: f64,
     stands: Standing,
 }
 
 impl Afoot {
     pub fn stands_for(&self, eyes: Entity) -> Option<Standing> {
         (self.eyes == eyes).then_some(self.stands)
+    }
+
+    fn drawn_toward(&self, soon: [f64; 2], passed: f64, draws_back: f32) -> (f64, f64) {
+        let nearest = soon[0].min(soon[1]);
+
+        if nearest >= self.reach {
+            return (eased(self.reach, nearest, passed, draws_back), 0.0);
+        }
+
+        let asked = soon
+            .into_iter()
+            .zip(SECONDS_TO_DRAW_IN)
+            .map(|(soon, over)| (self.reach - soon) / over)
+            .fold(0.0, f64::max);
+        let speed = asked.min(self.draws_in + SPEED_GATHERED_DRAWING_IN * passed);
+
+        ((self.reach - speed * passed).max(nearest), speed)
     }
 }
 
@@ -94,12 +117,26 @@ impl Room<'_, '_, '_> {
     }
 
     fn gone(&self, from: DVec3, by: DVec3) -> DVec3 {
-        let way = by.normalize_or_zero();
+        let (way, far) = (by.normalize_or_zero(), by.length());
 
-        from + way * self.toward(from, way.as_vec3(), by.length())
+        let room = self.toward(from, way.as_vec3(), far + KEPT_FROM_WHAT_STOPS_IT);
+
+        from + way * (room - KEPT_FROM_WHAT_STOPS_IT).clamp(0.0, far)
     }
 
-    fn soon(&self, from: DVec3, turned: Mat3, far: f64, goes: DVec3) -> f64 {
+    fn once_risen(&self, from: DVec3, turned: Mat3, far: f64, rises: f64) -> Option<f64> {
+        let risen = self.gone(from, DVec3::Y * rises);
+
+        (rises > 0.0 && risen.y - from.y >= rises * SHARE_OF_A_RISE_THERE_IS_ROOM_FOR)
+            .then(|| self.toward(risen, turned * Vec3::Z, far))
+    }
+
+    fn soon(
+        &self,
+        (from, turned): (DVec3, Mat3),
+        far: f64,
+        (goes, rises): (DVec3, f64),
+    ) -> [f64; 2] {
         let beside = DEGREES_FELT_BESIDE.into_iter().map(|[yaw, pitch]| {
             let felt =
                 turned * Mat3::from_euler(EulerRot::YXZ, yaw.to_radians(), pitch.to_radians(), 0.0);
@@ -108,11 +145,17 @@ impl Room<'_, '_, '_> {
 
             self.toward(from, felt * Vec3::Z, far) + left_out
         });
-        let ahead = SECONDS_LOOKED_AHEAD
-            .into_iter()
-            .map(|seconds| self.toward(self.gone(from, goes * seconds), turned * Vec3::Z, far));
+        let beside = beside.fold(far, f64::min);
 
-        beside.chain(ahead).fold(far, f64::min)
+        let ahead = SECONDS_LOOKED_AHEAD.map(|seconds| {
+            let there = self.gone(from, goes * seconds);
+            let as_it_is = self.toward(there, turned * Vec3::Z, far);
+
+            self.once_risen(there, turned, far, rises)
+                .map_or(as_it_is, |risen| risen.min(as_it_is))
+        });
+
+        [ahead[0].min(beside), ahead[1]]
     }
 }
 
@@ -178,13 +221,17 @@ pub fn a_view_trails(
 
     let over = room.gone(within, over - within);
 
-    let rightward = turned * Vec3::X * trails.aside.signum();
-    let room_aside = room.toward(over, rightward, f64::from(trails.aside.abs()));
-    let aside = was
-        .map_or(room_aside, |was| {
-            eased(was.aside, room_aside, passed, trails.draws_back)
-        })
-        .min(room_aside);
+    let rightward = turned * Vec3::X;
+    let [right, left] = [rightward, -rightward]
+        .map(|way| ROOM_WANTED_BESIDE - room.toward(over, way, ROOM_WANTED_BESIDE));
+
+    let wanted = f64::from(trails.aside) + left - right;
+    let leant = was.map_or(wanted, |was| {
+        eased(was.aside, wanted, passed, SECONDS_TO_LEAN_ASIDE)
+    });
+    let sideways = rightward * leant.signum() as f32;
+
+    let aside = room.toward(over, sideways, leant.abs()) * leant.signum();
 
     let from = over + rightward.as_dvec3() * aside;
 
@@ -192,17 +239,18 @@ pub fn a_view_trails(
     let backward = turned * Vec3::Z;
 
     let farthest = room.toward(from, backward, far);
-    let soon = room.soon(from, turned, far, walking.goes()).min(farthest);
+    let soon = room
+        .soon(
+            (from, turned),
+            far,
+            (walking.goes(), f64::from(walker.height) - height),
+        )
+        .map(|soon| soon.min(farthest));
 
-    let reach = was.map_or(soon, |was| {
-        let over = if soon < was.reach {
-            SECONDS_TO_DRAW_IN as f32
-        } else {
-            trails.draws_back
-        };
-
-        eased(was.reach, soon, passed, over).min(farthest)
+    let (reach, draws_in) = was.map_or((soon[0].min(soon[1]), 0.0), |was| {
+        was.drawn_toward(soon, passed, trails.draws_back)
     });
+    let reach = reach.min(farthest);
 
     trailing.walker = Some(Afoot {
         eyes,
@@ -210,6 +258,7 @@ pub fn a_view_trails(
         lag,
         aside,
         reach,
+        draws_in,
         stands: Standing {
             at: from + backward.as_dvec3() * reach,
             turned,

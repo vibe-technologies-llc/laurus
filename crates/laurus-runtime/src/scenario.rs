@@ -2,7 +2,7 @@ use std::{path::Path, time::Duration};
 
 use bevy_ecs::world::Mut;
 use laurus_platform::{Event, Size};
-use laurus_render::Area;
+use laurus_render::{Area, View};
 use laurus_scene::{Registry, Scene, Unfolded};
 
 use crate::{
@@ -15,7 +15,7 @@ use crate::{
     roots::Roots,
     scripts::ScriptFiles,
     speech::{SpokenIn, Tells, WordFiles},
-    stage::{Folders, begun_or_come_back},
+    stage::{Folders, begun_or_come_back, watched},
     watch::Watcher,
 };
 
@@ -100,6 +100,10 @@ impl Scenario {
             self.scripts.bring_what_is_asked_for(&mut self.game.world);
             self.game.replay(frame);
         }
+    }
+
+    pub fn seen_from(&self) -> Option<View> {
+        watched(&self.game.world)
     }
 
     pub fn snapshot(&mut self) -> Scene {

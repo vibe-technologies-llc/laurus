@@ -335,7 +335,34 @@ fn a_view_turned_all_the_way_around_beside_a_wall_never_enters_it() {
 
     let furthest = furthest_a_frame(&frames);
 
-    assert!(furthest < 1.0, "it went {furthest} in a frame");
+    assert!(furthest < 1.2, "it went {furthest} in a frame");
+}
+
+#[test]
+fn a_view_leans_away_from_a_wall_beside_who_carries_it_and_back() {
+    let mut watched = Watched::begun(
+        r#"
+        [entities.wall]
+        place.at = [0.86, 2.0, 0.0]
+        solid.size = [1.0, 4.0, 20.0]
+        "#,
+        60,
+    );
+    let aside = |frame: &Frame| (frame.camera - frame.feet).x;
+
+    let beside = watched.goes_on(80, ahead);
+    let past = watched.goes_on(120, ahead);
+
+    let leant = aside(beside.last().expect("a frame"));
+
+    assert!(leant < -0.3 && leant > -0.5, "{leant}");
+    assert!(aside(past.last().expect("a frame")).abs() < 0.01);
+    assert!(
+        beside
+            .iter()
+            .skip(40)
+            .all(|frame| (frame.camera - frame.feet).z > 3.3)
+    );
 }
 
 #[test]

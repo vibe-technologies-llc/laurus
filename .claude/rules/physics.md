@@ -335,10 +335,13 @@ would lag by one.
 - **Room is felt by a ball of `clear`, from within the body out**: from its middle to the eyes, aside, then back
   (`Physics::room_past`), passing walkers and what is loose. The view is never further than that in any frame, so nothing
   solid is ever between it and the figure and it stands in none.
-- **It is drawn in before it has to be**: ways beside the look and from where the walker will be soon are felt too, each
-  allowed a little more the further off it is, and it eases to the nearest of them in `SECONDS_TO_DRAW_IN`, back out over
-  `draws_back`. So a door gone through does not cut it in at a stroke
-  (`a_view_is_drawn_in_before_what_would_come_between_and_not_at_a_stroke`).
+- **It is drawn in before it has to be**: ways beside the look and from where the walker will be soon are felt too, stood
+  up again where one is low, each allowed a little more the further off it is, and it eases to the nearest of them in
+  `SECONDS_TO_DRAW_IN`, back out over `draws_back`. So a door gone through does not cut it in at a stroke
+  (`a_view_is_drawn_in_before_what_would_come_between_and_not_at_a_stroke`). How fast it draws in gathers
+  (`SPEED_GATHERED_DRAWING_IN`), so an edge grazed for a frame is no twitch.
+- **It leans away from what is close beside** (`ROOM_WANTED_BESIDE`), so along a wall a small turn of the look does not cut
+  it in (`a_view_leans_away_from_a_wall_beside_who_carries_it_and_back`).
 - **Only its height lags** (`rides`), by the exact answer for what moved evenly within a frame, never by more than
   `MOST_LAG`; across the ground it is exact. So stairs do not shake it and frames of any length end alike.
 - **`heads` turns what is below a walker the way that one goes**, into the wall it hangs from: put it between the walker,
