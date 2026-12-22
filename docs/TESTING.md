@@ -27,13 +27,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
-- [S] **A lamp's shadow with holes in it.** Leaves and fences are drawn into a lamp's map by a pipeline of their own
-  (`render.md`), and no test lights a floor through a cut-out to hold it.
-- [S] **More runs of clusters than there is room for** (`render.md`, *Drawn by clusters*): a pass then draws whole pages at their
-  finest. It was seen to work with the room made small by hand, and no test holds it.
-- [S] **A fuzzed input is timed by the clock on the wall** (`fuzzing.md`), so on a machine with much else to do a sound one is
-  said to hang: `a_stack_that_overflows_is_found_though_the_process_ends` failed so once in a full run and passes alone. The
-  time its process had on a processor would tell the two apart.
 - [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
   more; the rest, the editor's among them, have had the gate's second and whatever they were written with. Run all for ten minutes,
   on a machine nothing else is building or drawing on, since they take every core.
