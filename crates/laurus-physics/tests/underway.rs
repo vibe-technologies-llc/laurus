@@ -1,13 +1,13 @@
 use std::time::Instant;
 
-use bevy_ecs::entity::Entity;
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::DVec3;
 use laurus_physics::{
-    Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Seating, Underway, Vehicle,
-    WalkedApart, Walker, Walking, Wheel, bodies_about, drives_again, goes_on_as, seems_driven,
-    underway,
+    Again, Beside, Boat, Body, Driving, Fluid, Hands, Rolling, Rudder, Screw, Seating, Socket,
+    Underway, Vehicle, WalkedApart, Walker, Walking, Wheel, all_go_on_as, bodies_about,
+    drives_again, goes_on_as, seems_driven, tied_to, underway,
 };
-use laurus_scene::{Place, Standing};
+use laurus_scene::{Place, Standing, truly_standing};
 
 use crate::{
     fluids::{blown, lake},
@@ -79,6 +79,25 @@ fn goes(yard: &mut Yard, driven: Entity, all: &[Hands]) -> Vec<Underway> {
         .collect()
 }
 
+fn driven_again(
+    world: &World,
+    entity: Entity,
+    from: &Underway,
+    hands: &[Hands],
+    beside: &[Beside],
+) -> Vec<Underway> {
+    let alone = [Again {
+        entity,
+        from: from.clone(),
+        hands: hands.to_vec(),
+    }];
+
+    drives_again(world, &alone, beside)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
 fn round_a_bend(steps: usize) -> Vec<Hands> {
     (0..steps)
         .map(|step| Hands {
@@ -88,6 +107,15 @@ fn round_a_bend(steps: usize) -> Vec<Hands> {
             shifts: 0,
         })
         .collect()
+}
+
+fn stands_at(yard: &Yard, entity: Entity) -> DVec3 {
+    truly_standing(
+        entity,
+        |entity| yard.world.get::<Place>(entity).cloned(),
+        |entity| yard.world.get::<ChildOf>(entity).map(ChildOf::parent),
+    )
+    .at
 }
 
 fn far_apart(one: &Underway, other: &Underway) -> f64 {
@@ -113,7 +141,7 @@ fn a_car_driven_again_from_where_it_was_ends_where_the_world_had_it() {
     let gone = goes(&mut yard, car, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
 
-    let again = drives_again(&yard.world, car, &gone[from], &all[from + 1..], &[]);
+    let again = driven_again(&yard.world, car, &gone[from], &all[from + 1..], &[]);
 
     let [was, is] = [&gone, &again].map(|gone| gone.last().expect("a step"));
 
@@ -122,6 +150,119 @@ fn a_car_driven_again_from_where_it_was_ends_where_the_world_had_it() {
     assert!(far_apart(was, is) < 0.02, "{}", far_apart(was, is));
     assert!((was.place.bearing - is.place.bearing).abs() < 0.2);
     assert_eq!(was.driving.gear, is.driving.gear);
+}
+
+fn a_car_with_a_trailer(yard: &mut Yard, stands: [f64; 3]) -> [Entity; 2] {
+    let car = a_car(yard, stands);
+    let hitch = yard.put_in(car, (at([0.0, -0.1, 2.4]), Socket::default()));
+    let trailer = yard.put_in(
+        hitch,
+        (
+            at([0.0, 0.1, 2.2]),
+            slab([1.6, 0.5, 3.0]),
+            Body {
+                kilograms: Some(900.0),
+                ..Body::default()
+            },
+            Vehicle::default(),
+            Driving::default(),
+        ),
+    );
+
+    for across in [-0.8, 0.8] {
+        yard.put_in(
+            trailer,
+            (
+                at([across, -0.25, 0.4]),
+                Wheel {
+                    held_by_hand: false,
+                    ..Wheel::default()
+                },
+            ),
+        );
+    }
+
+    [car, trailer]
+}
+
+#[test]
+fn a_car_driven_again_takes_its_trailer_with_it_and_both_end_where_the_world_had_them() {
+    let mut yard = Yard::with_ground();
+
+    let [car, trailer] = a_car_with_a_trailer(&mut yard, [0.0, 0.6, 30.0]);
+
+    yard.steps(A_SECOND);
+
+    let all = round_a_bend(3 * A_SECOND);
+    let gone: Vec<[Underway; 2]> = all
+        .iter()
+        .map(|hands| {
+            let car = goes(&mut yard, car, std::slice::from_ref(hands)).remove(0);
+
+            [car, underway(&yard.world, trailer).expect("under way")]
+        })
+        .collect();
+    let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
+
+    let train = [
+        Again {
+            entity: car,
+            from: gone[from][0].clone(),
+            hands: all[from + 1..].to_vec(),
+        },
+        Again {
+            entity: trailer,
+            from: gone[from][1].clone(),
+            hands: Vec::new(),
+        },
+    ];
+    let again = drives_again(&yard.world, &train, &[]);
+    let alone = driven_again(&yard.world, car, &gone[from][0], &all[from + 1..], &[]);
+
+    let was = gone.last().expect("a step");
+    let is = again.last().expect("a step");
+    let alone = alone.last().expect("a step");
+
+    assert_eq!(tied_to(&yard.world, car, |_| true), [car, trailer]);
+    assert_eq!(tied_to(&yard.world, car, |_| false), [car]);
+    assert_eq!(again.len(), STEPS_AT_A_DELAY_OF_150_MILLISECONDS);
+    assert!(was[0].moving.velocity.length() > 3.0, "{was:?}");
+    assert!(far_apart(&was[0], &is[0]) < 0.02, "{was:?} {is:?}");
+    assert!(far_apart(&was[1], &is[1]) < 0.02, "{was:?} {is:?}");
+    assert!(
+        (was[1].place.bearing - is[1].place.bearing).abs() < 0.3,
+        "{was:?} {is:?}"
+    );
+    assert!(far_apart(&was[0], alone) > 0.1, "{was:?} {alone:?}");
+}
+
+#[test]
+fn a_car_and_its_trailer_set_elsewhere_go_on_together_from_there() {
+    let mut yard = Yard::with_ground();
+
+    let [car, trailer] = a_car_with_a_trailer(&mut yard, [0.0, 0.6, 30.0]);
+
+    yard.steps(A_SECOND);
+
+    let stood = [car, trailer].map(|entity| stands_at(&yard, entity));
+    let mut there =
+        [car, trailer].map(|entity| (entity, underway(&yard.world, entity).expect("under way")));
+
+    there[0].1.place.at[0] += 1.5;
+    all_go_on_as(&mut yard.world, &there);
+    yard.steps(1);
+
+    let stands = [car, trailer].map(|entity| stands_at(&yard, entity));
+
+    for (was, is) in stood.into_iter().zip(stands) {
+        assert!((is - was).distance(DVec3::X * 1.5) < 5e-3, "{was} {is}");
+    }
+
+    yard.steps(A_SECOND);
+
+    let rests = stands_at(&yard, trailer);
+
+    assert!(rests.distance(stands[1]) < 0.05, "{rests} {}", stands[1]);
 }
 
 #[test]
@@ -142,7 +283,7 @@ fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
     let gone = goes(&mut yard, boat, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
 
-    let again = drives_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
+    let again = driven_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
 
     let [was, is] = [&gone, &again].map(|gone| gone.last().expect("a step"));
 
@@ -165,7 +306,7 @@ fn a_boat_sailed_again_over_waves_meets_each_of_them_as_it_did_the_first_time() 
     let gone = goes(&mut yard, boat, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
 
-    let again = drives_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
+    let again = driven_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
     let farthest = again
         .iter()
         .zip(&gone[from + 1..])
@@ -196,7 +337,7 @@ fn a_boat_adrift_in_a_river_is_carried_again_as_far_as_it_was() {
     let gone = goes(&mut yard, boat, &all);
     let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
 
-    let again = drives_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
+    let again = driven_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
 
     let [was, is] = [&gone, &again].map(|gone| gone.last().expect("a step"));
 
@@ -252,7 +393,7 @@ fn what_a_car_shoves_is_shoved_again_as_it_is_driven_again() {
         moving: beside[from].moving,
     }];
     let slowed = |beside: &[Beside]| {
-        let again = drives_again(
+        let again = driven_again(
             &yard.world,
             car,
             &gone[from],
@@ -295,7 +436,7 @@ fn driving_again_costs_by_what_is_near_and_not_by_the_world() {
     let mut took: Vec<_> = (0..20)
         .map(|_| {
             let began = Instant::now();
-            let again = drives_again(&yard.world, car, &gone[from], &all[from + 1..], &[]);
+            let again = driven_again(&yard.world, car, &gone[from], &all[from + 1..], &[]);
 
             assert_eq!(again.len(), STEPS_AT_A_DELAY_OF_150_MILLISECONDS);
             began.elapsed()
@@ -309,6 +450,46 @@ fn driving_again_costs_by_what_is_near_and_not_by_the_world() {
     );
 
     assert!(took[0].as_millis() < 50, "{:?}", took[0]);
+}
+
+#[test]
+#[ignore = "a measure"]
+fn what_driving_again_costs_with_a_trailer_and_without() {
+    let mut yard = Yard::with_ground();
+
+    let [car, trailer] = a_car_with_a_trailer(&mut yard, [0.0, 0.6, 30.0]);
+
+    yard.steps(2 * A_SECOND);
+
+    let hands = round_a_bend(STEPS_AT_A_DELAY_OF_150_MILLISECONDS);
+    let again = |entity, hands: &[Hands]| Again {
+        entity,
+        from: underway(&yard.world, entity).expect("under way"),
+        hands: hands.to_vec(),
+    };
+
+    let alone = [again(car, &hands)];
+    let both = [again(car, &hands), again(trailer, &[])];
+
+    let mut took = [Vec::new(), Vec::new()];
+
+    for _ in 0..200 {
+        for (train, took) in [&alone[..], &both[..]].into_iter().zip(&mut took) {
+            let began = Instant::now();
+
+            assert_eq!(
+                drives_again(&yard.world, train, &[]).len(),
+                STEPS_AT_A_DELAY_OF_150_MILLISECONDS
+            );
+
+            took.push(began.elapsed());
+        }
+    }
+
+    for took in &mut took {
+        took.sort();
+        println!("{:?} to {:?}", took[20], took[100]);
+    }
 }
 
 #[test]

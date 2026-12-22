@@ -1,5 +1,5 @@
 use bevy_ecs::hierarchy::ChildOf;
-use laurus_physics::{Driving, Moving, Rolling};
+use laurus_physics::{Driving, Moving, Rolling, all_go_on_as, underway};
 use laurus_platform::{Key as Pressed, Press};
 use laurus_scene::{Place, Scene};
 
@@ -8,7 +8,7 @@ use super::{
     middle::Weather,
     played::{Played, entity, place, presses, shown},
 };
-use crate::game::Game;
+use crate::{driving::standing, game::Game};
 
 const A_YARD: &str = r#"
 laurus = "scene"
@@ -391,6 +391,143 @@ fn a_car_the_host_has_elsewhere_is_put_right_without_a_jump_while_it_is_driven()
     assert!(most_aside < 0.15, "{most_aside}");
     assert!(place(&played.guest, "car").x > 0.6);
     assert!(apart(&played, "car") < 5e-3, "{}", apart(&played, "car"));
+}
+
+const A_TRAILER: &str = r#"
+[entities.hitch]
+parent = "car"
+place.at = [0.0, -0.1, 2.4]
+socket = {}
+
+[entities.trailer]
+parent = "hitch"
+place.at = [0.0, 0.1, 2.2]
+solid.size = [1.6, 0.5, 3.0]
+body.kilograms = 700.0
+vehicle = {}
+
+[entities.trailer-left]
+parent = "trailer"
+place.at = [-0.8, -0.25, 0.4]
+wheel = {}
+
+[entities.trailer-right]
+parent = "trailer"
+place.at = [0.8, -0.25, 0.4]
+wheel = {}
+"#;
+
+fn stands_apart(played: &Played, what: &str) -> f64 {
+    let [here, there] = [&played.guest, &played.host]
+        .map(|game| standing(&game.world, entity(game, what).expect("known")).at);
+
+    here.distance(there)
+}
+
+#[test]
+fn a_trailer_a_car_of_who_joined_tows_is_put_right_with_it_without_a_jump() {
+    let mut played = two_in_a_yard(A_TRAILER);
+
+    taps(&mut played, Pressed::KeyE);
+    played.frames(40);
+    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+    presses(&mut played.guest, Pressed::KeyD, Press::Pressed);
+    played.frames(60);
+    presses(&mut played.guest, Pressed::KeyD, Press::Released);
+    played.frames(90);
+
+    assert!(goes(&played.host, "trailer") > 2.0);
+
+    let mut there = ["car", "trailer"].map(|what| {
+        let entity = entity(&played.host, what).expect("known");
+
+        (
+            entity,
+            underway(&played.host.world, entity).expect("under way"),
+        )
+    });
+
+    there[0].1.place.at[0] += 0.6;
+    all_go_on_as(&mut played.host.world, &there);
+
+    let mut were = ["car", "trailer"].map(|what| shown(&played.guest, what));
+    let mut furthest = 0.0_f64;
+
+    for _ in 0..150 {
+        played.frame();
+
+        let are = ["car", "trailer"].map(|what| shown(&played.guest, what));
+
+        furthest = were
+            .iter()
+            .zip(are)
+            .map(|(was, is)| was.distance(is))
+            .fold(furthest, f64::max);
+        were = are;
+    }
+
+    presses(&mut played.guest, Pressed::KeyW, Press::Released);
+    presses(&mut played.guest, Pressed::Space, Press::Pressed);
+    played.frames(500);
+
+    assert!(furthest < 0.2, "{furthest}");
+
+    for what in ["car", "trailer"] {
+        assert!(
+            stands_apart(&played, what) < 1e-2,
+            "{what} {}",
+            stands_apart(&played, what)
+        );
+    }
+}
+
+const A_SLED_ON_A_ROPE: &str = r#"
+[entities.rope]
+parent = "car"
+place.at = [0.0, 0.0, 2.0]
+rope.length = 4.0
+
+[entities.sled]
+parent = "rope"
+place.at = [0.0, -0.2, 3.9]
+solid.size = [1.0, 0.5, 1.4]
+body.kilograms = 120.0
+"#;
+
+#[test]
+fn a_sled_on_a_rope_behind_a_car_of_who_joined_goes_with_it_at_once_and_ends_where_the_host_has_it()
+{
+    let mut played = two_in_a_yard(A_SLED_ON_A_ROPE);
+    let sled = |game: &Game| standing(&game.world, entity(game, "sled").expect("known")).at;
+
+    let from = sled(&played.guest);
+
+    taps(&mut played, Pressed::KeyE);
+    played.frames(40);
+    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+
+    let is_drawn = (0..200).any(|_| {
+        played.frame();
+        sled(&played.guest).distance(from) > 0.1
+    });
+
+    assert!(is_drawn);
+    assert!(sled(&played.host).distance(from) < 1e-2);
+
+    played.frames(150);
+    presses(&mut played.guest, Pressed::KeyW, Press::Released);
+    presses(&mut played.guest, Pressed::Space, Press::Pressed);
+    played.frames(500);
+
+    assert!(sled(&played.host).distance(from) > 3.0);
+
+    for what in ["car", "sled"] {
+        assert!(
+            stands_apart(&played, what) < 1e-2,
+            "{what} {}",
+            stands_apart(&played, what)
+        );
+    }
 }
 
 #[test]

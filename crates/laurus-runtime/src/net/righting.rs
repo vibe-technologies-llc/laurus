@@ -3,19 +3,19 @@ use std::collections::VecDeque;
 use bevy_ecs::{
     change_detection::DetectChangesMut,
     entity::{Entity, EntityHashMap},
-    hierarchy::Children,
+    hierarchy::{ChildOf, Children},
     resource::Resource,
     world::World,
 };
 use glam::{DVec3, Mat3, Quat};
 use laurus_physics::{
-    Beside, Doing, Hands, Moving, Underway, Walker, Walking, drives_again, goes_on_as, is_driven,
-    underway, walks_over_again,
+    Again, Beside, Doing, Hands, Moving, Underway, Walker, Walking, all_go_on_as, drives_again,
+    goes_on_as, is_driven, tied_to, underway, walks_over_again,
 };
 use laurus_scene::{Between, Clock, Place, Standing};
 
 use crate::{
-    driving::{sits_down, standing, stands_up},
+    driving::{driver_of, sits_down, standing, stands_up},
     net::{
         input::{Does, Stepped},
         moves::Gone,
@@ -251,32 +251,21 @@ fn is_put_right(
 
     match (stood.underway(), &kept.goes) {
         (Some(told), Some(goes)) => {
-            if !is_off_its_way(goes, &told) {
-                return;
+            let train = tied_to_as_it_went(world, entity, &remembered[0].things);
+            let is_any_off = is_off_its_way(goes, &told)
+                || train.iter().any(|one| {
+                    let goes = remembered[0]
+                        .things
+                        .get(one)
+                        .and_then(|kept| kept.goes.as_ref());
+
+                    goes.zip(told_of(answers, *one))
+                        .is_some_and(|(goes, told)| is_off_its_way(goes, &told))
+                });
+
+            if is_any_off {
+                all_are_put_right_on_their_way(world, &train, answers, remembered);
             }
-
-            let beside: Vec<Beside> = answers
-                .iter()
-                .filter(|other| other.entity != entity)
-                .filter_map(|other| {
-                    let Underway { place, moving, .. } = other.stood.underway()?;
-
-                    Some(Beside {
-                        entity: other.entity,
-                        place,
-                        moving,
-                    })
-                })
-                .collect();
-            let is_driven = is_driven(world, entity)
-                && !rests(&told.moving)
-                && is_driven_again(world, entity, &told, &beside, remembered);
-
-            if !is_driven {
-                is_shifted_on_its_way(world, entity, &told, remembered);
-            }
-
-            is_seen_from(world, entity, &was, METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE);
         }
 
         (Some(_), None) | (None, Some(_)) => {}
@@ -295,6 +284,86 @@ fn is_put_right(
             is_seen_from(world, entity, &was, METRES_A_WALK_IS_PUT_RIGHT_AT_ONCE);
         }
     }
+}
+
+fn told_of(answers: &[Answer], entity: Entity) -> Option<Underway> {
+    answers
+        .iter()
+        .find(|answer| answer.entity == entity)?
+        .stood
+        .underway()
+}
+
+fn tied_to_as_it_went(world: &World, entity: Entity, things: &EntityHashMap<Kept>) -> Vec<Entity> {
+    let mut train = tied_to(world, entity, |other| {
+        things.get(&other).is_some_and(|kept| kept.goes.is_some())
+    });
+
+    train.sort_by_key(|one| driver_of(world, *one).is_none());
+    train
+}
+
+fn all_are_put_right_on_their_way(
+    world: &mut World,
+    train: &[Entity],
+    answers: &[Answer],
+    remembered: &mut VecDeque<Remembered>,
+) {
+    let were: Vec<Option<Place>> = train
+        .iter()
+        .map(|one| world.get::<Place>(*one).cloned())
+        .collect();
+    let told: Vec<Underway> = train
+        .iter()
+        .filter_map(|one| {
+            told_of(answers, *one).or_else(|| remembered[0].things.get(one)?.goes.clone())
+        })
+        .collect();
+
+    let beside: Vec<Beside> = answers
+        .iter()
+        .filter(|other| !train.contains(&other.entity))
+        .filter_map(|other| {
+            let Underway { place, moving, .. } = other.stood.underway()?;
+
+            Some(Beside {
+                entity: other.entity,
+                place,
+                moving,
+            })
+        })
+        .collect();
+
+    let goes = train.iter().any(|one| is_driven(world, *one))
+        && told.iter().any(|told| !rests(&told.moving));
+    let are_driven = goes && are_driven_again(world, (train, &told), &beside, remembered);
+
+    if !are_driven {
+        for (one, told) in train.iter().zip(&told) {
+            is_shifted_on_its_way(world, *one, told, remembered);
+        }
+
+        let now: Vec<(Entity, Underway)> = train
+            .iter()
+            .filter_map(|one| Some((*one, underway(world, *one)?)))
+            .collect();
+
+        all_go_on_as(world, &now);
+    }
+
+    for (one, was) in train.iter().zip(were) {
+        if let Some(was) = was {
+            let was = under(world, *one).with(&was);
+
+            is_seen_from(world, *one, &was, METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE);
+        }
+    }
+}
+
+fn under(world: &World, entity: Entity) -> Standing {
+    world
+        .get::<ChildOf>(entity)
+        .map_or_else(Standing::default, |above| standing(world, above.parent()))
 }
 
 pub fn is_seen_from(world: &mut World, entity: Entity, was: &Standing, at_once: f64) {
@@ -347,21 +416,21 @@ fn is_seated_as_told(
     }
 }
 
-fn is_driven_again(
-    world: &mut World,
+fn hands_since(
+    world: &World,
     entity: Entity,
-    told: &Underway,
-    beside: &[Beside],
-    remembered: &mut VecDeque<Remembered>,
-) -> bool {
-    let hands: Vec<Hands> = remembered
+    remembered: &VecDeque<Remembered>,
+) -> Option<Vec<Hands>> {
+    let has_a_driver = driver_of(world, entity).is_some();
+
+    remembered
         .iter()
         .skip(1)
-        .filter_map(|step| {
+        .map(|step| {
             let driving = step.things.get(&entity)?.goes.as_ref()?.driving;
             let shifts = match step.does {
-                Does::Drives(levers) => levers.hands().shifts,
-                Does::Nothing | Does::Walks(_) | Does::Flies(_) => 0,
+                Does::Drives(levers) if has_a_driver => levers.hands().shifts,
+                Does::Drives(_) | Does::Nothing | Does::Walks(_) | Does::Flies(_) => 0,
             };
 
             Some(Hands {
@@ -371,38 +440,63 @@ fn is_driven_again(
                 shifts,
             })
         })
+        .collect()
+}
+
+fn are_driven_again(
+    world: &mut World,
+    (train, told): (&[Entity], &[Underway]),
+    beside: &[Beside],
+    remembered: &mut VecDeque<Remembered>,
+) -> bool {
+    let steps = remembered.len() - 1;
+    let again: Option<Vec<Again>> = train
+        .iter()
+        .zip(told)
+        .map(|(entity, told)| {
+            Some(Again {
+                entity: *entity,
+                from: told.clone(),
+                hands: hands_since(world, *entity, remembered)?,
+            })
+        })
         .collect();
 
-    if hands.len() > MOST_STEPS_DRIVEN_AGAIN {
+    let Some(again) =
+        again.filter(|again| again.len() == train.len() && steps <= MOST_STEPS_DRIVEN_AGAIN)
+    else {
         return false;
-    }
+    };
 
-    let gone = drives_again(world, entity, told, &hands, beside);
+    let gone = drives_again(world, &again, beside);
 
-    if gone.len() != hands.len() {
+    if gone.len() != steps {
         return false;
     }
 
     let [before, now] = match gone.as_slice() {
         [] => [told, told],
-        [now] => [told, now],
-        [.., before, now] => [before, now],
+        [now] => [told, now.as_slice()],
+        [.., before, now] => [before.as_slice(), now.as_slice()],
     };
+    let now: Vec<(Entity, Underway)> = train.iter().copied().zip(now.iter().cloned()).collect();
 
-    goes_on_as(world, entity, now);
+    all_go_on_as(world, &now);
 
-    if let Some(mut between) = world.get_mut::<Between>(entity) {
-        between.before = before.place.clone();
+    for (entity, before) in train.iter().zip(before) {
+        if let Some(mut between) = world.get_mut::<Between>(*entity) {
+            between.before = before.place.clone();
+        }
     }
 
-    let again = std::iter::once(told.clone()).chain(gone);
-    let kept = remembered
-        .iter_mut()
-        .filter_map(|step| step.things.get_mut(&entity))
-        .filter(|kept| kept.goes.is_some());
+    let from_the_first = std::iter::once(told).chain(gone.iter().map(Vec::as_slice));
 
-    for (kept, underway) in kept.zip(again) {
-        kept.goes_on_from(underway);
+    for (step, all) in remembered.iter_mut().zip(from_the_first) {
+        for (entity, underway) in train.iter().zip(all) {
+            if let Some(kept) = step.things.get_mut(entity) {
+                kept.goes_on_from(underway.clone());
+            }
+        }
     }
 
     true

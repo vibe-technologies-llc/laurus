@@ -267,8 +267,8 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   (`what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it`). At one screen it is a hook
   like another, so a game for several is written once. What it does that is no move (points, a sound) both do; what must
   happen once is done in another hook, or where `joined()` does not hold.
-- **Not predicted**: what carries them while no step of theirs comes, what is tied by a joint to what they drive while it is
-  driven again, and what they shove beyond the `MOST_SHOVED` things nearest them.
+- **Not predicted**: what carries them while no step of theirs comes, what is tied by a joint to what they shove on foot,
+  and what they shove beyond the `MOST_SHOVED` things nearest them.
 
 ### Getting in, driving and flying
 
@@ -282,9 +282,17 @@ wheels the host takes them by, and is put right where the host has it otherwise 
 - **It is put right only past what is seen**: 3 cm, half a degree, 0.15 m/s or another gear while it goes, a millimetre once
   it rests. A tighter bound would drive it again at every telling for nothing, as two worlds of rapier with other
   neighbours differ in the last digits. Past it the vehicle alone is driven again from what the host said, over the steps not
-  yet answered (`drives_again`), against what stands near it and the loose things the host told beside it, up to
+  yet answered (`drives_again`), with what it tows, against what stands near it and the loose things the host told beside it, up to
   `MOST_STEPS_DRIVEN_AGAIN`; what is seen of it goes over a tenth of a second, turn and place, and five metres at once
   (`a_car_the_host_has_elsewhere_is_put_right_without_a_jump_while_it_is_driven`).
+- **What a vehicle tows is theirs with it** (`driven_and_towed_by`): all that joints tie to what they drive, one after another
+  and up to `MOST_TOWED`, however far behind, so a sled on a rope goes the frame it is drawn
+  (`a_sled_on_a_rope_behind_a_car_of_who_joined_goes_with_it_at_once_and_ends_where_the_host_has_it`). The host tells of it as
+  often as of the vehicle. One of them off is all of them put right, each from where the host has it, by one driving again
+  or one shift (`all_are_put_right_on_their_way`): a trailer's place is said from the car, so a car moved without it would pull it
+  about by the joint. Easing likewise: what is seen of a trailer goes over from where it stood behind the car as it now
+  stands, since the car's own easing carries it
+  (`a_trailer_a_car_of_who_joined_tows_is_put_right_with_it_without_a_jump`).
 - **What it costs**: with 150 ms each way 22 steps are unanswered, 1.2 ms a time in release. A course of seven seconds with
   5 % lost needs it three times
   (`who_joined_gets_into_a_car_drives_it_at_once_and_gets_out_where_the_host_has_them`), so at the worst, off at every one of

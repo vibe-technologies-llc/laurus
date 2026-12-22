@@ -608,14 +608,20 @@ script of `scenes/drive.toml` drives round
 
 What the network asks of a vehicle is in `underway.rs`, over the same wheels, screws and hulls as every step.
 
-- **`drives_again` drives one vehicle over steps it has already taken**, from where another says it was (`Underway`: its
-  place, how it moves, its `Driving` and each wheel's spin and spring) by what was asked of it since (`Hands`). It is done
+- **`drives_again` drives a vehicle and what it tows over steps they have already taken** (`Again`), each from where another
+  says it was (`Underway`: its place, how it moves, its `Driving` and each wheel's spin and spring) by what was asked of it
+  since (`Hands`). `tied_to` finds what joints tie to it, and those joints are made between the copies as they are in the world;
+  one to something that is not driven again holds to where that stands
+  (`a_car_driven_again_takes_its_trailer_with_it_and_both_end_where_the_world_had_them`). It is done
   aside, in a small world of rapier's that holds copies of what stands within its reach and of the loose bodies named
   beside it, and nothing of the world itself is moved. It ends where the world had it to a few millimetres.
 - **It costs by what is near and not by the world**: 24 steps, a way there and back of 300 ms, take 1.1 to 1.3 ms beside a
   yard of 3600 posts, all but a tenth of it the wheels
-  (`driving_again_costs_by_what_is_near_and_not_by_the_world`).
-- **`goes_on_as` sets a vehicle on as an `Underway` says**, wheels and gears with it.
+  (`driving_again_costs_by_what_is_near_and_not_by_the_world`). A trailer of two wheels adds a quarter: 1.8 ms against 1.45
+  on a machine at other work (`what_driving_again_costs_with_a_trailer_and_without`).
+- **`goes_on_as` sets a vehicle on as an `Underway` says**, wheels and gears with it, and `all_go_on_as` several tied together,
+  their bodies at once: a trailer whose place behind the car is unchanged would else be left where it stood
+  (`a_car_and_its_trailer_set_elsewhere_go_on_together_from_there`).
 - **`seems_driven` shows one that is led as if it were driven**: its wheels roll as far as it goes, stand on the ground by
   their springs, steer and are locked by the handbrake, and its screws and rudders turn, from where it was a frame ago and
   what its driver is told to do. It pushes nothing.

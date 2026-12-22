@@ -15,13 +15,12 @@ use super::{
 };
 use crate::{
     cutscenes::{Rollings, what_rolls},
-    driving::driver_of,
     game::{Bound, STEP},
     net::{
         driven::{DrivenToTell, DrivenToldTo, driven_written, what_is_driven},
         files::Compared,
         input::{self, Holds, seat_written},
-        leading::{Led, StepsOfEach, person_of},
+        leading::{Led, StepsOfEach, driven_and_towed_by, person_of},
         limbs::{LimbsToTell, LimbsToldTo, limbs_written, who_lies_limp},
         moves::Moves,
         queued::Queued,
@@ -117,10 +116,15 @@ fn who_and_what_is_told(
     led: &[Entity],
     telling: u32,
 ) -> Vec<Entity> {
-    let is_theirs = |entity| {
-        Some(entity) == person
-            || driver_of(world, entity).is_some_and(|driver| Some(driver) == person)
-    };
+    let theirs: Vec<Entity> = person
+        .into_iter()
+        .flat_map(|person| {
+            driven_and_towed_by(world, person)
+                .into_iter()
+                .chain([person])
+        })
+        .collect();
+    let is_theirs = |entity| theirs.contains(&entity);
     let rests = |entity| world.get::<Body>(entity).is_some() && rests(world, entity);
     let says_what_rests = telling.is_multiple_of(TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS);
 

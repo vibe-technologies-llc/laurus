@@ -11,7 +11,7 @@ use glam::{DVec3, Vec3};
 use laurus_input::{Input, Player, asked_between};
 use laurus_physics::{
     Body, Driving, Hands, Limp, Seating, WalkedApart, Walker, Walking, bodies_about, is_driven,
-    rests, underway, walks_alone,
+    rests, tied_to, underway, walks_alone,
 };
 use laurus_scene::{Clock, Place, View};
 use laurus_script::{Hook, Said, any_script_answers, scripts_answer};
@@ -36,6 +36,7 @@ use crate::{
 const STEPS_A_THING_IS_LED_AFTER_IT_WAS_TOUCHED: u32 = 120;
 const MOST_LED: usize = 256;
 const MOST_SHOVED: usize = 16;
+const MOST_TOWED: usize = 16;
 const METRES_A_THING_IS_SHOVED_WITHIN: f64 = 0.35;
 const SLACK_OF_A_PACE: f32 = 1.01;
 
@@ -193,6 +194,17 @@ fn may_be_shoved(world: &World, entity: Entity, by: Option<Entity>) -> bool {
         && driver_of(world, entity).is_none_or(|driver| Some(driver) == by)
 }
 
+pub fn driven_and_towed_by(world: &World, person: Entity) -> Vec<Entity> {
+    let mut train = vehicle_driven_by(world, person).map_or_else(Vec::new, |vehicle| {
+        tied_to(world, vehicle, |entity| {
+            may_be_shoved(world, entity, Some(person))
+        })
+    });
+
+    train.truncate(1 + MOST_TOWED);
+    train
+}
+
 impl ByOne {
     fn lands(&mut self, world: &mut World, figure: Option<Entity>, step: &Stepped) {
         let flew = self.flies.is_some();
@@ -242,7 +254,7 @@ impl ByOne {
     fn takes(&mut self, world: &mut World, player: Player, step: &Stepped) -> Vec<Entity> {
         let person = person_of(world, player);
         let figure = person.filter(|person| walks_by_themselves(world, *person));
-        let drives = person.and_then(|person| vehicle_driven_by(world, person));
+        let drives = person.map_or_else(Vec::new, |person| driven_and_towed_by(world, person));
 
         if let Some(person) = person {
             turns_the_eyes(world, person, &step.does);

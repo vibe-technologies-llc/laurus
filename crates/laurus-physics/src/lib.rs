@@ -64,8 +64,8 @@ pub use crate::{
     thickets::{Grove, Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
     underway::{
-        Beside, Spinning, Underway, bodies_about, drives_again, goes_on_as, is_driven, rests,
-        seems_driven, underway,
+        Again, Beside, Spinning, Underway, all_go_on_as, bodies_about, drives_again, goes_on_as,
+        is_driven, rests, seems_driven, tied_to, underway,
     },
     vehicles::{
         Driving, Hands, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,

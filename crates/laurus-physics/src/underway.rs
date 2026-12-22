@@ -1,19 +1,24 @@
 use std::f64::consts::TAU;
 
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use bevy_ecs::{
+    entity::{Entity, EntityHashMap},
+    hierarchy::ChildOf,
+    world::{Mut, World},
+};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_core::sea::SeaNow;
-use laurus_scene::{Clock, Place, Standing};
+use laurus_scene::{Clock, Place, Standing, truly_standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
     prelude::{
-        Aabb, Collider, ColliderHandle, QueryFilter, QueryFilterFlags, RigidBody, RigidBodyHandle,
+        Aabb, Collider, ColliderHandle, QueryFilter, QueryFilterFlags, RigidBody, RigidBodyBuilder,
+        RigidBodyHandle,
     },
 };
 
 use crate::{
     apart::KeptApart,
-    boats::{Boat, Rudder, Screw, fittings_of, is_pushed_along, sails_on},
+    boats::{Boat, Fitting, Rudder, Screw, fittings_of, is_pushed_along, sails_on},
     fluids::{Flow, Fluid},
     form::vector,
     hanging::{Hanging, would_be_a_body},
@@ -51,6 +56,13 @@ pub struct Beside {
     pub moving: Moving,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Again {
+    pub entity: Entity,
+    pub from: Underway,
+    pub hands: Vec<Hands>,
+}
+
 pub(crate) fn place_of_body(parent: &Standing, scale: f32, body: &RigidBody) -> Place {
     let pose = body.position();
 
@@ -61,14 +73,6 @@ pub(crate) fn place_of_body(parent: &Standing, scale: f32, body: &RigidBody) -> 
             turned: Mat3::from_quat(turn_of(*pose).as_quat()) * (parent.scale() * scale),
         })
     }
-}
-
-fn standing_above(world: &World, entity: Entity) -> Standing {
-    world
-        .get::<ChildOf>(entity)
-        .map_or_else(Standing::default, |above| {
-            Hanging::standing(world, above.parent())
-        })
 }
 
 fn hubs_in(world: &World, vehicle: Entity) -> Vec<Hub> {
@@ -160,6 +164,69 @@ impl<'a> Filled<'a> {
     }
 }
 
+pub fn tied_to(
+    world: &World,
+    entity: Entity,
+    goes_with_it: impl Fn(Entity) -> bool,
+) -> Vec<Entity> {
+    let physics = world.resource::<Physics>();
+    let body_of = |entity| world.get::<Embodied>(entity).map(|embodied| embodied.body);
+    let mut tied = vec![entity];
+    let mut looked_at = 0;
+
+    while let Some(from) = tied.get(looked_at).copied() {
+        looked_at += 1;
+
+        let Some(body) = body_of(from) else {
+            continue;
+        };
+
+        let mut others: Vec<Entity> = physics
+            .world
+            .impulse_joints
+            .attached_joints(body)
+            .filter_map(|(one, other, ..)| {
+                let other = if one == body { other } else { one };
+                let tied = owner(physics.world.bodies.get(other)?.user_data)?;
+
+                (body_of(tied) == Some(other)).then_some(tied)
+            })
+            .collect();
+
+        others.sort_by_key(|entity| entity.index_u32());
+
+        for other in others {
+            if !tied.contains(&other) && goes_with_it(other) {
+                tied.push(other);
+            }
+        }
+    }
+
+    tied
+}
+
+pub fn all_go_on_as(world: &mut World, all: &[(Entity, Underway)]) {
+    for (entity, underway) in all {
+        goes_on_as(world, *entity, underway);
+    }
+
+    for (entity, underway) in all {
+        let stands = Hanging::standing(world, *entity);
+        let body = world.get_mut::<Embodied>(*entity).map(|mut embodied| {
+            embodied.stood = underway.place.clone();
+            embodied.body
+        });
+
+        world.resource_scope(|_, mut physics: Mut<'_, Physics>| {
+            let stands = physics.pose_of(&stands);
+
+            if let Some(body) = body.and_then(|body| physics.world.bodies.get_mut(body)) {
+                body.set_position(stands, true);
+            }
+        });
+    }
+}
+
 struct Aside<'a> {
     world: &'a World,
     physics: Physics,
@@ -169,7 +236,7 @@ impl Aside<'_> {
     fn is_joined_by(
         &mut self,
         from: &Physics,
-        (entity, place, moving): (Entity, &Place, &Moving),
+        (entity, stands, moving): (Entity, Standing, &Moving),
     ) -> Option<RigidBodyHandle> {
         let original = from
             .world
@@ -177,10 +244,7 @@ impl Aside<'_> {
             .get(self.world.get::<Embodied>(entity)?.body)?;
         let mut body = original.clone();
 
-        body.set_position(
-            pose_of(&standing_above(self.world, entity).with(place)),
-            true,
-        );
+        body.set_position(pose_of(&stands), true);
         body.set_linvel(vector(moving.velocity.as_dvec3()), true);
         body.set_angvel(vector(moving.spin.as_dvec3()), true);
 
@@ -198,8 +262,9 @@ impl Aside<'_> {
         Some(handle)
     }
 
-    fn holds_what_stands_within(&mut self, from: &Physics, reaches: Aabb, but: Entity) {
-        let is_met = |_, solid: &Collider| owner(solid.user_data) != Some(but);
+    fn holds_what_stands_within(&mut self, from: &Physics, reaches: Aabb, but: &[Entity]) {
+        let is_met =
+            |_, solid: &Collider| owner(solid.user_data).is_none_or(|owner| !but.contains(&owner));
         let filter = QueryFilter {
             flags: QueryFilterFlags::EXCLUDE_SENSORS | QueryFilterFlags::EXCLUDE_DYNAMIC,
             ..QueryFilter::default()
@@ -217,13 +282,50 @@ impl Aside<'_> {
         }
     }
 
-    fn floats(&mut self, body: RigidBodyHandle, boat: &Boat, flows: &[Flow<'_>]) {
+    fn are_tied_as_there(&mut self, from: &Physics, bodies: &[(RigidBodyHandle, RigidBodyHandle)]) {
+        let aside = &mut self.physics.world;
+        let mut bodies = bodies.to_vec();
+        let mut tied = Vec::new();
+        let mut looked_at = 0;
+        let of_the_train = bodies.len();
+
+        while looked_at < of_the_train {
+            let (there, _) = bodies[looked_at];
+
+            looked_at += 1;
+
+            for (one, other, handle, joint) in from.world.impulse_joints.attached_joints(there) {
+                if tied.contains(&handle) {
+                    continue;
+                }
+
+                tied.push(handle);
+
+                let [one, other] = [one, other].map(|end| {
+                    if let Some((_, here)) = bodies.iter().find(|(there, _)| *there == end) {
+                        return *here;
+                    }
+
+                    let stands = from.world.bodies.get(end).map(|body| *body.position());
+                    let here = aside
+                        .insert_body(RigidBodyBuilder::fixed().pose(stands.unwrap_or_default()));
+
+                    bodies.push((end, here));
+                    here
+                });
+
+                aside.insert_impulse_joint(one, other, joint.data);
+            }
+        }
+    }
+
+    fn floats(&mut self, body: RigidBodyHandle, boat: Option<&Boat>, flows: &[Flow<'_>]) {
         let world = &mut self.physics.world;
         let Some(floats) = world.bodies.get(body) else {
             return;
         };
 
-        let keel = boat.keel(turn_of(*floats.position()));
+        let keel = boat.map(|boat| boat.keel(turn_of(*floats.position())));
         let pushes: Vec<_> = floats
             .colliders()
             .iter()
@@ -232,7 +334,7 @@ impl Aside<'_> {
                 flows
                     .iter()
                     .filter(|flow| flow.may_push(solid))
-                    .flat_map(|flow| flow.pushes_a_body(flows, solid, floats, Some(&keel)))
+                    .flat_map(|flow| flow.pushes_a_body(flows, solid, floats, keel.as_ref()))
             })
             .collect();
 
@@ -258,20 +360,145 @@ fn reach_of(from: &Physics, body: &RigidBody) -> f64 {
         .fold(0.0, f64::max)
 }
 
-pub fn drives_again(
-    world: &World,
+struct Driven<'a> {
     entity: Entity,
-    from: &Underway,
-    hands: &[Hands],
-    beside: &[Beside],
-) -> Vec<Underway> {
+    body: RigidBodyHandle,
+    scale: f32,
+    hands: &'a [Hands],
+    vehicle: Option<&'a Vehicle>,
+    boat: Option<&'a Boat>,
+    driving: Driving,
+    hubs: Vec<Hub>,
+    fittings: Vec<Fitting>,
+}
+
+impl<'a> Driven<'a> {
+    fn of(world: &'a World, again: &'a Again, body: RigidBodyHandle) -> Self {
+        let Again {
+            entity,
+            from,
+            hands,
+        } = again;
+        let vehicle = world.get::<Vehicle>(*entity);
+
+        let boat = world.get::<Boat>(*entity).filter(|_| vehicle.is_none());
+        let mut hubs = vehicle.map_or_else(Vec::new, |_| hubs_in(world, *entity));
+
+        for (hub, spinning) in hubs.iter_mut().zip(&from.wheels) {
+            hub.rolling.spins = spinning.spins;
+            hub.rolling.sunk = spinning.sunk;
+        }
+
+        Self {
+            entity: *entity,
+            body,
+            scale: from.place.scale,
+            hands,
+            vehicle,
+            boat,
+            driving: from.driving,
+            hubs,
+            fittings: boat.map_or_else(Vec::new, |_| {
+                fittings_of(
+                    *entity,
+                    world,
+                    |below| would_be_a_body(world, below),
+                    |below| {
+                        Some((
+                            world.get::<Screw>(below),
+                            world.get::<Rudder>(below),
+                            world.get::<Rolling>(below),
+                        ))
+                    },
+                )
+            }),
+        }
+    }
+
+    fn goes_a_step(
+        &mut self,
+        aside: &mut Aside<'_>,
+        step: usize,
+        flows: &[Flow<'_>],
+        seconds: f64,
+    ) {
+        if let Some(hands) = self.hands.get(step) {
+            self.driving.is_handled(hands, self.vehicle);
+        }
+
+        if let Some(vehicle) = self.vehicle {
+            rolls_on(
+                &mut aside.physics,
+                self.body,
+                vehicle,
+                &mut self.driving,
+                &mut self.hubs,
+                seconds,
+            );
+
+            return;
+        }
+
+        aside.floats(self.body, self.boat, flows);
+
+        if let Some(boat) = self.boat
+            && let Some(chassis) = sails_on(
+                &aside.physics,
+                self.body,
+                flows,
+                boat,
+                &mut self.driving,
+                &mut self.fittings,
+                seconds,
+            )
+        {
+            is_pushed_along(&mut aside.physics, self.body, &chassis, true);
+        }
+    }
+}
+
+fn standing_as(world: &World, entity: Entity, told: &EntityHashMap<Place>) -> Standing {
+    truly_standing(
+        entity,
+        |entity| {
+            told.get(&entity)
+                .cloned()
+                .or_else(|| world.get::<Place>(entity).cloned())
+        },
+        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+    )
+}
+
+fn standing_above_as(world: &World, entity: Entity, told: &EntityHashMap<Place>) -> Standing {
+    world
+        .get::<ChildOf>(entity)
+        .map_or_else(Standing::default, |above| {
+            standing_as(world, above.parent(), told)
+        })
+}
+
+fn bodies_above(world: &World, train: &[Again], entity: Entity) -> usize {
+    std::iter::successors(world.get::<ChildOf>(entity), |above| {
+        world.get::<ChildOf>(above.parent())
+    })
+    .filter(|above| train.iter().any(|one| one.entity == above.parent()))
+    .count()
+}
+
+pub fn drives_again(world: &World, train: &[Again], beside: &[Beside]) -> Vec<Vec<Underway>> {
     let seconds = world.resource::<Clock>().passed.as_secs_f64();
     let physics = world.resource::<Physics>();
-    let body = world
-        .get::<Embodied>(entity)
-        .and_then(|embodied| physics.world.bodies.get(embodied.body));
+    let steps = train.iter().map(|one| one.hands.len()).max().unwrap_or(0);
 
-    let Some(body) = body.filter(|_| physics.plane.is_none() && seconds > 0.0) else {
+    let bodies: Option<Vec<&RigidBody>> = train
+        .iter()
+        .map(|one| {
+            let embodied = world.get::<Embodied>(one.entity)?;
+
+            physics.world.bodies.get(embodied.body)
+        })
+        .collect();
+    let Some(bodies) = bodies.filter(|_| physics.plane.is_none() && seconds > 0.0) else {
         return Vec::new();
     };
 
@@ -283,102 +510,105 @@ pub fn drives_again(
     aside.physics.world.gravity = physics.world.gravity;
     aside.physics.world.integration_parameters = physics.world.integration_parameters;
 
-    let parent = standing_above(world, entity);
-    let lasts = seconds * hands.len() as f64;
-    let speed = f64::from(from.moving.velocity.length())
-        .max(wide(body.linvel()).length())
+    let told: EntityHashMap<Place> = train
+        .iter()
+        .map(|one| (one.entity, one.from.place.clone()))
+        .chain(beside.iter().map(|one| (one.entity, one.place.clone())))
+        .collect();
+
+    let lasts = seconds * steps as f64;
+    let speed = train
+        .iter()
+        .zip(&bodies)
+        .map(|(one, body)| {
+            f64::from(one.from.moving.velocity.length()).max(wide(body.linvel()).length())
+        })
+        .fold(0.0, f64::max)
         .min(METRES_A_SECOND_IT_MAY_GAIN_IN_ONE * 10.0);
 
-    let reach = reach_of(physics, body)
+    let stand: Vec<Standing> = train
+        .iter()
+        .map(|one| standing_as(world, one.entity, &told))
+        .collect();
+    let Some(middle) = stand.first().map(|head| head.at) else {
+        return Vec::new();
+    };
+
+    let reach = stand
+        .iter()
+        .zip(&bodies)
+        .map(|(stands, body)| stands.at.distance(middle) + reach_of(physics, body))
+        .fold(0.0, f64::max)
         + METRES_BEYOND_WHERE_IT_MAY_GET
         + (speed + METRES_A_SECOND_IT_MAY_GAIN_IN_ONE * lasts) * lasts;
-    let middle = parent.with(&from.place).at;
 
     let reaches = Aabb::from_half_extents(vector(middle), vector(DVec3::splat(reach)));
+    let entities: Vec<Entity> = train.iter().map(|one| one.entity).collect();
 
-    aside.holds_what_stands_within(physics, reaches, entity);
+    aside.holds_what_stands_within(physics, reaches, &entities);
     aside
         .physics
         .world
         .detect_collisions(&KeptApart::default(), &());
 
-    let Some(handle) = aside.is_joined_by(physics, (entity, &from.place, &from.moving)) else {
+    let joined: Option<Vec<RigidBodyHandle>> = train
+        .iter()
+        .zip(&stand)
+        .map(|(one, stands)| aside.is_joined_by(physics, (one.entity, *stands, &one.from.moving)))
+        .collect();
+    let Some(joined) = joined else {
         return Vec::new();
     };
+    let tied: Vec<(RigidBodyHandle, RigidBodyHandle)> = train
+        .iter()
+        .zip(&joined)
+        .filter_map(|(one, here)| Some((world.get::<Embodied>(one.entity)?.body, *here)))
+        .collect();
 
-    for one in beside.iter().filter(|one| {
-        one.entity != entity
-            && standing_above(world, one.entity)
-                .with(&one.place)
-                .at
-                .distance(middle)
-                < reach
-    }) {
-        aside.is_joined_by(physics, (one.entity, &one.place, &one.moving));
+    aside.are_tied_as_there(physics, &tied);
+
+    for one in beside.iter().filter(|one| !entities.contains(&one.entity)) {
+        let stands = standing_as(world, one.entity, &told);
+
+        if stands.at.distance(middle) < reach {
+            aside.is_joined_by(physics, (one.entity, stands, &one.moving));
+        }
     }
 
-    let vehicle = world.get::<Vehicle>(entity);
-    let boat = world.get::<Boat>(entity).filter(|_| vehicle.is_none());
-    let mut hubs = vehicle.map_or_else(Vec::new, |_| hubs_in(world, entity));
+    let mut driven: Vec<Driven<'_>> = train
+        .iter()
+        .zip(joined)
+        .map(|(one, body)| Driven::of(world, one, body))
+        .collect();
 
-    for (hub, spinning) in hubs.iter_mut().zip(&from.wheels) {
-        hub.rolling.spins = spinning.spins;
-        hub.rolling.sunk = spinning.sunk;
-    }
+    let may_float = driven.iter().any(|one| one.vehicle.is_none());
+    let fluids = if may_float {
+        fluids_within(world, physics, reaches)
+    } else {
+        Vec::new()
+    };
+    let seas = seas_of_the_last(world, steps, seconds);
+    let mut from_the_top: Vec<usize> = (0..driven.len()).collect();
 
-    let fluids = boat.map_or_else(Vec::new, |_| fluids_within(world, physics, reaches));
-    let seas = seas_of_the_last(world, hands.len(), seconds);
-    let mut fittings = boat.map_or_else(Vec::new, |_| {
-        fittings_of(
-            entity,
-            world,
-            |below| would_be_a_body(world, below),
-            |below| {
-                Some((
-                    world.get::<Screw>(below),
-                    world.get::<Rudder>(below),
-                    world.get::<Rolling>(below),
-                ))
-            },
-        )
-    });
-    let mut now = from.driving;
-    let mut gone = Vec::with_capacity(hands.len());
+    from_the_top.sort_by_key(|one| bodies_above(world, train, driven[*one].entity));
 
-    for (hands, sea) in hands.iter().zip(&seas) {
-        now.is_handled(hands, vehicle);
+    let mut now: Vec<Underway> = train.iter().map(|one| one.from.clone()).collect();
+    let mut stand_now = told;
+    let mut gone = Vec::with_capacity(steps);
 
-        if let Some(boat) = boat {
-            let flows: Vec<Flow<'_>> = fluids
+    for (step, sea) in seas.iter().enumerate() {
+        let flows: Vec<Flow<'_>> = if may_float {
+            fluids
                 .iter()
                 .map(|filled| filled.flows(world, sea, seconds))
                 .chain(rivers_within(world, physics, reaches, seconds))
-                .collect();
+                .collect()
+        } else {
+            Vec::new()
+        };
 
-            aside.floats(handle, boat, &flows);
-
-            let chassis = sails_on(
-                &aside.physics,
-                handle,
-                &flows,
-                boat,
-                &mut now,
-                &mut fittings,
-                seconds,
-            );
-
-            if let Some(chassis) = chassis {
-                is_pushed_along(&mut aside.physics, handle, &chassis, true);
-            }
-        } else if let Some(vehicle) = vehicle {
-            rolls_on(
-                &mut aside.physics,
-                handle,
-                vehicle,
-                &mut now,
-                &mut hubs,
-                seconds,
-            );
+        for one in &mut driven {
+            one.goes_a_step(&mut aside, step, &flows, seconds);
         }
 
         aside
@@ -386,25 +616,35 @@ pub fn drives_again(
             .world
             .step_with_events(&KeptApart::default(), &());
 
-        let Some(body) = aside.physics.world.bodies.get(handle) else {
-            break;
-        };
+        for index in &from_the_top {
+            let one = &driven[*index];
+            let Some(body) = aside.physics.world.bodies.get(one.body) else {
+                return gone;
+            };
+            let parent = standing_above_as(world, one.entity, &stand_now);
 
-        gone.push(Underway {
-            place: place_of_body(&parent, from.place.scale, body),
-            moving: Moving {
-                velocity: near(body.linvel()),
-                spin: near(body.angvel()),
-            },
-            driving: now,
-            wheels: hubs
-                .iter()
-                .map(|hub| Spinning {
-                    spins: hub.rolling.spins,
-                    sunk: hub.rolling.sunk,
-                })
-                .collect(),
-        });
+            let place = place_of_body(&parent, one.scale, body);
+
+            stand_now.insert(one.entity, place.clone());
+            now[*index] = Underway {
+                place,
+                moving: Moving {
+                    velocity: near(body.linvel()),
+                    spin: near(body.angvel()),
+                },
+                driving: one.driving,
+                wheels: one
+                    .hubs
+                    .iter()
+                    .map(|hub| Spinning {
+                        spins: hub.rolling.spins,
+                        sunk: hub.rolling.sunk,
+                    })
+                    .collect(),
+            };
+        }
+
+        gone.push(now.clone());
     }
 
     gone
