@@ -43,12 +43,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   tests of its order alone. On an NVIDIA card: validation silent with it on and off, `laurus <scene> --frames 600` with
   `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
   sleep with the present wait beside it does better than its sleep alone.
-- [S] **Headphones heard after the default moves, under load.** With the machine six times oversubscribed, laurus-pipewire's
-  `heard::headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing` fails about one run in fifteen: after the
-  default sink moves, what is heard keeps the mix of the sink before (a headphone mix on `two`, a speaker mix on `headset`)
-  for the whole twenty seconds the test waits, while the server already names the new default. Its recordings now wait for
-  their sound, which is what failed most (an empty recording read after a fixed 0.6 s). Not found: whether the sink's `Room`
-  misses a change of `default.audio.sink` or WirePlumber does.
 - [S] **Particles through XeSS and DLSS** (`particles.md`): `campfire` played with each on a machine that has it, looked at
   for smears and ghosts. Both are handed the depth and motion FSR and ours are, which show none.
 - [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk and over plain

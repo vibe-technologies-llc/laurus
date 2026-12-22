@@ -310,9 +310,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
-- [S] **Acoustics, further** (`sound.md`): traced against the solids, so a model without a `solid` neither stops nor
-  echoes a sound; echoes come from the listener's six sides and not from where each sound is; and nothing is told of a
-  sound that moves through a door as the door turns.
+- [S] **What stops a sound, further** (`sound.md`): a video on a sheet has no walls, room or echoes; a model without a `solid`
+  always sounds of stone, whatever it is made of; and one moved by a `motion` without a `solid`, as a large gate, stops nothing.
+- [S] **Echoes and doors, listened to** (`sound.md`): held to numbers and heard by no one. A door opening slowly on a steady sound, a
+  clap beside a lone wall, walking along a wall, headphones, a scene of many models without a `solid`, and the output changed while a panel
+  of volumes is open.
 
 ## Platform
 
