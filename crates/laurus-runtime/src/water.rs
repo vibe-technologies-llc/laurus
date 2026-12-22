@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use bevy_ecs::{
     entity::Entity,
@@ -8,9 +8,13 @@ use bevy_ecs::{
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
     Besides, Corner, Grid,
-    sea::{Sea, SeaNow},
+    sea::{
+        Sea, SeaNow,
+        shore::Shore,
+        surf::{Ashore, Over},
+    },
 };
-use laurus_physics::Stirs;
+use laurus_physics::{Shores, Stirs};
 use laurus_render::{
     ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Pose, Shape,
     Stillness, Stir, Stirred, Stirring, Swell, Textured, World,
@@ -33,10 +37,14 @@ const LEAST_UPRIGHT: f32 = 0.9999;
 const STIRS_ARE_SEEN_WITHIN: f64 = 48.0;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
+#[derive(Clone, Debug)]
+struct Sounded(Arc<Shore>);
+
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
     water: Water,
     scale: f32,
+    shore: Option<Sounded>,
 }
 
 struct Made {
@@ -51,7 +59,7 @@ struct Sheet {
 }
 
 pub struct Beneath {
-    sea: Option<(SeaNow, f64)>,
+    sea: Option<(SeaNow, f64, Option<Sounded>)>,
     from_the_sheet: Mat3,
     at: DVec3,
     half: Vec3,
@@ -64,6 +72,12 @@ pub struct Waters {
     sea: Option<SeaNow>,
     stirred: Vec<Stirred>,
     share_of_a_step: f32,
+}
+
+impl PartialEq for Sounded {
+    fn eq(&self, Self(other): &Self) -> bool {
+        Arc::ptr_eq(&self.0, other)
+    }
 }
 
 fn dressed(water: &Water) -> Material {
@@ -94,7 +108,11 @@ fn half_of(water: &Water) -> Vec3 {
 }
 
 fn sheet(
-    Asked { water, scale }: &Asked,
+    Asked {
+        water,
+        scale,
+        shore,
+    }: &Asked,
     world: &World,
 ) -> laurus_render::Result<(MeshId, Option<MeshId>, Parcel)> {
     let half = half_of(water);
@@ -118,7 +136,10 @@ fn sheet(
         .collect();
     let mut loader = world.loader();
 
-    let material = loader.material(&dressed(water))?;
+    let material = match shore {
+        Some(Sounded(shore)) => loader.water_ashore(&dressed(water), shore)?,
+        None => loader.material(&dressed(water))?,
+    };
     let still = loader.mesh(&Shape {
         grid,
         corners: &corners,
@@ -185,6 +206,7 @@ impl Waters {
         self.share_of_a_step = entities.resource::<Clock>().share_of_a_step;
 
         let mut waters = entities.query_filtered::<(Entity, &Water, &Standing), Without<Afar>>();
+        let shores = entities.resource::<Shores>();
 
         let asked: BTreeMap<Entity, Asked> = waters
             .iter(entities)
@@ -194,6 +216,7 @@ impl Waters {
                     Asked {
                         water: water.clone(),
                         scale: standing.scale(),
+                        shore: shores.of(entity).map(|shore| Sounded(Arc::clone(shore))),
                     },
                 )
             })
@@ -235,13 +258,14 @@ impl Waters {
     }
 
     pub fn beneath(&self, entity: Entity, standing: &Standing) -> Option<Beneath> {
-        let Asked { water, .. } = &self.sheets.get(&entity)?.asked;
+        let Asked { water, shore, .. } = &self.sheets.get(&entity)?.asked;
         let colour = Vec3::from(water.colour);
+
         let sea = self
             .sea
             .clone()
             .filter(|_| water.ripples > 0.0)
-            .map(|sea| (sea, f64::from(water.ripples)));
+            .map(|sea| (sea, f64::from(water.ripples), shore.clone()));
 
         Some(Beneath {
             sea,
@@ -292,8 +316,16 @@ impl Waters {
 
 impl Beneath {
     fn risen_at(&self, eye: DVec3) -> f64 {
-        self.sea.as_ref().map_or(0.0, |(sea, strength)| {
-            sea.lifted(DVec2::new(eye.x, eye.z), 0.0, *strength).height
+        self.sea.as_ref().map_or(0.0, |(sea, strength, sounded)| {
+            let over = Over {
+                strength: *strength,
+                ashore: sounded.as_ref().map(|Sounded(shore)| Ashore {
+                    shore,
+                    middle: DVec2::new(self.at.x, self.at.z),
+                }),
+            };
+
+            sea.lifted(DVec2::new(eye.x, eye.z), 0.0, &over).height
         })
     }
 

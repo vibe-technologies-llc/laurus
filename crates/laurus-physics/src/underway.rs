@@ -145,7 +145,7 @@ struct Filled<'a> {
 }
 
 impl<'a> Filled<'a> {
-    fn flows(&self, world: &World, sea: &'a SeaNow, seconds: f64) -> Flow<'a> {
+    fn flows(&self, world: &'a World, sea: &'a SeaNow, seconds: f64) -> Flow<'a> {
         Flow::of(
             self.fluid,
             self.within,

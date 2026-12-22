@@ -13,6 +13,7 @@ bevy_ecs.workspace = true
 glam.workspace = true
 laurus-core.workspace = true
 laurus-scene.workspace = true
+parking_lot.workspace = true
 rapier3d-f64.workspace = true
 rayon.workspace = true
 thiserror.workspace = true

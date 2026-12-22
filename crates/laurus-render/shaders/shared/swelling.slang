@@ -1,8 +1,11 @@
 module swelling;
 
 import shared.shape;
+import shared.surf;
 
 public static const uint MOST_WAVES = 128;
+public static const uint TRAINS_OF_A_FRAME = MOST_WAVES + MOST_ROLLERS + 1;
+public static const float EVERYWHERE_DEEP = 1e6;
 public static const float CARRIES_THE_SHORTER_BY = 2.0;
 static const float LIFTS_FROM = 1.0;
 static const float LIFTS_WHOLLY_FROM = 2.0;
@@ -25,6 +28,7 @@ public struct Swell
     public uint intoBefore;
     public uint linesAcross;
     public uint firstLine;
+    public uint shore;
 
     public float apartAt(float2 at)
     {
@@ -44,7 +48,8 @@ public float heightOfTheWaves(
     uint first,
     float2 place,
     float strength,
-    float between)
+    float between,
+    float deep)
 {
     float2 carried = 0.0;
     float height = 0.0;
@@ -54,7 +59,7 @@ public float heightOfTheWaves(
         float4 train = trains[first + number];
         float aMetre = length(train.xy);
         float metres = 2.0 * PI / aMetre;
-        float leans = train.w * strength;
+        float leans = train.w * strength * openAt(aMetre, deep);
 
         if (metres <= LIFTS_FROM)
         {

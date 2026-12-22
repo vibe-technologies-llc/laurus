@@ -9,7 +9,10 @@ use laurus_physics::{
 };
 use laurus_scene::{Place, Standing};
 
-use crate::yard::{A_SECOND, Yard, at, slab};
+use crate::{
+    fluids::{blown, lake},
+    yard::{A_SECOND, Yard, at, slab},
+};
 
 const STEPS_AT_A_DELAY_OF_150_MILLISECONDS: usize = 24;
 
@@ -144,6 +147,38 @@ fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
 
     assert!(was.moving.velocity.length() > 2.0);
     assert!(far_apart(was, is) < 0.02, "{}", far_apart(was, is));
+}
+
+#[test]
+fn a_boat_sailed_again_over_waves_meets_each_of_them_as_it_did_the_first_time() {
+    let mut yard = Yard::empty();
+
+    yard.put(blown(12.0));
+    lake(&mut yard, 1.0);
+
+    let boat = a_boat(&mut yard);
+
+    yard.steps(A_SECOND);
+
+    let all = round_a_bend(4 * A_SECOND);
+    let gone = goes(&mut yard, boat, &all);
+    let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
+
+    let again = drives_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
+    let farthest = again
+        .iter()
+        .zip(&gone[from + 1..])
+        .map(|(is, was)| far_apart(was, is))
+        .fold(0.0, f64::max);
+    let [highest, lowest] = [f64::max, f64::min].map(|most| {
+        gone.iter()
+            .map(|gone| gone.place.at[1])
+            .reduce(most)
+            .expect("it sails")
+    });
+
+    assert!(highest - lowest > 0.3, "it rides {lowest} to {highest}");
+    assert!(farthest < 0.02, "{farthest}");
 }
 
 #[test]

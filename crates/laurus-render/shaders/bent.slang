@@ -1,5 +1,6 @@
 import shared.rings;
 import shared.shape;
+import shared.surf;
 import shared.swelling;
 
 struct Bend
@@ -343,6 +344,67 @@ void ringsAt(uint number)
     heap[into + 1] = packHalf2x16(slope);
 }
 
+Shored shoredAt(uint shore, float2 fromTheMiddle)
+{
+    Along along = Along(
+        Shoreline.read(
+            heap[shore],
+            heap[shore + 1],
+            heap[shore + 2],
+            heap[shore + 3],
+            heap[shore + 4]),
+        fromTheMiddle);
+    Shored shored = {};
+
+    for (uint one = 0; one < 4; one++)
+    {
+        uint at = shore + WORDS_OF_A_SHORE + along.at[one] * WORDS_SHORED;
+
+        shored.adds(uint3(heap[at], heap[at + 1], heap[at + 2]), along.weighs[one]);
+    }
+
+    return shored;
+}
+
+float heightOfTheSea(
+    uint frame,
+    float2 place,
+    float strength,
+    float between,
+    bool isAshore,
+    float2 fromTheMiddle,
+    Shored shored)
+{
+    uint first = frame * TRAINS_OF_A_FRAME;
+    float height = heightOfTheWaves(
+        trains,
+        first,
+        place,
+        strength,
+        between,
+        isAshore ? shored.deep : EVERYWHERE_DEEP);
+
+    if (!isAshore)
+    {
+        return height;
+    }
+
+    float4 rollers[MOST_ROLLERS];
+    float4 blows = trains[first + MOST_WAVES + MOST_ROLLERS];
+    Blowing blowing;
+
+    for (uint number = 0; number < MOST_ROLLERS; number++)
+    {
+        rollers[number] = trains[first + MOST_WAVES + number];
+    }
+
+    blowing.windward = blows.xy;
+    blowing.gusts = blows.z;
+    blowing.strength = strength;
+
+    return height + surgedAt(rollers, blowing, shored, fromTheMiddle, between, 0.0).height;
+}
+
 void swellsAt(uint corner)
 {
     Swell swell = swells[bend.swell];
@@ -354,9 +416,18 @@ void swellsAt(uint corner)
 
     at = off * swell.half;
 
-    float2 place = swell.fromTheEye + swell.right * at.x + swell.down * at.y;
+    float2 fromTheMiddle = swell.right * at.x + swell.down * at.y;
+    float2 place = swell.fromTheEye + fromTheMiddle;
     float between = swell.apartAt(at);
-    float height = heightOfTheWaves(trains, 0, place, swell.strength, between)
+    bool isAshore = swell.shore != NO_SHORE;
+    Shored shored = {};
+
+    if (isAshore)
+    {
+        shored = shoredAt(swell.shore, fromTheMiddle);
+    }
+
+    float height = heightOfTheSea(0, place, swell.strength, between, isAshore, fromTheMiddle, shored)
         + ringsNowOver(place, between);
 
     standsAt(bend.into, corner, at, float3(off.x, height / swell.high, off.y));
@@ -366,7 +437,14 @@ void swellsAt(uint corner)
         return;
     }
 
-    float before = heightOfTheWaves(trains, MOST_WAVES, place, swell.strengthBefore, between)
+    float before = heightOfTheSea(
+        1,
+        place,
+        swell.strengthBefore,
+        between,
+        isAshore,
+        fromTheMiddle,
+        shored)
         + ringsBeforeOver(place, between);
 
     standsAt(swell.intoBefore, corner, at, float3(off.x, before / swell.highBefore, off.y));

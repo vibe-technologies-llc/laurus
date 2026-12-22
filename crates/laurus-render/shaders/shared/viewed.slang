@@ -1,5 +1,6 @@
 module viewed;
 
+import shared.surf;
 import shared.swelling;
 
 public static const uint MOST_MURKS = 16;
@@ -101,6 +102,9 @@ public struct Frame
     public float2 ringsAside;
     public uint rings;
     public float4 waves[MOST_WAVES];
+    public float4 rollers[MOST_ROLLERS];
+    public float2 windward;
+    public float gusts;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

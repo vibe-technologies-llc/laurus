@@ -3696,6 +3696,7 @@ dependencies = [
  "glam 0.34.4",
  "laurus-core",
  "laurus-scene",
+ "parking_lot 0.13.0",
  "rapier3d-f64",
  "rayon",
  "thiserror 2.0.21",

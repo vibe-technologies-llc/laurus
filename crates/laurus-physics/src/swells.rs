@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use bevy_ecs::{
     entity::Entity,
     query::With,
@@ -5,27 +7,53 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec2, DVec3, Vec2};
-use laurus_core::sea::{Lifted, Sea, SeaNow};
+use laurus_core::sea::{
+    Lifted, Sea, SeaNow,
+    shore::Shore,
+    surf::{Ashore, Over},
+};
 use laurus_scene::{Clock, Tide, Water, Whole, Wind};
 
-use crate::hanging::{Hanging, Whereabouts};
+use crate::{
+    hanging::{Hanging, Whereabouts},
+    shores::Shores,
+};
+
+#[derive(SystemParam)]
+pub struct Winds<'w, 's> {
+    winds: Query<'w, 's, &'static Wind, With<Whole>>,
+}
 
 #[derive(SystemParam)]
 pub struct Seas<'w, 's> {
     tide: Res<'w, Tide>,
-    winds: Query<'w, 's, &'static Wind, With<Whole>>,
+    winds: Winds<'w, 's>,
     waters: Query<'w, 's, &'static Water>,
+    shores: Res<'w, Shores>,
 }
 
 #[derive(Clone, Copy)]
 pub struct Swells<'a> {
     sea: &'a SeaNow,
-    strength: f64,
+    over: Over<'a>,
+}
+
+impl Winds<'_, '_> {
+    fn sea(&self) -> Sea {
+        sea_of(self.winds.iter().next())
+    }
+
+    pub fn blow(&self) -> bool {
+        self.winds
+            .iter()
+            .next()
+            .is_some_and(|wind| wind.speed > 0.0)
+    }
 }
 
 impl Seas<'_, '_> {
     pub fn now(&self) -> SeaNow {
-        sea_of(self.winds.iter().next()).at(self.tide.stepped)
+        self.winds.sea().at(self.tide.stepped)
     }
 
     fn above(&self, whereabouts: &Whereabouts<'_, '_>, fluid: Entity) -> Option<Entity> {
@@ -37,16 +65,40 @@ impl Seas<'_, '_> {
     }
 
     pub fn over<'a>(
-        &self,
+        &'a self,
         sea: &'a SeaNow,
         whereabouts: &Whereabouts<'_, '_>,
         fluid: Entity,
     ) -> Option<Swells<'a>> {
         let sheet = self.above(whereabouts, fluid)?;
-        let strength = f64::from(self.waters.get(sheet).ok()?.ripples);
 
-        (strength > 0.0 && !sea.is_calm()).then_some(Swells { sea, strength })
+        swells_of(
+            self.waters.get(sheet).ok()?,
+            sea,
+            self.shores.of(sheet),
+            whereabouts.standing(sheet).at,
+        )
     }
+}
+
+fn swells_of<'a>(
+    water: &Water,
+    sea: &'a SeaNow,
+    shore: Option<&'a Arc<Shore>>,
+    middle: DVec3,
+) -> Option<Swells<'a>> {
+    let strength = f64::from(water.ripples);
+
+    (strength > 0.0 && !sea.is_calm()).then(|| Swells {
+        sea,
+        over: Over {
+            strength,
+            ashore: shore.map(|shore| Ashore {
+                shore,
+                middle: DVec2::new(middle.x, middle.z),
+            }),
+        },
+    })
 }
 
 fn sea_of(wind: Option<&Wind>) -> Sea {
@@ -69,21 +121,34 @@ pub(crate) fn seas_of_the_last(world: &World, steps: usize, seconds: f64) -> Vec
         .collect()
 }
 
-pub(crate) fn swells_in<'a>(world: &World, sea: &'a SeaNow, fluid: Entity) -> Option<Swells<'a>> {
+pub(crate) fn swells_in<'a>(
+    world: &'a World,
+    sea: &'a SeaNow,
+    fluid: Entity,
+) -> Option<Swells<'a>> {
     let is_a_sheet = |entity| world.get::<Water>(entity).is_some();
     let sheet = Hanging::itself_or_above(world, fluid, is_a_sheet)?;
-    let strength = f64::from(world.get::<Water>(sheet)?.ripples);
 
-    (strength > 0.0 && !sea.is_calm()).then_some(Swells { sea, strength })
+    swells_of(
+        world.get::<Water>(sheet)?,
+        sea,
+        world.resource::<Shores>().of(sheet),
+        Hanging::standing(world, sheet).at,
+    )
 }
 
 impl Swells<'_> {
     pub fn lifted(&self, at: DVec3, under: f64) -> Lifted {
-        self.sea
-            .lifted(DVec2::new(at.x, at.z), under, self.strength)
+        self.sea.lifted(DVec2::new(at.x, at.z), under, &self.over)
     }
 
     pub fn highest(&self) -> f64 {
-        self.sea.highest() * self.strength
+        let highest = if self.over.ashore.is_some() {
+            self.sea.highest_at_a_shore()
+        } else {
+            self.sea.highest()
+        };
+
+        highest * self.over.strength
     }
 }

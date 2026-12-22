@@ -1,5 +1,5 @@
 use glam::{DVec2, Vec2, Vec3};
-use laurus_core::sea::Sea;
+use laurus_core::sea::{Sea, surf::Over};
 use laurus_physics::{Body, Fluid, Moving, Solid, Walker, Walking};
 use laurus_scene::{Place, Tide, Water, Whole, Wind};
 
@@ -111,7 +111,7 @@ fn wind_blows_a_light_thing_off_and_leaves_a_heavy_one() {
 
 const SECONDS_TO_SETTLE: usize = 6;
 
-fn blown(speed: f32) -> (Whole, Wind) {
+pub fn blown(speed: f32) -> (Whole, Wind) {
     (
         Whole,
         Wind {
@@ -121,7 +121,7 @@ fn blown(speed: f32) -> (Whole, Wind) {
     )
 }
 
-fn lake(yard: &mut Yard, ripples: f32) {
+pub fn lake(yard: &mut Yard, ripples: f32) {
     let sheet = yard.put((
         at([0.0; 3]),
         Water {
@@ -166,9 +166,9 @@ fn a_light_board_lies_on_the_waves_and_leans_as_they_do() {
         let place = yard.place(board).clone();
         let seconds = yard.world.resource::<Tide>().stepped;
 
-        let face = sea
-            .at(seconds)
-            .lifted(DVec2::new(place.at[0], place.at[2]), 0.0, 1.0);
+        let face =
+            sea.at(seconds)
+                .lifted(DVec2::new(place.at[0], place.at[2]), 0.0, &Over::open(1.0));
 
         let off = (place.at[1] - face.height).abs();
 
@@ -231,7 +231,9 @@ fn a_swimmer_goes_up_and_down_with_the_waves() {
         let feet = yard.at(swimmer);
         let seconds = yard.world.resource::<Tide>().stepped;
 
-        let face = sea.at(seconds).lifted(DVec2::new(feet.x, feet.z), 0.0, 1.0);
+        let face = sea
+            .at(seconds)
+            .lifted(DVec2::new(feet.x, feet.z), 0.0, &Over::open(1.0));
 
         for (span, now) in [(&mut depths, face.height - feet.y), (&mut heights, feet.y)] {
             *span = [span[0].min(now), span[1].max(now)];

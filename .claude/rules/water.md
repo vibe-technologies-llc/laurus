@@ -5,6 +5,7 @@ paths:
   - "crates/laurus-physics/src/swells.rs"
   - "crates/laurus-physics/src/fluids.rs"
   - "crates/laurus-physics/src/stirs.rs"
+  - "crates/laurus-physics/src/shores.rs"
   - "crates/laurus-render/src/swell.rs"
   - "crates/laurus-render/src/rings.rs"
   - "crates/laurus-render/tests/water.rs"
@@ -15,6 +16,7 @@ paths:
   - "crates/laurus-render/shaders/shared/foam.slang"
   - "crates/laurus-render/shaders/shared/rings.slang"
   - "crates/laurus-render/shaders/shared/stirred.slang"
+  - "crates/laurus-render/shaders/shared/surf.slang"
   - "crates/laurus-render/shaders/shared/transform.slang"
   - "crates/laurus-render/shaders/shared/swelling.slang"
   - "crates/laurus-render/shaders/shared/world.slang"
@@ -25,6 +27,7 @@ paths:
   - "crates/laurus-runtime/src/net/tides.rs"
   - "crates/laurus-runtime/tests/water.rs"
   - "crates/laurus-scene/src/parts.rs"
+  - "scenes/cove.toml"
 ---
 
 # Water
@@ -72,6 +75,30 @@ paths:
   it is drawn as if there were no waves at all.
 - **Heaving does not disturb the shadow maps** (`heaved_anew`): water casts no shadow a map would show.
 
+## Shores
+
+- **A sheet a wind lifts is sounded** (`Soundings`, `shore.rs`): on a grid over it, half a metre a place or a five hundredth of its longer
+  side, how deep the water is, how long a wave takes from there to the land at the speed its depth allows (`goes_as_fast_as`, marched
+  outward from the land), which way that is, and how near the nearest thing is that stands in it. A sheet over three kilometres has
+  none and is the open sea everywhere.
+- **What stands still and solid makes the shore** (`Physics::still_between`): terrains, quays, rocks, posts; what moves
+  does not. A place is dry where the first face over the water looks up or the first below it looks down, so a bridge is no shore and
+  a block is (`a_bridge_over_the_water_is_no_shore_and_what_stands_through_its_face_is`). A terrain has a shore only where it is
+  solid.
+- **Only land draws waves to itself**, `SQUARE_METRES_OF_LAND` of it at least; a post has foam about it and lets the waves by. No wave breaks in a pool the
+  wind has no way over.
+- **A train of waves that feels the ground gives its height to rollers** (`open_at`, `Surf`): six more of fixed periods, whose crests lie where
+  the time to the land is the same. So they turn to the beach, draw together and slow down as they near it with nothing simulated, heap up, and
+  stand no higher than the depth lets them (`HIGHEST_FOR_ITS_DEPTH`). What would be higher breaks: its crest topples forward and foams, and
+  the last of it runs up the sand and back.
+- **It is the same sum on both sides**, `Surf` on the processor and `surgedAt` in the shaders, from the one map (`the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt`:
+  within 5 mm and a hundredth of the highest wave on the whole, 2 cm and a twelfth at worst, on the steepest faces, where a lattice cuts the corner). It has no memory, so a save, a tape and
+  whoever joined need nothing more told than the clock.
+- **The map is laid on a thread and taken up a fixed number of steps later** (`Shores`), as a tile to walk on is (`navigation.md`), so a tape finds it at the
+  same step; the first is waited for. What stands there is looked at twice a second. 74 ms for a sheet of 256 m.
+- **It costs no more than the open sea**: drawing `scenes/cove.toml` at 2560×1440 takes no longer than with no shore, since most waves are gone where rollers
+  are.
+
 ## Rings and wakes
 
 - **What moves in the water presses its face down, and the water answers as deep water does** (`Rings`, `rings.rs`): the
@@ -102,7 +129,9 @@ paths:
   rasterized (`foam_is_as_bright_in_the_light_as_what_is_as_white_and_thins_until_the_water_is_dark_again`).
 - **What it covers is a lace of bubbles of three sizes, laid in the world**, whose holes open as it thins, and which gives way to its mean where a pixel cannot
   tell them apart, so it holds still under the upscalers.
-- **Its amount is a number a place, kept beside the rings**: churned up by what goes fast or falls (`SPLASHES_FROM`) and by the
+- **In the surf its amount comes from the rollers themselves**: thick at a crest that breaks and thinning for as long as it is since
+  one passed, and about whatever stands in the waves.
+- **In a wake it is a number a place, kept beside the rings**: churned up by what goes fast or falls (`SPLASHES_FROM`) and by the
   blades of a screw, gone in some seconds.
 - **Where more is lit from above than comes from beneath, every path of a pixel counts** (`partsTheWater`): only one in four goes
   through, and what the others brought would be lost, a fifth of the light of a dull sky.
@@ -116,6 +145,9 @@ paths:
   bytes and only where a wind blows over water, and who joined shows it as late as all else the host tells, so others'
   boats ride the waves seen (`who_joined_sees_what_floats_ride_the_very_waves_it_rode_on_the_host`). Their own boat is
   ahead of it and is put right as any error is.
+- **A boat sailed again meets the waves it met** (`seas_of_the_last`, `drives_again`): each step taken over is given the sea
+  of its own time, or a joined player's boat would be set right by a tenth of a metre with every answer of the host
+  (`a_boat_sailed_again_over_waves_meets_each_of_them_as_it_did_the_first_time`).
 
 ## Played live
 

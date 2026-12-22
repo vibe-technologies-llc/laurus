@@ -243,7 +243,6 @@ impl Grove {
             .filter_map(|(stands, shape)| {
                 still::felt(&*shape.0, stands, region, self.growth.solid.is_climbed)
             })
-            .filter(|felt| !felt.triangles.is_empty())
             .collect()
     }
 }

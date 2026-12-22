@@ -9,7 +9,7 @@ use rapier3d_f64::{
         bounding_volume::Aabb,
         shape::{Shape, SharedShape, TypedShape},
     },
-    prelude::{Collider, ColliderHandle, Pose, QueryFilter, Vector},
+    prelude::{Collider, ColliderHandle, Pose, QueryFilter},
 };
 
 use crate::{
@@ -36,74 +36,72 @@ pub struct Stood {
     is_climbed: bool,
 }
 
-fn placed((points, triangles): (Vec<Vector>, Vec<[u32; 3]>), pose: Pose) -> Vec<[DVec3; 3]> {
-    triangles
-        .into_iter()
-        .map(|corners| corners.map(|corner| wide(pose * points[corner as usize])))
-        .collect()
+fn is_filled(shape: &dyn Shape) -> bool {
+    !matches!(
+        shape.as_typed_shape(),
+        TypedShape::HeightField(_) | TypedShape::TriMesh(_)
+    )
 }
 
-pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool) -> Option<Felt> {
+fn each_triangle(shape: &dyn Shape, pose: Pose, region: Aabb, told: &mut impl FnMut([DVec3; 3])) {
     let within = region.transform_by(&pose.inverse());
-    let filled = |triangles| Felt {
-        triangles,
-        is_filled: true,
-        is_climbed,
-    };
-
-    match shape.as_typed_shape() {
-        TypedShape::TriMesh(mesh) => Some(Felt {
-            triangles: mesh
-                .bvh()
-                .intersect_aabb(&within)
-                .map(|index| {
+    let (points, triangles) = match shape.as_typed_shape() {
+        TypedShape::TriMesh(mesh) => {
+            for index in mesh.bvh().intersect_aabb(&within) {
+                told(
                     mesh.indices()[index as usize]
-                        .map(|corner| wide(pose * mesh.vertices()[corner as usize]))
-                })
-                .collect(),
-            is_filled: false,
-            is_climbed,
-        }),
+                        .map(|corner| wide(pose * mesh.vertices()[corner as usize])),
+                );
+            }
+
+            return;
+        }
 
         TypedShape::HeightField(ground) => {
-            let mut triangles = Vec::new();
-
             ground.map_elements_in_local_aabb(&within, &mut |_, triangle| {
-                triangles
-                    .push([triangle.a, triangle.b, triangle.c].map(|corner| wide(pose * corner)));
+                told([triangle.a, triangle.b, triangle.c].map(|corner| wide(pose * corner)));
             });
 
-            Some(Felt {
-                triangles,
-                is_filled: false,
-                is_climbed,
-            })
+            return;
         }
 
-        TypedShape::Cuboid(cuboid) => Some(filled(placed(cuboid.to_trimesh(), pose))),
-        TypedShape::ConvexPolyhedron(hull) => Some(filled(placed(hull.to_trimesh(), pose))),
+        TypedShape::Cuboid(cuboid) => cuboid.to_trimesh(),
+        TypedShape::ConvexPolyhedron(hull) => hull.to_trimesh(),
+        TypedShape::Cylinder(cylinder) => cylinder.to_trimesh(SIDES_OF_A_ROUND),
+        TypedShape::Ball(ball) => ball.to_trimesh(SIDES_OF_A_ROUND, RINGS_OF_A_ROUND),
+        TypedShape::Capsule(capsule) => capsule.to_trimesh(SIDES_OF_A_ROUND, RINGS_OF_A_ROUND),
 
-        TypedShape::Cylinder(cylinder) => {
-            Some(filled(placed(cylinder.to_trimesh(SIDES_OF_A_ROUND), pose)))
-        }
+        _ => return,
+    };
 
-        TypedShape::Ball(ball) => Some(filled(placed(
-            ball.to_trimesh(SIDES_OF_A_ROUND, RINGS_OF_A_ROUND),
-            pose,
-        ))),
-        TypedShape::Capsule(capsule) => Some(filled(placed(
-            capsule.to_trimesh(SIDES_OF_A_ROUND, RINGS_OF_A_ROUND),
-            pose,
-        ))),
-
-        _ => None,
+    for corners in triangles {
+        told(corners.map(|corner| wide(pose * points[corner as usize])));
     }
 }
 
+pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool) -> Option<Felt> {
+    let mut triangles = Vec::new();
+
+    each_triangle(shape, pose, region, &mut |corners| triangles.push(corners));
+
+    (!triangles.is_empty()).then(|| Felt {
+        triangles,
+        is_filled: is_filled(shape),
+        is_climbed,
+    })
+}
+
 impl Stood {
+    pub fn is_ground(&self) -> bool {
+        matches!(self.shape.as_typed_shape(), TypedShape::HeightField(_))
+    }
+
+    pub fn each_triangle(&self, told: &mut impl FnMut([DVec3; 3])) {
+        each_triangle(&*self.shape.0, self.pose, self.region, told);
+    }
+
     pub fn felt(&self) -> Option<Felt> {
         felt(&*self.shape.0, self.pose, self.region, self.is_climbed)
-            .filter(|felt| !felt.triangles.is_empty())
     }
 }
 

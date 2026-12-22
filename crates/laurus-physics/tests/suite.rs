@@ -12,6 +12,7 @@ mod limbs;
 mod motors;
 mod nimble;
 mod plane;
+mod shores;
 mod still;
 mod stirs;
 mod swimming;

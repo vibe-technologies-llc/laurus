@@ -6,6 +6,7 @@ import shared.viewed;
 import shared.shape;
 import shared.swelling;
 import shared.rings;
+import shared.surf;
 
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
@@ -1152,7 +1153,7 @@ float metresAcross(Reach reach)
     return max(radiansAcross(float2(1.0, 0.0), reach), radiansAcross(float2(0.0, 1.0), reach));
 }
 
-Waving wavesAt(float2 place, Reach reach, float strength)
+Waving wavesAt(float2 place, Reach reach, float strength, float deep)
 {
     Waving waving;
     float2 carried = 0.0;
@@ -1171,6 +1172,9 @@ Waving wavesAt(float2 place, Reach reach, float strength)
         }
 
         float aMetre = length(wave.xy);
+
+        leans *= openAt(aMetre, deep);
+
         float2 toward = wave.xy / aMetre;
         float smoothed = radiansAcross(wave.xy, reach) * SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER;
         float seen = exp(-0.5 * smoothed * smoothed);
@@ -1194,6 +1198,74 @@ struct RingsSeen
     float2 slope;
     float foam;
 };
+
+Shored shoredAt(uint shore, float2 fromTheMiddle)
+{
+    Along along = Along(
+        Shoreline.read(
+            heap[shore],
+            heap[shore + 1],
+            heap[shore + 2],
+            heap[shore + 3],
+            heap[shore + 4]),
+        fromTheMiddle);
+    Shored shored = {};
+
+    for (uint one = 0; one < 4; one++)
+    {
+        uint at = shore + WORDS_OF_A_SHORE + along.at[one] * WORDS_SHORED;
+
+        shored.adds(uint3(heap[at], heap[at + 1], heap[at + 2]), along.weighs[one]);
+    }
+
+    return shored;
+}
+
+struct Sea
+{
+    float2 slope;
+    float unseen;
+    float foam;
+};
+
+Sea seaAt(Instance instance, float2 place, Reach reach, Material material)
+{
+    Sea sea;
+
+    if (material.ground == NO_SHORE)
+    {
+        Waving open = wavesAt(place, reach, material.relief, EVERYWHERE_DEEP);
+
+        sea.slope = open.slope;
+        sea.unseen = open.unseen;
+        sea.foam = 0.0;
+
+        return sea;
+    }
+
+    float2 fromTheMiddle = place - float2(instance.worldFromGrid[0].w, instance.worldFromGrid[2].w);
+    Shored shored = shoredAt(material.ground, fromTheMiddle);
+    Waving waving = wavesAt(place, reach, material.relief, shored.deep);
+    Blowing blowing;
+
+    blowing.windward = frame.windward;
+    blowing.gusts = frame.gusts;
+    blowing.strength = material.relief;
+
+    Surged surged = surgedAt(
+        frame.rollers,
+        blowing,
+        shored,
+        fromTheMiddle,
+        0.0,
+        metresAcross(reach));
+
+    sea.slope = waving.slope + surged.slope;
+    sea.unseen = waving.unseen;
+    sea.foam = surged.foam;
+
+    return sea;
+}
 
 static const float CELLS_A_RING_IS_LOST_OVER = 4.0;
 
@@ -1291,14 +1363,14 @@ public Surface surfaceOf(
 
         if ((material.flags & WAVES) != 0)
         {
-            Waving waving = wavesAt(reached.place.xz, laying.reach, material.relief);
+            Sea sea = seaAt(instance, reached.place.xz, laying.reach, material);
             RingsSeen rings = ringsSeenAt(reached.place.xz, laying.reach);
-            float2 slope = waving.slope + rings.slope;
+            float2 slope = sea.slope + rings.slope;
             float3 leaned = float3(-slope.x, 0.0, -slope.y);
 
             surface.normal = normalize(reached.normal + (reached.normal.y < 0.0 ? -leaned : leaned));
-            looks.roughness = roughenedBy(looks.roughness, waving.unseen);
-            foam = rings.foam;
+            looks.roughness = roughenedBy(looks.roughness, sea.unseen);
+            foam = max(rings.foam, sea.foam);
         }
         else if (material.reliefTexture != NO_TEXTURE && dot(reached.tangent, reached.tangent) > 0.0)
         {

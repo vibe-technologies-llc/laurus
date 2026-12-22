@@ -617,6 +617,7 @@ impl Bodies {
         if let Some(swell) = pose.swell() {
             let heaving = Heaving {
                 swell: *swell,
+                shore: mesh.shore,
                 turned: placing.turned,
                 at: placing.at,
                 tide: *tide,

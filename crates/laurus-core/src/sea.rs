@@ -2,6 +2,11 @@ use std::{array, f64::consts::TAU, sync::LazyLock};
 
 use glam::{DVec2, DVec3, Vec2};
 
+pub mod shore;
+pub mod surf;
+
+use surf::{Over, Surf, open_at};
+
 pub const MOST_TRAINS: usize = 128;
 
 const SHORTEST: f64 = 0.03;
@@ -38,12 +43,14 @@ static LIFTING: LazyLock<usize> =
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sea {
     leans: [f32; MOST_TRAINS],
+    toward: Vec2,
 }
 
 #[derive(Clone, Debug)]
 pub struct SeaNow {
     of: Sea,
     turned: [f64; MOST_TRAINS],
+    surf: Surf,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -105,6 +112,7 @@ fn steepness_at(metres_a_second: f32) -> f32 {
 impl Sea {
     pub const CALM: Self = Self {
         leans: [0.0; MOST_TRAINS],
+        toward: Vec2::ZERO,
     };
 
     pub fn raised_by(toward: Vec2, metres_a_second: f32) -> Self {
@@ -121,6 +129,7 @@ impl Sea {
 
         Self {
             leans: shares.map(|share| (2.0 * steepness * share / whole).sqrt()),
+            toward,
         }
     }
 
@@ -153,6 +162,7 @@ impl Sea {
 
     pub fn at(self, seconds: f64) -> SeaNow {
         SeaNow {
+            surf: self.surf_at(seconds),
             of: self,
             turned: array::from_fn(|number| TRAINS[number].turned_by(seconds).rem_euclid(TAU)),
         }
@@ -168,12 +178,29 @@ impl SeaNow {
         self.of.highest()
     }
 
-    pub fn lifted(&self, place: DVec2, under: f64, strength: f64) -> Lifted {
-        let mut lifted = Lifted::default();
+    pub fn highest_at_a_shore(&self) -> f64 {
+        self.highest() + self.surf.highest()
+    }
+
+    pub fn lifted(&self, place: DVec2, under: f64, over: &Over<'_>) -> Lifted {
+        let ashore = over.ashore.map(|ashore| {
+            let from_the_middle = place - ashore.middle;
+
+            (from_the_middle, ashore.shore.at(from_the_middle))
+        });
+
+        let mut lifted = ashore
+            .map(|(from_the_middle, shored)| {
+                self.surf
+                    .lifted(from_the_middle, under, &shored, over.strength)
+            })
+            .unwrap_or_default();
+        let deep = ashore.map(|(_, shored)| f64::from(shored.deep));
         let mut carried = DVec2::ZERO;
 
         for (number, train) in TRAINS.iter().enumerate().take(trains_that_lift()) {
-            let leans = f64::from(self.of.leans[number]) * strength;
+            let open = deep.map_or(1.0, |deep| open_at(TAU / train.metres, deep));
+            let leans = f64::from(self.of.leans[number]) * over.strength * open;
 
             if leans <= 0.0 {
                 continue;

@@ -25,6 +25,10 @@ laurus = "scene"
 version = 1
 
 [entities.lake]
+place.at = [0.0, 0.0, 0.0]
+
+[entities.fills]
+parent = "lake"
 place.at = [0.0, -5.0, 0.0]
 solid.size = [1000.0, 10.0, 1000.0]
 fluid = {}
@@ -75,6 +79,20 @@ speed = 9.0
 [entities.lake.water]
 wide = 1000.0
 long = 1000.0
+"#;
+
+const SHALLOWS: &str = r#"
+[wind]
+toward = 40.0
+speed = 9.0
+
+[entities.lake.water]
+wide = 200.0
+long = 200.0
+
+[entities.bed]
+place = { at = [0.0, -3.4, 0.0], roll = 2.0 }
+solid.size = [300.0, 2.0, 300.0]
 "#;
 
 const DRIVES: &str = r#"
@@ -218,6 +236,16 @@ fn a_boat_driven_over_waves_from_a_tape_ends_alike_however_many_frames_there_are
 }
 
 #[test]
+fn a_boat_driven_through_the_surf_ends_alike_however_many_frames_there_are_a_second() {
+    let deep = taped_at(WAVES, 60);
+    let [slow, usual, fast] = [30, 60, 144].map(|rate| taped_at(SHALLOWS, rate));
+
+    assert_ne!(deep.0, usual.0);
+    assert_eq!(slow, usual);
+    assert_eq!(fast, usual);
+}
+
+#[test]
 fn a_person_at_the_wheel_of_a_boat_steers_it_and_swims_where_they_get_out_over_water() {
     let (mut game, _) = begun("");
 
@@ -280,6 +308,11 @@ fn a_boat_saved_under_way_comes_back_under_way_with_its_rudder_as_it_was() {
 #[test]
 fn a_boat_saved_on_a_wave_comes_back_on_that_wave() {
     comes_back_under_way(&format!("{DRIVEN}{WAVES}"));
+}
+
+#[test]
+fn a_boat_saved_in_the_surf_comes_back_on_the_wave_it_was_on() {
+    comes_back_under_way(&format!("{DRIVEN}{SHALLOWS}"));
 }
 
 fn comes_back_under_way(also: &str) {

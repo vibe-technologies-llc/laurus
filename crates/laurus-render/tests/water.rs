@@ -1,7 +1,11 @@
 use std::{f64::consts::PI, iter::repeat_n, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
-use laurus_core::sea::{Sea, SeaNow};
+use laurus_core::sea::{
+    Sea, SeaNow,
+    shore::{Shore, Soundings},
+    surf::{Ashore, Over},
+};
 use laurus_platform::Size;
 use laurus_render::{
     Effort, Exposure, Eye, Finish, Inside, Lit as LitBy, Material, Placing, Pose, Scene, Shot,
@@ -58,8 +62,17 @@ fn water(transmission: f32, waves: f32) -> Square {
 }
 
 fn swelling(half: Vec2, at: DVec3, turned: Mat3) -> Lit {
+    swelling_ashore(half, at, turned, None)
+}
+
+fn swelling_ashore(half: Vec2, at: DVec3, turned: Mat3, shore: Option<&Shore>) -> Lit {
     let mut lit = Lit::with(|loader| {
-        let material = loader.material(&of_water(0.9, 1.0)).expect("a material");
+        let water = of_water(0.9, 1.0);
+        let material = match shore {
+            Some(shore) => loader.water_ashore(&water, shore),
+            None => loader.material(&water),
+        }
+        .expect("a material");
 
         vec![(
             loader.sheet_of_water(half, material).expect("a sheet"),
@@ -160,9 +173,28 @@ fn places_seen(sighting: &Sighting, view: &View) -> Vec<DVec3> {
         .collect()
 }
 
+fn a_bay(half: DVec2) -> Shore {
+    let mut soundings = Soundings::over(half).expect("a sheet that may have a shore");
+    let corner = |x: f64, z: f64| DVec3::new(x, -0.07 * x + 0.03 * z, z);
+    let [a, b, c, d] = [
+        corner(-200.0, -200.0),
+        corner(-200.0, 200.0),
+        corner(200.0, 200.0),
+        corner(200.0, -200.0),
+    ];
+
+    for triangle in [[a, b, c], [a, c, d]] {
+        soundings.meets(triangle, true);
+    }
+
+    soundings.shore().expect("a bay")
+}
+
 fn farthest_from(sea: &SeaNow, level: f64, places: &[DVec3]) -> (f64, f64) {
     places.iter().fold((0.0, 0.0), |(off, high), place| {
-        let felt = sea.lifted(DVec2::new(place.x, place.z), 0.0, 1.0).height;
+        let felt = sea
+            .lifted(DVec2::new(place.x, place.z), 0.0, &Over::open(1.0))
+            .height;
 
         (
             f64::max(off, (place.y - level - felt).abs()),
@@ -350,6 +382,72 @@ fn the_water_that_is_drawn_stands_as_high_as_the_water_that_is_felt() {
 }
 
 #[test]
+fn the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let half = Vec2::new(70.0, 50.0);
+    let turned = 0.5_f64;
+    let reach = DVec2::new(
+        70.0 * turned.cos() + 50.0 * turned.sin(),
+        70.0 * turned.sin() + 50.0 * turned.cos(),
+    );
+    let at = DVec3::new(-4100.0, 12.0, 900.0);
+    let shore = a_bay(reach);
+
+    let mut lit = swelling_ashore(half, at, Mat3::from_rotation_y(0.5), Some(&shore));
+    let mut steepest: f64 = 0.0;
+
+    for (aside, seconds) in [(3.0, 11.0), (8.0, 5000.0), (20.0, 86_400.3)] {
+        let wind = Wind {
+            toward: Vec2::NEG_X,
+            metres_a_second: 11.0,
+            blown: DVec2::ZERO,
+            seconds,
+        };
+        let view = straight_down(at + DVec3::new(aside, 12.0, 0.0), 1.0);
+
+        let seen = seen_from(&mut lit, &mut Eye::new(), wind, view);
+        let sea = Sea::raised_by(wind.toward, wind.metres_a_second).at(seconds);
+        let over = Over {
+            strength: 1.0,
+            ashore: Some(Ashore {
+                shore: &shore,
+                middle: DVec2::new(at.x, at.z),
+            }),
+        };
+        let mut high: f64 = 0.0;
+        let mut squares_off: f64 = 0.0;
+        let mut farthest_off: f64 = 0.0;
+        let places = places_seen(&seen, &view);
+
+        for place in &places {
+            let felt = sea.lifted(DVec2::new(place.x, place.z), 0.0, &over);
+            let off = (place.y - at.y - felt.height).abs();
+
+            high = high.max(felt.height.abs());
+            steepest = steepest.max(felt.slope.length());
+            squares_off += off * off;
+            farthest_off = farthest_off.max(off);
+        }
+
+        let mostly_off = (squares_off / places.len() as f64).sqrt();
+
+        assert!(high > 0.15, "{high}");
+        assert!(mostly_off < 0.005 + 0.01 * high, "{mostly_off} of {high}");
+        assert!(
+            farthest_off < 0.02 + 0.08 * high,
+            "{farthest_off} of {high}"
+        );
+    }
+
+    assert!(steepest > 0.3, "{steepest}");
+
+    lit.heard_nothing();
+}
+
+#[test]
 fn a_wave_tells_how_far_it_went_since_the_frame_before() {
     if gpu_is_skipped() {
         return;
@@ -382,7 +480,7 @@ fn a_wave_tells_how_far_it_went_since_the_frame_before() {
     for (place, motion) in places_seen(&seen, &view).iter().zip(&seen.motion_in_halves) {
         let across = DVec2::new(place.x, place.z);
         let [before, now] = [&before, &now].map(|sea| {
-            let height = sea.lifted(across, 0.0, 1.0).height;
+            let height = sea.lifted(across, 0.0, &Over::open(1.0)).height;
 
             across * (pixels / (view.position.y - height))
         });

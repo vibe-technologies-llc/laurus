@@ -3,7 +3,7 @@ use std::{borrow::Cow, iter::repeat_n};
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
     Corner, Grid,
-    sea::{Phased, Sea},
+    sea::{Phased, Sea, shore::Shore, surf::Rolling},
 };
 
 use crate::{
@@ -22,6 +22,10 @@ const LEAST_HIGH: f64 = 0.05;
 const NO_LINE: [u8; 4] = [0; 4];
 const NO_TRAIN: [u8; 16] = [0; 16];
 const NOWHERE: u32 = u32::MAX;
+const WHOLE: f32 = 65535.0;
+const DEEP_AND_NEAR_WITHIN: [f32; 2] = [-3.0, 61.0];
+const LEANS_WITHIN: [f32; 2] = [-2.0, 2.0];
+pub(crate) const NO_SHORE: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swell {
@@ -39,6 +43,7 @@ pub struct Tide {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heaving {
     pub swell: Swell,
+    pub shore: u32,
     pub turned: Mat3,
     pub at: DVec3,
     pub tide: Tide,
@@ -60,10 +65,63 @@ fn sea_of(wind: Option<&Wind>) -> (Sea, f64) {
     })
 }
 
-pub fn waves(wind: Option<&Wind>, eye: DVec3) -> Phased {
+pub struct Raised {
+    pub waves: Phased,
+    pub rollers: Rolling,
+    pub blows: [f32; 3],
+}
+
+pub fn raised_over(wind: Option<&Wind>, eye: DVec3) -> Raised {
     let (sea, seconds) = sea_of(wind);
 
-    sea.phased(seconds, DVec2::new(eye.x, eye.z))
+    let surf = sea.surf_at(seconds);
+
+    Raised {
+        waves: sea.phased(seconds, DVec2::new(eye.x, eye.z)),
+        rollers: surf.rolling(),
+        blows: surf.blows(),
+    }
+}
+
+impl Raised {
+    fn trains(self) -> impl Iterator<Item = [f32; 4]> {
+        let [x, z, gusts] = self.blows;
+
+        self.waves
+            .into_iter()
+            .chain(self.rollers)
+            .chain([[x, z, gusts, 0.0]])
+    }
+}
+
+pub fn bytes_of_a_shore(shore: &Shore) -> Vec<u8> {
+    let two = |[one, other]: [f32; 2], [least, most]: [f32; 2]| {
+        let [one, other] = [one, other].map(|part| {
+            let share = ((part - least) / (most - least)).clamp(0.0, 1.0);
+
+            (share * WHOLE).round() as u32
+        });
+
+        one | (other << u16::BITS)
+    };
+
+    [
+        shore.across as u32,
+        shore.along as u32,
+        (shore.apart as f32).to_bits(),
+        (shore.from.x as f32).to_bits(),
+        (shore.from.y as f32).to_bits(),
+    ]
+    .into_iter()
+    .chain(shore.places.iter().flat_map(|place| {
+        [
+            place.arrives.to_bits(),
+            two([place.deep, place.near], DEEP_AND_NEAR_WITHIN),
+            two(place.leans, LEANS_WITHIN),
+        ]
+    }))
+    .flat_map(u32::to_ne_bytes)
+    .collect()
 }
 
 fn finest_on(half: f64) -> f64 {
@@ -188,11 +246,16 @@ pub fn lattice_of(half: Vec2) -> (Grid, Vec<u8>, Vec<u32>) {
 
 impl Heaving {
     pub fn high(&self) -> f32 {
-        let (sea, _) = sea_of(self.tide.wind.as_ref());
+        let (sea, seconds) = sea_of(self.tide.wind.as_ref());
 
+        let surf = if self.shore == NO_SHORE {
+            0.0
+        } else {
+            sea.surf_at(seconds).highest()
+        };
         let rings = self.tide.rings.map_or(0.0, |_| HIGHEST_RING);
 
-        (sea.highest() * f64::from(self.swell.strength) + rings).max(LEAST_HIGH) as f32
+        ((sea.highest() + surf) * f64::from(self.swell.strength) + rings).max(LEAST_HIGH) as f32
     }
 
     pub fn over(&self) -> Reach {
@@ -250,6 +313,7 @@ impl Swelling {
             into_before: before.map_or(NOWHERE, |(_, into)| into),
             lines_across: across.len() as u32,
             first_line,
+            shore: now.shore,
         };
 
         self.swells.extend(swell.bytes());
@@ -269,7 +333,7 @@ impl Swelling {
             self.trains.extend(
                 winds
                     .into_iter()
-                    .flat_map(|wind| waves(wind, now.tide.eye))
+                    .flat_map(|wind| raised_over(wind, now.tide.eye).trains())
                     .flatten()
                     .flat_map(f32::to_ne_bytes),
             );

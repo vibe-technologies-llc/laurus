@@ -12,7 +12,7 @@ use glam::{Vec2, Vec3};
 use laurus_color::Primaries;
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, Hierarchy,
-    MOST_SETS_BESIDE, Morph, Sampling, Sets,
+    MOST_SETS_BESIDE, Morph, Sampling, Sets, sea::shore::Shore,
 };
 use laurus_platform::Size;
 use laurus_vk::{
@@ -33,7 +33,7 @@ use crate::{
     projector::Projected,
     shaders,
     streaming::{Source, Streamed, Streams},
-    swell::lattice_of,
+    swell::{NO_SHORE, bytes_of_a_shore, lattice_of},
     volume::shared_by_pairs,
 };
 
@@ -205,6 +205,7 @@ pub(crate) struct Mesh {
     pub held: Option<Held>,
     pub besides: Option<Placed>,
     pub material: u32,
+    pub shore: u32,
     pub glowing: Option<Glowing>,
     pub raster: Raster,
 }
@@ -590,7 +591,8 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
 
         _ => (0, [0.0; 3]),
     };
-    let (of_the_waves, relief) = if material.waves > 0.0 {
+    let is_waving = material.waves > 0.0;
+    let (of_the_waves, relief) = if is_waving {
         (WAVES, material.waves)
     } else {
         (0, material.relief.factor)
@@ -615,7 +617,7 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
             | of_the_waves
             | of_what_is_reflected
             | of_the_sets(material.sets),
-        ground: 0,
+        ground: if is_waving { NO_SHORE } else { 0 },
         absorbed,
         reflects: alike,
         reflected: in_colour.unwrap_or_default().to_array(),
@@ -874,6 +876,29 @@ impl Loader {
         Ok(MaterialId(self.materials.len() as u32 - 1))
     }
 
+    pub fn water_ashore(&mut self, material: &Material, shore: &Shore) -> Result<MaterialId> {
+        let written = written(material, &self.textures)?;
+
+        if !is_waved(&written) {
+            return self.material(material);
+        }
+
+        let bytes = bytes_of_a_shore(shore);
+
+        self.staging(bytes.len() as u64)?;
+
+        let placed = self.load.place(&self.heap, &bytes, AT_A_WORD)?;
+        let written = shaders::Material {
+            ground: (placed.offset() / AT_A_WORD) as u32,
+            ..written
+        };
+
+        self.grounds.push(placed);
+        self.materials.push((self.numbers.material(), written));
+
+        Ok(MaterialId(self.materials.len() as u32 - 1))
+    }
+
     pub fn mesh(&mut self, shape: &Shape<'_>) -> Result<MeshId> {
         let whole = Part {
             corners: (shape.corners.len() / BYTES_OF_A_CORNER) as u32,
@@ -1073,6 +1098,11 @@ impl Loader {
                 held,
                 besides: besides.clone(),
                 material: of_the_material,
+                shore: if is_waved(&material) {
+                    material.ground
+                } else {
+                    NO_SHORE
+                },
                 glowing,
                 raster: mem::replace(&mut raster, of_the_next),
             };
