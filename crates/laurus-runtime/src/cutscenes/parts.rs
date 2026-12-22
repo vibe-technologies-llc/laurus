@@ -23,6 +23,7 @@ laurus_scene::part! {
         ]
         "Whoever plays" [
             skips as "May skip",
+            skipped_by as "Skipped by",
             holds as "Held still",
             comes_back_over as "Eases back",
         ]
