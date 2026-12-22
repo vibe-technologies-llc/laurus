@@ -16,6 +16,9 @@ use crate::{
 };
 
 const FEWEST_BERTHS: u32 = 64;
+const STOOD_AS_IT_IS: u32 = 0;
+const STOOD_NOWHERE: u32 = 1;
+const STOOD_IN_ANOTHER_SHAPE: u32 = 2;
 const SO_MANY_TIMES_TOO_MANY: u32 = 16;
 
 #[derive(Default)]
@@ -31,6 +34,7 @@ struct Shown {
     room: u32,
     slots: u32,
     glows: Arc<[(u32, Glows)]>,
+    reshaped: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -160,12 +164,22 @@ impl Dressed<'_> {
         let mut changes = Vec::with_capacity(slots.len() * size_of::<Change>());
 
         for (number, slot) in (0..).zip(slots.iter().copied()) {
-            let has_stood =
-                shown.is_some_and(|shown| self.placings.has_stood_since(slot, &shown.edition));
+            let stood = shown.filter(|shown| self.placings.has_stood_since(slot, &shown.edition));
+            let is_reshaped = |shown: &Shown| {
+                self.placings.get(slot).is_some_and(|placing| {
+                    self.world.is_reshaped_since(placing.mesh, shown.reshaped)
+                })
+            };
+
+            let was = match stood {
+                None => STOOD_NOWHERE,
+                Some(shown) if is_reshaped(shown) => STOOD_IN_ANOTHER_SHAPE,
+                Some(_) => STOOD_AS_IT_IS,
+            };
             let change = Change {
                 berth: self.berth(slot, number, at)?,
                 slot,
-                is_new: u32::from(!has_stood),
+                was,
             };
 
             changes.extend(change.bytes());
@@ -201,6 +215,7 @@ impl Berths {
                 let mut changed: Vec<u32> = changed
                     .chain(posing.bent_anew.iter().copied())
                     .chain(posing.heaved_anew.iter().copied())
+                    .chain(world.slots_reshaped_since(placings, shown.reshaped))
                     .collect();
 
                 if !Arc::ptr_eq(&shown.glows, glows) {
@@ -260,6 +275,7 @@ impl Berths {
                 room,
                 slots,
                 glows: Arc::clone(glows),
+                reshaped: world.reshaped(),
             },
         })
     }

@@ -122,11 +122,20 @@ impl Held {
     }
 
     fn said_of(&self, held: HeldFor, told: &'static str) -> Cow<'static, str> {
-        match self.streaming {
-            Some(streaming) if held == HeldFor::Textures && streaming.textures > 0 => format!(
-                "{told}\n{} of models and terrains, {} wanted by what is seen",
-                Weight(streaming.held),
-                Weight(streaming.wanted)
+        let streamed = self.streaming.and_then(|streaming| match held {
+            HeldFor::Textures => Some((streaming.textures, "of models and terrains")),
+            HeldFor::Meshes => Some((
+                streaming.shapes,
+                "come in pages, counted with what rays are traced against",
+            )),
+            _ => None,
+        });
+
+        match streamed {
+            Some((of_it, which)) if of_it.count > 0 => format!(
+                "{told}\n{} {which}, {} wanted by what is seen",
+                Weight(of_it.held),
+                Weight(of_it.wanted)
             )
             .into(),
 

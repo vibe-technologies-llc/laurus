@@ -241,19 +241,28 @@ mod here {
     fn print_streaming(streaming: Streaming) {
         let Streaming {
             textures,
-            held,
-            wanted,
+            shapes,
             room,
             levels_coarser,
             ..
         } = streaming;
 
-        if textures > 0 {
+        for (kind, of_it) in [("textures", textures), ("meshes", shapes)] {
+            if of_it.count > 0 {
+                println!(
+                    "{:>12} {:>7} MB of {} {kind}, {} MB wanted",
+                    "streamed",
+                    of_it.held >> 20,
+                    of_it.count,
+                    of_it.wanted >> 20
+                );
+            }
+        }
+
+        if levels_coarser > 0 {
             println!(
-                "{:>12} {:>7} MB of {textures} textures, {} MB wanted, {levels_coarser} levels coarser to keep within {} MB",
-                "streamed",
-                held >> 20,
-                wanted >> 20,
+                "{:>12} {levels_coarser} levels coarser, all of them, to keep within {} MB",
+                "",
                 room >> 20
             );
         }

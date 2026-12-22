@@ -1,21 +1,31 @@
 use std::time::Duration;
 
-use super::{By, Change, Policy};
+use super::{By, Change, HeldAndWanted, Kind, Levels, MOST_COARSER, OffBy, Plan, Policy, Want};
 
 const MEGABYTE: u64 = 1 << 20;
 const A_FRAME: Duration = Duration::from_millis(16);
 const PLENTY: u64 = 1 << 40;
 const TAIL: u32 = 4;
 
-fn halving(finest: u64) -> Vec<u64> {
-    (0..=TAIL).map(|level| finest >> (2 * level)).collect()
+fn halving(finest: u64) -> Levels {
+    Levels {
+        bytes: (0..=TAIL).map(|level| finest >> (2 * level)).collect(),
+        off_by: OffBy::ALevelEach,
+    }
+}
+
+fn weighing(bytes: [u64; 3]) -> Levels {
+    Levels {
+        bytes: bytes.into(),
+        off_by: OffBy::ALevelEach,
+    }
 }
 
 fn holding(streams: u32, finest: u64) -> Policy {
     let mut policy = Policy::default();
 
     for stream in 0..streams {
-        policy.adds(stream, halving(finest), TAIL);
+        policy.adds(stream, Kind::Texture, halving(finest), TAIL);
     }
 
     policy
@@ -240,7 +250,7 @@ fn what_could_not_be_read_is_not_asked_for_again() {
 
     assert_eq!(policy.passes(A_FRAME, PLENTY, true).raises.len(), 1);
 
-    policy.will_be_no_finer(0);
+    policy.stays_as_it_is(0);
 
     for _ in 0..10 {
         policy.hears(0, 0, By::Pixels);
@@ -248,7 +258,7 @@ fn what_could_not_be_read_is_not_asked_for_again() {
         assert_eq!(policy.passes(A_FRAME, PLENTY, true).raises, []);
     }
 
-    assert_eq!(policy.wanted(), policy.held());
+    assert_eq!(policy.of_a_kind(Kind::Texture).wanted, policy.held());
 }
 
 #[test]
@@ -263,7 +273,14 @@ fn what_is_let_go_of_leaves_nothing_counted() {
         policy.removes(stream);
     }
 
-    assert_eq!((policy.held(), policy.wanted(), policy.coming), (0, 0, 0));
+    assert_eq!(
+        (
+            policy.held(),
+            policy.of_a_kind(Kind::Texture).wanted,
+            policy.coming
+        ),
+        (0, 0, 0)
+    );
     assert!(policy.urgent.is_empty() && policy.spare.is_empty());
 }
 
@@ -284,4 +301,163 @@ fn asked_at_once_everything_wanted_comes_in_a_few_plans() {
     let wanted: Vec<u32> = (0..20).map(|stream| stream % 3).collect();
 
     assert_eq!(resident(&policy, 0..20), wanted);
+}
+
+#[test]
+fn what_is_held_is_counted_as_it_weighs_once_that_is_known() {
+    let mut policy = Policy::default();
+
+    policy.adds(0, Kind::Shape, weighing([400, 200, 100]), 2);
+    policy.adds(1, Kind::Texture, weighing([400, 200, 100]), 2);
+    policy.weighs(0, 2, 130);
+
+    assert_eq!(policy.held(), 230);
+
+    policy.hears(0, 1, By::Pixels);
+
+    assert_eq!(
+        policy.passes(A_FRAME, PLENTY, true).raises,
+        [Change { stream: 0, to: 1 }]
+    );
+
+    policy.weighs(0, 1, 260);
+
+    assert_eq!(policy.on_its_way(), 260);
+
+    policy.now_holds(0, 1);
+
+    let HeldAndWanted {
+        count,
+        held,
+        wanted,
+    } = policy.of_a_kind(Kind::Shape);
+
+    assert_eq!((count, held, wanted), (1, 260, 260));
+    assert_eq!((policy.held(), policy.on_its_way()), (360, 0));
+
+    policy.removes(0);
+    policy.removes(1);
+
+    assert_eq!((policy.held(), policy.on_its_way()), (0, 0));
+    assert_eq!(policy.taken, [0; MOST_COARSER]);
+}
+
+#[test]
+fn shapes_and_textures_share_one_room_and_make_do_with_less_together() {
+    let mut policy = Policy::default();
+
+    for (stream, kind) in (0..).zip([Kind::Shape, Kind::Texture]) {
+        policy.adds(stream, kind, halving(16 * MEGABYTE), TAIL);
+    }
+
+    let asks = [(0, 0, By::Pixels), (1, 0, By::Pixels)];
+
+    goes_on(&mut policy, 100, 40 * MEGABYTE, &asks);
+
+    assert_eq!(resident(&policy, 0..2), [0, 0]);
+
+    goes_on(&mut policy, 200, 10 * MEGABYTE, &asks);
+
+    assert_eq!(resident(&policy, 0..2), [1, 1]);
+}
+
+#[test]
+fn once_what_was_asked_is_forgotten_shapes_go_back_to_what_is_asked_anew() {
+    let mut policy = Policy::default();
+
+    for (stream, kind) in (0..).zip([Kind::Shape, Kind::Shape, Kind::Texture]) {
+        policy.adds(stream, kind, halving(16 * MEGABYTE), TAIL);
+    }
+
+    goes_on(
+        &mut policy,
+        50,
+        PLENTY,
+        &[(0, 0, By::Pixels), (1, 0, By::Rays), (2, 0, By::Pixels)],
+    );
+
+    assert_eq!(resident(&policy, 0..3), [0, 0, 0]);
+
+    policy.forgets_what_was_asked();
+    policy.hears(0, 2, By::Pixels);
+
+    assert_eq!(policy.plans_at_once(PLENTY), Plan::default());
+
+    let changes = policy.shapes_finer_than_wanted();
+
+    assert_eq!(
+        changes,
+        [
+            Change { stream: 0, to: 2 },
+            Change {
+                stream: 1,
+                to: TAIL
+            }
+        ]
+    );
+    assert_eq!(policy.shapes_finer_than_wanted(), []);
+}
+
+#[test]
+fn a_shape_that_cannot_be_read_coarser_again_is_kept_and_not_planned_over_and_over() {
+    let mut policy = Policy::default();
+
+    policy.adds(0, Kind::Shape, halving(16 * MEGABYTE), TAIL);
+    goes_on(&mut policy, 50, PLENTY, &[(0, 0, By::Pixels)]);
+    policy.forgets_what_was_asked();
+
+    assert_eq!(policy.shapes_finer_than_wanted().len(), 1);
+
+    policy.stays_as_it_is(0);
+
+    assert_eq!(resident(&policy, 0..1), [0]);
+    assert_eq!(policy.shapes_finer_than_wanted(), []);
+}
+
+#[test]
+fn a_shape_gives_up_pages_by_how_far_off_it_would_be_and_not_one_for_one() {
+    let steep = OffBy::Errors(vec![0.0, 1.0, 10.0, 100.0]);
+    let from = |level, may_be_off_by| {
+        let want = Want {
+            level,
+            may_be_off_by,
+        };
+
+        [0, 1, 2, 4, 5, 8].map(|doublings| steep.made_coarser(want, doublings))
+    };
+
+    assert_eq!(from(0, 0.5), [0, 1, 1, 1, 2, 3]);
+    assert_eq!(from(0, 0.1), [0, 0, 0, 1, 1, 2]);
+    assert_eq!(from(2, 12.0), [2, 2, 2, 3, 3, 3]);
+    assert_eq!(OffBy::ALevelEach.made_coarser(2.into(), 3), 5);
+}
+
+#[test]
+fn a_shape_wanted_twice_is_held_to_what_either_can_bear() {
+    let mut policy = Policy::default();
+
+    policy.adds(
+        0,
+        Kind::Shape,
+        Levels {
+            bytes: vec![400, 200, 100],
+            off_by: OffBy::Errors(vec![0.0, 1.0, 10.0]),
+        },
+        2,
+    );
+
+    for (level, may_be_off_by) in [(1, 0.01), (0, 0.9)] {
+        policy.hears(
+            0,
+            Want {
+                level,
+                may_be_off_by,
+            },
+            By::Pixels,
+        );
+    }
+
+    policy.passes(A_FRAME, 220, false);
+
+    assert_eq!(policy.levels_coarser(), 8);
 }

@@ -1,4 +1,5 @@
 mod outfits;
+mod shapes;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,28 +19,28 @@ use laurus_core::{
     MOST_SETS_BESIDE, Morph, Sampling, Sets, sea::shore::Shore,
 };
 use laurus_platform::Size;
-use laurus_vk::{
-    Bottom, Bottoms, Device, Heap, Ledger, Load, Pixels, Placed, Room, Texture, Triangles,
-};
+use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pixels, Placed, Room, Texture};
 use parking_lot::Mutex;
 
 use self::outfits::Outfit;
-pub use self::outfits::{Fitted, OutfitId};
+pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes};
+pub use self::{
+    outfits::{Fitted, OutfitId},
+    shapes::{Shaped, StoredShape, StreamedShape},
+};
 use crate::{
-    bodies::{Held, Reach, reach_over, reaches_of},
-    clustered::{self, Clustered},
+    bodies::{Held, Reach},
+    clustered::Clustered,
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
     glowing::{Glowing, Shining},
     gpu::Gpu,
     ground::{Ground, Look},
-    morphed::{self, Morphed},
     projector::Projected,
     shaders,
     streaming::{Source, Streamed, Streams},
     swell::{NO_SHORE, bytes_of_a_shore, lattice_of, steps_of},
-    volume::shared_by_pairs,
 };
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
@@ -208,10 +209,12 @@ pub(crate) struct Mesh {
     pub shore: u32,
     pub glowing: Option<Glowing>,
     pub raster: Raster,
+    pub asks_for: Option<u32>,
+    pub shaped_at: u64,
 }
 
 #[derive(Default)]
-struct Numbers {
+pub(crate) struct Numbers {
     meshes: AtomicU32,
     beds: AtomicU32,
     materials: Mutex<Free>,
@@ -266,9 +269,10 @@ pub struct World {
     pub(crate) table: Ledger,
     pub(crate) device: Device,
     pub(crate) streams: Streams,
-    numbers: Arc<Numbers>,
+    pub(crate) numbers: Arc<Numbers>,
     changes: u64,
     redressed: u64,
+    reshaped: u64,
     bottoms: Bottoms,
     meshes: Vec<Option<Box<Mesh>>>,
     beds: Vec<Option<Bed>>,
@@ -289,6 +293,7 @@ pub struct Loader {
     fitting: Option<Fitting>,
     textures: Vec<Texture>,
     streamed: Vec<Source>,
+    shapes: Vec<ShapeSource>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
@@ -301,6 +306,7 @@ pub struct Parcel {
     finest: u64,
     textures: Vec<Texture>,
     streamed: Vec<Source>,
+    shapes: Vec<ShapeSource>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
@@ -712,7 +718,7 @@ impl Loader {
         Ok(Self::into(device, &Heap::new(device)?, &Arc::default()))
     }
 
-    fn into(device: &Device, heap: &Heap, numbers: &Arc<Numbers>) -> Self {
+    pub(crate) fn into(device: &Device, heap: &Heap, numbers: &Arc<Numbers>) -> Self {
         Self {
             heap: heap.clone(),
             numbers: Arc::clone(numbers),
@@ -722,6 +728,7 @@ impl Loader {
             fitting: None,
             textures: Vec::new(),
             streamed: Vec::new(),
+            shapes: Vec::new(),
             materials: Vec::new(),
             grounds: Vec::new(),
             meshes: Vec::new(),
@@ -735,6 +742,16 @@ impl Loader {
             fitting: self.fitting.clone(),
             ..Self::into(&self.device, &self.heap, &self.numbers)
         }
+    }
+
+    pub(crate) fn puts_up(&mut self, pixels: &[Pixels<'_>]) -> Result<Vec<Texture>> {
+        Ok(self.load.textures(pixels)?)
+    }
+
+    pub(crate) fn lands(&mut self) -> Result<()> {
+        mem::replace(&mut self.load, Load::new(&self.device)).finish()?;
+
+        Ok(())
     }
 
     fn staging(&mut self, bytes: u64) -> Result<()> {
@@ -935,200 +952,6 @@ impl Loader {
         })
     }
 
-    pub fn meshes(
-        &mut self,
-        shape: &Shape<'_>,
-        parts: &[Part],
-        hierarchy: &Hierarchy,
-    ) -> Result<Vec<MeshId>> {
-        let MaterialId(index) = shape.material;
-        let (numbered, material) = self
-            .materials
-            .get(index as usize)
-            .ok_or(Error::NotOfThisWorld { index })?;
-
-        let (of_the_material, material) = (numbered.number, *material);
-        let corners = shape.corners.len() / BYTES_OF_A_CORNER;
-
-        if let Some(corner) = shape
-            .indices
-            .iter()
-            .chain(&hierarchy.corners)
-            .copied()
-            .find(|corner| *corner as usize >= corners)
-        {
-            return Err(Error::NoSuchCorner { corner, corners });
-        }
-
-        let holds = shape.holds.len() / BYTES_OF_A_HOLD;
-
-        if !shape.holds.is_empty() && holds != corners {
-            return Err(Error::NotHeldEverywhere { holds, corners });
-        }
-
-        let what = shape.besides.what;
-
-        if !shape.besides.is_for(corners) {
-            return Err(Error::NotBesideEveryCorner {
-                bytes: shape.besides.bytes.len(),
-                wanted: corners * what.bytes_a_corner(),
-            });
-        }
-
-        if let Some(morph) = shape.morphs.iter().position(|morph| !morph.is_for(corners)) {
-            return Err(Error::MorphOfAnotherMesh { morph, corners });
-        }
-
-        if !cover_all(parts, shape) {
-            return Err(Error::PartsAreNotTheWhole {
-                parts: parts.len(),
-                corners,
-                indices: shape.indices.len(),
-            });
-        }
-
-        let nits = brightest_of(material.glow);
-        let is_cut_through = !hierarchy.is_empty() && !shape.deforms() && nits <= 0.0;
-        let written = is_cut_through.then(|| {
-            clustered::written(
-                hierarchy,
-                &shape.grid,
-                shape.corners,
-                (shape.indices.len() / 3) as u32,
-            )
-        });
-
-        let besides: Vec<u8> = what
-            .in_a_word()
-            .to_ne_bytes()
-            .into_iter()
-            .chain(shape.besides.bytes.iter().copied())
-            .collect();
-        let of_the_clusters = written.iter().flat_map(|written| &written.indices);
-        let indices: Vec<u8> = shape
-            .indices
-            .iter()
-            .chain(of_the_clusters)
-            .flat_map(|index| index.to_ne_bytes())
-            .collect();
-        let words = written.as_ref().map_or(0, |written| written.words.len());
-        let morphed::Written {
-            words: shifts,
-            each: shifting,
-        } = morphed::Written::of(shape.morphs, shape.holds);
-        let shifts: Vec<u8> = shifts.iter().flat_map(|word| word.to_ne_bytes()).collect();
-
-        self.staging(
-            (shape.corners.len()
-                + indices.len()
-                + shape.holds.len()
-                + besides.len()
-                + words
-                + shifts.len()) as u64,
-        )?;
-
-        let corners = self.load.place(&self.heap, shape.corners, AT_A_CORNER)?;
-        let indices = self.load.place(&self.heap, &indices, AT_A_WORD)?;
-        let is_opaque = !is_cut(&material) && material.transmission <= 0.0;
-
-        let besides = if what.is_anything() {
-            Some(self.load.place(&self.heap, &besides, AT_A_WORD)?)
-        } else {
-            None
-        };
-        let holds = if shape.holds.is_empty() {
-            None
-        } else {
-            Some(self.load.place(&self.heap, shape.holds, AT_A_WORD)?)
-        };
-        let morphed = if shifts.is_empty() {
-            None
-        } else {
-            Some(Arc::new(Morphed {
-                by: self.load.place(&self.heap, &shifts, AT_A_WORD)?,
-                each: shifting,
-            }))
-        };
-        let clustered = match written {
-            Some(written) => Some(Clustered {
-                placed: self.load.place(&self.heap, &written.words, AT_A_WORD)?,
-                indices: shape.indices.len() as u32,
-                pages: written.pages,
-                clusters: written.clusters,
-            }),
-            None => None,
-        };
-        let mut raster = clustered.map_or(Raster::Alone, Raster::ForAll);
-        let mut meshes = Vec::with_capacity(parts.len());
-        let mut first_corner = 0;
-        let mut first_index = 0;
-
-        for part in parts {
-            let own_corners = of_the_corners(shape.corners, first_corner, part.corners);
-            let own_indices = &shape.indices[first_index..first_index + part.indices as usize];
-            let own_holds = of_the_holds(shape.holds, first_corner, part.corners);
-            let first_triangle = (first_index / 3) as u32;
-
-            let bottom = self.load.bottom(&Triangles {
-                vertices: &corners,
-                bytes_a_vertex: BYTES_OF_A_CORNER as u32,
-                indices: &indices,
-                first_triangle,
-                triangles: part.indices / 3,
-                is_opaque,
-            })?;
-            let held = shape.deforms().then(|| Held {
-                by: holds.clone(),
-                reaches: reaches_of(own_corners, &shape.grid, own_holds),
-                shared: shared_by_pairs(own_corners, &shape.grid, own_holds),
-                morphed: morphed.clone(),
-            });
-            let glowing = if nits > 0.0 {
-                let own = Shape {
-                    indices: own_indices,
-                    ..*shape
-                };
-
-                Some(self.glowing(&own, nits)?)
-            } else {
-                None
-            };
-            let number = self.numbers.mesh();
-            let of_the_next = match raster {
-                Raster::Alone => Raster::Alone,
-                Raster::ForAll(_) | Raster::ByTheFirst => Raster::ByTheFirst,
-            };
-
-            let mesh = Mesh {
-                grid: shape.grid,
-                over: reach_over(own_corners),
-                corners: corners.clone(),
-                indices: indices.clone(),
-                first_triangle,
-                count: part.indices,
-                bottom,
-                is_opaque,
-                held,
-                besides: besides.clone(),
-                material: of_the_material,
-                shore: if is_waved(&material) && !runs(&material) {
-                    material.ground
-                } else {
-                    NO_SHORE
-                },
-                glowing,
-                raster: mem::replace(&mut raster, of_the_next),
-            };
-
-            self.meshes.push((number, mesh));
-            meshes.push(MeshId(number));
-            first_corner += part.corners as usize;
-            first_index += part.indices as usize;
-        }
-
-        Ok(meshes)
-    }
-
     pub fn bed(&mut self, sprigs: &[Sprig]) -> Result<BedId> {
         if sprigs.is_empty() {
             return Err(Error::NothingGrowsInTheBed);
@@ -1162,6 +985,7 @@ impl Loader {
             finest: self.finest,
             textures: self.textures,
             streamed: self.streamed,
+            shapes: self.shapes,
             materials: self.materials,
             grounds: self.grounds,
             meshes: self.meshes,
@@ -1237,6 +1061,7 @@ impl World {
             numbers: Arc::clone(numbers),
             changes: 0,
             redressed: 0,
+            reshaped: 0,
             bottoms: Bottoms::new(device),
             meshes: Vec::new(),
             beds: Vec::new(),
@@ -1410,8 +1235,28 @@ impl World {
         Ok(())
     }
 
-    fn holds(&mut self, parcel: Parcel) -> ParcelId {
+    fn holds(&mut self, mut parcel: Parcel) -> ParcelId {
         let id = self.taken_in;
+        let mut asking = BTreeMap::new();
+        let weigh: BTreeMap<u32, u64> = parcel
+            .meshes
+            .iter()
+            .filter(|_| !parcel.shapes.is_empty())
+            .map(|(number, mesh)| (*number, bytes_of_meshes([mesh])))
+            .collect();
+
+        for shape in parcel.shapes {
+            let first = shape.meshes.first().copied();
+            let bytes = shape.meshes.iter().filter_map(|mesh| weigh.get(mesh)).sum();
+            let stream = self.streams.adds_a_shape(id, shape, bytes);
+
+            asking.extend(first.map(|first| (first, stream)));
+        }
+
+        for (number, mesh) in &mut parcel.meshes {
+            mesh.asks_for = asking.get(number).copied();
+        }
+
         let streams = parcel
             .streamed
             .into_iter()
@@ -1420,6 +1265,7 @@ impl World {
 
                 self.streams.adds(id, slot, source)
             })
+            .chain(asking.into_values())
             .collect();
         let contents = Contents {
             grounds: parcel.grounds,
@@ -1468,7 +1314,7 @@ impl World {
             }
         }
 
-        for mesh in contents.outfits.values().flat_map(|outfit| &outfit.meshes) {
+        for (_, mesh) in contents.outfits.values().flat_map(|outfit| &outfit.meshes) {
             self.meshes[*mesh as usize] = None;
         }
 
@@ -1694,17 +1540,21 @@ impl World {
     }
 }
 
-fn redirected(material: &mut shaders::Material, to: impl Fn(u32) -> Option<u32>) -> bool {
-    let mut is_changed = false;
-
-    for word in [
+const fn textures_of(material: &mut shaders::Material) -> [&mut u32; 6] {
+    [
         &mut material.colour_texture,
         &mut material.surface_texture,
         &mut material.glow_texture,
         &mut material.relief_texture,
         &mut material.strength_texture,
         &mut material.reflected_texture,
-    ] {
+    ]
+}
+
+fn redirected(material: &mut shaders::Material, to: impl Fn(u32) -> Option<u32>) -> bool {
+    let mut is_changed = false;
+
+    for word in textures_of(material) {
         if *word != NO_TEXTURE
             && let Some(now) = to(*word & BITS_OF_THE_SLOT)
         {

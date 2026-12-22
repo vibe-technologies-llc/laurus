@@ -1,5 +1,5 @@
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, Grid, Group, Hierarchy};
+use laurus_core::{BYTES_OF_A_CORNER, Grid, Group, Hierarchy, Stage};
 use laurus_vk::Placed;
 
 use crate::{bodies::reach_over, culling::SLOTS_OF_A_GROUP};
@@ -32,6 +32,24 @@ pub struct Written {
     pub clusters: u32,
 }
 
+const fn bytes_of_so_many(groups: usize, clusters: usize, triangles: usize) -> u64 {
+    let words = WORDS_OF_A_HEADING
+        + groups * WORDS_OF_A_GROUP
+        + clusters.div_ceil(CLUSTERS_OF_A_PAGE) * WORDS_OF_A_PAGE
+        + clusters * WORDS_OF_A_CLUSTER
+        + triangles * INDICES_OF_A_TRIANGLE;
+
+    (words * BYTES_OF_A_WORD) as u64
+}
+
+pub fn bytes_of_clusters(stage: &Stage) -> u64 {
+    bytes_of_so_many(
+        stage.groups as usize,
+        stage.clusters as usize,
+        stage.triangles as usize,
+    )
+}
+
 pub fn bytes_of_a_hierarchy(hierarchy: &Hierarchy) -> u64 {
     if hierarchy.is_empty() {
         return 0;
@@ -44,13 +62,7 @@ pub fn bytes_of_a_hierarchy(hierarchy: &Hierarchy) -> u64 {
         .map(|cluster| usize::from(cluster.triangles))
         .sum();
 
-    let words = WORDS_OF_A_HEADING
-        + hierarchy.groups.len() * WORDS_OF_A_GROUP
-        + clusters.div_ceil(CLUSTERS_OF_A_PAGE) * WORDS_OF_A_PAGE
-        + clusters * WORDS_OF_A_CLUSTER
-        + triangles * INDICES_OF_A_TRIANGLE;
-
-    (words * BYTES_OF_A_WORD) as u64
+    bytes_of_so_many(hierarchy.groups.len(), clusters, triangles)
 }
 
 fn least_and_most(corners: &[u8], own: &[u32]) -> [[i16; 3]; 2] {

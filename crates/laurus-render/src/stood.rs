@@ -24,6 +24,7 @@ pub(crate) enum Disturbed {
 struct Known {
     edition: Edition,
     stock: Stock,
+    reshaped: u64,
     balls: Vec<Option<Ball>>,
 }
 
@@ -35,6 +36,7 @@ pub(crate) struct Stood {
 pub(crate) struct Moved {
     edition: Edition,
     stock: Stock,
+    reshaped: u64,
     slots: u32,
     is_all: bool,
     now: Vec<(u32, Option<Ball>)>,
@@ -131,6 +133,7 @@ impl Stood {
         let moved = |is_all, now| Moved {
             edition: placings.edition(),
             stock: stock.clone(),
+            reshaped: world.reshaped(),
             slots: placings.slots(),
             is_all,
             now,
@@ -144,7 +147,10 @@ impl Stood {
             return Ok((moved(true, all), Disturbed::Everywhere));
         };
 
-        let mut changed: Vec<u32> = changed.chain(posing.bent_anew.iter().copied()).collect();
+        let mut changed: Vec<u32> = changed
+            .chain(posing.bent_anew.iter().copied())
+            .chain(world.slots_reshaped_since(placings, known.reshaped))
+            .collect();
 
         changed.sort_unstable();
         changed.dedup();
@@ -178,6 +184,7 @@ impl Stood {
         let Some(Moved {
             edition,
             stock,
+            reshaped,
             slots,
             is_all,
             now,
@@ -205,6 +212,7 @@ impl Stood {
         self.known = Some(Known {
             edition,
             stock,
+            reshaped,
             balls,
         });
     }

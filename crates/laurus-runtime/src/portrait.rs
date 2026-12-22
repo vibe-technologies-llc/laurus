@@ -319,7 +319,7 @@ impl Portraits {
     fn drawn(&mut self, file: &Path, packed: Option<&Library>, model: &Model) -> Result<Picture> {
         let render = |source| Error::Render { source };
         let library = packed.unwrap_or(&self.library);
-        let reach = reach_of(model).ok_or_else(|| Error::NothingToPortray {
+        let reach = reach_of(model, &[]).ok_or_else(|| Error::NothingToPortray {
             file: PathBuf::from(file),
         })?;
 
@@ -328,8 +328,8 @@ impl Portraits {
         makes_do(library, &mut loader, model, &file.display().to_string());
 
         let textures = textures_of(&mut loader, library, model)?;
-        let meshes =
-            meshes_of(&mut loader, model, &textures, &scene::Model::default()).map_err(render)?;
+        let meshes = meshes_of(&mut loader, model, &[], &textures, &scene::Model::default())
+            .map_err(render)?;
         let world = loader.finish().map_err(render)?;
 
         let mut placings = Placings::new();

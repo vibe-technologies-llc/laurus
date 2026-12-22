@@ -1,5 +1,6 @@
 pub mod broken;
 pub mod heard;
+mod paged;
 mod turned;
 pub mod woven;
 
@@ -9,22 +10,22 @@ use std::{
     ops::Range,
     panic,
     path::PathBuf,
-    sync::{Arc, mpsc::Receiver},
+    sync::{Arc, OnceLock, mpsc::Receiver},
     thread::{Builder, JoinHandle},
     time::Duration,
 };
 
 use bevy_ecs::world::{EntityRef, World as Entities};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_asset::{Follows, Library, Light, Made, Model, NoSuchVariant, Rig, Wanted};
+use laurus_asset::{Begun, Follows, Library, Light, Made, Model, NoSuchVariant, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
 use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    Parcel, ParcelId, Part, Placing, Pose, Reflects, RoughnessIn, Shape, Stillness, Texels,
-    TextureId, Textured, View, World, bytes_of_a_hierarchy,
+    Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Stillness, Texels, TextureId, Textured,
+    View, World, bytes_of_a_hierarchy,
 };
 use laurus_scene::{self as scene, Dress, Standing, Strewn};
 use parking_lot::Mutex;
@@ -33,6 +34,7 @@ use rayon::prelude::*;
 use self::{
     broken::{Cut as CutInto, Cuttings, broken},
     heard::barrier_of,
+    paged::{EachMeshsPages, Reads, glows, own_reach, put_down},
     turned::{Dimmer, Worn, at_its_farthest},
     woven::{unmoved, woven},
 };
@@ -412,6 +414,7 @@ fn laid_out(rows: [[f32; 4]; 3]) -> (Mat3, Vec3) {
 pub(crate) fn meshes_of(
     loader: &mut Loader,
     model: &Model,
+    pages: &EachMeshsPages,
     textures: &[TextureId],
     asked: &scene::Model,
 ) -> laurus_render::Result<Vec<Vec<MeshId>>> {
@@ -420,29 +423,19 @@ pub(crate) fn meshes_of(
         .map(|material| loader.material(material))
         .collect::<laurus_render::Result<Vec<MaterialId>>>()?;
 
+    let glow = glows(model);
+
     model
         .meshes
         .iter()
-        .map(|mesh| {
-            let shape = Shape {
-                grid: mesh.grid,
-                corners: &mesh.corners,
-                indices: &mesh.indices,
-                material: materials[mesh.material as usize],
-                holds: &mesh.holds,
-                besides: mesh.besides.as_slice(),
-                morphs: &mesh.morphs,
-            };
-            let parts: Vec<Part> = mesh
-                .clumps
-                .iter()
-                .map(|clump| Part {
-                    corners: clump.corners,
-                    indices: clump.indices,
-                })
-                .collect();
+        .enumerate()
+        .map(|(number, mesh)| {
+            let pages = pages
+                .get(number)
+                .and_then(Option::as_ref)
+                .filter(|_| !glow[mesh.material as usize]);
 
-            loader.meshes(&shape, &parts, &mesh.hierarchy)
+            put_down(loader, mesh, materials[mesh.material as usize], pages)
         })
         .collect()
 }
@@ -597,16 +590,18 @@ fn shape_at_rest(model: &Model, mesh: usize) -> Vec<Vec3> {
         .collect()
 }
 
-pub fn reach_of(model: &Model) -> Option<[Vec3; 2]> {
+pub fn reach_of(model: &Model, pages: &EachMeshsPages) -> Option<[Vec3; 2]> {
     let around = |one: [Vec3; 2], other: [Vec3; 2]| [one[0].min(other[0]), one[1].max(other[1])];
 
     let reaches: Vec<Option<[Vec3; 2]>> = (0..model.meshes.len())
         .into_par_iter()
         .map(|mesh| {
-            shape_at_rest(model, mesh)
-                .into_iter()
-                .map(|place| [place; 2])
-                .reduce(around)
+            own_reach(pages, mesh).or_else(|| {
+                shape_at_rest(model, mesh)
+                    .into_iter()
+                    .map(|place| [place; 2])
+                    .reduce(around)
+            })
         })
         .collect();
 
@@ -920,12 +915,14 @@ pub fn makes_do(library: &Library, loader: &mut Loader, model: &Model, file: &st
 }
 
 impl Bringer {
-    fn dresses(&self, model: &mut Model, dress: Dress) {
-        if self.lack_a_variant.lock().contains(&dress) {
+    fn dresses(&self, begun: &mut Begun, dress: Dress) {
+        if dress.variant.is_empty() || self.lack_a_variant.lock().contains(&dress) {
             return;
         }
 
-        if !wears(model, &dress) {
+        let worn = begun.wears(&dress.variant);
+
+        if !is_worn(&begun.model, worn, &dress) {
             self.lack_a_variant.lock().insert(dress);
         }
     }
@@ -937,13 +934,21 @@ impl Bringer {
     }
 }
 
-pub fn wears(model: &mut Model, Dress { file, variant }: &Dress) -> bool {
-    if variant.is_empty() {
+pub fn wears(model: &mut Model, dress: &Dress) -> bool {
+    if dress.variant.is_empty() {
         return true;
     }
 
-    let worn = model.wears(variant);
+    let worn = model.wears(&dress.variant);
 
+    is_worn(model, worn, dress)
+}
+
+fn is_worn(
+    model: &Model,
+    worn: std::result::Result<(), NoSuchVariant>,
+    Dress { file, variant }: &Dress,
+) -> bool {
     if let Err(NoSuchVariant) = worn {
         tracing::warn!(
             file,
@@ -992,23 +997,36 @@ impl Bringer {
         let packed = self.library.of_the_pack_around(&file);
         let library = packed.as_ref().unwrap_or(&self.library);
 
-        let cooked =
-            laurus_asset::imported(&file, library).map_err(|source| Error::Asset { source })?;
+        let dress = asked.dress();
+        let across = OnceLock::new();
+
+        let reads = match (casts.is_empty(), is_seen, guise) {
+            (true, true, Guise::Whole) => Reads::WhatIsSeen {
+                variant: &dress.variant,
+                across: &across,
+            },
+            (true, false, _) => Reads::WhatMoves,
+            _ => Reads::AllOfIt,
+        };
+        let cooked = laurus_asset::begun(&file, library, &|head, mesh, pages| {
+            reads.pages(head, mesh, pages)
+        })
+        .map_err(|source| Error::Asset { source })?;
 
         tracing::info!(
             model = %file.display(),
             cooked = cooked.made == Made::JustNow,
-            meshes = cooked.it.meshes.len(),
-            placings = cooked.it.placings.len(),
+            meshes = cooked.it.model.meshes.len(),
+            placings = cooked.it.model.placings.len(),
             "brought in a model"
         );
 
-        let mut model = cooked.it;
+        let mut begun = cooked.it;
 
         let pieces = if casts.is_empty() {
             Vec::new()
         } else {
-            pieces_of(&model)
+            pieces_of(&begun.model)
         };
         let forms = casts
             .iter()
@@ -1016,8 +1034,16 @@ impl Bringer {
             .collect();
 
         if *is_seen {
-            self.dresses(&mut model, asked.dress());
+            self.dresses(&mut begun, asked.dress());
         }
+
+        let reach = is_seen
+            .then(|| reach_of(&begun.model, &begun.pages))
+            .flatten();
+        let Begun {
+            mut model,
+            mut pages,
+        } = begun;
 
         let heard = (*is_seen && *guise == Guise::Whole).then(|| barrier_of(&model));
         let weave = (*is_seen && *guise == Guise::Woven)
@@ -1025,8 +1051,11 @@ impl Bringer {
             .flatten();
 
         let moves = only_moves.then(|| Arc::clone(&model.rig));
-        let reach = is_seen.then(|| reach_of(&model)).flatten();
         let mut cut = None;
+
+        if *guise != Guise::Whole {
+            pages.clear();
+        }
 
         if let (true, Guise::Broken { cuts, inside }) = (*is_seen, *guise) {
             let broken = broken(
@@ -1046,7 +1075,8 @@ impl Bringer {
             let textures = tails_of(&mut loader, library, &model)?;
 
             let at_rest = at_its_farthest(&mut model);
-            let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
+            let meshes =
+                meshes_of(&mut loader, &model, &pages, &textures, asked).map_err(render)?;
 
             model.materials = at_rest;
 

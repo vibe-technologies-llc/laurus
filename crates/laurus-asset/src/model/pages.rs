@@ -7,7 +7,7 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, Besides, Cluster, Group, Hierarchy, Sphere};
+use laurus_core::{BYTES_OF_A_CORNER, Besides, Cluster, Group, Hierarchy, Sphere, Stage};
 use rayon::prelude::*;
 
 use super::{Clump, Mesh, Model, NoSuchVariant};
@@ -41,16 +41,6 @@ struct Leaves {
     mesh: u32,
     reach: [[f32; 3]; 2],
     sheets: Vec<Sheet>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stage {
-    pub corners: u32,
-    pub covers: u32,
-    pub groups: u32,
-    pub clusters: u32,
-    pub triangles: u32,
-    pub brings: Option<Group>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -762,6 +752,10 @@ impl Model {
 impl Pages {
     pub fn count(&self) -> usize {
         self.leaves.sheets.len()
+    }
+
+    pub const fn clumps(&self) -> usize {
+        self.of.clumps.len()
     }
 
     pub const fn reach(&self) -> [[f32; 3]; 2] {

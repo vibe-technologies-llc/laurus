@@ -73,8 +73,8 @@ threads by rayon.
 ## Memory
 
 - **On the card every allocation says what it is for** (`HeldFor`), counted where it is made and given back, so the kinds add up to
-  what is used and, with what is free in it, to what was reserved. Of the textures it says too how much what is seen
-  wants of those that are streamed (`Streaming`).
+  what is used and, with what is free in it, to what was reserved. Of the textures and the meshes it says too how much what is
+  seen wants of those that are streamed (`Streaming`).
 - **On the processor only what can be weighed is told** (`HeldBesides`: motions, heights, sounds, the parts of entities, and the
   frames recorded), beside what the system says the program has (`resident`). The difference is said as everything else and not
   guessed at: solid shapes, scripts, the interface and the editor are in it.

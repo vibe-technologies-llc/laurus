@@ -30,7 +30,7 @@ use crate::{
     sunward::Sunward,
     swell::{Tide, gusting, part_of_the_round, raised_over},
     wanted::{Heeded, Tells, Wants},
-    world::{MeshId, Stock, World},
+    world::{MeshId, Stock, Watching, World},
 };
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
@@ -225,6 +225,7 @@ pub struct Eye {
     lighting: Lighting,
     lights_numbered: u32,
     lights_seen: u32,
+    next_to_ask: u32,
     culls: Option<Culls>,
     cuts: Option<Cuts>,
     strewn_before: BTreeMap<(u64, BedId), Standing>,
@@ -234,6 +235,7 @@ pub struct Eye {
 struct Known {
     meshes: Edition,
     stock: Stock,
+    reshaped: u64,
     most: Sorted,
     are_waved: bool,
 }
@@ -257,13 +259,16 @@ impl Known {
         Ok(Self {
             meshes: placings.edition_of_the_meshes(),
             stock: world.stock(),
+            reshaped: world.reshaped(),
             most,
             are_waved,
         })
     }
 
     fn is_still_so(&self, placings: &Placings, world: &World) -> bool {
-        self.meshes == placings.edition_of_the_meshes() && self.stock == world.stock()
+        self.meshes == placings.edition_of_the_meshes()
+            && self.stock == world.stock()
+            && self.reshaped == world.reshaped()
     }
 }
 
@@ -587,6 +592,39 @@ pub(crate) fn written_lamps<'a>(
     written
 }
 
+fn told_apart_a_metre_away(basis: &Basis, shown: Size) -> f32 {
+    2.0 * basis.tangents.y / shown.height as f32 * PIXELS_TOLD_APART
+}
+
+fn asks_for_shapes(
+    world: &World,
+    placings: &Placings,
+    (eye, basis, shown): (DVec3, &Basis, Size),
+    turn: (&mut u32, bool),
+) {
+    world.asks_for_shapes(
+        placings,
+        &Watching {
+            basis,
+            eye,
+            a_metre_away: told_apart_a_metre_away(basis, shown),
+        },
+        turn,
+    );
+}
+
+pub(crate) fn asks_for_every_shape(world: &World, shot: &Shot<'_>) {
+    let view = shot.view.drawn();
+    let basis = Basis::of(&view, shot.effort.traced.of(shot.size));
+
+    asks_for_shapes(
+        world,
+        shot.scene.placings,
+        (view.position, &basis, shot.size),
+        (&mut 0, true),
+    );
+}
+
 impl Eye {
     pub fn new() -> Self {
         Self::default()
@@ -653,6 +691,15 @@ impl Eye {
             eye: view.position,
             exposure,
         };
+        let a_metre_away = told_apart_a_metre_away(&basis, shown);
+
+        asks_for_shapes(
+            world,
+            scene.placings,
+            (view.position, &basis, shown),
+            (&mut self.next_to_ask, self.tells == Tells::EveryPixel),
+        );
+
         let (emitters, particles) = those_shown(scene.emitters, &seen);
 
         let (decals, decals_drawn) = self.decals.said(
@@ -745,7 +792,7 @@ impl Eye {
         let mut judging = Judging {
             culls: self.culls,
             cuts: self.cuts,
-            a_metre_away: 2.0 * basis.tangents.y / shown.height as f32 * PIXELS_TOLD_APART,
+            a_metre_away,
             slots,
             slots_of_the_placings: slots,
             most,

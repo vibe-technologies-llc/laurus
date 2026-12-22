@@ -31,10 +31,17 @@ pub struct Plan {
     pub raises: Vec<Change>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldAndWanted {
+    pub count: u32,
+    pub held: u64,
+    pub wanted: u64,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Asked {
-    lately: Option<u32>,
-    before: Option<u32>,
+    lately: Option<Want>,
+    before: Option<Want>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -50,9 +57,35 @@ struct Unasked {
     stream: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Texture,
+    Shape,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Want {
+    pub level: u32,
+    pub may_be_off_by: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Levels {
+    pub bytes: Vec<u64>,
+    pub off_by: OffBy,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum OffBy {
+    ALevelEach,
+    Errors(Vec<f32>),
+}
+
 #[derive(Debug)]
 struct Stream {
+    kind: Kind,
     bytes: Vec<u64>,
+    off_by: OffBy,
     tail: u32,
     finest: u32,
     resident: u32,
@@ -81,11 +114,12 @@ pub struct Policy {
     urgent: BTreeSet<Urgency>,
     welcome: BTreeSet<Urgency>,
     spare: BTreeSet<Unasked>,
+    keeps_shapes_no_finer_than_wanted: bool,
 }
 
 impl Asked {
-    fn hears(&mut self, level: u32) {
-        self.lately = Some(self.lately.map_or(level, |had| had.min(level)));
+    fn hears(&mut self, want: Want) {
+        self.lately = Some(self.lately.map_or(want, |had| had.and(want)));
     }
 
     const fn turns(&mut self) {
@@ -93,8 +127,44 @@ impl Asked {
         self.lately = None;
     }
 
-    fn level(self) -> Option<u32> {
-        self.lately.into_iter().chain(self.before).min()
+    fn want(self) -> Option<Want> {
+        self.lately.into_iter().chain(self.before).reduce(Want::and)
+    }
+}
+
+impl From<u32> for Want {
+    fn from(level: u32) -> Self {
+        Self {
+            level,
+            may_be_off_by: 0.0,
+        }
+    }
+}
+
+impl Want {
+    fn and(self, other: Self) -> Self {
+        Self {
+            level: self.level.min(other.level),
+            may_be_off_by: self.may_be_off_by.min(other.may_be_off_by),
+        }
+    }
+}
+
+impl OffBy {
+    fn made_coarser(&self, want: Want, doublings: u32) -> u32 {
+        let level = want.level;
+
+        match self {
+            Self::ALevelEach => level + doublings,
+            Self::Errors(_) if doublings == 0 => level,
+
+            Self::Errors(errors) => {
+                let most = want.may_be_off_by * 2.0_f32.powi(doublings as i32);
+                let coarser = errors.iter().skip(level as usize + 1);
+
+                level + coarser.take_while(|error| **error <= most).count() as u32
+            }
+        }
     }
 }
 
@@ -107,9 +177,12 @@ impl Stream {
         let coarser = coarser as u32;
         let by_pixels = self
             .pixels
-            .level()
-            .map(|level| level + coarser.saturating_sub(1));
-        let by_rays = self.rays.level().map(|level| level + coarser);
+            .want()
+            .map(|want| self.off_by.made_coarser(want, coarser.saturating_sub(1)));
+        let by_rays = self
+            .rays
+            .want()
+            .map(|want| self.off_by.made_coarser(want, coarser));
 
         by_pixels
             .into_iter()
@@ -119,16 +192,20 @@ impl Stream {
     }
 
     fn is_wanted_by_rays_alone(&self, level: u32) -> bool {
-        self.pixels.level().is_none_or(|wanted| wanted > level)
+        self.pixels.want().is_none_or(|want| want.level > level)
     }
 }
 
 impl Policy {
-    pub fn adds(&mut self, stream: u32, bytes: Vec<u64>, resident: u32) {
+    pub fn adds(&mut self, stream: u32, kind: Kind, levels: Levels, resident: u32) {
+        let Levels { bytes, off_by } = levels;
         let tail = resident;
+
         let held = Stream {
+            kind,
             wants: [tail; MOST_COARSER],
             bytes,
+            off_by,
             tail,
             finest: 0,
             resident,
@@ -180,6 +257,73 @@ impl Policy {
             .map_or(0, |held| held.bytes_since(held.resident))
     }
 
+    pub fn of_a_kind(&self, kind: Kind) -> HeldAndWanted {
+        self.streams.values().filter(|held| held.kind == kind).fold(
+            HeldAndWanted::default(),
+            |sum, held| HeldAndWanted {
+                count: sum.count + 1,
+                held: sum.held + held.bytes_since(held.resident),
+                wanted: sum.wanted + held.bytes_since(held.wants[0]),
+            },
+        )
+    }
+
+    pub fn weighs(&mut self, stream: u32, level: u32, bytes: u64) {
+        let Some(held) = self.streams.get_mut(&stream) else {
+            return;
+        };
+        let Some(said) = held.bytes.get_mut(level as usize) else {
+            return;
+        };
+        let had = mem::replace(said, bytes);
+
+        if held.resident == level {
+            self.held = self.held - had + bytes;
+        }
+
+        if held.coming == Some(level) {
+            self.coming = self.coming - had + bytes;
+        }
+
+        for (taken, _) in self
+            .taken
+            .iter_mut()
+            .zip(held.wants)
+            .filter(|(_, wants)| *wants == level)
+        {
+            *taken = *taken - had + bytes;
+        }
+    }
+
+    pub fn forgets_what_was_asked(&mut self) {
+        for held in self.streams.values_mut() {
+            held.pixels = Asked::default();
+            held.rays = Asked::default();
+        }
+
+        self.looks_at_some(self.streams.len());
+    }
+
+    pub fn shapes_finer_than_wanted(&mut self) -> Vec<Change> {
+        let coarser = self.coarser;
+        let mut changes = Vec::new();
+
+        for (stream, held) in &mut self.streams {
+            let to = held.wants[coarser];
+
+            if held.kind == Kind::Shape && held.coming.is_none() && held.resident < to {
+                held.coming = Some(to);
+                self.coming += held.bytes_since(to);
+                changes.push(Change {
+                    stream: *stream,
+                    to,
+                });
+            }
+        }
+
+        changes
+    }
+
     pub const fn held(&self) -> u64 {
         self.held
     }
@@ -196,29 +340,37 @@ impl Policy {
         self.held.saturating_sub(self.taken[MOST_COARSER - 1])
     }
 
-    pub fn wanted(&self) -> u64 {
-        self.taken[0]
-    }
-
-    pub fn hears(&mut self, stream: u32, level: u32, by: By) {
+    pub fn hears(&mut self, stream: u32, want: impl Into<Want>, by: By) {
+        let want = want.into();
         let now = self.now;
 
         if let Some(held) = self.streams.get_mut(&stream) {
             match by {
-                By::Pixels => held.pixels.hears(level),
-                By::Rays => held.rays.hears(level),
+                By::Pixels => held.pixels.hears(want),
+                By::Rays => held.rays.hears(want),
             }
 
             held.asked_at = now;
         }
     }
 
-    pub fn will_be_no_finer(&mut self, stream: u32) {
+    pub fn stays_as_it_is(&mut self, stream: u32) {
+        if let Some(held) = self.streams.get_mut(&stream) {
+            match held.coming {
+                Some(to) if to > held.resident => held.tail = held.resident,
+                _ => held.finest = held.resident,
+            }
+        }
+
+        self.given_up(stream);
+    }
+
+    pub fn comes_no_finer(&mut self, stream: u32) {
         if let Some(held) = self.streams.get_mut(&stream) {
             held.finest = held.resident;
         }
 
-        self.given_up(stream);
+        self.looks_at(stream);
     }
 
     pub fn given_up(&mut self, stream: u32) {
@@ -346,6 +498,7 @@ impl Policy {
 
     pub fn passes(&mut self, passed: Duration, room: u64, may_raise: bool) -> Plan {
         self.now += passed;
+        self.keeps_shapes_no_finer_than_wanted = false;
         self.plans(LOOKED_AT_IN_A_TURN, room, may_raise)
     }
 
@@ -354,6 +507,7 @@ impl Policy {
         let coarser = self.coarser;
 
         self.leaving = 0;
+        self.keeps_shapes_no_finer_than_wanted = true;
         self.looks_at_some(all);
         self.settles_how_coarse(room - room / KEPT_FOR_COPIES);
 
@@ -385,6 +539,12 @@ impl Policy {
             sheds: self.sheds(until, room),
             raises,
         }
+    }
+
+    fn is_a_shape(&self, stream: u32) -> bool {
+        self.streams
+            .get(&stream)
+            .is_some_and(|held| held.kind == Kind::Shape)
     }
 
     fn bytes_of_the_most_urgent(&self) -> u64 {
@@ -433,6 +593,9 @@ impl Policy {
             .welcome
             .iter()
             .filter(|_| self.urgent.is_empty())
+            .filter(|welcome| {
+                !self.keeps_shapes_no_finer_than_wanted || !self.is_a_shape(welcome.stream)
+            })
             .map(|welcome| (*welcome, nearly));
 
         let first: Vec<(Urgency, usize)> = all_urgent

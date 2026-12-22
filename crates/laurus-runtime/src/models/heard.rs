@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use glam::{Mat3, Vec3};
-use laurus_asset::{Cut, Follows, Mesh, Model};
+use laurus_asset::{Cut, Follows, Mesh, Model, Pages};
 use laurus_physics::Barrier;
 use rayon::prelude::*;
 
@@ -9,6 +9,7 @@ use super::laid_out;
 
 const METRES_OFF_AT_MOST: f32 = 0.1;
 const SHARE_OF_ITSELF_OFF_AT_MOST: f32 = 0.02;
+const SURELY_KEPT: f32 = 0.5;
 const MOST_TRIANGLES: usize = 1 << 17;
 const MOST_TIMES_COARSER: usize = 16;
 
@@ -104,6 +105,48 @@ fn extent(triangles: &[[Vec3; 3]]) -> f32 {
     );
 
     (most - least).max_element()
+}
+
+pub fn at_least_across(head: &Model) -> f32 {
+    let mut middles = [Vec3::INFINITY, Vec3::NEG_INFINITY];
+    let mut widest = 0.0_f32;
+
+    for placing in &head.placings {
+        let mesh = &head.meshes[placing.mesh as usize];
+
+        if matches!(placing.follows, Follows::Skin(_)) || goes_on_through(head, mesh) {
+            continue;
+        }
+
+        let (turned, at) = laid_out(placing.rows);
+
+        let middle = turned * Vec3::from(mesh.grid.centre) + at;
+        let least = turned.row(0).length().min(turned.row(1).length());
+
+        middles = [middles[0].min(middle), middles[1].max(middle)];
+        widest = widest.max(mesh.grid.half * least.min(turned.row(2).length()));
+    }
+
+    widest.max((middles[1] - middles[0]).max_element())
+}
+
+pub fn pages_to_be_heard((head, across): (&Model, f32), mesh: usize, pages: &Pages) -> usize {
+    if goes_on_through(head, &head.meshes[mesh]) {
+        return 1;
+    }
+
+    let error = (across * SHARE_OF_ITSELF_OFF_AT_MOST * SURELY_KEPT).min(METRES_OFF_AT_MOST);
+
+    head.placings
+        .iter()
+        .filter(|placing| placing.mesh as usize == mesh)
+        .map(|placing| {
+            let stretch = stretch(laid_out(placing.rows).0).max(f32::MIN_POSITIVE);
+
+            pages.count_off_by_at_most(error / stretch)
+        })
+        .max()
+        .unwrap_or(1)
 }
 
 pub fn barrier_of(model: &Model) -> Option<Barrier> {

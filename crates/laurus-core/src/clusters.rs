@@ -9,6 +9,16 @@ pub struct Sphere {
     pub radius: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stage {
+    pub corners: u32,
+    pub covers: u32,
+    pub groups: u32,
+    pub clusters: u32,
+    pub triangles: u32,
+    pub brings: Option<Group>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Group {
     pub around: Sphere,

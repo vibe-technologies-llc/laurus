@@ -1913,7 +1913,7 @@ impl Stage {
         self.shown.scene_seen_from(eye, &self.waters, &self.rivers)
     }
 
-    pub(crate) fn brings_the_textures_wanted(
+    pub(crate) fn brings_what_is_wanted(
         &mut self,
         studio: &mut Studio,
         (views, size): (&[View], Size),
@@ -1953,7 +1953,7 @@ impl Stage {
             .collect();
 
         studio
-            .brings_the_textures_wanted(world, &shots)
+            .brings_what_is_wanted(world, &shots)
             .map_err(|source| Error::Render { source })
     }
 

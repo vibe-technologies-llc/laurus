@@ -153,7 +153,7 @@ pub fn sowing_of(strewn: &Strewn, painted: Option<Arc<Heights>>) -> Sowing {
 }
 
 fn metres_of(model: &Model) -> f32 {
-    reach_of(model).map_or(0.0, |[least, most]: [Vec3; 2]| (most - least).max_element())
+    reach_of(model, &[]).map_or(0.0, |[least, most]: [Vec3; 2]| (most - least).max_element())
 }
 
 fn meshes_into(

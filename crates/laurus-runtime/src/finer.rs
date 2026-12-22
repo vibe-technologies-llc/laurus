@@ -142,7 +142,7 @@ fn told_of<T>(said: laurus_render::Result<T>) -> Option<T> {
     said.inspect_err(|error| {
         tracing::error!(
             error = error as &dyn std::error::Error,
-            "textures could not be made finer or coarser"
+            "textures and meshes could not be made finer or coarser"
         );
     })
     .ok()
@@ -158,7 +158,7 @@ impl FinerLevels {
         let (sends, comes) = mpsc::sync_channel(1);
 
         rayon::spawn(move || {
-            let _brings = span("bring finer levels");
+            let _brings = span("bring finer levels and pages");
 
             sends.send(raise.brought()).ok();
         });

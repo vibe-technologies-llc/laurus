@@ -179,7 +179,7 @@ fn a_texture_shows_its_tail_until_pixels_ask_for_more_and_then_as_much_as_they_a
     let second = lit.nits(&[], NIGHT, down_at(0.0, 1.0), 1);
 
     assert!(near(second, greys.nits(1), 0.02), "{second}");
-    assert_eq!((asked.held, asked.wanted), (asked.wanted, asked.held));
+    assert_eq!(asked.textures.held, asked.textures.wanted);
 
     looks_and_brings(&mut lit, down_at(0.0, 1.0));
 
@@ -352,9 +352,9 @@ fn as_one_walks_what_is_looked_at_is_whole_and_the_room_given_is_never_passed() 
             .1
     };
 
-    let besides = textures_hold(&lit) - lit.world.streaming().held;
+    let besides = textures_hold(&lit) - lit.world.streaming().textures.held;
 
-    lit.world.gives_streamed_textures(Some(room));
+    lit.world.gives_what_is_streamed(Some(room));
 
     for floor in (0..FLOORS).chain((0..FLOORS).rev()) {
         let view = down_at(f64::from(floor) * f64::from(APART), 1.0);
@@ -366,7 +366,7 @@ fn as_one_walks_what_is_looked_at_is_whole_and_the_room_given_is_never_passed() 
             let held = textures_hold(&lit) - besides;
 
             assert!(held <= room, "{held} of {room}");
-            assert!(lit.world.streaming().held <= room);
+            assert!(lit.world.streaming().textures.held <= room);
         }
 
         let seen = lit.nits(&[], NIGHT, view, 1);
@@ -374,7 +374,7 @@ fn as_one_walks_what_is_looked_at_is_whole_and_the_room_given_is_never_passed() 
         assert!(near(seen, greys.nits(0), 0.02), "floor {floor}: {seen}");
     }
 
-    lit.world.gives_streamed_textures(Some(0));
+    lit.world.gives_what_is_streamed(Some(0));
 
     looks_and_brings(&mut lit, down_at(0.0, 1.0));
 
@@ -382,7 +382,7 @@ fn as_one_walks_what_is_looked_at_is_whole_and_the_room_given_is_never_passed() 
 
     assert!(near(with_no_room, greys.nits(TAIL), 0.02), "{with_no_room}");
 
-    lit.world.gives_streamed_textures(None);
+    lit.world.gives_what_is_streamed(None);
 
     looks_and_brings(&mut lit, down_at(0.0, 1.0));
 
@@ -420,7 +420,7 @@ fn a_level_that_comes_is_faded_in_and_one_that_goes_is_faded_out() {
 
     let comes = seen_while_it_changes(&mut lit);
 
-    lit.world.gives_streamed_textures(Some(0));
+    lit.world.gives_what_is_streamed(Some(0));
 
     let goes = seen_while_it_changes(&mut lit);
 
@@ -516,7 +516,7 @@ fn a_picture_taken_once_all_it_wants_was_brought_is_as_with_everything_resident(
         };
 
         lit.studio
-            .brings_the_textures_wanted(&mut lit.world, &[shot])
+            .brings_what_is_wanted(&mut lit.world, &[shot])
             .expect("the textures");
 
         let light = lit

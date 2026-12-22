@@ -18,7 +18,7 @@ use crate::{
     developing::Developing,
     display::{display_for, display_seen_under},
     error::{Error, Result},
-    eye::{Effort, Eye, Shot},
+    eye::{Effort, Eye, Shot, asks_for_every_shape},
     eyes::{EyeId, Eyes, Glance, Onlooking},
     footage::{Footage, screened_into},
     gpu::Gpu,
@@ -502,13 +502,17 @@ impl Studio {
         Ok(())
     }
 
-    pub fn brings_the_textures_wanted(
-        &mut self,
-        world: &mut World,
-        shots: &[Shot<'_>],
-    ) -> Result<()> {
+    pub fn brings_what_is_wanted(&mut self, world: &mut World, shots: &[Shot<'_>]) -> Result<()> {
+        world.forgets_what_was_asked();
+
+        for shot in shots {
+            asks_for_every_shape(world, shot);
+        }
+
+        world.settles_what_was_asked()?;
+
         for _ in 0..TIMES_ASKED {
-            if world.slots_told_of().is_none() {
+            if !world.streams_anything() {
                 return Ok(());
             }
 

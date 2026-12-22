@@ -3,6 +3,7 @@ use std::{
     io::BufWriter,
 };
 
+use glam::Vec3;
 use laurus_runtime::{Capture, Filming, Game, Gpu, Size, Stage, Streaming, captured, frames_told};
 use png::{BitDepth, ColorType};
 
@@ -15,6 +16,29 @@ const ACROSS: u32 = 1024;
 const ACROSS_A_TAIL: u64 = 256;
 const FRAMES_AT_ONCE: u32 = 30;
 const TIMES_PLAYED: usize = 40;
+const SQUARES_ACROSS: u16 = 160;
+const METRES_ACROSS: f32 = 4.0;
+const BYTES_A_CORNER: usize = 24;
+const RIPPLES: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 25.0
+
+[entities.ripples]
+model = { file = "models/ripples.gltf" }
+
+[entities.close-by]
+name = "close by"
+place = { at = [0.0, 0.5, 1.0], pitch = -30.0 }
+view = { field = 45.0 }
+
+[entities.far-off]
+name = "far off"
+place = { at = [0.0, 300.0, 300.0], pitch = -45.0 }
+view = { field = 45.0 }
+"#;
 const SEEN: Size = Size {
     width: 64,
     height: 64,
@@ -110,10 +134,88 @@ fn with_a_striped_square() -> Scratch {
     scratch
 }
 
-fn staged(gpu: &Gpu, scratch: &Scratch) -> Stage {
+fn height_at(x: f32, z: f32) -> f32 {
+    0.08 * (x * 3.0).sin() * (z * 2.0).cos() + 0.004 * (x * 40.0).sin() * (z * 37.0).sin()
+}
+
+fn with_ripples() -> Scratch {
+    let scratch = Scratch::with_a_scene();
+    let step = METRES_ACROSS / f32::from(SQUARES_ACROSS);
+    let row = SQUARES_ACROSS + 1;
+
+    let corners: Vec<[f32; 6]> = (0..row)
+        .flat_map(|across| (0..row).map(move |along| [along, across]))
+        .map(|at| at.map(|at| f32::from(at).mul_add(step, -METRES_ACROSS / 2.0)))
+        .map(|[x, z]| {
+            let sloped = |[aside, ahead]: [f32; 2]| {
+                (height_at(x - aside, z - ahead) - height_at(x + aside, z + ahead)) / (2.0 * step)
+            };
+            let normal = Vec3::new(sloped([step, 0.0]), 1.0, sloped([0.0, step])).normalize();
+
+            [x, height_at(x, z), z, normal.x, normal.y, normal.z]
+        })
+        .collect();
+    let indices: Vec<u16> = (0..SQUARES_ACROSS)
+        .flat_map(|across| (0..SQUARES_ACROSS).map(move |along| across * row + along))
+        .flat_map(|corner| {
+            let beyond = corner + row;
+
+            [corner, beyond, corner + 1, corner + 1, beyond, beyond + 1]
+        })
+        .collect();
+
+    let bytes: Vec<u8> = corners
+        .as_flattened()
+        .iter()
+        .flat_map(|part| part.to_le_bytes())
+        .chain(indices.iter().flat_map(|index| index.to_le_bytes()))
+        .collect();
+    let of_the_corners = corners.len() * BYTES_A_CORNER;
+    let half = METRES_ACROSS / 2.0;
+
+    let model = format!(
+        r#"{{
+    "asset": {{ "version": "2.0" }},
+    "buffers": [{{ "uri": "ripples.bin", "byteLength": {all} }}],
+    "bufferViews": [
+        {{ "buffer": 0, "byteLength": {of_the_corners}, "byteStride": {BYTES_A_CORNER} }},
+        {{ "buffer": 0, "byteOffset": {of_the_corners}, "byteLength": {of_the_indices} }}
+    ],
+    "accessors": [
+        {{
+            "bufferView": 0, "componentType": 5126, "count": {count}, "type": "VEC3",
+            "min": [-{half}, -1, -{half}], "max": [{half}, 1, {half}]
+        }},
+        {{
+            "bufferView": 0, "byteOffset": 12, "componentType": 5126, "count": {count},
+            "type": "VEC3"
+        }},
+        {{ "bufferView": 1, "componentType": 5123, "count": {indexed}, "type": "SCALAR" }}
+    ],
+    "meshes": [{{
+        "primitives": [{{ "attributes": {{ "POSITION": 0, "NORMAL": 1 }}, "indices": 2 }}]
+    }}],
+    "nodes": [{{ "mesh": 0 }}],
+    "scenes": [{{ "nodes": [0] }}],
+    "scene": 0
+}}"#,
+        all = bytes.len(),
+        of_the_indices = bytes.len() - of_the_corners,
+        count = corners.len(),
+        indexed = indices.len(),
+    );
+
+    fs::write(scratch.path("models/ripples.bin"), bytes).expect("a buffer");
+    fs::write(scratch.path("models/ripples.gltf"), model).expect("a model");
+    fs::write(scratch.path("ripples.toml"), RIPPLES).expect("a scene");
+
+    scratch
+}
+
+fn staged(gpu: &Gpu, scratch: &Scratch, scene: &str) -> Stage {
     let mut stage = Stage::open(
         gpu,
-        &scratch.path("striped.toml"),
+        &scratch.path(scene),
         &scratch.folders(),
         Game::default(),
     )
@@ -124,11 +226,11 @@ fn staged(gpu: &Gpu, scratch: &Scratch) -> Stage {
 }
 
 fn is_a_tail(streaming: Streaming) -> bool {
-    streaming.textures == 1 && streaming.held < 2 * ACROSS_A_TAIL * ACROSS_A_TAIL
+    streaming.textures.count == 1 && streaming.textures.held < 2 * ACROSS_A_TAIL * ACROSS_A_TAIL
 }
 
-fn plays(gpu: &Gpu, stage: &mut Stage) {
-    let view = stage.view(Some("close by")).expect("a view");
+fn plays(gpu: &Gpu, stage: &mut Stage, from: &str) {
+    let view = stage.view(Some(from)).expect("a view");
 
     frames_told(gpu, stage, view, SEEN, FRAMES_AT_ONCE).expect("frames that ran");
 }
@@ -162,7 +264,7 @@ fn a_model_shows_at_once_by_the_coarsest_of_its_textures_and_sharpens_as_it_is_p
     let scratch = with_a_striped_square();
     let gpu = gpu();
 
-    let mut stage = staged(&gpu, &scratch);
+    let mut stage = staged(&gpu, &scratch, "striped.toml");
 
     assert!(is_a_tail(stage.streaming()), "{:?}", stage.streaming());
 
@@ -171,13 +273,16 @@ fn a_model_shows_at_once_by_the_coarsest_of_its_textures_and_sharpens_as_it_is_p
             break;
         }
 
-        plays(&gpu, &mut stage);
+        plays(&gpu, &mut stage, "close by");
     }
 
     let sharp = stage.streaming();
 
-    assert!(sharp.held > 4 * ACROSS_A_TAIL * ACROSS_A_TAIL, "{sharp:?}");
-    assert_eq!(sharp.held, sharp.wanted);
+    assert!(
+        sharp.textures.held > 4 * ACROSS_A_TAIL * ACROSS_A_TAIL,
+        "{sharp:?}"
+    );
+    assert_eq!(sharp.textures.held, sharp.textures.wanted);
 }
 
 #[test]
@@ -191,14 +296,14 @@ fn a_capture_waits_for_every_level_it_wants_and_is_the_same_whatever_was_played_
     let scratch = with_a_striped_square();
     let gpu = gpu();
 
-    let mut fresh = staged(&gpu, &scratch);
+    let mut fresh = staged(&gpu, &scratch, "striped.toml");
 
     let at_once = pictured(&gpu, &mut fresh, &scratch);
 
-    let mut played = staged(&gpu, &scratch);
+    let mut played = staged(&gpu, &scratch, "striped.toml");
 
     for _ in 0..TIMES_PLAYED / 10 {
-        plays(&gpu, &mut played);
+        plays(&gpu, &mut played, "close by");
     }
 
     let after_playing = pictured(&gpu, &mut played, &scratch);
@@ -210,4 +315,113 @@ fn a_capture_waits_for_every_level_it_wants_and_is_the_same_whatever_was_played_
     assert!(!is_a_tail(fresh.streaming()));
     assert!(brightest - darkest > FAR_APART, "{darkest} {brightest}");
     assert!(at_once == after_playing);
+}
+
+fn is_as_wanted(stage: &Stage) -> bool {
+    let Streaming { shapes, coming, .. } = stage.streaming();
+
+    coming == 0 && shapes.held == shapes.wanted
+}
+
+#[test]
+fn a_model_of_many_triangles_shows_at_once_by_its_coarsest_and_grows_finer_as_one_is_near() {
+    const TIMES_FINER: u64 = 8;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = with_ripples();
+    let gpu = gpu();
+
+    let mut stage = staged(&gpu, &scratch, "ripples.toml");
+
+    let begun = stage.streaming().shapes;
+
+    plays(&gpu, &mut stage, "far off");
+    plays(&gpu, &mut stage, "far off");
+
+    let far_off = stage.streaming().shapes;
+
+    for _ in 0..TIMES_PLAYED {
+        plays(&gpu, &mut stage, "close by");
+
+        if stage.streaming().shapes.held > begun.held && is_as_wanted(&stage) {
+            break;
+        }
+    }
+
+    let near = stage.streaming().shapes;
+
+    assert_eq!(begun.count, 1);
+    assert_eq!(far_off.held, begun.held);
+    assert_eq!(near.held, near.wanted);
+    assert!(near.held > begun.held * TIMES_FINER, "{begun:?} {near:?}");
+}
+
+#[test]
+fn a_capture_of_a_model_in_pages_is_the_same_whatever_was_played_before() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = with_ripples();
+    let gpu = gpu();
+
+    let captured_after = |played: &[&str]| {
+        let mut stage = staged(&gpu, &scratch, "ripples.toml");
+
+        for from in played {
+            for _ in 0..TIMES_PLAYED / 10 {
+                plays(&gpu, &mut stage, from);
+            }
+        }
+
+        let shown = pictured(&gpu, &mut stage, &scratch);
+
+        (stage.streaming().shapes, shown)
+    };
+    let at_once = captured_after(&[]);
+    let after_playing = captured_after(&["close by", "far off"]);
+
+    assert_eq!(at_once.0, after_playing.0);
+    assert!(at_once.1 == after_playing.1);
+}
+
+#[test]
+fn a_model_whose_finest_page_is_damaged_is_shown_by_the_rest() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = with_ripples();
+    let gpu = gpu();
+
+    drop(staged(&gpu, &scratch, "ripples.toml"));
+
+    let stored = fs::read_dir(scratch.path("library/models"))
+        .expect("a library")
+        .map(|entry| entry.expect("a file").path())
+        .max_by_key(|path| fs::metadata(path).expect("a file").len())
+        .expect("a stored model");
+    let mut bytes = fs::read(&stored).expect("a stored model");
+
+    let last = bytes.len() - 1;
+
+    bytes[last] ^= 0x10;
+    fs::write(&stored, bytes).expect("a damaged model");
+
+    let mut stage = staged(&gpu, &scratch, "ripples.toml");
+
+    let begun = stage.streaming().shapes;
+
+    for _ in 0..TIMES_PLAYED / 4 {
+        plays(&gpu, &mut stage, "close by");
+    }
+
+    let shapes = stage.streaming().shapes;
+
+    assert_eq!(begun.count, 1);
+    assert!(shapes.held > begun.held, "{begun:?} {shapes:?}");
+    assert!(is_as_wanted(&stage));
 }

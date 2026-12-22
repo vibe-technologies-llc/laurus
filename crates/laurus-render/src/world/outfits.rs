@@ -11,7 +11,7 @@ use crate::{
 
 pub(super) struct Outfit {
     pub materials: BTreeMap<usize, MaterialNumber>,
-    pub meshes: Vec<u32>,
+    pub meshes: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -52,7 +52,7 @@ impl Raster {
 }
 
 impl Mesh {
-    fn worn_in(&self, material: u32, nits: f32) -> Self {
+    pub(super) fn worn_in(&self, material: u32, nits: f32) -> Self {
         let mut glowing = self.glowing.clone();
 
         if let Some(glowing) = &mut glowing {
@@ -74,6 +74,8 @@ impl Mesh {
             glowing,
             raster: self.raster.worn_again(),
             shore: self.shore,
+            asks_for: self.asks_for,
+            shaped_at: self.shaped_at,
         }
     }
 }
@@ -142,7 +144,10 @@ impl World {
                 number,
                 Outfit {
                     materials: numbers,
-                    meshes: instead.values().map(|MeshId(number)| *number).collect(),
+                    meshes: instead
+                        .iter()
+                        .map(|(MeshId(own), MeshId(worn))| (*own, *worn))
+                        .collect(),
                 },
             );
         }
@@ -193,7 +198,7 @@ impl World {
 
         self.rewrites(&changed)?;
 
-        for number in meshes {
+        for (_, number) in meshes {
             if let Some(mesh) = &mut self.meshes[number as usize]
                 && let Some(glowing) = &mut mesh.glowing
             {
@@ -220,7 +225,7 @@ impl World {
             .and_then(|contents| contents.outfits.remove(&number));
 
         if let Some(outfit) = outfit {
-            for mesh in outfit.meshes {
+            for (_, mesh) in outfit.meshes {
                 self.meshes[mesh as usize] = None;
             }
 

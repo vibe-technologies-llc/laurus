@@ -19,7 +19,7 @@ pub use crate::{
     },
     clusters::{
         Cluster, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER,
-        OneCluster, Seen, Sphere,
+        OneCluster, Seen, Sphere, Stage,
     },
     coding::Coding,
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},

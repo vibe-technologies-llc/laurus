@@ -105,13 +105,13 @@ pub use crate::{
     shone::LampsLit,
     sight::{Seeable, Sight},
     stillness::Stillness,
-    streaming::{Brought, Raise, Stored, Streamed, Streaming},
+    streaming::{Brought, HeldAndWanted, Raise, Stored, Streamed, Streaming},
     studio::{Filmed, Played, Sighting, Spent, Studio},
     swell::Swell,
     wanted::Tells,
     world::{
         ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId,
-        MeshId, OutfitId, Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Texels, TextureId,
-        Textured, World,
+        MeshId, OutfitId, Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Shaped,
+        StoredShape, StreamedShape, Texels, TextureId, Textured, World,
     },
 };

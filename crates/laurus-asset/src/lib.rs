@@ -34,7 +34,7 @@ pub use crate::{
         BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS,
         Material, Mesh, Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Surface,
         Textured, Touch, Variant, View, Worn,
-        pages::{Begun, HowFar, Pages, Stage},
+        pages::{Begun, HowFar, Pages},
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Coloured, Misread, Picture, colours_kept_in, decoded, misread_of, shown_in_srgb},

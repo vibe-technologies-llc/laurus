@@ -311,7 +311,7 @@ fn encoded_under(
     studio.counts_rays(capture.counts_rays);
     studio.peeks_at(capture.peeks_at);
     stage.lays_its_whole_interface(world_in, &view)?;
-    stage.brings_the_textures_wanted(
+    stage.brings_what_is_wanted(
         &mut studio,
         (
             &seen_along(capture.filming, view, capture.frames),
@@ -439,7 +439,7 @@ pub fn scored(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Sco
         ..effort
     };
 
-    stage.brings_the_textures_wanted(
+    stage.brings_what_is_wanted(
         &mut studio,
         (
             &seen_along(capture.filming, view, capture.frames),

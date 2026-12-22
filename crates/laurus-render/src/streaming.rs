@@ -9,16 +9,17 @@ use std::{
 
 use laurus_core::Coding;
 use laurus_platform::Size;
-use laurus_vk::{Device, Landed, Load, MemoryUse, Pixels, Room, Texture};
+use laurus_vk::{Device, Heap, Landed, MemoryUse, Pixels, Room, Texture};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
-use self::policy::{By, Change, Plan, Policy};
+pub use self::policy::HeldAndWanted;
+use self::policy::{By, Change, Kind, Levels, OffBy, Plan, Policy, Want};
 use crate::{
     error::{Error, Result},
     fitting::size_after,
     wanted::{Asked, those_asked},
-    world::{Exchange, Texels, World},
+    world::{Exchange, Loader, Mesh, ShapeSource, Shaped, Texels, World, bytes_of_meshes},
 };
 
 const TICKS_A_SECOND: f32 = 60.0;
@@ -77,11 +78,23 @@ struct Fading {
     leaves_for: Option<u32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Wanting {
+    pub stream: u32,
+    pub level: u32,
+    pub may_be_off_by: f32,
+    pub is_seen: bool,
+}
+
+struct HeldShape {
+    parcel: u32,
+    source: ShapeSource,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Streaming {
-    pub textures: u32,
-    pub held: u64,
-    pub wanted: u64,
+    pub textures: HeldAndWanted,
+    pub shapes: HeldAndWanted,
     pub room: u64,
     pub levels_coarser: u32,
     pub coming: u32,
@@ -91,10 +104,13 @@ pub struct Streaming {
 pub(crate) struct Streams {
     policy: Policy,
     held: BTreeMap<u32, Held>,
+    shapes: BTreeMap<u32, HeldShape>,
     slots: BTreeMap<u32, Heeded>,
     numbered: u32,
     now: Duration,
     asked: Mutex<Vec<Asked>>,
+    asked_of_shapes: Mutex<Vec<Wanting>>,
+    waiting: Vec<Change>,
     fading: Vec<Fading>,
     leaving: VecDeque<u64>,
     coming: u32,
@@ -110,10 +126,23 @@ struct Raising {
     source: Source,
 }
 
+struct RaisingAShape {
+    stream: u32,
+    to: u32,
+    source: ShapeSource,
+}
+
 #[must_use]
 pub struct Raise {
-    device: Device,
+    loader: Loader,
     each: Vec<Raising>,
+    shapes: Vec<RaisingAShape>,
+}
+
+struct RaisedShape {
+    stream: u32,
+    asked: u32,
+    came: Option<(u32, Vec<Mesh>)>,
 }
 
 struct Raised {
@@ -125,6 +154,7 @@ struct Raised {
 #[must_use]
 pub struct Brought {
     each: Vec<Raised>,
+    shapes: Vec<RaisedShape>,
     failed: Option<Error>,
 }
 
@@ -181,7 +211,18 @@ impl Raise {
             .collect()
     }
 
-    fn uploaded(&self, read: &[Option<Vec<Vec<u8>>>]) -> Result<Vec<Texture>> {
+    fn read_shapes(&self) -> Vec<Option<Shaped>> {
+        self.shapes
+            .par_iter()
+            .map(|RaisingAShape { to, source, .. }| source.from.begun_with(source.stages_at(*to)))
+            .collect()
+    }
+
+    fn uploaded(
+        &mut self,
+        read: &[Option<Vec<Vec<u8>>>],
+        shapes: &[Option<Shaped>],
+    ) -> Result<(Vec<Texture>, Vec<Vec<Mesh>>)> {
         let levels: Vec<Vec<&[u8]>> = read
             .iter()
             .flatten()
@@ -200,26 +241,30 @@ impl Raise {
             })
             .collect();
 
-        if pixels.is_empty() {
-            return Ok(Vec::new());
-        }
+        let textures = self.loader.puts_up(&pixels)?;
+        let meshes = self
+            .shapes
+            .iter()
+            .zip(shapes)
+            .filter_map(|(RaisingAShape { source, .. }, shaped)| {
+                Some(self.loader.begun_with(shaped.as_ref()?, source))
+            })
+            .collect::<Result<_>>()?;
 
-        let mut load = Load::new(&self.device);
+        self.loader.lands()?;
 
-        let textures = load.textures(&pixels)?;
-
-        load.finish()?;
-
-        Ok(textures)
+        Ok((textures, meshes))
     }
 
-    pub fn brought(self) -> Brought {
-        let read = self.read();
-        let (textures, failed) = match self.uploaded(&read) {
-            Ok(textures) => (textures, None),
-            Err(error) => (Vec::new(), Some(error)),
+    pub fn brought(mut self) -> Brought {
+        let (read, shapes) = rayon::join(|| self.read(), || self.read_shapes());
+
+        let (textures, meshes, failed) = match self.uploaded(&read, &shapes) {
+            Ok((textures, meshes)) => (textures, meshes, None),
+            Err(error) => (Vec::new(), Vec::new(), Some(error)),
         };
         let mut textures = textures.into_iter();
+        let mut meshes = meshes.into_iter();
 
         Brought {
             each: self
@@ -232,6 +277,20 @@ impl Raise {
                     texture: read.and_then(|_| textures.next()),
                 })
                 .collect(),
+            shapes: self
+                .shapes
+                .iter()
+                .zip(shapes)
+                .map(
+                    |(RaisingAShape { stream, to, source }, shaped)| RaisedShape {
+                        stream: *stream,
+                        asked: *to,
+                        came: shaped.and_then(|shaped| {
+                            Some((source.level_with(shaped.stages), meshes.next()?))
+                        }),
+                    },
+                )
+                .collect(),
             failed,
         }
     }
@@ -242,8 +301,15 @@ impl Streams {
         let stream = self.numbered;
 
         self.numbered += 1;
-        self.policy
-            .adds(stream, source.bytes_since(), source.left_out);
+        self.policy.adds(
+            stream,
+            Kind::Texture,
+            Levels {
+                bytes: source.bytes_since(),
+                off_by: OffBy::ALevelEach,
+            },
+            source.left_out,
+        );
         self.heeds(slot, stream);
         self.held.insert(
             stream,
@@ -257,8 +323,43 @@ impl Streams {
         stream
     }
 
+    pub fn adds_a_shape(&mut self, parcel: u32, source: ShapeSource, held: u64) -> u32 {
+        let stream = self.numbered;
+        let levels = Levels {
+            bytes: source.bytes_with(),
+            off_by: OffBy::Errors(source.errors()),
+        };
+        let coarsest = levels.bytes.len() as u32 - 1;
+
+        self.numbered += 1;
+        self.policy.adds(stream, Kind::Shape, levels, coarsest);
+        self.policy.weighs(stream, coarsest, held);
+        self.shapes.insert(stream, HeldShape { parcel, source });
+
+        stream
+    }
+
+    pub fn shape(&self, stream: u32) -> Option<&ShapeSource> {
+        self.shapes.get(&stream).map(|held| &held.source)
+    }
+
+    pub fn shape_of_a_parcel(&self, stream: u32) -> Option<(u32, &ShapeSource)> {
+        self.shapes
+            .get(&stream)
+            .map(|held| (held.parcel, &held.source))
+    }
+
+    pub fn hears_of_shapes(&self, wanted: impl Iterator<Item = Wanting>) {
+        let mut asked = self.asked_of_shapes.lock();
+
+        let left = MOST_ASKS_KEPT.saturating_sub(asked.len());
+
+        asked.extend(wanted.take(left));
+    }
+
     pub fn removes(&mut self, stream: u32) {
         self.policy.removes(stream);
+        self.shapes.remove(&stream);
 
         if let Some(held) = self.held.remove(&stream) {
             self.slots.remove(&held.slot);
@@ -291,8 +392,16 @@ impl Streams {
         self.slots.contains_key(&slot)
     }
 
-    pub fn are_any(&self) -> bool {
+    pub fn are_any_textures(&self) -> bool {
         !self.held.is_empty()
+    }
+
+    pub fn are_any_shapes(&self) -> bool {
+        !self.shapes.is_empty()
+    }
+
+    fn are_any(&self) -> bool {
+        self.are_any_textures() || self.are_any_shapes()
     }
 
     pub fn bytes_past_the_tails(&self) -> u64 {
@@ -308,6 +417,21 @@ impl Streams {
     }
 
     fn heeds_what_was_asked(&mut self, heeds_new_slots: bool) {
+        for wanting in mem::take(self.asked_of_shapes.get_mut()) {
+            let by = if wanting.is_seen {
+                By::Pixels
+            } else {
+                By::Rays
+            };
+
+            let want = Want {
+                level: wanting.level,
+                may_be_off_by: wanting.may_be_off_by,
+            };
+
+            self.policy.hears(wanting.stream, want, by);
+        }
+
         for Asked { slot, pixels, rays } in mem::take(self.asked.get_mut()) {
             let Some(Heeded { stream, since }) = self.slots.get(&slot).copied() else {
                 continue;
@@ -329,7 +453,7 @@ impl Streams {
         }
     }
 
-    fn measures(&mut self, device: &Device) -> u64 {
+    fn measures(&mut self, device: &Device, heap: &Heap) -> u64 {
         if let Some(given) = self.given {
             self.room = given;
             self.policy.takes_no_more_at_once_than(None);
@@ -344,7 +468,9 @@ impl Streams {
         } = device.memory();
 
         let ours = self.policy.held() + self.policy.on_its_way();
-        let holes = reserved.saturating_sub(in_blocks);
+        let in_the_heap = heap.bytes().saturating_sub(heap.free_bytes());
+        let holes =
+            reserved.saturating_sub(in_blocks) + heap.held_bytes().saturating_sub(in_the_heap);
 
         let holes_that_fill = holes.saturating_sub(ours / LEFT_OVER_IN_BLOCKS);
         let others = used.saturating_sub(holes_that_fill).saturating_sub(ours);
@@ -357,9 +483,8 @@ impl Streams {
 
     fn told(&self) -> Streaming {
         Streaming {
-            textures: self.held.len() as u32,
-            held: self.policy.held(),
-            wanted: self.policy.wanted(),
+            textures: self.policy.of_a_kind(Kind::Texture),
+            shapes: self.policy.of_a_kind(Kind::Shape),
             room: self.room,
             levels_coarser: self.policy.levels_coarser() as u32,
             coming: self.coming,
@@ -372,7 +497,7 @@ impl World {
         self.streams.told()
     }
 
-    pub const fn gives_streamed_textures(&mut self, bytes: Option<u64>) {
+    pub const fn gives_what_is_streamed(&mut self, bytes: Option<u64>) {
         self.streams.given = bytes;
     }
 
@@ -386,12 +511,22 @@ impl World {
 
     pub(crate) fn slots_told_of(&self) -> Option<u32> {
         self.streams
-            .are_any()
+            .are_any_textures()
             .then(|| self.device.slots_of_textures())
     }
 
+    pub(crate) fn streams_anything(&self) -> bool {
+        self.streams.are_any()
+    }
+
+    pub(crate) fn forgets_what_was_asked(&mut self) {
+        self.streams.asked.get_mut().clear();
+        self.streams.asked_of_shapes.get_mut().clear();
+        self.streams.policy.forgets_what_was_asked();
+    }
+
     pub(crate) fn hears(&self, landed: &[Landed]) {
-        if self.streams.are_any() {
+        if self.streams.are_any_textures() {
             self.streams.hears(landed);
         }
     }
@@ -406,10 +541,17 @@ impl World {
         self.streams.heeds_what_was_asked(false);
         self.ends_the_fades(fade_lasts())?;
 
-        let room = self.streams.measures(&self.device);
+        let room = self.streams.measures(&self.device, &self.heap);
         let may_raise = self.streams.coming == 0 && self.streams.now >= self.streams.waits_until;
 
-        let Plan { sheds, raises } = self.streams.policy.passes(passed, room, may_raise);
+        let Plan { sheds, mut raises } = self.streams.policy.passes(passed, room, may_raise);
+        let (of_shapes, sheds) = self.streams.parted(sheds);
+
+        self.streams.waiting.extend(of_shapes);
+
+        if may_raise {
+            raises.append(&mut self.streams.waiting);
+        }
 
         self.begins_to_shed(&sheds)?;
 
@@ -427,8 +569,16 @@ impl World {
         self.streams.heeds_what_was_asked(true);
 
         loop {
-            let room = self.streams.measures(&self.device);
-            let Plan { sheds, raises } = self.streams.policy.plans_at_once(room);
+            let room = self.streams.measures(&self.device, &self.heap);
+            let Plan { sheds, mut raises } = self.streams.policy.plans_at_once(room);
+            let (of_shapes, sheds) = self.streams.parted(sheds);
+
+            raises.append(&mut self.streams.waiting);
+            raises.extend(of_shapes);
+
+            if sheds.is_empty() && raises.is_empty() {
+                raises = self.streams.policy.shapes_finer_than_wanted();
+            }
 
             if sheds.is_empty() && raises.is_empty() {
                 return Ok(has_changed);
@@ -455,7 +605,17 @@ impl World {
         self.streams.coming = raises.len() as u32;
 
         Some(Raise {
-            device: self.device.clone(),
+            loader: Loader::into(&self.device, &self.heap, &self.numbers),
+            shapes: raises
+                .iter()
+                .filter_map(|Change { stream, to }| {
+                    Some(RaisingAShape {
+                        stream: *stream,
+                        to: *to,
+                        source: self.streams.shape(*stream)?.clone(),
+                    })
+                })
+                .collect(),
             each: raises
                 .iter()
                 .filter_map(|Change { stream, to }| {
@@ -473,6 +633,7 @@ impl World {
         let mut exchanges = Vec::new();
 
         self.streams.coming = 0;
+        self.takes_shapes(brought.shapes, brought.failed.is_some())?;
 
         for Raised {
             stream,
@@ -484,7 +645,7 @@ impl World {
                 if brought.failed.is_some() {
                     self.streams.policy.given_up(stream);
                 } else {
-                    self.streams.policy.will_be_no_finer(stream);
+                    self.streams.policy.stays_as_it_is(stream);
                 }
 
                 continue;
@@ -524,6 +685,44 @@ impl World {
 
             None => Ok(()),
         }
+    }
+
+    fn takes_shapes(&mut self, shapes: Vec<RaisedShape>, has_failed: bool) -> Result<()> {
+        for RaisedShape {
+            stream,
+            asked,
+            came,
+        } in shapes
+        {
+            let Some(had) = self.streams.policy.resident(stream) else {
+                continue;
+            };
+            let gains = |to: u32| to == asked || (asked..had).contains(&to);
+
+            let Some((to, meshes)) = came.filter(|(to, _)| gains(*to)) else {
+                if has_failed {
+                    self.streams.policy.given_up(stream);
+                } else {
+                    self.streams.policy.stays_as_it_is(stream);
+                }
+
+                continue;
+            };
+
+            let bytes = bytes_of_meshes(&meshes);
+
+            self.reshapes(stream, meshes)?;
+            self.streams
+                .lets_go_of(self.streams.policy.bytes_of(stream));
+            self.streams.policy.weighs(stream, to, bytes);
+            self.streams.policy.now_holds(stream, to);
+
+            if to != asked {
+                self.streams.policy.comes_no_finer(stream);
+            }
+        }
+
+        Ok(())
     }
 
     fn begins_to_shed(&mut self, sheds: &[Change]) -> Result<()> {
@@ -640,6 +839,12 @@ impl World {
 }
 
 impl Streams {
+    fn parted(&self, changes: Vec<Change>) -> (Vec<Change>, Vec<Change>) {
+        changes
+            .into_iter()
+            .partition(|change| self.shapes.contains_key(&change.stream))
+    }
+
     fn turns(&mut self) {
         if self.leaving.len() >= TURNS_UNTIL_NO_FRAME_READS_WHAT_WAS_LET_GO {
             self.leaving.pop_back();
