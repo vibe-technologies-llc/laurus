@@ -219,6 +219,37 @@ crate::part! {
 }
 
 crate::part! {
+    "river" => River says "Water that runs down through the points right below its entity." {
+        wide: f32 = 6.0, Kind::number(0.1, 1e4, "m"), "How far it is from bank to bank, in metres; the ground beside it hides what is too wide.";
+        deep: f32 = 1.5, Kind::number(0.01, 1e3, "m"), "How deep what floats in it can go, in metres.";
+        speed: f32 = 1.5, Kind::number(0.0, 100.0, "m/s"), "How fast it carries what floats down it, in metres a second.";
+        colour: [f32; 3] = [0.05, 0.28, 0.26], Kind::Colour, "The colour of the water itself.";
+        clear: f32 = 4.0, Kind::number(1e-3, 1e5, "m"), "How many metres one sees into it before it is dark.";
+        murky: f32 = 0.08, SHARE, "How much of its colour the water takes up, from 0 to 1.";
+        ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as rough its face is.";
+    },
+    shown: {
+        "" [
+            wide as "Width" in 0.5 .. 50.0,
+            deep as "Depth" in 0.1 .. 10.0,
+            speed in 0.0 .. 10.0,
+            ripples as "Roughness" in 0.0 .. 3.0,
+        ]
+        "Colour" [
+            colour,
+            clear as "Clarity" in 0.0 .. 50.0,
+            murky as "Murkiness",
+        ]
+    }
+}
+
+crate::part! {
+    "point" => Point says "A point the dolly or the river above it goes through, where its entity stands." {
+        rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the way; the lowest is where it leaves from.";
+    }
+}
+
+crate::part! {
     "region" => Region says "Makes what an entity holds a region of a world that is never loaded whole." {
         reach: f32 = 200.0, Kind::number(1.0, 1e6, "m"), "How near an eye must come for it to be loaded, in metres.";
     },

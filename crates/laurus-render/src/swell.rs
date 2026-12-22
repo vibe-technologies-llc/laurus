@@ -21,6 +21,8 @@ const STEPS_BETWEEN_TWO_LINES: f64 = 2.0;
 const LEAST_HIGH: f64 = 0.05;
 const NO_LINE: [u8; 4] = [0; 4];
 const NO_TRAIN: [u8; 16] = [0; 16];
+const SECONDS_OF_A_ROUND: f64 = 4096.0;
+const STEPS_OF_A_SPEED: f32 = 64.0;
 const NOWHERE: u32 = u32::MAX;
 const WHOLE: f32 = 65535.0;
 const DEEP_AND_NEAR_WITHIN: [f32; 2] = [-3.0, 61.0];
@@ -63,6 +65,16 @@ fn sea_of(wind: Option<&Wind>) -> (Sea, f64) {
             wind.seconds,
         )
     })
+}
+
+pub fn part_of_the_round(wind: Option<&Wind>) -> f32 {
+    wind.map_or(0.0, |wind| {
+        (wind.seconds / SECONDS_OF_A_ROUND).rem_euclid(1.0) as f32
+    })
+}
+
+pub fn steps_of(metres_a_second: f32) -> u32 {
+    (metres_a_second * STEPS_OF_A_SPEED).round() as u32
 }
 
 pub struct Raised {

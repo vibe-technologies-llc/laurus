@@ -77,6 +77,7 @@ use crate::{
     regions::{
         Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
     },
+    rivers::Rivers,
     roots::Roots,
     saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
@@ -170,6 +171,7 @@ pub struct Stage {
     terrains: Terrains,
     strewing: Strewing,
     waters: Waters,
+    rivers: Rivers,
     films: Films,
     finer: FinerLevels,
     sprites: Sprites,
@@ -516,11 +518,12 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
 }
 
 impl Shown {
-    fn scene_seen_from<'a>(&'a self, eye: DVec3, waters: &'a Waters) -> Scene<'a> {
+    fn scene_seen_from<'a>(&'a self, eye: DVec3, waters: &'a Waters, rivers: &Rivers) -> Scene<'a> {
         let beneath = self
             .under_water
             .iter()
-            .find_map(|beneath| beneath.murk_seen_from(eye));
+            .find_map(|beneath| beneath.murk_seen_from(eye))
+            .or_else(|| rivers.murk_seen_from(eye));
 
         Scene {
             placings: self.placed.placings(),
@@ -727,6 +730,7 @@ impl Stage {
             terrains,
             strewing,
             waters: Waters::default(),
+            rivers: Rivers::default(),
             films,
             finer: FinerLevels::default(),
             sprites,
@@ -821,6 +825,7 @@ impl Stage {
                 .terrains
                 .reach_of(entity)
                 .or_else(|| self.waters.reach_of(entity))
+                .or_else(|| self.rivers.reach_of(entity, world.get(entity)?))
                 .or_else(|| self.films.reach_of(entity))
                 .or_else(|| self.sprites.reach_of(world, entity))
                 .or_else(|| world.get(entity).and_then(reach_of_a_shape))
@@ -1558,6 +1563,7 @@ impl Stage {
             passed,
         );
         self.waters.follow(&mut self.game.world, &mut self.world);
+        self.rivers.follow(&mut self.game.world, &mut self.world);
         drop(grounds);
 
         {
@@ -1606,6 +1612,7 @@ impl Stage {
             terrains,
             strewing,
             waters,
+            rivers,
             films,
             sprites,
             shapes,
@@ -1643,7 +1650,7 @@ impl Stage {
             shown.placed.follow(
                 world,
                 models,
-                (terrains, waters, &screens),
+                (terrains, waters, rivers, &screens),
                 LaidFlat { sprites, shapes },
             );
         }
@@ -1715,7 +1722,14 @@ impl Stage {
         let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
         let passed = since - mem::replace(&mut shown.since, since);
 
-        shown.wind = wind.map(|wind| wind_of(wind, blown, passed, tide));
+        let still_air = scene::Wind {
+            speed: 0.0,
+            ..scene::Wind::default()
+        };
+
+        shown.wind = wind
+            .or_else(|| (!rivers.is_empty()).then_some(&still_air))
+            .map(|wind| wind_of(wind, blown, passed, tide));
     }
 
     pub fn hear(&mut self, mut desk: Option<&mut Desk>, view: &View, really_passed: Duration) {
@@ -1761,6 +1775,7 @@ impl Stage {
             With<scene::Model>,
             With<scene::Terrain>,
             With<scene::Water>,
+            With<scene::River>,
             With<scene::Strewn>,
             With<Video>,
             With<scene::Sprite>,
@@ -1843,7 +1858,7 @@ impl Stage {
     }
 
     pub(crate) fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
-        self.shown.scene_seen_from(eye, &self.waters)
+        self.shown.scene_seen_from(eye, &self.waters, &self.rivers)
     }
 
     pub(crate) fn brings_the_textures_wanted(
@@ -1856,6 +1871,7 @@ impl Stage {
             world,
             shown,
             waters,
+            rivers,
             finer,
             ..
         } = self;
@@ -1865,7 +1881,7 @@ impl Stage {
         let shots: Vec<Pictured<'_>> = views
             .iter()
             .map(|view| Pictured {
-                scene: shown.scene_seen_from(view.position, waters),
+                scene: shown.scene_seen_from(view.position, waters, rivers),
                 view: *view,
                 effort: Effort {
                     lit,

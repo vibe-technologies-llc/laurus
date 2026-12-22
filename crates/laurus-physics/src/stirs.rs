@@ -225,7 +225,7 @@ pub fn waters_are_stirred(
         for within in held
             .solids
             .iter()
-            .filter_map(|(_, within)| physics.world.colliders.get(*within))
+            .filter_map(|(_, within)| Some((*within, physics.world.colliders.get(*within)?)))
         {
             let flow = Flow::of(fluid, within, toward, gravity, 0.0, swells);
             let found = physics.world.intersect_aabb_conservative(

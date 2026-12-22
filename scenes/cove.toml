@@ -62,6 +62,92 @@ place.at = [24.0, 0.0, 4.0]
 model.file = "models/box.glb"
 solid.size = [1.0, 1.0, 1.0]
 
+[entities.stream]
+name = "the river"
+river = { wide = 11.0, deep = 1.0, speed = 2.2, colour = [0.16, 0.42, 0.36], clear = 2.5 }
+
+[entities.course-0]
+parent = "stream"
+place.at = [-105.2, 14.72, -30.8]
+point.rank = 0
+
+[entities.course-1]
+parent = "stream"
+place.at = [-95.9, 14.03, -22.2]
+point.rank = 1
+
+[entities.course-2]
+parent = "stream"
+place.at = [-87.6, 12.67, -15.2]
+point.rank = 2
+
+[entities.course-3]
+parent = "stream"
+place.at = [-79.4, 11.32, -10.3]
+point.rank = 3
+
+[entities.course-4]
+parent = "stream"
+place.at = [-71.2, 10.00, -8.2]
+point.rank = 4
+
+[entities.course-5]
+parent = "stream"
+place.at = [-62.9, 8.70, -8.5]
+point.rank = 5
+
+[entities.course-6]
+parent = "stream"
+place.at = [-54.7, 7.42, -10.5]
+point.rank = 6
+
+[entities.course-7]
+parent = "stream"
+place.at = [-46.4, 6.17, -12.6]
+point.rank = 7
+
+[entities.course-8]
+parent = "stream"
+place.at = [-38.2, 4.95, -13.4]
+point.rank = 8
+
+[entities.course-9]
+parent = "stream"
+place.at = [-30.0, 3.77, -11.9]
+point.rank = 9
+
+[entities.course-10]
+parent = "stream"
+place.at = [-21.7, 2.63, -7.5]
+point.rank = 10
+
+[entities.course-11]
+parent = "stream"
+place.at = [-13.5, 1.54, -1.0]
+point.rank = 11
+
+[entities.course-12]
+parent = "stream"
+place.at = [-5.2, 0.54, 6.7]
+point.rank = 12
+
+[entities.course-13]
+parent = "stream"
+place.at = [3.0, -0.28, 13.9]
+point.rank = 13
+
+[entities.adrift]
+place = { at = [-86.0, 13.0, -14.2], bearing = 35.0 }
+model.file = "models/box.glb"
+solid.size = [1.0, 1.0, 1.0]
+body.kilograms = 350.0
+
+[entities.adrift-too]
+place = { at = [-48.5, 7.0, -12.2], bearing = 70.0 }
+model.file = "models/box.glb"
+solid.size = [1.0, 1.0, 1.0]
+body.kilograms = 300.0
+
 [entities.beach]
 name = "beach"
 place = { at = [2.0, 3.5, 52.0], bearing = 30.0, pitch = -10.0 }
@@ -75,4 +161,19 @@ view = {}
 [entities.beneath]
 name = "beneath"
 place = { at = [40.0, -1.4, 20.0], bearing = 270.0, pitch = 12.0 }
+view = {}
+
+[entities.river]
+name = "river"
+place = { at = [-22.0, 6.4, -1.0], bearing = 295.0, pitch = -14.0 }
+view = {}
+
+[entities.valley]
+name = "valley"
+place = { at = [-30.0, 40.0, 30.0], bearing = 330.0, pitch = -40.0 }
+view = {}
+
+[entities.mouth]
+name = "mouth"
+place = { at = [22.0, 5.0, 30.0], bearing = 305.0, pitch = -12.0 }
 view = {}

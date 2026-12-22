@@ -261,6 +261,83 @@ fn waves_in_a_room_that_glows_evenly_cannot_be_told_from_the_room() {
     }
 }
 
+fn running(metres_a_second: f32, waves: f32) -> Square {
+    let still = water(0.9, waves);
+
+    Square {
+        material: Material {
+            runs: Some(metres_a_second),
+            ..still.material
+        },
+        ..still
+    }
+}
+
+#[test]
+fn a_river_in_a_room_that_glows_evenly_cannot_be_told_from_the_room() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = in_a_glowing_room(running(2.0, 1.0));
+    let looking = Vec3::new(0.1, -0.35, -1.0).normalize();
+
+    lit.wind = Some(BREEZE);
+
+    for effort in [Effort::REFERENCE, Effort::LIVE] {
+        let views = repeat_n(held(DVec3::Y, looking, Vec3::Y, NO_STOPS), LIVED);
+        let found = mean_nits(&lit.filmed(&[], NIGHT, effort, views));
+
+        assert!(near(found, 3.0, 0.03), "{found}");
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_river_runs_without_a_wind_and_comes_round_to_where_it_was() {
+    const A_ROUND: f64 = 4096.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let view = held(
+        DVec3::Y * 1.5,
+        Vec3::new(0.0, -0.5, -1.0).normalize(),
+        Vec3::Y,
+        Exposure::Held { stops: 14.0 },
+    );
+    let seen_at = |ripples: f32, seconds: f64| {
+        let mut lit = Lit::of(&[floor(0.5), running(2.0, ripples)]);
+
+        lit.wind = Some(Wind {
+            metres_a_second: 0.0,
+            seconds,
+            ..BREEZE
+        });
+
+        let found = lit.shot(&[], Sky::default(), view, SETTLED as u32);
+
+        lit.heard_nothing();
+        found
+    };
+    let apart = |one: &[[f32; 4]], other: &[[f32; 4]]| {
+        one.iter()
+            .zip(other)
+            .map(|(one, other)| (one[1] - other[1]).abs())
+            .sum::<f32>()
+            / one.iter().map(|pixel| pixel[1]).sum::<f32>()
+    };
+
+    let [now, soon, a_round_later] = [5.0, 5.3, 5.0 + A_ROUND].map(|at| seen_at(1.0, at));
+    let [flat, still_flat] = [5.0, 5.3].map(|at| seen_at(0.0, at));
+
+    assert!(now.iter().flatten().all(|part| part.is_finite()));
+    assert!(apart(&now, &soon) > 5.0 * apart(&now, &a_round_later));
+    assert!(apart(&now, &soon) > 5.0 * apart(&flat, &still_flat));
+}
+
 #[test]
 fn water_with_no_wind_over_it_is_as_flat_as_water_that_has_no_waves() {
     if gpu_is_skipped() {

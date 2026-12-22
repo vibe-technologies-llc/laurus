@@ -101,6 +101,7 @@ mod project;
 #[cfg(target_os = "linux")]
 mod reading;
 mod regions;
+mod rivers;
 #[cfg(target_os = "linux")]
 mod roots;
 #[cfg(target_os = "linux")]
@@ -178,7 +179,7 @@ pub use crate::{
     counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},
     crashes::{Crashes, Ended, Lately, Lookout},
-    cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, MOST_POINTS, Point, Prompt, Rail, Shot},
+    cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     decals::facing_out,
     error::{Error, Result},
     export::{ADDED, Exported, LICENCES, exported, packed_beside},

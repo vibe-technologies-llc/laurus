@@ -10,13 +10,16 @@ use bevy_ecs::{
 };
 use laurus_physics::{Body, Breaks, Cloth, Shard, Walker};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
-use laurus_scene::{FlatShape, Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
+use laurus_scene::{
+    FlatShape, Model, River, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water,
+};
 
 use crate::{
     cloths::Draped,
     models::{Dressing, Guise, Models},
     motion::Posture,
     regions::Afar,
+    rivers::Rivers,
     shapes::Shapes,
     sprites::{Followed, Sprites},
     terrains::Terrains,
@@ -43,6 +46,12 @@ type MayStandOtherwise = (
     Option<Ref<'static, Breaks>>,
     Option<Ref<'static, Shard>>,
     Option<Ref<'static, Draped>>,
+);
+type Sheets<'a> = (
+    &'a Terrains,
+    &'a Waters,
+    &'a Rivers,
+    &'a [(Entity, Placing)],
 );
 type Shows = (With<Model>, With<Standing>, Without<Afar>);
 type Carries = (Has<Body>, Has<Walker>);
@@ -172,7 +181,7 @@ impl Placed {
         &mut self,
         entities: &mut Entities,
         models: &Models,
-        (terrains, waters, screens): (&Terrains, &Waters, &[(Entity, Placing)]),
+        (terrains, waters, rivers, screens): Sheets<'_>,
         LaidFlat { sprites, shapes }: LaidFlat<'_>,
     ) {
         let of = entities.id();
@@ -182,7 +191,7 @@ impl Placed {
         }
 
         self.follow_the_models(entities, models);
-        self.follow_the_sheets(entities, (terrains, waters, screens));
+        self.follow_the_sheets(entities, (terrains, waters, rivers, screens));
         self.sprites.follow(
             entities,
             &mut self.placings,
@@ -402,12 +411,14 @@ impl Placed {
     fn follow_the_sheets(
         &mut self,
         entities: &mut Entities,
-        (terrains, waters, screens): (&Terrains, &Waters, &[(Entity, Placing)]),
+        (terrains, waters, rivers, screens): Sheets<'_>,
     ) {
         let mut standing_terrains =
             entities.query_filtered::<(Entity, &Standing), (With<Terrain>, Without<Afar>)>();
         let mut standing_waters =
             entities.query_filtered::<(Entity, &Standing), (With<Water>, Without<Afar>)>();
+
+        let mut standing_rivers = entities.query_filtered::<Entity, (With<River>, Without<Afar>)>();
 
         let mut stood = mem::take(&mut self.sheets);
 
@@ -424,6 +435,10 @@ impl Placed {
 
         for (entity, standing) in standing_waters.iter(entities) {
             stands(entity, &mut waters.stood(entity, standing).into_iter());
+        }
+
+        for entity in standing_rivers.iter(entities) {
+            stands(entity, &mut rivers.stood(entity));
         }
 
         for (entity, placing) in screens {

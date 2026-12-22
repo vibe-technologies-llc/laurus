@@ -1,5 +1,5 @@
-use laurus_runtime::{Act, Cutscene, Lane, Line, Point, Shot};
-use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Standing, Value, View};
+use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
+use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Point, Standing, Value, View};
 
 use super::{
     Edge, Ends, KeyOfALane, Lays, Sets, Timeline, Track, adds_a_point, begins_of, cutscene_of,

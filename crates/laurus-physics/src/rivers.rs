@@ -1,0 +1,102 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::{
+    entity::Entity,
+    resource::Resource,
+    system::{Query, ResMut},
+};
+use glam::DVec3;
+use laurus_core::river::Course;
+use laurus_scene::{Id, Point, River};
+
+use crate::{
+    fluids::Flow,
+    hanging::{Hanging, Whereabouts},
+};
+
+struct Laid {
+    points: Vec<DVec3>,
+    wide: f32,
+    deep: f32,
+    speed: f64,
+    course: Option<Course>,
+    is_new: bool,
+}
+
+#[derive(Default, Resource)]
+pub struct Rivers {
+    of: BTreeMap<Entity, Laid>,
+}
+
+impl Laid {
+    fn through(points: Vec<DVec3>, river: &River) -> Self {
+        Self {
+            course: Course::through(&points, f64::from(river.wide), f64::from(river.deep)),
+            points,
+            wide: river.wide,
+            deep: river.deep,
+            speed: f64::from(river.speed),
+            is_new: true,
+        }
+    }
+
+    fn goes_through(&self, points: &[DVec3], river: &River) -> bool {
+        self.points == points
+            && [self.wide, self.deep] == [river.wide, river.deep]
+            && self.speed == f64::from(river.speed)
+    }
+}
+
+impl Rivers {
+    pub fn of(&self, river: Entity) -> Option<&Course> {
+        self.of.get(&river)?.course.as_ref()
+    }
+
+    pub(crate) fn flows(&self, gravity: DVec3, seconds: f64) -> impl Iterator<Item = Flow<'_>> {
+        self.of.values().filter_map(move |laid| {
+            Some(Flow::down(
+                laid.course.as_ref()?,
+                laid.speed,
+                gravity,
+                seconds,
+                laid.is_new,
+            ))
+        })
+    }
+}
+
+pub fn rivers_are_laid(
+    mut laid: ResMut<'_, Rivers>,
+    whereabouts: Whereabouts<'_, '_>,
+    rivers: Query<'_, '_, (Entity, &River)>,
+    points: Query<'_, '_, (&Point, Option<&Id>)>,
+) {
+    laid.of.retain(|entity, _| rivers.contains(*entity));
+
+    for (entity, river) in &rivers {
+        let mut ranked: Vec<(i32, Option<&Id>, Entity)> = whereabouts
+            .below(entity)
+            .iter()
+            .filter_map(|child| {
+                let (point, id) = points.get(*child).ok()?;
+
+                Some((point.rank, id, *child))
+            })
+            .collect();
+
+        ranked.sort_unstable();
+
+        let through: Vec<DVec3> = ranked
+            .into_iter()
+            .map(|(.., point)| whereabouts.standing(point).at)
+            .collect();
+
+        match laid.of.get_mut(&entity) {
+            Some(laid) if laid.goes_through(&through, river) => laid.is_new = false,
+
+            _ => {
+                laid.of.insert(entity, Laid::through(through, river));
+            }
+        }
+    }
+}

@@ -17,11 +17,11 @@ use laurus_interface::{
     Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Boat, Body, Breaks, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rope, Rudder, Screw,
-    Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Vehicle, Walker, Weld, Wheel,
-    boats_sail, bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold,
-    limbs_follow, limbs_hold, shores_are_sounded, thickets_stand, vehicles_drive, walkers_walk,
-    waters_are_stirred,
+    Boat, Body, Breaks, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rivers, Rope, Rudder,
+    Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Vehicle, Walker, Weld,
+    Wheel, boats_sail, bodies_move, bodies_take_their_places, fluids_push, joints_break,
+    joints_hold, limbs_follow, limbs_hold, rivers_are_laid, shores_are_sounded, thickets_stand,
+    vehicles_drive, walkers_walk, waters_are_stirred,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -46,9 +46,8 @@ use crate::{
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
-        self, Act, AtTheScreen, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt,
-        Rollings, Shot, cutscenes_are_known, cutscenes_go_on, in_a_cutscene,
-        scripts_hear_what_is_over,
+        self, Act, AtTheScreen, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Prompt, Rollings, Shot,
+        cutscenes_are_known, cutscenes_go_on, in_a_cutscene, scripts_hear_what_is_over,
     },
     decals::{self, marks_go},
     driving::{
@@ -263,6 +262,7 @@ impl Default for Game {
         world.init_resource::<Physics>();
         world.init_resource::<Stirs>();
         world.init_resource::<Shores>();
+        world.init_resource::<Rivers>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
         world.init_resource::<Regions>();
@@ -358,7 +358,6 @@ impl Default for Game {
                 .with::<Cutscene>()
                 .with::<Shot>()
                 .with::<Dolly>()
-                .with::<Point>()
                 .with::<Act>()
                 .with::<Cue>()
                 .with::<Line>()
@@ -427,7 +426,7 @@ impl Default for Game {
             (
                 bodies_take_their_places,
                 thickets_stand,
-                shores_are_sounded,
+                (shores_are_sounded.told(), rivers_are_laid.told()).chain(),
                 joints_hold,
                 limbs_hold,
                 fluids_push,

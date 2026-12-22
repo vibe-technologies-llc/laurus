@@ -94,6 +94,7 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
         inside: Inside::Nothing,
         lets_through: 0.0,
         waves: 0.0,
+        runs: None,
         colours_in: ColoursIn::Working,
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,

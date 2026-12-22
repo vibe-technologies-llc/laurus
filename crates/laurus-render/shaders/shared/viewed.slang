@@ -105,6 +105,7 @@ public struct Frame
     public float4 rollers[MOST_ROLLERS];
     public float2 windward;
     public float gusts;
+    public float partOfTheRound;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

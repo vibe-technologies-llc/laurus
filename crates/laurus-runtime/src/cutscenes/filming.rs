@@ -1,13 +1,13 @@
 use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use glam::{DVec3, Mat3, Quat, Vec3};
+use laurus_core::{OnARail, Rail};
 use laurus_render::{Exposure, Flat, View};
-use laurus_scene::{self as scene, Clock, Curve, Id, Standing};
+use laurus_scene::{self as scene, Clock, Curve, Id, Point, Standing};
 
 use super::{
     Rollings,
     laid::{Laid, named},
-    parts::{Cutscene, Dolly, Point, Shot},
-    rail::{OnARail, Rail},
+    parts::{Cutscene, Dolly, Shot},
 };
 use crate::stage::{as_the_world_sees, view_of};
 

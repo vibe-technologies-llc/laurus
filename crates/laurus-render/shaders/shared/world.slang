@@ -7,6 +7,7 @@ import shared.shape;
 import shared.swelling;
 import shared.rings;
 import shared.surf;
+import shared.running;
 
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
@@ -21,6 +22,7 @@ public static const uint SOLID = 64;
 public static const uint GROUND = 128;
 public static const uint WAVES = 256;
 public static const uint REFLECTS_IN_COLOUR = 512;
+public static const uint RUNS = 1 << 25;
 public static const uint NOTHING_BESIDE = 0xffffffff;
 
 static const float HELD_OF_A_SOLID = 1.0;
@@ -1228,6 +1230,12 @@ struct Sea
     float foam;
 };
 
+struct Running
+{
+    Sea sea;
+    float2 foamLies;
+};
+
 Sea seaAt(Instance instance, float2 place, Reach reach, Material material)
 {
     Sea sea;
@@ -1265,6 +1273,32 @@ Sea seaAt(Instance instance, float2 place, Reach reach, Material material)
     sea.foam = surged.foam;
 
     return sea;
+}
+
+Running runningAt(Reached reached, Reach reach, Material material)
+{
+    Running running;
+    float3 aside = normalize(reached.tangent);
+    float3 onward = cross(reached.normal, aside) * reached.handed;
+    float upright = max(abs(reached.normal.y), 1e-3);
+    float falls = sqrt(max(1.0 - upright * upright, 0.0)) / upright;
+    bool isByLevel = reach.level >= 0.0;
+
+    Ran ran = ranTo(
+        reached.at,
+        isByLevel ? float2(reach.level, 0.0) : reach.over,
+        isByLevel ? float2(0.0, reach.level) : reach.under,
+        falls,
+        material.ground,
+        frame.partOfTheRound,
+        material.relief);
+
+    running.sea.slope = aside.xz * ran.leans.x + onward.xz * ran.leans.y;
+    running.sea.unseen = ran.unseen;
+    running.sea.foam = ran.foam;
+    running.foamLies = ran.carried;
+
+    return running;
 }
 
 static const float CELLS_A_RING_IS_LOST_OVER = 4.0;
@@ -1349,6 +1383,7 @@ public Surface surfaceOf(
     surface.absorbed = material.absorbed;
 
     float foam = 0.0;
+    float2 foamLies = whereFoamLies(reached.place.xz);
 
     if ((material.flags & GROUND) != 0)
     {
@@ -1363,8 +1398,22 @@ public Surface surfaceOf(
 
         if ((material.flags & WAVES) != 0)
         {
-            Sea sea = seaAt(instance, reached.place.xz, laying.reach, material);
-            RingsSeen rings = ringsSeenAt(reached.place.xz, laying.reach);
+            Sea sea;
+            RingsSeen rings = {};
+
+            if ((material.flags & RUNS) != 0)
+            {
+                Running running = runningAt(reached, laying.reach, material);
+
+                sea = running.sea;
+                foamLies = running.foamLies;
+            }
+            else
+            {
+                sea = seaAt(instance, reached.place.xz, laying.reach, material);
+                rings = ringsSeenAt(reached.place.xz, laying.reach);
+            }
+
             float2 slope = sea.slope + rings.slope;
             float3 leaned = float3(-slope.x, 0.0, -slope.y);
 
@@ -1416,7 +1465,7 @@ public Surface surfaceOf(
     if (surface.waved)
     {
         surface.isFoamed(coveredByFoam(
-            whereFoamLies(reached.place.xz),
+            foamLies,
             foam,
             metresAcross(laying.reach)));
         surface.normal = mirroringWhatIsAbove(surface.normal, surface.facing, toward);

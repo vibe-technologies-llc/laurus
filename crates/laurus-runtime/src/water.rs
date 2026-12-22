@@ -80,10 +80,48 @@ impl PartialEq for Sounded {
     }
 }
 
-fn dressed(water: &Water) -> Material {
+#[derive(Clone, Copy, Debug)]
+pub struct Filled {
+    pub colour: [f32; 3],
+    pub clear: f32,
+    pub murky: f32,
+    pub ripples: f32,
+    pub runs: Option<f32>,
+}
+
+impl Filled {
+    pub fn murk(&self, level: f64) -> Fog {
+        let colour = Vec3::from(self.colour);
+
+        Fog {
+            lost_a_metre: LOST_WHERE_NOTHING_IS_MADE_OUT / (self.clear * SEEN_SO_MANY_TIMES_AS_FAR),
+            reflects: colour.lerp(
+                Vec3::splat(colour.element_sum() / 3.0),
+                SHARE_OF_GREY_IN_THE_MURK,
+            ),
+            forward: THROWN_FORWARD,
+            level,
+            thins_over: ENDS_AT_ITS_FACE,
+        }
+    }
+}
+
+const fn filled(water: &Water) -> Filled {
+    Filled {
+        colour: water.colour,
+        clear: water.clear,
+        murky: water.murky,
+        ripples: water.ripples,
+        runs: None,
+    }
+}
+
+pub fn dressed(filled: &Filled) -> Material {
+    let [red, green, blue] = filled.colour;
+
     Material {
         colour: Textured {
-            factor: [water.colour[0], water.colour[1], water.colour[2], 1.0],
+            factor: [red, green, blue, 1.0],
             texture: None,
         },
         finish: Finish::MetalAndRoughness {
@@ -91,13 +129,14 @@ fn dressed(water: &Water) -> Material {
             roughness: 0.0,
             texture: None,
         },
-        transmission: 1.0 - water.murky,
+        transmission: 1.0 - filled.murky,
         index: INDEX_OF_WATER,
         inside: Inside::Filled {
-            left: Vec3::from(water.colour),
-            after_metres: water.clear,
+            left: Vec3::from(filled.colour),
+            after_metres: filled.clear,
         },
-        waves: water.ripples,
+        waves: filled.ripples,
+        runs: filled.runs,
         colours_in: ColoursIn::Bt709,
         ..Material::default()
     }
@@ -137,8 +176,8 @@ fn sheet(
     let mut loader = world.loader();
 
     let material = match shore {
-        Some(Sounded(shore)) => loader.water_ashore(&dressed(water), shore)?,
-        None => loader.material(&dressed(water))?,
+        Some(Sounded(shore)) => loader.water_ashore(&dressed(&filled(water)), shore)?,
+        None => loader.material(&dressed(&filled(water)))?,
     };
     let still = loader.mesh(&Shape {
         grid,
@@ -259,7 +298,6 @@ impl Waters {
 
     pub fn beneath(&self, entity: Entity, standing: &Standing) -> Option<Beneath> {
         let Asked { water, shore, .. } = &self.sheets.get(&entity)?.asked;
-        let colour = Vec3::from(water.colour);
 
         let sea = self
             .sea
@@ -272,17 +310,7 @@ impl Waters {
             from_the_sheet: standing.turned.inverse(),
             at: standing.at,
             half: half_of(water),
-            murk: Fog {
-                lost_a_metre: LOST_WHERE_NOTHING_IS_MADE_OUT
-                    / (water.clear * SEEN_SO_MANY_TIMES_AS_FAR),
-                reflects: colour.lerp(
-                    Vec3::splat(colour.element_sum() / 3.0),
-                    SHARE_OF_GREY_IN_THE_MURK,
-                ),
-                forward: THROWN_FORWARD,
-                level: standing.at.y,
-                thins_over: ENDS_AT_ITS_FACE,
-            },
+            murk: filled(water).murk(standing.at.y),
         })
     }
 

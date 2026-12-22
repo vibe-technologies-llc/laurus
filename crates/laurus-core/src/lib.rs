@@ -6,7 +6,9 @@ mod corner;
 mod edges;
 mod hold;
 mod morph;
+mod rail;
 mod reading;
+pub mod river;
 pub mod sea;
 mod spans;
 
@@ -24,6 +26,7 @@ pub use crate::{
     edges::{Edge, Edges, Filter, Sampling},
     hold::{BYTES_OF_A_HOLD, Hold},
     morph::{Morph, PackedShift, Shift, WORDS_OF_A_SHIFT},
+    rail::{MOST_POINTS, OnARail, Rail},
     reading::{Asking, Asks, Is, Read, ReadId, Reading, Slid, Typed},
     spans::{
         Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Span, Spanning, are_spans_recorded,

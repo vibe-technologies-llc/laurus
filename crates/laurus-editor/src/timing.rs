@@ -2,10 +2,11 @@ mod keying;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laurus_runtime::{Act, Cue, Cutscene, Dolly, Lane, Line, MOST_POINTS, Point, Prompt, Shot};
+use laurus_core::MOST_POINTS;
+use laurus_runtime::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot};
 use laurus_scene::{
-    Id, Key, Keyed, Keys, Kind, LONGEST_CUTSCENE, Onward, Part, Parts, Place, Standing, Unkeyed,
-    Value, View as Seen, Written,
+    Id, Key, Keyed, Keys, Kind, LONGEST_CUTSCENE, Onward, Part, Parts, Place, Point, Standing,
+    Unkeyed, Value, View as Seen, Written,
 };
 
 pub use self::keying::Keying;

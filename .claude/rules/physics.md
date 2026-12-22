@@ -213,6 +213,8 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
   `density` and `speed`, the way it faces. What is in it is lifted by what it pushes aside and held back
   by how fast it goes through, at eight points of each shape, so it tips and rights itself
   (`what_is_lighter_than_water_floats_as_deep_as_it_is_heavy_and_what_is_heavier_sinks`).
+- **A `river` is a fluid with no solid** (`Rivers`): where it stands and which way it runs come from its course, and other water yields to it or it to
+  that (`water.md`, *Rivers*).
 - **It holds back alike whichever way a thing goes**, by one face told from its volume. Only the hull of a `boat` is held
   by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as

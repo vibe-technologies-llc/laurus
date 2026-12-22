@@ -33,7 +33,7 @@ use crate::{
     projector::Projected,
     shaders,
     streaming::{Source, Streamed, Streams},
-    swell::{NO_SHORE, bytes_of_a_shore, lattice_of},
+    swell::{NO_SHORE, bytes_of_a_shore, lattice_of, steps_of},
     volume::shared_by_pairs,
 };
 
@@ -54,6 +54,7 @@ const SOLID: u32 = 64;
 const GROUND: u32 = 128;
 const WAVES: u32 = 256;
 const REFLECTS_IN_COLOUR: u32 = 512;
+const RUNS: u32 = 1 << 25;
 const SETS_FROM: u32 = 10;
 const SAMPLING_FROM: u32 = 27;
 const BITS_OF_THE_SLOT: u32 = 0xffff;
@@ -165,6 +166,7 @@ pub struct Material {
     pub inside: Inside,
     pub lets_through: f32,
     pub waves: f32,
+    pub runs: Option<f32>,
     pub colours_in: ColoursIn,
     pub reflects: Reflects,
     pub sets: Sets,
@@ -440,6 +442,7 @@ impl Default for Material {
             inside: Inside::Nothing,
             lets_through: 0.0,
             waves: 0.0,
+            runs: None,
             colours_in: ColoursIn::Working,
             reflects: Reflects::AS_ITS_INDEX_SAYS,
             sets: Sets::THE_CORNERS_OWN,
@@ -591,7 +594,8 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
 
         _ => (0, [0.0; 3]),
     };
-    let is_waving = material.waves > 0.0;
+    let is_waving = material.waves > 0.0 || material.runs.is_some();
+    let of_the_run = material.runs.map_or(0, |_| RUNS);
     let (of_the_waves, relief) = if is_waving {
         (WAVES, material.waves)
     } else {
@@ -615,9 +619,14 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
             | of_the_colours
             | of_the_inside
             | of_the_waves
+            | of_the_run
             | of_what_is_reflected
             | of_the_sets(material.sets),
-        ground: if is_waving { NO_SHORE } else { 0 },
+        ground: match material.runs {
+            Some(metres_a_second) => steps_of(metres_a_second),
+            None if is_waving => NO_SHORE,
+            None => 0,
+        },
         absorbed,
         reflects: alike,
         reflected: in_colour.unwrap_or_default().to_array(),
@@ -633,6 +642,10 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
 
 const fn is_waved(material: &shaders::Material) -> bool {
     material.flags & WAVES != 0
+}
+
+const fn runs(material: &shaders::Material) -> bool {
+    material.flags & RUNS != 0
 }
 
 const fn is_cut(material: &shaders::Material) -> bool {
@@ -879,7 +892,7 @@ impl Loader {
     pub fn water_ashore(&mut self, material: &Material, shore: &Shore) -> Result<MaterialId> {
         let written = written(material, &self.textures)?;
 
-        if !is_waved(&written) {
+        if !is_waved(&written) || runs(&written) {
             return self.material(material);
         }
 
@@ -1098,7 +1111,7 @@ impl Loader {
                 held,
                 besides: besides.clone(),
                 material: of_the_material,
-                shore: if is_waved(&material) {
+                shore: if is_waved(&material) && !runs(&material) {
                     material.ground
                 } else {
                     NO_SHORE

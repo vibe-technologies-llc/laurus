@@ -19,6 +19,7 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     parts::Body,
     physics::{Embodied, InSolids, Physics, turn_of, wide},
+    rivers::Rivers,
     swells::Seas,
     vehicles::{Driving, IsABody, Rolling, Vehicle, carried_by, chassis::Chassis},
 };
@@ -89,6 +90,7 @@ struct Sailed {
 }
 
 type Boats<'a> = (Entity, &'a Boat, &'a Embodied, Option<&'a Driving>);
+type Filled<'a> = (Entity, &'a Fluid, &'a InSolids);
 type IsABoat = (With<Body>, Without<Vehicle>);
 pub(crate) type Fittings<'a> = (Option<&'a Screw>, Option<&'a Rudder>, Option<&'a Rolling>);
 
@@ -367,7 +369,7 @@ pub fn boats_sail(
     mut physics: ResMut<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    (seas, fluids): (Seas<'_, '_>, Query<'_, '_, (Entity, &Fluid, &InSolids)>),
+    (seas, rivers, fluids): (Seas<'_, '_>, Res<'_, Rivers>, Query<'_, '_, Filled<'_>>),
     boats: Query<'_, '_, Boats<'_>, IsABoat>,
     (parts, bodies): (Query<'_, '_, Fittings<'_>>, Query<'_, '_, (), IsABody>),
 ) {
@@ -385,6 +387,7 @@ pub fn boats_sail(
 
             physics.flows_of(fluid, held, &whereabouts.standing(entity), seconds, swells)
         })
+        .chain(rivers.flows(wide(physics.world.gravity), seconds))
         .collect();
 
     let mut sailed = Vec::new();

@@ -2,7 +2,6 @@ mod filming;
 mod followed;
 mod laid;
 mod parts;
-mod rail;
 mod rolling;
 mod verbs;
 mod voices;
@@ -24,8 +23,7 @@ use laurus_script::{Hook, Said, scripts_answer};
 pub use self::{
     filming::{filmed, filmed_at, points_of, rail_of, shown_at},
     followed::Covers,
-    parts::{Act, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt, Shot},
-    rail::{MOST_POINTS, Rail},
+    parts::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     rolling::{StoodAt, stands_at},
     verbs::VERBS,
     voices::{AtTheScreen, Voices},

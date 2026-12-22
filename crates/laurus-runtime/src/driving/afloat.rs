@@ -95,6 +95,27 @@ place = { at = [0.0, -3.4, 0.0], roll = 2.0 }
 solid.size = [300.0, 2.0, 300.0]
 "#;
 
+const RAPIDS: &str = r#"
+[entities.river.river]
+wide = 40.0
+speed = 3.0
+
+[entities.springs]
+parent = "river"
+place.at = [0.0, 3.0, 80.0]
+point.rank = 0
+
+[entities.turns]
+parent = "river"
+place.at = [4.0, 1.5, 0.0]
+point.rank = 1
+
+[entities.ends]
+parent = "river"
+place.at = [-20.0, -0.2, -90.0]
+point.rank = 2
+"#;
+
 const DRIVES: &str = r#"
 fn each_step(seconds) {
     drive(me, 0.8, 0.5, 0.0);
@@ -246,6 +267,16 @@ fn a_boat_driven_through_the_surf_ends_alike_however_many_frames_there_are_a_sec
 }
 
 #[test]
+fn a_boat_driven_down_a_river_ends_alike_however_many_frames_there_are_a_second() {
+    let still = taped_at("", 60);
+    let [slow, usual, fast] = [30, 60, 144].map(|rate| taped_at(RAPIDS, rate));
+
+    assert!(usual.0.at[2] < still.0.at[2] - 5.0, "{usual:?} {still:?}");
+    assert_eq!(slow, usual);
+    assert_eq!(fast, usual);
+}
+
+#[test]
 fn a_person_at_the_wheel_of_a_boat_steers_it_and_swims_where_they_get_out_over_water() {
     let (mut game, _) = begun("");
 
@@ -313,6 +344,11 @@ fn a_boat_saved_on_a_wave_comes_back_on_that_wave() {
 #[test]
 fn a_boat_saved_in_the_surf_comes_back_on_the_wave_it_was_on() {
     comes_back_under_way(&format!("{DRIVEN}{SHALLOWS}"));
+}
+
+#[test]
+fn a_boat_saved_on_a_river_comes_back_on_that_river() {
+    comes_back_under_way(&format!("{DRIVEN}{RAPIDS}"));
 }
 
 fn comes_back_under_way(also: &str) {

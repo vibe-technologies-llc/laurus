@@ -373,6 +373,7 @@ fn material_of(
         },
         lets_through: material.lets_through,
         waves: 0.0,
+        runs: None,
         colours_in: ColoursIn::Bt709,
         reflects: Reflects {
             strength: Textured {

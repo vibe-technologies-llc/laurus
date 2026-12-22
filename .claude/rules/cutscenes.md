@@ -141,7 +141,8 @@ Everyone in a session sees the same one, a quarter of a second later where they 
 - **`along` leads it along a `dolly`**, from `leaves_at` to `comes_to` over the shot by its curve. The curve goes through the
   `point`s right below the dolly by their `rank`: a centripetal Catmull-Rom, which has no loops or cusps where points
   are unevenly apart, walked by its length (`Rail`), so a share of it is a share of its metres. `MOST_POINTS` are read.
-  It is called a dolly since `rail` is a joint of the physics.
+  It is called a dolly since `rail` is a joint of the physics. `Rail` lies in `laurus-core` and `point` in `laurus-scene`, since a
+  river runs through points as well (`water.md`).
 - `faces_along` turns it the way it is led, `sees` keeps its face to an entity, level.
 - **Regions, feet and the detail of a terrain follow the camera and not who plays** (`from_where_one_looks`, `films_from`).
   Of two that play at once, the first by its id films.

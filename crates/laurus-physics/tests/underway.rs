@@ -11,6 +11,7 @@ use laurus_scene::{Place, Standing};
 
 use crate::{
     fluids::{blown, lake},
+    rivers::a_river,
     yard::{A_SECOND, Yard, at, slab},
 };
 
@@ -46,9 +47,9 @@ fn a_car(yard: &mut Yard, stands: [f64; 3]) -> Entity {
     car
 }
 
-fn a_boat(yard: &mut Yard) -> Entity {
+fn a_boat(yard: &mut Yard, stands: [f64; 3]) -> Entity {
     let boat = yard.put((
-        at([0.0, 0.2, 0.0]),
+        at(stands),
         slab([1.8, 0.8, 4.8]),
         Body {
             kilograms: Some(1500.0),
@@ -133,7 +134,7 @@ fn a_boat_sailed_again_from_where_it_was_ends_where_the_world_had_it() {
         Fluid::default(),
     ));
 
-    let boat = a_boat(&mut yard);
+    let boat = a_boat(&mut yard, [0.0, 0.2, 0.0]);
 
     yard.steps(A_SECOND);
 
@@ -156,7 +157,7 @@ fn a_boat_sailed_again_over_waves_meets_each_of_them_as_it_did_the_first_time() 
     yard.put(blown(12.0));
     lake(&mut yard, 1.0);
 
-    let boat = a_boat(&mut yard);
+    let boat = a_boat(&mut yard, [0.0, 0.2, 0.0]);
 
     yard.steps(A_SECOND);
 
@@ -179,6 +180,32 @@ fn a_boat_sailed_again_over_waves_meets_each_of_them_as_it_did_the_first_time() 
 
     assert!(highest - lowest > 0.3, "it rides {lowest} to {highest}");
     assert!(farthest < 0.02, "{farthest}");
+}
+
+#[test]
+fn a_boat_adrift_in_a_river_is_carried_again_as_far_as_it_was() {
+    let mut yard = Yard::empty();
+
+    a_river(&mut yard, 3.0);
+
+    let boat = a_boat(&mut yard, [12.0, 5.4, 1.8]);
+
+    yard.steps(A_SECOND);
+
+    let all = vec![Hands::default(); 2 * A_SECOND];
+    let gone = goes(&mut yard, boat, &all);
+    let from = all.len() - STEPS_AT_A_DELAY_OF_150_MILLISECONDS - 1;
+
+    let again = drives_again(&yard.world, boat, &gone[from], &all[from + 1..], &[]);
+
+    let [was, is] = [&gone, &again].map(|gone| gone.last().expect("a step"));
+
+    assert!(
+        far_apart(&gone[0], was) > 2.0,
+        "{}",
+        far_apart(&gone[0], was)
+    );
+    assert!(far_apart(was, is) < 0.02, "{}", far_apart(was, is));
 }
 
 #[test]

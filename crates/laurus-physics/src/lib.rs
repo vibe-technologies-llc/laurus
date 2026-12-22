@@ -19,6 +19,7 @@ mod parts;
 mod physics;
 mod plane;
 mod resting;
+mod rivers;
 mod shores;
 mod sorting;
 mod sounds;
@@ -53,6 +54,7 @@ pub use crate::{
     },
     parts::{Body, Solid, Walker},
     physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
+    rivers::{Rivers, rivers_are_laid},
     shores::{Shores, shores_are_sounded},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},

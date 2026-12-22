@@ -2,10 +2,12 @@
 paths:
   - "crates/laurus-core/src/sea.rs"
   - "crates/laurus-core/src/sea/**"
+  - "crates/laurus-core/src/river.rs"
   - "crates/laurus-physics/src/swells.rs"
   - "crates/laurus-physics/src/fluids.rs"
   - "crates/laurus-physics/src/stirs.rs"
   - "crates/laurus-physics/src/shores.rs"
+  - "crates/laurus-physics/src/rivers.rs"
   - "crates/laurus-render/src/swell.rs"
   - "crates/laurus-render/src/rings.rs"
   - "crates/laurus-render/tests/water.rs"
@@ -17,6 +19,7 @@ paths:
   - "crates/laurus-render/shaders/shared/rings.slang"
   - "crates/laurus-render/shaders/shared/stirred.slang"
   - "crates/laurus-render/shaders/shared/surf.slang"
+  - "crates/laurus-render/shaders/shared/running.slang"
   - "crates/laurus-render/shaders/shared/transform.slang"
   - "crates/laurus-render/shaders/shared/swelling.slang"
   - "crates/laurus-render/shaders/shared/world.slang"
@@ -24,6 +27,7 @@ paths:
   - "crates/laurus-render/shaders/lit.slang"
   - "crates/laurus-render/shaders/blended.slang"
   - "crates/laurus-runtime/src/water.rs"
+  - "crates/laurus-runtime/src/rivers.rs"
   - "crates/laurus-runtime/src/net/tides.rs"
   - "crates/laurus-runtime/tests/water.rs"
   - "crates/laurus-scene/src/parts.rs"
@@ -99,6 +103,29 @@ paths:
 - **It costs no more than the open sea**: drawing `scenes/cove.toml` at 2560×1440 takes no longer than with no shore, since most waves are gone where rollers
   are.
 
+## Rivers
+
+- **A `river` part runs through the `point`s right below its entity**, by their `rank`, as a dolly does (`cutscenes.md`): `wide` from bank to
+  bank, `deep` for what floats in it, `speed` for what it carries. The bed is the terrain's own: a river lays water and digs nothing, so it is
+  made a little too wide and the ground hides its edges.
+- **`Course` is the one shape of it** (`river.rs`): a station every metre and a half along the `Rail` through its points, level from side to side and
+  never higher than the station before, whatever its points say (`a_river_never_runs_up_whatever_its_points_say`). The ribbon that is drawn is
+  its stations joined (`ribbons_down`), and what floats is told the height between two of them, 3 cm apart at most
+  (`a_river_is_drawn_as_high_as_what_floats_in_it_feels_it`). A bend sharper than half its width folds its inner side.
+- **What floats in it is pushed as in any `fluid`** (`Flow::down`), with no solid: carried along the course and down with it, slower towards the banks, and
+  urged down by the tilt of the water itself. A walker is carried too, and swims where it is deep.
+- **Where a river and other water lie over one another only the higher lifts** (`is_outdone`), or what drifts out at the mouth would be held up twice
+  (`where_a_river_meets_a_lake_only_the_higher_of_them_lifts`). So a river ends a hand's breadth under the face of the lake it runs into. Air is
+  much lighter than it and outdoes nothing.
+- **Its face is leanings alone, no height** (`ranTo`, `running.slang`): ripples that run down with the water, and others that stand where they are, as long as a wave
+  that goes upstream as fast as the water comes down. They are told where they are along the river and across it (the ribbon's texture coordinates, in metres),
+  so they turn with its bends. Where it falls steeply it is white, by the foam the sea has, which it carries along.
+- **It runs on the sea's clock and needs no wind.** All of it comes round after 4096 s (`SECONDS_OF_A_ROUND`), for which its speed is taken to a sixty-fourth
+  of a metre a second, so no number grows with the time played (`a_river_runs_without_a_wind_and_comes_round_to_where_it_was`).
+- **It is drawn in stretches of a hundred metres**, each about a middle of its own, so a long one is as finely placed as a short one and what is not seen is
+  not drawn. 0.08 ms more in `surface` at 2560×1440 with the river of `scenes/cove.toml` before the eye.
+- It has no rings, no surf and no height of waves, and nothing in it changes how it runs.
+
 ## Rings and wakes
 
 - **What moves in the water presses its face down, and the water answers as deep water does** (`Rings`, `rings.rs`): the
@@ -162,6 +189,6 @@ paths:
 ## An eye under it
 
 **Beneath the sheet the scene's fog is the water's own** (`Beneath::murk`), chosen by where the eye is as the frame is
-made (`scene_seen_from`): as thick everywhere below the level and ending at it, in the water's colour. The level is that of the wave over the eye
+made (`scene_seen_from`), and beneath a river's as deep as it goes: as thick everywhere below the level and ending at it, in the water's colour. The level is that of the wave over the eye
 (`murk_seen_from`), so an eye at the face goes under as a crest passes. So beams, murk and
 the surface seen from below come from what the fog already does.

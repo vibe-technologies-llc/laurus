@@ -66,12 +66,6 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "point" => Point says "A point the dolly above it goes through, where its entity stands." {
-        rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the dolly; the lowest is where it leaves from.";
-    }
-}
-
-laurus_scene::part! {
     "act" => Act says "A clip a figure plays from a moment of the cutscene above it." {
         begins: f64 = 0.0, SECONDS, "When it begins, in seconds.";
         of: String = String::new(), Kind::Entity, "The figure that plays it.";

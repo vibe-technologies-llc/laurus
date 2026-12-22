@@ -76,7 +76,7 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const FIRST_SAID: [&str; 39] = [
+    const FIRST_SAID: [&str; 40] = [
         "style",
         "cutscene",
         "dolly",
@@ -96,6 +96,7 @@ pub fn glyph_of(written: &Written) -> Icon {
         "sprite",
         "shape",
         "water",
+        "river",
         "strewn",
         "ground",
         "region",

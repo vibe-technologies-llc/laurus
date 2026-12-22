@@ -6,7 +6,9 @@ use laurus_core::sea::SeaNow;
 use laurus_scene::{Clock, Place, Standing};
 use rapier3d_f64::{
     parry::bounding_volume::BoundingVolume,
-    prelude::{Aabb, Collider, QueryFilter, QueryFilterFlags, RigidBody, RigidBodyHandle},
+    prelude::{
+        Aabb, Collider, ColliderHandle, QueryFilter, QueryFilterFlags, RigidBody, RigidBodyHandle,
+    },
 };
 
 use crate::{
@@ -17,6 +19,7 @@ use crate::{
     limbs::LimbsApart,
     parts::Body,
     physics::{Embodied, Moving, Physics, near, owner, pose_of, turn_of, wide},
+    rivers::Rivers,
     swells::{seas_of_the_last, swells_in},
     vehicles::{Car, Driving, Hands, Hub, Rolling, Vehicle, Wheel, hubs_of, rolls_on},
 };
@@ -139,7 +142,7 @@ pub fn goes_on_as(world: &mut World, entity: Entity, underway: &Underway) {
 struct Filled<'a> {
     entity: Entity,
     fluid: &'a Fluid,
-    within: &'a Collider,
+    within: (ColliderHandle, &'a Collider),
     toward: DVec3,
     gravity: DVec3,
 }
@@ -229,7 +232,7 @@ impl Aside<'_> {
                 flows
                     .iter()
                     .filter(|flow| flow.may_push(solid))
-                    .flat_map(|flow| flow.pushes_a_body(solid, floats, Some(&keel)))
+                    .flat_map(|flow| flow.pushes_a_body(flows, solid, floats, Some(&keel)))
             })
             .collect();
 
@@ -346,6 +349,7 @@ pub fn drives_again(
             let flows: Vec<Flow<'_>> = fluids
                 .iter()
                 .map(|filled| filled.flows(world, sea, seconds))
+                .chain(rivers_within(world, physics, reaches, seconds))
                 .collect();
 
             aside.floats(handle, boat, &flows);
@@ -416,7 +420,7 @@ fn fluids_within<'a>(world: &'a World, physics: &'a Physics, reaches: Aabb) -> V
             Some(Filled {
                 entity,
                 fluid: world.get::<Fluid>(entity)?,
-                within,
+                within: (handle, within),
                 toward: Hanging::standing(world, entity)
                     .toward(Vec3::NEG_Z)
                     .as_dvec3(),
@@ -424,6 +428,18 @@ fn fluids_within<'a>(world: &'a World, physics: &'a Physics, reaches: Aabb) -> V
             })
         })
         .collect()
+}
+
+fn rivers_within<'a>(
+    world: &'a World,
+    physics: &Physics,
+    reaches: Aabb,
+    seconds: f64,
+) -> impl Iterator<Item = Flow<'a>> {
+    world
+        .resource::<Rivers>()
+        .flows(wide(physics.world.gravity), seconds)
+        .filter(move |flow| flow.reaches_with_its_crests().intersects(&reaches))
 }
 
 fn wheels_seem(
