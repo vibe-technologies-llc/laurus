@@ -66,7 +66,7 @@ laurus_scene::part! {
     shown: {
         "" [to as "Sent to", speed in 0.0 .. 10.0, within as "Arrives within" in 0.0 .. 5.0, radius as "Keeps away" in 0.0 .. 5.0]
         "Off the ground" [climbs as "Climbs ladders", drops as "Drops up to", leaps as "Leaps up at" in 0.0 .. 10.0, runs as "Runs up at" in 0.0 .. 12.0]
-        "Now" folded [arrived as "Has arrived", falls_short as "Falls short", stood_at as "Stepped aside from"]
+        "Now" folded [arrived as "Has arrived", falls_short as "Falls short", stood_at as "Stood at"]
     }
 }
 

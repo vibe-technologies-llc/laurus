@@ -28,7 +28,7 @@ laurus_scene::part! {
     },
     shown: {
         "" [weighs as "Weight" in 0.0 .. 2.0, stiff as "Stiffness", drag as "Air drag" in 0.0 .. 4.0]
-        "Contact" [thick as "Thickness" in 0.0 .. 0.1, friction in 0.0 .. 2.0, passes as "Goes through", meets_itself as "Meets itself", meets_cloths as "Meets other cloths"]
+        "Contact" [thick as "Thickness" in 0.0 .. 0.1, friction in 0.0 .. 2.0, passes as "Goes through", meets_itself as "Meets itself", meets_cloths as "Meets cloths"]
     }
 }
 
