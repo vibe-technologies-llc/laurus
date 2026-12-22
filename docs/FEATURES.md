@@ -240,21 +240,15 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
-- [M] **The editor told to a screen reader** (`accessibility.md`): egui already describes itself through accesskit; what it says
-  is to be handed to `laurus-atspi`, and the painted panels and the viewport need names.
-- [S] **Accessibility, further** (`accessibility.md`): an action bound to a key held with another; a colour named by a scene or a
-  script by what it means, and another given to who sees otherwise; the keyboard on the screen told to a reader; and better words
-  for the wheel's actions, as "Wheel at nothing less" says little.
+- [S] **A game played in the editor told to a reader** (`editor-aloud.md`): its own panels are not told yet.
+- [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
 
 ## Editor
 
 - [S] **The engine's own verbs called by a dot** (`editor.md`): `me.fade(…)` is not offered, hinted or gone to, as a script's own functions are.
-- [S] **The profiler, further** (`profiling.md`): spans for the thread that decodes videos and for loops spread over
-  threads, a step still running shown before it ends, and what solid shapes, scripts and the interface hold in memory; and the passes of other eyes in the card's lane.
-- [S] **Large files, further** (`git.md`): objects in `.git/lfs` that no recent commit needs freed; a half-fetched one gone on with; git's
-  `http.*` proxy and certificate settings and `lfs.fetchexclude` heeded; thousands committed at once sooner than 15 s for
-  5000, which are likely synced one by one; and *Stop* heard at once while commits are fetched from a host that hangs.
-- [M] **Files locked while one works on them** (`git.md`), by Git LFS's locks, since models and pictures cannot be merged.
+- [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
+- [S] **Done by the pointer alone** (`editor-aloud.md`): strokes of a brush, painting tiles, resizing panes and dragging tabs.
+- [S] **Files read-only until they are locked** (`git.md`): git's `lockable` attribute is not heeded.
 - [S] **Players' saves after an id changed** (`editor.md`, `scene.md`): saves of a released game are out of the editor's reach; the scene
   would have to remember what its entities were once called.
 - [S] **A copy given up leaves its folder** (`editor.md`): an empty `sounds/` stays in the project after a copy was stopped.
