@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, slice};
 
 use laurus_scene::{Id, Parts, Place, Registry, Value, Written, Wrong};
 use serde_json::{Value as Json, json};
@@ -59,12 +59,12 @@ const EVERY_DOES: [Does; 8] = [
     Does {
         named: ADD,
         needs: &[ID],
-        may_take: &[NAME, UNDER, PARTS],
+        may_take: &[NAME, UNDER, BEFORE, AFTER, PARTS],
     },
     Does {
         named: PLACE,
         needs: &[FILE],
-        may_take: &[ID, NAME, UNDER, PARTS],
+        may_take: &[ID, NAME, UNDER, BEFORE, AFTER, PARTS],
     },
     Does {
         named: DELETE,
@@ -101,7 +101,7 @@ pub const CHANGE: &[Takes] = &[
             HANG,
             RENAME,
         ]),
-        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world, and with before or after also where among the siblings they are shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by.",
+        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. add, place and hang take before or after for where among the siblings it is shown. rename: the id of one entity, which everything that names it follows, or the name it is shown by.",
     ),
     Takes::may(
         ENTITIES,
@@ -134,12 +134,12 @@ pub const CHANGE: &[Takes] = &[
     Takes::may(
         BEFORE,
         Kind::Text,
-        "The id of the entity they are to stand right before, hung from what it hangs from. For hang, without after.",
+        "The id of the entity to stand right before, hung from what it hangs from. For add, place and hang, without after.",
     ),
     Takes::may(
         AFTER,
         Kind::Text,
-        "The id of the entity they are to stand right after, hung from what it hangs from. For hang, without before.",
+        "The id of the entity to stand right after, hung from what it hangs from. For add, place and hang, without before.",
     ),
     Takes::may(
         FILE,
@@ -369,9 +369,38 @@ impl Changing<'_> {
         Ok(ids)
     }
 
+    fn where_it_hangs(
+        &self,
+        given: &Given<'_>,
+        moved: &BTreeSet<Id>,
+    ) -> Result<(Option<Id>, Among)> {
+        let before = self.of_one_that_is_there(given, BEFORE)?;
+        let after = self.of_one_that_is_there(given, AFTER)?;
+        let under = self.of_one_that_is_there(given, UNDER)?;
+
+        let (beside, among) = match (before, after) {
+            (None, None) => return Ok((under, Among::ByItsId)),
+            (Some(_), Some(_)) => return Err(Refusal::BeforeAndAfter),
+            (Some(before), None) => (before.clone(), Among::Before(before)),
+            (None, Some(after)) => (after.clone(), Among::After(after)),
+        };
+
+        if moved.contains(&beside) {
+            return Err(Refusal::StandsBesideItself { id: beside });
+        }
+
+        let hangs_from = self.document.parent(&beside).cloned();
+
+        if under.is_some() && under != hangs_from {
+            return Err(Refusal::HangsFromAnother { id: beside });
+        }
+
+        Ok((hangs_from, among))
+    }
+
     fn adds(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
         let id = free(self.document, given.text(ID)?)?;
-        let under = self.of_one_that_is_there(given, UNDER)?;
+        let (under, among) = self.where_it_hangs(given, &BTreeSet::new())?;
         let parts = changed(
             &self.held.registry,
             id.as_str(),
@@ -384,14 +413,16 @@ impl Changing<'_> {
                 .says(NAME)
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned),
-            parent: under,
+            parent: under.clone(),
             parts,
             ..Written::default()
         };
 
         has_room_for(self.document, 1)?;
-        self.document
-            .edit(ADD, None, |editing| editing.put(&id, written));
+        self.document.edit(ADD, None, |editing| {
+            editing.put(&id, written);
+            editing.stands_among(slice::from_ref(&id), under.as_ref(), &among);
+        });
 
         Ok(vec![id])
     }
@@ -415,7 +446,7 @@ impl Changing<'_> {
 
     fn places(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
         let file = self.held.found_from(self.scene, given.text(FILE)?)?;
-        let under = self.of_one_that_is_there(given, UNDER)?;
+        let (under, among) = self.where_it_hangs(given, &BTreeSet::new())?;
         let id = match given.says(ID) {
             Some(word) => free(self.document, word)?,
             None => self
@@ -448,6 +479,8 @@ impl Changing<'_> {
             if let Some(written) = editing.entity(&id) {
                 written.parts.extend(changed);
             }
+
+            editing.stands_among(slice::from_ref(&id), under.as_ref(), &among);
         });
 
         if let Some(name) = given.says(NAME) {
@@ -468,34 +501,7 @@ impl Changing<'_> {
 
     fn hangs(&mut self, given: &Given<'_>) -> Result<()> {
         let ids = self.all_there(given)?;
-        let before = self.of_one_that_is_there(given, BEFORE)?;
-        let after = self.of_one_that_is_there(given, AFTER)?;
-        let mut under = self.of_one_that_is_there(given, UNDER)?;
-
-        let beside = match (&before, &after) {
-            (Some(_), Some(_)) => return Err(Refusal::BeforeAndAfter),
-            (one, other) => one.as_ref().or(other.as_ref()),
-        };
-
-        if let Some(beside) = beside {
-            if ids.contains(beside) {
-                return Err(Refusal::StandsBesideItself { id: beside.clone() });
-            }
-
-            let hangs_from = self.document.parent(beside).cloned();
-
-            if under.is_some() && under != hangs_from {
-                return Err(Refusal::HangsFromAnother { id: beside.clone() });
-            }
-
-            under = hangs_from;
-        }
-
-        let among = match (before, after) {
-            (Some(before), _) => Among::Before(before),
-            (None, Some(after)) => Among::After(after),
-            (None, None) => Among::ByItsId,
-        };
+        let (under, among) = self.where_it_hangs(given, &ids)?;
 
         if let Some(id) = self.document.would_hang_from_itself(&ids, under.as_ref()) {
             return Err(Refusal::HangsFromItself { id });

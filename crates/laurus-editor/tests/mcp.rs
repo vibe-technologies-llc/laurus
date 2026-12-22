@@ -467,6 +467,66 @@ fn an_entity_is_hung_right_before_or_after_another_and_what_cannot_be_is_refused
 }
 
 #[test]
+fn what_is_added_or_placed_stands_right_before_or_after_the_sibling_named() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let changes = |changes: Value| json!({ "scene": STREET, "changes": changes });
+
+    client.does(
+        "change_scene",
+        changes(json!([
+            { "do": "add", "id": "able", "parts": { "panel": { "rank": 3 } } },
+            { "do": "add", "id": "baker", "after": "able", "parts": { "panel": { "rank": 9 } } },
+            { "do": "add", "id": "zinnia", "before": "ball" },
+            { "do": "place", "file": "scenes/yard.toml", "id": "yard", "after": "ball" },
+            { "do": "add", "id": "chain", "after": "lamp", "under": "post" },
+        ])),
+    );
+
+    for (change, why) in [
+        (
+            json!({ "do": "add", "id": "new", "before": "lamp", "after": "ball" }),
+            "not both taken",
+        ),
+        (
+            json!({ "do": "add", "id": "new", "before": "lamp", "under": "ball" }),
+            "does not hang from",
+        ),
+        (
+            json!({ "do": "place", "file": "scenes/yard.toml", "after": "bal" }),
+            "near it: ball",
+        ),
+    ] {
+        let refused = client.is_refused("change_scene", changes(json!([change])));
+
+        assert!(refused.contains(why), "{refused}");
+    }
+
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    let scene = scratch.scene();
+    let hung = |under: Option<&Id>| {
+        scene
+            .siblings(under)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        hung(None),
+        ["able", "baker", "zinnia", "ball", "yard", "eyes", "post"]
+    );
+    assert_eq!(hung(Some(&id("post"))), ["lamp", "chain"]);
+    assert_eq!(
+        scene.entities[&id("baker")].parts["panel"]["rank"].as_float(),
+        Some(3.0)
+    );
+
+    client.ends_well();
+}
+
+#[test]
 fn what_is_saved_is_read_by_others_and_what_others_wrote_is_kept() {
     let scratch = Scratch::made();
     let mut client = scratch.client();
