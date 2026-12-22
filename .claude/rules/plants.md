@@ -56,7 +56,15 @@ paths:
 - **It is sounded again as what stands still there changes** (`Boxes`), told by `Physics::solids_as_they_were`, looked at every `LOOKED_OVER_EVERY`
   frames and worked out on a thread
   (`what_is_strewn_in_a_box_stands_on_what_is_solid_there_and_again_as_that_changes`). What moves bears nothing. In the editor, where no step is taken, the
-  solids are placed for it as they are for the ways shown there (`what_stands_still_is_placed`).
+  solids are placed for it as they are for the ways shown there (`what_stands_still_is_placed`), and every body is left as it was found
+  (`a_world_that_stands_still_is_placed_and_every_body_in_it_left_as_it_was_found`).
+- **A world that is played is never placed for it.** Until its first step its `Physics` has nothing in it, and the first picture of a game begun or
+  loaded shows what is sown all the same: what stands still is put into a `Physics` of its own that is let go of again
+  (`Physics::of_what_stands_still_in`, well under a millisecond in `scenes/lands.toml`). The game's own, its bodies and what a script gave
+  them as it began are not touched
+  (`whoever_moves_in_a_scene_whose_plants_are_sown_in_a_box_goes_as_in_one_without_to_the_bit`). Ground that is sounded again and comes out the
+  same (`Ground::is_sounded_as`) stays the one there was, so nothing is sown anew after the first step
+  (`what_is_sown_over_is_the_same_to_the_bit_in_a_game_just_loaded_a_step_later_and_in_a_world_that_stands_still`).
 
 ## Detail
 

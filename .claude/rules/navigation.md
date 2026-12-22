@@ -203,7 +203,7 @@ place, or nothing where there is none; `can_reach` says whether a walker finds a
   green, doors blue. `--shows navigation` asks for it of `laurus` and of the editor, F3 comes to it after the aspects (`OnShow`), and the editor's Display menu has it.
   It lies over any aspect and changes nothing of what is played.
 - **A world that stands still is surveyed for it** (`a_still_world_is_surveyed`): bodies take their places, what is strewn is looked over and tiles are laid around the
-  walkers and the eye, for a plain walker where none navigates, and what that added to the world is taken away again, so the scene edited is the one saved
+  walkers and the eye, for a plain walker where none navigates, and what that added to the world (`AsFound`) is taken away again and nothing else, so the scene edited is the one saved
   (`where_one_walks_is_shown_over_a_scene_that_plays_and_one_that_is_edited_and_changes_neither`).
 - A capture with it plays two and a half seconds at the least, or the heaviest tiles would not be laid yet.
 

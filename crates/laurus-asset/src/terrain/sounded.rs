@@ -241,6 +241,10 @@ impl Ground {
 
         Some(ground)
     }
+
+    pub fn is_sounded_as(&self, other: &Self) -> bool {
+        self.lay() == other.lay() && self.heights() == other.heights() && self.bears == other.bears
+    }
 }
 
 #[cfg(test)]

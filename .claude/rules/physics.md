@@ -344,6 +344,10 @@ through is given too and marked `Felt::is_in_front`, since what climbs there sta
 signs the same set by handle, pose and shape, and what is strewn by the number it was given when it last changed, so what changed there is seen without the triangles
 (`what_stands_still_is_felt_whole_and_what_moves_is_not`, `navigation.md`).
 
+A world that is yet to step (`Physics::has_placed_nothing`) is asked through `Physics::of_what_stands_still_in`, a `Physics` beside its own
+with every solid in it that is on no body and no walker (`unmoved.rs`). Running `bodies_take_their_places` ahead of the first step is no way
+to ask: it makes the bodies, and whoever tidied up after it took how they move with it, so they never moved again (`plants.md`).
+
 ## The walk
 
 `walking.rs` and `around.rs` are our own, over rapier's broad phase only. Rapier's controller was

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{
     entity::Entity,
-    query::{Or, With, Without},
+    query::{Has, Or, With, Without},
     world::World,
 };
 use glam::{DVec3, Vec2};
@@ -47,8 +47,22 @@ const HIDES_THE_GROUND: f32 = 0.28;
 const HIDES_AS_AN_EDGE: f32 = 0.75;
 const OF_A_WAY: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
-type NowhereYet = (Or<(With<Body>, With<Walker>)>, Without<Place>);
-type OnlySurveyed = (With<Embodied>, With<Between>);
+type YetToBeABody = (Or<(With<Body>, With<Walker>)>, Without<Embodied>);
+type HeldByABody = (
+    Entity,
+    Option<&'static Between>,
+    Has<Moving>,
+    Has<Walking>,
+    Has<Place>,
+);
+
+struct AsFound {
+    entity: Entity,
+    between: Option<Between>,
+    moves: bool,
+    walks: bool,
+    is_placed: bool,
+}
 
 #[derive(Clone, Copy)]
 struct Seen {
@@ -337,37 +351,67 @@ impl Sight<'_> {
     }
 }
 
+impl AsFound {
+    fn all_in(world: &mut World) -> Vec<Self> {
+        world
+            .query_filtered::<HeldByABody, YetToBeABody>()
+            .iter(world)
+            .map(|(entity, between, moves, walks, is_placed)| Self {
+                entity,
+                between: between.cloned(),
+                moves,
+                walks,
+                is_placed,
+            })
+            .collect()
+    }
+
+    fn leaves_it_so(self, world: &mut World) {
+        let mut body = world.entity_mut(self.entity);
+
+        match self.between {
+            Some(between) => {
+                body.insert(between);
+            }
+
+            None => {
+                body.remove::<Between>();
+            }
+        }
+
+        if !self.moves {
+            body.remove::<Moving>();
+        }
+
+        if !self.walks {
+            body.remove::<Walking>();
+        }
+
+        if !self.is_placed {
+            body.remove::<Place>();
+        }
+    }
+}
+
 fn placed_while(world: &mut World, looks: impl FnOnce(&mut World)) {
-    let nowhere: Vec<Entity> = world
-        .query_filtered::<Entity, NowhereYet>()
-        .iter(world)
-        .collect();
+    let as_found = AsFound::all_in(world);
     let ran = world
         .run_system_cached(bodies_take_their_places)
         .and_then(|()| world.run_system_cached(thickets_stand));
 
-    if let Err(failed) = ran {
-        tracing::warn!(%failed, "what stands still could not be looked over");
+    match ran {
+        Ok(()) => {
+            world.resource_mut::<Physics>().finds_what_was_placed();
+            looks(world);
+        }
 
-        return;
+        Err(failed) => {
+            tracing::warn!(%failed, "what stands still could not be looked over");
+        }
     }
 
-    world.resource_mut::<Physics>().finds_what_was_placed();
-    looks(world);
-
-    let surveyed: Vec<Entity> = world
-        .query_filtered::<Entity, OnlySurveyed>()
-        .iter(world)
-        .collect();
-
-    for entity in surveyed {
-        world
-            .entity_mut(entity)
-            .remove::<(Between, Moving, Walking)>();
-    }
-
-    for entity in nowhere {
-        world.entity_mut(entity).remove::<Place>();
+    for body in as_found {
+        body.leaves_it_so(world);
     }
 }
 

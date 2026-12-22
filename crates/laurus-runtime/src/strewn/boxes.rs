@@ -4,7 +4,7 @@ use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec3, Vec3};
 use laurus_asset::{Ground, Underfoot};
 use laurus_physics::{Felt, Past, Physics, Stood};
-use laurus_scene::{Clock, Standing, Strewn};
+use laurus_scene::{Standing, Strewn};
 
 use crate::{
     navigation::{Promised, what_stands_still_is_placed},
@@ -112,7 +112,14 @@ impl Held {
             .take_if(|coming| waits || coming.ground.is_made());
 
         if let Some(Coming { laid, ground }) = come {
-            self.stands = Some((laid, ground.kept().map(Arc::new)));
+            let before = self.stands.take().and_then(|(_, before)| before);
+            let ground = ground.kept().map(|ground| {
+                before
+                    .filter(|before| before.is_sounded_as(&ground))
+                    .unwrap_or_else(|| Arc::new(ground))
+            });
+
+            self.stands = Some((laid, ground));
         }
     }
 }
@@ -149,11 +156,19 @@ impl Boxes {
             .any(|(entity, ..)| !self.held.contains_key(entity));
 
         if waits || is_new || self.looked_over == 0 {
-            if stands_still || entities.resource::<Clock>().steps == 0 {
+            let is_yet_to_step =
+                !stands_still && entities.resource::<Physics>().has_placed_nothing();
+
+            if stands_still {
                 what_stands_still_is_placed(entities);
             }
 
-            let physics = entities.resource::<Physics>();
+            let apart = is_yet_to_step
+                .then(|| Physics::of_what_stands_still_in(entities))
+                .flatten();
+            let physics = apart
+                .as_ref()
+                .unwrap_or_else(|| entities.resource::<Physics>());
 
             for (entity, bottom, size) in boxes {
                 self.held
@@ -168,3 +183,6 @@ impl Boxes {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

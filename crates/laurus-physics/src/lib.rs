@@ -36,6 +36,7 @@ mod tiled;
 mod trodden;
 mod underfoot;
 mod underway;
+mod unmoved;
 mod vehicles;
 mod walking;
 mod weighed;
