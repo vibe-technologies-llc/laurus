@@ -27,8 +27,8 @@ use laurus_interface::Rect;
 use laurus_physics::{Forms, Shard};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Brand, Clouds, Cone, Crowd, Effort, Emitter, Exposure, Flat, Fog, Footage, Form, Found,
-    Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
+    Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
+    Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
     Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind, World,
 };
 use laurus_scene::{
@@ -53,6 +53,7 @@ use crate::{
     course::{Kept, Wish, Wished},
     crashes,
     cutscenes::{Shot, filmed, lines_said},
+    decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
     error::{Error, Result},
     films::{Films, Video},
     finer::FinerLevels,
@@ -173,6 +174,7 @@ pub struct Stage {
     sprites: Sprites,
     shapes: Shapes,
     of_particles: PicturesOfParticles,
+    of_decals: PicturesOfDecals,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     words: WordFiles,
@@ -225,6 +227,7 @@ struct Shown {
     fog: Option<Fog>,
     clouds: Option<Clouds>,
     murks: Vec<Murk>,
+    decals: Vec<Decal>,
     emitters: Vec<Emitter>,
     under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
@@ -523,6 +526,7 @@ impl Shown {
             fog: beneath.map(|beneath| beneath.murk).or(self.fog),
             murks: &self.murks,
             emitters: &self.emitters,
+            decals: &self.decals,
             clouds: self.clouds,
             crowds: &self.crowds,
             wind: self.wind,
@@ -631,7 +635,8 @@ impl Stage {
         let strewing = Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let sprites = Sprites::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_particles =
-            PicturesOfParticles::kept_in(library, roots.clone(), &watcher, wanted.clone());
+            PicturesOfParticles::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let of_decals = PicturesOfDecals::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
@@ -723,6 +728,7 @@ impl Stage {
             sprites,
             shapes: Shapes::default(),
             of_particles,
+            of_decals,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             words,
@@ -771,6 +777,7 @@ impl Stage {
             .or_else(|| self.strewing.is_bringing())
             .or_else(|| self.sprites.is_bringing())
             .or_else(|| self.of_particles.is_bringing())
+            .or_else(|| self.of_decals.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
@@ -781,6 +788,7 @@ impl Stage {
             .chain(self.strewing.missing())
             .chain(self.sprites.missing())
             .chain(self.of_particles.missing())
+            .chain(self.of_decals.missing())
             .cloned()
             .collect()
     }
@@ -814,6 +822,7 @@ impl Stage {
                 .or_else(|| world.get(entity).and_then(reach_of_a_shape))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)
+                .or_else(|| world.get(entity).map(reach_of_a_decal))
                 .or_else(|| world.get(entity).map(reach_of_particles))?,
         })
     }
@@ -1444,6 +1453,8 @@ impl Stage {
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.of_particles
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        self.of_decals
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world);
 
         let plays = !self.is_still();
 
@@ -1551,6 +1562,12 @@ impl Stage {
             self.finer.follow(&mut self.world, passed);
         }
 
+        {
+            let _decals = span("follow the decals");
+
+            self.of_decals.follow(&mut self.game.world, &mut self.world);
+        }
+
         let plays = !self.is_still();
 
         {
@@ -1570,6 +1587,7 @@ impl Stage {
             sprites,
             shapes,
             of_particles,
+            of_decals,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -1654,6 +1672,7 @@ impl Stage {
             |particles| of_particles.pages_of(particles),
             &mut shown.emitters,
         );
+        decals_into(world, of_decals, &mut shown.decals);
 
         let mut whole = world.query_filtered::<(
             Option<&scene::Sky>,

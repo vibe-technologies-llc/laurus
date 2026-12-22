@@ -5,10 +5,10 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Coding, Corner, Grid, Sets};
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Clouds, ColoursIn, Cone, Cut, Effort, Emitter, Error, Exposure, Finish, Fog, Gpu,
-    INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, ParticlesDrawn, Placing,
-    Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness, Studio, Texels, Textured,
-    Traced, Turns, Validation, View, Wind, World,
+    Aspect, Clouds, ColoursIn, Cone, Cut, Decal, DecalsDrawn, Effort, Emitter, Error, Exposure,
+    Finish, Fog, Gpu, INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, ParticlesDrawn,
+    Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness, Studio, Texels,
+    Textured, Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -59,6 +59,8 @@ pub(crate) struct Lit {
     pub(crate) murks: Vec<Murk>,
     pub(crate) emitters: Vec<Vec<Emitter>>,
     pub(crate) particles: ParticlesDrawn,
+    pub(crate) decals: Vec<Decal>,
+    pub(crate) decals_drawn: DecalsDrawn,
     pub(crate) clouds: Option<Clouds>,
     size: Size,
     pub(crate) wind: Option<Wind>,
@@ -215,6 +217,8 @@ impl Lit {
             murks: Vec::new(),
             emitters: Vec::new(),
             particles: ParticlesDrawn::default(),
+            decals: Vec::new(),
+            decals_drawn: DecalsDrawn::default(),
             clouds: None,
             size: PICTURE,
             gpu,
@@ -271,6 +275,7 @@ impl Lit {
                         .get(frame)
                         .or(self.emitters.last())
                         .map_or(&[], Vec::as_slice),
+                    decals: &self.decals,
                     clouds: self.clouds,
                     wind: self.wind.map(|wind| Wind {
                         seconds: wind.seconds + self.seconds_a_frame * frame as f64,
@@ -292,6 +297,7 @@ impl Lit {
         let light = filmed.light;
 
         self.particles = filmed.spent.particles;
+        self.decals_drawn = filmed.spent.decals;
 
         assert!(light.iter().flatten().all(|part| part.is_finite()));
 

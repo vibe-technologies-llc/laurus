@@ -93,8 +93,9 @@ spot = { inner = 20.0, outer = 45.0 }
   `colour` and `forward`, which `thins_over` so many metres at its edges. It turns, moves and grows with its entity
   (`murk_a_scene_asks_for_stands_where_its_entity_does_and_as_large_as_it`).
 - **`particles` are smoke, fire, sparks and dust let go where an entity stands** (`particles.md`).
+- **A `decal` lays pictures over the surfaces in a box about its entity** (`decals.md`).
 - **`static` says a thing never moves** (`Static`): it is lit as still, which is what a cache of bounced light is made of.
-  Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` however far up, is
+  Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` or a `walker` however far up, is
   lit as what moves, and that is said in the log once (`what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body`);
   the scene's crate knows no body, so it is not refused. `bakes` says whether its light goes into the cache.
 - **`clouds` are of the whole scene**: the share of the sky they `covers`, the `level` of their base above the sea, how

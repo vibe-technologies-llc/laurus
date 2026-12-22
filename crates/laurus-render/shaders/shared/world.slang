@@ -1,6 +1,7 @@
 module world;
 
 import generated.colour;
+import shared.laidover;
 import shared.viewed;
 import shared.shape;
 
@@ -63,6 +64,8 @@ static const float SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER = 0.4;
 static const float LEAST_OF_A_WAVE_SEEN = 1e-3;
 static const float LEAST_ABOVE_THE_WATER = 0.01;
 static const float CARRIES_THE_SHORTER_BY = 2.0;
+static const float LEAST_LEFT_BARE = 1.0 / 512.0;
+static const float REFLECTED_BY_PAINT = 0.04;
 
 public struct Instance
 {
@@ -77,6 +80,7 @@ public struct Instance
     public uint slotAmongTheBoughs;
     public uint beside;
     public uint stillness;
+    public uint thing;
     public uint clusters;
     public uint coarseFrom;
 };
@@ -189,6 +193,47 @@ struct Read
 {
     float2 at;
     Reach reach;
+};
+
+public struct Footprint
+{
+    public float3 over;
+    public float3 under;
+    public float metresAcross;
+
+    public static Footprint ofAPixel(float3 over, float3 under)
+    {
+        Footprint footprint;
+
+        footprint.over = over;
+        footprint.under = under;
+        footprint.metresAcross = -1.0;
+
+        return footprint;
+    }
+
+    public static Footprint ofARay(float metresAcross)
+    {
+        Footprint footprint;
+
+        footprint.over = 0.0;
+        footprint.under = 0.0;
+        footprint.metresAcross = metresAcross;
+
+        return footprint;
+    }
+
+    public bool isOfARay()
+    {
+        return metresAcross >= 0.0;
+    }
+};
+
+public struct Bared
+{
+    public uint smooth;
+    public float metalness;
+    public float reflects;
 };
 
 public struct Laying
@@ -684,6 +729,7 @@ struct Looks
     float3 diffuse;
     float3 specular;
     float roughness;
+    float metalness;
 };
 
 float3 reflectedInColour(Laying laying)
@@ -705,6 +751,11 @@ float3 reflectedInColour(Laying laying)
     return min(reflects, 1.0) * strength;
 }
 
+float2 finishIn(Material material, float4 held)
+{
+    return (material.flags & ROUGHNESS_IN_GREEN) != 0 ? held.gb : held.rg;
+}
+
 Looks looksOf(Material material, Laying laying)
 {
     float3 colour = colourOf(material, laying.at, laying.reach).rgb;
@@ -724,6 +775,7 @@ Looks looksOf(Material material, Laying laying)
         looks.diffuse = colour * (1.0 - strongest);
         looks.specular = specular.rgb;
         looks.roughness = 1.0 - specular.a;
+        looks.metalness = 0.0;
     }
     else
     {
@@ -733,7 +785,7 @@ Looks looksOf(Material material, Laying laying)
         if (material.surfaceTexture != NO_TEXTURE)
         {
             float4 held = sampled(material.surfaceTexture, laying.by(material, SET_OF_THE_SURFACE));
-            float2 found = (material.flags & ROUGHNESS_IN_GREEN) != 0 ? held.gb : held.rg;
+            float2 found = finishIn(material, held);
 
             roughness *= found.x;
             metalness *= found.y;
@@ -748,6 +800,7 @@ Looks looksOf(Material material, Laying laying)
         }
 
         looks.roughness = roughness;
+        looks.metalness = metalness;
     }
 
     looks.diffuse = saturate(working(looks.diffuse, material.flags));
@@ -847,6 +900,7 @@ struct Laid
         laid.looks.diffuse = 0.0;
         laid.looks.specular = 0.0;
         laid.looks.roughness = 0.0;
+        laid.looks.metalness = 0.0;
         laid.normal = 0.0;
 
         return laid;
@@ -1164,7 +1218,189 @@ float3 mirroringWhatIsAbove(float3 normal, float3 facing, float3 toward)
     return lacks > 0.0 ? normalize(toward + normalize(mirrored + facing * lacks)) : normal;
 }
 
-public Surface surfaceOf(Instance instance, Reached reached, Material material, Laying laying, float3 toward)
+struct Coat
+{
+    float3 colour;
+    float3 leans;
+    float2 finish;
+    float4 bare;
+
+    static Coat none()
+    {
+        Coat coat;
+
+        coat.colour = 0.0;
+        coat.leans = 0.0;
+        coat.finish = 0.0;
+        coat.bare = 1.0;
+
+        return coat;
+    }
+
+    bool isThere()
+    {
+        return any(bare < 1.0);
+    }
+
+    bool hidesAll()
+    {
+        return all(bare < LEAST_LEFT_BARE);
+    }
+};
+
+Read readOn(Decal decal, float3 within, Footprint footprint)
+{
+    float3 rightward = decal.rightward() * 0.5;
+    float3 downward = decal.upward() * -0.5;
+    Read read;
+
+    read.at = float2(within.x, -within.y) * 0.5 + 0.5;
+    read.reach.over = heldToATexture(
+        float2(dot(rightward, footprint.over), dot(downward, footprint.over)));
+    read.reach.under = heldToATexture(
+        float2(dot(rightward, footprint.under), dot(downward, footprint.under)));
+    read.reach.level = footprint.isOfARay()
+        ? footprint.metresAcross * sqrt(length(rightward) * length(downward))
+        : -1.0;
+
+    return read;
+}
+
+float wideEnoughToBeSeen(Decal decal, float3 place, Footprint footprint)
+{
+    if (footprint.isOfARay())
+    {
+        return 1.0;
+    }
+
+    float across = 2.0 / max(length(decal.rightward()), length(decal.upward()));
+
+    return saturate(across / metresOfAShownPixel(length(place)) - 1.0);
+}
+
+float3 leansBy(Decal decal, Material material, Read read, float3 normal)
+{
+    float3 leaned = leanedBy(material, read);
+    float3 right = decal.rightward();
+    float3 tangent = right - normal * dot(normal, right);
+
+    tangent /= max(length(tangent), 1e-20);
+
+    return tangent * leaned.x + cross(normal, tangent) * leaned.y + normal * (leaned.z - 1.0);
+}
+
+Coat coatOver(uint instance, Surface surface, uint smooth, Footprint footprint)
+{
+    float3 place = amongTheDecals(surface.place);
+    Uppermost uppermost = uppermostOver(
+        place,
+        instances[instance].stillness,
+        instances[instance].thing);
+    Coat coat = Coat.none();
+
+    for (uint found = 0; found < MOST_OVER_A_PLACE && !coat.hidesAll(); found++)
+    {
+        uint above = uppermost.at(found);
+
+        if (above == 0)
+        {
+            break;
+        }
+
+        Decal decal = decals[above - 1];
+        float3 within = decal.within(place);
+        float seen = decal.faded(within.z, unfolded(unpackSnorm2x16ToFloat(smooth)))
+            * wideEnoughToBeSeen(decal, surface.place, footprint);
+
+        if (seen <= 0.0)
+        {
+            continue;
+        }
+
+        Material material = materials[decal.material];
+        Read read = readOn(decal, within, footprint);
+        float4 colour = decal.colour * colourOf(material, read.at, read.reach);
+        float2 finish = float2(decal.roughness, decal.metalness);
+        float4 covers = decal.strengths * (seen * saturate(colour.a));
+
+        if (material.surfaceTexture != NO_TEXTURE)
+        {
+            finish *= finishIn(material, sampled(material.surfaceTexture, read));
+        }
+
+        if (material.reliefTexture != NO_TEXTURE)
+        {
+            coat.leans += leansBy(decal, material, read, surface.normal) * (coat.bare.y * covers.y);
+        }
+        else
+        {
+            covers.y = 0.0;
+        }
+
+        coat.colour += saturate(working(colour.rgb, material.flags)) * (coat.bare.x * covers.x);
+        coat.finish += saturate(finish) * coat.bare.zw * covers.zw;
+        coat.bare *= 1.0 - covers;
+    }
+
+    return coat;
+}
+
+void wears(inout Surface surface, Coat coat, Bared bared)
+{
+    float metalness = bared.metalness;
+    bool isMostlyMetal = metalness > 0.5;
+    float3 colour = isMostlyMetal
+        ? (surface.specular - bared.reflects * (1.0 - metalness)) / metalness
+        : surface.diffuse / (1.0 - metalness);
+    float3 reflected = isMostlyMetal
+        ? float3(bared.reflects)
+        : (surface.specular - colour * metalness) / (1.0 - metalness);
+
+    colour = coat.colour + colour * coat.bare.x;
+    reflected = lerp(float3(REFLECTED_BY_PAINT), reflected, coat.bare.x);
+    metalness = coat.finish.y + metalness * coat.bare.w;
+
+    surface.diffuse = saturate(colour * (1.0 - metalness));
+    surface.specular = saturate(lerp(reflected, colour, metalness));
+    surface.roughness = saturate(coat.finish.x + surface.roughness * coat.bare.z);
+    surface.normal = normalize(surface.normal + coat.leans);
+}
+
+public void wearsItsDecals(
+    inout Surface surface,
+    Bared bared,
+    uint instance,
+    Footprint footprint,
+    float3 toward)
+{
+    if (frame.twigsOfTheDecals == 0 || surface.transmission > 0.0 || surface.waved)
+    {
+        return;
+    }
+
+    Coat coat = coatOver(instance, surface, bared.smooth, footprint);
+
+    if (coat.isThere())
+    {
+        wears(surface, coat, bared);
+        surface.normal = leaningToward(surface.normal, toward);
+    }
+}
+
+float3 leaningToward(float3 normal, float3 toward)
+{
+    float leaning = dot(normal, toward);
+
+    return leaning < 1e-2 ? normalize(normal + toward * (1e-2 - leaning)) : normal;
+}
+
+public Surface surfaceOf(
+    Instance instance,
+    Reached reached,
+    Material material,
+    Laying laying,
+    float3 toward,
+    out Bared bared)
 {
     Looks looks;
     Surface surface;
@@ -1232,17 +1468,20 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     surface.bulge = max(dot(bulge, surface.facing), 0.0);
     surface.strays = 0.0;
 
+    float3 smooth = (material.flags & GROUND) != 0
+        ? surface.normal
+        : dot(reached.normal, surface.normal) < 0.0 ? -reached.normal : reached.normal;
+
+    bared.smooth = packSnorm2x16(folded(smooth));
+    bared.metalness = looks.metalness;
+    bared.reflects = material.reflects;
+
     if (surface.waved)
     {
         surface.normal = mirroringWhatIsAbove(surface.normal, surface.facing, toward);
     }
 
-    float leaning = dot(surface.normal, toward);
-
-    if (leaning < 1e-2)
-    {
-        surface.normal = normalize(surface.normal + toward * (1e-2 - leaning));
-    }
+    surface.normal = leaningToward(surface.normal, toward);
 
     return surface;
 }

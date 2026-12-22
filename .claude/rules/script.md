@@ -295,5 +295,8 @@ its `struck_over`, so a script's push and a thrown ball fell it alike. They are 
 **What `breaks` is broken by `strike(thing, at, impulse)`** too, which gives whether the blow is hard enough; it breaks in the step to come,
 and `told("broke", thing)` is called of it and all above it. Setting `is_broken` breaks it where it stands (`breaking.md`).
 
+**A mark is left by `leave_mark(met, decal)`** where a ray met something, or `leave_mark(on, at, facing, decal)`
+(`decals.md`).
+
 **Particles are let go by `burst(particles, how_many)`, `start_particles(particles)` and `stop_particles(particles)`**,
 `VERBS` of `particles.rs` (`particles.md`).

@@ -14,7 +14,7 @@ use crate::{
     moment::of_every,
     part::{Part, Wrong},
     parts::{
-        Clouds, Flat, FlatShape, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place,
+        Clouds, Decal, Flat, FlatShape, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place,
         Region, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     showing::Group,
@@ -225,6 +225,7 @@ impl Default for Registry {
             .with::<Fog>()
             .with::<Clouds>()
             .with::<Murk>()
+            .with::<Decal>()
             .with::<Particles>()
             .with::<Water>()
             .with::<Wind>()

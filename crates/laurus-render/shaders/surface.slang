@@ -83,8 +83,18 @@ float4 whereTheSkyWas(float3 along)
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
 {
-    uint2 pixel = thread.xy;
+    resolves<false>(thread.xy);
+}
 
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void decalledMain(uint3 thread : SV_DispatchThreadID)
+{
+    resolves<true>(thread.xy);
+}
+
+void resolves<let SHOWS_DECALS : bool>(uint2 pixel)
+{
     if (any(pixel >= frame.size))
     {
         return;
@@ -139,9 +149,23 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     laying.under = nextUnder - between;
 
     Material material = tinted(materials[instance.material], instance, found.y, between);
-    Surface surface = surfaceOf(instance, reached, material, laying, -normalize(along));
+    float3 toward = -normalize(along);
+    Bared bared;
+    Surface surface = surfaceOf(instance, reached, material, laying, toward, bared);
 
-    takesItsTurnToTell(thread.xy);
+    if (SHOWS_DECALS)
+    {
+        wearsItsDecals(
+            surface,
+            bared,
+            found.x - 1,
+            Footprint.ofAPixel(
+                (b - a) * laying.over.x + (c - a) * laying.over.y,
+                (b - a) * laying.under.x + (c - a) * laying.under.y),
+            toward);
+    }
+
+    takesItsTurnToTell(pixel);
     tellsWhatAPixelWants(material, laying);
 
     float3 before = placed(

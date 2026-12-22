@@ -894,10 +894,14 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
 {
     Opening opening = {};
 
-    return gathered(opening, first, bounces, chance);
+    return gathered<true>(opening, first, bounces, chance);
 }
 
-Along gathered(inout Opening opening, Ray first, uint bounces, inout Chance chance)
+Along gathered<let SHOWS_DECALS : bool>(
+    inout Opening opening,
+    Ray first,
+    uint bounces,
+    inout Chance chance)
 {
     Ray ray = first;
     Along found;
@@ -980,6 +984,7 @@ Along gathered(inout Opening opening, Ray first, uint bounces, inout Chance chan
         }
 
         float width = 0.0;
+        Bared bared;
 
         if (!isInTheFog)
         {
@@ -1020,7 +1025,7 @@ Along gathered(inout Opening opening, Ray first, uint bounces, inout Chance chan
 
             Laying laying = layingAlong(instance, hit, reached, width, ray.along);
 
-            surface = surfaceOf(instance, reached, material, laying, -ray.along);
+            surface = surfaceOf(instance, reached, material, laying, -ray.along, bared);
             remembersWhatARayMet(instance.material, laying, step);
 
             if (step == 0)
@@ -1067,6 +1072,16 @@ Along gathered(inout Opening opening, Ray first, uint bounces, inout Chance chan
             if (isSpent && (surface.transmission <= 0.0 || passed == MOST_PASSED_FREELY))
             {
                 break;
+            }
+
+            if (SHOWS_DECALS)
+            {
+                wearsItsDecals(
+                    surface,
+                    bared,
+                    hit.instance,
+                    Footprint.ofARay(width / max(abs(dot(surface.facing, ray.along)), 0.1)),
+                    -ray.along);
             }
 
             lobes = lobesOf(surface, -ray.along);
@@ -1183,7 +1198,7 @@ public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, ino
     opening.along = along;
     opening.far = far;
 
-    Along gatheredAfter = gathered(opening, first, bounces > 0 ? bounces - 1 : 0, chance);
+    Along gatheredAfter = gathered<false>(opening, first, bounces > 0 ? bounces - 1 : 0, chance);
 
     found.share = opening.met.share;
     found.far = opening.met.share > 0.0 ? opening.seenAt : opening.met.far;

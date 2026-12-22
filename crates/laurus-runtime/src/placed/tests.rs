@@ -41,6 +41,10 @@ fn what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body()
     );
     assert_eq!(
         placed.stillness_of(lamp, (None, None), &hanging),
+        Stillness::Stands
+    );
+    assert_eq!(
+        placed.stillness_of(crate_on_a_cart, (None, None), &hanging),
         Stillness::Moves
     );
     assert!(placed.told_it_moves.contains(&nail) && placed.told_it_moves.contains(&pillar));

@@ -145,6 +145,7 @@ impl Dressed<'_> {
             slot_among_the_boughs: glows.slot,
             beside: mesh.beside(),
             stillness: placing.stillness.mask(),
+            thing: placing.thing(),
             bottom: [cast.bottom as u32, (cast.bottom >> 32) as u32],
             box_centre: cast.over.centre.to_array(),
             box_halves: cast.over.half.to_array(),

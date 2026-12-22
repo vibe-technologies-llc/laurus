@@ -14,6 +14,7 @@ use laurus_vk::{
 
 use crate::{
     culling::{Culled, Culls, Cuts, DrawnCluster},
+    decals::DecalsDrawn,
     developing::Developing,
     display::{display_for, display_seen_under},
     error::{Error, Result},
@@ -56,6 +57,7 @@ pub struct Studio {
     sent: u32,
     lamps: Option<LampsLit>,
     particles: ParticlesDrawn,
+    decals: DecalsDrawn,
     culls: Option<Culls>,
     cuts: Option<Cuts>,
     accounts: bool,
@@ -86,6 +88,7 @@ pub struct Spent {
     pub rays: Option<Rays>,
     pub lamps: Option<LampsLit>,
     pub particles: ParticlesDrawn,
+    pub decals: DecalsDrawn,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -98,6 +101,7 @@ pub struct Sighting {
     pub clusters: Vec<DrawnCluster>,
     pub lamps: Option<LampsLit>,
     pub particles: ParticlesDrawn,
+    pub decals: DecalsDrawn,
 }
 
 #[derive(Default)]
@@ -111,6 +115,7 @@ struct Times {
     rays: Option<Rays>,
     lamps: Option<LampsLit>,
     particles: ParticlesDrawn,
+    decals: DecalsDrawn,
 }
 
 impl Times {
@@ -142,6 +147,7 @@ impl Times {
             rays: self.rays,
             lamps: self.lamps,
             particles: self.particles,
+            decals: self.decals,
         }
     }
 }
@@ -169,6 +175,7 @@ impl Studio {
                 sent: 0,
                 lamps: None,
                 particles: ParticlesDrawn::default(),
+                decals: DecalsDrawn::default(),
                 culls: None,
                 cuts: None,
                 accounts: false,
@@ -279,6 +286,7 @@ impl Studio {
                 .collect(),
             lamps: readied.lamps_lit(),
             particles: readied.particles,
+            decals: readied.decals_drawn,
         };
 
         eye.saw(readied);
@@ -347,6 +355,7 @@ impl Studio {
             times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
             times.lamps = self.lamps;
             times.particles = self.particles;
+            times.decals = self.decals;
 
             if let Some(filmed) = filmed {
                 return Ok(Filmed {
@@ -415,6 +424,7 @@ impl Studio {
             times.sent += self.sent;
             times.lamps = self.lamps;
             times.particles = self.particles;
+            times.decals = self.decals;
             times.adds(self.recorder.timed());
         }
 
@@ -575,6 +585,7 @@ impl Studio {
         self.sent = readied.sent.count();
         self.lamps = readied.lamps_lit();
         self.particles = readied.particles;
+        self.decals = readied.decals_drawn;
 
         let light = reading.map(|reading| ran.pixels(reading));
 
@@ -664,6 +675,7 @@ impl Studio {
         self.sent = readied.sent.count();
         self.lamps = readied.lamps_lit();
         self.particles = readied.particles;
+        self.decals = readied.decals_drawn;
 
         let filmed = readings.map(|(light, shown)| Filmed {
             light: ran.pixels(light),

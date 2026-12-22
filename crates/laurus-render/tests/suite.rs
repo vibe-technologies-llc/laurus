@@ -4,6 +4,7 @@ mod clouds;
 mod crowded;
 mod crowds;
 mod culled;
+mod decals;
 mod developing;
 mod dressing;
 mod edges;

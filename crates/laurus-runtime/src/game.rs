@@ -49,6 +49,7 @@ use crate::{
         Rollings, Shot, cutscenes_are_known, cutscenes_go_on, in_a_cutscene,
         scripts_hear_what_is_over,
     },
+    decals::{self, marks_go},
     driving::{
         self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
         wheels_turn,
@@ -386,6 +387,7 @@ impl Default for Game {
             .resource_mut::<Scripts>()
             .also_know(sprites::PAINTING_VERBS);
         world.resource_mut::<Scripts>().also_know(particles::VERBS);
+        world.resource_mut::<Scripts>().also_know(decals::VERBS);
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);
         world.resource_mut::<Scripts>().also_know(minds::VERBS);
@@ -438,7 +440,7 @@ impl Default for Game {
         );
         fixed.add_systems(figures_go_limp.told().in_set(Limp::Falls));
         fixed.add_systems(
-            (limp_figures_lie_and_rise, things_break, pieces_go)
+            (limp_figures_lie_and_rise, things_break, pieces_go, marks_go)
                 .told()
                 .chain()
                 .in_set(Limp::Lies),

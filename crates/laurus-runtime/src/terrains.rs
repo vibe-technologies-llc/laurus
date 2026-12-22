@@ -918,7 +918,7 @@ impl Terrains {
                     turned: standing.turned,
                     at: standing.at,
                     pose: None,
-                    stillness: Stillness::Moves,
+                    stillness: Stillness::Stands,
                 })
             })
         })

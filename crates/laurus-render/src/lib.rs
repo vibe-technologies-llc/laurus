@@ -7,6 +7,7 @@ mod clouds;
 mod clustered;
 mod crowd;
 mod culling;
+mod decals;
 mod developing;
 mod display;
 mod encoding;
@@ -66,6 +67,7 @@ pub use crate::{
     clustered::bytes_of_a_hierarchy,
     crowd::{BedId, Crowd, Detail, Details, MOST_DETAILS, Sprig, Wind},
     culling::{Culled, CulledClusters, Culls, Cuts, DrawnCluster},
+    decals::{Decal, DecalsDrawn, FallsOn, Leaning, MOST_DECALS, Strengths},
     developing::developed_into,
     display::display_for,
     error::{Error, Result},

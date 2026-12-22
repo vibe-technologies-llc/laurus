@@ -50,6 +50,9 @@ lamp = { lumens = 900 }
 [entities."street/door"]
 gone = true
 
+[entities.decal]
+decal = { picture = "sign.png", size = [1, 2, 0.5], falls_on = "parent", leans = 60 }
+
 [entities.murk]
 murk = { shape = "ball", size = [1, 2, 3], colour = [0.5, 0, 1] }
 particles = { from = "box", size = [1, 2, 3], ripe_colour = [1, 0.5, 0.1], let_go = 4294967295 }

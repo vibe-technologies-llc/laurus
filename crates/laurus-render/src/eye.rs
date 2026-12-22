@@ -1,4 +1,4 @@
-use std::{cell::OnceCell, collections::BTreeMap, mem, time::Duration};
+use std::{cell::OnceCell, collections::BTreeMap, mem, sync::Arc, time::Duration};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
@@ -12,6 +12,7 @@ use crate::{
     clouds::{Clouding, Clouds, Overcast},
     crowd::{BedId, Crowd, Standing, Wind, shares},
     culling::{Culls, Cuts, Judging, Remembered, SLOTS_OF_A_GROUP, Sorted},
+    decals::{Decal, Decals, DecalsDrawn, Said, SeenFrom},
     error::{Error, Result},
     heavens::{Charted, Overhead},
     lampward::{Mapped, Maps, Throwing, Wanting},
@@ -177,6 +178,7 @@ struct Looked {
     fog: Option<Fog>,
     murks: Vec<Murk>,
     emitters: Vec<Emitter>,
+    decals: Arc<[Decal]>,
     clouds: Option<Clouds>,
     effort: Effort,
 }
@@ -215,6 +217,7 @@ pub struct Eye {
     rays_counted: u32,
     index: u32,
     pub(crate) adrift: Berth,
+    decals: Decals,
     lighting: Lighting,
     lights_numbered: u32,
     lights_seen: u32,
@@ -280,6 +283,8 @@ pub(crate) struct Readied {
     pub lamplit: Option<Lamplit>,
     pub wafted: Option<Wafted>,
     pub particles: ParticlesDrawn,
+    pub decals: Said,
+    pub decals_drawn: DecalsDrawn,
     pub strewn: Option<Strewn>,
     pub written: OnceCell<Written>,
     pub judging: Judging,
@@ -639,6 +644,14 @@ impl Eye {
         };
         let (emitters, particles) = those_shown(scene.emitters, &seen);
 
+        let (decals, decals_drawn) = self.decals.said(
+            scene.decals,
+            &SeenFrom {
+                eye: view.position,
+                radians_of_a_pixel: 2.0 * basis.tangents.y / shown.height as f32,
+            },
+        );
+
         let looked = Looked {
             view: *view,
             shown,
@@ -650,6 +663,7 @@ impl Eye {
             fog: scene.fog,
             murks: scene.murks.to_vec(),
             emitters,
+            decals: Arc::clone(&decals.shown),
             clouds: scene.clouds,
             effort: effort.however_hurried(),
         };
@@ -789,6 +803,8 @@ impl Eye {
             cool_star: stars.map_or(Vec3::ZERO, |stars| stars.cool).to_array(),
             shows_stars: stars.is_some().into(),
             stars_turned: stars.map_or([1.0, 0.0], |stars| stars.turned),
+            eye_from_the_decals: (view.position - decals.from).as_vec3().to_array(),
+            twigs_of_the_decals: decals.twigs,
             murks,
             tells_one_in: heeded.map_or(0, |_| self.tells.one_in()),
             ticks: world.ticks(),
@@ -859,6 +875,8 @@ impl Eye {
             lamplit,
             wafted,
             particles,
+            decals,
+            decals_drawn,
             strewn,
             written: OnceCell::new(),
             judging,
@@ -936,6 +954,7 @@ impl Eye {
         self.stood.saw(moved);
         self.berths.saw(readied.sent);
         self.adrift.saw(readied.wafted, readied.particles);
+        self.decals.saw(readied.decals_drawn);
         self.clouding.saw(readied.overcast);
         self.lasting.saw();
         self.strewn_before = readied

@@ -1396,7 +1396,7 @@ fn what_is_gripped_follows(world: &mut World) {
     }
 }
 
-fn place_at(stands: &Affine3A) -> Place {
+pub(crate) fn place_at(stands: &Affine3A) -> Place {
     let (size, turned, at) = stands.to_scale_rotation_translation();
     let scale = size.abs().element_sum() / 3.0;
 

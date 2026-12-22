@@ -8,7 +8,7 @@ use bevy_ecs::{
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
 };
-use laurus_physics::{Body, Breaks, Cloth, Shard};
+use laurus_physics::{Body, Breaks, Cloth, Shard, Walker};
 use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{FlatShape, Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
 
@@ -45,7 +45,8 @@ type MayStandOtherwise = (
     Option<Ref<'static, Draped>>,
 );
 type Shows = (With<Model>, With<Standing>, Without<Afar>);
-type Hanging<'w, 's> = Query<'w, 's, (Option<&'static ChildOf>, Has<Body>)>;
+type Carries = (Has<Body>, Has<Walker>);
+type Hanging<'w, 's> = Query<'w, 's, (Option<&'static ChildOf>, Carries)>;
 type Asked = (
     Query<'static, 'static, MayStandOtherwise, Without<Afar>>,
     Query<'static, 'static, Entity, Shows>,
@@ -86,11 +87,12 @@ fn is_carried(hanging: &Hanging<'_, '_>, entity: Entity) -> bool {
     let mut at = Some(entity);
 
     for _ in 0..DEEPEST_HANGING {
-        let Some((parent, has_a_body)) = at.and_then(|entity| hanging.get(entity).ok()) else {
+        let Some((parent, (has_a_body, walks))) = at.and_then(|entity| hanging.get(entity).ok())
+        else {
             return false;
         };
 
-        if has_a_body {
+        if has_a_body || walks {
             return true;
         }
 
@@ -310,17 +312,13 @@ impl Placed {
         (posture, still): (Option<&Posture>, Option<&Static>),
         hanging: &Hanging<'_, '_>,
     ) -> Stillness {
-        if still.is_none() {
-            return Stillness::Moves;
-        }
-
         let moves = posture.is_some() || is_carried(hanging, entity);
 
         if !moves {
-            return Stillness::Still;
+            return still.map_or(Stillness::Stands, |_| Stillness::Still);
         }
 
-        if self.told_it_moves.insert(entity) {
+        if still.is_some() && self.told_it_moves.insert(entity) {
             tracing::warn!(
                 ?entity,
                 "something said to be static is posed or hangs from a body, so it is lit as what moves"

@@ -13,6 +13,9 @@ const HIGH_IN_A_VIEW: Kind = Kind::number(0.01, 1e5, "m");
 const BOX: &str = "box";
 const BALL: &str = "ball";
 const POINT: &str = "point";
+const SCENERY: &str = "scenery";
+const PARENT: &str = "parent";
+const EVERYTHING: &str = "everything";
 pub const RECTANGLE: &str = "rectangle";
 pub const DISC: &str = "disc";
 pub const POLYGON: &str = "polygon";
@@ -380,6 +383,38 @@ crate::part! {
 impl Murk {
     pub fn is_a_ball(&self) -> bool {
         self.shape == BALL
+    }
+}
+
+crate::part! {
+    "decal" => Decal says "Pictures laid over the surfaces that lie in a box about its entity, as paint, dirt or a mark a game leaves." {
+        picture: String = String::new(), Kind::Text, "The picture of its colour, which shows what is under it where it is clear; nothing covers the whole box.";
+        relief: String = String::new(), Kind::Text, "The picture of how it is raised and sunk.";
+        finish: String = String::new(), Kind::Text, "The picture of how rough it is, in green, and of what is metal, in blue; a grey one says how rough alone where metal is 0.";
+        size: [f64; 3] = [1.0, 1.0, 0.5], Kind::Size, "How wide, high and deep the box is, in metres; its entity looks along its depth, onto what it is laid on.";
+        tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        opacity: f32 = 1.0, SHARE, "How much all of it shows, from 0 to 1.";
+        colour_shows: f32 = 1.0, SHARE, "How much of its colour covers what is under it, from 0 to 1.";
+        relief_shows: f32 = 1.0, SHARE, "How much of its relief is laid on what is under it, from 0 to 1.";
+        rough_shows: f32 = 1.0, SHARE, "How much of its roughness covers what is under it, from 0 to 1.";
+        metal_shows: f32 = 1.0, SHARE, "How much of whether it is metal covers what is under it, from 0 to 1.";
+        roughness: f32 = 0.7, SHARE, "How rough it is where no picture says, from 0 to 1.";
+        metal: f32 = 0.0, SHARE, "How much of it is metal, from 0 to 1, which what a picture says is multiplied by.";
+        falls_on: String = SCENERY.to_owned(), Kind::OneOf(&[SCENERY, PARENT, EVERYTHING]), "What it is laid on: scenery, which is what no body carries and nothing poses, and what it hangs from; its parent alone, which is what it hangs from; or everything.";
+        leans: f32 = 75.0, Kind::number(0.0, 90.0, "°"), "How far a surface may lean from it before none of it is laid there, in degrees; it fades over the last 15.";
+        fades: f32 = 0.2, SHARE, "The share of its depth it fades over toward each end, from 0 to 1.";
+        over: u32 = 0, Kind::number(0.0, 1e6, ""), "Where it lies in the order of decals; a higher one lies over a lower.";
+        laid: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "Which of the marks a game has left it is, counted from the first; the first go when there are too many, and 0 is none of them.";
+    }
+}
+
+impl Decal {
+    pub fn falls_on_scenery(&self) -> bool {
+        self.falls_on == SCENERY
+    }
+
+    pub fn falls_on_its_parent_alone(&self) -> bool {
+        self.falls_on == PARENT
     }
 }
 

@@ -6,6 +6,7 @@ use laurus_platform::Size;
 use crate::{
     clouds::Clouds,
     crowd::{Crowd, Wind},
+    decals::Decal,
     murk::Murk,
     particles::Emitter,
     placings::Placings,
@@ -13,6 +14,7 @@ use crate::{
     world::MeshId,
 };
 
+const BITS_OF_A_PART: u32 = 32;
 const SUNLIGHT_ABOVE_THE_AIR: f32 = 128_000.0;
 const KELVIN_OF_THE_SUN: f32 = 5772.0;
 const ANGLE_ACROSS_THE_SUN: f32 = 0.0093;
@@ -214,7 +216,14 @@ pub struct Scene<'a> {
     pub fog: Option<Fog>,
     pub murks: &'a [Murk],
     pub emitters: &'a [Emitter],
+    pub decals: &'a [Decal],
     pub clouds: Option<Clouds>,
+}
+
+impl Placing {
+    pub const fn thing(&self) -> u32 {
+        (self.whose >> BITS_OF_A_PART) as u32
+    }
 }
 
 impl Pose {

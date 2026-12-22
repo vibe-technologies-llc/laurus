@@ -47,6 +47,7 @@ pub struct Painter {
     culler: Culler,
     silhouette: Raster,
     surface: Compute,
+    surface_with_decals: Compute,
     grounded: Compute,
     charting: Charting,
     forecast: Forecast,
@@ -112,7 +113,9 @@ pub(crate) fn shows_the_world_from<'a>(
     pass.shares(surface::bound::FRAME, frame)
         .reads_heap(surface::bound::HEAP, &world.heap)
         .reads_ledger(surface::bound::MATERIALS, &world.table)
-        .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated);
+        .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated)
+        .shares(surface::bound::DECALS, &readied.decals.table)
+        .shares(surface::bound::TWIGS, &readied.decals.tree);
 
     if let Some(written) = readied.written.get() {
         pass.reads_records(surface::bound::INSTANCES, written.instances);
@@ -139,6 +142,7 @@ impl Painter {
                 Some(Format::Depth),
             )?,
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
+            surface_with_decals: Compute::new(device, &surface::PROGRAM, &surface::DECALLED_MAIN)?,
             grounded: Compute::new(device, &grounded::PROGRAM, &grounded::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
@@ -256,7 +260,13 @@ impl Painter {
         let away = picture_of(graph, Guide::Away);
         let motion = picture_of(graph, Guide::Motion);
         let room = telling.room(graph);
-        let mut pass = graph.compute(&self.surface, size, &[]);
+        let resolving = if readied.decals.twigs > 0 {
+            &self.surface_with_decals
+        } else {
+            &self.surface
+        };
+
+        let mut pass = graph.compute(resolving, size, &[]);
 
         shows_the_world(&mut pass, world, readied);
         pass.reads(surface::bound::SEEN, seen);

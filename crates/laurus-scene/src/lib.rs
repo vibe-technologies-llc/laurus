@@ -58,9 +58,9 @@ pub use crate::{
     packed::{Packs, Unpacked, Unpacking},
     part::{Look, Part, Wrong, refusal},
     parts::{
-        Clouds, DISC, Flat, FlatShape, Flipbook, Fog, Ground, LINE, Lamp, Model, Murk, POLYGON,
-        Particles, Place, RECTANGLE, Region, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap,
-        View, Water, Wind,
+        Clouds, DISC, Decal, Flat, FlatShape, Flipbook, Fog, Ground, LINE, Lamp, Model, Murk,
+        POLYGON, Particles, Place, RECTANGLE, Region, Sky, Spot, Sprite, Static, Strewn, Terrain,
+        Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},

@@ -7,10 +7,13 @@ use std::{
 use laurus_asset::{ReadAs, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
-use laurus_scene::{Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap};
+use laurus_scene::{
+    Decal, Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap,
+};
 use laurus_script::{Script, files_used_by, quoted_in};
 
 use crate::{
+    decals::pictures_of_a_decal,
     error::{Error, Result},
     export::GAME,
     films::Video,
@@ -143,6 +146,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             let strewn = entity.part::<Strewn>().unwrap_or_default();
             let sprite = entity.part::<Sprite>().unwrap_or_default();
             let tilemap = entity.part::<Tilemap>().unwrap_or_default();
+            let decal = entity.part::<Decal>().unwrap_or_default();
 
             [
                 entity.part::<Terrain>().map(|terrain| terrain.heights),
@@ -166,6 +170,9 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 Some(tilemap.tileset),
                 Some(tilemap.normals),
                 Some(tilemap.glow),
+                Some(decal.picture),
+                Some(decal.relief),
+                Some(decal.finish),
                 entity
                     .part::<Particles>()
                     .map(|particles| particles.picture),
@@ -195,7 +202,11 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
                 .part::<Particles>()
                 .map(|particles| owned(picture_of_particles(&particles)));
 
-            [ground, sprite, tilemap]
+            let decal = entity
+                .part::<Decal>()
+                .map(|decal| pictures_of_a_decal(&decal).map(owned));
+
+            [ground, sprite, tilemap, decal]
                 .into_iter()
                 .flatten()
                 .flatten()

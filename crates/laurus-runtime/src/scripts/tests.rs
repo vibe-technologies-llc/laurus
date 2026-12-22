@@ -17,9 +17,9 @@ use laurus_script::{
 };
 
 use crate::{
-    brought, course, cutscenes, driving, films, game::Game, interface, minds, motion, navigation,
-    net, particles, players, prefabs::PrefabFiles, ragdolls, record, roots::Roots, speech, sprites,
-    verbs,
+    brought, course, cutscenes, decals, driving, films, game::Game, interface, minds, motion,
+    navigation, net, particles, players, prefabs::PrefabFiles, ragdolls, record, roots::Roots,
+    speech, sprites, verbs,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -467,6 +467,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         minds::VERBS,
         ragdolls::VERBS,
         particles::VERBS,
+        decals::VERBS,
         speech::VERBS,
     ]
     .into_iter()

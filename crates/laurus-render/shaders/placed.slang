@@ -59,6 +59,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.slotAmongTheBoughs = berth.slotAmongTheBoughs;
     instance.beside = berth.beside;
     instance.stillness = berth.stillness;
+    instance.thing = berth.thing;
     instance.clusters = berth.clusters;
     instance.coarseFrom = NOTHING_COARSE;
 

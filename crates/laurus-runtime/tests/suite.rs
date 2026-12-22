@@ -6,6 +6,7 @@ mod cloths;
 mod clusters;
 mod cooking;
 mod cutscenes;
+mod decals;
 mod decoding;
 mod exporting;
 mod films;

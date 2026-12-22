@@ -1,0 +1,242 @@
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use glam::{DVec3, Mat3, Vec3};
+use laurus_scene::{Decal, Id, Part, Place, Standing, Whole};
+use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+
+use crate::{
+    decals::drawn_at_or_below,
+    game::STEP,
+    motion::{Grip, Posture, place_at, stands_now},
+    ragdolls::is_told_from_elsewhere,
+};
+
+pub const MOST_MARKS: usize = 512;
+
+const SECONDS_A_MARK_TAKES_TO_GO: f32 = 0.5;
+const COSINE_OF_WHAT_LIES_FLAT: f64 = 0.999;
+const PARENT: &str = "parent";
+const FALLS_ON: &str = "falls_on";
+const REFUSED: &[Refuses] = &[
+    Refuses::Gone,
+    Refuses::TheSceneItself,
+    Refuses::NotAPart,
+    Refuses::Part,
+    Refuses::TooMany,
+];
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "leave_mark",
+        takes: &[("met", Takes::Table), ("decal", Takes::Table)],
+        gives: Gives::Entity,
+        refuses: REFUSED,
+        says: "Lays a decal, given as a table of its fields, where a ray or a sweep met something, facing out of it, on that alone unless falls_on says otherwise, and gives its entity. It goes where that goes and with it, and past 512 marks the first left fade away.",
+        example: "let met = ray(stands_at(me) + vec(0, 1, 0), vec(0, -1, 0), 10);\n\nif met != () {\n    let mark = leave_mark(met, #{ size: vec(0.2, 0.2, 0.1), tint: vec(0.02, 0.02, 0.02) });\n\n    mark.place.roll = random(0, 360);\n}",
+        does: at_what_was_met,
+    },
+    Verb {
+        name: "leave_mark",
+        takes: &[
+            ("on", Takes::Entity),
+            ("at", Takes::Vector),
+            ("facing", Takes::Vector),
+            ("decal", Takes::Table),
+        ],
+        gives: Gives::Entity,
+        refuses: REFUSED,
+        says: "The same on an entity, at a place of the world and facing a way out of it.",
+        example: "leave_mark(me, stands_at(me), vec(0, 1, 0), #{ size: vec(0.2, 0.2, 0.1) });",
+        does: at_a_place,
+    },
+];
+
+#[derive(Clone, Copy)]
+struct Struck {
+    entity: Entity,
+    at: DVec3,
+    facing: Vec3,
+}
+
+fn facing_out(facing: Vec3) -> Mat3 {
+    let up = if f64::from(facing.y.abs()) > COSINE_OF_WHAT_LIES_FLAT {
+        Vec3::NEG_Z
+    } else {
+        Vec3::Y
+    };
+    let right = up.cross(facing).normalize();
+
+    Mat3::from_cols(right, facing.cross(right), facing)
+}
+
+fn as_a_decal(said: &Said) -> Result<Decal, Refusal> {
+    let table = said.as_a_part()?;
+    let mut decal = Decal::read(&table).map_err(|source| Refusal::Part {
+        part: Decal::NAME,
+        source,
+    })?;
+
+    if !table.contains_key(FALLS_ON) {
+        PARENT.clone_into(&mut decal.falls_on);
+    }
+
+    Ok(decal)
+}
+
+fn joint_nearest(world: &World, model: Entity, at: DVec3) -> Option<(String, Place)> {
+    let posture = world.get::<Posture>(model)?;
+    let rig = posture.rig();
+    let standing = stands_now(world, model);
+
+    let (number, stands) = posture
+        .stood()
+        .iter()
+        .enumerate()
+        .filter(|(number, _)| {
+            rig.joints
+                .get(*number)
+                .is_some_and(|joint| rig.joint_named(&joint.name) == Some(*number))
+        })
+        .min_by(|(_, one), (_, other)| {
+            let away = |stands: Vec3| standing.point(stands).distance_squared(at);
+
+            away(one.translation.into()).total_cmp(&away(other.translation.into()))
+        })?;
+
+    Some((rig.joints[number].name.clone(), place_at(stands)))
+}
+
+fn held_at_a_joint(world: &mut World, model: Entity, at: DVec3) -> Entity {
+    let Some((joint, place)) = joint_nearest(world, model, at) else {
+        return model;
+    };
+
+    let mut grips = world.query::<(Entity, &Grip, &ChildOf)>();
+
+    let there = grips
+        .iter(world)
+        .find(|(_, grip, above)| above.parent() == model && grip.joint == joint)
+        .map(|(entity, ..)| entity);
+
+    there.unwrap_or_else(|| {
+        let standing = stands_now(world, model).with(&place);
+
+        world
+            .spawn((Grip { joint }, place, standing, ChildOf(model)))
+            .id()
+    })
+}
+
+fn the_latest(world: &mut World) -> u32 {
+    let mut decals = world.query::<&Decal>();
+
+    decals
+        .iter(world)
+        .map(|decal| decal.laid)
+        .max()
+        .unwrap_or(0)
+}
+
+fn leaves(world: &mut World, struck: Struck, mut decal: Decal) -> Result<Said, Refusal> {
+    let is_the_scene = world
+        .get_entity(struck.entity)
+        .map_err(|_| Refusal::Gone)?
+        .contains::<Whole>();
+
+    if is_the_scene {
+        return Err(Refusal::TheSceneItself);
+    }
+
+    world.resource_mut::<Allowance>().makes(1)?;
+
+    let drawn = drawn_at_or_below(world, struck.entity).unwrap_or(struck.entity);
+    let above = held_at_a_joint(world, drawn, struck.at);
+
+    let standing = Standing {
+        at: struck.at,
+        turned: facing_out(struck.facing),
+    };
+    let place = stands_now(world, above).place_of(&standing);
+
+    decal.laid = the_latest(world).saturating_add(1);
+
+    let mark = world.spawn((decal, place, standing, ChildOf(above))).id();
+
+    Ok(Said::Entity(mark))
+}
+
+fn at_what_was_met(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let met = call.table(0)?;
+    let not_met = || call.refusal(0, Takes::Table);
+
+    let (Some(Said::Entity(entity)), Some(Said::Vector(at)), Some(Said::Vector(facing))) =
+        (met.get("entity"), met.get("at"), met.get("facing"))
+    else {
+        return Err(not_met());
+    };
+    let facing = facing.as_vec3().try_normalize().ok_or_else(not_met)?;
+
+    if !at.is_finite() {
+        return Err(not_met());
+    }
+
+    let struck = Struck {
+        entity: *entity,
+        at: *at,
+        facing,
+    };
+
+    leaves(world, struck, as_a_decal(call.said(1))?)
+}
+
+fn at_a_place(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let struck = Struck {
+        entity: call.entity(0)?,
+        at: call.vector(1)?,
+        facing: call
+            .vector(2)?
+            .as_vec3()
+            .try_normalize()
+            .ok_or_else(|| call.refusal(2, Takes::Vector))?,
+    };
+
+    leaves(world, struck, as_a_decal(call.said(3))?)
+}
+
+pub fn marks_go(world: &mut World) {
+    if is_told_from_elsewhere(world) {
+        return;
+    }
+
+    let mut decals = world.query::<(Entity, &Decal, Option<&Id>)>();
+
+    let mut marks: Vec<(u32, Option<&Id>, Entity)> = decals
+        .iter(world)
+        .filter(|(_, decal, _)| decal.laid > 0)
+        .map(|(entity, decal, id)| (decal.laid, id, entity))
+        .collect();
+
+    let too_many = marks.len().saturating_sub(MOST_MARKS);
+
+    if too_many == 0 {
+        return;
+    }
+
+    marks.sort_unstable();
+
+    let going: Vec<Entity> = marks[..too_many]
+        .iter()
+        .map(|(.., entity)| *entity)
+        .collect();
+
+    for entity in going {
+        let is_gone = world.get_mut::<Decal>(entity).is_some_and(|mut decal| {
+            decal.opacity -= STEP.as_secs_f32() / SECONDS_A_MARK_TAKES_TO_GO;
+
+            decal.opacity <= 0.0
+        });
+
+        if is_gone {
+            world.entity_mut(entity).despawn();
+        }
+    }
+}
