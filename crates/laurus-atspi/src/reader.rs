@@ -11,10 +11,12 @@ use std::{
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, TreeUpdate};
 use accesskit_unix::Adapter;
 use laurus_core::{Asking, ReadId, Reading};
+use laurus_platform::Trees;
 use parking_lot::{Condvar, Mutex};
 
 use crate::{
     error::{Error, Result},
+    grafting::{Grafting, Turn},
     told::{asked_by, tree_of},
 };
 
@@ -25,7 +27,7 @@ const MOST_ASKED_BETWEEN_FRAMES: usize = 64;
 #[derive(Clone)]
 enum Telling {
     Reading(Arc<Reading>),
-    Tree(Arc<TreeUpdate>),
+    Trees(Arc<Trees>),
 }
 
 #[derive(Default)]
@@ -39,6 +41,7 @@ struct ToTell {
 #[derive(Default)]
 struct Between {
     is_listening: AtomicBool,
+    begins_anew: AtomicBool,
     to_tell: Mutex<ToTell>,
     wakes: Condvar,
     asked: Mutex<Vec<ActionRequest>>,
@@ -68,6 +71,7 @@ impl Between {
 impl ActivationHandler for Handles {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
         self.0.is_listening.store(true, Ordering::Release);
+        self.0.begins_anew.store(true, Ordering::Release);
         self.0.changes(|to_tell| to_tell.is_due = true);
 
         None
@@ -92,10 +96,31 @@ impl ActionHandler for Handles {
     }
 }
 
+fn tells_in_turn(adapter: &mut Adapter, between: &Between, grafting: &mut Grafting, trees: &Trees) {
+    let mut next = Some(Turn::default());
+
+    while let Some(turn) = next.take() {
+        adapter.update_if_active(|| {
+            let begins_anew = between.begins_anew.swap(false, Ordering::AcqRel);
+
+            if begins_anew {
+                grafting.begins_anew();
+            }
+
+            let turn = if begins_anew { Turn::default() } else { turn };
+            let (told, after) = grafting.tells(trees, turn);
+
+            next = after;
+            told
+        });
+    }
+}
+
 fn tells(between: &Arc<Between>) {
     let handles = || Handles(between.clone());
     let mut adapter = Adapter::new(handles(), handles(), handles());
     let mut stood_on: Option<ReadId> = None;
+    let mut grafting = Grafting::default();
 
     loop {
         let (telling, has_the_keyboard) = {
@@ -130,7 +155,10 @@ fn tells(between: &Arc<Between>) {
                 stood_on = reading.stands_on;
             }
 
-            Some(Telling::Tree(tree)) => adapter.update_if_active(|| Arc::unwrap_or_clone(tree)),
+            Some(Telling::Trees(trees)) => {
+                tells_in_turn(&mut adapter, between, &mut grafting, &trees);
+            }
+
             None => {}
         }
 
@@ -166,8 +194,8 @@ impl laurus_platform::Reader for Reader {
         self.between.tells(Telling::Reading(Arc::new(reading)));
     }
 
-    fn reads_a_tree(&mut self, tree: TreeUpdate) {
-        self.between.tells(Telling::Tree(Arc::new(tree)));
+    fn reads_trees(&mut self, trees: Trees) {
+        self.between.tells(Telling::Trees(Arc::new(trees)));
     }
 
     fn has_the_keyboard(&mut self, has: bool) {

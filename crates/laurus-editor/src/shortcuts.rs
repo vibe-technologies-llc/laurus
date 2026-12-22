@@ -27,6 +27,8 @@ pub const HELD: [(&str, &[Does]); 2] = [
             ("Turn the eye while a brush is held", "Ctrl and arrows"),
             ("Give a stroke up", "Escape"),
             ("Paint with the tile stood on", "Enter"),
+            ("Go into the game that plays", "Enter"),
+            ("Come out of it, and then stop it", "Escape"),
         ],
     ),
     (

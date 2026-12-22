@@ -7,11 +7,14 @@ use std::{
 use egui::{Key as Pressed, Pos2, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
-use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size, Steer};
+use laurus_platform::{
+    Button as PointerButton, Event, Key, Placed, Position, Press, Size, Steer, Trees,
+};
 use laurus_render::{Account, Area, Effort, Lit, Overlay, View};
 use laurus_runtime::{
-    Around, Beside, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overseer, Oversight,
-    Snapshot, Stage, Wish, begin_a_scene, scene_asked_for,
+    Around, Beside, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overheard, Overseer,
+    Oversight, Snapshot, Stage, Watched, Wish, begin_a_scene, is_asked_of_what_is_played,
+    scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use tracing::Level;
@@ -46,6 +49,7 @@ use crate::{
         guided::begins_a_stroke,
         viewport::{Sight, pointed_out},
     },
+    played::{Under, asked_of_it, told_under_the_view},
     scripts::tab::copied_into,
     settings::Settings,
     shaping::Wielded,
@@ -83,6 +87,7 @@ pub struct Editor {
     to_open: Option<PathBuf>,
     leaves: bool,
     is_in_the_game: bool,
+    overheard: Overheard,
     stood_before_the_game: Option<View>,
     passed: Passed,
     seconds_a_frame: f32,
@@ -168,6 +173,7 @@ impl Editor {
             to_open: None,
             leaves: false,
             is_in_the_game: false,
+            overheard: Overheard::default(),
             stood_before_the_game: None,
             passed: Passed::default(),
             seconds_a_frame: 0.0,
@@ -1120,6 +1126,7 @@ impl Editor {
 
             Wish::OpenSettings => {
                 self.settings.open = true;
+                self.is_in_the_game = false;
 
                 return;
             }
@@ -1453,7 +1460,64 @@ impl Editor {
         }
     }
 
+    fn hears_what_is_asked_of_the_game(&mut self, around: &mut Around<'_>) {
+        let asked = asked_of_it(&mut around.asked_aloud);
+        let Some(watched) = &mut around.watched else {
+            return;
+        };
+
+        if !self.bench.plays {
+            return;
+        }
+
+        for request in asked {
+            self.is_in_the_game = true;
+            is_asked_of_what_is_played(watched.stage, request);
+        }
+    }
+
+    fn tells(
+        &mut self,
+        watched: Option<&Watched<'_>>,
+        (world_in, points): (Area, f32),
+    ) -> Option<Trees> {
+        let whole = self.face.take_what_is_told()?;
+        let viewport = &self.panels.viewport;
+
+        let Some((watched, canvas)) = watched
+            .filter(|_| self.bench.plays && viewport.is_shown)
+            .zip(viewport.canvas)
+        else {
+            self.overheard = Overheard::default();
+
+            return Some(Trees {
+                whole,
+                within: None,
+            });
+        };
+
+        let points = f64::from(points);
+        let under = Under {
+            canvas,
+            placed: Placed {
+                corner: world_in.at.map(|pixels| f64::from(pixels) * points),
+                scale: points,
+            },
+            has_the_keys: self.is_in_the_game,
+        };
+
+        Some(told_under_the_view(
+            whole,
+            &mut self.overheard,
+            watched.stage,
+            under,
+        ))
+    }
+
     fn hears_of_the_game(&mut self, events: &[Event]) {
+        self.is_in_the_game |=
+            mem::take(&mut self.panels.viewport.asks_to_go_in) && self.bench.plays;
+
         for event in events {
             match event {
                 Event::Key {
@@ -1756,6 +1820,8 @@ impl Overseer for Editor {
         let pixels_a_point = 1.0 / around.points_a_pixel;
         let passed_before = self.panels.viewport.is_flying || self.is_in_the_game;
 
+        self.hears_what_is_asked_of_the_game(&mut around);
+
         self.takes_up_a_stage(&around);
         self.shows_the_hub();
         self.bench.files.follow();
@@ -1948,6 +2014,8 @@ impl Overseer for Editor {
             .map(|watched| self.seen_beside(watched.stage, (pixels_a_point, size)))
             .unwrap_or_default();
 
+        let tells = self.tells(watched.as_ref(), (world_in, 1.0 / pixels_a_point));
+
         Ok(Oversight {
             world_in,
             heard: self
@@ -1969,7 +2037,7 @@ impl Overseer for Editor {
             asks_to_paste_the_selection: self.face.takes_the_wish_to_paste_the_selection(),
             writes_at: self.face.writes_at(),
             steers: self.steers.take(),
-            tells: self.face.take_what_is_told(),
+            tells,
         })
     }
 

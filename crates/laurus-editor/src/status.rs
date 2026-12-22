@@ -183,7 +183,7 @@ pub fn status(ui: &mut Ui, bench: &mut Bench, told: &Told, is_in_the_game: bool,
                     let said = if is_in_the_game {
                         "Esc releases the pointer"
                     } else {
-                        "Click the viewport to take control"
+                        "Click the view or press Enter in it to take control"
                     };
 
                     ui.label(

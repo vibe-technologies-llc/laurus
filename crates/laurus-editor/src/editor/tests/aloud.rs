@@ -21,7 +21,10 @@ impl Driven {
         self.asked_aloud = Some(Vec::new());
         self.frame(&[]);
 
-        self.frame(&[]).tells.expect("the editor tells itself")
+        self.frame(&[])
+            .tells
+            .expect("the editor tells itself")
+            .whole
     }
 
     pub fn asks_of(&mut self, starts: &str, action: Action) {
@@ -50,7 +53,8 @@ impl Driven {
             let told = self
                 .frame(&[key_event(Key::Tab, Press::Released)])
                 .tells
-                .expect("the editor tells itself");
+                .expect("the editor tells itself")
+                .whole;
             let stood = node(&told, told.focus);
 
             assert!(

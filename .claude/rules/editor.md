@@ -405,7 +405,8 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
 - **Playing**: F5 plays and stops. The stage is given the document's prefabs first, as the server for agents gives them
   (`mcp.md`), so a file placed since the scene was opened is played like any other
   (`a_prefab_placed_for_the_first_time_is_played_at_once`). Escape first gives the pointer back, so the panels can be used while
-  it plays, then stops. The eye is put back where it stood. The document can be edited meanwhile; the
+  it plays, then stops; a click in the view or Enter in it goes into the game again. What a reader is told of it is in
+  `editor-aloud.md`. The eye is put back where it stood. The document can be edited meanwhile; the
   world that plays does not change until it is played again.
 - **Handles are arithmetic over a `Camera` and two points of the screen** (`handles.rs`), with no state
   and no egui but its points, so they are tested without a window. What is dragged starts each frame

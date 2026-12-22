@@ -1,13 +1,16 @@
+use std::mem;
+
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_core::{Asking, ReadId, Reading};
 use laurus_interface::{Interface, Stroke};
-use laurus_platform::{ActionRequest, Reader as _, TreeUpdate};
+use laurus_platform::{ActionRequest, Placed, Reader as _, TreeUpdate, Trees, WHAT_IS_PLAYED};
 use laurus_scene::Id;
 
 use crate::{
-    backend::Reader,
+    backend::{Reader, asked_by, tree_within},
     error::{Error, Result},
     interface::{Keyboard, Strokes},
+    stage::Stage,
 };
 
 pub struct Aloud {
@@ -39,8 +42,8 @@ impl Aloud {
             .then(|| self.reader.take_what_is_asked_of_the_tree())
     }
 
-    pub fn tells_a_tree(&mut self, tree: TreeUpdate) {
-        self.reader.reads_a_tree(tree);
+    pub fn tells_trees(&mut self, trees: Trees) {
+        self.reader.reads_trees(trees);
     }
 
     pub fn has_the_keyboard(&mut self, has: bool) {
@@ -63,6 +66,26 @@ impl Aloud {
             self.reader.reads(reading.clone());
             self.told = Some(reading);
         }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Overheard {
+    stood_on: Option<ReadId>,
+}
+
+impl Overheard {
+    pub fn reads(&mut self, stage: &Stage, named: &str, placed: Placed) -> TreeUpdate {
+        let reading = reads_the_game(&stage.game.world, named.to_owned());
+        let stood_on_before = mem::replace(&mut self.stood_on, reading.stands_on);
+
+        tree_within(&reading, stood_on_before, WHAT_IS_PLAYED, placed)
+    }
+}
+
+pub fn is_asked_of_what_is_played(stage: &mut Stage, request: ActionRequest) {
+    if let Some(asking) = asked_by(request) {
+        is_asked_of(&mut stage.game.world, asking);
     }
 }
 

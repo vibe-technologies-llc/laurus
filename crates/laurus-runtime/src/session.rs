@@ -1302,8 +1302,8 @@ impl Session {
             .shakes(&mut self.pads, (rumble, &of_one), passed);
 
         if let Some(aloud) = &mut self.aloud {
-            if let Some(tree) = overseen.tells {
-                aloud.tells_a_tree(tree);
+            if let Some(trees) = overseen.tells {
+                aloud.tells_trees(trees);
             }
 
             aloud.has_the_keyboard(self.is_focused);

@@ -22,7 +22,7 @@ pub use crate::{
     },
     pad_state::PadState,
     pen::{Pen, PenButton, PenEnd, tilted_by},
-    reader::{ActionRequest, Reader, TreeUpdate},
+    reader::{ActionRequest, Placed, Reader, TreeId, TreeUpdate, Trees, WHAT_IS_PLAYED},
     window::{Board, Cursor, Decorations, Edge, Framing, Request, Steer, Wait, Window},
     writing::{Surrounding, Writing},
 };

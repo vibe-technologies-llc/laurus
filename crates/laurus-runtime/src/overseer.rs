@@ -2,9 +2,7 @@ use std::time::Duration;
 
 use glam::Vec3;
 use laurus_color::ImageDescription;
-use laurus_platform::{
-    ActionRequest, Cursor, Event, Framing, Key, Size, Steer, TreeUpdate, Writing,
-};
+use laurus_platform::{ActionRequest, Cursor, Event, Framing, Key, Size, Steer, Trees, Writing};
 use laurus_render::{Account, Area, Culled, Gpu, Overlay, Rays, Spot, Timed, View};
 use laurus_scene::Id;
 
@@ -70,7 +68,7 @@ pub struct Oversight {
     pub asks_to_paste_the_selection: bool,
     pub writes_at: Option<Writing>,
     pub steers: Option<Steer>,
-    pub tells: Option<TreeUpdate>,
+    pub tells: Option<Trees>,
 }
 
 pub trait Overseer {

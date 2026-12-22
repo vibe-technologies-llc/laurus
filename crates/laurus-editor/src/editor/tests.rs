@@ -49,6 +49,7 @@ mod motion;
 mod packs;
 mod panels;
 mod particles;
+mod played;
 mod profiler;
 mod read_aloud;
 mod scripts;

@@ -4,6 +4,7 @@ paths:
   - "crates/laurus-runtime/src/reading.rs"
   - "crates/laurus-runtime/src/overseer.rs"
   - "crates/laurus-platform/src/reader.rs"
+  - "crates/laurus-atspi/src/grafting.rs"
 ---
 
 # The editor by keys and read aloud
@@ -30,6 +31,24 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **The view says what is chosen and where it stands**, how far from the eye, and says it anew as it changes while one stays
   in it (`the_view_says_what_is_chosen_and_where_it_stands_and_arrows_move_it`). What is drawn in it is told by nothing else.
 - **The last message is said as it comes** (`the_last_message_is_said_as_it_comes`), by the status bar.
+
+## A game that plays
+
+- **Its panels hang under the view as a tree of their own** (`a_game_that_plays_hangs_under_the_view_and_is_gone_once_it_stops`,
+  `played.rs`): one node under the view's stands for them, and what `Overheard` of the runtime reads of the world that plays, the same
+  `Reading` a window of the game would tell, goes out beside the editor's tree under `WHAT_IS_PLAYED`. A node is known by its tree and its
+  number, so the game's never meet egui's. Both go in one `Trees`, and stopping leaves one of them.
+- **They are placed by the view**: told in the pixels of the picture they are drawn in, moved to its corner and scaled to egui's points
+  (`Placed`, `the_panels_of_a_game_are_told_where_they_are_seen_at_every_scale`).
+- **What is asked of them goes to the game** (`what_a_reader_asks_of_a_game_goes_to_the_game`): it is taken out before egui hears any of it,
+  since egui goes by the number alone. Whoever asks is in the game from then on and has its keys, as after a click in the view, and what was asked
+  of a game that has stopped since is let go.
+- **The reader stands in the game while it has the keys**, on what the game says is stood on, and in the editor once Escape gives them
+  back (`a_reader_stands_in_the_game_while_it_has_the_keys_and_in_the_editor_once_they_are_given_back`). Enter in the view goes in again, which
+  the view says. Settings the game asks for are the editor's own, so they take the keys (`settings_a_game_asks_for_take_the_keys_from_it`).
+- **The game's tree is told after the editor's and stood in only after that** (`Grafting` of `laurus-atspi`): `accesskit` ends the program over a
+  focus within a tree it was not given yet, or a tree whose place it does not know. A reader come anew is told from the beginning.
+- Nothing of it is read from the world while no reader listens (`a_game_that_plays_is_not_told_while_nobody_listens`).
 
 ## By keys
 
@@ -70,11 +89,11 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`a_menu_is_asked_for_by_a_key_and_what_it_was_asked_of_is_gone_back_to`).
 - **What is stood on wears the ring** (`ring`), painted things too, and a hint a pointer would have shown is shown there as well.
 - By the pointer alone, each with another way by keys: the square of colours in the picker, whose numbers are typed instead, lines
-  drawn between states, which their menus make too, and the corners of a flat shape, whose points are typed. A played scene's own panels are
-  not told.
+  drawn between states, which their menus make too, and the corners of a flat shape, whose points are typed.
 
 ## How it is tested
 
 - `reads`, `asks_of` and `stands_on` of `editor/tests/aloud.rs` are what a test hears, asks and is at.
 - **A reader reads the editor over a bus of its own** (`a_reader_hears_the_editor_walks_it_and_presses`): the hosted bus of
-  `laurus-atspi`, on which the test's own program tells the editor's tree with no window.
+  `laurus-atspi`, on which the test's own program tells the editor's tree with no window. A game is begun, gone into, pressed in and stopped,
+  twice, on the same one (`a_reader_begins_a_game_presses_in_it_and_hears_it_go`).

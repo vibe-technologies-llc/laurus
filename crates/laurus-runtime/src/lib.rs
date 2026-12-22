@@ -222,7 +222,7 @@ pub use crate::{
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{DEFINED_IN, Opened, Template, begin_a_scene, making_of, scene_asked_for},
-    reading::Aloud,
+    reading::{Aloud, Overheard, is_asked_of_what_is_played},
     record::Record,
     roots::Roots,
     rumble::Rumbling,

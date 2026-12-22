@@ -387,6 +387,41 @@ fn a_pad_the_system_does_not_know_is_named_within_the_settings_in_any_window() {
 }
 
 #[test]
+fn the_status_bar_says_whole_who_has_the_keys_of_a_game_that_plays_and_lays_nothing_over_it() {
+    let Some(mut driven) = Driven::new("playing-told") else {
+        return;
+    };
+
+    driven.press(Key::F5);
+
+    for who_has_them in ["Esc releases", "Click the view or"] {
+        driven.cuts_nothing_short(who_has_them);
+
+        for (size, scale) in WINDOWS {
+            driven.frame_at(&[], size, scale);
+            driven.frame_at(&[], size, scale);
+
+            let said = &driven.editor.face.said;
+            let (_, told) = said
+                .iter()
+                .find(|(said, _)| said.starts_with(who_has_them))
+                .expect("it is said");
+
+            let over_it = said
+                .iter()
+                .filter(|(_, within)| within != told && within.shrink(1.0).intersects(*told))
+                .collect::<Vec<_>>();
+
+            assert!(over_it.is_empty(), "{over_it:?} at {size:?} times {scale}");
+        }
+
+        driven.press(Key::Escape);
+    }
+
+    assert!(!driven.editor.bench.plays);
+}
+
+#[test]
 fn what_is_copied_is_told_in_the_status_bar_and_leaves_the_rest_of_it_whole() {
     let Some(mut driven) = Driven::new("copying-told") else {
         return;

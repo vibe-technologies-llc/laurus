@@ -1,8 +1,9 @@
 use accesskit::{
-    Action, ActionData, ActionRequest, Live, Node, NodeId, Rect, Role, TextDirection, TextPosition,
-    TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
+    Action, ActionData, ActionRequest, Affine, Live, Node, NodeId, Rect, Role, TextDirection,
+    TextPosition, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading, Typed};
+use laurus_platform::Placed;
 
 pub const WINDOW: NodeId = NodeId(0);
 const WHOLE: f64 = 100.0;
@@ -206,6 +207,27 @@ pub fn tree_of(reading: &Reading, stood_on_before: Option<ReadId>) -> TreeUpdate
         tree_id: TreeId::ROOT,
         focus: reading.stands_on.map_or(WINDOW, node_of),
     }
+}
+
+pub fn tree_within(
+    reading: &Reading,
+    stood_on_before: Option<ReadId>,
+    tree_id: TreeId,
+    placed: Placed,
+) -> TreeUpdate {
+    let mut told = TreeUpdate {
+        tree_id,
+        ..tree_of(reading, stood_on_before)
+    };
+
+    if let Some((_, whole)) = told.nodes.first_mut() {
+        whole.set_role(Role::Group);
+        whole.set_transform(
+            Affine::translate(<(f64, f64)>::from(placed.corner)) * Affine::scale(placed.scale),
+        );
+    }
+
+    told
 }
 
 pub fn asked_by(request: ActionRequest) -> Option<Asking> {

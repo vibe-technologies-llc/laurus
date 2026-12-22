@@ -173,6 +173,8 @@ pub struct Viewport {
     pub is_flying: bool,
     pub is_hovered: bool,
     pub is_in_the_game: bool,
+    pub asks_to_go_in: bool,
+    pub canvas: Option<egui::Id>,
     pub stands_at: Option<View>,
     pub brushes: Brushes,
     pub would_stand: Option<DVec3>,
@@ -209,6 +211,8 @@ impl Default for Viewport {
             is_flying: false,
             is_hovered: false,
             is_in_the_game: false,
+            asks_to_go_in: false,
+            canvas: None,
             stands_at: None,
             brushes: Brushes::default(),
             gripped: None,
@@ -658,6 +662,7 @@ impl Viewport {
         let (_, response) = views_there.remove(worked_in);
 
         self.shown_in = response.rect;
+        self.canvas = Some(response.id);
         self.is_hovered = response.hovered();
         self.had_the_keys = with_the_keys.map(|_| bench.divided.worked_in);
 
@@ -700,6 +705,7 @@ impl Viewport {
             self.pointing = None;
             self.would_stand = None;
             self.brushes.let_go(bench);
+            self.asks_to_go_in = aloud::pressed(ui, &response).opens;
 
             if bench.dragging.over(ui, self.shown_in).is_some() {
                 bench.dragging.aims(

@@ -27,7 +27,7 @@ fn told(bench: &Bench, sight: Option<&Sight<'_>>, brush: Option<&str>) -> String
     };
 
     if bench.plays {
-        return "View, playing".to_owned();
+        return "View, playing. Enter goes into the game, Escape comes out of it".to_owned();
     }
 
     let Some(foremost) = &bench.foremost else {
