@@ -19,7 +19,7 @@ use bevy_ecs::{
     world::World as Entities,
 };
 use glam::{DVec3, Mat3, Vec2, Vec3};
-use laurus_asset::{Library, Role, Texture, Wanted};
+use laurus_asset::{Cells, Laid, Library, ReadAs, Role, Texture, Wanted};
 use laurus_core::{Besides, Filter, span};
 use laurus_platform::Size;
 use laurus_render::{
@@ -99,6 +99,12 @@ struct Dressed {
     material: MaterialId,
     colour: Option<Arc<Texture>>,
     levels: usize,
+    laid: Option<Laid>,
+}
+
+enum Laying {
+    Alike(Option<Laid>),
+    Otherwise,
 }
 
 struct Held {
@@ -114,7 +120,7 @@ struct Tiled {
     coming: bool,
 }
 
-type Kept = BTreeMap<(String, Use), Option<Arc<Texture>>>;
+type Kept = BTreeMap<(String, Use, Cells), Option<Arc<Texture>>>;
 
 struct Dresser {
     library: Library,
@@ -172,6 +178,13 @@ impl Use {
             Self::Colour => Role::CutColour { below: CUT_BELOW },
             Self::Relief => Role::Normal,
             Self::Glow => Role::Colour,
+        }
+    }
+
+    const fn in_cells(self, cells: Cells) -> ReadAs {
+        ReadAs {
+            role: self.role(),
+            cells,
         }
     }
 }
@@ -237,6 +250,44 @@ impl Look {
             Apart::Whole
         }
     }
+
+    const fn cells(&self) -> Cells {
+        cells_of_a_sheet(self.dress.nearest, self.sheet)
+    }
+}
+
+const fn cells_of_a_sheet(nearest: bool, sheet: Sheet) -> Cells {
+    if nearest || sheet.is_one_picture() {
+        Cells::Whole
+    } else {
+        Cells::Frames([sheet.columns, sheet.rows])
+    }
+}
+
+const fn cells_of_a_tileset(tilemap: &Tilemap) -> Cells {
+    if tilemap.nearest {
+        Cells::Whole
+    } else {
+        Cells::Squares(tilemap.pixels)
+    }
+}
+
+fn laid_alike(worn: &[&Option<Arc<Texture>>; 3]) -> Laying {
+    let mut worn = worn.iter().filter_map(|texture| texture.as_deref());
+
+    let Some(first) = worn.next() else {
+        return Laying::Alike(None);
+    };
+    let is_alike = worn.all(|texture| match (&first.laid, &texture.laid) {
+        (Some(one), Some(other)) => one.is_read_at_the_same_shares_as(other),
+        (one, other) => one.is_none() && other.is_none(),
+    });
+
+    if is_alike {
+        Laying::Alike(first.laid)
+    } else {
+        Laying::Otherwise
+    }
 }
 
 fn levels_put_up(texture: &Texture, apart: Apart) -> usize {
@@ -277,7 +328,11 @@ fn bytes_of(texture: &Texture, apart: Apart) -> u64 {
 
 fn proportions_of(texture: Option<&Texture>) -> f32 {
     texture.map_or(1.0, |texture| {
-        texture.width.max(1) as f32 / texture.height.max(1) as f32
+        let [wide, high] = texture
+            .laid
+            .map_or([texture.width, texture.height], |laid| laid.source);
+
+        wide.max(1) as f32 / high.max(1) as f32
     })
 }
 
@@ -289,19 +344,23 @@ fn whose(entity: Entity, chunk: u32) -> u64 {
     u64::from(entity.index_u32()) << BITS_OF_A_CHUNK | u64::from(chunk)
 }
 
-pub fn pictures_of_a_sprite(sprite: &Sprite) -> [(&str, Role); 3] {
+pub fn pictures_of_a_sprite(sprite: &Sprite) -> [(&str, ReadAs); 3] {
+    let cells = cells_of_a_sheet(sprite.nearest, Sheet::of(sprite));
+
     [
-        (&sprite.picture, Use::Colour.role()),
-        (&sprite.normals, Use::Relief.role()),
-        (&sprite.glow, Use::Glow.role()),
+        (&sprite.picture, Use::Colour.in_cells(cells)),
+        (&sprite.normals, Use::Relief.in_cells(cells)),
+        (&sprite.glow, Use::Glow.in_cells(cells)),
     ]
 }
 
-pub fn pictures_of_a_tilemap(tilemap: &Tilemap) -> [(&str, Role); 3] {
+pub fn pictures_of_a_tilemap(tilemap: &Tilemap) -> [(&str, ReadAs); 3] {
+    let cells = cells_of_a_tileset(tilemap);
+
     [
-        (&tilemap.tileset, Use::Colour.role()),
-        (&tilemap.normals, Use::Relief.role()),
-        (&tilemap.glow, Use::Glow.role()),
+        (&tilemap.tileset, Use::Colour.in_cells(cells)),
+        (&tilemap.normals, Use::Relief.in_cells(cells)),
+        (&tilemap.glow, Use::Glow.in_cells(cells)),
     ]
 }
 
@@ -335,12 +394,12 @@ pub fn reach_of_a_sprite(sprite: &Sprite, size: Vec2) -> [Vec3; 2] {
 }
 
 impl Dresser {
-    fn picture(&self, file: &str, used: Use) -> Option<Arc<Texture>> {
+    fn picture(&self, file: &str, used: Use, cells: Cells) -> Option<Arc<Texture>> {
         if file.is_empty() {
             return None;
         }
 
-        let key = (file.to_owned(), used);
+        let key = (file.to_owned(), used, cells);
 
         if let Some(kept) = self.kept.lock().get(&key) {
             return kept.clone();
@@ -350,7 +409,7 @@ impl Dresser {
 
         let read = self.roots.found(file).and_then(|path| {
             self.library
-                .picture(&path, used.role())
+                .picture(&path, used.in_cells(cells))
                 .map_err(|source| Error::Asset { source })
         });
 
@@ -373,19 +432,40 @@ impl Dresser {
         texture
     }
 
+    fn pictures(&self, dress: &Dress, cells: Cells) -> ([Option<Arc<Texture>>; 3], Option<Laid>) {
+        let read_in = |cells| {
+            dress
+                .pictures()
+                .map(|(file, used)| self.picture(file, used, cells))
+        };
+        let pictures = read_in(cells);
+        let [colour, relief, glow] = &pictures;
+
+        match laid_alike(&[colour, relief, glow]) {
+            Laying::Alike(laid) => (pictures, laid),
+
+            Laying::Otherwise => {
+                tracing::warn!(
+                    file = dress.picture,
+                    "the normals or the glow of a sheet or a tileset are not cut as it is, so its neighbours bleed into each other from afar"
+                );
+
+                (read_in(Cells::Whole), None)
+            }
+        }
+    }
+
     fn forgets(&self, file: &str) {
-        self.kept.lock().retain(|(kept, _), _| kept != file);
+        self.kept.lock().retain(|(kept, ..), _| kept != file);
     }
 
     fn dressed(
         &self,
         loader: &mut Loader,
         dress: &Dress,
-        apart: Apart,
+        (apart, cells): (Apart, Cells),
     ) -> laurus_render::Result<Dressed> {
-        let [colour, relief, glow] = dress
-            .pictures()
-            .map(|(file, used)| self.picture(file, used));
+        let ([colour, relief, glow], laid) = self.pictures(dress, cells);
         let filter = if dress.nearest {
             Filter::Nearest
         } else {
@@ -451,6 +531,7 @@ impl Dresser {
             material,
             colour,
             levels,
+            laid,
         })
     }
 
@@ -459,7 +540,8 @@ impl Dresser {
             material,
             colour,
             levels,
-        } = self.dressed(&mut loader, &look.dress, look.apart())?;
+            laid,
+        } = self.dressed(&mut loader, &look.dress, (look.apart(), look.cells()))?;
 
         let (size, inset) = colour.as_deref().map_or(([1, 1], 0.0), |texture| {
             (
@@ -470,7 +552,10 @@ impl Dresser {
 
         let frames = (0..look.sheet.frames())
             .map(|frame| {
-                let (grid, corners) = quad(look.flips, look.sheet.corners_of(frame, size, inset));
+                let read = laid
+                    .and_then(|laid| laid.corners_of(frame))
+                    .unwrap_or_else(|| look.sheet.corners_of(frame, size, inset));
+                let (grid, corners) = quad(look.flips, read);
 
                 loader.mesh(&Shape {
                     grid,
@@ -506,12 +591,19 @@ impl Dresser {
             material,
             colour: tileset,
             levels,
-        } = self.dressed(&mut loader, &Dress::of_a_tilemap(asked), apart)?;
+            laid,
+        } = self.dressed(
+            &mut loader,
+            &Dress::of_a_tilemap(asked),
+            (apart, cells_of_a_tileset(asked)),
+        )?;
         let [wide, high] = tileset
             .as_ref()
             .map_or([asked.pixels; 2], |texture| [texture.width, texture.height]);
 
-        let tileset = if tileset.is_some() && asked.nearest {
+        let tileset = if let Some(laid) = laid {
+            Tileset::Laid(laid)
+        } else if tileset.is_some() && asked.nearest {
             Tileset::nearest(wide, high, asked.pixels, levels)
         } else {
             Tileset::smooth(wide, high, asked.pixels)

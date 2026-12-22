@@ -93,5 +93,6 @@ pub fn read(bytes: &[u8]) -> Result<Texture> {
         width,
         height,
         levels,
+        laid: None,
     })
 }

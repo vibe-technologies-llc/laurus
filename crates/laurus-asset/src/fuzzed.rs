@@ -16,6 +16,7 @@ use laurus_core::{BYTES_OF_A_CORNER, Coding, Seen};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
+    cells::{Cells, ReadAs},
     dds,
     files::{self, Opened},
     folder::Folder,
@@ -245,11 +246,24 @@ fn a_model_of_any_bytes_is_whole_or_refused() {
     });
 }
 
+fn in_cells(png: &[u8]) -> Texture {
+    let read_as = ReadAs {
+        role: Role::Colour,
+        cells: Cells::Frames([2, 2]),
+    };
+    let texture = Texture::from_source(png, read_as).expect("a texture");
+
+    assert!(texture.laid.is_some());
+
+    texture
+}
+
 #[test]
 fn a_texture_of_any_bytes_is_whole_or_refused() {
     let textures = pngs()
         .into_iter()
         .map(|png| Texture::from_source(&png, Role::Colour).expect("a texture"))
+        .chain([in_cells(&pngs()[0])])
         .chain(ddses().map(|dds| dds::read(&dds).expect("a texture")));
 
     Fuzzer::of_bytes(textures.map(|texture| texture.packed())).each(|bytes| {
@@ -258,6 +272,11 @@ fn a_texture_of_any_bytes_is_whole_or_refused() {
         if let Ok(texture) = &read {
             texture_holds(texture);
             texture.least_alpha();
+
+            if let Some(laid) = &texture.laid {
+                laid.corners_of(0);
+                laid.corners_of(u32::MAX);
+            }
         }
 
         Verdict::of(&read)

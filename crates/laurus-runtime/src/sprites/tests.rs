@@ -9,13 +9,13 @@ use std::{
 
 use bevy_ecs::world::World as Entities;
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
-use laurus_asset::Wanted;
-use laurus_core::BYTES_OF_A_CORNER;
+use laurus_asset::{Laid, Texture, Wanted};
+use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_render::{Gpu, Validation, World};
 use laurus_scene::{Sprite, Standing, Tiles};
 
 use super::{
-    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, Sprites, reach_of_a_sprite,
+    HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, Sprites, laid_alike, reach_of_a_sprite,
     sheet::Sheet,
     size_of_a_sprite, sprite_placed,
     tiled::{
@@ -371,4 +371,39 @@ fn sprites_let_go_of_wait_for_what_is_still_bringing_one() {
     holds_it_up.join().expect("a lock let go of");
 
     assert_eq!(holders, 1);
+}
+
+#[test]
+fn pictures_cut_at_other_shares_are_worn_whole_and_those_cut_alike_in_their_cells() {
+    let worn = |side: u32, cells: Option<[u32; 2]>| {
+        Some(Arc::new(Texture {
+            coding: Coding::FourCurvedChannelBlocks,
+            width: 1,
+            height: 1,
+            levels: Vec::new(),
+            laid: cells.map(|count| Laid {
+                source: [side; 2],
+                cell: count.map(|count| side / count),
+                pitch: count.map(|count| side / count * 2),
+                offset: count.map(|count| side / count / 2),
+                count,
+            }),
+        }))
+    };
+
+    let set = worn(128, Some([4, 4]));
+    let half = worn(64, Some([4, 4]));
+    let fewer = worn(64, Some([2, 2]));
+    let whole = worn(128, None);
+
+    let alike = |worn: [&Option<Arc<Texture>>; 3]| match laid_alike(&worn) {
+        Laying::Alike(laid) => Some(laid.map(|laid| laid.count)),
+        Laying::Otherwise => None,
+    };
+
+    assert_eq!(alike([&set, &half, &None]), Some(Some([4, 4])));
+    assert_eq!(alike([&whole, &None, &whole]), Some(None));
+    assert_eq!(alike([&None, &None, &None]), Some(None));
+    assert_eq!(alike([&set, &fewer, &None]), None);
+    assert_eq!(alike([&set, &None, &whole]), None);
 }

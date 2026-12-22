@@ -192,6 +192,7 @@ fn blocks_that_are_ours_already_are_taken_to_the_bit_with_every_level() {
                     width,
                     height,
                     levels: levels.clone(),
+                    laid: None,
                 }
             );
         }

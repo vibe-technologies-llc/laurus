@@ -167,8 +167,12 @@ impl<'a> Reader<'a> {
         }
     }
 
+    pub const fn is_at_its_end(&self) -> bool {
+        self.left.is_empty()
+    }
+
     pub fn end(&self) -> Result<()> {
-        if self.left.is_empty() {
+        if self.is_at_its_end() {
             Ok(())
         } else {
             Err(self.unreadable())

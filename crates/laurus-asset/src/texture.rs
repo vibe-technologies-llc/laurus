@@ -5,7 +5,9 @@ use laurus_core::Coding;
 use rayon::prelude::*;
 
 use crate::{
-    block, dds,
+    block,
+    cells::{Laid, ReadAs, laid_out},
+    dds,
     error::Result,
     ktx2::{self, Held},
     packed::{Reader, Writer},
@@ -30,6 +32,7 @@ pub struct Texture {
     pub width: u32,
     pub height: u32,
     pub levels: Vec<Vec<u8>>,
+    pub laid: Option<Laid>,
 }
 
 struct Level {
@@ -295,7 +298,7 @@ fn closed(level: &Level, role: Role) -> Vec<[u8; 4]> {
         .collect()
 }
 
-fn cooked(picture: &Picture, role: Role) -> Texture {
+fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
     let curve: [f32; 256] =
         std::array::from_fn(|step| Transfer::Srgb.decoded(step as f64 / 255.0) as f32);
     let coding = role.coding();
@@ -326,7 +329,7 @@ fn cooked(picture: &Picture, role: Role) -> Texture {
         role.opened(pixels[y as usize * width as usize + x as usize], &curve)
     });
 
-    for _ in 1..Coding::most_levels(width, height) {
+    for _ in 1..Coding::most_levels(width, height).min(most_levels) {
         let mut pixels = closed(&level, role);
 
         if let Some((below, share)) = share {
@@ -344,11 +347,25 @@ fn cooked(picture: &Picture, role: Role) -> Texture {
         width,
         height,
         levels,
+        laid: None,
+    }
+}
+
+fn cooked_in_cells(picture: &Picture, ReadAs { role, cells }: ReadAs) -> Texture {
+    match laid_out(picture, cells) {
+        Some((picture, laid, levels)) => Texture {
+            laid: Some(laid),
+            ..cooked(&picture, role, levels)
+        },
+
+        None => cooked(picture, role, u32::MAX),
     }
 }
 
 impl Texture {
-    pub fn from_source(bytes: &[u8], role: Role) -> Result<Self> {
+    pub fn from_source(bytes: &[u8], read_as: impl Into<ReadAs>) -> Result<Self> {
+        let read_as = read_as.into();
+        let role = read_as.role;
         let held = if dds::is_dds(bytes) {
             Held::Blocks(dds::read(bytes)?)
         } else if ktx2::is_ktx2(bytes) {
@@ -363,7 +380,7 @@ impl Texture {
                 ..texture
             },
 
-            Held::Picture(picture) => cooked(&picture, role),
+            Held::Picture(picture) => cooked_in_cells(&picture, read_as),
         })
     }
 
@@ -385,6 +402,10 @@ impl Texture {
         writer.number(self.height);
         writer.each(&self.levels, |writer, level| writer.bytes(level));
 
+        if let Some(laid) = &self.laid {
+            laid.pack(&mut writer);
+        }
+
         writer.done()
     }
 
@@ -404,6 +425,7 @@ impl Texture {
                     width,
                     height,
                     levels: Vec::new(),
+                    laid: None,
                 }
                 .coding_tag()
                     == tag
@@ -411,6 +433,13 @@ impl Texture {
             .ok_or_else(|| reader.unreadable())?;
 
         sound(width, height)?;
+
+        let laid = if reader.is_at_its_end() {
+            None
+        } else {
+            Some(Laid::unpack(&mut reader, [width, height])?)
+        };
+
         reader.end()?;
 
         let whole = !levels.is_empty()
@@ -427,6 +456,7 @@ impl Texture {
                 width,
                 height,
                 levels,
+                laid,
             })
         } else {
             Err(reader.unreadable())
@@ -484,7 +514,7 @@ mod tests {
                 Role::Normal,
                 Role::RoughnessAndMetalness,
             ] {
-                let texture = cooked(&checkered(width, height), role);
+                let texture = cooked(&checkered(width, height), role, u32::MAX);
 
                 assert_eq!(
                     texture.levels.len(),
@@ -516,7 +546,7 @@ mod tests {
                 .num_threads(threads)
                 .build()
                 .expect("some threads")
-                .install(|| cooked(&picture, Role::Colour))
+                .install(|| cooked(&picture, Role::Colour, u32::MAX))
         };
 
         let alone = with(1);
@@ -538,7 +568,7 @@ mod tests {
 
     #[test]
     fn a_texture_cut_short_or_mislabelled_is_refused() {
-        let whole = cooked(&checkered(8, 8), Role::Colour).packed();
+        let whole = cooked(&checkered(8, 8), Role::Colour, u32::MAX).packed();
 
         for length in 0..whole.len() {
             assert!(Texture::unpacked(&whole[..length]).is_err(), "{length}");

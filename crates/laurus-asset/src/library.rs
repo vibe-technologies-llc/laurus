@@ -14,6 +14,7 @@ use laurus_core::span;
 
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
+    cells::ReadAs,
     error::{Error, Result},
     files,
     library::shelf::{
@@ -106,8 +107,16 @@ fn name_of_a_model([model, textures]: [u32; 2], source: &[&[u8]]) -> [u8; BYTES_
     named(b"model", model, &[&[&textures[..]], source].concat())
 }
 
-fn name_of_a_texture(source: &[u8], role: Role) -> [u8; BYTES_OF_A_NAME] {
-    named(b"texture", TEXTURES_COOKED_AS, &[&role.tag(), source])
+fn name_of_a_texture(source: &[u8], ReadAs { role, cells }: ReadAs) -> [u8; BYTES_OF_A_NAME] {
+    match cells.tag() {
+        None => named(b"texture", TEXTURES_COOKED_AS, &[&role.tag(), source]),
+
+        Some(cells) => named(
+            b"texture in cells",
+            TEXTURES_COOKED_AS,
+            &[&role.tag(), &cells, source],
+        ),
+    }
 }
 
 fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
@@ -127,10 +136,10 @@ pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
     Ok(picture)
 }
 
-fn cooked_texture(source: &[u8], role: Role) -> Result<Texture> {
+fn cooked_texture(source: &[u8], read_as: ReadAs) -> Result<Texture> {
     let _cooks = span("cook a texture");
 
-    Texture::from_source(source, role)
+    Texture::from_source(source, read_as)
 }
 
 impl Library {
@@ -251,7 +260,8 @@ impl Library {
         ))
     }
 
-    pub fn picture(&self, path: &Path, role: Role) -> Result<Cooked<Texture>> {
+    pub fn picture(&self, path: &Path, read_as: impl Into<ReadAs>) -> Result<Cooked<Texture>> {
+        let read_as = read_as.into();
         let reading = |source| Error::Reading {
             path: path.to_owned(),
             source,
@@ -267,7 +277,7 @@ impl Library {
         }
 
         let source = files::read(path).map_err(reading)?;
-        let name = name_of_a_texture(&source, role);
+        let name = name_of_a_texture(&source, read_as);
 
         if let Ok(it) = self.texture_on(&PICTURES, &name) {
             return Ok(Cooked::before(name, it));
@@ -280,7 +290,7 @@ impl Library {
                 name,
                 made: Made::JustNow,
                 tidied: None,
-                it: cooked_texture(&source, role)?,
+                it: cooked_texture(&source, read_as)?,
             },
         };
 
@@ -294,13 +304,13 @@ impl Library {
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
         self.wanted.still()?;
 
-        let name = name_of_a_texture(source, role);
+        let name = name_of_a_texture(source, role.into());
 
         if let Ok(it) = self.texture(&name) {
             return Ok(Cooked::before(name, it));
         }
 
-        let it = cooked_texture(source, role)?;
+        let it = cooked_texture(source, role.into())?;
 
         TEXTURES.keeps(&self.path_of_texture(&name), &it.packed())?;
 
@@ -352,7 +362,38 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use super::name_of_a_model;
+    use super::{TEXTURES_COOKED_AS, name_of_a_model, name_of_a_texture, named};
+    use crate::{
+        cells::{Cells, ReadAs},
+        texture::Role,
+    };
+
+    #[test]
+    fn a_picture_in_cells_is_kept_beside_the_whole_one_and_the_whole_one_keeps_its_name() {
+        let read_as = |cells| ReadAs {
+            role: Role::Colour,
+            cells,
+        };
+        let name = |cells| name_of_a_texture(b"a picture", read_as(cells));
+
+        let before_cells = named(
+            b"texture",
+            TEXTURES_COOKED_AS,
+            &[&Role::Colour.tag(), b"a picture"],
+        );
+        let names = [
+            name(Cells::Whole),
+            name(Cells::Squares(16)),
+            name(Cells::Squares(8)),
+            name(Cells::Frames([16, 16])),
+        ];
+
+        assert_eq!(names[0], before_cells);
+
+        for (at, one) in names.iter().enumerate() {
+            assert!(!names[at + 1..].contains(one), "{at}");
+        }
+    }
 
     #[test]
     fn a_model_is_cooked_again_when_either_it_or_its_textures_would_be_cooked_otherwise() {

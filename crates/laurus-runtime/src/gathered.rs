@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{Role, files, links_of};
+use laurus_asset::{ReadAs, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_scene::{Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap};
 use laurus_script::{Script, files_used_by, quoted_in};
@@ -35,7 +35,7 @@ const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 17] = [
 pub struct Gathered {
     pub plain: BTreeMap<String, PathBuf>,
     pub models: BTreeMap<String, PathBuf>,
-    pub pictures: BTreeMap<(PathBuf, Role), String>,
+    pub pictures: BTreeMap<(PathBuf, ReadAs), String>,
     pub missing: BTreeSet<String>,
 }
 
@@ -174,7 +174,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .collect()
 }
 
-fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, Role)> {
+fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
     scene
         .entities
         .values()
@@ -203,8 +203,8 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, Role)> {
         .collect()
 }
 
-fn owned((file, role): (&str, Role)) -> (String, Role) {
-    (file.to_owned(), role)
+fn owned((file, read_as): (&str, impl Into<ReadAs>)) -> (String, ReadAs) {
+    (file.to_owned(), read_as.into())
 }
 
 impl Gathering<'_> {
@@ -273,9 +273,12 @@ impl Gathering<'_> {
 
         let roots = self.roots_around(path);
 
-        for (file, role) in pictures_cooked_for(&scene) {
+        for (file, read_as) in pictures_cooked_for(&scene) {
             if let Some(found) = found_among(&roots, &file) {
-                self.gathered.pictures.entry((found, role)).or_insert(file);
+                self.gathered
+                    .pictures
+                    .entry((found, read_as))
+                    .or_insert(file);
             }
         }
 

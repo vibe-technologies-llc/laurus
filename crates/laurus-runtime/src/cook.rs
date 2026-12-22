@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Library, Made, Role, Swept, files, imported, links_of};
+use laurus_asset::{Library, Made, ReadAs, Swept, files, imported, links_of};
 use laurus_core::span;
 use parking_lot::{Condvar, Mutex};
 
@@ -23,7 +23,7 @@ const MOST_BYTES_OF_SOURCES_AT_ONCE: u64 = 1 << 30;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Is {
     Model,
-    Picture(Role),
+    Picture(ReadAs),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,8 +130,8 @@ impl ToCook {
                 (library.path_of_model(&cooked.name), textures, cooked.made)
             }
 
-            Is::Picture(role) => {
-                let cooked = library.picture(&self.path, role).map_err(asset)?;
+            Is::Picture(read_as) => {
+                let cooked = library.picture(&self.path, read_as).map_err(asset)?;
 
                 (
                     library.path_of_picture(&cooked.name),
@@ -165,17 +165,17 @@ fn bytes_together<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
 
 pub fn to_cook(
     models: BTreeMap<String, PathBuf>,
-    pictures: BTreeMap<(PathBuf, Role), String>,
+    pictures: BTreeMap<(PathBuf, ReadAs), String>,
 ) -> Vec<ToCook> {
     let models = models.into_iter().map(|(named, path)| ToCook {
         named,
         path,
         is: Is::Model,
     });
-    let pictures = pictures.into_iter().map(|((path, role), named)| ToCook {
+    let pictures = pictures.into_iter().map(|((path, read_as), named)| ToCook {
         named,
         path,
-        is: Is::Picture(role),
+        is: Is::Picture(read_as),
     });
 
     models.chain(pictures).collect()

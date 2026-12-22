@@ -1,4 +1,5 @@
 mod block;
+mod cells;
 mod clusters;
 mod dds;
 mod error;
@@ -22,6 +23,7 @@ mod texture;
 mod tidied;
 
 pub use crate::{
+    cells::{Cells, Laid, ReadAs},
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},

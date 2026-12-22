@@ -212,6 +212,7 @@ pub fn read(bytes: &[u8]) -> Result<Held> {
             width,
             height,
             levels: (0..levels).map(level).collect::<Result<_>>()?,
+            laid: None,
         })),
 
         Form::Older(older) => Ok(Held::Picture(Picture {

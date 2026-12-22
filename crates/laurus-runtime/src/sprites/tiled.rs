@@ -1,4 +1,5 @@
 use glam::{DVec2, DVec3, Vec3};
+use laurus_asset::Laid;
 use laurus_core::{Corner, Grid};
 use laurus_scene::{Standing, Tiles};
 
@@ -22,11 +23,14 @@ pub struct Chunks {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tileset {
-    pub wide: u32,
-    pub high: u32,
-    pub pixels: u32,
-    pub inset: f32,
+pub enum Tileset {
+    Whole {
+        wide: u32,
+        high: u32,
+        pixels: u32,
+        inset: f32,
+    },
+    Laid(Laid),
 }
 
 pub struct Cut {
@@ -149,7 +153,7 @@ pub fn texels_inset(nearest: bool, levels: usize) -> f32 {
 
 impl Tileset {
     pub fn smooth(wide: u32, high: u32, pixels: u32) -> Self {
-        Self {
+        Self::Whole {
             wide,
             high,
             pixels,
@@ -158,7 +162,7 @@ impl Tileset {
     }
 
     pub fn nearest(wide: u32, high: u32, pixels: u32, levels: usize) -> Self {
-        Self {
+        Self::Whole {
             wide,
             high,
             pixels,
@@ -167,16 +171,25 @@ impl Tileset {
     }
 
     fn corners_of(&self, tile: u32) -> Option<[[f32; 2]; 2]> {
-        let pixels = self.pixels.max(1);
-        let [across, down] = [self.wide / pixels, self.high / pixels];
+        let (wide, high, pixels, inset) = match *self {
+            Self::Laid(laid) => return laid.corners_of(tile),
+
+            Self::Whole {
+                wide,
+                high,
+                pixels,
+                inset,
+            } => (wide, high, pixels.max(1), inset),
+        };
+
+        let [across, down] = [wide / pixels, high / pixels];
 
         if tile >= across.saturating_mul(down) {
             return None;
         }
 
         let [column, row] = [tile % across, tile / across];
-        let [wide, high] = [self.wide, self.high].map(|side| side as f32);
-        let inset = self.inset;
+        let [wide, high] = [wide, high].map(|side| side as f32);
 
         let from = [
             (column * pixels) as f32 + inset,

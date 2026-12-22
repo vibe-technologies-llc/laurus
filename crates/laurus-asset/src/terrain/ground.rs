@@ -263,6 +263,7 @@ fn blocks(size: u32, levels: &[Vec<[u8; 4]>]) -> Texture {
         coding: Coding::TwoChannelBlocks,
         width: size,
         height: size,
+        laid: None,
         levels: (0..)
             .zip(levels)
             .map(|(level, pixels)| {

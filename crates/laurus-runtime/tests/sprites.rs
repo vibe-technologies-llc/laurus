@@ -318,7 +318,7 @@ fn bled_green(pixels: &[u8], across: [f64; 2]) -> f64 {
 }
 
 #[test]
-fn a_tileset_of_pixel_art_seen_from_afar_never_bleeds_a_tile_into_its_neighbour() {
+fn a_tileset_seen_from_afar_never_bleeds_a_tile_into_its_neighbour_read_nearest_or_smooth() {
     if gpu_is_skipped() {
         return;
     }
@@ -359,8 +359,8 @@ fn a_tileset_of_pixel_art_seen_from_afar_never_bleeds_a_tile_into_its_neighbour(
             "{lighting:?}: a tile read nearest from afar took {nearest} of its red in green"
         );
         assert!(
-            smooth > 0.05,
-            "{lighting:?}: a tile read smooth from afar took only {smooth} of its red in green"
+            smooth < 0.02,
+            "{lighting:?}: a tile read smooth from afar took {smooth} of its red in green"
         );
     }
 
@@ -414,9 +414,10 @@ fn far_off() -> String {
             let [across, down] = [at % FAR_ACROSS, at / FAR_ACROSS].map(|side| side as f64);
 
             format!(
-                "[entities.far-{at}]\nplace.at = [{}, {}, 0.0]\nsprite = {{ picture = \"sheet.png\", wide = {METRES_OF_ONE_FAR}, high = {METRES_OF_ONE_FAR}, nearest = true, columns = 4, frame = 1 }}\n",
+                "[entities.far-{at}]\nplace.at = [{}, {}, 0.0]\nsprite = {{ picture = \"sheet.png\", wide = {METRES_OF_ONE_FAR}, high = {METRES_OF_ONE_FAR}, nearest = {}, columns = 4, frame = 1 }}\n",
                 -2.25 + (across + 0.5) * METRES_OF_ONE_FAR,
                 -1.75 + (down + 0.5) * METRES_OF_ONE_FAR,
+                at.is_multiple_of(2),
             )
         })
         .collect()
