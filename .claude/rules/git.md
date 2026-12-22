@@ -177,12 +177,23 @@ Locks (`locks.rs`) are Git LFS's, for models and pictures that nobody can merge:
 - **A host without locks answers 404 or 501, and a remote that is a folder has none**: `locks` is then nothing, and all goes as
   before (`a_host_or_a_folder_that_keeps_no_locks_is_worked_with_as_before`).
 - **A file whose attributes say `lockable` is read-only until this person holds its lock** (`lockable.rs`), as `git-lfs`
-  has it and unless `lfs.setlockablereadonly` says otherwise. It is made so after what writes the working files: a
+  has it, unless either `GIT_LFS_SET_LOCKABLE_READONLY` or `lfs.setlockablereadonly` says otherwise: `git-lfs` makes them so
+  only where both say yes, each being yes unsaid, so neither undoes a no of the other
+  (`either_the_environment_or_the_configuration_leaves_lockable_files_writable_and_neither_undoes_the_other`). The environment is
+  read once for the process (`Surroundings::of_this_process`), by the words `git-lfs` reads it by, and handed to a
+  `Repository` as it is opened, `open_in` taking what a test says. It is made so after what writes the working files: a
   switch, a pull, a merge that leaves no conflict, its finishing and its abandoning, large files fetched into place, a
   commit (of the files committed), an unlock; a lock makes it writable
   (`a_lockable_file_is_read_only_until_it_is_locked_after_all_that_writes_it`). Only the write bits are changed, and the
   index is told the file's new stat where it knew the old one, so nothing reads as changed. What cannot be changed is
   only logged: the deed it followed has been done.
+- **Opening a project minds them all** (`minds_every_lock`), for what a plain `git` checked out and left writable: asked of the
+  versions' own thread after the first look and the history, so neither a frame nor the pane waits, and it says nothing
+  (`opening_a_project_makes_what_wants_a_lock_read_only_and_says_nothing_of_it`). Attributes are matched against the index and only a file
+  they name is looked at on the disk, and only one that differs is changed: of 100 000 files it takes 30 to 40 ms where none is
+  lockable, 60 ms with a thousand to change, 0.2 s where all are and are right, and 1.8 s the one time all must be changed,
+  where the look before it takes 0.2 to 0.3 s. A checkout made by another program while the project is open waits for the next
+  deed of ours or the next opening.
 - **A host with no locks, or none at all, leaves them read-only**, as `git-lfs` does: the attribute is the project's say,
   and whether the host keeps locks is not asked
   (`lockable_files_stay_writable_where_the_person_has_said_so_and_read_only_on_a_host_with_no_locks`).

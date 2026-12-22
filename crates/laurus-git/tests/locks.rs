@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use laurus_git::{Error, Lock, Progress, Pushed, Repository};
+use laurus_git::{Error, Lock, Progress, Pushed, Repository, Surroundings};
 use parking_lot::Mutex;
 
 use crate::{
@@ -343,4 +343,61 @@ fn lockable_files_stay_writable_where_the_person_has_said_so_and_read_only_on_a_
 
     assert!(is_written(&said, ROCK));
     assert_eq!(one.wants_a_lock(ROCK).ok(), Some(false));
+}
+
+#[test]
+fn lockable_files_a_plain_git_left_writable_are_read_only_once_all_are_minded_and_nothing_else_is()
+{
+    let scratch = Scratch::made();
+    let folder = scratch.path("kept");
+
+    begun_lockable(&made_in(&folder), &folder);
+
+    let looked_at = opened(&folder);
+    let was_written = is_written(&folder, ROCK);
+
+    looked_at.minds_every_lock();
+
+    assert!(was_written);
+    assert!(!is_written(&folder, ROCK));
+    assert!(is_written(&folder, ATTRIBUTES));
+    assert_eq!(looked_at.changes().expect("changes"), []);
+    assert_eq!(looked_at.wants_a_lock(ROCK).ok(), Some(true));
+}
+
+#[test]
+fn either_the_environment_or_the_configuration_leaves_lockable_files_writable_and_neither_undoes_the_other()
+ {
+    let scratch = Scratch::made();
+
+    let is_left_written = |named: &str, said: Option<&str>, configured: Option<bool>| {
+        let folder = scratch.path(named);
+
+        begun_lockable(&made_in(&folder), &folder);
+
+        if let Some(configured) = configured {
+            appended(
+                &folder.join(".git/config"),
+                &format!("[lfs]\n\tsetlockablereadonly = {configured}\n"),
+            );
+        }
+
+        let repository = Repository::open_in(&folder, Surroundings::said_by(said))
+            .expect("a repository")
+            .expect("one is there");
+
+        repository.minds_every_lock();
+
+        let is_written = is_written(&folder, ROCK);
+
+        assert_eq!(repository.wants_a_lock(ROCK).ok(), Some(!is_written));
+
+        is_written
+    };
+
+    assert!(!is_left_written("unsaid", None, None));
+    assert!(is_left_written("no", Some("0"), None));
+    assert!(is_left_written("no-over-yes", Some("no"), Some(true)));
+    assert!(is_left_written("yes-under-no", Some("1"), Some(false)));
+    assert!(!is_left_written("yes", Some("true"), Some(true)));
 }

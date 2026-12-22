@@ -103,6 +103,7 @@ pub enum Done {
 
 enum Asked {
     Look,
+    MindLocks,
     History,
     Diff(Of),
     Reconcile(String, Box<Registry>),
@@ -548,9 +549,11 @@ impl Server {
         match asked {
             Asked::Look => Deed::Looking,
 
-            Asked::History | Asked::Diff(_) | Asked::Reconcile(..) | Asked::ChangedBy(_) => {
-                Deed::Reading
-            }
+            Asked::MindLocks
+            | Asked::History
+            | Asked::Diff(_)
+            | Asked::Reconcile(..)
+            | Asked::ChangedBy(_) => Deed::Reading,
 
             Asked::Make => Deed::Making,
             Asked::Commit { .. } => Deed::Committing,
@@ -683,6 +686,13 @@ impl Server {
 
         Ok(vec![match asked {
             Asked::Make => return Ok(Vec::new()),
+
+            Asked::MindLocks => {
+                repository.minds_every_lock();
+
+                return Ok(Vec::new());
+            }
+
             Asked::Look => Told::Looked(Box::new(repository.looked()?)),
             Asked::History => Told::History(repository.history(MOST_COMMITS)?),
 
@@ -904,6 +914,7 @@ impl Versions {
 
         versions.looks_again();
         versions.asks(Asked::History);
+        versions.asks(Asked::MindLocks);
 
         Ok(versions)
     }

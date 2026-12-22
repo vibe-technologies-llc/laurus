@@ -41,35 +41,43 @@ pub(crate) fn held_in(bytes: &[u8]) -> Option<BTreeSet<String>> {
 }
 
 #[cfg(unix)]
-fn set_to_be_written(path: &Path, metadata: &Metadata, is_written: bool) -> std::io::Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let mode = metadata.permissions().mode();
-    let wanted = if is_written {
+fn mode_wanted(mode: u32, is_written: bool) -> u32 {
+    if is_written {
         mode | 0o200
     } else {
         mode & !0o222
-    };
-
-    if wanted != mode {
-        fs::set_permissions(path, fs::Permissions::from_mode(wanted))?;
     }
+}
 
-    Ok(wanted != mode)
+#[cfg(unix)]
+fn is_written_wrongly(metadata: &Metadata, is_written: bool) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = metadata.permissions().mode();
+
+    mode_wanted(mode, is_written) != mode
+}
+
+#[cfg(unix)]
+fn set_to_be_written(path: &Path, metadata: &Metadata, is_written: bool) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let wanted = mode_wanted(metadata.permissions().mode(), is_written);
+
+    fs::set_permissions(path, fs::Permissions::from_mode(wanted))
 }
 
 #[cfg(not(unix))]
-fn set_to_be_written(path: &Path, metadata: &Metadata, is_written: bool) -> std::io::Result<bool> {
+fn is_written_wrongly(metadata: &Metadata, is_written: bool) -> bool {
+    metadata.permissions().readonly() == is_written
+}
+
+#[cfg(not(unix))]
+fn set_to_be_written(path: &Path, metadata: &Metadata, is_written: bool) -> std::io::Result<()> {
     let mut permissions = metadata.permissions();
 
-    let is_changed = permissions.readonly() == is_written;
-
-    if is_changed {
-        permissions.set_readonly(!is_written);
-        fs::set_permissions(path, permissions)?;
-    }
-
-    Ok(is_changed)
+    permissions.set_readonly(!is_written);
+    fs::set_permissions(path, permissions)
 }
 
 fn warned(error: &Error) {
@@ -81,10 +89,12 @@ fn warned(error: &Error) {
 
 impl Repository {
     fn makes_lockable_read_only(&self) -> bool {
-        self.git
-            .config_snapshot()
-            .boolean(SETS_READ_ONLY)
-            .unwrap_or(true)
+        self.surroundings.lockable_files_are_read_only
+            && self
+                .git
+                .config_snapshot()
+                .boolean(SETS_READ_ONLY)
+                .unwrap_or(true)
     }
 
     fn held_path(&self) -> PathBuf {
@@ -174,21 +184,20 @@ impl Repository {
                 continue;
             };
 
-            if !metadata.is_file() || self.stays_inside(file).is_err() {
+            let is_to_change = metadata.is_file() && is_written_wrongly(&metadata, *is_written);
+
+            if !is_to_change || self.stays_inside(file).is_err() {
                 continue;
             }
 
             let before = stat_of(&path)?;
-            let is_changed =
-                set_to_be_written(&path, &metadata, *is_written).map_err(|source| {
-                    Error::Write {
-                        path: path.clone(),
-                        source,
-                    }
-                })?;
 
-            if is_changed
-                && let Ok(at) = index.entry_index_by_path(file.as_str().into())
+            set_to_be_written(&path, &metadata, *is_written).map_err(|source| Error::Write {
+                path: path.clone(),
+                source,
+            })?;
+
+            if let Ok(at) = index.entry_index_by_path(file.as_str().into())
                 && index.entries()[at].stat == before
             {
                 index.entries_mut()[at].stat = stat_of(&path)?;
@@ -226,6 +235,10 @@ impl Repository {
         if let Err(error) = self.sets_as_locked(files) {
             warned(&error);
         }
+    }
+
+    pub fn minds_every_lock(&self) {
+        self.minds_locks(None);
     }
 
     pub(crate) fn was_locked(&self, file: &str) {

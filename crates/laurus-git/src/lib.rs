@@ -14,6 +14,7 @@ mod moving;
 mod progress;
 mod pulling;
 mod pushing;
+mod surroundings;
 mod web;
 
 use std::{
@@ -37,6 +38,7 @@ pub use crate::{
     progress::{Progress, Step},
     pulling::Pulled,
     pushing::Pushed,
+    surroundings::Surroundings,
 };
 use crate::{
     error::Done,
@@ -77,6 +79,7 @@ pub struct Repository {
     git: gix::Repository,
     root: PathBuf,
     within: String,
+    surroundings: Surroundings,
     pointers: RefCell<HashMap<ObjectId, Option<Pointer>>>,
     sums: RefCell<HashMap<PathBuf, Summed>>,
 }
@@ -136,6 +139,10 @@ fn inside(root: &Path, folder: &Path) -> Result<String> {
 
 impl Repository {
     pub fn open(folder: &Path) -> Result<Option<Self>> {
+        Self::open_in(folder, Surroundings::of_this_process())
+    }
+
+    pub fn open_in(folder: &Path, surroundings: Surroundings) -> Result<Option<Self>> {
         let Some(root) = repository_around(folder) else {
             return Ok(None);
         };
@@ -143,7 +150,7 @@ impl Repository {
         let git = gix::open(&root).doing(Doing::Opening)?;
         let within = inside(&root, folder)?;
 
-        Self::around(git, root, within).map(Some)
+        Self::around(git, root, within, surroundings).map(Some)
     }
 
     pub fn made(folder: &Path) -> Result<Self> {
@@ -153,16 +160,22 @@ impl Repository {
             source,
         })?;
 
-        Self::around(git, root, String::new())
+        Self::around(git, root, String::new(), Surroundings::of_this_process())
     }
 
-    fn around(mut git: gix::Repository, root: PathBuf, within: String) -> Result<Self> {
+    fn around(
+        mut git: gix::Repository,
+        root: PathBuf,
+        within: String,
+        surroundings: Surroundings,
+    ) -> Result<Self> {
         carries_large_files_itself(&mut git)?;
 
         Ok(Self {
             git,
             root,
             within,
+            surroundings,
             pointers: RefCell::default(),
             sums: RefCell::default(),
         })

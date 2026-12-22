@@ -10,16 +10,17 @@ use crate::{
     error::{Doing, Done, Error, Result},
     large::LOOKS_WHETHER_IT_IS_WANTED_EVERY,
     progress::Progress,
+    surroundings::Surroundings,
 };
 
 const REACHES_THE_REMOTE: &str = "laurus-git-remote";
 const LONGEST_FAREWELL: Duration = Duration::from_millis(200);
 
 impl Repository {
-    fn again(root: &Path, within: String) -> Result<Self> {
+    fn again(root: &Path, within: String, surroundings: Surroundings) -> Result<Self> {
         let git = gix::open(root).doing(Doing::Opening)?;
 
-        Self::around(git, root.to_owned(), within)
+        Self::around(git, root.to_owned(), within, surroundings)
     }
 
     pub(crate) fn unless_it_hangs<T: Send + 'static>(
@@ -29,14 +30,15 @@ impl Repository {
     ) -> Result<T> {
         let (tells, told) = channel();
         let (root, within) = (self.root.clone(), self.within.clone());
+        let surroundings = self.surroundings;
         let going = progress.apart();
         let stopping = going.clone();
 
         let thread = Builder::new()
             .name(REACHES_THE_REMOTE.to_owned())
             .spawn(move || {
-                let done =
-                    Self::again(&root, within).and_then(|repository| does(&repository, &going));
+                let done = Self::again(&root, within, surroundings)
+                    .and_then(|repository| does(&repository, &going));
 
                 tells.send(done).ok();
             })

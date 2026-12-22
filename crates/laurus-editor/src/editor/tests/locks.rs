@@ -411,6 +411,48 @@ fn large_files_no_longer_needed_are_told_and_freed_once_a_person_says_so() {
 }
 
 #[test]
+fn opening_a_project_makes_what_wants_a_lock_read_only_and_says_nothing_of_it() {
+    let Some(mut driven) = Driven::with("locks-minded", |folder| {
+        let repository = a_repository_in(folder);
+        let commits = |files: &[&str]| {
+            let files: Vec<String> = files.iter().map(|file| (*file).to_owned()).collect();
+
+            repository.commit_files(&files, "Begin").expect("a commit");
+        };
+
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join("rock.glb"), b"a rock").expect("a model");
+        fs::write(folder.join(".gitignore"), "library\nsettings\nsaves\n").expect("left out");
+        commits(&["scene.toml", "rock.glb", ".gitignore"]);
+        fs::write(folder.join(".gitattributes"), "*.glb lockable\n").expect("attributes");
+        commits(&[".gitattributes"]);
+    }) else {
+        return;
+    };
+
+    driven.waits_for_git();
+
+    let is_read_only = |file: &str| {
+        fs::metadata(driven.folder.join(file))
+            .expect("a file")
+            .permissions()
+            .readonly()
+    };
+    let changes = driven
+        .editor
+        .bench
+        .versions
+        .look
+        .as_ref()
+        .map(|look| look.changes.len());
+
+    assert!(is_read_only("rock.glb"));
+    assert!(!is_read_only("scene.toml"));
+    assert_eq!(changes, Some(0));
+    assert!(driven.editor.bench.messages.last().is_none());
+}
+
+#[test]
 fn a_save_of_a_file_that_wants_a_lock_is_refused_and_says_so() {
     let Some(mut driven) = Driven::with("locks-wanted", |folder| {
         fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
