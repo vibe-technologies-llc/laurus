@@ -4,8 +4,8 @@ use egui::{
 };
 
 use super::{
-    BODY, BORDER, BRIGHT, CHOSEN, CONTROL, DIM, FLOATS, GLASS, HOVERED, ICON, INPUT, NESTED, PAD,
-    QUIET, RAISED, ROUND, SMALL, SMALL_TYPE, TEXT, TIGHT, UNDER_ALL, hairline, medium, named,
+    BODY, BORDER, BRIGHT, CHOSEN, CONTROL, FLOATS, GLASS, HOVERED, ICON, INPUT, NESTED, PAD, QUIET,
+    RAISED, ROUND, SMALL, SMALL_TYPE, TEXT, TIGHT, UNDER_ALL, hairline, medium, named,
     number_as_it_is, ring,
 };
 use crate::glyph::Icon;
@@ -153,8 +153,10 @@ pub fn number_between(
         let at = rect.left() + rect.width() * zero;
         let line = [pos2(at, rect.top()), pos2(at, rect.bottom())];
 
-        ui.painter()
-            .set(marked, Shape::line_segment(line, hairline(ui.ctx(), DIM)));
+        ui.painter().set(
+            marked,
+            Shape::line_segment(line, hairline(ui.ctx(), BORDER)),
+        );
     }
 
     response

@@ -498,6 +498,42 @@ fn every_label_of_every_part_is_whole_in_the_narrowest_window() {
 }
 
 #[test]
+fn a_text_of_several_lines_is_shown_and_typed_in_as_lines() {
+    let flat = "laurus = \"scene\"
+version = 1
+
+[entities.grid]
+place = {}
+tilemap.tiles = \"0 1\\n2 3\"
+
+[entities.eye]
+view = {}
+";
+    let Some(mut driven) = Driven::with_a_scene("inspector-lines", flat) else {
+        return;
+    };
+
+    driven.editor.choose("grid").expect("a grid");
+    driven.settles();
+
+    let held = "0 1\n2 3";
+    let shown = driven.place_of(held);
+
+    assert!(shown.height() > 2.0 * look::SMALL_TYPE, "{shown:?}");
+
+    driven.click_on(held);
+    driven.press_with_control(Key::End);
+    driven.press(Key::Enter);
+    driven.types("4 5");
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    let tiles = &driven.document().scene().entities[&id("grid")].parts["tilemap"]["tiles"];
+
+    assert_eq!(tiles.as_str(), Some("0 1\n2 3\n4 5"));
+}
+
+#[test]
 fn a_folder_is_gone_to_by_the_tree_beside_the_files_and_unfolded_in_it() {
     let Some(mut driven) = Driven::with_a_scene("files-tree", "laurus = \"scene\"\nversion = 1\n")
     else {

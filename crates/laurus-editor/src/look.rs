@@ -86,6 +86,7 @@ pub const ICON: f32 = 16.0;
 pub const BOX: f32 = 16.0;
 pub const SMALL_TYPE: f32 = 11.0;
 pub const BODY: f32 = 13.0;
+const LINES_SHOWN: usize = 6;
 pub const CODE: f32 = 12.0;
 pub const HEADING: f32 = 15.0;
 pub const TITLE: f32 = 20.0;
@@ -636,6 +637,50 @@ pub fn is_typed_in(ui: &Ui, field: egui::Id) -> bool {
 
 pub fn field(text: &mut dyn TextBuffer) -> TextEdit<'_> {
     TextEdit::singleline(text).align(Align2::LEFT_CENTER)
+}
+
+pub fn lines(ui: &mut Ui, id: egui::Id, text: &mut String, width: f32) -> Response {
+    let font = code(SMALL_TYPE);
+    let shown = text.split('\n').count().min(LINES_SHOWN) as f32;
+    let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
+    let within = Margin::symmetric(SMALL as i8, TIGHT as i8);
+
+    let height = (shown * row).max(CONTROL - within.sum().y);
+
+    let mut unwrapped = |ui: &Ui, text: &dyn TextBuffer, _: f32| {
+        let job = LayoutJob::simple(text.as_str().to_owned(), font.clone(), TEXT, f32::INFINITY);
+
+        ui.fonts_mut(|fonts| fonts.layout_job(job))
+    };
+
+    let framed = Frame::new()
+        .fill(INPUT)
+        .corner_radius(ROUND)
+        .inner_margin(within)
+        .show(ui, |ui| {
+            ui.set_width(width - within.sum().x);
+
+            ScrollArea::both()
+                .id_salt(id)
+                .max_height(height)
+                .min_scrolled_height(height)
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    ui.add(
+                        TextEdit::multiline(text)
+                            .id(id)
+                            .frame(Frame::NONE)
+                            .margin(Margin::ZERO)
+                            .desired_rows(1)
+                            .desired_width(f32::INFINITY)
+                            .layouter(&mut unwrapped),
+                    )
+                })
+                .inner
+        });
+
+    ring(ui, &framed.inner, framed.response.rect);
+    framed.inner
 }
 
 pub fn search(ui: &mut Ui, sought: &mut String, width: f32) -> Response {

@@ -66,7 +66,7 @@ impl Driven {
         self.frame(&[]);
     }
 
-    fn place_of(&self, text: &str) -> Rect {
+    pub fn place_of(&self, text: &str) -> Rect {
         let said = &self.editor.face.said;
         let found = said.iter().rfind(|(said, _)| said == text);
 

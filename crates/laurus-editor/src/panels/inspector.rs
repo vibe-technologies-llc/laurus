@@ -1830,20 +1830,25 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         .is_a_key
         .then(|| Keys::offered(ui, &bench.speaking, field, (&typed, held)))
         .flatten();
-    let edit = look::field(&mut typed)
-        .id(field)
-        .margin(margin)
-        .desired_width(ui.available_width() - room_for_a_choice);
+    let width = ui.available_width() - room_for_a_choice;
+    let is_of_lines = typed.contains('\n');
 
-    let edit = if look::is_typed_in(ui, field) {
-        edit
+    let response = if is_of_lines {
+        look::lines(ui, field, &mut typed, width)
     } else {
-        edit.layouter(&mut short)
+        let edit = look::field(&mut typed)
+            .id(field)
+            .margin(margin)
+            .desired_width(width);
+
+        ui.add(if look::is_typed_in(ui, field) {
+            edit
+        } else {
+            edit.layouter(&mut short)
+        })
     };
 
-    let response = ui.add(edit);
-
-    let response = if held.is_empty() {
+    let response = if held.is_empty() || is_of_lines {
         response
     } else {
         response.on_hover_text(held)
