@@ -225,7 +225,10 @@ rules, wherever in the file it stands:
   wins, then the one named first. Files used by used ones come too, each once, so two may use each other; no
   more than `MOST_TAKEN`.
 - A script whose used file is not here yet waits for it, and one that is written again puts together anew
-  every script that uses it. What goes wrong inside is said of the file it is written in.
+  every script that uses it. What goes wrong inside is said of the file it is written in: rhai names each function
+  called on the way there and not which of that name, so the calls are followed inwards from the script's own text, each to
+  the one that takes as many as are given there, or whose body holds the place where the call does not say
+  (`Homes`, `what_goes_wrong_is_said_of_the_file_whose_function_of_that_name_takes_as_many_as_were_given`).
 - rhai's own modules stay off: they carry a namespace of their own into every call. An exported game packs what its scripts use (`files_used_by`) and every file their text quotes (`files_named_by`, `scene.md`).
 
 **A key is asked for by what it does**: the project names it (`scene.md`), or

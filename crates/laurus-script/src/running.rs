@@ -13,10 +13,11 @@ use bevy_ecs::{
 };
 use laurus_scene::{Clock, Value};
 use parking_lot::Mutex;
-use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Position, Scope};
+use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope};
 
 use crate::{
     error::{Error, Result},
+    homes::Homes,
     hook::Hook,
     said::Said,
     script::Script,
@@ -33,13 +34,14 @@ const MOST_FAULTS_KEPT: usize = 64;
 struct Program {
     file: String,
     tree: AST,
-    homes: BTreeMap<String, String>,
+    homes: Homes,
     hooks: BTreeSet<Hook>,
     keeps: Scope<'static>,
 }
 
-struct Written {
-    tree: AST,
+pub struct Written {
+    pub text: Arc<str>,
+    pub tree: AST,
     takes: Vec<String>,
 }
 
@@ -119,6 +121,7 @@ impl Written {
         }
 
         Ok(Self {
+            text: text.into(),
             tree,
             takes: mem::take(&mut tools.taken.lock()),
         })
@@ -139,15 +142,10 @@ impl Program {
         taken: &[(&str, &Written)],
     ) -> Result<Self> {
         let mut tree = AST::empty();
-        let mut homes = BTreeMap::new();
+        let mut homes = Homes::default();
 
         for (from, shared) in taken.iter().rev() {
-            homes.extend(
-                shared
-                    .tree
-                    .iter_functions()
-                    .map(|function| (function.name.to_owned(), (*from).to_owned())),
-            );
+            homes.takes_in(from, shared);
             tree = tree.merge(
                 &shared
                     .tree
@@ -155,9 +153,7 @@ impl Program {
             );
         }
 
-        for function in written.tree.iter_functions() {
-            homes.remove(function.name);
-        }
+        homes.takes_in(file, written);
 
         let tree = tree.merge(&written.tree);
         let hooks = written
@@ -185,31 +181,14 @@ impl Program {
     }
 
     fn went_wrong(&self, hook: Option<Hook>, source: Box<EvalAltResult>) -> Error {
-        let (at, within) = innermost(&source);
-        let home = within.and_then(|function| self.homes.get(function));
+        let (file, at) = self.homes.innermost(&self.file, &source);
 
         Error::WentWrong {
-            file: home.unwrap_or(&self.file).clone(),
+            file: file.to_owned(),
             hook,
-            at: at.into(),
+            at,
             source,
         }
-    }
-}
-
-fn innermost(error: &EvalAltResult) -> (Position, Option<&str>) {
-    match error {
-        EvalAltResult::ErrorInFunctionCall(function, _, within, at) => {
-            let (innermost, deeper) = innermost(within);
-
-            if innermost.is_none() {
-                (*at, None)
-            } else {
-                (innermost, deeper.or(Some(function)))
-            }
-        }
-
-        error => (error.position(), None),
     }
 }
 

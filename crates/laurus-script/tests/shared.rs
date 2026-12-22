@@ -103,6 +103,51 @@ fn what_goes_wrong_in_what_is_used_is_said_of_the_file_it_is_written_in() {
 }
 
 #[test]
+fn what_goes_wrong_is_said_of_the_file_whose_function_of_that_name_takes_as_many_as_were_given() {
+    const HELPS: &str = "
+
+fn turns(by) {
+  find(by)
+}
+fn turns(by, over) {
+  turns(by)
+}
+";
+    const MIXED: &str = "use \"helps.rhai\";
+fn turns() {
+  find(3)
+}
+";
+
+    for (hook, file, line) in [
+        ("fn begins() { turns(); }", "a.rhai", 3),
+        ("fn begins() { turns(3); }", "helps.rhai", 4),
+        ("fn begins() { me.turns(3); }", "helps.rhai", 4),
+        ("fn begins() { turns(3, [1, 2]); }", "helps.rhai", 4),
+        ("fn begins() { turns(3, max(1, 2)); }", "helps.rhai", 4),
+        ("fn begins() { call(Fn(\"turns\"), 3); }", "helps.rhai", 4),
+        ("fn begins() { Fn(\"turns\").call(); }", "a.rhai", 3),
+    ] {
+        let mut stood = Stood::default();
+
+        stood.write("helps.rhai", HELPS);
+        stood.write("a.rhai", &format!("{MIXED}{hook}"));
+        stood.put("one", "a.rhai", &[]);
+        stood.frames(1);
+
+        let faults = &stood.world.resource::<Faults>().0;
+
+        assert!(
+            matches!(
+                faults.as_slice(),
+                [(_, error)] if error.file() == file && error.at().line == line
+            ),
+            "{hook}: {faults:?}"
+        );
+    }
+}
+
+#[test]
 fn what_went_wrong_is_said_in_words_alone_and_where_it_did_is_found_in_the_text() {
     let mut stood = Stood::default();
     let text = "fn begins() {\n    let a = 1 / 0;\n}";

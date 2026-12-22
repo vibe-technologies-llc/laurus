@@ -5,6 +5,7 @@ mod fault;
 #[cfg(test)]
 mod fuzzed;
 mod handle;
+mod homes;
 mod hook;
 mod quoted;
 mod reference;
