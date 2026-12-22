@@ -73,7 +73,7 @@ fn others(axis: usize) -> [usize; 2] {
     [(axis + 1) % 3, (axis + 2) % 3]
 }
 
-fn snapped(metres: f64, snaps: bool) -> f64 {
+pub fn snapped(metres: f64, snaps: bool) -> f64 {
     if snaps {
         (metres / METRES_A_SNAP).round() * METRES_A_SNAP
     } else {

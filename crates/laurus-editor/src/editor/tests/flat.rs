@@ -137,3 +137,17 @@ fn what_is_added_to_a_flat_scene_stands_in_its_plane_and_is_reached_as_it_is_dra
         [Vec3::new(-0.5, -0.5, 0.0), Vec3::new(0.5, 0.5, 0.0)]
     );
 }
+
+#[test]
+fn what_is_not_seen_is_marked_and_chosen_in_a_flat_scene_as_in_any() {
+    let Some(mut driven) = Driven::with("flat-marked", |folder| {
+        fs::write(folder.join("scene.toml"), FLAT).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.frame(&[]);
+    driven.click(driven.shown(DVec3::new(1.0, 1.0, 0.5)));
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+}

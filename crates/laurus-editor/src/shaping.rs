@@ -76,6 +76,7 @@ pub enum Cannot {
         word: String,
     },
     HoldsTooManyTiles,
+    HoldsNoCorners,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,11 +238,11 @@ impl fmt::Display for Cannot {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NothingIsChosen => {
-                formatter.write_str("Choose a terrain or a tilemap to shape it")
+                formatter.write_str("Choose a terrain, a tilemap, a polygon or a line to shape it")
             }
 
             Self::IsNoTerrain => formatter.write_str(
-                "What is chosen is no terrain or tilemap, nor a cover of a terrain or anything strewn over one",
+                "What is chosen is no terrain, tilemap, polygon or line, nor a cover of a terrain or anything strewn over one",
             ),
 
             Self::HasNoHeights => {
@@ -276,6 +277,10 @@ impl fmt::Display for Cannot {
             Self::HoldsNoTile { row, column, word } => write!(
                 formatter,
                 "{word} in row {row} of the tiles, column {column}, is no tile, so they cannot be painted"
+            ),
+
+            Self::HoldsNoCorners => formatter.write_str(
+                "The points of the shape make no sense, so its corners cannot be shown",
             ),
 
             Self::HoldsTooManyTiles => write!(

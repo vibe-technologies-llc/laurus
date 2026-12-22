@@ -976,6 +976,14 @@ impl Viewport {
         }
     }
 
+    fn metres_off(&self, camera: &Camera, at: DVec3) -> f64 {
+        if self.in_a_plane {
+            f64::from(camera.metres_a_point_at(at) * self.shown_in.height())
+        } else {
+            (at - camera.at).length()
+        }
+    }
+
     fn mark(
         &mut self,
         bench: &Bench,
@@ -1000,7 +1008,7 @@ impl Viewport {
             let Some(standing) = stage.standing_of(id) else {
                 continue;
             };
-            let away = (standing.at - camera.at).length();
+            let away = self.metres_off(camera, standing.at);
 
             if away > FARTHEST_MARK {
                 continue;

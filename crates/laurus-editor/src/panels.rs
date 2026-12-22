@@ -1,5 +1,6 @@
 pub mod beside;
 pub mod conflicts;
+pub mod corners;
 pub mod costs;
 pub mod dollies;
 pub mod files;

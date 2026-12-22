@@ -25,6 +25,7 @@ use laurus_runtime::{
 use laurus_scene::{Id, Lamp, Parts, Place, Value, Written};
 
 mod colours;
+mod corners;
 mod decorations;
 mod dragging;
 mod dropped;
