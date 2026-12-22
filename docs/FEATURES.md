@@ -172,9 +172,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   Vegetation beyond the reach of its geometry becomes impostors lit by the same paths. A
   stand-in is derived data with its sources named, so a change to a cell rebakes it. Hans
   baked proxies and impostors a scene at a time, by hand.
-- [M] **Detail per view.** Each view cuts for itself: the game's camera, every editor
-  viewport, each half of a split screen, a capture for a cutscene. Hans chose a level once a
-  frame for all of them.
+- [S] **Another eye lit by raster holds less** (`interface.md`): 90 to 200 MB whatever its size, for its cascades and its lamps' atlas are
+  those of a whole screen. Cascades of 512 texels blurred away the shadows on a map seen from high up.
 - [M] **The same idea for what is not a triangle.** A material sheds layers and samples a
   coarser texture level by the footprint of the path that reached it; distant lights are
   gathered into fewer emitters; a skeleton far away is posed less often and with fewer bones;
@@ -267,8 +266,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
-- [M] **A view of the world from another eye shown in a panel**, for a map or a mirror: what is left of what a game shows
-  while it is played (`interface.md`), and `scenes/heads-up.toml` shows it once it is there.
+- [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
 - [M] **The editor told to a screen reader** (`accessibility.md`): egui already describes itself through accesskit; what it says
@@ -284,14 +282,17 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A fault in a used function that shares its name with one of the script's own** (`script.md`): where the two take different
   numbers of arguments, `went_wrong` names the wrong file.
 - [S] **The profiler, further** (`profiling.md`): spans for the thread that decodes videos and for loops spread over
-  threads, a step still running shown before it ends, and what solid shapes, scripts and the interface hold in memory.
+  threads, a step still running shown before it ends, and what solid shapes, scripts and the interface hold in memory; and the passes of other eyes in the card's lane.
 - [S] **Large files, further** (`git.md`): objects in `.git/lfs` that no recent commit needs freed; a half-fetched one gone on with; git's
   `http.*` proxy and certificate settings and `lfs.fetchexclude` heeded; thousands committed at once sooner than 15 s for
   5000, which are likely synced one by one; and *Stop* heard at once while commits are fetched from a host that hangs.
 - [M] **Files locked while one works on them** (`git.md`), by Git LFS's locks, since models and pictures cannot be merged.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
-- [M] **More than one view** of the scene at once, each an eye of its own.
+- [S] **Several views, further** (`editor.md`): a plane that cuts away what stands before a view seen straight on, where the front of a
+  closed room shows its outer wall; lines between views dragged; true outlines and hidden marks in views not worked in, and navigation
+  drawn there; and one that stays on a cutscene's camera while another is worked in.
+- [S] **F on what holds models without being one** (`editor.md`) comes too close, for it is framed as a point even where models hang from it.
 - [S] **A panel dropped onto another keeps its `rank`** (`editor.md`): only one put before, after or last takes the rank of what is there.
 - [S] **A state of a motion without a name, renamed** (`motion.md`): ways from any state have an empty `from` too, so they may be taken
   for its own. Seen in the code and not tried.
