@@ -604,6 +604,8 @@ fn what_is_cued_is_heard_while_the_timeline_is_scrubbed_and_played_and_stops_wit
         "it has only come to stand there"
     );
 
+    driven.stage.wait_for_what_is_coming();
+
     driven.scrubs(4.0);
 
     assert_eq!(driven.hears(2), bell);

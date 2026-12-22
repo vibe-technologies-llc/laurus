@@ -402,6 +402,14 @@ pub fn cued_at(world: &World, cutscene: Entity, seconds: f64) -> BTreeMap<Entity
         .collect()
 }
 
+pub fn cued_ever(world: &World, cutscene: Entity) -> Vec<Entity> {
+    Laid::on(world, cutscene)
+        .cues
+        .iter()
+        .filter_map(|(cue, said)| named(world, *cue, &said.of))
+        .collect()
+}
+
 pub fn lines_said(world: &World) -> Vec<SaidIn> {
     world
         .resource::<Rollings>()

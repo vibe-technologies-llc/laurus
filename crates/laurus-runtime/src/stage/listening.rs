@@ -5,7 +5,7 @@ use laurus_audio::{Desk, Ears, Piece};
 use laurus_scene::Standing;
 
 use crate::{
-    cutscenes::cued_at,
+    cutscenes::{cued_at, cued_ever},
     films::Video,
     sound::{Cued, Sound, Sounds},
 };
@@ -78,6 +78,14 @@ fn cued<'a>(
     cued
 }
 
+fn asks_for_all_that_is_cued(world: &World, sounds: &mut Sounds, cutscene: Entity) {
+    for of in cued_ever(world, cutscene) {
+        if let Some(sound) = world.get::<Sound>(of) {
+            sounds.asks_for(&sound.file);
+        }
+    }
+}
+
 impl Listening {
     fn is_heard(&mut self, now: Option<HeardAt>, passed: Duration) -> bool {
         let last = std::mem::replace(&mut self.last, now);
@@ -116,7 +124,14 @@ impl Listening {
         (ears, volume): (&Ears, f32),
         passed: Duration,
     ) {
+        let stood_in = self.last.map(|last| last.cutscene);
         let is_heard = self.is_heard(at, passed);
+
+        if let Some(HeardAt { cutscene, .. }) = at
+            && stood_in != Some(cutscene)
+        {
+            asks_for_all_that_is_cued(world, sounds, cutscene);
+        }
 
         let cued = match at.filter(|_| is_heard) {
             Some(at) => cued(world, sounds, sound_of, at),

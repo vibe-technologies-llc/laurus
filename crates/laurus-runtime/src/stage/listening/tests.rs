@@ -1,4 +1,10 @@
-use std::{collections::BTreeSet, env, fs, path::Path, process, time::Duration};
+use std::{
+    collections::BTreeSet,
+    env, fs,
+    path::{Path, PathBuf},
+    process,
+    time::Duration,
+};
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
@@ -62,6 +68,7 @@ fn a_bell() -> Vec<u8> {
 }
 
 struct Bench {
+    folder: PathBuf,
     game: Game,
     sounds: Sounds,
     desk: Desk,
@@ -70,8 +77,22 @@ struct Bench {
     cutscene: Entity,
 }
 
+impl Drop for Bench {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.folder).ok();
+    }
+}
+
 impl Bench {
     fn new(named: &str) -> Self {
+        let mut bench = Self::with_nothing_read(named);
+
+        bench.sounds.bring(&["bell.wav".to_owned()].into());
+
+        bench
+    }
+
+    fn with_nothing_read(named: &str) -> Self {
         let folder = env::temp_dir().join(format!("laurus-listening-{named}-{}", process::id()));
 
         fs::create_dir_all(&folder).expect("a folder");
@@ -83,12 +104,10 @@ impl Bench {
         let roots = Roots::of(&folder.join("scene.toml"), None, Path::new(""));
         let watcher = Watcher::within(roots.clone());
 
-        let mut sounds = Sounds::within(roots, &watcher);
+        let sounds = Sounds::within(roots, &watcher);
 
-        sounds.bring(&["bell.wav".to_owned()].into());
         game.begin(&scene).expect("a world");
         game.stand();
-        fs::remove_dir_all(&folder).ok();
 
         let (desk, mixer) = desk_and_mixer();
         let cutscene = game
@@ -98,6 +117,7 @@ impl Bench {
             .expect("a cutscene");
 
         Self {
+            folder,
             game,
             sounds,
             desk,
@@ -204,4 +224,19 @@ fn a_place_scrubbed_to_is_heard_for_a_moment_and_what_was_heard_never_piles_up()
 
     assert!(bench.hears(None) < SILENT);
     assert_eq!(bench.desk.voices_taken(), 0);
+}
+
+#[test]
+fn a_sound_is_read_before_its_cue_is_come_to_so_the_first_scrub_over_it_is_heard() {
+    let mut bench = Bench::with_nothing_read("read-ahead");
+
+    assert_eq!(bench.hears(Some((0.0, false))), 0.0);
+
+    bench.sounds.wait_for_what_is_being_read();
+
+    let heard = (0..6)
+        .map(|_| bench.hears(Some((3.0, false))))
+        .fold(0.0, f32::max);
+
+    assert!(heard > SILENT, "{heard}");
 }

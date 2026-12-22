@@ -213,7 +213,8 @@ it last showed, else the first of the scene.
   every 80 ms anew, by one voice for each thing, so a drag back and forth starts and stops and never piles up
   (`a_place_scrubbed_to_is_heard_for_a_moment_and_what_was_heard_never_piles_up`,
   `a_cue_is_heard_while_the_timeline_goes_from_where_it_is_and_only_as_long_as_it_lasts`,
-  `what_is_cued_is_heard_while_the_timeline_is_scrubbed_and_played_and_stops_with_it`). A video stands at the moment (`Shows::AtAMoment`), over the whole view only while one looks
+  `what_is_cued_is_heard_while_the_timeline_is_scrubbed_and_played_and_stops_with_it`). Its sounds are read as one comes to stand in the cutscene
+  (`cued_ever`, `a_sound_is_read_before_its_cue_is_come_to_so_the_first_scrub_over_it_is_heard`). A video stands at the moment (`Shows::AtAMoment`), over the whole view only while one looks
   through the shots, and is sought again only once the last seek has shown its still
   (`a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it`). The subtitles of a sound or video are not shown there, the lines of the cutscene are.
 - **What is moved in the view while the timeline stands at a moment is keyed there** (`Keying`, `timing/keying.rs`): what a lane of the

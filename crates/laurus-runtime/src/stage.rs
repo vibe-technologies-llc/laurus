@@ -1456,6 +1456,7 @@ impl Stage {
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.of_decals
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        self.sounds.wait_for_what_is_being_read();
 
         let plays = !self.is_still();
 

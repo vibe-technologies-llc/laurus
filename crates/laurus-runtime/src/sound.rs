@@ -72,6 +72,8 @@ laurus_scene::part! {
 
 pub(crate) mod engine;
 
+const LONGEST_READING: Duration = Duration::from_secs(10);
+
 #[derive(Clone, Copy, Debug, Component)]
 pub struct GoesWhenHeard;
 
@@ -418,8 +420,30 @@ impl Sounds {
         }
     }
 
-    fn takes_what_was_read(&mut self, mut desk: Option<&mut Desk>) {
-        while let Ok((file, piece)) = self.said.try_recv() {
+    pub(crate) fn asks_for(&mut self, file: &str) {
+        let _will_be_read = self.piece(file);
+    }
+
+    pub(crate) fn wait_for_what_is_being_read(&mut self) {
+        let is_reading = |held: &Held| matches!(held, Held::Reading);
+
+        while self.pieces.values().any(is_reading) {
+            let Ok(read) = self.said.recv_timeout(LONGEST_READING) else {
+                break;
+            };
+
+            self.takes([read], None);
+        }
+    }
+
+    fn takes_what_was_read(&mut self, desk: Option<&mut Desk>) {
+        let read: Vec<WasRead> = self.said.try_iter().collect();
+
+        self.takes(read, desk);
+    }
+
+    fn takes(&mut self, read: impl IntoIterator<Item = WasRead>, mut desk: Option<&mut Desk>) {
+        for (file, piece) in read {
             let goes_on_as_it_was =
                 piece.is_none() && matches!(self.pieces.get(&file), Some(Held::Here(_)));
 
