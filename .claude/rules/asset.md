@@ -470,13 +470,14 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
 
   | | plain | pressed | read, plain and pressed |
   |---|---|---|---|
-  | Bistro | 80.8 MB | 25.2 MB | 0.06 to 0.09 s, 0.10 to 0.15 s |
-  | Intel's Sponza | 130.4 MB | 43.0 MB | 0.08 to 0.11 s, 0.10 to 0.27 s |
-  | its curtains | 69.3 MB | 23.0 MB | 0.04 to 0.05 s, 0.05 to 0.10 s |
+  | Bistro | 80.8 MB | 26.2 MB | 0.055 s, 0.063 s |
+  | Intel's Sponza | 130.4 MB | 45.7 MB | 0.076 s, 0.089 s |
+  | its curtains | 69.3 MB | 24.5 MB | 0.039 s, 0.048 s |
 
-  Cooking takes as long as it did, 5 to 14 s of which pressing is lost in the noise. Coordinates left exact are 1.9 MB
-  more of Bistro and 3.7 MB of Intel's Sponza; steps of 2^-10 would save 1.1 and 2.4 MB more and be seen. A corner cut
-  in two streams saves 2 to 3 %.
+  The least of four rounds, on a machine at other work. Cooking takes as long as it did, 4 to 11 s of which pressing is
+  lost in the noise. Coordinates left exact are 1.9 MB more of Bistro and 3.7 MB of Intel's Sponza; steps of 2^-10 would
+  save 1.1 and 2.4 MB more and be seen. A corner cut in two streams saves 2 to 3 %. How the triangles are turned is
+  1.0 MB of Bistro and 2.7 MB of Intel's Sponza.
 - **A texture is read a level at a time** (`texture/apart.rs`, `Library::texture_since`): behind the versions it was
   cooked by stands an index, what it is and a digest of every level, sealed by a digest of its own, and then the levels,
   **coarsest first**, so the index and the tail come in one short read and nothing finer is touched
