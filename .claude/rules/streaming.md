@@ -136,7 +136,7 @@ weighs and how far off it is. It looks at no more than `LOOKED_AT_IN_A_TURN` of 
 
 ## What it gives
 
-Geometry, on an RX 9070 XT at 2560 by 1440, beside other work, from a warm library, whole before and in pages after:
+At 1920 by 1080 on an RX 9070 XT, beside other work, from a warm library. Geometry, whole before and in pages after:
 
 | | Bistro | Intel's Sponza |
 |---|---|---|
@@ -157,7 +157,7 @@ Over 600 frames of a full turn while walking through Bistro, by turns, three tim
 | room for all | 35.3 | 44.3 | 45.2 | 50.2 | 155 MB |
 | a third | 32.5 | 40.9 | 41.7 | 47.2 | 50 MB |
 
-Textures, at 1920 by 1080, whole before and streamed after:
+Textures, whole before and streamed after:
 
 | | Bistro | Intel's Sponza |
 |---|---|---|
