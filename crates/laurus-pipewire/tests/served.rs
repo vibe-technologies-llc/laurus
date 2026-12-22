@@ -1,5 +1,5 @@
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     env, fs,
     path::{Path, PathBuf},
     process::{self, Child, Command, Stdio},
@@ -173,6 +173,18 @@ impl Server {
             .map(|(name, ..)| name)
             .find(|name| said.contains(&format!("\"{name}\"")))
             .map(str::to_owned)
+    }
+
+    pub fn default_sink_once_it_answers(&self) -> Option<String> {
+        let answer = RefCell::new(None);
+
+        self.comes_to(|server| {
+            *answer.borrow_mut() = server.default_sink();
+
+            answer.borrow().is_some()
+        });
+
+        answer.into_inner()
     }
 
     pub fn plays_on(&self, sink: &str) {

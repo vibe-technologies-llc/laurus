@@ -154,7 +154,10 @@ fn a_game_moved_by_itself_is_mixed_for_the_sink_it_was_moved_to() {
 
     assert!(server.comes_to(|server| server.heard_on("six", "RR", 0.6).strength() > 0.2));
     assert!(server.heard_on("six", "RL", 0.6).strength() < 0.01);
-    assert_eq!(server.default_sink().as_deref(), Some("two"));
+    assert_eq!(
+        server.default_sink_once_it_answers().as_deref(),
+        Some("two")
+    );
 
     drop(sink);
 }
