@@ -63,8 +63,17 @@ the parts and says how hard a thing was hit, `laurus-runtime` decides what comes
   (`what_stood_on_what_breaks_falls_with_it`). A standing piece struck again loosens more.
 - **Pieces carry on as the whole went, and share the blow by nearness** (`thrown`), never with more energy than the whole had and
   what struck it lost, less what breaking took (`kept_within`, `SHARE_OF_ENERGY_BREAKING_LEAVES`;
-  `what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_gave`). What struck it bounces as off something whole,
-  since the contact was solved before it broke. A script's blow and a led body have no such bound but the fastest a piece may be thrown.
+  `what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_gave`). A script's blow and a led body have no such bound but the fastest a piece may be thrown.
+- **What strikes goes through** (`goes_through`): the contact was solved as against something whole, so what struck it is given back, in the same
+  step, all but what the breaking took: `struck_over` newton-seconds to make it give way, then what brings the pieces near the blow
+  (`kilograms_near`) and the striker to one speed. What only just breaks a thing is stopped by it and does not bounce. Whoever struck is told by `strikers_of`: loose
+  bodies alone, for a led one goes where it is led. A striker never leaves faster than it came, nor it and the pieces together with more energy than
+  it brought (`what_breaks_a_wall_goes_on_through_it_with_what_breaking_left_it`).
+- **Pieces of what was struck through slip past one another for `SECONDS_PIECES_SLIP_PAST_ONE_ANOTHER`** (`slips_until`, `KeptApart`), those that stand
+  with them: cut to fit, they would wedge in the hole and stop what goes through it. **A piece never strikes the rest of what it came from**, as
+  wedged pieces press many times harder than anything struck, and one hole would go on to be the whole wall.
+- **A solid that is gone is gone in the same step** (`lets_go_of_solids`, before the bodies move), or the whole would stand among its pieces for one step more and
+  stop them all.
 - **Pieces go**: `goes_after` seconds after they came loose they shrink away, and no more than `MOST_LOOSE_PIECES` lie loose in the world, the first to
   come loose going first (`no_more_pieces_lie_loose_than_may_and_the_first_to_come_loose_go_first`). What still stands stays.
 - **`broke` is told** to the thing and all above it (`told(what, with_it)`), each time pieces come loose.

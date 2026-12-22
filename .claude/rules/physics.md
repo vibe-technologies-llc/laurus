@@ -658,7 +658,7 @@ bone = { joint = "head", width = 0.22 }
   about the upper limb's axis, so a hard blow or a fall onto a light hip carries a limb far past. One more than
   `RADIANS_A_LIMB_MAY_GO_PAST_A_LIMIT` past is put back to it, what hangs below it with it, and loses the spin that took
   it there. `MORE_SOLVED_OVER` adds solver iterations to a figure.
-- **The limbs of one figure pass through each other** (`LimbsApart`, by the entity each solid's user data names), and
+- **The limbs of one figure pass through each other** (`KeptApart`, by the entity each solid's user data names), and
   meet everything else as the walker's layer says.
 - **`pressed_by` says what presses on a thing and the energy what pressed lost by it**, which `struck` asks for a figure and `jolted` for
   what breaks (`breaking.md`).

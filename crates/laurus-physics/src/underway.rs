@@ -12,11 +12,11 @@ use rapier3d_f64::{
 };
 
 use crate::{
+    apart::KeptApart,
     boats::{Boat, Rudder, Screw, fittings_of, is_pushed_along, sails_on},
     fluids::{Flow, Fluid},
     form::vector,
     hanging::{Hanging, would_be_a_body},
-    limbs::LimbsApart,
     parts::Body,
     physics::{Embodied, Moving, Physics, near, owner, pose_of, turn_of, wide},
     rivers::Rivers,
@@ -297,7 +297,10 @@ pub fn drives_again(
     let reaches = Aabb::from_half_extents(vector(middle), vector(DVec3::splat(reach)));
 
     aside.holds_what_stands_within(physics, reaches, entity);
-    aside.physics.world.detect_collisions(&LimbsApart, &());
+    aside
+        .physics
+        .world
+        .detect_collisions(&KeptApart::default(), &());
 
     let Some(handle) = aside.is_joined_by(physics, (entity, &from.place, &from.moving)) else {
         return Vec::new();
@@ -378,7 +381,10 @@ pub fn drives_again(
             );
         }
 
-        aside.physics.world.step_with_events(&LimbsApart, &());
+        aside
+            .physics
+            .world
+            .step_with_events(&KeptApart::default(), &());
 
         let Some(body) = aside.physics.world.bodies.get(handle) else {
             break;

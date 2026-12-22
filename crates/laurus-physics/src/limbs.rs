@@ -10,14 +10,13 @@ use bevy_ecs::{
 use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::{
     ActiveHooks, Collider, ColliderBuilder, ColliderHandle, GenericJoint, JointAxesMask, JointAxis,
-    PairFilterContext, PhysicsHooks, RigidBody, RigidBodyBuilder, RigidBodyHandle, SharedShape,
-    SolverFlags,
+    RigidBody, RigidBodyBuilder, RigidBodyHandle, SharedShape,
 };
 
 use crate::{
     form::{pose, vector},
     joints::given_a_cone_about_up,
-    physics::{Embodied, InSolids, Physics, owner, sounding_as, turn_of, wide},
+    physics::{Embodied, InSolids, Physics, sounding_as, turn_of, wide},
     plane::Plane,
     sounds::Sounds,
 };
@@ -94,8 +93,6 @@ pub struct Limbs {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
 pub struct Limp;
 
-pub struct LimbsApart;
-
 fn limbs_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
     let held = world
         .get_mut::<Limbs>(context.entity)
@@ -103,20 +100,6 @@ fn limbs_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
 
     if let (Some(held), Some(mut physics)) = (held, world.get_resource_mut::<Physics>()) {
         physics.let_go_limbs.extend(held);
-    }
-}
-
-impl PhysicsHooks for LimbsApart {
-    fn filter_contact_pair(&self, context: &PairFilterContext<'_>) -> Option<SolverFlags> {
-        let whose = |solid: ColliderHandle| {
-            context
-                .colliders
-                .get(solid)
-                .and_then(|solid| owner(solid.user_data))
-        };
-        let [one, other] = [context.collider1, context.collider2].map(whose);
-
-        (one.is_none() || one != other).then_some(SolverFlags::COMPUTE_RIGID_IMPULSES)
     }
 }
 
@@ -560,11 +543,14 @@ fn joules_lost_by(body: Option<&RigidBody>, impulse: DVec3) -> f64 {
     }
 }
 
-pub fn pressed_by(
-    world: &World,
-    entity: Entity,
-    counts: impl Fn(ColliderHandle) -> bool,
-) -> Option<Pressed> {
+pub(crate) struct Pressing<'a> {
+    pub(crate) on_it: DVec3,
+    pub(crate) by: Option<&'a RigidBody>,
+    pub(crate) solid: ColliderHandle,
+    at: Option<DVec3>,
+}
+
+pub(crate) fn pressing_on(world: &World, entity: Entity) -> Option<Vec<Pressing<'_>>> {
     let physics = world.get_resource::<Physics>()?;
     let body = world
         .get::<Embodied>(entity)
@@ -581,9 +567,7 @@ pub fn pressed_by(
             .collect(),
     };
 
-    let mut whole = DVec3::ZERO;
-    let mut joules = 0.0;
-    let mut hardest: Option<(f64, DVec3)> = None;
+    let mut pressing = Vec::new();
 
     for solid in &solids {
         for pair in physics.world.narrow_phase.contact_pairs_with(*solid) {
@@ -594,33 +578,61 @@ pub fn pressed_by(
                 pair.collider1
             };
 
-            if !pair.has_any_active_contact() || solids.contains(&other) || !counts(other) {
+            if !pair.has_any_active_contact() || solids.contains(&other) {
                 continue;
             }
 
             let total = wide(pair.total_impulse());
-            let on_it = if is_first { -total } else { total };
-            let at = pair.find_deepest_contact().and_then(|(_, contact)| {
-                let first = physics.world.colliders.get(pair.collider1)?;
 
-                Some(wide(first.position().transform_point(contact.local_p1)))
+            pressing.push(Pressing {
+                on_it: if is_first { -total } else { total },
+                by: physics
+                    .world
+                    .colliders
+                    .get(other)
+                    .and_then(Collider::parent)
+                    .and_then(|body| physics.world.bodies.get(body)),
+                solid: other,
+                at: pair.find_deepest_contact().and_then(|(_, contact)| {
+                    let first = physics.world.colliders.get(pair.collider1)?;
+
+                    Some(wide(first.position().transform_point(contact.local_p1)))
+                }),
             });
+        }
+    }
 
-            let presses = physics
-                .world
-                .colliders
-                .get(other)
-                .and_then(Collider::parent)
-                .and_then(|body| physics.world.bodies.get(body));
+    Some(pressing)
+}
 
-            whole += on_it;
-            joules += joules_lost_by(presses, on_it);
+pub fn pressed_by(
+    world: &World,
+    entity: Entity,
+    counts: impl Fn(ColliderHandle) -> bool,
+) -> Option<Pressed> {
+    let mut whole = DVec3::ZERO;
+    let mut joules = 0.0;
+    let mut hardest: Option<(f64, DVec3)> = None;
 
-            if let Some(at) = at
-                && hardest.is_none_or(|(most, _)| on_it.length() > most)
-            {
-                hardest = Some((on_it.length(), at));
-            }
+    for pressing in pressing_on(world, entity)? {
+        let Pressing {
+            on_it,
+            by,
+            solid,
+            at,
+        } = pressing;
+
+        if !counts(solid) {
+            continue;
+        }
+
+        whole += on_it;
+        joules += joules_lost_by(by, on_it);
+
+        if let Some(at) = at
+            && hardest.is_none_or(|(most, _)| on_it.length() > most)
+        {
+            hardest = Some((on_it.length(), at));
         }
     }
 

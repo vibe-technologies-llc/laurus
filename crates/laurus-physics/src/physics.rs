@@ -560,10 +560,14 @@ impl Physics {
             self.world.remove_body_with_colliders(body, true);
         }
 
+        self.lets_go_of_solids();
+
+        left_without_a_body
+    }
+
+    pub(crate) fn lets_go_of_solids(&mut self) {
         for solid in self.let_go_solids.drain(..) {
             self.world.remove_collider(solid);
         }
-
-        left_without_a_body
     }
 }

@@ -6,7 +6,7 @@ use bevy_ecs::{
 };
 use laurus_scene::{Between, FlatShape, Model, Place, Terrain, Tilemap};
 use rapier3d_f64::prelude::{
-    ActiveCollisionTypes, ActiveEvents, Collider, ColliderBuilder, ColliderHandle,
+    ActiveCollisionTypes, ActiveEvents, ActiveHooks, Collider, ColliderBuilder, ColliderHandle,
     InteractionGroups, LockedAxes, MassProperties, Pose, RigidBody, RigidBodyBuilder,
     RigidBodyHandle, RigidBodyType, SharedShape, Vector,
 };
@@ -472,6 +472,12 @@ impl Sorting<'_, '_, '_> {
             ActiveCollisionTypes::default()
         };
 
+        let hooks = if looks.shard.is_some() {
+            ActiveHooks::FILTER_CONTACT_PAIRS
+        } else {
+            ActiveHooks::empty()
+        };
+
         let solids = shapes
             .into_iter()
             .map(|Fitted { at, shape, share }| {
@@ -481,6 +487,7 @@ impl Sorting<'_, '_, '_> {
                     .sensor(lets_through)
                     .active_events(tells)
                     .active_collision_types(told_of)
+                    .active_hooks(hooks)
                     .collision_groups(meets)
                     .user_data(solid_of(entity, solid) | thinned_to(share));
 

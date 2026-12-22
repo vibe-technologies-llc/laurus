@@ -1,10 +1,15 @@
-use bevy_ecs::{component::Component, entity::Entity, world::World};
+use std::collections::BTreeMap;
+
+use bevy_ecs::{component::Component, entity::Entity, hierarchy::ChildOf, world::World};
 use glam::DVec3;
 use laurus_scene::Kind;
+use rapier3d_f64::prelude::ColliderHandle;
 
 use crate::{
     form::Cuts,
-    limbs::{Blow, Pressed, pressed_by},
+    limbs::{Blow, Pressed, pressed_by, pressing_on},
+    parts::Body,
+    physics::{Physics, owner, wide},
 };
 
 const BLOW: Kind = Kind::number(0.0, 1e9, "N·s");
@@ -39,6 +44,7 @@ laurus_scene::part! {
         inside: [f32; 3] = [0.32, 0.3, 0.28], Kind::Colour, "The colour of the faces it broke along.";
         loose_since: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game it came loose in, or nothing while it stands.";
         goes_at: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game it goes in, or nothing while it stays.";
+        slips_until: Option<f64> = None, Kind::number(0.0, 1e12, "s"), "The second of the game until which it goes past the other pieces, or nothing while it meets them.";
     }
 }
 
@@ -63,8 +69,80 @@ impl Shard {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
 pub struct Borne(DVec3);
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Striker {
+    pub entity: Entity,
+    pub kilograms: f64,
+    pub velocity: DVec3,
+    pub impulse: DVec3,
+}
+
+impl Borne {
+    pub fn before(self, blow: &Blow) -> Self {
+        Self(self.0 - blow.impulse)
+    }
+}
+
+impl Striker {
+    pub fn came_at(&self) -> DVec3 {
+        self.velocity + self.impulse / self.kilograms
+    }
+}
+
+fn whole_of(world: &World, entity: Entity) -> Option<Entity> {
+    world.get::<Shard>(entity)?;
+
+    world.get::<ChildOf>(entity).map(ChildOf::parent)
+}
+
+fn is_of_the_same_whole(world: &World, entity: Entity, solid: ColliderHandle) -> bool {
+    let other = || world.get_resource::<Physics>()?.owner_of(solid);
+
+    whole_of(world, entity)
+        .is_some_and(|whole| other().and_then(|other| whole_of(world, other)) == Some(whole))
+}
+
+pub fn strikers_of(world: &World, entity: Entity) -> Vec<Striker> {
+    let mut strikers: BTreeMap<Entity, Striker> = BTreeMap::new();
+
+    let pressing = pressing_on(world, entity).unwrap_or_default();
+
+    for pressing in pressing
+        .iter()
+        .filter(|pressing| !is_of_the_same_whole(world, entity, pressing.solid))
+    {
+        let Some(body) = pressing.by.filter(|body| body.is_dynamic()) else {
+            continue;
+        };
+        let Some(entity) = owner(body.user_data).filter(|entity| {
+            world
+                .get::<Body>(*entity)
+                .is_some_and(|body| !body.is_led())
+        }) else {
+            continue;
+        };
+
+        strikers
+            .entry(entity)
+            .or_insert_with(|| Striker {
+                entity,
+                kilograms: body.mass(),
+                velocity: wide(body.linvel()),
+                impulse: DVec3::ZERO,
+            })
+            .impulse += pressing.on_it;
+    }
+
+    strikers
+        .into_values()
+        .filter(|striker| striker.kilograms > 0.0 && striker.impulse.is_finite())
+        .collect()
+}
+
 pub fn jolted(world: &mut World, entity: Entity) -> Option<Pressed> {
-    let pressed = pressed_by(world, entity, |_| true);
+    let pressed = pressed_by(world, entity, |solid| {
+        !is_of_the_same_whole(world, entity, solid)
+    });
     let now = pressed.map_or(DVec3::ZERO, |pressed| pressed.blow.impulse);
 
     let was = world.get::<Borne>(entity).copied();

@@ -84,17 +84,30 @@ pub fn comes_loose(
     standing.difference(&stays).copied().collect()
 }
 
-pub fn thrown(pieces: &[Piece], blow: &Blow, reach: f64) -> Vec<Thrown> {
+fn shares_of(pieces: &[Piece], at: DVec3, reach: f64) -> Vec<f64> {
     let reach = reach.max(LEAST_REACH);
-    let shares: Vec<f64> = pieces
+
+    pieces
         .iter()
-        .map(|piece| (-(piece.at.distance(blow.at) / reach).powi(2)).exp())
-        .collect();
-    let borne: f64 = pieces
+        .map(|piece| (-(piece.at.distance(at) / reach).powi(2)).exp())
+        .collect()
+}
+
+fn weighed(pieces: &[Piece], shares: &[f64]) -> f64 {
+    pieces
         .iter()
-        .zip(&shares)
+        .zip(shares)
         .map(|(piece, share)| piece.kilograms * share)
-        .sum();
+        .sum()
+}
+
+pub fn kilograms_near(pieces: &[Piece], at: DVec3, reach: f64) -> f64 {
+    weighed(pieces, &shares_of(pieces, at, reach))
+}
+
+pub fn thrown(pieces: &[Piece], blow: &Blow, reach: f64) -> Vec<Thrown> {
+    let shares = shares_of(pieces, blow.at, reach);
+    let borne = weighed(pieces, &shares);
 
     if borne <= 0.0 {
         return vec![Thrown::default(); pieces.len()];

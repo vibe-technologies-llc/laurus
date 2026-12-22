@@ -14,11 +14,11 @@ use laurus_scene::{
 };
 
 use crate::{
+    apart::KeptApart,
     breaking::Shard,
     fluids::Fluid,
     form::{Forms, vector},
     hanging::{Hanging, Whereabouts},
-    limbs::LimbsApart,
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near},
     plane::{Flattened, Plane, flat},
@@ -360,8 +360,11 @@ pub fn bodies_move(
     mut bodies: Query<'_, '_, Moved<'_>, Loose>,
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
+    shards: Query<'_, '_, (Entity, &Shard, &ChildOf)>,
 ) {
     let is_in_a_plane = physics.plane.is_some();
+
+    physics.lets_go_of_solids();
 
     for (_, embodied, moving) in &bodies {
         if embodied.moved == *moving {
@@ -386,10 +389,11 @@ pub fn bodies_move(
         physics.grips_what_lies_on_it(bodies.iter().map(|(_, embodied, _)| embodied.body), seconds);
     }
 
+    let kept_apart = KeptApart::now(&clock, &shards);
     let (heard, events) = Heard::listening();
 
     physics.world.integration_parameters.dt = seconds;
-    physics.world.step_with_events(&LimbsApart, &heard);
+    physics.world.step_with_events(&kept_apart, &heard);
     touches.hear(&physics, events.try_iter());
 
     let mut in_order: Vec<(usize, Entity)> = bodies

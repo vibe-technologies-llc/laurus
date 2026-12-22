@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     path::{Path, PathBuf},
     process,
@@ -263,6 +263,79 @@ fn a_wall_opens_where_it_is_struck_and_stands_around_the_hole() {
             .count()
             > 6
     );
+}
+
+#[test]
+fn what_breaks_a_wall_goes_on_through_it_with_what_breaking_left_it() {
+    const BALL_WEIGHS: f64 = 150.0;
+    const BEHIND_THE_WALL: f64 = -2.6;
+
+    for frame in RATES {
+        let mut scene = scene();
+
+        scene
+            .entities
+            .retain(|id, _| ["floor", "wall", "view"].contains(&id.as_str()));
+
+        let mut game = begun(&scene);
+
+        plays_until(&mut game, frame, 65);
+
+        let mut bodies = game.world.query_filtered::<Entity, With<Body>>();
+
+        let ball = bodies.single(&game.world).expect("one ball");
+        let speed_of = |game: &Game, entity| {
+            game.world
+                .get::<Moving>(entity)
+                .copied()
+                .unwrap_or_default()
+                .velocity
+                .as_dvec3()
+        };
+
+        let came_at = speed_of(&game, ball);
+        let came_from = stands_now(&game.world, ball).at.y;
+        let brought = 0.5 * BALL_WEIGHS * came_at.length_squared();
+
+        let mut stood_at = BTreeMap::new();
+
+        while stands_now(&game.world, ball).at.z > BEHIND_THE_WALL {
+            assert!(game.world.resource::<Clock>().steps < 130, "it goes on");
+
+            game.advance(frame);
+
+            let shards = shards_of(&mut game, "wall");
+            let joules = |entity: Entity, kilograms: f64, from: f64| {
+                let risen = stands_now(&game.world, entity).at.y - from;
+
+                kilograms * (0.5 * speed_of(&game, entity).length_squared() + 9.81 * risen)
+            };
+            let of_the_ball = joules(ball, BALL_WEIGHS, came_from);
+
+            let of_the_pieces: f64 = shards
+                .iter()
+                .filter_map(|(entity, shard)| {
+                    let kilograms = game.world.get::<Body>(*entity)?.kilograms?;
+                    let from = stood_at
+                        .entry(shard.number)
+                        .or_insert_with(|| stands_now(&game.world, *entity).at.y);
+
+                    Some(joules(*entity, f64::from(kilograms), *from))
+                })
+                .sum();
+
+            assert!(
+                of_the_ball + of_the_pieces <= brought * 1.01,
+                "{of_the_ball} and {of_the_pieces} of {brought}"
+            );
+        }
+
+        let goes_on_at = speed_of(&game, ball);
+
+        assert!(is_broken(&game, "wall"));
+        assert!(goes_on_at.z < 0.2 * came_at.z, "{goes_on_at}");
+        assert!(goes_on_at.length() < came_at.length(), "{goes_on_at}");
+    }
 }
 
 #[test]

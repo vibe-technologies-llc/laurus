@@ -1,4 +1,5 @@
 mod allowed;
+mod apart;
 mod around;
 mod barriers;
 mod boats;
@@ -37,7 +38,7 @@ pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
     barriers::{Barrier, Barriers},
     boats::{Boat, Rudder, Screw, boats_sail},
-    breaking::{Borne, Breaks, Shard, jolted},
+    breaking::{Borne, Breaks, Shard, Striker, jolted, strikers_of},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     cloth::{
         Around, Blowing, Capsule, Cloth, Hanging, Holds, Hung, MOST_CORNERS_OF_A_CLOTH, Nearby,
