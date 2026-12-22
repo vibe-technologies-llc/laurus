@@ -544,6 +544,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   (`a_thing_between_two_places_is_found_each_frame_until_a_step_catches_it_up`); a full pass over every entity agrees with it after every
   change (`what_stands_is_what_a_full_pass_finds_after_every_change`). `bodies_take_their_places` rebuilds a solid from what changed in its
   `Solid`, `Model`, `Terrain` or `Fluid` and from what hangs elsewhere, and one that holds no `InSolids` yet each time.
+  One whose `Between` is taken away is stood once more, where it is
+  (`what_no_longer_moves_by_steps_stands_where_it_is_and_not_on_the_way_there`).
 - **A model that cannot be brought in is left out and said once**, and asked for again when someone
   names it anew; only what the opened scene names refuses the scene.
 - **A capture and `play_for` wait for what is coming**, so a picture never depends on how fast the
