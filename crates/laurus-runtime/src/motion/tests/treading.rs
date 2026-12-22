@@ -537,30 +537,6 @@ fn feet_on_what_moves_go_with_it_and_stand_still_while_a_game_is_paused() {
 }
 
 #[test]
-fn a_world_being_edited_shows_feet_as_the_clip_has_them_at_the_moment_it_is_held() {
-    let mut game = begun(
-        &[
-            GROUND,
-            "\n[entities.stair]\nplace.at = [0.5, 0.08, 0.0]\nsolid.size = [1.0, 0.16, 1.0]\n",
-            &someone("someone", "motion = { clip = \"walk\", seconds = 0.4 }"),
-            &feet_of("someone", ""),
-            &someone("plain", "motion = { clip = \"walk\", seconds = 0.4 }"),
-        ]
-        .concat(),
-    );
-
-    game.stand();
-
-    let held = joints(&game, "someone");
-
-    assert_eq!(held, joints(&game, "plain"));
-
-    plays(&mut game, FRAMES_A_SECOND / 10);
-
-    assert_ne!(joints(&game, "someone"), joints(&game, "plain"));
-}
-
-#[test]
 fn a_figure_that_is_saved_turning_on_a_slope_comes_back_standing_as_it_did() {
     let written = [
         "\n[entities.slope]\nplace.pitch = 15.0\nsolid.size = [20.0, 0.002, 20.0]\n",
@@ -603,4 +579,76 @@ fn a_figure_that_is_saved_turning_on_a_slope_comes_back_standing_as_it_did() {
 
         assert!(was.distance(is) < 1e-3, "{foot} {was} {is}");
     }
+}
+
+#[test]
+fn feet_in_a_scene_that_is_only_looked_at_stand_where_they_come_to_stand_in_a_game() {
+    let around = [
+        "\n[entities.slope]\nplace = { at = [0.0, 0.0, 0.0], bearing = 215.0, pitch = 15.0 }\n\
+         solid.size = [8.0, 0.002, 8.0]\n",
+        "\n[entities.flat]\nplace.at = [10.0, -0.5, 0.0]\nsolid.size = [4.0, 1.0, 4.0]\n",
+        "\n[entities.stair]\nplace.at = [10.5, 0.08, 0.0]\nsolid.size = [1.0, 0.16, 1.0]\n",
+        "\n[entities.level]\nplace.at = [20.0, -0.5, 0.0]\nsolid.size = [4.0, 1.0, 4.0]\n",
+    ]
+    .concat();
+    let stood = |name: &str, x: f64| {
+        [
+            someone(
+                name,
+                &format!(
+                    "place.at = [{x:?}, 0.0, 0.0]\nmotion = {{ clip = \"stand\", pace = 0.0 }}"
+                ),
+            ),
+            feet_of(name, ""),
+        ]
+        .concat()
+    };
+
+    let parts = [
+        around,
+        stood("sloping", 0.0),
+        stood("stepping", 10.0),
+        stood("level", 20.0).replace("[entities.level]", "[entities.upright]"),
+        someone(
+            "plain",
+            "place.at = [20.0, 0.0, 0.0]\nmotion = { clip = \"stand\", pace = 0.0 }",
+        ),
+        "\n[entities.legs]\nplace.at = [21.0, 0.0, 0.0]\nwalker = {}\n".to_owned(),
+        someone(
+            "walking",
+            "parent = \"legs\"\nmotion = { clip = \"stand\", pace = 0.0 }",
+        ),
+        feet_of("walking", ""),
+    ]
+    .concat()
+    .replace("parent = \"level\"", "parent = \"upright\"");
+
+    let mut played = begun(&parts);
+    let mut looked_at = begun(&parts);
+
+    plays(&mut played, 2 * FRAMES_A_SECOND);
+    looked_at.stand();
+    looked_at.stand();
+
+    for who in ["sloping", "stepping"] {
+        for joint in ["hips", FEET[0], FEET[1]] {
+            let (at, turned) = stands(&played, who, joint);
+            let (shown, faces) = stands(&looked_at, who, joint);
+
+            assert!(at.distance(shown) < 2e-3, "{who} {joint} {at} {shown}");
+            assert!(turned.angle_between(faces).to_degrees() < 0.5, "{who}");
+        }
+    }
+
+    let plain = joints(&looked_at, "plain");
+
+    assert_eq!(joints(&looked_at, "upright"), plain);
+    assert_eq!(joints(&looked_at, "walking"), plain);
+
+    let slope = entity(&looked_at, "slope");
+
+    looked_at.world.despawn(slope);
+    looked_at.stand();
+
+    assert_eq!(joints(&looked_at, "sloping"), plain);
 }

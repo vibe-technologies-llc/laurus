@@ -5,7 +5,7 @@ use bevy_ecs::{
     resource::Resource,
     schedule::{
         IntoScheduleConfigs, LogLevel, Schedule, ScheduleBuildSettings, ScheduleConfigs,
-        ScheduleLabel, SystemSet,
+        ScheduleLabel, SystemSet, common_conditions::any_with_component,
     },
     system::ScheduleSystem,
     world::{Mut, World},
@@ -17,11 +17,11 @@ use laurus_interface::{
     Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
-    Boat, Body, Breaks, Cloth, Fluid, Forms, Hinge, Physics, Pin, Rail, Rivers, Rope, Rudder,
-    Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Vehicle, Walker, Weld,
-    Wheel, boats_sail, bodies_move, bodies_take_their_places, fluids_push, joints_break,
-    joints_hold, limbs_follow, limbs_hold, rivers_are_laid, shores_are_sounded, thickets_stand,
-    vehicles_drive, walkers_walk, waters_are_stirred,
+    Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rivers, Rope,
+    Rudder, Screw, Seating, Shard, Shores, Socket, Solid, Spring, Stirs, Touches, Vehicle, Walker,
+    Weld, Wheel, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
+    groundwork_is_laid, joints_break, joints_hold, limbs_follow, limbs_hold, rivers_are_laid,
+    shores_are_sounded, thickets_stand, vehicles_drive, walkers_walk, waters_are_stirred,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -261,6 +261,7 @@ impl Default for Game {
         world.init_resource::<ViewMoves>();
         world.init_resource::<Bearing>();
         world.init_resource::<Physics>();
+        world.init_resource::<Groundwork>();
         world.init_resource::<Stirs>();
         world.init_resource::<Shores>();
         world.init_resource::<Rivers>();
@@ -551,14 +552,18 @@ impl Default for Game {
         frame.add_systems(cloths_hang.told().in_set(Hanging));
         still.add_systems(
             (
-                motions_hold_still,
-                flipbooks_show,
-                everything_stands,
-                particles_begin,
-                particles_hold_still,
-                far_regions_fade,
+                groundwork_is_laid.told().run_if(any_with_component::<Foot>),
+                (
+                    motions_hold_still,
+                    flipbooks_show,
+                    everything_stands,
+                    particles_begin,
+                    particles_hold_still,
+                    far_regions_fade,
+                )
+                    .told()
+                    .chain(),
             )
-                .told()
                 .chain(),
         );
 

@@ -66,8 +66,11 @@ use crate::{
     error::Error,
     keys::{ADDS_A_BINDING, TAKES_OUT_OF_THE_PROJECT},
     log::Messages,
-    moving::Preview,
-    panels::{files::KIND_SHOWN, graph::SHOWS_THE_WORLD_AGAIN, tree::OF_AN_INTERFACE},
+    moving::{Looked, Preview},
+    panels::{
+        files::KIND_SHOWN, graph::SHOWS_THE_WORLD_AGAIN, inspector::MARKS_THIS_MOMENT,
+        tree::OF_AN_INTERFACE,
+    },
 };
 
 const SIZE: Size = Size {
@@ -1029,7 +1032,10 @@ fn a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing() {
     let stands = |driven: &Driven| driven.stage.standing_of(&id("tip")).expect("it stands").at;
     let shown = |driven: &mut Driven, seconds: f32, plays: bool| {
         driven.editor.bench.preview = Some(Preview {
-            of: id("reed"),
+            looked: Looked {
+                of: id("reed"),
+                clip: None,
+            },
             seconds,
             plays,
         });
@@ -1058,6 +1064,90 @@ fn a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing() {
 
     assert_eq!(driven.editor.bench.preview, None);
     assert!(stands(&driven).distance(upright) < 1e-6);
+}
+
+const LAYERED: &str = "
+[entities.waves]
+parent = \"reed\"
+over.fades_over = 0.0
+motion.clip = \"sway\"
+
+[entities.wavers]
+parent = \"waves\"
+mark = { clip = \"bow\", seconds = 0.5, tells = \"rustle\" }
+
+[entities.sways]
+parent = \"reed\"
+mark = { clip = \"sway\", seconds = 0.25, tells = \"rustle\" }
+";
+
+#[test]
+fn a_layer_is_looked_at_by_its_own_clip_and_a_mark_by_its_own_and_put_where_that_is_held() {
+    let Some(mut driven) = with_a_reed("layers") else {
+        return;
+    };
+    let path = driven.folder.join("layered.toml");
+
+    fs::write(&path, format!("{A_REED}{LAYERED}")).expect("a scene");
+    driven.opens(&path);
+    driven.stage.wait_for_what_is_coming();
+    driven.frame(&[]);
+
+    let stands = |driven: &Driven| driven.stage.standing_of(&id("tip")).expect("it stands").at;
+    let looked = |driven: &mut Driven, chosen: &str| {
+        driven.editor.choose(chosen).expect("it is there");
+        driven.frame(&[]);
+
+        let looked = driven.editor.bench.moves.looked().cloned();
+
+        looked.expect("something that moves")
+    };
+    let held_at = |driven: &mut Driven, looked: &Looked, seconds: f32| {
+        driven.editor.bench.preview = Some(Preview {
+            looked: looked.clone(),
+            seconds,
+            plays: false,
+        });
+        driven.frame(&[]);
+        driven.frame(&[]);
+
+        stands(driven)
+    };
+
+    let layer = looked(&mut driven, "waves");
+    let at_first = held_at(&mut driven, &layer, 0.0);
+    let swayed = held_at(&mut driven, &layer, 0.25);
+
+    assert_eq!(layer.of, id("waves"));
+    assert!(at_first.distance(swayed) > 0.01, "{at_first} {swayed}");
+
+    let of_the_layer = looked(&mut driven, "wavers");
+
+    assert_eq!(of_the_layer.of, id("waves"));
+    assert_eq!(of_the_layer.clip.as_deref(), Some("bow"));
+
+    let same = looked(&mut driven, "rustles");
+
+    assert_eq!((same.of, same.clip), (id("reed"), None));
+
+    let other = looked(&mut driven, "sways");
+
+    assert_eq!(other.of, id("reed"));
+    assert_eq!(other.clip.as_deref(), Some("sway"));
+
+    let before = driven.document().scene().clone();
+
+    held_at(&mut driven, &other, 0.75);
+    driven.click_on(MARKS_THIS_MOMENT);
+
+    let marked = &driven.document().scene().entities[&id("sways")].parts["mark"];
+
+    assert_eq!(marked["seconds"].as_float(), Some(0.75));
+    assert_eq!(marked["clip"].as_str(), Some("sway"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &before);
 }
 
 #[test]

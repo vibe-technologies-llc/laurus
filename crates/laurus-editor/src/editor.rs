@@ -1796,12 +1796,13 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &mut watched {
-            watched.stage.holds_a_motion_at(
-                self.bench
-                    .preview
-                    .as_ref()
-                    .map(|preview| (&preview.of, preview.seconds)),
-            );
+            watched
+                .stage
+                .holds_a_motion_at(self.bench.preview.as_ref().map(|preview| {
+                    let looked = &preview.looked;
+
+                    (&looked.of, looked.clip.as_deref(), preview.seconds)
+                }));
 
             self.panels.motion.tries_on(watched.stage);
             self.panels.timeline.stands_on(watched.stage);

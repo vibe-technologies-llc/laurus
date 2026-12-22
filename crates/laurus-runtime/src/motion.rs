@@ -32,7 +32,9 @@ use bevy_ecs::{
 };
 use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
 use laurus_asset::{Gone, Pairing, Rig};
-use laurus_physics::{Doing, KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks};
+use laurus_physics::{
+    Doing, Groundwork, KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks,
+};
 use laurus_render::Pose;
 use laurus_scene::{Between, Clock, Id, Known, Model, Place, Standing, truly_standing};
 use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb};
@@ -51,7 +53,7 @@ pub use self::{
     shaped::VERBS as VERBS_OF_MORPHS,
 };
 use self::{
-    footing::{Carriage, Tread, Under, smooth},
+    footing::{Carriage, Footing, Tread, Under, smooth},
     graph::{Below, Walked},
     matched::{ALONE, Paced, Stride, names_in, strides_of_each, turn_to_choose},
     posture::{Bend, Followed, LaidOver, Passing, Trodden},
@@ -241,8 +243,15 @@ fn play_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::Entity(over))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldClip {
+    pub of: Entity,
+    pub clip: Option<String>,
+    pub seconds: f32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
-pub struct HeldAt(pub Option<(Entity, f32)>);
+pub struct HeldAt(pub Option<HeldClip>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Resource)]
 pub struct GoesOnAlone {
@@ -956,6 +965,18 @@ fn ground_as_it_is_shown(
     })
 }
 
+fn ground_laid_out(world: &World, whose: Entity, from: DVec3, farthest: f64) -> Option<Under> {
+    let met = world
+        .resource::<Groundwork>()
+        .ground_under(world, whose, from, farthest)?;
+
+    Some(Under {
+        on: met.entity,
+        at: met.at,
+        facing: met.facing,
+    })
+}
+
 fn feet_below(world: &mut World) -> EntityHashMap<Vec<(Entity, Foot)>> {
     let mut held = world.query::<(Entity, &Foot, &ChildOf, Option<&Id>)>();
 
@@ -1009,6 +1030,21 @@ fn carriage_of(world: &World, entity: Entity, hips: Option<usize>, passed: Durat
     }
 }
 
+fn stands_still(world: &World, entity: Entity, hips: Option<usize>) -> Carriage {
+    let stands = stands_now(world, entity);
+    let level_is_at =
+        who_walks(world, entity).map_or(0.0, |walker| stands_now(world, walker).at.y - stands.at.y);
+
+    Carriage {
+        stands,
+        hips,
+        level_is_at: level_is_at as f32,
+        is_on_foot: true,
+        nearness: how_near(world, stands.at),
+        passed: 0.0,
+    }
+}
+
 fn joint_said(rig: &Rig, name: &str) -> Option<usize> {
     (!name.is_empty()).then(|| rig.joint_named(name)).flatten()
 }
@@ -1059,7 +1095,7 @@ fn treads_of(rig: &Rig, feet: &[(Entity, Foot)], scale: f32) -> (Vec<Tread>, Opt
 fn feet_tread(
     world: &mut World,
     over: &EntityHashMap<Vec<LaidOver>>,
-    passed: Duration,
+    passed: Option<Duration>,
 ) -> EntityHashMap<Trodden> {
     let feet = feet_below(world);
 
@@ -1085,6 +1121,22 @@ fn feet_tread(
         .into_iter()
         .filter_map(|(entity, clip)| {
             let scale = stands_now(world, entity).scale();
+
+            let Some(passed) = passed else {
+                let posture = world.get::<Posture>(entity)?;
+                let (treads, hips) = treads_of(posture.rig(), &feet[&entity], scale);
+
+                let treading = Footing::default().steps(
+                    &stands_still(world, entity, hips),
+                    &treads,
+                    &clip,
+                    |from, farthest| ground_laid_out(world, entity, from, farthest),
+                    |_| None,
+                );
+
+                return Some((entity, Trodden { clip, treading }));
+            };
+
             let mut posture = world.get_mut::<Posture>(entity)?;
 
             let mut footing = mem::take(&mut posture.bypass_change_detection().footing);
@@ -1190,7 +1242,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         .map(|(entity, _)| entity)
         .collect();
     let walked = how_each_walks(world);
-    let held = world.resource::<HeldAt>().0;
+    let held = world.resource::<HeldAt>().0.clone();
     let alone = *world.resource::<GoesOnAlone>();
     let late = acted::how_late_each_is(world);
     let mut state = SystemState::<(
@@ -1218,8 +1270,9 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
                             Passing::Still {
                                 at: held
-                                    .filter(|(of, _)| *of == entity)
-                                    .map(|(_, seconds)| seconds),
+                                    .as_ref()
+                                    .filter(|held| held.of == entity)
+                                    .map(|held| (held.clip.as_deref(), held.seconds)),
                             }
                         },
                         |passed| Passing::By(late.get(&entity).copied().unwrap_or(passed)),
@@ -1287,9 +1340,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     let mut over = what_is_laid_over(world);
     let passing = passed.map_or(Passing::Still { at: None }, Passing::By);
-    let mut trodden = passed.map_or_else(EntityHashMap::default, |passed| {
-        feet_tread(world, &over, passed)
-    });
+    let mut trodden = feet_tread(world, &over, passed);
     let bends = what_bends(world, passing);
     let mut set = shaped::what_is_set_of_each(world);
     let mut standing = world.query_filtered::<(Entity, &mut Posture), With<Model>>();

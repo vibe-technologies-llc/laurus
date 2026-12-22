@@ -9,6 +9,7 @@ mod closers;
 mod cloth;
 mod fluids;
 mod form;
+mod groundwork;
 mod hanging;
 mod hearing;
 mod joints;
@@ -46,6 +47,7 @@ pub use crate::{
     },
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, Piece},
+    groundwork::{Groundwork, groundwork_is_laid},
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},

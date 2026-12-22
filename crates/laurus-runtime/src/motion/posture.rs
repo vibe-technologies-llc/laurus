@@ -125,9 +125,9 @@ pub(super) struct Trodden {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Passing {
+pub(super) enum Passing<'a> {
     By(Duration),
-    Still { at: Option<f32> },
+    Still { at: Option<(Option<&'a str>, f32)> },
 }
 
 #[derive(Debug, Default)]
@@ -1323,15 +1323,26 @@ impl Posture {
         }
     }
 
-    fn holds_still(&mut self, motion: &Motion, at: Option<f32>, below: &Below<'_>) {
+    fn holds_still(&mut self, motion: &Motion, at: Option<(Option<&str>, f32)>, below: &Below<'_>) {
         let steering = Steering {
             below,
             along: motion.along,
             across: motion.across,
         };
-        let seconds = at.unwrap_or(motion.seconds);
+        let seconds = at.map_or(motion.seconds, |(_, seconds)| seconds);
 
-        let held = if below.is_a_graph(&motion.clip) {
+        let held = if let Some((Some(clip), seconds)) = at {
+            let wanted = Wanted {
+                clip,
+                state: String::new(),
+                plays: clip,
+                pace: motion.pace,
+                loops: motion.loops,
+                at: None,
+            };
+
+            self.held_at(wanted, None, seconds, &steering, below)
+        } else if below.is_a_graph(&motion.clip) {
             let path = below.path(&motion.clip, &motion.state);
             let clip = clip_after(&motion.state, &written(&path));
 
@@ -1359,6 +1370,7 @@ impl Posture {
         self.inertia = None;
         self.switch = None;
         self.layers = vec![held];
+        self.since_taken_up = at.map_or(0.0, |(_, seconds)| seconds);
         self.left_at = motion.seconds;
         self.left_in.clone_from(&motion.state);
     }
@@ -1366,7 +1378,7 @@ impl Posture {
     pub(super) fn follows(
         &mut self,
         motion: Option<Mut<'_, Motion>>,
-        passing: Passing,
+        passing: Passing<'_>,
         below: &Below<'_>,
         paced: Paced<'_>,
     ) -> Followed {

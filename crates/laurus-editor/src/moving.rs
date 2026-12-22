@@ -40,9 +40,15 @@ const PACE: &str = "pace";
 const PLAYS: &str = "plays";
 const FROM: &str = "from";
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Looked {
+    pub of: Id,
+    pub clip: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {
-    pub of: Id,
+    pub looked: Looked,
     pub seconds: f32,
     pub plays: bool,
 }
@@ -50,6 +56,7 @@ pub struct Preview {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Moves {
     of: Option<Id>,
+    looked: Option<Looked>,
     rig: Option<Arc<Rig>>,
     clips: Option<Arc<Rig>>,
     variants: Arc<[String]>,
@@ -70,6 +77,25 @@ fn figure_over_the_cloth_of<'a>(document: &'a Document, pin: &'a Written) -> Opt
     let cloth = pin.parent.as_ref()?;
 
     document.scene().entities.get(cloth)?.parent.as_ref()
+}
+
+fn is_a_layer(written: &Written) -> bool {
+    written.parts.contains_key(OVER) && written.parts.contains_key(MOTION)
+}
+
+fn figure_under<'a>(document: &'a Document, moves: &'a Id) -> &'a Id {
+    let written = document.scene().entities.get(moves);
+
+    written
+        .filter(|written| is_a_layer(written))
+        .and_then(|written| written.parent.as_ref())
+        .unwrap_or(moves)
+}
+
+fn marked_in<'a>(mark: &'a Written, clips: &Rig, plays: Option<&str>) -> Option<&'a str> {
+    word(mark, MARK, CLIP)
+        .filter(|clip| Some(*clip) != plays)
+        .filter(|clip| clips.clip_named(clip).is_some())
 }
 
 impl Moves {
@@ -101,13 +127,18 @@ impl Moves {
             of.may_mean_to(Some(id))
                 .find(|of| document.scene().entities.contains_key(of))
         });
-        let of = of.or(acts.as_ref());
+        let moves = if is_a_layer(written) {
+            Some(id)
+        } else {
+            of.or(acts.as_ref())
+        };
+        let of = of.or(acts.as_ref()).map(|of| figure_under(document, of));
 
         let rig = of.and_then(|of| stage.rig_of(of));
         let moved = if has(MOTION) {
             Some(written)
         } else {
-            of.and_then(|of| document.scene().entities.get(of))
+            moves.and_then(|moves| document.scene().entities.get(moves))
         };
         let clips_of = moved
             .and_then(|moved| word(moved, MOTION, CLIPS_OF))
@@ -116,12 +147,23 @@ impl Moves {
         let variants = word(written, MODEL, FILE)
             .map(|file| stage.variants_in(file))
             .unwrap_or_default();
+        let clips = clips_of.map_or_else(|| rig.clone(), |file| stage.rig_in(file));
+
+        let plays = moved.and_then(|moved| word(moved, MOTION, CLIP));
+        let marked = clips
+            .as_ref()
+            .filter(|_| has(MARK))
+            .and_then(|clips| marked_in(written, clips, plays));
 
         Self {
             variants,
             of: of.cloned(),
-            clips: clips_of.map_or_else(|| rig.clone(), |file| stage.rig_in(file)),
+            looked: moves.map(|moves| Looked {
+                of: moves.clone(),
+                clip: marked.map(str::to_owned),
+            }),
             rig,
+            clips,
         }
     }
 
@@ -158,18 +200,25 @@ impl Moves {
     }
 
     pub fn lasts(&self, document: &Document) -> Option<f32> {
-        let written = document.scene().entities.get(self.of.as_ref()?)?;
-        let rig = self.clips.as_ref()?;
+        let looked = self.looked.as_ref()?;
+        let written = document.scene().entities.get(&looked.of)?;
 
-        let clip = rig.clip_named(word(written, MOTION, CLIP)?)?;
+        let clip = looked
+            .clip
+            .as_deref()
+            .or_else(|| word(written, MOTION, CLIP))?;
 
-        Some(rig.clips[clip].seconds)
+        self.seconds_of(clip)
     }
 
     pub fn seconds_of(&self, clip: &str) -> Option<f32> {
         let rig = self.clips.as_ref()?;
 
         Some(rig.clips[rig.clip_named(clip)?].seconds)
+    }
+
+    pub const fn looked(&self) -> Option<&Looked> {
+        self.looked.as_ref()
     }
 
     pub const fn whose(&self) -> Option<&Id> {
@@ -186,7 +235,7 @@ impl Preview {
         let pace = document
             .scene()
             .entities
-            .get(&self.of)
+            .get(&self.looked.of)
             .and_then(|written| written.parts.get(MOTION)?.get(PACE))
             .and_then(|pace| pace.as_float().or_else(|| Some(pace.as_integer()? as f64)))
             .map_or(1.0, |pace| pace as f32);

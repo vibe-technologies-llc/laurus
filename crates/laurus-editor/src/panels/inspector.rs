@@ -25,7 +25,7 @@ use crate::{
     files::Kind as FileKind,
     glyph::Icon,
     look::{self, Blank, Offered},
-    moving::{MOTION, Preview},
+    moving::{MARK, MOTION, Preview},
     palette::matched,
     panels::{
         beside::{self, InTheGame, Keeps, value_row},
@@ -52,6 +52,8 @@ const COME_FIRST: [&str; 2] = ["place", "sky"];
 const PARENT: &str = "Parent";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
+const SECONDS: &str = "seconds";
+pub const MARKS_THIS_MOMENT: &str = "Mark this moment";
 const NAMES_BEFORE_THEY_ARE_COUNTED: usize = 4;
 const AXES: [&str; 3] = ["X", "Y", "Z"];
 const DIGITS_SHOWN: usize = 4;
@@ -261,7 +263,18 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                     }
 
                     if registered.name == MOTION {
-                        played_here(ui, bench, document, &mut preview);
+                        played_here(ui, bench, document, &mut preview, 0.0);
+                    }
+
+                    if registered.name == MARK
+                        && let Some(seconds) =
+                            marked_where_it_is_held(ui, (bench, document), &shown, &mut preview)
+                    {
+                        change = Some(Change {
+                            part: MARK,
+                            field: SECONDS.to_owned(),
+                            value: To::This(Value::Number(seconds)),
+                        });
                     }
                 });
             });
@@ -783,8 +796,44 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
     None
 }
 
-fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Option<Preview>) {
-    let Some((of, lasts)) = bench.moves.whose().zip(bench.moves.lasts(document)) else {
+fn marked_where_it_is_held(
+    ui: &mut Ui,
+    (bench, document): (&Bench, &Document),
+    mark: &Shown<'_>,
+    preview: &mut Option<Preview>,
+) -> Option<f64> {
+    let marked = match mark.value(SECONDS) {
+        Some((Value::Number(seconds), _)) => seconds,
+        _ => 0.0,
+    };
+
+    bench
+        .moves
+        .lasts(document)
+        .filter(|_| !bench.plays && bench.chosen.len() == 1)?;
+    played_here(ui, bench, document, preview, marked as f32);
+
+    let held = preview
+        .as_ref()
+        .map(|preview| exact(f64::from(preview.seconds)))
+        .filter(|seconds| *seconds != marked);
+
+    ui.add_enabled(held.is_some(), Button::new(MARKS_THIS_MOMENT))
+        .on_hover_text("Put the mark where the clip is held")
+        .on_disabled_hover_text("Move the clip to another moment first")
+        .clicked()
+        .then_some(held)
+        .flatten()
+}
+
+fn played_here(
+    ui: &mut Ui,
+    bench: &Bench,
+    document: &Document,
+    preview: &mut Option<Preview>,
+    begins_at: f32,
+) {
+    let Some((looked, lasts)) = bench.moves.looked().zip(bench.moves.lasts(document)) else {
         return;
     };
 
@@ -799,7 +848,9 @@ fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Op
         } else {
             (Icon::Play, "Play here, without a game")
         };
-        let mut seconds = preview.as_ref().map_or(0.0, |preview| preview.seconds);
+        let mut seconds = preview
+            .as_ref()
+            .map_or(begins_at, |preview| preview.seconds);
 
         let is_turned = look::icon_button(ui, icon, said)
             .on_hover_text(said)
@@ -809,7 +860,7 @@ fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Op
 
         if is_turned || is_drawn {
             *preview = Some(Preview {
-                of: of.clone(),
+                looked: looked.clone(),
                 seconds,
                 plays: is_turned && !plays,
             });

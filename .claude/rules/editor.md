@@ -754,7 +754,10 @@ itself is `2d.md`).
   (`what_a_game_made_without_an_id_is_kept_with_all_below_it_and_shown_no_more`).
 - **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
   is not written to the document, and is over when something else is chosen
-  (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
+  (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`). A layer is looked at by its own motion over the
+  others, and a mark by the clip it marks, whichever the figure is written with; `MARKS_THIS_MOMENT` under a mark sets it
+  to the moment shown, in one deed
+  (`a_layer_is_looked_at_by_its_own_clip_and_a_mark_by_its_own_and_put_where_that_is_held`).
 - **Particles play while they are chosen**, or while what they hang from is, and stand as they begin otherwise
   (`lets_particles_go`, `particles.md`).
 - **A part is read from the top down**: its band is its icon, its name and what acts on it, then its fields in the groups `part!` arranges

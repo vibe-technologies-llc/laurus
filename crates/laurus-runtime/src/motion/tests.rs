@@ -18,7 +18,9 @@ use laurus_physics::{Solid, Walker};
 use laurus_scene::{Id, Model, Place, Scene, Standing};
 use laurus_script::{Faults, Script, Scripts};
 
-use super::{Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Posture, Reach, Rigs, posture::Passage};
+use super::{
+    Gait, Gaze, Grip, HeldAt, HeldClip, Mark, Motion, Over, Posture, Reach, Rigs, posture::Passage,
+};
 use crate::game::Game;
 
 const A_TENTH: Duration = Duration::from_millis(100);
@@ -332,7 +334,11 @@ fn a_game_that_is_only_looked_at_shows_the_moment_its_motions_are_written_at() {
     assert!(is_near(hand(&game, arm), Vec3::X * 3.0));
     assert!(is_near(stands.as_vec3(), Vec3::X * 13.0));
 
-    game.world.resource_mut::<HeldAt>().0 = Some((arm, 1.0));
+    game.world.resource_mut::<HeldAt>().0 = Some(HeldClip {
+        of: arm,
+        clip: None,
+        seconds: 1.0,
+    });
     game.stand();
 
     let written = game.world.get::<Motion>(arm).expect("a motion").seconds;
@@ -344,6 +350,42 @@ fn a_game_that_is_only_looked_at_shows_the_moment_its_motions_are_written_at() {
     game.stand();
 
     assert!(is_near(hand(&game, arm), Vec3::ZERO));
+}
+
+#[test]
+fn another_clip_is_looked_at_and_so_is_a_layer_faded_in_as_far_as_it_is_by_then() {
+    let (mut game, arm, _) = with_an_arm(playing("out"));
+
+    let layer = under(
+        &mut game,
+        arm,
+        (
+            Over {
+                fades_over: 0.5,
+                ..Over::default()
+            },
+            Motion {
+                loops: false,
+                ..playing("up")
+            },
+        ),
+    );
+    let mut held = |of: Entity, clip: Option<&str>, seconds: f32| {
+        game.world.resource_mut::<HeldAt>().0 = Some(HeldClip {
+            of,
+            clip: clip.map(str::to_owned),
+            seconds,
+        });
+        game.stand();
+
+        hand(&game, arm)
+    };
+
+    assert!(is_near(held(arm, Some("up"), 0.4), Vec3::Y * 4.0));
+    assert!(is_near(held(layer, None, 0.25), Vec3::Y * 1.25));
+    assert!(is_near(held(layer, None, 0.5), Vec3::Y * 5.0));
+    assert!(is_near(held(layer, None, 0.75), Vec3::Y * 3.75));
+    assert!(is_near(held(arm, None, 1.0), Vec3::X));
 }
 
 #[test]

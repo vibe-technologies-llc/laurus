@@ -100,6 +100,10 @@ allow is read from the parts alone.
   shapes the solids beside the car would be, built from their parts since there are no colliders, past the car's own, what
   lets through and what the car's `layer` passes. What is strewn is not met
   (`a_wheel_touches_solid_ground_within_its_travel_and_hangs_past_it`).
+- **`Groundwork` is what a foot stands on** (`groundwork.rs`): every solid as its parts have it, sorted by where it is, so a
+  ray meets what is near it alone. `groundwork_is_laid` keeps it, only while a scene has a `foot`, and builds again just
+  the solids that were moved, changed, brought in or taken out. Which of them are ground is asked as a game asks it, and a
+  flat scene has none (`ground_is_met_as_the_parts_have_it_and_follows_what_is_moved_taken_out_or_let_through`).
 - **`Hanging` is how both climb**: the world itself or a system's `Whereabouts`, so what a system finds above and below an
   entity is what is found with the whole world at hand.
 - **What a joint allows is told in the joint's own axes**, the bearings of a hinge as turns about its down, or into the picture in a flat scene, and

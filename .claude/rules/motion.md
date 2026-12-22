@@ -42,7 +42,9 @@ what comes of it. `motion.rs` of `laurus-runtime` holds what is played from fram
 - **`Rigs` is what the world knows of the models on the device**: `Models` puts it there as they come
   in. Until then a motion waits and loses no time of its clip.
 - **A world being edited stands at the `seconds` its motions are written with**, and nothing is
-  written back to them. The editor may hold one motion at another moment (`HeldAt`) to look at it.
+  written back to them. The editor may hold one motion at another moment, or one clip of it that is not the one it is
+  written with (`HeldAt`, a `HeldClip`), to look at it; a layer held so is faded in and out as far as it would be by then
+  (`another_clip_is_looked_at_and_so_is_a_layer_faded_in_as_far_as_it_is_by_then`).
 
 ## What hangs from what moves
 
@@ -371,7 +373,9 @@ and the sole is turned to the slope, no further than `most`
   does. What moves by steps is trodden where it is shown and not where physics has it.
 - **Farther than `METRES_FEET_ARE_SEEN_FROM` from who looks, nothing is asked.** A figure with two feet costs about two
   microseconds. The renderer says nothing of what is in view, so one behind the eyes costs the same.
-- **Nothing of it is saved or written**, and a world being edited has no solid ground, so it shows the clip alone.
+- **Nothing of it is saved or written.** A world being edited has no bodies, so its feet find the ground by `Groundwork`
+  (`physics.md`) and stand at once where they would come to stand in a game
+  (`feet_in_a_scene_that_is_only_looked_at_stand_where_they_come_to_stand_in_a_game`).
 
 ## Lying limp and rising
 

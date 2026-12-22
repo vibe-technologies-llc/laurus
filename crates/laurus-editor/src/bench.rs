@@ -624,7 +624,7 @@ impl Bench {
 
         let lasts = self.moves.lasts(document);
         let is_of_what_is_chosen =
-            |preview: &&mut Preview| !self.plays && self.moves.whose() == Some(&preview.of);
+            |preview: &&mut Preview| !self.plays && self.moves.looked() == Some(&preview.looked);
 
         match (self.preview.as_mut().filter(is_of_what_is_chosen), lasts) {
             (Some(preview), Some(lasts)) => preview.goes_on(document, lasts, passed),
@@ -718,7 +718,7 @@ impl Bench {
             self.foremost.iter_mut().for_each(follow);
             self.preview
                 .iter_mut()
-                .map(|preview| &mut preview.of)
+                .map(|preview| &mut preview.looked.of)
                 .for_each(follow);
             self.called_anew.push([before, now]);
         }

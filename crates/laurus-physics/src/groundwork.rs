@@ -1,0 +1,374 @@
+use bevy_ecs::{
+    change_detection::DetectChanges,
+    entity::{Entity, EntityHashMap},
+    query::{Changed, Or, With},
+    resource::Resource,
+    system::{Query, Res, ResMut},
+    world::World,
+};
+use glam::DVec3;
+use laurus_scene::{Model, Standing, Strewn, Terrain};
+use rapier3d_f64::{
+    parry::{
+        bounding_volume::{Aabb, BoundingVolume},
+        partitioning::{Bvh, BvhBuildStrategy},
+        query::RayIntersection,
+    },
+    prelude::{InteractionGroups, Pose, Ray, SharedShape},
+};
+
+use crate::{
+    breaking::Shard,
+    fluids::Fluid,
+    form::{Forms, vector},
+    hanging::{Hanging, Whereabouts},
+    layers::Layers,
+    parts::{Solid, Walker},
+    physics::{Met, pose_of},
+    plane::Flattened,
+    sorting::{Looks, Made},
+    underfoot::{faces_up_enough, is_ground_for, who_walks},
+};
+
+const LAID_AT_ONCE_PAST: usize = 2;
+const FEWEST_SORTED_AT_ONCE: usize = 3;
+
+type Looked<'a> = (
+    &'a Solid,
+    Option<&'a Model>,
+    Option<&'a Terrain>,
+    Option<&'a Shard>,
+    Option<&'a Fluid>,
+    Option<&'a Strewn>,
+);
+type Touched = (
+    With<Solid>,
+    Or<(
+        Changed<Solid>,
+        Changed<Model>,
+        Changed<Terrain>,
+        Changed<Shard>,
+        Changed<Standing>,
+    )>,
+);
+
+struct Laid {
+    shapes: Vec<(Pose, SharedShape)>,
+    within: Option<Aabb>,
+    meets: InteractionGroups,
+}
+
+#[derive(Default, Resource)]
+pub struct Groundwork {
+    laid: EntityHashMap<Laid>,
+    by_leaf: Vec<Option<Entity>>,
+    tree: Bvh,
+    layers: Layers,
+    walkers: EntityHashMap<InteractionGroups>,
+}
+
+fn leaf_of(entity: Entity) -> u32 {
+    entity.index_u32()
+}
+
+fn sorted(leaves: Vec<(u32, Aabb)>) -> Bvh {
+    if leaves.len() >= FEWEST_SORTED_AT_ONCE {
+        let leaves = leaves
+            .into_iter()
+            .map(|(leaf, within)| (leaf as usize, within));
+
+        return Bvh::from_iter(BvhBuildStrategy::Binned, leaves);
+    }
+
+    let mut tree = Bvh::new();
+
+    for (leaf, within) in leaves {
+        tree.insert(within, leaf);
+    }
+
+    tree
+}
+
+impl Laid {
+    fn of(
+        (solid, model, terrain, shard, fluid, strewn): Looked<'_>,
+        standing: &Standing,
+        forms: &Forms,
+        layers: &mut Layers,
+    ) -> Self {
+        let looks = Looks {
+            model,
+            terrain,
+            shard,
+            tilemap: None,
+            shape: None,
+        };
+        let stands = pose_of(standing);
+        let is_passed = solid.lets_through || fluid.is_some() || strewn.is_some();
+
+        let shapes: Vec<(Pose, SharedShape)> = Made::of(solid, looks, forms)
+            .filter(|_| !is_passed)
+            .map(|made| made.shapes(f64::from(standing.scale()), false, false))
+            .into_iter()
+            .flatten()
+            .map(|fitted| (stands * fitted.at, fitted.shape))
+            .collect();
+
+        Self {
+            within: shapes
+                .iter()
+                .map(|(at, shape)| shape.compute_aabb(at))
+                .reduce(|one, other| one.merged(&other)),
+            meets: layers.of(&solid.layer, &solid.passes),
+            shapes,
+        }
+    }
+
+    fn met_by(&self, ray: &Ray, farthest: f64) -> Option<RayIntersection> {
+        self.shapes
+            .iter()
+            .filter_map(|(at, shape)| shape.cast_ray_and_get_normal(at, ray, farthest, true))
+            .min_by(|one, other| one.time_of_impact.total_cmp(&other.time_of_impact))
+    }
+}
+
+impl Groundwork {
+    fn lets_go_of(&mut self, gone: &[Entity]) {
+        for entity in gone {
+            self.laid.remove(entity);
+            self.tree.remove(leaf_of(*entity));
+            self.by_leaf[leaf_of(*entity) as usize] = None;
+        }
+    }
+
+    fn takes(&mut self, entity: Entity, laid: Laid) {
+        let leaf = leaf_of(entity) as usize;
+
+        if self.by_leaf.len() <= leaf {
+            self.by_leaf.resize(leaf + 1, None);
+        }
+
+        self.by_leaf[leaf] = Some(entity);
+        self.laid.insert(entity, laid);
+    }
+
+    fn is_sorted_again(&mut self, changed: &[Entity]) {
+        if changed.len() * LAID_AT_ONCE_PAST > self.laid.len() {
+            self.tree = sorted(
+                self.laid
+                    .iter()
+                    .filter_map(|(entity, laid)| Some((leaf_of(*entity), laid.within?)))
+                    .collect(),
+            );
+
+            return;
+        }
+
+        for entity in changed {
+            match self.laid.get(entity).and_then(|laid| laid.within) {
+                Some(within) => self.tree.insert(within, leaf_of(*entity)),
+                None => self.tree.remove(leaf_of(*entity)),
+            }
+        }
+    }
+
+    pub fn ground_under(
+        &self,
+        world: &World,
+        whose: Entity,
+        from: DVec3,
+        farthest: f64,
+    ) -> Option<Met> {
+        let walker = who_walks(world, whose);
+        let top = walker.unwrap_or(whose);
+        let meets = walker
+            .and_then(|walker| self.walkers.get(&walker))
+            .copied()
+            .unwrap_or_else(InteractionGroups::all);
+
+        let down = Ray::new(vector(from), vector(DVec3::NEG_Y));
+        let solid_at = |leaf: u32| {
+            let entity = (*self.by_leaf.get(leaf as usize)?)?;
+            let laid = self.laid.get(&entity)?;
+
+            let is_ground = world.get::<Solid>(entity).is_some()
+                && laid.meets.test(meets)
+                && is_ground_for(world, entity, top);
+
+            is_ground.then_some((entity, laid))
+        };
+
+        let (leaf, _) = self.tree.cast_ray(&down, farthest, |leaf, nearest| {
+            let (_, laid) = solid_at(leaf)?;
+
+            Some(laid.met_by(&down, nearest)?.time_of_impact)
+        })?;
+        let (entity, laid) = solid_at(leaf)?;
+
+        faces_up_enough(entity, from, &laid.met_by(&down, farthest)?)
+    }
+}
+
+pub fn groundwork_is_laid(
+    mut groundwork: ResMut<'_, Groundwork>,
+    forms: Res<'_, Forms>,
+    whereabouts: Whereabouts<'_, '_>,
+    flattened: Flattened<'_, '_>,
+    solids: Query<'_, '_, (Entity, Looked<'_>)>,
+    touched: Query<'_, '_, Entity, Touched>,
+    walkers: Query<'_, '_, (Entity, &Walker), Changed<Walker>>,
+) {
+    let groundwork = &mut *groundwork;
+
+    if flattened.plane().is_some() {
+        *groundwork = Groundwork::default();
+
+        return;
+    }
+
+    for (entity, walker) in &walkers {
+        let meets = groundwork.layers.of(&walker.layer, &walker.passes);
+
+        groundwork.walkers.insert(entity, meets);
+    }
+
+    if groundwork.laid.len() > solids.iter().len() {
+        let gone: Vec<Entity> = groundwork
+            .laid
+            .keys()
+            .filter(|entity| !solids.contains(**entity))
+            .copied()
+            .collect();
+
+        groundwork.lets_go_of(&gone);
+    }
+
+    let is_cast_anew = |solid: &Solid| forms.is_changed() && solid.cast().is_some();
+
+    let mut changed: Vec<Entity> = touched.iter().collect();
+
+    if forms.is_changed() || groundwork.laid.is_empty() {
+        let waiting = solids
+            .iter()
+            .filter(|(entity, (solid, ..))| {
+                !groundwork.laid.contains_key(entity) || is_cast_anew(solid)
+            })
+            .map(|(entity, _)| entity);
+
+        changed.extend(waiting);
+        changed.sort_unstable();
+        changed.dedup();
+    }
+
+    for entity in &changed {
+        let Ok((_, looked)) = solids.get(*entity) else {
+            continue;
+        };
+
+        let laid = Laid::of(
+            looked,
+            &whereabouts.standing(*entity),
+            &forms,
+            &mut groundwork.layers,
+        );
+
+        groundwork.takes(*entity, laid);
+    }
+
+    if !changed.is_empty() {
+        groundwork.is_sorted_again(&changed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::{
+        hierarchy::ChildOf,
+        schedule::{IntoScheduleConfigs, Schedule},
+        world::World,
+    };
+    use glam::DVec3;
+    use laurus_scene::{Clock, Place, Standing, everything_stands};
+
+    use super::{Groundwork, groundwork_is_laid};
+    use crate::{Forms, Solid, Walker};
+
+    fn at(at: [f64; 3]) -> (Place, Standing) {
+        let place = Place {
+            at,
+            ..Place::default()
+        };
+
+        (place, Standing::default())
+    }
+
+    fn a_slab(size: [f64; 3]) -> Solid {
+        Solid {
+            size,
+            ..Solid::default()
+        }
+    }
+
+    #[test]
+    fn ground_is_met_as_the_parts_have_it_and_follows_what_is_moved_taken_out_or_let_through() {
+        let mut world = World::new();
+        let mut schedule = Schedule::default();
+
+        world.init_resource::<Forms>();
+        world.init_resource::<Clock>();
+        world.init_resource::<Groundwork>();
+        schedule.add_systems((everything_stands, groundwork_is_laid).chain());
+
+        let walker = world.spawn((at([0.0; 3]), Walker::default())).id();
+        let figure = world.spawn((at([0.0; 3]), ChildOf(walker))).id();
+        let own = world
+            .spawn((
+                at([0.0, 0.4, 0.0]),
+                a_slab([1.0, 0.1, 1.0]),
+                ChildOf(walker),
+            ))
+            .id();
+        let floor = world
+            .spawn((at([0.0, -0.5, 0.0]), a_slab([100.0, 1.0, 100.0])))
+            .id();
+        let steps: Vec<_> = (0..64)
+            .map(|step| {
+                let slab = a_slab([1.0, 0.2, 1.0]);
+
+                world
+                    .spawn((at([f64::from(step) * 2.0 - 40.0, 0.0, 0.0]), slab))
+                    .id()
+            })
+            .collect();
+
+        let under = |world: &World, across: f64| {
+            let groundwork = world.resource::<Groundwork>();
+
+            groundwork
+                .ground_under(world, figure, DVec3::new(across, 0.5, 0.0), 1.0)
+                .map(|met| (met.entity, (met.at.y * 1e3).round(), met.facing.y))
+        };
+
+        schedule.run(&mut world);
+
+        assert_eq!(under(&world, 0.0), Some((steps[20], 100.0, 1.0)));
+        assert_eq!(under(&world, 1.0), Some((floor, 0.0, 1.0)));
+        assert_eq!(under(&world, -60.0), None);
+
+        world.get_mut::<Place>(steps[20]).expect("a place").at = [1.0, 0.1, 0.0];
+        world.get_mut::<Solid>(steps[21]).expect("a solid").layer = "glass".to_owned();
+        world.get_mut::<Walker>(walker).expect("a walker").passes = "glass".to_owned();
+        world.despawn(own);
+        schedule.run(&mut world);
+
+        assert_eq!(under(&world, 0.0), Some((floor, 0.0, 1.0)));
+        assert_eq!(under(&world, 1.0), Some((steps[20], 200.0, 1.0)));
+        assert_eq!(under(&world, 2.0), Some((floor, 0.0, 1.0)));
+
+        world.despawn(steps[20]);
+        world.get_mut::<Solid>(floor).expect("a solid").lets_through = true;
+        schedule.run(&mut world);
+
+        assert_eq!(under(&world, 1.0), None);
+    }
+}

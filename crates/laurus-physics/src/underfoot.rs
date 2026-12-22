@@ -2,7 +2,10 @@ use std::iter::successors;
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::{DVec3, Vec3};
-use rapier3d_f64::prelude::{Collider, ColliderHandle, InteractionGroups, QueryFilter, Ray};
+use rapier3d_f64::{
+    parry::query::RayIntersection,
+    prelude::{Collider, ColliderHandle, InteractionGroups, QueryFilter, Ray},
+};
 
 use crate::{
     form::vector,
@@ -23,6 +26,21 @@ fn it_and_all_above(world: &World, entity: Entity) -> impl Iterator<Item = Entit
     })
 }
 
+pub(crate) fn is_ground_for(world: &World, solid: Entity, top: Entity) -> bool {
+    world.get::<Walker>(solid).is_none() && it_and_all_above(world, solid).all(|above| above != top)
+}
+
+pub(crate) fn faces_up_enough(entity: Entity, from: DVec3, hit: &RayIntersection) -> Option<Met> {
+    let facing = near(hit.normal);
+
+    (hit.time_of_impact > 0.0 && facing.y >= LEAST_UPRIGHT_GROUND).then_some(Met {
+        entity,
+        at: from + DVec3::NEG_Y * hit.time_of_impact,
+        facing: facing.normalize_or(Vec3::Y),
+        distance: hit.time_of_impact,
+    })
+}
+
 pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) -> Option<Met> {
     let physics = world.get_resource::<Physics>()?;
 
@@ -37,10 +55,7 @@ pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) ->
         .and_then(|walker| world.get::<Embodied>(walker))
         .map_or_else(InteractionGroups::all, |legs| physics.meets(legs.body));
     let is_ground = |_: ColliderHandle, solid: &Collider| {
-        owner(solid.user_data).is_some_and(|owner| {
-            world.get::<Walker>(owner).is_none()
-                && it_and_all_above(world, owner).all(|above| above != top)
-        })
+        owner(solid.user_data).is_some_and(|owner| is_ground_for(world, owner, top))
     };
 
     let filter = QueryFilter::new()
@@ -52,12 +67,6 @@ pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) ->
     let (handle, hit) = physics
         .world
         .cast_ray_and_get_normal(&down, farthest, true, filter)?;
-    let facing = near(hit.normal);
 
-    (hit.time_of_impact > 0.0 && facing.y >= LEAST_UPRIGHT_GROUND).then_some(Met {
-        entity: physics.owner_of(handle)?,
-        at: from + DVec3::NEG_Y * hit.time_of_impact,
-        facing: facing.normalize_or(Vec3::Y),
-        distance: hit.time_of_impact,
-    })
+    faces_up_enough(physics.owner_of(handle)?, from, &hit)
 }
