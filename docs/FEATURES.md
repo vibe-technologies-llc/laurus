@@ -120,9 +120,11 @@ and holds what comes next.
 
 Laurus is for open worlds. These are what "a frame's cost follows what is seen" asks for.
 
-- [L] **Streaming acceleration structures.** Builds and compactions on a second queue under a
-  per-frame budget, a top-level structure over what is near enough to matter, coarse stand-ins
-  beyond it.
+- [L] **A top structure over what is near enough to matter**, with coarse stand-ins beyond it, for worlds of far more placings than Bistro's
+  2 909, whose top structure is built in 0.2 ms. What is left out needs a stand-in: leaving out all that is under half a pixel would take the
+  shade from under distant trees.
+- [M] **Structures traced as fast in the order of clusters as in the mesh's own**: they were 2 to 4 % slower in a trial, for no reason found.
+  Once it is known, the cook lays clusters out accordingly.
 - [M] **Textures as they are wanted, further** (`streaming.md`). Left: the pictures of sprites, decals, particles and portraits, which
   are whole; large textures packed closer in memory, where two of 4096 texels a side leave a third of a block of 64 MB over; and a
   ray that asks by the coordinates each texture is laid by, where it asks by the first set.
@@ -143,14 +145,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   `Mesh::lighter` does, takes corners of their own, which no level has today.
 - [S] **Glowing meshes by their hierarchies.** What glows is drawn at its finest, since its triangles are lights by number
   (`render.md`, *Drawn by clusters*).
-- [L] **Detail the rays agree with.** An acceleration structure cannot follow a cut that
-  changes per cluster per frame, so the traced world keeps a cut of its own: coarser, chosen
-  per instance with hysteresis, rebuilt under the streaming budget. The distance between the
-  surface a pixel shows and the surface its rays leave from is bounded by the two errors and
-  is carried into the ray's offset, so a shadow or a reflection never betrays the difference
-  as self-intersection or a floating contact.
-  The traced shape is one per mesh today, of the finest triangles held, so a cut an instance
-  needs a structure an instance, or one a mesh and a level.
+- [L] **Detail the rays agree with.** A cut of its own for the traced world, coarser and picked with hysteresis, for the memory of its
+  structures and not for speed: on an RX 9070 XT coarser triangles made no ray cheaper, and a trial cost 2 to 4 % of a frame while the
+  structures of Intel's Sponza went from 231 to 203 MB at two pixels of error and to 118 at eight. It pays once structures keep the triangle
+  order of the mesh, or where memory is short. Such a cut is to be shared by mesh and level, parted clump by clump and triangle by triangle,
+  and picked alike by all clumps of a mesh. How far the surface a pixel shows lies from the one its rays leave is bounded by the two errors
+  and carried into the ray's offset, so no shadow or reflection betrays it.
 - [M] **Detail that streams, further** (`streaming.md`). Left: pages laid out by place within a mesh, so a large one seen from
   a corner asks for that corner alone; streaming what glows and what bends; cooking a page again
   that is found damaged; and what finer textures cost once geometry is coarser, 128 MB more in
