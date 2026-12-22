@@ -3,6 +3,7 @@
 mod error;
 mod sink;
 mod speakers;
+mod ways;
 mod worn;
 
 pub use crate::{

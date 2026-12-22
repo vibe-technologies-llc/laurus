@@ -6,6 +6,8 @@ use laurus_pipewire::{Error, Sink};
 
 use crate::served::{Server, what_is_left_of};
 
+const GAME: &str = "laurus-test";
+
 const EARS: Ears = Ears {
     at: DVec3::ZERO,
     ahead: Vec3::NEG_Z,
@@ -41,7 +43,7 @@ fn a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to() {
 
     server.plays_on("two");
 
-    let sink = Sink::open("laurus-test", Some(&server.name), mixer).expect("a sink");
+    let sink = Sink::open(GAME, Some(&server.name), mixer).expect("a sink");
 
     a_tone_from(&mut desk, DVec3::X);
 
@@ -72,50 +74,107 @@ fn headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing() {
 
     server.plays_on("two");
 
-    let sink = Sink::open("laurus-test", Some(&server.name), mixer).expect("a sink");
+    let sink = Sink::open(GAME, Some(&server.name), mixer).expect("a sink");
 
     a_tone_from(&mut desk, DVec3::X);
 
-    let strengths =
-        |on: &str, seats: [&str; 2]| seats.map(|seat| server.heard_on(on, seat, 0.6).strength());
-    let is_at_one_side = |on: &str| {
-        let [left, right] = strengths(on, ["FL", "FR"]);
-
-        left < 0.01 && right > 0.2
-    };
-    let is_at_both_ears = |on: &str| {
-        let [left, right] = strengths(on, ["FL", "FR"]);
-
-        left > 0.1 && right > left * 1.1
-    };
-
-    assert!(server.comes_to(|_| is_at_one_side("two")));
+    assert!(server.comes_to(|server| is_at_one_side(server, "two")));
 
     for worn in ["worn", "headset"] {
         server.plays_on(worn);
 
-        assert!(server.comes_to(|_| is_at_both_ears(worn)), "{worn}");
+        assert!(
+            server.comes_to(|server| is_at_both_ears(server, worn)),
+            "{worn}"
+        );
 
         server.plays_on("two");
 
-        assert!(server.comes_to(|_| is_at_one_side("two")), "{worn}");
+        assert!(
+            server.comes_to(|server| is_at_one_side(server, "two")),
+            "{worn}"
+        );
     }
 
     server.plays_on("spreads");
 
     assert!(server.comes_to(|_| {
-        let [left, right] = strengths("spreads", ["RL", "RR"]);
+        let [left, right] =
+            ["RL", "RR"].map(|seat| server.heard_on("spreads", seat, 0.6).strength());
 
         left < 0.01 && right > 0.2
     }));
 
     server.plays_on("worn");
 
-    assert!(server.comes_to(|_| is_at_both_ears("worn")));
+    assert!(server.comes_to(|server| is_at_both_ears(server, "worn")));
 
     desk.hear_through(HeardThrough::Speakers);
 
-    assert!(server.comes_to(|_| is_at_one_side("worn")));
+    assert!(server.comes_to(|server| is_at_one_side(server, "worn")));
+
+    drop(sink);
+}
+
+fn is_at_one_side(server: &Server, on: &str) -> bool {
+    let [left, right] = ["FL", "FR"].map(|seat| server.heard_on(on, seat, 0.6).strength());
+
+    left < 0.01 && right > 0.2
+}
+
+fn is_at_both_ears(server: &Server, on: &str) -> bool {
+    let [left, right] = ["FL", "FR"].map(|seat| server.heard_on(on, seat, 0.6).strength());
+
+    left > 0.1 && right > left * 1.1
+}
+
+#[test]
+fn a_game_moved_by_itself_is_mixed_for_the_sink_it_was_moved_to() {
+    let Some(server) = Server::hosted() else {
+        return;
+    };
+    let (mut desk, mixer) = desk_and_mixer();
+
+    server.plays_on("two");
+
+    let sink = Sink::open(GAME, Some(&server.name), mixer).expect("a sink");
+
+    a_tone_from(&mut desk, DVec3::X);
+
+    assert!(server.comes_to(|server| is_at_one_side(server, "two")));
+
+    server.moves(GAME, "worn");
+
+    assert!(server.comes_to(|server| is_at_both_ears(server, "worn")));
+
+    server.moves(GAME, "six");
+
+    assert!(server.comes_to(|server| server.heard_on("six", "RR", 0.6).strength() > 0.2));
+    assert!(server.heard_on("six", "RL", 0.6).strength() < 0.01);
+    assert_eq!(server.default_sink().as_deref(), Some("two"));
+
+    drop(sink);
+}
+
+#[test]
+fn a_sink_that_goes_on_to_headphones_is_heard_as_they_are() {
+    let Some(server) = Server::hosted() else {
+        return;
+    };
+    let (mut desk, mixer) = desk_and_mixer();
+
+    server.plays_on("two");
+
+    let sink = Sink::open(GAME, Some(&server.name), mixer).expect("a sink");
+
+    a_tone_from(&mut desk, DVec3::X);
+
+    assert!(server.comes_to(|server| is_at_one_side(server, "two")));
+
+    server.goes_on("two", "worn");
+
+    assert!(server.comes_to(|server| is_at_both_ears(server, "two")));
+    assert!(is_at_both_ears(&server, "worn"));
 
     drop(sink);
 }

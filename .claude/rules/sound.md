@@ -171,11 +171,23 @@ for them (`Sink`, in `laurus-pipewire`).
 - **A native client**, not PulseAudio or ALSA compatibility, on the C library
   (`dependencies.md` says why). `Sink` owns a thread with PipeWire's loop on it; nothing of the
   library leaves the crate.
-- **The stream is made in the shape of the sink it is heard from.** The default sink's
-  `audio.position` is read through the registry and the metadata, and the stream is made again when
-  the default or its speakers change, so six speakers get six channels mixed for where they stand
+- **Where the game is heard is where its stream is linked to** (`Ways`), read from the links the registry tells of, and not
+  what `default.audio.sink` says: PipeWire's server (1.6.12) tells a change of its metadata to nobody but whoever is asking for
+  all of it at that moment, so a program that starts, or a panel that opens, as a person changes their output keeps the change
+  from everyone else. A listener of PipeWire's own was told of 70 changes out of 80 with two programs asking, and what
+  believed it stayed mixed for the sink before until the next change. A link is told of to all. It also tells of a
+  game that was moved to a sink by itself while the default stayed
+  (`a_game_moved_by_itself_is_mixed_for_the_sink_it_was_moved_to`). The default counts only until the first link is seen, and
+  while the stream has no link the sink it was last linked to still counts, or a stream made again would be made
+  again without end.
+- **A sink that has no device and says nothing of itself is known by where it goes on to**: an equaliser is a sink made by a
+  program and linked on to the headphones, so the links are followed as far as a sink that can say
+  (`a_sink_that_goes_on_to_headphones_is_heard_as_they_are`).
+- **The stream is made in the shape of the sink it is linked to**, by its `audio.position`, and made again when it is led to one
+  with other speakers, so six speakers get six channels mixed for where they stand
   and not a stereo picture spread by the server
-  (`a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to`).
+  (`a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to`). The server remembers by itself where a person moved a
+  game, so the stream made again comes back to the same sink.
 - **Headphones are known by what the server says of them** (`worn.rs`), and any one word is enough: the form factor or the icon
   of the sink or of its device, or the `port.type` of the route the device takes, which is the only one that changes
   as headphones are put into a socket. A route never says that a headset is none, since many name their

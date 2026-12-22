@@ -41,6 +41,7 @@ use pipewire::{
 use crate::{
     error::{Error, Result},
     speakers::{POSITION, channel_of, described},
+    ways::{Link, Ways},
     worn::{Devices, Outlet, Route, says_it_is_worn},
 };
 
@@ -110,6 +111,8 @@ struct Room {
     nodes: BTreeMap<u32, Kept>,
     kept_devices: BTreeMap<u32, KeptDevice>,
     defaults: Option<(Metadata, MetadataListener)>,
+    ways: Ways,
+    led_to: Option<u32>,
     is_known: bool,
     sits_before: Option<Speakers>,
     playing: Option<Playing>,
@@ -189,25 +192,54 @@ fn fills(stream: &Stream, from: &Fills) {
 }
 
 impl Room {
-    fn heard_from(&self) -> Option<&Met> {
+    fn default_sink(&self) -> Option<u32> {
         let default = self.default.as_ref()?;
 
-        self.sinks.values().find(|sink| sink.name == *default)
+        self.sinks
+            .iter()
+            .find(|(_, sink)| sink.name == *default)
+            .map(|(id, _)| *id)
     }
 
-    fn speakers(&self) -> Speakers {
-        self.heard_from()
-            .and_then(|sink| sink.speakers.clone())
-            .unwrap_or_default()
+    fn follows_its_links(&mut self) {
+        let is_a_sink = |node| self.sinks.contains_key(&node);
+
+        let led_to = self
+            .playing
+            .as_ref()
+            .and_then(|playing| self.ways.newest_from(playing.stream.node_id(), is_a_sink));
+
+        self.led_to = led_to.or(self.led_to.filter(|sink| self.sinks.contains_key(sink)));
     }
 
-    fn is_worn(&self) -> bool {
-        self.heard_from().is_some_and(|sink| {
+    fn heard_from(&self) -> Option<u32> {
+        self.led_to.or_else(|| self.default_sink())
+    }
+
+    fn speakers(&self) -> Option<Speakers> {
+        let sink = self.sinks.get(&self.heard_from()?)?;
+
+        Some(sink.speakers.clone().unwrap_or_default())
+    }
+
+    fn is_worn(&self) -> Option<bool> {
+        let along_the_way: Vec<&Met> = self
+            .ways
+            .onward_from(self.heard_from()?)
+            .iter()
+            .filter_map(|node| self.sinks.get(node))
+            .collect();
+
+        let is_told_by = along_the_way
+            .iter()
+            .find(|sink| sink.is_worn || sink.outlet.is_some());
+
+        Some(is_told_by.is_some_and(|sink| {
             sink.is_worn
                 || sink
                     .outlet
                     .is_some_and(|outlet| self.devices.end_on_a_head(outlet))
-        })
+        }))
     }
 }
 
@@ -254,16 +286,24 @@ impl Player {
             return;
         }
 
-        let speakers = self.room.borrow().speakers();
-        let is_worn = self.room.borrow().is_worn();
+        self.room.borrow_mut().follows_its_links();
 
-        if self.wanted.fills.is_worn.swap(is_worn, Ordering::Relaxed) != is_worn {
+        let is_worn = self.room.borrow().is_worn();
+        let speakers = self.room.borrow().speakers();
+
+        if let Some(is_worn) = is_worn
+            && self.wanted.fills.is_worn.swap(is_worn, Ordering::Relaxed) != is_worn
+        {
             tracing::info!(is_worn, "sound is heard from another kind of sink");
         }
 
-        if self.room.borrow().sits_before.as_ref() == Some(&speakers) {
+        let sits_before = self.room.borrow().sits_before.clone();
+
+        if sits_before.is_some() && (speakers.is_none() || sits_before == speakers) {
             return;
         }
+
+        let speakers = speakers.unwrap_or_default();
 
         if let Some(playing) = self.room.borrow_mut().playing.take() {
             playing.stream.disconnect().ok();
@@ -365,6 +405,13 @@ impl Player {
                 );
             }
 
+            ObjectType::Link => {
+                if let Some(link) = Link::of(object.props) {
+                    self.room.borrow_mut().ways.opens(object.id, link);
+                    self.follows_the_room();
+                }
+            }
+
             ObjectType::Metadata
                 if is_named(object.props, "metadata.name").as_deref() == Some(DEFAULTS) =>
             {
@@ -442,6 +489,8 @@ fn played(wanted: &Wanted, leaving: &Leaving, said: &dyn Fn()) -> Result<()> {
 
                 room.sinks.remove(&id);
                 room.devices.is_gone(id);
+                room.ways.closes(id);
+                room.led_to = room.led_to.filter(|sink| *sink != id);
                 (room.nodes.remove(&id), room.kept_devices.remove(&id))
             };
 

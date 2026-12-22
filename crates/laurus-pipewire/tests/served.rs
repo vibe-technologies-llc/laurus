@@ -9,6 +9,7 @@ use std::{
 };
 
 use laurus_audio::{Clip, RATE};
+use serde_json::Value;
 
 const HOSTING: &str = "LAURUS_HOSTED_SOUND";
 const SKIPPED: &str = "skip";
@@ -164,7 +165,7 @@ impl Server {
             .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    fn default_sink(&self) -> Option<String> {
+    pub fn default_sink(&self) -> Option<String> {
         let said = self.says("pw-metadata", &["-n", "default", "0", "default.audio.sink"])?;
 
         SINKS
@@ -191,6 +192,43 @@ impl Server {
             self.comes_to(|server| server.default_sink().as_deref() == Some(sink)),
             "{sink} is not made the default"
         );
+    }
+
+    pub fn moves(&self, stream: &str, sink: &str) {
+        let node = self.said_of(stream, "object.id");
+        let sink = self.said_of(sink, "object.serial");
+
+        self.says(
+            "pw-metadata",
+            &["-n", "default", &node, "target.object", &sink, "Spa:Id"],
+        );
+    }
+
+    pub fn goes_on(&self, from: &str, to: &str) {
+        for seat in ["FL", "FR"] {
+            let linked = self
+                .command("pw-link")
+                .args([
+                    format!("{from}:monitor_{seat}"),
+                    format!("{to}:playback_{seat}"),
+                ])
+                .status()
+                .is_ok_and(|status| status.success());
+
+            assert!(linked, "{from} does not go on to {to}");
+        }
+    }
+
+    fn said_of(&self, node: &str, key: &str) -> String {
+        let said = self.says("pw-dump", &[]).expect("a dump");
+        let objects: Vec<Value> = serde_json::from_str(&said).expect("a dump that makes sense");
+
+        objects
+            .iter()
+            .map(|object| &object["info"]["props"])
+            .find(|props| props["node.name"] == node)
+            .map(|props| props[key].to_string())
+            .unwrap_or_else(|| panic!("nothing is said of {node}"))
     }
 
     pub fn comes_to(&self, holds: impl Fn(&Self) -> bool) -> bool {
