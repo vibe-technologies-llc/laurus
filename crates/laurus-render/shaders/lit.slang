@@ -95,6 +95,11 @@ bool besides(uint2 pixel, Surface surface, float reach, inout Chance chance, out
         && abs(dot(other.place - surface.place, surface.facing)) <= ON_ONE_PLANE * away[pixel];
 }
 
+bool isAskedAgain(uint2 pixel)
+{
+    return ((pixel.x + pixel.y + frame.index) & 1) == 0;
+}
+
 bool isLitFrom(Surface surface, Wanted wanted, inout Chance chance)
 {
     return any(reachingThroughNothing(
@@ -198,9 +203,10 @@ Bounce sharedBounce(uint2 pixel, Surface surface, Lobes lobes, inout Chance chan
         if (ownStrength > 0.0)
         {
             float byThem = ownStretched > 0.0 ? theirCount * strengthOf(own, other, theirLobes) / ownStretched : 0.0;
-            bool isReached = byThem > 0.0 && isReachedFrom(other, own, chance);
+            float theirPart = heeded(byThem, ownCount * ownStrength);
+            bool isLeftToThem = chance.one() < theirPart && isReachedFrom(other, own, chance);
 
-            ownHeed += theirShare * heeded(ownCount * ownStrength, isReached ? byThem : 0.0);
+            ownHeed += isLeftToThem ? 0.0 : theirShare;
         }
     }
 
@@ -317,7 +323,10 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float3 to = bounce.place - from;
         float apart = length(to);
         float3 toward = to / apart;
-        float3 reached = reachingThroughNothing(from, toward, apart * SHORT_OF_THE_LIGHT, chance);
+        bool wasReached = isOwn && !isAskedAgain(pixel);
+        float3 reached = wasReached
+            ? float3(1.0)
+            : reachingThroughNothing(from, toward, apart * SHORT_OF_THE_LIGHT, chance);
         float3 light = bounce.arriving() * bounce.weight * reached;
 
         bounce.weight = isOwn || any(reached > 0.0) ? bounce.weight : 0.0;
