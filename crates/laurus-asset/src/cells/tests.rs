@@ -1,10 +1,8 @@
-use laurus_core::Coding;
-
 use super::{Cells, Laid, ReadAs, laid_out};
 use crate::{
     error::Error,
     picture::{LONGEST_SIDE, Picture},
-    texture::{Role, Texture},
+    texture::{Role, Since, Texture, apart::tests::in_one_piece, with_levels_read_apart},
 };
 
 fn numbered(width: u32, height: u32) -> Picture {
@@ -177,26 +175,16 @@ fn a_texture_in_cells_is_read_back_as_it_was_stored_and_one_stored_before_there_
         in_cells
     );
 
-    let level = [9_u8; 16];
-    let mut before = vec![4];
-
-    before.extend(4_u32.to_le_bytes());
-    before.extend(4_u32.to_le_bytes());
-    before.extend(1_u32.to_le_bytes());
-    before.extend(16_u64.to_le_bytes());
-    before.extend(level);
-
     assert_eq!(whole.laid, None);
-    assert_eq!(
-        Texture::unpacked(&before).expect("what was stored before"),
-        Texture {
-            coding: Coding::FourCurvedChannelBlocks,
-            width: 4,
-            height: 4,
-            levels: vec![level.to_vec()],
-            laid: None,
-        }
-    );
+
+    for texture in [in_cells, whole] {
+        let before = [&[0; 4], &in_one_piece(&texture)[..]].concat();
+        let brought_up = with_levels_read_apart(before).expect("what was stored before");
+        let coarser = Texture::from(texture.clone().since(Since::Level(1)));
+
+        assert_eq!(brought_up[4..], texture.packed());
+        assert_eq!(coarser.laid, texture.laid);
+    }
 }
 
 #[test]

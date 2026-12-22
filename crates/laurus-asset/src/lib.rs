@@ -46,6 +46,6 @@ pub use crate::{
         Area, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing,
         Stroke, Tile, TileId,
     },
-    texture::{Role, Texture},
+    texture::{Levels, Role, Since, Texture},
     tidied::{Change, Tidied},
 };

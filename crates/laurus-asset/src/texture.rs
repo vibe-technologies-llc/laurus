@@ -1,17 +1,20 @@
-use std::borrow::Cow;
+pub(crate) mod apart;
+
+use std::{borrow::Cow, io::Cursor};
 
 use laurus_color::Transfer;
 use laurus_core::Coding;
 use rayon::prelude::*;
 
+pub use self::apart::{Levels, Since};
+pub(crate) use self::apart::{Unread, read, with_levels_read_apart};
 use crate::{
     block,
     cells::{Laid, ReadAs, laid_out},
     dds,
-    error::Result,
+    error::{Error, Result},
     ktx2::{self, Held},
-    packed::{Reader, Writer},
-    picture::{Picture, decoded, sound},
+    picture::{Picture, decoded},
     stored::Kind,
 };
 
@@ -384,91 +387,44 @@ impl Texture {
         })
     }
 
-    const fn coding_tag(&self) -> u8 {
-        match self.coding {
-            Coding::FourBytes => 0,
-            Coding::FourCurvedBytes => 1,
-            Coding::TwoChannelBlocks => 2,
-            Coding::FourChannelBlocks => 3,
-            Coding::FourCurvedChannelBlocks => 4,
-        }
-    }
-
     pub fn packed(&self) -> Vec<u8> {
-        let mut writer = Writer::default();
-
-        writer.byte(self.coding_tag());
-        writer.number(self.width);
-        writer.number(self.height);
-        writer.each(&self.levels, |writer, level| writer.bytes(level));
-
-        if let Some(laid) = &self.laid {
-            laid.pack(&mut writer);
-        }
-
-        writer.done()
+        apart::packed(self)
     }
 
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
-        let mut reader = Reader::new(Kind::Texture, bytes);
+        let length = bytes.len() as u64;
 
-        let tag = reader.byte()?;
-        let width = reader.number()?;
-        let height = reader.number()?;
-        let levels = reader.each(|reader| reader.bytes().map(<[u8]>::to_vec))?;
-
-        let coding = Coding::ALL
-            .into_iter()
-            .find(|coding| {
-                Self {
-                    coding: *coding,
-                    width,
-                    height,
-                    levels: Vec::new(),
-                    laid: None,
-                }
-                .coding_tag()
-                    == tag
+        apart::read(&mut Cursor::new(bytes), length, Since::Level(0))
+            .map(Self::from)
+            .map_err(|_| Error::Unreadable {
+                kind: Kind::Texture,
             })
-            .ok_or_else(|| reader.unreadable())?;
-
-        sound(width, height)?;
-
-        let laid = if reader.is_at_its_end() {
-            None
-        } else {
-            Some(Laid::unpack(&mut reader, [width, height])?)
-        };
-
-        reader.end()?;
-
-        let whole = !levels.is_empty()
-            && levels.len() <= Coding::most_levels(width, height) as usize
-            && (0..).zip(&levels).all(|(level, bytes)| {
-                let (width, height) = Coding::level_of(width, height, level);
-
-                coding.bytes_of(width, height) == bytes.len() as u64
-            });
-
-        if whole {
-            Ok(Self {
-                coding,
-                width,
-                height,
-                levels,
-                laid,
-            })
-        } else {
-            Err(reader.unreadable())
-        }
     }
+}
+
+const fn tag_of(coding: Coding) -> u8 {
+    match coding {
+        Coding::FourBytes => 0,
+        Coding::FourCurvedBytes => 1,
+        Coding::TwoChannelBlocks => 2,
+        Coding::FourChannelBlocks => 3,
+        Coding::FourCurvedChannelBlocks => 4,
+    }
+}
+
+fn coding_of(tag: u8) -> Option<Coding> {
+    Coding::ALL
+        .into_iter()
+        .find(|coding| tag_of(*coding) == tag)
 }
 
 #[cfg(test)]
 mod tests {
     use laurus_core::Coding;
 
-    use super::{Role, Texture, cooked, halved, keep_the_share, share_kept};
+    use super::{
+        Role, Texture, apart::tests::with_right_digests, cooked, halved, keep_the_share, share_kept,
+    };
     use crate::picture::Picture;
 
     fn checkered(width: u32, height: u32) -> Picture {
@@ -574,12 +530,16 @@ mod tests {
             assert!(Texture::unpacked(&whole[..length]).is_err(), "{length}");
         }
 
-        for (at, byte) in [(0, 9), (1, 0), (2, 255), (9, 200)] {
+        for (at, byte) in [(0, 9), (1, 1), (1, 2), (2, 0), (3, 255), (10, 200)] {
             let mut damaged = whole.clone();
 
             damaged[at] = byte;
 
             assert!(Texture::unpacked(&damaged).is_err(), "{at}");
+            assert!(
+                Texture::unpacked(&with_right_digests(&damaged)).is_err(),
+                "{at}"
+            );
         }
     }
 }

@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::{self, Read as _},
+    io::{self, BufReader, Read as _},
     iter,
     path::Path,
     time::{Duration, SystemTime},
@@ -10,6 +10,7 @@ use crate::{
     error::{Error, Result},
     files, model,
     stored::{BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored},
+    texture::{self, Levels, Since, Texture, Unread},
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
@@ -19,6 +20,7 @@ pub const PORTRAITS_DRAWN_AS: u32 = 1;
 
 const NOT_SAID: u32 = 0;
 const BYTES_OF_A_NUMBER: usize = 4;
+const READ_AT_A_TIME: usize = 128 << 10;
 const MARKED_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 
 pub const MODELS: Shelf = Shelf {
@@ -40,7 +42,10 @@ pub const MODELS: Shelf = Shelf {
 pub const TEXTURES: Shelf = Shelf {
     folder: "textures",
     kind: Kind::Texture,
-    steps: &[without_saying_how_it_was_cooked::<1>],
+    steps: &[
+        without_saying_how_it_was_cooked::<1>,
+        texture::with_levels_read_apart,
+    ],
     says_how_since: 2,
     today: &[TEXTURES_COOKED_AS],
 };
@@ -173,6 +178,67 @@ impl Shelf {
         marked_as_used(path);
 
         self.looked_into(path, unpacked)
+    }
+
+    fn brought_up(&self, path: &Path) -> Result<Texture> {
+        let payload = read_stored(path, self.kind, self.steps)?;
+        let packed = payload
+            .get(self.bytes_that_say_how()..)
+            .ok_or(Error::Unreadable { kind: self.kind })?;
+        let texture = Texture::unpacked(packed)?;
+
+        if files::pack_around(path).is_none()
+            && let Err(error) = write_stored(path, self.kind, self.steps, &payload)
+        {
+            tracing::debug!(
+                error = &error as &dyn std::error::Error,
+                path = %path.display(),
+                "a texture of the library could not be kept as they are today"
+            );
+        }
+
+        Ok(texture)
+    }
+
+    pub fn texture_since(&self, path: &Path, since: Since) -> Result<Levels> {
+        let reading = |source| Error::Reading {
+            path: path.to_owned(),
+            source,
+        };
+        let damaged = || Error::Damaged {
+            path: path.to_owned(),
+        };
+
+        marked_as_used(path);
+
+        let file = files::opened(path).map_err(reading)?;
+        let length = file.length().map_err(reading)?;
+        let mut file = BufReader::with_capacity(READ_AT_A_TIME, file);
+        let mut beginning = Vec::with_capacity(BYTES_OF_A_HEADER + self.bytes_that_say_how());
+
+        file.by_ref()
+            .take(beginning.capacity() as u64)
+            .read_to_end(&mut beginning)
+            .map_err(reading)?;
+
+        let Some(of_today) = Header::read(&beginning).filter(|header| {
+            header.kind == self.kind && header.version == version_after(self.steps)
+        }) else {
+            return self.brought_up(path).map(|texture| texture.since(since));
+        };
+
+        if of_today.bytes.checked_add(BYTES_OF_A_HEADER as u64) != Some(length) {
+            return Err(damaged());
+        }
+
+        let bytes = of_today
+            .bytes
+            .saturating_sub(self.bytes_that_say_how() as u64);
+
+        texture::read(&mut file, bytes, since).map_err(|unread| match unread {
+            Unread::Reading(source) => reading(source),
+            Unread::Unreadable => damaged(),
+        })
     }
 
     pub fn looks(&self, path: &Path) -> io::Result<Looks> {

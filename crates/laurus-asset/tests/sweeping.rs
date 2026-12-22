@@ -13,7 +13,7 @@ use laurus_asset::{
 use crate::{
     BYTES_SINCE_ANYTHING_STOOD_BESIDE, Scratch,
     importing::{Bench, DOCUMENT, picture},
-    in_no_hierarchies,
+    in_no_hierarchies, in_one_piece,
 };
 
 const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -72,7 +72,7 @@ fn cooked_as(path: &Path, (kind, steps): (Kind, &[Step]), numbers: &[u32], packe
     write_stored(path, kind, steps, &payload).expect("a stored file");
 }
 
-const A_TEXTURE: (Kind, &[Step]) = (Kind::Texture, &[unstepped]);
+const A_TEXTURE: (Kind, &[Step]) = (Kind::Texture, &[unstepped, unstepped]);
 const A_TEXTURE_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Texture, &[]);
 const A_MODEL: (Kind, &[Step]) = (
     Kind::Model,
@@ -271,7 +271,12 @@ fn what_was_cooked_before_it_said_how_is_read_all_the_same_and_goes_by_its_age()
     );
 
     for path in [&now.textures[0], &nobodys] {
-        cooked_as(path, A_TEXTURE_BEFORE_IT_SAID_HOW, &[], &texture.packed());
+        cooked_as(
+            path,
+            A_TEXTURE_BEFORE_IT_SAID_HOW,
+            &[],
+            &in_one_piece(&texture),
+        );
     }
 
     let again = imported(&bench.document(DOCUMENT), &bench.library).expect("a model");

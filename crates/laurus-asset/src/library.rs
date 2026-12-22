@@ -24,12 +24,13 @@ use crate::{
     },
     model::{BYTES_OF_A_NAME, Model},
     picture::{Picture, decoded},
-    texture::{Role, Texture},
+    texture::{Levels, Role, Since, Texture},
     tidied::Tidied,
 };
 
 pub const COOKED: &str = "cooked";
 
+const WHOLE: Since = Since::Level(0);
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 const MOST_BYTES_OF_A_PORTRAIT: u64 = 1 << 22;
 const MOST_ACROSS_A_PORTRAIT: u32 = 1024;
@@ -244,14 +245,27 @@ impl Library {
         PORTRAITS.keeps(&self.path_of_portrait(model), png)
     }
 
-    fn texture_on(&self, shelf: &Shelf, name: &[u8; BYTES_OF_A_NAME]) -> Result<Texture> {
+    fn texture_on(
+        &self,
+        shelf: &Shelf,
+        name: &[u8; BYTES_OF_A_NAME],
+        since: Since,
+    ) -> Result<Levels> {
         self.wanted.still()?;
 
-        shelf.used(&self.path_on(shelf, name), Texture::unpacked)
+        shelf.texture_since(&self.path_on(shelf, name), since)
     }
 
     pub fn texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> Result<Texture> {
-        self.texture_on(&TEXTURES, name)
+        self.texture_since(name, WHOLE).map(Texture::from)
+    }
+
+    pub fn texture_since(&self, name: &[u8; BYTES_OF_A_NAME], since: Since) -> Result<Levels> {
+        self.texture_on(&TEXTURES, name, since)
+    }
+
+    pub fn picture_since(&self, name: &[u8; BYTES_OF_A_NAME], since: Since) -> Result<Levels> {
+        self.texture_on(&PICTURES, name, since)
     }
 
     pub fn bytes_of_a_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> u64 {
@@ -314,8 +328,8 @@ impl Library {
         let source = files::read(path).map_err(reading)?;
         let name = name_of_a_texture(&source, read_as);
 
-        if let Ok(it) = self.texture_on(&PICTURES, &name) {
-            return Ok(Cooked::before(name, it));
+        if let Ok(it) = self.picture_since(&name, WHOLE) {
+            return Ok(Cooked::before(name, it.into()));
         }
 
         let cooked = match self.texture(&name) {

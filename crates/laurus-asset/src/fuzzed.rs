@@ -2,7 +2,7 @@ mod small;
 
 use std::{
     fs,
-    io::{Read as _, Seek as _, SeekFrom},
+    io::{Cursor, Read as _, Seek as _, SeekFrom},
     path::{Component, Path},
     time::Duration,
 };
@@ -50,7 +50,10 @@ use crate::{
     rig::Playing,
     stored::{BYTES_OF_A_HEADER, Kind, Step, header_of, write_stored},
     terrain::Heights,
-    texture::{Role, Texture},
+    texture::{
+        self, Role, Since, Texture,
+        apart::tests::{in_one_piece, with_right_digests as with_right_digests_of_levels},
+    },
 };
 
 const SQUARE: &str = include_str!("../tests/square.gltf");
@@ -297,21 +300,34 @@ fn a_texture_of_any_bytes_is_whole_or_refused() {
         .chain([in_cells(&pngs()[0])])
         .chain(ddses().map(|dds| dds::read(&dds).expect("a texture")));
 
-    Fuzzer::of_bytes(textures.map(|texture| texture.packed())).each(|bytes| {
-        let read = Texture::unpacked(bytes);
+    Fuzzer::of_bytes(textures.map(|texture| texture.packed()))
+        .sealed_by(with_right_digests_of_levels)
+        .each(|bytes| {
+            let read = Texture::unpacked(bytes);
 
-        if let Ok(texture) = &read {
-            texture_holds(texture);
-            texture.least_alpha();
+            for since in [Since::Level(1), Since::SidesOf(1)] {
+                let coarser = texture::read(&mut Cursor::new(bytes), bytes.len() as u64, since);
 
-            if let Some(laid) = &texture.laid {
-                laid.corners_of(0);
-                laid.corners_of(u32::MAX);
+                if let Ok(texture) = &read {
+                    assert_eq!(
+                        coarser.expect("levels of a whole texture"),
+                        texture.clone().since(since)
+                    );
+                }
             }
-        }
 
-        Verdict::of(&read)
-    });
+            if let Ok(texture) = &read {
+                texture_holds(texture);
+                texture.least_alpha();
+
+                if let Some(laid) = &texture.laid {
+                    laid.corners_of(0);
+                    laid.corners_of(u32::MAX);
+                }
+            }
+
+            Verdict::of(&read)
+        });
 }
 
 #[test]
@@ -383,7 +399,18 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         });
     }
 
-    kept(&|| write_stored(&path, Kind::Texture, &[], &texture.packed()).expect("it is kept"));
+    let in_one_piece = in_one_piece(&texture);
+    let in_one_piece_saying_how = [&[1, 0, 0, 0], &in_one_piece[..]].concat();
+
+    for (steps, older) in [&in_one_piece, &in_one_piece_saying_how]
+        .into_iter()
+        .enumerate()
+    {
+        kept(&|| {
+            write_stored(&path, Kind::Texture, &TEXTURES.steps[..steps], older)
+                .expect("an older texture is kept");
+        });
+    }
 
     Fuzzer::of_bytes(seeds)
         .sealed_by(|bytes| {
@@ -415,6 +442,17 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
 
             if let Ok(texture) = &texture {
                 texture_holds(texture);
+
+                for since in [Since::Level(0), Since::Level(1)] {
+                    assert_eq!(
+                        TEXTURES
+                            .texture_since(&path, since)
+                            .expect("a texture read by its levels"),
+                        texture.clone().since(since)
+                    );
+                }
+            } else {
+                TEXTURES.texture_since(&path, Since::Level(0)).ok();
             }
 
             match (model, texture) {

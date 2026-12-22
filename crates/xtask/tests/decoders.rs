@@ -43,6 +43,10 @@ const TEXTURES: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
     "a_dds_of_any_bytes_is_a_texture_or_refused",
 ];
+const TEXTURES_BY_LEVELS: &[&str] = &[
+    "a_texture_of_any_bytes_is_whole_or_refused",
+    "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
+];
 const IMPORTS: &[&str] = &[
     "a_glb_of_any_bytes_is_a_model_or_refused",
     "a_gltf_document_of_any_words_is_a_model_or_refused",
@@ -196,6 +200,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     (
         "laurus-asset/src/terrain/heights.rs",
         TriedBy(&["heights_of_any_bytes_are_ground_or_refused"]),
+    ),
+    (
+        "laurus-asset/src/texture/apart.rs",
+        TriedBy(TEXTURES_BY_LEVELS),
     ),
     ("laurus-asset/src/tidied.rs", LeftOut(MadeByUsInMemory)),
     ("laurus-audio/src/clip.rs", TriedBy(SOUNDS)),

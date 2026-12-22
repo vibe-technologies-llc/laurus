@@ -406,10 +406,20 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   A model is named by its document and by the length and time of every file it links to, since
   reading two gigabytes to see that nothing changed is what a library is for avoiding.
 - **Every stored file starts with one header** (`stored.rs`): what wrote it, its `Kind`, its
-  version, its length and a digest of the rest. It is checked whole before anything reads it, and
-  an older version goes through every `Step` since, in order
+  version, its length and a digest of the rest. It is checked whole before anything reads it, but for
+  a texture read a level at a time, and an older version goes through every `Step` since, in order
   (`each_older_shape_goes_through_every_step_since_and_the_newest_through_none`). A kind's version
   is the number of its steps and one more, so a step cannot be forgotten in it.
+- **A texture is read a level at a time** (`texture/apart.rs`, `Library::texture_since`): behind the versions it was
+  cooked by stands an index, what it is and a digest of every level, sealed by a digest of its own, and then the levels,
+  **coarsest first**, so the index and the tail come in one short read and nothing finer is touched
+  (`the_coarse_levels_are_read_whatever_became_of_the_finest`). How long a level is follows from the size and the coding
+  and is never stored, so there is no length to distrust; the whole must be as long as they come to before a byte is
+  allocated. Read so, the header's digest is not checked and the index and each level read are
+  (`a_texture_damaged_anywhere_or_cut_short_is_refused_whole`). `Since` says from which level: by its number, or the
+  first with sides no longer than so many texels. One kept in one piece, as the first two versions were, is read whole,
+  stepped up and written again as they are today, unless it is in a pack, with the versions it was cooked by left as they
+  were (`a_texture_kept_in_one_piece_is_read_by_its_levels_and_kept_so_from_then_on`).
 - **There are four shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
   `pictures`, textures cooked for themselves as a ground's are (`Library::picture`), kept apart because no model
   would name them and they would look like orphans, and `portraits`. One found among the textures is copied over rather

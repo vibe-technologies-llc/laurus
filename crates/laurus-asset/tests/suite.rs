@@ -3,6 +3,7 @@ mod dressing;
 mod folding;
 mod importing;
 mod instancing;
+mod leveling;
 mod matching;
 mod morphing;
 mod packing;
@@ -19,8 +20,8 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use laurus_asset::Model;
-use laurus_core::Hierarchy;
+use laurus_asset::{Model, Texture};
+use laurus_core::{Coding, Hierarchy};
 
 pub const BYTES_SINCE_EDGES: usize = 4 + BYTES_SINCE_MORPHS;
 pub const BYTES_SINCE_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
@@ -72,4 +73,23 @@ pub fn in_no_hierarchies(model: &Model) -> Model {
     }
 
     model
+}
+
+pub fn in_one_piece(texture: &Texture) -> Vec<u8> {
+    let tag = Coding::ALL
+        .iter()
+        .position(|coding| *coding == texture.coding)
+        .expect("a coding") as u8;
+    let numbers = [texture.width, texture.height, texture.levels.len() as u32];
+
+    [tag]
+        .into_iter()
+        .chain(numbers.into_iter().flat_map(u32::to_le_bytes))
+        .chain(texture.levels.iter().flat_map(|level| {
+            (level.len() as u64)
+                .to_le_bytes()
+                .into_iter()
+                .chain(level.iter().copied())
+        }))
+        .collect()
 }
