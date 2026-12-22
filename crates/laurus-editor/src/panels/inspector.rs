@@ -636,9 +636,8 @@ fn heading(
 
             ui.add(edit)
         })
-        .inner;
-
-    edited.widget_info(|| WidgetInfo::text_edit(ui.is_enabled(), "", &name, "Name"));
+        .inner
+        .accessible_name("Name");
 
     let called = id_row(ui, document, foremost);
 
@@ -765,7 +764,7 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
                 edit.layouter(&mut short)
             };
 
-            ui.add(edit)
+            ui.add(edit).accessible_name("ID")
         })
         .inner;
 
@@ -855,8 +854,9 @@ fn played_here(
         let is_turned = look::icon_button(ui, icon, said)
             .on_hover_text(said)
             .clicked();
-        let is_drawn =
-            look::slider(ui, Slider::new(&mut seconds, 0.0..=lasts).suffix(" s")).changed();
+        let is_drawn = ui.name_inputs("Seconds of the clip", |ui| {
+            look::slider(ui, Slider::new(&mut seconds, 0.0..=lasts).suffix(" s")).changed()
+        });
 
         if is_turned || is_drawn {
             *preview = Some(Preview {
@@ -1374,7 +1374,12 @@ impl Row<'_> {
 
                 if !field.may_be_nothing {
                     let is_let_go = is_said
-                        && lets_go(ui, field.name, named.rect, ui.rect_contains_pointer(across));
+                        && lets_go(
+                            ui,
+                            &self.said(),
+                            named.rect,
+                            ui.rect_contains_pointer(across),
+                        );
 
                     let changed = self.edited(ui, value, whole, bench).map(To::This);
 
@@ -1637,7 +1642,7 @@ pub fn three(
     ui: &mut Ui,
     held: [f64; 3],
     [least, most]: [f64; 2],
-    names: [&str; 3],
+    (said, names): (&str, [&str; 3]),
 ) -> Option<[f64; 3]> {
     let mut three = held;
     let each = (ui.available_width() - 2.0 * look::SMALL) / 3.0;
@@ -1683,7 +1688,9 @@ pub fn three(
                 *part = before;
             }
 
-            response.on_hover_text(format!("{}  {part}", names[axis]));
+            response
+                .accessible_name(format!("{said} {}", names[axis]))
+                .on_hover_text(format!("{}  {part}", names[axis]));
         }
 
         (three != held).then_some(three)
@@ -1772,6 +1779,10 @@ impl Edited<'_> {
     }
 
     fn show(&self, ui: &mut Ui, value: &Value, bench: &Bench) -> Option<Value> {
+        ui.name_inputs(self.said, |ui| self.shows(ui, value, bench))
+    }
+
+    fn shows(&self, ui: &mut Ui, value: &Value, bench: &Bench) -> Option<Value> {
         let Self {
             part, name, kind, ..
         } = *self;
@@ -1780,7 +1791,7 @@ impl Edited<'_> {
             (Kind::Flag, Value::Flag(flag)) => {
                 let mut flag = *flag;
 
-                look::switch(ui, &mut flag, name)
+                look::switch(ui, &mut flag, self.said)
                     .changed()
                     .then_some(Value::Flag(flag))
             }
@@ -1790,11 +1801,11 @@ impl Edited<'_> {
             }
 
             (Kind::Place, Value::Three(held)) => {
-                three(ui, *held, [-FARTHEST, FARTHEST], AXES).map(Value::Three)
+                three(ui, *held, [-FARTHEST, FARTHEST], (self.said, AXES)).map(Value::Three)
             }
 
             (Kind::Size, Value::Three(held)) => {
-                three(ui, *held, [THINNEST, FARTHEST], AXES).map(Value::Three)
+                three(ui, *held, [THINNEST, FARTHEST], (self.said, AXES)).map(Value::Three)
             }
 
             (Kind::Colour, Value::Three(held)) => {
@@ -1916,21 +1927,23 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
             changed.is = is;
         }
 
-        ComboBox::from_id_salt("way")
-            .icon(look::chevron)
-            .width(ui.available_width())
-            .truncate()
-            .selected_text(said_of_a_way(key.goes))
-            .show_ui(ui, |ui| {
-                for way in Onward::ALL {
-                    if ui
-                        .selectable_label(key.goes == way, said_of_a_way(way))
-                        .clicked()
-                    {
-                        changed.goes = way;
+        ui.name_inputs("How it goes on to the next key", |ui| {
+            ComboBox::from_id_salt("way")
+                .icon(look::chevron)
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(said_of_a_way(key.goes))
+                .show_ui(ui, |ui| {
+                    for way in Onward::ALL {
+                        if ui
+                            .selectable_label(key.goes == way, said_of_a_way(way))
+                            .clicked()
+                        {
+                            changed.goes = way;
+                        }
                     }
-                }
-            });
+                });
+        });
     });
 
     let others: Vec<Key> = keys.iter().filter(|held| **held != key).copied().collect();

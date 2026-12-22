@@ -12,8 +12,8 @@ use laurus_asset::Plain;
 use laurus_color::ImageDescription;
 use laurus_input::Reads;
 use laurus_platform::{
-    Button, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId, PadModel, Position, Press,
-    Scroll, Size, Wire, WiredPad,
+    ActionRequest, Button, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId, PadModel,
+    Position, Press, Scroll, Size, Wire, WiredPad,
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
@@ -25,6 +25,7 @@ use laurus_runtime::{
 };
 use laurus_scene::{Id, Lamp, Parts, Place, Value, Written};
 
+mod aloud;
 mod colours;
 mod corners;
 mod decals;
@@ -37,6 +38,8 @@ mod flat;
 mod following;
 mod free;
 mod git;
+#[path = "../../../laurus-atspi/tests/hosted.rs"]
+mod hosted;
 mod hub;
 mod looks;
 mod minds;
@@ -45,6 +48,7 @@ mod packs;
 mod panels;
 mod particles;
 mod profiler;
+mod read_aloud;
 mod scripts;
 mod shaping;
 mod shell;
@@ -146,6 +150,7 @@ struct Driven {
     view: View,
     pasted: Option<String>,
     pasted_from_the_selection: Option<String>,
+    asked_aloud: Option<Vec<ActionRequest>>,
     found: Option<Option<Pointed>>,
     timed: Vec<Timed>,
     culled: Option<Culled>,
@@ -196,6 +201,7 @@ impl Driven {
             view,
             pasted: None,
             pasted_from_the_selection: None,
+            asked_aloud: None,
             found: None,
             timed: Vec::new(),
             culled: None,
@@ -251,6 +257,7 @@ impl Driven {
                 spells: &|_| None,
                 pasted: self.pasted.take(),
                 pasted_from_the_selection: self.pasted_from_the_selection.take(),
+                asked_aloud: self.asked_aloud.clone(),
                 watched: Some(Watched {
                     stage: &mut self.stage,
                     view: self.view,

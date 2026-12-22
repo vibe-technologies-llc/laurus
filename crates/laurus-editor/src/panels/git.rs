@@ -437,6 +437,7 @@ fn conflict_row(ui: &mut Ui, file: &str, marked: Marked, is_free: bool) -> (bool
     let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
     let (said, colour) = IN_CONFLICT;
 
+    look::named(ui, &response, &format!("{file}, in conflict"));
     look::band(ui, &response, marked);
 
     let mark = egui::Rect::from_min_size(
@@ -509,6 +510,7 @@ fn file_row(
     let (folder, name) = change.file.rsplit_once('/').unwrap_or(("", &change.file));
     let (_, _, said) = letter_of(change.kind);
 
+    look::named(ui, &response, &format!("{}, {said}", change.file));
     look::band(ui, &response, marked);
 
     let mut left = rect.left() + look::SPACE;
@@ -959,6 +961,16 @@ impl Git {
                         Marked::Not
                     };
 
+                    look::named(
+                        ui,
+                        &response,
+                        &format!(
+                            "{}, {}, {}",
+                            commit.summary,
+                            commit.author.name,
+                            how_long_ago(commit)
+                        ),
+                    );
                     look::band(ui, &response, marked);
 
                     let inside = rect.shrink2(vec2(look::SPACE, look::SMALL));
@@ -1085,7 +1097,7 @@ fn branches(ui: &mut Ui, look: &Look, asks: &mut Vec<Ask>) {
         Head::Detached(id) => format!("Detached at {}", id.short()),
     };
 
-    ComboBox::from_id_salt("branch")
+    let response = ComboBox::from_id_salt("branch")
         .icon(look::chevron)
         .selected_text((Icon::Branch.toned(look::QUIET), shown))
         .show_ui(ui, |ui| {
@@ -1105,6 +1117,13 @@ fn branches(ui: &mut Ui, look: &Look, asks: &mut Vec<Ask>) {
         })
         .response
         .on_hover_text("The branch the project is on");
+
+    look::named_as(
+        ui,
+        &response,
+        egui::Role::ComboBox,
+        "Branch the project is on",
+    );
 }
 
 fn sides_named(ui: &mut Ui) {

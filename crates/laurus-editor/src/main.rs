@@ -1,5 +1,7 @@
 #[cfg(target_os = "linux")]
 mod along;
+#[cfg(target_os = "linux")]
+mod aloud;
 mod asked;
 #[cfg(target_os = "linux")]
 mod bar;

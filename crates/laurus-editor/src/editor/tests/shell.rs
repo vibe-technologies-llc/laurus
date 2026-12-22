@@ -509,11 +509,11 @@ fn a_field_set_is_put_back_to_what_it_is_unset_in_one_deed() {
 
     assert!(driven.part_says("lamp", "lamp", "radius"));
 
-    driven.click_on("Reset radius");
+    driven.click_on("Reset Source size");
     driven.frame(&[]);
 
     assert!(!driven.part_says("lamp", "lamp", "radius"));
-    assert!(driven.finds("Reset radius").is_none());
+    assert!(driven.finds("Reset Source size").is_none());
 
     driven.press_with_control(Key::KeyZ);
 

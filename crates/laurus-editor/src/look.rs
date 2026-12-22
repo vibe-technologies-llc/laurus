@@ -389,9 +389,17 @@ pub fn slider(ui: &mut Ui, slider: Slider<'_>) -> Response {
         visuals.widgets.hovered.bg_fill = TEXT;
         visuals.widgets.active.bg_fill = BRIGHT;
 
-        ui.add(slider)
+        without_its_unit_for_a_name(ui.add(slider))
     })
     .inner
+}
+
+fn without_its_unit_for_a_name(response: Response) -> Response {
+    response
+        .ctx
+        .accesskit_node_builder(response.id, |node| node.clear_label());
+
+    response
 }
 
 pub fn number(ui: &mut Ui, width: f32, field: DragValue<'_>) -> Response {
@@ -412,7 +420,7 @@ fn number_as_it_is(ui: &mut Ui, width: f32, field: DragValue<'_>) -> Response {
     ui.allocate_ui_with_layout(vec2(width, CONTROL), leading, |ui| {
         ui.spacing_mut().button_padding.x = SMALL;
 
-        ui.add(field.min_size(vec2(width, CONTROL)).clip_text(true))
+        without_its_unit_for_a_name(ui.add(field.min_size(vec2(width, CONTROL)).clip_text(true)))
     })
     .inner
 }
@@ -738,6 +746,7 @@ pub fn band(ui: &Ui, response: &Response, marked: Marked) {
         .shrink2(vec2(SMALL, hair(ui.ctx()).min(TIGHT)));
 
     ui.painter().rect_filled(rect, ROUND, fill);
+    ring(ui, response, rect);
 
     if marked == Marked::Foremost {
         foremost(ui, rect);

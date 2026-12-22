@@ -7,8 +7,8 @@ mod folders;
 mod tile;
 
 use egui::{
-    Align, ComboBox, FontId, Layout, Modifiers, Rect, Response, ScrollArea, Sense, Slider, Ui,
-    UiBuilder, vec2,
+    Align, ComboBox, FontId, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Slider,
+    Ui, UiBuilder, vec2,
 };
 use folders::{Did, Folders};
 use laurus_git::Kind as Changed;
@@ -16,6 +16,7 @@ use laurus_runtime::Gpu;
 pub use tile::{Tile, across as tile_across, shows_a_picture, size as size_of_a_tile, tile};
 
 use crate::{
+    aloud::{self, End, Laid, Shown, Thing},
     bench::{Ask, Bench},
     dragging::{Does, Load, Mark, Refused, Would, below_the_rows},
     files::{Found, Kind},
@@ -38,6 +39,8 @@ const NARROWEST_SEARCH: f32 = 96.0;
 const SEARCH_SHARE: f32 = 0.24;
 const PATH_BESIDE_FILE: f32 = 400.0;
 const SLIDER_WIDTH: f32 = 72.0;
+const NAMED: &str = "Files here";
+const MOVES_INTO: &str = "Move into";
 const THE_TOP: &str = "the top of the project";
 const THE_PROJECT: &str = "the project";
 const PREFABS: &str = "scenes/";
@@ -119,6 +122,7 @@ pub struct Files {
     anchor: Option<String>,
     foremost: Option<String>,
     lingers: Option<(Option<String>, f64)>,
+    is_pressed: bool,
     checked: Option<Checked>,
     pictured: Pictured,
     paths: BTreeMap<String, Option<PictureOf>>,
@@ -141,6 +145,7 @@ impl Default for Files {
             anchor: None,
             foremost: None,
             lingers: None,
+            is_pressed: false,
             checked: None,
             pictured: Pictured::default(),
             paths: BTreeMap::new(),
@@ -398,6 +403,18 @@ impl Files {
                 ScrollArea::vertical()
                     .auto_shrink(false)
                     .show_rows(ui, high, rows, |ui, rows| {
+                        let laid = Laid {
+                            first: Rect::from_min_size(
+                                ui.max_rect().min + vec2(look::PAD, -(rows.start as f32) * high),
+                                size,
+                            ),
+                            columns,
+                            across: across + look::GAP,
+                            down: high,
+                        };
+
+                        self.steps(ui, &items, (&laid, rows.start), bench, &mut to_place);
+
                         for row in rows {
                             let (strip, _) = ui.allocate_exact_size(
                                 vec2(ui.available_width(), high),
@@ -430,6 +447,18 @@ impl Files {
                 ROW,
                 items.len(),
                 |ui, rows| {
+                    let first = ui
+                        .max_rect()
+                        .translate(vec2(0.0, -(rows.start as f32) * ROW));
+                    let laid = Laid {
+                        first: first.with_max_y(first.top() + ROW),
+                        columns: 1,
+                        across: 0.0,
+                        down: ROW,
+                    };
+
+                    self.steps(ui, &items, (&laid, rows.start), bench, &mut to_place);
+
                     for item in &items[rows] {
                         let (rect, _) =
                             ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
@@ -445,7 +474,7 @@ impl Files {
         };
 
         if let Some(rest) = below_the_rows(&shown) {
-            let room = ui.interact(rest, ui.make_persistent_id("room"), Sense::click());
+            let room = ui.interact(rest, ui.make_persistent_id("room"), Sense::CLICK);
 
             if room.clicked() {
                 self.chosen.clear();
@@ -692,9 +721,91 @@ impl Files {
         };
     }
 
-    fn chooses(&mut self, ui: &Ui, item: &Item, items: &[Item]) {
+    fn steps(
+        &mut self,
+        ui: &Ui,
+        items: &[Item],
+        (laid, seen): (&Laid, usize),
+        bench: &Bench,
+        to_place: &mut Option<Found>,
+    ) {
+        let within = ui.clip_rect();
+        let stop = aloud::stop(ui, within, "items", NAMED);
+        let count = items.len();
+        let now = self
+            .foremost
+            .as_ref()
+            .and_then(|foremost| items.iter().position(|item| item.key() == *foremost));
+
+        if std::mem::take(&mut self.is_pressed) {
+            aloud::is_pressed_into(&stop);
+        }
+
+        aloud::ring(ui, &stop, within);
+
+        let told = aloud::things(
+            ui,
+            &stop,
+            now.as_ref(),
+            aloud::about(count, now, seen * laid.columns).map(|at| Thing {
+                of: at,
+                shown: Shown::At(laid.at(at).intersect(within)),
+                is: Role::Button,
+                name: told_of(bench, &items[at]),
+                is_chosen: self.chosen.contains(&items[at].key()),
+            }),
+        );
+
+        aloud::stands_at(ui, &stop, now.map(|now| laid.at(now)));
+
+        let pressed = aloud::pressed(ui, &stop);
+        let is_adding = pressed.adds.are_any();
+
+        let steps = if is_adding {
+            pressed.adds
+        } else {
+            pressed.goes
+        };
+        let by = steps.right + steps.down * laid.columns as i32 + pressed.pages * laid.a_page(ui);
+        let goes = match pressed.ends_at {
+            Some(End::First) => aloud::after(count, Some(0), 0),
+            Some(End::Last) => aloud::after(count, None, -1),
+            None if by != 0 => aloud::after(count, now, by),
+            None => None,
+        };
+
+        if let Some(to) = told.or(goes) {
+            let held = if is_adding {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            };
+
+            self.chooses(held, &items[to], items);
+            ui.scroll_to_rect(laid.at(to), None);
+        }
+
+        if pressed.goes_up
+            && let Some(folder) = self.within.clone()
+        {
+            self.opens(folder_of(&folder).map(str::to_owned));
+
+            return;
+        }
+
+        match now.map(|now| &items[now]).filter(|_| pressed.opens) {
+            Some(Item::Folder(folder)) => self.opens(Some(folder.clone())),
+
+            Some(Item::File(found)) if found.kind.stands_in_a_scene() => {
+                *to_place = Some(found.clone());
+            }
+
+            _ => {}
+        }
+    }
+
+    fn chooses(&mut self, modifiers: Modifiers, item: &Item, items: &[Item]) {
         let key = item.key();
-        let modifiers = ui.input(|input| input.modifiers);
         let at = |key: &str| items.iter().position(|item| item.key() == key);
 
         match (modifiers, self.anchor.as_deref().and_then(at), at(&key)) {
@@ -738,7 +849,7 @@ impl Files {
         let response = ui.interact(
             rect,
             ui.make_persistent_id(("file", &key)),
-            Sense::click_and_drag(),
+            Sense::CLICK | Sense::DRAG,
         );
         let marked = match (
             self.chosen.contains(&key),
@@ -788,8 +899,10 @@ impl Files {
             Seen::Rows => self.row(ui, &response, item, marked, changed),
         }
 
+        self.is_pressed |= response.clicked() || response.drag_started();
+
         if response.clicked() {
-            self.chooses(ui, item, items);
+            self.chooses(ui.input(|input| input.modifiers), item, items);
         }
 
         match item {
@@ -807,6 +920,8 @@ impl Files {
                     if ui.button((Icon::Folder.atom(), "Open")).clicked() {
                         opens = true;
                     }
+
+                    self.moves_into(ui, bench, name);
                 });
 
                 if opens {
@@ -851,12 +966,74 @@ impl Files {
                     *to_place = Some(found.clone());
                 }
 
-                context_menu_of(&response, found, bench, to_place);
+                self.context_menu_of(&response, found, bench, to_place);
                 self.takes(ui, bench, rect, Into::BesideFile(&found.file));
 
                 None
             }
         }
+    }
+
+    fn moves_into(&self, ui: &mut Ui, bench: &mut Bench, name: &str) {
+        if bench.shelves().is_err() {
+            return;
+        }
+
+        let stands_in = folder_of(name);
+        let mut into = None;
+
+        look::icon_submenu(ui, Icon::Folder, MOVES_INTO, |ui| {
+            look::long_menu(ui, |ui| {
+                let folders = std::iter::once(None).chain(self.folders.named().map(Some));
+
+                for folder in folders.filter(|folder| *folder != stands_in) {
+                    let said = folder.map_or_else(|| the_top(bench), str::to_owned);
+
+                    if ui.button(said).clicked() {
+                        into = Some(folder.map(str::to_owned));
+                    }
+                }
+            });
+        });
+
+        let Some(into) = into else {
+            return;
+        };
+
+        match bench.would_move(name, into.as_deref()) {
+            Ok(moving) => bench.moves(&moving),
+            Err(refused) => tracing::warn!("{refused}"),
+        }
+    }
+
+    fn context_menu_of(
+        &self,
+        response: &Response,
+        found: &Found,
+        bench: &mut Bench,
+        to_place: &mut Option<Found>,
+    ) {
+        response.context_menu(|ui| {
+            if found.kind.stands_in_a_scene() && ui.button((Icon::Place.atom(), "Place")).clicked()
+            {
+                *to_place = Some(found.clone());
+            }
+
+            if found.kind == Kind::Scene
+                && ui.button((Icon::Scene.atom(), "Open")).clicked()
+                && let Some(document) = &bench.document
+            {
+                let path = document.path().with_file_name("").join(&found.file);
+
+                bench.asks.push(Ask::OpenThis(path));
+            }
+
+            if found.kind == Kind::Script && ui.button((Icon::Script.atom(), "Open")).clicked() {
+                bench.asks.push(Ask::OpenScript(found.file.clone()));
+            }
+
+            self.moves_into(ui, bench, &found.file);
+        });
     }
 
     fn path_of_the_look(&mut self, now: f64, bench: &Bench, found: &Found) -> Option<PathBuf> {
@@ -1122,30 +1299,21 @@ fn looks_again(ui: &mut Ui, bench: &mut Bench) {
     }
 }
 
-fn context_menu_of(
-    response: &Response,
-    found: &Found,
-    bench: &mut Bench,
-    to_place: &mut Option<Found>,
-) {
-    response.context_menu(|ui| {
-        if found.kind.stands_in_a_scene() && ui.button((Icon::Place.atom(), "Place")).clicked() {
-            *to_place = Some(found.clone());
-        }
+fn told_of(bench: &Bench, item: &Item) -> String {
+    let name = item.name();
 
-        if found.kind == Kind::Scene
-            && ui.button((Icon::Scene.atom(), "Open")).clicked()
-            && let Some(document) = &bench.document
-        {
-            let path = document.path().with_file_name("").join(&found.file);
+    match item {
+        Item::Folder(_) => format!("{name}, folder"),
 
-            bench.asks.push(Ask::OpenThis(path));
-        }
+        Item::File(found) => {
+            let kind = found.kind.of_one();
 
-        if found.kind == Kind::Script && ui.button((Icon::Script.atom(), "Open")).clicked() {
-            bench.asks.push(Ask::OpenScript(found.file.clone()));
+            changed_in_git(bench, &found.file).map_or_else(
+                || format!("{name}, {kind}"),
+                |changed| format!("{name}, {kind}, {}", git::letter_of(changed).2),
+            )
         }
-    });
+    }
 }
 
 fn changed_in_git(bench: &Bench, file: &str) -> Option<Changed> {

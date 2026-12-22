@@ -212,6 +212,7 @@ fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
             .max_decimals(3)
             .suffix(RichText::new("×").color(look::DIM)),
     )
+    .accessible_name(format!("How much of the {} is heard", said.to_lowercase()))
     .on_hover_text("How much of each move is heard; below nothing it is turned round")
     .changed()
     .then(|| match reads {
@@ -356,15 +357,17 @@ impl OfTheProject {
                         .hint_text("New action")
                         .desired_width(WIDEST_LABEL),
                 );
-                ComboBox::from_id_salt("sort")
-                    .icon(look::chevron)
-                    .selected_text(self.sort.name())
-                    .width(WIDEST_LABEL * 0.75)
-                    .show_ui(ui, |ui| {
-                        for sort in Sort::ALL {
-                            look::choice(ui, &mut self.sort, sort, sort.name());
-                        }
-                    });
+                ui.name_inputs("Kind of action", |ui| {
+                    ComboBox::from_id_salt("sort")
+                        .icon(look::chevron)
+                        .selected_text(self.sort.name())
+                        .width(WIDEST_LABEL * 0.75)
+                        .show_ui(ui, |ui| {
+                            for sort in Sort::ALL {
+                                look::choice(ui, &mut self.sort, sort, sort.name());
+                            }
+                        });
+                });
 
                 ui.add_enabled(is_free, egui::Button::new("Add")).clicked()
             })

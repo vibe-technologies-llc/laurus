@@ -1,9 +1,10 @@
-use egui::{Key, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Key, Pos2, Rect, Response, Role, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use laurus_runtime::triangles_between;
 use laurus_scene::Id;
 
 use super::Asked;
 use crate::{
+    aloud::{self, End, Shown, Steps, Thing},
     graphing::Chart,
     look,
     panels::canvas::{width_of, within, words},
@@ -18,6 +19,8 @@ const GRIP: f32 = 16.0;
 const RING: f32 = 7.0;
 const NAME_WIDE: f32 = 112.0;
 const DIGITS: usize = 2;
+const NUDGED_BY: f32 = 5.0;
+const NAMED: &str = "Samples of the space";
 
 pub struct Seen<'a> {
     pub chart: &'a Chart,
@@ -46,6 +49,26 @@ pub struct Plane {
     is_flat: bool,
 }
 
+struct Sample<'a> {
+    id: &'a Id,
+    clip: &'a str,
+    at: [f32; 2],
+    shown: Pos2,
+    response: &'a Response,
+}
+
+impl Sample<'_> {
+    fn named(&self, is_flat: bool) -> String {
+        let [x, y] = self.at.map(written);
+
+        if is_flat {
+            format!("{} at {x}", self.clip)
+        } else {
+            format!("{} at {x} by {y}", self.clip)
+        }
+    }
+}
+
 impl Plane {
     fn shown(&self, [x, y]: [f32; 2]) -> Pos2 {
         let share = |figure: f32, [least, most]: [f32; 2]| (figure - least) / (most - least);
@@ -71,6 +94,12 @@ impl Plane {
                 figure((self.rect.max.y - at.y) / self.rect.height(), self.span[1])
             },
         ]
+    }
+
+    fn stepped(&self, [x, y]: [f32; 2], steps: Steps) -> [f32; 2] {
+        let [along, across] = self.by(vec2(steps.right as f32, steps.down as f32) * NUDGED_BY);
+
+        [x + along, y + across]
     }
 
     fn by(&self, moved: Vec2) -> [f32; 2] {
@@ -137,7 +166,12 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
         span,
         is_flat,
     };
-    let background = ui.interact(rect, ui.scope_id().with("plane"), Sense::click_and_drag());
+    let stop = aloud::stop(ui, rect, "samples", NAMED);
+    let background = ui.interact(
+        rect,
+        ui.scope_id().with("plane"),
+        Sense::CLICK | Sense::DRAG,
+    );
 
     axes(ui, seen, &plane, whole);
 
@@ -168,6 +202,7 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
     }
 
     let pointer = ui.input(|input| input.pointer.interact_pos());
+    let mut drawn = Vec::with_capacity(gaits.len());
 
     for ((id, gait), at) in gaits.iter().zip(&places) {
         let shown = plane.shown(*at);
@@ -177,7 +212,7 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
                 rect.expand(SAMPLE),
             ),
             ui.scope_id().with(("sample", id)),
-            Sense::click_and_drag(),
+            Sense::CLICK | Sense::DRAG,
         );
         let is_chosen = seen.chosen == Some(id);
 
@@ -246,7 +281,30 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
                 asked.push(Asked::RemovesASample(id.clone()));
             }
         });
+
+        drawn.push(response);
     }
+
+    let is_pressed = |response: &Response| response.clicked() || response.drag_started();
+
+    if drawn.iter().any(is_pressed) || is_pressed(&background) {
+        aloud::is_pressed_into(&stop);
+    }
+
+    let samples: Vec<Sample<'_>> = gaits
+        .iter()
+        .zip(&drawn)
+        .map(|((id, gait), response)| Sample {
+            id,
+            clip: &gait.clip,
+            at: [gait.x, gait.y],
+            shown: plane.shown([gait.x, gait.y]),
+            response,
+        })
+        .collect();
+
+    aloud::ring(ui, &stop, rect);
+    goes_by_keys(ui, &stop, (seen, &plane), &samples, &mut asked);
 
     if let Some(point) = seen.point {
         let shown = plane.shown(point);
@@ -297,6 +355,81 @@ pub fn plane(ui: &mut Ui, seen: &Seen<'_>, held: &mut Option<Held>) -> Vec<Asked
     });
 
     asked
+}
+
+fn goes_by_keys(
+    ui: &Ui,
+    stop: &Response,
+    (seen, plane): (&Seen<'_>, &Plane),
+    samples: &[Sample<'_>],
+    asked: &mut Vec<Asked>,
+) {
+    let now = samples
+        .iter()
+        .position(|sample| seen.chosen == Some(sample.id));
+    let stood = now.map(|now| &samples[now]);
+
+    let told = aloud::things(
+        ui,
+        stop,
+        now.as_ref(),
+        samples.iter().enumerate().map(|(at, sample)| Thing {
+            of: at,
+            shown: Shown::As(sample.response.clone()),
+            is: Role::Button,
+            name: sample.named(plane.is_flat),
+            is_chosen: now == Some(at),
+        }),
+    );
+
+    aloud::stands_at(
+        ui,
+        stop,
+        Some(stood.map_or(plane.rect, |sample| sample.response.rect)),
+    );
+
+    let pressed = aloud::pressed(ui, stop);
+    let goes = match (pressed.ends_at, stood) {
+        (Some(End::First), _) => aloud::after(samples.len(), Some(0), 0),
+        (Some(End::Last), _) => aloud::after(samples.len(), None, -1),
+
+        (None, None) if pressed.goes.are_any() || pressed.pages != 0 => {
+            aloud::after(samples.len(), None, 1)
+        }
+
+        (None, Some(stood)) if pressed.goes.are_any() => aloud::toward(
+            stood.shown,
+            pressed.goes,
+            samples
+                .iter()
+                .enumerate()
+                .map(|(at, sample)| (at, sample.shown)),
+        ),
+
+        (None, Some(_)) if pressed.pages != 0 => aloud::after(samples.len(), now, pressed.pages),
+        (None, _) => None,
+    };
+
+    if let Some(to) = told.or(goes) {
+        asked.push(Asked::Chooses(samples[to].id.clone()));
+    }
+
+    if pressed.moves.are_any()
+        && let Some(sample) = stood
+    {
+        asked.push(Asked::MovesASample(
+            sample.id.clone(),
+            plane.stepped(sample.at, pressed.moves),
+        ));
+    }
+
+    if pressed.adds.are_any() {
+        let from = seen
+            .point
+            .unwrap_or_else(|| plane.meant(plane.rect.center()));
+
+        asked.push(Asked::PointsAt(plane.stepped(from, pressed.adds)));
+    }
 }
 
 fn axes(ui: &Ui, seen: &Seen<'_>, plane: &Plane, whole: Rect) {

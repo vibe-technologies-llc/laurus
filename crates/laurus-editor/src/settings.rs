@@ -648,7 +648,7 @@ fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Opti
     let mut next = value;
     let is_a_switch = matches!(setting.kind, Kind::Toggle);
     let sense = if is_a_switch {
-        Sense::click()
+        Sense::CLICK
     } else {
         Sense::hover()
     };
@@ -673,88 +673,90 @@ fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Opti
         UiBuilder::new()
             .max_rect(control)
             .layout(Layout::right_to_left(Align::Center)),
-        |ui| match setting.kind {
-            Kind::Toggle => {
-                let mut on = (value != 0.0) != pressed.clicked();
+        |ui| {
+            ui.name_inputs(setting.title(), |ui| match setting.kind {
+                Kind::Toggle => {
+                    let mut on = (value != 0.0) != pressed.clicked();
 
-                look::switch(ui, &mut on, &setting.title());
-                next = f32::from(u8::from(on));
-            }
+                    look::switch(ui, &mut on, &setting.title());
+                    next = f32::from(u8::from(on));
+                }
 
-            Kind::Choice(names) => {
-                let offered: Vec<f32> = (0..names.len())
-                    .map(|index| index as f32)
-                    .filter(|one| stage.is_none_or(|stage| stage.offers(setting, *one)))
-                    .collect();
-                let said = |one: &f32| shown_in(stage, setting, *one);
+                Kind::Choice(names) => {
+                    let offered: Vec<f32> = (0..names.len())
+                        .map(|index| index as f32)
+                        .filter(|one| stage.is_none_or(|stage| stage.offers(setting, *one)))
+                        .collect();
+                    let said = |one: &f32| shown_in(stage, setting, *one);
 
-                let beside = look::wide_beside_each_other(ui, offered.iter().map(said));
+                    let beside = look::wide_beside_each_other(ui, offered.iter().map(said));
 
-                if offered.len() <= MOST_BESIDE_EACH_OTHER && beside <= ui.available_width() {
-                    let across = Layout::left_to_right(Align::Center);
+                    if offered.len() <= MOST_BESIDE_EACH_OTHER && beside <= ui.available_width() {
+                        let across = Layout::left_to_right(Align::Center);
 
-                    ui.allocate_ui_with_layout(vec2(beside, look::CONTROL), across, |ui| {
-                        look::segments(ui, |ui| {
+                        ui.allocate_ui_with_layout(vec2(beside, look::CONTROL), across, |ui| {
+                            look::segments(ui, |ui| {
+                                for one in &offered {
+                                    look::choice(ui, &mut next, *one, said(one));
+                                }
+                            });
+                        });
+
+                        return;
+                    }
+
+                    let shown = ComboBox::from_id_salt(setting.key)
+                        .icon(look::chevron)
+                        .width(ui.available_width())
+                        .truncate()
+                        .selected_text(shown_in(stage, setting, value))
+                        .show_ui(ui, |ui| {
                             for one in &offered {
                                 look::choice(ui, &mut next, *one, said(one));
                             }
                         });
-                    });
 
-                    return;
+                    shown
+                        .response
+                        .on_hover_text(shown_in(stage, setting, value));
                 }
 
-                let shown = ComboBox::from_id_salt(setting.key)
-                    .icon(look::chevron)
-                    .width(ui.available_width())
-                    .truncate()
-                    .selected_text(shown_in(stage, setting, value))
-                    .show_ui(ui, |ui| {
-                        for one in &offered {
-                            look::choice(ui, &mut next, *one, said(one));
-                        }
-                    });
+                Kind::Range {
+                    least,
+                    most,
+                    step,
+                    unit,
+                } => {
+                    ui.spacing_mut().slider_width = (ui.available_width() - NUMBER).max(54.0);
 
-                shown
-                    .response
-                    .on_hover_text(shown_in(stage, setting, value));
-            }
+                    let slider = Slider::new(&mut next, least..=most)
+                        .step_by(f64::from(step))
+                        .logarithmic(setting == RATE)
+                        .custom_formatter(move |v, _| setting.shown(v as f32))
+                        .custom_parser(move |text| {
+                            if setting == RATE && text.trim().eq_ignore_ascii_case("display") {
+                                return Some(f64::from(RATE.default));
+                            }
 
-            Kind::Range {
-                least,
-                most,
-                step,
-                unit,
-            } => {
-                ui.spacing_mut().slider_width = (ui.available_width() - NUMBER).max(54.0);
+                            let number = text
+                                .trim()
+                                .trim_end_matches(unit)
+                                .trim()
+                                .parse::<f64>()
+                                .ok()?;
 
-                let slider = Slider::new(&mut next, least..=most)
-                    .step_by(f64::from(step))
-                    .logarithmic(setting == RATE)
-                    .custom_formatter(move |v, _| setting.shown(v as f32))
-                    .custom_parser(move |text| {
-                        if setting == RATE && text.trim().eq_ignore_ascii_case("display") {
-                            return Some(f64::from(RATE.default));
-                        }
+                            number.is_finite().then_some(if unit == "%" {
+                                number / 100.0
+                            } else {
+                                number
+                            })
+                        });
 
-                        let number = text
-                            .trim()
-                            .trim_end_matches(unit)
-                            .trim()
-                            .parse::<f64>()
-                            .ok()?;
+                    let across = Layout::left_to_right(Align::Center);
 
-                        number.is_finite().then_some(if unit == "%" {
-                            number / 100.0
-                        } else {
-                            number
-                        })
-                    });
-
-                let across = Layout::left_to_right(Align::Center);
-
-                ui.with_layout(across, |ui| look::slider(ui, slider));
-            }
+                    ui.with_layout(across, |ui| look::slider(ui, slider));
+                }
+            });
         },
     );
     ui.advance_cursor_after_rect(within);

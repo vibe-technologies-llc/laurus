@@ -508,7 +508,7 @@ pub fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) -> Respon
         let (within, labelled) = ui.allocate_exact_size(room, Sense::hover());
 
         look::name(ui, within, label, look::QUIET);
-        shows(ui);
+        ui.name_inputs(label, shows);
 
         labelled
     })
@@ -591,14 +591,15 @@ fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
         &mut project.window.size,
         [1280, 720],
         |ui, size| {
-            for (side, unit) in size.iter_mut().zip([" wide", " high"]) {
-                let unit = RichText::new(unit).color(look::DIM);
+            for (side, said) in size.iter_mut().zip([" wide", " high"]) {
+                let unit = RichText::new(said).color(look::DIM);
 
                 look::number(
                     ui,
                     NUMBER,
                     DragValue::new(side).range(Windowed::SIDES).suffix(unit),
-                );
+                )
+                .accessible_name(format!("Window{said}"));
             }
         },
     );

@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use glam::Vec3;
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Framing, Key, Size, Steer, Writing};
+use laurus_platform::{
+    ActionRequest, Cursor, Event, Framing, Key, Size, Steer, TreeUpdate, Writing,
+};
 use laurus_render::{Account, Area, Culled, Gpu, Overlay, Rays, Spot, Timed, View};
 use laurus_scene::Id;
 
@@ -44,6 +46,7 @@ pub struct Around<'a> {
     pub spells: &'a dyn Fn(Key) -> Option<char>,
     pub pasted: Option<String>,
     pub pasted_from_the_selection: Option<String>,
+    pub asked_aloud: Option<Vec<ActionRequest>>,
     pub watched: Option<Watched<'a>>,
 }
 
@@ -67,12 +70,17 @@ pub struct Oversight {
     pub asks_to_paste_the_selection: bool,
     pub writes_at: Option<Writing>,
     pub steers: Option<Steer>,
+    pub tells: Option<TreeUpdate>,
 }
 
 pub trait Overseer {
     fn oversees(&mut self, around: Around<'_>) -> Result<Oversight>;
 
     fn overlay(&self) -> Option<Overlay<'_>>;
+
+    fn tells_itself(&self) -> bool {
+        false
+    }
 }
 
 pub struct Nobody;
@@ -98,6 +106,7 @@ impl Overseer for Nobody {
             asks_to_paste_the_selection: false,
             writes_at: None,
             steers: None,
+            tells: None,
         })
     }
 

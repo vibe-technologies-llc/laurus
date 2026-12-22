@@ -1,5 +1,6 @@
 use egui::{
-    Color32, CursorIcon, FontId, Rect, Response, ScrollArea, Sense, StrokeKind, Ui, pos2,
+    Color32, CursorIcon, FontId, Rect, Response, Role, ScrollArea, Sense, StrokeKind, Tooltip, Ui,
+    pos2,
     scroll_area::{DragScroll, ScrollSource},
     vec2,
 };
@@ -8,6 +9,7 @@ use laurus_core::Doing;
 use super::milliseconds;
 use crate::{
     along::{POINTS_BETWEEN_TICKS, Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
+    aloud::{self, Shown, Thing},
     look,
     profiling::{Frame, Laid, Lane, Row},
 };
@@ -22,11 +24,112 @@ const NARROWEST_NAMED: f32 = 28.0;
 const NEAR_ENOUGH_TO_POINT_AT: f32 = 2.0;
 const WIDTH_OF_A_NUMBER: f32 = 64.0;
 const FILLED_WHOLLY_FROM_A_SHARE_OF: f64 = 0.25;
+const ZOOMED_A_PRESS: f64 = 1.5;
+const LANES: &str = "Steps of the frame";
 const COSTLY: Color32 = Color32::from_rgb(98, 98, 98);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Timeline {
     across: Option<[f64; 2]>,
+    stood: Option<Stood>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stood {
+    row: usize,
+    span: usize,
+    name: &'static str,
+}
+
+impl Stood {
+    fn on(rows: &[Row], (row, span): (usize, usize)) -> Self {
+        Self {
+            row,
+            span,
+            name: rows[row].spans[span].name,
+        }
+    }
+
+    fn within(self, rows: &[Row]) -> Option<(usize, usize)> {
+        let spans = &rows.get(self.row)?.spans;
+
+        if spans
+            .get(self.span)
+            .is_some_and(|span| span.name == self.name)
+        {
+            return Some((self.row, self.span));
+        }
+
+        spans
+            .iter()
+            .position(|span| span.name == self.name)
+            .map(|span| (self.row, span))
+    }
+}
+
+fn nearest_in(row: &Row, about: f64, is_there: impl Fn(&Laid) -> bool) -> Option<usize> {
+    let away = |span: &Laid| (span.from - about).max(about - span.to).max(0.0);
+
+    row.spans
+        .iter()
+        .enumerate()
+        .filter(|(_, span)| is_there(span))
+        .min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)))
+        .map(|(at, _)| at)
+}
+
+fn beside(rows: &[Row], (at, stood): (usize, usize), right: bool) -> Option<(usize, usize)> {
+    let row = &rows[at];
+    let now = &row.spans[stood];
+
+    let of_its_depth = row
+        .spans
+        .iter()
+        .enumerate()
+        .filter(|(_, span)| span.depth == now.depth);
+
+    let found = if right {
+        of_its_depth
+            .filter(|(_, span)| span.from > now.from)
+            .min_by(|(_, one), (_, other)| one.from.total_cmp(&other.from))
+    } else {
+        of_its_depth
+            .filter(|(_, span)| span.from < now.from)
+            .max_by(|(_, one), (_, other)| one.from.total_cmp(&other.from))
+    };
+
+    found.map(|(span, _)| (at, span))
+}
+
+fn over_or_under(rows: &[Row], (at, stood): (usize, usize), down: bool) -> Option<(usize, usize)> {
+    let row = &rows[at];
+    let now = &row.spans[stood];
+    let middle = (now.from + now.to) * 0.5;
+
+    if down {
+        nearest_in(row, middle, |span| {
+            span.depth == now.depth + 1 && span.from >= now.from && span.to <= now.to
+        })
+        .map(|span| (at, span))
+        .or_else(|| {
+            (at + 1..rows.len()).find_map(|at| {
+                nearest_in(&rows[at], middle, |span| span.depth == 0).map(|span| (at, span))
+            })
+        })
+    } else if let Some(over) = now.depth.checked_sub(1) {
+        nearest_in(row, middle, |span| span.depth == over).map(|span| (at, span))
+    } else {
+        (0..at).rev().find_map(|at| {
+            let deepest = rows[at].spans.iter().map(|span| {
+                let is_about = span.from <= middle && middle <= span.to;
+
+                if is_about { span.depth } else { 0 }
+            });
+            let deepest = deepest.max()?;
+
+            nearest_in(&rows[at], middle, |span| span.depth == deepest).map(|span| (at, span))
+        })
+    }
 }
 
 fn whole(frame: &Frame, rows: &[Row]) -> [f64; 2] {
@@ -141,12 +244,14 @@ impl Timeline {
             .sum::<f32>()
             .max(shown_in.height());
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::click_and_drag());
+            ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::CLICK | Sense::DRAG);
+        let stop = aloud::stop(ui, rect, "stop", LANES);
         let pointer = ui
             .input(|input| input.pointer.hover_pos())
             .filter(|_| response.contains_pointer() || response.dragged());
         let mut pointed = None;
         let mut top = rect.top();
+        let mut lanes = Vec::with_capacity(rows.len());
 
         past_the_frame(ui, rect, scale, frame);
 
@@ -165,7 +270,24 @@ impl Timeline {
             }
 
             top = lane.bottom();
+            lanes.push(lane);
         }
+
+        if response.clicked() || response.drag_started() {
+            aloud::is_pressed_into(&stop);
+            self.stood = pointed.and_then(|(row, span, _)| {
+                let at = rows.iter().position(|other| std::ptr::eq(other, row))?;
+                let span = row
+                    .spans
+                    .iter()
+                    .position(|other| std::ptr::eq(other, span))?;
+
+                Some(Stood::on(rows, (at, span)))
+            });
+        }
+
+        self.steps(ui, &stop, (frame, rows), (scale, &lanes));
+        aloud::ring(ui, &stop, shown_in.intersect(ui.clip_rect()));
 
         if let Some((_, span, lane)) = pointed {
             ui.painter().rect_stroke(
@@ -186,6 +308,136 @@ impl Timeline {
 
         if let Some((row, span, _)) = pointed.filter(|_| !response.dragged()) {
             response.on_hover_text_at_pointer(told_of(row, span, frame.took.as_secs_f64()));
+        }
+    }
+
+    fn steps(
+        &mut self,
+        ui: &Ui,
+        stop: &Response,
+        (frame, rows): (&Frame, &[Row]),
+        (scale, lanes): (Scale, &[Rect]),
+    ) {
+        let whole = whole(frame, rows);
+        let took = frame.took.as_secs_f64();
+        let stood = self.stood.and_then(|stood| stood.within(rows));
+
+        let bar = |(row, span): (usize, usize)| bar_of(&rows[row].spans[span], scale, lanes[row]);
+        let said = |(row, span): (usize, usize)| {
+            told_of(&rows[row], &rows[row].spans[span], took).replace('\n', ", ")
+        };
+        let about = stood.into_iter().flat_map(|stood| {
+            [
+                Some(stood),
+                beside(rows, stood, false),
+                beside(rows, stood, true),
+                over_or_under(rows, stood, false),
+                over_or_under(rows, stood, true),
+            ]
+            .into_iter()
+            .flatten()
+        });
+
+        let mut told: Vec<(usize, usize)> = about
+            .chain(rows.iter().enumerate().flat_map(|(at, row)| {
+                row.spans
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, span)| span.depth == 0)
+                    .map(move |(span, _)| (at, span))
+            }))
+            .collect();
+
+        told.sort_unstable();
+        told.dedup();
+
+        let asked = aloud::things(
+            ui,
+            stop,
+            stood.as_ref(),
+            told.into_iter().map(|at| Thing {
+                of: at,
+                shown: Shown::At(bar(at).intersect(stop.rect)),
+                is: Role::Button,
+                name: said(at),
+                is_chosen: stood == Some(at),
+            }),
+        );
+
+        aloud::stands_at(ui, stop, stood.map(bar));
+
+        let pressed = aloud::pressed(ui, stop);
+        let first = || {
+            rows.iter()
+                .position(|row| !row.spans.is_empty())
+                .map(|row| (row, 0))
+        };
+
+        let goes = match stood {
+            Some(stood) if pressed.goes.right != 0 => beside(rows, stood, pressed.goes.right > 0),
+
+            Some(stood) if pressed.goes.down != 0 => {
+                over_or_under(rows, stood, pressed.goes.down > 0)
+            }
+
+            None if pressed.goes.are_any() => first(),
+            _ => None,
+        };
+
+        if let Some(to) = asked.or(goes) {
+            let span = &rows[to.0].spans[to.1];
+            let across = self.across.unwrap_or(whole);
+
+            self.stood = Some(Stood::on(rows, to));
+            ui.scroll_to_rect(bar(to), None);
+
+            if span.to < across[0] || span.from > across[1] {
+                let half = (across[1] - across[0]) * 0.5;
+
+                self.held_within([span.from - half, span.from + half], whole);
+            }
+        }
+
+        let stood = self.stood.and_then(|stood| stood.within(rows));
+
+        if pressed.opens
+            && let Some((row, span)) = stood
+        {
+            self.spans(&rows[row].spans[span], whole);
+        }
+
+        if pressed.goes_up || pressed.ends_at.is_some() {
+            self.across = None;
+        }
+
+        if pressed.zooms != 0 {
+            let now = self.across.unwrap_or(whole);
+            let about = stood.map_or((now[0] + now[1]) * 0.5, |(row, span)| {
+                rows[row].spans[span].from.clamp(now[0], now[1])
+            });
+
+            self.zoomed(now, whole, (about, ZOOMED_A_PRESS.powi(pressed.zooms)));
+        }
+
+        if let Some(stood) = stood.filter(|_| stop.has_focus()) {
+            let bar = bar(stood);
+
+            ui.painter().rect_stroke(
+                bar,
+                1.0,
+                look::hairline(ui.ctx(), look::ACCENT),
+                StrokeKind::Inside,
+            );
+
+            if aloud::is_by_keys(ui, stop) && ui.is_rect_visible(bar) {
+                Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    stop.id,
+                    bar.intersect(ui.clip_rect()),
+                )
+                .show(|ui| ui.label(told_of(&rows[stood.0], &rows[stood.0].spans[stood.1], took)));
+            }
         }
     }
 

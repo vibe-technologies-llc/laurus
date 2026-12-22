@@ -797,6 +797,7 @@ impl Overseer for Editing {
             asks_to_paste_the_selection: false,
             writes_at: None,
             steers: None,
+            tells: None,
         })
     }
 

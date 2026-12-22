@@ -1,18 +1,24 @@
 pub mod side;
 
 use egui::{
-    Color32, Key, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, TextStyle,
-    TextWrapMode, Ui, Vec2, WidgetText, vec2,
+    Color32, Key, Pos2, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind,
+    TextStyle, TextWrapMode, Ui, Vec2, WidgetText, vec2,
 };
 use laurus_scene::Id;
 
-use crate::look;
+use crate::{
+    aloud::{self, End, Shown, Thing},
+    look,
+};
 
 const BOX: Vec2 = vec2(128.0, 40.0);
 const MARGIN: f32 = 24.0;
 const LEAST_ZOOM: f32 = 0.25;
 const READABLE_ZOOM: f32 = 0.75;
 const MOST_FITTED_ZOOM: f32 = 1.5;
+const NUDGED_BY: f32 = 8.0;
+const ZOOMED_A_PRESS: f32 = 100.0;
+const AROUND_WHAT_IS_STOOD_ON: f32 = 12.0;
 const RESIZED_BY: f32 = 0.5;
 const MOST_ZOOM: f32 = 2.0;
 const SMALLEST_TYPE: f32 = 7.0;
@@ -65,6 +71,7 @@ pub struct Line<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Words {
+    pub named: &'static str,
     pub draws: &'static str,
     pub makes_one_to: &'static str,
     pub makes_one_from_any_to: &'static str,
@@ -110,13 +117,20 @@ struct Drawn<'a> {
     rect: Rect,
 }
 
-struct Shown<'a> {
+struct Drew<'a> {
+    line: &'a Line<'a>,
     id: &'a Id,
     of_its_own: bool,
     from: Pos2,
     to: Pos2,
     said: Option<Rect>,
     told: Option<Told>,
+}
+
+struct Place<'a> {
+    id: &'a Id,
+    at: Rect,
+    boxed: Option<&'a Placed<'a>>,
 }
 
 struct Told {
@@ -205,6 +219,27 @@ impl Canvas {
         self.pan = under - (under - self.pan) * (zoom / self.zoom);
         self.zoom = zoom;
         self.is_following = false;
+    }
+
+    fn brings_into_view(&mut self, at: Rect) {
+        let room = self.shown_in.shrink(AROUND_WHAT_IS_STOOD_ON);
+        let by = |[least, most]: [f32; 2], [from, to]: [f32; 2]| {
+            if from < least || to - from > most - least {
+                least - from
+            } else {
+                (most - to).min(0.0)
+            }
+        };
+
+        let moved = vec2(
+            by([room.min.x, room.max.x], [at.min.x, at.max.x]),
+            by([room.min.y, room.max.y], [at.min.y, at.max.y]),
+        );
+
+        if moved != Vec2::ZERO {
+            self.pan += moved;
+            self.is_following = false;
+        }
     }
 
     fn box_at(&self, at: [f32; 2]) -> Rect {
@@ -404,7 +439,12 @@ pub fn graph(
 
     canvas.frames(rect, bounds_of(&placed, any));
 
-    let background = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
+    let stop = aloud::stop(ui, rect, "states", seen.words.named);
+    let background = ui.interact(
+        rect,
+        ui.scope_id().with("canvas"),
+        Sense::CLICK | Sense::DRAG,
+    );
 
     canvas.zooms(ui);
 
@@ -425,9 +465,24 @@ pub fn graph(
 
     let lines = lines(ui, seen, canvas, &drawn, rect);
 
+    let mut boxes = Vec::with_capacity(placed.len());
+
     for (placed, shown) in placed.iter().zip(&drawn) {
-        asked.extend(state(ui, seen, canvas, placed, shown.rect, &drawn, held));
+        boxes.push(state(
+            ui,
+            (seen, canvas, &drawn),
+            (placed, shown.rect),
+            held,
+            &mut asked,
+        ));
     }
+
+    if boxes.iter().any(is_pressed) || is_pressed(&background) {
+        aloud::is_pressed_into(&stop);
+    }
+
+    aloud::ring(ui, &stop, rect);
+    is_told(ui, &stop, seen, (&placed, &boxes, &lines), &mut asked);
 
     if let Some(at) = any {
         any_state(ui, canvas, canvas.box_at(at), rect);
@@ -555,7 +610,204 @@ pub fn graph(
         asked.push(Asked::DeletesALine(chosen.clone()));
     }
 
+    goes_by_keys(
+        ui,
+        (seen, &stop),
+        canvas,
+        &places(&placed, &drawn, &lines),
+        &mut asked,
+    );
+
     asked
+}
+
+fn is_pressed(response: &Response) -> bool {
+    response.clicked() || response.drag_started()
+}
+
+fn named_box(seen: &Seen<'_>, boxed: &Boxed<'_>) -> String {
+    let mut name = boxed.name.to_owned();
+
+    if !boxed.says.is_empty() {
+        name = format!("{name}, {}", boxed.says);
+    }
+
+    if boxed.begins {
+        name += ", where it begins";
+    }
+
+    if seen.current == Some(boxed.name) {
+        name += ", where it is now";
+    }
+
+    name
+}
+
+fn named_line(line: &Line<'_>) -> String {
+    let from = if line.from.is_empty() {
+        "any state"
+    } else {
+        line.from
+    };
+    let to = line.to;
+
+    if line.said.is_empty() {
+        format!("From {from} to {to}")
+    } else if line.of_its_own {
+        format!("From {from} to {to} when {}", line.said)
+    } else {
+        format!("From {from} to {to} {}", line.said)
+    }
+}
+
+fn spot_of(line: &Drew<'_>) -> Rect {
+    line.said
+        .unwrap_or_else(|| Rect::from_center_size(line.from.lerp(line.to, 0.5), Vec2::splat(ARROW)))
+}
+
+fn is_told(
+    ui: &Ui,
+    stop: &Response,
+    seen: &Seen<'_>,
+    (placed, boxes, lines): (&[Placed<'_>], &[Response], &[Drew<'_>]),
+    asked: &mut Vec<Asked>,
+) {
+    let count = placed.len();
+    let is_chosen = |id: &Id| seen.chosen == Some(id);
+
+    let stands_on = placed
+        .iter()
+        .position(|placed| is_chosen(placed.of.id))
+        .or_else(|| {
+            lines
+                .iter()
+                .position(|line| line.of_its_own && is_chosen(line.id))
+                .map(|at| at + count)
+        });
+
+    let states = placed
+        .iter()
+        .zip(boxes)
+        .enumerate()
+        .map(|(at, (placed, response))| Thing {
+            of: at,
+            shown: Shown::As(response.clone()),
+            is: Role::Button,
+            name: named_box(seen, placed.of),
+            is_chosen: is_chosen(placed.of.id),
+        });
+    let ways = lines.iter().enumerate().map(|(at, line)| Thing {
+        of: at + count,
+        shown: Shown::At(spot_of(line)),
+        is: Role::Button,
+        name: named_line(line.line),
+        is_chosen: line.of_its_own && is_chosen(line.id),
+    });
+
+    let told = aloud::things(ui, stop, stands_on.as_ref(), states.chain(ways));
+
+    asked.extend(told.map(|at| {
+        let id = match at.checked_sub(count) {
+            Some(line) => lines[line].id,
+            None => placed[at].of.id,
+        };
+
+        Asked::Choose(id.clone())
+    }));
+}
+
+fn places<'a>(placed: &'a [Placed<'a>], drawn: &[Drawn<'_>], lines: &[Drew<'a>]) -> Vec<Place<'a>> {
+    let boxes = placed.iter().zip(drawn).map(|(placed, shown)| Place {
+        id: placed.of.id,
+        at: shown.rect,
+        boxed: Some(placed),
+    });
+    let ways = lines
+        .iter()
+        .filter(|line| line.of_its_own)
+        .map(|line| Place {
+            id: line.id,
+            at: spot_of(line),
+            boxed: None,
+        });
+
+    boxes.chain(ways).collect()
+}
+
+fn goes_by_keys(
+    ui: &Ui,
+    (seen, stop): (&Seen<'_>, &Response),
+    canvas: &mut Canvas,
+    places: &[Place<'_>],
+    asked: &mut Vec<Asked>,
+) {
+    let pressed = aloud::pressed(ui, stop);
+    let now = places
+        .iter()
+        .position(|place| seen.chosen == Some(place.id));
+    let stood = now.map(|now| &places[now]);
+
+    aloud::stands_at(
+        ui,
+        stop,
+        Some(stood.map_or(canvas.shown_in, |place| place.at)),
+    );
+
+    let first = || {
+        places
+            .iter()
+            .position(|place| place.boxed.is_some_and(|placed| placed.of.begins))
+            .or_else(|| aloud::after(places.len(), None, 1))
+    };
+
+    let goes = match (pressed.ends_at, stood) {
+        (Some(End::First), _) => aloud::after(places.len(), Some(0), 0),
+        (Some(End::Last), _) => aloud::after(places.len(), None, -1),
+        (None, None) if pressed.goes.are_any() || pressed.pages != 0 => first(),
+
+        (None, Some(stood)) if pressed.goes.are_any() => aloud::toward(
+            stood.at.center(),
+            pressed.goes,
+            places
+                .iter()
+                .enumerate()
+                .map(|(at, place)| (at, place.at.center())),
+        ),
+
+        (None, Some(_)) if pressed.pages != 0 => aloud::after(places.len(), now, pressed.pages),
+
+        (None, _) => None,
+    };
+
+    if let Some(to) = goes.map(|to| &places[to]) {
+        canvas.brings_into_view(to.at);
+        asked.push(Asked::Choose(to.id.clone()));
+    }
+
+    if pressed.zooms != 0 {
+        let about = stood.map_or(canvas.shown_in.center(), |place| place.at.center());
+
+        canvas.zoomed_by(
+            about.clamp(canvas.shown_in.min, canvas.shown_in.max),
+            pressed.zooms as f32 * ZOOMED_A_PRESS,
+        );
+    }
+
+    let Some((id, placed)) = stood.and_then(|place| Some((place.id, place.boxed?))) else {
+        return;
+    };
+
+    if pressed.moves.are_any() {
+        let [x, y] = placed.at;
+        let by = vec2(pressed.moves.right as f32, pressed.moves.down as f32) * NUDGED_BY;
+
+        canvas.brings_into_view(canvas.box_at([x + by.x, y + by.y]));
+        asked.push(Asked::Moves(id.clone(), [x + by.x, y + by.y]));
+    }
+
+    if pressed.opens && placed.of.opens.is_some() {
+        asked.push(Asked::Open(id.clone()));
+    }
 }
 
 fn lines<'a>(
@@ -564,7 +816,7 @@ fn lines<'a>(
     canvas: &Canvas,
     drawn: &[Drawn<'_>],
     clip: Rect,
-) -> Vec<Shown<'a>> {
+) -> Vec<Drew<'a>> {
     let rect_of = |name: &str| {
         drawn
             .iter()
@@ -654,7 +906,8 @@ fn lines<'a>(
                 Rect::from_center_size(middle, vec2(wide, high))
             });
 
-        shown.push(Shown {
+        shown.push(Drew {
+            line,
             id: line.id,
             of_its_own: line.of_its_own,
             from: start,
@@ -669,15 +922,12 @@ fn lines<'a>(
 
 fn state(
     ui: &mut Ui,
-    seen: &Seen<'_>,
-    canvas: &Canvas,
-    placed: &Placed<'_>,
-    rect: Rect,
-    drawn: &[Drawn<'_>],
+    (seen, canvas, drawn): (&Seen<'_>, &Canvas, &[Drawn<'_>]),
+    (placed, rect): (&Placed<'_>, Rect),
     held: &mut Option<Held>,
-) -> Vec<Asked> {
+    asked: &mut Vec<Asked>,
+) -> Response {
     let clip = canvas.shown_in;
-    let mut asked = Vec::new();
     let boxed = placed.of;
     let id = boxed.id;
 
@@ -685,7 +935,7 @@ fn state(
     let response = ui.interact(
         seen_of_it,
         ui.scope_id().with(("state", id)),
-        Sense::click_and_drag(),
+        Sense::CLICK | Sense::DRAG,
     );
 
     look::named(ui, &response, boxed.name);
@@ -833,7 +1083,7 @@ fn state(
         }
     });
 
-    asked
+    response
 }
 
 fn any_state(ui: &Ui, canvas: &Canvas, rect: Rect, clip: Rect) {

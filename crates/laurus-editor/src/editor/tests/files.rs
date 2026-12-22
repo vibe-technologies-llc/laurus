@@ -5,9 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use egui::{Pos2, vec2};
+use egui::{Pos2, accesskit::Action, vec2};
 use laurus_asset::{Made, Plain};
-use laurus_platform::{Event, Modifiers, Size};
+use laurus_platform::{Event, Key, Modifiers, Size};
 use laurus_runtime::as_png;
 
 use super::{CONTROL, Driven, looks::WINDOWS, moved};
@@ -429,4 +429,43 @@ fn a_video_is_shown_by_a_still_of_it_and_a_broken_one_keeps_its_icon() {
             if size == vec2(64.0, 32.0) && driven.editor.face.textures.contains(&texture)),
         "{film:?}"
     );
+}
+
+#[test]
+fn files_are_said_gone_through_opened_and_moved_by_keys() {
+    let Some(mut driven) = Driven::among_files("files-by-keys") else {
+        return;
+    };
+
+    driven.asks_of("Files here", Action::Focus);
+    driven.press(Key::Home);
+
+    assert_eq!(driven.stands_on(), "models, folder");
+
+    driven.press(Key::ArrowRight);
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(driven.stands_on(), "hum.ogg, sound");
+
+    driven.press_with(SHIFT, Key::ArrowRight);
+
+    assert_eq!(
+        driven.editor.panels.files.chosen(),
+        ["hum.ogg", "scene.toml"]
+    );
+
+    driven.press(Key::Home);
+    driven.press(Key::Enter);
+    driven.frame(&[]);
+    driven.press(Key::End);
+
+    assert_eq!(driven.stands_on(), "chair.glb, model");
+
+    driven.press(Key::Backspace);
+    driven.frame(&[]);
+    driven.press(Key::End);
+
+    assert_eq!(driven.stands_on(), "zebra.ogg, sound");
+
+    driven.stops_only_at_what_has_a_name("files");
 }

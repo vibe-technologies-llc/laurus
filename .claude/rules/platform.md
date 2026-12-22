@@ -27,7 +27,8 @@ paths:
 - **Pads are behind `Gamepads`**: their events, which there are, what shakes one (`Rumble`) and which may be named
   by the person, those the system does not know and those it does.
   It names no system, and knows nothing of players or of what several pads are together.
-- **A screen reader is behind `Reader`**: whether one listens, what it is told and what it asks (`accessibility.md`).
+- **A screen reader is behind `Reader`**: whether one listens, what it is told, by a game a `Reading` and by the editor a tree
+  egui made (`TreeUpdate`), and what it asks (`accessibility.md`, `editor-aloud.md`).
 - **What the display wants and what the pixels are cross the seam as one type**, the
   `ImageDescription` of `laurus-color`: `preferred` answers what the compositor would best be
   given, `declare` says what the next picture is, and `PreferredDescriptionChanged` says the

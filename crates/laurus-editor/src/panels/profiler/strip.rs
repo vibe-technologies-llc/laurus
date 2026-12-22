@@ -1,8 +1,8 @@
-use egui::{EventFilter, Key, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use egui::{EventFilter, Key, Rect, Role, ScrollArea, Sense, Ui, accesskit::Live, pos2, vec2};
 
 use super::milliseconds;
 use crate::{
-    look,
+    aloud, look,
     profiling::{Frame, Frames},
 };
 
@@ -83,7 +83,21 @@ fn bars(
     let paint = ui.painter();
     let high = |of: f64| ((of / seconds).min(1.0) as f32 * (room - look::SMALL)).max(1.0);
 
-    look::named(ui, &response, FRAMES_KEPT);
+    look::named_as(ui, &response, Role::Slider, FRAMES_KEPT);
+
+    if let Some(frame) = shown_at.and_then(|at| frames.at(at)) {
+        aloud::told(ui, &response, |node| {
+            node.set_label(format!(
+                "{FRAMES_KEPT}: {}",
+                told_of(frame).replace('\n', ", ")
+            ));
+
+            if is_chosen {
+                node.set_live(Live::Polite);
+            }
+        });
+    }
+
     paint.rect_filled(rect, 0.0, look::INPUT);
 
     if let Some(at) = shown_at {

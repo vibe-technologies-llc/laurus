@@ -123,7 +123,7 @@ fn picked(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Option<[f64; 3
     let square = shade_square(ui, shades, picking);
     let strip = hue_strip(ui, shades, picking);
 
-    let typed = three(ui, picking.held, [0.0, 1.0], PARTS);
+    let typed = three(ui, picking.held, [0.0, 1.0], ("Colour", PARTS));
 
     if let Some(typed) = typed {
         picking.follows(typed);

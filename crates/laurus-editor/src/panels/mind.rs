@@ -30,6 +30,7 @@ pub const MAKES_A_MIND: &str = "Give it a mind";
 const PUTS_IT_HERE: &str = "Put it in this state";
 const SECONDS_A_TURN_RUNS_ALONG: f64 = 0.6;
 const WORDS: Words = Words {
+    named: "States of the mind",
     draws: "Draw a turn from here to another state",
     makes_one_to: "Make a turn to",
     makes_one_from_any_to: "Make a turn from any state to",

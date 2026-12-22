@@ -12,6 +12,7 @@ use egui_tiles::{
 use laurus_render::View;
 
 use crate::{
+    aloud,
     bench::Bench,
     dock::workspaces::simplified,
     glyph::Icon,
@@ -175,6 +176,7 @@ pub struct Shown<'a, 'b> {
     pub alone: Vec<TileId>,
     pub absent: Vec<Pane>,
     pub room: Room,
+    pub moves_the_focus: bool,
     pub wanted: Option<Wanted>,
 }
 
@@ -319,6 +321,8 @@ impl Shown<'_, '_> {
 
 impl Behavior<Pane> for Shown<'_, '_> {
     fn pane_ui(&mut self, ui: &mut Ui, _: TileId, pane: &mut Pane) -> UiResponse {
+        aloud::pane(ui, pane.title());
+
         if *pane == Pane::View {
             self.panels
                 .viewport
@@ -341,6 +345,14 @@ impl Behavior<Pane> for Shown<'_, '_> {
 
     fn simplification_options(&self) -> SimplificationOptions {
         simplified()
+    }
+
+    fn is_tile_draggable(&self, tiles: &Tiles<Pane>, tile: TileId) -> bool {
+        !self.moves_the_focus || tiles.get_pane(&tile).is_some()
+    }
+
+    fn is_container_resizable(&self, _: &Tiles<Pane>, _: TileId) -> bool {
+        !self.moves_the_focus
     }
 
     fn is_tab_bar_visible(&self, tile: TileId, _: &Tabs) -> bool {

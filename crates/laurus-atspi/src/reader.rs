@@ -22,9 +22,15 @@ const TELLS_A_READER: &str = "laurus-reader";
 const BETWEEN_TELLINGS: Duration = Duration::from_millis(50);
 const MOST_ASKED_BETWEEN_FRAMES: usize = 64;
 
+#[derive(Clone)]
+enum Telling {
+    Reading(Arc<Reading>),
+    Tree(Arc<TreeUpdate>),
+}
+
 #[derive(Default)]
 struct ToTell {
-    reading: Option<Arc<Reading>>,
+    telling: Option<Telling>,
     is_due: bool,
     has_the_keyboard: Option<bool>,
     is_over: bool,
@@ -35,7 +41,7 @@ struct Between {
     is_listening: AtomicBool,
     to_tell: Mutex<ToTell>,
     wakes: Condvar,
-    asked: Mutex<Vec<Asking>>,
+    asked: Mutex<Vec<ActionRequest>>,
 }
 
 struct Handles(Arc<Between>);
@@ -49,6 +55,13 @@ impl Between {
     fn changes(&self, what: impl FnOnce(&mut ToTell)) {
         what(&mut self.to_tell.lock());
         self.wakes.notify_one();
+    }
+
+    fn tells(&self, telling: Telling) {
+        self.changes(|to_tell| {
+            to_tell.telling = Some(telling);
+            to_tell.is_due = true;
+        });
     }
 }
 
@@ -64,7 +77,7 @@ impl ActivationHandler for Handles {
 impl DeactivationHandler for Handles {
     fn deactivate_accessibility(&mut self) {
         self.0.is_listening.store(false, Ordering::Release);
-        self.0.changes(|to_tell| to_tell.reading = None);
+        self.0.changes(|to_tell| to_tell.telling = None);
         self.0.asked.lock().clear();
     }
 }
@@ -74,7 +87,7 @@ impl ActionHandler for Handles {
         let mut asked = self.0.asked.lock();
 
         if asked.len() < MOST_ASKED_BETWEEN_FRAMES {
-            asked.extend(asked_by(request));
+            asked.push(request);
         }
     }
 }
@@ -85,11 +98,11 @@ fn tells(between: &Arc<Between>) {
     let mut stood_on: Option<ReadId> = None;
 
     loop {
-        let (reading, has_the_keyboard) = {
+        let (telling, has_the_keyboard) = {
             let mut to_tell = between.to_tell.lock();
 
             between.wakes.wait_while(&mut to_tell, |to_tell| {
-                let is_told_all = !to_tell.is_due || to_tell.reading.is_none();
+                let is_told_all = !to_tell.is_due || to_tell.telling.is_none();
 
                 is_told_all && to_tell.has_the_keyboard.is_none() && !to_tell.is_over
             });
@@ -98,22 +111,27 @@ fn tells(between: &Arc<Between>) {
                 return;
             }
 
-            let reading = to_tell.reading.clone().filter(|_| to_tell.is_due);
+            let telling = to_tell.telling.clone().filter(|_| to_tell.is_due);
 
-            if reading.is_some() {
+            if telling.is_some() {
                 to_tell.is_due = false;
             }
 
-            (reading, to_tell.has_the_keyboard.take())
+            (telling, to_tell.has_the_keyboard.take())
         };
 
         if let Some(has) = has_the_keyboard {
             adapter.update_window_focus_state(has);
         }
 
-        if let Some(reading) = reading {
-            adapter.update_if_active(|| tree_of(&reading, stood_on));
-            stood_on = reading.stands_on;
+        match telling {
+            Some(Telling::Reading(reading)) => {
+                adapter.update_if_active(|| tree_of(&reading, stood_on));
+                stood_on = reading.stands_on;
+            }
+
+            Some(Telling::Tree(tree)) => adapter.update_if_active(|| Arc::unwrap_or_clone(tree)),
+            None => {}
         }
 
         thread::sleep(BETWEEN_TELLINGS);
@@ -145,10 +163,11 @@ impl laurus_platform::Reader for Reader {
     }
 
     fn reads(&mut self, reading: Reading) {
-        self.between.changes(|to_tell| {
-            to_tell.reading = Some(Arc::new(reading));
-            to_tell.is_due = true;
-        });
+        self.between.tells(Telling::Reading(Arc::new(reading)));
+    }
+
+    fn reads_a_tree(&mut self, tree: TreeUpdate) {
+        self.between.tells(Telling::Tree(Arc::new(tree)));
     }
 
     fn has_the_keyboard(&mut self, has: bool) {
@@ -157,6 +176,13 @@ impl laurus_platform::Reader for Reader {
     }
 
     fn take_what_is_asked(&mut self) -> Vec<Asking> {
+        self.take_what_is_asked_of_the_tree()
+            .into_iter()
+            .filter_map(asked_by)
+            .collect()
+    }
+
+    fn take_what_is_asked_of_the_tree(&mut self) -> Vec<ActionRequest> {
         mem::take(&mut self.between.asked.lock())
     }
 }

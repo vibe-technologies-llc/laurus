@@ -1,10 +1,11 @@
 mod lanes;
 mod laying;
+mod stepping;
 
 use std::time::Duration;
 
 use egui::{
-    Align, Color32, FontId, Key as Pressed, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2,
+    Align, Color32, FontId, Key as Pressed, Layout, Rect, Role, ScrollArea, Sense, Ui, pos2, vec2,
 };
 use laurus_render::View;
 use laurus_runtime::{Moment, Stage};
@@ -14,6 +15,7 @@ pub use self::lanes::said_of_a_way;
 use self::laying::adds;
 use crate::{
     along::{Scale, ZOOM_A_POINT_SCROLLED, held_within, zoomed},
+    aloud,
     bench::Bench,
     glyph::Icon,
     look::{self, Blank},
@@ -72,6 +74,7 @@ pub struct Timeline {
     read: Option<(Id, u64, timing::Timeline)>,
     across: Option<[f64; 2]>,
     held: Option<Held>,
+    is_gone_through: bool,
     at: f64,
     stands: bool,
     plays: bool,
@@ -90,6 +93,7 @@ impl Default for Timeline {
             read: None,
             across: None,
             held: None,
+            is_gone_through: false,
             at: 0.0,
             stands: false,
             plays: false,
@@ -437,7 +441,7 @@ impl Timeline {
         } else {
             (Icon::Play, PLAYS)
         };
-        let is_over = ui.rect_contains_pointer(ui.clip_rect());
+        let is_over = ui.rect_contains_pointer(ui.clip_rect()) || self.is_gone_through;
         let types = ui.ctx().text_edit_focused();
 
         let asks_by_key = is_over
@@ -519,8 +523,10 @@ impl Timeline {
 
         let scrubbed = ui.interact(ruler, ui.scope_id().with("ruler"), Sense::click_and_drag());
 
-        look::named(ui, &scrubbed, RULER);
+        look::named_as(ui, &scrubbed, Role::Slider, RULER);
+        self.is_gone_through = scrubbed.has_focus();
         self.takes_the_ruler(ui, &scrubbed, scale, timeline);
+        self.steps_along_the_ruler(ui, bench, (&scrubbed, ruler), timeline);
         look::rule(ui);
 
         let shown_in = ui.available_rect_before_wrap();
@@ -573,6 +579,7 @@ impl Timeline {
         }
 
         if pressed && ruler.is_pointer_button_down_on() {
+            aloud::is_pressed_into(ruler);
             self.held = Some(if is_at_the_end {
                 Held::End
             } else {

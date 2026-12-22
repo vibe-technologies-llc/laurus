@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, mem, time::Duration};
 
 use egui::{
-    Color32, Event as Heard, FontId, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke,
+    Color32, Event as Heard, FontId, Key, PointerButton, Pos2, Rect, Response, Role, Sense, Stroke,
     TextureId, Ui, Vec2, pos2, vec2,
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
@@ -11,12 +11,13 @@ use laurus_scene::{Decal, Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
     dollies::Dollies,
-    over, senses,
+    nudging, over, senses,
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of},
 };
 use crate::{
+    aloud,
     bench::Bench,
     bringing::{Beneath, Goes, Landing, Ticket},
     camera::Camera,
@@ -51,8 +52,8 @@ const PLACE: &str = "place";
 const IN_THE_WORLD: [&str; 2] = [PLACE, "label"];
 const THE_SAME_SPOT: f32 = 4.0;
 const NEARER_THAN_A_LABEL: f32 = 0.99;
-const LEAST_HIGH: f32 = 0.05;
-const MOST_HIGH: f32 = 1e5;
+pub const LEAST_HIGH: f32 = 0.05;
+pub const MOST_HIGH: f32 = 1e5;
 const EYES_OF_THE_VIEWS: u64 = u64::MAX - MOST_VIEWS as u64;
 const TIMES_WIDER_AT_FIRST: f32 = 3.0;
 const WHOLE_PICTURE: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -78,7 +79,7 @@ fn stands_on_the_screen_alone(written: &Written) -> bool {
     ON_THE_SCREEN.iter().any(|part| has(part)) && !IN_THE_WORLD.iter().any(|part| has(part))
 }
 
-fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
+pub fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
     let written = document.scene().entities.get(&id)?;
     let seen = |id: &Id| {
         stage
@@ -183,8 +184,9 @@ pub struct Viewport {
     boxes: Boxes,
     all_felt: AllFelt,
     dollies: Dollies,
-    metres_to_the_middle: f32,
+    pub metres_to_the_middle: f32,
     freely: Vec3,
+    had_the_keys: Option<usize>,
     in_a_plane: bool,
 }
 
@@ -215,6 +217,7 @@ impl Default for Viewport {
             dollies: Dollies::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
             freely: FREELY_AT_FIRST,
+            had_the_keys: None,
             would_stand: None,
             beside: Vec::new(),
             held: [None; MOST_VIEWS],
@@ -343,7 +346,7 @@ fn in_the_plane_of(view: View, flat: Option<&laurus_scene::Flat>, facing: Facing
     }
 }
 
-fn turned(view: &View, right: f32, up: f32) -> Mat3 {
+pub fn turned(view: &View, right: f32, up: f32) -> Mat3 {
     let toward = view.toward.normalize_or(Vec3::NEG_Z);
     let bearing = toward.x.atan2(-toward.z) + right;
     let pitch = (toward.y.clamp(-1.0, 1.0).asin() + up).clamp(-STEEPEST, STEEPEST);
@@ -596,6 +599,7 @@ impl Viewport {
             self.shown_in = whole;
             self.is_hovered = response.hovered();
             self.is_flying = false;
+            nudging::is_told(ui, &response, bench, None);
 
             return;
         };
@@ -613,9 +617,15 @@ impl Viewport {
             })
             .collect();
 
+        let with_the_keys = views_there
+            .iter()
+            .find(|(_, response)| response.has_focus())
+            .map(|(number, _)| *number);
+
         if !bench.plays {
             let turned = self
                 .is_turned_to(ui, bench, &views_there)
+                .or(with_the_keys.filter(|number| self.had_the_keys != Some(*number)))
                 .unwrap_or(bench.divided.worked_in);
 
             if turned != self.worked_in {
@@ -632,6 +642,13 @@ impl Viewport {
 
         self.shown_in = response.rect;
         self.is_hovered = response.hovered();
+        self.had_the_keys = with_the_keys.map(|_| bench.divided.worked_in);
+
+        if !bench.plays && with_the_keys.is_some_and(|number| number != bench.divided.worked_in) {
+            response.request_focus();
+        }
+
+        nudging::is_told(ui, &response, bench, Some(sight));
 
         if !views_there.is_empty() {
             self.looks_on(ui, bench, sight, (whole, &views_there));
@@ -684,7 +701,9 @@ impl Viewport {
         self.takes_what_is_carried(ui, bench, &camera);
         self.brushes.hear_the_wheel(ui, bench, response.hovered());
 
-        if self.moves(ui, &response, &camera, &mut view, bench.orbit) {
+        let is_stepped = self.steps(ui, &response, (bench, sight.stage), &camera, &mut view);
+
+        if self.moves(ui, &response, &camera, &mut view, bench.orbit) || is_stepped {
             self.stands_at = Some(view);
         }
 
@@ -892,7 +911,8 @@ impl Viewport {
         let size = text.size() + vec2(2.0 * look::PAD, 2.0 * look::SMALL);
         let within = Rect::from_min_size(response.rect.left_top() + Vec2::splat(look::PAD), size);
 
-        look::named(ui, response, &said);
+        aloud::ring(ui, response, response.rect);
+        look::named_as(ui, response, Role::Canvas, &said);
         painter.rect_filled(within, look::ROUND, look::GLASS);
         painter.galley(within.min + vec2(look::PAD, look::SMALL), text, look::TEXT);
     }
@@ -1218,7 +1238,7 @@ impl Viewport {
         moved
     }
 
-    fn handles(&self, bench: &Bench, stage: &Stage) -> Option<Handles> {
+    pub fn handles(&self, bench: &Bench, stage: &Stage) -> Option<Handles> {
         let foremost = bench.foremost.as_ref()?;
         let written = bench.document.as_ref()?.scene().entities.get(foremost)?;
 

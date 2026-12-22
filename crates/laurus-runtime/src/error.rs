@@ -13,6 +13,11 @@ pub enum Error {
         #[source]
         source: backend::Error,
     },
+    #[error("nothing can be told to a screen reader")]
+    ScreenReader {
+        #[source]
+        source: backend::NoReader,
+    },
     #[error("the renderer failed")]
     Render {
         #[source]

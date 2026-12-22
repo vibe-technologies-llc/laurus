@@ -218,6 +218,7 @@ pub use crate::{
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{DEFINED_IN, Opened, Template, begin_a_scene, making_of, scene_asked_for},
+    reading::Aloud,
     record::Record,
     roots::Roots,
     rumble::Rumbling,

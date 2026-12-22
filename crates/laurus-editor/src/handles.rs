@@ -19,8 +19,8 @@ const POINTS_TO_DOUBLE: f32 = 120.0;
 const ON_ONE_ANOTHER: f32 = 1.0;
 const THINNEST_PLANE: f32 = 48.0;
 
-const METRES_A_SNAP: f64 = 0.25;
-const RADIANS_A_SNAP: f32 = TAU / 24.0;
+pub const METRES_A_SNAP: f64 = 0.25;
+pub const RADIANS_A_SNAP: f32 = TAU / 24.0;
 const SCALE_A_SNAP: f32 = 0.1;
 const SMALLEST: f32 = 0.01;
 const EVERY_AXIS: &[usize] = &[0, 1, 2];

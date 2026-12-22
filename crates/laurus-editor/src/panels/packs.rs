@@ -484,6 +484,13 @@ impl Packs {
             (_, None) => None,
         };
 
+        look::named(
+            ui,
+            &response,
+            &aside
+                .as_ref()
+                .map_or_else(|| name.to_owned(), |aside| format!("{name}, {aside}")),
+        );
         look::band(
             ui,
             &response,

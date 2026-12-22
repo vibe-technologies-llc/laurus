@@ -46,7 +46,8 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
     let mut session = Session::open(&request, Validation::of_this_build(), &folders)
         .and_then(|session| session.upscaled_by(None, &folders))
         .map_err(runtime)?
-        .with_sound(&request.title);
+        .with_sound(&request.title)
+        .told_to_a_screen_reader(&request.title);
     let here = Path::new(".");
 
     let mut to_open = scene

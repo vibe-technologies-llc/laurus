@@ -4,9 +4,12 @@ use egui::{
 };
 use laurus_scene::{Id, Key, Keyed, Keys, Onward};
 
-use super::{Held, NEAR_AN_EDGE, Timeline, icon_of, laying::adds, sets_a_key, whole};
+use super::{
+    Held, NEAR_AN_EDGE, Timeline, icon_of, laying::adds, sets_a_key, stepping::spots, whole,
+};
 use crate::{
     along::Scale,
+    aloud,
     bench::Bench,
     look,
     panels::{
@@ -31,10 +34,11 @@ const UNDER_A_CURVE: f32 = 4.0;
 const POINTS_BETWEEN_LEVELS: f32 = 2.0;
 const WIDTH_OF_A_LEVEL: f32 = 1.0;
 const LEAST_OF_A_LEVEL: f32 = 0.5;
+const TRACKS: &str = "Tracks of the cutscene";
 const NO_KEYS: &str = "No keys yet";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Under<'a> {
+pub enum Under<'a> {
     Bar(&'a Bar, Option<Edge>),
     Key(&'a Id, &'a Keys, usize),
     Row(&'a Row),
@@ -48,7 +52,7 @@ enum Menu {
     ToAdd(f64),
 }
 
-fn placed(
+pub fn placed(
     timeline: &timing::Timeline,
     from: Pos2,
     width: f32,
@@ -63,7 +67,7 @@ fn placed(
     })
 }
 
-fn bar_in(bar: &Bar, scale: Scale, lane: Rect) -> Rect {
+pub fn bar_in(bar: &Bar, scale: Scale, lane: Rect) -> Rect {
     let top = lane.top() + f32::from(bar.depth) * PITCH + INSET;
     let from = scale.at(bar.from);
     let to = if bar.ends == Ends::AtOnce {
@@ -145,11 +149,12 @@ impl Timeline {
         let (said_in, drawn_in) = all.split_left_right_at_x(all.left() + labels);
         let rows = (drawn_in.min, drawn_in.width());
 
-        let named = ui.interact(said_in, ui.scope_id().with("names"), Sense::click());
+        let stop = aloud::stop(ui, drawn_in, "stop", TRACKS);
+        let named = ui.interact(said_in, ui.scope_id().with("names"), Sense::CLICK);
         let drawn = ui.interact(
             drawn_in,
             ui.scope_id().with("drawn"),
-            Sense::click_and_drag(),
+            Sense::CLICK | Sense::DRAG,
         );
         let pointer = ui.input(|input| input.pointer.interact_pos());
 
@@ -157,6 +162,11 @@ impl Timeline {
             .filter(|_| drawn.contains_pointer() && self.held.is_none())
             .map_or(Under::Nothing, |at| under(timeline, scale, rows, at));
 
+        if drawn.clicked() || drawn.drag_started() {
+            aloud::is_pressed_into(&stop);
+        }
+
+        self.is_gone_through |= stop.has_focus();
         past_the_end(ui, drawn_in, scale, timeline.lasts);
 
         for (row, within) in placed(timeline, said_in.min, said_in.width()) {
@@ -222,6 +232,14 @@ impl Timeline {
         }
 
         self.menus(ui, bench, timeline, &drawn, (pointed, scale), sight);
+        self.steps(
+            ui,
+            bench,
+            &stop,
+            timeline,
+            &spots(timeline, scale, drawn_in),
+        );
+        aloud::ring(ui, &stop, shown_in.intersect(drawn_in));
 
         if let Some(told) = told_of(&pointed).filter(|_| !drawn.dragged()) {
             drawn.on_hover_text_at_pointer(told);
@@ -452,7 +470,7 @@ fn valued(is: Keyed) -> String {
     }
 }
 
-fn told_of(pointed: &Under<'_>) -> Option<String> {
+pub fn told_of(pointed: &Under<'_>) -> Option<String> {
     match pointed {
         Under::Bar(bar, _) => Some(match bar.ends {
             Ends::AtOnce => format!("{}\nat {}", bar.named, super::told(bar.from)),

@@ -586,6 +586,15 @@ impl Free {
                 Sense::click_and_drag(),
             );
 
+            look::named(
+                ui,
+                &response,
+                &if here.is_some() {
+                    format!("{}, fetched", offer.name)
+                } else {
+                    offer.name.clone()
+                },
+            );
             tile(
                 ui,
                 &response,

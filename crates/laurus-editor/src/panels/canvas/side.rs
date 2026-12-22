@@ -106,7 +106,7 @@ pub fn row<Shown>(
             response.on_hover_text(label);
         }
 
-        shows(ui)
+        ui.name_inputs(label, shows)
     })
     .inner
 }
@@ -311,7 +311,8 @@ pub fn slid_or_typed(ui: &mut Ui, name: &str, number: &mut f32, [least, most]: [
         ui,
         NUMBER_WIDE,
         DragValue::new(number).speed(0.01).max_decimals(2),
-    );
+    )
+    .accessible_name(name);
 
     slid.changed() || typed.changed()
 }

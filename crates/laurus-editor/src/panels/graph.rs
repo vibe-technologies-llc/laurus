@@ -370,6 +370,16 @@ impl Graph {
         let seconds = self.seconds.get(at).copied().unwrap_or_default();
         let most = self.seconds.iter().copied().fold(f64::EPSILON, f64::max);
 
+        look::named(
+            ui,
+            &response,
+            &format!(
+                "{}, {}, {}",
+                look::spoken(&told.to_string()),
+                milliseconds(seconds),
+                if is_unfolded { "unfolded" } else { "folded" }
+            ),
+        );
         look::band(ui, &response, marked(is_unfolded, false));
 
         let inside = rect.shrink2(vec2(look::PAD, 0.0));
@@ -446,6 +456,11 @@ fn dropped(ui: &Ui, account: &Account, pass: usize, (rect, response): (Rect, Res
         inside.width(),
     );
 
+    look::named(
+        ui,
+        &response,
+        &format!("{}, dropped: {why}", look::spoken(&told.to_string())),
+    );
     look::band(ui, &response, Marked::Not);
     look::name(ui, name, &look::spoken(&told.to_string()), look::DIM);
     look::name(ui, reason, &format!("Dropped: {why}"), look::DIM);
@@ -468,6 +483,11 @@ fn touched(
         .as_ref()
         .map_or_else(|| "no barrier".to_owned(), ToString::to_string);
 
+    look::named(
+        ui,
+        &response,
+        &format!("{} {name}, {barrier}", look::spoken(side.word())),
+    );
     look::band(ui, &response, marked(false, is_chosen));
 
     let inside = rect.shrink2(vec2(look::PAD, 0.0));
@@ -559,6 +579,15 @@ fn lives(
         inside.max - vec2(WIDTH_OF_A_NUMBER + look::GAP, look::GAP),
     );
 
+    look::named(
+        ui,
+        &response,
+        &format!(
+            "{}, {}",
+            thing.named,
+            Weight(thing.bytes.unwrap_or_default())
+        ),
+    );
     look::band(ui, &response, marked(false, is_chosen));
     look::name(ui, name, &thing.named.to_string(), look::TEXT);
 

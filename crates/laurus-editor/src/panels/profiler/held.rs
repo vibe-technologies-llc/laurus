@@ -4,7 +4,7 @@ use egui::{Color32, Rect, ScrollArea, Sense, Ui, vec2};
 use laurus_render::{Gpu, HeldFor, Room, Weight};
 use laurus_runtime::{HeldBesides, Stage, Streaming, resident};
 
-use crate::{glyph::Icon, look};
+use crate::{aloud, glyph::Icon, look};
 
 const PART_OF_A_NAME: f32 = 0.5;
 const WIDTH_OF_A_NUMBER: f32 = 72.0;
@@ -226,6 +226,7 @@ pub fn show(ui: &mut Ui, held: Option<&Held>) {
         .id_salt("memory")
         .auto_shrink(false)
         .show(ui, |ui| {
+            aloud::scrolls(ui, "Memory held");
             section(
                 ui,
                 "Graphics card",
@@ -252,6 +253,7 @@ fn section(ui: &mut Ui, name: &str, figure: &str, told: &str) {
 
     look::name(ui, within, name, look::QUIET);
     look::figure(ui, within, figure, look::QUIET);
+    aloud::line(ui, &response, &format!("{name}\n{figure}\n{told}"));
     response.on_hover_text(told);
 }
 
@@ -277,10 +279,17 @@ fn lines(ui: &mut Ui, mut lines: Vec<Line>) {
         look::share(ui, track, line.bytes as f32 / most.max(1) as f32);
         look::figure(ui, number, &Weight(line.bytes).to_string(), look::TEXT);
 
-        response.on_hover_text(format!(
+        let told = format!(
             "{}\n{:.0}% of it",
             line.told,
             100.0 * line.bytes as f64 / all.max(1) as f64
-        ));
+        );
+
+        aloud::line(
+            ui,
+            &response,
+            &format!("{}\n{}\n{told}", line.name, Weight(line.bytes)),
+        );
+        response.on_hover_text(told);
     }
 }

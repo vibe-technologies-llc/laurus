@@ -108,8 +108,8 @@ authored**, whatever the person at the machine asks for.
 - **What the one stood on is set to is spoken as it changes**: AT-SPI has a value for numbers alone, so the words are part of
   the name, announced while one stays on it and not as one comes to it
   (`a_change_of_what_one_stands_on_is_spoken_and_coming_to_it_is_not`).
-- **Only the `laurus` command opens a reader** (`told_to_a_screen_reader`), for its window; captures, tests and the editor
-  open none. The bus is the person's own session: the title and what is on the screen go to it and nowhere else.
+- **Only a window opens a reader**: the `laurus` command's (`told_to_a_screen_reader`) and the editor's, which tells a tree of
+  its own (`editor-aloud.md`); captures and tests open none on the person's bus. The bus is the person's own session: the title and what is on the screen go to it and nowhere else.
 - **The hosted test starts a bus, `at-spi-bus-launcher` and the registry of its own** in a scratch folder and reads a game
   through `busctl` as a reader would (`a_reader_hears_a_game_and_plays_it`), touching neither the person's bus nor their
   settings. `LAURUS_HOSTED_READER=skip` passes over it.

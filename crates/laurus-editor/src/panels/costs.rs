@@ -3,7 +3,7 @@ use std::time::Duration;
 use egui::{Label, Rect, RichText, ScrollArea, Sense, Ui, vec2};
 use laurus_runtime::{Culled, Rays, Timed};
 
-use crate::{glyph::Icon, look};
+use crate::{aloud, glyph::Icon, look};
 
 const SHARE_OF_THE_LAST_FRAME: f64 = 0.05;
 const TOO_LITTLE_TO_SHOW: f64 = 1e-6;
@@ -217,6 +217,8 @@ impl Costs {
             look::ROW,
             self.passes.len(),
             |ui, rows| {
+                aloud::scrolls(ui, "Passes of a frame");
+
                 for cost in &self.passes[rows] {
                     row(ui, cost, together, most);
                 }
@@ -266,10 +268,18 @@ fn row(ui: &mut Ui, cost: &Cost, together: f64, most: f64) {
     look::share(ui, track, (cost.seconds / most) as f32);
     look::figure(ui, number, &milliseconds(cost.seconds), look::TEXT);
 
-    response.on_hover_text(format!(
-        "{:.0}% of the GPU frame",
-        100.0 * cost.seconds / together
-    ));
+    let told = format!("{:.0}% of the GPU frame", 100.0 * cost.seconds / together);
+
+    aloud::line(
+        ui,
+        &response,
+        &format!(
+            "{}\n{}\n{told}",
+            look::spoken(cost.pass),
+            milliseconds(cost.seconds)
+        ),
+    );
+    response.on_hover_text(told);
 }
 
 #[cfg(test)]

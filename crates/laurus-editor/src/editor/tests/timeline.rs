@@ -1,8 +1,8 @@
 use std::{collections::BTreeSet, fs, thread, time::Duration};
 
-use egui::{Pos2, Rect, pos2, vec2};
+use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
 use laurus_asset::Plain;
-use laurus_platform::{Button, Event, Key, Press, Scroll, Size};
+use laurus_platform::{Button, Event, Key, Modifiers, Press, Scroll, Size};
 use laurus_render::Area;
 use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
 use laurus_scene::{Id, Keyed, Keys, Part, View as Seen};
@@ -106,6 +106,12 @@ const WHAT_THE_VOICE_SAYS: &str = "WEBVTT
 00:00.500 --> 00:01.500
 Come nearer
 ";
+const CONTROL_AND_SHIFT: Modifiers = Modifiers {
+    control: true,
+    shift: true,
+    alt: false,
+    logo: false,
+};
 const LASTS: f32 = 10.0;
 const BEFORE_THE_START: f32 = 0.1;
 const ACROSS: f32 = 10.5;
@@ -860,4 +866,108 @@ fn a_place_typed_in_the_inspector_at_a_moment_is_a_key_and_the_scene_keeps_what_
         driven.document().scene().entities[&id("slides")],
         before.entities[&id("slides")]
     );
+}
+
+#[test]
+fn what_is_laid_on_a_timeline_is_said_gone_through_moved_and_trimmed_by_keys() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-by-keys") else {
+        return;
+    };
+    let foremost = |driven: &Driven| driven.editor.bench.foremost.clone();
+
+    driven.asks_of("Tracks of the cutscene", Action::Focus);
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(foremost(&driven), Some(id("wide")));
+    assert!(
+        driven.stands_on().ends_with("wide 0.00 s to 4.00 s"),
+        "{}",
+        driven.stands_on()
+    );
+
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(foremost(&driven), Some(id("led")));
+
+    driven.press_with_control(Key::ArrowRight);
+    driven.press_with_control(Key::ArrowRight);
+
+    assert_eq!(driven.laid::<Shot>("led").begins, 4.2);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.laid::<Shot>("led").begins, 4.1);
+
+    driven.asks_of("Lines: ", Action::Click);
+
+    assert_eq!(foremost(&driven), Some(id("says")));
+
+    driven.press_with(CONTROL_AND_SHIFT, Key::ArrowLeft);
+
+    assert_eq!(driven.laid::<Line>("says").lasts, 2.9);
+
+    driven.press(Key::Enter);
+
+    assert_eq!(driven.stands_at(), Some(1.0));
+
+    driven.stops_only_at_what_has_a_name("a timeline");
+}
+
+#[test]
+fn keys_of_a_lane_are_gone_through_and_moved_by_keys_and_so_is_the_playhead() {
+    let Some(mut driven) = Driven::with_an_arrival("lane-by-keys") else {
+        return;
+    };
+    let chosen = |driven: &Driven| driven.editor.bench.key.clone();
+    let lane = id("dims");
+
+    driven.asks_of(&format!("{LANE}: 800"), Action::Click);
+
+    assert_eq!(chosen(&driven), Some(KeyOfALane::new(&lane, 0.0)));
+
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(chosen(&driven), Some(KeyOfALane::new(&lane, 8.0)));
+
+    driven.press_with_control(Key::ArrowLeft);
+
+    assert_eq!(chosen(&driven), Some(KeyOfALane::new(&lane, 7.9)));
+    assert!(
+        driven.stands_on().contains("100 at 7.90 s"),
+        "{}",
+        driven.stands_on()
+    );
+
+    driven.asks_of(RULER, Action::Focus);
+    driven.press(Key::Home);
+    driven.press(Key::PageDown);
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(driven.stands_at(), Some(1.1));
+
+    driven.press(Key::End);
+
+    assert_eq!(driven.stands_at(), Some(10.0));
+
+    driven.press_with_control(Key::ArrowLeft);
+
+    assert_eq!(driven.laid::<Cutscene>("arrival").lasts, 9.9);
+
+    driven.press(Key::Home);
+    driven.press(Key::Space);
+
+    assert!(driven.finds(PAUSES).is_some());
+}
+
+#[test]
+fn a_menu_asked_for_by_a_key_on_a_timeline_is_that_of_the_bar_stood_on() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-menu") else {
+        return;
+    };
+
+    driven.asks_of("Lines: ", Action::Click);
+    driven.press(Key::ContextMenu);
+    driven.goes_on(2);
+
+    assert!(driven.finds("Duplicate").is_some(), "{:?}", driven.said());
 }

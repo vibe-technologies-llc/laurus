@@ -2,6 +2,7 @@ use egui::{Align, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
 use tracing::Level;
 
 use crate::{
+    aloud,
     glyph::Icon,
     log::{Message, Messages},
     look::{self, Marked},
@@ -188,6 +189,8 @@ fn row(ui: &mut Ui, message: &Message) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::ROW), Sense::hover());
     let is_pointed_at = ui.rect_contains_pointer(rect);
+
+    aloud::line(ui, &response, &message.said);
 
     if is_pointed_at {
         look::band(ui, &response, Marked::Not);

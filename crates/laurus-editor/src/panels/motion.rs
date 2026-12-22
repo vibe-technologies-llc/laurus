@@ -31,6 +31,7 @@ pub const ADDS_A_SAMPLE: &str = "Add a sample";
 pub const MAKES_A_GRAPH: &str = "Make a graph";
 const OPEN: &str = "Open";
 const WORDS: Words = Words {
+    named: "States of the motion",
     draws: "Draw a way from here to another state",
     makes_one_to: "Make a way to",
     makes_one_from_any_to: "Make a way from any state to",

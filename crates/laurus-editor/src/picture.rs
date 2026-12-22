@@ -262,6 +262,7 @@ pub fn taken(
                 spells: &|_| None,
                 pasted: None,
                 pasted_from_the_selection: None,
+                asked_aloud: None,
                 watched: Some(Watched {
                     stage: &mut stage,
                     view,

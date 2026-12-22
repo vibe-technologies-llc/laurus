@@ -132,8 +132,8 @@ some hundred and fifty kilobytes of a program, and rules found in under a micros
 the rest of ICU stay out. **`unicode-bidi`** says which way a letter runs and **`unicode-script`** which script it is of; both were in the tree
 already, through `cosmic-text`. Fluent was passed over: its files are a language of their own beside our TOML.
 
-A screen reader is spoken to through **`accesskit_unix`**, with `accesskit` for its vocabulary, by `laurus-atspi` alone
-(`accessibility.md`). It is pure Rust down to the socket (`zbus`), brings some forty crates and is built without tokio. AT-SPI is a protocol of hundreds of calls whose readers lean on habits written down nowhere, so
+A screen reader is spoken to through **`accesskit_unix`**, by `laurus-atspi` alone, with `accesskit` for its vocabulary, which
+`laurus-platform` names too since the editor's tree crosses the seam whole (`accessibility.md`). It is pure Rust down to the socket (`zbus`), brings some forty crates and is built without tokio. AT-SPI is a protocol of hundreds of calls whose readers lean on habits written down nowhere, so
 it is taken from those who keep it in step with them. `egui` names the same `accesskit`, so there is one in the tree. Passed over:
 `atspi` alone, which is the protocol without the tree or what changed in it.
 

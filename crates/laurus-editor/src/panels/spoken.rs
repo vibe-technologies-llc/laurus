@@ -205,7 +205,7 @@ impl<'a> Keys<'a> {
 
 fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool) -> bool {
     let room = vec2(ui.available_width(), look::ROW);
-    let (rect, response) = ui.allocate_exact_size(room, Sense::click());
+    let (rect, response) = ui.allocate_exact_size(room, Sense::CLICK);
     let inner = rect.shrink2(vec2(look::PAD, 0.0));
     let label = inner.with_max_x(inner.left() + inner.width() * LABEL_SHARE);
     let marked = if is_pointed_out {
@@ -214,6 +214,7 @@ fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool) -> boo
         Marked::Not
     };
 
+    look::named(ui, &response, key);
     look::band(ui, &response, marked);
     look::name(ui, label, key, look::TEXT);
 

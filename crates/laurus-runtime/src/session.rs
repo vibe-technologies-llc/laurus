@@ -25,7 +25,7 @@ use laurus_render::{
 use laurus_scene::Clock;
 
 use crate::{
-    backend::{Pads, Reader, Sink, Window},
+    backend::{Pads, Sink, Window},
     capture::SDR,
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     crashes::{self, Crashes, Lookout},
@@ -511,8 +511,8 @@ impl Session {
 
     #[must_use]
     pub fn told_to_a_screen_reader(mut self, title: &str) -> Self {
-        match Reader::open() {
-            Ok(reader) => self.aloud = Some(Aloud::by(reader, title)),
+        match Aloud::open(title) {
+            Ok(aloud) => self.aloud = Some(aloud),
 
             Err(error) => tracing::warn!(
                 error = &error as &dyn std::error::Error,
@@ -1037,6 +1037,12 @@ impl Session {
             playing.takes_what_was_pasted(&mut pasted, &mut selected);
         }
 
+        let asked_aloud = self
+            .aloud
+            .as_mut()
+            .filter(|_| overseer.tells_itself())
+            .and_then(Aloud::is_asked_of_the_tree);
+
         let oversees = span("oversee the frame");
         let overseen = overseer.oversees(Around {
             gpu: &gpu,
@@ -1058,6 +1064,7 @@ impl Session {
             spells: &|key| self.window.typed_by(key),
             pasted,
             pasted_from_the_selection: selected,
+            asked_aloud,
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {
                     view: playing.looks().0,
@@ -1119,6 +1126,7 @@ impl Session {
         let asked_aloud = self
             .aloud
             .as_mut()
+            .filter(|_| !overseer.tells_itself())
             .map(Aloud::take_what_is_asked)
             .unwrap_or_default();
 
@@ -1254,7 +1262,7 @@ impl Session {
                     menu.show(area, &view)?;
                 }
 
-                if let Some(aloud) = &mut self.aloud {
+                if let Some(aloud) = self.aloud.as_mut().filter(|_| !overseer.tells_itself()) {
                     let _tells = span("tell a screen reader");
 
                     aloud.tells(|title| playing.reads(title));
@@ -1295,6 +1303,10 @@ impl Session {
             .shakes(&mut self.pads, (rumble, &of_one), passed);
 
         if let Some(aloud) = &mut self.aloud {
+            if let Some(tree) = overseen.tells {
+                aloud.tells_a_tree(tree);
+            }
+
             aloud.has_the_keyboard(self.is_focused);
         }
 

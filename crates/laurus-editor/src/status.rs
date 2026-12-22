@@ -4,6 +4,7 @@ use egui::{Align, Button, Color32, Frame, Layout, Margin, Panel, RichText, Sense
 use laurus_render::Room;
 
 use crate::{
+    aloud,
     bench::{Ask, Bench},
     bringing::Copying,
     dock::{Pane, workspaces::Workspace},
@@ -168,6 +169,10 @@ pub fn status(ui: &mut Ui, bench: &mut Bench, told: &Told, is_in_the_game: bool,
         .frame(frame)
         .show_separator_line(false)
         .show(ui, |ui| {
+            if let Some(last) = bench.messages.last() {
+                aloud::says(ui, "last message", &last.said);
+            }
+
             ui.horizontal_centered(|ui| {
                 let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
                 let wide = ui.available_width();

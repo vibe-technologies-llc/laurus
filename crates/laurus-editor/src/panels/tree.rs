@@ -4,6 +4,7 @@ use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
 use laurus_scene::{Id, Place, Written};
 
 use crate::{
+    aloud::{self, End, Laid, Shown, Thing},
     bench::{Ask, Bench},
     commands::{CLEAR_PARENT, COPY, CUT, DELETE, DUPLICATE, FRAME, MOVE_DOWN, MOVE_UP, PASTE},
     document::{Among, Document, Placed, called_anew},
@@ -12,6 +13,7 @@ use crate::{
     look::{self, INDENT, Marked, ROW},
 };
 
+const NAMED: &str = "Entities of the scene";
 const ROOM: &str = "room below the rows";
 const OPENS_AFTER: f64 = 0.6;
 const SHARE_OF_A_ROW_BETWEEN: f32 = 0.25;
@@ -24,6 +26,7 @@ struct Row {
     depth: usize,
     has_children: bool,
     named: String,
+    kind: &'static str,
     glyph: Icon,
     is_placed: bool,
 }
@@ -75,7 +78,7 @@ struct Rowed {
     lingers: bool,
 }
 
-pub fn glyph_of(written: &Written) -> Icon {
+fn kind_of(written: &Written) -> Option<&'static str> {
     const FIRST_SAID: [&str; 40] = [
         "style",
         "cutscene",
@@ -122,7 +125,10 @@ pub fn glyph_of(written: &Written) -> Icon {
     FIRST_SAID
         .into_iter()
         .find(|part| written.parts.contains_key(*part))
-        .map_or(Icon::Entity, Icon::of_part)
+}
+
+pub fn glyph_of(written: &Written) -> Icon {
+    kind_of(written).map_or(Icon::Entity, Icon::of_part)
 }
 
 fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
@@ -141,6 +147,7 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
             depth,
             has_children: children.contains_key(&Some(id)),
             named: written.name.clone().unwrap_or_else(|| own.to_owned()),
+            kind: kind_of(written).unwrap_or("entity"),
             glyph: glyph_of(written),
             is_placed: written.from.is_some(),
         })
@@ -266,9 +273,23 @@ impl Tree {
         let shown = scroll.show_rows(ui, ROW, self.rows.len(), |ui, rows| {
             scrolls_near_an_edge(ui, bench);
 
+            let stop = aloud::stop(ui, ui.clip_rect(), "rows", NAMED);
+            let first = ui
+                .max_rect()
+                .translate(vec2(0.0, -(rows.start as f32) * ROW));
+            let laid = Laid {
+                first: first.with_max_y(first.top() + ROW),
+                columns: 1,
+                across: 0.0,
+                down: ROW,
+            };
+
+            opened = self.steps(ui, &stop, (&laid, rows.start), bench);
+            aloud::ring(ui, &stop, ui.clip_rect());
+
             for place in rows {
                 let row = &self.rows[place];
-                let rowed = self.row(ui, row, bench);
+                let rowed = self.row(ui, row, bench, &stop);
 
                 if rowed.opens {
                     opened = Some(row.id.clone());
@@ -281,7 +302,7 @@ impl Tree {
         });
 
         if let Some(rest) = below_the_rows(&shown) {
-            let room = ui.interact(rest, ui.scope_id().with(ROOM), Sense::click());
+            let room = ui.interact(rest, ui.scope_id().with(ROOM), Sense::CLICK);
 
             if room.clicked() {
                 bench.choose_nothing();
@@ -354,9 +375,143 @@ impl Tree {
         }
     }
 
-    fn row(&self, ui: &mut Ui, row: &Row, bench: &mut Bench) -> Rowed {
+    fn steps(
+        &self,
+        ui: &Ui,
+        stop: &Response,
+        (laid, seen): (&Laid, usize),
+        bench: &mut Bench,
+    ) -> Option<Id> {
+        let count = self.rows.len();
+        let place_of = |id: Option<&Id>| self.rows.iter().position(|row| Some(&row.id) == id);
+        let now = place_of(bench.foremost.as_ref());
+
+        let told = aloud::things(
+            ui,
+            stop,
+            now.as_ref(),
+            aloud::about(count, now, seen).map(|at| {
+                let row = &self.rows[at];
+
+                Thing {
+                    of: at,
+                    shown: Shown::At(laid.at(at).intersect(ui.clip_rect())),
+                    is: Role::Button,
+                    name: self.told_of(row),
+                    is_chosen: bench.chosen.contains(&row.id),
+                }
+            }),
+        );
+
+        aloud::stands_at(ui, stop, now.map(|now| laid.at(now)));
+
+        let pressed = aloud::pressed(ui, stop);
+        let stood = now.map(|now| &self.rows[now]);
+        let is_open = stood.is_some_and(|row| self.open.contains(&row.id));
+        let has_children = stood.is_some_and(|row| row.has_children);
+
+        let along = if pressed.adds.down != 0 {
+            pressed.adds.down
+        } else {
+            pressed.goes.down + pressed.pages * laid.a_page(ui)
+        };
+        let goes = match pressed.ends_at {
+            Some(End::First) => aloud::after(count, Some(0), 0),
+            Some(End::Last) => aloud::after(count, None, -1),
+            None if along != 0 => aloud::after(count, now, along),
+
+            None if pressed.goes.right < 0 && !(is_open && has_children) => {
+                place_of(stood.and_then(|row| row.parent.as_ref()))
+            }
+
+            None if pressed.goes.right > 0 && is_open && has_children => {
+                aloud::after(count, now, 1)
+            }
+
+            None => None,
+        };
+
+        if let Some(to) = told.or(goes) {
+            let id = &self.rows[to].id;
+
+            if pressed.adds.down != 0 && bench.chosen.contains(id) {
+                bench.foremost = Some(id.clone());
+            } else {
+                bench.choose(id, pressed.adds.down != 0);
+            }
+
+            ui.scroll_to_rect(laid.at(to), None);
+
+            return None;
+        }
+
+        if pressed.opens && stood.is_some() {
+            bench.asks.push(Ask::Frame);
+        }
+
+        if pressed.moves.right != 0 {
+            self.hangs(bench, now, pressed.moves.right > 0);
+        }
+
+        let turns = has_children && pressed.goes.right != 0 && is_open == (pressed.goes.right < 0);
+
+        stood.filter(|_| turns).map(|row| row.id.clone())
+    }
+
+    fn told_of(&self, row: &Row) -> String {
+        let kind = row.kind;
+        let turned = match (row.has_children, self.open.contains(&row.id)) {
+            (false, _) => "",
+            (true, true) => ", unfolded",
+            (true, false) => ", folded",
+        };
+        let level = if row.depth == 0 {
+            String::new()
+        } else {
+            format!(", level {}", row.depth + 1)
+        };
+
+        format!("{}, {kind}{turned}{level}", row.named)
+    }
+
+    fn hangs(&self, bench: &mut Bench, now: Option<usize>, under_what_is_above: bool) {
+        let Some((now, document)) = now.zip(bench.document.as_mut()) else {
+            return;
+        };
+        let row = &self.rows[now];
+
+        let to = if under_what_is_above {
+            self.rows[..now]
+                .iter()
+                .rev()
+                .take_while(|other| other.depth >= row.depth)
+                .find(|other| other.depth == row.depth)
+                .map(|above| (Some(above.id.clone()), Among::Last))
+        } else {
+            row.parent.as_ref().map(|parent| {
+                let above = document
+                    .scene()
+                    .entities
+                    .get(parent)
+                    .and_then(|written| written.parent.clone());
+
+                (above, Among::After(parent.clone()))
+            })
+        };
+
+        if let Some((under, among)) = to
+            && document
+                .would_hang_from_itself(&bench.chosen, under.as_ref())
+                .is_none()
+        {
+            document.hang_placed(&bench.chosen, under.as_ref(), &among, Placed::WhereItStands);
+            bench.scrolls_to_the_foremost = true;
+        }
+    }
+
+    fn row(&self, ui: &mut Ui, row: &Row, bench: &mut Bench, stop: &Response) -> Rowed {
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
+            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::CLICK | Sense::DRAG);
         let is_chosen = bench.chosen.contains(&row.id);
         let marked = match (is_chosen, bench.foremost.as_ref() == Some(&row.id)) {
             (true, true) => Marked::Foremost,
@@ -387,7 +542,7 @@ impl Tree {
             let turn = ui.interact(
                 Rect::from_center_size(turn_at, vec2(INDENT, ROW)),
                 response.id.with("turn"),
-                Sense::click(),
+                Sense::CLICK,
             );
             let icon = if self.open.contains(&row.id) {
                 Icon::Open
@@ -446,6 +601,10 @@ impl Tree {
 
         let holds_control = ui.input(|input| input.modifiers.command);
         let holds_shift = ui.input(|input| input.modifiers.shift);
+
+        if response.clicked() || response.drag_started() {
+            aloud::is_pressed_into(stop);
+        }
 
         if response.clicked() {
             if holds_shift {

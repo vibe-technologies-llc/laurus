@@ -6,19 +6,21 @@ use std::{
 
 use egui::{
     Context, CursorIcon, Event as Heard, IMEPurpose, Id, ImeEvent, MouseWheelSource,
-    MouseWheelUnit, OutputCommand, PointerButton, Pos2, RawInput, Rect, TextureId, TouchPhase, Ui,
+    MouseWheelUnit, OutputCommand, PointerButton, Popup, Pos2, RawInput, Rect, Role, TextureId,
+    TouchPhase, Ui, accesskit_root_id,
     epaint::{ImageData, Primitive},
     output::IMEOutput,
     vec2,
 };
 use laurus_core::span;
 use laurus_platform::{
-    Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, Writing,
+    Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, TreeUpdate, Writing,
 };
 use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Shows, Standing};
 use laurus_runtime::{Around, EyeId};
 
 use crate::{
+    aloud,
     decorations::edge_at,
     error::{Error, Result},
     look,
@@ -29,6 +31,8 @@ const A_PART_OF_WHITE: f32 = 1.0 / 255.0;
 const LINES_A_NOTCH: f32 = 3.0;
 const MOST_ACROSS_A_SHEET: usize = 8192;
 const STEPS_OF_ONE_SIDE: u32 = 64;
+const TITLE: &str = "Laurus editor";
+const LANGUAGE: &str = "en";
 
 struct Copied {
     size: [usize; 2],
@@ -160,6 +164,9 @@ pub struct Face {
     asks_to_paste_the_selection: bool,
     middle_pressed_at: Option<Pos2>,
     writes_at: Option<Writing>,
+    tells: Option<TreeUpdate>,
+    pointer_is_elsewhere: bool,
+    was_stood_on: Option<Id>,
     seconds: f64,
     focused: bool,
     sheets: Option<Sheets>,
@@ -290,6 +297,27 @@ fn writing_of(ime: &IMEOutput, pixels_a_point: f32) -> Option<Writing> {
     })
 }
 
+fn titled(mut told: TreeUpdate) -> TreeUpdate {
+    let root = accesskit_root_id().accesskit_id();
+
+    if let Some((_, window)) = told.nodes.iter_mut().find(|(id, _)| *id == root) {
+        window.set_label(TITLE);
+        window.set_language(LANGUAGE);
+    }
+
+    for (_, node) in &mut told.nodes {
+        if node.role() == Role::Unknown && node.label().is_none() {
+            node.set_hidden();
+        }
+    }
+
+    told
+}
+
+fn asks_for_a_menu(key: egui::Key, held: egui::Modifiers) -> bool {
+    key == egui::Key::Menu || key == egui::Key::F10 && held.shift_only()
+}
+
 impl Default for Face {
     fn default() -> Self {
         let context = Context::default();
@@ -309,6 +337,9 @@ impl Default for Face {
             asks_to_paste_the_selection: false,
             middle_pressed_at: None,
             writes_at: None,
+            tells: None,
+            pointer_is_elsewhere: false,
+            was_stood_on: None,
             seconds: 0.0,
             focused: true,
             sheets: None,
@@ -328,8 +359,12 @@ impl Default for Face {
 }
 
 impl Face {
-    pub fn wants_the_keyboard(&self) -> bool {
-        self.context.egui_wants_keyboard_input()
+    pub fn is_typed_in(&self) -> bool {
+        self.context.text_edit_focused()
+    }
+
+    pub const fn take_what_is_told(&mut self) -> Option<TreeUpdate> {
+        self.tells.take()
     }
 
     pub const fn take_what_was_copied(&mut self) -> Option<String> {
@@ -374,6 +409,8 @@ impl Face {
             }
         }
 
+        aloud::is_read_from_now(&self.context, around.asked_aloud.is_some());
+
         let mut input = self.input(around, hears_keys);
 
         input
@@ -389,6 +426,8 @@ impl Face {
 
             self.context.run_ui(input, ui)
         };
+
+        self.tells = output.platform_output.accesskit_update.take().map(titled);
 
         self.writes_at = output
             .platform_output
@@ -483,6 +522,12 @@ impl Face {
                 text: text.clone(),
             });
         }
+
+        if let Some(asked) = &around.asked_aloud {
+            events.extend(asked.iter().cloned().map(Heard::AccessKitActionRequest));
+        }
+
+        self.goes_back_to_what_was_stood_on(&mut events);
 
         for event in around.events {
             match *event {
@@ -616,6 +661,47 @@ impl Face {
         }
     }
 
+    fn goes_back_to_what_was_stood_on(&mut self, events: &mut Vec<Heard>) {
+        if mem::take(&mut self.pointer_is_elsewhere) {
+            events.push(Heard::PointerMoved(self.pointer));
+
+            return;
+        }
+
+        if Popup::is_any_open(&self.context) {
+            return;
+        }
+
+        if let Some(id) = self.was_stood_on.take() {
+            self.context.memory_mut(|memory| {
+                if memory.focused().is_none() {
+                    memory.request_focus(id);
+                }
+            });
+        }
+    }
+
+    fn asks_for_the_menu_of_what_is_stood_on(&mut self, events: &mut Vec<Heard>) {
+        let stood_on = self
+            .context
+            .memory(|memory| memory.focused())
+            .and_then(|id| Some((id, aloud::where_one_stands(&self.context, id)?)));
+        let Some((id, at)) = stood_on else {
+            return;
+        };
+        let pressed = |pressed| Heard::PointerButton {
+            pos: at,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+
+        events.extend([Heard::PointerMoved(at), pressed(true), pressed(false)]);
+        self.context.memory_mut(|memory| memory.surrender_focus(id));
+        self.was_stood_on = Some(id);
+        self.pointer_is_elsewhere = true;
+    }
+
     fn key(
         &mut self,
         key: Key,
@@ -627,6 +713,14 @@ impl Face {
         let Some(heard) = key_of(key, around.spells) else {
             return;
         };
+
+        if asks_for_a_menu(heard, self.modifiers) {
+            if pressed {
+                self.asks_for_the_menu_of_what_is_stood_on(events);
+            }
+
+            return;
+        }
 
         if pressed && self.modifiers.command && !self.modifiers.alt {
             match heard {
@@ -808,6 +902,7 @@ mod tests {
             spells: &|_| None,
             pasted: None,
             pasted_from_the_selection: pasted_from_the_selection.map(str::to_owned),
+            asked_aloud: None,
             watched: None,
         };
 

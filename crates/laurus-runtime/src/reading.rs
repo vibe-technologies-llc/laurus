@@ -1,33 +1,49 @@
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_core::{Asking, ReadId, Reading};
 use laurus_interface::Stroke;
-use laurus_platform::Reader;
+use laurus_platform::{ActionRequest, Reader as _, TreeUpdate};
 use laurus_scene::Id;
 
-use crate::interface::Strokes;
+use crate::{
+    backend::Reader,
+    error::{Error, Result},
+    interface::Strokes,
+};
 
-pub(crate) struct Aloud {
-    reader: Box<dyn Reader>,
+pub struct Aloud {
+    reader: Reader,
     title: String,
     told: Option<Reading>,
     has_the_keyboard: bool,
 }
 
 impl Aloud {
-    pub(crate) fn by(reader: impl Reader + 'static, title: &str) -> Self {
-        Self {
-            reader: Box::new(reader),
+    pub fn open(title: &str) -> Result<Self> {
+        let reader = Reader::open().map_err(|source| Error::ScreenReader { source })?;
+
+        Ok(Self {
+            reader,
             title: title.to_owned(),
             told: None,
             has_the_keyboard: false,
-        }
+        })
     }
 
     pub(crate) fn take_what_is_asked(&mut self) -> Vec<Asking> {
         self.reader.take_what_is_asked()
     }
 
-    pub(crate) fn has_the_keyboard(&mut self, has: bool) {
+    pub fn is_asked_of_the_tree(&mut self) -> Option<Vec<ActionRequest>> {
+        self.reader
+            .is_listening()
+            .then(|| self.reader.take_what_is_asked_of_the_tree())
+    }
+
+    pub fn tells_a_tree(&mut self, tree: TreeUpdate) {
+        self.reader.reads_a_tree(tree);
+    }
+
+    pub fn has_the_keyboard(&mut self, has: bool) {
         if self.has_the_keyboard != has {
             self.has_the_keyboard = has;
             self.reader.has_the_keyboard(has);

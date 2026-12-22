@@ -17,6 +17,7 @@ use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use tracing::Level;
 
 use crate::{
+    aloud,
     asked::Stands,
     bar::bar,
     bench::{Ask, Bench, Offered},
@@ -1528,7 +1529,7 @@ impl Editor {
             room: around.gpu.room(),
         };
         let hears_keys = !self.panels.viewport.is_flying && !self.is_in_the_game;
-        let types = self.face.wants_the_keyboard();
+        let types = self.face.is_typed_in();
 
         let Self {
             face,
@@ -1562,6 +1563,7 @@ impl Editor {
                 input.pointer.any_pressed()
                     || input.key_pressed(Pressed::Tab)
                     || input.key_pressed(Pressed::Enter)
+                    || input.events.iter().any(aloud::begins_a_nudge)
             });
 
             if is_another {
@@ -1592,6 +1594,7 @@ impl Editor {
                         alone: Vec::new(),
                         absent: Vec::new(),
                         room: Room::IconsAndWords,
+                        moves_the_focus: aloud::moves_the_focus(ui.ctx()),
                         wanted: None,
                         bench,
                         panels,
@@ -1909,15 +1912,22 @@ impl Overseer for Editor {
             asks_to_paste_the_selection: self.face.takes_the_wish_to_paste_the_selection(),
             writes_at: self.face.writes_at(),
             steers: self.steers.take(),
+            tells: self.face.take_what_is_told(),
         })
     }
 
     fn overlay(&self) -> Option<Overlay<'_>> {
         self.face.overlay()
     }
+
+    fn tells_itself(&self) -> bool {
+        true
+    }
 }
 
 fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: Option<Pane>) {
+    aloud::panes_are_seen_anew(ui.ctx());
+
     let whole = ui.available_rect_before_wrap();
     let within = whole.shrink2(vec2(look::GUTTER, 0.0));
     let size = within.size();

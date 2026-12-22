@@ -226,7 +226,7 @@ fn bar(ui: &mut Ui, within: Rect, cannot: Option<&Cannot>) {
     let before = ui.data(|data| data.get_temp::<Rect>(id));
 
     if let Some(before) = before {
-        ui.interact(before, id, Sense::click_and_drag());
+        ui.interact(before, id, Sense::CLICK | Sense::DRAG);
     }
 
     let within = within.shrink(look::PAD);

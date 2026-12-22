@@ -95,6 +95,10 @@ impl Folders {
         }
     }
 
+    pub fn named(&self) -> impl Iterator<Item = &str> {
+        self.all.iter().map(|folder| folder.whole.as_str())
+    }
+
     fn seen(&self) -> Vec<&Folder> {
         let mut seen: Vec<&Folder> = Vec::new();
         let mut shut: Option<&str> = None;

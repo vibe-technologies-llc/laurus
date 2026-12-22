@@ -1,12 +1,12 @@
 use std::time::{Duration, Instant};
 
-use egui::{Pos2, Rect, pos2, vec2};
+use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
 use laurus_core::{Doing, OfAThread, Span};
 use laurus_platform::{Button, Event, Key, Press, Scroll, Size};
 use laurus_render::{Measured, Timed};
 use laurus_runtime::{FrameTold, HeldBesides};
 
-use super::{Driven, SIZE, button, looks::WINDOWS, moved};
+use super::{Driven, SIZE, aloud::one_that_starts, button, looks::WINDOWS, moved};
 use crate::{
     dock::Pane,
     look,
@@ -409,4 +409,93 @@ fn a_drag_over_the_strip_goes_through_the_frames() {
     driven.frame(&[]);
 
     assert!(driven.finds("Frame 12").is_some(), "{:?}", driven.said());
+}
+
+#[test]
+fn steps_of_a_frame_are_said_and_gone_through_by_keys_and_one_is_looked_at_closer() {
+    let Some(mut driven) = Driven::profiling("profiler-by-keys") else {
+        return;
+    };
+
+    driven.hears_frames(MANY);
+    driven.click_on(STOPS_RECORDING);
+    driven.asks_of("Steps of the frame", Action::Focus);
+    driven.press(Key::ArrowRight);
+
+    assert!(
+        driven.stands_on().starts_with("Advance the world, 8.00 ms"),
+        "{}",
+        driven.stands_on()
+    );
+
+    driven.press(Key::ArrowDown);
+
+    assert!(
+        driven.stands_on().starts_with("Take a fixed step, 6.00 ms"),
+        "{}",
+        driven.stands_on()
+    );
+
+    driven.press(Key::Enter);
+
+    let [from, to] = driven
+        .editor
+        .panels
+        .profiler
+        .across()
+        .expect("a part of it");
+
+    assert!(
+        (from - 0.0007).abs() < 1e-9 && (to - 0.0073).abs() < 1e-9,
+        "{from} {to}"
+    );
+
+    driven.press(Key::ArrowUp);
+    driven.press(Key::ArrowRight);
+
+    assert!(driven.stands_on().starts_with("Wait until a frame is due"));
+
+    driven.press(Key::ArrowDown);
+
+    assert!(
+        driven.stands_on().starts_with("Trace light"),
+        "{}",
+        driven.stands_on()
+    );
+
+    driven.press(Key::Backspace);
+
+    assert_eq!(driven.editor.panels.profiler.across(), None);
+
+    driven.asks_of(FRAMES_KEPT, Action::Focus);
+    driven.press(Key::ArrowLeft);
+
+    assert!(
+        driven.stands_on().starts_with("Frames kept: Frame 2"),
+        "{}",
+        driven.stands_on()
+    );
+
+    driven.stops_only_at_what_has_a_name("the profiler");
+}
+
+#[test]
+fn costliest_steps_and_what_memory_is_held_for_are_said_a_line_each() {
+    let Some(mut driven) = Driven::profiling("profiler-lines") else {
+        return;
+    };
+
+    driven.hears_frames(MANY);
+    driven.click_on("Costliest");
+
+    let told = driven.reads();
+
+    one_that_starts(&told, "Take a fixed step, Main thread, ");
+
+    driven.click_on("Memory");
+
+    let told = driven.reads();
+
+    one_that_starts(&told, "Graphics card, ");
+    one_that_starts(&told, "Everything else, ");
 }

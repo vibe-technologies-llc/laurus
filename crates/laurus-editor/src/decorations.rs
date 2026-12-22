@@ -65,7 +65,7 @@ pub fn moved_by(ui: &Ui, bar: Rect, framing: Framing) -> Option<Steer> {
     let held = ui.interact(
         bar,
         ui.scope_id().with("title bar"),
-        Sense::click_and_drag(),
+        Sense::CLICK | Sense::DRAG,
     );
 
     if held.double_clicked() && framing.can_be_maximized {

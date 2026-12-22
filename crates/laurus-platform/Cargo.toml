@@ -8,6 +8,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+accesskit.workspace = true
 laurus-color.workspace = true
 laurus-core.workspace = true
 

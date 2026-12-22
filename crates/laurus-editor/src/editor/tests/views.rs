@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fs};
 
-use egui::{Pos2, Rect, vec2};
+use egui::{Pos2, Rect, accesskit::Action, vec2};
 use glam::{DVec3, Vec3};
 use laurus_platform::{Button, Event, Key, Press, Scroll, Size};
 use laurus_render::{Aspect, Lit, Shows, View};
@@ -488,4 +488,45 @@ fn four_views_cut_nothing_they_say_short_and_stand_only_where_there_is_room_for_
         assert_eq!(driven.views().len(), shown, "{width}");
         assert_eq!(driven.editor.face.cut_short, Vec::<String>::new());
     }
+}
+
+#[test]
+fn a_view_gone_to_by_keys_is_worked_in_and_the_keys_follow_the_one_turned_to_by_the_wheel() {
+    let Some(mut driven) = four("views-by-keys") else {
+        return;
+    };
+
+    driven.asks_of(Facing::FromTheRight.title(), Action::Focus);
+
+    assert_eq!(driven.worked_in(), 3);
+    assert!(
+        driven.stands_on().starts_with("View, nothing selected"),
+        "{}",
+        driven.stands_on()
+    );
+
+    let (_, second) = driven.view_of(1);
+
+    driven.frame(&[
+        moved(second.center()),
+        Event::Scrolled(Scroll {
+            notches_down: -3.0,
+            ..Scroll::default()
+        }),
+    ]);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert_eq!(driven.worked_in(), 1);
+
+    let high = |driven: &Driven| driven.view_of(1).0.flat.expect("straight on").high;
+    let before = high(&driven);
+
+    driven.press(Key::PageUp);
+    driven.frame(&[]);
+
+    assert!(high(&driven) != before);
+    assert_eq!(driven.worked_in(), 1);
+
+    driven.stops_only_at_what_has_a_name("four views");
 }

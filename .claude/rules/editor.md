@@ -1054,6 +1054,11 @@ canvas of motion's graphs; it stands beside Motion in the workspace that animate
 The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`cutscenes.md`). Its ruler is the profiler's:
 `Scale` and what zooms and moves it are in `along.rs`, which both draw by.
 
+## Without a pointer or without sight
+
+Every pane is gone through by keys and told to a screen reader (`editor-aloud.md`). A new pane gives its rows and what it
+paints a name and a way by keys, or a test there fails.
+
 ## Testing and looking
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no

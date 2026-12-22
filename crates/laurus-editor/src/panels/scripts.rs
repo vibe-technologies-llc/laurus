@@ -440,6 +440,8 @@ impl Writing {
                     tab.name()
                 };
 
+                look::ring(ui, &response, rect);
+                look::named(ui, &response, &name);
                 look::name(
                     ui,
                     words,
@@ -902,6 +904,12 @@ impl Writing {
                         .lock_focus(true)
                         .layouter(&mut layouter)
                         .show(ui);
+
+                    output
+                        .response
+                        .response
+                        .clone()
+                        .accessible_name(format!("Script {}", tab.path.display()));
 
                     let paint = ui.painter();
                     let mut line = 1;
@@ -1388,6 +1396,14 @@ fn flaws(ui: &mut Ui, tab: &Tab, reached: &Reached) -> Option<Range<usize>> {
 fn flaw_row(ui: &mut Ui, flaw: &Flaw) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
 
+    look::named(
+        ui,
+        &response,
+        &format!(
+            "Line {}, column {}: {}",
+            flaw.at.line, flaw.at.column, flaw.says
+        ),
+    );
     look::band(ui, &response, Marked::Not);
 
     let inside = rect.shrink2(vec2(look::PAD, 0.0));

@@ -1,0 +1,261 @@
+use egui::{Response, Role, Ui, accesskit::Live};
+use glam::{DVec3, Mat3, Quat, Vec3};
+use laurus_render::{Flat, View};
+use laurus_runtime::Stage;
+
+use super::viewport::{LEAST_HIGH, MOST_HIGH, Sight, Viewport, turned, where_it_stands};
+use crate::{
+    aloud::{self, Steps},
+    bench::{Ask, Bench},
+    camera::Camera,
+    document::Stood,
+    handles::{Change, Grip, Handles, METRES_A_SNAP, RADIANS_A_SNAP, Tool},
+    look,
+    timing::Keying,
+};
+
+const RADIANS_A_PRESS: f32 = 0.1;
+const NEARER_A_PRESS: f32 = 0.85;
+const SHARE_PANNED: f32 = 0.1;
+const TIMES_A_LONG_STEP: i32 = 4;
+const LARGER_A_PRESS: f32 = 1.1;
+const LEAST_METRES_TO_THE_MIDDLE: f32 = 0.2;
+
+fn written(metres: f64) -> String {
+    egui::emath::format_with_decimals_in_range(metres, 0..=2)
+}
+
+fn told(bench: &Bench, sight: Option<&Sight<'_>>) -> String {
+    let Some((document, sight)) = bench.document.as_ref().zip(sight) else {
+        return "View, with no scene open".to_owned();
+    };
+
+    if bench.plays {
+        return "View, playing".to_owned();
+    }
+
+    let Some(foremost) = &bench.foremost else {
+        return "View, nothing selected".to_owned();
+    };
+    let entities = &document.scene().entities;
+
+    let named = entities
+        .get(foremost)
+        .and_then(|written| written.name.as_deref())
+        .unwrap_or(foremost.as_str());
+    let more = match bench.chosen.len().saturating_sub(1) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+
+    let Some(standing) = sight.stage.standing_of(foremost) else {
+        return format!("View, {named}{more} selected");
+    };
+    let [x, y, z] = standing.at.to_array().map(written);
+    let away = written(standing.at.distance(sight.view.position));
+
+    if sight.view.flat.is_some() {
+        format!("View, {named}{more} selected, at {x}, {y}")
+    } else {
+        format!("View, {named}{more} selected, at {x}, {y}, {z}, {away} metres from the eye")
+    }
+}
+
+pub fn is_told(ui: &Ui, response: &Response, bench: &Bench, sight: Option<&Sight<'_>>) {
+    if response.clicked() || response.drag_started() {
+        aloud::is_pressed_into(response);
+    }
+
+    aloud::ring(ui, response, response.rect);
+
+    if !aloud::is_read(ui.ctx()) {
+        return;
+    }
+
+    look::named_as(ui, response, Role::Canvas, &told(bench, sight));
+
+    if response.has_focus() && !bench.plays {
+        aloud::told(ui, response, |node| node.set_live(Live::Polite));
+    }
+}
+
+fn nearest_axis(axes: &Mat3, wanted: Vec3) -> (usize, Vec3) {
+    let along = |axis: usize| axes.col(axis).dot(wanted);
+    let axis = (0..3)
+        .max_by(|one, other| along(*one).abs().total_cmp(&along(*other).abs()))
+        .unwrap_or_default();
+
+    (axis, axes.col(axis) * along(axis).signum())
+}
+
+fn changed(
+    tool: Tool,
+    handles: &Handles,
+    camera: &Camera,
+    (steps, lifts): (Steps, i32),
+) -> Option<(Grip, Change)> {
+    let up = if handles.in_a_plane { Vec3::Z } else { Vec3::Y };
+    let ahead = if handles.in_a_plane {
+        Vec3::Y
+    } else {
+        up.cross(camera.right)
+    };
+
+    let (by, wanted) = if steps.right != 0 {
+        (steps.right, camera.right)
+    } else if steps.down != 0 {
+        (-steps.down, ahead)
+    } else if lifts != 0 && !(handles.in_a_plane && tool == Tool::Move) {
+        (lifts, up)
+    } else {
+        return None;
+    };
+
+    match tool {
+        Tool::Move | Tool::Select => {
+            let (axis, toward) = nearest_axis(&handles.axes, wanted);
+            let metres = toward.as_dvec3() * f64::from(by) * METRES_A_SNAP;
+
+            Some((Grip::Along(axis), Change::Moved(metres)))
+        }
+
+        Tool::Turn => {
+            let around = match (steps.right != 0, steps.down != 0) {
+                (true, _) => up,
+                (_, true) if handles.in_a_plane => return None,
+                (_, true) => -camera.right,
+                _ => ahead,
+            };
+            let (axis, toward) = nearest_axis(&handles.axes, around);
+
+            Some((
+                Grip::Around(axis),
+                Change::Turned(Quat::from_axis_angle(toward, by as f32 * RADIANS_A_SNAP)),
+            ))
+        }
+
+        Tool::Scale => Some((Grip::Whole, Change::Scaled(LARGER_A_PRESS.powi(by)))),
+        Tool::Shape => None,
+    }
+}
+
+impl Viewport {
+    pub(super) fn steps(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        (bench, stage): (&mut Bench, &Stage),
+        camera: &Camera,
+        view: &mut View,
+    ) -> bool {
+        let pressed = aloud::pressed(ui, response);
+
+        if pressed.opens && !bench.chosen.is_empty() {
+            bench.asks.push(Ask::Frame);
+        }
+
+        let long = |steps: Steps| Steps {
+            right: steps.right * TIMES_A_LONG_STEP,
+            down: steps.down * TIMES_A_LONG_STEP,
+        };
+        let moved = if pressed.stretches.are_any() {
+            long(pressed.stretches)
+        } else {
+            pressed.moves
+        };
+
+        if moved.are_any() || pressed.lifts != 0 {
+            self.moves_what_is_chosen((bench, stage), camera, (moved, pressed.lifts));
+        }
+
+        let is_moved = pressed.goes.are_any()
+            || pressed.adds.are_any()
+            || pressed.pages != 0
+            || pressed.zooms != 0;
+
+        if !is_moved {
+            return false;
+        }
+
+        if let Some(flat) = view.flat {
+            let steps = if pressed.adds.are_any() {
+                pressed.adds
+            } else {
+                pressed.goes
+            };
+            let by = flat.high * SHARE_PANNED;
+            let high = (flat.high * NEARER_A_PRESS.powi(pressed.zooms - pressed.pages))
+                .clamp(LEAST_HIGH, MOST_HIGH);
+
+            view.position += DVec3::new(
+                f64::from(steps.right as f32 * by),
+                f64::from(-steps.down as f32 * by),
+                0.0,
+            );
+            view.flat = Some(Flat { high });
+
+            return true;
+        }
+
+        if pressed.goes.are_any() {
+            let turned = turned(
+                view,
+                pressed.goes.right as f32 * RADIANS_A_PRESS,
+                -pressed.goes.down as f32 * RADIANS_A_PRESS,
+            );
+
+            view.toward = turned * Vec3::NEG_Z;
+            view.up = Vec3::Y;
+        }
+
+        let far = self.metres_to_the_middle;
+        let aside = camera.right * pressed.adds.right as f32 - camera.up * pressed.adds.down as f32;
+        let ahead = camera.toward * -pressed.pages as f32;
+        let nearer = NEARER_A_PRESS.powi(pressed.zooms);
+
+        view.position += ((aside + ahead) * far * SHARE_PANNED).as_dvec3();
+        view.position += (camera.toward * far * (1.0 - nearer)).as_dvec3();
+        self.metres_to_the_middle = (far * nearer).max(LEAST_METRES_TO_THE_MIDDLE);
+
+        true
+    }
+
+    fn moves_what_is_chosen(
+        &self,
+        (bench, stage): (&mut Bench, &Stage),
+        camera: &Camera,
+        steps: (Steps, i32),
+    ) {
+        let hand = bench.hand();
+        let Some(handles) = self.handles(bench, stage) else {
+            return;
+        };
+        let Some((grip, change)) = changed(bench.tool, &handles, camera, steps) else {
+            return;
+        };
+        let Some(document) = &mut bench.document else {
+            return;
+        };
+
+        let stood: Vec<Stood> = document
+            .outermost(&bench.chosen)
+            .into_iter()
+            .filter_map(|id| where_it_stands(document, stage, id))
+            .collect();
+        let keying = stage
+            .moment()
+            .map(|moment| Keying::begins(document, moment, grip, &stood));
+        let to: Vec<Stood> = stood
+            .iter()
+            .map(|stood| Stood {
+                at: change.made_to(&stood.at, handles.at),
+                ..stood.clone()
+            })
+            .collect();
+
+        match keying {
+            Some(keying) => keying.stands(document, hand, &to),
+            None => document.stand(grip.named(), hand, &to),
+        }
+    }
+}

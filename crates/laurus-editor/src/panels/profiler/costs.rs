@@ -3,7 +3,7 @@ use laurus_core::Doing;
 
 use super::milliseconds;
 use crate::{
-    look,
+    aloud, look,
     profiling::{Cost, Frame},
 };
 
@@ -23,6 +23,8 @@ pub fn show(ui: &mut Ui, costs: &[Cost], frame: &Frame) {
         .id_salt("costliest")
         .auto_shrink(false)
         .show_rows(ui, look::ROW, costs.len(), |ui, seen| {
+            aloud::scrolls(ui, "Costliest of the frame");
+
             for cost in &costs[seen] {
                 row(ui, cost, most, frame.took.as_secs_f64());
             }
@@ -81,10 +83,17 @@ fn row(ui: &mut Ui, cost: &Cost, most: f64, frame: f64) {
 
     look::figure(ui, number, &milliseconds(cost.alone), colour);
 
-    response.on_hover_text(format!(
-        "{}\n{}{waits}\n{:.1}% as long as the frame, without what ran inside it",
+    let told = format!(
+        "{}{times}\n{}{waits}\n{:.1}% as long as the frame, without what ran inside it",
         look::spoken(cost.name),
         cost.of,
         100.0 * cost.alone / frame.max(f64::EPSILON)
-    ));
+    );
+
+    aloud::line(
+        ui,
+        &response,
+        &format!("{told}\n{}", milliseconds(cost.alone)),
+    );
+    response.on_hover_text(told);
 }

@@ -173,7 +173,7 @@ pub fn over_the_view<Shown>(
     let before = ui.data(|data| data.get_temp::<Rect>(id));
 
     if let Some(before) = before {
-        ui.interact(before, id, Sense::click_and_drag());
+        ui.interact(before, id, Sense::CLICK | Sense::DRAG);
     }
 
     let layout = if is_at_the_right {

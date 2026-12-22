@@ -1,6 +1,6 @@
 use std::fs;
 
-use egui::{Color32, Pos2, vec2};
+use egui::{Color32, Pos2, accesskit::Action, vec2};
 use laurus_platform::{Event, Key, Scroll};
 use laurus_runtime::{Intent, Mind, Turn};
 use laurus_scene::{Id, Known, Place};
@@ -386,4 +386,90 @@ fn nothing_said_in_the_mind_pane_is_cut_short_sideways_in_any_window_at_any_scal
             );
         }
     }
+}
+
+#[test]
+fn states_and_turns_of_a_mind_are_said_gone_through_and_moved_by_keys() {
+    let Some(mut driven) = Driven::with_a_guard("mind-by-keys") else {
+        return;
+    };
+    let foremost = |driven: &Driven| driven.editor.bench.foremost.clone();
+
+    driven.asks_of("States of the mind", Action::Focus);
+    driven.press(Key::ArrowRight);
+
+    assert_eq!(foremost(&driven), Some(id("guard-watches")));
+    assert_eq!(driven.stands_on(), "watches, waits, where it begins");
+
+    driven.press(Key::ArrowRight);
+
+    assert_ne!(foremost(&driven), Some(id("guard-watches")));
+
+    driven.press(Key::Home);
+
+    assert_eq!(foremost(&driven), Some(id("guard-chases")));
+
+    driven.press(Key::ArrowDown);
+
+    assert_eq!(foremost(&driven), Some(id("guard-loses")));
+    assert_eq!(
+        driven.stands_on(),
+        "From chases to returns when unseen > 0.5"
+    );
+
+    driven.press(Key::Home);
+    driven.press(Key::PageDown);
+
+    assert_eq!(foremost(&driven), Some(id("guard-returns")));
+
+    driven.press(Key::PageUp);
+    driven.press_with_control(Key::ArrowDown);
+    driven.press_with_control(Key::ArrowRight);
+
+    let moved = driven.part_of::<Intent>("guard-chases");
+
+    assert_eq!((moved.x, moved.y), (Some(268.0), Some(8.0)));
+
+    driven.press_with_control(Key::KeyZ);
+
+    let undone = driven.part_of::<Intent>("guard-chases");
+
+    assert_eq!((undone.x, undone.y), (Some(260.0), Some(8.0)));
+
+    driven.asks_of("From watches to returns when whistle", Action::Click);
+
+    assert_eq!(foremost(&driven), Some(id("guard-heeds")));
+
+    driven.press(Key::Delete);
+
+    assert_eq!(driven.mind_chart().turns.len(), 2);
+
+    driven.stops_only_at_what_has_a_name("a mind");
+}
+
+#[test]
+fn what_is_stood_on_in_a_graph_is_brought_into_view_and_drawn_larger_by_keys() {
+    let Some(mut driven) = Driven::with_a_guard("mind-zoomed") else {
+        return;
+    };
+
+    driven.asks_of("watches, waits", Action::Click);
+
+    let before = driven.bounds_of("watches");
+
+    for _ in 0..4 {
+        driven.press(Key::Equal);
+    }
+
+    let larger = driven.bounds_of("watches");
+
+    assert!(larger.width() > before.width(), "{before:?} {larger:?}");
+
+    driven.press(Key::End);
+    driven.press(Key::Home);
+    driven.press(Key::PageDown);
+
+    let canvas = driven.bounds_of("States of the mind");
+
+    assert!(canvas.contains_rect(driven.bounds_of("chases")));
 }

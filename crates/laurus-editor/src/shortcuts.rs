@@ -1,6 +1,7 @@
 use egui::{Event as Heard, Key as Pressed, Modifiers, Ui};
 
 use crate::{
+    aloud,
     bench::{Ask, Bench},
     dock::workspaces::Workspace,
     document::Toward,
@@ -50,6 +51,12 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     for (key, workspace) in TURNED_TO.into_iter().zip(Workspace::ALL) {
         if bench.document.is_some() && pressed(Modifiers::COMMAND, key) {
             bench.asks.push(Ask::TurnTo(workspace));
+        }
+    }
+
+    for (held, by) in [(Modifiers::SHIFT, -1), (Modifiers::NONE, 1)] {
+        if pressed(held, Pressed::F6) {
+            aloud::goes_between_panes(ui.ctx(), by);
         }
     }
 

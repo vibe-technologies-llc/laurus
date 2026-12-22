@@ -103,6 +103,18 @@ impl Kind {
         }
     }
 
+    pub const fn of_one(self) -> &'static str {
+        match self {
+            Self::Scene => "scene",
+            Self::Model => "model",
+            Self::Sound => "sound",
+            Self::Script => "script",
+            Self::Picture => "picture",
+            Self::Video => "video",
+            Self::Font => "font",
+        }
+    }
+
     pub const fn glyph(self) -> Icon {
         match self {
             Self::Scene => Icon::Scene,

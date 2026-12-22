@@ -12,6 +12,7 @@ pub mod inspector;
 pub mod messages;
 pub mod mind;
 pub mod motion;
+pub mod nudging;
 pub mod over;
 pub mod packs;
 pub mod picker;
