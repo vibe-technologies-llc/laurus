@@ -34,6 +34,7 @@ const RATES: [Duration; 3] = [SLOWEST, A_SIXTIETH, FAST];
 const WALL: &str = "models/wall.glb";
 const BREAKS: &str = "scripts/breaks.rhai";
 const ALL_IS_BROKEN_AT: u64 = 150;
+const MOST_THAT_SETTLING_GIVES_BACK: f64 = 0.002;
 const ALL_LIES_AT: u64 = 420;
 const WALLS_IN_A_ROW: usize = 7;
 const METRES_BETWEEN_WALLS: f64 = 12.0;
@@ -544,6 +545,7 @@ fn what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_g
         let whole = entity(&game, "dropped");
         let fell_from = game.world.get::<Place>(whole).expect("a place").at[1];
 
+        let mut of_the_fall = None;
         let mut left = f64::INFINITY;
         let mut kilograms = 0.0;
 
@@ -577,7 +579,9 @@ fn what_was_dropped_breaks_and_its_pieces_never_have_more_energy_than_the_fall_g
 
             kilograms = shards.iter().map(|(entity, _)| weighs(*entity)).sum();
 
-            assert!(joules <= left * 1.01, "{joules} after {left}");
+            let given_back = MOST_THAT_SETTLING_GIVES_BACK * *of_the_fall.get_or_insert(joules);
+
+            assert!(joules <= left + given_back, "{joules} after {left}");
 
             left = left.min(joules);
         }
