@@ -780,7 +780,9 @@ the sun and the lamps for its shadows. All that reads a probe would stay as it i
   hide `late` asks again of this frame's. In Intel's Sponza that spares a third of the triangles drawn and of `visible`.
 - **There is no cone to a cluster**: every triangle is drawn from both sides (`asset.md`), so none is left out by how it faces.
 - **There is room for every page and for half of all clusters apart, up to a bound**; a pass with more runs than that draws each page's
-  finest clusters whole, which is more than was asked and never a hole.
+  finest clusters whole, which is more than was asked and never a hole. An eye told to `lists_apart_no_more_than`, which
+  the tests alone tell, makes the room that small
+  (`with_more_runs_than_there_is_room_for_the_finest_clusters_are_drawn_and_nothing_is_lost`).
 - **Rays meet the finest triangles that are held (`streaming.md`), so a coarse pixel's leave from there** (`grounded.slang`). `surface` marks what is coarse by a
   negative lift of a pixel beside its glow, and `grounded` looks a pixel out and in along the facing for the finest triangle of the same
   mesh, wound the same way, and puts in its place how far off that lies and how much that triangle bulges. Every shader that starts a ray finds it

@@ -307,6 +307,7 @@ pub struct Eye {
     next_to_ask: u32,
     culls: Option<Culls>,
     cuts: Option<Cuts>,
+    most_listed_apart: Option<u32>,
     strewn_before: BTreeMap<(u64, BedId), Standing>,
 }
 
@@ -735,6 +736,10 @@ impl Eye {
         self.cuts = Some(cuts);
     }
 
+    pub const fn lists_apart_no_more_than(&mut self, runs: u32) {
+        self.most_listed_apart = Some(runs);
+    }
+
     pub const fn tells(&mut self, tells: Tells) {
         self.tells = tells;
     }
@@ -900,6 +905,7 @@ impl Eye {
         let mut judging = Judging {
             culls: self.culls,
             cuts: self.cuts,
+            most_listed_apart: self.most_listed_apart,
             a_metre_away,
             slots,
             slots_of_the_placings: slots,

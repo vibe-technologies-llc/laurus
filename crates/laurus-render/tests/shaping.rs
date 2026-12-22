@@ -15,8 +15,8 @@ use laurus_core::{
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Effort, Eye, EyeId, Eyes, Glance, Gpu, HeldFor, Loader, Material, MeshId, Part,
-    Placing, Placings, Reveal, Scene, Shape, Shaped, Shot, Sky, Stillness, StoredShape,
+    Aspect, Cut, Cuts, Effort, Eye, EyeId, Eyes, Glance, Gpu, HeldFor, Loader, Material, MeshId,
+    Part, Placing, Placings, Reveal, Scene, Shape, Shaped, Shot, Sky, Stillness, StoredShape,
     StreamedShape, Validation, View,
 };
 
@@ -34,8 +34,13 @@ const TOLD_FROM_A_METRE_AWAY: f32 = 2e-3;
 const WHOLE_WITHIN: f32 = 10.0;
 const HALF_WITHIN: f32 = 50.0;
 const APART: f32 = 60.0;
+const LEAST_PIXELS_OF_A_PLATE: usize = 400;
 const A_SLOW_FRAME: Duration = Duration::from_millis(75);
 const FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN: u32 = 60;
+const WIDE: Size = Size {
+    width: 480,
+    height: 240,
+};
 const SMALL: Size = Size {
     width: 48,
     height: 48,
@@ -291,11 +296,15 @@ fn streamed(loader: &mut Loader, plate: &Arc<Plate>, material: &Material) -> Vec
 }
 
 fn plates(from: &[Arc<Plate>]) -> Lit {
+    plates_of(from, &matt(1.0, 0.0))
+}
+
+fn plates_of(from: &[Arc<Plate>], material: &Material) -> Lit {
     Lit::with(|loader| {
         from.iter()
             .enumerate()
             .flat_map(|(number, plate)| {
-                streamed(loader, plate, &matt(1.0, 0.0))
+                streamed(loader, plate, material)
                     .into_iter()
                     .map(move |mesh| (mesh, Vec3::X * (number as f32 * APART)))
             })
@@ -339,6 +348,80 @@ fn is_as_light_as(lit: &mut Lit, view: View, reflects: f32) -> bool {
     let found = lit.nits(&[], NOON, view, 4);
 
     (found - wanted).abs().max_element() <= wanted.max_element() * 0.01
+}
+
+#[test]
+fn with_more_runs_than_there_is_room_for_the_finest_clusters_are_drawn_and_nothing_is_lost() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let solid = matt(1.0, 0.0);
+    let holed = Material {
+        cut: Cut::Below(0.5),
+        ..solid
+    };
+
+    for material in [solid, holed] {
+        let mut lit = plates_of(
+            &[Plate::lighter_the_finer(), Plate::lighter_the_finer()],
+            &material,
+        );
+
+        looks_and_brings(&mut lit, over(0, 1.0));
+        looks_and_brings(&mut lit, over(1, 1.0));
+
+        let along_both = View {
+            vertical_field: 1.0,
+            ..held(
+                DVec3::new(0.0, 2.0, 0.0),
+                Vec3::new(1.0, -0.2, 0.0),
+                Vec3::Y,
+                NO_STOPS,
+            )
+        };
+        let [roomy, cramped] = [None, Some(0)].map(|room| {
+            let mut eye = Eye::new();
+
+            eye.cuts(Cuts::EveryHierarchy);
+
+            if let Some(runs) = room {
+                eye.lists_apart_no_more_than(runs);
+            }
+
+            let shot = Shot {
+                scene: Scene {
+                    placings: &lit.placings,
+                    sky: NOON,
+                    ..Scene::default()
+                },
+                view: along_both,
+                effort: Effort::LIVE,
+                size: WIDE,
+                since_the_last: A_SLOW_FRAME,
+                reveals: None,
+            };
+
+            lit.studio
+                .sighted(&lit.world, &mut eye, &shot)
+                .expect("a frame that ran")
+                .seen
+        });
+
+        let pixels = || roomy.iter().zip(&cramped);
+        let drawn = || pixels().filter(|(roomy, _)| roomy[0] > 0);
+        let lost = drawn().filter(|(roomy, cramped)| roomy[0] != cramped[0]);
+        let as_cut = drawn().filter(|(roomy, cramped)| roomy == cramped);
+        let finer = drawn().filter(|(roomy, cramped)| cramped[1] < roomy[1]);
+        let coarser = drawn().filter(|(roomy, cramped)| cramped[1] > roomy[1]);
+
+        assert_eq!(lost.count(), 0);
+        assert_eq!(coarser.count(), 0);
+        assert!(as_cut.count() > LEAST_PIXELS_OF_A_PLATE);
+        assert!(finer.count() > LEAST_PIXELS_OF_A_PLATE);
+
+        lit.heard_nothing();
+    }
 }
 
 #[test]

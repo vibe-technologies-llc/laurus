@@ -97,6 +97,7 @@ pub(crate) struct Clusters {
 pub(crate) struct Judging {
     pub culls: Option<Culls>,
     pub cuts: Option<Cuts>,
+    pub most_listed_apart: Option<u32>,
     pub a_metre_away: f32,
     pub slots: u32,
     pub slots_of_the_placings: u32,
@@ -299,7 +300,7 @@ impl Sorted {
 }
 
 impl Clusters {
-    fn room(&self, clusters: u32, looks: u32) -> u32 {
+    fn room(&self, clusters: u32, looks: u32, most_apart: Option<u32>) -> u32 {
         if clusters == 0 {
             return 0;
         }
@@ -307,7 +308,7 @@ impl Clusters {
         let apart = (clusters / 2).saturating_add(self.pages);
 
         apart
-            .min(MOST_DRAWS_LISTED_AT_ONCE)
+            .min(most_apart.unwrap_or(MOST_DRAWS_LISTED_AT_ONCE))
             .max(self.pages)
             .saturating_mul(looks)
     }
@@ -603,7 +604,7 @@ impl<'p, 'a> Culling<'p, 'a> {
 
         let piles = COUNTS + (blocks * SUMS_OF_A_BLOCK + details * looks) * PASSES;
         let clustered = judging.clustered();
-        let room = clustered.room(clustered.solid, looks);
+        let room = clustered.room(clustered.solid, looks, judging.most_listed_apart);
 
         Self {
             piles,
@@ -622,10 +623,12 @@ impl<'p, 'a> Culling<'p, 'a> {
     }
 
     fn rooms_for_the_clusters(&self) -> [u32; 2] {
-        let clustered = self.readied.judging.clustered();
+        let judging = &self.readied.judging;
+        let clustered = judging.clustered();
 
-        [clustered.solid, clustered.cut]
-            .map(|clusters| clustered.room(clusters, self.tallying.looks))
+        [clustered.solid, clustered.cut].map(|clusters| {
+            clustered.room(clusters, self.tallying.looks, judging.most_listed_apart)
+        })
     }
 
     fn most(&self) -> [u32; 2] {
@@ -1096,6 +1099,7 @@ mod tests {
         Judging {
             culls: None,
             cuts,
+            most_listed_apart: None,
             a_metre_away: 1e-3,
             slots: 64,
             slots_of_the_placings: 64,
@@ -1140,7 +1144,7 @@ mod tests {
                 solid: clusters,
                 ..Clusters::default()
             }
-            .room(clusters, 1);
+            .room(clusters, 1, None);
 
             assert!(room >= pages, "{pages}: {room}");
             assert!(
@@ -1149,7 +1153,7 @@ mod tests {
             );
         }
 
-        assert_eq!(Clusters::default().room(0, 1), 0);
+        assert_eq!(Clusters::default().room(0, 1, None), 0);
     }
 
     #[test]
