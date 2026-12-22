@@ -1,4 +1,5 @@
 pub(crate) mod apart;
+mod unfolded;
 
 use std::{borrow::Cow, io::Cursor};
 
@@ -10,7 +11,7 @@ pub use self::apart::{Levels, Since};
 pub(crate) use self::apart::{Unread, read, with_levels_read_apart};
 use crate::{
     block,
-    cells::{Laid, ReadAs, Tags, laid_out},
+    cells::{Cells, Laid, ReadAs, Tags, laid_out},
     dds,
     error::{Error, Result},
     ktx2::{self, Held},
@@ -46,48 +47,6 @@ struct Level {
 }
 
 impl Texture {
-    pub fn unfolded(&self) -> Option<Coloured> {
-        const ACROSS: usize = 4;
-
-        if !matches!(
-            self.coding,
-            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks
-        ) {
-            return None;
-        }
-
-        let (blocks, _) = self.levels.first()?.as_chunks::<{ block::BYTES }>();
-        let (width, height) = (self.width as usize, self.height as usize);
-        let across = width.div_ceil(ACROSS);
-        let unfolded: Vec<[[u8; 4]; block::PIXELS]> = blocks
-            .par_iter()
-            .with_min_len(LEVELS_AT_ONCE)
-            .map(|block| {
-                let mut pixels = [[0; 4]; block::PIXELS];
-
-                bcdec_rs::bc7(block, pixels.as_flattened_mut(), ACROSS * 4);
-                pixels
-            })
-            .collect();
-
-        let pixels = (0..width * height)
-            .map(|at| {
-                let (x, y) = (at % width, at / width);
-
-                unfolded[y / ACROSS * across + x / ACROSS][y % ACROSS * ACROSS + x % ACROSS]
-            })
-            .collect();
-
-        Some(Coloured {
-            picture: Picture {
-                width: self.width,
-                height: self.height,
-                pixels,
-            },
-            colours: self.colours,
-        })
-    }
-
     pub fn least_alpha(&self) -> u8 {
         let texels = self.levels.first().map_or(&[][..], Vec::as_slice);
 
@@ -416,6 +375,17 @@ fn heeded(read_as: ReadAs) -> Tags {
     }
 }
 
+fn levels_are_ours_to_make(blocks: &Texture, read_as: ReadAs, tags: Tags) -> bool {
+    let holds_cells = read_as.cells != Cells::Whole;
+    let changes_space = tags == Tags::IntoTheWorkingSpace && blocks.colours != ColoursIn::Working;
+
+    holds_cells || changes_space
+}
+
+pub(crate) fn is_in_blocks(bytes: &[u8]) -> bool {
+    dds::is_dds(bytes) || ktx2::is_ktx2(bytes) && ktx2::holds_blocks(bytes)
+}
+
 fn pictured(bytes: &[u8], tags: Tags) -> Result<Coloured> {
     match tags {
         Tags::PassedOver => Ok(Coloured {
@@ -441,18 +411,21 @@ impl Texture {
             Held::Picture(pictured(bytes, tags)?)
         };
 
-        let held = match (held, tags) {
-            (Held::Blocks(texture), Tags::IntoTheWorkingSpace) => {
-                match texture
-                    .unfolded()
-                    .filter(|_| texture.colours != ColoursIn::Working)
-                {
-                    Some(picture) => Held::Picture(picture),
-                    None => Held::Blocks(texture),
-                }
-            }
+        let given = match &held {
+            Held::Blocks(texture) if read_as.cells == Cells::Adjoining => texture
+                .levels
+                .first()
+                .cloned()
+                .zip(Some(role.coding_of_blocks(texture.coding))),
 
-            (held, _) => held,
+            Held::Blocks(_) | Held::Picture(_) => None,
+        };
+        let held = match held {
+            Held::Blocks(texture) if levels_are_ours_to_make(&texture, read_as, tags) => texture
+                .unfolded_for(role)
+                .map_or(Held::Blocks(texture), Held::Picture),
+
+            held => held,
         };
 
         Ok(match held {
@@ -477,10 +450,16 @@ impl Texture {
                     Tags::IntoTheWorkingSpace => picture.kept_in(ColoursIn::Working),
                 };
 
-                Self {
-                    colours,
-                    ..cooked_in_cells(&picture, read_as)
+                let mut cooked = cooked_in_cells(&picture, read_as);
+
+                if let Some((finest, coding)) = given
+                    && coding == cooked.coding
+                    && tags != Tags::IntoTheWorkingSpace
+                {
+                    cooked.levels[0] = finest;
                 }
+
+                Self { colours, ..cooked }
             }
         })
     }

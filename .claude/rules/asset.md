@@ -404,7 +404,9 @@ of a processor's time on Intel's curtains alone.
   says it is sRGB, or says nothing, keeps its name. The space is stored in the byte that also says whether there are cells
   (`flags_of`); a texture stored before is of BT.709, and a space not known is refused.
 - **A DDS is taken as it is**, its blocks read in the curve its role asks for. Roughness then sits
-  where glTF puts it, which `RoughnessIn` says.
+  where glTF puts it, which `RoughnessIn` says. One that holds tiles or frames is unfolded and given levels of our own
+  instead (`unfolded_for`, `2d.md`), of two channels and of four alike, and so is a KTX2 of blocks. What it is kept under then
+  says so (`is_in_blocks`), so one cooked with the levels it brought is not taken for it.
 - **A KTX2 is a file around one of three things** (`ktx2.rs`). BC5 and BC7 are ours already and are taken as a DDS is, to the
   bit and with every level they bring. BC1, BC3 and BC4 are unfolded to pixels (`Older`), and what Basis Universal packed,
   ETC1S or UASTC, is drawn out to pixels too, and both are cooked as a PNG would be, with levels of our own: blocks made

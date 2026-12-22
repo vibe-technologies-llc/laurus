@@ -61,6 +61,7 @@ use crate::{
     texture::{
         self, Role, Since, Texture,
         apart::tests::{in_one_piece, with_right_digests as with_right_digests_of_levels},
+        is_in_blocks,
     },
 };
 
@@ -764,6 +765,25 @@ fn is_a_picture(bytes: &[u8]) -> Verdict {
     Verdict::of(&read.map(|_| ()))
 }
 
+fn levels_of_our_own_hold(blocks: &[u8]) {
+    if !is_in_blocks(blocks) {
+        return;
+    }
+
+    for (role, cells) in [
+        (Role::Colour, Cells::Frames([2, 1])),
+        (Role::Normal, Cells::Adjoining),
+    ] {
+        let read_as = ReadAs {
+            role,
+            cells,
+            ..role.into()
+        };
+
+        texture_holds(&Texture::from_source(blocks, read_as).expect("what was read already"));
+    }
+}
+
 #[test]
 fn a_dds_of_any_bytes_is_a_texture_or_refused() {
     Fuzzer::of_bytes(ddses()).each(|bytes| {
@@ -771,6 +791,7 @@ fn a_dds_of_any_bytes_is_a_texture_or_refused() {
 
         if let Ok(texture) = &read {
             texture_holds(texture);
+            levels_of_our_own_hold(bytes);
         }
 
         Verdict::of(&read)
@@ -842,7 +863,10 @@ fn a_ktx2_of_any_bytes_is_a_texture_or_refused() {
             let read = ktx2::read(bytes);
 
             match &read {
-                Ok(Held::Blocks(texture)) => texture_holds(texture),
+                Ok(Held::Blocks(texture)) => {
+                    texture_holds(texture);
+                    levels_of_our_own_hold(bytes);
+                }
 
                 Ok(Held::Picture(Coloured { picture, .. })) => assert_eq!(
                     picture.pixels.len(),

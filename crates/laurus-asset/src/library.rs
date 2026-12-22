@@ -27,7 +27,7 @@ use crate::{
         pages::{Begun, HowFar},
     },
     picture::{Picture, decoded, misread_of},
-    texture::{Levels, Role, Since, Texture},
+    texture::{Levels, Role, Since, Texture, is_in_blocks},
     tidied::Tidied,
 };
 
@@ -114,7 +114,7 @@ fn name_of_a_model([model, textures]: [u32; 2], source: &[&[u8]]) -> [u8; BYTES_
 
 fn name_of_a_texture(source: &[u8], read_as: ReadAs) -> [u8; BYTES_OF_A_NAME] {
     let role = read_as.role.tag();
-    let cells = read_as.cells.tag();
+    let cells = read_as.cells.tag(is_in_blocks(source));
     let colours = read_as.tag_of_its_colours(source);
 
     let kind: &[u8] = match (cells, colours) {
@@ -520,6 +520,54 @@ mod tests {
         for (at, one) in names.iter().enumerate() {
             assert!(!names[at + 1..].contains(one), "{at}");
         }
+    }
+
+    #[test]
+    fn a_picture_in_blocks_keeps_its_name_read_whole_and_has_others_where_its_levels_are_ours() {
+        const HEADER_OF_A_DDS: &[u8] = b"DDS ";
+
+        let read_as = |cells| ReadAs {
+            role: Role::Colour,
+            cells,
+            ..Role::Colour.into()
+        };
+        let as_before = |cells: &[&[u8]], source| match cells {
+            [] => named(
+                b"texture",
+                TEXTURES_COOKED_AS,
+                &[&Role::Colour.tag(), source],
+            ),
+
+            [cells, ..] => named(
+                b"texture in cells",
+                TEXTURES_COOKED_AS,
+                &[&Role::Colour.tag(), cells, source],
+            ),
+        };
+        let name = |source, cells| name_of_a_texture(source, read_as(cells));
+        let squares = [1, 16, 0, 0, 0, 16, 0, 0, 0];
+
+        assert_eq!(
+            name(HEADER_OF_A_DDS, Cells::Whole),
+            as_before(&[], HEADER_OF_A_DDS)
+        );
+        assert_ne!(
+            name(HEADER_OF_A_DDS, Cells::Adjoining),
+            as_before(&[], HEADER_OF_A_DDS)
+        );
+        assert_ne!(
+            name(HEADER_OF_A_DDS, Cells::Squares(16)),
+            as_before(&[&squares], HEADER_OF_A_DDS)
+        );
+
+        assert_eq!(
+            name(b"a picture", Cells::Adjoining),
+            as_before(&[], b"a picture")
+        );
+        assert_eq!(
+            name(b"a picture", Cells::Squares(16)),
+            as_before(&[&squares], b"a picture")
+        );
     }
 
     #[test]

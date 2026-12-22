@@ -270,8 +270,10 @@ impl Look {
 }
 
 const fn cells_of_a_sheet(nearest: bool, sheet: Sheet) -> Cells {
-    if nearest || sheet.is_one_picture() {
+    if sheet.is_one_picture() {
         Cells::Whole
+    } else if nearest {
+        Cells::Adjoining
     } else {
         Cells::Frames([sheet.columns, sheet.rows])
     }
@@ -279,7 +281,7 @@ const fn cells_of_a_sheet(nearest: bool, sheet: Sheet) -> Cells {
 
 const fn cells_of_a_tileset(tilemap: &Tilemap) -> Cells {
     if tilemap.nearest {
-        Cells::Whole
+        Cells::Adjoining
     } else {
         Cells::Squares(tilemap.pixels)
     }
@@ -477,7 +479,7 @@ impl Dresser {
                     "the normals or the glow of a sheet or a tileset are not cut as it is, so its neighbours bleed into each other from afar"
                 );
 
-                (read_in(Cells::Whole), None)
+                (read_in(cells.without_room()), None)
             }
         }
     }
@@ -499,7 +501,11 @@ impl Dresser {
             return [colour, relief, glow];
         }
 
-        let cells = if laid.is_some() { cells } else { Cells::Whole };
+        let cells = if laid.is_some() {
+            cells
+        } else {
+            cells.without_room()
+        };
         let in_the_working_space =
             |file, used| self.picture(file, used, (cells, Tags::IntoTheWorkingSpace));
 

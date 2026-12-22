@@ -11,11 +11,13 @@ use crate::{
 const TEXELS_ACROSS_A_BLOCK: u32 = 4;
 const TEXELS_BESIDE_A_CELL_AT_ITS_COARSEST: u32 = 2;
 const LEAST_TEXELS_ACROSS_A_CELL: u32 = 8;
+const UNFOLDED_FROM_BLOCKS: u8 = 1 << 7;
 
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cells {
     #[default]
     Whole,
+    Adjoining,
     Squares(u32),
     Frames([u32; 2]),
 }
@@ -76,13 +78,27 @@ impl ReadAs {
 }
 
 impl Cells {
-    pub(crate) fn tag(self) -> Option<[u8; 9]> {
+    pub const fn without_room(self) -> Self {
+        match self {
+            Self::Whole => Self::Whole,
+            Self::Adjoining | Self::Squares(_) | Self::Frames(_) => Self::Adjoining,
+        }
+    }
+
+    pub(crate) fn tag(self, is_in_blocks: bool) -> Option<[u8; 9]> {
         let (kind, [across, down]) = match self {
             Self::Whole => return None,
+            Self::Adjoining if !is_in_blocks => return None,
+            Self::Adjoining => (3, [0; 2]),
             Self::Squares(side) => (1, [side, side]),
             Self::Frames(count) => (2, count),
         };
 
+        let kind = if is_in_blocks {
+            kind | UNFOLDED_FROM_BLOCKS
+        } else {
+            kind
+        };
         let mut tag = [kind; 9];
 
         tag[1..5].copy_from_slice(&across.to_le_bytes());
@@ -93,7 +109,7 @@ impl Cells {
 
     fn cell_and_count(self, source: [u32; 2]) -> Option<([u32; 2], [u32; 2])> {
         let (cell, count) = match self {
-            Self::Whole | Self::Squares(0) => return None,
+            Self::Whole | Self::Adjoining | Self::Squares(0) => return None,
             Self::Squares(side) => ([side; 2], source.map(|along| along / side)),
 
             Self::Frames(count) => (
@@ -112,7 +128,7 @@ impl Cells {
 
     fn starts(self, cell: u32, count: u32, source: u32) -> u32 {
         match self {
-            Self::Whole => 0,
+            Self::Whole | Self::Adjoining => 0,
             Self::Squares(side) => cell * side,
             Self::Frames(_) => (u64::from(cell) * u64::from(source) / u64::from(count)) as u32,
         }

@@ -175,6 +175,13 @@ fn unpacked(stored: &[u8], wanted: usize) -> Result<Vec<u8>> {
     }
 }
 
+pub fn holds_blocks(bytes: &[u8]) -> bool {
+    File(bytes)
+        .number(FORMAT_AT)
+        .and_then(form_of)
+        .is_ok_and(|form| matches!(form, Form::Ours(_)))
+}
+
 pub fn colours_in(bytes: &[u8]) -> ColoursIn {
     File(bytes).colours()
 }

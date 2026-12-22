@@ -294,13 +294,13 @@ sun_bearing = 180.0
 
 [entities.nearest]
 place.at = [-2.5, 1.75, 0.0]
-tilemap = { tileset = "tiles.png", pixels = 16, metres = 0.03125, nearest = true, tiles = """
+tilemap = { tileset = "SET", pixels = 16, metres = 0.03125, nearest = true, tiles = """
 ROWS
 """ }
 
 [entities.smooth]
 place.at = [0.5, 1.75, 0.0]
-tilemap = { tileset = "tiles.png", pixels = 16, metres = 0.03125, tiles = """
+tilemap = { tileset = "SET", pixels = 16, metres = 0.03125, tiles = """
 ROWS
 """ }
 
@@ -316,6 +316,58 @@ fn bled_green(pixels: &[u8], across: [f64; 2]) -> f64 {
     let [red, green, blue] = channels_over(pixels, across, [0.0, 1.5]);
 
     (green - blue) / red.max(1.0)
+}
+
+fn block_of_one_colour(colour: [u8; 3]) -> [u8; 16] {
+    const MODE: u128 = 1 << 5;
+    const OPAQUE: u128 = 0xFFFF << 50;
+
+    let ends = (0..).zip(colour).fold(0, |bits, (channel, part)| {
+        let part = u128::from(part >> 1);
+
+        bits | (part | part << 7) << (8 + channel * 14)
+    });
+
+    (MODE | OPAQUE | ends).to_le_bytes()
+}
+
+fn blocks_whose_coarser_levels_are_a_neighbours() -> Vec<u8> {
+    const BLOCKS_OF_FOUR_CURVED_CHANNELS: u32 = 99;
+    const BYTES_OF_THE_HEADER: usize = 148;
+    const LEVELS: u32 = 6;
+
+    let (wide, high) = (SIDE * 2, SIDE);
+    let mut bytes = b"DDS ".to_vec();
+
+    bytes.resize(BYTES_OF_THE_HEADER, 0);
+
+    for (at, number) in [
+        (12, high),
+        (16, wide),
+        (28, LEVELS),
+        (84, u32::from_le_bytes(*b"DX10")),
+        (128, BLOCKS_OF_FOUR_CURVED_CHANNELS),
+        (132, 3),
+        (140, 1),
+    ] {
+        bytes[at..at + 4].copy_from_slice(&number.to_le_bytes());
+    }
+
+    for level in 0..LEVELS {
+        let blocks = [wide, high].map(|side| (side >> level).max(1).div_ceil(4));
+
+        for at in 0..blocks[0] * blocks[1] {
+            let is_the_first_tile = level == 0 && at % blocks[0] < blocks[0] / 2;
+
+            bytes.extend(block_of_one_colour(if is_the_first_tile {
+                [200, 0, 0]
+            } else {
+                [0, 200, 0]
+            }));
+        }
+    }
+
+    bytes
 }
 
 #[test]
@@ -336,33 +388,45 @@ fn a_tileset_seen_from_afar_never_bleeds_a_tile_into_its_neighbour_read_nearest_
             [0, 200, 0, 255]
         }
     });
-    fs::write(scratch.path("scene.toml"), TILES.replace("ROWS", &rows)).expect("a scene");
-
-    let mut stage = Stage::open(
-        &gpu,
-        &scratch.path("scene.toml"),
-        &scratch.folders(),
-        Game::default(),
+    fs::write(
+        scratch.path("tiles.dds"),
+        blocks_whose_coarser_levels_are_a_neighbours(),
     )
-    .expect("a scene");
+    .expect("a set in blocks");
 
-    for lighting in [Lighting::Traced, Lighting::Rasterized] {
-        stage.lit_by(Some(lighting));
+    for set in ["tiles.png", "tiles.dds"] {
+        fs::write(
+            scratch.path("scene.toml"),
+            TILES.replace("ROWS", &rows).replace("SET", set),
+        )
+        .expect("a scene");
 
-        captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
 
-        let (_, pixels) = shown(&into);
-        let nearest = bled_green(&pixels, [-2.3, -0.7]);
-        let smooth = bled_green(&pixels, [0.7, 2.3]);
+        for lighting in [Lighting::Traced, Lighting::Rasterized] {
+            stage.lit_by(Some(lighting));
 
-        assert!(
-            nearest < 0.02,
-            "{lighting:?}: a tile read nearest from afar took {nearest} of its red in green"
-        );
-        assert!(
-            smooth < 0.02,
-            "{lighting:?}: a tile read smooth from afar took {smooth} of its red in green"
-        );
+            captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+
+            let (_, pixels) = shown(&into);
+            let nearest = bled_green(&pixels, [-2.3, -0.7]);
+            let smooth = bled_green(&pixels, [0.7, 2.3]);
+
+            assert!(
+                nearest < 0.02,
+                "{set}, {lighting:?}: a tile read nearest from afar took {nearest} of its red in green"
+            );
+            assert!(
+                smooth < 0.02,
+                "{set}, {lighting:?}: a tile read smooth from afar took {smooth} of its red in green"
+            );
+        }
     }
 
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
