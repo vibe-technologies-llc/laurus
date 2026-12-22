@@ -395,6 +395,7 @@ impl Field {
                 all_within,
                 widens_to: WIDENS_TO,
                 bows: self.asked.strewn.sways,
+                yields: self.asked.strewn.yields,
             }));
         }
     }

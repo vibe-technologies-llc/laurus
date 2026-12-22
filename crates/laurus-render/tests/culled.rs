@@ -224,6 +224,7 @@ impl Yard {
             all_within: 14.0,
             widens_to: 2.0,
             bows: 0.5,
+            yields: 0.0,
         }
     }
 

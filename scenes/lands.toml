@@ -145,6 +145,31 @@ parent = "stream"
 place.at = [46.5, -0.05, 120.0]
 point.rank = 11
 
+[entities.stroller]
+name = "who goes round in the meadow"
+place.at = [-4.0, 10.4, 8.0]
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+script.file = "scripts/rounds.rhai"
+
+[entities.stroller-paces]
+parent = "stroller"
+space = { name = "paces", x = "going_along" }
+
+[entities.stroller-stands]
+parent = "stroller"
+gait = { of = "paces", clip = "stand" }
+
+[entities.stroller-walks]
+parent = "stroller"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.meadow]
+name = "meadow"
+place = { at = [-3.0, 12.4, 15.0], bearing = 25.0, pitch = -30.0 }
+view = {}
+
 [entities.road]
 name = "road"
 place = { at = [-30.0, 14.6, 17.0], bearing = 40.0, pitch = -10.0 }

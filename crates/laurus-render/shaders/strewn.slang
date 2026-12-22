@@ -22,6 +22,11 @@ struct Crowd
     float widensTo;
     float bows;
     float largest;
+    float yields;
+    uint firstTrod;
+    uint trod;
+    uint firstTrodBefore;
+    uint trodBefore;
     float2 gustsAt;
     float2 gustsAtBefore;
     float2 fluttersAt;
@@ -49,6 +54,29 @@ struct Share
     uint first;
 };
 
+struct Trod
+{
+    float3 from;
+    float radius;
+    float3 to;
+    float2 risen;
+};
+
+struct Lying
+{
+    float2 toward;
+    float share;
+};
+
+struct Blown
+{
+    float2 gustsAt;
+    float2 fluttersAt;
+    uint firstTrod;
+    uint trod;
+    float2 itself;
+};
+
 struct Strewing
 {
     float2 blows;
@@ -60,6 +88,7 @@ struct Strewing
 [[vk::binding(8, 0)]] RWStructuredBuffer<Instance> allInstances;
 [[vk::binding(9, 0)]] RWStructuredBuffer<Standing> allStanding;
 [[vk::binding(10, 0)]] RWStructuredBuffer<Boxed> allBoxes;
+[[vk::binding(11, 0)]] StructuredBuffer<Trod> trods;
 [[vk::push_constant]] Strewing strewing;
 
 static const uint NO_CROWD = 0xffffffff;
@@ -72,6 +101,12 @@ static const float METRES_OF_A_FLUTTER = 1.7;
 static const float LEAST_OF_A_GUST = 0.25;
 static const float MOST_OF_A_GUST = 1.5;
 static const float FLUTTERS_BY = 0.35;
+static const float LIES_WITHIN = 0.8;
+static const float STANDS_PAST = 1.4;
+static const float SHARE_OF_IT_THAT_IS_STOOD_ON = 0.6;
+static const float PUSHED_AHEAD = 0.7;
+static const float LIES_LEANING = 2.6;
+static const float LEAST_OF_A_PUSH = 0.2;
 
 struct Sprig
 {
@@ -130,6 +165,46 @@ float2 bentBy(Crowd crowd, float2 aside, float2 gustsAt, float2 fluttersAt)
         + (blows * flutter + float2(-blows.y, blows.x) * flutter * 0.7) * FLUTTERS_BY;
 }
 
+Lying lyingAt(uint first, uint count, float3 place, float2 itself)
+{
+    Lying lying;
+    float2 pushed = 0.0;
+    float high = itself.x;
+    float widened = itself.y * SHARE_OF_IT_THAT_IS_STOOD_ON;
+
+    lying.toward = 0.0;
+    lying.share = 0.0;
+
+    for (uint number = 0; number < count; number++)
+    {
+        Trod trod = trods[first + number];
+        float3 goes = trod.to - trod.from;
+        float across = dot(goes.xz, goes.xz);
+        float along = saturate(dot(place.xz - trod.from.xz, goes.xz) / max(across, 1e-8));
+        float3 foot = trod.from + goes * along;
+        float2 aside = (place.xz - foot.xz) / (trod.radius + widened);
+        float off = max(abs(foot.y - place.y) / max(high, 1e-4) - 0.5, 0.0);
+        float risen = lerp(trod.risen.x, trod.risen.y, along);
+        float under = (1.0 - smoothstep(LIES_WITHIN, STANDS_PAST, length(aside)))
+            * (1.0 - smoothstep(0.0, 1.0, off))
+            * (1.0 - smoothstep(0.0, 1.0, risen));
+
+        if (under <= 0.0)
+        {
+            continue;
+        }
+
+        float2 toward = aside + goes.xz * (PUSHED_AHEAD / max(sqrt(across), 1e-4));
+
+        pushed += toward * (under / max(length(toward), LEAST_OF_A_PUSH));
+        lying.share = max(lying.share, under);
+    }
+
+    lying.toward = pushed * (lying.share / max(length(pushed), LEAST_OF_A_PUSH * max(lying.share, 1e-4)));
+
+    return lying;
+}
+
 uint detailOf(Crowd crowd, Sprig sprig)
 {
     float3x4 rows = crowd.worldFromBed;
@@ -148,7 +223,7 @@ uint detailOf(Crowd crowd, Sprig sprig)
     return crowd.firstDetail + found;
 }
 
-float3x4 standsAt(Crowd crowd, float4 grid, Sprig sprig, float3x4 worldFromBed, float2 gustsAt, float2 fluttersAt)
+float3x4 standsAt(Crowd crowd, float4 grid, Sprig sprig, float3x4 worldFromBed, Blown blown)
 {
     float3x3 turned = float3x3(worldFromBed[0].xyz, worldFromBed[1].xyz, worldFromBed[2].xyz);
     float3 origin = float3(worldFromBed[0].w, worldFromBed[1].w, worldFromBed[2].w);
@@ -168,7 +243,14 @@ float3x4 standsAt(Crowd crowd, float4 grid, Sprig sprig, float3x4 worldFromBed, 
     float3 z = cross(x, sprig.up);
     float3 up = mul(turned, sprig.up);
     float tall = length(up);
-    float2 bent = bentBy(crowd, aside.xz, gustsAt, fluttersAt);
+    float2 bent = bentBy(crowd, aside.xz, blown.gustsAt, blown.fluttersAt);
+
+    if (blown.trod > 0)
+    {
+        Lying lying = lyingAt(blown.firstTrod, blown.trod, place, blown.itself * (tall * size));
+
+        bent = bent * (1.0 - lying.share * crowd.yields) + lying.toward * (LIES_LEANING * crowd.yields);
+    }
 
     up = normalize(up / max(tall, 1e-6) + float3(bent.x, 0.0, bent.y)) * tall * size;
     x = mul(turned, x) * wide;
@@ -209,6 +291,11 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     Sprig sprig = Sprig.of(crowd, member);
     uint which = detailOf(crowd, sprig);
     Detail detail = details[which];
+    Detail finest = details[crowd.firstDetail];
+    float3 halves = finest.boxHalves * finest.grid.w;
+    float2 itself = float2(
+        finest.grid.y + (finest.boxCentre.y + finest.boxHalves.y) * finest.grid.w,
+        max(halves.x, halves.z));
     Instance instance;
 
     instance.worldFromGrid = standsAt(
@@ -216,15 +303,13 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
         detail.grid,
         sprig,
         crowd.worldFromBed,
-        crowd.gustsAt,
-        crowd.fluttersAt);
+        Blown(crowd.gustsAt, crowd.fluttersAt, crowd.firstTrod, crowd.trod, itself));
     instance.worldFromGridBefore = standsAt(
         crowd,
         detail.grid,
         sprig,
         crowd.worldFromBedBefore,
-        crowd.gustsAtBefore,
-        crowd.fluttersAtBefore);
+        Blown(crowd.gustsAtBefore, crowd.fluttersAtBefore, crowd.firstTrodBefore, crowd.trodBefore, itself));
     instance.corners = detail.corners;
     instance.cornersBefore = detail.corners;
     instance.indices = detail.indices;

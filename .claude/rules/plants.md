@@ -5,11 +5,14 @@ paths:
   - "crates/laurus-asset/src/plain/grown.rs"
   - "crates/laurus-render/src/crowd.rs"
   - "crates/laurus-render/tests/crowds.rs"
+  - "crates/laurus-render/src/trodden.rs"
   - "crates/laurus-render/shaders/strewn.slang"
   - "crates/laurus-runtime/src/strewn.rs"
   - "crates/laurus-runtime/src/strewn/**"
   - "crates/laurus-runtime/tests/strewn.rs"
   - "crates/laurus-physics/src/thickets.rs"
+  - "crates/laurus-physics/src/thickets/**"
+  - "crates/laurus-physics/src/trodden.rs"
   - "crates/laurus-scene/src/parts.rs"
 ---
 
@@ -56,6 +59,21 @@ paths:
 - **Leaves and blades let light through** (`render.md`): `Plant` writes the share into its materials, for grass and broad
   leaves nearly as much as they throw back and for needles little of it. Without it a meadow seen against the sun was
   black. It costs about a millisecond of the meadow's.
+
+## Underfoot
+
+- **What `yields` lies down under who treads on it and stands again** `SECONDS_UNTIL_IT_STANDS_AGAIN` after they left.
+  `growth_is_trodden` keeps a trail of marks behind every walker and loose body, a mark each `METRES_BETWEEN_MARKS`, with
+  the second it was left at, and forgets those that stand again (`Trodden`); with nothing that yields it keeps none.
+- **Nothing is counted down a frame at a time**: how far a blade has risen is worked out from the clock and the second it was left,
+  so it is the same at any number of frames
+  (`grass_that_was_trodden_stands_again_after_the_same_time_at_any_number_of_frames_a_second`).
+- **The shader bends them** (`lyingAt`), where it stands them, so the eye, every ray and every map see the same: each patch is told
+  the stretches of trails that reach it, no more than `MOST_OVER_A_CROWD`, and a tuft leans by the nearest, more the nearer it is, aside at the
+  trail's edge and along it in its middle. It passes over from standing to lying with distance, so nothing jumps as someone comes. What passes
+  above their tips leaves them. The model is leaned whole, a tuft at a time, so the smaller the tuft the
+  finer the trail.
+- What a trail costs is what is near it: with one walker nothing that can be measured.
 
 ## Solid ones
 

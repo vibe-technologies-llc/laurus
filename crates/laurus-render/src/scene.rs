@@ -13,6 +13,7 @@ use crate::{
     rings::Stirring,
     stillness::Stillness,
     swell::Swell,
+    trodden::Trod,
     world::MeshId,
 };
 
@@ -231,6 +232,7 @@ pub struct Fog {
 pub struct Scene<'a> {
     pub placings: &'a Placings,
     pub crowds: &'a [Crowd],
+    pub trod: &'a [Trod],
     pub wind: Option<Wind>,
     pub stirring: Option<Stirring<'a>>,
     pub lamps: &'a [Lamp],

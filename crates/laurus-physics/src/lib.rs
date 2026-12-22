@@ -30,6 +30,7 @@ mod still;
 mod stirs;
 mod swells;
 mod thickets;
+mod trodden;
 mod underfoot;
 mod underway;
 mod vehicles;
@@ -65,6 +66,7 @@ pub use crate::{
     still::{Felt, Stood},
     stirs::{Stir, Stirred, Stirs, waters_are_stirred},
     thickets::{Grove, Grows, Stem, Thicket, thickets_stand},
+    trodden::{SECONDS_UNTIL_IT_STANDS_AGAIN, Trod, Trodden, growth_is_trodden},
     underfoot::{ground_under, who_walks},
     underway::{
         Again, Beside, Spinning, Underway, all_go_on_as, bodies_about, drives_again, goes_on_as,

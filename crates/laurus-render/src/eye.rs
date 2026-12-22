@@ -29,6 +29,7 @@ use crate::{
     stood::{Moved, Stood, Strewing},
     sunward::Sunward,
     swell::{Tide, gusting, part_of_the_round, raised_over},
+    trodden::{Listed, Treading, Treads, Trod, those_near},
     wanted::{Heeded, Tells, Wants},
     world::{MeshId, Stock, Watching, World},
 };
@@ -173,6 +174,7 @@ struct Looked {
     shown: Size,
     placings: Edition,
     crowds: Vec<Crowd>,
+    trod: Vec<Trod>,
     wind: Option<Wind>,
     rings: Option<RingsShown>,
     lamps: Vec<Lamp>,
@@ -191,6 +193,7 @@ impl Looked {
             crowds: &self.crowds,
             wind: self.wind.as_ref(),
             eye: self.view.position,
+            trod: &self.trod,
         }
     }
 }
@@ -322,6 +325,7 @@ pub(crate) struct Strewn {
     pub crowds: Vec<u8>,
     pub details: Vec<u8>,
     pub shares: Vec<u8>,
+    pub trod: Vec<u8>,
     pub blows: [f32; 2],
     pub meshes: Vec<MeshId>,
     pub standing: Vec<Standing>,
@@ -449,10 +453,14 @@ fn strewn(
         crowds: Vec::new(),
         details: Vec::new(),
         shares: Vec::new(),
+        trod: Vec::new(),
         blows: looked.wind.as_ref().map_or([0.0; 2], Wind::leans),
         meshes: Vec::new(),
         standing: Vec::with_capacity(looked.crowds.len()),
     };
+
+    let mut treads = Treads::default();
+    let treading = [looked, before].map(|seen| Treading::seen_from(&seen.trod, seen.view.position));
 
     for (number, crowd) in looked.crowds.iter().enumerate() {
         let bed = world.bed(crowd.bed)?;
@@ -491,12 +499,18 @@ fn strewn(
         }
 
         let was = crowd_before(&before.crowds, number, crowd);
+        let ball = (crowd.yields > 0.0).then(|| crowd.ball(world)).flatten();
+        let trod = treading
+            .each_ref()
+            .map(|treading| ball.map_or(Listed::default(), |ball| treads.over(&ball, treading)));
+
         let written = crowd.written(
             bed,
             (&standing, stood.get(&(crowd.whose, crowd.bed))),
             [from, before.view.position],
             was,
             [looked.wind.as_ref(), before.wind.as_ref()],
+            trod,
         );
 
         strewn.crowds.extend(written.bytes());
@@ -514,6 +528,7 @@ fn strewn(
     judging.slots = slots as u32;
     judging.listed = listed as u32;
     strewn.shares = shares(&strewn.standing);
+    strewn.trod = treads.bytes();
 
     Ok((!strewn.standing.is_empty()).then_some(strewn))
 }
@@ -716,6 +731,11 @@ impl Eye {
             shown,
             placings: scene.placings.edition(),
             crowds: scene.crowds.to_vec(),
+            trod: if scene.crowds.iter().any(|crowd| crowd.yields > 0.0) {
+                those_near(scene.trod, view.position)
+            } else {
+                Vec::new()
+            },
             wind: scene.wind.filter(|_| is_blown || scene.clouds.is_some()),
             rings: is_waved
                 .then(|| Rings::shows(scene.stirring.as_ref()))

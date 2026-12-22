@@ -9,6 +9,7 @@ use crate::{
     eye::in_columns,
     shaders,
     stood::Ball,
+    trodden::Listed,
     world::{AT_A_CORNER, Mesh, MeshId, World},
 };
 
@@ -58,6 +59,7 @@ pub struct Crowd {
     pub all_within: f32,
     pub widens_to: f32,
     pub bows: f32,
+    pub yields: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -303,6 +305,7 @@ impl Crowd {
         [from, from_before]: [DVec3; 2],
         was: &Self,
         winds: [Option<&Wind>; 2],
+        [trod, trod_before]: [Listed; 2],
     ) -> shaders::Crowd {
         let Grid { centre, half } = bed.over;
         let [now, before] = winds.map(|wind| {
@@ -328,6 +331,11 @@ impl Crowd {
             all_within: self.all_within,
             widens_to: self.widens_to,
             bows: self.bows,
+            yields: self.yields,
+            first_trod: trod.first,
+            trod: trod.count,
+            first_trod_before: trod_before.first,
+            trod_before: trod_before.count,
             largest: bed.largest,
             gusts_at: now.gusts,
             gusts_at_before: before.gusts,

@@ -6,7 +6,7 @@ use laurus_core::{Beside, Besides, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
     BedId, Crowd, Detail, Details, Effort, Error, Gpu, Lamp, Lit, Loader, MeshId, Placing,
-    Placings, Scene, Shot, Sky, Sprig, Stillness, Studio, Validation, View, Wind, World,
+    Placings, Scene, Shot, Sky, Sprig, Stillness, Studio, Trod, Validation, View, Wind, World,
 };
 
 use crate::{
@@ -32,6 +32,7 @@ struct Field {
     bed: BedId,
     sky: Sky,
     lamps: Vec<Lamp>,
+    trod: Vec<Trod>,
 }
 
 fn fins(goes_at: impl Fn(usize) -> f32) -> Vec<Sprig> {
@@ -106,6 +107,7 @@ impl Field {
                 ..Sky::default()
             },
             lamps: Vec::new(),
+            trod: Vec::new(),
         }
     }
 
@@ -119,6 +121,7 @@ impl Field {
             all_within: 1000.0,
             widens_to: 1.0,
             bows: 0.0,
+            yields: 0.0,
         }
     }
 
@@ -149,6 +152,7 @@ impl Field {
                 wind,
                 sky: self.sky,
                 lamps: &self.lamps,
+                trod: &self.trod,
                 ..Scene::default()
             },
             view,
@@ -381,6 +385,56 @@ fn a_crowd_bows_in_the_wind_and_is_remembered_where_it_stood() {
     assert!(apart(&calm, &blown) > 0.1, "{}", apart(&calm, &blown));
     assert!(apart(&later, &blown) > 0.03, "{}", apart(&later, &blown));
     assert!(moving < standing * 1.6 + 0.01, "{moving} {standing}");
+
+    field.heard_nothing();
+}
+
+#[test]
+fn what_is_trodden_lies_down_there_alone_and_stands_as_before_once_it_has_risen() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut field = Field::of(&fins(|_| FULLY_GROWN));
+
+    let view = from_above(8.0);
+    let yields = Crowd {
+        yields: 1.0,
+        ..field.crowd(Mat3::IDENTITY)
+    };
+    let stands = field.crowd(Mat3::IDENTITY);
+    let trod_at = |at: DVec3, risen: f32| {
+        vec![Trod {
+            from: at - DVec3::X * 2.0,
+            to: at + DVec3::X * 2.0,
+            radius: 1.5,
+            risen: [risen; 2],
+        }]
+    };
+    let mut seen = |crowd: Crowd, trod: Vec<Trod>| {
+        field.trod = trod;
+        field.still(&[], &[crowd], view)
+    };
+
+    let untrodden = seen(yields, Vec::new());
+    let trodden = seen(yields, trod_at(BESIDE, 0.0));
+    let half_risen = seen(yields, trod_at(BESIDE, 0.5));
+    let risen = seen(yields, trod_at(BESIDE, 1.0));
+    let trodden_elsewhere = seen(yields, trod_at(BESIDE + DVec3::X * 20.0, 0.0));
+    let passed_overhead = seen(yields, trod_at(BESIDE + DVec3::Y * 3.0, 0.0));
+    let of_wood = seen(stands, trod_at(BESIDE, 0.0));
+
+    let [lies, rises] = [&trodden, &half_risen].map(|seen| apart(seen, &untrodden));
+
+    assert!(lies > 0.1, "{lies}");
+    assert!(
+        rises > 0.02 && apart(&half_risen, &trodden) > 0.02,
+        "{rises}"
+    );
+    assert_eq!(risen, untrodden);
+    assert_eq!(trodden_elsewhere, untrodden);
+    assert_eq!(passed_overhead, untrodden);
+    assert_eq!(of_wood, untrodden);
 
     field.heard_nothing();
 }

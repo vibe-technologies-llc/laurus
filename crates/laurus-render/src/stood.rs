@@ -6,6 +6,7 @@ use crate::{
     error::Result,
     placings::{Edition, Placings},
     scene::Placing,
+    trodden::{Treading, Trod},
     world::{Stock, World},
 };
 
@@ -47,6 +48,7 @@ pub(crate) struct Strewing<'a> {
     pub crowds: &'a [Crowd],
     pub wind: Option<&'a Wind>,
     pub eye: DVec3,
+    pub trod: &'a [Trod],
 }
 
 impl Ball {
@@ -95,12 +97,21 @@ impl Disturbed {
     ) {
         let is_otherwise = now.eye != before.eye || now.crowds != before.crowds;
         let is_blown = now.wind != before.wind;
+        let is_trodden_otherwise = now.trod != before.trod;
 
-        let changed = now
-            .crowds
-            .iter()
-            .chain(before.crowds)
-            .filter(|crowd| is_otherwise || (is_blown && crowd.bows > 0.0));
+        let treading = [now, before].map(|seen| Treading::seen_from(seen.trod, seen.eye));
+        let is_trodden = |crowd: &Crowd| {
+            crowd.yields > 0.0
+                && crowd
+                    .ball(world)
+                    .is_none_or(|ball| treading.iter().any(|treading| treading.is_over(&ball)))
+        };
+
+        let changed = now.crowds.iter().chain(before.crowds).filter(|crowd| {
+            is_otherwise
+                || (is_blown && crowd.bows > 0.0)
+                || (is_trodden_otherwise && is_trodden(crowd))
+        });
 
         for crowd in changed {
             match crowd.ball(world) {

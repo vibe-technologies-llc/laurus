@@ -160,6 +160,7 @@ crate::part! {
         sinks: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m"), "How far each sinks into the ground, in metres.";
         gathers: f32 = 0.0, Kind::number(0.0, 1e5, "m"), "How many metres across the patches they grow in are; 0 spreads them evenly.";
         sways: f32 = 0.0, Kind::number(0.0, 100.0, "×"), "How many times as strongly the wind moves them.";
+        yields: f32 = 0.0, SHARE, "How far they bend under who treads on them, from 0, which stands, to 1, which lies down.";
         number: u32 = 0, Kind::number(0.0, 1e9, ""), "Tells one sowing from another, so two of the same model grow differently.";
         flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°"), "The flattest slope they grow on, in degrees.";
         steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°"), "The steepest slope they grow on, in degrees.";
@@ -180,6 +181,7 @@ crate::part! {
             leans as "Leans to slope",
             sinks in -1.0 .. 1.0,
             sways as "Sways in wind" in 0.0 .. 3.0,
+            yields as "Bends underfoot",
         ]
         "Where they grow" [
             flattest as "Least slope",

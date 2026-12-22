@@ -433,7 +433,8 @@ impl Painter {
         pass.reads_heap(strewn::bound::HEAP, &world.heap)
             .is_given(strewn::bound::CROWDS, &strewn.crowds)
             .is_given(strewn::bound::DETAILS, &strewn.details)
-            .is_given(strewn::bound::SHARES, &strewn.shares);
+            .is_given(strewn::bound::SHARES, &strewn.shares)
+            .is_given(strewn::bound::TRODS, &strewn.trod);
 
         Stands {
             instances: pass.writes_upon_records(strewn::bound::ALL_INSTANCES, upon.instances),

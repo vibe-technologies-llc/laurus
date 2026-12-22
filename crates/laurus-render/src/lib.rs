@@ -48,6 +48,7 @@ mod streaming;
 mod studio;
 mod sunward;
 mod swell;
+mod trodden;
 mod volume;
 mod wanted;
 mod world;
@@ -108,6 +109,7 @@ pub use crate::{
     streaming::{Brought, HeldAndWanted, Raise, Stored, Streamed, Streaming},
     studio::{Filmed, Played, Sighting, Spent, Studio},
     swell::Swell,
+    trodden::Trod,
     wanted::Tells,
     world::{
         ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId,

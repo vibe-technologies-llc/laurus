@@ -27,12 +27,13 @@ use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_core::span;
 use laurus_interface::{Interface, Rect};
-use laurus_physics::{Forms, Shard, bytes_of_solids};
+use laurus_physics::{Forms, Shard, Trodden, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
     Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
-    Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, View, Wind, World,
+    Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, Trod, View, Wind,
+    World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -243,6 +244,7 @@ struct Shown {
     emitters: Vec<Emitter>,
     under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
+    trod: Vec<Trod>,
     wind: Option<Wind>,
     since: f64,
 }
@@ -334,6 +336,22 @@ fn murk_of(murk: &scene::Murk, standing: &Standing) -> Murk {
         reflects: Vec3::from(murk.colour),
         forward: murk.forward,
         thins_over: murk.thins_over * scale,
+    }
+}
+
+fn trod_of(trod: laurus_physics::Trod) -> Trod {
+    let laurus_physics::Trod {
+        from,
+        to,
+        radius,
+        risen,
+    } = trod;
+
+    Trod {
+        from,
+        to,
+        radius: radius as f32,
+        risen: risen.map(|share| share as f32),
     }
 }
 
@@ -544,6 +562,7 @@ impl Shown {
             decals: &self.decals,
             clouds: self.clouds,
             crowds: &self.crowds,
+            trod: &self.trod,
             wind: self.wind,
             stirring: waters.stirring_near(eye),
         }
@@ -1709,6 +1728,7 @@ impl Stage {
         shown.lamps.clear();
         shown.murks.clear();
         shown.crowds.clear();
+        shown.trod.clear();
         shown.under_water.clear();
         shown.outlined.clear();
         shown.colours.clear();
@@ -1804,7 +1824,17 @@ impl Stage {
         shown.clouds = clouds.map(clouds_of);
 
         let since = world.resource::<Clock>().since_the_start.as_secs_f64();
-        let tide = world.resource::<Tide>().shown;
+        let &Tide {
+            shown: tide, ahead, ..
+        } = world.resource::<Tide>();
+
+        shown.trod.extend(
+            world
+                .resource::<Trodden>()
+                .seen_at(tide - ahead)
+                .map(trod_of),
+        );
+
         let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
         let passed = since - mem::replace(&mut shown.since, since);
 

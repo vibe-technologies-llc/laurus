@@ -1,10 +1,12 @@
 use std::{fs, ops::Range, path::Path, sync::Arc, time::Duration};
 
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_asset::Heights;
-use laurus_physics::{Past, Physics};
-use laurus_runtime::{Capture, Filming, Game, Gpu, Plant, Size, Stage, captured, plant_into};
-use laurus_scene::{Id, Known};
+use laurus_physics::{Moving, Past, Physics, Trodden};
+use laurus_runtime::{
+    Capture, Filming, Game, Gpu, Plant, Scenario, Size, Stage, captured, plant_into,
+};
+use laurus_scene::{Id, Known, Tide};
 
 use crate::{
     gpu_is_skipped,
@@ -280,4 +282,86 @@ fn stones_strewn_about_are_felt_as_they_are_seen_near_who_walks_and_far_from_any
     assert!(alike > LEAST_ALIKE, "{alike}");
     assert!(felt_afar > pixels / 50, "{felt_afar}");
     assert!(stage.missing().is_empty());
+}
+
+const MEADOW: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [60.0, 1.0, 60.0]
+
+[entities.grasses]
+parent = "floor"
+strewn = { model = "grass.glb", yields = 1.0 }
+
+[entities.ball]
+place.at = [0.0, 0.5, 0.0]
+solid = { shape = "ball", size = [1.0, 1.0, 1.0], friction = 0.0 }
+body = {}
+"#;
+
+#[test]
+fn grass_that_was_trodden_stands_again_after_the_same_time_at_any_number_of_frames_a_second() {
+    const SECONDS: u32 = 10;
+    const METRES_A_SECOND: f32 = 2.0;
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(scratch.path("scene.toml"), MEADOW).expect("a scene");
+
+    let watched = |frames_a_second: u32| {
+        let mut played = Scenario::open(
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene");
+
+        let world = &mut played.game.world;
+        let ball = world
+            .resource::<Known>()
+            .entity(&Id::new("ball").expect("an id"))
+            .expect("it is there");
+
+        world.entity_mut(ball).insert(Moving {
+            velocity: Vec3::X * METRES_A_SECOND,
+            spin: Vec3::ZERO,
+        });
+
+        (0..SECONDS * 4)
+            .map(|_| {
+                for _ in 0..frames_a_second / 4 {
+                    played.advance(Duration::from_secs(1) / frames_a_second, &[]);
+                }
+
+                let world = &played.game.world;
+                let blade = DVec3::X * f64::from(METRES_A_SECOND);
+
+                world
+                    .resource::<Trodden>()
+                    .seen_at(world.resource::<Tide>().shown)
+                    .filter(|trod| {
+                        let [from, to] = [trod.from, trod.to].map(|at| at.x);
+
+                        (from - trod.radius..to + trod.radius).contains(&blade.x)
+                    })
+                    .map(|trod| trod.risen[1])
+                    .fold(1.0, f64::min)
+            })
+            .collect::<Vec<f64>>()
+    };
+
+    let few = watched(28);
+    let many = watched(240);
+
+    assert_eq!(few[0], 1.0);
+    assert!(few[4] < 1e-6);
+    assert!((0.2..0.8).contains(&few[18]), "{few:?}");
+    assert_eq!(few.last(), Some(&1.0));
+
+    for (few, many) in few.iter().zip(&many) {
+        assert!((few - many).abs() < 0.01, "{few} {many}");
+    }
 }
