@@ -30,7 +30,8 @@ const DOES_THE_SAME: u8 = 1 << 1;
 const GETS_IN: u8 = 1 << 2;
 const GETS_OUT: u8 = 1 << 3;
 const LANDS: u8 = 1 << 4;
-const EVERY_FLAG: u8 = HOLDS_THE_SAME | DOES_THE_SAME | GETS_IN | GETS_OUT | LANDS;
+const SKIPS: u8 = 1 << 5;
+const EVERY_FLAG: u8 = HOLDS_THE_SAME | DOES_THE_SAME | GETS_IN | GETS_OUT | LANDS | SKIPS;
 
 const NOTHING: u8 = 0;
 const WALKS: u8 = 1;
@@ -115,6 +116,7 @@ pub struct Stepped {
     pub does: Does,
     pub gets: Option<Gets>,
     pub lands: Option<DVec3>,
+    pub skips: Option<u32>,
 }
 
 impl From<Unpacking> for Garbled {
@@ -488,7 +490,8 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
                 | flag(DOES_THE_SAME, does_the_same)
                 | flag(GETS_IN, step.gets == Some(Gets::In))
                 | flag(GETS_OUT, step.gets == Some(Gets::Out))
-                | flag(LANDS, step.lands.is_some()),
+                | flag(LANDS, step.lands.is_some())
+                | flag(SKIPS, step.skips.is_some()),
         );
 
         if !holds_the_same {
@@ -503,6 +506,10 @@ fn steps_packed(names: &[&Word], steps: &[Stepped]) -> Vec<u8> {
 
         for along in step.lands.iter().flat_map(DVec3::to_array) {
             bytes.extend_from_slice(&along.to_le_bytes());
+        }
+
+        if let Some(skips) = step.skips {
+            bytes.pack_count(skips.into());
         }
 
         before = Some(step);
@@ -627,6 +634,11 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
         } else {
             Some(landing_unpacked(&mut bytes)?)
         };
+        let skips = if flags & SKIPS == 0 {
+            None
+        } else {
+            Some(bytes.small_count()?)
+        };
 
         steps.push(Stepped {
             number,
@@ -634,6 +646,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Stepped>, Garbled> {
             does,
             gets,
             lands,
+            skips,
         });
     }
 

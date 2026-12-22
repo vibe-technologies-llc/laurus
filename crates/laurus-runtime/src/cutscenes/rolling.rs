@@ -11,6 +11,7 @@ use laurus_scene::{Between, Clock, Id, Keyed, Keys, Model, Part, Place, Registry
 use super::{
     laid::{Happens, Laid, named},
     parts::{Act, Cue, Lane, Prompt},
+    voices::Voices,
 };
 use crate::{
     films::{Playhead, Video},
@@ -32,6 +33,8 @@ struct Acting {
 
 #[derive(Clone, Debug)]
 pub struct Rolling {
+    pub roll: u32,
+    pub voices: Voices,
     pub before: f64,
     pub seconds: f64,
     passed: f64,
@@ -136,8 +139,10 @@ pub fn is_set(world: &mut World, of: Entity, sets: &str, wanted: Keyed) -> bool 
 }
 
 impl Rolling {
-    fn from_its_start() -> Self {
+    pub fn from_its_start() -> Self {
         Self {
+            roll: 0,
+            voices: Voices::default(),
             before: 0.0,
             seconds: 0.0,
             passed: NOTHING_HAS_PASSED,
@@ -198,7 +203,25 @@ impl Rolling {
     }
 
     pub fn steps(&mut self, world: &mut World, laid: &Laid, lasts: f64) -> bool {
-        let now = self.seconds + STEP.as_secs_f64();
+        self.goes_on_by(world, laid, lasts, STEP.as_secs_f64())
+    }
+
+    pub fn plays_through(&mut self, world: &mut World, laid: &Laid, lasts: f64, by: f64) -> bool {
+        let is_over = self.goes_on_by(world, laid, lasts, by);
+
+        if !is_over {
+            let acting: Vec<Entity> = self.acting.iter().map(|acting| acting.of).collect();
+
+            for of in acting {
+                self.rests(world, of, self.seconds, 0.0);
+            }
+        }
+
+        is_over
+    }
+
+    pub fn goes_on_by(&mut self, world: &mut World, laid: &Laid, lasts: f64, by: f64) -> bool {
+        let now = self.seconds + by;
         let is_over = now >= lasts;
 
         self.goes(

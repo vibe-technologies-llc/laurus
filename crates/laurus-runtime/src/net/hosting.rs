@@ -10,8 +10,11 @@ use laurus_net::{Channel, PART_BYTES, PeerId};
 use laurus_physics::{Body, rests};
 use laurus_scene::{Clock, Packs, Registry};
 
-use super::{CHANGES, DRIVEN, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
+use super::{
+    CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS,
+};
 use crate::{
+    cutscenes::{Rollings, what_rolls},
     driving::driver_of,
     game::{Bound, STEP},
     net::{
@@ -22,6 +25,7 @@ use crate::{
         limbs::{LimbsToTell, LimbsToldTo, limbs_written, who_lies_limp},
         moves::Moves,
         queued::Queued,
+        rolls::{Roll, RollsToldTo, rolls_written},
         stood::{Stood, stood_written},
         telling::{ToTell, ToldTo},
     },
@@ -37,6 +41,7 @@ struct ToSend {
     told: ToTell,
     limbs: LimbsToTell,
     driven: DrivenToTell,
+    rolls: Vec<(Entity, Roll)>,
     stands: Option<Stands>,
 }
 
@@ -56,6 +61,7 @@ impl Peer {
             told: ToldTo::default(),
             limp: LimbsToldTo::default(),
             driven: DrivenToldTo::default(),
+            rolls: RollsToldTo::default(),
             tellings: 0,
             files: Compared::default(),
         }
@@ -71,6 +77,7 @@ pub(super) struct Peer {
     pub(super) told: ToldTo,
     pub(super) limp: LimbsToldTo,
     pub(super) driven: DrivenToldTo,
+    pub(super) rolls: RollsToldTo,
     pub(super) tellings: u32,
     pub(super) files: Compared,
 }
@@ -142,6 +149,8 @@ impl Net {
         let stir = teller.looks(world);
         let limp = who_lies_limp(world);
         let driven = what_is_driven(world);
+        let rolls = what_rolls(world);
+        let films_from = world.resource::<Rollings>().films_from;
         let mut also_looked = Vec::new();
         let mut to_send = Vec::new();
 
@@ -159,6 +168,7 @@ impl Net {
                     peer.plays
                         .and_then(|player| world.resource::<Led>().flies(player)),
                 )
+                .chain(films_from.filter(|_| person.is_some()))
                 .collect();
             let to_tell = world.resource_scope(|world, registry: Mut<'_, Registry>| {
                 teller.to_tell(world, &registry, &stir, &mut peer.told, &from)
@@ -179,6 +189,9 @@ impl Net {
                 driven: peer
                     .driven
                     .tells(&driven, |entity| peer.told.number_told(entity)),
+                rolls: peer
+                    .rolls
+                    .to_tell(at, &rolls, |entity| peer.told.number_told(entity)),
                 stands: peer.plays.map(|_| Stands {
                     after: peer.queued.last_taken.number,
                     all,
@@ -199,12 +212,24 @@ impl Net {
             told: to_tell,
             limbs,
             driven,
+            rolls,
             stands,
         } = one;
         let mut stamp = Vec::new();
         let mut is_told_it_all = true;
 
         stamp.pack_count(at.into());
+
+        if !rolls.is_empty() {
+            let all: Vec<Roll> = rolls.iter().map(|(_, roll)| *roll).collect();
+
+            if self.sends(id, Channel::Reliable, ROLLS, &rolls_written(at, &all))
+                && let Side::Hosts { peers, .. } = &mut self.side
+                && let Some(peer) = peers.get_mut(&id)
+            {
+                peer.rolls.were_told(at, rolls);
+            }
+        }
 
         for piece in to_tell.pieces {
             is_told_it_all = is_told_it_all

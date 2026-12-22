@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    mem,
     time::Duration,
 };
 
@@ -14,17 +15,19 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Doing, Moving, WalkedApart, Walker, Walking};
 use laurus_scene::{
-    self as scene, Between, Elsewhere, Garbled, Id, Known, Place, Registry, Scene, Seen, Unpacked,
-    Unpacking, Wire, Written,
+    self as scene, Between, Elsewhere, Garbled, Id, Known, Parts, Place, Registry, Scene, Seen,
+    Unpacked, Unpacking, Whole, Wire, Written,
 };
 
 use crate::{
+    cutscenes::{Cutscene, Rollings},
     driving::standing,
     net::{
         driven::{Driven, Seeming},
         limbs::{LiesLimp, Lying},
         moves::{Bearing, MILLISECONDS_BETWEEN_TELLINGS, Moves, Path, Sample},
         righting::{METRES_WHAT_GOES_IS_PUT_RIGHT_AT_ONCE, is_seen_from},
+        rolls::{Roll, ToldRolls},
     },
     person::Person,
 };
@@ -155,6 +158,41 @@ fn as_held_here(world: &World, entity: Entity, written: &mut Written) {
     }
 }
 
+fn as_it_rolls_here((world, registry): (&World, &Registry), entity: Entity, written: &mut Written) {
+    if let (Some(mut told), Some(here)) =
+        (written.part::<Cutscene>(), world.get::<Cutscene>(entity))
+    {
+        told.plays = here.plays;
+        told.seconds = here.seconds;
+        written.put(&told);
+    }
+
+    let covers = world.get_resource::<ToldRolls>().map(|told| &told.covers);
+
+    if let Some(covered) = covers.and_then(|covers| covers.parts.get(&entity)) {
+        is_covered((world, registry), entity, covered, &mut written.parts);
+    }
+}
+
+fn is_covered(
+    (world, registry): (&World, &Registry),
+    entity: Entity,
+    covered: &BTreeSet<String>,
+    parts: &mut Parts,
+) {
+    for name in covered {
+        let here = registry
+            .part(name)
+            .and_then(|part| part.written(world.entity(entity)));
+
+        if let Some(here) = here
+            && let Some(told) = parts.get_mut(name)
+        {
+            *told = here;
+        }
+    }
+}
+
 fn at_rest(does: Doing) -> Doing {
     match does {
         Doing::OnFoot
@@ -209,52 +247,150 @@ impl Follower {
 
         world.resource_scope(|world, registry: Mut<'_, Registry>| {
             let followed = Wire::of(&registry).unpacked(bytes, &mut self.seen)?;
-            let mut told = Scene {
-                whole: self.seen.whole().clone(),
-                ..Scene::default()
-            };
 
-            for id in &followed.changed {
-                match self.seen.written(id).cloned() {
-                    Some(written) => {
-                        let is_placed = followed.placed.contains(id);
-                        let written =
-                            self.as_it_is_followed(world, id, written, is_placed, at, led);
-
-                        told.entities.insert(id.clone(), written);
-                    }
-
-                    None => {
-                        self.paths.remove(id);
-                    }
-                }
-            }
-
-            told.followed_by(world, &registry, &followed.changed)?;
-
-            for id in &followed.changed {
-                let body = self.seen.written(id).and_then(Written::part::<Body>);
-
-                if let Some(entity) = world.resource::<Known>().entity(id) {
-                    is_told_loose(world, entity, body);
-                }
-            }
+            self.is_as_told(
+                (world, &registry),
+                &followed.changed,
+                |id| followed.placed.contains(id).then_some(at),
+                led,
+            )?;
 
             if followed.whole {
-                told.whole_followed_by(world, &registry)?;
+                self.whole_is_as_told(world, &registry)?;
             }
 
             Ok(())
         })
     }
 
+    fn is_as_told(
+        &mut self,
+        (world, registry): (&mut World, &Registry),
+        changed: &BTreeSet<Id>,
+        placed_at: impl Fn(&Id) -> Option<u32>,
+        led: &EntityHashSet,
+    ) -> Result<(), Unfollowed> {
+        let mut told = Scene::default();
+
+        for id in changed {
+            match self.seen.written(id).cloned() {
+                Some(written) => {
+                    let written =
+                        self.as_it_is_followed((world, registry), id, written, placed_at(id), led);
+
+                    told.entities.insert(id.clone(), written);
+                }
+
+                None => {
+                    self.paths.remove(id);
+                }
+            }
+        }
+
+        told.followed_by(world, registry, changed)?;
+
+        for id in changed {
+            let body = self.seen.written(id).and_then(Written::part::<Body>);
+
+            if let Some(entity) = world.resource::<Known>().entity(id) {
+                is_told_loose(world, entity, body);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn whole_is_as_told(&self, world: &mut World, registry: &Registry) -> Result<(), Unfollowed> {
+        let mut told = Scene {
+            whole: self.seen.whole().clone(),
+            ..Scene::default()
+        };
+        let mut wholes = world.query_filtered::<Entity, With<Whole>>();
+
+        if let Some(whole) = wholes.iter(world).next()
+            && let Some(rolls) = world.get_resource::<ToldRolls>()
+        {
+            is_covered(
+                (world, registry),
+                whole,
+                &rolls.covers.whole,
+                &mut told.whole,
+            );
+        }
+
+        told.whole_followed_by(world, registry)?;
+
+        Ok(())
+    }
+
+    pub fn hears_rolls(&mut self, world: &mut World, at: u32, rolls: &[Roll]) {
+        self.clock.hears(at.into());
+
+        world.try_resource_scope(|world, mut told: Mut<'_, ToldRolls>| {
+            for roll in rolls {
+                if let Some(id) = self.seen.id(roll.number) {
+                    told.hears(at.into(), id, roll);
+                }
+            }
+
+            world.resource_scope(|world, rollings: Mut<'_, Rollings>| {
+                told.covers_anew(world, &rollings);
+            });
+        });
+    }
+
+    fn takes_up_what_a_cutscene_held(
+        &mut self,
+        world: &mut World,
+        led: &EntityHashSet,
+    ) -> Result<(), Unfollowed> {
+        let Some(mut told) = world.get_resource_mut::<ToldRolls>() else {
+            return Ok(());
+        };
+
+        let let_go: BTreeSet<Id> = mem::take(&mut told.let_go)
+            .into_iter()
+            .filter(|id| self.is_told_of(id))
+            .collect();
+        let lets_go_of_the_whole = mem::take(&mut told.lets_go_of_the_whole);
+
+        if let_go.is_empty() && !lets_go_of_the_whole {
+            return Ok(());
+        }
+
+        world.resource_scope(|world, registry: Mut<'_, Registry>| {
+            self.is_as_told((world, &registry), &let_go, |_| None, led)?;
+
+            if lets_go_of_the_whole {
+                self.whole_is_as_told(world, &registry)?;
+            }
+
+            for id in &let_go {
+                self.rests_where_it_was_told(world, id, led);
+            }
+
+            Ok(())
+        })
+    }
+
+    fn rests_where_it_was_told(&self, world: &mut World, id: &Id, led: &EntityHashSet) {
+        let place = self.seen.written(id).and_then(Written::part::<Place>);
+
+        if !self.paths.contains_key(id)
+            && let Some(entity) = world.resource::<Known>().entity(id)
+            && !led.contains(&entity)
+            && let Some(place) = place
+        {
+            is_put(world, entity, &place);
+        }
+    }
+
     fn as_it_is_followed(
         &mut self,
-        world: &World,
+        (world, registry): (&World, &Registry),
         id: &Id,
         mut written: Written,
-        is_placed: bool,
-        at: u32,
+        placed_at: Option<u32>,
         led: &EntityHashSet,
     ) -> Written {
         let here = world.resource::<Known>().entity(id);
@@ -270,6 +406,9 @@ impl Follower {
         let Some(entity) = here else {
             return written;
         };
+
+        as_it_rolls_here((world, registry), entity, &mut written);
+
         let Some(here) = world.get::<Place>(entity) else {
             return written;
         };
@@ -284,13 +423,15 @@ impl Follower {
         }
 
         if hangs_from(world, entity) != written.parent {
-            self.paths
-                .insert(id.clone(), Path::standing(at.into(), place));
+            self.paths.insert(
+                id.clone(),
+                Path::standing(placed_at.unwrap_or_default().into(), place),
+            );
 
             return written;
         }
 
-        if is_placed && self.has_heard_it_all {
+        if let Some(at) = placed_at.filter(|_| self.has_heard_it_all) {
             let at = f64::from(at);
             let path = self.paths.entry(id.clone()).or_insert_with(|| {
                 Path::standing(at - f64::from(MILLISECONDS_BETWEEN_TELLINGS), here.clone())
@@ -306,7 +447,7 @@ impl Follower {
             );
         }
 
-        if !is_placed || self.has_heard_it_all {
+        if placed_at.is_none() || self.has_heard_it_all {
             written.put(here);
         }
 
@@ -392,6 +533,10 @@ impl Follower {
     pub fn has_been_told_it_all(&mut self, world: &mut World) {
         self.has_heard_it_all = true;
 
+        if let Some(mut told) = world.get_resource_mut::<ToldRolls>() {
+            told.is_told_the_world = true;
+        }
+
         let strays: Vec<Entity> = self
             .began_with
             .iter()
@@ -422,6 +567,16 @@ impl Follower {
         }
 
         self.lends_and_takes_back(world, led, at);
+
+        if let Err(error) = self.takes_up_what_a_cutscene_held(world, led) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "what a cutscene held was not taken up as the host has it"
+            );
+        }
+
+        let led = &self.moved_here(world, at, led);
+
         self.puts_back_what_was_moved_here(world, led);
 
         let mut over = Vec::new();
@@ -467,6 +622,16 @@ impl Follower {
 
         self.lying.is_shown(world, at);
         self.seeming.is_shown(world, at, passed, led);
+    }
+
+    fn moved_here(&self, world: &mut World, at: f64, led: &EntityHashSet) -> EntityHashSet {
+        let Some(mut told) = world.get_resource_mut::<ToldRolls>() else {
+            return led.clone();
+        };
+
+        told.shown = at;
+
+        led.union(&told.covers.places).copied().collect()
     }
 
     fn lends_and_takes_back(&mut self, world: &mut World, led: &EntityHashSet, at: f64) {

@@ -17,6 +17,7 @@ use laurus_scene::{Clock, Place, View};
 use laurus_script::{Hook, Said, any_script_answers, scripts_answer};
 
 use crate::{
+    cutscenes::Rollings,
     driving::{driver_of, hands_of, seat_of, vehicle_driven_by},
     game::{Asked, Bound, Seat},
     net::{
@@ -422,6 +423,7 @@ pub fn who_plays_here_wishes(world: &mut World) {
     };
 
     let does = done_here(world, own);
+    let skips = world.resource::<Rollings>().asks_to_skip;
     let mut led = world.resource_mut::<Led>();
 
     let gets = led.gets.take();
@@ -439,6 +441,7 @@ pub fn who_plays_here_wishes(world: &mut World) {
     step.does = does;
     step.gets = gets;
     step.lands = lands;
+    step.skips = skips;
 
     let step = step.clone();
 

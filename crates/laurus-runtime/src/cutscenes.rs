@@ -1,9 +1,11 @@
 mod filming;
+mod followed;
 mod laid;
 mod parts;
 mod rail;
 mod rolling;
 mod verbs;
+mod voices;
 
 use std::mem;
 
@@ -16,29 +18,69 @@ use glam::DVec3;
 use laurus_input::{Context, Reads, Source};
 use laurus_interface::{Speech, Values};
 use laurus_platform::{Key, PadButton};
-use laurus_scene::Id;
+use laurus_scene::{Clock, Id};
 use laurus_script::{Hook, Said, scripts_answer};
 
 pub use self::{
     filming::{filmed, filmed_at, points_of, rail_of, shown_at},
+    followed::Covers,
     parts::{Act, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt, Shot},
     rail::{MOST_POINTS, Rail},
     rolling::{StoodAt, stands_at},
     verbs::VERBS,
+    voices::{AtTheScreen, Voices},
 };
-use self::{laid::Laid, rolling::Rolling};
+use self::{
+    followed::follows,
+    laid::Laid,
+    rolling::Rolling,
+    voices::{Askers, THE_HOST},
+};
 use crate::{
-    game::{Asked, Bound},
+    game::{Bound, pace_within_bounds},
+    net::rolls::ToldRolls,
     stage::watched,
 };
 
 pub const CUTSCENE: &str = "cutscene";
 const SKIP: &str = "skip-cutscene";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    Ended,
+    Skipped,
+    Stopped,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IsOver {
+    pub roll: u32,
+    pub how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Going {
+    pub cutscene: Entity,
+    pub roll: u32,
+    pub seconds: f64,
+    pub voices: Voices,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Rolls {
+    pub going: Vec<Going>,
+    pub over: EntityHashMap<IsOver>,
+    pub pace: f32,
+}
+
 #[derive(Default, Resource)]
 pub struct Rollings {
     each: EntityHashMap<Rolling>,
     playing: Vec<Entity>,
+    begun: u32,
+    askers: Askers,
+    over: EntityHashMap<IsOver>,
+    pub asks_to_skip: Option<u32>,
     pub holds_who_plays: bool,
     pub films_from: Option<DVec3>,
 }
@@ -56,9 +98,16 @@ pub fn in_a_cutscene() -> Context {
 fn playing(world: &mut World) -> Vec<(Entity, Cutscene)> {
     let mut held = world.query::<(Entity, Option<&Id>, &Cutscene)>();
 
+    let rolls_as_told = |cutscene: &Entity| {
+        world
+            .get_resource::<Rollings>()
+            .is_some_and(|rollings| rollings.each.contains_key(cutscene))
+    };
+    let follows = world.contains_resource::<ToldRolls>();
+
     let mut playing: Vec<_> = held
         .iter(world)
-        .filter(|(.., cutscene)| cutscene.plays)
+        .filter(|(entity, _, cutscene)| cutscene.plays && (!follows || rolls_as_told(entity)))
         .collect();
 
     playing.sort_by_key(|(entity, id, _)| (*id, *entity));
@@ -78,10 +127,29 @@ fn is_over(world: &mut World, cutscene: Entity) {
     world.resource_mut::<Over>().0.push(cutscene);
 }
 
+impl Rollings {
+    fn roll_of(&mut self, cutscene: Entity) -> u32 {
+        self.each.get(&cutscene).map_or_else(
+            || {
+                self.begun += 1;
+                self.begun
+            },
+            |rolling| rolling.roll,
+        )
+    }
+
+    fn is_over(&mut self, world: &World, cutscene: Entity, over: IsOver) {
+        self.over
+            .retain(|cutscene, _| world.get_entity(*cutscene).is_ok());
+        self.over.insert(cutscene, over);
+    }
+}
+
 fn goes_on(
     world: &mut World,
     rollings: &mut Rollings,
-    (cutscene, said): (Entity, &Cutscene),
+    (cutscene, said, roll): (Entity, &Cutscene, u32),
+    voices: Voices,
     is_skipped: bool,
 ) {
     let laid = Laid::on(world, cutscene);
@@ -102,6 +170,9 @@ fn goes_on(
         }
     };
 
+    rolling.roll = roll;
+    rolling.voices = voices;
+
     let has_ended = if is_skipped {
         rolling.skips(world, &laid, said.lasts);
 
@@ -111,7 +182,10 @@ fn goes_on(
     };
 
     if has_ended {
+        let how = if is_skipped { How::Skipped } else { How::Ended };
+
         is_over(world, cutscene);
+        rollings.is_over(world, cutscene, IsOver { roll, how });
     } else {
         if let Some(mut said) = world.get_mut::<Cutscene>(cutscene) {
             said.seconds = rolling.seconds;
@@ -126,58 +200,143 @@ pub fn is_skipped(world: &mut World, cutscene: Entity) {
         return;
     };
 
-    if said.plays {
+    if said.plays && !world.contains_resource::<ToldRolls>() {
         world.resource_scope(|world, mut rollings: Mut<'_, Rollings>| {
-            goes_on(world, &mut rollings, (cutscene, &said), true);
+            let roll = rollings.roll_of(cutscene);
+
+            goes_on(
+                world,
+                &mut rollings,
+                (cutscene, &said, roll),
+                Voices::default(),
+                true,
+            );
         });
     }
 }
 
+fn who_no_longer_plays_stops(
+    world: &mut World,
+    rollings: &mut Rollings,
+    playing: &[(Entity, Cutscene)],
+) {
+    let stopped: Vec<Entity> = rollings
+        .each
+        .keys()
+        .copied()
+        .filter(|rolling| playing.iter().all(|(playing, _)| playing != rolling))
+        .collect();
+
+    for cutscene in stopped {
+        let Some(mut rolling) = rollings.each.remove(&cutscene) else {
+            continue;
+        };
+
+        rolling.stops(world);
+
+        if world.get_entity(cutscene).is_ok() {
+            let over = IsOver {
+                roll: rolling.roll,
+                how: How::Stopped,
+            };
+
+            is_over(world, cutscene);
+            rollings.is_over(world, cutscene, over);
+        }
+    }
+}
+
 pub fn cutscenes_go_on(world: &mut World) {
+    let is_followed = world
+        .try_resource_scope(|world, mut told: Mut<'_, ToldRolls>| {
+            world.resource_scope(|world, mut rollings: Mut<'_, Rollings>| {
+                follows(world, &mut rollings, &mut told);
+            });
+        })
+        .is_some();
+
+    if is_followed {
+        return;
+    }
+
     let playing = playing(world);
 
     if playing.is_empty() && world.resource::<Rollings>().each.is_empty() {
         return;
     }
 
-    let asked = &world.resource::<Asked>().0;
-    let is_asked_to_skip = asked
-        .players()
-        .into_iter()
-        .any(|player| asked.of(player).pressed(SKIP));
+    let is_nobody_here = world.resource::<AtTheScreen>().is_nobody;
 
     world.resource_scope(|world, mut rollings: Mut<'_, Rollings>| {
-        let stopped: Vec<Entity> = rollings
-            .each
-            .keys()
-            .copied()
-            .filter(|rolling| playing.iter().all(|(playing, _)| playing != rolling))
+        who_no_longer_plays_stops(world, &mut rollings, &playing);
+
+        let playing: Vec<(Entity, Cutscene, u32)> = playing
+            .into_iter()
+            .map(|(cutscene, said)| {
+                let roll = rollings.roll_of(cutscene);
+
+                (cutscene, said, roll)
+            })
             .collect();
 
-        for cutscene in stopped {
-            if let Some(mut rolling) = rollings.each.remove(&cutscene) {
-                rolling.stops(world);
-            }
+        let last = rollings.begun;
 
-            if world.get_entity(cutscene).is_ok() {
-                is_over(world, cutscene);
-            }
-        }
+        rollings.askers.hear(world, last);
 
-        for (cutscene, said) in &playing {
+        for (cutscene, said, roll) in &playing {
+            let voices = rollings.askers.voices(said, *roll, is_nobody_here);
+
             goes_on(
                 world,
                 &mut rollings,
-                (*cutscene, said),
-                is_asked_to_skip && said.skips,
+                (*cutscene, said, *roll),
+                voices,
+                said.skips && voices.agree(),
             );
         }
     });
 }
 
+pub fn voices_of(world: &World, cutscene: Entity) -> Voices {
+    world
+        .resource::<Rollings>()
+        .each
+        .get(&cutscene)
+        .map(|rolling| rolling.voices)
+        .unwrap_or_default()
+}
+
+pub fn what_rolls(world: &World) -> Rolls {
+    let rollings = world.resource::<Rollings>();
+    let clock = world.resource::<Clock>();
+
+    Rolls {
+        going: rollings
+            .each
+            .iter()
+            .map(|(cutscene, rolling)| Going {
+                cutscene: *cutscene,
+                roll: rolling.roll,
+                seconds: rolling.seconds,
+                voices: rolling.voices,
+            })
+            .collect(),
+        over: rollings.over.clone(),
+        pace: if clock.is_paused {
+            0.0
+        } else {
+            pace_within_bounds(clock.pace)
+        },
+    }
+}
+
 pub fn cutscenes_are_known(world: &mut World) {
     let playing = playing(world);
-    let may_be_skipped = playing.iter().any(|(_, cutscene)| cutscene.skips);
+    let follows = world.contains_resource::<ToldRolls>();
+
+    let may_be_skipped = playing
+        .iter()
+        .any(|(_, cutscene)| cutscene.skips && !(follows && cutscene.skipped_by == THE_HOST));
     let holds_who_plays = playing.iter().any(|(_, cutscene)| cutscene.holds);
 
     let mut rollings = world.resource_mut::<Rollings>();
@@ -246,4 +405,4 @@ pub fn lines_said(world: &World) -> Vec<SaidIn> {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

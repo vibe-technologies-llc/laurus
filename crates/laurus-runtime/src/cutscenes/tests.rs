@@ -112,7 +112,7 @@ fn id(id: &str) -> Id {
     Id::new(id).expect("an id")
 }
 
-fn read(text: &str) -> Scene {
+pub fn read(text: &str) -> Scene {
     Scene::read(text, Game::default().registry()).expect("a scene")
 }
 
@@ -577,7 +577,7 @@ fn who_goes_and_turns() -> Rig {
     }
 }
 
-const WALKS: &str = r#"laurus = "scene"
+pub const WALKS: &str = r#"laurus = "scene"
 version = 1
 
 [entities.arrival]
@@ -601,7 +601,7 @@ model = { file = "guard.glb" }
 motion = { clip = "stand", carries = "hips" }
 "#;
 
-fn walking(scene: &Scene) -> Game {
+pub fn walking(scene: &Scene) -> Game {
     let mut game = Game::default();
 
     game.world
@@ -612,7 +612,7 @@ fn walking(scene: &Scene) -> Game {
     game
 }
 
-fn is_the_same(one: &Game, other: &Game, metres: f64) -> bool {
+pub fn is_the_same(one: &Game, other: &Game, metres: f64) -> bool {
     let [one_at, other_at] = [one, other].map(|game| part::<Place>(game, "guard"));
     let [one_does, other_does] = [one, other].map(|game| part::<Motion>(game, "guard"));
 

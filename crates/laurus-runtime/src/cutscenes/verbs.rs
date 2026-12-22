@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_scene::{LONGEST_CUTSCENE, Part};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
-use super::{is_skipped, parts::Cutscene};
+use super::{is_skipped, parts::Cutscene, voices_of};
 
 const CUTSCENE: (&str, Takes) = ("cutscene", Takes::Entity);
 const REFUSES: &[Refuses] = &[Refuses::Gone, Refuses::Without];
@@ -39,6 +41,23 @@ pub const VERBS: &[Verb] = &[
             is_skipped(world, cutscene);
 
             Ok(Said::Nothing)
+        },
+    },
+    Verb {
+        name: "asked_to_skip",
+        takes: &[CUTSCENE],
+        gives: Gives::Table(&[("asked", Gives::Count), ("of", Gives::Count)]),
+        refuses: REFUSES,
+        says: "How many of those who play have asked to skip a cutscene, and how many must.",
+        example: "let arrival = make();\n\narrival.cutscene = #{ plays: true };\n\nlet voices = asked_to_skip(arrival);\n\nprint(`${voices.asked} of ${voices.of}`);",
+        does: |world, call| {
+            let cutscene = with_a_cutscene(world, call)?;
+            let voices = voices_of(world, cutscene);
+
+            Ok(Said::Table(BTreeMap::from([
+                ("asked".to_owned(), Said::Count(voices.asked.into())),
+                ("of".to_owned(), Said::Count(voices.of.into())),
+            ])))
         },
     },
     Verb {

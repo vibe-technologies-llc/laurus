@@ -194,6 +194,12 @@ far the car is seen to go (`seems_driven`, `physics.md`), as late as all else, a
 (`the_wheels_of_a_car_the_host_drives_turn_and_steer_for_who_joined`,
 `the_screw_of_a_boat_the_host_sails_turns_for_who_joined`).
 
+## Cutscenes
+
+Which cutscene plays, where it is, how fast it goes and how it was over is told on the `Reliable` channel (`rolls.rs`), ahead of
+the changes of the same telling so that what it holds is known before they are heard. What it means, and who may skip, is in
+`cutscenes.md`. While one plays each who joined is told of what is near its camera too, as the host's regions come for it.
+
 ## Who joined plays
 
 What one who joined holds is played on the host as a pad at its screen would be, under a number of its own, so a
@@ -203,7 +209,7 @@ script written for several at one screen plays over the network as it is
 - **What is sent is each step taken** (`Stepped`): its number, what is held of every action the game asked for, by name
   (`FromAfar`: held or not, how far it leans, and a count of its presses that runs on and wraps), what they do (`Does`: a
   `Wish` of who walks, `Levers` of who drives, or the `Flight` of who looks from the air), and whether they got in, got out
-  (`Gets`) or landed. The last six go together on
+  (`Gets`), landed, or ask to skip a cutscene. The last six go together on
   the `Sequenced` channel each frame, whole each time, so five datagrams in a row may be lost and nothing with them.
   A message fits one part: names longer than `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told, and that is said
   once.
@@ -299,5 +305,5 @@ wheels the host takes them by, and is put right where the host has it otherwise 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
 it and says nothing, what a rendezvous is asked and told is read back as written, what a host tells is followed or refused
-whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, where one stands, the steps of one who joined and the number a host
+whole, and a greeting, what files hold, what moves, how a figure lies, how others drive, which cutscenes play, where one stands, the steps of one who joined and the number a host
 tells them are read back as written or refused.

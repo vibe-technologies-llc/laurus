@@ -9,6 +9,7 @@ use laurus_net::{Key, PublicKey, Rendezvous};
 
 use crate::{
     crashes::{self, Crashes, Lookout},
+    cutscenes::AtTheScreen,
     error::{Error, Result},
     game::Game,
     net::{Net, Role},
@@ -48,6 +49,7 @@ impl Server {
         let mut game = Game::default();
 
         game.world.insert_resource(net);
+        game.world.insert_resource(AtTheScreen { is_nobody: true });
 
         Ok(Self {
             scenario: Scenario::open(scene, folders, game)?,

@@ -1,5 +1,7 @@
 use laurus_scene::{CURVES, EASED_IN_AND_OUT, Kind, LONGEST_CUTSCENE};
 
+use super::voices::{EVERYONE, WHO_SKIPS};
+
 const SECONDS: Kind = Kind::number(0.0, LONGEST_CUTSCENE, "s");
 const A_SHARE: Kind = Kind::number(0.0, 1.0, "×");
 
@@ -9,6 +11,7 @@ laurus_scene::part! {
         seconds: f64 = 0.0, SECONDS, "Where it is, in seconds.";
         lasts: f64 = 10.0, SECONDS, "How long it is, in seconds.";
         skips: bool = true, Kind::Flag, "Whether whoever plays may skip it.";
+        skipped_by: String = EVERYONE.to_owned(), Kind::OneOf(&WHO_SKIPS), "Where several play over the network, whose wish skips it: everyone together, the host alone, or anyone for all.";
         holds: bool = true, Kind::Flag, "Whether whoever plays is held still while it plays.";
         comes_back_over: f64 = 0.0, SECONDS, "How many of its last seconds the view eases back over to where whoever plays looks from.";
     },

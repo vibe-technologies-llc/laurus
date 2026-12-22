@@ -11,7 +11,9 @@ use laurus_input::{Controls, FromAfar, Input, Player, Word};
 use laurus_net::{Channel, PeerId};
 use laurus_scene::Clock;
 
-use super::{CHANGES, DRIVEN, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
+use super::{
+    CHANGES, DRIVEN, LIMBS, MOVES, Net, ROLLS, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS,
+};
 use crate::{
     game::{Bound, STEP, Seat},
     net::{
@@ -23,6 +25,7 @@ use crate::{
         limbs::limbs_read,
         moves::Moves,
         righting::{Answer, Taken},
+        rolls::rolls_read,
         stood::stood_read,
     },
     person::ON_FOOT,
@@ -198,6 +201,15 @@ impl Net {
 
                 (Err(garbled), _) => {
                     tracing::warn!(?garbled, "how the host says others drive was not read");
+                }
+            },
+
+            ROLLS => match (rolls_read(rest), &mut joined.follower) {
+                (Ok((at, rolls)), Some(follower)) => follower.hears_rolls(world, at, &rolls),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "which cutscenes the host says roll was not read");
                 }
             },
 

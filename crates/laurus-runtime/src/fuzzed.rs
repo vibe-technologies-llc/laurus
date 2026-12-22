@@ -19,6 +19,7 @@ use toml::{Table, Value};
 use crate::{
     course::Kept,
     crashes::{Crashes, Ended},
+    cutscenes::{How, Voices},
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
     motion::Condition,
@@ -30,6 +31,7 @@ use crate::{
         input::{self, Does, Flight, Gets, Holds, Levers, Looks, Stepped, Wish},
         limbs::{Lies, LiesLimp, limbs_read, limbs_written},
         moves::{Bearing, Gone, Move, Moves},
+        rolls::{Goes as RollGoes, Roll, rolls_read, rolls_written},
         stood::{Goes, Rolls, Stood, stood_read, stood_written},
     },
     prefabs::PrefabFiles,
@@ -1127,6 +1129,7 @@ fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
             ),
             Stepped {
                 lands: Some(DVec3::new(9.0, 0.5, 1.0e7)),
+                skips: Some(4),
                 ..step(7, &Holds::new(), Does::Walks(runs))
             },
         ],
@@ -1206,6 +1209,44 @@ fn what_the_files_of_another_hold_in_any_bytes_is_read_back_or_refused() {
             for message in files_written(files) {
                 assert_eq!(files_read(&message).as_ref(), Ok(files));
             }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn which_cutscenes_a_host_says_roll_in_any_bytes_is_read_back_or_refused() {
+    let on = |number, seconds, pace, asked| Roll {
+        number,
+        roll: number + 1,
+        goes: RollGoes::On {
+            seconds,
+            pace,
+            voices: Voices { asked, of: 4 },
+        },
+    };
+    let over = |how| Roll {
+        number: 300,
+        roll: 70_000,
+        goes: RollGoes::Over(how),
+    };
+
+    let seeds = [
+        vec![],
+        vec![on(1, 0.0, 1.0, 0), on(200, 3599.5, 0.25, 3)],
+        [How::Ended, How::Skipped, How::Stopped].map(over).to_vec(),
+    ]
+    .map(|rolls| rolls_written(72_000, &rolls));
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = rolls_read(bytes);
+
+        if let Ok((at, rolls)) = &read {
+            assert_eq!(
+                rolls_read(&rolls_written(*at, rolls)).as_ref(),
+                Ok(&(*at, rolls.clone()))
+            );
         }
 
         Verdict::of(&read)

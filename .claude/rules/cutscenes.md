@@ -2,6 +2,8 @@
 paths:
   - "crates/laurus-runtime/src/cutscenes.rs"
   - "crates/laurus-runtime/src/cutscenes/**"
+  - "crates/laurus-runtime/src/net/rolls.rs"
+  - "crates/laurus-runtime/src/net/tests/together.rs"
   - "crates/laurus-runtime/src/stage/scrubbed.rs"
   - "crates/laurus-runtime/src/motion/acted.rs"
   - "crates/laurus-runtime/tests/cutscenes.rs"
@@ -81,6 +83,44 @@ lane = { of = "light", sets = "lamp.lumens", keys = "0 300\n8.5 300 in-out\n10 1
   entered while one that `skips` plays. While one that `holds` plays, who plays is in no context of walking, driving or
   flying, so their wish is nothing; a script that must hold more asks `cutscene_plays`.
 
+## Played by several
+
+Everyone in a session sees the same one, a quarter of a second later where they joined over a slow way
+(`both_see_the_same_cutscene_evenly_a_little_later_there_and_it_ends_the_same`).
+
+- **The host decides that one begins, goes elsewhere, stops and is over.** It tells where a cutscene is at a moment of its own
+  clock and at what pace it goes (`Rolls`, `Roll`), and nothing more while that holds within 0.05 s, so one that merely plays
+  is told once. Each playing has a number of its own (`roll`), so one played again is never taken for the one before.
+- **Who joined plays it by themselves along what was told** (`follows`), on the clock their world is shown by, 100 ms behind what
+  they hear (`net.md`): so the beginning is heard of before it is due, and the moment is the same for all as everything else in
+  the world is. A small drift goes into the pace, up to a second is played through at once, more is taken up as a save is
+  (`one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all`). One who joins in the middle sees it from where it is
+  (`one_who_joins_in_the_middle_sees_it_from_where_it_is_and_their_own_copy_waits_for_the_hosts`).
+- **What it moves there is moved by it alone** (`Covers`): the motion of who acts, the sounds and videos cued and the parts its lanes
+  set are told ahead of when they are due, so they wait until it is over and are taken up as the host has them then. Without it a
+  lamp flickers between two moments and a clip begins twice.
+- **Who joined begins none.** What a script there does to a cutscene is undone, since the host's script did the same or had a
+  reason not to. Prompts are told and `ends` is called there as every other hook is, so what must happen once is done where
+  `joined()` does not hold. When the host is lost it plays on alone
+  (`a_guest_begins_none_by_itself_and_goes_on_alone_with_one_when_the_host_is_gone`).
+- **Who may skip is the part's `skipped_by`**: `everyone` unless said, `host` or `anyone`. Each for themselves is not offered: the
+  world is one, and whoever skipped would stand in a world where the cutscene has yet to happen. Between the others, everyone is
+  the rule since nobody then loses a scene to another's haste and none waits once all are done with it; a session of strangers
+  says `anyone`, a told story `host`. `Askers` holds it:
+  - an asking is kept until the cutscene is over, and carries the number of its playing, so one that comes late skips nothing after
+    it (`it_is_skipped_once_all_who_play_asked_and_both_land_where_its_end_would_have`);
+  - all at the host's own screen are one voice, and a served game has nobody there (`AtTheScreen`), so `host` is skipped by a
+    script alone (`where_nobody_sits_at_the_host_those_who_joined_skip_among_themselves`);
+  - who watches without a player has no voice, and who leaves takes theirs along
+    (`a_scene_may_let_the_host_alone_skip_or_anyone_for_all_and_one_who_left_has_no_voice`).
+  `asked_to_skip` says how many asked and how many must, for a game to show. Alone one is everyone, and skips at once.
+- **It ends the same for all**, skipped or not: the host says how it was over (`How`) and each lands by the very `lands` it would have
+  alone, at the host's moment. A save made meanwhile, on either side, comes back alone to the same end
+  (`a_save_made_while_it_plays_comes_back_to_the_same_end_on_either_side`); the askings are not saved. They are on the tape
+  (`a_host_replayed_from_its_tape_skips_when_it_did`).
+- The host does not hold still who joined: their own machine does, as late as it shows the cutscene, since stopping them on the host
+  would throw them back by the steps they took meanwhile.
+
 ## Saves
 
 - **A save made while one plays comes back into it**: `plays` and `seconds` are fields of the part and so is all it moved.
@@ -134,7 +174,7 @@ lane = { of = "light", sets = "lamp.lumens", keys = "0 300\n8.5 300 in-out\n10 1
 
 ## Verbs
 
-`play_cutscene`, `stop_cutscene`, `skip_cutscene`, `seek_cutscene`, `cutscene_at` and `cutscene_plays`, and the hook `ends`,
+`play_cutscene`, `stop_cutscene`, `skip_cutscene`, `seek_cutscene`, `cutscene_at`, `cutscene_plays` and `asked_to_skip`, and the hook `ends`,
 which a video calls too.
 
 ## Looking at one

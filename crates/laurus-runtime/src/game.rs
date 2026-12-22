@@ -45,8 +45,9 @@ use crate::{
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
     course::{self, FillsTheScreen, Kept, Wished},
     cutscenes::{
-        self, Act, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt, Rollings, Shot,
-        cutscenes_are_known, cutscenes_go_on, in_a_cutscene, scripts_hear_what_is_over,
+        self, Act, AtTheScreen, CUTSCENE, Cue, Cutscene, Dolly, Lane, Line, Point, Prompt,
+        Rollings, Shot, cutscenes_are_known, cutscenes_go_on, in_a_cutscene,
+        scripts_hear_what_is_over,
     },
     driving::{
         self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
@@ -177,6 +178,7 @@ pub struct Taped {
     pub language: Option<Language>,
     pub led: Vec<StepsOfEach>,
     pub also_looked: AlsoLooked,
+    pub at_the_screen: AtTheScreen,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -278,6 +280,7 @@ impl Default for Game {
         world.init_resource::<Minds>();
         world.init_resource::<Rollings>();
         world.init_resource::<cutscenes::Over>();
+        world.init_resource::<AtTheScreen>();
         world.init_resource::<Latecomers>();
         world.init_resource::<Turned>();
         world.insert_resource(
@@ -702,6 +705,7 @@ impl Game {
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);
         self.world.insert_resource(taped.also_looked.clone());
+        self.world.insert_resource(taped.at_the_screen);
         self.world.insert_resource(taped.unseen.clone());
         is_spoken_as_asked(&mut self.world, taped.language);
         self.ran(
@@ -740,6 +744,7 @@ impl Game {
         };
         let crouch_stays = *self.world.resource::<CrouchStays>();
         let also_looked = self.world.resource::<AlsoLooked>().clone();
+        let at_the_screen = *self.world.resource::<AtTheScreen>();
         let mut steps = Vec::new();
         let mut led = Vec::new();
 
@@ -805,6 +810,7 @@ impl Game {
             language,
             led,
             also_looked,
+            at_the_screen,
         }
     }
 

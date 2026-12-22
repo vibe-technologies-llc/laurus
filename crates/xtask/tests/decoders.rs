@@ -391,6 +391,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["how_a_host_says_others_drive_in_any_bytes_is_read_back_or_refused"]),
     ),
     (
+        "laurus-runtime/src/net/rolls.rs",
+        TriedBy(&["which_cutscenes_a_host_says_roll_in_any_bytes_is_read_back_or_refused"]),
+    ),
+    (
         "laurus-runtime/src/net/stood.rs",
         TriedBy(&["where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused"]),
     ),

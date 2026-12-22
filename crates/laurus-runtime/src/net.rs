@@ -23,6 +23,7 @@ use crate::{
         hosting::Peer,
         joining::Joined,
         leading::Led,
+        rolls::ToldRolls,
         telling::Teller,
     },
 };
@@ -40,6 +41,7 @@ pub(crate) mod moves;
 mod queued;
 pub(crate) mod riding;
 pub(crate) mod righting;
+pub(crate) mod rolls;
 pub(crate) mod stood;
 mod telling;
 
@@ -59,6 +61,7 @@ const THAT_IS_ALL: u8 = 7;
 const LIMBS: u8 = 8;
 const DRIVEN: u8 = 9;
 const FILES: u8 = 10;
+const ROLLS: u8 = 11;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 
@@ -343,6 +346,13 @@ pub fn hears(world: &mut World, passed: Duration) {
 
     net.lets_go_of_who_never_greeted();
     net.joiner_takes_their_seat(world);
+
+    if net.joins() {
+        world.init_resource::<ToldRolls>();
+    } else {
+        world.remove_resource::<ToldRolls>();
+    }
+
     world.insert_resource(net);
 }
 

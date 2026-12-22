@@ -109,6 +109,7 @@ fn how_one_drives_flies_and_lands_is_read_back_as_it_is_told() {
         step(3, Holds::new(), Does::Flies(flight)),
         Stepped {
             lands: Some(DVec3::new(0.1, -7.0, 1.0e6)),
+            skips: Some(300),
             ..step(4, Holds::new(), Does::Walks(Wish::default()))
         },
     ];
