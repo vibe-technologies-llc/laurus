@@ -14,14 +14,20 @@ use bevy_ecs::{
 };
 use glam::{DQuat, DVec2, DVec3, Quat, Vec2, Vec3};
 use laurus_scene::{Standing, Strewn};
-use rapier3d_f64::prelude::{Aabb, ColliderHandle, PhysicsWorld, Pose, RigidBody, SharedShape};
+use rapier3d_f64::{
+    parry::bounding_volume::BoundingVolume,
+    prelude::{
+        Aabb, ColliderHandle, InteractionGroups, PhysicsWorld, Pose, RigidBody, SharedShape,
+    },
+};
 
 use crate::{
-    form::{Forms, pose},
+    form::{Form, Forms, pose, vector},
     hanging::{Hanging, Whereabouts},
     parts::{Solid, Walker},
     physics::{Embodied, Physics, pose_of, solid_of, wide},
     sorting::{made_of, plain_shape_of},
+    still,
 };
 
 const METRES_OF_A_CELL: f64 = 8.0;
@@ -54,17 +60,35 @@ struct Stood {
     steps_unneeded: u32,
 }
 
-struct Felt {
+#[derive(Clone)]
+struct Growth {
     grows: Arc<dyn Grows>,
     solid: Solid,
-    model: String,
+    form: Option<Form>,
     standing: Standing,
+}
+
+struct Felt {
+    growth: Growth,
+    model: String,
+    meets: InteractionGroups,
+    number: u64,
     reach: f64,
     cells: BTreeMap<Cell, Stood>,
 }
 
+#[derive(Clone)]
+pub struct Grove {
+    growth: Growth,
+    reach: f64,
+    between: [DVec3; 2],
+}
+
 #[derive(Default)]
-pub struct Thickets(BTreeMap<Entity, Felt>);
+pub struct Thickets {
+    felt: BTreeMap<Entity, Felt>,
+    made: u64,
+}
 
 struct Near {
     middle: DVec3,
@@ -73,7 +97,32 @@ struct Near {
 
 impl Thickets {
     pub(crate) fn holds(&self, entity: Entity) -> bool {
-        self.0.contains_key(&entity)
+        self.felt.contains_key(&entity)
+    }
+
+    fn met(&self, past: InteractionGroups) -> impl Iterator<Item = &Felt> {
+        self.felt
+            .values()
+            .filter(move |felt| !felt.growth.solid.lets_through && felt.meets.test(past))
+    }
+
+    pub(crate) fn numbers_met(&self, past: InteractionGroups) -> impl Iterator<Item = u64> {
+        self.met(past).map(|felt| felt.number)
+    }
+
+    pub(crate) fn groves_between(
+        &self,
+        least: DVec3,
+        most: DVec3,
+        past: InteractionGroups,
+    ) -> Vec<Grove> {
+        self.met(past)
+            .map(|felt| Grove {
+                growth: felt.growth.clone(),
+                reach: felt.reach,
+                between: [least, most],
+            })
+            .collect()
     }
 }
 
@@ -83,12 +132,9 @@ impl Thicket {
     }
 }
 
-fn shapes_of(solid: &Solid, model: &str, forms: &Forms, scale: f64) -> Vec<(Pose, SharedShape)> {
+fn shapes_of(solid: &Solid, form: Option<&Form>, scale: f64) -> Vec<(Pose, SharedShape)> {
     match solid.cast() {
-        Some(cast) => forms
-            .of(model, cast)
-            .map(|form| form.scaled(scale))
-            .unwrap_or_default(),
+        Some(_) => form.map(|form| form.scaled(scale)).unwrap_or_default(),
 
         None => plain_shape_of(solid, scale)
             .map(|shape| (Pose::IDENTITY, shape))
@@ -139,6 +185,69 @@ impl Near {
     }
 }
 
+impl Growth {
+    fn solids_between(
+        &self,
+        least: DVec2,
+        most: DVec2,
+    ) -> impl Iterator<Item = (Pose, SharedShape)> {
+        let turned = pose_of(&self.standing);
+        let scale = f64::from(self.standing.scale());
+
+        self.grows
+            .grown_between(least.as_vec2(), most.as_vec2())
+            .into_iter()
+            .flat_map(move |stem| {
+                let stands = turned
+                    * pose(
+                        stem.at.as_dvec3() * scale,
+                        DQuat::from_array(stem.turned.to_array().map(f64::from)).normalize(),
+                    );
+
+                shapes_of(
+                    &self.solid,
+                    self.form.as_ref(),
+                    scale * f64::from(stem.size),
+                )
+                .into_iter()
+                .map(move |(part, shape)| (stands * part, shape))
+            })
+    }
+}
+
+impl Grove {
+    pub fn felt(&self) -> Vec<still::Felt> {
+        let [least, most] = self.between;
+        let standing = &self.growth.standing;
+        let scale = f64::from(standing.scale()).max(f64::MIN_POSITIVE);
+
+        let from_the_world = standing.turned.transpose().as_dmat3() * (1.0 / (scale * scale));
+
+        let corners = [
+            [least.x, least.z],
+            [least.x, most.z],
+            [most.x, least.z],
+            [most.x, most.z],
+        ]
+        .map(|[x, z]| from_the_world * (DVec3::new(x, standing.at.y, z) - standing.at))
+        .map(|corner| DVec2::new(corner.x, corner.z));
+        let [first, last] = [
+            corners.into_iter().fold(DVec2::INFINITY, DVec2::min) - self.reach,
+            corners.into_iter().fold(DVec2::NEG_INFINITY, DVec2::max) + self.reach,
+        ];
+        let region = Aabb::new(vector(least), vector(most));
+
+        self.growth
+            .solids_between(first, last)
+            .filter(|(stands, shape)| shape.compute_aabb(stands).intersects(&region))
+            .filter_map(|(stands, shape)| {
+                still::felt(&*shape.0, stands, region, self.growth.solid.is_climbed)
+            })
+            .filter(|felt| !felt.triangles.is_empty())
+            .collect()
+    }
+}
+
 impl Felt {
     fn is_still_what_grows(
         &self,
@@ -147,10 +256,10 @@ impl Felt {
         solid: &Solid,
         standing: &Standing,
     ) -> bool {
-        Arc::ptr_eq(&self.grows, grows)
+        Arc::ptr_eq(&self.growth.grows, grows)
             && self.model == strewn.model
-            && self.solid == *solid
-            && self.standing == *standing
+            && self.growth.solid == *solid
+            && self.growth.standing == *standing
     }
 
     fn of(
@@ -159,22 +268,36 @@ impl Felt {
         solid: &Solid,
         standing: Standing,
         forms: &Forms,
+        meets: InteractionGroups,
+        number: u64,
     ) -> Self {
+        let form = solid
+            .cast()
+            .and_then(|cast| forms.of(&strewn.model, cast))
+            .cloned();
+
         Self {
-            grows: Arc::clone(grows),
-            solid: solid.clone(),
             model: strewn.model.clone(),
-            standing,
-            reach: farthest_from_its_foot(&shapes_of(solid, &strewn.model, forms, 1.0))
+            meets,
+            number,
+            reach: farthest_from_its_foot(&shapes_of(solid, form.as_ref(), 1.0))
                 * f64::from(grows.largest()),
             cells: BTreeMap::new(),
+            growth: Growth {
+                grows: Arc::clone(grows),
+                solid: solid.clone(),
+                form,
+                standing,
+            },
         }
     }
 
     fn cells_about(&self, near: &Near) -> impl Iterator<Item = Cell> + use<> {
-        let scale = f64::from(self.standing.scale()).max(f64::MIN_POSITIVE);
-        let within = self.standing.turned.transpose().as_dmat3() * (near.middle - self.standing.at)
-            / (scale * scale);
+        let standing = &self.growth.standing;
+        let scale = f64::from(standing.scale()).max(f64::MIN_POSITIVE);
+
+        let within =
+            standing.turned.transpose().as_dmat3() * (near.middle - standing.at) / (scale * scale);
         let reach = near.reach / scale + self.reach;
 
         let cells = move |at: f64| {
@@ -185,45 +308,18 @@ impl Felt {
         cells(within.z).flat_map(move |z| cells(within.x).map(move |x| [x, z]))
     }
 
-    fn stood_in(
-        &self,
-        cell: Cell,
-        entity: Entity,
-        physics: &mut Physics,
-        forms: &Forms,
-    ) -> Vec<ColliderHandle> {
+    fn stood_in(&self, cell: Cell, entity: Entity, physics: &mut Physics) -> Vec<ColliderHandle> {
         let least = DVec2::from(cell.map(f64::from)) * METRES_OF_A_CELL;
-        let most = least + METRES_OF_A_CELL;
+        let solid = &self.growth.solid;
 
-        let turned = pose_of(&self.standing);
-        let scale = f64::from(self.standing.scale());
-        let meets = physics.layers.of(&self.solid.layer, &self.solid.passes);
-
-        self.grows
-            .grown_between(least.as_vec2(), most.as_vec2())
-            .into_iter()
-            .flat_map(|stem| {
-                let stands = turned
-                    * pose(
-                        stem.at.as_dvec3() * scale,
-                        DQuat::from_array(stem.turned.to_array().map(f64::from)).normalize(),
-                    );
-
-                shapes_of(
-                    &self.solid,
-                    &self.model,
-                    forms,
-                    scale * f64::from(stem.size),
-                )
-                .into_iter()
-                .map(move |(part, shape)| (stands * part, shape))
-            })
+        self.growth
+            .solids_between(least, least + METRES_OF_A_CELL)
             .map(|(stands, shape)| {
                 physics.world.insert_collider(
-                    made_of(&self.solid, shape)
+                    made_of(solid, shape)
                         .position(stands)
-                        .collision_groups(meets)
-                        .user_data(solid_of(entity, &self.solid)),
+                        .collision_groups(self.meets)
+                        .user_data(solid_of(entity, solid)),
                     None,
                 )
             })
@@ -252,13 +348,13 @@ pub fn thickets_stand(
     growing: Query<'_, '_, Growing<'_>>,
     walkers: Query<'_, '_, &Embodied, With<Walker>>,
 ) {
-    if growing.is_empty() && physics.thickets.0.is_empty() {
+    if growing.is_empty() && physics.thickets.felt.is_empty() {
         return;
     }
 
     let physics = &mut *physics;
     let seconds = physics.world.integration_parameters.dt;
-    let mut thickets = mem::take(&mut physics.thickets.0);
+    let mut thickets = mem::take(&mut physics.thickets.felt);
     let mut stand = BTreeMap::new();
 
     let walk = walkers
@@ -290,7 +386,21 @@ pub fn thickets_stand(
 
             None
         });
-        let mut felt = before.unwrap_or_else(|| Felt::of(thicket, strewn, solid, standing, &forms));
+        let mut felt = before.unwrap_or_else(|| {
+            let meets = physics.layers.of(&solid.layer, &solid.passes);
+
+            physics.thickets.made += 1;
+
+            Felt::of(
+                thicket,
+                strewn,
+                solid,
+                standing,
+                &forms,
+                meets,
+                physics.thickets.made,
+            )
+        });
 
         let needed: BTreeSet<Cell> = near
             .iter()
@@ -309,7 +419,7 @@ pub fn thickets_stand(
                     continue;
                 }
 
-                Entry::Vacant(_) => felt.stood_in(cell, entity, physics, &forms),
+                Entry::Vacant(_) => felt.stood_in(cell, entity, physics),
             };
 
             felt.cells.insert(
@@ -336,5 +446,5 @@ pub fn thickets_stand(
         gone.goes(&mut physics.world);
     }
 
-    physics.thickets.0 = stand;
+    physics.thickets.felt = stand;
 }

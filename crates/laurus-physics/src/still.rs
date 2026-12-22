@@ -5,13 +5,17 @@ use std::{
 
 use glam::DVec3;
 use rapier3d_f64::{
-    parry::{bounding_volume::Aabb, shape::TypedShape},
+    parry::{
+        bounding_volume::Aabb,
+        shape::{Shape, TypedShape},
+    },
     prelude::{Collider, ColliderHandle, Pose, QueryFilter, Vector},
 };
 
 use crate::{
     form::vector,
-    physics::{Past, Physics, owner, wide},
+    physics::{Past, Physics, is_climbed, owner, wide},
+    thickets::Grove,
 };
 
 const SIDES_OF_A_ROUND: u32 = 16;
@@ -21,6 +25,7 @@ const RINGS_OF_A_ROUND: u32 = 8;
 pub struct Felt {
     pub triangles: Vec<[DVec3; 3]>,
     pub is_filled: bool,
+    pub is_climbed: bool,
 }
 
 fn placed((points, triangles): (Vec<Vector>, Vec<[u32; 3]>), pose: Pose) -> Vec<[DVec3; 3]> {
@@ -30,15 +35,15 @@ fn placed((points, triangles): (Vec<Vector>, Vec<[u32; 3]>), pose: Pose) -> Vec<
         .collect()
 }
 
-fn felt(solid: &Collider, region: Aabb) -> Option<Felt> {
-    let pose = *solid.position();
+pub(crate) fn felt(shape: &dyn Shape, pose: Pose, region: Aabb, is_climbed: bool) -> Option<Felt> {
     let within = region.transform_by(&pose.inverse());
     let filled = |triangles| Felt {
         triangles,
         is_filled: true,
+        is_climbed,
     };
 
-    match solid.shape().as_typed_shape() {
+    match shape.as_typed_shape() {
         TypedShape::TriMesh(mesh) => Some(Felt {
             triangles: mesh
                 .bvh()
@@ -49,6 +54,7 @@ fn felt(solid: &Collider, region: Aabb) -> Option<Felt> {
                 })
                 .collect(),
             is_filled: false,
+            is_climbed,
         }),
 
         TypedShape::HeightField(ground) => {
@@ -62,6 +68,7 @@ fn felt(solid: &Collider, region: Aabb) -> Option<Felt> {
             Some(Felt {
                 triangles,
                 is_filled: false,
+                is_climbed,
             })
         }
 
@@ -145,9 +152,14 @@ impl Physics {
                 .to_array()
                 .map(f64::to_bits)
                 .hash(&mut hasher);
+            is_climbed(solid.user_data).hash(&mut hasher);
             Arc::as_ptr(&solid.shared_shape().0)
                 .cast::<()>()
                 .hash(&mut hasher);
+        }
+
+        for number in self.thickets.numbers_met(self.layers.past(past.layers)) {
+            number.hash(&mut hasher);
         }
 
         hasher.finish()
@@ -158,8 +170,20 @@ impl Physics {
 
         found
             .into_iter()
-            .filter_map(|(_, solid)| felt(solid, region))
+            .filter_map(|(_, solid)| {
+                felt(
+                    solid.shape(),
+                    *solid.position(),
+                    region,
+                    is_climbed(solid.user_data),
+                )
+            })
             .filter(|felt| !felt.triangles.is_empty())
             .collect()
+    }
+
+    pub fn groves_between(&self, least: DVec3, most: DVec3, past: Past<'_>) -> Vec<Grove> {
+        self.thickets
+            .groves_between(least, most, self.layers.past(past.layers))
     }
 }

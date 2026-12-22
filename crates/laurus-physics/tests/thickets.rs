@@ -105,6 +105,67 @@ fn a_trunk_stops_who_walks_and_is_there_only_while_someone_is_near_it() {
 }
 
 #[test]
+fn trunks_are_felt_by_what_asks_where_they_stand_with_nobody_near_and_told_of_as_they_change() {
+    let mut yard = Yard::with_ground();
+    let stands = Place {
+        bearing: 90.0,
+        scale: 2.0,
+        ..at([1000.0, 0.0, 0.0])
+    };
+
+    let grove = strewn_over(
+        &mut yard,
+        stands,
+        Solid {
+            layer: "woods".to_owned(),
+            ..trunk()
+        },
+    );
+
+    let (least, most) = (
+        DVec3::new(1007.0, -10.0, 7.0),
+        DVec3::new(1017.0, 10.0, 17.0),
+    );
+    let past = |layers| Past { one: None, layers };
+
+    let groves = |yard: &Yard, layers| {
+        yard.world
+            .resource::<Physics>()
+            .groves_between(least, most, past(layers))
+    };
+    let signed = |yard: &Yard| {
+        yard.world
+            .resource::<Physics>()
+            .still_as_it_was(least, most, past(""))
+    };
+
+    yard.steps(2);
+
+    let felt = groves(&yard, "")[0].felt();
+    let before = signed(&yard);
+
+    assert!(!is_felt(&yard, grove, DVec3::new(1008.0, 0.0, 8.0)));
+    assert_eq!(felt.len(), 4);
+    assert!(felt.iter().all(|felt| {
+        let middle =
+            felt.triangles.iter().flatten().sum::<DVec3>() / (felt.triangles.len() * 3) as f64;
+        let off = (middle.with_y(0.0) / 8.0).round() * 8.0 - middle.with_y(0.0);
+
+        felt.is_filled && off.length() < 0.1
+    }));
+    assert!(groves(&yard, "woods").is_empty());
+
+    yard.steps(1);
+
+    assert_eq!(before, signed(&yard));
+
+    yard.world.get_mut::<Solid>(grove).expect("a solid").size = [0.5, 2.0, 0.5];
+    yard.steps(1);
+
+    assert_ne!(before, signed(&yard));
+}
+
+#[test]
 fn what_rolls_is_stopped_by_a_trunk_that_stands_with_its_terrain() {
     let mut yard = Yard::with_ground();
     let stands = Place {

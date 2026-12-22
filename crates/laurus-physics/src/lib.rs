@@ -49,7 +49,7 @@ pub use crate::{
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
     still::Felt,
-    thickets::{Grows, Stem, Thicket, thickets_stand},
+    thickets::{Grove, Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
     underway::{
         Beside, Spinning, Underway, bodies_about, drives_again, goes_on_as, is_driven, rests,
