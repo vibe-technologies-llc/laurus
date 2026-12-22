@@ -105,10 +105,10 @@ and holds what comes next.
   that ride the waves; and patches of wind on it.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
-- [M] **Meshes that deform, further.** Skinned meshes are bent on the GPU and their structures
-  refitted (`render.md`). Left: shapes blended into each other (glTF's morph targets), glowing
-  triangles of a bent mesh weighed by the area they have now rather than at rest, and volume kept
-  where a joint twists, by dual quaternions or a corrective shape.
+- [S] **Solid shapes follow the shapes of a mesh** (`motion.md`): what is solid, how far a model reaches and what is strewn of it go
+  by the weights it rests at.
+- [S] **A switch eased by inertia keeps its speed** (`motion.md`): for one taken as a frame starts, `eased` is given a time before
+  it and takes the speed of the joints for nought; weights of shapes do it right.
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
 - [S] **Pacing on displays no test has.** The hosted compositor neither varies its refresh nor tears, so
   both are worked out by numbers alone (`scene.md`). Look at a game on a display whose refresh varies and at
