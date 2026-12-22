@@ -175,6 +175,8 @@ fn an_edited_scene_stands_as_a_cutscene_has_it_at_a_moment_and_is_put_back_as_it
         Some(Moment {
             cutscene: id("arrival"),
             seconds,
+            goes: false,
+            is_looked_through: true,
         })
     };
 

@@ -225,6 +225,10 @@ impl Desk {
             .filter(|_| self.is_heard(voice))
     }
 
+    pub fn voices_taken(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.is_taken).count()
+    }
+
     pub fn most_of_its_time_taken(&self) -> Option<f32> {
         self.whereabouts.most_of_its_time_taken()
     }

@@ -55,6 +55,12 @@ impl Laid {
         }
     }
 
+    pub fn cues_on_at(&self, seconds: f64) -> impl Iterator<Item = &(Entity, Cue)> {
+        self.cues.iter().filter(move |(_, cue)| {
+            cue.begins <= seconds && cue.ends().is_none_or(|ends| ends > seconds)
+        })
+    }
+
     pub fn happens(&self, after: f64, until: f64) -> Vec<(f64, Happens)> {
         let acts = self.acts.iter().enumerate();
         let cues = self.cues.iter().enumerate();

@@ -14,8 +14,8 @@ use egui::{
 };
 use laurus_runtime::Lane;
 use laurus_scene::{
-    Field, Id, Keyed, Keys as Keyframes, Kind, Onward, Parts, Registered, Shown as As, Value,
-    Written,
+    Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Onward, Parts, Registered,
+    Shown as As, Value, Written,
 };
 
 use crate::{
@@ -31,13 +31,13 @@ use crate::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
         spoken::{Keys, what_a_key_says},
-        timeline::{said_of_a_way, told},
+        timeline::said_of_a_way,
         tree::glyph_of,
         viewport::Sight,
         worn::{self, Pressed, Worn},
     },
     speaking::is_a_key,
-    timing::kind_of as kind_of_a_lane,
+    timing::{exact, kind_of as kind_of_a_lane},
 };
 
 const LABEL_SHARE: f32 = 0.36;
@@ -319,7 +319,13 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             part,
             field,
             value: To::This(value),
-        }) => document.set(&bench.chosen, part, &field, &value, Some(hand)),
+        }) => {
+            if let Some(key) = &mut bench.key {
+                key.goes_where_it_is_written(document, &value);
+            }
+
+            document.set(&bench.chosen, part, &field, &value, Some(hand));
+        }
 
         Some(Change { part, field, .. }) => document.leaves_unsaid(&bench.chosen, part, &field),
         None => {}
@@ -1730,7 +1736,22 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = look::SMALL;
-        ui.label(RichText::new(format!("The key at {}", told(key.at))).color(look::DIM));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("The key at").color(look::DIM));
+
+            let moment = Edited {
+                part: "",
+                name: "moment",
+                said: "Moment",
+                kind: Kind::number(0.0, LONGEST_CUTSCENE, "s"),
+                usual: None,
+                whole: false,
+            };
+
+            if let Some(Value::Number(at)) = moment.show(ui, &Value::Number(key.at), bench) {
+                changed.at = exact(at);
+            }
+        });
 
         let value = Edited {
             part: "",
@@ -1765,10 +1786,15 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
             });
     });
 
-    let mut keys = keys;
+    let others: Vec<Key> = keys.iter().filter(|held| **held != key).copied().collect();
+    let is_free = others.iter().all(|other| other.at != changed.at);
 
-    (changed != key).then(|| {
-        keys.put(changed);
+    (changed != key && is_free).then(|| {
+        let mut keys = Keyframes::default();
+
+        for key in others.into_iter().chain([changed]) {
+            keys.put(key);
+        }
 
         Value::Text(keys.written())
     })

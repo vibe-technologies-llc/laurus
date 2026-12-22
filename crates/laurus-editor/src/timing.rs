@@ -142,6 +142,23 @@ impl KeyOfALane {
     pub fn within(&self, keys: &Keys) -> Option<usize> {
         keys.iter().position(|key| self.is_at(key.at))
     }
+
+    pub fn goes_where_it_is_written(&mut self, document: &Document, written: &Value) {
+        let Value::Text(written) = written else {
+            return;
+        };
+        let (Some(held), Ok(keys)) = (keys_held(document, &self.lane), Keys::read(written)) else {
+            return;
+        };
+
+        let is_new = |key: &&Key| held.iter().all(|held| held.at != key.at);
+
+        if self.within(&keys).is_none()
+            && let Some(moved) = keys.iter().find(is_new)
+        {
+            *self = Self::new(&self.lane, moved.at);
+        }
+    }
 }
 
 impl Row {
@@ -718,15 +735,14 @@ pub fn moves_a_key(
     Some(at)
 }
 
-pub fn removes_a_key(document: &mut Document, key: &KeyOfALane) -> bool {
-    let keys = document
-        .scene()
-        .entities
-        .get(&key.lane)
-        .and_then(|written| written.part::<Lane>())
-        .and_then(|lane| Keys::read(&lane.keys).ok());
+fn keys_held(document: &Document, lane: &Id) -> Option<Keys> {
+    let said = document.scene().entities.get(lane)?.part::<Lane>()?;
 
-    let Some(mut keys) = keys else {
+    Keys::read(&said.keys).ok()
+}
+
+pub fn removes_a_key(document: &mut Document, key: &KeyOfALane) -> bool {
+    let Some(mut keys) = keys_held(document, &key.lane) else {
         return false;
     };
     let Some(at) = key.within(&keys) else {

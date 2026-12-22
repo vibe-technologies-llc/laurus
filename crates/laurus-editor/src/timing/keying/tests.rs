@@ -54,6 +54,8 @@ fn at_four_seconds(document: &Document, grip: Grip, things: &[Stood]) -> Keying 
     let moment = Moment {
         cutscene: id("slides"),
         seconds: 4.0,
+        goes: false,
+        is_looked_through: false,
     };
 
     Keying::begins(document, &moment, grip, things)

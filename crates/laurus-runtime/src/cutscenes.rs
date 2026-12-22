@@ -7,7 +7,7 @@ mod rolling;
 mod verbs;
 mod voices;
 
-use std::mem;
+use std::{collections::BTreeMap, mem};
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap},
@@ -32,7 +32,7 @@ pub use self::{
 };
 use self::{
     followed::follows,
-    laid::Laid,
+    laid::{Laid, named},
     rolling::Rolling,
     voices::{Askers, THE_HOST},
 };
@@ -392,6 +392,13 @@ pub fn lines_at(world: &World, cutscene: Entity, seconds: f64) -> Vec<SaidIn> {
             says: said_in(speech, line),
             always: line.always,
         })
+        .collect()
+}
+
+pub fn cued_at(world: &World, cutscene: Entity, seconds: f64) -> BTreeMap<Entity, f64> {
+    Laid::on(world, cutscene)
+        .cues_on_at(seconds)
+        .filter_map(|(cue, said)| Some((named(world, *cue, &said.of)?, seconds - said.begins)))
         .collect()
 }
 

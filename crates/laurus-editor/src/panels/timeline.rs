@@ -171,6 +171,8 @@ impl Timeline {
             .map(|(cutscene, ..)| Moment {
                 cutscene: cutscene.clone(),
                 seconds: self.at,
+                goes: self.plays,
+                is_looked_through: self.looks,
             });
 
         stage.stands_at_a_moment(moment);

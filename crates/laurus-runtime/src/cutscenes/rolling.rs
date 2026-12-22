@@ -190,10 +190,8 @@ impl Rolling {
             is_led(world, of);
         }
 
-        for (cue, said) in &laid.cues {
-            let is_on = said.begins <= seconds && said.ends().is_none_or(|ends| ends > seconds);
-
-            if is_on && let Some(of) = named(world, *cue, &said.of) {
+        for (cue, said) in laid.cues_on_at(seconds) {
+            if let Some(of) = named(world, *cue, &said.of) {
                 rolling.cued.push((*cue, of));
                 is_cued_from(world, of, seconds - said.begins);
             }

@@ -1,0 +1,144 @@
+use std::time::Duration;
+
+use bevy_ecs::{entity::Entity, world::World};
+use laurus_audio::{Desk, Ears, Piece};
+use laurus_scene::Standing;
+
+use crate::{
+    cutscenes::cued_at,
+    films::Video,
+    sound::{Cued, Sound, Sounds},
+};
+
+const HEARD_AFTER_A_MOVE: Duration = Duration::from_millis(200);
+const BETWEEN_TWO_PLACES_HEARD: Duration = Duration::from_millis(80);
+const SECONDS_OFF_WHILE_SCRUBBED: f64 = 0.04;
+const SECONDS_OFF_WHILE_IT_GOES: f64 = 0.2;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct HeardAt {
+    pub cutscene: Entity,
+    pub seconds: f64,
+    pub goes: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Listening {
+    last: Option<HeardAt>,
+    still_for: Duration,
+    since_a_place: Duration,
+}
+
+fn sound_of_a_film(video: &Video) -> Sound {
+    Sound {
+        file: video.file.clone(),
+        plays: true,
+        loops: video.loops,
+        decibels: video.decibels,
+        across: video.wide * 0.5,
+        everywhere: video.fills_the_screen,
+        group: video.group.clone(),
+        ..Sound::default()
+    }
+}
+
+fn cued<'a>(
+    world: &World,
+    sounds: &mut Sounds,
+    sound_of: impl Fn(&str) -> Option<&'a Piece>,
+    at: HeardAt,
+) -> Vec<Cued> {
+    let mut cued = Vec::new();
+
+    for (of, seconds) in cued_at(world, at.cutscene, at.seconds) {
+        let stands = world.get::<Standing>(of).map(|standing| standing.at);
+        let heard = |sound, at| Cued {
+            of,
+            sound,
+            at,
+            seconds,
+        };
+
+        if let Some(sound) = world.get::<Sound>(of)
+            && let Some(stands) = stands
+            && !sound.file.is_empty()
+        {
+            cued.push(heard(sound.clone(), stands));
+        } else if let Some(video) = world.get::<Video>(of)
+            && let Some(piece) = sound_of(&video.file)
+        {
+            let mut sound = sound_of_a_film(video);
+
+            sound.everywhere |= stands.is_none();
+            sounds.lends(&video.file, piece);
+            cued.push(heard(sound, stands.unwrap_or_default()));
+        }
+    }
+
+    cued
+}
+
+impl Listening {
+    fn is_heard(&mut self, now: Option<HeardAt>, passed: Duration) -> bool {
+        let last = std::mem::replace(&mut self.last, now);
+
+        let (Some(now), Some(last)) = (now, last) else {
+            self.still_for = HEARD_AFTER_A_MOVE;
+
+            return now.is_some_and(|now| now.goes);
+        };
+
+        let gone = (now.seconds - last.seconds).abs();
+        let has_moved = last.cutscene == now.cutscene
+            && if last.goes {
+                gone > SECONDS_OFF_WHILE_IT_GOES
+            } else {
+                gone > 0.0
+            };
+
+        self.still_for = if has_moved {
+            Duration::ZERO
+        } else if last.goes {
+            HEARD_AFTER_A_MOVE
+        } else {
+            self.still_for.saturating_add(passed)
+        };
+
+        now.goes || self.still_for < HEARD_AFTER_A_MOVE
+    }
+
+    pub fn hears<'a>(
+        &mut self,
+        (world, sounds): (&World, &mut Sounds),
+        sound_of: impl Fn(&str) -> Option<&'a Piece>,
+        desk: Option<&mut Desk>,
+        at: Option<HeardAt>,
+        (ears, volume): (&Ears, f32),
+        passed: Duration,
+    ) {
+        let is_heard = self.is_heard(at, passed);
+
+        let cued = match at.filter(|_| is_heard) {
+            Some(at) => cued(world, sounds, sound_of, at),
+            None => Vec::new(),
+        };
+        let goes = at.is_some_and(|at| at.goes);
+
+        self.since_a_place = self.since_a_place.saturating_add(passed);
+
+        let strays = if goes {
+            SECONDS_OFF_WHILE_IT_GOES
+        } else if self.since_a_place >= BETWEEN_TWO_PLACES_HEARD {
+            SECONDS_OFF_WHILE_SCRUBBED
+        } else {
+            f64::INFINITY
+        };
+
+        if sounds.hears_what_is_cued(world, desk, (ears, volume), (&cued, strays), passed) {
+            self.since_a_place = Duration::ZERO;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

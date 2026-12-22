@@ -1,3 +1,4 @@
+mod listening;
 mod panels;
 mod scrubbed;
 mod settings;
@@ -55,7 +56,7 @@ use crate::{
     cutscenes::{Shot, filmed, lines_said},
     decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
     error::{Error, Result},
-    films::{Films, Video},
+    films::{Films, Shows, Video},
     finer::FinerLevels,
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
@@ -1458,9 +1459,22 @@ impl Stage {
 
         let plays = !self.is_still();
 
+        if self.moment().is_some() {
+            let cued = self.films_at_the_moment();
+
+            self.films.follow_until_all_is_here(
+                &mut self.game.world,
+                &mut self.world,
+                Shows::AtAMoment(&cued),
+            );
+        }
+
         if plays {
-            self.films
-                .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+            self.films.follow_until_all_is_here(
+                &mut self.game.world,
+                &mut self.world,
+                Shows::AsTheWorldSays,
+            );
 
             let speaking = self.speaking();
 
@@ -1568,13 +1582,18 @@ impl Stage {
             self.of_decals.follow(&mut self.game.world, &mut self.world);
         }
 
-        let plays = !self.is_still();
+        let cued = self.is_still().then(|| self.films_at_the_moment());
 
         {
             let _videos = span("follow the videos");
 
-            self.films
-                .follow(&mut self.game.world, &mut self.world, passed, plays);
+            self.films.follow(
+                &mut self.game.world,
+                &mut self.world,
+                passed,
+                cued.as_ref()
+                    .map_or(Shows::AsTheWorldSays, Shows::AtAMoment),
+            );
         }
 
         let Self {
@@ -1694,12 +1713,7 @@ impl Stage {
         shown.wind = wind.map(|wind| wind_of(wind, blown, passed, since));
     }
 
-    pub(crate) fn hear(
-        &mut self,
-        mut desk: Option<&mut Desk>,
-        view: &View,
-        really_passed: Duration,
-    ) {
+    pub fn hear(&mut self, mut desk: Option<&mut Desk>, view: &View, really_passed: Duration) {
         let _hears = span("hear the world");
 
         self.preferences
@@ -1716,10 +1730,6 @@ impl Stage {
 
         self.sounds.read_again_what_was_written_again();
 
-        if self.is_still() {
-            return;
-        }
-
         let ears = Ears {
             at: view.position,
             ahead: view.toward,
@@ -1727,6 +1737,12 @@ impl Stage {
         };
 
         let volume = self.preview.map_or(1.0, |preview| preview.volume);
+
+        if self.is_still() {
+            self.hears_the_moment(desk, (&ears, volume), really_passed);
+
+            return;
+        }
 
         self.films
             .hear(&mut self.game.world, desk.as_deref_mut(), &ears, volume);

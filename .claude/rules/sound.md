@@ -159,6 +159,8 @@ for them (`Sink`, in `laurus-pipewire`).
   is near enough to be heard well, whatever the volumes say.
 - **`SentTo` beside a sound sends it to a moment of its file**, whether it already plays or is about to, and is gone once
   heard (`a_sound_sent_to_a_moment_goes_on_from_there_and_is_over_the_sooner`); a cutscene taken up halfway uses it.
+- **An edited world is silent but for what the timeline cues** (`hears_what_is_cued`, `cutscenes.md`): the same voices, walls and room as
+  a game's, told where each sound has to be instead of counting on, and begun anew where it has strayed from there.
 - **`play(file, at, decibels)`** is the verb for a sound that happens once: it makes an entity
   that goes when it has been heard (`GoesWhenHeard`).
 - **The game and editor windows ask for sound** (`Session::with_sound`). A session, a capture or a

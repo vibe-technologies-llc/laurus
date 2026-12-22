@@ -5,6 +5,8 @@ paths:
   - "crates/laurus-runtime/src/net/rolls.rs"
   - "crates/laurus-runtime/src/net/tests/together.rs"
   - "crates/laurus-runtime/src/stage/scrubbed.rs"
+  - "crates/laurus-runtime/src/stage/listening.rs"
+  - "crates/laurus-runtime/src/stage/listening/**"
   - "crates/laurus-runtime/src/motion/acted.rs"
   - "crates/laurus-runtime/tests/cutscenes.rs"
   - "crates/laurus-scene/src/keys.rs"
@@ -198,13 +200,22 @@ it last showed, else the first of the scene.
 - **Snapping** draws to edges, keys, the playhead and the ends of the cutscene, never to what is moved itself (`edge_near`), and
   to tenths of a second away from those. The toggle turns it off and Shift turns it round.
 - **Choosing a bar chooses its entity**, so the Inspector edits the rest of it and no field is drawn twice. A key is no entity:
-  the bench holds which is chosen (`KeyOfALane`, by its moment), the Inspector shows its value and its way in the row of `keys`,
+  the bench holds which is chosen (`KeyOfALane`, by its moment), the Inspector shows its moment, its value and its way in the row of `keys`, each typed there
+  (`the_moment_of_a_key_is_typed_beside_its_value_and_never_put_on_another_key`),
   and Delete takes the key and leaves the lane. Choosing anything else lets go of it.
 - **Scrubbing shows a moment and changes nothing of the document.** `Stage::stands_at_a_moment` puts the edited world where the
   cutscene would have it, worked out from the start each time, and puts back what is written once it is let go of
-  (`scrubbing_shows_the_scene_at_the_moment_through_its_camera_and_letting_go_puts_all_back`). It is silent and shows no
-  video. It lasts while the pane is seen and no game plays; while one does the playhead is the game's, in `SUCCESS`
+  (`scrubbing_shows_the_scene_at_the_moment_through_its_camera_and_letting_go_puts_all_back`). It lasts while the pane is seen and no game plays; while one does the playhead is the game's, in `SUCCESS`
   (`Stage::rolls_at`).
+- **What is cued is heard and shown there too** (`cued_at`), a sound and a video's sound by one way (`Listening`, `stage/listening.rs`),
+  worked out from the moment and never from what the edited world says plays, so nothing of it is written and no script hears an end.
+  While the timeline goes a sound is heard along with it from where it would be. Scrubbed, the place come to is heard for a fifth of a second and at most
+  every 80 ms anew, by one voice for each thing, so a drag back and forth starts and stops and never piles up
+  (`a_place_scrubbed_to_is_heard_for_a_moment_and_what_was_heard_never_piles_up`,
+  `a_cue_is_heard_while_the_timeline_goes_from_where_it_is_and_only_as_long_as_it_lasts`,
+  `what_is_cued_is_heard_while_the_timeline_is_scrubbed_and_played_and_stops_with_it`). A video stands at the moment (`Shows::AtAMoment`), over the whole view only while one looks
+  through the shots, and is sought again only once the last seek has shown its still
+  (`a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it`). The subtitles of a sound or video are not shown there, the lines of the cutscene are.
 - **What is moved in the view while the timeline stands at a moment is keyed there** (`Keying`, `timing/keying.rs`): what a lane of the
   cutscene sets of the `place` that is dragged, turned or scaled gets a key at that moment, and the entity goes on saying what it said
   (`what_a_lane_drives_is_keyed_by_a_drag_in_the_view_and_the_scene_keeps_where_it_stood`). The moment is that of the press, and holding a handle stops the

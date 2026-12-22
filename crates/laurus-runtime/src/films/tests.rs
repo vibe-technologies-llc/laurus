@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     env, fs,
     path::PathBuf,
     process,
@@ -16,7 +17,7 @@ use laurus_audio::{Desk, Ears, Mixer, RATE, desk_and_mixer};
 use laurus_render::{Gpu, Validation, World};
 use laurus_video::{Film, Handover, Screen, Unfit};
 
-use super::{Developing, Films, LeftToTheProcessor, Playhead, Video};
+use super::{Developing, Films, LeftToTheProcessor, Playhead, Shows, Video};
 use crate::{game::Game, roots::Roots, sound::recorded_at};
 
 const GPU: &str = "LAURUS_GPU";
@@ -99,7 +100,7 @@ impl Bench {
             &mut self.game.world,
             &mut self.world,
             Duration::from_secs_f64(passed),
-            true,
+            Shows::AsTheWorldSays,
         );
     }
 
@@ -150,9 +151,11 @@ fn the_picture_follows_where_its_sound_is_heard_and_not_the_clock_of_the_world()
         return;
     };
 
-    bench
-        .films
-        .follow_until_all_is_here(&mut bench.game.world, &mut bench.world);
+    bench.films.follow_until_all_is_here(
+        &mut bench.game.world,
+        &mut bench.world,
+        Shows::AsTheWorldSays,
+    );
 
     let first = bench.shown();
 
@@ -177,9 +180,11 @@ fn a_paused_video_holds_its_place_and_its_sound_and_one_played_out_is_over() {
         return;
     };
 
-    bench
-        .films
-        .follow_until_all_is_here(&mut bench.game.world, &mut bench.world);
+    bench.films.follow_until_all_is_here(
+        &mut bench.game.world,
+        &mut bench.world,
+        Shows::AsTheWorldSays,
+    );
     bench.hears(0.1);
     bench.follows(0.0);
     bench.video().paused = true;
@@ -215,9 +220,11 @@ fn a_video_is_sought_to_a_place_its_key_picture_lies_before() {
         seconds: 0.0,
         sought: Some(0.3),
     });
-    bench
-        .films
-        .follow_until_all_is_here(&mut bench.game.world, &mut bench.world);
+    bench.films.follow_until_all_is_here(
+        &mut bench.game.world,
+        &mut bench.world,
+        Shows::AsTheWorldSays,
+    );
 
     let shown = bench.shown().expect("a picture shown");
 
@@ -261,4 +268,53 @@ fn a_film_the_card_gave_up_is_not_offered_to_it_again_and_is_waited_for_when_all
 
     assert!(was_offered && !is_offered);
     assert!(has_ended.load(Ordering::Acquire));
+}
+
+#[test]
+fn a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it() {
+    let Some(mut bench) = Bench::new("moments") else {
+        return;
+    };
+
+    let video = bench.video().clone();
+    let stands = |bench: &mut Bench, at: Option<f64>| {
+        let cued = BTreeMap::from_iter(at.map(|seconds| (bench.video, seconds)));
+
+        for _ in 0..TURNS_TO_CATCH_UP {
+            bench.films.follow_until_all_is_here(
+                &mut bench.game.world,
+                &mut bench.world,
+                Shows::AtAMoment(&cued),
+            );
+
+            let has_come = at.is_none_or(|at| {
+                bench
+                    .shown()
+                    .is_some_and(|shown| (at - shown).abs() <= A_FRAME_OF_THE_FILM)
+            });
+
+            if has_come {
+                break;
+            }
+
+            sleep(A_TURN_OF_THE_DECODER);
+        }
+
+        bench.films.on_screen().is_some()
+    };
+
+    for at in [0.1, 0.35, 0.05, 0.3] {
+        assert!(stands(&mut bench, Some(at)));
+
+        let shown = bench.shown().expect("a still");
+
+        assert!((at - shown).abs() <= A_FRAME_OF_THE_FILM, "{at} {shown}");
+    }
+
+    assert!(!stands(&mut bench, Some(7.0)));
+    assert!(stands(&mut bench, Some(0.2)));
+    assert!(!stands(&mut bench, None));
+    assert!(bench.films.playing.is_empty());
+    assert_eq!(*bench.video(), video);
+    assert_eq!(bench.game.world.get::<Playhead>(bench.video), None);
 }

@@ -1,10 +1,10 @@
-use std::{fs, time::Duration};
+use std::{collections::BTreeSet, fs, time::Duration};
 
 use egui::{Pos2, Rect, pos2, vec2};
 use laurus_asset::Plain;
 use laurus_platform::{Button, Event, Key, Press, Scroll};
 use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
-use laurus_scene::{Keyed, Keys, Part, View as Seen};
+use laurus_scene::{Id, Keyed, Keys, Part, View as Seen};
 
 use super::{Driven, FRAME, button, id, looks::WINDOWS, moved};
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
         ADDS, LOOKS_THROUGH, MAKES_A_CUTSCENE, PAUSES, PLAYS, RULER, SETS_A_KEY, SNAPS,
         STANDS_AT_THE_MOMENT,
     },
+    timing::KeyOfALane,
 };
 
 const ARRIVES: &str = "laurus = \"scene\"
@@ -80,10 +81,41 @@ lamp = {}
 parent = \"arrival\"
 lane = { of = \"box\", sets = \"place.at\", keys = \"0 0 1 0\\n8 2 1 0\" }
 ";
+const SECONDS_OF_THE_BELL: u32 = 6;
+const A_BELL_THAT_RINGS: &str = "
+[entities.bell]
+place.at = [0.0, 1.0, 0.0]
+sound = { file = \"bell.wav\", plays = false }
+
+[entities.rings]
+parent = \"arrival\"
+cue = { begins = 2.0, lasts = 5.0, of = \"bell\" }
+";
 const LASTS: f32 = 10.0;
 const BEFORE_THE_START: f32 = 0.1;
 const ACROSS: f32 = 10.5;
 const LANE: &str = "lamp lamp.lumens";
+
+fn a_wave(seconds: u32) -> Vec<u8> {
+    const RATE: u32 = 8000;
+
+    let bytes = RATE * seconds * 2;
+    let mut wave = Vec::new();
+
+    wave.extend_from_slice(b"RIFF");
+    wave.extend_from_slice(&(36 + bytes).to_le_bytes());
+    wave.extend_from_slice(b"WAVEfmt ");
+    wave.extend_from_slice(&16_u32.to_le_bytes());
+    wave.extend_from_slice(&[1, 0, 1, 0]);
+    wave.extend_from_slice(&RATE.to_le_bytes());
+    wave.extend_from_slice(&(RATE * 2).to_le_bytes());
+    wave.extend_from_slice(&[2, 0, 16, 0]);
+    wave.extend_from_slice(b"data");
+    wave.extend_from_slice(&bytes.to_le_bytes());
+    wave.resize(wave.len() + bytes as usize, 0);
+
+    wave
+}
 
 impl Driven {
     fn with_an_arrival(named: &str) -> Option<Self> {
@@ -146,6 +178,27 @@ impl Driven {
         self.document().scene().entities[&id(word)]
             .part::<T>()
             .expect("a part")
+    }
+
+    fn writes_the_moment(&mut self, seconds: &str) {
+        let said = self.within("The key at");
+        let at = pos2(said.right() + look::INDENT, said.center().y);
+
+        self.click(at);
+        self.goes_on(1);
+        self.press_with_control(Key::KeyA);
+        self.types(seconds);
+        self.press(Key::Enter);
+        self.goes_on(1);
+    }
+
+    fn hears(&mut self, frames: usize) -> BTreeSet<Id> {
+        for _ in 0..frames {
+            self.frame(&[]);
+            self.stage.hear(None, &self.view, FRAME);
+        }
+
+        self.stage.sounding()
     }
 
     fn stands_at(&self) -> Option<f64> {
@@ -492,6 +545,95 @@ fn what_a_lane_drives_is_keyed_by_a_drag_in_the_view_and_the_scene_keeps_where_i
     let stands_as_written = driven.stage.standing_of(&id("box")).expect("a box").at;
 
     assert_eq!(stands_as_written, glam::DVec3::new(-1.0, 1.0, 0.0));
+}
+
+#[test]
+fn the_moment_of_a_key_is_typed_beside_its_value_and_never_put_on_another_key() {
+    let Some(mut driven) = Driven::with_an_arrival("timeline-typed-moment") else {
+        return;
+    };
+
+    driven.click(driven.on(LANE, 8.0));
+    driven.goes_on(2);
+
+    let before = driven.document().scene().clone();
+
+    driven.writes_the_moment("6.5");
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n6.5 100\n");
+    assert_eq!(driven.document().can_undo(), Some("change"));
+    assert_eq!(
+        driven.editor.bench.key,
+        Some(KeyOfALane::new(&id("dims"), 6.5))
+    );
+
+    driven.writes_the_moment("0");
+
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n6.5 100\n");
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn what_is_cued_is_heard_while_the_timeline_is_scrubbed_and_played_and_stops_with_it() {
+    let scene = format!("{ARRIVES}{A_BELL_THAT_RINGS}");
+    let Some(mut driven) = Driven::with("timeline-heard", |folder| {
+        fs::write(folder.join("figure.glb"), Plain::Figure.as_glb()).expect("a model");
+        fs::write(folder.join("bell.wav"), a_wave(SECONDS_OF_THE_BELL)).expect("a bell");
+        fs::write(folder.join("scene.toml"), &scene).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.brings_up(Some(Pane::Timeline));
+    driven.editor.choose("arrival").expect("it is there");
+    driven.goes_on(3);
+
+    let written = driven.document().scene().clone();
+    let bell: BTreeSet<Id> = [id("bell")].into();
+
+    assert!(driven.hears(5).is_empty());
+
+    driven.scrubs(3.0);
+
+    assert!(
+        driven.hears(1).is_empty(),
+        "it has only come to stand there"
+    );
+
+    driven.scrubs(4.0);
+
+    assert_eq!(driven.hears(2), bell);
+    assert!(driven.hears(20).is_empty());
+
+    driven.click_on(PLAYS);
+
+    assert_eq!(driven.hears(10), bell);
+
+    driven.click_on(PAUSES);
+
+    assert!(driven.hears(3).is_empty());
+
+    driven.scrubs(1.0);
+
+    assert!(driven.hears(2).is_empty());
+
+    driven.scrubs(3.0);
+    driven.click_on(PLAYS);
+
+    assert_eq!(driven.hears(10), bell);
+
+    driven.press(Key::F5);
+
+    assert!(driven.hears(3).is_empty());
+
+    driven.press(Key::F5);
+
+    assert!(driven.hears(3).is_empty());
+    assert_eq!(driven.document().scene(), &written);
 }
 
 #[test]

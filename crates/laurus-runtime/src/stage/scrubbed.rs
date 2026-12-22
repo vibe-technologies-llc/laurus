@@ -1,14 +1,24 @@
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use bevy_ecs::{entity::Entity, world::Mut};
 use glam::DVec3;
+use laurus_audio::{Desk, Ears};
 use laurus_render::View;
 use laurus_scene::{Id, Known, Registry, Whole};
 
-use super::{Stage, as_the_world_sees};
+use super::{
+    Stage, as_the_world_sees,
+    listening::{HeardAt, Listening},
+};
 use crate::{
-    cutscenes::{Cutscene, SaidIn, StoodAt, filmed_at, lines_at, points_of, rail_of, stands_at},
+    cutscenes::{
+        Cutscene, SaidIn, StoodAt, cued_at, filmed_at, lines_at, points_of, rail_of, stands_at,
+    },
     error::{Error, Result},
+    films::Video,
     motion::Rigs,
 };
 
@@ -16,6 +26,8 @@ use crate::{
 pub struct Moment {
     pub cutscene: Id,
     pub seconds: f64,
+    pub goes: bool,
+    pub is_looked_through: bool,
 }
 
 #[derive(Default)]
@@ -26,6 +38,7 @@ pub(super) struct Scrubbed {
     touched: BTreeSet<Id>,
     has_touched_the_whole: bool,
     rigs: Rigs,
+    listening: Listening,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -75,6 +88,55 @@ impl Stage {
 
         filmed_at(world, cutscene, seconds, Some(otherwise))
             .map(|view| as_the_world_sees(world, view))
+    }
+
+    pub(super) fn films_at_the_moment(&self) -> BTreeMap<Entity, f64> {
+        let Some((cutscene, seconds)) = self.scrubbed() else {
+            return BTreeMap::new();
+        };
+        let world = &self.game.world;
+        let is_looked_through = self.moment().is_some_and(|moment| moment.is_looked_through);
+
+        cued_at(world, cutscene, seconds)
+            .into_iter()
+            .filter(|(of, _)| {
+                world
+                    .get::<Video>(*of)
+                    .is_some_and(|video| is_looked_through || !video.fills_the_screen)
+            })
+            .collect()
+    }
+
+    pub(super) fn hears_the_moment(
+        &mut self,
+        desk: Option<&mut Desk>,
+        (ears, volume): (&Ears, f32),
+        passed: Duration,
+    ) {
+        let goes = self.moment().is_some_and(|moment| moment.goes);
+        let at = self.scrubbed().map(|(cutscene, seconds)| HeardAt {
+            cutscene,
+            seconds,
+            goes,
+        });
+
+        if let Some(edited) = &mut self.edited {
+            edited.scrubbed.listening.hears(
+                (&self.game.world, &mut self.sounds),
+                |file| self.films.sound_of(file),
+                desk,
+                at,
+                (ears, volume),
+                passed,
+            );
+        }
+    }
+
+    pub fn sounding(&self) -> BTreeSet<Id> {
+        self.sounds
+            .sounding()
+            .filter_map(|of| self.game.world.get::<Id>(of).cloned())
+            .collect()
     }
 
     pub(super) fn lines_at_the_moment(&self) -> Vec<SaidIn> {

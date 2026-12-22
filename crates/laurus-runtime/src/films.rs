@@ -39,6 +39,8 @@ const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 const BLACK: [u8; 4] = [0, 0, 0, u8::MAX];
 const ROUGHNESS_OF_A_SCREEN: f32 = 0.2;
 const LONGEST_WAIT_FOR_A_FILM: Duration = Duration::from_secs(10);
+const SECONDS_ROLLED_THROUGH: f64 = 1.0;
+const SECONDS_BACK_THAT_ARE_NONE: f64 = 0.02;
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
 const VIDEO: (&str, Takes) = ("video", Takes::Entity);
 
@@ -131,6 +133,13 @@ struct Playing {
     voice: Option<VoiceId>,
     sound_is_over: bool,
     has_shown: bool,
+    is_past_its_end: bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum Shows<'a> {
+    AsTheWorldSays,
+    AtAMoment(&'a BTreeMap<Entity, f64>),
 }
 
 #[derive(Clone)]
@@ -418,6 +427,7 @@ impl Playing {
             voice: None,
             sound_is_over: false,
             has_shown: false,
+            is_past_its_end: false,
         })
     }
 
@@ -579,12 +589,19 @@ impl Films {
         entities: &mut Entities,
         world: &mut World,
         passed: Duration,
-        plays: bool,
+        shows: Shows<'_>,
     ) {
         self.forgets_another_world(entities, world);
         self.takes_what_was_opened();
 
-        let wanted = Self::wanted(entities);
+        let mut wanted = Self::wanted(entities);
+
+        if let Shows::AtAMoment(cued) = shows {
+            for one in &mut wanted {
+                one.video.plays = cued.contains_key(&one.entity);
+            }
+        }
+
         let clock = entities
             .get_resource::<Clock>()
             .copied()
@@ -593,7 +610,7 @@ impl Films {
 
         let is_wanted = |entity: Entity, playing: &Playing| {
             wanted.iter().any(|one| {
-                one.entity == entity && plays && one.video.plays && one.video.file == playing.file
+                one.entity == entity && one.video.plays && one.video.file == playing.file
             })
         };
 
@@ -609,11 +626,24 @@ impl Films {
                 self.leaving.extend(playing.voice.take());
             }
 
-            ended.push(entity);
+            match shows {
+                Shows::AsTheWorldSays => ended.push(entity),
+                Shows::AtAMoment(_) => self.darkens(entity, world),
+            }
         }
 
-        for one in wanted.iter().filter(|one| plays && one.video.plays) {
-            self.follows_one(entities, one, (passed, &clock), &mut ended);
+        for one in wanted.iter().filter(|one| one.video.plays) {
+            match shows {
+                Shows::AsTheWorldSays => {
+                    self.follows_one(entities, one, (passed, &clock), &mut ended);
+                }
+
+                Shows::AtAMoment(cued) => {
+                    if let Some(seconds) = cued.get(&one.entity) {
+                        self.stands_one_at(one, *seconds);
+                    }
+                }
+            }
         }
 
         self.follows_the_surfaces(&wanted, world);
@@ -621,6 +651,68 @@ impl Films {
 
         for entity in ended {
             self.ends(entities, entity);
+        }
+    }
+
+    fn darkens(&mut self, entity: Entity, world: &mut World) {
+        if let Some(surface) = self.surfaces.remove(&entity) {
+            world.let_go(surface.parcel);
+        }
+    }
+
+    fn stands_one_at(&mut self, one: &Wanted, seconds: f64) {
+        let Some(opened) = self.opened(&one.video.file) else {
+            return;
+        };
+        let lasts = opened.film.lasts().filter(|lasts| *lasts > 0.0);
+
+        let seconds = match lasts {
+            Some(lasts) if one.video.loops => seconds.rem_euclid(lasts),
+            _ => seconds,
+        };
+        let is_past_its_end = lasts.is_some_and(|lasts| seconds >= lasts);
+
+        let rolled = match self.playing.get_mut(&one.entity) {
+            None if is_past_its_end => return,
+
+            None => {
+                Playing::rolled(&one.video.file, opened, seconds, &self.developing).map(|playing| {
+                    self.playing.insert(one.entity, playing);
+                })
+            }
+
+            Some(playing) => {
+                playing.is_past_its_end = is_past_its_end;
+
+                let still_seeks = !playing.has_shown && !playing.rolling.has_ended();
+
+                if still_seeks || is_past_its_end {
+                    return;
+                }
+
+                let gone = seconds - playing.seconds;
+
+                if (-SECONDS_BACK_THAT_ARE_NONE..=SECONDS_ROLLED_THROUGH).contains(&gone) {
+                    playing.seconds = seconds.max(playing.seconds);
+                    Ok(())
+                } else {
+                    playing.rolls_again_from(seconds, &self.developing, &mut self.leaving)
+                }
+            }
+        };
+
+        if let Err(error) = rolled {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a video of a cutscene is not shown at its moment"
+            );
+        }
+    }
+
+    pub(crate) fn sound_of(&self, file: &str) -> Option<&Piece> {
+        match self.held.get(file)? {
+            Held::Here(opened) => opened.sound.as_ref(),
+            Held::Opening | Held::Missing => None,
         }
     }
 
@@ -782,8 +874,9 @@ impl Films {
 
         let on_screen = self
             .playing
-            .keys()
-            .copied()
+            .iter()
+            .filter(|(_, playing)| !playing.is_past_its_end)
+            .map(|(entity, _)| *entity)
             .find(|entity| fills_the_screen(*entity));
 
         if on_screen != self.on_screen {
@@ -902,11 +995,16 @@ impl Films {
         }
     }
 
-    pub fn follow_until_all_is_here(&mut self, entities: &mut Entities, world: &mut World) {
+    pub fn follow_until_all_is_here(
+        &mut self,
+        entities: &mut Entities,
+        world: &mut World,
+        shows: Shows<'_>,
+    ) {
         let began = Instant::now();
 
         while began.elapsed() < LONGEST_WAIT_FOR_A_FILM {
-            self.follow(entities, world, Duration::ZERO, true);
+            self.follow(entities, world, Duration::ZERO, shows);
 
             let is_opening = self.held.values().any(|held| matches!(held, Held::Opening));
             let is_rolling_up = self
