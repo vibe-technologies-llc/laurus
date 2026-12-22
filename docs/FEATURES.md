@@ -224,14 +224,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   polygons that a walker is led across; what is strewn standing in it, as trunks do to the walk; its tiles shown
   by `--shows` and in the editor; and tiles cooked ahead, if a world is found whose tiles take too long to lay as it
   is played.
-- [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, a figure lying limp
-  told to who joined a world over the network, and the time it has lain still and a rise half done kept by a save.
+- [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, and the time it has
+  lain still and a rise half done kept by a save.
 - [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
   into pieces that fall as bodies of their own where it is struck hard enough.
-- [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts
-  speak between them, and what each who joined holds is played on the host under their number. Left: what is played
-  predicted and put right on the one who joined, only what lies near a player told to them, and changes written as
-  binary rather than text.
+- [M] **Who joined, further** (`net.md`): getting into a vehicle, driving it and flying for one who joined, predicted as their
+  walk is; what they shove moving at once; the wheels and screws of what others drive turning; and the greeting telling a scene
+  or scripts that differ.
 
 ## Animation
 
