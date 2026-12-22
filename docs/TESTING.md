@@ -54,6 +54,10 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk and over plain
   HTTP against `git http-backend` served by the test; over SSH and HTTPS to a real host, with the person's agent, a
   certificate checked against the system's roots and a credential helper asked, they have not been tried.
+- [S] **Super-resolution under rav1d in a debug build** (`video.md`): its own check of overlaps in `cdef` panics in a thread that
+  cannot unwind and ends the process, on sound films, so no such film is among the fixtures. A release build is not known to.
+- [S] **What a film playing costs a frame** (`video.md`): stills a second and the processor's share were measured, the frame time of
+  a game beside a film decoded on the card was not.
 - [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,
   for the picture following the sound by eye and ear.
 - [S] **Latency on a real display.** The figures in `render.md` are of the hosted compositor at 60 Hz; the same with

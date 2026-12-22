@@ -239,10 +239,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
-- [L] **AV1 on the graphics card**: Vulkan Video's AV1 decode where a device offers it (RADV does), a queue for it asked
-  for when the device is made, its pictures turned into working light by a compute pass rather than on the processor,
-  and rav1d kept where it is missing (`video.md`). Until then every video is decoded and converted on threads of the
-  processor, and how large a video that keeps up with is still to be measured.
+- [M] **AV1 on cards that show what they refer to** (`video.md`): a device whose decoder writes the picture shown over the one
+  later pictures refer to is left to rav1d.
+- [S] **Films with no colour on the card** (`video.md`): monochrome AV1 goes to rav1d.
+- [S · blocked: RADV tells no status of a decode] **Damage told by the card** (`video.md`): damage inside a tile ends a film
+  decoded by rav1d, and on the card the film plays on wrong until its next key picture. The status of a decode asked for where
+  the queue offers it would hand such a film to rav1d.
 - [S] **Video, further** (`video.md`): a save that keeps where a video playing stands, which it keeps no record of now.
 - [S] **Subtitles, further** (`video.md`): a font a project chooses for them, where they are in the interface's own
   letters now; leaning, heavy and underlined words shown so, which are read and shown plainly while the interface has
