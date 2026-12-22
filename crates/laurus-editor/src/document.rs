@@ -1363,7 +1363,11 @@ impl Document {
                 }
             }
 
-            editing.stands_among(&tops, from, among);
+            if *among == Among::ByItsId {
+                editing.hangs_by_its_id(&tops, from);
+            } else {
+                editing.stands_among(&tops, from, among);
+            }
         });
     }
 

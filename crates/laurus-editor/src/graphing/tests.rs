@@ -384,3 +384,42 @@ fn a_model_with_a_clip_and_no_graph_is_given_one_that_plays_the_clip() {
 
     assert_eq!(Chart::of(&document, &id("fox")).motion.clip, "Idle");
 }
+
+#[test]
+fn a_state_without_a_name_is_named_and_deleted_and_ways_from_any_state_stay_as_they_were() {
+    const WITH_A_NAMELESS_STATE: &str = "
+[entities.falls]
+parent = \"fox\"
+way = { of = \"body\", to = \"stands\", when = \"speed > 9\" }
+
+[entities.unfinished]
+parent = \"fox\"
+way = { of = \"body\", from = \"goes\", when = \"speed > 8\" }
+
+[entities.nameless]
+parent = \"fox\"
+state = { of = \"body\", plays = \"Idle\" }
+";
+
+    let scratch = Scratch::new("nameless");
+    let mut document = scratch.opened(&format!("{FOX}{WITH_A_NAMELESS_STATE}"));
+
+    let before = document.scene().clone();
+    let now = chart(&document);
+    let ways = ["falls", "unfinished"].map(|of| way(&document, of));
+
+    renames_a_state(&mut document, &now, &id("nameless"), "falls", Hand(1)).expect("a name");
+
+    assert_eq!(state(&document, "nameless").name, "falls");
+    assert_eq!(["falls", "unfinished"].map(|of| way(&document, of)), ways);
+
+    document.undo();
+    deletes_a_state(&mut document, &now, &id("nameless"));
+
+    assert!(chart(&document).state(&id("nameless")).is_none());
+    assert_eq!(["falls", "unfinished"].map(|of| way(&document, of)), ways);
+
+    document.undo();
+
+    assert_eq!(document.scene(), &before);
+}

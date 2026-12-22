@@ -44,11 +44,13 @@ goes in the window, which events the world hears and where the eye stands.
   `a_prefab_keeps_the_order_it_was_made_with_and_stands_where_what_it_took_stood`). A panel added is last.
 - **A panel put beside another takes its `rank`** (`ranks_among`), or loses its own where that has none, and comes before or after it by the
   order the same deed gives, since a `rank` comes before any order (`interface.md`). So it stands on the screen where it was put in the
-  tree, by a drag, a step (`ranks_of_a_step`), adding it or an agent's `hang`, and nothing else is written
+  tree, by a drag, a step (`ranks_of_a_step`), adding it or an agent's `before` and `after`, and nothing else is written
   (`a_panel_with_a_rank_stands_on_the_screen_where_it_is_put_in_the_tree`,
   `a_step_past_a_panel_with_a_rank_passes_it_on_the_screen_too`). Put last it takes that of the last on the screen. Where the two disagree, a drop
   where the tree already shows it still counts (`a_panel_a_rank_keeps_from_where_the_tree_shows_it_is_not_there_already`). What is hung
-  without a word of beside what keeps the `rank` it has.
+  without a word of beside what, dropped onto another or by an agent, takes the `rank` of the panel the tree shows it right after, or
+  before the first, and keeps its own where no panel is
+  (`hangs_by_its_id`, `a_panel_dropped_onto_another_stands_on_the_screen_where_the_tree_shows_it`).
 - **An entity is given another id in one deed with every place that names it** (`Calling`): what is inside it and
   hangs from it, changes waiting in `Strays`, fields of `Kind::Entity`, and texts a part keeps beyond its fields, as
   a script's variables. A name is written again only where it would no longer find the entity, and as it was
@@ -947,7 +949,9 @@ value chosen; it stands below the view in the workspace that animates.
   states, ways, values, spaces and gaits under the model, by graph. A state that plays a graph or a space opens it on a
   double click, and the head is the path to it, each step a way back (`Opened`, `path_to`).
 - **Every edit is one deed of the document** through the free functions of `graphing.rs`: a state made, renamed (its
-  ways follow), moved, deleted with its ways, begun with; a way drawn from a state's edge to another, changed, deleted;
+  ways follow), moved, deleted with its ways, begun with, where a state a hand wrote without a name
+  has no ways, a way that names none being one from any state
+  (`a_state_without_a_name_is_named_and_deleted_and_ways_from_any_state_stay_as_they_were`); a way drawn from a state's edge to another, changed, deleted;
   a sample added, dragged, removed (`each_edit_of_a_graph_is_one_deed_that_undo_takes_back_and_redo_does_again`).
   A drag is one deed when it is let go. A name is checked as it is typed (`Misnamed`).
 - **Where a box stands is the state's `x` and `y`**, so a layout is kept by a save. A state without them is laid on a

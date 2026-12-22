@@ -491,3 +491,46 @@ fn a_panel_a_rank_keeps_from_where_the_tree_shows_it_is_not_there_already() {
     assert_eq!(on_the_screen(&document, Some("list")), "a b c");
     assert!(document.stand_already(&ids(&["a"]), Some(&id("list")), &before_b));
 }
+
+#[test]
+fn a_panel_dropped_onto_another_stands_on_the_screen_where_the_tree_shows_it() {
+    let scratch = Scratch::new("among-dropped");
+    let mut document = scratch.opened(&format!(
+        "{A_LIST}
+[entities.bar]
+parent = \"plain\"
+panel.rank = 7
+
+[entities.zone]
+parent = \"plain\"
+panel.rank = -4
+"
+    ));
+
+    document.hang(&ids(&["bar"]), Some(&id("list")));
+
+    assert_eq!(stand(&document, Some("list")), "a b bar c light");
+    assert_eq!(on_the_screen(&document, Some("list")), "a b bar c");
+    assert_eq!(rank(&document, "bar"), 2.0);
+
+    document.hang(&ids(&["a", "c", "zone"]), Some(&id("other")));
+
+    assert_eq!(
+        rank(&document, "zone"),
+        -4.0,
+        "nothing is there to stand by"
+    );
+    assert_eq!(rank(&document, "a"), 1.0);
+
+    document.hang(&ids(&["b"]), Some(&id("other")));
+
+    assert_eq!(stand(&document, Some("other")), "a b c zone");
+    assert_eq!(on_the_screen(&document, Some("other")), "zone a b c");
+    assert_eq!(rank(&document, "b"), 1.0);
+
+    for _ in 0..3 {
+        document.undo();
+    }
+
+    assert!(!document.is_unsaved());
+}

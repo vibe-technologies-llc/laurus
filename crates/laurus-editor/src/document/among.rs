@@ -126,6 +126,25 @@ fn ranks_among(scene: &Scene, sequence: &[Id], moved: &[Id], among: &Among) -> R
     ranks_as_of(scene, beside)
 }
 
+fn ranks_beside(scene: &Scene, moved: &[Id], under: Option<&Id>) -> Ranks {
+    let siblings = scene.siblings(under);
+    let stays = |id: &&Id| !moved.contains(id) && rank_of(scene, id).is_some();
+
+    let beside = moved.iter().filter_map(|id| {
+        let at = siblings.iter().position(|sibling| sibling == id)?;
+        let (before, after) = siblings.split_at(at);
+
+        let neighbour = before
+            .iter()
+            .rfind(stays)
+            .or_else(|| after.iter().find(stays))?;
+
+        Some((id.clone(), neighbour.clone()))
+    });
+
+    ranks_as_of(scene, beside)
+}
+
 fn ranks_of_a_step(scene: &Scene, stood: &[Id], sequence: &[Id], moved: &BTreeSet<Id>) -> Ranks {
     let place_in = |among: &[Id], id: &Id| among.iter().position(|other| other == id);
 
@@ -205,6 +224,14 @@ impl Editing<'_> {
         let ranks = ranks_among(self.scene, &sequence, moved, among);
 
         self.takes_orders(orders);
+        self.takes_ranks(ranks);
+    }
+
+    pub fn hangs_by_its_id(&mut self, moved: &[Id], under: Option<&Id>) {
+        self.stands_among(moved, under, &Among::ByItsId);
+
+        let ranks = ranks_beside(self.scene, moved, under);
+
         self.takes_ranks(ranks);
     }
 

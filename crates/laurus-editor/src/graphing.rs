@@ -461,6 +461,10 @@ pub fn makes_a_state(
     Some(id)
 }
 
+fn names(way: &Way, state: &str) -> bool {
+    !state.is_empty() && (way.from == state || way.to == state)
+}
+
 pub fn renames_a_state(
     document: &mut Document,
     chart: &Chart,
@@ -485,7 +489,7 @@ pub fn renames_a_state(
         }
 
         for (way_id, way) in chart.ways_of(&graph) {
-            if way.from != was && way.to != was {
+            if !names(way, &was) {
                 continue;
             }
 
@@ -533,7 +537,7 @@ pub fn deletes_a_state(document: &mut Document, chart: &Chart, id: &Id) {
         editing.take(id);
 
         for (way_id, way) in chart.ways_of(&state.of) {
-            if way.from == state.name || way.to == state.name {
+            if names(way, &state.name) {
                 editing.take(way_id);
             }
         }
