@@ -105,7 +105,7 @@ pub use crate::{
     rings::{Stir, Stirred, Stirring},
     scene::{
         Aside, Cone, Exposure, Flat, Fog, Lamp, METRES_A_FLAT_EYE_STANDS_BACK, Moon, OnScreen,
-        Placing, Pose, Scene, Sky, Stars, View,
+        PicturedSky, PicturedSun, Placing, Pose, Scene, Sky, Stars, View,
     },
     shone::LampsLit,
     sight::{Seeable, Sight},
@@ -117,7 +117,7 @@ pub use crate::{
     wanted::Tells,
     world::{
         ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId,
-        MeshId, OutfitId, Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Shaped,
+        MeshId, OutfitId, Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Shaped, SkyPicture,
         StoredShape, StreamedShape, Texels, TextureId, Textured, World,
     },
 };

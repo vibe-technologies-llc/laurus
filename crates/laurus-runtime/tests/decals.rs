@@ -128,7 +128,7 @@ fn capture_of(into: &Path) -> Capture<'_> {
     }
 }
 
-fn with_models() -> Scratch {
+pub fn with_models() -> Scratch {
     let scratch = Scratch::with_a_scene();
 
     for plain in [Plain::Ground, Plain::Crate] {
@@ -142,7 +142,7 @@ fn with_models() -> Scratch {
     scratch
 }
 
-fn opened(gpu: &Gpu, scratch: &Scratch, scene: &str) -> Stage {
+pub fn opened(gpu: &Gpu, scratch: &Scratch, scene: &str) -> Stage {
     fs::write(scratch.path("scene.toml"), format!("{scene}{FROM_ABOVE}")).expect("a scene");
 
     Stage::open(
@@ -154,7 +154,7 @@ fn opened(gpu: &Gpu, scratch: &Scratch, scene: &str) -> Stage {
     .expect("a stage")
 }
 
-fn seen(stage: &mut Stage, gpu: &Gpu, scratch: &Scratch) -> Vec<u8> {
+pub fn seen(stage: &mut Stage, gpu: &Gpu, scratch: &Scratch) -> Vec<u8> {
     let into = scratch.path("shown.png");
 
     captured(gpu, stage, &capture_of(&into)).expect("a capture");
@@ -162,15 +162,20 @@ fn seen(stage: &mut Stage, gpu: &Gpu, scratch: &Scratch) -> Vec<u8> {
     shown(&into).1
 }
 
-fn is_red_at(pixels: &[u8], [east, south]: [f64; 2]) -> bool {
+pub fn pixel_at(pixels: &[u8], [east, south]: [f64; 2]) -> [f64; 3] {
     let pixel = |metres: f64| (SIDE as f64 * 0.5 + metres * PIXELS_A_METRE) as usize;
     let first = (pixel(south) * SIDE + pixel(east)) * 3;
-    let [red, green, blue] = [0, 1, 2].map(|part| f64::from(pixels[first + part]));
+
+    [0, 1, 2].map(|part| f64::from(pixels[first + part]))
+}
+
+pub fn is_red_at(pixels: &[u8], at: [f64; 2]) -> bool {
+    let [red, green, blue] = pixel_at(pixels, at);
 
     red > 1.6 * green && red > 1.6 * blue
 }
 
-fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
+pub fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
     let began = Instant::now();
 
     while !holds(stage) && began.elapsed() < COMES_WITHIN {

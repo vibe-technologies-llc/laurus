@@ -37,6 +37,7 @@ pub(crate) const NIGHT: Sky = Sky {
     above_the_sea: 200.0,
     moon: None,
     stars: None,
+    picture: None,
 };
 pub(crate) const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
 pub(crate) const CORNERS: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];

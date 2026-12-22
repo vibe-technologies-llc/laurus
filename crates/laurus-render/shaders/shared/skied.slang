@@ -9,6 +9,7 @@ import shared.viewed;
 import shared.world;
 
 static const float ALPHA_THAT_SMOOTHS_THE_SKY = 0.3;
+static const float RADIANS_MIRRORED_FOR_AN_ALPHA = 2.0;
 
 [[vk::binding(21, 0)]] public StructuredBuffer<float4> harmonics;
 
@@ -37,7 +38,7 @@ public float3 skyMirrored(float3 mirrored, float alpha)
 
     if (smoothed < 1.0)
     {
-        sharp = skyToward(mirrored).rgb;
+        sharp = skyToward(mirrored, max(frame.angleOfAPixel, alpha * RADIANS_MIRRORED_FOR_AN_ALPHA)).rgb;
         sharp = frame.clouds.there != 0 ? skyPastTheClouds(mirrored, sharp) : sharp;
     }
 

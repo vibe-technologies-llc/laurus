@@ -33,6 +33,8 @@ pub enum Coded {
     Dds,
     Ktx2,
     Webp,
+    Radiance,
+    OpenExr,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -65,6 +67,16 @@ pub enum Unsupported {
     TwoChannelsAsAPicture,
     #[error("a WebP file of more than one frame")]
     MovingWebp,
+    #[error("a picture of the sky coded as neither Radiance HDR nor OpenEXR")]
+    SkyCoding,
+    #[error("a Radiance HDR file whose light is told in other parts than red, green and blue")]
+    RadianceColours,
+    #[error("a Radiance HDR file laid down in columns")]
+    RadianceLaying,
+    #[error("an OpenEXR file with no layer of red, green and blue or of grey, each at every pixel")]
+    ExrChannels,
+    #[error("an OpenEXR file of the six sides of a cube")]
+    ExrCube,
     #[error("a link to somewhere else than a file or inline data")]
     Link,
 }
@@ -160,6 +172,10 @@ pub enum Error {
     DamagedPicture { coded: Coded },
     #[error("a picture of {width} x {height} is empty or too large")]
     PictureSize { width: u32, height: u32 },
+    #[error(
+        "a picture of {width} x {height} is no whole sky, which is twice as wide as it is high"
+    )]
+    NotAWholeSky { width: u32, height: u32 },
     #[error("a picture of {size:?} cannot be joined with one of {others:?}")]
     UnevenPictures { size: [u32; 2], others: [u32; 2] },
     #[error("{} is not something laurus stored", path.display())]

@@ -196,6 +196,13 @@ guard, so what it learnt of probes is read before those are built.
   wavelength**, not in three colours: ozone takes yellow light, and in three colours a twilight came out
   purple where it is blue. The air is said once, in `air.rs`, which gives the shaders their `Dome`. The
   sun is a disc with an angle, so its shadows soften, and shines by how high the place it lights is.
+- **A sky may be a picture instead** (`PicturedSky`, `shared/pictured.slang`): what lies past everything, what a path ends in, what a
+  mirror shows and what the nine terms and the probes gather are all read from it, at the level as wide as what asks
+  (`picturedToward`), so one bright texel is no speck. A sun it had arrives apart (`PicturedSun`) and shines as
+  the sky's own does, at the light it was found with: no air takes from it. What is far is hazed as thickly as by the computed air, toward the
+  picture's own light over the horizon (`hazeOfThePicture`), and the picture itself by nothing. Clouds, moon and stars are passed over.
+  A sky without one is worked out to the bit as if there were none to be had, which is why what draws the clouds asks for the haze of the
+  air alone (`hazedByTheAirBefore`, `hazedByTheAirAlong`): they are never drawn with a picture, and a shader that may read one is rounded otherwise.
 - **The eye is at a height above the sea** (`above_the_sea` and its own), and the planet is round to the
   air alone: the dome is spread about the horizon where it dips to, up to the edge of the air at 100 km.
   Heights are kept apart from the planet's radius, or single precision would lose them

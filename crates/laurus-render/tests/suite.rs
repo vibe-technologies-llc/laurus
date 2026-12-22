@@ -27,6 +27,7 @@ mod murk;
 mod overlay;
 mod particles;
 mod pattern;
+mod pictured;
 mod posing;
 mod probed;
 mod projecting;

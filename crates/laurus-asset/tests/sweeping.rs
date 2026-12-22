@@ -38,7 +38,7 @@ fn unused_for(path: &Path, days: u32) {
 }
 
 fn all_in(library: &Library) -> Vec<PathBuf> {
-    let mut all: Vec<PathBuf> = ["models", "textures", "pictures", "portraits"]
+    let mut all: Vec<PathBuf> = ["models", "textures", "pictures", "portraits", "panoramas"]
         .into_iter()
         .filter_map(|shelf| fs::read_dir(library.folder().join(shelf)).ok())
         .flatten()
@@ -335,6 +335,41 @@ fn a_picture_cooked_by_itself_is_no_orphan_and_is_taken_from_among_the_textures_
             .made,
         Made::Before
     );
+}
+
+fn an_even_sky(light: u8) -> Vec<u8> {
+    let mut sky = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 8\n".to_vec();
+
+    sky.extend([light, light, light, 129].repeat(4 * 8));
+
+    sky
+}
+
+#[test]
+fn a_panorama_is_kept_while_it_is_used_and_goes_by_its_age_once_its_picture_changes() {
+    let bench = Bench::set_up();
+
+    let path = bench.scratch.write("dusk.hdr", &an_even_sky(128));
+    let before = bench.library.panorama(&path).expect("dusk");
+    let again = bench.library.panorama(&path).expect("dusk");
+
+    assert_eq!([before.made, again.made], [Made::JustNow, Made::Before]);
+    assert!(before.it == again.it);
+
+    bench.scratch.write("dusk.hdr", &an_even_sky(200));
+
+    let now = bench.library.panorama(&path).expect("another dusk");
+    let [before, now] = [before, now].map(|cooked| bench.library.path_of_panorama(&cooked.name));
+
+    assert_ne!(before, now);
+
+    unused_for(&before, 40);
+
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("a sweep")),
+        [(before.as_path(), Why::LongUnused)]
+    );
+    assert_eq!(all_in(&bench.library), [now]);
 }
 
 #[test]

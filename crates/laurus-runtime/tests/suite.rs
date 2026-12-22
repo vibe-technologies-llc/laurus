@@ -36,6 +36,7 @@ mod seeing_out;
 mod shapes;
 mod shaping;
 mod sharpening;
+mod skies;
 mod sprites;
 mod staging;
 mod standing;

@@ -32,7 +32,8 @@ const fn read_as(format: Format) -> Reads {
         | Format::FourBytes
         | Format::FourCurvedBytes
         | Format::FourChannelBlocks
-        | Format::FourCurvedChannelBlocks => Reads::Parts(4),
+        | Format::FourCurvedChannelBlocks
+        | Format::SharedExponent => Reads::Parts(4),
     }
 }
 

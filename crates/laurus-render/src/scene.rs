@@ -14,7 +14,7 @@ use crate::{
     stillness::Stillness,
     swell::Swell,
     trodden::Trod,
-    world::MeshId,
+    world::{MeshId, SkyPicture},
 };
 
 const BITS_OF_A_PART: u32 = 32;
@@ -205,6 +205,22 @@ pub struct Sky {
     pub above_the_sea: f64,
     pub moon: Option<Moon>,
     pub stars: Option<Stars>,
+    pub picture: Option<PicturedSky>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PicturedSky {
+    pub picture: SkyPicture,
+    pub nits: f32,
+    pub turned: f32,
+    pub sun: Option<PicturedSun>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PicturedSun {
+    pub toward: Vec3,
+    pub lux: Vec3,
+    pub angle_across: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -357,6 +373,7 @@ impl Default for Sky {
             above_the_sea: METRES_ABOVE_THE_SEA,
             moon: None,
             stars: None,
+            picture: None,
         }
     }
 }
@@ -380,6 +397,40 @@ impl Default for Stars {
 }
 
 impl Sky {
+    pub(crate) fn beyond_its_picture(self) -> Self {
+        Self {
+            picture: None,
+            ..self
+        }
+    }
+
+    pub(crate) fn as_shown(self) -> Self {
+        let Some(shown) = self.picture else {
+            return self;
+        };
+
+        let passed_over = Self {
+            moon: None,
+            stars: None,
+            ..self
+        };
+
+        match shown.sun {
+            Some(sun) => Self {
+                toward_the_sun: sun.toward,
+                lux_above_the_air: sun.lux.max_element(),
+                angle_across_the_sun: sun.angle_across,
+                ..passed_over
+            },
+
+            None => passed_over,
+        }
+    }
+
+    pub(crate) fn shows_a_sun_of_its_picture(&self) -> bool {
+        self.picture.is_some_and(|shown| shown.sun.is_some())
+    }
+
     fn has_a_night(&self) -> bool {
         self.moon.is_some() || self.stars.is_some()
     }

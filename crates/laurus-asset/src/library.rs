@@ -19,13 +19,14 @@ use crate::{
     error::{Error, Result},
     files,
     library::shelf::{
-        CUT_AS, MODELS, MODELS_COOKED_AS, PICTURES, PORTRAITS, PORTRAITS_DRAWN_AS, Shelf, TEXTURES,
-        TEXTURES_COOKED_AS,
+        CUT_AS, MODELS, MODELS_COOKED_AS, PANORAMAS, PANORAMAS_COOKED_AS, PICTURES, PORTRAITS,
+        PORTRAITS_DRAWN_AS, Shelf, TEXTURES, TEXTURES_COOKED_AS,
     },
     model::{
         BYTES_OF_A_NAME, Model,
         pages::{Begun, HowFar},
     },
+    panorama::Panorama,
     picture::{Picture, decoded, misread_of},
     texture::{Levels, Role, Since, Texture, is_in_blocks},
     tidied::Tidied,
@@ -134,6 +135,10 @@ fn name_of_a_texture(source: &[u8], read_as: ReadAs) -> [u8; BYTES_OF_A_NAME] {
     named(kind, TEXTURES_COOKED_AS, &parts)
 }
 
+fn name_of_a_panorama(source: &[u8]) -> [u8; BYTES_OF_A_NAME] {
+    named(b"panorama", PANORAMAS_COOKED_AS, &[source])
+}
+
 fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
     let [pieces, seed] = [cutting.pieces(), cutting.seed()].map(u32::to_le_bytes);
     let through = cutting.through().map(Through::bytes);
@@ -161,6 +166,24 @@ pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
     }
 
     Ok(picture)
+}
+
+fn source_of_a_picture(path: &Path) -> Result<Vec<u8>> {
+    let reading = |source| Error::Reading {
+        path: path.to_owned(),
+        source,
+    };
+    let bytes = files::bytes_of(path).map_err(reading)?;
+
+    if bytes > MOST_BYTES_OF_A_PICTURE {
+        return Err(Error::TooLarge {
+            path: path.to_owned(),
+            bytes,
+            most: MOST_BYTES_OF_A_PICTURE,
+        });
+    }
+
+    files::read(path).map_err(reading)
 }
 
 fn cooked_texture(source: &[u8], read_as: ReadAs) -> Result<Texture> {
@@ -226,6 +249,10 @@ impl Library {
 
     pub fn path_of_picture(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
         self.path_on(&PICTURES, name)
+    }
+
+    pub fn path_of_panorama(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        self.path_on(&PANORAMAS, name)
     }
 
     pub fn path_of_model(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
@@ -360,6 +387,35 @@ impl Library {
         })
     }
 
+    pub fn panorama(&self, path: &Path) -> Result<Cooked<Panorama>> {
+        self.wanted.still()?;
+
+        let source = source_of_a_picture(path)?;
+        let name = name_of_a_panorama(&source);
+        let kept_at = self.path_of_panorama(&name);
+
+        if let Ok(it) = PANORAMAS.used(&kept_at, Panorama::unpacked) {
+            return Ok(Cooked::before(name, it));
+        }
+
+        let it = {
+            let _cooks = span("cook a panorama");
+
+            Panorama::from_source(&source)?
+        };
+
+        if !self.is_packed() {
+            PANORAMAS.keeps(&kept_at, &it.packed())?;
+        }
+
+        Ok(Cooked {
+            name,
+            made: Made::JustNow,
+            tidied: None,
+            it,
+        })
+    }
+
     pub fn levels_of_a_picture(
         &self,
         path: &Path,
@@ -367,21 +423,8 @@ impl Library {
         since: Since,
     ) -> Result<Cooked<Levels>> {
         let read_as = read_as.into();
-        let reading = |source| Error::Reading {
-            path: path.to_owned(),
-            source,
-        };
-        let bytes = files::bytes_of(path).map_err(reading)?;
+        let source = source_of_a_picture(path)?;
 
-        if bytes > MOST_BYTES_OF_A_PICTURE {
-            return Err(Error::TooLarge {
-                path: path.to_owned(),
-                bytes,
-                most: MOST_BYTES_OF_A_PICTURE,
-            });
-        }
-
-        let source = files::read(path).map_err(reading)?;
         let name = name_of_a_texture(&source, read_as);
 
         if let Ok(it) = self.picture_since(&name, since) {

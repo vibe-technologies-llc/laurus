@@ -10,6 +10,7 @@ static const uint SHADES_ACROSS = 32;
 static const uint WAYS_AROUND = 8;
 static const uint WAYS_UP = THREADS / WAYS_AROUND;
 static const float SHARE_READ = 0.96;
+static const float RADIANS_OF_A_LOOK = 0.4;
 
 [[vk::binding(44, 0)]] RWTexture2D<float4> weighed;
 
@@ -47,8 +48,8 @@ void computeMain(uint index : SV_GroupIndex)
     float3 along = float3(out * cos(around), climb, out * sin(around));
 
     shades[index] = leftByTheShades(index);
-    above[index] = skyFromAt(from, along) / float(THREADS);
-    below[index] = skyFromAt(from, along * float3(1.0, -1.0, 1.0)) / float(THREADS);
+    above[index] = skyFromAt(from, along, RADIANS_OF_A_LOOK) / float(THREADS);
+    below[index] = skyFromAt(from, along * float3(1.0, -1.0, 1.0), RADIANS_OF_A_LOOK) / float(THREADS);
 
     GroupMemoryBarrierWithGroupSync();
 

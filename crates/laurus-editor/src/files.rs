@@ -32,6 +32,7 @@ pub enum Kind {
     Picture,
     Video,
     Font,
+    Sky,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,7 +65,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -72,6 +73,7 @@ impl Kind {
         Self::Picture,
         Self::Video,
         Self::Font,
+        Self::Sky,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -85,6 +87,7 @@ impl Kind {
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
             "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => Some(Self::Picture),
+            "exr" | "hdr" => Some(Self::Sky),
             "webm" | "mkv" => Some(Self::Video),
             "ttf" | "otf" => Some(Self::Font),
             _ => None,
@@ -100,6 +103,7 @@ impl Kind {
             Self::Picture => "Pictures",
             Self::Video => "Videos",
             Self::Font => "Fonts",
+            Self::Sky => "Skies",
         }
     }
 
@@ -112,6 +116,7 @@ impl Kind {
             Self::Picture => "picture",
             Self::Video => "video",
             Self::Font => "font",
+            Self::Sky => "sky",
         }
     }
 
@@ -124,11 +129,12 @@ impl Kind {
             Self::Picture => Icon::Picture,
             Self::Video => Icon::Film,
             Self::Font => Icon::Font,
+            Self::Sky => Icon::Picture,
         }
     }
 
     pub const fn stands_in_a_scene(self) -> bool {
-        !matches!(self, Self::Font)
+        !matches!(self, Self::Font | Self::Sky)
     }
 }
 
@@ -394,6 +400,15 @@ mod tests {
         for file in ["a.png", "a.JPG", "a.jpeg", "a.webp", "a.ktx2", "a.dds"] {
             assert_eq!(Kind::of(file.as_ref()), Some(Kind::Picture), "{file}");
         }
+    }
+
+    #[test]
+    fn a_picture_of_a_sky_is_told_from_a_picture_and_stands_nowhere() {
+        for file in ["noon.hdr", "noon.EXR"] {
+            assert_eq!(Kind::of(file.as_ref()), Some(Kind::Sky), "{file}");
+        }
+
+        assert!(!Kind::Sky.stands_in_a_scene());
     }
 
     #[test]

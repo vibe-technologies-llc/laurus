@@ -15,6 +15,7 @@ pub enum Format {
     TwoChannelBlocks,
     FourChannelBlocks,
     FourCurvedChannelBlocks,
+    SharedExponent,
     Depth,
 }
 
@@ -26,6 +27,7 @@ impl From<Coding> for Format {
             Coding::TwoChannelBlocks => Self::TwoChannelBlocks,
             Coding::FourChannelBlocks => Self::FourChannelBlocks,
             Coding::FourCurvedChannelBlocks => Self::FourCurvedChannelBlocks,
+            Coding::SharedExponent => Self::SharedExponent,
         }
     }
 }
@@ -44,6 +46,7 @@ impl Format {
             Self::TwoChannelBlocks => vk::Format::BC5_UNORM_BLOCK,
             Self::FourChannelBlocks => vk::Format::BC7_UNORM_BLOCK,
             Self::FourCurvedChannelBlocks => vk::Format::BC7_SRGB_BLOCK,
+            Self::SharedExponent => vk::Format::E5B9G9R9_UFLOAT_PACK32,
             Self::Depth => vk::Format::D32_SFLOAT,
         }
     }
@@ -61,6 +64,7 @@ impl Format {
             Self::TwoChannelBlocks => "two-channel blocks",
             Self::FourChannelBlocks => "four-channel blocks",
             Self::FourCurvedChannelBlocks => "four-channel curved blocks",
+            Self::SharedExponent => "three channels of one exponent",
             Self::Depth => "depth",
         }
     }
@@ -69,7 +73,7 @@ impl Format {
         let bytes_a_pixel = match self {
             Self::FourFloats => 16,
             Self::FourHalves | Self::TwoUints => 8,
-            Self::TwoHalves | Self::OneFloat | Self::Depth => 4,
+            Self::TwoHalves | Self::OneFloat | Self::SharedExponent | Self::Depth => 4,
             Self::OneShort => 2,
             Self::FourBytes => return Coding::FourBytes.bytes_of(size.width, size.height),
 
@@ -107,7 +111,8 @@ impl Format {
             | Self::FourCurvedBytes
             | Self::TwoChannelBlocks
             | Self::FourChannelBlocks
-            | Self::FourCurvedChannelBlocks => vk::ImageAspectFlags::COLOR,
+            | Self::FourCurvedChannelBlocks
+            | Self::SharedExponent => vk::ImageAspectFlags::COLOR,
         }
     }
 }

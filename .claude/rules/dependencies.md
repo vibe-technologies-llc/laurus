@@ -80,6 +80,9 @@ WebP is read by **`image-webp`**, of the `image-rs` project like `png`: it forbi
 thirty-two pictures of libwebp's making, with and without loss and alpha. Its encoder writes the pictures of the tests,
 in whole blocks of sixteen where there is loss, as it spoils the rest of other sizes. Passed over: `zenwebp`, under the AGPL.
 
+OpenEXR is read by **`exr`**, pure Rust and without its threads, by its reader of single blocks: its reader of whole pictures makes the
+room a file asks for. A count it trusts within a block is checked by us before (`asset.md`). Radiance's HDR is small enough to be read by us.
+
 What Basis Universal packed is unpacked by **`basisu`**, months old in December 2026, so it was taken for what it does: forty-eight pictures
 came out bit for bit as from another port of the same transcoder, and seventy million damaged files took it nowhere it
 should not go. It has ten uses of `unsafe` and brings only **`ruzstd`**, which undoes zstd wherever a KTX2 was packed by it.

@@ -28,6 +28,7 @@ const MOST_BYTES_OF_SOURCES_AT_ONCE: u64 = 1 << 30;
 pub enum Is {
     Model,
     Picture(ReadAs),
+    Sky,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,7 +114,7 @@ impl ToCook {
     fn bytes_of_its_sources(&self) -> u64 {
         let linked = match self.is {
             Is::Model => links_of(&self.path).unwrap_or_default(),
-            Is::Picture(_) => Vec::new(),
+            Is::Picture(_) | Is::Sky => Vec::new(),
         };
 
         linked
@@ -199,6 +200,16 @@ impl ToCook {
                     cooked.made,
                 )
             }
+
+            Is::Sky => {
+                let cooked = library.panorama(&self.path).map_err(asset)?;
+
+                (
+                    library.path_of_panorama(&cooked.name),
+                    Vec::new(),
+                    cooked.made,
+                )
+            }
         };
 
         Ok(OnItsShelf {
@@ -224,25 +235,35 @@ fn bytes_together<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
         .sum()
 }
 
-pub fn to_cook(
-    models: BTreeMap<String, PathBuf>,
-    broken: &BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
-    pictures: BTreeMap<(PathBuf, ReadAs), String>,
-) -> Vec<ToCook> {
-    let models = models.into_iter().map(|(named, path)| ToCook {
-        named,
-        cuts: broken.get(&path).cloned().unwrap_or_default(),
-        path,
+pub fn to_cook(gathered: &Gathered) -> Vec<ToCook> {
+    let Gathered {
+        models,
+        pictures,
+        skies,
+        broken,
+        ..
+    } = gathered;
+
+    let models = models.iter().map(|(named, path)| ToCook {
+        named: named.clone(),
+        path: path.clone(),
+        cuts: broken.get(path).cloned().unwrap_or_default(),
         is: Is::Model,
     });
-    let pictures = pictures.into_iter().map(|((path, read_as), named)| ToCook {
-        named,
-        path,
-        is: Is::Picture(read_as),
+    let pictures = pictures.iter().map(|((path, read_as), named)| ToCook {
+        named: named.clone(),
+        path: path.clone(),
+        is: Is::Picture(*read_as),
+        cuts: BTreeSet::new(),
+    });
+    let skies = skies.iter().map(|(path, named)| ToCook {
+        named: named.clone(),
+        path: path.clone(),
+        is: Is::Sky,
         cuts: BTreeSet::new(),
     });
 
-    models.chain(pictures).collect()
+    models.chain(pictures).chain(skies).collect()
 }
 
 pub fn all_cooked(
@@ -288,16 +309,10 @@ pub fn cooked_ahead(
     })?;
 
     let opened = Opened::at(&project)?;
-    let Gathered {
-        models,
-        pictures,
-        broken,
-        missing,
-        ..
-    } = Gathered::of(&opened, &folders.sources, None)?;
+    let gathered = Gathered::of(&opened, &folders.sources, None)?;
 
     let all = all_cooked(
-        &to_cook(models, &broken, pictures),
+        &to_cook(&gathered),
         &Library::in_folder(&folders.library),
         |one, done| match done {
             Ok(shelved) if shelved.made == Made::JustNow => told(OneCooked::Made {
@@ -328,7 +343,7 @@ pub fn cooked_ahead(
         failed: all.len() - shelved.len(),
         bytes: bytes_together(files),
         took: began.elapsed(),
-        missing,
+        missing: gathered.missing,
     })
 }
 

@@ -82,6 +82,8 @@ impl Texture {
                 texels.iter().map(|[_, _, metal, _]| *metal).collect()
             }
 
+            Coding::SharedExponent => Vec::new(),
+
             Coding::TwoChannelBlocks => self
                 .pixels(coarsest, two_channels)
                 .into_iter()

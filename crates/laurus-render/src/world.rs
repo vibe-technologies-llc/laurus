@@ -17,7 +17,7 @@ use glam::{Vec2, Vec3};
 pub use laurus_color::ColoursIn;
 use laurus_color::Primaries;
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, Hierarchy,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edge, Edges, Filter, Grid, Hierarchy,
     MOST_SETS_BESIDE, Morph, Sampling, Sets, sea::shore::Shore,
 };
 use laurus_platform::Size;
@@ -275,6 +275,9 @@ pub(crate) struct Exchange {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ParcelId(u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SkyPicture(pub(crate) u32);
 
 #[derive(Clone)]
 pub(crate) struct Stock {
@@ -1349,6 +1352,22 @@ impl World {
             .and_then(|parcel| parcel.materials.get(index as usize))
             .map(|numbered| Look(numbered.number))
             .ok_or(Error::NotOfThisWorld { index })
+    }
+
+    pub fn sky_picture(&self, ParcelId(id): ParcelId, texture: TextureId) -> Result<SkyPicture> {
+        let textures = self
+            .parcels
+            .get(&id)
+            .map_or(&[][..], |parcel| &parcel.textures);
+
+        slot_among(
+            textures,
+            Some(texture.past_its_edges(Edges {
+                across: Edge::Repeated,
+                down: Edge::Held,
+            })),
+        )
+        .map(SkyPicture)
     }
 
     pub fn let_go(&mut self, ParcelId(id): ParcelId) {

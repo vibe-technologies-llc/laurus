@@ -8,7 +8,8 @@ use laurus_asset::{ReadAs, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Flat, Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap,
+    Decal, Dress, Flat, Ground, Model, Particles, Registry, Scene, Sky, Sprite, Strewn, Terrain,
+    Tilemap,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -25,6 +26,7 @@ use crate::{
     prefabs::PrefabFiles,
     project::Opened,
     roots::Roots,
+    skies::picture_of_the_sky,
     sound::Sound,
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     subtitles::{may_be_subtitled, names_beside},
@@ -32,9 +34,9 @@ use crate::{
 };
 
 const DEEPEST: usize = 32;
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 19] = [
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 21] = [
     "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
-    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv",
+    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr",
 ];
 
 #[derive(Debug, Default)]
@@ -42,6 +44,7 @@ pub struct Gathered {
     pub plain: BTreeMap<String, PathBuf>,
     pub models: BTreeMap<String, PathBuf>,
     pub pictures: BTreeMap<(PathBuf, ReadAs), String>,
+    pub skies: BTreeMap<PathBuf, String>,
     pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pub missing: BTreeSet<String>,
 }
@@ -139,6 +142,12 @@ fn files_named_by(script: &str) -> BTreeSet<String> {
         .collect()
 }
 
+fn sky_pictured_in(scene: &Scene) -> Option<String> {
+    scene
+        .part::<Sky>()
+        .and_then(|sky| picture_of_the_sky(&sky).map(str::to_owned))
+}
+
 fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
     scene
         .entities
@@ -182,6 +191,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         })
         .flatten()
         .filter(|file| !file.is_empty())
+        .chain(sky_pictured_in(scene))
         .collect()
 }
 
@@ -357,6 +367,12 @@ impl Gathering<'_> {
                     .entry((found, read_as))
                     .or_insert(file);
             }
+        }
+
+        if let Some(file) = sky_pictured_in(&scene)
+            && let Some(found) = found_among(&roots, &file)
+        {
+            self.gathered.skies.entry(found).or_insert(file);
         }
 
         for [(shown, shown_as), (glow, glow_as)] in shown_and_lit_by(&scene) {

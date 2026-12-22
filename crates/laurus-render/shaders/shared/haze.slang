@@ -3,6 +3,7 @@ module haze;
 import shared.cloud;
 import shared.dome;
 import shared.fog;
+import shared.pictured;
 import shared.shape;
 import shared.viewed;
 import shared.world;
@@ -65,6 +66,11 @@ float3 aloftAt(float above, uint row)
 
 public float3 sunlightAboveTheClouds(float3 place)
 {
+    if (frame.sunIsOfThePicture != 0)
+    {
+        return frame.sunOfThePicture;
+    }
+
     return frame.sunShines != 0 ? aloftAt(aboveTheSea(place), 0) : float3(0.0);
 }
 
@@ -75,8 +81,13 @@ public float3 sunlightAt(float3 place)
         : sunlightAboveTheClouds(place);
 }
 
-public float4 skyToward(float3 along)
+public float4 skyToward(float3 along, float radians)
 {
+    if (showsAPicture())
+    {
+        return float4(picturedToward(along, radians), 0.0);
+    }
+
     uint width;
     uint height;
 
@@ -89,8 +100,18 @@ public float4 skyToward(float3 along)
     return sky.SampleLevel(repeated, at, 0.0);
 }
 
-public float3 skyFromAt(float3 place, float3 along)
+public float4 skyToward(float3 along)
 {
+    return skyToward(along, frame.angleOfAPixel);
+}
+
+public float3 skyFromAt(float3 place, float3 along, float radians)
+{
+    if (showsAPicture())
+    {
+        return picturedToward(along, radians);
+    }
+
     uint width;
     uint height;
 
@@ -135,39 +156,6 @@ float3 sliced(Texture2D<float4> table, float2 at, float slice)
         slice - lower);
 }
 
-public Hazed hazedBefore(float3 along, float metresAway)
-{
-    float far = max(metresAway - frame.metresUnhazed, 0.0);
-
-    if (far < NOT_WORTH_ASKING)
-    {
-        return Hazed.notAtAll();
-    }
-
-    uint width;
-    uint rows;
-
-    hazeLost.GetDimensions(width, rows);
-
-    float kilometres = far / METRES_IN_A_KILOMETRE;
-    float slice = sliceOf(kilometres);
-    float2 at = skyAt(along, frame.towardTheSun, frame.dipOfTheHorizon);
-
-    at.y = clamp(at.y, 0.5 / float(rows), 1.0 - 0.5 / float(rows));
-
-    float counts = shareThatCounts(far);
-    float3 lost = sliced(hazeLost, at, slice) * counts;
-    float3 lit = sliced(hazeLit, at, slice)
-        + sliced(hazeAhead, at, slice) * hazePhase(frame.forwardnessOfTheHaze, dot(along, frame.towardTheSun));
-    Hazed hazed;
-
-    hazed.passed = exp(-lost * kilometres);
-    hazed.light = lit * counts * countedOver(lost, kilometres)
-        * leftUnderTheClouds(frame.aboveTheSea, frame.aboveTheSea + along.y * far);
-
-    return hazed;
-}
-
 struct Above
 {
     float thin;
@@ -206,7 +194,57 @@ public float3 passedOverTheAir(float3 from, float3 along, float far)
         : exp(-shareThatCounts(far) * Above.along(aboveTheSea(from), along.y).thickOver(far));
 }
 
-public Hazed hazedAlong(float3 from, float3 along, float far)
+Hazed hazedByThePicture(float3 from, float3 along, float far)
+{
+    Hazed hazed;
+
+    hazed.passed = passedOverTheAir(from, along, far);
+    hazed.light = hazeOfThePicture(along) * (1.0 - hazed.passed);
+
+    return hazed;
+}
+
+public Hazed hazedByTheAirBefore(float3 along, float metresAway)
+{
+    float far = max(metresAway - frame.metresUnhazed, 0.0);
+
+    if (far < NOT_WORTH_ASKING)
+    {
+        return Hazed.notAtAll();
+    }
+
+    uint width;
+    uint rows;
+
+    hazeLost.GetDimensions(width, rows);
+
+    float kilometres = far / METRES_IN_A_KILOMETRE;
+    float slice = sliceOf(kilometres);
+    float2 at = skyAt(along, frame.towardTheSun, frame.dipOfTheHorizon);
+
+    at.y = clamp(at.y, 0.5 / float(rows), 1.0 - 0.5 / float(rows));
+
+    float counts = shareThatCounts(far);
+    float3 lost = sliced(hazeLost, at, slice) * counts;
+    float3 lit = sliced(hazeLit, at, slice)
+        + sliced(hazeAhead, at, slice) * hazePhase(frame.forwardnessOfTheHaze, dot(along, frame.towardTheSun));
+    Hazed hazed;
+
+    hazed.passed = exp(-lost * kilometres);
+    hazed.light = lit * counts * countedOver(lost, kilometres)
+        * leftUnderTheClouds(frame.aboveTheSea, frame.aboveTheSea + along.y * far);
+
+    return hazed;
+}
+
+public Hazed hazedBefore(float3 along, float metresAway)
+{
+    return showsAPicture()
+        ? hazedByThePicture(0.0, along, max(metresAway - frame.metresUnhazed, 0.0))
+        : hazedByTheAirBefore(along, metresAway);
+}
+
+public Hazed hazedByTheAirAlong(float3 from, float3 along, float far)
 {
     if (far < NOT_WORTH_ASKING)
     {
@@ -229,6 +267,11 @@ public Hazed hazedAlong(float3 from, float3 along, float far)
         * leftUnderTheClouds(start, start + along.y * far);
 
     return hazed;
+}
+
+public Hazed hazedAlong(float3 from, float3 along, float far)
+{
+    return showsAPicture() ? hazedByThePicture(from, along, far) : hazedByTheAirAlong(from, along, far);
 }
 
 public struct Fogged

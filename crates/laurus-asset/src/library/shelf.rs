@@ -18,6 +18,7 @@ use crate::{
 pub const TEXTURES_COOKED_AS: u32 = 5;
 pub const MODELS_COOKED_AS: u32 = 15;
 pub const CUT_AS: u32 = 1;
+pub const PANORAMAS_COOKED_AS: u32 = 1;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;
 
 const NOT_SAID: u32 = 0;
@@ -60,6 +61,14 @@ pub const TEXTURES: Shelf = Shelf {
 pub const PICTURES: Shelf = Shelf {
     folder: "pictures",
     ..TEXTURES
+};
+
+pub const PANORAMAS: Shelf = Shelf {
+    folder: "panoramas",
+    kind: Kind::Panorama,
+    steps: &[],
+    says_how_since: 1,
+    today: &[PANORAMAS_COOKED_AS],
 };
 
 pub const PORTRAITS: Shelf = Shelf {

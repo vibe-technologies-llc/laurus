@@ -9,6 +9,7 @@ static const uint LOOKS_OF_A_THREAD = 32;
 static const uint LOOKS = THREADS * LOOKS_OF_A_THREAD;
 static const float GOLDEN_TURN = 2.39996323;
 static const float HALFWAY = 0.5;
+static const float RADIANS_OF_A_LOOK = 0.0783;
 
 [[vk::binding(20, 0)]] RWStructuredBuffer<float4> harmonics;
 
@@ -25,7 +26,7 @@ float3 lookingAlong(uint look)
 
 float3 skySeenAlong(float3 along)
 {
-    float3 sky = skyFromAt(0.0, along);
+    float3 sky = skyFromAt(0.0, along, RADIANS_OF_A_LOOK);
     float3 seen = frame.clouds.there != 0 ? skyThroughTheClouds(0.0, along, sky, false, HALFWAY) : sky;
 
     return all(isfinite(seen)) ? max(seen, 0.0) : float3(0.0);

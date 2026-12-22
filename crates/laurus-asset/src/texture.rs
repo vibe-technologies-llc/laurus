@@ -40,10 +40,10 @@ pub struct Texture {
     pub colours: ColoursIn,
 }
 
-struct Level {
-    width: u32,
-    height: u32,
-    texels: Vec<[f32; 4]>,
+pub(crate) struct Level {
+    pub width: u32,
+    pub height: u32,
+    pub texels: Vec<[f32; 4]>,
 }
 
 impl Texture {
@@ -59,7 +59,7 @@ impl Texture {
                 .min()
                 .unwrap_or(0),
 
-            Coding::TwoChannelBlocks => u8::MAX,
+            Coding::TwoChannelBlocks | Coding::SharedExponent => u8::MAX,
 
             Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => texels
                 .as_chunks::<{ block::BYTES }>()
@@ -175,7 +175,7 @@ fn reach(at: u32, of: u32, from: u32) -> impl Iterator<Item = (u32, f32)> + Clon
     })
 }
 
-fn halved(
+pub(crate) fn halved(
     width: u32,
     height: u32,
     by_alpha: bool,
@@ -486,6 +486,7 @@ const fn tag_of(coding: Coding) -> u8 {
         Coding::TwoChannelBlocks => 2,
         Coding::FourChannelBlocks => 3,
         Coding::FourCurvedChannelBlocks => 4,
+        Coding::SharedExponent => 5,
     }
 }
 

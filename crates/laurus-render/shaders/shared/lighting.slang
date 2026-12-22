@@ -1007,7 +1007,7 @@ Along gathered<let SHOWS_DECALS : bool>(
                     sun *= heeded(ray.density, 1.0 / frame.solidAngleOfTheSun);
                 }
 
-                float3 sky = skyFromAt(ray.from, ray.along) + sun;
+                float3 sky = skyFromAt(ray.from, ray.along, ray.spread) + sun;
 
                 found.light += through * (frame.clouds.there != 0
                     ? skyThroughTheClouds(

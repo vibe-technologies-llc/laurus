@@ -101,6 +101,18 @@ spot = { inner = 20.0, outer = 45.0 }
 - **The sky is the scene's, never a model's.** A sun inside an imported model is ignored; its
   lamps are kept, times `lamps`, and what glows is times `nits`, since exporters write emission
   in no unit.
+- **A sky may be a picture** (`picture` of `[sky]`, an OpenEXR or Radiance file of a whole sky, `asset.md`): it is shown, mirrored and lit from
+  in either lighting in place of the air's own. `nits` is what a one in the file stands for, ten thousand unsaid, since files are
+  written in no unit; `turned` turns it clockwise seen from above, and at 0 its middle is to the north, so its right half is the east.
+  `shines` says whose sun shines: the one found in the picture (`picture`, unsaid), the one `sun_height` and `lux` tell (`scene`) or
+  `neither` (`Sky::sun_that_shines`), and a picture without a sun has none
+  (`a_sun_in_the_picture_of_a_sky_casts_its_shadow_the_right_way_in_either_lighting`). Moon, stars and clouds are not drawn with one,
+  since it holds its own; fog, murk and the haze before what is near stay. A scene that names none is written as it was
+  (`a_sky_from_before_it_could_be_a_picture_is_written_as_it_was_and_one_that_is_goes_through`).
+  `PictureOfTheSky` brings it on a thread, a scene opened to be played waits for it, the one before stays until a new one is here, and where it cannot be
+  read it is among the missing and the sky is worked out from the air
+  (`a_sky_is_worked_out_until_its_picture_is_there_and_follows_it_as_it_is_written_again`). It is cooked ahead and exported as a
+  ground's pictures are (`the_picture_of_a_sky_is_cooked_ahead_and_carried_in_an_export`).
 - **A night is asked for**: `moon_height`, unsaid, is no moon and `stars`, unsaid, none, so a scene from before them is
   as dark as it was. The phase is not said: it follows from where sun and moon stand, full when they stand opposite.
   `stars_bearing` turns the stars about what is straight up. `above_the_sea` is how high the scene's zero is

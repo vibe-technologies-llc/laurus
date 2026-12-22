@@ -187,7 +187,7 @@ Clouded hazedOver(Marched marched, Hazed air)
 
 Hazed airBefore(float3 from, float3 along, float far, bool isOfTheEye)
 {
-    return isOfTheEye ? hazedBefore(along, far) : hazedAlong(from, along, far);
+    return isOfTheEye ? hazedByTheAirBefore(along, far) : hazedByTheAirAlong(from, along, far);
 }
 
 Clouded cloudsAlong(float3 from, float3 along, float far, float jitter, bool isOfTheEye)
@@ -283,7 +283,7 @@ public float4 heldAround(float3 along, float jitter)
     float left = max(lightLeftBeneath(), LEAST_LEFT);
     Clouded clouded = cloudsBefore(along, end, jitter);
     Crossing crossing = crossingTheClouds(0.0, along, end);
-    float3 unlit = hazedBefore(along, min(crossing.near, end)).light * ((1.0 - left) / left);
+    float3 unlit = hazedByTheAirBefore(along, min(crossing.near, end)).light * ((1.0 - left) / left);
 
     return float4(clouded.light - clouded.passed * unlit, clouded.passed);
 }

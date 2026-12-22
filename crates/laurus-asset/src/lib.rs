@@ -14,6 +14,7 @@ mod library;
 mod model;
 mod pack;
 mod packed;
+mod panorama;
 mod picture;
 mod plain;
 mod pressed;
@@ -37,6 +38,7 @@ pub use crate::{
         pages::{Begun, HowFar, Pages},
     },
     pack::{Pack, PackedFile, Packing},
+    panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SunWithin},
     picture::{Coloured, Misread, Picture, colours_kept_in, decoded, misread_of, shown_in_srgb},
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{

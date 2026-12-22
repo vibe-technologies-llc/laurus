@@ -109,6 +109,11 @@ public struct Frame
     public float2 rufflesAside;
     public float gusty;
     public uint panes;
+    public uint skyPicture;
+    public float brightnessOfThePicture;
+    public float turnsOfThePicture;
+    public uint sunIsOfThePicture;
+    public float3 sunOfThePicture;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

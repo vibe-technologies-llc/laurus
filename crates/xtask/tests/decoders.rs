@@ -27,6 +27,8 @@ const PICTURES: &[&str] = &[
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
     "a_webp_of_any_bytes_is_a_picture_or_refused",
 ];
+const RADIANCES: &[&str] = &["a_radiance_file_of_any_bytes_is_a_sky_or_refused"];
+const OPENEXRS: &[&str] = &["an_openexr_file_of_any_bytes_is_a_sky_or_refused"];
 const PROFILES: &[&str] = &["a_profile_of_any_bytes_is_a_space_of_finite_colours_or_told_why_not"];
 const KTX2S: &[&str] = &["a_ktx2_of_any_bytes_is_a_texture_or_refused"];
 const MODELS: &[&str] = &[
@@ -43,6 +45,7 @@ const STORED: &[&str] = &[
     "a_pack_of_any_bytes_is_read_to_its_end_or_refused",
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
     "a_portrait_of_any_bytes_is_a_picture_or_refused",
+    "a_panorama_of_any_bytes_is_whole_or_refused",
 ];
 const TEXTURES: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
@@ -215,6 +218,12 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(ReadForTestsAlone),
     ),
     ("laurus-asset/src/packed.rs", TriedBy(STORED)),
+    ("laurus-asset/src/panorama/openexr.rs", TriedBy(OPENEXRS)),
+    ("laurus-asset/src/panorama/radiance.rs", TriedBy(RADIANCES)),
+    (
+        "laurus-asset/src/panorama/shared_exponent.rs",
+        LeftOut(ReadForTestsAlone),
+    ),
     ("laurus-asset/src/picture.rs", TriedBy(PICTURES)),
     ("laurus-asset/src/picture/profile.rs", TriedBy(PROFILES)),
     ("laurus-asset/src/picture/told.rs", TriedBy(PICTURES)),

@@ -273,6 +273,7 @@ const fn folder_of(kind: Kind) -> &'static str {
         Kind::Picture => "pictures",
         Kind::Video => "videos",
         Kind::Font => "fonts",
+        Kind::Sky => "skies",
     }
 }
 

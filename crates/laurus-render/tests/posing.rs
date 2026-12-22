@@ -25,6 +25,7 @@ const NIGHT: Sky = Sky {
     above_the_sea: 200.0,
     moon: None,
     stars: None,
+    picture: None,
 };
 const VIEW: View = View {
     position: DVec3::ZERO,

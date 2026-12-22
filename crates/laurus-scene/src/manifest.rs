@@ -150,7 +150,7 @@ impl Sort {
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Self::Sound,
             "toml" => Self::Prefab,
             "rhai" => Self::Script,
-            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => Self::Picture,
+            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" | "exr" | "hdr" => Self::Picture,
             "ttf" | "otf" => Self::Font,
             _ => Self::Other,
         }

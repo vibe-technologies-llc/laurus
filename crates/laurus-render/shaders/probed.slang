@@ -96,7 +96,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
 
         if (!hit.anything)
         {
-            float3 sky = skyFromAt(from, along);
+            float3 sky = skyFromAt(from, along, SPREAD_OF_A_RAY);
 
             sky = frame.clouds.there != 0 ? skyThroughTheClouds(from, along, sky, false, 0.5) : sky;
             look.isOfTheSky = !any(absorbed > 0.0);

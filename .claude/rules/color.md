@@ -49,6 +49,7 @@ display loses colour until the last step.
   under the exposure of a day has three binary digits left, and its meter goes six stops lower
   (`has_a_night`, `a_room_is_shown_alike_on_every_frame_while_the_sun_sinks_outside_of_it`). Without them a scene
   keeps one exposure and a floor of −5 stops, so a lamp in a dark room stays a lamp in a dark room.
+- **A picture of a sky is in no unit**: what a one in its file stands for is the scene's to say, in nits (`scene.md`).
 - **White is the view's to say.** `white` in kelvin is the light an eye there has got used to, and
   the picture is adapted from it as it is developed (`display_seen_under`, `seen_under`); without
   it daylight is white. Lights are never recoloured to fake it.
@@ -65,6 +66,10 @@ display loses colour until the last step.
   one), from the white of profiles, D50, to ours by Bradford (`Space::of_a_profile`, `Primaries::adapted_to`), as any
   other white is (`a_profile_and_the_primaries_it_was_made_of_are_one_space`). It is held to what Little CMS shows
   (`a_picture_of_adobe_rgb_is_seen_as_little_cms_shows_it_however_it_says_so`).
+- **A picture of a sky is linear and of the colours its file says**: the `chromaticities` of an OpenEXR file, the `PRIMARIES` of a
+  Radiance one, BT.709 where neither is said. It is cooked into the working space, whites adapted by Bradford, and what is below
+  zero there is left out. It is stored as light that shares an exponent (`Coding::SharedExponent`), linear up to
+  65 408 times a one; what is brighter and is no sun taken out stops there.
 - **What is not understood is said, with why, and read as sRGB** (`Misread`): a profile of tables or of inks, a damaged
   one, codes nobody gave a meaning, primaries that span nothing. A picture a person can see a little wrong is worth more than none, where a
   video of unknown codes is refused.

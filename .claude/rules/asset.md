@@ -423,6 +423,24 @@ of a processor's time on Intel's curtains alone.
   colours would be, which glTF allows none of.
 - **A WebP is read with and without loss** in `decoded`, so a panel may show one too; one that moves is refused.
 
+### Pictures of a whole sky
+
+- **A `Panorama` is a sky by its width and height**, twice as wide as high or `NotAWholeSky`, at most `MOST_ACROSS_A_PANORAMA` texels
+  across: 8192 is 179 MB on the card with its levels, and nothing of it is streamed. Its middle is the north and its right half the east.
+- **Radiance's HDR is read by us** (`panorama/radiance.rs`), both of its ways to press a row and rows laid upside down or mirrored;
+  one in XYZ, or laid by columns, is refused by name. **OpenEXR is read a block at a time through `exr`** (`panorama/openexr.rs`): the first
+  layer with red, green and blue or a luminance, its whole level alone; a cube is refused. Sizes are held to the cap before
+  room is made, and a block's own counts before it is unfolded, since the crate would make the room they promise
+  (`a_block_that_promises_more_than_it_covers_is_refused_before_room_is_made`).
+- **It is stored as `Coding::SharedExponent`**, four bytes a texel, each level the mean of the one before weighed by how much of the sky
+  a row covers, or the poles would light a scene as much as the horizon.
+- **A small sun is taken out as it is cooked** (`SunWithin`, `panorama/sun.rs`): the brightest place above the horizon, where it is
+  sixteen times what is around it and a hundredth of the light from above. What it has over the brightest of the ring about
+  it goes out of the texels, so the glow around it is left without an edge
+  (`a_glow_about_a_sun_that_is_taken_out_is_left_without_an_edge`), and is kept as the way to it, its light and how wide it looks.
+  So the light of the sky stays the same in all, and the renderer casts a sharp shadow from it, where a path would find a few
+  texels by chance and sparkle.
+
 ### Colour in blocks
 
 A block of BC7 is sixteen bytes in one of eight modes, and its first bits say which. `chosen_for` picks, and
@@ -534,9 +552,9 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   first with sides no longer than so many texels. One kept in one piece, as the first two versions were, is read whole,
   stepped up and written again as they are today, unless it is in a pack, with the versions it was cooked by left as they
   were (`a_texture_kept_in_one_piece_is_read_by_its_levels_and_kept_so_from_then_on`).
-- **There are four shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
+- **There are five shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
   `pictures`, textures cooked for themselves as a ground's are (`Library::picture`, `Library::levels_of_a_picture`), kept apart because no model
-  would name them and they would look like orphans, and `portraits`. One found among the textures is copied over rather
+  would name them and they would look like orphans, `portraits`, and `panoramas` (`Library::panorama`, `PANORAMAS_COOKED_AS`). One found among the textures is copied over rather
   than cooked again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
 - **A portrait is the picture of a model the editor shows on its tile** (`PORTRAITS`, `Library::portrait`,
   `keeps_a_portrait`): a PNG with its alpha, behind the header and `PORTRAITS_DRAWN_AS`, its own `Kind`. A PNG and no
@@ -579,9 +597,10 @@ are written before the model that names them, so one just cooked or read looks l
 A texture is read without a second try once its model was, so models go first, each only if nobody has used it since it
 was listed, and the rest is judged anew against the models left.
 
-A portrait is judged as a picture is: by its age, at once where it is broken or drawn as an older laurus did.
+A portrait and a panorama are judged as a picture is: by their age, at once where they are broken or made as an older laurus did
+(`a_panorama_is_kept_while_it_is_used_and_goes_by_its_age_once_its_picture_changes`).
 
-It takes regular files with a name and a header of the library's own, on its four shelves; links are neither followed
+It takes regular files with a name and a header of the library's own, on its five shelves; links are neither followed
 nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibrary`
 (`links_and_what_strangers_put_there_are_left_alone`).
 

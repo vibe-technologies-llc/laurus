@@ -316,7 +316,7 @@ impl Heavens {
             other: by_night
                 .and(Some(sun).filter(|sun| sun.toward.y > SINE_OF_THE_SUN_WHEN_ITS_LIGHT_IS_GONE)),
             moon_shines: by_night.is_some(),
-            sun_shines: shines(&main),
+            sun_shines: sky.shows_a_sun_of_its_picture() || shines(&main),
         }
     }
 

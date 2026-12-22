@@ -7,7 +7,10 @@ use crate::{
     error::Error,
     id::{Id, Known},
     part::{Part, Wrong},
-    parts::{Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Spot, Sprite, Static, Tilemap, View},
+    parts::{
+        Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Shines, Sky, Spot, Sprite, Static, Tilemap,
+        View,
+    },
     registry::Registry,
     tiles::Tiles,
     value::{Kind, Refused, Value},
@@ -224,6 +227,34 @@ fn grain_goes_through_a_world_and_back_and_a_scene_without_it_is_written_as_it_w
     let grain: Option<Grain> = Scene::read(&grained, &registry).expect("a scene").part();
 
     assert_eq!(grain, Some(Grain { strength: 1.0 }));
+}
+
+#[test]
+fn a_sky_from_before_it_could_be_a_picture_is_written_as_it_was_and_one_that_is_goes_through() {
+    let registry = Registry::default();
+    let before = "[sky]\nlux = 100000.0\nsun_height = 30.0\n";
+    let pictured =
+        "[sky]\nnits = 8000.0\npicture = \"skies/noon.exr\"\nshines = \"neither\"\nturned = 90.0\n";
+
+    for (sky, shines) in [(before, Shines::OfTheScene), (pictured, Shines::OfNeither)] {
+        let text = format!("laurus = \"scene\"\nversion = 1\n\n{sky}");
+        let scene = Scene::read(&text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("entities");
+
+        let written = Scene::of(&mut world, &registry).written(&registry);
+        let again = Scene::read(&written, &registry).expect("a scene");
+
+        assert_eq!(again.part::<Sky>(), scene.part::<Sky>());
+        assert_eq!(written.contains("picture"), sky == pictured, "{written}");
+        assert_eq!(written.contains("shines"), sky == pictured, "{written}");
+        assert_eq!(
+            scene.part::<Sky>().expect("a sky").sun_that_shines(),
+            shines
+        );
+    }
 }
 
 #[test]

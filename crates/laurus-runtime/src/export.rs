@@ -91,25 +91,18 @@ pub(crate) fn cooked_for_a_pack(
     gathered: Gathered,
     library: &Library,
 ) -> Result<BTreeMap<String, PathBuf>> {
-    let Gathered {
-        plain: mut packed,
-        models,
-        pictures,
-        broken,
-        ..
-    } = gathered;
-
-    let all = to_cook(models, &broken, pictures);
+    let all = to_cook(&gathered);
+    let mut packed = gathered.plain;
 
     for (one, done) in all.iter().zip(all_cooked(&all, library, |_, _| {})) {
         let shelved = match done {
             Ok(shelved) => shelved,
 
-            Err(error) if matches!(one.is, Is::Picture(_)) => {
+            Err(error) if matches!(one.is, Is::Picture(_) | Is::Sky) => {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
                     file = one.named,
-                    "a picture of the ground is left out"
+                    "a picture is left out of what is cooked"
                 );
 
                 continue;
@@ -125,7 +118,7 @@ pub(crate) fn cooked_for_a_pack(
                 [shelved.textures, shelved.pieces].concat()
             }
 
-            Is::Picture(_) => vec![shelved.path],
+            Is::Picture(_) | Is::Sky => vec![shelved.path],
         };
 
         for path in beside {

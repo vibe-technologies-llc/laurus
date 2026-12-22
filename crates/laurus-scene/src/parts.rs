@@ -18,6 +18,9 @@ const POINT: &str = "point";
 const SCENERY: &str = "scenery";
 const PARENT: &str = "parent";
 const EVERYTHING: &str = "everything";
+const OF_THE_PICTURE: &str = "picture";
+const OF_THE_SCENE: &str = "scene";
+const OF_NEITHER: &str = "neither";
 pub const RECTANGLE: &str = "rectangle";
 pub const DISC: &str = "disc";
 pub const POLYGON: &str = "polygon";
@@ -366,6 +369,10 @@ crate::part! {
         moon_across: f32 = 0.52, Kind::number(0.0, 90.0, "°"), "How wide the moon looks, in degrees.";
         stars: f32 = 0.0, TIMES, "How many times as bright the stars are; 0 is none.";
         stars_bearing: f32 = 0.0, WHOLE_TURNS, "How far the stars are turned about what is straight up, in degrees.";
+        picture: String = String::new(), Kind::Text, "The file of a picture of a whole sky, an OpenEXR or Radiance HDR file twice as wide as it is high, shown, mirrored and lit from in place of the sky worked out from the air; nothing for none. With one the moon, the stars and the clouds of the scene are left out, and fog, murk and the haze before what is near stay.";
+        nits: f32 = 10_000.0, NITS, "How bright a one in the picture stands for, in nits: some ten thousand for a day outside, some hundreds for a lit room.";
+        turned: f32 = 0.0, WHOLE_TURNS, "How far the picture is turned clockwise seen from above, in degrees; at 0 its middle is to the north.";
+        shines: String = OF_THE_PICTURE.to_owned(), Kind::OneOf(&[OF_THE_PICTURE, OF_THE_SCENE, OF_NEITHER]), "The sun that shines with a picture: the one found in the picture, where it has one, the one told here, or neither.";
     },
     shown: {
         "Sun" [
@@ -388,6 +395,12 @@ crate::part! {
         "Stars" folded [
             stars as "Brightness" in 0.0 .. 10.0,
             stars_bearing as "Bearing",
+        ]
+        "Picture" folded [
+            picture as "File",
+            nits as "Brightness" in 0.0 .. 20_000.0,
+            turned as "Turned",
+            shines as "Sun of",
         ]
     }
 }
@@ -479,6 +492,24 @@ impl Strewn {
         };
 
         Some((bottom, size))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shines {
+    OfThePicture,
+    OfTheScene,
+    OfNeither,
+}
+
+impl Sky {
+    pub fn sun_that_shines(&self) -> Shines {
+        match self.shines.as_str() {
+            _ if self.picture.is_empty() => Shines::OfTheScene,
+            OF_THE_SCENE => Shines::OfTheScene,
+            OF_NEITHER => Shines::OfNeither,
+            _ => Shines::OfThePicture,
+        }
     }
 }
 

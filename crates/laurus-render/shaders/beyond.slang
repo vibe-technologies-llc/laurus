@@ -74,7 +74,7 @@ float3 givenBackWithin(Filling filling, Surface surface, Lobes lobes, inout Chan
 
 float3 skySeenFrom(float3 from, float3 along)
 {
-    float3 sky = skyFromAt(from, along) + sunToward(from, along);
+    float3 sky = skyFromAt(from, along, frame.angleOfAPixel) + sunToward(from, along);
 
     return frame.clouds.there != 0 ? skyThroughTheClouds(from, along, sky, false, 0.5) : sky;
 }

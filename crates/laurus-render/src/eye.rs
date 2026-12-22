@@ -1,4 +1,6 @@
-use std::{cell::OnceCell, collections::BTreeMap, mem, sync::Arc, time::Duration};
+use std::{
+    cell::OnceCell, collections::BTreeMap, f32::consts::TAU, mem, sync::Arc, time::Duration,
+};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
@@ -24,7 +26,7 @@ use crate::{
     probes::{Probed, Probes, Standing as ProbedFrom, Stirred},
     reveal::Reveal,
     rings::{NO_RINGS, Ringing, Rings, Shown as RingsShown, cell_under},
-    scene::{Fog, Lamp, Placing, Scene, Sky, View},
+    scene::{Fog, Lamp, PicturedSky, Placing, Scene, Sky, View},
     shaders,
     shone::{self, Lamplit, LampsLit, Shone, matters_within},
     stood::{Ball, Disturbed, Moved, Stood, Strewing},
@@ -32,7 +34,7 @@ use crate::{
     swell::{Tide, gusting, part_of_the_round, raised_over},
     trodden::{Listed, Treading, Treads, Trod, those_near},
     wanted::{Heeded, Tells, Wants},
-    world::{MeshId, Stock, Watching, World},
+    world::{MeshId, NO_TEXTURE, Stock, Watching, World},
 };
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
@@ -192,6 +194,18 @@ struct Looked {
     effort: Effort,
 }
 
+fn shows_another_picture(now: Option<PicturedSky>, had: Option<PicturedSky>) -> bool {
+    let Some((now, had)) = now.zip(had) else {
+        return now.is_some() != had.is_some();
+    };
+
+    let turned = now.turned - had.turned;
+
+    now.picture != had.picture
+        || !is_about(now.nits, had.nits)
+        || turned.cos() < COSINE_THE_SUN_TURNS_UNHEEDED
+}
+
 impl Looked {
     fn is_lit_otherwise_than(&self, before: &Self) -> bool {
         let (now, had) = (&self.sky, &before.sky);
@@ -203,7 +217,10 @@ impl Looked {
             .dot(had.toward_the_sun.normalize_or_zero())
             < COSINE_THE_SUN_TURNS_UNHEEDED;
 
-        !is_as_bright || has_turned || self.clouds.is_some() != before.clouds.is_some()
+        !is_as_bright
+            || has_turned
+            || self.clouds.is_some() != before.clouds.is_some()
+            || shows_another_picture(now.picture, had.picture)
     }
 
     fn lamps_that_changed(&self, before: &Self, wanting: &[Wanting]) -> Vec<Ball> {
@@ -783,6 +800,9 @@ impl Eye {
             since_the_last,
             reveals,
         } = *shot;
+        let sky = scene.sky.as_shown();
+
+        let given_clouds = scene.clouds.filter(|_| sky.picture.is_none());
         let plane = view.metres_to_the_plane();
         let drawn = view.drawn();
         let view = &drawn;
@@ -803,7 +823,7 @@ impl Eye {
         let most = self.known.insert(known).most;
 
         let basis = Basis::of(view, size);
-        let exposure = view.exposure.while_tracing(&scene.sky);
+        let exposure = view.exposure.while_tracing(&sky);
 
         let seen = Seen {
             basis: &basis,
@@ -839,17 +859,17 @@ impl Eye {
             } else {
                 Vec::new()
             },
-            wind: scene.wind.filter(|_| is_blown || scene.clouds.is_some()),
+            wind: scene.wind.filter(|_| is_blown || given_clouds.is_some()),
             rings: is_waved
                 .then(|| Rings::shows(scene.stirring.as_ref()))
                 .flatten(),
             lamps: scene.lamps.to_vec(),
-            sky: scene.sky,
+            sky,
             fog: scene.fog,
             murks: scene.murks.to_vec(),
             emitters,
             decals: Arc::clone(&decals.shown),
-            clouds: scene.clouds,
+            clouds: given_clouds,
             effort: effort.however_hurried(),
         };
         let sharpened = mem::replace(&mut self.sharpened, world.sharpened());
@@ -906,7 +926,7 @@ impl Eye {
             Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
         let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
         let exposure_before = before.view.exposure.while_tracing(&before.sky);
-        let heavens = Heavens::over(&scene.sky, view.position.y);
+        let heavens = Heavens::over(&sky, view.position.y);
         let lost = heavens.lost();
 
         let moon = heavens.moon(exposure);
@@ -931,14 +951,13 @@ impl Eye {
 
         let fog = scene.fog.unwrap_or(CLEAR);
         let (murks, murk) = nearest(scene.murks, view.position);
-        let (clouds, overcast) = scene
-            .clouds
+        let (clouds, overcast) = given_clouds
             .and_then(|clouds| {
                 let blown = |looked: &Looked| clouds.blown_by(looked.wind.as_ref());
 
                 clouds.over(
                     view.position,
-                    scene.sky.above_the_sea,
+                    sky.above_the_sea,
                     heavens.toward(),
                     (blown(&looked), blown(before)),
                     !effort.reconstructed,
@@ -947,6 +966,8 @@ impl Eye {
             .map_or((shaders::Clouds::ZEROED, None), |(clouds, overcast)| {
                 (clouds, Some(overcast))
             });
+
+        let sun_of_the_picture = sky.picture.and_then(|shown| shown.sun);
 
         let frame = shaders::Frame {
             clip_from_world: basis.clip_from_world(shift).to_cols_array_2d(),
@@ -1021,6 +1042,15 @@ impl Eye {
             ruffles_aside: gusting.aside,
             gusty: gusting.gusty,
             panes: sees_panes.into(),
+            sky_picture: sky
+                .picture
+                .map_or(NO_TEXTURE, |PicturedSky { picture, .. }| picture.0),
+            brightness_of_the_picture: sky.picture.map_or(0.0, |shown| shown.nits * exposure),
+            turns_of_the_picture: sky.picture.map_or(0.0, |shown| shown.turned / TAU),
+            sun_is_of_the_picture: sun_of_the_picture.is_some().into(),
+            sun_of_the_picture: sun_of_the_picture
+                .map_or(Vec3::ZERO, |sun| sun.lux * exposure)
+                .to_array(),
         };
 
         let by = shone::Looked {
@@ -1082,13 +1112,13 @@ impl Eye {
             grain: reveals.map_or(scene.grain, |_| 0.0),
             dome: heavens.dome(exposure),
             overhead: Overhead {
-                sky: scene.sky,
+                sky: sky.beyond_its_picture(),
                 exposure,
                 kilometres: heavens.kilometres(),
             },
             exposure,
             exposure_before,
-            lowest_stop: scene.sky.lowest_stop_metered(),
+            lowest_stop: sky.lowest_stop_metered(),
             shows_stars: stars.is_some(),
             sees_panes,
             from: [view.position, before.view.position],

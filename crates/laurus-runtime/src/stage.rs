@@ -31,9 +31,9 @@ use laurus_physics::{Forms, Shard, Trodden, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
-    Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing,
-    Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio, Trod, View, Wind,
-    World,
+    Found, Gpu, Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay,
+    PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Sky, Stars, Streaming, Studio,
+    Trod, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -90,6 +90,7 @@ use crate::{
     scripts::ScriptFiles,
     settings::read_as_asked,
     shapes::{Shapes, reach_of_a_shape},
+    skies::PictureOfTheSky,
     sound::{Sound, Sounds},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
@@ -185,6 +186,7 @@ pub struct Stage {
     shapes: Shapes,
     of_particles: PicturesOfParticles,
     of_decals: PicturesOfDecals,
+    of_the_sky: PictureOfTheSky,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     words: WordFiles,
@@ -280,10 +282,12 @@ fn toward(height: f32, bearing: f32) -> Vec3 {
     Vec3::new(east * flat, up, -north * flat)
 }
 
-fn sky_of(sky: &scene::Sky) -> Sky {
+fn sky_of(sky: &scene::Sky, picture: Option<PicturedSky>) -> Sky {
+    let is_without_a_sun = picture.is_some() && sky.sun_that_shines() != scene::Shines::OfTheScene;
+
     Sky {
         toward_the_sun: toward(sky.sun_height, sky.sun_bearing),
-        lux_above_the_air: sky.lux,
+        lux_above_the_air: if is_without_a_sun { 0.0 } else { sky.lux },
         kelvin: sky.kelvin,
         angle_across_the_sun: sky.sun_across.to_radians(),
         haze: sky.haze,
@@ -297,6 +301,7 @@ fn sky_of(sky: &scene::Sky) -> Sky {
             brightness: sky.stars,
             turned: sky.stars_bearing.to_radians(),
         }),
+        picture,
     }
 }
 
@@ -677,7 +682,9 @@ impl Stage {
         let sprites = Sprites::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_particles =
             PicturesOfParticles::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
-        let of_decals = PicturesOfDecals::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let of_decals =
+            PicturesOfDecals::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let of_the_sky = PictureOfTheSky::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
@@ -772,6 +779,7 @@ impl Stage {
             shapes: Shapes::default(),
             of_particles,
             of_decals,
+            of_the_sky,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             words,
@@ -798,6 +806,9 @@ impl Stage {
 
         if opened_to == OpenedTo::Play {
             stage.brings_the_ground();
+            stage
+                .of_the_sky
+                .follow_until_it_is_here(&mut stage.game.world, &mut stage.world);
         }
 
         stage.gather(Duration::ZERO);
@@ -824,6 +835,7 @@ impl Stage {
             .or_else(|| self.sprites.is_bringing())
             .or_else(|| self.of_particles.is_bringing())
             .or_else(|| self.of_decals.is_bringing())
+            .or_else(|| self.of_the_sky.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
@@ -835,6 +847,7 @@ impl Stage {
             .chain(self.sprites.missing())
             .chain(self.of_particles.missing())
             .chain(self.of_decals.missing())
+            .chain(self.of_the_sky.missing())
             .cloned()
             .collect()
     }
@@ -1518,6 +1531,8 @@ impl Stage {
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.of_decals
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        self.of_the_sky
+            .follow_until_it_is_here(&mut self.game.world, &mut self.world);
         self.sounds.wait_for_what_is_being_read();
 
         let plays = !self.is_still();
@@ -1700,6 +1715,13 @@ impl Stage {
             self.of_decals.follow(&mut self.game.world, &mut self.world);
         }
 
+        {
+            let _sky = span("follow the picture of the sky");
+
+            self.of_the_sky
+                .follow(&mut self.game.world, &mut self.world);
+        }
+
         let cued = self.is_still().then(|| self.films_at_the_moment());
 
         {
@@ -1726,6 +1748,7 @@ impl Stage {
             shapes,
             of_particles,
             of_decals,
+            of_the_sky,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -1830,7 +1853,10 @@ impl Stage {
 
         let (sky, fog, wind, clouds, grain) = whole.iter(world).next().unwrap_or_default();
 
-        shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
+        shown.sky = sky.map_or_else(
+            || sky_of(&scene::Sky::default(), None),
+            |sky| sky_of(sky, of_the_sky.shown_for(sky)),
+        );
         shown.fog = fog.map(fog_of);
         shown.clouds = clouds.map(clouds_of);
         shown.grain = grain.map_or(0.0, |grain| grain.strength);
