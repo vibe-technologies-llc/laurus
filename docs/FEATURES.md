@@ -216,6 +216,21 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
+- [L] **A graph of how a body moves, seen whole.** States and the ways between them are drawn in the Motion pane (`editor.md`, *Graphs of
+  motion*), while layers, gazes, reaches, feet and grips (`motion.md`) are parts on children that no picture shows together. Left: one clean graph
+  a pose flows through from left to right, as from the body's states to the layers over them, to where the feet stand, to what is shown.
+  - Nodes for states (opened into the graph of them there is), a clip, a space, a repertoire, a layer with its joints and its weight, a gaze,
+    a reach, feet and a ragdoll, each with what matters written on it and all of it beside it once chosen. While it plays, the wires and
+    nodes a pose comes through are lit by how much of it they give.
+  - In a tab of its own: on the left the values, with a *Fire* for a trigger, and every clip there is, with how long it lasts and how fast it
+    goes, searched, played by a click and dragged in as a node; on the right the model moving by the graph over a plain floor, its
+    joints shown on asking; a bar of time below to pause and drag; Space to add a node, a small map, and undo.
+  - A graph is a **file of its own** that many figures take, each with its own model and values, one based on another and saying only what
+    differs, and beginnings to choose from, as a walker of two feet or of four. It is text and is migrated; graphs written as children in a scene
+    keep working and can be made into a file.
+  - What is drawn stays what is played: the graph says the order poses are worked out in, which is fixed today, with the same budget of time a figure.
+  - The canvas is to serve this and the materials made of nodes (*Editor*) alike: it draws states and ways alone today, with no pins and
+    no typed wires.
 - [M] **Motion matching, further** (`motion.md`): moments over uneven ground and stairs, and a repertoire tried on captured
   clips, where only made ones were.
 
@@ -242,6 +257,23 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
+- [L] **Materials made of nodes.** A material of a project's own is a graph laid out in the editor, on a canvas shared with
+  the graph of how a body moves (*Animation*): nodes joined by typed wires, which end in a surface that takes its colour, metal, roughness, normal, occlusion,
+  glow, reflectance and displacement, or a whole surface at once.
+  - In a tab of its own beside the scene, with undo, a search for the node to add, groups, a grid that is snapped to and a small
+    map; beside it a ball or a model of one's choosing wearing the material as it is changed, lit as the scene is, and below how
+    long it took to compile, how many nodes it has and what is wrong, shown at the node it is wrong in.
+  - Its **properties** (a colour, a number with its range, a picture, a switch) are named, have a default and a hint, and are what a
+    model that wears it sets anew in the inspector, a lane of a cutscene and a script; one graph serves many materials that way.
+    Its settings say how it is lit, whether light passes through it, whether it is seen from both sides.
+  - A node may be written as **code** in Slang, and a graph may be used as a node of another.
+  - It is text a diff can read and is migrated as every stored format is, with a tile of its own in the Files pane.
+  - To be settled first: `slangc` runs only while the engine is built and is never linked (`render.md`), so a graph is
+    either compiled by it beside the editor and cooked into the project, or told to the card as data and worked out there. Whichever it
+    is, the G-buffer, what a ray meets and lighting by raster must read the same surface from it, and an exported game compiles nothing.
+- [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
+  range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
+  inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
 - [S] **The engine's own verbs called by a dot** (`editor.md`): `me.fade(…)` is not offered, hinted or gone to, as a script's own functions are.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Done by the pointer alone** (`editor-aloud.md`): strokes of a brush, painting tiles, resizing panes and dragging tabs.
