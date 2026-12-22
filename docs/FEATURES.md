@@ -299,8 +299,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   dragging such panels in the tree does not move them on the screen. Moving one could write the ranks again or offer to drop them.
 - [S] **An agent adds and places at a spot** (`mcp.md`): `add` and `place` say only what a thing is put under, so standing beside a
   sibling takes a `hang` after them.
-- [S] **A text of several lines in a field of one** (`editor.md`): the break between two lines of a tilemap's `kinds` is shown as
-  an empty box.
+- [S · 0.1.0] **A second line begun by a key** (`editor.md`): a text field of the inspector shows lines once it holds a break, and
+  the first break has to be pasted in.
+- [S] **The redesigned editor used by hand** (`editor.md`): its workspaces, palette, foldable groups and motion have been seen in
+  pictures and driven by tests, and no one has worked in it.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
   a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
   They follow the look in code and have been seen by no one.
