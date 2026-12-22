@@ -10,6 +10,7 @@ use toml::Table;
 
 use crate::{
     error::{Error, Result},
+    form::{Form, Grids},
     mirror::stirred_among,
     moment::of_every,
     part::{Part, Wrong},
@@ -19,13 +20,19 @@ use crate::{
         Water, Wind,
     },
     showing::Group,
-    spelt::{Spelt, is_put, is_set, is_taken, plain, written_as_spelt, written_of, written_with},
+    spelt::{
+        Spelt, form_of, is_as_told, is_put, is_set, is_taken, plain, written_as_spelt, written_of,
+        written_with,
+    },
+    tiles::WrittenTiles,
     value::{Field, Step, Value},
 };
 
 const FIELDS_THAT_TELL_A_PART: usize = 2;
 
 type Parts = BTreeMap<&'static str, Registered>;
+type PutAsTold =
+    fn(&mut EntityWorldMut<'_>, &Table, Option<&Grids>) -> std::result::Result<(), Wrong>;
 pub type Copies = Box<dyn FnOnce() -> Vec<(Entity, Table)> + Send>;
 
 #[derive(Clone, Copy)]
@@ -40,6 +47,11 @@ pub struct Registered {
     plain: fn(&Table) -> Option<Table>,
     pub(crate) inserted: fn(&Table, &mut EntityWorldMut<'_>) -> std::result::Result<(), Wrong>,
     pub(crate) written: fn(EntityRef<'_>) -> Option<Table>,
+    form: fn(EntityRef<'_>) -> Option<Form>,
+    as_told: fn(EntityRef<'_>, &Table, Option<&Grids>) -> bool,
+    put_as_told: PutAsTold,
+    grid: fn(EntityRef<'_>, &str) -> Option<WrittenTiles>,
+    lay: fn(&mut EntityWorldMut<'_>, &str, &WrittenTiles),
     copied: fn(&mut World) -> Copies,
     every: fn(&mut World) -> Vec<Entity>,
     has: fn(EntityRef<'_>) -> bool,
@@ -75,6 +87,22 @@ impl Registered {
             },
 
             written: written_of::<T>,
+            form: form_of::<T>,
+            as_told: is_as_told::<T>,
+
+            put_as_told: |entity, table, grids| {
+                is_put(entity, T::read_with(table, grids)?, table);
+
+                Ok(())
+            },
+
+            grid: |entity, field| entity.get::<T>()?.grid(field).cloned(),
+
+            lay: |entity, field, grid| {
+                if let Some(mut part) = entity.get_mut::<T>() {
+                    part.lay(field, grid);
+                }
+            },
 
             copied: |world| {
                 let copies = of_every::<(&T, Option<&Spelt>), _>(world, |(part, spelt)| {
@@ -177,6 +205,44 @@ impl Registered {
 
     pub fn written(&self, entity: EntityRef<'_>) -> Option<Table> {
         (self.written)(entity)
+    }
+
+    pub fn form(&self, entity: EntityRef<'_>) -> Option<Form> {
+        (self.form)(entity)
+    }
+
+    pub(crate) fn is_as_told(
+        &self,
+        entity: EntityRef<'_>,
+        table: &Table,
+        grids: Option<&Grids>,
+    ) -> bool {
+        (self.as_told)(entity, table, grids)
+    }
+
+    pub(crate) fn put_as_told(
+        &self,
+        entity: &mut EntityWorldMut<'_>,
+        table: &Table,
+        grids: Option<&Grids>,
+    ) -> std::result::Result<(), Wrong> {
+        (self.put_as_told)(entity, table, grids)
+    }
+
+    pub fn put_form(
+        &self,
+        entity: &mut EntityWorldMut<'_>,
+        form: &Form,
+    ) -> std::result::Result<(), Wrong> {
+        self.put_as_told(entity, &form.table, Some(&form.grids))
+    }
+
+    pub fn grid(&self, entity: EntityRef<'_>, field: &str) -> Option<WrittenTiles> {
+        (self.grid)(entity, field)
+    }
+
+    pub fn lay(&self, entity: &mut EntityWorldMut<'_>, field: &str, grid: &WrittenTiles) {
+        (self.lay)(entity, field, grid);
     }
 
     pub fn put(

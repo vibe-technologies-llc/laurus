@@ -9,6 +9,7 @@ mod error;
 mod feels;
 mod felt;
 mod following;
+mod form;
 #[cfg(test)]
 mod fuzzed;
 mod header;
@@ -50,6 +51,7 @@ pub use crate::{
     error::{Error, Result},
     feels::{Feel, Feels, MOST_TILES_FELT},
     felt::{Bulk, Edges, FeltTiles, Side, leans_alike},
+    form::{Form, Grids},
     header::{headed, undated},
     id::{Id, Known},
     keys::{Key, Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS, Onward, Unkeyed},
@@ -78,7 +80,7 @@ pub use crate::{
     showing::{Group, Shown},
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
-    tiles::{MOST_TILES, Tiles, WrittenTiles},
+    tiles::{MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tiles, Unlaid, WrittenTiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
     wire::{Followed, Garbled, MOST_TOLD, Seen, Telling, Wire},
 };

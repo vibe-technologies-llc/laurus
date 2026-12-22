@@ -2,7 +2,10 @@ use std::fmt;
 
 use toml::{Table, value::Array};
 
-use crate::keys::{Keys, Unkeyed};
+use crate::{
+    keys::{Keys, Unkeyed},
+    tiles::WrittenTiles,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -191,6 +194,14 @@ pub trait Holds: Sized {
 
     fn shown(&self) -> Value;
     fn taken(value: &Value) -> Option<Self>;
+
+    fn grid(&self) -> Option<&WrittenTiles> {
+        None
+    }
+
+    fn laid(_grid: &WrittenTiles) -> Option<Self> {
+        None
+    }
 }
 
 pub(crate) fn as_it_is_said(number: f32) -> f64 {

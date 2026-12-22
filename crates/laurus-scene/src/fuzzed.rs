@@ -14,7 +14,8 @@ use crate::{
     kinds::{Kinds, MOST_KINDS, Painted},
     manifest::{Manifest, is_a_name_within},
     merge::{Merge, Whose},
-    parts::{FlatShape, Place},
+    part::Part,
+    parts::{FlatShape, Place, Tilemap},
     prefab::Prefabs,
     project::{Project, Windowed},
     registry::Registry,
@@ -733,6 +734,45 @@ fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused()
         [VALLEY, LANTERN, EVERY_KEY].map(|text| Scene::read(text, &registry).expect("a scene"));
     let before = Seen::default();
 
+    let wall = |text: &str| {
+        let mut written = Written::default().with(&Tilemap::default());
+
+        written.lay(
+            Tilemap::NAME,
+            "tiles",
+            Tiles::read(text).expect("a grid").into(),
+        );
+        written
+    };
+    let named = Id::new("wall").expect("an id");
+    let mut maps = Vec::new();
+    let [first, painted, grown] = [
+        "1 1 1 1 .\n2 . 3 4 5",
+        "1 1 . 1 .\n7 7 7 7 7",
+        "1 1 . 1 . 9\n7 7 7 7 7 .\n. . . . . 300",
+    ]
+    .map(wall);
+
+    wire.packed(
+        Telling::Comes {
+            number: 1,
+            id: &named,
+            written: &first,
+        },
+        &mut maps,
+    );
+
+    for (before, after) in [(&first, &painted), (&painted, &grown)] {
+        wire.packed(
+            Telling::Changes {
+                number: 1,
+                before,
+                after,
+            },
+            &mut maps,
+        );
+    }
+
     let told = |whole: [&Parts; 2], comes: &[(u32, &Id, &Written)]| {
         let mut bytes = Vec::new();
         let whole = Telling::Whole {
@@ -782,6 +822,7 @@ fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused()
             wire.packed(Telling::Goes { number: 1 }, &mut bytes);
             bytes
         })
+        .chain([maps])
         .collect();
 
     Fuzzer::of_bytes(seeds).each(|bytes| {
@@ -813,6 +854,11 @@ fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused()
                 assert!(
                     seen.ids()
                         .all(|id| said(&again.written(id)) == said(&seen.written(id)))
+                );
+                assert!(
+                    seen.ids()
+                        .filter_map(|id| again.written(id).zip(seen.written(id)))
+                        .all(|(again, seen)| again.grids == seen.grids)
                 );
             }
         }

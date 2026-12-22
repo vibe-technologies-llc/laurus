@@ -270,7 +270,7 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
 - **Only what turns about the way through the picture is shown turning** (`turned_as_seen`): a wheel from the side rolls, one from above
   is steered, and neither is turned edge on. Who sits in a seat has their feet where it is, since they are seen, and no view goes
   behind them (`a_person_drives_the_way_the_key_points_in_a_plane_with_the_wheels_turning_in_the_picture`).
-- **A guest does not play a vehicle in a plane ahead of its host** (`drives_again`): there it is shown as it is told.
+- **Who joined over the network drives in a plane as they do in 3D**: at once, and driven again held to it (*Driven again*).
 
 ## Fluids
 
@@ -692,6 +692,11 @@ What the network asks of a vehicle is in `underway.rs`, over the same wheels, sc
   (`a_car_driven_again_takes_its_trailer_with_it_and_both_end_where_the_world_had_them`). It is done
   aside, in a small world of rapier's that holds copies of what stands within its reach and of the loose bodies named
   beside it, and nothing of the world itself is moved. It ends where the world had it to a few millimetres.
+- **In a flat scene it is driven again in that plane** (`of_the_same_kind`): the copies are locked to it, a step adds to a place only what
+  `Plane::place_after` lets it, and seen from above what lies on it is gripped but for what floats. It ends within 2 cm of where the world had it over a
+  hill of tiles and a platform (`a_car_driven_again_in_a_plane_ends_where_the_world_had_it_over_hills_and_platforms`), a crate it shoves with it
+  (`a_car_seen_from_above_shoves_a_crate_again_that_lies_on_the_ground_as_it_did`), and a boat from the side and from above
+  (`a_boat_sailed_again_in_a_plane_ends_where_the_world_had_it_from_the_side_and_from_above`).
 - **It costs by what is near and not by the world**: 24 steps, a way there and back of 300 ms, take 1.1 to 1.3 ms beside a
   yard of 3600 posts, all but a tenth of it the wheels
   (`driving_again_costs_by_what_is_near_and_not_by_the_world`). A trailer of two wheels adds a quarter: 1.8 ms against 1.45

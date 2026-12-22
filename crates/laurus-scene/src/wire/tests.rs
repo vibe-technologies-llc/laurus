@@ -1,11 +1,15 @@
+mod measured;
+
 use std::collections::BTreeSet;
 
-use super::{Followed, Garbled, Seen, Telling, Wire};
+use super::{Followed, Garbled, MOST_BLOCKS_TOLD, SAYS_ITS_PARTS, Seen, Telling, WHOLE, Wire};
 use crate::{
     id::Id,
-    parts::{Lamp, Murk, Place},
+    part::Part,
+    parts::{Lamp, Murk, Place, Tilemap},
     registry::Registry,
     scene::{DEEPEST, Parts, Scene, Written},
+    tiles::{Tiles, Unlaid, WrittenTiles},
     value::{Kind, Value},
 };
 
@@ -290,6 +294,223 @@ fn what_hangs_from_nothing_from_itself_or_too_deep_is_refused_and_nothing_of_it_
         hears(&registry, &mut Seen::default(), &deep(DEEPEST + 1)),
         Err(Garbled::TooDeep { .. })
     ));
+}
+
+fn wall(tiles: impl Into<WrittenTiles>) -> Written {
+    let mut written = Written::default().with(&Tilemap::default());
+
+    written.lay(Tilemap::NAME, "tiles", tiles.into());
+    written
+}
+
+fn grid(text: &str) -> WrittenTiles {
+    Tiles::read(text).expect("a grid").into()
+}
+
+#[test]
+fn a_grid_is_told_by_the_cells_that_changed_and_spelt_by_nobody() {
+    let registry = registry();
+    let of = id("wall");
+    let mut tiles = Tiles::empty(500, 400);
+    let mut seen = Seen::default();
+
+    tiles.put([3, 3], Some(8));
+
+    let mut before = wall(tiles.clone());
+
+    hears(
+        &registry,
+        &mut seen,
+        &[Telling::Comes {
+            number: 1,
+            id: &of,
+            written: &before,
+        }],
+    )
+    .expect("it is read");
+
+    let grown = {
+        let mut grown = Tiles::empty(501, 80);
+
+        grown.put([3, 3], Some(8));
+        grown.put([500, 79], Some(9));
+        grown
+    };
+
+    tiles.put([499, 399], Some(7));
+    tiles.put([3, 3], None);
+
+    for (now, most) in [(tiles, 24), (grown, 24)] {
+        let now = wall(now);
+        let changes = [Telling::Changes {
+            number: 1,
+            before: &before,
+            after: &now,
+        }];
+        let bytes = told(&registry, &changes);
+
+        hears(&registry, &mut seen, &changes).expect("it is read");
+
+        let there = seen.written(&of).expect("seen");
+
+        assert!(bytes.len() <= most, "{}", bytes.len());
+        assert!(there == &now);
+        assert!([&now, there].iter().all(|written| {
+            written
+                .grid(Tilemap::NAME, "tiles")
+                .is_some_and(|tiles| !tiles.is_spelt())
+        }));
+
+        before = now;
+    }
+}
+
+#[test]
+fn tiles_that_are_no_grid_are_told_as_they_are_written_and_a_grid_again_after_them() {
+    let registry = registry();
+    let of = id("wall");
+    let mut seen = Seen::default();
+    let mut before = Written::default();
+
+    hears(
+        &registry,
+        &mut seen,
+        &[Telling::Comes {
+            number: 1,
+            id: &of,
+            written: &before,
+        }],
+    )
+    .expect("it is read");
+
+    for now in [
+        wall("1 what 2"),
+        wall(grid("1 2")),
+        wall(""),
+        wall(grid("1 2\n3 4")),
+        Written::default().with(&Tilemap::default()),
+        Written::default().with(&Tilemap {
+            tiles: "1 2".into(),
+            ..Tilemap::default()
+        }),
+        wall(grid("1 3")),
+        Written::default(),
+    ] {
+        hears(
+            &registry,
+            &mut seen,
+            &[Telling::Changes {
+                number: 1,
+                before: &before,
+                after: &now,
+            }],
+        )
+        .expect("it is read");
+
+        let there = seen.written(&of).expect("seen");
+
+        assert_eq!(there.in_text(), now.in_text());
+        assert_eq!(there.part::<Tilemap>(), now.part::<Tilemap>());
+
+        before = now;
+    }
+}
+
+#[test]
+fn a_grid_laid_where_none_can_be_and_more_tiles_than_may_be_told_are_refused() {
+    let registry = registry();
+    let blocks_along = 64;
+    let of_blocks = |many: usize| {
+        let mut tiles = Tiles::empty(many * blocks_along, 64);
+
+        for block in 0..many {
+            tiles.put([block * blocks_along, 0], Some(1));
+        }
+
+        tiles
+    };
+
+    let mut seen = Seen::default();
+    let changes_what_is_no_grid = told(
+        &registry,
+        &[
+            Telling::Comes {
+                number: 1,
+                id: &id("wall"),
+                written: &Written::default().with(&Tilemap::default()),
+            },
+            Telling::Changes {
+                number: 1,
+                before: &wall(of_blocks(1)),
+                after: &wall({
+                    let mut tiles = of_blocks(1);
+
+                    tiles.put([1, 1], Some(4));
+                    tiles
+                }),
+            },
+        ],
+    );
+    let wire = Wire::of(&registry);
+
+    assert!(matches!(
+        wire.unpacked(&changes_what_is_no_grid, &mut seen),
+        Err(Garbled::Grid {
+            part: "tilemap",
+            field: "tiles",
+            source: Unlaid::NoGridToLayThemIn
+        })
+    ));
+    assert!(seen.is_empty());
+
+    let comes = told(
+        &registry,
+        &[Telling::Comes {
+            number: 1,
+            id: &id("wall"),
+            written: &wall(of_blocks(1)),
+        }],
+    );
+    let says_its_parts = comes
+        .windows(2)
+        .position(|two| two == [SAYS_ITS_PARTS, 1])
+        .expect("its parts");
+    let mut in_the_whole = vec![WHOLE];
+
+    in_the_whole.extend_from_slice(&comes[says_its_parts + 1..]);
+
+    assert_eq!(
+        wire.unpacked(&in_the_whole, &mut seen),
+        Err(Garbled::LaidInTheWhole)
+    );
+
+    let large = wall(of_blocks(3000));
+    let told_of = |number: u32| {
+        told(
+            &registry,
+            &[Telling::Comes {
+                number,
+                id: &id(&format!("wall-{number}")),
+                written: &large,
+            }],
+        )
+    };
+
+    for number in 1..=5 {
+        wire.unpacked(&told_of(number), &mut seen)
+            .expect("it is read");
+    }
+
+    assert_eq!(
+        wire.unpacked(&told_of(6), &mut seen),
+        Err(Garbled::TooManyTiles {
+            most: MOST_BLOCKS_TOLD
+        })
+    );
+    assert_eq!(seen.len(), 5);
+
+    hears(&registry, &mut seen, &[Telling::Goes { number: 2 }]).expect("it is read");
+    wire.unpacked(&told_of(6), &mut seen).expect("it is read");
 }
 
 #[test]

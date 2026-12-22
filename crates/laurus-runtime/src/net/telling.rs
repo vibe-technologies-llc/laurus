@@ -9,8 +9,8 @@ use glam::DVec3;
 use laurus_net::LARGEST_MESSAGE;
 use laurus_physics::{Body, Walker, Walking};
 use laurus_scene::{
-    self as scene, Kind, Mirror, Mirrored, Part, Parts, Place, Region, Registry, Standing, Telling,
-    Wire, Written,
+    self as scene, Kind, MOST_BLOCKS_LAID_AT_ONCE, Mirror, Mirrored, Part, Parts, Place, Region,
+    Registry, Room, Standing, Telling, Wire, Written,
 };
 
 use crate::net::moves::{Gone, Move};
@@ -18,6 +18,7 @@ use crate::net::moves::{Gone, Move};
 pub const REACH: f32 = 200.0;
 const TIMES_ITS_REACH_WHERE_IT_GOES: f64 = 1.1;
 const BYTES_OF_A_PIECE: usize = 48 * 1024;
+const BLOCKS_OF_A_PIECE: usize = MOST_BLOCKS_LAID_AT_ONCE / 4;
 const LARGEST_OF_ONE: usize = LARGEST_MESSAGE - BYTES_OF_A_PIECE - 1024;
 
 scene::part! {
@@ -59,6 +60,7 @@ struct Told {
     written: Arc<Written>,
     place: Option<Place>,
     strays: bool,
+    is_cut_short: bool,
 }
 
 #[derive(Default)]
@@ -74,6 +76,7 @@ pub struct ToldTo {
 
 pub struct Piece {
     pub bytes: Vec<u8>,
+    blocks: usize,
     whole: Option<Parts>,
     told: Vec<(Entity, Option<Told>)>,
 }
@@ -81,6 +84,7 @@ pub struct Piece {
 #[derive(Default)]
 pub struct ToTell {
     pub pieces: Vec<Piece>,
+    pub is_all_there_is: bool,
     pub moves: Vec<Move>,
 }
 
@@ -145,6 +149,7 @@ fn differs_beside_its_place(before: &Written, now: &Written) -> bool {
     };
 
     beside(before) != beside(now)
+        || before.grids != now.grids
         || !before
             .parts
             .iter()
@@ -159,6 +164,7 @@ impl Told {
             written: Arc::clone(&held.written),
             place: held.place.clone(),
             strays: false,
+            is_cut_short: false,
         }
     }
 
@@ -172,7 +178,19 @@ impl Told {
         Self {
             written: Arc::new(written),
             strays: true,
+            is_cut_short: false,
             ..self.clone()
+        }
+    }
+
+    fn cut_short_at(self, told: Option<Written>) -> Self {
+        match told {
+            Some(told) => Self {
+                written: Arc::new(told),
+                is_cut_short: true,
+                ..self
+            },
+            None => self,
         }
     }
 
@@ -307,9 +325,10 @@ impl Teller {
         stir: &Stir,
         to: &mut ToldTo,
         from: &[DVec3],
+        room: usize,
     ) -> ToTell {
         let looked_at = self.looked_at(world, stir, to, from);
-        let mut batch = Batch::of(registry);
+        let mut batch = Batch::with_room(registry, room);
         let mut moves = Vec::new();
         let mut going = Vec::new();
         let mut strays = Vec::new();
@@ -343,6 +362,12 @@ impl Teller {
                 .filter(|told| told.number == held.number);
 
             let Some(told) = before else {
+                if batch.is_full() {
+                    to.pending.insert(entity);
+
+                    continue;
+                }
+
                 if !batch.comes(entity, held) {
                     to.too_large.insert(entity);
                     tracing::warn!(id = %held.id, "an entity is larger than a message and is not told");
@@ -357,7 +382,7 @@ impl Teller {
                 continue;
             }
 
-            if self.waits_until_nearer(world, entity, from) {
+            if !told.is_cut_short && self.waits_until_nearer(world, entity, from) {
                 to.pending.insert(entity);
 
                 continue;
@@ -376,7 +401,7 @@ impl Teller {
                 });
                 to.pending.insert(entity);
 
-                if differs_beside {
+                if differs_beside && !batch.is_full() {
                     batch.changes(entity, told, told.beside_its_place(&held.written));
                 }
 
@@ -391,12 +416,20 @@ impl Teller {
                 continue;
             }
 
-            batch.changes(entity, told, Told::of(held));
+            if batch.is_full() {
+                to.pending.insert(entity);
 
-            if told.strays && differs_beside && says_the_same_place(&told.written, &held.written) {
-                let held = Told::of(held);
+                continue;
+            }
 
-                batch.changes(entity, &held, held.clone());
+            let now = batch.changes(entity, told, Told::of(held));
+
+            if told.strays
+                && differs_beside
+                && says_the_same_place(&told.written, &held.written)
+                && let Some(now) = now
+            {
+                batch.changes(entity, &now, now.clone());
             }
         }
 
@@ -406,9 +439,14 @@ impl Teller {
             }
         }
 
+        if batch.is_full() {
+            to.pending.extend(going.drain(..).map(|(entity, _)| entity));
+        }
+
         moves.sort_by_key(|one| one.number);
 
         ToTell {
+            is_all_there_is: !batch.has_cut_any_short && !batch.is_full(),
             pieces: batch.ended(going),
             moves,
         }
@@ -420,12 +458,16 @@ struct Batch<'a> {
     done: Vec<Piece>,
     piece: Piece,
     came: EntityHashSet,
+    has_cut_any_short: bool,
+    room: usize,
+    bytes_done: usize,
 }
 
 impl Piece {
     const fn empty() -> Self {
         Self {
             bytes: Vec::new(),
+            blocks: 0,
             whole: None,
             told: Vec::new(),
         }
@@ -433,17 +475,25 @@ impl Piece {
 }
 
 impl<'a> Batch<'a> {
-    fn of(registry: &'a Registry) -> Self {
+    fn with_room(registry: &'a Registry, room: usize) -> Self {
         Self {
             wire: Wire::of(registry),
             done: Vec::new(),
             piece: Piece::empty(),
             came: EntityHashSet::new(),
+            has_cut_any_short: false,
+            room,
+            bytes_done: 0,
         }
     }
 
+    const fn is_full(&self) -> bool {
+        self.bytes_done + self.piece.bytes.len() >= self.room
+    }
+
     fn is_cut_where_full(&mut self) {
-        if self.piece.bytes.len() > BYTES_OF_A_PIECE {
+        if self.piece.bytes.len() > BYTES_OF_A_PIECE || self.piece.blocks > BLOCKS_OF_A_PIECE {
+            self.bytes_done += self.piece.bytes.len();
             self.done
                 .push(mem::replace(&mut self.piece, Piece::empty()));
         }
@@ -456,21 +506,31 @@ impl<'a> Batch<'a> {
         self.is_cut_where_full();
     }
 
-    fn tells(&mut self, entity: Entity, telling: Telling<'_>, told: Told) -> bool {
+    fn tells(&mut self, entity: Entity, telling: Telling<'_>, told: Told) -> Option<Told> {
         let before = self.piece.bytes.len();
+        let mut room = Room {
+            bytes: BYTES_OF_A_PIECE,
+            blocks: BLOCKS_OF_A_PIECE,
+        };
 
-        self.wire.packed(telling, &mut self.piece.bytes);
+        let cut_short = self
+            .wire
+            .packed_within(telling, &mut room, &mut self.piece.bytes);
 
         if self.piece.bytes.len() - before > LARGEST_OF_ONE {
             self.piece.bytes.truncate(before);
 
-            return false;
+            return None;
         }
 
-        self.piece.told.push((entity, Some(told)));
+        let told = told.cut_short_at(cut_short);
+
+        self.has_cut_any_short |= told.is_cut_short;
+        self.piece.blocks += BLOCKS_OF_A_PIECE - room.blocks;
+        self.piece.told.push((entity, Some(told.clone())));
         self.is_cut_where_full();
 
-        true
+        Some(told)
     }
 
     fn comes(&mut self, entity: Entity, held: &Mirrored) -> bool {
@@ -484,25 +544,29 @@ impl<'a> Batch<'a> {
             },
             Told::of(held),
         )
+        .is_some()
     }
 
-    fn changes(&mut self, entity: Entity, told: &Told, now: Told) {
+    fn changes(&mut self, entity: Entity, told: &Told, now: Told) -> Option<Told> {
+        let after = Arc::clone(&now.written);
         let is_told = self.tells(
             entity,
             Telling::Changes {
                 number: told.number,
                 before: &told.written,
-                after: &now.written,
+                after: &after,
             },
-            now.clone(),
+            now,
         );
 
-        if !is_told {
+        if is_told.is_none() {
             tracing::warn!(
                 number = told.number,
                 "what changed of an entity is larger than a message and is not told"
             );
         }
+
+        is_told
     }
 
     fn ended(mut self, going: Vec<(Entity, u32)>) -> Vec<Piece> {
@@ -535,9 +599,18 @@ impl ToldTo {
 
         for (entity, told) in piece.told {
             match told {
-                Some(told) => self.told.insert(entity, told),
-                None => self.told.remove(&entity),
-            };
+                Some(told) => {
+                    if told.is_cut_short {
+                        self.pending.insert(entity);
+                    }
+
+                    self.told.insert(entity, told);
+                }
+
+                None => {
+                    self.told.remove(&entity);
+                }
+            }
         }
     }
 

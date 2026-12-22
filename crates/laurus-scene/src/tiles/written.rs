@@ -35,8 +35,22 @@ impl WrittenTiles {
         Ok(self.0.grid.get_or_init(|| read).clone())
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_spelt(&self) -> bool {
+        self.0.text.get().is_some()
+    }
+
     pub fn is_the_same_as(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    pub fn lies_as(&self, other: &Self) -> bool {
+        self.is_the_same_as(other)
+            || match (self.grid(), other.grid()) {
+                (Ok(one), Ok(other)) => one == other,
+                (Err(_), Err(_)) => self.text() == other.text(),
+                (Ok(_), Err(_)) | (Err(_), Ok(_)) => false,
+            }
     }
 }
 
@@ -56,7 +70,10 @@ impl PartialEq for WrittenTiles {
 
 impl fmt::Debug for WrittenTiles {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.text(), formatter)
+        match (self.0.text.get(), self.0.grid.get()) {
+            (None, Some(grid)) => write!(formatter, "{} by {} tiles", grid.wide(), grid.high()),
+            _ => fmt::Debug::fmt(self.text(), formatter),
+        }
     }
 }
 
@@ -94,5 +111,13 @@ impl Holds for WrittenTiles {
             Value::Text(text) => Some(text.as_str().into()),
             _ => None,
         }
+    }
+
+    fn grid(&self) -> Option<&Self> {
+        Some(self)
+    }
+
+    fn laid(grid: &Self) -> Option<Self> {
+        Some(grid.clone())
     }
 }

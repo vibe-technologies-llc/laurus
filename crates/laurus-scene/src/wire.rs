@@ -3,16 +3,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use toml::Table;
 
 use crate::{
+    form::Grids,
     id::Id,
     packed::{Packs, Unpacked, Unpacking},
     part::{Part, Wrong},
     parts::Place,
     registry::{Registered, Registry},
     scene::{DEEPEST, Parts, Written},
+    tiles::{MOST_BLOCKS_LAID_AT_ONCE, Room, Tiles, Unlaid, WrittenTiles},
     value::{Kind, Value, as_it_is_said},
 };
 
 pub const MOST_TOLD: usize = 1 << 20;
+pub const MOST_BLOCKS_TOLD: usize = 4 * MOST_BLOCKS_LAID_AT_ONCE;
 
 const WHOLE: u8 = 0;
 const COMES: u8 = 1;
@@ -40,6 +43,8 @@ const THREE: u8 = 6;
 const TEXT: u8 = 7;
 const CHOICE: u8 = 8;
 const NOTHING: u8 = 9;
+const GRID: u8 = 10;
+const CELLS: u8 = 11;
 
 const BITS_OF_A_NUMBER: usize = 2;
 const NUMBER_TAGS: [u8; 3] = [WHOLE_NUMBER, SINGLE, DOUBLE];
@@ -111,6 +116,17 @@ pub enum Garbled {
     LeavesSomething { entity: Id },
     #[error("more than {most} entities are told")]
     TooMany { most: usize },
+    #[error("{field} of {part} is laid as no grid is")]
+    Grid {
+        part: &'static str,
+        field: &'static str,
+        #[source]
+        source: Unlaid,
+    },
+    #[error("a grid is laid in the scene itself")]
+    LaidInTheWhole,
+    #[error("more than {most} blocks of tiles are told")]
+    TooManyTiles { most: usize },
 }
 
 type Result<T> = std::result::Result<T, Garbled>;
@@ -131,6 +147,7 @@ pub struct Seen {
     entities: BTreeMap<Id, Held>,
     numbers: BTreeMap<u32, Id>,
     below: BTreeMap<Id, BTreeSet<Id>>,
+    blocks: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -140,11 +157,23 @@ pub struct Followed {
     pub placed: BTreeSet<Id>,
 }
 
-#[derive(Default)]
 struct Next {
     whole: Option<Parts>,
     entities: BTreeMap<Id, Option<Held>>,
     numbers: BTreeMap<u32, Option<Id>>,
+    room: Room,
+}
+
+enum Says {
+    Nothing,
+    Value(Value),
+    Grid { before: Option<Tiles>, after: Tiles },
+}
+
+struct CutShort {
+    part: &'static str,
+    field: &'static str,
+    told: Tiles,
 }
 
 struct HungAnew<'a> {
@@ -315,23 +344,96 @@ fn id_or_nothing_unpacked(bytes: &mut Unpacked<'_>) -> Result<Option<Id>> {
         .transpose()
 }
 
-fn differing(
-    part: &Registered,
-    before: Option<&Table>,
-    after: &Table,
-) -> Vec<(usize, Option<Value>)> {
-    part.fields
-        .iter()
-        .enumerate()
-        .filter_map(|(index, field)| {
-            let was = before
-                .and_then(|before| before.get(field.name))
-                .and_then(Value::read);
-            let is = after.get(field.name).and_then(Value::read);
+fn grid_among<'a>(grids: Option<&'a Grids>, field: &str) -> Option<&'a WrittenTiles> {
+    grids?.0.get(field)
+}
 
-            (was != is).then_some((index, is))
-        })
-        .collect()
+fn differs(
+    field: &str,
+    [before, after]: [Option<&Table>; 2],
+    [were, are]: [Option<&Grids>; 2],
+) -> Option<Says> {
+    let was = grid_among(were, field);
+    let is = grid_among(are, field);
+
+    if let Some(is) = is {
+        if was.is_some_and(|was| was.lies_as(is)) {
+            return None;
+        }
+
+        return Some(match is.grid() {
+            Ok(after) if after.wide() > 0 => Says::Grid {
+                before: was.and_then(|was| was.grid().ok()),
+                after,
+            },
+            _ => Says::Value(Value::Text(is.text().to_owned())),
+        });
+    }
+
+    let [said, says] = [before, after].map(|table| {
+        table
+            .and_then(|table| table.get(field))
+            .and_then(Value::read)
+    });
+
+    (said != says || was.is_some()).then(|| says.map_or(Says::Nothing, Says::Value))
+}
+
+fn grid_packed(
+    before: Option<Tiles>,
+    after: &Tiles,
+    room: &mut Room,
+    into: &mut Vec<u8>,
+) -> Option<Tiles> {
+    if let Some(before) = before
+        .as_ref()
+        .filter(|before| before.is_of_the_size_of(after))
+    {
+        into.push(CELLS);
+
+        return after.cells_packed(before, room, into);
+    }
+
+    let [wide, high] = [after.wide(), after.high()];
+
+    into.push(GRID);
+    into.pack_count(wide as u64);
+    into.pack_count(high as u64);
+
+    after.cells_packed(
+        &before.map_or_else(
+            || Tiles::empty(wide, high),
+            |before| before.resized(wide, high),
+        ),
+        room,
+        into,
+    )
+}
+
+fn grid_unpacked(
+    tag: u8,
+    before: Option<&WrittenTiles>,
+    bytes: &mut Unpacked<'_>,
+    room: &mut Room,
+) -> std::result::Result<Tiles, Unlaid> {
+    let before = before.and_then(|before| before.grid().ok());
+
+    if tag == GRID {
+        Tiles::size_unpacked(before.as_ref(), bytes, room)?
+    } else {
+        before.ok_or(Unlaid::NoGridToLayThemIn)?
+    }
+    .cells_unpacked(bytes, room)
+}
+
+fn blocks_of(written: Option<&Written>) -> usize {
+    written
+        .into_iter()
+        .flat_map(|written| written.grids.values())
+        .flat_map(|grids| grids.0.values())
+        .filter_map(|grid| grid.grid().ok())
+        .map(|grid| grid.blocks_laid())
+        .sum()
 }
 
 impl<'a> Wire<'a> {
@@ -354,7 +456,13 @@ impl<'a> Wire<'a> {
         })
     }
 
-    fn parts_packed(&self, before: &Parts, after: &Parts) -> Vec<u8> {
+    fn parts_packed(
+        &self,
+        [before, after]: [&Parts; 2],
+        [were, are]: [&BTreeMap<String, Grids>; 2],
+        room: &mut Room,
+        cut_short: &mut Vec<CutShort>,
+    ) -> Vec<u8> {
         let mut told = Vec::new();
         let mut count = 0;
 
@@ -372,7 +480,15 @@ impl<'a> Wire<'a> {
 
                 continue;
             };
-            let differs = differing(part, was, is);
+            let tables = [was, Some(is)];
+            let grids = [were, are].map(|grids| grids.get(part.name));
+
+            let differs: Vec<(usize, Says)> = part
+                .fields
+                .iter()
+                .enumerate()
+                .filter_map(|(index, field)| Some((index, differs(field.name, tables, grids)?)))
+                .collect();
 
             if was.is_some() && differs.is_empty() {
                 continue;
@@ -388,10 +504,22 @@ impl<'a> Wire<'a> {
             told.pack_count(index as u64 * 2);
             told.extend_from_slice(&which);
 
-            for (field, value) in &differs {
-                match value {
-                    Some(value) => value_packed(value, part.fields[*field].kind, &mut told),
-                    None => told.push(UNSAID),
+            for (field, says) in differs {
+                let field = part.fields[field];
+
+                match says {
+                    Says::Nothing => told.push(UNSAID),
+                    Says::Value(value) => value_packed(&value, field.kind, &mut told),
+
+                    Says::Grid { before, after } => {
+                        let cut = grid_packed(before, &after, room, &mut told);
+
+                        cut_short.extend(cut.map(|told| CutShort {
+                            part: part.name,
+                            field: field.name,
+                            told,
+                        }));
+                    }
                 }
             }
         }
@@ -407,8 +535,21 @@ impl<'a> Wire<'a> {
         packed
     }
 
-    fn entity_packed(&self, before: &Written, after: &Written, into: &mut Vec<u8>) {
-        let parts = self.parts_packed(&before.parts, &after.parts);
+    fn entity_packed(
+        &self,
+        before: &Written,
+        after: &Written,
+        room: &mut Room,
+        into: &mut Vec<u8>,
+    ) -> Option<Written> {
+        let mut cut_short = Vec::new();
+
+        let parts = self.parts_packed(
+            [&before.parts, &after.parts],
+            [&before.grids, &after.grids],
+            room,
+            &mut cut_short,
+        );
         let says = [
             (SAYS_ITS_NAME, before.name != after.name),
             (SAYS_ITS_PARENT, before.parent != after.parent),
@@ -439,12 +580,35 @@ impl<'a> Wire<'a> {
         }
 
         into.extend_from_slice(&parts);
+
+        (!cut_short.is_empty()).then(|| {
+            let mut told = after.clone();
+
+            for cut in cut_short {
+                told.lay(cut.part, cut.field, cut.told.into());
+            }
+
+            told
+        })
     }
 
     pub fn packed(&self, telling: Telling<'_>, into: &mut Vec<u8>) {
+        let mut room = Room::ENDLESS;
+
+        self.packed_within(telling, &mut room, into);
+    }
+
+    pub fn packed_within(
+        &self,
+        telling: Telling<'_>,
+        room: &mut Room,
+        into: &mut Vec<u8>,
+    ) -> Option<Written> {
         match telling {
             Telling::Whole { before, after } => {
-                let parts = self.parts_packed(before, after);
+                let without = BTreeMap::new();
+                let parts =
+                    self.parts_packed([before, after], [&without, &without], room, &mut Vec::new());
 
                 into.push(WHOLE);
 
@@ -453,6 +617,8 @@ impl<'a> Wire<'a> {
                 } else {
                     into.extend_from_slice(&parts);
                 }
+
+                None
             }
 
             Telling::Comes {
@@ -463,7 +629,7 @@ impl<'a> Wire<'a> {
                 into.push(COMES);
                 into.pack_count(number.into());
                 into.pack_text(id.as_str());
-                self.entity_packed(&Written::default(), written, into);
+                self.entity_packed(&Written::default(), written, room, into)
             }
 
             Telling::Changes {
@@ -473,12 +639,14 @@ impl<'a> Wire<'a> {
             } => {
                 into.push(CHANGES);
                 into.pack_count(number.into());
-                self.entity_packed(before, after, into);
+                self.entity_packed(before, after, room, into)
             }
 
             Telling::Goes { number } => {
                 into.push(GOES);
                 into.pack_count(number.into());
+
+                None
             }
         }
     }
@@ -487,6 +655,8 @@ impl<'a> Wire<'a> {
         &self,
         part: &Registered,
         before: Option<Table>,
+        grids: &mut Grids,
+        room: &mut Room,
         bytes: &mut Unpacked<'_>,
     ) -> Result<Table> {
         let which = bytes.taken(part.fields.len().div_ceil(8))?;
@@ -501,6 +671,26 @@ impl<'a> Wire<'a> {
                 .fields
                 .get(index)
                 .ok_or(Garbled::NoSuchField { part: part.name })?;
+
+            if let Some(tag @ (GRID | CELLS)) = bytes.0.first().copied() {
+                bytes.byte()?;
+
+                let grid =
+                    grid_unpacked(tag, grids.0.get(field.name), bytes, room).map_err(|source| {
+                        Garbled::Grid {
+                            part: part.name,
+                            field: field.name,
+                            source,
+                        }
+                    })?;
+
+                table.remove(field.name);
+                grids.0.insert(field.name.to_owned(), grid.into());
+
+                continue;
+            }
+
+            grids.0.remove(field.name);
 
             match value_unpacked(part, index, bytes)?.map(|value| value.said()) {
                 Some(value) => {
@@ -521,7 +711,13 @@ impl<'a> Wire<'a> {
         Ok(table)
     }
 
-    fn parts_unpacked(&self, parts: &mut Parts, bytes: &mut Unpacked<'_>) -> Result<()> {
+    fn parts_unpacked(
+        &self,
+        parts: &mut Parts,
+        grids: &mut BTreeMap<String, Grids>,
+        room: &mut Room,
+        bytes: &mut Unpacked<'_>,
+    ) -> Result<()> {
         for _ in 0..bytes.count()? {
             let which = bytes.count()?;
             let part = usize::try_from(which / 2)
@@ -529,18 +725,28 @@ impl<'a> Wire<'a> {
                 .and_then(|index| self.parts.get(index))
                 .ok_or(Garbled::NoSuchPart(which / 2))?;
             let before = parts.remove(part.name);
+            let mut laid = grids.remove(part.name).unwrap_or_default();
 
             if which % 2 == 0 {
-                let table = self.part_unpacked(part, before, bytes)?;
+                let table = self.part_unpacked(part, before, &mut laid, room, bytes)?;
 
                 parts.insert(part.name.to_owned(), table);
+
+                if !laid.0.is_empty() {
+                    grids.insert(part.name.to_owned(), laid);
+                }
             }
         }
 
         Ok(())
     }
 
-    fn entity_unpacked(&self, mut written: Written, bytes: &mut Unpacked<'_>) -> Result<Written> {
+    fn entity_unpacked(
+        &self,
+        mut written: Written,
+        room: &mut Room,
+        bytes: &mut Unpacked<'_>,
+    ) -> Result<Written> {
         let says = bytes.byte()?;
 
         if says & !EVERYTHING_IT_SAYS != 0 {
@@ -564,7 +770,7 @@ impl<'a> Wire<'a> {
         }
 
         if says & SAYS_ITS_PARTS != 0 {
-            self.parts_unpacked(&mut written.parts, bytes)?;
+            self.parts_unpacked(&mut written.parts, &mut written.grids, room, bytes)?;
         }
 
         Ok(written)
@@ -575,14 +781,21 @@ impl<'a> Wire<'a> {
             WHOLE => {
                 let mut whole = next.whole.take().unwrap_or_else(|| seen.whole.clone());
 
-                self.parts_unpacked(&mut whole, bytes)?;
+                let mut grids = BTreeMap::new();
+
+                self.parts_unpacked(&mut whole, &mut grids, &mut next.room, bytes)?;
+
+                if !grids.is_empty() {
+                    return Err(Garbled::LaidInTheWhole);
+                }
+
                 next.whole = Some(whole);
             }
 
             COMES => {
                 let number = bytes.small_count()?;
                 let id = id_unpacked(bytes)?;
-                let written = self.entity_unpacked(Written::default(), bytes)?;
+                let written = self.entity_unpacked(Written::default(), &mut next.room, bytes)?;
 
                 if next.id_of(seen, number).is_some() {
                     return Err(Garbled::ComesTwice(number));
@@ -613,7 +826,7 @@ impl<'a> Wire<'a> {
                     .held(seen, &id)
                     .map(|held| held.written.clone())
                     .ok_or(Garbled::NeverCame(number))?;
-                let written = self.entity_unpacked(before, bytes)?;
+                let written = self.entity_unpacked(before, &mut next.room, bytes)?;
 
                 next.entities.insert(id, Some(Held { number, written }));
             }
@@ -636,19 +849,56 @@ impl<'a> Wire<'a> {
 
     pub fn unpacked(&self, bytes: &[u8], seen: &mut Seen) -> Result<Followed> {
         let mut bytes = Unpacked(bytes);
-        let mut next = Next::default();
+        let mut next = Next::with_room();
 
         while !bytes.is_over() {
             self.one_unpacked(seen, &mut next, &mut bytes)?;
         }
 
         next.is_a_forest(seen)?;
+        next.lays_no_more_than_are_told(seen)?;
 
         Ok(seen.goes_on_to(next))
     }
 }
 
 impl Next {
+    const fn with_room() -> Self {
+        Self {
+            whole: None,
+            entities: BTreeMap::new(),
+            numbers: BTreeMap::new(),
+            room: Room {
+                bytes: usize::MAX,
+                blocks: MOST_BLOCKS_LAID_AT_ONCE,
+            },
+        }
+    }
+
+    fn blocks_beside(&self, seen: &Seen) -> usize {
+        let [were, are] = self
+            .entities
+            .iter()
+            .fold([0, 0], |[were, are], (id, held)| {
+                [
+                    were + blocks_of(seen.written(id)),
+                    are + blocks_of(held.as_ref().map(|held| &held.written)),
+                ]
+            });
+
+        (seen.blocks + are).saturating_sub(were)
+    }
+
+    fn lays_no_more_than_are_told(&self, seen: &Seen) -> Result<()> {
+        if self.blocks_beside(seen) > MOST_BLOCKS_TOLD {
+            return Err(Garbled::TooManyTiles {
+                most: MOST_BLOCKS_TOLD,
+            });
+        }
+
+        Ok(())
+    }
+
     fn id_of<'a>(&'a self, seen: &'a Seen, number: u32) -> Option<&'a Id> {
         match self.numbers.get(&number) {
             Some(id) => id.as_ref(),
@@ -821,6 +1071,8 @@ impl Seen {
         let whole = next.whole.is_some();
         let mut changed = BTreeSet::new();
         let mut placed = BTreeSet::new();
+
+        self.blocks = next.blocks_beside(self);
 
         if let Some(whole) = next.whole {
             self.whole = whole;

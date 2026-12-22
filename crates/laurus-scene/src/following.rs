@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::{
     entity::Entity,
@@ -9,6 +9,7 @@ use bevy_ecs::{
 
 use crate::{
     error::{Error, Result},
+    form::Grids,
     id::{Id, Known},
     order::Order,
     registry::Registry,
@@ -20,9 +21,10 @@ fn follows(
     following: &mut EntityWorldMut<'_>,
     registry: &Registry,
     named: &str,
-    parts: &Parts,
+    (parts, grids): (&Parts, &BTreeMap<String, Grids>),
 ) -> Result<()> {
     for part in registry.parts() {
+        let grids = grids.get(part.name);
         let Some(written) = parts.get(part.name) else {
             if part.is_in(following.as_readonly()) {
                 part.take_from(following);
@@ -31,11 +33,11 @@ fn follows(
             continue;
         };
 
-        if part.written(following.as_readonly()) == part.plain(written) {
+        if part.is_as_told(following.as_readonly(), written, grids) {
             continue;
         }
 
-        part.put(following, written)
+        part.put_as_told(following, written, grids)
             .map_err(|source| Error::Wrong {
                 entity: named.to_owned(),
                 part: part.name,
@@ -87,7 +89,12 @@ impl Scene {
                 .and_then(|parent| known(world, parent));
             let mut following = world.entity_mut(entity);
 
-            follows(&mut following, registry, id.as_str(), &written.parts)?;
+            follows(
+                &mut following,
+                registry,
+                id.as_str(),
+                (&written.parts, &written.grids),
+            )?;
 
             match &written.name {
                 Some(name) => following.insert(Name(name.clone())),
@@ -129,10 +136,11 @@ impl Scene {
         let mut wholes = world.query_filtered::<Entity, With<Whole>>();
 
         let whole = wholes.iter(world).next();
+        let said = (&self.whole, &BTreeMap::new());
 
         match whole {
-            Some(whole) => follows(&mut world.entity_mut(whole), registry, "scene", &self.whole),
-            None => follows(&mut world.spawn(Whole), registry, "scene", &self.whole),
+            Some(whole) => follows(&mut world.entity_mut(whole), registry, "scene", said),
+            None => follows(&mut world.spawn(Whole), registry, "scene", said),
         }
     }
 }

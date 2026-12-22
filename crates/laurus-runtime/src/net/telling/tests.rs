@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy_ecs::{entity::Entity, world::Mut};
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::Mut};
 use glam::DVec3;
 use laurus_physics::{Body, Solid};
 use laurus_scene::{Id, Known, Place, Region, Registry, Scene, Seen, Standing, Wire, Written};
@@ -45,6 +45,7 @@ struct Told {
     to: ToldTo,
     seen: Seen,
     ids: BTreeSet<Id>,
+    room: usize,
 }
 
 impl Told {
@@ -59,6 +60,7 @@ impl Told {
             to: ToldTo::default(),
             seen: Seen::default(),
             ids: BTreeSet::new(),
+            room: usize::MAX,
         }
     }
 
@@ -72,9 +74,9 @@ impl Told {
         let mut heard = Heard::default();
 
         world.resource_scope(|world, registry: Mut<'_, Registry>| {
-            let to_tell = self
-                .teller
-                .to_tell(world, &registry, &stir, &mut self.to, &[from]);
+            let to_tell =
+                self.teller
+                    .to_tell(world, &registry, &stir, &mut self.to, &[from], self.room);
 
             heard.moves = to_tell.moves.len();
 
@@ -229,6 +231,31 @@ fn what_changes_far_off_waits_until_one_nears_and_is_told_as_it_is_then() {
 
         assert!(quiet < 5);
     }
+}
+
+#[test]
+fn what_goes_waits_for_room_with_what_was_hung_elsewhere_before_it_went() {
+    let mut told = Told::of(&scene_of(vec![
+        ("cart".to_owned(), placed([0.0; 3])),
+        ("cup".to_owned(), hangs_from("cart", placed([0.0; 3]))),
+    ]));
+
+    told.hears(DVec3::ZERO, || true);
+
+    let [cart, cup] = ["cart", "cup"].map(|id| told.entity(id));
+
+    told.game.world.entity_mut(cup).remove::<ChildOf>();
+    told.game.world.despawn(cart);
+    told.room = 0;
+
+    assert_eq!(told.hears(DVec3::ZERO, || true), 0);
+
+    assert!(told.knows("cart") && told.knows("cup"));
+
+    told.room = usize::MAX;
+    told.hears(DVec3::ZERO, || true);
+
+    assert!(!told.knows("cart") && told.knows("cup"));
 }
 
 #[test]
@@ -387,10 +414,25 @@ fn nothing_near_is_lost_and_nothing_gone_is_kept_however_one_wanders_and_whateve
 
         let before = told.ids.clone();
         let is_lossy = turn % 3 == 0;
+        let has_little_room = turn % 3 == 1;
+
+        if has_little_room {
+            told.room = dice.below(200) as usize;
+        }
 
         told.hears(from, || !is_lossy || dice.below(2) == 0);
 
         if is_lossy {
+            told.hears(from, || true);
+        }
+
+        if has_little_room {
+            for _ in 0..2 {
+                told.room = dice.below(200) as usize;
+                told.hears(from, || true);
+            }
+
+            told.room = usize::MAX;
             told.hears(from, || true);
         }
 

@@ -15,8 +15,8 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Doing, Moving, WalkedApart, Walker, Walking};
 use laurus_scene::{
-    self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Name, Parts, Place, Registry,
-    Scene, Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
+    self as scene, Between, Clock, Elsewhere, Garbled, Id, Known, Name, Place, Registry, Scene,
+    Seen, Tide, Unpacked, Unpacking, Whole, Wire, Written,
 };
 use laurus_script::WhatScriptsWrote;
 
@@ -185,7 +185,7 @@ fn as_it_rolls_here((world, registry): (&World, &Registry), entity: Entity, writ
     let covers = world.get_resource::<ToldRolls>().map(|told| &told.covers);
 
     if let Some(covered) = covers.and_then(|covers| covers.parts.get(&entity)) {
-        is_covered((world, registry), entity, covered, &mut written.parts);
+        is_covered((world, registry), entity, covered, written);
     }
 }
 
@@ -193,17 +193,15 @@ fn is_covered(
     (world, registry): (&World, &Registry),
     entity: Entity,
     covered: &BTreeSet<String>,
-    parts: &mut Parts,
+    told: &mut Written,
 ) {
     for name in covered {
         let here = registry
             .part(name)
-            .and_then(|part| part.written(world.entity(entity)));
+            .and_then(|part| part.form(world.entity(entity)));
 
-        if let Some(here) = here
-            && let Some(told) = parts.get_mut(name)
-        {
-            *told = here;
+        if here.is_some() && told.parts.contains_key(name) {
+            told.holds(name, here);
         }
     }
 }
@@ -517,9 +515,9 @@ impl Follower {
         world: &mut World,
         registry: &Registry,
     ) -> Result<(), Unfollowed> {
-        let mut told = Scene {
-            whole: self.seen.whole().clone(),
-            ..Scene::default()
+        let mut told = Written {
+            parts: self.seen.whole().clone(),
+            ..Written::default()
         };
         let mut wholes = world.query_filtered::<Entity, With<Whole>>();
 
@@ -527,19 +525,19 @@ impl Follower {
 
         if let Some(whole) = whole {
             self.unconfirmed
-                .stays_till_the_host_says((world, registry), whole, &mut told.whole);
+                .stays_till_the_host_says((world, registry), whole, &mut told);
         }
 
         if let Some(whole) = whole
             && let Some(rolls) = world.get_resource::<ToldRolls>()
         {
-            is_covered(
-                (world, registry),
-                whole,
-                &rolls.covers.whole,
-                &mut told.whole,
-            );
+            is_covered((world, registry), whole, &rolls.covers.whole, &mut told);
         }
+
+        let told = Scene {
+            whole: told.in_text(),
+            ..Scene::default()
+        };
 
         told.whole_followed_by(world, registry)?;
 
@@ -631,7 +629,7 @@ impl Follower {
         };
 
         self.unconfirmed
-            .stays_till_the_host_says((world, registry), entity, &mut written.parts);
+            .stays_till_the_host_says((world, registry), entity, &mut written);
         as_it_rolls_here((world, registry), entity, &mut written);
 
         if self.alone.keeps_its_name(entity) {

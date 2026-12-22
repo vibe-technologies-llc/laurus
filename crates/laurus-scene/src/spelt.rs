@@ -6,7 +6,10 @@ use bevy_ecs::{
 };
 use toml::Table;
 
-use crate::part::Part;
+use crate::{
+    form::{Form, Grids},
+    part::Part,
+};
 
 type Fields = BTreeSet<&'static str>;
 
@@ -52,6 +55,38 @@ pub fn written_as_spelt<T: Part>(part: &T, spelt: impl IntoIterator<Item = &'sta
     }
 
     written
+}
+
+pub fn form_as_spelt<T: Part>(part: &T, spelt: impl IntoIterator<Item = &'static str>) -> Form {
+    let mut form = part.form();
+
+    for field in spelt {
+        if part.grid(field).is_none()
+            && let Some(value) = part.get(field)
+        {
+            form.table.entry(field).or_insert_with(|| value.said());
+        }
+    }
+
+    form
+}
+
+pub fn form_of<T: Part>(entity: EntityRef<'_>) -> Option<Form> {
+    let part = entity.get::<T>()?;
+
+    let spelt = entity
+        .get::<Spelt>()
+        .map(Spelt::fields_of::<T>)
+        .unwrap_or_default();
+
+    Some(form_as_spelt(part, spelt))
+}
+
+pub fn is_as_told<T: Part>(entity: EntityRef<'_>, table: &Table, grids: Option<&Grids>) -> bool {
+    let told = T::read_with(table, grids)
+        .map(|part| form_as_spelt(&part, looks_among::<T>(|look| table.contains_key(look))));
+
+    told.is_ok_and(|told| form_of::<T>(entity) == Some(told))
 }
 
 pub fn plain<T: Part>(table: &Table) -> Option<Table> {

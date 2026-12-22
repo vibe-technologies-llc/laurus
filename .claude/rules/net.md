@@ -4,6 +4,9 @@ paths:
   - "crates/laurus-scene/src/wire.rs"
   - "crates/laurus-scene/src/packed.rs"
   - "crates/laurus-scene/src/mirror.rs"
+  - "crates/laurus-scene/src/form.rs"
+  - "crates/laurus-scene/src/tiles/{told,here}.rs"
+  - "crates/laurus-scene/src/wire/**"
   - "crates/laurus-runtime/src/net.rs"
   - "crates/laurus-runtime/src/net/**"
   - "crates/laurus-runtime/src/serving.rs"
@@ -49,6 +52,9 @@ with no world.
   round trip is learnt from that one. Forgotten as they were sent again, a way of more than 150 ms there and back was never learnt, and all
   that was ever sent was sent again for good: 620 KB in a quiet second for 90 KB once told
   (`what_must_arrive_is_sent_no_more_once_it_is_heard_however_far_the_other_is`).
+- **What is not yet heard is counted** (`bytes_ahead`), and a host tells no more of its world than makes `BYTES_TOLD_AHEAD` of it:
+  the rest is not even written, waits, and is told as it is once there is room, so what is played is never far behind what was told. What goes
+  waits with it, or it would go from under what is hung elsewhere (`what_goes_waits_for_room_with_what_was_hung_elsewhere_before_it_went`).
 - **Where little is waited for it is sent again after 150 ms however far the other is** (`LATEST_RESEND_OF_A_LITTLE`): a few datagrams said two or
   three times cost nothing, and one lost would else hold up all behind it for half a second.
 - **What is waited for is bounded**: parts a reader says it has are checked against their count before anything is
@@ -92,6 +98,34 @@ with no world.
 - **Only the fields that differ are told** (`Telling`): an entity comes by its id and a number, changes by that number and
   goes by it. One that comes again by an id there is takes the place of the first
   (`what_comes_again_by_an_id_there_is_takes_its_place_and_the_first_goes_unheard`).
+- **A grid of tiles is told by its cells and never as text** (`Form`: a part as a table with its grids beside it, `Holds::grid`). A
+  `Mirror` keeps the grid itself, whose blocks of 64 a side it shares with the world, so what changed is found by which blocks are
+  still the same ones, and what a cell costs does not grow with the map. In a file, a save and the scene as a whole it stays text.
+  - **What is told is told against the grid that one was last told** (`ToldTo` keeps it, by the blocks it shares), and it goes on
+    `Reliable`, so it is there in order. The sharing does not outlive the wire: bytes name a block by how many are passed
+    since the last, and in it runs of one tile and stretches of several, each by how many cells are passed
+    (`cells_told_against_a_grid_are_laid_into_it_to_the_last_one`). A cell is some fifteen bytes of a message in any map
+    (`a_grid_is_told_by_the_cells_that_changed_and_spelt_by_nobody`,
+    `a_cell_and_a_stretch_are_told_in_a_few_bytes_however_large_the_grid_is`).
+  - **One of another size**, grown or written whole by a script, is told by its size and against the old one cut or grown to it,
+    so what is still where it was is not told again (`a_grid_grown_or_shrunk_keeps_what_is_within_and_hides_nothing_past_its_edges`).
+    Tiles that are no grid are told as the text they are
+    (`tiles_that_are_no_grid_are_told_as_they_are_written_and_a_grid_again_after_them`).
+  - **What a message has no room for is told in the next ones** (`Room`, `packed_within`): 48 KB or 1024 blocks of a map at a time, block by
+    block, and what was told so far is what the next is told against, as the world then has it
+    (`what_there_is_no_room_for_is_told_piece_by_piece_until_the_grids_are_alike`). So a map of any size is told, where one of
+    more than 200 KB of text was not told at all, and who joins is told that is all only once it is
+    (`who_joins_late_has_the_whole_of_a_map_no_message_holds_once_they_are_told_the_world`,
+    `a_map_painted_grown_shrunk_and_written_whole_over_a_full_link_that_loses_much_ends_as_the_host_has_it`).
+  - **What is laid is bounded**, since a few bytes may say many cells: at most `MOST_BLOCKS_LAID_AT_ONCE` blocks by a message, 128 MB,
+    and `MOST_BLOCKS_TOLD` in all that is seen, a size past `MOST_TILES`, a block past the last, a cell past the edge of
+    its map, a tile that is none, cells for a grid never told and a grid in the scene itself are refused whole with all beside them
+    (`cells_that_make_no_sense_are_refused`, `a_grid_laid_where_none_can_be_and_more_tiles_than_may_be_told_are_refused`).
+  - **What it costs** (`what_it_costs_to_tell_a_guest_of_a_painted_map`), in release, written and told by the host and read and laid by who joined: a cell
+    is 15 bytes in a map of 88 by 8, of 512 a side and of 4096 a side, where as text it was 1.6 KB, 585 KB and 37 MB, and a stretch of twenty by four 23. In the
+    largest it takes the host 0.05 ms and them 0.05, where it took 220 and 71; in one of 512 a side 0.02 and 0.01, where it took 5.7 and 0.95. All of the largest painted
+    with one tile is 25 KB, 92 ms and 40 ms over four messages, where it was 67 MB, 497 and 379. The largest comes whole in 8 MB where it is made of short runs, and one of
+    512 a side in 124 KB.
 - **A part no plugin registered is not told**: nobody there would know what it does, and what it holds is text of any
   shape, which nothing here reads from the network.
 - **Both ends must have the same parts**, which `digest` says of a registry in eight bytes: the numbers are places in it
@@ -157,6 +191,13 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   taken off goes back whole. Only what is still as the script left it goes back, so what the engine or the host changed since
   is let be, and what a script writes every frame stays while it does. Till then the host's next word on that part, which
   may come many times a second as a flipbook goes on, is followed only once it says something new of what was written.
+- **Tiles go back cell by cell** (`PaintedHere`), each a second after it was itself painted. What a script of theirs painted alone goes back alone, and what the host
+  has painted elsewhere in the map stays (`cells_a_script_of_who_joined_paints_alone_go_back_alone_and_what_the_host_paints_meanwhile_stays`). A
+  whole field would have had to be one or the other: every word of the host on any cell took back all that was painted
+  here and not yet confirmed, so a trail both paint had a gap a round trip long at each telling
+  (`a_trail_the_scripts_of_both_paint_never_has_a_gap_where_who_joined_sees_it`). A cell the host has spoken of since is as it
+  says, one painted over again waits anew, and only blocks painted here are kept or compared. A map a script there
+  gave another size stays and goes back whole (`a_map_of_another_size_stays_and_goes_back_whole`), as no cell of one is a cell of the other.
 - **So does what a verb changes in a part**, as each such verb notes the fields it changed (`a_script_wrote`, `script.md`;
   `what_a_verb_changes_in_a_part_goes_back_as_what_a_script_writes_does`,
   `what_a_verb_does_on_both_stays_from_the_first_though_the_host_tells_of_that_part_all_along`). The state of a mind goes
@@ -222,7 +263,7 @@ joined and from what a script leads for them; one who plays nobody is told every
   it would be by itself, with all that hangs from it.
 - **It comes as one nears and goes a tenth further off**, so one who stands at the edge does not see it come and go. Gone for
   them, it is there on the host. Whatever is lost, sent again or taken away, nobody lacks what is near or keeps what is gone
-  (`nothing_near_is_lost_and_nothing_gone_is_kept_however_one_wanders_and_whatever_is_not_sent`).
+  (`nothing_near_is_lost_and_nothing_gone_is_kept_however_one_wanders_and_whatever_is_not_sent`), nor where the link has room for little of it.
 - **Regions come on the host around whoever joined** (`AlsoLooked`), not only around its own person
   (`a_region_comes_on_the_host_as_who_joined_nears_it_and_is_told_to_them`), headless too.
 
@@ -345,6 +386,9 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   about by the joint. Easing likewise: what is seen of a trailer goes over from where it stood behind the car as it now
   stands, since the car's own easing carries it
   (`a_trailer_a_car_of_who_joined_tows_is_put_right_with_it_without_a_jump`).
+- **In a flat scene it is no other** (`physics.md`, *Driven again*): it goes the frame they drive it, from the side and from above, and is driven again held
+  to the plane, its place in depth as it was (`who_joined_drives_a_car_in_a_plane_at_once_and_it_ends_where_the_host_has_it`,
+  `a_car_the_host_has_elsewhere_in_a_plane_is_put_right_without_a_jump_while_it_is_driven`). Shifted alone, one that had been over a hill never came to rest.
 - **What it costs**: with 150 ms each way 22 steps are unanswered, 1.2 ms a time in release. A course of seven seconds with
   5 % lost needs it three times
   (`who_joined_gets_into_a_car_drives_it_at_once_and_gets_out_where_the_host_has_them`), so at the worst, off at every one of
@@ -365,7 +409,8 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   they already shove (`bodies_about`), and it is let loose where they play until two seconds after. So a crate goes as they
   meet it and ends where the host has it
   (`a_crate_who_joined_shoves_moves_as_they_meet_it_and_ends_where_the_host_has_it`,
-  `a_crate_a_car_of_who_joined_runs_into_is_shoved_at_once_and_both_end_where_the_host_has_them`).
+  `a_crate_a_car_of_who_joined_runs_into_is_shoved_at_once_and_both_end_where_the_host_has_them`), and in a flat scene alike
+  (`a_crate_who_joined_shoves_in_a_plane_moves_as_they_meet_it_and_both_end_where_the_host_has_them`).
 - **What is tied to it by joints is theirs with it**, one after another as with what a vehicle tows, on foot as at the wheel
   (`what_is_tied_to_a_crate_who_joined_shoves_goes_as_its_rope_draws_it_and_ends_where_the_host_has_it`). Else what hangs from
   a crate would be carried along by it as if it were stuck to it. All that is met is taken first and what is tied to it after,

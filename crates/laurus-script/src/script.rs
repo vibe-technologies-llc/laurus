@@ -99,6 +99,16 @@ mod tests {
     use super::Script;
 
     #[test]
+    fn a_script_told_to_who_joined_is_told_as_it_is_written_down() {
+        let written = "file = \"\"\nspeed = 2.0"
+            .parse::<Table>()
+            .expect("a table");
+        let script = Script::read(&written).expect("a script");
+
+        assert_eq!(script.form().as_text(), written);
+    }
+
+    #[test]
     fn a_variable_that_is_no_number_is_refused() {
         let read = |text: &str| Script::read(&text.parse::<Table>().expect("a table"));
 

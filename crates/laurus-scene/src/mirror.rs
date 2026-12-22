@@ -180,7 +180,7 @@ impl Mirror {
         stirred: &mut Stirred,
     ) -> bool {
         let (Some(written), Ok(there)) = (
-            Written::of(world, registry, entity),
+            Written::to_be_told(world, registry, entity),
             world.get_entity(entity),
         ) else {
             return false;

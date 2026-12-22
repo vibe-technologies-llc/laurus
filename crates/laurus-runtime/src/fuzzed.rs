@@ -11,7 +11,8 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
 use laurus_physics::{Doing, Driving, Hands, Moving};
 use laurus_scene::{
-    Clock, Id, Parts, Place, Refused, Registry, Scene, Telling, Unfolded, Wire, Wrong,
+    Clock, Id, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles, Unfolded,
+    Wire, Written, Wrong,
 };
 use laurus_script::Scripts;
 use toml::{Table, Value};
@@ -939,7 +940,18 @@ fn what_a_host_tells_in_any_bytes_is_followed_or_refused() {
         &mut told,
     );
 
-    for (number, (id, written)) in (1..).zip(&started.entities) {
+    let wall = Id::new("wall").expect("an id");
+    let mut tiled = Written::default().with(&Tilemap::default());
+
+    tiled.lay(
+        Tilemap::NAME,
+        "tiles",
+        Tiles::read("1 1 1 .\n2 . 3 4").expect("a grid").into(),
+    );
+
+    let all = std::iter::once((&wall, &tiled)).chain(&started.entities);
+
+    for (number, (id, written)) in (1..).zip(all) {
         wire.packed(
             Telling::Comes {
                 number,

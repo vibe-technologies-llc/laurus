@@ -1,5 +1,7 @@
+mod here;
 #[cfg(test)]
 mod tests;
+mod told;
 mod written;
 
 use std::{
@@ -7,7 +9,11 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-pub use self::written::WrittenTiles;
+pub use self::{
+    here::PaintedHere,
+    told::{MOST_BLOCKS_LAID_AT_ONCE, Room, Unlaid},
+    written::WrittenTiles,
+};
 use crate::{
     error::{Error, Result},
     parts::Tilemap,
@@ -59,7 +65,7 @@ fn block_of<'a>(rows: impl Iterator<Item = &'a [Option<u32>]>, from: usize) -> A
 }
 
 impl Tiles {
-    fn empty(wide: usize, high: usize) -> Self {
+    pub(crate) fn empty(wide: usize, high: usize) -> Self {
         Self {
             wide,
             high,

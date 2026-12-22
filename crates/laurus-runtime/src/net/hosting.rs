@@ -6,7 +6,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Controls, Player};
-use laurus_net::{Channel, PART_BYTES, PeerId};
+use laurus_net::{Channel, LARGEST_MESSAGE, PART_BYTES, PeerId};
 use laurus_physics::{Body, rests};
 use laurus_scene::{Clock, Packs, Registry};
 
@@ -34,6 +34,7 @@ use crate::{
     regions::{AlsoLooked, where_it_truly_is},
 };
 
+const BYTES_TOLD_AHEAD: usize = LARGEST_MESSAGE;
 const A_GREETING_IS_WAITED_FOR: Duration = Duration::from_secs(3);
 const TELLINGS_BETWEEN_THOSE_OF_WHAT_RESTS: u32 = 8;
 
@@ -168,8 +169,10 @@ impl Net {
                 )
                 .chain(films_from.filter(|_| person.is_some()))
                 .collect();
+            let room = BYTES_TOLD_AHEAD.saturating_sub(self.endpoint.bytes_ahead(*id));
+
             let to_tell = world.resource_scope(|world, registry: Mut<'_, Registry>| {
-                teller.to_tell(world, &registry, &stir, &mut peer.told, &from)
+                teller.to_tell(world, &registry, &stir, &mut peer.told, &from, room)
             });
             let all = who_and_what_is_told(world, person, &led, peer.tellings)
                 .into_iter()
@@ -235,6 +238,8 @@ impl Net {
             }
         }
 
+        let is_all_there_is = to_tell.is_all_there_is;
+
         for piece in to_tell.pieces {
             is_told_it_all = is_told_it_all
                 && self.sends(
@@ -284,6 +289,7 @@ impl Net {
         let has_heard_it_all = self.told_to(id).is_none_or(|told| told.has_heard_it_all);
 
         if is_told_it_all
+            && is_all_there_is
             && !has_heard_it_all
             && self.sends(id, Channel::Reliable, THAT_IS_ALL, &[])
             && let Some(told) = self.told_to(id)

@@ -577,10 +577,12 @@ fn a_code_no_one_hosts_joins_nothing_and_a_host_without_a_rendezvous_has_no_code
 mod afloat;
 mod alone;
 mod breaking;
+mod flat;
 mod flying;
 mod limp;
 mod market;
 mod middle;
+mod painted;
 mod played;
 mod recorded;
 mod riding;

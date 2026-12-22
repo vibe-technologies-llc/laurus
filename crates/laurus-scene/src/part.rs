@@ -2,8 +2,10 @@ use bevy_ecs::component::{Component, Mutable};
 use toml::Table;
 
 use crate::{
+    form::{Form, Grids},
     showing::Group,
     spelt::Spelling,
+    tiles::WrittenTiles,
     value::{Field, Refused, Step, Value},
 };
 
@@ -31,6 +33,12 @@ pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
     fn get(&self, field: &str) -> Option<Value>;
     fn set(&mut self, field: &str, value: &Value) -> Result<(), Wrong>;
 
+    fn grid(&self, _field: &str) -> Option<&WrittenTiles> {
+        None
+    }
+
+    fn lay(&mut self, _field: &str, _grid: &WrittenTiles) {}
+
     fn read(table: &Table) -> Result<Self, Wrong> {
         let mut part = Self::default();
 
@@ -54,6 +62,45 @@ pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
         }
 
         Ok(part)
+    }
+
+    fn read_with(table: &Table, grids: Option<&Grids>) -> Result<Self, Wrong> {
+        let mut part = Self::read(table)?;
+
+        for (field, grid) in grids.into_iter().flat_map(|grids| &grids.0) {
+            part.lay(field, grid);
+        }
+
+        Ok(part)
+    }
+
+    fn form(&self) -> Form {
+        let holds_a_grid = Self::FIELDS
+            .iter()
+            .any(|field| self.grid(field.name).is_some());
+
+        if !holds_a_grid {
+            return Form::of_text(self.written());
+        }
+
+        let unsaid = Self::default();
+        let mut form = Form::default();
+
+        for field in Self::FIELDS {
+            let name = field.name;
+
+            if let Some(grid) = self.grid(name) {
+                if unsaid.grid(name).is_none_or(|unsaid| !grid.lies_as(unsaid)) {
+                    form.grids.0.insert(name.to_owned(), grid.clone());
+                }
+            } else if let Some(value) = self.get(name)
+                && unsaid.get(name).as_ref() != Some(&value)
+            {
+                form.table.insert(name.to_owned(), value.said());
+            }
+        }
+
+        form
     }
 
     fn written(&self) -> Table {
@@ -196,6 +243,24 @@ macro_rules! part {
                 }
 
                 Ok(())
+            }
+
+            fn grid(&self, field: &str) -> Option<&$crate::WrittenTiles> {
+                match field {
+                    $(stringify!($field) => $crate::Holds::grid(&self.$field),)*
+                    _ => None,
+                }
+            }
+
+            fn lay(&mut self, field: &str, grid: &$crate::WrittenTiles) {
+                match field {
+                    $(stringify!($field) => {
+                        if let Some(laid) = $crate::Holds::laid(grid) {
+                            self.$field = laid;
+                        }
+                    })*
+                    _ => {}
+                }
             }
         }
 

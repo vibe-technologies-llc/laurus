@@ -15,12 +15,14 @@ use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
+    form::{Form, Grids},
     header::{headed, undated},
     id::{Id, Known},
     order::Order,
     part::{Part, Wrong},
     registry::Registry,
     standing::Standing,
+    tiles::WrittenTiles,
     value::Step,
 };
 
@@ -48,6 +50,7 @@ pub struct Written {
     pub parts: Parts,
     pub without: BTreeSet<String>,
     pub is_gone: bool,
+    pub grids: BTreeMap<String, Grids>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -202,6 +205,7 @@ impl<'a> Reading<'a> {
                 parts,
                 without,
                 is_gone,
+                grids: BTreeMap::new(),
             },
         ))
     }
@@ -279,6 +283,31 @@ fn as_a_key(name: &str) -> String {
 
 impl Written {
     pub fn of(world: &World, registry: &Registry, entity: Entity) -> Option<Self> {
+        let written = Self::beside_its_parts(world, entity)?;
+        let entity = world.get_entity(entity).ok()?;
+
+        Some(Self {
+            parts: parts_of(entity, registry),
+            ..written
+        })
+    }
+
+    pub fn to_be_told(world: &World, registry: &Registry, entity: Entity) -> Option<Self> {
+        let mut written = Self::beside_its_parts(world, entity)?;
+        let entity = world.get_entity(entity).ok()?;
+
+        for part in registry.parts() {
+            written.holds(part.name, part.form(entity));
+        }
+
+        if let Some(Unknown(unknown)) = entity.get::<Unknown>() {
+            written.parts.extend(unknown.clone());
+        }
+
+        Some(written)
+    }
+
+    fn beside_its_parts(world: &World, entity: Entity) -> Option<Self> {
         let entity = world.get_entity(entity).ok()?;
 
         let parent = entity
@@ -291,7 +320,6 @@ impl Written {
             parent,
             order: entity.get::<Order>().map(|order| order.0.clone()),
             from: entity.get::<MadeFrom>().map(|from| from.0.clone()),
-            parts: parts_of(entity, registry),
             ..Self::default()
         })
     }
@@ -299,7 +327,59 @@ impl Written {
     pub fn part<T: Part>(&self) -> Option<T> {
         self.parts
             .get(T::NAME)
-            .and_then(|table| T::read(table).ok())
+            .and_then(|table| T::read_with(table, self.grids.get(T::NAME)).ok())
+    }
+
+    pub fn form(&self, part: &str) -> Option<Form> {
+        Some(Form {
+            table: self.parts.get(part)?.clone(),
+            grids: self.grids.get(part).cloned().unwrap_or_default(),
+        })
+    }
+
+    pub fn in_text(&self) -> Parts {
+        self.parts
+            .keys()
+            .filter_map(|name| Some((name.clone(), self.form(name)?.as_text())))
+            .collect()
+    }
+
+    pub fn holds(&mut self, part: &str, form: Option<Form>) {
+        self.parts.remove(part);
+        self.grids.remove(part);
+
+        let Some(Form { table, grids }) = form else {
+            return;
+        };
+
+        self.parts.insert(part.to_owned(), table);
+
+        if !grids.0.is_empty() {
+            self.grids.insert(part.to_owned(), grids);
+        }
+    }
+
+    pub fn grid(&self, part: &str, field: &str) -> Option<WrittenTiles> {
+        let table = self.parts.get(part)?;
+
+        self.grids
+            .get(part)
+            .and_then(|grids| grids.0.get(field).cloned())
+            .or_else(|| table.get(field)?.as_str().map(WrittenTiles::from))
+            .or_else(|| Some(WrittenTiles::default()))
+    }
+
+    pub fn lay(&mut self, part: &str, field: &str, grid: WrittenTiles) {
+        let Some(table) = self.parts.get_mut(part) else {
+            return;
+        };
+
+        table.remove(field);
+        self.grids
+            .entry(part.to_owned())
+            .or_default()
+            .0
+            .insert(field.to_owned(), grid);
     }
 
     #[must_use]
@@ -328,14 +408,15 @@ impl Written {
                     .filter_map(|(key, said)| Some((key.to_owned(), said?))),
             )
             .chain(
-                self.parts
-                    .iter()
-                    .map(|(name, table)| (name.clone(), Value::Table(table.clone()))),
+                self.in_text()
+                    .into_iter()
+                    .map(|(name, table)| (name, Value::Table(table))),
             )
             .collect()
     }
 
     pub fn put<T: Part>(&mut self, part: &T) {
+        self.grids.remove(T::NAME);
         self.parts.insert(T::NAME.to_owned(), part.written());
     }
 }
