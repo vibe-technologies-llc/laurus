@@ -142,6 +142,13 @@ impl Hierarchy {
             .sum()
     }
 
+    pub fn off_by_at_most(&self, error: f32) -> impl Iterator<Item = OneCluster<'_>> {
+        self.each().filter(move |cluster| {
+            cluster.made_by.is_none_or(|group| group.error <= error)
+                && cluster.goes_into.is_none_or(|group| group.error > error)
+        })
+    }
+
     pub fn cut<'a>(&'a self, seen: &'a Seen) -> impl Iterator<Item = OneCluster<'a>> {
         self.each().filter(|cluster| cluster.is_drawn(seen))
     }

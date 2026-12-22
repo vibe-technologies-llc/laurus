@@ -365,6 +365,37 @@ fn any_cut_of_a_closed_mesh_is_closed_whatever_levels_meet_in_it() {
 }
 
 #[test]
+fn a_mesh_taken_off_by_at_most_so_much_is_closed_and_has_fewer_triangles_the_more_it_may_be_off() {
+    for (what, mesh) in closed_shapes() {
+        let mesh = in_a_hierarchy(mesh);
+        let taken = |error: f32| -> Vec<[u32; 3]> {
+            mesh.hierarchy
+                .off_by_at_most(error)
+                .flat_map(|cluster| cluster.indices().collect::<Vec<_>>())
+                .collect()
+        };
+
+        let taken = [0.0, 0.002, 0.02, 0.2, f32::INFINITY].map(taken);
+        let triangles: Vec<usize> = taken.iter().map(Vec::len).collect();
+        let are_closed = taken.iter().all(|triangles| {
+            open_edges(triangles.iter().map(|one| places_of(&mesh, *one))).is_empty()
+        });
+
+        assert!(are_closed, "{what}");
+        assert_eq!(triangles[0], whole_indices(&mesh).len(), "{what}");
+        assert!(
+            triangles.is_sorted_by(|finer, coarser| finer >= coarser),
+            "{what} {triangles:?}"
+        );
+        assert_eq!(
+            triangles[4] as u64,
+            mesh.hierarchy.triangles_at_the_coarsest(),
+            "{what}"
+        );
+    }
+}
+
+#[test]
 fn a_cut_lies_over_every_place_once() {
     let mesh = in_a_hierarchy(ball(Vec3::ZERO, [96, 64], 0.0).mesh());
 

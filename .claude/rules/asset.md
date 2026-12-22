@@ -230,6 +230,8 @@ A group is served by a view (`Seen::is_served_by`) when `error <= told_apart_a_m
 (`OneCluster::is_drawn`). Each decides alone, and exactly one covering comes of it because a group's error and sphere hold
 those of every group that made its clusters: served above is served below, whatever the eye, in the arithmetic of a
 shader as well, for both are kept larger by more than its rounding. `Hierarchy::cut` is the reference a shader is to agree with.
+With no eye at all, `Hierarchy::off_by_at_most` takes the coarsest covering off by no more than an error, which is what a model is heard by (`sound.md`,
+`a_mesh_taken_off_by_at_most_so_much_is_closed_and_has_fewer_triangles_the_more_it_may_be_off`).
 
 - **What is told apart is measured in the middle of the picture** (`Seen::by_an_eye`). In the corner of one of 16 by 9 with a
   field of 60 degrees the same error spans up to 2.4 times as much.
