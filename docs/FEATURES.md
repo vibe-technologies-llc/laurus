@@ -207,6 +207,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **A walk that does more, further** (`physics.md`): something loose, as a raft, climbed onto out of the water; and a
   `fluid` in the lake of `valley`, which is walked through on its bed.
+- [S] **A walker pushes a crate that leans a hair in 3D too** (`physics.md`): its side is taken for a slope too steep to stand on. In a plane
+  `landed_beside_what_leans` puts it right.
 - [S] **Shelter by what has no solid** (`physics.md`): a model with no `solid` and what is strewn keep no wind off cloths and limbs.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
@@ -337,7 +339,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## 2D
 
-- [S] **Walkers seen from the side make room for one another** (`navigation.md`): they pass through each other in a flat scene.
 - [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
-- [S · 0.1.0] **Things rub in a flat scene seen from the side** (`physics.md`): a crate shoved over tiles slides for ever, since friction is solved
-  along both ways at once and one of them is locked. Perhaps depth is held after each step and not locked.
+- [M] **Things break in a flat scene** (`breaking.md`): all the pieces of what broke lie at one depth, inside one another, and push each other
+  out at up to 15 m/s, and some rock for ever. Perhaps each keeps a depth of its own, as limbs do.
