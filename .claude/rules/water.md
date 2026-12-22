@@ -115,7 +115,9 @@ paths:
 - **What floats in it is pushed as in any `fluid`** (`Flow::down`), with no solid: carried along the course and down with it, slower towards the banks, and
   urged down by the tilt of the water itself. A walker is carried too, and swims where it is deep.
 - **Where a river and other water lie over one another only the higher lifts** (`is_outdone`), or what drifts out at the mouth would be held up twice
-  (`where_a_river_meets_a_lake_only_the_higher_of_them_lifts`). So a river ends a hand's breadth under the face of the lake it runs into. Air is
+  (`where_a_river_meets_a_lake_only_the_higher_of_them_lifts`). So a river ends a hand's breadth or more under the face of the lake it
+  runs into, and is drawn no further than just under it (`shown_of`). What a wave runs up over of it is seen through
+  two waters, a little darker, and plainly so where the two differ in `colour` or `clear`, so a river is given those of what it runs into. Air is
   much lighter than it and outdoes nothing.
 - **Its face is leanings alone, no height** (`ranTo`, `running.slang`): ripples that run down with the water, and others that stand where they are, as long as a wave
   that goes upstream as fast as the water comes down. They are told where they are along the river and across it (the ribbon's texture coordinates, in metres),

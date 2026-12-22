@@ -1,10 +1,13 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Range};
 
 use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec2, DVec3, Mat3, Vec3};
-use laurus_core::{Besides, Corner, Grid, river::Course};
+use laurus_core::{
+    Besides, Corner, Grid,
+    river::{Course, Station},
+};
 use laurus_render::{Fog, MeshId, Parcel, ParcelId, Placing, Shape, Stillness, World};
-use laurus_scene::{River, Standing};
+use laurus_scene::{River, Standing, Water};
 
 use crate::{
     cutscenes::points_of,
@@ -15,6 +18,7 @@ use crate::{
 
 const STATIONS_OF_A_STRETCH: usize = 64;
 const CORNERS_ACROSS: usize = 9;
+const GOES_ON_UNDER_OTHER_WATER: f64 = 0.05;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
@@ -38,6 +42,7 @@ struct Made {
 struct Laid {
     asked: Asked,
     course: Option<Course>,
+    shown: Range<usize>,
     made: Option<Made>,
 }
 
@@ -65,11 +70,31 @@ fn normals_down(course: &Course) -> Vec<Vec3> {
         .collect()
 }
 
-pub fn ribbons_down(course: &Course) -> Vec<Ribbon> {
-    let normals = normals_down(course);
-    let last = course.stations.len() - 1;
+fn lies_under(station: &Station, (water, standing): (&Water, &Standing)) -> bool {
+    let level = station.at.with_y(standing.at.y);
+    let within = standing.turned.inverse() * (level - standing.at).as_vec3();
 
-    (0..last)
+    station.at.y < standing.at.y - GOES_ON_UNDER_OTHER_WATER
+        && within.x.abs() * 2.0 < water.wide
+        && within.z.abs() * 2.0 < water.long
+}
+
+fn shown_of(course: &Course, waters: &[(&Water, &Standing)]) -> Range<usize> {
+    let is_open = |station: &Station| !waters.iter().any(|water| lies_under(station, *water));
+
+    let first = course.stations.iter().position(is_open);
+    let last = course.stations.iter().rposition(is_open);
+
+    first.zip(last).map_or(0..0, |(first, last)| {
+        first.saturating_sub(1)..(last + 2).min(course.stations.len())
+    })
+}
+
+pub fn ribbons_down(course: &Course, shown: &Range<usize>) -> Vec<Ribbon> {
+    let normals = normals_down(course);
+    let last = shown.end.saturating_sub(1);
+
+    (shown.start..last)
         .step_by(STATIONS_OF_A_STRETCH)
         .map(|first| {
             let stations = first..(first + STATIONS_OF_A_STRETCH).min(last) + 1;
@@ -139,14 +164,14 @@ const fn filled(river: &River) -> Filled {
 }
 
 fn stretches(
-    course: &Course,
+    (course, shown): (&Course, &Range<usize>),
     river: &River,
     world: &World,
 ) -> laurus_render::Result<(Vec<(DVec3, MeshId)>, Parcel)> {
     let mut loader = world.loader();
 
     let material = loader.material(&dressed(&filled(river)))?;
-    let stretches = ribbons_down(course)
+    let stretches = ribbons_down(course, shown)
         .into_iter()
         .map(|ribbon| {
             let corners: Vec<u8> = ribbon
@@ -172,36 +197,54 @@ fn stretches(
     Ok((stretches, loader.parcel()?))
 }
 
-fn made(course: &Course, river: &River, world: &mut World) -> Result<Made> {
+fn made(
+    (course, shown): (&Course, &Range<usize>),
+    river: &River,
+    world: &mut World,
+) -> Result<Made> {
     let rendering = |source| Error::Render { source };
 
-    let (stretches, parcel) = stretches(course, river, world).map_err(rendering)?;
+    let (stretches, parcel) = stretches((course, shown), river, world).map_err(rendering)?;
     let parcel = world.take_in(parcel).map_err(rendering)?;
 
     Ok(Made { stretches, parcel })
 }
 
 impl Laid {
-    fn through(asked: Asked, world: &mut World) -> Self {
+    fn through(asked: Asked) -> Self {
         let River { wide, deep, .. } = asked.river;
 
-        let course = Course::through(&asked.points, f64::from(wide), f64::from(deep));
-        let made = course.as_ref().and_then(|course| {
-            made(course, &asked.river, world)
-                .inspect_err(|error| {
-                    tracing::error!(
-                        error = error as &dyn std::error::Error,
-                        "a river is left out"
-                    );
-                })
-                .ok()
-        });
-
         Self {
+            course: Course::through(&asked.points, f64::from(wide), f64::from(deep)),
             asked,
-            course,
-            made,
+            shown: 0..0,
+            made: None,
         }
+    }
+
+    fn shows(&mut self, waters: &[(&Water, &Standing)], world: &mut World) {
+        let Some(course) = &self.course else {
+            return;
+        };
+        let shown = shown_of(course, waters);
+
+        if self.shown == shown {
+            return;
+        }
+
+        if let Some(made) = self.made.take() {
+            world.let_go(made.parcel);
+        }
+
+        self.made = made((course, &shown), &self.asked.river, world)
+            .inspect_err(|error| {
+                tracing::error!(
+                    error = error as &dyn std::error::Error,
+                    "a river is left out"
+                );
+            })
+            .ok();
+        self.shown = shown;
     }
 }
 
@@ -239,7 +282,15 @@ impl Rivers {
         for (entity, asked) in asked {
             self.of
                 .entry(entity)
-                .or_insert_with(|| Laid::through(asked, world));
+                .or_insert_with(|| Laid::through(asked));
+        }
+
+        let mut waters = entities.query_filtered::<(&Water, &Standing), Without<Afar>>();
+
+        let waters: Vec<(&Water, &Standing)> = waters.iter(entities).collect();
+
+        for laid in self.of.values_mut() {
+            laid.shows(&waters, world);
         }
     }
 
@@ -299,8 +350,9 @@ impl Rivers {
 mod tests {
     use glam::{DVec2, DVec3, Vec3};
     use laurus_core::river::Course;
+    use laurus_scene::{Standing, Water};
 
-    use super::ribbons_down;
+    use super::{ribbons_down, shown_of};
 
     const DOWN: [DVec3; 5] = [
         DVec3::new(1000.0, 30.0, 0.0),
@@ -314,7 +366,7 @@ mod tests {
     #[test]
     fn a_river_is_drawn_as_high_as_what_floats_in_it_feels_it() {
         let course = Course::through(&DOWN, 8.0, 1.5).expect("a river");
-        let ribbons = ribbons_down(&course);
+        let ribbons = ribbons_down(&course, &(0..course.stations.len()));
 
         let mut looked_at = 0;
         let mut farthest: f64 = 0.0;
@@ -338,5 +390,27 @@ mod tests {
 
         assert!(ribbons.len() > 2 && looked_at > 2000);
         assert!(farthest < APART_AT_MOST, "{farthest}");
+    }
+
+    #[test]
+    fn a_river_is_drawn_to_just_under_the_face_of_the_water_it_runs_into() {
+        const LEVEL: f64 = 5.0;
+
+        let course = Course::through(&DOWN, 8.0, 1.5).expect("a river");
+        let water = Water::default();
+        let [there, elsewhere] = [1200.0, 5000.0].map(|x| Standing {
+            at: DVec3::new(x, LEVEL, 0.0),
+            ..Standing::default()
+        });
+
+        let shown = shown_of(&course, &[(&water, &there)]);
+        let ends = course.stations[shown.end - 1].at.y;
+
+        assert_eq!(shown.start, 0);
+        assert!((LEVEL - 0.6..LEVEL).contains(&ends), "{ends}");
+        assert_eq!(
+            shown_of(&course, &[(&water, &elsewhere)]),
+            0..course.stations.len()
+        );
     }
 }
