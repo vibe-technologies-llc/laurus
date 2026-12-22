@@ -232,7 +232,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
   into pieces that fall as bodies of their own where it is struck hard enough.
 - [M] **Who joined, further** (`net.md`): getting into a vehicle, driving it and flying for one who joined, predicted as their
-  walk is; what they shove moving at once; the wheels and screws of what others drive turning; and the greeting telling a scene
+  walk is; what they shove moving at once; the wheels and screws of what others drive turning; which side a wall is on that another runs along,
+  which their figure needs to lean the right way; and the greeting telling a scene
   or scripts that differ.
 
 ## Animation
@@ -274,13 +275,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [S] **Scripts written in the editor, further** (`editor.md`): a function of another file a script `use`s, offered,
-  hinted and gone to as the file's own are; a fault the running game found (`Faults`) shown on its line beside those
-  found as it is written; and the pane opened beside the view rather than among its tabs, where a script opened now
-  hides the scene it acts on.
-- [S] **Drag and drop, further** (`editor.md`): a font field takes no drop at all, since the Files pane knows no kind for
-  fonts; and files carried in from another program show a ghost that names no file, since the platform tells their paths
-  only as they are dropped.
+- [S] **Scripts written in the editor, of packs and by a dot** (`editor.md`): a function in a pack's script is gone to in a tab, but
+  saving it does not change what the pack holds; and one called by a dot (`me.goes_to(…)`) is not offered, hinted or gone to.
+- [S] **A fault in a used function that shares its name with one of the script's own** (`script.md`): where the two take different
+  numbers of arguments, `went_wrong` names the wrong file.
 - [S] **The profiler, further** (`profiling.md`): spans for the thread that decodes videos and for loops spread over
   threads, a step still running shown before it ends, and what solid shapes, scripts and the interface hold in memory.
 - [M] **Git in the editor, further** (`git.md`): large binary assets by Git LFS.
@@ -343,14 +341,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sample games
 
-- [L] **A parkour game to play.** A sample of its own, a project in `scenes/`, that is fun to pick up for a few minutes:
-  running, leaping, vaulting, sliding, running along walls and climbing ledges, with what one has gained kept from move to
-  move, and a camera that follows close, smoothly and without ever cutting into a wall or shaking. Movement and camera are
-  robust before they are many: no snag on a seam, no fall through a gap, the same from a tape at any frame rate. The look
-  is not realistic, a coloured and simple world, but every feature of the picture is on (path-traced light, sky, fog,
-  water, upscaling and frame generation), to show that a world not meant to look real looks its best through them too.
-  The walk (`physics.md`) does on foot, in the air, climbing and swimming today; what parkour asks beyond it, and the
-  camera, are found by making the game.
+- [M] **The parkour game at full rate** (`scenes/parkour`): about 30 ms of the device a frame at 2560x1440 native on an RX 9070 XT,
+  measured beside other work, a third of it bounced light and a fifth fog.
+- [S] **The parkour game played by hand**: its feel, sounds and music judged by a person, with keys and with a pad. It has been
+  finished by tapes alone.
+- [S] **A script that keeps a record**: a script has nowhere to keep a value from one run of a game to the next, so the parkour game
+  hides its best time in the name of a save.
 
 ## 2D
 
