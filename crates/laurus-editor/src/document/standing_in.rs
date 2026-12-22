@@ -3,7 +3,7 @@ use std::{
     fmt,
 };
 
-use laurus_scene::{Id, Part, Place, Scene, Written};
+use laurus_scene::{Id, Part, Place, Region, Scene, Standing, Written};
 
 use super::{
     Document, StillSaid,
@@ -35,6 +35,8 @@ pub const ACTS_ON_WHAT_IT_HANGS_FROM: [&str; 19] = [
     "pin",
 ];
 const MAKES_A_PREFAB: &str = "make a prefab";
+
+pub type Texts = BTreeMap<String, BTreeMap<String, String>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unstood {
@@ -76,6 +78,21 @@ impl fmt::Display for Unstood {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placing {
+    pub named: &'static str,
+    pub stands: Option<Standing>,
+    pub region: Option<Region>,
+}
+
+impl Placing {
+    pub const WHERE_THE_FIRST_STOOD: Self = Self {
+        named: MAKES_A_PREFAB,
+        stands: None,
+        region: None,
+    };
+}
+
 struct Taking {
     tops: Vec<Id>,
     taken: BTreeSet<Id>,
@@ -100,10 +117,14 @@ impl Document {
     }
 
     pub fn prefab_of(&self, of: &BTreeSet<Id>) -> Result<String> {
+        self.prefab_about(of, None)
+    }
+
+    pub fn prefab_about(&self, of: &BTreeSet<Id>, stands: Option<Standing>) -> Result<String> {
         let taking = self.taking(of);
-        let stands_at = taking
-            .anchor()
-            .map(|anchor| self.standing(anchor))
+        let anchor = taking.anchor().filter(|_| stands.is_none());
+        let stands_at = stands
+            .or_else(|| anchor.map(|anchor| self.standing(anchor)))
             .unwrap_or_default();
         let mut scene = Scene::default();
 
@@ -126,7 +147,7 @@ impl Document {
 
             written.parent = None;
 
-            if Some(id) == taking.anchor() {
+            if Some(id) == anchor {
                 written.parts.remove(Place::NAME);
             } else {
                 let stands = stands_at.place_of(&self.standing(id));
@@ -197,8 +218,14 @@ impl Document {
         &mut self,
         of: &BTreeSet<Id>,
         file: &str,
-        texts: &BTreeMap<String, BTreeMap<String, String>>,
+        texts: &Texts,
+        placing: Placing,
     ) -> Result<std::result::Result<(Id, BTreeSet<StillSaid>), Unstood>> {
+        let Placing {
+            named,
+            stands,
+            region,
+        } = placing;
         let taking = self.taking(of);
 
         if let Err(unstood) = self.may_give_way(&taking) {
@@ -212,13 +239,24 @@ impl Document {
             return Ok(Err(Unstood::NoIdIsFree));
         };
 
-        let stood_at = self
-            .scene
-            .entities
-            .get(anchor)
-            .and_then(Written::part::<Place>)
-            .unwrap_or_default();
         let parent = self.parent(anchor).cloned();
+        let stood_at = match stands {
+            Some(stands) => {
+                let under = parent
+                    .as_ref()
+                    .map(|parent| self.standing(parent))
+                    .unwrap_or_default();
+
+                tidied(&Place::default(), &under.place_of(&stands))
+            }
+
+            None => self
+                .scene
+                .entities
+                .get(anchor)
+                .and_then(Written::part::<Place>)
+                .unwrap_or_default(),
+        };
 
         self.prefabs = self.prefabs.without(&BTreeSet::from([file.to_owned()]));
 
@@ -286,7 +324,7 @@ impl Document {
             })
             .collect();
 
-        self.edit(MAKES_A_PREFAB, None, |editing| {
+        self.edit(named, None, |editing| {
             for taken in &taking.taken {
                 editing.take(taken);
             }
@@ -310,6 +348,10 @@ impl Document {
             for (brought, mut written) in brought {
                 if brought == id {
                     written.parent.clone_from(&parent);
+
+                    if let Some(region) = &region {
+                        written.put(region);
+                    }
                 }
 
                 editing.put(&brought, written);

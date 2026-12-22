@@ -26,6 +26,12 @@ pub struct Shelves {
     pub project: PathBuf,
 }
 
+#[derive(Clone, Debug)]
+pub struct Regions {
+    pub folder: PathBuf,
+    within: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moving {
     pub moved: Moved,
@@ -283,6 +289,42 @@ impl Shelves {
 
     pub fn name_in_the_project(&self, path: &Path) -> String {
         relative(&self.project, path).unwrap_or_default()
+    }
+}
+
+impl Regions {
+    pub fn of(scene: &Path) -> Self {
+        let within = format!("{}-regions", called_after(&scene.to_string_lossy()));
+
+        Self {
+            folder: scene.with_file_name(&within),
+            within,
+        }
+    }
+
+    pub fn free(&self, called: &str) -> Result<(PathBuf, String)> {
+        (1..=MOST_TURNS)
+            .map(|turn| match turn {
+                1 => format!("{called}.toml"),
+                _ => format!("{called}-{turn}.toml"),
+            })
+            .map(|file| (self.folder.join(&file), format!("{}/{file}", self.within)))
+            .find(|(path, _)| fs::symlink_metadata(path).is_err())
+            .ok_or_else(|| Error::NoNameIsFree {
+                folder: self.folder.clone(),
+            })
+    }
+}
+
+pub fn takes_back(written: &[PathBuf]) {
+    for path in written {
+        if let Err(error) = fs::remove_file(path) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                path = %path.display(),
+                "a file nothing names could not be taken back"
+            );
+        }
     }
 }
 

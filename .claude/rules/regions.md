@@ -1,12 +1,15 @@
 ---
 paths:
   - "crates/laurus-runtime/src/regions.rs"
+  - "crates/laurus-runtime/src/regions/**"
   - "crates/laurus-runtime/src/saves.rs"
   - "crates/laurus-runtime/src/stage.rs"
   - "crates/laurus-runtime/src/beside.rs"
   - "crates/laurus-runtime/src/prefabs.rs"
   - "crates/laurus-runtime/tests/regions.rs"
   - "crates/laurus-scene/src/prefab.rs"
+  - "crates/laurus-editor/src/document/cutting.rs"
+  - "crates/laurus-editor/src/panels/reaches.rs"
 ---
 
 # Regions: a world that is never loaded whole
@@ -48,6 +51,12 @@ region.reach = 250.0
 - **One at a time, the nearest first**, read and unfolded on a thread of its own
   (`Regions::follow`), with what was kept of it already made to it. Files read stay read for the next
   region, but not the region's own.
+- **What lies the way one goes comes sooner** (`Going`, `Way`): how fast an eye goes, smoothed over a quarter of a second,
+  says where it will be in three seconds, and a region is as near as that stretch passes it. So one ahead is wanted from
+  further off than its reach, and before one behind that is as near
+  (`a_region_ahead_comes_before_one_behind_that_is_as_near_and_from_further_off`). What is here still goes by where the eye
+  is, and an eye that is set down elsewhere, faster than anything goes, is on its way nowhere. Two that both lie on the way
+  are ordered by the mean of how far they are from the eye and from the way.
 - **It stands up a subtree at a time**, so long as a frame has spent less than `SPENT_ON_A_FRAME`, and is
   taken down the same way.
 - **Nothing acts until all is there** (`WHAT_ACTS`): scripts, bodies and walkers are put on last, once every
@@ -60,6 +69,43 @@ region.reach = 250.0
   models each cost 1.7 ms a frame in all and 4.5 ms at worst.
 - **A file written again is followed in what is here and read anew by what is away**
   (`a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away`).
+
+## How much of them there is
+
+- **What the regions hold is kept to a budget** (`Most`, `Room`), and past it the farthest goes before its reach says so
+  and does not come back until there is room. `memory_for_regions` in `project.toml` says it in megabytes, for a game that
+  means to look the same on every card; with nothing said it is what the card has left, a quarter of it kept for finer
+  textures (`streaming.md`).
+- **A region weighs what its files hold on the device** (`least_bytes_of` of models, terrains and what is strewn), its
+  textures at their coarsest, since the finer levels give way by themselves (`streaming.md`). A file two regions name
+  counts once, so taking down one of a pair of alike streets is not thought to free anything. A file that was never
+  loaded weighs nothing until it was, once.
+- **One that is stood in or near never goes, whatever the budget**: within a quarter of its reach
+  (`SHARE_OF_ITS_REACH_ABOUT_IT`) and as far as what is in it spreads, or holding who is watched
+  (`the_farthest_region_goes_where_there_is_no_room_and_never_one_that_is_stood_in`). A budget too small for that is
+  overdrawn and not obeyed.
+- **Nothing swings back and forth on the line**: what is here counts a tenth nearer than what is not, one that comes has to
+  leave a sixteenth to spare, all are weighed four times a second, and once one that is here has gone none that is farther
+  takes its room (`one_that_is_here_does_not_give_way_to_one_that_is_as_near`).
+
+## Cutting a scene into regions
+
+*Edit, Cut into regions…* in the editor (`cutting.rs`) makes regions of a scene that was written in one: by a grid, or one of
+what is chosen. The files lie in a folder beside the scene, `<scene>-regions`.
+
+- **It is one deed**, undone at once, over the same `stands_in` that lets a prefab give way for what it was made of
+  (`editor.md`), so every id stays as it was within its region and every name of it follows
+  (`a_scene_is_cut_by_a_grid_in_one_deed_and_all_in_it_stands_where_it_stood_under_the_id_it_had`). Where one cannot be cut
+  none is, and the files written for it are taken back (`a_cut_that_cannot_be_leaves_the_scene_as_it_was`).
+- **What is wider than a cell stays in the scene**, as do people who walk, views, panels, cutscenes, what has no place, other
+  regions, and whatever one of these names: the ground and the one who plays have to be there always. What names one another
+  goes into one region together, so nothing asks for what is not here.
+- **A region's reach is no larger than it has to be**: how far one wants to see its nearest thing, and the spread of what is in
+  it about its middle, where the region stands.
+- **It plays as the whole did** (`a_scene_cut_by_a_grid_plays_as_the_whole_did`).
+
+The viewport shows the reach of a region as a ring on its level (`Reaches`): of those chosen always, with a fainter one
+where it goes, and of up to 64 others while marks are shown, those whose edge is nearest.
 
 ## While it is edited
 

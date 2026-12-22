@@ -88,7 +88,8 @@ goes in the window, which events the world hears and where the eye stands.
   would come between), or a name could not be said any more
   (`what_cannot_give_way_to_a_prefab_stays_as_it_is_and_says_why`,
   `a_prefab_does_not_stand_in_where_a_name_of_what_it_takes_could_not_be_said_any_more`). Nor do they where the scene
-  would read another file by the name the new one has.
+  would read another file by the name the new one has. `Placing` says where else it may stand and with what reach, which is
+  how a scene is cut into regions (`regions.md`).
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
 - **A picture that is drawn in is of the document as the scene is** (`Pictures`): a deed holds it before and after, whole,
   since the two share every page that did not change, and deeds are bounded by the bytes they do not share. `draw`

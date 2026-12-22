@@ -201,6 +201,8 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("every name for another region is taken in {}", folder.display())]
+    NoNameIsFree { folder: PathBuf },
     #[error("the script could not be read from {}", path.display())]
     ReadingAScript {
         path: PathBuf,

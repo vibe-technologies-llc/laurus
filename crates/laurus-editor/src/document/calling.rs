@@ -153,6 +153,49 @@ pub fn called_anew(id: &Id, [from, to]: [&Id; 2]) -> Option<Id> {
         .flatten()
 }
 
+pub fn names_of_one_another(
+    scene: &Scene,
+    registry: &Registry,
+    texts: &BTreeMap<String, BTreeMap<String, String>>,
+) -> Vec<[Id; 2]> {
+    let nobody = scene.entities.keys().next();
+    let Some(calling) = nobody.map(|nobody| Calling::of(scene, registry, nobody, nobody)) else {
+        return Vec::new();
+    };
+    let quoted: BTreeMap<&String, Vec<Id>> = texts
+        .iter()
+        .map(|(script, texts)| {
+            let said = texts
+                .values()
+                .flat_map(|text| quoted_in(text))
+                .filter_map(|one| Id::new(&one.text))
+                .collect();
+
+            (script, said)
+        })
+        .collect();
+
+    scene
+        .entities
+        .iter()
+        .flat_map(|(id, written)| {
+            let script = written
+                .parts
+                .get("script")
+                .and_then(|script| script.get("file")?.as_str())
+                .and_then(|script| quoted.get(&script.to_owned()));
+
+            calling
+                .named_in(&written.parts)
+                .map(|(_, _, said)| said)
+                .chain(script.into_iter().flatten().cloned())
+                .filter_map(|said| calling.means(Some(id), &said))
+                .map(|meant| [id.clone(), meant])
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 fn inside<'a, T>(all: &'a BTreeMap<Id, T>, outer: &'a Id) -> impl Iterator<Item = &'a Id> {
     all.keys().filter(move |id| id.is_in(outer))
 }

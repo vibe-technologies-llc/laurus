@@ -1,6 +1,7 @@
 mod among;
 mod beside;
 mod calling;
+mod cutting;
 mod pictures;
 mod standing_in;
 
@@ -25,7 +26,9 @@ pub use self::{
     among::{Among, Toward},
     beside::{Beside, Hung},
     calling::{StillSaid, Told, Unfit, Unfollowed, called_anew},
+    cutting::{Grid, Refusal, around},
     pictures::Drawn,
+    standing_in::{Placing, Texts},
 };
 use self::{
     among::{PUTS_IN_ORDER, sequences_in_order, stand_alone_in},

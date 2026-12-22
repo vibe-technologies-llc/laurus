@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use egui::{FontId, Rect, vec2};
 use laurus_platform::{Key, Modifiers, PadModel, Size, WiredPad};
@@ -311,6 +311,12 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
         Dialog::SaveAs { typed: typed() },
         Dialog::Export { typed: typed() },
         Dialog::NewBranch { typed: typed() },
+        Dialog::Cut {
+            across: 100.0,
+            seen_from: 150.0,
+            of: BTreeSet::from([laurus_scene::Id::new("box").expect("an id")]),
+            only_these: false,
+        },
         Dialog::Unsaved { then: Ask::Leave },
         Dialog::ScriptsUnsaved {
             files: vec![folder.join("door.rhai"), folder.join("lift.rhai")],

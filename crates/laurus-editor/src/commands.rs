@@ -284,6 +284,14 @@ pub const CLEAR_PARENT: Command = asks(
     },
 )
 .hinted("Hang it from nothing, standing where it stands");
+pub const CUT_INTO_REGIONS: Command = asks(
+    "Cut into regions…",
+    "",
+    Icon::Region,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::CutIntoRegions),
+)
+.hinted("Keep parts of the scene in files of their own, loaded only while one is near");
 pub const DELETE: Command = asks(
     "Delete",
     "Del",
@@ -444,7 +452,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 42] = [
+pub const ALL: [Command; 43] = [
     PLAY,
     SAVE,
     SAVE_AS,
@@ -462,6 +470,7 @@ pub const ALL: [Command; 42] = [
     MOVE_UP,
     MOVE_DOWN,
     CLEAR_PARENT,
+    CUT_INTO_REGIONS,
     ADDS_A_VIEW,
     ONE_VIEW,
     TWO_VIEWS,

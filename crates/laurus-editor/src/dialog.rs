@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
     path::{Component, Path, PathBuf},
     time::Duration,
@@ -11,11 +12,11 @@ use egui::{
 use laurus_git::{Heavy, Lock, Spare, Tracks};
 use laurus_platform::Event;
 use laurus_runtime::Template;
-use laurus_scene::{Project, Windowed};
+use laurus_scene::{Id as EntityId, Project, Windowed};
 
 use crate::{
     bench::Ask,
-    document::Kept,
+    document::{Grid, Kept},
     files::Kind,
     following::{Following, Follows},
     glyph::Icon,
@@ -68,6 +69,12 @@ pub enum Dialog {
     NewBranch {
         typed: String,
     },
+    Cut {
+        across: f64,
+        seen_from: f64,
+        of: BTreeSet<EntityId>,
+        only_these: bool,
+    },
     OfTheProject(Box<OfTheProject>),
     Heavy {
         files: Vec<Heavy>,
@@ -105,6 +112,10 @@ pub enum Answer {
     SaveAs(String),
     Export(String),
     NewBranch(String),
+    Cut {
+        of: Option<BTreeSet<EntityId>>,
+        grid: Grid,
+    },
     CommitsTracking(Vec<Tracks>),
     FreesLargeFiles,
     TakesTheLock(Box<Lock>),
@@ -243,6 +254,13 @@ impl Dialog {
                         typed,
                         Answer::NewBranch,
                     ),
+
+                    Self::Cut {
+                        across,
+                        seen_from,
+                        of,
+                        only_these,
+                    } => cuts(ui, [across, seen_from], of, only_these),
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Heavy { files } => heavy(ui, files),
@@ -431,6 +449,67 @@ fn to_open(
     chosen
         .or(answer)
         .or_else(|| (entered && is_said).then(given))
+}
+
+fn metres(ui: &mut Ui, label: &str, hint: &str, held: &mut f64) {
+    labelled(ui, label, |ui| {
+        let unit = RichText::new(" m").color(look::DIM);
+        let field = DragValue::new(held)
+            .range(1.0..=100_000.0)
+            .speed(1.0)
+            .max_decimals(0)
+            .suffix(unit);
+
+        look::number(ui, NUMBER, field).on_hover_text(hint);
+    });
+}
+
+fn cuts(
+    ui: &mut Ui,
+    [across, seen_from]: [&mut f64; 2],
+    of: &BTreeSet<EntityId>,
+    only_these: &mut bool,
+) -> Option<Answer> {
+    headed(
+        ui,
+        "Cut into regions",
+        "Each region is kept in a file of its own and loaded only while one is near it",
+    );
+
+    if !of.is_empty() {
+        look::checkbox(ui, only_these, "One region of what is selected")
+            .on_hover_text("Unticked, the whole scene is cut by a grid");
+    }
+
+    if !*only_these {
+        metres(
+            ui,
+            "Grid cell",
+            "How wide a cell is. What is wider stays in the scene, as people, views and panels do",
+            across,
+        );
+    }
+
+    metres(
+        ui,
+        "Seen from",
+        "How far from the nearest thing in it one stands when a region is loaded",
+        seen_from,
+    );
+
+    answered(ui, |ui| {
+        if confirm(ui, "Cut", true) {
+            return Some(Answer::Cut {
+                of: only_these.then(|| of.clone()),
+                grid: Grid {
+                    across: *across,
+                    seen_from: *seen_from,
+                },
+            });
+        }
+
+        cancels(ui)
+    })
 }
 
 fn folder_named(name: &str) -> Option<&str> {

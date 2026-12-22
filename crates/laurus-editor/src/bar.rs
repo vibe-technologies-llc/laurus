@@ -8,8 +8,8 @@ use laurus_runtime::{Volumes, settings::Page};
 use crate::{
     bench::{Ask, Bench},
     commands::{
-        CLOSE_PROJECT, CLOSE_SCENE, EXPORT, NEW_PROJECT, NEW_SCENE, OPEN, OPENS_FIRST,
-        PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, SAVE, SAVE_AS, SETTINGS, UNDO,
+        CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, EXPORT, NEW_PROJECT, NEW_SCENE, OPEN,
+        OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, SAVE, SAVE_AS, SETTINGS, UNDO,
     },
     decorations,
     dock::{
@@ -296,6 +296,8 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
         REDO.offered_as(ui, bench, &said("Redo", can_redo));
         ui.separator();
         chosen_menu(ui, bench);
+        ui.separator();
+        CUT_INTO_REGIONS.offered(ui, bench);
         ui.separator();
         SETTINGS.offered(ui, bench);
     });

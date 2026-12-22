@@ -7,6 +7,9 @@ use laurus_runtime::{Allows, Bulk, Contour, Felt, Hold, Joint, Sliding, Swinging
 use crate::camera::Camera;
 
 const SIDES_OF_A_WHOLE_TURN: f64 = 48.0;
+const MOST_SIDES_OF_A_WHOLE_TURN: f64 = 1024.0;
+const OFF_THE_ROUND: f64 = 0.5;
+const LEAST_OF_THE_WAY_TO_IT: f64 = 1e-4;
 const POINTS_OF_A_MARK: f64 = 6.0;
 const POINTS_OF_AN_AXIS: f64 = 40.0;
 const POINTS_OF_A_TWIST: f64 = 40.0;
@@ -60,6 +63,36 @@ pub fn ring(middle: DVec3, axis: DVec3, round: f64, into: &mut Vec<Line>) {
         |turn| middle + (one * turn.cos() + other * turn.sin()) * round,
         [0.0, TAU],
         into,
+    );
+}
+
+pub fn round_as_seen(
+    camera: &Camera,
+    (middle, axis): (DVec3, DVec3),
+    round: f64,
+    into: &mut Vec<Line>,
+) {
+    let from = camera.about() - middle;
+    let on_the_plane = from - axis * from.dot(axis);
+    let nearest = middle + on_the_plane.normalize_or(axis.any_orthonormal_vector()) * round;
+    let metres_a_point = f64::from(camera.metres_a_point_at(nearest))
+        .max(nearest.distance(camera.about()) * LEAST_OF_THE_WAY_TO_IT);
+
+    let sides = (TAU * (round / (8.0 * metres_a_point * OFF_THE_ROUND)).sqrt())
+        .clamp(SIDES_OF_A_WHOLE_TURN, MOST_SIDES_OF_A_WHOLE_TURN)
+        .ceil();
+    let [one, other] = turn_about(axis);
+
+    let at = |side: f64| {
+        let turn = side / sides * TAU;
+
+        middle + (one * turn.cos() + other * turn.sin()) * round
+    };
+
+    into.extend(
+        (0..sides as usize)
+            .map(|side| [at(side as f64), at((side + 1) as f64)])
+            .filter(|[from, to]| camera.shows_line(*from, *to).is_some()),
     );
 }
 

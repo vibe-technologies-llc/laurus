@@ -54,6 +54,8 @@ use crate::{
     views::{Facing, Split},
 };
 
+const ACROSS_A_CELL_AT_FIRST: f64 = 100.0;
+const SEEN_FROM_AT_FIRST: f64 = 150.0;
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
 const ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN: u32 = 3;
 const FRAMES_UNTIL_A_STILL_VIEW_RESTS: u32 = 32;
@@ -780,6 +782,21 @@ impl Editor {
                 }
             }
 
+            Ask::CutIntoRegions => {
+                self.dialog = Some(Dialog::Cut {
+                    across: ACROSS_A_CELL_AT_FIRST,
+                    seen_from: SEEN_FROM_AT_FIRST,
+                    of: self.bench.chosen.clone(),
+                    only_these: !self.bench.chosen.is_empty(),
+                });
+            }
+
+            Ask::Cut { of, grid } => {
+                let stage = stage.as_ref().map(|(stage, _)| &**stage);
+
+                self.bench.cuts_into_regions(of.as_ref(), grid, stage);
+            }
+
             Ask::Paste => self.face.asks_to_paste = true,
             Ask::OpenFirst => self.opens_first(),
             Ask::OfTheProject => self.asks_of_the_project(),
@@ -1278,6 +1295,7 @@ impl Editor {
 
             Answer::FreesLargeFiles => self.bench.versions.frees_large_files(),
             Answer::TakesTheLock(lock) => self.bench.versions.takes_the_lock_away(lock),
+            Answer::Cut { of, grid } => self.bench.asks.push(Ask::Cut { of, grid }),
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
 
             Answer::TheProjectIs(said) => {

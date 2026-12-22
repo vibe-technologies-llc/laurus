@@ -13,11 +13,14 @@ use std::{
 
 use glam::DVec3;
 use laurus_asset::{Heights, write_whole};
-use laurus_runtime::{Folders, Game, Held, PrefabFiles};
-use laurus_scene::{Id, Lamp, Part as _, Place, Registry, Scene, Sky, Value, Written};
+use laurus_runtime::{Folders, Game, Held, PrefabFiles, Scenario};
+use laurus_scene::{
+    Id, Lamp, Part as _, Place, Region, Registry, Scene, Sky, Standing, Value, Written,
+};
 
 use super::{
-    Among, Document, Hand, Hung, Unfit, called_after, standing_in::ACTS_ON_WHAT_IT_HANGS_FROM,
+    Among, Document, Grid, Hand, Hung, Placing, Refusal, StillSaid, Texts, Unfit, called_after,
+    cutting::Cutting, standing_in::ACTS_ON_WHAT_IT_HANGS_FROM,
 };
 use crate::error::{Error, Result};
 
@@ -147,18 +150,21 @@ impl Scratch {
         self.known_to(Registry::default())
     }
 
-    fn known_to(&self, registry: Registry) -> Document {
-        let path = self.0.join("scene.toml");
-        let folders = Folders {
+    fn folders(&self) -> Folders {
+        Folders {
             sources: self.0.clone(),
             library: self.0.clone(),
             settings: self.0.clone(),
             saves: self.0.clone(),
             upscalers: self.0.clone(),
             packs: self.0.join("packs"),
-        };
+        }
+    }
 
-        let mut prefabs = PrefabFiles::beside(&path, &folders);
+    fn known_to(&self, registry: Registry) -> Document {
+        let path = self.0.join("scene.toml");
+
+        let mut prefabs = PrefabFiles::beside(&path, &self.folders());
 
         let scene = prefabs.opened(&path, &registry).expect("a scene");
 
@@ -1123,6 +1129,218 @@ fn a_document_that_is_let_go_of_finishes_what_it_was_writing() {
     gate.holds_back();
 }
 
+const FIELD: &str = "laurus = \"scene\"\nversion = 1\n\
+     [entities.eye]\nplace.at = [5.0, 2.0, 5.0]\nview = {}\n\
+     [entities.stake]\nplace.at = [15.0, 0.0, 5.0]\nplace.bearing = 40.0\n\
+     [entities.rag]\nparent = \"stake\"\nplace.at = [0.0, 1.25, 0.5]\n\
+     [entities.crow]\nplace.at = [17.0, 3.0, 2.0]\ngaze.at = \"rag\"\n\
+     [entities.well]\nplace.at = [-25.0, -1.5, 35.0]\n\
+     [entities.herder]\nplace.at = [-24.0, 0.0, 34.0]\nwalker = {}\ngaze.at = \"bell\"\n\
+     [entities.bell]\nplace.at = [-22.0, 0.0, 33.0]\nname = \"The bell\"\n\
+     [entities.wide]\nplace.at = [18.0, 0.0, 3.0]\n\
+     [entities.wider]\nparent = \"wide\"\nplace.at = [40.0, 0.0, 0.0]\n\
+     [entities.manager]\nscript.file = \"manager.rhai\"\n";
+const TENS: Grid = Grid {
+    across: 10.0,
+    seen_from: 30.0,
+};
+
+fn cut_by_tens(
+    scratch: &Scratch,
+    document: &mut Document,
+) -> (Cutting, BTreeSet<Id>, BTreeSet<StillSaid>) {
+    let cutting = document.cut_by_a_grid(TENS, &Texts::new(), |id| document.room_of(id));
+
+    let (regions, still_said) = document
+        .is_cut(&cutting, &Texts::new(), |piece, text| {
+            let file = format!("{}.toml", piece.called);
+
+            fs::write(scratch.0.join(&file), text).expect("a file");
+
+            Ok(file)
+        })
+        .expect("cut");
+
+    (cutting, regions, still_said)
+}
+
+#[test]
+fn a_scene_is_cut_by_a_grid_in_one_deed_and_all_in_it_stands_where_it_stood_under_the_id_it_had() {
+    let scratch = Scratch::new("cut");
+
+    fs::write(scratch.0.join("scene.toml"), FIELD).expect("a scene");
+
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let before = document.scene().clone();
+    let stood: BTreeMap<Id, Standing> = before
+        .entities
+        .keys()
+        .map(|id| (id.clone(), document.standing(id)))
+        .collect();
+
+    let (cutting, regions, still_said) = cut_by_tens(&scratch, &mut document);
+
+    assert_eq!(
+        cutting.stays,
+        ids(&["bell", "eye", "herder", "manager", "wide"])
+    );
+    assert_eq!(regions, ids(&["scene-1-4", "scene-5-1"]));
+    assert!(still_said.is_empty());
+
+    let entities = &document.scene().entities;
+
+    for (id, stood) in &stood {
+        let now = entities
+            .keys()
+            .find(|now| *now == id || now.as_str().ends_with(&format!("/{id}")))
+            .expect("it kept its id");
+
+        assert!(document.standing(now).at.distance(stood.at) < 1e-4, "{now}");
+        assert!(
+            document
+                .standing(now)
+                .turned
+                .abs_diff_eq(stood.turned, 1e-5),
+            "{now}"
+        );
+    }
+
+    for region in &regions {
+        let reach = entities[region].part::<Region>().expect("a region").reach;
+        let stands = document.standing(region).at;
+        let farthest = stood
+            .iter()
+            .filter(|(id, _)| {
+                entities.contains_key(&id.within(region).expect("not too long an id"))
+            })
+            .map(|(_, stood)| stood.at.distance(stands))
+            .fold(0.0, f64::max);
+
+        assert!(f64::from(reach) >= 30.0 + farthest - 1e-3);
+        assert!(f64::from(reach) <= 31.5 + farthest, "{reach} {farthest}");
+    }
+
+    assert_eq!(
+        entities[&id("scene-5-1/crow")].parts["gaze"]["at"].as_str(),
+        Some("rag")
+    );
+
+    let after = document.scene().clone();
+
+    document.undo();
+
+    assert_eq!(document.scene(), &before);
+    assert_eq!(document.can_undo(), None);
+
+    document.redo();
+
+    assert_eq!(document.scene(), &after);
+
+    document.save().expect("a save");
+
+    assert_eq!(
+        scratch
+            .known_to(Game::default().registry().clone())
+            .scene()
+            .entities,
+        after.entities
+    );
+}
+
+const PLAYED: &str = "laurus = \"scene\"\nversion = 1\n\
+     [entities.eye]\nplace.at = [0.0, 2.0, 8.0]\nview = {}\n\
+     [entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [80.0, 1.0, 80.0]\n\
+     [entities.crate]\nplace = { at = [-14.0, 3.0, 4.0], bearing = 20.0, roll = 15.0 }\n\
+     solid.size = [1.0, 1.0, 1.0]\nbody = {}\n\
+     [entities.wheel]\nplace.at = [23.0, 1.0, -7.0]\nscript.file = \"turns.rhai\"\n\
+     [entities.spoke]\nparent = \"wheel\"\nplace.at = [0.0, 0.5, 0.0]\n";
+const TURNS: &str = "fn each_frame(seconds) {\n    let spoke = find(\"spoke\");\n    spoke.place.at.x += seconds;\n    me.place.bearing += 90.0 * seconds;\n}\n";
+
+fn stands_once_played(scratch: &Scratch) -> BTreeMap<String, Standing> {
+    let mut scenario = Scenario::open(
+        &scratch.0.join("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scenario");
+
+    for _ in 0..150 {
+        scenario.advance(Duration::from_nanos(1_000_000_000 / 60), &[]);
+    }
+
+    let world = &mut scenario.game.world;
+
+    world
+        .query::<(&Id, &Standing)>()
+        .iter(world)
+        .filter_map(|(id, stands)| {
+            let leaf = id.as_str().rsplit('/').next()?;
+
+            Some((leaf.to_owned(), *stands))
+        })
+        .filter(|(leaf, _)| ["crate", "wheel", "spoke"].contains(&leaf.as_str()))
+        .collect()
+}
+
+#[test]
+fn a_scene_cut_by_a_grid_plays_as_the_whole_did() {
+    let scratch = Scratch::new("cut-played");
+
+    fs::write(scratch.0.join("scene.toml"), PLAYED).expect("a scene");
+    fs::write(scratch.0.join("turns.rhai"), TURNS).expect("a script");
+
+    let whole = stands_once_played(&scratch);
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let (cutting, regions, _) = cut_by_tens(&scratch, &mut document);
+
+    assert_eq!(cutting.stays, ids(&["eye", "floor"]));
+    assert_eq!(regions.len(), 2);
+
+    document.save().expect("a save");
+
+    let cut = stands_once_played(&scratch);
+
+    assert!(
+        whole["spoke"].at.distance(whole["wheel"].at) > 2.0,
+        "{whole:?}"
+    );
+    assert!(whole["crate"].at.y < 1.0, "{:?}", whole["crate"]);
+
+    for (leaf, whole) in &whole {
+        assert!(
+            whole.at.distance(cut[leaf].at) < 1e-3,
+            "{leaf}: {whole:?} {:?}",
+            cut[leaf]
+        );
+    }
+}
+
+#[test]
+fn a_cut_that_cannot_be_leaves_the_scene_as_it_was() {
+    let scratch = Scratch::new("cut-not");
+
+    fs::write(scratch.0.join("scene.toml"), FIELD).expect("a scene");
+
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let before = document.scene().clone();
+    let cutting = document.cut_out(&ids(&["well", "rag"]), 30.0, |id| document.room_of(id));
+
+    let refused = document.is_cut(&cutting, &Texts::new(), |piece, text| {
+        let file = format!("{}.toml", piece.called);
+
+        fs::write(scratch.0.join(&file), text).expect("a file");
+
+        Ok(file)
+    });
+
+    assert!(matches!(refused, Err(Refusal::Unstood(_))));
+    assert_eq!(document.scene(), &before);
+    assert_eq!(document.can_undo(), None);
+}
+
 const PORCH: &str = "laurus = \"scene\"\nversion = 1\n\
      [entities.post]\nplace.at = [1.0, 0.0, 0.0]\nplace.bearing = 90.0\n\
      [entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 2.0, 0.0]\nplace.bearing = 30.0\n\
@@ -1148,7 +1366,7 @@ fn made_to_give_way(
     )]);
 
     document
-        .stands_in(&of, file, &texts)
+        .stands_in(&of, file, &texts, Placing::WHERE_THE_FIRST_STOOD)
         .expect("read")
         .map(|(id, still_said)| (id, still_said.iter().map(ToString::to_string).collect()))
         .map_err(|unstood| unstood.to_string())

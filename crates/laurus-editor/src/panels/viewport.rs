@@ -11,7 +11,9 @@ use laurus_scene::{Decal, Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
     dollies::Dollies,
-    nudging, over, senses,
+    nudging, over,
+    reaches::Reaches,
+    senses,
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
     tree::{chosen_menu, glyph_of},
@@ -184,6 +186,7 @@ pub struct Viewport {
     boxes: Boxes,
     all_felt: AllFelt,
     dollies: Dollies,
+    reaches: Reaches,
     pub metres_to_the_middle: f32,
     freely: Vec3,
     had_the_keys: Option<usize>,
@@ -215,6 +218,7 @@ impl Default for Viewport {
             boxes: Boxes::default(),
             all_felt: AllFelt::default(),
             dollies: Dollies::default(),
+            reaches: Reaches::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
             freely: FREELY_AT_FIRST,
             had_the_keys: None,
@@ -299,6 +303,13 @@ fn corners_of(reach: &Reach) -> [DVec3; 8] {
 
         reach.standing.point(Vec3::new(side(0), side(1), side(2)))
     })
+}
+
+pub fn bounds_of(stage: &Stage, id: &Id) -> Option<[DVec3; 2]> {
+    corners_of(&stage.reach_of(id)?)
+        .into_iter()
+        .map(|corner| [corner; 2])
+        .reduce(|[least, most], [low, high]| [least.min(low), most.max(high)])
 }
 
 pub fn around(stage: &Stage, ids: &BTreeSet<Id>) -> Option<(DVec3, f32)> {
@@ -714,6 +725,7 @@ impl Viewport {
 
         self.outline(bench, sight.stage, &camera, &painter);
         self.dollies.paint(bench, sight.stage, &camera, &painter);
+        self.reaches.paint(bench, sight.stage, &camera, &painter);
         self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
         senses::paint(bench, sight.stage, &camera, &painter);
         self.shows_where_files_go(bench, &camera, &painter);
@@ -866,6 +878,7 @@ impl Viewport {
             self.box_what_is_chosen(bench, sight.stage, &camera, &painter);
             self.outline(bench, sight.stage, &camera, &painter);
             self.dollies.paint(bench, sight.stage, &camera, &painter);
+            self.reaches.paint(bench, sight.stage, &camera, &painter);
             self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
             senses::paint(bench, sight.stage, &camera, &painter);
             self.mark(bench, sight.stage, &camera, &painter, None);

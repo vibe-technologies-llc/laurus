@@ -140,7 +140,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   `preferences.toml` (`fills_the_screen`, `frames_a_second`, `tears`, `crouch`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
   wait for it (`begins_at`), and without it for the display alone. The Display choice
   writes "display" to the person's preferences to lift a project's limit. Resetting graphics
-  removes the override.
+  removes the override. `memory_for_regions` is how many megabytes the regions of a world may hold (`regions.md`).
 - **A project from before lighting was chosen is stepped to say `lighting = "traced"`** (version 2), so it stays as it
   was made should the engine's own choice change (`a_project_made_before_lighting_was_chosen_stays_traced`); one
   begun since says nothing and is as the engine has it. `--lighting` lights a single capture otherwise.

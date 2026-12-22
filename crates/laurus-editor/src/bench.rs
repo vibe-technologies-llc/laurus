@@ -22,7 +22,10 @@ use tracing::Level;
 use crate::{
     bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
     dock::{Pane, workspaces::Workspace},
-    document::{Among, Document, Hand, StillSaid, Toward, called_after, called_anew},
+    document::{
+        Among, Document, Grid, Hand, Placing, Refusal, StillSaid, Texts, Toward, around,
+        called_after, called_anew,
+    },
     dragging::{Dragging, Refused},
     error::{Error, Result},
     exporting::Exporting,
@@ -32,7 +35,10 @@ use crate::{
     handles::Tool,
     log::Messages,
     moving::{Moves, Preview},
-    panels::beside::{Keeps, Made, beside},
+    panels::{
+        beside::{Keeps, Made, beside},
+        viewport::bounds_of,
+    },
     scripts::Scripts,
     settings::Section,
     shaping::Shaping,
@@ -114,6 +120,11 @@ pub enum Ask {
     Merge(String),
     Settle(String, Side),
     SettleByEntity(String),
+    CutIntoRegions,
+    Cut {
+        of: Option<BTreeSet<Id>>,
+        grid: Grid,
+    },
     FinishMerge,
     AbortMerge,
     MakeAPrefab {
@@ -460,7 +471,7 @@ impl Bench {
             return;
         };
 
-        let stood = document.stands_in(of, file, &texts);
+        let stood = document.stands_in(of, file, &texts, Placing::WHERE_THE_FIRST_STOOD);
 
         match self.tried(stood) {
             Some(Ok((id, still_said))) => {
@@ -485,10 +496,93 @@ impl Bench {
         }
     }
 
-    fn texts_of_the_scripts(
-        &self,
+    pub fn cuts_into_regions(
+        &mut self,
+        of: Option<&BTreeSet<Id>>,
+        grid: Grid,
         stage: Option<&Stage>,
-    ) -> BTreeMap<String, BTreeMap<String, String>> {
+    ) {
+        let texts = self.texts_of_the_scripts(stage);
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let bounds_of = |id: &Id| {
+            [
+                stage.and_then(|stage| bounds_of(stage, id)),
+                document.room_of(id),
+            ]
+            .into_iter()
+            .flatten()
+            .reduce(around)
+        };
+
+        let cutting = match of {
+            Some(of) => document.cut_out(of, grid.seen_from, bounds_of),
+            None => document.cut_by_a_grid(grid, &texts, bounds_of),
+        };
+
+        if cutting.pieces.is_empty() {
+            self.messages.say(
+                Level::WARN,
+                "Nothing here can be a region: all of it is wider than a cell, or is a person, a \
+                 view, a panel or what they name"
+                    .to_owned(),
+            );
+
+            return;
+        }
+
+        let shelf = filing::Regions::of(document.path());
+        let mut written = Vec::new();
+
+        let cut = document.is_cut(&cutting, &texts, |piece, text| {
+            let (path, named) = shelf.free(&piece.called)?;
+
+            filing::writes_a_prefab(&path, text)?;
+            written.push(path);
+
+            Ok(named)
+        });
+
+        match cut {
+            Ok((regions, still_said)) => {
+                self.messages.say(
+                    Level::INFO,
+                    format!(
+                        "Cut into {} regions in {}; {} things stay in the scene itself",
+                        regions.len(),
+                        shelf.folder.display(),
+                        cutting.stays.len()
+                    ),
+                );
+
+                for still in &still_said {
+                    self.messages.say(Level::WARN, still.to_string());
+                }
+
+                self.choose_all(regions);
+            }
+
+            Err(refusal) => {
+                filing::takes_back(&written);
+
+                match refusal {
+                    Refusal::Unstood(unstood) => self.messages.say(
+                        Level::WARN,
+                        format!("The scene stays as it is, since {unstood}"),
+                    ),
+
+                    Refusal::Failed(error) => {
+                        self.tried::<()>(Err(error));
+                    }
+                }
+            }
+        }
+
+        self.files.look_again();
+    }
+
+    fn texts_of_the_scripts(&self, stage: Option<&Stage>) -> Texts {
         let (Some(document), Some(stage)) = (&self.document, stage) else {
             return BTreeMap::new();
         };
