@@ -10,7 +10,7 @@ use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_asset::{Library, Model, Plain, imported};
 use laurus_physics::{Hanging as How, Pin};
-use laurus_scene::{Clock, Id, Known, Place, Scene};
+use laurus_scene::{Clock, Dress, Id, Known, Place, Scene};
 use laurus_script::{Faults, Scripts};
 use toml::Table;
 
@@ -62,7 +62,13 @@ fn begun(sample: &str) -> (Game, Scene) {
     ] {
         let weave = woven(&mut model_of(plain)).expect("a cloth");
 
-        weaves.keep(file, &weave.into());
+        weaves.keep(
+            Dress {
+                file: file.to_owned(),
+                ..Dress::default()
+            },
+            &weave.into(),
+        );
     }
 
     game.world.insert_resource(weaves);

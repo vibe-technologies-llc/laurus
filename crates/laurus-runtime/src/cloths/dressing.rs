@@ -101,7 +101,7 @@ impl Said {
     pub fn of(world: &World, entity: Entity) -> Option<Self> {
         let cloth = world.get::<Cloth>(entity)?;
         let model = world.get::<Model>(entity)?;
-        let weave = Arc::clone(world.resource::<Weaves>().of(&model.file)?);
+        let weave = Arc::clone(world.resource::<Weaves>().of(&model.dress())?);
         let figure = figure_above(world, entity);
         let scale = stands_now(world, entity).scale();
 

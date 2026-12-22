@@ -3,6 +3,11 @@ mod climb;
 mod strays;
 mod surface;
 
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    mem,
+};
+
 use glam::Vec3;
 use laurus_core::{
     BYTES_OF_A_CORNER, Cluster, Grid, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER,
@@ -13,7 +18,7 @@ use rayon::prelude::*;
 use crate::{
     clusters::{borders::that_must_stay, climb::climbed, surface::Surface},
     error::Result,
-    model::{Mesh, Model},
+    model::{Mesh, Model, Placing},
     packed::{Reader, Writer},
 };
 
@@ -177,31 +182,92 @@ impl Kept for Hierarchy {
     }
 }
 
+fn hierarchies_of(
+    meshes: &[&Mesh],
+    placings: &[Placing],
+    is_wanted: impl Fn(usize) -> bool + Sync,
+) -> Vec<Hierarchy> {
+    let surfaces: Vec<Option<Surface>> = meshes
+        .par_iter()
+        .map(|mesh| (!mesh.deforms()).then(|| Surface::of(mesh)))
+        .collect();
+    let grids: Vec<Grid> = meshes.iter().map(|mesh| mesh.grid).collect();
+
+    let stays = that_must_stay(&surfaces, &grids, placings);
+
+    surfaces
+        .into_par_iter()
+        .zip(stays)
+        .zip(grids)
+        .enumerate()
+        .map(|(number, ((surface, stays), grid))| {
+            surface
+                .filter(|_| is_wanted(number))
+                .map_or_else(Hierarchy::default, |surface| {
+                    climbed(&surface, grid, &stays)
+                })
+        })
+        .collect()
+}
+
 impl Model {
-    pub fn in_hierarchies(self) -> Self {
-        let surfaces: Vec<Option<Surface>> = self
-            .meshes
-            .par_iter()
-            .map(|mesh| (!mesh.deforms()).then(|| Surface::of(mesh)))
-            .collect();
-        let grids: Vec<Grid> = self.meshes.iter().map(|mesh| mesh.grid).collect();
+    fn each_alternate_once(&self) -> Vec<BTreeMap<usize, usize>> {
+        let mut stand_in: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
 
-        let stays = that_must_stay(&surfaces, &grids, &self.placings);
+        for worn in self.variants.iter().flat_map(|variant| &variant.worn) {
+            if let Some(instead) = worn.instead {
+                stand_in
+                    .entry(worn.mesh as usize)
+                    .or_default()
+                    .insert(instead as usize);
+            }
+        }
 
-        let meshes = self
-            .meshes
-            .into_par_iter()
-            .zip(surfaces)
-            .zip(stays)
-            .map(|((mesh, surface), stays)| Mesh {
-                hierarchy: surface.map_or_else(Hierarchy::default, |surface| {
-                    climbed(&surface, mesh.grid, &stays)
-                }),
-                ..mesh
+        let most = stand_in.values().map(BTreeSet::len).max().unwrap_or(0);
+
+        (0..most)
+            .map(|nth| {
+                stand_in
+                    .iter()
+                    .filter_map(|(mesh, instead)| Some((*mesh, *instead.iter().nth(nth)?)))
+                    .collect()
             })
-            .collect();
+            .collect()
+    }
 
-        Self { meshes, ..self }
+    pub fn in_hierarchies(mut self) -> Self {
+        let meshes: Vec<&Mesh> = self.meshes.iter().collect();
+        let own = hierarchies_of(&meshes, &self.placings, |_| true);
+
+        let mut of_the_alternates = Vec::new();
+
+        for stand_in in self.each_alternate_once() {
+            let mut dressed = meshes.clone();
+
+            for (mesh, instead) in &stand_in {
+                dressed[*mesh] = &self.alternates[*instead];
+            }
+
+            let mut climbed = hierarchies_of(&dressed, &self.placings, |mesh| {
+                stand_in.contains_key(&mesh)
+            });
+
+            of_the_alternates.extend(
+                stand_in
+                    .into_iter()
+                    .map(|(mesh, instead)| (instead, mem::take(&mut climbed[mesh]))),
+            );
+        }
+
+        for (mesh, hierarchy) in self.meshes.iter_mut().zip(own) {
+            mesh.hierarchy = hierarchy;
+        }
+
+        for (instead, hierarchy) in of_the_alternates {
+            self.alternates[instead].hierarchy = hierarchy;
+        }
+
+        self
     }
 }
 

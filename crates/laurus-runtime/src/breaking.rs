@@ -512,7 +512,7 @@ fn whole_models_break(world: &mut World) {
 
         let cut = world
             .resource::<Cuttings>()
-            .of(&model.file, breaks.cuts())
+            .of(model.dress(), breaks.cuts())
             .cloned();
         let chips = match cut {
             Some(Cut::Into(chips)) => chips,
@@ -591,7 +591,7 @@ fn what_still_stands_breaks(world: &mut World) {
 
         let Some(Cut::Into(chips)) = world
             .resource::<Cuttings>()
-            .of(&model.file, breaks.cuts())
+            .of(model.dress(), breaks.cuts())
             .cloned()
         else {
             continue;

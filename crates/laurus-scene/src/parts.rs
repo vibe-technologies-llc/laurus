@@ -46,6 +46,7 @@ crate::part! {
 crate::part! {
     "model" => Model says "A model from a file, drawn where the entity stands." {
         file: String = String::new(), Kind::Text, "The model's file, found beside the scene or among the sources.";
+        variant: String = String::new(), Kind::Text, "Which of the variants its file has it wears, by name; empty wears it as it was made.";
         nits: f32 = 1.0, TIMES, "How many times brighter what glows in it is made.";
         lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
         kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
@@ -54,6 +55,7 @@ crate::part! {
     shown: {
         "" [
             file,
+            variant,
         ]
         "Light" [
             nits as "Glow" in 0.0 .. 10.0,
@@ -63,6 +65,21 @@ crate::part! {
         "Bending" [
             keeps_volume as "Keeps volume" in 0.0 .. 1.0,
         ]
+    }
+}
+
+#[derive(Clone, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Dress {
+    pub file: String,
+    pub variant: String,
+}
+
+impl Model {
+    pub fn dress(&self) -> Dress {
+        Dress {
+            file: self.file.clone(),
+            variant: self.variant.clone(),
+        }
     }
 }
 

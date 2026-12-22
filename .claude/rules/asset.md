@@ -137,6 +137,15 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   `blink` and `puff`, the clip `moods` that weighs them and `nod` that does not.
   `Plain::Flag` and `Plain::Cape` are sheets to hang (`cloth.md`), and `Plain::Crate` and `Plain::Wall` things of
   closed parts to break (`breaking.md`). `laurus plain <what> <file.glb>` writes any of them.
+- **A variant of a model's materials is what it wears otherwise** (`KHR_materials_variants`, `gltf/varied.rs`,
+  `Model::variants`): a name and, for each mesh it changes, a `Worn` material. The mesh is shared where that material would
+  have it cooked alike: the same layings of its coordinates, tangents where the relief reads them, the same triangles kept
+  over another. Where not, the mesh is cooked once more for it and stands among the `alternates`, with a hierarchy that
+  is climbed in the place of the mesh it stands in for, so borders are held as theirs are
+  (`a_variant_shares_the_mesh_it_only_paints_and_brings_its_own_where_it_lies_otherwise`). Everything else a model has,
+  its placings, rig, lamps and views, is the same in every variant. `Model::wears` puts one on; what is stored
+  is the model as it was made, and a model stored before has none (`with_no_variants`). The textures of all of them
+  are the model's. A variant without a name is `variant 1`, `variant 2`.
 - **A model may be stored cut into pieces** (`chips`, none in what was stored before they were; `with_no_chips`), beside the one it was cut from
   and named by it, so a new cook of the model cuts it anew (`breaking.md`).
 - **A block is a painted box or drum with eased edges** (`Block::as_glb`, `laurus block <WxHxD> <file.glb>`), so an edge

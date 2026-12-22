@@ -34,10 +34,11 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NO_CHIPS, BYTES_OF_NO_MORPHS, BYTES_OF_NOTHING_BESIDE,
+            BYTES_OF_NO_CHIPS, BYTES_OF_NO_MORPHS, BYTES_OF_NO_VARIANTS, BYTES_OF_NOTHING_BESIDE,
             BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS, BYTES_SINCE_HIERARCHIES,
-            before_any_was_cut, before_anything_stood_beside, before_edges_were_told_apart,
-            before_meshes_had_morphs, one_of_everything, with_a_hierarchy,
+            before_any_had_variants, before_any_was_cut, before_anything_stood_beside,
+            before_edges_were_told_apart, before_meshes_had_morphs, one_of_everything,
+            with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -59,6 +60,7 @@ use crate::{
 const SQUARE: &str = include_str!("../tests/square.gltf");
 const HELD: &str = include_str!("../tests/held.gltf");
 const MORPHED: &str = include_str!("../tests/morphed.gltf");
+const VARIED: &str = include_str!("../tests/varied.gltf");
 const JPEGS: [&[u8]; 3] = [
     include_bytes!("../tests/coloured.jpg"),
     include_bytes!("../tests/progressive.jpg"),
@@ -247,6 +249,16 @@ fn pieces_hold(model: &Model) {
     }
 }
 
+fn variants_hold(model: &Model) {
+    for variant in &model.variants {
+        let mut dressed = model.clone();
+
+        assert_eq!(dressed.wears(&variant.name), Ok(()));
+
+        model_holds(&dressed);
+    }
+}
+
 fn texture_holds(texture: &Texture) {
     let again = Texture::unpacked(&texture.packed()).expect("what was packed is read again");
 
@@ -274,6 +286,7 @@ fn a_model_of_any_bytes_is_whole_or_refused() {
         if let Ok(model) = &read {
             model_holds(model);
             pieces_hold(model);
+            variants_hold(model);
         }
 
         Verdict::of(&read)
@@ -348,6 +361,8 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let before_morphs = &before_morphs[..before_morphs.len() - BYTES_OF_NO_MORPHS];
     let before_chips = before_any_was_cut(with_a_hierarchy()).packed();
     let before_chips = &before_chips[..before_chips.len() - BYTES_OF_NO_CHIPS];
+    let before_variants = before_any_had_variants(with_a_hierarchy()).packed();
+    let before_variants = &before_variants[..before_variants.len() - BYTES_OF_NO_VARIANTS];
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
@@ -358,12 +373,14 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         saying_before_edges,
         saying_before_morphs,
         saying_before_chips,
+        saying_before_variants,
     ] = [
         before_besides,
         before_hierarchies,
         before_edges,
         before_morphs,
         before_chips,
+        before_variants,
     ]
     .map(saying_how);
 
@@ -389,6 +406,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         &saying_before_edges,
         &saying_before_morphs,
         &saying_before_chips,
+        &saying_before_variants,
     ]
     .into_iter()
     .enumerate()
@@ -797,6 +815,8 @@ fn a_gltf_document_of_any_words_is_a_model_or_refused() {
     let words = [
         "\"JOINTS_1\"",
         "\"KHR_draco_mesh_compression\"",
+        "\"variants\": [0]",
+        "\"material\": 2",
         "\"MASK\"",
         "\"STEP\"",
         "\"../up.bin\"",
@@ -816,7 +836,7 @@ fn a_gltf_document_of_any_words_is_a_model_or_refused() {
         "[]",
     ];
 
-    Fuzzer::of_text([SQUARE, HELD, MORPHED], words).texts(|text| {
+    Fuzzer::of_text([SQUARE, HELD, MORPHED, VARIED], words).texts(|text| {
         fs::write(&path, text).expect("a scratch file");
 
         imports(&path, &shelved)

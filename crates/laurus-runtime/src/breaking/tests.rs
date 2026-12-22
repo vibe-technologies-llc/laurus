@@ -11,7 +11,9 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With};
 use glam::DVec3;
 use laurus_asset::{Library, Model, Plain, imported};
 use laurus_physics::{Blow, Body, Breaks, Cuts, Forms, Moving, Shard, Solid};
-use laurus_scene::{Clock, Id, Known, Lamp, Model as Wears, Place, Scene, Standing, Written};
+use laurus_scene::{
+    Clock, Dress, Id, Known, Lamp, Model as Wears, Place, Scene, Standing, Written,
+};
 use laurus_script::{Faults, Script, Scripts};
 use toml::Table;
 
@@ -94,13 +96,13 @@ fn scene() -> Scene {
     Scene::read(&sample("breaking.toml"), Game::default().registry()).expect("a scene")
 }
 
-fn cuts_of(scene: &Scene) -> BTreeSet<(String, Cuts)> {
+fn cuts_of(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
     scene
         .entities
         .values()
         .filter_map(|entity| {
             Some((
-                entity.part::<Wears>()?.file,
+                entity.part::<Wears>()?.dress(),
                 entity.part::<Breaks>()?.cuts(),
             ))
         })
@@ -110,18 +112,20 @@ fn cuts_of(scene: &Scene) -> BTreeSet<(String, Cuts)> {
 fn knows_its_pieces(game: &mut Game, scene: &Scene) {
     let workshop = Workshop::opened();
 
-    for (file, cuts) in cuts_of(scene) {
-        let plain = if file == WALL {
+    for (dress, cuts) in cuts_of(scene) {
+        let plain = if dress.file == WALL {
             Plain::Wall
         } else {
             Plain::Crate
         };
         let Broken { cut, forms, .. } = workshop.cut(plain, cuts);
 
-        game.world.resource_mut::<Cuttings>().keep(&file, cuts, cut);
+        game.world
+            .resource_mut::<Cuttings>()
+            .keep(dress.clone(), cuts, cut);
         game.world
             .resource_mut::<Forms>()
-            .keep_chips(file, cuts, forms);
+            .keep_chips(dress, cuts, forms);
     }
 
     game.world
@@ -532,10 +536,10 @@ fn a_model_that_cannot_be_cut_never_breaks() {
 
     let mut game = begun(&scene);
 
-    for (file, cuts) in cuts_of(&scene) {
+    for (dress, cuts) in cuts_of(&scene) {
         game.world
             .resource_mut::<Cuttings>()
-            .keep(&file, cuts, Cut::NotAtAll);
+            .keep(dress, cuts, Cut::NotAtAll);
     }
 
     plays_until(&mut game, A_SIXTIETH, ALL_LIES_AT);

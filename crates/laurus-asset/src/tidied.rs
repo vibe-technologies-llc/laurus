@@ -64,7 +64,7 @@ pub struct Tidied {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Layers {
+pub enum Layers {
     AllSeen,
     FirstSeenWherePicturesAgree,
     FirstSeen,
@@ -151,7 +151,7 @@ impl Sum for Tidied {
 }
 
 impl Layers {
-    const fn of(material: &Material) -> Self {
+    pub const fn of(material: &Material) -> Self {
         if material.transmission > 0.0 {
             return Self::AllSeen;
         }

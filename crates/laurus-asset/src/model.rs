@@ -1,3 +1,5 @@
+mod variants;
+
 use std::{iter, sync::Arc};
 
 use laurus_core::{
@@ -6,6 +8,7 @@ use laurus_core::{
     spot_of_a_corner,
 };
 
+pub use self::variants::{NoSuchVariant, Variant, Worn, with_no_variants};
 use crate::{
     clusters::Kept,
     error::Result,
@@ -185,6 +188,8 @@ pub struct Model {
     pub lamps: Vec<Lamp>,
     pub views: Vec<View>,
     pub rig: Arc<Rig>,
+    pub variants: Vec<Variant>,
+    pub alternates: Vec<Mesh>,
 }
 
 fn write_surface(writer: &mut Writer, surface: &Surface) {
@@ -868,6 +873,7 @@ impl Model {
             |writer, clip| writer.each(&clip.weighings, write_weighing),
         );
         writer.each(&self.chips, write_chip);
+        self.write_variants(&mut writer);
 
         writer.done()
     }
@@ -924,6 +930,7 @@ impl Model {
             })
             && self.rig.is_whole()
             && self.chips_are_sound()
+            && self.variants_are_sound()
     }
 
     fn chips_are_sound(&self) -> bool {
@@ -1007,6 +1014,8 @@ impl Model {
                 })
             })?,
             rig: Arc::default(),
+            variants: Vec::new(),
+            alternates: Vec::new(),
         };
         let mut rig = Rig::read(&mut reader)?;
 
@@ -1054,6 +1063,7 @@ impl Model {
         )?;
         model.rig = Arc::new(rig);
         model.chips = reader.each(read_chip)?;
+        model.read_variants(&mut reader)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1074,10 +1084,10 @@ pub mod tests {
     };
 
     use super::{
-        Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump,
-        Placing, Reflects, RoughnessIn, Surface, Textured, Touch, View,
-        with_every_mesh_in_one_clump, with_no_chips, with_no_hierarchy, with_no_morphs,
-        with_nothing_beside_its_corners, with_textures_that_repeat,
+        Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model,
+        NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch, Variant,
+        View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_hierarchy, with_no_morphs,
+        with_no_variants, with_nothing_beside_its_corners, with_textures_that_repeat,
     };
     use crate::rig::{Between, Clip, Joint, Keys, Morphing, Rig, Skin, Track, Weighing};
 
@@ -1097,7 +1107,8 @@ pub mod tests {
     pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_OF_TEXTURES_THAT_REPEAT;
     pub const BYTES_OF_TEXTURES_THAT_REPEAT: usize = 4 + BYTES_OF_NO_MORPHS;
     pub const BYTES_OF_NO_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
-    pub const BYTES_OF_NO_CHIPS: usize = 4;
+    pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
+    pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1188,6 +1199,38 @@ pub mod tests {
         }
     }
 
+    fn variants() -> Vec<Variant> {
+        let worn = |material, instead| {
+            vec![Worn {
+                mesh: 0,
+                material,
+                instead,
+            }]
+        };
+
+        vec![
+            Variant {
+                name: "red".to_owned(),
+                worn: worn(0, None),
+            },
+            Variant {
+                name: "laid otherwise".to_owned(),
+                worn: worn(1, Some(0)),
+            },
+            Variant {
+                name: "as it comes".to_owned(),
+                worn: Vec::new(),
+            },
+        ]
+    }
+
+    fn standing_in(mesh: &Mesh) -> Mesh {
+        Mesh {
+            besides: Besides::default(),
+            ..mesh.clone()
+        }
+    }
+
     pub fn one_of_everything() -> Model {
         let grid = Grid {
             centre: [1.0, 2.0, 3.0],
@@ -1234,6 +1277,23 @@ pub mod tests {
             sets: Sets::of_each([0, 1, 0, 2, 0]),
         };
 
+        let mesh = Mesh {
+            grid,
+            corners: grid.packed(&corner).repeat(7),
+            indices: vec![0, 1, 2, 3, 4, 5, 4, 5, 6],
+            material: 1,
+            holds: Hold {
+                joints: [1, 0, 0, 0],
+                shares: [0.75, 0.25, 0.0, 0.0],
+            }
+            .packed()
+            .repeat(7),
+            clumps: CLUMPS.to_vec(),
+            besides: besides(),
+            hierarchy: Hierarchy::default(),
+            morphs: morphs(),
+        };
+
         Model {
             textures: vec![[7; 32], [8; 32]],
             edged: vec![Edged {
@@ -1264,22 +1324,8 @@ pub mod tests {
                     Cut::ByChance,
                 ),
             ],
-            meshes: vec![Mesh {
-                grid,
-                corners: grid.packed(&corner).repeat(7),
-                indices: vec![0, 1, 2, 3, 4, 5, 4, 5, 6],
-                material: 1,
-                holds: Hold {
-                    joints: [1, 0, 0, 0],
-                    shares: [0.75, 0.25, 0.0, 0.0],
-                }
-                .packed()
-                .repeat(7),
-                clumps: CLUMPS.to_vec(),
-                besides: besides(),
-                hierarchy: Hierarchy::default(),
-                morphs: morphs(),
-            }],
+            alternates: vec![standing_in(&mesh)],
+            meshes: vec![mesh],
             placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
                 .map(|follows| Placing {
                     mesh: 0,
@@ -1330,6 +1376,7 @@ pub mod tests {
                 vertical_field: 0.8,
             }],
             rig: Arc::new(rig()),
+            variants: variants(),
         }
     }
 
@@ -1381,7 +1428,16 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_any_was_cut(mut model: Model) -> Model {
+    pub fn before_any_had_variants(mut model: Model) -> Model {
+        model.variants.clear();
+        model.alternates.clear();
+
+        model
+    }
+
+    pub fn before_any_was_cut(model: Model) -> Model {
+        let mut model = before_any_had_variants(model);
+
         model.chips.clear();
 
         model
@@ -1476,6 +1532,7 @@ pub mod tests {
             .and_then(with_textures_that_repeat)
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
+            .and_then(with_no_variants)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1493,6 +1550,7 @@ pub mod tests {
         let stepped = with_textures_that_repeat(older)
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
+            .and_then(with_no_variants)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1509,6 +1567,7 @@ pub mod tests {
 
         let stepped = with_no_morphs(older)
             .and_then(with_no_chips)
+            .and_then(with_no_variants)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1523,9 +1582,61 @@ pub mod tests {
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_no_chips(older).expect("a newer shape");
+        let stepped = with_no_chips(older)
+            .and_then(with_no_variants)
+            .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_stored_before_any_had_variants_comes_back_with_none() {
+        let model = before_any_had_variants(one_of_everything());
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_NO_VARIANTS);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_no_variants(older).expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_wears_a_variant_by_its_name_and_stays_as_it_is_for_a_name_it_does_not_have() {
+        let whole = one_of_everything();
+        let worn = |name: &str| {
+            let mut model = whole.clone();
+
+            let found = model.wears(name);
+
+            assert!(Model::unpacked(&model.packed()).is_ok(), "{name}");
+            assert_eq!(model.alternates.is_empty(), found.is_ok());
+
+            (found, model.meshes.remove(0))
+        };
+        let own = &whole.meshes[0];
+
+        assert_eq!(
+            worn("red"),
+            (
+                Ok(()),
+                Mesh {
+                    material: 0,
+                    ..own.clone()
+                }
+            )
+        );
+        assert_eq!(worn("laid otherwise"), (Ok(()), standing_in(own)));
+        assert_eq!(worn("as it comes"), (Ok(()), own.clone()));
+        assert_eq!(worn("blue"), (Err(NoSuchVariant), own.clone()));
+
+        let mut unchanged = whole.clone();
+
+        unchanged.wears("blue").ok();
+
+        assert_eq!(unchanged, whole);
     }
 
     #[test]
@@ -1571,6 +1682,7 @@ pub mod tests {
             .and_then(with_textures_that_repeat)
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
+            .and_then(with_no_variants)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1593,6 +1705,7 @@ pub mod tests {
             .and_then(with_textures_that_repeat)
             .and_then(with_no_morphs)
             .and_then(with_no_chips)
+            .and_then(with_no_variants)
             .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
@@ -1659,7 +1772,14 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 35] = [
+        let naming_wrongly: [fn(&mut Model); 42] = [
+            |model| model.variants[0].worn[0].mesh = 1,
+            |model| model.variants[0].worn[0].material = 2,
+            |model| model.variants[1].worn[0].instead = Some(1),
+            |model| model.alternates.clear(),
+            |model| model.alternates[0].material = 2,
+            |model| model.alternates[0].morphs.truncate(1),
+            |model| model.alternates[0].holds.clear(),
             |model| model.chips[0].placings = 4,
             |model| model.chips[0].touches[0].chip = 1,
             |model| model.chips[0].cubic_metres = 0.0,

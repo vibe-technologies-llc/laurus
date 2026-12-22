@@ -693,7 +693,7 @@ itself is `2d.md`).
 
 - **The inspector knows no part by name** but for which of its fields name a file and of what kind (`names_a_file`), the
   icon on its band (`of_part`), and what `Moves`
-  knows of a model, its clips and joints, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
+  knows of a model, its clips, joints and variants, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
   a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
   what the scene says that no script of it declares is in the colour of a warning. With

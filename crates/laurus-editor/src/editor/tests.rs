@@ -1085,6 +1085,73 @@ fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
 }
 
 #[test]
+fn the_variants_of_a_model_are_offered_by_name_and_one_chosen_is_worn() {
+    let square = r#"{
+        "asset": { "version": "2.0" },
+        "extensions": { "KHR_materials_variants": { "variants": [
+            { "name": "oak" }, { "name": "walnut" }
+        ] } },
+        "buffers": [{
+            "uri": "data:;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA", "byteLength": 36
+        }],
+        "bufferViews": [{ "buffer": 0, "byteLength": 36 }],
+        "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" }],
+        "materials": [{}, {}],
+        "meshes": [{ "primitives": [{
+            "attributes": { "POSITION": 0 }, "material": 0,
+            "extensions": { "KHR_materials_variants": { "mappings": [
+                { "material": 1, "variants": [1] }
+            ] } }
+        }] }],
+        "nodes": [{ "mesh": 0 }]
+    }"#;
+    let scene =
+        "laurus = \"scene\"\nversion = 1\n\n[entities.table]\nmodel.file = \"table.gltf\"\n";
+
+    let Some(mut driven) = Driven::with("variants", |folder| {
+        fs::write(folder.join("table.gltf"), square).expect("a model");
+        fs::write(folder.join("scene.toml"), scene).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.choose("table").expect("it is there");
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.editor.bench.moves.names("model", "variant"),
+        ["oak", "walnut"]
+    );
+    assert!(driven.said().contains(&"Variant"));
+
+    driven
+        .editor
+        .bench
+        .document
+        .as_mut()
+        .expect("a document")
+        .set(
+            &BTreeSet::from([id("table")]),
+            "model",
+            "variant",
+            &Value::Text("walnut".to_owned()),
+            None,
+        );
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    driven.stage.wait_for_what_is_coming();
+
+    let stands = driven.stage.placings().all().count();
+
+    assert_eq!(stands, 1);
+    assert!(driven.stage.missing().is_empty());
+}
+
+#[test]
 fn a_shape_is_offered_by_its_name_and_shows_as_it_is_set_and_goes_as_that_is_undone() {
     let face = "laurus = \"scene\"\nversion = 1\n\n[entities.face]\nmodel.file = \"face.glb\"\n\n[entities.smile]\nparent = \"face\"\nmorph.name = \"smile\"\n";
     let Some(mut driven) = Driven::with("shapes", |folder| {

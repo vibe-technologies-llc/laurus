@@ -21,7 +21,7 @@ use laurus_physics::{
     Around, Blowing, Capsule, Cloth, Hanging as How, Hung, Nearby, Past, Physics, Weave,
 };
 use laurus_render::Pose;
-use laurus_scene::{Clock, Model, Standing, Whole, Wind};
+use laurus_scene::{Clock, Dress, Model, Standing, Whole, Wind};
 use rayon::prelude::*;
 
 use self::dressing::{Dressing, Said};
@@ -40,7 +40,7 @@ const METRES_BEHIND_THE_EYES_ONE_IS_LEFT_ALONE: f64 = 15.0;
 const ANCESTORS_LOOKED_THROUGH: usize = 64;
 
 #[derive(Clone, Debug, Default, Resource)]
-pub struct Weaves(Arc<BTreeMap<String, Arc<Weave>>>);
+pub struct Weaves(Arc<BTreeMap<Dress, Arc<Weave>>>);
 
 #[derive(Clone, Debug, PartialEq, Component)]
 #[component(summary_tick)]
@@ -117,17 +117,19 @@ impl Weaves {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
-    pub fn of(&self, file: &str) -> Option<&Arc<Weave>> {
-        self.0.get(file)
+    pub fn of(&self, dress: &Dress) -> Option<&Arc<Weave>> {
+        self.0.get(dress)
     }
 
-    pub fn keep(&mut self, file: &str, weave: &Arc<Weave>) {
-        Arc::make_mut(&mut self.0).insert(file.to_owned(), Arc::clone(weave));
+    pub fn keep(&mut self, dress: Dress, weave: &Arc<Weave>) {
+        Arc::make_mut(&mut self.0).insert(dress, Arc::clone(weave));
     }
 
-    pub fn let_go(&mut self, file: &str) {
-        if self.0.contains_key(file) {
-            Arc::make_mut(&mut self.0).remove(file);
+    pub fn let_go_but(&mut self, file: &str, is_worn: impl Fn(&str) -> bool) {
+        let goes = |of: &Dress| of.file == file && !is_worn(&of.variant);
+
+        if self.0.keys().any(goes) {
+            Arc::make_mut(&mut self.0).retain(|of, _| !goes(of));
         }
     }
 }

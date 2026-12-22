@@ -863,6 +863,10 @@ impl Stage {
         self.game.world.resource::<Rigs>().of(file)
     }
 
+    pub fn variants_in(&self, file: &str) -> Arc<[String]> {
+        self.models.variants_in(file)
+    }
+
     pub fn holds_a_motion_at(&mut self, held: Option<(&Id, f32)>) {
         let world = &mut self.game.world;
         let known = world.resource::<Known>();

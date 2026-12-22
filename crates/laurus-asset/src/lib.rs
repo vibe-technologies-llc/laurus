@@ -31,8 +31,8 @@ pub use crate::{
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS,
-        Material, Mesh, Model, OneClump, Placing, Reflects, RoughnessIn, Surface, Textured, Touch,
-        View,
+        Material, Mesh, Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Surface,
+        Textured, Touch, Variant, View, Worn,
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},

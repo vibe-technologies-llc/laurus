@@ -170,6 +170,7 @@ fn counted_in_full(entities: &mut Entities) -> Counted {
         {
             asks.push(Ask::Seen {
                 file: model.file.clone(),
+                variant: model.variant.clone(),
                 shade: Shade::of(model, Guise::of(dressing)),
                 cast: cast.filter(|_| shard.is_none()),
             });
@@ -224,7 +225,7 @@ fn changes_one(entities: &mut Entities, dice: &mut Dice) {
         .query_filtered::<Entity, HasAPartThatAsks>()
         .iter(entities)
         .collect();
-    let what = dice.under(if all.len() < 5 { 4 } else { 22 });
+    let what = dice.under(if all.len() < 5 { 4 } else { 23 });
 
     match what {
         0 => {
@@ -331,6 +332,12 @@ fn changes_what_is_there(one: &mut EntityWorldMut<'_>, what: usize, dice: &mut D
 
         20 => {
             one.remove::<Shard>();
+        }
+
+        21 => {
+            if let Some(mut model) = one.get_mut::<Model>() {
+                dice.one_of(&["", "red"]).clone_into(&mut model.variant);
+            }
         }
 
         _ => {

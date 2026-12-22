@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::{self, Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
@@ -9,11 +10,13 @@ use std::{
 use laurus_asset::{Cutting, Library, Made, Model, ReadAs, Swept, files, imported, links_of};
 use laurus_core::span;
 use laurus_physics::Cuts;
+use laurus_scene::Dress;
 use parking_lot::{Condvar, Mutex};
 
 use crate::{
     error::{Error, Result},
     gathered::Gathered,
+    models::wears,
     project::Opened,
     stage::Folders,
 };
@@ -32,7 +35,7 @@ pub struct ToCook {
     pub named: String,
     pub path: PathBuf,
     pub is: Is,
-    pub cuts: BTreeSet<Cuts>,
+    pub cuts: BTreeSet<(String, Cuts)>,
 }
 
 #[derive(Clone, Debug)]
@@ -123,8 +126,20 @@ impl ToCook {
     fn cut(&self, model: &Model, library: &Library) -> Result<Vec<Shelved>> {
         self.cuts
             .iter()
-            .filter_map(|cuts| {
-                match library.chips_of(model, Cutting::into(cuts.pieces, cuts.seed)) {
+            .filter_map(|(variant, cuts)| {
+                let mut dressed = Cow::Borrowed(model);
+
+                if !variant.is_empty() {
+                    wears(
+                        dressed.to_mut(),
+                        &Dress {
+                            file: self.named.clone(),
+                            variant: variant.clone(),
+                        },
+                    );
+                }
+
+                match library.chips_of(&dressed, Cutting::into(cuts.pieces, cuts.seed)) {
                     Ok(cut) => Some(Ok(Shelved {
                         path: library.path_of_model(&cut.name),
                         made: cut.made,
@@ -211,7 +226,7 @@ fn bytes_together<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
 
 pub fn to_cook(
     models: BTreeMap<String, PathBuf>,
-    broken: &BTreeMap<PathBuf, BTreeSet<Cuts>>,
+    broken: &BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pictures: BTreeMap<(PathBuf, ReadAs), String>,
 ) -> Vec<ToCook> {
     let models = models.into_iter().map(|(named, path)| ToCook {

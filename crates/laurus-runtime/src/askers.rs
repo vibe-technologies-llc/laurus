@@ -26,6 +26,7 @@ use crate::{
 pub enum Ask<File> {
     Seen {
         file: File,
+        variant: File,
         shade: Shade,
         cast: Option<Cast>,
     },
@@ -76,8 +77,14 @@ pub struct Askers {
 impl Ask<&str> {
     fn owned(self) -> Ask<String> {
         match self {
-            Self::Seen { file, shade, cast } => Ask::Seen {
+            Self::Seen {
+                file,
+                variant,
+                shade,
+                cast,
+            } => Ask::Seen {
                 file: file.to_owned(),
+                variant: variant.to_owned(),
                 shade,
                 cast,
             },
@@ -97,8 +104,14 @@ impl Ask<&str> {
 impl Ask<String> {
     fn borrowed(&self) -> Ask<&str> {
         match self {
-            Self::Seen { file, shade, cast } => Ask::Seen {
+            Self::Seen {
                 file,
+                variant,
+                shade,
+                cast,
+            } => Ask::Seen {
+                file,
+                variant,
                 shade: *shade,
                 cast: *cast,
             },
@@ -112,7 +125,12 @@ impl Ask<String> {
 impl MayAsk for Model {
     fn surely_asks_as(&self, [seen, ..]: &Kept) -> bool {
         match seen.as_deref() {
-            Some(Ask::Seen { file, shade, .. }) => shade.is_of(self) && *file == self.file,
+            Some(Ask::Seen {
+                file,
+                variant,
+                shade,
+                ..
+            }) => shade.is_of(self) && *file == self.file && *variant == self.variant,
 
             _ => self.file.is_empty(),
         }
@@ -157,6 +175,7 @@ fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
         .filter(|model| !model.file.is_empty())
         .map(|model| Ask::Seen {
             file: model.file.as_str(),
+            variant: model.variant.as_str(),
             shade: Shade::of(model, Guise::worn_on(entity)),
             cast: cast.filter(|_| !entity.contains::<Shard>()),
         });

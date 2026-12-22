@@ -3,7 +3,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_physics::{
     Body, Cast, Cuts, Form, Forms, Moving, Piece, Pressed, Shard, Solid, bulk_of, jolted,
 };
-use laurus_scene::Model;
+use laurus_scene::{Dress, Model};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -169,7 +169,10 @@ fn a_shard_is_solid_as_its_own_piece_of_the_model() {
     assert_eq!(yard.at(small), DVec3::new(0.0, 3.0, 0.0));
 
     yard.world.resource_mut::<Forms>().keep_chips(
-        "crate.glb".to_owned(),
+        Dress {
+            file: "crate.glb".to_owned(),
+            ..Dress::default()
+        },
         CUTS,
         vec![hull(0.25), hull(0.5)],
     );

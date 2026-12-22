@@ -37,6 +37,20 @@ pub struct Document {
 pub struct DocumentExtensions {
     #[serde(rename = "KHR_lights_punctual")]
     pub lights: Lights,
+    #[serde(rename = "KHR_materials_variants")]
+    pub variants: Variants,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Variants {
+    pub variants: Vec<Variant>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Variant {
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -150,6 +164,20 @@ pub struct Primitive {
 pub struct PrimitiveExtensions {
     #[serde(rename = "KHR_draco_mesh_compression")]
     pub folding: Option<Folding>,
+    #[serde(rename = "KHR_materials_variants")]
+    pub variants: Mappings,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Mappings {
+    pub mappings: Vec<Mapping>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Mapping {
+    pub material: usize,
+    pub variants: Vec<usize>,
 }
 
 #[derive(Debug, Deserialize)]

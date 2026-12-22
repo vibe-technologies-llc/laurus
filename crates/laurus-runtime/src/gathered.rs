@@ -8,7 +8,7 @@ use laurus_asset::{ReadAs, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap,
+    Decal, Dress, Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -40,7 +40,7 @@ pub struct Gathered {
     pub plain: BTreeMap<String, PathBuf>,
     pub models: BTreeMap<String, PathBuf>,
     pub pictures: BTreeMap<(PathBuf, ReadAs), String>,
-    pub broken: BTreeMap<PathBuf, BTreeSet<Cuts>>,
+    pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pub missing: BTreeSet<String>,
 }
 
@@ -216,13 +216,13 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
         .collect()
 }
 
-fn cut_for(scene: &Scene) -> BTreeSet<(String, Cuts)> {
+fn cut_for(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
     scene
         .entities
         .values()
         .filter_map(|entity| {
             Some((
-                entity.part::<Model>()?.file,
+                entity.part::<Model>()?.dress(),
                 entity.part::<Breaks>()?.cuts(),
             ))
         })
@@ -314,9 +314,13 @@ impl Gathering<'_> {
             }
         }
 
-        for (file, cuts) in cut_for(&scene) {
+        for (Dress { file, variant }, cuts) in cut_for(&scene) {
             if let Some(found) = found_among(&roots, &file) {
-                self.gathered.broken.entry(found).or_default().insert(cuts);
+                self.gathered
+                    .broken
+                    .entry(found)
+                    .or_default()
+                    .insert((variant, cuts));
             }
         }
 

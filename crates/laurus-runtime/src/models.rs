@@ -15,7 +15,7 @@ use std::{
 
 use bevy_ecs::world::{EntityRef, World as Entities};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
+use laurus_asset::{Follows, Library, Light, Made, Model, NoSuchVariant, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
 use laurus_physics::{Barrier, Breaks, Cast, Cloth, Cuts, Form, Forms, Piece, Shard, Solid, Weave};
@@ -25,7 +25,8 @@ use laurus_render::{
     Parcel, ParcelId, Part, Placing, Pose, Reflects, RoughnessIn, Shape, Stillness, Texels,
     TextureId, Textured, View, World, bytes_of_a_hierarchy,
 };
-use laurus_scene::{self as scene, Standing, Strewn};
+use laurus_scene::{self as scene, Dress, Standing, Strewn};
+use parking_lot::Mutex;
 use rayon::prelude::*;
 
 use self::{
@@ -91,6 +92,7 @@ struct Need {
 }
 
 struct Seen {
+    dress: Dress,
     shade: Shade,
     reach: Option<[Vec3; 2]>,
     model: Model,
@@ -122,6 +124,8 @@ struct Shining {
 }
 
 pub struct Held {
+    variants: Arc<[String]>,
+    variant: String,
     shade: Shade,
     reach: Option<[Vec3; 2]>,
     model: Model,
@@ -140,6 +144,7 @@ struct Bringer {
     library: Library,
     roots: Roots,
     eye: Eye,
+    lack_a_variant: Mutex<BTreeSet<Dress>>,
 }
 
 struct Coming {
@@ -196,6 +201,10 @@ impl Guise {
 }
 
 impl Need {
+    fn is_met_by(&self, held: &Held) -> bool {
+        held.is_dressed_as(&self.asked.variant, self.shade())
+    }
+
     fn shade(&self) -> Shade {
         Shade::of(&self.asked, self.guise)
     }
@@ -214,9 +223,10 @@ impl Shade {
         *self == Self::of(model, self.guise)
     }
 
-    fn asked_of(self, file: &str) -> scene::Model {
+    fn asked_of(self, file: &str, variant: &str) -> scene::Model {
         scene::Model {
             file: file.to_owned(),
+            variant: variant.to_owned(),
             nits: f32::from_bits(self.nits),
             kelvin: self.kelvin.map(f32::from_bits),
             ..scene::Model::default()
@@ -657,6 +667,10 @@ fn shaped(
 }
 
 impl Held {
+    fn is_dressed_as(&self, variant: &str, shade: Shade) -> bool {
+        self.shade == shade && self.variant == variant
+    }
+
     pub fn reach(&self, shard: Option<u32>) -> Option<[Vec3; 2]> {
         let Some(shard) = shard else {
             return self.reach;
@@ -885,6 +899,43 @@ pub fn makes_do(library: &Library, loader: &mut Loader, model: &Model, file: &st
     }
 }
 
+impl Bringer {
+    fn dresses(&self, model: &mut Model, dress: Dress) {
+        if self.lack_a_variant.lock().contains(&dress) {
+            return;
+        }
+
+        if !wears(model, &dress) {
+            self.lack_a_variant.lock().insert(dress);
+        }
+    }
+
+    fn forgets_what_it_lacked(&self, file: &str) {
+        self.lack_a_variant
+            .lock()
+            .retain(|dress| dress.file != file);
+    }
+}
+
+pub fn wears(model: &mut Model, Dress { file, variant }: &Dress) -> bool {
+    if variant.is_empty() {
+        return true;
+    }
+
+    let worn = model.wears(variant);
+
+    if let Err(NoSuchVariant) = worn {
+        tracing::warn!(
+            file,
+            variant,
+            has = ?model.names_of_variants().collect::<Vec<_>>(),
+            "a model has no such variant and is shown as it was made"
+        );
+    }
+
+    worn.is_ok()
+}
+
 fn wove(model: &mut Model, file: &str) -> Option<Arc<Weave>> {
     match woven(model) {
         Ok(weave) => Some(Arc::new(weave)),
@@ -944,6 +995,10 @@ impl Bringer {
             .map(|cast| (*cast, Form::cast(*cast, &pieces)))
             .collect();
 
+        if *is_seen {
+            self.dresses(&mut model, asked.dress());
+        }
+
         let heard = (*is_seen && *guise == Guise::Whole).then(|| barrier_of(&model));
         let weave = (*is_seen && *guise == Guise::Woven)
             .then(|| wove(&mut model, &asked.file))
@@ -976,8 +1031,10 @@ impl Bringer {
             let placings = placings_of(&model, &meshes, rests.as_ref());
 
             model.meshes = Vec::new();
+            model.alternates = Vec::new();
 
             Some(Seen {
+                dress: asked.dress(),
                 shade: need.shade(),
                 reach,
                 weave,
@@ -1082,7 +1139,9 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Guise, Option<Solid>)>) 
     for (asked, guise, solid) in models.filter(|(model, ..)| !model.file.is_empty()) {
         let cast = solid.and_then(|solid| solid.cast());
         let same = needs.iter().position(|need| {
-            need.asked.file == asked.file && need.shade() == Shade::of(&asked, guise)
+            need.asked.file == asked.file
+                && need.asked.variant == asked.variant
+                && need.shade() == Shade::of(&asked, guise)
         });
 
         let need = match same {
@@ -1138,6 +1197,7 @@ impl Models {
                 library: Library::in_folder(library).while_it_is(wanted.clone()),
                 roots,
                 eye,
+                lack_a_variant: Mutex::default(),
             }),
             written_again,
             forms_outdated: BTreeMap::new(),
@@ -1178,6 +1238,14 @@ impl Models {
         self.coming.as_ref().map(|coming| coming.file.as_str())
     }
 
+    pub fn variants_in(&self, file: &str) -> Arc<[String]> {
+        self.held
+            .get(file)
+            .and_then(|held| held.first())
+            .map(|held| Arc::clone(&held.variants))
+            .unwrap_or_default()
+    }
+
     pub const fn missing(&self) -> &BTreeSet<String> {
         &self.missing
     }
@@ -1192,7 +1260,7 @@ impl Models {
         let is_whole = |guise: Guise| guise != Guise::Woven;
 
         held.iter()
-            .find(|held| held.shade == asked)
+            .find(|held| held.is_dressed_as(&model.variant, asked))
             .or_else(|| held.iter().find(|held| held.shade.guise.stands_for(guise)))
             .or_else(|| {
                 held.iter()
@@ -1230,24 +1298,27 @@ impl Models {
 
         self.rigs.keep(&brought.file, &mut model.rig);
 
-        let file = brought.file;
-        let held = self.held.entry(file.clone()).or_default();
+        let held = self.held.entry(brought.file).or_default();
 
         if let Some(weave) = &seen.weave {
-            self.weaves.keep(&file, weave);
+            self.weaves.keep(seen.dress.clone(), weave);
         }
 
         if let Some((cuts, cut, chips)) = seen.cut {
-            self.cuttings.keep(&file, cuts, cut);
-            forms.keep_chips(file, cuts, chips);
+            self.cuttings.keep(seen.dress.clone(), cuts, cut);
+            forms.keep_chips(seen.dress.clone(), cuts, chips);
         }
 
-        for before in held.extract_if(.., |held| held.shade == seen.shade) {
+        for before in held.extract_if(.., |held| {
+            held.is_dressed_as(&seen.dress.variant, seen.shade)
+        }) {
             world.let_go(before.parcel);
         }
 
         self.changes += 1;
         held.push(Held {
+            variants: model.names_of_variants().map(str::to_owned).collect(),
+            variant: seen.dress.variant,
             shade: seen.shade,
             reach: seen.reach,
             pivots: (0..model.rig.skins.len())
@@ -1276,8 +1347,13 @@ impl Models {
 
         for (ask, since) in askers.asks() {
             match ask {
-                Ask::Seen { file, shade, cast } => {
-                    let need = self.lacks_to_be_seen(file, *shade, *cast, forms);
+                Ask::Seen {
+                    file,
+                    variant,
+                    shade,
+                    cast,
+                } => {
+                    let need = self.lacks_to_be_seen((file, variant), *shade, *cast, forms);
 
                     seen.extend(need.map(|need| (since, need)));
                 }
@@ -1308,17 +1384,17 @@ impl Models {
 
     fn lacks_to_be_seen(
         &mut self,
-        file: &str,
+        (file, variant): (&str, &str),
         shade: Shade,
         cast: Option<Cast>,
         forms: &Forms,
     ) -> Option<Need> {
         let cast = cast.filter(|cast| self.lacks_a_form(file, *cast, forms));
 
-        let held = self
-            .held
-            .get_mut(file)
-            .and_then(|held| held.iter_mut().find(|held| held.shade == shade));
+        let held = self.held.get_mut(file).and_then(|held| {
+            held.iter_mut()
+                .find(|held| held.is_dressed_as(variant, shade))
+        });
         let is_seen = held.as_ref().is_none_or(|held| held.is_outdated);
 
         if let Some(held) = held {
@@ -1326,7 +1402,7 @@ impl Models {
         }
 
         (is_seen || cast.is_some()).then(|| Need {
-            asked: shade.asked_of(file),
+            asked: shade.asked_of(file, variant),
             guise: shade.guise,
             is_seen,
             only_moves: false,
@@ -1409,17 +1485,17 @@ impl Models {
             return false;
         }
 
-        let shade = need.shade();
         let Some(held) = self.held.get_mut(&need.asked.file) else {
             return false;
         };
 
-        if let Some(held) = held.iter().find(|held| held.shade == shade) {
+        if let Some(held) = held.iter().find(|held| need.is_met_by(held)) {
             return !held.is_outdated;
         }
 
         let Some(idle) = held.iter_mut().find(|held| {
-            held.shade.guise == shade.guise
+            held.shade.guise == need.guise
+                && held.variant == need.asked.variant
                 && !held.unworn.is_zero()
                 && !held.is_outdated
                 && held.can_be_redressed()
@@ -1499,13 +1575,14 @@ impl Models {
                 tracing::info!(file, "let go of a model nothing wears");
             }
 
-            if held.iter().all(|held| held.weave.is_none()) {
-                self.weaves.let_go(file);
-            }
-
-            self.cuttings.let_go_but(file, |cuts| {
+            self.weaves.let_go_but(file, |variant| {
                 held.iter()
-                    .any(|held| held.shade.guise.cuts() == Some(cuts))
+                    .any(|held| held.variant == variant && held.weave.is_some())
+            });
+
+            self.cuttings.let_go_but(file, |variant, cuts| {
+                held.iter()
+                    .any(|held| held.variant == variant && held.shade.guise.cuts() == Some(cuts))
             });
 
             if held.is_empty() {
@@ -1561,6 +1638,7 @@ impl Models {
     fn hear_what_was_written_again(&mut self, entities: &Entities) {
         while let Ok(file) = self.written_again.try_recv() {
             tracing::info!(file, "a model was written again");
+            self.bringer.forgets_what_it_lacked(&file);
             self.missing.remove(&file);
             self.only_moves.remove(&file);
             self.is_outdated(&file, entities.resource::<Forms>());

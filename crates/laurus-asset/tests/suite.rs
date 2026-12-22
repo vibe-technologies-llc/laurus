@@ -12,6 +12,7 @@ mod swatching;
 #[cfg(unix)]
 mod sweeping;
 mod textures;
+mod varying;
 
 use std::{
     fs,
@@ -25,7 +26,8 @@ use laurus_core::{Coding, Hierarchy};
 
 pub const BYTES_SINCE_EDGES: usize = 4 + BYTES_SINCE_MORPHS;
 pub const BYTES_SINCE_MORPHS: usize = 4 * 4 + BYTES_OF_NO_CHIPS;
-pub const BYTES_OF_NO_CHIPS: usize = 4;
+pub const BYTES_OF_NO_CHIPS: usize = 4 + BYTES_OF_NO_VARIANTS;
+pub const BYTES_OF_NO_VARIANTS: usize = 4 + 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;
 pub const BYTES_SINCE_ANYTHING_STOOD_BESIDE: usize = 4 + 4 + BYTES_SINCE_HIERARCHIES;
 

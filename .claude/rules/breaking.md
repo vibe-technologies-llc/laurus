@@ -33,7 +33,7 @@ the parts and says how hard a thing was hit, `laurus-runtime` decides what comes
   Its meshes stand about its own middle and have hierarchies of clusters as any mesh has, so pieces are drawn cluster by cluster
   (`render.md`). The faces it broke along wear one material of their own, the last, coloured by the part's `inside`; where light goes
   through the model it is that glass.
-- **`Library::chips_of` keeps the pieces on the shelf of models**, named by the packed model and the cutting. `laurus cook` cuts what the scenes of a
+- **`Library::chips_of` keeps the pieces on the shelf of models**, named by the packed model, wearing the variant it breaks in, and the cutting. `laurus cook` cuts what the scenes of a
   project break and an export carries the pieces (`what_breaks_is_cut_ahead_and_its_pieces_are_carried_in_an_export`). A `breaks` only a script gives,
   or one of a model within a pack that was made without it, is cut as its model comes in, on the thread that loads it. While a cut is not here a blow waits
   for it (`what_was_struck_before_its_pieces_were_cut_breaks_once_they_are`).

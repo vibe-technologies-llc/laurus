@@ -149,7 +149,7 @@ impl<'a> Made<'a> {
                 .shard
                 .map_or_else(
                     || forms.of(&model.file, cast),
-                    |shard| forms.of_a_shard(&model.file, shard),
+                    |shard| forms.of_a_shard(model.dress(), shard),
                 )
                 .map(Self::AsItsModel);
         }

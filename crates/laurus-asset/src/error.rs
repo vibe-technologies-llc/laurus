@@ -23,6 +23,7 @@ pub enum Part {
     Clip,
     Sampler,
     TextureSampler,
+    Variant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

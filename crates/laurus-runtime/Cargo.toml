@@ -45,6 +45,7 @@ evdev.workspace = true
 laurus-fuzz.workspace = true
 laurus-vk.workspace = true
 rustix = { workspace = true, features = ["net"] }
+serde_json.workspace = true
 wayland-client.workspace = true
 wayland-protocols-plasma.workspace = true
 

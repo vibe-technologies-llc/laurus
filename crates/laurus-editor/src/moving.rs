@@ -6,6 +6,8 @@ use laurus_scene::{Id, Written};
 
 use crate::document::Document;
 
+pub const MODEL: &str = "model";
+pub const VARIANT: &str = "variant";
 pub const MOTION: &str = "motion";
 pub const MARK: &str = "mark";
 pub const GRIP: &str = "grip";
@@ -25,6 +27,7 @@ pub const WAY: &str = "way";
 pub const VALUE: &str = "value";
 const ACT: &str = "act";
 const OF: &str = "of";
+const FILE: &str = "file";
 
 const NEXT: &str = "next";
 const CLIPS_OF: &str = "clips_of";
@@ -49,6 +52,7 @@ pub struct Moves {
     of: Option<Id>,
     rig: Option<Arc<Rig>>,
     clips: Option<Arc<Rig>>,
+    variants: Arc<[String]>,
 }
 
 fn word<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
@@ -109,7 +113,12 @@ impl Moves {
             .and_then(|moved| word(moved, MOTION, CLIPS_OF))
             .filter(|file| !file.is_empty());
 
+        let variants = word(written, MODEL, FILE)
+            .map(|file| stage.variants_in(file))
+            .unwrap_or_default();
+
         Self {
+            variants,
             of: of.cloned(),
             clips: clips_of.map_or_else(|| rig.clone(), |file| stage.rig_in(file)),
             rig,
@@ -117,6 +126,10 @@ impl Moves {
     }
 
     pub fn names(&self, part: &str, field: &str) -> Vec<&str> {
+        if (part, field) == (MODEL, VARIANT) {
+            return self.variants.iter().map(String::as_str).collect();
+        }
+
         let (Some(rig), Some(clips)) = (&self.rig, &self.clips) else {
             return Vec::new();
         };

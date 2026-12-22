@@ -4,6 +4,7 @@ use bevy_ecs::resource::Resource;
 use glam::{Mat3, Vec3};
 use laurus_asset::{Chip, Cutting, Library, Model, Placing};
 use laurus_physics::{Cast, Cuts, Form, Piece};
+use laurus_scene::Dress;
 use rayon::prelude::*;
 
 use crate::error::{Error, Result};
@@ -15,23 +16,23 @@ pub enum Cut {
 }
 
 #[derive(Clone, Debug, Default, Resource)]
-pub struct Cuttings(Arc<BTreeMap<(String, Cuts), Cut>>);
+pub struct Cuttings(Arc<BTreeMap<(Dress, Cuts), Cut>>);
 
 impl Cuttings {
     pub fn is(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
-    pub fn of(&self, file: &str, cuts: Cuts) -> Option<&Cut> {
-        self.0.get(&(file.to_owned(), cuts))
+    pub fn of(&self, dress: Dress, cuts: Cuts) -> Option<&Cut> {
+        self.0.get(&(dress, cuts))
     }
 
-    pub fn keep(&mut self, file: &str, cuts: Cuts, cut: Cut) {
-        Arc::make_mut(&mut self.0).insert((file.to_owned(), cuts), cut);
+    pub fn keep(&mut self, dress: Dress, cuts: Cuts, cut: Cut) {
+        Arc::make_mut(&mut self.0).insert((dress, cuts), cut);
     }
 
-    pub fn let_go_but(&mut self, file: &str, is_worn: impl Fn(Cuts) -> bool) {
-        let goes = |(of, cuts): &(String, Cuts)| of == file && !is_worn(*cuts);
+    pub fn let_go_but(&mut self, file: &str, is_worn: impl Fn(&str, Cuts) -> bool) {
+        let goes = |(of, cuts): &(Dress, Cuts)| of.file == file && !is_worn(&of.variant, *cuts);
 
         if self.0.keys().any(goes) {
             Arc::make_mut(&mut self.0).retain(|key, _| !goes(key));

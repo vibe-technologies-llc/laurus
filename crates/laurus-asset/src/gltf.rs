@@ -6,6 +6,7 @@ mod laying;
 mod moving;
 mod shape;
 pub mod squeezed;
+mod varied;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -28,7 +29,7 @@ use self::{
     },
     instanced::Instancer,
     laying::Layings,
-    shape::Dressing,
+    varied::{Asked, Dressed, Varied},
 };
 use crate::{
     error::{Error, Part, Result, Unsupported},
@@ -44,7 +45,7 @@ use crate::{
     tidied::Tidied,
 };
 
-const READ_EXTENSIONS: [&str; 18] = [
+const READ_EXTENSIONS: [&str; 19] = [
     "EXT_mesh_gpu_instancing",
     "EXT_meshopt_compression",
     "EXT_texture_webp",
@@ -57,6 +58,7 @@ const READ_EXTENSIONS: [&str; 18] = [
     "KHR_materials_specular",
     "KHR_materials_transmission",
     "KHR_materials_unlit",
+    "KHR_materials_variants",
     "KHR_materials_volume",
     "KHR_mesh_quantization",
     "KHR_meshopt_compression",
@@ -527,11 +529,19 @@ fn least_tints(data: &Data<'_>) -> Result<Vec<f32>> {
         .iter()
         .flat_map(|mesh| &mesh.primitives)
     {
-        if let Some(index) = primitive.material
-            && let Some(material) = materials.get(index)
-            && material.alpha_mode != AlphaMode::Opaque
-        {
-            least[index] = least[index].min(shape::least_alpha_of(data, primitive)?);
+        let worn_in_variants = primitive
+            .extensions
+            .variants
+            .mappings
+            .iter()
+            .map(|mapping| mapping.material);
+
+        for index in primitive.material.into_iter().chain(worn_in_variants) {
+            if let Some(material) = materials.get(index)
+                && material.alpha_mode != AlphaMode::Opaque
+            {
+                least[index] = least[index].min(shape::least_alpha_of(data, primitive)?);
+            }
         }
     }
 
@@ -759,6 +769,25 @@ fn made(
         })
         .collect::<Result<Vec<_>>>()?;
 
+    let layings: Vec<Layings> = document
+        .materials
+        .iter()
+        .chain([&plain])
+        .map(Layings::of)
+        .collect();
+    let alpha_modes: Vec<AlphaMode> = document
+        .materials
+        .iter()
+        .chain([&plain])
+        .map(|material| material.alpha_mode)
+        .collect();
+
+    let dressed = Dressed {
+        materials: &materials,
+        layings: &layings,
+        alpha_modes: &alpha_modes,
+    };
+
     let mut first_of = Vec::with_capacity(document.meshes.len());
     let mut asked = Vec::new();
 
@@ -783,16 +812,20 @@ fn made(
                 });
             }
 
-            asked.push((index, primitive, material as u32));
+            asked.push(Asked {
+                mesh: index,
+                primitive,
+                material: material as u32,
+                stands_in: false,
+            });
         }
     }
 
-    let layings: Vec<Layings> = document
-        .materials
-        .iter()
-        .chain([&plain])
-        .map(Layings::of)
-        .collect();
+    let mut varied = Varied::default();
+
+    for base in 0..asked.len() {
+        varied.asks(document, &dressed, base, &mut asked)?;
+    }
 
     let found_solid = document
         .materials
@@ -805,15 +838,17 @@ fn made(
 
     let tidied = asked
         .par_iter()
-        .map(|(index, primitive, material)| {
-            let number = *material as usize;
-            let dressing = Dressing {
-                alpha_mode: document.materials.get(number).unwrap_or(&plain).alpha_mode,
-                layings: &layings[number],
-            };
-            let rough = shape::rough_of(data, *index, primitive, &dressing)?;
+        .map(|asked| {
+            let Asked {
+                mesh,
+                primitive,
+                material,
+                ..
+            } = asked;
 
-            Ok(rough.tidied(&materials[number], *material))
+            let rough = shape::rough_of(data, *mesh, primitive, &dressed.dressing(*material))?;
+
+            Ok(rough.tidied(&materials[*material as usize], *material))
         })
         .collect::<Result<Vec<_>>>()?;
 
@@ -823,23 +858,36 @@ fn made(
     };
 
     let mut meshes = Vec::with_capacity(tidied.len());
+    let mut alternates = Vec::new();
 
-    let numbers: Vec<Option<usize>> = tidied
+    let numbers: Vec<[Option<usize>; 2]> = tidied
         .into_iter()
-        .map(|(mesh, _)| {
-            mesh.map(|mesh| {
+        .zip(&asked)
+        .map(|((mesh, _), asked)| {
+            let Some(mesh) = mesh else {
+                return [None; 2];
+            };
+
+            if asked.stands_in {
+                alternates.push(mesh);
+
+                [None, Some(alternates.len() - 1)]
+            } else {
                 meshes.push(mesh);
 
-                meshes.len() - 1
-            })
+                [Some(meshes.len() - 1), None]
+            }
         })
         .collect();
+    let variants = varied.variants(document, &numbers);
 
     let mut model = Model {
         textures: pictures.names,
         edged: pictures.edged,
         materials,
         meshes,
+        variants,
+        alternates,
         ..Model::default()
     };
 
@@ -876,8 +924,7 @@ fn made(
 
             let own: Vec<usize> = numbers[first..first + mesh.primitives.len()]
                 .iter()
-                .copied()
-                .flatten()
+                .filter_map(|[mesh, _]| *mesh)
                 .collect();
             let morphs = rigged.morphs_of(placed.index);
 
@@ -924,7 +971,8 @@ fn made(
     model.rig = Arc::new(rigged.rig);
 
     let model = model.in_hierarchies();
-    let report = model.meshes.iter().fold(report, |report, mesh| Tidied {
+    let every_mesh = model.meshes.iter().chain(&model.alternates);
+    let report = every_mesh.fold(report, |report, mesh| Tidied {
         clusters: report.clusters + mesh.hierarchy.clusters.len() as u64,
         at_the_coarsest: report.at_the_coarsest + mesh.hierarchy.triangles_at_the_coarsest(),
         ..report

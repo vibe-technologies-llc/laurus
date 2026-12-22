@@ -521,6 +521,14 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
 
 - **Entities of one file, `nits`, `kelvin` and `Guise` share their meshes** (`Shade`, `models.rs`); the guise says whether the
   model is drawn whole, as a cloth (`cloth.md`) or with the pieces it breaks into (`breaking.md`).
+- **`model.variant` names what the model wears** of the variants of its materials (`asset.md`), by a name because a name is
+  what its maker gave and what stays when they are put in another order. It is text like any other field, so a script, a
+  prefab, a style and a cutscene set it, and changing it brings the model in dressed so, as another `nits` that no redress reaches
+  does (`a_model_wears_the_variant_a_scene_names_and_the_one_a_script_changes_it_to`); until then it goes on as it was.
+  A name the model has not is said once and the model shown as it was made
+  (`a_model_with_no_variant_of_that_name_is_shown_as_it_was_made`). A `Dress`, the file and the variant, is what the
+  weave of a cloth and the pieces of a thing that breaks are kept by, since a variant may bring meshes of its own;
+  the shape it is solid by is the file's alone.
 - **What a running game asks for is brought in while it plays.** `Models` goes each frame over what is asked
   for, each thing once however many ask for it, sends for what is lacking one model at a time on a thread of its own,
   what is seen before what is only felt or moved by and the one asked for longest first, and takes it in between two frames; what nothing has worn for half a minute is let go of

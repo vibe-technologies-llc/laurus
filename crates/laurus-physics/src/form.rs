@@ -6,6 +6,7 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
+use laurus_scene::Dress;
 use rapier3d_f64::{
     parry::utils::Array2,
     prelude::{Pose, Rotation, SharedShape, Vector},
@@ -45,7 +46,7 @@ pub struct Cuts {
 #[derive(Default, Resource)]
 pub struct Forms {
     cast: HashMap<(String, Cast), Form>,
-    chips: HashMap<(String, Cuts), Vec<Form>>,
+    chips: HashMap<(Dress, Cuts), Vec<Form>>,
     cast_anew: HashSet<String>,
     barriers: HashMap<String, Arc<Barrier>>,
     changes_of_the_barriers: u64,
@@ -255,8 +256,9 @@ impl Forms {
         }
     }
 
-    pub fn keep_chips(&mut self, file: String, cuts: Cuts, chips: Vec<Form>) {
-        let before = self.chips.insert((file.clone(), cuts), chips);
+    pub fn keep_chips(&mut self, of: Dress, cuts: Cuts, chips: Vec<Form>) {
+        let file = of.file.clone();
+        let before = self.chips.insert((of, cuts), chips);
 
         if before.is_some() {
             self.cast_anew.insert(file);
@@ -286,7 +288,7 @@ impl Forms {
         }
 
         self.cast.retain(|(of, _), _| of != file);
-        self.chips.retain(|(of, _), _| of != file);
+        self.chips.retain(|(of, _), _| of.file != file);
     }
 
     pub fn casts_of(&self, file: &str) -> BTreeSet<Cast> {
@@ -305,9 +307,9 @@ impl Forms {
         self.of(file, cast).is_some()
     }
 
-    pub(crate) fn of_a_shard(&self, file: &str, shard: &Shard) -> Option<&Form> {
+    pub(crate) fn of_a_shard(&self, of: Dress, shard: &Shard) -> Option<&Form> {
         self.chips
-            .get(&(file.to_owned(), shard.cuts()))?
+            .get(&(of, shard.cuts()))?
             .get(shard.number as usize)
     }
 
