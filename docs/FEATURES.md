@@ -226,8 +226,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   is played.
 - [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, and the time it has
   lain still and a rise half done kept by a save.
-- [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
-  into pieces that fall as bodies of their own where it is struck hard enough.
+- [S] **Breaking many things at once** (`breaking.md`): what breaks in one step spread over several, so a row of walls
+  struck together does not make a late frame.
+- [S] **What strikes goes through** (`breaking.md`): what breaks a thing carries on with the speed it has left, where it
+  now bounces off as it would from the whole.
+- [M] **Cloth, further** (`cloth.md`): cloth that meets itself and other cloth, and thin solids met by its triangles and
+  not by its corners alone.
 - [M] **Who joined, further** (`net.md`): getting into a vehicle, driving it and flying for one who joined, predicted as their
   walk is; what they shove moving at once; the wheels and screws of what others drive turning; which side a wall is on that another runs along,
   which their figure needs to lean the right way; and the greeting telling a scene
