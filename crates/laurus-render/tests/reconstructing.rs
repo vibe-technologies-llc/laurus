@@ -182,7 +182,7 @@ fn a_cut_remembers_nothing_of_what_was_seen_and_the_frame_after_it_remembers_aga
 
     let begun_anew = account_after(&mut eye, 1);
 
-    eye.cuts();
+    eye.jumps();
 
     let cut = account_after(&mut eye, 1);
     let after = account_after(&mut eye, 1);

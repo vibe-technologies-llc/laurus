@@ -216,7 +216,7 @@ pub struct Eye {
     pub(crate) clouding: Clouding,
     before: Option<Looked>,
     traced_before: Option<Size>,
-    is_cut: bool,
+    has_jumped: bool,
     settled: u32,
     rays_counted: u32,
     index: u32,
@@ -609,9 +609,9 @@ impl Eye {
         self.rays_counted = 0;
     }
 
-    pub const fn cuts(&mut self) {
+    pub const fn jumps(&mut self) {
         self.start_over();
-        self.is_cut = true;
+        self.has_jumped = true;
     }
 
     pub const fn settled(&self) -> u32 {
@@ -720,7 +720,7 @@ impl Eye {
 
         let lights_numbered = self.lights_numbered;
         let same_lights = lights_numbered == self.lights_seen;
-        let last = self.before.as_ref().filter(|_| !self.is_cut);
+        let last = self.before.as_ref().filter(|_| !self.has_jumped);
         let follows = last.is_some_and(|before| {
             before.effort.reconstructed && before.shown == shown && before.effort.lit == effort.lit
         });
@@ -1004,7 +1004,7 @@ impl Eye {
             .collect();
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
-        self.is_cut = false;
+        self.has_jumped = false;
         self.settled = if is_waiting { 0 } else { readied.settled + 1 };
         self.rays_counted = if readied.counts_rays {
             self.rays_counted.saturating_add(1)

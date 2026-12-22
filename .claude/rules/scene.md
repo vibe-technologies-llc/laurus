@@ -373,7 +373,7 @@ gone = true
   is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene, and `another_after` has the players of the one before.
 - **A session tells the renderer when the view has jumped** (`Cuts`, `cuts.rs`): when it looks through other eyes than a frame
   before, when the eyes moved farther than anything carries them (340 m/s, and two metres at least), and when a scene is started
-  over or a save comes back. The frame then follows nothing (`Eye::cuts`, `render.md`) and no ghost of where one was is left
+  over or a save comes back. The frame then follows nothing (`Eye::jumps`, `render.md`) and no ghost of where one was is left
   (`a_step_across_the_world_is_a_cut_and_the_frame_after_it_is_not`).
 - **`Kept` goes from scene to scene**: plain values by name, `keep` and `kept` for scripts. Started over,
   it is what it was as the scene began. An entity is of its own scene and is refused. What outlives the game is recorded

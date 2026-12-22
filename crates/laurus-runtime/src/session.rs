@@ -171,7 +171,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
 
         Wish::StartOver => {
             stage.start_over(makes.another_after(&stage.game)?)?;
-            playing.eye.cuts();
+            playing.eye.jumps();
         }
 
         Wish::Save { slot, by } => stage.save(slot, Some(*by))?,
@@ -187,7 +187,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             }
 
             stage.comes_back(path, saved, makes.another_after(&stage.game)?)?;
-            playing.eye.cuts();
+            playing.eye.jumps();
         }
     }
 
@@ -1227,7 +1227,7 @@ impl Session {
                 };
 
                 if playing.cuts.is_one_to(looking, passed) {
-                    playing.eye.cuts();
+                    playing.eye.jumps();
                 }
 
                 playing.stage.also_shows(overseen.beside.iter().copied());

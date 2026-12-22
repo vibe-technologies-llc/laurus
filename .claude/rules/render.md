@@ -456,7 +456,7 @@ the tracer's and stays ours whichever runs, and so does the fog, filtered at hal
   and the traced size before. A view that does not follow starts it over; a change of how much is traced does not,
   since every history is read through `sizeBefore`
   (`a_view_that_does_not_follow_starts_the_reconstruction_over_and_a_change_of_what_is_traced_does_not`). A cut
-  is told by whoever holds the eye (`Eye::cuts`): the next frame follows nothing, so every history here, the reservoirs, the
+  is told by whoever holds the eye (`Eye::jumps`): the next frame follows nothing, so every history here, the reservoirs, the
   fog's and `resolved`'s start over, and an upscaler and the making of frames between are told as much. The meter goes on, as an eye
   that adapts does (`a_cut_remembers_nothing_of_what_was_seen_and_the_frame_after_it_remembers_again`; `scene.md` says when
   a session tells one).
@@ -723,7 +723,7 @@ beside (`bytes_of_a_hierarchy`, which `makes_do` counts before textures are give
   was passed over: it blocks the edges that the heat is looked at for. What is told beside the frame (`Rays`) stays each
   frame's own count, which the pane averages itself (`editor.md`).
 - **The mean starts over** where nothing it holds is true any more: the first frame a pixel is counted, a frame after one
-  that was not counted (`counts_rays`, so asking for the picture again never shows an old one), `Eye::start_over` (`Eye::cuts`,
+  that was not counted (`counts_rays`, so asking for the picture again never shows an old one), `Eye::start_over` (`Eye::jumps`,
   and the end of the frames that meter the light) and a change of the traced size, where the records held no longer fit
   their size and are made again (`a_change_of_traced_size_starts_the_count_of_frames_over_and_nothing_leaks_across`).
 - **It costs the two small passes, about eighty microseconds at 1920x1080 (`unrayed` 19, `rayed` 59 with the mean, 28
