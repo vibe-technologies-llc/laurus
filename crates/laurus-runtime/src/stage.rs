@@ -380,7 +380,7 @@ pub(crate) fn as_the_world_sees(world: &Everything, view: View) -> View {
 }
 
 fn seen_flat(view: &View, size: Size) -> Option<Seen> {
-    let flat = view.flat?;
+    let flat = view.flat.filter(|_| view.toward == Vec3::NEG_Z)?;
     let high = f64::from(flat.high);
     let aspect = f64::from(size.width.max(1)) / f64::from(size.height.max(1));
 
@@ -1412,7 +1412,7 @@ impl Stage {
     }
 
     pub fn is_seen_by(&mut self, view: &View, size: Size) {
-        let view = self.as_the_scene_sees(*view);
+        let view = self.as_it_is_looked_at(*view);
 
         self.angle_of_a_pixel = angle_of_a_pixel(&view, size);
 
@@ -1835,6 +1835,13 @@ impl Stage {
 
     pub fn as_the_scene_sees(&self, view: View) -> View {
         as_the_world_sees(&self.game.world, view)
+    }
+
+    pub fn as_it_is_looked_at(&self, view: View) -> View {
+        match self.flat() {
+            Some(flat) => flattened(view, Some(&flat)),
+            None => view,
+        }
     }
 
     pub fn flat(&self) -> Option<scene::Flat> {

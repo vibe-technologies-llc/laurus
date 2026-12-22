@@ -34,6 +34,8 @@ pub enum Error {
     NoSuchPane { word: String },
     #[error("{word} is no workspace of the editor; it has build, animate, script and measure")]
     NoSuchWorkspace { word: String },
+    #[error("the viewport is parted into one, two or four views, and not into {word}")]
+    NoSuchSplit { word: String },
     #[error("{word} is no language laurus knows; one is said by its code, as en or ar")]
     NoSuchLanguage { word: String },
     #[error("{word} is one word too many")]

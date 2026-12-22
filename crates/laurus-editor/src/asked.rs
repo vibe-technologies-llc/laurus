@@ -10,6 +10,7 @@ use crate::{
     dock::{Pane, workspaces::Workspace},
     error::{Error, Result},
     shaping::Wielded,
+    views::Split,
 };
 
 const SCENES: &str = "scenes";
@@ -22,7 +23,7 @@ const SCALES: RangeInclusive<f32> = 0.5..=4.0;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
-              [--workspace name] [--finds text] [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
+              [--workspace name] [--views count] [--finds text] [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
               [--plays] [--project] [--language code]
               [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
               [--types text]
@@ -42,7 +43,8 @@ With --pane a pane is brought to the front: entities, view, scripts, parts, file
 messages, costs, graph, profiler, packs, free, motion, mind or timeline, with --script a script beside the
 scene, in the project or among the sources is open in the scripts pane, and with --plays
 the scene has played for a second. With --workspace the panes are laid out for one kind of
-work: build, animate, script or measure, and with --finds everything the editor does and holds
+work: build, animate, script or measure, with --views the viewport is parted into one, two or
+four views of the scene, and with --finds everything the editor does and holds
 is searched for a text.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
@@ -80,6 +82,7 @@ pub struct Stands {
     pub shapes: Option<Wielded>,
     pub pane: Option<Pane>,
     pub workspace: Option<Workspace>,
+    pub views: Option<Split>,
     pub finds: Option<String>,
     pub peeks: Option<String>,
     pub picks: Option<String>,
@@ -236,6 +239,13 @@ impl Asked {
                     );
                 }
 
+                "--views" => {
+                    let asked = value()?;
+
+                    stands.views =
+                        Some(Split::named(&asked).ok_or(Error::NoSuchSplit { word: asked })?);
+                }
+
                 "--size" => {
                     let asked = value()?;
 
@@ -305,6 +315,7 @@ mod tests {
         dock::{Pane, workspaces::Workspace},
         error::{Error, Result},
         shaping::{Sculpt, Wielded},
+        views::Split,
     };
 
     fn asked(line: &str) -> Result<Asked> {
@@ -347,7 +358,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --finds lamp --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --workspace measure --views four --finds lamp --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -358,6 +369,7 @@ mod tests {
                     shapes: Some(Wielded::Ground(Sculpt::Paint)),
                     pane: Some(Pane::Graph),
                     workspace: Some(Workspace::Measure),
+                    views: Some(Split::Four),
                     finds: Some("lamp".to_owned()),
                     peeks: Some("surface.diffuse".to_owned()),
                     picks: Some("panel.colour".to_owned()),
@@ -425,6 +437,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --workspace garden"),
             Err(Error::NoSuchWorkspace { word }) if word == "garden"
+        ));
+        assert!(matches!(
+            asked("bistro --views nine"),
+            Err(Error::NoSuchSplit { word }) if word == "nine"
         ));
         assert!(matches!(
             asked("bistro --scale 0"),

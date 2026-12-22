@@ -6,7 +6,7 @@ use laurus_platform::{Cursor, Event, Framing, Key, Size, Steer, Writing};
 use laurus_render::{Account, Area, Culled, Gpu, Overlay, Rays, Spot, Timed, View};
 use laurus_scene::Id;
 
-use crate::{error::Result, stage::Stage, telling::FrameTold};
+use crate::{beside::Beside, error::Result, stage::Stage, telling::FrameTold};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pointed {
@@ -53,6 +53,7 @@ pub struct Oversight {
     pub heard: Vec<Event>,
     pub cursor: Cursor,
     pub stands_at: Option<View>,
+    pub beside: Vec<Beside>,
     pub lets_the_pointer_go: bool,
     pub asks_what_is_at: Option<[u32; 2]>,
     pub asks_for_an_account: bool,
@@ -83,6 +84,7 @@ impl Overseer for Nobody {
             heard: around.events.to_vec(),
             cursor: Cursor::Arrow,
             stands_at: None,
+            beside: Vec::new(),
             lets_the_pointer_go: false,
             asks_what_is_at: None,
             asks_for_an_account: false,

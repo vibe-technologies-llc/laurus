@@ -650,7 +650,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   did has to be undone (`a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it`).
 - **An `Overseer` stands between the window and the stage** (`frame_under`, `overseer.rs`): shown the
   events and the stage before each frame, it answers where the world is seen, which events the game
-  hears, where to stand, and what to lay over it (`render.md`). Asked what is at a pixel, the next
+  hears, where to stand, what else to look at besides (`beside`, *Other eyes* in `render.md`), and what to lay over it. Asked what is at a pixel, the next
   frame says which entity and how far ahead, read from the G-buffer, so what is picked is what is
   seen. What the frame's graph did is asked for and answered the same way (`asks_for_an_account`), two frames
   later, and is nothing where nobody asked. `peeks_at` names a picture of that graph to be seen where the world is

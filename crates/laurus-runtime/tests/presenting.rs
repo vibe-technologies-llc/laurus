@@ -6,12 +6,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Decorations, Event, Size, Wait, Window as _};
-use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, Spot, View};
+use laurus_render::{Account, Area, Drawn, Flat, Named, Overlay, Sheets, Spot, View};
 use laurus_runtime::{
-    Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Pointed, Press, Record, Request,
-    Session, Stage, Step, Validation, Window, window_for,
+    Around, Beside, Effort, Error, Extent, EyeId, Game, Key, Lit, Nobody, Overseer, Oversight,
+    Pointed, Press, Record, Request, Session, Stage, Step, Validation, Window, window_for,
 };
 use laurus_scene::{Clock, Id};
 use laurus_script::Said;
@@ -782,6 +783,7 @@ impl Overseer for Editing {
             heard: Vec::new(),
             cursor: Cursor::Crosshair,
             stands_at: self.looks,
+            beside: Vec::new(),
             lets_the_pointer_go: true,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             asks_for_an_account: self.asks_for_an_account(),
@@ -1379,4 +1381,101 @@ fn the_screen_is_kept_lit_only_while_a_game_goes_on_before_whoever_plays_it() {
 
         session.frame().expect("a frame");
     }
+}
+
+#[test]
+fn who_oversees_a_scene_looks_at_it_straight_on_and_has_another_view_of_it_drawn_beside() {
+    struct Looking {
+        from_above: Option<View>,
+        looked: Vec<View>,
+        drew_another: Vec<bool>,
+    }
+
+    impl Overseer for Looking {
+        fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+            self.drew_another
+                .push(around.timed.iter().any(|timed| timed.pass == "other eyes"));
+
+            let asked = around.watched.as_mut().map(|watched| {
+                let free = watched.stage.view(None).expect("a view");
+                let from_above = View {
+                    toward: Vec3::NEG_Y,
+                    up: Vec3::NEG_Z,
+                    flat: Some(Flat { high: 8.0 }),
+                    ..free
+                };
+                let beside = Beside {
+                    eye: EyeId(7),
+                    view: free,
+                    size: Size {
+                        width: 64,
+                        height: 48,
+                    },
+                    effort: Effort {
+                        lit: Lit::Rasterized,
+                        ..watched.stage.fixed_quality()
+                    },
+                    reveals: None,
+                    one_frame_in: 1,
+                    rests_after: None,
+                };
+
+                self.looked.push(watched.view);
+
+                (from_above, beside)
+            });
+            let mut oversight = Nobody.oversees(around)?;
+
+            if let Some((from_above, beside)) = asked {
+                self.from_above = Some(from_above);
+                oversight.stands_at = Some(from_above);
+                oversight.beside = vec![beside];
+            }
+
+            Ok(oversight)
+        }
+
+        fn overlay(&self) -> Option<Overlay<'_>> {
+            None
+        }
+    }
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+    let mut looking = Looking {
+        from_above: None,
+        looked: Vec::new(),
+        drew_another: Vec::new(),
+    };
+    let began = Instant::now();
+
+    session
+        .edit(&scratch.path("scene.toml"), scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    while looking.looked.len() < 20 {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame_under(&mut looking).expect("a frame");
+    }
+
+    assert_eq!(looking.looked.last().copied(), looking.from_above);
+    assert_eq!(looking.drew_another.last(), Some(&true));
+    assert!(!looking.drew_another[0]);
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
 }

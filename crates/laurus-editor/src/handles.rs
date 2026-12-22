@@ -7,6 +7,7 @@ use laurus_scene::Standing;
 use crate::{camera::Camera, look};
 
 const COMPASS: f32 = 24.0;
+const SHORTEST_ARROW: f32 = 6.0;
 const LONG: f32 = 92.0;
 const PLANE_FROM: f32 = 0.22;
 const PLANE_TO: f32 = 0.42;
@@ -212,7 +213,9 @@ impl Handles {
                     self.moved_along()
                         .iter()
                         .filter_map(|&axis| {
-                            let tip = camera.shows(self.tip(camera, axis))?;
+                            let tip = camera
+                                .shows(self.tip(camera, axis))
+                                .filter(|tip| tip.distance(middle) >= SHORTEST_ARROW)?;
 
                             Some((Grip::Along(axis), off_a_line(pointer, [middle, tip])))
                         })
@@ -425,7 +428,7 @@ fn arrow_head(painter: &Painter, from: Pos2, tip: Pos2, colour: Color32) {
     let along = (tip - from).normalized();
     let aside = along.rot90();
 
-    if from.distance(tip) < 6.0 {
+    if from.distance(tip) < SHORTEST_ARROW {
         return;
     }
 

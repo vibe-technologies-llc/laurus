@@ -399,7 +399,7 @@ impl Playing {
 
         self.stage
             .filmed(Some(eye))
-            .unwrap_or_else(|| self.stage.as_the_scene_sees(eye))
+            .unwrap_or_else(|| self.stage.as_it_is_looked_at(eye))
     }
 
     fn is_being_played(&self) -> bool {
@@ -1219,6 +1219,7 @@ impl Session {
 
                 let view = playing.view();
 
+                playing.stage.also_shows(overseen.beside.iter().copied());
                 playing.stage.is_seen_by(&view, self.renderer.size());
                 playing.stage.hear(
                     self.sounding.as_mut().map(|sounding| &mut sounding.desk),

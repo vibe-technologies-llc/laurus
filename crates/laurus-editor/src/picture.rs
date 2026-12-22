@@ -117,6 +117,7 @@ pub fn taken(
     editor.shows(stands.shows);
     editor.holds_a_brush(stands.shapes);
     editor.turns_to(stands.workspace);
+    editor.splits(stands.views);
     editor.brings_up(stands.pane);
     editor.speaks(stands.language);
 
@@ -209,6 +210,7 @@ pub fn taken(
             .unwrap_or(Area::whole(size));
         peeks_at = overseen.peeks_at;
         view = overseen.stands_at.unwrap_or(view);
+        stage.also_shows(overseen.beside);
         stage.looks_from(view.position);
         stage.advance(FRAME);
         stage

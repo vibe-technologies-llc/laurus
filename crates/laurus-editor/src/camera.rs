@@ -1,7 +1,10 @@
-use egui::{Pos2, Rect, vec2};
+use egui::{Context, Pos2, Rect, vec2};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_render::{Exposure, View};
+use laurus_render::{Exposure, Standing as InTheWorld, View};
+use laurus_runtime::Stage;
 use laurus_scene::{Place, Standing, View as Seen};
+
+use crate::{face::stands_in_the_world, views::stood_back};
 
 const NEAREST: f32 = 0.02;
 const PAST_THE_NEAREST: f64 = 1.001;
@@ -23,6 +26,9 @@ pub struct Camera {
     pub toward: Vec3,
     half_height: f32,
     shown_in: Rect,
+    about: DVec3,
+    is_flat: bool,
+    is_an_onlooker: bool,
 }
 
 pub fn stood_and_seen(view: &View) -> (Standing, Seen) {
@@ -44,6 +50,14 @@ pub fn stood_and_seen(view: &View) -> (Standing, Seen) {
     };
 
     (stands, seen)
+}
+
+pub fn as_a_view_of(stage: &Stage, view: &View) -> View {
+    if stage.flat().is_some() {
+        *view
+    } else {
+        stood_back(view, view.toward)
+    }
 }
 
 pub fn rounded(place: &Place) -> Place {
@@ -87,8 +101,8 @@ impl Ray {
 }
 
 impl Camera {
-    pub fn of(view: &View, shown_in: Rect) -> Self {
-        let view = view.drawn();
+    pub fn of(looked: &View, shown_in: Rect) -> Self {
+        let view = looked.drawn();
         let toward = view.toward.normalize_or(Vec3::NEG_Z);
 
         let right = toward.cross(view.up).normalize_or(Vec3::X);
@@ -100,6 +114,36 @@ impl Camera {
             toward,
             half_height: (view.vertical_field * 0.5).tan(),
             shown_in,
+            about: looked.position,
+            is_flat: looked.flat.is_some(),
+            is_an_onlooker: false,
+        }
+    }
+
+    pub fn of_an_onlooker(view: &View, shown_in: Rect) -> Self {
+        Self {
+            is_an_onlooker: true,
+            ..Self::of(view, shown_in)
+        }
+    }
+
+    pub const fn shown_in(&self) -> Rect {
+        self.shown_in
+    }
+
+    pub const fn about(&self) -> DVec3 {
+        self.about
+    }
+
+    pub const fn is_flat(&self) -> bool {
+        self.is_flat
+    }
+
+    pub fn amid_the_world(&self, context: &Context, within: Rect, standing: InTheWorld) -> Rect {
+        if self.is_an_onlooker {
+            within
+        } else {
+            stands_in_the_world(context, within, standing)
         }
     }
 

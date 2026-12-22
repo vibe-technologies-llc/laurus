@@ -54,7 +54,7 @@ impl Stage {
         Screen::new(gpu, self.roots.clone(), &self.watcher)
     }
 
-    pub(crate) fn fixed_quality(&self) -> Effort {
+    pub fn fixed_quality(&self) -> Effort {
         let quality = match self.preview {
             Some(preview) if self.is_still() => preview.quality,
             _ => self.setting(QUALITY),

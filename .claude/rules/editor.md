@@ -432,6 +432,57 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   below the rows is the scroll area's own rest (`below_the_rows`), laid over it after the rows: a click there chooses
   nothing and a drop lands at the root.
 
+## Several views at once
+
+- **The Viewport pane is one view, two or four** (`Split`), and is one pane whichever: a pane a view would be docked, tabbed and stored
+  each on its own, and the world would have no one place in the window. Views part the pane in halves on whole pixels (`Divided`),
+  two along its longer side, and where one would be smaller than `LEAST_A_VIEW` fewer are shown, the one worked in always
+  (`views_part_the_whole_room_on_whole_pixels_and_none_lies_over_another`,
+  `a_room_too_small_for_every_view_keeps_the_one_worked_in`). One view is whichever was worked in, so it is how a view is
+  made to fill the pane and be put back.
+- **One is worked in, and it is the world of the frame**: the session's own eye, lit as the project is, with the interface of the
+  game, outlines, picking and flight. The others are eyes besides it (*Other eyes* in `render.md`), asked for as `Oversight`'s
+  `beside` and laid as pictures of egui whose texture is the number of an `EyeId`
+  (`four_views_part_the_pane_each_an_eye_of_its_own_and_one_is_the_only_one_the_frame_waits_for`).
+- **A press, a turn of the wheel or something carried over a view makes it the one worked in**, before that press is heard, so a handle
+  is gripped and a mark chosen in another view by one press and not two
+  (`what_is_pressed_in_another_view_is_chosen_and_dragged_there_at_the_first_press`,
+  `a_view_asks_what_is_seen_where_it_was_clicked_and_of_its_own_eye`). It never changes while a handle or a brush is held, while
+  one flies or while a file dropped waits to learn where it lies. The eye that was worked in gathers its light anew: the frame has one eye that
+  is traced, and it goes where the work is.
+- **Each keeps its own camera and what it shows** (`Showing`): the aspect, side by side or not, marks, solids, navigation, and how it is
+  seen (`Facing`). `Bench`'s `shows` is that of the view worked in, so every command and menu acts on that one, and is lent to
+  another only while its marks are painted (`each_view_keeps_its_own_camera_and_what_it_shows`). Navigation is drawn over the view
+  worked in alone, and there is no grid to show in any.
+- **A view is free or straight on**: from above, the front or the right, a far eye as that of a flat scene (`2d.md`), panned by the
+  middle or the right button and zoomed by the wheel. Turning keeps what is in the middle there and as large
+  (`a_view_turned_straight_and_back_still_looks_at_the_same_spot_as_large`,
+  `a_view_is_turned_straight_on_and_back_and_what_it_looked_at_stays_in_its_middle`). A view opened for the first time is Perspective,
+  Top, Front or Right by its number, about what the one worked in looks at and `TIMES_WIDER_AT_FIRST`. In a flat scene all are straight on along
+  -Z, each at its own height, and no other way is offered
+  (`every_view_of_a_flat_scene_is_straight_on_at_a_height_of_its_own`). The stage keeps such a view as it is looked at
+  (`as_it_is_looked_at`), where a `high` a scene writes outside of a flat one is still not heeded. What is placed from above lies on the ground, from the
+  side in the plane through the middle
+  (`a_view_from_above_is_panned_and_what_is_let_go_in_it_lies_on_the_ground_under_the_pointer`). It sees from outside all that stands before the
+  middle, so of a closed room its wall. An arrow that points at the eye is not gripped, or it would be held
+  instead of the two beside it.
+- **What is not seen in the others**: an outline and what hides a mark are drawn from the pictures of the frame's own eye, so what is chosen is boxed by
+  lines there with all that hangs from it (`what_is_chosen_is_boxed_with_all_that_hangs_from_it_in_the_views_not_worked_in`), and marks and
+  lines are drawn whole (`amid_the_world`). Handles are shown in each.
+- **A game is played in the view worked in** while the others look on, and none is turned to until it stops
+  (`a_game_is_played_in_the_view_worked_in_while_the_others_look_on`).
+- **How the pane is parted and which view is worked in belong to the workspace**, where each view stands to the scene, one for all
+  workspaces, as where one stood ever did. Both are said beside what was remembered before and never in place of it: an older memory opens as
+  one view where one stood, and an older editor stands where one last worked
+  (`a_scene_kept_before_there_were_views_stands_as_it_did_and_views_are_kept_beside_it`,
+  `views_stand_and_are_parted_as_they_were_when_the_editor_is_started_again`). Reset layout makes it one again.
+- **Views not worked in are lit by raster, drawn one frame in three by turns, and rest once still**: one of them a frame while anything
+  changes, and none otherwise, when a frame only reads what they saw. One that shows an aspect is lit as the game is, or it would show another
+  light than the one asked about. Measured on an RX 9070 XT in release beside other work, four views in a window of 1920x1080 (each 609x361), as the
+  card's time for the one drawn in a frame, half of 192 frames below the first number and nine in ten below the second: Sponza 0.39
+  and 0.47 ms, the bistro at night 0.40 and 2.4, by day 1.3 and 3.0, the dearest being the one from above, which sees the whole quarter at once.
+  Each holds 90 to 200 MB while its pane is seen (*What another eye sees* in `interface.md`).
+
 ## The Files pane
 
 The Files pane and file pickers share a list. A background thread checks directory modification times
@@ -971,7 +1022,7 @@ The Timeline pane (`panels/timeline.rs`) lays out, plays and edits a cutscene (`
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
   [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--language code]
-  [--workspace name] [--finds text]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  [--workspace name] [--views count] [--finds text]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
   front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, in a language of its tables,
   in a workspace, with the palette open over it and a text sought,
   the project's settings open over it or the hub instead of the scene, with what this person's editor remembers read and never written (`recalling`),

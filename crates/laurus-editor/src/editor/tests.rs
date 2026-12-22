@@ -51,6 +51,7 @@ mod spoken;
 mod tiles;
 mod timeline;
 mod touch;
+mod views;
 mod worn;
 
 use super::Editor;
@@ -255,6 +256,7 @@ impl Driven {
             .expect("a frame");
 
         self.view = overseen.stands_at.unwrap_or(self.view);
+        self.stage.also_shows(overseen.beside.iter().copied());
         self.stage.advance(FRAME);
         self.stage
             .lays_its_interface(overseen.world_in, &self.view)

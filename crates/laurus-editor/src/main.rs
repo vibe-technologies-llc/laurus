@@ -100,6 +100,8 @@ mod unsaved;
 #[cfg(target_os = "linux")]
 mod versions;
 #[cfg(target_os = "linux")]
+mod views;
+#[cfg(target_os = "linux")]
 mod window;
 
 #[cfg(target_os = "linux")]

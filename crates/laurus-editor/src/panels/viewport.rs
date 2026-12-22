@@ -1,9 +1,12 @@
-use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
+use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, mem, time::Duration};
 
-use egui::{Color32, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, vec2};
+use egui::{
+    Color32, Event as Heard, FontId, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke,
+    TextureId, Ui, Vec2, pos2, vec2,
+};
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
-use laurus_render::{Flat, Standing as InTheWorld, View};
-use laurus_runtime::{InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
+use laurus_render::{Flat, Reveal, Standing as InTheWorld, View};
+use laurus_runtime::{EyeId, InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
 use laurus_scene::{Decal, Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
@@ -19,13 +22,14 @@ use crate::{
     camera::Camera,
     document::{Document, Hand, Stood},
     dragging::{Does, Load, Mark, Refused, Where, Would},
-    face::stands_in_the_world,
     files::Found,
     glyph::Icon,
     handles::{Grip, Handles, paint_the_axes},
     look,
+    memory::{Eyed, Stood as Remembered},
     moving::is_held_by_a_joint,
     timing::Keying,
+    views::{FREELY_AT_FIRST, Facing, MOST_VIEWS, Showing, metres_to_the_middle, seen},
 };
 
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
@@ -49,6 +53,9 @@ const THE_SAME_SPOT: f32 = 4.0;
 const NEARER_THAN_A_LABEL: f32 = 0.99;
 const LEAST_HIGH: f32 = 0.05;
 const MOST_HIGH: f32 = 1e5;
+const EYES_OF_THE_VIEWS: u64 = u64::MAX - MOST_VIEWS as u64;
+const TIMES_WIDER_AT_FIRST: f32 = 3.0;
+const WHOLE_PICTURE: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 
 fn would_land_in_the_view(load: &Load) -> Option<Would> {
     match load {
@@ -136,6 +143,27 @@ struct Marks {
     marks: Vec<(Id, Icon)>,
 }
 
+#[derive(Default)]
+struct Boxes {
+    made_of: Option<([u64; 2], BTreeSet<Id>)>,
+    around: Vec<(Id, Id)>,
+}
+
+#[derive(Clone, Copy)]
+struct Held {
+    stands: View,
+    shows: Showing,
+    metres_to_the_middle: f32,
+    freely: Vec3,
+}
+
+pub struct Onlooker {
+    pub eye: EyeId,
+    pub view: View,
+    pub shown_in: Rect,
+    pub reveals: Option<Reveal>,
+}
+
 pub struct Viewport {
     pub shown_in: Rect,
     pub is_shown: bool,
@@ -145,19 +173,25 @@ pub struct Viewport {
     pub stands_at: Option<View>,
     pub brushes: Brushes,
     pub would_stand: Option<DVec3>,
+    pub beside: Vec<Onlooker>,
+    held: [Option<Held>; MOST_VIEWS],
+    worked_in: usize,
     gripped: Option<Gripped>,
     pointing: Option<Pointing>,
     stepped: Option<Stepped>,
     marks: Marks,
+    boxes: Boxes,
     all_felt: AllFelt,
     dollies: Dollies,
     metres_to_the_middle: f32,
+    freely: Vec3,
     in_a_plane: bool,
 }
 
 pub struct Sight<'a> {
     pub stage: &'a Stage,
     pub view: View,
+    pub stood: View,
     pub found: Option<Option<Pointed>>,
     pub passed: Duration,
 }
@@ -176,10 +210,15 @@ impl Default for Viewport {
             pointing: None,
             stepped: None,
             marks: Marks::default(),
+            boxes: Boxes::default(),
             all_felt: AllFelt::default(),
             dollies: Dollies::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
+            freely: FREELY_AT_FIRST,
             would_stand: None,
+            beside: Vec::new(),
+            held: [None; MOST_VIEWS],
+            worked_in: 0,
             in_a_plane: false,
         }
     }
@@ -213,6 +252,32 @@ impl Marks {
             })
             .take(MOST_MARKS)
             .map(|(id, written)| (id.clone(), glyph_of(written)))
+            .collect();
+    }
+}
+
+impl Boxes {
+    fn follow(&mut self, document: &Document, chosen: &BTreeSet<Id>) {
+        let now = [document.serial(), document.revision()];
+        let is_the_same = self
+            .made_of
+            .as_ref()
+            .is_some_and(|(made_of, of)| *made_of == now && of == chosen);
+
+        if is_the_same {
+            return;
+        }
+
+        self.made_of = Some((now, chosen.clone()));
+        self.around = chosen
+            .iter()
+            .flat_map(|id| {
+                document
+                    .with_all_below([id.clone()])
+                    .into_iter()
+                    .map(|below| (below, id.clone()))
+            })
+            .take(MOST_OUTLINED)
             .collect();
     }
 }
@@ -263,10 +328,11 @@ pub fn around(stage: &Stage, ids: &BTreeSet<Id>) -> Option<(DVec3, f32)> {
         .then(|| ((least + most) * 0.5, ((most - least).length() * 0.5) as f32))
 }
 
-fn in_the_plane_of(view: View, flat: Option<&laurus_scene::Flat>) -> View {
+fn in_the_plane_of(view: View, flat: Option<&laurus_scene::Flat>, facing: Facing) -> View {
     match (view.flat, flat) {
-        (Some(_), None) => View { flat: None, ..view },
-        (None, None) => view,
+        (None, None) if facing == Facing::Freely => view,
+        (Some(_), None) if facing == Facing::Freely => View { flat: None, ..view },
+        (_, None) => seen(&view, METRES_AHEAD_AT_FIRST, facing, view.toward),
 
         (held, Some(flat)) => View {
             toward: Vec3::NEG_Z,
@@ -286,11 +352,189 @@ fn turned(view: &View, right: f32, up: f32) -> Mat3 {
 }
 
 impl Viewport {
-    pub fn forgets(&mut self) {
+    pub fn forgets(&mut self, bench: &mut Bench) {
+        bench.shows.seen = Facing::default();
         *self = Self {
             shown_in: self.shown_in,
             ..Self::default()
         };
+    }
+
+    pub fn sees_from(&mut self, facing: Facing, view: &View, bench: &mut Bench) {
+        if view.flat.is_none() {
+            self.freely = view.toward;
+        }
+
+        self.stands_at = Some(seen(view, self.metres_to_the_middle, facing, self.freely));
+        self.metres_to_the_middle = metres_to_the_middle(view, self.metres_to_the_middle);
+        bench.shows.seen = facing;
+    }
+
+    pub fn views_stood(&self, view: &View, bench: &Bench) -> Vec<Eyed> {
+        let stood: Vec<Eyed> = (0..MOST_VIEWS)
+            .filter_map(|number| {
+                let (stands, from) = if number == self.worked_in {
+                    (*view, bench.shows.seen)
+                } else {
+                    let held = self.held[number]?;
+
+                    (held.stands, held.shows.seen)
+                };
+
+                Some(Eyed {
+                    view: number,
+                    at: stands.position,
+                    toward: stands.toward,
+                    from,
+                    high: stands.flat.map(|flat| flat.high),
+                })
+            })
+            .collect();
+
+        match stood.as_slice() {
+            [
+                Eyed {
+                    view: 0,
+                    from: Facing::Freely,
+                    high: None,
+                    ..
+                },
+            ] => Vec::new(),
+            _ => stood,
+        }
+    }
+
+    pub fn stands_where_it_stood(&mut self, stood: &Remembered, view: &View, bench: &mut Bench) {
+        let stands = |at, toward, high: Option<f32>| View {
+            position: at,
+            toward,
+            up: Vec3::Y,
+            flat: high.map(|high| Flat { high }),
+            ..*view
+        };
+
+        for eyed in &stood.views {
+            self.held[eyed.view] = Some(Held {
+                stands: stands(eyed.at, eyed.toward, eyed.high),
+                shows: Showing {
+                    seen: eyed.from,
+                    ..Showing::default()
+                },
+                metres_to_the_middle: METRES_AHEAD_AT_FIRST,
+                freely: FREELY_AT_FIRST,
+            });
+        }
+
+        self.worked_in = 0;
+        self.stands_at = Some(match self.held[0].take() {
+            Some(first) => {
+                bench.shows.seen = first.shows.seen;
+
+                first.stands
+            }
+
+            None => stands(stood.at, stood.toward, None),
+        });
+    }
+
+    fn worked_in_as_held(&self, bench: &Bench, sight: &Sight<'_>) -> Held {
+        let stands = self.stands_at.unwrap_or(sight.stood);
+
+        Held {
+            stands,
+            shows: bench.shows,
+            metres_to_the_middle: self.metres_to_the_middle,
+            freely: if stands.flat.is_some() {
+                self.freely
+            } else {
+                stands.toward
+            },
+        }
+    }
+
+    fn begins(&self, number: usize, bench: &Bench, sight: &Sight<'_>) -> Held {
+        let beside = self.worked_in_as_held(bench, sight);
+        let facing = Facing::ALL[number];
+
+        let straight = seen(
+            &beside.stands,
+            beside.metres_to_the_middle,
+            facing,
+            beside.freely,
+        );
+        let times = if beside.stands.flat.is_some() {
+            1.0
+        } else {
+            TIMES_WIDER_AT_FIRST
+        };
+        let wider = |flat: Flat| Flat {
+            high: flat.high * times,
+        };
+
+        Held {
+            stands: if sight.stage.flat().is_some() {
+                beside.stands
+            } else {
+                View {
+                    flat: straight.flat.map(wider),
+                    ..straight
+                }
+            },
+            shows: Showing {
+                seen: facing,
+                ..Showing::default()
+            },
+            metres_to_the_middle: metres_to_the_middle(&beside.stands, beside.metres_to_the_middle),
+            freely: beside.freely,
+        }
+    }
+
+    fn turns_to(&mut self, number: usize, bench: &mut Bench, sight: &Sight<'_>) {
+        let left = self.worked_in_as_held(bench, sight);
+        let taken = self.held[number]
+            .take()
+            .unwrap_or_else(|| self.begins(number, bench, sight));
+
+        self.held[self.worked_in] = Some(left);
+        self.worked_in = number;
+        self.stands_at = Some(taken.stands);
+        self.metres_to_the_middle = taken.metres_to_the_middle;
+        self.freely = taken.freely;
+        self.pointing = None;
+        self.stepped = None;
+        bench.shows = taken.shows;
+        bench.divided.worked_in = number;
+    }
+
+    fn is_turned_to(&self, ui: &Ui, bench: &Bench, views: &[(usize, Response)]) -> Option<usize> {
+        let awaits_a_spot = self
+            .pointing
+            .as_ref()
+            .is_some_and(|pointing| matches!(pointing.why, Why::Placing(_) | Why::Dropping(_)));
+
+        if self.is_at_work() || self.is_flying || awaits_a_spot {
+            return None;
+        }
+
+        let is_meant = ui.input(|input| {
+            input.pointer.any_pressed()
+                || input
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, Heard::MouseWheel { .. }))
+        });
+
+        views
+            .iter()
+            .find(|(_, response)| {
+                is_meant && response.hovered()
+                    || bench
+                        .dragging
+                        .over(ui, response.rect)
+                        .and_then(would_land_in_the_view)
+                        .is_some()
+            })
+            .map(|(number, _)| *number)
     }
 
     pub fn asks_what_is_at(&self, pixels_a_point: f32) -> Option<[u32; 2]> {
@@ -314,7 +558,11 @@ impl Viewport {
 
         if view.flat.is_some() {
             self.stands_at = Some(View {
-                position: DVec3::new(centre.x, centre.y, view.position.z),
+                position: if self.in_a_plane {
+                    DVec3::new(centre.x, centre.y, view.position.z)
+                } else {
+                    centre
+                },
                 flat: Some(Flat {
                     high: camera.high_to_see(radius.max(0.05)),
                 }),
@@ -337,33 +585,71 @@ impl Viewport {
         sight: Option<&Sight<'_>>,
         views: &[(String, View)],
     ) {
-        let response = ui.allocate_rect(
-            ui.available_rect_before_wrap(),
-            Sense::click_and_drag() | Sense::hover(),
-        );
+        let whole = ui.available_rect_before_wrap();
+        let hears = Sense::click_and_drag() | Sense::hover();
 
-        self.shown_in = response.rect;
         self.is_shown = true;
-        self.is_hovered = response.hovered();
 
         let Some(sight) = sight else {
+            let response = ui.allocate_rect(whole, hears);
+
+            self.shown_in = whole;
+            self.is_hovered = response.hovered();
             self.is_flying = false;
 
             return;
         };
+
+        ui.allocate_rect(whole, Sense::hover());
+
+        let mut views_there: Vec<(usize, Response)> = bench
+            .divided
+            .within(whole, ui.pixels_per_point())
+            .into_iter()
+            .map(|(number, rect)| {
+                let id = ui.scope_id().with(("view", number));
+
+                (number, ui.interact(rect, id, hears))
+            })
+            .collect();
+
+        if !bench.plays {
+            let turned = self
+                .is_turned_to(ui, bench, &views_there)
+                .unwrap_or(bench.divided.worked_in);
+
+            if turned != self.worked_in {
+                self.turns_to(turned, bench, sight);
+            }
+        }
+
+        let worked_in = views_there
+            .iter()
+            .position(|(number, _)| *number == bench.divided.worked_in)
+            .unwrap_or_default();
+        let is_divided = views_there.len() > 1;
+        let (_, response) = views_there.remove(worked_in);
+
+        self.shown_in = response.rect;
+        self.is_hovered = response.hovered();
+
+        if !views_there.is_empty() {
+            self.looks_on(ui, bench, sight, (whole, &views_there));
+        }
+
         let held = self.stands_at.unwrap_or(sight.view);
 
-        let mut view = in_the_plane_of(held, sight.stage.flat().as_ref());
+        let mut view = in_the_plane_of(held, sight.stage.flat().as_ref(), bench.shows.seen);
 
         if view != held {
             self.stands_at = Some(view);
         }
 
-        self.in_a_plane = view.flat.is_some();
+        self.in_a_plane = sight.stage.flat().is_some();
 
         let camera = Camera::of(&view, self.shown_in);
 
-        bench.ahead = if self.in_a_plane {
+        bench.ahead = if view.flat.is_some() {
             view.position
         } else {
             camera.at + (camera.toward * self.metres_to_the_middle.min(FARTHEST_PLACED)).as_dvec3()
@@ -465,6 +751,15 @@ impl Viewport {
             painter.galley(start + vec2(look::PAD, look::SMALL), text, look::TEXT);
         }
 
+        if is_divided {
+            painter.rect_stroke(
+                self.shown_in,
+                0.0,
+                look::hairline(ui.ctx(), look::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+        }
+
         let pointed = PointedAt {
             at: pointer,
             is_over_it: response.hovered(),
@@ -488,6 +783,118 @@ impl Viewport {
                 is_shaped: shapes,
             },
         );
+    }
+
+    fn looks_on(
+        &mut self,
+        ui: &Ui,
+        bench: &mut Bench,
+        sight: &Sight<'_>,
+        (whole, others): (Rect, &[(usize, Response)]),
+    ) {
+        let between = ui.painter_at(whole);
+
+        for gap in [
+            whole.with_min_x(self.shown_in.right()),
+            whole.with_max_x(self.shown_in.left()),
+            whole.with_min_y(self.shown_in.bottom()),
+            whole.with_max_y(self.shown_in.top()),
+        ] {
+            between.rect_filled(gap, 0.0, look::UNDER_ALL);
+        }
+
+        for (number, response) in others {
+            let mut held = match self.held[*number] {
+                Some(held) => held,
+                None => self.begins(*number, bench, sight),
+            };
+
+            held.stands =
+                in_the_plane_of(held.stands, sight.stage.flat().as_ref(), held.shows.seen);
+            self.held[*number] = Some(held);
+            self.shows_an_onlooker(ui, bench, sight, (*number, response, held));
+        }
+    }
+
+    fn shows_an_onlooker(
+        &mut self,
+        ui: &Ui,
+        bench: &mut Bench,
+        sight: &Sight<'_>,
+        (number, response, held): (usize, &Response, Held),
+    ) {
+        let shown_in = response.rect;
+        let eye = EyeId(EYES_OF_THE_VIEWS + number as u64);
+        let painter = ui.painter_at(shown_in);
+
+        painter.image(
+            TextureId::User(eye.0),
+            shown_in,
+            WHOLE_PICTURE,
+            Color32::WHITE,
+        );
+        self.beside.push(Onlooker {
+            eye,
+            view: held.stands,
+            shown_in,
+            reveals: held.shows.reveal(),
+        });
+
+        if !bench.plays {
+            let camera = Camera::of_an_onlooker(&held.stands, shown_in);
+            let of_the_view_worked_in = mem::replace(&mut bench.shows, held.shows);
+
+            self.box_what_is_chosen(bench, sight.stage, &camera, &painter);
+            self.outline(bench, sight.stage, &camera, &painter);
+            self.dollies.paint(bench, sight.stage, &camera, &painter);
+            self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
+            senses::paint(bench, sight.stage, &camera, &painter);
+            self.mark(bench, sight.stage, &camera, &painter, None);
+
+            if let Some(handles) = self.handles(bench, sight.stage) {
+                let held = self.gripped.as_ref().map(|gripped| gripped.grip);
+
+                handles.paint(bench.tool, held, &camera, &painter);
+            }
+
+            bench.shows = of_the_view_worked_in;
+            paint_the_axes(
+                &camera,
+                shown_in.left_bottom() + vec2(42.0, -42.0),
+                &painter,
+            );
+        }
+
+        self.names(ui, (number, response, held), &painter);
+    }
+
+    fn names(
+        &self,
+        ui: &Ui,
+        (number, response, held): (usize, &Response, Held),
+        painter: &egui::Painter,
+    ) {
+        let seen =
+            if held.stands.flat.is_some() && held.stands.toward == Vec3::NEG_Z && self.in_a_plane {
+                format!("View {}", number + 1)
+            } else {
+                held.shows.seen.title().to_owned()
+            };
+        let said = match held.shows.reveals {
+            Some(aspect) => format!("{seen}: {}", look::spoken(aspect.name())),
+            None => seen,
+        };
+        let text = painter.layout_no_wrap(
+            said.clone(),
+            FontId::new(look::BODY, look::medium()),
+            look::TEXT,
+        );
+        let size = text.size() + vec2(2.0 * look::PAD, 2.0 * look::SMALL);
+        let within = Rect::from_min_size(response.rect.left_top() + Vec2::splat(look::PAD), size);
+
+        look::named(ui, response, &said);
+        painter.rect_filled(within, look::ROUND, look::GLASS);
+        painter.galley(within.min + vec2(look::PAD, look::SMALL), text, look::TEXT);
     }
 
     fn shows_that_it_plays(&self, ui: &Ui) {
@@ -520,7 +927,10 @@ impl Viewport {
             }
 
             (Why::Choosing { adds, .. }, Some(pointed)) => {
-                self.metres_to_the_middle = pointed.metres_ahead;
+                if !camera.is_flat() {
+                    self.metres_to_the_middle = pointed.metres_ahead;
+                }
+
                 bench.choose(&pointed.id, adds);
                 bench.scrolls_to_the_foremost = true;
             }
@@ -565,6 +975,18 @@ impl Viewport {
             return ray
                 .meets_plane(DVec3::ZERO, Vec3::Z)
                 .unwrap_or_else(|| ray.point(self.metres_to_the_middle));
+        }
+
+        if camera.is_flat() {
+            let (through, facing) = if camera.toward == Vec3::NEG_Y {
+                (DVec3::ZERO, Vec3::Y)
+            } else {
+                (camera.about(), camera.toward)
+            };
+
+            return ray
+                .meets_plane(through, facing)
+                .unwrap_or_else(|| camera.about());
         }
 
         ray.meets_plane(DVec3::ZERO, Vec3::Y)
@@ -770,7 +1192,7 @@ impl Viewport {
         if pans {
             let moved_by = response.drag_delta() * metres_a_point;
 
-            view.position += DVec3::new(f64::from(-moved_by.x), f64::from(moved_by.y), 0.0);
+            view.position += (camera.up * moved_by.y - camera.right * moved_by.x).as_dvec3();
             moved = true;
         }
 
@@ -780,7 +1202,9 @@ impl Viewport {
             && scrolled != 0.0
             && !self.brushes.hold_the_wheel
             && let Some(pointer) = response.hover_pos()
-            && let Some(under) = camera.ray(pointer).meets_plane(view.position, Vec3::Z)
+            && let Some(under) = camera
+                .ray(pointer)
+                .meets_plane(view.position, camera.toward)
         {
             let high =
                 (flat.high * (-scrolled * NEARER_A_POINT).exp()).clamp(LEAST_HIGH, MOST_HIGH);
@@ -1030,8 +1454,8 @@ impl Viewport {
     }
 
     fn metres_off(&self, camera: &Camera, at: DVec3) -> f64 {
-        if self.in_a_plane {
-            f64::from(camera.metres_a_point_at(at) * self.shown_in.height())
+        if camera.is_flat() {
+            f64::from(camera.metres_a_point_at(at) * camera.shown_in().height())
         } else {
             (at - camera.at).length()
         }
@@ -1047,7 +1471,7 @@ impl Viewport {
     ) -> Option<Id> {
         let document = bench.document.as_ref()?;
 
-        if !bench.shows_what_is_not_seen {
+        if !bench.shows.what_is_not_seen {
             return None;
         }
 
@@ -1071,7 +1495,7 @@ impl Viewport {
                 continue;
             };
 
-            if !self.shown_in.expand(AROUND_A_MARK).contains(at) {
+            if !camera.shown_in().expand(AROUND_A_MARK).contains(at) {
                 continue;
             }
 
@@ -1086,10 +1510,10 @@ impl Viewport {
             };
 
             let within = Rect::from_center_size(at, Vec2::splat(AROUND_A_MARK * 2.0 + 2.0))
-                .intersect(self.shown_in);
+                .intersect(camera.shown_in());
             let ahead = (standing.at - camera.at).dot(camera.toward.as_dvec3()) as f32;
 
-            let within = stands_in_the_world(
+            let within = camera.amid_the_world(
                 painter.ctx(),
                 within,
                 InTheWorld {
@@ -1130,11 +1554,40 @@ impl Viewport {
             return;
         };
 
-        if bench.shows_what_is_felt && self.gripped.is_none() {
+        if bench.shows.what_is_felt && self.gripped.is_none() {
             self.all_felt.follow(document);
         }
 
         self.all_felt.paint(bench, stage, camera, painter);
+    }
+
+    fn box_what_is_chosen(
+        &mut self,
+        bench: &Bench,
+        stage: &Stage,
+        camera: &Camera,
+        painter: &egui::Painter,
+    ) {
+        let Some(document) = &bench.document else {
+            return;
+        };
+
+        if self.gripped.is_none() {
+            self.boxes.follow(document, &bench.chosen);
+        }
+
+        for (id, chosen) in &self.boxes.around {
+            let Some(reach) = stage.reach_of(id) else {
+                continue;
+            };
+            let stroke = look::hairline(painter.ctx(), colour_around(bench, chosen));
+
+            edges_between(corners_of(&reach), |from, to| {
+                if let Some(shown) = camera.shows_line(from, to) {
+                    painter.line_segment(shown, stroke);
+                }
+            });
+        }
     }
 
     fn outline(&self, bench: &Bench, stage: &Stage, camera: &Camera, painter: &egui::Painter) {
@@ -1157,7 +1610,12 @@ impl Viewport {
             };
 
             if let Some(view) = written.part::<Seen>() {
-                frustum(&standing, view.field, self.shown_in.aspect_ratio(), line);
+                frustum(
+                    &standing,
+                    view.field,
+                    camera.shown_in().aspect_ratio(),
+                    line,
+                );
             }
 
             if let Some(decal) = written.part::<Decal>() {
@@ -1211,6 +1669,14 @@ fn rounded(stands: DVec3) -> [f64; 3] {
         .map(|part| (part * 1000.0).round() / 1000.0)
 }
 
+fn edges_between(corners: [DVec3; 8], line: impl Fn(DVec3, DVec3)) {
+    for from in 0..corners.len() {
+        for axis in (0..3).filter(|axis| from >> axis & 1 == 0) {
+            line(corners[from], corners[from | 1 << axis]);
+        }
+    }
+}
+
 fn box_of_a_decal(standing: &Standing, decal: &Decal, line: impl Fn(DVec3, DVec3)) {
     let half = DVec3::from(decal.size).as_vec3() * 0.5;
     let corners = corners_of(&Reach {
@@ -1218,12 +1684,7 @@ fn box_of_a_decal(standing: &Standing, decal: &Decal, line: impl Fn(DVec3, DVec3
         within: [-half, half],
     });
 
-    for from in 0..corners.len() {
-        for axis in (0..3).filter(|axis| from >> axis & 1 == 0) {
-            line(corners[from], corners[from | 1 << axis]);
-        }
-    }
-
+    edges_between(corners, &line);
     line(standing.at, standing.point(Vec3::Z * half.z));
 }
 

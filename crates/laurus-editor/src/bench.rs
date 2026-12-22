@@ -10,7 +10,7 @@ use egui::Context;
 use glam::DVec3;
 use laurus_color::ImageDescription;
 use laurus_git::{Side, Tracks};
-use laurus_render::{Aspect, Reveal, View};
+use laurus_render::View;
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes, facing_out};
 use laurus_scene::{
     Decal, Flat, Id, Model, Parts, Place, Registry, Sprite, Standing, Value, Written,
@@ -39,6 +39,7 @@ use crate::{
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
     versions::Versions,
+    views::{Divided, Facing, Showing, Split},
 };
 
 const SCENES: &str = "scenes";
@@ -90,6 +91,9 @@ pub enum Ask {
     Frame,
     StandAt(View),
     ViewFromHere,
+    SeesFrom(Facing),
+    Splits(Split),
+    WorksInTheNext,
     PanesPutBack,
     MakeARepository,
     Commit,
@@ -147,15 +151,12 @@ pub struct Bench {
     pub answers_git_at_once: bool,
     pub asks: Vec<Ask>,
     pub plays: bool,
-    pub shows_what_is_not_seen: bool,
-    pub shows_what_is_felt: bool,
-    pub shows_where_one_walks: bool,
+    pub shows: Showing,
+    pub divided: Divided,
     pub scrolls_to_the_foremost: bool,
     pub ahead: DVec3,
     pub volumes: Volumes,
     pub offered: Offered,
-    pub reveals: Option<Aspect>,
-    pub reveals_beside: bool,
     pub hides_the_interface: bool,
     pub speaking: Speaking,
     pub moves: Moves,
@@ -215,15 +216,12 @@ impl Bench {
             answers_git_at_once: false,
             asks: Vec::new(),
             plays: false,
-            shows_what_is_not_seen: true,
-            shows_what_is_felt: false,
-            shows_where_one_walks: false,
+            shows: Showing::default(),
+            divided: Divided::default(),
             scrolls_to_the_foremost: false,
             ahead: DVec3::ZERO,
             volumes: Volumes::default(),
             offered: Offered::default(),
-            reveals: None,
-            reveals_beside: false,
             hides_the_interface: false,
             speaking: Speaking::default(),
             moves: Moves::default(),
@@ -565,13 +563,6 @@ impl Bench {
         });
 
         within.unwrap_or_else(|| document.path().display().to_string())
-    }
-
-    pub fn reveal(&self) -> Option<Reveal> {
-        self.reveals.map(|aspect| Reveal {
-            aspect,
-            from: if self.reveals_beside { 0.5 } else { 0.0 },
-        })
     }
 
     pub fn scripted_by(&self) -> Option<&str> {

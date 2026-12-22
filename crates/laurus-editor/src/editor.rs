@@ -8,9 +8,9 @@ use egui::{Key as Pressed, Pos2, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
 use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size, Steer};
-use laurus_render::{Account, Area, Overlay, View};
+use laurus_render::{Account, Area, Effort, Lit, Overlay, View};
 use laurus_runtime::{
-    Around, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overseer, Oversight,
+    Around, Beside, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overseer, Oversight,
     Snapshot, Stage, Wish, begin_a_scene, scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
@@ -21,7 +21,7 @@ use crate::{
     bar::bar,
     bench::{Ask, Bench, Offered},
     bringing::{Dropped, NotTaken, refused},
-    camera::{rounded, stood_and_seen},
+    camera::{as_a_view_of, rounded, stood_and_seen},
     dialog::{Answer, Beginning, Dialog},
     dock::{
         Pane, Panels, Room, Shown, Wanted, absent, sheets, views_alone,
@@ -48,9 +48,12 @@ use crate::{
     status::{Told, status},
     unsaved::Unsaved,
     versions::Done,
+    views::{Facing, Split},
 };
 
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
+const ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN: u32 = 3;
+const FRAMES_UNTIL_A_STILL_VIEW_RESTS: u32 = 32;
 
 #[derive(Default)]
 struct Passed {
@@ -180,7 +183,8 @@ impl Editor {
         self.album = Album::within(&self.bench.folders.settings);
 
         if let Some(arranged) = self.memory.arranged() {
-            self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref());
+            self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
+                .with_the_views(&arranged.views);
         }
 
         self
@@ -200,7 +204,7 @@ impl Editor {
     pub fn opens(&mut self, path: &Path) {
         self.remembers();
         self.bench.puts_away();
-        self.panels.viewport.forgets();
+        self.panels.viewport.forgets(&mut self.bench);
         self.opening = Some(path.to_owned());
         self.is_in_the_game = false;
         self.hub = None;
@@ -210,12 +214,18 @@ impl Editor {
         if let Some(document) = &self.bench.document
             && let Some(view) = self.stands
         {
-            self.memory
-                .stands(document.path(), view.position, view.toward);
+            self.memory.stands(
+                document.path(),
+                (view.position, view.toward),
+                self.panels.viewport.views_stood(&view, &self.bench),
+            );
         }
 
-        self.memory
-            .is_arranged(self.docks.written(), self.docks.now());
+        self.memory.is_arranged(
+            self.docks.written(),
+            self.docks.now(),
+            self.docks.views_written(),
+        );
 
         self.bench.tried(self.memory.keep());
     }
@@ -248,8 +258,8 @@ impl Editor {
     }
 
     pub fn shows(&mut self, shown: Option<OnShow>) {
-        self.bench.reveals = shown.and_then(OnShow::reveal).map(|reveal| reveal.aspect);
-        self.bench.shows_where_one_walks = shown == Some(OnShow::Navigation);
+        self.bench.shows.reveals = shown.and_then(OnShow::reveal).map(|reveal| reveal.aspect);
+        self.bench.shows.where_one_walks = shown == Some(OnShow::Navigation);
     }
 
     pub const fn brings_up(&mut self, pane: Option<Pane>) {
@@ -259,6 +269,12 @@ impl Editor {
     pub const fn turns_to(&mut self, workspace: Option<Workspace>) {
         if let Some(workspace) = workspace {
             self.docks.turns_to(workspace);
+        }
+    }
+
+    pub const fn splits(&mut self, split: Option<Split>) {
+        if let Some(split) = split {
+            self.docks.views().split = split;
         }
     }
 
@@ -333,7 +349,7 @@ impl Editor {
         self.remembers();
         self.bench.puts_away();
         self.bench.project = None;
-        self.panels.viewport.forgets();
+        self.panels.viewport.forgets(&mut self.bench);
         self.is_in_the_game = false;
         self.stood_before_the_game = None;
         self.closes = true;
@@ -766,13 +782,27 @@ impl Editor {
                 }
             }
 
-            Ask::StandAt(view) => self.panels.viewport.stands_at = Some(view),
+            Ask::StandAt(view) => {
+                self.bench.shows.seen = Facing::Freely;
+                self.panels.viewport.stands_at = Some(view);
+            }
 
             Ask::ViewFromHere => {
-                if let Some((_, view)) = stage {
-                    self.adds_a_view(&view);
+                if let Some((stage, view)) = stage {
+                    self.adds_a_view(&as_a_view_of(stage, &view));
                 }
             }
+
+            Ask::SeesFrom(facing) => {
+                if let Some((_, view)) = stage {
+                    self.panels
+                        .viewport
+                        .sees_from(facing, &view, &mut self.bench);
+                }
+            }
+
+            Ask::Splits(split) => self.docks.views().split = split,
+            Ask::WorksInTheNext => self.docks.views().works_in_the_next(),
 
             Ask::MakeARepository => self.bench.versions.makes_a_repository(),
 
@@ -1237,12 +1267,9 @@ impl Editor {
             if self.memory.restores_camera()
                 && let Some(stood) = self.memory.stood_in(&path)
             {
-                self.panels.viewport.stands_at = Some(View {
-                    position: stood.at,
-                    toward: stood.toward,
-                    up: glam::Vec3::Y,
-                    ..watched.view
-                });
+                self.panels
+                    .viewport
+                    .stands_where_it_stood(stood, &watched.view, &mut self.bench);
             }
 
             if let Some(left) = self.bench.tried(self.unsaved.left_of(&path)).flatten() {
@@ -1351,6 +1378,7 @@ impl Editor {
         let sight = around.watched.as_ref().map(|watched| Sight {
             stage: watched.stage,
             view: watched.view,
+            stood: self.panels.timeline.stood_before(watched.view),
             found: watched.found.clone(),
             passed: around.passed,
         });
@@ -1402,6 +1430,7 @@ impl Editor {
         let mut steers = None;
 
         panels.viewport.is_shown = false;
+        panels.viewport.beside.clear();
         panels.graph.is_shown = false;
         panels.profiler.is_shown = false;
         panels.costs.is_shown = false;
@@ -1490,6 +1519,29 @@ impl Editor {
         self.steers = self.face.take_the_steer().or(steers);
 
         Ok(cursor)
+    }
+
+    fn seen_beside(&self, stage: &Stage, (pixels_a_point, size): (f32, Size)) -> Vec<Beside> {
+        let onlookers = self.panels.viewport.beside.iter();
+
+        onlookers
+            .map(|onlooker| Beside {
+                eye: onlooker.eye,
+                view: stage.as_it_is_looked_at(onlooker.view),
+                size: pixels_of(onlooker.shown_in, pixels_a_point, size).size,
+                effort: Effort {
+                    lit: if onlooker.reveals.is_some() {
+                        stage.lit()
+                    } else {
+                        Lit::Rasterized
+                    },
+                    ..stage.fixed_quality()
+                },
+                reveals: onlooker.reveals,
+                one_frame_in: ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN,
+                rests_after: Some(FRAMES_UNTIL_A_STILL_VIEW_RESTS),
+            })
+            .collect()
     }
 
     fn shows_the_world_in(&self, pixels_a_point: f32, size: Size) -> Area {
@@ -1677,11 +1729,11 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &mut watched {
-            watched.stage.reveals(self.bench.reveal());
+            watched.stage.reveals(self.bench.shows.reveal());
 
             if let Err(source) = watched
                 .stage
-                .shows_where_one_walks(self.bench.shows_where_one_walks)
+                .shows_where_one_walks(self.bench.shows.where_one_walks)
             {
                 self.bench.messages.complain(&Error::Runtime { source });
             }
@@ -1709,6 +1761,10 @@ impl Overseer for Editor {
 
         let passes = self.panels.viewport.is_flying || self.is_in_the_game;
         let world_in = self.shows_the_world_in(pixels_a_point, size);
+        let beside = watched
+            .as_ref()
+            .map(|watched| self.seen_beside(watched.stage, (pixels_a_point, size)))
+            .unwrap_or_default();
 
         Ok(Oversight {
             world_in,
@@ -1717,6 +1773,7 @@ impl Overseer for Editor {
                 .on(events, passes || passed_before, passed_before && !passes),
             cursor,
             stands_at: self.panels.viewport.stands_at.take(),
+            beside,
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             asks_for_an_account: self.panels.graph.is_shown,
@@ -1756,6 +1813,8 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
         docks.shows(asked, size);
     }
 
+    shown.bench.divided = *docks.views();
+
     for margin in [
         whole.with_max_x(within.left()),
         whole.with_min_x(within.right()),
@@ -1777,6 +1836,8 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
             dock.ui(&mut shown, ui);
         },
     );
+
+    docks.views().worked_in = shown.bench.divided.worked_in;
 
     match shown.wanted {
         Some(Wanted::Shown { pane, among }) => docks.shows_among(pane, among),

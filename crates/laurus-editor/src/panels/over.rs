@@ -7,6 +7,7 @@ use crate::{
     commands::ADDS_A_VIEW,
     glyph::Icon,
     look,
+    views::{Facing, Split},
 };
 
 const ROOM_FOR_EVERY_CONTROL: f32 = 440.0;
@@ -80,23 +81,23 @@ fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
-    if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows_what_is_not_seen)
+    if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows.what_is_not_seen)
         .on_hover_text(MARKS_WHAT_IS_NOT_SEEN)
         .clicked()
     {
-        bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen;
+        bench.shows.what_is_not_seen = !bench.shows.what_is_not_seen;
     }
 }
 
 fn aspects(ui: &mut Ui, bench: &mut Bench) {
-    look::choice(ui, &mut bench.reveals, None, "Picture");
+    look::choice(ui, &mut bench.shows.reveals, None, "Picture");
     ui.separator();
 
     look::long_menu(ui, |ui| {
         for aspect in Aspect::ALL {
             look::choice(
                 ui,
-                &mut bench.reveals,
+                &mut bench.shows.reveals,
                 Some(aspect),
                 look::spoken(aspect.name()),
             )
@@ -105,13 +106,13 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
     });
 
     ui.separator();
-    look::checkbox(ui, &mut bench.shows_what_is_felt, "Solids and joints").on_hover_text(
+    look::checkbox(ui, &mut bench.shows.what_is_felt, "Solids and joints").on_hover_text(
         "The shapes things are solid in and what their joints allow, of all that is near",
     );
-    look::checkbox(ui, &mut bench.shows_where_one_walks, "Navigation").on_hover_text(
+    look::checkbox(ui, &mut bench.shows.where_one_walks, "Navigation").on_hover_text(
         "Where walkers sent somewhere can stand around the view, and the ladders, drops and leaps they are led over",
     );
-    look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
+    look::checkbox(ui, &mut bench.shows.reveals_beside, "Side by side")
         .on_hover_text("The picture on the left, what is shown of it on the right");
     look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")
         .on_hover_text("Leaves out the panels, words and buttons of the game");
@@ -121,6 +122,32 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
 }
 
 fn views(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
+    if !bench.plays && !bench.edits_a_flat_scene() {
+        let mut seen = bench.shows.seen;
+
+        for facing in Facing::ALL {
+            look::choice(ui, &mut seen, facing, facing.title());
+        }
+
+        if seen != bench.shows.seen {
+            bench.asks.push(Ask::SeesFrom(seen));
+        }
+
+        ui.separator();
+    }
+
+    let mut split = bench.divided.split;
+
+    for into in Split::ALL {
+        look::choice(ui, &mut split, into, (into.icon().atom(), into.title()));
+    }
+
+    if split != bench.divided.split {
+        bench.asks.push(Ask::Splits(split));
+    }
+
+    ui.separator();
+
     for (name, view) in views {
         if ui.button(name).clicked() {
             bench.asks.push(Ask::StandAt(*view));
@@ -146,20 +173,28 @@ fn menus(ui: &mut Ui, bench: &mut Bench, standing: &[(String, View)], is_folded:
             ui.separator();
             look::checkbox(ui, &mut bench.in_its_own_axes, "Local axes")
                 .on_hover_text(FOLLOWS_ITS_OWN_AXES);
-            look::checkbox(ui, &mut bench.shows_what_is_not_seen, "Marks")
+            look::checkbox(ui, &mut bench.shows.what_is_not_seen, "Marks")
                 .on_hover_text(MARKS_WHAT_IS_NOT_SEEN);
         });
 
         return;
     }
 
+    let seen = match bench.shows.seen {
+        Facing::Freely => "Views",
+        facing => facing.title(),
+    };
+
     look::flat(ui, |ui| {
-        ui.menu_button(("Views", Icon::Open.atom()), |ui| {
+        ui.menu_button((seen, Icon::Open.atom()), |ui| {
             views(ui, bench, standing);
         });
     });
 
-    let shown = bench.reveals.map(|aspect| look::spoken(aspect.name()));
+    let shown = bench
+        .shows
+        .reveals
+        .map(|aspect| look::spoken(aspect.name()));
     let said = shown.as_deref().unwrap_or("Display");
     let shows_the_picture = shown.is_none();
 

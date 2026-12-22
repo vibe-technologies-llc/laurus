@@ -199,6 +199,9 @@ icons! {
     Branch,
     Hierarchy,
     Grid,
+    OneView,
+    TwoViews,
+    FourViews,
     List,
     Edit,
     Rectangle,
@@ -618,6 +621,13 @@ impl Icon {
                 Line(&[[0, 12], [0, -2]]),
                 Loop(&[[0, 4], [-6, 2], [-10, -4], [-4, -2]]),
                 Loop(&[[0, -2], [2, -8], [10, -12], [8, -4]]),
+            ],
+            Self::OneView => &[Frame([-12, -10], [12, 10], 3)],
+            Self::TwoViews => &[Frame([-12, -10], [12, 10], 3), Line(&[[0, -10], [0, 10]])],
+            Self::FourViews => &[
+                Frame([-12, -10], [12, 10], 3),
+                Line(&[[0, -10], [0, 10]]),
+                Line(&[[-12, 0], [12, 0]]),
             ],
             Self::Region => &[
                 Line(&[[-12, -6], [-12, -12], [-6, -12]]),

@@ -16,7 +16,7 @@ use laurus_platform::{
     Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, Writing,
 };
 use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Shows, Standing};
-use laurus_runtime::Around;
+use laurus_runtime::{Around, EyeId};
 
 use crate::{
     decorations::edge_at,
@@ -129,6 +129,13 @@ fn cut_short_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
     }
 
     cut
+}
+
+fn shown_by(texture: TextureId) -> Shows {
+    match texture {
+        TextureId::Managed(id) => Shows::Sheet(SheetId(id)),
+        TextureId::User(id) => Shows::Eye(EyeId(id)),
+    }
 }
 
 const fn key_of_a_rect(rect: Rect) -> [u32; 4] {
@@ -701,9 +708,13 @@ impl Face {
                 continue;
             };
             let within = pixels_of(one.clip_rect, pixels_a_point, size);
-            let sheet = sheet_of(mesh.texture_id);
+            let shows = shown_by(mesh.texture_id);
+            let is_there = match &shows {
+                Shows::Sheet(sheet) => self.copies.contains_key(sheet),
+                Shows::Eye(_) => true,
+            };
 
-            if within.is_empty() || mesh.indices.is_empty() || !self.copies.contains_key(&sheet) {
+            if within.is_empty() || mesh.indices.is_empty() || !is_there {
                 continue;
             }
 
@@ -729,7 +740,7 @@ impl Face {
             self.pieces.push(Piece {
                 first_index,
                 indices: mesh.indices.len() as u32,
-                shows: Shows::Sheet(sheet),
+                shows,
                 within,
                 stands: standing.get(&key_of_a_rect(one.clip_rect)).copied(),
             });

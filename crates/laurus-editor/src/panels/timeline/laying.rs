@@ -4,7 +4,7 @@ use laurus_scene::{Id, Standing};
 use super::lies;
 use crate::{
     bench::Bench,
-    camera::stood_and_seen,
+    camera::{as_a_view_of, stood_and_seen},
     glyph::Icon,
     look,
     panels::viewport::Sight,
@@ -132,7 +132,9 @@ pub fn adds(
     let document = bench.document.as_ref()?;
     let mut adds = None;
 
-    if let Some((stands, seen)) = sight.map(|sight| stood_and_seen(&sight.view)) {
+    if let Some((stands, seen)) =
+        sight.map(|sight| stood_and_seen(&as_a_view_of(sight.stage, &sight.view)))
+    {
         if ui.button((Icon::Camera.atom(), SHOT)).clicked() {
             adds = Some(Adds::Lays(Lays::Shot(stands, seen)));
         }

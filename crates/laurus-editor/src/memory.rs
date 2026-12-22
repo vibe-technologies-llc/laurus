@@ -1,5 +1,6 @@
 use std::{
     io, mem,
+    ops::RangeInclusive,
     path::{self, Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -17,6 +18,7 @@ use crate::{
         leave_to_build_what_is_built_with, part_the_scripts_from_the_view,
         puts_the_mind_beside_the_motion,
     },
+    views::{Facing, MOST_VIEWS},
 };
 
 const KIND: &str = "editor";
@@ -30,6 +32,11 @@ const SCENE: &str = "scene";
 const AT: &str = "at";
 const TOWARD: &str = "toward";
 const PATH: &str = "path";
+const VIEWS: &str = "views";
+const VIEW: &str = "view";
+const FROM: &str = "from";
+const HIGH: &str = "high";
+const HIGH_SHOWN: RangeInclusive<f64> = 0.01..=1e6;
 const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
 const LENGTH_OF_A_UNIT_WITHIN: f32 = 1e-6;
@@ -41,11 +48,21 @@ const STEPS: &[Step] = &[
     a_mind_beside_the_motion,
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eyed {
+    pub view: usize,
+    pub at: DVec3,
+    pub toward: Vec3,
+    pub from: Facing,
+    pub high: Option<f32>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stood {
     pub scene: PathBuf,
     pub at: DVec3,
     pub toward: Vec3,
+    pub views: Vec<Eyed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +75,7 @@ pub struct Visit {
 pub struct Arranged {
     pub workspaces: Table,
     pub now: Option<String>,
+    pub views: Table,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -170,36 +188,99 @@ impl Visit {
     }
 }
 
+fn toward_in(written: &Value) -> Option<Vec3> {
+    let toward = three(written.get(TOWARD)?)?.as_vec3();
+    let is_a_unit = (toward.length() - 1.0).abs() <= LENGTH_OF_A_UNIT_WITHIN;
+
+    if is_a_unit {
+        Some(toward)
+    } else {
+        toward.try_normalize()
+    }
+}
+
+fn of_three(three: DVec3) -> Value {
+    Value::Array(three.to_array().map(Value::Float).to_vec())
+}
+
+impl Eyed {
+    fn read(written: &Value) -> Option<Self> {
+        let view = usize::try_from(written.get(VIEW)?.as_integer()?).ok()?;
+
+        Some(Self {
+            view: Some(view).filter(|view| *view < MOST_VIEWS)?,
+            at: three(written.get(AT)?)?,
+            toward: toward_in(written)?,
+            from: written
+                .get(FROM)
+                .and_then(Value::as_str)
+                .and_then(Facing::named)
+                .unwrap_or_default(),
+            high: written
+                .get(HIGH)
+                .and_then(Value::as_float)
+                .filter(|high| HIGH_SHOWN.contains(high))
+                .map(|high| high as f32),
+        })
+    }
+
+    fn written(&self) -> Value {
+        let mut table = Table::from_iter([
+            (VIEW.to_owned(), Value::Integer(self.view as i64)),
+            (AT.to_owned(), of_three(self.at)),
+            (TOWARD.to_owned(), of_three(self.toward.as_dvec3())),
+        ]);
+
+        if self.from != Facing::Freely {
+            table.insert(FROM.to_owned(), Value::String(self.from.word().to_owned()));
+        }
+
+        if let Some(high) = self.high {
+            table.insert(HIGH.to_owned(), Value::Float(high.into()));
+        }
+
+        Value::Table(table)
+    }
+}
+
 impl Stood {
     fn read(written: &Value) -> Option<Self> {
         let path = PathBuf::from(written.get(SCENE)?.as_str()?);
-        let toward = three(written.get(TOWARD)?)?.as_vec3();
-        let is_a_unit = (toward.length() - 1.0).abs() <= LENGTH_OF_A_UNIT_WITHIN;
-
-        let toward = if is_a_unit {
-            toward
-        } else {
-            toward.try_normalize()?
-        };
+        let views = written
+            .get(VIEWS)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Eyed::read)
+            .take(MOST_VIEWS)
+            .collect();
 
         Some(Self {
             scene: Some(path).filter(|path| path.is_absolute())?,
             at: three(written.get(AT)?)?,
-            toward,
+            toward: toward_in(written)?,
+            views,
         })
     }
 
     fn written(&self) -> Option<Value> {
-        let three = |three: DVec3| Value::Array(three.to_array().map(Value::Float).to_vec());
-
-        Some(Value::Table(Table::from_iter([
+        let mut table = Table::from_iter([
             (
                 SCENE.to_owned(),
                 Value::String(self.scene.to_str()?.to_owned()),
             ),
-            (AT.to_owned(), three(self.at)),
-            (TOWARD.to_owned(), three(self.toward.as_dvec3())),
-        ])))
+            (AT.to_owned(), of_three(self.at)),
+            (TOWARD.to_owned(), of_three(self.toward.as_dvec3())),
+        ]);
+
+        if !self.views.is_empty() {
+            table.insert(
+                VIEWS.to_owned(),
+                Value::Array(self.views.iter().map(Eyed::written).collect()),
+            );
+        }
+
+        Some(Value::Table(table))
     }
 }
 
@@ -237,7 +318,19 @@ impl Memory {
         let now = table
             .remove(WORKSPACE)
             .and_then(|now| now.as_str().map(str::to_owned));
-        let arranged = workspaces.map(|workspaces| Arranged { workspaces, now });
+        let views = table
+            .remove(VIEWS)
+            .and_then(|views| match views {
+                Value::Table(views) => Some(views),
+                _ => None,
+            })
+            .unwrap_or_default();
+
+        let arranged = workspaces.map(|workspaces| Arranged {
+            workspaces,
+            now,
+            views,
+        });
 
         Ok(Self {
             kept_at: Some(path.to_owned()),
@@ -282,7 +375,16 @@ impl Memory {
             Value::Array(self.stood.iter().filter_map(Stood::written).collect()),
         );
 
-        if let Some(Arranged { workspaces, now }) = &self.arranged {
+        if let Some(Arranged {
+            workspaces,
+            now,
+            views,
+        }) = &self.arranged
+        {
+            if !views.is_empty() {
+                table.insert(VIEWS.to_owned(), Value::Table(views.clone()));
+            }
+
             if let Some(now) = now {
                 table.insert(WORKSPACE.to_owned(), Value::String(now.clone()));
             }
@@ -327,13 +429,21 @@ impl Memory {
         self.opened.retain(|before| before.path != path);
     }
 
-    pub fn stands(&mut self, scene: &Path, at: DVec3, toward: Vec3) {
+    pub fn stands(&mut self, scene: &Path, (at, toward): (DVec3, Vec3), views: Vec<Eyed>) {
         let Ok(scene) = path::absolute(scene) else {
             return;
         };
 
         self.stood.retain(|stood| stood.scene != scene);
-        self.stood.insert(0, Stood { scene, at, toward });
+        self.stood.insert(
+            0,
+            Stood {
+                scene,
+                at,
+                toward,
+                views,
+            },
+        );
         self.stood.truncate(MOST_STOOD);
     }
 
@@ -356,9 +466,10 @@ impl Memory {
         self.arranged.as_ref()
     }
 
-    pub fn is_arranged(&mut self, workspaces: Table, now: Workspace) {
+    pub fn is_arranged(&mut self, workspaces: Table, now: Workspace, views: Table) {
         self.arranged = Some(Arranged {
             workspaces,
+            views,
             now: Some(now.word().to_owned()),
         });
     }
@@ -382,13 +493,14 @@ mod tests {
 
     use laurus_runtime::settings::{INVERT, QUALITY, SPEED};
 
-    use super::{FILE, MOST_OPENED, Memory, Visit};
+    use super::{Eyed, FILE, MOST_OPENED, Memory, Visit};
     use crate::{
         dock::{
             Pane,
             workspaces::{Docks, Workspace},
         },
         error::Error,
+        views::{Facing, Split},
     };
 
     const OPENED_BEFORE_IT_SAID_WHEN: &str = "laurus = \"editor\"
@@ -563,7 +675,7 @@ shares = [1.5, 0.5]
 
         docks.turns_to(Workspace::Measure);
         docks.dock(egui::vec2(1280.0, 720.0));
-        memory.is_arranged(docks.written(), docks.now());
+        memory.is_arranged(docks.written(), docks.now(), docks.views_written());
         memory.keep().expect("written");
 
         let again = Memory::within(&settings).expect("a memory");
@@ -645,6 +757,51 @@ shares = [1.5, 0.5]
         ));
 
         fs::remove_dir_all(&settings).ok();
+    }
+
+    #[test]
+    fn a_scene_kept_before_there_were_views_stands_as_it_did_and_views_are_kept_beside_it() {
+        let settings = env::temp_dir().join(format!("laurus-editor-views-{}", process::id()));
+
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::write(settings.join(FILE), TOWARD_NOT_OF_A_LENGTH_OF_ONE).expect("a file");
+
+        let mut memory = Memory::within(&settings).expect("a memory");
+
+        let before = memory.stood_in(Path::new("/")).expect("a scene").clone();
+        let mut docks = Docks::default();
+        let eyed = |view, from, high| Eyed {
+            view,
+            at: before.at,
+            toward: before.toward,
+            from,
+            high,
+        };
+        let views = vec![
+            eyed(0, Facing::Freely, None),
+            eyed(3, Facing::FromAbove, Some(12.5)),
+        ];
+
+        assert!(before.views.is_empty());
+        assert!(memory.arranged().is_none());
+
+        docks.views().split = Split::Four;
+        docks.views().worked_in = 3;
+        memory.stands(Path::new("/"), (before.at, before.toward), views.clone());
+        memory.is_arranged(docks.written(), docks.now(), docks.views_written());
+        memory.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+        let arranged = again.arranged().expect("an arrangement");
+        let mut opened = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
+            .with_the_views(&arranged.views);
+        let stood = again.stood_in(Path::new("/")).expect("a scene");
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert_eq!((stood.at, stood.toward), (before.at, before.toward));
+        assert_eq!(stood.views, views);
+        assert_eq!(opened.views(), docks.views());
     }
 
     #[test]

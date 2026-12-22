@@ -8,7 +8,7 @@ use super::{
     Pane,
     writing::{WhereWritten, both},
 };
-use crate::{glyph::Icon, layout, look};
+use crate::{glyph::Icon, layout, look, views::Divided};
 
 const BELOW: [Pane; 10] = [
     Pane::Files,
@@ -325,6 +325,7 @@ fn adds(dock: &mut Tree<Pane>, pane: Pane) {
 struct Laid {
     dock: Option<Tree<Pane>>,
     where_written: WhereWritten,
+    views: Divided,
 }
 
 #[derive(Default)]
@@ -349,6 +350,30 @@ impl Docks {
         docks
     }
 
+    #[must_use]
+    pub fn with_the_views(mut self, kept: &Table) -> Self {
+        for workspace in Workspace::ALL {
+            if let Some(written) = kept.get(workspace.word()) {
+                self.laid[workspace as usize].views = Divided::read(written);
+            }
+        }
+
+        self
+    }
+
+    pub fn views_written(&self) -> Table {
+        Workspace::ALL
+            .into_iter()
+            .map(|workspace| (workspace, self.laid[workspace as usize].views))
+            .filter(|(_, views)| *views != Divided::default())
+            .map(|(workspace, views)| (workspace.word().to_owned(), views.written()))
+            .collect()
+    }
+
+    pub const fn views(&mut self) -> &mut Divided {
+        &mut self.laid[self.now as usize].views
+    }
+
     pub fn written(&self) -> Table {
         Workspace::ALL
             .into_iter()
@@ -360,6 +385,7 @@ impl Docks {
         let Laid {
             dock,
             where_written,
+            ..
         } = &self.laid[workspace as usize];
 
         layout::written(&where_written.as_it_is_kept(dock.as_ref()?))
@@ -391,6 +417,7 @@ impl Docks {
         let Laid {
             dock,
             where_written,
+            ..
         } = &mut self.laid[self.now as usize];
 
         if let Some(dock) = dock {

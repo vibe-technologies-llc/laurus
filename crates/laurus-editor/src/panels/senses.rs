@@ -15,7 +15,6 @@ use super::{
 use crate::{
     bench::Bench,
     camera::Camera,
-    face::stands_in_the_world,
     felt::Lines,
     glyph::Icon,
     look,
@@ -73,7 +72,7 @@ fn paint_what_it_keeps(painter: &Painter, camera: &Camera, one: &Remembered, col
         return;
     }
 
-    let within = stands_in_the_world(
+    let within = camera.amid_the_world(
         painter.ctx(),
         within,
         InTheWorld {

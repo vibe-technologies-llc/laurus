@@ -5,6 +5,7 @@ use crate::{
     bench::{Ask, Bench},
     document::{Document, Toward},
     glyph::Icon,
+    views::{Facing, Split},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +20,8 @@ pub enum Needs {
     SomethingToRedo,
     ARemote,
     ARepository,
+    AViewToTurn,
+    AnotherView,
 }
 
 #[derive(Clone, Copy)]
@@ -71,6 +74,12 @@ impl Command {
             Needs::SomethingToUndo => document.and_then(Document::can_undo).is_some(),
             Needs::SomethingToRedo => document.and_then(Document::can_redo).is_some(),
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
+
+            Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),
+
+            Needs::AnotherView => {
+                document.is_some() && !bench.plays && bench.divided.split != Split::One
+            }
 
             Needs::ARepository => {
                 bench.versions.is_a_repository() && bench.versions.going.is_none()
@@ -301,6 +310,70 @@ pub const ADDS_A_VIEW: Command = asks(
     |bench, _| bench.asks.push(Ask::ViewFromHere),
 )
 .hinted("A view that stands and looks as you do now");
+pub const SEEN_FREELY: Command = asks(
+    Facing::Freely.title(),
+    "",
+    Icon::Camera,
+    Needs::AViewToTurn,
+    |bench, _| bench.asks.push(Ask::SeesFrom(Facing::Freely)),
+)
+.hinted("See the scene as an eye in it does, flown and turned");
+pub const SEEN_FROM_ABOVE: Command = asks(
+    Facing::FromAbove.title(),
+    "",
+    Icon::Lower,
+    Needs::AViewToTurn,
+    |bench, _| bench.asks.push(Ask::SeesFrom(Facing::FromAbove)),
+)
+.hinted("See the scene from straight above, panned and zoomed");
+pub const SEEN_FROM_THE_FRONT: Command = asks(
+    Facing::FromTheFront.title(),
+    "",
+    Icon::Picture,
+    Needs::AViewToTurn,
+    |bench, _| bench.asks.push(Ask::SeesFrom(Facing::FromTheFront)),
+)
+.hinted("See the scene straight on, along Z");
+pub const SEEN_FROM_THE_RIGHT: Command = asks(
+    Facing::FromTheRight.title(),
+    "",
+    Icon::Picture,
+    Needs::AViewToTurn,
+    |bench, _| bench.asks.push(Ask::SeesFrom(Facing::FromTheRight)),
+)
+.hinted("See the scene from its right, along X");
+pub const ONE_VIEW: Command = asks(
+    Split::One.title(),
+    "",
+    Split::One.icon(),
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::Splits(Split::One)),
+)
+.hinted("The view you work in fills the viewport");
+pub const TWO_VIEWS: Command = asks(
+    Split::Two.title(),
+    "",
+    Split::Two.icon(),
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::Splits(Split::Two)),
+)
+.hinted("Two views of the scene beside each other");
+pub const FOUR_VIEWS: Command = asks(
+    Split::Four.title(),
+    "",
+    Split::Four.icon(),
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::Splits(Split::Four)),
+)
+.hinted("Four views of the scene, from above, the front and the right too");
+pub const NEXT_VIEW: Command = asks(
+    "Work in the next view",
+    "",
+    Icon::Maximize,
+    Needs::AnotherView,
+    |bench, _| bench.asks.push(Ask::WorksInTheNext),
+)
+.hinted("A press in a view does the same");
 pub const PULL: Command = asks("Pull", "", Icon::Fetch, Needs::ARemote, |bench, _| {
     bench.asks.push(Ask::Pull)
 })
@@ -329,7 +402,7 @@ const MARKS: Command = asks(
     "",
     Icon::Marks,
     Needs::AScene,
-    |bench, _| bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen,
+    |bench, _| bench.shows.what_is_not_seen = !bench.shows.what_is_not_seen,
 )
 .hinted("Marks of lamps, views, sounds and people");
 const SOLIDS: Command = asks(
@@ -337,14 +410,14 @@ const SOLIDS: Command = asks(
     "",
     Icon::Solid,
     Needs::AScene,
-    |bench, _| bench.shows_what_is_felt = !bench.shows_what_is_felt,
+    |bench, _| bench.shows.what_is_felt = !bench.shows.what_is_felt,
 );
 const NAVIGATION: Command = asks(
     "Show or hide navigation",
     "",
     Icon::Person,
     Needs::AScene,
-    |bench, _| bench.shows_where_one_walks = !bench.shows_where_one_walks,
+    |bench, _| bench.shows.where_one_walks = !bench.shows.where_one_walks,
 )
 .hinted("Where walkers can stand, and the ways they are led over");
 const INTERFACE: Command = asks(
@@ -355,7 +428,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 34] = [
+pub const ALL: [Command; 42] = [
     PLAY,
     SAVE,
     SAVE_AS,
@@ -374,6 +447,14 @@ pub const ALL: [Command; 34] = [
     MOVE_DOWN,
     CLEAR_PARENT,
     ADDS_A_VIEW,
+    ONE_VIEW,
+    TWO_VIEWS,
+    FOUR_VIEWS,
+    NEXT_VIEW,
+    SEEN_FREELY,
+    SEEN_FROM_ABOVE,
+    SEEN_FROM_THE_FRONT,
+    SEEN_FROM_THE_RIGHT,
     LOCAL_AXES,
     MARKS,
     SOLIDS,

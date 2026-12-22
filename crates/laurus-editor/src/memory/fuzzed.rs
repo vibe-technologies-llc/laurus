@@ -4,6 +4,7 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_runtime::settings::{Page, QUALITY, RATE, SPEED};
 
 use super::{FILE, MOST_OPENED, MOST_STOOD, Memory};
+use crate::views::MOST_VIEWS;
 
 const REMEMBERED: &str = r#"laurus = "editor"
 version = 1
@@ -95,6 +96,27 @@ shares = [1.0, 1.0]
 [workspaces.unknown]
 front = "no"
 "#;
+const REMEMBERED_WITH_VIEWS: &str = r#"laurus = "editor"
+version = 5
+
+[views.build]
+split = "four"
+worked_in = 2
+
+[views.animate]
+split = "nine"
+worked_in = -1
+
+[[stood]]
+scene = "/somewhere/first.toml"
+at = [1.5, -2.0, 3.0]
+toward = [0.0, 0.0, 1.0]
+views = [
+    { view = 1, at = [0.0, 1.0, 2.0], toward = [0.0, -1.0, 0.0], from = "above", high = 12.5 },
+    { view = 9, at = [0.0, 1.0, 2.0], toward = [0.0, -1.0, 0.0] },
+    { view = 2, at = [0.0, nan, 2.0], toward = [0.0, 0.0, -1.0], high = inf },
+]
+"#;
 const MEANT_TO_BE_DROPPED: &str = r#"laurus = "editor"
 version = 1
 opened = ["relative.toml", 4, "/somewhere/kept.toml"]
@@ -119,7 +141,15 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 46] = [
+const WORDS: [&str; 54] = [
+    "views",
+    "[views.build]",
+    "split",
+    "\"four\"",
+    "worked_in",
+    "view",
+    "from",
+    "high",
     "workspace",
     "workspaces",
     "[workspaces.build]",
@@ -179,6 +209,16 @@ fn is_sound(memory: &Memory) -> bool {
             .stood
             .iter()
             .all(|stood| stood.scene.is_absolute() && stood.at.is_finite() && is_unit(stood.toward))
+        && memory
+            .stood
+            .iter()
+            .flat_map(|stood| &stood.views)
+            .all(|eyed| {
+                eyed.view < MOST_VIEWS
+                    && eyed.at.is_finite()
+                    && is_unit(eyed.toward)
+                    && eyed.high.is_none_or(|high| high.is_finite() && high > 0.0)
+            })
         && [
             preview.quality,
             preview.limit,
@@ -200,6 +240,7 @@ fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refus
             REMEMBERED_WITH_WHEN,
             REMEMBERED_WITH_SCRIPTS_IN_TABS,
             REMEMBERED_BY_WORKSPACE,
+            REMEMBERED_WITH_VIEWS,
             MEANT_TO_BE_DROPPED,
         ],
         WORDS,

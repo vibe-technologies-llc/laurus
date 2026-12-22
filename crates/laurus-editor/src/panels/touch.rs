@@ -8,7 +8,6 @@ use crate::{
     bench::Bench,
     camera::Camera,
     document::Document,
-    face::stands_in_the_world,
     felt::{Lines, Sliced, lines_of},
     look,
 };
@@ -69,7 +68,7 @@ impl<'a> Drawn<'a> {
 
     pub fn paint(self, painter: &Painter) {
         for slice in self.sliced.slices() {
-            let within = stands_in_the_world(
+            let within = self.camera.amid_the_world(
                 painter.ctx(),
                 self.within,
                 InTheWorld {
@@ -107,7 +106,7 @@ impl AllFelt {
             .ids
             .iter()
             .filter(|id| !bench.chosen.contains(*id))
-            .filter_map(|id| Some((stage.standing_of(id)?.at.distance(camera.at), id)))
+            .filter_map(|id| Some((stage.standing_of(id)?.at.distance(camera.about()), id)))
             .filter(|(away, _)| *away <= FARTHEST_FELT)
             .collect();
 
@@ -121,7 +120,7 @@ impl AllFelt {
         let mut drawn = Drawn::seen_by(camera, painter.clip_rect());
         let neutral = look::TEXT.gamma_multiply(OF_WHAT_IS_NOT_CHOSEN);
 
-        if bench.shows_what_is_felt {
+        if bench.shows.what_is_felt {
             for id in self.nearest_not_chosen(bench, stage, camera) {
                 drawn.add(&stage.felt_alone(id), neutral);
             }
@@ -134,7 +133,7 @@ impl AllFelt {
             .map(|id| (id, stage.touch_of(id)))
             .collect();
 
-        if !bench.shows_what_is_felt {
+        if !bench.shows.what_is_felt {
             for (_, touch) in &touches {
                 drawn.add(&touch.held_with, neutral);
             }

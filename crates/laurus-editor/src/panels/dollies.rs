@@ -48,7 +48,7 @@ impl Dollies {
         for id in &self.all {
             let around = chosen.get(id);
 
-            if around.is_none() && !bench.shows_what_is_not_seen {
+            if around.is_none() && !bench.shows.what_is_not_seen {
                 continue;
             }
 
