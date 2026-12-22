@@ -11,6 +11,7 @@ mod fuzzed;
 mod header;
 mod id;
 mod keys;
+mod kinds;
 mod manifest;
 mod merge;
 mod mirror;
@@ -44,6 +45,10 @@ pub use crate::{
     header::{headed, undated},
     id::{Id, Known},
     keys::{Key, Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS, Onward, Unkeyed},
+    kinds::{
+        Kinds, LaidOut, Layout, MOST_KINDS, MOST_TILES_OF_KINDS, Painted, Sides, TileKind,
+        may_name_a_kind,
+    },
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     mirror::{Mirror, Mirrored, Stirred},

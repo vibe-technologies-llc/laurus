@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub const MOST_TILES: usize = 1 << 24;
-const NO_TILE: &str = ".";
+pub const NO_TILE: &str = ".";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tiles {

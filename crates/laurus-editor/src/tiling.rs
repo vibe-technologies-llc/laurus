@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use glam::{DVec3, Vec3};
-use laurus_scene::{Id, Part, Place, Standing, Tilemap, Tiles};
+use laurus_scene::{Id, Kinds, Painted, Part, Place, Standing, Tilemap, Tiles};
 use toml::Table;
 
 use crate::{
@@ -12,6 +12,7 @@ use crate::{
 };
 
 const TILES: &str = "tiles";
+const KINDS: &str = "kinds";
 const REACHES_PAST_AN_EDGE: i64 = 64;
 const MOST_STEPS_OF_A_STROKE: i64 = 4096;
 const FARTHEST: f32 = 1e12;
@@ -35,10 +36,18 @@ pub struct Stamp {
     cells: Vec<Option<u32>>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Brush {
+    Stamp(Stamp),
+    Kind(usize),
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tiling {
     pub does: Lay,
     pub stamp: Stamp,
+    pub kind: Option<String>,
+    pub marks: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,7 +66,8 @@ pub struct Laying {
     id: Id,
     hand: Hand,
     lay: Lay,
-    stamp: Stamp,
+    kinds: Kinds,
+    brush: Brush,
     erases: bool,
     pub map: Map,
     place: Option<Table>,
@@ -243,6 +253,86 @@ impl Stamp {
     }
 }
 
+impl Brush {
+    pub fn size(&self) -> Cell {
+        match self {
+            Self::Stamp(stamp) => stamp.size(),
+            Self::Kind(_) => [1, 1],
+        }
+    }
+
+    fn at(&self, cell: Cell) -> Painted {
+        match self {
+            Self::Stamp(stamp) => Painted::Tile(stamp.at(cell)),
+            Self::Kind(kind) => Painted::Kind(*kind),
+        }
+    }
+
+    fn holds_any(&self) -> bool {
+        match self {
+            Self::Stamp(stamp) => stamp.holds_any(),
+            Self::Kind(_) => true,
+        }
+    }
+}
+
+impl Tiling {
+    pub fn takes(&mut self, stamp: Stamp) {
+        self.stamp = stamp;
+        self.kind = None;
+        self.marks = false;
+        self.lays_again();
+    }
+
+    pub fn paints_with(&mut self, kind: &str) {
+        self.kind = Some(kind.to_owned());
+        self.lays_again();
+    }
+
+    fn lays_again(&mut self) {
+        if matches!(self.does, Lay::Erase | Lay::Pick) {
+            self.does = Lay::Pencil;
+        }
+    }
+
+    pub fn kind_among(&self, kinds: &Kinds) -> Option<usize> {
+        kinds.named(self.kind.as_ref()?)
+    }
+
+    pub fn brush(&self, kinds: &Kinds, erases: bool) -> Brush {
+        if erases {
+            return Brush::Stamp(Stamp::one(None));
+        }
+
+        self.kind_among(kinds)
+            .map_or_else(|| Brush::Stamp(self.stamp.clone()), Brush::Kind)
+    }
+}
+
+pub fn says_its_kinds(
+    document: &mut Document,
+    id: &Id,
+    (deed, hand): (&'static str, Option<Hand>),
+    kinds: &Kinds,
+) {
+    let text = kinds.written();
+
+    document.edit(deed, hand, |editing| {
+        let Some(table) = editing
+            .entity(id)
+            .and_then(|written| written.parts.get_mut(Tilemap::NAME))
+        else {
+            return;
+        };
+
+        if text.is_empty() {
+            table.remove(KINDS);
+        } else {
+            table.insert(KINDS.to_owned(), text.into());
+        }
+    });
+}
+
 pub fn tiles_are_chosen(bench: &Bench) -> bool {
     let (Some(document), Some(id)) = (&bench.document, &bench.foremost) else {
         return false;
@@ -306,10 +396,12 @@ impl Laid {
             .then(|| at.map(|side| usize::try_from(side).unwrap_or(0)))
     }
 
-    fn put(&mut self, cell: Cell, tile: Option<u32>) {
-        if let Some(at) = self.within(cell) {
-            self.tiles.put(at, tile);
-        }
+    fn paints(&mut self, kinds: &Kinds, cells: impl Iterator<Item = (Cell, Painted)>) {
+        let painted: Vec<_> = cells
+            .filter_map(|(cell, what)| Some((self.within(cell)?, what)))
+            .collect();
+
+        kinds.paints(&mut self.tiles, &painted);
     }
 
     fn holds(&mut self, least: Cell, most: Cell) -> bool {
@@ -340,26 +432,26 @@ impl Laid {
         true
     }
 
-    pub fn stamps(&mut self, stamp: &Stamp, at: Cell) {
-        let [wide, high] = stamp.size();
+    pub fn stamps(&mut self, kinds: &Kinds, brush: &Brush, at: Cell) {
+        let [wide, high] = brush.size();
 
         let most = [at[0] + wide - 1, at[1] + high - 1];
 
-        if stamp.holds_any() && !self.holds(at, most) {
+        if brush.holds_any() && !self.holds(at, most) {
             return;
         }
 
-        for row in 0..high {
-            for column in 0..wide {
-                self.put([at[0] + column, at[1] + row], stamp.at([column, row]));
-            }
-        }
+        let cells = (0..high)
+            .flat_map(|row| (0..wide).map(move |column| [column, row]))
+            .map(|[column, row]| ([at[0] + column, at[1] + row], brush.at([column, row])));
+
+        self.paints(kinds, cells);
     }
 
-    pub fn fills_a_rectangle(&mut self, stamp: &Stamp, from: Cell, to: Cell) {
+    pub fn fills_a_rectangle(&mut self, kinds: &Kinds, brush: &Brush, from: Cell, to: Cell) {
         let [least, most] = spanned(from, to);
 
-        if stamp.holds_any() && !self.holds(least, most) {
+        if brush.holds_any() && !self.holds(least, most) {
             return;
         }
 
@@ -370,22 +462,21 @@ impl Laid {
             [0, 1].map(|axis| most[axis].min(self.corner[axis] + size[axis] - 1)),
         ];
 
-        for row in least[1]..=most[1] {
-            for column in least[0]..=most[0] {
-                let tile = stamp.at([column - from[0], row - from[1]]);
+        let cells = (least[1]..=most[1])
+            .flat_map(|row| (least[0]..=most[0]).map(move |column| [column, row]))
+            .map(|[column, row]| ([column, row], brush.at([column - from[0], row - from[1]])));
 
-                self.put([column, row], tile);
-            }
-        }
+        self.paints(kinds, cells);
     }
 
-    pub fn fills(&mut self, stamp: &Stamp, from: Cell) {
+    pub fn fills(&mut self, kinds: &Kinds, brush: &Brush, from: Cell) {
         let Some(start) = self.within(from) else {
             return;
         };
         let [wide, high] = [self.tiles.wide(), self.tiles.high()];
         let alike = self.tiles.at(start[0], start[1]);
 
+        let mut filled = Vec::new();
         let mut seen = vec![false; wide * high];
         let mut coming = VecDeque::from([start]);
 
@@ -395,10 +486,10 @@ impl Laid {
             let cell = [0, 1]
                 .map(|axis| i64::try_from([column, row][axis]).unwrap_or(0) + self.corner[axis]);
 
-            self.tiles.put(
+            filled.push((
                 [column, row],
-                stamp.at([cell[0] - from[0], cell[1] - from[1]]),
-            );
+                brush.at([cell[0] - from[0], cell[1] - from[1]]),
+            ));
 
             let beside = [
                 column.checked_sub(1).map(|left| [left, row]),
@@ -410,12 +501,14 @@ impl Laid {
             for [column, row] in beside.into_iter().flatten() {
                 let at = row * wide + column;
 
-                if !seen[at] && self.tiles.at(column, row) == alike {
+                if !seen[at] && kinds.are_alike(self.tiles.at(column, row), alike) {
                     seen[at] = true;
                     coming.push_back([column, row]);
                 }
             }
         }
+
+        kinds.paints(&mut self.tiles, &filled);
     }
 }
 
@@ -448,7 +541,9 @@ impl Laying {
         (pressed, inverts): (Cell, bool),
     ) -> Option<Self> {
         let written = document.scene().entities.get(id)?;
-        let tiles = Tiles::of(&written.part::<Tilemap>()?).ok()?;
+        let tilemap = written.part::<Tilemap>()?;
+        let tiles = Tiles::of(&tilemap).ok()?;
+        let kinds = Kinds::of(&tilemap).unwrap_or_default();
         let erases = tiling.does.erases(inverts);
         let laid = Laid {
             tiles,
@@ -459,11 +554,8 @@ impl Laying {
             id: id.clone(),
             hand,
             lay: tiling.does,
-            stamp: if erases {
-                Stamp::one(None)
-            } else {
-                tiling.stamp.clone()
-            },
+            brush: tiling.brush(&kinds, erases),
+            kinds,
             erases,
             map,
             place: written.parts.get(Place::NAME).cloned(),
@@ -482,7 +574,7 @@ impl Laying {
     }
 
     pub fn footprint(&self) -> [Cell; 2] {
-        footprint(self.lay, self.stamp.size(), self.pressed, self.reached)
+        footprint(self.lay, self.brush.size(), self.pressed, self.reached)
     }
 
     pub fn goes(&mut self, document: &mut Document, to: Option<Cell>, tiling: &mut Tiling) {
@@ -497,21 +589,22 @@ impl Laying {
         match self.lay {
             Lay::Pencil | Lay::Erase => {
                 let from = self.last.unwrap_or(to);
-                let size = self.stamp.size();
+                let size = self.brush.size();
 
                 for cell in line(from, to) {
                     self.laid
-                        .stamps(&self.stamp, anchored(self.pressed, cell, size));
+                        .stamps(&self.kinds, &self.brush, anchored(self.pressed, cell, size));
                 }
             }
 
             Lay::Rectangle => {
                 self.laid = self.before.clone();
-                self.laid.fills_a_rectangle(&self.stamp, self.pressed, to);
+                self.laid
+                    .fills_a_rectangle(&self.kinds, &self.brush, self.pressed, to);
             }
 
             Lay::Fill if !self.filled => {
-                self.laid.fills(&self.stamp, self.pressed);
+                self.laid.fills(&self.kinds, &self.brush, self.pressed);
                 self.filled = true;
             }
 
@@ -520,6 +613,7 @@ impl Laying {
             Lay::Pick => {
                 if let Some(stamp) = Stamp::of_the_map(&self.laid.tiles, self.pressed, to) {
                     tiling.stamp = stamp;
+                    tiling.kind = None;
                 }
             }
         }
@@ -583,15 +677,23 @@ impl Laying {
 
 #[cfg(test)]
 mod tests {
-    use laurus_scene::Tiles;
+    use laurus_scene::{Kinds, Tiles};
 
-    use super::{Laid, Lay, Stamp, line};
+    use super::{Brush, Laid, Lay, Stamp, line};
 
     fn laid(text: &str) -> Laid {
         Laid {
             tiles: Tiles::read(text).expect("a grid"),
             corner: [0, 0],
         }
+    }
+
+    fn none() -> Kinds {
+        Kinds::default()
+    }
+
+    fn tile(tile: Option<u32>) -> Brush {
+        Brush::Stamp(Stamp::one(tile))
     }
 
     #[test]
@@ -639,7 +741,12 @@ mod tests {
     fn a_rectangle_is_filled_with_the_stamp_repeated_from_where_it_began() {
         let mut laid = laid(". . . .\n. . . .\n. . . .\n");
 
-        laid.fills_a_rectangle(&Stamp::of_the_set(4, [0, 0], [1, 0]), [3, 1], [1, 2]);
+        laid.fills_a_rectangle(
+            &none(),
+            &Brush::Stamp(Stamp::of_the_set(4, [0, 0], [1, 0])),
+            [3, 1],
+            [1, 2],
+        );
 
         assert_eq!(laid.tiles.written(), ". . . .\n. 0 1 0\n. 0 1 0\n");
     }
@@ -649,7 +756,7 @@ mod tests {
         let mut laid = laid("1 2\n3 4\n");
         let far = 1_000_000_000_000;
 
-        laid.fills_a_rectangle(&Stamp::one(None), [-far, 1], [far, far]);
+        laid.fills_a_rectangle(&none(), &tile(None), [-far, 1], [far, far]);
 
         assert_eq!(laid.tiles.written(), "1 2\n. .\n");
         assert_eq!(laid.corner, [0, 0]);
@@ -659,22 +766,22 @@ mod tests {
     fn a_bucket_fills_what_is_alike_and_touches_and_stops_at_other_tiles_and_the_bounds() {
         let mut laid = laid("1 1 2 1\n1 2 2 1\n2 . . 1\n");
 
-        laid.fills(&Stamp::one(Some(7)), [0, 0]);
+        laid.fills(&none(), &tile(Some(7)), [0, 0]);
 
         assert_eq!(laid.tiles.written(), "7 7 2 1\n7 2 2 1\n2 . . 1\n");
 
-        laid.fills(&Stamp::one(Some(3)), [2, 2]);
+        laid.fills(&none(), &tile(Some(3)), [2, 2]);
 
         assert_eq!(laid.tiles.written(), "7 7 2 1\n7 2 2 1\n2 3 3 1\n");
 
-        laid.fills(&Stamp::one(None), [3, 0]);
+        laid.fills(&none(), &tile(None), [3, 0]);
 
         assert_eq!(laid.tiles.written(), "7 7 2 .\n7 2 2 .\n2 3 3 .\n");
 
         let before = laid.clone();
 
-        laid.fills(&Stamp::one(Some(9)), [4, 0]);
-        laid.fills(&Stamp::one(Some(7)), [0, 0]);
+        laid.fills(&none(), &tile(Some(9)), [4, 0]);
+        laid.fills(&none(), &tile(Some(7)), [0, 0]);
 
         assert_eq!(laid, before);
     }
@@ -683,18 +790,42 @@ mod tests {
     fn a_stamp_past_an_edge_grows_the_grid_and_moves_its_corner_but_erasing_never_does() {
         let mut laid = laid("1 2\n3 4\n");
 
-        laid.stamps(&Stamp::one(Some(5)), [-1, -2]);
+        laid.stamps(&none(), &tile(Some(5)), [-1, -2]);
 
         assert_eq!(laid.corner, [-1, -2]);
         assert_eq!(laid.tiles.written(), "5 . .\n. . .\n. 1 2\n. 3 4\n");
 
-        laid.stamps(&Stamp::one(None), [5, 5]);
+        laid.stamps(&none(), &tile(None), [5, 5]);
 
         assert_eq!(laid.tiles.wide(), 3);
 
-        laid.stamps(&Stamp::one(Some(6)), [200, 0]);
+        laid.stamps(&none(), &tile(Some(6)), [200, 0]);
 
         assert_eq!(laid.tiles.wide(), 3);
+    }
+
+    #[test]
+    fn a_kind_is_laid_by_every_tool_and_what_lies_beside_it_follows() {
+        let kinds = Kinds::read("grass edges 0 4").expect("a kind");
+        let grass = Brush::Kind(0);
+        let mut laid = laid(". . .\n. . .\n");
+
+        laid.stamps(&kinds, &grass, [0, 0]);
+        laid.stamps(&kinds, &grass, [-1, 0]);
+
+        assert_eq!(laid.tiles.written(), "13 15 . .\n. . . .\n");
+
+        laid.fills_a_rectangle(&kinds, &grass, [-1, 1], [2, 1]);
+
+        assert_eq!(laid.tiles.written(), "1 3 . .\n9 10 14 15\n");
+
+        laid.stamps(&kinds, &tile(None), [-1, 0]);
+
+        assert_eq!(laid.tiles.written(), ". 0 . .\n13 10 14 15\n");
+
+        laid.fills(&kinds, &tile(Some(40)), [2, 1]);
+
+        assert_eq!(laid.tiles.written(), ". 40 . .\n40 40 40 40\n");
     }
 
     #[test]

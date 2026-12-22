@@ -1,0 +1,174 @@
+#[cfg(test)]
+mod tests;
+
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World as Entities};
+use glam::Vec3;
+use laurus_scene::{Kinds, Painted, Part, Place, Tilemap, Tiles, truly_standing};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+
+const TILEMAP: (&str, Takes) = ("tilemap", Takes::Entity);
+const COLUMN: (&str, Takes) = ("column", Takes::Number);
+const ROW: (&str, Takes) = ("row", Takes::Number);
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "paint_tiles",
+        takes: &[
+            TILEMAP,
+            COLUMN,
+            ROW,
+            ("wide", Takes::Number),
+            ("high", Takes::Number),
+            ("what", Takes::Anything),
+        ],
+        gives: Gives::Nothing,
+        refuses: &[
+            Refuses::Gone,
+            Refuses::Without,
+            Refuses::NoTiles,
+            Refuses::NoSuchKindOfTile,
+        ],
+        says: "Paints a rectangle of a tilemap's cells, counted from its top left, with a tile by its number, with a kind of its kinds, each tile chosen by its neighbours, or with () to clear them. What lies past the map is left.",
+        example: "let ground = make();\n\nground.tilemap = #{ tiles: \". . .\\n. . .\", kinds: \"grass edges 0 4\" };\npaint_tiles(ground, 0, 0, 3, 2, \"grass\");\npaint_tiles(ground, 1, 0, 1, 1, ());",
+        does: paint_tiles,
+    },
+    Verb {
+        name: "tile_at",
+        takes: &[TILEMAP, COLUMN, ROW],
+        gives: Gives::OrNothing(&Gives::Count),
+        refuses: &[Refuses::Gone, Refuses::Without, Refuses::NoTiles],
+        says: "The number of the tile in a cell of a tilemap, or () where there is none.",
+        example: "let ground = make();\n\nground.tilemap = #{ tiles: \"3 .\" };\nprint(tile_at(ground, 0, 0));",
+        does: tile_at,
+    },
+    Verb {
+        name: "cell_at",
+        takes: &[TILEMAP, ("place", Takes::Vector)],
+        gives: Gives::Table(&[("column", Gives::Count), ("row", Gives::Count)]),
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "The cell of a tilemap a place of the world lies in, whether the map reaches so far or not.",
+        example: "let ground = make();\n\nground.tilemap = #{ tiles: \"3 .\" };\nlet cell = cell_at(ground, vec(0.5, -0.5, 0));\nprint(tile_at(ground, cell.column, cell.row));",
+        does: cell_at,
+    },
+];
+
+fn a_tilemap<'w>(world: &'w Entities, call: &Call<'_>) -> Result<(Entity, &'w Tilemap), Refusal> {
+    let entity = call.entity(0)?;
+
+    if world.get_entity(entity).is_err() {
+        return Err(Refusal::Gone);
+    }
+
+    world
+        .get::<Tilemap>(entity)
+        .map(|tilemap| (entity, tilemap))
+        .ok_or(Refusal::Without {
+            part: Tilemap::NAME,
+        })
+}
+
+fn tiles_of(tilemap: &Tilemap) -> Result<Tiles, Refusal> {
+    Tiles::of(tilemap).map_err(|error| {
+        tracing::warn!(
+            error = &error as &dyn std::error::Error,
+            "the tiles of a tilemap a script asked for make no sense"
+        );
+
+        Refusal::NoTiles
+    })
+}
+
+fn cell(call: &Call<'_>, at: usize) -> Result<i64, Refusal> {
+    call.number(at).map(|number| number.floor() as i64)
+}
+
+fn what_is_painted(kinds: &Kinds, call: &Call<'_>, at: usize) -> Result<Painted, Refusal> {
+    match call.said(at) {
+        Said::Nothing => Ok(Painted::Tile(None)),
+
+        Said::Count(tile) => u32::try_from(*tile)
+            .map(|tile| Painted::Tile(Some(tile)))
+            .map_err(|_| Refusal::NoSuchKindOfTile {
+                name: tile.to_string(),
+            }),
+
+        Said::Text(name) => kinds
+            .named(name)
+            .map(Painted::Kind)
+            .ok_or_else(|| Refusal::NoSuchKindOfTile { name: name.clone() }),
+
+        _ => Err(call.refusal(at, Takes::Text)),
+    }
+}
+
+fn within(from: i64, along: i64, size: usize) -> std::ops::Range<usize> {
+    let size = i64::try_from(size).unwrap_or(i64::MAX);
+    let [from, to] = [from, from.saturating_add(along)]
+        .map(|at| usize::try_from(at.clamp(0, size)).unwrap_or(0));
+
+    from..to.max(from)
+}
+
+fn paint_tiles(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let (entity, tilemap) = a_tilemap(world, call)?;
+    let mut tiles = tiles_of(tilemap)?;
+
+    let kinds = Kinds::of(tilemap).unwrap_or_default();
+    let what = what_is_painted(&kinds, call, 5)?;
+    let [column, row, wide, high] = [
+        cell(call, 1)?,
+        cell(call, 2)?,
+        cell(call, 3)?,
+        cell(call, 4)?,
+    ];
+
+    let painted: Vec<_> = within(row, high, tiles.high())
+        .flat_map(|row| within(column, wide, tiles.wide()).map(move |column| ([column, row], what)))
+        .collect();
+
+    kinds.paints(&mut tiles, &painted);
+
+    let written = tiles.written();
+
+    if let Some(mut tilemap) = world.get_mut::<Tilemap>(entity)
+        && tilemap.tiles != written
+    {
+        tilemap.tiles = written;
+    }
+
+    Ok(Said::Nothing)
+}
+
+fn tile_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let (_, tilemap) = a_tilemap(world, call)?;
+    let tiles = tiles_of(tilemap)?;
+
+    let at = [cell(call, 1)?, cell(call, 2)?];
+    let tile = tiles
+        .holds(at)
+        .then(|| at.map(|side| usize::try_from(side).unwrap_or(0)))
+        .and_then(|[column, row]| tiles.at(column, row));
+
+    Ok(tile.map_or(Said::Nothing, |tile| Said::Count(i64::from(tile))))
+}
+
+fn cell_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let (entity, tilemap) = a_tilemap(world, call)?;
+    let standing = truly_standing(
+        entity,
+        |entity| world.get::<Place>(entity).cloned(),
+        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+    );
+
+    let away = (call.vector(1)? - standing.at).as_vec3();
+    let within: Vec3 = standing.turned.inverse() * away / tilemap.metres;
+    let counted = |along: f32| Said::Count(along.floor() as i64);
+
+    Ok(Said::Table(
+        [
+            ("column".to_owned(), counted(within.x)),
+            ("row".to_owned(), counted(-within.y)),
+        ]
+        .into(),
+    ))
+}

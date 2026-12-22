@@ -1,5 +1,6 @@
 mod flipbooks;
 mod followed;
+mod painting;
 mod sheet;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ use parking_lot::Mutex;
 pub use crate::sprites::{
     flipbooks::{VERBS, flipbooks_show, flipbooks_turn},
     followed::Followed,
+    painting::VERBS as PAINTING_VERBS,
     tiled::Seen,
     wearers::Wearers,
 };
@@ -116,6 +118,7 @@ struct Tiled {
     tiles: Option<Arc<Tiles>>,
     held: Option<Held>,
     coming: bool,
+    shown_until_held: Option<Box<Self>>,
 }
 
 type Kept = BTreeMap<(String, Use, Cells), Option<Arc<Texture>>>;
@@ -684,6 +687,32 @@ impl Tiled {
             tiles,
             held: None,
             coming: false,
+            shown_until_held: None,
+        }
+    }
+
+    fn after(self, mut before: Self, world: &mut World) -> Self {
+        if before.held.is_none() {
+            return Self {
+                shown_until_held: before.shown_until_held,
+                ..self
+            };
+        }
+
+        if let Some(earlier) = before.shown_until_held.take() {
+            earlier.goes(world);
+        }
+
+        Self {
+            shown_until_held: Some(Box::new(before)),
+            ..self
+        }
+    }
+
+    fn shown(&self) -> &Self {
+        match &self.shown_until_held {
+            Some(before) if self.held.is_none() => before,
+            _ => self,
         }
     }
 
@@ -698,9 +727,27 @@ impl Tiled {
         )
     }
 
+    fn is_held(&mut self, held: Held, world: &mut World) {
+        if let Some(replaced) = self.held.replace(held) {
+            replaced.goes(world);
+        }
+
+        self.forgets_what_was_shown(world);
+    }
+
+    fn forgets_what_was_shown(&mut self, world: &mut World) {
+        if let Some(before) = self.shown_until_held.take() {
+            before.goes(world);
+        }
+    }
+
     fn goes(self, world: &mut World) {
         if let Some(held) = self.held {
             held.goes(world);
+        }
+
+        if let Some(before) = self.shown_until_held {
+            before.goes(world);
         }
     }
 }
@@ -855,23 +902,26 @@ impl Sprites {
             .map(|(entity, tilemap, standing)| (entity, (tilemap.clone(), *standing)))
             .collect();
 
-        for (_, gone) in self.tilemaps.extract_if(.., |entity, tiled| {
-            asked
-                .get(entity)
-                .is_none_or(|(tilemap, _)| *tilemap != tiled.asked)
-        }) {
+        for (_, gone) in self
+            .tilemaps
+            .extract_if(.., |entity, _| !asked.contains_key(entity))
+        {
             gone.goes(world);
         }
 
         let mut needs = Vec::new();
 
         for (entity, (tilemap, standing)) in &asked {
-            let tiled = self
-                .tilemaps
-                .entry(*entity)
-                .or_insert_with(|| Tiled::of(tilemap));
+            let tiled = match self.tilemaps.remove(entity) {
+                Some(before) if before.asked == *tilemap => before,
+                Some(before) => Tiled::of(tilemap).after(before, world),
+                None => Tiled::of(tilemap),
+            };
+            let tiled = self.tilemaps.entry(*entity).or_insert(tiled);
 
-            let Some(tiles) = &tiled.tiles else {
+            let Some(tiles) = tiled.tiles.clone() else {
+                tiled.forgets_what_was_shown(world);
+
                 continue;
             };
             let wanted = tiled.window(standing, self.seen.as_ref(), PLACED_BEYOND_THE_EDGES);
@@ -880,7 +930,13 @@ impl Sprites {
                 .as_ref()
                 .is_some_and(|held| held.window.holds(&wanted));
 
-            if is_held || tiled.coming || wanted.is_empty() {
+            if wanted.is_empty() {
+                tiled.forgets_what_was_shown(world);
+
+                continue;
+            }
+
+            if is_held || tiled.coming {
                 continue;
             }
 
@@ -888,7 +944,7 @@ impl Sprites {
             needs.push(Need::Chunks {
                 entity: *entity,
                 asked: tilemap.clone(),
-                tiles: Arc::clone(tiles),
+                tiles,
                 window: tiled.window(standing, self.seen.as_ref(), HELD_BEYOND_THE_EDGES),
             });
         }
@@ -1024,13 +1080,14 @@ impl Sprites {
 
                 tiled.coming = false;
 
-                if let Some(before) = tiled.held.replace(Held {
-                    window: *window,
-                    parcel,
-                    chunks,
-                }) {
-                    before.goes(world);
-                }
+                tiled.is_held(
+                    Held {
+                        window: *window,
+                        parcel,
+                        chunks,
+                    },
+                    world,
+                );
             }
 
             (Need::Look(_), Brought::Chunks { .. })
@@ -1062,7 +1119,7 @@ impl Sprites {
     }
 
     pub fn tilemap_stood(&self, entity: Entity, standing: &Standing) -> Vec<Placing> {
-        let Some(tiled) = self.tilemaps.get(&entity) else {
+        let Some(tiled) = self.tilemaps.get(&entity).map(Tiled::shown) else {
             return Vec::new();
         };
         let Some(held) = &tiled.held else {

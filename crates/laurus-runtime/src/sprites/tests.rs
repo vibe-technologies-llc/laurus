@@ -12,7 +12,7 @@ use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Laid, Texture, Wanted};
 use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_render::{Gpu, Validation, World};
-use laurus_scene::{Sprite, Standing, Tiles};
+use laurus_scene::{Sprite, Standing, Tilemap, Tiles};
 
 use super::{
     HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, Sprites, laid_alike, reach_of_a_sprite,
@@ -406,4 +406,67 @@ fn pictures_cut_at_other_shares_are_worn_whole_and_those_cut_alike_in_their_cell
     assert_eq!(alike([&None, &None, &None]), Some(None));
     assert_eq!(alike([&set, &fewer, &None]), None);
     assert_eq!(alike([&set, &None, &whole]), None);
+}
+
+#[test]
+fn a_tilemap_painted_while_it_is_played_never_goes_from_the_picture() {
+    if env::var(GPU).as_deref() == Ok(SKIPPED) {
+        return;
+    }
+
+    let folder = env::temp_dir();
+    let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
+    let watcher = Watcher::within(roots.clone());
+    let gpu = Gpu::without_a_window(c"tilemaps", Validation::Off).expect("a device");
+
+    let mut world = World::new(&gpu).expect("a world");
+    let mut entities = Entities::new();
+    let mut sprites = Sprites::kept_in(folder.join("library"), roots, &watcher, Wanted::default());
+
+    let standing = Standing::default();
+    let ground = entities
+        .spawn((
+            Tilemap {
+                tiles: "0 0\n".to_owned(),
+                ..Tilemap::default()
+            },
+            standing,
+        ))
+        .id();
+    let paints = |entities: &mut Entities, tiles: &str| {
+        entities
+            .get_mut::<Tilemap>(ground)
+            .expect("a tilemap")
+            .tiles = tiles.to_owned();
+    };
+
+    sprites.follow_until_all_is_here(&mut entities, &mut world);
+
+    let at_first = sprites.tilemap_stood(ground, &standing);
+
+    paints(&mut entities, "0 .\n");
+    sprites.follow(&mut entities, &mut world);
+
+    let as_it_changes = sprites.tilemap_stood(ground, &standing);
+
+    paints(&mut entities, ". 0\n");
+    sprites.follow(&mut entities, &mut world);
+
+    let as_it_changes_again = sprites.tilemap_stood(ground, &standing);
+
+    sprites.follow_until_all_is_here(&mut entities, &mut world);
+
+    let changed = sprites.tilemap_stood(ground, &standing);
+
+    paints(&mut entities, "");
+    sprites.follow(&mut entities, &mut world);
+
+    let cleared = sprites.tilemap_stood(ground, &standing);
+
+    assert_eq!(at_first.len(), 1);
+    assert_eq!(as_it_changes.len(), 1);
+    assert_eq!(as_it_changes_again.len(), 1);
+    assert_eq!(changed.len(), 1);
+    assert_ne!(changed[0].mesh, at_first[0].mesh);
+    assert!(cleared.is_empty());
 }

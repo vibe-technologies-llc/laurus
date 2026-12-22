@@ -9,6 +9,7 @@ use crate::{
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
+    kinds::{Kinds, MOST_KINDS, Painted},
     manifest::{Manifest, is_a_name_within},
     merge::{Merge, Whose},
     parts::{FlatShape, Place},
@@ -406,6 +407,37 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
                     && clip.frame_at(1e6) < MOST_FRAMES
                     && clip.seconds() < 1e6
             }));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text(
+        ["grass edges 0 4 16:alone\ndirt 20:all 21:n+e 22\nstone counted-blob 32\nmoss blob 100 12\n"],
+        [
+            " ", "\n", "\r\n", ":", "+", "n", "ne", "e", "nw", "all", "alone", "edges", "blob",
+            "counted-edges", "counted-blob", "0", "4", "4294967295", "4294967296",
+        ]
+        .map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = Kinds::read(text);
+
+        if let Ok(kinds) = &read {
+            let again = Kinds::read(&kinds.written()).expect("kinds");
+            let mut tiles = Tiles::read("0 1 .\n2 20 21\n. 32 16\n").expect("a grid");
+
+            assert_eq!(&again, kinds);
+            assert!(kinds.iter().count() <= MOST_KINDS);
+
+            for (at, _) in kinds.iter().enumerate() {
+                kinds.paints(&mut tiles, &[([1, 1], Painted::Kind(at))]);
+            }
+
+            kinds.paints(&mut tiles, &[([2, 2], Painted::Tile(None))]);
         }
 
         Verdict::of(&read)

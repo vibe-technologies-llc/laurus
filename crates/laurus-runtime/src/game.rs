@@ -354,6 +354,9 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(sprites::PAINTING_VERBS);
         world.resource_mut::<Scripts>().also_know(particles::VERBS);
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);

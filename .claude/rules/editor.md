@@ -555,6 +555,15 @@ itself is `2d.md`).
 - **The bucket fills the tiles alike that touch where it is clicked**, along rows and columns, and stops at any other
   tile and at the edges of the map, which it never grows
   (`a_bucket_fills_what_is_alike_up_to_other_tiles_and_the_edges_and_a_rectangle_fills_its_own`).
+- **Or it is a kind of tile** (`Brush`), chosen in the row above the palette: every tool lays it, each tile chosen by what lies
+  beside it and its neighbours with it (*Kinds of tile* in `2d.md`), and the bucket fills what is alike by kind, not by number
+  (`a_kind_is_laid_by_every_tool_and_what_lies_beside_it_follows`). Choosing a tile in the palette goes back to laying tiles as
+  they are.
+- **Kinds are made and marked there** (`panels/tiling/kinds.rs`): one is added in a layout a set is drawn in, from the tile
+  chosen on, or empty, to be marked by hand; the one in hand is renamed and taken out beside it. While its sides are marked, each
+  tile of the palette is nine squares, the middle one saying it is of the kind and the rest the sides it joins on, lit where they
+  are marked; a drag marks or clears all it crosses as one deed
+  (`a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_it`).
 - **The pointer meets the tilemap's own plane** (`cell_under`), not what is drawn at the pixel, so it is answered in the
   same frame and a test needs no window. A stroke keeps the standing it began with, so a map that grows up or left under
   it is not met a frame late where its place has moved. The cells it would lay are outlined in `ACCENT`, the map's

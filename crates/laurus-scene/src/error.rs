@@ -75,6 +75,28 @@ pub enum Error {
     },
     #[error("a tilemap holds more than {most} tiles")]
     TooManyTiles { most: usize },
+    #[error("line {line} of a tilemap's kinds is no kind: a name that is no number is said first")]
+    NotAKind { line: usize },
+    #[error(
+        "line {line} of a tilemap's kinds does not say its first tile, or how many tiles its set is across"
+    )]
+    LaidOutFromNowhere { line: usize },
+    #[error(
+        "{word} in line {line} of a tilemap's kinds is no tile and its sides, as 5, 5:n+e, 5:all or 5:alone"
+    )]
+    NotAMark { line: usize, word: String },
+    #[error("two kinds of a tilemap are called {name}")]
+    KindTwice { name: String },
+    #[error("tile {tile} is both of {one} and of {other}")]
+    TileOfTwoKinds {
+        tile: u32,
+        one: String,
+        other: String,
+    },
+    #[error("a tilemap has more than {most} kinds of tiles")]
+    TooManyKinds { most: usize },
+    #[error("the kinds of a tilemap hold more than {most} tiles")]
+    TooManyTilesOfKinds { most: usize },
     #[error("{text} is no corner of a shape: two numbers of metres, across and up, are")]
     NotACorner { text: String },
     #[error("a shape has more than {most} corners")]

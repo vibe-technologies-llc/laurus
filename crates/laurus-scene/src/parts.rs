@@ -307,6 +307,7 @@ crate::part! {
         pixels: u32 = 16, Kind::number(1.0, 4096.0, "px"), "How many pixels a tile is across in the picture.";
         metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How far across a tile is, in metres.";
         tiles: String = String::new(), Kind::Text, "The grid as text, a row a line from the top: the number of a tile counted along the set, or . for none.";
+        kinds: String = String::new(), Kind::Text, "What its tiles are of, a kind a line, for painting that chooses each tile by its neighbours: a name, how it is laid out in the set, and tiles with the sides they join, as grass edges 0 4 or dirt 2:all 5:n+e.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";

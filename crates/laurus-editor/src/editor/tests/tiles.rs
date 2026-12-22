@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use egui::Pos2;
+use egui::{Pos2, Vec2};
 use glam::DVec3;
 use laurus_platform::{Button, Event, Key, Modifiers, Press};
 use laurus_scene::{Tilemap, Tiles};
@@ -11,6 +11,7 @@ use crate::{
     tiling::{Lay, Stamp},
 };
 
+const A_THIRD_OF_A_TILE: f32 = 13.0;
 const BEGINS_AS: &str = "1 1 2 .\n1 2 2 .\n2 . . 1\n";
 const CORNER: [f64; 3] = [0.0, 1.0, 0.0];
 const ALT: Modifiers = Modifiers {
@@ -73,12 +74,20 @@ impl Driven {
         self.frame(&[]);
     }
 
-    fn tiles(&self) -> String {
-        let tilemap = self.document().scene().entities[&id("ground")]
+    fn tilemap(&self) -> Tilemap {
+        self.document().scene().entities[&id("ground")]
             .part::<Tilemap>()
-            .expect("a tilemap");
+            .expect("a tilemap")
+    }
 
-        Tiles::of(&tilemap).expect("tiles").written()
+    fn tiles(&self) -> String {
+        Tiles::of(&self.tilemap()).expect("tiles").written()
+    }
+
+    fn over_the_tile(&self, tile: u32, away: [f32; 2]) -> Pos2 {
+        let middle = self.finds(&format!("Tile {tile}")).expect("a tile");
+
+        middle + Vec2::from(away) * A_THIRD_OF_A_TILE
     }
 }
 
@@ -316,4 +325,53 @@ fn the_palette_shows_the_tiles_of_the_set_and_nothing_said_is_cut_short_in_any_w
             "{cut_short:?} at {size:?} times {scale}"
         );
     }
+}
+
+#[test]
+fn a_kind_added_and_marked_in_the_palette_chooses_each_tile_by_what_lies_beside_it() {
+    let Some(mut driven) = Driven::over_tiles("tiles-kinds") else {
+        return;
+    };
+
+    driven.click_on("Add a kind of tile");
+    driven.click_on("Tiles marked by hand");
+
+    let begun = driven.tilemap().kinds;
+
+    for (tile, away) in [
+        (1, [-1.0, 0.0]),
+        (1, [1.0, 0.0]),
+        (1, [0.0, 1.0]),
+        (2, [0.0, 0.0]),
+        (3, [0.0, 0.0]),
+        (3, [0.0, 0.0]),
+    ] {
+        let at = driven.over_the_tile(tile, away);
+
+        driven.click(at);
+        driven.frame(&[]);
+    }
+
+    let from = driven.over_the_tile(2, [-1.0, -1.0]);
+    let to = driven.over_the_tile(2, [1.0, 1.0]);
+
+    driven.drag(from, to);
+
+    let marked = driven.tilemap().kinds;
+    let undone = driven.document().can_undo();
+
+    driven.lays_from([0, 1], [3, 1]);
+
+    let painted = driven.tiles();
+
+    driven.lays(Lay::Rectangle, Stamp::one(Some(5)));
+    driven.lays_from([0, 2], [3, 2]);
+
+    let filled = driven.tiles();
+
+    assert_eq!(begun, "kind\n");
+    assert_eq!(marked, "kind 1:e+s+w 2:n+e+se+s+w+nw\n");
+    assert_eq!(undone, Some("mark tiles"));
+    assert_eq!(painted, "1 1 2 .\n2 2 2 1\n2 . . 2\n");
+    assert_eq!(filled, "1 1 2 .\n2 2 2 1\n2 2 2 2\n");
 }

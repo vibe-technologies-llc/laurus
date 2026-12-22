@@ -458,6 +458,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         films::VERBS,
         cutscenes::VERBS,
         sprites::VERBS,
+        sprites::PAINTING_VERBS,
         driving::VERBS,
         navigation::VERBS,
         minds::VERBS,

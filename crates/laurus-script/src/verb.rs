@@ -57,6 +57,8 @@ pub enum Refuses {
     NoSuchCurve,
     NoSuchValue,
     NoSuchClip,
+    NoTiles,
+    NoSuchKindOfTile,
     NoSuchState,
     NotToBeSaid,
 }
@@ -113,6 +115,10 @@ pub enum Refusal {
     NoSuchValue { name: String },
     #[error("its flipbook has no clip called {name}, or its clips make no sense")]
     NoSuchClip { name: String },
+    #[error("its tiles make no sense; the log says why")]
+    NoTiles,
+    #[error("{name} is no tile and no kind of its tilemap, or its kinds make no sense")]
+    NoSuchKindOfTile { name: String },
     #[error("its mind has no state called {name}")]
     NoSuchState { name: String },
     #[error("{name} is neither a number nor a text, which are what words name in braces")]
@@ -236,6 +242,8 @@ impl fmt::Display for Refuses {
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
             Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
+            Self::NoTiles => "when the grid of the tilemap cannot be read",
+            Self::NoSuchKindOfTile => "when the tilemap has no kind of that name",
             Self::NoSuchState => "when nothing below the entity's mind is an intent of that name",
             Self::NotToBeSaid => "when a value is neither a number nor a text",
         })
@@ -270,6 +278,8 @@ impl Refusal {
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
             Self::NoSuchClip { .. } => Refuses::NoSuchClip,
+            Self::NoTiles => Refuses::NoTiles,
+            Self::NoSuchKindOfTile { .. } => Refuses::NoSuchKindOfTile,
             Self::NoSuchState { .. } => Refuses::NoSuchState,
             Self::NotToBeSaid { .. } => Refuses::NotToBeSaid,
         })

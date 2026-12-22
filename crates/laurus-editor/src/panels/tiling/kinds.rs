@@ -1,0 +1,346 @@
+use egui::{Color32, Image, Pos2, Rect, RichText, TextEdit, Ui, load::SizedTexture, pos2, vec2};
+use laurus_scene::{Error as Unread, Kinds, LaidOut, Layout, Sides};
+
+use super::{Set, TILE_SHOWN};
+use crate::{document::Hand, glyph::Icon, look, tiling::Tiling};
+
+pub const ADDS: &str = "add a kind of tile";
+pub const TAKES_OUT: &str = "take out a kind of tile";
+pub const RENAMES: &str = "rename a kind of tile";
+pub const MARKS: &str = "mark tiles";
+const LIKE: &str = "kind";
+const WIDE_OF_A_NAME: f32 = 96.0;
+const MARKS_ACROSS_A_TILE: f32 = 3.0;
+const OF_A_TILE_NOT_OF_IT: f32 = 0.35;
+const BETWEEN_MARKS: f32 = 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meant {
+    TheTile,
+    Side { away: [i64; 2] },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Marking {
+    sets: bool,
+    hand: Hand,
+}
+
+pub struct Asked {
+    pub deed: &'static str,
+    pub hand: Option<Hand>,
+    pub kinds: Result<Kinds, Unread>,
+}
+
+#[derive(Default)]
+pub struct Naming(Option<[String; 2]>);
+
+impl Asked {
+    const fn once(deed: &'static str, kinds: Result<Kinds, Unread>) -> Self {
+        Self {
+            deed,
+            hand: None,
+            kinds,
+        }
+    }
+}
+
+fn unused_among(kinds: &Kinds) -> String {
+    if kinds.named(LIKE).is_none() {
+        return LIKE.to_owned();
+    }
+
+    (2..)
+        .map(|number| format!("{LIKE}-{number}"))
+        .find(|name| kinds.named(name).is_none())
+        .unwrap_or_default()
+}
+
+fn picture_of(set: &Set, tile: u32) -> Image<'static> {
+    let [column, row] = [tile % set.columns, tile / set.columns];
+
+    Image::new(SizedTexture::new(
+        set.texture.id(),
+        vec2(look::ICON, look::ICON),
+    ))
+    .uv(Rect::from_min_size(
+        pos2(column as f32 * set.tile.x, row as f32 * set.tile.y),
+        set.tile,
+    ))
+}
+
+impl Naming {
+    fn show(&mut self, ui: &mut Ui, tiling: &mut Tiling, kinds: &Kinds) -> Option<Asked> {
+        let at = tiling.kind_among(kinds)?;
+        let named = kinds.at(at)?.name();
+
+        let [_, typed] = self
+            .0
+            .take_if(|[of, _]| of == named)
+            .unwrap_or_else(|| [named.to_owned(), named.to_owned()]);
+        let mut typed = typed;
+
+        let field = ui.add(TextEdit::singleline(&mut typed).desired_width(WIDE_OF_A_NAME));
+
+        look::named_as(ui, &field, egui::Role::TextInput, "Name of the kind");
+
+        if !field.lost_focus() || typed == named {
+            self.0 = field.has_focus().then(|| [named.to_owned(), typed]);
+
+            return None;
+        }
+
+        let renamed = kinds.renamed(at, &typed);
+
+        if renamed.is_ok() {
+            tiling.paints_with(&typed);
+        }
+
+        Some(Asked::once(RENAMES, renamed))
+    }
+}
+
+fn adds(ui: &mut Ui, tiling: &mut Tiling, kinds: &Kinds, set: &Set) -> Option<Asked> {
+    let first = tiling.stamp.at([0, 0]).unwrap_or(0);
+    let mut asked = None;
+
+    let mut adds = |tiling: &mut Tiling, laid_out: Option<LaidOut>| {
+        let name = unused_among(kinds);
+        let more = kinds.with_a_kind(&name, laid_out);
+
+        if more.is_ok() {
+            tiling.paints_with(&name);
+            tiling.marks = laid_out.is_none();
+        }
+
+        asked = Some(Asked::once(ADDS, more));
+    };
+
+    look::icon_menu(ui, Icon::Add, "Add a kind of tile", |ui| {
+        ui.label(
+            RichText::new(format!("Laid out in the set from tile {first}")).color(look::QUIET),
+        );
+
+        for layout in Layout::ALL {
+            if ui.button(layout.said()).clicked() {
+                adds(
+                    tiling,
+                    Some(LaidOut {
+                        layout,
+                        first,
+                        across: set.columns,
+                    }),
+                );
+            }
+        }
+
+        ui.separator();
+
+        if ui.button("Tiles marked by hand").clicked() {
+            adds(tiling, None);
+        }
+    })
+    .on_hover_text("Add a kind, whose tiles are chosen by what lies beside them");
+
+    asked
+}
+
+pub fn row(
+    ui: &mut Ui,
+    tiling: &mut Tiling,
+    naming: &mut Naming,
+    (kinds, set): (&Kinds, &Set),
+) -> Option<Asked> {
+    let mut asked = None;
+
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = look::SMALL;
+        ui.label(RichText::new("Kinds").color(look::QUIET));
+
+        let chosen = tiling.kind_among(kinds);
+
+        for (at, kind) in kinds.iter().enumerate() {
+            let shown = kind
+                .looks_like()
+                .filter(|tile| *tile < set.columns.saturating_mul(set.rows))
+                .map(|tile| picture_of(set, tile));
+            let is_chosen = chosen == Some(at);
+
+            let chip = match shown {
+                Some(picture) => look::toggle(ui, is_chosen, (picture, kind.name())),
+                None => look::toggle(ui, is_chosen, kind.name()),
+            }
+            .on_hover_text("Paint with it: each tile is chosen by what lies beside it");
+
+            if chip.clicked() {
+                if is_chosen {
+                    tiling.kind = None;
+                    tiling.marks = false;
+                } else {
+                    tiling.paints_with(kind.name());
+                }
+            }
+        }
+
+        asked = adds(ui, tiling, kinds, set);
+
+        let Some(chosen) = chosen else {
+            return;
+        };
+
+        ui.add_space(look::PAD);
+
+        if let Some(renamed) = naming.show(ui, tiling, kinds) {
+            asked = Some(renamed);
+        }
+
+        if look::icon_toggle(
+            ui,
+            Icon::Marks,
+            "Mark the sides each tile joins",
+            tiling.marks,
+        )
+        .on_hover_text(
+            "Mark the sides each tile joins: click the middle of a tile to make it of the kind, and its edges and corners where it goes on",
+        )
+        .clicked()
+        {
+            tiling.marks = !tiling.marks;
+        }
+
+        if look::icon_button(ui, Icon::Remove, "Take out the kind")
+            .on_hover_text("Take out the kind; its tiles stay where they are")
+            .clicked()
+        {
+            tiling.kind = None;
+            tiling.marks = false;
+            asked = Some(Asked::once(TAKES_OUT, Ok(kinds.without(chosen))));
+        }
+    });
+
+    asked
+}
+
+fn meant_at(tile: Rect, at: Pos2) -> Meant {
+    let within = (at - tile.min) / TILE_SHOWN * MARKS_ACROSS_A_TILE;
+    let away = [within.x, within.y]
+        .map(|along| along.floor().clamp(0.0, MARKS_ACROSS_A_TILE - 1.0) as i64 - 1);
+
+    if away == [0, 0] {
+        Meant::TheTile
+    } else {
+        Meant::Side { away }
+    }
+}
+
+fn sides_meant(away: [i64; 2]) -> Sides {
+    Sides::toward(away)
+        .with(Sides::toward([away[0], 0]))
+        .with(Sides::toward([0, away[1]]))
+}
+
+fn marked(
+    kinds: &Kinds,
+    kind: usize,
+    (tile, meant): (u32, Meant),
+    sets: bool,
+) -> Result<Kinds, Unread> {
+    let now = kinds.at(kind).and_then(|kind| kind.sides_of(tile));
+    let is_of_it = kinds.at(kind).is_some_and(|kind| kind.holds(tile));
+
+    match (meant, sets) {
+        (Meant::TheTile, true) if is_of_it => Ok(kinds.clone()),
+        (Meant::TheTile, true) => kinds.marks(kind, tile, Some(Sides::ALONE)),
+        (Meant::TheTile, false) => kinds.lets_go_of(kind, tile),
+
+        (Meant::Side { away }, true) => kinds.marks(
+            kind,
+            tile,
+            Some(now.unwrap_or(Sides::ALONE).with(sides_meant(away))),
+        ),
+
+        (Meant::Side { .. }, false) if !is_of_it => Ok(kinds.clone()),
+
+        (Meant::Side { away }, false) => kinds.marks(
+            kind,
+            tile,
+            Some(now.unwrap_or(Sides::ALONE).without(Sides::toward(away))),
+        ),
+    }
+}
+
+fn is_marked(kinds: &Kinds, kind: usize, tile: u32, meant: Meant) -> bool {
+    let Some(kind) = kinds.at(kind) else {
+        return false;
+    };
+
+    match meant {
+        Meant::TheTile => kind.holds(tile),
+        Meant::Side { away } => kind
+            .sides_of(tile)
+            .is_some_and(|sides| sides.has(Sides::toward(away))),
+    }
+}
+
+pub fn marks(
+    marking: &mut Option<Marking>,
+    kinds: &Kinds,
+    kind: usize,
+    pointed: Option<(u32, Rect, Pos2)>,
+    (pressed, hand): (bool, Hand),
+) -> Option<Asked> {
+    let (tile, rect, at) = pointed?;
+
+    let meant = meant_at(rect, at);
+
+    if pressed {
+        *marking = Some(Marking {
+            sets: !is_marked(kinds, kind, tile, meant),
+            hand,
+        });
+    }
+
+    let marking = marking.as_ref()?;
+    let after = marked(kinds, kind, (tile, meant), marking.sets);
+
+    if after.as_ref().is_ok_and(|after| after == kinds) {
+        return None;
+    }
+
+    Some(Asked {
+        deed: MARKS,
+        hand: Some(marking.hand),
+        kinds: after,
+    })
+}
+
+pub fn shown_over(kinds: &Kinds, kind: usize, tile: u32, rect: Rect) -> Vec<(Rect, Color32)> {
+    let is_of_it = kinds.at(kind).is_some_and(|kind| kind.holds(tile));
+
+    if !is_of_it {
+        return vec![(rect, look::UNDER_ALL.gamma_multiply(OF_A_TILE_NOT_OF_IT))];
+    }
+
+    let each = rect.size() / MARKS_ACROSS_A_TILE;
+
+    (-1..=1)
+        .flat_map(|down| (-1..=1).map(move |across| [across, down]))
+        .filter(|away| {
+            let meant = if *away == [0, 0] {
+                Meant::TheTile
+            } else {
+                Meant::Side { away: *away }
+            };
+
+            is_marked(kinds, kind, tile, meant)
+        })
+        .map(|[across, down]| {
+            let from = rect.min + vec2((across + 1) as f32 * each.x, (down + 1) as f32 * each.y);
+
+            (
+                Rect::from_min_size(from, each).shrink(BETWEEN_MARKS),
+                look::ACCENT.gamma_multiply(0.6),
+            )
+        })
+        .collect()
+}
