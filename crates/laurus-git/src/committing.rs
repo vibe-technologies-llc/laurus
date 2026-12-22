@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs,
     io::ErrorKind,
     path::{Component, Path},
@@ -19,7 +20,7 @@ use gix::{
 use crate::{
     Id, Repository,
     error::{Doing, Done, Error, Result},
-    large::Marks,
+    large::{Marks, Taken},
 };
 
 pub(crate) struct Written {
@@ -58,32 +59,57 @@ pub(crate) const fn mode_of(kind: EntryKind) -> Mode {
     }
 }
 
-pub(crate) fn kept_in(index: &mut Index, file: &str, written: Option<&Written>) {
-    let path: &BStr = file.into();
+pub(crate) fn kept_in<'a>(
+    index: &mut Index,
+    files: impl IntoIterator<Item = (&'a str, Option<&'a Written>)>,
+) {
+    let mut gone: BTreeSet<&BStr> = BTreeSet::new();
+    let mut added: Vec<(&BStr, &Written)> = Vec::new();
 
-    match (index.entry_index_by_path(path), written) {
-        (Ok(at), Some(written)) => {
-            let entry = &mut index.entries_mut()[at];
+    for (file, written) in files {
+        let path: &BStr = file.into();
 
-            entry.id = written.id;
-            entry.stat = written.stat;
-            entry.mode = mode_of(written.kind);
+        match (index.entry_index_by_path(path), written) {
+            (Ok(at), Some(written)) => {
+                let entry = &mut index.entries_mut()[at];
+
+                entry.id = written.id;
+                entry.stat = written.stat;
+                entry.mode = mode_of(written.kind);
+            }
+
+            (Err(_), Some(written)) => added.push((path, written)),
+
+            (Ok(_), None) => {
+                gone.insert(path);
+            }
+
+            (Err(_), None) => {}
         }
-
-        (Err(_), Some(written)) => {
-            index.dangerously_push_entry(
-                written.stat,
-                written.id,
-                Flags::empty(),
-                mode_of(written.kind),
-                path,
-            );
-            index.sort_entries();
-        }
-
-        (Ok(_), None) => index.remove_entries(|_, at, _| at == path),
-        (Err(_), None) => {}
     }
+
+    if !gone.is_empty() {
+        index.remove_entries(|_, at, _| gone.contains(at));
+    }
+
+    if added.is_empty() {
+        return;
+    }
+
+    added.sort_unstable_by_key(|(path, _)| *path);
+    added.dedup_by_key(|(path, _)| *path);
+
+    for (path, written) in added {
+        index.dangerously_push_entry(
+            written.stat,
+            written.id,
+            Flags::empty(),
+            mode_of(written.kind),
+            path,
+        );
+    }
+
+    index.sort_entries();
 }
 
 impl Repository {
@@ -115,8 +141,13 @@ impl Repository {
 
         let mut marks = self.marks_on_disk(&index)?;
 
+        let mut taken = self.takes_large_files(files, &mut marks)?;
+
         for file in files {
-            let blob = self.blob_of(file, &mut marks)?;
+            let blob = match taken.remove(file) {
+                Some(taken) => Some(self.pointer_blob_of(&taken)?),
+                None => self.blob_of(file, &mut marks)?,
+            };
 
             match &blob {
                 Some(blob) => editor.upsert(file.as_str(), blob.kind, blob.id),
@@ -150,10 +181,12 @@ impl Repository {
             .doing(Doing::Committing)?
             .detach();
 
-        for (file, blob) in &written {
-            kept_in(&mut index, file, blob.as_ref());
-        }
-
+        kept_in(
+            &mut index,
+            written
+                .iter()
+                .map(|(file, blob)| (file.as_str(), blob.as_ref())),
+        );
         self.keeps(&mut index)?;
 
         Ok(Id(id))
@@ -201,13 +234,9 @@ impl Repository {
         };
 
         if metadata.is_file() && marks.is_large(file)? {
-            let kind = if gix::fs::is_executable(&metadata) {
-                EntryKind::BlobExecutable
-            } else {
-                EntryKind::Blob
-            };
+            let taken = Taken::from(&self.store(), &path, &metadata)?;
 
-            return self.large_blob_of(&path, kind).map(Some);
+            return self.pointer_blob_of(&taken).map(Some);
         }
 
         let (kind, bytes) = if metadata.is_symlink() {

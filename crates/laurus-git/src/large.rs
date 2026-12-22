@@ -33,6 +33,7 @@ pub(crate) use self::{batch::Bound, marks::Marks, pointer::Pointer, store::Store
 use self::{pointer::BYTES_NO_POINTER_REACHES, store::summed};
 use crate::{
     Repository,
+    across::across,
     branches::branch_named,
     changes::{Change, Kind},
     committing::{Written, stat_of},
@@ -112,6 +113,12 @@ pub(crate) struct Summed {
     pointer: Pointer,
 }
 
+pub(crate) struct Taken {
+    kind: EntryKind,
+    stat: Stat,
+    pointer: Pointer,
+}
+
 pub fn extension_of(file: &str) -> Option<&str> {
     let name = file.rsplit('/').next()?;
     let (stem, extension) = name.rsplit_once('.')?;
@@ -176,6 +183,36 @@ fn weighed(bytes: &[u8]) -> Option<u64> {
 
 pub(crate) const fn is_a_file(mode: Mode) -> bool {
     matches!(mode, Mode::FILE | Mode::FILE_EXECUTABLE)
+}
+
+impl Taken {
+    pub(crate) fn from(store: &Store, path: &Path, metadata: &Metadata) -> Result<Self> {
+        let stat = stat_of(path)?;
+        let kind = if gix::fs::is_executable(metadata) {
+            EntryKind::BlobExecutable
+        } else {
+            EntryKind::Blob
+        };
+
+        let pointer = match pointer_at(path)? {
+            Some(Ok(pointer)) => pointer,
+
+            Some(Err(reason)) => {
+                return Err(Error::BrokenPointer {
+                    path: path.to_owned(),
+                    reason,
+                });
+            }
+
+            None => store.takes(path)?,
+        };
+
+        Ok(Self {
+            kind,
+            stat,
+            pointer,
+        })
+    }
 }
 
 impl Repository {
@@ -291,29 +328,48 @@ impl Repository {
         .doing(Doing::ReadingABlob)
     }
 
-    pub(crate) fn large_blob_of(&self, path: &Path, kind: EntryKind) -> Result<Written> {
-        let stat = stat_of(path)?;
+    pub(crate) fn takes_large_files(
+        &self,
+        files: &[String],
+        marks: &mut Marks<'_>,
+    ) -> Result<BTreeMap<String, Taken>> {
+        let mut large = Vec::new();
 
-        let text = match pointer_at(path)? {
-            Some(Ok(pointer)) => pointer.written(),
+        for file in files {
+            let path = self.path_of(file);
 
-            Some(Err(reason)) => {
-                return Err(Error::BrokenPointer {
-                    path: path.to_owned(),
-                    reason,
-                });
+            if let Ok(metadata) = fs::symlink_metadata(&path)
+                && metadata.is_file()
+                && marks.is_large(file)?
+            {
+                large.push((file, path, metadata));
             }
+        }
 
-            None => self.store().takes(path)?.written(),
-        };
+        let store = self.store();
+        let taken = across(&large, |(_, path, metadata)| {
+            Taken::from(&store, path, metadata)
+        })?;
 
+        Ok(large
+            .into_iter()
+            .zip(taken)
+            .map(|((file, ..), taken)| (file.clone(), taken))
+            .collect())
+    }
+
+    pub(crate) fn pointer_blob_of(&self, taken: &Taken) -> Result<Written> {
         let id = self
             .git
-            .write_blob(text)
+            .write_blob(taken.pointer.written())
             .doing(Doing::WritingABlob)?
             .detach();
 
-        Ok(Written { kind, id, stat })
+        Ok(Written {
+            kind: taken.kind,
+            id,
+            stat: taken.stat,
+        })
     }
 
     pub(crate) fn follows_all(&self, committed: ObjectId, written: &[String]) -> Result<()> {
@@ -633,7 +689,7 @@ impl Repository {
 
             self.followed_in(&mut index.clone(), "", &mut marks)?
         };
-        let store = self.store();
+        let (store, root) = (self.store(), self.root());
 
         let mut pointers = Vec::new();
         let mut broken = None;
@@ -667,24 +723,37 @@ impl Repository {
 
         let mut fetched = Fetched::default();
 
-        for (file, pointer) in pointers {
-            let path = self.path_of(&file);
-            let is_untouched = pointer_at(&path)? == Some(Ok(pointer));
+        for (file, _) in &pointers {
+            self.stays_inside(file)?;
+        }
+
+        let given = across(&pointers, |(file, pointer)| {
+            let path = root.join(file);
+
+            if pointer_at(&path)? != Some(Ok(*pointer)) {
+                return Ok(None);
+            }
+
             let is_executable =
                 fs::metadata(&path).is_ok_and(|metadata| gix::fs::is_executable(&metadata));
 
-            self.stays_inside(&file)?;
+            store
+                .gives(pointer, &path, is_executable)?
+                .then(|| stat_of(&path))
+                .transpose()
+        })?;
 
-            if is_untouched && store.gives(&pointer, &path, is_executable)? {
-                let at = index.entry_index_by_path(file.as_str().into());
+        for ((file, pointer), stat) in pointers.iter().zip(given) {
+            let Some(stat) = stat else {
+                continue;
+            };
 
-                if let Ok(at) = at {
-                    index.entries_mut()[at].stat = stat_of(&path)?;
-                }
-
-                fetched.files += 1;
-                fetched.bytes += pointer.bytes;
+            if let Ok(at) = index.entry_index_by_path(file.as_str().into()) {
+                index.entries_mut()[at].stat = stat;
             }
+
+            fetched.files += 1;
+            fetched.bytes += pointer.bytes;
         }
 
         if fetched.files > 0 {

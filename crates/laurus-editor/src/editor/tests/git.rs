@@ -36,7 +36,9 @@ pub(super) fn a_repository_in(folder: &Path) -> Repository {
 
     let mut config = fs::read_to_string(folder.join(".git/config")).expect("its config");
 
-    config.push_str("[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n");
+    config.push_str(
+        "[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n[credential]\n\thelper =\n",
+    );
     fs::write(folder.join(".git/config"), config).expect("a config");
 
     drop(repository);

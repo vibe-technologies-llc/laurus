@@ -108,6 +108,11 @@ same places and the same bytes, so the two serve one repository; it needs none i
 - **A commit copies the file into `.git/lfs` as it reckons its digest**, a piece at a time, and commits the pointer. It is
   refused where the attributes that make the file large are not in the same commit (`NotTrackedInTheCommit`), as others
   would be given the pointer for the file.
+- **Large files are taken in and put in place on several threads** (`across`), since each is synced on its own and a disk
+  takes many syncs at once in little more time than one: 5000 files of 20 kB are committed in 3.6 s and
+  written back by a switch in 5.4 s, against 40 and 64 s one by one on the same busy machine
+  (`how_long_thousands_of_large_files_take_to_commit_to_switch_to_and_to_look_at`). What is written to the index is written
+  at once too, sorted a single time (`kept_in`).
 - **What is put in place is whole**: an object lands through a file beside it, its length and digest held to the
   pointer's, a sync and a rename (`Incoming`), and one that comes to another digest when it is used is set aside
   in `.git/lfs/bad` and its file told as not here, to be fetched again. No large file is ever read whole into memory.
@@ -256,7 +261,8 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
 ## Tests
 
 `laurus-git`'s are its `suite`, each against a repository made in `CARGO_TARGET_TMPDIR` with a made-up author in its
-own configuration, and a bare one beside it as the remote, so nothing reaches the network
+own configuration, which also begins the list of credential helpers anew (`ASKS_NO_HELPER_OF_THE_PERSON`), or the person's own
+would be handed what a test makes up and would keep it, and a bare one beside it as the remote, so nothing reaches the network
 (`what_is_pushed_from_one_is_pulled_into_another_by_a_fast_forward`,
 `a_pull_that_cannot_fast_forward_merges_and_the_merge_is_then_pushed`). Merges are held branch against branch in one
 repository, each settle, the finish and the abort, and against what `git` itself then says

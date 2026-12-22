@@ -1,22 +1,40 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{ErrorKind, Write as _},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use gix::{ObjectId, bstr::ByteSlice, objs::tree::EntryMode};
 
 use crate::{
     Repository,
+    across::across,
     changes::Kind,
     committing::{leads_out, stat_of},
     error::{Doing, Done, Error, Result},
     history::Changed,
-    large::Marks,
+    large::{Marks, Pointer, Store},
 };
 
 const WRITTEN_BESIDE: &str = ".laurus-git";
+
+struct Awaited {
+    pointer: Pointer,
+    written: Vec<u8>,
+    path: PathBuf,
+    is_executable: bool,
+}
+
+impl Awaited {
+    fn is_given_by(&self, store: &Store) -> Result<()> {
+        if store.gives(&self.pointer, &self.path, self.is_executable)? {
+            return Ok(());
+        }
+
+        written_through(&self.path, &self.written, self.is_executable)
+    }
+}
 
 fn wrote(path: &Path) -> impl Fn(std::io::Error) -> Error {
     let path = path.to_owned();
@@ -160,18 +178,24 @@ impl Repository {
 
         let mut marks = self.marks_within(&index)?;
 
+        let mut large = Vec::new();
+
         for changed in changed {
-            self.writes(changed, &mut marks)?;
+            large.extend(self.writes_unless_large(changed, &mut marks)?);
         }
 
         drop(marks);
+
+        let store = self.store();
+
+        across(&large, |large| large.is_given_by(&store))?;
 
         let kept: BTreeMap<&[u8], (ObjectId, gix::index::entry::Stat)> = before
             .entries()
             .iter()
             .map(|entry| (entry.path(&before).as_bytes(), (entry.id, entry.stat)))
             .collect();
-        let rewritten: Vec<&str> = changed
+        let rewritten: BTreeSet<&str> = changed
             .iter()
             .map(|changed| changed.file.as_str())
             .collect();
@@ -182,7 +206,7 @@ impl Repository {
             .map(|entry| {
                 let file = entry.path(&index).to_str_lossy();
 
-                if rewritten.contains(&file.as_ref()) {
+                if rewritten.contains(file.as_ref()) {
                     return stat_of(&self.root.join(file.as_ref())).map(Some);
                 }
 
@@ -203,10 +227,19 @@ impl Repository {
     }
 
     pub(crate) fn writes(&self, changed: &Changed, marks: &mut Marks<'_>) -> Result<()> {
+        self.writes_unless_large(changed, marks)?
+            .map_or(Ok(()), |large| large.is_given_by(&self.store()))
+    }
+
+    fn writes_unless_large(
+        &self,
+        changed: &Changed,
+        marks: &mut Marks<'_>,
+    ) -> Result<Option<Awaited>> {
         let path = self.root.join(&changed.file);
 
         let (Some(id), Some(mode)) = (changed.id, changed.mode) else {
-            return self.takes_away(&path);
+            return self.takes_away(&path).map(|()| None);
         };
 
         if let Some(folder) = path.parent() {
@@ -216,7 +249,7 @@ impl Repository {
         let blob = self.git.find_blob(id).doing(Doing::ReadingABlob)?;
 
         if mode.is_link() {
-            return linked(&path, &blob.data);
+            return linked(&path, &blob.data).map(|()| None);
         }
 
         if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
@@ -227,12 +260,16 @@ impl Repository {
 
         if marks.is_large(&changed.file)?
             && let Some(pointer) = self.pointer_of(id)?
-            && self.store().gives(&pointer, &path, is_executable)?
         {
-            return Ok(());
+            return Ok(Some(Awaited {
+                pointer,
+                written: blob.data.clone(),
+                path,
+                is_executable,
+            }));
         }
 
-        written_through(&path, &blob.data, is_executable)
+        written_through(&path, &blob.data, is_executable).map(|()| None)
     }
 
     fn takes_away(&self, path: &Path) -> Result<()> {

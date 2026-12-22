@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     thread,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use laurus_git::{
@@ -135,6 +135,66 @@ fn a_file_of_a_kind_tracked_is_committed_as_the_pointer_git_lfs_writes_and_kept_
             .count(),
         0
     );
+}
+
+#[test]
+fn many_large_files_added_changed_and_deleted_in_one_commit_stand_as_git_sees_them() {
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+    let repository = made_in(&folder);
+    let named = |file: usize| format!("models/{}/{file}.glb", file % 3);
+
+    let first: Vec<String> = std::iter::once(ATTRIBUTES.to_owned())
+        .chain((0..60).map(named))
+        .collect();
+    let second: Vec<String> = (0..80).map(named).rev().collect();
+
+    tracking_models(&repository);
+
+    for file in 0..60 {
+        weighty(&folder, &named(file), &heap(file as u64, 3000));
+    }
+
+    repository
+        .commit_files(&first, "Begin")
+        .expect("a commit of many");
+
+    assert_eq!(status_of(&folder), "");
+
+    for file in 0..20 {
+        fs::remove_file(folder.join(named(file))).expect("removed");
+    }
+
+    for file in 40..80 {
+        weighty(&folder, &named(file), &heap(file as u64 + 1000, 3000));
+    }
+
+    repository
+        .commit_files(&second, "Change")
+        .expect("a commit of many");
+
+    assert_eq!(repository.changes().expect("changes"), []);
+    assert_eq!(status_of(&folder), "");
+    assert_eq!(
+        git_says(&folder, &["ls-files", "models"]).lines().count(),
+        60
+    );
+
+    for file in 20..80 {
+        let bytes = bytes_of(&folder, &named(file));
+
+        assert_eq!(
+            git_says(
+                &folder,
+                &["cat-file", "blob", &format!("HEAD:{}", named(file))]
+            ),
+            pointer_to(&bytes)
+        );
+        assert_eq!(
+            fs::read(object_in(&folder.join(".git"), &bytes)).expect("kept"),
+            bytes
+        );
+    }
 }
 
 #[test]
@@ -793,10 +853,9 @@ fn credentials_a_host_refuses_are_forgotten_and_nothing_is_pushed() {
 
     begun_with(&repository, &folder, ROCK, &heap(1, 3000));
 
-    assert!(matches!(
-        repository.push(&progress),
-        Err(Error::Unknown { .. })
-    ));
+    let pushed = repository.push(&progress);
+
+    assert!(matches!(pushed, Err(Error::Unknown { .. })), "{pushed:?}");
     assert_eq!(read(&folder, ".git/told"), "erase\n");
     assert_eq!(
         git_says(&scratch.path("served/game.git"), &["for-each-ref"]),
@@ -1166,4 +1225,54 @@ fn git_lfs_itself_agrees_with_what_was_written_where_it_is_installed() {
     );
 
     assert_eq!(bytes_of(&scratch.path("two"), ROCK), rock);
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn how_long_thousands_of_large_files_take_to_commit_to_switch_to_and_to_look_at() {
+    const FILES: usize = 5000;
+
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+    let repository = made_in(&folder);
+    let progress = Progress::default();
+
+    written(&folder, "scene.toml", SCENE);
+    committed(&repository, &["scene.toml"], "Begin");
+
+    let first = first_branch(&repository);
+
+    repository.make_branch("thousands").expect("a branch");
+    tracking_models(&repository);
+
+    let files: Vec<String> = std::iter::once(ATTRIBUTES.to_owned())
+        .chain((0..FILES).map(|file| format!("models/{}/{file}.glb", file % 20)))
+        .collect();
+
+    for (seed, file) in files.iter().enumerate().skip(1) {
+        weighty(&folder, file, &heap(seed as u64, 20_000));
+    }
+
+    let timed = |what: &str, does: &mut dyn FnMut()| {
+        let begun = Instant::now();
+
+        does();
+        println!("{what}: {:.2} s", begun.elapsed().as_secs_f64());
+    };
+
+    timed("commit", &mut || {
+        repository
+            .commit_files(&files, "Thousands")
+            .expect("a commit");
+    });
+    timed("look", &mut || drop(repository.looked().expect("a look")));
+    timed("switch away", &mut || {
+        repository.switch_to(&first).expect("switched");
+    });
+    timed("switch back", &mut || {
+        repository.switch_to("thousands").expect("switched");
+    });
+    timed("nothing to fetch", &mut || {
+        repository.fetch_large_files(&progress).expect("nothing");
+    });
 }

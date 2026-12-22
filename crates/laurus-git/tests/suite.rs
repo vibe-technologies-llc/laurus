@@ -20,6 +20,7 @@ use laurus_git::{Change, Kind, Repository};
 
 pub const AUTHOR: &str = "Ada Lovelace";
 pub const EMAIL: &str = "ada@example.org";
+pub const ASKS_NO_HELPER_OF_THE_PERSON: &str = "[credential]\n\thelper =\n";
 pub const SCENE: &str = "laurus = \"scene\"
 version = 1
 
@@ -89,7 +90,7 @@ pub fn made_in(folder: &Path) -> Repository {
     Repository::made(folder).expect("a repository");
     appended(
         &folder.join(".git/config"),
-        &format!("[user]\n\tname = {AUTHOR}\n\temail = {EMAIL}\n"),
+        &format!("[user]\n\tname = {AUTHOR}\n\temail = {EMAIL}\n{ASKS_NO_HELPER_OF_THE_PERSON}"),
     );
 
     opened(folder)
