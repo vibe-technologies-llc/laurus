@@ -185,7 +185,7 @@ pub use crate::{
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     heading::Heads,
-    held::Held,
+    held::{Held, MadeInTheGame, Nameless},
     holdings::Holding,
     icon::mark,
     interface::{Chosen, Pointing, Strokes, Unseen},

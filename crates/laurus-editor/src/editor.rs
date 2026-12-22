@@ -970,7 +970,7 @@ impl Editor {
             .map_err(|source| Error::Runtime { source });
 
         if self.bench.tried(played).is_some() {
-            self.bench.plays = true;
+            self.bench.begins_to_play();
             self.is_in_the_game = true;
             self.stood_before_the_game = Some(self.panels.timeline.stood_before(view));
         }

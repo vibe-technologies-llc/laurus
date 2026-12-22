@@ -1,7 +1,10 @@
-use std::{collections::BTreeSet, mem};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    mem,
+};
 
 use egui::{Align, Button, Label, Layout, RichText, Ui, vec2};
-use laurus_runtime::Stage;
+use laurus_runtime::{MadeInTheGame, Nameless, Stage};
 use laurus_scene::{Id, Kind, Registered, Value, Written};
 
 use crate::{
@@ -33,8 +36,9 @@ pub enum InTheGame {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Made {
     looked_at: usize,
-    coming: BTreeSet<Id>,
-    found: BTreeSet<Id>,
+    coming: BTreeMap<Id, Option<Nameless>>,
+    found: BTreeMap<Id, Option<Nameless>>,
+    kept: BTreeMap<Id, BTreeSet<Id>>,
 }
 
 impl Made {
@@ -43,12 +47,15 @@ impl Made {
             return;
         };
         let entities = &document.scene().entities;
+        let coming = &mut self.coming;
 
-        let next = stage.look_for_what_the_game_made(self.looked_at, LOOKED_AT_IN_A_FRAME, |id| {
-            if !entities.contains_key(id) {
-                self.coming.insert(id.clone());
-            }
-        });
+        let next = stage.look_for_what_the_game_made(
+            self.looked_at,
+            LOOKED_AT_IN_A_FRAME,
+            |MadeInTheGame { id, nameless }| {
+                coming.insert(id, nameless);
+            },
+        );
 
         self.looked_at = next.unwrap_or_default();
 
@@ -56,7 +63,14 @@ impl Made {
             self.found = mem::take(&mut self.coming);
         }
 
-        self.found.retain(|id| !entities.contains_key(id));
+        self.kept
+            .retain(|_, called| called.iter().any(|id| entities.contains_key(id)));
+        self.found
+            .retain(|id, _| !entities.contains_key(id) && !self.kept.contains_key(id));
+    }
+
+    pub fn is_kept_as(&mut self, id: Id, called: BTreeSet<Id>) {
+        self.kept.insert(id, called);
     }
 }
 
@@ -279,6 +293,24 @@ fn keep_all(ui: &mut Ui, differs: bool) -> bool {
     .clicked()
 }
 
+fn said_of(nameless: &Nameless) -> String {
+    let parts = || {
+        let spoken: Vec<String> = nameless
+            .parts
+            .iter()
+            .map(|part| look::spoken(part))
+            .collect();
+
+        spoken.join(", ")
+    };
+
+    nameless
+        .name
+        .clone()
+        .or_else(|| Some(parts()).filter(|parts| !parts.is_empty()))
+        .unwrap_or_else(|| "Without a name".to_owned())
+}
+
 pub fn made_by_the_game(ui: &mut Ui, made: &Made) -> Option<Keeps> {
     if made.found.is_empty() {
         return None;
@@ -289,10 +321,24 @@ pub fn made_by_the_game(ui: &mut Ui, made: &Made) -> Option<Keeps> {
     ui.add_space(look::GAP);
     ui.label(look::title("Made by the game"));
 
-    for id in made.found.iter().take(MOST_MADE_SHOWN) {
-        let hint = "Put it into the scene where it stands, with all that hangs from it";
+    let (called, nameless): (Vec<_>, Vec<_>) = made
+        .found
+        .iter()
+        .partition(|(_, nameless)| nameless.is_none());
 
-        if row(ui, id.as_str(), "", hint) {
+    for (id, nameless) in called.into_iter().chain(nameless).take(MOST_MADE_SHOWN) {
+        let hint = "Put it into the scene where it stands, with all that hangs from it";
+        let (said, value) = nameless.as_ref().map_or_else(
+            || (id.to_string(), String::new()),
+            |nameless| {
+                (
+                    said_of(nameless),
+                    spelled(&Value::Three(nameless.at), Kind::Place),
+                )
+            },
+        );
+
+        if row(ui, &said, &value, hint) {
             kept = Some(Keeps::Made(id.clone()));
         }
     }

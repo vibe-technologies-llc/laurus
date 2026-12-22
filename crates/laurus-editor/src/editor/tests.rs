@@ -1828,6 +1828,78 @@ fn a_part_a_whole_entity_and_one_the_game_made_are_kept_each_by_one_deed() {
     assert_eq!(driven.document().scene(), &opened);
 }
 
+const SCATTERS: &str = "fn begins() {
+    let lantern = make();
+
+    lantern.parent = me;
+    lantern.place.at = vec(0.0, 2.0, 0.0);
+    lantern.lamp = #{ lumens: 60.0 };
+
+    let shade = make();
+
+    shade.parent = lantern;
+    shade.place.at = vec(0.0, 0.5, 0.0);
+    shade.model = #{ file: \"shade.glb\" };
+
+    let passing = make();
+
+    passing.lamp = #{ lumens: 5.0 };
+    passing.place.at = vec(7.0, 7.0, 7.0);
+    goes_after(passing, 60.0);
+}
+";
+
+#[test]
+fn what_a_game_made_without_an_id_is_kept_with_all_below_it_and_shown_no_more() {
+    let Some(mut driven) = Driven::with("kept-nameless", |folder| {
+        fs::write(folder.join("scene.toml"), A_LIFT).expect("a scene");
+        fs::write(folder.join("lift.rhai"), SCATTERS).expect("a script");
+    }) else {
+        return;
+    };
+    let opened = driven.document().scene().clone();
+
+    driven.press(Key::F5);
+    driven.press(Key::Escape);
+    driven.editor.bench.choose_nothing();
+
+    for _ in 0..8 {
+        driven.frame(&[]);
+    }
+
+    assert!(driven.finds("Made by the game").is_some());
+    assert!(driven.finds("7  7  7").is_none());
+    assert!(driven.finds("0  0.5  0").is_none());
+
+    driven.keeps_beside("0  2  0");
+
+    let entities = &driven.document().scene().entities;
+    let lamp: Lamp = entities[&id("lamp")].part().expect("a lamp");
+
+    assert_eq!(lamp.lumens, 60.0);
+    assert_eq!(entities[&id("lamp")].parent, None);
+    assert_eq!(driven.place("lamp").at, [11.0, 3.0, 0.0]);
+    assert_eq!(entities[&id("model")].parent, Some(id("lamp")));
+    assert_eq!(driven.place("model").at, [0.0, 0.5, 0.0]);
+    assert_eq!(entities.len(), opened.entities.len() + 2);
+
+    for _ in 0..4 {
+        driven.frame(&[]);
+    }
+
+    assert!(driven.finds("Made by the game").is_none());
+
+    driven.press_with_control(Key::KeyZ);
+    driven.editor.bench.choose_nothing();
+
+    for _ in 0..4 {
+        driven.frame(&[]);
+    }
+
+    assert_eq!(driven.document().scene(), &opened);
+    assert!(driven.finds("0  2  0").is_some());
+}
+
 const A_PROJECT: &str = "laurus = \"project\"
 version = 1
 

@@ -484,6 +484,11 @@ impl Bench {
             .collect()
     }
 
+    pub fn begins_to_play(&mut self) {
+        self.plays = true;
+        self.made = Made::default();
+    }
+
     pub fn puts_away(&mut self) {
         self.document = None;
         self.files = Files::default();
@@ -783,9 +788,14 @@ impl Bench {
                 .copied_out_of_the_game(&id)
                 .map_err(|source| Error::Runtime { source })
                 .and_then(|text| {
-                    text.map_or(Ok(()), |text| {
-                        document.keeps_what_was_made(&text).map(|_| ())
-                    })
+                    let Some(text) = text else {
+                        return Ok(());
+                    };
+
+                    self.made
+                        .is_kept_as(id, document.keeps_what_was_made(&text)?);
+
+                    Ok(())
                 }),
         };
 

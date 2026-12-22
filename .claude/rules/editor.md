@@ -670,6 +670,12 @@ itself is `2d.md`).
   another, nor at all where the scene has no such parent or a joint holds it
   (`what_a_game_holds_is_kept_tidied_and_never_under_a_parent_the_scene_does_not_have`). What the game made is kept as a
   paste is, standing where it stood and hung from nothing. A game that went to another scene has nothing to keep.
+- **What a game made without an id is kept as what it called is** (`MadeInTheGame`), told by its name or its parts and where it
+  stands, those with an id before it. What has no `Place` and what goes by itself (`goes_after`, a sound till it is heard) is no such
+  thing, and what hangs from another the game made comes along with it. Looking gives nothing in the game's world an id, or a game would
+  go otherwise for being looked at: until it is kept it is told apart by an id of the editor's alone (`told_apart_by`), and in the scene
+  it is called by the first part it has. It is not listed again while what was kept of it is in the scene
+  (`what_a_game_made_without_an_id_is_kept_with_all_below_it_and_shown_no_more`).
 - **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
   is not written to the document, and is over when something else is chosen
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
