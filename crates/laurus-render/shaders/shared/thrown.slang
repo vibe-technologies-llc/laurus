@@ -20,17 +20,17 @@ public Thrown thrownOnto(uint number, uint corner)
     uint which = instanceDrawn(whatIsDrawnBy(number));
     Looking look = looking[lookOf(number)];
     Instance instance = instances[which];
-    bool isSeenThrough = materials[instance.material].transmission > 0.0;
+    bool throwsNoShadow = isSeenThrough(instance);
     float3 place = placed(instance.worldFromGrid, gridPlace(instance.corners, corner));
     float4 clip = mul(look.clipFromWorld, float4(place, 1.0));
     Thrown thrown;
 
     thrown.instance = which;
     thrown.position = float4(clip.xy * look.scaled + look.shifted * clip.w, clip.zw);
-    thrown.inside[0] = isSeenThrough ? -1.0 : clip.w - clip.x;
-    thrown.inside[1] = isSeenThrough ? -1.0 : clip.w + clip.x;
-    thrown.inside[2] = isSeenThrough ? -1.0 : clip.w - clip.y;
-    thrown.inside[3] = isSeenThrough ? -1.0 : clip.w + clip.y;
+    thrown.inside[0] = throwsNoShadow ? -1.0 : clip.w - clip.x;
+    thrown.inside[1] = throwsNoShadow ? -1.0 : clip.w + clip.x;
+    thrown.inside[2] = throwsNoShadow ? -1.0 : clip.w - clip.y;
+    thrown.inside[3] = throwsNoShadow ? -1.0 : clip.w + clip.y;
 
     return thrown;
 }

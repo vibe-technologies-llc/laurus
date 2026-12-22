@@ -124,6 +124,16 @@ public float3 throughPixel(float2 at)
     return frame.forward + frame.rightward * clip.x + frame.downward * clip.y;
 }
 
+public float3 onTheScreen(float3 place)
+{
+    float ahead = dot(place, frame.forward);
+    float2 clip = float2(
+        dot(place, frame.rightward) / dot(frame.rightward, frame.rightward),
+        dot(place, frame.downward) / dot(frame.downward, frame.downward)) / ahead;
+
+    return float3((clip * 0.5 + 0.5) * float2(frame.size) + frame.jitter, 1.0 / ahead);
+}
+
 public float metresOfAShownPixel(float away)
 {
     return away * frame.angleOfAPixel * float(frame.size.y) / float(frame.shown.y);

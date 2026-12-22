@@ -602,10 +602,24 @@ once and nothing of colour is written twice.
   (`Shines::NotYet`) rather than flash through walls; who waited longest presses the most, so none starves
   (`a_costly_scene_brings_its_lamps_in_over_frames_and_starves_none_of_them`), and a still picture does not begin to
   settle before all are there. So on a cut to a hundred lamps some light up over a few frames.
-- **What is glass throws no shadow of a lamp**, as a lamp in its lantern would light nothing otherwise
-  (`glass_throws_no_shadow_of_a_lamp`), and does not tint what it passes. What is blended away by chance keeps the holes it had when its map was drawn.
+- **What is glass throws no shadow, of a lamp or of the sun**, as a lamp in its lantern or a room behind its panes would be lit by nothing otherwise
+  (`glass_throws_no_shadow_of_a_lamp`), and a map does not tint what it passes: what is seen past glass from outside it is lit as if it were clear. What is blended away by chance keeps the holes it had when its map was drawn.
 - **Fog passes what it passes and glows with the sun and the mean of the sky, unshadowed** (`foggedLight`); murk is
-  taken for fog. What is seen through glass and water is not shown.
+  taken for fog.
+- **Where a map or the G-buffer cannot say, a ray does** (`beyond`), before `shone`, which adds what it found. What is seen through glass
+  and water: the path the eye takes, bent as a traced one is, tinted and taken by what fills it, through `PANES_SEEN_THROUGH` surfaces. What it
+  meets is lit by the lamps of the cell it falls in on the screen, by the probes and by one ray to the sun, which knows what glass and water
+  are between, so nothing in it is by chance but the disc of the sun and what is frosted, and it needs no reconstruction. And
+  ground the sun grazes, below `COSINE_A_MAP_IS_TOO_COARSE_FOR`: the lift that keeps a map from shading its own surface there clears the very rise that shades it, so
+  hills in deep shade showed their triangles. A pixel of neither kind asks for nothing.
+- **A mirror shows the screen, and the probes past it** (`aired`, `shared/glanced.slang`). `shone` gives each surface what the probes know ahead of its mirror
+  (`ahead`), and `aired` goes along the mirrored ray over the depths of the picture and puts what it meets there in the place of that: the light of this very frame. At most 32
+  steps, crowded toward the start, then halved to the crossing. The ray leaves by the lobe of the surface, so a rough one is blurred as it should be, and
+  past `ROUGHEST_GLANCED` nothing is looked for. A ray that ends over open sky meets the sky, sharp for what is smooth. What is behind something nearer, seen from its back or
+  past the edge is left to the probes, faded over the last of the picture, so a mirror never makes up what it does not know. Efforts without bounces have neither.
+  Held to the tracer (`glanced` tests): what stands on a polished floor is mirrored to within 8 % together, and what is past the
+  edge of the screen is there in a dull floor to within 15 %.
+- **The air is laid over what was lit and mirrored** in `aired`: haze, fog and clouds.
 - **Held to the tracer, not to pictures** (`rasterized` tests): the shadow of a roof takes the sun away, as traced
   without bounces, to within 2% and leaves the sky
   (`the_shadow_of_a_roof_takes_the_sun_away_and_leaves_the_sky`, played as well as settled), and ground in full sun is

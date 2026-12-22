@@ -114,7 +114,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
         if (goesThrough)
         {
             from = surface.leftFrom(true);
-            through *= surface.tintsWhatPasses() * surface.transmission;
+            through *= surface.tintsWhatPasses() * lobesOf(surface, -along).through;
             absorbed = surface.solid && !surface.within ? surface.absorbed : float3(0.0);
 
             continue;

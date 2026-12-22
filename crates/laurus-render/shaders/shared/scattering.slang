@@ -288,7 +288,7 @@ float3 facet(float3 from, float alpha, float2 chance)
     return normalize(float3(halfway.xy * alpha, max(halfway.z, 1e-6)));
 }
 
-float3 facetOf(Lobes lobes, float2 chance)
+public float3 facetOf(Lobes lobes, float2 chance)
 {
     float3 first;
     float3 second;
@@ -333,6 +333,13 @@ float spreadOf(float alpha)
     return alpha * 0.25 + (alpha > 0.1 ? 0.1 : 0.0);
 }
 
+public float3 passingInto(Surface surface, Lobes lobes, inout Chance chance)
+{
+    float3 between = lobes.alpha <= SMOOTHEST ? lobes.normal : facetOf(lobes, chance.two());
+
+    return surface.solid ? intoASolid(surface, lobes, between) : throughAPane(surface, lobes, between);
+}
+
 public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
 {
     Scattered result;
@@ -344,11 +351,8 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
     if (lobes.through > 0.0 && chance.one() < lobes.oftenThrough)
     {
         bool clear = lobes.alpha <= SMOOTHEST;
-        float3 between = clear ? lobes.normal : facetOf(lobes, chance.two());
 
-        result.toward = surface.solid
-            ? intoASolid(surface, lobes, between)
-            : throughAPane(surface, lobes, between);
+        result.toward = passingInto(surface, lobes, chance);
         result.weight = any(result.toward != 0.0)
             ? surface.tintsWhatPasses() * (lobes.through / lobes.oftenThrough)
             : float3(0.0);

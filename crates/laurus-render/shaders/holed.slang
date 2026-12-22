@@ -18,7 +18,9 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
     float3 place = placed(instance.worldFromGrid, gridPlace(instance.corners, corner));
     Varying varying;
 
-    varying.position = mul(frame.clipFromWorld, float4(place, 1.0));
+    varying.position = isSeenThrough(instance)
+        ? DRAWN_NOWHERE
+        : mul(frame.clipFromWorld, float4(place, 1.0));
     varying.atAndAlpha = float3(textureAt(instance.corners, corner), tintedAlphaOf(instance, corner));
     varying.instance = which;
 

@@ -22,11 +22,16 @@ const BRIGHT_ROOM: Vec3 = Vec3::new(2.0, 1.5, 0.0);
 const DARK_ROOM: Vec3 = Vec3::new(-2.0, 1.5, 0.0);
 const WALL_WITH_THE_WINDOW: usize = 3;
 const CORNERS_OF_THE_DARK_ROOM: usize = 2;
-const SHARE_A_LIT_ROOM_MAY_DIFFER_BY: f32 = 0.05;
-const SHARE_A_ROOM_LIT_BY_WHAT_GLOWS_MAY_DIFFER_BY: f32 = 0.2;
-const SHARE_A_BLOCK_MAY_DIFFER_BY: f32 = 0.45;
-const SHARE_A_BLOCK_LIT_BY_WHAT_GLOWS_MAY_DIFFER_BY: f32 = 0.65;
-const SHARE_OF_THE_MEAN_A_BLOCK_MAY_DIFFER_BY: f32 = 0.12;
+const LIT: Differs = Differs {
+    together: 0.05,
+    a_block: 0.45,
+    a_block_by_the_mean: 0.12,
+};
+const LIT_BY_WHAT_GLOWS: Differs = Differs {
+    together: 0.2,
+    a_block: 0.65,
+    a_block_by_the_mean: 0.12,
+};
 const SHARE_THAT_COMES_THROUGH_A_WALL: f32 = 0.003;
 const SHARE_OF_THE_SKY_THAT_COMES_THROUGH_A_WALL: f32 = 0.0005;
 
@@ -35,9 +40,15 @@ const RASTERIZED: Effort = Effort {
     ..Effort::REFERENCE
 };
 
-struct Compared {
-    found: Vec<f32>,
-    traced: Vec<f32>,
+pub(crate) struct Differs {
+    pub(crate) together: f32,
+    pub(crate) a_block: f32,
+    pub(crate) a_block_by_the_mean: f32,
+}
+
+pub(crate) struct Compared {
+    pub(crate) found: Vec<f32>,
+    pub(crate) traced: Vec<f32>,
 }
 
 fn inward(centre: Vec3, normal: Vec3) -> Square {
@@ -132,7 +143,7 @@ fn rasterized(squares: &[Square], (lamps, sky): (&[Lamp], Sky), view: View) -> V
     found
 }
 
-fn compared(squares: &[Square], (lamps, sky): (&[Lamp], Sky), view: View) -> Compared {
+pub(crate) fn compared(squares: &[Square], (lamps, sky): (&[Lamp], Sky), view: View) -> Compared {
     let mut lit = Lit::of(squares).seen_at(PICTURE);
 
     let [found, traced] = [(RASTERIZED, FRAMES), (Effort::REFERENCE, FRAMES_TRACED)]
@@ -144,17 +155,16 @@ fn compared(squares: &[Square], (lamps, sky): (&[Lamp], Sky), view: View) -> Com
 }
 
 impl Compared {
-    fn is_within(&self, share: f32, share_of_a_block: f32) {
+    pub(crate) fn is_within(&self, most: &Differs) {
         let [found, traced] = [&self.found, &self.traced].map(|blocks| mean(blocks));
 
         assert!(
-            traced > 0.0 && (found - traced).abs() <= traced * share,
+            traced > 0.0 && (found - traced).abs() <= traced * most.together,
             "{found} rasterized against {traced} traced"
         );
 
         for (block, (found, traced_here)) in self.found.iter().zip(&self.traced).enumerate() {
-            let most =
-                traced_here * share_of_a_block + traced * SHARE_OF_THE_MEAN_A_BLOCK_MAY_DIFFER_BY;
+            let most = traced_here * most.a_block + traced * most.a_block_by_the_mean;
 
             assert!(
                 (found - traced_here).abs() <= most,
@@ -176,7 +186,7 @@ fn a_room_is_filled_by_what_its_walls_give_back_as_traced() {
         within(BRIGHT_ROOM, 5.0),
     );
 
-    compared.is_within(SHARE_A_LIT_ROOM_MAY_DIFFER_BY, SHARE_A_BLOCK_MAY_DIFFER_BY);
+    compared.is_within(&LIT);
 }
 
 #[test]
@@ -191,7 +201,7 @@ fn a_room_is_lit_through_its_window_as_traced() {
 
     let compared = compared(&squares, (&[], noon()), within(BRIGHT_ROOM, 9.0));
 
-    compared.is_within(SHARE_A_LIT_ROOM_MAY_DIFFER_BY, SHARE_A_BLOCK_MAY_DIFFER_BY);
+    compared.is_within(&LIT);
 }
 
 #[test]
@@ -211,10 +221,7 @@ fn a_room_is_lit_by_what_glows_in_it_as_traced() {
 
         let compared = compared(&squares, (&[], NIGHT), within(BRIGHT_ROOM, 5.0));
 
-        compared.is_within(
-            SHARE_A_ROOM_LIT_BY_WHAT_GLOWS_MAY_DIFFER_BY,
-            SHARE_A_BLOCK_LIT_BY_WHAT_GLOWS_MAY_DIFFER_BY,
-        );
+        compared.is_within(&LIT_BY_WHAT_GLOWS);
     }
 }
 

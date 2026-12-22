@@ -522,7 +522,7 @@ public float3 sunlightWithNothingInItsWay(float3 place, Lobes lobes)
     return sunlightToward(place, lobes, frame.towardTheSun) * scatteredBy(lobes, frame.towardTheSun);
 }
 
-float3 somewhereInTheSun(inout Chance chance)
+public float3 somewhereInTheSun(inout Chance chance)
 {
     float2 two = chance.two();
     float cosine = lerp(frame.cosineOfTheSun, 1.0, two.x);

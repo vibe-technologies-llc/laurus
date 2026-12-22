@@ -1,5 +1,7 @@
 module drawn;
 
+public static const float4 DRAWN_NOWHERE = float4(2.0, 2.0, 2.0, 1.0);
+
 public struct Drawing
 {
     public uint placings;

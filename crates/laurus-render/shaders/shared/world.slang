@@ -320,6 +320,11 @@ public struct Laying
     }
 };
 
+public bool isSeenThrough(Instance instance)
+{
+    return materials[instance.material].transmission > 0.0;
+}
+
 public float2 heldToATexture(float2 stretched)
 {
     float sharper = float(frame.size.y) / float(frame.shown.y);

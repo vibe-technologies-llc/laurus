@@ -1,6 +1,6 @@
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_vk::{Compute, Graph, Picture, Records, Sampler, Shared};
+use laurus_vk::{Compute, Format, Graph, Pass, Picture, Records, Sampler, Shared};
 
 use crate::{
     culling::{Culler, over_groups, room_for},
@@ -10,9 +10,12 @@ use crate::{
     heavens::knows_the_heavens,
     lampward::{Mapped, Maps, Shines, Wanting, lit_by, spread_of},
     lasting::Given,
-    probes::{Prober, Probes, knows_the_probes},
+    painter::shows_the_world_and_its_decals,
+    probes::{Atlases, Probed, Prober, Probes, knows_the_probes},
     scene::Lamp,
-    shaders::{Cascade, Celling, Gleam, Shining, Side, celled, shone, skyward},
+    shaders::{
+        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, shone, skyward,
+    },
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
     world::World,
@@ -73,10 +76,20 @@ pub(crate) struct Looked<'a> {
     pub angle_of_a_pixel: f32,
 }
 
+struct Lights<'a> {
+    harmonics: Records,
+    cells: Records,
+    lampward: Picture,
+    cast: [Picture; CASCADES],
+    probed: Option<(&'a Probed, Atlases)>,
+}
+
 pub struct Shiner {
     skyward: Compute,
     celled: Compute,
+    beyond: Compute,
     shone: Compute,
+    aired: Compute,
     prober: Prober,
 }
 
@@ -282,6 +295,36 @@ impl Shone {
     }
 }
 
+impl Lights<'_> {
+    fn light(&self, pass: &mut Pass<'_, '_>, (shone, given): (&Shone, &Given)) {
+        let cascades = shone.sunward.as_ref().map_or_else(
+            || Cascade::ZEROED.bytes().to_vec(),
+            |sunward| sunward.cascades.clone(),
+        );
+        let [nearest, near, far, farthest] = self.cast;
+
+        pass.samples_with(shone::bound::EXACT, Sampler::ExactHeldAtTheEdge)
+            .shares(shone::bound::LAMPS, &shone.lamplit.lamps)
+            .shares(shone::bound::GLEAMS, &shone.lamplit.gleams)
+            .shares(shone::bound::SIDES, &shone.sides)
+            .reads_records(shone::bound::CELLS, self.cells)
+            .reads(shone::bound::LAMPWARD, self.lampward)
+            .reads(shone::bound::DIFFUSE, given.surfaces.diffuse)
+            .reads(shone::bound::SPECULAR, given.surfaces.specular)
+            .reads(shone::bound::GLOW, given.surfaces.glow)
+            .reads(shone::bound::FACING, given.surfaces.facing)
+            .reads(shone::bound::AWAY, given.surfaces.away)
+            .reads_records(shone::bound::HARMONICS, self.harmonics)
+            .is_given(shone::bound::CASCADES, &cascades)
+            .reads(shone::bound::NEAREST_CASCADE, nearest)
+            .reads(shone::bound::NEAR_CASCADE, near)
+            .reads(shone::bound::FAR_CASCADE, far)
+            .reads(shone::bound::FARTHEST_CASCADE, farthest);
+        knows_the_heavens(pass, &given.charts);
+        knows_the_probes(pass, self.probed, given.charts.sky);
+    }
+}
+
 impl Shiner {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device();
@@ -289,7 +332,9 @@ impl Shiner {
         Ok(Self {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
+            beyond: Compute::new(device, &beyond::PROGRAM, &beyond::COMPUTE_MAIN)?,
             shone: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
+            aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
         })
     }
@@ -380,46 +425,84 @@ impl Shiner {
             shadowed: cast.is_some().into(),
             starry: (!readied.reconstructs()).into(),
         };
-        let cascades = shone.sunward.as_ref().map_or_else(
-            || Cascade::ZEROED.bytes().to_vec(),
-            |sunward| sunward.cascades.clone(),
-        );
-        let [nearest, near, far, farthest] = cast.unwrap_or([given.surfaces.away; CASCADES]);
-        let blank = graph.picture(readied.size, readied.format_of_the_light());
+        let mapped = Lights {
+            harmonics,
+            cells,
+            lampward,
+            cast: cast.unwrap_or([given.surfaces.away; CASCADES]),
+            probed,
+        };
 
+        let beheld = self.beyond(graph, world, (readied, shone, given), &shining, &mapped);
+        let blank = graph.picture(readied.size, readied.format_of_the_light());
+        let blank_ahead = graph.picture(readied.size, Format::FourHalves);
         let mut pass = graph.compute(&self.shone, readied.size, &shining.bytes());
 
+        mapped.light(&mut pass, (shone, given));
         pass.shares(shone::bound::FRAME, &readied.frame)
             .samples_with(shone::bound::REPEATED, Sampler::SmoothRepeated)
-            .samples_with(shone::bound::EXACT, Sampler::ExactHeldAtTheEdge)
-            .shares(shone::bound::LAMPS, &shone.lamplit.lamps)
-            .shares(shone::bound::GLEAMS, &shone.lamplit.gleams)
-            .shares(shone::bound::SIDES, &shone.sides)
-            .reads_records(shone::bound::CELLS, cells)
-            .reads(shone::bound::LAMPWARD, lampward)
-            .reads(shone::bound::DIFFUSE, given.surfaces.diffuse)
-            .reads(shone::bound::SPECULAR, given.surfaces.specular)
-            .reads(shone::bound::GLOW, given.surfaces.glow)
-            .reads(shone::bound::FACING, given.surfaces.facing)
-            .reads(shone::bound::AWAY, given.surfaces.away)
-            .reads(
-                shone::bound::CLOUDS_SEEN,
-                given.clouded.unwrap_or(given.charts.sky),
-            )
-            .reads_records(shone::bound::HARMONICS, harmonics)
-            .is_given(shone::bound::CASCADES, &cascades)
-            .reads(shone::bound::NEAREST_CASCADE, nearest)
-            .reads(shone::bound::NEAR_CASCADE, near)
-            .reads(shone::bound::FAR_CASCADE, far)
-            .reads(shone::bound::FARTHEST_CASCADE, farthest);
-        knows_the_heavens(&mut pass, &given.charts);
-        knows_the_probes(&mut pass, probed, given.charts.sky);
+            .reads(shone::bound::BEHELD, beheld);
+
+        let lit = pass.writes(shone::bound::LIGHT, blank);
+        let ahead = pass.writes(shone::bound::AHEAD, blank_ahead);
 
         Some(Lit {
-            light: pass.writes(shone::bound::LIGHT, blank),
+            light: self.aired(graph, (readied, given), harmonics, (lit, ahead)),
             harmonics,
             cells,
         })
+    }
+
+    fn beyond<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        (readied, shone, given): (&Readied, &Shone, &Given),
+        shining: &Shining,
+        mapped: &Lights<'_>,
+    ) -> Picture {
+        let blank = graph.picture(readied.size, Format::FourHalves);
+        let mut pass = graph.compute(&self.beyond, readied.size, &shining.bytes());
+
+        shows_the_world_and_its_decals(&mut pass, world, readied);
+        mapped.light(&mut pass, (shone, given));
+        pass.traces(beyond::bound::TRACED, given.structure)
+            .reads(beyond::bound::SEEN, given.seen);
+
+        pass.writes(beyond::bound::BEHELD, blank)
+    }
+
+    fn aired<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        (readied, given): (&Readied, &Given),
+        harmonics: Records,
+        (lit, ahead): (Picture, Picture),
+    ) -> Picture {
+        let airing = Airing {
+            in_floats: (!readied.reconstructs()).into(),
+            glances: readied.probed.is_some().into(),
+        };
+        let blank = graph.picture(readied.size, readied.format_of_the_light());
+        let mut pass = graph.compute(&self.aired, readied.size, &airing.bytes());
+
+        pass.shares(aired::bound::FRAME, &readied.frame)
+            .samples_with(aired::bound::REPEATED, Sampler::SmoothRepeated)
+            .reads(aired::bound::DIFFUSE, given.surfaces.diffuse)
+            .reads(aired::bound::SPECULAR, given.surfaces.specular)
+            .reads(aired::bound::GLOW, given.surfaces.glow)
+            .reads(aired::bound::FACING, given.surfaces.facing)
+            .reads(aired::bound::AWAY, given.surfaces.away)
+            .reads(
+                aired::bound::CLOUDS_SEEN,
+                given.clouded.unwrap_or(given.charts.sky),
+            )
+            .reads_records(aired::bound::HARMONICS, harmonics)
+            .reads(aired::bound::LIT, lit)
+            .reads(aired::bound::AHEAD, ahead);
+        knows_the_heavens(&mut pass, &given.charts);
+
+        pass.writes(aired::bound::LIGHT, blank)
     }
 }
 

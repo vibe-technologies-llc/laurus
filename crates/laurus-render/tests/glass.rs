@@ -16,7 +16,7 @@ const CLEAR: Inside = Inside::Filled {
     after_metres: 1.0,
 };
 
-fn glass(index: f32, inside: Inside) -> Material {
+pub(crate) fn glass(index: f32, inside: Inside) -> Material {
     Material {
         finish: Finish::MetalAndRoughness {
             metalness: 0.0,
@@ -30,7 +30,7 @@ fn glass(index: f32, inside: Inside) -> Material {
     }
 }
 
-fn block(half: f32, centre: Vec3, material: Material) -> impl Iterator<Item = Square> {
+pub(crate) fn block(half: f32, centre: Vec3, material: Material) -> impl Iterator<Item = Square> {
     Chamber { half, material }
         .squares()
         .into_iter()
@@ -40,7 +40,7 @@ fn block(half: f32, centre: Vec3, material: Material) -> impl Iterator<Item = Sq
         })
 }
 
-fn glowing(nits: f32) -> impl Iterator<Item = Square> {
+pub(crate) fn glowing(nits: f32) -> impl Iterator<Item = Square> {
     Chamber {
         half: 8.0,
         material: matt(0.0, nits),
