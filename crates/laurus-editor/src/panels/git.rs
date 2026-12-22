@@ -7,15 +7,20 @@ use egui::{
     Align, Color32, ComboBox, Label, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
     vec2,
 };
-use laurus_git::{Change, Commit, Diff, Head, Id, Kind, Line, Look, Merging, Side};
+use laurus_git::{
+    Change, Commit, Diff, Head, Heavy, Id, Kind, Large, Line, Look, Merging, Side, Sort, Tracks,
+};
 use laurus_scene::{Merge, Whose};
 
 use crate::{
     bench::{Ask, Bench},
     dialog::ago,
     look::{self, Marked, ROW},
-    panels::conflicts::{self, Conflicts, Showing as Seen},
-    versions::{Of, Reconciled, Versions, may_be_a_scene, side_named},
+    panels::{
+        conflicts::{self, Conflicts, Showing as Seen},
+        free::sized,
+    },
+    versions::{Deed, Of, Reconciled, Versions, may_be_a_scene, pattern_said, side_named},
 };
 
 const LETTER: f32 = 14.0;
@@ -31,6 +36,13 @@ pub const COMMITS: &str = "Commit";
 pub const MERGES: &str = "Merge";
 pub const FINISHES: &str = "Finish the merge";
 pub const ABORTS: &str = "Abort the merge";
+pub const FETCHES: &str = "Fetch them";
+pub const STOPS: &str = "Stop";
+pub const LARGE_FILES: &str = "Large files";
+const BYTES_WORTH_OFFERING: u64 = 1 << 20;
+const ALWAYS_OFFERED: [&str; 6] = ["glb", "bin", "png", "jpg", "ktx2", "wav"];
+const READ_AS_LINES: [&str; 5] = ["toml", "rhai", "md", "txt", "gitignore"];
+const FILES_NAMED: usize = 12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Showing {
@@ -70,6 +82,205 @@ pub fn letter(ui: &Ui, within: egui::Rect, kind: Kind) {
         egui::FontId::new(look::SMALL_TYPE, look::medium()),
         colour,
     );
+}
+
+pub fn name_of(file: &str) -> &str {
+    file.rsplit('/').next().unwrap_or(file)
+}
+
+pub fn track_of(files: &[Heavy]) -> Vec<Tracks> {
+    let mut tracks = Vec::new();
+
+    for Heavy { file, .. } in files {
+        let of = laurus_git::extension_of(file).map_or_else(
+            || Tracks::File(file.clone()),
+            |extension| Tracks::Extension(extension.to_owned()),
+        );
+
+        if !tracks.contains(&of) {
+            tracks.push(of);
+        }
+    }
+
+    tracks
+}
+
+fn offered(large: &Large) -> Vec<Sort> {
+    let mut offered: Vec<Sort> = large
+        .sorts
+        .iter()
+        .filter(|sort| {
+            sort.is_tracked
+                || sort.bytes >= BYTES_WORTH_OFFERING
+                    && !READ_AS_LINES.contains(&sort.extension.as_str())
+                || ALWAYS_OFFERED.contains(&sort.extension.as_str())
+        })
+        .cloned()
+        .collect();
+
+    offered.sort_by(|one, other| {
+        other
+            .bytes
+            .cmp(&one.bytes)
+            .then_with(|| one.extension.cmp(&other.extension))
+    });
+
+    let not_there_yet = ALWAYS_OFFERED
+        .iter()
+        .filter(|extension| offered.iter().all(|sort| sort.extension != **extension))
+        .map(|extension| Sort {
+            extension: (*extension).to_owned(),
+            files: 0,
+            bytes: 0,
+            is_tracked: false,
+        })
+        .collect::<Vec<_>>();
+
+    offered.extend(not_there_yet);
+    offered
+}
+
+fn kinds(ui: &mut Ui, large: &Large, is_free: bool, asks: &mut Vec<Ask>) {
+    ui.menu_button(LARGE_FILES, |ui| {
+        ui.label(
+            RichText::new("Kinds kept by Git LFS, beside the history")
+                .small()
+                .color(look::QUIET),
+        );
+        look::long_menu(ui, |ui| {
+            for sort in offered(large) {
+                let tracks = Tracks::Extension(sort.extension.clone());
+                let mut is_tracked = sort.is_tracked;
+                let said = match sort.files {
+                    0 => pattern_said(&tracks),
+                    1 => format!("{}   1 file, {}", pattern_said(&tracks), sized(sort.bytes)),
+
+                    files => format!(
+                        "{}   {files} files, {}",
+                        pattern_said(&tracks),
+                        sized(sort.bytes)
+                    ),
+                };
+
+                let changed = ui
+                    .add_enabled_ui(is_free && !sort.is_tracked, |ui| {
+                        look::checkbox(ui, &mut is_tracked, &said).changed()
+                    })
+                    .inner;
+
+                if changed {
+                    asks.push(Ask::Track(vec![tracks]));
+                }
+            }
+        });
+    })
+    .response
+    .on_hover_text("Choose which kinds of files are kept by Git LFS");
+}
+
+struct Telling {
+    said: String,
+    hint: String,
+    does: Option<(String, Ask)>,
+}
+
+fn told_row(ui: &mut Ui, telling: &Telling, is_free: bool, asks: &mut Vec<Ask>) {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+    let mut words = rect.shrink2(vec2(look::PAD, 0.0));
+
+    ui.painter().rect_filled(rect, 0.0, look::WINDOW);
+    response.on_hover_text(&telling.hint);
+
+    if let Some((does, ask)) = &telling.does {
+        let button = ui
+            .scope_builder(
+                UiBuilder::new()
+                    .max_rect(words)
+                    .layout(Layout::right_to_left(Align::Center)),
+                |ui| ui.add_enabled(is_free, egui::Button::new(does).small()),
+            )
+            .inner;
+
+        words.max.x = button.rect.left() - look::GAP;
+
+        if button.clicked() {
+            asks.push(ask.clone());
+        }
+    }
+
+    look::name(ui, words, &telling.said, look::WARNING);
+}
+
+fn names_of<'a>(files: impl ExactSizeIterator<Item = &'a str>) -> String {
+    let more = files.len().saturating_sub(FILES_NAMED);
+    let mut said: Vec<String> = files.take(FILES_NAMED).map(str::to_owned).collect();
+
+    if more > 0 {
+        said.push(format!("and {more} more"));
+    }
+
+    said.join("\n")
+}
+
+fn large_files_to_tell(large: &Large) -> Vec<Telling> {
+    let mut tellings = Vec::new();
+
+    if !large.missing.is_empty() {
+        let bytes = large.missing.iter().map(|missing| missing.bytes).sum();
+
+        tellings.push(Telling {
+            said: match large.missing.len() {
+                1 => format!("1 large file is not here, {}", sized(bytes)),
+                count => format!("{count} large files are not here, {}", sized(bytes)),
+            },
+            hint: names_of(large.missing.iter().map(|missing| missing.file.as_str())),
+            does: Some((FETCHES.to_owned(), Ask::FetchLargeFiles)),
+        });
+    }
+
+    if !large.broken.is_empty() {
+        tellings.push(Telling {
+            said: match large.broken.as_slice() {
+                [one] => format!("{} is a broken pointer to a large file", name_of(one)),
+                many => format!("{} files are broken pointers to large files", many.len()),
+            },
+            hint: names_of(large.broken.iter().map(String::as_str)),
+            does: None,
+        });
+    }
+
+    tellings
+}
+
+fn heavy_files_to_tell(heavy: &[Heavy]) -> Option<Telling> {
+    let bytes = heavy.iter().map(|heavy| heavy.bytes).sum();
+    let tracks = track_of(heavy);
+
+    Some(Telling {
+        said: match heavy {
+            [] => return None,
+
+            [one] => format!(
+                "{} is {} and not in Git LFS",
+                name_of(&one.file),
+                sized(bytes)
+            ),
+
+            many => format!("{} files, {}, are not in Git LFS", many.len(), sized(bytes)),
+        },
+        hint: names_of(heavy.iter().map(|heavy| heavy.file.as_str())),
+        does: Some((
+            match tracks.as_slice() {
+                [Tracks::Extension(extension)] => format!("Track *.{extension}"),
+                _ => "Track them".to_owned(),
+            },
+            Ask::Track(tracks),
+        )),
+    })
+}
+
+fn weighed(bytes: Option<u64>) -> String {
+    bytes.map_or_else(|| "nothing".to_owned(), sized)
 }
 
 fn civil(seconds: i64) -> (i64, u32, u32, u32, u32) {
@@ -133,6 +344,21 @@ fn diff_lines(diff: &Diff) -> Vec<(String, Color32)> {
             format!("Not text: {before} bytes before, {after} after"),
             look::DIM,
         )],
+
+        Diff::Large {
+            before,
+            after,
+            is_here,
+        } => {
+            let sizes = format!(
+                "Kept by Git LFS: {} before, {} after",
+                weighed(*before),
+                weighed(*after)
+            );
+            let missing = (!is_here).then(|| ("Not fetched yet".to_owned(), look::WARNING));
+
+            std::iter::once((sizes, look::DIM)).chain(missing).collect()
+        }
 
         Diff::Text(hunks) if hunks.is_empty() => vec![("No change".to_owned(), look::DIM)],
 
@@ -308,6 +534,15 @@ impl Git {
             .collect()
     }
 
+    pub fn heavy_to_commit(&self, look: &Look) -> Vec<Heavy> {
+        look.large
+            .heavy
+            .iter()
+            .filter(|heavy| !self.left_out.contains(&heavy.file))
+            .cloned()
+            .collect()
+    }
+
     pub fn committed(&mut self) {
         self.message.clear();
         self.left_out.clear();
@@ -329,6 +564,7 @@ impl Git {
             if let Some(look) = &versions.look {
                 branches(ui, look, &mut bench.asks);
                 merges(ui, look, versions.going.is_none(), &mut bench.asks);
+                kinds(ui, &look.large, versions.going.is_none(), &mut bench.asks);
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -339,7 +575,15 @@ impl Git {
                     versions.looks_again();
                 }
 
-                if let Some(look) = &versions.look {
+                if versions.going.is_some_and(Deed::can_be_stopped) {
+                    if ui
+                        .button(STOPS)
+                        .on_hover_text("Stop, and leave the files as they are")
+                        .clicked()
+                    {
+                        bench.asks.push(Ask::StopGit);
+                    }
+                } else if let Some(look) = &versions.look {
                     remotes(ui, look, versions.going.is_none(), &mut bench.asks);
                 }
             });
@@ -447,29 +691,47 @@ impl Git {
             return;
         };
 
+        let is_free = versions.going.is_none();
+
+        let mut tellings = large_files_to_tell(&look.large);
+
         self.conflicts
             .are_of(look.merging.as_ref().map(|merging| merging.theirs));
 
         if let Some(merging) = &look.merging {
-            self.merge(ui, bench, merging);
+            self.merge(ui, bench, merging, &tellings);
             return;
         }
 
         let files = self.files_to_commit(&look);
+
+        tellings.extend(heavy_files_to_tell(&self.heavy_to_commit(&look)));
+
         let room_for_rows = ui.available_height()
             - look::CONTROL * ROWS_OF_A_MESSAGE as f32
             - look::SECTION
             - look::PAD * 2.0;
 
         if look.changes.is_empty() {
+            for telling in &tellings {
+                told_row(ui, telling, is_free, &mut bench.asks);
+            }
+
             look::quiet(ui, "Nothing changed since the last commit");
         } else {
             ScrollArea::vertical()
                 .id_salt("changes")
                 .max_height(room_for_rows.max(ROW))
+                .min_scrolled_height(ROW)
                 .auto_shrink([false, true])
-                .show_rows(ui, ROW, look.changes.len(), |ui, rows| {
-                    for change in &look.changes[rows] {
+                .show_rows(ui, ROW, tellings.len() + look.changes.len(), |ui, rows| {
+                    for row in rows {
+                        if let Some(telling) = tellings.get(row) {
+                            told_row(ui, telling, is_free, &mut bench.asks);
+                            continue;
+                        }
+
+                        let change = &look.changes[row - tellings.len()];
                         let mut ticked = !self.left_out.contains(&change.file);
                         let marked = if self.chosen.as_ref() == Some(&change.file) {
                             Marked::Foremost
@@ -526,7 +788,7 @@ impl Git {
         });
     }
 
-    fn merge(&mut self, ui: &mut Ui, bench: &mut Bench, merging: &Merging) {
+    fn merge(&mut self, ui: &mut Ui, bench: &mut Bench, merging: &Merging, tellings: &[Telling]) {
         let versions = &mut bench.versions;
         let is_free = versions.going.is_none();
 
@@ -544,38 +806,54 @@ impl Git {
             - look::PAD * 2.0;
 
         if merging.conflicts.is_empty() {
+            for telling in tellings {
+                told_row(ui, telling, is_free, &mut bench.asks);
+            }
+
             look::quiet(ui, "Every conflict is settled: finish the merge");
         } else {
             ScrollArea::vertical()
                 .id_salt("conflicts")
                 .max_height(room_for_rows.max(ROW))
+                .min_scrolled_height(ROW)
                 .auto_shrink([false, true])
-                .show_rows(ui, ROW, merging.conflicts.len(), |ui, rows| {
-                    for file in &merging.conflicts[rows] {
-                        let marked = if self.chosen.as_ref() == Some(file) {
-                            Marked::Foremost
-                        } else {
-                            Marked::Not
-                        };
+                .show_rows(
+                    ui,
+                    ROW,
+                    tellings.len() + merging.conflicts.len(),
+                    |ui, rows| {
+                        for row in rows {
+                            if let Some(telling) = tellings.get(row) {
+                                told_row(ui, telling, is_free, &mut bench.asks);
+                                continue;
+                            }
 
-                        let (clicked, settled) = conflict_row(ui, file, marked, is_free);
+                            let file = &merging.conflicts[row - tellings.len()];
+                            let marked = if self.chosen.as_ref() == Some(file) {
+                                Marked::Foremost
+                            } else {
+                                Marked::Not
+                            };
 
-                        if clicked {
-                            self.chosen = Some(file.clone());
-                            versions.shows(Of::Conflicted(file.clone()));
+                            let (clicked, settled) = conflict_row(ui, file, marked, is_free);
 
-                            if may_be_a_scene(file)
-                                && let Some(document) = &bench.document
-                            {
-                                versions.reconciles(file, document.registry());
+                            if clicked {
+                                self.chosen = Some(file.clone());
+                                versions.shows(Of::Conflicted(file.clone()));
+
+                                if may_be_a_scene(file)
+                                    && let Some(document) = &bench.document
+                                {
+                                    versions.reconciles(file, document.registry());
+                                }
+                            }
+
+                            if let Some(side) = settled {
+                                bench.asks.push(Ask::Settle(file.clone(), side));
                             }
                         }
-
-                        if let Some(side) = settled {
-                            bench.asks.push(Ask::Settle(file.clone(), side));
-                        }
-                    }
-                });
+                    },
+                );
         }
 
         ui.add_space(look::PAD);

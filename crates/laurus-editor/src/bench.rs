@@ -9,7 +9,7 @@ use std::{
 use egui::Context;
 use glam::DVec3;
 use laurus_color::ImageDescription;
-use laurus_git::Side;
+use laurus_git::{Side, Tracks};
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes};
 use laurus_scene::{
@@ -84,6 +84,10 @@ pub enum Ask {
     PanesPutBack,
     MakeARepository,
     Commit,
+    CommitTracking(Vec<Tracks>),
+    Track(Vec<Tracks>),
+    FetchLargeFiles,
+    StopGit,
     SwitchTo(String),
     NewBranch,
     Pull,

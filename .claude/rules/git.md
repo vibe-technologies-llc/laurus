@@ -36,8 +36,8 @@ alone reaches it, so a game carries none of it.
 - **A commit takes whole files, chosen, and leaves the rest** as they are, in the index too
   (`a_commit_takes_the_files_chosen_as_its_author_is_configured_and_leaves_the_rest`): the tree of the last commit is
   edited with each chosen file's bytes as they are on disk, or without it where it was deleted, and the index is told
-  the same with the file's stat, so git sees it as committed. Bytes are taken raw: no filters and no line endings
-  turned. Nothing chosen, no message or nothing changed in what was chosen is refused.
+  the same with the file's stat, so git sees it as committed. Bytes are taken raw, but for what Git LFS keeps (*Large
+  files*): no other filter and no line endings turned. Nothing chosen, no message or nothing changed in what was chosen is refused.
 - **The author and committer are the person's**, read by gix from their git configuration and its environment. Where
   neither is set the commit is refused (`NoAuthor`), never made under a name of the engine's: the engine writes no name,
   address or other mark of its own into a commit, a request or a file.
@@ -87,6 +87,62 @@ A switch, a pull and a merge write the files of one tree over another's (`moving
 - **Aborting puts back what the merge touched** (`abort_merge`): every file whose index entry differs from the head's, or
   is in conflict, is written as the head has it or taken away, and the index is the head's again. A file the merge
   did not touch is left as it is, edited or not.
+
+## Large files
+
+What `.gitattributes` gives to `filter=lfs` is in git as a pointer, some hundred bytes naming a file by its SHA-256 and
+its length, and the file itself lies in `.git/lfs/objects`. `laurus-git` reads and writes them as `git-lfs` does, in the
+same places and the same bytes, so the two serve one repository; it needs none installed and runs none: whatever
+`filter.lfs` the person's configuration names is left out of the one a `Repository` holds
+(`another_program_configured_to_carry_large_files_is_never_run`). No other filter is honoured.
+
+- **Whether a file is large is what the attributes say** (`Marks`): those on disk for what is looked at and committed,
+  those of the tree moved to for a switch, a pull and a merge, since they are what that tree was written under.
+- **A pointer is read strictly and written one way** (`Pointer`, `Broken`), within `BYTES_NO_POINTER_REACHES`. A broken
+  one is refused a commit and told in the pane, as one with a merge's markers in it.
+- **How a large file stands is judged by us, not by gix** (`standing_of`): gix is handed an index that calls each up to
+  date, and we compare the file's stat, then its digest, with the pointer. A digest is kept by path and stat and a
+  pointer by its blob (`sums`, `pointers`), so a look reads a file once and not each time. A file committed whole
+  before its kind was tracked is a change, which the next commit makes a pointer of, but not one a switch would lose
+  (`changes_that_would_be_lost`), or a branch could not be left until every such file was committed.
+- **A commit copies the file into `.git/lfs` as it reckons its digest**, a piece at a time, and commits the pointer. It is
+  refused where the attributes that make the file large are not in the same commit (`NotTrackedInTheCommit`), as others
+  would be given the pointer for the file.
+- **What is put in place is whole**: an object lands through a file beside it, its length and digest held to the
+  pointer's, a sync and a rename (`Incoming`), and one that comes to another digest when it is used is set aside
+  in `.git/lfs/bad` and its file told as not here, to be fetched again. No large file is ever read whole into memory.
+- **A file whose object is not here is left as its pointer and told** (`Missing`), never an error of the switch or the
+  pull that wrote it: a project opens without it, and it comes when asked (`fetch_large_files`).
+- **A conflict in a large file leaves ours whole in the working file** and no markers (`leaves_large_files_whole`), to be
+  settled as any file, ours or theirs.
+- **A pull fetches the commits, then the large files the merge will write, then merges** (`readies_a_merge`). Where some
+  do not come it merges all the same and says which failure (`Pulled`), since the commits are here and the files can come
+  later. The editor does the same before a switch
+  and a merge of a branch (`readies_a_switch_to`, `readies_a_merge_of`), and goes on where it fails, as without a
+  network. A push sends large files before the commits that name them and is refused where one is not here
+  (`LackedHere`), so no remote ever has a commit whose files it lacks by our doing.
+
+How they come and go (`Carrier`):
+
+- **Where they are kept** (`Door`) is what git's configuration says (`lfs.pushurl`, `lfs.url` and those of the remote),
+  then the project's `.lfsconfig`, then `/info/lfs` beside the remote's own address. A remote over `ssh` is asked by
+  `git-lfs-authenticate`, run through the same ssh as git's, and a remote that is a folder has them copied into its own
+  `lfs/objects`. `.lfsconfig` came with the project, so it is trusted with an address and no more, and never to go in the
+  clear where the remote does not.
+- **The batch protocol, `basic` transfers and SHA-256 alone**, `MOST_OBJECTS_ASKED_AT_ONCE` a question and
+  `MOST_CARRIED_AT_ONCE` files at a time, over `reqwest` on a runtime of one thread. An answer is capped before it is
+  read, must speak of what was asked in the size it was asked, and each file is cut off past its length (`batch.rs`).
+- **Credentials go to the host they are for and to no other** (`Line`): what a helper gives is asked for once the
+  host refuses, sent to that host, scheme and port alone, over HTTPS or to this machine, kept by the helper when it serves
+  and forgotten when it does not. Headers an answer gives for a transfer go to the address it names and stay behind when
+  that sends one on to another (`what_an_action_is_sent_with_stays_behind_when_it_is_sent_on_to_another_host`).
+  Redirects are followed by us, a few and no more, and nothing goes to plain HTTP unless the remote itself is
+  (`LeadsElsewhere`).
+- **It can be stopped at any moment** (`Progress::stops`), and a host that says nothing for `LONGEST_SILENCE` is given
+  up. What came whole stays, so a fetch begun again asks only for the rest.
+
+Locking, rewriting history and transfers of another kind are not done. Of git's `http` settings, its proxy and
+certificates among them, large files heed none.
 
 ## A scene in conflict
 
@@ -140,7 +196,8 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
   on the terminal is never shown: where no `core.askPass` is set, prompting is off. gix sends no credentials over plain
   HTTP.
 - **What a pull or a push is doing is shown as it goes** (`Progress`, read by `steps`), and a failure says which step and
-  what git said (`Doing`, `Refusal`).
+  what git said (`Doing`, `Refusal`). A step of bytes, as large files are, is told in MB. Stop is heeded between
+  gix's own steps and at any moment while large files go.
 
 ## In the editor
 
@@ -178,6 +235,16 @@ Git merges a scene as lines, so two people who changed two fields that stand bes
   thread, with the registry of the open document, so parts a game declares are known.
 - **A changed file is marked by one letter** (`letter_of`) on its row of Files, after the scene's name in the bar and on
   the pane's rows: A in `SUCCESS`, M in `WARNING`, D in `WRONG`, U quiet, each saying what it means in its hint.
+- **Large files** beside Merge lists the kinds of files there are with what they weigh and ticks those Git LFS keeps;
+  ticking one writes its line in `.gitattributes` beside the project (`track`,
+  `a_kind_of_file_is_tracked_from_the_git_pane_and_its_files_are_kept_beside_the_history`). It adds and never takes a line
+  away, since others may have written it.
+- **What is told of large files heads the list of changes and scrolls with it**, so the message and Commit stay in reach in
+  a low pane: those not here, with a button that fetches them, broken pointers, and files of `BYTES_HEAVY_IN_GIT` or more that
+  no kind tracks, with one that tracks them. A project opened with files missing says so once in the messages too.
+- **A heavy file is asked about before it is committed** (`Dialog::Heavy`): with Git LFS, whole, or not at all. History keeps
+  it for good and most hosts refuse one over 100 MB at the push, when it is hard to undo.
+- **Stop takes the place of Pull and Push** while something goes that can be stopped (`can_be_stopped`).
 - **Commit, a switch, a pull, a merge, a settle and an abort ask first about unsaved work**, as leaving does, since
   what they act on is what is on disk.
 
@@ -191,7 +258,11 @@ repository, each settle, the finish and the abort, and against what `git` itself
 (`a_conflicting_merge_names_each_file_shows_each_side_and_is_known_to_git`). HTTP is held against git's own
 `git http-backend`, run for each request by a small server the test serves on `127.0.0.1` (`Served`)
 (`what_is_pushed_over_http_is_pulled_over_it_and_merged_where_both_moved`), and HTTPS by a remote on a port nothing
-listens on, which fails at the greeting and not before. The editor's drive the pane
+listens on, which fails at the greeting and not before. The same server keeps large files (`Shelf`) and misbehaves as it
+is told to (`Conduct`): lying sizes, wrong digests, forgotten credentials, silence
+(`a_project_of_large_files_is_pushed_cloned_opened_changed_and_pulled_over_http`,
+`a_remote_that_lies_or_fails_gives_nothing_and_leaves_a_pull_done_with_the_file_missing`), and
+`git_lfs_itself_agrees_with_what_was_written_where_it_is_installed` says nothing where it is not. The editor's drive the pane
 (`what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git_pane`,
 `a_merge_in_conflict_is_shown_settled_and_finished_from_the_git_pane`). How a scene is merged is held by a table of cases, each with what
 it asks and what it comes to with ours and with theirs
@@ -199,4 +270,5 @@ it asks and what it comes to with ours and with theirs
 (`a_merge_looked_at_from_the_other_side_asks_the_same_and_comes_to_the_same`), and by any three texts merged under any answers
 (`a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered`). What comes from outside is
 given broken input in `fuzzed.rs`: two files of any bytes diffed, each given back whole around what changed, and any
-report a remote makes of a push. The bytes a commit takes are only copied, and a merge's message is any letters.
+report a remote makes of a push; and in `large/fuzzed.rs` a pointer, the answer to a batch, and what a project's
+configuration or a remote over ssh says of where large files are. The bytes a commit takes are only copied, and a merge's message is any letters.

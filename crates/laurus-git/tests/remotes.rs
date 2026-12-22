@@ -48,14 +48,17 @@ fn what_is_pushed_from_one_is_pulled_into_another_by_a_fast_forward() {
     committed(&one, &["scenes/a.toml"], "Begin");
 
     let pushed = one.push(&progress).expect("pushed");
-    let pulled = two.pull(&progress).expect("pulled");
+    let pulled = two.pull(&progress).expect("pulled").merged;
 
     assert_eq!(pushed, Pushed::Sent { commits: 1 });
     assert_eq!(pulled, Merged::FastForwarded { commits: 1 });
     assert_eq!(read(&two_folder, "scenes/a.toml"), SCENE);
     assert_eq!(two.changes().expect("changes"), []);
     assert_eq!(one.push(&progress).expect("pushed"), Pushed::UpToDate);
-    assert_eq!(two.pull(&progress).expect("pulled"), Merged::UpToDate);
+    assert_eq!(
+        two.pull(&progress).expect("pulled").merged,
+        Merged::UpToDate
+    );
 
     written(
         &one_folder,
@@ -80,7 +83,7 @@ fn what_is_pushed_from_one_is_pulled_into_another_by_a_fast_forward() {
     assert_eq!(pushed, Pushed::Sent { commits: 2 });
     assert_eq!(tracking(&one).map(|tracking| tracking.ahead), Some(0));
     assert_eq!(
-        two.pull(&progress).expect("pulled"),
+        two.pull(&progress).expect("pulled").merged,
         Merged::FastForwarded { commits: 2 }
     );
     assert!(read(&two_folder, "scenes/a.toml").contains("800.0"));
@@ -124,7 +127,7 @@ fn a_pull_that_cannot_fast_forward_merges_and_the_merge_is_then_pushed() {
         Err(Error::BehindTheRemote { .. })
     ));
     assert!(matches!(
-        two.pull(&progress).expect("pulled"),
+        two.pull(&progress).expect("pulled").merged,
         Merged::Committed { .. }
     ));
     assert!(read(&two_folder, "scene.toml").contains("800.0"));
@@ -142,7 +145,7 @@ fn a_pull_that_cannot_fast_forward_merges_and_the_merge_is_then_pushed() {
         Pushed::Sent { commits: 2 }
     );
     assert_eq!(
-        one.pull(&progress).expect("pulled"),
+        one.pull(&progress).expect("pulled").merged,
         Merged::FastForwarded { commits: 2 }
     );
     assert_eq!(read(&one_folder, "script.rhai"), "fn ready() {}\n");
@@ -173,7 +176,7 @@ fn a_pull_whose_merge_conflicts_leaves_the_merge_underway() {
     committed(&two, &["scene.toml"], "Dim");
 
     assert_eq!(
-        two.pull(&progress).expect("pulled"),
+        two.pull(&progress).expect("pulled").merged,
         Merged::Conflicted {
             files: vec!["scene.toml".to_owned()],
         }

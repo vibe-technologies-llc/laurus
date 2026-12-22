@@ -1,5 +1,3 @@
-use std::sync::atomic::AtomicBool;
-
 use gix::{
     ObjectId, Remote, bstr::ByteSlice, progress::Discard, refs::FullName, remote::Direction,
     url::Scheme,
@@ -16,24 +14,37 @@ use crate::{
 
 const REMOTES: &str = "refs/remotes";
 
+#[derive(Debug)]
+pub struct Pulled {
+    pub merged: Merged,
+    pub unfetched: Option<Box<Error>>,
+}
+
 impl Repository {
-    pub fn pull(&self, progress: &Progress) -> Result<Merged> {
+    pub fn pull(&self, progress: &Progress) -> Result<Pulled> {
+        if self.merging_head()?.is_some() {
+            return Err(Error::MergeUnderway);
+        }
+
         let branch = self.branch_on()?;
         let full = branch_named(&branch)?;
         let remote = self.remote_for(&full, Direction::Fetch)?;
         let url = remote.url(Direction::Fetch).ok_or(Error::NoRemote)?.clone();
 
-        let interrupted = AtomicBool::new(false);
+        let interrupted = progress.stopping();
         let fetching = progress.step("Fetching");
 
-        remote
+        let fetched = remote
             .connect(Direction::Fetch)
             .doing(Doing::Connecting)?
             .with_credentials(self.answers_for(url)?)
             .prepare_fetch(Discard, Default::default())
             .doing(Doing::ShakingHands)?
             .receive(fetching, &interrupted)
-            .doing(Doing::Fetching)?;
+            .doing(Doing::Fetching);
+
+        progress.unless_stopped()?;
+        fetched?;
 
         let theirs = self
             .tip_of(&self.tracked_by(&full, &remote)?)?
@@ -42,11 +53,18 @@ impl Repository {
             })?;
         let name = remote_name(&remote);
 
-        self.merges(
+        let unfetched = match self.readies_a_merge(theirs, Some(&remote), progress) {
+            Ok(()) => None,
+            Err(Error::Stopped) => return Err(Error::Stopped),
+            Err(error) => Some(Box::new(error)),
+        };
+        let merged = self.merges(
             theirs,
             &format!("{name}/{branch}"),
             &format!("Merge branch '{branch}' of {name}"),
-        )
+        )?;
+
+        Ok(Pulled { merged, unfetched })
     }
 
     pub(crate) fn tracking(&self, branch: &str) -> Result<Option<Tracking>> {
@@ -146,7 +164,7 @@ impl Repository {
 }
 
 #[expect(deprecated)]
-fn speaks_tls() {
+pub(crate) fn speaks_tls() {
     if CryptoProvider::get_default().is_none() {
         rustls::crypto::ring::default_provider()
             .install_default()

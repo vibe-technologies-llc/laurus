@@ -8,6 +8,7 @@ use egui::{
     Align, Atom, AtomExt, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, RichText,
     ScrollArea, Sense, TextEdit, Ui, vec2,
 };
+use laurus_git::{Heavy, Tracks};
 use laurus_platform::Event;
 use laurus_runtime::Template;
 use laurus_scene::{Project, Windowed};
@@ -20,11 +21,19 @@ use crate::{
     hub::TEMPLATES,
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     look,
+    panels::{
+        free::sized,
+        git::{name_of, track_of},
+    },
     unsaved::Left,
+    versions::pattern_said,
 };
 
 const BUTTON: egui::Vec2 = vec2(72.0, look::SECTION);
 const NUMBER: f32 = 96.0;
+const HEAVY_FILES_NAMED: usize = 8;
+pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
+pub const COMMITS_WHOLE: &str = "Commit whole";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -51,6 +60,9 @@ pub enum Dialog {
         typed: String,
     },
     OfTheProject(Box<OfTheProject>),
+    Heavy {
+        files: Vec<Heavy>,
+    },
     Unsaved {
         then: Ask,
     },
@@ -78,6 +90,7 @@ pub enum Answer {
     SaveAs(String),
     Export(String),
     NewBranch(String),
+    CommitsTracking(Vec<Tracks>),
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
@@ -187,6 +200,7 @@ impl Dialog {
                     }
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
+                    Self::Heavy { files } => heavy(ui, files),
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::Left(left) => not_saved_before(ui, left),
@@ -524,6 +538,69 @@ fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
         look::tick(ui, &mut project.flight, "Allow flight");
         ui.label(RichText::new("With the keys the editor flies by").color(look::DIM));
     });
+}
+
+fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
+    let tracks = track_of(files);
+    let patterns: Vec<String> = tracks.iter().map(pattern_said).collect();
+
+    match files {
+        [one] => ui.heading(format!(
+            "Commit {} of {}?",
+            sized(one.bytes),
+            name_of(&one.file)
+        )),
+        _ => ui.heading(format!("Commit {} heavy files?", files.len())),
+    };
+
+    if files.len() > 1 {
+        for file in files.iter().take(HEAVY_FILES_NAMED) {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("{}  {}", name_of(&file.file), sized(file.bytes)))
+                        .color(look::TEXT),
+                )
+                .truncate(),
+            )
+            .on_hover_text(&file.file);
+        }
+    }
+
+    ui.add(
+        egui::Label::new(
+            RichText::new(
+                "Git keeps every version of a file whole, for good, and most hosts refuse one over \
+                 100 MB. Git LFS keeps them beside the history.",
+            )
+            .color(look::QUIET),
+        )
+        .wrap(),
+    );
+    ui.add_space(look::SPACE);
+
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let keeps =
+            look::primary(ui, true, Button::new(COMMITS_WITH_LFS).min_size(BUTTON)).on_hover_text(
+                format!("Track {} with Git LFS and commit", patterns.join(", ")),
+            );
+
+        if keeps.clicked() {
+            return Some(Answer::CommitsTracking(tracks));
+        }
+
+        if ui
+            .add(Button::new(COMMITS_WHOLE).min_size(BUTTON))
+            .on_hover_text("Commit it into git itself")
+            .clicked()
+        {
+            return Some(Answer::CommitsTracking(Vec::new()));
+        }
+
+        ui.add(Button::new("Cancel").min_size(BUTTON))
+            .clicked()
+            .then_some(Answer::Never)
+    })
+    .inner
 }
 
 fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {

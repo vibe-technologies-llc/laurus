@@ -6,6 +6,7 @@ mod error;
 #[cfg(test)]
 mod fuzzed;
 mod history;
+mod large;
 mod merging;
 mod moving;
 mod progress;
@@ -13,21 +14,28 @@ mod pulling;
 mod pushing;
 
 use std::{
+    cell::RefCell,
+    collections::HashMap,
     fmt,
     path::{Path, PathBuf},
 };
 
 use gix::{ObjectId, bstr::ByteSlice};
 
-use crate::error::Done;
 pub use crate::{
     changes::{Change, Kind},
     diff::{Diff, Hunk, Line},
     error::{Doing, Error, Refusal, Result},
     history::{Commit, Person},
+    large::{Broken, Fetched, Heavy, Large, Missing, Oid, Sort, Tracks, extension_of},
     merging::{Merged, Merging, Side, Sides},
     progress::{Progress, Step},
+    pulling::Pulled,
     pushing::Pushed,
+};
+use crate::{
+    error::Done,
+    large::{Pointer, Summed},
 };
 
 const GIT_FOLDER: &str = ".git";
@@ -57,12 +65,15 @@ pub struct Look {
     pub changes: Vec<Change>,
     pub tracking: Option<Tracking>,
     pub merging: Option<Merging>,
+    pub large: Large,
 }
 
 pub struct Repository {
     git: gix::Repository,
     root: PathBuf,
     within: String,
+    pointers: RefCell<HashMap<ObjectId, Option<Pointer>>>,
+    sums: RefCell<HashMap<PathBuf, Summed>>,
 }
 
 impl Id {
@@ -127,7 +138,7 @@ impl Repository {
         let git = gix::open(&root).doing(Doing::Opening)?;
         let within = inside(&root, folder)?;
 
-        Ok(Some(Self { git, root, within }))
+        Self::around(git, root, within).map(Some)
     }
 
     pub fn made(folder: &Path) -> Result<Self> {
@@ -137,10 +148,18 @@ impl Repository {
             source,
         })?;
 
+        Self::around(git, root, String::new())
+    }
+
+    fn around(mut git: gix::Repository, root: PathBuf, within: String) -> Result<Self> {
+        carries_large_files_itself(&mut git)?;
+
         Ok(Self {
             git,
             root,
-            within: String::new(),
+            within,
+            pointers: RefCell::default(),
+            sums: RefCell::default(),
         })
     }
 
@@ -174,12 +193,15 @@ impl Repository {
             Head::Unborn(_) | Head::Detached(_) => None,
         };
 
+        let (changes, large) = self.changes_and_large_files()?;
+
         Ok(Look {
             head,
             branches: self.branches()?,
-            changes: self.changes()?,
+            changes,
             tracking,
             merging: self.merging()?,
+            large,
         })
     }
 
@@ -201,6 +223,26 @@ impl Repository {
             .doing(Doing::ReadingTheHead)
             .map(gix::Id::detach)
     }
+}
+
+fn carries_large_files_itself(git: &mut gix::Repository) -> Result<()> {
+    let mut config = git.config_snapshot_mut();
+    let mut is_another_program_asked = false;
+
+    while config
+        .remove_section("filter", Some("lfs".into()))
+        .is_some()
+    {
+        is_another_program_asked = true;
+    }
+
+    if is_another_program_asked {
+        config.commit().doing(Doing::ReadingTheConfiguration)?;
+    } else {
+        config.forget();
+    }
+
+    Ok(())
 }
 
 fn is_under(within: &str, file: &str) -> bool {

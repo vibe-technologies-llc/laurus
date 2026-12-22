@@ -136,10 +136,12 @@ fn turning(ui: &mut Ui, said: &str) {
     });
 }
 
-fn sized(bytes: u64) -> String {
+pub fn sized(bytes: u64) -> String {
     let megabytes = (bytes as f64 / f64::from(1 << 20)).max(LEAST_MEGABYTES_SAID);
 
-    if megabytes < 10.0 {
+    if megabytes >= 1024.0 {
+        format!("{:.1} GB", megabytes / 1024.0)
+    } else if megabytes < 10.0 {
         format!("{megabytes:.1} MB")
     } else {
         format!("{megabytes:.0} MB")

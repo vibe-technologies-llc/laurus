@@ -10,6 +10,7 @@ use egui::{
 };
 use egui_tiles::Tile;
 use laurus_core::span;
+use laurus_git::Tracks;
 use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
 use laurus_render::{Account, Area, Aspect, Overlay, Room, View};
 use laurus_runtime::{
@@ -39,6 +40,7 @@ use crate::{
     look,
     memory::Memory,
     panels::{
+        free::sized,
         graph::shown_as,
         shaping as brushes, tiling as tiles,
         viewport::{Sight, pointed_out},
@@ -770,12 +772,25 @@ impl Editor {
                 if self.unless_unsaved(Ask::Commit)
                     && let Some(look) = &self.bench.versions.look
                 {
-                    let files = self.panels.git.files_to_commit(look);
-                    let message = self.panels.git.message.clone();
+                    let heavy = self.panels.git.heavy_to_commit(look);
 
-                    self.bench.versions.commits(files, message);
+                    if heavy.is_empty() {
+                        self.commits_tracking(Vec::new());
+                    } else {
+                        self.dialog = Some(Dialog::Heavy { files: heavy });
+                    }
                 }
             }
+
+            Ask::CommitTracking(tracks) => {
+                if self.unless_unsaved(Ask::CommitTracking(tracks.clone())) {
+                    self.commits_tracking(tracks);
+                }
+            }
+
+            Ask::Track(tracks) => self.bench.versions.tracks(tracks),
+            Ask::FetchLargeFiles => self.bench.versions.fetches_large_files(),
+            Ask::StopGit => self.bench.versions.stops(),
 
             Ask::SwitchTo(branch) => {
                 if self.unless_unsaved(Ask::SwitchTo(branch.clone())) {
@@ -820,6 +835,15 @@ impl Editor {
                     self.bench.versions.aborts_the_merge();
                 }
             }
+        }
+    }
+
+    fn commits_tracking(&mut self, tracks: Vec<Tracks>) {
+        if let Some(look) = &self.bench.versions.look {
+            let files = self.panels.git.files_to_commit(look);
+            let message = self.panels.git.message.clone();
+
+            self.bench.versions.commits(files, message, tracks);
         }
     }
 
@@ -876,7 +900,13 @@ impl Editor {
                         self.panels.git.committed();
                     }
 
-                    self.bench.messages.say(Level::INFO, done.to_string());
+                    let level = if matches!(done, Done::Lacking { .. }) {
+                        Level::WARN
+                    } else {
+                        Level::INFO
+                    };
+
+                    self.bench.messages.say(level, done.to_string());
                 }
 
                 Err(error) => self.bench.messages.complain(&error),
@@ -1063,6 +1093,11 @@ impl Editor {
             }
 
             Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
+
+            Answer::CommitsTracking(tracks) => {
+                self.bench.asks.push(Ask::CommitTracking(tracks));
+            }
+
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
 
             Answer::TheProjectIs(said) => {
@@ -2103,6 +2138,10 @@ fn going_on(ui: &mut Ui, bench: &Bench, told: &Told) {
             .steps()
             .pop()
             .map_or_else(String::new, |step| match step.of {
+                Some(of) if step.is_of_bytes => {
+                    format!("  {} of {}", sized(step.done as u64), sized(of as u64))
+                }
+
                 Some(of) => format!("  {} {} of {of}", step.name, step.done),
                 None if step.done > 0 => format!("  {} {}", step.name, step.done),
                 None => format!("  {}", step.name),

@@ -13,6 +13,7 @@ use crate::{
     committing::{leads_out, stat_of},
     error::{Doing, Done, Error, Result},
     history::Changed,
+    large::Marks,
 };
 
 const WRITTEN_BESIDE: &str = ".laurus-git";
@@ -26,7 +27,11 @@ fn wrote(path: &Path) -> impl Fn(std::io::Error) -> Error {
     }
 }
 
-pub(crate) fn written_through(path: &Path, bytes: &[u8], is_executable: bool) -> Result<()> {
+pub(crate) fn placed_through(
+    path: &Path,
+    is_executable: bool,
+    writes: impl FnOnce(&mut File) -> std::io::Result<()>,
+) -> Result<()> {
     let mut beside = path.as_os_str().to_owned();
 
     beside.push(WRITTEN_BESIDE);
@@ -34,14 +39,24 @@ pub(crate) fn written_through(path: &Path, bytes: &[u8], is_executable: bool) ->
     let beside = Path::new(&beside);
     let failed = wrote(path);
 
-    let mut file = File::create(beside).map_err(&failed)?;
+    let placed = File::create(beside).and_then(|mut file| {
+        writes(&mut file)?;
+        file.sync_all()?;
+        made_executable(&file, is_executable)?;
+        drop(file);
 
-    file.write_all(bytes).map_err(&failed)?;
-    file.sync_all().map_err(&failed)?;
-    made_executable(&file, is_executable).map_err(&failed)?;
-    drop(file);
+        fs::rename(beside, path)
+    });
 
-    fs::rename(beside, path).map_err(failed)
+    placed.map_err(|source| {
+        fs::remove_file(beside).ok();
+
+        failed(source)
+    })
+}
+
+pub(crate) fn written_through(path: &Path, bytes: &[u8], is_executable: bool) -> Result<()> {
+    placed_through(path, is_executable, |file| file.write_all(bytes))
 }
 
 #[cfg(unix)]
@@ -101,7 +116,7 @@ impl Repository {
     }
 
     pub(crate) fn is_free_to_move(&self, changed: &[Changed]) -> Result<()> {
-        let local = self.changes_anywhere()?;
+        let local = self.changes_that_would_be_lost()?;
         let uncommitted = local
             .iter()
             .filter(|change| change.kind.is_tracked())
@@ -140,12 +155,16 @@ impl Repository {
             self.stays_inside(&changed.file)?;
         }
 
-        for changed in changed {
-            self.writes(changed)?;
-        }
-
         let before = self.index()?;
         let mut index = self.git.index_from_tree(&to).doing(Doing::ReadingATree)?;
+
+        let mut marks = self.marks_within(&index)?;
+
+        for changed in changed {
+            self.writes(changed, &mut marks)?;
+        }
+
+        drop(marks);
 
         let kept: BTreeMap<&[u8], (ObjectId, gix::index::entry::Stat)> = before
             .entries()
@@ -183,7 +202,7 @@ impl Repository {
         self.keeps(&mut index)
     }
 
-    pub(crate) fn writes(&self, changed: &Changed) -> Result<()> {
+    pub(crate) fn writes(&self, changed: &Changed, marks: &mut Marks<'_>) -> Result<()> {
         let path = self.root.join(&changed.file);
 
         let (Some(id), Some(mode)) = (changed.id, changed.mode) else {
@@ -204,11 +223,16 @@ impl Repository {
             fs::remove_dir_all(&path).map_err(wrote(&path))?;
         }
 
-        written_through(
-            &path,
-            &blob.data,
-            mode == EntryMode::from(gix::objs::tree::EntryKind::BlobExecutable),
-        )
+        let is_executable = mode == EntryMode::from(gix::objs::tree::EntryKind::BlobExecutable);
+
+        if marks.is_large(&changed.file)?
+            && let Some(pointer) = self.pointer_of(id)?
+            && self.store().gives(&pointer, &path, is_executable)?
+        {
+            return Ok(());
+        }
+
+        written_through(&path, &blob.data, is_executable)
     }
 
     fn takes_away(&self, path: &Path) -> Result<()> {

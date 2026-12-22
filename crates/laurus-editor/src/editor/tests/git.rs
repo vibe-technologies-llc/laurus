@@ -1,22 +1,33 @@
-use std::{fs, path::Path, thread, time::Duration};
+use std::{
+    fs::{self, File},
+    net::TcpListener,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
 
-use laurus_git::{Kind, Repository};
+use laurus_git::{Kind, Repository, Tracks};
+use laurus_platform::Key;
 use laurus_scene::{Lamp, Whose};
 use tracing::Level;
 
 use super::{Driven, SCENE, id};
 use crate::{
     bench::Ask,
+    dialog::{COMMITS_WHOLE, COMMITS_WITH_LFS, Dialog},
     dock::Pane,
     panels::{
         conflicts::{SETTLES, all_of},
-        git::{ABORTS, COMMITS, FINISHES, MAKES_A_REPOSITORY, MERGES},
+        git::{ABORTS, COMMITS, FETCHES, FINISHES, LARGE_FILES, MAKES_A_REPOSITORY, MERGES, STOPS},
     },
     versions::Of,
 };
 
 const FRAMES_UNTIL_GIT_ANSWERS: usize = 1000;
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
+const BYTES_OF_A_HEAVY_FILE: u64 = 60 << 20;
+const POINTS_AT_A_LARGE_FILE: &str = "version https://git-lfs.github.com/spec/v1\n";
+const A_ROCK: &[u8] = &[7; 5000];
 const LEFT_OUT: &str = "settings/\nlibrary/\nsaves/\n";
 const SCRIPT: &str = "fn ready() {\n    lamp(500.0);\n}\n";
 
@@ -48,6 +59,87 @@ fn committed_and_changed(named: &str) -> Option<Driven> {
         fs::write(folder.join("scene.toml"), SCENE.replace("500.0", "800.0")).expect("a scene");
         fs::write(folder.join("lamp.rhai"), "fn ready() {}\n").expect("a script");
     })
+}
+
+fn with_a_heavy_film(named: &str) -> Option<Driven> {
+    let mut driven = committed_and_changed(named)?;
+
+    File::create(driven.folder.join("film.bin"))
+        .and_then(|film| film.set_len(BYTES_OF_A_HEAVY_FILE))
+        .expect("a heavy file");
+    driven.editor.bench.versions.looks_again();
+    driven.shows_git();
+    driven.click_on("Message of the commit");
+    driven.types("Add the film");
+    driven.click_on(&format!("{COMMITS} 3 files"));
+    driven.frame(&[]);
+
+    Some(driven)
+}
+
+fn lacking_a_rock(named: &str, elsewhere: Option<&str>) -> Option<Driven> {
+    Driven::with(named, |folder| {
+        let rock = folder.join("rock.glb");
+        let remote = folder.join("library/remote");
+        let kept = folder.join(".git/lfs/objects");
+
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join(".gitignore"), LEFT_OUT).expect("what is left out");
+
+        let repository = a_repository_in(folder);
+
+        repository
+            .track(&[Tracks::Extension("glb".to_owned())])
+            .expect("tracked");
+        fs::write(&rock, A_ROCK).expect("a rock");
+        repository
+            .commit_files(
+                &["rock.glb", "scene.toml", ".gitignore", ".gitattributes"].map(str::to_owned),
+                "Begin",
+            )
+            .expect("a commit");
+
+        let object = the_only_file_under(&kept);
+        let digest = object.file_name().expect("a name").to_string_lossy();
+        let there = remote
+            .join(".git/lfs/objects")
+            .join(object.strip_prefix(&kept).expect("one it keeps"));
+
+        Repository::made(&remote).expect("a remote");
+        fs::create_dir_all(there.parent().expect("a folder")).expect("a folder");
+        fs::rename(&object, there).expect("only there");
+        fs::write(
+            &rock,
+            format!(
+                "{POINTS_AT_A_LARGE_FILE}oid sha256:{digest}\nsize {}\n",
+                A_ROCK.len()
+            ),
+        )
+        .expect("a pointer");
+
+        let mut config = fs::read_to_string(folder.join(".git/config")).expect("its config");
+
+        config.push_str(&format!(
+            "[remote \"origin\"]\n\turl = {}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n",
+            elsewhere.map_or_else(|| remote.join(".git").display().to_string(), str::to_owned)
+        ));
+        fs::write(folder.join(".git/config"), config).expect("a config");
+    })
+}
+
+fn the_only_file_under(folder: &Path) -> PathBuf {
+    let mut at = folder.to_owned();
+
+    while at.is_dir() {
+        at = fs::read_dir(&at)
+            .expect("a folder")
+            .next()
+            .expect("something in it")
+            .expect("read")
+            .path();
+    }
+
+    at
 }
 
 fn in_conflict(named: &str) -> Option<Driven> {
@@ -128,6 +220,18 @@ impl Driven {
 
     fn scene_on_disk(&self) -> String {
         fs::read_to_string(self.folder.join("scene.toml")).expect("a scene")
+    }
+
+    fn kind_shown_of(&self, file: &str) -> Option<Kind> {
+        self.editor.bench.versions.kind_of(&self.folder.join(file))
+    }
+
+    fn attributes(&self) -> String {
+        fs::read_to_string(self.folder.join(".gitattributes")).unwrap_or_default()
+    }
+
+    fn objects_beside_the_history(&self) -> bool {
+        self.folder.join(".git/lfs/objects").is_dir()
     }
 
     fn files_in_conflict(&self) -> Vec<String> {
@@ -543,4 +647,158 @@ fn a_side_that_does_not_read_as_a_scene_is_settled_whole_and_says_why() {
 
     assert_eq!(driven.files_in_conflict(), [""; 0]);
     assert_eq!(driven.scene_on_disk(), ours);
+}
+
+#[test]
+fn a_kind_of_file_is_tracked_from_the_git_pane_and_its_files_are_kept_beside_the_history() {
+    let Some(mut driven) = committed_and_changed("git-tracks") else {
+        return;
+    };
+
+    fs::write(driven.folder.join("rock.glb"), A_ROCK).expect("a rock");
+    driven.editor.bench.versions.looks_again();
+    driven.shows_git();
+    driven.click_on(LARGE_FILES);
+    driven.click_on("*.glb   1 file, 0.1 MB");
+    driven.waits_for_git();
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert_eq!(last.level, Level::INFO, "{}", last.said);
+    assert_eq!(
+        driven.attributes(),
+        "*.glb filter=lfs diff=lfs merge=lfs -text\n"
+    );
+    assert_eq!(
+        driven.kind_shown_of(".gitattributes"),
+        Some(Kind::Untracked)
+    );
+
+    driven.press(Key::Escape);
+    driven.click_on("Message of the commit");
+    driven.types("Add a rock");
+    driven.click_on(&format!("{COMMITS} 4 files"));
+    driven.waits_for_git();
+
+    assert_eq!(driven.kind_shown_of("rock.glb"), None);
+    assert!(driven.objects_beside_the_history());
+}
+
+#[test]
+fn a_heavy_file_is_asked_about_before_it_is_committed_and_goes_into_git_lfs() {
+    let Some(mut driven) = with_a_heavy_film("git-heavy") else {
+        return;
+    };
+
+    assert!(matches!(
+        driven.editor.dialog.as_ref(),
+        Some(Dialog::Heavy { files }) if files.len() == 1 && files[0].file == "film.bin"
+    ));
+    assert_eq!(driven.kind_shown_of("film.bin"), Some(Kind::Untracked));
+
+    driven.click_on(COMMITS_WITH_LFS);
+    driven.waits_for_git();
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert!(last.said.starts_with("Committed "), "{}", last.said);
+    assert_eq!(
+        driven.attributes(),
+        "*.bin filter=lfs diff=lfs merge=lfs -text\n"
+    );
+    assert_eq!(driven.kind_shown_of("film.bin"), None);
+    assert_eq!(driven.kind_shown_of(".gitattributes"), None);
+    assert!(driven.objects_beside_the_history());
+    assert!(driven.editor.panels.git.message.is_empty());
+}
+
+#[test]
+fn a_heavy_file_is_committed_whole_only_when_a_person_says_so() {
+    let Some(mut driven) = with_a_heavy_film("git-whole") else {
+        return;
+    };
+
+    driven.click_on("Cancel");
+    driven.waits_for_git();
+
+    assert_eq!(driven.kind_shown_of("film.bin"), Some(Kind::Untracked));
+    assert_eq!(driven.editor.panels.git.message, "Add the film");
+
+    driven.click_on(&format!("{COMMITS} 3 files"));
+    driven.frame(&[]);
+    driven.click_on(COMMITS_WHOLE);
+    driven.waits_for_git();
+
+    assert_eq!(driven.kind_shown_of("film.bin"), None);
+    assert_eq!(driven.attributes(), "");
+    assert!(!driven.objects_beside_the_history());
+}
+
+#[test]
+fn a_large_file_that_is_not_here_is_told_and_fetched_from_the_git_pane() {
+    let Some(mut driven) = lacking_a_rock("git-fetches", None) else {
+        return;
+    };
+
+    driven.shows_git();
+
+    let messages = &driven.editor.bench.messages;
+    let is_told = messages
+        .among(0..messages.count())
+        .iter()
+        .any(|message| message.level == Level::WARN && message.said.contains("large file"));
+
+    assert!(is_told);
+    assert!(
+        driven.finds("1 large file is not here, 0.1 MB").is_some(),
+        "{:?}",
+        driven.said()
+    );
+    assert_eq!(driven.kind_shown_of("rock.glb"), None);
+
+    driven.click_on(FETCHES);
+    driven.waits_for_git();
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert_eq!(last.level, Level::INFO, "{}", last.said);
+    assert_eq!(
+        fs::read(driven.folder.join("rock.glb")).expect("a rock"),
+        A_ROCK
+    );
+    assert!(driven.finds(FETCHES).is_none(), "{:?}", driven.said());
+    assert_eq!(driven.kind_shown_of("rock.glb"), None);
+}
+
+#[test]
+fn a_fetch_from_a_host_that_never_answers_is_stopped_from_the_git_pane() {
+    let silent = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let url = format!(
+        "http://{}/rocks.git",
+        silent.local_addr().expect("an address")
+    );
+
+    let Some(mut driven) = lacking_a_rock("git-stops", Some(&url)) else {
+        return;
+    };
+
+    driven.shows_git();
+
+    assert!(driven.finds(STOPS).is_none(), "{:?}", driven.said());
+
+    driven.click_on(FETCHES);
+    driven.click_on(STOPS);
+    driven.waits_for_git();
+
+    assert!(driven.finds(STOPS).is_none(), "{:?}", driven.said());
+    assert!(driven.finds(FETCHES).is_some(), "{:?}", driven.said());
+    assert!(
+        driven
+            .editor
+            .bench
+            .versions
+            .look
+            .as_ref()
+            .is_some_and(|look| look.large.missing.len() == 1 && look.changes.is_empty())
+    );
 }

@@ -1,5 +1,7 @@
 use std::{fmt, io, path::PathBuf};
 
+use crate::large::{Broken, Oid};
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +29,7 @@ pub enum Doing {
     CountingWhatToSend,
     Packing,
     Merging,
+    ReadingAttributes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +122,96 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("stopped")]
+    Stopped,
+    #[error("{} stands for a large file and is broken", path.display())]
+    BrokenPointer {
+        path: PathBuf,
+        #[source]
+        reason: Broken,
+    },
+    #[error(
+        "{file} would go to Git LFS by a rule that is not committed: choose .gitattributes too"
+    )]
+    NotTrackedInTheCommit { file: String },
+    #[error(
+        "the remote does not have {count} of the large files: whoever made them has to push them"
+    )]
+    LackedByTheRemote { count: usize },
+    #[error("{count} of the large files to send are not here: fetch them first")]
+    LackedHere { count: usize },
+    #[error("a large file came with {came} bytes where {promised} were promised ({oid})")]
+    AnotherLength { oid: Oid, promised: u64, came: u64 },
+    #[error("a large file came as something else than was promised ({oid})")]
+    AnotherDigest { oid: Oid },
+    #[error("{address} is not where large files may come from")]
+    LeadsElsewhere { address: String },
+    #[error("{host} keeps no large files that it tells of over ssh")]
+    NoLargeFilesOverSsh { host: String },
+    #[error("ssh could not be started")]
+    NoSsh {
+        #[source]
+        source: io::Error,
+    },
+    #[error("what is asked of the remote about large files could not be put in words")]
+    Unsayable {
+        #[source]
+        source: Box<serde_json::Error>,
+    },
+    #[error("what the remote says of large files could not be read")]
+    UnreadableAnswer {
+        #[source]
+        source: Box<serde_json::Error>,
+    },
+    #[error("the remote carries large files by {transfer}, which is not built")]
+    AnotherTransfer { transfer: String },
+    #[error("the remote names large files by {algorithm}, which is not built")]
+    AnotherAlgorithm { algorithm: String },
+    #[error("the remote says {said} bytes of a large file of {asked} ({oid})")]
+    AnotherSize { oid: Oid, asked: u64, said: u64 },
+    #[error("the remote tells of a large file nobody asked for")]
+    NeverAskedFor,
+    #[error("the remote says nothing of a large file it was asked for ({oid})")]
+    LeftUnsaid { oid: Oid },
+    #[error("the remote asks for more headers than are sent for a large file ({oid})")]
+    TooManyHeaders { oid: Oid },
+    #[error("the remote asks for a header that is none, {name:?}")]
+    NotAHeader { name: String },
+    #[error(
+        "{host} asks who you are, and no credential helper of git's could say it to its liking"
+    )]
+    Unknown { host: String },
+    #[error("{host} refused a large file with status {status}")]
+    Turned { host: String, status: u16 },
+    #[error("{host} could not be reached")]
+    Unreached {
+        host: String,
+        #[source]
+        source: Box<reqwest::Error>,
+    },
+    #[error("{host} stopped answering")]
+    Silent { host: String },
+    #[error("{host} sends on to nowhere")]
+    SentOnToNowhere { host: String },
+    #[error("{host} sends on without end")]
+    SentOnWithoutEnd { host: String },
+    #[error("{host} says more than the {most} bytes that were asked for")]
+    TooLong { host: String, most: u64 },
+    #[error("nothing could be made to reach the remote with")]
+    NoClient {
+        #[source]
+        source: Box<reqwest::Error>,
+    },
+    #[error("nothing could be made to wait for the remote with")]
+    NoRuntime {
+        #[source]
+        source: io::Error,
+    },
+    #[error("carrying a large file was cut short")]
+    CutShort {
+        #[source]
+        source: tokio::task::JoinError,
+    },
 }
 
 impl fmt::Display for Doing {
@@ -147,6 +240,7 @@ impl fmt::Display for Doing {
             Self::CountingWhatToSend => "counting what to send",
             Self::Packing => "packing what to send",
             Self::Merging => "merging",
+            Self::ReadingAttributes => "reading the attributes of files",
         })
     }
 }

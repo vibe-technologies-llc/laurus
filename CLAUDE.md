@@ -30,7 +30,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `accessibility.md` | bindings in `laurus-input`, `laurus-interface`, the menu in `laurus-runtime`, the correction in `laurus-color` and `laurus-render`, `laurus-atspi` | what a person changes to play at all: every action bound anew and held or pressed once, clashes, colours for those who tell fewer apart, what a screen reader is told and asks |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `mcp.md` | the server in `laurus-editor`, `laurus` | an AI agent at work on a project over the Model Context Protocol: the conversation, the tools, one deed a call, what is seen and played, paths, what is never said |
-| `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, merging and its conflicts, pulling and pushing and over what, the Git pane |
+| `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, merging and its conflicts, large files by Git LFS, pulling and pushing and over what, the Git pane |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
 | `video.md` | `laurus-video`, videos in `laurus-color`, `laurus-audio`, `laurus-render`, `laurus-runtime` | WebM read and AV1 decoded in pure Rust, colour from the stream's tags, a film rolled on a thread, the picture following the sound, over the whole screen or on a sheet, scripts |
 | `fetch.md` | `laurus-fetch`, fetching in `laurus-editor` | assets given away under CC0 by Poly Haven and ambientCG, fetched when a person asks: what leaves the machine, the seam over a library, what is distrusted, where it lands, the Free assets pane |
@@ -86,7 +86,8 @@ laurus            bin: the laurus command
 laurus-editor     bin: the editor, egui drawn through the renderer's overlay, and the server
   │                 an AI agent works on a project through (`laurus mcp`)
   ├── laurus-git        a project's repository through gitoxide: changes, diffs, commits,
-  │                     branches, merges, pulling and pushing; reaches no other workspace crate
+  │                     branches, merges, large files, pulling and pushing; reaches no other
+  │                     workspace crate
   ├── laurus-fetch      assets given away by libraries on the network, fetched over HTTPS when a
   │                     person asks; reaches no other workspace crate
   ├── laurus-runtime    the frame: world, schedules, fixed step, the game plugin seam; the one

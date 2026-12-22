@@ -66,6 +66,7 @@ meshoptimizer-rs = { version = "0.2.20", default-features = false }
 parking_lot = { version = "0.13.0", default-features = false }
 parking_lot_core = { version = "0.10.0", default-features = false }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+bytes = { version = "1.12.2", default-features = false, features = ["std"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
 draco-core = {
     version = "2.6.0",
@@ -107,6 +108,7 @@ gix = {
 }
 gix-pack = { version = "0.78.0", default-features = false, features = ["generate"] }
 glam = { version = "0.34.4", default-features = false, features = ["std", "f64"] }
+http-body = { version = "1.1.0", default-features = false }
 icu_decimal = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_locale_core = { version = "2.4.0", default-features = false }
 icu_plurals = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
@@ -140,6 +142,7 @@ laurus-vk = { version = "0.1.0", path = "crates/laurus-vk" }
 laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+sha2 = { version = "0.11.3", default-features = false }
 png = { version = "0.18.1", default-features = false }
 pipewire = { version = "0.10.1", default-features = false, features = ["v0_3_49"] }
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std"] }

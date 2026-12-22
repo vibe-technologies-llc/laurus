@@ -12,7 +12,10 @@ use gix::{
         File as Index,
         entry::{Flags, Mode, Stage},
     },
-    merge::{blob::builtin_driver::text::Labels, tree::TreatAsUnresolved},
+    merge::{
+        blob::builtin_driver::text::Labels,
+        tree::{Outcome, TreatAsUnresolved},
+    },
     refs::{
         FullName,
         transaction::{Change, PreviousValue, RefEdit, RefLog},
@@ -205,12 +208,15 @@ impl Repository {
                     .entry_by_path_and_stage(path, stage)
                     .and_then(|entry| Some((entry.id, entry.mode.to_tree_entry_mode()?)));
 
-                self.writes(&Changed {
-                    file: file.to_owned(),
-                    kind: Kind::Modified,
-                    mode: taken.map(|(_, mode)| mode),
-                    id: taken.map(|(id, _)| id),
-                })?;
+                self.writes(
+                    &Changed {
+                        file: file.to_owned(),
+                        kind: Kind::Modified,
+                        mode: taken.map(|(_, mode)| mode),
+                        id: taken.map(|(id, _)| id),
+                    },
+                    &mut self.marks_on_disk(&index)?,
+                )?;
 
                 taken
                     .map(|(id, mode)| {
@@ -223,7 +229,7 @@ impl Repository {
                     .transpose()?
             }
 
-            None => self.blob_of(file)?,
+            None => self.blob_of(file, &mut self.marks_on_disk(&index)?)?,
         };
 
         index.remove_entries(|_, at, _| at == path);
@@ -385,6 +391,8 @@ impl Repository {
             .doing(Doing::Merging)?
             .tree_merge;
 
+        self.leaves_large_files_whole(&mut merged)?;
+
         let tree = merged.tree.write().doing(Doing::WritingATree)?.detach();
 
         if !merged.has_unresolved_conflicts(TreatAsUnresolved::git()) {
@@ -428,6 +436,30 @@ impl Repository {
         Ok(Merged::Conflicted {
             files: conflicts_in(&index),
         })
+    }
+
+    fn leaves_large_files_whole(&self, merged: &mut Outcome<'_>) -> Result<()> {
+        let staged = merged
+            .index(TreatAsUnresolved::git(), None)
+            .doing(Doing::Merging)?;
+
+        for ours in staged.entries() {
+            let file = ours.path(&staged);
+
+            if ours.stage() == Stage::Ours
+                && let Some(theirs) = staged.entry_by_path_and_stage(file, Stage::Theirs)
+                && let Some(mode) = ours.mode.to_tree_entry_mode()
+                && self.pointer_of(ours.id)?.is_some()
+                && self.pointer_of(theirs.id)?.is_some()
+            {
+                merged
+                    .tree
+                    .upsert(file, mode.kind(), ours.id)
+                    .doing(Doing::WritingATree)?;
+            }
+        }
+
+        Ok(())
     }
 
     pub(crate) fn merging_head(&self) -> Result<Option<ObjectId>> {

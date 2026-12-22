@@ -1,7 +1,8 @@
-use std::{io::Write, sync::atomic::AtomicBool};
+use std::io::Write;
 
 use gix::{
     ObjectId, Url,
+    bstr::ByteSlice,
     credentials::{helper::Action, protocol::Outcome},
     hash::Kind as Hash,
     parallel::InOrderIter,
@@ -48,7 +49,7 @@ pub enum Pushed {
     Sent { commits: usize },
 }
 
-type Answers = Box<dyn FnMut(Action) -> gix::Result<Option<Outcome>>>;
+pub(crate) type Answers = Box<dyn FnMut(Action) -> gix::Result<Option<Outcome>>>;
 
 fn foreign(error: impl std::error::Error + Send + Sync + 'static) -> gix::Error {
     gix::Error::from_error(error)
@@ -171,6 +172,8 @@ impl Repository {
         let old = theirs.unwrap_or_else(|| ObjectId::null(Hash::Sha1));
         let command = format!("{old} {ours} {full}\0{REPORTS}\n");
 
+        self.sends_large_files(&commits, &remote, &full.as_bstr().to_str_lossy(), progress)?;
+
         let mut request = transport
             .request(WriteMode::Binary, MessageKind::Flush, false)
             .map_err(foreign)
@@ -185,7 +188,10 @@ impl Repository {
 
         let (mut sent, mut answer) = request.into_parts();
 
-        self.packs(&commits, &mut sent, progress)?;
+        let packed = self.packs(&commits, &mut sent, progress);
+
+        progress.unless_stopped()?;
+        packed?;
         sent.flush().map_err(|source| Error::Sending { source })?;
         drop(sent);
 
@@ -225,7 +231,7 @@ impl Repository {
     }
 
     fn packs(&self, commits: &[ObjectId], into: &mut dyn Write, progress: &Progress) -> Result<()> {
-        let interrupted = AtomicBool::new(false);
+        let interrupted = progress.stopping();
         let counting = progress.step("Counting objects");
 
         let mut db = self

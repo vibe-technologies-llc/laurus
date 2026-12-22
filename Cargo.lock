@@ -3601,12 +3601,20 @@ dependencies = [
 name = "laurus-git"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "bytes",
  "gix",
  "gix-pack",
+ "http-body",
  "laurus-fuzz",
+ "parking_lot 0.13.0",
  "reqwest",
  "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 

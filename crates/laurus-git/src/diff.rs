@@ -31,7 +31,15 @@ pub struct Hunk {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Diff {
     Text(Vec<Hunk>),
-    Binary { before: usize, after: usize },
+    Binary {
+        before: usize,
+        after: usize,
+    },
+    Large {
+        before: Option<u64>,
+        after: Option<u64>,
+        is_here: bool,
+    },
 }
 
 fn is_text(bytes: &[u8]) -> bool {
@@ -130,7 +138,7 @@ impl Diff {
     pub fn is_empty(&self) -> bool {
         match self {
             Self::Text(hunks) => hunks.is_empty(),
-            Self::Binary { .. } => false,
+            Self::Binary { .. } | Self::Large { .. } => false,
         }
     }
 }
@@ -141,8 +149,12 @@ impl Repository {
             Some(_) => self.blob_in(self.head_tree()?, file)?,
             None => Vec::new(),
         };
-        let path = self.path_of(file);
 
+        if let Some(diff) = self.compared_on_disk(file, &before)? {
+            return Ok(diff);
+        }
+
+        let path = self.path_of(file);
         let after = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
@@ -161,7 +173,7 @@ impl Repository {
         };
         let after = self.blob_in(tree, file)?;
 
-        Ok(Diff::between(&before, &after))
+        Ok(self.compared(&before, &after))
     }
 
     pub(crate) fn blob_in(&self, tree: ObjectId, file: &str) -> Result<Vec<u8>> {

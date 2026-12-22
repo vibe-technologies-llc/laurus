@@ -221,8 +221,13 @@ deprecation is expected in the two calls that install it, `laurus-git`'s and `la
 `cargo tree -i aws-lc-sys`, `-i openssl-sys` and `-i native-tls` find nothing. `git2`, which binds libgit2 and OpenSSL,
 was passed over.
 
+Large files (`git.md`) are carried by the same `reqwest`, asked asynchronously on **`tokio`**'s runtime of one thread, for a
+wait that can be given up at any moment. A file is sent as it is read by a body of our own (**`http-body`** over
+**`bytes`**, both of which reqwest brings), rather than by its `stream` feature, which brings more. Their SHA-256 is
+**`sha2`**, of the RustCrypto project as `md-5` is. Crates that speak Git LFS were not needed: the protocol is two JSON messages.
+
 Free assets (`fetch.md`) come over the same `reqwest` and `rustls`, asked asynchronously, so that a wait can be given up at any
-moment, which reqwest's blocking client cannot do. **`tokio`** is named for that alone, with its network, its timer and its
+moment, which reqwest's blocking client cannot do. **`tokio`** is named for that alone, there and in `laurus-git`, with its network, its timer and its
 single-threaded runtime, all of which reqwest brings already. The MD5 that Poly Haven says of each file is reckoned by
 **`md-5`**, of the RustCrypto project: it tells a file cut short or changed on the way, and is no more than that. ambientCG's
 archives are read by **`zip`**, with nothing on but deflate through `zlib-rs`, which gix brings already.

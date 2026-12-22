@@ -3,6 +3,7 @@ mod changes;
 mod committing;
 mod diffs;
 mod history;
+mod large;
 mod merging;
 mod remotes;
 mod served;
@@ -70,6 +71,13 @@ pub fn written(folder: &Path, file: &str, text: &str) {
 
     fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
     fs::write(path, text).expect("a file");
+}
+
+pub fn weighty(folder: &Path, file: &str, bytes: &[u8]) {
+    let path = folder.join(file);
+
+    fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    fs::write(path, bytes).expect("a file");
 }
 
 pub fn read(folder: &Path, file: &str) -> String {

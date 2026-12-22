@@ -8,12 +8,16 @@ use std::{
 };
 
 use laurus_git::{
-    Change, Commit, Diff, Id, Kind, Look, Merged, Progress, Pushed, Repository, Side, Step,
+    Change, Commit, Diff, Error as GitError, Fetched, Id, Kind, Look, Merged, Progress, Pushed,
+    Repository, Side, Step, Tracks,
 };
 use laurus_scene::{Id as EntityId, Registry};
 
 pub use self::reconciled::{Reconciled, may_be_a_scene, of};
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    panels::free::sized,
+};
 
 mod reconciled;
 
@@ -35,6 +39,8 @@ pub enum Deed {
     Settling,
     Finishing,
     Aborting,
+    Fetching,
+    Tracking,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +75,12 @@ pub enum Done {
     },
     Finished(Id),
     Aborted,
+    Fetched(Fetched),
+    Tracked(Vec<Tracks>),
+    Lacking {
+        files: usize,
+        bytes: u64,
+    },
 }
 
 enum Asked {
@@ -81,6 +93,7 @@ enum Asked {
     Commit {
         files: Vec<String>,
         message: String,
+        tracks: Vec<Tracks>,
     },
     SwitchTo(String),
     MakeBranch(String),
@@ -95,6 +108,8 @@ enum Asked {
     },
     FinishMerge(String),
     AbortMerge,
+    FetchLargeFiles,
+    Track(Vec<Tracks>),
 }
 
 enum Told {
@@ -119,6 +134,7 @@ struct Thread {
     asks: Option<Sender<Asked>>,
     told: Receiver<Told>,
     thread: Option<JoinHandle<()>>,
+    progress: Progress,
 }
 
 enum Serving {
@@ -145,6 +161,13 @@ pub struct Versions {
 }
 
 impl Deed {
+    pub const fn can_be_stopped(self) -> bool {
+        matches!(
+            self,
+            Self::Pulling | Self::Pushing | Self::Fetching | Self::Switching | Self::Merging
+        )
+    }
+
     pub const fn going(self) -> &'static str {
         match self {
             Self::Looking => "Looking at changes",
@@ -159,6 +182,8 @@ impl Deed {
             Self::Settling => "Settling a conflict",
             Self::Finishing => "Finishing the merge",
             Self::Aborting => "Aborting the merge",
+            Self::Fetching => "Fetching large files",
+            Self::Tracking => "Tracking large files",
         }
     }
 }
@@ -178,6 +203,8 @@ impl fmt::Display for Deed {
             Self::Settling => "The conflict was not settled",
             Self::Finishing => "The merge was not finished",
             Self::Aborting => "The merge was not aborted",
+            Self::Fetching => "Not every large file was fetched",
+            Self::Tracking => "Nothing more is kept by Git LFS",
         })
     }
 }
@@ -192,6 +219,31 @@ fn counted(count: usize, one: &str, many: &str) -> String {
 
 fn commits(count: usize) -> String {
     counted(count, "commit", "commits")
+}
+
+fn large_files(count: usize) -> String {
+    counted(count, "large file", "large files")
+}
+
+pub fn pattern_said(tracks: &Tracks) -> String {
+    match tracks {
+        Tracks::Extension(extension) => format!("*.{extension}"),
+        Tracks::File(file) => file.rsplit('/').next().unwrap_or(file).to_owned(),
+    }
+}
+
+fn unless_stopped(readied: laurus_git::Result<()>) -> laurus_git::Result<Option<GitError>> {
+    match readied {
+        Ok(()) => Ok(None),
+        Err(GitError::Stopped) => Err(GitError::Stopped),
+        Err(error) => Ok(Some(error)),
+    }
+}
+
+fn done_but(done: Done, unfetched: Option<GitError>) -> Vec<Told> {
+    std::iter::once(Told::Done(done))
+        .chain(unfetched.map(|error| Told::Failed(Deed::Fetching, error)))
+        .collect()
 }
 
 fn in_conflict(files: &[String]) -> String {
@@ -302,6 +354,30 @@ impl fmt::Display for Done {
             Self::Finished(id) => write!(formatter, "Finished the merge as {}", id.short()),
             Self::Aborted => formatter.write_str("Aborted the merge"),
 
+            Self::Fetched(Fetched { files, bytes }) => write!(
+                formatter,
+                "Fetched {}, {}",
+                large_files(*files),
+                sized(*bytes)
+            ),
+
+            Self::Tracked(tracks) => {
+                let said: Vec<String> = tracks.iter().map(pattern_said).collect();
+
+                write!(
+                    formatter,
+                    "{} goes to Git LFS from the next commit on",
+                    said.join(", ")
+                )
+            }
+
+            Self::Lacking { files, bytes } => write!(
+                formatter,
+                "{} of this project, {}, not fetched yet: fetch them in the Git pane",
+                large_files(*files),
+                sized(*bytes)
+            ),
+
             Self::Pushed(Pushed::UpToDate) => formatter.write_str("Nothing to push: up to date"),
 
             Self::Pushed(Pushed::Sent { commits: count }) => {
@@ -338,6 +414,8 @@ impl Server {
             Asked::Settle(..) | Asked::SettleAs { .. } => Deed::Settling,
             Asked::FinishMerge(_) => Deed::Finishing,
             Asked::AbortMerge => Deed::Aborting,
+            Asked::FetchLargeFiles => Deed::Fetching,
+            Asked::Track(_) => Deed::Tracking,
         }
     }
 
@@ -419,14 +497,7 @@ impl Server {
                     Of::Working(file) => repository.diff(file)?,
                     Of::InCommit(id, file) => repository.diff_in(*id, file)?,
 
-                    Of::Conflicted(file) => {
-                        let sides = repository.sides_of(file)?;
-
-                        Diff::between(
-                            sides.ours.as_deref().unwrap_or_default(),
-                            sides.theirs.as_deref().unwrap_or_default(),
-                        )
-                    }
+                    Of::Conflicted(file) => repository.diff_in_conflict(file)?,
                 };
 
                 Told::Diff(of, diff)
@@ -440,7 +511,21 @@ impl Server {
 
             Asked::ChangedBy(id) => Told::ChangedBy(id, repository.changed_by(id)?),
 
-            Asked::Commit { files, message } => {
+            Asked::Commit {
+                mut files,
+                message,
+                tracks,
+            } => {
+                if !tracks.is_empty() {
+                    let attributes = repository.attributes_file();
+
+                    repository.track(&tracks)?;
+
+                    if !files.contains(&attributes) {
+                        files.push(attributes);
+                    }
+                }
+
                 let id = repository.commit_files(&files, &message)?;
 
                 Told::Done(Done::Committed {
@@ -450,9 +535,11 @@ impl Server {
             }
 
             Asked::SwitchTo(branch) => {
+                let unfetched = unless_stopped(repository.readies_a_switch_to(&branch, &progress))?;
+
                 repository.switch_to(&branch)?;
 
-                Told::Done(Done::Switched(branch))
+                return Ok(done_but(Done::Switched(branch), unfetched));
             }
 
             Asked::MakeBranch(branch) => {
@@ -461,13 +548,22 @@ impl Server {
                 Told::Done(Done::Branched(branch))
             }
 
-            Asked::Pull => Told::Done(Done::Pulled(repository.pull(&progress)?)),
+            Asked::Pull => {
+                let pulled = repository.pull(&progress)?;
+
+                return Ok(done_but(
+                    Done::Pulled(pulled.merged),
+                    pulled.unfetched.map(|error| *error),
+                ));
+            }
+
             Asked::Push => Told::Done(Done::Pushed(repository.push(&progress)?)),
 
             Asked::Merge(branch) => {
+                let unfetched = unless_stopped(repository.readies_a_merge_of(&branch, &progress))?;
                 let merged = repository.merge_branch(&branch)?;
 
-                Told::Done(Done::Merged { branch, merged })
+                return Ok(done_but(Done::Merged { branch, merged }, unfetched));
             }
 
             Asked::Settle(file, side) => {
@@ -491,6 +587,16 @@ impl Server {
 
                 Told::Done(Done::Aborted)
             }
+
+            Asked::FetchLargeFiles => {
+                Told::Done(Done::Fetched(repository.fetch_large_files(&progress)?))
+            }
+
+            Asked::Track(tracks) => {
+                repository.track(&tracks)?;
+
+                Told::Done(Done::Tracked(tracks))
+            }
         }])
     }
 }
@@ -499,6 +605,7 @@ impl Thread {
     fn started(folder: PathBuf, progress: Progress) -> Result<Self> {
         let (asks, asked) = channel::<Asked>();
         let (tells, told) = channel();
+        let stopping = progress.clone();
 
         let thread = Builder::new()
             .name(SERVER.to_owned())
@@ -519,6 +626,7 @@ impl Thread {
             asks: Some(asks),
             told,
             thread: Some(thread),
+            progress: stopping,
         })
     }
 }
@@ -526,6 +634,7 @@ impl Thread {
 impl Drop for Thread {
     fn drop(&mut self) {
         self.asks = None;
+        self.progress.stops();
 
         if let Some(thread) = self.thread.take() {
             thread.join().ok();
@@ -651,8 +760,29 @@ impl Versions {
         self.does(Deed::Making, Asked::Make);
     }
 
-    pub fn commits(&mut self, files: Vec<String>, message: String) {
-        self.does(Deed::Committing, Asked::Commit { files, message });
+    pub fn commits(&mut self, files: Vec<String>, message: String, tracks: Vec<Tracks>) {
+        self.does(
+            Deed::Committing,
+            Asked::Commit {
+                files,
+                message,
+                tracks,
+            },
+        );
+    }
+
+    pub fn fetches_large_files(&mut self) {
+        self.does(Deed::Fetching, Asked::FetchLargeFiles);
+    }
+
+    pub fn tracks(&mut self, tracks: Vec<Tracks>) {
+        self.does(Deed::Tracking, Asked::Track(tracks));
+    }
+
+    pub fn stops(&self) {
+        if self.going.is_some_and(Deed::can_be_stopped) {
+            self.progress.stops();
+        }
     }
 
     pub fn switches_to(&mut self, branch: String) {
@@ -694,6 +824,7 @@ impl Versions {
     fn does(&mut self, deed: Deed, asked: Asked) {
         if self.going.is_none() && !matches!(self.serving, Serving::Nowhere) {
             self.going = Some(deed);
+            self.progress.starts_over();
             self.asks(asked);
         }
     }
@@ -764,6 +895,16 @@ impl Versions {
                 Told::Looked(look) => {
                     self.looks = false;
                     self.since = Duration::ZERO;
+
+                    let missing = &look.large.missing;
+
+                    if self.look.is_none() && !missing.is_empty() {
+                        heard.push(Ok(Done::Lacking {
+                            files: missing.len(),
+                            bytes: missing.iter().map(|missing| missing.bytes).sum(),
+                        }));
+                    }
+
                     self.takes_in(look);
                 }
 

@@ -132,6 +132,12 @@ const LOBBIES: &[&str] =
 const KEYS: &[&str] = &["a_key_of_any_bytes_is_a_key_or_refused"];
 const DIFFS: &[&str] = &["a_diff_of_any_two_files_gives_back_each_as_it_was_around_what_changed"];
 const REPORTS_OF_A_PUSH: &[&str] = &["what_a_remote_reports_of_any_push_is_read_whole_or_refused"];
+const POINTERS_TO_LARGE_FILES: &[&str] =
+    &["a_pointer_of_any_bytes_is_written_as_the_same_or_refused"];
+const ANSWERS_ABOUT_LARGE_FILES: &[&str] =
+    &["what_a_remote_answers_of_large_files_is_of_those_asked_for_or_refused"];
+const WHERE_LARGE_FILES_ARE: &[&str] =
+    &["where_large_files_are_said_to_be_in_any_bytes_is_a_safe_address_or_refused"];
 const LISTS_OF_POLY_HAVEN: &[&str] = &[
     "what_poly_haven_lists_is_offers_that_make_sense_or_refused",
     "the_files_poly_haven_names_are_its_own_and_stay_in_their_folder_or_are_refused",
@@ -258,6 +264,27 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-fetch/src/staging.rs", TriedBy(ARCHIVES)),
     ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/diff.rs", TriedBy(DIFFS)),
+    ("laurus-git/src/large.rs", TriedBy(POINTERS_TO_LARGE_FILES)),
+    (
+        "laurus-git/src/large/batch.rs",
+        TriedBy(ANSWERS_ABOUT_LARGE_FILES),
+    ),
+    (
+        "laurus-git/src/large/door.rs",
+        TriedBy(WHERE_LARGE_FILES_ARE),
+    ),
+    (
+        "laurus-git/src/large/pointer.rs",
+        TriedBy(POINTERS_TO_LARGE_FILES),
+    ),
+    (
+        "laurus-git/src/large/reach.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
+        "laurus-git/src/large/store.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
     ("laurus-git/src/merging.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/pushing.rs", TriedBy(REPORTS_OF_A_PUSH)),
     ("laurus-input/src/named.rs", TriedBy(PADS)),

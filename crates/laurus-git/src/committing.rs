@@ -19,6 +19,7 @@ use gix::{
 use crate::{
     Id, Repository,
     error::{Doing, Done, Error, Result},
+    large::Marks,
 };
 
 pub(crate) struct Written {
@@ -110,9 +111,12 @@ impl Repository {
         let base = self.head_tree()?;
         let mut editor = self.git.edit_tree(base).doing(Doing::ReadingATree)?;
         let mut written = Vec::with_capacity(files.len());
+        let mut index = self.index()?;
+
+        let mut marks = self.marks_on_disk(&index)?;
 
         for file in files {
-            let blob = self.blob_of(file)?;
+            let blob = self.blob_of(file, &mut marks)?;
 
             match &blob {
                 Some(blob) => editor.upsert(file.as_str(), blob.kind, blob.id),
@@ -129,14 +133,22 @@ impl Repository {
             return Err(Error::NothingChanged);
         }
 
+        let mut gone_to_large_files = Vec::new();
+
+        for (file, blob) in &written {
+            if blob.is_some() && marks.is_large(file)? {
+                gone_to_large_files.push((*file).clone());
+            }
+        }
+
+        self.follows_all(tree, &gone_to_large_files)?;
+
         let parents: Vec<ObjectId> = self.head_commit()?.into_iter().collect();
         let id = self
             .git
             .commit("HEAD", format!("{message}\n"), tree, parents)
             .doing(Doing::Committing)?
             .detach();
-
-        let mut index = self.index()?;
 
         for (file, blob) in &written {
             kept_in(&mut index, file, blob.as_ref());
@@ -175,7 +187,7 @@ impl Repository {
             .doing(Doing::WritingTheIndex)
     }
 
-    pub(crate) fn blob_of(&self, file: &str) -> Result<Option<Written>> {
+    pub(crate) fn blob_of(&self, file: &str, marks: &mut Marks<'_>) -> Result<Option<Written>> {
         let path = self.path_of(file);
         let read = |source| Error::Read {
             path: path.clone(),
@@ -187,6 +199,16 @@ impl Repository {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(source) => return Err(read(source)),
         };
+
+        if metadata.is_file() && marks.is_large(file)? {
+            let kind = if gix::fs::is_executable(&metadata) {
+                EntryKind::BlobExecutable
+            } else {
+                EntryKind::Blob
+            };
+
+            return self.large_blob_of(&path, kind).map(Some);
+        }
 
         let (kind, bytes) = if metadata.is_symlink() {
             let target = fs::read_link(&path).map_err(read)?;
