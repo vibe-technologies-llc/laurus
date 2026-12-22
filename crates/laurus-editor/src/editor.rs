@@ -684,6 +684,12 @@ impl Editor {
                 self.bench.tried(opened);
             }
 
+            Ask::GoIntoScript { path, name, takes } => {
+                let gone = self.bench.scripts.goes_into(&path, &name, takes);
+
+                self.bench.tried(gone);
+            }
+
             Ask::SaveScript => {
                 let front = self.bench.scripts.front().map(|tab| tab.path.clone());
 
@@ -1503,6 +1509,7 @@ impl Overseer for Editor {
                 self.stands = Some(self.panels.timeline.stood_before(watched.view));
             }
 
+            self.bench.hears_the_faults_of(&watched.stage.game.world);
             self.bench.follows_the_motion(watched.stage, around.passed);
             self.panels.timeline.goes_on(around.passed);
 

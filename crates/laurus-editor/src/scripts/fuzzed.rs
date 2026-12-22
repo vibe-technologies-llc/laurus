@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, path::PathBuf};
 
 use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_runtime::Game;
@@ -6,6 +6,7 @@ use laurus_script::Hook;
 
 use super::{
     offered::{hint_at, offered},
+    reach::Shared,
     reading::{Lexed, Read},
     told::{Goes, goes_from, told_at},
 };
@@ -32,16 +33,47 @@ fn each_frame(seconds) {
 
     print(`door at ${me.place.at} and ${all[0].name}`);
     swings(opens_by);
+    helps(1, vec(2, 3, 4));
 }
 
 fn touches(other) {
     play(\"thud.ogg\", stands_at(me), -6);
 }
 ";
-const WORDS: [&str; 30] = [
-    "me", "this", ".", "(", ")", "[", "]", "{", "}", "#{", ",", ";", ":", "\"", "`", "${", "'",
-    "//", "/*", "*/", "fn ", "let ", "const ", "place", "children", "parent", "lumens", "at",
-    "vec", "\u{e9}",
+const WORDS: [&str; 33] = [
+    "helps",
+    "helps(1,",
+    "fn helps(a) {}",
+    "me",
+    "this",
+    ".",
+    "(",
+    ")",
+    "[",
+    "]",
+    "{",
+    "}",
+    "#{",
+    ",",
+    ";",
+    ":",
+    "\"",
+    "`",
+    "${",
+    "'",
+    "//",
+    "/*",
+    "*/",
+    "fn ",
+    "let ",
+    "const ",
+    "place",
+    "children",
+    "parent",
+    "lumens",
+    "at",
+    "vec",
+    "\u{e9}",
 ];
 const MOST_CARETS: usize = 48;
 
@@ -70,9 +102,17 @@ fn what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it() {
         .map(str::to_owned)
         .collect::<Vec<_>>();
 
+    let shared =
+        [("helps", 1), ("helps", 2), ("swings", 1), ("swings", 0)].map(|(name, takes)| Shared {
+            file: "helps.rhai".to_owned(),
+            path: PathBuf::from("/helps.rhai"),
+            name: name.to_owned(),
+            takes: vec!["by".to_owned(); takes],
+        });
+
     Fuzzer::of_text([SEED], words).texts(|text| {
         let lexed = Lexed::of(&scripting, text);
-        let read = Read::of(&scripting, text, &lexed);
+        let read = Read::of(&scripting, text, &lexed, &shared);
 
         for caret in carets_in(text) {
             let offers = offered(&read, caret);
@@ -92,8 +132,16 @@ fn what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it() {
                 assert!(lies_within(text, &span), "{span:?}");
             }
 
-            if let Some(Goes::Within(span)) = goes_from(&read, caret) {
-                assert!(lies_within(text, &span), "{span:?}");
+            match goes_from(&read, caret) {
+                Some(Goes::Within(span)) => assert!(lies_within(text, &span), "{span:?}"),
+
+                Some(Goes::Into { path, name, takes }) => {
+                    assert!(shared.iter().any(|shared| shared.path == path
+                        && shared.name == name
+                        && shared.takes.len() == takes))
+                }
+
+                Some(Goes::To(_)) | None => {}
             }
         }
 

@@ -1,11 +1,21 @@
-use std::{env, fs, ops::Range, path::PathBuf, process};
+use std::{
+    env, fs,
+    ops::Range,
+    path::PathBuf,
+    process, thread,
+    time::{Duration, Instant},
+};
 
-use laurus_runtime::Game;
-use laurus_script::{Hook, Scripting, Sort, Wrong};
+use laurus_asset::write_whole;
+use laurus_runtime::{Game, Roots};
+use laurus_script::{Hook, MOST_TAKEN, Scripting, Sort, Where, Wrong};
 
 use super::{
-    Scripts, offered,
-    offered::{Hint, Offers},
+    Scripts,
+    heard::Heard,
+    offered,
+    offered::{Hint, Offer, Offers},
+    reach::Reached,
     reading::{Lexed, Read},
     tab::{Tab, WAITS},
     told::{self, Entry, Goes, Told},
@@ -39,25 +49,25 @@ fn scripting() -> Scripting {
 fn offered(scripting: &Scripting, source: &str, caret: usize) -> Offers {
     let lexed = Lexed::of(scripting, source);
 
-    offered::offered(&Read::of(scripting, source, &lexed), caret)
+    offered::offered(&Read::of(scripting, source, &lexed, &[]), caret)
 }
 
 fn hint_at(scripting: &Scripting, source: &str, caret: usize) -> Option<Hint> {
     let lexed = Lexed::of(scripting, source);
 
-    offered::hint_at(&Read::of(scripting, source, &lexed), caret)
+    offered::hint_at(&Read::of(scripting, source, &lexed, &[]), caret)
 }
 
 fn told_at(scripting: &Scripting, source: &str, offset: usize) -> Option<(Range<usize>, Told)> {
     let lexed = Lexed::of(scripting, source);
 
-    told::told_at(&Read::of(scripting, source, &lexed), offset)
+    told::told_at(&Read::of(scripting, source, &lexed, &[]), offset)
 }
 
 fn goes_from(scripting: &Scripting, source: &str, offset: usize) -> Option<Goes> {
     let lexed = Lexed::of(scripting, source);
 
-    told::goes_from(&Read::of(scripting, source, &lexed), offset)
+    told::goes_from(&Read::of(scripting, source, &lexed, &[]), offset)
 }
 
 fn after(source: &str, what: &str) -> usize {
@@ -205,7 +215,10 @@ fn inside_a_verbs_arguments_its_signature_is_hinted_and_what_is_typed_is_offered
 
     let (own, caret) = written_into(DOOR, in_each_frame, "\n    swings(");
 
-    assert_eq!(hint_at(&scripting, &own, caret), None);
+    let hint = hint_at(&scripting, &own, caret).expect("a hint");
+
+    assert_eq!(hint.takes, ["by"]);
+    assert_eq!((hint.gives, hint.argument), (None, 0));
 
     let (in_words, caret) = written_into(DOOR, in_each_frame, "\n    print(\"fin");
 
@@ -282,6 +295,421 @@ fn a_name_defined_in_the_file_is_gone_to_and_one_the_engine_knows_opens_its_refe
     assert_eq!(
         goes_from(&scripting, DOOR, after(DOOR, "me.pla")),
         Some(Goes::To(Entry::Part("place")))
+    );
+}
+
+fn offered_with(scripting: &Scripting, tab: &Tab, reached: &Reached, caret: usize) -> Vec<Offer> {
+    let lexed = Lexed::of(scripting, &tab.text);
+
+    offered::offered(
+        &Read::of(scripting, &tab.text, &lexed, &reached.functions),
+        caret,
+    )
+    .offers
+}
+
+const LONGEST: Duration = Duration::from_secs(20);
+const BETWEEN_LOOKS: Duration = Duration::from_millis(10);
+
+struct Beside {
+    folder: PathBuf,
+    scripts: Scripts,
+    scripting: Scripting,
+    now: f64,
+}
+
+impl Beside {
+    fn with(named: &str, files: &[(&str, &str)]) -> Self {
+        let beside = Self {
+            folder: folder(named),
+            scripts: Scripts::default(),
+            scripting: scripting(),
+            now: 0.0,
+        };
+
+        for (file, text) in files {
+            beside.writes(file, text);
+        }
+
+        beside
+    }
+
+    fn writes(&self, file: &str, text: &str) {
+        write_whole(&self.folder.join(file), &[text.as_bytes()]).expect("a script");
+    }
+
+    fn opens(&mut self, file: &str) {
+        self.scripts.opens(&self.folder.join(file)).expect("open");
+    }
+
+    fn types(&mut self, text: &str) {
+        self.now += 1.0;
+
+        let tab = self.scripts.front_mut().expect("a tab");
+        let before = std::mem::replace(&mut tab.text, text.to_owned());
+
+        tab.changed_from(before, 0, self.now, true);
+    }
+
+    fn waits_until(&mut self, holds: impl Fn(&Self) -> bool) {
+        let begun = Instant::now();
+        let scene = self.folder.join("scene.toml");
+        let nowhere = self.folder.join("nowhere");
+
+        loop {
+            self.now += 1.0;
+            self.scripts
+                .gathers(Some(Roots::of(&scene, None, &nowhere)), self.now);
+
+            if holds(self) {
+                return;
+            }
+
+            assert!(
+                begun.elapsed() < LONGEST,
+                "{:?} of {:?}",
+                self.scripts.reached,
+                self.front().text
+            );
+
+            thread::sleep(BETWEEN_LOOKS);
+        }
+    }
+
+    fn front(&self) -> &Tab {
+        self.scripts.front().expect("a tab")
+    }
+
+    fn reaches(&self, name: &str) -> bool {
+        let functions = &self.scripts.reached.functions;
+
+        functions.iter().any(|function| function.name == name)
+    }
+
+    fn lacks(&self) -> Vec<(String, String)> {
+        let text = &self.front().text;
+        let lacking = self.scripts.reached.lacking.iter();
+
+        lacking
+            .map(|lacking| {
+                (
+                    text[lacking.span.clone()].to_owned(),
+                    lacking.lacks.to_string(),
+                )
+            })
+            .collect()
+    }
+
+    fn goes_from(&self, offset: usize) -> Option<Goes> {
+        let text = &self.front().text;
+        let lexed = Lexed::of(&self.scripting, text);
+
+        let functions = &self.scripts.reached.functions;
+
+        told::goes_from(&Read::of(&self.scripting, text, &lexed, functions), offset)
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.folder).ok();
+    }
+}
+
+const WALKS: &str = "use \"steps.rhai\";
+
+fn sways(by) { by }
+
+fn begins() {
+    strides(1, 2);
+    sways(3);
+    sways(3, 4);
+    st
+}
+";
+const STEPS: &str = "use \"walks.rhai\"; use \"deeper.rhai\";
+fn strides(from, to) { to - from }
+fn sways(by) { 0 }
+fn sways(by, over) { over }
+fn begins() { strides(0, 1); }
+";
+
+#[test]
+fn a_function_of_a_file_used_is_offered_hinted_told_and_gone_to_through_a_ring_of_files() {
+    let mut beside = Beside::with(
+        "used",
+        &[
+            ("walks.rhai", WALKS),
+            ("steps.rhai", STEPS),
+            (
+                "deeper.rhai",
+                "use \"steps.rhai\"; fn stops() {} fn strides(a, b) { 9 }",
+            ),
+        ],
+    );
+
+    beside.opens("walks.rhai");
+    beside.waits_until(|beside| beside.reaches("stops"));
+
+    let caret = after(WALKS, "    st");
+    let reached = beside.scripts.reached.clone();
+
+    let offers = offered_with(&beside.scripting, beside.front(), &reached, caret);
+    let offers: Vec<_> = offers
+        .iter()
+        .filter(|offer| offer.sort == Sort::Name)
+        .map(|offer| (offer.insert.as_str(), offer.detail.as_str()))
+        .collect();
+
+    assert_eq!(
+        offers,
+        [
+            ("stops()", "a function of deeper.rhai, taking 0"),
+            ("strides()", "a function of steps.rhai, taking 2"),
+        ]
+    );
+    assert!(!beside.reaches("begins"));
+    assert_eq!(beside.lacks(), []);
+
+    let lexed = Lexed::of(&beside.scripting, WALKS);
+    let read = Read::of(&beside.scripting, WALKS, &lexed, &reached.functions);
+    let hint = offered::hint_at(&read, after(WALKS, "strides(1, ")).expect("a hint");
+    let (_, told) = told::told_at(&read, after(WALKS, "    stri")).expect("strides");
+
+    assert_eq!(hint.takes, ["from", "to"]);
+    assert_eq!((hint.argument, hint.gives), (1, None));
+    assert_eq!(told.written, ["fn strides(from, to)"]);
+    assert_eq!(told.says, "A function of steps.rhai.");
+
+    let goes = beside.goes_from(after(WALKS, "    stri"));
+    let Some(Goes::Into { path, name, takes }) = goes else {
+        panic!("{goes:?}");
+    };
+
+    beside.scripts.goes_into(&path, &name, takes).expect("open");
+
+    let gone_to = beside.front().selects.clone().expect("a function");
+
+    assert_eq!(beside.front().path, beside.folder.join("steps.rhai"));
+    assert_eq!(gone_to.start, after(STEPS, "fn strides") - "strides".len());
+    assert_eq!(&STEPS[gone_to], "strides");
+}
+
+#[test]
+fn a_function_of_the_same_name_in_both_is_the_scripts_own_where_it_takes_as_many() {
+    let mut beside = Beside::with(
+        "both",
+        &[
+            ("walks.rhai", WALKS),
+            ("steps.rhai", STEPS),
+            ("deeper.rhai", ""),
+        ],
+    );
+
+    beside.opens("walks.rhai");
+    beside.waits_until(|beside| beside.reaches("sways"));
+
+    let own = after(WALKS, "fn ")..after(WALKS, "fn sways");
+    let of_one = beside.goes_from(after(WALKS, "    sw"));
+    let of_two = beside.goes_from(after(WALKS, "sways(3);\n    sw"));
+
+    assert_eq!(of_one, Some(Goes::Within(own)));
+    assert!(
+        matches!(&of_two, Some(Goes::Into { takes: 2, path, .. }) if path.ends_with("steps.rhai")),
+        "{of_two:?}"
+    );
+
+    let (typed, caret) = written_into(WALKS, after(WALKS, "    st"), "; swa");
+
+    beside.types(&typed);
+
+    let reached = beside.scripts.reached.clone();
+    let offers = offered_with(&beside.scripting, beside.front(), &reached, caret);
+    let details: Vec<_> = offers.iter().map(|offer| offer.detail.as_str()).collect();
+
+    assert_eq!(
+        details,
+        [
+            "a function of this file, taking 1",
+            "a function of steps.rhai, taking 2",
+        ]
+    );
+}
+
+#[test]
+fn a_file_used_is_followed_as_it_is_written_goes_and_comes_and_as_it_is_typed_in_a_tab() {
+    let mut beside = Beside::with(
+        "followed",
+        &[
+            ("walks.rhai", "use \"steps.rhai\";\n"),
+            ("steps.rhai", "use \"deeper.rhai\"; fn one() {}"),
+        ],
+    );
+
+    beside.opens("walks.rhai");
+    beside.waits_until(|beside| beside.reaches("one") && !beside.lacks().is_empty());
+
+    assert_eq!(
+        beside.lacks(),
+        [(
+            "\"steps.rhai\"".to_owned(),
+            "steps.rhai uses deeper.rhai, which is not there".to_owned()
+        )]
+    );
+
+    beside.writes("steps.rhai", "fn two() {} fn begins() {}");
+    beside.waits_until(|beside| beside.reaches("two"));
+
+    assert!(!beside.reaches("one"));
+    assert_eq!(beside.lacks(), []);
+
+    fs::remove_file(beside.folder.join("steps.rhai")).expect("gone");
+    beside.waits_until(|beside| !beside.reaches("two"));
+
+    let flaws = beside.front().flaws(&beside.scripts.reached.lacking);
+
+    assert_eq!(flaws.len(), 1);
+    assert_eq!((flaws[0].at.line, flaws[0].at.column), (1, 5));
+    assert_eq!(flaws[0].says, "there is no script steps.rhai to use");
+
+    beside.writes("steps.rhai", "fn three() {}");
+    beside.waits_until(|beside| beside.reaches("three"));
+    beside.opens("steps.rhai");
+    beside.types("fn typed() {} fn broken( {");
+    beside.opens("walks.rhai");
+    beside.waits_until(|beside| beside.reaches("typed"));
+
+    assert!(!beside.reaches("three"));
+}
+
+#[test]
+fn a_script_open_follows_its_file_until_it_is_edited_and_is_unsaved_once_that_is_gone() {
+    let mut beside = Beside::with("open", &[("walks.rhai", "fn one() {}")]);
+
+    beside.opens("walks.rhai");
+    beside.waits_until(|_| true);
+    beside.writes("walks.rhai", "fn written_elsewhere() {}");
+    beside.waits_until(|beside| beside.front().text.contains("elsewhere"));
+
+    assert!(!beside.front().is_unsaved());
+    assert!(beside.front().can_undo());
+
+    beside.types("fn typed() {}");
+    beside.writes("walks.rhai", "fn written_again() {}");
+
+    beside.waits_until(|beside| beside.front().is_written_as("fn written_again() {}"));
+
+    assert_eq!(beside.front().text, "fn typed() {}");
+    assert!(beside.front().is_unsaved());
+
+    let path = beside.front().path.clone();
+
+    beside.scripts.saves(&path).expect("saved");
+
+    assert!(!beside.front().is_unsaved());
+
+    fs::remove_file(&path).expect("gone");
+    beside.waits_until(|beside| beside.front().is_unsaved());
+
+    assert_eq!(beside.front().text, "fn typed() {}");
+
+    beside.scripts.saves(&path).expect("saved");
+
+    assert!(!beside.front().is_unsaved());
+    assert_eq!(fs::read_to_string(&path).expect("back"), "fn typed() {}");
+}
+
+#[test]
+fn what_was_read_before_a_script_was_last_saved_does_not_undo_it() {
+    let beside = Beside::with("stale", &[("walks.rhai", "fn one() {}")]);
+    let mut tab = Tab::read(&beside.folder.join("walks.rhai"), 1).expect("a tab");
+
+    let before = std::mem::replace(&mut tab.text, "fn two() {}".to_owned());
+
+    tab.changed_from(before.clone(), 0, 0.0, true);
+
+    let looked_at = Instant::now();
+
+    tab.writes().expect("saved");
+
+    assert!(!tab.hears_of_its_file(Some(&before), looked_at, 1.0));
+    assert!(!tab.hears_of_its_file(None, looked_at, 1.0));
+    assert_eq!(tab.text, "fn two() {}");
+    assert!(!tab.is_unsaved());
+}
+
+#[test]
+fn what_the_game_found_in_the_text_saved_is_shown_where_that_stands_in_the_text_typed_since() {
+    let saved = "fn begins() {\n    let a = 1 / 0;\n}\nfn told(what, with_it) { loop {} }\n";
+    let beside = Beside::with("heard", &[("walks.rhai", saved)]);
+    let path = beside.folder.join("walks.rhai");
+    let mut tab = Tab::read(&path, 1).expect("a tab");
+    let heard = |line, column, hook, whose: &[&str]| Heard {
+        path: path.clone(),
+        at: Where { line, column },
+        hook: Some(hook),
+        words: "wrong".to_owned(),
+        whose: whose.iter().map(|&one| one.to_owned()).collect(),
+    };
+
+    let elsewhere = Heard {
+        path: beside.folder.join("steps.rhai"),
+        ..heard(1, 1, Hook::Begins, &["a"])
+    };
+
+    let before = tab.text.clone();
+
+    tab.text = before.replacen("fn begins", "// first\nfn begins", 1);
+    tab.changed_from(before, 0, 0.0, true);
+    tab.hears_the_game(&[
+        heard(0, 0, Hook::Told, &["a"]),
+        heard(2, 15, Hook::Begins, &["a", "b", "c"]),
+        elsewhere,
+    ]);
+
+    let shown: Vec<_> = tab
+        .flaws(&[])
+        .into_iter()
+        .map(|flaw| (tab.text[flaw.span].to_owned(), flaw.at.line, flaw.says))
+        .collect();
+
+    assert_eq!(
+        shown,
+        [
+            (
+                "/".to_owned(),
+                3,
+                "wrong, in begins of a and 2 more".to_owned()
+            ),
+            ("told".to_owned(), 5, "wrong, in told of a".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn more_files_than_a_script_may_take_are_said_where_it_uses_them() {
+    let names: Vec<_> = (0..=MOST_TAKEN).map(|at| format!("f{at}.rhai")).collect();
+    let texts: Vec<_> = (0..=MOST_TAKEN)
+        .map(|at| format!("use \"f{}.rhai\"; fn f{at}() {{}}", at + 1))
+        .collect();
+
+    let mut files: Vec<_> = names
+        .iter()
+        .zip(&texts)
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+
+    files.push(("walks.rhai", "use \"f0.rhai\";"));
+
+    let mut beside = Beside::with("many", &files);
+
+    beside.opens("walks.rhai");
+    beside.waits_until(|beside| !beside.lacks().is_empty());
+
+    assert_eq!(beside.scripts.reached.functions.len(), MOST_TAKEN);
+    assert_eq!(
+        beside.lacks()[0].1,
+        "more than 32 files are used, one through another"
     );
 }
 

@@ -8,7 +8,7 @@ use egui::{
     text_edit::TextEditState,
     vec2,
 };
-use laurus_script::{Fault, Scripting, Token, Verb, is_a_letter_of_a_name};
+use laurus_script::{Scripting, Token, Verb, is_a_letter_of_a_name};
 
 use crate::{
     bench::{Ask, Bench},
@@ -17,8 +17,9 @@ use crate::{
     scripts::{
         Scripts,
         offered::{Hint, Offer, hint_at, offered},
+        reach::Reached,
         reading::{Lexed, Read},
-        tab::Tab,
+        tab::{Flaw, Tab},
         told::{
             Entry, Goes, Told, goes_from, of_a_handle, of_a_hook, of_a_part, of_verbs, told_at,
         },
@@ -336,9 +337,11 @@ fn parted_for_the_reference(whole: Rect, is_shown: bool, hair: f32) -> [Rect; 3]
 impl Writing {
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
         let now = ui.input(|input| input.time);
+        let roots = bench.where_scripts_are();
         let scripts = &mut bench.scripts;
 
         scripts.checks(now);
+        scripts.gathers(roots, now);
         ui.spacing_mut().item_spacing.y = 0.0;
 
         self.head(ui, scripts, &mut bench.asks);
@@ -349,7 +352,7 @@ impl Writing {
             parted_for_the_reference(whole, scripts.shows_the_reference, look::hair(ui.ctx()));
 
         ui.scope_builder(UiBuilder::new().max_rect(writes_in), |ui| {
-            self.writes(ui, scripts, now);
+            self.writes(ui, scripts, &mut bench.asks, now);
         });
 
         if let Some(scripting) = scripts.scripting.clone()
@@ -454,12 +457,13 @@ impl Writing {
         });
     }
 
-    fn writes(&mut self, ui: &mut Ui, scripts: &mut Scripts, now: f64) {
+    fn writes(&mut self, ui: &mut Ui, scripts: &mut Scripts, asks: &mut Vec<Ask>, now: f64) {
         let Some(scripting) = scripts.scripting.clone() else {
             look::quiet(ui, "Scripts are read once a scene is open");
             return;
         };
         let front = scripts.front;
+        let reached = scripts.reached.clone();
         let Scripts {
             tabs,
             is_typed_in,
@@ -482,7 +486,10 @@ impl Writing {
             look::rule(ui);
         }
 
-        let shown = tab.faults.len().clamp(1, MOST_FAULTS_SHOWN) as f32;
+        let shown = tab
+            .flaws(&reached.lacking)
+            .len()
+            .clamp(1, MOST_FAULTS_SHOWN) as f32;
         let whole = ui.available_rect_before_wrap();
 
         let faults_in = whole.with_min_y(whole.bottom() - shown * ROW - look::hair(ui.ctx()));
@@ -492,13 +499,13 @@ impl Writing {
 
         ui.scope_builder(UiBuilder::new().max_rect(code_in), |ui| {
             ui.set_clip_rect(code_in);
-            *is_typed_in = self.code(ui, tab, &scripting, &mut goes, now);
+            *is_typed_in = self.code(ui, tab, (&scripting, &reached), &mut goes, now);
         });
 
         ui.scope_builder(UiBuilder::new().max_rect(faults_in), |ui| {
             look::rule(ui);
 
-            if let Some(span) = faults(ui, tab) {
+            if let Some(span) = flaws(ui, tab, &reached) {
                 tab.selects = Some(span);
             }
         });
@@ -507,6 +514,10 @@ impl Writing {
 
         match goes {
             Some(Goes::Within(span)) => tab.selects = Some(span),
+
+            Some(Goes::Into { path, name, takes }) => {
+                asks.push(Ask::GoIntoScript { path, name, takes });
+            }
 
             Some(Goes::To(entry)) => {
                 *shows_the_reference = true;
@@ -596,7 +607,7 @@ impl Writing {
         &mut self,
         ui: &mut Ui,
         tab: &mut Tab,
-        scripting: &Scripting,
+        (scripting, reached): (&Scripting, &Reached),
         goes: &mut Option<Goes>,
         now: f64,
     ) -> bool {
@@ -613,7 +624,14 @@ impl Writing {
         let caret = caret_in(&context, id, &tab.text);
         let chosen = chosen_in(&context, id, &tab.text);
 
-        self.does(tab, scripting, &pressed, (caret, chosen), now, goes);
+        self.does(
+            tab,
+            (scripting, reached),
+            &pressed,
+            (caret, chosen),
+            now,
+            goes,
+        );
 
         let scrolls_to = tab
             .selects
@@ -622,7 +640,7 @@ impl Writing {
 
         let before = tab.text.clone();
         let caret = caret_in(&context, id, &tab.text);
-        let laid = self.laid_out(ui, tab, scripting, id, scrolls_to);
+        let laid = self.laid_out(ui, tab, (scripting, reached), id, scrolls_to);
 
         if laid.response.changed() {
             let grows = tab.text.len() > before.len();
@@ -650,7 +668,10 @@ impl Writing {
 
         let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
         let offers = if tab.completing.is_some() {
-            offered(&Read::of(scripting, &tab.text, &lexed), caret)
+            offered(
+                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
+                caret,
+            )
         } else {
             Default::default()
         };
@@ -665,7 +686,7 @@ impl Writing {
         {
             let at = laid.galley.cursor_from_pos(pointer - laid.at);
 
-            let read = Read::of(scripting, &tab.text, &lexed);
+            let read = Read::of(scripting, &tab.text, &lexed, &reached.functions);
 
             *goes = goes_from(&read, byte_at(&tab.text, at.index.0));
         }
@@ -676,7 +697,10 @@ impl Writing {
         let caret_at = caret_at.translate(laid.at.to_vec2());
 
         if has_focus {
-            if let Some(hint) = hint_at(&Read::of(scripting, &tab.text, &lexed), caret) {
+            if let Some(hint) = hint_at(
+                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
+                caret,
+            ) {
                 hinted(&context, id, caret_at, &hint);
             }
 
@@ -692,7 +716,7 @@ impl Writing {
         }
 
         if tab.completing.is_none() {
-            self.points_at(ui, &laid, tab, scripting);
+            self.points_at(ui, &laid, tab, (scripting, reached));
         }
 
         has_focus
@@ -701,7 +725,7 @@ impl Writing {
     fn does(
         &mut self,
         tab: &mut Tab,
-        scripting: &Scripting,
+        (scripting, reached): (&Scripting, &Reached),
         pressed: &Pressed,
         (caret, chosen): (usize, Range<usize>),
         now: f64,
@@ -723,7 +747,10 @@ impl Writing {
 
         if let Some(chosen) = tab.completing {
             let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
-            let offers = offered(&Read::of(scripting, &tab.text, &lexed), caret);
+            let offers = offered(
+                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
+                caret,
+            );
             let count = offers.offers.len().max(1);
 
             if pressed.closes {
@@ -768,7 +795,10 @@ impl Writing {
         if pressed.goes {
             let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
 
-            *goes = goes_from(&Read::of(scripting, &tab.text, &lexed), caret);
+            *goes = goes_from(
+                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
+                caret,
+            );
         }
     }
 
@@ -776,7 +806,7 @@ impl Writing {
         &mut self,
         ui: &mut Ui,
         tab: &mut Tab,
-        scripting: &Scripting,
+        (scripting, reached): (&Scripting, &Reached),
         id: Id,
         scrolls_to: Option<Range<usize>>,
     ) -> Laid {
@@ -791,7 +821,11 @@ impl Writing {
 
         ui.painter().rect_filled(whole, 0.0, look::INPUT);
 
-        let faults: Vec<Range<usize>> = tab.faults.iter().map(|fault| fault.span.clone()).collect();
+        let faults: Vec<Range<usize>> = tab
+            .flaws(&reached.lacking)
+            .into_iter()
+            .map(|flaw| flaw.span)
+            .collect();
         let found = if self.finds {
             found_in(&tab.text, &self.sought)
         } else {
@@ -963,7 +997,13 @@ impl Writing {
         taken
     }
 
-    fn points_at(&mut self, ui: &Ui, laid: &Laid, tab: &Tab, scripting: &Scripting) {
+    fn points_at(
+        &mut self,
+        ui: &Ui,
+        laid: &Laid,
+        tab: &Tab,
+        (scripting, reached): (&Scripting, &Reached),
+    ) {
         let Some(pointer) = ui.input(|input| input.pointer.hover_pos()) else {
             return;
         };
@@ -989,7 +1029,10 @@ impl Writing {
         };
 
         let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
-        let Some((span, said)) = told_at(&Read::of(scripting, &tab.text, &lexed), offset) else {
+        let Some((span, said)) = told_at(
+            &Read::of(scripting, &tab.text, &lexed, &reached.functions),
+            offset,
+        ) else {
             return;
         };
 
@@ -1237,16 +1280,23 @@ fn hinted(context: &egui::Context, id: Id, caret: Rect, hint: &Hint) {
                     job.append(takes, 0.0, format);
                 }
 
-                job.append(&format!(") gives {}", hint.gives), 0.0, plain);
+                let closes = match &hint.gives {
+                    Some(gives) => format!(") gives {gives}"),
+                    None => ")".to_owned(),
+                };
+
+                job.append(&closes, 0.0, plain);
 
                 ui.add(Label::new(job).wrap());
-                ui.add(Label::new(RichText::new(hint.says).color(look::TEXT)).wrap());
+                ui.add(Label::new(RichText::new(&hint.says).color(look::TEXT)).wrap());
             });
         });
 }
 
-fn faults(ui: &mut Ui, tab: &Tab) -> Option<Range<usize>> {
-    if tab.faults.is_empty() {
+fn flaws(ui: &mut Ui, tab: &Tab, reached: &Reached) -> Option<Range<usize>> {
+    let flaws = tab.flaws(&reached.lacking);
+
+    if flaws.is_empty() {
         look::quiet(
             ui,
             if tab.is_checked() {
@@ -1264,10 +1314,10 @@ fn faults(ui: &mut Ui, tab: &Tab) -> Option<Range<usize>> {
     ScrollArea::vertical()
         .id_salt(("faults", tab.serial))
         .auto_shrink(false)
-        .show_rows(ui, ROW, tab.faults.len(), |ui, rows| {
-            for fault in &tab.faults[rows] {
-                if fault_row(ui, fault) {
-                    goes = Some(fault.span.clone());
+        .show_rows(ui, ROW, flaws.len(), |ui, rows| {
+            for flaw in &flaws[rows] {
+                if flaw_row(ui, flaw) {
+                    goes = Some(flaw.span.clone());
                 }
             }
         });
@@ -1275,7 +1325,7 @@ fn faults(ui: &mut Ui, tab: &Tab) -> Option<Range<usize>> {
     goes
 }
 
-fn fault_row(ui: &mut Ui, fault: &Fault) -> bool {
+fn flaw_row(ui: &mut Ui, flaw: &Flaw) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
 
     look::band(ui, &response, Marked::Not);
@@ -1284,17 +1334,22 @@ fn fault_row(ui: &mut Ui, fault: &Fault) -> bool {
     let place = inside.with_max_x(inside.left() + WHERE);
 
     let said = inside.with_min_x(place.right() + look::GAP);
-    let wrong = fault.wrong.to_string();
 
     look::name(
         ui,
         place,
-        &format!("{}:{}", fault.at.line, fault.at.column),
+        &format!("{}:{}", flaw.at.line, flaw.at.column),
         look::WRONG,
     );
-    look::name(ui, said, &wrong, look::TEXT);
+    look::name(ui, said, &flaw.says, look::TEXT);
+
+    let found = if flaw.is_of_the_game {
+        "The game found it as it ran\n"
+    } else {
+        ""
+    };
 
     response
-        .on_hover_text(format!("{wrong}\nClick to go to it"))
+        .on_hover_text(format!("{}\n{found}Click to go to it", flaw.says))
         .clicked()
 }

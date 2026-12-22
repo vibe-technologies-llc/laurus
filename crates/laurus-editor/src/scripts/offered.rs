@@ -25,9 +25,9 @@ pub struct Offers {
 pub struct Hint {
     pub name: String,
     pub takes: Vec<String>,
-    pub gives: String,
+    pub gives: Option<String>,
     pub argument: usize,
-    pub says: &'static str,
+    pub says: String,
 }
 
 fn called(name: &str, takes: &[(&str, Takes)]) -> (String, usize) {
@@ -226,19 +226,20 @@ fn anywhere(read: &Read<'_>, from: usize) -> Vec<Offer> {
         });
     }
 
-    for (defined, takes, _) in read.functions() {
-        if scripting.hook_named(&defined.name).is_none() {
-            let insert = format!("{}()", defined.name);
+    for function in read.functions_reached() {
+        if scripting.hook_named(function.name).is_none() {
+            let insert = format!("{}()", function.name);
+            let takes = function.takes.len();
 
             offers.push(Offer {
-                label: defined.name.clone(),
+                label: function.name.to_owned(),
                 caret: if takes == 0 {
                     insert.len()
                 } else {
-                    defined.name.len() + 1
+                    function.name.len() + 1
                 },
                 insert,
-                detail: format!("a function of this file, taking {takes}"),
+                detail: format!("a function of {}, taking {takes}", function.home()),
                 sort: Sort::Name,
             });
         }
@@ -327,7 +328,9 @@ pub fn offered(read: &Read<'_>, caret: usize) -> Offers {
 
         (exactly(one), &one.label).cmp(&(exactly(other), &other.label))
     });
-    offers.dedup_by(|one, other| one.label == other.label && one.insert == other.insert);
+    offers.dedup_by(|one, other| {
+        one.label == other.label && one.insert == other.insert && one.detail == other.detail
+    });
     offers.truncate(MOST_OFFERED);
 
     Offers { from, offers }
@@ -379,14 +382,33 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
                 .iter()
                 .map(|(name, takes)| format!("{name}: {takes}"))
                 .collect(),
-            gives: member.gives.to_string(),
+            gives: Some(member.gives.to_string()),
             argument,
-            says: member.says,
+            says: member.says.to_owned(),
         });
     }
 
-    if read.function_named(name).is_some() {
-        return None;
+    let mut functions: Vec<_> = read
+        .functions_reached()
+        .filter(|function| function.name == name)
+        .collect();
+
+    if !functions.is_empty() {
+        functions.sort_by_key(|function| function.takes.len());
+
+        let place = functions
+            .iter()
+            .position(|function| function.takes.len() > argument)
+            .unwrap_or(functions.len() - 1);
+        let function = functions.swap_remove(place);
+
+        return Some(Hint {
+            name: name.to_owned(),
+            says: format!("A function of {}", function.home()),
+            takes: function.takes,
+            gives: None,
+            argument,
+        });
     }
 
     if let Some((_, made)) = read.made_named(name) {
@@ -397,9 +419,9 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
                 .iter()
                 .map(|(name, takes)| format!("{name}: {takes}"))
                 .collect(),
-            gives: made.gives.to_string(),
+            gives: Some(made.gives.to_string()),
             argument,
-            says: made.says,
+            says: made.says.to_owned(),
         });
     }
 
@@ -419,8 +441,8 @@ pub fn hint_at(read: &Read<'_>, caret: usize) -> Option<Hint> {
             .iter()
             .map(|(name, takes)| format!("{name}: {takes}"))
             .collect(),
-        gives: verb.gives.to_string(),
+        gives: Some(verb.gives.to_string()),
         argument,
-        says: verb.says,
+        says: verb.says.to_owned(),
     })
 }

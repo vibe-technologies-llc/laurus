@@ -5,6 +5,7 @@ use laurus_platform::{Button, Key, Press, Size};
 
 use super::{Driven, button, id, looks::WINDOWS, moved};
 use crate::{
+    bench::Ask,
     dialog::Dialog,
     editor::THE_SCRIPTS_BESIDE,
     layout::written,
@@ -267,6 +268,106 @@ fn a_script_saved_is_written_through_a_rename_and_taken_up_by_the_game_played() 
             .is_some_and(|document| !document.is_unsaved())
     );
     assert!(driven.waits_until(|driven| driven.cart_is_at() == Some(2.0)));
+}
+
+#[test]
+fn what_the_game_finds_wrong_is_shown_on_its_line_in_the_file_it_is_written_in_until_that_is_saved()
+{
+    let Some(mut driven) = Driven::with_a_cart("script-game-faults") else {
+        return;
+    };
+
+    let helps = "let kept = 1;\n\nfn turns(by) {\n    let most = by / 0;\n}\n";
+    let goes =
+        "use \"scripts/helps.rhai\";\nlet speed = 1.0;\nfn each_frame(seconds) { turns(3); }\n";
+
+    fs::write(driven.folder.join("scripts/helps.rhai"), helps).expect("a script");
+    fs::write(driven.folder.join(CART), goes).expect("a script");
+    driven.editor.opens_a_script(CART).expect("a script");
+    driven.frame(&[]);
+
+    assert!(driven.waits_until(|driven| driven.editor.bench.scripts.reached.functions.len() == 1));
+
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+    let called = tab.text.find("turns").expect("a call");
+
+    tab.selects = Some(called..called);
+    driven.frame(&[]);
+    driven.frame(&[]);
+    driven.press(Key::F12);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let front = driven.editor.bench.scripts.front().expect("a script");
+
+    assert!(front.path.ends_with("scripts/helps.rhai"));
+
+    let flaws = |driven: &Driven, file: &str| {
+        let scripts = &driven.editor.bench.scripts;
+        let tab = scripts.of(&driven.folder.join(file)).expect("it is open");
+
+        tab.flaws(&[])
+            .into_iter()
+            .map(|flaw| (tab.text[flaw.span].to_owned(), flaw.at.line, flaw.says))
+            .collect::<Vec<_>>()
+    };
+    let says = "Division by zero: 3 / 0, in each_frame of cart".to_owned();
+
+    driven.press(Key::F5);
+
+    assert!(driven.waits_until(|driven| !flaws(driven, "scripts/helps.rhai").is_empty()));
+    assert_eq!(
+        flaws(&driven, "scripts/helps.rhai"),
+        [("/".to_owned(), 4, says.clone())]
+    );
+    assert!(flaws(&driven, CART).is_empty());
+
+    driven.frame(&[]);
+
+    assert!(driven.finds(&says).is_some());
+
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+    let before = tab.text.clone();
+
+    tab.text.insert_str(0, "// turns\n");
+    tab.changed_from(before, 0, 0.0, true);
+    driven.press(Key::F5);
+
+    assert!(!driven.editor.bench.plays);
+    assert_eq!(
+        flaws(&driven, "scripts/helps.rhai"),
+        [("/".to_owned(), 5, says.clone())]
+    );
+
+    driven.press(Key::F5);
+
+    assert!(driven.editor.bench.plays);
+    assert!(driven.waits_until(|driven| !flaws(driven, "scripts/helps.rhai").is_empty()));
+
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+    let before = tab.text.clone();
+
+    tab.text = before.replace("by / 0", "by / 0 + 1");
+    tab.changed_from(before, 0, 0.0, true);
+    driven.editor.bench.asks.push(Ask::SaveScript);
+    driven.frame(&[]);
+
+    assert!(flaws(&driven, "scripts/helps.rhai").is_empty());
+    assert!(driven.waits_until(|driven| !flaws(driven, "scripts/helps.rhai").is_empty()));
+
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+    let before = tab.text.clone();
+
+    tab.text = before.replace("by / 0 + 1", "by / 2");
+    tab.changed_from(before, 0, 0.0, true);
+    driven.editor.bench.asks.push(Ask::SaveScript);
+
+    for _ in 0..40 {
+        driven.frame(&[]);
+        thread::sleep(BETWEEN_FRAMES);
+    }
+
+    assert!(flaws(&driven, "scripts/helps.rhai").is_empty());
 }
 
 #[test]

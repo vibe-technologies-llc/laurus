@@ -7,7 +7,7 @@ use crate::{
     project::Opened,
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Roots {
     beside: PathBuf,
     project: Option<PathBuf>,

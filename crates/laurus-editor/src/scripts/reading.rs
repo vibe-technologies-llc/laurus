@@ -6,6 +6,8 @@ use laurus_script::{
     is_a_letter_of_a_name,
 };
 
+use crate::scripts::{outline::taken_by, reach::Shared};
+
 const DEEPEST: usize = 8;
 const ENTITY: &str = "entity";
 const VECTOR: &str = "vector";
@@ -39,6 +41,27 @@ pub struct Read<'a> {
     pub all: &'a [Token],
     pub code: &'a [Token],
     pub defined: &'a [Defined],
+    pub shared: &'a [Shared],
+}
+
+pub struct Function<'a> {
+    pub name: &'a str,
+    pub takes: Vec<String>,
+    pub written: Written<'a>,
+}
+
+pub enum Written<'a> {
+    Here(&'a Range<usize>),
+    In(&'a Shared),
+}
+
+impl Function<'_> {
+    pub fn home(&self) -> String {
+        match &self.written {
+            Written::Here(_) => "this file".to_owned(),
+            Written::In(shared) => shared.file.clone(),
+        }
+    }
 }
 
 pub const fn of_gives(gives: Gives) -> Option<Of> {
@@ -93,13 +116,19 @@ impl Lexed {
 }
 
 impl<'a> Read<'a> {
-    pub const fn of(scripting: &'a Scripting, source: &'a str, lexed: &'a Lexed) -> Self {
+    pub const fn of(
+        scripting: &'a Scripting,
+        source: &'a str,
+        lexed: &'a Lexed,
+        shared: &'a [Shared],
+    ) -> Self {
         Self {
             scripting,
             source,
             all: lexed.all.as_slice(),
             code: lexed.code.as_slice(),
             defined: lexed.defined.as_slice(),
+            shared,
         }
     }
 
@@ -206,6 +235,82 @@ impl<'a> Read<'a> {
                 Defines::Function { takes, body } => Some((defined, *takes, body)),
                 Defines::Variable => None,
             })
+    }
+
+    pub fn functions_reached(&self) -> impl Iterator<Item = Function<'a>> {
+        let defined = self.defined;
+        let own = defined
+            .iter()
+            .filter(|defined| defined.what != Defines::Variable);
+        let has_its_own = move |shared: &Shared| {
+            defined.iter().any(|defined| {
+                defined.name == shared.name
+                    && matches!(defined.what, Defines::Function { takes, .. } if takes == shared.takes.len())
+            })
+        };
+
+        own.map(move |function| Function {
+            name: &function.name,
+            takes: taken_by(defined, function),
+            written: Written::Here(&function.span),
+        })
+        .chain(
+            self.shared
+                .iter()
+                .filter(move |shared| !has_its_own(shared))
+                .map(|shared| Function {
+                    name: &shared.name,
+                    takes: shared.takes.clone(),
+                    written: Written::In(shared),
+                }),
+        )
+    }
+
+    fn given_at(&self, called: usize) -> Option<usize> {
+        if self.said(called + 1) != "(" {
+            return None;
+        }
+
+        let mut deep = 0_usize;
+        let mut given = 0;
+        let mut is_begun = false;
+
+        for at in called + 2..self.code.len() {
+            match self.said(at) {
+                ")" if deep == 0 => break,
+                ";" if deep == 0 => return None,
+                "," if deep == 0 => is_begun = false,
+
+                said => {
+                    given += usize::from(!is_begun);
+                    is_begun = true;
+
+                    match said {
+                        "(" | "[" | "{" | "${" => deep += 1,
+                        ")" | "]" | "}" => deep = deep.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        Some(given)
+    }
+
+    pub fn function_called(&self, at: usize) -> Option<Function<'a>> {
+        let name = self.said(at);
+        let given = self.given_at(at);
+        let mut named: Vec<Function<'a>> = self
+            .functions_reached()
+            .filter(|function| function.name == name)
+            .collect();
+
+        let place = named
+            .iter()
+            .position(|function| Some(function.takes.len()) == given)
+            .unwrap_or(0);
+
+        (place < named.len()).then(|| named.swap_remove(place))
     }
 
     pub fn function_around(&self, offset: usize) -> Option<&Defined> {

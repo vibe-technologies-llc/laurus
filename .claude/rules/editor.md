@@ -693,9 +693,25 @@ beside the scene, in the project or among the sources and never outside them (`s
   the frame (`Read`), and lexed again when it changes.
 - **Completions** (`offered`): after a dot the members of what is before it, as far as it can be told (`me`, `this`,
   what a verb gives, a hook's parameter, a variable by its first value, a part, an item of a list); after `fn` at the
-  top the hooks not yet written, whole; inside a part's table its fields; elsewhere the verbs, the file's own functions
-  and the variables it sees, and at the top the hooks. Up and Down choose, Enter or Tab take, Escape closes; nothing
+  top the hooks not yet written, whole; inside a part's table its fields; elsewhere the verbs, the functions the script
+  reaches and the variables it sees, and at the top the hooks. Up and Down choose, Enter or Tab take, Escape closes; nothing
   is offered inside a text or a remark.
+- **A function of a file a script uses is offered, hinted, said and gone to as its own are** (`functions_reached`), and says
+  whose it is. Which those are is worked out as `script.md` says a play does (`Reached`): from the script outwards, each file
+  once however they use each other, hooks left out, no more than `MOST_TAKEN`; of one name and as many arguments the
+  script's own, then the file named first; and a call is matched to the one that takes as many as it is given
+  (`a_function_of_a_file_used_is_offered_hinted_told_and_gone_to_through_a_ring_of_files`,
+  `a_function_of_the_same_name_in_both_is_the_scripts_own_where_it_takes_as_many`). A file open in a tab counts as it is
+  typed there, saved or not.
+- **Files are looked at on a thread of their own** (`Shelf`), twice a second and at once when another is asked for, never in
+  the frame: those used, by the name a script says, and those open. What is told is a whole file or that there is none, so
+  one written again, gone or back is taken up as it is
+  (`a_file_used_is_followed_as_it_is_written_goes_and_comes_and_as_it_is_typed_in_a_tab`).
+- **A script open follows its file** (`hears_of_its_file`): one not edited takes the new text as a step that can be undone;
+  one edited keeps what was typed and the messages say that saving writes over the other; one whose file went is unsaved
+  until it is saved again
+  (`a_script_open_follows_its_file_until_it_is_edited_and_is_unsaved_once_that_is_gone`). A look begun before the last save
+  is passed over (`what_was_read_before_a_script_was_last_saved_does_not_undo_it`).
 - **A verb's arguments are hinted as they are typed** (`hint_at`): the first form of it that takes as many as are
   written, what it gives and what it does, the argument at the caret underlined. **Pointing at a verb, a hook or a member says it** (`told_at`): its forms, what it does, takes and
   gives, and its example coloured.
@@ -703,8 +719,16 @@ beside the scene, in the project or among the sources and never outside them (`s
   shorter than `LARGE` and on a thread of its own above it (`Checking`), its answer taken only if the text is still the
   one it was asked of (`a_large_script_is_checked_on_a_thread_of_its_own`). Each is underlined where it is, its span
   following the text as it is edited until it is checked again, and listed under the text; a click goes there.
+  A `use` of a file that is not there, or that itself uses one that is not, is among them (`Lacking`).
+- **What the running game finds wrong stands on its line beside those** (`Flaw`), in the tab of the file it is written in,
+  used or not, with the hook and the entities it went wrong for. It was found in the text saved, so its place is sought
+  there and carried over to what has been typed since
+  (`what_the_game_found_in_the_text_saved_is_shown_where_that_stands_in_the_text_typed_since`); what has no line, as a budget
+  run out, stands on the name of its hook. It outlives the play, so that it can be mended, until its file is saved or the
+  scene is played again
+  (`what_the_game_finds_wrong_is_shown_on_its_line_in_the_file_it_is_written_in_until_that_is_saved`).
 - **F12 or Ctrl+click goes to a definition** (`goes_from`): a function or a variable of the file is selected there,
-  seen from where it is used; a verb, hook, handle or part opens its entry in the reference beside the text, drawn from
+  seen from where it is used; a function of a file used is selected in a tab of that file; a verb, hook, handle or part opens its entry in the reference beside the text, drawn from
   `Scripting` as `laurus scripting --reference` is, searchable, the entry marked and scrolled to
   (`a_name_defined_in_the_file_is_gone_to_and_one_the_engine_knows_opens_its_reference`). Ctrl+F finds in the text.
 - Tab indents by four spaces and Enter keeps the indent of its line. The pane holds the look of the rest

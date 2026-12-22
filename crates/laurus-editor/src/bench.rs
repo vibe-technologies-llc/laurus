@@ -12,7 +12,9 @@ use laurus_color::ImageDescription;
 use laurus_git::Side;
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes};
-use laurus_scene::{Flat, Id, Model, Parts, Place, Registry, Sprite, Value, Written};
+use laurus_scene::{
+    Flat, Id, Model, Parts, Place, Registry, Sprite, Value, Written, ecs::world::World,
+};
 use tracing::Level;
 
 use crate::{
@@ -68,6 +70,11 @@ pub enum Ask {
     ReloadBindings,
     OpenThis(PathBuf),
     OpenScript(String),
+    GoIntoScript {
+        path: PathBuf,
+        name: String,
+        takes: usize,
+    },
     SaveScript,
     CloseScript(PathBuf),
     Leave,
@@ -456,6 +463,23 @@ impl Bench {
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
+    }
+
+    pub fn where_scripts_are(&self) -> Option<laurus_runtime::Roots> {
+        let document = self.document.as_ref()?;
+
+        Some(laurus_runtime::Roots::of(
+            document.path(),
+            self.project.as_ref(),
+            &self.folders.sources,
+        ))
+    }
+
+    pub fn hears_the_faults_of(&mut self, world: &World) {
+        let roots = self.plays.then(|| self.where_scripts_are()).flatten();
+
+        self.scripts
+            .hears_the_game(self.plays.then_some(world), roots.as_ref());
     }
 
     pub fn script_at(&self, file: &str) -> Result<PathBuf> {

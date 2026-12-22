@@ -1,9 +1,9 @@
-use std::ops::Range;
+use std::{ops::Range, path::PathBuf};
 
 use laurus_scene::Registered;
 use laurus_script::{Hook, ME, Member, Sort, Takes, Verb, hook_written, part_example};
 
-use crate::scripts::reading::{Reached, Read};
+use crate::scripts::reading::{Function, Reached, Read, Written};
 
 const ENTITY: &str = "entity";
 const FN: &str = "fn";
@@ -28,6 +28,11 @@ pub enum Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Goes {
     Within(Range<usize>),
+    Into {
+        path: PathBuf,
+        name: String,
+        takes: usize,
+    },
     To(Entry),
 }
 
@@ -103,6 +108,20 @@ pub fn of_a_part(part: &Registered) -> Told {
     }
 }
 
+fn of_a_function(function: &Function<'_>) -> Told {
+    Told {
+        written: vec![format!(
+            "fn {}({})",
+            function.name,
+            function.takes.join(", ")
+        )],
+        says: format!("A function of {}.", function.home()),
+        takes: Vec::new(),
+        gives: None,
+        example: String::new(),
+    }
+}
+
 fn of_reached(reached: &Reached<'_>) -> Told {
     match reached {
         Reached::Member(handle, member) => of_a_member(handle, member),
@@ -155,7 +174,17 @@ pub fn told_at(read: &Read<'_>, offset: usize) -> Option<(Range<usize>, Told)> {
             .map(|hook| (span, of_a_hook(hook)));
     }
 
-    if read.function_named(said).is_some() || read.variable_named(said, span.start).is_some() {
+    let is_called = read.said(at + 1) == "(";
+
+    if !is_called && read.variable_named(said, span.start).is_some() {
+        return None;
+    }
+
+    if let Some(function) = read.function_called(at) {
+        return Some((span, of_a_function(&function)));
+    }
+
+    if read.variable_named(said, span.start).is_some() {
         return None;
     }
 
@@ -210,8 +239,15 @@ pub fn goes_from(read: &Read<'_>, offset: usize) -> Option<Goes> {
         return Some(Goes::Within(variable.span.clone()));
     }
 
-    if let Some(function) = read.function_named(said) {
-        return Some(Goes::Within(function.span.clone()));
+    if let Some(function) = read.function_called(at) {
+        return Some(match function.written {
+            Written::Here(span) => Goes::Within(span.clone()),
+            Written::In(shared) => Goes::Into {
+                path: shared.path.clone(),
+                name: shared.name.clone(),
+                takes: shared.takes.len(),
+            },
+        });
     }
 
     if said == ME {
