@@ -170,6 +170,7 @@ fn meshes_into(
                 material: materials[mesh.material as usize],
                 holds: &[],
                 besides: mesh.besides.as_slice(),
+                morphs: &[],
             })
         })
         .collect()

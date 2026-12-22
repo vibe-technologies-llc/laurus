@@ -10,6 +10,8 @@ struct Bend
     uint into;
     uint firstJoint;
     uint joints;
+    uint firstWeighed;
+    uint weighed;
 };
 
 struct Joint
@@ -17,14 +19,38 @@ struct Joint
     float3x4 moves;
 };
 
+struct Weighed
+{
+    uint blocks;
+    uint firstBlock;
+    uint manyBlocks;
+    uint shifts;
+    float place;
+    float normal;
+    float turn;
+};
+
+struct Shift
+{
+    float3 place;
+    float3 normal;
+    float turn;
+};
+
 [[vk::binding(0, 0)]] RWStructuredBuffer<uint> heap;
 [[vk::binding(1, 0)]] StructuredBuffer<Joint> joints;
+[[vk::binding(2, 0)]] StructuredBuffer<Weighed> weighed;
 [[vk::push_constant]] Bend bend;
 
 static const float STEPS = 32767.0;
 static const float WHOLE = 65535.0;
 static const uint WORDS_OF_A_CORNER = 5;
 static const uint WORDS_OF_A_HOLD = 4;
+static const uint WORDS_OF_A_SHIFT = 3;
+static const uint WORDS_OF_A_BLOCK = 2;
+static const uint CORNERS_OF_A_BLOCK = 32;
+static const uint NOT_HELD = 0xffffffff;
+static const float STEPS_OF_TWELVE_BITS = 2047.0;
 static const uint ACROSS = 1 << 16;
 
 float unstepped(uint word, uint shift)
@@ -42,8 +68,63 @@ uint paired(float first, float second)
     return stepped(first) | (stepped(second) << 16);
 }
 
+float ofTwelveBits(uint word, uint shift)
+{
+    return float(int(word << (20 - shift)) >> 20) / STEPS_OF_TWELVE_BITS;
+}
+
+Shift shiftOf(uint corner)
+{
+    uint block = corner / CORNERS_OF_A_BLOCK;
+    uint bit = 1u << (corner % CORNERS_OF_A_BLOCK);
+    Shift all;
+
+    all.place = float3(0.0);
+    all.normal = float3(0.0);
+    all.turn = 0.0;
+
+    for (uint index = 0; index < bend.weighed; index++)
+    {
+        Weighed one = weighed[bend.firstWeighed + index];
+        uint within = block - one.firstBlock;
+
+        if (within >= one.manyBlocks)
+        {
+            continue;
+        }
+
+        uint held = heap[one.blocks + within * WORDS_OF_A_BLOCK];
+
+        if ((held & bit) == 0)
+        {
+            continue;
+        }
+
+        uint before = heap[one.blocks + within * WORDS_OF_A_BLOCK + 1] + countbits(held & (bit - 1));
+        uint at = one.shifts + before * WORDS_OF_A_SHIFT;
+        uint3 words = uint3(heap[at], heap[at + 1], heap[at + 2]);
+        uint leaning = (words.y >> 16) | (words.z << 16);
+
+        all.place += one.place
+            * float3(unstepped(words.x, 0), unstepped(words.x, 16), unstepped(words.y, 0));
+        all.normal += one.normal
+            * float3(
+                ofTwelveBits(leaning, 0),
+                ofTwelveBits(leaning, 12),
+                ofTwelveBits(words.z, 8));
+        all.turn += one.turn * ofTwelveBits(words.z, 20);
+    }
+
+    return all;
+}
+
 float3x4 movesOf(uint corner)
 {
+    if (bend.holds == NOT_HELD)
+    {
+        return joints[bend.firstJoint].moves;
+    }
+
     uint at = bend.holds + corner * WORDS_OF_A_HOLD;
     uint4 words = uint4(heap[at], heap[at + 1], heap[at + 2], heap[at + 3]);
     uint held[4] = { words.x & 0xffff, words.x >> 16, words.y & 0xffff, words.y >> 16 };
@@ -93,6 +174,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     uint places = heap[from];
     uint turns = heap[from + 1];
     uint folds = heap[from + 2];
+    Shift shift = shiftOf(corner);
     float3x4 moves = movesOf(corner);
     float3x3 turned = float3x3(moves[0].xyz, moves[1].xyz, moves[2].xyz);
     float3 place = float3(unstepped(places, 0), unstepped(places, 16), unstepped(turns, 0));
@@ -104,7 +186,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     across(normal, first, second);
 
-    float3 tangent = mul(turned, first * cos(angle) + second * sin(angle));
+    float3 along = first * cos(angle) + second * sin(angle);
+    float3 leaning = normal + shift.normal;
+
+    normal = dot(leaning, leaning) > 0.0 ? normalize(leaning) : normal;
+    along -= normal * dot(along, normal);
+    along = dot(along, along) > 0.0 ? normalize(along) : first;
+    along = along * cos(shift.turn) + cross(normal, along) * sin(shift.turn);
+
+    float3 tangent = mul(turned, along);
     float3 alongX = float3(turned[0].x, turned[1].x, turned[2].x);
     float3 alongY = float3(turned[0].y, turned[1].y, turned[2].y);
     float3 alongZ = float3(turned[0].z, turned[1].z, turned[2].z);
@@ -114,7 +204,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         + cross(alongX, alongY) * normal.z) * mirrored;
 
     normal = dot(facing, facing) > 0.0 ? normalize(facing) : normal;
-    place = mul(moves, float4(bend.rest.xyz + place * bend.rest.w, 1.0));
+    place = mul(moves, float4(bend.rest.xyz + place * bend.rest.w + shift.place, 1.0));
     place = (place - bend.bent.xyz) / bend.bent.w;
 
     float2 fold = folded(normal);

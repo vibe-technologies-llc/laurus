@@ -22,6 +22,7 @@ mod lampward;
 mod lasting;
 mod lights;
 mod likeness;
+mod morphed;
 mod murk;
 mod overlay;
 mod painter;

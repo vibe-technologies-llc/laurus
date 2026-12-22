@@ -157,6 +157,7 @@ fn floor_of(loader: &mut Loader) -> MeshId {
             material,
             holds: &[],
             besides: Besides::NOTHING,
+            morphs: &[],
         })
         .expect("a floor")
 }
@@ -181,6 +182,7 @@ fn loaded(loader: &mut Loader, mesh: &Mesh, material: &Material) -> Vec<MeshId> 
                 material,
                 holds: &[],
                 besides: Besides::NOTHING,
+                morphs: &[],
             },
             &parts,
             &mesh.hierarchy,
@@ -692,6 +694,7 @@ fn parts_that_do_not_add_up_to_a_mesh_and_clusters_that_reach_past_it_are_refuse
         material,
         holds: &[],
         besides: Besides::NOTHING,
+        morphs: &[],
     };
     let [whole] = [Part {
         corners: mesh.clumps[0].corners,

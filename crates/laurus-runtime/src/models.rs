@@ -333,6 +333,7 @@ pub(crate) fn meshes_of(
                 material: materials[mesh.material as usize],
                 holds: &mesh.holds,
                 besides: mesh.besides.as_slice(),
+                morphs: &[],
             };
             let parts: Vec<Part> = mesh
                 .clumps

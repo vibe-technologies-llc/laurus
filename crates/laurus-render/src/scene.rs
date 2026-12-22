@@ -129,11 +129,15 @@ impl View {
 }
 
 #[derive(Clone, Debug)]
-pub struct Pose(Arc<[[[f32; 4]; 3]]>);
+pub struct Pose {
+    joints: Arc<[[[f32; 4]; 3]]>,
+    weights: Arc<[f32]>,
+}
 
 impl PartialEq for Pose {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+        (Arc::ptr_eq(&self.joints, &other.joints) || self.joints == other.joints)
+            && (Arc::ptr_eq(&self.weights, &other.weights) || self.weights == other.weights)
     }
 }
 
@@ -217,8 +221,8 @@ impl Pose {
     ];
 
     pub fn of(joints: impl IntoIterator<Item = [[f32; 4]; 3]>) -> Self {
-        Self(
-            joints
+        Self {
+            joints: joints
                 .into_iter()
                 .map(|rows| {
                     if rows.iter().flatten().all(|part| part.is_finite()) {
@@ -228,11 +232,27 @@ impl Pose {
                     }
                 })
                 .collect(),
-        )
+            weights: Arc::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn weighed(self, weights: impl IntoIterator<Item = f32>) -> Self {
+        Self {
+            weights: weights
+                .into_iter()
+                .map(|weight| if weight.is_finite() { weight } else { 0.0 })
+                .collect(),
+            ..self
+        }
+    }
+
+    pub(crate) fn weights(&self) -> &[f32] {
+        &self.weights
     }
 
     pub(crate) fn joint(&self, index: usize) -> [[f32; 4]; 3] {
-        self.0.get(index).copied().unwrap_or(Self::UNMOVED)
+        self.joints.get(index).copied().unwrap_or(Self::UNMOVED)
     }
 }
 

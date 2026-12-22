@@ -94,6 +94,7 @@ fn block(loader: &mut Loader, material: &Material) -> MeshId {
             material,
             holds: &[],
             besides: Besides::NOTHING,
+            morphs: &[],
         })
         .expect("a mesh")
 }

@@ -1,4 +1,9 @@
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, btree_map::Entry},
+    iter,
+    sync::Arc,
+};
 
 use glam::{Affine3A, Mat4, Vec3, Vec4};
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Grid, Hold};
@@ -7,6 +12,7 @@ use laurus_vk::{Bend, Bending, Bottom, Bottoms, Placed, Triangles};
 
 use crate::{
     error::Result,
+    morphed::Morphed,
     placings::{Edition, Placings},
     scene::{Placing, Pose},
     shaders,
@@ -16,6 +22,7 @@ use crate::{
 const CORNERS_OF_A_ROW: u32 = 1 << 16;
 const SMALLEST_HALF: f32 = 1e-6;
 const STEPS_OF_A_CORNER: f32 = 32767.0;
+const NOT_HELD: u32 = u32::MAX;
 const STEPPED_PAST: f32 = 4.0 / STEPS_OF_A_CORNER;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,8 +32,9 @@ pub struct Reach {
 }
 
 pub struct Held {
-    pub by: Placed,
+    pub by: Option<Placed>,
     pub reaches: Vec<Option<Reach>>,
+    pub morphed: Option<Arc<Morphed>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -75,6 +83,7 @@ pub struct Posing {
     is_still: bool,
     planned: Vec<Planned>,
     pub joints: Vec<u8>,
+    weighed: Vec<u8>,
     stood: BTreeMap<Key, Stance>,
     posed_as: Option<Edition>,
     pub bent_anew: Vec<u32>,
@@ -96,10 +105,15 @@ pub fn reaches_of(corners: &[u8], grid: &Grid, holds: &[u8]) -> Vec<Option<Reach
     let mut spans: Vec<Option<[Vec3; 2]>> = Vec::new();
     let holds = holds.as_chunks::<BYTES_OF_A_HOLD>().0;
 
+    let holds = holds
+        .iter()
+        .map(Hold::unpacked)
+        .chain(iter::repeat(Hold::FIRST));
+
     for (corner, hold) in corners.as_chunks::<BYTES_OF_A_CORNER>().0.iter().zip(holds) {
         let place = Vec3::from(grid.unpacked(corner).position);
 
-        for (joint, _) in Hold::unpacked(hold).pulls() {
+        for (joint, _) in hold.pulls() {
             let joint = usize::from(joint);
 
             if spans.len() <= joint {
@@ -148,10 +162,31 @@ pub fn reach_over(corners: &[u8]) -> Reach {
     }
 }
 
-pub fn grid_around(reaches: &[Option<Reach>], pose: &Pose) -> Option<(Grid, Reach)> {
+fn reaching_as_far_as_shapes_go(held: &Held, pose: &Pose) -> Vec<Option<Reach>> {
+    let mut reaches = held.reaches.clone();
+    let shifting = held.morphed.iter().flat_map(|morphed| &morphed.each);
+
+    for (joint, [least, most]) in shifting
+        .zip(pose.weights())
+        .filter(|(_, weight)| **weight != 0.0)
+        .flat_map(|(shifting, weight)| shifting.goes(*weight))
+    {
+        if let Some(Some(reach)) = reaches.get_mut(joint) {
+            reach.centre += (least + most) * 0.5;
+            reach.half += (most - least) * 0.5;
+        }
+    }
+
+    reaches
+}
+
+pub fn grid_around(held: &Held, pose: &Pose) -> Option<(Grid, Reach)> {
     let mut span: Option<[Vec3; 2]> = None;
 
-    for (joint, reach) in reaches.iter().enumerate() {
+    for (joint, reach) in reaching_as_far_as_shapes_go(held, pose)
+        .into_iter()
+        .enumerate()
+    {
         let Some(reach) = reach else {
             continue;
         };
@@ -262,24 +297,37 @@ impl Posing {
 
         let (room, (grid, over)) = match (&body.last, still) {
             (_, Some(last)) => (last.room, (last.grid, last.over)),
-            (Some(last), None) => (1 - last.room, grid_around(&held.reaches, pose)?),
-            (None, None) => (0, grid_around(&held.reaches, pose)?),
+            (Some(last), None) => (1 - last.room, grid_around(held, pose)?),
+            (None, None) => (0, grid_around(held, pose)?),
         };
 
         let is_bent_anew = still.is_none();
 
         if is_bent_anew {
             let corners = (mesh.corners.bytes() / BYTES_OF_A_CORNER as u64) as u32;
+            let weighed: Vec<shaders::Weighed> = held
+                .morphed
+                .iter()
+                .flat_map(|morphed| morphed.each.iter().map(|shifting| (&morphed.by, shifting)))
+                .zip(pose.weights())
+                .filter_map(|((by, shifting), weight)| shifting.weighed(by, *weight))
+                .collect();
+
             let bend = shaders::Bend {
                 rest: four(&mesh.grid),
                 bent: four(&grid),
                 corners,
                 from: word_of(&mesh.corners),
-                holds: word_of(&held.by),
+                holds: held.by.as_ref().map_or(NOT_HELD, word_of),
                 into: word_of(&body.rooms[room]),
                 first_joint: (self.joints.len() / shaders::Joint::ZEROED.bytes().len()) as u32,
                 joints: held.reaches.len() as u32,
+                first_weighed: (self.weighed.len() / shaders::Weighed::ZEROED.bytes().len()) as u32,
+                weighed: weighed.len() as u32,
             };
+
+            self.weighed
+                .extend(weighed.iter().flat_map(shaders::Weighed::bytes));
 
             self.joints
                 .extend((0..held.reaches.len()).flat_map(|joint| {
@@ -316,6 +364,14 @@ impl Posing {
 
     pub const fn is_empty(&self) -> bool {
         self.planned.is_empty()
+    }
+
+    pub fn weighed_or_nothing(&self) -> Cow<'_, [u8]> {
+        if self.weighed.is_empty() {
+            Cow::Owned(shaders::Weighed::ZEROED.bytes().to_vec())
+        } else {
+            Cow::Borrowed(&self.weighed)
+        }
     }
 }
 
@@ -473,7 +529,7 @@ mod tests {
     use glam::Vec3;
     use laurus_core::{Corner, Grid, Hold};
 
-    use super::{grid_around, reach_over, reaches_of};
+    use super::{Held, grid_around, reach_over, reaches_of};
     use crate::scene::Pose;
 
     const STRAIGHT: [[f32; 4]; 3] = [
@@ -510,10 +566,15 @@ mod tests {
 
         moved[0][3] = 6.0;
 
-        let reaches = reaches_of(&corners, &grid, &holds);
-        let (at_rest, _) = grid_around(&reaches, &Pose::of([])).expect("a grid");
+        let held = Held {
+            by: None,
+            reaches: reaches_of(&corners, &grid, &holds),
+            morphed: None,
+        };
+        let reaches = &held.reaches;
+        let (at_rest, _) = grid_around(&held, &Pose::of([])).expect("a grid");
         let (bent, over) =
-            grid_around(&reaches, &Pose::of([STRAIGHT, STRAIGHT, moved])).expect("a grid");
+            grid_around(&held, &Pose::of([STRAIGHT, STRAIGHT, moved])).expect("a grid");
 
         assert_eq!(reaches.len(), 3);
         assert!(reaches[1].is_none());
@@ -521,7 +582,16 @@ mod tests {
         assert!((bent.half - 3.0).abs() < 1e-3 && (bent.centre[0] - 3.0).abs() < 1e-3);
         assert!((over.half.x - 1.0).abs() < 1e-3 && (over.half.y - 1.0 / 3.0).abs() < 1e-3);
         assert!(over.half.z < 1e-3);
-        assert!(grid_around(&[], &Pose::of([])).is_none());
+        assert!(
+            grid_around(
+                &Held {
+                    reaches: Vec::new(),
+                    ..held
+                },
+                &Pose::of([])
+            )
+            .is_none()
+        );
     }
 
     #[test]

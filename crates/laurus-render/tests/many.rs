@@ -60,6 +60,7 @@ fn ball(loader: &mut Loader, reflects: f32) -> MeshId {
             material,
             holds: &[],
             besides: Besides::NOTHING,
+            morphs: &[],
         })
         .expect("a mesh")
 }

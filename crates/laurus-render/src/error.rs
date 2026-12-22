@@ -23,6 +23,8 @@ pub enum Error {
     GroundIsNotRedressed,
     #[error("a mesh of {corners} corners says what holds {holds} of them")]
     NotHeldEverywhere { holds: usize, corners: usize },
+    #[error("morph {morph} is not one of a mesh of {corners} corners")]
+    MorphOfAnotherMesh { morph: usize, corners: usize },
     #[error("{bytes} bytes stand beside the corners of a mesh that needs {wanted}")]
     NotBesideEveryCorner { bytes: usize, wanted: usize },
     #[error("{parts} parts do not make up a mesh of {corners} corners and {indices} indices")]

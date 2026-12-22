@@ -346,6 +346,7 @@ fn made(asked: Asked, world: &mut World) -> laurus_render::Result<Surface> {
         material: dressed,
         holds: &[],
         besides: Besides::NOTHING,
+        morphs: &[],
     })?;
     let parcel = world.take_in(loader.parcel()?)?;
 

@@ -564,6 +564,7 @@ impl Dresser {
                     material,
                     holds: &[],
                     besides: Besides::NOTHING,
+                    morphs: &[],
                 })
             })
             .collect::<laurus_render::Result<_>>()?;
@@ -626,6 +627,7 @@ impl Dresser {
                 material,
                 holds: &[],
                 besides: Besides::NOTHING,
+                morphs: &[],
             })?;
 
             chunks.insert(chunk, mesh);

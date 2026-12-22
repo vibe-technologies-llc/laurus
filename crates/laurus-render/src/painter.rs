@@ -231,7 +231,8 @@ impl Painter {
                 (bent::bound::HEAP, &world.heap),
                 eye.bodies.bends(&readied.posing),
             )
-            .is_given(bent::bound::JOINTS, &readied.posing.joints);
+            .is_given(bent::bound::JOINTS, &readied.posing.joints)
+            .is_given(bent::bound::WEIGHED, &readied.posing.weighed_or_nothing());
     }
 
     fn surfaces<'a>(

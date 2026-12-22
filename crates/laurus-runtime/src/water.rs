@@ -102,6 +102,7 @@ fn sheet(Asked { water, scale }: &Asked, world: &World) -> laurus_render::Result
         material,
         holds: &[],
         besides: Besides::NOTHING,
+        morphs: &[],
     })?;
 
     Ok((mesh, loader.parcel()?))

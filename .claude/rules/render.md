@@ -81,13 +81,21 @@ guard, so what it learnt of probes is read before those are built.
 - **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a matrix. A berth has its
   place as a cell of a metre and how far into it, with what undoes the grid folded in, and the eye's is said
   the same way, so the device subtracts whole numbers and nothing is rounded by how far from the origin it is.
-- **A mesh with holds is bent where it is drawn** (`Bodies`, `bent.slang`): a `Placing` with a `Pose`
+- **A mesh with holds or morphs is bent where it is drawn** (`Bodies`, `bent.slang`): a `Placing` with a `Pose`
   has corners of its own in the heap, in two places by turns, so what was drawn the frame before is
   still there and the motion of every pixel is its corner's own (`cornersBefore`). One that did not change its pose is
   not bent again. Its grid is the
   box the joints' reaches may fill in that pose, so it is never found by reading corners. Every
   ray, light and pixel reads those corners as any others; nothing downstream knows of bending
   (`tests/posing.rs` holds a posed mesh to one made in that shape).
+- **A mesh of a hundred morphs costs those that weigh something.** What its morphs do to its corners is loaded once
+  (`morphed.rs`): a block of thirty-two corners says in a mask which of them a morph moves and how many it moved before
+  them, so a corner finds its shift by counting bits and what is not moved takes no room. A `Pose` has a weight a morph
+  (`Pose::weighed`), and only those that are not nothing are listed for the shader, which adds their shifts to a corner
+  before its joints move it. Each says how far it takes the corners of each joint, one way and the other, and that times
+  its weight widens that joint's reach, so the grid holds what any weight may do and it is still not found by reading corners.
+  A mesh with morphs and no holds moves as with one joint that stands still. `tests/morphing.rs` holds a morphed mesh, its
+  shadow and its mirror image to one made in that shape, by paths and by raster.
 - **What stands in the thousands is a `Crowd`**: a bed of `Sprig`s loaded once (`Loader::bed`), worn by a mesh in
   several `Details`. The processor only says how many of a bed stand, from how near the bed is; `strewn.slang`
   then writes each of them, its instance, its record in the top structure and its box, and picks its detail by

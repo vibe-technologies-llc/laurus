@@ -217,6 +217,7 @@ fn cut(
         material,
         holds: &[],
         besides: Besides::NOTHING,
+        morphs: &[],
     })?;
 
     Ok(Some(((id, mesh), loader)))

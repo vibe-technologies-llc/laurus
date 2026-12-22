@@ -2,7 +2,7 @@ use std::{iter::repeat_n, time::Duration};
 
 use glam::{Affine3A, DVec3, Mat3, Mat4, Vec3};
 use laurus_color::ImageDescription;
-use laurus_core::{Besides, Corner, Grid, Hold};
+use laurus_core::{Besides, Corner, Grid, Hold, Morph};
 use laurus_platform::Size;
 use laurus_render::{
     Effort, Exposure, Finish, Gpu, Lamp, Lit, Loader, Material, MeshId, Placing, Placings, Pose,
@@ -11,7 +11,7 @@ use laurus_render::{
 
 use crate::gpu_is_skipped;
 
-const PICTURE: Size = Size {
+pub const PICTURE: Size = Size {
     width: 96,
     height: 72,
 };
@@ -42,19 +42,20 @@ const LAMP: Lamp = Lamp {
     radius: 0.05,
     cone: None,
 };
-const AHEAD: DVec3 = DVec3::new(0.0, 0.0, -4.0);
+pub const AHEAD: DVec3 = DVec3::new(0.0, 0.0, -4.0);
 const COLUMNS: u32 = 8;
 
+#[derive(Clone)]
 pub struct Strip {
-    corners: Vec<Corner>,
-    holds: Vec<Hold>,
-    indices: Vec<u32>,
+    pub corners: Vec<Corner>,
+    pub holds: Vec<Hold>,
+    pub indices: Vec<u32>,
 }
 
-struct Stage {
-    studio: Studio,
-    world: World,
-    gpu: Gpu,
+pub struct Stage {
+    pub studio: Studio,
+    pub world: World,
+    pub gpu: Gpu,
 }
 
 pub fn strip() -> Strip {
@@ -112,7 +113,7 @@ pub fn rows_of(transform: &Affine3A) -> [[f32; 4]; 3] {
     [0, 1, 2].map(|row| matrix.row(row).to_array())
 }
 
-fn bent(strip: &Strip, joints: &[Affine3A; 2]) -> Strip {
+pub fn bent(strip: &Strip, joints: &[Affine3A; 2]) -> Strip {
     let corners = strip
         .corners
         .iter()
@@ -142,6 +143,30 @@ fn bent(strip: &Strip, joints: &[Affine3A; 2]) -> Strip {
 }
 
 pub fn loaded(loader: &mut Loader, strip: &Strip) -> MeshId {
+    morphed(loader, strip, &[], &painted())
+}
+
+pub fn painted() -> Material {
+    Material {
+        colour: Textured {
+            factor: [0.6, 0.5, 0.4, 1.0],
+            texture: None,
+        },
+        finish: Finish::MetalAndRoughness {
+            metalness: 0.0,
+            roughness: 0.5,
+            texture: None,
+        },
+        ..Material::default()
+    }
+}
+
+pub fn morphed(
+    loader: &mut Loader,
+    strip: &Strip,
+    morphs: &[Morph],
+    material: &Material,
+) -> MeshId {
     let grid = Grid::around(strip.corners.iter().map(|corner| corner.position)).expect("a grid");
     let corners: Vec<u8> = strip
         .corners
@@ -149,20 +174,7 @@ pub fn loaded(loader: &mut Loader, strip: &Strip) -> MeshId {
         .flat_map(|corner| grid.packed(corner))
         .collect();
     let holds: Vec<u8> = strip.holds.iter().flat_map(Hold::packed).collect();
-    let material = loader
-        .material(&Material {
-            colour: Textured {
-                factor: [0.6, 0.5, 0.4, 1.0],
-                texture: None,
-            },
-            finish: Finish::MetalAndRoughness {
-                metalness: 0.0,
-                roughness: 0.5,
-                texture: None,
-            },
-            ..Material::default()
-        })
-        .expect("a material");
+    let material = loader.material(material).expect("a material");
 
     loader
         .mesh(&Shape {
@@ -172,11 +184,12 @@ pub fn loaded(loader: &mut Loader, strip: &Strip) -> MeshId {
             material,
             holds: &holds,
             besides: Besides::NOTHING,
+            morphs,
         })
         .expect("a mesh")
 }
 
-const fn placed(mesh: MeshId, at: DVec3, pose: Option<Pose>) -> Placing {
+pub const fn placed(mesh: MeshId, at: DVec3, pose: Option<Pose>) -> Placing {
     Placing {
         whose: 7,
         mesh,
@@ -188,7 +201,7 @@ const fn placed(mesh: MeshId, at: DVec3, pose: Option<Pose>) -> Placing {
 }
 
 impl Stage {
-    fn with<T>(load: impl FnOnce(&mut Loader) -> T) -> (Self, T) {
+    pub fn with<T>(load: impl FnOnce(&mut Loader) -> T) -> (Self, T) {
         let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
             .expect("a device that can trace rays");
         let mut loader = Loader::new(&gpu).expect("a loader");
@@ -205,7 +218,7 @@ impl Stage {
         )
     }
 
-    fn filmed(&mut self, effort: Effort, frames: &[Vec<Placing>]) -> Vec<[f32; 4]> {
+    pub fn filmed(&mut self, effort: Effort, frames: &[Vec<Placing>]) -> Vec<[f32; 4]> {
         let mut standing = Placings::new();
         let mut slots = Vec::new();
 
@@ -239,11 +252,11 @@ impl Stage {
     }
 }
 
-fn brightness(light: &[[f32; 4]]) -> f32 {
+pub fn brightness(light: &[[f32; 4]]) -> f32 {
     light.iter().map(|[_, green, ..]| green).sum::<f32>() / light.len() as f32
 }
 
-fn apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
+pub fn apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
     one.iter()
         .zip(other)
         .map(|(one, other)| (one[1] - other[1]).abs())

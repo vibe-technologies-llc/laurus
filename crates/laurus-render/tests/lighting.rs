@@ -172,6 +172,7 @@ pub(crate) fn dressed(
         material,
         holds: &[],
         besides: dressing.besides,
+        morphs: &[],
     })
 }
 

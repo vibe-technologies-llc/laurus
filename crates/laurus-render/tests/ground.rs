@@ -130,6 +130,7 @@ fn laid(
             material,
             holds: &[],
             besides: Besides::NOTHING,
+            morphs: &[],
         })
         .expect("a mesh");
 

@@ -12,7 +12,7 @@ use glam::Vec3;
 use laurus_color::Primaries;
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, Hierarchy,
-    MOST_SETS_BESIDE, Sampling, Sets,
+    MOST_SETS_BESIDE, Morph, Sampling, Sets,
 };
 use laurus_platform::Size;
 use laurus_vk::{
@@ -29,6 +29,7 @@ use crate::{
     fitting::{Fitting, WHOLE, levels_shed, size_after},
     gpu::Gpu,
     ground::{Ground, Look},
+    morphed::{self, Morphed},
     projector::Projected,
     shaders,
 };
@@ -166,6 +167,7 @@ pub struct Shape<'a> {
     pub material: MaterialId,
     pub holds: &'a [u8],
     pub besides: Besides<&'a [u8]>,
+    pub morphs: &'a [Morph],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -685,6 +687,12 @@ fn runs_that_differ(now: &[shaders::Material], before: &[shaders::Material]) -> 
     runs
 }
 
+impl Shape<'_> {
+    const fn deforms(&self) -> bool {
+        !self.holds.is_empty() || !self.morphs.is_empty()
+    }
+}
+
 impl Loader {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device();
@@ -875,6 +883,10 @@ impl Loader {
             });
         }
 
+        if let Some(morph) = shape.morphs.iter().position(|morph| !morph.is_for(corners)) {
+            return Err(Error::MorphOfAnotherMesh { morph, corners });
+        }
+
         if !cover_all(parts, shape) {
             return Err(Error::PartsAreNotTheWhole {
                 parts: parts.len(),
@@ -884,7 +896,7 @@ impl Loader {
         }
 
         let nits = brightest_of(material.glow);
-        let is_cut_through = !hierarchy.is_empty() && shape.holds.is_empty() && nits <= 0.0;
+        let is_cut_through = !hierarchy.is_empty() && !shape.deforms() && nits <= 0.0;
         let written = is_cut_through.then(|| {
             clustered::written(
                 hierarchy,
@@ -908,10 +920,19 @@ impl Loader {
             .flat_map(|index| index.to_ne_bytes())
             .collect();
         let words = written.as_ref().map_or(0, |written| written.words.len());
+        let morphed::Written {
+            words: shifts,
+            each: shifting,
+        } = morphed::Written::of(shape.morphs, shape.holds);
+        let shifts: Vec<u8> = shifts.iter().flat_map(|word| word.to_ne_bytes()).collect();
 
         self.staging(
-            (shape.corners.len() + indices.len() + shape.holds.len() + besides.len() + words)
-                as u64,
+            (shape.corners.len()
+                + indices.len()
+                + shape.holds.len()
+                + besides.len()
+                + words
+                + shifts.len()) as u64,
         )?;
 
         let corners = self.load.place(&self.heap, shape.corners, AT_A_CORNER)?;
@@ -927,6 +948,14 @@ impl Loader {
             None
         } else {
             Some(self.load.place(&self.heap, shape.holds, AT_A_WORD)?)
+        };
+        let morphed = if shifts.is_empty() {
+            None
+        } else {
+            Some(Arc::new(Morphed {
+                by: self.load.place(&self.heap, &shifts, AT_A_WORD)?,
+                each: shifting,
+            }))
         };
         let clustered = match written {
             Some(written) => Some(Clustered {
@@ -956,9 +985,10 @@ impl Loader {
                 triangles: part.indices / 3,
                 is_opaque,
             })?;
-            let held = holds.as_ref().map(|by| Held {
-                by: by.clone(),
+            let held = shape.deforms().then(|| Held {
+                by: holds.clone(),
                 reaches: reaches_of(own_corners, &shape.grid, own_holds),
+                morphed: morphed.clone(),
             });
             let glowing = if nits > 0.0 {
                 let own = Shape {
