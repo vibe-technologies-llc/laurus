@@ -336,5 +336,5 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Large pools painted while played** (`physics.md`): a tilemap that is a `fluid` or lets through is made whole at each change.
 - [S] **Feels after a kind of tile is renamed or taken out** (`2d.md`): the text goes on naming what is gone, so every tile turns whole; the
   palette's bar says so, but nothing mends it.
-- [S] **A flat scene over the network, measured** (`net.md`): a painted map is probably told to guests as whole text at each change, what a
-  guest's own script paints is noted and compared as whole text too, and a vehicle a guest drives is probably not predicted ahead in a plane.
+- [S · 0.1.0] **Things rub in a flat scene seen from the side** (`physics.md`): a crate shoved over tiles slides for ever, since friction is solved
+  along both ways at once and one of them is locked. Perhaps depth is held after each step and not locked.
