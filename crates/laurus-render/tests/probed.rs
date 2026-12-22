@@ -143,8 +143,12 @@ fn rasterized(squares: &[Square], (lamps, sky): (&[Lamp], Sky), view: View) -> V
     found
 }
 
-pub(crate) fn compared(squares: &[Square], (lamps, sky): (&[Lamp], Sky), view: View) -> Compared {
-    let mut lit = Lit::of(squares).seen_at(PICTURE);
+pub(crate) fn compared(squares: &[Square], light: (&[Lamp], Sky), view: View) -> Compared {
+    compared_in(Lit::of(squares), light, view)
+}
+
+pub(crate) fn compared_in(lit: Lit, (lamps, sky): (&[Lamp], Sky), view: View) -> Compared {
+    let mut lit = lit.seen_at(PICTURE);
 
     let [found, traced] = [(RASTERIZED, FRAMES), (Effort::REFERENCE, FRAMES_TRACED)]
         .map(|(effort, frames)| blocks(&lit.filmed(lamps, sky, effort, repeat_n(view, frames))));

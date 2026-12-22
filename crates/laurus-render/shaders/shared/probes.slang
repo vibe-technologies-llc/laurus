@@ -125,6 +125,21 @@ public struct Asked
     public float3 from;
     public bool looksBehind;
     public bool looksAhead;
+
+    public static Asked inTheAir(float3 place, float3 along)
+    {
+        Asked asked;
+
+        asked.place = place;
+        asked.facing = 0.0;
+        asked.normal = along;
+        asked.mirrored = along;
+        asked.from = 0.0;
+        asked.looksBehind = true;
+        asked.looksAhead = false;
+
+        return asked;
+    }
 };
 
 uint slotAt(uint tier, int3 cell)

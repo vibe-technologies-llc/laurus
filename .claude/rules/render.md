@@ -604,8 +604,13 @@ once and nothing of colour is written twice.
   settle before all are there. So on a cut to a hundred lamps some light up over a few frames.
 - **What is glass throws no shadow, of a lamp or of the sun**, as a lamp in its lantern or a room behind its panes would be lit by nothing otherwise
   (`glass_throws_no_shadow_of_a_lamp`), and a map does not tint what it passes: what is seen past glass from outside it is lit as if it were clear. What is blended away by chance keeps the holes it had when its map was drawn.
-- **Fog passes what it passes and glows with the sun and the mean of the sky, unshadowed** (`foggedLight`); murk is
-  taken for fog.
+- **Light falls in shafts through fog and murk** (`shafted`), at half the size each way: `STEPS_THROUGH_THE_AIR` places along the way of the eye, each where an equal
+  share of it is met (`metInTurn`), so none is wasted on clear air. At each the sun is asked of its cascades with one texel, one lamp drawn from
+  those of the cell by what it gives is asked of its map for all of them, and at every fourth what comes from around of the probes; a murk colours what it sends on. `aired` lays it over the
+  picture by what each pixel has met, as `composed` does. The way of the light to a surface goes through the fog too, and the rays of a probe see it glow, so its light goes
+  round. Held to the tracer: shafts beside a roof under the sun and under a lamp to within 4 %
+  (`light_falls_in_shafts_through_dust_as_traced`), two murks of two colours, a dense one
+  among them, to within 13 %, and darker, since light that goes round within one is known no finer than the probes are apart.
 - **Where a map or the G-buffer cannot say, a ray does** (`beyond`), before `shone`, which adds what it found. What is seen through glass
   and water: the path the eye takes, bent as a traced one is, tinted and taken by what fills it, through `PANES_SEEN_THROUGH` surfaces. What it
   meets is lit by the lamps of the cell it falls in on the screen, by the probes and by one ray to the sun, which knows what glass and water

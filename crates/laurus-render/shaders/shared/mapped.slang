@@ -1,7 +1,10 @@
 module mapped;
 
 import shared.cells;
+import shared.chance;
+import shared.fog;
 import shared.gleam;
+import shared.harmonics;
 import shared.haze;
 import shared.lighting;
 import shared.probes;
@@ -168,7 +171,8 @@ public float3 fromTheSun(Surface surface, Lobes lobes)
         return 0.0;
     }
 
-    return sunlight * scatteredBy(lobes, toward) * sunReaching(surface, toward);
+    return sunlight * scatteredBy(lobes, toward) * sunReaching(surface, toward)
+        * clearOver(surface.place, toward, WITHOUT_END);
 }
 
 uint sideFacing(Gleam lamp, float3 between)
@@ -247,40 +251,49 @@ float lampReaching(Gleam lamp, Surface surface, float3 toward)
     return litFrom(sides[sideFacing(lamp, lifted - side.seenFrom)], lifted);
 }
 
-float3 fromTheLamp(uint index, Surface surface, Lobes lobes)
+struct Shed
 {
-    Gleam reach = gleams[index];
-    Lamp lamp = lamps[index];
-    float3 to = lamp.position - surface.place;
-    float squared = dot(to, to);
-    float past = squared * reach.overItsReachSquared;
+    float3 light;
+    float3 toward;
+    float far;
 
-    if (past >= 1.0 || squared <= lamp.radius * lamp.radius)
+    static Shed by(uint index, float3 place)
     {
-        return 0.0;
+        Lamp lamp = lamps[index];
+        float3 to = lamp.position - place;
+        float squared = dot(to, to);
+        float past = squared * gleams[index].overItsReachSquared;
+        Shed shed;
+
+        shed.light = 0.0;
+        shed.toward = to * rsqrt(max(squared, 1e-12));
+        shed.far = sqrt(squared);
+
+        if (past >= 1.0 || squared <= lamp.radius * lamp.radius)
+        {
+            return shed;
+        }
+
+        float aimed = saturate((dot(-shed.toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
+        float left = 1.0 - past * past;
+
+        shed.light = lamp.candela * (left * left * aimed * aimed / max(squared, NEAREST_A_LAMP));
+
+        return shed;
     }
+};
 
-    float3 toward = to * rsqrt(squared);
-    float aimed = saturate((dot(-toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
-
-    if (aimed <= 0.0 || !surface.mayBeLitFrom(toward))
-    {
-        return 0.0;
-    }
-
-    float left = 1.0 - past * past;
-    float3 light = lamp.candela * (left * left * aimed * aimed / max(squared, NEAREST_A_LAMP))
-        * scatteredBy(lobes, toward);
-
-    return luminance(light) > 0.0 ? light * lampReaching(reach, surface, toward) : 0.0;
+interface ILitByALamp
+{
+    [mutating]
+    void isReachedBy(uint index);
 }
 
-public float3 fromTheLamps(uint2 pixel, float ahead, Surface surface, Lobes lobes)
+void asksTheLampsOfTheCell<T : ILitByALamp>(uint2 pixel, float ahead, inout T lit)
 {
     Celling celling = shining.celling;
     uint tile = cellOfTheTile(pixel);
     uint slice = cellOfTheSlice(celling.sliceAt(ahead));
-    float3 found = 0.0;
 
     for (uint some = 0; some < celling.wordsOfWords(); some++)
     {
@@ -296,13 +309,178 @@ public float3 fromTheLamps(uint2 pixel, float ahead, Surface surface, Lobes lobe
 
             while (held != 0)
             {
-                found += fromTheLamp(word * LAMPS_OF_A_WORD + firstbitlow(held), surface, lobes);
+                lit.isReachedBy(word * LAMPS_OF_A_WORD + firstbitlow(held));
                 held &= held - 1;
             }
         }
     }
+}
 
-    return found;
+struct OnASurface : ILitByALamp
+{
+    Surface surface;
+    Lobes lobes;
+    float3 found;
+
+    [mutating]
+    void isReachedBy(uint index)
+    {
+        Shed shed = Shed.by(index, surface.place);
+
+        if (all(shed.light <= 0.0) || !surface.mayBeLitFrom(shed.toward))
+        {
+            return;
+        }
+
+        float3 light = shed.light * scatteredBy(lobes, shed.toward);
+
+        found += luminance(light) > 0.0
+            ? light * (lampReaching(gleams[index], surface, shed.toward)
+                * clearOver(surface.place, shed.toward, shed.far))
+            : float3(0.0);
+    }
+};
+
+public float3 fromTheLamps(uint2 pixel, float ahead, Surface surface, Lobes lobes)
+{
+    OnASurface lit;
+
+    lit.surface = surface;
+    lit.lobes = lobes;
+    lit.found = 0.0;
+
+    asksTheLampsOfTheCell(pixel, ahead, lit);
+
+    return lit.found;
+}
+
+bool sunIsSeenFrom(float3 place)
+{
+    if (shining.shadowed == 0)
+    {
+        return true;
+    }
+
+    uint count;
+    uint stride;
+
+    cascades.GetDimensions(count, stride);
+
+    float ahead = dot(place, frame.forward);
+
+    for (uint index = 0; index < count; index++)
+    {
+        if (ahead > cascades[index].reach)
+        {
+            continue;
+        }
+
+        int2 size;
+
+        nearestCascade.GetDimensions(size.x, size.y);
+
+        float4 clip = mul(cascades[index].clipFromWorld, float4(place, 1.0));
+        int2 texel = int2(floor((clip.xy * 0.5 + 0.5) * float2(size)));
+
+        return any(texel < 0) || any(texel >= size) || clip.z >= heldIn(index, texel);
+    }
+
+    return true;
+}
+
+bool lampIsSeenFrom(Gleam lamp, float3 place)
+{
+    if (lamp.sides == NO_SIDES)
+    {
+        return true;
+    }
+
+    Side side = sides[sideFacing(lamp, place - sides[lamp.firstSide].seenFrom)];
+    float3 between = place - side.seenFrom;
+    float ahead = dot(between, side.toward);
+    float2 clip = float2(dot(between, side.right), dot(between, side.up)) / (ahead * side.spread);
+    float2 at = (clip * 0.5 + 0.5) * side.across;
+
+    if (ahead <= side.nearest || any(at < 0.0) || any(at >= side.across))
+    {
+        return true;
+    }
+
+    return side.nearest / ahead >= lampward[int2(side.corner + at)];
+}
+
+struct InTheAir : ILitByALamp
+{
+    Met met;
+    float3 place;
+    float3 along;
+    float3 found;
+    float together;
+    uint chosen;
+    Chance chance;
+
+    [mutating]
+    void isReachedBy(uint index)
+    {
+        Shed shed = Shed.by(index, place);
+        float3 light = shed.light * met.phase(dot(along, shed.toward));
+        float weight = luminance(light);
+
+        if (weight <= 0.0)
+        {
+            return;
+        }
+
+        found += light;
+        together += weight;
+        chosen = chance.one() * together < weight ? index : chosen;
+    }
+
+    float3 foundOnceShaded()
+    {
+        if (together <= 0.0 || !lampIsSeenFrom(gleams[chosen], place))
+        {
+            return 0.0;
+        }
+
+        float3 to = lamps[chosen].position - place;
+        float far = max(length(to), 1e-4);
+
+        return found * clearOver(place, to / far, far);
+    }
+};
+
+public float3 scatteredToward(uint2 pixel, Met met, float3 along, inout Chance chance)
+{
+    float3 place = along * met.far;
+    float3 toward = frame.towardTheSun;
+    float3 sun = sunlightAt(place) * met.phase(dot(along, toward));
+    InTheAir lit;
+
+    lit.met = met;
+    lit.place = place;
+    lit.along = along;
+    lit.found = 0.0;
+    lit.together = 0.0;
+    lit.chosen = 0;
+    lit.chance = chance;
+
+    if (luminance(sun) > 0.0)
+    {
+        sun *= sunIsSeenFrom(place) ? clearOver(place, toward, WITHOUT_END) : 0.0;
+    }
+
+    asksTheLampsOfTheCell(pixel, dot(place, frame.forward), lit);
+    chance = lit.chance;
+
+    return sun + lit.foundOnceShaded();
+}
+
+public float3 arrivingAround(float3 place, float3 along)
+{
+    Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
+
+    return (heard.around + heard.behind) * 0.5 + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
 }
 
 public struct Surrounded

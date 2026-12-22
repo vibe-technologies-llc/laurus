@@ -776,6 +776,11 @@ public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Ch
     return arrivedAt(Scatterer.onASurface(surface, lobes), candidates, 0.0, chance).light;
 }
 
+public float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)
+{
+    return arrivedAt(Scatterer.inTheFogAt(met, place, along), candidates, met.far, chance).light;
+}
+
 public struct Ray
 {
     public float3 from;

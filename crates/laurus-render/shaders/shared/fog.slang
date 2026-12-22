@@ -220,12 +220,22 @@ Met metInTheWhole(float3 from, float3 along, float far, float chance)
     return met;
 }
 
-Met metAmongAll(float3 from, float3 along, float far, inout Chance chance)
+struct Picked
 {
-    Met met = Met.nothing();
-    float together = 0.0;
-    float clear = 1.0;
-    float chosen = 0.0;
+    uint of;
+    float chosen;
+    float together;
+    float clear;
+};
+
+Picked pickedAmong(float3 from, float3 along, float far, inout Chance chance)
+{
+    Picked picked;
+
+    picked.of = OF_THE_WHOLE;
+    picked.chosen = 0.0;
+    picked.together = 0.0;
+    picked.clear = 1.0;
 
     for (uint of = 0; of <= frame.murks; of++)
     {
@@ -236,23 +246,26 @@ Met metAmongAll(float3 from, float3 along, float far, inout Chance chance)
             continue;
         }
 
-        together += share;
-        clear *= 1.0 - share;
+        picked.together += share;
+        picked.clear *= 1.0 - share;
 
-        if (chance.one() * together < share)
+        if (chance.one() * picked.together < share)
         {
-            met.of = of;
-            chosen = share;
+            picked.of = of;
+            picked.chosen = share;
         }
     }
 
-    if (chosen <= 0.0)
-    {
-        return met;
-    }
+    return picked;
+}
 
-    met.share = 1.0 - clear;
-    met.far = metreWithin(met.of, from, along, far, chosen, chance.one());
+Met metIn(Picked picked, float3 from, float3 along, float far, float within)
+{
+    Met met = Met.nothing();
+
+    met.of = picked.of;
+    met.share = 1.0 - picked.clear;
+    met.far = metreWithin(met.of, from, along, far, picked.chosen, within);
 
     float before = 0.0;
 
@@ -261,16 +274,33 @@ Met metAmongAll(float3 from, float3 along, float far, inout Chance chance)
         before += of == met.of ? 0.0 : thickOver(of, from, along, met.far);
     }
 
-    met.weight = together * exp(-before) / met.share;
+    met.weight = picked.together * exp(-before) / met.share;
 
     return met;
 }
 
 public Met metSomewhere(float3 from, float3 along, float far, inout Chance chance)
 {
-    return frame.murks == 0
-        ? metInTheWhole(from, along, far, chance.one())
-        : metAmongAll(from, along, far, chance);
+    if (frame.murks == 0)
+    {
+        return metInTheWhole(from, along, far, chance.one());
+    }
+
+    Picked picked = pickedAmong(from, along, far, chance);
+
+    return picked.chosen > 0.0 ? metIn(picked, from, along, far, chance.one()) : Met.nothing();
+}
+
+public Met metInTurn(float3 from, float3 along, float far, float share, inout Chance chance)
+{
+    if (frame.murks == 0)
+    {
+        return metInTheWhole(from, along, far, share);
+    }
+
+    Picked picked = pickedAmong(from, along, far, chance);
+
+    return picked.chosen > 0.0 ? metIn(picked, from, along, far, share) : Met.nothing();
 }
 
 public Met metInTheMiddle(float3 from, float3 along, float far)

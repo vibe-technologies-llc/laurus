@@ -1,0 +1,114 @@
+use glam::{DVec3, Mat3, Vec3};
+use laurus_render::{Exposure, Fog, Form, Lamp, Murk, Sky, View};
+
+use crate::{
+    gpu_is_skipped,
+    lighting::{Lit, NIGHT, Square, floor, matt},
+    probed::{Compared, Differs, compared_in},
+};
+
+const AS_TRACED: Differs = Differs {
+    together: 0.04,
+    a_block: 0.12,
+    a_block_by_the_mean: 0.05,
+};
+
+const IN_A_MURK: Differs = Differs {
+    together: 0.13,
+    a_block: 0.3,
+    a_block_by_the_mean: 0.05,
+};
+const DUSTY: Fog = Fog {
+    lost_a_metre: 0.05,
+    reflects: Vec3::new(0.9, 0.6, 0.4),
+    forward: 0.4,
+    level: 6.0,
+    thins_over: 2.0,
+};
+
+fn aside(stops: f32) -> View {
+    View {
+        position: Vec3::new(0.0, 2.0, 9.0).as_dvec3(),
+        toward: Vec3::NEG_Z,
+        up: Vec3::Y,
+        vertical_field: 0.8,
+        exposure: Exposure::Held { stops },
+        white: None,
+        flat: None,
+    }
+}
+
+fn roof() -> Square {
+    Square {
+        centre: Vec3::new(-2.0, 4.0, 0.0),
+        right: Vec3::X * 2.0,
+        up: Vec3::NEG_Z * 3.0,
+        material: matt(0.3, 0.0),
+    }
+}
+
+const fn lamp() -> Lamp {
+    Lamp {
+        at: DVec3::new(1.0, 5.5, 0.0),
+        toward: Vec3::NEG_Y,
+        candela: Vec3::splat(1000.0),
+        radius: 0.05,
+        cone: None,
+    }
+}
+
+fn in_dust((lamps, sky): (&[Lamp], Sky), stops: f32) -> Compared {
+    let mut lit = Lit::of(&[floor(0.3), roof()]);
+
+    lit.fog = Some(DUSTY);
+
+    compared_in(lit, (lamps, sky), aside(stops))
+}
+
+#[test]
+fn light_falls_in_shafts_through_dust_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let noon = Sky {
+        toward_the_sun: Vec3::new(0.2, 1.0, 0.0).normalize(),
+        ..Sky::default()
+    };
+
+    for (light, stops) in [((&[][..], noon), 13.0), ((&[lamp()][..], NIGHT), 4.0)] {
+        in_dust(light, stops).is_within(&AS_TRACED);
+    }
+}
+
+#[test]
+fn a_coloured_murk_glows_with_the_light_that_falls_into_it_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.3), roof()]);
+    let round = Murk {
+        form: Form::Ball,
+        at: Vec3::new(0.5, 1.5, 0.0).as_dvec3(),
+        turned: Mat3::IDENTITY,
+        half: Vec3::new(2.5, 1.4, 1.5),
+        lost_a_metre: 0.6,
+        reflects: Vec3::new(0.2, 0.9, 0.4),
+        forward: 0.0,
+        thins_over: 0.5,
+    };
+
+    lit.murks = vec![
+        round,
+        Murk {
+            form: Form::Box,
+            at: Vec3::new(-3.0, 1.0, 0.0).as_dvec3(),
+            half: Vec3::new(1.0, 1.0, 1.0),
+            reflects: Vec3::new(0.9, 0.3, 0.2),
+            ..round
+        },
+    ];
+
+    compared_in(lit, (&[lamp()], NIGHT), aside(4.0)).is_within(&IN_A_MURK);
+}

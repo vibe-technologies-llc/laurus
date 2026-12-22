@@ -2,7 +2,6 @@ import shared.buffered;
 import shared.chance;
 import shared.fog;
 import shared.glanced;
-import shared.harmonics;
 import shared.haze;
 import shared.overcast;
 import shared.scattering;
@@ -19,11 +18,13 @@ public struct Airing
 };
 
 static const uint STREAM_OF_THE_GLANCES = 21;
+static const float ALIKE = 12.0;
 static const float LEAST_MIRRORED = 0.004;
 
 [[vk::binding(20, 0)]] RWTexture2D<float4> light;
 [[vk::binding(22, 0)]] Texture2D<float4> lit;
 [[vk::binding(23, 0)]] Texture2D<float4> ahead;
+[[vk::binding(24, 0)]] Texture2D<float4> shafts;
 [[vk::push_constant]] Airing airing;
 
 float3 mirroredBesides(uint2 pixel, Surface surface, Lobes lobes)
@@ -41,11 +42,31 @@ float3 mirroredBesides(uint2 pixel, Surface surface, Lobes lobes)
     return mirroring * (glanced.light - ahead[pixel].rgb) * glanced.share;
 }
 
-float3 foggedLight(Met met, float3 along)
+float3 airSeenBy(uint2 pixel, float share)
 {
-    float3 sun = sunlightAt(along * met.far) * met.phase(dot(along, frame.towardTheSun));
+    int2 size;
 
-    return met.colour() * (sun + meanGivenTheFirst(harmonics[0].rgb));
+    shafts.GetDimensions(size.x, size.y);
+
+    float2 at = (float2(pixel) + 0.5) * 0.5 - 0.5;
+    int2 corner = int2(floor(at));
+    float2 part = frac(at);
+    float3 sum = 0.0;
+    float together = 0.0;
+
+    for (uint tap = 0; tap < 4; tap++)
+    {
+        int2 aside = int2(tap & 1, tap >> 1);
+        float4 one = shafts[clamp(corner + aside, int2(0), size - 1)];
+        float2 near = lerp(1.0 - part, part, float2(aside));
+        float weight = (near.x * near.y + 1e-3)
+            * (one.a > 0.0 ? exp(-ALIKE * abs(one.a - share)) : 1e-6);
+
+        sum += one.rgb * weight;
+        together += weight;
+    }
+
+    return sum / together;
 }
 
 [shader("compute")]
@@ -78,12 +99,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (thereIsFog())
     {
-        Met met = metInTheMiddle(0.0, along, metresTo(pixel, through));
-
-        fogged.share = met.share;
-        fogged.far = met.far;
-        fogged.air = hazedBefore(along, met.far);
-        fog = foggedLight(met, along);
+        fogged = foggedBefore(along, metresTo(pixel, through));
+        fog = fogged.share > 0.0 ? airSeenBy(pixel, fogged.share) : float3(0.0);
     }
 
     found = frame.clouds.there != 0

@@ -53,6 +53,24 @@ float3 givenBackBy(Surface surface, float3 along)
         + (heard.behind + beyond) * lobes.diffuse * lobes.letsThrough;
 }
 
+float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chance)
+{
+    Met met = metSomewhere(from, along, far, chance);
+
+    if (met.share <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float3 place = from + along * met.far;
+    Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
+    float3 around = (heard.around + heard.behind) * 0.5
+        + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
+
+    return met.share
+        * (arrivingInTheFog(met, place, along, CANDIDATES, chance) + around * met.colour() * met.weight);
+}
+
 Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
 {
     Look look;
@@ -69,6 +87,12 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
     for (uint pane = 0; pane <= PANES_LOOKED_THROUGH; pane++)
     {
         Struck hit = struck(from, along, width, chance);
+
+        if (thereIsFog() && !any(absorbed > 0.0))
+        {
+            look.light += through
+                * givenBackByTheFog(from, along, hit.anything ? hit.far : metresOfNothing(from, along), chance);
+        }
 
         if (!hit.anything)
         {

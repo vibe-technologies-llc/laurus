@@ -14,7 +14,8 @@ use crate::{
     probes::{Atlases, Probed, Prober, Probes, knows_the_probes},
     scene::Lamp,
     shaders::{
-        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, shone, skyward,
+        Airing, Cascade, Celling, Gleam, Shining, Side, aired, beyond, celled, shafted, shone,
+        skyward,
     },
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
@@ -89,6 +90,7 @@ pub struct Shiner {
     celled: Compute,
     beyond: Compute,
     shone: Compute,
+    shafted: Compute,
     aired: Compute,
     prober: Prober,
 }
@@ -334,6 +336,7 @@ impl Shiner {
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
             beyond: Compute::new(device, &beyond::PROGRAM, &beyond::COMPUTE_MAIN)?,
             shone: Compute::new(device, &shone::PROGRAM, &shone::COMPUTE_MAIN)?,
+            shafted: Compute::new(device, &shafted::PROGRAM, &shafted::COMPUTE_MAIN)?,
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
         })
@@ -446,8 +449,12 @@ impl Shiner {
         let lit = pass.writes(shone::bound::LIGHT, blank);
         let ahead = pass.writes(shone::bound::AHEAD, blank_ahead);
 
+        let shafts = readied
+            .sees_fog()
+            .then(|| self.shafted(graph, (readied, shone, given), &shining, &mapped));
+
         Some(Lit {
-            light: self.aired(graph, (readied, given), harmonics, (lit, ahead)),
+            light: self.aired(graph, (readied, given), (lit, ahead), (harmonics, shafts)),
             harmonics,
             cells,
         })
@@ -472,12 +479,30 @@ impl Shiner {
         pass.writes(beyond::bound::BEHELD, blank)
     }
 
+    fn shafted<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        (readied, shone, given): (&Readied, &Shone, &Given),
+        shining: &Shining,
+        mapped: &Lights<'_>,
+    ) -> Picture {
+        let over = readied.fogged_over();
+        let blank = graph.picture(over, Format::FourHalves);
+        let mut pass = graph.compute(&self.shafted, over, &shining.bytes());
+
+        mapped.light(&mut pass, (shone, given));
+        pass.shares(shafted::bound::FRAME, &readied.frame)
+            .samples_with(shafted::bound::REPEATED, Sampler::SmoothRepeated);
+
+        pass.writes(shafted::bound::SHAFTS, blank)
+    }
+
     fn aired<'a>(
         &'a self,
         graph: &mut Graph<'a>,
         (readied, given): (&Readied, &Given),
-        harmonics: Records,
         (lit, ahead): (Picture, Picture),
+        (harmonics, shafts): (Records, Option<Picture>),
     ) -> Picture {
         let airing = Airing {
             in_floats: (!readied.reconstructs()).into(),
@@ -499,7 +524,8 @@ impl Shiner {
             )
             .reads_records(aired::bound::HARMONICS, harmonics)
             .reads(aired::bound::LIT, lit)
-            .reads(aired::bound::AHEAD, ahead);
+            .reads(aired::bound::AHEAD, ahead)
+            .reads(aired::bound::SHAFTS, shafts.unwrap_or(given.charts.sky));
         knows_the_heavens(&mut pass, &given.charts);
 
         pass.writes(aired::bound::LIGHT, blank)

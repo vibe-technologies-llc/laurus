@@ -30,6 +30,7 @@ mod projecting;
 mod rasterized;
 mod rays;
 mod reconstructing;
+mod shafted;
 mod shaping;
 mod starting;
 mod staying;
