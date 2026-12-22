@@ -158,7 +158,7 @@ fn sample_of(field: &Field) -> String {
         Kind::Number { least, most, .. } => number(1.0_f64.clamp(least, most)),
         Kind::Place => "vec(0, 1, 0)".to_owned(),
         Kind::Size | Kind::Colour => "vec(1, 1, 1)".to_owned(),
-        Kind::Text | Kind::Entity => "\"\"".to_owned(),
+        Kind::Text | Kind::Entity | Kind::Keys => "\"\"".to_owned(),
         Kind::OneOf(choices) => format!("\"{}\"", choices.first().copied().unwrap_or_default()),
     }
 }

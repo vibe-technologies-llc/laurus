@@ -8,6 +8,7 @@ use crate::{
     changes::Changes,
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     id::Known,
+    keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     manifest::{Manifest, is_a_name_within},
     merge::{Merge, Whose},
     prefab::Prefabs,
@@ -216,6 +217,7 @@ swing = { by = "the wind", times = [1, nan] }
 "#;
 const MOST_TURNS_ANSWERED: usize = 16;
 const CLIPS: &str = "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once\n";
+const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n";
 const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
 const BETWEEN_FILES: &str = "=====\n";
 const FILES: [&str; 2] = ["lantern", "gate"];
@@ -390,6 +392,43 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
                     && clip.from.max(clip.to) < MOST_FRAMES
                     && clip.frame_at(1e6) < MOST_FRAMES
                     && clip.seconds() < 1e6
+            }));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn keys_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text(
+        KEYS.split(BETWEEN_FILES),
+        [
+            " ", "\n", "\r\n", "-", "0", "3600", "3601", "1e7", "1e8", "NaN", "inf", "true",
+            "false", "linear", "in", "out", "in-out", "hold",
+        ]
+        .map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = Keys::read(text);
+
+        if let Ok(keys) = &read {
+            let again = Keys::read(&keys.written()).expect("keys");
+            let shown = keys
+                .iter()
+                .flat_map(|key| [key.at, key.at + 0.3])
+                .filter_map(|at| keys.at(at));
+
+            assert_eq!(&again, keys);
+            assert!(keys.count() <= MOST_KEYS);
+            assert!(
+                keys.iter()
+                    .all(|key| (0.0..=LONGEST_CUTSCENE).contains(&key.at))
+            );
+            assert!(shown.into_iter().all(|shown| match shown {
+                Keyed::Flag(_) => true,
+                Keyed::Number(number) => number.is_finite(),
+                Keyed::Three(three) => three.iter().all(|part| part.is_finite()),
             }));
         }
 

@@ -6,8 +6,8 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
-use laurus_interface::{Curve, Eases, Interface, Over, is_of_the_interface};
-use laurus_scene::Clock;
+use laurus_interface::{Eases, Interface, Over, is_of_the_interface};
+use laurus_scene::{Clock, Curve};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 const MOST_SECONDS: f64 = 3600.0;

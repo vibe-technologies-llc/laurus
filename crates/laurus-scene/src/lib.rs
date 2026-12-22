@@ -2,6 +2,7 @@ mod changed;
 mod changes;
 mod clips;
 mod clock;
+mod curve;
 mod elsewhere;
 mod error;
 mod following;
@@ -9,6 +10,7 @@ mod following;
 mod fuzzed;
 mod header;
 mod id;
+mod keys;
 mod manifest;
 mod merge;
 mod moment;
@@ -31,10 +33,12 @@ pub use crate::{
     changes::Changes,
     clips::{Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     clock::Clock,
+    curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
     header::{headed, undated},
     id::{Id, Known},
+    keys::{Key, Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS, Onward, Unkeyed},
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     moment::{Moment, Remembered},

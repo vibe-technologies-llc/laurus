@@ -17,7 +17,7 @@ mod worn;
 
 pub use crate::{
     drawn::{Corner, Drawn, Run, Source},
-    easing::{CURVES, Curve, Ease, Eased, Eases, Over},
+    easing::{Ease, Eased, Eases, Over},
     error::{Error, Result},
     faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{

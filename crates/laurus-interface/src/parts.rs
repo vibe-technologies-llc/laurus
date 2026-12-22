@@ -1,9 +1,6 @@
-use laurus_scene::Kind;
+use laurus_scene::{CURVES, Curve, EASED_OUT, Kind};
 
-use crate::{
-    easing::{CURVES, Curve, EASED_OUT},
-    speech::{given::Given, language::Number},
-};
+use crate::speech::{given::Given, language::Number};
 
 pub const STANDS: [&str; 9] = [
     "top-left",

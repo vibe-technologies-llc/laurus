@@ -2,6 +2,8 @@ use std::fmt;
 
 use toml::{Table, value::Array};
 
+use crate::keys::{Keys, Unkeyed};
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Nothing,
@@ -24,6 +26,7 @@ pub enum Kind {
     Colour,
     Text,
     Entity,
+    Keys,
     OneOf(&'static [&'static str]),
 }
 
@@ -41,6 +44,8 @@ pub enum Refused {
     OfAnotherKind,
     #[error("is past what can be used")]
     OutOfRange,
+    #[error("holds no keys: {0}")]
+    Unkeyed(Unkeyed),
 }
 
 const FARTHEST: f64 = 1e7;
@@ -69,6 +74,10 @@ impl Kind {
                 three.iter().all(|part| (0.0..=1.0).contains(part))
             }
 
+            (Self::Keys, Value::Text(text)) => {
+                return Keys::read(text).err().map(Refused::Unkeyed);
+            }
+
             (Self::OneOf(choices), Value::Text(text)) => choices.contains(&text.as_str()),
             _ => return Some(Refused::OfAnotherKind),
         };
@@ -94,6 +103,7 @@ impl fmt::Display for Kind {
             Self::Colour => formatter.write_str("three numbers from 0 to 1"),
             Self::Text => formatter.write_str("text"),
             Self::Entity => formatter.write_str("the id of an entity"),
+            Self::Keys => formatter.write_str("keys, one a line"),
             Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),
         }
     }

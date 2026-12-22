@@ -1049,7 +1049,7 @@ fn unsaid(kind: Kind) -> Value {
         Kind::Number { least, most, .. } => Value::Number(0.0_f64.clamp(least, most)),
         Kind::Place => Value::Three([0.0; 3]),
         Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
-        Kind::Text | Kind::Entity => Value::Text(String::new()),
+        Kind::Text | Kind::Entity | Kind::Keys => Value::Text(String::new()),
         Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
     }
 }

@@ -1,7 +1,6 @@
 use std::f64::consts::TAU;
 
-pub(crate) const EASED_OUT: &str = "out";
-pub const CURVES: [&str; 4] = ["linear", "in", EASED_OUT, "in-out"];
+use laurus_scene::Curve;
 
 const SHAKES_A_SECOND: [f64; 2] = [13.0, 17.0];
 const AS_AUTHORED: Eased = Eased {
@@ -9,35 +8,6 @@ const AS_AUTHORED: Eased = Eased {
     offset: [0.0; 2],
     grows: 1.0,
 };
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Curve {
-    #[default]
-    Linear,
-    In,
-    Out,
-    InOut,
-}
-
-impl Curve {
-    pub fn named(name: &str) -> Option<Self> {
-        let index = CURVES.iter().position(|known| *known == name)?;
-
-        Some([Self::Linear, Self::In, Self::Out, Self::InOut][index])
-    }
-
-    pub fn at(self, share: f64) -> f64 {
-        let share = if share > 0.0 { share.min(1.0) } else { 0.0 };
-
-        match self {
-            Self::Linear => share,
-            Self::In => share.powi(3),
-            Self::Out => 1.0 - (1.0 - share).powi(3),
-            Self::InOut if share < 0.5 => 4.0 * share.powi(3),
-            Self::InOut => 1.0 - (2.0 - 2.0 * share).powi(3) / 2.0,
-        }
-    }
-}
 
 pub trait Between: Copy {
     fn toward(self, to: Self, share: f64) -> Self;

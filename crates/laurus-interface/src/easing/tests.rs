@@ -1,41 +1,12 @@
-use super::{CURVES, Curve, Ease, Eased, Eases, Over};
+use laurus_scene::Curve;
 
-const SHARES: usize = 1000;
+use super::{Ease, Eased, Eases, Over};
 
 fn over(now: f64, seconds: f64, curve: Curve) -> Over {
     Over {
         now,
         seconds,
         curve,
-    }
-}
-
-#[test]
-fn every_curve_begins_at_nothing_ends_whole_and_stays_between() {
-    let curves: Vec<Curve> = CURVES
-        .iter()
-        .filter_map(|name| Curve::named(name))
-        .collect();
-
-    let halves = curves.iter().map(|curve| curve.at(0.5)).collect::<Vec<_>>();
-
-    assert_eq!(curves, [Curve::Linear, Curve::In, Curve::Out, Curve::InOut]);
-    assert_eq!(Curve::named("bounce"), None);
-    assert_eq!(halves, [0.5, 0.125, 0.875, 0.5]);
-
-    for curve in curves {
-        let all: Vec<f64> = (0..=SHARES)
-            .map(|step| curve.at(step as f64 / SHARES as f64))
-            .collect();
-
-        assert_eq!(curve.at(0.0), 0.0, "{curve:?}");
-        assert_eq!(curve.at(1.0), 1.0, "{curve:?}");
-        assert!(all.is_sorted(), "{curve:?}");
-        assert!(all.iter().all(|at| (0.0..=1.0).contains(at)), "{curve:?}");
-
-        for (beyond, held_to) in [(-1.0, 0.0), (2.0, 1.0), (f64::NAN, 0.0)] {
-            assert_eq!(curve.at(beyond), held_to, "{curve:?} {beyond}");
-        }
     }
 }
 
