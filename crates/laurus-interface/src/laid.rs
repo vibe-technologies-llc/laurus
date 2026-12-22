@@ -437,6 +437,46 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
         held_toward
     }
 
+    fn shared_among_fillers(
+        &mut self,
+        children: &[usize],
+        along: usize,
+        room: [f32; 2],
+    ) -> Vec<f32> {
+        let blocks = self.blocks;
+        let fillers: Vec<usize> = children
+            .iter()
+            .copied()
+            .filter(|child| blocks[*child].shape.fills)
+            .collect();
+        let alike = room[along] / fillers.len().max(1) as f32;
+
+        let shares = vec![alike; fillers.len()];
+
+        let Some(Grows { air, .. }) = self.grows.filter(|_| along == ACROSS && shares.len() > 1)
+        else {
+            return shares;
+        };
+        let mut on_one_line = room;
+
+        on_one_line[along] = AS_LONG_AS_IT_LIKES;
+
+        let needs: Vec<f32> = fillers
+            .iter()
+            .map(|child| {
+                let air = if blocks[*child].children.is_empty() {
+                    air
+                } else {
+                    0.0
+                };
+
+                self.outer(*child, on_one_line)[along] + air
+            })
+            .collect();
+
+        shared_by_need(&needs, room[along]).unwrap_or(shares)
+    }
+
     fn lay_along(&mut self, children: &[usize], along: usize, shape: &Shape, inside: Rect) {
         let across = 1 - along;
         let mut room = inside.size;
@@ -451,18 +491,16 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
             }
         }
 
-        let fillers = children
-            .iter()
-            .filter(|child| self.blocks[**child].shape.fills)
-            .count();
-        let of_a_filler = room[along] / fillers.max(1) as f32;
+        let mut fillers = self.shared_among_fillers(children, along, room).into_iter();
         let mut at = inside.at;
 
         for (size, child) in sizes.into_iter().zip(children) {
             let own = self.blocks[*child].shape;
             let mut size = size;
 
-            if own.fills {
+            if own.fills
+                && let Some(of_a_filler) = fillers.next()
+            {
                 let mut room = room;
 
                 room[along] = of_a_filler;
@@ -503,6 +541,43 @@ impl Shape {
         }
 
         room
+    }
+}
+
+fn shared_by_need(needs: &[f32], room: f32) -> Option<Vec<f32>> {
+    if needs.iter().sum::<f32>() > room {
+        return None;
+    }
+
+    let mut needing_more = vec![false; needs.len()];
+
+    loop {
+        let taken: f32 = needs
+            .iter()
+            .zip(&needing_more)
+            .filter_map(|(need, needs_more)| needs_more.then_some(need))
+            .sum();
+        let others = needing_more
+            .iter()
+            .filter(|needs_more| !**needs_more)
+            .count();
+
+        let alike = (room - taken) / others.max(1) as f32;
+        let before = needing_more.clone();
+
+        for (needs_more, need) in needing_more.iter_mut().zip(needs) {
+            *needs_more |= *need > alike;
+        }
+
+        if needing_more == before {
+            return Some(
+                needs
+                    .iter()
+                    .zip(needing_more)
+                    .map(|(need, needs_more)| if needs_more { *need } else { alike })
+                    .collect(),
+            );
+        }
     }
 }
 
@@ -617,6 +692,19 @@ mod tests {
         assert_eq!(rects[1].at, [0.0, 450.0]);
         assert_eq!(rects[2].size[0], 700.0);
         assert_eq!(rects[3].at, [900.0, 480.0]);
+    }
+
+    #[test]
+    fn a_filler_that_needs_more_than_its_share_takes_it_from_those_that_need_less() {
+        assert_eq!(
+            super::shared_by_need(&[100.0, 50.0, 90.0, 180.0], 480.0),
+            Some(vec![100.0, 100.0, 100.0, 180.0])
+        );
+        assert_eq!(
+            super::shared_by_need(&[10.0, 20.0], 100.0),
+            Some(vec![50.0, 50.0])
+        );
+        assert_eq!(super::shared_by_need(&[80.0, 80.0], 100.0), None);
     }
 
     #[test]

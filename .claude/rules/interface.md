@@ -112,6 +112,10 @@ bar.share = 0.5
   before runs over by as much, and nothing grows past the screen
   (`a_panel_grows_by_what_larger_words_lack_and_no_farther_than_the_screen`). A `share` stays the share it says, its words
   broken into more lines. At the size they are made nothing is laid out differently.
+- **What `fills` a row beside others parts it by what larger words need** (`shared_by_need`): each gets as much as the next, but
+  for one whose words would run over, which takes it from those with room to spare. Where nothing is larger, or all of them
+  together lack room, it is parted evenly
+  (`buttons_that_share_a_row_part_it_by_what_their_larger_words_need_and_evenly_otherwise`).
 - **What a panel came to in a room is remembered within one `Laying`** (`grown_to`) while words are larger, since growing
   works a panel out several times and each would work out all inside it again
   (`larger_words_are_asked_for_in_proportion_to_the_panels_however_deep_they_are`).

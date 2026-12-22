@@ -1481,6 +1481,52 @@ fn larger_words_take_more_room_and_what_is_around_them_gives_it() {
 }
 
 #[test]
+fn buttons_that_share_a_row_part_it_by_what_their_larger_words_need_and_evenly_otherwise() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let row = world
+        .spawn(Panel {
+            wide: Some(600.0),
+            high: Some(60.0),
+            holds: "across".to_owned(),
+            ..Panel::default()
+        })
+        .id();
+    let [short, long] = ["On", "Incomprehensibly"].map(|says| {
+        world
+            .spawn((
+                Panel {
+                    fills: true,
+                    ..Panel::default()
+                },
+                Words {
+                    says: says.to_owned(),
+                    size: 26.0,
+                    ..Words::default()
+                },
+                Button::default(),
+                ChildOf(row),
+            ))
+            .id()
+    });
+
+    let mut wide_at = |times: f32| {
+        interface.writes_larger(times);
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        [short, long].map(|of| interface.is_laid_in(of).expect("it is laid out").size[0])
+    };
+
+    let as_authored = wide_at(1.0);
+    let larger = wide_at(2.0);
+
+    assert_eq!(as_authored, [300.0, 300.0]);
+    assert!(larger[1] > 400.0, "{larger:?}");
+    assert!((larger[0] + larger[1] - 600.0).abs() < 0.01, "{larger:?}");
+}
+
+#[test]
 fn a_box_one_types_in_and_its_caret_are_as_large_as_its_words() {
     let mut world = World::new();
     let mut interface = Interface::default();

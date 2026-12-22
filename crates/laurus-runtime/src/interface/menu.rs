@@ -323,6 +323,31 @@ impl Layout {
         }
     }
 
+    fn cannot_be_changed(&mut self, list: Entity, setting: Setting, reason: &str, stage: &Stage) {
+        let shown = format!(
+            "{}    ·    {}",
+            setting.title_by(&self.speech),
+            stage.shown_by(&self.speech, setting, stage.setting(setting))
+        );
+
+        if stage.times_words_are_larger() > 1.0 {
+            self.said_in_full(list, &shown, INK);
+            self.said_in_full(list, reason, SECONDARY);
+
+            return;
+        }
+
+        let row = self.row(list, HIGH);
+
+        self.text(row, &shown, TYPE, INK, Some(WIDE_OF_WHAT_CANNOT_BE_CHANGED));
+
+        let reason = self.text(row, reason, TYPE, SECONDARY, None);
+
+        if let Some(mut words) = self.world.get_mut::<Words>(reason) {
+            words.wraps = true;
+        }
+    }
+
     fn says_what_upscales(&mut self, list: Entity, stage: &Stage) {
         for (said, colour) in stage
             .said_of_what_upscales_by(&self.speech)
@@ -921,21 +946,12 @@ impl Menu {
 
         for setting in self.page.settings() {
             if let Some(reason) = stage.unavailable(setting) {
-                let row = layout.row(self.list, HIGH);
-                let shown = format!(
-                    "{}    ·    {}",
-                    setting.title_by(&layout.speech),
-                    stage.shown_by(&layout.speech, setting, stage.setting(setting))
+                layout.cannot_be_changed(
+                    self.list,
+                    setting,
+                    &reason.said_by(&layout.speech),
+                    stage,
                 );
-
-                layout.text(row, &shown, TYPE, INK, Some(WIDE_OF_WHAT_CANNOT_BE_CHANGED));
-
-                let reason =
-                    layout.text(row, &reason.said_by(&layout.speech), TYPE, SECONDARY, None);
-
-                if let Some(mut words) = layout.world.get_mut::<Words>(reason) {
-                    words.wraps = true;
-                }
             } else {
                 layout.setting(self.list, setting, stage);
 
