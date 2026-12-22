@@ -30,7 +30,8 @@ float4 gathered(int2 block)
 {
     int2 middle = standsFor(block);
     Beside beside = Beside.at(middle, 1.0);
-    float4 sum = cameAndKept(middle);
+    float4 own = cameAndKept(middle);
+    float4 sum = own;
     float together = 1.0;
 
     for (int y = -1; y <= 1; y++)
@@ -44,10 +45,11 @@ float4 gathered(int2 block)
                 continue;
             }
 
-            float share = beside.heeds(at) * (x == 0 || y == 0 ? 0.5 : 0.25);
+            float near = x == 0 || y == 0 ? 0.5 : 0.25;
+            Heard heard = beside.hears(at, cameAndKept(at), own.zw);
 
-            sum += cameAndKept(at) * share;
-            together += share;
+            sum += heard.cameAndKept * near;
+            together += heard.share * near;
         }
     }
 
@@ -58,7 +60,8 @@ float4 widened(int2 block, int2 blocks)
 {
     int step = int(owing.step);
     Beside beside = Beside.at(standsFor(block), float(step * 2));
-    float4 sum = owedBefore[block] * KERNEL[0] * KERNEL[0];
+    float4 own = owedBefore[block];
+    float4 sum = own * KERNEL[0] * KERNEL[0];
     float together = KERNEL[0] * KERNEL[0];
 
     for (int y = -2; y <= 2; y++)
@@ -72,10 +75,11 @@ float4 widened(int2 block, int2 blocks)
                 continue;
             }
 
-            float share = beside.heeds(standsFor(at)) * KERNEL[abs(x)] * KERNEL[abs(y)];
+            float near = KERNEL[abs(x)] * KERNEL[abs(y)];
+            Heard heard = beside.hears(standsFor(at), owedBefore[at], own.zw);
 
-            sum += owedBefore[at] * share;
-            together += share;
+            sum += heard.cameAndKept * near;
+            together += heard.share * near;
         }
     }
 

@@ -11,6 +11,7 @@ static const float MOST_FRAMES = 32.0;
 static const float MOST_FRAMES_OF_WAVES = 8.0;
 static const float FRAMES_BEFORE_TRUSTED = 4.0;
 static const float SPARK = 3.0;
+static const float MOST_OWED = 128.0;
 static const float SPARK_BEHIND_GLASS = 5.0;
 
 struct Blending
@@ -54,6 +55,7 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
     float3 filled = 0.0;
     float together = 0.0;
     float farthest = 0.0;
+    float beside = 0.0;
     Own own;
 
     own.light = light[pixel];
@@ -70,6 +72,7 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
 
             own.mean += found / 9.0;
             own.square += found * found / 9.0;
+            beside += x == 0 && y == 0 ? 0.0 : found / 8.0;
 
             if (there.a >= 0.0
                 && abs(specular[at].a - roughness) < AS_ROUGH
@@ -87,7 +90,15 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual, float
         own.light = float4(filled / together, farthest);
     }
 
+    float expected = max(beside, usual);
+
     own.whole = luminance(own.light.rgb);
+
+    if (expected > 0.0)
+    {
+        own.whole = min(own.whole, MOST_OWED * expected);
+    }
+
     own.light.rgb *= min(1.0, spark * max(own.mean, usual) / max(luminance(own.light.rgb), 1e-6));
 
     return own;

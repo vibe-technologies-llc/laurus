@@ -2,15 +2,18 @@ import shared.buffered;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
+import shared.world;
 
 static const float KERNEL[3] = { 0.375, 0.25, 0.0625 };
 static const float SPREAD_OF_LIGHT = 2.0;
+static const float SPREAD_BEHIND_GLASS = 8.0;
 static const float HEED_OF_A_NEIGHBOUR_WHILE_STILL = 0.1;
 static const float A_MOVE_IN_PIXELS = 0.5;
 static const float SHARPEST = 128.0;
 static const float SHARPEST_WHILE_YOUNG = 8.0;
 static const float FRAMES_OF_YOUTH = 16.0;
 static const float PIXELS_A_LOBE_SPREADS_OVER = 160.0;
+static const float PIXELS_A_LOBE_SPREADS_OVER_BEHIND_GLASS = 2.0;
 static const float PIXELS_A_LOBE_SPREADS_OVER_WHILE_YOUNG = 6.0;
 static const float PIXELS_A_LOBE_SPREADS_OVER_WHILE_MOVING = 2.0;
 
@@ -30,6 +33,15 @@ struct Smoothing
 float squareOf(float value)
 {
     return value * value;
+}
+
+bool isAPane(int2 pixel, float roughness)
+{
+    Surface surface;
+
+    surface.transmitsAs(diffuse[pixel].a);
+
+    return roughness < SMOOTH_AS_A_MIRROR && surface.transmission > 0.0 && !surface.waved;
 }
 
 struct Around
@@ -102,8 +114,10 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 plane = unfolded(turned.zw);
     float3 place = throughPixel(float2(pixel) + 0.5 - frame.jitter) * far;
     float roughness = specular[pixel].a;
+    bool isBehindGlass = isAPane(int2(pixel), roughness);
     Around around = aroundOf(int2(pixel));
-    float2 deviation = sqrt(max(around.variance, 0.0)) * SPREAD_OF_LIGHT;
+    float2 deviation = sqrt(max(around.variance, 0.0))
+        * float2(SPREAD_OF_LIGHT, isBehindGlass ? SPREAD_BEHIND_GLASS : SPREAD_OF_LIGHT);
     float2 own = float2(luminance(scattered.rgb), luminance(mirrored.rgb));
     float2 held = min(around.nextBrightest / max(own, 1e-6), 1.0);
 
@@ -117,7 +131,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 grown = saturate((moments[pixel].zw - 1.0) / FRAMES_OF_YOUTH);
     float moves = saturate(length(motion[pixel].xy) / A_MOVE_IN_PIXELS);
     float lobe = max(
-        roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER,
+        max(roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER, isBehindGlass ? PIXELS_A_LOBE_SPREADS_OVER_BEHIND_GLASS : 0.0),
         max(
             PIXELS_A_LOBE_SPREADS_OVER_WHILE_YOUNG * (1.0 - grown.y),
             PIXELS_A_LOBE_SPREADS_OVER_WHILE_MOVING * moves));

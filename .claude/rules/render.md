@@ -335,18 +335,27 @@ guard, so what it learnt of probes is read before those are built.
 - **The filters may lose light, and what they lose is paid back.** A noisy bright pixel is averaged down by the dark ones around
   it, and they, being quiet, refuse it: a filter that spares no specks loses light, up to half where few paths find any. So
   `blended` also mixes how bright each frame was before anything was held down (`whole`), `owed` widens that and the filtered
-  light side by side at half of each side, over one surface and hardly beyond it (`Beside`), asking nothing about how bright either is,
+  light side by side at half of each side, over one surface (`Beside`), asking nothing about how bright either is,
   and `repaid` lifts the filtered light by what the one is above the other
   (`a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end`). Energy is so spread over some fifty pixels and
   never handed back to the pixel it was taken from: one brighter than what is about it is lifted by no more than they are.
   It is at most `MOST_REPAID` times, and less where a pixel was only just seen, or the few paths of a first frame show as blotches.
   What a smooth surface mirrors, or lets through, is not lifted: panes side by side show different things.
+- **What a lamp is owed stays with the lamp.** Another surface is heard hardly at all (`HEED_OF_ANOTHER_SURFACE`) and as no brighter
+  than the one that hears it (`hears`), or what a bright lantern is owed draws a lattice of light on the dim wall behind. Not
+  at all would leave blades of grass, each a surface alone, unpaid. A frame counts for at most `MOST_OWED` times what is around it or
+  was there, so that a path of a kind hardly ever found does not light what is about it; where all of that is black there is nothing to measure by, and it counts
+  whole: at first sight most pixels of a room lit by a bounce are black, and held to them it stayed dark.
 - **A speck is stopped in three places, and none of them loses it.** `blended` holds a sample to `SPARK` times what is around it or was
   there, whichever is more, and to more behind glass (`SPARK_BEHIND_GLASS`), where nothing is paid back; `smoothed` holds a pixel to its second brightest neighbour
   before each widening, but for what a smooth surface mirrors, and judges by a pixel's own spread, so the bright cannot pour into
   the dark; and `resolved` averages pressed light, half as much as the display will (`PRESSED`). Wires one pixel wide beside a
   bulb grow dimmer by it. The rule is that no pixel is far brighter than the brightest the truth has within two pixels
   (`woven_cloth_played_live_has_no_pixel_far_brighter_than_any_the_truth_has_about_it`).
+- **What is seen through a pane is spread over two pixels, still or not** (`isAPane`, `PIXELS_A_LOBE_SPREADS_OVER_BEHIND_GLASS`), and
+  refuses less for being bright (`SPREAD_BEHIND_GLASS`): it is neither reused nor paid back, and unspread a shop window
+  is grain. Writing on the glass is softer for it. An opaque mirror and water are left sharp
+  (`what_is_not_drawn_still_throws_its_shadow_and_is_still_reflected`).
 - **The first widening is the history**, so while a pixel stands still its neighbours are heeded a tenth there
   (`HEED_OF_A_NEIGHBOUR_WHILE_STILL`), or each frame would blur what the last one had blurred. Moving, they are heeded whole
   and what is mirrored spreads two pixels at least, or the rows of a shop window tear into streaks.
@@ -407,23 +416,23 @@ guard, so what it learnt of probes is read before those are built.
 
   | View | Error, still | Light | All but the brightest | Error, walked | Light |
   |---|---|---|---|---|---|
-  | sponza atrium | 0.018 | −1.0 % | −1.0 % | | |
-  | sponza arcade | 0.086 | −5.6 % | −3.2 % | 0.473 | −10.1 % |
-  | sponza gallery | 0.037 | −2.9 % | −2.8 % | 0.081 | −1.7 % |
-  | intel-sponza nave | 0.032 | −14.7 % | −2.6 % | | |
-  | intel-sponza aisle | 0.097 | −20.8 % | −5.8 % | 0.310 | −24.6 % |
-  | intel-sponza lanterns | 0.033 | −19.0 % | −3.5 % | | |
-  | bistro terrace | 0.253 | +0.8 % | −3.2 % | | |
-  | bistro bakery | 0.150 | −6.2 % | −6.8 % | 0.975 | −7.0 % |
-  | bistro-day | 0.205 | −3.7 % | −2.6 % | | |
-  | sponza-night | 0.024 | −2.0 % | −1.7 % | | |
-  | valley meadow | 0.085 | −6.9 % | −6.9 % | 0.325 | −7.0 % |
+  | sponza atrium | 0.019 | −1.0 % | −1.1 % | | |
+  | sponza arcade | 0.085 | −6.4 % | −4.2 % | 0.467 | −11.0 % |
+  | sponza gallery | 0.038 | −2.9 % | −2.7 % | 0.079 | −1.9 % |
+  | intel-sponza nave | 0.031 | −14.7 % | −3.2 % | | |
+  | intel-sponza aisle | 0.101 | −20.3 % | −6.6 % | 0.313 | −24.3 % |
+  | intel-sponza lanterns | 0.031 | −18.7 % | −4.3 % | | |
+  | bistro terrace | 0.266 | +0.0 % | −2.0 % | | |
+  | bistro bakery | 0.182 | −5.7 % | −5.6 % | 1.022 | −5.9 % |
+  | bistro-day | 0.204 | −3.8 % | −2.6 % | | |
+  | sponza-night | 0.024 | −1.9 % | −1.6 % | | |
+  | valley meadow | 0.096 | −7.7 % | −7.7 % | 0.316 | −7.8 % |
 
   The arcade is walked at 0.3 m/s, there being a wall ahead. What intel-sponza lacks is in its flames and the cracks of its doors, a
   thousandth of the picture that holds much of its light; what the arcade lacks is in slivers of sun below its curtains.
   Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
-  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.4 and 0.6, meadow 0.0 and
-  0.3, gallery 0.1 and 0.2, bakery 3.1 and 2.1.
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.3 and 0.7, meadow 0.0 and
+  0.3, gallery 0.1 and 0.3, bakery 2.9 and 2.4.
   Reuse and filters take `lit` 1.4 to 6 ms, `smoothed` 1.3 to 1.4, `owed` 0.4 to 0.5, `blended` 0.16 and `composed` and `repaid` 0.04
   each on a Radeon at that size. What is kept between frames is 48 bytes a pixel of
   reservoirs and 60 of pictures, 100 MB in all where each pixel is traced, and 4 more where there is fog.

@@ -7,7 +7,6 @@ import shared.viewed;
 static const float MOST_REPAID = 8.0;
 static const float MOST_REPAID_AT_FIRST_SIGHT = 2.5;
 static const float FRAMES_BEFORE_ALL_IS_REPAID = 16.0;
-static const float LEAST_LIGHT = 1e-6;
 
 [[vk::binding(20, 0)]] Texture2D<float4> scatteredLight;
 [[vk::binding(21, 0)]] Texture2D<float4> mirroredLight;
@@ -28,10 +27,10 @@ float2 repaidAt(int2 pixel, float2 own)
         for (int x = 0; x <= 1; x++)
         {
             int2 block = min(pixel / 2 + int2(x, y) * (pixel & 1), blocks - 1);
-            float share = beside.heeds(standsFor(block));
+            Heard heard = beside.hears(standsFor(block), owed[block], own);
 
-            sum += owed[block] * share;
-            together += share;
+            sum += heard.cameAndKept;
+            together += heard.share;
         }
     }
 
