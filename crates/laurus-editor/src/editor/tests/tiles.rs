@@ -21,6 +21,13 @@ const ALT: Modifiers = Modifiers {
     logo: false,
 };
 
+const CONTROL_AND_SHIFT: Modifiers = Modifiers {
+    control: true,
+    shift: true,
+    alt: false,
+    logo: false,
+};
+
 const FLAT_TILES: &str = "laurus = \"scene\"
 version = 1
 
@@ -104,18 +111,22 @@ impl Driven {
     }
 
     fn says_how_its_tiles_feel(&mut self, feels: &str) {
-        let feels = toml::Value::from(feels);
+        self.says_of_its_tiles("feels", feels);
+    }
+
+    fn says_of_its_tiles(&mut self, field: &str, text: &str) {
+        let text = toml::Value::from(text);
 
         self.editor
             .bench
             .document
             .as_mut()
             .expect("a document")
-            .edit("feels", None, |editing| {
+            .edit("tiles", None, |editing| {
                 if let Some(written) = editing.entity(&id("ground"))
                     && let Some(table) = written.parts.get_mut(Tilemap::NAME)
                 {
-                    table.insert("feels".to_owned(), feels);
+                    table.insert(field.to_owned(), text);
                 }
             });
         self.frame(&[]);
@@ -500,6 +511,71 @@ fn how_tiles_feel_that_makes_no_sense_is_said_and_never_thrown_away_by_a_click()
 
     assert!(warned, "{:?}", driven.said());
     assert_eq!(driven.tilemap().feels, begun);
+}
+
+#[test]
+fn a_kind_that_is_gone_is_said_in_the_bar_and_only_its_name_is_passed_over() {
+    let Some(mut driven) = Driven::over_tiles("tiles-felt-as-one-gone") else {
+        return;
+    };
+
+    driven.says_how_its_tiles_feel("platform 6\nopen moss 4\n");
+    driven.click_on("Say how each tile feels");
+    driven.click_on("Lay a ladder");
+    driven.click(driven.over_the_tile(5, [0.0, 0.0]));
+    driven.frame(&[]);
+
+    let warned = driven.said().iter().any(|said| {
+        *said == "moss in line 2 of how a tilemap feels is none of its kinds and is passed over"
+    });
+
+    assert!(warned, "{:?}", driven.said());
+    assert_eq!(
+        driven.tilemap().feels,
+        "platform 6\nopen moss 4\nladder 5\n"
+    );
+}
+
+#[test]
+fn a_kind_renamed_or_taken_out_in_the_palette_leaves_every_tile_feeling_as_it_did_in_one_deed() {
+    let Some(mut driven) = Driven::over_tiles("tiles-felt-by-kind") else {
+        return;
+    };
+    let kinds = "planks 4 5 6\n";
+    let begun = "platform planks\nopen 5\n";
+
+    driven.says_of_its_tiles("kinds", kinds);
+    driven.says_how_its_tiles_feel(begun);
+    driven.click_on("planks");
+    driven.writes_over("Name of the kind", "boards");
+    driven.press(Key::Enter);
+    driven.frame(&[]);
+
+    let renamed = driven.tilemap();
+    let deed = driven.document().can_undo();
+
+    driven.press_with_control(Key::KeyZ);
+
+    let undone = driven.tilemap();
+
+    driven.press_with(CONTROL_AND_SHIFT, Key::KeyZ);
+    driven.click_on("Take out the kind");
+
+    let taken_out = driven.tilemap();
+
+    driven.press_with_control(Key::KeyZ);
+
+    let back = driven.tilemap();
+
+    assert_eq!(renamed.kinds, "boards 4 5 6\n");
+    assert_eq!(renamed.feels, "platform boards\nopen 5\n");
+    assert_eq!(deed, Some("rename a kind of tile"));
+    assert_eq!([&*undone.kinds, &*undone.feels], [kinds, begun]);
+    assert_eq!(
+        [&*taken_out.kinds, &*taken_out.feels],
+        ["", "platform 4 6\nopen 5\n"]
+    );
+    assert_eq!(back, renamed);
 }
 
 #[test]

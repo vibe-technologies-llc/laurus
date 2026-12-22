@@ -714,7 +714,12 @@ itself is `2d.md`).
   `ladder` and the slopes and ceilings of a whole tile and of the two halves of a gentle one, both ways. One drag is one deed,
   the text stays what is stored, and heights between are written in the inspector and kept
   (`a_feel_laid_by_a_click_or_a_drag_over_the_palette_is_written_as_text_and_undone_as_one`). **Text that makes no sense is said in
-  the bar and no click touches it** (`how_tiles_feel_that_makes_no_sense_is_said_and_never_thrown_away_by_a_click`).
+  the bar and no click touches it** (`how_tiles_feel_that_makes_no_sense_is_said_and_never_thrown_away_by_a_click`); a kind it
+  names that is gone is said there too, and clicks go on around it
+  (`a_kind_that_is_gone_is_said_in_the_bar_and_only_its_name_is_passed_over`).
+- **Renaming a kind and taking one out keep how its tiles feel in the same deed** (`Says::followed_by`, *How tiles feel* in `2d.md`;
+  `a_kind_renamed_or_taken_out_in_the_palette_leaves_every_tile_feeling_as_it_did_in_one_deed`). Where the text could not say
+  it, as two feels for one kind, neither is written and the bar says why.
 - **The pointer meets the tilemap's own plane** (`cell_under`), not what is drawn at the pixel, so it is answered in the
   same frame and a test needs no window. A stroke keeps the standing it began with, so a map that grows up or left under
   it is not met a frame late where its place has moved. The cells it would lay are outlined in `ACCENT`, the map's

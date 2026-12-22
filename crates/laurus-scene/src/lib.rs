@@ -49,7 +49,7 @@ pub use crate::{
     cycles::{Cycle, Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
-    feels::{Feel, Feels, MOST_TILES_FELT},
+    feels::{Feel, Feels, MOST_TILES_FELT, NamesNoKind},
     felt::{Bulk, Edges, FeltTiles, Side, leans_alike},
     form::{Form, Grids},
     header::{headed, undated},

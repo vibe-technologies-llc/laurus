@@ -24,7 +24,7 @@ use laurus_render::{
     ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
     Stillness, Texels, TextureId, Textured, World,
 };
-use laurus_scene::{Cycles, Sprite, Standing, Tilemap, Tiles};
+use laurus_scene::{Cycles, Feels, Sprite, Standing, Tilemap, Tiles};
 use parking_lot::Mutex;
 
 pub use crate::sprites::{
@@ -51,6 +51,7 @@ use crate::{
 
 const BRINGS_A_SPRITE: &str = "laurus-sprites";
 const METRES_A_LAYER: f64 = 0.01;
+const MOST_NAMES_PASSED_OVER_TOLD: usize = 8;
 const CUT_BELOW: u8 = 128;
 const SHARE_CUT_BELOW: f32 = 0.5;
 const PLACED_BEYOND_THE_EDGES: f64 = 0.5;
@@ -779,6 +780,14 @@ impl Tiled {
                 );
             })
             .unwrap_or_default();
+
+        for passed_over in Feels::of(asked)
+            .iter()
+            .flat_map(|feels| feels.passed_over())
+            .take(MOST_NAMES_PASSED_OVER_TOLD)
+        {
+            tracing::warn!(%passed_over, tileset = asked.tileset, "a tilemap says how a kind of tile feels that it does not have");
+        }
 
         Self {
             asked: asked.clone(),

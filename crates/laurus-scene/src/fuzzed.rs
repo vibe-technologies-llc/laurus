@@ -469,6 +469,7 @@ fn how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused() {
             "slope",
             "ceiling",
             "grass",
+            "turf",
             "0",
             "1",
             "0.3",
@@ -486,8 +487,31 @@ fn how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused() {
         if let Ok(feels) = &read {
             let again = Feels::read(&feels.written(), &kinds).expect("how tiles feel");
             let felt = tiles.felt(feels);
+            let renamed = kinds.renamed(0, "turf").expect("another name");
+            let waits_for_turf = feels.passed_over().iter().any(|gone| gone.word == "turf");
 
-            assert_eq!(&again, feels);
+            let becomes = [
+                (Ok(again.clone()), &kinds),
+                (
+                    feels.with_a_kind_renamed(["grass", "turf"], &renamed),
+                    &renamed,
+                ),
+                (feels.without_a_kind(&kinds, 0), &kinds.without(0)),
+            ];
+
+            assert_eq!(again.written(), feels.written());
+
+            for (becomes, kinds) in becomes {
+                let Ok(becomes) = becomes else {
+                    continue;
+                };
+
+                assert!(Feels::read(&becomes.written(), kinds).is_ok());
+                assert!(
+                    waits_for_turf
+                        || (0..64).all(|tile| becomes.of_tile(tile) == feels.of_tile(tile))
+                );
+            }
 
             for (tile, feel) in [(21, Feel::Ladder), (31, Feel::Whole)] {
                 if let Ok(said) = feels.felt_as(&kinds, tile, feel) {

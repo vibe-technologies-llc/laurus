@@ -1,4 +1,4 @@
-use super::{Feel, Feels, MOST_TILES_FELT};
+use super::{Feel, Feels, MOST_TILES_FELT, NamesNoKind};
 use crate::{error::Error, kinds::Kinds, parts::Tilemap};
 
 fn read(text: &str) -> Feels {
@@ -37,7 +37,10 @@ fn what_makes_no_sense_of_how_tiles_feel_is_refused_by_what_is_wrong_with_it() {
         refused("slope 0 1.5 4"),
         Error::NotASlope { line: 1 }
     ));
-    assert!(matches!(refused("open grass"), Error::NoTileOrKind { .. }));
+    assert!(matches!(
+        refused("open 4:"),
+        Error::NoTileOrKind { line: 1, .. }
+    ));
     assert!(matches!(
         refused("open 1-4\nladder 3"),
         Error::TileFeltTwice { tile: 3 }
@@ -123,4 +126,116 @@ fn a_tile_past_as_many_as_may_be_felt_is_refused_and_the_text_is_left() {
         most.felt_as(&Kinds::default(), 1 << 20, Feel::Open),
         Err(Error::TooManyTilesFelt { .. })
     ));
+}
+
+fn feels_alike(one: &Feels, other: &Feels) -> bool {
+    (0..64).all(|tile| one.of_tile(tile) == other.of_tile(tile))
+}
+
+#[test]
+fn a_kind_that_is_not_there_is_passed_over_and_all_else_that_is_said_holds() {
+    let kinds = Kinds::read("planks 4 5 6").expect("kinds");
+    let text = "platform planks\nopen grass 16\n\nladder 9 grass\n";
+
+    let feels = Feels::read(text, &kinds).expect("how tiles feel");
+    let gone = |line| NamesNoKind {
+        line,
+        word: "grass".to_owned(),
+    };
+
+    assert_eq!(feels.passed_over(), [gone(2), gone(4)]);
+    assert_eq!(feels.of_tile(5), Feel::Platform);
+    assert_eq!(feels.of_tile(16), Feel::Open);
+    assert_eq!(feels.of_tile(9), Feel::Ladder);
+
+    let laid = feels.felt_as(&kinds, 30, Feel::Open).expect("another feel");
+
+    assert_eq!(
+        laid.written(),
+        "platform planks\nopen grass 16 30\nladder 9 grass\n"
+    );
+}
+
+#[test]
+fn a_kind_renamed_is_named_so_in_how_tiles_feel_and_nothing_feels_otherwise() {
+    let kinds = Kinds::read("planks 4 5 6\nmud 7 8").expect("kinds");
+    let after = kinds.renamed(0, "boards").expect("another name");
+    let renamed = |text: &str, to: [&str; 2], after: &Kinds| {
+        let feels = Feels::read(text, &kinds).expect("how tiles feel");
+        let renamed = feels.with_a_kind_renamed(to, after).expect("the same");
+
+        assert!(feels_alike(&feels, &renamed), "{text}");
+
+        renamed.written()
+    };
+
+    assert_eq!(
+        renamed(
+            "platform planks 12-10\nopen 5 mud\n",
+            ["planks", "boards"],
+            &after
+        ),
+        "platform boards 12-10\nopen 5 mud\n"
+    );
+    assert_eq!(
+        renamed(
+            "platform planks\nopen boards\nladder boards 9\n",
+            ["planks", "boards"],
+            &after
+        ),
+        "platform boards\nladder 9\n"
+    );
+    assert_eq!(
+        renamed("open mud\n\n", ["planks", "boards"], &after),
+        "open mud\n"
+    );
+}
+
+#[test]
+fn a_kind_given_the_name_the_text_already_says_takes_the_feel_that_waited_for_it() {
+    let kinds = Kinds::read("turf 4 5").expect("kinds");
+    let after = kinds.renamed(0, "grass").expect("another name");
+
+    let feels = Feels::read("open grass\n", &kinds).expect("how tiles feel");
+    let renamed = feels
+        .with_a_kind_renamed(["turf", "grass"], &after)
+        .expect("the same text");
+    let twice = Feels::read("open grass\nladder grass\n", &kinds).expect("how tiles feel");
+
+    assert_eq!(renamed.written(), "open grass\n");
+    assert!(!feels.passed_over().is_empty() && renamed.passed_over().is_empty());
+    assert_eq!(renamed.of_tile(4), Feel::Open);
+    assert!(matches!(
+        twice.with_a_kind_renamed(["turf", "grass"], &after),
+        Err(Error::TileFeltTwice { .. })
+    ));
+}
+
+#[test]
+fn the_tiles_of_a_kind_taken_out_feel_as_they_did_by_number_and_only_where_that_must_be_said() {
+    let kinds = Kinds::read("planks 4 5 6 8\nmud 9").expect("kinds");
+    let left = |text: &str| {
+        let feels = Feels::read(text, &kinds).expect("how tiles feel");
+        let left = feels.without_a_kind(&kinds, 0).expect("the rest");
+
+        assert!(feels_alike(&feels, &left), "{text}");
+        assert!(left.passed_over().is_empty(), "{text}");
+
+        left.written()
+    };
+
+    assert_eq!(
+        left("platform planks 12-10\nopen mud\n"),
+        "platform 4-6 8 12-10\nopen mud\n"
+    );
+    assert_eq!(
+        left("slope 0 0.5 planks\nladder 5\nopen 7\n"),
+        "slope 0 0.5 4 6 8\nladder 5\nopen 7\n"
+    );
+    assert_eq!(
+        left("platform planks\nwhole 5 20\n"),
+        "platform 4 6 8\nwhole 20\n"
+    );
+    assert_eq!(left("whole planks\nopen 5\n"), "open 5\n");
+    assert_eq!(left("open mud 3\n"), "open mud 3\n");
 }

@@ -1,5 +1,5 @@
 use egui::{Color32, Image, Pos2, Rect, RichText, TextEdit, Ui, load::SizedTexture, pos2, vec2};
-use laurus_scene::{Error as Unread, Kinds, LaidOut, Layout, Sides};
+use laurus_scene::{Error as Unread, Feels, Kinds, LaidOut, Layout, Sides};
 
 use super::{
     Asked, Set,
@@ -75,7 +75,12 @@ fn picture_of(set: &Set, tile: u32) -> Image<'static> {
 }
 
 impl Naming {
-    fn show(&mut self, ui: &mut Ui, tiling: &mut Tiling, kinds: &Kinds) -> Option<Asked> {
+    fn show(
+        &mut self,
+        ui: &mut Ui,
+        tiling: &mut Tiling,
+        (kinds, feels): (&Kinds, Option<&Feels>),
+    ) -> Option<Asked> {
         let at = tiling.kind_among(kinds)?;
         let named = kinds.at(at)?.name();
 
@@ -95,13 +100,21 @@ impl Naming {
             return None;
         }
 
-        let renamed = kinds.renamed(at, &typed);
+        let says = kinds.renamed(at, &typed).and_then(|renamed| {
+            Says::followed_by(renamed, feels, |feels, renamed| {
+                feels.with_a_kind_renamed([named, &typed], renamed)
+            })
+        });
 
-        if renamed.is_ok() {
+        if says.is_ok() {
             tiling.paints_with(&typed);
         }
 
-        Some(once(RENAMES, renamed))
+        Some(Asked {
+            deed: RENAMES,
+            hand: None,
+            says,
+        })
     }
 }
 
@@ -158,7 +171,7 @@ pub fn row(
     ui: &mut Ui,
     tiling: &mut Tiling,
     naming: &mut Naming,
-    (kinds, set): (&Kinds, &Set),
+    (kinds, feels, set): (&Kinds, Option<&Feels>, &Set),
 ) -> Option<Asked> {
     let mut asked = None;
 
@@ -199,7 +212,7 @@ pub fn row(
 
         ui.add_space(look::PAD);
 
-        if let Some(renamed) = naming.show(ui, tiling, kinds) {
+        if let Some(renamed) = naming.show(ui, tiling, (kinds, feels)) {
             asked = Some(renamed);
         }
 
@@ -221,12 +234,23 @@ pub fn row(
         }
 
         if look::icon_button(ui, Icon::Remove, "Take out the kind")
-            .on_hover_text("Take out the kind; its tiles stay where they are")
+            .on_hover_text("Take out the kind; its tiles stay where they are and feel as they did")
             .clicked()
         {
-            tiling.kind = None;
-            tiling.marks = Marks::Nothing;
-            asked = Some(once(TAKES_OUT, Ok(kinds.without(chosen))));
+            let says = Says::followed_by(kinds.without(chosen), feels, |feels, _| {
+                feels.without_a_kind(kinds, chosen)
+            });
+
+            if says.is_ok() {
+                tiling.kind = None;
+                tiling.marks = Marks::Nothing;
+            }
+
+            asked = Some(Asked {
+                deed: TAKES_OUT,
+                hand: None,
+                says,
+            });
         }
 
         if tiling.marks == Marks::Sides

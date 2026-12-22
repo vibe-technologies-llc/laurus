@@ -34,6 +34,7 @@ use crate::{
 
 const MOST_TEXELS_ACROSS_A_SET: u32 = 2048;
 const MOST_BYTES_OF_A_SET: u64 = 1 << 26;
+const MOST_NAMES_PASSED_OVER_SAID: usize = 3;
 const SHARE_OF_THE_VIEW_A_PALETTE_TAKES: f32 = 0.4;
 const LAYS: [Key; 5] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
 
@@ -564,12 +565,25 @@ fn bar(
                 Some((Ok(set), kinds, feels)) => {
                     match kinds {
                         Ok(kinds) => {
-                            asked = kinds::row(ui, tiling, &mut choosing.naming, (kinds, set));
+                            asked = kinds::row(
+                                ui,
+                                tiling,
+                                &mut choosing.naming,
+                                (kinds, feels.ok(), set),
+                            );
                         }
 
                         Err(unread) => {
                             ui.label(RichText::new(unread.to_string()).color(look::WARNING));
                         }
+                    }
+
+                    for passed_over in feels
+                        .iter()
+                        .flat_map(|feels| feels.passed_over())
+                        .take(MOST_NAMES_PASSED_OVER_SAID)
+                    {
+                        ui.label(RichText::new(passed_over.to_string()).color(look::WARNING));
                     }
 
                     if let (Ok(_), Err(unread)) = (kinds, feels) {

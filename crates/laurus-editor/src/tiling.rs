@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 
 use glam::{DVec3, Vec3};
-use laurus_scene::{Feel, Feels, Id, Kinds, Painted, Part, Place, Standing, Tilemap, Tiles};
+use laurus_scene::{
+    Error as Unread, Feel, Feels, Id, Kinds, Painted, Part, Place, Standing, Tilemap, Tiles,
+};
 use toml::Table;
 
 use crate::{
@@ -66,6 +68,7 @@ pub struct Tiling {
 pub enum Says {
     Kinds(Kinds),
     Feels(Feels),
+    KindsAndFeels(Kinds, Feels),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,17 +183,31 @@ impl Default for Tiling {
 }
 
 impl Says {
-    const fn field(&self) -> &'static str {
-        match self {
-            Self::Kinds(_) => KINDS,
-            Self::Feels(_) => FEELS,
-        }
+    pub fn followed_by(
+        kinds: Kinds,
+        feels: Option<&Feels>,
+        follow: impl FnOnce(&Feels, &Kinds) -> Result<Feels, Unread>,
+    ) -> Result<Self, Unread> {
+        let Some(before) = feels else {
+            return Ok(Self::Kinds(kinds));
+        };
+        let after = follow(before, &kinds)?;
+
+        Ok(if after.written() == before.written() {
+            Self::Kinds(kinds)
+        } else {
+            Self::KindsAndFeels(kinds, after)
+        })
     }
 
-    fn written(&self) -> String {
+    fn written(&self) -> Vec<(&'static str, String)> {
         match self {
-            Self::Kinds(kinds) => kinds.written(),
-            Self::Feels(feels) => feels.written(),
+            Self::Kinds(kinds) => vec![(KINDS, kinds.written())],
+            Self::Feels(feels) => vec![(FEELS, feels.written())],
+
+            Self::KindsAndFeels(kinds, feels) => {
+                vec![(KINDS, kinds.written()), (FEELS, feels.written())]
+            }
         }
     }
 }
@@ -367,8 +384,7 @@ pub fn says_of_its_tiles(
     (deed, hand): (&'static str, Option<Hand>),
     says: &Says,
 ) {
-    let field = says.field();
-    let text = says.written();
+    let says = says.written();
 
     document.edit(deed, hand, |editing| {
         let Some(table) = editing
@@ -378,10 +394,12 @@ pub fn says_of_its_tiles(
             return;
         };
 
-        if text.is_empty() {
-            table.remove(field);
-        } else {
-            table.insert(field.to_owned(), text.into());
+        for (field, text) in says {
+            if text.is_empty() {
+                table.remove(field);
+            } else {
+                table.insert(field.to_owned(), text.into());
+            }
         }
     });
 }

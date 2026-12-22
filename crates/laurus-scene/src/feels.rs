@@ -1,11 +1,14 @@
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use crate::{
     error::{Error, Result},
-    kinds::Kinds,
+    kinds::{Kinds, may_name_a_kind},
     parts::Tilemap,
     runs::{Run, run_of},
 };
@@ -35,9 +38,16 @@ enum Named {
     Kind(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamesNoKind {
+    pub line: usize,
+    pub word: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Feels {
     lines: Vec<(Feel, Vec<Named>)>,
+    passed_over: Vec<NamesNoKind>,
     by_kind: BTreeMap<u32, Feel>,
     of_tiles: BTreeMap<u32, Feel>,
 }
@@ -101,12 +111,36 @@ impl fmt::Display for Feel {
     }
 }
 
+impl fmt::Display for NamesNoKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { line, word } = self;
+
+        write!(
+            formatter,
+            "{word} in line {line} of how a tilemap feels is none of its kinds and is passed over"
+        )
+    }
+}
+
 impl fmt::Display for Named {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Run(run) => run.fmt(formatter),
             Self::Kind(name) => formatter.write_str(name),
         }
+    }
+}
+
+impl Named {
+    const fn run(&self) -> Option<Run> {
+        match self {
+            Self::Run(run) => Some(*run),
+            Self::Kind(_) => None,
+        }
+    }
+
+    fn is_kind(&self, kind: &str) -> bool {
+        matches!(self, Self::Kind(name) if name == kind)
     }
 }
 
@@ -121,17 +155,13 @@ fn without(named: &[Named], tile: u32) -> Vec<Named> {
 }
 
 fn adds(named: &mut Vec<Named>, tile: u32) {
-    let run = |names: &Named| match names {
-        Named::Run(run) => Some(*run),
-        Named::Kind(_) => None,
-    };
     let touches = |names: &Named| {
-        run(names).is_some_and(|run| {
+        names.run().is_some_and(|run| {
             run.rises()
                 && (run.to.checked_add(1) == Some(tile) || tile.checked_add(1) == Some(run.from))
         })
     };
-    let lies_past_it = |names: &Named| run(names).is_some_and(|run| run.from.min(run.to) > tile);
+    let lies_past_it = |names: &Named| names.run().is_some_and(|run| run.from.min(run.to) > tile);
 
     let at = named
         .iter()
@@ -141,7 +171,7 @@ fn adds(named: &mut Vec<Named>, tile: u32) {
     let joined = named
         .iter()
         .filter(|names| touches(names))
-        .filter_map(run)
+        .filter_map(Named::run)
         .fold(Run::one(tile), |joined, run| Run {
             from: joined.from.min(run.from),
             to: joined.to.max(run.to),
@@ -154,6 +184,7 @@ fn adds(named: &mut Vec<Named>, tile: u32) {
 impl Feels {
     pub fn read(text: &str, kinds: &Kinds) -> Result<Self> {
         let mut lines = Vec::new();
+        let mut passed_over = Vec::new();
         let mut by_number = BTreeMap::new();
         let mut by_kind = BTreeMap::new();
 
@@ -181,16 +212,25 @@ impl Feels {
 
                     Named::Run(run) => run.each().collect(),
 
-                    Named::Kind(name) => kinds
-                        .named(name)
-                        .and_then(|kind| kinds.at(kind))
-                        .ok_or_else(|| Error::NoTileOrKind {
+                    Named::Kind(name) if !may_name_a_kind(name) => {
+                        return Err(Error::NoTileOrKind {
                             line,
                             word: name.clone(),
-                        })?
-                        .tiles()
-                        .map(|(tile, _)| tile)
-                        .collect(),
+                        });
+                    }
+
+                    Named::Kind(name) => match kinds.named(name).and_then(|kind| kinds.at(kind)) {
+                        Some(kind) => kind.tiles().map(|(tile, _)| tile).collect(),
+
+                        None => {
+                            passed_over.push(NamesNoKind {
+                                line,
+                                word: name.clone(),
+                            });
+
+                            Vec::new()
+                        }
+                    },
                 };
 
                 for tile in tiles {
@@ -199,7 +239,7 @@ impl Feels {
                     }
                 }
 
-                if felt.len() > MOST_TILES_FELT {
+                if felt.len().max(passed_over.len()) > MOST_TILES_FELT {
                     return Err(Error::TooManyTilesFelt {
                         most: MOST_TILES_FELT,
                     });
@@ -217,6 +257,7 @@ impl Feels {
 
         Ok(Self {
             lines,
+            passed_over,
             by_kind,
             of_tiles,
         })
@@ -247,13 +288,7 @@ impl Feels {
         }
 
         let by_its_kind = self.by_kind.get(&tile).copied().unwrap_or_default();
-        let mut lines: Vec<(Feel, Vec<Named>)> = self
-            .lines
-            .iter()
-            .map(|(said, named)| (*said, named, without(named, tile)))
-            .filter(|(_, named, left)| named.is_empty() || !left.is_empty())
-            .map(|(said, _, left)| (said, left))
-            .collect();
+        let mut lines = self.with_lines(|_, named| without(named, tile));
 
         if feel != by_its_kind {
             match lines.iter_mut().find(|(said, _)| *said == feel) {
@@ -262,12 +297,95 @@ impl Feels {
             }
         }
 
-        let after = Self {
+        Self::said_in(lines, kinds)
+    }
+
+    fn said_in(lines: Vec<(Feel, Vec<Named>)>, kinds: &Kinds) -> Result<Self> {
+        let said = Self {
             lines,
             ..Self::default()
         };
 
-        Self::read(&after.written(), kinds)
+        Self::read(&said.written(), kinds)
+    }
+
+    pub fn with_a_kind_renamed(&self, [from, to]: [&str; 2], after: &Kinds) -> Result<Self> {
+        if !self.names(from) {
+            return Self::read(&self.written(), after);
+        }
+
+        let lines = self.with_lines(|_, named| {
+            named
+                .iter()
+                .filter(|names| !names.is_kind(to))
+                .map(|names| {
+                    if names.is_kind(from) {
+                        Named::Kind(to.to_owned())
+                    } else {
+                        names.clone()
+                    }
+                })
+                .collect()
+        });
+
+        Self::said_in(lines, after)
+    }
+
+    pub fn without_a_kind(&self, kinds: &Kinds, at: usize) -> Result<Self> {
+        let Some(gone) = kinds.at(at) else {
+            return Ok(self.clone());
+        };
+
+        let by_number: BTreeSet<u32> = self
+            .lines
+            .iter()
+            .flat_map(|(_, named)| named)
+            .filter_map(Named::run)
+            .flat_map(Run::each)
+            .collect();
+        let tiles = || gone.tiles().map(|(tile, _)| tile);
+
+        let lines = self.with_lines(|feel, named| {
+            let mut left: Vec<Named> = named
+                .iter()
+                .filter(|names| !names.is_kind(gone.name()))
+                .cloned()
+                .collect();
+
+            if feel == Feel::Whole {
+                return tiles().fold(left, |left, tile| without(&left, tile));
+            }
+
+            if left.len() < named.len() {
+                for tile in tiles().filter(|tile| !by_number.contains(tile)) {
+                    adds(&mut left, tile);
+                }
+            }
+
+            left
+        });
+
+        Self::said_in(lines, &kinds.without(at))
+    }
+
+    fn names(&self, kind: &str) -> bool {
+        self.lines
+            .iter()
+            .flat_map(|(_, named)| named)
+            .any(|names| names.is_kind(kind))
+    }
+
+    fn with_lines(&self, left: impl Fn(Feel, &[Named]) -> Vec<Named>) -> Vec<(Feel, Vec<Named>)> {
+        self.lines
+            .iter()
+            .map(|(feel, named)| (*feel, named, left(*feel, named)))
+            .filter(|(_, named, left)| named.is_empty() || !left.is_empty())
+            .map(|(feel, _, left)| (feel, left))
+            .collect()
+    }
+
+    pub fn passed_over(&self) -> &[NamesNoKind] {
+        &self.passed_over
     }
 
     pub fn of_tile(&self, tile: u32) -> Feel {
