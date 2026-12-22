@@ -14,7 +14,7 @@ mod source;
 mod written;
 
 pub use crate::{
-    afar::FromAfar,
+    afar::{FromAfar, asked_between},
     binding::Binding,
     controls::{Context, Controls, Reads},
     error::{Error, Result},

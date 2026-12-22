@@ -5,7 +5,7 @@ use bevy_ecs::{
     entity::Entity,
     lifecycle::HookContext,
     system::{Query, ResMut},
-    world::{DeferredWorld, World},
+    world::{DeferredWorld, Mut, World},
 };
 use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::{
@@ -476,6 +476,30 @@ pub fn limbs_follow(mut physics: ResMut<'_, Physics>, mut figures: Query<'_, '_,
 
         limbs.was = mem::replace(&mut limbs.is, now);
     }
+}
+
+pub fn limbs_lie_as(world: &mut World, figure: Entity, lies: &[Laid]) -> bool {
+    world.resource_scope(|world, mut physics: Mut<'_, Physics>| {
+        let Some(mut limbs) = world
+            .get_mut::<Limbs>(figure)
+            .filter(|limbs| limbs.has_stepped() && limbs.limbs.len() == lies.len())
+        else {
+            return false;
+        };
+
+        for (body, laid) in limbs.held.iter().zip(lies) {
+            if let Some(body) = physics.world.bodies.get_mut(*body) {
+                body.set_position(pose(laid.at, laid.turned), true);
+                body.set_linvel(vector(laid.velocity), true);
+                body.set_angvel(vector(laid.spin), true);
+            }
+        }
+
+        limbs.was = lies.to_vec();
+        limbs.is = lies.to_vec();
+
+        true
+    })
 }
 
 pub fn struck(world: &World, entity: Entity) -> Option<Blow> {

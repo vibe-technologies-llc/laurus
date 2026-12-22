@@ -15,7 +15,7 @@ use laurus_scene::{Id, Known, Name, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 use parking_lot::Mutex;
 
-use super::{HOLDS, Net, Role};
+use super::{Net, Role, STEPS};
 use crate::{
     game::{Asked, Bound, Game},
     serving::MeetingPlace,
@@ -345,7 +345,7 @@ fn a_joiners_press_is_read_by_a_script_on_the_host_under_its_number() {
         .world
         .resource_mut::<Net>()
         .endpoint
-        .send(server, Channel::Sequenced, &[HOLDS, 0xff])
+        .send(server, Channel::Sequenced, &[STEPS, 0xff])
         .expect("a broken message");
     hop(&mut client, Press::Pressed);
 
@@ -573,3 +573,8 @@ fn a_code_no_one_hosts_joins_nothing_and_a_host_without_a_rendezvous_has_no_code
     assert!(!client.world.resource::<Net>().is_joined());
     assert!(client.world.resource::<Net>().peers().is_empty());
 }
+
+mod limp;
+mod market;
+mod middle;
+mod played;

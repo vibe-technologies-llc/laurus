@@ -24,7 +24,7 @@ use crate::{
 pub const ON_FOOT: &str = "on-foot";
 
 const GOES_ON_FOOT: &str = "go-on-foot";
-const FLIES_AGAIN: &str = "fly";
+pub(crate) const FLIES_AGAIN: &str = "fly";
 const LOOK: &str = "look";
 const WALK: &str = "walk";
 const HURRY: &str = "hurry";
@@ -46,6 +46,7 @@ scene::part! {
         crouch_stays: bool = false, Kind::Flag, "Whether one press of the key crouches until the next.";
         lowered: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far their eyes are lowered, in metres, which a save keeps.";
         is_played: bool = false, Kind::Flag, "Whether the person plays them as the scene begins.";
+        player: u32 = 1, Kind::number(1.0, 8.0, ""), "Which player walks as them: 1 is who plays or hosts the game, the others who join it over the network.";
     }
 }
 
@@ -131,13 +132,16 @@ impl People<'_, '_> {
     }
 }
 
+fn is_the_first(person: &Person) -> bool {
+    person.player == u32::from(Player::FIRST.number())
+}
+
 pub fn who_is_played_takes_the_seat(world: &mut World) {
     let mut people = SystemState::<People<'_, '_>>::new(world);
 
-    let eyes = people
-        .get(world)
-        .ok()
-        .and_then(|people| people.eyes_of_the_first(|person| person.is_played));
+    let eyes = people.get(world).ok().and_then(|people| {
+        people.eyes_of_the_first(|person| person.is_played && is_the_first(person))
+    });
 
     if eyes.is_some() {
         world.insert_resource(Seat {
@@ -171,7 +175,7 @@ pub fn the_seat_is_taken_or_left(
         }
     } else if seat.watches.is_none()
         && asked.pressed(GOES_ON_FOOT)
-        && let Some(eyes) = people.eyes_of_the_first(|_| true)
+        && let Some(eyes) = people.eyes_of_the_first(is_the_first)
     {
         *seat = Seat {
             watches: Some(eyes),

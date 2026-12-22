@@ -6,6 +6,7 @@ pub enum Hook {
     ComesBack,
     EachFrame,
     EachStep,
+    Leads,
     Touches,
     LetsGo,
     Told,
@@ -21,11 +22,12 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
         Self::EachStep,
+        Self::Leads,
         Self::Touches,
         Self::LetsGo,
         Self::Told,
@@ -42,6 +44,7 @@ impl Hook {
             Self::ComesBack => "comes_back",
             Self::EachFrame => "each_frame",
             Self::EachStep => "each_step",
+            Self::Leads => "leads",
             Self::Touches => "touches",
             Self::LetsGo => "lets_go",
             Self::Told => "told",
@@ -57,6 +60,7 @@ impl Hook {
         match self {
             Self::Begins | Self::ComesBack => &[],
             Self::EachFrame | Self::EachStep => SECONDS,
+            Self::Leads => &[("player", Takes::Number), ("seconds", Takes::Number)],
             Self::Touches | Self::LetsGo => OTHER,
             Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
             Self::Joins | Self::Leaves => PLAYER,
@@ -80,6 +84,10 @@ impl Hook {
 
             Self::EachStep => {
                 "Called every fixed step of the physics with its seconds, so what moves bodies goes here."
+            }
+
+            Self::Leads => {
+                "Called every fixed step for each player with its seconds, hearing what that player holds alone; what it walks or moves is moved at once on the machine of one who joined, and put right by the host."
             }
 
             Self::Touches => "Called when a solid of the entity begins to touch another's.",
@@ -120,6 +128,10 @@ impl Hook {
 
             Self::EachStep => {
                 "fn each_step(seconds) {\n    let crate = find(\"crate\");\n\n    set_velocity(crate, vec(0, 1, 0));\n}"
+            }
+
+            Self::Leads => {
+                "fn leads(player, seconds) {\n    let cart = find(`cart-${player}`);\n\n    if cart != () {\n        cart.place.at.x += 3.0 * seconds;\n    }\n}"
             }
 
             Self::Touches => {

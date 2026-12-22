@@ -30,7 +30,9 @@ pub use crate::{
     form::{Cast, Form, Forms, Piece},
     hanging::would_be_a_body,
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
-    limbs::{Bends, Bent, Blow, Laid, Limb, Limbs, Limp, limbs_follow, limbs_hold, struck},
+    limbs::{
+        Bends, Bent, Blow, Laid, Limb, Limbs, Limp, limbs_follow, limbs_hold, limbs_lie_as, struck,
+    },
     parts::{Body, Solid, Walker},
     physics::{Met, Moving, Past, Physics, Touches, would_meet},
     sounds::Sounds,
@@ -42,5 +44,5 @@ pub use crate::{
         Driving, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,
         sliding_share, treads_of, vehicles_drive,
     },
-    walking::{Doing, KEPT_FROM_WHAT_IS_MET, Walking, walkers_walk},
+    walking::{Doing, KEPT_FROM_WHAT_IS_MET, WalkedApart, Walking, walkers_walk, walks_alone},
 };

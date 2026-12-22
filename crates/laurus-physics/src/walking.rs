@@ -8,8 +8,10 @@ use bevy_ecs::{
     component::Component,
     entity::Entity,
     hierarchy::ChildOf,
-    query::With,
+    query::{Has, With},
+    resource::Resource,
     system::{Query, Res, ResMut},
+    world::World,
 };
 use glam::{DVec3, Vec3};
 use laurus_scene::{Clock, Place, Standing, truly_standing};
@@ -65,7 +67,14 @@ pub struct Walking {
     holds: Option<Hold>,
     swims: bool,
     let_go_of: Option<DVec3>,
+    seems: Option<Doing>,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
+pub struct WalkedApart;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Resource)]
+pub struct WalksAlone(Entity);
 
 struct Walk<'a> {
     queries: QueryPipeline<'a>,
@@ -284,7 +293,9 @@ impl Walk<'_> {
 
 impl Walking {
     pub fn does(&self) -> Doing {
-        if self.holds.is_some() {
+        if let Some(seems) = self.seems {
+            seems
+        } else if self.holds.is_some() {
             Doing::Climbing
         } else if self.stands {
             Doing::OnFoot
@@ -297,6 +308,36 @@ impl Walking {
 
     pub fn goes(&self) -> DVec3 {
         self.goes
+    }
+
+    #[must_use]
+    pub fn seeming(self, does: Doing, goes: DVec3) -> Self {
+        Self {
+            stands: does == Doing::OnFoot,
+            seems: Some(does),
+            goes,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn put_right(self, does: Doing, goes: DVec3) -> Self {
+        Self {
+            stands: does == Doing::OnFoot,
+            swims: does == Doing::Swimming,
+            holds: self.holds.filter(|_| does == Doing::Climbing),
+            seems: None,
+            goes,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn steeped_as(self, other: &Self) -> Self {
+        Self {
+            steeped: other.steeped,
+            ..self
+        }
     }
 
     pub(crate) fn faces(&self, walker: &Walker) -> DVec3 {
@@ -400,6 +441,7 @@ impl Walking {
     }
 
     fn gathers(&mut self, steeped: &Steeped, seconds: f64, gravity: f64) {
+        self.seems = None;
         self.lets_go();
         self.is_lifted_by(steeped);
 
@@ -559,11 +601,25 @@ type Walkers<'a> = (
     &'a mut Walking,
     &'a mut Moving,
     &'a mut Embodied,
+    Has<WalkedApart>,
 );
+
+pub fn walks_alone(world: &mut World, walker: Entity) {
+    world.insert_resource(WalksAlone(walker));
+
+    if let Err(error) = world.run_system_cached(walkers_walk) {
+        tracing::error!(
+            error = &error as &dyn std::error::Error,
+            "a walker could not be walked alone"
+        );
+    }
+
+    world.remove_resource::<WalksAlone>();
+}
 
 pub fn walkers_walk(
     mut physics: ResMut<'_, Physics>,
-    clock: Res<'_, Clock>,
+    (clock, alone): (Res<'_, Clock>, Option<Res<'_, WalksAlone>>),
     mut walkers: Query<'_, '_, Walkers<'_>>,
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
@@ -577,7 +633,15 @@ pub fn walkers_walk(
         return;
     }
 
-    for (entity, mut walker, mut walking, mut moving, mut embodied) in &mut walkers {
+    for (entity, mut walker, mut walking, mut moving, mut embodied, is_apart) in &mut walkers {
+        let waits = alone
+            .as_ref()
+            .map_or(is_apart, |alone| **alone != WalksAlone(entity));
+
+        if waits {
+            continue;
+        }
+
         let above_it = |entity| above.get(entity).ok().map(ChildOf::parent);
         let parent = above_it(entity).map_or_else(Standing::default, |parent| {
             truly_standing(parent, |entity| places.get(entity).ok().cloned(), above_it)

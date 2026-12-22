@@ -9,6 +9,23 @@ pub struct FromAfar {
     pub by: [f32; 2],
 }
 
+pub fn asked_between(before: &BTreeMap<Word, FromAfar>, now: &BTreeMap<Word, FromAfar>) -> Input {
+    now.iter().fold(Input::default(), |input, (action, from)| {
+        let was = before.get(action).copied().unwrap_or_default();
+        let pressed = was.presses != from.presses || from.held && !was.held;
+
+        input.with(
+            action.clone(),
+            Now {
+                held: from.held,
+                pressed,
+                released: (was.held || pressed) && !from.held,
+                by: from.by,
+            },
+        )
+    })
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Since {
     before: Input,

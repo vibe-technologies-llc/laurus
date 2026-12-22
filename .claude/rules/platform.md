@@ -183,6 +183,8 @@ paths:
 - **Bindings and contexts are one set for everyone.** A context takes its sources from every player, so while the first walks on foot
   another's stick is read as `walk`. Each has `Ears` of their own: what is held, and what one is deaf to as a context comes.
 - **The walk, the flight and the `person` are led by the first player** (`a_person_is_led_by_the_first_player_and_by_nobody_elses_pad`).
+  A person another player walks as (`person.player`) is walked by who joined under that number alone
+  (`a_person_another_player_walks_as_is_never_who_plays_alone`).
 - **One who joined over the network is a player too** (`net.md`, *Who joined plays*): `seat_one_from_afar` gives them the
   lowest free number, no pad ever takes it and they never take a pad's, and what they hold is told to `Controls`
   (`hear_from_afar`), heard under their number alone and never as everybody's

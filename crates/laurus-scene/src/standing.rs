@@ -39,6 +39,10 @@ impl Default for Standing {
     }
 }
 
+const METRES_THAT_ARE_SEEN: f64 = 5e-4;
+const DEGREES_THAT_ARE_SEEN: f32 = 0.005;
+const SHARE_OF_A_SCALE_THAT_IS_SEEN: f32 = 1e-4;
+
 impl Place {
     pub fn turned(&self) -> Mat3 {
         Mat3::from_euler(
@@ -57,6 +61,24 @@ impl Place {
         self.pitch = pitch.to_degrees();
         self.roll = (-roll).to_degrees();
         self
+    }
+
+    pub fn is_seen_to_differ_from(&self, other: &Self) -> bool {
+        let far = DVec3::from(self.at).distance(DVec3::from(other.at));
+        let turned = [
+            (self.bearing, other.bearing),
+            (self.pitch, other.pitch),
+            (self.roll, other.roll),
+        ];
+        let has_turned = turned.iter().any(|(one, other)| {
+            let turned = (one - other + 180.0).rem_euclid(360.0) - 180.0;
+
+            turned.abs() > DEGREES_THAT_ARE_SEEN
+        });
+
+        far > METRES_THAT_ARE_SEEN
+            || has_turned
+            || (self.scale - other.scale).abs() > other.scale.abs() * SHARE_OF_A_SCALE_THAT_IS_SEEN
     }
 }
 

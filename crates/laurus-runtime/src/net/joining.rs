@@ -1,0 +1,395 @@
+use std::{
+    collections::{BTreeMap, VecDeque},
+    time::Duration,
+};
+
+use bevy_ecs::{
+    entity::{Entity, EntityHashSet},
+    world::{Mut, World},
+};
+use laurus_input::{Controls, FromAfar, Input, Player, Word};
+use laurus_net::{Channel, PeerId};
+use laurus_scene::Clock;
+
+use super::{CHANGES, LIMBS, MOVES, Net, SEAT, STANDS, STEPS, Side, THAT_IS_ALL, WORDS};
+use crate::{
+    driving::GETS_IN,
+    game::{Bound, STEP, Seat},
+    net::{
+        following::Follower,
+        input::{self, Stepped, Wish, seat_read},
+        leading::{Led, StepsOfEach, Stood, eyes_of, person_of, stood_read, walks_by_themselves},
+        limbs::limbs_read,
+        moves::Moves,
+    },
+    person::{FLIES_AGAIN, ON_FOOT},
+    verbs::SCRIPTED,
+};
+
+const LEFT_TO_THE_HOST: [&str; 2] = [FLIES_AGAIN, GETS_IN];
+
+pub(super) struct Joined {
+    pub(super) server: PeerId,
+    pub(super) is_met: bool,
+    pub(super) is_greeted: bool,
+    pub(super) plays: Option<Player>,
+    pub(super) presses: BTreeMap<Word, u8>,
+    pub(super) steps: VecDeque<Stepped>,
+    pub(super) steps_taken: u32,
+    pub(super) steps_told: u32,
+    pub(super) has_stepped: bool,
+    pub(super) since_a_step: Duration,
+    pub(super) figure: Option<Entity>,
+    pub(super) follower: Option<Follower>,
+    pub(super) has_said_what_is_left_out: bool,
+}
+
+fn led_here(world: &mut World, plays: Option<Player>) -> EntityHashSet {
+    let Some(player) = plays else {
+        return EntityHashSet::new();
+    };
+
+    let person = person_of(world, player).filter(|person| walks_by_themselves(world, *person));
+    let eyes = person_of(world, player).and_then(|person| eyes_of(world, person));
+
+    world
+        .resource::<Led>()
+        .things_of(player)
+        .into_iter()
+        .chain(person)
+        .chain(eyes)
+        .collect()
+}
+
+pub fn what_is_told_is_shown(world: &mut World) {
+    let Some(mut net) = world.remove_resource::<Net>() else {
+        return;
+    };
+
+    if let Side::Joins(joined) = &mut net.side
+        && joined.is_greeted
+        && let Some(follower) = &mut joined.follower
+    {
+        let passed = world.resource::<Clock>().passed_outside;
+        let led = led_here(world, joined.plays);
+
+        follower.is_shown(world, passed, &led);
+    }
+
+    world.insert_resource(net);
+}
+
+fn actions_of(controls: &Controls, context: &str) -> Vec<Word> {
+    controls
+        .context(context)
+        .into_iter()
+        .flat_map(|context| context.actions())
+        .map(|action| Word::from(action.to_owned()))
+        .collect()
+}
+
+fn not_played_here(world: &World, asked: Vec<Word>) -> Vec<Word> {
+    let controls = &world.resource::<Bound>().0;
+
+    if !controls.is_in(ON_FOOT) {
+        return asked;
+    }
+
+    let has_a_figure = world
+        .get_resource::<Net>()
+        .is_some_and(Net::plays_their_own_figure);
+    let walked = actions_of(controls, ON_FOOT)
+        .into_iter()
+        .filter(|action| !has_a_figure || LEFT_TO_THE_HOST.contains(&action.as_ref()));
+
+    asked.into_iter().chain(walked).collect()
+}
+
+pub fn asked_of_a_step(world: &mut World) -> Input {
+    let steps = if world.contains_resource::<Net>() {
+        world.resource_scope(|world, mut net: Mut<'_, Net>| {
+            net.steps_of_who_joined(&mut world.resource_mut::<Bound>().0)
+        })
+    } else {
+        StepsOfEach::new()
+    };
+    let input = world.resource_mut::<Bound>().0.since_the_last_step();
+
+    world.resource_mut::<Led>().steps = steps;
+
+    if !world.get_resource::<Net>().is_some_and(Net::joins) {
+        return input;
+    }
+
+    let asked = actions_of(&world.resource::<Bound>().0, SCRIPTED);
+    let steps = world.resource_mut::<Net>().takes_a_step(&asked, &input);
+    let theirs = not_played_here(world, asked);
+
+    world.resource_mut::<Led>().steps = steps;
+
+    input.kept(|action| !theirs.iter().any(|of_the_game| of_the_game == action))
+}
+
+pub fn asked_of_a_frame(world: &mut World, passed: Duration) -> Input {
+    let input = world.resource_mut::<Bound>().0.since_the_last_frame();
+
+    if !world.get_resource::<Net>().is_some_and(Net::joins) {
+        return input;
+    }
+
+    let asked = actions_of(&world.resource::<Bound>().0, SCRIPTED);
+
+    world
+        .resource_mut::<Net>()
+        .holds_while_nothing_steps(&asked, &input, passed);
+
+    let theirs = not_played_here(world, asked);
+
+    input.kept(|action| !theirs.iter().any(|of_the_game| of_the_game == action))
+}
+
+impl Net {
+    pub(super) fn joiner_heard(&mut self, kind: u8, rest: &[u8], world: &mut World) {
+        let Side::Joins(joined) = &mut self.side else {
+            return;
+        };
+
+        match kind {
+            CHANGES => {
+                let led = led_here(world, joined.plays);
+
+                if let Some(follower) = &mut joined.follower
+                    && let Err(error) = follower.hears_changes(world, rest, &led)
+                {
+                    tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        "what the host told was not followed"
+                    );
+                }
+            }
+
+            MOVES => match (Moves::read(rest), &mut joined.follower) {
+                (Ok(moves), Some(follower)) => follower.hears_moves(world, moves),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "what the host said moves was not read");
+                }
+            },
+
+            LIMBS => match (limbs_read(rest), &mut joined.follower) {
+                (Ok((at, limp)), Some(follower)) => follower.hears_limbs(world, at, limp),
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "how the host says figures lie was not read");
+                }
+            },
+
+            STANDS => match (stood_read(rest), &joined.follower) {
+                (Ok((after, stood)), Some(follower)) => {
+                    let stood: Vec<(Entity, Stood)> = stood
+                        .into_iter()
+                        .filter_map(|stood| Some((follower.entity(world, stood.number)?, stood)))
+                        .collect();
+
+                    Led::is_put_right(world, after, &stood);
+                }
+
+                (Ok(_), None) => {}
+
+                (Err(garbled), _) => {
+                    tracing::warn!(?garbled, "where the host says one stands was not read");
+                }
+            },
+
+            THAT_IS_ALL => {
+                if let Some(follower) = &mut joined.follower {
+                    follower.has_been_told_it_all(world);
+                }
+            }
+
+            SEAT => match seat_read(rest) {
+                Ok(seat) => {
+                    joined.plays = seat;
+                    joined.figure = None;
+                    Led::is_let_go(world);
+
+                    match seat {
+                        Some(player) => tracing::info!(
+                            player = player.number(),
+                            "the host plays what is held here as this player"
+                        ),
+                        None => tracing::info!(
+                            "the host has no room for another player; what is held here plays nothing"
+                        ),
+                    }
+                }
+
+                Err(garbled) => {
+                    tracing::warn!(?garbled, "the seat the host told was not read");
+                }
+            },
+
+            WORDS => self.hears_words(None, rest),
+            _ => {}
+        }
+    }
+
+    pub(super) fn joiner_takes_their_seat(&mut self, world: &mut World) {
+        let Side::Joins(joined) = &mut self.side else {
+            return;
+        };
+
+        let figure = joined
+            .plays
+            .filter(|_| joined.is_greeted)
+            .and_then(|player| person_of(world, player));
+
+        world.resource_mut::<Led>().own = joined.plays.filter(|_| joined.is_greeted);
+
+        if figure == joined.figure {
+            return;
+        }
+
+        joined.figure = figure;
+
+        if let Some(eyes) = figure.and_then(|figure| eyes_of(world, figure)) {
+            world.insert_resource(Seat {
+                watches: Some(eyes),
+                holds_the_pointer: true,
+            });
+        }
+    }
+
+    const fn plays_their_own_figure(&self) -> bool {
+        matches!(&self.side, Side::Joins(joined) if joined.figure.is_some())
+    }
+
+    fn takes_a_step(&mut self, asked: &[Word], input: &Input) -> StepsOfEach {
+        let Side::Joins(joined) = &mut self.side else {
+            return StepsOfEach::new();
+        };
+
+        joined.has_stepped = true;
+        joined.since_a_step = Duration::ZERO;
+
+        let step = joined.stepped(asked, input);
+
+        match joined.plays.filter(|_| joined.is_greeted) {
+            Some(player) => vec![(player, vec![step])],
+            None => StepsOfEach::new(),
+        }
+    }
+
+    fn holds_while_nothing_steps(&mut self, asked: &[Word], input: &Input, passed: Duration) {
+        let Side::Joins(joined) = &mut self.side else {
+            return;
+        };
+
+        if std::mem::take(&mut joined.has_stepped) {
+            return;
+        }
+
+        joined.since_a_step += passed;
+
+        if joined.since_a_step >= STEP {
+            joined.since_a_step = Duration::ZERO;
+            joined.stepped(asked, input);
+        }
+    }
+
+    pub(super) fn wished(&mut self, number: u32, wish: Wish) {
+        if let Side::Joins(joined) = &mut self.side
+            && let Some(last) = joined.steps.back_mut()
+            && last.number == number
+        {
+            last.walks = Some(wish);
+        }
+    }
+
+    pub(super) fn tells_the_steps_taken(&mut self) {
+        let Side::Joins(joined) = &mut self.side else {
+            return;
+        };
+
+        if !joined.is_greeted || joined.steps_taken == joined.steps_told {
+            return;
+        }
+
+        let written = input::written(joined.steps.make_contiguous());
+
+        if written.left_out > 0 && !joined.has_said_what_is_left_out {
+            joined.has_said_what_is_left_out = true;
+            tracing::warn!(
+                left_out = written.left_out,
+                "some actions are not told to the host: their names are too long, or there are too many"
+            );
+        }
+
+        joined.steps_told = joined.steps_taken;
+
+        let server = joined.server;
+
+        self.sends(server, Channel::Sequenced, STEPS, &written.bytes);
+    }
+}
+
+impl Joined {
+    pub(super) const fn with(server: PeerId) -> Self {
+        Self {
+            server,
+            is_met: false,
+            is_greeted: false,
+            plays: None,
+            presses: BTreeMap::new(),
+            steps: VecDeque::new(),
+            steps_taken: 0,
+            steps_told: 0,
+            has_stepped: false,
+            since_a_step: Duration::ZERO,
+            figure: None,
+            follower: None,
+            has_said_what_is_left_out: false,
+        }
+    }
+
+    fn stepped(&mut self, asked: &[Word], input: &Input) -> Stepped {
+        self.presses.retain(|action, _| asked.contains(action));
+
+        let holds = asked
+            .iter()
+            .map(|action| {
+                let now = input.now(action);
+                let count = self.presses.entry(action.clone()).or_default();
+
+                *count = count.wrapping_add(u8::from(now.pressed));
+
+                (
+                    action.clone(),
+                    FromAfar {
+                        held: now.held,
+                        presses: *count,
+                        by: now.by,
+                    },
+                )
+            })
+            .collect();
+
+        self.steps_taken += 1;
+
+        let step = Stepped {
+            number: self.steps_taken,
+            holds,
+            walks: None,
+        };
+
+        self.steps.push_back(step.clone());
+
+        while self.steps.len() > input::MOST_STEPS_TOLD {
+            self.steps.pop_front();
+        }
+
+        step
+    }
+}

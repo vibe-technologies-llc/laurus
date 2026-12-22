@@ -50,6 +50,21 @@ impl Input {
         self
     }
 
+    #[must_use]
+    pub fn of_one_alone(player: Player, asks: Self) -> Self {
+        Self {
+            actions: asks.actions.clone(),
+            apart: [(
+                player,
+                Apart {
+                    asks,
+                    ..Apart::default()
+                },
+            )]
+            .into(),
+        }
+    }
+
     pub fn of(&self, player: Player) -> &Self {
         match self.apart.get(&player) {
             Some(apart) => &apart.asks,

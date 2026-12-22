@@ -12,6 +12,7 @@ use bevy_ecs::{
 
 use crate::{
     id::Id,
+    parts::Place,
     registry::Registry,
     scene::{MadeFrom, Name, Parts, Scene, Written},
     spelt::Spelt,
@@ -22,6 +23,8 @@ pub struct Mirrored {
     pub id: Id,
     pub number: u32,
     pub written: Arc<Written>,
+    pub place: Option<Place>,
+    moved_last: u64,
     archetype: ArchetypeId,
 }
 
@@ -38,6 +41,7 @@ pub struct Mirror {
     whole: Parts,
     held: EntityHashMap<Mirrored>,
     numbers_given: u32,
+    times: u64,
 }
 
 type WrittenBesideItsParts = Or<(
@@ -92,6 +96,10 @@ impl Mirror {
         &self.whole
     }
 
+    pub fn is_moving(&self, held: &Mirrored) -> bool {
+        held.moved_last == self.times
+    }
+
     pub fn of(&self, entity: Entity) -> Option<&Mirrored> {
         self.held.get(&entity)
     }
@@ -120,6 +128,7 @@ impl Mirror {
 
         world.increment_change_tick();
         self.since = Some(now);
+        self.times += 1;
         self.whole = whole;
 
         if self.held.len() > there.len() || there.iter().any(|(it, _)| !self.held.contains_key(it))
@@ -193,6 +202,11 @@ impl Mirror {
             },
             |was| was.number,
         );
+        let place = there.get::<Place>().cloned();
+        let moved_last = was.as_ref().map_or(0, |was| match (&was.place, &place) {
+            (Some(before), Some(now)) if now.is_seen_to_differ_from(before) => self.times,
+            _ => was.moved_last,
+        });
         let as_it_was = was.map(|was| was.written).filter(|was| **was == written);
 
         if as_it_was.is_none() {
@@ -206,6 +220,8 @@ impl Mirror {
                 id,
                 number,
                 written: as_it_was.unwrap_or_else(|| Arc::new(written)),
+                place,
+                moved_last,
                 archetype,
             },
         );
@@ -305,6 +321,7 @@ place = {}
         world.clear_trackers();
 
         assert_eq!(mirror.follows(&mut world).changed, [lamp]);
+        assert!(!mirror.is_moving(mirror.of(gate).expect("mirrored")));
 
         world.entity_mut(lamp).insert(ChildOf(hill));
 

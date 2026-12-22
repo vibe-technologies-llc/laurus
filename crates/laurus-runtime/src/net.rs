@@ -1,36 +1,56 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     net::SocketAddr,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::{resource::Resource, world::World};
-use laurus_input::{Controls, FromAfar, Input, Player, Word};
+use laurus_input::Player;
 use laurus_net::{
-    Asked, Channel, Code, Endpoint, Event, Key, LARGEST_MESSAGE, Meeting, Path as Way, PeerId,
-    PublicKey, Told as ToldByRendezvous,
+    Asked, Channel, Code, Endpoint, Event, Key, Meeting, Path as Way, PeerId, PublicKey,
+    Told as ToldByRendezvous,
 };
-use laurus_scene::{Changes, Id, Registry, Scene};
+use laurus_scene::Registry;
 use laurus_script::{Gives, Refusal, Refuses, Said, Takes, Verb};
-use toml::Table;
 
 use crate::{
     error::{Error, Result},
     game::Bound,
-    net::input::{Holds, seat_read, seat_written},
-    person::ON_FOOT,
-    verbs::SCRIPTED,
+    net::{
+        following::Follower,
+        greeting::{Greeting, Unlike},
+        hosting::Peer,
+        joining::Joined,
+        leading::Led,
+        telling::Teller,
+    },
 };
 
+pub(crate) mod following;
+pub(crate) mod greeting;
+mod hosting;
 pub(crate) mod input;
+mod joining;
+pub(crate) mod leading;
+pub(crate) mod limbs;
+pub(crate) mod moves;
+mod queued;
+mod telling;
+
+pub(crate) use joining::{asked_of_a_frame, asked_of_a_step, what_is_told_is_shown};
+pub use telling::Shared;
 
 pub const PORT: u16 = 7337;
-const TELLS_EVERY: Duration = Duration::from_millis(50);
-const HOLDS_TOLD_EVERY: Duration = Duration::from_millis(4);
+const TELLS_EVERY: Duration = Duration::from_millis(49);
+const GREETING: u8 = 0;
 const CHANGES: u8 = 1;
 const WORDS: u8 = 2;
-const HOLDS: u8 = 3;
+const STEPS: u8 = 3;
 const SEAT: u8 = 4;
+const MOVES: u8 = 5;
+const STANDS: u8 = 6;
+const THAT_IS_ALL: u8 = 7;
+const LIMBS: u8 = 8;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 
@@ -59,26 +79,16 @@ pub struct Heard {
     pub says: String,
 }
 
-struct Peer {
-    told: Scene,
-    plays: Option<Player>,
-    holds: Holds,
-}
-
 enum Side {
     Hosts {
         peers: BTreeMap<PeerId, Peer>,
+        teller: Box<Teller>,
     },
-    Joins {
-        server: PeerId,
-        seen: Scene,
-        is_met: bool,
-        plays: Option<Player>,
-        presses: BTreeMap<Word, u8>,
-        holds: Holds,
-        has_said_what_is_left_out: bool,
-    },
+    Joins(Box<Joined>),
     Seeking,
+    Alone {
+        was_told: bool,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -100,15 +110,10 @@ pub struct Net {
     heard: Vec<Heard>,
     coming: Vec<Event>,
     going: Vec<String>,
-    last_told: Option<Instant>,
-    holds_told_last: Option<Instant>,
-}
-
-#[derive(Debug)]
-pub(crate) enum Unread {
-    Text,
-    Table,
-    Changes,
+    born: Instant,
+    passed: Duration,
+    last_told: Option<Duration>,
+    unlike: Option<Unlike>,
 }
 
 fn said(bytes: &[u8]) -> Option<(u8, &[u8])> {
@@ -117,105 +122,6 @@ fn said(bytes: &[u8]) -> Option<(u8, &[u8])> {
 
 fn message(kind: u8, bytes: &[u8]) -> Vec<u8> {
     [&[kind][..], bytes].concat()
-}
-
-fn presses_anew(before: &Holds, now: &Holds) -> bool {
-    now.iter()
-        .any(|(action, from)| before.get(action).map_or(0, |before| before.presses) != from.presses)
-}
-
-fn changed_between(before: &Scene, after: &Scene) -> BTreeSet<Id> {
-    before
-        .entities
-        .keys()
-        .chain(after.entities.keys())
-        .filter(|id| before.entities.get(*id) != after.entities.get(*id))
-        .cloned()
-        .collect()
-}
-
-fn partly(before: &Scene, after: &Scene, ids: &[Id]) -> Scene {
-    let mut partly = before.clone();
-
-    partly.whole.clone_from(&after.whole);
-
-    for id in ids {
-        match after.entities.get(id) {
-            Some(written) => {
-                partly.entities.insert(id.clone(), written.clone());
-            }
-
-            None => {
-                partly.entities.remove(id);
-            }
-        }
-    }
-
-    partly
-}
-
-pub(crate) struct Told {
-    pub(crate) text: String,
-    of: Vec<Id>,
-}
-
-pub(crate) fn told_in_pieces(before: &Scene, after: &Scene, registry: &Registry) -> Vec<Told> {
-    let changed: Vec<Id> = changed_between(before, after).into_iter().collect();
-    let mut pieces = Vec::new();
-    let mut waiting = vec![changed.as_slice()];
-    let mut was = before.clone();
-
-    if changed.is_empty() && before.whole == after.whole {
-        return pieces;
-    }
-
-    while let Some(ids) = waiting.pop() {
-        let next = partly(&was, after, ids);
-        let text = Changes::between(&was, &next).written(registry).to_string();
-
-        if text.len() < LARGEST_MESSAGE {
-            pieces.push(Told {
-                text,
-                of: ids.to_vec(),
-            });
-            was = next;
-        } else if ids.len() > 1 {
-            let (first, second) = ids.split_at(ids.len() / 2);
-
-            waiting.push(second);
-            waiting.push(first);
-        } else {
-            tracing::warn!(entity = ?ids.first(), "an entity is larger than a message and is not told");
-        }
-    }
-
-    pieces
-}
-
-pub(crate) fn followed(
-    seen: &Scene,
-    text: &[u8],
-    world: &mut World,
-) -> std::result::Result<Scene, Unread> {
-    let text = std::str::from_utf8(text).map_err(|_| Unread::Text)?;
-    let table: Table = text.parse().map_err(|_| Unread::Table)?;
-
-    world.resource_scope(|world, registry: bevy_ecs::world::Mut<'_, Registry>| {
-        let next = Changes::read(table, &registry)
-            .and_then(|changes| changes.made_to(seen.clone()))
-            .map_err(|_| Unread::Changes)?;
-        let changed = changed_between(seen, &next);
-
-        next.followed_by(world, &registry, &changed)
-            .map_err(|_| Unread::Changes)?;
-
-        if next.whole != seen.whole {
-            next.whole_followed_by(world, &registry)
-                .map_err(|_| Unread::Changes)?;
-        }
-
-        Ok(next)
-    })
 }
 
 fn unspecified_toward(address: SocketAddr, port: u16) -> SocketAddr {
@@ -233,19 +139,12 @@ impl Side {
     fn hosting() -> Self {
         Self::Hosts {
             peers: BTreeMap::new(),
+            teller: Box::default(),
         }
     }
 
     fn joining(server: PeerId) -> Self {
-        Self::Joins {
-            server,
-            seen: Scene::default(),
-            is_met: false,
-            plays: None,
-            presses: BTreeMap::new(),
-            holds: Holds::new(),
-            has_said_what_is_left_out: false,
-        }
+        Self::Joins(Box::new(Joined::with(server)))
     }
 }
 
@@ -309,8 +208,10 @@ impl Net {
             heard: Vec::new(),
             coming: Vec::new(),
             going: Vec::new(),
+            born: now,
+            passed: Duration::ZERO,
             last_told: None,
-            holds_told_last: None,
+            unlike: None,
         })
     }
 
@@ -333,30 +234,55 @@ impl Net {
     }
 
     pub const fn is_joined(&self) -> bool {
-        matches!(self.side, Side::Joins { is_met: true, .. })
+        matches!(&self.side, Side::Joins(joined) if joined.is_greeted)
+    }
+
+    pub const fn is_unlike(&self) -> Option<Unlike> {
+        self.unlike
     }
 
     pub fn plays_as(&self) -> Option<Player> {
         match &self.side {
             Side::Hosts { .. } => Some(Player::FIRST),
-            Side::Joins { plays, .. } => *plays,
-            Side::Seeking => None,
+            Side::Joins(joined) => joined.plays,
+            Side::Seeking | Side::Alone { .. } => None,
         }
     }
 
     pub fn player_of(&self, peer: PeerId) -> Option<Player> {
         match &self.side {
-            Side::Hosts { peers } => peers.get(&peer).and_then(|peer| peer.plays),
-            Side::Joins { .. } | Side::Seeking => None,
+            Side::Hosts { peers, .. } => peers.get(&peer).and_then(|peer| peer.plays),
+            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => None,
         }
     }
 
     pub fn peers(&self) -> Vec<PeerId> {
         match &self.side {
-            Side::Hosts { peers } => peers.keys().copied().collect(),
-            Side::Joins { server, is_met, .. } => is_met.then_some(*server).into_iter().collect(),
-            Side::Seeking => Vec::new(),
+            Side::Hosts { peers, .. } => peers
+                .iter()
+                .filter(|(_, peer)| peer.is_greeted)
+                .map(|(id, _)| *id)
+                .collect(),
+            Side::Joins(joined) => joined
+                .is_greeted
+                .then_some(joined.server)
+                .into_iter()
+                .collect(),
+            Side::Seeking | Side::Alone { .. } => Vec::new(),
         }
+    }
+
+    pub fn is_told_the_world(&self) -> bool {
+        matches!(&self.side, Side::Joins(joined) if joined.is_greeted
+            && joined.follower.as_ref().is_some_and(Follower::has_heard_it_all))
+    }
+
+    pub fn holds_what_was_told(&self) -> bool {
+        self.is_told_the_world() || matches!(self.side, Side::Alone { was_told: true })
+    }
+
+    fn now(&self) -> Instant {
+        self.born + self.passed
     }
 
     pub fn heard(&self) -> &[Heard] {
@@ -378,22 +304,26 @@ fn turned(endpoint: &mut Endpoint, now: Instant) -> Vec<Event> {
     })
 }
 
-pub fn hears(world: &mut World) {
+pub fn hears(world: &mut World, passed: Duration) {
     let Some(mut net) = world.remove_resource::<Net>() else {
         return;
     };
 
+    net.passed += passed;
     net.heard.clear();
     net.seats_kept(world);
 
+    let now = net.now();
     let mut events = std::mem::take(&mut net.coming);
 
-    events.extend(turned(&mut net.endpoint, Instant::now()));
+    events.extend(turned(&mut net.endpoint, now));
 
     for event in events {
         net.heard_of(event, world);
     }
 
+    net.lets_go_of_who_never_greeted();
+    net.joiner_takes_their_seat(world);
     world.insert_resource(net);
 }
 
@@ -401,67 +331,27 @@ pub fn tells(world: &mut World) {
     let Some(mut net) = world.remove_resource::<Net>() else {
         return;
     };
-    let now = Instant::now();
 
     let is_due = net
         .last_told
-        .is_none_or(|last| now.duration_since(last) >= TELLS_EVERY);
+        .is_none_or(|last| net.passed.saturating_sub(last) >= TELLS_EVERY);
 
     if is_due && net.hosts() {
-        net.last_told = Some(now);
-
-        let scene = world.resource_scope(|world, registry: bevy_ecs::world::Mut<'_, Registry>| {
-            let scene = Scene::of(world, &registry);
-            let mut sent = Vec::new();
-
-            if let Side::Hosts { peers } = &net.side {
-                for (id, peer) in peers {
-                    sent.push((*id, told_in_pieces(&peer.told, &scene, &registry)));
-                }
-            }
-
-            (scene, sent)
-        });
-        let (scene, sent) = scene;
-        let Net { endpoint, side, .. } = &mut net;
-
-        if let Side::Hosts { peers } = side {
-            for (peer, pieces) in sent {
-                let Some(before) = peers.get_mut(&peer).map(|peer| &mut peer.told) else {
-                    continue;
-                };
-
-                for piece in pieces {
-                    if let Err(error) = endpoint.send(
-                        peer,
-                        Channel::Reliable,
-                        &message(CHANGES, piece.text.as_bytes()),
-                    ) {
-                        tracing::debug!(
-                            error = &error as &dyn std::error::Error,
-                            "what changed waits to be told"
-                        );
-                        break;
-                    }
-
-                    *before = partly(before, &scene, &piece.of);
-                }
-            }
-        }
+        net.last_told = Some(net.passed);
+        net.tells_the_world(world);
     }
 
     let going = std::mem::take(&mut net.going);
 
     for words in going {
         for peer in net.peers() {
-            net.endpoint
-                .send(peer, Channel::Reliable, &message(WORDS, words.as_bytes()))
-                .ok();
+            net.sends(peer, Channel::Reliable, WORDS, words.as_bytes());
         }
     }
 
-    net.tells_what_is_held(now);
+    net.tells_the_steps_taken();
 
+    let now = net.now();
     let coming = turned(&mut net.endpoint, now);
 
     net.coming.extend(coming);
@@ -469,6 +359,19 @@ pub fn tells(world: &mut World) {
 }
 
 impl Net {
+    fn sends(&mut self, peer: PeerId, channel: Channel, kind: u8, bytes: &[u8]) -> bool {
+        self.endpoint
+            .send(peer, channel, &message(kind, bytes))
+            .inspect_err(|error| {
+                tracing::debug!(
+                    error = error as &dyn std::error::Error,
+                    kind,
+                    "something waits to be told"
+                );
+            })
+            .is_ok()
+    }
+
     fn heard_of(&mut self, event: Event, world: &mut World) {
         let from = match &event {
             Event::Met { peer, .. } | Event::Heard { peer, .. } | Event::Left { peer, .. } => *peer,
@@ -480,157 +383,132 @@ impl Net {
             return;
         }
 
-        match (&mut self.side, event) {
-            (Side::Hosts { peers }, Event::Met { peer, .. }) => {
-                let plays = world.resource_mut::<Bound>().0.seat_one_from_afar();
+        match event {
+            Event::Met { peer, .. } => self.is_met(peer, world),
 
-                said_who_plays(peer, plays);
-                self.endpoint
-                    .send(
-                        peer,
-                        Channel::Reliable,
-                        &message(SEAT, &seat_written(plays)),
-                    )
-                    .ok();
-                peers.insert(
-                    peer,
-                    Peer {
-                        told: Scene::default(),
-                        plays,
-                        holds: Holds::new(),
-                    },
-                );
-            }
-
-            (Side::Joins { server, is_met, .. }, Event::Met { peer, .. }) if peer == *server => {
-                *is_met = true;
-            }
-
-            (side, Event::Left { peer, why }) => {
+            Event::Left { peer, why } => {
                 tracing::info!(?peer, ?why, "left");
-
-                match side {
-                    Side::Hosts { peers } => {
-                        let controls = &mut world.resource_mut::<Bound>().0;
-
-                        if let Some(player) = peers.remove(&peer).and_then(|peer| peer.plays)
-                            && controls.plays_from_afar(player)
-                        {
-                            controls.send_away(player);
-                        }
-                    }
-
-                    Side::Joins { is_met, plays, .. } => {
-                        *is_met = false;
-                        *plays = None;
-                    }
-
-                    Side::Seeking => {}
-                }
+                self.is_left(peer, world);
             }
 
-            (side, Event::Heard { peer, bytes, .. }) => {
+            Event::Heard { peer, bytes, .. } => {
                 let Some((kind, rest)) = said(&bytes) else {
                     return;
                 };
 
-                match (kind, side) {
-                    (CHANGES, Side::Joins { server, seen, .. }) if peer == *server => {
-                        match followed(seen, rest, world) {
-                            Ok(next) => *seen = next,
+                if kind == GREETING {
+                    self.is_greeted(peer, rest, world);
+                } else if self.peers().contains(&peer) {
+                    match &self.side {
+                        Side::Hosts { .. } => self.host_heard(peer, kind, rest, world),
 
-                            Err(unread) => {
-                                tracing::warn!(?unread, "what the server told was not followed")
-                            }
+                        Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {
+                            self.joiner_heard(kind, rest, world)
                         }
                     }
+                }
+            }
+        }
+    }
 
-                    (HOLDS, Side::Hosts { peers }) => match input::read(rest) {
-                        Ok(holds) => {
-                            if let Some(known) = peers.get_mut(&peer) {
-                                let controls = &mut world.resource_mut::<Bound>().0;
+    fn is_met(&mut self, peer: PeerId, world: &World) {
+        let now = self.now();
+        let greeting = Greeting::of(world.resource::<Registry>()).written();
 
-                                if known.plays.is_none() && presses_anew(&known.holds, &holds) {
-                                    known.plays = controls.seat_one_from_afar();
+        match &mut self.side {
+            Side::Hosts { peers, .. } => {
+                peers.insert(peer, Peer::met(self.passed));
+            }
 
-                                    if known.plays.is_some() {
-                                        said_who_plays(peer, known.plays);
-                                        self.endpoint
-                                            .send(
-                                                peer,
-                                                Channel::Reliable,
-                                                &message(SEAT, &seat_written(known.plays)),
-                                            )
-                                            .ok();
-                                    }
-                                }
+            Side::Joins(joined) if joined.server == peer => joined.is_met = true,
 
-                                if let Some(player) = known.plays {
-                                    controls.hear_from_afar(player, holds.clone());
-                                }
+            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {
+                self.endpoint.leave(peer, now);
 
-                                known.holds = holds;
-                            }
-                        }
+                return;
+            }
+        }
 
-                        Err(garbled) => {
-                            tracing::warn!(
-                                ?peer,
-                                ?garbled,
-                                "what one who joined holds was not read"
-                            );
-                        }
-                    },
+        self.sends(peer, Channel::Reliable, GREETING, &greeting);
+    }
 
-                    (SEAT, Side::Joins { server, plays, .. }) if peer == *server => {
-                        match seat_read(rest) {
-                            Ok(seat) => {
-                                *plays = seat;
+    fn is_left(&mut self, peer: PeerId, world: &mut World) {
+        match &mut self.side {
+            Side::Hosts { peers, .. } => {
+                let controls = &mut world.resource_mut::<Bound>().0;
 
-                                match seat {
-                                    Some(player) => tracing::info!(
-                                        player = player.number(),
-                                        "the host plays what is held here as this player"
-                                    ),
-                                    None => tracing::info!(
-                                        "the host has no room for another player; what is held here plays nothing"
-                                    ),
-                                }
-                            }
-
-                            Err(garbled) => {
-                                tracing::warn!(?garbled, "the seat the host told was not read");
-                            }
-                        }
-                    }
-
-                    (WORDS, side) if rest.len() <= MOST_WORDS && self.heard.len() < MOST_HEARD => {
-                        if let Ok(says) = String::from_utf8(rest.to_vec()) {
-                            let from = match side {
-                                Side::Hosts { .. } => Some(peer),
-                                Side::Joins { .. } | Side::Seeking => None,
-                            };
-
-                            self.heard.push(Heard { from, says });
-                        }
-                    }
-
-                    _ => {}
+                if let Some(player) = peers.remove(&peer).and_then(|peer| peer.plays)
+                    && controls.plays_from_afar(player)
+                {
+                    controls.send_away(player);
                 }
             }
 
-            (_, Event::Met { peer, .. }) => self.endpoint.leave(peer, Instant::now()),
+            Side::Joins(joined) if joined.server == peer => self.goes_on_alone(world),
+            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {}
         }
     }
-}
 
-fn said_who_plays(peer: PeerId, plays: Option<Player>) {
-    match plays {
-        Some(player) => tracing::info!(?peer, player = player.number(), "joined and plays"),
-        None => tracing::info!(
-            ?peer,
-            "joined past the most players the game asks for, and plays nothing until there is room and they press"
-        ),
+    fn goes_on_alone(&mut self, world: &mut World) {
+        let was_told = self.is_told_the_world();
+        let side = std::mem::replace(&mut self.side, Side::Alone { was_told });
+
+        world.resource_mut::<Led>().own = None;
+        Led::is_let_go(world);
+
+        if let Side::Joins(joined) = side
+            && let Some(follower) = joined.follower
+        {
+            follower.lets_go(world);
+        }
+    }
+
+    fn is_greeted(&mut self, peer: PeerId, greeting: &[u8], world: &mut World) {
+        let unlike = Greeting::of(world.resource::<Registry>()).unlike(greeting);
+
+        if let Some(unlike) = unlike {
+            tracing::warn!(?peer, %unlike, "one who was met plays another game and is not played with");
+            self.unlike = Some(unlike);
+        }
+
+        match &mut self.side {
+            Side::Hosts { peers, .. } => {
+                let Some(known) = peers.get_mut(&peer).filter(|known| !known.is_greeted) else {
+                    return;
+                };
+
+                if unlike.is_none() {
+                    known.is_greeted = true;
+                    self.is_seated(peer, world);
+                }
+            }
+
+            Side::Joins(joined) if joined.server == peer => {
+                if unlike.is_some() {
+                    let now = self.now();
+
+                    self.endpoint.leave(peer, now);
+                    self.goes_on_alone(world);
+                } else if !joined.is_greeted {
+                    joined.is_greeted = true;
+                    joined.follower = Some(Follower::of(world));
+                }
+            }
+
+            Side::Joins(_) | Side::Seeking | Side::Alone { .. } => {}
+        }
+    }
+
+    fn hears_words(&mut self, from: Option<PeerId>, words: &[u8]) {
+        if words.len() <= MOST_WORDS
+            && self.heard.len() < MOST_HEARD
+            && let Ok(says) = str::from_utf8(words)
+        {
+            self.heard.push(Heard {
+                from,
+                says: says.to_owned(),
+            });
+        }
     }
 }
 
@@ -686,7 +564,7 @@ impl Net {
     }
 
     fn met_through_rendezvous(&mut self, meeting: &Meeting) {
-        match self.endpoint.meets(meeting, Instant::now()) {
+        match self.endpoint.meets(meeting, self.now()) {
             Ok(Some(server)) => self.side = Side::joining(server),
             Ok(None) => {}
 
@@ -698,142 +576,8 @@ impl Net {
     }
 
     pub const fn joins(&self) -> bool {
-        matches!(self.side, Side::Joins { .. } | Side::Seeking)
+        matches!(self.side, Side::Joins(_) | Side::Seeking)
     }
-
-    fn seats_kept(&mut self, world: &mut World) {
-        let Side::Hosts { peers } = &mut self.side else {
-            return;
-        };
-        let controls = &mut world.resource_mut::<Bound>().0;
-
-        for (id, peer) in peers.iter_mut() {
-            if let Some(player) = peer.plays
-                && !controls.plays_from_afar(player)
-            {
-                peer.plays = None;
-                tracing::info!(
-                    peer = ?id,
-                    player = player.number(),
-                    "one who joined was let go by the game and plays nothing until they press"
-                );
-                self.endpoint
-                    .send(*id, Channel::Reliable, &message(SEAT, &seat_written(None)))
-                    .ok();
-            }
-        }
-
-        let held: BTreeSet<Player> = peers.values().filter_map(|peer| peer.plays).collect();
-
-        for stray in controls.who_plays_from_afar() {
-            if !held.contains(&stray) {
-                controls.send_away(stray);
-            }
-        }
-    }
-
-    fn holds_what_was_asked(&mut self, asked: &[Word], input: &Input) {
-        let Side::Joins { presses, holds, .. } = &mut self.side else {
-            return;
-        };
-
-        presses.retain(|action, _| asked.contains(action));
-        *holds = asked
-            .iter()
-            .map(|action| {
-                let now = input.now(action);
-                let count = presses.entry(action.clone()).or_default();
-
-                *count = count.wrapping_add(u8::from(now.pressed));
-
-                (
-                    action.clone(),
-                    FromAfar {
-                        held: now.held,
-                        presses: *count,
-                        by: now.by,
-                    },
-                )
-            })
-            .collect();
-    }
-
-    fn tells_what_is_held(&mut self, now: Instant) {
-        let Side::Joins {
-            server,
-            is_met: true,
-            holds,
-            has_said_what_is_left_out,
-            ..
-        } = &mut self.side
-        else {
-            return;
-        };
-
-        if self
-            .holds_told_last
-            .is_some_and(|last| now.duration_since(last) < HOLDS_TOLD_EVERY)
-        {
-            return;
-        }
-
-        let written = input::written(holds);
-
-        if written.left_out > 0 && !*has_said_what_is_left_out {
-            *has_said_what_is_left_out = true;
-            tracing::warn!(
-                left_out = written.left_out,
-                "some actions are not told to the host: their names are too long, or there are too many"
-            );
-        }
-
-        self.holds_told_last = Some(now);
-        self.endpoint
-            .send(*server, Channel::Sequenced, &message(HOLDS, &written.bytes))
-            .ok();
-    }
-}
-
-fn actions_of(controls: &Controls, context: &str) -> Vec<Word> {
-    controls
-        .context(context)
-        .into_iter()
-        .flat_map(|context| context.actions())
-        .map(|action| Word::from(action.to_owned()))
-        .collect()
-}
-
-pub(crate) fn asked_here(
-    world: &mut World,
-    since: fn(&mut Controls) -> Input,
-    tells_it: bool,
-) -> Input {
-    let input = since(&mut world.resource_mut::<Bound>().0);
-
-    if !world.get_resource::<Net>().is_some_and(Net::joins) {
-        return input;
-    }
-
-    let controls = &world.resource::<Bound>().0;
-    let asked = actions_of(controls, SCRIPTED);
-    let walked = if controls.is_in(ON_FOOT) {
-        actions_of(controls, ON_FOOT)
-    } else {
-        Vec::new()
-    };
-
-    if tells_it {
-        world
-            .resource_mut::<Net>()
-            .holds_what_was_asked(&asked, &input);
-    }
-
-    input.kept(|action| {
-        !asked
-            .iter()
-            .chain(&walked)
-            .any(|of_the_game| of_the_game == action)
-    })
 }
 
 fn net_of<'a>(world: &'a mut World) -> std::result::Result<bevy_ecs::world::Mut<'a, Net>, Refusal> {

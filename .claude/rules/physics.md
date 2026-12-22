@@ -232,6 +232,9 @@ three halls and a tenth of one as a rule.
 - **All of it is steered by the one wish** (`Walking::wanted`), whose height counts in water and on a ladder alone, and
   by `leaps`, so who is led by a script does all a person does. Who leads says how fast; nothing is slowed for them
   but by water and wind.
+- **One who is `WalkedApart` is passed over by the step** and walked by `walks_alone` as often as whoever asks for it has
+  steps to take, or by nobody: so the network walks one by the steps of who plays them, and again from where a host
+  had them (`net.md`, *What one plays moves at once*).
 
 ### Crouching
 
@@ -495,7 +498,7 @@ bone = { joint = "head", width = 0.22 }
 - **The walker is out of the world while it lies** (`Limp`, as a seat takes it), and carried with the hips: to the
   ground under them each step (`limp_figures_lie_and_rise`), so the eyes, a save and what is near go with the body.
 - **It rises when `is_limp` is cleared**: by `rise`, by the leap of who is played once the limbs lie still
-  (`who_is_played_rises`), or by itself after lying still `rises_after` seconds. The walker stands where the hips lie,
+  (`who_is_played_rises`, `a_person_rises`), or by itself after lying still `rises_after` seconds. The walker stands where the hips lie,
   turned the way the body faced, its eyes turned back so the view does not swing, and the motion takes it back from how
   it lay over `rises_over` (`motion.md`), playing `rises_with` over everything where the rig has that clip.
 - **A save keeps how each limb lay and moved** (`limp` beside `moving`, `Lain`), so a figure saved falling comes back

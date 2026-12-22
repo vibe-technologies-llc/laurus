@@ -59,7 +59,14 @@ use crate::{
         Rigs, Space, State, Value, Way, Worn, motions_go_on, motions_hold_still,
     },
     navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
-    net,
+    net::{
+        self, Shared,
+        leading::{
+            Led, StepsOfEach, scripts_lead_who_plays_here, who_is_led_goes,
+            who_is_put_right_is_eased, who_is_put_right_stands_again, who_plays_here_wishes,
+        },
+        what_is_told_is_shown,
+    },
     particles::{self, TriedOut, particles_begin, particles_hold_still, particles_let_go},
     person::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
@@ -71,7 +78,7 @@ use crate::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
         limp_figures_lie_and_rise, who_is_played_rises,
     },
-    regions::{Faded, LooksFrom, Regions, far_regions_fade},
+    regions::{AlsoLooked, Faded, LooksFrom, Regions, far_regions_fade},
     rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
     screen::{WINDOW, of_the_window},
@@ -154,6 +161,8 @@ pub struct Taped {
     pub crouch_stays: CrouchStays,
     pub unseen: Unseen,
     pub language: Option<Language>,
+    pub led: Vec<StepsOfEach>,
+    pub also_looked: AlsoLooked,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -233,6 +242,8 @@ impl Default for Game {
         world.init_resource::<Forms>();
         world.init_resource::<Regions>();
         world.init_resource::<LooksFrom>();
+        world.init_resource::<AlsoLooked>();
+        world.init_resource::<Led>();
         world.init_resource::<Faded>();
         world.init_resource::<Rigs>();
         world.init_resource::<Worn>();
@@ -270,6 +281,7 @@ impl Default for Game {
                 .with::<Rudder>()
                 .with::<Seating>()
                 .with::<Person>()
+                .with::<Shared>()
                 .with::<Ragdoll>()
                 .with::<Bone>()
                 .with::<Script>()
@@ -372,6 +384,7 @@ impl Default for Game {
                 limbs_follow,
                 joints_break,
                 walkers_walk,
+                who_is_led_goes,
             )
                 .told()
                 .chain()
@@ -385,6 +398,7 @@ impl Default for Game {
                 people_get_in_and_out,
                 who_is_played_rises,
                 a_person_walks_where_asked,
+                who_plays_here_wishes,
                 minds_think,
                 agents_go,
                 the_driver_drives,
@@ -415,7 +429,11 @@ impl Default for Game {
                 .in_set(Phase::Sense),
         );
         fixed.add_systems(
-            (minds_are_heard, scripts_each_step)
+            (
+                minds_are_heard,
+                scripts_lead_who_plays_here,
+                scripts_each_step,
+            )
                 .told()
                 .chain()
                 .in_set(Scripted::Decides),
@@ -437,8 +455,11 @@ impl Default for Game {
         frame.add_systems(
             (
                 flipbooks_show,
+                what_is_told_is_shown,
+                who_is_put_right_stands_again,
                 everything_stands,
                 cutscenes_are_known,
+                who_is_put_right_is_eased,
                 particles_begin,
                 wheels_turn,
                 the_view_follows,
@@ -607,12 +628,12 @@ impl Game {
     }
 
     pub fn advance(&mut self, passed: Duration) {
-        net::hears(&mut self.world);
+        net::hears(&mut self.world, passed);
 
         let taped = self.ran(
             passed,
-            |game, _| net::asked_here(&mut game.world, Controls::since_the_last_step, false),
-            |game| net::asked_here(&mut game.world, Controls::since_the_last_frame, true),
+            |game, _| net::asked_of_a_step(&mut game.world),
+            |game| net::asked_of_a_frame(&mut game.world, passed),
         );
 
         net::tells(&mut self.world);
@@ -626,11 +647,16 @@ impl Game {
         self.world.insert_resource(taped.pointing);
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);
+        self.world.insert_resource(taped.also_looked.clone());
         self.world.insert_resource(taped.unseen.clone());
         is_spoken_as_asked(&mut self.world, taped.language);
         self.ran(
             taped.passed,
-            |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
+            |game, step| {
+                game.world.resource_mut::<Led>().steps =
+                    taped.led.get(step).cloned().unwrap_or_default();
+                taped.steps.get(step).cloned().unwrap_or_default()
+            },
             |_| taped.frame.clone(),
         );
     }
@@ -659,7 +685,9 @@ impl Game {
                 .mul_f32(pace_within_bounds(clock.pace))
         };
         let crouch_stays = *self.world.resource::<CrouchStays>();
+        let also_looked = self.world.resource::<AlsoLooked>().clone();
         let mut steps = Vec::new();
+        let mut led = Vec::new();
 
         self.left_over += passed;
         self.world.resource_mut::<Clock>().passed = STEP;
@@ -680,6 +708,7 @@ impl Game {
 
             self.world.resource_mut::<Clock>().steps += 1;
             steps.push(asked);
+            led.push(std::mem::take(&mut self.world.resource_mut::<Led>().steps));
         }
 
         self.left_over = self.left_over.min(STEP);
@@ -720,6 +749,8 @@ impl Game {
             crouch_stays,
             unseen,
             language,
+            led,
+            also_looked,
         }
     }
 

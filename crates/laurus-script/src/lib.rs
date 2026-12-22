@@ -26,9 +26,9 @@ pub use crate::{
     hook::Hook,
     quoted::{Quoted, quoted_in},
     running::{
-        Faults, Resumes, Scripts, files_used_by, running_file, script_keeps, script_keeps_the,
-        scripts_answer, scripts_answer_each, scripts_are_known, scripts_begin, scripts_each_frame,
-        scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
+        Faults, Resumes, Scripts, any_script_answers, files_used_by, running_file, script_keeps,
+        script_keeps_the, scripts_answer, scripts_answer_each, scripts_are_known, scripts_begin,
+        scripts_each_frame, scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
     },
     said::Said,
     script::Script,

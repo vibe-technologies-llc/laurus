@@ -99,16 +99,39 @@ with no world.
 `net.rs` of `laurus-runtime` puts the transport under a game: `Net`, a resource, turns its `Endpoint` before a frame and
 after it, outside the schedule, so no system has to be ordered around it, and a game without it is as it was.
 
-- **What the host's world becomes is what each who joined sees, told as a save is made**: every 50 ms the host takes
-  the world as a `Scene` and sends each who joined the `Changes` from what that one was told last, as text on the
-  `Reliable` channel. One who joins is told it all, from nothing, then only what differs. A batch larger than a message
-  is halved by entities until each fits (`told_in_pieces`); a single entity larger than a message is left out and said.
-- **Who joined follows it as an edited world follows its scene** (`followed`): the changes are made to what was seen,
-  the entities that differ are spawned, written or taken away by their ids (`followed_by`), and the whole scene's parts
-  where they changed. Only what has an `Id` is told. The game of who joined still runs; what the host says has the
-  last word on what it says (`who_joins_sees_the_hosts_world_as_it_changes_and_they_hear_each_other`).
-- **What the host tells is not trusted**: it is text read with the scene's own refusals, and what makes no sense is
-  said and dropped, the game going on (`what_a_server_tells_in_any_text_is_followed_or_refused`).
+- **They greet each other first** (`Greeting`): the version of the protocol (`PROTOCOL`, a whole number no release moves)
+  and the digest of the parts, since a part is told by its number among them. One unlike is said by what is unlike
+  (`Unlike`, `is_unlike`), told nothing of the world and let go, and its own game goes on
+  (`one_whose_game_has_other_parts_is_refused_and_told_nothing_and_both_know_why`). One who never greets is let go after
+  three seconds. A change to what any message says moves `PROTOCOL`. The digest says nothing of scenes or scripts.
+- **The host tells each who joined twenty times a second what changed from what that one was told last** (`Teller`,
+  `ToldTo`): what comes, changes and goes as the bytes of *A scene over the wire*, on the `Reliable` channel, in
+  pieces that each are read whole; what the link has no room for waits and is told as it is then.
+- **What is on its way is told apart, and may be lost** (`Moves`): its place to the millimetre and the hundredth of a
+  degree, and for a walker what it does and how fast, on the `Unreliable` channel in some twenty bytes. As it stops, its
+  exact place is told on the `Reliable` one, once, even where it was told before
+  (`what_moves_is_told_as_a_move_and_said_to_rest_once_even_where_it_was_told_before`). A move too small to be seen
+  waits until enough of them are.
+- **What it costs**: a market of 157 things of which 36 move was 26 KB at first and 121 KB a second as text; it is 10 KB
+  and 11 KB a second sealed and acknowledged, and half of that where most of it is far
+  (`a_market_day_is_told_in_a_fraction_of_the_bytes_its_changes_took_as_text`).
+- **Who joined shows the host's world 100 ms late** (`MILLISECONDS_BEHIND`), two tellings, on a clock led by the
+  host's stamps: with any less, one datagram lost leaves nothing to go toward and what moves stands and leaps. So what others
+  move goes evenly between the moments told, and lies as far in the past as the way there takes and a tenth of a
+  second (`what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past`). What moves faster than
+  150 m/s between two of them is put there at once.
+- **What the host tells has the last word there** (`Follower`): a walker told is not walked by the physics of who joined
+  (`WalkedApart`), a loose body is led by what is told, what a script there moved goes back, a region neither comes nor
+  goes, and what the scene of who joined began with and the host has not is gone once all has been told. Where the host is
+  lost it is all let loose again and the game goes on with what was told
+  (`when_the_host_is_gone_the_world_of_who_joined_goes_on_by_itself_and_they_walk_in_it`).
+- **What the host tells is not trusted**: what makes no sense is refused whole, said and dropped, the game going on
+  (`what_a_host_tells_in_any_bytes_is_followed_or_refused`).
+- **Time is given**: `Net` counts what its game was advanced by, so a game under test runs over a middle that loses,
+  delays and reorders on a clock of its own (`Middle`). A tape keeps the steps of who joined and where they were
+  looked for, so a host replayed ends where it did
+  (`a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking`). The tape of one who joined keeps what they
+  did and not what they were told.
 - **Scripts speak through verbs**: `hosts()`, `joined()`, `send(words)` to everyone there (to the host, from one who
   joined), and `heard()`, this frame's words, each a table of `from` (the peer's number, `()` from the host) and
   `says`. Words are at most `MOST_WORDS` bytes. In a game nobody else plays `send` is `Refusal::NotConnected`
@@ -121,8 +144,33 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   (`what_is_wanted_becomes_a_role_by_the_rendezvous_that_is_set_and_a_code_without_one_is_refused`);
   `laurus rendezvous [--port n]` runs a `MeetingPlace`. `PORT` is 7337 unless said, and a player's key is
   `identity.key` among their settings (`key_of_this_person`).
-- **Not yet**: what is played predicted and put right, only what is near each player told, and changes as binary
-  rather than text.
+
+## Only what is near is told
+
+A world is told by nearness with nothing said of it in the scene (`telling.rs`). Near is measured from the person who
+joined and from what a script leads for them; one who plays nobody is told everything.
+
+- **What goes about by itself is told within 200 m** (`REACH`): a `walker` and a loose `body`, with all that hangs from
+  them. What is in a `region` is told within the region's own `reach`.
+- **What stands still is told whole from the start**, as the ground one sees far off must be there. What changes of
+  it further off than 200 m waits until one nears, and is told as it is then
+  (`what_changes_far_off_waits_until_one_nears_and_is_told_as_it_is_then`). What has no place is told at once.
+- **The part `shared` says otherwise of one thing**: `within` is how near one must be to be told of it, over what
+  it would be by itself, with all that hangs from it.
+- **It comes as one nears and goes a tenth further off**, so one who stands at the edge does not see it come and go. Gone for
+  them, it is there on the host. Whatever is lost, sent again or taken away, nobody lacks what is near or keeps what is gone
+  (`nothing_near_is_lost_and_nothing_gone_is_kept_however_one_wanders_and_whatever_is_not_sent`).
+- **Regions come on the host around whoever joined** (`AlsoLooked`), not only around its own person
+  (`a_region_comes_on_the_host_as_who_joined_nears_it_and_is_told_to_them`), headless too.
+
+## A figure lying limp
+
+Two machines let one figure fall two ways, so how it falls is told (`limbs.rs`): where its hips are and, for each limb, how
+far from them and how turned, 13 bytes a limb, 20 times a second while it falls and once more, surely, as it lies still.
+Who joined shows it as late as all else, its limbs' bodies laid there (`limbs_lie_as`) so that what walks into them meets
+them (`a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined`). Nobody falls or rises there but by the
+host's word; the leap of who joined, lying still, is heard by the host. A figure of more than `MOST_LIMBS`, or larger
+than a message, falls on each machine by itself.
 
 ## Who joined plays
 
@@ -130,11 +178,15 @@ What one who joined holds is played on the host as a pad at its screen would be,
 script written for several at one screen plays over the network as it is
 (`a_joiners_press_is_read_by_a_script_on_the_host_under_its_number`).
 
-- **What is sent is what the game asked for**: every action of the scripted context, by name, as one who joined holds
-  it that frame (`FromAfar`: held or not, how far it leans, and a count of its presses that runs on and wraps). It goes
-  on the `Sequenced` channel at most every 4 ms, whole each time, so a datagram lost costs nothing past the next, and
-  a press shorter than a frame is still a press, as the count has moved. A message fits one part: names longer than
-  `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told, and that is said once.
+- **What is sent is each step taken** (`Stepped`): its number, what is held of every action the game asked for, by name
+  (`FromAfar`: held or not, how far it leans, and a count of its presses that runs on and wraps), and what their person
+  wishes (`Wish`: where to, how fast, a leap, a crouch, where the eyes look). The last six go together on
+  the `Sequenced` channel each frame, whole each time, so five datagrams in a row may be lost and nothing with them.
+  A message fits one part: names longer than `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told, and that is said
+  once.
+- **The host takes them one a step, in order** (`Queued`), two waiting before the first is taken so that a late one is
+  there in time, and two at once only to catch up with what was not taken: who sends faster goes no faster
+  (`one_who_sends_steps_faster_than_they_pass_goes_no_faster_and_fills_no_memory`).
 - **The host gives a number as one is met** (`seat_one_from_afar`): the lowest free one up to what the game asked
   for, never one a person at the host's screen has, even one whose pad is gone. Past the most, who joined is still
   told the world and plays nothing, and the host says so to them and in its log; they are given a number by their
@@ -146,17 +198,44 @@ script written for several at one screen plays over the network as it is
   this `Net` holds is let go, as after a scene that began with a `Net` of its own.
 - **What names no player stays the host's own screen**: who joined is heard under their number alone, never in what
   everybody together holds, so the host's menus, its interface and its walk answer only those at it.
-- **Who joined plays nothing of it in their own world**: the game's actions, and the walk's while one is on foot, are
-  taken out of what their world is asked, since the host has the last word on what they would move and the walk there
-  is its first player's. The window, the interface and the flight stay theirs.
+- **A script there hears none of it but in `leads`**: the game's actions are taken out of what the world of who joined is
+  asked, since the host has the last word on what they would do. The window, the interface and the flight stay theirs.
 - **Nothing a peer sends is trusted** (`input.rs`): a message longer than a part, more than `MOST_ACTIONS`, a name
   that is no action's word or is told twice, a flag not known, a number not finite or past `FARTHEST`, or bytes left
   over, is said and dropped and the link goes on (`broken_input_is_refused_for_what_is_wrong_with_it`). An action the
-  host has not asked for in a context it is in is dropped.
+  host has not asked for in a context it is in is dropped. A wish is held to the person's own pace and leap, and to
+  nothing else: that one walks where a wall is not is the host's own walk.
+
+## What one plays moves at once
+
+Who joined would see their own steps a round trip late. So their own machine takes them at once, by the walk the host
+takes them by, and is put right where the host has it otherwise (`leading.rs`).
+
+- **`person.player` says which player walks as someone**, 1 unless said. Who joined under a number sits in the eyes
+  of the person who has it, and no script need say so; the host asks for as many players as its persons name. Nobody
+  else at the host's screen walks as them.
+- **Both ends move them by the same steps**: the host moves the person of one who joined once for each step it takes from
+  them and not by its own clock (`walks_alone`), so after step n both have done the same, whatever was late between.
+- **The host says where they stand after which step** (`Stood`), exactly, on the `Sequenced` channel. Who joined looks up
+  what they had after that step; the same within a millimetre changes nothing. Else they stand where the host says, walk
+  every step since again, and what is seen of it goes over a tenth of a second or so, two metres and more at once
+  (`a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once`). So with 100 ms and 5 % lost each way they go the
+  frame they press and end where the host has them
+  (`who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them`).
+- **A script says what else is led by a player in `leads(player, seconds)`**: called every step for each player, hearing
+  that player alone, on the host and at once on the machine of who plays. What it moves there, a place or a walker's
+  wish, is theirs until two seconds after it was last moved, and is put right as a person is
+  (`what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it`). At one screen it is a hook
+  like another, so a game for several is written once. What it does that is no move (points, a sound) both do; what must
+  happen once is done in another hook, or where `joined()` does not hold.
+- **Not predicted**: getting into a vehicle, driving it and flying, which one who joined cannot do as a person; what is
+  shoved out of the way, which moves as late as all the host tells; and what carries them while no step of theirs
+  comes.
 
 ## Broken input
 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
-it and says nothing, what a rendezvous is asked and told is read back as written, and what one who joined holds and
-the number a host tells them are read back as written or refused.
+it and says nothing, what a rendezvous is asked and told is read back as written, what a host tells is followed or refused
+whole, and a greeting, what moves, how a figure lies, where one stands, the steps of one who joined and the number a host
+tells them are read back as written or refused.

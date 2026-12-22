@@ -111,10 +111,18 @@ fn entity(game: &Game, name: &str) -> Entity {
 fn struck(game: &mut Game, name: &str, at: [f64; 3], impulse: [f64; 3]) {
     let figure = entity(game, name);
 
-    game.world.entity_mut(figure).insert(Blows(vec![Blow {
-        at: DVec3::from(at),
-        impulse: DVec3::from(impulse),
-    }]));
+    struck_at(
+        game,
+        figure,
+        Blow {
+            at: DVec3::from(at),
+            impulse: DVec3::from(impulse),
+        },
+    );
+}
+
+pub fn struck_at(game: &mut Game, figure: Entity, blow: Blow) {
+    game.world.entity_mut(figure).insert(Blows(vec![blow]));
     game.world
         .get_mut::<Ragdoll>(figure)
         .expect("a ragdoll")

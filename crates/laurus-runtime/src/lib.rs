@@ -178,7 +178,7 @@ pub use crate::{
     },
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
-    net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
+    net::{Heard as HeardOverTheNetwork, Net, PORT, Role, Shared},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
     packs::{
         MANIFEST, MadeAPack, PACKS, is_a_pack, is_cooked, manifest_of, name_of_a_pack, pack_made,

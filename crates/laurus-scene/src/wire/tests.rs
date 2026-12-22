@@ -135,6 +135,7 @@ fn what_is_told_is_seen_as_it_was_written_down_to_the_last_field() {
 
     assert!(!changed.whole);
     assert_eq!(changed.changed, BTreeSet::from([post.clone()]));
+    assert_eq!(changed.placed, BTreeSet::from([post.clone()]));
     assert_eq!(seen.written(&post), Some(&after));
 
     hears(

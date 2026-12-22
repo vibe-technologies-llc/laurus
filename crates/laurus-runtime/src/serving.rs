@@ -13,6 +13,7 @@ use crate::{
     game::Game,
     net::{Net, Role},
     preferences::Preferences,
+    regions::{Regions, with_the_regions},
     scenario::Scenario,
     stage::Folders,
 };
@@ -77,6 +78,10 @@ impl Server {
         sleep(self.next.saturating_duration_since(Instant::now()));
         self.next = self.next.max(Instant::now() - A_STEP) + A_STEP;
         self.scenario.advance(A_STEP, &[]);
+        with_the_regions(
+            &mut self.scenario.game.world,
+            Regions::follow_with_no_picture,
+        );
         crashes::a_frame_passed();
     }
 }

@@ -5,11 +5,14 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::{resource::Resource, world::Mut};
+use bevy_ecs::{entity::EntityHashSet, resource::Resource, world::Mut};
+use glam::{DQuat, DVec3, Vec3};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
-use laurus_physics::Moving;
-use laurus_scene::{Clock, Id, Place, Refused, Registry, Scene, Unfolded, Wrong};
+use laurus_physics::{Doing, Moving};
+use laurus_scene::{
+    Clock, Id, Parts, Place, Refused, Registry, Scene, Telling, Unfolded, Wire, Wrong,
+};
 use laurus_script::Scripts;
 use toml::{Table, Value};
 
@@ -20,8 +23,12 @@ use crate::{
     holdings::Holding,
     motion::Condition,
     net::{
-        self,
-        input::{self, Holds},
+        following::Follower,
+        greeting::Greeting,
+        input::{self, Holds, Stepped, Wish},
+        leading::{Stood, stood_read, stood_written},
+        limbs::{Lies, LiesLimp, limbs_read, limbs_written},
+        moves::{Gone, Move, Moves},
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -816,25 +823,45 @@ steer = { less = ["KeyA"], more = ["KeyD"] }
 }
 
 #[test]
-fn what_a_server_tells_in_any_text_is_followed_or_refused() {
+fn what_a_host_tells_in_any_bytes_is_followed_or_refused() {
     let host = Game::default();
     let started = Scene::read(START, host.registry()).expect("the scene");
+    let wire = Wire::of(host.registry());
+    let mut told = vec![7];
 
-    let seeds = net::told_in_pieces(&Scene::default(), &started, host.registry())
-        .into_iter()
-        .map(|told| told.text);
+    wire.packed(
+        Telling::Whole {
+            before: &Parts::new(),
+            after: &started.whole,
+        },
+        &mut told,
+    );
 
-    Fuzzer::of_text(seeds, WORDS).texts(|text| {
+    for (number, (id, written)) in (1..).zip(&started.entities) {
+        wire.packed(
+            Telling::Comes {
+                number,
+                id,
+                written,
+            },
+            &mut told,
+        );
+    }
+
+    Fuzzer::of_bytes([told]).each(|bytes| {
         let mut client = Game::default();
+        let mut follower = Follower::default();
 
-        let followed = net::followed(&Scene::default(), text.as_bytes(), &mut client.world);
+        let followed = follower.hears_changes(&mut client.world, bytes, &EntityHashSet::new());
 
-        if let Ok(seen) = &followed {
-            let again = client
+        if followed.is_ok() {
+            let there = client
                 .world
                 .resource_scope(|world, registry: Mut<'_, Registry>| Scene::of(world, &registry));
 
-            assert_eq!(again.entities.len(), seen.entities.len());
+            assert!(there.entities.keys().all(|id| follower.is_told_of(id)));
+
+            client.advance(Duration::from_millis(16));
         }
 
         Verdict::of(&followed)
@@ -842,36 +869,204 @@ fn what_a_server_tells_in_any_text_is_followed_or_refused() {
 }
 
 #[test]
-fn what_one_who_joined_holds_in_any_bytes_is_read_back_or_refused() {
-    let hop = |held, presses, by| FromAfar { held, presses, by };
+fn what_a_host_says_moves_in_any_bytes_is_read_back_or_refused() {
+    let place = Place {
+        at: [1.5, -200.25, 1.0e6],
+        bearing: 30.0,
+        ..Place::default()
+    };
+    let walks = Gone {
+        does: Doing::Swimming,
+        goes: DVec3::new(1.0, 0.0, -2.0),
+    };
+
+    let seeds = Moves::written(
+        90_000,
+        &[
+            Move {
+                number: 1,
+                place: place.clone(),
+                walks: None,
+            },
+            Move {
+                number: 300,
+                place: Place {
+                    pitch: -20.0,
+                    roll: 170.0,
+                    scale: 2.0,
+                    ..place
+                },
+                walks: Some(walks),
+            },
+        ],
+    );
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = Moves::read(bytes);
+
+        if let Ok(moves) = &read {
+            let again: Vec<Move> = Moves::written(moves.at, &moves.all)
+                .iter()
+                .flat_map(|message| Moves::read(message).expect("what was written").all)
+                .collect();
+
+            assert_eq!(again, moves.all);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn how_a_host_says_figures_lie_in_any_bytes_is_read_back_or_refused() {
+    let lies = |number: u32, limbs: u32| LiesLimp {
+        number,
+        limbs: (0..limbs)
+            .map(|index| Lies {
+                at: DVec3::new(20.0, f64::from(index) * 0.2, -300.0),
+                turned: DQuat::from_rotation_x(f64::from(index)),
+            })
+            .collect(),
+    };
+
+    let seeds = limbs_written(90_000, &[lies(1, 2), lies(300, 16)]);
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = limbs_read(bytes);
+
+        if let Ok((at, limp)) = &read {
+            for one in limp {
+                assert!(
+                    one.limbs
+                        .iter()
+                        .all(|limb| limb.at.is_finite() && limb.turned.is_normalized())
+                );
+            }
+
+            let again: usize = limbs_written(*at, limp)
+                .iter()
+                .map(|message| limbs_read(message).expect("what was written").1.len())
+                .sum();
+
+            assert!(again <= limp.len());
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused() {
+    let stands = |number, walks| Stood {
+        number,
+        place: Place {
+            at: [0.1, 2.0, -3.0e5],
+            bearing: 12.0,
+            ..Place::default()
+        },
+        walks,
+        is_low: walks.is_some(),
+    };
     let seeds = [
-        Holds::new(),
-        [("hop".into(), hop(true, 3, [0.0; 2]))].into(),
-        [
-            ("go".into(), hop(true, 1, [-0.5, 1.0])),
-            ("look".into(), hop(false, 0, [120.0, -40.0])),
-            ("open-the-door".into(), hop(false, 255, [0.0; 2])),
-        ]
-        .into(),
+        stood_written(0, &[], 1000),
+        stood_written(
+            70_000,
+            &[
+                stands(3, None),
+                stands(
+                    200,
+                    Some(Gone {
+                        does: Doing::InTheAir,
+                        goes: DVec3::new(0.5, -9.0, 0.0),
+                    }),
+                ),
+            ],
+            1000,
+        ),
+    ];
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = stood_read(bytes);
+
+        if let Ok((after, stood)) = &read {
+            let again = stood_read(&stood_written(*after, stood, usize::MAX));
+
+            assert_eq!(again.as_ref(), Ok(&(*after, stood.clone())));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_greeting_of_any_bytes_is_as_ours_or_told_apart() {
+    let ours = Greeting::of(&Registry::default());
+
+    Fuzzer::of_bytes([ours.written()]).each(|bytes| {
+        let unlike = ours.unlike(bytes);
+
+        assert_eq!(unlike.is_none(), bytes.starts_with(&ours.written()));
+
+        unlike.map_or(Verdict::Taken, |unlike| Verdict::refused_for(&unlike))
+    });
+}
+
+#[test]
+fn the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused() {
+    let hop = |held, presses, by| FromAfar { held, presses, by };
+    let step = |number, holds: &Holds, walks| Stepped {
+        number,
+        holds: holds.clone(),
+        walks,
+    };
+    let holds: Holds = [
+        ("go".into(), hop(true, 1, [-0.5, 1.0])),
+        ("look".into(), hop(false, 0, [120.0, -40.0])),
+        ("open-the-door".into(), hop(false, 255, [0.0; 2])),
     ]
-    .map(|holds| input::written(&holds).bytes);
+    .into();
+    let runs = Wish::of(Vec3::new(3.0, 0.0, -1.0), 0.0, false, Some([90.0, -10.0]));
+    let leaps = Wish::of(Vec3::new(3.0, 0.0, -1.0), 2.9, true, None);
+
+    let seeds = [
+        vec![],
+        vec![step(1, &Holds::new(), None)],
+        vec![
+            step(70_000, &holds, Some(runs)),
+            step(70_001, &holds, Some(runs)),
+            step(70_002, &holds, Some(leaps)),
+        ],
+    ]
+    .map(|steps| input::written(&steps).bytes);
 
     Fuzzer::of_bytes(seeds).each(|bytes| {
         let read = input::read(bytes);
 
-        if let Ok(holds) = &read {
-            let written = input::written(holds);
+        if let Ok(steps) = &read {
+            let written = input::written(steps);
+            let holds: Vec<_> = steps.iter().flat_map(|step| &step.holds).collect();
 
-            assert!(holds.len() <= input::MOST_ACTIONS);
-            assert!(holds.keys().all(|action| is_a_word(action)));
+            assert!(steps.len() <= input::MOST_STEPS_TOLD);
+            assert!(
+                steps
+                    .iter()
+                    .all(|step| step.holds.len() <= input::MOST_ACTIONS)
+            );
+            assert!(holds.iter().all(|(action, _)| is_a_word(action)));
             assert!(
                 holds
-                    .values()
-                    .flat_map(|from| from.by)
+                    .iter()
+                    .flat_map(|(_, from)| from.by)
                     .all(|part| part.is_finite() && part.abs() <= input::FARTHEST)
             );
+            assert!(
+                steps
+                    .iter()
+                    .filter_map(|step| step.walks)
+                    .all(|wish| wish.wanted().is_finite() && wish.leaps() >= 0.0)
+            );
             assert_eq!(written.left_out, 0);
-            assert_eq!(input::read(&written.bytes).as_ref(), Ok(holds));
+            assert_eq!(input::read(&written.bytes).as_ref(), Ok(steps));
         }
 
         Verdict::of(&read)

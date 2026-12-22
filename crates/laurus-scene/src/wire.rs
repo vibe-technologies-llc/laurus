@@ -5,7 +5,8 @@ use toml::Table;
 use crate::{
     id::Id,
     packed::{Packs, Unpacked, Unpacking},
-    part::Wrong,
+    part::{Part, Wrong},
+    parts::Place,
     registry::{Registered, Registry},
     scene::{DEEPEST, Parts, Written},
     value::{Kind, Value, as_it_is_said},
@@ -134,6 +135,7 @@ pub struct Seen {
 pub struct Followed {
     pub whole: bool,
     pub changed: BTreeSet<Id>,
+    pub placed: BTreeSet<Id>,
 }
 
 #[derive(Default)]
@@ -803,19 +805,26 @@ impl Seen {
     fn goes_on_to(&mut self, next: Next) -> Followed {
         let whole = next.whole.is_some();
         let mut changed = BTreeSet::new();
+        let mut placed = BTreeSet::new();
 
         if let Some(whole) = next.whole {
             self.whole = whole;
         }
 
         for (id, held) in next.entities {
-            let was = self
-                .entities
-                .get(&id)
-                .and_then(|held| held.written.parent.clone());
-            let is = held.as_ref().and_then(|held| held.written.parent.clone());
+            let was = self.entities.get(&id);
+            let [hung_from, hangs_from] =
+                [was, held.as_ref()].map(|held| held.and_then(|held| held.written.parent.clone()));
+            let [stood, stands] = [was, held.as_ref()]
+                .map(|held| held.and_then(|held| held.written.parts.get(Place::NAME)));
 
-            self.hangs(&id, was.as_ref(), is.as_ref());
+            let stands_where_it_was_told = was.is_some() && was == held.as_ref();
+
+            if stood != stands || stands_where_it_was_told {
+                placed.insert(id.clone());
+            }
+
+            self.hangs(&id, hung_from.as_ref(), hangs_from.as_ref());
 
             match held {
                 Some(held) => self.entities.insert(id.clone(), held),
@@ -832,7 +841,11 @@ impl Seen {
             };
         }
 
-        Followed { whole, changed }
+        Followed {
+            whole,
+            changed,
+            placed,
+        }
     }
 }
 

@@ -1,6 +1,13 @@
+use glam::Vec3;
 use laurus_input::{FromAfar, Player, Word};
+use laurus_scene::Unpacking;
 
-use super::{FARTHEST, Garbled, Holds, MOST_ACTIONS, ROOM, read, seat_read, seat_written, written};
+use super::{
+    FARTHEST, Garbled, Holds, MOST_ACTIONS, MOST_STEPS_TOLD, ROOM, Stepped, Wish, read, seat_read,
+    seat_written, written,
+};
+
+const SHORT: Garbled = Garbled::Unpacking(Unpacking::Short);
 
 fn holds(actions: &[(&str, FromAfar)]) -> Holds {
     actions
@@ -13,41 +20,79 @@ const fn hop(held: bool, presses: u8, by: [f32; 2]) -> FromAfar {
     FromAfar { held, presses, by }
 }
 
-fn entry(name: &[u8], flags: u8, presses: u8, by: &[f32]) -> Vec<u8> {
-    let mut entry = vec![u8::try_from(name.len()).expect("a short name")];
-
-    entry.extend_from_slice(name);
-    entry.extend_from_slice(&[flags, presses]);
-
-    for part in by {
-        entry.extend_from_slice(&part.to_le_bytes());
+fn step(number: u32, holds: Holds, walks: Option<Wish>) -> Stepped {
+    Stepped {
+        number,
+        holds,
+        walks,
     }
-
-    entry
 }
 
-fn message(entries: &[Vec<u8>]) -> Vec<u8> {
-    let mut message = vec![u8::try_from(entries.len()).expect("few entries")];
+fn message(names: &[&[u8]], steps: u8, newest: u8, rest: &[u8]) -> Vec<u8> {
+    let mut message = vec![names.len() as u8];
 
-    for entry in entries {
-        message.extend_from_slice(entry);
+    for name in names {
+        message.push(name.len() as u8);
+        message.extend_from_slice(name);
     }
 
+    message.extend_from_slice(&[steps, newest]);
+    message.extend_from_slice(rest);
     message
 }
 
 #[test]
-fn what_is_held_is_read_back_as_it_was_written() {
-    let held = holds(&[
-        ("hop", hop(true, 7, [0.0; 2])),
-        ("go", hop(true, 1, [-0.5, 0.25])),
-        ("pace", hop(false, 255, [0.0; 2])),
-    ]);
+fn the_steps_last_taken_are_read_back_as_they_were_written() {
+    let runs = Wish::of(Vec3::new(1.5, 0.0, -4.25), 0.0, false, Some([359.0, -20.0]));
+    let leaps = Wish::of(Vec3::new(1.5, 0.0, -4.25), 2.97, true, Some([10.0, 89.0]));
+    let go = |by| {
+        holds(&[
+            ("hop", hop(true, 7, [0.0; 2])),
+            ("go", hop(true, 1, by)),
+            ("pace", hop(false, 255, [0.0; 2])),
+        ])
+    };
 
-    let written = written(&held);
+    let steps = [
+        step(7, go([-0.5, 0.25]), Some(runs)),
+        step(8, go([-0.5, 0.25]), Some(runs)),
+        step(9, go([-0.5, 0.5]), Some(leaps)),
+        step(10, go([-0.5, 0.5]), None),
+    ];
 
-    assert_eq!(written.left_out, 0);
-    assert_eq!(read(&written.bytes), Ok(held));
+    let told = written(&steps);
+
+    assert_eq!(told.left_out, 0);
+    assert_eq!(read(&told.bytes), Ok(steps.to_vec()));
+    assert!(told.bytes.len() < 100, "{}", told.bytes.len());
+
+    let [bearing, pitch] = runs.looks().expect("it looks");
+
+    assert!((bearing - 359.0).abs() < 0.01 && (pitch + 20.0).abs() < 0.01);
+    assert_eq!(runs.wanted(), Vec3::new(1.5, 0.0, -4.25));
+}
+
+#[test]
+fn no_more_than_the_last_few_steps_are_told_and_none_that_asked_for_other_actions() {
+    let many: Vec<Stepped> = (1..=20)
+        .map(|number| step(number, Holds::new(), None))
+        .collect();
+    let mut other = many.clone();
+
+    other[17].holds = holds(&[("hop", hop(true, 1, [0.0; 2]))]);
+
+    let numbers = |steps: &[Stepped]| -> Vec<u32> {
+        read(&written(steps).bytes)
+            .expect("what was written")
+            .iter()
+            .map(|step| step.number)
+            .collect()
+    };
+
+    assert_eq!(numbers(&many).len(), MOST_STEPS_TOLD);
+    assert_eq!(numbers(&many).last(), Some(&20));
+    assert_eq!(numbers(&other), [19, 20]);
+    assert_eq!(numbers(&[]), [0; 0]);
 }
 
 #[test]
@@ -62,58 +107,96 @@ fn what_cannot_be_told_is_left_out_and_what_is_beyond_bounds_is_brought_within_t
 
     beyond.insert(Word::from(long), hop(true, 0, [0.0; 2]));
 
+    let beyond = [step(1, beyond, None)];
     let read_back = read(&written(&beyond).bytes).expect("what was written");
-    let crowded = written(
-        &many
-            .iter()
-            .map(|name| (Word::from(name.clone()), hop(true, 1, [0.5, 0.5])))
-            .collect(),
+    let crowded: Vec<Stepped> = (1..=4)
+        .map(|number| {
+            let crowd = many
+                .iter()
+                .map(|name| {
+                    let by = [0.5, number as f32];
+
+                    (Word::from(name.clone()), hop(true, 1, by))
+                })
+                .collect();
+
+            step(number, crowd, None)
+        })
+        .collect();
+    let crowded = written(&crowded);
+    let wild = Wish::of(
+        Vec3::new(f32::NAN, f32::INFINITY, -1.0e9),
+        -3.0,
+        false,
+        Some([f32::NAN, 1.0e9]),
     );
 
     assert_eq!(written(&beyond).left_out, 2);
-    assert_eq!(read_back.len(), 2);
-    assert_eq!(read_back["far"].by, [0.0, -FARTHEST]);
-    assert_eq!(read_back["lost"].by, [0.0; 2]);
+    assert_eq!(read_back[0].holds.len(), 2);
+    assert_eq!(read_back[0].holds["far"].by, [0.0, -FARTHEST]);
+    assert_eq!(read_back[0].holds["lost"].by, [0.0; 2]);
     assert!(crowded.left_out > 0);
     assert!(crowded.bytes.len() <= ROOM);
-    assert!(read(&crowded.bytes).is_ok());
+    assert!(read(&crowded.bytes).is_ok_and(|steps| steps[0].holds.len() > 40));
+    assert_eq!(wild.wanted(), Vec3::new(0.0, 0.0, -FARTHEST));
+    assert_eq!(wild.leaps(), 0.0);
+    assert!(
+        wild.looks()
+            .is_some_and(|looks| looks.iter().all(|by| by.is_finite()))
+    );
 }
 
 #[test]
 fn broken_input_is_refused_for_what_is_wrong_with_it() {
-    let hop = entry(b"hop", 1, 0, &[]);
+    let leans = |by: &[f32]| -> Vec<u8> {
+        let mut rest = vec![0, 2, 0];
+
+        for part in by {
+            rest.extend_from_slice(&part.to_le_bytes());
+        }
+
+        rest
+    };
+    let one = |rest: &[u8]| message(&[b"go"], 1, 1, rest);
+
     let refused = [
         (vec![0; ROOM + 1], Garbled::TooLong { bytes: ROOM + 1 }),
-        (Vec::new(), Garbled::Short),
-        (vec![1, 3, b'h'], Garbled::Short),
+        (Vec::new(), SHORT),
+        (vec![1, 3, b'h'], SHORT),
         (vec![65], Garbled::TooMany { actions: 65 }),
+        (message(&[b""], 0, 0, &[]), Garbled::NameLength { bytes: 0 }),
         (
-            message(&[entry(b"", 0, 0, &[])]),
-            Garbled::NameLength { bytes: 0 },
-        ),
-        (
-            message(&[entry(&[b'a'; 65], 0, 0, &[])]),
+            message(&[&[b'a'; 65]], 0, 0, &[]),
             Garbled::NameLength { bytes: 65 },
         ),
-        (message(&[entry(b"Hop", 0, 0, &[])]), Garbled::NotAWord),
+        (message(&[b"Hop"], 0, 0, &[]), Garbled::NotAWord),
+        (message(&[&[0xff, 0xfe]], 0, 0, &[]), Garbled::NotAWord),
+        (message(&[b"hop", b"hop"], 0, 0, &[]), Garbled::Twice),
+        (message(&[], 7, 9, &[]), Garbled::TooManySteps { steps: 7 }),
         (
-            message(&[entry(&[0xff, 0xfe], 0, 0, &[])]),
-            Garbled::NotAWord,
+            message(&[], 3, 1, &[0; 3]),
+            Garbled::BeforeTheFirst {
+                number: 1,
+                steps: 3,
+            },
         ),
-        (message(&[hop.clone(), hop.clone()]), Garbled::Twice),
-        (message(&[entry(b"hop", 4, 0, &[])]), Garbled::Flags(4)),
+        (one(&[0, 4, 0]), Garbled::Flags(4)),
+        (one(&[1]), Garbled::Flags(1)),
+        (one(&[64, 0, 0]), Garbled::Flags(64)),
+        (one(&[8, 0, 0]), Garbled::Flags(8)),
         (
-            message(&[entry(b"go", 2, 0, &[f32::NAN, 0.0])]),
-            Garbled::NotFinite,
+            one(&leans(&[f32::NAN, 0.0])),
+            Garbled::Unpacking(Unpacking::NotFinite),
         ),
+        (one(&leans(&[0.0, 2.0e4])), Garbled::TooFar),
+        (one(&leans(&[0.0])), SHORT),
         (
-            message(&[entry(b"go", 2, 0, &[0.0, 2.0e4])]),
+            message(&[], 1, 1, &[2, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0]),
             Garbled::TooFar,
         ),
-        (message(&[entry(b"go", 2, 0, &[0.0])]), Garbled::Short),
         (
-            [message(&[hop]), vec![9]].concat(),
-            Garbled::Trailing { bytes: 1 },
+            one(&[0, 1, 0, 9]),
+            Garbled::Unpacking(Unpacking::Trailing { bytes: 1 }),
         ),
     ];
 
@@ -129,6 +212,9 @@ fn a_seat_is_read_back_and_one_that_is_no_player_is_refused() {
     assert_eq!(seat_read(&seat_written(two)), Ok(two));
     assert_eq!(seat_read(&seat_written(None)), Ok(None));
     assert_eq!(seat_read(&[9]), Err(Garbled::NoSuchPlayer(9)));
-    assert_eq!(seat_read(&[]), Err(Garbled::Short));
-    assert_eq!(seat_read(&[1, 1]), Err(Garbled::Trailing { bytes: 1 }));
+    assert_eq!(seat_read(&[]), Err(SHORT));
+    assert_eq!(
+        seat_read(&[1, 1]),
+        Err(Garbled::Unpacking(Unpacking::Trailing { bytes: 1 }))
+    );
 }

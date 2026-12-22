@@ -24,7 +24,9 @@ region.reach = 250.0
   `from`. The entity itself always stands, with whatever other parts and scripts it has, so a world's regions
   are all known to it and what is in them is not.
 - **Where one looks from** (`LooksFrom`, `from_where_one_looks`) is the view the game watches, or else who
-  flies; a capture says it is seen from the view it is of, and waits until everything near that is here.
+  flies; a capture says it is seen from the view it is of, and waits until everything near that is here. A host looks
+  from whoever joined it as well (`AlsoLooked`), and who joined brings in none by themselves: they are told
+  (`net.md`, *Only what is near is told*).
 - **What a game did in a region is kept and is there when it comes back**
   (`a_region_comes_as_one_nears_it_and_is_found_as_it_was_left`): as it goes, it is written as the same
   table a save holds of a scene (`section_of`): what differs, what its scripts keep, what moves and

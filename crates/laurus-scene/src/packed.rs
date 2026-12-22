@@ -77,6 +77,10 @@ impl<'a> Unpacked<'a> {
         self.so_many().map(u16::from_le_bytes)
     }
 
+    pub fn whole(&mut self) -> Result<u32> {
+        self.so_many().map(u32::from_le_bytes)
+    }
+
     pub fn long(&mut self) -> Result<u64> {
         self.so_many().map(u64::from_le_bytes)
     }

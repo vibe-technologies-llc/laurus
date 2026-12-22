@@ -27,6 +27,7 @@ use crate::{
     motion::{
         HIGHEST_RANK, Motion, Over, Posture, shown_now, stands_now, turned_about_the_upright,
     },
+    net::Net,
     person::LEAP,
     verbs::player,
 };
@@ -307,7 +308,14 @@ fn goes_limp(world: &mut World, figure: Entity) -> bool {
     true
 }
 
+fn is_told_from_elsewhere(world: &World) -> bool {
+    world
+        .get_resource::<Net>()
+        .is_some_and(Net::is_told_the_world)
+}
+
 pub fn figures_go_limp(world: &mut World) {
+    let is_told = is_told_from_elsewhere(world);
     let mut figures = world.query_filtered::<(Entity, &Ragdoll), Without<Limbs>>();
 
     let standing: Vec<(Entity, Ragdoll)> = figures
@@ -317,6 +325,10 @@ pub fn figures_go_limp(world: &mut World) {
 
     for (figure, ragdoll) in standing {
         if !ragdoll.is_limp {
+            if is_told {
+                continue;
+            }
+
             let walker = who_walks(world, figure);
             let blow = is_struck(world, figure, walker)
                 .filter(|blow| blow.impulse.length() >= f64::from(ragdoll.struck_over));
@@ -341,6 +353,18 @@ pub fn figures_go_limp(world: &mut World) {
         }
 
         goes_limp(world, figure);
+    }
+}
+
+fn faces_as_it_lies(world: &mut World, figure: Entity) {
+    let hips = world
+        .get::<Limbs>(figure)
+        .and_then(|limbs| limbs.is.first().copied());
+
+    if let Some(hips) = hips
+        && let Some(mut fallen) = world.get_mut::<Fallen>(figure)
+    {
+        fallen.facing = fallen.faces(&hips).or(fallen.facing);
     }
 }
 
@@ -383,10 +407,6 @@ fn carrier_follows(world: &mut World, figure: Entity) {
         if moved != place {
             world.entity_mut(carrier).insert(moved);
         }
-    }
-
-    if let Some(mut fallen) = world.get_mut::<Fallen>(figure) {
-        fallen.facing = fallen.faces(&hips).or(fallen.facing);
     }
 }
 
@@ -480,6 +500,7 @@ fn rises(world: &mut World, figure: Entity) {
 }
 
 pub fn limp_figures_lie_and_rise(world: &mut World) {
+    let is_told = is_told_from_elsewhere(world);
     let seconds = world.resource::<Clock>().passed.as_secs_f32();
     let mut figures = world.query::<(Entity, &Limbs, Option<&Ragdoll>)>();
 
@@ -499,7 +520,11 @@ pub fn limp_figures_lie_and_rise(world: &mut World) {
             continue;
         }
 
-        carrier_follows(world, figure);
+        if !is_told {
+            carrier_follows(world, figure);
+        }
+
+        faces_as_it_lies(world, figure);
 
         let still_for = world.get_mut::<Fallen>(figure).map_or(0.0, |mut fallen| {
             fallen.still_for = if lies_still {
@@ -511,7 +536,8 @@ pub fn limp_figures_lie_and_rise(world: &mut World) {
             fallen.still_for
         });
 
-        let has_lain_long_enough = ragdoll.rises_after.is_some_and(|after| still_for >= after);
+        let has_lain_long_enough =
+            !is_told && ragdoll.rises_after.is_some_and(|after| still_for >= after);
 
         if !ragdoll.is_limp || has_lain_long_enough {
             rises(world, figure);
@@ -540,13 +566,18 @@ fn figure_of(world: &World, person: Entity) -> Option<Entity> {
 }
 
 pub fn who_is_played_rises(world: &mut World) {
-    if !world.resource::<Asked>().0.of(Player::FIRST).pressed(LEAP) {
-        return;
+    let is_asked = world.resource::<Asked>().0.of(Player::FIRST).pressed(LEAP);
+
+    if is_asked
+        && !is_told_from_elsewhere(world)
+        && let Some(person) = player(world)
+    {
+        a_person_rises(world, person);
     }
+}
 
-    let figure = player(world).and_then(|person| figure_of(world, person));
-
-    if let Some(figure) = figure
+pub fn a_person_rises(world: &mut World, person: Entity) {
+    if let Some(figure) = figure_of(world, person)
         && world.get::<Limbs>(figure).is_some_and(Limbs::lie_still)
         && let Some(mut ragdoll) = world.get_mut::<Ragdoll>(figure)
     {

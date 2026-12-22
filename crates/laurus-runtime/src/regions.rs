@@ -30,6 +30,7 @@ use crate::{
     cutscenes::Rollings,
     error::{Error, Result},
     game::Seat,
+    net::Net,
     prefabs::PrefabFiles,
     saves,
 };
@@ -48,6 +49,9 @@ pub enum LooksFrom {
     WhoIsWatchedOr(DVec3),
     Here(DVec3),
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
+pub struct AlsoLooked(pub Vec<DVec3>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
 pub struct Afar;
@@ -346,11 +350,17 @@ impl Regions {
 
     fn how_far(&self, id: &Id, world: &World, from: DVec3) -> Option<Away> {
         let known = world.resource::<Known>();
+        let also = &world.resource::<AlsoLooked>().0;
         let away_from = |id: &Id| {
             let root = known.entity(id)?;
             let reach = f64::from(world.get::<Reaches>(root)?.reach);
+            let stands = where_it_truly_is(world, root);
+            let away = also
+                .iter()
+                .map(|also| also.distance(stands))
+                .fold(from.distance(stands), f64::min);
 
-            Some((root, reach, where_it_truly_is(world, root).distance(from)))
+            Some((root, reach, away))
         };
         let is_far = |away: f64, reach: f64| away > reach * TIMES_ITS_REACH_WHERE_IT_GOES;
 
@@ -644,7 +654,11 @@ impl Regions {
     }
 
     pub fn follow(&mut self, world: &mut World, missing: &BTreeSet<String>) {
-        if self.all.is_empty() {
+        let is_told_instead = world
+            .get_resource::<Net>()
+            .is_some_and(Net::holds_what_was_told);
+
+        if self.all.is_empty() || is_told_instead {
             return;
         }
 
@@ -652,7 +666,8 @@ impl Regions {
             self.arrives(coming);
         }
 
-        let Some(from) = from_where_one_looks(world) else {
+        let who_joined = world.resource::<AlsoLooked>().0.first().copied();
+        let Some(from) = from_where_one_looks(world).or(who_joined) else {
             return;
         };
         let how_far = self.looks_further_around(world, from);
@@ -744,6 +759,11 @@ impl Regions {
                 .all
                 .values()
                 .all(|region| matches!(region.stands, Stands::Away | Stands::Here))
+    }
+
+    pub fn follow_with_no_picture(&mut self, world: &mut World) {
+        self.follow(world, &BTreeSet::new());
+        self.settle(world);
     }
 
     pub fn settle(&mut self, world: &mut World) {

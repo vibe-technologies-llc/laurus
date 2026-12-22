@@ -113,4 +113,12 @@ impl Body {
     pub fn is_led(&self) -> bool {
         self.moves == LED
     }
+
+    #[must_use]
+    pub fn led(self) -> Self {
+        Self {
+            moves: LED.to_owned(),
+            ..self
+        }
+    }
 }

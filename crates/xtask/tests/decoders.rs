@@ -329,16 +329,33 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/interface/pictures.rs",
         TriedBy(PICTURES),
     ),
+    ("laurus-runtime/src/net.rs", LeftOut(AnyLettersWillDo)),
     (
-        "laurus-runtime/src/net.rs",
-        TriedBy(&["what_a_server_tells_in_any_text_is_followed_or_refused"]),
+        "laurus-runtime/src/net/following.rs",
+        TriedBy(&["what_a_host_tells_in_any_bytes_is_followed_or_refused"]),
+    ),
+    (
+        "laurus-runtime/src/net/greeting.rs",
+        TriedBy(&["a_greeting_of_any_bytes_is_as_ours_or_told_apart"]),
     ),
     (
         "laurus-runtime/src/net/input.rs",
         TriedBy(&[
-            "what_one_who_joined_holds_in_any_bytes_is_read_back_or_refused",
+            "the_steps_one_who_joined_took_in_any_bytes_are_read_back_or_refused",
             "a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused",
         ]),
+    ),
+    (
+        "laurus-runtime/src/net/leading.rs",
+        TriedBy(&["where_a_host_says_one_stands_in_any_bytes_is_read_back_or_refused"]),
+    ),
+    (
+        "laurus-runtime/src/net/limbs.rs",
+        TriedBy(&["how_a_host_says_figures_lie_in_any_bytes_is_read_back_or_refused"]),
+    ),
+    (
+        "laurus-runtime/src/net/moves.rs",
+        TriedBy(&["what_a_host_says_moves_in_any_bytes_is_read_back_or_refused"]),
     ),
     ("laurus-runtime/src/packs.rs", TriedBy(MANIFESTS)),
     ("laurus-runtime/src/pads.rs", TriedBy(PADS)),

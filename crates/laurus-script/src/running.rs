@@ -719,6 +719,14 @@ pub fn scripts_answer(world: &mut World, hook: Hook, with: &[Said]) {
     tools.answer_all(world, all);
 }
 
+pub fn any_script_answers(world: &mut World, hook: Hook) -> bool {
+    let mut running = world.query::<&Running>();
+
+    running
+        .iter(world)
+        .any(|running| !running.is_off && running.program.hooks.contains(&hook))
+}
+
 pub fn scripts_answer_each(world: &mut World, hook: Hook, each: Vec<(Entity, Vec<Said>)>) {
     answers(world, hook, each);
 }

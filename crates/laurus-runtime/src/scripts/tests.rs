@@ -194,7 +194,10 @@ fn played(scratch: &Scratch, text: &str, called: Option<Hook>) -> Result<Game, V
         let given: Vec<Said> = hook
             .takes()
             .iter()
-            .map(|(_, takes)| sample(*takes, floor))
+            .map(|(name, takes)| match *name {
+                "player" => Said::Count(1),
+                _ => sample(*takes, floor),
+            })
             .collect();
 
         scripts_answer(&mut game.world, hook, &given);

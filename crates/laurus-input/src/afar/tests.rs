@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use laurus_platform::{Event, PadButton, PadId, Press};
 
-use super::FromAfar;
+use super::{FromAfar, asked_between};
 use crate::{Context, Controls, Input, Player, Reads, Word};
 
 const A: PadId = PadId(1);
@@ -173,4 +173,32 @@ fn a_press_from_afar_is_heard_once_by_the_frame_and_once_by_a_step() {
     assert!(steps[0].of(two).pressed("hop"));
     assert!(!steps[1].of(two).pressed("hop"));
     assert!(frame.of(two).pressed("hop"));
+}
+
+#[test]
+fn what_is_asked_between_two_steps_is_a_press_however_short_and_a_release_of_what_was_held() {
+    let between = |before: FromAfar, now: FromAfar| {
+        let now = asked_between(&told(&[("hop", before)]), &told(&[("hop", now)])).now("hop");
+
+        (now.held, now.pressed, now.released)
+    };
+
+    assert_eq!(between(hop(false, 0), hop(true, 1)), (true, true, false));
+    assert_eq!(between(hop(true, 1), hop(true, 1)), (true, false, false));
+    assert_eq!(between(hop(true, 1), hop(false, 1)), (false, false, true));
+    assert_eq!(between(hop(false, 1), hop(false, 2)), (false, true, true));
+    assert_eq!(between(hop(true, 1), hop(true, 2)), (true, true, false));
+}
+
+#[test]
+fn what_one_asks_alone_is_heard_as_theirs_and_as_nobodys_else() {
+    let two = player(2);
+    let asks = asked_between(&BTreeMap::new(), &told(&[("hop", hop(true, 1))]));
+
+    let input = Input::of_one_alone(two, asks);
+
+    assert!(input.held("hop"));
+    assert!(input.of(two).pressed("hop"));
+    assert!(!input.of(FIRST).held("hop"));
+    assert_eq!(input.players(), [two]);
 }

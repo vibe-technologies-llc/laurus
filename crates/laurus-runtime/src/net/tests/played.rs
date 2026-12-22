@@ -1,0 +1,690 @@
+use std::{fs, thread::sleep, time::Duration};
+
+use bevy_ecs::entity::Entity;
+use glam::DVec3;
+use laurus_input::Player;
+use laurus_physics::{Body, Solid, Walker};
+use laurus_platform::{Event, Key as Pressed, Position, Press};
+use laurus_scene::{Id, Known, Place, Registry, Scene, Standing, View, Written};
+use laurus_script::{Faults, Script, Scripts};
+
+use super::{
+    Scratch, hosted, joins, leaves,
+    middle::{Middle, Weather},
+};
+use crate::{
+    game::{Bound, Game, Seat},
+    net::{
+        Net, Shared,
+        greeting::{Greeting, Unlike},
+    },
+    person::Person,
+    regions::{Regions, with_the_regions},
+    scenario::Scenario,
+};
+
+pub const A_FRAME: Duration = Duration::from_nanos(16_666_667);
+const MOST_FRAMES: usize = 600;
+
+pub fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
+
+pub fn at(at: [f64; 3]) -> Place {
+    Place {
+        at,
+        ..Place::default()
+    }
+}
+
+pub fn floor() -> (Id, Written) {
+    (
+        id("floor"),
+        Written::default().with(&at([0.0, -0.5, 0.0])).with(&Solid {
+            size: [4000.0, 1.0, 4000.0],
+            ..Solid::default()
+        }),
+    )
+}
+
+pub fn someone(number: u32, stands: [f64; 3]) -> [(Id, Written); 2] {
+    [
+        (
+            id(&format!("someone-{number}")),
+            Written::default()
+                .with(&at(stands))
+                .with(&Walker::default())
+                .with(&Person {
+                    is_played: number == 1,
+                    player: number,
+                    ..Person::default()
+                }),
+        ),
+        (
+            id(&format!("eyes-{number}")),
+            Written {
+                parent: Some(id(&format!("someone-{number}"))),
+                ..Written::default()
+            }
+            .with(&at([0.0, 1.6, 0.0]))
+            .with(&View::default()),
+        ),
+    ]
+}
+
+pub fn begun(entities: impl IntoIterator<Item = (Id, Written)>, script: &str) -> Game {
+    let mut game = Game::default();
+    let mut entities: Vec<(Id, Written)> = entities.into_iter().collect();
+
+    if !script.is_empty() {
+        game.world
+            .resource_mut::<Scripts>()
+            .read("game.rhai", script)
+            .expect("a script");
+        entities.push((
+            id("game"),
+            Written::default().with(&Script {
+                file: "game.rhai".to_owned(),
+                ..Script::default()
+            }),
+        ));
+    }
+
+    game.begin(&Scene {
+        entities: entities.into_iter().collect(),
+        ..Scene::default()
+    })
+    .expect("a scene");
+    game
+}
+
+pub struct Played {
+    pub host: Game,
+    pub guest: Game,
+    pub middle: Middle,
+}
+
+impl Played {
+    pub fn by(mut host: Game, mut guest: Game, weather: Weather) -> Self {
+        let (port, expects) = hosted(&mut host);
+
+        let middle = Middle::toward((port, expects), weather);
+
+        joins(&mut guest, (middle.port(), expects));
+
+        Self {
+            host,
+            guest,
+            middle,
+        }
+    }
+
+    pub fn frame(&mut self) {
+        self.host.advance(A_FRAME);
+        self.middle.passes(A_FRAME);
+        self.guest.advance(A_FRAME);
+
+        for game in [&mut self.host, &mut self.guest] {
+            with_the_regions(&mut game.world, Regions::follow_with_no_picture);
+        }
+
+        for game in [&self.host, &self.guest] {
+            let faults = &game.world.resource::<Faults>().0;
+
+            assert!(faults.is_empty(), "{faults:?}");
+        }
+    }
+
+    pub fn frames(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.frame();
+        }
+    }
+
+    pub fn until(&mut self, holds: impl Fn(&Self) -> bool) -> bool {
+        for _ in 0..MOST_FRAMES {
+            if holds(self) {
+                return true;
+            }
+
+            self.frame();
+        }
+
+        false
+    }
+
+    pub fn is_seated(&mut self) {
+        let two = Player::numbered(2);
+
+        assert!(self.until(|played| {
+            let net = played.guest.world.resource::<Net>();
+
+            net.plays_as() == two && net.is_told_the_world()
+        }));
+
+        self.frames(30);
+    }
+}
+
+pub fn entity(game: &Game, text: &str) -> Option<Entity> {
+    game.world.resource::<Known>().entity(&id(text))
+}
+
+pub fn place(game: &Game, text: &str) -> DVec3 {
+    let entity = entity(game, text).expect("known");
+
+    DVec3::from(game.world.get::<Place>(entity).expect("placed").at)
+}
+
+pub fn shown(game: &Game, text: &str) -> DVec3 {
+    let entity = entity(game, text).expect("known");
+
+    game.world.get::<Standing>(entity).expect("it stands").at
+}
+
+pub fn presses(game: &mut Game, key: Pressed, press: Press) {
+    game.world
+        .resource_mut::<Bound>()
+        .0
+        .hear(&Event::Key { key, press });
+}
+
+fn two_on_a_floor(weather: Weather) -> Played {
+    let entities = || {
+        [floor()]
+            .into_iter()
+            .chain(someone(1, [0.0; 3]))
+            .chain(someone(2, [3.0, 0.0, 0.0]))
+    };
+
+    Played::by(begun(entities(), ""), begun(entities(), ""), weather)
+}
+
+#[test]
+fn who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them() {
+    let mut played = two_on_a_floor(Weather::FOUL);
+
+    played.is_seated();
+
+    let eyes = entity(&played.guest, "eyes-2");
+    let from = place(&played.guest, "someone-2");
+
+    assert_eq!(played.guest.world.resource::<Seat>().watches, eyes);
+    assert!(
+        (from - place(&played.host, "someone-2")).length() < 1e-6,
+        "{from} {}",
+        place(&played.host, "someone-2")
+    );
+
+    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+    played.frames(2);
+
+    assert!(place(&played.guest, "someone-2").z < from.z - 1e-3);
+    assert_eq!(place(&played.host, "someone-2"), from);
+
+    let mut furthest = 0.0_f64;
+    let mut was = shown(&played.guest, "someone-2");
+
+    for frame in 0..240 {
+        match frame {
+            40 => presses(&mut played.guest, Pressed::KeyD, Press::Pressed),
+            90 => presses(&mut played.guest, Pressed::Space, Press::Pressed),
+            95 => presses(&mut played.guest, Pressed::Space, Press::Released),
+            140 => presses(&mut played.guest, Pressed::KeyW, Press::Released),
+            200 => presses(&mut played.guest, Pressed::KeyD, Press::Released),
+            _ => {}
+        }
+
+        if (20..80).contains(&frame) {
+            played
+                .guest
+                .world
+                .resource_mut::<Bound>()
+                .0
+                .hear(&Event::PointerPushed {
+                    by: Position { x: 6.0, y: -1.0 },
+                });
+        }
+
+        played.frame();
+
+        let is = shown(&played.guest, "someone-2");
+
+        furthest = furthest.max(((is - was) * DVec3::new(1.0, 0.0, 1.0)).length());
+        was = is;
+    }
+
+    let a_step = 1.5 / 60.0;
+
+    assert!(furthest < a_step * 1.6, "{furthest}");
+
+    played.frames(90);
+
+    let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-2"));
+
+    assert!((here - there).length() < 2e-3, "{here} {there}");
+    assert!((here - from).length() > 2.0);
+    assert_eq!(
+        place(&played.host, "someone-1"),
+        place(&played.guest, "someone-1")
+    );
+}
+
+fn furthest_in_a_frame(played: &mut Played, id: &str, frames: usize) -> f64 {
+    let mut was = shown(&played.guest, id);
+    let mut furthest = 0.0_f64;
+
+    for _ in 0..frames {
+        played.frame();
+
+        let is = shown(&played.guest, id);
+
+        furthest = furthest.max(((is - was) * DVec3::new(1.0, 0.0, 1.0)).length());
+        was = is;
+    }
+
+    furthest
+}
+
+fn is_shoved(game: &mut Game, text: &str, by: DVec3) {
+    let entity = entity(game, text).expect("known");
+    let mut place = game.world.get_mut::<Place>(entity).expect("placed");
+
+    place.at = (DVec3::from(place.at) + by).to_array();
+}
+
+#[test]
+fn a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once() {
+    let mut played = two_on_a_floor(Weather::FOUL);
+
+    played.is_seated();
+    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+    played.frames(60);
+    is_shoved(&mut played.host, "someone-2", DVec3::X * 0.6);
+
+    let small = furthest_in_a_frame(&mut played, "someone-2", 90);
+    let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-2").x);
+
+    assert!(small < 0.16, "{small}");
+    assert!((here - there).abs() < 2e-3, "{here} {there}");
+
+    is_shoved(&mut played.host, "someone-2", DVec3::X * 30.0);
+
+    let large = furthest_in_a_frame(&mut played, "someone-2", 90);
+    let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-2").x);
+
+    assert!(large > 29.0, "{large}");
+    assert!((here - there).abs() < 2e-3, "{here} {there}");
+}
+
+#[test]
+fn what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past() {
+    let mut played = two_on_a_floor(Weather::FOUL);
+
+    played.is_seated();
+    presses(&mut played.host, Pressed::KeyW, Press::Pressed);
+    played.frames(90);
+
+    let mut was = shown(&played.guest, "someone-1");
+    let mut steps = Vec::new();
+
+    for _ in 0..180 {
+        played.frame();
+
+        let is = shown(&played.guest, "someone-1");
+
+        steps.push(is.distance(was));
+        was = is;
+    }
+
+    let mean = steps.iter().sum::<f64>() / steps.len() as f64;
+    let behind = shown(&played.host, "someone-1").distance(was) / (mean * 60.0);
+    let uneven = steps
+        .iter()
+        .filter(|step| (**step - mean).abs() > mean * 0.25)
+        .count();
+
+    assert!(mean > 0.02, "{mean}");
+    assert!(uneven * 20 < steps.len(), "{uneven} of {}", steps.len());
+    assert!((0.13..0.25).contains(&behind), "{behind}");
+
+    presses(&mut played.host, Pressed::KeyW, Press::Released);
+    played.frames(90);
+
+    let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-1"));
+
+    assert!((here - there).length() < 1e-3, "{here} {there}");
+}
+
+#[test]
+fn a_person_another_player_walks_as_is_never_who_plays_alone() {
+    let [mut second, eyes] = someone(2, [0.0; 3]);
+
+    second.1.put(&Person {
+        is_played: true,
+        player: 2,
+        ..Person::default()
+    });
+
+    let mut game = begun([floor(), second, eyes], "");
+
+    game.advance(A_FRAME);
+
+    assert_eq!(game.world.resource::<Seat>().watches, None);
+}
+
+const CARTS: &str = r#"
+let score = 0;
+
+fn begins() {
+    asks_for_players(4);
+    asks("push", "KeyJ");
+}
+
+fn leads(player, seconds) {
+    let cart = find("cart-" + player);
+
+    if cart == () { return; }
+    if held("push", player) { cart.place.at.x += 3.0 * seconds; }
+    if pressed("push", player) { cart.place.at.y += 1; }
+}
+"#;
+
+fn carts(weather: Weather) -> Played {
+    let entities = || {
+        [
+            (id("cart-1"), Written::default().with(&at([0.0; 3]))),
+            (id("cart-2"), Written::default().with(&at([0.0, 0.0, 5.0]))),
+        ]
+    };
+
+    Played::by(begun(entities(), CARTS), begun(entities(), CARTS), weather)
+}
+
+#[test]
+fn what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it() {
+    let mut played = carts(Weather::FOUL);
+
+    played.is_seated();
+
+    presses(&mut played.guest, Pressed::KeyJ, Press::Pressed);
+    presses(&mut played.host, Pressed::KeyJ, Press::Pressed);
+    played.frames(2);
+
+    assert!(place(&played.guest, "cart-2").x > 0.01);
+    assert_eq!(place(&played.guest, "cart-2").y, 1.0);
+    assert_eq!(place(&played.host, "cart-2").x, 0.0);
+    assert!(place(&played.host, "cart-1").x > 0.01);
+    assert_eq!(place(&played.guest, "cart-1").x, 0.0);
+
+    let furthest = furthest_in_a_frame(&mut played, "cart-2", 60);
+
+    assert!(furthest < 3.0 / 60.0 * 1.6, "{furthest}");
+
+    presses(&mut played.guest, Pressed::KeyJ, Press::Released);
+    presses(&mut played.host, Pressed::KeyJ, Press::Released);
+    played.frames(200);
+
+    for cart in ["cart-1", "cart-2"] {
+        let [here, there] = [&played.guest, &played.host].map(|game| place(game, cart));
+
+        assert!(there.x > 2.0);
+        assert!((here - there).length() < 2e-3, "{cart} {here} {there}");
+        assert_eq!(there.y, 1.0);
+    }
+}
+
+#[test]
+fn a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking() {
+    let entities = || {
+        [floor()]
+            .into_iter()
+            .chain(someone(1, [0.0; 3]))
+            .chain(someone(2, [3.0, 0.0, 0.0]))
+    };
+    let mut played = two_on_a_floor(Weather::FOUL);
+
+    played.host.record();
+    played.is_seated();
+    presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+    played.frames(50);
+    presses(&mut played.guest, Pressed::KeyD, Press::Pressed);
+    played.frames(50);
+
+    let mut again = begun(entities(), "");
+
+    for taped in played.host.recorded() {
+        again.replay(&taped);
+    }
+
+    let stood = place(&played.host, "someone-2");
+
+    assert!((stood - DVec3::X * 3.0).length() > 1.0);
+    assert_eq!(place(&again, "someone-2"), stood);
+}
+
+#[test]
+fn who_joined_is_told_of_what_they_near_and_keeps_nothing_that_is_gone_on_the_host() {
+    let entities = || {
+        [floor()]
+            .into_iter()
+            .chain(someone(1, [0.0; 3]))
+            .chain(someone(2, [3.0, 0.0, 0.0]))
+            .chain([
+                (id("house"), Written::default().with(&at([900.0, 0.0, 0.0]))),
+                (
+                    id("crate"),
+                    Written::default()
+                        .with(&at([900.0, 0.5, 0.0]))
+                        .with(&Solid::default())
+                        .with(&Body::default()),
+                ),
+                (
+                    id("coin"),
+                    Written::default()
+                        .with(&at([900.0, 0.5, 5.0]))
+                        .with(&Shared { within: 30.0 }),
+                ),
+            ])
+    };
+    let strange = (id("strange"), Written::default().with(&at([1.0; 3])));
+
+    let mut played = Played::by(
+        begun(entities(), ""),
+        begun(entities().chain([strange]), ""),
+        Weather::FOUL,
+    );
+
+    played.is_seated();
+
+    assert!(entity(&played.guest, "house").is_some());
+    assert!(entity(&played.guest, "crate").is_none());
+    assert!(entity(&played.guest, "coin").is_none());
+    assert!(entity(&played.guest, "strange").is_none());
+
+    is_shoved(&mut played.host, "someone-2", DVec3::X * 800.0);
+
+    assert!(played.until(|played| entity(&played.guest, "crate").is_some()));
+    assert!(entity(&played.guest, "coin").is_none());
+
+    is_shoved(&mut played.host, "someone-2", DVec3::X * 85.0);
+
+    assert!(played.until(|played| entity(&played.guest, "coin").is_some()));
+
+    let coin = entity(&played.host, "coin").expect("a coin");
+
+    played.host.world.despawn(coin);
+
+    assert!(played.until(|played| entity(&played.guest, "coin").is_none()));
+    assert!(entity(&played.guest, "crate").is_some());
+
+    is_shoved(&mut played.host, "someone-2", DVec3::X * -885.0);
+
+    assert!(played.until(|played| entity(&played.guest, "crate").is_none()));
+    assert!(entity(&played.guest, "house").is_some());
+    assert!(entity(&played.host, "crate").is_some());
+}
+
+#[test]
+fn one_whose_game_has_other_parts_is_refused_and_told_nothing_and_both_know_why() {
+    let mut host = begun([floor()], "");
+    let mut guest = begun([(id("own"), Written::default().with(&at([1.0; 3])))], "");
+
+    host.world.insert_resource(Registry::default());
+
+    let greeting = Greeting::of(guest.world.resource::<Registry>());
+
+    assert_ne!(greeting, Greeting::of(host.world.resource::<Registry>()));
+
+    let at = hosted(&mut host);
+
+    joins(&mut guest, at);
+
+    let mut played = Played {
+        middle: Middle::toward(at, Weather::FAIR),
+        host,
+        guest,
+    };
+    let is_refused = |game: &Game| {
+        matches!(
+            game.world.resource::<Net>().is_unlike(),
+            Some(Unlike::Parts)
+        )
+    };
+
+    assert!(played.until(|played| is_refused(&played.guest)));
+
+    played.frames(60);
+
+    assert!(is_refused(&played.host));
+    assert!(!played.guest.world.resource::<Net>().is_joined());
+    assert!(played.host.world.resource::<Net>().peers().is_empty());
+    assert!(entity(&played.guest, "own").is_some());
+    assert!(entity(&played.guest, "floor").is_none());
+}
+
+#[test]
+fn when_the_host_is_gone_the_world_of_who_joined_goes_on_by_itself_and_they_walk_in_it() {
+    let entities = || {
+        [floor()]
+            .into_iter()
+            .chain(someone(1, [0.0; 3]))
+            .chain(someone(2, [3.0, 0.0, 0.0]))
+            .chain([(
+                id("crate"),
+                Written::default()
+                    .with(&at([0.0, 60.0, -10.0]))
+                    .with(&Solid::default())
+                    .with(&Body::default()),
+            )])
+    };
+    let mut played = Played::by(begun(entities(), ""), begun(entities(), ""), Weather::FAIR);
+
+    played.is_seated();
+
+    let mut guest = played.guest;
+
+    leaves(&mut played.host);
+    guest.advance(A_FRAME);
+
+    for _ in 0..30 {
+        played.middle.passes(A_FRAME);
+        guest.advance(A_FRAME);
+    }
+
+    assert!(!guest.world.resource::<Net>().is_joined());
+
+    let from = ["crate", "someone-2"].map(|text| place(&guest, text));
+
+    presses(&mut guest, Pressed::KeyW, Press::Pressed);
+
+    for _ in 0..30 {
+        guest.advance(A_FRAME);
+    }
+
+    let to = ["crate", "someone-2"].map(|text| place(&guest, text));
+
+    assert!(to[0].y < from[0].y - 1.0, "{from:?} {to:?}");
+    assert!(to[1].z < from[1].z - 0.3, "{from:?} {to:?}");
+}
+
+const A_VILLAGE_FAR_OFF: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [4000.0, 1.0, 4000.0]
+
+[entities.someone-1]
+place = {}
+walker = {}
+person.is_played = true
+
+[entities.eyes-1]
+parent = "someone-1"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+
+[entities.someone-2]
+place.at = [3.0, 0.0, 0.0]
+walker = {}
+person.player = 2
+
+[entities.eyes-2]
+parent = "someone-2"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+
+[entities.village]
+from = "village.toml"
+place.at = [900.0, 0.0, 0.0]
+region.reach = 50.0
+"#;
+const A_VILLAGE: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.mill]
+place.at = [1.0, 0.0, 0.0]
+"#;
+
+#[test]
+fn a_region_comes_on_the_host_as_who_joined_nears_it_and_is_told_to_them() {
+    let scratch = Scratch::new("regions");
+    let scene = scratch.0.join("scene.toml");
+
+    fs::write(&scene, A_VILLAGE_FAR_OFF).expect("a scene");
+    fs::write(scratch.0.join("village.toml"), A_VILLAGE).expect("a village");
+
+    let [host, guest] = [(); 2].map(|()| {
+        Scenario::open(&scene, &scratch.folders(), Game::default())
+            .expect("a scene")
+            .game
+    });
+
+    let mut played = Played::by(host, guest, Weather::FAIR);
+    let has_the_mill = |played: &Played| {
+        [&played.host, &played.guest].map(|game| entity(game, "village/mill").is_some())
+    };
+
+    played.is_seated();
+
+    assert_eq!(has_the_mill(&played), [false; 2]);
+
+    is_shoved(&mut played.host, "someone-2", DVec3::X * 870.0);
+
+    let comes = (0..500).any(|_| {
+        sleep(Duration::from_millis(2));
+        played.frame();
+        has_the_mill(&played) == [true; 2]
+    });
+
+    assert!(comes);
+    assert_eq!(place(&played.guest, "village/mill"), DVec3::X);
+
+    is_shoved(&mut played.host, "someone-2", DVec3::X * -870.0);
+
+    assert!(played.until(|played| has_the_mill(played) == [false; 2]));
+    assert!(entity(&played.guest, "village").is_some());
+}
