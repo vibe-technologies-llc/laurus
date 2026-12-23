@@ -268,7 +268,7 @@ pub use crate::{
     scripts::{definitions_kept, definitions_written, reference_written},
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
-    sound::{Sound, engine::Engine},
+    sound::{Sound, engine::Engine, storm::Storm},
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{
         Felt, Folders, Given, InPixels, Led, Moment, PanelThere, PointedOut, Preview, Reach,

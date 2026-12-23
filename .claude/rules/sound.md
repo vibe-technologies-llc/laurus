@@ -116,6 +116,7 @@ for them (`Sink`, in `laurus-pipewire`).
 - **An engine's sound with no `file` is a hum made in code** (`hum`), a second of partials of 30 Hz that closes on itself,
   so no recording is kept in the tree. What is between it and the ears is traced past the whole car or boat, or its own
   body would muffle it from behind. With no file a mind does not hear it and it has no subtitles.
+- **A `storm` beside a sound makes it the rain or the thunder of the scene** (`sound/storm.rs`, `weather.md`).
 - **Where a sound has come to is the world's to know, not the mixer's.** `Sounds` counts on
   while nothing is audible or no sink is open, so `plays` turns false at the same time on a machine
   with no sound (`a_sound_ends_though_nothing_can_be_heard`), and one that comes into earshot is

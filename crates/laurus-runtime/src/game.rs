@@ -111,7 +111,7 @@ use crate::{
     shelter::shelter_is_looked_for,
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
-    sound::{Sound, engine::Engine},
+    sound::{Sound, engine::Engine, storm::Storm},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
     systems::Tells,
@@ -364,6 +364,7 @@ impl Default for Game {
                 .with::<Engine>()
                 .with::<Music>()
                 .with::<Layer>()
+                .with::<Storm>()
                 .with::<Video>()
                 .with::<Motion>()
                 .with::<Over>()

@@ -18,12 +18,25 @@ const NITS_IN_THE_CLOUD: f64 = 26_000.0;
 const CANDELA: f64 = 3e8;
 const TINT: Vec3 = Vec3::new(0.82, 0.88, 1.0);
 const ACROSS_IT: f32 = 12.0;
+const SOUND_GOES: f64 = 343.0;
+const LONGEST_THUNDER: f64 = 12.0;
+const LOUD_AS_TOLD_AT: f64 = 1000.0;
+const LOUDER_NEAR_BY: f64 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Strike {
+    pub chance: u64,
     pub at: DVec3,
     pub began: f64,
     strength: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Thunder {
+    pub chance: u64,
+    pub toward: DVec3,
+    pub since: f64,
+    pub quieter_by: f32,
 }
 
 struct Lot(u64);
@@ -52,6 +65,7 @@ fn struck_in(weather: &Weather, chance: u64, around: DVec3) -> Option<Strike> {
     let away = lot.next().sqrt() * FARTHEST_FROM_ITS_MIDDLE;
 
     Some(Strike {
+        chance,
         at: DVec3::new(
             middle.x + turned.cos() * away,
             0.0,
@@ -132,12 +146,31 @@ pub fn flash_at(
     ))
 }
 
+pub fn thunder_at(weather: &Weather, now: f64, ears: DVec3) -> Option<Thunder> {
+    let farthest = (FARTHEST_FROM_ITS_MIDDLE + METRES_OF_A_PLACE) / SOUND_GOES + LONGEST_THUNDER;
+
+    lately(weather, now, farthest, ears)
+        .filter_map(|strike| {
+            let apart = (strike.at - ears).with_y(BASE_WITHOUT_CLOUDS);
+            let away = apart.length();
+            let since = now - strike.began - away / SOUND_GOES;
+
+            (0.0..LONGEST_THUNDER).contains(&since).then(|| Thunder {
+                chance: strike.chance,
+                toward: apart / away,
+                since,
+                quieter_by: (20.0 * (away / LOUD_AS_TOLD_AT).log10()).max(-LOUDER_NEAR_BY) as f32,
+            })
+        })
+        .min_by(|one, other| one.since.total_cmp(&other.since))
+}
+
 #[cfg(test)]
 mod tests {
     use glam::DVec3;
     use laurus_scene::{Clouds, Weather};
 
-    use super::{flash_at, lately};
+    use super::{SOUND_GOES, flash_at, lately, thunder_at};
 
     const STORM: Weather = Weather {
         rain: 1.0,
@@ -194,6 +227,25 @@ mod tests {
 
         assert!(rises.len() > 100, "{}", rises.len());
         assert!(rises.windows(4).all(|four| four[3] - four[0] >= 240));
+    }
+
+    #[test]
+    fn thunder_comes_after_the_flash_by_as_long_as_sound_takes_and_from_where_it_was() {
+        let strike = (0..600)
+            .find_map(|second| lately(&STORM, f64::from(second), 2.0, HERE).next())
+            .expect("a strike");
+        let away = (strike.at - HERE).with_y(1200.0).length();
+
+        let arrives = strike.began + away / SOUND_GOES;
+
+        let before = thunder_at(&STORM, arrives - 0.01, HERE);
+        let after = thunder_at(&STORM, arrives + 0.01, HERE).expect("thunder");
+
+        assert!(before.is_none_or(|before| before.chance != strike.chance));
+        assert_eq!(after.chance, strike.chance);
+        assert!((after.since - 0.01).abs() < 1e-6);
+        assert!(after.toward.dot(strike.at - HERE) > 0.0);
+        assert!(thunder_at(&CALM, arrives + 0.01, HERE).is_none());
     }
 
     #[test]

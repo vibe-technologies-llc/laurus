@@ -9,7 +9,12 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::{component::Component, entity::Entity, query::Has, world::World};
+use bevy_ecs::{
+    component::Component,
+    entity::Entity,
+    query::{Has, Without},
+    world::World,
+};
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_audio::{
@@ -31,6 +36,7 @@ use crate::{
     sound::{
         barred::Barred,
         engine::{Engine, Revs, Working},
+        storm::{RAIN_MADE_HERE, Storm, Stormy, THUNDER_MADE_HERE},
     },
     subtitles::{HeardFrom, Speaking},
     watch::{Eye, Watcher},
@@ -88,6 +94,7 @@ laurus_scene::part! {
 
 pub mod barred;
 pub(crate) mod engine;
+pub(crate) mod storm;
 
 const LONGEST_READING: Duration = Duration::from_secs(10);
 
@@ -148,6 +155,8 @@ struct Wanted {
     sound: Sound,
     at: DVec3,
     sent: Option<f64>,
+    passes: Bands,
+    is_of_a_storm: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -206,6 +215,7 @@ pub struct Sounds {
     from_sheets: HashMap<Entity, Arriving>,
     barred: Barred,
     room: Option<Room>,
+    thunders: HashMap<Entity, u64>,
     turn: u64,
     eye: Eye,
     written_again: Receiver<String>,
@@ -519,6 +529,7 @@ impl Sounds {
             from_sheets: HashMap::new(),
             barred: Barred::default(),
             room: None,
+            thunders: HashMap::new(),
             turn: 0,
             eye,
             written_again,
@@ -543,8 +554,17 @@ impl Sounds {
     }
 
     fn piece(&mut self, file: &str) -> Option<Piece> {
-        if file.is_empty() && !self.pieces.contains_key(file) {
-            self.pieces.insert(String::new(), held(engine::hum()));
+        let made_here: Option<fn() -> Option<Piece>> = match file {
+            "" => Some(engine::hum),
+            RAIN_MADE_HERE => Some(storm::rain),
+            THUNDER_MADE_HERE => Some(storm::thunder),
+            _ => None,
+        };
+
+        if let Some(made) = made_here
+            && !self.pieces.contains_key(file)
+        {
+            self.pieces.insert(file.to_owned(), held(made()));
         }
 
         match self.pieces.get(file) {
@@ -742,9 +762,9 @@ impl Sounds {
 
         let clock = *world.resource::<Clock>();
         let mut sounding =
-            world.query::<(Entity, &Sound, &Standing, Has<Engine>, Option<&SentTo>)>();
+            world.query_filtered::<(Entity, &Sound, &Standing, Has<Engine>, Option<&SentTo>), Without<Storm>>();
 
-        let wanted: Vec<Wanted> = sounding
+        let mut wanted: Vec<Wanted> = sounding
             .iter(world)
             .filter(|(_, sound, _, is_an_engine, _)| {
                 sound.plays && (*is_an_engine || !sound.file.is_empty())
@@ -754,8 +774,13 @@ impl Sounds {
                 sound: sound.clone(),
                 at: standing.at,
                 sent: sent.map(|SentTo(seconds)| *seconds),
+                passes: Bands::OPEN,
+                is_of_a_storm: false,
             })
             .collect();
+
+        wanted.extend(self.of_storms(world, ears));
+
         let passing = Passing {
             in_the_world: clock.passed.as_secs_f64(),
             pace: f64::from(clock.goes_at()),
@@ -785,6 +810,45 @@ impl Sounds {
         }
 
         from_sheets
+    }
+
+    fn of_storms(&mut self, world: &mut World, ears: &Ears) -> Vec<Wanted> {
+        let storms: Vec<(Entity, Sound, Storm)> = world
+            .query::<(Entity, &Sound, &Storm)>()
+            .iter(world)
+            .filter(|(_, sound, _)| sound.plays)
+            .map(|(of, sound, storm)| (of, sound.clone(), storm.clone()))
+            .collect();
+        let open = self.room.map_or(1.0, |room| room.open);
+
+        self.thunders
+            .retain(|of, _| storms.iter().any(|(storm, ..)| storm == of));
+
+        storms
+            .into_iter()
+            .filter_map(|(of, sound, storm)| {
+                let Stormy {
+                    sound,
+                    at,
+                    passes,
+                    thunder,
+                } = storm.heard(world, &sound, (ears.at, open))?;
+                let sent = thunder.and_then(|thunder| {
+                    let before = self.thunders.insert(of, thunder.chance);
+
+                    (before != Some(thunder.chance)).then_some(thunder.since)
+                });
+
+                Some(Wanted {
+                    of,
+                    sound,
+                    at,
+                    sent,
+                    passes,
+                    is_of_a_storm: true,
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn hears_what_is_cued(
@@ -828,6 +892,8 @@ impl Sounds {
                     sound: cued.sound.clone(),
                     at: cued.at,
                     sent: has_strayed.then_some(seconds),
+                    passes: Bands::OPEN,
+                    is_of_a_storm: false,
                 })
             })
             .collect();
@@ -945,6 +1011,8 @@ impl Sounds {
                 sound,
                 at,
                 sent,
+                passes,
+                is_of_a_storm,
             } = one;
             let piece = self.piece(&sound.file);
             let is_missing = matches!(self.pieces.get(&sound.file), Some(Held::Missing));
@@ -997,12 +1065,14 @@ impl Sounds {
             let revved = working.map(|working| playing.revs_toward(sound, working.wanted, passed));
             let sound = revved.as_ref().unwrap_or(sound);
 
+            let arrives = playing
+                .arriving
+                .sounding(sound, *at, ears, (carried, room), passed);
             let heard = ears
-                .hear(
-                    &playing
-                        .arriving
-                        .sounding(sound, *at, ears, (carried, room), passed),
-                )
+                .hear(&Sounding {
+                    passes: arrives.passes.times(*passes),
+                    ..arrives
+                })
                 .paced(pace)
                 .quieted(volumes.share(&sound.group) * volume * volume);
 
@@ -1030,7 +1100,7 @@ impl Sounds {
 
             if sound.loops {
                 playing.seconds %= lasts;
-            } else if playing.seconds >= lasts {
+            } else if playing.seconds >= lasts && !is_of_a_storm {
                 heeded.ended.push(*of);
             }
         }
@@ -1126,6 +1196,7 @@ impl Sounds {
                 Room {
                     rings_for: toward(was.rings_for, is.rings_for, by),
                     sent: was.sent + (is.sent - was.sent) * by,
+                    open: was.open + (is.open - was.open) * by,
                 }
             }
         };

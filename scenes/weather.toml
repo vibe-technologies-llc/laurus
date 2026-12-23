@@ -41,6 +41,17 @@ lane = { sets = "weather.snow", keys = "50 0\n60 0.8\n100 0.8\n110 0" }
 parent = "front"
 lane = { sets = "sky.sun_height", keys = "40 38\n62 -7" }
 
+[entities.heard]
+name = "The rain as it is heard"
+place = {}
+sound = { decibels = -14.0, group = "ambience" }
+storm.of = "rain"
+
+[entities.thunder]
+place = {}
+sound = { decibels = -4.0, group = "ambience" }
+storm.of = "thunder"
+
 [entities.ground]
 static = {}
 place.at = [0.0, -0.2, 0.0]

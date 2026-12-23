@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bevy_ecs::{entity::Entity, world::Mut};
+use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use glam::{Affine3A, DVec3, Vec3};
 use laurus_asset::{Between, Joint, Keys, Rig, Track, rows_of};
 use laurus_audio::{
@@ -17,12 +17,13 @@ use laurus_audio::{
 use laurus_physics::{
     Barrier, Driving, Forms, Leaf, Solid, Sounds as Stuff, Traced, Vehicle, Walker,
 };
-use laurus_scene::{Clock, Id, Known, Model, Place, Scene, Written};
+use laurus_scene::{Clock, Id, Known, Model, Place, Scene, Weather, Whole, Written};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{
     GoesWhenHeard, Held, MOST_ECHOING, OnASheet, SentTo, Sound, Sounds,
     engine::{Engine, Revs},
+    storm::{Storm, THUNDER},
 };
 use crate::{
     game::Game,
@@ -1412,4 +1413,102 @@ fn what_many_sounds_in_a_town_cost_a_frame() {
             spent[spent.len() * 99 / 100]
         );
     }
+}
+
+fn in_a_storm(weather: &Weather, storm: &Storm, walls: &[([f64; 3], [f64; 3])]) -> Room {
+    const NAMES: [&str; 6] = ["one", "two", "three", "four", "five", "six"];
+
+    let stormy = at([0.0; 3]).with(&Sound::default()).with(storm);
+    let walls = walls.iter().zip(NAMES).map(|((middle, size), name)| {
+        let wall = at(*middle).with(&Solid {
+            size: *size,
+            ..Solid::default()
+        });
+
+        (name, wall)
+    });
+
+    let mut room = Room::with(walls.chain([("storm", stormy)]));
+
+    room.game
+        .world
+        .query_filtered::<Entity, With<Whole>>()
+        .iter(&room.game.world)
+        .next()
+        .into_iter()
+        .collect::<Vec<Entity>>()
+        .into_iter()
+        .for_each(|whole| {
+            room.game.world.entity_mut(whole).insert(weather.clone());
+        });
+
+    room
+}
+
+fn settled(room: &mut Room) -> f32 {
+    (0..80)
+        .map(|_| room.passes(true))
+        .skip(60)
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn rain_is_heard_as_hard_as_it_falls_and_dull_under_a_roof_with_walls_and_not_at_all_in_the_dry() {
+    const CLOSED: [([f64; 3], [f64; 3]); 6] = [
+        ([0.0, 3.0, 0.0], [8.0, 0.2, 8.0]),
+        ([0.0, -3.0, 0.0], [8.0, 0.2, 8.0]),
+        ([3.0, 0.0, 0.0], [0.2, 8.0, 8.0]),
+        ([-3.0, 0.0, 0.0], [0.2, 8.0, 8.0]),
+        ([0.0, 0.0, 3.0], [8.0, 8.0, 0.2]),
+        ([0.0, 0.0, -3.0], [8.0, 8.0, 0.2]),
+    ];
+
+    let rains = |rain: f32| Weather {
+        rain,
+        ..Weather::default()
+    };
+    let heard = |rain: f32, walls: &[([f64; 3], [f64; 3])]| {
+        settled(&mut in_a_storm(&rains(rain), &Storm::default(), walls))
+    };
+    let ground = &CLOSED[1..2];
+
+    let [pours, drizzles, dry] = [1.0, 0.25, 0.0].map(|rain| heard(rain, ground));
+    let within = heard(1.0, &CLOSED);
+
+    assert!(dry < SILENT, "{dry}");
+    assert!(drizzles > SILENT && drizzles < pours * 0.4, "{drizzles}");
+    assert!(within > SILENT && within < pours * 0.35, "{within} {pours}");
+}
+
+#[test]
+fn thunder_is_heard_again_after_each_flash_and_never_where_there_is_none() {
+    let stormy = |flashes: f32| Weather {
+        rain: 1.0,
+        flashes,
+        ..Weather::default()
+    };
+    let thunder = Storm {
+        of: THUNDER.to_owned(),
+        ..Storm::default()
+    };
+
+    let mut quiet = in_a_storm(&stormy(0.0), &thunder, &[]);
+    let mut storm = in_a_storm(&stormy(4.0), &thunder, &[]);
+
+    assert!((0..200).all(|_| quiet.passes(true) < SILENT));
+
+    let mut claps = Vec::new();
+
+    for step in 0..1600 {
+        storm.passes(true);
+
+        let came = storm.sounds.thunders.values().next().copied();
+
+        if came.is_some() && claps.last().map(|(chance, _)| Some(*chance)) != Some(came) {
+            claps.push((came.unwrap_or_default(), step));
+        }
+    }
+
+    assert!((2..=12).contains(&claps.len()), "{claps:?}");
+    assert!(storm.sound("storm").plays);
 }

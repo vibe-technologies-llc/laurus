@@ -13,6 +13,7 @@ paths:
   - "crates/laurus-render/shaders/shared/weathering.slang"
   - "crates/laurus-render/shaders/shared/tracked.slang"
   - "crates/laurus-physics/src/tracks.rs"
+  - "crates/laurus-runtime/src/sound/storm.rs"
   - "scenes/weather.toml"
 ---
 
@@ -130,15 +131,28 @@ the glints on glass alike, so a mirror shows a place as wet as it is (`a_mirror_
 - **A save holds them** (`tracks_in_snow`, `what_is_trodden_into_snow_comes_back_with_a_save_and_what_is_no_track_does_not`). Who joined lays their own by who walks before them and is
   told of none laid before they came.
 
-## Lightning
+## Lightning and thunder
 
 - **It strikes by lot and the clock** (`lightning.rs`): every two seconds have one chance, and the number of the chance says whether, when, where and how hard. So nothing is
   kept or told, a tape has the same storm, and so has who joined, on the host's clock and by the same rain (`Tide`). `flashes` is how many a minute there are in the hardest rain, none unless a scene says so.
+  A chance is weighed by the rain of now, so a storm that ends with a flash on its way may swallow the thunder.
 - **Where is about a place of six kilometres** and not about the eye, or two who look would see two storms
   (`a_flash_is_where_the_clouds_are_and_the_same_for_all_who_stand_about_one_place`).
 - **The clouds glow about it from within** (`litByAFlash`), wherever they are marched, so mirrors, water and the light of the sky on the ground all have it, and a lamp under
   them throws the shadows. No bolt is drawn.
 - **Never more than three rises of light in a second**, which is what may bring on a seizure
   (`no_second_has_more_than_three_rises_of_light_in_the_worst_of_storms`): two strokes a flash and more than a second between flashes, however stormy.
+- **Thunder comes as late as sound is slow**, quieter the farther it was
+  (`thunder_comes_after_the_flash_by_as_long_as_sound_takes_and_from_where_it_was`).
+
+## What is heard
+
+- **A `storm` beside a sound makes it the rain or the thunder of the scene**, as an `engine` makes one that of a car (`sound.md`), so its file, its group and how loud it is
+  are a sound's own and a game puts in its recordings. With no file it is made in code as an engine's hum is, so the tree holds none:
+  hiss with drops in it that closes on itself, and claps of low noise that die away.
+- **Rain is heard everywhere, as hard as it falls**, quieter and duller the less of the sky is open to the ears, which the 64 rays that trace the room each frame tell already (`Room`)
+  (`rain_is_heard_as_hard_as_it_falls_and_dull_under_a_roof_with_walls_and_not_at_all_in_the_dry`). On what it falls is not told apart.
+- **Thunder stands twenty metres off toward where it struck**, so walls and windows muffle it as they do any sound
+  (`thunder_is_heard_again_after_each_flash_and_never_where_there_is_none`).
 
 `scenes/weather.toml` is a yard with a roof, a lamp, a pane and a mirror that a front goes over: dry, rain by day, snow by night, someone walking rounds in it.

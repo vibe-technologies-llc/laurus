@@ -202,12 +202,22 @@ impl Ears {
         let pitch = f64::from(sounding.pitch);
 
         if sounding.is_everywhere {
+            let is_open = sounding.passes == Bands::OPEN;
+
             return Heard {
                 toward: Vec3::ZERO,
                 away: CLOSEST,
-                gain: loud,
+                gain: if is_open {
+                    loud
+                } else {
+                    loud * sounding.passes.loudness()
+                },
                 pace: pitch,
-                highest: HIGHEST_HEARD,
+                highest: if is_open {
+                    HIGHEST_HEARD
+                } else {
+                    highest_heard(sounding.passes, 0.0)
+                },
                 spread: 1.0,
                 is_everywhere: true,
                 sent: 0.0,

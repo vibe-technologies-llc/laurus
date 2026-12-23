@@ -21,6 +21,7 @@ const SABINE: f64 = 0.161;
 const SIDE_OF_A_ROOM_BY_ITS_FREE_PATH: f64 = 1.5;
 const CRITICAL_DISTANCE: f64 = 0.057;
 const LONGEST_RING: f32 = 8.0;
+const SHARE_THAT_GETS_OUT_UNDER_AN_OPEN_SKY: f64 = 0.95;
 const ALL_BUT_ABSORBED: f64 = 1e-4;
 const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 
@@ -28,6 +29,7 @@ const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 pub struct Room {
     pub rings_for: Bands,
     pub sent: f32,
+    pub open: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -108,6 +110,7 @@ pub fn room(hearing: &Hearing<'_>, ears: DVec3, turn: u64) -> Room {
         return Room {
             rings_for: Bands::SHUT,
             sent: 0.0,
+            open: 1.0,
         };
     }
 
@@ -133,6 +136,8 @@ pub fn room(hearing: &Hearing<'_>, ears: DVec3, turn: u64) -> Room {
     Room {
         rings_for: rings,
         sent,
+        open: ((escaped / ROOM_RAYS as f64 / SHARE_THAT_GETS_OUT_UNDER_AN_OPEN_SKY) as f32)
+            .min(1.0),
     }
 }
 
