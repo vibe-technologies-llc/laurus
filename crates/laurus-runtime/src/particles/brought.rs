@@ -33,6 +33,8 @@ pub struct EffectFiles {
     written_again: Receiver<String>,
     coming: Vec<Coming>,
     again: BTreeSet<String>,
+    drafts: Arc<BTreeMap<String, EffectFile>>,
+    drafted: BTreeSet<String>,
     missing: BTreeSet<String>,
 }
 
@@ -69,7 +71,11 @@ fn effect_among(
         );
     }
 
-    Ok(KnownEffect { nodes, others })
+    Ok(KnownEffect {
+        nodes,
+        others,
+        is_a_draft: false,
+    })
 }
 
 impl EffectFiles {
@@ -82,6 +88,8 @@ impl EffectFiles {
             written_again,
             coming: Vec::new(),
             again: BTreeSet::new(),
+            drafts: Arc::default(),
+            drafted: BTreeSet::new(),
             missing: BTreeSet::new(),
         }
     }
@@ -94,14 +102,31 @@ impl EffectFiles {
         self.coming.first().map(|coming| coming.file.as_str())
     }
 
+    pub fn drafts(&mut self, file: &str, draft: Option<EffectFile>) {
+        let drafts = Arc::make_mut(&mut self.drafts);
+
+        match draft {
+            Some(draft) => drafts.insert(file.to_owned(), draft),
+            None => drafts.remove(file),
+        };
+
+        self.drafted.insert(file.to_owned());
+    }
+
     fn hears_what_was_written(&mut self, known: &BTreeMap<String, Arc<KnownEffect>>) {
+        let mut changed = mem::take(&mut self.drafted);
+
         while let Ok(written) = self.written_again.try_recv() {
             tracing::info!(file = written, "an effect was written again");
+            changed.insert(written);
+        }
 
+        for changed in changed {
             let made_with_it = known
                 .iter()
-                .filter(|(file, effect)| **file == written || effect.others.contains_key(&written))
-                .map(|(file, _)| file.clone());
+                .filter(|(file, effect)| **file == changed || effect.others.contains_key(&changed))
+                .map(|(file, _)| file.clone())
+                .chain(self.coming.iter().map(|coming| coming.file.clone()));
 
             self.again.extend(made_with_it);
             self.missing.clear();
@@ -164,6 +189,7 @@ impl EffectFiles {
     fn sends_for(&mut self, file: &str) {
         let roots = self.roots.clone();
         let eye = self.eye.clone();
+        let drafts = Arc::clone(&self.drafts);
 
         let sent = Builder::new()
             .name(BRINGS_AN_EFFECT.to_owned())
@@ -171,9 +197,22 @@ impl EffectFiles {
                 let file = file.to_owned();
 
                 move || {
-                    effect_among(&file, |file| {
+                    let known = effect_among(&file, |file| {
                         eye.on(file);
-                        read_an_effect(&roots, file)
+                        drafts
+                            .get(file)
+                            .cloned()
+                            .map_or_else(|| read_an_effect(&roots, file), Ok)
+                    })?;
+                    let is_a_draft = known
+                        .others
+                        .keys()
+                        .chain([&file])
+                        .any(|file| drafts.contains_key(file));
+
+                    Ok(KnownEffect {
+                        is_a_draft,
+                        ..known
                     })
                 }
             })

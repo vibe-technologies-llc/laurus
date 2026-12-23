@@ -443,6 +443,7 @@ fn knows(game: &mut Game, text: &str) {
     let known = KnownEffect {
         nodes,
         others: Others::new(),
+        is_a_draft: false,
     };
 
     game.world

@@ -130,6 +130,10 @@ impl Told {
         }
     }
 
+    pub const fn tried_again_after(&self) -> Option<f64> {
+        self.tried_again_after
+    }
+
     pub fn lets_go(&self, at: usize, plays: bool, let_go: u32) -> LetsGo {
         let flow = &self.flows[at];
         let goes = LetsGo {

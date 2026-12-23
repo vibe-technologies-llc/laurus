@@ -1,5 +1,7 @@
+mod alone;
 mod brought;
 mod effects;
+mod framed;
 mod pictured;
 #[cfg(test)]
 mod tests;
@@ -26,6 +28,7 @@ use laurus_scene::{
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 pub use crate::particles::{
+    alone::{EffectAlone, METRES_THE_FLOOR_LIES_BELOW},
     brought::EffectFiles,
     effects::{KnownEffects, effects_begin, effects_go_on, effects_hold_still},
     pictured::PicturesOfParticles,

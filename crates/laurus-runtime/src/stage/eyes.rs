@@ -158,6 +158,7 @@ impl Stage {
 
                 onlooker.glance(scene, since_the_last)
             })
+            .chain(self.asides.glance(since_the_last))
             .collect()
     }
 }

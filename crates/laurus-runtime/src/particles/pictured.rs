@@ -53,6 +53,7 @@ pub struct PicturesOfParticles {
     here: BTreeMap<String, Here>,
     coming: Vec<Coming>,
     missing: BTreeSet<String>,
+    besides: BTreeSet<String>,
     written_again: Receiver<String>,
     wanted: Wanted,
 }
@@ -122,6 +123,7 @@ impl PicturesOfParticles {
             here: BTreeMap::new(),
             coming: Vec::new(),
             missing: BTreeSet::new(),
+            besides: BTreeSet::new(),
             written_again,
             wanted,
         }
@@ -141,6 +143,10 @@ impl PicturesOfParticles {
             across,
             down,
         })
+    }
+
+    pub fn are_also_asked_for(&mut self, besides: BTreeSet<String>) {
+        self.besides = besides;
     }
 
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
@@ -165,10 +171,12 @@ impl PicturesOfParticles {
         let mut asked = entities.query_filtered::<&Particles, Without<Afar>>();
 
         let of_effects = pictures_of_effects(entities);
+        let besides = self.besides.clone();
+
         let asked: BTreeSet<&str> = asked
             .iter(entities)
             .map(|particles| particles.picture.as_str())
-            .chain(of_effects.iter().map(String::as_str))
+            .chain(of_effects.iter().chain(&besides).map(String::as_str))
             .filter(|file| !file.is_empty())
             .collect();
 

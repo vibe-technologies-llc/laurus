@@ -1,3 +1,4 @@
+mod aside;
 mod consoled;
 mod edits;
 mod eyes;
@@ -44,8 +45,12 @@ use laurus_scene::{
 };
 use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep};
 
-use self::{consoled::Consoled, eyes::EyesOfPanels, recordings::Recordings, scrubbed::Scrubbed};
+use self::{
+    aside::Asides, consoled::Consoled, eyes::EyesOfPanels, recordings::Recordings,
+    scrubbed::Scrubbed,
+};
 pub use self::{
+    aside::SeenAlone,
     edits::Changed,
     panels::{InPixels, PanelThere},
     recordings::Recording,
@@ -243,6 +248,7 @@ pub struct Stage {
     onlookers: Vec<Onlooker>,
     beside: Vec<Beside>,
     eyes_of_panels: EyesOfPanels,
+    asides: Asides,
     written_again: Receiver<String>,
     halts: Vec<Halt>,
     attending: Option<Attending>,
@@ -927,6 +933,7 @@ impl Stage {
             watcher,
             eye,
             onlookers: Vec::new(),
+            asides: Asides::kept_in(folders.library.clone()),
             beside: Vec::new(),
             eyes_of_panels: EyesOfPanels::default(),
             written_again,
@@ -1088,6 +1095,10 @@ impl Stage {
 
     pub fn drafts_a_material(&mut self, file: &str, draft: Option<scene::MaterialFile>) {
         self.models.materials_mut().drafts(file, draft);
+    }
+
+    pub fn drafts_an_effect(&mut self, file: &str, draft: Option<scene::EffectFile>) {
+        self.of_effects.drafts(file, draft);
     }
 
     pub fn drafts_shared_values(&mut self, file: &str, draft: Option<scene::SharedFile>) {
@@ -2482,6 +2493,7 @@ impl Stage {
             rivers,
             finer,
             onlookers,
+            asides,
             ..
         } = self;
 
@@ -2496,6 +2508,7 @@ impl Stage {
             .iter()
             .map(|view| shown.wholly_seen_by(view, (size, lit), (waters, rivers)))
             .chain(of_other_eyes)
+            .chain(asides.glance(Duration::MAX).map(|glance| glance.shot))
             .collect();
 
         studio

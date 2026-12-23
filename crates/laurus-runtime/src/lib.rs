@@ -256,6 +256,7 @@ pub use crate::{
         packs_in,
     },
     pads::PadThere,
+    particles::EffectAlone,
     person::Person,
     portrait::{Fitting, PIXELS_ACROSS_A_PORTRAIT, Portrait, Portraits},
     prefabs::PrefabFiles,
@@ -278,7 +279,7 @@ pub use crate::{
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{
         Changed, Felt, Folders, Given, InPixels, Led, Moment, PanelThere, PointedOut, Preview,
-        Reach, Recording, Stage, Touch,
+        Reach, Recording, SeenAlone, Stage, Touch,
     },
     systems::Tells,
     telling::{Drew, FrameTold, Teller},

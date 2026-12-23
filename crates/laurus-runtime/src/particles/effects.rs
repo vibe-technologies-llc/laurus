@@ -33,6 +33,7 @@ use crate::{
 pub struct KnownEffect {
     pub nodes: Nodes,
     pub others: Others,
+    pub is_a_draft: bool,
 }
 
 #[derive(Debug, Default, Resource)]
@@ -89,6 +90,12 @@ pub fn an_effect_waits_to_begin(world: &mut Entities) -> bool {
 fn told(file: &str, of: &KnownEffect, given: &Given) -> Option<Told> {
     match of.nodes.flows(file, given, &of.others) {
         Ok(flows) => Some(Told::of(flows)),
+
+        Err(fault) if of.is_a_draft => {
+            tracing::debug!(%fault, file, "an effect that is not saved yet does not play");
+
+            None
+        }
 
         Err(fault) => {
             tracing::warn!(%fault, file, "an effect does not play");
