@@ -54,7 +54,7 @@ pub use crate::{
     },
     craft::turned_as_seen,
     fluids::{Fluid, fluids_push},
-    form::{Cast, Cuts, Form, Forms, LaidForm, Piece},
+    form::{Cast, Cuts, Form, Forms, Gaps, LaidForm, Piece},
     groundwork::{Groundwork, groundwork_is_laid},
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},

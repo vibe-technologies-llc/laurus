@@ -674,8 +674,8 @@ a file (`bringing.rs`).
 The Shape tool works on the terrain that is chosen, or the one a chosen `ground` or `strewn` hangs from
 (`shaping.rs`, `panels/shaping.rs`; how the ground follows is `terrain.md`).
 
-- **Brushes raise, lower, smooth and flatten the heights, and paint or unpaint where the chosen cover lies or plant
-  grows.** Digits choose them, brackets and Ctrl with the wheel size them, Shift with either sets the strength; Ctrl held turns a
+- **Brushes raise, lower, smooth and flatten the heights, paint or unpaint where the chosen cover lies or plant
+  grows, and pierce the ground or mend it.** Digits choose them, brackets and Ctrl with the wheel size them, Shift with either sets the strength; Ctrl held turns a
   brush round and Shift smooths. The wheel alone still moves the eye. What leads a brush without a pointer is in
   `editor-aloud.md`, for tiles too.
 - **A pen presses the brush**: harder is stronger, or wider, or neither, as chosen in the bar (`ByPressing`), where the choice is shown once a pen
@@ -690,8 +690,12 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   them, called after both. **It begins black when the stroke paints and white when it unpaints.** Without a picture the
   thing is already everywhere it may be, so on white a first stroke of paint would do nothing, and on black a first one
   that takes away would take all. The bar says so before the stroke.
+- **A pierced hole is what the ring went over**, at once: Strength and Softness are greyed for `Sculpt::Pierce` and `Sculpt::Mend`, Control turns one into the
+  other and Shift does nothing. They work on the terrain's `holes`, whichever of its covers is chosen; the first stroke of a
+  terrain without any makes the picture beside its heights and names it in the scene, in the same deed
+  (`a_hole_is_opened_undone_redone_saved_and_closed_again_by_a_brush`). The brush goes over a hole as if the ground were whole.
 - **What cannot be shaped says why** (`Cannot`) in the bar, and a click still chooses: no terrain, the lowest cover, which
-  lies everywhere, one more than can lie on it, a picture inside an exported game.
+  lies everywhere, one more than can lie on it, a picture inside an exported game, mending what has no holes.
 
 ## Painting tiles
 

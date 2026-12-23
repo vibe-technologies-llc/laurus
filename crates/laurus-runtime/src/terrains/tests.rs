@@ -60,6 +60,7 @@ impl Land {
                     heights: "hills.png".to_owned(),
                     across: ACROSS,
                     rises: 100.0,
+                    ..Terrain::default()
                 },
                 Standing::default(),
                 Solid {

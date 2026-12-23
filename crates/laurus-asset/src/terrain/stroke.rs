@@ -16,6 +16,7 @@ const MOST_DABS_AT_ONCE: f32 = 256.0;
 const SAMPLES_ALWAYS_REACHED: f32 = 0.75;
 const SHARE_EVENED_OVER: f32 = 0.25;
 const ACROSS_A_PATCH: u32 = 64;
+const SAMPLES_A_RIM_FADES_OVER: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Brush {
@@ -28,6 +29,8 @@ pub enum Does {
     Adds { a_second: f32 },
     Levels { to: f32, a_second: f32 },
     Evens { a_second: f32 },
+    Opens,
+    Closes,
 }
 
 #[derive(Clone, Debug)]
@@ -66,8 +69,13 @@ impl Dab {
 
     fn area(&self, heights: &Heights) -> Option<Area> {
         let last = Vec2::new((heights.wide() - 1) as f32, (heights.deep() - 1) as f32);
-        let least = (self.middle - self.radii).ceil().max(Vec2::ZERO);
-        let most = (self.middle + self.radii).floor().min(last);
+        let reach = match self.does {
+            Does::Opens | Does::Closes => self.radii + SAMPLES_A_RIM_FADES_OVER,
+            Does::Adds { .. } | Does::Levels { .. } | Does::Evens { .. } => self.radii,
+        };
+        let least = (self.middle - reach).ceil().max(Vec2::ZERO);
+
+        let most = (self.middle + reach).floor().min(last);
 
         (least.cmple(most).all()).then(|| Area {
             least: least.to_array().map(|side| side as u32),
@@ -75,19 +83,28 @@ impl Dab {
         })
     }
 
+    fn opened_at(&self, x: u32, z: u32) -> f32 {
+        let away = Vec2::new(x as f32, z as f32) - self.middle;
+        let samples_within = (1.0 - (away / self.radii).length()) * self.radii.min_element();
+        let share = 0.5 + samples_within / (SAMPLES_A_RIM_FADES_OVER * 2.0);
+
+        share.clamp(0.0, 1.0) * HIGHEST
+    }
+
     fn worked(&self, x: u32, z: u32, steps: &impl Fn(u32, u32) -> f32) -> f32 {
         let before = steps(x, z);
         let share = self.share_at(x, z);
-
-        if share == 0.0 {
-            return before;
-        }
 
         let toward = |to: f32, a_second: f32| {
             before + (to - before) * (1.0 - (-a_second * self.seconds * share).exp())
         };
 
         match self.does {
+            Does::Opens => before.max(self.opened_at(x, z)),
+            Does::Closes => before.min(HIGHEST - self.opened_at(x, z)),
+
+            _ if share == 0.0 => before,
+
             Does::Adds { a_second } => {
                 (before + a_second * HIGHEST * self.seconds * share).clamp(0.0, HIGHEST)
             }

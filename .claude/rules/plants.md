@@ -43,6 +43,7 @@ paths:
   until the new one is whole. A capture waits for all of it.
 
 - **Nothing grows where a road runs** (`Road::keeps_off`, `terrain.md`), and what grows beside it is what grew there before.
+  Nor over a hole, where no height is told (`nothing_grows_over_a_hole_and_as_much_as_ever_beside_it`); a blade rooted at its rim may lean over it.
 
 ## In a box
 

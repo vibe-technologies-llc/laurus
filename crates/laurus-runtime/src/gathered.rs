@@ -154,6 +154,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .entities
         .values()
         .flat_map(|entity| {
+            let terrain = entity.part::<Terrain>().unwrap_or_default();
             let ground = entity.part::<Ground>().unwrap_or_default();
             let strewn = entity.part::<Strewn>().unwrap_or_default();
             let sprite = entity.part::<Sprite>().unwrap_or_default();
@@ -161,7 +162,8 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             let decal = entity.part::<Decal>().unwrap_or_default();
 
             [
-                entity.part::<Terrain>().map(|terrain| terrain.heights),
+                Some(terrain.heights),
+                Some(terrain.holes),
                 Some(ground.colour),
                 Some(ground.relief),
                 Some(ground.rough),

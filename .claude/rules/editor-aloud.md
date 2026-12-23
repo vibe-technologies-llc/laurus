@@ -82,7 +82,7 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **A brush led by keys is never out of sight**: it begins in the middle of the view, begins there anew where the eye left it, and the eye goes along
   with one led out of the view (`the_eye_goes_along_with_a_brush_led_out_of_sight_and_is_moved_by_control_while_one_is_held`). The pointer leads again as
   soon as it moves over the view (`the_pointer_leads_the_brush_again_as_soon_as_it_moves_over_the_view`). The view says where the brush is and what tile or
-  height is there.
+  height is there, and when it is over a hole.
 - **The palette of tiles is one stop too**: arrows choose a tile, with Shift a stamp of several, and Enter goes to the view to paint with it
   (`a_tile_taken_by_keys_in_the_palette_is_painted_with_once_enter_goes_to_the_view`). While sides or feels are marked in it Enter or Space marks where one stands and Shift
   with arrows marks along.

@@ -9,7 +9,10 @@ use glam::{DMat3, DQuat, DVec2, DVec3, Mat3, Vec3};
 use laurus_core::{Through, span};
 use laurus_scene::Dress;
 use rapier3d_f64::{
-    parry::utils::Array2,
+    parry::{
+        shape::{HeightField, HeightFieldCellStatus},
+        utils::Array2,
+    },
     prelude::{Pose, Rotation, SharedShape, Vector},
 };
 use rayon::prelude::*;
@@ -35,6 +38,13 @@ pub struct Piece {
     pub points: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
     pub placed: Vec<(Mat3, Vec3)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gaps {
+    pub cells: Vec<[u32; 2]>,
+    pub corners: Vec<DVec3>,
+    pub triangles: Vec<[u32; 3]>,
 }
 
 #[derive(Clone)]
@@ -219,6 +229,15 @@ impl Form {
     }
 
     pub fn ground(wide: usize, deep: usize, height: impl Fn(usize, usize) -> f64) -> Option<Self> {
+        Self::ground_left_by(wide, deep, height, &Gaps::default())
+    }
+
+    pub fn ground_left_by(
+        wide: usize,
+        deep: usize,
+        height: impl Fn(usize, usize) -> f64,
+        gaps: &Gaps,
+    ) -> Option<Self> {
         if wide < 2 || deep < 2 {
             return None;
         }
@@ -226,10 +245,29 @@ impl Form {
         let heights = Array2::from_fn(deep, wide, |z, x| height(x, z));
         let size = Vector::new(1.0, 1.0, (deep - 1) as f64 / (wide - 1) as f64);
 
-        Some(Self::of(vec![(
-            Pose::IDENTITY,
-            SharedShape::heightfield(heights, size),
-        )]))
+        let mut ground = HeightField::new(heights, size);
+
+        for [x, z] in &gaps.cells {
+            let [x, z] = [*x, *z].map(|at| at as usize);
+
+            if x + 1 < wide && z + 1 < deep {
+                ground.set_cell_status(z, x, HeightFieldCellStatus::CELL_REMOVED);
+            }
+        }
+
+        let around_the_gaps = SharedShape::trimesh(
+            gaps.corners.iter().copied().map(vector).collect(),
+            gaps.triangles.clone(),
+        );
+        let shapes = [Some(SharedShape::new(ground)), around_the_gaps.ok()];
+
+        Some(Self::of(
+            shapes
+                .into_iter()
+                .flatten()
+                .map(|shape| (Pose::IDENTITY, shape))
+                .collect(),
+        ))
     }
 
     pub fn as_seen_through(
@@ -272,6 +310,10 @@ impl Form {
         self.parts
             .iter()
             .filter_map(|(pose, shape)| {
+                if let Some(around_a_gap) = shape.as_trimesh() {
+                    return Some((*pose, SharedShape::new(around_a_gap.clone().scaled(size))));
+                }
+
                 let ground = shape.as_heightfield()?.clone().scaled(size);
 
                 Some((*pose, SharedShape::new(ground)))

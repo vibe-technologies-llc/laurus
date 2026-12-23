@@ -4,10 +4,11 @@ use std::{
 };
 
 use laurus_asset::{
-    Cooked, Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Role, Texture, Tile, TileId,
+    Cooked, Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Pierced, Role, Texture, Tile,
+    TileId,
 };
 use laurus_core::{Besides, span};
-use laurus_physics::Form;
+use laurus_physics::{Form, Gaps};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Covered, Finish, Ground as Dressed, Loader, Material, MaterialId, MeshId, Parcel,
@@ -55,6 +56,7 @@ pub struct Reshaping {
     pub before: Arc<Ground>,
     pub raw: Arc<Heights>,
     pub own: Option<Arc<Heights>>,
+    pub holes: Option<Arc<Heights>>,
     pub lies: Lies,
     pub coverings: Vec<Covering>,
     pub laid: Laid,
@@ -69,6 +71,9 @@ pub enum Need {
         file: String,
         heights: Option<Arc<Heights>>,
     },
+    Laid {
+        ground: Arc<Ground>,
+    },
     Made {
         asked: Box<Asked>,
         heights: Option<Arc<Heights>>,
@@ -82,6 +87,8 @@ pub enum Need {
 pub struct Made {
     pub raw: Arc<Heights>,
     pub own: Arc<Heights>,
+    pub holes: Option<Arc<Heights>>,
+    pub refused: Option<String>,
     pub ground: Arc<Ground>,
     pub covers: Vec<(MaterialId, f32)>,
     pub parcel: Parcel,
@@ -93,6 +100,7 @@ pub struct Reshaped {
     pub number: u64,
     pub raw: Arc<Heights>,
     pub own: Arc<Heights>,
+    pub holes: Option<Arc<Heights>>,
     pub ground: Arc<Ground>,
     pub stale: BTreeSet<TileId>,
     pub tiles: Tiles,
@@ -100,6 +108,7 @@ pub struct Reshaped {
 
 pub enum Brought {
     Form { heights: Arc<Heights>, form: Form },
+    Laid(Form),
     Made(Made),
     Cut { number: u64, tiles: Tiles },
     Reshaped(Reshaped),
@@ -269,6 +278,7 @@ impl Reshaping {
             before,
             raw,
             own,
+            holes,
             lies,
             mut coverings,
             laid,
@@ -290,7 +300,11 @@ impl Reshaping {
             lies.own(&raw, &before.lay())
         });
         let (ground, touched) = before.changed_to(lies.together(&own), &coverings, lies.beside());
-        let ground = ground.crossed_by(Arc::clone(&lies.roads));
+        let (ground, pierced) = ground
+            .crossed_by(Arc::clone(&lies.roads))
+            .pierced_by(lies.holes_together(&raw, holes.as_ref()));
+
+        let touched = touched.along_with(pierced);
 
         let stale: BTreeSet<TileId> = held
             .iter()
@@ -323,10 +337,26 @@ impl Reshaping {
             number,
             raw,
             own,
+            holes,
             tiles: all_cut(&ground, &laid, tiles)?,
             ground: Arc::new(ground),
             stale,
         })
+    }
+}
+
+fn felt(heights: &Heights, gaps: &Gaps) -> Form {
+    let [wide, deep] = [heights.wide(), heights.deep()].map(|side| side as usize);
+    let height = |x: usize, z: usize| f64::from(heights.at(x as u32, z as u32));
+
+    Form::ground_left_by(wide, deep, height, gaps).unwrap_or_default()
+}
+
+fn gaps_of(pierced: Pierced) -> Gaps {
+    Gaps {
+        cells: pierced.cells_left_out,
+        corners: pierced.corners,
+        triangles: pierced.triangles,
     }
 }
 
@@ -389,6 +419,22 @@ impl Bringer {
         }
     }
 
+    fn holes(&self, file: &str, shaped: &Shaped, over: &Heights) -> Result<Option<Arc<Heights>>> {
+        if file.is_empty() {
+            return Ok(None);
+        }
+
+        let holes = match shaped.get(file) {
+            Some(holes) => Arc::clone(holes),
+            None => Arc::new(self.heights(file)?),
+        };
+
+        holes
+            .fits_as_holes_in(over)
+            .map(|()| Some(holes))
+            .map_err(|source| Error::Asset { source })
+    }
+
     fn made(
         &self,
         asked: &Asked,
@@ -401,6 +447,21 @@ impl Bringer {
         let raw = match heights {
             Some(heights) => heights,
             None => Arc::new(self.heights(file)?),
+        };
+        let file_of_holes = &asked.terrain.holes;
+
+        let (holes, refused) = match self.holes(file_of_holes, shaped, &raw) {
+            Ok(holes) => (holes, None),
+
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    file = file_of_holes,
+                    "the holes of a terrain are left out"
+                );
+
+                (None, Some(file_of_holes.clone()))
+            }
         };
         let covers = &asked.covers[..];
 
@@ -442,8 +503,12 @@ impl Bringer {
 
         let (ground, pictures) = rayon::join(
             || {
-                Ground::among(Arc::clone(&heights), lay, &coverings, lies.beside())
-                    .crossed_by(Arc::clone(&lies.roads))
+                let (ground, _) =
+                    Ground::among(Arc::clone(&heights), lay, &coverings, lies.beside())
+                        .crossed_by(Arc::clone(&lies.roads))
+                        .pierced_by(lies.holes_together(&raw, holes.as_ref()));
+
+                ground
             },
             || {
                 covers
@@ -485,6 +550,8 @@ impl Bringer {
             ground: Arc::new(ground),
             raw,
             own,
+            holes,
+            refused,
             covers: materials,
             parcel: loader.parcel().map_err(render)?,
         })
@@ -497,13 +564,15 @@ impl Bringer {
                     Some(heights) => heights,
                     None => Arc::new(self.heights(&file)?),
                 };
-                let [wide, deep] = [heights.wide(), heights.deep()].map(|side| side as usize);
-
-                let form =
-                    Form::ground(wide, deep, |x, z| f64::from(heights.at(x as u32, z as u32)))
-                        .unwrap_or_default();
+                let form = felt(&heights, &Gaps::default());
 
                 Ok(Brought::Form { heights, form })
+            }
+
+            Need::Laid { ground } => {
+                let gaps = ground.pierced().map(gaps_of).unwrap_or_default();
+
+                Ok(Brought::Laid(felt(ground.heights(), &gaps)))
             }
 
             Need::Made {

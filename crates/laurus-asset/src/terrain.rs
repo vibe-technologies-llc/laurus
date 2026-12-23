@@ -2,6 +2,7 @@ mod beside;
 mod ground;
 mod heights;
 mod hills;
+mod holes;
 mod met;
 mod paged;
 mod relief;
@@ -20,6 +21,7 @@ pub use crate::terrain::{
     beside::{Beside, Neighbour, Side, Sides, Touched},
     ground::{Ground, Tile, TileId},
     heights::Heights,
+    holes::Pierced,
     paged::Area,
     relief::Relief,
     road::{Bed, Road},

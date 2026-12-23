@@ -13,7 +13,7 @@ use egui::{Pos2, accesskit::Action, pos2};
 use glam::DVec3;
 use laurus_asset::{Ground, Heights, write_whole};
 use laurus_platform::{Button, Event, Key, Modifiers, Pen, PenEnd, Press, Scroll};
-use laurus_scene::{Ground as Cover, Strewn};
+use laurus_scene::{Ground as Cover, Strewn, Terrain};
 
 use super::{Answer, CONTROL, Dialog, Driven, FRAME, button, id, key_event, moved, started_again};
 use crate::{
@@ -25,6 +25,7 @@ const SAMPLES: u32 = 129;
 const COMES_WITHIN: Duration = Duration::from_secs(20);
 const HILLS: &str = "land/hills.png";
 const SNOW: &str = "land/hills-snow.png";
+const PIERCED: &str = "land/hills-holes.png";
 
 const LAND: &str = "laurus = \"scene\"
 version = 1
@@ -226,6 +227,110 @@ fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
 
     assert_eq!(**driven.ground().heights(), *shaped);
     assert!(driven.stage.missing().iter().eq(["grass.glb"]));
+}
+
+#[test]
+fn a_hole_is_opened_undone_redone_saved_and_closed_again_by_a_brush() {
+    let Some(mut driven) = Driven::over_a_terrain("pierced") else {
+        return;
+    };
+    let before = written_in(&driven.folder);
+    let is_open = |driven: &Driven| driven.ground().height_at(0.0, 0.0).is_none();
+    let holes = |driven: &Driven| {
+        let written = &driven.document().scene().entities[&id("hills")];
+
+        written.part::<Terrain>().expect("a terrain").holes
+    };
+
+    driven.press(Key::Digit8);
+
+    assert_eq!(
+        land_of(&driven.editor.bench, &driven.stage, Sculpt::Mend).err(),
+        Some(Cannot::HasNoHoles)
+    );
+
+    driven.holds("grass", Sculpt::Pierce);
+    driven.strokes(0.0, 0.0);
+
+    let opened = driven.picture(PIERCED);
+
+    assert_eq!(holes(&driven), PIERCED);
+    assert_eq!(driven.document().can_undo(), Some("pierce"));
+    assert!(at_the_middle_of(&opened) == 1.0 && opened.at(2, 2) == 0.0);
+
+    driven.frames_until(is_open);
+
+    assert!(driven.ground().height_at(8.0, 0.0).is_some());
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(holes(&driven), "");
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.frames_until(|driven| !is_open(driven));
+    driven.press_with_control(Key::KeyY);
+    driven.frames_until(is_open);
+    driven.saves();
+
+    assert_eq!(
+        Heights::read(&driven.folder.join(PIERCED)).expect("a picture"),
+        *opened
+    );
+
+    driven.opens(&driven.folder.join("scene.toml"));
+    driven.stage.wait_for_what_is_coming();
+
+    assert!(is_open(&driven));
+
+    driven.editor.choose("hills").expect("a terrain");
+    driven.editor.bench.tool = Tool::Shape;
+    driven.press(Key::Digit8);
+
+    assert_eq!(driven.editor.bench.shaping.does, Sculpt::Mend);
+
+    driven.press(Key::BracketRight);
+    driven.asks_of("View, ", Action::Focus);
+    driven.press(Key::ArrowRight);
+    driven.press(Key::ArrowLeft);
+
+    let begins = driven.stands_on();
+
+    assert!(begins.ends_with(", over a hole"), "{begins}");
+
+    driven.frame(&[key_event(Key::Space, Press::Pressed)]);
+    driven.frame(&[]);
+    driven.frame(&[key_event(Key::Space, Press::Released)]);
+
+    assert_eq!(driven.document().can_undo(), Some("mend"));
+
+    driven.frames_until(|driven| !is_open(driven));
+
+    assert!(!driven.stands_on().contains("over a hole"));
+    assert_eq!(written_in(&driven.folder), before);
+}
+
+#[test]
+fn holes_of_another_size_than_the_heights_are_said_and_no_stroke_is_begun_on_them() {
+    let Some(mut driven) = Driven::over_a_terrain("misfit") else {
+        return;
+    };
+    let misfit = Heights::made(65, 65, |_, _| 1.0);
+    let written = LAND.replace("rises = 20.0", "rises = 20.0, holes = \"land/misfit.png\"");
+
+    fs::write(driven.folder.join("land/misfit.png"), misfit.as_png()).expect("a picture");
+    fs::write(driven.folder.join("holed.toml"), written).expect("a scene");
+    driven.opens(&driven.folder.join("holed.toml"));
+    driven.stage.wait_for_what_is_coming();
+
+    assert!(driven.stage.missing().contains("land/misfit.png"));
+    assert!(driven.ground().height_at(0.0, 0.0).is_some());
+
+    driven.editor.choose("hills").expect("a terrain");
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.does = Sculpt::Mend;
+    driven.strokes(0.0, 0.0);
+
+    assert_eq!(driven.document().can_undo(), None);
 }
 
 #[test]

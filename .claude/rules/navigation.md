@@ -45,6 +45,9 @@ the walkers (`navigation/` beside `game.rs`).
   wall just over the edge keeps the walker as far from it as one inside does. Its border sides are kept as such and
   **joined to the tile beyond wherever they overlap**, at a height no further apart than a step
   (`tiles_are_joined_at_their_edges`). A tile with nothing to stand on is not laid.
+- **A hole in a terrain is an edge as any other**, since a terrain's triangles are those that are left of it (`terrain.md`, *Holes*): ways
+  go round it, and in through the one a cave's mouth is, over the floor of the model behind it
+  (`a_cave_is_seen_lit_entered_and_fallen_into_through_the_holes_of_a_terrain`).
 - **`Mesh::lay` and `Mesh::lift` add and take away one tile** and its joins, and `Mesh::laid_as` counts how often a
   place was laid, so a way knows when what it went over changed.
 

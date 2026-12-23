@@ -404,6 +404,7 @@ mod tests {
                     heights: HILLS.to_owned(),
                     across: 100.0,
                     rises: RISES,
+                    ..Terrain::default()
                 },
             ))
             .id();

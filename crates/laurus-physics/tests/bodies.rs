@@ -647,6 +647,7 @@ fn what_falls_on_a_terrain_comes_to_rest_where_its_heights_are() {
             heights: "steps.png".to_owned(),
             across: 40.0,
             rises: 10.0,
+            ..Terrain::default()
         },
         Solid {
             shape: "mesh".to_owned(),

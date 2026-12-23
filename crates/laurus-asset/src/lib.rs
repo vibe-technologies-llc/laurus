@@ -51,8 +51,8 @@ pub use crate::{
     stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},
     terrain::{
         Area, Bed, Beside, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER,
-        Neighbour, PatchId, Relief, Road, Side, Sides, Sowing, Stroke, Tile, TileId, Touched,
-        Underfoot,
+        Neighbour, PatchId, Pierced, Relief, Road, Side, Sides, Sowing, Stroke, Tile, TileId,
+        Touched, Underfoot,
     },
     texture::{Levels, Role, Since, Texture},
     tidied::{Change, Tidied},

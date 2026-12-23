@@ -36,12 +36,16 @@ fn will_do_for_all(ground: &Ground, tile: TileId, seen: &[SeenFrom]) -> bool {
     tile.level == 0 || (is_in_place && is_clear)
 }
 
+fn is_here(ground: &Ground, tile: TileId, held: &BTreeSet<TileId>) -> bool {
+    held.contains(&tile) || ground.is_all_open(tile)
+}
+
 impl Cut {
     pub fn through(ground: &Ground, seen: &[SeenFrom], held: &BTreeSet<TileId>) -> Self {
         let mut cut = Self::default();
 
         cut.is_whole = cut.covers(ground, ground.whole(), seen, held);
-        cut.wanted.retain(|tile| !held.contains(tile));
+        cut.wanted.retain(|tile| !is_here(ground, *tile, held));
         cut.wanted.sort_by(|one, other| {
             let away = |tile: &TileId| {
                 seen.iter()
@@ -54,7 +58,7 @@ impl Cut {
 
         let whole = ground.whole();
 
-        if !held.contains(&whole) {
+        if !is_here(ground, whole, held) {
             cut.wanted.retain(|tile| *tile != whole);
             cut.wanted.insert(0, whole);
         }
@@ -74,7 +78,7 @@ impl Cut {
         if will_do_for_all(ground, tile, seen) {
             self.wanted.push(tile);
 
-            if held.contains(&tile) {
+            if is_here(ground, tile, held) {
                 self.drawn.push(tile);
 
                 return true;
@@ -109,7 +113,7 @@ impl Cut {
 
         let is_covered = tile.level > 0
             && ground.parts_of(tile).all(|part| {
-                if held.contains(&part) {
+                if is_here(ground, part, held) {
                     self.drawn.push(part);
 
                     true
@@ -246,6 +250,49 @@ mod tests {
                 held.insert(*next);
             }
         }
+    }
+
+    #[test]
+    fn a_tile_that_is_all_open_is_waited_for_by_nothing_and_a_rim_is_as_fine_as_it_is_seen() {
+        let a_level_land = |holes: Option<Arc<Heights>>| {
+            let level = Arc::new(Heights::made(1025, 1025, |_, _| 0.5));
+            let lay = Lay {
+                across: ACROSS,
+                rises: 200.0,
+                aside: Vec2::ZERO,
+            };
+
+            Ground::of(level, lay, &[]).pierced_by(holes).0
+        };
+        let holes = Heights::made(1025, 1025, |x, z| {
+            let [x, z] = [x, z].map(|at| at as f32 - 512.0);
+
+            f32::from(u8::from(x.hypot(z) < 200.0))
+        });
+
+        let whole = a_level_land(None);
+        let ground = a_level_land(Some(Arc::new(holes)));
+
+        let mut asked_for = BTreeSet::new();
+        let eye = [from(0.0, 160.0)];
+
+        let cut = settled(&ground, &eye, &mut asked_for);
+        let far = settled(&ground, &[from(0.0, 90_000.0)], &mut BTreeSet::new());
+        let no_rim = settled(&whole, &eye, &mut BTreeSet::new());
+
+        let tiles_at_the_rim = cut.drawn.iter().filter(|tile| {
+            let [least, most] = ground.around(**tile);
+
+            least.x < 390.0 && 390.0 < most.x && least.z < 0.0 && 0.0 <= most.z
+        });
+
+        assert!(cut.is_whole);
+        assert!(cut.drawn.iter().any(|tile| ground.is_all_open(*tile)));
+        assert!(!asked_for.iter().any(|tile| ground.is_all_open(*tile)));
+        assert_eq!(area(&cut.drawn), area(&[ground.whole()]));
+        assert!(tiles_at_the_rim.map(|tile| tile.level).max() < Some(2));
+        assert_eq!(far.drawn, [ground.whole()]);
+        assert!(no_rim.drawn.iter().all(|tile| tile.level == 2));
     }
 
     #[test]

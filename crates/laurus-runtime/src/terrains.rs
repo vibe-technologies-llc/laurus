@@ -70,6 +70,7 @@ struct ShapeToCome {
     asked: Asked,
     raw: Arc<Heights>,
     own: Arc<Heights>,
+    holes: Option<Arc<Heights>>,
     ground: Arc<Ground>,
     stale: BTreeSet<TileId>,
     tiles: BTreeMap<TileId, Tiled>,
@@ -79,7 +80,8 @@ struct State {
     asked: Asked,
     raw: Arc<Heights>,
     own: Arc<Heights>,
-    numbers: [u64; 2],
+    holes: Option<Arc<Heights>>,
+    numbers: [u64; 3],
     ground: Arc<Ground>,
     laid: Laid,
     covers: ParcelId,
@@ -95,7 +97,13 @@ struct Held {
     stands: Option<State>,
     next: Option<State>,
     given_up: Option<Asked>,
-    felt: Option<Arc<Heights>>,
+    felt: Option<Felt>,
+}
+
+#[derive(Clone)]
+struct Felt {
+    heights: Arc<Heights>,
+    holes: Option<Arc<Heights>>,
 }
 
 struct Coming {
@@ -104,22 +112,10 @@ struct Coming {
 }
 
 enum Waited {
-    Form {
-        file: String,
-        written: u32,
-    },
-    Laid {
-        entity: Entity,
-        heights: Arc<Heights>,
-    },
-    Made {
-        entity: Entity,
-        asked: Asked,
-    },
-    Reshaped {
-        entity: Entity,
-        asked: Asked,
-    },
+    Form { file: String, written: u32 },
+    Laid { entity: Entity, felt: Felt },
+    Made { entity: Entity, asked: Asked },
+    Reshaped { entity: Entity, asked: Asked },
     Cut,
 }
 
@@ -148,7 +144,7 @@ impl Asked {
         self.covers
             .iter()
             .flat_map(|cover| [&cover.colour, &cover.relief, &cover.rough, &cover.painted])
-            .chain([&self.terrain.heights])
+            .chain([&self.terrain.heights, &self.terrain.holes])
             .filter(|file| !file.is_empty())
     }
 
@@ -157,11 +153,17 @@ impl Asked {
             painted: String::new(),
             ..cover.clone()
         };
+        let wherever_open = |terrain: &Terrain| Terrain {
+            holes: String::new(),
+            ..terrain.clone()
+        };
+        let is_known = |one: &String, other: &String| {
+            one == other || one.is_empty() || shaped.contains_key(one)
+        };
+
         let are_alike = |(one, other): (&Cover, &Cover)| {
             wherever_painted(one) == wherever_painted(other)
-                && (one.painted == other.painted
-                    || one.painted.is_empty()
-                    || shaped.contains_key(&one.painted))
+                && is_known(&one.painted, &other.painted)
         };
         let of_others = |asked: &Self| -> BTreeMap<String, u32> {
             asked
@@ -173,7 +175,8 @@ impl Asked {
                 .collect()
         };
 
-        self.terrain == other.terrain
+        wherever_open(&self.terrain) == wherever_open(&other.terrain)
+            && is_known(&self.terrain.holes, &other.terrain.holes)
             && self.lies.aside == other.lies.aside
             && self.lies.dressed.len() == other.lies.dressed.len()
             && self.covers.len() == other.covers.len()
@@ -239,12 +242,34 @@ fn are_let_go(tiles: Vec<(TileId, Tiled)>, world: &mut World) {
     }
 }
 
+fn are_the_same(one: Option<&Arc<Heights>>, other: Option<&Arc<Heights>>) -> bool {
+    match (one, other) {
+        (Some(one), Some(other)) => Arc::ptr_eq(one, other),
+        (one, other) => one.is_none() && other.is_none(),
+    }
+}
+
+impl Felt {
+    fn of(ground: &Ground) -> Self {
+        Self {
+            heights: Arc::clone(ground.heights()),
+            holes: ground.holes().cloned(),
+        }
+    }
+
+    fn is_of(&self, ground: &Ground) -> bool {
+        Arc::ptr_eq(&self.heights, ground.heights())
+            && are_the_same(self.holes.as_ref(), ground.holes())
+    }
+}
+
 impl ShapeToCome {
     fn lacks(&self, cut: &Cut, whole: TileId) -> Vec<TileId> {
         cut.drawn
             .iter()
             .chain([&whole])
             .filter(|tile| self.stale.contains(tile) && !self.tiles.contains_key(tile))
+            .filter(|tile| !self.ground.is_all_open(**tile))
             .copied()
             .collect()
     }
@@ -307,6 +332,7 @@ impl State {
         let are_as_before = [
             Arc::ptr_eq(&self.own, &shape.own),
             Arc::ptr_eq(self.ground.relief(), shape.ground.relief()),
+            are_the_same(self.holes.as_ref(), shape.holes.as_ref()),
         ];
 
         for (number, is_as_before) in self.numbers.iter_mut().zip(are_as_before) {
@@ -319,6 +345,7 @@ impl State {
         self.asked = shape.asked;
         self.raw = shape.raw;
         self.own = shape.own;
+        self.holes = shape.holes;
         self.ground = shape.ground;
         self.is_cut();
     }
@@ -330,7 +357,14 @@ impl State {
 
         let raw = shaped.get(&asked.terrain.heights).unwrap_or(&self.raw);
 
-        if !raw.is_as_large_as(&self.raw) {
+        let holes = match shaped.get(&asked.terrain.holes) {
+            Some(holes) => Some(holes),
+            None if asked.terrain.holes.is_empty() => None,
+            None => self.holes.as_ref(),
+        };
+        let do_fit = holes.is_none_or(|holes| holes.is_as_large_as(raw));
+
+        if !raw.is_as_large_as(&self.raw) || !do_fit {
             return None;
         }
 
@@ -364,6 +398,7 @@ impl State {
             before: Arc::clone(&self.ground),
             raw: Arc::clone(raw),
             own,
+            holes: holes.cloned(),
             lies: asked.lies.clone(),
             coverings,
             laid: self.laid.clone(),
@@ -548,10 +583,19 @@ impl Terrains {
                 .and_then(|(_, covering)| covering.painted.as_ref())
         };
 
+        let open = || {
+            self.held
+                .values()
+                .flat_map(|held| held.next.iter().chain(&held.stands))
+                .find(|state| state.asked.terrain.holes == file)
+                .and_then(|state| state.holes.as_ref())
+        };
+
         self.shaped
             .get(file)
             .or_else(|| self.heights.get(file).map(|(_, heights)| heights))
             .or_else(painted)
+            .or_else(open)
             .cloned()
     }
 
@@ -748,6 +792,10 @@ impl Terrains {
                 whose: *other,
                 numbers: state.numbers,
                 own: Arc::new(state.own.only_at_the_edge(edge)),
+                holes: state
+                    .holes
+                    .as_ref()
+                    .map(|holes| Arc::new(holes.only_at_the_edge(edge))),
                 relief: Arc::new(state.ground.relief().only_at_the_edge(edge)),
                 covers,
             })
@@ -934,12 +982,15 @@ impl Terrains {
             let is_given_up = held.is_some_and(|held| held.given_up.as_ref() == Some(asked));
 
             let Some(state) = state else {
-                self.lacks_a_form |= !(is_given_up || is_alone && asked.lies.roads.is_empty());
+                let is_as_its_file =
+                    is_alone && asked.lies.roads.is_empty() && asked.terrain.holes.is_empty();
+
+                self.lacks_a_form |= !(is_given_up || is_as_its_file);
 
                 continue;
             };
 
-            let heights = state.ground.heights();
+            let ground = &state.ground;
             let felt = held.and_then(|held| held.felt.as_ref());
             let is_laid = entities
                 .get::<LaidForm>(*entity)
@@ -947,7 +998,7 @@ impl Terrains {
 
             self.lacks_a_form |= !is_given_up && state.asked != *asked;
 
-            if Arc::ptr_eq(heights, &state.raw) {
+            if Arc::ptr_eq(ground.heights(), &state.raw) && ground.holes().is_none() {
                 if is_laid && let Ok(mut entity) = entities.get_entity_mut(*entity) {
                     entity.insert(LaidForm(None));
                 }
@@ -955,20 +1006,24 @@ impl Terrains {
                 continue;
             }
 
-            if is_laid && felt.is_some_and(|felt| Arc::ptr_eq(felt, heights)) {
+            if is_laid && felt.is_some_and(|felt| felt.is_of(ground)) {
                 continue;
             }
 
             self.lacks_a_form = true;
 
-            if self.forming.is_none() {
-                let need = Need::Form {
-                    file: asked.terrain.heights.clone(),
-                    heights: Some(Arc::clone(heights)),
+            let is_being_shaped = self.since_shaped < CALM_AFTER_A_STROKE
+                && [&asked.terrain.heights, &asked.terrain.holes]
+                    .iter()
+                    .any(|file| self.shaped.contains_key(*file));
+
+            if self.forming.is_none() && !is_being_shaped {
+                let need = Need::Laid {
+                    ground: Arc::clone(ground),
                 };
                 let waited = Waited::Laid {
                     entity: *entity,
-                    heights: Arc::clone(heights),
+                    felt: Felt::of(ground),
                 };
 
                 self.forming = self.sent_for(need, waited);
@@ -1071,11 +1126,11 @@ impl Terrains {
                     .keep(file.clone(), Cast::Mesh, form);
             }
 
-            (Brought::Form { form, .. }, Waited::Laid { entity, heights }) => {
+            (Brought::Laid(form), Waited::Laid { entity, felt }) => {
                 if let (Some(held), Ok(mut entity)) =
                     (self.held.get_mut(entity), entities.get_entity_mut(*entity))
                 {
-                    held.felt = Some(Arc::clone(heights));
+                    held.felt = Some(felt.clone());
                     entity.insert(LaidForm(Some(form)));
                 }
             }
@@ -1091,14 +1146,16 @@ impl Terrains {
                         .insert(file.clone(), (written, Arc::clone(&made.raw)));
                 }
 
+                self.missing.extend(made.refused);
                 self.states_made += 1;
-                self.things_numbered += 2;
+                self.things_numbered += 3;
 
                 let state = State {
                     asked: asked.clone(),
                     raw: made.raw,
                     own: made.own,
-                    numbers: [self.things_numbered - 1, self.things_numbered],
+                    holes: made.holes,
+                    numbers: [2, 1, 0].map(|before| self.things_numbered - before),
                     ground: made.ground,
                     laid,
                     covers,
@@ -1136,6 +1193,7 @@ impl Terrains {
                     number,
                     raw,
                     own,
+                    holes,
                     ground,
                     stale,
                     tiles,
@@ -1150,6 +1208,7 @@ impl Terrains {
                             asked: asked.clone(),
                             raw,
                             own,
+                            holes,
                             ground,
                             stale,
                             tiles: tiles.into_iter().collect(),

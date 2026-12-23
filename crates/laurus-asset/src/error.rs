@@ -178,6 +178,10 @@ pub enum Error {
         "a picture of {width} x {height} is no whole sky, which is twice as wide as it is high"
     )]
     NotAWholeSky { width: u32, height: u32 },
+    #[error(
+        "holes of {holes:?} samples cannot be cut into heights of {heights:?}; both are of as many"
+    )]
+    HolesOfAnotherSize { holes: [u32; 2], heights: [u32; 2] },
     #[error("a picture of {size:?} cannot be joined with one of {others:?}")]
     UnevenPictures { size: [u32; 2], others: [u32; 2] },
     #[error("{} is not something laurus stored", path.display())]

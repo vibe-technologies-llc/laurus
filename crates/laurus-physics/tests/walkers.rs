@@ -247,6 +247,7 @@ fn a_walker_stands_on_a_terrain_and_follows_its_hills() {
             heights: "hills".to_owned(),
             across: ACROSS as f32,
             rises: RISES as f32,
+            ..Terrain::default()
         },
         Solid {
             shape: "mesh".to_owned(),

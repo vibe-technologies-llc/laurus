@@ -255,6 +255,7 @@ fn a_cloth_let_go_over_hills_lies_on_them_and_not_below() {
             heights: "hills.png".to_owned(),
             across: 8.0,
             rises: 1.0,
+            ..Terrain::default()
         },
         Solid {
             shape: "mesh".to_owned(),

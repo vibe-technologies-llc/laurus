@@ -8,8 +8,8 @@ use crate::{
     id::{Id, Known},
     part::{Part, Wrong},
     parts::{
-        Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Shines, Sky, Spot, Sprite, Static, Tilemap,
-        View,
+        Flat, Flipbook, Fog, Grain, Lamp, Model, Place, Shines, Sky, Spot, Sprite, Static, Terrain,
+        Tilemap, View,
     },
     registry::Registry,
     tiles::Tiles,
@@ -285,6 +285,35 @@ fn a_sky_from_before_it_could_be_a_picture_is_written_as_it_was_and_one_that_is_
             scene.part::<Sky>().expect("a sky").sun_that_shines(),
             shines
         );
+    }
+}
+
+#[test]
+fn a_terrain_without_holes_is_written_as_it_was_and_the_holes_of_one_go_through() {
+    let registry = Registry::default();
+
+    for holes in ["", "land/holes.png"] {
+        let named = if holes.is_empty() {
+            String::new()
+        } else {
+            format!(", holes = \"{holes}\"")
+        };
+        let text = format!(
+            "laurus = \"scene\"\nversion = 1\n\n[entities.hill]\nterrain = {{ across = 64.0, heights = \"land/hill.png\"{named} }}\n"
+        );
+        let scene = Scene::read(&text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("entities");
+
+        let written = Scene::of(&mut world, &registry).written(&registry);
+        let again = Scene::read(&written, &registry).expect("a scene");
+        let terrain = again.entities[&Id::new("hill").expect("an id")].part::<Terrain>();
+
+        assert_eq!(terrain.expect("a terrain").holes, holes);
+        assert_eq!(written.contains("holes"), !holes.is_empty(), "{written}");
+        assert_eq!(scene.written(&registry), text);
     }
 }
 

@@ -1,0 +1,218 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 52.0
+sun_bearing = 160.0
+
+[entities.hill]
+name = "the hill"
+terrain = { heights = "cave/heights.png", across = 160.0, rises = 30.0, holes = "cave/holes.png" }
+solid.shape = "mesh"
+
+[entities.earth]
+parent = "hill"
+ground = { over = 0, tint = [0.24, 0.18, 0.11], roughness = 0.95 }
+
+[entities.meadow]
+parent = "hill"
+ground = { over = 1, tint = [0.12, 0.19, 0.05], roughness = 0.95, steepest = 30.0 }
+
+[entities.rock]
+parent = "hill"
+ground = { over = 2, tint = [0.3, 0.27, 0.24], roughness = 0.95, flattest = 40.0 }
+
+[entities.grass]
+parent = "hill"
+strewn = {
+    model = "lands/grass.glb",
+    a_square_metre = 1.6,
+    smallest = 0.6,
+    largest = 1.2,
+    sways = 1.0,
+    yields = 1.0,
+    leans = 0.5,
+    steepest = 30.0
+}
+
+[entities.cave]
+name = "the cave"
+
+[entities.tunnel-floor]
+parent = "cave"
+place.at = [0.0, 1.83, 20.9]
+model.file = "cave/tunnel-floor.glb"
+solid.size = [5.4, 0.4, 26.0]
+
+[entities.tunnel-wall-1]
+parent = "cave"
+place.at = [-2.8, 4.2, 19.9]
+model.file = "cave/tunnel-wall.glb"
+solid.size = [0.6, 4.8, 22.0]
+
+[entities.tunnel-wall-2]
+parent = "cave"
+place.at = [2.8, 4.2, 19.9]
+model.file = "cave/tunnel-wall.glb"
+solid.size = [0.6, 4.8, 22.0]
+
+[entities.tunnel-roof]
+parent = "cave"
+place.at = [0.0, 6.5, 19.9]
+model.file = "cave/tunnel-roof.glb"
+solid.size = [5.8, 0.6, 22.0]
+
+[entities.post-1]
+parent = "cave"
+place.at = [-2.9, 4.3, 32.0]
+model.file = "cave/post.glb"
+solid.size = [0.8, 5.4, 3.4]
+
+[entities.post-2]
+parent = "cave"
+place.at = [2.9, 4.3, 32.0]
+model.file = "cave/post.glb"
+solid.size = [0.8, 5.4, 3.4]
+
+[entities.lintel]
+parent = "cave"
+place.at = [0.0, 6.8, 32.0]
+model.file = "cave/lintel.glb"
+solid.size = [6.8, 1.2, 3.4]
+
+[entities.hall-floor]
+parent = "cave"
+place.at = [0.0, 1.82, 0.0]
+model.file = "cave/hall-floor.glb"
+solid.size = [17.2, 0.4, 18.0]
+
+[entities.hall-back]
+parent = "cave"
+place.at = [0.0, 6.1, -9.3]
+model.file = "cave/hall-back.glb"
+solid.size = [17.2, 8.6, 0.6]
+
+[entities.hall-side-1]
+parent = "cave"
+place.at = [-8.3, 6.1, 0.0]
+model.file = "cave/hall-side.glb"
+solid.size = [0.6, 8.6, 18.0]
+
+[entities.hall-side-2]
+parent = "cave"
+place.at = [8.3, 6.1, 0.0]
+model.file = "cave/hall-side.glb"
+solid.size = [0.6, 8.6, 18.0]
+
+[entities.hall-front-1]
+parent = "cave"
+place.at = [-5.6, 6.1, 9.3]
+model.file = "cave/hall-front.glb"
+solid.size = [5.8, 8.6, 0.6]
+
+[entities.hall-front-2]
+parent = "cave"
+place.at = [5.6, 6.1, 9.3]
+model.file = "cave/hall-front.glb"
+solid.size = [5.8, 8.6, 0.6]
+
+[entities.hall-over]
+parent = "cave"
+place.at = [0.0, 8.3, 9.3]
+model.file = "cave/hall-over.glb"
+solid.size = [5.6, 4.2, 0.6]
+
+[entities.roof-west]
+parent = "cave"
+place.at = [-5.15, 10.3, 0.0]
+model.file = "cave/roof-west.glb"
+solid.size = [6.9, 0.6, 18.6]
+
+[entities.roof-east]
+parent = "cave"
+place.at = [6.15, 10.3, 0.0]
+model.file = "cave/roof-east.glb"
+solid.size = [4.9, 0.6, 18.6]
+
+[entities.roof-north]
+parent = "cave"
+place.at = [1.0, 10.3, -7.9]
+model.file = "cave/roof-north.glb"
+solid.size = [5.4, 0.6, 2.4]
+
+[entities.roof-south]
+parent = "cave"
+place.at = [1.0, 10.3, 4.0]
+model.file = "cave/roof-south.glb"
+solid.size = [5.4, 0.6, 10.6]
+
+[entities.shaft-wide-1]
+parent = "cave"
+place.at = [1.0, 14.2, -7.0]
+model.file = "cave/shaft-wide.glb"
+solid.size = [6.6, 8.25, 0.6]
+
+[entities.shaft-wide-2]
+parent = "cave"
+place.at = [1.0, 14.2, -1.0]
+model.file = "cave/shaft-wide.glb"
+solid.size = [6.6, 8.25, 0.6]
+
+[entities.shaft-deep-1]
+parent = "cave"
+place.at = [-2.0, 14.2, -4.0]
+model.file = "cave/shaft-deep.glb"
+solid.size = [0.6, 8.25, 5.4]
+
+[entities.shaft-deep-2]
+parent = "cave"
+place.at = [4.0, 14.2, -4.0]
+model.file = "cave/shaft-deep.glb"
+solid.size = [0.6, 8.25, 5.4]
+
+[entities.lantern]
+parent = "cave"
+place.at = [0.0, 5.6, 20.0]
+lamp = { lumens = 2400.0, kelvin = 2600.0, radius = 0.15 }
+
+[entities.crate]
+place = { at = [2.6, 2.53, -5.5], bearing = 25.0 }
+model.file = "models/crate.glb"
+solid.size = [1.0, 1.0, 1.0]
+body = {}
+
+[entities.mouth]
+name = "mouth"
+place = { at = [6.0, 4.6, 46.0], bearing = -24.0, pitch = -2.0 }
+view.field = 55.0
+
+[entities.far]
+name = "far"
+place = { at = [38.0, 17.0, 74.0], bearing = -27.0, pitch = -6.0 }
+view.field = 40.0
+
+[entities.hall]
+name = "hall"
+place = { at = [-5.5, 3.7, 6.5], bearing = 40.0, pitch = 6.0 }
+view.field = 75.0
+
+[entities.above]
+name = "above"
+place = { at = [14.0, 30.0, 14.0], bearing = -37.0, pitch = -42.0 }
+view.field = 55.0
+
+[entities.out]
+name = "out"
+place = { at = [0.0, 3.7, 14.0], bearing = 180.0, pitch = 0.0 }
+view.field = 60.0
+
+[entities.person]
+place.at = [2.0, 2.1, 46.0]
+walker = {}
+person = {}
+
+[entities.eyes]
+parent = "person"
+name = "on foot"
+place.at = [0.0, 1.65, 0.0]
+view = { rank = 10, field = 62.0 }

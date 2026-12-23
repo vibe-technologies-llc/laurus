@@ -71,7 +71,7 @@ fn written(scratch: &Scratch, height: impl Fn(u32, u32) -> f32 + Sync) {
     fs::write(scratch.path("hills.png"), heights.as_png()).expect("a picture");
 }
 
-fn entity_of(stage: &Stage, id: &str) -> Entity {
+pub fn entity_of(stage: &Stage, id: &str) -> Entity {
     stage
         .game
         .world
@@ -80,7 +80,7 @@ fn entity_of(stage: &Stage, id: &str) -> Entity {
         .expect("it is there")
 }
 
-fn lies_at(stage: &Stage, id: &str) -> DVec3 {
+pub fn lies_at(stage: &Stage, id: &str) -> DVec3 {
     let world = &stage.game.world;
 
     world
@@ -110,7 +110,7 @@ fn height_written(at: DVec3, height: impl Fn(u32, u32) -> f32) -> f64 {
     f64::from(height(x, z)) * RISES
 }
 
-fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
+pub fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
     let capture = Capture {
         view: Some(view),
         size: LOOKED_AT,
@@ -134,7 +134,7 @@ fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
         .all(|[red, green, blue]| green > red && green > blue)
 }
 
-fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
+pub fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
     let began = Instant::now();
 
     while !holds(stage) && began.elapsed() < COMES_WITHIN {
@@ -323,7 +323,7 @@ parent = "land"
 ground = { tint = [0.0, 0.5, 0.0] }
 "#;
 
-fn ground_of(stage: &Stage, id: &str) -> Option<Arc<Ground>> {
+pub fn ground_of(stage: &Stage, id: &str) -> Option<Arc<Ground>> {
     stage
         .ground_of(&Id::new(id).expect("an id"))
         .map(|(_, ground)| ground)

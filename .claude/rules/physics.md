@@ -337,8 +337,10 @@ that `Plane` (`plane.rs`) while the scene is flat and nothing where it is not: a
 
 A terrain that is solid as its `mesh` is a heightfield of all its heights (`Form::ground`, `terrain.md`),
 made again once the strokes that shape it are over. The form is that of its file, shared by all who name it, until a
-road crosses the terrain or another lies beside it: then it is felt by a `LaidForm` of its own, of the heights as they are
-drawn. A model gets a `Form` only when an entity is solid as its hull or mesh, and entities of one file
+road crosses the terrain, another lies beside it or it has holes: then it is felt by a `LaidForm` of its own, of the ground as it is
+drawn. **The cells a hole touches are taken out of the heightfield** and what is left of them is a mesh beside it, both in one form (`Gaps`,
+`Form::ground_left_by`), so a ray, a wheel, a thrown thing and a walker go through one hole with one rim
+(`crates/laurus-physics/tests/gaps.rs`). A model gets a `Form` only when an entity is solid as its hull or mesh, and entities of one file
 share it. **One whose form is not here yet waits**: it is built when it comes, and a loose body it
 is part of stays where it was put until then
 (`a_loose_thing_waits_where_it_was_put_until_its_model_is_here`). A mesh is shared by its placings too, apart only where

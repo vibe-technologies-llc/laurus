@@ -23,6 +23,7 @@ use crate::{
 };
 
 const PAINTED: &str = "painted";
+const HOLES: &str = "holes";
 const RADII_A_SECOND: f32 = 1.0;
 const SHARES_A_SECOND: f32 = 10.0;
 const NARROWEST: f32 = 0.5;
@@ -42,6 +43,8 @@ pub enum Sculpt {
     Flatten,
     Paint,
     Unpaint,
+    Pierce,
+    Mend,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +75,7 @@ pub enum Cannot {
     NothingIsChosen,
     IsNoTerrain,
     HasNoHeights,
+    HasNoHoles,
     RisesByNothing,
     PaintsTheGroundItself,
     LiesUnderAll,
@@ -96,6 +100,7 @@ pub enum Cannot {
 struct Dressing {
     id: Id,
     part: &'static str,
+    field: &'static str,
 }
 
 pub struct Land {
@@ -125,13 +130,15 @@ pub struct Stroking {
 }
 
 impl Sculpt {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Raise,
         Self::Lower,
         Self::Smooth,
         Self::Flatten,
         Self::Paint,
         Self::Unpaint,
+        Self::Pierce,
+        Self::Mend,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -142,6 +149,8 @@ impl Sculpt {
             Self::Flatten => "flatten",
             Self::Paint => "paint",
             Self::Unpaint => "unpaint",
+            Self::Pierce => "pierce",
+            Self::Mend => "mend",
         }
     }
 
@@ -153,6 +162,8 @@ impl Sculpt {
             Self::Flatten => "Flatten the ground to the height where the stroke begins",
             Self::Paint => "Paint where the chosen cover lies or the chosen plants grow",
             Self::Unpaint => "Take away what is painted",
+            Self::Pierce => "Open a hole in the ground",
+            Self::Mend => "Close the holes in the ground",
         }
     }
 
@@ -164,6 +175,8 @@ impl Sculpt {
             Self::Flatten => Icon::Flatten,
             Self::Paint => Icon::Paint,
             Self::Unpaint => Icon::Unpaint,
+            Self::Pierce => Icon::Pierce,
+            Self::Mend => Icon::Mend,
         }
     }
 
@@ -175,12 +188,18 @@ impl Sculpt {
         matches!(self, Self::Paint | Self::Unpaint)
     }
 
+    pub const fn cuts(self) -> bool {
+        matches!(self, Self::Pierce | Self::Mend)
+    }
+
     const fn the_other_way(self) -> Self {
         match self {
             Self::Raise => Self::Lower,
             Self::Lower => Self::Raise,
             Self::Paint => Self::Unpaint,
             Self::Unpaint => Self::Paint,
+            Self::Pierce => Self::Mend,
+            Self::Mend => Self::Pierce,
             Self::Smooth | Self::Flatten => self,
         }
     }
@@ -224,6 +243,7 @@ const fn of_its_strength(does: Does, share: f32) -> Does {
             to,
             a_second: a_second * share,
         },
+        Does::Opens | Does::Closes => does,
     }
 }
 
@@ -261,7 +281,7 @@ impl Shaping {
 
     pub const fn held(&self, inverts: bool, smooths: bool) -> Self {
         Self {
-            does: if smooths && !self.does.paints() {
+            does: if smooths && !self.does.paints() && !self.does.cuts() {
                 Sculpt::Smooth
             } else if inverts {
                 self.does.the_other_way()
@@ -287,6 +307,8 @@ impl Shaping {
             Sculpt::Smooth => Does::Evens { a_second: shares },
             Sculpt::Paint => Does::Adds { a_second: shares },
             Sculpt::Unpaint => Does::Adds { a_second: -shares },
+            Sculpt::Pierce => Does::Opens,
+            Sculpt::Mend => Does::Closes,
 
             Sculpt::Flatten => Does::Levels {
                 to: at.y / rises,
@@ -310,6 +332,8 @@ impl fmt::Display for Cannot {
             Self::HasNoHeights => {
                 formatter.write_str("The terrain has no picture of its heights to shape")
             }
+
+            Self::HasNoHoles => formatter.write_str("The terrain has no holes to close"),
 
             Self::RisesByNothing => {
                 formatter.write_str("The terrain rises by 0 m, so no height can be given it")
@@ -374,11 +398,22 @@ impl Land {
     pub fn meets(&self, point: DVec3) -> Option<Vec3> {
         let at = self.stands_under(point);
 
-        Some(Vec3::new(at.x, self.ground.height_at(at.x, at.y)?, at.y))
+        Some(Vec3::new(
+            at.x,
+            self.ground.height_as_if_whole(at.x, at.y)?,
+            at.y,
+        ))
+    }
+
+    pub fn is_open_at(&self, point: DVec3) -> bool {
+        let at = self.stands_under(point);
+
+        self.ground.height_as_if_whole(at.x, at.y).is_some()
+            && self.ground.height_at(at.x, at.y).is_none()
     }
 
     pub fn point(&self, at: Vec2) -> Option<DVec3> {
-        let height = self.ground.height_at(at.x, at.y)?;
+        let height = self.ground.height_as_if_whole(at.x, at.y)?;
 
         Some(self.standing.point(Vec3::new(at.x, height, at.y)))
     }
@@ -493,13 +528,37 @@ pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Res
 
     let heights_at = found(document, stage, &terrain.heights)?;
 
-    let (drawn_in, begins, path) = if sculpt.paints() {
+    let (drawn_in, begins, path) = if sculpt.cuts() {
+        match terrain.holes.as_str() {
+            "" if sculpt == Sculpt::Mend => return Err(Cannot::HasNoHoles),
+
+            "" => {
+                let dressing = Dressing {
+                    id: of.clone(),
+                    part: Terrain::NAME,
+                    field: HOLES,
+                };
+
+                (String::new(), Some(dressing), heights_at)
+            }
+
+            holes => {
+                let path = found(document, stage, holes)?;
+
+                (terrain.holes.clone(), None, path)
+            }
+        }
+    } else if sculpt.paints() {
         let (painted, part) = over_it(document, of, id, written)?;
 
         if painted.is_empty() {
-            let id = id.clone();
+            let dressing = Dressing {
+                id: id.clone(),
+                part,
+                field: PAINTED,
+            };
 
-            (painted, Some(Dressing { id, part }), heights_at)
+            (painted, Some(dressing), heights_at)
         } else {
             let path = found(document, stage, &painted)?;
 
@@ -529,9 +588,19 @@ fn beside(file: &str, named: &str) -> String {
         .into_owned()
 }
 
-fn unused_beside(land: &Land, of: &Id, document: &Document, stage: &Stage) -> (String, PathBuf) {
+fn unused_beside(
+    land: &Land,
+    dressing: &Dressing,
+    document: &Document,
+    stage: &Stage,
+) -> (String, PathBuf) {
     let heights = called_after(&land.heights);
-    let stem = format!("{heights}-{}", called_after(of.as_str()));
+    let whose = if dressing.field == HOLES {
+        HOLES.to_owned()
+    } else {
+        called_after(dressing.id.as_str())
+    };
+    let stem = format!("{heights}-{whose}");
     let turns = (2..).map(|turn| format!("{stem}-{turn}.png"));
 
     [format!("{stem}.png")]
@@ -565,8 +634,8 @@ impl Stroking {
 
         let file = match &land.begins {
             Some(dressing) => {
-                let (file, path) = unused_beside(land, &dressing.id, document, stage);
-                let begins_as = if shaping.does == Sculpt::Paint {
+                let (file, path) = unused_beside(land, dressing, document, stage);
+                let begins_as = if matches!(shaping.does, Sculpt::Paint | Sculpt::Pierce) {
                     0.0
                 } else {
                     1.0
@@ -591,6 +660,16 @@ impl Stroking {
         let Some(heights) = document.picture(&file).cloned() else {
             return Ok(None);
         };
+
+        if shaping.does.cuts() {
+            heights
+                .fits_as_holes_in(land.ground.heights())
+                .map_err(|source| Error::NoHolesToDraw {
+                    path: land.path.clone(),
+                    source,
+                })?;
+        }
+
         let size = land.ground.size();
 
         Ok(Some(Self {
@@ -643,11 +722,11 @@ impl Stroking {
         }
 
         document.edit(self.sculpt.name(), Some(self.hand), |editing| {
-            if let Some(Dressing { id, part }) = &self.begins
+            if let Some(Dressing { id, part, field }) = &self.begins
                 && let Some(written) = editing.entity(id)
                 && let Some(table) = written.parts.get_mut(*part)
             {
-                table.insert(PAINTED.to_owned(), self.file.clone().into());
+                table.insert((*field).to_owned(), self.file.clone().into());
             }
 
             editing.draw(&self.file, heights);
@@ -695,6 +774,11 @@ mod tests {
         shaping.does = Sculpt::Paint;
 
         assert_eq!(shaping.held(true, true).does, Sculpt::Unpaint);
+
+        shaping.does = Sculpt::Pierce;
+
+        assert_eq!(shaping.held(false, true).does, Sculpt::Pierce);
+        assert_eq!(shaping.held(true, false).does, Sculpt::Mend);
 
         shaping.widens(1000.0);
         shaping.strengthens(-1000.0);

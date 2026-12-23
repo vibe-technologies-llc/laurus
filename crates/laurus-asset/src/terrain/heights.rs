@@ -123,6 +123,17 @@ impl Heights {
         bytes
     }
 
+    pub fn fits_as_holes_in(&self, heights: &Self) -> Result<()> {
+        if self.is_as_large_as(heights) {
+            return Ok(());
+        }
+
+        Err(Error::HolesOfAnotherSize {
+            holes: [self.wide(), self.deep()],
+            heights: [heights.wide(), heights.deep()],
+        })
+    }
+
     pub const fn wide(&self) -> u32 {
         self.0.wide()
     }
@@ -161,6 +172,10 @@ impl Heights {
         self.0.differs_from(u16::MAX)
     }
 
+    pub fn is_not_black_in(&self) -> Option<Area> {
+        self.0.differs_from(0)
+    }
+
     pub fn bytes(&self) -> usize {
         self.0.bytes()
     }
@@ -186,6 +201,14 @@ impl Heights {
     }
 
     pub fn between(&self, x: f32, z: f32) -> f32 {
+        self.over_a_cell(x, z, |x, z| self.at(x, z))
+    }
+
+    pub(super) fn steps_between(&self, x: f32, z: f32) -> f32 {
+        self.over_a_cell(x, z, |x, z| self.steps_at(x, z))
+    }
+
+    fn over_a_cell(&self, x: f32, z: f32, at: impl Fn(u32, u32) -> f32) -> f32 {
         let within = |along: f32, samples: u32| {
             let along = if along.is_finite() { along } else { 0.0 };
             let along = along.clamp(0.0, (samples - 1) as f32);
@@ -197,10 +220,7 @@ impl Heights {
         let (z, down) = within(z, self.deep());
 
         over_the_two_triangles(
-            [
-                [self.at(x, z), self.at(x + 1, z)],
-                [self.at(x, z + 1), self.at(x + 1, z + 1)],
-            ],
+            [[at(x, z), at(x + 1, z)], [at(x, z + 1), at(x + 1, z + 1)]],
             right,
             down,
         )

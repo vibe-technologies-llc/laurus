@@ -94,7 +94,7 @@ impl Ground {
             let point = from + toward * at;
             let within = point.clamp(-half, half);
 
-            Some(point.y - self.height_at(within.x, within.z)?)
+            Some(point.y - self.height_as_if_whole(within.x, within.z)?)
         };
 
         let mut lines = [(x, right), (z, down), (x + z, right + down)]

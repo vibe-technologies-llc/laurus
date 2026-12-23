@@ -162,6 +162,8 @@ icons! {
     Flatten,
     Paint,
     Unpaint,
+    Pierce,
+    Mend,
     Open,
     Closed,
     Minimize,
@@ -578,6 +580,15 @@ impl Icon {
             Self::Unpaint => &[
                 Loop(&[[-12, 4], [2, -10], [12, 0], [0, 12], [-6, 12]]),
                 Line(&[[-4, -4], [6, 6]]),
+            ],
+            Self::Pierce => &[
+                Line(&[[-12, -6], [-6, -6], [-6, 6]]),
+                Line(&[[12, -6], [6, -6], [6, 6]]),
+            ],
+            Self::Mend => &[
+                Line(&[[-12, -6], [12, -6]]),
+                Line(&[[-6, 0], [-6, 6]]),
+                Line(&[[6, 0], [6, 6]]),
             ],
             Self::Open => &[Line(&[[-6, -2], [0, 4], [6, -2]])],
             Self::Closed => &[Line(&[[-2, -6], [4, 0], [-2, 6]])],

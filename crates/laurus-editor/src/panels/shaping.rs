@@ -30,18 +30,20 @@ const NOTCHES_A_LINE: f32 = 1.0 / 3.0;
 const NOTCHES_A_POINT: f32 = 1.0 / 60.0;
 const SLIDER: f32 = 84.0;
 const SHORTEST_SLIDER: f32 = 24.0;
-const ROOM_FOR_ONE_ROW: f32 = 880.0;
+const ROOM_FOR_ONE_ROW: f32 = 948.0;
 const ROOM_BESIDE_THE_SLIDERS: f32 = 420.0;
 const ROOM_FOR_TWO_ROWS: f32 = ROOM_BESIDE_THE_SLIDERS + 3.0 * SHORTEST_SLIDER;
 const ROOM_BESIDE_A_SLIDER: f32 = 148.0;
 const NAME: egui::Vec2 = egui::vec2(56.0, look::CONTROL);
-const BRUSHES: [Key; 6] = [
+const BRUSHES: [Key; 8] = [
     Key::Num1,
     Key::Num2,
     Key::Num3,
     Key::Num4,
     Key::Num5,
     Key::Num6,
+    Key::Num7,
+    Key::Num8,
 ];
 
 #[derive(Default)]
@@ -215,8 +217,13 @@ impl Brushes {
                 if let Some((at, _)) = led {
                     self.guided.is_said_to_be(ui, || {
                         let [x, y, z] = at.to_array().map(aloud::written);
+                        let over_a_hole = if land.is_open_at(at) {
+                            ", over a hole"
+                        } else {
+                            ""
+                        };
 
-                        format!("{x}, {y}, {z}")
+                        format!("{x}, {y}, {z}{over_a_hole}")
                     });
                 }
 
@@ -320,7 +327,11 @@ pub fn shortcuts(bench: &mut Bench, pressed: impl Fn(Key, bool) -> bool) {
 fn paint_the_ring(land: &Land, met: Vec3, shaping: &Shaping, camera: &Camera, painter: &Painter) {
     let radius = shaping.radius_on(land);
     let middle = Vec2::new(met.x, met.z);
-    let inner = radius * (1.0 - shaping.softness);
+    let inner = if shaping.does.cuts() {
+        radius
+    } else {
+        radius * (1.0 - shaping.softness)
+    };
 
     let rings = [
         (radius, look::RULE + 2.0 * INNER_RING, look::UNDER_ALL, 0.5),
@@ -404,6 +415,11 @@ fn bar(
             look::QUIET,
         )),
 
+        Ok(true) if shaping.does.cuts() => Some((
+            "The terrain is whole. The first stroke opens it".to_owned(),
+            look::QUIET,
+        )),
+
         Ok(true) => Some((
             "Nothing is painted, so it lies wherever its slope and height allow. Strokes take it away".to_owned(),
             look::QUIET,
@@ -419,20 +435,20 @@ fn bar(
                 ui.horizontal(|ui| {
                     brushes(ui, shaped, shaping.does);
                     ui.add_space(look::SPACE);
-                    sizes(ui, shaped, false);
+                    sizes(ui, shaped, shaping.does, false);
                 });
             } else if within.width() > ROOM_FOR_TWO_ROWS {
                 let room = (within.width() - ROOM_BESIDE_THE_SLIDERS) / 3.0;
 
                 ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
                 ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
-                ui.horizontal(|ui| sizes(ui, shaped, false));
+                ui.horizontal(|ui| sizes(ui, shaped, shaping.does, false));
             } else {
                 let room = within.width() - ROOM_BESIDE_A_SLIDER;
 
                 ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
                 ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
-                sizes(ui, shaped, true);
+                sizes(ui, shaped, shaping.does, true);
             }
 
             if has_a_pen {
@@ -450,7 +466,7 @@ fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {
     ui.spacing_mut().item_spacing.x = look::TIGHT;
 
     for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
-        if sculpt == Sculpt::Paint {
+        if matches!(sculpt, Sculpt::Paint | Sculpt::Pierce) {
             ui.add_space(look::PAD);
         }
 
@@ -478,7 +494,7 @@ fn of_a_pen(ui: &mut Ui, shaping: &mut Shaping) {
     }
 }
 
-fn sizes(ui: &mut Ui, shaping: &mut Shaping, is_stacked: bool) {
+fn sizes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt, is_stacked: bool) {
     slides(
         ui,
         ("Size", "[ and ], or Ctrl and the wheel"),
@@ -486,21 +502,23 @@ fn sizes(ui: &mut Ui, shaping: &mut Shaping, is_stacked: bool) {
         Shaping::ACROSS,
         (true, is_stacked),
     );
-    slides(
-        ui,
-        (
-            "Strength",
-            "How fast it works. Shift with [ and ], or with the wheel",
-        ),
-        &mut shaping.strength,
-        Shaping::STRENGTH,
-        (false, is_stacked),
-    );
-    slides(
-        ui,
-        ("Softness", "How far in from the ring it grows weaker"),
-        &mut shaping.softness,
-        0.0..=1.0,
-        (false, is_stacked),
-    );
+    ui.add_enabled_ui(!does.cuts(), |ui| {
+        slides(
+            ui,
+            (
+                "Strength",
+                "How fast it works. Shift with [ and ], or with the wheel",
+            ),
+            &mut shaping.strength,
+            Shaping::STRENGTH,
+            (false, is_stacked),
+        );
+        slides(
+            ui,
+            ("Softness", "How far in from the ring it grows weaker"),
+            &mut shaping.softness,
+            0.0..=1.0,
+            (false, is_stacked),
+        );
+    });
 }

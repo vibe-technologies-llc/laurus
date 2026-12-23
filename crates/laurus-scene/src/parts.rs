@@ -107,12 +107,14 @@ crate::part! {
         heights: String = String::new(), Kind::Text, "The picture of heights, from black for the lowest to white for the highest.";
         across: f32 = 1000.0, Kind::number(1.0, 1e5, "m"), "How far across its longer side is, in metres.";
         rises: f32 = 100.0, Kind::number(0.0, 1e5, "m"), "How high white stands over black, in metres.";
+        holes: String = String::new(), Kind::Text, "A picture that says where there is no ground, white where it is open and black where it is whole, of as many samples as the heights.";
     },
     shown: {
         "" [
             heights as "Height map",
             across as "Width",
             rises as "Height",
+            holes,
         ]
     }
 }

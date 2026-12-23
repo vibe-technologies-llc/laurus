@@ -27,8 +27,9 @@ pub struct Lies {
 #[derive(Clone)]
 pub struct Theirs {
     pub whose: Entity,
-    pub numbers: [u64; 2],
+    pub numbers: [u64; 3],
     pub own: Arc<Heights>,
+    pub holes: Option<Arc<Heights>>,
     pub relief: Arc<Relief>,
     pub covers: [Option<usize>; MOST_LAID_OVER],
 }
@@ -87,6 +88,17 @@ impl Lies {
 
         own.drawn_together_with(&others)
             .map_or_else(|| Arc::clone(own), Arc::new)
+    }
+
+    pub fn holes_together(
+        &self,
+        over: &Heights,
+        holes: Option<&Arc<Heights>>,
+    ) -> Option<Arc<Heights>> {
+        let others =
+            Sides::from_each(|side| self.beside.of(side).map(|theirs| theirs.holes.clone()));
+
+        over.holes_drawn_together(holes, &others)
     }
 
     pub fn beside(&self) -> Beside {

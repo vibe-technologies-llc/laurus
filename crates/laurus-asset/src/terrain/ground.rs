@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use glam::{Vec2, Vec3};
+use glam::{Vec2, Vec3, Vec4};
 use laurus_color::ColoursIn;
 use laurus_core::{Coding, Corner, Grid, span};
 use rayon::prelude::*;
@@ -10,6 +10,7 @@ use crate::{
         Covering, Heights, Lay, MOST_LAID_OVER,
         beside::{Beside, Sides, Touched},
         heights::over_the_two_triangles,
+        holes::{Holes, Pierced, Sample, Spot},
         paged::Area,
         relief::{Cell, Relief},
         road::Road,
@@ -60,6 +61,7 @@ pub struct Ground {
     rows: Arc<[Row]>,
     beside: Beside,
     roads: Arc<[Road]>,
+    holes: Option<Holes>,
     pub(super) bears: Option<Arc<Heights>>,
 }
 
@@ -293,6 +295,35 @@ fn blocks(size: u32, levels: &[Vec<[u8; 4]>]) -> Texture {
     }
 }
 
+fn pierced_otherwise_in(one: Option<&Arc<Heights>>, other: Option<&Arc<Heights>>) -> Option<Area> {
+    match (one, other) {
+        (None, None) => None,
+        (Some(one), None) | (None, Some(one)) => one.is_not_black_in(),
+        (Some(one), Some(other)) => one.differs_in(other),
+    }
+}
+
+fn between([from, to]: [Corner; 2], share: f32) -> Corner {
+    let along = |from: Vec3, to: Vec3| from.lerp(to, share);
+    let [normal, tangent] = [
+        along(from.normal.into(), to.normal.into()),
+        along(
+            Vec4::from(from.tangent).truncate(),
+            Vec4::from(to.tangent).truncate(),
+        ),
+    ];
+
+    Corner {
+        position: along(from.position.into(), to.position.into()).to_array(),
+        normal: normal.normalize_or(Vec3::Y).to_array(),
+        tangent: tangent
+            .normalize_or(Vec3::X)
+            .extend(from.tangent[3])
+            .to_array(),
+        at: Vec2::from(from.at).lerp(to.at.into(), share).to_array(),
+    }
+}
+
 fn stepped(part: f32) -> u8 {
     (part.clamp(0.0, 1.0) * 255.0).round() as u8
 }
@@ -325,6 +356,7 @@ impl Ground {
             rows: rows.into(),
             beside,
             roads: Arc::default(),
+            holes: None,
             bears: None,
         }
     }
@@ -338,6 +370,37 @@ impl Ground {
 
     pub const fn roads(&self) -> &Arc<[Road]> {
         &self.roads
+    }
+
+    #[must_use]
+    pub fn pierced_by(mut self, picture: Option<Arc<Heights>>) -> (Self, Option<Area>) {
+        let levels = self.rows.len() as u32;
+        let picture = picture.filter(|picture| picture.is_as_large_as(&self.heights));
+        let changed = pierced_otherwise_in(picture.as_ref(), self.holes());
+
+        if let Some(changed) = changed {
+            self.holes = match (picture, &self.holes) {
+                (None, _) => None,
+                (Some(picture), None) => Holes::of(picture, levels),
+                (Some(picture), Some(before)) => before.changed_to(picture, changed),
+            };
+        }
+
+        (self, changed)
+    }
+
+    pub fn holes(&self) -> Option<&Arc<Heights>> {
+        self.holes.as_ref().map(Holes::picture)
+    }
+
+    pub fn pierced(&self) -> Option<Pierced> {
+        self.holes.as_ref().map(|holes| holes.pierce(&self.heights))
+    }
+
+    pub fn is_all_open(&self, tile: TileId) -> bool {
+        self.holes
+            .as_ref()
+            .is_some_and(|holes| holes.takes_all_of(tile))
     }
 
     pub fn grows_otherwise_in(&self, before: &Self) -> Option<Area> {
@@ -359,9 +422,16 @@ impl Ground {
             _ => Some(whole),
         };
 
-        [self.heights.differs_in(&before.heights), roads, bears]
-            .into_iter()
-            .fold(None, Area::of_both)
+        let pierced = pierced_otherwise_in(self.holes(), before.holes());
+
+        [
+            self.heights.differs_in(&before.heights),
+            roads,
+            bears,
+            pierced,
+        ]
+        .into_iter()
+        .fold(None, Area::of_both)
     }
 
     #[must_use]
@@ -411,6 +481,7 @@ impl Ground {
             rows,
             beside,
             roads: Arc::clone(&self.roads),
+            holes: self.holes.clone(),
             bears: self.bears.clone(),
         };
 
@@ -483,11 +554,19 @@ impl Ground {
     }
 
     pub fn off_by(&self, tile: TileId) -> f32 {
+        let its_rims = self.holes.as_ref().map_or(0.0, |holes| {
+            holes.samples_off_by(tile) * self.lay.spacing(&self.heights)
+        });
+
+        self.stands_off_by(tile).max(its_rims)
+    }
+
+    fn stands_off_by(&self, tile: TileId) -> f32 {
         self.measured(tile).off_by * self.lay.rises
     }
 
     fn hangs_by(&self, tile: TileId) -> f32 {
-        let off_by = self.off_by(tile).max(self.off_by(TileId {
+        let off_by = self.stands_off_by(tile).max(self.stands_off_by(TileId {
             level: tile.level + 1,
             x: tile.x / 2,
             z: tile.z / 2,
@@ -528,7 +607,22 @@ impl Ground {
     }
 
     pub fn height_at(&self, x: f32, z: f32) -> Option<f32> {
+        let height = self.height_as_if_whole(x, z)?;
+
+        (!self.is_open_at(x, z)).then_some(height)
+    }
+
+    pub fn height_as_if_whole(&self, x: f32, z: f32) -> Option<f32> {
         self.lay.height_at(&self.heights, x, z)
+    }
+
+    fn is_open_at(&self, x: f32, z: f32) -> bool {
+        self.holes.as_ref().is_some_and(|holes| {
+            let half = self.size() * 0.5;
+            let spacing = self.lay.spacing(&self.heights);
+
+            holes.is_open_between((x + half.x) / spacing, (z + half.z) / spacing)
+        })
     }
 
     pub fn size(&self) -> Vec3 {
@@ -638,7 +732,7 @@ impl Ground {
         };
         let [wide, deep] = [quads(from_x, heights.wide()), quads(from_z, heights.deep())];
 
-        if wide == 0 || deep == 0 {
+        if wide == 0 || deep == 0 || self.is_all_open(tile) {
             return None;
         }
 
@@ -648,14 +742,12 @@ impl Ground {
 
         let texels_a_metre = finest as f32 / (step as f32 * spacing * size as f32);
         let sample = |right: u32, down: u32| {
-            (
+            [
                 (from_x + right * step).min(heights.wide() - 1),
                 (from_z + down * step).min(heights.deep() - 1),
-            )
+            ]
         };
-        let corner = |right: u32, down: u32, sunk: f32| {
-            let (x, z) = sample(right, down);
-
+        let corner_at = |[x, z]: Sample, sunk: f32| {
             let (place, normal) = self.stands(x, z, step);
             let along = Vec3::X - normal * normal.x;
             let within = |from: u32, at: u32| {
@@ -670,20 +762,69 @@ impl Ground {
                 at: [within(from_x, x), within(from_z, z)],
             }
         };
+
+        let corner = |right: u32, down: u32, sunk: f32| corner_at(sample(right, down), sunk);
         let skirt = self.hangs_by(tile);
 
         let mut corners: Vec<Corner> = (0..=deep)
             .flat_map(|down| (0..=wide).map(move |right| (right, down)))
             .map(|(right, down)| corner(right, down, 0.0))
             .collect();
-        let mut indices: Vec<u32> = (0..deep)
-            .flat_map(|down| (0..wide).map(move |right| down * (wide + 1) + right))
-            .flat_map(|near| {
-                let [aside, below, across] = [near + 1, near + wide + 1, near + wide + 2];
+        let number = |[right, down]: [u32; 2]| down * (wide + 1) + right;
 
-                [near, below, aside, below, across, aside]
-            })
-            .collect();
+        let quads = (0..deep).flat_map(|down| (0..wide).map(move |right| [right, down]));
+        let triangles = quads.flat_map(|[right, down]| {
+            let [aside, below, across] =
+                [[right + 1, down], [right, down + 1], [right + 1, down + 1]];
+
+            [[[right, down], below, aside], [below, across, aside]]
+        });
+
+        let holes = self.holes.as_ref();
+        let is_open = |[right, down]: [u32; 2]| {
+            holes.is_some_and(|holes| holes.is_open_at(sample(right, down)))
+        };
+        let on_the_rim = |[solid, open]: [Sample; 2], sunk: f32| {
+            let share = holes.map_or(0.0, |holes| holes.share_at_the_rim(solid, open));
+
+            between([solid, open].map(|at| corner_at(at, sunk)), share)
+        };
+
+        let mut rims: HashMap<[Sample; 2], u32> = HashMap::new();
+
+        let mut indices: Vec<u32> = match holes {
+            None => triangles
+                .flat_map(|triangle| triangle.map(number))
+                .collect(),
+
+            Some(holes) => {
+                let mut left = Vec::new();
+
+                for triangle in triangles {
+                    let triangle = triangle.map(|[right, down]| sample(right, down));
+
+                    holes.left_of(triangle, |spots| {
+                        left.extend(spots.map(|spot| {
+                            match spot {
+                                Spot::Sample([x, z]) => number(
+                                    [(x, from_x), (z, from_z)]
+                                        .map(|(at, from)| (at - from).div_ceil(step)),
+                                ),
+
+                                Spot::Rim { solid, open } => {
+                                    *rims.entry([solid, open]).or_insert_with(|| {
+                                        corners.push(on_the_rim([solid, open], 0.0));
+                                        corners.len() as u32 - 1
+                                    })
+                                }
+                            }
+                        }));
+                    });
+                }
+
+                left
+            }
+        };
 
         let around: [Vec<(u32, u32)>; 4] = [
             (0..=wide).map(|right| (right, 0)).collect(),
@@ -701,10 +842,37 @@ impl Ground {
             );
 
             for (at, pair) in (first..).zip(edge.windows(2)) {
-                let [one, other] =
-                    [pair[0], pair[1]].map(|(right, down)| down * (wide + 1) + right);
+                let ends = [pair[0], pair[1]].map(|(right, down)| [right, down]);
 
-                indices.extend([one, other, at, other, at + 1, at]);
+                let mut above = ends.map(number);
+                let mut below = [at, at + 1];
+
+                let opens = match ends.map(is_open) {
+                    [false, false] => None,
+                    [true, true] => continue,
+                    [false, true] => Some(1),
+                    [true, false] => Some(0),
+                };
+
+                if let Some(opens) = opens {
+                    let across = [1 - opens, opens].map(|end| {
+                        let [right, down] = ends[end];
+
+                        sample(right, down)
+                    });
+
+                    let Some(rim) = rims.get(&across) else {
+                        continue;
+                    };
+
+                    above[opens] = *rim;
+                    below[opens] = corners.len() as u32;
+                    corners.push(on_the_rim(across, skirt));
+                }
+
+                let [[one, other], [under_one, under_other]] = [above, below];
+
+                indices.extend([one, other, under_one, other, under_other, under_one]);
             }
         }
 

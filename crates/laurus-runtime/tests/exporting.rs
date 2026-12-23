@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{Pack, Plain};
+use laurus_asset::{Heights, Pack, Plain};
 use laurus_runtime::exported;
 
 use crate::{staging::Scratch, tagged::as_a_ktx2};
@@ -291,4 +291,34 @@ fn holds_the_badge_as_its_icon(in_blocks: bool) {
         "Icon={}\n",
         into.join("icons/64x64.png").display()
     )));
+}
+
+#[test]
+fn the_picture_of_the_holes_of_a_terrain_is_packed_beside_its_heights() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+    let picture = Heights::made(3, 3, |_, _| 0.0).as_png();
+    let scene = format!(
+        "{SCENE}\n[entities.hill]\nterrain = {{ heights = \"land/hill.png\", holes = \"land/hill-holes.png\" }}\n"
+    );
+
+    fs::create_dir_all(project.join("land")).expect("a folder");
+    fs::write(project.join("land/hill.png"), &picture).expect("a picture");
+    fs::write(project.join("land/hill-holes.png"), &picture).expect("a picture");
+    fs::write(project.join("first.toml"), scene).expect("a scene");
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    assert!(named.contains(&"land/hill.png"), "{named:?}");
+    assert!(named.contains(&"land/hill-holes.png"), "{named:?}");
+    assert!(made.missing.is_empty());
 }

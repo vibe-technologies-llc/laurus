@@ -196,6 +196,31 @@ impl Heights {
         )
     }
 
+    pub fn holes_drawn_together(
+        &self,
+        own: Option<&Arc<Self>>,
+        beside: &Sides<Option<Arc<Self>>>,
+    ) -> Option<Arc<Self>> {
+        let are_beside = Side::all().any(|side| matches!(beside.of(side), Some(Some(_))));
+
+        if !are_beside && (own.is_none() || beside.is_empty()) {
+            return own.cloned();
+        }
+
+        let whole = Arc::new(self.filled_like(0.0));
+        let own = own.unwrap_or(&whole);
+        let others = Sides::from_each(|side| {
+            beside
+                .of(side)
+                .map(|holes| Arc::clone(holes.as_ref().unwrap_or(&whole)))
+        });
+
+        Some(
+            own.drawn_together_with(&others)
+                .map_or_else(|| Arc::clone(own), Arc::new),
+        )
+    }
+
     pub(super) fn beyond(&self, beside: &Beside, at: [i64; 2]) -> Option<f32> {
         places_of(at, last_quads(self)).find_map(|Found { side, at: [x, z] }| {
             if side == Side::ITSELF {
@@ -275,6 +300,14 @@ impl Beside {
 impl Touched {
     pub(super) const fn new(within: Option<Area>, beside: Sides<Area>) -> Self {
         Self { within, beside }
+    }
+
+    #[must_use]
+    pub fn along_with(self, also: Option<Area>) -> Self {
+        Self {
+            within: Area::of_both(self.within, also),
+            ..self
+        }
     }
 
     pub fn is_none(&self) -> bool {

@@ -1967,12 +1967,13 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 24] = [
+    const NAMED: [(&str, &str, FileKind); 25] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("video", FILE, FileKind::Video),
         ("picture", FILE, FileKind::Picture),
         ("terrain", "heights", FileKind::Picture),
+        ("terrain", "holes", FileKind::Picture),
         ("ground", "colour", FileKind::Picture),
         ("ground", "relief", FileKind::Picture),
         ("ground", "rough", FileKind::Picture),

@@ -200,6 +200,12 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("no hole can be opened or closed by {}", path.display())]
+    NoHolesToDraw {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("a prefab could not be written to {}", path.display())]
     Prefab {
         path: PathBuf,

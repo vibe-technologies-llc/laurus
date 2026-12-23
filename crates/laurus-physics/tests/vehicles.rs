@@ -373,6 +373,7 @@ fn a_car_drives_over_the_hills_of_a_terrain_and_follows_them() {
             heights: "hills".to_owned(),
             across: AROUND as f32,
             rises: RISES as f32,
+            ..Terrain::default()
         },
         Solid {
             shape: "mesh".to_owned(),
