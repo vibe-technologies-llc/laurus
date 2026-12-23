@@ -162,18 +162,39 @@ pub fn write_through(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
         .map_err(writing)
 }
 
-pub fn header_of(kind: Kind, steps: &[Step], payload: &[u8]) -> Vec<u8> {
+fn header_of_parts(kind: Kind, steps: &[Step], payload: &[&[u8]]) -> Vec<u8> {
+    let mut digest = blake3::Hasher::new();
+
+    for part in payload {
+        digest.update(part);
+    }
+
     Header {
         kind,
         version: version_after(steps),
-        bytes: payload.len() as u64,
-        digest: *blake3::hash(payload).as_bytes(),
+        bytes: payload.iter().map(|part| part.len() as u64).sum(),
+        digest: *digest.finalize().as_bytes(),
     }
     .written()
 }
 
+pub fn header_of(kind: Kind, steps: &[Step], payload: &[u8]) -> Vec<u8> {
+    header_of_parts(kind, steps, &[payload])
+}
+
 pub fn write_stored(path: &Path, kind: Kind, steps: &[Step], payload: &[u8]) -> Result<()> {
-    write_whole(path, &[&header_of(kind, steps, payload), payload])
+    write_stored_parts(path, kind, steps, &[payload])
+}
+
+pub fn write_stored_parts(
+    path: &Path,
+    kind: Kind,
+    steps: &[Step],
+    payload: &[&[u8]],
+) -> Result<()> {
+    let header = header_of_parts(kind, steps, payload);
+
+    write_whole(path, &[&[&header[..]], payload].concat())
 }
 
 pub fn version_after(steps: &[Step]) -> u32 {

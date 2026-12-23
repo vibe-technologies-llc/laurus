@@ -36,7 +36,7 @@ it and nothing an agent asks for reaches it (`mcp.md`).
 - **ambientCG** (`ambient_cg.rs`) gives materials and skies as zip archives, with a length and no digest. Its few models come as OBJ, USD
   and Blender's files, none of which is read, so none is offered.
 - **A sky is offered in the smaller of its codings, size by size** (`skies_of`). Poly Haven gives each in both, and its Radiance HDR is
-  about a quarter of its OpenEXR; what the HDR rounds away is about what is rounded as a sky is cooked, into four bytes a texel too (`asset.md`).
+  about a quarter of its OpenEXR; what the HDR rounds away is less than what is lost as a sky is cooked into blocks (`asset.md`).
   ambientCG gives OpenEXR alone, in an archive beside what else it makes of the sky, of which the one `.exr` is taken.
 - **No sky wider than a scene may have is offered**: `MOST_THOUSANDS_OF_A_SKY` is `MOST_ACROSS_A_PANORAMA` said as the libraries say
   sizes, held to it where both are seen (`the_largest_sky_offered_is_the_widest_a_scene_takes`).

@@ -3,13 +3,13 @@ module skied;
 import shared.harmonics;
 import shared.haze;
 import shared.overcast;
+import shared.pictured;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
 import shared.world;
 
 static const float ALPHA_THAT_SMOOTHS_THE_SKY = 0.3;
-static const float RADIANS_MIRRORED_FOR_AN_ALPHA = 2.0;
 
 [[vk::binding(21, 0)]] public StructuredBuffer<float4> harmonics;
 

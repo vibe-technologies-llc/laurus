@@ -41,7 +41,7 @@ pub use crate::{
         pages::{Begun, HowFar, Pages},
     },
     pack::{Pack, PackedFile, Packing},
-    panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SunWithin},
+    panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SkyLevels, SunWithin},
     picture::{Coloured, Misread, Picture, colours_kept_in, decoded, misread_of, shown_in_srgb},
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{

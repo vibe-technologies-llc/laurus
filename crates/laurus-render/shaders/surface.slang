@@ -1,6 +1,7 @@
 import shared.cloud;
 import shared.resolving;
 import shared.fog;
+import shared.pictured;
 import shared.viewed;
 import shared.shape;
 import shared.wanting;
@@ -31,6 +32,13 @@ float4 whereTheSkyWas(float3 along)
     float3 drifted = float3(frame.clouds.drifted.x, 0.0, frame.clouds.drifted.y);
 
     return float4(normalize(along) * max(far, 1.0) - drifted, 1.0);
+}
+
+float radiansOfTheSkyIn(Surface surface)
+{
+    float alpha = surface.transmission > 0.0 ? 0.0 : surface.roughness * surface.roughness;
+
+    return max(frame.angleOfAPixel, alpha * RADIANS_MIRRORED_FOR_AN_ALPHA);
 }
 
 [shader("compute")]
@@ -65,6 +73,8 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
     float2 at = float2(pixel) + 0.5 - frame.jitter;
     float3 along = throughPixel(at);
 
+    takesItsTurnToTell(pixel);
+
     if (found.x == 0)
     {
         float4 before = mul(frame.clipFromWorldBefore, whereTheSkyWas(along));
@@ -77,6 +87,7 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
         motion[pixel] = before.w > 0.0
             ? float4((before.xy / before.w * 0.5 + 0.5) * float2(frame.size) - at, 0.0, 0.0)
             : float4(0.0);
+        tellsHowFineTheSkyIsWanted(frame.angleOfAPixel, BY_PIXELS);
 
         return;
     }
@@ -84,8 +95,8 @@ void resolves<let SHOWS_DECALS : bool, let SHOWS_WEATHER : bool>(uint2 pixel)
     Covered covered = coveredBy<SHOWS_DECALS, SHOWS_WEATHER>(found, at, along);
     Surface surface = covered.surface;
 
-    takesItsTurnToTell(pixel);
     tellsWhatAPixelWants(covered.material, covered.laying);
+    tellsHowFineTheSkyIsWanted(radiansOfTheSkyIn(surface), BY_RAYS);
 
     diffuse[pixel] = float4(surface.diffuse, transmissionOf(surface));
     specular[pixel] = float4(surface.specular, surface.roughness);

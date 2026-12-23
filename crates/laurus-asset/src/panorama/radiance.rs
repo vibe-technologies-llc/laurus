@@ -1,8 +1,9 @@
 use std::str;
 
 use laurus_color::{Chromaticity, Primaries};
+use rayon::prelude::*;
 
-use super::{Canvas, Told, whole_sky};
+use super::opened::{Held, Opened, Texel as Light};
 use crate::error::{Coded, Error, Result, Unsupported};
 
 const BEGINNINGS: [&[u8]; 2] = [b"#?RADIANCE", b"#?RGBE"];
@@ -25,6 +26,17 @@ struct Laid {
 }
 
 struct Left<'a>(&'a [u8]);
+
+enum Begins {
+    InRuns,
+    With(Texel),
+}
+
+pub struct Rows<'a> {
+    width: usize,
+    from_the_top: Vec<&'a [u8]>,
+    from_the_right: bool,
+}
 
 const fn damaged() -> Error {
     Error::DamagedPicture {
@@ -197,24 +209,67 @@ impl<'a> Left<'a> {
         Ok(())
     }
 
-    fn row(&mut self, row: &mut [Texel]) -> Result<()> {
-        let may_be_in_runs = (LEAST_WIDTH_IN_RUNS..=MOST_WIDTH_IN_RUNS).contains(&row.len());
+    fn passes_runs_of(&mut self, width: usize) -> Result<()> {
+        for _ in 0..4 {
+            let mut at = 0;
 
-        match self.texel()? {
-            [2, 2, high, low] if may_be_in_runs && high < 128 => {
-                if usize::from(u16::from_be_bytes([high, low])) != row.len() {
+            while at < width {
+                let count = self.byte()?;
+                let (count, bytes) = if count > LONGEST_OF_A_KIND {
+                    (count - LONGEST_OF_A_KIND, 1)
+                } else {
+                    (count, count)
+                };
+
+                at += usize::from(count);
+
+                if count == 0 || at > width {
                     return Err(damaged());
                 }
 
-                self.row_of_runs(row)
+                self.taken(usize::from(bytes))?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn begins(&mut self, width: usize) -> Result<Begins> {
+        let may_be_in_runs = (LEAST_WIDTH_IN_RUNS..=MOST_WIDTH_IN_RUNS).contains(&width);
+
+        match self.texel()? {
+            [2, 2, high, low] if may_be_in_runs && high < 128 => {
+                if usize::from(u16::from_be_bytes([high, low])) == width {
+                    Ok(Begins::InRuns)
+                } else {
+                    Err(damaged())
+                }
             }
 
-            first => self.row_of_repeats(first, row),
+            first => Ok(Begins::With(first)),
         }
+    }
+
+    fn row(&mut self, row: &mut [Texel]) -> Result<()> {
+        match self.begins(row.len())? {
+            Begins::InRuns => self.row_of_runs(row),
+            Begins::With(first) => self.row_of_repeats(first, row),
+        }
+    }
+
+    fn passes_a_row(&mut self, to_spare: &mut [Texel]) -> Result<&'a [u8]> {
+        let whole = self.0;
+
+        match self.begins(to_spare.len())? {
+            Begins::InRuns => self.passes_runs_of(to_spare.len())?,
+            Begins::With(first) => self.row_of_repeats(first, to_spare)?,
+        }
+
+        Ok(&whole[..whole.len() - self.0.len()])
     }
 }
 
-fn light_of([red, green, blue, exponent]: Texel) -> [f32; 3] {
+fn light_of([red, green, blue, exponent]: Texel) -> Light {
     if exponent == 0 {
         return [0.0; 3];
     }
@@ -224,7 +279,57 @@ fn light_of([red, green, blue, exponent]: Texel) -> [f32; 3] {
     [red, green, blue].map(|part| (f64::from(part) * step) as f32)
 }
 
-pub fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
+impl<'a> Rows<'a> {
+    fn found(
+        mut left: Left<'a>,
+        &Laid {
+            width,
+            height,
+            from_below,
+            from_the_right,
+        }: &Laid,
+    ) -> Result<Self> {
+        let mut to_spare = vec![[0; 4]; width as usize];
+
+        let mut from_the_top = (0..height)
+            .map(|_| left.passes_a_row(&mut to_spare))
+            .collect::<Result<Vec<_>>>()?;
+
+        if from_below {
+            from_the_top.reverse();
+        }
+
+        Ok(Self {
+            width: width as usize,
+            from_the_top,
+            from_the_right,
+        })
+    }
+
+    pub fn read_onto(&self, texels: &mut [Light], first: usize) -> Result<()> {
+        texels
+            .par_chunks_exact_mut(self.width)
+            .zip(&self.from_the_top[first..])
+            .try_for_each_init(
+                || vec![[0; 4]; self.width],
+                |row, (lit, bytes)| {
+                    Left(bytes).row(row)?;
+
+                    if self.from_the_right {
+                        row.reverse();
+                    }
+
+                    for (lit, texel) in lit.iter_mut().zip(row) {
+                        *lit = light_of(*texel);
+                    }
+
+                    Ok(())
+                },
+            )
+    }
+}
+
+pub fn opened(bytes: &[u8]) -> Result<Opened<'_>> {
     let mut left = Left(bytes);
     let mut primaries = Primaries::BT709;
     let mut lines = 0;
@@ -253,44 +358,12 @@ pub fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
         }
     }
 
-    let Laid {
-        width,
-        height,
-        from_below,
-        from_the_right,
-    } = laid_as(left.line()?)?;
+    let laid = laid_as(left.line()?)?;
 
-    whole_sky(width, height)?;
-
-    canvas.is_as_large_as(width, height);
-
-    let mut row = vec![[0; 4]; width as usize];
-    let mut lit = vec![[0.0; 3]; width as usize];
-
-    for read in 0..height as usize {
-        left.row(&mut row)?;
-
-        if from_the_right {
-            row.reverse();
-        }
-
-        for (lit, texel) in lit.iter_mut().zip(&row) {
-            *lit = light_of(*texel);
-        }
-
-        let down = if from_below {
-            height as usize - 1 - read
-        } else {
-            read
-        };
-
-        canvas.takes([0, down], &lit).ok_or_else(damaged)?;
-    }
-
-    Ok(Told {
-        width,
-        height,
+    Opened::sized(
+        (laid.width, laid.height),
         primaries,
-        coded: Coded::Radiance,
-    })
+        Coded::Radiance,
+        || Rows::found(left, &laid).map(Held::InRows),
+    )
 }

@@ -1,7 +1,10 @@
 use laurus_color::{Gamut, Primaries, Transfer};
+use rayon::prelude::*;
 
 use super::{
-    Canvas, Told, down_to, finite, in_the_working_space, read_onto, way_into_the_working_space,
+    down_to, finite, in_the_working_space,
+    opened::{Opened, Texel},
+    way_into_the_working_space,
 };
 use crate::{
     error::{Error, Result},
@@ -13,7 +16,6 @@ const ACROSS_A_SKY_SHOWN: u32 = 512;
 const ITS_MIDDLE_IS_SHOWN_AS: f64 = 0.18;
 const NO_HEADROOM: f64 = 1.0;
 
-#[derive(Default)]
 struct Shrunk {
     width: u32,
     height: u32,
@@ -41,31 +43,41 @@ fn how_many_fall_on(shown: u32, falls_on: &[u32]) -> Vec<f64> {
     counts
 }
 
-impl Canvas for Shrunk {
-    fn is_as_large_as(&mut self, width: u32, height: u32) {
-        (self.width, self.column_of) = spread_over(ACROSS_A_SKY_SHOWN, width);
-        (self.height, self.row_of) = spread_over(ACROSS_A_SKY_SHOWN / 2, height);
-        self.sums = vec![[0.0; 3]; self.width as usize * self.height as usize];
-    }
-
-    fn takes(&mut self, [x, y]: [usize; 2], row: &[[f32; 3]]) -> Option<()> {
-        let columns = self.column_of.get(x..x.checked_add(row.len())?)?;
-        let onto = self
-            .sums
-            .chunks_exact_mut(self.width as usize)
-            .nth(*self.row_of.get(y)? as usize)?;
-
-        for (column, texel) in columns.iter().zip(row) {
-            for (sum, part) in onto[*column as usize].iter_mut().zip(texel) {
-                *sum += finite(*part);
-            }
-        }
-
-        Some(())
-    }
-}
-
 impl Shrunk {
+    fn of(width: u32, height: u32) -> Self {
+        let (shown_wide, column_of) = spread_over(ACROSS_A_SKY_SHOWN, width);
+        let (shown_high, row_of) = spread_over(ACROSS_A_SKY_SHOWN / 2, height);
+
+        Self {
+            width: shown_wide,
+            height: shown_high,
+            column_of,
+            row_of,
+            sums: vec![[0.0; 3]; shown_wide as usize * shown_high as usize],
+        }
+    }
+
+    fn takes(&mut self, first: usize, rows: &[Texel]) {
+        let across = self.column_of.len();
+        let falls_on = &self.row_of[first..first + rows.len() / across];
+
+        self.sums
+            .par_chunks_exact_mut(self.width as usize)
+            .enumerate()
+            .for_each(|(on, sums)| {
+                let falls_before = |on: usize| falls_on.partition_point(|row| (*row as usize) < on);
+                let fall_here = falls_before(on) * across..falls_before(on + 1) * across;
+
+                for row in rows[fall_here].chunks_exact(across) {
+                    for (column, texel) in self.column_of.iter().zip(row) {
+                        for (sum, part) in sums[*column as usize].iter_mut().zip(texel) {
+                            *sum += finite(*part);
+                        }
+                    }
+                }
+            });
+    }
+
     fn means(&self) -> impl Iterator<Item = [f32; 3]> {
         let along = how_many_fall_on(self.width, &self.column_of);
         let down = how_many_fall_on(self.height, &self.row_of);
@@ -110,11 +122,18 @@ fn exposed_to(luminance: f64, middle: f64) -> f64 {
 }
 
 pub fn sky_shown_in_srgb(bytes: &[u8]) -> Result<Picture> {
-    let mut shrunk = Shrunk::default();
+    let opened = super::opened(bytes)?;
+    let mut shrunk = Shrunk::of(opened.width, opened.height);
 
-    let Told {
+    opened.rows(0..opened.height as usize, |first, rows| {
+        shrunk.takes(first, rows);
+
+        Ok(())
+    })?;
+
+    let Opened {
         primaries, coded, ..
-    } = read_onto(&mut shrunk, bytes)?;
+    } = opened;
     let damaged = || Error::DamagedPicture { coded };
 
     let into = way_into_the_working_space(primaries, coded)?;

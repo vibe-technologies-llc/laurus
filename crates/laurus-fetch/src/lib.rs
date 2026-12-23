@@ -22,7 +22,7 @@ use crate::{ambient_cg::AmbientCg, poly_haven::PolyHaven};
 pub const LICENCE: &str = "CC0-1.0";
 pub const OFFERS_A_PAGE: usize = 60;
 pub const MOST_BYTES_OF_AN_ASSET: u64 = 2 << 30;
-pub const MOST_THOUSANDS_OF_A_SKY: u32 = 8;
+pub const MOST_THOUSANDS_OF_A_SKY: u32 = 24;
 
 const MOST_BYTES_OF_A_PICTURE: u64 = 2 << 20;
 const MOST_THOUSANDS_OF_A_MAP: u32 = 16;

@@ -434,10 +434,18 @@ of a processor's time on Intel's curtains alone.
 ### Pictures of a whole sky
 
 - **A `Panorama` is a sky by its width and height**, twice as wide as high or `NotAWholeSky`, at most `MOST_ACROSS_A_PANORAMA` texels
-  across: 8192 is 45 MB on the card with its levels, and nothing of it is streamed. Its middle is the north and its right half the east.
+  across, 24 576, the widest the libraries give away; one wider is refused by its width and that number (`SkyTooWide`), and its file may be
+  2 GB. Its middle is the north and its right half the east.
+- **It is never held whole as light.** `Opened` finds its size and where its rows lie, and hands them on from the top, four million texels or so
+  at a time (`Opened::rows`), read on every thread. What a level still needs of its rows is kept a few rows deep and no longer
+  (`Rungs`, `panorama/levels.rs`), so all levels are made as the rows go by, to the bit as from a whole picture
+  (`a_sky_read_a_few_rows_at_a_time_is_cooked_as_one_read_whole`). The file and the blocks made are held whole: 16 384 across
+  takes 0.8 GB and 4.4 s on sixteen threads, 24 576 takes 1.5 GB and 9 s, 0.5 of it the file.
 - **Radiance's HDR is read by us** (`panorama/radiance.rs`), both of its ways to press a row and rows laid upside down or mirrored;
-  one in XYZ, or laid by columns, is refused by name. **OpenEXR is read a block at a time through `exr`** (`panorama/openexr.rs`): the first
-  layer with red, green and blue or a luminance, its whole level alone; a cube is refused. Sizes are held to the cap before
+  one in XYZ, or laid by columns, is refused by name. A row says nothing of where the next begins, so all are passed over once, unread, to find
+  where they are. **OpenEXR is read through `exr`** (`panorama/openexr.rs`), the blocks of a few rows at a time, whatever order the file has them in: the first
+  layer with red, green and blue or a luminance, its whole level alone; a cube is refused, and so are tiles so tall that a row of them
+  holds more than a whole sky of 8192 (`ExrTiles`). Sizes are held to the cap before
   room is made, and a block's own counts before it is unfolded, since the crate would make the room they promise
   (`a_block_that_promises_more_than_it_covers_is_refused_before_room_is_made`).
 - **It is stored as `Coding::LightBlocks`**, a byte a texel (*Light in blocks*), each level the mean of the one before weighed by how much of
@@ -454,11 +462,12 @@ of a processor's time on Intel's curtains alone.
   sixteen times what is around it and a hundredth of the light from above. What it has over the brightest of the ring about
   it goes out of the texels, so the glow around it is left without an edge
   (`a_glow_about_a_sun_that_is_taken_out_is_left_without_an_edge`), and is kept as the way to it, its light and how wide it looks.
+  It is looked for before the levels are made, over the rows above the horizon and then over the few about the brightest place.
   So the light of the sky stays the same in all, and the renderer casts a sharp shadow from it, where a path would find a few
   texels by chance and sparkle.
-- **A sky is shown small without being cooked** (`sky_shown_in_srgb`, `panorama/shown.rs`): both readers hand on a row, or a block of
-  one, as it is read (`Canvas`), and it is averaged into at most `ACROSS_A_SKY_SHOWN` texels, so a tile never holds the whole sky: 0.4 s
-  for one of 8192 across. Its files are written in no unit, so it is exposed by itself: the mean of its logarithms, weighed by the sky each row covers, is
+- **A sky is shown small without being cooked** (`sky_shown_in_srgb`, `panorama/shown.rs`): its rows are averaged as they are
+  read into at most `ACROSS_A_SKY_SHOWN` texels, so a tile never holds the whole sky: 0.1 s
+  for one of 8192 across and 2.4 for one of 24 576. Its files are written in no unit, so it is exposed by itself: the mean of its logarithms, weighed by the sky each row covers, is
   shown as `ITS_MIDDLE_IS_SHOWN_AS` and what is brighter bends toward white, which a sun hardly moves
   (`a_dark_sky_and_a_bright_one_are_shown_by_their_own_middle_and_a_sun_moves_neither`).
 
@@ -534,8 +543,8 @@ parts of one of 32 partitions, its ends in ten to sixteen bits, the finer ones k
 Three photographed skies of 2048 across, a clear one, one of bright clouds and a street, against their own texels: 0.023 to 0.029 stops off
 in brightness and 0.031 to 0.038 a channel (root of the mean square; a shared exponent leaves 0.001 to 0.002), 0.11 at most in 99 of a
 hundred, 0.19 in 999 of a thousand, 0.62 at the worst texel. All the light together stays within a ten-thousandth, and what comes from
-one side of 22 degrees within a seven-hundredth. An 8192 sky is 43 MB on disk where it was 171, and is cooked on sixteen threads in 1.5 s where it
-took 0.9, in 2.5 where it took 0.9 in a debug build. Measured and passed over: **four tries**, 0.0003 stops for a third more time.
+one side of 22 degrees within a seven-hundredth. An 8192 sky is 43 MB on disk where it was 171, and is cooked on sixteen threads in 1.1 s where it
+took 0.8, in 2.5 where it took 0.9 in a debug build. Measured and passed over: **four tries**, 0.0003 stops for a third more time.
 
 ## The library
 
@@ -607,7 +616,7 @@ took 0.9, in 2.5 where it took 0.9 in a debug build. Measured and passed over: *
   were (`a_texture_kept_in_one_piece_is_read_by_its_levels_and_kept_so_from_then_on`).
 - **There are six shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
   `pictures`, textures cooked for themselves as a ground's are (`Library::picture`, `Library::levels_of_a_picture`), kept apart because no model
-  would name them and they would look like orphans, `portraits`, `panoramas` (`Library::panorama`, `PANORAMAS_COOKED_AS`), and `surfaces`, what a project's own code compiled to
+  would name them and they would look like orphans, `portraits`, `panoramas` (`Library::levels_of_a_sky`, `PANORAMAS_COOKED_AS`), and `surfaces`, what a project's own code compiled to
   (`Library::worked_surface`, `SURFACES_WORKED_AS`, `materials.md`), named by a digest of its texts. Beside them `desk` is where that is compiled, a folder at a time that goes as the compile ends. One found among the textures is copied over rather
   than cooked again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
 - **A portrait is the picture of a model the editor shows on its tile** (`PORTRAITS`, `Library::portrait`,

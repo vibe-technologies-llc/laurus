@@ -1,21 +1,23 @@
-use std::io::Cursor;
+use std::{io::Cursor, ops::Range};
 
 use exr::{
     block::{
-        self, UncompressedBlock,
-        chunk::{CompressedBlock, TileCoordinates},
+        self, BlockIndex, UncompressedBlock,
+        chunk::{Chunk, CompressedBlock, TileCoordinates},
     },
     compression::Compression,
     math::Vec2,
     meta::{
+        BlockDescription, MetaData,
         attribute::{ChannelList, Chromaticities, EnvironmentMap, SampleType},
         header::Header,
     },
 };
 use half::f16;
 use laurus_color::{Chromaticity, Primaries};
+use rayon::prelude::*;
 
-use super::{Canvas, Told, whole_sky};
+use super::opened::{Held, Opened, Texel};
 use crate::error::{Coded, Error, Result, Unsupported};
 
 const MAGIC: &[u8] = &[0x76, 0x2f, 0x31, 0x01];
@@ -27,6 +29,20 @@ const BYTES_BESIDE_ITS_PIXELS: usize = 1 << 16;
 struct Parts {
     layer: usize,
     held: [usize; 3],
+}
+
+pub struct Blocks<'a> {
+    bytes: &'a [u8],
+    told: MetaData,
+    parts: Parts,
+    pub down: usize,
+}
+
+struct Unfolded {
+    left: usize,
+    top: usize,
+    across: usize,
+    texels: Vec<Texel>,
 }
 
 const fn damaged() -> Error {
@@ -106,12 +122,7 @@ fn samples(bytes: &[u8], of: SampleType) -> Vec<f32> {
     }
 }
 
-fn laid_onto(
-    canvas: &mut impl Canvas,
-    block: &UncompressedBlock,
-    channels: &ChannelList,
-    held: [usize; 3],
-) -> Option<()> {
+fn lit_by(block: &UncompressedBlock, channels: &ChannelList, held: [usize; 3]) -> Option<Unfolded> {
     let Vec2(left, top) = block.index.pixel_position;
     let Vec2(across, down) = block.index.pixel_size;
 
@@ -139,11 +150,29 @@ fn laid_onto(
         }
     }
 
-    for (down, row) in texels.chunks_exact(across.max(1)).enumerate() {
-        canvas.takes([left, top + down], row)?;
-    }
+    Some(Unfolded {
+        left,
+        top,
+        across,
+        texels,
+    })
+}
 
-    Some(())
+impl Unfolded {
+    fn laid_onto(&self, texels: &mut [Texel], first: usize, width: usize) -> Option<()> {
+        for (down, row) in self.texels.chunks_exact(self.across.max(1)).enumerate() {
+            let line = (self.top + down).checked_sub(first)?;
+            let right = self.left.checked_add(self.across)?;
+
+            texels
+                .chunks_exact_mut(width)
+                .nth(line)?
+                .get_mut(self.left..right)?
+                .copy_from_slice(row);
+        }
+
+        Some(())
+    }
 }
 
 fn bytes_unfolded(header: &Header, block: &CompressedBlock) -> Option<usize> {
@@ -186,13 +215,65 @@ fn promises_no_more_than_it_covers(header: &Header, block: &CompressedBlock) -> 
     Some(is_as_it_was || promises_enough)
 }
 
-pub fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
-    let reader = block::read(Cursor::new(bytes), false).map_err(|_| damaged())?;
-    let headers = reader.headers();
-    let Parts { layer, held } =
-        parts_of(headers).ok_or(Error::Unsupported(Unsupported::ExrChannels))?;
+const fn rows_of_a_block(header: &Header) -> usize {
+    match header.blocks {
+        BlockDescription::ScanLines => header.compression.scan_lines_per_block(),
+        BlockDescription::Tiles(tiles) => tiles.tile_size.1,
+    }
+}
 
-    let header = &headers[layer];
+impl Blocks<'_> {
+    fn unfolded(&self, chunk: Chunk) -> Option<Option<Unfolded>> {
+        let Parts { layer, held } = self.parts;
+        let header = &self.told.headers[layer];
+
+        if chunk.layer_index != layer
+            || promises_no_more_than_it_covers(header, &chunk.compressed_block) != Some(true)
+        {
+            return None;
+        }
+
+        let block = UncompressedBlock::decompress_chunk(chunk, &self.told, false).ok()?;
+
+        if block.index.level == WHOLE {
+            lit_by(&block, &header.channels, held).map(Some)
+        } else {
+            Some(None)
+        }
+    }
+
+    pub fn read_onto(&self, texels: &mut [Texel], rows: Range<usize>, width: usize) -> Result<()> {
+        let is_wanted = |at: TileCoordinates, block: BlockIndex| {
+            block.layer == self.parts.layer
+                && at.level_index == WHOLE
+                && rows.contains(&block.pixel_position.1)
+        };
+        let chunks: Vec<Chunk> = block::read(Cursor::new(self.bytes), false)
+            .and_then(|reader| reader.filter_chunks(false, |_, at, block| is_wanted(at, block)))
+            .and_then(Iterator::collect)
+            .map_err(|_| damaged())?;
+
+        let unfolded: Vec<Option<Unfolded>> = chunks
+            .into_par_iter()
+            .map(|chunk| self.unfolded(chunk).ok_or_else(damaged))
+            .collect::<Result<_>>()?;
+
+        unfolded
+            .iter()
+            .flatten()
+            .try_for_each(|block| block.laid_onto(texels, rows.start, width))
+            .ok_or_else(damaged)
+    }
+}
+
+pub fn opened(bytes: &[u8]) -> Result<Opened<'_>> {
+    let told = block::read(Cursor::new(bytes), false)
+        .map_err(|_| damaged())?
+        .meta_data()
+        .clone();
+    let parts = parts_of(&told.headers).ok_or(Error::Unsupported(Unsupported::ExrChannels))?;
+
+    let header = &told.headers[parts.layer];
 
     if header.own_attributes.environment_map == Some(EnvironmentMap::Cube) {
         return Err(Error::Unsupported(Unsupported::ExrCube));
@@ -201,45 +282,23 @@ pub fn read_onto(canvas: &mut impl Canvas, bytes: &[u8]) -> Result<Told> {
     let Vec2(across, down) = header.layer_size;
     let side = |side: usize| u32::try_from(side).unwrap_or(u32::MAX);
 
-    let (width, height) = (side(across), side(down));
-
-    whole_sky(width, height)?;
-    canvas.is_as_large_as(width, height);
-
-    let channels = header.channels.clone();
-    let told = reader.meta_data().clone();
     let primaries = header
         .shared_attributes
         .chromaticities
         .map_or(Primaries::BT709, primaries_of);
+    let down_a_block = rows_of_a_block(header);
 
-    let is_wanted = |at: TileCoordinates, of: usize| of == layer && at.level_index == WHOLE;
-    let chunks = reader
-        .filter_chunks(false, |_, at, block| is_wanted(at, block.layer))
-        .map_err(|_| damaged())?;
-
-    for chunk in chunks {
-        let chunk = chunk.map_err(|_| damaged())?;
-
-        if chunk.layer_index != layer
-            || promises_no_more_than_it_covers(&told.headers[layer], &chunk.compressed_block)
-                != Some(true)
-        {
-            return Err(damaged());
-        }
-
-        let block =
-            UncompressedBlock::decompress_chunk(chunk, &told, false).map_err(|_| damaged())?;
-
-        if block.index.level == WHOLE {
-            laid_onto(canvas, &block, &channels, held).ok_or_else(damaged)?;
-        }
-    }
-
-    Ok(Told {
-        width,
-        height,
+    Opened::sized(
+        (side(across), side(down)),
         primaries,
-        coded: Coded::OpenExr,
-    })
+        Coded::OpenExr,
+        || {
+            Ok(Held::InBlocks(Box::new(Blocks {
+                bytes,
+                told,
+                parts,
+                down: down_a_block,
+            })))
+        },
+    )
 }

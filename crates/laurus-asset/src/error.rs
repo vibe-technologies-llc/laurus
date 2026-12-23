@@ -77,6 +77,8 @@ pub enum Unsupported {
     ExrChannels,
     #[error("an OpenEXR file of the six sides of a cube")]
     ExrCube,
+    #[error("an OpenEXR file whose tiles hold too much of the sky to be read a few at a time")]
+    ExrTiles,
     #[error("a link to somewhere else than a file or inline data")]
     Link,
 }
@@ -174,6 +176,8 @@ pub enum Error {
     DamagedPicture { coded: Coded },
     #[error("a picture of {width} x {height} is empty or too large")]
     PictureSize { width: u32, height: u32 },
+    #[error("the picture of a sky is {width} texels across, and at most {most} are read")]
+    SkyTooWide { width: u32, most: u32 },
     #[error(
         "a picture of {width} x {height} is no whole sky, which is twice as wide as it is high"
     )]

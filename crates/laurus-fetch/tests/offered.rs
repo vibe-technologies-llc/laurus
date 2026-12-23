@@ -206,9 +206,12 @@ fn a_sky_is_offered_up_to_the_largest_that_is_read_and_in_the_smaller_of_two_cod
     let noon = forms_of(Giver::PolyHaven, PURE_SKY, &recorded_once);
     let night = forms_of(Giver::AmbientCg, NIGHT, &recorded_once);
 
-    assert_eq!(named(&noon), ["1k-hdr", "2k-hdr", "8k-hdr"]);
+    assert_eq!(named(&noon), ["1k-hdr", "2k-hdr", "8k-hdr", "16k-hdr"]);
     assert_eq!(noon[0].1, 8495);
-    assert_eq!(named(&night), ["1k-exr", "2k-exr", "4k-exr", "8k-exr"]);
+    assert_eq!(
+        named(&night),
+        ["1k-exr", "2k-exr", "4k-exr", "8k-exr", "12k-exr", "16k-exr"]
+    );
     assert_eq!(night[0].1, 3947);
 
     let files = String::from_utf8(recorded(
@@ -217,7 +220,12 @@ fn a_sky_is_offered_up_to_the_largest_that_is_read_and_in_the_smaller_of_two_cod
     .expect("text");
     let served = Served::with(vec![(
         "api.polyhaven.com/files/",
-        Answer::Whole(files.replace("20062163", "20062").into_bytes()),
+        Answer::Whole(
+            files
+                .replace("20062163", "20062")
+                .replace("\"16k\"", "\"32k\"")
+                .into_bytes(),
+        ),
     )]);
 
     let noon = forms_of(Giver::PolyHaven, PURE_SKY, &served);

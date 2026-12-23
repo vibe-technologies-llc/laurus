@@ -8,6 +8,7 @@ use crate::{
     cells::Laid,
     error::{Error, Result},
     packed::{Reader, Writer},
+    panorama::whole_sky,
     picture::sound,
     stored::Kind,
 };
@@ -177,7 +178,7 @@ impl Index {
         written
     }
 
-    fn read(from: &mut impl Read) -> std::result::Result<Self, Unread> {
+    fn read(from: &mut (impl Read + ?Sized)) -> std::result::Result<Self, Unread> {
         let mut written = vec![0; BYTES_BEFORE_THE_DIGESTS];
 
         from.read_exact(&mut written)?;
@@ -189,7 +190,11 @@ impl Index {
         let (width, height) = (reader.number()?, reader.number()?);
         let count = reader.number()?;
 
-        sound(width, height)?;
+        if matches!(coding, Coding::LightBlocks | Coding::SharedExponent) {
+            whole_sky(width, height)?;
+        } else {
+            sound(width, height)?;
+        }
 
         if count == 0 || count > Coding::most_levels(width, height) {
             return Err(Unread::Unreadable);
@@ -259,17 +264,29 @@ impl Index {
     }
 }
 
-pub fn packed(texture: &Texture) -> Vec<u8> {
-    let mut packed = Index::of(texture).written();
+pub fn packed_after(mut before: Vec<u8>, texture: &Texture) -> Vec<u8> {
+    let index = Index::of(texture).written();
+    let levels = texture.levels.iter().rev();
 
-    for level in texture.levels.iter().rev() {
-        packed.extend_from_slice(level);
+    before.reserve_exact(index.len() + levels.clone().map(Vec::len).sum::<usize>());
+    before.extend_from_slice(&index);
+
+    for level in levels {
+        before.extend_from_slice(level);
     }
 
-    packed
+    before
 }
 
-pub fn read(from: &mut impl Read, bytes: u64, since: Since) -> std::result::Result<Levels, Unread> {
+pub fn packed(texture: &Texture) -> Vec<u8> {
+    packed_after(Vec::new(), texture)
+}
+
+pub fn read(
+    from: &mut (impl Read + ?Sized),
+    bytes: u64,
+    since: Since,
+) -> std::result::Result<Levels, Unread> {
     let index = Index::read(from)?;
 
     if index.bytes_of_it_all() != bytes {

@@ -8,7 +8,7 @@ use std::{
 };
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2, vec2};
-use laurus_asset::{Library, MOST_ACROSS_A_PANORAMA, Made, Wanted, files, links_of, shown_in_srgb};
+use laurus_asset::{Library, Made, Wanted, files, links_of, shown_in_srgb};
 use laurus_core::span;
 use laurus_runtime::{Error as Unrun, Gpu, MaterialDrafts, Portraits, Roots};
 
@@ -29,7 +29,7 @@ pub enum Unpictured {
     Unread,
     NoPicture,
     NoSky,
-    TooWideASky { across: u32 },
+    TooWideASky { across: u32, most: u32 },
     NoModel,
     NoVideo,
     NoMaterial,
@@ -161,9 +161,9 @@ impl fmt::Display for Unpictured {
             Self::Unread => formatter.write_str("it cannot be read"),
             Self::NoPicture => formatter.write_str("it is no picture that can be read"),
             Self::NoSky => formatter.write_str("it is no whole sky that can be read"),
-            Self::TooWideASky { across } => write!(
+            Self::TooWideASky { across, most } => write!(
                 formatter,
-                "at {across} texels across it is wider than a sky may be, {MOST_ACROSS_A_PANORAMA}"
+                "at {across} texels across it is wider than a sky may be, {most}"
             ),
             Self::NoModel => formatter.write_str("it is no model that can be read"),
             Self::NoVideo => formatter.write_str("it is no video that can be read"),
@@ -204,9 +204,10 @@ const fn unseen_in_a_sky(error: &laurus_asset::Error) -> Unpictured {
         laurus_asset::Error::Reading { .. } => Unpictured::Unread,
         laurus_asset::Error::TooLarge { bytes, .. } => Unpictured::TooLarge { bytes: *bytes },
 
-        laurus_asset::Error::PictureSize { width, .. } if *width > MOST_ACROSS_A_PANORAMA => {
-            Unpictured::TooWideASky { across: *width }
-        }
+        laurus_asset::Error::SkyTooWide { width, most } => Unpictured::TooWideASky {
+            across: *width,
+            most: *most,
+        },
 
         _ => Unpictured::NoSky,
     }

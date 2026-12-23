@@ -15,6 +15,7 @@ paths:
   - "crates/laurus-asset/src/texture/apart.rs"
   - "crates/laurus-asset/src/model/pages.rs"
   - "crates/laurus-runtime/src/finer.rs"
+  - "crates/laurus-runtime/src/skies.rs"
   - "crates/laurus-runtime/src/models/paged.rs"
   - "crates/laurus-runtime/src/capture.rs"
   - "crates/laurus-runtime/tests/sharpening.rs"
@@ -30,6 +31,16 @@ coarsest of everything loaded is always held, so a frame waits for no disk: it d
 Textures of models, of what is strewn and of a terrain's covers are brought in by their tails, the levels no longer
 than `ACROSS_A_TAIL` texels, and a finer level comes once a pixel or a ray asked for it. Sprites, decals, particles, water,
 films, the interface, portraits and a ground's own leans and shares are whole, and shed as `render.md` says.
+
+The picture of a sky is brought in by a longer tail (`ACROSS_THE_TAIL_OF_A_SKY`, 0.7 MB), since it is behind everything from the first frame, and what is
+read from afar of it is whole (`asset.md`). It is asked for as a texture is, though no material names it: a pixel past everything asks by the angle of
+a pixel, and one that mirrors or lets through by the angle its surface spreads what it mirrors over, for the rays
+(`tellsHowFineTheSkyIsWanted`,
+`the_picture_of_a_sky_is_brought_as_finely_as_it_is_seen_or_mirrored_and_goes_when_room_is_short`). A `SkyPicture` names its textures and the word for
+one is made a frame, its fade included (`World::words_of_the_sky`), so an exchange rewrites nothing for it. Levels come whole: a frame 1920 across that sees 60
+degrees up and down wants 4600 texels around, so a sky of 24 576 holds 25 MB of its 402. **A level wider than the card can hold is left on the
+disk** (`Tail::of_a_sky`): AMD's stop at 16 384, and there a sky of 24 576 is shown from its second
+(`a_sky_wider_than_the_card_can_hold_is_streamed_from_the_finest_level_it_can`).
 
 ## Who asks
 

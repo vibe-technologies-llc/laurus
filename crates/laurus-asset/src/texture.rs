@@ -1,13 +1,13 @@
 pub(crate) mod apart;
 mod unfolded;
 
-use std::{borrow::Cow, io::Cursor};
+use std::{borrow::Cow, io::Cursor, ops::Range};
 
 use laurus_color::{ColoursIn, Transfer};
 use laurus_core::{Coding, span};
 use rayon::prelude::*;
 
-pub(crate) use self::apart::{Unread, read, with_levels_read_apart};
+pub(crate) use self::apart::{Unread, packed_after, read, with_levels_read_apart};
 pub use self::{
     apart::{Levels, Since},
     unfolded::Cover,
@@ -175,7 +175,7 @@ impl Role {
     }
 }
 
-fn reach(at: u32, of: u32, from: u32) -> impl Iterator<Item = (u32, f32)> + Clone {
+pub(crate) fn reach(at: u32, of: u32, from: u32) -> impl Iterator<Item = (u32, f32)> + Clone {
     let scale = from as f32 / of as f32;
     let (start, end) = (at as f32 * scale, (at + 1) as f32 * scale);
     let last = (end.ceil() as u32).min(from);
@@ -187,16 +187,15 @@ fn reach(at: u32, of: u32, from: u32) -> impl Iterator<Item = (u32, f32)> + Clon
     })
 }
 
-pub(crate) fn halved(
-    width: u32,
-    height: u32,
+pub(crate) fn halved_rows(
+    (width, height): (u32, u32),
     by_alpha: bool,
+    rows: Range<u32>,
     texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
-) -> Level {
+) -> Vec<[f32; 4]> {
     let (half_width, half_height) = Coding::level_of(width, height, 1);
 
-    let texels = (0..half_height)
-        .into_par_iter()
+    rows.into_par_iter()
         .flat_map_iter(|y| {
             let texel = &texel;
             let down = reach(y, half_height, height);
@@ -234,7 +233,17 @@ pub(crate) fn halved(
                 ]
             })
         })
-        .collect();
+        .collect()
+}
+
+fn halved(
+    width: u32,
+    height: u32,
+    by_alpha: bool,
+    texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
+) -> Level {
+    let (half_width, half_height) = Coding::level_of(width, height, 1);
+    let texels = halved_rows((width, height), by_alpha, 0..half_height, texel);
 
     Level {
         width: half_width,

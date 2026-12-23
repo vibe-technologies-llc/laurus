@@ -36,8 +36,8 @@ const NIGHT_LANDS_AS: &str =
     "skies/ambientcg/NightEnvironmentHDRI012-1k-exr/NightEnvironmentHDRI012.exr";
 const NO_SKY: &[u8] = b"no sky at all";
 const DIGEST_OF_NO_SKY: &str = "ece1021db5a495bc3dc859819bebd6f8";
-const TOO_WIDE_A_SKY: &[u8] = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 8192 +X 16384\n";
-const DIGEST_OF_TOO_WIDE_A_SKY: &str = "858b18632d3e6441b412fc1e0d74ed5e";
+const TOO_WIDE_A_SKY: &[u8] = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16384 +X 32768\n";
+const DIGEST_OF_TOO_WIDE_A_SKY: &str = "6668d2b30ffa10c0d497d213c81c812a";
 const A_MODEL_OF_POLY_HAVEN: &str = "dl.polyhaven.org/file/";
 const SIZES: &str = "Size of its pictures";
 

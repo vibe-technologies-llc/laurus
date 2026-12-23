@@ -344,6 +344,7 @@ pub struct World {
     stand_ins: BTreeMap<TableId, TableId>,
     materials: Vec<shaders::Material>,
     parcels: BTreeMap<u32, Contents>,
+    faded: BTreeMap<(u32, u32), u32>,
     taken_in: u32,
     outfits: u32,
     codes: Codes,
@@ -923,6 +924,10 @@ impl Loader {
         self.finest
     }
 
+    pub fn longest_side_of_a_texture(&self) -> u32 {
+        self.device.longest_side_of_a_texture()
+    }
+
     pub const fn keeps_no_texture_over(&mut self, bytes: u64) {
         self.finest = bytes;
     }
@@ -1261,6 +1266,7 @@ impl World {
             heap: heap.clone(),
             device: device.clone(),
             streams: Streams::default(),
+            faded: BTreeMap::new(),
             numbers: Arc::clone(numbers),
             pace: Arc::new(Pace::of(TRIANGLES_BUILT_A_FRAME)),
             changes: 0,
@@ -1456,6 +1462,14 @@ impl World {
         self.rewrites(&changed)?;
 
         for exchange in exchanges {
+            let named = (exchange.parcel, exchange.texture);
+
+            if exchange.faded == 0 {
+                self.faded.remove(&named);
+            } else {
+                self.faded.insert(named, exchange.faded);
+            }
+
             if let Some(with) = exchange.with
                 && let Some(contents) = self.parcels.get_mut(&exchange.parcel)
             {
@@ -1573,9 +1587,15 @@ impl World {
             .get(&picture.parcel.0)
             .map_or(&[][..], |parcel| &parcel.textures);
 
+        let word_of = |texture: TextureId| {
+            let faded = self.faded.get(&(picture.parcel.0, texture.index));
+
+            slot_among(textures, Some(texture)).map(|word| word | faded.copied().unwrap_or(0))
+        };
+
         Ok(SkyWords {
-            seen: slot_among(textures, Some(picture.seen))?,
-            from_afar: slot_among(textures, Some(picture.from_afar))?,
+            seen: word_of(picture.seen)?,
+            from_afar: word_of(picture.from_afar)?,
         })
     }
 
@@ -1583,6 +1603,8 @@ impl World {
         let Some(contents) = self.parcels.remove(&id) else {
             return;
         };
+
+        self.faded.retain(|(parcel, _), _| *parcel != id);
 
         for mesh in &contents.meshes {
             if let Some(mesh) = self.meshes[*mesh as usize].take() {

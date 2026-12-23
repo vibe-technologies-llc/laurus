@@ -23,6 +23,17 @@ pub struct SkyLevels {
     pub levels: Levels,
 }
 
+impl Panorama {
+    #[must_use]
+    pub fn since(self, since: Since) -> SkyLevels {
+        SkyLevels {
+            sun: self.sun,
+            from_afar: self.from_afar,
+            levels: self.texture.since(since),
+        }
+    }
+}
+
 fn unreadable() -> Error {
     Error::Unreadable {
         kind: Kind::Panorama,
@@ -53,17 +64,18 @@ pub fn packed(sky: &Panorama) -> Vec<u8> {
 
     let before_the_levels = before_the_levels.done();
 
-    [
+    let before_the_levels = [
         &(before_the_levels.len() as u32).to_le_bytes()[..],
         &before_the_levels,
         blake3::hash(&before_the_levels).as_bytes(),
-        &sky.texture.packed(),
     ]
-    .concat()
+    .concat();
+
+    texture::packed_after(before_the_levels, &sky.texture)
 }
 
 pub fn read(
-    from: &mut impl Read,
+    from: &mut (impl Read + ?Sized),
     bytes: u64,
     since: Since,
 ) -> std::result::Result<SkyLevels, Unread> {

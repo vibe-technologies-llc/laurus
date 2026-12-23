@@ -26,7 +26,7 @@ use crate::{
         BYTES_OF_A_NAME, Model,
         pages::{Begun, HowFar},
     },
-    panorama::{Panorama, sky_shown_in_srgb},
+    panorama::{Panorama, SkyLevels, sky_shown_in_srgb},
     picture::{Picture, as_png, decoded, misread_of},
     texture::{Levels, Role, Since, Texture, is_in_blocks},
     tidied::Tidied,
@@ -37,6 +37,7 @@ pub const COOKED: &str = "cooked";
 
 const WHOLE: Since = Since::Level(0);
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
+const MOST_BYTES_OF_A_SKY: u64 = 2 << 30;
 const MOST_BYTES_OF_A_PORTRAIT: u64 = 1 << 22;
 const MOST_BYTES_OF_A_WORKED_SURFACE: u64 = 1 << 25;
 const MOST_ACROSS_A_PORTRAIT: u32 = 1024;
@@ -179,17 +180,25 @@ pub fn sky_shown(path: &Path) -> Result<Picture> {
 }
 
 fn source_of_a_picture(path: &Path) -> Result<Vec<u8>> {
+    source_no_larger_than(MOST_BYTES_OF_A_PICTURE, path)
+}
+
+fn source_of_a_sky(path: &Path) -> Result<Vec<u8>> {
+    source_no_larger_than(MOST_BYTES_OF_A_SKY, path)
+}
+
+fn source_no_larger_than(most: u64, path: &Path) -> Result<Vec<u8>> {
     let reading = |source| Error::Reading {
         path: path.to_owned(),
         source,
     };
     let bytes = files::bytes_of(path).map_err(reading)?;
 
-    if bytes > MOST_BYTES_OF_A_PICTURE {
+    if bytes > most {
         return Err(Error::TooLarge {
             path: path.to_owned(),
             bytes,
-            most: MOST_BYTES_OF_A_PICTURE,
+            most,
         });
     }
 
@@ -352,7 +361,7 @@ impl Library {
     pub fn portrait_of_a_sky(&self, path: &Path) -> Result<Cooked<Picture>> {
         self.wanted.still()?;
 
-        let source = source_of_a_picture(path)?;
+        let source = source_of_a_sky(path)?;
         let name = name_of_a_panorama(&source);
 
         if let Ok(it) = self.portrait(&name) {
@@ -465,14 +474,19 @@ impl Library {
         })
     }
 
-    pub fn panorama(&self, path: &Path) -> Result<Cooked<Panorama>> {
+    pub fn sky_since(&self, name: &[u8; BYTES_OF_A_NAME], since: Since) -> Result<SkyLevels> {
         self.wanted.still()?;
 
-        let source = source_of_a_picture(path)?;
-        let name = name_of_a_panorama(&source);
-        let kept_at = self.path_of_panorama(&name);
+        PANORAMAS.sky_since(&self.path_of_panorama(name), since)
+    }
 
-        if let Ok(it) = PANORAMAS.used(&kept_at, Panorama::unpacked) {
+    pub fn levels_of_a_sky(&self, path: &Path, since: Since) -> Result<Cooked<SkyLevels>> {
+        self.wanted.still()?;
+
+        let source = source_of_a_sky(path)?;
+        let name = name_of_a_panorama(&source);
+
+        if let Ok(it) = self.sky_since(&name, since) {
             return Ok(Cooked::before(name, it));
         }
 
@@ -482,15 +496,17 @@ impl Library {
             Panorama::from_source(&source)?
         };
 
+        drop(source);
+
         if !self.is_packed() {
-            PANORAMAS.keeps(&kept_at, &it.packed())?;
+            PANORAMAS.keeps(&self.path_of_panorama(&name), &it.packed())?;
         }
 
         Ok(Cooked {
             name,
             made: Made::JustNow,
             tidied: None,
-            it,
+            it: it.since(since),
         })
     }
 

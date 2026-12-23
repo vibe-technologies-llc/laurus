@@ -15,6 +15,7 @@ use parking_lot::{Condvar, Mutex};
 
 use crate::{
     error::{Error, Result},
+    finer::Tail,
     gathered::{Code, Gathered},
     materials::coded::role_of,
     models::{broken::cutting_as, wears},
@@ -249,7 +250,9 @@ impl ToCook {
             }
 
             Is::Sky => {
-                let cooked = library.panorama(&self.path).map_err(asset)?;
+                let cooked = library
+                    .levels_of_a_sky(&self.path, Tail::SINCE_OF_A_SKY)
+                    .map_err(asset)?;
 
                 (
                     library.path_of_panorama(&cooked.name),

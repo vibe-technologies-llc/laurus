@@ -13,8 +13,8 @@ use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
     Aspect, CodeId, ColoursIn, Effort, EyeId, Eyes, Finish, Glance, HeldFor, Loader, Material,
-    MeshId, PictureHolds, Reveal, Scene, Shot, Stored, Streamed, Texels, TextureId, Value, View,
-    Works,
+    MeshId, PictureHolds, PicturedSky, Reveal, Scene, Shot, Sky, Stored, Streamed, Texels,
+    TextureId, Value, View, Works,
 };
 
 use crate::{
@@ -149,9 +149,35 @@ fn streams(lit: &mut Lit, passed: Duration) {
 }
 
 fn looks_and_brings(lit: &mut Lit, view: View) {
+    looks_and_brings_under(lit, NIGHT, view);
+}
+
+fn looks_and_brings_under(lit: &mut Lit, sky: Sky, view: View) {
     for _ in 0..FRAMES_UNTIL_WHAT_WAS_SEEN_IS_FORGOTTEN {
-        lit.nits(&[], NIGHT, view, 1);
+        lit.nits(&[], sky, view, 1);
         streams(lit, A_SLOW_FRAME);
+    }
+}
+
+fn under_a_sky_of(lit: &mut Lit, greys: &Arc<Greys>) -> Sky {
+    let mut loader = lit.world.loader();
+
+    let seen = streamed(&mut loader, greys, TAIL);
+    let from_afar = streamed(&mut loader, greys, 0);
+    let parcel = loader.parcel().expect("a parcel");
+    let parcel = lit.world.take_in(parcel).expect("room for a sky");
+
+    Sky {
+        picture: Some(PicturedSky {
+            picture: lit
+                .world
+                .sky_picture(parcel, seen, from_afar)
+                .expect("a picture of the sky"),
+            nits: NITS,
+            turned: 0.0,
+            sun: None,
+        }),
+        ..NIGHT
     }
 }
 
@@ -322,6 +348,70 @@ fn what_only_rays_reach_is_asked_for_by_them() {
     );
     assert!(whole.x > before.x * 1.5, "{whole} {before}");
     assert!(near(after, whole.x, 0.03), "{after} {whole}");
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn the_picture_of_a_sky_is_brought_as_finely_as_it_is_seen_or_mirrored_and_goes_when_room_is_short()
+{
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let greys = Greys::darker_the_coarser();
+    let mut lit = Lit::with(|loader| {
+        [0.0, 1.0]
+            .map(|smoothness| {
+                let mut floor = floor(0.0);
+
+                floor.centre = Vec3::X * (smoothness * 100.0);
+                floor.material.finish = Finish::MetalAndRoughness {
+                    metalness: smoothness,
+                    roughness: 1.0 - smoothness,
+                    texture: None,
+                };
+                floor.material.colour.factor = [smoothness, smoothness, smoothness, 1.0];
+
+                (loaded(loader, &floor), floor.centre)
+            })
+            .into()
+    });
+
+    let sky = under_a_sky_of(&mut lit, &greys);
+
+    let up = held(DVec3::Y, Vec3::Y, Vec3::NEG_Z, NO_STOPS);
+    let [at_what_is_rough, at_a_mirror] = [0.0, 100.0].map(|x| down_at(x, 1.0));
+
+    let tail = lit.nits(&[], sky, up, 1);
+
+    assert!(near(tail, greys.nits(TAIL), 0.02), "{tail}");
+
+    looks_and_brings_under(&mut lit, sky, at_what_is_rough);
+
+    let unseen = lit.nits(&[], sky, up, 1);
+
+    assert!(near(unseen, greys.nits(TAIL), 0.02), "{unseen}");
+
+    looks_and_brings_under(&mut lit, sky, up);
+
+    let seen = lit.nits(&[], sky, up, 1);
+
+    assert!(near(seen, greys.nits(0), 0.02), "{seen}");
+
+    lit.world.gives_what_is_streamed(Some(0));
+    looks_and_brings_under(&mut lit, sky, at_what_is_rough);
+
+    let with_no_room = lit.nits(&[], sky, up, 1);
+
+    assert!(near(with_no_room, greys.nits(TAIL), 0.02), "{with_no_room}");
+
+    lit.world.gives_what_is_streamed(None);
+    looks_and_brings_under(&mut lit, sky, at_a_mirror);
+
+    let once_mirrored = lit.nits(&[], sky, up, 1);
+
+    assert!(near(once_mirrored, greys.nits(0), 0.02), "{once_mirrored}");
 
     lit.heard_nothing();
 }

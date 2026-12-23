@@ -345,6 +345,10 @@ impl Device {
         self.shared().with_the_textures(|table, _| table.most())
     }
 
+    pub fn longest_side_of_a_texture(&self) -> u32 {
+        self.shared().largest_picture()
+    }
+
     pub fn slots_of_textures(&self) -> u32 {
         self.shared()
             .with_the_textures(|table, _| table.slots_ever_held())

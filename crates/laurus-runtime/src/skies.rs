@@ -11,7 +11,7 @@ use std::{
 
 use bevy_ecs::{query::With, world::World as Entities};
 use glam::Vec3;
-use laurus_asset::{Library, Panorama, SunWithin, Wanted};
+use laurus_asset::{Cooked, Library, SkyLevels, SunWithin, Wanted};
 use laurus_platform::Size;
 use laurus_render::{
     Loader, Parcel, ParcelId, PicturedSky, PicturedSun, SkyPicture, Texels, TextureId, World,
@@ -20,6 +20,7 @@ use laurus_scene::{Shines, Sky, Whole};
 
 use crate::{
     error::Error,
+    finer::{Tail, put_up},
     hands::SOON,
     roots::Roots,
     watch::{Eye, Watcher},
@@ -99,33 +100,35 @@ impl Bringer {
         self.eye.on(file);
 
         let path = self.roots.found(file)?;
-        let Panorama {
-            sun,
-            texture,
-            from_afar,
+        let Cooked {
+            name,
+            it:
+                SkyLevels {
+                    sun,
+                    from_afar,
+                    levels,
+                },
+            ..
         } = self
             .library
-            .panorama(&path)
-            .map_err(|source| Error::Asset { source })?
-            .it;
+            .levels_of_a_sky(&path, Tail::SINCE_OF_A_SKY)
+            .map_err(|source| Error::Asset { source })?;
 
-        let bytes = texture.levels.iter().map(|level| level.len() as u64).sum();
         let render = |source| Error::Render { source };
+        let longest_side = loader.longest_side_of_a_texture();
 
-        loader.makes_do_with_the_room_there_is(&[bytes], 0);
-
-        let [texture, from_afar] = [&texture, &from_afar].map(|texture| {
-            loader.texture(&Texels {
-                coding: texture.coding,
+        let from_afar = loader
+            .texture(&Texels {
+                coding: from_afar.coding,
                 size: Size {
-                    width: texture.width,
-                    height: texture.height,
+                    width: from_afar.width,
+                    height: from_afar.height,
                 },
-                levels: &texture.levels,
+                levels: &from_afar.levels,
             })
-        });
-
-        let [texture, from_afar] = [texture.map_err(render)?, from_afar.map_err(render)?];
+            .map_err(render)?;
+        let tail = Tail::of_a_sky(&self.library, name, levels, longest_side);
+        let texture = put_up(&mut loader, [&tail]).map_err(render)?[0];
 
         Ok(Brought {
             parcel: loader.parcel().map_err(render)?,

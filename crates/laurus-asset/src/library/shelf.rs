@@ -1,8 +1,9 @@
 use std::{
     fs::{self, File},
-    io::{self, BufReader, Read as _},
+    io::{self, BufReader, Read},
     iter,
     path::Path,
+    result::Result as StdResult,
     time::{Duration, SystemTime},
 };
 
@@ -10,10 +11,16 @@ use crate::{
     error::{Error, Result},
     files,
     model::{self, Model, pages::Paged},
-    panorama::kept::with_what_is_seen_from_afar_apart,
+    panorama::{
+        SkyLevels,
+        kept::{self, with_what_is_seen_from_afar_apart},
+    },
     pressed::pressed_not_at_all,
-    stored::{BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored},
-    texture::{self, Levels, Since, Texture, Unread},
+    stored::{
+        BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored,
+        write_stored_parts,
+    },
+    texture::{self, Levels, Since, Unread},
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
@@ -213,14 +220,13 @@ impl Shelf {
     }
 
     pub fn keeps(&self, path: &Path, packed: &[u8]) -> Result<()> {
-        let payload: Vec<u8> = self
+        let says_how: Vec<u8> = self
             .today
             .iter()
             .flat_map(|number| number.to_le_bytes())
-            .chain(packed.iter().copied())
             .collect();
 
-        write_stored(path, self.kind, self.steps, &payload)
+        write_stored_parts(path, self.kind, self.steps, &[&says_how, packed])
     }
 
     pub fn looked_into<T>(
@@ -242,12 +248,20 @@ impl Shelf {
         self.looked_into(path, unpacked)
     }
 
-    fn brought_up(&self, path: &Path) -> Result<Texture> {
+    fn brought_up<T>(
+        &self,
+        path: &Path,
+        read: impl FnOnce(&mut dyn Read, u64) -> StdResult<T, Unread>,
+    ) -> Result<T> {
+        let unreadable = || Error::Unreadable { kind: self.kind };
+
         let payload = read_stored(path, self.kind, self.steps)?;
-        let packed = payload
+        let mut packed = payload
             .get(self.bytes_that_say_how()..)
-            .ok_or(Error::Unreadable { kind: self.kind })?;
-        let texture = Texture::unpacked(packed)?;
+            .ok_or_else(unreadable)?;
+
+        let bytes = packed.len() as u64;
+        let it = read(&mut packed, bytes).map_err(|_| unreadable())?;
 
         if files::pack_around(path).is_none()
             && let Err(error) = write_stored(path, self.kind, self.steps, &payload)
@@ -255,14 +269,26 @@ impl Shelf {
             tracing::debug!(
                 error = &error as &dyn std::error::Error,
                 path = %path.display(),
-                "a texture of the library could not be kept as they are today"
+                "what is kept in the library in levels could not be kept as it is today"
             );
         }
 
-        Ok(texture)
+        Ok(it)
     }
 
     pub fn texture_since(&self, path: &Path, since: Since) -> Result<Levels> {
+        self.read_apart(path, |from, bytes| texture::read(from, bytes, since))
+    }
+
+    pub fn sky_since(&self, path: &Path, since: Since) -> Result<SkyLevels> {
+        self.read_apart(path, |from, bytes| kept::read(from, bytes, since))
+    }
+
+    fn read_apart<T>(
+        &self,
+        path: &Path,
+        read: impl FnOnce(&mut dyn Read, u64) -> StdResult<T, Unread>,
+    ) -> Result<T> {
         let reading = |source| Error::Reading {
             path: path.to_owned(),
             source,
@@ -286,7 +312,7 @@ impl Shelf {
         let Some(of_today) = Header::read(&beginning).filter(|header| {
             header.kind == self.kind && header.version == version_after(self.steps)
         }) else {
-            return self.brought_up(path).map(|texture| texture.since(since));
+            return self.brought_up(path, read);
         };
 
         if of_today.bytes.checked_add(BYTES_OF_A_HEADER as u64) != Some(length) {
@@ -297,7 +323,7 @@ impl Shelf {
             .bytes
             .saturating_sub(self.bytes_that_say_how() as u64);
 
-        texture::read(&mut file, bytes, since).map_err(|unread| match unread {
+        read(&mut file, bytes).map_err(|unread| match unread {
             Unread::Reading(source) => reading(source),
             Unread::Unreadable => damaged(),
         })

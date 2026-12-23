@@ -6,7 +6,11 @@ use std::{
 use laurus_color::Primaries;
 use rayon::prelude::*;
 
-use super::{Shot, down_to, solid_angle_in};
+use super::{
+    down_to,
+    opened::{Opened, Texel},
+    solid_angle_in,
+};
 use crate::{
     error::Result,
     packed::{Reader, Writer},
@@ -37,9 +41,32 @@ struct Ring {
     brightest: f64,
 }
 
-struct Sky<'a> {
-    shot: &'a Shot,
+struct Near {
+    row: usize,
+    column: usize,
+    texel: Texel,
+}
+
+struct Dimmed {
+    row: usize,
+    column: usize,
+    kept: f32,
+}
+
+struct Sky {
+    width: u32,
+    height: u32,
     weights: [f64; 3],
+}
+
+struct Above {
+    flux: f64,
+    brightest: Option<Weighed>,
+}
+
+pub struct Found {
+    pub sun: SunWithin,
+    dimmed: Vec<Dimmed>,
 }
 
 impl SunWithin {
@@ -73,170 +100,239 @@ fn dot(one: [f64; 3], other: [f64; 3]) -> f64 {
     one[0] * other[0] + one[1] * other[1] + one[2] * other[2]
 }
 
-impl Sky<'_> {
+const fn brighter(one: Weighed, other: Weighed) -> Weighed {
+    if other.luminance > one.luminance {
+        other
+    } else {
+        one
+    }
+}
+
+impl Sky {
     fn toward(&self, row: usize, column: usize) -> [f64; 3] {
-        let bearing = ((column as f64 + 0.5) / f64::from(self.shot.width) - 0.5) * TAU;
-        let (away, up) = down_to(row as f64 + 0.5, self.shot.height).sin_cos();
+        let bearing = ((column as f64 + 0.5) / f64::from(self.width) - 0.5) * TAU;
+        let (away, up) = down_to(row as f64 + 0.5, self.height).sin_cos();
 
         [bearing.sin() * away, up, -bearing.cos() * away]
     }
 
-    fn luminance(&self, texel: [f32; 3]) -> f64 {
+    fn luminance(&self, texel: Texel) -> f64 {
         dot(self.weights, texel.map(f64::from))
     }
 
-    fn row(&self, row: usize) -> &[[f32; 3]] {
-        let width = self.shot.width as usize;
-
-        &self.shot.texels[row * width..(row + 1) * width]
-    }
-
     fn solid_angle(&self, row: usize) -> f64 {
-        solid_angle_in(row as u32, self.shot.width, self.shot.height)
+        solid_angle_in(row as u32, self.width, self.height)
     }
 
-    fn above_the_horizon(&self) -> Range<usize> {
-        0..(self.shot.height as usize).div_ceil(2)
-    }
-
-    fn flux(&self) -> f64 {
-        self.above_the_horizon()
-            .map(|row| {
-                let along: f64 = self
-                    .row(row)
-                    .par_iter()
-                    .with_min_len(self.shot.width as usize)
-                    .map(|texel| self.luminance(*texel))
-                    .sum();
-
-                along * self.solid_angle(row)
+    fn weighed(&self, row: usize, texels: &[Texel]) -> Above {
+        let luminances = texels.iter().map(|texel| self.luminance(*texel));
+        let brightest = (0..)
+            .zip(luminances.clone())
+            .map(|(column, luminance)| Weighed {
+                row,
+                column,
+                luminance,
             })
-            .sum()
+            .reduce(brighter);
+
+        Above {
+            flux: luminances.sum::<f64>() * self.solid_angle(row),
+            brightest,
+        }
     }
 
-    fn brightest(&self) -> Option<Weighed> {
-        let brighter = |one: Weighed, other: Weighed| {
-            if other.luminance > one.luminance {
-                other
-            } else {
-                one
-            }
+    fn above_the_horizon(&self, opened: &Opened<'_>) -> Result<Above> {
+        let mut above = Above {
+            flux: 0.0,
+            brightest: None,
         };
 
-        self.above_the_horizon()
-            .flat_map(|row| {
-                (0..)
-                    .zip(self.row(row))
-                    .map(move |(column, texel)| Weighed {
-                        row,
-                        column,
-                        luminance: self.luminance(*texel),
-                    })
-            })
-            .reduce(brighter)
+        opened.lit_rows(0..opened.height.div_ceil(2) as usize, |first, rows| {
+            let each: Vec<Above> = rows
+                .par_chunks_exact(self.width as usize)
+                .enumerate()
+                .map(|(row, texels)| self.weighed(first + row, texels))
+                .collect();
+
+            for row in each {
+                above.flux += row.flux;
+                above.brightest = above
+                    .brightest
+                    .into_iter()
+                    .chain(row.brightest)
+                    .reduce(brighter);
+            }
+
+            Ok(())
+        })?;
+
+        Ok(above)
     }
 
-    fn within(
-        &self,
-        middle: [f64; 3],
-        apart: Range<f64>,
-    ) -> impl Iterator<Item = (usize, usize, [f64; 3])> {
-        let height = self.shot.height;
-        let reached = (apart.end / PI * f64::from(height)).ceil() as usize + 1;
-        let row = (middle[1].clamp(-1.0, 1.0).acos() / PI * f64::from(height)) as usize;
+    fn rows_within(&self, middle: [f64; 3], reaches: f64) -> Range<usize> {
+        let height = f64::from(self.height);
+        let reached = (reaches / PI * height).ceil() as usize + 1;
+        let row = (middle[1].clamp(-1.0, 1.0).acos() / PI * height) as usize;
 
-        let rows = row.saturating_sub(reached)..(row + reached + 1).min(height as usize);
-        let cosines = apart.end.cos()..=apart.start.cos();
-
-        rows.flat_map(move |row| (0..self.shot.width as usize).map(move |column| (row, column)))
-            .filter_map(move |(row, column)| {
-                let toward = self.toward(row, column);
-
-                cosines
-                    .contains(&dot(toward, middle).min(1.0))
-                    .then_some((row, column, toward))
-            })
+        row.saturating_sub(reached)..(row + reached + 1).min(self.height as usize)
     }
 
-    fn around(&self, middle: [f64; 3], glare: f64) -> Option<Ring> {
-        let (light, all, brightest) = self.within(middle, glare..glare * RING_IN_GLARES).fold(
-            (0.0, 0.0, 0.0_f64),
-            |(light, all, brightest), (row, column, _)| {
-                let weight = self.solid_angle(row);
-                let luminance = self.luminance(self.row(row)[column]);
+    fn near(&self, opened: &Opened<'_>, middle: [f64; 3], reaches: f64) -> Result<Vec<Near>> {
+        let mut near = Vec::new();
+
+        opened.lit_rows(self.rows_within(middle, reaches), |first, rows| {
+            near.par_extend(
+                rows.par_chunks_exact(self.width as usize)
+                    .enumerate()
+                    .flat_map_iter(|(row, texels)| {
+                        let row = first + row;
+                        let is_near = move |column| {
+                            is_apart_by(&(0.0..reaches), self.toward(row, column), middle)
+                        };
+
+                        (0..)
+                            .zip(texels)
+                            .filter(move |(column, _)| is_near(*column))
+                            .map(move |(column, texel)| Near {
+                                row,
+                                column,
+                                texel: *texel,
+                            })
+                    }),
+            );
+
+            Ok(())
+        })?;
+
+        Ok(near)
+    }
+
+    fn around(&self, near: &[Near], middle: [f64; 3], glare: f64) -> Option<Ring> {
+        let ring = glare..glare * RING_IN_GLARES;
+
+        let (light, all, brightest) = near
+            .iter()
+            .filter(|near| is_apart_by(&ring, self.toward(near.row, near.column), middle))
+            .fold((0.0, 0.0, 0.0_f64), |(light, all, brightest), near| {
+                let weight = self.solid_angle(near.row);
+                let luminance = self.luminance(near.texel);
 
                 (
                     light + luminance * weight,
                     all + weight,
                     brightest.max(luminance),
                 )
-            },
-        );
+            });
 
         (all > 0.0).then(|| Ring {
             mean: light / all,
             brightest,
         })
     }
+
+    fn found_among(
+        &self,
+        near: &[Near],
+        (peak, flux_above): (Weighed, f64),
+        glare: f64,
+    ) -> Option<Found> {
+        let middle = self.toward(peak.row, peak.column);
+        let around = self.around(near, middle, glare)?;
+
+        if peak.luminance <= around.mean * TIMES_AS_BRIGHT_AS_AROUND_IT {
+            return None;
+        }
+
+        let mut light = [0.0; 3];
+        let mut toward = [0.0; 3];
+        let mut flux = 0.0;
+        let mut squared = 0.0;
+        let mut dimmed = Vec::new();
+
+        for &Near { row, column, texel } in near {
+            let along = self.toward(row, column);
+            let luminance = self.luminance(texel);
+
+            if luminance <= around.brightest || !is_apart_by(&(0.0..glare), along, middle) {
+                continue;
+            }
+
+            let kept = around.brightest / luminance;
+            let solid_angle = self.solid_angle(row);
+            let above = luminance - around.brightest;
+
+            for part in 0..3 {
+                light[part] += f64::from(texel[part]) * (1.0 - kept) * solid_angle;
+                toward[part] += along[part] * above * solid_angle;
+            }
+
+            flux += above * solid_angle;
+            squared += above * above * solid_angle;
+            dimmed.push(Dimmed {
+                row,
+                column,
+                kept: kept as f32,
+            });
+        }
+
+        let length = dot(toward, toward).sqrt();
+
+        if length <= 0.0 || squared <= 0.0 || flux < flux_above * LEAST_SHARE_OF_THE_LIGHT {
+            return None;
+        }
+
+        let covers = flux * flux / squared;
+
+        Some(Found {
+            sun: SunWithin {
+                toward: toward.map(|part| (part / length) as f32),
+                light: light.map(|part| part as f32),
+                across: (2.0 * (covers / PI).sqrt()).min(2.0 * glare) as f32,
+            },
+            dimmed,
+        })
+    }
 }
 
-pub fn taken_out_of(shot: &mut Shot) -> Option<SunWithin> {
-    let weights = Primaries::WORKING.luminance_weights()?;
-    let sky = Sky { shot, weights };
+fn is_apart_by(apart: &Range<f64>, one: [f64; 3], other: [f64; 3]) -> bool {
+    (apart.end.cos()..=apart.start.cos()).contains(&dot(one, other).min(1.0))
+}
 
-    let peak = sky.brightest()?;
+pub fn sought_in(opened: &Opened<'_>) -> Result<Option<Found>> {
+    let Some(weights) = Primaries::WORKING.luminance_weights() else {
+        return Ok(None);
+    };
+    let sky = Sky {
+        width: opened.width,
+        height: opened.height,
+        weights,
+    };
+
+    let above = sky.above_the_horizon(opened)?;
+    let Some(peak) = above.brightest else {
+        return Ok(None);
+    };
+
     let middle = sky.toward(peak.row, peak.column);
-    let glare = FARTHEST_OF_ITS_GLARE.max(TEXELS_ACROSS_ITS_GLARE * PI / f64::from(shot.height));
+    let glare = FARTHEST_OF_ITS_GLARE.max(TEXELS_ACROSS_ITS_GLARE * PI / f64::from(sky.height));
 
-    let around = sky.around(middle, glare)?;
+    let near = sky.near(opened, middle, glare * RING_IN_GLARES)?;
 
-    if peak.luminance <= around.mean * TIMES_AS_BRIGHT_AS_AROUND_IT {
-        return None;
-    }
+    Ok(sky.found_among(&near, (peak, above.flux), glare))
+}
 
-    let mut light = [0.0; 3];
-    let mut toward = [0.0; 3];
-    let mut flux = 0.0;
-    let mut squared = 0.0;
-    let mut dimmed = Vec::new();
+impl Found {
+    pub fn taken_out_of(&self, first: usize, rows: &mut [Texel], width: usize) {
+        let last = first + rows.len() / width;
+        let from = self.dimmed.partition_point(|dimmed| dimmed.row < first);
 
-    for (row, column, along) in sky.within(middle, 0.0..glare) {
-        let texel = sky.row(row)[column];
-        let luminance = sky.luminance(texel);
+        for Dimmed { row, column, kept } in self.dimmed[from..]
+            .iter()
+            .take_while(|dimmed| dimmed.row < last)
+        {
+            let texel = &mut rows[(row - first) * width + column];
 
-        if luminance <= around.brightest {
-            continue;
+            *texel = texel.map(|part| part * kept);
         }
-
-        let kept = around.brightest / luminance;
-        let solid_angle = sky.solid_angle(row);
-        let above = luminance - around.brightest;
-
-        for part in 0..3 {
-            light[part] += f64::from(texel[part]) * (1.0 - kept) * solid_angle;
-            toward[part] += along[part] * above * solid_angle;
-        }
-
-        flux += above * solid_angle;
-        squared += above * above * solid_angle;
-        dimmed.push((row * shot.width as usize + column, kept as f32));
     }
-
-    let length = dot(toward, toward).sqrt();
-
-    if length <= 0.0 || squared <= 0.0 || flux < sky.flux() * LEAST_SHARE_OF_THE_LIGHT {
-        return None;
-    }
-
-    for (at, kept) in dimmed {
-        shot.texels[at] = shot.texels[at].map(|part| part * kept);
-    }
-
-    let covers = flux * flux / squared;
-
-    Some(SunWithin {
-        toward: toward.map(|part| (part / length) as f32),
-        light: light.map(|part| part as f32),
-        across: (2.0 * (covers / PI).sqrt()).min(2.0 * glare) as f32,
-    })
 }

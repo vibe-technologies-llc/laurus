@@ -10,8 +10,8 @@ use laurus_color::Primaries;
 use laurus_core::Coding;
 
 use super::{
-    ACROSS_A_BLOCK, MOST_ACROSS_A_PANORAMA, Panorama, shared_exponent, sky_shown_in_srgb,
-    solid_angle_in,
+    ACROSS_A_BLOCK, MOST_ACROSS_A_PANORAMA, Panorama, levels::Rungs, opened, shared_exponent,
+    sky_shown_in_srgb, solid_angle_in,
 };
 use crate::{
     block,
@@ -510,7 +510,10 @@ fn what_is_no_whole_sky_is_refused_by_what_is_wrong_with_it() {
     ));
     assert!(matches!(
         why(&of_radiance("", "-Y 100000 +X 200000")),
-        Error::PictureSize { width, .. } if width > MOST_ACROSS_A_PANORAMA
+        Error::SkyTooWide {
+            width: 200_000,
+            most: MOST_ACROSS_A_PANORAMA
+        }
     ));
     assert!(matches!(
         why(&of_radiance("FORMAT=32-bit_rle_xyze\n", "-Y 8 +X 16")),
@@ -734,4 +737,125 @@ fn as_much_light_comes_from_every_side_once_a_sky_is_in_blocks_and_every_texel_i
     let off_by = (squares / (given.len() * 3) as f64).sqrt();
 
     assert!(off_by < MOST_STOPS_OFF, "{off_by}");
+}
+
+#[test]
+fn a_sky_as_wide_as_any_given_away_is_read_and_a_wider_one_is_told_the_most_there_may_be() {
+    let row_of =
+        |width: u32, light: [f32; 3]| by_repeats(&vec![four_bytes_of(light); width as usize]);
+    let sky = |width: u32| {
+        let height = width / 2;
+        let head = format!("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y {height} +X {width}\n");
+        let last = row_of(width, [2.0; 3]);
+
+        [
+            head.into_bytes(),
+            row_of(width, [1.0; 3]).repeat(height as usize - 1),
+            last,
+        ]
+        .concat()
+    };
+
+    let widest = sky(MOST_ACROSS_A_PANORAMA);
+    let opened = opened(&widest).expect("the widest sky");
+    let mut seen = Vec::new();
+
+    opened
+        .rows(12_286..12_288, |first, rows| {
+            seen.push((first, rows.len(), rows[0], rows[rows.len() - 1]));
+
+            Ok(())
+        })
+        .expect("its last rows");
+
+    assert_eq!(MOST_ACROSS_A_PANORAMA, 24_576);
+    assert_eq!(seen, [(12_286, 2 * 24_576, [1.0; 3], [2.0; 3])]);
+
+    let wider = Panorama::from_source(&sky(24_580)).expect_err("a refusal");
+
+    assert_eq!(
+        wider.to_string(),
+        "the picture of a sky is 24580 texels across, and at most 24576 are read"
+    );
+}
+
+#[test]
+fn a_sky_read_a_few_rows_at_a_time_is_cooked_as_one_read_whole() {
+    for (width, height) in [(64, 32), (90, 45), (22, 11), (2, 1)] {
+        let texels: Vec<[f32; 3]> = (0..width * height)
+            .map(|at| clouded(at % width, at / width))
+            .collect();
+        let across = width as usize;
+
+        let mut whole = Rungs::of(width, height);
+
+        whole.takes(0, &texels);
+
+        let whole = whole.done();
+
+        assert_eq!(
+            whole[0].levels.len() as u32,
+            Coding::most_levels(width, height)
+        );
+
+        for at_once in [1, 3, 5, 8] {
+            let mut little_by_little = Rungs::of(width, height);
+
+            for (nth, rows) in texels.chunks(across * at_once).enumerate() {
+                little_by_little.takes(nth * at_once, rows);
+            }
+
+            assert_eq!(little_by_little.done(), whole, "{at_once} rows of {width}");
+        }
+    }
+}
+
+#[test]
+fn a_sky_in_tiles_is_read_whole_and_one_whose_tiles_hold_too_much_of_it_is_refused() {
+    const BYTES_THAT_SAY_HOW_LONG: usize = 4;
+
+    let painted: Painted<'_> = &|x, y| [x as f32, y as f32, 1.0];
+    let file = in_openexr([128, 64], Compression::PIZ, (None, None), painted);
+    let opened = opened(&file).expect("a sky in tiles");
+    let mut rows_seen = 0;
+
+    opened
+        .rows(9..40, |first, rows| {
+            for (at, texel) in rows.iter().enumerate() {
+                let (x, y) = (at % 128, first + at / 128);
+
+                assert_eq!(*texel, [x as f32, y as f32, 1.0]);
+            }
+
+            rows_seen += rows.len() / 128;
+
+            Ok(())
+        })
+        .expect("its rows");
+
+    assert_eq!(rows_seen, 31);
+
+    let mut in_great_tiles = file;
+
+    let mut says = |named: &[u8], numbers: &[i32]| {
+        let at = in_great_tiles
+            .windows(named.len())
+            .position(|window| window == named)
+            .expect("an attribute")
+            + named.len()
+            + BYTES_THAT_SAY_HOW_LONG;
+
+        for (nth, number) in numbers.iter().enumerate() {
+            in_great_tiles[at + nth * 4..at + nth * 4 + 4].copy_from_slice(&number.to_le_bytes());
+        }
+    };
+
+    says(b"dataWindow\0box2i\0", &[0, 0, 24_575, 12_287]);
+    says(b"displayWindow\0box2i\0", &[0, 0, 24_575, 12_287]);
+    says(b"tiles\0tiledesc\0", &[3072, 3072]);
+
+    assert!(matches!(
+        Panorama::from_source(&in_great_tiles),
+        Err(Error::Unsupported(Unsupported::ExrTiles))
+    ));
 }

@@ -1,5 +1,6 @@
 module wanting;
 
+import shared.pictured;
 import shared.viewed;
 import shared.world;
 
@@ -202,6 +203,14 @@ public void tellsWhatAPixelWants(Material material, Laying laying)
     if (isItsTurn)
     {
         pixelWants(material, laying);
+    }
+}
+
+public void tellsHowFineTheSkyIsWanted(float radians, uint by)
+{
+    if (isItsTurn && showsAPicture())
+    {
+        wants(frame.skyPicture, reachOverThePicture(radians), by);
     }
 }
 

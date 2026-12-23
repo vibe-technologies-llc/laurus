@@ -6,8 +6,8 @@ use std::{
 };
 
 use laurus_asset::{
-    Cutting, Error, Kind, Library, Made, Model, Plain, Role, Step, SurfaceWorked, Swept, Why,
-    imported, name_of_a_model, write_stored,
+    Cutting, Error, Kind, Library, Made, Model, Plain, Role, Since, Step, SurfaceWorked, Swept,
+    Why, imported, name_of_a_model, write_stored,
 };
 
 use crate::{
@@ -18,6 +18,7 @@ use crate::{
 
 const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const A_MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const WHOLE: Since = Since::Level(0);
 const OLDER_THAN_ANY: u32 = 1;
 const NEWER_THAN_ANY: u32 = u32::MAX;
 
@@ -394,15 +395,18 @@ fn a_panorama_is_kept_while_it_is_used_and_goes_by_its_age_once_its_picture_chan
     let bench = Bench::set_up();
 
     let path = bench.scratch.write("dusk.hdr", &an_even_sky(128));
-    let before = bench.library.panorama(&path).expect("dusk");
-    let again = bench.library.panorama(&path).expect("dusk");
+    let before = bench.library.levels_of_a_sky(&path, WHOLE).expect("dusk");
+    let again = bench.library.levels_of_a_sky(&path, WHOLE).expect("dusk");
 
     assert_eq!([before.made, again.made], [Made::JustNow, Made::Before]);
     assert!(before.it == again.it);
 
     bench.scratch.write("dusk.hdr", &an_even_sky(200));
 
-    let now = bench.library.panorama(&path).expect("another dusk");
+    let now = bench
+        .library
+        .levels_of_a_sky(&path, WHOLE)
+        .expect("another dusk");
     let [before, now] = [before, now].map(|cooked| bench.library.path_of_panorama(&cooked.name));
 
     assert_ne!(before, now);
