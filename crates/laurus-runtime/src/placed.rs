@@ -471,6 +471,10 @@ impl Placed {
             stands(entity, &mut waters.stood(entity, standing).into_iter());
         }
 
+        for (entity, placings) in waters.stood_in_rooms() {
+            stands(entity, &mut placings.into_iter());
+        }
+
         for entity in standing_rivers.iter(entities) {
             stands(entity, &mut rivers.stood(entity));
         }

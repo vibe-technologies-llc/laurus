@@ -128,7 +128,8 @@ paths:
 - **What is under a hole is made of models**, and its rim is hidden by them: the ground has no thickness, so seen from below or
   past the rim it is a sheet. `scenes/cave.toml` is a hill with a tunnel into it and a shaft down to a hall. The ground around a
   shaft is best level, or a square one stands out of the slope at its corner. A sheet of water knows of no hole: a cave below
-  its level is as full as if it lay open to the sea, since nothing in the ground says whether it does, and one meant to be dry lies above it or past the edge of the sheet.
+  its level is as full as if it lay open to the sea, since nothing in the ground says whether it does. One meant to be dry
+  is given a `basin` that `keeps_out` other water (`water.md`, *Rooms that hold an amount*), or lies above it or past the edge of the sheet; where the sheet itself passes through the cave it is still seen.
 
 ## Shaped
 

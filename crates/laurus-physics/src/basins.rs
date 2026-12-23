@@ -43,6 +43,7 @@ use crate::{
     rivers::Rivers,
     sounding::{AllSounded, FirstSounded, Lies},
     still::Stood,
+    stirs::Stir,
     swells::Swells,
     vehicles::IsABody,
 };
@@ -54,6 +55,8 @@ const METRES_LOOKED_OVER_AND_UNDER: f64 = 30.0;
 const RUNS_INTO_A_ROOM_WITHIN: f64 = 0.5;
 const METRES_THAT_WAKE_WHAT_FLOATS: f64 = 5e-4;
 const LEAF_STANDS_IN_THE_WAY: [f64; 2] = [-0.5, 0.5];
+const SHARE_OF_WHAT_IS_TOLD_A_STEP: f64 = 1.0 / 3.0;
+const TOLD_WHOLLY_WITHIN: f64 = 1e-6;
 const WALL_STANDS_IN_THE_WAY: [f64; 2] = [-0.02, 0.5];
 
 laurus_scene::part! {
@@ -137,13 +140,13 @@ pub struct Basins {
     sounded: AllSounded<Entity, Lying>,
     rooms: Vec<(Entity, Room)>,
     numbers: EntityHashMap<usize>,
-    runs: EntityHashMap<Ran>,
+    runs: BTreeMap<(Entity, usize), Ran>,
     said_to_lead_nowhere: EntityHashSet,
     are_told_of: bool,
 }
 
 struct Opened {
-    whose: Option<Entity>,
+    whose: (Entity, usize),
     mouth: Mouth,
     strips: Vec<Strip>,
     ends: [End; 2],
@@ -185,6 +188,16 @@ fn corners_of(solid: &Collider) -> Vec<DVec3> {
             .into_iter()
             .map(placed)
             .collect(),
+    }
+}
+
+fn nears(had: f64, told: f64) -> f64 {
+    let lacks = told - had;
+
+    if lacks.abs() < TOLD_WHOLLY_WITHIN {
+        told
+    } else {
+        had + lacks * SHARE_OF_WHAT_IS_TOLD_A_STEP
     }
 }
 
@@ -425,7 +438,18 @@ impl Basins {
     }
 
     pub fn runs_through(&self, opening: Entity) -> Option<&Ran> {
-        self.runs.get(&opening)
+        self.runs.get(&(opening, 0))
+    }
+
+    pub fn streams(&self) -> impl Iterator<Item = ((Entity, usize), &Ran)> {
+        self.runs.iter().map(|(whose, ran)| (*whose, ran))
+    }
+
+    pub(crate) fn foam(&self, gravity: f64) -> Vec<Stir> {
+        self.runs
+            .iter()
+            .filter_map(|((whose, _), ran)| ran.foams(*whose, gravity))
+            .collect()
     }
 
     pub const fn are_told_of(&mut self, are_told_of: bool) {
@@ -475,7 +499,10 @@ impl Basins {
                 is_sounded: sounded.is_some(),
                 found,
                 measure,
-                holds: basin.holds,
+                holds: was
+                    .as_ref()
+                    .filter(|_| self.are_told_of)
+                    .map_or(basin.holds, |was| nears(was.holds, basin.holds)),
                 levels: [0.0; 2],
                 keeps_out: basin.keeps_out,
                 ripples: basin.ripples,
@@ -533,42 +560,43 @@ impl Basins {
             self.said_to_lead_nowhere.remove(&entity);
             opened.push(Opened {
                 strips: ways.left_open(physics, (opening, id), &mouth),
-                whose: Some(entity),
+                whose: (entity, 0),
                 mouth,
                 ends,
             });
         }
 
-        opened.extend(
-            self.rooms
-                .iter()
-                .enumerate()
-                .filter_map(|(number, (entity, room))| {
-                    Some((number, room, ways.vessel_of(*entity)?))
-                })
-                .flat_map(|(number, room, vessel)| {
-                    let held = ways.still_held(vessel);
-
-                    room.lies.sides().map(|mouth| Opened {
-                        whose: None,
-                        strips: mouth.strips(
-                            &ways.shut_by(physics, (&mouth, WALL_STANDS_IN_THE_WAY), &held),
-                            1.0,
-                        ),
-                        ends: [
-                            End::Room(number),
-                            self.beside((mouth.middle, mouth.ahead), Some(number))
-                                .map_or(End::Outside, End::Room),
-                        ],
-                        mouth,
-                    })
-                }),
-        );
+        opened.extend(self.left_by_vessels(ways, physics));
         opened.retain(|opened| {
             let waits = |end: &End| matches!(end, End::Room(room) if self.rooms[*room].1.waits());
 
             !opened.strips.is_empty() && !opened.ends.iter().any(waits)
         });
+        opened
+    }
+
+    fn left_by_vessels(&self, ways: &Ways<'_, '_>, physics: &Physics) -> Vec<Opened> {
+        let mut opened = Vec::new();
+
+        for (number, (basin, room)) in self.rooms.iter().enumerate() {
+            let Some(vessel) = ways.vessel_of(*basin) else {
+                continue;
+            };
+            let held = ways.still_held(vessel);
+
+            opened.extend(room.lies.sides().into_iter().zip(1..).map(|(mouth, side)| {
+                let shut_by = ways.shut_by(physics, (&mouth, WALL_STANDS_IN_THE_WAY), &held);
+                let to = self.beside((mouth.middle, mouth.ahead), Some(number));
+
+                Opened {
+                    whose: (*basin, side),
+                    strips: mouth.strips(&shut_by, 1.0),
+                    ends: [End::Room(number), to.map_or(End::Outside, End::Room)],
+                    mouth,
+                }
+            }));
+        }
+
         opened
     }
 
@@ -642,10 +670,19 @@ impl Basins {
             ends,
         } in opened
         {
-            let Some(ran) = runs_between((mouth, strips), *ends, &mut held, (gravity, seconds))
+            let Some(mut ran) = runs_between((mouth, strips), *ends, &mut held, (gravity, seconds))
             else {
                 continue;
             };
+
+            ran.basins = ends.map(|end| match end {
+                End::Room(room) => Some(self.rooms[room].0),
+                End::Endless { .. } | End::Outside => None,
+            });
+
+            if ran.cubic_metres_a_second < 0.0 {
+                ran.basins.reverse();
+            }
 
             for end in ends {
                 if let End::Room(number) = end {
@@ -653,9 +690,7 @@ impl Basins {
                 }
             }
 
-            if let Some(opening) = whose {
-                self.runs.insert(*opening, ran);
-            }
+            self.runs.insert(*whose, ran);
         }
 
         if self.are_told_of {

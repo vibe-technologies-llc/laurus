@@ -1,3 +1,5 @@
+mod falling;
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
@@ -11,13 +13,14 @@ use laurus_core::{
         surf::{Ashore, Over},
     },
 };
-use laurus_physics::{Shores, Stirs};
+use laurus_physics::{Basin, Basins, Room, Shores, Stirs};
 use laurus_render::{
     ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Pose, Shape,
     Stillness, Stir, Stirred, Stirring, Swell, Textured, World,
 };
 use laurus_scene::{Clock, Standing, Tide, Water, wind_that_blows};
 
+use self::falling::Falls;
 use crate::{
     error::{Error, Result},
     game::STEP,
@@ -32,6 +35,7 @@ const SHARE_OF_GREY_IN_THE_MURK: f32 = 0.25;
 const ENDS_AT_ITS_FACE: f32 = 0.01;
 const LEAST_UPRIGHT: f32 = 0.9999;
 const STIRS_ARE_SEEN_WITHIN: f64 = 48.0;
+const LEAST_RUFFLED: f32 = 1e-4;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
 #[derive(Clone, Debug)]
@@ -45,6 +49,7 @@ struct Asked {
     water: Water,
     scale: f32,
     shore: Option<Sounded>,
+    is_of_a_room: bool,
 }
 
 struct Made {
@@ -63,12 +68,22 @@ pub struct Beneath {
     from_the_sheet: Mat3,
     at: DVec3,
     half: Vec3,
+    bottom: f64,
     murk: Fog,
+}
+
+struct Wet {
+    room: Room,
+    standing: Standing,
+    beneath: Option<Beneath>,
 }
 
 #[derive(Default)]
 pub struct Waters {
     sheets: BTreeMap<Entity, Sheet>,
+    of_rooms: BTreeMap<Entity, Sheet>,
+    rooms: BTreeMap<Entity, Wet>,
+    falls: Falls,
     sea: Option<SeaNow>,
     stirred: Vec<Stirred>,
     share_of_a_step: f32,
@@ -99,7 +114,7 @@ impl Sounded {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Filled {
     pub colour: [f32; 3],
     pub clear: f32,
@@ -132,6 +147,19 @@ const fn filled(water: &Water) -> Filled {
         murky: water.murky,
         ripples: water.ripples,
         runs: None,
+    }
+}
+
+fn lies_in(basin: &Basin, room: &Room) -> Water {
+    let [wide, _, long] = (room.half() * 2.0).as_vec3().to_array();
+
+    Water {
+        wide,
+        long,
+        colour: basin.colour,
+        clear: basin.clear,
+        murky: basin.murky,
+        ripples: basin.ripples,
     }
 }
 
@@ -170,6 +198,7 @@ fn sheet(
         water,
         scale,
         shore,
+        is_of_a_room,
     }: &Asked,
     world: &World,
 ) -> laurus_render::Result<(MeshId, Option<MeshId>, Parcel)> {
@@ -193,11 +222,16 @@ fn sheet(
         })
         .collect();
     let mut loader = world.loader();
+    let mut filled = filled(water);
+
+    if *is_of_a_room {
+        filled.ripples = filled.ripples.max(LEAST_RUFFLED);
+    }
 
     let material = match shore {
-        Some(Sounded::Shore(shore)) => loader.water_ashore(&dressed(&filled(water)), shore)?,
-        Some(Sounded::Coast(coast)) => loader.water_along(&dressed(&filled(water)), coast)?,
-        None => loader.material(&dressed(&filled(water)))?,
+        Some(Sounded::Shore(shore)) => loader.water_ashore(&dressed(&filled), shore)?,
+        Some(Sounded::Coast(coast)) => loader.water_along(&dressed(&filled), coast)?,
+        None => loader.material(&dressed(&filled))?,
     };
     let still = loader.mesh(&Shape {
         grid,
@@ -209,7 +243,7 @@ fn sheet(
         morphs: &[],
     })?;
 
-    let swelling = (water.ripples > 0.0)
+    let swelling = (filled.ripples > 0.0)
         .then(|| loader.sheet_of_water(flat(half * *scale), material))
         .transpose()?;
 
@@ -257,6 +291,23 @@ fn stirs_in(entities: &Entities) -> Vec<Stirred> {
         .collect()
 }
 
+fn are_laid(
+    sheets: &mut BTreeMap<Entity, Sheet>,
+    asked: BTreeMap<Entity, Asked>,
+    world: &mut World,
+) {
+    for (_, gone) in sheets.extract_if(.., |entity, sheet| asked.get(entity) != Some(&sheet.asked))
+    {
+        gone.goes(world);
+    }
+
+    for (entity, asked) in asked {
+        sheets
+            .entry(entity)
+            .or_insert_with(|| Sheet::of(asked, world));
+    }
+}
+
 impl Waters {
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
         self.sea = sea_in(entities);
@@ -275,23 +326,94 @@ impl Waters {
                         water: water.clone(),
                         scale: standing.scale(),
                         shore: Sounded::of(entity, shores),
+                        is_of_a_room: false,
                     },
                 )
             })
             .collect();
 
-        for (_, gone) in self
-            .sheets
-            .extract_if(.., |entity, sheet| asked.get(entity) != Some(&sheet.asked))
-        {
-            gone.goes(world);
+        are_laid(&mut self.sheets, asked, world);
+        self.follow_the_rooms(entities, world);
+        self.falls.follow(entities, world);
+    }
+
+    fn follow_the_rooms(&mut self, entities: &mut Entities, world: &mut World) {
+        let mut parts = entities.query_filtered::<&Basin, Without<Afar>>();
+
+        let of_the_part = |(entity, room): (Entity, &Room)| {
+            let water = lies_in(parts.get(entities, entity).ok()?, room);
+
+            Some((entity, (water, room.clone())))
+        };
+        let rooms: BTreeMap<Entity, (Water, Room)> = entities
+            .resource::<Basins>()
+            .all()
+            .filter_map(of_the_part)
+            .collect();
+        let asked = rooms
+            .iter()
+            .map(|(entity, (water, _))| {
+                (
+                    *entity,
+                    Asked {
+                        water: water.clone(),
+                        scale: 1.0,
+                        shore: None,
+                        is_of_a_room: true,
+                    },
+                )
+            })
+            .collect();
+
+        are_laid(&mut self.of_rooms, asked, world);
+        self.rooms = rooms
+            .into_iter()
+            .map(|(entity, (_, room))| {
+                let standing = room.standing(self.share_of_a_step);
+                let beneath = self
+                    .of_rooms
+                    .get(&entity)
+                    .filter(|_| !room.is_dry())
+                    .map(|sheet| self.beneath_it(&sheet.asked, &standing, room.bottom()));
+
+                let wet = Wet {
+                    room,
+                    standing,
+                    beneath,
+                };
+
+                (entity, wet)
+            })
+            .collect();
+    }
+
+    pub fn stood_in_rooms(&self) -> BTreeMap<Entity, Vec<Placing>> {
+        let sheets = self.rooms.iter().filter_map(|(entity, wet)| {
+            let sheet = self
+                .of_rooms
+                .get(entity)
+                .filter(|_| wet.beneath.is_some())?;
+
+            Some((*entity, self.placed(*entity, sheet, &wet.standing)?))
+        });
+        let mut stood: BTreeMap<Entity, Vec<Placing>> = BTreeMap::new();
+
+        for (entity, placing) in sheets.chain(self.falls.stood()) {
+            stood.entry(entity).or_default().push(placing);
         }
 
-        for (entity, asked) in asked {
-            self.sheets
-                .entry(entity)
-                .or_insert_with(|| Sheet::of(asked, world));
-        }
+        stood
+    }
+
+    pub fn murk_of_a_room_seen_from(&self, eye: DVec3) -> Option<Fog> {
+        self.rooms
+            .values()
+            .filter_map(|wet| wet.beneath.as_ref()?.murk_seen_from(eye))
+            .max_by(|one, other| one.level.total_cmp(&other.level))
+    }
+
+    pub fn is_kept_dry(&self, eye: DVec3) -> bool {
+        self.rooms.values().any(|wet| wet.room.keeps_dry(eye))
     }
 
     pub fn reach_of(&self, entity: Entity) -> Option<[Vec3; 2]> {
@@ -316,25 +438,43 @@ impl Waters {
     }
 
     pub fn beneath(&self, entity: Entity, standing: &Standing) -> Option<Beneath> {
-        let Asked { water, shore, .. } = &self.sheets.get(&entity)?.asked;
+        let asked = &self.sheets.get(&entity)?.asked;
 
+        Some(self.beneath_it(asked, standing, f64::NEG_INFINITY))
+    }
+
+    fn beneath_it(
+        &self,
+        Asked { water, shore, .. }: &Asked,
+        standing: &Standing,
+        bottom: f64,
+    ) -> Beneath {
         let sea = self
             .sea
             .clone()
             .filter(|_| water.ripples > 0.0)
             .map(|sea| (sea, f64::from(water.ripples), shore.clone()));
 
-        Some(Beneath {
+        Beneath {
             sea,
             from_the_sheet: standing.turned.inverse(),
             at: standing.at,
             half: half_of(water),
+            bottom,
             murk: filled(water).murk(standing.at.y),
-        })
+        }
     }
 
     pub fn stood(&self, entity: Entity, standing: &Standing) -> Option<Placing> {
-        let Sheet { asked, made } = self.sheets.get(&entity)?;
+        self.placed(entity, self.sheets.get(&entity)?, standing)
+    }
+
+    fn placed(
+        &self,
+        entity: Entity,
+        Sheet { asked, made }: &Sheet,
+        standing: &Standing,
+    ) -> Option<Placing> {
         let made = made.as_ref()?;
         let still = Placing {
             whose: u64::from(entity.index_u32()) << 32,
@@ -389,6 +529,7 @@ impl Beneath {
         let within = self.from_the_sheet * (eye - self.at).as_vec3();
 
         f64::from(within.y) < risen
+            && eye.y >= self.bottom
             && within.x.abs() <= self.half.x
             && within.z.abs() <= self.half.z
     }

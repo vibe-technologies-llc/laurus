@@ -30,7 +30,7 @@ use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears, ScoreId};
 use laurus_core::{Reading, span};
 use laurus_interface::{Interface, Rect};
-use laurus_physics::{Forms, Shard, Tracks, Trodden, bytes_of_solids};
+use laurus_physics::{Basin, Forms, Opening, Shard, Tracks, Trodden, bytes_of_solids};
 use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
@@ -662,6 +662,18 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
         .collect()
 }
 
+fn reach_of_a_basin(basin: &Basin) -> [Vec3; 2] {
+    let half = DVec3::from(basin.size).as_vec3() * 0.5;
+
+    [-half, half]
+}
+
+fn reach_of_an_opening(opening: &Opening) -> [Vec3; 2] {
+    let half = Vec3::new(opening.wide, opening.high, 0.0) * 0.5;
+
+    [-half, half]
+}
+
 impl Shown {
     fn wholly_seen_by<'a>(
         &'a self,
@@ -683,11 +695,14 @@ impl Shown {
     }
 
     fn scene_seen_from<'a>(&'a self, eye: DVec3, waters: &'a Waters, rivers: &Rivers) -> Scene<'a> {
-        let beneath = self
-            .under_water
-            .iter()
-            .find_map(|beneath| beneath.murk_seen_from(eye))
-            .or_else(|| rivers.murk_seen_from(eye));
+        let of_open_water = || {
+            self.under_water
+                .iter()
+                .find_map(|beneath| beneath.murk_seen_from(eye))
+                .or_else(|| rivers.murk_seen_from(eye))
+                .filter(|_| !waters.is_kept_dry(eye))
+        };
+        let beneath = waters.murk_of_a_room_seen_from(eye).or_else(of_open_water);
 
         Scene {
             placings: self.placed.placings(),
@@ -1052,6 +1067,8 @@ impl Stage {
                 .or_else(|| self.shapes.reach_of(world, entity))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)
+                .or_else(|| world.get(entity).map(reach_of_a_basin))
+                .or_else(|| world.get(entity).map(reach_of_an_opening))
                 .or_else(|| world.get(entity).map(reach_of_a_decal))
                 .or_else(|| world.get(entity).map(reach_of_particles))?,
         })
@@ -2400,6 +2417,8 @@ impl Stage {
             With<scene::Terrain>,
             With<scene::Water>,
             With<scene::River>,
+            With<Basin>,
+            With<Opening>,
             With<scene::Strewn>,
             With<Video>,
             With<scene::Sprite>,

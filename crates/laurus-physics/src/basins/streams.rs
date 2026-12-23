@@ -1,14 +1,65 @@
 use std::f64::consts::TAU;
 
-use glam::DVec3;
+use bevy_ecs::entity::Entity;
+use glam::{DVec3, Vec2, Vec3Swizzles as _};
+use laurus_core::sea::smoothly;
 
 use super::running::Ran;
+use crate::stirs::Stir;
 
 const WIDENS_A_METRE: f64 = 0.2;
 const TOO_SLOW_TO_FEEL: f64 = 0.05;
 const RUNS_UPRIGHT_FROM: f64 = 0.7;
+const FOAMS_FROM: f64 = 1.0;
+const FOAMS_WHOLLY_FROM: f64 = 6.0;
+const NARROWEST_FOAM: f64 = 0.12;
+const GOES_ON_ONCE_LANDED: f64 = 0.3;
 
 impl Ran {
+    pub const fn runs_down(&self) -> bool {
+        self.toward.y < -RUNS_UPRIGHT_FROM
+    }
+
+    pub fn seconds_it_falls(&self, from: f64, gravity: f64) -> f64 {
+        let falls = self
+            .lands_at
+            .map_or(0.0, |lands_at| (from - lands_at).max(0.0));
+
+        (2.0 * falls / gravity).sqrt()
+    }
+
+    pub(crate) fn foams(&self, opening: Entity, gravity: f64) -> Option<Stir> {
+        let lands_at = self.lands_at?;
+        let seconds = self.seconds_it_falls(self.from.y, gravity);
+        let falls_at = gravity * seconds;
+        let churn = smoothly(
+            FOAMS_FROM,
+            FOAMS_WHOLLY_FROM,
+            self.metres_a_second.hypot(falls_at),
+        );
+        let onward = self.toward.with_y(0.0);
+        let aside = onward.cross(DVec3::Y).normalize_or(DVec3::X);
+        let thick = if self.runs_down() {
+            self.wide
+        } else {
+            self.high()
+        };
+        let half = DVec3::new(self.wide, 0.0, thick * GOES_ON_ONCE_LANDED)
+            .max(DVec3::splat(NARROWEST_FOAM));
+
+        (churn > 0.0).then(|| Stir {
+            whose: opening.to_bits(),
+            at: (self.from + onward * self.metres_a_second * seconds).with_y(lands_at),
+            right: aside.xz().as_vec2(),
+            half: half.xz().as_vec2() * 0.5,
+            carried: Vec2::ZERO,
+            draught: 0.0,
+            churn: churn as f32,
+            is_round: self.runs_down(),
+            is_a_piece: true,
+        })
+    }
+
     fn high(&self) -> f64 {
         let high = self.highest - self.lowest;
 
@@ -90,6 +141,7 @@ mod tests {
         lowest: 0.0,
         highest: 1.0,
         lands_at: Some(0.4),
+        basins: [None; 2],
     };
 
     #[test]

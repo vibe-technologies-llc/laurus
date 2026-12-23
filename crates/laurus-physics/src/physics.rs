@@ -645,6 +645,10 @@ impl Physics {
             .groups(self.layers.past(past.layers))
     }
 
+    pub fn weighs_down(&self) -> f64 {
+        -self.world.gravity.y
+    }
+
     pub fn ray(&self, from: DVec3, toward: Vec3, farthest: f64, past: Past<'_>) -> Option<Met> {
         let toward = self.along(toward).try_normalize()?;
         let is_met = past.predicate();

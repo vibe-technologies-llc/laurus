@@ -32,6 +32,7 @@ paths:
   - "crates/laurus-render/shaders/lit.slang"
   - "crates/laurus-render/shaders/blended.slang"
   - "crates/laurus-runtime/src/water.rs"
+  - "crates/laurus-runtime/src/water/**"
   - "crates/laurus-runtime/src/rivers.rs"
   - "crates/laurus-runtime/src/flooding.rs"
   - "crates/laurus-runtime/src/flooding/**"
@@ -39,6 +40,7 @@ paths:
   - "crates/laurus-runtime/tests/water.rs"
   - "crates/laurus-scene/src/parts.rs"
   - "scenes/cove.toml"
+  - "scenes/lock.toml"
 ---
 
 # Water
@@ -208,8 +210,22 @@ paths:
   amount and the doors by their parts (`flooding.rs`, `a_script_reads_the_water_and_hears_as_it_comes_over_a_gauge_and_goes`).
 - **It goes by the step**, the same to the bit at every frame rate and on a tape (`a_lock_let_into_a_cellar_stands_the_same_to_the_bit_at_every_frame_rate`). In the first step it is seen in, a room holds still, for what stands in it is not
   found before the next, so a game that comes back from a save is one step behind and else the same (`a_flood_goes_on_from_a_save_as_it_went_on_without_one_and_no_gauge_tells_twice`).
-- **Who joined runs no water** (`are_told_of`): the amounts come with the parts the host tells, the levels follow from them there, and the streams are worked out there for what they push
+- **Who joined runs no water** (`are_told_of`): the amounts come with the parts the host tells, the levels follow from them there, eased over a few steps, and the streams are worked out there for what they push
   (`who_joined_sees_the_levels_of_the_host_and_runs_no_water_of_their_own`).
+
+### Seen
+
+- **The water of a room is a sheet as any other** (`Waters::follow_the_rooms`), as wide as its box and level, moved up and down with nothing made anew, eased between two steps and left out where it is dry.
+  The walls it is drawn into hide its edge. With `ripples` at 0 no wind reaches it and it is two triangles until something stirs it, when it takes the rings, the wake and the foam of any water. An eye between
+  its level and its bottom is under water, in the editor too (`a_room_shows_the_water_it_holds_and_an_eye_in_it_is_under_water_before_a_step_is_taken`); one in a dry room under the sea is not
+  (`an_eye_in_a_cave_that_keeps_the_sea_out_is_in_the_air`), though the sheet of a sea that passes through the room itself is still seen, and what is seen through its opening is the sea with no face to it.
+- **Water that comes through above the lower level falls as a sheet, or as a rope through a floor** (`Falling`, `Falls`): a shell along the path its speed and its weight give it, thinning as it falls,
+  dressed as a river that `runs`, so it is white where it is steep. Its shape is laid anew only as a measure of it changes by some 12% and stretched to it meanwhile
+  (`a_shape_is_laid_anew_only_as_the_water_changes_by_much`). Where it is gone outside it falls on what stands below, by a ray. It meets nothing on its way and splashes no drops; a game puts `particles` there.
+- **Where it lands, or where it comes in drowned, it foams** (`Ran::foams`): a stir that churns and rocks nothing.
+- **What it leaves out**: walls that dry after it are not wet, since what is wet is told to the shaders of a scene as a whole and not of a place (`weather.md`); nor does a sheet end where a room is not a box,
+  so one of another shape is made of several with an `opening` as wide as they meet. In a flat scene seen from above nothing falls and so no water runs, and none of it was made for one seen from the side.
+- `scenes/lock.toml` shows all of it: sluices a script draws, a raft that rises, and a cellar whose door is opened on it.
 
 ## Rings and wakes
 

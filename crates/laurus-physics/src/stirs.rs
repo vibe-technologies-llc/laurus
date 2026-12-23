@@ -311,6 +311,10 @@ pub fn waters_are_stirred(
         stirred.stirs.extend(washed);
     }
 
+    let foam = basins.foam(wide(physics.world.gravity).length());
+
+    moves |= !foam.is_empty();
+    stirred.stirs.extend(foam);
     stirs.wakes.hear(&stirred, clock.passed.as_secs_f64());
     stirs.hears(stirred, moves);
 }

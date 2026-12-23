@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_physics::{
@@ -592,4 +594,60 @@ fn one_that_is_told_of_its_water_runs_none_and_still_feels_the_stream() {
 
     assert_eq!(holds(&yard, full), 150.0);
     assert!(runs(&yard, door).expect("it runs").metres_a_second > 3.0);
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_a_step_with_many_rooms_costs() {
+    const STEPS: usize = 600;
+
+    for (rooms, crates) in [(1, 0), (20, 0), (200, 0), (200, 2)] {
+        let milliseconds = [false, true].map(|are_wet| {
+            let mut yard = Yard::empty();
+
+            for number in 0..rooms {
+                let x = f64::from(number) * 10.0;
+
+                yard.put((at([x, -0.25, 0.0]), slab([10.0, 0.5, 10.0])));
+
+                for side in [-1.0, 1.0] {
+                    yard.put((at([x, 1.5, side * 5.1]), slab([10.0, 3.0, 0.2])));
+                    yard.put((at([x + 5.0, 1.5, side * 3.0]), slab([0.2, 3.0, 4.0])));
+                }
+
+                for one in 0..crates {
+                    yard.put((
+                        at([x, 0.5, f64::from(one) * 2.0 - 1.0]),
+                        wood([0.8; 3], 400.0),
+                        Body::default(),
+                    ));
+                }
+
+                if are_wet {
+                    yard.put((
+                        at([x, 1.5, 0.0]),
+                        holding([10.0, 3.2, 10.0], f64::from(number % 5) * 50.0),
+                    ));
+                    yard.put((
+                        Place {
+                            bearing: 90.0,
+                            ..at([x + 5.0, 1.0, 0.0])
+                        },
+                        door(2.0, 2.0),
+                    ));
+                }
+            }
+
+            yard.steps(10);
+
+            let began = Instant::now();
+
+            yard.steps(STEPS);
+            began.elapsed().as_secs_f64() * 1000.0 / STEPS as f64
+        });
+
+        println!(
+            "{rooms} rooms, {crates} crates in each: {milliseconds:.3?} ms a step, dry and wet"
+        );
+    }
 }

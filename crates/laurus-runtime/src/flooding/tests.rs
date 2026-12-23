@@ -305,3 +305,72 @@ basin = { size = [0.8, 0.8, 0.8], holds = 2.0 }
     assert!(water_over(&game.world, DVec3::new(1.8, 0.02, 1.8)).is_some());
     assert_eq!(game.world.resource::<Clock>().steps, 200);
 }
+
+#[test]
+fn a_wall_that_breaks_floods_the_room_behind_it_through_the_hole_that_is_there() {
+    const A_WALL: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.wall]
+place.at = [0.0, 1.2, 0.0]
+model.file = "models/wall.glb"
+solid.size = [4.0, 2.4, 0.24]
+breaks = { struck_over = 150.0, pieces = 56, seed = 3, reaches = 0.4, holds_below = 0.4, goes_after = 0.0 }
+
+[entities.full]
+place.at = [0.0, 1.4, -2.0]
+basin = { size = [4.0, 3.0, 4.0], holds = 24.0 }
+
+[entities.empty]
+place.at = [0.0, 1.4, 4.0]
+basin = { size = [8.0, 3.0, 8.0] }
+
+[entities.hole]
+place = { at = [0.0, 1.2, 0.0], bearing = 180.0 }
+opening = { wide = 4.0, high = 2.4, closed_by = "wall" }
+"#;
+
+    let mut game = cut::begun(&scene_of(A_WALL));
+    let runs = |game: &Game| {
+        game.world
+            .resource::<Basins>()
+            .runs_through(entity(game, "hole"))
+            .copied()
+    };
+
+    plays_until(&mut game, A_SIXTIETH, 10);
+
+    let held = holds(&game, "full");
+
+    assert_eq!((runs(&game), holds(&game, "empty")), (None, 0.0));
+
+    let wall = entity(&game, "wall");
+
+    is_struck(
+        &mut game.world,
+        wall,
+        Blow {
+            at: DVec3::new(0.9, 0.9, 0.12),
+            impulse: DVec3::NEG_Z * 400.0,
+        },
+    );
+    plays_until(&mut game, A_SIXTIETH, 40);
+
+    let ran = runs(&game).expect("it runs through the hole");
+
+    assert!(ran.wide * (ran.highest - ran.lowest) < 4.0, "{ran:?}");
+    assert!(ran.toward.z > 0.99, "{ran:?}");
+
+    plays_until(&mut game, A_SIXTIETH, 1200);
+
+    let all = holds(&game, "full") + holds(&game, "empty");
+
+    assert!(holds(&game, "empty") > 1.0);
+    assert!((all - held).abs() < 1e-3, "{all} of {held}");
+    assert!(level(&game, "full") > level(&game, "empty"));
+}

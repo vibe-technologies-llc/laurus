@@ -1,3 +1,4 @@
+use bevy_ecs::entity::Entity;
 use glam::DVec3;
 
 use super::{
@@ -35,6 +36,7 @@ pub struct Ran {
     pub lowest: f64,
     pub highest: f64,
     pub lands_at: Option<f64>,
+    pub basins: [Option<Entity>; 2],
 }
 
 #[derive(Clone, Copy, Default)]
@@ -296,6 +298,7 @@ pub(crate) fn runs_between(
         lowest: rushes.lowest,
         highest: rushes.highest,
         lands_at: Some(levels[lower]).filter(|level| level.is_finite()),
+        basins: [None; 2],
     })
 }
 
