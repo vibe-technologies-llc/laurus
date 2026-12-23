@@ -299,7 +299,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float parallax = length(was - (here + moved.xy));
         Past behind = pastBehind(was, moved.z, surfaceFacing, unfolded(turned.xy), roughness);
 
-
         mirroredPast = lerp(mirroredPast, behind.mirrored, behind.share);
         framesMirrored = min(
             lerp(framesMirrored, behind.moments.w, behind.share),

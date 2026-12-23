@@ -1,0 +1,7 @@
+laurus = "material"
+version = 1
+
+colour = [0.5, 0.5, 0.5]
+roughness = 0.4
+glow = [1.0, 0.28, 0.04]
+nits = 1200.0

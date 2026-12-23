@@ -1,0 +1,24 @@
+laurus = "scene"
+version = 1
+
+[entities.body]
+static = {}
+model = {
+    file = "models/home.glb",
+    wears = """
+wall: materials/plaster-rose.toml
+frame: materials/frame.toml
+room: materials/room.toml
+stone: materials/stone.toml
+paint: materials/paint-green.toml
+brass: materials/brass.toml
+zinc: materials/zinc.toml
+slate: materials/slate.toml
+clay: materials/clay.toml
+"""
+}
+
+[entities.solid-1]
+static = {}
+place.at = [4.0, 5.4, -4.0]
+solid.size = [8, 10.8, 8.0]

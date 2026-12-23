@@ -1,0 +1,4 @@
+laurus = "project"
+version = 2
+name = "Night Street"
+opens = "street.toml"

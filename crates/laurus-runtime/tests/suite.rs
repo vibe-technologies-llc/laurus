@@ -53,6 +53,7 @@ mod sprites;
 mod staging;
 mod standing;
 mod starting;
+mod street;
 mod strewn;
 mod tagged;
 mod taskbar;

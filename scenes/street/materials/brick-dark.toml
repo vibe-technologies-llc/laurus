@@ -1,0 +1,5 @@
+laurus = "material"
+version = 1
+
+after = "materials/brick.toml"
+colour = [0.5, 0.52, 0.56]

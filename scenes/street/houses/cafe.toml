@@ -1,0 +1,63 @@
+laurus = "scene"
+version = 1
+
+[entities.body]
+static = {}
+model = {
+    file = "models/cafe.glb",
+    wears = """
+paint: materials/paint-green.toml
+glass: materials/glass.toml
+tile: materials/tile.toml
+stone: materials/stone.toml
+brass: materials/brass.toml
+zinc: materials/zinc.toml
+wall: materials/brick.toml
+frame: materials/frame.toml
+room: materials/room.toml
+slate: materials/slate.toml
+clay: materials/clay.toml
+awning: materials/awning.toml
+iron: materials/iron.toml
+boards: materials/boards.toml
+inside: materials/inside.toml
+wood: materials/wood.toml
+cushion: materials/cushion.toml
+goods: materials/goods.toml
+shelf: materials/shelf.toml
+bottle: materials/bottle.toml
+top: materials/top.toml
+chrome: materials/chrome.toml
+china: materials/china.toml
+glassy: materials/bottle.toml
+cane: materials/cane.toml
+opal: materials/opal.toml
+enamel: materials/enamel.toml
+bulb: materials/bulb.toml
+"""
+}
+
+[entities.solid-1]
+static = {}
+place.at = [5.0, 6.4, -6.6]
+solid.size = [10, 12.8, 2.8]
+
+[entities.solid-2]
+static = {}
+place.at = [2.4, 1.5, -0.075]
+solid.size = [4.8, 3, 0.25]
+
+[entities.solid-3]
+static = {}
+place.at = [8.025, 1.5, -0.075]
+solid.size = [3.95, 3, 0.25]
+
+[entities.solid-4]
+static = {}
+place.at = [5.0, 0.025, -2.6]
+solid.size = [10, 0.05, 5.2]
+
+[entities.solid-5]
+static = {}
+place.at = [5.425, 1.5, -0.725]
+solid.size = [1.25, 3, 0.15]

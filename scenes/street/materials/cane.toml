@@ -1,0 +1,5 @@
+laurus = "material"
+version = 1
+
+colour = [0.4, 0.25, 0.11]
+roughness = 0.6

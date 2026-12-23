@@ -1,0 +1,11 @@
+laurus = "material"
+version = 1
+
+colour = [0.6, 0.4, 0.19]
+colour_picture = "pictures/plaster.webp"
+roughness = 1.0
+finish_picture = "pictures/plaster-finish.webp"
+relief_picture = "pictures/plaster-relief.webp"
+stands_out = 1.0
+across = 0.4167
+down = 0.4167

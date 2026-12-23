@@ -1,0 +1,8 @@
+laurus = "material"
+version = 1
+
+colour = [0.03, 0.03, 0.03]
+roughness = 0.18
+glow = [1.0, 1.0, 1.0]
+nits = 45.0
+glow_picture = "pictures/steamed.webp"

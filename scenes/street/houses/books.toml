@@ -1,0 +1,51 @@
+laurus = "scene"
+version = 1
+
+[entities.body]
+static = {}
+model = {
+    file = "models/books.glb",
+    wears = """
+paint: materials/paint-burgundy.toml
+glass: materials/glass.toml
+tile: materials/tile.toml
+stone: materials/stone.toml
+brass: materials/brass.toml
+zinc: materials/zinc.toml
+gilt: materials/gilt.toml
+iron: materials/iron.toml
+bulb: materials/bulb.toml
+wall: materials/plaster-ochre.toml
+frame: materials/frame.toml
+room: materials/room.toml
+slate: materials/slate.toml
+boards: materials/boards.toml
+inside: materials/inside-dark.toml
+shelf: materials/shelf.toml
+goods: materials/goods.toml
+enamel: materials/enamel.toml
+"""
+}
+
+[entities.solid-1]
+static = {}
+place.at = [4.5, 6.1, -4.0]
+solid.size = [9, 12.2, 8.0]
+
+[entities.over-the-sign-1]
+name = "A lamp over the sign"
+place = { at = [1.6, 3.86, 0.6], pitch = -72.0 }
+lamp = { lumens = 150.0, kelvin = 2500.0, radius = 0.03 }
+spot = { inner = 30.0, outer = 62.0 }
+
+[entities.over-the-sign-2]
+name = "A lamp over the sign"
+place = { at = [4.5, 3.86, 0.6], pitch = -72.0 }
+lamp = { lumens = 150.0, kelvin = 2500.0, radius = 0.03 }
+spot = { inner = 30.0, outer = 62.0 }
+
+[entities.over-the-sign-3]
+name = "A lamp over the sign"
+place = { at = [7.4, 3.86, 0.6], pitch = -72.0 }
+lamp = { lumens = 150.0, kelvin = 2500.0, radius = 0.03 }
+spot = { inner = 30.0, outer = 62.0 }

@@ -1,0 +1,11 @@
+laurus = "material"
+version = 1
+
+colour = [0.85, 0.85, 0.87]
+colour_picture = "pictures/granite.webp"
+roughness = 1.0
+finish_picture = "pictures/granite-finish.webp"
+relief_picture = "pictures/granite-relief.webp"
+stands_out = 1.0
+across = 1.0
+down = 1.0

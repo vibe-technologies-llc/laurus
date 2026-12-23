@@ -1,0 +1,734 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -9.0
+sun_bearing = 310.0
+
+[clouds]
+covers = 0.9
+level = 700.0
+
+[fog]
+visibility = 900.0
+thins_over = 25.0
+forward = 0.75
+
+[wind]
+toward = 20.0
+speed = 1.5
+
+[weather]
+rain = 0.6
+wet = 1.0
+pools = 0.85
+puddles = 0.5
+clouds = 1.0
+visibility = 650.0
+wind = 2.5
+
+[entities.ground]
+static = {}
+model = {
+    file = "models/ground.glb",
+    wears = """
+setts: materials/setts.toml
+slabs: materials/slabs.toml
+granite: materials/granite.toml
+iron: materials/iron.toml
+pit: materials/pit.toml
+"""
+}
+
+[entities.road]
+place.at = [0.0, -0.485, -20.0]
+solid.size = [60.0, 1.0, 80.0]
+
+[entities.pavement-left]
+place.at = [-4.5, -0.13, -17.0]
+solid.size = [3.0, 0.5, 60.0]
+
+[entities.pavement-right]
+place.at = [4.5, -0.13, -17.0]
+solid.size = [3.0, 0.5, 60.0]
+
+[entities.left-plaster-1]
+from = "houses/plaster.toml"
+place = { at = [-5.4, 0.0, 13.0], bearing = 270.0 }
+
+[entities.left-cafe]
+from = "houses/cafe.toml"
+place = { at = [-5.4, 0.0, 5.0], bearing = 270.0 }
+
+[entities.left-bar]
+from = "houses/bar.toml"
+place = { at = [-5.4, 0.0, -5.0], bearing = 270.0 }
+
+[entities.left-brick-1]
+from = "houses/brick.toml"
+place = { at = [-5.4, 0.0, -13.0], bearing = 270.0 }
+
+[entities.left-plaster-2]
+from = "houses/plaster.toml"
+place = { at = [-5.4, 0.0, -22.0], bearing = 270.0 }
+
+[entities.left-brick-2]
+from = "houses/brick.toml"
+place = { at = [-5.4, 0.0, -30.0], bearing = 270.0 }
+
+[entities.left-plaster-3]
+from = "houses/plaster.toml"
+place = { at = [-5.4, 0.0, -39.0], bearing = 270.0 }
+
+[entities.right-brick-1]
+from = "houses/brick.toml"
+place = { at = [5.4, 0.0, 5.0], bearing = 90.0 }
+
+[entities.right-books]
+from = "houses/books.toml"
+place = { at = [5.4, 0.0, -4.0], bearing = 90.0 }
+
+[entities.right-plaster-1]
+from = "houses/plaster.toml"
+place = { at = [5.4, 0.0, -12.0], bearing = 90.0 }
+
+[entities.right-hotel]
+from = "houses/hotel.toml"
+place = { at = [5.4, 0.0, -21.0], bearing = 90.0 }
+
+[entities.right-brick-2]
+from = "houses/brick.toml"
+place = { at = [5.4, 0.0, -30.0], bearing = 90.0 }
+
+[entities.right-plaster-2]
+from = "houses/plaster.toml"
+place = { at = [5.4, 0.0, -38.0], bearing = 90.0 }
+
+[entities.right-brick-3]
+from = "houses/brick.toml"
+place = { at = [5.4, 0.0, -47.0], bearing = 90.0 }
+
+[entities.far-closer]
+from = "houses/closer.toml"
+place.at = [-9.0, 0.0, -56.0]
+
+[entities.near-closer]
+from = "houses/closer.toml"
+place = { at = [9.0, 0.0, 13.2], bearing = 180.0 }
+
+[entities."left-plaster-2/body"]
+model.wears = """
+wall: materials/plaster-cream.toml
+frame: materials/frame.toml
+room: materials/room.toml
+stone: materials/stone.toml
+paint: materials/paint-blue.toml
+brass: materials/brass.toml
+zinc: materials/zinc.toml
+slate: materials/slate.toml
+clay: materials/clay.toml
+"""
+
+[entities."right-brick-1/body"]
+model.wears = """
+wall: materials/brick.toml
+shutter: materials/shutter.toml
+iron: materials/iron.toml
+stone: materials/stone.toml
+paint: materials/paint-green.toml
+room: materials/room.toml
+brass: materials/brass.toml
+frame: materials/frame.toml
+zinc: materials/zinc.toml
+slate: materials/slate.toml
+clay: materials/clay.toml
+"""
+
+[entities."right-plaster-1/body"]
+model.wears = """
+wall: materials/plaster-grey.toml
+frame: materials/frame.toml
+room: materials/room.toml
+stone: materials/stone.toml
+paint: materials/paint-burgundy.toml
+brass: materials/brass.toml
+zinc: materials/zinc.toml
+slate: materials/slate.toml
+clay: materials/clay.toml
+"""
+
+[entities."left-brick-2/body"]
+model.wears = """
+wall: materials/brick-pale.toml
+shutter: materials/shutter.toml
+iron: materials/iron.toml
+stone: materials/stone.toml
+paint: materials/paint-black.toml
+room: materials/room.toml
+brass: materials/brass.toml
+frame: materials/frame.toml
+zinc: materials/zinc.toml
+slate: materials/slate.toml
+clay: materials/clay.toml
+"""
+
+[entities.far-left]
+from = "houses/brick.toml"
+place.at = [-18.0, 0.0, -56.0]
+
+[entities.far-right]
+from = "houses/plaster.toml"
+place.at = [9.0, 0.0, -56.0]
+
+[entities.end-left]
+place.at = [-18.0, 4.0, -51.0]
+solid.size = [1.0, 8.0, 14.0]
+
+[entities.end-right]
+place.at = [18.0, 4.0, -51.0]
+solid.size = [1.0, 8.0, 14.0]
+
+[entities.lamp-1]
+static = {}
+place.at = [0.0, 0.0, 2.5]
+model = {
+    file = "models/lamp.glb",
+    wears = """
+iron: materials/iron.toml
+enamel: materials/enamel.toml
+lit: materials/lit.toml
+"""
+}
+
+[entities.light-1]
+parent = "lamp-1"
+place = { at = [0.0, 5.86, 0.0], pitch = -90.0 }
+lamp = { lumens = 10500.0, kelvin = 2350.0, radius = 0.09 }
+spot = { inner = 58.0, outer = 84.0 }
+
+[entities.lamp-2]
+static = {}
+place.at = [0.0, 0.0, -10.5]
+model = {
+    file = "models/lamp.glb",
+    wears = """
+iron: materials/iron.toml
+enamel: materials/enamel.toml
+lit: materials/lit.toml
+"""
+}
+
+[entities.light-2]
+parent = "lamp-2"
+place = { at = [0.0, 5.86, 0.0], pitch = -90.0 }
+lamp = { lumens = 10500.0, kelvin = 2350.0, radius = 0.09 }
+spot = { inner = 58.0, outer = 84.0 }
+
+[entities.lamp-3]
+static = {}
+place.at = [0.0, 0.0, -24.5]
+model = {
+    file = "models/lamp.glb",
+    wears = """
+iron: materials/iron.toml
+enamel: materials/enamel.toml
+lit: materials/lit.toml
+"""
+}
+
+[entities.light-3]
+parent = "lamp-3"
+place = { at = [0.0, 5.86, 0.0], pitch = -90.0 }
+lamp = { lumens = 10500.0, kelvin = 2350.0, radius = 0.09 }
+spot = { inner = 58.0, outer = 84.0 }
+
+[entities.lamp-4]
+static = {}
+place.at = [0.0, 0.0, -38.5]
+model = {
+    file = "models/lamp.glb",
+    wears = """
+iron: materials/iron.toml
+enamel: materials/enamel.toml
+lit: materials/lit.toml
+"""
+}
+
+[entities.light-4]
+parent = "lamp-4"
+place = { at = [0.0, 5.86, 0.0], pitch = -90.0 }
+lamp = { lumens = 10500.0, kelvin = 2350.0, radius = 0.09 }
+spot = { inner = 58.0, outer = 84.0 }
+
+[entities.sign-hotel]
+static = {}
+place = { at = [4.45, 5.0, -20.3], bearing = 180.0 }
+model = {
+    file = "models/sign-hotel.glb",
+    wears = """
+iron: materials/iron.toml
+face: materials/face-red.toml
+red: materials/neon-red.toml
+white: materials/neon-white.toml
+"""
+}
+
+[entities.sign-hotel-t]
+name = "The letter that fails"
+parent = "sign-hotel"
+model = {
+    file = "models/sign-hotel-t.glb",
+    wears = """
+red: materials/neon-red.toml
+"""
+}
+script.file = "scripts/fails.rhai"
+
+[entities.sign-bar]
+static = {}
+place.at = [-4.1, 3.75, -8.0]
+model = {
+    file = "models/sign-bar.glb",
+    wears = """
+iron: materials/iron.toml
+face: materials/face-blue.toml
+blue: materials/neon-blue.toml
+pink: materials/neon-pink.toml
+"""
+}
+
+[entities.sign-cafe]
+static = {}
+place = { at = [-5.57, 1.9, -2.9], bearing = 270.0 }
+model = {
+    file = "models/sign-cafe.glb",
+    wears = """
+amber: materials/neon-amber.toml
+white: materials/neon-white.toml
+iron: materials/iron.toml
+"""
+}
+
+[entities.sign-cross]
+static = {}
+place.at = [-4.45, 3.6, -31.2]
+model = {
+    file = "models/sign-cross.glb",
+    wears = """
+iron: materials/iron.toml
+green: materials/neon-green.toml
+"""
+}
+
+[entities.bicycle]
+static = {}
+place = { at = [5.05, 0.14, -4.9], bearing = 90.0, roll = 0.0 }
+model = {
+    file = "models/bicycle.glb",
+    wears = """
+tyre: materials/tyre.toml
+chrome: materials/chrome.toml
+enamel: materials/enamel.toml
+coat: materials/paint-blue.toml
+iron: materials/iron.toml
+shelf: materials/shelf.toml
+"""
+}
+solid.size = [1.7, 2.0, 0.4]
+
+[entities.terrace]
+static = {}
+place = { at = [-4.55, 0.14, 4.0], bearing = 270.0 }
+model = {
+    file = "models/terrace.glb",
+    wears = """
+top: materials/top.toml
+iron: materials/iron.toml
+glassy: materials/bottle.toml
+china: materials/china.toml
+opal: materials/opal.toml
+wood: materials/wood.toml
+cane: materials/cane.toml
+"""
+}
+
+[entities.table-1]
+parent = "terrace"
+place.at = [0, 0.37, 0]
+solid = { shape = "cylinder", size = [0.66, 0.74, 0.66] }
+
+[entities.chair-1]
+parent = "terrace"
+place.at = [-0.551, 0.45, 0.097]
+solid = { shape = "cylinder", size = [0.44, 0.9, 0.44] }
+
+[entities.chair-2]
+parent = "terrace"
+place.at = [0.551, 0.45, -0.097]
+solid = { shape = "cylinder", size = [0.44, 0.9, 0.44] }
+
+[entities.table-2]
+parent = "terrace"
+place.at = [1.75, 0.37, 0.12]
+solid = { shape = "cylinder", size = [0.66, 0.74, 0.66] }
+
+[entities.chair-3]
+parent = "terrace"
+place.at = [1.209, 0.45, -0.025]
+solid = { shape = "cylinder", size = [0.44, 0.9, 0.44] }
+
+[entities.chair-4]
+parent = "terrace"
+place.at = [2.291, 0.45, 0.265]
+solid = { shape = "cylinder", size = [0.44, 0.9, 0.44] }
+
+[entities.table-3]
+parent = "terrace"
+place.at = [3.5, 0.37, -0.05]
+solid = { shape = "cylinder", size = [0.66, 0.74, 0.66] }
+
+[entities.chair-5]
+parent = "terrace"
+place.at = [2.942, 0.45, -0.001]
+solid = { shape = "cylinder", size = [0.44, 0.9, 0.44] }
+
+[entities.chair-6]
+parent = "terrace"
+place.at = [4.058, 0.45, -0.099]
+solid = { shape = "cylinder", size = [0.44, 0.9, 0.44] }
+
+[entities.planter-1]
+static = {}
+place = { at = [-5.0, 0.14, -4.4], bearing = 90.0 }
+model = {
+    file = "models/planter.glb",
+    wears = """
+paint: materials/paint-green.toml
+soil: materials/soil.toml
+iron: materials/iron.toml
+leaf: materials/leaf.toml
+"""
+}
+solid.size = [0.94, 1.6, 0.4]
+
+[entities.planter-2]
+static = {}
+place = { at = [5.05, 0.14, 2.2], bearing = 90.0 }
+model = {
+    file = "models/planter.glb",
+    wears = """
+paint: materials/paint-burgundy.toml
+soil: materials/soil.toml
+iron: materials/iron.toml
+leaf: materials/leaf.toml
+"""
+}
+solid.size = [0.94, 1.6, 0.4]
+
+[entities.flagpole]
+static = {}
+place = { at = [5.4, 4.05, -25.5], bearing = 270.0 }
+model = {
+    file = "models/flagpole.glb",
+    wears = """
+wood: materials/wood.toml
+brass: materials/brass.toml
+iron: materials/iron.toml
+"""
+}
+
+[entities.flag]
+parent = "flagpole"
+place = { at = [0.0, 0.3, 0.52], bearing = 270.0, roll = 0.0 }
+model = { file = "models/flag.glb", wears = "materials/weave.toml" }
+cloth = { weighs = 0.5, drag = 0.6 }
+
+[entities.flag-hoist]
+parent = "flag"
+pin = { at = [0.75, 0.0, 0.0], size = [1.7, 0.02, 0.1] }
+
+[entities.board]
+static = {}
+place = { at = [-3.75, 0.13, -2.2], bearing = 200.0 }
+model = {
+    file = "models/board.glb",
+    wears = """
+shelf: materials/shelf.toml
+slateboard: materials/slateboard.toml
+chalk: materials/chalk.toml
+"""
+}
+solid.size = [0.6, 2.0, 0.5]
+
+[entities.drop-splash]
+name = "What each drop lets go"
+particles = {
+    plays = false,
+    already_going = false,
+    a_second = 0.0,
+    burst = 4,
+    life = 0.3,
+    varies = 0.5,
+    from = "point",
+    speed = 0.9,
+    spread = 60.0,
+    weight = 1.0,
+    drag = 0.5,
+    streaks = 0.008,
+    young_size = 0.003,
+    young_colour = [0.85, 0.88, 0.9],
+    young_opacity = 0.7,
+    ripe_size = 0.003,
+    ripe_colour = [0.85, 0.88, 0.9],
+    ripe_opacity = 0.55,
+    old_size = 0.003,
+    old_colour = [0.85, 0.88, 0.9],
+    ragged = 0.0,
+    number = 9
+}
+
+[entities.awning-drips]
+name = "What runs off the edge of the awning"
+place.at = [-3.72, 2.76, 1.8]
+particles = {
+    a_second = 150.0,
+    life = 1.6,
+    varies = 0.12,
+    from = "box",
+    size = [0.05, 0.02, 5.8],
+    speed = 0.05,
+    spread = 20.0,
+    weight = 1.0,
+    drag = 0.05,
+    streaks = 0.01,
+    strikes = "goes",
+    splashes = "drop-splash",
+    solid = 0.0,
+    ripe = 0.5,
+    young_size = 0.0032,
+    young_colour = [0.85, 0.88, 0.9],
+    young_opacity = 0.75,
+    ripe_size = 0.0032,
+    ripe_colour = [0.85, 0.88, 0.9],
+    ripe_opacity = 0.7,
+    old_size = 0.0032,
+    old_colour = [0.85, 0.88, 0.9],
+    old_opacity = 0.7,
+    ragged = 0.0,
+    number = 1
+}
+
+[entities.canopy-drips]
+name = "What runs off the canopy of the hotel"
+place.at = [4.13, 3.1, -25.5]
+particles = {
+    a_second = 60.0,
+    life = 1.6,
+    varies = 0.12,
+    from = "box",
+    size = [0.04, 0.02, 3.0],
+    speed = 0.05,
+    spread = 20.0,
+    weight = 1.0,
+    drag = 0.05,
+    streaks = 0.01,
+    strikes = "goes",
+    splashes = "drop-splash",
+    solid = 0.0,
+    ripe = 0.5,
+    young_size = 0.0032,
+    young_colour = [0.85, 0.88, 0.9],
+    young_opacity = 0.75,
+    ripe_size = 0.0032,
+    ripe_colour = [0.85, 0.88, 0.9],
+    ripe_opacity = 0.7,
+    old_size = 0.0032,
+    old_colour = [0.85, 0.88, 0.9],
+    old_opacity = 0.7,
+    ragged = 0.0,
+    number = 2
+}
+
+[entities.gutter-drips]
+name = "What the gutter lets over"
+place.at = [5.02, 12.05, -8.4]
+particles = {
+    a_second = 40.0,
+    life = 1.6,
+    varies = 0.12,
+    from = "box",
+    size = [0.05, 0.02, 8.6],
+    speed = 0.05,
+    spread = 20.0,
+    weight = 1.0,
+    drag = 0.05,
+    streaks = 0.01,
+    strikes = "goes",
+    splashes = "drop-splash",
+    solid = 0.0,
+    ripe = 0.5,
+    young_size = 0.0032,
+    young_colour = [0.85, 0.88, 0.9],
+    young_opacity = 0.75,
+    ripe_size = 0.0032,
+    ripe_colour = [0.85, 0.88, 0.9],
+    ripe_opacity = 0.7,
+    old_size = 0.0032,
+    old_colour = [0.85, 0.88, 0.9],
+    old_opacity = 0.7,
+    ragged = 0.0,
+    number = 3
+}
+
+[entities.cafe-spout]
+name = "What a downpipe pours over the pavement"
+place = { at = [-5.18, 0.33, -4.88], bearing = 90.0, pitch = -112.0 }
+particles = {
+    a_second = 260.0,
+    life = 0.5,
+    varies = 0.2,
+    from = "ball",
+    size = [0.05, 0.05, 0.05],
+    speed = 1.1,
+    spread = 12.0,
+    weight = 1.0,
+    drag = 0.1,
+    streaks = 0.03,
+    strikes = "goes",
+    splashes = "drop-splash",
+    solid = 0.0,
+    ripe = 0.5,
+    young_size = 0.005,
+    young_colour = [0.8, 0.84, 0.86],
+    young_opacity = 0.55,
+    ripe_size = 0.006,
+    ripe_colour = [0.8, 0.84, 0.86],
+    ripe_opacity = 0.5,
+    old_size = 0.006,
+    old_colour = [0.8, 0.84, 0.86],
+    old_opacity = 0.4,
+    ragged = 0.3,
+    number = 11
+}
+
+[entities.books-spout]
+name = "What a downpipe pours over the pavement"
+place = { at = [5.18, 0.33, -3.88], bearing = -90.0, pitch = -112.0 }
+particles = {
+    a_second = 260.0,
+    life = 0.5,
+    varies = 0.2,
+    from = "ball",
+    size = [0.05, 0.05, 0.05],
+    speed = 1.1,
+    spread = 12.0,
+    weight = 1.0,
+    drag = 0.1,
+    streaks = 0.03,
+    strikes = "goes",
+    splashes = "drop-splash",
+    solid = 0.0,
+    ripe = 0.5,
+    young_size = 0.005,
+    young_colour = [0.8, 0.84, 0.86],
+    young_opacity = 0.55,
+    ripe_size = 0.006,
+    ripe_colour = [0.8, 0.84, 0.86],
+    ripe_opacity = 0.5,
+    old_size = 0.006,
+    old_colour = [0.8, 0.84, 0.86],
+    old_opacity = 0.4,
+    ragged = 0.3,
+    number = 12
+}
+
+[entities.down-the-street]
+name = "Down the street"
+place = { at = [1.1, 1.65, 10.2], bearing = -2.5, pitch = 2.0 }
+view = { rank = 1, field = 46.0, brighter = -0.3, white = 4000.0, contrast = 1.06 }
+
+[entities.over-a-puddle]
+name = "Low over a puddle"
+place = { at = [-1.6, 0.3, 9.9], bearing = 3.0, pitch = 2.0 }
+view = { rank = 2, field = 48.0, white = 4000.0, contrast = 1.06 }
+
+[entities.shop-window]
+name = "Before the window of the books"
+place = { at = [1.75, 1.5, -0.55], bearing = 85.0, pitch = 4.0 }
+view = { rank = 3, field = 52.0, brighter = -0.6, white = 4000.0, contrast = 1.06 }
+
+[entities.under-the-awning]
+name = "Under the awning of the cafe"
+place = { at = [-4.9, 1.45, 4.4], bearing = 28.0, pitch = 1.0 }
+view = { rank = 4, field = 56.0, white = 4000.0, contrast = 1.06 }
+
+[entities.person]
+place.at = [1.6, 0.1, 9.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "person"
+place.at = [0.0, 1.65, 0.0]
+view = { rank = 10, field = 60.0, white = 4000.0, contrast = 1.06 }
+
+[entities.rain]
+name = "The rain as it is heard"
+place = {}
+sound = { decibels = -14.0, group = "ambience" }
+storm.of = "rain"
+
+[entities.bar-hums]
+name = "The hum of the sign of the bar"
+place.at = [-4.1, 4.2, -8.0]
+sound = {
+    file = "sounds/neon-hum.ogg",
+    loops = true,
+    decibels = -16.0,
+    across = 1.0,
+    group = "ambience"
+}
+
+[entities.hotel-hums]
+name = "The hum of the sign of the hotel"
+place.at = [4.45, 7.3, -20.3]
+sound = {
+    file = "sounds/neon-hum.ogg",
+    loops = true,
+    decibels = -14.0,
+    across = 2.0,
+    group = "ambience"
+}
+
+[entities.awning-heard]
+name = "Drops off the awning, on the stones"
+place.at = [-3.72, 0.15, 1.8]
+sound = {
+    file = "sounds/drips.ogg",
+    loops = true,
+    decibels = -10.0,
+    across = 3.0,
+    group = "ambience"
+}
+
+[entities.cafe-spout-heard]
+name = "Water from the downpipe of the cafe"
+place.at = [-5.0, 0.25, -4.9]
+sound = {
+    file = "sounds/gutter.ogg",
+    loops = true,
+    decibels = -8.0,
+    across = 0.3,
+    group = "ambience"
+}
+
+[entities.books-spout-heard]
+name = "Water from the downpipe of the books"
+place.at = [5.0, 0.25, -3.9]
+sound = {
+    file = "sounds/gutter.ogg",
+    loops = true,
+    decibels = -8.0,
+    across = 0.3,
+    group = "ambience"
+}

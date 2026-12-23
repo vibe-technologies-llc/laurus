@@ -1,0 +1,11 @@
+laurus = "material"
+version = 1
+
+colour = [0.8, 0.8, 0.8]
+colour_picture = "pictures/boards.webp"
+roughness = 0.9
+finish_picture = "pictures/boards-finish.webp"
+relief_picture = "pictures/boards-relief.webp"
+stands_out = 1.0
+across = 0.625
+down = 0.625

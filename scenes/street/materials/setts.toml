@@ -1,0 +1,11 @@
+laurus = "material"
+version = 1
+
+colour = [0.62, 0.62, 0.64]
+colour_picture = "pictures/setts.webp"
+roughness = 1.0
+finish_picture = "pictures/setts-finish.webp"
+relief_picture = "pictures/setts-relief.webp"
+stands_out = 1.0
+across = 0.625
+down = 0.625

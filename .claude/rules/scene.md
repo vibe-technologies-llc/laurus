@@ -756,6 +756,28 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `fabrics` is velvet over a ball, linen over a crate, satin from a post, a curtain with a lamp behind it and a figure in a woollen cape
   (`materials.md`, `cloth.md`), in a low sun; its one picture, a weave, is made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
+  `street`, a project of its own, is a street at night in the rain to walk down: a café, a bookshop, a hotel and a bar by their signs, setts and puddles that mirror them, water that runs
+  off an awning, a canopy and two spouts, a letter of the hotel's sign that fails, a flag in the wind, and the rain heard in it, quieter under a roof. Its houses are prefabs turned to either side, its models,
+  pictures and sounds were made by a program, nobody's, 7.5 MB in all, and no name in it is anyone's
+  (`a_letter_of_the_hotel_of_the_street_fails_and_comes_back_and_faults_nowhere`, `whoever_walks_the_street_climbs_its_kerb_and_is_kept_by_its_walls_and_ends`).
+  - **What lights it are lamps in its models and beside them, and what glows is only there to be seen**: a sign has one lamp a side in the colour of its tubes, since a tube of a centimetre is too
+    thin to shine as a lamp by raster (`kindled_from`), and a bulb in a shade glows dimly with a lamp under it. A globe of 16 000 nits lit the inside of its shade so that whichever
+    probe's ray fell there lit a whole wall for ten frames. One strong lamp and not three weak ones, since by raster a lamp ends where what is dull hardly shows it, and its glint in wet setts with it.
+  - Its puddles lie where the weather's do, which are fixed in the world (`weather.md`), and the low view stands before one: who moves the ground looks at it again.
+  - **What a frame of it costs**, ms of the device of an RX 9070 XT held to 250 W, nothing upscaled from less, walking at 1.4 m/s, the median of three rounds while others compiled on the processor,
+    from the cheapest of its four views to the dearest: traced 21.8 to 27.8 at 1920x1080 and 38.1 to 48.7 at 2560x1440, rasterized 5.6 to 6.6 and 9.0 to 10.9. So traced it is not the 16.7 of 60 frames a second
+    at either size. Down the street, at 1920x1080:
+
+    | Traced | | Rasterized | |
+    |---|---|---|---|
+    | `bounced` | 6.9 | `shone` | 1.7 |
+    | `fogged` | 3.8 | `shafted` | 0.8 |
+    | `reused` | 3.5 | `aired` | 0.7 |
+    | `lit` | 3.2 | `probed` | 0.5 |
+    | `smoothed` | 1.5 | `upscaled` | 0.4 |
+    | the whole frame | 24.8 | the whole frame | 6.4 |
+
+    No one thing in it is dear: without its fog it is 5 ms less, and with nothing in it glowing 8.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled
   (`is_ready_for_worlds`), and what was wrong with the

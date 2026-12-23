@@ -1,0 +1,5 @@
+laurus = "material"
+version = 1
+
+after = "materials/inside.toml"
+colour = [0.2, 0.28, 0.22]

@@ -1,0 +1,5 @@
+laurus = "material"
+version = 1
+
+after = "materials/plaster-ochre.toml"
+colour = [0.52, 0.26, 0.19]

@@ -1,0 +1,6 @@
+laurus = "material"
+version = 1
+
+after = "materials/boards.toml"
+colour = [0.42, 0.32, 0.26]
+stands_out = 0.6

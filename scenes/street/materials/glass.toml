@@ -1,0 +1,6 @@
+laurus = "material"
+version = 1
+
+transmission = 1.0
+roughness = 0.0
+index = 1.5

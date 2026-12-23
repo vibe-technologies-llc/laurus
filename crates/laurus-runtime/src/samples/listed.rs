@@ -9,6 +9,13 @@ pub struct Sample {
 
 pub const SAMPLES: &[Sample] = &[
     Sample::of(
+        "street",
+        "A street in the rain",
+        "Night, lit signs and shop windows, mirrored in wet setts and puddles",
+    )
+    .from("Low over a puddle")
+    .after(3.0),
+    Sample::of(
         "cave",
         "The cave",
         "A hill with a way in: grass above, halls lit by lamps and a shaft beneath",

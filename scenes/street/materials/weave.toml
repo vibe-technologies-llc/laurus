@@ -1,0 +1,7 @@
+laurus = "material"
+version = 1
+
+colour = [1.0, 1.0, 1.0]
+relief_picture = "pictures/weave-relief.webp"
+roughness = 0.8
+lets_through = 0.3

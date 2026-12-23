@@ -1,0 +1,11 @@
+laurus = "material"
+version = 1
+
+colour = [0.86, 0.86, 0.86]
+colour_picture = "pictures/brick.webp"
+roughness = 1.0
+finish_picture = "pictures/brick-finish.webp"
+relief_picture = "pictures/brick-relief.webp"
+stands_out = 1.0
+across = 0.5556
+down = 0.5556

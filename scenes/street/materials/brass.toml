@@ -1,0 +1,8 @@
+laurus = "material"
+version = 1
+
+colour = [0.72, 0.47, 0.19]
+metal = 1.0
+roughness = 0.28
+relief_picture = "pictures/coat-relief.webp"
+stands_out = 0.4

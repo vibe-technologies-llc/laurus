@@ -1,0 +1,26 @@
+laurus = "scene"
+version = 1
+
+[entities.body]
+static = {}
+model = {
+    file = "models/hotel.glb",
+    wears = """
+stone: materials/stone.toml
+frame: materials/frame.toml
+room: materials/room.toml
+paint: materials/paint-black.toml
+steamed: materials/steamed.toml
+brass: materials/brass.toml
+iron: materials/iron.toml
+opal: materials/opal.toml
+wall: materials/plaster-cream.toml
+zinc: materials/zinc.toml
+slate: materials/slate.toml
+"""
+}
+
+[entities.solid-1]
+static = {}
+place.at = [4.5, 7.2, -4.0]
+solid.size = [9, 14.4, 8.0]

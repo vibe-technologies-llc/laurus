@@ -1,0 +1,9 @@
+laurus = "material"
+version = 1
+
+colour = [1.0, 1.0, 1.0]
+colour_picture = "pictures/slate.webp"
+relief_picture = "pictures/slate-relief.webp"
+roughness = 0.55
+across = 0.5
+down = 0.5

@@ -1,0 +1,8 @@
+laurus = "material"
+version = 1
+
+colour = [0.012, 0.012, 0.014]
+roughness = 0.05
+glow = [1.0, 0.86, 0.66]
+nits = 15.0
+glow_picture = "pictures/rooms.webp"
