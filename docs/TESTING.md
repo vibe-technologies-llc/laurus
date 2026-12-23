@@ -68,7 +68,5 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [M · blocked: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
   `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER`
   run on every push as the hosted job runs the rest (`build.md`, *CI*).
-- [S] **`--changed` follows a file a test takes from another crate** (`build.md`): the suites of `laurus-pipewire` and `laurus-atspi` include
-  `watched.rs` and `killed.rs` of `laurus-wayland` by their path and do not depend on it, so a change to those files alone is not known to reach them.
 - [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.
