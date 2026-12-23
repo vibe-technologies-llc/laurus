@@ -25,7 +25,7 @@ use bevy_ecs::{
 };
 use glam::{Affine3A, DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
-use laurus_audio::{Desk, Ears};
+use laurus_audio::{Desk, Ears, ScoreId};
 use laurus_color::Primaries;
 use laurus_core::{Reading, span};
 use laurus_interface::{Interface, Rect};
@@ -564,6 +564,10 @@ pub(crate) fn begun_or_come_back(
 ) -> Result<()> {
     game.world.insert_resource(files.played());
 
+    if saved.is_some() {
+        game.world.remove_resource::<music::Carried>();
+    }
+
     let Some(saved) = saved else {
         game.fill(&began.scene)?;
         begun_around(
@@ -602,6 +606,7 @@ fn begun_around(game: &mut Game, mut regions: Regions, from: Option<DVec3>) {
     );
     regions.bring_in_at_once(world);
     world.insert_resource(regions);
+    music::what_is_carried_goes_on(world);
     game.comes_to_life();
 }
 
@@ -1224,6 +1229,7 @@ impl Stage {
         game.world.insert_resource(volumes);
         game.world.insert_resource(self.saves.clone());
         game.has_the_record_of(&self.game);
+        game.has_the_music_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
         begun_or_come_back(
             &mut game,
@@ -2219,6 +2225,22 @@ impl Stage {
             .map(|wind| wind_of(&wind, blown, passed, tide));
     }
 
+    pub(crate) fn lets_its_music_go_on(&mut self) -> Option<ScoreId> {
+        music::Carried::out_of(&self.game.world)?;
+
+        self.music.lets_go_of_what_leads()
+    }
+
+    pub(crate) const fn goes_on_with_the_music(&mut self, before: Option<ScoreId>) {
+        self.music.goes_on_from(before);
+    }
+
+    pub(crate) fn is_heard_no_more(&mut self, mut desk: Option<&mut Desk>) {
+        self.sounds.fall_silent(desk.as_deref_mut());
+        self.films.fall_silent(desk.as_deref_mut());
+        self.music.falls_silent(desk);
+    }
+
     pub fn hear(&mut self, mut desk: Option<&mut Desk>, view: &View, really_passed: Duration) {
         let _hears = span("hear the world");
 
@@ -2232,7 +2254,8 @@ impl Stage {
         if mem::take(&mut self.falls_silent) {
             self.sounds.fall_silent(desk.as_deref_mut());
             self.films.fall_silent(desk.as_deref_mut());
-            self.music.falls_silent(desk.as_deref_mut());
+            self.music
+                .is_of_another_scene(&self.game.world, desk.as_deref_mut());
         }
 
         self.sounds.read_again_what_was_written_again();

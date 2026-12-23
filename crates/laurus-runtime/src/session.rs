@@ -10,7 +10,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, world::Mut};
 use laurus_asset::Wanted;
-use laurus_audio::{Desk, desk_and_mixer};
+use laurus_audio::{Desk, ScoreId, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_core::{Asking, Reading, span, waiting};
 use laurus_input::{Player, Source};
@@ -35,6 +35,7 @@ use crate::{
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu},
     jolts::as_it_is_shaken,
     latency::{Lags, Latency},
+    music::Carried,
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
@@ -65,6 +66,7 @@ struct Opening {
     told: Receiver<Waiting>,
     waiting: Option<Box<Waiting>>,
     share: f32,
+    music: Option<ScoreId>,
 }
 
 impl Opening {
@@ -668,6 +670,14 @@ impl Session {
         played: &Played,
         game: (Game, Option<Saved>),
     ) -> Result<()> {
+        let music = match &mut self.shown {
+            Shown::Playing(playing) if game.0.world.contains_resource::<Carried>() => {
+                playing.stage.lets_its_music_go_on()
+            }
+
+            _ => None,
+        };
+
         self.give_up_what_is_shown();
 
         let wanted = Wanted::default();
@@ -719,6 +729,7 @@ impl Session {
             told,
             waiting: None,
             share: 0.0,
+            music,
         });
 
         Ok(())
@@ -734,6 +745,10 @@ impl Session {
             Shown::Opening(opening) => {
                 opening.wanted.give_up();
                 opening.stage.join().ok();
+
+                if let Some((music, sounding)) = opening.music.zip(self.sounding.as_mut()) {
+                    sounding.desk.stops(music, 0.0);
+                }
             }
 
             Shown::Playing(mut playing) => {
@@ -749,8 +764,7 @@ impl Session {
                 shows_its_likenesses(&playing.stage, &mut self.renderer, &mut self.snapping);
                 playing
                     .stage
-                    .sounds
-                    .fall_silent(self.sounding.as_mut().map(|sounding| &mut sounding.desk));
+                    .is_heard_no_more(self.sounding.as_mut().map(|sounding| &mut sounding.desk));
             }
         }
     }
@@ -811,6 +825,10 @@ impl Session {
                 game.world
                     .insert_resource(before.world.resource::<Kept>().clone());
 
+                if saved.is_none() {
+                    game.has_the_music_of(before);
+                }
+
                 return self.opens(&path, None, &played, (game, saved.map(|saved| *saved)));
             }
         }
@@ -852,6 +870,7 @@ impl Session {
 
         match mem::replace(&mut self.shown, Shown::Pattern) {
             Shown::Opening(opening) if is_ready && opening.stage.is_finished() => {
+                let music = opening.music;
                 let (mut stage, view) = opening
                     .stage
                     .join()
@@ -859,6 +878,7 @@ impl Session {
 
                 stage.upscaling.running = self.renderer.upscaled_by();
                 stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
+                stage.goes_on_with_the_music(music);
                 self.pace.starts_over(Instant::now());
 
                 self.shown = Shown::Playing(Box::new(Playing {

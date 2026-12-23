@@ -729,6 +729,12 @@ impl Game {
             .keep_the_players_of(&before.world.resource::<Bound>().0);
     }
 
+    pub fn has_the_music_of(&mut self, before: &Self) {
+        if let Some(carried) = music::Carried::out_of(&before.world) {
+            self.world.insert_resource(carried);
+        }
+    }
+
     pub fn begin(&mut self, scene: &Scene) -> Result<()> {
         self.fill(scene)?;
         self.comes_to_life();

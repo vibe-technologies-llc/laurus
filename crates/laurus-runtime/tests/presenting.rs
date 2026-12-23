@@ -2,7 +2,7 @@ use std::{
     collections::BTreeSet,
     fs, mem,
     num::NonZeroU32,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -451,6 +451,65 @@ fn a_script_goes_to_another_scene_with_what_it_kept_and_leaves() {
             again.world.resource::<Record>().of("left"),
             Some(&Said::Count(runs))
         );
+    }
+}
+
+const A_THEME_THAT_CARRIES: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.theme]
+music = { carries = true, decibels = -100 }
+script.file = "leads-on.rhai"
+
+[entities.theme-bass]
+parent = "theme"
+layer.file = "bass.ogg"
+"#;
+const LEADS_ON: &str = r#"
+fn beats(music, bar, beat) { if beat == 2 { go_to("second.toml"); } }
+"#;
+const HEARS_THE_THEME: &str = r#"
+fn beats(music, bar, beat) { if music.id == "theme" && bar + beat > 3 { leave(); } }
+"#;
+
+#[test]
+fn music_that_carries_is_heard_on_in_the_scene_a_script_goes_to() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let bass =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes/sounds/tunes/calm-bass.ogg");
+
+    fs::copy(bass, scratch.path("bass.ogg")).expect("a sound");
+
+    for (file, text) in [
+        ("scene.toml", A_THEME_THAT_CARRIES),
+        ("second.toml", GOES_ON),
+        ("leads-on.rhai", LEADS_ON),
+        ("guide.rhai", HEARS_THE_THEME),
+    ] {
+        fs::write(scratch.path(file), text).expect("a file");
+    }
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+
+    while session.frame().expect("a frame") != Step::Closed {
+        assert!(began.elapsed() < SETTLES_WITHIN);
     }
 }
 

@@ -4,6 +4,7 @@ paths:
   - "crates/laurus-runtime/src/music.rs"
   - "crates/laurus-runtime/src/music/**"
   - "crates/laurus-runtime/src/stage/listening.rs"
+  - "crates/laurus-runtime/src/net/tests/tunes.rs"
   - "scenes/tunes.toml"
   - "scenes/scripts/tunes.rhai"
 ---
@@ -26,7 +27,23 @@ One piece plays at a time, in layers that go in step, and goes over into another
   the layer's `over` seconds, in a straight line from where it stands
   (`a_layer_comes_and_goes_over_the_time_said_and_never_clicks`).
 - **Music is of the group `music`** (`MUSIC`) and is heard everywhere: no wall, no room, no ears, and it is no voice among `MOST_VOICES`.
-- **An edited world is silent**, and another scene begins with its own music.
+- **An edited world is silent**, and another scene begins with its own music, unless the piece that leads as one goes there `carries`.
+
+## Into the next scene
+
+- **A piece that `carries` plays on into the scene gone to, and into its own started over** (`Carried`). It is there from the start as the entity it was, with its
+  layers, each as loud as what it followed or whose mind it heeded had it, since neither is there any more; under the names they had, or others where the scene has those
+  for something else (`a_name_the_next_scene_has_for_something_else_stays_its_own`). So scripts, saves and who joined find it as any other
+  (`a_save_of_a_scene_keeps_the_music_carried_into_it`), and nothing of it is kept beside the world.
+- **Where the next scene has a piece under the same name, that is the one that goes on**, by its own layers and followed as the scene says
+  (`the_same_piece_in_the_next_scene_is_the_one_that_goes_on`), as where both place one prefab.
+- **What the next scene plays of its own goes over from it** as its `comes` and `over` say, as from any piece that leads
+  (`a_piece_of_the_next_scene_takes_over_on_the_bar_of_the_one_carried_into_it`).
+- **The mixer plays it all the while a scene opens**, and the piece there is put in its place at the very sample
+  (`music_that_carries_plays_on_into_the_next_scene_and_misses_no_sample_however_long_it_opens`). The beats of that while are told to nobody. The session holds which score
+  that is and stops it where the opening is given up, and all else that was heard stops as the scene is left.
+- **A save says itself what played**, so nothing is carried into one that is loaded
+  (`music_that_carries_goes_on_as_another_scene_is_opened_and_started_over_and_not_as_one_is_loaded`).
 
 ## In step
 

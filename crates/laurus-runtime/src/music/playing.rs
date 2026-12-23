@@ -75,6 +75,7 @@ pub struct Playing {
     coming: Option<Coming>,
     known: BTreeSet<Entity>,
     left: Option<(Entity, Duration)>,
+    from_the_scene_before: Option<ScoreId>,
 }
 
 enum Gathered {
@@ -151,7 +152,7 @@ fn gathered(world: &World, sounds: &mut Sounds, (of, music): (Entity, &Music)) -
     }
 }
 
-fn share_of(world: &World, of: Entity) -> f32 {
+pub fn share_of(world: &World, of: Entity) -> f32 {
     let Some(layer) = world.get::<Layer>(of) else {
         return 0.0;
     };
@@ -168,11 +169,13 @@ fn share_of(world: &World, of: Entity) -> f32 {
             .is_some_and(|mind| mind.state == layer.state)
     };
 
-    if minded {
-        layer.share * followed * 10.0_f32.powf(layer.decibels / 20.0)
-    } else {
-        0.0
-    }
+    if minded { layer.share * followed } else { 0.0 }
+}
+
+fn gain_of(world: &World, of: Entity) -> f32 {
+    let decibels = world.get::<Layer>(of).map_or(0.0, |layer| layer.decibels);
+
+    share_of(world, of) * 10.0_f32.powf(decibels / 20.0)
 }
 
 fn loud(world: &World, music: &Music, heard: Heard) -> Loud {
@@ -215,7 +218,7 @@ impl Put {
 
         Self {
             of,
-            shares: takes.iter().map(|layer| share_of(world, *layer)).collect(),
+            shares: takes.iter().map(|layer| gain_of(world, *layer)).collect(),
             loud: loud(world, &made_of.music, heard),
             made_of,
             takes,
@@ -254,7 +257,7 @@ impl Put {
         let wanted: Vec<f32> = self
             .takes
             .iter()
-            .map(|layer| share_of(world, *layer))
+            .map(|layer| gain_of(world, *layer))
             .collect();
 
         let Some((desk, id)) = desk.zip(self.id) else {
@@ -353,17 +356,59 @@ impl Led {
 
 impl Playing {
     pub fn is_silent(&self) -> bool {
-        self.led.is_none() && self.coming.is_none()
+        self.led.is_none() && self.coming.is_none() && self.from_the_scene_before.is_none()
+    }
+
+    pub fn lets_go_of_what_leads(&mut self) -> Option<ScoreId> {
+        self.led.take()?.put.id
+    }
+
+    pub const fn goes_on_from(&mut self, before: Option<ScoreId>) {
+        self.from_the_scene_before = before;
+    }
+
+    pub fn is_of_another_scene(&mut self, world: &World, desk: Option<&mut Desk>) {
+        let is_carried = world
+            .get_resource::<HeardOfMusic>()
+            .is_some_and(|heard| heard.leads.is_some());
+        let goes_on = is_carried.then(|| self.lets_go_of_what_leads()).flatten();
+
+        self.falls_silent(desk);
+        self.goes_on_from(goes_on);
+    }
+
+    fn place_come_to_since(&self, desk: Option<&Desk>) -> Option<f64> {
+        let (leads, seconds) = desk?.leads()?;
+
+        (Some(leads) == self.from_the_scene_before).then_some(seconds)
+    }
+
+    fn gives_way(&mut self, desk: Option<&mut Desk>) {
+        let is_replaced = self
+            .led
+            .as_ref()
+            .is_some_and(|led| led.put.id.is_some() || desk.is_none());
+        let is_followed_by_nothing = self.led.is_none() && self.coming.is_none();
+
+        if is_followed_by_nothing
+            && let (Some(before), Some(desk)) = (self.from_the_scene_before, desk)
+        {
+            desk.stops(before, 0.0);
+        }
+
+        if is_replaced || is_followed_by_nothing {
+            self.from_the_scene_before = None;
+        }
     }
 
     pub fn falls_silent(&mut self, desk: Option<&mut Desk>) {
         let performed = [
-            self.led.take().map(|led| led.put),
-            self.coming.take().and_then(|coming| coming.put),
+            self.led.take().and_then(|led| led.put.id),
+            self.coming.take().and_then(|coming| coming.put?.id),
+            self.from_the_scene_before.take(),
         ]
         .into_iter()
-        .flatten()
-        .filter_map(|put| put.id);
+        .flatten();
 
         if let Some(desk) = desk {
             for id in performed {
@@ -405,6 +450,7 @@ impl Playing {
         self.chooses(world, desk.as_deref_mut(), playing);
         self.brings(world, sounds, desk.as_deref_mut(), heard);
         self.leads(world, sounds, desk.as_deref_mut(), heard);
+        self.gives_way(desk.as_deref_mut());
 
         if let Some(put) = self.coming.as_mut().and_then(|coming| coming.put.as_mut()) {
             put.is_heard_as_it_is_to_be(world, desk.as_deref_mut(), heard);
@@ -414,7 +460,16 @@ impl Playing {
             led.put.is_heard_as_it_is_to_be(world, desk, heard);
         }
 
-        world.resource_mut::<HeardOfMusic>().leads = self.led.as_ref().map(|led| led.put.of);
+        let is_still_to_go_on = self
+            .from_the_scene_before
+            .and(self.coming.as_ref())
+            .map(|coming| coming.of);
+
+        world.resource_mut::<HeardOfMusic>().leads = self
+            .led
+            .as_ref()
+            .map(|led| led.put.of)
+            .or(is_still_to_go_on);
     }
 
     fn led_is(&self, of: Entity) -> bool {
@@ -463,7 +518,12 @@ impl Playing {
         let next = if self.led.is_some() {
             newly.last()
         } else {
-            newly.first()
+            let leads = world.resource::<HeardOfMusic>().leads;
+
+            newly
+                .iter()
+                .find(|of| Some(**of) == leads)
+                .or(newly.first())
         }
         .copied();
 
@@ -534,6 +594,8 @@ impl Playing {
             return;
         };
         let leads = desk.as_ref().and_then(|desk| desk.leads());
+        let is_carried = self.from_the_scene_before.is_some();
+        let come_to = self.place_come_to_since(desk.as_deref());
 
         if let Some(put) = coming
             .put
@@ -557,7 +619,11 @@ impl Playing {
                 return;
             }
 
-            Gathered::Here(made_of) => {
+            Gathered::Here(mut made_of) => {
+                if is_carried {
+                    made_of.stinger = None;
+                }
+
                 let is_as_it_was = coming.put.as_ref().is_some_and(|put| {
                     !put.made_of.is_another(&made_of) && put.made_of.stings_the_same(&made_of)
                 });
@@ -575,7 +641,9 @@ impl Playing {
             return;
         };
 
-        if !music.loops && music.seconds >= put.lasts() {
+        let ended_meanwhile = is_carried && put.id.is_none() && come_to.is_none() && desk.is_some();
+
+        if !music.loops && (music.seconds >= put.lasts() || ended_meanwhile) {
             self.known.remove(&coming.of);
             is_put(world, coming.of, super::IS_OVER);
 
@@ -589,6 +657,11 @@ impl Playing {
             When::AtOnce
         };
 
+        let (begins_at, over) = come_to.map_or((From::Seconds(from), music.over), |seconds| {
+            let as_early_as = (seconds - READ_FROM_AS_EARLY_AS).max(0.0);
+
+            (From::WhereTheOneBeforeIs(as_early_as), 0.0)
+        });
         let enters = (from, when, music.over);
         let the_one_before_is_heard = self
             .led
@@ -598,7 +671,7 @@ impl Playing {
         if let Some(desk) = &mut desk
             && the_one_before_is_heard
             && coming.enters != Some(enters)
-            && put.is_performed(desk, From::Seconds(from), when, music.over)
+            && put.is_performed(desk, begins_at, when, over)
         {
             coming.enters = Some(enters);
             coming.since = Duration::ZERO;

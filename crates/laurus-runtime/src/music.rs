@@ -1,3 +1,4 @@
+mod carried;
 mod playing;
 
 use std::{collections::BTreeMap, mem, time::Duration};
@@ -9,7 +10,10 @@ use laurus_script::{
     Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, a_script_wrote, scripts_answer,
 };
 
-pub use self::playing::{Heard, Playing};
+pub use self::{
+    carried::{Carried, what_is_carried_goes_on},
+    playing::{Heard, Playing},
+};
 use crate::{cutscenes::Over, net::Net, regions::Afar};
 
 pub const MUSIC: &str = "music";
@@ -39,6 +43,7 @@ laurus_scene::part! {
         over: f32 = 0.0, FADES_OVER, "How many seconds it comes in over as the one before it goes, and goes over once it is stopped; 0 changes at once.";
         stinger: String = String::new(), Kind::Text, "A sound laid over the change as it comes in, begun with it to the sample.";
         rests: bool = false, Kind::Flag, "Whether it rests while the game is paused; music plays on unless it does.";
+        carries: bool = false, Kind::Flag, "Whether it plays on into the scene gone to from this one, or into this one started over, until a piece there takes over.";
         seconds: f64 = 0.0, Kind::number(0.0, LONGEST, "s"), "Where in it it is, in seconds.";
     },
     shown: {
@@ -47,6 +52,7 @@ laurus_scene::part! {
             loops,
             seconds as "At" in 0.0 .. 600.0,
             rests as "Pauses too",
+            carries as "Plays into the next scene",
         ]
         "Beat" [
             tempo in 40.0 .. 240.0,

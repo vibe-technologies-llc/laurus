@@ -1,6 +1,10 @@
-use std::{fs, path::PathBuf, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-use laurus_runtime::{Folders, Game, Makes, Record, Server, Stage};
+use laurus_runtime::{Folders, Game, Makes, Music, Record, Server, Stage};
 use laurus_scene::Id;
 use laurus_script::Said;
 
@@ -97,6 +101,75 @@ fn what_is_recorded_stays_as_a_scene_starts_over_as_one_is_loaded_and_as_another
     drop(stage);
 
     assert_eq!(begun(&game_kept(&scratch)), Some(Said::Count(3)));
+}
+
+const A_THEME: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.theme]
+music.carries = true
+
+[entities.theme-bass]
+parent = "theme"
+layer.file = "bass.ogg"
+"#;
+
+fn plays_the_theme(stage: &mut Stage) -> bool {
+    let mut pieces = stage.game.world.query::<&Music>();
+
+    let view = stage.view(None).expect("a view");
+
+    for _ in 0..30 {
+        stage.advance(A_FRAME);
+        stage.hear(None, &view, A_FRAME);
+    }
+
+    pieces.iter(&stage.game.world).any(|music| music.plays)
+}
+
+#[test]
+fn music_that_carries_goes_on_as_another_scene_is_opened_and_started_over_and_not_as_one_is_loaded()
+{
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = counting();
+    let slot = Id::new("silent").expect("an id");
+    let bass =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes/sounds/tunes/calm-bass.ogg");
+    let folders = scratch.folders();
+
+    fs::copy(bass, scratch.path("bass.ogg")).expect("a sound");
+    fs::write(scratch.path("scene.toml"), A_THEME).expect("a scene");
+
+    let open = |scene: &str| {
+        Stage::open(&gpu(), &scratch.path(scene), &folders, Game::default()).expect("a stage")
+    };
+
+    let mut silent = open("other.toml");
+
+    silent.save(&slot, None).expect("it is being saved");
+    silent.wait_for_its_saves().expect("it is saved");
+
+    let mut stage = open("scene.toml");
+
+    assert!(plays_the_theme(&mut stage));
+
+    stage
+        .go_to("other.toml", Game::default())
+        .expect("another scene");
+
+    assert!(plays_the_theme(&mut stage));
+
+    stage.start_over(Game::default()).expect("it starts over");
+
+    assert!(plays_the_theme(&mut stage));
+
+    stage.load(&slot, Game::default()).expect("it comes back");
+
+    assert!(!plays_the_theme(&mut stage));
 }
 
 #[test]
