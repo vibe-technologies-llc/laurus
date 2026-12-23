@@ -1595,6 +1595,8 @@ A material may be worked out by code that was compiled after the engine was buil
   `bounced`, `fogged`, `glazed`, `glinted`, `beyond`, `probed` and `basked`. Each is built twice from the one source: as it always
   was, with `plain/coding.slang`, and as a launch of rays with `coded/coding.slang`, where a row marked `CODED` is asked of the shader of its number.
   A launch differs from the program in that alone, so both light and trace alike.
+- **What codes ask of a frame is its last field** (`ForCodes`), which the plain programs have empty and `with_what_codes_ask` writes after the rest, so a field added to the
+  frame goes before it (`what_codes_ask_is_the_last_that_a_frame_says`).
 - **A world that wears no code draws with the plain programs**, which are the same to the byte as if there were no other, and opens no launch
   and makes no pipeline of one (`Codes`). The launches ship packed.
 - **Writing the codes into the nine programs was measured and passed over.** The driver writes a function out at every place that

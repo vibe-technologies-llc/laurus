@@ -6,7 +6,7 @@ use laurus_platform::Size;
 use laurus_render::{
     CodeId, ColoursIn, Effort, Finish, Fog, Inside, Lamp, Loader, Material, MaterialId, MeshId,
     ParcelId, PictureHolds, Placing, RoughnessIn, Shape, Stillness, SurfaceCode, Texels, TextureId,
-    Textured, VOCABULARY, Value, View, Works,
+    Textured, VOCABULARY, Value, View, Weather, Works,
 };
 use laurus_shader::{Desk, Sources, Vocabulary, worked_out};
 
@@ -18,6 +18,7 @@ use crate::{
 };
 
 const PLAIN: &str = include_str!("slang/plain.slang");
+const VIEWED: &str = include_str!("../shaders/shared/viewed.slang");
 const ENDLESS: &str = include_str!("slang/endless.slang");
 const LAYERED: &str = include_str!("slang/layered.slang");
 const MOST_LAYERS: f32 = 256.0;
@@ -318,11 +319,19 @@ fn are_alike(one: Vec3, other: Vec3, share: f32) -> bool {
 }
 
 #[test]
-fn a_material_in_code_is_the_picture_of_the_plain_one_wherever_it_is_met() {
-    if gpu_is_skipped() {
-        return;
-    }
+fn what_codes_ask_is_the_last_that_a_frame_says() {
+    let (_, frame) = VIEWED
+        .split_once("public struct Frame\n{")
+        .expect("a frame");
+    let (fields, _) = frame.split_once("};").expect("an end of it");
 
+    assert_eq!(
+        fields.trim().lines().last().map(str::trim),
+        Some("public ForCodes forCodes;")
+    );
+}
+
+fn is_the_picture_of_the_plain_one_in(weather: Option<Weather>) {
     let straight = Effort {
         bounces: 0,
         ..Effort::REFERENCE
@@ -333,6 +342,8 @@ fn a_material_in_code_is_the_picture_of_the_plain_one_wherever_it_is_met() {
     let mut coded = room(|loader| in_code(loader, &code, NO_GLOW));
 
     coded.world.finishes_its_codes().expect("code that joins");
+    plain.weather = weather;
+    coded.weather = weather;
 
     for (effort, most_apart) in [
         (straight, SLIGHTLY_APART),
@@ -350,6 +361,36 @@ fn a_material_in_code_is_the_picture_of_the_plain_one_wherever_it_is_met() {
 
     plain.heard_nothing();
     coded.heard_nothing();
+}
+
+#[test]
+fn a_material_in_code_is_the_picture_of_the_plain_one_wherever_it_is_met() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    is_the_picture_of_the_plain_one_in(None);
+}
+
+#[test]
+fn a_material_in_code_is_wetted_and_snowed_on_as_the_plain_one_is() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let soaked = Weather {
+        wet: 1.0,
+        pools: 0.5,
+        puddles: 0.5,
+        ..Weather::default()
+    };
+    let white = Weather {
+        lies: 0.02,
+        ..Weather::default()
+    };
+
+    is_the_picture_of_the_plain_one_in(Some(soaked));
+    is_the_picture_of_the_plain_one_in(Some(white));
 }
 
 #[test]
