@@ -356,6 +356,13 @@ impl Person {
 
         self.running.push(child);
 
+        comes_to(|| {
+            self.is_told();
+
+            heard.try_recv().ok()
+        })
+        .expect("busctl listens to what is asked");
+
         heard
     }
 

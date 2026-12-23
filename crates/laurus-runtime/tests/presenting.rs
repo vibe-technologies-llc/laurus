@@ -1010,10 +1010,19 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
 
     choosing.key = Key::KeyZ;
 
-    for wishes in [false, false, true] {
-        choosing.wishes = wishes;
+    let closed = Instant::now();
+
+    while choosing.since == since {
+        assert!(
+            closed.elapsed() < SETTLES_WITHIN,
+            "time stands still after the menu is closed"
+        );
+
         session.frame_under(&mut choosing).expect("a frame");
     }
+
+    choosing.wishes = true;
+    session.frame_under(&mut choosing).expect("a frame");
 
     let since_it_was_closed = choosing.since;
 

@@ -34,9 +34,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   Then twenty rounds of all the pacing tests beside a build and a capture.
   Beside three builds, some 60 threads waiting for 16, one run never came nearer to real time than 303 ms and failed on that bound,
   which `Judge` does not weigh.
-- [S] **Two tests that fail on a crowded machine** (`build.md`): beside eight builds, some 60 threads waiting for 16, `a_reader_begins_a_game_presses_in_it_and_hears_it_go`
-  did not hear that a button had come under the keys, and `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` found that no time had passed in three frames. Each passed six of six
-  right after. The first is to wait for what it listens for, the second to be shown why a frame there passes no time.
 - [M] **A picture held back until its turn** (`scene.md`): frames held for two refreshes come one early or late where the card takes 12 to
   24 ms by turns, as nothing holds a finished picture back. Beside a capture 71 to 73 of a hundred were shown for as long as held.
 - [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
