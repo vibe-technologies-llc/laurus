@@ -751,3 +751,41 @@ fn another_eye_wears_the_grade_of_its_own_view_and_is_drawn_anew_when_that_chang
 
     lit.heard_nothing();
 }
+
+#[test]
+fn a_wider_display_shows_a_picture_within_a_twentieth_of_a_narrow_one_graded_or_not() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = of_patches(&PATCHES);
+    let wide = ImageDescription {
+        primaries: Primaries::BT2020,
+        ..HDR
+    };
+    let into_narrow = Primaries::BT2020.to(Primaries::BT709).expect("a matrix");
+    let grading = made(Grade {
+        lift: [0.02, 0.0, 0.03],
+        gain: [1.1, 1.0, 0.9],
+        contrast: 1.15,
+        saturation: 0.85,
+        warmth: 0.2,
+        ..NOTHING_SAID
+    });
+
+    for patch in 0..PATCHES.len() {
+        let parted = [Grading::NONE, grading].map(|grading| {
+            let view = wearing(grading, before(patch));
+            let narrow = shown(&mut lit, view, &SDR);
+            let wide = into_narrow * shown(&mut lit, view, &wide);
+
+            (0..3)
+                .map(|part| (narrow[part] / wide[part] - 1.0).abs())
+                .fold(0.0, f64::max)
+        });
+
+        assert!(parted.iter().all(|by| *by < 0.05), "{patch}: {parted:?}");
+    }
+
+    lit.heard_nothing();
+}

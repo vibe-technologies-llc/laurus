@@ -133,6 +133,43 @@ The last step, and the only one that knows about a display.
   meter's factor and the mapping, and is what makes a lamp at dusk look bright on a display that
   cannot be.
 
+- **A view may be graded** (`Grading` of a `View`, `graded` in `shared/grading.slang`, `Grade`, `Vignette` and `GradingTable` in
+  `laurus-color`), and none is unasked. It stands after the glare and the meter's factor and before `developed`, on light in the
+  working space that knows no display, so one grade serves SDR and HDR and the meter never sees it
+  (`a_change_of_grade_starts_no_light_over_and_the_meter_never_sees_it`).
+  - **In this order**: the vignette, which is the lens's; the light times `DEVELOPED_GAIN`, so that middle grey is 0.18 and
+    diffuse white about one; the white the eye is used to with warmth and tint, one matrix; lift, gain and gamma a channel; contrast
+    about middle grey; saturation; the table. A view's `white` moves there from the display's matrix (`Readied::display`), or
+    no saturation would not be grey under a lamp
+    (`without_saturation_what_is_seen_under_the_white_of_a_lamp_is_grey_all_the_same`).
+  - **Each number is a thing one can name.** Lift is said in the signal black gets, along the sRGB curve, and leaves one where it
+    is. Gamma leaves both ends and goes on straight past one, so highlights are not bent. Contrast scales by the brightest channel and keeps
+    every hue. Warmth goes along the black bodies, a hundred mireds either way, and tint across them, white staying as bright
+    (`warmth_leads_white_along_the_colours_of_what_glows_and_keeps_it_as_bright`). The shader is held to the arithmetic in Rust
+    (`each_control_leads_known_patches_to_where_it_is_worked_out_to_lead_them`).
+  - **A table is sampled in the space it was made for**, which the file does not say and the scene must (`Expects`): a finished picture
+    in sRGB, ACEScct in AP1, or ARRI LogC3 at 800 in its wide gamut, in and out alike. The operator's own contrast goes before one for a
+    finished picture and is taken off after, so on an sRGB display what the table gives is what is shown, up to the shoulder
+    (`what_a_table_for_a_finished_picture_gives_is_what_that_picture_has`). A cube is read by tetrahedra, curves a channel each.
+  - **Light over the end of a table is kept**: it is scaled down whole until it fits, led, and scaled up again, and what is below its
+    beginning is added back, so a table that changes nothing changes nothing however bright, and highlights reach an HDR display
+    (`a_table_that_changes_nothing_leaves_every_light_and_every_colour_of_it`,
+    `light_past_the_end_of_a_table_is_led_as_its_brightest_is_and_kept_as_bright`).
+  - **Two grades are eased by their numbers and two tables by mixing the light they give** (`Tables::between`), at most `MOST_TABLES` at
+    once, the faintest left out (`two_tables_half_way_give_the_mean_of_what_each_gives`).
+  - **What SDR and HDR differ by is what a display can show.** With the same primaries they are within a thousandth of reference white of each other up to
+    half of it, where the shoulder begins, and within 0.18 up to it
+    (`a_grade_holds_in_hdr_as_it_does_in_sdr_and_only_what_is_near_white_parts`). With wider ones a colour is up to a twentieth brighter or darker, graded or
+    not, since `developed` takes its brightest channel among the display's own
+    (`a_wider_display_shows_a_picture_within_a_twentieth_of_a_narrow_one_graded_or_not`).
+  - **None is the same to the bit and costs nothing**: a view that asks for none is drawn by `developed.slang`, which knows of no grade, and one that
+    asks by `graded.slang` (`a_neutral_grade_and_a_table_that_is_not_there_leave_the_picture_as_it_is_to_the_bit`). At 2560x1440 on
+    an RX 9070 XT the pass takes 0.044 ms with none, 0.050 with a vignette, 0.066 with every number, 0.10 with a table of either kind and
+    0.16 with every number and two tables (medians of seventy rounds by turns).
+  - **What lies over the world is not graded**, nor a picture of one aspect
+    (`what_is_laid_over_the_world_and_a_part_of_the_picture_shown_alone_are_not_graded`); a likeness is, and another eye wears what its own view
+    says. Correction for those who tell fewer colours apart comes after, on the picture as it is shown.
+
 - **Grain is a look a scene may ask for** (`strength` of `[grain]`, `grained` in `shared/display.slang`), and no
   scene has it unasked: at one it is what a picture traced for 64 frames and not reconstructed has left, chosen by
   eye and measured on `scenes/yard.toml`, and at none the pass gives to the bit what it gives without it
@@ -261,7 +298,8 @@ dependency:
 `constants` writes a Slang module of the curves' constants, the numbers the curves go by
 (`in_a_shader`), the matrices into the working space and its luminance weights, the bounds of the
 table a video's curve is read from (`Tabled`, `video.md`), and
-`laurus-render`'s build script puts it where its shaders import it. No shader types one of
+`laurus-render`'s build script puts it where its shaders import it. The operator's own gain, contrast and middle
+grey are among them (`developing`), since a grade counts by them in both. No shader types one of
 them (`a_shader_is_given_the_constants_the_curves_are_computed_with`).
 
 ## Encoding for the display

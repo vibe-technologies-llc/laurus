@@ -41,6 +41,13 @@ guard, so what it learnt of probes is read before those are built.
   hierarchy what is drawn (*Drawn by clusters*). Parts that do not add up to it are refused (`PartsAreNotTheWhole`).
 - **A `View` may be flat** (`Flat`), for a scene seen straight on: `View::drawn` is the eye every pass is given, stood
   far back with a narrow field, and the haze and the sun's cascades leave out the air it stands back over (`2d.md`).
+- **A `View` says its own grade** (`Grading`, *Display mapping* in `color.md`), so each eye wears that of what it looks through. It is no part of what
+  an eye remembers having seen (`Looked`), so one that changes starts no light over; an eye at rest is drawn anew by it
+  (`another_eye_wears_the_grade_of_its_own_view_and_is_drawn_anew_when_that_changes`).
+- **A grading table is named by who feeds it** (`TableId`) and lies in the heap, three numbers a node (`Loader::table`). A view that names one the world
+  does not have is graded without it. A parcel that brings a table again takes the name over, and one let go takes only
+  what it still holds; `stands_in_for` lends a name the table shown before until its own is here
+  (`a_table_stands_in_for_one_that_is_coming_and_is_gone_once_it_is_let_go`).
 - **What is loaded comes and goes in parcels.** A `Loader` made by a world fills a `Parcel` on any
   thread; `take_in`, `redress` and `let_go` are the world's, between two frames
   (`a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen`). A mesh's number is

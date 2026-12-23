@@ -446,6 +446,15 @@ of a processor's time on Intel's curtains alone.
   shown as `ITS_MIDDLE_IS_SHOWN_AS` and what is brighter bends toward white, which a sun hardly moves
   (`a_dark_sky_and_a_bright_one_are_shown_by_their_own_middle_and_a_sun_moves_neither`).
 
+### Grading tables
+
+- **A `.cube` is read by us** (`cube.rs`, `grading_table`): curves up to 65 536 nodes or a cube up to 129 across, with a domain or a range. The size is held to
+  its cap before a node is read, room grows with the nodes that are there and not with those promised, and no number is taken that is not finite or lies
+  beyond a half float. A file with both sizes, or with a word that is none of a table's, is refused by its line (`GarbledTable`, `Garbled`), since a word
+  passed over might have said that its numbers mean something else
+  (`a_damaged_table_says_in_which_line_and_what_is_wrong`).
+- It is read where it lies and is not cooked. What it is laid over and how is `color.md`'s.
+
 ### Colour in blocks
 
 A block of BC7 is sixteen bytes in one of eight modes, and its first bits say which. `chosen_for` picks, and

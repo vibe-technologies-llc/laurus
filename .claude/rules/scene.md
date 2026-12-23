@@ -113,6 +113,17 @@ spot = { inner = 20.0, outer = 45.0 }
   read it is among the missing and the sky is worked out from the air
   (`a_sky_is_worked_out_until_its_picture_is_there_and_follows_it_as_it_is_written_again`). It is cooked ahead and exported as a
   ground's pictures are (`the_picture_of_a_sky_is_cooked_ahead_and_carried_in_an_export`).
+- **A `view` may be graded** (*Display mapping* in `color.md`): `lift`, `gamma` and `gain` for red, green and blue (`Kind::Channels`), `contrast`,
+  `saturation`, `warmth` and `tint`; a `table` from a `.cube`, `table_expects` saying what it was made for (`srgb` unsaid, `acescct` or `logc3`) and
+  `table_shows` how much of it is seen; and a `vignette` that takes light from the corners, `vignette_reaches` how far in, following the shape
+  of the picture. Unsaid all are none, and a view from before them is written as it was
+  (`a_view_from_before_it_could_be_graded_is_written_as_it_was_and_one_that_is_goes_through`). They are fields as any other, so a lane, a script and
+  the inspector set them (`a_script_sets_the_grade_and_the_table_of_a_view_and_a_vignette_takes_the_corners`).
+- **`GradingTables` brings the tables of all views there are**, whether looked through or not, so a cut to a graded shot finds its table here. Each is read on a thread and
+  named by its file and what it expects; a scene opened to be played waits for them, and a view a script gives another keeps the one before until that is here. One that is
+  missing, or written again as what makes no sense, is among the missing and the view is graded without it, as a sky is without its
+  picture (`a_table_is_laid_once_it_is_there_and_as_it_is_written_again_and_none_where_it_is_damaged`). It is exported as the plain file it is, since
+  it is read on a thread and there is nothing to make of it ahead (`the_table_of_a_view_is_carried_in_an_export`).
 - **A night is asked for**: `moon_height`, unsaid, is no moon and `stars`, unsaid, none, so a scene from before them is
   as dark as it was. The phase is not said: it follows from where sun and moon stand, full when they stand opposite.
   `stars_bearing` turns the stars about what is straight up. `above_the_sea` is how high the scene's zero is
