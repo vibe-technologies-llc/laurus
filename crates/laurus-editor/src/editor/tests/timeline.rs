@@ -4,7 +4,7 @@ use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
 use laurus_asset::Plain;
 use laurus_platform::{Button, Event, Key, Modifiers, Press, Scroll, Size};
 use laurus_render::Area;
-use laurus_runtime::{Act, Cutscene, Lane, Line, Shot};
+use laurus_runtime::{Act, Cue, Cutscene, Lane, Line, Shot};
 use laurus_scene::{Id, Keyed, Keys, Part, View as Seen};
 
 use super::{Driven, FRAME, button, id, looks::WINDOWS, moved};
@@ -557,6 +557,23 @@ view = {}
     driven.press_with_control(Key::KeyZ);
 
     assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn a_piece_of_music_is_offered_among_what_can_be_cued_and_laid_as_a_cue() {
+    let with_a_tune = format!("{ARRIVES}\n[entities.tune]\nmusic = {{}}\n");
+
+    let Some(mut driven) = Driven::with_a_timeline("timeline-music", &with_a_tune, "arrival")
+    else {
+        return;
+    };
+
+    for said in [ADDS, "Sound, video or music", "tune"] {
+        driven.click_on(said);
+        driven.goes_on(2);
+    }
+
+    assert_eq!(driven.laid::<Cue>("tune-cue").of, "tune");
 }
 
 #[test]

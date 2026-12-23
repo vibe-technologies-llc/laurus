@@ -186,6 +186,8 @@ Everyone in a session sees the same one, a quarter of a second later where they 
   (`a_piece_that_goes_on_past_a_cutscene_skipped_is_as_far_in_as_it_would_be`, `a_cutscene_sent_elsewhere_sends_the_piece_it_cued_there_too`,
   `a_save_made_while_a_cued_piece_plays_comes_back_to_where_in_it_it_was`). Who joined brings it in by their own cutscene
   (`a_piece_a_cutscene_cues_comes_in_and_goes_for_who_joined_as_for_the_host`). An edited world is silent, so none is heard as the timeline is scrubbed.
+  The menu of the Timeline that adds a cue offers a piece as it does a sound or a video
+  (`a_piece_of_music_is_offered_among_what_can_be_cued_and_laid_as_a_cue`).
 - A `line` is shown by `Captions` beside the subtitles of what is heard (`video.md`), by the settings for those: hidden where a
   person turned subtitles off unless it is there `always`. Its `key` is looked up in the language played (`interface.md`).
 

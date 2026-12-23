@@ -18,7 +18,8 @@ pub const SHOT: &str = "Shot from here";
 pub const DOLLY: &str = "Dolly from here";
 pub const POINT: &str = "Point of the dolly here";
 pub const ACT: &str = "Act";
-pub const CUE: &str = "Sound or video";
+pub const CUE: &str = "Sound, video or music";
+const NOTHING_TO_CUE: &str = "Nothing in the scene has a sound, a video or a piece of music";
 pub const LINE: &str = "Line";
 pub const PROMPT: &str = "Prompt";
 pub const LANE: &str = "Lane";
@@ -162,7 +163,7 @@ pub fn adds(
     }
 
     let figures = holders_of(document, &["motion"]);
-    let heard = holders_of(document, &["sound", "video"]);
+    let heard = holders_of(document, &["sound", "video", "music"]);
 
     let acts = of_each(
         ui,
@@ -173,16 +174,9 @@ pub fn adds(
             of,
         },
     );
-    let cues = of_each(
-        ui,
-        (
-            Icon::Sound,
-            CUE,
-            "Nothing in the scene has a sound or a video",
-        ),
-        heard,
-        |of| Lays::Cue { of },
-    );
+    let cues = of_each(ui, (Icon::Sound, CUE, NOTHING_TO_CUE), heard, |of| {
+        Lays::Cue { of }
+    });
 
     adds = adds.or(acts).or(cues);
 
