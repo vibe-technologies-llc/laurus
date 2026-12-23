@@ -24,7 +24,7 @@ use crate::{
     hanging::{Hanging, Whereabouts},
     layers::Layers,
     parts::{Solid, Walker},
-    physics::{Met, pose_of},
+    physics::{Met, pose_of, wide},
     plane::Flattened,
     sorting::{Looks, Made},
     still::Stood,
@@ -174,6 +174,23 @@ impl Groundwork {
                 None => self.tree.remove(leaf_of(*entity)),
             }
         }
+    }
+
+    pub(crate) fn still_bounds(
+        &self,
+        least: DVec3,
+        most: DVec3,
+        stays: impl Fn(Entity) -> bool,
+    ) -> Vec<[DVec3; 2]> {
+        let region = Aabb::new(vector(least), vector(most));
+
+        self.tree
+            .intersect_aabb(&region)
+            .filter_map(|leaf| *self.by_leaf.get(leaf as usize)?)
+            .filter(|entity| stays(*entity))
+            .filter_map(|entity| self.laid.get(&entity)?.within)
+            .map(|within| [wide(within.mins), wide(within.maxs)])
+            .collect()
     }
 
     pub(crate) fn stood_between(

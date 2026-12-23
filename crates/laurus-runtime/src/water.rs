@@ -6,7 +6,8 @@ use laurus_core::{
     Besides, Corner, Grid,
     sea::{
         Sea, SeaNow,
-        shore::Shore,
+        coast::Coast,
+        shore::{Shoals, Shore},
         surf::{Ashore, Over},
     },
 };
@@ -34,7 +35,10 @@ const STIRS_ARE_SEEN_WITHIN: f64 = 48.0;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 
 #[derive(Clone, Debug)]
-struct Sounded(Arc<Shore>);
+enum Sounded {
+    Shore(Arc<Shore>),
+    Coast(Arc<Coast>),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
@@ -71,8 +75,27 @@ pub struct Waters {
 }
 
 impl PartialEq for Sounded {
-    fn eq(&self, Self(other): &Self) -> bool {
-        Arc::ptr_eq(&self.0, other)
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Shore(one), Self::Shore(other)) => Arc::ptr_eq(one, other),
+            (Self::Coast(one), Self::Coast(other)) => Arc::ptr_eq(one, other),
+            _ => false,
+        }
+    }
+}
+
+impl Sounded {
+    fn of(water: Entity, shores: &Shores) -> Option<Self> {
+        let coast = || shores.coast_of(water).cloned().map(Self::Coast);
+
+        shores.of(water).cloned().map(Self::Shore).or_else(coast)
+    }
+
+    fn shoals(&self) -> &dyn Shoals {
+        match self {
+            Self::Shore(shore) => &**shore,
+            Self::Coast(coast) => &**coast,
+        }
     }
 }
 
@@ -172,7 +195,8 @@ fn sheet(
     let mut loader = world.loader();
 
     let material = match shore {
-        Some(Sounded(shore)) => loader.water_ashore(&dressed(&filled(water)), shore)?,
+        Some(Sounded::Shore(shore)) => loader.water_ashore(&dressed(&filled(water)), shore)?,
+        Some(Sounded::Coast(coast)) => loader.water_along(&dressed(&filled(water)), coast)?,
         None => loader.material(&dressed(&filled(water)))?,
     };
     let still = loader.mesh(&Shape {
@@ -250,7 +274,7 @@ impl Waters {
                     Asked {
                         water: water.clone(),
                         scale: standing.scale(),
-                        shore: shores.of(entity).map(|shore| Sounded(Arc::clone(shore))),
+                        shore: Sounded::of(entity, shores),
                     },
                 )
             })
@@ -342,8 +366,8 @@ impl Beneath {
         self.sea.as_ref().map_or(0.0, |(sea, strength, sounded)| {
             let over = Over {
                 strength: *strength,
-                ashore: sounded.as_ref().map(|Sounded(shore)| Ashore {
-                    shore,
+                ashore: sounded.as_ref().map(|sounded| Ashore {
+                    shore: sounded.shoals(),
                     middle: DVec2::new(self.at.x, self.at.z),
                 }),
             };

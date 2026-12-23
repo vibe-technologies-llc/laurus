@@ -1,6 +1,8 @@
-use std::{cmp::Ordering, collections::BinaryHeap};
+use std::{cmp::Ordering, collections::BinaryHeap, fmt::Debug};
 
 use glam::{DVec2, DVec3};
+
+use super::smoothly;
 
 const FINEST: f64 = 0.5;
 const MOST_ACROSS: f64 = 512.0;
@@ -33,6 +35,15 @@ pub struct Shore {
     pub across: usize,
     pub along: usize,
     pub places: Vec<Shored>,
+}
+
+pub trait Shoals: Debug + Send + Sync {
+    fn shored_at(&self, from_the_middle: DVec2) -> Shored;
+}
+
+struct WorkedOut {
+    places: Vec<Shored>,
+    is_land: Vec<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -84,10 +95,16 @@ impl Ord for Next {
 }
 
 impl Soundings {
-    pub fn over(half: DVec2) -> Option<Self> {
-        let longest = 2.0 * half.max_element();
+    fn apart_over(half: DVec2) -> f64 {
+        FINEST.max(2.0 * half.max_element() / MOST_ACROSS)
+    }
 
-        Self::as_fine_as(half, FINEST.max(longest / MOST_ACROSS))
+    pub fn are_too_far_apart_over(half: DVec2) -> bool {
+        Self::apart_over(half) > COARSEST
+    }
+
+    pub fn over(half: DVec2) -> Option<Self> {
+        Self::as_fine_as(half, Self::apart_over(half))
     }
 
     pub fn as_fine_as(half: DVec2, apart: f64) -> Option<Self> {
@@ -396,6 +413,50 @@ impl Soundings {
     }
 
     pub fn shore(&self) -> Option<Shore> {
+        Some(Shore {
+            from: self.from,
+            apart: self.apart,
+            across: self.across,
+            along: self.along,
+            places: self.worked_out()?.places,
+        })
+    }
+
+    pub(super) fn shore_near_land(&self, eased: [f32; 2], margin: f64) -> Option<Shore> {
+        let WorkedOut { places, is_land } = self.worked_out()?;
+        let away = self.marched(&is_land, |_| 1.0, f32::INFINITY);
+        let left_out = (margin / self.apart).round() as usize;
+
+        let [across, along] = [self.across, self.along].map(|many| many - 2 * left_out);
+        let [from, over] = eased.map(f64::from);
+
+        let places = (0..across * along)
+            .map(|place| {
+                let place = (place / across + left_out) * self.across + place % across + left_out;
+                let shored = places[place];
+                let is_open = smoothly(from, over, f64::from(away[place])) as f32;
+
+                Shored {
+                    deep: shored.deep + (DEEPEST as f32 - shored.deep) * is_open,
+                    ..shored
+                }
+            })
+            .collect();
+
+        Some(Shore {
+            from: self.from + left_out as f64 * self.apart,
+            apart: self.apart,
+            across,
+            along,
+            places,
+        })
+    }
+
+    pub(super) fn is_wet_anywhere(&self) -> bool {
+        (0..self.above.len()).any(|place| self.deep(place) >= 0.0)
+    }
+
+    fn worked_out(&self) -> Option<WorkedOut> {
         let deep: Vec<f32> = (0..self.above.len()).map(|at| self.deep(at)).collect();
         let is_dry: Vec<bool> = deep
             .iter()
@@ -450,17 +511,24 @@ impl Soundings {
             })
             .collect();
 
-        Some(Shore {
-            from: self.from,
-            apart: self.apart,
-            across: self.across,
-            along: self.along,
-            places,
-        })
+        Some(WorkedOut { places, is_land })
     }
 }
 
 impl Shored {
+    pub const LAND: Self = Self {
+        arrives: 0.0,
+        deep: LAND_LIES_AT,
+        near: 0.0,
+        leans: [0.0; 2],
+    };
+    pub const OPEN: Self = Self {
+        arrives: 0.0,
+        deep: DEEPEST as f32,
+        near: NEAR_WITHIN,
+        leans: [0.0; 2],
+    };
+
     fn weighed(self, share: f32) -> Self {
         Self {
             arrives: self.arrives * share,
@@ -504,5 +572,11 @@ impl Shore {
         .into_iter()
         .map(|(place, weighs)| place.weighed(weighs))
         .fold(Shored::default(), Shored::and)
+    }
+}
+
+impl Shoals for Shore {
+    fn shored_at(&self, from_the_middle: DVec2) -> Shored {
+        self.at(from_the_middle)
     }
 }

@@ -18,7 +18,7 @@ use crate::{
 };
 
 const STEPS_TO_SOUND: u64 = 60;
-const STEPS_BETWEEN_TWO_LOOKS: u64 = 30;
+pub(crate) const STEPS_BETWEEN_TWO_LOOKS: u64 = 30;
 
 pub(crate) trait Lies: Clone + Send + Sync + 'static {
     type Sounded: Send + Sync + 'static;
@@ -129,7 +129,13 @@ impl<L: Lies> Kept<L> {
         }
     }
 
-    fn looks(&mut self, lies: &L, physics: &Physics, step: u64, first: FirstSounded) {
+    fn looks(
+        &mut self,
+        lies: &L,
+        physics: &Physics,
+        (step, number): (u64, u64),
+        first: FirstSounded,
+    ) {
         if self.is_at_rest {
             *self = Self::default();
         }
@@ -138,7 +144,9 @@ impl<L: Lies> Kept<L> {
 
         let is_new = self.signed.is_none();
 
-        if self.coming.is_some() || !(is_new || step.is_multiple_of(STEPS_BETWEEN_TWO_LOOKS)) {
+        let looks_again = (step + number).is_multiple_of(STEPS_BETWEEN_TWO_LOOKS);
+
+        if self.coming.is_some() || !(is_new || looks_again) {
             return;
         }
 
@@ -221,11 +229,11 @@ impl<K: Copy + Ord, L: Lies> AllSounded<K, L> {
     ) {
         self.of.retain(|of, _| all.contains_key(of));
 
-        for (of, lies) in all {
+        for ((of, lies), number) in all.iter().zip(0..) {
             self.of
                 .entry(*of)
                 .or_default()
-                .looks(lies, physics, step, first(of));
+                .looks(lies, physics, (step, number), first(of));
         }
 
         for kept in self.of.values_mut() {

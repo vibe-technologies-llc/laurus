@@ -6,6 +6,11 @@ public static const uint MOST_ROLLERS = 6;
 public static const uint NO_SHORE = 0xffffffff;
 public static const uint WORDS_OF_A_SHORE = 5;
 public static const uint WORDS_SHORED = 3;
+public static const uint IS_IN_TILES = 0;
+public static const uint WORDS_BEFORE_THE_TILES = 6;
+public static const uint NO_TILE = 0;
+static const float DEEPEST = 60.0;
+static const float NEAR_WITHIN = 8.0;
 static const float PULLS_DOWN = 9.81;
 static const float SHALLOWEST = 0.05;
 static const float FASTEST = 6.0;
@@ -68,12 +73,50 @@ public struct Shoreline
     }
 };
 
+public struct Tiles
+{
+    public uint2 many;
+    public float2 from;
+    public float metres;
+
+    public __init(uint across, uint along, uint x, uint z, uint apart)
+    {
+        many = uint2(across, along);
+        from = float2(asfloat(x), asfloat(z));
+        metres = asfloat(apart);
+    }
+
+    public bool reach(float2 fromTheMiddle)
+    {
+        float2 on = (fromTheMiddle - from) / metres;
+
+        return all(on >= 0.0) && all(on < float2(many));
+    }
+
+    public uint under(float2 fromTheMiddle)
+    {
+        uint2 on = min(uint2(max((fromTheMiddle - from) / metres, 0.0)), many - 1);
+
+        return on.y * many.x + on.x;
+    }
+};
+
 public struct Shored
 {
     public float arrives;
     public float deep;
     public float near;
     public float2 leans;
+
+    public static Shored open()
+    {
+        Shored shored = {};
+
+        shored.deep = DEEPEST;
+        shored.near = NEAR_WITHIN;
+
+        return shored;
+    }
 
     [mutating]
     public void adds(uint3 words, float weighs)

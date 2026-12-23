@@ -4,7 +4,7 @@ use glam::{DVec2, DVec3, Vec2};
 
 use super::{
     Lifted, PULLS_DOWN, Sea, TRAINS,
-    shore::{Shore, Shored, goes_as_fast_as},
+    shore::{Shoals, Shored, goes_as_fast_as},
     smoothly, trains_that_lift,
 };
 
@@ -53,7 +53,7 @@ pub struct Surf {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Ashore<'a> {
-    pub shore: &'a Shore,
+    pub shore: &'a dyn Shoals,
     pub middle: DVec2,
 }
 

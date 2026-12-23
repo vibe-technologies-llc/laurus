@@ -19,7 +19,9 @@ pub use laurus_color::ColoursIn;
 use laurus_color::{Expects, GradingTable, Primaries};
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edge, Edges, Filter, Grid, Hierarchy,
-    MOST_SETS_BESIDE, Morph, Sampling, Sets, river::rapids::Whitened, sea::shore::Shore,
+    MOST_SETS_BESIDE, Morph, Sampling, Sets,
+    river::rapids::Whitened,
+    sea::{coast::Coast, shore::Shore},
 };
 use laurus_platform::Size;
 use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pace, Pixels, Placed, Room, Texture};
@@ -49,7 +51,7 @@ use crate::{
     projector::Projected,
     shaders,
     streaming::{Source, Streamed, Streams},
-    swell::{NO_SHORE, bytes_of_a_reach, bytes_of_a_shore, lattice_of, steps_of},
+    swell::{NO_SHORE, bytes_of_a_coast, bytes_of_a_reach, bytes_of_a_shore, lattice_of, steps_of},
 };
 
 const SECONDS_ARE_WRAPPED_AT: f64 = 65536.0;
@@ -1045,13 +1047,21 @@ impl Loader {
     }
 
     pub fn water_ashore(&mut self, material: &Material, shore: &Shore) -> Result<MaterialId> {
+        self.water_with(material, &bytes_of_a_shore(shore))
+    }
+
+    pub fn water_along(&mut self, material: &Material, coast: &Coast) -> Result<MaterialId> {
+        self.water_with(material, &bytes_of_a_coast(coast))
+    }
+
+    fn water_with(&mut self, material: &Material, shore: &[u8]) -> Result<MaterialId> {
         let written = written(material, &self.textures)?;
 
         if !is_waved(&written) || runs(&written) {
             return self.material(material);
         }
 
-        self.water_told_by(written, &bytes_of_a_shore(shore), 0)
+        self.water_told_by(written, shore, 0)
     }
 
     pub fn water_running_white(

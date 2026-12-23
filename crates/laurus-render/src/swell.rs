@@ -4,7 +4,13 @@ use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
     Corner, Grid,
     river::rapids::Whitened,
-    sea::{Phased, Sea, shore::Shore, smoothly, surf::Rolling},
+    sea::{
+        Phased, Sea,
+        coast::{Coast, METRES_OF_A_TILE, Tile},
+        shore::Shore,
+        smoothly,
+        surf::Rolling,
+    },
 };
 
 use crate::{
@@ -137,6 +143,10 @@ impl Raised {
     }
 }
 
+const IS_IN_TILES: u32 = 0;
+const NO_TILE: u32 = 0;
+const WORDS_BEFORE_THE_TILES: usize = 6;
+
 pub fn bytes_of_a_shore(shore: &Shore) -> Vec<u8> {
     let two = |[one, other]: [f32; 2], [least, most]: [f32; 2]| {
         let [one, other] = [one, other].map(|part| {
@@ -164,6 +174,51 @@ pub fn bytes_of_a_shore(shore: &Shore) -> Vec<u8> {
         ]
     }))
     .flat_map(u32::to_ne_bytes)
+    .collect()
+}
+
+pub fn bytes_of_a_coast(coast: &Coast) -> Vec<u8> {
+    let whole = coast.tiles.keys().fold(None, |whole, tile| {
+        let [least, most] = whole.unwrap_or([*tile; 2]);
+
+        Some([0, 1].map(|end| {
+            [0, 1].map(|axis| {
+                if end == 0 {
+                    least[axis].min(tile[axis])
+                } else {
+                    most[axis].max(tile[axis])
+                }
+            })
+        }))
+    });
+    let [least, most]: [Tile; 2] = whole.unwrap_or_default();
+
+    let [across, along] = [0, 1].map(|axis| (most[axis] - least[axis]) as usize + 1);
+    let from = least.map(|part| (f64::from(part) * METRES_OF_A_TILE) as f32);
+
+    let mut lies_at = vec![NO_TILE; across * along];
+    let mut lies = Vec::new();
+
+    for (tile, shore) in &coast.tiles {
+        let [over, down] = [0, 1].map(|axis| (tile[axis] - least[axis]) as usize);
+
+        lies_at[down * across + over] =
+            (WORDS_BEFORE_THE_TILES + lies_at.len() + lies.len() / size_of::<u32>()) as u32;
+        lies.extend(bytes_of_a_shore(shore));
+    }
+
+    [
+        IS_IN_TILES,
+        across as u32,
+        along as u32,
+        from[0].to_bits(),
+        from[1].to_bits(),
+        (METRES_OF_A_TILE as f32).to_bits(),
+    ]
+    .into_iter()
+    .chain(lies_at)
+    .flat_map(u32::to_ne_bytes)
+    .chain(lies)
     .collect()
 }
 

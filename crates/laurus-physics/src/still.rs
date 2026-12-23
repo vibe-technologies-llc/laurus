@@ -273,6 +273,19 @@ impl Physics {
         )
     }
 
+    pub(crate) fn still_bounds(&self, least: DVec3, most: DVec3) -> Vec<[DVec3; 2]> {
+        let (_, found) = self.still_within(least, most, Past::default().layers);
+
+        found
+            .into_iter()
+            .map(|(_, solid)| {
+                let around = solid.compute_aabb();
+
+                [wide(around.mins), wide(around.maxs)]
+            })
+            .collect()
+    }
+
     pub fn still_as_it_was(&self, least: DVec3, most: DVec3, past: Past<'_>) -> u64 {
         let mut hasher = DefaultHasher::new();
 

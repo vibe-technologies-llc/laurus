@@ -1,4 +1,4 @@
-use std::{f64::consts::PI, iter::repeat_n, ops::Range, time::Duration};
+use std::{f64::consts::PI, iter::repeat_n, ops::Range, sync::Arc, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
@@ -6,14 +6,15 @@ use laurus_core::{
     river::rapids::Whitened,
     sea::{
         Sea, SeaNow,
-        shore::{Shore, Soundings},
+        coast::{Coast, middle_of},
+        shore::{Shoals, Soundings},
         surf::{Ashore, Over},
     },
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye, Finish, Inside, Lit as LitBy, Material, Placing, Pose, Scene, Shape,
-    Shot, Sighting, Sky, Stillness, Stir, Stirred, Stirring, Swell, View, Wind,
+    Effort, Exposure, Eye, Finish, Inside, Lit as LitBy, Loader, Material, MaterialId, Placing,
+    Pose, Scene, Shape, Shot, Sighting, Sky, Stillness, Stir, Stirred, Stirring, Swell, View, Wind,
 };
 
 use crate::{
@@ -66,17 +67,17 @@ fn water(transmission: f32, waves: f32) -> Square {
 }
 
 fn swelling(half: Vec2, at: DVec3, turned: Mat3) -> Lit {
-    swelling_ashore(half, at, turned, None)
+    swelling_of(half, at, turned, |loader, water| loader.material(water))
 }
 
-fn swelling_ashore(half: Vec2, at: DVec3, turned: Mat3, shore: Option<&Shore>) -> Lit {
+fn swelling_of(
+    half: Vec2,
+    at: DVec3,
+    turned: Mat3,
+    laid: impl FnOnce(&mut Loader, &Material) -> laurus_render::Result<MaterialId>,
+) -> Lit {
     let mut lit = Lit::with(|loader| {
-        let water = of_water(0.9, 1.0);
-        let material = match shore {
-            Some(shore) => loader.water_ashore(&water, shore),
-            None => loader.material(&water),
-        }
-        .expect("a material");
+        let material = laid(loader, &of_water(0.9, 1.0)).expect("a material");
 
         vec![(
             loader.sheet_of_water(half, material).expect("a sheet"),
@@ -177,21 +178,21 @@ fn places_seen(sighting: &Sighting, view: &View) -> Vec<DVec3> {
         .collect()
 }
 
-fn a_bay(half: DVec2) -> Shore {
-    let mut soundings = Soundings::over(half).expect("a sheet that may have a shore");
+fn a_bay_under(soundings: &mut Soundings, middle: DVec2) {
+    const FAR: f64 = 3000.0;
+
     let corner = |x: f64, z: f64| DVec3::new(x, -0.07 * x + 0.03 * z, z);
     let [a, b, c, d] = [
-        corner(-200.0, -200.0),
-        corner(-200.0, 200.0),
-        corner(200.0, 200.0),
-        corner(200.0, -200.0),
-    ];
+        corner(-FAR, -FAR),
+        corner(-FAR, FAR),
+        corner(FAR, FAR),
+        corner(FAR, -FAR),
+    ]
+    .map(|corner| corner - DVec3::new(middle.x, 0.0, middle.y));
 
     for triangle in [[a, b, c], [a, c, d]] {
         soundings.meets(triangle, true);
     }
-
-    soundings.shore().expect("a bay")
 }
 
 fn farthest_from(sea: &SeaNow, level: f64, places: &[DVec3]) -> (f64, f64) {
@@ -676,9 +677,45 @@ fn the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt() {
         70.0 * turned.sin() + 50.0 * turned.cos(),
     );
     let at = DVec3::new(-4100.0, 12.0, 900.0);
-    let shore = a_bay(reach);
+    let mut soundings = Soundings::over(reach).expect("a sheet that may have a shore");
 
-    let mut lit = swelling_ashore(half, at, Mat3::from_rotation_y(0.5), Some(&shore));
+    a_bay_under(&mut soundings, DVec2::ZERO);
+
+    let shore = soundings.shore().expect("a bay");
+    let lit = swelling_of(half, at, Mat3::from_rotation_y(0.5), |loader, water| {
+        loader.water_ashore(water, &shore)
+    });
+
+    surf_is_drawn_as_it_is_felt(lit, &shore, at);
+}
+
+#[test]
+fn the_surf_of_a_sheet_sounded_in_tiles_is_drawn_as_it_is_felt_over_their_edges() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let at = DVec3::new(-4100.0, 12.0, 900.0);
+    let tiles = [[-1, -1], [0, -1], [-1, 0], [0, 0]]
+        .into_iter()
+        .map(|tile| {
+            let mut soundings = Soundings::of_a_tile().expect("a tile");
+
+            a_bay_under(&mut soundings, middle_of(tile));
+
+            (tile, Arc::new(soundings.shore_of(tile).expect("a bay")))
+        })
+        .collect();
+    let coast = Coast { tiles };
+
+    let lit = swelling_of(Vec2::splat(2000.0), at, Mat3::IDENTITY, |loader, water| {
+        loader.water_along(water, &coast)
+    });
+
+    surf_is_drawn_as_it_is_felt(lit, &coast, at);
+}
+
+fn surf_is_drawn_as_it_is_felt(mut lit: Lit, shore: &dyn Shoals, at: DVec3) {
     let mut steepest: f64 = 0.0;
 
     for (aside, seconds) in [(3.0, 11.0), (8.0, 5000.0), (20.0, 86_400.3)] {
@@ -695,7 +732,7 @@ fn the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt() {
         let over = Over {
             strength: 1.0,
             ashore: Some(Ashore {
-                shore: &shore,
+                shore,
                 middle: DVec2::new(at.x, at.z),
             }),
         };

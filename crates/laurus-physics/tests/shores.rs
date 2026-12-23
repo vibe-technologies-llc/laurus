@@ -5,6 +5,7 @@ use bevy_ecs::{
     schedule::{IntoScheduleConfigs, Schedule},
 };
 use glam::DVec2;
+use laurus_core::sea::shore::{Shoals, Shored};
 use laurus_physics::{
     Body, Fluid, Groundwork, Shores, Walker, groundwork_is_laid, shores_are_sounded_at_rest,
 };
@@ -175,4 +176,55 @@ fn a_shore_is_sounded_in_a_world_that_takes_no_step_as_it_is_in_one_that_plays()
     });
 
     assert!(is_met);
+}
+
+#[test]
+fn a_sheet_too_large_to_be_sounded_whole_has_a_shore_wherever_land_comes_up_through_it() {
+    let mut yard = Yard::empty();
+
+    yard.put(blown(8.0));
+
+    let sheet = yard.put((
+        at([0.0; 3]),
+        Water {
+            wide: 9000.0,
+            long: 9000.0,
+            ..Water::default()
+        },
+    ));
+
+    yard.put((at([0.0, -20.0, 0.0]), slab([9000.0, 1.0, 9000.0])));
+
+    let an_island = |yard: &mut Yard, x: f64| {
+        yard.put((
+            Place {
+                roll: FALLS,
+                ..at([x, -3.0, 700.0])
+            },
+            slab([120.0, 1.0, 60.0]),
+        ));
+    };
+    let near = |yard: &Yard, x: f64| {
+        yard.world
+            .resource::<Shores>()
+            .coast_of(sheet)
+            .map(|coast| coast.shored_at(DVec2::new(x, 700.0)))
+    };
+
+    an_island(&mut yard, 3000.0);
+    yard.steps(2);
+
+    assert!(yard.world.resource::<Shores>().of(sheet).is_none());
+
+    let [beach, open] = [3010.0, -2000.0].map(|x| near(&yard, x).expect("a coast"));
+
+    assert!(beach.deep < 4.0 && beach.leans[0] > 0.1, "{beach:?}");
+    assert_eq!(open, Shored::OPEN);
+
+    an_island(&mut yard, -2000.0);
+    yard.steps(A_SECOND * 2);
+
+    let shallow = near(&yard, -1990.0).expect("a coast");
+
+    assert!((shallow.deep - beach.deep).abs() < 0.1, "{shallow:?}");
 }

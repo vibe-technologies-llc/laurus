@@ -95,8 +95,13 @@ paths:
 
 - **A sheet a wind lifts is sounded** (`Soundings`, `shore.rs`): on a grid over it, half a metre a place or a five hundredth of its longer
   side, how deep the water is, how long a wave takes from there to the land at the speed its depth allows (`goes_as_fast_as`, marched
-  outward from the land), which way that is, and how near the nearest thing is that stands in it. A sheet over three kilometres has
-  none and is the open sea everywhere.
+  outward from the land), which way that is, and how near the nearest thing is that stands in it.
+- **A sheet over three kilometres is sounded in tiles** (`Coast`): half a kilometre each, two metres a place, with a margin of a quarter of a kilometre about it, and only where
+  something that stands still comes up through the water within that margin (`tiles_told_of`), so an ocean costs what its coast does. What lies in a tile is
+  worked out from what is within its margin alone, so none waits for another; for that the sea is eased into the open one from 128 m off the land to 230,
+  and two tiles meet within a centimetre (`a_coast_in_tiles_has_no_seams_and_the_waves_of_one_sounded_whole`). Where there is no tile it is open; well inland a tile is four places
+  of land, for an open crest would come up through a plain (`no_wave_stands_inland_however_low_the_land_lies`). The first are waited for, later ones come a second after what stands
+  there. A smaller sheet is sounded whole as ever.
 - **What stands still and solid makes the shore** (`Physics::still_between`): terrains, quays, rocks, posts; what moves
   does not. A place is dry where the first face over the water looks up or the first below it looks down, so a bridge is no shore and
   a block is (`a_bridge_over_the_water_is_no_shore_and_what_stands_through_its_face_is`). A terrain has a shore only where it is
@@ -107,7 +112,7 @@ paths:
   the time to the land is the same. So they turn to the beach, draw together and slow down as they near it with nothing simulated, heap up, and
   stand no higher than the depth lets them (`HIGHEST_FOR_ITS_DEPTH`). What would be higher breaks: its crest topples forward and foams, and
   the last of it runs up the sand and back.
-- **It is the same sum on both sides**, `Surf` on the processor and `surgedAt` in the shaders, from the one map (`the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt`:
+- **It is the same sum on both sides**, `Surf` on the processor and `surgedAt` in the shaders, from the one map (`the_surf_that_is_drawn_stands_as_high_as_the_surf_that_is_felt`, `the_surf_of_a_sheet_sounded_in_tiles_is_drawn_as_it_is_felt_over_their_edges`:
   within 5 mm and a hundredth of the highest wave on the whole, 2 cm and a twelfth at worst, on the steepest faces, where a lattice cuts the corner). It has no memory, so a save, a tape and
   whoever joined need nothing more told than the clock.
 - **The map is laid on a thread and taken up a fixed number of steps later** (`Shores`, `AllSounded`), as a tile to walk on is (`navigation.md`), so a tape finds it at the

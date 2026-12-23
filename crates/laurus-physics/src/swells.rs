@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bevy_ecs::{
     entity::Entity,
     query::With,
@@ -9,7 +7,7 @@ use bevy_ecs::{
 use glam::{DVec2, DVec3, Vec2};
 use laurus_core::sea::{
     Lifted, Sea, SeaNow,
-    shore::Shore,
+    shore::Shoals,
     surf::{Ashore, Over},
 };
 use laurus_scene::{Clock, Tide, Water, Weather, Whole, Wind, wind_that_blows};
@@ -79,7 +77,7 @@ impl Seas<'_, '_> {
         swells_of(
             self.waters.get(sheet).ok()?,
             sea,
-            self.shores.of(sheet),
+            self.shores.shoals(sheet),
             whereabouts.standing(sheet).at,
         )
     }
@@ -88,7 +86,7 @@ impl Seas<'_, '_> {
 fn swells_of<'a>(
     water: &Water,
     sea: &'a SeaNow,
-    shore: Option<&'a Arc<Shore>>,
+    shore: Option<&'a dyn Shoals>,
     middle: DVec3,
 ) -> Option<Swells<'a>> {
     let strength = f64::from(water.ripples);
@@ -135,7 +133,7 @@ pub(crate) fn swells_in<'a>(
     swells_of(
         world.get::<Water>(sheet)?,
         sea,
-        world.resource::<Shores>().of(sheet),
+        world.resource::<Shores>().shoals(sheet),
         Hanging::standing(world, sheet).at,
     )
 }

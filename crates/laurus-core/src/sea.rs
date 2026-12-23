@@ -2,6 +2,7 @@ use std::{array, f64::consts::TAU, sync::LazyLock};
 
 use glam::{DVec2, DVec3, Vec2};
 
+pub mod coast;
 pub mod shore;
 pub mod surf;
 
@@ -186,7 +187,7 @@ impl SeaNow {
         let ashore = over.ashore.map(|ashore| {
             let from_the_middle = place - ashore.middle;
 
-            (from_the_middle, ashore.shore.at(from_the_middle))
+            (from_the_middle, ashore.shore.shored_at(from_the_middle))
         });
 
         let mut lifted = ashore

@@ -1258,8 +1258,30 @@ struct RingsSeen
     float foam;
 };
 
-Shored shoredAt(uint shore, float2 fromTheMiddle)
+uint shoreUnder(uint shore, float2 fromTheMiddle)
 {
+    if (heap[shore] != IS_IN_TILES)
+    {
+        return shore;
+    }
+
+    Tiles tiles = Tiles(heap[shore + 1], heap[shore + 2], heap[shore + 3], heap[shore + 4], heap[shore + 5]);
+    uint lies = tiles.reach(fromTheMiddle)
+        ? heap[shore + WORDS_BEFORE_THE_TILES + tiles.under(fromTheMiddle)]
+        : NO_TILE;
+
+    return lies == NO_TILE ? NO_SHORE : shore + lies;
+}
+
+Shored shoredAt(uint coast, float2 fromTheMiddle)
+{
+    uint shore = shoreUnder(coast, fromTheMiddle);
+
+    if (shore == NO_SHORE)
+    {
+        return Shored.open();
+    }
+
     Along along = Along(
         Shoreline.read(
             heap[shore],
