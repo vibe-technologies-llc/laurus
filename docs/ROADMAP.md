@@ -34,12 +34,11 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
 1. A canvas for effects.
-2. The sample scenes opened from the editor.
-3. A street at night in the rain.
-4. Broken things that go on acting on the world.
-5. Fabric shaded as fabric.
-6. Lamps of any colour.
-7. Light that goes about under a surface.
-8. Lamps that throw a pattern, and lamps as they are measured.
-9. A coat over paint, and metal with a grain.
-10. Water that fills, drains and floods.
+2. A street at night in the rain.
+3. Broken things that go on acting on the world.
+4. Fabric shaded as fabric.
+5. Lamps of any colour.
+6. Light that goes about under a surface.
+7. Lamps that throw a pattern, and lamps as they are measured.
+8. A coat over paint, and metal with a grain.
+9. Water that fills, drains and floods.

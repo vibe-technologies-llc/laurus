@@ -315,6 +315,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
+- [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
 - [M] **What uses this, and what is broken** (`editor.md`, *The Files pane*): a rename is followed, but nobody is told who names a file before it goes, nor of a project as a whole what is named and missing, what nothing names and what is larger than it need be.
   A list in the editor, a word before deleting, and `laurus check` for a machine to run.
 - [M] **A game's own tests** (`scene.md`, `script.md`): `Scenario` is in Rust and for the engine. `laurus test` plays a project's scenes and tapes without a window and says which of its scripts' claims did not hold, by file and line.
@@ -425,9 +426,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sample games and scenes
 
-- [M] **The sample scenes opened from the editor** (`editor.md`, *The hub*): the hub offers templates and what was opened before, and the scenes of `scenes/` are opened by a path alone. A row of samples on
-  the hub, there by default, each with its picture and a word on what it shows, opened and played inside the editor like any scene. One is worked on as a copy, so the sample stays as it
-  came; what a sample needs comes with the editor wherever it is installed, and one whose models are not there says so rather than opening empty.
 - [M] **A street at night in the rain** (`weather.md`, `materials.md`): a sample scene of a street with street lights, lit shop windows, signs that glow, and wet paving and puddles that mirror them, with rain
   that is seen in the light of the lamps, runs off roofs and is heard. Its views are looked at traced and by raster, and what a frame of it costs is measured. Among the samples the editor offers.
 - [M] **The parkour game at full rate** (`scenes/parkour`): about 30 ms of the device a frame at 2560x1440 native on an RX 9070 XT,
