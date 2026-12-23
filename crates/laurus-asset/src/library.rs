@@ -28,7 +28,7 @@ use crate::{
     },
     panorama::{Panorama, SkyLevels, sky_shown_in_srgb},
     picture::{Picture, as_png, decoded, misread_of},
-    texture::{Levels, Role, Since, Texture, is_in_blocks},
+    texture::{Bumps, Levels, Over, Role, Since, Texture, is_in_blocks},
     tidied::Tidied,
     worked::SurfaceWorked,
 };
@@ -116,7 +116,23 @@ fn name_of_a_model([model, textures]: [u32; 2], source: &[&[u8]]) -> [u8; BYTES_
     named(b"model", model, &[&[&textures[..]], source].concat())
 }
 
-fn name_of_a_texture(source: &[u8], read_as: ReadAs) -> [u8; BYTES_OF_A_NAME] {
+fn name_of_a_finish(source: &[u8], role: Role, over: Over<'_>) -> [u8; BYTES_OF_A_NAME] {
+    named(
+        b"finish over a relief",
+        TEXTURES_COOKED_AS,
+        &[&role.tag(), &over.bumps.tag(), over.relief, source],
+    )
+}
+
+fn name_of_a_texture(
+    source: &[u8],
+    read_as: ReadAs,
+    over: Option<Over<'_>>,
+) -> [u8; BYTES_OF_A_NAME] {
+    if let Some(over) = over {
+        return name_of_a_finish(source, read_as.role, over);
+    }
+
     let role = read_as.role.tag();
     let cells = read_as.cells.tag(is_in_blocks(source));
     let colours = read_as.tag_of_its_colours(source);
@@ -205,10 +221,10 @@ fn source_no_larger_than(most: u64, path: &Path) -> Result<Vec<u8>> {
     files::read(path).map_err(reading)
 }
 
-fn cooked_texture(source: &[u8], read_as: ReadAs) -> Result<Texture> {
+fn cooked_texture(source: &[u8], read_as: ReadAs, over: Option<Over<'_>>) -> Result<Texture> {
     let _cooks = span("cook a texture");
 
-    Texture::from_source(source, read_as)
+    Texture::from_source_over(source, read_as, over)
 }
 
 fn begun_on_a_shelf(path: &Path, how_far: Option<HowFar<'_>>) -> Result<Begun> {
@@ -516,10 +532,33 @@ impl Library {
         read_as: impl Into<ReadAs>,
         since: Since,
     ) -> Result<Cooked<Levels>> {
-        let read_as = read_as.into();
-        let source = source_of_a_picture(path)?;
+        self.levels_cooked_of(path, read_as.into(), None, since)
+    }
 
-        let name = name_of_a_texture(&source, read_as);
+    pub fn levels_of_a_finish(
+        &self,
+        path: &Path,
+        (relief, bumps): (&Path, Bumps),
+        since: Since,
+    ) -> Result<Cooked<Levels>> {
+        let relief = source_of_a_picture(relief)?;
+        let over = Over {
+            relief: &relief,
+            bumps,
+        };
+
+        self.levels_cooked_of(path, Role::RoughnessAndMetalness.into(), Some(over), since)
+    }
+
+    fn levels_cooked_of(
+        &self,
+        path: &Path,
+        read_as: ReadAs,
+        over: Option<Over<'_>>,
+        since: Since,
+    ) -> Result<Cooked<Levels>> {
+        let source = source_of_a_picture(path)?;
+        let name = name_of_a_texture(&source, read_as, over);
 
         if let Ok(it) = self.picture_since(&name, since) {
             return Ok(Cooked::before(name, it));
@@ -543,7 +582,7 @@ impl Library {
                         );
                     }
 
-                    cooked_texture(&source, read_as)?
+                    cooked_texture(&source, read_as, over)?
                 },
             },
         };
@@ -560,20 +599,25 @@ impl Library {
         })
     }
 
-    pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
+    pub(crate) fn texture_from(
+        &self,
+        source: &[u8],
+        role: Role,
+        over: Option<Over<'_>>,
+    ) -> Result<Cooked<Texture>> {
         self.wanted.still()?;
 
         let read_as = ReadAs {
             tags: Tags::PassedOver,
             ..role.into()
         };
-        let name = name_of_a_texture(source, read_as);
+        let name = name_of_a_texture(source, read_as, over);
 
         if let Ok(it) = self.texture(&name) {
             return Ok(Cooked::before(name, it));
         }
 
-        let it = cooked_texture(source, read_as)?;
+        let it = cooked_texture(source, read_as, over)?;
 
         TEXTURES.keeps(&self.path_of_texture(&name), &it.packed())?;
 
@@ -644,7 +688,7 @@ mod tests {
             cells,
             ..Role::Colour.into()
         };
-        let name = |cells| name_of_a_texture(b"a picture", read_as(cells));
+        let name = |cells| name_of_a_texture(b"a picture", read_as(cells), None);
 
         let before_cells = named(
             b"texture",
@@ -687,7 +731,7 @@ mod tests {
                 &[&Role::Colour.tag(), cells, source],
             ),
         };
-        let name = |source, cells| name_of_a_texture(source, read_as(cells));
+        let name = |source, cells| name_of_a_texture(source, read_as(cells), None);
         let squares = [1, 16, 0, 0, 0, 16, 0, 0, 0];
 
         assert_eq!(

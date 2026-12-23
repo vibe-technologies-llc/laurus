@@ -29,7 +29,7 @@ use self::{
         WRAPPED_BY_MIRRORING, WRAPPED_BY_REPEATING,
     },
     instanced::Instancer,
-    laying::Layings,
+    laying::{Laying, Layings},
     moving::{Rigged, Shining},
     pointed::Moved,
     varied::{Asked, Dressed, Varied},
@@ -46,7 +46,7 @@ use crate::{
     },
     plain::Plain,
     rig::{name_short_enough_to_keep, rows_of},
-    texture::Role,
+    texture::{Bumps, FinishTimes, Over, Role},
     tidied::{Rough, Tidied},
 };
 
@@ -87,10 +87,17 @@ struct Kept {
     metalness: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct OfAnImage {
+    image: usize,
+    role: Role,
+    over: Option<(usize, Bumps)>,
+}
+
 struct Pictures {
     names: Vec<[u8; BYTES_OF_A_NAME]>,
     edged: Vec<Edged>,
-    kept: BTreeMap<(usize, Role, Sampling), Kept>,
+    kept: BTreeMap<(OfAnImage, Sampling), Kept>,
 }
 
 struct Stands {
@@ -120,28 +127,38 @@ fn colour_role(material: &document::Material) -> Role {
     }
 }
 
-fn images_of(material: &document::Material) -> impl Iterator<Item = (TextureInfo, Role)> {
-    let gloss = material.extensions.specular_glossiness.as_ref();
+fn surface_of(material: &document::Material) -> Option<(TextureInfo, Role, FinishTimes)> {
     let metal = &material.pbr_metallic_roughness;
-    let (colour, surface) = match gloss {
-        Some(gloss) => (
-            gloss.diffuse_texture,
-            gloss
-                .specular_glossiness_texture
-                .map(|texture| (texture, Role::Colour)),
-        ),
 
-        None => (
-            metal.base_color_texture,
-            metal
-                .metallic_roughness_texture
-                .map(|texture| (texture, Role::RoughnessAndMetalness)),
-        ),
+    match &material.extensions.specular_glossiness {
+        Some(gloss) => gloss.specular_glossiness_texture.map(|texture| {
+            (
+                texture,
+                Role::Colour,
+                FinishTimes::Gloss(gloss.glossiness_factor),
+            )
+        }),
+
+        None => metal.metallic_roughness_texture.map(|texture| {
+            (
+                texture,
+                Role::RoughnessAndMetalness,
+                FinishTimes::Roughness(metal.roughness_factor),
+            )
+        }),
+    }
+}
+
+fn images_beside_the_surface(
+    material: &document::Material,
+) -> impl Iterator<Item = (TextureInfo, Role)> {
+    let colour = match &material.extensions.specular_glossiness {
+        Some(gloss) => gloss.diffuse_texture,
+        None => material.pbr_metallic_roughness.base_color_texture,
     };
 
     [
         colour.map(|texture| (texture, colour_role(material))),
-        surface,
         material
             .emissive_texture
             .map(|texture| (texture, Role::Colour)),
@@ -224,6 +241,56 @@ fn sampling_of(document: &Document, texture: TextureInfo) -> Result<Sampling> {
     })
 }
 
+fn drawn_as(
+    document: &Document,
+    texture: TextureInfo,
+    role: Role,
+) -> Result<(OfAnImage, Sampling)> {
+    let of = OfAnImage {
+        image: image_of(document, texture)?,
+        role,
+        over: None,
+    };
+
+    Ok((of, sampling_of(document, texture)?))
+}
+
+fn surface_drawn_as(
+    document: &Document,
+    material: &document::Material,
+) -> Result<Option<(OfAnImage, Sampling)>> {
+    let Some((texture, role, times)) = surface_of(material) else {
+        return Ok(None);
+    };
+
+    let (of, sampling) = drawn_as(document, texture, role)?;
+
+    let over = match material.normal_texture {
+        Some(relief)
+            if Laying::of(&relief) == Laying::of(&texture)
+                && sampling_of(document, relief)? == sampling =>
+        {
+            Bumps::that_stand_out(relief.scale, times)
+                .map(|bumps| image_of(document, relief).map(|image| (image, bumps)))
+                .transpose()?
+        }
+
+        _ => None,
+    };
+
+    Ok(Some((OfAnImage { over, ..of }, sampling)))
+}
+
+fn images_of(
+    document: &Document,
+    material: &document::Material,
+) -> Result<Vec<(OfAnImage, Sampling)>> {
+    images_beside_the_surface(material)
+        .map(|(texture, role)| drawn_as(document, texture, role))
+        .chain(surface_drawn_as(document, material).transpose())
+        .collect()
+}
+
 fn bytes_of_image(data: &Data<'_>, folder: &Folder, index: usize) -> Result<Vec<u8>> {
     let missing = || Error::Missing {
         part: Part::Image,
@@ -240,24 +307,17 @@ fn bytes_of_image(data: &Data<'_>, folder: &Folder, index: usize) -> Result<Vec<
 
 impl Pictures {
     fn cooked(data: &Data<'_>, folder: &Folder, library: &Library) -> Result<Self> {
-        let asked = data
+        let asked: BTreeSet<_> = data
             .document
             .materials
             .iter()
-            .flat_map(images_of)
-            .map(|(texture, role)| {
-                Ok((
-                    image_of(data.document, texture)?,
-                    role,
-                    sampling_of(data.document, texture)?,
-                ))
-            })
-            .collect::<Result<BTreeSet<_>>>()?;
-
-        let wanted: BTreeSet<(usize, Role)> = asked
-            .iter()
-            .map(|(image, role, _)| (*image, *role))
+            .map(|material| images_of(data.document, material))
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
             .collect();
+
+        let wanted: BTreeSet<OfAnImage> = asked.iter().map(|(of, _)| *of).collect();
 
         let wanted: Vec<_> = wanted.into_iter().collect();
         let cooked = wanted
@@ -265,9 +325,19 @@ impl Pictures {
             .with_max_len(1)
             .map_init(
                 || span("cook a picture"),
-                |_, (image, role)| {
+                |_, OfAnImage { image, role, over }| {
                     let bytes = bytes_of_image(data, folder, *image)?;
-                    let Cooked { name, it, .. } = library.texture_from(&bytes, *role)?;
+                    let relief = over
+                        .map(|(relief, bumps)| {
+                            bytes_of_image(data, folder, relief).map(|bytes| (bytes, bumps))
+                        })
+                        .transpose()?;
+
+                    let over = relief.as_ref().map(|(relief, bumps)| Over {
+                        relief,
+                        bumps: *bumps,
+                    });
+                    let Cooked { name, it, .. } = library.texture_from(&bytes, *role, over)?;
 
                     let least_alpha = match role {
                         Role::Colour | Role::CutColour { .. } => it.least_alpha(),
@@ -307,8 +377,8 @@ impl Pictures {
         let mut edged = Vec::new();
         let mut kept = BTreeMap::new();
 
-        for (image, role, sampling) in asked {
-            let (texture, coding, least_alpha, metalness) = cooked[&(image, role)];
+        for (of, sampling) in asked {
+            let (texture, coding, least_alpha, metalness) = cooked[&of];
 
             let place = if sampling == Sampling::SMOOTH_AND_REPEATED {
                 texture
@@ -326,7 +396,7 @@ impl Pictures {
             };
 
             kept.insert(
-                (image, role, sampling),
+                (of, sampling),
                 Kept {
                     place,
                     coding,
@@ -348,10 +418,18 @@ impl Pictures {
         let Some(texture) = texture else {
             return Ok(None);
         };
-        let image = image_of(document, texture)?;
-        let sampling = sampling_of(document, texture)?;
 
-        Ok(self.kept.get(&(image, role, sampling)))
+        Ok(self.kept.get(&drawn_as(document, texture, role)?))
+    }
+
+    fn of_the_surface(
+        &self,
+        document: &Document,
+        material: &document::Material,
+    ) -> Result<Option<&Kept>> {
+        let drawn = surface_drawn_as(document, material)?;
+
+        Ok(drawn.and_then(|drawn| self.kept.get(&drawn)))
     }
 }
 
@@ -454,11 +532,7 @@ fn said_to_be(
     }
 
     let metal = &material.pbr_metallic_roughness;
-    let texture = pictures.of(
-        document,
-        metal.metallic_roughness_texture,
-        Role::RoughnessAndMetalness,
-    )?;
+    let texture = pictures.of_the_surface(document, material)?;
 
     Ok(texture.and_then(|kept| Stuff::metal_by(metal.metallic_factor, kept.metalness)))
 }
@@ -476,6 +550,7 @@ fn material_of(
             .map(|kept| kept.map(|kept| kept.place))
     };
     let role = colour_role(material);
+    let surface = pictures.of_the_surface(document, material)?;
 
     let (colour, surface) = match &material.extensions.specular_glossiness {
         Some(gloss) => (
@@ -486,26 +561,20 @@ fn material_of(
             Surface::SpecularAndGloss {
                 specular: gloss.specular_factor,
                 gloss: gloss.glossiness_factor,
-                texture: place(gloss.specular_glossiness_texture, Role::Colour)?,
+                texture: surface.map(|kept| kept.place),
             },
         ),
 
         None => {
             let metal = &material.pbr_metallic_roughness;
-            let texture = pictures
-                .of(
-                    document,
-                    metal.metallic_roughness_texture,
-                    Role::RoughnessAndMetalness,
-                )?
-                .map(|kept| {
-                    let within = match kept.coding {
-                        Coding::TwoChannelBlocks => RoughnessIn::Red,
-                        _ => RoughnessIn::Green,
-                    };
+            let texture = surface.map(|kept| {
+                let within = match kept.coding {
+                    Coding::TwoChannelBlocks => RoughnessIn::Red,
+                    _ => RoughnessIn::Green,
+                };
 
-                    (kept.place, within)
-                });
+                (kept.place, within)
+            });
 
             (
                 Textured {

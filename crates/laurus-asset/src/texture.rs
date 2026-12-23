@@ -1,4 +1,5 @@
 pub(crate) mod apart;
+mod bumps;
 mod unfolded;
 
 use std::{borrow::Cow, io::Cursor, ops::Range};
@@ -8,8 +9,10 @@ use laurus_core::{Coding, span};
 use rayon::prelude::*;
 
 pub(crate) use self::apart::{Unread, packed_after, read, with_levels_read_apart};
+use self::bumps::Leans;
 pub use self::{
     apart::{Levels, Since},
+    bumps::{Bumps, FinishTimes, Over},
     unfolded::Cover,
 };
 use crate::{
@@ -187,26 +190,31 @@ pub(crate) fn reach(at: u32, of: u32, from: u32) -> impl Iterator<Item = (u32, f
     })
 }
 
-pub(crate) fn halved_rows(
+impl Level {
+    fn at(&self, x: u32, y: u32) -> [f32; 4] {
+        self.texels[y as usize * self.width as usize + x as usize]
+    }
+}
+
+fn averaged_rows(
     (width, height): (u32, u32),
+    (to_width, to_height): (u32, u32),
     by_alpha: bool,
     rows: Range<u32>,
     texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
 ) -> Vec<[f32; 4]> {
-    let (half_width, half_height) = Coding::level_of(width, height, 1);
-
     rows.into_par_iter()
         .flat_map_iter(|y| {
             let texel = &texel;
-            let down = reach(y, half_height, height);
+            let down = reach(y, to_height, height);
 
-            (0..half_width).map(move |x| {
+            (0..to_width).map(move |x| {
                 let mut sum = [0.0; 4];
                 let mut all = 0.0;
                 let mut weighed = 0.0;
 
                 for (from_y, tall) in down.clone() {
-                    for (from_x, wide) in reach(x, half_width, width) {
+                    for (from_x, wide) in reach(x, to_width, width) {
                         let texel = texel(from_x, from_y);
                         let area = tall * wide;
 
@@ -236,20 +244,39 @@ pub(crate) fn halved_rows(
         .collect()
 }
 
+pub(crate) fn halved_rows(
+    (width, height): (u32, u32),
+    by_alpha: bool,
+    rows: Range<u32>,
+    texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
+) -> Vec<[f32; 4]> {
+    let half = Coding::level_of(width, height, 1);
+
+    averaged_rows((width, height), half, by_alpha, rows, texel)
+}
+
+fn averaged(
+    from: (u32, u32),
+    (width, height): (u32, u32),
+    by_alpha: bool,
+    texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
+) -> Level {
+    Level {
+        width,
+        height,
+        texels: averaged_rows(from, (width, height), by_alpha, 0..height, texel),
+    }
+}
+
 fn halved(
     width: u32,
     height: u32,
     by_alpha: bool,
     texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
 ) -> Level {
-    let (half_width, half_height) = Coding::level_of(width, height, 1);
-    let texels = halved_rows((width, height), by_alpha, 0..half_height, texel);
+    let half = Coding::level_of(width, height, 1);
 
-    Level {
-        width: half_width,
-        height: half_height,
-        texels,
-    }
+    averaged((width, height), half, by_alpha, texel)
 }
 
 fn share_kept(alphas: impl Iterator<Item = u8>, below: u8) -> f64 {
@@ -287,30 +314,41 @@ fn keep_the_share(pixels: &mut [[u8; 4]], below: u8, share: f64) {
     }
 }
 
+fn texels_of_a_block(
+    (width, height): (u32, u32),
+    pixels: &[[u8; 4]],
+    index: u32,
+) -> [[u8; 4]; block::PIXELS] {
+    let across = width.div_ceil(4);
+    let (left, top) = (index % across * 4, index / across * 4);
+    let mut block = [[0; 4]; block::PIXELS];
+
+    for (at, pixel) in (0..).zip(&mut block) {
+        let x = (left + at % 4).min(width - 1);
+        let y = (top + at / 4).min(height - 1);
+
+        *pixel = pixels[y as usize * width as usize + x as usize];
+    }
+
+    block
+}
+
+fn coded(coding: Coding, block: &[[u8; 4]; block::PIXELS]) -> [u8; block::BYTES] {
+    if matches!(coding, Coding::TwoChannelBlocks) {
+        block::two_channels(block)
+    } else {
+        block::four_channels(block)
+    }
+}
+
 pub fn in_blocks(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
-    let (across, down) = (width.div_ceil(4), height.div_ceil(4));
-    let coded = |index: u32| {
-        let (left, top) = (index % across * 4, index / across * 4);
-        let mut block = [[0; 4]; block::PIXELS];
-
-        for (at, pixel) in (0..).zip(&mut block) {
-            let x = (left + at % 4).min(width - 1);
-            let y = (top + at / 4).min(height - 1);
-
-            *pixel = pixels[y as usize * width as usize + x as usize];
-        }
-
-        if matches!(coding, Coding::TwoChannelBlocks) {
-            block::two_channels(&block)
-        } else {
-            block::four_channels(&block)
-        }
-    };
-
-    (0..across * down)
+    (0..width.div_ceil(4) * height.div_ceil(4))
         .into_par_iter()
         .with_min_len(LEVELS_AT_ONCE)
-        .map_init(|| span("code blocks"), |_, at| coded(at))
+        .map_init(
+            || span("code blocks"),
+            |_, at| coded(coding, &texels_of_a_block((width, height), pixels, at)),
+        )
         .collect::<Vec<_>>()
         .into_flattened()
 }
@@ -324,7 +362,7 @@ fn closed(level: &Level, role: Role) -> Vec<[u8; 4]> {
         .collect()
 }
 
-fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
+fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>>) -> Texture {
     let curve: [f32; 256] =
         std::array::from_fn(|step| Transfer::Srgb.decoded(step as f64 / 255.0) as f32);
     let coding = role.coding();
@@ -342,18 +380,23 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
         _ => None,
     };
 
-    let first: Cow<'_, [[u8; 4]]> = match role {
-        Role::Colour | Role::CutColour { .. } => Cow::Borrowed(pixels),
-        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => pixels
-            .par_iter()
-            .map(|pixel| role.closed(role.opened(*pixel, &curve)))
-            .collect(),
+    let finest = {
+        let texels: Cow<'_, [[u8; 4]]> = match role {
+            Role::Colour | Role::CutColour { .. } => Cow::Borrowed(pixels),
+            Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => pixels
+                .par_iter()
+                .map(|pixel| role.closed(role.opened(*pixel, &curve)))
+                .collect(),
+        };
+
+        in_blocks(coding, width, height, &texels)
     };
 
-    let mut levels = vec![in_blocks(coding, width, height, &first)];
+    let mut levels = vec![finest];
     let mut level = halved(width, height, role.weighs_by_alpha(), |x, y| {
         role.opened(pixels[y as usize * width as usize + x as usize], &curve)
     });
+    let mut leans = over.and_then(|over| Leans::of(over, coding));
 
     for _ in 1..Coding::most_levels(width, height).min(most_levels) {
         let mut pixels = closed(&level, role);
@@ -362,9 +405,13 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
             keep_the_share(&mut pixels, below, share);
         }
 
+        if let Some(leans) = &mut leans {
+            leans.widen(&mut pixels, (level.width, level.height));
+        }
+
         levels.push(in_blocks(coding, level.width, level.height, &pixels));
         level = halved(level.width, level.height, role.weighs_by_alpha(), |x, y| {
-            level.texels[y as usize * level.width as usize + x as usize]
+            level.at(x, y)
         });
     }
 
@@ -378,14 +425,18 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32) -> Texture {
     }
 }
 
-fn cooked_in_cells(picture: &Picture, ReadAs { role, cells, .. }: ReadAs) -> Texture {
+fn cooked_in_cells(
+    picture: &Picture,
+    ReadAs { role, cells, .. }: ReadAs,
+    over: Option<Over<'_>>,
+) -> Texture {
     match laid_out(picture, cells) {
         Some((picture, laid, levels)) => Texture {
             laid: Some(laid),
-            ..cooked(&picture, role, levels)
+            ..cooked(&picture, role, levels, None)
         },
 
-        None => cooked(picture, role, u32::MAX),
+        None => cooked(picture, role, u32::MAX, over),
     }
 }
 
@@ -419,18 +470,31 @@ fn pictured(bytes: &[u8], tags: Tags) -> Result<Coloured> {
     }
 }
 
+fn held_in(bytes: &[u8], tags: Tags) -> Result<Held> {
+    if dds::is_dds(bytes) {
+        dds::read(bytes).map(Held::Blocks)
+    } else if ktx2::is_ktx2(bytes) {
+        ktx2::read(bytes)
+    } else {
+        pictured(bytes, tags).map(Held::Picture)
+    }
+}
+
 impl Texture {
     pub fn from_source(bytes: &[u8], read_as: impl Into<ReadAs>) -> Result<Self> {
+        Self::from_source_over(bytes, read_as, None)
+    }
+
+    pub fn from_source_over(
+        bytes: &[u8],
+        read_as: impl Into<ReadAs>,
+        over: Option<Over<'_>>,
+    ) -> Result<Self> {
         let read_as = read_as.into();
         let role = read_as.role;
         let tags = heeded(read_as);
-        let held = if dds::is_dds(bytes) {
-            Held::Blocks(dds::read(bytes)?)
-        } else if ktx2::is_ktx2(bytes) {
-            ktx2::read(bytes)?
-        } else {
-            Held::Picture(pictured(bytes, tags)?)
-        };
+
+        let held = held_in(bytes, tags)?;
 
         let given = match &held {
             Held::Blocks(texture) if read_as.cells == Cells::Adjoining => texture
@@ -450,15 +514,23 @@ impl Texture {
         };
 
         Ok(match held {
-            Held::Blocks(texture) => Self {
-                coding: role.coding_of_blocks(texture.coding),
-                colours: if tags == Tags::PassedOver {
-                    ColoursIn::Bt709
-                } else {
-                    texture.colours
-                },
-                ..texture
-            },
+            Held::Blocks(texture) => {
+                let mut texture = Self {
+                    coding: role.coding_of_blocks(texture.coding),
+                    colours: if tags == Tags::PassedOver {
+                        ColoursIn::Bt709
+                    } else {
+                        texture.colours
+                    },
+                    ..texture
+                };
+
+                if let Some(over) = over {
+                    texture.widen_in_blocks(over);
+                }
+
+                texture
+            }
 
             Held::Picture(picture) => {
                 let Coloured { picture, colours } = match tags {
@@ -471,7 +543,7 @@ impl Texture {
                     Tags::IntoTheWorkingSpace => picture.kept_in(ColoursIn::Working),
                 };
 
-                let mut cooked = cooked_in_cells(&picture, read_as);
+                let mut cooked = cooked_in_cells(&picture, read_as, over);
 
                 if let Some((finest, coding)) = given
                     && coding == cooked.coding
@@ -571,7 +643,7 @@ mod tests {
                 Role::RoughnessAndMetalness,
                 Role::Occlusion,
             ] {
-                let texture = cooked(&checkered(width, height), role, u32::MAX);
+                let texture = cooked(&checkered(width, height), role, u32::MAX, None);
 
                 assert_eq!(
                     texture.levels.len(),
@@ -593,7 +665,7 @@ mod tests {
             pixels: vec![[40, 90, 200, 255]; 16],
         };
         let kept = |role: Role| {
-            let texture = cooked(&picture, role, 1);
+            let texture = cooked(&picture, role, 1, None);
 
             texture
                 .unfolded_for(Role::Occlusion)
@@ -632,7 +704,7 @@ mod tests {
                 .num_threads(threads)
                 .build()
                 .expect("some threads")
-                .install(|| cooked(&picture, Role::Colour, u32::MAX))
+                .install(|| cooked(&picture, Role::Colour, u32::MAX, None))
         };
 
         let alone = with(1);
@@ -654,7 +726,7 @@ mod tests {
 
     #[test]
     fn a_texture_cut_short_or_mislabelled_is_refused() {
-        let whole = cooked(&checkered(8, 8), Role::Colour, u32::MAX).packed();
+        let whole = cooked(&checkered(8, 8), Role::Colour, u32::MAX, None).packed();
 
         for length in 0..whole.len() {
             assert!(Texture::unpacked(&whole[..length]).is_err(), "{length}");

@@ -21,6 +21,7 @@ use crate::{
     error::{Error, Result},
     finer::{self, Shelf, Tail},
     materials::roughness_as_held_in,
+    pictured::Pictured,
     roots::Roots,
     sprites::tinted,
     terrains::{
@@ -267,11 +268,15 @@ fn all_cut(
         .collect())
 }
 
-pub fn pictures_of(cover: &Cover) -> [(&str, Role); 3] {
+pub fn pictures_of(cover: &Cover) -> [Pictured<&str>; 3] {
     [
-        (&cover.colour, Role::Colour),
-        (&cover.relief, Role::Normal),
-        (&cover.rough, Role::RoughnessAndMetalness),
+        Pictured::alone(&cover.colour, Role::Colour),
+        Pictured::alone(&cover.relief, Role::Normal),
+        Pictured::alone(&cover.rough, Role::RoughnessAndMetalness).over(
+            &cover.relief,
+            cover.stands_out,
+            cover.roughness,
+        ),
     ]
 }
 
@@ -371,16 +376,19 @@ impl Bringer {
         Heights::read(&self.roots.found(file)?).map_err(|source| Error::Asset { source })
     }
 
-    fn picture(&self, file: &str, role: Role) -> Option<Tail> {
+    fn picture(&self, picture: &Pictured<&str>) -> Option<Tail> {
+        let file = picture.file;
+
         if file.is_empty() {
             return None;
         }
 
         self.eye.on(file);
 
-        let read = self.roots.found(file).and_then(|path| {
-            self.library
-                .levels_of_a_picture(&path, role, Tail::SINCE)
+        let found = picture.found(|file| self.roots.found(file));
+        let read = found.and_then(|found| {
+            found
+                .cooked(&self.library, Tail::SINCE)
                 .map_err(|source| Error::Asset { source })
         });
 
@@ -521,7 +529,7 @@ impl Bringer {
                         || span("read covers"),
                         |_, cover| {
                             let [colour, relief, rough] =
-                                pictures_of(cover).map(|(file, role)| self.picture(file, role));
+                                pictures_of(cover).map(|picture| self.picture(&picture));
 
                             Pictures {
                                 colour,

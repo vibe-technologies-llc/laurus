@@ -97,6 +97,7 @@ mod packs;
 mod pads;
 #[cfg(target_os = "linux")]
 mod person;
+mod pictured;
 mod placed;
 #[cfg(target_os = "linux")]
 mod players;

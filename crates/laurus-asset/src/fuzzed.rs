@@ -67,7 +67,7 @@ use crate::{
     stored::{BYTES_OF_A_HEADER, Kind, Step, header_of, write_stored},
     terrain::Heights,
     texture::{
-        self, Role, Since, Texture,
+        self, Bumps, FinishTimes, Over, Role, Since, Texture,
         apart::tests::{in_one_piece, with_right_digests as with_right_digests_of_levels},
         is_in_blocks,
     },
@@ -805,6 +805,21 @@ fn levels_of_our_own_hold(blocks: &[u8]) {
     }
 }
 
+fn a_finish_holds_over(bytes: &[u8]) {
+    let [blocks, _] = ddses();
+
+    for (finish, relief) in [(&blocks[..], bytes), (bytes, &blocks[..])] {
+        for times in [FinishTimes::Roughness(1.0), FinishTimes::Gloss(0.5)] {
+            let bumps = Bumps::that_stand_out(2.0, times).expect("bumps");
+            let over = Some(Over { relief, bumps });
+
+            if let Ok(texture) = Texture::from_source_over(finish, Role::Colour, over) {
+                texture_holds(&texture);
+            }
+        }
+    }
+}
+
 #[test]
 fn a_dds_of_any_bytes_is_a_texture_or_refused() {
     Fuzzer::of_bytes(ddses()).each(|bytes| {
@@ -814,6 +829,8 @@ fn a_dds_of_any_bytes_is_a_texture_or_refused() {
             texture_holds(texture);
             levels_of_our_own_hold(bytes);
         }
+
+        a_finish_holds_over(bytes);
 
         Verdict::of(&read)
     });

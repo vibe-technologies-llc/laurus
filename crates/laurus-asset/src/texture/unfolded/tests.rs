@@ -14,7 +14,7 @@ use crate::{
 
 const TILE: u32 = 16;
 const TILES: u32 = 4;
-const SIDE: u32 = TILE * TILES;
+pub const SIDE: u32 = TILE * TILES;
 const BLOCKS_OF_FOUR: u32 = 98;
 const BLOCKS_OF_TWO: u32 = 83;
 const MOST_A_BLOCK_STRAYS: u8 = 6;
@@ -60,7 +60,7 @@ fn levels_that_bleed(coding: Coding, palette: [[u8; 4]; 4]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn as_dds(coding: Coding, levels: &[Vec<u8>]) -> Vec<u8> {
+pub fn as_dds(coding: Coding, levels: &[Vec<u8>]) -> Vec<u8> {
     let format = match coding {
         Coding::TwoChannelBlocks => BLOCKS_OF_TWO,
         _ => BLOCKS_OF_FOUR,

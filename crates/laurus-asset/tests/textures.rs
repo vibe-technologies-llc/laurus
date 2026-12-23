@@ -4,11 +4,13 @@ use imgio::{
     basis::{BasisCodec, BasisEncodeOptions},
     ktx2::{BasisKtx2Options, encode_basis},
 };
-use laurus_asset::{Edged, Error, Model, Part, Role, Texture, Unsupported, decoded};
+use laurus_asset::{
+    Edged, Error, Model, Part, Role, Surface as Finished, Texture, Unsupported, decoded,
+};
 use laurus_core::{Edge, Edges, Filter, Sampling};
 use serde_json::{Value, json};
 
-use crate::importing::{Bench, picture, square};
+use crate::importing::{Bench, drawn, picture, square};
 
 const CLAMPED: u32 = 33_071;
 const MIRRORED: u32 = 33_648;
@@ -110,7 +112,7 @@ fn a_texture_whose_sampler_magnifies_it_to_the_nearest_texel_is_read_nearest_and
     let material = model.materials[0];
     let colour = used(&model, material.colour.texture);
     let glow = used(&model, material.glow.texture);
-    let laurus_asset::Surface::MetalAndRoughness {
+    let Finished::MetalAndRoughness {
         texture: Some((surface, _)),
         ..
     } = material.surface
@@ -312,4 +314,72 @@ fn a_texture_in_ktx2_or_webp_is_read_before_what_stands_in_for_it() {
         cooked(lossless),
         Texture::from_source(&drawn, Role::Colour).expect("a texture")
     );
+}
+
+const TILTS: [[u8; 4]; 2] = [[190, 128, 239, 255], [66, 128, 239, 255]];
+
+fn over_a_relief(changed: impl FnOnce(&mut Value)) -> String {
+    square(|document| {
+        document["images"] = json!([{ "uri": "a%20picture.png" }, { "uri": "relief.png" }]);
+        document["textures"] = json!([{ "source": 0 }, { "source": 1 }]);
+        document["materials"][0] = json!({
+            "pbrMetallicRoughness": { "metallicRoughnessTexture": { "index": 0 } },
+            "normalTexture": { "index": 1 },
+        });
+        changed(&mut document["materials"][0]);
+    })
+}
+
+#[test]
+fn a_finish_is_cooked_over_the_relief_of_its_material_only_where_both_are_laid_alike() {
+    let bench = Bench::set_up();
+
+    bench
+        .scratch
+        .write("relief.png", &drawn(|texel| TILTS[texel % 2]));
+
+    let finish_of = |text: String| {
+        let model = bench.model(&text).expect("a model");
+
+        let Finished::MetalAndRoughness {
+            texture: Some((surface, _)),
+            ..
+        } = model.materials[0].surface
+        else {
+            panic!("{:?}", model.materials[0].surface);
+        };
+
+        model.textures[surface as usize]
+    };
+
+    let alone = finish_of(over_a_relief(|material| {
+        material["normalTexture"] = Value::Null;
+    }));
+    let over = finish_of(over_a_relief(|_| {}));
+
+    let as_it_is_alone: [fn(&mut Value); 3] = [
+        |material| material["normalTexture"]["scale"] = json!(0.0),
+        |material| material["normalTexture"]["texCoord"] = json!(1),
+        |material| {
+            material["normalTexture"]["extensions"] =
+                json!({ "KHR_texture_transform": { "scale": [2.0, 2.0] } });
+        },
+    ];
+
+    assert_ne!(over, alone);
+    assert_ne!(
+        over,
+        finish_of(over_a_relief(|material| {
+            material["normalTexture"]["scale"] = json!(0.5);
+        }))
+    );
+
+    for changed in as_it_is_alone {
+        assert_eq!(finish_of(over_a_relief(changed)), alone);
+    }
+
+    let [over, alone] = [over, alone].map(|name| bench.library.texture(&name).expect("a finish"));
+
+    assert_eq!(over.levels[0], alone.levels[0]);
+    assert_ne!(over.levels[1..], alone.levels[1..]);
 }

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Library, Made, Model, ReadAs, Swept, files, imported, links_of};
+use laurus_asset::{Library, Made, Model, Swept, files, imported, links_of};
 use laurus_core::{PropertyKind, span};
 use laurus_physics::Cuts;
 use laurus_scene::Dress;
@@ -19,6 +19,7 @@ use crate::{
     gathered::{Code, Gathered},
     materials::coded::role_of,
     models::{broken::cutting_as, wears},
+    pictured::Pictured,
     project::Opened,
     stage::Folders,
     workshop::{Texts, Workshop},
@@ -30,7 +31,7 @@ const MOST_BYTES_OF_SOURCES_AT_ONCE: u64 = 1 << 30;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Is {
     Model,
-    Picture(ReadAs),
+    Picture(Box<Pictured<PathBuf>>),
     Sky,
     Surface(Box<Code>),
 }
@@ -118,7 +119,14 @@ impl ToCook {
     fn bytes_of_its_sources(&self) -> u64 {
         let linked = match &self.is {
             Is::Model => links_of(&self.path).unwrap_or_default(),
-            Is::Picture(_) | Is::Sky | Is::Surface(_) => Vec::new(),
+
+            Is::Picture(picture) => picture
+                .over
+                .iter()
+                .map(|(relief, _)| relief.clone())
+                .collect(),
+
+            Is::Sky | Is::Surface(_) => Vec::new(),
         };
 
         linked
@@ -239,8 +247,8 @@ impl ToCook {
                 )
             }
 
-            Is::Picture(read_as) => {
-                let cooked = library.picture(&self.path, *read_as).map_err(asset)?;
+            Is::Picture(picture) => {
+                let cooked = picture.cooked(library, Tail::SINCE).map_err(asset)?;
 
                 (
                     library.path_of_picture(&cooked.name),
@@ -303,10 +311,10 @@ pub fn to_cook(gathered: &Gathered) -> Vec<ToCook> {
         cuts: broken.get(path).cloned().unwrap_or_default(),
         is: Is::Model,
     });
-    let pictures = pictures.iter().map(|((path, read_as), named)| ToCook {
+    let pictures = pictures.iter().map(|(picture, named)| ToCook {
         named: named.clone(),
-        path: path.clone(),
-        is: Is::Picture(*read_as),
+        path: picture.file.clone(),
+        is: Is::Picture(Box::new(picture.clone())),
         cuts: BTreeSet::new(),
     });
     let skies = skies.iter().map(|(path, named)| ToCook {

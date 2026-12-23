@@ -19,16 +19,16 @@ pub use self::{
     marks::{Fading, VERBS, facing_out, marks_go, number_left_as, unused_by_a_mark},
     pictured::PicturesOfDecals,
 };
-use crate::{films::Video, regions::Afar};
+use crate::{films::Video, pictured::Pictured, regions::Afar};
 
 const DEGREES_IT_FADES_OVER_AS_IT_LEANS: f32 = 15.0;
 const DEEPEST_LOOKED: usize = 64;
 
-pub fn pictures_of_a_decal(decal: &Decal) -> [(&str, Role); 3] {
+pub fn pictures_of_a_decal(decal: &Decal) -> [Pictured<&str>; 3] {
     [
-        (&decal.picture, Role::Colour),
-        (&decal.relief, Role::Normal),
-        (&decal.finish, Role::RoughnessAndMetalness),
+        Pictured::alone(&decal.picture, Role::Colour),
+        Pictured::alone(&decal.relief, Role::Normal),
+        Pictured::alone(&decal.finish, Role::RoughnessAndMetalness).over(&decal.relief, 1.0, 1.0),
     ]
 }
 

@@ -391,6 +391,48 @@ of a processor's time on Intel's curtains alone.
 - **Texels are halved in linear light**, colour weighted by its alpha so what is cut away does not
   bleed in, normals made unit again, and a cut-out keeps the share of it that is kept at every
   level (`a_coarse_level_covers_as_much_as_the_finest`), so foliage does not thin with distance.
+- **What a relief loses in its coarse levels, its finish is made rougher by** (`texture/bumps.rs`, `Bumps`, `Over`). Seen from
+  afar many normals fall into one texel, their mean says which way they lean together, and how far they spread is gone: a
+  bumpy floor turned smooth with distance. The mean of unit normals is as much shorter than one as they spread, so each level of a finish but the finest is
+  widened where it is cooked, as Toksvig does: with r that length over what a texel of the finish covers, the square of the width of
+  GGX, which is roughness to the fourth, grows by 2 (1 - r) / r
+  (`a_coarse_level_is_as_rough_as_what_its_relief_has_lost_and_the_finest_is_as_it_was`,
+  `a_finish_widens_from_the_level_its_relief_is_lost_at_whatever_the_size_of_each`). Nothing is worked out as it is played, and no shader
+  knows of it.
+  - **How strongly the relief shows and what the finish is multiplied by are part of it** (`Bumps::that_stand_out`), for the normals
+    lean as the material leans them and it is the roughness that is seen which widens. Both are taken in eighths of a doubling, so
+    many materials of one pair of pictures come to a few textures and a slider dragged in the editor to a few cooks. A finish
+    multiplied by less than one is widened no further than that.
+  - **Gloss widens too**, kept in the alpha of a colour as `KHR_materials_pbrSpecularGlossiness` has it, and so does a finish that came in blocks: of its
+    coarse levels the blocks that change are drawn out and coded anew, and every other stays as it was given
+    (`gloss_in_blocks_goes_where_its_relief_is_lost_and_every_other_block_is_as_it_was`).
+  - **A relief that leans one way all over changes nothing, to the bit**
+    (`a_relief_that_leans_one_way_changes_nothing_of_a_finish_to_the_bit`), and a finish without one is cooked and named as
+    ever. The digest of the relief and its `Bumps` are part of the name of one that has it (`name_of_a_finish`).
+  - **A material of a model pairs them where both lie alike**, by the same coordinates, moved alike and going on past their edges alike
+    (`a_finish_is_cooked_over_the_relief_of_its_material_only_where_both_are_laid_alike`). A material that is a file, a
+    ground and a decal pair theirs too (`Pictured`, `Library::levels_of_a_finish`), cooked ahead under the same names
+    (`a_finish_is_cooked_ahead_and_brought_over_the_relief_it_is_worn_with`). A material whose code reads its pictures
+    does not, since what it makes of them is not known, nor one that says its roughness with no picture.
+  - Against the truth, the light a bumpy surface of roughness 0.22 throws averaged over 1500 of its facets, by the share of it
+    that goes elsewhere:
+
+    | how far the slopes stray | roughness | left as it was | widened | the best GGX there is |
+    |---|---|---|---|---|
+    | 0.05 | 0.22 | 57 % | 22 % | 22 % |
+    | 0.12 | 0.22 | 114 % | 32 % | 31 % |
+    | 0.25 | 0.22 | 148 % | 38 % | 37 % |
+    | 0.25 | 0.6 | 28 % | 10 % | 10 % |
+    | 0.4 | 0.6 | 47 % | 13 % | 12 % |
+
+    Both sides count, so two hundred is all of it. Half the widening, which some use, is worse at every one but the roughest.
+    In a picture of a floor of no metal with bumps three centimetres across under a low sun, against the same one drawn at eight times the size and
+    brought down, light strayed 44 % where its bumps were just lost and strays 19 %, and the glitter is as wide as it is there.
+    Farther off a picture eight times as large has lost them too and is no truth.
+  - What it costs is the cook's alone: a finish waits for its relief to be opened and averaged, so Intel's Sponza takes 293 s of work over all threads
+    where it took 277, and Bistro, whose blocks were only copied before, 75 s where it took 45, 9.7 s by the clock at best for 8.4. Up to 2 GB
+    more is held at the most as they cook. A finish several reliefs share is kept once for each: 27 textures and
+    167 MB more of Bistro's 1.9 GB, none in either Sponza. A frame costs what it did.
 - **How a texture is read is said once a pair** (`Edged`): a model's textures are named once each, and `Model::edged`
   follows them with one of those by its place and the `Sampling` it is used by, its `Edges` and its `Filter`, so a
   material counts through both and a picture clamped here and repeated there, or smooth here and nearest there, is kept
@@ -417,7 +459,7 @@ of a processor's time on Intel's curtains alone.
   It is part of a cooked picture's name only where it changes something (`tag_of_its_colours`), so what was cooked of a picture that
   says it is sRGB, or says nothing, keeps its name. The space is stored in the byte that also says whether there are cells
   (`flags_of`); a texture stored before is of BT.709, and a space not known is refused.
-- **A DDS is taken as it is**, its blocks read in the curve its role asks for. Roughness then sits
+- **A DDS is taken as it is**, its blocks read in the curve its role asks for, but for a finish over a relief (above). Roughness then sits
   where glTF puts it, which `RoughnessIn` says. One that holds tiles or frames is unfolded and given levels of our own
   instead (`unfolded_for`, `2d.md`), of two channels and of four alike, and so is a KTX2 of blocks. What it is kept under then
   says so (`is_in_blocks`), so one cooked with the levels it brought is not taken for it.

@@ -26,6 +26,7 @@ use crate::{
     music::{Layer, Music},
     packs::{PACKS, is_a_pack, is_cooked},
     particles::picture_of_particles,
+    pictured::Pictured,
     prefabs::PrefabFiles,
     project::Opened,
     roots::Roots,
@@ -48,7 +49,7 @@ const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 22] = [
 pub struct Gathered {
     pub plain: BTreeMap<String, PathBuf>,
     pub models: BTreeMap<String, PathBuf>,
-    pub pictures: BTreeMap<(PathBuf, ReadAs), String>,
+    pub pictures: BTreeMap<Pictured<PathBuf>, String>,
     pub skies: BTreeMap<PathBuf, String>,
     pub codes: BTreeMap<PathBuf, Code>,
     pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
@@ -225,28 +226,28 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .collect()
 }
 
-fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
+fn pictures_cooked_for(scene: &Scene) -> BTreeSet<Pictured<String>> {
     scene
         .entities
         .values()
         .flat_map(|entity| {
             let ground = entity
                 .part::<Ground>()
-                .map(|ground| pictures_of(&ground).map(owned));
+                .map(|ground| pictures_of(&ground).map(Pictured::owned));
             let sprite = entity
                 .part::<Sprite>()
-                .map(|sprite| pictures_of_a_sprite(&sprite).map(owned));
+                .map(|sprite| pictures_of_a_sprite(&sprite).map(alone));
             let tilemap = entity
                 .part::<Tilemap>()
-                .map(|tilemap| pictures_of_a_tilemap(&tilemap).map(owned));
+                .map(|tilemap| pictures_of_a_tilemap(&tilemap).map(alone));
 
             let particles = entity
                 .part::<Particles>()
-                .map(|particles| owned(picture_of_particles(&particles)));
+                .map(|particles| alone(picture_of_particles(&particles)));
 
             let decal = entity
                 .part::<Decal>()
-                .map(|decal| pictures_of_a_decal(&decal).map(owned));
+                .map(|decal| pictures_of_a_decal(&decal).map(Pictured::owned));
 
             [ground, sprite, tilemap, decal]
                 .into_iter()
@@ -254,7 +255,7 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, ReadAs)> {
                 .flatten()
                 .chain(particles)
         })
-        .filter(|(file, _)| !file.is_empty())
+        .filter(|picture| !picture.file.is_empty())
         .collect()
 }
 
@@ -303,6 +304,10 @@ fn cut_for(scene: &Scene) -> BTreeSet<(Dress, Cuts)> {
 
 fn owned((file, read_as): (&str, impl Into<ReadAs>)) -> (String, ReadAs) {
     (file.to_owned(), read_as.into())
+}
+
+fn alone((file, read_as): (&str, impl Into<ReadAs>)) -> Pictured<String> {
+    Pictured::alone(file, read_as).owned()
 }
 
 impl Gathering<'_> {
@@ -426,7 +431,7 @@ impl Gathering<'_> {
             return;
         };
         let asked_for = pictures_of_a_material(file.says())
-            .map(|(file, _)| file)
+            .map(|picture| picture.file)
             .into_iter()
             .chain([file.says().after.as_str()])
             .filter(|file| !file.is_empty())
@@ -507,30 +512,34 @@ impl Gathering<'_> {
     }
 
     fn cooks_the_pictures_of(&mut self, material: &Material, roots: &[Roots]) {
-        let found = pictures_of_a_material(material).map(|(file, role)| {
-            found_among(roots, file)
-                .filter(|_| !file.is_empty())
-                .map(|found| (file, found, role))
+        let found = pictures_of_a_material(material).map(|picture| {
+            found_among_all(roots, &picture)
+                .filter(|_| !picture.file.is_empty())
+                .map(|found| (picture.file, found))
         });
         let are_of_two_spaces = match &found {
-            [Some((_, colour, _)), .., Some((_, glow, _))] => are_of_two_spaces([colour, glow]),
+            [Some((_, colour)), .., Some((_, glow))] => {
+                are_of_two_spaces([&colour.file, &glow.file])
+            }
+
             _ => false,
         };
 
-        for (file, found, role) in found.into_iter().flatten() {
-            let heeded = ReadAs::from(role);
-
+        for (file, found) in found.into_iter().flatten() {
             let into_the_working_space = (are_of_two_spaces
-                && matches!(role, Role::Colour | Role::CutColour { .. }))
-            .then_some(ReadAs {
-                tags: Tags::IntoTheWorkingSpace,
-                ..heeded
+                && matches!(found.read_as.role, Role::Colour | Role::CutColour { .. }))
+            .then(|| Pictured {
+                read_as: ReadAs {
+                    tags: Tags::IntoTheWorkingSpace,
+                    ..found.read_as
+                },
+                ..found.clone()
             });
 
-            for read_as in [heeded].into_iter().chain(into_the_working_space) {
+            for picture in [found].into_iter().chain(into_the_working_space) {
                 self.gathered
                     .pictures
-                    .entry((found.clone(), read_as))
+                    .entry(picture)
                     .or_insert_with(|| file.to_owned());
             }
         }
@@ -543,12 +552,9 @@ impl Gathering<'_> {
 
         let roots = self.roots_around(path);
 
-        for (file, read_as) in pictures_cooked_for(&scene) {
-            if let Some(found) = found_among(&roots, &file) {
-                self.gathered
-                    .pictures
-                    .entry((found, read_as))
-                    .or_insert(file);
+        for picture in pictures_cooked_for(&scene) {
+            if let Some(found) = found_among_all(&roots, &picture) {
+                self.gathered.pictures.entry(found).or_insert(picture.file);
             }
         }
 
@@ -570,12 +576,16 @@ impl Gathering<'_> {
             }
 
             for (file, found, read_as) in [(shown, shown_at, shown_as), (glow, glow_at, glow_as)] {
-                let tags = Tags::IntoTheWorkingSpace;
+                let picture = Pictured {
+                    file: found,
+                    read_as: ReadAs {
+                        tags: Tags::IntoTheWorkingSpace,
+                        ..read_as
+                    },
+                    over: None,
+                };
 
-                self.gathered
-                    .pictures
-                    .entry((found, ReadAs { tags, ..read_as }))
-                    .or_insert(file);
+                self.gathered.pictures.entry(picture).or_insert(file);
             }
         }
 
@@ -687,6 +697,15 @@ impl Gathering<'_> {
 
 fn found_among(roots: &[Roots], file: &str) -> Option<PathBuf> {
     roots.iter().find_map(|roots| roots.found(file).ok())
+}
+
+fn found_among_all(
+    roots: &[Roots],
+    picture: &Pictured<impl AsRef<str>>,
+) -> Option<Pictured<PathBuf>> {
+    picture
+        .found(|file| found_among(roots, file).ok_or(()))
+        .ok()
 }
 
 impl Gathered {

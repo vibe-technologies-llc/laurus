@@ -32,6 +32,8 @@ The materials a model brings are its own and stay in it (`asset.md`).
   says what is usual, since it may stand over another (`a_value_said_is_kept_though_it_is_the_usual_one_and_gone_once_left_unsaid`).
 - **Colours are linear and of BT.709**, as every colour a person authors is, and are brought to the space of the colour picture
   as it is dressed. The glow is a colour and absolute nits; neither `nits` nor `kelvin` of the model changes it.
+- **A finish picture is cooked over the relief picture beside it** and is rougher from afar where that has lost its bumps
+  (`asset.md`), so changing how strongly the relief shows or how rough the material is may cook the finish again, behind the look it has.
 - **Five pictures, each read by the slot it stands in**: colour with alpha and glow as colours, the finish with roughness in
   green and metal in blue as glTF has it, relief as a normal map with green up, and occlusion by its red
   (`pictures_of_a_material`). One read by another role would be brightened as a colour is. Its value multiplies what a

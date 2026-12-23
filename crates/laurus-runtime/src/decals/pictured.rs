@@ -7,7 +7,7 @@ use std::{
 };
 
 use bevy_ecs::{query::Without, world::World as Entities};
-use laurus_asset::{Library, Role, Texture, Wanted};
+use laurus_asset::{Library, Since, Texture, Wanted};
 use laurus_core::{Edge, Edges};
 use laurus_platform::Size;
 use laurus_render::{
@@ -21,6 +21,7 @@ use crate::{
     error::Error,
     hands::SOON,
     materials::roughness_as_held_in,
+    pictured::Pictured,
     regions::Afar,
     roots::Roots,
     watch::{Eye, Watcher},
@@ -72,7 +73,7 @@ pub struct PicturesOfDecals {
 }
 
 fn files_of(decal: &Decal) -> Files {
-    pictures_of_a_decal(decal).map(|(file, _)| file.to_owned())
+    pictures_of_a_decal(decal).map(|picture| picture.file.to_owned())
 }
 
 fn texels(texture: &Texture) -> Texels<'_> {
@@ -107,19 +108,19 @@ fn worn([colour, relief, finish]: [Option<TextureId>; 3], roughness_in: Roughnes
 }
 
 impl Bringer {
-    fn read(&self, file: &str, role: Role) -> Result<Texture, Lacks> {
-        self.eye.on(file);
+    fn read(&self, picture: &Pictured<&str>) -> Result<Texture, Lacks> {
+        self.eye.on(picture.file);
 
-        self.roots
-            .found(file)
-            .and_then(|path| {
-                self.library
-                    .picture(&path, role)
+        picture
+            .found(|file| self.roots.found(file))
+            .and_then(|found| {
+                found
+                    .cooked(&self.library, Since::Level(0))
                     .map_err(|source| Error::Asset { source })
             })
-            .map(|found| found.it)
+            .map(|cooked| cooked.it.into())
             .map_err(|error| Lacks {
-                file: file.to_owned(),
+                file: picture.file.to_owned(),
                 error: Box::new(error),
             })
     }
@@ -146,11 +147,11 @@ impl Bringer {
 
         let mut read = Vec::new();
 
-        for (file, role) in pictures_of_a_decal(&decal) {
-            read.push(if file.is_empty() {
+        for picture in pictures_of_a_decal(&decal) {
+            read.push(if picture.file.is_empty() {
                 None
             } else {
-                Some(self.read(file, role)?)
+                Some(self.read(&picture)?)
             });
         }
 

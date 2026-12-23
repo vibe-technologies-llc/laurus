@@ -10,7 +10,7 @@ use std::{
 };
 
 use glam::{Vec2, Vec3};
-use laurus_asset::{Cooked, Library, ReadAs, Role, Since, Tags, Wanted, files};
+use laurus_asset::{Cooked, Library, Role, Since, Tags, Wanted, files};
 use laurus_core::{Coding, span};
 use laurus_render::{
     ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId,
@@ -27,6 +27,7 @@ use crate::{
     finer::{self, Shelf, Tail},
     hands::SOON,
     materials::coded::{Coded, asked_by_code, unheeded},
+    pictured::Pictured,
     roots::Roots,
     sprites::tinted,
     watch::{Eye, Watcher},
@@ -44,7 +45,7 @@ const SLOT_OF_THE_GLOW: usize = 4;
 
 const LOOK_WHERE_CODE_DOES_NOT_WORK: [f32; 3] = [0.75, 0.02, 0.35];
 
-type Asked = Vec<Option<(String, ReadAs)>>;
+type Asked = Vec<Option<Pictured<String>>>;
 pub type MaterialDrafts = BTreeMap<String, MaterialFile>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,19 +145,25 @@ fn as_the_alpha_is_heeded(material: &scene::Material) -> Role {
 
 pub fn pictures_of_a_material(
     material: &scene::Material,
-) -> [(&str, Role); WAYS_A_PICTURE_IS_USED] {
+) -> [Pictured<&str>; WAYS_A_PICTURE_IS_USED] {
+    let relief = &material.relief_picture;
+
     [
-        (&material.colour_picture, as_the_alpha_is_heeded(material)),
-        (&material.finish_picture, Role::RoughnessAndMetalness),
-        (&material.relief_picture, Role::Normal),
-        (&material.occlusion_picture, Role::Occlusion),
-        (&material.glow_picture, Role::Colour),
+        Pictured::alone(&material.colour_picture, as_the_alpha_is_heeded(material)),
+        Pictured::alone(&material.finish_picture, Role::RoughnessAndMetalness).over(
+            relief,
+            material.stands_out,
+            material.roughness,
+        ),
+        Pictured::alone(relief, Role::Normal),
+        Pictured::alone(&material.occlusion_picture, Role::Occlusion),
+        Pictured::alone(&material.glow_picture, Role::Colour),
     ]
 }
 
 fn asked_by(material: &scene::Material) -> Asked {
     pictures_of_a_material(material)
-        .map(|(file, role)| (!file.is_empty()).then(|| (file.to_owned(), role.into())))
+        .map(|picture| (!picture.file.is_empty()).then(|| picture.owned()))
         .into()
 }
 
@@ -306,17 +313,16 @@ pub fn material_among(
 
 impl Tails {
     fn of(bringer: &MaterialBringer, asked: &Asked, lacks: &mut BTreeSet<String>) -> Self {
-        let mut read = |picture: &Option<(String, ReadAs)>| {
-            let (file, read_as) = picture.as_ref()?;
+        let mut read = |picture: &Option<Pictured<String>>| {
+            let picture = picture.as_ref()?;
+            let file = &picture.file;
 
             bringer.eye.on(file);
-            bringer
-                .roots
-                .found(file)
-                .and_then(|path| {
-                    bringer
-                        .library
-                        .levels_of_a_picture(&path, *read_as, bringer.since)
+            picture
+                .found(|file| bringer.roots.found(file))
+                .and_then(|found| {
+                    found
+                        .cooked(&bringer.library, bringer.since)
                         .map_err(|source| Error::Asset { source })
                 })
                 .map(|Cooked { name, it, .. }| {
@@ -356,8 +362,8 @@ impl Tails {
             return (tails, lacks);
         }
 
-        let into_the_working_space = |picture: &mut Option<(String, ReadAs)>| {
-            if let Some((_, read_as)) = picture {
+        let into_the_working_space = |picture: &mut Option<Pictured<String>>| {
+            if let Some(Pictured { read_as, .. }) = picture {
                 read_as.tags = Tags::IntoTheWorkingSpace;
             }
         };
@@ -580,7 +586,7 @@ impl Loaded {
         self.asked
             .iter()
             .flatten()
-            .map(|(file, _)| file)
+            .map(|picture| &picture.file)
             .chain(&self.texts)
     }
 
@@ -666,7 +672,7 @@ impl Held {
             .asked
             .iter()
             .flatten()
-            .any(|(picture, _)| picture == file)
+            .any(|picture| picture.file == file)
     }
 
     fn worn(&self) -> Worn {

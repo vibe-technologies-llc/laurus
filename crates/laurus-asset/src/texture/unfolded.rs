@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use laurus_core::Coding;
 use rayon::prelude::*;
@@ -86,6 +86,21 @@ impl Texture {
             height: sides.1,
             pixels,
         })
+    }
+
+    pub(super) fn pixels_of(&self, level: usize) -> Option<Picture> {
+        match self.coding {
+            Coding::TwoChannelBlocks => self.pixels(level, two_channels),
+
+            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => {
+                self.pixels(level, four_channels)
+            }
+
+            Coding::FourBytes
+            | Coding::FourCurvedBytes
+            | Coding::SharedExponent
+            | Coding::LightBlocks => None,
+        }
     }
 
     pub fn metalness(&self) -> f32 {

@@ -35,7 +35,7 @@ impl Laying {
         moved: None,
     };
 
-    fn of(texture: &TextureInfo) -> Self {
+    pub fn of(texture: &TextureInfo) -> Self {
         let Some(transform) = &texture.extensions.transform else {
             return Self {
                 set: texture.tex_coord,

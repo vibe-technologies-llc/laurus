@@ -24,7 +24,7 @@ use crate::{
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 16;
+pub const MODELS_COOKED_AS: u32 = 17;
 pub const CUT_AS: u32 = 1;
 pub const PANORAMAS_COOKED_AS: u32 = 2;
 pub const PORTRAITS_DRAWN_AS: u32 = 1;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use laurus_asset::{ReadAs, Role};
+use laurus_asset::Role;
 use laurus_color::ColoursIn;
 use laurus_core::{Coding, PictureOf, Property, PropertyKind};
 use laurus_render::{Loader, PictureHolds, TextureId, Value as Laid, Works};
@@ -9,6 +9,7 @@ use laurus_scene::{Value, Values};
 use super::{Asked, Tails, roughness_as_held_in};
 use crate::{
     finer::{self, Tail},
+    pictured::Pictured,
     workshop::Worked,
 };
 
@@ -51,7 +52,7 @@ pub fn asked_by_code(properties: &[Property], values: &Values) -> Asked {
     pictures(properties)
         .map(|(name, of)| match values.get(name) {
             Some(Value::Text(file)) if !file.is_empty() => {
-                Some((file.clone(), ReadAs::from(role_of(of))))
+                Some(Pictured::alone(file, role_of(of)).owned())
             }
 
             _ => None,
@@ -277,7 +278,7 @@ mod tests {
         assert!(
             asked[0]
                 .as_ref()
-                .is_some_and(|(file, _)| file == "grain.png")
+                .is_some_and(|picture| picture.file == "grain.png")
         );
     }
 }

@@ -414,7 +414,7 @@ impl Portraits {
         let made_of = [file]
             .into_iter()
             .chain(resolved.made_after.iter().map(String::as_str))
-            .chain(pictures.iter().map(|(picture, _)| *picture))
+            .chain(pictures.iter().map(|picture| picture.file))
             .chain(of_its_code.iter().map(String::as_str))
             .filter(|file| !file.is_empty())
             .filter_map(|file| roots.found(file).ok())

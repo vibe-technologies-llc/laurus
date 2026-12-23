@@ -56,7 +56,7 @@ pub use crate::{
         Neighbour, PatchId, Pierced, Relief, Road, Side, Sides, Sowing, Stroke, Tile, TileId,
         Touched, Underfoot,
     },
-    texture::{Cover, Levels, Role, Since, Texture},
+    texture::{Bumps, Cover, FinishTimes, Levels, Over, Role, Since, Texture},
     tidied::{Change, Tidied},
     worked::SurfaceWorked,
 };

@@ -44,9 +44,11 @@ pub fn square(changed: impl FnOnce(&mut Value)) -> String {
 }
 
 pub fn picture(alphas: impl Fn(usize) -> u8) -> Vec<u8> {
-    let texels: Vec<u8> = (0..64)
-        .flat_map(|texel| [200, 100, 50, alphas(texel)])
-        .collect();
+    drawn(|texel| [200, 100, 50, alphas(texel)])
+}
+
+pub fn drawn(texels: impl Fn(usize) -> [u8; 4]) -> Vec<u8> {
+    let texels: Vec<u8> = (0..64).flat_map(texels).collect();
     let mut bytes = Vec::new();
 
     let mut encoder = png::Encoder::new(&mut bytes, 8, 8);

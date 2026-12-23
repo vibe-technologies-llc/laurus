@@ -6,7 +6,7 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_asset::{Cutting, Heights, Library, Made, Plain, imported};
+use laurus_asset::{Bumps, Cutting, FinishTimes, Heights, Library, Made, Plain, Since, imported};
 use laurus_core::Through;
 use laurus_runtime::{
     Capture, CookedAhead, Filming, Game, Gpu, OneCooked, Plant, Size, Stage, Why, captured,
@@ -234,6 +234,81 @@ fn a_project_cooked_ahead_is_opened_with_nothing_left_to_cook() {
     assert!(is_green(&seen), "the moss is seen: {:?}", &seen[..3]);
     assert!(stage.missing().is_empty(), "{:?}", stage.missing());
     assert_eq!(on_the_shelves(&folders.library), before);
+}
+
+#[test]
+fn a_finish_is_cooked_ahead_and_brought_over_the_relief_it_is_worn_with() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch);
+    let folders = scratch.folders();
+
+    picture_into(&project.join("dull.png"), [255, 60, 0]);
+    fs::write(
+        project.join("worn.toml"),
+        r#"laurus = "material"
+version = 1
+roughness = 0.5
+stands_out = 2.0
+relief_picture = "hollows.png"
+finish_picture = "dull.png"
+"#,
+    )
+    .expect("a material");
+    fs::write(
+        project.join("meadow.toml"),
+        MEADOW
+            .replace(
+                r#"relief = "hollows.png""#,
+                r#"relief = "hollows.png", rough = "dull.png", stands_out = 3.0"#,
+            )
+            .replace(
+                r#"model.file = "ball.glb""#,
+                r#"model = { file = "ball.glb", wears = "worn.toml" }"#,
+            )
+            + r#"
+[entities.stain]
+place.at = [2.0, 0.5, 2.0]
+decal = { relief = "hollows.png", finish = "dull.png" }
+"#,
+    )
+    .expect("a scene");
+
+    let (ahead, _) = cooked(&project, &scratch);
+    let before = on_the_shelves(&folders.library);
+    let library = Library::in_folder(&folders.library);
+
+    let gpu = gpu();
+    let mut stage = Stage::open(
+        &gpu,
+        &project.join("meadow.toml"),
+        &folders,
+        Game::default(),
+    )
+    .expect("the meadow");
+
+    from_above(&mut stage, &gpu, &scratch.path("meadow.png"));
+
+    assert_eq!(ahead.failed, 0);
+    assert!(stage.missing().is_empty(), "{:?}", stage.missing());
+    assert_eq!(on_the_shelves(&folders.library), before);
+
+    for (stands_out, roughness) in [(2.0, 0.5), (3.0, 1.0), (1.0, 1.0)] {
+        let bumps = Bumps::that_stand_out(stands_out, FinishTimes::Roughness(roughness))
+            .expect("what stands out");
+        let finish = library
+            .levels_of_a_finish(
+                &project.join("dull.png"),
+                (&project.join("hollows.png"), bumps),
+                Since::Level(0),
+            )
+            .expect("a finish");
+
+        assert_eq!(finish.made, Made::Before, "{stands_out} {roughness}");
+    }
 }
 
 #[test]
