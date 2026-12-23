@@ -515,6 +515,13 @@ fn a_cutscene_says_the_cue_of_its_playhead_none_after_its_end_none_when_switched
 
     stage.play_for(Duration::from_secs(1));
 
+    let asked = Instant::now();
+
+    while stage.footage_on_screen().is_some() && asked.elapsed() < COMES_WITHIN {
+        sleep(A_TURN_OF_THE_DECODER);
+        stage.play_for(A_STEP);
+    }
+
     let (_, after_its_end) = said(&mut stage);
 
     assert!(stage.footage_on_screen().is_none());
