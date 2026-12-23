@@ -8,8 +8,8 @@ use laurus_asset::{ReadAs, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Flat, Ground, Model, Particles, Registry, Scene, Sky, Sprite, Strewn, Terrain,
-    Tilemap, View,
+    Decal, Dress, Flat, Ground, MadeClip, Model, Particles, Registry, Scene, Sky, Sprite, Strewn,
+    Terrain, Tilemap, View, file_of_a_made_clip, name_of_a_made_clip,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -19,7 +19,7 @@ use crate::{
     export::GAME,
     films::Video,
     game::Game,
-    models::broken::looked_through_as_written,
+    models::{broken::looked_through_as_written, made::FilesOfClips},
     motion::Motion,
     packs::{PACKS, is_a_pack, is_cooked},
     particles::picture_of_particles,
@@ -55,6 +55,7 @@ enum Is {
     Scene,
     Model,
     Script,
+    MadeClip,
     Plain,
 }
 
@@ -68,6 +69,7 @@ struct Gathering<'a> {
 fn kind_of(path: &Path) -> Is {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("gltf" | "glb") => Is::Model,
+        Some("toml") if name_of_a_made_clip(path).is_some() => Is::MadeClip,
         Some("toml") => Is::Scene,
         Some("rhai") => Is::Script,
         _ => Is::Plain,
@@ -426,8 +428,15 @@ impl Gathering<'_> {
 
         let is = kind_of(&path);
 
-        if is == Is::Model && files::pack_around(&path).is_none() {
-            self.gathered.models.insert(name, path);
+        if is == Is::Model {
+            let kept = if files::pack_around(&path).is_none() {
+                &mut self.gathered.models
+            } else {
+                &mut self.gathered.plain
+            };
+
+            kept.insert(name.clone(), path);
+            self.takes_the_clips_made_of(&name);
 
             return;
         }
@@ -445,7 +454,30 @@ impl Gathering<'_> {
                 self.takes_what_is_asked_for(&self.roots_around(&path), named);
             }
 
+            Is::MadeClip => {
+                let from = files::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| MadeClip::read(&text).ok()?.taken().cloned())
+                    .map(|taken| taken.file)
+                    .filter(|file| !file.is_empty());
+
+                self.takes_what_is_asked_for(
+                    &self.roots_around(&self.opened.folder),
+                    from.into_iter().collect(),
+                );
+            }
+
             Is::Model | Is::Plain => {}
+        }
+    }
+
+    fn takes_the_clips_made_of(&mut self, model: &str) {
+        for roots in self.roots_around(&self.opened.folder) {
+            for (clip, path) in FilesOfClips::beside(model, &roots).files {
+                if !path.starts_with(&self.opened.folder) {
+                    self.takes(file_of_a_made_clip(model, &clip), path);
+                }
+            }
         }
     }
 

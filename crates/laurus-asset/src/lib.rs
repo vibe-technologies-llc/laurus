@@ -44,9 +44,10 @@ pub use crate::{
     picture::{Coloured, Misread, Picture, colours_kept_in, decoded, misread_of, shown_in_srgb},
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{
-        Above, Ahead, Between, Carried, Clip, Dial, Drawn, Found, Gone, Joint, Keys, Likeness,
-        MOMENTS_AHEAD, Measured, Moments, Morphing, Nudge, OfALamp, OfAMaterial, Pairing, Playing,
-        Rig, SECONDS_AHEAD, Skin, Sole, Sought, Track, Turns, Unpaired, Weighing, Weights, rows_of,
+        Above, Ahead, Between, BothSides, Carried, Clip, Dial, Drawn, Found, Gone, Joint, Keys,
+        LaidKeys, Likeness, MOMENTS_AHEAD, Measured, Moments, Morphing, Nudge, OfALamp,
+        OfAMaterial, Pairing, Playing, Reflection, Rig, SECONDS_AHEAD, Skin, Sole, Sought, Stretch,
+        Track, Turns, Unpaired, Weighing, Weights, rows_of,
     },
     stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},
     terrain::{

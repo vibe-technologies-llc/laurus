@@ -68,7 +68,10 @@ use crate::{
     finer::FinerLevels,
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
-    models::{Dressing, Guise, METERED, Models, Named, Needed, light_of},
+    models::{
+        Dressing, Guise, METERED, Models, Named, Needed, light_of,
+        made::{ClipsOfAModel, HeldOver},
+    },
     motion::{HeldAt, HeldClip, Rigs, a_posture_is_lacking},
     navigation::{Grounds, a_still_world_is_surveyed},
     overseer::Pointed,
@@ -924,6 +927,14 @@ impl Stage {
 
     pub fn variants_in(&self, file: &str) -> Arc<[String]> {
         self.models.variants_in(file)
+    }
+
+    pub fn clips_of(&self, file: &str) -> Option<&ClipsOfAModel> {
+        self.models.clips_of(file)
+    }
+
+    pub fn holds_clips(&mut self, over: &BTreeMap<String, HeldOver>) {
+        self.models.holds_clips(over);
     }
 
     pub fn holds_a_motion_at(&mut self, held: Option<(&Id, Option<&str>, f32)>) {

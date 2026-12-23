@@ -13,6 +13,7 @@ use std::{
 use laurus_asset::files;
 use laurus_core::span;
 use laurus_runtime::{MANIFEST, is_a_table_of_words};
+use laurus_scene::name_of_a_made_clip;
 
 use crate::glyph::Icon;
 
@@ -79,7 +80,7 @@ impl Kind {
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
-        if is_a_table_of_words(path) {
+        if is_a_table_of_words(path) || name_of_a_made_clip(path).is_some() {
             return None;
         }
 
@@ -438,6 +439,7 @@ mod tests {
         assert_eq!(kind("market/words/ar.toml"), None);
         assert_eq!(kind("market/words/hall.toml"), Some(Kind::Scene));
         assert_eq!(kind("market/ar.toml"), Some(Kind::Scene));
+        assert_eq!(kind("market/fox.clips/leap.toml"), None);
     }
 
     #[test]

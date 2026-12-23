@@ -1,5 +1,6 @@
 pub mod broken;
 pub mod heard;
+pub mod made;
 mod paged;
 mod turned;
 pub mod woven;
@@ -27,7 +28,7 @@ use laurus_render::{
     MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Stillness, Texels, TextureId,
     Textured, View, World, bytes_of_a_hierarchy,
 };
-use laurus_scene::{self as scene, Dress, Standing, Strewn};
+use laurus_scene::{self as scene, Dress, Standing, Strewn, folder_of_the_clips_of};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -37,6 +38,7 @@ use self::{
         wholes_are_looked_through,
     },
     heard::barrier_of,
+    made::{ClipsOfAModel, FilesOfClips, HeldOver},
     paged::{EachMeshsPages, Reads, glows, own_reach, put_down},
     turned::{Dimmer, Worn, at_its_farthest},
     woven::{unmoved, woven},
@@ -46,7 +48,7 @@ use crate::{
     cloths::{Draped, Weaves},
     error::{Error, Result},
     finer::tails_of,
-    motion::{Motion, Posture, Rigs, at_rest},
+    motion::{Mark, Motion, Posture, Rigs, at_rest},
     roots::Roots,
     waiting::Progress,
     watch::{Eye, Watcher},
@@ -118,6 +120,7 @@ struct Brought {
     file: String,
     seen: Option<Seen>,
     moves: Option<Arc<Rig>>,
+    clips: Option<ClipsOfAModel>,
     forms: Vec<(Cast, Form)>,
     heard: Option<Option<Barrier>>,
 }
@@ -157,6 +160,8 @@ struct Bringer {
     library: Library,
     roots: Roots,
     eye: Eye,
+    eye_on_clips: Eye,
+    clips_held_over: Mutex<BTreeMap<String, HeldOver>>,
     lack_a_variant: Mutex<BTreeSet<Dress>>,
 }
 
@@ -180,6 +185,9 @@ pub struct Models {
     changes: u64,
     written_again: Receiver<String>,
     forms_outdated: BTreeMap<String, BTreeSet<Cast>>,
+    clips: BTreeMap<String, ClipsOfAModel>,
+    clips_written_again: Receiver<String>,
+    clips_outdated: BTreeSet<String>,
 }
 
 impl Guise {
@@ -1000,6 +1008,56 @@ fn wove(model: &mut Model, file: &str) -> Option<Arc<Weave>> {
 }
 
 impl Bringer {
+    fn rig_of(&self, file: &str) -> Result<Arc<Rig>> {
+        let path = self.roots.found(file)?;
+        let packed = self.library.of_the_pack_around(&path);
+        let library = packed.as_ref().unwrap_or(&self.library);
+
+        let cooked = laurus_asset::begun(&path, library, &|head, mesh, pages| {
+            Reads::WhatMoves.pages(head, mesh, pages)
+        })
+        .map_err(|source| Error::Asset { source })?;
+
+        Ok(cooked.it.model.rig)
+    }
+
+    fn clips_of(&self, model: &str, as_it_came: Arc<Rig>) -> ClipsOfAModel {
+        let folders = self.roots.places_of(&folder_of_the_clips_of(model));
+
+        self.eye_on_clips.on_what_it_links_to(model, folders);
+
+        let there_are = FilesOfClips::beside(model, &self.roots);
+
+        self.eye_on_clips
+            .on_what_it_links_to(model, there_are.all());
+
+        let over = self
+            .clips_held_over
+            .lock()
+            .get(&folder_of_the_clips_of(model))
+            .cloned()
+            .unwrap_or_default();
+        let mut clips = ClipsOfAModel::of(model, as_it_came, there_are.read());
+
+        let others = clips.lacks(&over);
+
+        if !others.is_empty() {
+            let found = others.iter().filter_map(|file| self.roots.found(file).ok());
+
+            self.eye_on_clips
+                .on_what_it_links_to(model, there_are.all().into_iter().chain(found).collect());
+        }
+
+        for other in others {
+            let rig = self.rig_of(&other).map_err(Arc::new);
+
+            clips.knows(other, rig);
+        }
+
+        clips.lays(&over);
+        clips
+    }
+
     fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
         let Need {
             asked,
@@ -1067,6 +1125,13 @@ impl Bringer {
             mut pages,
         } = begun;
 
+        let clips =
+            (*is_seen || *only_moves).then(|| self.clips_of(&asked.file, Arc::clone(&model.rig)));
+
+        if let Some(clips) = &clips {
+            model.rig = clips.rig();
+        }
+
         let heard = (*is_seen && *guise == Guise::Whole).then(|| barrier_of(&model));
         let weave = (*is_seen && *guise == Guise::Woven)
             .then(|| wove(&mut model, &asked.file))
@@ -1128,6 +1193,7 @@ impl Bringer {
             file: asked.file.clone(),
             seen,
             moves,
+            clips,
             forms,
             heard,
         })
@@ -1291,16 +1357,22 @@ fn which_is_worn_by(held: &[Held], model: &scene::Model, guise: Guise) -> Option
 impl Models {
     pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
         let (eye, written_again) = watcher.eye();
+        let (eye_on_clips, clips_written_again) = watcher.eye();
 
         Self {
             bringer: Arc::new(Bringer {
                 library: Library::in_folder(library).while_it_is(wanted.clone()),
                 roots,
                 eye,
+                eye_on_clips,
+                clips_held_over: Mutex::default(),
                 lack_a_variant: Mutex::default(),
             }),
             written_again,
             forms_outdated: BTreeMap::new(),
+            clips: BTreeMap::new(),
+            clips_written_again,
+            clips_outdated: BTreeSet::new(),
             wanted,
             held: BTreeMap::new(),
             missing: BTreeSet::new(),
@@ -1389,12 +1461,16 @@ impl Models {
             forms.keep_barrier(brought.file.clone(), barrier);
         }
 
-        if let Some(mut rig) = brought.moves {
-            self.rigs.keep(&brought.file, &mut rig);
+        let marks = brought.clips.as_ref().map(ClipsOfAModel::marks);
+
+        if let Some(rig) = brought.moves {
+            self.moves_by(&brought.file, rig);
             self.only_moves.insert(brought.file.clone());
         }
 
         let Some(seen) = brought.seen else {
+            self.keep_clips(&brought.file, brought.clips, marks);
+
             return Ok(());
         };
 
@@ -1412,7 +1488,8 @@ impl Models {
                 .map_err(|source| Error::Render { source })?;
         }
 
-        self.rigs.keep(&brought.file, &mut model.rig);
+        model.rig = self.moves_by(&brought.file, model.rig);
+        self.keep_clips(&brought.file, brought.clips, marks);
 
         let held = self.held.entry(brought.file).or_default();
 
@@ -1455,6 +1532,87 @@ impl Models {
         Ok(())
     }
 
+    fn moves_by(&mut self, file: &str, mut rig: Arc<Rig>) -> Arc<Rig> {
+        let before = self.rigs.of(file);
+
+        self.rigs.keep(file, &mut rig);
+
+        if let Some(before) = before
+            && !Arc::ptr_eq(&before, &rig)
+            && before.is_built_as(&rig)
+        {
+            for held in self.held.get_mut(file).into_iter().flatten() {
+                if Arc::ptr_eq(&held.model.rig, &before) {
+                    held.model.rig = Arc::clone(&rig);
+                }
+            }
+        }
+
+        rig
+    }
+
+    fn keep_clips(&mut self, file: &str, clips: Option<ClipsOfAModel>, marks: Option<Vec<Mark>>) {
+        if let Some((mut clips, marks)) = clips.zip(marks) {
+            if let Some(before) = self.clips.get(file) {
+                clips.shares_what_came_with(before);
+            }
+
+            self.rigs.marks(file, &marks);
+            self.clips.insert(file.to_owned(), clips);
+        }
+    }
+
+    fn forgets_what_moves(&mut self, file: &str) {
+        self.rigs.let_go(file);
+        self.clips.remove(file);
+        self.clips_outdated.remove(file);
+    }
+
+    pub fn clips_of(&self, file: &str) -> Option<&ClipsOfAModel> {
+        self.clips.get(file)
+    }
+
+    pub fn holds_clips(&mut self, over: &BTreeMap<String, HeldOver>) {
+        if over.is_empty() && self.bringer.clips_held_over.lock().is_empty() {
+            return;
+        }
+
+        let nothing = HeldOver::new();
+        let over_a = |file: &str| over.get(&folder_of_the_clips_of(file)).unwrap_or(&nothing);
+
+        let changed: Vec<String> = self
+            .clips
+            .iter()
+            .filter(|(file, clips)| !clips.are_laid_with(over_a(file)))
+            .map(|(file, _)| file.clone())
+            .collect();
+
+        if changed.is_empty() && self.bringer.clips_held_over.lock().len() == over.len() {
+            return;
+        }
+
+        self.bringer.clips_held_over.lock().clone_from(over);
+
+        for file in changed {
+            let Some(clips) = self.clips.get_mut(&file) else {
+                continue;
+            };
+
+            clips.lays(over_a(&file));
+
+            let waits_for_another = !clips.lacks(over_a(&file)).is_empty();
+            let rig = clips.rig();
+            let marks = clips.marks();
+
+            if waits_for_another {
+                self.clips_outdated.insert(file.clone());
+            }
+
+            self.moves_by(&file, rig);
+            self.rigs.marks(&file, &marks);
+        }
+    }
+
     fn lacking(&mut self, askers: &Askers, forms: &Forms) -> Vec<Need> {
         self.let_go_of_moves_nothing_asks_for(askers);
 
@@ -1489,6 +1647,8 @@ impl Models {
             }
         }
 
+        let clips = self.clips_outdated.iter().map(|file| only_moves(file));
+
         [seen, felt, moves]
             .into_iter()
             .flat_map(|mut needs| {
@@ -1496,6 +1656,7 @@ impl Models {
                 needs
             })
             .map(|(_, need)| need)
+            .chain(clips)
             .collect()
     }
 
@@ -1545,7 +1706,7 @@ impl Models {
 
         for file in no_longer_asked {
             if !self.held.contains_key(&file) {
-                self.rigs.let_go(&file);
+                self.forgets_what_moves(&file);
             }
         }
     }
@@ -1553,6 +1714,7 @@ impl Models {
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World, passed: Duration) {
         self.hear_what_came(entities, world);
         self.hear_what_was_written_again(entities);
+        self.hear_what_clips_were_written_again();
 
         for held in self.held.values_mut().flatten() {
             held.unworn += passed.max(Duration::from_nanos(1));
@@ -1712,7 +1874,7 @@ impl Models {
             self.held.remove(&file);
 
             if !self.only_moves.contains(&file) {
-                self.rigs.let_go(&file);
+                self.forgets_what_moves(&file);
             }
 
             self.forms_outdated.remove(&file);
@@ -1724,6 +1886,10 @@ impl Models {
         let bringer = Arc::clone(&self.bringer);
         let loader = world.loader();
         let file = need.asked.file.clone();
+
+        if need.is_seen || need.only_moves {
+            self.clips_outdated.remove(&file);
+        }
 
         let sent = Builder::new()
             .name(BRINGS_A_MODEL.to_owned())
@@ -1763,6 +1929,17 @@ impl Models {
 
             if let Some(coming) = self.coming.as_mut().filter(|coming| coming.file == file) {
                 coming.is_outdated = true;
+            }
+        }
+    }
+
+    fn hear_what_clips_were_written_again(&mut self) {
+        while let Ok(file) = self.clips_written_again.try_recv() {
+            let is_coming = self.is_bringing() == Some(&file);
+
+            if is_coming || self.clips.contains_key(&file) {
+                tracing::info!(file, "clips made of a model were written again");
+                self.clips_outdated.insert(file);
             }
         }
     }

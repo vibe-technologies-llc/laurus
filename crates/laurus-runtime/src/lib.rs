@@ -207,7 +207,12 @@ pub use crate::{
     latency::{Lags, Latency},
     making::{block_into, hills_into, plain_into, plant_into},
     minds::{By, Intent, Mind, Minded, Sense, Senses, States, Taken, Turn},
-    models::Named,
+    models::{
+        Named,
+        made::{
+            ClipsOfAModel, HeldOver, Made as MadeOfAModel, OrWhyNot, in_degrees, turned_by_degrees,
+        },
+    },
     motion::{
         ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Matches, Morph,
         Motion, NUMBER, Posture, Reason, Repertoire, Space, State, TRIGGER, Value, Values, Way,

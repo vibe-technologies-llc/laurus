@@ -1,6 +1,7 @@
 mod bending;
 mod carrying;
 mod dialling;
+mod making;
 mod matching;
 mod pairing;
 mod posing;
@@ -17,6 +18,7 @@ pub use self::{
     bending::Sole,
     carrying::{Carried, Gone, Measured},
     dialling::{Dial, OfALamp, OfAMaterial, Turns},
+    making::{BothSides, LaidKeys, Reflection, Stretch},
     matching::{
         Ahead, Drawn, Found, Likeness, MOMENTS_AHEAD, Moments, SECONDS_AHEAD, Sought, Weights,
     },

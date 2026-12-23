@@ -482,10 +482,24 @@ impl Posture {
     }
 
     pub(super) fn plays_clips_of(&mut self, moves: &Arc<Rig>) {
-        if !Arc::ptr_eq(&self.moves, moves) {
-            self.moves = Arc::clone(moves);
-            self.kept.clear();
+        if Arc::ptr_eq(&self.moves, moves) {
+            return;
         }
+
+        let are_numbered_alike = self.moves.clips.len() == moves.clips.len()
+            && self
+                .moves
+                .clips
+                .iter()
+                .zip(&moves.clips)
+                .all(|(was, is)| was.name == is.name);
+
+        if !are_numbered_alike {
+            self.layers.clear();
+        }
+
+        self.moves = Arc::clone(moves);
+        self.kept.clear();
     }
 
     pub(super) fn plays_its_own_clips(&mut self) {

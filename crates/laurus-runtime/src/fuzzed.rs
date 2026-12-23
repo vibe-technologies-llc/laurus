@@ -11,8 +11,8 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_input::{FromAfar, Player, is_a_word};
 use laurus_physics::{Doing, Driving, Hands, Moving};
 use laurus_scene::{
-    Clock, Id, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles, Unfolded,
-    Wire, Written, Wrong,
+    Clock, Id, MadeClip, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles,
+    Unfolded, Wire, Written, Wrong,
 };
 use laurus_script::Scripts;
 use toml::{Table, Value};
@@ -23,6 +23,7 @@ use crate::{
     cutscenes::{How, Voices},
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
+    models::made::{made, tests::figure},
     motion::Condition,
     net::{
         driven::{Driven, Runs, driven_read, driven_written},
@@ -46,6 +47,34 @@ use crate::{
     settings::Page,
     stage::{Folders, begun_or_come_back},
 };
+
+const A_MADE_CLIP: &str = r#"laurus = "clip"
+version = 1
+joins_over = 0.2
+travels = "hips"
+
+[from]
+clip = "walk"
+begins = 0.1
+ends = 1.0
+pace = 1.5
+mirrored = true
+
+[pairs]
+"left arm" = "right hand"
+
+[joints.head]
+adds = true
+turn = "0 0 0 0 in-out\n0.4 10 -20 0"
+
+[joints.hips]
+place = "0 0 0.9 0 hold\n0.5 0 1 0"
+size = "0 1 1 1 out\n0.3 2 1 1"
+
+[[marks]]
+seconds = 0.25
+tells = "step"
+"#;
 
 const START: &str = r#"laurus = "scene"
 version = 1
@@ -730,6 +759,31 @@ fn a_condition_of_any_text_is_read_and_written_as_the_same_or_refused() {
                 Condition::read(&condition.to_string()).expect("what was read is read again");
 
             assert_eq!(&again, condition);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_made_clip_of_any_text_is_laid_into_one_its_rig_can_play_or_refused() {
+    let own = figure();
+    let words = own
+        .joints
+        .iter()
+        .map(|joint| joint.name.clone())
+        .chain(own.clips.iter().map(|clip| clip.name.clone()))
+        .chain(["true", "false", "0", "0.4", "600", "in-out", "hold"].map(str::to_owned));
+
+    Fuzzer::of_text([A_MADE_CLIP], words).texts(|text| {
+        let Ok(clip) = MadeClip::read(text) else {
+            return Verdict::REFUSED;
+        };
+        let read = made("made", &clip, ("figure.glb", &own), None);
+
+        if let Ok(made) = &read {
+            assert!(own.holds(&made.clip));
+            assert_eq!(made.clip.name, "made");
         }
 
         Verdict::of(&read)

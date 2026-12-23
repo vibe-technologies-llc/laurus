@@ -1,0 +1,296 @@
+use std::{collections::BTreeMap, sync::Arc};
+
+use glam::{Affine3A, Quat};
+use laurus_asset::{Between, Clip, Keys as KeysOfATrack, Plain, Playing, Rig};
+use laurus_scene::{Curve, Key, Keyed, Keys, MadeClip, Onward};
+
+use super::{ClipsOfAModel, HeldOver, Made, in_degrees, made, turned_by_degrees};
+use crate::{
+    error::{Error, Result},
+    models::heard::tests::model_of,
+};
+
+const FIGURE: &str = "models/figure.glb";
+const HEADER: &str = "laurus = \"clip\"\nversion = 1\n";
+
+pub fn figure() -> Arc<Rig> {
+    model_of(Plain::Figure).rig
+}
+
+fn read(text: &str) -> MadeClip {
+    MadeClip::read(&format!("{HEADER}{text}")).expect("a clip")
+}
+
+fn laid(own: &Rig, name: &str, text: &str) -> Result<Made> {
+    made(name, &read(text), (FIGURE, own), None)
+}
+
+fn stands(rig: &Rig, clip: &Clip, seconds: f32) -> Vec<Affine3A> {
+    let rig = Rig {
+        clips: vec![clip.clone()],
+        ..rig.clone()
+    };
+
+    rig.stands(&[Playing {
+        clip: 0,
+        seconds,
+        share: 1.0,
+    }])
+}
+
+fn off_by(one: &[Affine3A], other: &[Affine3A]) -> f32 {
+    one.iter()
+        .zip(other)
+        .flat_map(|(one, other)| {
+            one.to_cols_array()
+                .into_iter()
+                .zip(other.to_cols_array())
+                .map(|(one, other)| (one - other).abs())
+        })
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_clip_made_from_one_with_nothing_changed_is_that_clip_to_the_bit() {
+    let own = figure();
+    let made = laid(&own, "strolls", "[from]\nclip = \"walk\"\n").expect("a clip");
+    let walk = &own.clips[own.clip_named("walk").expect("a walk")];
+
+    assert!(made.gone.is_empty());
+    assert_eq!(
+        made.clip,
+        Clip {
+            name: "strolls".to_owned(),
+            ..walk.clone()
+        }
+    );
+}
+
+#[test]
+fn what_is_keyed_goes_from_key_to_key_by_their_curves() {
+    let own = figure();
+    let head = own.joint_named("head").expect("a head");
+
+    for curve in [Curve::Linear, Curve::In, Curve::Out, Curve::InOut] {
+        let mut keys = Keys::default();
+
+        for (at, turn) in [(0.25, [10.0, 0.0, 0.0]), (1.75, [-20.0, 60.0, 5.0])] {
+            keys.put(Key {
+                at,
+                is: Keyed::Three(turn),
+                goes: Onward::Eases(curve),
+            });
+        }
+
+        let text = format!(
+            "lasts = 2.0\n[joints.head]\nturn = \"\"\"\n{}\"\"\"",
+            keys.written()
+        );
+        let clip = laid(&own, "nods", &text).expect("a clip").clip;
+        let above = own.joints[head].under.expect("a neck") as usize;
+
+        for at in (0..=200).map(|step| f64::from(step) / 100.0) {
+            let stands = stands(&own, &clip, at as f32);
+            let local = stands[above].inverse() * stands[head];
+            let turned = Quat::from_mat3a(&local.matrix3);
+
+            let share = curve.at(((at - 0.25) / 1.5).clamp(0.0, 1.0));
+            let wanted = turned_by_degrees([10.0, 0.0, 0.0])
+                .slerp(turned_by_degrees([-20.0, 60.0, 5.0]), share as f32);
+
+            assert!(
+                turned.angle_between(wanted) < 2e-3,
+                "{curve:?} {at} {turned} {wanted}"
+            );
+        }
+    }
+}
+
+#[test]
+fn what_is_held_steps_at_the_next_key_and_no_sooner() {
+    let own = figure();
+    let hips = own.joint_named("hips").expect("hips");
+    let clip = laid(
+        &own,
+        "drops",
+        "lasts = 1.0\n[joints.hips]\nplace = \"0 0 1 0 hold\\n0.5 0 0.5 0\"\n",
+    )
+    .expect("a clip")
+    .clip;
+
+    let height = |at: f32| stands(&own, &clip, at)[hips].translation.y;
+
+    assert!((height(0.499_99) - 1.0).abs() < 1e-6);
+    assert!((height(0.5) - 0.5).abs() < 1e-6);
+    assert!((height(1.0) - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn a_joint_the_model_does_not_have_is_said_and_passed_over() {
+    let own = figure();
+    let of = "[from]\nclip = \"walk\"\n[joints.tail]\nturn = \"0 40 0 0\"\n";
+
+    let made = laid(&own, "wags", of).expect("a clip");
+    let walk = &own.clips[own.clip_named("walk").expect("a walk")];
+
+    assert_eq!(made.gone.into_iter().collect::<Vec<_>>(), ["tail"]);
+    assert_eq!(made.clip.tracks, walk.tracks);
+}
+
+#[test]
+fn a_clip_cut_sped_up_mirrored_and_joined_goes_round_without_a_jump() {
+    let own = figure();
+    let clip = laid(
+        &own,
+        "limps",
+        "joins_over = 0.2\n[from]\nclip = \"walk\"\nbegins = 0.1\nends = 0.8\npace = 0.5\nmirrored = true\n",
+    )
+    .expect("a clip")
+    .clip;
+
+    assert!((clip.seconds - 1.4).abs() < 1e-5);
+
+    let steps = 280;
+    let at = |step: i32| clip.seconds * step as f32 / steps as f32;
+
+    let each: Vec<Vec<Affine3A>> = (0..=steps)
+        .map(|step| stands(&own, &clip, at(step)))
+        .collect();
+    let farthest = each
+        .windows(2)
+        .map(|pair| off_by(&pair[0], &pair[1]))
+        .fold(0.0, f32::max);
+
+    assert!(off_by(&each[0], &each[steps as usize]) < 1e-5);
+    assert!(farthest < 0.05, "{farthest}");
+}
+
+#[test]
+fn keys_past_the_end_are_heard_up_to_it_and_no_further() {
+    let own = figure();
+    let clip = laid(
+        &own,
+        "turns",
+        "lasts = 1.0\n[joints.hips]\nplace = \"0 0 0 0\\n2 0 2 0\"\n",
+    )
+    .expect("a clip")
+    .clip;
+
+    assert_eq!(clip.tracks.len(), 1);
+    assert_eq!(clip.tracks[0].between, Between::Straight);
+    assert_eq!(clip.tracks[0].seconds, [0.0, 1.0]);
+    assert_eq!(
+        clip.tracks[0].keys,
+        KeysOfATrack::Places(vec![[0.0; 3], [0.0, 1.0, 0.0]])
+    );
+}
+
+#[test]
+fn what_a_clip_is_to_be_made_from_and_is_not_there_is_named() {
+    let own = figure();
+    let refused = laid(&own, "glides", "[from]\nclip = \"glide\"\n");
+
+    assert!(matches!(
+        refused,
+        Err(Error::NoClipToMakeItFrom { model, clip }) if model == FIGURE && clip == "glide"
+    ));
+
+    let from = read("[from]\nfile = \"models/box.glb\"\nclip = \"spin\"\n");
+    let one_that_spins = Rig {
+        clips: vec![Clip::at_rest("spin", 1.0)],
+        ..Rig::default()
+    };
+
+    let refused = made("spins", &from, (FIGURE, &own), Some(&one_that_spins));
+
+    assert!(matches!(
+        refused,
+        Err(Error::NoJointInCommon { model, wearer }) if model == "models/box.glb" && wearer == FIGURE
+    ));
+}
+
+#[test]
+fn a_clip_made_from_one_of_another_model_is_worn_by_the_joints_of_its_own() {
+    let own = figure();
+    let other = model_of(Plain::Rover).rig;
+    let from = read("[from]\nfile = \"models/rover.glb\"\nclip = \"walk\"\n");
+
+    let made = made("roams", &from, (FIGURE, &own), Some(&other)).expect("a clip");
+
+    assert!(own.holds(&made.clip));
+    assert!(!made.clip.tracks.is_empty());
+    assert_eq!(made.clip.name, "roams");
+}
+
+#[test]
+fn what_is_held_over_the_files_stands_for_them_until_it_is_let_go() {
+    let own = figure();
+    let longer = read("lasts = 4.0\n");
+    let shorter = Arc::new(read(
+        "lasts = 1.0\n[[marks]]\nseconds = 0.5\ntells = \"stop\"\n",
+    ));
+    let stood_in = read("[from]\nclip = \"walk\"\npace = 2.0\n");
+
+    let written = BTreeMap::from([
+        ("rest".to_owned(), Ok(Arc::new(longer))),
+        ("walk".to_owned(), Ok(Arc::new(stood_in))),
+        (
+            "stand".to_owned(),
+            Err(Arc::new(Error::ClipOutOfBounds {
+                clip: "stand".to_owned(),
+            })),
+        ),
+    ]);
+    let mut clips = ClipsOfAModel::of(FIGURE, Arc::clone(&own), written);
+    let lasts = |clips: &ClipsOfAModel, name: &str| {
+        let rig = clips.rig();
+
+        rig.clip_named(name).map(|clip| rig.clips[clip].seconds)
+    };
+
+    let own_walk = lasts(&clips, "walk").expect("a walk");
+
+    clips.lays(&HeldOver::new());
+
+    assert_eq!(lasts(&clips, "rest"), Some(4.0));
+    assert_eq!(lasts(&clips, "walk"), Some(own_walk / 2.0));
+    assert_eq!(clips.rig().clips.len(), own.clips.len() + 1);
+    assert_eq!(
+        clips.rig().clips[own.clip_named("stand").expect("it stands")],
+        own.clips[own.clip_named("stand").expect("it stands")]
+    );
+    assert!(clips.marks().is_empty());
+
+    let over = HeldOver::from([
+        ("rest".to_owned(), Some(shorter)),
+        ("walk".to_owned(), None),
+    ]);
+
+    assert!(!clips.are_laid_with(&over));
+
+    clips.lays(&over);
+
+    assert!(clips.are_laid_with(&over));
+    assert_eq!(lasts(&clips, "rest"), Some(1.0));
+    assert_eq!(lasts(&clips, "walk"), Some(own_walk));
+    assert_eq!(clips.marks()[0].tells, "stop");
+    assert_eq!(clips.marks()[0].clip, "rest");
+
+    clips.lays(&HeldOver::new());
+
+    assert_eq!(lasts(&clips, "rest"), Some(4.0));
+}
+
+#[test]
+fn a_turn_said_in_degrees_is_the_turn_it_was_said_of() {
+    for turned in [
+        Quat::IDENTITY,
+        Quat::from_rotation_x(1.2),
+        Quat::from_rotation_y(-3.0),
+        Quat::from_xyzw(0.3, -0.5, 0.2, 0.7).normalize(),
+    ] {
+        let again = turned_by_degrees(in_degrees(turned));
+
+        assert!(again.angle_between(turned) < 1e-3, "{turned} {again}");
+    }
+}

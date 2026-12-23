@@ -41,6 +41,7 @@ use laurus_scene::{Between, Clock, Id, Known, Model, Part, Place, Standing, trul
 use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 use rayon::prelude::*;
 
+pub(crate) use self::parts::{ALIKE, CHOICES};
 pub use self::{
     acted::{Acted, Latecomers, LedByAnAct, SetAt, carried, has_acted},
     condition::{Clause, Compared, Condition, Heeded, Values},
@@ -320,12 +321,18 @@ pub fn triangles_between(samples: &[[f32; 2]]) -> Vec<[usize; 3]> {
     Laid::of(samples, false).triangles().to_vec()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Moves {
+    rig: Arc<Rig>,
+    marks: Arc<[Mark]>,
+}
+
 #[derive(Clone, Debug, Default, Resource)]
-pub struct Rigs(Arc<BTreeMap<String, Arc<Rig>>>);
+pub struct Rigs(Arc<BTreeMap<String, Moves>>);
 
 impl Rigs {
     pub fn bytes(&self) -> usize {
-        self.0.values().map(|rig| rig.bytes()).sum()
+        self.0.values().map(|moves| moves.rig.bytes()).sum()
     }
 }
 
@@ -343,17 +350,38 @@ impl Rigs {
     }
 
     pub fn of(&self, file: &str) -> Option<Arc<Rig>> {
-        self.0.get(file).cloned()
+        self.0.get(file).map(|moves| Arc::clone(&moves.rig))
+    }
+
+    pub fn marks_of(&self, file: &str) -> &[Mark] {
+        self.0.get(file).map_or(&[], |moves| &moves.marks)
     }
 
     pub fn keep(&mut self, file: &str, rig: &mut Arc<Rig>) {
         match self.0.get(file) {
-            Some(held) if **held == **rig => *rig = Arc::clone(held),
+            Some(held) if *held.rig == **rig => *rig = Arc::clone(&held.rig),
             _ if rig.is_empty() => self.let_go(file),
 
-            _ => {
-                Arc::make_mut(&mut self.0).insert(file.to_owned(), Arc::clone(rig));
+            held => {
+                let marks = held.map_or_else(Arc::default, |held| Arc::clone(&held.marks));
+
+                Arc::make_mut(&mut self.0).insert(
+                    file.to_owned(),
+                    Moves {
+                        rig: Arc::clone(rig),
+                        marks,
+                    },
+                );
             }
+        }
+    }
+
+    pub fn marks(&mut self, file: &str, marks: &[Mark]) {
+        if self.0.contains_key(file)
+            && self.marks_of(file) != marks
+            && let Some(moves) = Arc::make_mut(&mut self.0).get_mut(file)
+        {
+            moves.marks = marks.into();
         }
     }
 
@@ -499,11 +527,7 @@ fn below_each<'a>(
         });
         of.values
             .sort_by(|one, other| one.1.name.cmp(&other.1.name).then(one.0.cmp(&other.0)));
-        of.marks.sort_by(|one, other| {
-            (&one.clip, &one.tells)
-                .cmp(&(&other.clip, &other.tells))
-                .then(one.seconds.total_cmp(&other.seconds))
-        });
+        of.puts_marks_in_order();
         of.walked = walked.get(entity).copied();
     }
 
@@ -713,7 +737,7 @@ fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet 
     wait
 }
 
-fn repertoires_are_read(world: &mut World) {
+fn repertoires_are_read(world: &mut World, rigs: &Rigs) {
     let mut held = world.query::<(&Repertoire, &ChildOf)>();
     let mut marks = world.query::<(&Mark, &ChildOf)>();
     let mut feet = world.query::<(&Foot, &ChildOf, Option<&Id>)>();
@@ -752,6 +776,17 @@ fn repertoires_are_read(world: &mut World) {
                 .entry(above.parent())
                 .or_default()
                 .push(mark.clone());
+        }
+    }
+
+    for (entity, posture, ..) in postures.iter(world) {
+        if repertoires.contains_key(&entity) {
+            let of_its_clips = marks_of_its_clips(rigs, posture, world.get::<Motion>(entity));
+
+            marks_of
+                .entry(entity)
+                .or_default()
+                .extend(of_its_clips.iter().filter(|mark| mark.lasts > 0.0).cloned());
         }
     }
 
@@ -809,6 +844,18 @@ fn repertoires_are_read(world: &mut World) {
             posture.chooses_at(turn_to_choose(id));
         }
     });
+}
+
+fn marks_of_its_clips<'a>(
+    rigs: &'a Rigs,
+    posture: &Posture,
+    motion: Option<&Motion>,
+) -> &'a [Mark] {
+    let clips_of = motion
+        .map(|motion| motion.clips_of.as_str())
+        .filter(|file| !file.is_empty());
+
+    rigs.marks_of(clips_of.unwrap_or(posture.own().0))
 }
 
 fn whose_gaits(entity: Entity, above: Option<&ChildOf>, is_over: bool) -> Entity {
@@ -1254,7 +1301,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     let wait = clips_are_taken_from_others(world, &rigs);
 
-    repertoires_are_read(world);
+    repertoires_are_read(world, &rigs);
 
     let strides = strides_of_each(world);
     let share = world.resource::<Clock>().share_of_a_step;
@@ -1329,14 +1376,18 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                             return (entity, false, Followed::default());
                         }
 
-                        let below = below.get(&whose).unwrap_or(&nothing);
+                        let of_its_clips = marks_of_its_clips(&rigs, &posture, motion.as_deref());
+                        let below = below
+                            .get(&whose)
+                            .unwrap_or(&nothing)
+                            .with_marks(of_its_clips);
                         let carries = motion
                             .as_ref()
                             .is_some_and(|motion| !is_over && !motion.carries.is_empty());
 
                         let followed = posture
                             .bypass_change_detection()
-                            .follows(motion, passing, below, paced);
+                            .follows(motion, passing, &below, paced);
 
                         (entity, carries, followed)
                     },
@@ -1450,6 +1501,23 @@ fn marks_are_told(world: &mut World) {
         })
         .flatten()
         .collect();
+
+    let rigs = world.resource::<Rigs>().clone();
+    let mut playing = world.query::<(Entity, &Posture, Option<&Motion>)>();
+
+    for (entity, posture, motion) in playing.iter(world) {
+        for mark in marks_of_its_clips(&rigs, posture, motion) {
+            let passed =
+                posture.passages.iter().enumerate().filter(|(_, passage)| {
+                    mark.clip == passage.clip && passage.comes_by(mark.seconds)
+                });
+
+            if !mark.tells.is_empty() {
+                come_by
+                    .extend(passed.map(|(at, _)| (at, mark.seconds, entity, mark.tells.clone())));
+            }
+        }
+    }
 
     come_by.sort_by(|(at_one, one, of_one, _), (at_other, other, of_other, _)| {
         at_one

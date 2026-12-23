@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom},
     path::{self as paths, Path, PathBuf},
@@ -198,6 +198,76 @@ pub fn is_file(path: &Path) -> bool {
             false
         }
     }
+}
+
+fn names_beside(folder: &str, names: &Pack) -> Vec<String> {
+    names
+        .names()
+        .filter_map(|name| {
+            let (above, name) = name.rsplit_once('/')?;
+
+            (above == folder).then(|| name.to_owned())
+        })
+        .collect()
+}
+
+fn names_laid_over(folder: &Path) -> Vec<String> {
+    let laid = LAID.lock();
+
+    if laid.is_empty() {
+        return Vec::new();
+    }
+
+    let Ok(absolute) = paths::absolute(folder) else {
+        return Vec::new();
+    };
+    let Some((over, layers)) = absolute
+        .ancestors()
+        .find_map(|above| laid.get_key_value(above))
+    else {
+        return Vec::new();
+    };
+
+    let Ok(rest) = absolute.strip_prefix(over) else {
+        return Vec::new();
+    };
+
+    layers
+        .iter()
+        .filter_map(|layer| {
+            let within = name_within(rest.strip_prefix(&layer.under).ok()?)?;
+
+            Some(names_beside(&within, &layer.pack))
+        })
+        .flatten()
+        .collect()
+}
+
+fn names_packed_in(folder: &Path) -> Option<Vec<String>> {
+    let around = pack_on_the_way(folder)?;
+    let within = name_within(folder.strip_prefix(around).ok()?)?;
+
+    Some(names_beside(&within, &*pack_at(around).ok()?))
+}
+
+fn names_loose_in(folder: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+
+    entries
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
+}
+
+pub fn names_in(folder: &Path) -> BTreeSet<String> {
+    names_laid_over(folder)
+        .into_iter()
+        .chain(names_packed_in(folder).unwrap_or_default())
+        .chain(names_loose_in(folder))
+        .collect()
 }
 
 pub fn bytes_of(path: &Path) -> io::Result<u64> {

@@ -19,7 +19,7 @@ use super::{MOST_TRIANGLES, barrier_of};
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
-fn model_of(plain: Plain) -> Model {
+pub fn model_of(plain: Plain) -> Model {
     let folder = env::temp_dir().join(format!(
         "laurus-heard-{}-{}",
         process::id(),

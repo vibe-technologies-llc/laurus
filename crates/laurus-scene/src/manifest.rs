@@ -9,6 +9,7 @@ use toml::{Table, Value};
 use crate::{
     error::{Error, Result},
     header::{headed, undated},
+    made_clip::name_of_a_made_clip,
     value::Step,
 };
 
@@ -148,7 +149,7 @@ impl Sort {
         match extension.as_str() {
             "gltf" | "glb" => Self::Model,
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Self::Sound,
-            "toml" => Self::Prefab,
+            "toml" if name_of_a_made_clip(Path::new(file)).is_none() => Self::Prefab,
             "rhai" => Self::Script,
             "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" | "exr" | "hdr" => Self::Picture,
             "ttf" | "otf" => Self::Font,

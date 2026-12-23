@@ -12,6 +12,7 @@ use crate::{
     id::{Id, Known},
     keys::{Keyed, Keys, LONGEST_CUTSCENE, MOST_KEYS},
     kinds::{Kinds, MOST_KINDS, Painted},
+    made_clip::{Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, tests::CHANGED},
     manifest::{Manifest, is_a_name_within},
     merge::{Merge, Whose},
     part::Part,
@@ -659,6 +660,64 @@ fn keys_of_any_text_are_read_and_written_as_the_same_or_refused() {
                 Keyed::Number(number) => number.is_finite(),
                 Keyed::Three(three) => three.iter().all(|part| part.is_finite()),
             }));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let of_a_clip = [
+        "from",
+        "clip",
+        "file",
+        "begins",
+        "ends",
+        "pace",
+        "mirrored",
+        "pairs",
+        "lasts",
+        "joins_over",
+        "travels",
+        "joints",
+        "adds",
+        "turn",
+        "place",
+        "size",
+        "marks",
+        "seconds",
+        "tells",
+        "entered",
+        "in-out",
+    ]
+    .map(str::to_owned);
+
+    Fuzzer::of_text([CHANGED], words().into_iter().chain(of_a_clip)).texts(|text| {
+        let read = MadeClip::read(text);
+
+        if let Ok(made) = &read {
+            let again = MadeClip::read(&made.written()).expect("a made clip");
+            let keyed = made.joints.values().flat_map(|joint| {
+                Channel::ALL.map(|channel| (channel, joint.keys(channel).iter()))
+            });
+
+            assert_eq!(said(&again), said(made));
+            assert!(made.joints.len() <= MOST_JOINTS_KEYED);
+            assert!(made.marks.len() <= MOST_MARKS_OF_A_CLIP);
+            assert!(
+                keyed
+                    .into_iter()
+                    .flat_map(|(channel, keys)| keys.map(move |key| (channel, key.is)))
+                    .all(|(channel, is)| match is {
+                        Keyed::Three(three) => channel.may_be(three),
+                        Keyed::Flag(_) | Keyed::Number(_) => false,
+                    })
+            );
+            assert!(
+                made.taken()
+                    .is_none_or(|taken| taken.file.is_empty() || is_a_name_within(&taken.file))
+            );
         }
 
         Verdict::of(&read)

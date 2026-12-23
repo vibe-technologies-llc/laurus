@@ -17,6 +17,7 @@ mod header;
 mod id;
 mod keys;
 mod kinds;
+mod made_clip;
 mod manifest;
 mod merge;
 mod mirror;
@@ -60,6 +61,11 @@ pub use crate::{
     kinds::{
         Kinds, LaidOut, Layout, MOST_KINDS, MOST_TILES_OF_KINDS, Painted, Sides, TileKind,
         may_name_a_kind,
+    },
+    made_clip::{
+        Began, Channel, FASTEST_PACE, KeyedJoint, LONGEST_CLIP, LONGEST_NAME_OF_A_CLIP,
+        MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, MarkOfAClip, SLOWEST_PACE, TakenFrom,
+        file_of_a_made_clip, folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
     },
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},

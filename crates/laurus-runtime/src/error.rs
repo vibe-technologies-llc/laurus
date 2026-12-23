@@ -278,6 +278,28 @@ pub enum Error {
     },
     #[error("the script {} is {bytes} bytes long, which no script is", path.display())]
     ScriptTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the clip {} could not be read", path.display())]
+    ReadingAMadeClip {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the clip {} is {bytes} bytes long, which no clip is", path.display())]
+    MadeClipTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the clip {} makes no sense", path.display())]
+    MadeClip {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("{model} came with no clip named {clip} to make another from")]
+    NoClipToMakeItFrom { model: String, clip: String },
+    #[error(
+        "no joint of {model} is one of {wearer}, so none of its clips can be made into one of it"
+    )]
+    NoJointInCommon { model: String, wearer: String },
+    #[error("the clip {clip} comes out as numbers no joint could stand at")]
+    ClipOutOfBounds { clip: String },
     #[error("the sound {} cannot be played", path.display())]
     Sound {
         path: PathBuf,

@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use bevy_ecs::entity::Entity;
 
 use super::{
@@ -42,7 +44,7 @@ pub struct Walked {
     pub crouched: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Below<'a> {
     pub gaits: Vec<&'a Gait>,
     pub spaces: Vec<&'a Space>,
@@ -72,6 +74,29 @@ pub struct Taken<'a> {
     pub path: Vec<&'a State>,
     pub way: &'a Way,
     pub fired: Vec<Entity>,
+}
+
+impl Below<'_> {
+    pub fn puts_marks_in_order(&mut self) {
+        self.marks.sort_by(|one, other| {
+            (&one.clip, &one.tells)
+                .cmp(&(&other.clip, &other.tells))
+                .then(one.seconds.total_cmp(&other.seconds))
+        });
+    }
+
+    pub fn with_marks<'b>(&'b self, marks: &'b [Mark]) -> Cow<'b, Below<'b>> {
+        if marks.is_empty() {
+            return Cow::Borrowed(self);
+        }
+
+        let mut below = self.clone();
+
+        below.marks.extend(marks);
+        below.puts_marks_in_order();
+
+        Cow::Owned(below)
+    }
 }
 
 fn as_a_number(set: bool) -> f32 {

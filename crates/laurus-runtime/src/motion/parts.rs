@@ -17,7 +17,7 @@ const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
 const A_RANK: Kind = Kind::number(-HIGHEST_RANK as f64, HIGHEST_RANK as f64, "");
 const VALUES: [&str; 3] = [NUMBER, FLAG, TRIGGER];
-const CHOICES: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
+pub(crate) const CHOICES: [&str; 4] = [ALIKE, RATHER, SELDOM, NEVER];
 const A_WEIGHT: Kind = Kind::number(0.0, 100.0, "×");
 
 const GAITS_STAND_AT_X_AND_Y: Step = |mut table| {

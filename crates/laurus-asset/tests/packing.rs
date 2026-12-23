@@ -427,6 +427,11 @@ fn packs_laid_one_over_another_are_read_the_later_first_and_what_neither_holds_f
     );
     assert_eq!(read("models/bush.glb"), None);
     assert_eq!(files::laid_over(&game).len(), 2);
+    assert_eq!(
+        files::names_in(&game.join("models")),
+        ["rock.glb", "tree.glb"].map(str::to_owned).into()
+    );
+    assert!(files::names_in(&game.join("models/tree.glb")).is_empty());
 
     let refused = files::lay(&game, &[laid(&later), laid(&scratch.path("gone.laurus"))]);
 
@@ -479,6 +484,18 @@ fn a_pack_laid_under_a_name_is_read_as_a_folder_of_that_name_and_nowhere_else() 
         Some(project.join("packs/forest"))
     );
     assert_eq!(files::pack_around(&project.join("models/tree.glb")), None);
+
+    fs::create_dir_all(project.join("packs/forest/models/deeper")).expect("a folder");
+    fs::write(project.join("packs/forest/models/own.toml"), b"beside it").expect("a file");
+
+    assert_eq!(
+        files::names_in(&project.join("packs/forest/models")),
+        ["own.toml", "tree.glb"].map(str::to_owned).into()
+    );
+    assert_eq!(
+        files::names_in(&project.join("models")),
+        ["tree.glb"].map(str::to_owned).into()
+    );
     assert_eq!(files::when_written(&tree), None);
     assert!(!files::is_file(
         &project.join("packs/forest/models/rock.glb")

@@ -6,6 +6,8 @@ paths:
   - "crates/laurus-runtime/src/ragdolls/**"
   - "crates/laurus-asset/src/rig.rs"
   - "crates/laurus-asset/src/rig/**"
+  - "crates/laurus-runtime/src/models/made.rs"
+  - "crates/laurus-scene/src/made_clip.rs"
   - "crates/laurus-editor/src/moving.rs"
   - "scenes/**"
 ---
@@ -426,7 +428,55 @@ thirty moments a second.
 - **What cannot be paired keeps still and is named once in the log** (`Unpaired`): one that points the other way, hangs
   the other way round or hangs from one that is not paired.
 
+## Clips made of others
+
+A clip that came with a model is changed, and one made from nothing, by a file of its own (`MadeClip`, `made_clip.rs`), text of the
+kind `clip`; the model is never written. What it holds:
+
+- **What it begins as**: a clip that came with a model (`from`: its `clip`, the `file` of another model or none for its own,
+  where it `begins` and `ends`, its `pace` and whether it is `mirrored`), or nothing, for as long as it `lasts`. It is never
+  another made clip, so none can go round in a ring.
+- **Keys a joint** (`joints`, by name): a `turn` in degrees about x, y and z in what the joint hangs from, a `place` in metres
+  and a `size`, each keys of a cutscene (`Keys`, `cutscenes.md`), written over what the clip does there or, with `adds`, added to
+  it: a turn after the clip's own, a place beside it, a size times it. A turn goes the short way round from key to key, so one of
+  more than a half needs a key between.
+- **How its ends are joined** (`joins_over`): what is off at the end is led back to the beginning over the last seconds, by a
+  curve that sets off and arrives level. The joint that `travels` keeps how far it has gone over the ground and turned about
+  the upright, since a stride that joined those would jump back.
+- **Which joints are the two sides of one body** (`pairs`), where the names do not say it, and its `marks`.
+
+**Where it lies says what it is of, and no part has a field for it**: `models/fox.clips/leap.toml` is the clip `leap` of
+`models/fox.glb` (`file_of_a_made_clip`), looked for beside the scene, in the project and among the sources, the nearest
+standing first. It is laid into the model's own `Rig` beside the clips that came with it, so whatever names a clip names
+it: a motion, a graph, a cutscene, a repertoire, another model by `clips_of`, a script's `clips` and `lasts`. One called as
+a clip that came with the model stands in for it everywhere. Two models of one stem in one folder share theirs.
+
+**It is worked out once, as it is read, into plain keys** (`made`, `models/made.rs`), and costs what any clip costs. What is cut is cut
+between keys and keeps the curve it had (`what_is_kept_between_two_curved_keys_is_one_curve_however_it_is_cut`); keys laid
+along a straight line stay as they are, and what eases is taken at sixty moments a second, or fewer where a clip would
+hold more than a million. One with nothing changed is the clip to the bit
+(`a_clip_made_from_one_with_nothing_changed_is_that_clip_to_the_bit`). The order is: cut, sped up, mirrored, keyed, joined, so keys and
+marks are in the seconds of what is made and a key near the end is joined with the rest.
+
+- **A mirror is told by the pairs and by where they rest** (`Rig::sides`): names that differ by left and right, or by an L and an
+  R apart from the rest, are paired, whatever number an exporter put after them, and the way across is the one their rests
+  lie apart along. Each joint takes what the other did from its own rest, so a skeleton whose bones are laid otherwise on
+  either side is mirrored as it looks (`a_mirrored_clip_stands_as_a_mirror_shows_it_and_mirrored_twice_is_itself`). Weights
+  of morphs change sides by the same names.
+- **What makes no sense is left out and said, and the model's own clips stay**: a file that is no clip, a clip that is not
+  there (`NoClipToMakeItFrom`), a model with no joint in common (`NoJointInCommon`). A joint that is gone is named once in the log
+  and passed over, so a model exported again with one fewer keeps the rest.
+- **A clip is followed as it is written**, one added and one taken away too: `Models` watches the folder and what each clip is
+  made from, reads the rig again off the frame and puts it under the figures that wear it, whose meshes stay. A posture is
+  made anew for it and goes on from the `seconds` its motion says.
+- **`HeldOver` stands over the files**: whoever edits hands the stage the clips as they are held, or that one is gone
+  (`holds_clips`), and only what changed is worked out again, in the same frame.
+- An export and a pack take the clips of every model they take, and the models those are from (`takes_the_clips_made_of`).
+  There is nothing of them to cook.
+
 ## Marks of a model
 
-None are read. glTF has no word for a moment of a clip: no extension of Khronos's or a vendor's names one, and Blender
-writes an action's own properties into its `extras` but leaves its markers out. A scene says them, with a `mark` each.
+glTF has no word for a moment of a clip: no extension of Khronos's or a vendor's names one, and Blender
+writes an action's own properties into its `extras` but leaves its markers out. A scene says them, with a `mark` each, or
+a made clip does for whoever plays it: those of its file are told by the entity whose model it moves and what that hangs from,
+keep steps together as a scene's do, and draw a repertoire (`marks_of_its_clips`).

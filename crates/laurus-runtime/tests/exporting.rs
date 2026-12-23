@@ -130,6 +130,59 @@ fn the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_fou
 }
 
 #[test]
+fn clips_made_of_a_model_are_packed_with_it_and_so_is_the_model_they_are_from() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+    let made = "laurus = \"clip\"\nversion = 1\n\n[from]\nclip = \"walk\"\n";
+    let from_another = format!("{made}file = \"models/rover.glb\"\n");
+
+    fs::write(
+        project.join("first.toml"),
+        "laurus = \"scene\"\nversion = 1\n\n[entities.one]\nmodel.file = \"models/figure.glb\"\n",
+    )
+    .expect("a scene");
+    fs::create_dir_all(scratch.path("sources/models/figure.clips")).expect("a folder");
+    fs::create_dir_all(project.join("models/figure.clips")).expect("a folder");
+    fs::write(
+        scratch.path("sources/models/figure.glb"),
+        Plain::Figure.as_glb(),
+    )
+    .expect("a model");
+    fs::write(
+        scratch.path("sources/models/rover.glb"),
+        Plain::Rover.as_glb(),
+    )
+    .expect("a model");
+    fs::write(
+        scratch.path("sources/models/figure.clips/strolls.toml"),
+        made,
+    )
+    .expect("a clip");
+    fs::write(project.join("models/figure.clips/roams.toml"), from_another).expect("a clip");
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    for packed in [
+        "models/figure.glb",
+        "models/figure.clips/strolls.toml",
+        "models/figure.clips/roams.toml",
+        "models/rover.glb",
+    ] {
+        assert!(named.contains(&packed), "{packed} {named:?}");
+    }
+}
+
+#[test]
 fn the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export() {
     let scratch = Scratch::with_a_scene();
     let project = begun(

@@ -17,6 +17,12 @@ pub struct Roots {
     sources: PathBuf,
 }
 
+fn stays_within(relative: &Path) -> bool {
+    relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
 impl Roots {
     pub fn of(scene: &Path, project: Option<&Opened>, sources: &Path) -> Self {
         Self {
@@ -65,11 +71,8 @@ impl Roots {
 
     pub fn found(&self, file: &str) -> Result<PathBuf> {
         let relative = Path::new(file);
-        let stays = relative
-            .components()
-            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
 
-        if !stays {
+        if !stays_within(relative) {
             return Err(Error::OutsideItsFolders {
                 path: relative.to_owned(),
             });
@@ -82,6 +85,19 @@ impl Roots {
             .ok_or_else(|| Error::NoSuchFile {
                 path: relative.to_owned(),
             })
+    }
+
+    pub fn places_of(&self, folder: &str) -> Vec<PathBuf> {
+        let relative = Path::new(folder);
+
+        if !stays_within(relative) {
+            return Vec::new();
+        }
+
+        self.of_the_game()
+            .chain([&self.sources])
+            .map(|root| root.join(relative))
+            .collect()
     }
 
     fn of_the_game(&self) -> impl Iterator<Item = &PathBuf> {

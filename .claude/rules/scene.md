@@ -255,7 +255,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   it goes to needs none of them
   (`an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else`). A file asked
   for and not found is said and stops nothing. The subtitles beside a sound or a video found there come with it
-  (`video.md`).
+  (`video.md`), and the clips made of a model with the models they are from (`motion.md`,
+  `clips_made_of_a_model_are_packed_with_it_and_so_is_the_model_they_are_from`).
 - **A script's text is read for the files it names** (`files_named_by`): what `use` takes (`files_used_by`), and every
   text quoted in it (`quoted_in`, `laurus-script`) that looks like a file (`looks_like_a_file`: no space, and an
   extension of a kind the engine reads). One is looked for as a file an entity names is, packed under the name it is
@@ -326,7 +327,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **What was there stays until what replaces it is here, and for good if that makes no sense**
   (`a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_was`). A model is watched with
   the buffers and images it links to; its meshes, its solid form and its rig are exchanged, and a pose
-  made for the rig before is not worn by the new one.
+  made for the rig before is not worn by the new one. The clips made of it are watched apart, and only its rig is
+  exchanged for them (`motion.md`).
 - **A scene is followed field by field** (`rewritten`): what the file says otherwise than it did is put into
   the world, and what the game has moved or the file still says is left alone
   (`a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on`). What the file takes away

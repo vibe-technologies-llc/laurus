@@ -101,6 +101,10 @@ const PROJECTS: &[&str] = &[
 const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
 const KEYS_OF_LANES: &[&str] = &["keys_of_any_text_are_read_and_written_as_the_same_or_refused"];
+const MADE_CLIPS: &[&str] = &[
+    "a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "a_made_clip_of_any_text_is_laid_into_one_its_rig_can_play_or_refused",
+];
 const CLIPS: &[&str] = &["clips_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const KINDS: &[&str] = &["kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const FEELS: &[&str] = &["how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused"];
@@ -425,6 +429,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
+    ("laurus-runtime/src/models/made.rs", TriedBy(MADE_CLIPS)),
     (
         "laurus-runtime/src/motion/condition.rs",
         TriedBy(&["a_condition_of_any_text_is_read_and_written_as_the_same_or_refused"]),
@@ -503,6 +508,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/form.rs", TriedBy(TELLINGS)),
     ("laurus-scene/src/header.rs", TriedBy(SCENES)),
     ("laurus-scene/src/keys.rs", TriedBy(KEYS_OF_LANES)),
+    ("laurus-scene/src/made_clip.rs", TriedBy(MADE_CLIPS)),
     ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),
     ("laurus-scene/src/packed.rs", TriedBy(TELLINGS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),

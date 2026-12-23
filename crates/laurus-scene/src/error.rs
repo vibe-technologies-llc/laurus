@@ -1,4 +1,4 @@
-use crate::part::Wrong;
+use crate::{keys::Unkeyed, part::Wrong};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -21,6 +21,12 @@ pub enum Error {
     SaysWrong {
         kind: &'static str,
         key: &'static str,
+    },
+    #[error("the keys for the {channel} of {joint} make no sense: {why}")]
+    JointUnkeyed {
+        joint: String,
+        channel: &'static str,
+        why: Unkeyed,
     },
     #[error("{path} leads out of the folder of its project")]
     LeadsOut { path: String },

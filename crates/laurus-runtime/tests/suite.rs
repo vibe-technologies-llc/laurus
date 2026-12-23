@@ -20,6 +20,7 @@ mod holes;
 mod hosted;
 mod joints;
 mod judged;
+mod made_clips;
 mod many;
 mod murk;
 #[path = "../../laurus-wayland/tests/narrowed.rs"]

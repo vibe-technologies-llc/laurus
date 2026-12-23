@@ -296,4 +296,4 @@ pub fn barrier_of(model: &Model) -> Option<Barrier> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

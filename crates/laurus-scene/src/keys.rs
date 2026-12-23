@@ -22,6 +22,8 @@ pub enum Unkeyed {
     NotAWay { line: usize },
     #[error("line {line} holds a value of another kind than the first")]
     OfAnotherKind { line: usize },
+    #[error("they are not of three numbers each")]
+    NotThree,
     #[error("line {line} comes no later than the one before it")]
     NotAfter { line: usize },
 }
@@ -253,18 +255,24 @@ impl Keys {
         self.0.get(key)
     }
 
-    pub fn at(&self, seconds: f64) -> Option<Keyed> {
+    pub fn between(&self, seconds: f64) -> Option<(Keyed, Keyed, f64)> {
         let after = self.0.partition_point(|key| key.at <= seconds);
 
         let from = self.0.get(after.checked_sub(1)?)?;
 
         let (Some(to), Onward::Eases(curve)) = (self.0.get(after), from.goes) else {
-            return Some(from.is);
+            return Some((from.is, from.is, 0.0));
         };
 
         let share = curve.at((seconds - from.at) / (to.at - from.at));
 
-        Some(from.is.toward(to.is, share))
+        Some((from.is, to.is, share))
+    }
+
+    pub fn at(&self, seconds: f64) -> Option<Keyed> {
+        let (from, to, share) = self.between(seconds)?;
+
+        Some(from.toward(to, share))
     }
 
     pub fn put(&mut self, key: Key) -> Option<usize> {

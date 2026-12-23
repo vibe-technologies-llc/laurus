@@ -656,6 +656,8 @@ nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibr
 - **Below the place a pack is laid at, it is the pack** (`pack_around` names the place): read only, not
   watched, its models cooked, and a path that leads out of it is read in none
   (`a_pack_laid_under_a_name_is_read_as_a_folder_of_that_name_and_nowhere_else`).
+- **What a folder holds is asked of all of it at once** (`files::names_in`): what is laid over it, what is packed there and
+  what lies loose beside them, as the clips made of a model are found (`motion.md`).
 - **Laying again replaces what was laid**, and laying nothing takes all of it away. A pack is opened as it is
   laid, so one written again is read anew; one that cannot be opened is handed back as its error and left out,
   and the rest is laid. `laid_over` says what lies where, the names each pack holds with it.

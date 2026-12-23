@@ -296,6 +296,52 @@ fn a_script_is_told_of_the_marks_of_the_clip_that_plays() {
 }
 
 #[test]
+fn a_mark_of_a_made_clip_tells_whose_model_it_moves_the_same_at_any_frame_rate() {
+    let told_at = |frames_a_second: u32| {
+        let (mut game, arm, _) = with_an_arm(playing("up"));
+
+        for (clip, seconds, tells) in [("up", 0.45, "step"), ("out", 0.45, "never")] {
+            let marks = [Mark {
+                clip: clip.to_owned(),
+                seconds,
+                tells: tells.to_owned(),
+                ..Mark::default()
+            }];
+
+            let mut rigs = game.world.resource_mut::<Rigs>();
+
+            let held = rigs.marks_of(FILE).to_vec();
+
+            rigs.marks(FILE, &[held, marks.to_vec()].concat());
+        }
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read(
+                "a.rhai",
+                "fn told(what, with_it) { me.place.at.y += if what == \"never\" { 9.0 } else { 1.0 }; }",
+            )
+            .expect("a script");
+        game.world.entity_mut(arm).insert(Script {
+            file: "a.rhai".to_owned(),
+            ..Script::default()
+        });
+
+        for _ in 0..frames_a_second * 2 {
+            game.advance(Duration::from_secs(1) / frames_a_second);
+        }
+
+        game.world.get::<Place>(arm).expect("a place").at[1]
+    };
+
+    for frames_a_second in [10, 60, 144] {
+        let told = told_at(frames_a_second);
+
+        assert!((told - 2.0).abs() < 1e-9, "{frames_a_second} {told}");
+    }
+}
+
+#[test]
 fn a_clip_taken_up_at_a_moment_starts_there() {
     let (mut game, arm, _) = with_an_arm(Motion {
         seconds: 1.0,
