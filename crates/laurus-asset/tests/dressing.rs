@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use laurus_asset::{
-    Cooked, Cut, Error, Material, Mesh, Model, Reflects, Surface, Textured, imported,
+    Cooked, Cut, Error, Material, Mesh, Model, Reflects, Sheen, Surface, Textured, imported,
 };
 use laurus_core::{Beside, Sets};
 use serde_json::{Value, json};
@@ -589,6 +589,58 @@ fn what_a_surface_reflects_is_read_with_its_textures_and_an_index_past_the_most_
     assert!((by_index(1.5) - 0.04).abs() < 1e-5);
     assert!((by_index(1000.0) - (999.0_f32 / 1001.0).powi(2)).abs() < 1e-4);
     assert!((by_index(0.0) - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn the_sheen_of_cloth_is_read_with_both_its_textures_and_the_sets_they_are_laid_by() {
+    let sheen = |extensions: Value| {
+        Written::square()
+            .drawn(json!({ "extensions": extensions }))
+            .made()
+            .1
+            .sheen
+    };
+    let asked = json!({
+        "sheenColorFactor": [0.5, 2.0, 0.25],
+        "sheenColorTexture": { "index": 0 },
+        "sheenRoughnessFactor": 0.75,
+        "sheenRoughnessTexture": { "index": 1, "texCoord": 1 },
+    });
+    let factors_alone = json!({ "sheenColorFactor": [1.0, 1.0, 1.0] });
+    let black = json!({ "sheenRoughnessFactor": 0.5, "sheenColorTexture": { "index": 0 } });
+
+    assert_eq!(
+        sheen(json!({ "KHR_materials_sheen": asked })),
+        Some(Sheen {
+            colour: Textured {
+                factor: [0.5, 1.0, 0.25],
+                texture: Some(0),
+            },
+            colour_set: 0,
+            roughness: Textured {
+                factor: 0.75,
+                texture: Some(1),
+            },
+            roughness_set: 1,
+        })
+    );
+    assert_eq!(
+        sheen(json!({ "KHR_materials_sheen": factors_alone })),
+        Some(Sheen {
+            colour: Textured {
+                factor: [1.0; 3],
+                texture: None,
+            },
+            colour_set: 0,
+            roughness: Textured {
+                factor: 0.0,
+                texture: None,
+            },
+            roughness_set: 0,
+        })
+    );
+    assert_eq!(sheen(json!({ "KHR_materials_sheen": black })), None);
+    assert_eq!(sheen(json!({})), None);
 }
 
 #[test]

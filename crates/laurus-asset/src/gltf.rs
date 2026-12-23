@@ -41,7 +41,7 @@ use crate::{
     library::{Cooked, Library},
     model::{
         BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing,
-        Reflects, RoughnessIn, Stuff, Surface, Textured, View,
+        Reflects, RoughnessIn, Sheen, Stuff, Surface, Textured, View,
         pages::{Begun, HowFar},
     },
     plain::Plain,
@@ -50,7 +50,7 @@ use crate::{
     tidied::{Rough, Tidied},
 };
 
-const READ_EXTENSIONS: [&str; 20] = [
+const READ_EXTENSIONS: [&str; 21] = [
     "EXT_mesh_gpu_instancing",
     "EXT_meshopt_compression",
     "EXT_texture_webp",
@@ -61,6 +61,7 @@ const READ_EXTENSIONS: [&str; 20] = [
     "KHR_materials_emissive_strength",
     "KHR_materials_ior",
     "KHR_materials_pbrSpecularGlossiness",
+    "KHR_materials_sheen",
     "KHR_materials_specular",
     "KHR_materials_transmission",
     "KHR_materials_unlit",
@@ -177,6 +178,12 @@ fn images_beside_the_surface(
             .map(|texture| (texture, Role::Colour)),
     ]
     .into_iter()
+    .chain(
+        material
+            .extensions
+            .textures_of_the_sheen()
+            .map(|texture| texture.map(|texture| (texture, Role::Colour))),
+    )
     .flatten()
 }
 
@@ -498,6 +505,33 @@ fn reflects_of(
     })
 }
 
+fn sheen_of(
+    material: &document::Material,
+    layings: &Layings,
+    mut place: impl FnMut(Option<TextureInfo>) -> Result<Option<u32>>,
+) -> Result<Option<Sheen>> {
+    let asked = &material.extensions.sheen;
+    let colour = asked.sheen_color_factor.map(|part| part.clamp(0.0, 1.0));
+    let [colour_set, roughness_set] = layings.sets_of_the_sheen;
+
+    if asked.gives_nothing() {
+        return Ok(None);
+    }
+
+    Ok(Some(Sheen {
+        colour: Textured {
+            factor: colour,
+            texture: place(asked.sheen_color_texture)?,
+        },
+        colour_set,
+        roughness: Textured {
+            factor: asked.sheen_roughness_factor.clamp(0.0, 1.0),
+            texture: place(asked.sheen_roughness_texture)?,
+        },
+        roughness_set,
+    }))
+}
+
 fn inside_of(volume: &Volume) -> Inside {
     let after_metres = volume.attenuation_distance;
 
@@ -594,6 +628,7 @@ fn material_of(
         Some(gloss) => gloss.diffuse_texture,
         None => material.pbr_metallic_roughness.base_color_texture,
     };
+    let layings = Layings::of(material);
     let least_alpha = pictures
         .of(document, colour_texture, role)?
         .map_or(u8::MAX, |kept| kept.least_alpha);
@@ -631,8 +666,9 @@ fn material_of(
             .diffuse_transmission_factor
             .clamp(0.0, 1.0),
         reflects: reflects_of(material, |texture| place(texture, Role::Colour))?,
-        sets: Layings::of(material).sets,
+        sets: layings.sets,
         said_to_be: said_to_be(document, pictures, material)?,
+        sheen: sheen_of(material, &layings, |texture| place(texture, Role::Colour))?,
     })
 }
 

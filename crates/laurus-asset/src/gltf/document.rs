@@ -312,6 +312,8 @@ pub struct MaterialExtensions {
     pub emissive_strength: EmissiveStrength,
     #[serde(rename = "KHR_materials_specular")]
     pub specular: Specular,
+    #[serde(rename = "KHR_materials_sheen")]
+    pub sheen: Sheen,
     #[serde(rename = "KHR_materials_unlit")]
     pub unlit: Option<Unlit>,
 }
@@ -335,6 +337,34 @@ impl Default for Specular {
             specular_texture: None,
             specular_color_factor: [1.0; 3],
             specular_color_texture: None,
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Sheen {
+    pub sheen_color_factor: [f32; 3],
+    pub sheen_color_texture: Option<TextureInfo>,
+    pub sheen_roughness_factor: f32,
+    pub sheen_roughness_texture: Option<TextureInfo>,
+}
+
+impl Sheen {
+    pub fn gives_nothing(&self) -> bool {
+        self.sheen_color_factor.iter().all(|part| *part <= 0.0)
+    }
+}
+
+impl MaterialExtensions {
+    pub fn textures_of_the_sheen(&self) -> [Option<TextureInfo>; 2] {
+        if self.sheen.gives_nothing() {
+            [None; 2]
+        } else {
+            [
+                self.sheen.sheen_color_texture,
+                self.sheen.sheen_roughness_texture,
+            ]
         }
     }
 }

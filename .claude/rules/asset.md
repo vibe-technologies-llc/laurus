@@ -35,7 +35,7 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **glTF is read by a reader of our own** over `serde_json` (`gltf.rs`), text or binary. The
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
-  both textures), transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not
+  both textures), sheen (the same), transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not
   read), unlit, texture transforms, instances, quantised meshes, meshopt's and Draco's compression and textures in DDS, KTX2 and WebP, in that order where a texture has several, each
   before the picture that stands in for it. A document that requires anything else is `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
@@ -95,6 +95,12 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   An accessor that two of them would fill otherwise is `UnfoldedTwice`.
 - **What asks for no light is matt and reflects nothing** (`KHR_materials_unlit`). Its colour is no brightness a world in
   nits could give it, and what is written so is mostly scans and drawings, which are to stand in the scene's light.
+- **A sheen is kept only where it gives something** (`Material::sheen`, `KHR_materials_sheen`): most materials have none, so a
+  model stores a list of those that do beside its materials (`model/sheens.rs`) and a model stored before there were any is
+  stepped up to an empty one (`with_no_sheen`,
+  `a_model_stored_before_any_had_a_sheen_is_stepped_up_and_has_none`). Its two textures are read each by the set of coordinates
+  it names, colour by its three colours and roughness by its alpha, as often out of one picture
+  (`the_sheen_of_cloth_is_read_with_both_its_textures_and_the_sets_they_are_laid_by`).
 - **An index past the most the renderer bends light by reflects by its colour** (`reflects_of`): converters write 1000,
   or 0 for one without end, to let the specular colour alone say what is reflected.
 - **Factors stay in the primaries they were written in** (BT.709 for glTF, which says to ignore

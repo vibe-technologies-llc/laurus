@@ -11,8 +11,9 @@ use laurus_core::{BYTES_OF_A_CORNER, Besides, Cluster, Group, Hierarchy, Sphere,
 use rayon::prelude::*;
 
 use super::{
-    Clump, Mesh, Model, NoSuchVariant, read_levels, read_slots, read_what_each_is_said_to_be,
-    write_levels, write_slots, write_what_each_is_said_to_be,
+    Clump, Mesh, Model, NoSuchVariant, read_levels, read_sheens, read_slots,
+    read_what_each_is_said_to_be, write_levels, write_sheens, write_slots,
+    write_what_each_is_said_to_be,
 };
 use crate::{
     clusters::{
@@ -676,6 +677,12 @@ pub fn with_no_piece_that_breaks_further(before: &[u8]) -> Result<Vec<u8>> {
     with_none_of(NO_PIECE_BREAKS_FURTHER, before)
 }
 
+pub fn with_no_sheen(before: &[u8]) -> Result<Vec<u8>> {
+    const NO_MATERIAL_HAS_A_SHEEN: u32 = 0;
+
+    with_none_of(NO_MATERIAL_HAS_A_SHEEN, before)
+}
+
 fn all_first_then_each<T: Copy>(of: &[Vec<T>]) -> Vec<(usize, usize, T)> {
     let first = of
         .iter()
@@ -766,6 +773,7 @@ impl Model {
         write_what_each_is_said_to_be(&mut writer, &self.materials);
         write_slots(&mut writer, &self.slots);
         write_levels(&mut writer, &self.chips);
+        write_sheens(&mut writer, &self.materials);
 
         let (whole, streams) = writer.with_its_streams();
 
@@ -1030,6 +1038,7 @@ impl Paged {
         read_what_each_is_said_to_be(&mut reader, &mut head.materials)?;
         head.slots = read_slots(&mut reader)?;
         read_levels(&mut reader, &mut head.chips)?;
+        read_sheens(&mut reader, &mut head.materials)?;
         reader.end()?;
 
         let mut pages: Vec<Option<Arc<Pages>>> = vec![None; head.all_meshes().count()];

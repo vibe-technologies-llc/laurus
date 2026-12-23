@@ -1,5 +1,6 @@
 mod levels;
 pub mod pages;
+mod sheens;
 mod slots;
 mod stuff;
 mod variants;
@@ -14,6 +15,7 @@ use laurus_core::{
 
 pub use self::{
     levels::{BreaksInto, InLevels, read_levels, write_levels},
+    sheens::{read_sheens, write_sheens},
     slots::{read_slots, write_slots},
     stuff::Stuff,
     variants::{NoSuchVariant, Variant, Worn, with_no_variants},
@@ -79,6 +81,14 @@ pub struct Reflects {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheen {
+    pub colour: Textured<[f32; 3]>,
+    pub colour_set: u8,
+    pub roughness: Textured<f32>,
+    pub roughness_set: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub surface: Surface,
@@ -92,6 +102,7 @@ pub struct Material {
     pub reflects: Reflects,
     pub sets: Sets,
     pub said_to_be: Option<Stuff>,
+    pub sheen: Option<Sheen>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -337,6 +348,7 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,
         said_to_be: None,
+        sheen: None,
     })
 }
 
@@ -519,6 +531,7 @@ impl Material {
             .chain(&[self.relief.factor, self.reflects.strength.factor])
             .chain(&self.reflects.colour.factor)
             .all(|part| part.is_finite())
+            && self.sheen.as_ref().is_none_or(Sheen::is_finite)
     }
 
     fn textures(&self) -> impl Iterator<Item = u32> {
@@ -537,6 +550,7 @@ impl Material {
         ]
         .into_iter()
         .flatten()
+        .chain(self.sheen.iter().flat_map(Sheen::textures))
     }
 }
 
@@ -837,6 +851,7 @@ impl Model {
         write_what_each_is_said_to_be(&mut writer, &self.materials);
         write_slots(&mut writer, &self.slots);
         write_levels(&mut writer, &self.chips);
+        write_sheens(&mut writer, &self.materials);
         writer.done()
     }
 
@@ -1015,6 +1030,10 @@ impl Model {
                 .textures()
                 .all(|texture| (texture as usize) < textures)
                 && material.sets.most() <= MOST_SETS_BESIDE
+                && material
+                    .sheen
+                    .as_ref()
+                    .is_none_or(Sheen::is_read_by_sets_there_may_be)
         }) && self
             .edged
             .iter()
@@ -1077,6 +1096,7 @@ impl Model {
         read_what_each_is_said_to_be(&mut reader, &mut model.materials)?;
         model.slots = read_slots(&mut reader)?;
         read_levels(&mut reader, &mut model.chips)?;
+        read_sheens(&mut reader, &mut model.materials)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -1218,10 +1238,10 @@ pub mod tests {
 
     use super::{
         Chip, Clump, Cut, Edged, Follows, InLevels as _, Inside, Lamp, Light, Material, Mesh,
-        Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Stuff, Surface, Textured,
-        Touch, Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips, with_no_dials,
-        with_no_hierarchy, with_no_morphs, with_no_variants, with_nothing_beside_its_corners,
-        with_textures_that_repeat,
+        Model, NoSuchVariant, OneClump, Placing, Reflects, RoughnessIn, Sheen, Stuff, Surface,
+        Textured, Touch, Variant, View, Worn, with_every_mesh_in_one_clump, with_no_chips,
+        with_no_dials, with_no_hierarchy, with_no_morphs, with_no_variants,
+        with_nothing_beside_its_corners, with_textures_that_repeat,
     };
     use crate::{
         error::Result,
@@ -1254,7 +1274,8 @@ pub mod tests {
     pub const BYTES_OF_NO_PAGES: usize = 4 + 4 + BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF;
     pub const BYTES_OF_NOTHING_SAID_OF_THEIR_STUFF: usize = 4 + BYTES_OF_NO_SLOTS;
     pub const BYTES_OF_NO_SLOTS: usize = 4 + BYTES_OF_NO_LEVELS;
-    pub const BYTES_OF_NO_LEVELS: usize = 4;
+    pub const BYTES_OF_NO_LEVELS: usize = 4 + BYTES_OF_NO_SHEEN;
+    pub const BYTES_OF_NO_SHEEN: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -1446,6 +1467,18 @@ pub mod tests {
             },
             sets: Sets::of_each([0, 1, 0, 2, 0]),
             said_to_be: matches!(cut, Cut::Below(_)).then_some(Stuff::Cloth),
+            sheen: matches!(cut, Cut::Below(_)).then_some(Sheen {
+                colour: Textured {
+                    factor: [0.8, 0.4, 0.2],
+                    texture: Some(1),
+                },
+                colour_set: 1,
+                roughness: Textured {
+                    factor: 0.6,
+                    texture: Some(2),
+                },
+                roughness_set: 2,
+            }),
         };
 
         let mesh = Mesh {
@@ -1605,7 +1638,21 @@ pub mod tests {
         model.in_hierarchies()
     }
 
-    pub fn before_pieces_broke_further(mut model: Model) -> Model {
+    fn sheen_of(model: &mut Model) -> &mut Sheen {
+        model.materials[0].sheen.as_mut().expect("a sheen")
+    }
+
+    pub fn before_any_had_a_sheen(mut model: Model) -> Model {
+        for material in &mut model.materials {
+            material.sheen = None;
+        }
+
+        model
+    }
+
+    pub fn before_pieces_broke_further(model: Model) -> Model {
+        let mut model = before_any_had_a_sheen(model);
+
         let of_the_whole = model.chips.of_the_whole().len();
 
         model.chips.truncate(of_the_whole);
@@ -2066,7 +2113,7 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 44] = [
+        let naming_wrongly: [fn(&mut Model); 48] = [
             |model| model.variants[0].worn[0].mesh = 1,
             |model| model.variants[0].worn[0].material = 2,
             |model| model.variants[1].worn[0].instead = Some(1),
@@ -2106,6 +2153,10 @@ pub mod tests {
             |model| model.materials[0].reflects.strength.texture = Some(3),
             |model| model.materials[0].reflects.colour.texture = Some(3),
             |model| model.materials[0].sets.glow = MOST_SETS_BESIDE + 1,
+            |model| sheen_of(model).colour.texture = Some(3),
+            |model| sheen_of(model).roughness.texture = Some(3),
+            |model| sheen_of(model).colour_set = MOST_SETS_BESIDE + 1,
+            |model| sheen_of(model).roughness_set = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].besides.bytes.truncate(24),
             |model| model.meshes[0].besides.what.sets = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].morphs[0].corners[1] = 7,

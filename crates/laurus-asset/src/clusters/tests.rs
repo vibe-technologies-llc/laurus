@@ -49,6 +49,7 @@ const PLAIN: Material = Material {
     reflects: Reflects::AS_ITS_INDEX_SAYS,
     sets: Sets::THE_CORNERS_OWN,
     said_to_be: None,
+    sheen: None,
 };
 
 const IN_PLACE: [[f32; 4]; 3] = [

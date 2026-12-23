@@ -511,6 +511,7 @@ fn material_of_the_inside(outside: Material) -> Material {
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,
         said_to_be: outside.said_to_be,
+        sheen: None,
     };
 
     if !is_seen_through {

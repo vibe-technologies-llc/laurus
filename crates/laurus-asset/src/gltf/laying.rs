@@ -1,7 +1,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use glam::{Mat2, Vec2};
-use laurus_core::Sets;
+use laurus_core::{MOST_SETS_BESIDE, Sets};
 
 use crate::gltf::document::{Material, TextureInfo};
 
@@ -22,11 +22,13 @@ pub struct Layings {
     pub own: Laying,
     pub others: Vec<Laying>,
     pub sets: Sets,
+    pub sets_of_the_sheen: [u8; 2],
 }
 
 struct Uses<'a> {
     colour: Option<&'a TextureInfo>,
     others: [Option<&'a TextureInfo>; 5],
+    of_the_sheen: [Option<TextureInfo>; 2],
 }
 
 impl Laying {
@@ -107,6 +109,7 @@ impl<'a> Uses<'a> {
                 &extensions.specular.specular_color_texture,
             ]
             .map(Option::as_ref),
+            of_the_sheen: extensions.textures_of_the_sheen(),
         }
     }
 }
@@ -116,23 +119,36 @@ impl Layings {
         let uses = Uses::of(material);
         let mut all: Vec<Laying> = uses.colour.map(Laying::of).into_iter().collect();
 
-        let sets = uses.others.map(|texture| {
-            texture.map(Laying::of).map_or(0, |laying| {
-                let known = all.iter().position(|held| *held == laying);
+        let mut set_of = |texture: Option<&TextureInfo>| {
+            let Some(laying) = texture.map(Laying::of) else {
+                return 0;
+            };
 
-                known.unwrap_or_else(|| {
+            match all.iter().position(|held| *held == laying) {
+                Some(known) => known as u8,
+                None if all.len() > usize::from(MOST_SETS_BESIDE) => 0,
+
+                None => {
                     all.push(laying);
 
-                    all.len() - 1
-                }) as u8
-            })
-        });
+                    (all.len() - 1) as u8
+                }
+            }
+        };
+
+        let sets = uses.others.map(&mut set_of);
+        let sets_of_the_sheen = uses
+            .of_the_sheen
+            .each_ref()
+            .map(|texture| set_of(texture.as_ref()));
+
         let mut all = all.into_iter();
 
         Self {
             own: all.next().unwrap_or(Laying::AS_IT_COMES),
             others: all.collect(),
             sets: Sets::of_each(sets),
+            sets_of_the_sheen,
         }
     }
 }
