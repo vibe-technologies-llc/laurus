@@ -76,6 +76,13 @@ is a pure function of the two and of the lock's difference (`reached`, over `Rea
 - A file under a crate reaches it and, through every kind of dependency, each crate that depends
   on it. A source or manifest there also reaches `xtask`, whose tests read every source of
   `crates` for comments and names.
+- A file that a source takes in by its path (`#[path]`, `include!`, `include_str!`,
+  `include_bytes!`, or `concat!` under `CARGO_MANIFEST_DIR`) also reaches the crate that takes it,
+  and whoever takes that source in turn, beside what it reaches by where it lies
+  (`inclusions.rs`). The sources are lexed, so a path spelled in a string is not one, and a test
+  holds that each path taken in the tree names something there. A path is read from the folder
+  of its source: a `#[path]` inside an inline module, and an out-of-line `mod` with no `#[path]`
+  in a file another crate takes in, are not followed.
 - `.claude`, `CLAUDE.md`, `README.md`, `rust-formatter.toml` and a folder of `crates` that is no
   member reach `xtask` alone.
 - A changed `Cargo.lock` reaches the members whose resolved dependencies differ and what depends

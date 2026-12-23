@@ -3,6 +3,7 @@ use std::path::Path;
 use xtask::{
     Result,
     changes::{self, Graph, Reach, Scope},
+    inclusions,
 };
 
 pub fn reach(root: &Path) -> Result<Option<Reach>> {
@@ -18,6 +19,7 @@ pub fn reach(root: &Path) -> Result<Option<Reach>> {
         &changes.files,
         &graph,
         &changes.lock_difference(root, &graph),
+        &inclusions::read(root, &graph)?,
     );
 
     println!(

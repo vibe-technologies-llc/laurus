@@ -69,7 +69,7 @@ fn scope_of(changed: &[&str]) -> Scope {
 }
 
 fn scope_with_lock(changed: &[&str], lock: &Difference) -> Scope {
-    reached(&paths(changed), &graph(), lock).scope
+    reached(&paths(changed), &graph(), lock, &[]).scope
 }
 
 fn lock_reaching(names: &[&str]) -> Difference {
@@ -324,7 +324,8 @@ fn audit_is_wanted_only_where_a_manifest_or_the_lock_file_changed() {
             reached(
                 &paths(&[name]),
                 &graph,
-                &Difference::Crates(BTreeSet::new())
+                &Difference::Crates(BTreeSet::new()),
+                &[]
             )
             .audit,
             "{name}"
@@ -342,7 +343,8 @@ fn audit_is_wanted_only_where_a_manifest_or_the_lock_file_changed() {
             !reached(
                 &paths(&[name]),
                 &graph,
-                &Difference::Crates(BTreeSet::new())
+                &Difference::Crates(BTreeSet::new()),
+                &[]
             )
             .audit,
             "{name}"
@@ -465,7 +467,7 @@ fn a_lock_that_changed_for_some_crates_reaches_them_and_what_depends_on_them() {
 
 #[test]
 fn a_lock_that_changed_for_no_crate_reaches_no_crate_and_still_audits() {
-    let reach = reached(&paths(&["Cargo.lock"]), &graph(), &lock_reaching(&[]));
+    let reach = reached(&paths(&["Cargo.lock"]), &graph(), &lock_reaching(&[]), &[]);
 
     assert_eq!(reach.scope, Scope::Nothing);
     assert!(reach.audit);
@@ -473,7 +475,12 @@ fn a_lock_that_changed_for_no_crate_reaches_no_crate_and_still_audits() {
 
 #[test]
 fn a_lock_that_cannot_be_compared_reaches_everything() {
-    let reach = reached(&paths(&["Cargo.lock"]), &graph(), &Difference::Everything);
+    let reach = reached(
+        &paths(&["Cargo.lock"]),
+        &graph(),
+        &Difference::Everything,
+        &[],
+    );
 
     assert_eq!(reach.scope, Scope::Everything);
     assert!(reach.audit);

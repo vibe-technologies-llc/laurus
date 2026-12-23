@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::{Comment, Tongue, comments_of};
+use super::{Comment, Token, Tongue, comments_of, tokens_of};
 
 fn lines(source: &str, tongue: Tongue) -> Vec<usize> {
     comments_of(source, tongue)
@@ -227,4 +227,31 @@ quoted: 'it''s # inside'
 ";
 
     assert_eq!(lines(source, Tongue::Yaml), [1, 2, 5]);
+}
+
+#[test]
+fn tokens_keep_what_a_string_says_and_drop_what_is_in_a_comment() {
+    let source = r###"let a = "x\"y"; // include
+/* "b" */ let c = r#"d "e" f"#; 'g'"###;
+
+    let texts: Vec<Token> = tokens_of(source)
+        .into_iter()
+        .filter(|token| matches!(token, Token::Text(_)))
+        .collect();
+
+    assert_eq!(
+        texts,
+        [
+            Token::Text("x\"y".to_owned()),
+            Token::Text("d \"e\" f".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_string_left_open_is_no_end_of_the_tokens_it_hangs_on() {
+    assert_eq!(
+        tokens_of("a \""),
+        [Token::Word("a".to_owned()), Token::Text(String::new())]
+    );
 }

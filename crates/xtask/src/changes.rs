@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::{
     Error, Result,
+    inclusions::{self, Inclusion},
     lock::{self, Difference},
     manifests::{MANIFEST, MEMBERS_FOLDER},
     source::Tongue,
@@ -169,7 +170,7 @@ impl Graph {
             .collect()
     }
 
-    fn owner_of(&self, path: &Path) -> Option<&Member> {
+    pub(crate) fn owner_of(&self, path: &Path) -> Option<&Member> {
         self.members
             .iter()
             .find(|member| path.starts_with(&member.folder))
@@ -196,11 +197,23 @@ impl Graph {
     }
 }
 
-pub fn reached(changed: &[PathBuf], graph: &Graph, lock: &Difference) -> Reach {
+pub fn reached(
+    changed: &[PathBuf],
+    graph: &Graph,
+    lock: &Difference,
+    inclusions: &[Inclusion],
+) -> Reach {
     let mut everything = false;
     let mut seeds = BTreeSet::new();
 
     for path in changed {
+        seeds.extend(
+            inclusions::takers_of(path, inclusions)
+                .into_iter()
+                .filter_map(|taker| graph.owner_of(taker))
+                .map(|member| member.name.clone()),
+        );
+
         if is_the_lock(path) {
             match lock {
                 Difference::Everything => everything = true,

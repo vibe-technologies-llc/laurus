@@ -54,6 +54,57 @@ pub fn comments_of(source: &str, tongue: Tongue) -> Vec<Comment> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Token {
+    Word(String),
+    Text(String),
+    Mark(char),
+}
+
+pub fn tokens_of(source: &str) -> Vec<Token> {
+    let dialect = Slashed::RUST;
+    let mut reader = Reader::new(source);
+    let mut found = Vec::new();
+
+    while let Some(letter) = reader.ahead(0) {
+        if reader.begins(LINE) {
+            reader.rest_of_line();
+        } else if reader.begins(BLOCK_OPEN) {
+            reader.block(dialect.blocks_nest);
+        } else if letter == '"' {
+            reader.step();
+
+            let opened = reader.at;
+
+            reader.quoted('"', true, false);
+
+            found.push(Token::Text(unescaped(&reader.between(opened, 1))));
+        } else if letter == '\'' {
+            reader.character_or_lifetime();
+        } else if let Some((prefix, hashes)) = reader.raw_opening() {
+            let opened = reader.at + prefix + hashes + 1;
+
+            reader.raw(prefix, hashes);
+
+            found.push(Token::Text(reader.between(opened, hashes + 1)));
+        } else if continues_a_word(letter) {
+            let opened = reader.at;
+
+            reader.word(false);
+
+            found.push(Token::Word(reader.between(opened, 0)));
+        } else {
+            reader.step();
+
+            if !letter.is_whitespace() {
+                found.push(Token::Mark(letter));
+            }
+        }
+    }
+
+    found
+}
+
 pub fn files_under(roots: &[PathBuf], skipped: &[&str]) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
 
@@ -211,6 +262,16 @@ impl Reader {
             .checked_sub(1)
             .and_then(|before| self.letters.get(before))
             .copied()
+    }
+
+    fn between(&self, opened: usize, closing: usize) -> String {
+        let end = self.at.min(self.letters.len()).saturating_sub(closing);
+
+        self.letters
+            .get(opened..end)
+            .unwrap_or_default()
+            .iter()
+            .collect()
     }
 
     fn begins(&self, word: &str) -> bool {
@@ -371,6 +432,25 @@ impl Reader {
             self.step();
         }
     }
+}
+
+fn unescaped(text: &str) -> String {
+    let mut letters = text.chars();
+    let mut plain = String::new();
+
+    while let Some(letter) = letters.next() {
+        match letter {
+            '\\' => match letters.next() {
+                Some(escaped @ ('\\' | '"' | '\'')) => plain.push(escaped),
+                Some(other) => plain.extend([letter, other]),
+                None => plain.push(letter),
+            },
+
+            _ => plain.push(letter),
+        }
+    }
+
+    plain
 }
 
 fn continues_a_word(letter: char) -> bool {
