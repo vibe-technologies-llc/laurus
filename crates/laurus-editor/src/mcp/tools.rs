@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     changing::{self, CHANGE, MOST_CHANGES},
+    effects::Look,
     given::{Given, Kind, Takes, schema_of},
     held::{Halt, Held, Open},
     refusal::{Faults, NamedIn, Near, Refusal, Result},
@@ -36,6 +37,9 @@ const AT: &str = "at";
 const ASPECT: &str = "aspect";
 const WIDTH: &str = "width";
 const HEIGHT: &str = "height";
+const LOOKED_AT: &str = "looked_at";
+const METRES_DOWN: &str = "metres_down";
+const AT_SECONDS: &str = "at_seconds";
 const AFTER_SECONDS: &str = "after_seconds";
 const SECONDS: &str = "seconds";
 const CHANGES_AFTER_SECONDS: &str = "changes_after_seconds";
@@ -130,7 +134,24 @@ const THE_LIMIT: Takes = Takes::may(
     "How many at most; 100 when it is not said.",
 );
 
-pub const TOOLS: [Tool; 15] = [
+const THE_WIDTH: Takes = Takes::may(
+    WIDTH,
+    Kind::Whole {
+        least: NARROWEST,
+        most: WIDEST,
+    },
+    "How many pixels across; 960 when it is not said.",
+);
+const THE_HEIGHT: Takes = Takes::may(
+    HEIGHT,
+    Kind::Whole {
+        least: NARROWEST,
+        most: WIDEST,
+    },
+    "How many pixels down; 540 when it is not said.",
+);
+
+pub const TOOLS: [Tool; 16] = [
     Tool {
         name: "read_project",
         title: "Read the project",
@@ -196,7 +217,7 @@ pub const TOOLS: [Tool; 15] = [
     Tool {
         name: "describe_parts",
         title: "Describe parts",
-        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z. material is no part of an entity but a file you write, nodes are what such a file can be made of, and values is a file of what every material may read.",
+        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z. material is no part of an entity but a file you write, nodes are what such a file can be made of, effect_nodes are what a file of an effect of particles is made of, and values is a file of what every material may read.",
         takes: &[Takes::may(
             PARTS,
             Kind::Texts {
@@ -296,22 +317,8 @@ pub const TOOLS: [Tool; 15] = [
                 Kind::OneOf(&NAMES_OF_WHAT_IS_SHOWN),
                 "One aspect of the picture instead of the whole, or with navigation where walkers sent somewhere can stand, drawn over it.",
             ),
-            Takes::may(
-                WIDTH,
-                Kind::Whole {
-                    least: NARROWEST,
-                    most: WIDEST,
-                },
-                "How many pixels across; 960 when it is not said.",
-            ),
-            Takes::may(
-                HEIGHT,
-                Kind::Whole {
-                    least: NARROWEST,
-                    most: WIDEST,
-                },
-                "How many pixels down; 540 when it is not said.",
-            ),
+            THE_WIDTH,
+            THE_HEIGHT,
             Takes::may(
                 AFTER_SECONDS,
                 Kind::Number {
@@ -323,6 +330,43 @@ pub const TOOLS: [Tool; 15] = [
         ],
         effect: Effect::Reads,
         does: capture,
+    },
+    Tool {
+        name: "show_effect",
+        title: "Show an effect",
+        says: "Reads an effect's file, which you write as describe_parts says of effect_nodes, and says what is wrong with it and at which node; or, with nothing wrong, its emitters, what it offers, how long it plays, and a picture of it by itself at one moment, over a floor where something strikes. Needs no scene; without a graphics card there is no picture. Look at several moments of what you changed.",
+        takes: &[
+            Takes::needed(
+                FILE,
+                Kind::Text,
+                "The effect's file, from the project's folder, such as effects/sparks.toml.",
+            ),
+            Takes::may(
+                AT_SECONDS,
+                Kind::Number {
+                    least: 0.0,
+                    most: LONGEST_BEFORE_A_PICTURE,
+                },
+                "How long it has played in the picture; half of the time it plays when it is not said.",
+            ),
+            Takes::may(
+                LOOKED_AT,
+                Kind::Three,
+                "What the picture is centred on: metres from the entity that plays it, y up. All of its way is in the picture when neither this nor metres_down is said.",
+            ),
+            Takes::may(
+                METRES_DOWN,
+                Kind::Number {
+                    least: 0.05,
+                    most: 1000.0,
+                },
+                "How many metres the picture is high there: fewer is nearer.",
+            ),
+            THE_WIDTH,
+            THE_HEIGHT,
+        ],
+        effect: Effect::Reads,
+        does: show_effect,
     },
     Tool {
         name: "play",
@@ -642,6 +686,24 @@ fn save_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     })
 }
 
+fn size_asked_for(given: &Given<'_>) -> Size {
+    Size {
+        width: given.whole(WIDTH).unwrap_or(SIZE.width),
+        height: given.whole(HEIGHT).unwrap_or(SIZE.height),
+    }
+}
+
+fn show_effect(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
+    let look = Look {
+        at_seconds: given.number(AT_SECONDS),
+        toward: given.three(LOOKED_AT),
+        metres_down: given.number(METRES_DOWN),
+        size: size_asked_for(given),
+    };
+
+    held.shows_an_effect(given.text(FILE)?, &look, halt)
+}
+
 fn capture(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
     let shot = Shot {
         from: From {
@@ -649,10 +711,7 @@ fn capture(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
             from: given.three(FROM),
             at: given.three(AT),
         },
-        size: Size {
-            width: given.whole(WIDTH).unwrap_or(SIZE.width),
-            height: given.whole(HEIGHT).unwrap_or(SIZE.height),
-        },
+        size: size_asked_for(given),
         shows: given.says(ASPECT).and_then(OnShow::named),
         after: Duration::from_secs_f64(given.number(AFTER_SECONDS).unwrap_or(0.0)),
     };

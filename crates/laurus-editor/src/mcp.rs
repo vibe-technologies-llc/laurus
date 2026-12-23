@@ -1,4 +1,5 @@
 mod changing;
+mod effects;
 #[cfg(test)]
 mod fuzzed;
 mod given;

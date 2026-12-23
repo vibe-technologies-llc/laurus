@@ -942,15 +942,8 @@ fn a_captured_picture_is_of_the_size_asked_for_and_shows_what_was_not_saved() {
 
     let captured = |client: &mut Client| {
         let result = client.calls("capture", shot.clone());
-        let picture = &result["content"][0];
 
-        assert_eq!(result["isError"], false, "{result}");
-        assert_eq!(picture["type"], "image");
-        assert_eq!(picture["mimeType"], "image/png");
-
-        STANDARD
-            .decode(picture["data"].as_str().expect("its data"))
-            .expect("base64")
+        picture_of(&result)
     };
 
     let before = captured(&mut client);
@@ -1183,6 +1176,154 @@ fn a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at
     assert!(told["log"].to_string().contains("lock"), "{}", told["log"]);
 
     client.ends_well();
+}
+
+fn picture_of(result: &Value) -> Vec<u8> {
+    let picture = &result["content"][0];
+
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(picture["type"], "image", "{result}");
+    assert_eq!(picture["mimeType"], "image/png");
+
+    STANDARD
+        .decode(picture["data"].as_str().expect("its data"))
+        .expect("base64")
+}
+
+#[test]
+fn an_effect_is_written_as_described_checked_at_its_nodes_and_told_by_what_it_offers() {
+    const SHELL: &str = "effects/shell.toml";
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let every = client.does("describe_parts", json!({}));
+    let described = client.does("describe_parts", json!({ "parts": ["effect_nodes"] }));
+    let nodes = &described["parts"][0];
+    let example = nodes["an_example"].as_str().expect("an example");
+    let sorts = nodes["sorts"].to_string();
+
+    assert!(every["parts"].to_string().contains("effect_nodes"));
+    assert!(sorts.contains("\"emitter\"") && sorts.contains("\"let-go\""));
+    assert!(!sorts.contains("\"layer\""));
+
+    let path = scratch.project().join(SHELL);
+    let shown = json!({ "file": SHELL, "width": 64, "height": 64 });
+
+    assert!(
+        client
+            .is_refused("show_effect", shown.clone())
+            .contains(SHELL)
+    );
+
+    fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    fs::write(&path, example.replace("of = \"shell\"", "of = \"shelf\"")).expect("an effect");
+
+    let wrong = client.does("show_effect", shown.clone());
+
+    assert_eq!(wrong["is_right"], false);
+    assert_eq!(wrong["faults"][0]["node"], "as-it-ends", "{wrong}");
+    assert!(
+        wrong["faults"][0]["says"].to_string().contains("shelf"),
+        "{wrong}"
+    );
+
+    fs::write(&path, example).expect("an effect");
+
+    let right = client.does("show_effect", shown);
+
+    assert_eq!(right["is_right"], true, "{right}");
+    assert_eq!(right["emitters"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        right["emitters"][1]["lets_go"]["when"],
+        "at the end of each of shell"
+    );
+    assert_eq!(right["offers"][0]["name"], "how-fast");
+    assert_eq!(right["offers"][0]["most"], json!(30.0));
+    assert_eq!(right["ends_by_itself"], true);
+
+    fs::write(&path, "laurus = \"effect\"\nversion = ").expect("an effect");
+
+    let unread = client.is_refused("show_effect", json!({ "file": SHELL }));
+    let outside = client.is_refused("show_effect", json!({ "file": "../shell.toml" }));
+
+    assert!(unread.contains(SHELL), "{unread}");
+    assert!(outside.contains("../shell.toml"), "{outside}");
+
+    client.ends_well();
+}
+
+#[test]
+fn an_effect_is_drawn_by_itself_at_a_moment_and_then_plays_in_a_scene() {
+    const SHELL: &str = "effects/shell.toml";
+
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = Scratch::made();
+    let path = scratch.project().join(SHELL);
+    let mut client = scratch.client();
+
+    let described = client.does("describe_parts", json!({ "parts": ["effect_nodes"] }));
+    let example = described["parts"][0]["an_example"]
+        .as_str()
+        .expect("an example");
+
+    fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    fs::write(&path, example).expect("an effect");
+
+    let at = |client: &mut Client, seconds: f64| {
+        let shown = json!({ "file": SHELL, "at_seconds": seconds, "looked_at": [0, 3.5, 0], "metres_down": 8, "width": 160, "height": 96 });
+        let result = client.calls("show_effect", shown);
+
+        let told = &result["structuredContent"];
+
+        assert_eq!(told["at_seconds"], json!(seconds), "{result}");
+        assert_eq!(told["metres_down"], json!(8.0));
+
+        picture_of(&result)
+    };
+
+    let climbing = at(&mut client, 1.0);
+    let burst = at(&mut client, 1.75);
+
+    assert_eq!(size_of_a_png(&climbing), [160, 96]);
+    assert_eq!(size_of_a_png(&burst), [160, 96]);
+    assert!(lit_in(&burst) > lit_in(&climbing) * 4);
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "set", "entities": ["post"], "parts": { "effect": { "file": SHELL } } },
+            { "do": "add", "id": "slower", "under": "post", "parts": { "value": { "name": "how-fast", "is": "number", "number": 8 } } },
+        ] }),
+    );
+
+    let played = client.does(
+        "capture",
+        json!({ "scene": STREET, "after_seconds": 0.5, "width": 64, "height": 64 }),
+    );
+
+    assert!(
+        !played["log"].to_string().contains(SHELL),
+        "{}",
+        played["log"]
+    );
+
+    client.ends_well();
+}
+
+fn lit_in(png: &[u8]) -> usize {
+    const BRIGHT: u8 = 128;
+
+    let picture = laurus_asset::decoded(png).expect("a picture");
+
+    picture
+        .pixels
+        .iter()
+        .filter(|pixel| pixel[..3].iter().any(|&light| light > BRIGHT))
+        .count()
 }
 
 #[test]

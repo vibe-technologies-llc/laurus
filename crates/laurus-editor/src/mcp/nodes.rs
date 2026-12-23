@@ -1,14 +1,20 @@
 use laurus_scene::{
-    MaterialFile,
+    EffectFile, MaterialFile,
     nodes::{About, Holds, Making, Node, Sort, Unwired},
 };
 use serde_json::{Value, json};
 
-pub const NAME: &str = "nodes";
-pub const IS_OF: &str = "a file of a material, which model.wears names";
-pub const SAYS: &str =
-    "A material made of nodes joined by wires: tables of the file, each node by its own name.";
-const AN_EXAMPLE: &str = r#"
+pub struct Lore {
+    pub name: &'static str,
+    pub is_of: &'static str,
+    pub says: &'static str,
+    making: Making,
+    begins: fn() -> String,
+    example: &'static str,
+    how_it_is_written: &'static [&'static str],
+}
+
+const A_MATERIAL: &str = r#"
 [nodes.patches]
 is = "noise"
 scale = 6.0
@@ -32,18 +38,112 @@ roughness = "wear"
 is = "end"
 surface = "look"
 "#;
-const HOW_IT_IS_WRITTEN: [&str; 6] = [
-    "[nodes.<name>] is a node and is says its sort. What it takes and its settings are keys of it: a string where something is taken is a wire, naming the node it comes from, or <name>.<output> for any but the first it gives; a number or an array is a value of its own.",
-    "A wire goes where it gives what is taken, or something narrower: a number into two, three or a colour, two into three, three and a colour into each other, a switch into a number.",
-    "The one node of the sort end is what is worn. Wires make no ring.",
-    "number, colour, switch and picture nodes are properties of the material by their names unless offered is false: a material made after this one sets them in [values].",
-    "lies = [x, y] is where a node lies on the canvas; left out, it is laid by what it reads.",
-    "code in the same file, naming a .slang, counts before the nodes, which are then only kept.",
-];
+const AN_EFFECT: &str = r#"
+[nodes.shell]
+is = "emitter"
+births = "launch"
+life = 1.5
+varies = 0.0
+motion = "climbs"
+look = "glowing"
 
-pub fn an_example() -> String {
-    format!("{}{AN_EXAMPLE}", MaterialFile::default().written())
-}
+[nodes.launch]
+is = "births"
+a_second = 0.0
+burst = 1
+from = "point"
+
+[nodes.climbs]
+is = "moves"
+speed = "how-fast"
+spread = 5.0
+weight = 1.0
+
+[nodes.how-fast]
+is = "number"
+usual = 14.0
+least = 5.0
+most = 30.0
+hint = "How fast it climbs, in metres a second"
+
+[nodes.glowing]
+is = "looks"
+size = 0.15
+colour = [1.0, 0.6, 0.3]
+nits = 2000.0
+
+[nodes.sparks]
+is = "emitter"
+births = "as-it-ends"
+life = 1.2
+motion = "every-way"
+look = "burning"
+
+[nodes.as-it-ends]
+is = "let-go"
+of = "shell"
+when = "its end"
+how_many = 80
+
+[nodes.every-way]
+is = "moves"
+speed = 6.0
+spread = 180.0
+weight = 0.5
+
+[nodes.burning]
+is = "looks"
+size = 0.08
+colour = "cools"
+nits = "fades"
+
+[nodes.cools]
+is = "life-colours"
+stops = [[0, 1, 0.8, 0.4], [1, 1, 0.1, 0.02]]
+
+[nodes.fades]
+is = "life-curve"
+stops = [[0, 4000], [0.7, 1500], [1, 0]]
+"#;
+
+const A_NODE: &str = "[nodes.<name>] is a node and is says its sort. What it takes and its settings are keys of it: a string where something is taken is a wire, naming the node it comes from, or <name>.<output> for any but the first it gives; a number or an array is a value of its own.";
+const A_WIRE: &str = "A wire goes where it gives what is taken, or something narrower: a number into two, three or a colour, two into three, three and a colour into each other, a switch into a number.";
+const WHERE_IT_LIES: &str =
+    "lies = [x, y] is where a node lies on the canvas; left out, it is laid by what it reads.";
+
+pub const OF_A_MATERIAL: Lore = Lore {
+    name: "nodes",
+    is_of: "a file of a material, which model.wears names",
+    says: "A material made of nodes joined by wires: tables of the file, each node by its own name.",
+    making: Making::Material,
+    begins: || MaterialFile::default().written(),
+    example: A_MATERIAL,
+    how_it_is_written: &[
+        A_NODE,
+        A_WIRE,
+        "The one node of the sort end is what is worn. Wires make no ring.",
+        "number, colour, switch and picture nodes are properties of the material by their names unless offered is false: a material made after this one sets them in [values].",
+        WHERE_IT_LIES,
+        "code in the same file, naming a .slang, counts before the nodes, which are then only kept.",
+    ],
+};
+pub const OF_AN_EFFECT: Lore = Lore {
+    name: "effect_nodes",
+    is_of: "a file of an effect, which effect.file names",
+    says: "An effect of particles made of nodes joined by wires: such a file holds nothing else, each node by its own name. show_effect says what is wrong with one and draws it.",
+    making: Making::Effect,
+    begins: || EffectFile::default().written(),
+    example: AN_EFFECT,
+    how_it_is_written: &[
+        A_NODE,
+        A_WIRE,
+        "Each node of the sort emitter lets particles go, and an effect is all of them together: there is no node that ends it. An emitter takes a births node for how many and where, or a let-go node to be let go by the particles of another, and a moves, a looks and a strikes node. Wires make no ring.",
+        "How one moves is settled as it is let go, so life, life-curve and life-colours go into looks alone; chance, born and handed go into both. What births, let-go and strikes take, and drag, varies, ragged and streaks, is the same for all.",
+        "number, colour and switch nodes are what the effect offers by their names unless offered is false: an entity that plays it is given one by another hung from it, with value = { name, is, number }, or colour or set in place of number.",
+        WHERE_IT_LIES,
+    ],
+};
+pub const ALL: [&Lore; 2] = [&OF_A_MATERIAL, &OF_AN_EFFECT];
 
 fn held(holds: Holds) -> String {
     let one_of = |choices: &[&str]| format!("one of {}", choices.join(", "));
@@ -139,26 +239,41 @@ fn sort_described(about: &About) -> Value {
     })
 }
 
-pub fn described() -> Value {
-    let sorts: Vec<Value> = Sort::all_of(Making::Material).map(sort_described).collect();
+impl Lore {
+    pub fn named(name: &str) -> Option<&'static Self> {
+        ALL.into_iter().find(|lore| lore.name == name)
+    }
 
-    json!({
-        "part": NAME,
-        "is_of": IS_OF,
-        "says": SAYS,
-        "how_it_is_written": HOW_IT_IS_WRITTEN,
-        "an_example": an_example(),
-        "sorts": sorts,
-    })
+    pub fn an_example(&self) -> String {
+        format!("{}{}", (self.begins)(), self.example)
+    }
+
+    pub fn told_in_a_line(&self) -> Value {
+        json!({ "part": self.name, "is_of": self.is_of, "says": self.says })
+    }
+
+    pub fn described(&self) -> Value {
+        let sorts: Vec<Value> = Sort::all_of(self.making).map(sort_described).collect();
+
+        json!({
+            "part": self.name,
+            "is_of": self.is_of,
+            "says": self.says,
+            "how_it_is_written": self.how_it_is_written,
+            "an_example": self.an_example(),
+            "sorts": sorts,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::noding::flows_or_faults;
 
     #[test]
     fn the_example_told_is_a_material_with_nothing_wrong() {
-        let example = MaterialFile::read(&an_example()).expect("a material");
+        let example = MaterialFile::read(&OF_A_MATERIAL.an_example()).expect("a material");
         let nodes = example.nodes().expect("nodes");
 
         assert_eq!(nodes.faults(), []);
@@ -166,13 +281,28 @@ mod tests {
     }
 
     #[test]
-    fn every_sort_is_told_with_what_it_takes_and_gives() {
-        let told = described();
-        let sorts = told["sorts"].as_array().expect("sorts");
+    fn the_example_of_an_effect_is_one_with_nothing_wrong() {
+        let example = EffectFile::read(&OF_AN_EFFECT.an_example()).expect("an effect");
+        let flows = flows_or_faults("example.toml", example.nodes(), &Default::default());
+        let offered = example.nodes().offers_an_effect();
 
-        assert_eq!(sorts.len(), Sort::all_of(Making::Material).count());
-        assert!(sorts.iter().any(|sort| {
-            sort["is"] == "noise" && sort["takes"][1]["unsaid_it_is"] == json!(4.0)
-        }));
+        assert_eq!(flows.map(|flows| flows.len()), Ok(2));
+        assert_eq!(offered.len(), 1);
+    }
+
+    #[test]
+    fn every_sort_is_told_with_what_it_takes_and_gives() {
+        for (lore, sort, takes, unsaid) in [
+            (&OF_A_MATERIAL, "noise", 1, json!(4.0)),
+            (&OF_AN_EFFECT, "births", 0, json!(30.0)),
+        ] {
+            let told = lore.described();
+            let sorts = told["sorts"].as_array().expect("sorts");
+
+            assert_eq!(sorts.len(), Sort::all_of(lore.making).count());
+            assert!(sorts.iter().any(|told| {
+                told["is"] == sort && told["takes"][takes]["unsaid_it_is"] == unsaid
+            }));
+        }
     }
 }

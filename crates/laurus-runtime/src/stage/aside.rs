@@ -1,18 +1,27 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeSet,
+    iter::repeat_n,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
+use bevy_ecs::world::World as Entities;
 use glam::{DVec3, Vec3};
-use laurus_asset::{Library, Plain, plain_cooked};
+use laurus_asset::{Library, Plain, Wanted, plain_cooked};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Emitter, Exposure, EyeId, Glance, Grading, Lens, Lit, Material, Placing, Placings,
-    Scene, Shot, Shutter, Sky, Textured, Turns, View, World,
+    Effort, Emitter, Exposure, EyeId, Glance, Gpu, Grading, Lens, Lit, Material, Placing, Placings,
+    Scene, Shot, Shutter, Sky, Studio, Textured, Turns, View, World,
 };
 
 use super::Stage;
 use crate::{
+    capture::{SDR, as_png},
     error::{Error, Result},
     models::{meshes_of, standing_alone},
-    particles::{EffectAlone, METRES_THE_FLOOR_LIES_BELOW},
+    particles::{EffectAlone, METRES_THE_FLOOR_LIES_BELOW, PicturesOfParticles},
+    roots::Roots,
+    watch::Watcher,
 };
 
 const FLOOR: [f32; 4] = [0.28, 0.28, 0.3, 1.0];
@@ -20,6 +29,13 @@ const LUX_ABOVE_THE_AIR: f32 = 200.0;
 const TOWARD_THE_LIGHT: Vec3 = Vec3::new(0.35, 0.5, 0.75);
 
 const HELD: Exposure = Exposure::Held { stops: 9.0 };
+const FRAMES_IT_SETTLES_IN: usize = 32;
+const A_FRAME: Duration = Duration::from_millis(16);
+
+pub struct EffectPictured {
+    pub png: Vec<u8>,
+    pub missing: BTreeSet<String>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SeenAlone {
@@ -134,6 +150,25 @@ impl Asides {
         }
     }
 
+    fn shows(
+        &mut self,
+        (alone, looks): (&EffectAlone, SeenAlone),
+        pictures: &PicturesOfParticles,
+        world: &mut World,
+    ) {
+        let has_a_floor = alone.strikes();
+
+        self.shown = Some(Aside {
+            looks,
+            emitters: alone.emitters(|picture, pages| pictures.pages_of(picture, pages)),
+            has_a_floor,
+        });
+
+        if has_a_floor {
+            self.floor.lies(&self.library, world);
+        }
+    }
+
     pub(super) fn glance(&self, since_the_last: Duration) -> Option<Glance<'_>> {
         let aside = self.shown.as_ref()?;
         let floor = match &self.floor {
@@ -168,26 +203,55 @@ impl Asides {
 
 impl Stage {
     pub fn shows_an_effect_alone(&mut self, shown: Option<(&EffectAlone, SeenAlone)>) {
-        let pictures = shown.map(|(alone, _)| alone.pictures().map(str::to_owned).collect());
+        self.of_particles.are_also_asked_for(
+            shown
+                .map(|(alone, _)| pictures_of(alone))
+                .unwrap_or_default(),
+        );
 
-        self.of_particles
-            .are_also_asked_for(pictures.unwrap_or_default());
-
-        self.asides.shown = shown.map(|(alone, looks)| Aside {
-            looks,
-            emitters: alone.emitters(|picture, pages| self.of_particles.pages_of(picture, pages)),
-            has_a_floor: alone.strikes(),
-        });
-
-        if self
-            .asides
-            .shown
-            .as_ref()
-            .is_some_and(|aside| aside.has_a_floor)
-        {
-            let Asides { library, floor, .. } = &mut self.asides;
-
-            floor.lies(library, &mut self.world);
+        match shown {
+            Some(shown) => self
+                .asides
+                .shows(shown, &self.of_particles, &mut self.world),
+            None => self.asides.shown = None,
         }
     }
+}
+
+fn pictures_of(alone: &EffectAlone) -> BTreeSet<String> {
+    alone.pictures().map(str::to_owned).collect()
+}
+
+pub fn an_effect_pictured(
+    gpu: &Gpu,
+    (library, roots): (&Path, &Roots),
+    (alone, looks): (&EffectAlone, SeenAlone),
+) -> Result<EffectPictured> {
+    let render = |source| Error::Render { source };
+
+    let mut world = World::new(gpu).map_err(render)?;
+    let mut asides = Asides::kept_in(library.to_owned());
+    let mut pictures = PicturesOfParticles::kept_in(
+        library.to_owned(),
+        roots.clone(),
+        &Watcher::of_nothing(),
+        Wanted::default(),
+    );
+
+    pictures.are_also_asked_for(pictures_of(alone));
+    pictures.follow_until_all_is_here(&mut Entities::new(), &mut world);
+    asides.shows((alone, looks), &pictures, &mut world);
+
+    let shots = asides
+        .glance(A_FRAME)
+        .into_iter()
+        .flat_map(|glance| repeat_n(glance.shot, FRAMES_IT_SETTLES_IN));
+    let filmed = Studio::new(gpu)
+        .and_then(|mut studio| studio.filmed(&world, shots, &SDR))
+        .map_err(render)?;
+
+    Ok(EffectPictured {
+        png: as_png(&filmed.developed, looks.size, false)?,
+        missing: pictures.missing().clone(),
+    })
 }

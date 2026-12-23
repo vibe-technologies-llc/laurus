@@ -49,7 +49,7 @@ use self::{
     scrubbed::Scrubbed,
 };
 pub use self::{
-    aside::SeenAlone,
+    aside::{EffectPictured, SeenAlone, an_effect_pictured},
     edits::Changed,
     panels::{InPixels, PanelThere},
     recordings::Recording,

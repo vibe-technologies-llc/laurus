@@ -39,8 +39,8 @@ const NEAREST: f64 = 0.05;
 const FARTHEST: f64 = 2_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Orbit {
-    about: DVec3,
+pub struct Orbit {
+    pub about: DVec3,
     turned: f32,
     raised: f32,
     away: f64,
@@ -67,6 +67,24 @@ impl Default for Orbit {
 }
 
 impl Orbit {
+    pub fn around_all_of(alone: &EffectAlone) -> Self {
+        let mut orbit = Self::default();
+
+        if let Some(reaches) = alone.where_it_is_mostly_seen() {
+            orbit.sees_all_of(reaches);
+        }
+
+        orbit
+    }
+
+    pub fn metres_seen_down(&self) -> f64 {
+        self.away * metres_down_a_metre_away()
+    }
+
+    pub fn sees_metres_down(&mut self, metres: f64) {
+        self.away = (metres / metres_down_a_metre_away()).clamp(NEAREST, FARTHEST);
+    }
+
     fn toward(&self) -> Vec3 {
         let (up, level) = self.raised.sin_cos();
         let (aside, ahead) = self.turned.sin_cos();
@@ -76,6 +94,16 @@ impl Orbit {
 
     fn from(&self) -> DVec3 {
         self.about - self.toward().as_dvec3() * self.away
+    }
+
+    pub fn sees_in(&self, size: Size) -> SeenAlone {
+        SeenAlone {
+            eye: EYE,
+            from: self.from(),
+            toward: self.toward(),
+            vertical_field: FIELD.to_radians(),
+            size,
+        }
     }
 
     fn turns(&mut self, by: Vec2) {
@@ -94,6 +122,10 @@ impl Orbit {
         self.about = (least + most) * 0.5;
         self.away = (half_across * ROOM_AROUND / half_field.sin()).clamp(NEAREST, FARTHEST);
     }
+}
+
+fn metres_down_a_metre_away() -> f64 {
+    2.0 * (f64::from(FIELD).to_radians() * 0.5).tan()
 }
 
 fn written(seconds: f64) -> String {
@@ -198,13 +230,10 @@ impl Playing {
                 look::DIM,
             );
         } else {
-            self.seen = Some(SeenAlone {
-                eye: EYE,
-                from: self.orbit.from(),
-                toward: self.orbit.toward(),
-                vertical_field: FIELD.to_radians(),
-                size: pixels_of(rect, pixels_a_point, any_size).size,
-            });
+            self.seen = Some(
+                self.orbit
+                    .sees_in(pixels_of(rect, pixels_a_point, any_size).size),
+            );
             ui.painter()
                 .image(TextureId::User(EYE.0), rect, WHOLE, Color32::WHITE);
         }

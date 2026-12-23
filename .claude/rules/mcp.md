@@ -101,6 +101,13 @@ agent started is the one it speaks to and signals. No window is opened, and noth
   (`the_example_told_is_a_material_with_nothing_wrong`) and every sort with what it takes, gives and says (`every_sort_is_told_with_what_it_takes_and_gives`), read from the table the
   editor reads. What is wrong with one is told at its node with the next capture
   (`a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at_its_node`).
+- **An effect of particles is written the same way**: `describe_parts` tells `effect_nodes` from the same `Lore` (`mcp/nodes.rs`) the materials are told by, with the sorts an effect
+  can be made of and a whole example (`the_example_of_an_effect_is_one_with_nothing_wrong`), and `change_scene` sets `effect.file` and hangs a `value` for what it offers.
+- **`show_effect` is where one is checked and looked at** (`mcp/effects.rs`), with no scene, since a scene hides one effect among all else and says nothing of what it offers. Faults are its
+  answer and no refusal, each at its node, and need no graphics card
+  (`an_effect_is_written_as_described_checked_at_its_nodes_and_told_by_what_it_offers`). With none it tells the emitters, what lets each go, what is offered and how long it plays, and draws it at
+  `at_seconds` by what draws it beside its canvas (`an_effect_pictured`, `effects.md`), so an agent sees what a person does. An agent cannot turn the eye by hand, so it says `looked_at` and `metres_down`,
+  and is told both back (`an_effect_is_drawn_by_itself_at_a_moment_and_then_plays_in_a_scene`).
 - **The log of a call comes with its answer** (`Messages`, cleared before each): warnings and errors, and what scripts print.
 
 ## What is refused, and what is not said

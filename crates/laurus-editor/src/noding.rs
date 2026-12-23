@@ -15,7 +15,7 @@ use laurus_scene::{
 };
 use tracing::Level;
 
-pub use self::effecting::{Effecting, KnownEffect};
+pub use self::effecting::{Effecting, KnownEffect, flows_or_faults};
 use crate::{
     bench::{Ask, Bench, CODE},
     bringing::{Goes, NotTaken, refused},

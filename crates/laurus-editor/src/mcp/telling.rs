@@ -14,7 +14,7 @@ use toml::Table;
 use super::{
     held::{Held, Open, entity_in},
     lowering::Lowered,
-    nodes,
+    nodes::{self, Lore},
     refusal::{Near, Refusal, Result},
     values,
 };
@@ -464,16 +464,12 @@ pub fn every_part(registry: &Registry) -> Value {
                 "says": Material::SAYS,
             }),
             json!({
-                "part": nodes::NAME,
-                "is_of": nodes::IS_OF,
-                "says": nodes::SAYS,
-            }),
-            json!({
                 "part": values::NAME,
                 "is_of": values::IS_OF,
                 "says": values::SAYS,
             }),
         ])
+        .chain(nodes::ALL.into_iter().map(Lore::told_in_a_line))
         .collect();
 
     json!({ "parts": all })
@@ -505,8 +501,8 @@ pub fn parts_described<'a>(
                 return Ok(material_described());
             }
 
-            if name == nodes::NAME {
-                return Ok(nodes::described());
+            if let Some(lore) = Lore::named(name) {
+                return Ok(lore.described());
             }
 
             if name == values::NAME {

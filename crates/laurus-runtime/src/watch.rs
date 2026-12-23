@@ -179,6 +179,13 @@ fn watches(roots: &Roots, asked: &Receiver<Ask>) {
 }
 
 impl Watcher {
+    pub fn of_nothing() -> Self {
+        Self {
+            asking: None,
+            eyes: Arc::default(),
+        }
+    }
+
     pub fn within(roots: Roots) -> Self {
         let nothing_changes = roots.are_packed();
         let eyes = Arc::default();

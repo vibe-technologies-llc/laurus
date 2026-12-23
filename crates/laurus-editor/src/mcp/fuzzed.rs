@@ -114,6 +114,10 @@ fn a_project(scratch: &Scratch) -> PathBuf {
     );
     write("street.toml", STREET);
     write("lamp.rhai", "let speed = 1.0;\n");
+    write(
+        "sparks.toml",
+        "laurus = \"effect\"\nversion = 1\n\n[nodes.sparks]\nis = \"emitter\"\nmotion = \"gone\"\n",
+    );
     project
 }
 
@@ -162,6 +166,11 @@ fn seeds() -> Vec<String> {
             json!({ "scene": street, "ids": ["lamp"], "whole_texts": true }),
         ),
         ("describe_parts", json!({ "parts": ["lamp", "place", "material"] })),
+        ("describe_parts", json!({ "parts": ["effect_nodes"] })),
+        (
+            "show_effect",
+            json!({ "file": "sparks.toml", "at_seconds": 0.5, "width": 64 }),
+        ),
         ("change_scene", changed),
         ("check_script", json!({ "text": "fn begins() {}" })),
         ("check_script", json!({ "file": "lamp.rhai" })),

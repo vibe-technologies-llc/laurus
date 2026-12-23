@@ -28,7 +28,11 @@ pub struct KnownEffect {
     pub flows: Result<Vec<Flow>, Vec<Fault>>,
 }
 
-fn told(file: &str, nodes: &Nodes, others: &Others) -> Result<Vec<Flow>, Vec<Fault>> {
+pub fn flows_or_faults(
+    file: &str,
+    nodes: &Nodes,
+    others: &Others,
+) -> Result<Vec<Flow>, Vec<Fault>> {
     let faults = nodes.faults_of(Making::Effect);
 
     if !faults.is_empty() {
@@ -102,7 +106,7 @@ impl Bench {
         self.noding.effecting.times_known += 1;
         self.noding.effecting.known = Some(KnownEffect {
             file: file.to_owned(),
-            flows: told(file, &nodes, &others),
+            flows: flows_or_faults(file, &nodes, &others),
             nodes,
             changed,
             lacks,

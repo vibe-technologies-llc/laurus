@@ -7,8 +7,8 @@ use glam::{DVec3, Vec3};
 use laurus_platform::Size;
 use laurus_render::{Gpu, View};
 use laurus_runtime::{
-    Changed, Folders, Game, OnShow, Scenario, Stage, Validation, Wish, Wished, settled_picture,
-    without_a_window_beside,
+    Changed, EffectAlone, EffectPictured, Folders, Game, OnShow, Roots, Scenario, SeenAlone, Stage,
+    Validation, Wish, Wished, an_effect_pictured, settled_picture, without_a_window_beside,
 };
 use laurus_scene::{Id, Known, Registry, Scene, Standing, Unled, Written, ecs::world::World};
 use laurus_script::{Faults, Script, Scripts, script_keeps};
@@ -629,14 +629,36 @@ impl Seeing {
         )
     }
 
-    fn has_what_brings_models(&mut self, folders: &Folders) -> bool {
+    pub fn pictures_an_effect(
+        &mut self,
+        (folders, roots): (&Folders, &Roots),
+        shown: (&EffectAlone, SeenAlone),
+    ) -> Result<Option<EffectPictured>> {
+        if !self.has_a_device(folders, "an effect is told and not drawn") {
+            return Ok(None);
+        }
+
+        let gpu = device(&mut self.gpu, folders)?;
+
+        Ok(Some(an_effect_pictured(
+            gpu,
+            (&folders.library, roots),
+            shown,
+        )?))
+    }
+
+    fn has_a_device(&mut self, folders: &Folders, otherwise: &'static str) -> bool {
         device(&mut self.gpu, folders)
             .inspect_err(|refusal| {
-                tracing::warn!(
-                    error = refusal as &dyn std::error::Error,
-                    "no graphics card brings models and grounds in, so nothing stands on them"
-                );
+                tracing::warn!(error = refusal as &dyn std::error::Error, "{otherwise}");
             })
             .is_ok()
+    }
+
+    fn has_what_brings_models(&mut self, folders: &Folders) -> bool {
+        self.has_a_device(
+            folders,
+            "no graphics card brings models and grounds in, so nothing stands on them",
+        )
     }
 }

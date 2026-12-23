@@ -278,8 +278,8 @@ pub use crate::{
     sound::{Sound, engine::Engine, storm::Storm},
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{
-        Changed, Felt, Folders, Given, InPixels, Led, Moment, PanelThere, PointedOut, Preview,
-        Reach, Recording, SeenAlone, Stage, Touch,
+        Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,
+        PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, an_effect_pictured,
     },
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
