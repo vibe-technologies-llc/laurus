@@ -115,6 +115,8 @@ impl Stirs {
     }
 }
 
+type Filled<'a> = (Entity, &'a Fluid, &'a InSolids);
+
 fn stirred_by(
     flow: &Flow<'_>,
     solid: &Collider,
@@ -227,11 +229,7 @@ pub fn waters_are_stirred(
     physics: Res<'_, Physics>,
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
-    (seas, rivers, fluids): (
-        Seas<'_, '_>,
-        Res<'_, Rivers>,
-        Query<'_, '_, (Entity, &Fluid, &InSolids)>,
-    ),
+    (seas, rivers, fluids): (Seas<'_, '_>, Res<'_, Rivers>, Query<'_, '_, Filled<'_>>),
     walkers: Query<'_, '_, &Walking, With<Walker>>,
     screws: Query<'_, '_, (Entity, &Screw, &Rolling)>,
 ) {
