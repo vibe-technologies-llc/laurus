@@ -192,6 +192,8 @@ pub const WAY: &str = "way";
 pub const EASED: &str = "eased";
 pub(super) const OPACITY: &str = "opacity";
 pub(super) const LETS_THROUGH: &str = "lets_through";
+pub(super) const SHEEN: &str = "sheen";
+pub(super) const SHEEN_ROUGHNESS: &str = "sheen_roughness";
 pub(super) const WHOLLY_THERE: f64 = 1.0;
 pub(super) const NOTHING_GOES_THROUGH: f64 = 0.0;
 pub const HOLDS_COLOUR: &str = "colour";
@@ -938,6 +940,18 @@ pub(super) static ABOUT: [About; 30] = [
                 NUMBER,
                 own(NOTHING_GOES_THROUGH, 0.0, 1.0),
                 "How much of the light scattered by it comes out behind, as with leaves and cloth.",
+            ),
+            takes(
+                SHEEN,
+                COLOUR,
+                own(0.0, 0.0, 1.0),
+                "The colour of the light its fibres give back where one looks along them, as velvet and wool do; black, it has none.",
+            ),
+            takes(
+                SHEEN_ROUGHNESS,
+                NUMBER,
+                own(0.5, 0.0, 1.0),
+                "How far that light spreads: low, it stays about the edges as on velvet; high, it lies over all of it as on wool.",
             ),
         ],
         gives: &[gives("surface", SURFACE, "The surface.")],

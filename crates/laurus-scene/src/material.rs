@@ -23,7 +23,7 @@ const PICTURES: Kind = Kind::number(-1e4, 1e4, "");
 const VALUES: &str = "values";
 const NODES: &str = "nodes";
 const CODE: &str = "code";
-const NAME_A_FILE: [&str; 7] = [
+const NAME_A_FILE: [&str; 8] = [
     AFTER,
     CODE,
     "colour_picture",
@@ -31,6 +31,7 @@ const NAME_A_FILE: [&str; 7] = [
     "relief_picture",
     "occlusion_picture",
     "glow_picture",
+    "sheen_picture",
 ];
 
 crate::part! {
@@ -58,6 +59,9 @@ crate::part! {
         left: [f32; 3] = [1.0; 3], Kind::Colour, "The colour white light has left after going some way inside it.";
         left_after: f32 = 1.0, Kind::number(1e-4, 1e5, "m"), "After how many metres that colour is left.";
         lets_through: f32 = 0.0, SHARE, "How much of the light scattered by it comes out behind, as with leaves and cloth.";
+        sheen: [f32; 3] = [0.0; 3], Kind::Colour, "The colour of the light its fibres give back where one looks along them, as velvet and wool do, which its picture is multiplied by; black, it has none.";
+        sheen_roughness: f32 = 0.5, SHARE, "How far that light spreads: low, it stays about the edges as on velvet and satin; high, it lies over all of it as on wool. Multiplied by the alpha of its picture.";
+        sheen_picture: String = String::new(), Kind::Text, "The picture of its sheen: the colour, and in the alpha how far it spreads.";
         across: f32 = 1.0, TIMES, "How many times its pictures repeat across.";
         down: f32 = 1.0, TIMES, "How many times its pictures repeat down.";
         moved_across: f32 = 0.0, PICTURES, "How far its pictures are moved across, in pictures.";
@@ -70,6 +74,7 @@ crate::part! {
         relief_picture, stands_out,
         occlusion_picture, occludes,
         glow, nits, glow_picture,
+        sheen, sheen_roughness, sheen_picture,
         alpha, cut_below,
         transmission, index, filled, left, left_after, lets_through,
         across, down, moved_across, moved_down,
@@ -113,6 +118,11 @@ crate::part! {
             filled as "Filled",
             left as "Leaves",
             left_after as "After" in 0.001 .. 10.0,
+        ]
+        "Sheen" [
+            sheen as "Colour",
+            sheen_roughness as "Roughness",
+            sheen_picture as "Picture",
         ]
     }
 }
@@ -813,6 +823,8 @@ tint = [0.2, 0.3, 0.1]
             ("across = 0.0", "across"),
             ("alpha = \"often\"", "alpha"),
             ("nits = -1.0", "nits"),
+            ("sheen = 1.0", "sheen"),
+            ("sheen_roughness = 1.5", "sheen_roughness"),
         ] {
             assert!(matches!(
                 refused(says),
@@ -823,7 +835,7 @@ tint = [0.2, 0.3, 0.1]
         }
 
         assert!(matches!(
-            refused("sheen = 1.0"),
+            refused("coat = 1.0"),
             Error::MaterialSaysWrong {
                 source: Wrong::NoSuchField { .. }
             }

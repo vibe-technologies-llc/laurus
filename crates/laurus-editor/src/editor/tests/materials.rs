@@ -214,7 +214,11 @@ fn a_picture_that_waits_for_a_value_is_given_it_in_the_same_deed() {
 
     driven.opens_the_material(OAK);
 
-    for (field, brings) in [("finish_picture", "metal"), ("glow_picture", "nits")] {
+    for (field, brings) in [
+        ("finish_picture", "metal"),
+        ("glow_picture", "nits"),
+        ("sheen_picture", "sheen"),
+    ] {
         driven
             .editor
             .bench

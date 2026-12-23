@@ -16,7 +16,7 @@ paths:
   - "crates/laurus-editor/src/**"
   - "scenes/materials/**"
   - "scenes/shaders/**"
-  - "scenes/{dressed,wired,worked}.toml"
+  - "scenes/{dressed,fabrics,wired,worked}.toml"
   - "scenes/puddles/**"
 ---
 
@@ -35,12 +35,17 @@ The materials a model brings are its own and stay in it (`asset.md`).
   as it is dressed. The glow is a colour and absolute nits; neither `nits` nor `kelvin` of the model changes it.
 - **A finish picture is cooked over the relief picture beside it** and is rougher from afar where that has lost its bumps
   (`asset.md`), so changing how strongly the relief shows or how rough the material is may cook the finish again, behind the look it has.
-- **Five pictures, each read by the slot it stands in**: colour with alpha and glow as colours, the finish with roughness in
+- **Six pictures, each read by the slot it stands in**: colour with alpha, glow and sheen as colours, the finish with roughness in
   green and metal in blue as glTF has it, relief as a normal map with green up, and occlusion by its red
-  (`pictures_of_a_material`). One read by another role would be brightened as a colour is. Its value multiplies what a
-  picture says, so a picture of metal beside `metal = 0` shows none. Colour and glow of two spaces are both brought into the working one.
+  (`pictures_of_a_material`). The alpha of the sheen is how rough it is, as glTF has it. One read by another role would be brightened as a colour is. Its value multiplies what a
+  picture says, so a picture of metal beside `metal = 0` shows none. Colour, glow and sheen of other spaces are each brought into the working one.
 - **There is no switch for both sides**: nothing is culled by the way it faces, in 3D or in the plane, so every surface is
-  seen from behind. Cloth and sheen are no fields, since nothing shades them.
+  seen from behind.
+- **Cloth is told by its sheen**: `sheen`, the colour of the light its fibres send aside, and `sheen_roughness`, from a thin rim to
+  one spread over all of it. Black, the usual, is none and costs nothing. Velvet is a dark colour under a bright sheen, linen and
+  wool a pale one of about their own colour, and satin a low `roughness` under a faint, thin one, since its threads lie side by side. A curtain
+  says `lets_through` beside it. A picture of the sheen multiplies the colour, so putting one on in the editor makes a black sheen white, as it
+  does with a glow. It is not shown on glass, and `render.md` says how it is lit. `scenes/fabrics.toml` wears one of each.
 - **One made after another says only what differs** (`after`, `resolved`): a field no file of the chain says is the usual one. A ring is
   refused by the name it comes back to, and so is a chain of more than `MOST_MADE_AFTER`
   (`a_ring_of_materials_one_too_long_and_one_that_is_not_there_are_told`).
@@ -169,7 +174,9 @@ Surface surfaceAt(Place place, Properties my) { … }
 - **Whether code cuts is read from its text** (`what_is_heeded_of`): one that names a field `.alpha` anywhere does, one that names `.seconds` beside it cuts otherwise as time
   goes, one that names `.letsThrough` lets light through, one that names `.sheen` has a sheen, and any other is compiled as if there were no such fields
   (`only_code_that_speaks_of_them_cuts_lets_light_through_or_has_a_sheen`). A property called `alpha` is taken for it too, which costs time and changes no picture. A node
-  `surface` says either only where its socket is wired or set (`a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any`).
+  `surface` says any of them only where its socket is wired or set (`a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any`,
+  `a_surface_says_its_sheen_only_where_it_has_one`). The sheen code gives is the one a file says
+  (`a_sheen_given_by_code_is_the_one_a_material_says`).
 - **What code does not do is refused with a word**: beside `code`, a file that says `alpha`, `transmission` or `lets_through` shows that it does not work and
   says which field it was (`NotByCode`): the first and the last are the code's to say, and it is never glass. What it makes glow is found by light that happens on it and never aimed at,
   so a small bright one is grainy; a lamp or a plain material is meant there. It moves no corner. Everything

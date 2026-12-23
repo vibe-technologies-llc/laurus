@@ -276,6 +276,8 @@ fn value_a_picture_waits_for(
     match field {
         "finish_picture" if in_whole.metal == 0.0 => Some(("metal", Value::Number(1.0))),
 
+        "sheen_picture" if in_whole.sheen == [0.0; 3] => Some(("sheen", Value::Three([1.0; 3]))),
+
         "glow_picture" if in_whole.nits == 0.0 => {
             Some(("nits", Value::Number(NITS_OF_A_GLOW.into())))
         }

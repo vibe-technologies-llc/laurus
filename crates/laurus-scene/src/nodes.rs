@@ -15,7 +15,7 @@ use toml::{Table, value::Array};
 
 use self::sorts::{
     HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH,
-    OPACITY, Of, WHOLLY_THERE,
+    OPACITY, Of, SHEEN, SHEEN_ROUGHNESS, WHOLLY_THERE,
 };
 pub use self::{
     by_hand::{Lent, Met, Seen, Untold, seen_by_hand},
@@ -441,6 +441,15 @@ impl Node {
     pub fn saying(mut self, name: &str, said: impl Into<Said>) -> Self {
         self.says.insert(name.to_owned(), said.into());
         self
+    }
+
+    fn has_a_sheen(&self) -> bool {
+        match self.says.get(SHEEN) {
+            None => false,
+            Some(Said::Value(Value::Number(grey))) => *grey > 0.0,
+            Some(Said::Value(Value::Three(colour))) => colour.iter().any(|part| *part > 0.0),
+            Some(_) => true,
+        }
     }
 
     fn read(reading: &mut Reading, name: &str, table: Table, depth: usize) -> Result<Self> {

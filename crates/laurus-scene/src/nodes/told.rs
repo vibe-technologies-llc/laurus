@@ -8,7 +8,8 @@ use laurus_core::MOST_PROPERTIES;
 use super::{
     Carries, EASED, FILE, Fault, GIVES, HINT, HOLDS, HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH,
     HOLDS_RELIEF, LETS_THROUGH, Making, NOTHING_GOES_THROUGH, Node, Nodes, OF, OPACITY, READS,
-    STOPS, Said, Socket, Sort, TEXT, USUAL, Unwired, VALUE, WAY, WHOLLY_THERE, What, Wire,
+    SHEEN, SHEEN_ROUGHNESS, STOPS, Said, Socket, Sort, TEXT, USUAL, Unwired, VALUE, WAY,
+    WHOLLY_THERE, What, Wire,
 };
 use crate::{id::Id, material::Values, value::Value};
 
@@ -656,7 +657,7 @@ impl Teller {
             frame.says(&full, format!("    {carries} {name} = {says};"));
 
             if node.is == Sort::Surface {
-                self.tells_where_it_is_and_what_goes_through(frame, scope, (id, node))?;
+                self.tells_what_most_have_none_of(frame, scope, (id, node))?;
             }
 
             frame.done.insert(full);
@@ -681,7 +682,7 @@ impl Teller {
         Ok(format!("{name}{part}"))
     }
 
-    fn tells_where_it_is_and_what_goes_through(
+    fn tells_what_most_have_none_of(
         &mut self,
         frame: &mut Frame,
         scope: &Scope<'_>,
@@ -707,6 +708,14 @@ impl Teller {
             let (said, _) = self.socket(frame, scope, (id, node), socket)?;
 
             frame.says(&full, format!("    {name}.{field} = {said};"));
+        }
+
+        if node.has_a_sheen() {
+            for (socket, field) in [(SHEEN, "sheen"), (SHEEN_ROUGHNESS, "sheenRoughness")] {
+                let (said, _) = self.socket(frame, scope, (id, node), socket)?;
+
+                frame.says(&full, format!("    {name}.{field} = {said};"));
+            }
         }
 
         Ok(())

@@ -770,6 +770,17 @@ impl Nodes {
             );
         }
 
+        let has_a_sheen = says.sheen.iter().any(|part| *part > 0.0);
+
+        if has_a_sheen && !says.sheen_picture.is_empty() {
+            joins(
+                &mut nodes,
+                picture(&says.sheen_picture, super::HOLDS_COLOUR),
+                "sheen",
+                &[("colour", super::SHEEN), ("alpha", super::SHEEN_ROUGHNESS)],
+            );
+        }
+
         if let Some(node) = nodes.each.get_mut(&surface) {
             for (socket, number) in [
                 ("roughness", says.roughness),
@@ -791,7 +802,15 @@ impl Nodes {
                 );
             }
 
+            if has_a_sheen && node.wire(super::SHEEN).is_none() {
+                node.says.insert(
+                    super::SHEEN.to_owned(),
+                    says.sheen.map(crate::value::as_it_is_said).into(),
+                );
+            }
+
             for (socket, is_said, number) in [
+                (super::SHEEN_ROUGHNESS, has_a_sheen, says.sheen_roughness),
                 (super::OPACITY, has_holes, says.opacity),
                 (
                     super::LETS_THROUGH,

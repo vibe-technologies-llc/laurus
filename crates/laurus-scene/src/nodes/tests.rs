@@ -241,6 +241,36 @@ fn a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any() {
 }
 
 #[test]
+fn a_surface_says_its_sheen_only_where_it_has_one() {
+    let mut woolly = mossy();
+
+    let says = |nodes: &mut Nodes, socket: &str, said: Said| {
+        nodes
+            .each
+            .get_mut(&id("moss"))
+            .expect("moss")
+            .says
+            .insert(socket.to_owned(), said);
+    };
+
+    says(&mut woolly, "sheen_roughness", 0.8.into());
+    says(&mut woolly, "sheen", [0.0; 3].into());
+
+    assert_eq!(told(&woolly, As::Read), told(&mossy(), As::Read));
+
+    says(&mut woolly, "sheen", [0.2, 0.4, 0.1].into());
+
+    let text = told(&woolly, As::Read);
+
+    assert!(
+        text.contains("    moss.sheen = float3(0.2, 0.4, 0.1);\n"),
+        "{text}"
+    );
+    assert!(text.contains("    moss.sheenRoughness = 0.8;\n"), "{text}");
+    assert!(!text.contains("rock.sheen"), "{text}");
+}
+
+#[test]
 fn a_number_changed_is_a_value_changed_and_no_other_text_and_a_wire_changed_is_another() {
     let mut brighter = mossy();
     let mut wired = mossy();
@@ -1043,6 +1073,24 @@ fn a_material_that_is_cut_or_lets_light_through_goes_on_doing_so_as_nodes() {
     assert_eq!(surfaces[1].number("opacity"), 0.5);
     assert_eq!(surfaces[2].wire("opacity"), None);
     assert!(!surfaces[2].says.contains_key("opacity"));
+}
+
+#[test]
+fn a_material_with_a_sheen_keeps_it_as_nodes() {
+    let begun = |says: &str| Nodes::begun_from(read(says).expect("a material").says());
+
+    let plain = begun("sheen = [0.5, 0.25, 0.125]\nsheen_roughness = 0.75\n");
+    let pictured = begun("sheen = [1.0, 1.0, 1.0]\nsheen_picture = \"nap.png\"\n");
+    let none = begun("sheen_roughness = 0.75\nsheen_picture = \"nap.png\"\n");
+
+    let [plain, pictured, none] =
+        [&plain, &pictured, &none].map(|nodes| &nodes.each[&id("surface")]);
+
+    assert_eq!(plain.says["sheen"], [0.5, 0.25, 0.125].into());
+    assert_eq!(plain.number("sheen_roughness"), 0.75);
+    assert_eq!(pictured.wire("sheen"), Some(&wire("sheen.colour")));
+    assert_eq!(pictured.wire("sheen_roughness"), Some(&wire("sheen.alpha")));
+    assert!(!none.says.contains_key("sheen") && !none.says.contains_key("sheen_roughness"));
 }
 
 #[test]

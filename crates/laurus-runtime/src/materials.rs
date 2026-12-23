@@ -14,7 +14,7 @@ use laurus_asset::{Cooked, Library, Role, Since, Tags, Wanted, files};
 use laurus_core::{Coding, span};
 use laurus_render::{
     ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId, Reworded,
-    RoughnessIn, TextureId, Textured, Tiling, World,
+    RoughnessIn, Sheen, TextureId, Textured, Tiling, World,
 };
 use laurus_scene::{
     self as scene, ALPHA_BLENDED, ALPHA_CUT, MaterialFile, Resolved, Wears, resolved,
@@ -39,10 +39,12 @@ const BRINGS_A_MATERIAL: &str = "laurus-material";
 const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
 const MOST_BYTES_OF_A_MATERIAL: u64 = 1 << 20;
 const STEPS_A_CUT_IS_COOKED_IN: f32 = 8.0;
-const WAYS_A_PICTURE_IS_USED: usize = 5;
+const WAYS_A_PICTURE_IS_USED: usize = 6;
 const SLOT_OF_THE_COLOUR: usize = 0;
 const SLOT_OF_THE_FINISH: usize = 1;
 const SLOT_OF_THE_GLOW: usize = 4;
+const SLOT_OF_THE_SHEEN: usize = 5;
+const SLOTS_OF_COLOURS: [usize; 3] = [SLOT_OF_THE_COLOUR, SLOT_OF_THE_GLOW, SLOT_OF_THE_SHEEN];
 
 const LOOK_WHERE_CODE_DOES_NOT_WORK: [f32; 3] = [0.75, 0.02, 0.35];
 
@@ -161,6 +163,7 @@ pub fn pictures_of_a_material(
         Pictured::alone(relief, Role::Normal),
         Pictured::alone(&material.occlusion_picture, Role::Occlusion),
         Pictured::alone(&material.glow_picture, Role::Colour),
+        Pictured::alone(&material.sheen_picture, Role::Colour),
     ]
 }
 
@@ -212,7 +215,7 @@ fn in_the_space(colour: [f32; 3], colours_in: ColoursIn) -> Vec3 {
 
 fn dressed(material: &scene::Material, hung: &Hung) -> Material {
     let Hung {
-        textures: [colour, finish, relief, occlusion, glow],
+        textures: [colour, finish, relief, occlusion, glow, sheen],
         colours_in,
         roughness_in,
     } = *hung;
@@ -257,6 +260,17 @@ fn dressed(material: &scene::Material, hung: &Hung) -> Material {
             Inside::Nothing
         },
         lets_through: material.lets_through,
+        sheen: (material.sheen != [0.0; 3]).then(|| Sheen {
+            colour: Textured {
+                factor: in_the_space(material.sheen, colours_in),
+                texture: sheen,
+            },
+            roughness: Textured {
+                factor: material.sheen_roughness,
+                texture: sheen,
+            },
+            ..Sheen::default()
+        }),
         laid: Tiling {
             times: Vec2::new(material.across, material.down),
             moved: Vec2::new(material.moved_across, material.moved_down),
@@ -345,15 +359,16 @@ impl Tails {
         Self(asked.iter().map(&mut read).collect())
     }
 
-    fn are_of_two_spaces(&self) -> bool {
-        let [colour, .., glow] = &self.0[..] else {
-            return false;
-        };
+    fn spaces(&self) -> impl Iterator<Item = ColoursIn> {
+        SLOTS_OF_COLOURS
+            .into_iter()
+            .filter_map(|slot| self.0.get(slot)?.as_ref().map(Tail::colours))
+    }
 
-        colour
-            .as_ref()
-            .zip(glow.as_ref())
-            .is_some_and(|(colour, glow)| colour.colours() != glow.colours())
+    fn are_of_two_spaces(&self) -> bool {
+        self.spaces()
+            .next()
+            .is_some_and(|first| self.spaces().any(|other| other != first))
     }
 
     fn in_one_space(bringer: &MaterialBringer, asked: &Asked) -> (Self, BTreeSet<String>) {
@@ -373,9 +388,10 @@ impl Tails {
 
         let mut brought = asked.clone();
 
-        if let [colour, .., glow] = &mut brought[..] {
-            into_the_working_space(colour);
-            into_the_working_space(glow);
+        for slot in SLOTS_OF_COLOURS {
+            if let Some(picture) = brought.get_mut(slot) {
+                into_the_working_space(picture);
+            }
         }
 
         (Self::of(bringer, &brought, &mut lacks), lacks)
@@ -385,9 +401,7 @@ impl Tails {
         let Self(tails) = self;
         let at = |slot: usize| tails.get(slot).and_then(Option::as_ref);
 
-        let colours_in = at(SLOT_OF_THE_COLOUR)
-            .or(at(SLOT_OF_THE_GLOW))
-            .map_or(ColoursIn::Bt709, Tail::colours);
+        let colours_in = self.spaces().next().unwrap_or(ColoursIn::Bt709);
         let roughness_in = at(SLOT_OF_THE_FINISH).map_or(RoughnessIn::Green, |tail| {
             roughness_as_held_in(tail.coding())
         });

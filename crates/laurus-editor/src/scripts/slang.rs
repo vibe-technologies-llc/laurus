@@ -447,6 +447,18 @@ pub const SHELVES: [Shelf; 7] = [
                 "float letsThrough",
                 "How much of the light it scatters comes out behind it, as with leaves and cloth, from 0 to 1.",
             ),
+            of(
+                "Surface",
+                "sheen",
+                "float3 sheen",
+                "The colour of the light its fibres give back where one looks along them, as velvet and wool do; black, it has none.",
+            ),
+            of(
+                "Surface",
+                "sheenRoughness",
+                "float sheenRoughness",
+                "How far the light of its fibres spreads: low, it stays about the edges; high, it lies over all of it.",
+            ),
             alone(
                 "surfaced",
                 "Surface surfaced(float3 colour, float metal, float roughness, float reflectance, float occlusion, float3 normal, float3 glow)",
@@ -912,12 +924,13 @@ mod tests {
         "HintAttribute",
         "WordsOf",
     ];
-    const CALLED_BY_THE_JOINT: [&str; 5] = [
+    const CALLED_BY_THE_JOINT: [&str; 6] = [
         "propertiesOf",
         "placeOf",
         "laurusCut",
         "laurusCutInTime",
         "laurusLets",
+        "laurusSheens",
     ];
 
     fn sort_of(word: &str) -> Vec<Sort> {
