@@ -10,7 +10,7 @@ use laurus_input::{Binding, Controls, Source};
 use laurus_interface::{
     Button, Given, Interface, Number, Panel, Scrolls, Slider, Speech, Way, Words,
 };
-use laurus_platform::{Event, Key, PadButton};
+use laurus_platform::{Caps, Event, Key, PadButton};
 use laurus_render::{Area, Overlay, View};
 
 use super::{Going, Hearing, INTERFACE, Pointing, Screen, among_buttons, goes, keys_shown::called};
@@ -134,6 +134,7 @@ struct Layout {
     shown_of: BTreeMap<Entity, Entity>,
     rank: i32,
     speech: Speech,
+    caps: Caps,
 }
 
 pub(crate) struct Menu {
@@ -156,11 +157,11 @@ pub(crate) struct Menu {
 }
 
 impl Capture {
-    fn said_by(&self, speech: &Speech) -> String {
+    fn said_by(&self, speech: &Speech, caps: &Caps) -> String {
         if let Some(held) = self.listening.held() {
             return OR_ANOTHER_WITH_IT.said_with(
                 speech,
-                &[("source".to_owned(), Given::Text(called(speech, held)))].into(),
+                &[("source".to_owned(), Given::Text(called(speech, caps, held)))].into(),
             );
         }
 
@@ -474,7 +475,7 @@ impl Layout {
             binding
                 .sources
                 .iter()
-                .map(|source| called(&self.speech, *source))
+                .map(|source| called(&self.speech, &self.caps, *source))
                 .collect::<Vec<_>>()
                 .join(",  ")
         };
@@ -551,7 +552,7 @@ impl Layout {
         for (slot, source) in binding.sources.iter().enumerate() {
             let row = self.raised_row(list);
             let others = also_does(binding, *source, all, &speech);
-            let mut label = called(&speech, *source);
+            let mut label = called(&speech, &self.caps, *source);
 
             if !others.is_empty() {
                 label = format!("!  {label}   ·   {}", others.join(",  "));
@@ -597,7 +598,7 @@ impl Layout {
         let speech = self.speech.clone();
         let source = [(
             "source".to_owned(),
-            Given::Text(called(&speech, clash.source)),
+            Given::Text(called(&speech, &self.caps, clash.source)),
         )]
         .into();
 
@@ -664,7 +665,13 @@ impl Layout {
 
         self.speaks_up(asks);
 
-        self.text(room, &capture.said_by(&speech), TYPE, BLUE, None)
+        self.text(
+            room,
+            &capture.said_by(&speech, &self.caps),
+            TYPE,
+            BLUE,
+            None,
+        )
     }
 }
 
@@ -754,6 +761,7 @@ impl Menu {
         let speech = stage.speech_as_asked().as_it_says(TITLE);
         let mut layout = Layout {
             speech: speech.clone(),
+            caps: stage.caps().clone(),
             ..Layout::default()
         };
         let scroll = self
@@ -1142,7 +1150,7 @@ impl Menu {
         capture.left = capture.left.saturating_sub(passed);
 
         if heard.is_none() && !capture.left.is_zero() {
-            let left = capture.said_by(&self.layout.speech);
+            let left = capture.said_by(&self.layout.speech, &self.layout.caps);
 
             if let Some(mut words) = self.layout.world.get_mut::<Words>(self.counts_down)
                 && words.says != left

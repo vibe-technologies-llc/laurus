@@ -148,6 +148,14 @@ keys! {
 }
 
 impl Key {
+    pub fn all() -> impl Iterator<Item = Self> {
+        NAMED.iter().map(|(_, key)| *key)
+    }
+
+    pub fn is_on_the_numpad(self) -> bool {
+        (Self::Numpad0..=Self::NumpadSubtract).contains(&self)
+    }
+
     pub fn named(name: &str) -> Option<Self> {
         NAMED
             .iter()
@@ -164,6 +172,17 @@ impl Key {
 #[cfg(test)]
 mod tests {
     use super::{Key, NAMED};
+
+    #[test]
+    fn a_key_is_on_the_numpad_as_its_name_says() {
+        for key in Key::all() {
+            assert_eq!(
+                key.is_on_the_numpad(),
+                key.to_string().starts_with("Numpad"),
+                "{key}"
+            );
+        }
+    }
 
     #[test]
     fn every_key_is_found_again_by_the_name_it_is_written_with() {

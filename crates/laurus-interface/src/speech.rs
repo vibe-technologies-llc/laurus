@@ -22,6 +22,7 @@ use self::{
     },
     phrase::{Phrase, Piece},
 };
+use crate::faces::is_built_in_or_of;
 
 pub const OF_THE_ENGINE: &str = "engine.";
 
@@ -341,6 +342,10 @@ impl Speech {
 
     pub fn fonts(&self) -> &BTreeMap<String, String> {
         &self.held.fonts
+    }
+
+    pub fn has_a_font_for(&self, letter: char) -> bool {
+        is_built_in_or_of(letter, self.fonts())
     }
 
     pub fn languages_of_the_game(&self) -> Vec<Language> {

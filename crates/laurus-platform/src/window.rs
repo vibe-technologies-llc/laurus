@@ -3,6 +3,7 @@ use std::{any::Any, error::Error, time::Duration};
 use laurus_color::ImageDescription;
 
 use crate::{
+    caps::Caps,
     event::{Event, Picture},
     frame::Letters,
     geometry::{Extent, Scale, Size},
@@ -156,6 +157,8 @@ pub trait Window {
     fn preferred(&self) -> ImageDescription;
 
     fn typed_by(&self, key: Key) -> Option<char>;
+
+    fn caps(&self) -> Caps;
 
     fn copy(&mut self, board: Board, text: &str);
 

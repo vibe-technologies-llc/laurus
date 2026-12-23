@@ -3,7 +3,7 @@ use std::iter;
 use bevy_ecs::world::World;
 use laurus_input::{Context, Controls, Reads, Source};
 use laurus_interface::{Around, Shows, Sign, SignToward, Speech};
-use laurus_platform::{Event, PadButton, Press, Side, Way, WiredPad};
+use laurus_platform::{Caps, Event, PadButton, Press, Side, Way, WiredPad};
 
 use super::{Pointing, menu::UNBOUND};
 use crate::{game::Bound, speech::engine::said_by_the_name, verbs::SCRIPTED};
@@ -101,11 +101,23 @@ fn is_on_a_pad(source: Source) -> bool {
     source.struck_last().unwrap_or(source).on_a_pad().is_some()
 }
 
-pub fn called(speech: &Speech, source: Source) -> String {
+fn cap_of(source: Source, speech: &Speech, caps: &Caps) -> Option<String> {
+    let Source::Key(key) = source else {
+        return None;
+    };
+
+    caps.on(key)
+        .filter(|cap| speech.has_a_font_for(*cap))
+        .map(String::from)
+}
+
+pub fn called(speech: &Speech, caps: &Caps, source: Source) -> String {
     let names: Vec<String> = source
         .parts()
         .map(|part| {
-            said_by_the_name(speech, "source", &part.to_string()).unwrap_or_else(|| part.label())
+            cap_of(part, speech, caps)
+                .or_else(|| said_by_the_name(speech, "source", &part.to_string()))
+                .unwrap_or_else(|| part.label())
         })
         .collect();
 
@@ -114,15 +126,20 @@ pub fn called(speech: &Speech, source: Source) -> String {
 
 struct Naming<'a> {
     speech: &'a Speech,
+    caps: &'a Caps,
     pads: Pads,
 }
 
 impl Naming<'_> {
+    fn called(&self, source: Source) -> String {
+        called(self.speech, self.caps, source)
+    }
+
     fn sign(&self, sign: Sign, of: Source) -> Shows {
         Shows {
             letters: sign.letter().to_string(),
             around: Around::Nothing,
-            called: called(self.speech, of),
+            called: self.called(of),
         }
     }
 
@@ -135,7 +152,7 @@ impl Naming<'_> {
         Shows {
             letters: format!("{letter}{}", sign.letter()),
             around: Around::Cap,
-            called: called(self.speech, of),
+            called: self.called(of),
         }
     }
 
@@ -195,7 +212,7 @@ impl Naming<'_> {
             .find(|(of, _)| *of == name)
             .map(|(_, shorter)| *shorter)
             .filter(|_| said_by_the_name(self.speech, "source", &name).is_none());
-        let called = called(self.speech, source);
+        let called = self.called(source);
 
         Shows {
             letters: shorter.map_or_else(|| called.clone(), str::to_owned),
@@ -259,7 +276,7 @@ impl Naming<'_> {
         };
         let stick = |side, button: PadButton| {
             are(Source::four_ways_of(side)).then(|| Shows {
-                called: called(self.speech, button.into()),
+                called: self.called(button.into()),
                 ..self.of_a_side(side, Sign::Stick, button.into())
             })
         };
@@ -277,7 +294,7 @@ impl Naming<'_> {
                 are(arrows).then(|| Shows {
                     letters: Sign::Cross.letter().to_string(),
                     around: Around::Nothing,
-                    called: arrows.map(|arrow| called(self.speech, arrow)).join(" "),
+                    called: arrows.map(|arrow| self.called(arrow)).join(" "),
                 })
             })
     }
@@ -356,6 +373,7 @@ pub fn keys_of(world: &World, action: &str) -> Option<Vec<Shows>> {
 
     let naming = Naming {
         speech: &speech,
+        caps: &pointing.caps,
         pads: pointing.pads,
     };
 

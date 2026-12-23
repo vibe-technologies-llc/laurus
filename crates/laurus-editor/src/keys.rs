@@ -1,9 +1,9 @@
 use egui::{
-    Align, ComboBox, DragValue, Label, Layout, RichText, ScrollArea, Shape, Ui, epaint::RectShape,
-    vec2,
+    Align, ComboBox, Context, DragValue, FontId, Id, Label, Layout, RichText, ScrollArea, Shape,
+    Ui, epaint::RectShape, vec2,
 };
 use laurus_input::{Made, Making, Reads};
-use laurus_platform::Event;
+use laurus_platform::{Caps, Event};
 use laurus_runtime::{
     Binding, Source, making_of,
     settings::{Change, Listening, capitalized, title_of, title_of_an_action},
@@ -86,6 +86,31 @@ impl Sort {
     }
 }
 
+pub fn keys_are_capped(context: &Context, caps: &Caps) {
+    context.data_mut(|data| data.insert_temp(Id::NULL, caps.clone()));
+}
+
+fn cap_of(context: &Context, source: Source) -> Option<String> {
+    let Source::Key(key) = source else {
+        return None;
+    };
+    let cap = context
+        .data(|data| data.get_temp::<Caps>(Id::NULL))?
+        .on(key)?;
+    let is_written = context.fonts_mut(|fonts| fonts.has_glyph(&FontId::default(), cap));
+
+    is_written.then(|| cap.to_string())
+}
+
+fn called(context: &Context, source: Source) -> String {
+    let names: Vec<String> = source
+        .parts()
+        .map(|part| cap_of(context, part).unwrap_or_else(|| part.label()))
+        .collect();
+
+    names.join(" + ")
+}
+
 pub fn named_context(context: &str) -> String {
     capitalized(&context.replace('-', " "))
 }
@@ -133,7 +158,7 @@ pub fn row(
     label(ui, &title_of(binding), &binding.label(), is_changed);
 
     for (slot, source) in binding.sources.iter().enumerate() {
-        let mut said = RichText::new(source.label());
+        let mut said = RichText::new(called(ui.ctx(), *source));
 
         if binding.conflicts.contains(source) {
             said = said.color(look::WARNING);
@@ -196,7 +221,7 @@ pub fn asks_for_a_key(ui: &mut Ui, listening: &Listening) {
         },
         |held| {
             (
-                format!("{title}: {} + …", held.label()),
+                format!("{title}: {} + …", called(ui.ctx(), held)),
                 "Or let go for it alone. Esc cancels.",
             )
         },

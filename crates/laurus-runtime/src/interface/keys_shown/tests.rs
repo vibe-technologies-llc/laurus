@@ -5,7 +5,8 @@ use laurus_interface::{
     Around, Interface, Shows, Sign, SignToward, Speech, Tongue, Vocabulary, Words,
 };
 use laurus_platform::{
-    Event, Key, Lean, PadButton, PadId, PadModel, Position, Press, Side, Size, WiredPad,
+    Caps, Event, Key, Lean, PadButton, PadId, PadModel, Position, Press, Side, Size, WiredPad,
+    Writes,
 };
 use laurus_render::Area;
 
@@ -296,6 +297,76 @@ fn words_of_a_game_show_the_key_and_a_tape_shows_the_one_that_was_shown() {
 
     assert!(by_a_key > by_a_pad && by_a_pad > 0, "{by_a_key} {by_a_pad}");
     assert_eq!(shown(&mut again), by_a_pad);
+}
+
+fn is_on_a_board(game: &mut Game, writes: &[(Key, char)]) {
+    let caps = Caps::of_a_board_that(|asked| {
+        writes
+            .iter()
+            .find(|(key, _)| *key == asked)
+            .map(|(_, alone)| Writes {
+                alone: *alone,
+                with_shift: alone.to_uppercase().next(),
+            })
+    });
+
+    game.world.resource_mut::<Pointing>().caps = caps;
+}
+
+#[test]
+fn a_key_is_what_the_persons_board_writes_there_and_its_place_where_that_is_nothing() {
+    const FRENCH: &[(Key, char)] = &[(Key::KeyW, 'z'), (Key::KeyA, 'q'), (Key::KeyS, 's')];
+    const RUSSIAN: &[(Key, char)] = &[(Key::KeyW, 'ц'), (Key::KeyA, 'ф'), (Key::KeyS, 'ы')];
+    const ARABIC: &[(Key, char)] = &[(Key::KeyW, 'ص'), (Key::KeyA, 'ش'), (Key::KeyS, 'س')];
+    const FONTS: [(&str, &str); 1] = [("arabic", "arabic.ttf")];
+
+    let keys = [Key::KeyA, Key::Space, Key::KeyS, Key::KeyW].map(Source::from);
+    let mut game = asking("go", Reads::way([keys[0]], [keys[1]], [keys[2]], [keys[3]]));
+    let called = |game: &Game| -> Vec<String> {
+        keys_of(&game.world, "go")
+            .expect("an action")
+            .into_iter()
+            .map(|shows| shows.called)
+            .collect()
+    };
+
+    for (board, shown) in [
+        (FRENCH, ["Z", "Q", "S", "Space"]),
+        (RUSSIAN, ["Ц", "Ф", "Ы", "Space"]),
+        (ARABIC, ["W", "A", "S", "Space"]),
+        (&[], ["W", "A", "S", "Space"]),
+    ] {
+        is_on_a_board(&mut game, board);
+
+        assert_eq!(letters(&game, "go"), shown);
+        assert_eq!(called(&game), shown);
+    }
+
+    let fonts = FONTS.map(|(script, file)| (script.to_owned(), file.to_owned()));
+
+    game.world
+        .insert_resource(Speech::of(Vec::new(), None, fonts.into()));
+    is_on_a_board(&mut game, ARABIC);
+
+    assert_eq!(letters(&game, "go"), ["ص", "ش", "س", "Space"]);
+}
+
+#[test]
+fn a_tape_shows_a_key_as_the_board_it_was_made_at_writes_it() {
+    let mut game = asking("open", Reads::button([Key::KeyQ]));
+
+    is_on_a_board(&mut game, &[(Key::KeyQ, 'a')]);
+    game.record();
+    game.advance(Duration::from_millis(16));
+
+    let tape = game.recorded();
+    let mut again = asking("open", Reads::button([Key::KeyQ]));
+
+    assert_eq!(letters(&again, "open"), ["Q"]);
+
+    again.replay(&tape[0]);
+
+    assert_eq!(letters(&again, "open"), ["A"]);
 }
 
 #[test]

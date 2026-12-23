@@ -1,3 +1,4 @@
+pub mod caps;
 pub mod event;
 pub mod frame;
 pub mod geometry;
@@ -11,6 +12,7 @@ pub mod window;
 pub mod writing;
 
 pub use crate::{
+    caps::{Caps, Writes},
     event::{Button, Event, Modifiers, Picture, Press, Scroll},
     frame::{Control, Grip, Lettering, Letters},
     geometry::{Extent, Position, Scale, Size},

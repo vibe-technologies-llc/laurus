@@ -4,7 +4,7 @@ use bevy_ecs::world::Mut;
 use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading};
 use laurus_input::Player;
 use laurus_interface::Interface;
-use laurus_platform::Key;
+use laurus_platform::{Caps, Key, Writes};
 
 use super::{SIZE, Seen, opened};
 use crate::{
@@ -114,6 +114,34 @@ fn every_setting_is_told_by_its_name_and_what_it_says_now() {
             }
         }
     }
+}
+
+#[test]
+fn the_settings_name_a_key_as_the_persons_board_writes_it_and_a_reader_is_told_the_same() {
+    let Some((_scratch, _gpu, mut seen)) = opened("capped") else {
+        return;
+    };
+    let french = Caps::of_a_board_that(|key| {
+        (key == Key::KeyW).then_some(Writes {
+            alone: 'z',
+            with_shift: Some('Z'),
+        })
+    });
+
+    seen.shows(Page::Controls);
+
+    let by_its_place = seen.reads();
+
+    assert!(seen.stage.caps_are(french.clone()));
+    assert!(!seen.stage.caps_are(french));
+
+    seen.menu.refresh(&seen.stage);
+
+    let as_written = seen.reads();
+    let says = |reading: &Reading| named(reading, "Accelerate").says.clone();
+
+    assert!(says(&by_its_place).starts_with("W,  Arrow Up"));
+    assert!(says(&as_written).starts_with("Z,  Arrow Up"));
 }
 
 #[test]

@@ -4,7 +4,7 @@ mod leftward;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     ops::Range,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use cosmic_text::{
@@ -12,6 +12,7 @@ use cosmic_text::{
     Shaping, Wrap,
     fontdb::{Database, ID, Source, Stretch, Style, Weight},
 };
+use swash::FontRef;
 use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -317,6 +318,17 @@ impl Shaped {
 
 fn name_in_small(script: Script) -> String {
     script.full_name().to_lowercase().replace('_', "-")
+}
+
+pub fn is_built_in_or_of(letter: char, fonts_of_scripts: &BTreeMap<String, String>) -> bool {
+    static BUILT_IN: LazyLock<Option<FontRef<'_>>> =
+        LazyLock::new(|| FontRef::from_index(INTER, 0));
+
+    let is_built_in = BUILT_IN
+        .as_ref()
+        .is_some_and(|font| font.charmap().map(letter) != NO_LETTER);
+
+    is_built_in || fonts_of_scripts.contains_key(&name_in_small(letter.script()))
 }
 
 pub fn is_a_script(name: &str) -> bool {

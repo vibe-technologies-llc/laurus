@@ -97,6 +97,11 @@ paths:
 - **A key is a place on the board, not a character.** `Key` names each by the label a US
   layout prints there, so movement keys stay under the same fingers on every layout; one the
   table does not place keeps its number in `Unplaced`.
+- **What stands on a key's cap is asked of the window** (`caps`), which answers with `Caps`: for each key that writes something, the letter,
+  as a capital where the board itself has one with Shift, so a Turkish i is İ and an ı is I. It is asked every frame and costs a
+  count of references while nothing changed. A key that writes nothing, a space or a control has none and neither has one of the numbers' pad, which writes
+  what another does and must be told from it. A backend answers with `Caps::of_a_board_that`, given what a key writes alone and with Shift;
+  one that knows no layout answers with none, and every key keeps the name of its place.
 - **What a key types is an event of its own** (`Typed`, a character at a time), from the compositor's
   keymap and the dead keys of the person's locale, and so is a held key's `KeyRepeated`, which no
   action hears. With control, alt or the logo key held nothing is typed. `typed_by` says what a key
@@ -316,6 +321,10 @@ paths:
   capped, may include no file, and one that makes no sense leaves the layout there was. The pace of a
   held key is the compositor's too; the repeats are ours to make, inside `pump`, whose wait ends when
   the next is due, and what a late frame missed is made up by a few at most.
+- **The caps are of the layout in use** (`caps_of_the_layout`), read anew when a keymap comes and when the group changes, never as a key goes down. Of several
+  seats the board last heard from is asked. A dead key is called by the accent it writes struck twice
+  (`caps_say_what_the_layout_the_compositor_tells_of_writes_and_change_as_the_person_switches`,
+  `caps_say_what_the_layout_in_use_writes_and_a_dead_key_the_accent_it_puts_on_others`).
 - **The cursor is one of the shapes the compositor draws** (`Cursor`, `point_with`), so it is the
   person's own theme at the display's own scale.
 - **What is copied is text, and pasting never waits** (`clipboard.rs`). `ask_to_paste` asks whoever

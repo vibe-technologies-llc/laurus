@@ -4,7 +4,7 @@ use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
 use laurus_input::{Binding, Player};
 use laurus_interface::{Given, Inked, Interface, Language, Speech};
-use laurus_platform::{Rumble, WiredPad, Wirings};
+use laurus_platform::{Caps, Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, Helped, MadeWhole, Renderer};
 
 use super::Stage;
@@ -150,12 +150,10 @@ impl Stage {
         let world = &mut self.game.world;
         let mut pointing = world.resource_mut::<Pointing>();
 
-        *pointing = Pointing {
-            words_are_larger_by: read.words_are_larger_by,
-            moves_less: read.moves_less,
-            sees: read.sees,
-            ..*pointing
-        };
+        pointing.words_are_larger_by = read.words_are_larger_by;
+        pointing.moves_less = read.moves_less;
+        pointing.sees = read.sees;
+
         world
             .resource_mut::<Interface>()
             .backs_its_words(backs_its_words);
@@ -230,6 +228,20 @@ impl Stage {
 
     pub fn pads(&self) -> Vec<PadThere> {
         self.pads.there()
+    }
+
+    pub(crate) fn caps(&self) -> &Caps {
+        &self.game.world.resource::<Pointing>().caps
+    }
+
+    pub fn caps_are(&mut self, caps: Caps) -> bool {
+        let is_another_board = *self.caps() != caps;
+
+        if is_another_board {
+            self.game.world.resource_mut::<Pointing>().caps = caps;
+        }
+
+        is_another_board
     }
 
     pub fn pads_are_there(&mut self, there: &[WiredPad]) -> bool {

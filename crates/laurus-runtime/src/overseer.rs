@@ -2,7 +2,9 @@ use std::{sync::Arc, time::Duration};
 
 use glam::Vec3;
 use laurus_color::ImageDescription;
-use laurus_platform::{ActionRequest, Cursor, Event, Framing, Key, Size, Steer, Trees, Writing};
+use laurus_platform::{
+    ActionRequest, Caps, Cursor, Event, Framing, Key, Size, Steer, Trees, Writing,
+};
 use laurus_render::{
     Account, Area, Culled, Gpu, Overlay, Plumbs, Rays, Sounded, Spot, Timed, View,
 };
@@ -46,6 +48,7 @@ pub struct Around<'a> {
     pub passed: Duration,
     pub opens_for: Option<Duration>,
     pub spells: &'a dyn Fn(Key) -> Option<char>,
+    pub caps: Caps,
     pub pasted: Option<String>,
     pub pasted_from_the_selection: Option<String>,
     pub asked_aloud: Option<Vec<ActionRequest>>,

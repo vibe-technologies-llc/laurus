@@ -1,6 +1,6 @@
 use std::{mem, sync::OnceLock, time::Instant};
 
-use laurus_platform::{Board, Event, Key, Modifiers, Press, Scale, Scroll, Writing};
+use laurus_platform::{Board, Caps, Event, Key, Modifiers, Press, Scale, Scroll, Writing};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
     globals::GlobalListContents,
@@ -275,6 +275,14 @@ impl Seats {
 
         self.last_heard_first()
             .find_map(|seated| seated.typing.typed_by(code))
+    }
+
+    pub fn caps(&self) -> Caps {
+        self.last_heard_first()
+            .map(|seated| seated.typing.caps())
+            .find(|caps| !caps.are_unknown())
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn repeat(&mut self, events: &mut Vec<Event>) {

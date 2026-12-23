@@ -14,9 +14,9 @@ use kbvm::{
         diagnostic::Diagnostic,
     },
 };
-use laurus_platform::{Event, Modifiers, Press};
+use laurus_platform::{Caps, Event, Modifiers, Press, Writes};
 
-use crate::keys::key_at;
+use crate::keys::{code_of, key_at};
 
 const MOST_BYTES_OF_A_KEYMAP: u32 = 4 << 20;
 const MOST_REPEATS_AT_ONCE: usize = 8;
@@ -42,6 +42,7 @@ struct Repeating {
 pub struct Typing {
     layout: Option<LookupTable>,
     composer: Option<Composer>,
+    caps: Caps,
     held: Components,
     pace: Option<Pace>,
     repeating: Option<Repeating>,
@@ -131,6 +132,21 @@ impl Composer {
             }),
         }
     }
+
+    fn made_by_striking_twice(&self, dead: Keysym) -> Option<char> {
+        let mut composing = self.table.create_state();
+
+        self.table.feed(&mut composing, dead)?;
+
+        match self.table.feed(&mut composing, dead)? {
+            FeedResult::Composed {
+                string: Some(string),
+                ..
+            } => string.chars().next(),
+            FeedResult::Composed { keysym, .. } => keysym?.char(),
+            FeedResult::Pending | FeedResult::Aborted => None,
+        }
+    }
 }
 
 impl Typing {
@@ -149,16 +165,22 @@ impl Typing {
         self.layout = Some(layout);
         self.composer = composer;
         self.repeating = None;
+        self.caps = self.caps_of_the_layout();
     }
 
     pub fn modify(&mut self, held: [u32; 3], group: u32) {
         let [pressed, latched, locked] = held.map(ModifierMask);
+        let group_before = self.held.group;
 
         self.held.mods_pressed = pressed;
         self.held.mods_latched = latched;
         self.held.mods_locked = locked;
         self.held.group_locked = GroupIndex(group);
         self.held.update_effective();
+
+        if self.held.group != group_before {
+            self.caps = self.caps_of_the_layout();
+        }
     }
 
     pub const fn modifiers(&self) -> Modifiers {
@@ -259,17 +281,41 @@ impl Typing {
         }
     }
 
-    pub fn typed_by(&self, code: u32) -> Option<char> {
+    fn symbol_of(&self, code: u32, held: ModifierMask) -> Option<Keysym> {
         self.layout
             .as_ref()?
-            .lookup(
-                self.held.group,
-                ModifierMask::NONE,
-                Keycode::from_evdev(code),
-            )
+            .lookup(self.held.group, held, Keycode::from_evdev(code))
             .into_iter()
-            .next()?
-            .char()
+            .next()
+            .map(|symbol| symbol.keysym())
+    }
+
+    pub fn typed_by(&self, code: u32) -> Option<char> {
+        self.symbol_of(code, ModifierMask::NONE)?.char()
+    }
+
+    fn writes(&self, code: u32) -> Option<Writes> {
+        let symbol = self.symbol_of(code, ModifierMask::NONE)?;
+        let alone = symbol.char().or_else(|| {
+            self.composer
+                .as_ref()
+                .and_then(|composer| composer.made_by_striking_twice(symbol))
+        })?;
+
+        Some(Writes {
+            alone,
+            with_shift: self
+                .symbol_of(code, ModifierMask::SHIFT)
+                .and_then(Keysym::char),
+        })
+    }
+
+    fn caps_of_the_layout(&self) -> Caps {
+        Caps::of_a_board_that(|key| self.writes(code_of(key)?))
+    }
+
+    pub const fn caps(&self) -> &Caps {
+        &self.caps
     }
 }
 

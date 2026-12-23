@@ -12,8 +12,8 @@ use laurus_asset::Plain;
 use laurus_color::ImageDescription;
 use laurus_input::Reads;
 use laurus_platform::{
-    ActionRequest, Button, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId, PadModel,
-    Position, Press, Scroll, Size, Wire, WiredPad,
+    ActionRequest, Button, Caps, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId,
+    PadModel, Position, Press, Scroll, Size, Wire, WiredPad, Writes,
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
@@ -170,6 +170,7 @@ struct Driven {
     told: Option<FrameTold>,
     passes: Duration,
     display: ImageDescription,
+    caps: Caps,
     framing: Framing,
 }
 
@@ -223,6 +224,7 @@ impl Driven {
             told: None,
             passes: FRAME,
             display: ImageDescription::UNDESCRIBED,
+            caps: Caps::default(),
             framing: Framing {
                 decorations: Decorations::ByTheWindow,
                 ..Framing::default()
@@ -268,6 +270,7 @@ impl Driven {
                 passed: self.passes,
                 opens_for: None,
                 spells: &|_| None,
+                caps: self.caps.clone(),
                 pasted: self.pasted.take(),
                 pasted_from_the_selection: self.pasted_from_the_selection.take(),
                 asked_aloud: self.asked_aloud.clone(),
@@ -2192,6 +2195,34 @@ impl Driven {
             .expect("a project")
             .project
             .bindings
+    }
+}
+
+#[test]
+fn a_key_is_called_what_the_persons_board_writes_in_the_settings_of_a_project() {
+    let Some(mut driven) = Driven::with("caps", |folder| {
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
+    }) else {
+        return;
+    };
+
+    driven.editor.bench.asks.push(Ask::OfTheProject);
+
+    for (written, is_shown) in [(None, "Q"), (Some('ф'), "Ф"), (Some('ض'), "Q")] {
+        driven.caps = Caps::of_a_board_that(|key| {
+            written.filter(|_| key == Key::KeyQ).map(|alone| Writes {
+                alone,
+                with_shift: alone.to_uppercase().next(),
+            })
+        });
+
+        for _ in 0..16 {
+            driven.frame(&[]);
+        }
+
+        assert!(driven.finds(is_shown).is_some(), "{is_shown}");
+        assert_eq!(driven.finds("Q").is_some(), is_shown == "Q");
     }
 }
 

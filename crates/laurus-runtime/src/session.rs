@@ -1124,6 +1124,7 @@ impl Session {
                 Shown::Pattern | Shown::Playing(_) => None,
             },
             spells: &|key| self.window.typed_by(key),
+            caps: self.window.caps(),
             pasted,
             pasted_from_the_selection: selected,
             asked_aloud,
@@ -1222,6 +1223,7 @@ impl Session {
 
                 let rebound = playing.stage.follow_bindings();
                 let others = playing.stage.pads_are_there(self.pads.wired());
+                let is_another_board = playing.stage.caps_are(self.window.caps());
 
                 playing
                     .stage
@@ -1231,7 +1233,7 @@ impl Session {
                     .0
                     .have_these_pads(self.pads.there());
 
-                if (others || rebound)
+                if (others || rebound || is_another_board)
                     && let Some(menu) = &mut playing.menu
                 {
                     menu.refresh(&playing.stage);

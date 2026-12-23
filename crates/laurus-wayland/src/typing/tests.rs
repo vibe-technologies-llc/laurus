@@ -15,6 +15,8 @@ pub const FRENCH_AND_ENGLISH: &str = r#"
         xkb_keycodes {
             <q> = 24;
             <two> = 11;
+            <space> = 65;
+            <plus> = 86;
             <dead> = 34;
             <shift> = 50;
         };
@@ -24,13 +26,16 @@ pub const FRENCH_AND_ENGLISH: &str = r#"
             key.repeat = true;
             key <q> { [ a, A ], [ q, Q ] };
             key <two> { [ eacute, 2 ], [ 2, at ] };
+            key <space> { [ space, space ] };
+            key <plus> { [ KP_Add, KP_Add ] };
             key <dead> { [ dead_circumflex, dead_diaeresis ], [ bracketleft, braceleft ] };
             key <shift> { repeat = false, [ Shift_L ] };
         };
     };
 "#;
 
-const COMPOSES: &str = "<dead_circumflex> <a> : \"\u{e2}\" acircumflex\n";
+const COMPOSES: &str = "<dead_circumflex> <a> : \"\u{e2}\" acircumflex\n\
+    <dead_circumflex> <dead_circumflex> : \"^\" asciicircum\n";
 const Q: u32 = 16;
 const TWO: u32 = 3;
 const DEAD: u32 = 26;
@@ -105,6 +110,34 @@ fn a_key_types_what_the_layout_and_what_is_held_say() {
     assert_eq!(typed(&mut typing, &[Q, TWO, DEAD]), "q2[");
     assert_eq!(typing.typed_by(Q), Some('q'));
     assert_eq!(typing.modifiers(), Modifiers::default());
+}
+
+#[test]
+fn caps_say_what_the_layout_in_use_writes_and_a_dead_key_the_accent_it_puts_on_others() {
+    const NAMED_BY_THEMSELVES: [Key; 4] = [Key::Space, Key::NumpadAdd, Key::ShiftLeft, Key::KeyW];
+
+    let mut typing = typing();
+    let on = |typing: &Typing, keys: [Key; 3]| keys.map(|key| typing.caps().on(key));
+    let written = [Key::KeyQ, Key::Digit2, Key::BracketLeft];
+
+    assert!(Typing::default().caps().are_unknown());
+    assert_eq!(on(&typing, written), [Some('A'), Some('é'), Some('^')]);
+
+    typing.modify(SHIFTED, FRENCH);
+
+    assert_eq!(on(&typing, written), [Some('A'), Some('é'), Some('^')]);
+
+    typing.modify([0; 3], ENGLISH);
+
+    assert_eq!(on(&typing, written), [Some('Q'), Some('2'), Some('[')]);
+
+    typing.let_go();
+
+    assert_eq!(on(&typing, written), [Some('Q'), Some('2'), Some('[')]);
+
+    for key in NAMED_BY_THEMSELVES {
+        assert_eq!(typing.caps().on(key), None, "{key}");
+    }
 }
 
 #[test]

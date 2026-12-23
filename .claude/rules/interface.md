@@ -354,7 +354,15 @@ eye were tried and passed over: the shadows on a map from 24 m up were gone but 
 - **A screen reader is told the name** (`called`), never the sign
   (`a_screen_reader_is_told_a_key_by_its_name_and_never_by_its_sign`), and so is what is written in a hint or as what a panel is `called`. The name is the one the
   Settings show. A table says one in its language under `engine.source`, the source in small letters: `engine.source.space`; else it is English.
-- A key is named by its place on a keyboard of the United States, as in the Settings, not by what another layout writes there.
+- **A key is called what the person's own board writes there** (`Caps`, `platform.md`), in a text, in the Settings and to a screen reader
+  alike, so what is told to be pressed is what stands on the cap: the key a French board writes A on is A
+  (`a_key_is_what_the_persons_board_writes_there_and_its_place_where_that_is_nothing`,
+  `the_settings_name_a_key_as_the_persons_board_writes_it_and_a_reader_is_told_the_same`). It changes at the next frame as the person
+  switches layouts. That comes before a table, whose words are for the keys that write nothing (`Space`, `Escape`, the arrows); those, and every
+  key where no board is known, as in a capture, keep the name of the place on a board of the United States. So does a letter no font here
+  writes (`has_a_font_for`): one the built-in font lacks is shown only where the project names a font for its script, since an empty box
+  tells less than a wrong name. What the board writes stands beside the pads in `Pointing` and so is on the tape: a tape shows the same wherever it is played
+  (`a_tape_shows_a_key_as_the_board_it_was_made_at_writes_it`).
 
 ## What eases
 

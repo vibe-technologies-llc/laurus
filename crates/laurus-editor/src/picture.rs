@@ -8,7 +8,7 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    Button, Decorations, Event, Framing, Modifiers, PadModel, Position, Press, Size, WiredPad,
+    Button, Caps, Decorations, Event, Framing, Modifiers, PadModel, Position, Press, Size, WiredPad,
 };
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
@@ -262,6 +262,7 @@ pub fn taken(
                 passed: FRAME,
                 opens_for: None,
                 spells: &|_| None,
+                caps: Caps::default(),
                 pasted: None,
                 pasted_from_the_selection: None,
                 asked_aloud: None,

@@ -26,6 +26,7 @@ use crate::{
     aloud,
     decorations::edge_at,
     error::{Error, Result},
+    keys::keys_are_capped,
     look,
     pen::AtHand,
 };
@@ -482,6 +483,7 @@ impl Face {
         }
 
         aloud::is_read_from_now(&self.context, around.asked_aloud.is_some());
+        keys_are_capped(&self.context, &around.caps);
 
         let mut input = self.input(around, hears_keys);
 
@@ -952,7 +954,7 @@ mod tests {
     use egui::{Rect, pos2};
     use laurus_color::ImageDescription;
     use laurus_platform::{
-        Button, Event, Framing, Key, Modifiers, Position, Press, Size, Surrounding, Writing,
+        Button, Caps, Event, Framing, Key, Modifiers, Position, Press, Size, Surrounding, Writing,
     };
     use laurus_runtime::{Around, Gpu};
 
@@ -996,6 +998,7 @@ mod tests {
             passed: Duration::from_millis(16),
             opens_for: None,
             spells: &|_| None,
+            caps: Caps::default(),
             pasted: None,
             pasted_from_the_selection: pasted_from_the_selection.map(str::to_owned),
             asked_aloud: None,

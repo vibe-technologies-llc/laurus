@@ -29,7 +29,7 @@ use laurus_interface::{
     Stroke, Unwritten, Way, Words, WritesAt,
 };
 use laurus_platform::{
-    Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Surrounding,
+    Button as PointerButton, Caps, Event, Key, PadButton, Position, Side, Size, Surrounding,
     Way as Leaning, Writing,
 };
 use laurus_render::{
@@ -101,7 +101,7 @@ fn seen_by(view: Option<View>, screen: [u32; 2]) -> impl Fn([f64; 3]) -> Option<
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Resource)]
+#[derive(Clone, Debug, PartialEq, Resource)]
 pub struct Pointing {
     pub at: Option<[f32; 2]>,
     pub has_moved: bool,
@@ -112,6 +112,7 @@ pub struct Pointing {
     pub sees: Sees,
     pub is_by_a_pad: bool,
     pub pads: Pads,
+    pub caps: Caps,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -135,6 +136,7 @@ impl Default for Pointing {
             sees: Sees::AsItIsMade,
             is_by_a_pad: false,
             pads: Pads::default(),
+            caps: Caps::default(),
         }
     }
 }
@@ -404,7 +406,7 @@ fn is_told(world: &mut World, button: Entity) {
 }
 
 pub fn the_interface_hears(world: &mut World) {
-    let pointing = *world.resource::<Pointing>();
+    let pointing = world.resource::<Pointing>().clone();
     let asked = world.resource::<Asked>().0.clone();
     let strokes = world.resource::<Strokes>().made().to_vec();
     let unseen = world.resource::<Unseen>().0.clone();

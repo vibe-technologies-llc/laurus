@@ -2,8 +2,8 @@ use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, 
 
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    Board, Cursor, Decorations, Event, Framing, Key, Picture, Request, Scale, Size, Steer, Wait,
-    Writing,
+    Board, Caps, Cursor, Decorations, Event, Framing, Key, Picture, Request, Scale, Size, Steer,
+    Wait, Writing,
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -458,6 +458,10 @@ impl laurus_platform::Window for Window {
 
     fn typed_by(&self, key: Key) -> Option<char> {
         self.state.seats.typed_by(key)
+    }
+
+    fn caps(&self) -> Caps {
+        self.state.seats.caps()
     }
 
     fn copy(&mut self, board: Board, text: &str) {

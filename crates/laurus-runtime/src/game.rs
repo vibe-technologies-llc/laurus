@@ -777,7 +777,7 @@ impl Game {
     }
 
     pub fn replay(&mut self, taped: &Taped) {
-        self.world.insert_resource(taped.pointing);
+        self.world.insert_resource(taped.pointing.clone());
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);
         self.world.insert_resource(taped.also_looked.clone());
@@ -869,7 +869,7 @@ impl Game {
         self.left_over = self.left_over.min(STEP);
 
         let frame = asked_of_the_frame(self);
-        let pointing = *self.world.resource::<Pointing>();
+        let pointing = self.world.resource::<Pointing>().clone();
         let unseen = self.world.resource::<Unseen>().clone();
         let language = self.world.resource::<Speech>().asked();
         let mut clock = self.world.resource_mut::<Clock>();
