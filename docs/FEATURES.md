@@ -91,8 +91,23 @@ and holds what comes next.
 - [L] **Light that goes about under a surface** (`render.md`): skin, wax, marble and milk are lit as paint, and only what is as thin as a leaf lets light through (`lets_through`). A share that
   enters and leaves elsewhere, farther for red than for blue, traced and by raster, told apart from what the denoiser smooths, held to a diffusion profile's own numbers, read from glTF, and a
   scene of `scenes/` with a face, a candle and a hand's breadth of marble lit from behind.
-- [L] **A material model for photorealism.** Layered surfaces (a coat over paint), grain along the tangent, thin films and hair,
-  measured against a reference, each a Slang implementation of one interface; glTF's extensions say most of them (`asset.md`).
+- [M] **Lamps of any colour** (`render.md`, `scene.md`): a `lamp` says its colour in kelvin alone, so a scene has no neon, no police blue and no stage light but by a lamp within a glTF model. A colour beside the
+  kelvin, which keeps the lumens what they say, for spots too, in the inspector, for scripts and lanes of a cutscene. The renderer is handed red, green and blue already.
+- [L] **A coat over paint, and metal with a grain** (`materials.md`): car paint, lacquer and varnish, whose clear layer mirrors sharply over what is rough, and brushed metal, hair-lined steel and satin, whose
+  mirrored light is drawn out along the tangent. For the eye, every ray and raster alike, held to arithmetic and a reference, read from `KHR_materials_clearcoat` and `KHR_materials_anisotropy`, with a scene that shows
+  both. Builds on how fabric has a material carry what most have none of.
+- [M] **Lamps that throw a pattern, and lamps as they are measured** (`render.md`): a picture a lamp shines through, as a window's bars, leaves or a stage's stencil, and the IES profile a maker measures of a
+  fixture, read as anything from outside is (`fuzzing.md`). Traced and by raster, and sampled so that neither adds noise.
+- [L] **Lamps with a face** (`render.md`): a rectangle, a disc and a tube that shine as wide as they are, with their own highlights and soft shadows. A lamp is a ball or a cone today, and what glows stands in for them: grainy
+  where it is small, and by raster one disc for the whole of it.
+- [M] **Relief a surface is looked into** (`materials.md`): cobbles, brick and gravel are flat from aslant, since a material has a normal map and no heights. A picture of heights marched where a surface is seen, or cut
+  into finer triangles by the cook: to be weighed by what rays, shadows and outlines see of each. Shares its cooked picture with *Relief of covers*.
+- [L] **Hair and fur** (`render.md`): strands with a shading of their own, thin enough to need their share of a pixel, traced and by raster, coarser from afar, and moved as cloth is; cards of hair, as most models have, shaded
+  so too.
+- [M] **Eyes** (`render.md`): a clear, wet cornea that bends what is seen of the iris behind it, a white that light goes about in and the gleam at the lid. After *Light that goes about under a surface*.
+- [M] **What a lens does to light, further** (`lens.md`, `color.md`): ghosts and streaks from what is bright, and colours that part toward the corners of the picture. Off unless a view asks.
+- [L] **A material model for photorealism.** What is left once fabric, coats, grain, light under a surface, hair and eyes have entries of their own: thin films, as on soap and oil, and all of
+  it measured against a reference as one model, each a Slang implementation of one interface; glTF's extensions say most of them (`asset.md`).
 - [M] **Clouds, further** (`render.md`). Left: a second, thin layer high up; clouds lit from beneath once the sun is
   under the horizon, whose light is now never taken to stand lower than a steepness of 0.1; what a cloud takes of a
   lamp's light where the ray between them crosses the layer; and a scene of `scenes/` that has clouds.
@@ -144,6 +159,10 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
 - [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
+- [L] **Things laid along a curve** (`scene.md`): a fence, a wall, a pipe, a rail or a power line is placed piece by piece today, where points lead roads, rivers and dollies alone. A model repeated or bent along points, or a
+  profile drawn out along them, that follows the ground when asked, is solid, streams and has levels as a model does, and is laid by hand in the editor.
+- [M] **Ropes and cables that are seen** (`physics.md`): a `rope` holds two bodies and nothing draws it. One that hangs by its length between what holds it, swings in the wind, lies over what it meets and is drawn as thick as it
+  says; and one that only hangs, as a power line does, for next to nothing.
 
 ## Level of detail
 
@@ -188,6 +207,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Free assets, further** (`fetch.md`). Left: ambientCG's models, which come as OBJ and USD alone; and several skies let go over the view at once, of which each is set in turn
   and undone by itself, and a ring that is shown for one while it is copied from outside.
 - [S] **A sky opened without reading all of it** (`asset.md`, *Pictures of a whole sky*): it is named by a digest of its whole source, so up to 2 GB is read at every opening.
+- [M] **OBJ brought in** (`asset.md`): with its MTL, which is also what ambientCG's models wait for (*Free assets, further*). In pure Rust, distrusted and fuzzed as glTF is.
+- [L] **FBX brought in** (`asset.md`): what most bought and captured models and clips come as: meshes, skins, clips, morphs and materials as near as they can be said, its units and axes put right. Pure Rust if a reader holds
+  up, or one of our own for what is used of it. USD is weighed after it.
 - [M] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: the authored text formats beyond the first. Hans's header had no type and
   one global version, and a changed component vanished from every scene.
@@ -216,6 +238,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   posed by the frame and shelter is asked by the step; and what is cut out by its picture, as leaves are, keeps no wind off, for want of how much of it is filled.
 - [M] **Cloth met thread by thread** (`cloth.md`): cloth crosses cloth by its corners alone, thin bars within a `mesh` are met so
   too, and what is once tangled is not undone.
+- [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [M] **Broken things that go on acting on the world** (`breaking.md`): pieces are solid, have weight and are thrown today, and that is where it ends. Left: a piece struck hard enough breaks again into smaller
   ones, down to a size that is said; a heavy piece that falls on something else that breaks, breaks it, and so on from one to the next, bounded a step as breaking is now; pieces float, splash and are
   carried by water, push cloth and characters, and stand in the way of walkers, who go around a heap; what a piece strikes and how hard is told to scripts, so a game gives it a sound, dust or a wound; and what held
@@ -268,6 +291,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
+- [M] **More of what menus are made of** (`interface.md`): a list that drops down, one choice of several, tabs, a word shown over what is pointed at, and things dragged from one place and dropped in another, each by pointer, keys and
+  pad, told to a screen reader and in every direction of writing. And a pointer of a game's own picture (`platform.md`).
 
 ## Editor
 
@@ -325,6 +350,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   clap beside a lone wall, walking along a wall, headphones, a scene of many models without a `solid`, a gate opened by its clip, a
   film on a sheet heard from the next room, and the output changed while a panel of volumes is open.
 - [S] **A gate of skinned leaves** (`sound.md`): it is taken for a figure and stops nothing without a `solid`.
+- [S] **Sounds that make way for others** (`sound.md`, `music.md`): music that sinks while someone speaks and comes back after. One group told to make way for another, how far, and how fast it goes and comes back; none does so unless a
+  game says it.
+- [L] **Voices of those who play together** (`net.md`, `sound.md`): a microphone heard through PipeWire, only when a person has allowed it and shown while it is; packed in pure Rust, sent through the link there is, heard from where who
+  speaks stands or by all, and each silenced by whoever hears them.
 
 ## Platform
 
@@ -366,9 +395,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   measured beside other work, a third of it bounced light and a fifth fog.
 - [S] **The parkour game played by hand**: its feel, sounds and music judged by a person, with keys and with a pad. It has been
   finished by tapes alone.
+- [M] **A sample of what no sample shows** (`scene.md`): a figure followed by an eye behind it, among a cone of light, fog in one place, a gaze, a grip, a film on a sheet, and things on a rope, a spring, a rail and a weld. Each has
+  code, and most have tests, but no scene file of `scenes/` says one.
 
 ## 2D
 
+- [L] **Figures of cut-out pieces** (`2d.md`): an arm, a leg and a head as sprites that turn about their joints, posed and played by clips, blended as a model's are and bent where a picture spans two joints. Today a
+  sprite's picture changes by flipbook alone, and pieces are moved one by one by a script.
+- [M] **Tiles that are no squares** (`2d.md`): isometric ones, drawn in the order they stand behind one another, and hexagons, each with brushes, neighbours, solids and ways over them as squares have.
 - [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
   sees layers as the first does, and a solid in a layer is felt where it is written.
 - [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.

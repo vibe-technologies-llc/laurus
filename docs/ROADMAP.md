@@ -38,4 +38,7 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 3. A street at night in the rain.
 4. Broken things that go on acting on the world.
 5. Fabric shaded as fabric.
-6. Light that goes about under a surface.
+6. Lamps of any colour.
+7. Light that goes about under a surface.
+8. Lamps that throw a pattern, and lamps as they are measured.
+9. A coat over paint, and metal with a grain.
