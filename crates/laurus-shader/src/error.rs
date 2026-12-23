@@ -86,6 +86,12 @@ pub enum Error {
         file.display()
     )]
     WorksOutNoSurface { file: PathBuf },
+    #[error(
+        "{} has the compiler read {}, which lies outside the project",
+        file.display(),
+        read.display()
+    )]
+    ReadsWhatIsElsewhere { file: PathBuf, read: PathBuf },
     #[error("{} declares no struct Properties, which may be an empty one", file.display())]
     DeclaresNoProperties { file: PathBuf },
     #[error("{} does not compile", file.display())]
@@ -116,6 +122,7 @@ impl Error {
 
             Self::WorksOutNoSurface { file }
             | Self::DeclaresNoProperties { file }
+            | Self::ReadsWhatIsElsewhere { file, .. }
             | Self::PropertyNotHeld { file, .. }
             | Self::TooManyProperties { file, .. } => Some(At {
                 file: file.clone(),

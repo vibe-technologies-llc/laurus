@@ -1,7 +1,7 @@
 use std::{
     fmt, fs,
     io::{self, Read},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicU32, Ordering},
     thread,
@@ -27,6 +27,8 @@ const STAGED_UNDER: &str = "project";
 const WORKED: &str = "worked.slang";
 const SPIRV: &str = "worked.spv";
 const REFLECTION: &str = "worked.json";
+const WHAT_WAS_READ: &str = "worked.d";
+const ESCAPED_IN_WHAT_WAS_READ: [char; 6] = [' ', '#', '[', ']', ':', '\\'];
 const TEXT: &str = "TEXT_OF_THE_MATERIAL";
 #[cfg(target_os = "linux")]
 const MOST_MEMORY: u64 = 4 << 30;
@@ -304,6 +306,35 @@ pub(crate) fn messages_in(said: &str, stage: &Path) -> Vec<Message> {
     messages
 }
 
+fn read_from_elsewhere(told: &[u8], stage: &Path) -> Option<PathBuf> {
+    let told = String::from_utf8_lossy(told);
+    let mut letters = told.chars().peekable();
+    let mut paths = vec![String::new()];
+
+    while let Some(letter) = letters.next() {
+        let is_escaped = match letter {
+            '\\' => letters.next_if(|next| ESCAPED_IN_WHAT_WAS_READ.contains(next)),
+            '$' => letters.next_if_eq(&'$'),
+            _ => None,
+        };
+
+        match (is_escaped, paths.last_mut()) {
+            (Some(escaped), Some(path)) => path.push(escaped),
+            (None, Some(path)) if !letter.is_whitespace() => path.push(letter),
+            _ => paths.push(String::new()),
+        }
+    }
+
+    paths
+        .into_iter()
+        .filter(|path| !path.is_empty() && !path.ends_with(':'))
+        .map(PathBuf::from)
+        .find(|path| {
+            path.components().any(|part| part == Component::ParentDir)
+                || (path.is_absolute() && !path.starts_with(stage))
+        })
+}
+
 pub fn worked_out(desk: &Desk<'_>, sources: &Sources) -> Result<WorkedOut> {
     if !sources.declares(&["Surface", "surfaceAt"]) {
         return Err(Error::WorksOutNoSurface {
@@ -351,7 +382,8 @@ pub fn worked_out(desk: &Desk<'_>, sources: &Sources) -> Result<WorkedOut> {
             .args(["-enable-machine-readable-diagnostics"])
             .args(["-I", ".", "-I", STAGED_UNDER])
             .args(["-o", SPIRV])
-            .args(["-reflection-json", REFLECTION]),
+            .args(["-reflection-json", REFLECTION])
+            .args(["-depfile", WHAT_WAS_READ]),
         desk.longest,
     )?;
 
@@ -364,6 +396,13 @@ pub fn worked_out(desk: &Desk<'_>, sources: &Sources) -> Result<WorkedOut> {
                 .into_iter()
                 .filter(|said| said.severity == Severity::Error)
                 .collect(),
+        });
+    }
+
+    if let Some(read) = read_from_elsewhere(&stage.written(WHAT_WAS_READ)?, &stage.0) {
+        return Err(Error::ReadsWhatIsElsewhere {
+            file: sources.main.clone(),
+            read,
         });
     }
 

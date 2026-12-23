@@ -182,6 +182,24 @@ fn compiler_that(does: &str) -> PathBuf {
 }
 
 #[test]
+fn a_compile_that_read_what_lies_outside_the_project_is_refused() {
+    let compiler = compiler_that(
+        "printf 'worked.spv: worked.slang /a\\\\ secret\\nworked.spv: laurus.slang\\n' > worked.d",
+    );
+    let scratch = scratch();
+
+    let desk = Desk {
+        compiler: &compiler,
+        ..Desk::new(VOCABULARY, &scratch)
+    };
+
+    assert!(matches!(
+        worked_out(&desk, &of(PLAIN)),
+        Err(Error::ReadsWhatIsElsewhere { read, .. }) if read == Path::new("/a secret")
+    ));
+}
+
+#[test]
 fn a_compile_that_does_not_end_is_stopped() {
     let compiler = compiler_that("while true; do :; done");
     let scratch = scratch();

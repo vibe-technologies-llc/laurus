@@ -1,12 +1,15 @@
 use std::{
     collections::BTreeMap,
+    iter::Peekable,
     path::{Component, Path, PathBuf},
+    vec::IntoIter,
 };
 
 use crate::error::{Error, Result};
 
 pub const VOCABULARY: &str = "laurus";
 const SOURCE: &str = "slang";
+const RAW: &str = "R";
 const MOST_FILES: usize = 64;
 const MOST_BYTES_OF_A_FILE: usize = 1 << 20;
 const BRING_IN_ANOTHER_FILE: [&str; 6] = [
@@ -51,78 +54,143 @@ pub struct Sources {
     pub files: BTreeMap<PathBuf, String>,
 }
 
+struct Letters {
+    left: Peekable<IntoIter<(char, u32)>>,
+}
+
+impl Letters {
+    fn as_the_compiler_reads(text: &str) -> Self {
+        let mut letters = text.chars().peekable();
+        let mut read = Vec::with_capacity(text.len());
+        let mut line = 1;
+
+        while let Some(letter) = letters.next() {
+            let ends = match letter {
+                '\n' | '\r' => Some(letter),
+                '\\' => letters.next_if(|next| matches!(next, '\n' | '\r')),
+                _ => None,
+            };
+
+            let Some(ends) = ends else {
+                read.push((letter, line));
+
+                continue;
+            };
+
+            letters.next_if(|next| matches!((ends, next), ('\r', '\n') | ('\n', '\r')));
+
+            if letter != '\\' {
+                read.push(('\n', line));
+            }
+
+            line += 1;
+        }
+
+        Self {
+            left: read.into_iter().peekable(),
+        }
+    }
+
+    fn next(&mut self) -> Option<(char, u32)> {
+        self.left.next()
+    }
+
+    fn next_if(&mut self, is_so: impl Fn(char) -> bool) -> Option<char> {
+        self.left
+            .next_if(|(letter, _)| is_so(*letter))
+            .map(|(letter, _)| letter)
+    }
+
+    fn passes_a_remark(&mut self) {
+        let mut before = ' ';
+
+        while let Some((letter, _)) = self.next() {
+            if before == '*' && letter == '/' {
+                return;
+            }
+
+            before = letter;
+        }
+    }
+
+    fn quoted(&mut self, by: char) -> String {
+        let mut held = String::new();
+
+        while let Some(within) = self.next_if(|within| within != '\n') {
+            match within {
+                '\\' => held.extend(self.next_if(|within| within != '\n')),
+                within if within == by => break,
+                within => held.push(within),
+            }
+        }
+
+        held
+    }
+
+    fn quoted_as_it_stands(&mut self) -> String {
+        let mut ends = String::from(")");
+        let mut held = String::new();
+
+        while let Some(letter) = self.next_if(|letter| letter != '(') {
+            ends.push(letter);
+        }
+
+        ends.push('"');
+
+        while let Some((letter, _)) = self.next() {
+            held.push(letter);
+
+            if held.ends_with(&ends) {
+                held.truncate(held.len() - ends.len());
+
+                break;
+            }
+        }
+
+        held
+    }
+}
+
 fn tokens_of(text: &str) -> Vec<Placed> {
-    let mut letters = text.chars().peekable();
+    let is_of_a_word = |letter: char| letter == '_' || letter.is_alphanumeric();
+    let mut letters = Letters::as_the_compiler_reads(text);
     let mut tokens = Vec::new();
-    let mut line = 1;
     let mut opens_a_line = true;
 
-    while let Some(letter) = letters.next() {
-        let begun = line;
-
+    while let Some((letter, line)) = letters.next() {
         let token = match letter {
             '\n' => {
-                line += 1;
                 opens_a_line = true;
 
                 continue;
             }
 
-            '\\' if letters.peek() == Some(&'\n') => {
-                letters.next();
-                line += 1;
+            '/' if letters.next_if(|next| next == '/').is_some() => {
+                while letters.next_if(|letter| letter != '\n').is_some() {}
 
                 continue;
             }
 
-            '/' if letters.peek() == Some(&'/') => {
-                while letters.next_if(|letter| *letter != '\n').is_some() {}
+            '/' if letters.next_if(|next| next == '*').is_some() => {
+                letters.passes_a_remark();
 
                 continue;
             }
 
-            '/' if letters.peek() == Some(&'*') => {
-                let mut before = ' ';
+            '"' | '\'' => Token::Text(letters.quoted(letter)),
 
-                letters.next();
-
-                for letter in letters.by_ref() {
-                    line += u32::from(letter == '\n');
-
-                    if before == '*' && letter == '/' {
-                        break;
-                    }
-
-                    before = letter;
-                }
-
-                continue;
-            }
-
-            '"' | '\'' => {
-                let mut held = String::new();
-
-                while let Some(within) = letters.next_if(|within| *within != '\n') {
-                    match within {
-                        '\\' => held.extend(letters.next_if(|within| *within != '\n')),
-                        within if within == letter => break,
-                        within => held.push(within),
-                    }
-                }
-
-                Token::Text(held)
-            }
-
-            letter if letter == '_' || letter.is_alphanumeric() => {
+            letter if is_of_a_word(letter) => {
                 let mut word = String::from(letter);
 
-                while let Some(more) =
-                    letters.next_if(|letter| *letter == '_' || letter.is_alphanumeric())
-                {
+                while let Some(more) = letters.next_if(is_of_a_word) {
                     word.push(more);
                 }
 
-                Token::Word(word)
+                if word == RAW && letters.next_if(|letter| letter == '"').is_some() {
+                    Token::Text(letters.quoted_as_it_stands())
+                } else {
+                    Token::Word(word)
+                }
             }
 
             letter if letter.is_whitespace() => continue,
@@ -131,7 +199,7 @@ fn tokens_of(text: &str) -> Vec<Placed> {
 
         tokens.push(Placed {
             token,
-            line: begun,
+            line,
             opens_a_line,
         });
         opens_a_line = false;
@@ -194,7 +262,7 @@ fn asked_by(file: &Path, text: &str) -> Result<Vec<Asked>> {
     while let Some(placed) = tokens.get(at) {
         let line = placed.line;
 
-        if placed.opens_a_line && placed.token == Token::Sign('#') {
+        if placed.token == Token::Sign('#') {
             let directive = directive_from(&tokens[at..]);
 
             if is_the_word(directive.get(1), &BRING_IN_ANOTHER_FILE) {
@@ -554,8 +622,30 @@ mod tests {
     }
 
     #[test]
+    fn a_text_is_read_as_the_compiler_reads_it_so_nothing_is_brought_in_unseen() {
+        for text in [
+            "#inc\\\nlude \"../secret\"",
+            "#inc\\\r\nlude \"../secret\"",
+            "// a remark\r#include \"../secret\"",
+            "/* a remark *\\\n/\n#include \"../secret\"\n/* */",
+            "/* a remark\n*/ #include \"../secret\"",
+            "static const String one = R\"(\")\"; import \"../secret\";",
+            "static const String one = R\"a(\n/*)\" )a\"; import \"../secret\";",
+            "static const String one = \"a\\\n\"; import \"../secret\"; // \"",
+        ] {
+            assert!(
+                matches!(
+                    gathered(&[("a.slang", text)]),
+                    Err(Error::BringsInWhatIsOutside { .. })
+                ),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn what_is_not_there_is_told_with_the_line_that_asks_for_it() {
-        let found = gathered(&[("a.slang", "\n\nimport gone;\n")]);
+        let found = gathered(&[("a.slang", "\r\n\\\nimport gone;\n")]);
 
         assert!(matches!(
             found,
