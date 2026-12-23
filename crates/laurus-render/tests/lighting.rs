@@ -24,7 +24,7 @@ const PICTURE: Size = Size {
     width: 48,
     height: 48,
 };
-const ROOM: Size = Size {
+pub(crate) const ROOM: Size = Size {
     width: 240,
     height: 160,
 };

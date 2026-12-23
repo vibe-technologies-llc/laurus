@@ -31,7 +31,7 @@ use crate::{
     probes::{Probed, Probes, Standing as ProbedFrom, Stirred},
     reveal::Reveal,
     rings::{NO_RINGS, Ringing, Rings, Shown as RingsShown, cell_under},
-    scene::{Fog, Lamp, PicturedSky, Placing, Scene, Sky, View},
+    scene::{Exposure, Fog, Lamp, PicturedSky, Placing, Scene, Sky, View},
     shaders,
     shone::{self, Lamplit, LampsLit, Shone, matters_within},
     stood::{Ball, Disturbed, Moved, Stood, Strewing},
@@ -723,6 +723,12 @@ impl Readied {
         self.index
     }
 
+    const fn was_held_to_no_meter(&self) -> bool {
+        self.index == 0
+            && matches!(self.looked.view.exposure, Exposure::Metered { .. })
+            && matches!(self.looked.effort.lit, Lit::Traced)
+    }
+
     pub const fn grain(&self) -> f32 {
         self.grain
     }
@@ -1372,6 +1378,8 @@ impl Eye {
     }
 
     pub(crate) fn saw(&mut self, readied: Readied) {
+        let was_held_to_no_meter = readied.was_held_to_no_meter();
+
         self.bodies.stood(readied.posing);
         self.rings.saw(readied.ringing);
         self.charted.saw(readied.overhead);
@@ -1405,10 +1413,15 @@ impl Eye {
             .flat_map(|strewn| &strewn.standing)
             .map(|standing| ((standing.whose, standing.bed), *standing))
             .collect();
+
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
-        self.has_jumped = false;
-        self.settled = if is_waiting { 0 } else { readied.settled + 1 };
+        self.has_jumped = was_held_to_no_meter;
+        self.settled = if is_waiting || was_held_to_no_meter {
+            0
+        } else {
+            readied.settled + 1
+        };
         self.rays_counted = if readied.counts_rays {
             self.rays_counted.saturating_add(1)
         } else {

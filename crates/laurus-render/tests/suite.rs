@@ -28,6 +28,7 @@ mod lighting;
 mod many;
 mod memory;
 mod metal;
+mod metering;
 mod morphing;
 mod murk;
 mod overlay;

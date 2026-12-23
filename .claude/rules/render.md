@@ -323,6 +323,10 @@ guard, so what it learnt of probes is read before those are built.
   gives is never held down, so a lamp is as bright as it is.
   `Effort::REFERENCE` is the ground truth, accumulated by `settled` for as long as nothing in the
   shot changes; `Effort::LIVE` is the window's.
+- **The first frame an eye ever sees is held to no meter, so nothing of it is remembered** (`was_held_to_no_meter`): the one
+  after it starts over as after a cut, with a meter to go by. A path that found a bulb in it was as bright as that is, its
+  neighbours took it up and the history kept it, so a dim pillar had patches a tenth of its height wide for a hundred
+  frames (`what_is_found_before_a_meter_has_spoken_leaves_no_bright_patch_still_and_walked`).
 - **It is held to arithmetic, not to pictures** (`laurus-render`'s `lighting` tests): a closed
   glowing room is as bright as its reflections sum to, a lamp falls off with the square of its
   distance, a glowing square lights by the share of the view it fills, and a clear day's ground
