@@ -20,6 +20,7 @@ public struct Lighting
     public uint chance;
     public float share;
     public float shareOfDepth;
+    public uint rounds;
 };
 
 public struct Echo

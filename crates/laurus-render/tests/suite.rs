@@ -2,6 +2,7 @@ mod accounted;
 mod atmosphere;
 mod beyond;
 mod clear;
+mod closed;
 mod clouds;
 mod crowded;
 mod crowds;

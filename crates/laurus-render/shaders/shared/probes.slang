@@ -14,17 +14,30 @@ public static const uint TEXELS_OF_LIGHT = 8;
 public static const uint TEXELS_OF_DEPTH = 16;
 public static const float NITS_OF_A_UNIT = 16.0;
 public static const float CELLS_REMEMBERED_AS_FAR = 3.0;
+public static const float CELLS_A_WALL_IS_KNOWN_WITHIN = 2.0;
 
 static const uint PROBES_ACROSS_A_TILE = 8;
 static const float2 HALF_THE_WINDOW = float2(7.5, 3.5);
 static const float CELLS_FADED_OVER = 1.0;
 static const float CELLS_LIFTED = 0.2;
 static const float CELLS_LIFTED_TOWARD_THE_EYE = 0.3;
+static const float CELLS_STOOD_TOWARD_THE_EYE = 0.5;
+static const float SHARE_OF_THE_WAY_STOOD_AT_MOST = 0.95;
+static const float CELLS_STEPPED_BACK = 1.5;
+static const float CELLS_BEHIND_A_WALL = 0.005;
+static const float SHARE_HIDDEN_AT_MOST = 1.0 / 3.0;
+static const float SHARE_HIDDEN_AT_MOST_FROM_AFAR = 1e-3;
+static const uint TIERS_THAT_TELL_ROOMS_APART = 2;
 static const float CELLS_SHORT_OF_A_WALL = 0.1;
 static const float LEAST_FACED = 0.02;
 static const float LEAST_SOUND = 1e-3;
 static const float LEAST_HEARD = 0.02;
+static const float LEAST_LEFT_TO_A_COARSER_TIER = 1e-3;
 static const float LEAST_TOLD_APART = 1e-4;
+static const uint WALLS_OF_A_PROBE = TEXELS_OF_DEPTH * TEXELS_OF_DEPTH;
+static const float STEPS_OF_A_FACING = 127.0;
+static const float STEPS_AWAY = 255.0;
+static const float STEPS_OF_A_WALL_IN_A_STEP_AWAY = CELLS_A_WALL_IS_KNOWN_WITHIN * STEPS_OF_A_FACING / STEPS_AWAY;
 
 public struct Tier
 {
@@ -45,6 +58,49 @@ public struct Lattice
 [[vk::binding(52, 0)]] public Texture2D<float4> probesAround;
 [[vk::binding(53, 0)]] public Texture2D<float4> probesAhead;
 [[vk::binding(54, 0)]] public Texture2D<float2> probesFar;
+[[vk::binding(57, 0)]] public StructuredBuffer<uint> probesWalls;
+
+public static const uint NO_WALL = 0xff7f7f7f;
+
+struct Walls
+{
+    float4 x;
+    float4 y;
+    float4 z;
+    float4 away;
+
+    static Walls of(uint4 held)
+    {
+        Walls walls;
+
+        walls.x = float4(held & 0xff);
+        walls.y = float4((held >> 8) & 0xff);
+        walls.z = float4((held >> 16) & 0xff);
+        walls.away = float4(held >> 24);
+
+        return walls;
+    }
+
+    float4 stepsBefore(float3 place)
+    {
+        return x * place.x + y * place.y + z * place.z
+            + (away * STEPS_OF_A_WALL_IN_A_STEP_AWAY - STEPS_OF_A_FACING * (place.x + place.y + place.z));
+    }
+};
+
+public uint packedWall(float3 facing, float3 at)
+{
+    float3 steps = round(facing * STEPS_OF_A_FACING);
+    float away = round(saturate(-dot(steps, at) / (STEPS_OF_A_FACING * CELLS_A_WALL_IS_KNOWN_WITHIN)) * STEPS_AWAY);
+    uint3 held = uint3(steps + STEPS_OF_A_FACING);
+
+    return held.x | (held.y << 8) | (held.z << 16) | (uint(away) << 24);
+}
+
+public uint firstWallOf(uint slot, uint probe)
+{
+    return (slot * PROBES_OF_A_BLOCK + probe) * WALLS_OF_A_PROBE;
+}
 
 public uint2 tileOfTheProbe(uint slot, uint probe)
 {
@@ -100,6 +156,7 @@ public struct Heard
     public float skyAhead;
     public float share;
     public float beyond;
+    float heed;
 
     public static Heard nothing()
     {
@@ -111,6 +168,7 @@ public struct Heard
         heard.skyAhead = 0.0;
         heard.share = 0.0;
         heard.beyond = 1.0;
+        heard.heed = 0.0;
 
         return heard;
     }
@@ -123,6 +181,7 @@ public struct Asked
     public float3 normal;
     public float3 mirrored;
     public float3 from;
+    public float metresClear;
     public bool looksBehind;
     public bool looksAhead;
 
@@ -135,6 +194,7 @@ public struct Asked
         asked.normal = along;
         asked.mirrored = along;
         asked.from = 0.0;
+        asked.metresClear = 0.0;
         asked.looksBehind = true;
         asked.looksAhead = false;
 
@@ -155,6 +215,24 @@ uint slotAt(uint tier, int3 cell)
         + uint(block.x + BLOCKS_OF_A_WINDOW.x * (block.y + BLOCKS_OF_A_WINDOW.y * block.z))];
 }
 
+float notWalledOff(uint first, float3 place, float hiddenAtMost)
+{
+    float2 at = (folded(place) * 0.5 + 0.5) * float(TEXELS_OF_DEPTH - 2) + 0.5;
+    uint2 corner = uint2(at);
+    float2 part = at - float2(corner);
+    float2 before = 1.0 - part;
+    uint one = first + corner.y * TEXELS_OF_DEPTH + corner.x;
+    Walls walls = Walls.of(uint4(
+        probesWalls[one],
+        probesWalls[one + 1],
+        probesWalls[one + TEXELS_OF_DEPTH],
+        probesWalls[one + TEXELS_OF_DEPTH + 1]));
+    float4 hides = step(walls.stepsBefore(place), -CELLS_BEHIND_A_WALL * STEPS_OF_A_FACING);
+    float hidden = dot(hides, float4(before.x * before.y, part.x * before.y, before.x * part.y, part.x * part.y));
+
+    return saturate(1.0 - hidden / hiddenAtMost);
+}
+
 float reachingFrom(uint2 tile, float3 along, float far, float spacing, float2 size)
 {
     float2 held = probesFar.SampleLevel(repeated, onTheTile(tile, along, TEXELS_OF_DEPTH, size), 0.0);
@@ -172,12 +250,47 @@ float reachingFrom(uint2 tile, float3 along, float far, float spacing, float2 si
     return share * share * share;
 }
 
-Heard heardIn(uint index, Asked asked)
+struct Stand
 {
-    Tier tier = lattices[0].tier[index];
-    float3 lifted = asked.place
-        + (asked.facing * CELLS_LIFTED + asked.from * CELLS_LIFTED_TOWARD_THE_EYE) * tier.spacing;
-    float3 at = tier.eye + lifted / tier.spacing;
+    float3 at;
+    float3 inTheClear;
+
+    static Stand besideThePlace(Tier tier, Asked asked)
+    {
+        Stand stand;
+
+        stand.at = tier.eye + asked.place / tier.spacing
+            + asked.facing * CELLS_LIFTED + asked.from * CELLS_LIFTED_TOWARD_THE_EYE;
+        stand.inTheClear = backFrom(tier, asked, CELLS_STOOD_TOWARD_THE_EYE);
+
+        return stand;
+    }
+
+    static Stand furtherBack(Tier tier, Asked asked)
+    {
+        Stand stand;
+
+        stand.at = backFrom(tier, asked, CELLS_STEPPED_BACK);
+        stand.inTheClear = stand.at;
+
+        return stand;
+    }
+
+    static float3 backFrom(Tier tier, Asked asked, float cells)
+    {
+        float clear = asked.metresClear * SHARE_OF_THE_WAY_STOOD_AT_MOST;
+
+        return tier.eye + (asked.place + asked.from * min(cells * tier.spacing, clear)) / tier.spacing;
+    }
+};
+
+Heard heardFrom(Stand stand, uint index, Asked asked)
+{
+    float spacing = lattices[0].tier[index].spacing;
+    float hiddenAtMost = index < TIERS_THAT_TELL_ROOMS_APART
+        ? SHARE_HIDDEN_AT_MOST
+        : SHARE_HIDDEN_AT_MOST_FROM_AFAR;
+    float3 at = stand.at;
     int3 corner = int3(floor(at));
     float3 part = at - floor(at);
     Heard heard = Heard.nothing();
@@ -203,14 +316,23 @@ Heard heardIn(uint index, Asked asked)
 
         known += weight;
 
-        uint2 tile = tileOfTheProbe(slot, probeOfTheCell(uint3(cell) % PROBES_ACROSS_A_BLOCK));
-        float3 to = (float3(cell) - at) * tier.spacing;
+        uint probe = probeOfTheCell(uint3(cell) % PROBES_ACROSS_A_BLOCK);
+
+        weight *= notWalledOff(firstWallOf(slot, probe), stand.inTheClear - float3(cell), hiddenAtMost);
+
+        if (weight <= 0.0)
+        {
+            continue;
+        }
+
+        uint2 tile = tileOfTheProbe(slot, probe);
+        float3 to = (float3(cell) - at) * spacing;
         float far = max(length(to), 1e-4);
         float3 toward = to / far;
         float faced = saturate(dot(toward, asked.facing) * 0.5 + 0.5);
 
         weight *= asked.looksBehind ? 1.0 : faced * faced + LEAST_FACED;
-        weight *= reachingFrom(tile, -toward, far, tier.spacing, size * float(TEXELS_OF_DEPTH));
+        weight *= reachingFrom(tile, -toward, far, spacing, size * float(TEXELS_OF_DEPTH));
 
         float4 around = probesAround.SampleLevel(
             repeated,
@@ -242,13 +364,38 @@ Heard heardIn(uint index, Asked asked)
         }
     }
 
-    float over = together > 0.0 ? saturate(reached / LEAST_HEARD) / together : 0.0;
+    heard.heed = saturate(reached / LEAST_HEARD);
+
+    float over = together > 0.0 ? heard.heed / together : 0.0;
 
     heard.around *= over;
     heard.behind *= over;
     heard.ahead *= over;
     heard.skyAhead *= over;
     heard.share = known;
+
+    return heard;
+}
+
+Heard heardIn(uint index, Asked asked)
+{
+    Tier tier = lattices[0].tier[index];
+    Heard heard = Heard.nothing();
+    uint stands = asked.metresClear > 0.0 ? 2 : 1;
+
+    for (uint one = 0; one < stands && heard.heed < 1.0; one++)
+    {
+        Stand stand = one == 0 ? Stand.besideThePlace(tier, asked) : Stand.furtherBack(tier, asked);
+        Heard more = heardFrom(stand, index, asked);
+        float left = 1.0 - heard.heed;
+
+        heard.around += more.around * left;
+        heard.behind += more.behind * left;
+        heard.ahead += more.ahead * left;
+        heard.skyAhead += more.skyAhead * left;
+        heard.heed += more.heed * left;
+        heard.share = max(heard.share, more.share);
+    }
 
     return heard;
 }
@@ -284,8 +431,10 @@ public Heard heardAround(Asked asked, float unitsOfANit)
         found.share += share;
         left -= share;
 
-        if (left < 1e-3)
+        if (left < LEAST_LEFT_TO_A_COARSER_TIER)
         {
+            inside = 1.0;
+
             break;
         }
     }

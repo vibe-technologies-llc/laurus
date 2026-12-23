@@ -489,7 +489,7 @@ public struct Surrounded
     public float3 ahead;
 };
 
-public Surrounded fromAround(Surface surface, Lobes lobes)
+public Surrounded fromAround(Surface surface, Lobes lobes, float metresClear)
 {
     float3 mirrored = reflect(-lobes.from, lobes.normal);
     Asked asked;
@@ -499,6 +499,7 @@ public Surrounded fromAround(Surface surface, Lobes lobes)
     asked.normal = lobes.normal;
     asked.mirrored = mirrored;
     asked.from = lobes.from;
+    asked.metresClear = metresClear;
     asked.looksBehind = lobes.letsThrough > 0.0;
     asked.looksAhead = true;
 

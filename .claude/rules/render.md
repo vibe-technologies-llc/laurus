@@ -760,25 +760,36 @@ that is.
 - **What changes is forgotten where it did** (`Stirred`). While anything moves no more than `ROUNDS_HEEDED_WHILE_THINGS_MOVE` count, beside what
   moved fewer, where a lamp was lit or put out one, and everywhere one when the sun turns or a hundred lamps change
   (`what_was_heard_is_forgotten_beside_a_lamp_that_changed_and_far_from_it_kept`).
-- **Three things keep the light on its own side of a wall.** How far a probe sees by direction, its mean and its square, tells how likely it sees the
+- **A probe knows the walls about it as planes, and is not heard past one.** By day what is outside is some thousand times as bright as what is within, so a
+  probe outside must weigh nothing at all, and what is told by a mean of distances is never nothing. So `walled` casts a ray along each of the 16x16
+  directions of a probe, two cells far, and keeps the nearest surface it meets as a plane, its facing and how far off it is (`packedWall`, four bytes). A place is beyond a wall
+  if it is behind the plane kept for its direction: a wall of 0.2 m is as sure as one of a metre, and a place near an edge as sure as one in the middle, where a depth
+  by direction would have to be as fine as the wall is thick. It is a record and not a ray a pixel, so it costs no noise, and could be filled without rays.
+  - **Four directions about the place are asked, and by their shares** (`notWalledOff`). In the two finer lattices a probe is mute once a third of them is behind a wall
+    and fades in below that, so no line is drawn where a direction gives way to the next; in the two coarser, where a house is a few directions across, the least share is enough.
+  - **What is asked for is a place known to be on the same side** (`Stand`): not the surface but half a cell from it toward whoever sees it, the eye or the probe whose ray hit
+    it, since that way is clear. Lifted along its facing, as it still is to choose its probes, it may land in the next room.
+  - **Where that hears next to nothing, it is asked again from a cell and a half back** (`furtherBack`), which lights what is behind a cupboard by the
+    room before it. An eye that is itself in a gap no probe sees into finds it dark.
+  - **Only what is opaque is a wall.** Rays pass panes and what is cut out by its picture, so a window lights a room and a leaf hides no meadow. What a hedge keeps out is told by the distances below alone.
+  - **A probe seen for the first time casts all 256, and a quarter of them each round after**, so a door that shuts is known within four.
+  - **Probes stand a little off round numbers** (`CELLS_OFF_ROUND_NUMBERS`), below them, since walls and ceilings are built on those: a probe in the very plane of a ceiling is on both sides of it.
+- **Two more keep it on its own side of what is no wall.** How far a probe sees by direction, its mean and its square, tells how likely it sees the
   place at all, cubed; the lobe that learns it is narrow (`NARROWNESS_OF_DEPTH`), since a wide one takes the depth of a doorway for that of
   the wall beside it. A probe behind the surface weighs next to nothing. One that hits the backs of what surrounds it is buried, and is heard only where
-  no other is. A place asks from a little off its surface, along its facing and toward the eye.
+  no other is.
 - **Where no probe is heard it is dark, never the sky.** A probe that is missing or buried is not made up for by the sky, or a cellar would be lit by it:
   the light fades to nothing with what is heard (`LEAST_HEARD`).
-- **The atlas grows by rows of 32 blocks**, 4 MB a row, from `FEWEST_ROWS` to `MOST_ROWS`, 40 MB to 80, and what was learnt is copied over
+- **The atlas grows by rows of 32 blocks**, 6 MB a row, a third of it the walls, from `FEWEST_ROWS` to `MOST_ROWS`, 60 MB to 120, and what was learnt is copied over
   (`regrown`). With no room left what is longest unasked goes, and a block that finds none is left to the coarser lattice about it.
 - **Held to the tracer** (`probed` tests): a room lit by a lamp, one lit through a window the size of its wall and one lit by what glows, all of
   matt walls, are each as bright as traced with eight bounces to within 5 %, 5 % and 20 %, and every sixteenth of the picture to within a
   half. A closed room beside a bright one is lit by less than 0.3 % of it (`a_dark_room_beside_a_bright_one_stays_dark`) and one under a bright sky by less
   than half a thousandth (`a_closed_room_keeps_the_sky_out`), through walls of no thickness.
-- **By day a closed room of real walls still lets daylight in, which is a defect.** The tests above do not see it: theirs are lit by a lamp next door, or have walls that
-  run well past the corners. In a house of slabs 0.2 m thick, black when traced, what comes in outshines a lamp of 3000 lm in it: grey
-  all over, with white lines where walls, floor and boxes meet and white patches where the 2.5 m lattice takes over. The same house by night is as traced. The day is
-  some thousand times what is within, so a hundredth of the weight given to a probe outside is already ten times too much, and what it lights is then given back by
-  the probes inside. A mean and a square of distances cannot be that sure of a probe near a corner of the house, which sees past it one way and its wall
-  another. Tried together and not enough: asking from further toward the eye, weighing less by facing, and blending roots of light rather than light, which
-  halved what was burnt out of the picture, from 4.6 % of it to 2.3. What is inside has to be told by a ray and not by those distances.
+- **A closed house is dark at noon** (`closed` tests). In one of slabs 0.2 m thick with boxes in it, and in a hall of 30 m walked through, where all lattices but the last take
+  part, daylight comes to less than a ten thousandth of what a lamp of 3000 lm gives there, and in no pixel to a hundredth. With a doorway or a window in it, it is lit to within
+  62 % of the tracer, two of four views to within a sixth, where probes heard through the walls made up to twice too much
+  (`a_house_of_real_walls_is_lit_through_its_openings_and_not_through_its_walls`). What is left is the light of a doorway spread over the cell before it.
 - **Light is known no finer than its lattice.** A place nearer than a metre to a small thing that glows is lit as if it were further off, and what is
   smaller than a cell throws no shade of its own into what is given back.
 
@@ -793,15 +804,20 @@ together:
 
 | Pass | Sponza | Bistro, 92 lamps | Bistro in fog |
 |---|---|---|---|
-| `probed` | 0.19 | 0.57 | 0.95 |
-| `beyond` | 0.14 | 1.04 | 1.2 |
-| `shone` | 0.33 | 2.23 | 2.6 |
-| `shafted` | 0.26 | none | 2.47 |
-| `aired` | 0.62 | 0.47 | 0.51 |
-| the whole frame | 2.92 | 5.99 | 9.42 |
+| `walled` | 0.03 | 0.07 | 0.07 |
+| `probed` | 0.25 | 0.62 | 0.99 |
+| `beyond` | 0.15 | 1.12 | 1.17 |
+| `shone` | 0.47 | 2.76 | 2.94 |
+| `shafted` | 0.36 | none | 2.54 |
+| `aired` | 0.53 | 0.49 | 0.51 |
+| the whole frame | 3.22 | 6.77 | 9.9 |
+
+The walls about the probes are 0.24 of it in Sponza and 0.4 to 0.6 in Bistro, measured by turns with and without: some 0.1 to 0.5 for asking after them in `shone`, the rest
+for asking in `shafted` and `probed` and for `walled` itself. They are bytes, which the device turns to numbers for nothing, in records and not in a picture: four gathered from a picture
+took 0.3 ms longer in Bistro.
 
 **On a device that cannot trace rays**, which is refused today, the same atlases would be filled another way: a block's probes each drawn once by raster
-into a small picture of albedo, normal and depth by direction, of what does not move, and `probed` would read those and light them again where it now traces, with the maps of
+into a small picture of albedo, normal and depth by direction, of what does not move, which are the walls as they are kept now, and `probed` would read those and light them again where it now traces, with the maps of
 the sun and the lamps for its shadows. All that reads a probe would stay as it is. Nothing of that is built.
 
 ## What is drawn

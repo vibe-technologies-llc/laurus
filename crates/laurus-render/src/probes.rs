@@ -13,13 +13,14 @@ use crate::{
     heavens::knows_the_heavens,
     lasting::Given,
     painter::shows_the_world,
-    shaders::{Echo, Lattice, Lighting, Tier, probed, regrown, shone, steeped},
+    shaders::{Echo, Lattice, Lighting, Tier, probed, regrown, shone, steeped, walled},
     stood::{Ball, Disturbed},
     world::{Stock, World},
 };
 
 pub(crate) const TIERS: usize = 4;
 const METRES_BETWEEN_PROBES: [f64; TIERS] = [1.0, 2.5, 6.0, 15.0];
+const CELLS_OFF_ROUND_NUMBERS: f64 = 0.4863;
 const BLOCKS_OF_A_WINDOW: [i32; 3] = [5, 3, 5];
 const PROBES_ACROSS_A_BLOCK: i32 = 4;
 const PROBES_OF_A_BLOCK: u32 = 64;
@@ -30,6 +31,8 @@ const ECHOES_OF_A_PROBE: u64 = 80;
 const FEWEST_ROWS: u32 = 10;
 const MOST_ROWS: u32 = 20;
 const NO_SLOT: u32 = u32::MAX;
+const WALLS_OF_A_PROBE: u64 = 256;
+const NO_WALL: [u8; size_of::<u32>()] = 0xff7f_7f7f_u32.to_ne_bytes();
 const TURNS_KEPT_WHILE_UNASKED: u64 = 240;
 const TURNS_KEPT_WHILE_ROOM_IS_SHORT: u64 = 8;
 const BLOCKS_LIT_A_FRAME: usize = 24;
@@ -56,6 +59,7 @@ struct Held {
     slot: u32,
     lit: u32,
     plumbed: u32,
+    rounds: u32,
     asked: u64,
     last: u64,
 }
@@ -75,6 +79,7 @@ pub(crate) struct Probes {
     around: Kept,
     ahead: Kept,
     far: Kept,
+    walls: Kept,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -117,9 +122,11 @@ pub(crate) struct Atlases {
     around: Picture,
     ahead: Picture,
     far: Picture,
+    walls: Records,
 }
 
 pub(crate) struct Prober {
+    walled: Compute,
     probed: Compute,
     steeped: Compute,
     regrown: Compute,
@@ -143,6 +150,12 @@ const fn depth_of(rows: u32) -> Size {
     }
 }
 
+const fn walls_of(rows: u32) -> u64 {
+    (rows * BLOCKS_ACROSS_THE_ATLAS * PROBES_OF_A_BLOCK) as u64
+        * WALLS_OF_A_PROBE
+        * size_of::<u32>() as u64
+}
+
 fn metres_of_a_block(tier: usize) -> f64 {
     METRES_BETWEEN_PROBES[tier] * f64::from(PROBES_ACROSS_A_BLOCK)
 }
@@ -162,7 +175,7 @@ fn chance_of((tier, [x, y, z]): At, rounds: u32) -> u32 {
 }
 
 fn first_probe((tier, block): At) -> DVec3 {
-    (DVec3::from(block.map(f64::from)) * f64::from(PROBES_ACROSS_A_BLOCK) + 0.5)
+    (DVec3::from(block.map(f64::from)) * f64::from(PROBES_ACROSS_A_BLOCK) + CELLS_OFF_ROUND_NUMBERS)
         * METRES_BETWEEN_PROBES[usize::from(tier)]
 }
 
@@ -347,6 +360,7 @@ impl Known {
                     slot,
                     lit: 0,
                     plumbed: 0,
+                    rounds: 0,
                     asked: self.turn,
                     last: 0,
                 },
@@ -449,12 +463,14 @@ impl Known {
                     chance: chance_of(*at, held.last as u32),
                     share: share_of_new_light(held.lit),
                     share_of_depth: share_of_new_light(held.plumbed),
+                    rounds: held.rounds,
                 }
                 .bytes(),
             );
 
             held.lit += 1;
             held.plumbed += 1;
+            held.rounds = held.rounds.saturating_add(1);
             held.last = next.turn;
         }
 
@@ -499,6 +515,7 @@ impl Probes {
             && self
                 .far
                 .holds_a_picture_of(depth_of(rows), Format::TwoHalves)
+            && self.walls.holds_records_of(walls_of(rows))
     }
 
     pub(crate) fn follows(
@@ -549,7 +566,8 @@ fn is_asked_of(pass: &mut Pass<'_, '_>, told: &Told, atlases: Atlases) {
         .shares(shone::bound::SLOTS_OF_THE_LATTICE, &told.slots)
         .reads(shone::bound::PROBES_AROUND, atlases.around)
         .reads(shone::bound::PROBES_AHEAD, atlases.ahead)
-        .reads(shone::bound::PROBES_FAR, atlases.far);
+        .reads(shone::bound::PROBES_FAR, atlases.far)
+        .reads_records(shone::bound::PROBES_WALLS, atlases.walls);
 }
 
 pub(crate) fn knows_no_probes(pass: &mut Pass<'_, '_>, blank: Picture) {
@@ -557,7 +575,8 @@ pub(crate) fn knows_no_probes(pass: &mut Pass<'_, '_>, blank: Picture) {
         .is_given(shone::bound::SLOTS_OF_THE_LATTICE, &NO_SLOT.to_ne_bytes())
         .reads(shone::bound::PROBES_AROUND, blank)
         .reads(shone::bound::PROBES_AHEAD, blank)
-        .reads(shone::bound::PROBES_FAR, blank);
+        .reads(shone::bound::PROBES_FAR, blank)
+        .is_given(shone::bound::PROBES_WALLS, &NO_WALL);
 }
 
 pub(crate) fn knows_the_probes(
@@ -576,6 +595,7 @@ impl Prober {
         let device = gpu.device();
 
         Ok(Self {
+            walled: Compute::new(device, &walled::PROGRAM, &walled::COMPUTE_MAIN)?,
             probed: Compute::new(device, &probed::PROGRAM, &probed::COMPUTE_MAIN)?,
             steeped: Compute::new(device, &steeped::PROGRAM, &steeped::COMPUTE_MAIN)?,
             regrown: Compute::new(device, &regrown::PROGRAM, &regrown::COMPUTE_MAIN)?,
@@ -608,6 +628,7 @@ impl Prober {
                         Format::FourHalves,
                     )?,
                     far: graph.picture_staying_in(&probes.far, depth_of(now), Format::TwoHalves)?,
+                    walls: graph.records_staying_in(&probes.walls, walls_of(now))?,
                 },
                 true,
             ));
@@ -617,19 +638,22 @@ impl Prober {
             around: graph.picture_left_in(&probes.around, light_of(before), Format::FourHalves)?,
             ahead: graph.picture_left_in(&probes.ahead, light_of(before), Format::FourHalves)?,
             far: graph.picture_left_in(&probes.far, depth_of(before), Format::TwoHalves)?,
+            walls: graph.records_left_in(&probes.walls, walls_of(before))?,
         };
         let blank = Atlases::blank(graph, now);
         let mut pass = graph.compute(&self.regrown, light_of(before), &[]);
 
         pass.reads(regrown::bound::AROUND_BEFORE, had.around)
             .reads(regrown::bound::AHEAD_BEFORE, had.ahead)
-            .reads(regrown::bound::FAR_BEFORE, had.far);
+            .reads(regrown::bound::FAR_BEFORE, had.far)
+            .reads_records(regrown::bound::WALLS_BEFORE, had.walls);
 
         Some((
             Atlases {
                 around: pass.writes(regrown::bound::AROUND, blank.around),
                 ahead: pass.writes(regrown::bound::AHEAD, blank.ahead),
                 far: pass.writes(regrown::bound::FAR, blank.far),
+                walls: pass.writes_records(regrown::bound::WALLS, blank.walls),
             },
             false,
         ))
@@ -641,7 +665,7 @@ impl Prober {
         world: &'a World,
         (readied, probed): (&Readied, &Probed),
         given: &Given,
-        (harmonics, had): (Records, Option<Atlases>),
+        (harmonics, atlases): (Records, Atlases),
     ) -> Records {
         let probes = probed.blocks * PROBES_OF_A_BLOCK;
         let echoes = graph.records(
@@ -658,13 +682,34 @@ impl Prober {
             .reads_records(probed::bound::HARMONICS, harmonics);
         knows_the_heavens(&mut pass, &given.charts);
 
-        is_asked_of(
-            &mut pass,
-            &probed.before,
-            had.unwrap_or_else(|| Atlases::all_of(given.charts.sky)),
-        );
+        is_asked_of(&mut pass, &probed.before, atlases);
 
         pass.writes_records(probed::bound::ECHOES, echoes)
+    }
+
+    fn walls<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        (readied, probed): (&Readied, &Probed),
+        given: &Given,
+        (onto, builds_upon_them): (Records, bool),
+    ) -> Records {
+        let mut pass = graph.compute(
+            &self.walled,
+            over_groups(probed.blocks * PROBES_OF_A_BLOCK),
+            &[],
+        );
+
+        shows_the_world(&mut pass, world, readied);
+        pass.traces(walled::bound::TRACED, given.structure)
+            .is_given(walled::bound::LIGHTING, &probed.lit);
+
+        if builds_upon_them {
+            pass.writes_upon_records(walled::bound::WALLS, onto)
+        } else {
+            pass.writes_records(walled::bound::WALLS, onto)
+        }
     }
 
     pub(crate) fn lit<'a>(
@@ -683,18 +728,22 @@ impl Prober {
             return had;
         }
 
-        let echoes = self.echoes(
-            graph,
-            world,
-            (readied, probed),
-            given,
-            (harmonics, had.map(|(had, _)| had)),
-        );
         let onto = had.map_or_else(
             || Atlases::blank(graph, probed.next.rows),
             |(atlases, _)| atlases,
         );
-
+        let walls = self.walls(
+            graph,
+            world,
+            (readied, probed),
+            given,
+            (onto.walls, had.is_some()),
+        );
+        let heard = match had {
+            Some((had, _)) => Atlases { walls, ..had },
+            None => Atlases::knowing_only(walls, given.charts.sky),
+        };
+        let echoes = self.echoes(graph, world, (readied, probed), given, (harmonics, heard));
         let mut pass = graph.compute(
             &self.steeped,
             over_groups(probed.blocks * PROBES_OF_A_BLOCK),
@@ -716,12 +765,14 @@ impl Prober {
             around: writes(steeped::bound::AROUND, onto.around),
             ahead: writes(steeped::bound::AHEAD, onto.ahead),
             far: writes(steeped::bound::FAR, onto.far),
+            walls,
         };
 
         if !had.is_some_and(|(_, stays)| stays) {
             graph.keep_picture(atlases.around, &probes.around);
             graph.keep_picture(atlases.ahead, &probes.ahead);
             graph.keep_picture(atlases.far, &probes.far);
+            graph.keep_records(atlases.walls, &probes.walls);
         }
 
         atlases
@@ -729,11 +780,12 @@ impl Prober {
 }
 
 impl Atlases {
-    const fn all_of(blank: Picture) -> Self {
+    const fn knowing_only(walls: Records, blank: Picture) -> Self {
         Self {
             around: blank,
             ahead: blank,
             far: blank,
+            walls,
         }
     }
 
@@ -742,6 +794,7 @@ impl Atlases {
             around: graph.picture(light_of(rows), Format::FourHalves),
             ahead: graph.picture(light_of(rows), Format::FourHalves),
             far: graph.picture(depth_of(rows), Format::TwoHalves),
+            walls: graph.records(walls_of(rows)),
         }
     }
 }

@@ -32,7 +32,7 @@ struct Look
     bool isOfTheSky;
 };
 
-float3 givenBackBy(Surface surface, float3 along)
+float3 givenBackBy(Surface surface, float3 along, float far)
 {
     Lobes lobes = lobesOf(surface, -along);
     Asked asked;
@@ -42,6 +42,7 @@ float3 givenBackBy(Surface surface, float3 along)
     asked.normal = surface.normal;
     asked.mirrored = surface.normal;
     asked.from = -along;
+    asked.metresClear = far;
     asked.looksBehind = lobes.letsThrough > 0.0;
     asked.looksAhead = false;
 
@@ -150,7 +151,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
         Lobes lobes = lobesOf(surface, -along);
 
         look.light += through
-            * (arrivingAt(surface, lobes, CANDIDATES, chance) + givenBackBy(surface, along));
+            * (arrivingAt(surface, lobes, CANDIDATES, chance) + givenBackBy(surface, along, hit.far));
 
         return look;
     }

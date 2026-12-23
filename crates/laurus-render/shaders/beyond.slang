@@ -62,14 +62,14 @@ struct Filling
     }
 };
 
-float3 givenBackWithin(Filling filling, Surface surface, Lobes lobes, inout Chance chance)
+float3 givenBackWithin(Filling filling, Surface surface, Lobes lobes, float far, inout Chance chance)
 {
     float3 seen = onTheScreen(surface.place);
     uint2 pixel = uint2(clamp(seen.xy, 0.0, float2(frame.size) - 1.0));
 
     return sunByARay(surface, lobes, chance)
         + fromTheLamps(pixel, 1.0 / seen.z, surface, lobes) * filling.passedDownTo(surface.place)
-        + fromAround(surface, lobes).light;
+        + fromAround(surface, lobes, far).light;
 }
 
 float3 skySeenFrom(float3 from, float3 along)
@@ -142,7 +142,7 @@ float3 seenThrough(Surface surface, Lobes lobes, float width, inout Chance chanc
             Footprint.ofARay(width / max(abs(dot(surface.facing, along)), 0.1)),
             -along);
         lobes = lobesOf(surface, -along);
-        found += through * (surface.glow + givenBackWithin(filling, surface, lobes, chance));
+        found += through * (surface.glow + givenBackWithin(filling, surface, lobes, hit.far, chance));
 
         if (lobes.through < LEAST_LET_THROUGH)
         {

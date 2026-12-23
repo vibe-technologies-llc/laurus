@@ -40,7 +40,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         Surface surface = surfaceAt(pixel, through * far);
         Lobes lobes = lobesOf(surface, -along);
-        Surrounded around = fromAround(surface, lobes);
+        Surrounded around = fromAround(surface, lobes, length(surface.place));
 
         found = surface.glow + beheld[pixel].rgb
             + (isGrazedByTheSun(surface) ? float3(0.0) : fromTheSun(surface, lobes))
