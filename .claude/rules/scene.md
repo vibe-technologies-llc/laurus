@@ -157,6 +157,23 @@ spot = { inner = 20.0, outer = 45.0 }
   as a real one does, so a tint is read as written only near daylight. A lamp is reached by its strongest channel
   (`reach_of`), so a deep blue one is heeded some three and a half times as far as a white one of as many lumens, and costs
   accordingly. `scenes/gels.toml` shows it.
+- **A `lamp` may have a `profile` and a `spot` a `picture`** (*Lamps that throw a pattern* in `render.md`): an IES file of how a real lamp was measured, and a picture it shines through, a stencil or a
+  slide in colour. Unsaid there is neither, and a lamp from before them is written as it was
+  (`a_lamp_from_before_it_threw_anything_is_written_as_it_was_and_one_that_does_goes_through`). `scenes/stencils.toml` shows both.
+  - **A profile spreads the lamp's own `lumens` over directions**, so one put for another changes where the light goes and never how much there is
+    (`a_profile_spreads_the_lumens_of_a_lamp_and_changes_not_how_much_light_there_is`). What the file says the real lamp gives is told in the log once as it is read, for whoever wants
+    to write that; a switch between the two would be a second meaning of `lumens`. **A picture takes light away** as a stencil does: `lumens` are of the lamp behind it, and what is clear in it is black.
+  - **What is straight ahead is where the entity faces**, of a bare lamp too: a profile's straight down is ahead, so a lamp in a ceiling is pitched to -90, its first plane lies to the lamp's right and
+    a quarter turn on is up. A picture falls upright for whoever looks the way the lamp shines, its shorter side as wide as the cone and no more than 150 degrees, and `roll` turns either
+    (`a_stencil_falls_upright_on_a_wall_and_turns_with_the_roll_of_its_lamp`).
+  - A bare lamp takes no picture: a lantern cut in patterns is a thing with holes, whose shadows throw them already, from where they are.
+  - **`PatternsOfLamps` brings what all lamps throw** (`lamps.rs`), as `GradingTables` does tables: on a thread, named by its file, followed as it is written. A scene opened to be played waits for
+    them; a lamp given another keeps throwing the one before until that is here, one that threw none shines on as it did, and one first seen with a file still to come shines once it has it, so nothing flashes bare. One that is missing or makes no sense
+    leaves the lamp as it is without it and is said once
+    (`what_a_lamp_throws_is_followed_as_it_is_written_and_a_lamp_that_lacks_it_shines_as_without`). A picture is cooked ahead as a decal's is, at most `MOST_ACROSS_A_THROWN_PICTURE` texels of it held, and not
+    streamed, since every lamp in reach asks for it; a profile is exported as the plain file it is (`what_lamps_throw_is_carried_in_an_export`).
+  - Scripts set both, and a lane does, its keys naming files in quotes
+    (`a_script_and_a_lane_change_what_a_lamp_throws_and_a_save_keeps_it`, `cutscenes.md`).
 - **`static` says a thing never moves** (`Static`): it is lit as still, which is what a cache of bounced light is made of.
   Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` or a `walker` however far up, is
   lit as what moves, and that is said in the log once (`what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body`);

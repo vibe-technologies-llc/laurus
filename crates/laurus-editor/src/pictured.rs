@@ -487,6 +487,7 @@ impl Pictured {
             | Kind::Script
             | Kind::Font
             | Kind::Table
+            | Kind::Profile
             | Kind::Effect
             | Kind::Shader
             | Kind::Values => None,

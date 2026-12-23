@@ -8,8 +8,8 @@ use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Effect, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles,
-    Registry, Resolved, Scene, Sky, Sprite, Strewn, Terrain, Tilemap, Value, View, Wears,
+    Decal, Dress, Effect, Flat, Ground, Lamp, MadeClip, Material, MaterialFile, Model, Particles,
+    Registry, Resolved, Scene, Sky, Spot, Sprite, Strewn, Terrain, Tilemap, Value, View, Wears,
     effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
@@ -20,6 +20,7 @@ use crate::{
     export::GAME,
     films::Video,
     game::Game,
+    lamps::{picture_of_a_spot, profile_of_a_lamp},
     materials::{material_among, pictures_of_a_material},
     models::{broken::looked_through_as_written, made::FilesOfClips},
     motion::Motion,
@@ -42,9 +43,9 @@ use crate::{
 
 const DEEPEST: usize = 32;
 const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 22] = [
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 23] = [
     "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
-    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube",
+    "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube", "ies",
 ];
 
 #[derive(Debug, Default)]
@@ -228,6 +229,12 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity
                     .part::<View>()
                     .and_then(|view| table_of_a_view(&view).map(str::to_owned)),
+                entity
+                    .part::<Lamp>()
+                    .and_then(|lamp| profile_of_a_lamp(&lamp).map(str::to_owned)),
+                entity
+                    .part::<Spot>()
+                    .and_then(|spot| Some(picture_of_a_spot(&spot)?.file.to_owned())),
             ]
             .into_iter()
             .flatten()
@@ -262,11 +269,16 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<Pictured<String>> {
                 .part::<Decal>()
                 .map(|decal| pictures_of_a_decal(&decal).map(Pictured::owned));
 
+            let thrown = entity
+                .part::<Spot>()
+                .and_then(|spot| picture_of_a_spot(&spot).map(Pictured::owned));
+
             [ground, sprite, tilemap, decal]
                 .into_iter()
                 .flatten()
                 .flatten()
                 .chain(particles)
+                .chain(thrown)
         })
         .filter(|picture| !picture.file.is_empty())
         .collect()

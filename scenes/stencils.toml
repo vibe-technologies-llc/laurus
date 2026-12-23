@@ -1,0 +1,58 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -30.0
+
+[fog]
+visibility = 120.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.backdrop]
+place.at = [0.0, 1.8, -1.2]
+model.file = "models/backdrop.glb"
+
+[entities.figure]
+place = { at = [-1.1, 0.0, 0.2], bearing = 200.0 }
+model.file = "models/figure.glb"
+
+[entities.crate]
+place = { at = [2.6, 0.5, 0.1], bearing = 24.0 }
+model.file = "models/crate.glb"
+
+[entities.window]
+name = "The light of a window"
+place = { at = [-5.6, 3.4, 5.2], bearing = 36.0, pitch = -14.0, roll = -4.0 }
+lamp = { lumens = 5200.0, kelvin = 5200.0, radius = 0.02 }
+spot = { inner = 22.0, outer = 23.0, picture = "stencils/window.png" }
+
+[entities.rose]
+name = "A slide of coloured glass"
+place = { at = [1.0, 4.6, 3.4], bearing = -10.0, pitch = -64.0, roll = 12.0 }
+lamp = { lumens = 5200.0, kelvin = 6000.0, radius = 0.02 }
+spot = { inner = 17.0, outer = 18.0, picture = "stencils/rose.png" }
+
+[entities.first]
+name = "A downlight as it was measured"
+place = { at = [1.3, 3.3, -0.62], pitch = -90.0 }
+lamp = { lumens = 160.0, kelvin = 2900.0, profile = "stencils/downlight.ies" }
+
+[entities.second]
+place = { at = [2.4, 3.3, -0.62], pitch = -90.0 }
+lamp = { lumens = 160.0, kelvin = 2900.0, profile = "stencils/downlight.ies" }
+
+[entities.third]
+place = { at = [3.5, 3.3, -0.62], pitch = -90.0 }
+lamp = { lumens = 160.0, kelvin = 2900.0, profile = "stencils/downlight.ies" }
+
+[entities.looking]
+name = "From the front"
+place = { at = [0.3, 1.8, 6.6], pitch = -6.0 }
+view.field = 40.0

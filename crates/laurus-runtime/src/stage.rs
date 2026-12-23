@@ -35,8 +35,8 @@ use laurus_platform::Size;
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
     Found, Gpu, Grading, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines,
-    Overlay, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Shutter, Sky, Stars,
-    Streaming, Studio, Track, Trod, View, Weather, Wind, World,
+    Overlay, Pattern, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured, Shutter,
+    Sky, Stars, Streaming, Studio, Track, Trod, View, Weather, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
@@ -80,6 +80,7 @@ use crate::{
     game::{Asked, Bound, Game, Revealed, Seat},
     interface::Screen,
     jolts::as_it_is_shaken,
+    lamps::{PatternsOfLamps, Thrown},
     lenses::{kept_in_focus, lens_of, shutter_of},
     models::{
         Dressing, Guise, METERED, Models, Named, Needed, light_through,
@@ -220,6 +221,7 @@ pub struct Stage {
     of_decals: PicturesOfDecals,
     of_the_sky: PictureOfTheSky,
     tables: GradingTables,
+    of_lamps: PatternsOfLamps,
     angle_of_a_pixel: f32,
     looked_at: Option<DVec3>,
     scripts: ScriptFiles,
@@ -433,17 +435,29 @@ fn wind_of(wind: &scene::Wind, blown_before: DVec2, passed: f64, seconds: f64) -
     }
 }
 
-fn lamp_of(lamp: &scene::Lamp, spot: Option<&Spot>, standing: &Standing) -> Lamp {
+fn lamp_of(
+    lamp: &scene::Lamp,
+    spot: Option<&Spot>,
+    standing: &Standing,
+    Thrown { picture, profile }: Thrown,
+) -> Lamp {
+    let times_its_mean = profile.map_or(1.0, |spread| spread.times_its_mean_at_the_most);
+    let throws = picture.is_some() || profile.is_some();
+
     Lamp {
         at: standing.at,
         toward: standing.toward(Vec3::NEG_Z),
-        candela: light_through(lamp.kelvin, lamp.tint) * (lamp.lumens / FOUR_PI),
+        candela: light_through(lamp.kelvin, lamp.tint) * (lamp.lumens / FOUR_PI * times_its_mean),
         radius: lamp.radius,
         cone: spot.map(|spot| Cone {
             inner: spot.inner.min(spot.outer).to_radians(),
             outer: spot.outer.to_radians(),
         }),
-        pattern: None,
+        pattern: throws.then(|| Pattern {
+            right: standing.toward(Vec3::X),
+            picture,
+            profile: profile.map(|spread| spread.over),
+        }),
     }
 }
 
@@ -808,8 +822,10 @@ impl Stage {
             PicturesOfParticles::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_decals =
             PicturesOfDecals::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
-        let of_the_sky = PictureOfTheSky::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let of_the_sky =
+            PictureOfTheSky::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let tables = GradingTables::kept_in(roots.clone(), &watcher);
+        let of_lamps = PatternsOfLamps::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
@@ -914,6 +930,7 @@ impl Stage {
             of_decals,
             of_the_sky,
             tables,
+            of_lamps,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             looked_at: None,
             scripts,
@@ -958,6 +975,9 @@ impl Stage {
             stage
                 .tables
                 .follow_until_all_is_here(&mut stage.game.world, &mut stage.world);
+            stage
+                .of_lamps
+                .follow_until_all_is_here(&mut stage.game.world, &mut stage.world);
         }
 
         stage.gather(Duration::ZERO);
@@ -987,6 +1007,7 @@ impl Stage {
             .or_else(|| self.of_decals.is_bringing())
             .or_else(|| self.of_the_sky.is_bringing())
             .or_else(|| self.tables.is_bringing())
+            .or_else(|| self.of_lamps.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
@@ -1000,6 +1021,7 @@ impl Stage {
             .chain(self.of_decals.missing())
             .chain(self.of_the_sky.missing())
             .chain(self.tables.missing())
+            .chain(self.of_lamps.missing())
             .cloned()
             .collect()
     }
@@ -1900,6 +1922,8 @@ impl Stage {
             .follow_until_it_is_here(&mut self.game.world, &mut self.world);
         self.tables
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        self.of_lamps
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         self.sounds.wait_for_what_is_being_read();
 
         let plays = !self.is_still();
@@ -2100,6 +2124,12 @@ impl Stage {
             self.tables.follow(&mut self.game.world, &mut self.world);
         }
 
+        {
+            let _lamps = span("follow what lamps throw");
+
+            self.of_lamps.follow(&mut self.game.world, &mut self.world);
+        }
+
         let cued = self.is_still().then(|| self.films_at_the_moment());
 
         {
@@ -2131,6 +2161,7 @@ impl Stage {
             of_particles,
             of_decals,
             of_the_sky,
+            of_lamps,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -2203,14 +2234,16 @@ impl Stage {
 
         drop(strews);
 
-        let mut standing_lamps =
-            world.query_filtered::<(&scene::Lamp, Option<&Spot>, &Standing), Without<Afar>>();
+        let mut standing_lamps = world
+            .query_filtered::<(Entity, &scene::Lamp, Option<&Spot>, &Standing), Without<Afar>>();
 
-        shown.lamps.extend(
-            standing_lamps
-                .iter(world)
-                .map(|(lamp, spot, standing)| lamp_of(lamp, spot, standing)),
-        );
+        shown.lamps.extend(standing_lamps.iter(world).filter_map(
+            |(entity, lamp, spot, standing)| {
+                let thrown = of_lamps.thrown_by(entity, lamp, spot)?;
+
+                Some(lamp_of(lamp, spot, standing, thrown))
+            },
+        ));
 
         let mut standing_murks = world.query_filtered::<(&scene::Murk, &Standing), Without<Afar>>();
 

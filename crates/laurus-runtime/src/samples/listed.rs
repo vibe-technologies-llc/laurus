@@ -206,6 +206,11 @@ pub const SAMPLES: &[Sample] = &[
         "Two tinted spots that cross on a wall, and a green glow at its foot",
     ),
     Sample::of(
+        "stencils",
+        "Lamps that throw patterns",
+        "The bars of a window on a wall, a slide of coloured glass on the floor and lamps as they were measured",
+    ),
+    Sample::of(
         "tunes",
         "Music in layers",
         "A piece whose parts come in by where one stands, and turns into a storm",

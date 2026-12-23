@@ -324,6 +324,7 @@ crate::part! {
         kelvin: f32 = 2700.0, LIGHT_OF_A_BODY, "The colour of its light, in kelvin.";
         radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m"), "How large the light itself is, in metres, which softens its shadows.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour of a gel before it, which colours its light and leaves it as many lumens; black gives none.";
+        profile: String = String::new(), Kind::Text, "The file of how a real lamp was measured, an IES file (LM-63), which spreads its lumens over every way as that lamp gives them; straight down as measured is the way its entity faces, so a lamp in a ceiling is pitched to -90. Nothing shines alike every way.";
     },
     shown: {
         "" [
@@ -332,6 +333,9 @@ crate::part! {
             tint,
             radius as "Source size" in 0.0 .. 1.0,
         ]
+        "Measured" [
+            profile as "File",
+        ]
     }
 }
 
@@ -339,11 +343,15 @@ crate::part! {
     "spot" => Spot says "Makes a lamp a cone of light that shines the way its entity faces." {
         inner: f32 = 20.0, Kind::number(0.0, 90.0, "°"), "How far from its middle the light is still at full strength, in degrees.";
         outer: f32 = 40.0, Kind::number(0.0, 90.0, "°"), "How far from its middle the light has gone out, in degrees.";
+        picture: String = String::new(), Kind::Text, "The file of a picture it shines through, as a stencil or a slide: white lets all of its light by and black none. It falls upright for whoever looks the way the lamp shines, its shorter side as wide as the whole cone, and the roll of its entity turns it. Nothing for none.";
     },
     shown: {
         "" [
             inner as "Inner angle",
             outer as "Outer angle",
+        ]
+        "Shines through" [
+            picture as "File",
         ]
     }
 }

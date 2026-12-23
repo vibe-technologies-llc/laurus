@@ -2134,7 +2134,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 38] = [
+    const NAMED: [(&str, &str, FileKind); 40] = [
         (NODE, FILE, FileKind::Picture),
         (NODE, NAMES_AN_EFFECT, FileKind::Effect),
         ("effect", FILE, FileKind::Effect),
@@ -2154,6 +2154,8 @@ pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("strewn", "model", FileKind::Model),
         ("sky", "picture", FileKind::Sky),
         ("view", "table", FileKind::Table),
+        ("lamp", "profile", FileKind::Profile),
+        ("spot", "picture", FileKind::Picture),
         ("sprite", "picture", FileKind::Picture),
         ("sprite", "normals", FileKind::Picture),
         ("sprite", "glow", FileKind::Picture),

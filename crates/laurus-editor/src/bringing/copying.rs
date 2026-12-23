@@ -280,6 +280,7 @@ const fn folder_of(kind: Kind) -> &'static str {
         Kind::Font => "fonts",
         Kind::Sky => "skies",
         Kind::Table => "tables",
+        Kind::Profile => "profiles",
         Kind::Material => "materials",
         Kind::Effect => "effects",
         Kind::Shader => "shaders",

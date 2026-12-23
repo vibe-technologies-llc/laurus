@@ -2022,7 +2022,13 @@ impl Bench {
                 Ok(document.add(&called_after(&found.file), written, among))
             }
 
-            Kind::Font | Kind::Sky | Kind::Table | Kind::Material | Kind::Shader | Kind::Values => {
+            Kind::Font
+            | Kind::Sky
+            | Kind::Table
+            | Kind::Profile
+            | Kind::Material
+            | Kind::Shader
+            | Kind::Values => {
                 return;
             }
 

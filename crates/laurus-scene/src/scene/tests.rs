@@ -230,6 +230,36 @@ fn grain_goes_through_a_world_and_back_and_a_scene_without_it_is_written_as_it_w
 }
 
 #[test]
+fn a_lamp_from_before_it_threw_anything_is_written_as_it_was_and_one_that_does_goes_through() {
+    let registry = Registry::default();
+    let plain = "laurus = \"scene\"\nversion = 1\n\n[entities.lantern]\nlamp = { kelvin = 3200.0, lumens = 900.0 }\nspot = { inner = 12.0, outer = 30.0 }\n";
+    let throwing = "laurus = \"scene\"\nversion = 1\n\n[entities.lantern]\nlamp = { lumens = 900.0, profile = \"downlight.ies\" }\nspot = { outer = 30.0, picture = \"leaves.png\" }\n";
+    let thrown_in = |scene: &Scene| {
+        let lantern = &scene.entities[&id("lantern")];
+
+        [
+            lantern.part::<Lamp>().expect("a lamp").profile,
+            lantern.part::<Spot>().expect("a spot").picture,
+        ]
+    };
+
+    for (text, throws) in [
+        (plain, ["", ""]),
+        (throwing, ["downlight.ies", "leaves.png"]),
+    ] {
+        let scene = Scene::read(text, &registry).expect("a scene");
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        scene.spawned(&mut world, &registry).expect("a world");
+
+        assert_eq!(scene.written(&registry), text);
+        assert_eq!(Scene::of(&mut world, &registry), scene);
+        assert_eq!(thrown_in(&scene), throws);
+    }
+}
+
+#[test]
 fn a_view_from_before_it_could_be_graded_is_written_as_it_was_and_one_that_is_goes_through() {
     let registry = Registry::default();
     let plain = "laurus = \"scene\"\nversion = 1\n\n[entities.front]\nview = { field = 40.0, stops = 9.5 }\n";
@@ -567,6 +597,7 @@ fn a_number_is_written_as_a_person_would_write_it() {
         .with(&Spot {
             inner: 10.0,
             outer: 33.3,
+            ..Spot::default()
         });
     let scene = Scene {
         entities: [(id("here"), written)].into(),

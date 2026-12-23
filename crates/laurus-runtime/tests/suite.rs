@@ -36,6 +36,7 @@ mod packs;
 mod parallax;
 mod parkour;
 mod particles;
+mod patterned;
 mod presenting;
 mod recording;
 mod regions;

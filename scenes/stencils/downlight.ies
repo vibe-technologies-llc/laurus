@@ -1,0 +1,12 @@
+IESNA:LM-63-2002
+[TEST] none: written by hand for a sample
+[TESTLAB] none
+[LUMINAIRE] A downlight with a bright middle and a ring about it
+TILT=NONE
+1 1000 1 19 1 1 2 -0.1 0 0
+1 1 12
+0 5 10 15 20 25 30 35 40 45
+50 55 60 65 70 75 80 85 90
+0
+1000 985 930 800 610 430 310 255 232 190
+128 74 42 23 12 6 3 1 0

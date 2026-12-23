@@ -37,6 +37,7 @@ pub enum Kind {
     Font,
     Sky,
     Table,
+    Profile,
     Material,
     Effect,
     Shader,
@@ -73,7 +74,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -83,6 +84,7 @@ impl Kind {
         Self::Font,
         Self::Sky,
         Self::Table,
+        Self::Profile,
         Self::Material,
         Self::Effect,
         Self::Shader,
@@ -104,6 +106,7 @@ impl Kind {
             "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => Some(Self::Picture),
             "exr" | "hdr" => Some(Self::Sky),
             "cube" => Some(Self::Table),
+            "ies" => Some(Self::Profile),
             "webm" | "mkv" => Some(Self::Video),
             "ttf" | "otf" => Some(Self::Font),
             _ => None,
@@ -121,6 +124,7 @@ impl Kind {
             Self::Font => "Fonts",
             Self::Sky => "Skies",
             Self::Table => "Colour tables",
+            Self::Profile => "Lamp profiles",
             Self::Material => "Materials",
             Self::Effect => "Effects",
             Self::Shader => "Shaders",
@@ -139,6 +143,7 @@ impl Kind {
             Self::Font => "font",
             Self::Sky => "sky",
             Self::Table => "table",
+            Self::Profile => "lamp profile",
             Self::Material => "material",
             Self::Effect => "effect",
             Self::Shader => "shader",
@@ -156,6 +161,7 @@ impl Kind {
             Self::Video => Icon::Film,
             Self::Font => Icon::Font,
             Self::Sky | Self::Table => Icon::Picture,
+            Self::Profile => Icon::Lamp,
             Self::Material => Icon::Ball,
             Self::Effect => Icon::Fire,
             Self::Values => Icon::Adjust,
@@ -165,7 +171,13 @@ impl Kind {
     pub const fn stands_in_a_scene(self) -> bool {
         !matches!(
             self,
-            Self::Font | Self::Sky | Self::Table | Self::Material | Self::Shader | Self::Values
+            Self::Font
+                | Self::Sky
+                | Self::Table
+                | Self::Profile
+                | Self::Material
+                | Self::Shader
+                | Self::Values
         )
     }
 
@@ -484,6 +496,15 @@ mod tests {
         }
 
         assert!(!Kind::Table.stands_in_a_scene());
+    }
+
+    #[test]
+    fn a_profile_of_a_lamp_is_a_kind_of_its_own_and_stands_nowhere() {
+        for file in ["downlight.ies", "lamps/Street.IES"] {
+            assert_eq!(Kind::of(file.as_ref()), Some(Kind::Profile), "{file}");
+        }
+
+        assert!(!Kind::Profile.stands_in_a_scene());
     }
 
     #[test]

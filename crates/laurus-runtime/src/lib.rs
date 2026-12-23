@@ -68,6 +68,7 @@ mod jolts;
 #[cfg(target_os = "linux")]
 mod latency;
 
+mod lamps;
 mod lenses;
 #[cfg(target_os = "linux")]
 mod lips;
