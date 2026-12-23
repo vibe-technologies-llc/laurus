@@ -1601,6 +1601,18 @@ A material may be worked out by code that was compiled after the engine was buil
 - **Code is joined to what answers it by our own hands** (`code::joined`): `launched/answered.slang` is compiled with the engine, holds everything code may ask for
   and has one hollow function; what a project's compiled to is put in its place, SPIR-V into SPIR-V, once it was checked (`Refused`). So the shape of the frame's
   bindings may change with the engine, and what a project cooked need not. The seam is a list of plain numbers (`SEAM`), and holds no struct.
+- **No call goes on without an end** (`code/bounded.rs`). A card that does not come back is reset and the device is lost, so each loop is made to count as code is
+  checked: where a turn begins, what the turn weighs is taken from what is left of `MOST_A_CALL_GOES_THROUGH`, and where that is too little the function returns.
+  The number left is a variable of the hook, handed by pointer to every function that counts, so loops within loops and loops in what a loop calls draw on one
+  budget. A turn weighs the words of its instructions, and more for what takes a card longer: a question asked of us, a matrix, a division, a function of the set, a
+  place in an array found by a number, an array held whole. Recursion is refused, as is a function that gives a pointer.
+- **Leaving is by returning, not by the loop's own way out**, so no value that way out would hand on has to be made up. The hook then puts back what it was handed,
+  and `worksOut` finds `NOT_WORKED_OUT` where the reflectance would be and leaves the plain look standing.
+- **A loop that is seen to end is left as it was written, to the bit** (`Turns`): one local variable set to a constant before it, moved on by a constant in one place each turn
+  goes through once, and tested against a constant where each turn passes. Such a loop multiplies what its turns weigh, and is counted after all where that is over a
+  quarter of the budget. That is no saving of the count itself: a counted loop is no longer unrolled by the driver, and its sums then round otherwise. None of the loops of
+  `scenes/worked.toml` is counted
+  (`a_loop_that_is_left_uncounted_ends_whatever_it_begins_steps_and_stops_at`, `a_loop_whose_number_may_not_move_on_as_it_says_is_counted`).
 - **It is linked behind the frame** (`device.compiling_behind`): until a new code is linked its material looks as it was told to
   (`until_its_code_is_ready_a_material_looks_as_it_was_told_to`), and the pipelines there were are drawn with. Values are written with nothing linked
   (`values_are_set_anew_with_nothing_joined_and_other_code_once_it_is_ready`). A capture waits for it.
@@ -1622,6 +1634,10 @@ What it costs, on a Radeon RX 9070 XT at 1920 by 1080, in ms a frame:
 The plain ones are not the slower: their glowing squares are aimed at, which the ones of code cannot be. So the cost is in being called at all, half a millisecond in
 `surface` where all of the screen is, and hardly in how many there are. One ball of code among plain things costs nothing that can be told from the noise of the
 whole frame. Ten codes seen for the first time are linked in 0.4 to 0.7 s and fifty in 2.9; from what was kept for the next start fifty take less than 70 ms.
+**What the budget comes to**, on the same card: a loop through 64 layers of relief, three looks each, needs an eighth of it and one of 256 layers a half. All of a screen of
+1920 by 1080 on code that never ends takes 9 to 41 ms a frame traced by paths, and the dearest found, which reads and writes places of an array found by numbers, 0.42 s and
+1.4 s at 3840 by 2160; the system resets a card after ten. Counting costs the relief 1 to 3 % of `surface`, and code whose loops are seen to end nothing.
+
 **From a text saved to its picture** goes 1.2 to 1.5 s on a busy machine and about 0.4 s of work: up to half a second until the file is found the same
 twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the engine.
 

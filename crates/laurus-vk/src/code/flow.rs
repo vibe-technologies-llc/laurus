@@ -7,10 +7,11 @@ use super::{
 };
 
 const DEEPEST_BRANCHES: usize = 256;
+const UNROLLED_OR_NOT: u32 = 3;
 
-struct Block<'a> {
-    steps: &'a [Step],
-    goes_to: Vec<usize>,
+pub struct Block<'a> {
+    pub steps: &'a [Step],
+    pub goes_to: Vec<usize>,
 }
 
 enum Construct {
@@ -117,7 +118,7 @@ impl Walk<'_, '_> {
             let merges = block.steps.len().checked_sub(2).map(|at| &block.steps[at]);
 
             match merges.map(|step| (step.op, step.operands.as_slice())) {
-                Some((op::SELECTION_MERGE, [merge, ..])) if ends.op != op::BRANCH => {
+                Some((op::SELECTION_MERGE, [merge, ..])) => {
                     let merge = self.numbered(*merge)?;
 
                     self.within.push(if ends.op == op::SWITCH {
@@ -133,7 +134,7 @@ impl Walk<'_, '_> {
                     at = merge;
                 }
 
-                Some((op::LOOP_MERGE, [merge, goes_on, ..])) if ends.op != op::SWITCH => {
+                Some((op::LOOP_MERGE, [merge, goes_on, ..])) => {
                     let [merge, goes_on] = [self.numbered(*merge)?, self.numbered(*goes_on)?];
 
                     self.within.push(Construct::Loop { merge, goes_on });
@@ -160,7 +161,7 @@ impl Walk<'_, '_> {
     }
 }
 
-fn blocks_of(steps: &[Step]) -> Result<(Vec<Block<'_>>, BTreeMap<u32, usize>)> {
+pub fn blocks_of(steps: &[Step]) -> Result<(Vec<Block<'_>>, BTreeMap<u32, usize>)> {
     let first = steps
         .iter()
         .position(|step| step.op == op::LABEL)
@@ -197,8 +198,18 @@ fn blocks_of(steps: &[Step]) -> Result<(Vec<Block<'_>>, BTreeMap<u32, usize>)> {
                         !spans.is_empty() || steps[at - 1].op != op::VARIABLE && at - 1 != from
                     }
 
-                    op::SELECTION_MERGE | op::LOOP_MERGE => {
-                        steps.get(at + 1).is_none_or(|next| !ends_a_block(next.op))
+                    op::SELECTION_MERGE => steps
+                        .get(at + 1)
+                        .is_none_or(|next| !matches!(next.op, op::BRANCH_IF | op::SWITCH)),
+
+                    op::LOOP_MERGE => {
+                        let is_said_plainly =
+                            matches!(step.operands.as_slice(), [_, _, ..=UNROLLED_OR_NOT]);
+
+                        !is_said_plainly
+                            || steps
+                                .get(at + 1)
+                                .is_none_or(|next| !matches!(next.op, op::BRANCH | op::BRANCH_IF))
                     }
 
                     _ => false,
@@ -236,7 +247,7 @@ fn blocks_of(steps: &[Step]) -> Result<(Vec<Block<'_>>, BTreeMap<u32, usize>)> {
     Ok((blocks, numbered))
 }
 
-fn come_from(blocks: &[Block<'_>]) -> Vec<BTreeSet<usize>> {
+pub fn come_from(blocks: &[Block<'_>]) -> Vec<BTreeSet<usize>> {
     let mut from = vec![BTreeSet::new(); blocks.len()];
 
     for (at, block) in blocks.iter().enumerate() {
@@ -327,14 +338,24 @@ fn ruled_by(blocks: &[Block<'_>], from: &[BTreeSet<usize>]) -> Vec<Option<usize>
     }
 }
 
+pub struct Rules(Vec<Option<usize>>);
+
 struct Made<'a> {
     at: BTreeMap<u32, (usize, usize)>,
-    rules: &'a [Option<usize>],
+    rules: &'a Rules,
     given: &'a Given,
 }
 
-impl Made<'_> {
-    fn rules_over(&self, ruler: usize, block: usize) -> bool {
+impl Rules {
+    pub fn of(blocks: &[Block<'_>]) -> Self {
+        Self(ruled_by(blocks, &come_from(blocks)))
+    }
+
+    fn is_reached(&self, block: usize) -> bool {
+        self.0[block].is_some()
+    }
+
+    pub fn rules_over(&self, ruler: usize, block: usize) -> bool {
         let mut at = block;
 
         loop {
@@ -342,17 +363,19 @@ impl Made<'_> {
                 return true;
             }
 
-            match self.rules[at] {
+            match self.0[at] {
                 Some(above) if above != at => at = above,
                 _ => return false,
             }
         }
     }
+}
 
+impl Made<'_> {
     fn is_there_at(&self, id: u32, (block, nth): (usize, usize)) -> bool {
         match self.at.get(&id) {
             Some((made_in, made_at)) if *made_in == block => *made_at < nth,
-            Some((made_in, _)) => self.rules_over(*made_in, block),
+            Some((made_in, _)) => self.rules.rules_over(*made_in, block),
             None => !self.given.contains_key(&id),
         }
     }
@@ -365,7 +388,7 @@ fn everything_is_made_before_it_is_used(
     given: &Given,
 ) -> bool {
     let from = come_from(blocks);
-    let rules = ruled_by(blocks, &from);
+    let rules = Rules(ruled_by(blocks, &from));
     let parameters: BTreeSet<u32> = steps
         .iter()
         .filter(|step| step.op == op::PARAMETER)
@@ -391,7 +414,7 @@ fn everything_is_made_before_it_is_used(
 
     blocks.iter().enumerate().all(|(block, held)| {
         held.steps.iter().enumerate().all(|(nth, step)| {
-            if rules[block].is_none() {
+            if !rules.is_reached(block) {
                 return true;
             }
 
@@ -406,7 +429,7 @@ fn everything_is_made_before_it_is_used(
                     && come == from[block].iter().copied().map(Some).collect()
                     && pairs.iter().all(|[id, label]| {
                         numbered.get(label).is_some_and(|from| {
-                            rules[*from].is_none() || is_there(*id, (*from, usize::MAX))
+                            !rules.is_reached(*from) || is_there(*id, (*from, usize::MAX))
                         })
                     });
             }

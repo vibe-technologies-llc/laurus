@@ -2,7 +2,6 @@ implementing world;
 
 static const uint CODED = 1 << 26;
 static const float METRES_A_PLACE_IS_WRAPPED_AT = 8192.0;
-static const float REFLECTS_AS_MOST_DO = 0.04;
 static const float AS_GOOD_AS_ONE = 1e-4;
 
 public struct Coded
@@ -32,7 +31,9 @@ public struct Coded
     public float4 glow;
 };
 
-static float reflectedByACode = 0.0;
+static const float NOT_WORKED_OUT = -3e38;
+static const float NOTHING_IS = -1e38;
+static float reflectedByACode = NOT_WORKED_OUT;
 
 float wrapped(float metres)
 {
@@ -77,8 +78,14 @@ void worksOut(
     coded.colour = 0.0;
     coded.finish = float3(0.0, 1.0, 1.0);
     coded.leaned = reached.normal;
-    coded.glow = float4(float3(0.0), REFLECTS_AS_MOST_DO);
+    coded.glow = float4(float3(0.0), NOT_WORKED_OUT);
+    reflectedByACode = NOT_WORKED_OUT;
     CallShader(material.ground, coded);
+
+    if (coded.glow.w < NOTHING_IS)
+    {
+        return;
+    }
 
     float3 colour = coded.colour;
     float3 leaned = coded.leaned;
@@ -111,7 +118,7 @@ void worksOut(
 
 void baresWhatWorkedOut(Material material, inout Bared bared)
 {
-    if ((material.flags & CODED) != 0)
+    if ((material.flags & CODED) != 0 && reflectedByACode > NOTHING_IS)
     {
         bared.reflects = reflectedByACode;
     }

@@ -18,6 +18,14 @@ use crate::{
 };
 
 const PLAIN: &str = include_str!("slang/plain.slang");
+const ENDLESS: &str = include_str!("slang/endless.slang");
+const LAYERED: &str = include_str!("slang/layered.slang");
+const MOST_LAYERS: f32 = 256.0;
+const WAYS_TO_HAVE_NO_END: [f32; 3] = [0.0, 1.0, 2.0];
+const HARDLY_ANY: Size = Size {
+    width: 32,
+    height: 24,
+};
 const TEXELS: u32 = 64;
 const SIZE: Size = Size {
     width: 160,
@@ -413,6 +421,82 @@ fn until_its_code_is_ready_a_material_looks_as_it_was_told_to() {
     assert!(farthest_apart(&coded, &wanted) > 0.1);
 
     waiting.heard_nothing();
+}
+
+fn white_but_for(code: &CodeId, value: f32) -> Lit {
+    let values: Vec<Value> = words(&[value]).collect();
+    let mut lit = room(|loader| {
+        loader
+            .coded(
+                &matt(1.0, 0.0),
+                Works {
+                    code,
+                    values: &values,
+                },
+            )
+            .expect("a material")
+    })
+    .seen_at(HARDLY_ANY);
+
+    lit.world.finishes_its_codes().expect("code that joins");
+
+    assert!(lit.world.shows_the_code(code));
+
+    lit
+}
+
+#[test]
+fn code_that_looks_through_many_layers_is_done_before_it_is_left() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let code = CodeId::of(&code_of(LAYERED));
+
+    let mut layered = white_but_for(&code, MOST_LAYERS);
+    let mut white =
+        room(|loader| loader.material(&matt(1.0, 0.0)).expect("a material")).seen_at(HARDLY_ANY);
+
+    let [found, wanted] = [&mut layered, &mut white].map(|lit| seen(lit, RASTERIZED, 1));
+    let the_floor = found.len() / 3 * 2..;
+
+    for (found, wanted) in found[the_floor.clone()].iter().zip(&wanted[the_floor]) {
+        assert!(
+            found[1] < wanted[1] * 0.5,
+            "{found:?} where white is {wanted:?}"
+        );
+    }
+
+    layered.heard_nothing();
+}
+
+#[test]
+fn code_that_has_no_end_is_left_and_seen_as_a_material_whose_code_does_not_work() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let code = CodeId::of(&code_of(ENDLESS));
+
+    let mut white =
+        room(|loader| loader.material(&matt(1.0, 0.0)).expect("a material")).seen_at(HARDLY_ANY);
+
+    for way in WAYS_TO_HAVE_NO_END {
+        let mut endless = white_but_for(&code, way);
+
+        for effort in [RASTERIZED, Effort::REFERENCE] {
+            let [found, wanted] = [&mut endless, &mut white].map(|lit| seen(lit, effort, 1));
+
+            let apart = farthest_apart(&found, &wanted);
+
+            assert!(
+                apart <= SLIGHTLY_APART,
+                "{apart} apart by {effort:?} and way {way}"
+            );
+        }
+
+        endless.heard_nothing();
+    }
 }
 
 struct Worn {

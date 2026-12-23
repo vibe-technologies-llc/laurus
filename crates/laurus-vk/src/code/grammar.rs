@@ -73,6 +73,13 @@ pub mod op {
     pub const LOGICAL_NOT: u32 = 168;
     pub const SELECT: u32 = 169;
     pub const INT_EQUAL: u32 = 170;
+    pub const UNSIGNED_MORE: u32 = 172;
+    pub const SIGNED_MORE: u32 = 173;
+    pub const UNSIGNED_AT_LEAST: u32 = 174;
+    pub const SIGNED_AT_LEAST: u32 = 175;
+    pub const UNSIGNED_LESS: u32 = 176;
+    pub const SIGNED_LESS: u32 = 177;
+    pub const UNSIGNED_AT_MOST: u32 = 178;
     pub const SIGNED_AT_MOST: u32 = 179;
     pub const FLOAT_EQUAL: u32 = 180;
     pub const FLOAT_UNORDERED_AT_LEAST: u32 = 191;

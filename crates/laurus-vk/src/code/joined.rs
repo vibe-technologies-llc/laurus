@@ -2,12 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Code, EXTENDED_SET, Refused, Result, Seam, Step,
+    bounded::MOST_A_CALL_GOES_THROUGH,
     grammar::{Is, op, operand, result_of},
     words::{Instruction, all_of, bound_of, header_with, put, text_in},
 };
 
 const NOTHING_SAID_OF_INLINING: u32 = 0;
 const FUNCTION_CONTROL_AT: usize = 2;
+const IN_A_FUNCTION: u32 = 7;
+const WORD_BITS: u32 = 32;
+const UNSIGNED: u32 = 0;
 
 struct Engine<'a> {
     all: Vec<Instruction<'a>>,
@@ -21,8 +25,14 @@ struct Engine<'a> {
 struct Hook {
     begins: usize,
     ends: usize,
-    parameters: Vec<u32>,
+    parameters: Vec<Parameter>,
     gives: u32,
+}
+
+#[derive(Clone, Copy)]
+struct Parameter {
+    id: u32,
+    kind: u32,
 }
 
 const fn may_be_said_once_only(op: u32) -> bool {
@@ -104,6 +114,33 @@ impl<'a> Engine<'a> {
         self.next - 1
     }
 
+    fn declared(&mut self, op: u32, said: impl Fn(u32) -> Vec<u32>, into: &mut Vec<u32>) -> u32 {
+        let id = self.fresh();
+        let step = Step {
+            op,
+            operands: said(id),
+        };
+        let key = key_of(&step);
+
+        if let Some(had) = self.known.get(&key) {
+            return *had;
+        }
+
+        step.words(into);
+        self.known.insert(key, id);
+
+        id
+    }
+
+    fn pointed_at(&self, kind: u32) -> Option<u32> {
+        self.all[..self.first_function]
+            .iter()
+            .find_map(|one| match (one.op, one.operands) {
+                (op::TYPE_POINTER, [id, _, to]) if *id == kind => Some(*to),
+                _ => None,
+            })
+    }
+
     fn called(&self, name: &'static str) -> Result<u32> {
         self.named
             .get(name)
@@ -129,7 +166,10 @@ impl<'a> Engine<'a> {
         let parameters = self.all[begins..ends]
             .iter()
             .filter(|one| one.op == op::PARAMETER)
-            .map(|one| one.operands[1])
+            .map(|one| Parameter {
+                id: one.operands[1],
+                kind: one.operands[0],
+            })
             .collect();
 
         Ok(Hook {
@@ -213,28 +253,100 @@ fn taken_in(
     Ok(to[&code.works])
 }
 
-fn works_by(engine: &mut Engine<'_>, hook: &Hook, works: u32, into: &mut Vec<u32>) {
+struct Works {
+    id: u32,
+    is_counted: bool,
+}
+
+fn works_by(
+    engine: &mut Engine<'_>,
+    hook: &Hook,
+    works: &Works,
+    declared: &mut Vec<u32>,
+    into: &mut Vec<u32>,
+) {
     let mut head = engine.all[hook.begins].operands.to_vec();
 
     head[FUNCTION_CONTROL_AT] = NOTHING_SAID_OF_INLINING;
     put(into, op::FUNCTION, &head);
 
-    for one in &engine.all[hook.begins + 1..hook.ends] {
-        if one.op == op::PARAMETER {
-            put(into, one.op, one.operands);
-        }
+    for parameter in &hook.parameters {
+        put(into, op::PARAMETER, &[parameter.kind, parameter.id]);
     }
 
     let [begun, called] = [engine.fresh(), engine.fresh()];
+    let mut handed = vec![hook.gives, called, works.id];
 
+    handed.extend(hook.parameters.iter().map(|parameter| parameter.id));
     put(into, op::LABEL, &[begun]);
-    put(
-        into,
-        op::CALL,
-        &[&[hook.gives, called, works], hook.parameters.as_slice()].concat(),
-    );
+
+    if works.is_counted {
+        works_while_it_may(engine, hook, handed, declared, into);
+    } else {
+        put(into, op::CALL, &handed);
+    }
+
     put(into, op::RETURN, &[]);
     put(into, op::FUNCTION_END, &[]);
+}
+
+fn works_while_it_may(
+    engine: &mut Engine<'_>,
+    hook: &Hook,
+    mut handed: Vec<u32>,
+    declared: &mut Vec<u32>,
+    into: &mut Vec<u32>,
+) {
+    let flag = engine.declared(op::TYPE_BOOL, |id| vec![id], declared);
+    let word = engine.declared(op::TYPE_INT, |id| vec![id, WORD_BITS, UNSIGNED], declared);
+    let points = engine.declared(
+        op::TYPE_POINTER,
+        |id| vec![id, IN_A_FUNCTION, word],
+        declared,
+    );
+    let most = engine.declared(
+        op::CONSTANT,
+        |id| vec![word, id, MOST_A_CALL_GOES_THROUGH],
+        declared,
+    );
+    let none = engine.declared(op::CONSTANT, |id| vec![word, id, 0], declared);
+    let [left, had, is_spent, spent, done] = [
+        engine.fresh(),
+        engine.fresh(),
+        engine.fresh(),
+        engine.fresh(),
+        engine.fresh(),
+    ];
+
+    put(into, op::VARIABLE, &[points, left, IN_A_FUNCTION, most]);
+
+    let given: Vec<(Parameter, u32)> = hook
+        .parameters
+        .iter()
+        .filter_map(|parameter| {
+            let held = engine.pointed_at(parameter.kind)?;
+            let id = engine.fresh();
+
+            put(into, op::LOAD, &[held, id, parameter.id]);
+
+            Some((*parameter, id))
+        })
+        .collect();
+
+    handed.push(left);
+    put(into, op::CALL, &handed);
+    put(into, op::LOAD, &[word, had, left]);
+    put(into, op::INT_EQUAL, &[flag, is_spent, had, none]);
+    put(into, op::SELECTION_MERGE, &[done, 0]);
+    put(into, op::BRANCH_IF, &[is_spent, spent, done]);
+    put(into, op::LABEL, &[spent]);
+
+    for (parameter, id) in given {
+        put(into, op::STORE, &[parameter.id, id]);
+    }
+
+    put(into, op::BRANCH, &[done]);
+    put(into, op::LABEL, &[done]);
 }
 
 pub fn joined(words: &[u32], hook: &'static str, seam: &Seam, code: &Code) -> Result<Vec<u32>> {
@@ -262,7 +374,16 @@ pub fn joined(words: &[u32], hook: &'static str, seam: &Seam, code: &Code) -> Re
         &mut functions,
     )?;
 
-    works_by(&mut engine, &hook, works, &mut called);
+    works_by(
+        &mut engine,
+        &hook,
+        &Works {
+            id: works,
+            is_counted: code.is_counted,
+        },
+        &mut declared,
+        &mut called,
+    );
 
     let gone: BTreeSet<u32> = engine.all[hook.begins..hook.ends]
         .iter()

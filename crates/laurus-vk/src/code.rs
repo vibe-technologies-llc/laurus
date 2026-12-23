@@ -1,3 +1,4 @@
+mod bounded;
 mod flow;
 #[cfg(test)]
 mod fuzzed;
@@ -15,9 +16,10 @@ use std::{
 
 pub use self::joined::joined;
 use self::{
+    bounded::{Weighed, bounded},
     flow::holds_together,
     grammar::{Is, named_by, op, operand, result_of},
-    kinds::{Kinds, Said},
+    kinds::{Given, Kinds, Said},
     words::{all_of, bound_of, put, text_in},
 };
 
@@ -97,6 +99,8 @@ pub enum Refused {
     CallsItself,
     #[error("written out with every function where it is called it is longer than {most} words")]
     TooMuchWrittenOut { most: usize },
+    #[error("one call of it goes through more than {most} even with no loop taken twice")]
+    WeighsTooMuch { most: u32 },
     #[error("its variables hold more than {most} words at once")]
     HoldsTooMuch { most: usize },
     #[error("its branches do not hold together")]
@@ -122,6 +126,7 @@ pub struct Code {
     works: u32,
     asks: BTreeMap<u32, usize>,
     extended: Option<u32>,
+    is_counted: bool,
 }
 
 struct Module {
@@ -422,18 +427,39 @@ impl Code {
             }
         }
 
+        let mut given_anywhere = Given::new();
+
         for function in &functions {
             let given = kinds.given_in(&function.steps, module.extended, &says)?;
 
             holds_together(&function.steps, &given)?;
+            given_anywhere.extend(given);
         }
 
+        let functions: Vec<Function> = functions.into_iter().cloned().collect();
+        let first_free = met
+            .last()
+            .into_iter()
+            .chain(asks.keys())
+            .max()
+            .and_then(|last| last.checked_add(1))
+            .ok_or(Refused::NotSpirv)?;
+        let weighed = Weighed {
+            kinds: &kinds,
+            given: &given_anywhere,
+            asks: &asks,
+        };
+
+        let bounded = bounded(&functions, works, first_free, &weighed)?;
+        let is_counted = !bounded.declared.is_empty();
+
         Ok(Self {
-            functions: functions.into_iter().cloned().collect(),
-            declared,
+            functions: bounded.functions,
+            declared: [declared, bounded.declared].concat(),
             works,
             asks,
             extended: module.extended,
+            is_counted,
         })
     }
 

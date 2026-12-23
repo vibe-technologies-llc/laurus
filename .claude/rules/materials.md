@@ -184,7 +184,7 @@ Surface surfaceAt(Place place, Properties my) { … }
 ### What is guarded and what is not
 
 A text of Slang in a project somebody else made is code that runs on the person's card, compiled by a program that runs as the person. Whoever would not run its
-scripts should not open it either; the difference is that a script is stopped by its budget and this is not.
+scripts should not open it either.
 
 - **A compile cannot go on or grow without end**: it is stopped after ten seconds, heard for 256 KB and 64 messages, and on Linux held to 4 GB of memory and
   16 MB a file (`desk.rs`). A text is at most a megabyte and brings in at most 64 files.
@@ -198,10 +198,13 @@ scripts should not open it either; the difference is that a script is stopped by
   place it is met at, by asking us, and each of those asks is checked again where it is answered. It reads no other memory of the card and writes none.
 - **The compiler itself is not shut in.** It runs with all the person may do, so a text that turned a flaw of `slangc` against it would have that too. A game that
   was exported is handed no compiler, whatever is installed (`Workshop::with`, `Roots::are_packed`), so whoever plays one meets only what the check took.
-- **A loop that never ends is not caught.** The check lets loops through, and a card that does not come back is reset by the
-  system. The device is then lost, which the engine has no way back from: the game or the editor ends with that error, and whatever else drew on the card may suffer. In the editor
-  the text is on the disk already, since only what was saved is worn, and the scene is offered again as it stood ten seconds before at most (`editor.md`); but the same
-  material does it again once it is seen, so its text is mended first in another editor. A loop is given an end in the text: `for` to a number.
+- **A loop that never ends is left.** What one call may go through is a budget (`MOST_A_CALL_GOES_THROUGH`), which every loop that is not seen to end pays from at
+  each turn, those of its functions with it. Where it is spent the call gives nothing and the thing shows the plain raspberry surface there, pixel by pixel, so the
+  card always comes back (`code_that_has_no_end_is_left_and_seen_as_a_material_whose_code_does_not_work`). 256 layers of relief with two more looks each take
+  half of it (`code_that_looks_through_many_layers_is_done_before_it_is_left`). A loop counted by a whole number from one constant to another, or to the lesser of one and
+  something, is seen to end and is left as it was written. Code whose one pass is over the budget is refused (`WeighsTooMuch`).
+- **Slow code is slow.** The budget keeps the card from being lost and not the frame on time: code that spends all of it on all of a screen takes up to half a
+  second a frame (`render.md`, *Materials of code*).
 - **An index past the end of an array of its own** is the card's to answer: what it reads there means nothing.
 
 ### Written in the editor

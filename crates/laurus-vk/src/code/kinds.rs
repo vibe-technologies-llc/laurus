@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Passed, Reaches, Refused, Result, Signature, Step,
@@ -28,8 +28,8 @@ enum Kind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
-    gives: u32,
-    takes: Vec<u32>,
+    pub gives: u32,
+    pub takes: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +45,7 @@ pub struct Kinds {
     values: BTreeMap<u32, u32>,
     numbers: BTreeMap<u32, u32>,
     weights: BTreeMap<u32, usize>,
+    of_arrays: BTreeSet<u32>,
 }
 
 pub type Given = BTreeMap<u32, u32>;
@@ -149,9 +150,9 @@ impl Kinds {
                 });
             }
 
-            (op::TYPE_FUNCTION, [gives, takes @ ..]) => {
-                known(gives)?;
-
+            (op::TYPE_FUNCTION, [gives, takes @ ..])
+                if known(gives)? > 0 || self.is_nothing(*gives) =>
+            {
                 for taken in takes {
                     known(taken)?;
                 }
@@ -176,6 +177,16 @@ impl Kinds {
 
         if weight > LARGEST_KIND_HELD || self.kinds.contains_key(id) {
             return Err(odd());
+        }
+
+        let is_of_an_array = match &kind {
+            Kind::Array { .. } => true,
+            Kind::Struct(fields) => fields.iter().any(|field| self.holds_an_array(*field)),
+            _ => false,
+        };
+
+        if is_of_an_array {
+            self.of_arrays.insert(*id);
         }
 
         self.kinds.insert(*id, kind);
@@ -224,6 +235,26 @@ impl Kinds {
         self.values.insert(*id, *kind);
 
         Ok(())
+    }
+
+    pub fn kind_of(&self, id: u32) -> Option<u32> {
+        self.values.get(&id).copied()
+    }
+
+    pub fn weight_of(&self, kind: u32) -> usize {
+        self.weights.get(&kind).copied().unwrap_or(0)
+    }
+
+    pub fn number(&self, id: u32) -> Option<u32> {
+        self.numbers.get(&id).copied()
+    }
+
+    pub fn holds_an_array(&self, kind: u32) -> bool {
+        self.of_arrays.contains(&kind)
+    }
+
+    pub fn is_nothing(&self, kind: u32) -> bool {
+        self.kinds.get(&kind) == Some(&Kind::Nothing)
     }
 
     fn scalar(&self, kind: u32) -> Option<Of> {
@@ -322,7 +353,7 @@ impl Kinds {
 
     fn is_passed(&self, kind: u32, passed: Passed) -> bool {
         match passed {
-            Passed::Nothing => self.kinds.get(&kind) == Some(&Kind::Nothing),
+            Passed::Nothing => self.is_nothing(kind),
 
             Passed::Unsigned(count) => {
                 self.across(kind) == Some((Of::Int, count)) && !self.is_signed(kind)

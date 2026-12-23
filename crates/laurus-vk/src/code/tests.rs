@@ -1,6 +1,8 @@
+pub mod running;
+
 use super::{
-    Code, EXTENDED_SET, MOST_WORDS, Passed, Reaches, Refused, Result, Seam, Signature, grammar::op,
-    joined, words::put,
+    Code, EXTENDED_SET, MOST_WORDS, Passed, Reaches, Refused, Result, Seam, Signature, Step,
+    grammar::op, joined, words::put,
 };
 
 const HEADER: [u32; 5] = [0x0723_0203, 0x0001_0500, 0, 200, 0];
@@ -44,6 +46,45 @@ const FOUND: u32 = 20;
 const FREE: u32 = 100;
 const IN_A_FUNCTION: u32 = 7;
 const SQUARE_ROOT: u32 = 31;
+const COUNTS_A_TURN: [u32; 8] = [
+    op::BRANCH,
+    op::LABEL,
+    op::LOAD,
+    op::UNSIGNED_LESS,
+    op::SELECTION_MERGE,
+    op::BRANCH_IF,
+    op::LABEL,
+    op::STORE,
+];
+
+impl Code {
+    fn loops(&self) -> impl Iterator<Item = &[Step]> {
+        self.functions.iter().flat_map(|function| {
+            function
+                .steps
+                .iter()
+                .enumerate()
+                .filter(|(_, step)| step.op == op::LOOP_MERGE)
+                .map(|(at, _)| &function.steps[at + 1..])
+        })
+    }
+
+    pub fn counts_every_loop(&self) -> bool {
+        self.loops().all(is_counted)
+    }
+
+    pub fn says_whether_it_counts(&self) -> bool {
+        self.is_counted == self.loops().any(is_counted)
+    }
+}
+
+fn is_counted(loop_goes_on: &[Step]) -> bool {
+    loop_goes_on
+        .iter()
+        .map(|step| step.op)
+        .take(COUNTS_A_TURN.len())
+        .eq(COUNTS_A_TURN)
+}
 
 type Said = Vec<(u32, Vec<u32>)>;
 
