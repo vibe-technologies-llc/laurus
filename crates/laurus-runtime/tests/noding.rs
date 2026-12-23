@@ -436,6 +436,8 @@ occlusion = 0.7
 normal = "slope"
 glow = "other"
 nits = 2.0
+opacity = 0.7
+lets_through = 0.2
 
 [nodes.primer]
 is = "surface"
@@ -650,8 +652,8 @@ fn tells_whether_it_is(gives: Carries, wired: &str, seen: Seen, within: f32) -> 
         Carries::Spot => "float3(seen.at, 0.0)",
 
         Carries::Surface => {
-            "seen.colour * seen.occlusion * lerp(0.25, 1.0, saturate(dot(seen.normal, -normalize(place.fromTheEye)))) \
-             + seen.glow / (1.0 + seen.glow)"
+            "(seen.colour * seen.occlusion * lerp(0.25, 1.0, saturate(dot(seen.normal, -normalize(place.fromTheEye)))) \
+             + seen.glow / (1.0 + seen.glow)) * seen.alpha"
         }
 
         _ => "seen",

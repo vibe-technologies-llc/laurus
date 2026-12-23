@@ -404,6 +404,8 @@ public struct Surface
     public float occlusion;
     public float3 normal;
     public float3 glow;
+    public float alpha;
+    public float letsThrough;
 
     public __init(Place place)
     {
@@ -414,6 +416,8 @@ public struct Surface
         occlusion = 1.0;
         normal = place.normal;
         glow = 0.0;
+        alpha = 1.0;
+        letsThrough = 0.0;
     }
 };
 
@@ -605,6 +609,8 @@ public Surface surfaced(
     surface.occlusion = occlusion;
     surface.normal = normal;
     surface.glow = glow;
+    surface.alpha = 1.0;
+    surface.letsThrough = 0.0;
 
     return surface;
 }
@@ -612,8 +618,7 @@ public Surface surfaced(
 public Surface layered(Surface under, Surface over, float share)
 {
     float part = saturate(share);
-
-    return surfaced(
+    Surface surface = surfaced(
         lerp(under.colour, over.colour, part),
         lerp(under.metal, over.metal, part),
         lerp(under.roughness, over.roughness, part),
@@ -621,6 +626,11 @@ public Surface layered(Surface under, Surface over, float share)
         lerp(under.occlusion, over.occlusion, part),
         normalize(lerp(under.normal, over.normal, part)),
         lerp(under.glow, over.glow, part));
+
+    surface.alpha = lerp(under.alpha, over.alpha, part);
+    surface.letsThrough = lerp(under.letsThrough, over.letsThrough, part);
+
+    return surface;
 }
 
 [noinline]
@@ -670,6 +680,24 @@ internal float2 laurusHeld(float2 stretched)
 internal float3 laurusCorner(uint cornersAt, uint corner)
 {
     return float3(float(cornersAt), float(corner), 0.0);
+}
+
+[noinline]
+public float laurusCut(float alpha, float metal)
+{
+    return alpha + metal;
+}
+
+[noinline]
+public float laurusCutInTime(float alpha, float metal)
+{
+    return alpha - metal;
+}
+
+[noinline]
+public float laurusLets(float share, float metal)
+{
+    return share * metal;
 }
 
 public struct WordsOf<let COUNT : uint>

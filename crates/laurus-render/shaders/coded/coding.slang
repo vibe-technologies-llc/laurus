@@ -1,43 +1,53 @@
 implementing world;
 
-static const uint CODED = 1 << 26;
-static const float METRES_A_PLACE_IS_WRAPPED_AT = 8192.0;
+#include "met.slang"
+
 static const float AS_GOOD_AS_ONE = 1e-4;
-
-public struct Coded
-{
-    public uint4 rows;
-    public uint beside;
-    public uint cornersAt;
-    public uint3 corners;
-    public float2 between;
-    public float4 spans;
-    public float metres;
-    public float2 at;
-    public float4 reached;
-    public float level;
-    public float4 alongX;
-    public float4 alongY;
-    public float4 alongZ;
-    public float3 fromTheEye;
-    public float3 place;
-    public float3 normal;
-    public float4 tangent;
-    public float seconds;
-    public uint thing;
-    public float3 colour;
-    public float3 finish;
-    public float3 leaned;
-    public float4 glow;
-};
-
-static const float NOT_WORKED_OUT = -3e38;
 static const float NOTHING_IS = -1e38;
+static const uint ANSWERS_OF_A_CODE = 2;
+static const uint WHETHER_IT_IS_THERE = 1;
+[vk::constant_id(3)] const bool SOME_ARE_CUT = false;
 static float reflectedByACode = NOT_WORKED_OUT;
 
-float wrapped(float metres)
+public static const bool CODES_CUT = true;
+
+public struct ByCode
 {
-    return metres - METRES_A_PLACE_IS_WRAPPED_AT * round(metres / METRES_A_PLACE_IS_WRAPPED_AT);
+    public static ByCode at(float3 place, uint first)
+    {
+        return {};
+    }
+};
+
+public struct Holed
+{
+    public uint slot;
+    public uint triangle;
+    public float2 between;
+    public float alpha;
+};
+
+public bool isCutByCode(Material material)
+{
+    return SOME_ARE_CUT && isCutBy(material);
+}
+
+public float alphaMetByCode(uint slot, uint triangle, float2 between)
+{
+    Holed holed;
+
+    holed.slot = slot;
+    holed.triangle = triangle;
+    holed.between = between;
+    holed.alpha = WHOLLY_THERE;
+    CallShader(materials[instances[slot].material].ground * ANSWERS_OF_A_CODE + WHETHER_IT_IS_THERE, holed);
+
+    return holed.alpha;
+}
+
+public float alphaSeenByCode(uint slot, ByCode by, uint triangle)
+{
+    return WHOLLY_THERE;
 }
 
 void worksOut(
@@ -53,34 +63,10 @@ void worksOut(
         return;
     }
 
-    float3 stands = frame.forCodes.eye + reached.place;
-    Coded coded;
+    Coded coded = codedAt(instance, reached, laying, material);
 
-    coded.rows = uint4(uint3(material.absorbed), uint(material.reflected.x));
-    coded.beside = laying.beside;
-    coded.cornersAt = instance.corners;
-    coded.corners = laying.corners;
-    coded.between = laying.between;
-    coded.spans = float4(laying.over, laying.under);
-    coded.metres = laying.metresAcross;
-    coded.at = laying.at;
-    coded.reached = float4(laying.reach.over, laying.reach.under);
-    coded.level = laying.reach.level;
-    coded.alongX = instance.worldFromGrid[0];
-    coded.alongY = instance.worldFromGrid[1];
-    coded.alongZ = instance.worldFromGrid[2];
-    coded.fromTheEye = reached.place;
-    coded.place = float3(wrapped(stands.x), wrapped(stands.y), wrapped(stands.z));
-    coded.normal = reached.normal;
-    coded.tangent = float4(reached.tangent, reached.handed);
-    coded.seconds = frame.forCodes.seconds;
-    coded.thing = instance.thing;
-    coded.colour = 0.0;
-    coded.finish = float3(0.0, 1.0, 1.0);
-    coded.leaned = reached.normal;
-    coded.glow = float4(float3(0.0), NOT_WORKED_OUT);
     reflectedByACode = NOT_WORKED_OUT;
-    CallShader(material.ground, coded);
+    CallShader(material.ground * ANSWERS_OF_A_CODE, coded);
 
     if (coded.glow.w < NOTHING_IS)
     {
@@ -99,6 +85,7 @@ void worksOut(
     looks.roughness = saturate(coded.finish.y);
     looks.metalness = metalness;
     reflectedByACode = saturate(glow.w);
+    surface.letsThrough = coded.metres > 0.0 ? min(coded.metres, 1.0) : 0.0;
     surface.glow = max(working(glow.rgb, IN_BT709), 0.0) * frame.exposure;
 
     if (!all(isfinite(surface.glow)))

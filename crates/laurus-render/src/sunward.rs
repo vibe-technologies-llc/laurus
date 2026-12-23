@@ -145,7 +145,8 @@ fn cascaded(
 
 impl Sunward {
     pub(crate) fn from(
-        (frame, is_cut_through): (&shaders::Frame, bool),
+        (frame, what_codes_ask): (&shaders::Frame, &[u8]),
+        is_cut_through: bool,
         eye: DVec3,
         seen: (Vec3, Vec2, f32),
         toward: Vec3,
@@ -157,14 +158,13 @@ impl Sunward {
         Self {
             strays,
             frames: cascades.map(|cascade| {
-                Shared::of(
-                    &shaders::Frame {
-                        clip_from_world: cascade.clip_from_world.to_cols_array_2d(),
-                        size: [MAP.width, MAP.height],
-                        ..*frame
-                    }
-                    .bytes(),
-                )
+                let seen = shaders::Frame {
+                    clip_from_world: cascade.clip_from_world.to_cols_array_2d(),
+                    size: [MAP.width, MAP.height],
+                    ..*frame
+                };
+
+                Shared::of(&[&seen.bytes(), what_codes_ask].concat())
             }),
             cascades: cascades
                 .iter()

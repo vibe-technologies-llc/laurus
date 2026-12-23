@@ -8,6 +8,7 @@ struct Varying
     float inside[SIDES_OF_A_LOOK] : SV_ClipDistance;
     float3 atAndAlpha : TEXCOORD0;
     nointerpolation uint instance : INSTANCE;
+    ByCode byCode;
 };
 
 [shader("vertex")]
@@ -24,14 +25,15 @@ Varying vertexMain(
     varying.inside = thrown.inside;
     varying.atAndAlpha = float3(textureAt(instance, thrown.corner), tintedAlphaOf(instance, thrown.corner));
     varying.instance = thrown.instance;
+    varying.byCode = thrown.byCode;
 
     return varying;
 }
 
 [shader("fragment")]
-void fragmentMain(Varying varying)
+void fragmentMain(Varying varying, uint triangle : SV_PrimitiveID)
 {
-    if (isAHole(uint2(varying.position.xy), varying.instance, varying.atAndAlpha))
+    if (isAHole(uint2(varying.position.xy), varying.instance, varying.atAndAlpha, varying.byCode, triangle))
     {
         discard;
     }

@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    CodedMaterial, ColoursIn, Loader, Material, MaterialId, MaterialNumber, NO_TEXTURE, ParcelId,
-    RoughnessIn, TextureId, ValueRow, World, put_at, slot_among, written,
+    CUT_BY_CHANCE, CUT_BY_CODE, CodedMaterial, ColoursIn, Loader, Material, MaterialId,
+    MaterialNumber, NO_TEXTURE, ParcelId, RoughnessIn, TextureId, ValueRow, World, put_at,
+    slot_among, written,
 };
 use crate::{
     coded::CodeId,
     error::{Error, Result},
+    placings::Placings,
     shaders,
 };
 
@@ -166,6 +168,42 @@ fn rows_of(values: &[Value], textures: &[laurus_vk::Texture]) -> Result<Vec<Row>
         .collect())
 }
 
+#[derive(Default)]
+pub(super) struct Holing {
+    turn: u64,
+    holed_at: BTreeMap<u32, u64>,
+}
+
+impl Holing {
+    fn holes_anew(&mut self, materials: impl IntoIterator<Item = u32>) {
+        let mut materials = materials.into_iter().peekable();
+
+        if materials.peek().is_none() {
+            return;
+        }
+
+        self.turn += 1;
+
+        for material in materials {
+            self.holed_at.insert(material, self.turn);
+        }
+    }
+}
+
+fn cut_as(flags: u32, code: &CodeId) -> u32 {
+    let otherwise = if flags & CUT_BY_CODE == 0 {
+        flags
+    } else {
+        flags & !(CUT_BY_CHANCE | CUT_BY_CODE)
+    };
+
+    if code.code().cuts() {
+        otherwise | CUT_BY_CHANCE | CUT_BY_CODE
+    } else {
+        otherwise
+    }
+}
+
 fn working_by(looks: &shaders::Material, code: &CodeId, rows: &[ValueRow]) -> shaders::Material {
     let row = |at: usize| {
         rows.get(at)
@@ -174,7 +212,7 @@ fn working_by(looks: &shaders::Material, code: &CodeId, rows: &[ValueRow]) -> sh
     };
 
     shaders::Material {
-        flags: looks.flags & !CODED,
+        flags: cut_as(looks.flags & !CODED, code),
         ground: code.number(),
         absorbed: [row(0), row(1), row(2)],
         reflected: [row(3), 0.0, 0.0],
@@ -229,6 +267,42 @@ impl Loader {
 }
 
 impl World {
+    pub(crate) const fn holed(&self) -> u64 {
+        self.holing.turn
+    }
+
+    pub(crate) fn slots_holed_since(
+        &self,
+        placings: &Placings,
+        since: u64,
+    ) -> impl Iterator<Item = u32> {
+        placings
+            .all()
+            .filter(move |_| self.holing.turn > since)
+            .filter(move |(_, placing)| {
+                self.mesh(placing.mesh).is_ok_and(|mesh| {
+                    self.holing
+                        .holed_at
+                        .get(&mesh.material)
+                        .is_some_and(|at| *at > since)
+                })
+            })
+            .map(|(slot, _)| slot)
+    }
+
+    fn cut_in_time(&self) -> Vec<u32> {
+        self.parcels
+            .values()
+            .flat_map(|contents| {
+                contents
+                    .coded
+                    .iter()
+                    .filter(|(_, coded)| coded.code.code().cuts_in_time())
+                    .map(|(index, _)| contents.materials[*index as usize].number)
+            })
+            .collect()
+    }
+
     fn codes_worn(&self) -> Vec<CodeId> {
         self.parcels
             .values()
@@ -267,7 +341,15 @@ impl World {
             }
         }
 
-        self.rewrites(&changed)
+        self.rewrites(&changed)?;
+        self.holing.holes_anew(
+            changed
+                .iter()
+                .filter(|(_, material)| material.flags & CUT_BY_CODE != 0)
+                .map(|(number, _)| *number),
+        );
+
+        Ok(())
     }
 
     fn shows_what_changed(&mut self, had: &BTreeSet<u32>) -> Result<()> {
@@ -299,12 +381,19 @@ impl World {
         self.shows_what_changed(&had)
     }
 
-    pub const fn tells_the_seconds(&mut self, seconds: f64) {
-        self.seconds = seconds;
+    pub fn tells_the_seconds(&mut self, seconds: f64) {
+        if self.seconds != seconds {
+            self.seconds = seconds;
+
+            let cut_in_time = self.cut_in_time();
+
+            self.holing.holes_anew(cut_in_time);
+        }
     }
 
     pub fn rewords(&mut self, each: &[Reworded<'_>], are_lit_otherwise: bool) -> Result<()> {
         let mut changed: BTreeMap<u32, RowWords> = BTreeMap::new();
+        let mut holed = BTreeSet::new();
 
         for Reworded {
             by: ParcelId(id),
@@ -313,13 +402,18 @@ impl World {
         } in each
         {
             let gone = Error::NotOfThisWorld { index: *index };
-            let Some(coded) = self
-                .parcels
-                .get(id)
-                .and_then(|contents| contents.coded.get(index))
-            else {
+            let Some((coded, own)) = self.parcels.get(id).and_then(|contents| {
+                let coded = contents.coded.get(index)?;
+                let own = contents.materials.get(*index as usize)?;
+
+                Some((coded, own.number))
+            }) else {
                 return Err(gone);
             };
+
+            if coded.code.code().cuts() && !words.is_empty() {
+                holed.insert(own);
+            }
 
             for (at, word) in *words {
                 let [row, lane] = [*at as usize / WORDS_OF_A_ROW, *at as usize % WORDS_OF_A_ROW];
@@ -344,6 +438,7 @@ impl World {
         }
 
         self.rewrites(&changed)?;
+        self.holing.holes_anew(holed);
 
         if are_lit_otherwise {
             self.changes += 1;
@@ -376,6 +471,9 @@ impl World {
         let (coded, rows) = coded_as(works, &contents.textures, || self.numbers.material())?;
         let looks = working_by(&self.materials[own as usize], works.code, &coded.rows);
 
+        let is_or_was_cut = [&looks, &self.materials[own as usize]]
+            .iter()
+            .any(|material| material.flags & CUT_BY_CODE != 0);
         let mut materials = self.materials.clone();
 
         materials[own as usize] = looks;
@@ -387,6 +485,7 @@ impl World {
         }
 
         self.writes_down(materials)?;
+        self.holing.holes_anew(is_or_was_cut.then_some(own));
 
         if let Some(contents) = self.parcels.get_mut(&id) {
             contents.coded.insert(index, coded);

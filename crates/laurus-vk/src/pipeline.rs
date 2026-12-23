@@ -458,8 +458,25 @@ impl Raster {
     ) -> Result<Self> {
         Self::blending(
             device,
-            program,
+            (program, Words::Shipped(program.spirv)),
             [vertex, fragment],
+            onto,
+            depth,
+            Blending::Replaces,
+        )
+    }
+
+    pub fn joined(
+        device: &Device,
+        (program, words): (&Program, &Arc<[u32]>),
+        entries: [&Entry; 2],
+        onto: &[Format],
+        depth: Option<Format>,
+    ) -> Result<Self> {
+        Self::blending(
+            device,
+            (program, Words::Joined(Arc::clone(words))),
+            entries,
             onto,
             depth,
             Blending::Replaces,
@@ -472,12 +489,19 @@ impl Raster {
         entries: [&Entry; 2],
         onto: &[Format],
     ) -> Result<Self> {
-        Self::blending(device, program, entries, onto, None, Blending::LaysOver)
+        Self::blending(
+            device,
+            (program, Words::Shipped(program.spirv)),
+            entries,
+            onto,
+            None,
+            Blending::LaysOver,
+        )
     }
 
     fn blending(
         device: &Device,
-        program: &Program,
+        (program, words): (&Program, Words),
         [vertex, fragment]: [&Entry; 2],
         onto: &[Format],
         depth: Option<Format>,
@@ -493,12 +517,7 @@ impl Raster {
             depth,
             blending,
         };
-        let laid = Laid::out(
-            device.shared(),
-            program,
-            Words::Shipped(program.spirv),
-            recipe,
-        )?;
+        let laid = Laid::out(device.shared(), program, words, recipe)?;
 
         Ok(Self {
             laid: device.compiles().takes(laid)?,
@@ -618,6 +637,34 @@ impl Compute {
         entry: &Entry,
         switches: Switches,
     ) -> Result<Self> {
+        Self::of_words(
+            device,
+            (program, Words::Shipped(program.spirv)),
+            entry,
+            switches,
+        )
+    }
+
+    pub fn joined(
+        device: &Device,
+        (program, words): (&Program, &Arc<[u32]>),
+        entry: &Entry,
+        switches: Switches,
+    ) -> Result<Self> {
+        Self::of_words(
+            device,
+            (program, Words::Joined(Arc::clone(words))),
+            entry,
+            switches,
+        )
+    }
+
+    fn of_words(
+        device: &Device,
+        (program, words): (&Program, Words),
+        entry: &Entry,
+        switches: Switches,
+    ) -> Result<Self> {
         let (name, group) = computed_entry(program, entry)?;
 
         let recipe = Recipe::Computed {
@@ -625,12 +672,7 @@ impl Compute {
             stage: entry.stage,
             switches,
         };
-        let laid = Laid::out(
-            device.shared(),
-            program,
-            Words::Shipped(program.spirv),
-            recipe,
-        )?;
+        let laid = Laid::out(device.shared(), program, words, recipe)?;
 
         Ok(Self {
             laid: device.compiles().takes(laid)?,

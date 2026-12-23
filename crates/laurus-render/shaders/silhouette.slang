@@ -23,6 +23,7 @@ struct Varying
     float3 atAndAlpha : TEXCOORD0;
     float ahead : AHEAD;
     nointerpolation uint number : NUMBER;
+    ByCode byCode;
 };
 
 [shader("vertex")]
@@ -36,12 +37,13 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
     varying.atAndAlpha = float3(textureAt(instance, corner), tintedAlphaOf(instance, corner));
     varying.ahead = varying.position.w;
     varying.number = number;
+    varying.byCode = ByCode.at(place, 0);
 
     return varying;
 }
 
 [shader("fragment")]
-uint2 fragmentMain(Varying varying) : SV_Target
+uint2 fragmentMain(Varying varying, uint triangle : SV_PrimitiveID) : SV_Target
 {
     Cast cast = casts[varying.number];
     float2 at = varying.atAndAlpha.xy;
@@ -55,7 +57,11 @@ uint2 fragmentMain(Varying varying) : SV_Target
 
     material.colour.a *= varying.atAndAlpha.z;
 
-    if (isCutAway(material, at, reach, HALF_A_CHANCE))
+    bool isAHole = CODES_CUT && isCutByCode(material)
+        ? alphaSeenByCode(cast.instance, varying.byCode, triangle) <= HALF_A_CHANCE
+        : isCutAway(material, at, reach, HALF_A_CHANCE);
+
+    if (isAHole)
     {
         discard;
     }

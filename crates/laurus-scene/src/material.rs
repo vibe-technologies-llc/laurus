@@ -36,7 +36,7 @@ const NAME_A_FILE: [&str; 7] = [
 crate::part! {
     "material" => Material says "How a surface looks, in values and pictures." {
         after: String = String::new(), Kind::Text, "The material this one is made after; it says only what differs.";
-        code: String = String::new(), Kind::Text, "The Slang that works out its surface from what it declares, in place of all the values here; it is neither cut nor seen through, and its glow is found by light that happens on it.";
+        code: String = String::new(), Kind::Text, "The Slang that works out its surface from what it declares, in place of all the values here, where it is cut and what it lets through among it; it is never glass, and its glow is found by light that happens on it.";
         colour: [f32; 3] = [1.0; 3], Kind::Colour, "Its colour, which its picture is multiplied by.";
         opacity: f32 = 1.0, SHARE, "How much of it is there, multiplied by the alpha of its picture; heeded where it is cut or blended.";
         colour_picture: String = String::new(), Kind::Text, "The picture of its colour, and of its alpha.";

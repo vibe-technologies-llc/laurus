@@ -7,7 +7,7 @@ use super::{
     Carries, FILE, HOLDS, Holds, MOST_NODES, Node, Nodes, OF, Said, Sort, USUAL, VALUE, What, Wire,
     may_name_a_node, may_name_what_is_taken,
 };
-use crate::{error::Result, id::Id, value::Value};
+use crate::{error::Result, id::Id, material::ALPHA_SOLID, value::Value};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotDone {
@@ -672,6 +672,8 @@ impl Nodes {
                 .saying(HOLDS, holds)
         };
 
+        let has_holes = says.alpha != ALPHA_SOLID;
+
         if says.colour_picture.is_empty() {
             joins(
                 &mut nodes,
@@ -684,7 +686,11 @@ impl Nodes {
                 &mut nodes,
                 picture(&says.colour_picture, super::HOLDS_COLOUR),
                 "colours",
-                &[("colour", "colour")],
+                if has_holes {
+                    &[("colour", "colour"), ("alpha", super::OPACITY)]
+                } else {
+                    &[("colour", "colour")]
+                },
             );
         }
 
@@ -744,6 +750,22 @@ impl Nodes {
                     "glow".to_owned(),
                     says.glow.map(crate::value::as_it_is_said).into(),
                 );
+            }
+
+            for (socket, is_said, number) in [
+                (super::OPACITY, has_holes, says.opacity),
+                (
+                    super::LETS_THROUGH,
+                    says.lets_through > 0.0,
+                    says.lets_through,
+                ),
+            ] {
+                if is_said && node.wire(socket).is_none() {
+                    node.says.insert(
+                        socket.to_owned(),
+                        Value::Number(crate::value::as_it_is_said(number)).into(),
+                    );
+                }
             }
         }
 

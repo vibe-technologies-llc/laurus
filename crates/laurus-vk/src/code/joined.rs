@@ -23,10 +23,18 @@ struct Engine<'a> {
 }
 
 struct Hook {
+    id: u32,
     begins: usize,
     ends: usize,
     parameters: Vec<Parameter>,
     gives: u32,
+    kind: u32,
+}
+
+struct Entrance<'a> {
+    id: u32,
+    parameters: &'a [Parameter],
+    handed: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -172,11 +180,17 @@ impl<'a> Engine<'a> {
             })
             .collect();
 
+        let [gives, _, _, kind] = *self.all[begins].operands else {
+            return Err(Refused::NotSpirv);
+        };
+
         Ok(Hook {
+            id,
             begins,
             ends,
             parameters,
-            gives: self.all[begins].operands[0],
+            gives,
+            kind,
         })
     }
 }
@@ -258,30 +272,37 @@ struct Works {
     is_counted: bool,
 }
 
+fn opened(hook: &Hook, id: u32, parameters: &[Parameter], into: &mut Vec<u32>) {
+    put(
+        into,
+        op::FUNCTION,
+        &[hook.gives, id, NOTHING_SAID_OF_INLINING, hook.kind],
+    );
+
+    for parameter in parameters {
+        put(into, op::PARAMETER, &[parameter.kind, parameter.id]);
+    }
+}
+
 fn works_by(
     engine: &mut Engine<'_>,
     hook: &Hook,
+    entrance: &Entrance<'_>,
     works: &Works,
     declared: &mut Vec<u32>,
     into: &mut Vec<u32>,
 ) {
-    let mut head = engine.all[hook.begins].operands.to_vec();
+    opened(hook, entrance.id, entrance.parameters, into);
 
-    head[FUNCTION_CONTROL_AT] = NOTHING_SAID_OF_INLINING;
-    put(into, op::FUNCTION, &head);
-
-    for parameter in &hook.parameters {
-        put(into, op::PARAMETER, &[parameter.kind, parameter.id]);
-    }
-
+    let given = &entrance.parameters[entrance.handed..];
     let [begun, called] = [engine.fresh(), engine.fresh()];
     let mut handed = vec![hook.gives, called, works.id];
 
-    handed.extend(hook.parameters.iter().map(|parameter| parameter.id));
+    handed.extend(given.iter().map(|parameter| parameter.id));
     put(into, op::LABEL, &[begun]);
 
     if works.is_counted {
-        works_while_it_may(engine, hook, handed, declared, into);
+        works_while_it_may(engine, given, handed, declared, into);
     } else {
         put(into, op::CALL, &handed);
     }
@@ -292,7 +313,7 @@ fn works_by(
 
 fn works_while_it_may(
     engine: &mut Engine<'_>,
-    hook: &Hook,
+    parameters: &[Parameter],
     mut handed: Vec<u32>,
     declared: &mut Vec<u32>,
     into: &mut Vec<u32>,
@@ -320,8 +341,7 @@ fn works_while_it_may(
 
     put(into, op::VARIABLE, &[points, left, IN_A_FUNCTION, most]);
 
-    let given: Vec<(Parameter, u32)> = hook
-        .parameters
+    let given: Vec<(Parameter, u32)> = parameters
         .iter()
         .filter_map(|parameter| {
             let held = engine.pointed_at(parameter.kind)?;
@@ -349,8 +369,97 @@ fn works_while_it_may(
     put(into, op::LABEL, &[done]);
 }
 
+fn chosen_by_its_number(
+    engine: &mut Engine<'_>,
+    hook: &Hook,
+    among: &[(u32, u32)],
+    declared: &mut Vec<u32>,
+    into: &mut Vec<u32>,
+) {
+    let chosen = hook.parameters[0];
+    let begun = engine.fresh();
+
+    let flag = engine.declared(op::TYPE_BOOL, |id| vec![id], declared);
+
+    opened(hook, hook.id, &hook.parameters, into);
+    put(into, op::LABEL, &[begun]);
+
+    for (number, entrance) in among {
+        let said = engine.declared(op::CONSTANT, |id| vec![chosen.kind, id, *number], declared);
+        let [is_it, it, next, called] = [
+            engine.fresh(),
+            engine.fresh(),
+            engine.fresh(),
+            engine.fresh(),
+        ];
+        let mut handed = vec![hook.gives, called, *entrance];
+
+        handed.extend(hook.parameters.iter().map(|parameter| parameter.id));
+        put(into, op::INT_EQUAL, &[flag, is_it, chosen.id, said]);
+        put(into, op::SELECTION_MERGE, &[next, 0]);
+        put(into, op::BRANCH_IF, &[is_it, it, next]);
+        put(into, op::LABEL, &[it]);
+        put(into, op::CALL, &handed);
+        put(into, op::BRANCH, &[next]);
+        put(into, op::LABEL, &[next]);
+    }
+
+    put(into, op::RETURN, &[]);
+    put(into, op::FUNCTION_END, &[]);
+}
+
+struct Taken {
+    declared: Vec<u32>,
+    called: Vec<u32>,
+    functions: Vec<u32>,
+}
+
+impl Taken {
+    const fn nothing() -> Self {
+        Self {
+            declared: Vec::new(),
+            called: Vec::new(),
+            functions: Vec::new(),
+        }
+    }
+
+    fn takes(
+        &mut self,
+        engine: &mut Engine<'_>,
+        (seam, code): (&Seam, &Code),
+        hook: &Hook,
+        entrance: &Entrance<'_>,
+    ) -> Result<()> {
+        let extended = engine.extended.ok_or(Refused::NotSpirv)?;
+
+        let id = taken_in(
+            engine,
+            seam,
+            code,
+            extended,
+            &mut self.declared,
+            &mut self.functions,
+        )?;
+
+        works_by(
+            engine,
+            hook,
+            entrance,
+            &Works {
+                id,
+                is_counted: code.is_counted,
+            },
+            &mut self.declared,
+            &mut self.called,
+        );
+
+        Ok(())
+    }
+}
+
 pub fn joined(words: &[u32], hook: &'static str, seam: &Seam, code: &Code) -> Result<Vec<u32>> {
     let mut engine = Engine::read(words)?;
+    let mut taken = Taken::nothing();
 
     let hook = engine.hook(hook)?;
 
@@ -360,31 +469,79 @@ pub fn joined(words: &[u32], hook: &'static str, seam: &Seam, code: &Code) -> Re
         });
     }
 
-    let extended = engine.extended.ok_or(Refused::NotSpirv)?;
-    let mut declared = Vec::new();
-    let mut functions = Vec::new();
-    let mut called = Vec::new();
+    let entrance = Entrance {
+        id: hook.id,
+        parameters: &hook.parameters,
+        handed: 0,
+    };
 
-    let works = taken_in(
-        &mut engine,
-        seam,
-        code,
-        extended,
-        &mut declared,
-        &mut functions,
-    )?;
+    taken.takes(&mut engine, (seam, code), &hook, &entrance)?;
 
-    works_by(
+    written_with(words, &engine, seam, &hook, &taken)
+}
+
+pub fn joined_among(
+    words: &[u32],
+    hook: &'static str,
+    seam: &Seam,
+    codes: &[(u32, &Code)],
+) -> Result<Vec<u32>> {
+    let mut engine = Engine::read(words)?;
+    let mut taken = Taken::nothing();
+
+    let hook = engine.hook(hook)?;
+
+    if hook.parameters.len() != seam.works.takes.len() + 1 {
+        return Err(Refused::TakesSomethingElse {
+            name: seam.works.name,
+        });
+    }
+
+    let mut among = Vec::new();
+
+    for (number, code) in codes {
+        let id = engine.fresh();
+        let parameters: Vec<Parameter> = hook
+            .parameters
+            .iter()
+            .map(|parameter| Parameter {
+                id: engine.fresh(),
+                kind: parameter.kind,
+            })
+            .collect();
+
+        let entrance = Entrance {
+            id,
+            parameters: &parameters,
+            handed: 1,
+        };
+
+        taken.takes(&mut engine, (seam, code), &hook, &entrance)?;
+        among.push((*number, id));
+    }
+
+    chosen_by_its_number(
         &mut engine,
         &hook,
-        &Works {
-            id: works,
-            is_counted: code.is_counted,
-        },
-        &mut declared,
-        &mut called,
+        &among,
+        &mut taken.declared,
+        &mut taken.called,
     );
 
+    written_with(words, &engine, seam, &hook, &taken)
+}
+
+fn written_with(
+    words: &[u32],
+    engine: &Engine<'_>,
+    seam: &Seam,
+    hook: &Hook,
+    Taken {
+        declared,
+        called,
+        functions,
+    }: &Taken,
+) -> Result<Vec<u32>> {
     let gone: BTreeSet<u32> = engine.all[hook.begins..hook.ends]
         .iter()
         .filter(|one| !matches!(one.op, op::FUNCTION | op::PARAMETER))
@@ -399,11 +556,11 @@ pub fn joined(words: &[u32], hook: &'static str, seam: &Seam, code: &Code) -> Re
 
     for (at, one) in engine.all.iter().enumerate() {
         if at == engine.first_function {
-            written.extend_from_slice(&declared);
+            written.extend_from_slice(declared);
         }
 
         if at == hook.begins {
-            written.extend_from_slice(&called);
+            written.extend_from_slice(called);
         }
 
         let is_told_of_what_is_gone = op::TELLS_OF_AN_ID.contains(&one.op)
@@ -423,7 +580,7 @@ pub fn joined(words: &[u32], hook: &'static str, seam: &Seam, code: &Code) -> Re
         }
     }
 
-    written.extend_from_slice(&functions);
+    written.extend_from_slice(functions);
 
     Ok(written)
 }

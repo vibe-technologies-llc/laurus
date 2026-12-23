@@ -255,9 +255,13 @@ impl Roofer {
         }
         .bytes();
 
+        let (stands, moves) = world.holes().map_or((&self.stands, &self.moves), |holes| {
+            (&holes.roofs_that_stand, &holes.roofs_that_move)
+        });
+
         let texels = [
-            (&self.stands, TEXELS_OF_WHAT_STANDS),
-            (&self.moves, TEXELS_OF_WHAT_MOVES),
+            (stands, TEXELS_OF_WHAT_STANDS),
+            (moves, TEXELS_OF_WHAT_MOVES),
         ];
         let mut heights = had.map(|(_, heights)| heights);
 

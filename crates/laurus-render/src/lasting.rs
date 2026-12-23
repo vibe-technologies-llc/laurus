@@ -513,7 +513,15 @@ impl Reconstruction {
         let before = before.unwrap_or_else(|| Before::of(&given.surfaces));
         let room = tally.room(graph);
 
-        let mut pass = graph.compute(self.reused.by(readied).by(tally), size, &reusing.bytes());
+        let mut pass = graph.compute(
+            world
+                .holes()
+                .map_or(&self.reused, |holes| &holes.reused)
+                .by(readied)
+                .by(tally),
+            size,
+            &reusing.bytes(),
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
@@ -636,7 +644,15 @@ impl Reconstruction {
         let lights_kept = graph.records(bytes_for(size, BYTES_OF_A_RESERVOIR));
         let bounces_kept = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
         let room = tally.room(graph);
-        let mut pass = graph.compute(self.lit.by(readied).by(tally), size, &[]);
+        let mut pass = graph.compute(
+            world
+                .holes()
+                .map_or(&self.lit, |holes| &holes.lit)
+                .by(readied)
+                .by(tally),
+            size,
+            &[],
+        );
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);

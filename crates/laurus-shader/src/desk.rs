@@ -30,6 +30,12 @@ const REFLECTION: &str = "worked.json";
 const WHAT_WAS_READ: &str = "worked.d";
 const ESCAPED_IN_WHAT_WAS_READ: [char; 6] = [' ', '#', '[', ']', ':', '\\'];
 const TEXT: &str = "TEXT_OF_THE_MATERIAL";
+const SAYS_ALPHA: &str = "alpha";
+const SAYS_WHAT_IT_LETS_THROUGH: &str = "letsThrough";
+const HEEDS_THE_CLOCK: &str = "seconds";
+const CUTS: &str = "-DCUTS_BY_ITS_ALPHA";
+const CUTS_IN_TIME: &str = "-DCUTS_AS_TIME_GOES";
+const LETS_THROUGH: &str = "-DLETS_LIGHT_THROUGH";
 #[cfg(target_os = "linux")]
 const MOST_MEMORY: u64 = 4 << 30;
 
@@ -335,6 +341,21 @@ fn read_from_elsewhere(told: &[u8], stage: &Path) -> Option<PathBuf> {
         })
 }
 
+fn what_is_heeded_of(sources: &Sources) -> Vec<&'static str> {
+    let cuts = sources.speaks_of(SAYS_ALPHA).then(|| {
+        if sources.speaks_of(HEEDS_THE_CLOCK) {
+            CUTS_IN_TIME
+        } else {
+            CUTS
+        }
+    });
+    let lets_through = sources
+        .speaks_of(SAYS_WHAT_IT_LETS_THROUGH)
+        .then_some(LETS_THROUGH);
+
+    cuts.into_iter().chain(lets_through).collect()
+}
+
 pub fn worked_out(desk: &Desk<'_>, sources: &Sources) -> Result<WorkedOut> {
     if !sources.declares(&["Surface", "surfaceAt"]) {
         return Err(Error::WorksOutNoSurface {
@@ -379,6 +400,7 @@ pub fn worked_out(desk: &Desk<'_>, sources: &Sources) -> Result<WorkedOut> {
             .current_dir(&stage.0)
             .arg(WORKED)
             .args(slangc::FOR_VULKAN)
+            .args(what_is_heeded_of(sources))
             .args(["-enable-machine-readable-diagnostics"])
             .args(["-I", ".", "-I", STAGED_UNDER])
             .args(["-o", SPIRV])

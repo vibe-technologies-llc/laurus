@@ -1665,7 +1665,7 @@ A material may be worked out by code that was compiled after the engine was buil
   `bounced`, `fogged`, `glazed`, `glinted`, `beyond`, `probed` and `basked`. Each is built twice from the one source: as it always
   was, with `plain/coding.slang`, and as a launch of rays with `coded/coding.slang`, where a row marked `CODED` is asked of the shader of its number.
   A launch differs from the program in that alone, so both light and trace alike.
-- **What codes ask of a frame is its last field** (`ForCodes`), which the plain programs have empty and `with_what_codes_ask` writes after the rest, so a field added to the
+- **What codes ask of a frame is its last field** (`ForCodes`), which the plain programs have empty and `what_codes_ask` gives to be written after the rest, for the maps of the sun too, so a field added to the
   frame goes before it (`what_codes_ask_is_the_last_that_a_frame_says`).
 - **A world that wears no code draws with the plain programs**, which are the same to the byte as if there were no other, and opens no launch
   and makes no pipeline of one (`Codes`). The launches ship packed.
@@ -1696,7 +1696,17 @@ A material may be worked out by code that was compiled after the engine was buil
   Where it glows only the mean is the same, since it is found by chance and not aimed at
   (`what_code_makes_glow_lights_what_is_around_it_in_the_air_too`).
 
-What it costs, on a Radeon RX 9070 XT at 1920 by 1080, in ms a frame:
+- **Code that cuts is asked twice**: what it looks like, and in a callable of its own (`holedMain`) whether it is there, which hands over four words and not the
+  whole surface. `SOME_ARE_CUT` specializes the launches, so where no code worn cuts they hold no such call. Only a row marked `CUT_BY_CODE` is asked.
+- **What cuts and is no launch has the codes written in** (`Holes`): `cut`, `holed`, `pierced`, `silhouette`, `lit`, `reused`, `bathed`, `flown`, `roofed` and `plumbed` are
+  built a second time with `holing/coding.slang`, and `code::joined_among` puts every code that cuts into them, chosen by its number. They are made only
+  while some code worn cuts, kept while the codes that cut are the same, and drawn with in place of the plain ones.
+- **The plain programs do not ask**: `CODES_CUT` is false in them, and the compiler leaves nothing of the question but a branch or two with nothing in it.
+- **Holes that move let the light in where lamps keep their maps**: a code that cuts by a value set anew, or as time goes, marks its material (`Holing`), and
+  `Stood` counts what wears it among what changed
+  (`holes_that_come_by_a_value_or_by_the_clock_let_the_light_in_however_it_is_lit`). So code that cuts as time goes has the maps around it drawn every frame.
+
+What it costs, on a Radeon RX 9070 XT at 1920 by 1080, in ms a frame, with no code that cuts:
 
 | All that is seen wears | `surface` | `bounced` | traced, in all | rasterized, in all |
 |---|---|---|---|---|

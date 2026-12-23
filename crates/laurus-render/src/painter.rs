@@ -871,7 +871,14 @@ impl Painter {
         let blank = graph.picture(readied.shown, Format::TwoUints);
         let far = graph.picture(readied.shown, Format::Depth);
 
-        let mut pass = graph.raster(&self.silhouette, &world.heap, draws, &casting.bytes());
+        let mut pass = graph.raster(
+            world
+                .holes()
+                .map_or(&self.silhouette, |holes| &holes.silhouette),
+            &world.heap,
+            draws,
+            &casting.bytes(),
+        );
 
         shows_the_world(&mut pass, world, readied);
         pass.is_given(silhouette::bound::CASTS, &casts);

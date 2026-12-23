@@ -89,8 +89,8 @@ pub enum Error {
     #[error("the nodes of the material {file} do not work, for {fault}")]
     NodesDoNotWork { file: String, fault: Box<Fault> },
     #[error(
-        "the material {file} says {field}, and what code works out is neither cut nor seen through nor lets light \
-         through: leave {field} out, or the code"
+        "the material {file} says {field} beside its code, which says itself where it is cut and what it lets \
+         through and is never glass: leave {field} out, or the code"
     )]
     NotByCode { file: String, field: &'static str },
     #[error("the table of words {} could not be read", path.display())]

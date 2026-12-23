@@ -165,6 +165,11 @@ public bool isPassedBy(uint instance, uint triangle, float2 between, float width
         return false;
     }
 
+    if (CODES_CUT && isCutByCode(material))
+    {
+        return alphaMetByCode(instance, triangle, between) <= chance;
+    }
+
     uint3 corners = cornersOf(held, triangle);
     float2 at = textureAt(held, corners.x) * (1.0 - between.x - between.y)
         + textureAt(held, corners.y) * between.x

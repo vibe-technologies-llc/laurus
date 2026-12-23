@@ -205,22 +205,17 @@ struct Looked {
     seconds: Option<f32>,
 }
 
-fn with_what_codes_ask(frame: &shaders::Frame, world: &World, eye: DVec3) -> Vec<u8> {
+fn what_codes_ask(world: &World, eye: DVec3) -> Vec<u8> {
     let stands = eye.map(|metres| metres.rem_euclid(METRES_A_PLACE_IS_WRAPPED_AT));
     let seconds = world.seconds_shown().unwrap_or_default();
 
-    frame
-        .bytes()
+    stands
+        .as_vec3()
+        .to_array()
         .into_iter()
-        .chain(
-            stands
-                .as_vec3()
-                .to_array()
-                .into_iter()
-                .chain([seconds])
-                .flat_map(f32::to_ne_bytes)
-                .chain(world.most_textures().to_ne_bytes()),
-        )
+        .chain([seconds])
+        .flat_map(f32::to_ne_bytes)
+        .chain(world.most_textures().to_ne_bytes())
         .collect()
 }
 
@@ -1262,6 +1257,8 @@ impl Eye {
         let lamplit = (wafted.is_some() && effort.lit == Lit::Traced)
             .then(|| Lamplit::by_every_lamp(&by, scene.lamps));
 
+        let what_codes_ask = what_codes_ask(world, view.position);
+
         let (shone, probed) = if effort.lit == Lit::Rasterized {
             let lamps: Vec<Lamp> = scene
                 .lamps
@@ -1300,7 +1297,8 @@ impl Eye {
                 maps,
                 heavens.sun_shines.then(|| {
                     Sunward::from(
-                        (&frame, judging.cuts_through()),
+                        (&frame, &what_codes_ask),
+                        judging.cuts_through(),
                         view.position,
                         (basis.forward, basis.tangents, plane),
                         heavens.toward(),
@@ -1314,7 +1312,7 @@ impl Eye {
         };
 
         Ok(Readied {
-            frame: Shared::of(&with_what_codes_ask(&frame, world, view.position)),
+            frame: Shared::of(&[&frame.bytes(), what_codes_ask.as_slice()].concat()),
             clip_from_world_held_still: basis.clip_from_world(held_still).to_cols_array_2d(),
             grain: reveals.map_or(scene.grain, |_| 0.0),
             grade: view

@@ -6,8 +6,8 @@ use std::{
 use glam::{Vec2, Vec3};
 
 use super::{
-    Carries, EASED, HOLDS, HOLDS_FINISH, HOLDS_RELIEF, Node, Nodes, OF, READS, Said, Sort, USUAL,
-    Unwired, VALUE, WAY, Wire,
+    Carries, EASED, HOLDS, HOLDS_FINISH, HOLDS_RELIEF, Node, Nodes, OF, OPACITY, READS, Said, Sort,
+    USUAL, Unwired, VALUE, WAY, Wire,
 };
 use crate::{id::Id, value::Value};
 
@@ -54,6 +54,7 @@ struct Worn {
     occlusion: f32,
     normal: Vec3,
     glow: Vec3,
+    opacity: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -265,6 +266,7 @@ impl Met {
             occlusion: 1.0,
             normal: self.normal,
             glow: Vec3::ZERO,
+            opacity: 1.0,
         }
     }
 
@@ -902,11 +904,12 @@ impl Hand<'_> {
                     read!("roughness"),
                     read!("reflectance"),
                 ];
-                let [occlusion, normal, glow, nits] = [
+                let [occlusion, normal, glow, nits, opacity] = [
                     read!("occlusion"),
                     read!("normal"),
                     read!("glow"),
                     read!("nits"),
+                    read!(OPACITY),
                 ];
 
                 Ok(Image::Surfaces(Rc::new(
@@ -919,6 +922,7 @@ impl Hand<'_> {
                             occlusion: occlusion[at][0],
                             normal: three(normal[at]),
                             glow: three(glow[at]) * nits[at][0],
+                            opacity: opacity[at][0].clamp(0.0, 1.0),
                         })
                         .collect(),
                 )))
@@ -946,6 +950,7 @@ impl Hand<'_> {
                                     .lerp(over.normal, part)
                                     .normalize_or(under.normal),
                                 glow: under.glow.lerp(over.glow, part),
+                                opacity: lerp(under.opacity, over.opacity, part),
                             }
                         })
                         .collect(),
@@ -1037,7 +1042,7 @@ pub fn seen_by_hand(
                     .max(0.0);
                 let lit = worn.colour * worn.occlusion * lerp(0.25, 1.0, faces);
 
-                seen(lit + worn.glow / (Vec3::ONE + worn.glow))
+                seen((lit + worn.glow / (Vec3::ONE + worn.glow)) * worn.opacity)
             })
             .collect(),
 

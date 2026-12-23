@@ -156,6 +156,10 @@ pub const VALUE: &str = "value";
 pub const READS: &str = "reads";
 pub const WAY: &str = "way";
 pub const EASED: &str = "eased";
+pub(super) const OPACITY: &str = "opacity";
+pub(super) const LETS_THROUGH: &str = "lets_through";
+pub(super) const WHOLLY_THERE: f64 = 1.0;
+pub(super) const NOTHING_GOES_THROUGH: f64 = 0.0;
 pub const HOLDS_COLOUR: &str = "colour";
 pub const HOLDS_RELIEF: &str = "relief";
 pub const HOLDS_FINISH: &str = "finish";
@@ -835,7 +839,7 @@ pub(super) static ABOUT: [About; 30] = [
         name: "surface",
         title: "Surface",
         among: SURFACES,
-        says: "How a surface looks: its colour, its finish, how it leans and glows.",
+        says: "How a surface looks: its colour, its finish, how it leans and glows, and where it has holes.",
         settings: NOTHING_ELSE,
         takes: &[
             takes("colour", COLOUR, own(0.5, 0.0, 1.0), "Its colour."),
@@ -875,6 +879,18 @@ pub(super) static ABOUT: [About; 30] = [
                 NUMBER,
                 own(0.0, 0.0, 10_000.0),
                 "How brightly it glows, in nits.",
+            ),
+            takes(
+                OPACITY,
+                NUMBER,
+                own(WHOLLY_THERE, 0.0, 1.0),
+                "How much of it is there: 0 is a hole, and between a share of it is.",
+            ),
+            takes(
+                LETS_THROUGH,
+                NUMBER,
+                own(NOTHING_GOES_THROUGH, 0.0, 1.0),
+                "How much of the light scattered by it comes out behind, as with leaves and cloth.",
             ),
         ],
         gives: &[gives("surface", SURFACE, "The surface.")],

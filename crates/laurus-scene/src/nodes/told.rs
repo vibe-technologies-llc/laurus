@@ -7,8 +7,8 @@ use laurus_core::MOST_PROPERTIES;
 
 use super::{
     Carries, EASED, FILE, Fault, GIVES, HINT, HOLDS, HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH,
-    HOLDS_RELIEF, Node, Nodes, OF, READS, STOPS, Said, Socket, Sort, TEXT, USUAL, Unwired, VALUE,
-    WAY, What, Wire,
+    HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH, Node, Nodes, OF, OPACITY, READS, STOPS, Said,
+    Socket, Sort, TEXT, USUAL, Unwired, VALUE, WAY, WHOLLY_THERE, What, Wire,
 };
 use crate::{id::Id, material::Values, value::Value};
 
@@ -648,6 +648,11 @@ impl Teller {
             let (carries, says) = self.line(frame, scope, (id, node))?;
 
             frame.says(&full, format!("    {carries} {name} = {says};"));
+
+            if node.is == Sort::Surface {
+                self.tells_where_it_is_and_what_goes_through(frame, scope, (id, node))?;
+            }
+
             frame.done.insert(full);
         }
 
@@ -668,6 +673,37 @@ impl Teller {
         };
 
         Ok(format!("{name}{part}"))
+    }
+
+    fn tells_where_it_is_and_what_goes_through(
+        &mut self,
+        frame: &mut Frame,
+        scope: &Scope<'_>,
+        (id, node): (&Id, &Node),
+    ) -> Fallible<()> {
+        let full = scope.full(id);
+        let name = called(&full);
+
+        for (socket, field, usual) in [
+            (OPACITY, "alpha", WHOLLY_THERE),
+            (LETS_THROUGH, "letsThrough", NOTHING_GOES_THROUGH),
+        ] {
+            let is_as_usual = match node.says.get(socket) {
+                None => true,
+                Some(Said::Value(Value::Number(number))) => *number == usual,
+                Some(_) => false,
+            };
+
+            if is_as_usual {
+                continue;
+            }
+
+            let (said, _) = self.socket(frame, scope, (id, node), socket)?;
+
+            frame.says(&full, format!("    {name}.{field} = {said};"));
+        }
+
+        Ok(())
     }
 
     fn tells_what_it_reads(

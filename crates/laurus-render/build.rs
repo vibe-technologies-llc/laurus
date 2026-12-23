@@ -30,6 +30,8 @@ const VOCABULARY: &str = "laurus_vk::shader";
 const WITHOUT_CODES: &str = "plain";
 const WITH_CODES: &str = "coded";
 const LAUNCHED: &str = "launched";
+const WITH_HOLES: &str = "holing";
+const HOLED: &str = "holed";
 const ANSWERS: &str = "answered";
 const SOURCE: &str = "slang";
 const COMPUTES: &str = "[shader(\"compute\")]\n[numthreads(";
@@ -38,6 +40,18 @@ const GIVEN_WHETHER_READ_OR_NOT: &str = "wanted";
 const PACKED: &str = "lz4";
 const THAT_MEET_SURFACES: [&str; 9] = [
     "basked", "beyond", "bounced", "fogged", "glazed", "glinted", "probed", "surface", "traced",
+];
+const THAT_ASK_WHERE_HOLES_ARE: [&str; 10] = [
+    "bathed",
+    "cut",
+    "flown",
+    "holed",
+    "lit",
+    "pierced",
+    "plumbed",
+    "reused",
+    "roofed",
+    "silhouette",
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -157,18 +171,19 @@ fn as_a_launch(text: &str) -> Option<String> {
     Some(written)
 }
 
-fn staged(sources: &Path, launched: &Path) -> Result<(), Error> {
+fn read(path: &Path) -> Result<String, Error> {
+    fs::read_to_string(path).map_err(|source| Error::Reading {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn staged(sources: &Path, launched: &Path, holed: &Path) -> Result<(), Error> {
     let own = sources.join(LAUNCHED);
 
     for program in THAT_MEET_SURFACES.into_iter().chain([ANSWERS]) {
         let name = Path::new(program).with_extension(SOURCE);
         let into = launched.join(&name);
-        let read = |path: &Path| {
-            fs::read_to_string(path).map_err(|source| Error::Reading {
-                path: path.to_owned(),
-                source,
-            })
-        };
 
         if own.join(&name).exists() {
             written(&into, read(&own.join(&name))?)?;
@@ -180,6 +195,12 @@ fn staged(sources: &Path, launched: &Path) -> Result<(), Error> {
         let text = as_a_launch(&read(&path)?).ok_or(Error::BeginsAnotherWay { path })?;
 
         written(&into, text)?;
+    }
+
+    for program in THAT_ASK_WHERE_HOLES_ARE {
+        let name = Path::new(program).with_extension(SOURCE);
+
+        written(&holed.join(&name), read(&sources.join(&name))?)?;
     }
 
     Ok(())
@@ -197,7 +218,7 @@ fn finds_all_it_reaches(within: &Program, reaching: &Program) -> bool {
     })
 }
 
-fn takes_the_place_of(plain: &Program, coded: &Program, answers: &Program) -> bool {
+fn takes_the_place_of(plain: &Program, other: &Program) -> bool {
     let names = |program: &Program| -> Vec<String> {
         program
             .entries
@@ -206,10 +227,9 @@ fn takes_the_place_of(plain: &Program, coded: &Program, answers: &Program) -> bo
             .collect()
     };
 
-    finds_all_it_reaches(plain, coded)
-        && finds_all_it_reaches(plain, answers)
-        && names(plain) == names(coded)
-        && plain.push_constant_bytes == coded.push_constant_bytes
+    finds_all_it_reaches(plain, other)
+        && names(plain) == names(other)
+        && plain.push_constant_bytes == other.push_constant_bytes
 }
 
 fn packed(program: &Program) -> Vec<u8> {
@@ -235,46 +255,59 @@ fn built() -> Result<(), Error> {
     written(&generated.join(ASPECT_MODULE), aspects())?;
     written(&generated.join(STILLNESS_MODULE), stillness())?;
 
-    let [without_codes, with_codes] =
-        [WITHOUT_CODES, WITH_CODES].map(|variant| sources.join(variant));
+    let [without_codes, with_codes, with_holes] =
+        [WITHOUT_CODES, WITH_CODES, WITH_HOLES].map(|variant| sources.join(variant));
     let [coded, launched] = [WITH_CODES, LAUNCHED].map(|folder| out.join(folder));
+    let [holing, holed] = [WITH_HOLES, HOLED].map(|folder| out.join(folder));
 
-    staged(&sources, &launched)?;
+    staged(&sources, &launched, &holed)?;
 
+    let variant = |from: &Path, into: &Path, own: &Path| {
+        laurus_shader::build(&Request {
+            also_imported_from: &[&sources, own, &generated],
+            ..Request::new(from, into, VOCABULARY)
+        })
+    };
     let built = thread::scope(|scope| {
-        let with_codes = scope.spawn(|| {
-            laurus_shader::build(&Request {
-                also_imported_from: &[&sources, &with_codes, &generated],
-                ..Request::new(&launched, &coded, VOCABULARY)
-            })
-        });
+        let with_codes = scope.spawn(|| variant(&launched, &coded, &with_codes));
+        let with_holes = scope.spawn(|| variant(&holed, &holing, &with_holes));
         let without = laurus_shader::build(&Request {
             also_imported_from: &[&without_codes, &generated],
             ..Request::new(&sources, &out.join(BUILT_INTO), VOCABULARY)
         });
 
-        [
-            without,
-            with_codes
-                .join()
-                .unwrap_or_else(|why| panic::resume_unwind(why)),
-        ]
-    });
-    let [plain, with_codes] = built.map(|built| built.map_err(|source| Error::Shaders { source }));
+        let [with_codes, with_holes] = [with_codes, with_holes]
+            .map(|built| built.join().unwrap_or_else(|why| panic::resume_unwind(why)));
 
-    let [plain, with_codes] = [plain?, with_codes?];
+        [without, with_codes, with_holes]
+    });
+    let [plain, with_codes, with_holes] =
+        built.map(|built| built.map_err(|source| Error::Shaders { source }));
+
+    let [plain, with_codes, with_holes] = [plain?, with_codes?, with_holes?];
     let answers = with_codes
         .programs
         .iter()
         .find(|program| program.name == ANSWERS)
         .ok_or(Error::NothingAnswers)?;
+    let plain_of = |name: &str| plain.programs.iter().find(|plain| plain.name == name);
 
-    for program in &with_codes.programs {
+    let launches = with_codes.programs.iter().map(|program| {
         let is_as_before = program.name == ANSWERS
-            || plain.programs.iter().any(|plain| {
-                plain.name == program.name && takes_the_place_of(plain, program, answers)
+            || plain_of(&program.name).is_some_and(|plain| {
+                takes_the_place_of(plain, program) && finds_all_it_reaches(plain, answers)
             });
 
+        (&coded, program, is_as_before)
+    });
+    let holes = with_holes.programs.iter().map(|program| {
+        let is_as_before =
+            plain_of(&program.name).is_some_and(|plain| takes_the_place_of(plain, program));
+
+        (&holing, program, is_as_before)
+    });
+
+    for (into, program, is_as_before) in launches.chain(holes) {
         if !is_as_before {
             return Err(Error::BindsSomethingElse {
                 program: program.name.clone(),
@@ -282,18 +315,20 @@ fn built() -> Result<(), Error> {
         }
 
         written(
-            &coded.join(&program.name).with_extension(PACKED),
+            &into.join(&program.name).with_extension(PACKED),
             packed(program),
         )?;
     }
 
-    for own in [LAUNCHED, WITH_CODES] {
+    for own in [LAUNCHED, WITH_CODES, WITH_HOLES] {
         println!("cargo::rerun-if-changed={}", sources.join(own).display());
     }
 
     for read in plain
         .read
-        .union(&with_codes.read)
+        .iter()
+        .chain(&with_codes.read)
+        .chain(&with_holes.read)
         .filter(|read| !read.starts_with(&out))
     {
         println!("cargo::rerun-if-changed={}", read.display());

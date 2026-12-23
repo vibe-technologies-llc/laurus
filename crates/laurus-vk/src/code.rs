@@ -14,7 +14,7 @@ use std::{
     fmt,
 };
 
-pub use self::joined::joined;
+pub use self::joined::{joined, joined_among};
 use self::{
     bounded::{Weighed, bounded},
     flow::holds_together,
@@ -465,5 +465,15 @@ impl Code {
 
     pub fn words(&self) -> usize {
         self.functions.iter().map(Function::words).sum()
+    }
+
+    pub fn asks_for(&self, seam: &Seam, name: &str) -> bool {
+        self.functions.iter().any(|function| {
+            function.calls().any(|called| {
+                self.asks
+                    .get(&called)
+                    .is_some_and(|at| seam.asks[*at].name == name)
+            })
+        })
     }
 }

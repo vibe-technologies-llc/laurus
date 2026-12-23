@@ -26,6 +26,7 @@ struct Known {
     edition: Edition,
     stock: Stock,
     reshaped: u64,
+    holed: u64,
     balls: Vec<Option<Ball>>,
 }
 
@@ -38,6 +39,7 @@ pub(crate) struct Moved {
     edition: Edition,
     stock: Stock,
     reshaped: u64,
+    holed: u64,
     slots: u32,
     is_all: bool,
     now: Vec<(u32, Option<Ball>)>,
@@ -145,6 +147,7 @@ impl Stood {
             edition: placings.edition(),
             stock: stock.clone(),
             reshaped: world.reshaped(),
+            holed: world.holed(),
             slots: placings.slots(),
             is_all,
             now,
@@ -161,6 +164,7 @@ impl Stood {
         let mut changed: Vec<u32> = changed
             .chain(posing.bent_anew.iter().copied())
             .chain(world.slots_reshaped_since(placings, known.reshaped))
+            .chain(world.slots_holed_since(placings, known.holed))
             .collect();
 
         changed.sort_unstable();
@@ -196,6 +200,7 @@ impl Stood {
             edition,
             stock,
             reshaped,
+            holed,
             slots,
             is_all,
             now,
@@ -224,6 +229,7 @@ impl Stood {
             edition,
             stock,
             reshaped,
+            holed,
             balls,
         });
     }

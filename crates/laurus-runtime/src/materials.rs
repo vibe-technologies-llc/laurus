@@ -703,6 +703,10 @@ impl Held {
     fn worn(&self) -> Worn {
         let material = &self.resolved.material;
         let is_by_its_values = matches!(self.loaded.look, Look::ByItsValues(_));
+        let is_cut_by_its_code = self
+            .loaded
+            .code()
+            .is_some_and(|coded| coded.worked.code.code().cuts());
         let is_seen_through = material.transmission > 0.0
             || [ALPHA_CUT, ALPHA_BLENDED].contains(&material.alpha.as_str());
 
@@ -711,7 +715,7 @@ impl Held {
                 by: self.parcel,
                 material: self.loaded.material,
             },
-            is_cut: is_by_its_values && is_seen_through,
+            is_cut: is_cut_by_its_code || (is_by_its_values && is_seen_through),
             glows: is_by_its_values && material.nits > 0.0,
         }
     }

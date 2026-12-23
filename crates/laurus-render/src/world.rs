@@ -28,19 +28,19 @@ use laurus_vk::{Bottom, Bottoms, Device, Heap, Ledger, Load, Pace, Pixels, Place
 use parking_lot::Mutex;
 
 pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes};
+use self::{
+    coded::{Holing, row_of, words_of},
+    outfits::Outfit,
+};
 pub use self::{
     coded::{MOST_WORDS_OF_VALUES, PictureHolds, Reworded, Value, Works},
     outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
 };
-use self::{
-    coded::{row_of, words_of},
-    outfits::Outfit,
-};
 use crate::{
     bodies::{Held, Reach},
     clustered::Clustered,
-    coded::{CodeId, Codes, Joint},
+    coded::{CodeId, Codes, Holes, Joint},
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
@@ -68,6 +68,7 @@ const SPECULAR_AND_GLOSS: u32 = 1;
 const ROUGHNESS_IN_GREEN: u32 = 2;
 const CUT_BELOW: u32 = 4;
 const CUT_BY_CHANCE: u32 = 8;
+const CUT_BY_CODE: u32 = 1 << 27;
 const IN_BT709: u32 = 16;
 const IN_DISPLAY_P3: u32 = 32;
 const SOLID: u32 = 64;
@@ -337,6 +338,7 @@ pub struct World {
     changes: u64,
     redressed: u64,
     reshaped: u64,
+    holing: Holing,
     bottoms: Bottoms,
     meshes: Vec<Option<Box<Mesh>>>,
     beds: Vec<Option<Bed>>,
@@ -762,7 +764,7 @@ fn casts_as(material: &shaders::Material) -> (Option<[u32; 10]>, Option<[u32; 8]
         let [across, down, right, below] = material.laid.map(f32::to_bits);
 
         [
-            material.flags & (CUT_BELOW | CUT_BY_CHANCE),
+            material.flags & (CUT_BELOW | CUT_BY_CHANCE | CUT_BY_CODE),
             material.cut_below.to_bits(),
             material.colour[3].to_bits(),
             material.colour_texture & (BITS_OF_THE_SLOT | BITS_OF_THE_SAMPLING),
@@ -1272,6 +1274,7 @@ impl World {
             changes: 0,
             redressed: 0,
             reshaped: 0,
+            holing: Holing::default(),
             bottoms: Bottoms::new(device),
             meshes: Vec::new(),
             beds: Vec::new(),
@@ -1888,6 +1891,10 @@ impl World {
 
     pub(crate) const fn joint(&self) -> Option<&Joint> {
         self.codes.joint()
+    }
+
+    pub(crate) fn holes(&self) -> Option<&Holes> {
+        self.codes.holes()
     }
 
     pub(crate) fn most_textures(&self) -> u32 {

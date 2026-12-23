@@ -34,8 +34,20 @@ void laurusWorks(
             alongX, alongY, alongZ, fromTheEye, place, normal, tangent, seconds, thing),
         propertiesOf<Properties>(rows));
 
+    float metal = found.metal;
+
+#if defined(CUTS_AS_TIME_GOES)
+    metal = laurusCutInTime(found.alpha, metal);
+#elif defined(CUTS_BY_ITS_ALPHA)
+    metal = laurusCut(found.alpha, metal);
+#endif
+
+#ifdef LETS_LIGHT_THROUGH
+    metal = laurusLets(found.letsThrough, metal);
+#endif
+
     colour = found.colour;
-    finish = float3(found.metal, found.roughness, found.occlusion);
+    finish = float3(metal, found.roughness, found.occlusion);
     leaned = found.normal;
     glow = float4(found.glow, found.reflectance);
 }

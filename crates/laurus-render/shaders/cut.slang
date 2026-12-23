@@ -10,6 +10,7 @@ struct Varying
     float3 atAndAlpha : TEXCOORD0;
     nointerpolation uint instance : INSTANCE;
     nointerpolation uint first : FIRST;
+    ByCode byCode;
 };
 
 [shader("vertex")]
@@ -28,6 +29,7 @@ Varying vertexMain(
     varying.atAndAlpha = float3(textureAt(instance, vertex.corner), tintedAlphaOf(instance, vertex.corner));
     varying.instance = which;
     varying.first = vertex.firstTriangle;
+    varying.byCode = ByCode.at(place, vertex.firstTriangle);
 
     return varying;
 }
@@ -47,7 +49,11 @@ uint2 fragmentMain(Varying varying, uint triangle : SV_PrimitiveID) : SV_Target
 
     material.colour.a *= varying.atAndAlpha.z;
 
-    if (isCutAway(material, at, reach, chance.one()))
+    bool isAHole = CODES_CUT && isCutByCode(material)
+        ? alphaSeenByCode(varying.instance, varying.byCode, triangle) <= chance.one()
+        : isCutAway(material, at, reach, chance.one());
+
+    if (isAHole)
     {
         discard;
     }

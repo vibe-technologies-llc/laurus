@@ -989,7 +989,12 @@ impl<'p, 'a> Culling<'p, 'a> {
             return seen;
         }
 
-        let mut pass = graph.raster(&by.cut, &world.heap, Vec::new(), &drawing.bytes());
+        let mut pass = graph.raster(
+            world.holes().map_or(&by.cut, |holes| &holes.cut),
+            &world.heap,
+            Vec::new(),
+            &drawing.bytes(),
+        );
 
         shows_the_world_from(&mut pass, world, readied, self.frame);
         pass.reads_records(cut::bound::LISTED, listed.listed)
@@ -1026,7 +1031,12 @@ impl<'p, 'a> Culling<'p, 'a> {
             return depth;
         }
 
-        let mut pass = graph.raster(&by.holed, &world.heap, Vec::new(), &drawing.bytes());
+        let mut pass = graph.raster(
+            world.holes().map_or(&by.holed, |holes| &holes.holed),
+            &world.heap,
+            Vec::new(),
+            &drawing.bytes(),
+        );
 
         shows_the_world_from(&mut pass, world, readied, self.frame);
         pass.reads_records(holed::bound::LISTED, listed.listed)
@@ -1071,7 +1081,12 @@ impl<'p, 'a> Culling<'p, 'a> {
             return atlas;
         }
 
-        let mut pass = graph.raster(&by.pierced, &world.heap, Vec::new(), &drawing.bytes());
+        let mut pass = graph.raster(
+            world.holes().map_or(&by.pierced, |holes| &holes.pierced),
+            &world.heap,
+            Vec::new(),
+            &drawing.bytes(),
+        );
 
         shows_the_world_from(&mut pass, world, readied, self.frame);
         pass.reads_records(pierced::bound::LISTED, listed.listed)

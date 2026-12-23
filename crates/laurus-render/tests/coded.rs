@@ -27,8 +27,8 @@ const HARDLY_ANY: Size = Size {
     width: 32,
     height: 24,
 };
-const TEXELS: u32 = 64;
-const SIZE: Size = Size {
+pub(crate) const TEXELS: u32 = 64;
+pub(crate) const SIZE: Size = Size {
     width: 160,
     height: 120,
 };
@@ -39,7 +39,7 @@ const METAL: f32 = 0.6;
 const ROUGHNESS: f32 = 0.7;
 const NO_GLOW: Vec3 = Vec3::ZERO;
 const MUCH_GLOW: Vec3 = Vec3::new(0.02, 0.0, 0.1);
-const MIST: Fog = Fog {
+pub(crate) const MIST: Fog = Fog {
     lost_a_metre: 0.1,
     reflects: Vec3::splat(0.9),
     forward: 0.5,
@@ -50,8 +50,8 @@ const FRAMES: usize = 8;
 const FRAMES_FOR_A_MEAN: usize = 96;
 const SHARE_A_GLOW_MAY_DIFFER_BY: f32 = 0.05;
 const SHARE_A_LAMP_MAY_DIFFER_FROM_THE_PROBES_BY: f32 = 0.12;
-const SLIGHTLY_APART: f32 = 1e-3;
-const FARTHER_ONCE_RECONSTRUCTED: f32 = 5e-3;
+pub(crate) const SLIGHTLY_APART: f32 = 1e-3;
+pub(crate) const FARTHER_ONCE_RECONSTRUCTED: f32 = 5e-3;
 
 pub(crate) fn code_of(text: &str) -> SurfaceCode {
     let scratch = scratch();
@@ -73,7 +73,7 @@ pub(crate) fn code_of(text: &str) -> SurfaceCode {
     SurfaceCode::read(&worked.words).expect("code that may be taken")
 }
 
-fn picture(loader: &mut Loader, of: impl Fn(u32, u32) -> [u8; 4]) -> TextureId {
+pub(crate) fn picture(loader: &mut Loader, of: impl Fn(u32, u32) -> [u8; 4]) -> TextureId {
     let levels: Vec<Vec<u8>> = (0..)
         .map_while(|level| Some(TEXELS >> level).filter(|across| *across > 0))
         .enumerate()
@@ -164,7 +164,7 @@ fn plainly(loader: &mut Loader, glow: Vec3) -> MaterialId {
         .expect("a material")
 }
 
-fn words(numbers: &[f32]) -> impl Iterator<Item = Value> {
+pub(crate) fn words(numbers: &[f32]) -> impl Iterator<Item = Value> {
     numbers.iter().map(|number| Value::Word(number.to_bits()))
 }
 
@@ -299,7 +299,7 @@ fn into_the_room() -> View {
     }
 }
 
-fn a_lamp() -> [Lamp; 1] {
+pub(crate) fn a_lamp() -> [Lamp; 1] {
     [Lamp {
         at: DVec3::new(0.5, 2.6, 0.5),
         toward: Vec3::NEG_Y,
@@ -313,7 +313,7 @@ fn seen(lit: &mut Lit, effort: Effort, frames: usize) -> Vec<[f32; 4]> {
     lit.filmed(&a_lamp(), NIGHT, effort, repeat_n(into_the_room(), frames))
 }
 
-fn farthest_apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
+pub(crate) fn farthest_apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
     one.as_flattened()
         .iter()
         .zip(other.as_flattened())

@@ -27,6 +27,15 @@ model = { file = "models/square.gltf", nits = 100.0, wears = "WORN" }
 place = { at = [5.0, 1.0, 1.0], bearing = 90.0 }
 view = { field = 45.0, stops = 10.0 }
 "#;
+const IN_A_MIRROR: &str = r#"
+[entities.screen]
+place = { bearing = 90.0, scale = 2.0 }
+model = { file = "models/square.gltf", nits = 100.0, wears = "lit.toml" }
+
+[entities.beyond]
+place = { at = [-2.0, -1.0, -1.0], bearing = 90.0, scale = 4.0 }
+model = { file = "models/square.gltf", nits = 100.0, wears = "beyond.toml" }
+"#;
 const HEAD: &str = "laurus = \"material\"\nversion = 1\n";
 const LIT: &str = "code = \"looks/lit.slang\"\n";
 const TEXT: &str = r#"import laurus;
@@ -190,6 +199,59 @@ fn code_is_worn_followed_as_it_is_written_and_kept_where_it_no_longer_compiles()
             .any(|said| said.at.as_ref().is_some_and(|at| at.line == 16)),
         "{said:?}"
     );
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn what_is_written_to_have_a_hole_has_it_in_a_mirror_too_and_closes_once_it_is_not() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = set_up(TEXT);
+    let gpu = gpu();
+    let writes = |file: &str, text: &str| {
+        fs::write(scratch.path(file), text).expect("a file");
+    };
+    let holed = TEXT.replace(
+        "surface.colour = 0.0;",
+        "surface.colour = 0.0; surface.alpha = 0.0;",
+    );
+
+    writes(
+        "scene.toml",
+        &format!("{}{IN_A_MIRROR}", SCENE.replace("WORN", "mirror.toml")),
+    );
+    writes(
+        "mirror.toml",
+        &format!("{HEAD}metal = 1.0\nroughness = 0.0\n"),
+    );
+    writes(
+        "beyond.toml",
+        &format!("{HEAD}colour = [0.0, 0.0, 0.0]\nglow = [1.0, 0.0, 0.0]\nnits = 100.0\n"),
+    );
+
+    let mut stage = opened(&scratch.path("scene.toml"), &scratch, &gpu);
+
+    let whole = colour_of(&mut stage, &gpu, &scratch);
+
+    let mut seen_once_it_says = |text: &str, surfaces: usize| {
+        writes("looks/lit.slang", text);
+
+        let is_followed = goes_on_until(&mut stage, |_| surfaces_kept(&scratch) == surfaces)
+            && goes_on_until(&mut stage, |stage| stage.is_bringing().is_none());
+
+        assert!(is_followed);
+
+        colour_of(&mut stage, &gpu, &scratch)
+    };
+
+    let open = seen_once_it_says(&holed, 2);
+    let closed = seen_once_it_says(&TEXT.replace("Switch(1)", "Switch(true)"), 3);
+
+    assert_eq!(whole, GREEN);
+    assert_eq!(open, RED);
+    assert_eq!(closed, GREEN);
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 

@@ -89,6 +89,11 @@ bool isAHole(uint slot, uint triangle, float2 between)
         return false;
     }
 
+    if (CODES_CUT && isCutByCode(material))
+    {
+        return alphaMetByCode(slot, triangle, between) <= HALF_THERE;
+    }
+
     uint3 corners = cornersOf(instance, triangle);
     float2 at = textureAt(instance, corners.x) * (1.0 - between.x - between.y)
         + textureAt(instance, corners.y) * between.x

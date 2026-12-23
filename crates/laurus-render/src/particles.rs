@@ -955,7 +955,7 @@ impl Particles {
         };
         let room = room_for(graph, meetings.flights, bytes_of_one);
         let mut pass = graph.compute(
-            &self.flown,
+            world.holes().map_or(&self.flown, |holes| &holes.flown),
             over_groups(meetings.flights.div_ceil(SLOTS_OF_A_GROUP)),
             &flying.bytes(),
         );
@@ -1110,13 +1110,28 @@ impl Particles {
                 .map_or(wafted.puffs, |fallen| fallen.first_puff),
         };
         let blank = room_for(graph, wafted.puffs, size_of::<Bathed>() as u64);
+        let (bathed, where_some_lie, in_falling_weather) = world.holes().map_or(
+            (
+                &self.bathed,
+                &self.bathed_where_some_lie,
+                &self.bathed_in_falling_weather,
+            ),
+            |holes| {
+                (
+                    &holes.bathed,
+                    &holes.bathed_where_some_lie,
+                    &holes.bathed_in_falling_weather,
+                )
+            },
+        );
+
         let mut pass = graph.compute(
             if wafted.fallen.is_some() {
-                &self.bathed_in_falling_weather
+                in_falling_weather
             } else if wafted.some_lie() {
-                &self.bathed_where_some_lie
+                where_some_lie
             } else {
-                &self.bathed
+                bathed
             },
             over_groups(wafted.puffs.div_ceil(SLOTS_OF_A_GROUP)),
             &bathing.bytes(),

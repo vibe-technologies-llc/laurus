@@ -13,7 +13,10 @@ use std::{
 
 use toml::{Table, value::Array};
 
-use self::sorts::{HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, Of};
+use self::sorts::{
+    HOLDS_COLOUR, HOLDS_DATA, HOLDS_FINISH, HOLDS_RELIEF, LETS_THROUGH, NOTHING_GOES_THROUGH,
+    OPACITY, Of, WHOLLY_THERE,
+};
 pub use self::{
     by_hand::{Lent, Met, Seen, Untold, seen_by_hand},
     edited::{Copied, NotDone},

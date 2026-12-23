@@ -27,6 +27,7 @@ public static const uint GROUND = 128;
 public static const uint WAVES = 256;
 public static const uint REFLECTS_IN_COLOUR = 512;
 public static const uint RUNS = 1 << 25;
+public static const uint CUT_BY_CODE = 1 << 27;
 public static const uint NOTHING_BESIDE = 0xffffffff;
 
 static const float HELD_OF_A_SOLID = 1.0;

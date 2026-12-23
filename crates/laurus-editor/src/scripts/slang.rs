@@ -435,6 +435,18 @@ pub const SHELVES: [Shelf; 7] = [
                 "float3 glow",
                 "The light it gives, in nits. It is found by light that happens on it and never aimed at.",
             ),
+            of(
+                "Surface",
+                "alpha",
+                "float alpha",
+                "How much of it is there: 0 is a hole, 1 is whole, and between that share of it is.",
+            ),
+            of(
+                "Surface",
+                "letsThrough",
+                "float letsThrough",
+                "How much of the light it scatters comes out behind it, as with leaves and cloth, from 0 to 1.",
+            ),
             alone(
                 "surfaced",
                 "Surface surfaced(float3 colour, float metal, float roughness, float reflectance, float occlusion, float3 normal, float3 glow)",
@@ -900,7 +912,13 @@ mod tests {
         "HintAttribute",
         "WordsOf",
     ];
-    const CALLED_BY_THE_JOINT: [&str; 2] = ["propertiesOf", "placeOf"];
+    const CALLED_BY_THE_JOINT: [&str; 5] = [
+        "propertiesOf",
+        "placeOf",
+        "laurusCut",
+        "laurusCutInTime",
+        "laurusLets",
+    ];
 
     fn sort_of(word: &str) -> Vec<Sort> {
         tokens_in(MOSS)

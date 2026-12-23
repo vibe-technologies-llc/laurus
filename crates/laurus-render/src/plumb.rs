@@ -168,7 +168,11 @@ impl Plumbed {
         let [lines, things] = plumbs.written(readied.from[0]);
         let blank = graph.picture(size, Format::FourFloats);
 
-        let mut pass = graph.compute(&self.plumbed, size, &plumbing.bytes());
+        let mut pass = graph.compute(
+            world.holes().map_or(&self.plumbed, |holes| &holes.plumbed),
+            size,
+            &plumbing.bytes(),
+        );
 
         pass.traces(plumbed::bound::TRACED, structure)
             .shares(plumbed::bound::FRAME, &readied.frame)

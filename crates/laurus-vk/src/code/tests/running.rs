@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 
 use super::{
     AS_THE_HOOK_IS_CALLED, Code, FLOAT, FLOATS, FOUND, FREE, GIVEN, HALF, HOOK, IN_A_FUNCTION,
-    INTO, INTO_FLOATS, Module, Refused, SEAM, SET, Said, UNSIGNED, WORD, WORD_AS, going_round,
-    joined,
+    INTO, INTO_FLOATS, Module, Passed, Refused, SEAM, SET, Said, Seam, Signature, UNSIGNED, WORD,
+    WORD_AS, going_round, joined,
 };
 use crate::code::{
     Step,
     bounded::MOST_A_CALL_GOES_THROUGH,
     grammar::op,
+    joined_among,
     words::{all_of, text_in},
 };
 
@@ -255,6 +256,52 @@ fn ran(module: &Module, given: u32) -> Ran {
         steps: machine.steps,
         found,
     }
+}
+
+#[test]
+fn of_several_codes_the_one_whose_number_is_asked_for_works_and_none_for_another() {
+    let codes = [
+        Module::of_a_material(),
+        calling_from_a_loop(20),
+        without_an_end(),
+    ]
+    .map(|module| module.read().expect("code to take"));
+    let numbered: Vec<(u32, &Code)> = [3, 8, 11].into_iter().zip(&codes).collect();
+    let engine = Module::choosing_among_several().written();
+    let hook = Seam {
+        works: Signature {
+            name: HOOK,
+            takes: &[
+                Passed::Unsigned(1),
+                Passed::Unsigned(1),
+                Passed::ChangedFloat(3),
+            ],
+            ..SEAM.works
+        },
+        ..SEAM
+    };
+
+    let whole = joined_among(&engine, HOOK, &SEAM, &numbered).expect("codes that join");
+    let nobody = joined_among(&engine, HOOK, &SEAM, &[]).expect("a hook with none");
+    let found_by = |words: &[u32], number: u32| {
+        let (mut machine, hook) = Machine::loaded(words);
+
+        machine.memory.push(AS_IT_WAS.map(f32::to_bits).to_vec());
+        machine.called(hook, &[vec![number], vec![4], vec![0]]);
+
+        [0, 1, 2].map(|at| f32::from_bits(machine.memory[0][at]))
+    };
+
+    for joined in [&whole, &nobody] {
+        Code::read(joined, &hook).expect("a whole again");
+    }
+
+    assert_eq!(found_by(&whole, 3), ran(&Module::of_a_material(), 4).found);
+    assert_eq!(found_by(&whole, 8), ran(&calling_from_a_loop(20), 4).found);
+    assert_ne!(found_by(&whole, 3), found_by(&whole, 8));
+    assert_eq!(found_by(&whole, 11), AS_IT_WAS);
+    assert_eq!(found_by(&whole, 4), AS_IT_WAS);
+    assert_eq!(found_by(&nobody, 3), AS_IT_WAS);
 }
 
 fn with_numbers(times: u32) -> Module {

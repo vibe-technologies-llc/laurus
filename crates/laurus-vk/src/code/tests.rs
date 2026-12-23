@@ -40,6 +40,7 @@ const WORKS: u32 = 10;
 const GIVEN: u32 = 11;
 const INTO: u32 = 12;
 const WORD: u32 = 14;
+const CHOSEN: u32 = 16;
 const ASKED: u32 = 17;
 const AS_A_FLOAT: u32 = 18;
 const FOUND: u32 = 20;
@@ -93,6 +94,7 @@ pub struct Module {
     declared: Said,
     works: Said,
     others: Said,
+    is_chosen_by_a_number: bool,
 }
 
 fn text(says: &str) -> Vec<u32> {
@@ -145,7 +147,22 @@ impl Module {
                 (op::RETURN_VALUE, vec![15]),
                 (op::FUNCTION_END, vec![]),
             ],
+            is_chosen_by_a_number: false,
         }
+    }
+
+    pub fn choosing_among_several() -> Self {
+        let mut module = Self::of_the_engine();
+
+        for (op, operands) in &mut module.declared {
+            if *op == op::TYPE_FUNCTION && operands[0] == WORKS_AS {
+                operands.insert(2, UNSIGNED);
+            }
+        }
+
+        module.is_chosen_by_a_number = true;
+
+        module
     }
 
     pub fn of_the_engine() -> Self {
@@ -194,8 +211,11 @@ impl Module {
             );
         }
 
-        let opened = [
-            (op::FUNCTION, vec![NOTHING, WORKS, 0, WORKS_AS]),
+        let opened = [(op::FUNCTION, vec![NOTHING, WORKS, 0, WORKS_AS])];
+        let chosen = self
+            .is_chosen_by_a_number
+            .then(|| (op::PARAMETER, vec![UNSIGNED, CHOSEN]));
+        let given = [
             (op::PARAMETER, vec![UNSIGNED, GIVEN]),
             (op::PARAMETER, vec![INTO_FLOATS, INTO]),
             (op::LABEL, vec![13]),
@@ -206,6 +226,8 @@ impl Module {
             .declared
             .iter()
             .chain(&opened)
+            .chain(&chosen)
+            .chain(&given)
             .chain(&self.works)
             .chain(&closed)
             .chain(&self.others)
@@ -265,6 +287,18 @@ fn what_is_joined_twice_over_declares_nothing_twice() {
     };
 
     assert_eq!(kinds(&once), kinds(&engine));
+}
+
+#[test]
+fn what_code_asks_for_is_known_of_it_where_it_is_called_and_not_where_it_is_only_there() {
+    let asks = |code: Result<Code>| code.expect("code to take").asks_for(&SEAM, "word");
+
+    assert!(asks(Module::of_a_material().read()));
+    assert!(!asks(
+        Module::of_a_material()
+            .doing_only([(op::RETURN, vec![])])
+            .read()
+    ));
 }
 
 #[test]

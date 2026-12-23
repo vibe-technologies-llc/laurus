@@ -1,3 +1,5 @@
+mod holes;
+
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     ffi::CStr,
@@ -14,6 +16,7 @@ use laurus_vk::{
 };
 use lz4_flex::block::decompress_size_prepended;
 
+pub(crate) use self::holes::Holes;
 use crate::{
     error::{Error, Result},
     rays::{COUNTS_RAYS, Either},
@@ -23,6 +26,13 @@ use crate::{
 
 const HOOK: &str = "laurusChosen";
 const ANSWERS_AT: &CStr = c"computeMain";
+const TELLS_OF_HOLES_AT: &CStr = c"holedMain";
+const SOME_ARE_CUT: Switches = Switches::on(3);
+const ANSWERS_OF_A_CODE: u32 = 2;
+const WHETHER_IT_IS_THERE: u32 = 1;
+const CUTS: &str = "laurusCut";
+const CUTS_IN_TIME: &str = "laurusCutInTime";
+const LETS_THROUGH: &str = "laurusLets";
 const SEAM: Seam = Seam {
     works: Signature {
         name: "laurusWorks",
@@ -100,6 +110,21 @@ const SEAM: Seam = Seam {
             gives: Passed::Float(3),
             takes: &[Passed::Unsigned(1), Passed::Unsigned(1)],
         },
+        Signature {
+            name: CUTS,
+            gives: Passed::Float(1),
+            takes: &[Passed::Float(1), Passed::Float(1)],
+        },
+        Signature {
+            name: CUTS_IN_TIME,
+            gives: Passed::Float(1),
+            takes: &[Passed::Float(1), Passed::Float(1)],
+        },
+        Signature {
+            name: LETS_THROUGH,
+            gives: Passed::Float(1),
+            takes: &[Passed::Float(1), Passed::Float(1)],
+        },
     ],
 };
 
@@ -124,6 +149,18 @@ impl SurfaceCode {
 
     pub fn words(&self) -> usize {
         self.0.words()
+    }
+
+    pub fn cuts(&self) -> bool {
+        self.0.asks_for(&SEAM, CUTS) || self.cuts_in_time()
+    }
+
+    pub fn cuts_in_time(&self) -> bool {
+        self.0.asks_for(&SEAM, CUTS_IN_TIME)
+    }
+
+    pub fn lets_through(&self) -> bool {
+        self.0.asks_for(&SEAM, LETS_THROUGH)
     }
 }
 
@@ -212,6 +249,7 @@ fn opened(name: &str, packed: &[u8]) -> Words {
 }
 
 struct Launches {
+    some_are_cut: bool,
     of: Each<Launch>,
     counting: Counting,
     with_decals: Launch,
@@ -228,17 +266,23 @@ struct Counting {
 }
 
 impl Launches {
-    fn of(device: &Device) -> Result<Self> {
+    fn of(device: &Device, some_are_cut: bool) -> Result<Self> {
         let _opens = span("open the shaders that meet materials' code");
         let words = Each::opened();
         let once_used = device.compiling_once_used();
+        let switches = if some_are_cut {
+            SOME_ARE_CUT
+        } else {
+            Switches::NONE
+        };
 
-        let plain =
-            |program, words, entry| Launch::new(device, program, words, entry, Switches::NONE);
-        let counting =
-            |program, words, entry| Launch::new(&once_used, program, words, entry, COUNTS_RAYS);
+        let plain = |program, words, entry| Launch::new(device, program, words, entry, switches);
+        let counting = |program, words, entry| {
+            Launch::new(&once_used, program, words, entry, switches.and(COUNTS_RAYS))
+        };
 
         Ok(Self {
+            some_are_cut,
             with_decals: plain(&surface::PROGRAM, &words.surface, &surface::DECALLED_MAIN)?,
             in_weather: plain(&surface::PROGRAM, &words.surface, &surface::WEATHERED_MAIN)?,
             beyond_by_stains: plain(&beyond::PROGRAM, &words.beyond, &beyond::STAINED_MAIN)?,
@@ -263,19 +307,35 @@ impl Launches {
                     &traced::PROGRAM,
                     &words.traced,
                     &traced::COMPUTE_MAIN,
-                    Switches::NONE,
+                    switches,
                 )?,
             },
         })
     }
 
-    fn answered_by(&self, device: &Device, code: &Code) -> Result<Each<Answer>> {
-        let words: Words = code::joined(&ANSWERS, HOOK, &SEAM, code)
+    fn answered_by(&self, device: &Device, code: &SurfaceCode) -> Result<Answers> {
+        let words: Words = code::joined(&ANSWERS, HOOK, &SEAM, &code.0)
             .map_err(|source| Error::NotJoined { source })?
             .into();
+
+        Ok(Answers {
+            how_it_looks: self.answered_at(ANSWERS_AT, device, &words)?,
+            whether_it_is_there: code
+                .cuts()
+                .then(|| self.answered_at(TELLS_OF_HOLES_AT, device, &words))
+                .transpose()?,
+        })
+    }
+
+    fn answered_at(
+        &self,
+        entry: &'static CStr,
+        device: &Device,
+        words: &Words,
+    ) -> Result<Each<Answer>> {
         let once_used = device.compiling_once_used();
 
-        let answer = |launch: &Launch| launch.answered_by(device, &words, ANSWERS_AT);
+        let answer = |launch: &Launch| launch.answered_by(device, words, entry);
         let of = &self.of;
 
         Ok(Each {
@@ -287,13 +347,31 @@ impl Launches {
             glinted: answer(&of.glinted)?,
             probed: answer(&of.probed)?,
             surface: answer(&of.surface)?,
-            traced: of.traced.answered_by(&once_used, &words, ANSWERS_AT)?,
+            traced: of.traced.answered_by(&once_used, words, entry)?,
         })
+    }
+}
+
+struct Answers {
+    how_it_looks: Each<Answer>,
+    whether_it_is_there: Option<Each<Answer>>,
+}
+
+impl Answers {
+    fn numbered(&self, code: u32) -> impl Iterator<Item = (u32, &Each<Answer>)> {
+        let first = code * ANSWERS_OF_A_CODE;
+        let of_holes = self
+            .whether_it_is_there
+            .as_ref()
+            .map(|each| (first + WHETHER_IT_IS_THERE, each));
+
+        std::iter::once((first, &self.how_it_looks)).chain(of_holes)
     }
 }
 
 pub(crate) struct Joint {
     numbers: BTreeSet<u32>,
+    pub holes: Option<Arc<Holes>>,
     pub surface: Compute,
     pub surface_with_decals: Compute,
     pub surface_in_weather: Compute,
@@ -311,14 +389,16 @@ impl Joint {
     fn of(
         device: &Device,
         launches: &Launches,
-        answers: &BTreeMap<u32, Each<Answer>>,
+        answers: &BTreeMap<u32, Answers>,
+        holes: Option<Arc<Holes>>,
     ) -> Result<Self> {
         let once_used = device.compiling_once_used();
 
         let linked = |device: &Device, launch: &Launch, of: fn(&Each<Answer>) -> &Answer| {
             let answers: Vec<_> = answers
                 .iter()
-                .map(|(number, each)| (*number, of(each).clone()))
+                .flat_map(|(code, answers)| answers.numbered(*code))
+                .map(|(number, each)| (number, of(each).clone()))
                 .collect();
 
             launch.linked(device, &answers)
@@ -336,10 +416,12 @@ impl Joint {
             with_decals,
             in_weather,
             beyond_by_stains,
+            ..
         } = launches;
 
         Ok(Self {
             numbers: answers.keys().copied().collect(),
+            holes,
             surface: alone(&of.surface, |each| &each.surface)?,
             surface_with_decals: alone(with_decals, |each| &each.surface)?,
             surface_in_weather: alone(in_weather, |each| &each.surface)?,
@@ -363,16 +445,19 @@ impl Joint {
 #[derive(Default)]
 struct Kept {
     launches: Option<Launches>,
-    answers: BTreeMap<u32, Each<Answer>>,
+    answers: BTreeMap<u32, Answers>,
+    holes: Option<Arc<Holes>>,
 }
 
 impl Kept {
     fn joint(&mut self, device: &Device, codes: &[CodeId]) -> Result<Joint> {
         let _joins = span("join materials' code");
 
+        let some_are_cut = codes.iter().any(|id| id.code().cuts());
+
         let launches = match &mut self.launches {
-            Some(launches) => launches,
-            none => none.insert(Launches::of(device)?),
+            Some(launches) if launches.some_are_cut == some_are_cut => launches,
+            others => others.insert(Launches::of(device, some_are_cut)?),
         };
 
         self.answers
@@ -380,11 +465,13 @@ impl Kept {
 
         for id in codes {
             if let Entry::Vacant(new) = self.answers.entry(id.number()) {
-                new.insert(launches.answered_by(device, &id.code().0)?);
+                new.insert(launches.answered_by(device, id.code())?);
             }
         }
 
-        Joint::of(device, launches, &self.answers)
+        let holes = Holes::kept(&mut self.holes, device, codes)?;
+
+        Joint::of(device, launches, &self.answers, holes)
     }
 }
 
@@ -406,6 +493,10 @@ impl Codes {
             Some(joint) => Some(joint),
             None => None,
         }
+    }
+
+    pub fn holes(&self) -> Option<&Holes> {
+        self.joint().and_then(|joint| joint.holes.as_deref())
     }
 
     pub fn shown(&self) -> BTreeSet<u32> {

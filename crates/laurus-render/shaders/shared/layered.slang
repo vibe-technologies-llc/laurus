@@ -64,7 +64,7 @@ public struct Layers
 
 bool isBlended(Material material)
 {
-    return (material.flags & CUT_BY_CHANCE) != 0 && material.transmission <= 0.0 && all(material.glow <= 0.0);
+    return (material.flags & (CUT_BY_CHANCE | CUT_BY_CODE)) == CUT_BY_CHANCE && material.transmission <= 0.0 && all(material.glow <= 0.0);
 }
 
 bool isAPane(Material material)

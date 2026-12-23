@@ -519,6 +519,14 @@ impl Sources {
         Ok(())
     }
 
+    pub(crate) fn speaks_of(&self, field: &str) -> bool {
+        self.files.values().any(|text| {
+            tokens_of(text).windows(2).any(|tokens| {
+                tokens[0].token == Token::Sign('.') && is_the_word(tokens.get(1), &[field])
+            })
+        })
+    }
+
     pub(crate) fn declares(&self, words: &[&str]) -> bool {
         self.files.values().any(|text| {
             tokens_of(text).windows(words.len()).any(|tokens| {
@@ -633,6 +641,25 @@ mod tests {
         ] {
             assert_ne!(own, digest(&other));
         }
+    }
+
+    #[test]
+    fn a_field_is_spoken_of_in_any_text_but_not_in_a_comment_or_as_a_word_of_its_own() {
+        let speaks = |files: &[(&str, &str)]| gathered(files).expect("sources").speaks_of("alpha");
+
+        assert!(speaks(&[("a.slang", "surface.alpha = 0.5;")]));
+        assert!(speaks(&[("a.slang", "surface . alpha *= 0.5;")]));
+        assert!(speaks(&[
+            ("a.slang", "import b;"),
+            ("b.slang", "cut(surface.alpha);")
+        ]));
+
+        assert!(!speaks(&[("a.slang", "surface.metal = 0.5;")]));
+        assert!(!speaks(&[("a.slang", "// surface.alpha = 0.5;")]));
+        assert!(!speaks(&[(
+            "a.slang",
+            "float alpha = 0.5; surface.alphas = alpha;"
+        )]));
     }
 
     #[test]

@@ -211,6 +211,36 @@ Surface surfaceAt(Place place, Properties my)
 }
 
 #[test]
+fn a_surface_says_its_holes_and_what_goes_through_it_only_where_it_has_any() {
+    let mut leafy = mossy();
+
+    let says = |nodes: &mut Nodes, socket: &str, number: f64| {
+        nodes
+            .each
+            .get_mut(&id("moss"))
+            .expect("moss")
+            .says
+            .insert(socket.to_owned(), number.into());
+    };
+
+    says(&mut leafy, "opacity", 1.0);
+    says(&mut leafy, "lets_through", 0.0);
+
+    assert_eq!(told(&leafy, As::Read), told(&mossy(), As::Read));
+
+    says(&mut leafy, "lets_through", 0.4);
+    leafy
+        .joins(&wire("tufts"), (&id("moss"), "opacity"))
+        .expect("it joins");
+
+    let text = told(&leafy, As::Read);
+
+    assert!(text.contains("    moss.alpha = tufts;\n"), "{text}");
+    assert!(text.contains("    moss.letsThrough = 0.4;\n"), "{text}");
+    assert!(!text.contains("rock.alpha"), "{text}");
+}
+
+#[test]
 fn a_number_changed_is_a_value_changed_and_no_other_text_and_a_wire_changed_is_another() {
     let mut brighter = mossy();
     let mut wired = mossy();
@@ -996,6 +1026,23 @@ fn a_material_of_values_is_begun_again_as_nodes_with_what_it_says() {
     assert_eq!(relief.text(FILE), "wood.png");
     assert_eq!(relief.text(HOLDS), "relief");
     assert_eq!(relief.number("strength"), 2.0);
+}
+
+#[test]
+fn a_material_that_is_cut_or_lets_light_through_goes_on_doing_so_as_nodes() {
+    let begun = |says: &str| Nodes::begun_from(read(says).expect("a material").says());
+
+    let leaf = begun("colour_picture = \"leaf.png\"\nalpha = \"cut\"\nlets_through = 0.4\n");
+    let film = begun("alpha = \"blended\"\nopacity = 0.5\n");
+    let solid = begun("colour_picture = \"leaf.png\"\nopacity = 0.5\n");
+
+    let surfaces = [&leaf, &film, &solid].map(|nodes| &nodes.each[&id("surface")]);
+
+    assert_eq!(surfaces[0].wire("opacity"), Some(&wire("colours.alpha")));
+    assert_eq!(surfaces[0].number("lets_through"), 0.4);
+    assert_eq!(surfaces[1].number("opacity"), 0.5);
+    assert_eq!(surfaces[2].wire("opacity"), None);
+    assert!(!surfaces[2].says.contains_key("opacity"));
 }
 
 #[test]

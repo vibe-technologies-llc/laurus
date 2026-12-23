@@ -21,6 +21,7 @@ mod grain_look;
 mod grained;
 mod graph;
 mod ground;
+mod holed;
 mod leaking;
 mod leaves;
 mod lensed;
