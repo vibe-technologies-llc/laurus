@@ -25,7 +25,7 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`what_opens_over_the_editor_names_all_that_is_in_it`). A row names what is typed in it through `name_inputs`, an icon by its
   hint. What stands in a field is shown whole under the pointer by a hint of its own making, as egui would name the field by the text of one. A number is named by its row and never by its unit, which egui takes for its name (`without_its_unit_for_a_name`).
   What only takes the pointer from what lies beneath senses it without taking the focus (`Sense::CLICK`), and a container egui
-  gave no name to is hidden from the reader.
+  gave no name to is hidden from the reader. A scroll bar, which it gives none either, is given one as the tree goes out (`titled`).
 - **What is painted by hand is said by `aloud.rs`**: `things` tells each box, bar or tile of a pane as an option of one list, with its name,
   what is chosen and which is stood on, and `line` what is only read. A row of painted costs says its numbers.
 - **The view says what is chosen and where it stands**, how far from the eye, and says it anew as it changes while one stays

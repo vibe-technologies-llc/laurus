@@ -39,6 +39,7 @@ const MOST_ACROSS_A_SHEET: usize = 8192;
 const STEPS_OF_ONE_SIDE: u32 = 64;
 const TITLE: &str = "Laurus editor";
 const LANGUAGE: &str = "en";
+const SCROLLS: &str = "Scroll";
 
 struct Copied {
     size: [usize; 2],
@@ -394,6 +395,10 @@ fn titled(mut told: TreeUpdate) -> TreeUpdate {
     for (_, node) in &mut told.nodes {
         if node.role() == Role::Unknown && node.label().is_none() {
             node.set_hidden();
+        }
+
+        if node.role() == Role::ScrollBar && node.label().is_none() {
+            node.set_label(SCROLLS);
         }
     }
 

@@ -87,6 +87,7 @@ pub const BAR: f32 = frame::HIGH;
 pub const WINDOW_CONTROL: f32 = frame::A_CONTROL_IS_WIDE;
 pub const STATUS: f32 = 28.0;
 pub const MENU: f32 = 340.0;
+const TALLEST_THAT_OPENS_OVER: f32 = 640.0;
 pub const DIALOG: f32 = 440.0;
 pub const WIDE_DIALOG: f32 = 760.0;
 pub const ICON: f32 = 16.0;
@@ -233,6 +234,7 @@ fn style(style: &mut Style, hair: f32) {
     style.spacing.window_margin = Margin::same(16);
     style.spacing.combo_width = CONTROL;
     style.spacing.combo_height = MENU;
+    style.spacing.default_area_size.y = TALLEST_THAT_OPENS_OVER;
     style.spacing.slider_rail_height = SMALL;
     style.spacing.scroll.floating_allocated_width = PAD;
     style.spacing.scroll.floating_width = SMALL;

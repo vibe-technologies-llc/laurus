@@ -589,10 +589,13 @@ impl Files {
 
     fn kinds(&mut self, ui: &mut Ui) {
         let said = self.kind.map_or(ALL_KINDS, Kind::named);
+        let of_all_kinds = (Kind::ALL.len() + 1) as f32 * (look::ROW + look::SMALL);
+        let room = ui.ctx().content_rect().height() - look::BAR - look::STATUS;
 
         let menu = ComboBox::from_id_salt("kind")
             .icon(look::chevron)
             .width(0.0)
+            .height(of_all_kinds.min(room))
             .selected_text(said)
             .show_ui(ui, |ui| {
                 look::choice(ui, &mut self.kind, None, ALL_KINDS);

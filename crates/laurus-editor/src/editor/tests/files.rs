@@ -13,9 +13,10 @@ use laurus_runtime::as_png;
 use super::{CONTROL, Driven, looks::WINDOWS, moved};
 use crate::{
     editor::Editor,
+    files::Kind,
     log::Messages,
     look,
-    panels::files::{SHOWS_ROWS, SHOWS_TILES},
+    panels::files::{KIND_SHOWN, SHOWS_ROWS, SHOWS_TILES},
     pictured::{Look, Unpictured},
 };
 
@@ -468,4 +469,22 @@ fn files_are_said_gone_through_opened_and_moved_by_keys() {
     assert_eq!(driven.stands_on(), "zebra.ogg, sound");
 
     driven.stops_only_at_what_has_a_name("files");
+}
+
+#[test]
+fn every_kind_of_file_is_seen_at_once_where_one_is_chosen() {
+    let Some(mut driven) = Driven::among_files("files-kinds") else {
+        return;
+    };
+
+    driven.click_on(KIND_SHOWN);
+
+    for kind in Kind::ALL {
+        assert!(
+            driven.finds(kind.named()).is_some(),
+            "{} is not among {:?}",
+            kind.named(),
+            driven.said()
+        );
+    }
 }
