@@ -295,6 +295,67 @@ fn a_river_in_a_room_that_glows_evenly_cannot_be_told_from_the_room() {
 }
 
 #[test]
+fn water_within_other_water_is_not_seen_and_dims_nothing() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let bed = || {
+        let bed = floor(0.6);
+
+        Square {
+            centre: Vec3::NEG_Y * 1.5,
+            right: bed.right * 10.0,
+            up: bed.up * 10.0,
+            ..bed
+        }
+    };
+    let face = || water(0.6, 1.0);
+    let beneath = || Square {
+        centre: Vec3::NEG_Y * 0.6,
+        ..running(0.0, 1.0)
+    };
+    let half_as_wide = || {
+        let beneath = beneath();
+
+        Square {
+            centre: beneath.centre - Vec3::X * 30.0,
+            right: beneath.right * 0.5,
+            ..beneath
+        }
+    };
+    let view = held(
+        DVec3::Y * 4.0,
+        Vec3::new(0.0, -1.0, -0.4).normalize(),
+        Vec3::Y,
+        Exposure::Held { stops: 14.0 },
+    );
+    let seen = |squares: &[Square]| {
+        let mut lit = Lit::of(squares);
+
+        let found = mean_nits(&lit.shot(&[], Sky::default(), view, SETTLED as u32));
+
+        lit.heard_nothing();
+        found
+    };
+
+    let alone = seen(&[bed(), face()]);
+
+    for waters in [
+        [bed(), face(), beneath()],
+        [bed(), beneath(), face()],
+        [bed(), face(), half_as_wide()],
+    ] {
+        let found = seen(&waters);
+
+        assert!(
+            (found / alone - 1.0).abs().max_element() < 0.03,
+            "{found} against {alone}"
+        );
+    }
+}
+
+#[test]
 fn a_river_runs_without_a_wind_and_comes_round_to_where_it_was() {
     const A_ROUND: f64 = 4096.0;
 

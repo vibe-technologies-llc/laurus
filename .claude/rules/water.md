@@ -44,6 +44,12 @@ paths:
   entity or below it, which is how the two know of one another.
 - **Water is a filled solid with no floor** (`Inside::Filled`, `render.md`) whose material has `waves`. Light that goes
   in is not tinted by the surface, only by how far it goes.
+- **Water within other water is one water** (`struckWithin`, `DimmedByWater`): a path knows whose face it went in through (`Ray::water`), and until it
+  leaves by that one it goes straight on through the face of any other, coming in or going out, as if it were not there. Only when it leaves another's with none
+  above it (`isUnderWater`, one short ray, asked nowhere else) is it out of the water, as where what it went in through has ended. A shadow ray counts the
+  water that dims it most and not the sum. So a river runs in under the sea, one river into another, and what is seen is the highest face alone, which is what
+  lifts too, in light traced and by the sun alike (`water_within_other_water_is_not_seen_and_dims_nothing`). A path that meets no second water does nothing more than
+  compare a number.
 
 ## Waves
 
@@ -123,9 +129,8 @@ paths:
   urged down by the tilt of the water itself. A walker is carried too, and swims where it is deep.
 - **Where a river and other water lie over one another only the higher lifts** (`is_outdone`), or what drifts out at the mouth would be held up twice
   (`where_a_river_meets_a_lake_only_the_higher_of_them_lifts`). So a river ends a hand's breadth or more under the face of the lake it
-  runs into, and is drawn no further than just under it (`shown_of`). What a wave runs up over of it is seen through
-  two waters, a little darker, and plainly so where the two differ in `colour` or `clear`, so a river is given those of what it runs into. Air is
-  much lighter than it and outdoes nothing.
+  runs into, lower than its waves fall, and is drawn on under it until no trough can bare its end (`shown_of`). A river is given the `colour` and `clear` of
+  what it runs into, or where the one becomes the other is seen. Air is much lighter than it and outdoes nothing.
 - **Its face is leanings alone, no height** (`ranTo`, `running.slang`): ripples that run down with the water, and others that stand where they are, as long as a wave
   that goes upstream as fast as the water comes down. They are told where they are along the river and across it (the ribbon's texture coordinates, in metres),
   so they turn with its bends. Where it falls steeply it is white, by the foam the sea has, which it carries along.

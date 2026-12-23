@@ -52,7 +52,7 @@ float4 lightOn(uint2 layer, uint way, float2 at, float3 along, float most, inout
     if (frame.bounces > 0 && any(next.weight > 0.0))
     {
         Along gathered = gatheredAlong(
-            leaving(surface, next, dot(surface.place, frame.forward)),
+            leaving(NO_WATER, surface, next, dot(surface.place, frame.forward)),
             frame.bounces - 1,
             chance);
         float3 found = sound(next.weight * gathered.light, MOST_LIGHT);

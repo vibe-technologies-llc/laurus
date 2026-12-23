@@ -90,6 +90,7 @@ public void tallysTheRays(uint2 pixel)
 }
 
 public static const float HARDLY_THERE = 1.0 / 255.0;
+public static const uint NO_WATER = 0xffffffff;
 
 public struct Struck
 {
@@ -220,6 +221,53 @@ Struck struckFrom<let BLENDS_ARE_WHOLE : bool>(float3 from, float3 along, float 
     return result;
 }
 
+static const float WATER_OVER_WATER_AT_MOST = 32.0;
+static const uint WATERS_CROSSED_AT_MOST = 6;
+static const float PAST_A_FACE = 1e-4;
+
+bool isOfWater(uint instance)
+{
+    return (materials[instances[instance].material].flags & WAVES) != 0;
+}
+
+bool isLeft(Struck hit, float3 along)
+{
+    Instance instance = instances[hit.instance];
+
+    return dot(reachedIn(instance, triangleOf(instance, hit.triangle), hit.between).normal, along) > 0.0;
+}
+
+bool isUnderWater(float3 place, inout Chance chance)
+{
+    float3 up = float3(0.0, 1.0, 0.0);
+    Struck over = struckFrom<false>(place, up, PAST_A_FACE, chance);
+
+    return over.anything
+        && over.far < WATER_OVER_WATER_AT_MOST
+        && isOfWater(over.instance)
+        && isLeft(over, up);
+}
+
+Struck struckWithin(uint water, float3 from, float3 along, float width, inout Chance chance)
+{
+    Struck hit = struck(from, along, width, chance);
+
+    for (uint crossed = 0; water != NO_WATER && crossed < WATERS_CROSSED_AT_MOST; crossed++)
+    {
+        if (!hit.anything
+            || hit.instance == water
+            || !isOfWater(hit.instance)
+            || (isLeft(hit, along) && !isUnderWater(from + along * hit.far, chance)))
+        {
+            break;
+        }
+
+        hit = struckFrom<false>(from, along, hit.far * (1.0 + PAST_A_FACE) + PAST_A_FACE, chance);
+    }
+
+    return hit;
+}
+
 struct Dimmed
 {
     float3 passed;
@@ -269,11 +317,50 @@ struct Dimmed
     }
 };
 
+struct DimmedByWater
+{
+    Dimmed first;
+    Dimmed others;
+    uint water;
+
+    static DimmedByWater notAtAll()
+    {
+        DimmedByWater dimmed;
+
+        dimmed.first = Dimmed.notAtAll();
+        dimmed.others = Dimmed.notAtAll();
+        dimmed.water = NO_WATER;
+
+        return dimmed;
+    }
+
+    [mutating]
+    void crosses(uint instance, Material material, bool entering, float at)
+    {
+        water = water == NO_WATER ? instance : water;
+
+        if (instance == water)
+        {
+            first.crosses(material, entering, at);
+        }
+        else
+        {
+            others.crosses(material, entering, at);
+        }
+    }
+
+    float3 over(float far)
+    {
+        return min(first.over(far), others.over(far));
+    }
+};
+
 public float3 reachingThroughNothing(float3 from, float3 along, float far, inout Chance chance)
 {
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
     Dimmed dimmed = Dimmed.notAtAll();
+    DimmedByWater byWater = DimmedByWater.notAtAll();
 
     ray.Origin = from;
     ray.Direction = along;
@@ -295,6 +382,17 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
 
         if (material.transmission > 0.0)
         {
+            if ((material.flags & WAVES) != 0)
+            {
+                byWater.crosses(
+                    instance,
+                    material,
+                    query.CandidateTriangleFrontFace(),
+                    query.CandidateTriangleRayT());
+
+                continue;
+            }
+
             dimmed.crossesWhatIs(
                 instance,
                 query.CandidatePrimitiveIndex(),
@@ -318,7 +416,7 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
 
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT
         ? float3(0.0)
-        : dimmed.over(far);
+        : dimmed.over(far) * byWater.over(far);
 }
 
 public struct Stained
@@ -889,9 +987,10 @@ public struct Ray
     public float behind;
     public bool inside;
     public float3 absorbed;
+    public uint water;
 
     [mutating]
-    public void goesOnFrom(Surface surface, Scattered next, float far)
+    public void goesOnFrom(uint instance, Surface surface, Scattered next, float far)
     {
         from = next.passesThrough ? surface.leftFrom(true) : surface.leftToward(next.toward);
         along = next.toward;
@@ -913,6 +1012,7 @@ public struct Ray
         {
             inside = next.passesThrough != surface.within;
             absorbed = inside ? surface.absorbed : float3(0.0);
+            water = inside && surface.waved ? instance : NO_WATER;
         }
     }
 };
@@ -924,7 +1024,7 @@ public struct Along
     public float3 facing;
 };
 
-public Ray leaving(Surface surface, Scattered next, float far)
+public Ray leaving(uint instance, Surface surface, Scattered next, float far)
 {
     Ray ray;
 
@@ -936,8 +1036,9 @@ public Ray leaving(Surface surface, Scattered next, float far)
     ray.behind = 0.0;
     ray.inside = false;
     ray.absorbed = 0.0;
+    ray.water = NO_WATER;
 
-    ray.goesOnFrom(surface, next, far);
+    ray.goesOnFrom(instance, surface, next, far);
 
     return ray;
 }
@@ -960,6 +1061,7 @@ Ray scatteredByFog(Met met, float3 place, float3 along, float width, float sprea
     ray.behind = 0.0;
     ray.inside = false;
     ray.absorbed = 0.0;
+    ray.water = NO_WATER;
 
     return ray;
 }
@@ -1046,7 +1148,7 @@ Along gathered<let SHOWS_DECALS : bool>(
         }
         else
         {
-            hit = struck(ray.from, ray.along, ray.width, chance);
+            hit = struckWithin(ray.water, ray.from, ray.along, ray.width, chance);
 
             if (ray.inside)
             {
@@ -1280,7 +1382,7 @@ Along gathered<let SHOWS_DECALS : bool>(
         }
 
         ray.width = width;
-        ray.goesOnFrom(surface, next, hit.far);
+        ray.goesOnFrom(hit.instance, surface, next, hit.far);
         onlyThrough = onlyThrough && next.passesThrough;
     }
 

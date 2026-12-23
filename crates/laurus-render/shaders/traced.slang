@@ -72,7 +72,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (frame.bounces > 0 && any(next.weight > 0.0))
     {
-        Ray ray = leaving(surface, next, far);
+        Ray ray = leaving(instanceSeenAt(pixel), surface, next, far);
         uint bounces = frame.bounces - (next.passesThrough ? 0 : 1);
 
         found += sound(next.weight * gatheredAlong(ray, bounces, chance).light, most);

@@ -18,7 +18,7 @@ use crate::{
 
 const STATIONS_OF_A_STRETCH: usize = 64;
 const CORNERS_ACROSS: usize = 9;
-const GOES_ON_UNDER_OTHER_WATER: f64 = 0.05;
+const DEEPER_THAN_ANY_TROUGH: f64 = 2.0;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
@@ -74,7 +74,7 @@ fn lies_under(station: &Station, (water, standing): (&Water, &Standing)) -> bool
     let level = station.at.with_y(standing.at.y);
     let within = standing.turned.inverse() * (level - standing.at).as_vec3();
 
-    station.at.y < standing.at.y - GOES_ON_UNDER_OTHER_WATER
+    station.at.y < standing.at.y - DEEPER_THAN_ANY_TROUGH
         && within.x.abs() * 2.0 < water.wide
         && within.z.abs() * 2.0 < water.long
 }
@@ -352,7 +352,7 @@ mod tests {
     use laurus_core::river::Course;
     use laurus_scene::{Standing, Water};
 
-    use super::{ribbons_down, shown_of};
+    use super::{DEEPER_THAN_ANY_TROUGH, ribbons_down, shown_of};
 
     const DOWN: [DVec3; 5] = [
         DVec3::new(1000.0, 30.0, 0.0),
@@ -393,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn a_river_is_drawn_to_just_under_the_face_of_the_water_it_runs_into() {
+    fn a_river_is_drawn_on_under_the_water_it_runs_into_until_no_trough_can_bare_it() {
         const LEVEL: f64 = 5.0;
 
         let course = Course::through(&DOWN, 8.0, 1.5).expect("a river");
@@ -407,7 +407,10 @@ mod tests {
         let ends = course.stations[shown.end - 1].at.y;
 
         assert_eq!(shown.start, 0);
-        assert!((LEVEL - 0.6..LEVEL).contains(&ends), "{ends}");
+        assert!(
+            (LEVEL - DEEPER_THAN_ANY_TROUGH - 0.6..LEVEL - DEEPER_THAN_ANY_TROUGH).contains(&ends),
+            "{ends}"
+        );
         assert_eq!(
             shown_of(&course, &[(&water, &elsewhere)]),
             0..course.stations.len()

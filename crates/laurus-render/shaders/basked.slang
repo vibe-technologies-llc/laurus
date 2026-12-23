@@ -60,6 +60,7 @@ Ray lookingFrom(float3 place, float3 along)
     ray.behind = 0.0;
     ray.inside = false;
     ray.absorbed = 0.0;
+    ray.water = NO_WATER;
 
     return ray;
 }

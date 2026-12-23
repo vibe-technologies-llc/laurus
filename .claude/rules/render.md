@@ -202,7 +202,7 @@ guard, so what it learnt of probes is read before those are built.
   path and needs no order. Which side a triangle is seen from is told by its normals, so a solid
   is closed and faces out; an open sheet that is filled is water without a floor (`water.md`).
 - **A path knows what it is inside of** (`Ray`: `inside`, `absorbed`), so what stands in water is
-  dimmed by the water before it. A solid within a solid is bent as if it stood in air. Crossing
+  dimmed by the water before it. A solid within a solid is bent as if it stood in air, and water within water is one (`water.md`). Crossing
   glass and being reflected inside it cost no bounce, up to `MOST_PASSED_FREELY`.
 - **Light through glass is counted once.** A shadow ray goes straight through, dimmed by
   how much lies between entering and leaving (`Dimmed`, in whatever order the crossings come, which
