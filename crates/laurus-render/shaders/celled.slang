@@ -50,35 +50,45 @@ struct Cell
         return cell;
     }
 
-    bool isReachedBy(Gleam lamp)
+    bool isReachedBy(float3 centre, float radius)
     {
-        float ahead = dot(lamp.centre, frame.forward);
+        float ahead = dot(centre, frame.forward);
 
         if (!isATile)
         {
-            return ahead + lamp.radius >= nearest && ahead - lamp.radius <= farthest;
+            return ahead + radius >= nearest && ahead - radius <= farthest;
         }
 
-        float2 aside = float2(dot(lamp.centre, frame.rightward), dot(lamp.centre, frame.downward)) / wide;
+        float2 aside = float2(dot(centre, frame.rightward), dot(centre, frame.downward)) / wide;
         float2 past = (aside - least * ahead) * rsqrt(1.0 + least * least);
         float2 before = (most * ahead - aside) * rsqrt(1.0 + most * most);
 
-        return ahead >= -lamp.radius && all(past >= -lamp.radius) && all(before >= -lamp.radius);
+        return ahead >= -radius && all(past >= -radius) && all(before >= -radius);
     }
 };
 
-uint wordOf(Cell cell, uint word)
+struct Word
 {
-    uint first = word * LAMPS_OF_A_WORD;
+    uint held;
+    uint near;
+};
+
+Word wordOf(Cell cell, uint number)
+{
+    uint first = number * LAMPS_OF_A_WORD;
     uint count = min(celling.lamps - first, LAMPS_OF_A_WORD);
-    uint held = 0;
+    Word word = {};
 
     for (uint lamp = 0; lamp < count; lamp++)
     {
-        held |= cell.isReachedBy(gleams[first + lamp]) ? 1u << lamp : 0u;
+        Gleam gleam = gleams[first + lamp];
+        bool isNear = cell.isReachedBy(gleam.nearby, gleam.radius * SHARE_OF_ITS_REACH_NEARBY);
+
+        word.held |= cell.isReachedBy(gleam.centre, gleam.radius) ? 1u << lamp : 0u;
+        word.near |= isNear ? 1u << lamp : 0u;
     }
 
-    return held;
+    return word;
 }
 
 [shader("compute")]
@@ -105,11 +115,12 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 
     for (uint word = thread; word < words; word += WORDS_AT_ONCE)
     {
-        uint held = wordOf(cell, word);
+        Word found = wordOf(cell, word);
 
-        cells[celling.firstWordOf(number) + word] = held;
+        cells[celling.firstWordOf(number) + word] = found.held;
+        cells[celling.firstWordOfTheNearOf(number) + word] = found.near;
 
-        if (held != 0)
+        if (found.held != 0)
         {
             InterlockedOr(wordsHeld[word / WORDS_OF_A_WORD], 1u << (word % WORDS_OF_A_WORD));
         }

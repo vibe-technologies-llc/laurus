@@ -8,6 +8,7 @@ public static const uint CASCADES_ACROSS_THE_STAINS = 2;
 public static const float TEXELS_OF_A_STAIN = 2.0;
 public static const float TEXELS_OF_A_CREST = 8.0;
 public static const uint CRESTS_ACROSS_A_TILE = 8;
+public static const float SHARE_OF_ITS_REACH_NEARBY = 0.25;
 
 public uint2 cornerOfTheCascade(uint index)
 {
@@ -46,6 +47,7 @@ public struct Gleam
 {
     public float3 centre;
     public float radius;
+    public float3 nearby;
     public float overItsReachSquared;
     public uint firstSide;
     public uint sides;

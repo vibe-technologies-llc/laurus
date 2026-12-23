@@ -33,6 +33,7 @@ const REACHES_FARTHER_THAN_IT_MATTERS_BY: f32 = 8.0;
 const PIXELS_OF_A_CELL: u32 = 32;
 const SLICES: u32 = 64;
 const LAMPS_OF_A_WORD: u32 = 32;
+const SHARE_OF_ITS_REACH_NEARBY: f32 = 0.25;
 const BYTES_OF_A_WORD: u64 = 4;
 const NEAREST_SLICE: f32 = 0.1;
 const FEWEST_DOUBLINGS_SLICED: f32 = 1.0;
@@ -231,11 +232,14 @@ impl Lamplit {
         for (lamp, ball) in lit.iter().zip(&balls) {
             let (first_side, sides) = sides_of(*lamp);
             let reach = wanting[*lamp].reach;
+            let at = lamps[*lamp].at;
+            let nearby = at + (ball.centre - at) * f64::from(SHARE_OF_ITS_REACH_NEARBY);
 
             gleams.extend(
                 Gleam {
                     centre: (ball.centre - looked.eye).as_vec3().to_array(),
                     radius: ball.radius,
+                    nearby: (nearby - looked.eye).as_vec3().to_array(),
                     over_its_reach_squared: 1.0 / (reach * reach).max(f32::MIN_POSITIVE),
                     first_side,
                     sides,
@@ -433,7 +437,7 @@ impl Shiner {
 
         let blank = room_for(
             graph,
-            cells * (words + words.div_ceil(LAMPS_OF_A_WORD)),
+            cells * (2 * words + words.div_ceil(LAMPS_OF_A_WORD)),
             BYTES_OF_A_WORD,
         );
         let mut pass = graph.compute(&self.celled, over_groups(cells), &lamplit.celling.bytes());

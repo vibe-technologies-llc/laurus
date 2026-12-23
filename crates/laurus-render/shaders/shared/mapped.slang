@@ -38,6 +38,10 @@ static const float TEXELS_A_CREST_MAY_BE_ASTRAY = 12.0;
 static const uint GATHERS_OF_A_PENUMBRA = 5;
 static const float LEAST_SHARE_OF_THE_WAY_TO_WHAT_BLOCKS = 0.2;
 static const float WIDEST_PENUMBRA_SOUGHT = 0.25;
+public static const uint STEPS_AT_ONCE = 4;
+static const uint TURNS_OF_WHAT_IS_DIM = 4;
+static const uint A_BIT_OF_EVERY_FOUR = 0x11111111;
+static const float LEAST_TOGETHER = 1e-30;
 static const float TEXELS_BLURRED_BY_THE_TENT = 1.5;
 static const float LIGHT_A_PENUMBRA_BEGINS_AT = 0.0005;
 static const float LIGHT_A_PENUMBRA_IS_WHOLE_AT = 0.002;
@@ -740,55 +744,188 @@ float3 lampSeenFrom<let STAINED : bool>(Gleam lamp, float3 place)
     return fallen.depth < stain.a ? stain.rgb : float3(1.0);
 }
 
-struct InTheAir<let STAINED : bool> : ILitByALamp
+struct StepsOfTheEye
 {
-    Met met;
-    float3 place;
+    Met mets[STEPS_AT_ONCE];
     float3 along;
-    float3 found;
-    float together;
-    uint chosen;
-    Chance chance;
+    float4 fars;
+    float4 forwards;
+    float4 reds;
+    float4 greens;
+    float4 blues;
+    float4 together;
+    float4 turns;
+    uint4 chosen;
 
-    [mutating]
-    void isReachedBy(uint index)
+    static StepsOfTheEye of(Met mets[STEPS_AT_ONCE], float3 along, inout Chance chance)
     {
-        Shed shed = Shed.by(index, place);
-        float3 light = shed.light * met.phase(dot(along, shed.toward));
-        float weight = luminance(light);
+        StepsOfTheEye steps;
 
-        if (weight <= 0.0)
+        steps.mets = mets;
+        steps.along = along;
+        steps.reds = 0.0;
+        steps.greens = 0.0;
+        steps.blues = 0.0;
+        steps.together = 0.0;
+        steps.chosen = 0;
+
+        [unroll]
+        for (uint one = 0; one < STEPS_AT_ONCE; one++)
         {
-            return;
+            steps.fars[one] = mets[one].far;
+            steps.forwards[one] = mets[one].forward();
+            steps.turns[one] = chance.one();
         }
 
-        found += light;
-        together += weight;
-        chosen = chance.one() * together < weight ? index : chosen;
+        return steps;
     }
 
-    float3 foundOnceShaded()
+    [mutating]
+    void isReachedBy(uint index, float heeded)
     {
-        if (together <= 0.0)
+        Lamp lamp = lamps[index];
+        float ahead = dot(lamp.position, along);
+        float3 aside = lamp.position - along * ahead;
+        float4 left = ahead - fars;
+        float4 squared = dot(aside, aside) + left * left;
+        float4 overFar = rsqrt(max(squared, 1e-12));
+        float4 past = squared * gleams[index].overItsReachSquared;
+        float4 eased = saturate(1.0 - past * past);
+        float4 aimed = lamp.rootsOfWhatIsSentAt(
+            -(dot(aside, lamp.toward) + left * dot(along, lamp.toward)) * overFar);
+        float squaredWithin = lamp.glows != 0 ? 0.0 : lamp.radius * lamp.radius;
+        float4 shares = eased * eased * aimed * aimed / max(squared + lamp.spanned, NEAREST_A_LAMP)
+            * phasesOf(forwards, left * overFar)
+            * float4(squared > squaredWithin)
+            * heeded;
+        float4 weights = shares * luminance(lamp.candela);
+
+        reds += shares * lamp.candela.r;
+        greens += shares * lamp.candela.g;
+        blues += shares * lamp.candela.b;
+        together += weights;
+
+        float4 drawn = turns * together;
+        bool4 takes = drawn < weights;
+        float4 turned = select(
+            takes,
+            drawn / max(weights, LEAST_TOGETHER),
+            (drawn - weights) / max(together - weights, LEAST_TOGETHER));
+
+        chosen = select(takes, uint4(index), chosen);
+        turns = select(weights > 0.0, min(turned, JUST_BELOW_ONE), turns);
+    }
+
+    uint heldNear(uint tile, uint4 slices, uint word)
+    {
+        Celling celling = shining.celling;
+
+        return cells[celling.firstWordOfTheNearOf(tile) + word]
+            & (cells[celling.firstWordOfTheNearOf(slices.x) + word]
+                | cells[celling.firstWordOfTheNearOf(slices.y) + word]
+                | cells[celling.firstWordOfTheNearOf(slices.z) + word]
+                | cells[celling.firstWordOfTheNearOf(slices.w) + word]);
+    }
+
+    uint heldAtAll(uint tile, uint4 slices, uint word)
+    {
+        Celling celling = shining.celling;
+
+        return cells[celling.firstWordOf(tile) + word]
+            & (cells[celling.firstWordOf(slices.x) + word]
+                | cells[celling.firstWordOf(slices.y) + word]
+                | cells[celling.firstWordOf(slices.z) + word]
+                | cells[celling.firstWordOf(slices.w) + word]);
+    }
+
+    [mutating]
+    void asksTheLamps(uint2 pixel, uint turn)
+    {
+        Celling celling = shining.celling;
+        uint tile = cellOfTheTile(pixel);
+        uint inTurn = A_BIT_OF_EVERY_FOUR << (turn % TURNS_OF_WHAT_IS_DIM);
+        float ahead = dot(along, frame.forward);
+        uint4 slices = uint4(
+            cellOfTheSlice(celling.sliceAt(fars.x * ahead)),
+            cellOfTheSlice(celling.sliceAt(fars.y * ahead)),
+            cellOfTheSlice(celling.sliceAt(fars.z * ahead)),
+            cellOfTheSlice(celling.sliceAt(fars.w * ahead)));
+
+        for (uint some = 0; some < celling.wordsOfWords(); some++)
+        {
+            uint words = cells[celling.firstWordOfWordsOf(tile) + some];
+
+            while (words != 0)
+            {
+                uint word = some * WORDS_OF_A_WORD + firstbitlow(words);
+                uint near = heldNear(tile, slices, word);
+                uint held = near | heldAtAll(tile, slices, word) & inTurn;
+
+                words &= words - 1;
+
+                while (held != 0)
+                {
+                    uint bit = held & -held;
+
+                    isReachedBy(
+                        word * LAMPS_OF_A_WORD + firstbitlow(held),
+                        (near & bit) != 0 ? 1.0 : float(TURNS_OF_WHAT_IS_DIM));
+                    held ^= bit;
+                }
+            }
+        }
+    }
+
+    float3 scatteredAt<let STAINED : bool>(uint one)
+    {
+        if (together[one] <= 0.0)
         {
             return 0.0;
         }
 
-        float3 seen = lampSeenFrom<STAINED>(gleams[chosen], place);
+        uint index = chosen[one];
+        float3 place = along * mets[one].far;
+        float3 seen = lampSeenFrom<STAINED>(gleams[index], place);
 
         if (all(seen <= 0.0))
         {
             return 0.0;
         }
 
-        float3 to = lamps[chosen].position - place;
+        float3 to = lamps[index].position - place;
         float far = max(length(to), 1e-4);
 
-        return found * seen * clearOver(place, to / far, far);
+        return float3(reds[one], greens[one], blues[one]) * seen * clearOver(place, to / far, far);
     }
 };
 
-float3 sunScatteredBy<let STAINED : bool>(Met met, float3 place, float3 along)
+public bool thereAreLamps()
+{
+    return shining.celling.lamps > 0;
+}
+
+public float3 scatteredOfTheLamps<let STAINED : bool>(
+    uint2 pixel,
+    uint turn,
+    Met mets[STEPS_AT_ONCE],
+    float3 along,
+    inout Chance chance)
+{
+    StepsOfTheEye steps = StepsOfTheEye.of(mets, along, chance);
+    float3 found = 0.0;
+
+    steps.asksTheLamps(pixel, turn);
+
+    [unroll]
+    for (uint one = 0; one < STEPS_AT_ONCE; one++)
+    {
+        found += steps.scatteredAt<STAINED>(one) * mets[one].colour() * mets[one].weight;
+    }
+
+    return found;
+}
+
+public float3 scatteredOfTheSun<let STAINED : bool>(Met met, float3 place, float3 along)
 {
     float3 toward = frame.towardTheSun;
     float3 sun = sunlightAt(place) * met.phase(dot(along, toward));
@@ -803,25 +940,6 @@ float3 sunScatteredBy<let STAINED : bool>(Met met, float3 place, float3 along)
     return any(seen > 0.0) ? sun * seen * clearOver(place, toward, WITHOUT_END) : float3(0.0);
 }
 
-public float3 scatteredToward<let STAINED : bool>(uint2 pixel, Met met, float3 along, inout Chance chance)
-{
-    float3 place = along * met.far;
-    InTheAir<STAINED> lit;
-
-    lit.met = met;
-    lit.place = place;
-    lit.along = along;
-    lit.found = 0.0;
-    lit.together = 0.0;
-    lit.chosen = 0;
-    lit.chance = chance;
-
-    asksTheLampsOfTheCell(pixel, dot(place, frame.forward), lit);
-    chance = lit.chance;
-
-    return sunScatteredBy<STAINED>(met, place, along) + lit.foundOnceShaded();
-}
-
 public float3 arrivingAround(float3 place, float3 along)
 {
     Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
@@ -831,7 +949,7 @@ public float3 arrivingAround(float3 place, float3 along)
 
 public float3 scatteredWithoutLamps<let STAINED : bool>(Met met, float3 place, float3 along)
 {
-    return sunScatteredBy<STAINED>(met, place, along) + arrivingAround(place, along);
+    return scatteredOfTheSun<STAINED>(met, place, along) + arrivingAround(place, along);
 }
 
 public struct Surrounded

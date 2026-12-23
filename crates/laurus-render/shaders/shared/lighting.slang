@@ -49,14 +49,17 @@ public struct Lamp
 
     public float rootOfWhatIsSentToward(float3 toTheLamp)
     {
-        float cosine = dot(-toTheLamp, toward);
+        return rootsOfWhatIsSentAt(float4(dot(-toTheLamp, toward))).x;
+    }
 
+    public float4 rootsOfWhatIsSentAt(float4 cosines)
+    {
         if (glows != 0)
         {
-            return sqrt(sqrt(lerp(across, along, cosine * cosine)));
+            return sqrt(sqrt(lerp(float4(across), float4(along), cosines * cosines)));
         }
 
-        return saturate((cosine - cosineOfTheEdge) * sharpness);
+        return saturate((cosines - cosineOfTheEdge) * sharpness);
     }
 };
 

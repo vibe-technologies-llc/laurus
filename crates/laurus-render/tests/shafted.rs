@@ -98,6 +98,27 @@ fn light_falls_in_shafts_through_dust_as_traced() {
 }
 
 #[test]
+fn many_lamps_too_far_to_tell_apart_light_the_dust_together_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let lamps: Vec<Lamp> = (0..60)
+        .map(|number| Lamp {
+            at: DVec3::new(
+                f64::from(number % 10) * 2.0 - 9.0,
+                13.0,
+                6.0 - 2.0 * f64::from(number / 10),
+            ),
+            candela: Vec3::splat(24.0),
+            ..lamp()
+        })
+        .collect();
+
+    in_dust((&lamps, NIGHT), 4.0).is_within(&AS_TRACED);
+}
+
+#[test]
 fn a_coloured_murk_glows_with_the_light_that_falls_into_it_as_traced() {
     if gpu_is_skipped() {
         return;

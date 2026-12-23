@@ -147,6 +147,13 @@ float metreWithin(uint of, float3 from, float3 along, float far, float share, fl
     return metreAt(of, from, along, far, -log(max(1.0 - chance * share, 1e-30)));
 }
 
+public float4 phasesOf(float4 forwards, float4 cosines)
+{
+    float4 parts = max(1.0 + forwards * forwards - 2.0 * forwards * cosines, 1e-6);
+
+    return (1.0 - forwards * forwards) / (4.0 * PI * parts * sqrt(parts));
+}
+
 public struct Met
 {
     public float share;
@@ -178,10 +185,7 @@ public struct Met
 
     public float phase(float cosine)
     {
-        float bent = forward();
-        float part = max(1.0 + bent * bent - 2.0 * bent * cosine, 1e-6);
-
-        return (1.0 - bent * bent) / (4.0 * PI * part * sqrt(part));
+        return phasesOf(float4(forward()), float4(cosine)).x;
     }
 
     public float3 turned(float3 along, inout Chance chance)

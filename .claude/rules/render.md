@@ -701,7 +701,7 @@ once and nothing of colour is written twice.
   - It is left out of its own map, by a bit of its slot (`SHINES_AS_A_LAMP`), or it would stand in its own light. The processor knows its mean strength alone, which says how far it reaches and how fine a map it is given.
   - **It lights what is dull and no mirror**, which finds the thing itself on the screen or in the probes. So probes still aim at it, but keep that light for what is ahead of a mirror alone.
   - Held to the tracer: the floor and the edge of a wall's shadow under a glowing panel, where no place across the edge is off by more than 12 % and none elsewhere by 2 %
-    (`what_glows_throws_the_shadow_of_a_wall_as_traced`). A scene seen straight on kindles nothing (`Kindles`) and is the same to the bit as before.
+    (`what_glows_throws_the_shadow_of_a_wall_as_traced`). A scene seen straight on kindles nothing (`Kindles`).
 - **A pixel asks the lamps of its cell alone** (`celled`, `shared/cells.slang`). A tile of 32 pixels and a slice of
   depth, 64 of them between the nearest and the farthest light, each keep a bit a lamp, and a pixel's cell is what both say: tiles and slices are worked out and
   not tiles times slices. A bit a lamp cannot overflow, so a cell never drops one
@@ -763,11 +763,16 @@ once and nothing of colour is written twice.
   - What is blended away by chance keeps the holes it had when its map was drawn.
 - **Light falls in shafts through fog and murk** (`shafted`), at half the size each way: `STEPS_THROUGH_THE_AIR` places along the way of the eye, each where an equal
   share of it is met (`metInTurn`), so none is wasted on clear air. At each the sun is asked of its cascades with one texel, one lamp drawn from
-  those of the cell by what it gives is asked of its map for all of them, and at every fourth what comes from around of the probes; a murk colours what it sends on. `aired` lays it over the
+  those of its cells by what it gives is asked of its map for all of them, and at every fourth what comes from around of the probes; a murk colours what it sends on. `aired` lays it over the
   picture by what each pixel has met, as `composed` does. The way of the light to a surface goes through the fog too, and the rays of a probe see it glow, so its light goes
   round. Held to the tracer: shafts beside a roof under the sun and under a lamp to within 4 %
-  (`light_falls_in_shafts_through_dust_as_traced`), two murks of two colours, a dense one
+  (`light_falls_in_shafts_through_dust_as_traced`), as is dust under sixty lamps too far to tell apart
+  (`many_lamps_too_far_to_tell_apart_light_the_dust_together_as_traced`), two murks of two colours, a dense one
   among them, to within 13 %, and darker, since light that goes round within one is known no finer than the probes are apart.
+  - **What it costs is how many lamps it visits**, not their maps, so four steps are worked out at once for each lamp (`StepsOfTheEye`) and few lamps are visited: a cell also keeps a
+    bit for each lamp within `SHARE_OF_ITS_REACH_NEARBY`, a quarter, of its reach (`firstWordOfTheNearOf`). Those are all asked, and of the rest, which give the air less than a
+    step of black each, one in four for four times as much, another at each of any four neighbours, of the steps and of the frames. Played it is as noisy as with all asked,
+    settled the same to 0.2 of 255, and 1.2 ms where it was 3.1 in Bistro.
 - **Where a map or the G-buffer cannot say, a ray does** (`beyond`), before `shone`, which adds what it found. What is seen through glass
   and water: the path the eye takes, bent as a traced one is, tinted and taken by what fills it, through `PANES_SEEN_THROUGH` surfaces. What it
   meets is lit by the lamps of the cell it falls in on the screen, by the probes and by one ray to the sun, which knows what glass and water
@@ -877,13 +882,15 @@ together:
 | Pass | Sponza | Bistro, 92 lamps | Bistro in fog |
 |---|---|---|---|
 | `walled` | 0.03 | 0.07 | 0.07 |
-| `probed` | 0.25 | 0.62 | 0.99 |
-| `beyond` | 0.15 | 1.12 | 1.17 |
-| `shone` | 0.47 | 2.76 | 2.94 |
-| `shafted` | 0.36 | none | 2.54 |
-| `aired` | 0.53 | 0.49 | 0.51 |
-| the whole frame | 3.22 | 6.77 | 9.9 |
+| `probed` | 0.25 | 0.65 | 1.03 |
+| `thrown` | none | 0.19 | 0.19 |
+| `beyond` | 0.15 | 1.33 | 1.41 |
+| `shone` | 0.48 | 3.39 | 3.64 |
+| `shafted` | 0.36 | none | 1.23 |
+| `aired` | 0.65 | 0.49 | 0.51 |
+| the whole frame | 3.36 | 7.74 | 9.69 |
 
+In Bistro 0.04 of it is light on particles by the probes, 0.1 what glass tints, 0.25 how soft the shadows of lamps are and 0.4 what glows shining as lamps, 48 of them beside the 92.
 The walls about the probes are 0.24 of it in Sponza and 0.4 to 0.6 in Bistro, measured by turns with and without: some 0.1 to 0.5 for asking after them in `shone`, the rest
 for asking in `shafted` and `probed` and for `walled` itself. They are bytes, which the device turns to numbers for nothing, in records and not in a picture: four gathered from a picture
 took 0.3 ms longer in Bistro.

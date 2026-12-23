@@ -26,7 +26,12 @@ public struct Celling
 
     public uint firstWordOf(uint cell)
     {
-        return cell * (words() + wordsOfWords());
+        return cell * (2 * words() + wordsOfWords());
+    }
+
+    public uint firstWordOfTheNearOf(uint cell)
+    {
+        return firstWordOfWordsOf(cell) + wordsOfWords();
     }
 
     public uint firstWordOfWordsOf(uint cell)
