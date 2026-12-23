@@ -198,3 +198,98 @@ fn who_stands_in_a_river_is_carried_and_swims_where_it_is_deep() {
     assert!(swims.x > 14.0, "{swims}");
     assert!(stands_over(&yard, river, walker).is_some_and(|over| over > -2.0));
 }
+
+fn a_river_through(yard: &mut Yard, points: &[[f64; 3]], speed: f32) -> Entity {
+    let river = yard.put((
+        at([0.0; 3]),
+        River {
+            wide: 8.0,
+            speed,
+            ..River::default()
+        },
+    ));
+
+    for (rank, place) in points.iter().enumerate() {
+        yard.put_in(river, (at(*place), Point { rank: rank as i32 }));
+    }
+
+    river
+}
+
+const STRAIGHT_ON: [[f64; 3]; 3] = [[0.0, 5.0, 0.0], [50.0, 4.0, 0.0], [100.0, 3.0, 0.0]];
+
+#[test]
+fn what_floats_goes_from_one_river_into_another_on_the_face_of_both() {
+    let mut yard = Yard::empty();
+
+    let main = a_river_through(&mut yard, &STRAIGHT_ON, 2.0);
+    let beside = a_river_through(
+        &mut yard,
+        &[[20.0, 6.5, 40.0], [30.0, 5.6, 20.0], [45.0, 3.0, 0.0]],
+        2.0,
+    );
+    let floats = a_crate(&mut yard, [20.5, 6.3, 38.0]);
+
+    yard.steps(A_SECOND);
+
+    let mut has_been_in = [false; 2];
+
+    for _ in 0..34 {
+        yard.steps(A_SECOND);
+
+        let stands = [main, beside].map(|river| stands_over(&yard, river, floats));
+        let over = stands
+            .into_iter()
+            .flatten()
+            .min_by(f64::total_cmp)
+            .expect("it is in one of them");
+
+        assert!(over.abs() < 0.25, "{over} at {}", yard.at(floats));
+
+        has_been_in = [0, 1].map(|one| has_been_in[one] || stands[one].is_some());
+    }
+
+    assert_eq!(has_been_in, [true; 2]);
+    assert!(yard.at(floats).x > 60.0, "{}", yard.at(floats));
+}
+
+#[test]
+fn a_river_that_parts_carries_what_floats_down_either_way() {
+    let mut yard = Yard::empty();
+
+    let main = a_river_through(&mut yard, &STRAIGHT_ON, 2.0);
+    let parts = a_river_through(
+        &mut yard,
+        &[[40.0, 4.6, 1.0], [55.0, 3.8, 8.0], [90.0, 2.0, 30.0]],
+        2.0,
+    );
+    let [stays, leaves] = [-2.0, 6.0].map(|aside| a_crate(&mut yard, [52.0, 4.0, aside]));
+
+    yard.steps(12 * A_SECOND);
+
+    for (floats, river) in [(stays, main), (leaves, parts)] {
+        let over = stands_over(&yard, river, floats).expect("it is in its river");
+
+        assert!(over.abs() < 0.2, "{over}");
+        assert!(yard.at(floats).x > 60.0);
+    }
+
+    assert!(stands_over(&yard, main, leaves).is_none());
+}
+
+#[test]
+fn two_rivers_of_one_height_hold_up_what_floats_in_both_but_once() {
+    let mut yard = Yard::empty();
+
+    for _ in 0..2 {
+        a_river_through(&mut yard, &STRAIGHT_ON, 0.0);
+    }
+
+    let floats = a_crate(&mut yard, [50.0, 4.0, 0.0]);
+
+    yard.steps(6 * A_SECOND);
+
+    let stands = yard.at(floats).y;
+
+    assert!((stands - 4.0).abs() < 0.1, "{stands}");
+}

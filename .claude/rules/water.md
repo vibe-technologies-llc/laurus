@@ -124,16 +124,25 @@ paths:
   bank, `deep` for what floats in it, `speed` for what it carries. A river lays water and digs nothing: its bed
   is the terrain's own, or a `road` on the same entity whose `sinks` is a little more than the river is `deep` digs it along the same points
   (`terrain.md`), and the river is made a little too wide, so that the ground hides its edges.
-- **`Course` is the one shape of it** (`river.rs`): a station every metre and a half along the `Rail` through its points, level from side to side and
+- **`Course` is the one shape of it** (`river.rs`): a station every metre and a half along the `Rail` through its points, level from side to side but in a sharp bend, and
   never higher than the station before, whatever its points say (`a_river_never_runs_up_whatever_its_points_say`). The ribbon that is drawn is
   its stations joined (`ribbons_down`), and what floats is told the height between two of them, 3 cm apart at most
-  (`a_river_is_drawn_as_high_as_what_floats_in_it_feels_it`). A bend sharper than half its width folds its inner side.
+  (`a_river_is_drawn_as_high_as_what_floats_in_it_feels_it`).
+- **A bend sharper than half the width does not fold** (`Bank`): the inner bank ends where another station is as near, so each place in the river belongs to
+  one of them, and there it lies between the heights of all that are as near, which tilts the face a little across the bend and nowhere else
+  (`a_bend_sharper_than_half_the_width_does_not_fold_and_has_one_height_at_each_place`). Six centimetres at most lie between what is drawn and felt in one.
+- **Rivers meet and part by their ends** (`courses`): a river whose first or last points lie in another's water, within the deeper of the two and at least a metre
+  of its face, is brought to just under that face as far as it lies in it, and what comes before an end like that is backed up, so it neither drops into the other nor
+  runs up out of it (`a_river_that_runs_into_another_ends_just_under_its_face_and_never_runs_up`, `a_river_that_parts_from_another_leaves_it_at_its_height`).
+  So a confluence is one river ended in another and a fork one begun in another, with nothing to say so in a scene, and one that goes over another by more on a
+  bridge of rock is left as it is. Rivers of regions shown from afar count too, or a face would shift as its neighbour came near.
 - **What floats in it is pushed as in any `fluid`** (`Flow::down`), with no solid: carried along the course and down with it, slower towards the banks, and
   urged down by the tilt of the water itself. A walker is carried too, and swims where it is deep.
 - **Where a river and other water lie over one another only the higher lifts** (`is_outdone`), or what drifts out at the mouth would be held up twice
   (`where_a_river_meets_a_lake_only_the_higher_of_them_lifts`). So a river ends a hand's breadth or more under the face of the lake it
   runs into, lower than its waves fall, and is drawn on under it until no trough can bare its end (`shown_of`). A river is given the `colour` and `clear` of
-  what it runs into, or where the one becomes the other is seen. Air is much lighter than it and outdoes nothing.
+  what it runs into, or where the one becomes the other is seen. Of two rivers of one height the one laid first lifts
+  (`two_rivers_of_one_height_hold_up_what_floats_in_both_but_once`). Air is much lighter than it and outdoes nothing.
 - **Its face is leanings alone, no height** (`ranTo`, `running.slang`): ripples that run down with the water, and others that stand where they are, as long as a wave
   that goes upstream as fast as the water comes down. They are told where they are along the river and across it (the ribbon's texture coordinates, in metres),
   so they turn with its bends. Where it falls steeply it is white, by the foam the sea has, which it carries along.

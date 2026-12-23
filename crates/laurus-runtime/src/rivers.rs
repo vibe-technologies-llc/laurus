@@ -1,10 +1,14 @@
 use std::{collections::BTreeMap, ops::Range};
 
-use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
+use bevy_ecs::{
+    entity::Entity,
+    query::{Has, Without},
+    world::World as Entities,
+};
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_core::{
     Besides, Corner, Grid,
-    river::{Course, Station},
+    river::{Course, Station, Way, courses},
 };
 use laurus_render::{Fog, MeshId, Parcel, ParcelId, Placing, Shape, Stillness, World};
 use laurus_scene::{River, Standing, Water};
@@ -24,6 +28,7 @@ const DEEPER_THAN_ANY_TROUGH: f64 = 2.0;
 struct Asked {
     river: River,
     points: Vec<DVec3>,
+    is_afar: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -109,7 +114,8 @@ pub fn ribbons_down(course: &Course, shown: &Range<usize>) -> Vec<Ribbon> {
                     let normal = normals[station];
                     let station = &course.stations[station];
                     let share = across as f64 / (CORNERS_ACROSS - 1) as f64;
-                    let aside = (share * 2.0 - 1.0) * course.half;
+
+                    let aside = station.aside_at(share * 2.0 - 1.0);
                     let [x, z] = station.aside.as_vec2().to_array();
 
                     Corner {
@@ -126,18 +132,23 @@ pub fn ribbons_down(course: &Course, shown: &Range<usize>) -> Vec<Ribbon> {
                 .fold(0.0_f32, |most, part| most.max(part.abs()));
 
             let row = CORNERS_ACROSS as u32;
+            let faces_up = |triangle: &[u32; 3]| {
+                let [a, b, c] =
+                    triangle.map(|corner| Vec3::from(corners[corner as usize].position));
+
+                (b - a).cross(c - a).y > 0.0
+            };
+
             let indices = (0..stations.len() as u32 - 1)
                 .flat_map(|down| (0..row - 1).map(move |across| down * row + across))
                 .flat_map(|corner| {
                     [
-                        corner,
-                        corner + 1,
-                        corner + row,
-                        corner + row,
-                        corner + 1,
-                        corner + row + 1,
+                        [corner, corner + 1, corner + row],
+                        [corner + row, corner + 1, corner + row + 1],
                     ]
                 })
+                .filter(faces_up)
+                .flatten()
                 .collect();
 
             Ribbon {
@@ -211,19 +222,40 @@ fn made(
 }
 
 impl Laid {
-    fn through(asked: Asked) -> Self {
-        let River { wide, deep, .. } = asked.river;
-
+    const fn asked(asked: Asked) -> Self {
         Self {
-            course: Course::through(&asked.points, f64::from(wide), f64::from(deep)),
+            course: None,
             asked,
             shown: 0..0,
             made: None,
         }
     }
 
+    fn way(&self) -> Way<'_> {
+        let River { wide, deep, .. } = self.asked.river;
+
+        Way {
+            points: &self.asked.points,
+            wide: f64::from(wide),
+            deep: f64::from(deep),
+        }
+    }
+
+    fn runs(&mut self, course: Option<Course>, world: &mut World) {
+        if self.course == course {
+            return;
+        }
+
+        self.course = course;
+        self.shown = 0..0;
+
+        if let Some(made) = self.made.take() {
+            world.let_go(made.parcel);
+        }
+    }
+
     fn shows(&mut self, waters: &[(&Water, &Standing)], world: &mut World) {
-        let Some(course) = &self.course else {
+        let Some(course) = self.course.as_ref().filter(|_| !self.asked.is_afar) else {
             return;
         };
         let shown = shown_of(course, waters);
@@ -249,12 +281,21 @@ impl Laid {
 }
 
 impl Rivers {
+    fn are_joined(&mut self, world: &mut World) {
+        let ways: Vec<Way<'_>> = self.of.values().map(Laid::way).collect();
+        let courses = courses(&ways);
+
+        for (laid, course) in self.of.values_mut().zip(courses) {
+            laid.runs(course, world);
+        }
+    }
+
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
-        let mut rivers = entities.query_filtered::<(Entity, &River), Without<Afar>>();
+        let mut rivers = entities.query::<(Entity, &River, Has<Afar>)>();
 
         let asked: BTreeMap<Entity, Asked> = rivers
             .iter(entities)
-            .map(|(entity, river)| {
+            .map(|(entity, river, is_afar)| {
                 let points = points_of(entities, entity)
                     .into_iter()
                     .map(|(_, at)| at)
@@ -265,24 +306,34 @@ impl Rivers {
                     Asked {
                         river: river.clone(),
                         points,
+                        is_afar,
                     },
                 )
             })
             .collect();
 
+        let mut changes = false;
+
         for (_, gone) in self
             .of
             .extract_if(.., |entity, laid| asked.get(entity) != Some(&laid.asked))
         {
+            changes = true;
+
             if let Some(made) = gone.made {
                 world.let_go(made.parcel);
             }
         }
 
         for (entity, asked) in asked {
-            self.of
-                .entry(entity)
-                .or_insert_with(|| Laid::through(asked));
+            self.of.entry(entity).or_insert_with(|| {
+                changes = true;
+                Laid::asked(asked)
+            });
+        }
+
+        if changes {
+            self.are_joined(world);
         }
 
         let mut waters = entities.query_filtered::<(&Water, &Standing), Without<Afar>>();
@@ -336,7 +387,9 @@ impl Rivers {
     }
 
     pub fn murk_seen_from(&self, eye: DVec3) -> Option<Fog> {
-        self.of.values().find_map(|laid| {
+        let mut near = self.of.values().filter(|laid| !laid.asked.is_afar);
+
+        near.find_map(|laid| {
             let course = laid.course.as_ref()?;
             let face = course.at(DVec2::new(eye.x, eye.z))?.height;
 
@@ -362,11 +415,27 @@ mod tests {
         DVec3::new(1230.0, 0.0, 0.0),
     ];
     const APART_AT_MOST: f64 = 0.03;
+    const BENDS_SHARPLY: [DVec3; 6] = [
+        DVec3::new(0.0, 9.0, 0.0),
+        DVec3::new(40.0, 8.0, 0.0),
+        DVec3::new(48.0, 7.8, 3.0),
+        DVec3::new(48.0, 7.6, 7.0),
+        DVec3::new(40.0, 7.4, 10.0),
+        DVec3::new(0.0, 6.4, 16.0),
+    ];
+    const APART_AT_MOST_IN_A_SHARP_BEND: f64 = 0.06;
 
     #[test]
     fn a_river_is_drawn_as_high_as_what_floats_in_it_feels_it() {
         let course = Course::through(&DOWN, 8.0, 1.5).expect("a river");
-        let ribbons = ribbons_down(&course, &(0..course.stations.len()));
+        let bends = Course::through(&BENDS_SHARPLY, 14.0, 1.5).expect("a river");
+
+        is_drawn_as_it_is_felt(&course, APART_AT_MOST);
+        is_drawn_as_it_is_felt(&bends, APART_AT_MOST_IN_A_SHARP_BEND);
+    }
+
+    fn is_drawn_as_it_is_felt(course: &Course, apart_at_most: f64) {
+        let ribbons = ribbons_down(course, &(0..course.stations.len()));
 
         let mut looked_at = 0;
         let mut farthest: f64 = 0.0;
@@ -388,8 +457,8 @@ mod tests {
             }
         }
 
-        assert!(ribbons.len() > 2 && looked_at > 2000);
-        assert!(farthest < APART_AT_MOST, "{farthest}");
+        assert!(ribbons.len() > 1 && looked_at > 1000);
+        assert!(farthest < apart_at_most, "{farthest}");
     }
 
     #[test]

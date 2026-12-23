@@ -394,9 +394,12 @@ impl<'a> Flow<'a> {
                 && !ptr::eq(self, other);
 
             is_told_apart
-                && other
-                    .face_at(at, half_its_height)
-                    .is_some_and(|face| face.top > top || (face.top == top && !other.is_a_river()))
+                && other.face_at(at, half_its_height).is_some_and(|face| {
+                    let has_the_say = !other.is_a_river()
+                        || (self.is_a_river() && ptr::from_ref(other) < ptr::from_ref(self));
+
+                    face.top > top || (face.top == top && has_the_say)
+                })
         })
     }
 

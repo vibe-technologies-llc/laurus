@@ -6,7 +6,7 @@ use bevy_ecs::{
     system::{Query, ResMut},
 };
 use glam::DVec3;
-use laurus_core::river::Course;
+use laurus_core::river::{Course, Way, courses};
 use laurus_scene::{Id, Point, River};
 
 use crate::{
@@ -31,7 +31,7 @@ pub struct Rivers {
 impl Laid {
     fn through(points: Vec<DVec3>, river: &River) -> Self {
         Self {
-            course: Course::through(&points, f64::from(river.wide), f64::from(river.deep)),
+            course: None,
             points,
             wide: river.wide,
             deep: river.deep,
@@ -45,9 +45,27 @@ impl Laid {
             && [self.wide, self.deep] == [river.wide, river.deep]
             && self.speed == f64::from(river.speed)
     }
+
+    fn way(&self) -> Way<'_> {
+        Way {
+            points: &self.points,
+            wide: f64::from(self.wide),
+            deep: f64::from(self.deep),
+        }
+    }
 }
 
 impl Rivers {
+    fn are_joined(&mut self) {
+        let ways: Vec<Way<'_>> = self.of.values().map(Laid::way).collect();
+        let courses = courses(&ways);
+
+        for (laid, course) in self.of.values_mut().zip(courses) {
+            laid.is_new |= laid.course != course;
+            laid.course = course;
+        }
+    }
+
     pub fn of(&self, river: Entity) -> Option<&Course> {
         self.of.get(&river)?.course.as_ref()
     }
@@ -71,7 +89,11 @@ pub fn rivers_are_laid(
     rivers: Query<'_, '_, (Entity, &River)>,
     points: Query<'_, '_, (&Point, Option<&Id>)>,
 ) {
+    let were = laid.of.len();
+
     laid.of.retain(|entity, _| rivers.contains(*entity));
+
+    let mut changes = laid.of.len() != were;
 
     for (entity, river) in &rivers {
         let mut ranked: Vec<(i32, Option<&Id>, Entity)> = whereabouts
@@ -96,7 +118,12 @@ pub fn rivers_are_laid(
 
             _ => {
                 laid.of.insert(entity, Laid::through(through, river));
+                changes = true;
             }
         }
+    }
+
+    if changes {
+        laid.are_joined();
     }
 }
