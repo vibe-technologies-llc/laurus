@@ -1,15 +1,18 @@
 #[cfg(test)]
 mod fuzzed;
 
+mod conditions;
 mod endpoint;
 mod error;
 mod key;
 mod link;
 mod lobby;
 mod rendezvous;
+mod road;
 mod wire;
 
 pub use crate::{
+    conditions::{Conditions, Share},
     endpoint::{Endpoint, Event, Meeting, Path, PeerId, Why},
     error::{Error, Result},
     key::{KEY_BYTES, Key, PublicKey},

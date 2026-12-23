@@ -23,6 +23,9 @@ const A_LATE_ACK_IS_HEEDED_FOR: Duration = Duration::from_secs(4);
 const KEEPS_ALIVE_EVERY: Duration = Duration::from_millis(250);
 const MESSAGES_AHEAD_TAKEN: u64 = 1024;
 const MOST_BYTES_WAITING: usize = 4 * LARGEST_MESSAGE;
+const MAY_STILL_COME: u64 = 32;
+const LOSS_IS_LOOKED_FOR_AMONG: u64 = 512;
+const MEASURED_BY_THE_LAST: usize = 16;
 const MOST_IN_FLIGHT: usize = ACKS_KEPT as usize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +60,12 @@ struct Flight {
     is_sent_again: bool,
 }
 
+#[derive(Default)]
+struct Measured {
+    waits_for: Option<(u64, Instant)>,
+    took: VecDeque<Duration>,
+}
+
 struct Assembly {
     parts: Vec<Option<Vec<u8>>>,
     have: usize,
@@ -79,6 +88,7 @@ pub struct Link {
     bytes_ahead: usize,
     last_sequenced: u64,
     round_trip: Duration,
+    measured: Measured,
     owes_an_ack: bool,
     closes: bool,
     last_sent: Option<Instant>,
@@ -136,10 +146,43 @@ impl Window {
         self.seen[word] & bit != 0
     }
 
+    fn lost(&self) -> f32 {
+        let newest = self.highest.saturating_sub(MAY_STILL_COME);
+        let among = newest.min(LOSS_IS_LOOKED_FOR_AMONG);
+
+        let lost = (0..among)
+            .filter(|back| !self.has_seen(newest - back))
+            .count();
+
+        lost as f32 / among.max(1) as f32
+    }
+
     fn acks(&self) -> u64 {
         (1..=ACKS_KEPT)
             .filter(|back| self.highest > *back && self.has_seen(self.highest - back))
             .fold(0, |acks, back| acks | 1 << (back - 1))
+    }
+}
+
+impl Measured {
+    fn is_sent(&mut self, sequence: u64, now: Instant) {
+        self.waits_for.get_or_insert((sequence, now));
+    }
+
+    fn is_acked(&mut self, ack: u64, is_acked: impl Fn(u64) -> bool, now: Instant) {
+        let Some((sequence, sent)) = self.waits_for.filter(|(sequence, _)| *sequence <= ack) else {
+            return;
+        };
+
+        self.waits_for = None;
+
+        if is_acked(sequence) {
+            self.took.push_back(now.duration_since(sent));
+        }
+
+        if self.took.len() > MEASURED_BY_THE_LAST {
+            self.took.pop_front();
+        }
     }
 }
 
@@ -174,6 +217,7 @@ impl Link {
             bytes_ahead: 0,
             last_sequenced: 0,
             round_trip: FIRST_ROUND_TRIP,
+            measured: Measured::default(),
             owes_an_ack: false,
             closes: false,
             last_sent: None,
@@ -182,6 +226,18 @@ impl Link {
 
     pub const fn round_trip(&self) -> Duration {
         self.round_trip
+    }
+
+    pub fn there_and_back(&self) -> Option<Duration> {
+        let mut took: Vec<Duration> = self.measured.took.iter().copied().collect();
+
+        took.sort_unstable();
+
+        took.get(took.len() / 2).copied()
+    }
+
+    pub fn lost_on_the_way_here(&self) -> f32 {
+        self.window.lost()
     }
 
     pub const fn bytes_ahead(&self) -> usize {
@@ -355,6 +411,7 @@ impl Link {
             let sequence = self.next_sequence;
 
             self.next_sequence += 1;
+            self.measured.is_sent(sequence, now);
 
             if !reliable.is_empty() {
                 self.in_flight += 1;
@@ -386,6 +443,9 @@ impl Link {
                     && ack - sequence <= ACKS_KEPT
                     && acks & 1 << (ack - sequence - 1) != 0)
         };
+
+        self.measured.is_acked(ack, is_acked, now);
+
         let acked: Vec<u64> = self
             .flights
             .range(..=ack)

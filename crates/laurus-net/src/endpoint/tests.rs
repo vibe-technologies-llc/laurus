@@ -7,6 +7,7 @@ use std::{
 
 use super::{Endpoint, Event, Meeting, Path, PeerId, Why};
 use crate::{
+    conditions::{Conditions, Share},
     key::Key,
     lobby::{Asked, Told},
     rendezvous::Rendezvous,
@@ -59,15 +60,11 @@ struct Middle {
     socket: UdpSocket,
     server: SocketAddr,
     client: Option<SocketAddr>,
-    held: Option<(Vec<u8>, SocketAddr)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Fate {
     Passes,
-    Dropped,
-    Held,
-    Twice,
     Altered,
 }
 
@@ -80,7 +77,6 @@ impl Middle {
             socket,
             server,
             client: None,
-            held: None,
         }
     }
 
@@ -114,21 +110,6 @@ impl Middle {
                     self.socket.send_to(&bytes, to).ok();
                 }
 
-                Fate::Dropped => {}
-
-                Fate::Held => {
-                    if let Some((older, to)) = self.held.replace((bytes, to)) {
-                        self.socket.send_to(&older, to).ok();
-                    }
-
-                    continue;
-                }
-
-                Fate::Twice => {
-                    self.socket.send_to(&bytes, to).ok();
-                    self.socket.send_to(&bytes, to).ok();
-                }
-
                 Fate::Altered => {
                     if let Some(last) = bytes.last_mut() {
                         *last ^= 0x40;
@@ -136,10 +117,6 @@ impl Middle {
 
                     self.socket.send_to(&bytes, to).ok();
                 }
-            }
-
-            if let Some((older, to)) = self.held.take() {
-                self.socket.send_to(&older, to).ok();
             }
         }
     }
@@ -241,24 +218,22 @@ fn two_endpoints_meet_and_hear_each_other_on_every_channel() {
     assert_eq!(caller_key, caller.key().public());
 }
 
-fn through_a_middle(fate: impl FnMut(&[u8]) -> Fate) -> Vec<Vec<u8>> {
+fn all_that_must_arrive_arrives(
+    (caller, callee): (&mut Endpoint, &mut Endpoint),
+    calls_at: SocketAddr,
+    mut between: impl FnMut(),
+) {
     let mut clock = Clock::new();
-    let mut caller = endpoint();
-    let mut callee = endpoint();
 
-    let mut middle = Middle::toward(address(&callee));
-    let mut fate = fate;
     let sent: Vec<Vec<u8>> = (0..60_u8)
         .map(|number| vec![number; usize::from(number) * 97 % 3000])
         .collect();
 
     caller
-        .calls(Path::Direct(middle.address()), None, clock.0)
+        .calls(Path::Direct(calls_at), None, clock.0)
         .expect("calling");
 
-    let (met, _) = both_meet(&mut caller, &mut callee, &mut clock, || {
-        middle.passes(|_| Fate::Passes);
-    });
+    let (met, _) = both_meet(caller, callee, &mut clock, &mut between);
 
     for bytes in &sent {
         caller.send(met, Channel::Reliable, bytes).expect("sent");
@@ -270,12 +245,12 @@ fn through_a_middle(fate: impl FnMut(&[u8]) -> Fate) -> Vec<Vec<u8>> {
         let now = clock.tick();
 
         caller.turn(now).expect("a turn");
-        middle.passes(&mut fate);
+        between();
         heard.extend(heard_in(
             &callee.turn(now).expect("a turn"),
             Channel::Reliable,
         ));
-        middle.passes(&mut fate);
+        between();
 
         if heard.len() == sent.len() {
             break;
@@ -283,40 +258,148 @@ fn through_a_middle(fate: impl FnMut(&[u8]) -> Fate) -> Vec<Vec<u8>> {
     }
 
     assert!(heard == sent, "{} of {} heard", heard.len(), sent.len());
-    heard
+}
+
+fn all_that_must_arrive_arrives_over(conditions: Conditions) {
+    let mut caller = endpoint();
+    let mut callee = endpoint();
+
+    let at = address(&callee);
+
+    caller.worsens(conditions, 3);
+    all_that_must_arrive_arrives((&mut caller, &mut callee), at, || {});
 }
 
 #[test]
-fn what_must_arrive_arrives_whole_and_in_order_past_a_middle_that_drops_and_reorders() {
-    let mut dice = Dice(3);
-
-    through_a_middle(|_| {
-        if dice.one_in(5) {
-            Fate::Dropped
-        } else if dice.one_in(4) {
-            Fate::Held
-        } else {
-            Fate::Passes
-        }
+fn what_must_arrive_arrives_whole_and_in_order_over_a_network_that_drops_and_reorders() {
+    all_that_must_arrive_arrives_over(Conditions {
+        delay: Duration::from_millis(30),
+        jitter: Duration::from_millis(30),
+        lost: Share::in_a_thousand(200),
+        ..Conditions::NONE
     });
 }
 
 #[test]
 fn a_datagram_heard_twice_is_heard_once() {
-    through_a_middle(|_| Fate::Twice);
+    all_that_must_arrive_arrives_over(Conditions {
+        twice: Share::ALL,
+        ..Conditions::NONE
+    });
+}
+
+#[test]
+fn what_must_arrive_arrives_over_every_kind_of_network_there_is_a_name_for() {
+    for (_, conditions) in Conditions::KINDS {
+        all_that_must_arrive_arrives_over(conditions);
+    }
 }
 
 #[test]
 fn a_datagram_altered_on_the_way_is_dropped_and_the_link_goes_on() {
+    let mut caller = endpoint();
+    let mut callee = endpoint();
     let mut dice = Dice(11);
 
-    through_a_middle(|bytes| {
-        if bytes.first() == Some(&SEALED) && dice.one_in(3) {
-            Fate::Altered
-        } else {
-            Fate::Passes
-        }
+    let mut middle = Middle::toward(address(&callee));
+
+    let at = middle.address();
+
+    all_that_must_arrive_arrives((&mut caller, &mut callee), at, || {
+        middle.passes(|bytes| {
+            if bytes.first() == Some(&SEALED) && dice.one_in(3) {
+                Fate::Altered
+            } else {
+                Fate::Passes
+            }
+        });
     });
+}
+
+#[test]
+fn an_endpoint_measures_the_network_it_was_given_as_it_would_a_real_one() {
+    let mut clock = Clock::new();
+    let mut caller = endpoint();
+    let mut callee = endpoint();
+
+    caller.worsens(
+        Conditions {
+            delay: Duration::from_millis(100),
+            jitter: Duration::from_millis(10),
+            lost: Share::in_a_thousand(100),
+            ..Conditions::NONE
+        },
+        5,
+    );
+    caller
+        .calls(Path::Direct(address(&callee)), None, clock.0)
+        .expect("calling");
+
+    let (met, called) = both_meet(&mut caller, &mut callee, &mut clock, || {});
+
+    for _ in 0..1000 {
+        let now = clock.tick();
+
+        caller.send(met, Channel::Reliable, b"step").expect("sent");
+        callee
+            .send(called, Channel::Reliable, b"told")
+            .expect("sent");
+        caller.turn(now).expect("a turn");
+        callee.turn(now).expect("a turn");
+    }
+
+    for (endpoint, peer) in [(&caller, met), (&callee, called)] {
+        let round_trip = endpoint.round_trip(peer).expect("met").as_secs_f64();
+        let lost = endpoint.lost_on_the_way_here(peer).expect("met");
+
+        let measured = endpoint.there_and_back(peer).expect("met").as_secs_f64();
+
+        assert!((0.19..0.225).contains(&round_trip), "{round_trip}");
+        assert!((0.19..0.215).contains(&measured), "{measured}");
+        assert!((lost - 0.1).abs() < 0.04, "{lost}");
+    }
+}
+
+#[test]
+fn strangers_who_flood_an_endpoint_made_worse_neither_fill_it_nor_part_it_from_who_it_met() {
+    const OF_A_FLOOD: usize = 200;
+
+    let mut clock = Clock::new();
+    let mut caller = endpoint();
+    let mut callee = endpoint();
+    let stranger = UdpSocket::bind(loopback()).expect("bound");
+    let hello = Datagram::Hello {
+        calling: 7,
+        cookie: None,
+        noise: &[0; 32],
+    }
+    .written();
+
+    callee.worsens(Conditions::POOR, 9);
+    caller
+        .calls(Path::Direct(address(&callee)), None, clock.0)
+        .expect("calling");
+
+    let (met, _) = both_meet(&mut caller, &mut callee, &mut clock, || {});
+    let mut heard = 0;
+
+    for turn in 0..400 {
+        let now = clock.tick();
+
+        if turn < 200 {
+            caller.send(met, Channel::Reliable, b"step").expect("sent");
+        }
+
+        for _ in 0..OF_A_FLOOD {
+            stranger.send_to(&hello, address(&callee)).ok();
+        }
+
+        caller.turn(now).expect("a turn");
+        heard += heard_in(&callee.turn(now).expect("a turn"), Channel::Reliable).len();
+    }
+
+    assert_eq!(heard, 200);
+    assert_eq!(callee.peers.len(), 1);
 }
 
 #[test]
@@ -582,4 +665,34 @@ fn two_meet_through_a_rendezvous_by_a_code_and_then_speak_directly() {
     assert!(heard.contains(&b"hello".to_vec()));
     assert_eq!(rendezvous.lobbies(), 1);
     assert!(joiner.met().any(|(peer, _)| peer == joined));
+}
+
+#[test]
+fn one_who_leaves_and_is_gone_at_once_is_still_heard_to_over_a_network_made_worse() {
+    let mut clock = Clock::new();
+    let mut caller = endpoint();
+    let mut callee = endpoint();
+
+    caller.worsens(
+        Conditions {
+            delay: Duration::from_millis(100),
+            ..Conditions::NONE
+        },
+        1,
+    );
+    caller
+        .calls(Path::Direct(address(&callee)), None, clock.0)
+        .expect("calling");
+
+    let (met, called) = both_meet(&mut caller, &mut callee, &mut clock, || {});
+
+    caller.leave(met, clock.0);
+    drop(caller);
+
+    let events = callee.turn(clock.tick()).expect("a turn");
+
+    assert!(events.contains(&Event::Left {
+        peer: called,
+        why: Why::Closed,
+    }));
 }

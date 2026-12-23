@@ -1,7 +1,7 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io,
-    net::{SocketAddr, UdpSocket},
+    net::SocketAddr,
     time::{Duration, Instant},
 };
 
@@ -9,9 +9,11 @@ use snow::{HandshakeState, StatelessTransportState, params::NoiseParams};
 
 use crate::{
     PATTERN,
+    conditions::Conditions,
     error::{Error, Result, noise},
     key::{KEY_BYTES, Key, PublicKey},
     link::{self, Link},
+    road::{Road, Whose},
     wire::{COOKIE_BYTES, Channel, Datagram, LARGEST_DATAGRAM, SEAL_BYTES},
 };
 
@@ -102,7 +104,7 @@ struct Opening {
 }
 
 pub struct Endpoint {
-    socket: UdpSocket,
+    road: Road,
     params: NoiseParams,
     key: Key,
     pub(crate) secret: [u8; KEY_BYTES],
@@ -145,17 +147,14 @@ fn path_bytes(path: &Path) -> Vec<u8> {
 
 impl Endpoint {
     pub fn bind(address: SocketAddr, key: Key) -> Result<Self> {
-        let socket = UdpSocket::bind(address).map_err(|source| Error::Bind { address, source })?;
+        let road = Road::bound(address)?;
         let params = PATTERN.parse().map_err(noise)?;
         let mut secret = [0; KEY_BYTES];
 
-        socket
-            .set_nonblocking(true)
-            .map_err(|source| Error::NotWaiting { source })?;
         getrandom::fill(&mut secret).map_err(|source| Error::NoChance { source })?;
 
         Ok(Self {
-            socket,
+            road,
             params,
             key,
             secret,
@@ -171,9 +170,11 @@ impl Endpoint {
     }
 
     pub fn address(&self) -> Result<SocketAddr> {
-        self.socket
-            .local_addr()
-            .map_err(|source| Error::Unbound { source })
+        self.road.address()
+    }
+
+    pub fn worsens(&mut self, conditions: Conditions, seed: u64) {
+        self.road.worsens(conditions, seed);
     }
 
     pub const fn key(&self) -> &Key {
@@ -201,6 +202,20 @@ impl Endpoint {
     pub fn round_trip(&self, peer: PeerId) -> Option<Duration> {
         match &self.peers.get(&peer)?.stage {
             Stage::Open { link, .. } => Some(link.round_trip()),
+            Stage::Calling { .. } | Stage::Answering { .. } => None,
+        }
+    }
+
+    pub fn there_and_back(&self, peer: PeerId) -> Option<Duration> {
+        match &self.peers.get(&peer)?.stage {
+            Stage::Open { link, .. } => link.there_and_back(),
+            Stage::Calling { .. } | Stage::Answering { .. } => None,
+        }
+    }
+
+    pub fn lost_on_the_way_here(&self, peer: PeerId) -> Option<f32> {
+        match &self.peers.get(&peer)?.stage {
+            Stage::Open { link, .. } => Some(link.lost_on_the_way_here()),
             Stage::Calling { .. } | Stage::Answering { .. } => None,
         }
     }
@@ -335,29 +350,10 @@ impl Endpoint {
             link.close();
 
             for (nonce, plain) in link.frames(now) {
-                self.sealed_to(&gone.path, gone.theirs, noise, nonce, &plain);
+                if let Some(sealed) = sealed_for(gone.theirs, noise, nonce, &plain) {
+                    sent_to(&mut self.road, &gone.path, &sealed, Whose::Known, now);
+                }
             }
-        }
-    }
-
-    fn sealed_to(
-        &self,
-        path: &Path,
-        theirs: u32,
-        noise: &StatelessTransportState,
-        nonce: u64,
-        plain: &[u8],
-    ) {
-        let mut sealed = vec![0; plain.len() + SEAL_BYTES];
-
-        if let Ok(length) = noise.write_message(nonce, plain, &mut sealed) {
-            let datagram = Datagram::Sealed {
-                to: theirs,
-                nonce,
-                sealed: &sealed[..length],
-            };
-
-            sent_to(&self.socket, path, &datagram.written());
         }
     }
 
@@ -383,12 +379,20 @@ impl Endpoint {
         let mut events = Vec::new();
         let mut datagram = [0; LARGEST_DATAGRAM + 1];
 
-        for _ in 0..MOST_TAKEN_IN_A_TURN {
-            match self.socket.recv_from(&mut datagram) {
-                Ok((length, from)) => {
-                    let bytes = datagram[..length].to_vec();
+        self.road.turns(now);
 
-                    self.heard(&bytes, from, now, &mut events);
+        let known = self.road.is_worse().then(|| self.addresses_known());
+
+        for _ in 0..MOST_TAKEN_IN_A_TURN {
+            match self.road.hears(&mut datagram) {
+                Ok((length, from)) => {
+                    let bytes = &datagram[..length];
+
+                    if let Some(known) = &known {
+                        self.road.holds(from, bytes, whose(known, from), now);
+                    } else {
+                        self.heard(bytes, from, now, &mut events);
+                    }
                 }
 
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
@@ -397,10 +401,25 @@ impl Endpoint {
             }
         }
 
+        while let Some((from, bytes)) = self.road.hears_what_is_due(now) {
+            self.heard(&bytes, from, now, &mut events);
+        }
+
         self.opens(now);
         self.speaks(now, &mut events);
+        self.road.sends_what_is_due(now);
 
         Ok(events)
+    }
+
+    fn addresses_known(&self) -> BTreeSet<SocketAddr> {
+        let of_peers = self.peers.values().map(|peer| match peer.path {
+            Path::Direct(at) | Path::Relayed { relay: at, .. } => at,
+        });
+
+        of_peers
+            .chain(self.relays.values().flatten().copied())
+            .collect()
     }
 
     fn opens(&mut self, now: Instant) {
@@ -428,7 +447,7 @@ impl Endpoint {
             let mut written = Datagram::Opening.written();
 
             written.extend(filler);
-            self.socket.send_to(&written, toward).ok();
+            self.road.sends(toward, &written, Whose::Known, now);
         }
     }
 
@@ -468,7 +487,13 @@ impl Endpoint {
                             noise: hello,
                         };
 
-                        sent_to(&self.socket, &peer.path, &datagram.written());
+                        sent_to(
+                            &mut self.road,
+                            &peer.path,
+                            &datagram.written(),
+                            Whose::Known,
+                            now,
+                        );
                     }
                 }
 
@@ -477,7 +502,7 @@ impl Endpoint {
                         gone.push((*id, Why::TimedOut));
                     } else if now.duration_since(*sent) >= HANDSHAKE_AGAIN_AFTER {
                         *sent = now;
-                        sent_to(&self.socket, &peer.path, welcome);
+                        sent_to(&mut self.road, &peer.path, welcome, Whose::Known, now);
                     }
                 }
 
@@ -488,16 +513,8 @@ impl Endpoint {
                     }
 
                     for (nonce, plain) in link.frames(now) {
-                        let mut sealed = vec![0; plain.len() + SEAL_BYTES];
-
-                        if let Ok(length) = noise.write_message(nonce, &plain, &mut sealed) {
-                            let datagram = Datagram::Sealed {
-                                to: peer.theirs,
-                                nonce,
-                                sealed: &sealed[..length],
-                            };
-
-                            sent_to(&self.socket, &peer.path, &datagram.written());
+                        if let Some(sealed) = sealed_for(peer.theirs, noise, nonce, &plain) {
+                            sent_to(&mut self.road, &peer.path, &sealed, Whose::Known, now);
                         }
                     }
                 }
@@ -553,7 +570,7 @@ impl Endpoint {
                 if let Some(other) = between.iter().find(|end| **end != from)
                     && between.contains(&from)
                 {
-                    self.socket.send_to(bytes, other).ok();
+                    self.road.sends(*other, bytes, Whose::Known, now);
                 }
 
                 return;
@@ -639,7 +656,7 @@ impl Endpoint {
             if let Some(peer) = self.peers.get(id)
                 && let Stage::Answering { welcome, .. } = &peer.stage
             {
-                sent_to(&self.socket, &path, welcome);
+                sent_to(&mut self.road, &path, welcome, Whose::Known, now);
             }
 
             return;
@@ -655,7 +672,13 @@ impl Endpoint {
                 cookie: self.cookie_for(&path, now, 0),
             };
 
-            sent_to(&self.socket, &path, &datagram.written());
+            sent_to(
+                &mut self.road,
+                &path,
+                &datagram.written(),
+                Whose::Strangers,
+                now,
+            );
             return;
         }
 
@@ -686,7 +709,7 @@ impl Endpoint {
         }
         .written();
 
-        sent_to(&self.socket, &path, &welcome);
+        sent_to(&mut self.road, &path, &welcome, Whose::Known, now);
 
         let id = self.added(Peer {
             path,
@@ -726,7 +749,7 @@ impl Endpoint {
                 finish: Some(finish),
                 ..
             } => {
-                sent_to(&self.socket, &path, finish);
+                sent_to(&mut self.road, &path, finish, Whose::Known, now);
                 return;
             }
 
@@ -785,7 +808,7 @@ impl Endpoint {
         }
         .written();
 
-        sent_to(&self.socket, &path, &finish);
+        sent_to(&mut self.road, &path, &finish, Whose::Known, now);
         peer.theirs = answering;
         peer.heard = now;
         peer.stage = Stage::Open {
@@ -936,11 +959,37 @@ impl Endpoint {
     }
 }
 
-fn sent_to(socket: &UdpSocket, path: &Path, bytes: &[u8]) {
-    match path {
-        Path::Direct(to) => {
-            socket.send_to(bytes, to).ok();
+fn whose(known: &BTreeSet<SocketAddr>, address: SocketAddr) -> Whose {
+    if known.contains(&address) {
+        Whose::Known
+    } else {
+        Whose::Strangers
+    }
+}
+
+fn sealed_for(
+    theirs: u32,
+    noise: &StatelessTransportState,
+    nonce: u64,
+    plain: &[u8],
+) -> Option<Vec<u8>> {
+    let mut sealed = vec![0; plain.len() + SEAL_BYTES];
+
+    let length = noise.write_message(nonce, plain, &mut sealed).ok()?;
+
+    Some(
+        Datagram::Sealed {
+            to: theirs,
+            nonce,
+            sealed: &sealed[..length],
         }
+        .written(),
+    )
+}
+
+fn sent_to(road: &mut Road, path: &Path, bytes: &[u8], whose: Whose, now: Instant) {
+    match path {
+        Path::Direct(to) => road.sends(*to, bytes, whose, now),
 
         Path::Relayed { relay, token } => {
             let wrapped = Datagram::Relayed {
@@ -949,7 +998,7 @@ fn sent_to(socket: &UdpSocket, path: &Path, bytes: &[u8]) {
             }
             .written();
 
-            socket.send_to(&wrapped, relay).ok();
+            road.sends(*relay, &wrapped, whose, now);
         }
     }
 }

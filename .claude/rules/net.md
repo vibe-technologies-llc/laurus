@@ -43,7 +43,7 @@ with no world.
 - **Three channels** (`Channel`): `Unreliable`, for what is soon stale; `Sequenced`, of which only what is newer than
   the last heard is given, for where one is and what is held; `Reliable`, in order and whole, sent again after a round
   trip and a half, cut into parts of `PART_BYTES` up to `LARGEST_MESSAGE`
-  (`what_must_arrive_arrives_whole_and_in_order_past_a_middle_that_drops_and_reorders`).
+  (`what_must_arrive_arrives_whole_and_in_order_over_a_network_that_drops_and_reorders`).
 - **No more than 64 datagrams of what must arrive are on their way at once** (`MOST_IN_FLIGHT`), which is what an
   acknowledgement reaches back over and what the memory a socket is given holds. The rest waits, and what is soon stale goes
   past it. With thousands at once a socket dropped most of a burst, what was heard past the 64 was never acknowledged, and it was
