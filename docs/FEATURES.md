@@ -85,9 +85,14 @@ and holds what comes next.
 - [M] **Decals, further** (`decals.md`). Left: marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
   crack, which stays on one piece as the thing breaks; and a dropped picture whose box has the proportions of the picture, and not a
   square's.
-- [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
-  subsurface), grain along the tangent, thin films, hair and cloth, measured against a reference, each a Slang implementation of
-  one interface; glTF's extensions say most of them (`asset.md`).
+- [L] **Fabric shaded as fabric** (`materials.md`, `cloth.md`): cloth moves as cloth and is lit as paint, and `KHR_materials_sheen` is passed over as it is brought in. A sheen in the one
+  material the eye, every ray and raster share, light let through a thin weave beside it, held to arithmetic in an even glow and to a reference, and a scene of `scenes/` of velvet, linen
+  and a curtain before a lamp. It decides how a material carries what most have none of, which the entry below builds on.
+- [L] **Light that goes about under a surface** (`render.md`): skin, wax, marble and milk are lit as paint, and only what is as thin as a leaf lets light through (`lets_through`). A share that
+  enters and leaves elsewhere, farther for red than for blue, traced and by raster, told apart from what the denoiser smooths, held to a diffusion profile's own numbers, read from glTF, and a
+  scene of `scenes/` with a face, a candle and a hand's breadth of marble lit from behind.
+- [L] **A material model for photorealism.** Layered surfaces (a coat over paint), grain along the tangent, thin films and hair,
+  measured against a reference, each a Slang implementation of one interface; glTF's extensions say most of them (`asset.md`).
 - [M] **Clouds, further** (`render.md`). Left: a second, thin layer high up; clouds lit from beneath once the sun is
   under the horizon, whose light is now never taken to stand lower than a steepness of 0.1; what a cloud takes of a
   lamp's light where the ray between them crosses the layer; and a scene of `scenes/` that has clouds.

@@ -37,3 +37,5 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 2. The sample scenes opened from the editor.
 3. A street at night in the rain.
 4. Broken things that go on acting on the world.
+5. Fabric shaded as fabric.
+6. Light that goes about under a surface.
