@@ -221,6 +221,7 @@ fn a_view_asks_what_is_seen_where_it_was_clicked_and_of_its_own_eye() {
         id: id("other"),
         metres_ahead: 1000.0,
         facing: Vec3::X,
+        slot: None,
     }));
     driven.frame(&[]);
 

@@ -4,7 +4,8 @@ use std::{
 };
 
 use laurus_scene::{
-    Field, Id, Part as _, Parts, Place, Registered, Registry, Scene, Standing, View, Written,
+    Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry, Scene,
+    Standing, View, Written,
 };
 use laurus_script::Said;
 use serde_json::{Map, Value, json};
@@ -18,6 +19,7 @@ use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
 
 pub const MOST_LETTERS_OF_A_TEXT: usize = 2000;
 
+const A_FILE: &str = "a file of the project, which model.wears names";
 const MOST_VIEWS: usize = 50;
 const MOST_MESSAGES: usize = 200;
 
@@ -358,9 +360,8 @@ pub fn kind_of(word: &str) -> Option<Kind> {
     Kind::ALL.into_iter().find(|kind| word_of(*kind) == word)
 }
 
-fn field(part: &Registered, field: &Field) -> Value {
-    let unsaid = part
-        .within(&Table::new(), field.name)
+fn field(field: &Field, unsaid: Option<laurus_scene::Value>) -> Value {
+    let unsaid = unsaid
         .and_then(|value| value.written())
         .map_or(Value::Null, |value| as_json(&value, false));
 
@@ -401,9 +402,30 @@ pub fn every_part(registry: &Registry) -> Value {
     let all: Vec<Value> = registry
         .parts()
         .map(|part| json!({ "part": part.name, "is_of": stands_on(part), "says": part.says }))
+        .chain([json!({
+            "part": Material::NAME,
+            "is_of": A_FILE,
+            "says": Material::SAYS,
+        })])
         .collect();
 
     json!({ "parts": all })
+}
+
+fn material_described() -> Value {
+    let usual = Material::default();
+    let fields: Vec<Value> = Material::FIELDS
+        .iter()
+        .map(|one| field(one, usual.get(one.name)))
+        .collect();
+
+    json!({
+        "part": Material::NAME,
+        "is_of": A_FILE,
+        "says": Material::SAYS,
+        "the_file_begins": MaterialFile::default().written(),
+        "fields": fields,
+    })
 }
 
 pub fn parts_described<'a>(
@@ -412,8 +434,16 @@ pub fn parts_described<'a>(
 ) -> Result<Value> {
     let all: Vec<Value> = names
         .map(|name| {
+            if name == Material::NAME {
+                return Ok(material_described());
+            }
+
             let part = part_named(registry, name)?;
-            let fields: Vec<Value> = part.fields.iter().map(|one| field(part, one)).collect();
+            let fields: Vec<Value> = part
+                .fields
+                .iter()
+                .map(|one| field(one, part.within(&Table::new(), one.name)))
+                .collect();
 
             Ok(json!({
                 "part": part.name,

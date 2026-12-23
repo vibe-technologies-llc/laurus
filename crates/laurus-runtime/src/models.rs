@@ -135,6 +135,7 @@ struct Following {
     follows: Follows,
     morphs: Option<Range<usize>>,
     chip: Option<u32>,
+    material: usize,
 }
 
 struct Shining {
@@ -490,6 +491,7 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>], rests: Option<&Pose>) -> V
         .zip(0..)
         .map(|((placing, chip, mesh), whose)| {
             let follows = placing.follows;
+            let material = model.meshes[placing.mesh as usize].material as usize;
             let morphs = placing.morphs.map(|first| {
                 let first = first as usize;
 
@@ -533,6 +535,7 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>], rests: Option<&Pose>) -> V
                 follows,
                 morphs,
                 chip,
+                material,
             }
         })
         .collect()

@@ -96,6 +96,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`the_settings_say_the_keys_of_the_view_and_of_a_pane_beside_those_of_the_tools`); a new one is added there.
 - **A menu is asked for by the Menu key or Shift+F10** where one stands
   (`a_menu_is_asked_for_by_a_key_and_what_it_was_asked_of_is_gone_back_to`).
+- **What is dropped has a way by keys**: a material is worn from the menu of what is chosen, from its own among the files or by the rows
+  of the inspector (`materials.md`), where Tab goes from slot to slot.
 - **What is stood on wears the ring** (`ring`), painted things too, and a hint a pointer would have shown is shown there as well.
 - By the pointer alone, each with another way by keys: the square of colours in the picker, whose numbers are typed instead, lines
   drawn between states, which their menus make too, and the corners of a flat shape, whose points are typed.

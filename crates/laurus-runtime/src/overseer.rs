@@ -15,6 +15,7 @@ pub struct Pointed {
     pub id: Id,
     pub metres_ahead: f32,
     pub facing: Vec3,
+    pub slot: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

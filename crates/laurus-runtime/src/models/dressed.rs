@@ -201,6 +201,16 @@ impl Models {
         self.changes += u64::from(is_changed);
     }
 
+    pub fn slot_of(&self, model: &scene::Model, guise: Guise, part: u32) -> Option<String> {
+        let held = self.worn_by(model, guise)?;
+        let number = held.placings.get(part as usize)?.material;
+
+        held.model
+            .slots_of_its_own()
+            .contains(&number)
+            .then(|| held.model.slot(number))
+    }
+
     pub fn slots_in(&self, model: &scene::Model, guise: Guise) -> Vec<String> {
         self.worn_by(model, guise).map_or_else(Vec::new, |held| {
             held.model

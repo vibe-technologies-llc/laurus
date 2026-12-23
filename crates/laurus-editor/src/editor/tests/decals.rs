@@ -54,6 +54,7 @@ fn a_picture_dropped_on_a_surface_is_a_decal_facing_out_of_it_that_hangs_from_wh
         id: id("wall"),
         metres_ahead: 3.0,
         facing,
+        slot: None,
     }));
     driven.frame(&[]);
 

@@ -324,6 +324,21 @@ impl Bringing {
         }
     }
 
+    pub fn is_seen_to_be_worn(
+        &mut self,
+        ticket: Ticket,
+        (wearer, on): (Option<&Id>, Option<&str>),
+    ) {
+        for coming in &mut self.coming {
+            if coming.ticket == ticket
+                && let Goes::IsWorn { by, slot } = &mut coming.goes
+            {
+                *by = wearer.into_iter().cloned().collect();
+                *slot = on.map(str::to_owned);
+            }
+        }
+    }
+
     pub fn goes_on_after(&mut self, ticket: Ticket, placed: &Id) {
         for coming in &mut self.coming {
             if coming.ticket == ticket

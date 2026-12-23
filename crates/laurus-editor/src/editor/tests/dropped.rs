@@ -117,6 +117,7 @@ fn a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_th
         id: id("lamp"),
         metres_ahead: 4.0,
         facing: Vec3::Z,
+        slot: None,
     }));
 
     driven.found = None;

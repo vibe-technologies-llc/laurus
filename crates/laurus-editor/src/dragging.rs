@@ -54,6 +54,9 @@ pub enum Does {
     CopiesInto(String),
     MakesAPrefabIn(String),
     AddsThePack(String),
+    IsWornWhereItIsDropped,
+    IsWornBySlot { slot: String, of: String },
+    IsWornByAllOf(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,6 +81,7 @@ pub enum Refused {
     OfNoKind,
     IsSetInAField(Kind),
     IsOfTheWholeScene,
+    NothingWears,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,6 +163,13 @@ impl fmt::Display for Does {
             Self::CopiesInto(folder) => write!(formatter, "Copy into {folder}"),
             Self::MakesAPrefabIn(folder) => write!(formatter, "Make a prefab in {folder}"),
             Self::AddsThePack(name) => write!(formatter, "Add {name} to the project"),
+            Self::IsWornWhereItIsDropped => write!(formatter, "Wear it where it is dropped"),
+
+            Self::IsWornBySlot { slot, of } => {
+                write!(formatter, "Worn by {slot} of {of}, with Shift by all of it")
+            }
+
+            Self::IsWornByAllOf(named) => write!(formatter, "Worn by all of {named}"),
         }
     }
 }
@@ -199,6 +210,7 @@ impl fmt::Display for Refused {
             Self::DrawnHere => write!(formatter, "It is drawn in this scene and not saved"),
             Self::ClipsAreChanged => write!(formatter, "Its clips are changed and not saved"),
             Self::IsUsed(name) => write!(formatter, "{name} is in the project already"),
+            Self::NothingWears => write!(formatter, "Nothing here wears a material"),
             Self::NoScene => write!(formatter, "No scene is open"),
             Self::OfNoKind => write!(formatter, "It is of no kind a project takes"),
 
@@ -283,6 +295,18 @@ fn ghost_of(load: &Load, document: Option<&Document>) -> Option<Ghost> {
 }
 
 impl Load {
+    pub fn is_a_material(&self) -> bool {
+        match self {
+            Self::File(found) => found.kind == Kind::Material,
+
+            Self::Outside(files) => {
+                files.iter().find_map(|file| Kind::of(file)) == Some(Kind::Material)
+            }
+
+            Self::Folder(_) | Self::Entities(_) | Self::Pack { .. } => false,
+        }
+    }
+
     pub fn refused_by_a_scene(&self) -> Option<Refused> {
         let kinds: Vec<Option<Kind>> = match self {
             Self::File(found) => vec![Some(found.kind)],

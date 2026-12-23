@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, mem};
 
 use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
-use laurus_scene::{Id, Place, Written};
+use laurus_scene::{EVERY_SLOT, Id, Place, Written};
 
 use crate::{
     aloud::{self, End, Laid, Shown, Thing},
@@ -12,6 +12,7 @@ use crate::{
     },
     document::{Among, Document, Placed, called_anew},
     dragging::{Does, Load, Mark, Refused, Where, Would, below_the_rows},
+    files::Kind,
     glyph::Icon,
     look::{self, INDENT, Marked, ROW},
 };
@@ -692,7 +693,7 @@ fn scene_row(ui: &mut Ui, is_chosen: bool) -> Response {
     response
 }
 
-fn named(document: &Document, id: &Id) -> String {
+pub fn named(document: &Document, id: &Id) -> String {
     document
         .scene()
         .entities
@@ -716,6 +717,7 @@ fn would_land(
 ) -> Option<Would> {
     match load {
         Load::Pack { .. } => None,
+        load if load.is_a_material() => Some(Would::Not(Refused::NothingWears)),
 
         Load::File(_) | Load::Outside(_) | Load::Folder(_) => Some(
             load.refused_by_a_scene()
@@ -777,6 +779,29 @@ fn at_the_root(ui: &Ui, bench: &mut Bench, rect: Rect, (among, spot): (Among, Wh
     }
 }
 
+fn dresses_a_row(ui: &Ui, bench: &mut Bench, row: &Row, rect: Rect) {
+    let named = bench
+        .document
+        .as_ref()
+        .map(|document| named(document, &row.id));
+    let would = named
+        .filter(|_| bench.wears_a_material(&row.id))
+        .map_or(Would::Not(Refused::NothingWears), |named| {
+            Would::Do(Does::IsWornByAllOf(named))
+        });
+    let by = BTreeSet::from([row.id.clone()]);
+
+    match bench.dragging.aims(ui, Mark::Around(rect), would) {
+        Some(Load::File(found)) => bench.has_worn(&by, EVERY_SLOT, &found.file),
+
+        Some(Load::Outside(files)) => {
+            bench.brings_to_be_worn(files, by);
+        }
+
+        _ => {}
+    }
+}
+
 fn onto_a_row(
     ui: &Ui,
     bench: &mut Bench,
@@ -785,6 +810,16 @@ fn onto_a_row(
     starts: f32,
     is_open: bool,
 ) -> bool {
+    if bench
+        .dragging
+        .over(ui, rect)
+        .is_some_and(Load::is_a_material)
+    {
+        dresses_a_row(ui, bench, row, rect);
+
+        return true;
+    }
+
     let placed = placed_by(ui);
     let (Some(load), Some(at)) = (bench.dragging.over(ui, rect), bench.dragging.at()) else {
         return false;
@@ -865,6 +900,9 @@ fn scrolls_near_an_edge(ui: &Ui, bench: &Bench) {
         ui.ctx().request_repaint();
     }
 }
+
+pub const WEARS: &str = "Wear a material";
+pub const AS_IT_WAS_MADE: &str = "As it was made";
 
 pub struct Addable {
     pub said: &'static str,
@@ -1011,6 +1049,36 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
         command.offered(ui, bench);
     }
 
+    wears_menu(ui, bench);
+
     ui.separator();
     DELETE.offered(ui, bench);
+}
+
+fn wears_menu(ui: &mut Ui, bench: &mut Bench) {
+    if !bench.chosen.iter().any(|id| bench.wears_a_material(id)) {
+        return;
+    }
+
+    let mut wears = None;
+
+    look::icon_submenu(ui, Icon::Ball, WEARS, |ui| {
+        look::long_menu(ui, |ui| {
+            if ui.button(AS_IT_WAS_MADE).clicked() {
+                wears = Some(String::new());
+            }
+
+            for found in bench.files.of(Kind::Material) {
+                if ui.button(&found.file).clicked() {
+                    wears = Some(found.file.clone());
+                }
+            }
+        });
+    });
+
+    if let Some(file) = wears {
+        let by = bench.chosen.clone();
+
+        bench.has_worn(&by, EVERY_SLOT, &file);
+    }
 }

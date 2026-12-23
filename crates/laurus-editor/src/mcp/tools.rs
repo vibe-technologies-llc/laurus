@@ -190,7 +190,7 @@ pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "describe_parts",
         title: "Describe parts",
-        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z.",
+        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z. material is no part of an entity but a file you write.",
         takes: &[Takes::may(
             PARTS,
             Kind::Texts {

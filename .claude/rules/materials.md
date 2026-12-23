@@ -83,6 +83,20 @@ The materials a model brings are its own and stay in it (`asset.md`).
   written adds to; a slot that says nothing shows, dimmed, what the rest wears. Beside a material a pen opens it
   (`what_a_thing_wears_is_a_row_a_slot_and_opens_the_material`).
 
+- **One let go over the view is worn by the slot under the pointer, with Shift by all of the model** (`Viewport::would_dress`,
+  `a_material_let_go_over_a_thing_is_worn_by_the_slot_beneath_or_with_shift_by_all_of_it`). The slot is asked of the frame at that
+  pixel (`Pointed`), while it is carried for the hint, which names the slot and the thing, and once more as it is let go. Over what has no model
+  nothing changes and the hint says why (`a_material_let_go_over_what_wears_none_is_refused_and_changes_nothing`). On a row
+  of the tree it is worn by all of that entity, since a row has no slots.
+- **All that is chosen wears one from a menu**: *Wear a material* of the menu of an entity, in the tree and over the view, whose first entry gives it back its
+  own, and *Put it on what is selected* of a material's own menu (`what_is_chosen_wears_a_material_from_its_menu`). Both are reached by
+  keys, as the rows of the inspector are (`editor-aloud.md`).
+- **One from outside the project is copied in and worn in the one drop**
+  (`a_material_from_elsewhere_let_go_over_a_thing_is_copied_into_the_project_and_worn`), and a picture let go over a slot of a material is
+  copied and put into it (`a_picture_from_elsewhere_let_go_over_a_slot_of_a_material_is_copied_and_put_into_it`). A material comes alone: what it
+  names is looked for in the project by the same names, and is said where it is not there.
+- **A material fetched from a library has a file of one beside its slab** (`fetch.md`).
+
 ## How it is brought in and followed
 
 - **`Materials` belongs to `Models` and brings each on a thread**, its pictures by their coarsest levels and the rest streamed (`streaming.md`), in a parcel of its own.

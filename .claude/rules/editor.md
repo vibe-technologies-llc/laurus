@@ -630,7 +630,8 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   `files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window`).
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
 - **The view** places a file where it is dropped, with the ring (below); a picture dropped on a surface is a decal on it
-  (`decals.md`), on nothing a part of the interface. A sky stands nowhere, so none of the ring: let go anywhere over the view it is the
+  (`decals.md`), on nothing a part of the interface, and a material is worn by what it is dropped on, in the
+  view and on a row (`materials.md`). A sky stands nowhere, so none of the ring: let go anywhere over the view it is the
   `picture` of the scene's `[sky]`, as it is by a double click, Enter or *Set as the sky* in the Files pane (`sets_the_sky`,
   `a_sky_among_the_files_is_the_sky_by_its_menu_a_double_click_a_key_and_a_drag_each_one_deed`). It is one deed, which makes a `[sky]`
   where there is none and leaves what else one says
@@ -1193,5 +1194,5 @@ paints a name and a way by keys, or a test there fails.
   What is pressed there is done: *Save* writes the scene, so a picture that saves is taken of a copy. A click opens
   a menu or a dialog, a hold shows what is pressed or dragged, pointing waits until a hint has come, `--menus` presses the right button,
   `--carries` holds a file from another program there and `--drops` lets it go, which copies it into the project. The renderer
-  is not asked what lies under it, so over the view it stands on the ground. A file of some gigabytes shows
+  is not asked what lies under it, so over the view it stands on the ground and a material is told that nothing there wears one. A file of some gigabytes shows
   the line that says how far a copy is, Tab shows what the keyboard is at.

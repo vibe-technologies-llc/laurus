@@ -7,7 +7,7 @@ use laurus_asset::{Library, MOST_ACROSS_A_PANORAMA, Made, Pack, imported};
 use laurus_fetch::{MOST_THOUSANDS_OF_A_SKY, Through};
 use laurus_platform::{Button, Key, Press};
 use laurus_runtime::{LICENCES, MANIFEST};
-use laurus_scene::{Id, Model};
+use laurus_scene::{Id, MaterialFile, Model};
 use tracing::Level;
 
 use self::served::{Answer, Served, a_port_nobody_listens_on, recorded};
@@ -25,6 +25,7 @@ const TYPED: &str = "gothic";
 const CHAIR: &str = "Arm Chair 01";
 const CHAIR_LANDS_AS: &str = "models/poly-haven/ArmChair_01-1k-jpg/ArmChair_01.gltf";
 const METAL: &str = "Metal 032";
+const METAL_IS_WORN_AS: &str = "materials/ambientcg/Metal032-1k-jpg/Metal032.toml";
 const METAL_LANDS_AS: &str = "materials/ambientcg/Metal032-1k-jpg/Metal032.glb";
 const PURE_SKY: &str = "Kloofendal 48d Partly Cloudy (Pure Sky)";
 const PURE_SKY_LANDS_AS: &str = "skies/poly-haven/kloofendal_48d_partly_cloudy_puresky-1k-hdr/kloofendal_48d_partly_cloudy_puresky.hdr";
@@ -202,6 +203,17 @@ fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an
             .is_file()
     );
     assert!(!beside_the_metal.with_file_name("metal.jpg").exists());
+
+    let material = fs::read_to_string(driven.folder.join(METAL_IS_WORN_AS)).expect("a material");
+    let material = MaterialFile::read(&material).expect("one that makes sense");
+    let pictures: Vec<String> = material.files().collect();
+
+    assert!(material.has_said("metal"));
+    assert_eq!(pictures.len(), 3, "{pictures:?}");
+
+    for picture in &pictures {
+        assert!(driven.folder.join(picture).is_file(), "{picture}");
+    }
 
     let library = Library::in_folder(driven.folder.join("library"));
 

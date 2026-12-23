@@ -60,12 +60,13 @@ const SCRIPT: &str = "script";
 const PANEL: &str = "panel";
 const PICTURE: &str = "picture";
 const SKY: &str = "sky";
+const MODEL: &str = "model";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
 const VIDEO: &str = "video";
 const A_MATERIAL: &str = "material";
 const CHANGES_A_MATERIAL: &str = "change a material";
-const NITS_OF_A_GLOW: f64 = 1000.0;
+pub const NITS_OF_A_GLOW: f32 = 1000.0;
 const LOOKS_AT_WHAT_IT_IS_MADE_AFTER_EVERY: Duration = Duration::from_millis(500);
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const ADDS_A_PACK: &str = "add a pack";
@@ -250,7 +251,11 @@ fn value_a_picture_waits_for(
 
     match field {
         "finish_picture" if in_whole.metal == 0.0 => Some(("metal", Value::Number(1.0))),
-        "glow_picture" if in_whole.nits == 0.0 => Some(("nits", Value::Number(NITS_OF_A_GLOW))),
+
+        "glow_picture" if in_whole.nits == 0.0 => {
+            Some(("nits", Value::Number(NITS_OF_A_GLOW.into())))
+        }
+
         _ => None,
     }
 }
@@ -1341,6 +1346,34 @@ impl Bench {
         self.tried(begun)
     }
 
+    pub fn brings_to_be_worn(&mut self, files: Vec<PathBuf>, by: BTreeSet<Id>) -> Option<Ticket> {
+        let begun = self.bringing.begins(files, Goes::IsWorn { by, slot: None });
+
+        self.tried(begun)
+    }
+
+    pub fn wears_a_material(&self, id: &Id) -> bool {
+        self.document
+            .as_ref()
+            .and_then(|document| document.scene().entities.get(id))
+            .is_some_and(|written| written.parts.contains_key(MODEL))
+    }
+
+    pub fn has_worn(&mut self, by: &BTreeSet<Id>, slot: Option<&str>, material: &str) {
+        let wearers: BTreeSet<Id> = by
+            .iter()
+            .filter(|id| self.wears_a_material(id))
+            .cloned()
+            .collect();
+
+        if wearers.is_empty() {
+            self.messages
+                .say(Level::WARN, Refused::NothingWears.to_string());
+        } else if let Some(document) = &mut self.document {
+            document.has_worn(&wearers, slot, material);
+        }
+    }
+
     pub fn brings_into_the_tree(&mut self, files: Vec<PathBuf>, under: Option<Id>, among: Among) {
         let begun = self
             .bringing
@@ -1436,8 +1469,8 @@ impl Bench {
                 }
 
                 Goes::IsWorn { by, slot } => {
-                    if let (Some(document), Some(found)) = (&mut self.document, found.first()) {
-                        document.has_worn(&by, slot.as_deref(), &found.file);
+                    if let Some(found) = found.first() {
+                        self.has_worn(&by, slot.as_deref(), &found.file);
                     }
                 }
 

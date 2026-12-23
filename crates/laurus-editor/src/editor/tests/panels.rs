@@ -234,6 +234,7 @@ fn a_label_is_chosen_unless_the_world_hides_it() {
             id: id("view"),
             metres_ahead,
             facing: Vec3::Z,
+            slot: None,
         }))
     };
 

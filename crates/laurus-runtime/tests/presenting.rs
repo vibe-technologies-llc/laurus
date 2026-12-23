@@ -907,6 +907,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
     let found = editing.found[2].as_ref().expect("the square");
 
     assert_eq!(found.id, square);
+    assert_eq!(found.slot.as_deref(), Some("material 1"));
     assert!(
         found.facing.dot(looks.toward) < -0.999,
         "{} seen toward {}",

@@ -18,7 +18,7 @@ use super::{
     settling::{Following, Settler},
     shaping::{Brushes, Pointed as PointedAt},
     touch::AllFelt,
-    tree::{chosen_menu, glyph_of},
+    tree::{chosen_menu, glyph_of, named},
 };
 use crate::{
     aloud,
@@ -75,6 +75,21 @@ fn would_land_in_the_view(load: &Load) -> Option<Would> {
     }
 }
 
+fn dresses_all(ui: &Ui) -> bool {
+    ui.input(|input| input.modifiers.shift)
+}
+
+fn beneath(bench: &Bench, found: Option<&Pointed>) -> UnderAMaterial {
+    found
+        .filter(|pointed| bench.wears_a_material(&pointed.id))
+        .map_or(UnderAMaterial::NothingThatWears, |pointed| {
+            UnderAMaterial::Model {
+                id: pointed.id.clone(),
+                slot: pointed.slot.clone(),
+            }
+        })
+}
+
 fn has_a_place(written: &Written) -> bool {
     written.parts.contains_key(PLACE)
 }
@@ -126,6 +141,23 @@ enum Why {
     Placing(Found),
     Carrying,
     Dropping(Ticket),
+    Dressing {
+        with: Dressing,
+        all: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Dressing {
+    AFile(String),
+    WhatComes(Ticket),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum UnderAMaterial {
+    NotLookedAt,
+    NothingThatWears,
+    Model { id: Id, slot: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -183,6 +215,7 @@ pub struct Viewport {
     pub stands_at: Option<View>,
     pub brushes: Brushes,
     pub would_stand: Option<DVec3>,
+    under_a_material: UnderAMaterial,
     pub beside: Vec<Onlooker>,
     held: [Option<Held>; MOST_VIEWS],
     worked_in: usize,
@@ -236,6 +269,7 @@ impl Default for Viewport {
             freely: FREELY_AT_FIRST,
             had_the_keys: None,
             would_stand: None,
+            under_a_material: UnderAMaterial::NotLookedAt,
             beside: Vec::new(),
             held: [None; MOST_VIEWS],
             worked_in: 0,
@@ -545,7 +579,7 @@ impl Viewport {
         let awaits_a_spot = self
             .pointing
             .as_ref()
-            .is_some_and(|pointing| matches!(pointing.why, Why::Placing(_) | Why::Dropping(_)));
+            .is_some_and(|pointing| !matches!(pointing.why, Why::Choosing { .. } | Why::Carrying));
 
         if self.is_at_work() || self.is_flying || awaits_a_spot {
             return None;
@@ -1067,6 +1101,29 @@ impl Viewport {
                 bench.place(&file, self.spot_under(camera, at, found.as_ref()));
             }
 
+            (Why::Carrying, found) if bench.dragging.load().is_some_and(Load::is_a_material) => {
+                self.under_a_material = beneath(bench, found.as_ref());
+            }
+
+            (Why::Dressing { with, all }, found) => {
+                let (id, slot) = match beneath(bench, found.as_ref()) {
+                    UnderAMaterial::Model { id, slot } => (Some(id), slot.filter(|_| !all)),
+                    UnderAMaterial::NotLookedAt | UnderAMaterial::NothingThatWears => (None, None),
+                };
+
+                match with {
+                    Dressing::AFile(file) => {
+                        let by = id.into_iter().collect();
+
+                        bench.has_worn(&by, slot.as_deref(), &file);
+                    }
+
+                    Dressing::WhatComes(ticket) => bench
+                        .bringing
+                        .is_seen_to_be_worn(ticket, (id.as_ref(), slot.as_deref())),
+                }
+            }
+
             (Why::Carrying, found) => {
                 self.would_stand = Some(self.point_under(camera, at, found.as_ref()));
             }
@@ -1122,7 +1179,39 @@ impl Viewport {
     pub fn still_learns_where(&self, ticket: Ticket) -> bool {
         self.pointing
             .as_ref()
-            .is_some_and(|pointing| pointing.why == Why::Dropping(ticket))
+            .is_some_and(|pointing| match &pointing.why {
+                Why::Dropping(waits)
+                | Why::Dressing {
+                    with: Dressing::WhatComes(waits),
+                    ..
+                } => *waits == ticket,
+
+                _ => false,
+            })
+    }
+
+    fn would_dress(&self, ui: &Ui, bench: &Bench) -> Would {
+        let named = |id: &Id| {
+            bench
+                .document
+                .as_ref()
+                .map_or_else(|| id.to_string(), |document| named(document, id))
+        };
+
+        match &self.under_a_material {
+            UnderAMaterial::NotLookedAt => Would::Do(Does::IsWornWhereItIsDropped),
+            UnderAMaterial::NothingThatWears => Would::Not(Refused::NothingWears),
+
+            UnderAMaterial::Model {
+                id,
+                slot: Some(slot),
+            } if !dresses_all(ui) => Would::Do(Does::IsWornBySlot {
+                slot: slot.clone(),
+                of: named(id),
+            }),
+
+            UnderAMaterial::Model { id, .. } => Would::Do(Does::IsWornByAllOf(named(id))),
+        }
     }
 
     pub const fn holds_a_handle(&self) -> bool {
@@ -1134,20 +1223,29 @@ impl Viewport {
     }
 
     fn takes_what_is_carried(&mut self, ui: &Ui, bench: &mut Bench, camera: &Camera) {
-        let would = bench
-            .dragging
-            .over(ui, self.shown_in)
-            .and_then(would_land_in_the_view);
+        let carried = bench.dragging.over(ui, self.shown_in);
+        let is_a_material = carried.is_some_and(Load::is_a_material);
+
+        let would = if is_a_material {
+            Some(self.would_dress(ui, bench))
+        } else {
+            carried.and_then(would_land_in_the_view)
+        };
         let over = bench.dragging.at().filter(|_| {
-            matches!(would, Some(Would::Do(Does::Places(_)))) && !bench.dragging.lets_go()
+            (is_a_material || matches!(would, Some(Would::Do(Does::Places(_)))))
+                && !bench.dragging.lets_go()
         });
         let is_free = self
             .pointing
             .as_ref()
             .is_none_or(|pointing| pointing.why == Why::Carrying);
 
-        if over.is_none() {
+        if over.is_none() || is_a_material {
             self.would_stand = None;
+        }
+
+        if !is_a_material {
+            self.under_a_material = UnderAMaterial::NotLookedAt;
         }
 
         if is_free {
@@ -1168,6 +1266,30 @@ impl Viewport {
         };
 
         match load {
+            Load::File(found) if is_a_material => {
+                self.pointing = Some(Pointing {
+                    at,
+                    why: Why::Dressing {
+                        with: Dressing::AFile(found.file),
+                        all: dresses_all(ui),
+                    },
+                });
+            }
+
+            Load::Outside(files) if is_a_material => {
+                let all = dresses_all(ui);
+
+                self.pointing = bench
+                    .brings_to_be_worn(files, BTreeSet::new())
+                    .map(|ticket| Pointing {
+                        at,
+                        why: Why::Dressing {
+                            with: Dressing::WhatComes(ticket),
+                            all,
+                        },
+                    });
+            }
+
             Load::File(Found {
                 kind: Kind::Sky,
                 file,
@@ -1556,10 +1678,9 @@ impl Viewport {
             }
         });
 
-        let learns_where_files_go = self
-            .pointing
-            .as_ref()
-            .is_some_and(|pointing| matches!(pointing.why, Why::Dropping(_)));
+        let learns_where_files_go = self.pointing.as_ref().is_some_and(|pointing| {
+            matches!(pointing.why, Why::Dropping(_) | Why::Dressing { .. })
+        });
 
         if !response.clicked()
             || orbits

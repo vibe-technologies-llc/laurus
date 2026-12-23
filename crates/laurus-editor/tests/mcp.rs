@@ -13,7 +13,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use laurus_scene::{Id, Lamp, Place, Registry, Scene};
+use laurus_scene::{Id, Lamp, MaterialFile, Model, Place, Registry, Scene};
 use serde_json::{Value, json};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_laurus-editor");
@@ -22,6 +22,7 @@ const REVISION: &str = "io.modelcontextprotocol/protocolVersion";
 const WHAT_IT_CAN: &str = "io.modelcontextprotocol/clientCapabilities";
 const SPOKEN: &str = "2026-07-28";
 const NAME_OF_THE_PERSON: &str = "somebody-private";
+const OAK: &str = "materials/oak.toml";
 const STREET: &str = "scenes/street.toml";
 const STREET_AT_FIRST: &str = "laurus = \"scene\"
 version = 1
@@ -947,6 +948,61 @@ fn a_capture_shows_where_walkers_can_stand_over_a_scene_edited_and_one_that_play
     assert_eq!(told_still["aspect"], "navigation");
     assert_eq!(told_still["played_seconds"], 0.0);
     assert_eq!(told_played["played_seconds"], 2.5);
+
+    client.ends_well();
+}
+
+#[test]
+fn a_material_written_as_it_is_described_is_among_the_files_and_worn() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let listed = client.does("describe_parts", json!({}));
+    let described = client.does("describe_parts", json!({ "parts": ["material"] }));
+    let begins = described["parts"][0]["the_file_begins"]
+        .as_str()
+        .expect("how the file begins");
+    let fields = described["parts"][0]["fields"].as_array().expect("fields");
+
+    assert!(
+        listed["parts"]
+            .as_array()
+            .expect("parts")
+            .iter()
+            .any(|part| part["part"] == "material")
+    );
+    assert!(
+        fields
+            .iter()
+            .any(|field| field["field"] == "roughness" && field["unsaid_it_is"] == 1)
+    );
+
+    let oak = format!("{begins}\nroughness = 0.25\n");
+    let path = scratch.project().join(OAK);
+
+    assert!(MaterialFile::read(&oak).is_ok_and(|oak| oak.has_said("roughness")));
+
+    fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    fs::write(path, oak).expect("a material");
+
+    let found = client.does("read_project", json!({ "kind": "material" }));
+
+    client.does(
+        "change_scene",
+        json!({
+            "scene": STREET,
+            "changes": [{ "do": "set", "entities": ["post"], "parts": { "model": { "file": "models/post.glb", "wears": OAK } } }],
+        }),
+    );
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    let scene = scratch.scene();
+    let model = scene.entities[&id("post")]
+        .part::<Model>()
+        .expect("a model");
+
+    assert!(found.to_string().contains(OAK), "{found}");
+    assert_eq!(model.wears, OAK);
 
     client.ends_well();
 }

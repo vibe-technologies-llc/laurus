@@ -2063,10 +2063,16 @@ impl Stage {
         standing
             .iter(world)
             .find(|(entity, _)| u64::from(entity.index_u32()) == found.whose >> 32)
-            .map(|(_, id)| Pointed {
+            .map(|(entity, id)| Pointed {
                 id: id.clone(),
                 metres_ahead: found.metres_ahead,
                 facing: found.facing,
+                slot: world.get_entity(entity).ok().and_then(|entity| {
+                    let model = entity.get::<scene::Model>()?;
+
+                    self.models
+                        .slot_of(model, Guise::worn_on(entity), found.whose as u32)
+                }),
             })
     }
 

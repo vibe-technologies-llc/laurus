@@ -73,6 +73,9 @@ agent started is the one it speaks to and signals. No window is opened, and noth
   to go elsewhere, begin again or be left ends there, and what it asked for is told, not done: nothing is saved by it.
 - **A script handed over as text** runs on an entity of its own for that one play. Scripts are files the agent writes with
   tools of its own, so none here writes one.
+- **A material is a file the agent writes with tools of its own too**, so none here makes one: `describe_parts` tells `material` as it tells a part, with how the
+  file begins, `read_project` lists those there are, and `change_scene` sets `model.wears`
+  (`a_material_written_as_it_is_described_is_among_the_files_and_worn`). The next capture shows it.
 - **The log of a call comes with its answer** (`Messages`, cleared before each): warnings and errors, and what scripts print.
 
 ## What is refused, and what is not said

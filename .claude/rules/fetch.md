@@ -77,7 +77,8 @@ it and nothing an agent asks for reaches it (`mcp.md`).
   file without a request (`what_is_in_the_project_is_dragged_into_the_view_and_not_fetched_again`). It is known by where it lies,
   so one moved elsewhere is offered anew.
 - **A material lands as a `Swatch`** (`asset.md`): a slab as wide as its pictures are in life, a metre where the library does not say.
-  A scene has no material apart from a model, and a slab can be placed, looked at and laid as a floor. Its pictures lie beside it
+  A slab can be placed, looked at and laid as a floor. **Beside it lies `<name>.toml`, the same as a material file** (`materials.md`), for
+  anything else to wear, naming the pictures by where they land in the project. The pictures lie there too,
   as `colour`, `relief` and `rough`, which a terrain's cover names as they are. Where colour and what it lets through, or roughness and
   metal, come apart, they are joined, as glTF has them in one.
 - **A sky lands as the file it came as** and is set as the sky of the open scene, by the button under its size, a double click on its

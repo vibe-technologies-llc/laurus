@@ -134,6 +134,18 @@ impl MaterialFile {
         is_headed_as(beginning, KIND)
     }
 
+    pub fn saying(says: Material) -> Self {
+        let usual = Material::default();
+
+        let spelt = Material::LOOKS
+            .iter()
+            .copied()
+            .filter(|look| says.get(look) != usual.get(look))
+            .collect();
+
+        Self { says, spelt }
+    }
+
     pub fn after(file: &str) -> Self {
         Self {
             says: Material {

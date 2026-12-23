@@ -182,7 +182,7 @@ impl Driven {
             .any(|(said, within)| said == word && within.center().x < ends)
     }
 
-    fn row_of(&self, word: &str) -> Pos2 {
+    pub(super) fn row_of(&self, word: &str) -> Pos2 {
         let at = self.in_the_tree(word);
 
         Pos2::new(self.tree_ends_at() * 0.5, at.y)

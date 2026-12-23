@@ -9,10 +9,10 @@ use laurus_asset::{
 };
 use laurus_fetch::{Came, Coding, Form, Going, Kind, LICENCE, Map, Offer, Reach, staged};
 use laurus_runtime::MANIFEST;
-use laurus_scene::{Credit, Item, Licence, Manifest, Sort};
+use laurus_scene::{ALPHA_CUT, Credit, Item, Licence, Manifest, Material, MaterialFile, Sort};
 
 use super::{NotFetched, lent::Lent};
-use crate::bringing::Missing;
+use crate::{bench::NITS_OF_A_GLOW, bringing::Missing};
 
 const MODELS: &str = "models";
 const MATERIALS: &str = "materials";
@@ -159,7 +159,42 @@ fn roughness_in(folder: &Path, maps: &mut Maps) -> Result<Option<Roughness>, Not
     }
 }
 
-fn swatched(offer: &Offer, main: &str, folder: &Path, mut maps: Maps) -> Result<(), NotFetched> {
+fn worn(swatch: &Swatch, lands_in: &str) -> MaterialFile {
+    let lying = |file: &String| format!("{lands_in}/{file}");
+    let picture = |file: &Option<String>| file.as_ref().map(lying).unwrap_or_default();
+
+    let mut says = Material {
+        colour_picture: lying(&swatch.colour),
+        relief_picture: picture(&swatch.relief),
+        glow_picture: picture(&swatch.glow),
+        ..Material::default()
+    };
+
+    if let Some(Roughness::Alone(file) | Roughness::WithMetal(file)) = &swatch.rough {
+        says.finish_picture = lying(file);
+    }
+
+    if matches!(swatch.rough, Some(Roughness::WithMetal(_))) {
+        says.metal = 1.0;
+    }
+
+    if swatch.glow.is_some() {
+        says.nits = NITS_OF_A_GLOW;
+    }
+
+    if swatch.is_cut {
+        ALPHA_CUT.clone_into(&mut says.alpha);
+    }
+
+    MaterialFile::saying(says)
+}
+
+fn swatched(
+    offer: &Offer,
+    main: &str,
+    (folder, lands_in): (&Path, &str),
+    mut maps: Maps,
+) -> Result<(), NotFetched> {
     let (colour, is_cut) = colour_in(folder, &mut maps)?;
     let rough = roughness_in(folder, &mut maps)?;
 
@@ -172,6 +207,11 @@ fn swatched(offer: &Offer, main: &str, folder: &Path, mut maps: Maps) -> Result<
         is_cut,
     };
 
+    write_whole(
+        &folder.join(main).with_extension("toml"),
+        &[worn(&swatch, lands_in).written().as_bytes()],
+    )
+    .map_err(asset)?;
     write_whole(&folder.join(main), &[&swatch.as_glb(&offer.name)]).map_err(asset)
 }
 
@@ -278,7 +318,9 @@ fn lands(
             return Err(NotFetched::Lacks { file: file.into() });
         }
 
-        Came::Material { maps } => swatched(offer, &main, folder, maps)?,
+        Came::Material { maps } => {
+            swatched(offer, &main, (folder, &folder_of(offer, form)), maps)?;
+        }
     }
 
     is_whole(offer.kind, &folder.join(&main), folder)?;

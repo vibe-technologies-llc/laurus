@@ -13,6 +13,7 @@ use egui::{
 use folders::{Did, Folders};
 use laurus_git::{Kind as Changed, Lock};
 use laurus_runtime::Gpu;
+use laurus_scene::EVERY_SLOT;
 pub use tile::{Tile, across as tile_across, shows_a_picture, size as size_of_a_tile, tile};
 
 use crate::{
@@ -58,6 +59,7 @@ pub const TILE_SIZE: &str = "Size of the tiles";
 pub const MAKES_A_MATERIAL: &str = "New material";
 pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
+pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
 pub const KIND_SHOWN: &str = "Kind of file shown";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1306,6 +1308,17 @@ fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
 
     if found.kind == Kind::Material && ui.button((Icon::Edit.atom(), "Open")).clicked() {
         bench.asks.push(Ask::OpenMaterial(found.file.clone()));
+    }
+
+    if found.kind == Kind::Material {
+        let has_a_wearer = bench.chosen.iter().any(|id| bench.wears_a_material(id));
+        let button = egui::Button::new((Icon::Model.atom(), IS_WORN_BY_THE_CHOSEN));
+
+        if ui.add_enabled(has_a_wearer, button).clicked() {
+            let by = bench.chosen.clone();
+
+            bench.has_worn(&by, EVERY_SLOT, &found.file);
+        }
     }
 
     if bench.shelves().is_err() || !ui.button((Icon::Ball.atom(), said)).clicked() {

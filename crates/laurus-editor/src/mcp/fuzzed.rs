@@ -160,7 +160,7 @@ fn seeds() -> Vec<String> {
             "read_entities",
             json!({ "scene": street, "ids": ["lamp"], "whole_texts": true }),
         ),
-        ("describe_parts", json!({ "parts": ["lamp", "place"] })),
+        ("describe_parts", json!({ "parts": ["lamp", "place", "material"] })),
         ("change_scene", changed),
         ("check_script", json!({ "text": "fn begins() {}" })),
         ("check_script", json!({ "file": "lamp.rhai" })),

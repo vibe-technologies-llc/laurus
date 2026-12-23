@@ -1,23 +1,33 @@
 use std::fs;
 
-use egui::vec2;
-use laurus_platform::{Key, Size};
-use laurus_runtime::as_png;
+use egui::{DragAndDrop, Pos2, vec2};
+use glam::Vec3;
+use laurus_platform::{Button, Event, Key, Modifiers, Position, Press, Size};
+use laurus_runtime::{Pointed, as_png};
 use laurus_scene::{Kind as Field, MaterialFile, Model, Value};
 
-use super::{Driven, id};
+use super::{Driven, button, id, moved};
 use crate::{
     bench::Ask,
     dock::Pane,
+    dragging::Load,
+    files::{Found, Kind},
     panels::{
-        files::{MAKES_ONE_AFTER_IT, MAKES_ONE_OF_IT},
+        files::{IS_WORN_BY_THE_CHOSEN, MAKES_ONE_AFTER_IT, MAKES_ONE_OF_IT},
         inspector::OPENS_THE_MATERIAL,
+        tree::{AS_IT_WAS_MADE, WEARS},
     },
     pictured::Look,
 };
 
 const OAK: &str = "materials/oak.toml";
 const SAID_OF_OAK: &str = "laurus = \"material\"\nversion = 1\n\nroughness = 0.8\n";
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    control: false,
+    alt: false,
+    logo: false,
+};
 const A_CHAIR: &str = "laurus = \"scene\"
 version = 1
 
@@ -369,7 +379,7 @@ fn a_material_among_the_files_is_a_ball_that_wears_it_and_one_click_opens_it() {
 fn every_picture_of_a_material_takes_a_picture_and_no_other_kind() {
     use laurus_scene::{Material, Part as _};
 
-    use crate::{files::Kind, panels::inspector::names_a_file};
+    use crate::panels::inspector::names_a_file;
 
     for field in Material::FIELDS
         .iter()
@@ -383,4 +393,181 @@ fn every_picture_of_a_material_takes_a_picture_and_no_other_kind() {
             assert_eq!(takes, Some(Kind::Material), "{}", field.name);
         }
     }
+}
+
+fn the_seat_of_the_chair() -> Option<Option<Pointed>> {
+    Some(Some(Pointed {
+        id: id("chair"),
+        metres_ahead: 5.0,
+        facing: Vec3::Z,
+        slot: Some("seat".to_owned()),
+    }))
+}
+
+impl Driven {
+    fn begins_to_carry(&mut self, file: &str) {
+        let load = Load::File(Found {
+            kind: Kind::Material,
+            file: file.to_owned(),
+        });
+
+        DragAndDrop::set_payload(&self.editor.face.context, load);
+    }
+
+    fn over_the_chair(&mut self) -> Pos2 {
+        let at = self.editor.panels.viewport.shown_in.center();
+
+        self.frame(&[moved(at)]);
+        self.frame(&[button(Button::Left, Press::Pressed)]);
+        self.begins_to_carry(OAK);
+        self.frame(&[moved(at + vec2(1.0, 0.0))]);
+        self.found = the_seat_of_the_chair();
+        self.frame(&[moved(at)]);
+        self.frame(&[]);
+
+        at
+    }
+
+    fn lets_the_material_go(&mut self) {
+        self.frame(&[button(Button::Left, Press::Released)]);
+        self.found = the_seat_of_the_chair();
+        self.frame(&[]);
+        self.frame(&[]);
+    }
+}
+
+#[test]
+fn a_material_let_go_over_a_thing_is_worn_by_the_slot_beneath_or_with_shift_by_all_of_it() {
+    let Some(mut driven) = Driven::with_oak("material-dropped") else {
+        return;
+    };
+
+    driven.over_the_chair();
+
+    assert!(
+        driven
+            .said()
+            .contains(&"Worn by seat of chair, with Shift by all of it"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_the_material_go();
+
+    assert_eq!(driven.wears("chair"), "materials/oak.toml");
+
+    driven
+        .editor
+        .bench
+        .has_worn(&[id("chair")].into(), None, "");
+    driven.over_the_chair();
+    driven.lets_the_material_go();
+
+    assert_eq!(driven.wears("chair"), "seat: materials/oak.toml");
+
+    driven.press_with_control(Key::KeyZ);
+    driven.over_the_chair();
+    driven.frame(&[Event::Modified(SHIFT)]);
+
+    assert!(driven.said().contains(&"Worn by all of chair"));
+
+    driven.lets_the_material_go();
+    driven.frame(&[Event::Modified(Modifiers::default())]);
+
+    assert_eq!(driven.wears("chair"), "materials/oak.toml");
+}
+
+#[test]
+fn a_material_let_go_over_what_wears_none_is_refused_and_changes_nothing() {
+    let Some(mut driven) = Driven::with_oak("material-refused") else {
+        return;
+    };
+    let at = driven.over_the_chair();
+
+    driven.found = Some(None);
+    driven.frame(&[moved(at)]);
+    driven.frame(&[]);
+
+    assert!(driven.said().contains(&"Nothing here wears a material"));
+
+    driven.frame(&[button(Button::Left, Press::Released)]);
+    driven.frame(&[]);
+
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_material_from_elsewhere_let_go_over_a_thing_is_copied_into_the_project_and_worn() {
+    let Some(mut driven) = Driven::with_oak("material-brought") else {
+        return;
+    };
+    let steel = driven.elsewhere("steel.toml", SAID_OF_OAK.replace("0.8", "0.2").as_bytes());
+    let at = driven.editor.panels.viewport.shown_in.center();
+
+    driven.frame(&[Event::FilesDropped {
+        at: Position {
+            x: f64::from(at.x),
+            y: f64::from(at.y),
+        },
+        files: vec![steel],
+    }]);
+    driven.found = the_seat_of_the_chair();
+    driven.until("it is worn", |driven| {
+        driven.wears("chair").contains("seat: materials/steel.toml")
+    });
+
+    assert!(driven.folder.join("game/materials/steel.toml").is_file());
+}
+
+#[test]
+fn a_picture_from_elsewhere_let_go_over_a_slot_of_a_material_is_copied_and_put_into_it() {
+    let Some(mut driven) = Driven::with_oak("material-picture") else {
+        return;
+    };
+    let relief = driven.elsewhere("bumps.png", &a_picture());
+
+    driven.opens_the_material(OAK);
+    driven.scrolls_to("Relief picture");
+
+    let row = driven.finds("Relief picture").expect("its row") + vec2(150.0, 0.0);
+
+    driven.frame(&[Event::FilesDropped {
+        at: Position {
+            x: f64::from(row.x),
+            y: f64::from(row.y),
+        },
+        files: vec![relief],
+    }]);
+    driven.until("it is in the slot", |driven| {
+        driven.says_of(OAK, "relief_picture") == Some(Value::Text("pictures/bumps.png".to_owned()))
+    });
+
+    assert!(driven.folder.join("game/pictures/bumps.png").is_file());
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.says_of(OAK, "relief_picture"), None);
+}
+
+#[test]
+fn what_is_chosen_wears_a_material_from_its_menu() {
+    let Some(mut driven) = Driven::with_oak("material-menu") else {
+        return;
+    };
+
+    driven.editor.choose("chair").expect("a chair");
+    driven.frame(&[]);
+
+    let row = driven.row_of("chair");
+
+    driven.right_click(row);
+    driven.click_on(WEARS);
+    driven.click_on(AS_IT_WAS_MADE);
+
+    assert_eq!(driven.wears("chair"), "");
+
+    driven.shows_the_folder("materials");
+    driven.chooses_from_the_menu_of("oak.toml", IS_WORN_BY_THE_CHOSEN);
+
+    assert_eq!(driven.wears("chair"), OAK);
 }
