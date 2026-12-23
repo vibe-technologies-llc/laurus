@@ -293,16 +293,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   or hung elsewhere.
 - [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; a thing dragged over a slope or up a wall turned to it, which keeps its turn now;
   and an agent, which has no tool to set things down by.
-- [M] **Materials of a project's own, made in the editor** (`editor.md`, `asset.md`): a material is only ever part of a model today. It becomes a file, text and
-  migrated, with a tile in the Files pane that shows a ball wearing it, made from there or from a picture.
-  - Chosen, it is changed in the inspector under a ball or a model of one's choosing wearing it: colour, metal, roughness, relief, occlusion,
-    glow, how it is cut or seen through, both sides, how often its pictures repeat and from where, each as a number, a colour or a picture. What is changed shows in the scene at once.
-  - It is worn by letting it go over a thing in the view, by one slot of a model or all of them, and a scene, a prefab, a script and a cutscene say which.
-  - One may be made after another and say only what differs, following it in the rest.
-  - A picture goes into any of its slots from the Files pane, from a file dialog or straight from outside the editor, copied into the project on its way.
+- [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; the balls of
+  the Files pane, drawn anew each time the editor is opened and kept nowhere; and the slots of a model, which an agent is not told.
 - [L] **Materials made of nodes.** The same file, with a graph laid out in the editor in place of plain values, on a canvas shared with
   the graph of how a body moves (*Animation*): nodes joined by typed wires, which end in a surface that takes its colour, metal, roughness, normal, occlusion,
-  glow, reflectance and displacement, or a whole surface at once. After the materials of a project's own.
+  glow, reflectance and displacement, or a whole surface at once.
   - In a tab of its own beside the scene, with undo, a search for the node to add, groups, a grid that is snapped to and a small
     map; beside it a ball or a model of one's choosing wearing the material as it is changed, lit as the scene is, and below how
     long it took to compile, how many nodes it has and what is wrong, shown at the node it is wrong in.

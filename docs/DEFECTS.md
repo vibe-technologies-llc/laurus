@@ -8,6 +8,8 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
   about 12% at a roughness of 0.2 and 26% at 0.5, in a closed room that glows as under a sky. By raster it is exact.
 - [M] **Bright patches on a dim wall as it is played** (`render.md`): the nearest pillar of the `lanterns` view of `intel-sponza` has soft patches of light a tenth of its
   height wide after 64 frames, still and walked, that its settled picture has not. They were there before light was remembered by what a surface could see.
+- [S] **How rough a terrain's cover is read from the wrong channel** (`terrain.md`): `bringing.rs` reads it from red whatever the picture, and one that comes in blocks of four channels
+  holds it in green. `roughness_as_held_in` of `materials.rs` says which. Found by reading, not yet seen.
 
 ## Physics
 
