@@ -31,7 +31,7 @@ pub use crate::{
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},
-    gltf::{begun, imported, links_of, name_of_a_model},
+    gltf::{begun, imported, links_of, name_of_a_model, plain_cooked},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, sky_shown},
     model::{
         BYTES_OF_A_NAME, Chip, Clump, Cut, Edged, Follows, Inside, Lamp, Light, MOST_CHIPS,

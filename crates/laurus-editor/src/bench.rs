@@ -3,7 +3,7 @@ use std::{
     mem,
     path::{self, Component, Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use egui::Context;
@@ -12,10 +12,12 @@ use laurus_asset::files;
 use laurus_color::ImageDescription;
 use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
-use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes, facing_out};
+use laurus_runtime::{
+    Folders, Opened, PrefabFiles, Stage, Template, Volumes, facing_out, material_among,
+};
 use laurus_scene::{
-    Decal, Flat, Id, Model, Parts, Place, Registry, Sprite, Standing, Value, Written,
-    ecs::world::World,
+    Decal, Flat, Id, Material, MaterialFile, Model, Parts, Place, Registry, Resolved, Sprite,
+    Standing, Value, Written, ecs::world::World,
 };
 use laurus_script::Onward;
 use tracing::Level;
@@ -25,7 +27,7 @@ use crate::{
     clipping::Clipping,
     dock::{Pane, workspaces::Workspace},
     document::{
-        Among, Document, Grid, Hand, Placing, Refusal, StillSaid, Texts, Toward, around,
+        Among, Document, Grid, Hand, Placing, Refusal, Stands, StillSaid, Texts, Toward, around,
         called_after, called_anew,
     },
     dragging::{Dragging, Refused},
@@ -61,6 +63,10 @@ const SKY: &str = "sky";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
 const VIDEO: &str = "video";
+const A_MATERIAL: &str = "material";
+const CHANGES_A_MATERIAL: &str = "change a material";
+const NITS_OF_A_GLOW: f64 = 1000.0;
+const LOOKS_AT_WHAT_IT_IS_MADE_AFTER_EVERY: Duration = Duration::from_millis(500);
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const ADDS_A_PACK: &str = "add a pack";
 const TAKES_OUT_A_PACK: &str = "take out a pack";
@@ -94,6 +100,7 @@ pub enum Ask {
     ReloadBindings,
     OpenThis(PathBuf),
     OpenScript(String),
+    OpenMaterial(String),
     CopyScript(PathBuf),
     GoIntoScript {
         path: PathBuf,
@@ -142,10 +149,23 @@ pub enum Ask {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldOf {
+    Part { part: String, field: String },
+    Material { field: String },
+    Slot(Option<String>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldOfAFile {
-    pub part: String,
-    pub field: String,
+    pub of: FieldOf,
     pub takes: Kind,
+}
+
+pub struct InWhole {
+    file: String,
+    changed: [u64; 4],
+    looked_at: Instant,
+    pub is: std::result::Result<Resolved, laurus_runtime::Error>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -193,6 +213,10 @@ pub struct Bench {
     pub picks: Option<(String, String)>,
     pub key: Option<KeyOfALane>,
     pub clipping: Clipping,
+    pub material: Option<String>,
+    pub material_on: Option<String>,
+    pub slots: Vec<String>,
+    in_whole: Option<InWhole>,
     pub holds_the_timeline: bool,
     pub scripts: Scripts,
     typed_at: Option<(Hand, f64)>,
@@ -214,6 +238,20 @@ fn tidied(place: Place) -> Place {
         pitch: to_a_hundredth(place.pitch),
         roll: to_a_hundredth(place.roll),
         scale: (place.scale * 1000.0).round() / 1000.0,
+    }
+}
+
+fn value_a_picture_waits_for(
+    field: &str,
+    picture: &Value,
+    in_whole: Option<&Material>,
+) -> Option<(&'static str, Value)> {
+    let in_whole = in_whole.filter(|_| *picture != Value::Text(String::new()))?;
+
+    match field {
+        "finish_picture" if in_whole.metal == 0.0 => Some(("metal", Value::Number(1.0))),
+        "glow_picture" if in_whole.nits == 0.0 => Some(("nits", Value::Number(NITS_OF_A_GLOW))),
+        _ => None,
     }
 }
 
@@ -262,6 +300,10 @@ impl Bench {
             picks: None,
             key: None,
             clipping: Clipping::default(),
+            material: None,
+            material_on: None,
+            slots: Vec::new(),
+            in_whole: None,
             holds_the_timeline: false,
             typed_at: None,
             scripts: Scripts::default(),
@@ -279,6 +321,7 @@ impl Bench {
             _ => Path::new("."),
         };
 
+        self.material = None;
         self.chosen.clear();
         self.foremost = None;
         self.project = Opened::around(path);
@@ -389,10 +432,36 @@ impl Bench {
             .filter_map(|found| shelves.path_of(&found.file))
             .collect();
 
-        shelves.moving(name, into, document, &others)
+        let materials: Vec<Stands> = self
+            .files
+            .of(Kind::Material)
+            .filter_map(|found| self.stands_of(&found.file))
+            .collect();
+
+        shelves.moving(name, into, document, (&others, &materials))
+    }
+
+    pub fn stands_of(&self, material: &str) -> Option<Stands> {
+        let path = match self.shelves() {
+            Ok(shelves) => shelves.path_of(material),
+            Err(_) => None,
+        };
+
+        Some(Stands {
+            file: material.to_owned(),
+            path: path.or_else(|| self.where_scripts_are()?.found(material).ok())?,
+        })
     }
 
     pub fn moves(&mut self, moving: &Moving) {
+        let taken_in = self.document.as_mut().map_or(Ok(()), |document| {
+            document.takes_in_the_materials_of(moving)
+        });
+
+        if self.tried(taken_in).is_none() {
+            return;
+        }
+
         let moved = filing::moves(&moving.moved);
 
         if self.tried(moved).is_none() {
@@ -401,7 +470,7 @@ impl Bench {
 
         if let Some(document) = &mut self.document {
             document.clips_go_along(&moving.moved);
-            document.names_anew(moving.moved.clone(), &moving.names);
+            document.names_anew(moving);
         }
 
         self.files.look_again();
@@ -623,6 +692,7 @@ impl Bench {
         self.files = Files::default();
         self.versions = Versions::default();
         self.bringing = Bringing::default();
+        self.material = None;
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
@@ -747,6 +817,11 @@ impl Bench {
         };
 
         self.moves = Moves::of(document, stage, self.foremost.as_ref());
+        self.slots = self
+            .foremost
+            .as_ref()
+            .map(|id| stage.slots_of(id))
+            .unwrap_or_default();
 
         let lasts = self.moves.lasts(document);
         let is_of_what_is_chosen =
@@ -798,6 +873,7 @@ impl Bench {
     pub fn choose(&mut self, id: &Id, adds: bool) {
         self.key = None;
         self.clipping.chosen = None;
+        self.material = None;
 
         if !adds {
             self.chosen.clear();
@@ -818,6 +894,7 @@ impl Bench {
     pub fn choose_all(&mut self, ids: BTreeSet<Id>) {
         self.key = None;
         self.clipping.chosen = None;
+        self.material = None;
         self.foremost = ids.first().cloned();
         self.chosen = ids;
     }
@@ -825,14 +902,161 @@ impl Bench {
     pub fn choose_nothing(&mut self) {
         self.key = None;
         self.clipping.chosen = None;
+        self.material = None;
         self.chosen.clear();
         self.foremost = None;
+    }
+
+    pub fn opens_a_material(&mut self, file: &str) {
+        let Some(stands) = self.stands_of(file) else {
+            self.tried::<()>(Err(Error::NoSuchMaterial {
+                file: file.to_owned(),
+            }));
+
+            return;
+        };
+        let taken_in = self
+            .document
+            .as_mut()
+            .map(|document| document.takes_in_a_material(&stands));
+
+        if let Some(taken_in) = taken_in
+            && self.tried(taken_in).is_some()
+        {
+            self.key = None;
+            self.material = Some(stands.file);
+        }
+    }
+
+    pub fn closes_the_material(&mut self) {
+        self.material = None;
+        self.in_whole = None;
+    }
+
+    pub fn material_in_whole(&mut self) -> Option<&InWhole> {
+        let file = self.material.clone()?;
+        let changed = self.document.as_ref()?.times_changed();
+
+        let is_known = self.in_whole.as_ref().is_some_and(|known| {
+            known.file == file
+                && known.changed == changed
+                && known.looked_at.elapsed() < LOOKS_AT_WHAT_IT_IS_MADE_AFTER_EVERY
+        });
+
+        if !is_known {
+            let roots = self.where_scripts_are()?;
+            let drafts = self.document.as_ref()?.material_drafts();
+
+            self.in_whole = Some(InWhole {
+                is: material_among(&file, &drafts, |file| roots.found(file)),
+                file,
+                changed,
+                looked_at: Instant::now(),
+            });
+        }
+
+        self.in_whole.as_ref()
+    }
+
+    pub fn has_the_material_say(
+        &mut self,
+        file: &str,
+        field: &str,
+        value: Option<&Value>,
+        hand: Option<Hand>,
+    ) {
+        let in_whole = self
+            .in_whole
+            .as_ref()
+            .filter(|known| known.file == file)
+            .and_then(|known| known.is.as_ref().ok())
+            .map(|resolved| resolved.material.clone());
+
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let Some(mut material) = document.material(file).cloned() else {
+            return;
+        };
+
+        match value {
+            Some(value) => {
+                let shows = value_a_picture_waits_for(field, value, in_whole.as_ref());
+
+                for (field, value) in [(field, value.clone())].into_iter().chain(shows) {
+                    if let Err(refused) = material.set(field, &value) {
+                        tracing::warn!("{refused}");
+
+                        return;
+                    }
+                }
+            }
+
+            None => material.leaves_unsaid(field),
+        }
+
+        document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
+    }
+
+    pub fn makes_a_material(&mut self, into: Option<&str>, like: &str, says: &MaterialFile) {
+        let place = self
+            .shelves()
+            .and_then(|shelves| Ok((shelves.material_in(into, like)?, shelves)));
+
+        let (path, shelves) = match place {
+            Ok(place) => place,
+
+            Err(refused) => {
+                self.messages.say(Level::WARN, refused.to_string());
+
+                return;
+            }
+        };
+
+        if self.tried(filing::makes_a_material(&path, says)).is_none() {
+            return;
+        }
+
+        self.files.look_again();
+        self.versions.looks_again();
+        self.messages.say(
+            Level::INFO,
+            format!("Made {}", shelves.name_in_the_project(&path)),
+        );
+
+        self.asks
+            .extend(shelves.named_by_the_scene(&path).map(Ask::OpenMaterial));
+    }
+
+    pub fn makes_a_plain_material(&mut self, into: Option<&str>) {
+        self.makes_a_material(into, A_MATERIAL, &MaterialFile::default());
+    }
+
+    pub fn makes_a_material_of(&mut self, picture: &str, into: Option<&str>) {
+        let mut material = MaterialFile::default();
+
+        let says = material.set("colour_picture", &Value::Text(picture.to_owned()));
+
+        match says {
+            Ok(()) => self.makes_a_material(into, picture, &material),
+            Err(refused) => tracing::warn!("{refused}"),
+        }
+    }
+
+    pub fn makes_a_material_after(&mut self, other: &str, into: Option<&str>) {
+        self.makes_a_material(into, other, &MaterialFile::after(other));
     }
 
     fn follows_what_is_called_anew(&mut self) {
         let Some(document) = &mut self.document else {
             return;
         };
+
+        for [before, now] in document.take_the_materials_called_anew() {
+            if self.material.as_ref() == Some(&before) {
+                self.material = Some(now);
+            }
+        }
 
         for [before, now] in document.take_what_is_called_anew() {
             let follow = |id: &mut Id| {
@@ -1132,15 +1356,30 @@ impl Bench {
     }
 
     pub fn brings_into_a_field(&mut self, files: Vec<PathBuf>, into: FieldOfAFile) {
-        let FieldOfAFile { part, field, takes } = into;
+        let FieldOfAFile { of, takes } = into;
 
         let Some(first) = files.first().cloned() else {
             return;
         };
-        let goes = Goes::IntoAField {
-            of: self.chosen.clone(),
-            part,
-            field,
+
+        let goes = match (of, &self.material) {
+            (FieldOf::Part { part, field }, _) => Goes::IntoAField {
+                of: self.chosen.clone(),
+                part,
+                field,
+            },
+
+            (FieldOf::Slot(slot), _) => Goes::IsWorn {
+                by: self.chosen.clone(),
+                slot,
+            },
+
+            (FieldOf::Material { field }, Some(file)) => Goes::IntoAMaterial {
+                file: file.clone(),
+                field,
+            },
+
+            (FieldOf::Material { .. }, None) => return,
         };
 
         let fits = files.into_iter().find(|file| Kind::of(file) == Some(takes));
@@ -1185,6 +1424,20 @@ impl Bench {
                         let file = Value::Text(found.file.clone());
 
                         document.set(&of, &part, &field, &file, None);
+                    }
+                }
+
+                Goes::IntoAMaterial { file, field } => {
+                    if let Some(found) = found.first() {
+                        let picture = Value::Text(found.file.clone());
+
+                        self.has_the_material_say(&file, &field, Some(&picture), None);
+                    }
+                }
+
+                Goes::IsWorn { by, slot } => {
+                    if let (Some(document), Some(found)) = (&mut self.document, found.first()) {
+                        document.has_worn(&by, slot.as_deref(), &found.file);
                     }
                 }
 
@@ -1422,7 +1675,7 @@ impl Bench {
                 Ok(document.add(&called_after(&found.file), written, among))
             }
 
-            Kind::Font | Kind::Sky | Kind::Table => return,
+            Kind::Font | Kind::Sky | Kind::Table | Kind::Material => return,
 
             Kind::Script => {
                 let script = document.part_with(SCRIPT, FILE, &file);

@@ -8,8 +8,9 @@ use laurus_runtime::{Volumes, settings::Page};
 use crate::{
     bench::{Ask, Bench},
     commands::{
-        CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, EXPORT, NEW_PROJECT, NEW_SCENE, OPEN,
-        OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, SAVE, SAVE_AS, SETTINGS, UNDO,
+        CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, EXPORT, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE,
+        OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, SAVE, SAVE_AS, SETTINGS,
+        UNDO,
     },
     decorations,
     dock::{
@@ -251,7 +252,7 @@ fn names_the_scene(ui: &Ui, bench: &Bench, within: Rect) -> String {
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
     ui.menu_button("Scene", |ui| {
-        for command in [NEW_PROJECT, NEW_SCENE, OPEN] {
+        for command in [NEW_PROJECT, NEW_SCENE, NEW_MATERIAL, OPEN] {
             command.offered(ui, bench);
         }
 

@@ -45,6 +45,17 @@ pub fn undated(text: &str, kind: &'static str, steps: &[Step]) -> Result<Table> 
         .fold(table, |table, step| step(table)))
 }
 
+pub fn is_headed_as(beginning: &str, kind: &str) -> bool {
+    beginning
+        .lines()
+        .map(str::trim)
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == KIND_KEY)
+        .and_then(|(_, said)| said.split(['"', '\'']).nth(1))
+        == Some(kind)
+}
+
 pub fn headed(kind: &str, steps: &[Step]) -> String {
     format!(
         "{KIND_KEY} = \"{kind}\"\n{VERSION_KEY} = {}\n",
@@ -54,8 +65,21 @@ pub fn headed(kind: &str, steps: &[Step]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{headed, undated};
+    use super::{headed, is_headed_as, undated};
     use crate::value::Step;
+
+    #[test]
+    fn a_file_is_told_by_its_first_lines_though_it_is_cut_short() {
+        let whole = "\nlaurus = 'material'\nversion = 1\n[laurus]\ncut = \"sho";
+
+        assert!(is_headed_as(whole, "material"));
+        assert!(!is_headed_as(whole, "scene"));
+        assert!(!is_headed_as(
+            "[entities.laurus]\nlaurus = \"material\"",
+            "material"
+        ));
+        assert!(!is_headed_as("name = \"laurus\"", "material"));
+    }
 
     #[test]
     fn an_older_file_goes_through_every_step_since() {

@@ -55,6 +55,9 @@ const STEP_OF_A_TILE: f32 = 4.0;
 pub const SHOWS_TILES: &str = "Show as tiles";
 pub const SHOWS_ROWS: &str = "Show as a list";
 pub const TILE_SIZE: &str = "Size of the tiles";
+pub const MAKES_A_MATERIAL: &str = "New material";
+pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
+pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const KIND_SHOWN: &str = "Kind of file shown";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -482,6 +485,7 @@ impl Files {
                 self.foremost = None;
             }
 
+            room.context_menu(|ui| makes_in(ui, bench, within.as_deref()));
             self.takes(ui, bench, rest, Into::Folder(within.as_deref()));
         }
 
@@ -726,7 +730,7 @@ impl Files {
         ui: &Ui,
         items: &[Item],
         (laid, seen): (&Laid, usize),
-        bench: &Bench,
+        bench: &mut Bench,
         to_place: &mut Option<Found>,
     ) {
         let within = ui.clip_rect();
@@ -798,6 +802,10 @@ impl Files {
 
             Some(Item::File(found)) if found.kind.goes_into_a_scene() => {
                 *to_place = Some(found.clone());
+            }
+
+            Some(Item::File(found)) if found.kind == Kind::Material => {
+                bench.asks.push(Ask::OpenMaterial(found.file.clone()));
             }
 
             _ => {}
@@ -939,6 +947,7 @@ impl Files {
                         opens = true;
                     }
 
+                    makes_in(ui, bench, Some(name));
                     self.moves_into(ui, bench, name);
                 });
 
@@ -965,6 +974,7 @@ impl Files {
                 let does = match found.kind {
                     Kind::Font => "Drag onto the font of words to set it",
                     Kind::Sky => "Double-click or drag into the viewport to set it as the sky",
+                    Kind::Material => "Click to change it, drag onto a model to have it worn",
 
                     Kind::Script => {
                         "Double-click or drag into the viewport to place\n\
@@ -987,6 +997,16 @@ impl Files {
 
                 if response.double_clicked() && found.kind.goes_into_a_scene() {
                     *to_place = Some(found.clone());
+                }
+
+                if found.kind == Kind::Material {
+                    let is_alone = !ui.input(|input| input.modifiers.any());
+
+                    if response.double_clicked() {
+                        bench.asks.push(Ask::OpenMaterial(found.file.clone()));
+                    } else if response.clicked() && is_alone {
+                        bench.opens_a_material(&found.file);
+                    }
                 }
 
                 self.context_menu_of(&response, found, bench, to_place);
@@ -1063,6 +1083,7 @@ impl Files {
                 bench.asks.push(Ask::OpenScript(found.file.clone()));
             }
 
+            makes_from(ui, bench, found);
             self.moves_into(ui, bench, &found.file);
 
             if let Some(file) = places_of(bench, &found.file)
@@ -1108,7 +1129,7 @@ impl Files {
     fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
         if !matches!(
             found.kind,
-            Kind::Scene | Kind::Picture | Kind::Model | Kind::Video | Kind::Sky
+            Kind::Scene | Kind::Picture | Kind::Model | Kind::Video | Kind::Sky | Kind::Material
         ) {
             return Look::Icon;
         }
@@ -1118,12 +1139,18 @@ impl Files {
         let Some(path) = self.path_of_the_look(now, bench, found) else {
             return Look::Icon;
         };
-        let kind = match found.kind {
-            Kind::Scene => Kind::Picture,
-            kind => kind,
-        };
 
-        let seen_as = self.pictured.look(now, &path, kind);
+        let seen_as = match found.kind {
+            Kind::Scene => self.pictured.look(now, &path, Kind::Picture),
+
+            Kind::Material => {
+                let worn = (found.file.as_str(), || bench.where_scripts_are());
+
+                self.pictured.look_of_a_material(now, &path, worn)
+            }
+
+            kind => self.pictured.look(now, &path, kind),
+        };
 
         #[cfg(test)]
         self.drawn_as.insert(found.file.clone(), seen_as);
@@ -1255,6 +1282,42 @@ impl Files {
             Load::Pack { path, .. } => bench.adds_a_pack(&path),
             Load::Outside(files) => bench.brings_into_a_folder(files, into),
         }
+    }
+}
+
+fn makes_in(ui: &mut Ui, bench: &mut Bench, folder: Option<&str>) {
+    let button = egui::Button::new((Icon::Ball.atom(), MAKES_A_MATERIAL));
+
+    if ui
+        .add_enabled(bench.shelves().is_ok(), button)
+        .on_disabled_hover_text("Open a project to keep materials in")
+        .clicked()
+    {
+        bench.makes_a_plain_material(folder);
+    }
+}
+
+fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
+    let said = match found.kind {
+        Kind::Picture => MAKES_ONE_OF_IT,
+        Kind::Material => MAKES_ONE_AFTER_IT,
+        _ => return,
+    };
+
+    if found.kind == Kind::Material && ui.button((Icon::Edit.atom(), "Open")).clicked() {
+        bench.asks.push(Ask::OpenMaterial(found.file.clone()));
+    }
+
+    if bench.shelves().is_err() || !ui.button((Icon::Ball.atom(), said)).clicked() {
+        return;
+    }
+
+    let beside = folder_beside(bench, &found.file);
+
+    if found.kind == Kind::Picture {
+        bench.makes_a_material_of(&found.file, beside.as_deref());
+    } else {
+        bench.makes_a_material_after(&found.file, beside.as_deref());
     }
 }
 

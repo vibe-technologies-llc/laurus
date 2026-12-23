@@ -23,7 +23,7 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **All one can go to or press has a name** (`every_pane_names_all_that_can_be_gone_to_or_pressed_in_it`,
   `tab_stops_at_nothing_that_has_no_name_and_comes_round_again`), in what opens over the editor too
   (`what_opens_over_the_editor_names_all_that_is_in_it`). A row names what is typed in it through `name_inputs`, an icon by its
-  hint. A number is named by its row and never by its unit, which egui takes for its name (`without_its_unit_for_a_name`).
+  hint. What stands in a field is shown whole under the pointer by a hint of its own making, as egui would name the field by the text of one. A number is named by its row and never by its unit, which egui takes for its name (`without_its_unit_for_a_name`).
   What only takes the pointer from what lies beneath senses it without taking the focus (`Sense::CLICK`), and a container egui
   gave no name to is hidden from the reader.
 - **What is painted by hand is said by `aloud.rs`**: `things` tells each box, bar or tile of a pane as an option of one list, with its name,

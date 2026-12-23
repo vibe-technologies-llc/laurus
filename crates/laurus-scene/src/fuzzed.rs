@@ -791,6 +791,8 @@ fn a_material_of_any_text_is_read_and_written_as_the_same_or_refused() {
     Fuzzer::of_text([GLAZE], words).texts(|text| {
         let read = MaterialFile::read(text);
 
+        MaterialFile::is_one(text);
+
         if let Ok(file) = &read {
             let again = MaterialFile::read(&file.written()).expect("a material");
             let ends = resolved(ITSELF, |_| MaterialFile::read(text));
@@ -803,6 +805,7 @@ fn a_material_of_any_text_is_read_and_written_as_the_same_or_refused() {
             });
 
             assert_eq!(said(&again), said(file));
+            assert!(MaterialFile::is_one(&file.written()));
             assert_eq!(ends.is_ok(), file.says().after.is_empty());
             assert!(over_nothing.expect("a material").made_after.len() <= MOST_MADE_AFTER);
             assert!(is_finite(&Value::Table(file.says().written())));

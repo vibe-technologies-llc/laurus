@@ -1202,7 +1202,11 @@ impl Viewport {
             .iter()
             .filter_map(|coming| match coming.goes {
                 Goes::IntoTheView(ref spot) => Some(DVec3::from(spot.at)),
-                Goes::IntoAField { .. } | Goes::ToTheTree { .. } | Goes::ToAFolder { .. } => None,
+                Goes::IntoAField { .. }
+                | Goes::IntoAMaterial { .. }
+                | Goes::IsWorn { .. }
+                | Goes::ToTheTree { .. }
+                | Goes::ToAFolder { .. } => None,
             });
 
         for stands in self.would_stand.into_iter().chain(coming) {

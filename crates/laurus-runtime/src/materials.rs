@@ -8,7 +8,7 @@ use std::{
 };
 
 use glam::{Vec2, Vec3};
-use laurus_asset::{Cooked, Library, ReadAs, Role, Tags, Wanted, files};
+use laurus_asset::{Cooked, Library, ReadAs, Role, Since, Tags, Wanted, files};
 use laurus_core::{Coding, span};
 use laurus_render::{
     ColoursIn, Cut, Finish, Inside, Lent, Loader, Material, MaterialId, Parcel, ParcelId,
@@ -59,6 +59,7 @@ pub struct MaterialBringer {
     pub library: Library,
     pub roots: Roots,
     pub eye: Eye,
+    since: Since,
     drafts: Mutex<MaterialDrafts>,
 }
 
@@ -256,7 +257,7 @@ impl Tails {
                 .and_then(|path| {
                     bringer
                         .library
-                        .levels_of_a_picture(&path, *read_as, Tail::SINCE)
+                        .levels_of_a_picture(&path, *read_as, bringer.since)
                         .map_err(|source| Error::Asset { source })
                 })
                 .map(|Cooked { name, it, .. }| {
@@ -342,8 +343,14 @@ impl MaterialBringer {
             library,
             roots,
             eye,
+            since: Tail::SINCE,
             drafts: Mutex::default(),
         }
+    }
+
+    #[must_use]
+    pub fn that_shows(self, since: Since) -> Self {
+        Self { since, ..self }
     }
 
     fn resolved(&self, file: &str) -> Result<Resolved> {
@@ -355,7 +362,16 @@ impl MaterialBringer {
         })
     }
 
-    pub fn loads(&self, material: &scene::Material, loader: &mut Loader) -> Result<Loaded> {
+    pub fn dresses(&self, material: &scene::Material, loader: &mut Loader) -> Result<Material> {
+        let (tails, _) = Tails::in_one_space(self, &asked_by(material));
+
+        tails
+            .put_up(loader)
+            .map(|hung| dressed(material, &hung))
+            .map_err(|source| Error::Render { source })
+    }
+
+    fn loads(&self, material: &scene::Material, loader: &mut Loader) -> Result<Loaded> {
         let render = |source| Error::Render { source };
         let asked = asked_by(material);
 

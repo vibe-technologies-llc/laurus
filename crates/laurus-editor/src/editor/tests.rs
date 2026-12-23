@@ -46,6 +46,7 @@ mod hosted;
 mod hub;
 mod locks;
 mod looks;
+mod materials;
 mod minds;
 mod motion;
 mod packs;

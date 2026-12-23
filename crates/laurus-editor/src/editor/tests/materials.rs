@@ -1,0 +1,386 @@
+use std::fs;
+
+use egui::vec2;
+use laurus_platform::{Key, Size};
+use laurus_runtime::as_png;
+use laurus_scene::{Kind as Field, MaterialFile, Model, Value};
+
+use super::{Driven, id};
+use crate::{
+    bench::Ask,
+    dock::Pane,
+    panels::{
+        files::{MAKES_ONE_AFTER_IT, MAKES_ONE_OF_IT},
+        inspector::OPENS_THE_MATERIAL,
+    },
+    pictured::Look,
+};
+
+const OAK: &str = "materials/oak.toml";
+const SAID_OF_OAK: &str = "laurus = \"material\"\nversion = 1\n\nroughness = 0.8\n";
+const A_CHAIR: &str = "laurus = \"scene\"
+version = 1
+
+[entities.chair]
+model = { file = \"models/chair.glb\", wears = \"materials/oak.toml\" }
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
+fn a_picture() -> Vec<u8> {
+    let pixels = [[0.8, 0.4, 0.2, 1.0]; 64];
+    let size = Size {
+        width: 8,
+        height: 8,
+    };
+
+    as_png(&pixels, size, false).expect("a picture")
+}
+
+impl Driven {
+    fn with_oak(named: &str) -> Option<Self> {
+        let mut driven = Self::in_a_project(named)?;
+
+        let game = driven.folder.join("game");
+        let scene = game.join("scenes/scene.toml");
+
+        fs::create_dir_all(game.join("materials")).expect("a folder");
+        fs::create_dir_all(game.join("models")).expect("a folder");
+        fs::write(game.join(OAK), SAID_OF_OAK).expect("a material");
+        fs::write(
+            game.join("models/chair.glb"),
+            laurus_asset::Plain::Ball.as_glb(),
+        )
+        .expect("a model");
+        fs::write(game.join("materials/brick wall.png"), a_picture()).expect("a picture");
+        fs::write(&scene, A_CHAIR).expect("a scene");
+
+        driven.opens(&scene);
+        driven.stage.wait_for_what_is_coming();
+        driven.editor.bench.files.look_again();
+        driven.until("oak among the files", |driven| driven.lists(OAK));
+
+        Some(driven)
+    }
+
+    fn lists(&self, file: &str) -> bool {
+        self.editor
+            .bench
+            .files
+            .all()
+            .any(|found| found.file == file)
+    }
+
+    fn material(&self, file: &str) -> MaterialFile {
+        let path = self.folder.join("game").join(file);
+
+        MaterialFile::read(&fs::read_to_string(path).expect("a file")).expect("a material")
+    }
+
+    fn opens_the_material(&mut self, file: &str) {
+        self.editor
+            .bench
+            .asks
+            .push(Ask::OpenMaterial(file.to_owned()));
+
+        for _ in 0..3 {
+            self.frame(&[]);
+        }
+    }
+
+    fn shows_the_folder(&mut self, folder: &str) {
+        self.brings_up(Pane::Files);
+        self.opens_among_the_files(folder);
+        self.frame(&[]);
+    }
+
+    fn chooses_from_the_menu_of(&mut self, file: &str, said: &str) {
+        self.frame(&[]);
+
+        let at = self.finds(file).expect("it is among the files");
+
+        self.right_click(at);
+        self.click_on(said);
+
+        for _ in 0..3 {
+            self.frame(&[]);
+        }
+    }
+
+    fn says_of(&self, file: &str, field: &str) -> Option<Value> {
+        self.document().material(file)?.said(field)
+    }
+
+    fn wears(&self, word: &str) -> String {
+        self.document().scene().entities[&id(word)]
+            .part::<Model>()
+            .expect("a model")
+            .wears
+    }
+}
+
+#[test]
+fn a_material_is_changed_in_the_inspector_and_shown_worn_before_it_is_saved() {
+    let Some(mut driven) = Driven::with_oak("material-inspector") else {
+        return;
+    };
+
+    driven.opens_the_material(OAK);
+
+    let said = driven.said();
+
+    for row in [
+        "Made after",
+        "Roughness",
+        "Metal",
+        "Glow",
+        "Transparency",
+        "oak",
+    ] {
+        assert!(said.contains(&row), "{row} is not among {said:?}");
+    }
+
+    driven.editor.bench.has_the_material_say(
+        OAK,
+        "colour",
+        Some(&Value::Three([0.0, 0.0, 1.0])),
+        None,
+    );
+    driven.frame(&[]);
+    driven.stage.wait_for_what_is_coming();
+
+    assert!(
+        driven
+            .editor
+            .bench
+            .document
+            .as_ref()
+            .expect("a document")
+            .is_unsaved()
+    );
+    assert_eq!(driven.material(OAK).said("colour"), None);
+
+    driven.editor.bench.asks.push(Ask::Save);
+    driven.until("it is saved", |driven| !driven.document().is_unsaved());
+
+    assert_eq!(
+        driven.material(OAK).said("colour"),
+        Some(Value::Three([0.0, 0.0, 1.0]))
+    );
+}
+
+#[test]
+fn a_value_of_a_material_dragged_along_its_row_is_one_deed() {
+    let Some(mut driven) = Driven::with_oak("material-dragged") else {
+        return;
+    };
+
+    driven.opens_the_material(OAK);
+
+    let row = driven.finds("0.8").expect("the row of its roughness");
+    let rough = |driven: &Driven| match driven.says_of(OAK, "roughness") {
+        Some(Value::Number(share)) => share,
+        said => panic!("{said:?}"),
+    };
+
+    driven.drag(row, row - vec2(60.0, 0.0));
+
+    assert!(rough(&driven) < 0.7, "{}", rough(&driven));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(rough(&driven), 0.8);
+    assert!(!driven.document().is_unsaved());
+}
+
+#[test]
+fn a_picture_that_waits_for_a_value_is_given_it_in_the_same_deed() {
+    let Some(mut driven) = Driven::with_oak("material-waits") else {
+        return;
+    };
+    let picture = Value::Text("materials/worn.png".to_owned());
+
+    driven.opens_the_material(OAK);
+
+    for (field, brings) in [("finish_picture", "metal"), ("glow_picture", "nits")] {
+        driven
+            .editor
+            .bench
+            .has_the_material_say(OAK, field, Some(&picture), None);
+
+        assert_eq!(driven.says_of(OAK, field).as_ref(), Some(&picture));
+        assert!(driven.says_of(OAK, brings).is_some());
+
+        driven.press_with_control(Key::KeyZ);
+
+        assert_eq!(driven.says_of(OAK, field), None);
+        assert_eq!(driven.says_of(OAK, brings), None);
+    }
+}
+
+#[test]
+fn a_material_is_made_plain_of_a_picture_and_after_another() {
+    let Some(mut driven) = Driven::with_oak("material-made") else {
+        return;
+    };
+
+    driven.editor.bench.makes_a_plain_material(None);
+    driven.until("it is open", |driven| {
+        driven.editor.bench.material.as_deref() == Some("materials/material.toml")
+    });
+
+    assert_eq!(
+        driven.material("materials/material.toml"),
+        MaterialFile::default()
+    );
+
+    driven.shows_the_folder("materials");
+    driven.chooses_from_the_menu_of("brick wall.png", MAKES_ONE_OF_IT);
+
+    let of_the_picture = driven.editor.bench.material.clone().expect("one is open");
+
+    assert!(
+        of_the_picture.starts_with("materials/brick"),
+        "{of_the_picture}"
+    );
+    assert_eq!(
+        driven.material(&of_the_picture).files().collect::<Vec<_>>(),
+        ["materials/brick wall.png"]
+    );
+
+    driven.chooses_from_the_menu_of("oak.toml", MAKES_ONE_AFTER_IT);
+
+    let made = driven.editor.bench.material.clone().expect("one is open");
+
+    assert_ne!(made, OAK);
+    assert_eq!(driven.material(&made), MaterialFile::after(OAK));
+    assert_eq!(
+        driven
+            .editor
+            .bench
+            .material_in_whole()
+            .and_then(|known| known.is.as_ref().ok())
+            .map(|resolved| resolved.material.roughness),
+        Some(0.8)
+    );
+}
+
+#[test]
+fn a_material_moved_among_the_files_is_named_where_it_went_by_all_that_names_it() {
+    let Some(mut driven) = Driven::with_oak("material-moved") else {
+        return;
+    };
+    let game = driven.folder.join("game");
+    let after = "materials/waxed.toml";
+
+    fs::write(
+        game.join(after),
+        format!("{SAID_OF_OAK}\n").replace("roughness = 0.8", "after = \"materials/oak.toml\""),
+    )
+    .expect("a material");
+    fs::create_dir_all(game.join("wood")).expect("a folder");
+    fs::write(game.join("wood/plank.ogg"), []).expect("a file");
+    driven.editor.bench.files.look_again();
+    driven.until("all are listed", |driven| {
+        driven.lists(after) && driven.lists("wood/plank.ogg")
+    });
+    driven.opens_the_material(OAK);
+
+    let moving = driven
+        .editor
+        .bench
+        .would_move(OAK, Some("wood"))
+        .expect("it may move");
+
+    driven.editor.bench.moves(&moving);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert!(game.join("wood/oak.toml").is_file());
+    assert_eq!(driven.wears("chair"), "wood/oak.toml");
+    assert_eq!(
+        driven.editor.bench.material.as_deref(),
+        Some("wood/oak.toml")
+    );
+    assert_eq!(
+        driven.says_of(after, "after"),
+        Some(Value::Text("wood/oak.toml".to_owned()))
+    );
+}
+
+#[test]
+fn what_a_thing_wears_is_a_row_a_slot_and_opens_the_material() {
+    let Some(mut driven) = Driven::with_oak("material-rows") else {
+        return;
+    };
+
+    driven.editor.choose("chair").expect("a chair");
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    let slots = driven.editor.bench.slots.clone();
+
+    assert!(!slots.is_empty());
+
+    driven.scrolls_to("All of it");
+
+    for slot in &slots {
+        assert!(driven.said().contains(&slot.as_str()), "{slot} has no row");
+    }
+
+    driven.click_on(OPENS_THE_MATERIAL);
+    driven.frame(&[]);
+
+    assert_eq!(driven.editor.bench.material.as_deref(), Some(OAK));
+
+    driven.editor.bench.choose(&id("chair"), false);
+
+    assert_eq!(driven.editor.bench.material, None);
+}
+
+#[test]
+fn a_material_among_the_files_is_a_ball_that_wears_it_and_one_click_opens_it() {
+    let Some(mut driven) = Driven::with_oak("material-tile") else {
+        return;
+    };
+
+    driven.shows_the_folder("materials");
+    driven.until("a ball", |driven| {
+        matches!(
+            driven.editor.panels.files.drawn_as.get(OAK),
+            Some(Look::Picture { .. })
+        )
+    });
+    driven.click_on("oak.toml");
+    driven.until("the ball in the inspector", |driven| {
+        !driven.editor.is_picturing()
+    });
+
+    assert_eq!(driven.editor.bench.material.as_deref(), Some(OAK));
+    assert!(driven.said().contains(&"oak on a ball"));
+    assert!(!driven.document().is_unsaved());
+}
+
+#[test]
+fn every_picture_of_a_material_takes_a_picture_and_no_other_kind() {
+    use laurus_scene::{Material, Part as _};
+
+    use crate::{files::Kind, panels::inspector::names_a_file};
+
+    for field in Material::FIELDS
+        .iter()
+        .filter(|field| field.kind == Field::Text)
+    {
+        let takes = names_a_file(Material::NAME, field.name);
+
+        if field.name.ends_with("_picture") {
+            assert_eq!(takes, Some(Kind::Picture), "{}", field.name);
+        } else {
+            assert_eq!(takes, Some(Kind::Material), "{}", field.name);
+        }
+    }
+}

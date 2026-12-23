@@ -10,11 +10,11 @@ use std::{
 };
 
 use laurus_asset::{Heights, write_whole};
-use laurus_scene::{Id, MadeClip, Step, headed, name_of_a_made_clip, undated};
+use laurus_scene::{Id, MadeClip, MaterialFile, Step, headed, name_of_a_made_clip, undated};
 use toml::{Table, Value};
 
 use crate::{
-    document::{Document, Drawn, Kept, Reclipped},
+    document::{Document, Drafted, Drawn, Kept, Reclipped, Stands},
     error::{Error, Result},
 };
 
@@ -25,11 +25,14 @@ const PICTURES: &str = "pictures";
 const FILE: &str = "file";
 const PATH: &str = "path";
 const DRAWN: &str = "drawn";
+const MATERIALS: &str = "materials";
+const SAYS: &str = "says";
 const CALLED: &str = "called";
 const CLIPS: &str = "clips";
 const CLIP: &str = "clip";
 const FOLDER: &str = "unsaved";
 const MOST_PICTURES: usize = 256;
+const MOST_MATERIALS: usize = 1024;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
 const MOST_BYTES: u64 = 64 << 20;
@@ -44,7 +47,7 @@ pub struct Unsaved {
     folder: Option<PathBuf>,
     written_at: Option<PathBuf>,
     writes: Option<JoinHandle<Result<()>>>,
-    times_changed: [u64; 3],
+    times_changed: [u64; 4],
     waited: Duration,
     drawn: BTreeMap<PathBuf, Arc<Heights>>,
 }
@@ -142,7 +145,7 @@ fn a_clip_left(written: &Value) -> Option<Reclipped> {
 fn written(
     scene: &Path,
     text: String,
-    (pictures, clips): (&[Beside], &[Reclipped]),
+    (pictures, clips, materials): (&[Beside], &[Reclipped], &[Drafted]),
     called: &[[Id; 2]],
 ) -> String {
     let pictures = pictures
@@ -171,6 +174,21 @@ fn written(
         let clips = clips.iter().map(a_clip_as_text).collect();
 
         table.insert(CLIPS.to_owned(), Value::Array(clips));
+    }
+
+    if !materials.is_empty() {
+        let materials = materials
+            .iter()
+            .map(|Drafted { stands, material }| {
+                Value::Table(Table::from_iter([
+                    (FILE.to_owned(), Value::String(stands.file.clone())),
+                    (PATH.to_owned(), said(&stands.path)),
+                    (SAYS.to_owned(), Value::String(material.written())),
+                ]))
+            })
+            .collect();
+
+        table.insert(MATERIALS.to_owned(), Value::Array(materials));
     }
 
     if !called.is_empty() {
@@ -220,6 +238,29 @@ fn pictures_beside(place: &Path) -> Vec<PathBuf> {
 fn stays_within(file: &Path) -> bool {
     file.components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
+fn drafted_by(written: &Value) -> Option<Drafted> {
+    let said = |key: &str| written.get(key).and_then(Value::as_str);
+    let (file, path) = (said(FILE)?, PathBuf::from(said(PATH)?));
+
+    let material = MaterialFile::read(said(SAYS)?)
+        .inspect_err(|error| {
+            tracing::warn!(
+                file,
+                error = error as &dyn std::error::Error,
+                "what was changed in a material and not saved cannot be read"
+            );
+        })
+        .ok()?;
+
+    stands_at(file, &path).then(|| Drafted {
+        stands: Stands {
+            file: file.to_owned(),
+            path,
+        },
+        material,
+    })
 }
 
 fn drawn_by(place: &Path, written: &Value) -> Option<Drawn> {
@@ -334,12 +375,21 @@ impl Unsaved {
             .take(MOST_CLIPS)
             .filter_map(a_clip_left)
             .collect();
+        let materials = table
+            .get(MATERIALS)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(MOST_MATERIALS)
+            .filter_map(drafted_by)
+            .collect();
 
         Ok(Some(Left {
             kept: Kept {
                 text,
                 pictures,
                 clips,
+                materials,
                 called,
             },
             ago,
@@ -385,13 +435,14 @@ impl Unsaved {
 
         let pictures = self.put_beside(&place, document.changed_pictures());
         let clips = document.changed_clips();
+        let materials = document.changed_materials();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
 
         let writes = move || {
             pictures.iter().try_for_each(Beside::write)?;
 
-            let text = written(&scene, text()?, (&pictures, &clips), &called);
+            let text = written(&scene, text()?, (&pictures, &clips, &materials), &called);
             let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();
 
             write_whole(&place, &[text.as_bytes()]).map_err(|source| Error::Keeping {
@@ -456,7 +507,7 @@ impl Unsaved {
         let written = self.ends_writing();
 
         self.waited = Duration::ZERO;
-        self.times_changed = [0; 3];
+        self.times_changed = [0; 4];
         self.drawn.clear();
 
         let gone = fs::remove_file(&place);

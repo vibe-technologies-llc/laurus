@@ -118,6 +118,28 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, so it was not written over", path.display())]
     PictureOfSomebodyElse { path: PathBuf },
+    #[error("there is no material {file}, beside the scene, in the project or among the sources")]
+    NoSuchMaterial { file: String },
+    #[error("the material could not be read from {}", path.display())]
+    ReadingAMaterial {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is no material that makes sense", path.display())]
+    NoMaterial {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_scene::Error>,
+    },
+    #[error("the material could not be saved as {}", path.display())]
+    SavingAMaterial {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    MaterialOfSomebodyElse { path: PathBuf },
     #[error("{file} cannot be placed here")]
     Placing {
         file: String,

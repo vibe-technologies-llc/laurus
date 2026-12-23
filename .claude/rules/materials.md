@@ -1,7 +1,8 @@
 ---
 paths:
   - "crates/laurus-scene/src/{material,wears}.rs"
-  - "crates/laurus-runtime/src/{materials,models}.rs"
+  - "crates/laurus-runtime/src/{materials,models,portrait}.rs"
+  - "crates/laurus-runtime/src/portrait/**"
   - "crates/laurus-runtime/src/models/**"
   - "crates/laurus-render/src/world/outfits.rs"
   - "crates/laurus-editor/src/**"
@@ -50,6 +51,37 @@ The materials a model brings are its own and stay in it (`asset.md`).
   has no tree of glowing triangles and a structure that asks nothing of what a ray meets. The first time a slot of it wears one that does, the
   model is brought again as if it did, on its thread, and until then it lights nothing
   (`what_glows_in_a_worn_material_lights_what_stands_by_as_the_models_own_would`).
+
+## In the editor
+
+- **What is changed in a material is of the document as the scene is** (`document/materials.rs`): each change is a deed beside the scene's
+  own, one a drag, undone and done again with them, worn at once by all that wears it, and written as the scene is saved and before it
+  (`a_change_of_a_material_is_one_deed_a_drag_and_is_written_with_the_scene_alone`). So one Save and one Undo hold for a thing and what
+  it wears. A document holds only the materials that were opened, by the name the scene has for each. What was not saved
+  as the editor stopped is offered again with the scene (`what_was_changed_in_a_material_and_not_saved_is_taken_up_again`).
+- **One written elsewhere is taken up a field at a time** beside what was changed here
+  (`a_material_written_elsewhere_is_taken_up_beside_what_was_changed_here`), looked for every half second and before a save. One that makes
+  no sense any more is said once and never written over (`a_material_that_makes_no_sense_any_more_is_never_written_over`).
+- **The inspector shows one in place of what is chosen** (`panels/inspector/material.rs`, `Bench::opens_a_material`), and choosing in the scene
+  shows that again. Its rows are drawn from the declaration as a part's are: a value said here is bright and has its reset, one
+  from what it is made after or the usual one is dimmed and shown as it comes out
+  (`Bench::material_in_whole`). Why a chain does not hold is said above them.
+- **A picture that shows nothing without a value brings it in the same deed**: a finish picture brings `metal = 1` where the metal is none, a glow picture
+  a brightness (`a_picture_that_waits_for_a_value_is_given_it_in_the_same_deed`).
+- **It is seen on a ball or on a model of one's choosing** in a grey room with two soft lamps (`Portraits::of_a_material`,
+  `portrait/studio.rs`), traced by the renderer of the scenes, with what is drafted and not saved. It is drawn on the thread the
+  models' portraits are, the newest asked for alone, and the one before stays until then (`FittingRoom`). The Files pane shows each
+  material as such a ball, as its file is (`a_material_among_the_files_is_a_ball_that_wears_it_and_one_click_opens_it`), drawn again once anything it is made of was
+  written. Neither is kept on the disk.
+- **One is made** by *New material* of the palette, the Scene menu and the menu of a folder or of the room below the files, in the folder shown or in
+  `materials/`; of a picture by the picture's menu, with that as its colour; and after another by that one's
+  (`a_material_is_made_plain_of_a_picture_and_after_another`). The file is written as it is made and undo leaves it, as with a prefab.
+- **One moved in the Files pane is named where it went** by the scene, by the lines of `wears` and by the materials made after it, as is a picture
+  by the materials that name it, in the deed of the move
+  (`a_material_moved_among_the_files_is_named_where_it_went_by_all_that_names_it`).
+- **What a model wears is a row for all of it and one for each of its slots** (`panels/inspector/wears.rs`), which `Stage::slots_of` tells and what is
+  written adds to; a slot that says nothing shows, dimmed, what the rest wears. Beside a material a pen opens it
+  (`what_a_thing_wears_is_a_row_a_slot_and_opens_the_material`).
 
 ## How it is brought in and followed
 

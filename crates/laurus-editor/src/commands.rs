@@ -153,6 +153,11 @@ pub const NEW_SCENE: Command = asks(
     Needs::Nothing,
     |bench, _| bench.asks.push(Ask::New),
 );
+pub const NEW_MATERIAL: Command =
+    asks("New material", "", Icon::Ball, Needs::AScene, |bench, _| {
+        bench.makes_a_plain_material(None)
+    })
+    .hinted("Makes a material's file and opens it in the inspector");
 pub const OPEN: Command = asks(
     "Open…",
     "Ctrl+O",
@@ -533,7 +538,7 @@ const INTERFACE: Command = asks(
     |bench, _| bench.hides_the_interface = !bench.hides_the_interface,
 );
 
-pub const ALL: [Command; 52] = [
+pub const ALL: [Command; 53] = [
     PLAY,
     RUNS_ON,
     TO_THE_NEXT_LINE,
@@ -545,6 +550,7 @@ pub const ALL: [Command; 52] = [
     SAVE_AS,
     OPEN,
     NEW_SCENE,
+    NEW_MATERIAL,
     NEW_PROJECT,
     UNDO,
     REDO,

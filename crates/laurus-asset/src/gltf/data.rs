@@ -57,8 +57,10 @@ struct Span<'a> {
 
 impl Source {
     pub fn read(path: &Path) -> Result<Self> {
-        let bytes = read_whole(path, MOST_BYTES)?;
+        Self::of(read_whole(path, MOST_BYTES)?)
+    }
 
+    pub fn of(bytes: Vec<u8>) -> Result<Self> {
         if !bytes.starts_with(STARTS_A_CONTAINER) {
             return Ok(Self {
                 json: bytes,

@@ -1,3 +1,5 @@
+mod studio;
+
 use std::{
     io::ErrorKind,
     iter::repeat_n,
@@ -7,11 +9,13 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_asset::{Library, Made, Model, Picture, Wanted, imported, name_of_a_model};
+use laurus_asset::{
+    Library, Made, Model, Picture, Plain, Since, Wanted, imported, name_of_a_model, plain_cooked,
+};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye, Footage, Gpu, Grading, Loader, Placings, Projected, Scene, Shot, Sky,
-    Studio, View,
+    Effort, Exposure, Eye as Seeing, Footage, Gpu, Grading, Loader, Material, Placings, Projected,
+    Scene, Shot, Sky, Studio, View,
 };
 use laurus_scene as scene;
 use laurus_video::{Film, Still, Stopped};
@@ -21,10 +25,13 @@ use crate::{
     capture::SDR,
     error::{Error, Result},
     films::{Developing, LeftToTheProcessor},
+    materials::{MaterialBringer, MaterialDrafts, material_among, pictures_of_a_material},
     models::{
         lamps_alone, makes_do, materials_of, meshes_of, reach_of, standing_alone, textures_of,
     },
+    roots::Roots,
     sound::recorded_at,
+    watch::Eye,
 };
 
 pub const PIXELS_ACROSS_A_PORTRAIT: u32 = 256;
@@ -43,6 +50,9 @@ const SHARE_OF_A_FILM_PASSED_OVER: f64 = 0.25;
 const MOST_SECONDS_PASSED_OVER: f64 = 10.0;
 const SECONDS_PASSED_OVER_OF_A_FILM_OF_UNSAID_LENGTH: f64 = 2.0;
 const LONGEST_WAIT_FOR_A_STILL: Duration = Duration::from_secs(10);
+const ALL_OF_IT: f32 = 1.0;
+const OF_A_BALL: f32 = 0.64;
+const TEXELS_WORTH_SHOWING: Since = Since::SidesOf(1024);
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
 
 pub struct Portrait {
@@ -50,12 +60,26 @@ pub struct Portrait {
     pub made: Made,
 }
 
+pub struct Fitting {
+    pub picture: Picture,
+    pub made_of: Vec<PathBuf>,
+}
+
+type Dresses<'a> = &'a dyn Fn(&mut Loader) -> Result<Material>;
+
 pub struct Portraits {
     gpu: Gpu,
     wanted: Wanted,
     library: Library,
     studio: Option<Studio>,
     developing: Developing,
+}
+
+fn daylight() -> Sky {
+    Sky {
+        toward_the_sun: TOWARD_THE_SUN.normalize(),
+        ..Sky::default()
+    }
 }
 
 fn framing([least, most]: [Vec3; 2]) -> View {
@@ -96,6 +120,13 @@ fn framing([least, most]: [Vec3; 2]) -> View {
         flat: None,
         grade: Grading::NONE,
     }
+}
+
+fn within([least, most]: [Vec3; 2], share: f32) -> [Vec3; 2] {
+    let centre = (least + most) * 0.5;
+    let half = (most - least) * 0.5 * share;
+
+    [centre - half, centre + half]
 }
 
 fn some_way_into(lasts: Option<f64>) -> f64 {
@@ -219,7 +250,7 @@ impl Portraits {
 
         let library = packed.as_ref().unwrap_or(&self.library);
         let cooked = imported(model, library).map_err(asset)?;
-        let picture = self.drawn(model, packed.as_ref(), &cooked.it)?;
+        let picture = self.drawn(model, packed.as_ref(), &cooked.it, (None, ALL_OF_IT))?;
 
         let png = as_png(&picture).map_err(|source| Error::EncodingAPortrait {
             model: model.to_owned(),
@@ -319,26 +350,86 @@ impl Portraits {
         }
     }
 
-    fn drawn(&mut self, file: &Path, packed: Option<&Library>, model: &Model) -> Result<Picture> {
+    pub fn of_a_material(
+        &mut self,
+        file: &str,
+        (drafts, roots): (&MaterialDrafts, &Roots),
+        on: Option<&Path>,
+    ) -> Result<Fitting> {
+        let asset = |source| Error::Asset { source };
+        let resolved = material_among(file, drafts, |file| roots.found(file))?;
+        let packed = on.and_then(|model| self.library.of_the_pack_around(model));
+
+        let library = packed.as_ref().unwrap_or(&self.library);
+        let model = match on {
+            Some(model) => imported(model, library),
+            None => plain_cooked(Plain::Ball, library),
+        }
+        .map_err(asset)?
+        .it;
+
+        let own = Library::in_folder(self.library.folder()).while_it_is(self.wanted.clone());
+        let bringer = MaterialBringer::over(own, roots.clone(), Eye::default())
+            .that_shows(TEXELS_WORTH_SHOWING);
+        let pictures = pictures_of_a_material(&resolved.material);
+        let made_of = [file]
+            .into_iter()
+            .chain(resolved.made_after.iter().map(String::as_str))
+            .chain(pictures.iter().map(|(picture, _)| *picture))
+            .filter(|file| !file.is_empty())
+            .filter_map(|file| roots.found(file).ok())
+            .collect();
+
+        let picture = self.drawn(
+            on.unwrap_or(Path::new(file)),
+            packed.as_ref(),
+            &model,
+            (
+                Some(&|loader: &mut Loader| bringer.dresses(&resolved.material, loader)),
+                if on.is_some() { ALL_OF_IT } else { OF_A_BALL },
+            ),
+        )?;
+
+        Ok(Fitting { picture, made_of })
+    }
+
+    fn drawn(
+        &mut self,
+        file: &Path,
+        packed: Option<&Library>,
+        model: &Model,
+        (wears, share_of_its_reach): (Option<Dresses<'_>>, f32),
+    ) -> Result<Picture> {
         let render = |source| Error::Render { source };
         let library = packed.unwrap_or(&self.library);
-        let reach = reach_of(model, &[]).ok_or_else(|| Error::NothingToPortray {
-            file: PathBuf::from(file),
-        })?;
+        let reach = reach_of(model, &[])
+            .map(|reach| within(reach, share_of_its_reach))
+            .ok_or_else(|| Error::NothingToPortray {
+                file: PathBuf::from(file),
+            })?;
 
         let mut loader = Loader::new(&self.gpu).map_err(render)?;
 
         makes_do(library, &mut loader, model, &file.display().to_string());
 
         let textures = textures_of(&mut loader, library, model)?;
-        let meshes = meshes_of(
-            &mut loader,
-            model,
-            &[],
-            &materials_of(model, &textures, &scene::Model::default()),
-        )
-        .map_err(render)?;
-        let world = loader.finish().map_err(render)?;
+        let mut materials = materials_of(model, &textures, &scene::Model::default());
+
+        if let Some(wears) = wears {
+            materials.fill(wears(&mut loader)?);
+        }
+
+        let meshes = meshes_of(&mut loader, model, &[], &materials).map_err(render)?;
+        let mut world = loader.finish().map_err(render)?;
+
+        let (sky, exposure) = if wears.is_some() {
+            (
+                studio::lit_evenly(&mut world).map_err(render)?,
+                studio::HELD,
+            )
+        } else {
+            (daylight(), IN_DAYLIGHT)
+        };
 
         let mut placings = Placings::new();
 
@@ -351,13 +442,13 @@ impl Portraits {
             scene: Scene {
                 placings: &placings,
                 lamps: &lamps,
-                sky: Sky {
-                    toward_the_sun: TOWARD_THE_SUN.normalize(),
-                    ..Sky::default()
-                },
+                sky,
                 ..Scene::default()
             },
-            view: framing(reach),
+            view: View {
+                exposure,
+                ..framing(reach)
+            },
             effort: Effort::LIVE,
             size: Size {
                 width: PIXELS_ACROSS_A_PORTRAIT * SAMPLES_ACROSS_A_PIXEL,
@@ -373,7 +464,7 @@ impl Portraits {
         };
 
         let seen = studio
-            .sighted(&world, &mut Eye::new(), &shot)
+            .sighted(&world, &mut Seeing::new(), &shot)
             .map_err(render)?
             .seen;
         let filmed = studio

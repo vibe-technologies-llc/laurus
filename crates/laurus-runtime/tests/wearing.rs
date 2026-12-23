@@ -1,7 +1,10 @@
 use std::{fs, path::Path, time::Duration};
 
-use laurus_asset::Library;
-use laurus_runtime::{Capture, Filming, Game, Gpu, Size, Stage, captured, cooked_ahead, exported};
+use laurus_asset::{Library, Picture, Wanted};
+use laurus_runtime::{
+    Capture, Filming, Fitting, Game, Gpu, MaterialDrafts, Portraits, Roots, Size, Stage, captured,
+    cooked_ahead, exported,
+};
 use laurus_scene::{MaterialFile, Value};
 use serde_json::json;
 
@@ -116,6 +119,57 @@ fn picture_into(path: &Path, of: [u8; 4]) {
         .write_header()
         .and_then(|mut writer| writer.write_image_data(&of.repeat((ACROSS * ACROSS) as usize)))
         .expect("a picture");
+}
+
+#[test]
+fn a_material_is_seen_on_a_ball_and_on_a_model_as_it_is_drafted() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = set_up("green.toml");
+    let roots = Roots::of(&scratch.path("scene.toml"), None, &scratch.path("nowhere"));
+    let mut portraits = Portraits::new(&gpu(), &scratch.path("library"), Wanted::default());
+    let mut drafts = MaterialDrafts::new();
+
+    let shown = |fitting: &Fitting| {
+        let Picture { width, pixels, .. } = &fitting.picture;
+
+        let middle = pixels[(width * width / 2 + width / 2) as usize];
+        let strongest = middle[..3].iter().max().copied().unwrap_or(0);
+
+        [0, 1, 2].map(|part| middle[part] == strongest && strongest > 100)
+    };
+
+    let on_a_ball = portraits
+        .of_a_material("blue.toml", (&drafts, &roots), None)
+        .expect("a ball");
+    let square = scratch.path("models/square.gltf");
+    let on_a_square = portraits
+        .of_a_material("blue.toml", (&drafts, &roots), Some(&square))
+        .expect("a square");
+
+    let mut green = MaterialFile::read(&format!("{HEAD}{GREEN}")).expect("a material");
+
+    green
+        .set("glow", &Value::Three([1.0, 0.0, 0.0]))
+        .expect("a colour");
+    drafts.insert("green.toml".to_owned(), green);
+
+    let drafted = portraits
+        .of_a_material("green.toml", (&drafts, &roots), None)
+        .expect("a ball");
+    let missing = portraits.of_a_material("gone.toml", (&drafts, &roots), None);
+
+    assert_eq!(shown(&on_a_ball), AS_BLUE);
+    assert_eq!(shown(&on_a_square), AS_BLUE);
+    assert_eq!(shown(&drafted), RED);
+    assert_eq!(on_a_ball.picture.pixels[0][3], 0, "the corner is open");
+    assert_eq!(
+        on_a_ball.made_of,
+        [scratch.path("blue.toml"), scratch.path("green.toml")]
+    );
+    assert!(missing.is_err());
 }
 
 #[test]

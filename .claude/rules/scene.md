@@ -779,7 +779,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   clear by what the G-buffer saw at each sample (`gathered`), so the tile's own backdrop is behind it. A model is named
   without being cooked, so one drawn before is read back from the library and nothing is loaded
   (`asset.md`); the studio is made at the first one drawn and kept. It runs on whichever thread holds it, so a window
-  draws on meanwhile.
+  draws on meanwhile. A material is seen on a ball or on a model instead, in a room of its own (`materials.md`).
 - **A stage can be opened to be edited** (`Stage::open_to_edit`, `Session::edit`): its world stands
   still, nothing of the game runs in it, no sound is heard, and its models arrive while one
   already looks around. It keeps the `Scene` it is of; `change` gives it the next one and the ids

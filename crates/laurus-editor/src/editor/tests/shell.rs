@@ -3,6 +3,7 @@ use std::{collections::BTreeSet, time::Duration};
 use egui::{FontId, Rect, vec2};
 use laurus_platform::{Key, Modifiers, PadModel, Size, WiredPad};
 use laurus_runtime::{Template, settings::Page};
+use laurus_scene::{Material, Part as _, Registry};
 use tracing::Level;
 
 use super::{Driven, id, looks::WINDOWS, moved};
@@ -648,10 +649,13 @@ fn every_label_of_every_part_is_whole_in_the_narrowest_window() {
         })
     };
 
+    let of_a_material = Registry::default().with::<Material>();
+
     let cut = driven
         .document()
         .registry()
         .parts()
+        .chain(of_a_material.part(Material::NAME))
         .flat_map(|part| labels_of(part).map(move |label| (part.name, label)))
         .filter(|(_, label)| wide(label.clone()) > room)
         .collect::<Vec<_>>();

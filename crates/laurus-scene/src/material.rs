@@ -2,10 +2,10 @@ use toml::Table;
 
 use crate::{
     error::{Error, Result},
-    header::{headed, undated},
+    header::{headed, is_headed_as, undated},
     part::{Look, Part},
     spelt::{Fields, Spelling, written_as_spelt},
-    value::{Kind, Step, Value},
+    value::{Field, Kind, Step, Value},
 };
 
 const KIND: &str = "material";
@@ -17,6 +17,14 @@ pub const ALPHA_BLENDED: &str = "blended";
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const TIMES: Kind = Kind::number(0.001, 1e4, "×");
 const PICTURES: Kind = Kind::number(-1e4, 1e4, "");
+const NAME_A_FILE: [&str; 6] = [
+    AFTER,
+    "colour_picture",
+    "finish_picture",
+    "relief_picture",
+    "occlusion_picture",
+    "glow_picture",
+];
 
 crate::part! {
     "material" => Material says "How a surface looks, in values and pictures." {
@@ -69,8 +77,8 @@ crate::part! {
             finish_picture as "Finish picture",
             relief_picture as "Relief picture",
             stands_out as "Relief" in 0.0 .. 4.0,
-            occlusion_picture as "Occlusion picture",
-            occludes as "Occlusion",
+            occlusion_picture as "Occlusion",
+            occludes as "Occludes",
         ]
         "Glow" [
             glow as "Colour",
@@ -81,7 +89,7 @@ crate::part! {
             alpha as "Alpha",
             opacity as "Opacity",
             cut_below as "Cut below",
-            lets_through as "Lets light through",
+            lets_through as "Passes light",
         ]
         "Tiling" [
             across as "Across" in 0.1 .. 20.0,
@@ -122,11 +130,8 @@ fn looks_said_in(table: &Table) -> Fields {
 impl MaterialFile {
     const STEPS: &'static [Step] = Material::STEPS;
 
-    pub fn is_one(text: &str) -> bool {
-        !matches!(
-            undated(text, KIND, Self::STEPS),
-            Err(Error::NotText { .. } | Error::NotOfItsKind { .. })
-        )
+    pub fn is_one(beginning: &str) -> bool {
+        is_headed_as(beginning, KIND)
     }
 
     pub fn after(file: &str) -> Self {
@@ -149,8 +154,12 @@ impl MaterialFile {
         })
     }
 
+    pub fn table(&self) -> Table {
+        written_as_spelt(&self.says, self.spelt.iter().copied())
+    }
+
     pub fn written(&self) -> String {
-        let says = written_as_spelt(&self.says, self.spelt.iter().copied());
+        let says = self.table();
         let head = headed(KIND, Self::STEPS);
 
         if says.is_empty() {
@@ -178,6 +187,58 @@ impl MaterialFile {
         self.spelt.extend(look);
 
         Ok(())
+    }
+
+    pub fn said(&self, field: &str) -> Option<Value> {
+        self.says.get(field).filter(|_| self.has_said(field))
+    }
+
+    fn becomes(&mut self, field: &str, said: Option<&Value>) {
+        match said {
+            Some(value) => {
+                self.set(field, value).ok();
+            }
+
+            None => self.leaves_unsaid(field),
+        }
+    }
+
+    #[must_use]
+    pub fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        let mut taken = self.clone();
+
+        for Field { name, .. } in Material::FIELDS {
+            let said = theirs.said(name);
+
+            if said != before.said(name) {
+                taken.becomes(name, said.as_ref());
+            }
+        }
+
+        taken
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = String> {
+        NAME_A_FILE
+            .into_iter()
+            .filter_map(|field| match self.said(field)? {
+                Value::Text(file) if !file.is_empty() => Some(file),
+                _ => None,
+            })
+    }
+
+    pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let mut renamed = self.clone();
+
+        for field in NAME_A_FILE {
+            if let Some(Value::Text(file)) = self.said(field)
+                && let Some(anew) = called(&file)
+            {
+                renamed.becomes(field, Some(&Value::Text(anew)));
+            }
+        }
+
+        (renamed != *self).then_some(renamed)
     }
 
     pub fn leaves_unsaid(&mut self, field: &str) {
@@ -348,6 +409,47 @@ roughness = 0.3
         assert_eq!(rough(&said), 1.0);
         assert_eq!(rough(&unsaid), 0.8);
         assert!(!unsaid.contains("roughness"));
+    }
+
+    #[test]
+    fn what_changed_elsewhere_is_taken_beside_what_was_changed_here() {
+        let before = MaterialFile::read(OAK).expect("a material");
+        let mut mine = before.clone();
+        let mut theirs = before.clone();
+
+        mine.set("roughness", &Value::Number(0.1)).expect("a share");
+        mine.set("metal", &Value::Number(0.0)).expect("a share");
+        theirs.set("nits", &Value::Number(5.0)).expect("light");
+        theirs.leaves_unsaid("colour_picture");
+
+        let both = mine.taking_what_changed(&before, &theirs);
+
+        assert_eq!(both.said("roughness"), Some(Value::Number(0.1)));
+        assert_eq!(both.said("metal"), Some(Value::Number(0.0)));
+        assert_eq!(both.said("nits"), Some(Value::Number(5.0)));
+        assert_eq!(both.said("colour_picture"), None);
+        assert_eq!(mine.taking_what_changed(&before, &before), mine);
+    }
+
+    #[test]
+    fn a_picture_and_a_material_called_otherwise_are_named_by_their_new_names() {
+        let waxed = MaterialFile::read(WAXED).expect("a material");
+        let oak = MaterialFile::read(OAK).expect("a material");
+        let anew = |file: &str| match file {
+            "oak.toml" => Some("trees/oak.toml".to_owned()),
+            "wood/oak.png" => Some("trees/oak.png".to_owned()),
+            _ => None,
+        };
+
+        let waxed = waxed.renamed(anew).expect("it names one");
+        let oak = oak.renamed(anew).expect("it names one");
+
+        assert_eq!(waxed.files().collect::<Vec<_>>(), ["trees/oak.toml"]);
+        assert_eq!(
+            oak.files().collect::<Vec<_>>(),
+            ["trees/oak.png", "wood/oak_finish.png"]
+        );
+        assert!(oak.renamed(anew).is_none());
     }
 
     #[test]

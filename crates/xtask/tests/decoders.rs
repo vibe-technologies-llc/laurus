@@ -272,12 +272,17 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-editor/src/document/cutting.rs",
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
+    (
+        "laurus-editor/src/document/materials.rs",
+        TriedBy(MATERIALS),
+    ),
     ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/fetching/lent.rs",
         TriedBy(FETCHED_BEFORE),
     ),
+    ("laurus-editor/src/files.rs", TriedBy(MATERIALS)),
     ("laurus-editor/src/filing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/following.rs", TriedBy(FOLLOWED)),
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),

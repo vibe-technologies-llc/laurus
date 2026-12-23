@@ -3,6 +3,7 @@ mod beside;
 mod calling;
 mod clips;
 mod cutting;
+mod materials;
 mod pictures;
 mod standing_in;
 
@@ -21,7 +22,10 @@ use std::{
 
 use laurus_asset::Heights;
 use laurus_runtime::{HeldOver, PrefabFiles};
-use laurus_scene::{Id, MadeClip, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
+use laurus_scene::{
+    Id, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry, Scene, Standing, Value, Wears,
+    Written,
+};
 
 pub use self::{
     among::{Among, Toward},
@@ -29,6 +33,7 @@ pub use self::{
     calling::{StillSaid, Told, Unfit, Unfollowed, called_anew},
     clips::Reclipped,
     cutting::{Grid, Refusal, around},
+    materials::{Drafted, Stands, read as read_a_material, writes as writes_a_material},
     pictures::Drawn,
     standing_in::{Placing, Texts},
 };
@@ -36,15 +41,18 @@ use self::{
     among::{PUTS_IN_ORDER, sequences_in_order, stand_alone_in},
     calling::Calling,
     clips::{ClipSides, Clips},
+    materials::{Materials, Sides as SidesOfAMaterial},
     pictures::{Pictures, Sides},
 };
 use crate::{
     error::{Error, Result},
+    filing::Moving,
     versions::refuses_what_wants_a_lock,
 };
 
 static SERIALS: AtomicU64 = AtomicU64::new(1);
 
+const WEARS: &str = "wears";
 const MOST_DEEDS: usize = 1000;
 const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
 const MOST_ENTITIES_REMEMBERED: usize = 1 << 18;
@@ -78,8 +86,10 @@ struct Deed {
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     clips: BTreeMap<String, ClipSides>,
+    materials: BTreeMap<String, SidesOfAMaterial>,
     packs: Option<Packs>,
     moved: Vec<Moved>,
+    materials_called: Vec<[Stands; 2]>,
     bytes_of_pictures: usize,
     hand: Option<Hand>,
 }
@@ -92,8 +102,10 @@ struct Difference {
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     clips: BTreeMap<String, ClipSides>,
+    materials: BTreeMap<String, SidesOfAMaterial>,
     packs: Option<Packs>,
     moved: Vec<Moved>,
+    materials_called: Vec<[Stands; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +113,7 @@ pub struct Kept {
     pub text: String,
     pub pictures: Vec<Drawn>,
     pub clips: Vec<Reclipped>,
+    pub materials: Vec<Drafted>,
     pub called: Vec<[Id; 2]>,
 }
 
@@ -127,6 +140,8 @@ pub struct Document {
     on_disk: Option<u64>,
     pictures: Pictures,
     clips: Clips,
+    materials: Materials,
+    materials_called: Vec<[String; 2]>,
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
     packs_changed: bool,
@@ -155,6 +170,8 @@ pub struct Editing<'a> {
     pictures_before: BTreeMap<String, Arc<Heights>>,
     clips: &'a mut Clips,
     clips_before: BTreeMap<String, Option<Arc<MadeClip>>>,
+    materials: &'a mut Materials,
+    materials_before: BTreeMap<String, MaterialFile>,
 }
 
 impl Editing<'_> {
@@ -209,6 +226,14 @@ impl Editing<'_> {
             self.clips_before.entry(file.to_owned()).or_insert(before);
         }
     }
+
+    pub fn has_a_material_say(&mut self, file: &str, material: &MaterialFile) {
+        if let Some(before) = self.materials.becomes(file, material) {
+            self.materials_before
+                .entry(file.to_owned())
+                .or_insert(before);
+        }
+    }
 }
 
 impl Difference {
@@ -216,6 +241,7 @@ impl Difference {
         !self.is_of_the_scene()
             && self.pictures.is_empty()
             && self.clips.is_empty()
+            && self.materials.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -234,21 +260,24 @@ impl From<Deed> for Difference {
             whole: deed.whole,
             pictures: deed.pictures,
             clips: deed.clips,
+            materials: deed.materials,
             packs: deed.packs,
             moved: deed.moved,
+            materials_called: deed.materials_called,
         }
     }
 }
 
 impl Deed {
     fn size(&self) -> usize {
-        self.entities.len() + self.strays.len() + self.clips.len() + 1
+        self.entities.len() + self.strays.len() + self.clips.len() + self.materials.len() + 1
     }
 
     fn goes_on_with(&mut self, number: u64, difference: Difference) {
         self.number = number;
         self.called.extend(difference.called);
         self.moved.extend(difference.moved);
+        self.materials_called.extend(difference.materials_called);
 
         for (all, goes_on) in [
             (&mut self.entities, difference.entities),
@@ -282,6 +311,13 @@ impl Deed {
                 .or_insert([before, after]);
         }
 
+        for (file, [before, after]) in difference.materials {
+            self.materials
+                .entry(file)
+                .and_modify(|sides| sides[1].clone_from(&after))
+                .or_insert([before, after]);
+        }
+
         if let Some([before, after]) = difference.packs {
             match &mut self.packs {
                 Some(sides) => sides[1] = after,
@@ -298,6 +334,7 @@ impl Deed {
         }
 
         self.clips.retain(|_, [before, after]| before != after);
+        self.materials.retain(|_, [before, after]| before != after);
         self.whole.take_if(|[before, after]| before == after);
         self.packs.take_if(|[before, after]| before == after);
     }
@@ -308,6 +345,7 @@ impl Deed {
             && self.whole.is_none()
             && self.pictures.is_empty()
             && self.clips.is_empty()
+            && self.materials.is_empty()
             && self.packs.is_none()
             && self.moved.is_empty()
     }
@@ -338,6 +376,8 @@ impl Document {
             on_disk: what_is_at(path),
             pictures: Pictures::default(),
             clips: Clips::default(),
+            materials: Materials::default(),
+            materials_called: Vec::new(),
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
             packs_changed: false,
@@ -366,11 +406,12 @@ impl Document {
         self.revision
     }
 
-    pub const fn times_changed(&self) -> [u64; 3] {
+    pub const fn times_changed(&self) -> [u64; 4] {
         [
             self.revision,
             self.pictures.times_drawn(),
             self.clips.times_changed(),
+            self.materials.times_changed(),
         ]
     }
 
@@ -398,6 +439,7 @@ impl Document {
         self.now() != self.saved
             || self.pictures.are_changed_from_what_is_written()
             || self.clips.are_changed()
+            || self.materials.are_changed()
     }
 
     pub fn clip(&self, file: &str) -> Option<&Arc<MadeClip>> {
@@ -418,6 +460,67 @@ impl Document {
 
     pub fn path_of_a_picture(&self, file: &str) -> Option<&Path> {
         self.pictures.path_of(file)
+    }
+
+    pub fn material(&self, file: &str) -> Option<&MaterialFile> {
+        self.materials.now(file)
+    }
+
+    pub fn materials(&self) -> impl Iterator<Item = Stands> + '_ {
+        self.materials.stand()
+    }
+
+    pub fn takes_in_a_material(&mut self, stands: &Stands) -> Result<()> {
+        self.materials.takes_in(stands)
+    }
+
+    pub fn material_drafts(&self) -> BTreeMap<String, MaterialFile> {
+        self.materials.drafts()
+    }
+
+    pub fn take_what_is_drafted(&mut self) -> Vec<(String, Option<MaterialFile>)> {
+        self.materials.take_what_is_drafted()
+    }
+
+    pub fn take_the_materials_called_anew(&mut self) -> Vec<[String; 2]> {
+        mem::take(&mut self.materials_called)
+    }
+
+    pub fn has_a_material_say(
+        &mut self,
+        named: &'static str,
+        hand: Option<Hand>,
+        file: &str,
+        material: &MaterialFile,
+    ) {
+        self.edit(named, hand, |editing| {
+            editing.has_a_material_say(file, material);
+        });
+    }
+
+    pub fn follows_its_materials(&mut self) -> Result<bool> {
+        if !self.materials.are_to_be_looked_at_again() {
+            return Ok(false);
+        }
+
+        self.takes_up_the_materials_written_elsewhere()
+    }
+
+    fn takes_up_the_materials_written_elsewhere(&mut self) -> Result<bool> {
+        let is_saved = !self.is_unsaved();
+        let (taken_up, went) = self.materials.with_what_was_written_elsewhere();
+
+        self.edit(TAKES_UP_WHAT_IS_WRITTEN, None, |editing| {
+            for (file, becomes) in &taken_up {
+                editing.has_a_material_say(file, becomes);
+            }
+        });
+
+        if is_saved {
+            self.saved = self.now();
+        }
+
+        went.map(|()| !taken_up.is_empty())
     }
 
     pub fn begins_a_picture(&mut self, file: &str, path: &Path, heights: Arc<Heights>) {
@@ -482,7 +585,20 @@ impl Document {
         mem::take(&mut self.to_move)
     }
 
-    pub fn names_anew(&mut self, moved: Moved, names: &BTreeMap<String, String>) {
+    pub fn takes_in_the_materials_of(&mut self, moving: &Moving) -> Result<()> {
+        moving
+            .materials
+            .iter()
+            .try_for_each(|drafted| self.materials.takes_in(&drafted.stands))
+    }
+
+    pub fn names_anew(&mut self, moving: &Moving) {
+        let Moving {
+            moved,
+            names,
+            materials,
+            called,
+        } = moving;
         let anew = |table: &mut toml::Table| {
             for (_, value) in table.iter_mut() {
                 if let Some(new) = value.as_str().and_then(|old| names.get(old)) {
@@ -492,7 +608,7 @@ impl Document {
         };
         let ids: Vec<Id> = self.scene.entities.keys().cloned().collect();
 
-        self.edit_moving("move a file", None, Some(moved), |editing| {
+        self.edit_moving("move a file", None, Some((moved, called)), |editing| {
             for id in &ids {
                 let names_it = editing.scene.entities.get(id).is_some_and(|written| {
                     written.parts.values().any(|table| {
@@ -516,7 +632,21 @@ impl Document {
             if whole_names_it {
                 editing.whole().values_mut().for_each(anew);
             }
+
+            for Drafted { stands, material } in materials {
+                editing.has_a_material_say(&stands.file, material);
+            }
         });
+
+        self.materials_are_called(called);
+    }
+
+    fn materials_are_called<'a>(&mut self, called: impl IntoIterator<Item = &'a [Stands; 2]>) {
+        for [before, anew] in called {
+            self.materials.are_called(before, anew);
+            self.materials_called
+                .push([before.file.clone(), anew.file.clone()]);
+        }
     }
 
     pub fn take_the_packs_if_changed(&mut self) -> Option<Vec<String>> {
@@ -542,7 +672,7 @@ impl Document {
         &mut self,
         named: &'static str,
         hand: Option<Hand>,
-        moved: Option<Moved>,
+        moved: Option<(&Moved, &[[Stands; 2]])>,
         with: impl FnOnce(&mut Editing<'_>) -> T,
     ) -> T {
         let mut editing = Editing {
@@ -555,6 +685,8 @@ impl Document {
             pictures_before: BTreeMap::new(),
             clips: &mut self.clips,
             clips_before: BTreeMap::new(),
+            materials: &mut self.materials,
+            materials_before: BTreeMap::new(),
         };
 
         let said = with(&mut editing);
@@ -565,6 +697,7 @@ impl Document {
             whole_before,
             pictures_before,
             clips_before,
+            materials_before,
             ..
         } = editing;
 
@@ -582,8 +715,10 @@ impl Document {
             whole,
             pictures: self.pictures.changed_since(pictures_before),
             clips: self.clips.changed_since(clips_before),
+            materials: self.materials.changed_since(materials_before),
             packs: None,
-            moved: Vec::from_iter(moved),
+            moved: moved.iter().map(|(moved, _)| (*moved).clone()).collect(),
+            materials_called: moved.map_or_else(Vec::new, |(_, called)| called.to_vec()),
         };
 
         if !difference.is_nothing() {
@@ -689,8 +824,10 @@ impl Document {
                 whole: difference.whole,
                 pictures: difference.pictures,
                 clips: difference.clips,
+                materials: difference.materials,
                 packs: difference.packs,
                 moved: difference.moved,
+                materials_called: difference.materials_called,
                 bytes_of_pictures: 0,
                 hand,
             };
@@ -738,6 +875,23 @@ impl Document {
 
         for (file, sides) in &deed.clips {
             self.clips.becomes(file, sides[usize::from(after)].clone());
+        }
+
+        if !after {
+            let back = deed.materials_called.iter().rev();
+            let back: Vec<[Stands; 2]> = back
+                .map(|[before, anew]| [anew.clone(), before.clone()])
+                .collect();
+
+            self.materials_are_called(&back);
+        }
+
+        for (file, sides) in &deed.materials {
+            self.materials.becomes(file, &sides[usize::from(after)]);
+        }
+
+        if after {
+            self.materials_are_called(&deed.materials_called);
         }
 
         for (id, written) in deed.side(after) {
@@ -862,6 +1016,7 @@ impl Document {
 
         self.follows_its_pictures(elsewhere.iter().map(String::as_str))?;
         self.follows_its_clips()?;
+        self.takes_up_the_materials_written_elsewhere()?;
 
         let scene = &self.scene;
 
@@ -870,6 +1025,11 @@ impl Document {
         }
 
         self.clips.may_be_written()?;
+
+        for drafted in self.materials.changed() {
+            refuses_what_wants_a_lock(&drafted.stands.path)?;
+        }
+
         refuses_what_wants_a_lock(&self.path)?;
 
         if self
@@ -884,6 +1044,7 @@ impl Document {
 
     fn writes_the_scene(&mut self) -> Result<()> {
         self.clips.write()?;
+        self.materials.write()?;
         self.prefabs
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
@@ -1024,7 +1185,7 @@ impl Document {
         self.prefabs = prefabs;
         self.as_saved = as_saved;
         self.remembers_what_was_called_otherwise();
-        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, (&[], &[]));
+        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, (&[], &[], &[]));
 
         if is_saved {
             self.saved = self.now();
@@ -1037,7 +1198,7 @@ impl Document {
         &mut self,
         named: &'static str,
         scene: Scene,
-        (pictures, clips): (&[Drawn], &[Reclipped]),
+        (pictures, clips, materials): (&[Drawn], &[Reclipped], &[Drafted]),
     ) {
         self.scene.strays = scene.strays;
         self.edit(named, None, |editing| {
@@ -1066,6 +1227,10 @@ impl Document {
             for Reclipped { file, clip, .. } in clips {
                 editing.clip(file, clip.clone());
             }
+
+            for Drafted { stands, material } in materials {
+                editing.has_a_material_say(&stands.file, material);
+            }
         });
     }
 
@@ -1075,6 +1240,10 @@ impl Document {
 
     pub fn changed_pictures(&self) -> Vec<Drawn> {
         self.pictures.changed(|file| is_named_in(&self.scene, file))
+    }
+
+    pub fn changed_materials(&self) -> Vec<Drafted> {
+        self.materials.changed()
     }
 
     pub fn put_into_text(&self) -> impl FnOnce() -> Result<String> + Send + use<> {
@@ -1105,10 +1274,14 @@ impl Document {
             self.clips.takes_up(reclipped);
         }
 
+        for drafted in &kept.materials {
+            self.materials.takes_up(drafted)?;
+        }
+
         self.becomes(
             "take up what was not saved",
             scene,
-            (&kept.pictures, &kept.clips),
+            (&kept.pictures, &kept.clips, &kept.materials),
         );
 
         if let Some(taken_up) = self.done.back_mut() {
@@ -1619,6 +1792,22 @@ impl Document {
     pub fn take_part(&mut self, ids: &BTreeSet<Id>, part: &str) {
         self.with_parts_of("remove a part", ids, |parts| {
             parts.remove(part);
+        });
+    }
+
+    pub fn has_worn(&mut self, ids: &BTreeSet<Id>, slot: Option<&str>, material: &str) {
+        self.with_parts_of("wear a material", ids, |parts| {
+            let Some(table) = parts.get_mut(Model::NAME) else {
+                return;
+            };
+            let before = table.get(WEARS).and_then(toml::Value::as_str);
+            let wears = Wears::read(before.unwrap_or_default()).with(slot, material);
+
+            if wears == Wears::default() {
+                table.remove(WEARS);
+            } else {
+                table.insert(WEARS.to_owned(), wears.written().into());
+            }
         });
     }
 

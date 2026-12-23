@@ -105,6 +105,7 @@ goes in the window, which events the world hears and where the eye stands.
   that fails leaves what is not written unsaved
   (`a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can`). A new picture no part names any more is
   not written.
+- **A material that is changed is of the document too** (`materials.md`), and written between the two.
 - **The pictures are encoded and written on a thread of their own**, one after another, each through a temporary file and a
   rename, so the file that was there is whole until the new one is (`a_save_goes_on_beside_the_document_and_the_old_file_is_whole_until_it_is_done`).
   `Document::save` only begins it; `finishes_saving` is asked each frame, takes in what the thread wrote and only then writes the
@@ -578,7 +579,7 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 - **A scene shows the picture the hub keeps of it** (`picture_of_a_scene`), taken of the view as it was last saved or left, and its icon until there is one.
 - **A tile of a picture shows the picture, one of a model the model, one of a video a still of it and one of a sky the sky** (`Pictured`, `pictured.rs`): fitted inside its
   well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
-  picture on whole pixels. Sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
+  picture on whole pixels. A material is a ball that wears it (`materials.md`). Sounds, scripts and fonts keep their icons, and so does every row of the list. A tile shows its
   icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
   (`a_picture_shows_its_icon_until_it_is_ready_and_then_itself_and_a_broken_one_keeps_its_icon`).
 - **No frame waits for a picture.** A picture is read, decoded and shrunk to `MOST_TEXELS_ACROSS` on a thread of its own,
@@ -645,7 +646,7 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   hung from itself or from what hangs from it is refused by name
   (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over
   opens after `OPENS_AFTER`, and the list scrolls near its edges by `POINTS_A_SECOND_IT_SCROLLS`.
-- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, the font of
+- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, materials, the font of
   words, and the pictures of terrain, ground, strewn, picture, sprite and tilemap parts,
   `a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_another_kind_is_refused`)
   and refuses one of another kind by the kind it takes. A font is for a field alone: the view and the tree refuse it, since
@@ -786,7 +787,7 @@ itself is `2d.md`).
 ## The panels
 
 - **The inspector knows no part by name** but for which of its fields name a file and of what kind (`names_a_file`), the
-  icon on its band (`of_part`), and what `Moves`
+  icon on its band (`of_part`), what a model wears (`materials.md`), and what `Moves`
   knows of a model, its clips, joints and variants, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
   a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
@@ -1180,7 +1181,7 @@ paints a name and a way by keys, or a test there fails.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
   [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--crashed]
   [--pad name] [--language code] [--workspace name] [--views count] [--finds text]` draws it into a file, with several entities selected where
-  `--selects` is said more than once, with a brush held over the middle of the view, a pane brought to the
+  `--selects` is said more than once and a material open in the inspector where it names the file of one, with a brush held over the middle of the view, a pane brought to the
   front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, in a language of its tables,
   in a workspace, with the palette open over it and a text sought,
   the project's settings open over it, the question after a crash (`stopped_before`) or the hub instead of the scene, a pad of a

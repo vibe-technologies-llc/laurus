@@ -6,17 +6,18 @@ use std::{
 
 use laurus_asset::Heights;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
-use laurus_scene::{Id, MadeClip, name_of_a_made_clip};
+use laurus_scene::{Id, MadeClip, MaterialFile, name_of_a_made_clip};
 
 use super::{
     Beside, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within, written as written_text,
 };
-use crate::document::{Drawn, Reclipped};
+use crate::document::{Drafted, Drawn, Reclipped, Stands};
 
 const SCENE: &str = "/somewhere/scene.toml";
 const HILLS: &str = "hills.png";
 const LEAP: &str = "fox.clips/leap.toml";
-const WORDS: [&str; 36] = [
+const OAK: &str = "oak.toml";
+const WORDS: [&str; 41] = [
     "laurus",
     "version",
     "\"unsaved\"",
@@ -27,6 +28,11 @@ const WORDS: [&str; 36] = [
     "file",
     "path",
     "drawn",
+    "materials",
+    "[[materials]]",
+    "says",
+    "\"laurus = \\\"material\\\"\\nversion = 1\\nmetal = 0.5\\n\"",
+    "\"/somewhere/oak.toml\"",
     "\"/somewhere/scene.toml\"",
     "\"/somewhere/hills.png\"",
     "\"hills.png\"",
@@ -92,6 +98,19 @@ fn leap(clip: Option<MadeClip>) -> Reclipped {
     }
 }
 
+fn oak() -> Drafted {
+    Drafted {
+        stands: Stands {
+            file: OAK.to_owned(),
+            path: PathBuf::from("/somewhere").join(OAK),
+        },
+        material: MaterialFile::read(
+            "laurus = \"material\"\nversion = 1\nroughness = 0.4\ncolour_picture = \"oak.png\"\n",
+        )
+        .expect("a material"),
+    }
+}
+
 fn beside_of(place: &Path, drawn: Drawn) -> Beside {
     Beside {
         place: picture_beside(place, &drawn.file),
@@ -128,24 +147,35 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
         .expect("a name")
         .to_string_lossy();
 
+    let materials = [oak()];
     let called = [["lamp", "lantern"].map(|text| Id::new(text).expect("an id"))];
+
     let seeds = [
         written_text(
             &scene,
             "laurus = \"scene\"\nversion = 1\n".to_owned(),
-            (&[], &[]),
+            (&[], &[], &[]),
             &[],
         ),
         written_text(
             &scene,
             "a scene".to_owned(),
-            (&pictures, &[leap(Some(MadeClip::from_a_clip("run")))]),
+            (
+                &pictures,
+                &[leap(Some(MadeClip::from_a_clip("run")))],
+                &materials,
+            ),
             &called,
         ),
-        written_text(&scene, "a scene".to_owned(), (&[], &[leap(None)]), &called),
+        written_text(
+            &scene,
+            "a scene".to_owned(),
+            (&[], &[leap(None)], &[]),
+            &called,
+        ),
         format!(
             "{}{}",
-            written_text(&scene, "a scene".to_owned(), (&[], &[]), &called),
+            written_text(&scene, "a scene".to_owned(), (&[], &[], &[]), &called),
             leads_elsewhere(&drawn)
         ),
     ];
@@ -169,6 +199,12 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 name_of_a_made_clip(&left.path).is_some() && left.path.ends_with(&left.file)
             }));
 
+            assert!(kept.materials.iter().all(|drafted| {
+                stays_within(Path::new(&drafted.stands.file))
+                    && drafted.stands.path.is_absolute()
+                    && drafted.stands.path.ends_with(&drafted.stands.file)
+            }));
+
             let besides: Vec<Beside> = kept
                 .pictures
                 .iter()
@@ -184,7 +220,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 written_text(
                     &scene,
                     kept.text.clone(),
-                    (&besides, &kept.clips),
+                    (&besides, &kept.clips, &kept.materials),
                     &kept.called,
                 ),
             )

@@ -67,6 +67,14 @@ pub enum Goes {
         part: String,
         field: String,
     },
+    IntoAMaterial {
+        file: String,
+        field: String,
+    },
+    IsWorn {
+        by: BTreeSet<Id>,
+        slot: Option<String>,
+    },
     ToTheTree {
         under: Option<Id>,
         among: Among,

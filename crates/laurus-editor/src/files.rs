@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     fs,
+    io::Read as _,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -13,7 +14,7 @@ use std::{
 use laurus_asset::files;
 use laurus_core::span;
 use laurus_runtime::{MANIFEST, is_a_table_of_words};
-use laurus_scene::name_of_a_made_clip;
+use laurus_scene::{MaterialFile, name_of_a_made_clip};
 
 use crate::glyph::Icon;
 
@@ -23,6 +24,7 @@ const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const MOST_LOOKED_AT: usize = 50_000;
 const IS_NO_SCENE: [&str; 2] = ["project.toml", MANIFEST];
 const DEEPEST: usize = 12;
+const BYTES_THAT_TELL: u64 = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -35,6 +37,7 @@ pub enum Kind {
     Font,
     Sky,
     Table,
+    Material,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -67,7 +70,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -77,6 +80,7 @@ impl Kind {
         Self::Font,
         Self::Sky,
         Self::Table,
+        Self::Material,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -85,7 +89,9 @@ impl Kind {
         }
 
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-            "toml" if !IS_NO_SCENE.contains(&path.file_name()?.to_str()?) => Some(Self::Scene),
+            "toml" if IS_NO_SCENE.contains(&path.file_name()?.to_str()?) => None,
+            "toml" if is_a_material(path) => Some(Self::Material),
+            "toml" => Some(Self::Scene),
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
@@ -109,6 +115,7 @@ impl Kind {
             Self::Font => "Fonts",
             Self::Sky => "Skies",
             Self::Table => "Colour tables",
+            Self::Material => "Materials",
         }
     }
 
@@ -123,6 +130,7 @@ impl Kind {
             Self::Font => "font",
             Self::Sky => "sky",
             Self::Table => "table",
+            Self::Material => "material",
         }
     }
 
@@ -136,16 +144,25 @@ impl Kind {
             Self::Video => Icon::Film,
             Self::Font => Icon::Font,
             Self::Sky | Self::Table => Icon::Picture,
+            Self::Material => Icon::Ball,
         }
     }
 
     pub const fn stands_in_a_scene(self) -> bool {
-        !matches!(self, Self::Font | Self::Sky | Self::Table)
+        !matches!(self, Self::Font | Self::Sky | Self::Table | Self::Material)
     }
 
     pub const fn goes_into_a_scene(self) -> bool {
         self.stands_in_a_scene() || matches!(self, Self::Sky)
     }
+}
+
+fn is_a_material(path: &Path) -> bool {
+    let mut beginning = Vec::new();
+
+    files::opened(path)
+        .and_then(|file| file.take(BYTES_THAT_TELL).read_to_end(&mut beginning))
+        .is_ok_and(|_| MaterialFile::is_one(&String::from_utf8_lossy(&beginning)))
 }
 
 pub fn relative(root: &Path, path: &Path) -> Option<String> {

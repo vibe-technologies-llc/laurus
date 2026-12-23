@@ -6,10 +6,13 @@ use std::{
 };
 
 use laurus_asset::write_through;
-use laurus_scene::{Id, folder_of_the_clips_of};
+use laurus_scene::{Id, MaterialFile, Wears, folder_of_the_clips_of};
+use toml::{Table, Value};
 
 use crate::{
-    document::{Document, Moved, called_after},
+    document::{
+        Document, Drafted, Moved, Stands, called_after, read_a_material, writes_a_material,
+    },
     dragging::Refused,
     error::{Error, Result},
     files::{Kind, relative},
@@ -19,6 +22,8 @@ const MOST_BYTES_LOOKED_THROUGH: u64 = 8 << 20;
 const MOST_TURNS: u32 = 1000;
 pub const PROJECT: &str = "project.toml";
 const PREFABS: &str = "scenes";
+const MATERIALS: &str = "materials";
+const WEARS: &str = "wears";
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -32,10 +37,12 @@ pub struct Regions {
     within: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Moving {
     pub moved: Moved,
     pub names: BTreeMap<String, String>,
+    pub materials: Vec<Drafted>,
+    pub called: Vec<[Stands; 2]>,
 }
 
 fn tidied(path: &Path) -> PathBuf {
@@ -107,6 +114,31 @@ fn quoted_in(text: &str) -> Vec<&str> {
     quoted
 }
 
+fn free_in(folder: &Path, stem: String) -> std::result::Result<PathBuf, Refused> {
+    (1..=MOST_TURNS)
+        .map(|turn| match turn {
+            1 => folder.join(format!("{stem}.toml")),
+            _ => folder.join(format!("{stem}-{turn}.toml")),
+        })
+        .find(|path| fs::symlink_metadata(path).is_err())
+        .ok_or(Refused::NameIsTaken(stem))
+}
+
+fn worn_in(table: &Table) -> Vec<String> {
+    table
+        .iter()
+        .flat_map(|(key, value)| match value {
+            Value::Table(within) => worn_in(within),
+
+            Value::String(text) if key == WEARS => {
+                Wears::read(text).files().map(str::to_owned).collect()
+            }
+
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
 impl Shelves {
     pub fn of(document: &Document, project: &Path) -> Self {
         let absolute = |path: &Path| tidied(&std::path::absolute(path).unwrap_or_default());
@@ -155,7 +187,7 @@ impl Shelves {
         name: &str,
         into: Option<&str>,
         document: &Document,
-        others: &[PathBuf],
+        (others, materials): (&[PathBuf], &[Stands]),
     ) -> std::result::Result<Moving, Refused> {
         let not_here = || Refused::NotInTheProject(name.to_owned());
         let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
@@ -229,17 +261,38 @@ impl Shelves {
             }
         }
 
+        let anew = |text: &str| self.renamed(text, &self.beside, &moved);
         let texts = written
             .flat_map(|written| written.parts.values())
             .chain(scene.whole.values())
-            .flat_map(|table| table.values())
-            .filter_map(|value| value.as_str());
+            .flat_map(|table| table.iter())
+            .filter_map(|(field, value)| Some((field, value.as_str()?)));
 
-        for text in texts {
-            if let Some(anew) = self.renamed(text, &self.beside, &moved) {
-                names.insert(text.to_owned(), anew);
-            }
+        for (field, text) in texts {
+            let renamed = if field == WEARS {
+                Wears::read(text).renamed(anew).map(|wears| wears.written())
+            } else {
+                anew(text)
+            };
+
+            names.extend(renamed.map(|anew| (text.to_owned(), anew)));
         }
+
+        let materials = self.materials_naming(materials, document, &moved)?;
+        let called = document
+            .materials()
+            .chain(materials.iter().map(|drafted| drafted.stands.clone()))
+            .filter_map(|stands| {
+                let path = moved_to(&stands.path, &moved)?;
+                let is_beside = self.beside.join(&stands.file) == stands.path;
+
+                let file = self.name_of(&path, is_beside)?;
+
+                Some((stands.file.clone(), [stands, Stands { file, path }]))
+            })
+            .collect::<BTreeMap<_, _>>()
+            .into_values()
+            .collect();
 
         let project_file = self.project.join(PROJECT);
 
@@ -255,7 +308,47 @@ impl Shelves {
             }
         }
 
-        Ok(Moving { moved, names })
+        Ok(Moving {
+            moved,
+            names,
+            materials,
+            called,
+        })
+    }
+
+    fn materials_naming(
+        &self,
+        materials: &[Stands],
+        document: &Document,
+        moved: &Moved,
+    ) -> std::result::Result<Vec<Drafted>, Refused> {
+        let mut naming = Vec::new();
+
+        for stands in materials
+            .iter()
+            .filter(|stands| stands.path.starts_with(&self.project))
+        {
+            let held = document
+                .material(&stands.file)
+                .cloned()
+                .map_or_else(|| read_a_material(&stands.path), Ok);
+
+            let Ok(held) = held else {
+                if let Some(text) = text_of(&stands.path) {
+                    self.is_not_named_by(&stands.path, &text, moved)?;
+                }
+
+                continue;
+            };
+            let renamed = held.renamed(|file| self.renamed(file, &self.beside, moved));
+
+            naming.extend(renamed.map(|material| Drafted {
+                stands: stands.clone(),
+                material,
+            }));
+        }
+
+        Ok(naming)
     }
 
     fn renamed(&self, text: &str, beside: &Path, moved: &Moved) -> Option<String> {
@@ -284,7 +377,15 @@ impl Shelves {
                 .any(|root| moved_to(&tidied(&root.join(quoted)), moved).is_some())
         };
 
-        for quoted in quoted_in(text).into_iter().filter(may_lie_in_what_moves) {
+        let worn = text
+            .parse()
+            .map(|table| worn_in(&table))
+            .unwrap_or_default();
+        let quoted = quoted_in(text)
+            .into_iter()
+            .chain(worn.iter().map(String::as_str));
+
+        for quoted in quoted.filter(may_lie_in_what_moves) {
             let Some((path, is_beside)) = self.found(quoted, beside) else {
                 continue;
             };
@@ -310,14 +411,20 @@ impl Shelves {
         };
         let stem = called_after(like.as_str().rsplit('/').next().unwrap_or(like.as_str()));
 
-        let free = (1..=MOST_TURNS)
-            .map(|turn| match turn {
-                1 => folder.join(format!("{stem}.toml")),
-                _ => folder.join(format!("{stem}-{turn}.toml")),
-            })
-            .find(|path| fs::symlink_metadata(path).is_err());
+        free_in(&folder, stem)
+    }
 
-        free.ok_or(Refused::NameIsTaken(stem))
+    pub fn material_in(
+        &self,
+        folder: Option<&str>,
+        like: &str,
+    ) -> std::result::Result<PathBuf, Refused> {
+        let folder = match folder {
+            Some(_) => self.folder(folder)?,
+            None => self.project.join(MATERIALS),
+        };
+
+        free_in(&folder, called_after(like))
     }
 
     pub fn named_by_the_scene(&self, path: &Path) -> Option<String> {
@@ -404,6 +511,14 @@ pub fn moves(moved: &Moved) -> Result<()> {
         .try_for_each(|[from, to]| {
             fs::rename(&from, &to).map_err(|source| Error::Moving { from, to, source })
         })
+}
+
+pub fn makes_a_material(path: &Path, material: &MaterialFile) -> Result<()> {
+    if let Some(folder) = path.parent() {
+        made(folder)?;
+    }
+
+    writes_a_material(path, material)
 }
 
 pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {

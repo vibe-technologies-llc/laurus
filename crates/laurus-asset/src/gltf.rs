@@ -44,6 +44,7 @@ use crate::{
         Reflects, RoughnessIn, Stuff, Surface, Textured, View,
         pages::{Begun, HowFar},
     },
+    plain::Plain,
     rig::{name_short_enough_to_keep, rows_of},
     texture::Role,
     tidied::{Rough, Tidied},
@@ -1147,8 +1148,11 @@ struct Sourced {
 
 impl Sourced {
     fn read(path: &Path) -> Result<Self> {
+        Self::of(path, Source::read(path)?)
+    }
+
+    fn of(path: &Path, source: Source) -> Result<Self> {
         let folder = Folder::holding(path);
-        let source = Source::read(path)?;
         let document = document_in(&source.json, path)?;
 
         let stamps = links_in(&document)
@@ -1194,20 +1198,31 @@ pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
     Ok(Library::name_of_a_model_from(&Sourced::read(path)?.parts()))
 }
 
-pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
+fn whole(cooked: Cooked<Begun>) -> Cooked<Model> {
     let Cooked {
         name,
         made,
         tidied,
         it,
-    } = as_far_as(path, library, None)?;
+    } = cooked;
 
-    Ok(Cooked {
+    Cooked {
         name,
         made,
         tidied,
         it: it.model,
-    })
+    }
+}
+
+pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
+    as_far_as(path, library, None).map(whole)
+}
+
+pub fn plain_cooked(plain: Plain, library: &Library) -> Result<Cooked<Model>> {
+    let path = Path::new(plain.name());
+    let sourced = Sourced::of(path, Source::of(plain.as_glb())?)?;
+
+    cooked_from(sourced, path, library, None).map(whole)
 }
 
 pub fn begun(path: &Path, library: &Library, how_far: HowFar<'_>) -> Result<Cooked<Begun>> {
@@ -1219,8 +1234,15 @@ fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Res
         return library.model_packed_at(path, how_far);
     }
 
-    let mut sourced = Sourced::read(path)?;
+    cooked_from(Sourced::read(path)?, path, library, how_far)
+}
 
+fn cooked_from(
+    mut sourced: Sourced,
+    path: &Path,
+    library: &Library,
+    how_far: Option<HowFar<'_>>,
+) -> Result<Cooked<Begun>> {
     if let Some(name) = sourced
         .document
         .extensions_required

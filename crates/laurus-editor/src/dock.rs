@@ -303,7 +303,13 @@ impl Shown<'_, '_> {
     fn shows_a_pane(&mut self, ui: &mut Ui, pane: Pane) {
         match pane {
             Pane::Entities => self.panels.entities.show(ui, self.bench),
-            Pane::Parts => inspector::show(ui, self.bench, self.sight),
+
+            Pane::Parts => {
+                let pictured = self.panels.files.pictured();
+
+                inspector::show(ui, self.bench, self.sight, pictured);
+            }
+
             Pane::Messages => self.panels.messages.show(ui, &self.bench.messages),
             Pane::Costs => self.panels.costs.show(ui),
             Pane::Graph => self.panels.graph.show(ui),

@@ -35,6 +35,7 @@ use crate::{
     document::{Document, Kept},
     error::{Error, Result},
     face::{Face, pixels_of},
+    files::Kind as FileKind,
     filing::PROJECT,
     following::{Following, Follows},
     handles::Tool,
@@ -324,6 +325,7 @@ impl Editor {
                 text: document.put_into_text()()?,
                 pictures: document.changed_pictures(),
                 clips: document.changed_clips(),
+                materials: document.changed_materials(),
                 called: document.called_since_it_was_saved().to_vec(),
             };
 
@@ -476,6 +478,17 @@ impl Editor {
         });
 
         let Some(id) = known else {
+            let is_a_material = self
+                .bench
+                .stands_of(word)
+                .is_some_and(|stands| FileKind::of(&stands.path) == Some(FileKind::Material));
+
+            if is_a_material {
+                self.bench.asks.push(Ask::OpenMaterial(word.to_owned()));
+
+                return Ok(());
+            }
+
             return Err(Error::NoSuchEntity {
                 word: word.to_owned(),
             });
@@ -889,6 +902,11 @@ impl Editor {
             Ask::Reveal(file) => {
                 self.panels.files.reveals(&file);
                 self.brings_up = Some(Pane::Files);
+            }
+
+            Ask::OpenMaterial(file) => {
+                self.bench.opens_a_material(&file);
+                self.brings_up = Some(Pane::Parts);
             }
 
             Ask::Save => {
@@ -1477,6 +1495,15 @@ impl Editor {
             return;
         }
 
+        let followed = document.follows_its_materials();
+
+        if self.bench.tried(followed) == Some(true) {
+            self.bench.versions.looks_again();
+        }
+
+        let Some(document) = &mut self.bench.document else {
+            return;
+        };
         let files = stage.take_what_was_written_again();
 
         if files.is_empty() {
@@ -2027,6 +2054,14 @@ impl Overseer for Editor {
         {
             for (file, heights) in document.take_what_was_drawn() {
                 watched.stage.shapes(&file, &heights);
+            }
+        }
+
+        if let Some(watched) = &mut watched
+            && let Some(document) = &mut self.bench.document
+        {
+            for (file, draft) in document.take_what_is_drafted() {
+                watched.stage.drafts_a_material(&file, draft);
             }
         }
 

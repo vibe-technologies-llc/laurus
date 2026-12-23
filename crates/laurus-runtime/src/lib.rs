@@ -239,7 +239,7 @@ pub use crate::{
     },
     pads::PadThere,
     person::Person,
-    portrait::{PIXELS_ACROSS_A_PORTRAIT, Portrait, Portraits},
+    portrait::{Fitting, PIXELS_ACROSS_A_PORTRAIT, Portrait, Portraits},
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{DEFINED_IN, Opened, Template, begin_a_scene, making_of, scene_asked_for},

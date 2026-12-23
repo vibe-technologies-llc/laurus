@@ -59,6 +59,26 @@ impl Wears {
             .filter(|file| !file.is_empty())
     }
 
+    pub fn said_of(&self, slot: Option<&str>) -> Option<&str> {
+        match slot {
+            Some(slot) => self.by_slot.get(slot).map(String::as_str),
+            None => Some(self.everywhere.as_str()).filter(|file| !file.is_empty()),
+        }
+    }
+
+    #[must_use]
+    pub fn without(mut self, slot: Option<&str>) -> Self {
+        match slot {
+            Some(slot) => {
+                self.by_slot.remove(slot);
+            }
+
+            None => self.everywhere.clear(),
+        }
+
+        self
+    }
+
     pub fn files(&self) -> impl Iterator<Item = &str> {
         [&self.everywhere]
             .into_iter()
@@ -128,6 +148,14 @@ mod tests {
         assert_eq!(Wears::read("").on("Body"), None);
         assert_eq!(Wears::read(&wears.written()), wears);
         assert_eq!(wears.files().count(), 3);
+        assert_eq!(wears.said_of(Some("Body")), None);
+        assert_eq!(wears.said_of(Some("Seats")), Some(""));
+        assert_eq!(wears.said_of(EVERY_SLOT), Some("paint.toml"));
+        assert_eq!(
+            wears.clone().without(Some("Seats")).on("Seats"),
+            Some("paint.toml")
+        );
+        assert_eq!(wears.clone().without(EVERY_SLOT).on("Body"), None);
     }
 
     #[test]

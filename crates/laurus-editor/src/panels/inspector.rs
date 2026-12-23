@@ -1,3 +1,6 @@
+mod material;
+mod wears;
+
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
@@ -14,12 +17,12 @@ use egui::{
 };
 use laurus_runtime::Lane;
 use laurus_scene::{
-    Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Onward, Parts, Registered,
-    Shown as As, Value, Written,
+    Field, Id, Key, Keyed, Keys as Keyframes, Kind, LONGEST_CUTSCENE, Material, Model, Onward,
+    Part as _, Parts, Registered, Shown as As, Value, Written,
 };
 
 use crate::{
-    bench::{Ask, Bench, FieldOfAFile},
+    bench::{Ask, Bench, FieldOf, FieldOfAFile},
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
@@ -36,6 +39,7 @@ use crate::{
         viewport::Sight,
         worn::{self, Pressed, Worn},
     },
+    pictured::Pictured,
     speaking::is_a_key,
     timing::{AtTheMoment, exact, kind_of as kind_of_a_lane},
 };
@@ -46,7 +50,9 @@ const NARROWEST_AXIS: f32 = 52.0;
 const BEGINS_A_LINE: &str = "Shift+Enter begins another line";
 const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
+pub const OPENS_THE_MATERIAL: &str = "Open the material";
 const SCRIPT: &str = "script";
+const WEARS: &str = "wears";
 const GIVEN: &str = "given";
 const COME_FIRST: [&str; 2] = ["place", "sky"];
 const PARENT: &str = "Parent";
@@ -79,6 +85,7 @@ enum Given {
 struct Shown<'a> {
     registered: &'a Registered,
     tables: Vec<&'a Parts>,
+    said_in: Vec<&'a Parts>,
 }
 
 impl Shown<'_> {
@@ -95,14 +102,14 @@ impl Shown<'_> {
     }
 
     fn says(&self, field: &str) -> bool {
-        self.tables.iter().any(|parts| {
+        self.said_in.iter().any(|parts| {
             parts
                 .get(self.registered.name)
                 .is_some_and(|table| table.contains_key(field))
         })
     }
 
-    fn takes_only_whole_numbers(&self, field: &str) -> Option<bool> {
+    fn takes_only_whole_numbers(&self, field: &str, [least, most]: [f64; 2]) -> Option<bool> {
         let table = self.tables.first()?.get(self.registered.name)?;
         let takes = |number| {
             let number = Value::Number(number);
@@ -110,7 +117,14 @@ impl Shown<'_> {
             self.registered.with(table, field, &number).is_ok()
         };
 
-        takes(1.0).then(|| !takes(1.5))
+        let whole = 1.0_f64.clamp(least, most).ceil();
+        let halves = if whole + 0.5 <= most {
+            whole + 0.5
+        } else {
+            whole - 0.5
+        };
+
+        (takes(whole) && halves >= least).then(|| !takes(halves))
     }
 
     fn variables(&self) -> Vec<String> {
@@ -132,7 +146,19 @@ impl Shown<'_> {
     }
 }
 
-pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
+pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>, pictured: &mut Pictured) {
+    if let Some(file) = bench.material.clone()
+        && bench.document.is_some()
+    {
+        material::show(ui, bench, &file, pictured);
+
+        return;
+    }
+
+    shows_what_is_chosen(ui, bench, sight);
+}
+
+fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     if bench.chosen.is_empty() {
         bench.looks_for_what_the_game_made(sight.map(|sight| sight.stage));
     }
@@ -216,6 +242,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             let shown = Shown {
                 registered,
                 tables: tables.clone(),
+                said_in: tables.clone(),
             };
             let id = ui.make_persistent_id(("part", registered.name));
             let mut section = CollapsingState::load_with_default_open(ui.ctx(), id, true);
@@ -327,6 +354,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     if let Some(DroppedOn(Some((into, files)))) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
         bench.brings_into_a_field(files, into);
+
+        return;
+    }
+
+    if let Some(OpensAMaterial(file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
+        bench.opens_a_material(&file);
 
         return;
     }
@@ -560,7 +593,11 @@ fn band(
 }
 
 fn headline(ui: &mut Ui, icon: Icon, said: &str) {
-    let room = vec2(ui.available_width(), look::SECTION);
+    headline_in(ui, ui.available_width(), icon, said);
+}
+
+fn headline_in(ui: &mut Ui, width: f32, icon: Icon, said: &str) {
+    let room = vec2(width, look::SECTION);
     let (within, response) = ui.allocate_exact_size(room, Sense::hover());
     let font = egui::TextStyle::Heading.resolve(ui.style());
     let middle = within.left_center() + vec2(look::SMALL + look::ICON / 2.0, 0.0);
@@ -1279,10 +1316,12 @@ impl Row<'_> {
         let Self { part, field, .. } = self;
         let (value, alike) = shown.value(field.name)?;
 
-        let whole = matches!(field.kind, Kind::Number { .. })
-            && is_whole(ui, (part.name, field.name), || {
-                shown.takes_only_whole_numbers(field.name)
-            });
+        let whole = matches!(
+            field.kind,
+            Kind::Number { least, most, .. } if is_whole(ui, (part.name, field.name), || {
+                shown.takes_only_whole_numbers(field.name, [least, most])
+            })
+        );
         let is_said = shown.says(field.name);
         let mut goes_to = None;
 
@@ -1826,10 +1865,22 @@ impl Edited<'_> {
             (Kind::OneOf(choices), Value::Text(held)) => self.one_of(ui, held, choices),
             (Kind::Keys, Value::Text(held)) => keys(ui, held, bench),
 
+            (_, Value::Text(held)) if part == Model::NAME && name == WEARS => {
+                wears::show(ui, held, bench)
+            }
+
             (_, Value::Text(held)) => {
                 let files = names_a_file(part, name).map(|takes| FieldOfAFile {
-                    part: part.to_owned(),
-                    field: name.to_owned(),
+                    of: if part == Material::NAME {
+                        FieldOf::Material {
+                            field: name.to_owned(),
+                        }
+                    } else {
+                        FieldOf::Part {
+                            part: part.to_owned(),
+                            field: name.to_owned(),
+                        }
+                    },
                     takes,
                 });
                 let called = if name == FILE {
@@ -1966,8 +2017,8 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
     })
 }
 
-fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 25] = [
+pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
+    const NAMED: [(&str, &str, FileKind); 31] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("video", FILE, FileKind::Video),
@@ -1993,6 +2044,12 @@ fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("tilemap", "normals", FileKind::Picture),
         ("tilemap", "glow", FileKind::Picture),
         ("words", "font", FileKind::Font),
+        (Material::NAME, "after", FileKind::Material),
+        (Material::NAME, "colour_picture", FileKind::Picture),
+        (Material::NAME, "finish_picture", FileKind::Picture),
+        (Material::NAME, "relief_picture", FileKind::Picture),
+        (Material::NAME, "occlusion_picture", FileKind::Picture),
+        (Material::NAME, "glow_picture", FileKind::Picture),
     ];
 
     NAMED
@@ -2025,6 +2082,9 @@ struct Offers<'a> {
 
 #[derive(Clone, Default)]
 struct DroppedOn(Option<(FieldOfAFile, Vec<PathBuf>)>);
+
+#[derive(Clone, Default)]
+struct OpensAMaterial(String);
 
 fn takes_what_is_dragged(
     ui: &Ui,
@@ -2064,11 +2124,13 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     let salt: Salt = ui.scope_id().with("typed");
     let has_a_choice =
         offers.files.is_some() || offers.entities.is_some() || !offers.names.is_empty();
-    let room_for_a_choice = if has_a_choice {
-        look::CONTROL + look::GAP
-    } else {
-        0.0
-    };
+    let opens = offers
+        .files
+        .as_ref()
+        .is_some_and(|into| into.takes == FileKind::Material && !held.is_empty());
+
+    let room_for_a_choice =
+        f32::from(u8::from(has_a_choice) + u8::from(opens)) * (look::CONTROL + look::GAP);
     let margin = Margin::symmetric(look::SMALL as i8, look::TIGHT as i8);
     let mut typed = ui
         .data(|data| data.get_temp::<String>(salt))
@@ -2116,7 +2178,10 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     let response = if hint.is_empty() {
         response
     } else {
-        response.on_hover_text(hint)
+        response.on_hover_ui(|ui| {
+            ui.set_max_width(ui.spacing().tooltip_width);
+            ui.label(hint);
+        })
     };
 
     if let Some(dropped) = takes_what_is_dragged(ui, offers, bench, response.rect) {
@@ -2175,6 +2240,14 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
                 },
             );
         });
+    }
+
+    if opens
+        && look::icon_button(ui, Icon::Edit, OPENS_THE_MATERIAL)
+            .on_hover_text(format!("Open {held} here"))
+            .clicked()
+    {
+        ui.data_mut(|data| data.insert_temp(Salt::NULL, OpensAMaterial(held.to_owned())));
     }
 
     if let Some(into) = &offers.files {
