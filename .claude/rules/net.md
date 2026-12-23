@@ -456,8 +456,9 @@ wheels the host takes them by, and is put right where the host has it otherwise 
   crate shoved for a few seconds ran ahead and hopped
   (`a_crate_who_joined_shoves_far_neither_hops_nor_runs_ahead_as_it_is_put_right`). Playing a heap of crates again would cost
   what they touch, and would shove them twice.
-- **They keep their lead over it at any frame rate**: with 100 ms and 5 % lost each way, shoved for five seconds, it is 0.21 to 0.25 m ahead of
-  where the host has it at that moment, 150 to 180 ms of the way it goes, at 30, 60 and 144 frames a second
+- **They keep their lead over it at any frame rate**: with 100 ms and 5 % lost each way, shoved for five seconds, it is 0.18 to 0.26 m ahead of
+  where the host has it at that moment at 60 and 144 frames a second, 130 to 190 ms of the way it goes, and at 30, where a frame is 5 cm of that way,
+  up to 0.35 m, by which packets were lost
   (`a_crate_who_joined_shoves_stays_as_far_ahead_of_the_hosts_at_every_frame_rate`).
 - **What rests is told eight times more seldom** than what goes, and after it, where a message has no room for all.
 

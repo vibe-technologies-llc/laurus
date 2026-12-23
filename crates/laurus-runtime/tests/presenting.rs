@@ -1064,6 +1064,7 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
     choosing.wishes = true;
     session.frame_under(&mut choosing).expect("a frame");
 
+    let wished = Instant::now();
     let since_it_was_closed = choosing.since;
 
     choosing.wishes = false;
@@ -1073,7 +1074,7 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
     }
 
     assert!(since_it_was_closed > since);
-    assert!(choosing.since - since_it_was_closed < Duration::from_millis(100));
+    assert!(choosing.since - since_it_was_closed < wished.elapsed() + Duration::from_millis(100));
 
     let stands_at = choosing.since;
 

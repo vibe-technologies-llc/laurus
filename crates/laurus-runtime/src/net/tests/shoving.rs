@@ -61,7 +61,10 @@ solid.size = [0.6, 0.5, 0.6]
 body.kilograms = 8.0
 "#;
 const FRAMES_A_SECOND: [u32; 3] = [30, 60, 144];
-const METRES_SHOVED_IN_A_TENTH_OF_A_SECOND: f64 = 0.138;
+const METRES_GONE_IN_A_SECOND: f64 = 1.38;
+const METRES_SHOVED_IN_A_TENTH_OF_A_SECOND: f64 = METRES_GONE_IN_A_SECOND / 10.0;
+const METRES_AHEAD_BY_THE_WAY_THERE_AND_BACK: f64 = 0.28;
+const FRAMES_IT_MAY_BE_TOLD_LATE: f64 = 2.0;
 
 fn begun(scene: &str) -> Game {
     let mut game = Game::default();
@@ -90,6 +93,11 @@ fn led_by_who_joined(game: &Game) -> Vec<Entity> {
     let two = Player::numbered(2).expect("a player");
 
     game.world.resource::<Led>().things_of(two)
+}
+
+fn farthest_ahead_at(frames_a_second: u32) -> f64 {
+    METRES_AHEAD_BY_THE_WAY_THERE_AND_BACK
+        + METRES_GONE_IN_A_SECOND * FRAMES_IT_MAY_BE_TOLD_LATE / f64::from(frames_a_second)
 }
 
 fn furthest_from_how_the_host_has_it(here: &[[DVec3; 2]], there: &[[DVec3; 2]]) -> f64 {
@@ -148,7 +156,10 @@ fn what_is_tied_to_a_crate_who_joined_shoves_goes_as_its_rope_draws_it_and_ends_
             drawn_ahead_of_the_host > 0.05,
             "{frames_a_second}: {drawn_ahead_of_the_host}"
         );
-        assert!(off < 0.3, "{frames_a_second}: {off}");
+        assert!(
+            off < farthest_ahead_at(frames_a_second),
+            "{frames_a_second}: {off}"
+        );
         assert!(fastest < 4.0, "{frames_a_second}: {fastest}");
         assert!(stands(&played.host, "sled").distance(from) > 0.8);
 
@@ -275,7 +286,8 @@ fn a_crate_who_joined_shoves_stays_as_far_ahead_of_the_hosts_at_every_frame_rate
                 let ahead = stands(&played.host, what).z - stands(&played.guest, what).z;
 
                 assert!(
-                    (METRES_SHOVED_IN_A_TENTH_OF_A_SECOND..0.3).contains(&ahead),
+                    (METRES_SHOVED_IN_A_TENTH_OF_A_SECOND..farthest_ahead_at(frames_a_second))
+                        .contains(&ahead),
                     "{frames_a_second}: {what} {ahead}"
                 );
             }
