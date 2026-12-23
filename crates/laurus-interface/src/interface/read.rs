@@ -25,7 +25,7 @@ impl Shown {
     fn says(&self) -> &str {
         match (&self.does, &self.words) {
             (Does::Type(_), _) | (_, None) => "",
-            (_, Some(words)) => &words.says,
+            (_, Some(words)) => self.aloud.as_deref().unwrap_or(&words.says),
         }
     }
 

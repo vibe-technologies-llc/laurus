@@ -43,6 +43,7 @@ use crate::{
     speech::{
         Lack, Speech, Unsaid,
         given::{Values, values_read},
+        keys::{Keys, KeysOf, Named, named_within},
     },
     typed::{Caret, Composed, Line as LineOfAField, Written},
     worn::{SaidUnworn, Sees, Unworn, Worn},
@@ -50,6 +51,7 @@ use crate::{
 
 const AROUND_BACKED_WORDS: f32 = 6.0;
 const OPACITY_OF_A_BACKING: f32 = 0.66;
+const OPACITY_OF_A_CAP: f32 = 0.22;
 const ENOUGH_OF_A_GROUND: f32 = 0.6;
 const MIDDLE_OF_THE_LIGHT: f32 = 0.18;
 pub const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
@@ -246,6 +248,7 @@ struct Shown {
     panel: Panel,
     words: Option<Words>,
     emphasised: Emphasised,
+    aloud: Option<String>,
     button: Option<Button>,
     picture: Option<Picture>,
     eye: Option<Eyepiece>,
@@ -440,7 +443,7 @@ impl Scale {
     fn longest_word(&self, faces: &mut Faces, words: &Words) -> f32 {
         words
             .says
-            .split_whitespace()
+            .split(may_be_broken_at)
             .map(|word| {
                 faces
                     .shaped(&Line {
@@ -455,6 +458,10 @@ impl Scale {
             })
             .fold(0.0, f32::max)
     }
+}
+
+fn may_be_broken_at(letter: char) -> bool {
+    letter.is_whitespace() && !matches!(letter, '\u{a0}' | '\u{2007}' | '\u{202f}')
 }
 
 fn shares_where(stands: &str, mirrors: bool) -> [f32; 2] {
@@ -534,39 +541,52 @@ impl Knows<'_> {
     fn looked_up(
         &self,
         key: &str,
-        values: &Values,
+        (values, keys): (&Values, KeysOf<'_>),
         otherwise: &str,
         unsaid: &mut Vec<Unsaid>,
-    ) -> String {
-        let answer = self.speech.says(key, values);
+    ) -> (String, Named) {
+        let answer = self.speech.says_naming(key, values, keys);
 
         unsaid.extend(answer.lacks.into_iter().map(|lacks| Unsaid {
             key: key.to_owned(),
             lacks,
         }));
 
-        answer
-            .says
-            .unwrap_or_else(|| if otherwise.is_empty() { key } else { otherwise }.to_owned())
+        answer.says.map_or_else(
+            || {
+                let says = if otherwise.is_empty() { key } else { otherwise };
+
+                as_written(says.to_owned(), keys)
+            },
+            |says| (says, answer.named),
+        )
     }
 
-    fn words(&self, of: Entity, words: Words, unsaid: &mut Vec<Unsaid>) -> Words {
+    fn words(
+        &self,
+        of: Entity,
+        words: Words,
+        keys: KeysOf<'_>,
+        unsaid: &mut Vec<Unsaid>,
+    ) -> (Words, Named) {
         let followed = self.followed.get(&of);
         let writes = followed.and_then(|followed| followed.says.as_deref());
         let given = followed.and_then(|followed| followed.given.clone());
 
         if words.key.is_empty() {
-            return Words {
-                says: writes.map_or(words.says, str::to_owned),
-                ..words
-            };
+            let says = writes.map_or_else(|| words.says.clone(), str::to_owned);
+            let (says, named) = as_written(says, keys);
+
+            return (Words { says, ..words }, named);
         }
 
         if given.is_none() && writes.is_some() {
-            return Words {
+            let words = Words {
                 says: String::new(),
                 ..words
             };
+
+            return (words, Named::default());
         }
 
         let mut values = values_read(&words.given).unwrap_or_else(|| {
@@ -580,33 +600,44 @@ impl Knows<'_> {
 
         values.extend(given);
 
-        Words {
-            says: self.looked_up(&words.key, &values, &words.says, unsaid),
-            ..words
-        }
+        let (says, named) = self.looked_up(&words.key, (&values, keys), &words.says, unsaid);
+
+        (Words { says, ..words }, named)
     }
 
-    fn panel(&self, panel: Panel, unsaid: &mut Vec<Unsaid>) -> Panel {
-        if panel.called_key.is_empty() {
-            return panel;
-        }
+    fn said_aloud(
+        &self,
+        key: &str,
+        otherwise: &str,
+        keys: KeysOf<'_>,
+        unsaid: &mut Vec<Unsaid>,
+    ) -> String {
+        let (says, named) = if key.is_empty() {
+            as_written(otherwise.to_owned(), keys)
+        } else {
+            self.looked_up(key, (&Values::new(), keys), otherwise, unsaid)
+        };
 
+        named.aloud.unwrap_or(says)
+    }
+
+    fn panel(&self, panel: Panel, keys: KeysOf<'_>, unsaid: &mut Vec<Unsaid>) -> Panel {
         Panel {
-            called: self.looked_up(&panel.called_key, &Values::new(), &panel.called, unsaid),
+            called: self.said_aloud(&panel.called_key, &panel.called, keys, unsaid),
             ..panel
         }
     }
 
-    fn field(&self, field: Field, unsaid: &mut Vec<Unsaid>) -> Field {
-        if field.hint_key.is_empty() {
-            return field;
-        }
-
+    fn field(&self, field: Field, keys: KeysOf<'_>, unsaid: &mut Vec<Unsaid>) -> Field {
         Field {
-            hint: self.looked_up(&field.hint_key, &Values::new(), &field.hint, unsaid),
+            hint: self.said_aloud(&field.hint_key, &field.hint, keys, unsaid),
             ..field
         }
     }
+}
+
+fn as_written(says: String, keys: KeysOf<'_>) -> (String, Named) {
+    named_within(&says, keys).unwrap_or((says, Named::default()))
 }
 
 struct Gathered {
@@ -683,6 +714,8 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
     ), OfTheInterface>();
 
     let world: &World = world;
+    let told = world.get_resource::<Keys>().copied();
+    let keys = |name: &str| told.and_then(|Keys(told)| told(world, name));
     let plain = Panel::default();
     let mut unworn = BTreeSet::new();
     let mut unsaid = Vec::new();
@@ -712,18 +745,20 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                     (_, Some(slider), _) => Does::Slide(worn.over(slider)),
 
                     (.., Some(field)) => {
-                        let field = knows.field(worn.over(field), &mut unsaid);
+                        let field = knows.field(worn.over(field), &keys, &mut unsaid);
 
                         Does::Type(knows.written(of, &field, words.as_ref()))
                     }
 
                     _ => Does::Nothing,
                 };
-                let words = match &does {
-                    Does::Type(written) => Some(written.words.clone()),
+                let (words, named) = match &does {
+                    Does::Type(written) => (Some(written.words.clone()), Named::default()),
                     _ => words
-                        .map(|words| knows.words(of, words, &mut unsaid))
-                        .filter(|words| !words.says.is_empty()),
+                        .map(|words| knows.words(of, words, &keys, &mut unsaid))
+                        .filter(|(words, _)| !words.says.is_empty())
+                        .map(|(words, named)| (Some(words), named))
+                        .unwrap_or_default(),
                 };
 
                 let emphasised = emphasised
@@ -735,7 +770,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                         words.as_ref().is_some_and(is_as_written)
                     })
                     .cloned()
-                    .unwrap_or_default();
+                    .unwrap_or(named.emphasised);
 
                 let eye = worn.over_any(eye).filter(|eye| !eye.of.is_empty());
                 let picture = worn
@@ -747,7 +782,8 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
                 let shown = Shown {
                     of,
                     emphasised,
-                    panel: knows.panel(worn.over(panel.unwrap_or(&plain)), &mut unsaid),
+                    aloud: named.aloud,
+                    panel: knows.panel(worn.over(panel.unwrap_or(&plain)), &keys, &mut unsaid),
                     words,
                     does,
                     scrolls: worn.over_any(scrolls),
@@ -2111,6 +2147,16 @@ impl Pen {
         });
         let colour = ink(shining(words.colour, words.shines), words.opacity);
         let uncoloured = ink([words.shines; 3], words.opacity);
+
+        for cap in &shaped.caps {
+            let behind = Rect {
+                at: [0, 1].map(|axis| cap.rect.at[axis] + at[axis] as f32),
+                ..cap.rect
+            };
+            let filled = ink(words.colour, OPACITY_OF_A_CAP * words.opacity);
+
+            into.rounded(&behind, cap.radius, filled, &mut self.sheet)?;
+        }
 
         for line in &shaped.underlines {
             let line = Rect {

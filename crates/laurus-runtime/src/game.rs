@@ -13,8 +13,8 @@ use bevy_ecs::{
 use laurus_core::span;
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Bar, Button, Eyepiece, Field, Follows, Interface, Label, Language, Panel, Picture, Scrolls,
-    Slider, Speech, Style, Tick, Wears, Words,
+    Bar, Button, Eyepiece, Field, Follows, Interface, Keys, Label, Language, Panel, Picture,
+    Scrolls, Slider, Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
     Boat, Body, Breaks, Cloth, Fluid, Forms, Groundwork, Hinge, Physics, Pin, Rail, Rivers, Rope,
@@ -253,6 +253,7 @@ impl Default for Game {
         world.init_resource::<Pointing>();
         world.init_resource::<Strokes>();
         world.init_resource::<LastPress>();
+        world.insert_resource(Keys(interface::keys_of));
         world.init_resource::<Keyboard>();
         world.init_resource::<Unseen>();
         world.init_resource::<Following>();

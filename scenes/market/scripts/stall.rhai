@@ -4,7 +4,14 @@ let price = 2;
 let who = "";
 
 fn begins() {
+    asks("eat-one", "KeyE, PadWest");
+    asks("buy-one", "KeyB, PadNorth");
     greets(who);
+}
+
+fn each_frame(seconds) {
+    if pressed("eat-one") { tell(me, "eat"); }
+    if pressed("buy-one") { tell(me, "buy"); }
 }
 
 fn greets(who) {

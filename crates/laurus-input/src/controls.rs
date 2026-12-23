@@ -119,7 +119,7 @@ impl Reads {
         }
     }
 
-    pub(crate) fn sides(&self) -> Vec<(&'static str, &Vec<Source>)> {
+    pub fn sides(&self) -> Vec<(&'static str, &Vec<Source>)> {
         match self {
             Self::Button(sources) => vec![("", sources)],
 
@@ -426,6 +426,10 @@ impl Controls {
         if let Some(context) = self.contexts.get_mut(context) {
             context.actions.remove(action);
         }
+    }
+
+    pub fn contexts(&self) -> impl Iterator<Item = (&'static str, &Context)> {
+        self.contexts.iter().map(|(name, context)| (*name, context))
     }
 
     pub fn context(&self, name: &str) -> Option<&Context> {

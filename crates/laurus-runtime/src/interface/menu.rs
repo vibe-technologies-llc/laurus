@@ -13,7 +13,7 @@ use laurus_interface::{
 use laurus_platform::{Event, Key, PadButton};
 use laurus_render::{Area, Overlay, View};
 
-use super::{Going, Hearing, INTERFACE, Pointing, Screen, among_buttons, goes};
+use super::{Going, Hearing, INTERFACE, Pointing, Screen, among_buttons, goes, keys_shown::called};
 use crate::{
     driving::DRIVING,
     error::Result,
@@ -59,7 +59,7 @@ const TITLE: &str = "engine.menu.settings";
 const KEYS_THAT_CLOSE: EngineWords = EngineWords::by("engine.menu.keys-that-close");
 const RESTORE_DEFAULTS: EngineWords = EngineWords::by("engine.menu.restore-defaults");
 const DONE: EngineWords = EngineWords::by("engine.menu.done");
-const UNBOUND: EngineWords = EngineWords::by("engine.menu.unbound");
+pub const UNBOUND: EngineWords = EngineWords::by("engine.menu.unbound");
 const PRESS_ANYTHING: EngineWords = EngineWords::by("engine.menu.press-anything");
 const GIVES_UP_IN: EngineWords = EngineWords::by("engine.menu.gives-up-in");
 const OR_ANOTHER_WITH_IT: EngineWords = EngineWords::by("engine.menu.or-another-with-it");
@@ -159,7 +159,7 @@ impl Capture {
         if let Some(held) = self.listening.held() {
             return OR_ANOTHER_WITH_IT.said_with(
                 speech,
-                &[("source".to_owned(), Given::Text(held.label()))].into(),
+                &[("source".to_owned(), Given::Text(called(speech, held)))].into(),
             );
         }
 
@@ -473,7 +473,7 @@ impl Layout {
             binding
                 .sources
                 .iter()
-                .map(|source| source.label())
+                .map(|source| called(&self.speech, *source))
                 .collect::<Vec<_>>()
                 .join(",  ")
         };
@@ -550,7 +550,7 @@ impl Layout {
         for (slot, source) in binding.sources.iter().enumerate() {
             let row = self.raised_row(list);
             let others = also_does(binding, *source, all, &speech);
-            let mut label = source.label();
+            let mut label = called(&speech, *source);
 
             if !others.is_empty() {
                 label = format!("!  {label}   ·   {}", others.join(",  "));
@@ -594,7 +594,11 @@ impl Layout {
 
     fn clash(&mut self, list: Entity, clash: &Clash) {
         let speech = self.speech.clone();
-        let source = [("source".to_owned(), Given::Text(clash.source.label()))].into();
+        let source = [(
+            "source".to_owned(),
+            Given::Text(called(&speech, clash.source)),
+        )]
+        .into();
 
         self.heading(
             list,

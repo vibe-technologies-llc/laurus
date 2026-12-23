@@ -1,4 +1,5 @@
 pub mod given;
+pub mod keys;
 pub mod language;
 mod phrase;
 mod vocabulary;
@@ -14,6 +15,7 @@ use bevy_ecs::resource::Resource;
 pub use self::vocabulary::{Fault, KIND, MOST_BYTES_OF_WORDS, Saying, Vocabulary, Wrong};
 use self::{
     given::{Given, Values},
+    keys::{KeysOf, Named, Writing, none_of_the_keys},
     language::{
         ENGLISH, Form, form_of, forms_in, is_written_from_right_to_left, number_in, running_as,
         set_apart,
@@ -70,6 +72,7 @@ pub struct Unsaid {
 pub struct Answer {
     pub says: Option<String>,
     pub lacks: Vec<Lack>,
+    pub named: Named,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -210,32 +213,39 @@ fn phrase_for<'a>(language: Language, saying: &'a Saying, values: &Values) -> Op
     forms.get(&form).or_else(|| forms.get(&Form::Other))
 }
 
-fn said_with(language: Language, saying: &Saying, values: &Values) -> Answer {
+fn said_with(language: Language, saying: &Saying, values: &Values, keys: KeysOf<'_>) -> Answer {
     let Some(phrase) = phrase_for(language, saying, values) else {
         return Answer::default();
     };
     let mut lacks = Vec::new();
-    let mut says = String::new();
+    let mut writing = Writing::default();
 
     for piece in phrase.pieces() {
         match piece {
-            Piece::Text(text) => says.push_str(text),
+            Piece::Text(text) => writing.writes(text),
 
             Piece::Value(name) => match values.get(name) {
-                Some(Given::Number(number)) => says.push_str(&number_in(language, number)),
-                Some(Given::Text(text)) => says.push_str(&set_apart(language, text)),
+                Some(Given::Number(number)) => writing.writes(&number_in(language, number)),
+                Some(Given::Text(text)) => writing.writes(&set_apart(language, text)),
 
-                None => {
-                    says.push_str(&format!("{{{name}}}"));
-                    lacks.push(Lack::Ungiven { name: name.clone() });
-                }
+                None => match keys(name) {
+                    Some(shows) => writing.names(&shows),
+
+                    None => {
+                        writing.writes(&format!("{{{name}}}"));
+                        lacks.push(Lack::Ungiven { name: name.clone() });
+                    }
+                },
             },
         }
     }
 
+    let (says, named) = writing.laid_within(|says| running_as(language, says));
+
     Answer {
-        says: Some(running_as(language, says)),
+        says: Some(says),
         lacks,
+        named,
     }
 }
 
@@ -362,14 +372,18 @@ impl Speech {
     }
 
     pub fn says(&self, key: &str, values: &Values) -> Answer {
+        self.says_naming(key, values, &none_of_the_keys)
+    }
+
+    pub fn says_naming(&self, key: &str, values: &Values, keys: KeysOf<'_>) -> Answer {
         let Some((language, saying)) = self.saying(key) else {
             return Answer {
-                says: None,
                 lacks: vec![Lack::Nowhere],
+                ..Answer::default()
             };
         };
 
-        let mut answer = said_with(language, saying, values);
+        let mut answer = said_with(language, saying, values, keys);
 
         let asked = self.asked.unwrap_or(self.language);
 

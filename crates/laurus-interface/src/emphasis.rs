@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use bevy_ecs::component::Component;
 
+use crate::speech::keys::Around;
+
 pub static UNEMPHASISED: Emphasised = Emphasised(Vec::new());
 
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
@@ -9,6 +11,7 @@ pub struct Emphasis {
     pub leans: bool,
     pub is_heavy: bool,
     pub is_underlined: bool,
+    pub around: Around,
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -78,11 +81,13 @@ impl Emphasised {
 #[cfg(test)]
 mod tests {
     use super::{Emphasis, Emphasised};
+    use crate::speech::keys::Around;
 
     const PLAIN: Emphasis = Emphasis {
         leans: false,
         is_heavy: false,
         is_underlined: false,
+        around: Around::Nothing,
     };
     const LEANS: Emphasis = Emphasis {
         leans: true,

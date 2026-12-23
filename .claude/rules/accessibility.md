@@ -82,6 +82,7 @@ authored**, whatever the person at the machine asks for.
   (`who_asks_for_colours_to_be_parted_is_shown_what_styles_say_otherwise_while_playing`).
 - **Off, nothing is drawn otherwise**: no pass is added and no number changed
   (`what_is_drawn_with_nothing_laid_over_it_and_no_correction_is_what_is_drawn_alone`).
+- **What a text names by an action follows who binds it anew** (*Words that name a key* in `interface.md`), so no text need say a key a person moved.
 - **Less motion** (`CALM`) leaves nothing of the interface sliding, growing or shaking: it stands at once where it was
   going, and only fades (`at_without_moving`). How long an ease takes stays as it is, so what a script waits for comes when
   it did. A view that moves as a body does (`physics.md`, *Through the eyes*) stands still too, and `VIEW_MOVES` beside it says

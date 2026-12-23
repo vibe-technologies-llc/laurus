@@ -22,6 +22,8 @@ use crate::{
     laid::Rect,
     pen::{HEAVY, Letter, Pen},
     sheet::Image,
+    signs::font_of_signs,
+    speech::keys::Around,
 };
 
 pub const INTER: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
@@ -36,6 +38,11 @@ const TOUCHES: f32 = 0.5;
 const FARTHEST_ALONG_A_LINE: i32 = 1 << 24;
 const NO_LETTER: u16 = 0;
 const UNDERLINED: usize = 1;
+const IN_A_CAP: usize = 1 << 1;
+const IN_A_DISC: usize = 1 << 2;
+const A_CAP_RISES: f32 = 0.92;
+const A_CAP_FALLS: f32 = 0.24;
+const ROUND_OF_A_CAP: f32 = 0.24;
 const THICKNESS_OF_A_LINE_BELOW: f32 = 0.06;
 const A_LINE_BELOW: f32 = 0.1;
 
@@ -78,11 +85,18 @@ struct Cluster {
     runs_left: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cap {
+    pub rect: Rect,
+    pub radius: f32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shaped {
     pub size: [f32; 2],
     pub glyphs: Vec<Glyph>,
     pub underlines: Vec<Rect>,
+    pub caps: Vec<Cap>,
     pub runs_left: bool,
     clusters: Vec<Cluster>,
 }
@@ -102,6 +116,7 @@ impl Shaped {
         size_of::<Self>()
             + size_of_val(&self.glyphs[..])
             + size_of_val(&self.underlines[..])
+            + size_of_val(&self.caps[..])
             + size_of_val(&self.clusters[..])
     }
 }
@@ -124,13 +139,20 @@ impl Face {
         );
         flags.set(HEAVY, emphasis.is_heavy);
 
+        let underlined = if emphasis.is_underlined {
+            UNDERLINED
+        } else {
+            0
+        };
+        let around = match emphasis.around {
+            Around::Nothing => 0,
+            Around::Cap => IN_A_CAP,
+            Around::Disc => IN_A_DISC,
+        };
+
         self.attributes()
             .cache_key_flags(flags)
-            .metadata(if emphasis.is_underlined {
-                UNDERLINED
-            } else {
-                0
-            })
+            .metadata(underlined | around)
     }
 }
 
@@ -185,7 +207,7 @@ fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<[f32; 2]> {
     let mut open: Option<[f32; 2]> = None;
 
     for glyph in glyphs {
-        if glyph.metadata != UNDERLINED {
+        if glyph.metadata & UNDERLINED == 0 {
             lines.extend(open.take());
 
             continue;
@@ -206,6 +228,39 @@ fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<[f32; 2]> {
 
     lines.extend(open);
     lines
+}
+
+fn capped(glyphs: &[LayoutGlyph], line: f32, size: f32) -> Vec<Cap> {
+    let high = size * (A_CAP_RISES + A_CAP_FALLS);
+
+    glyphs
+        .chunk_by(|one, other| one.metadata == other.metadata)
+        .filter(|glyphs| glyphs[0].metadata & (IN_A_CAP | IN_A_DISC) != 0)
+        .map(|glyphs| {
+            let from = glyphs.iter().map(|glyph| glyph.x).fold(f32::MAX, f32::min);
+            let to = glyphs
+                .iter()
+                .map(|glyph| glyph.x + glyph.w)
+                .fold(f32::MIN, f32::max);
+
+            let wide = (to - from).max(high);
+
+            Cap {
+                rect: Rect {
+                    at: [
+                        whole_pixel((from + to - wide) / 2.0),
+                        whole_pixel(line - size * A_CAP_RISES),
+                    ],
+                    size: [wide, high].map(whole_pixel),
+                },
+                radius: if glyphs[0].metadata & IN_A_DISC == 0 {
+                    size * ROUND_OF_A_CAP
+                } else {
+                    high / 2.0
+                },
+            }
+        })
+        .collect()
 }
 
 impl Shaped {
@@ -331,6 +386,8 @@ impl Default for Faces {
         ] {
             faces.give_for_what_others_lack(signs.to_vec());
         }
+
+        faces.give_for_what_others_lack(font_of_signs());
 
         faces
     }
@@ -608,6 +665,7 @@ impl Faces {
         let mut high: f32 = 0.0;
         let mut glyphs = Vec::new();
         let mut underlines = Vec::new();
+        let mut caps = Vec::new();
         let mut clusters = Vec::new();
         let mut runs_left = false;
         let mut unwritten = Vec::new();
@@ -631,6 +689,7 @@ impl Faces {
                     .map(|glyph| run.text.get(glyph.start..glyph.end)?.chars().next()),
             );
             high = high.max(run.line_top + run.line_height);
+            caps.extend(capped(&laid, run.line_y, size));
             underlines.extend(underlined(run.text, &laid).into_iter().map(|ends| {
                 let [from, to] = ends.map(whole_pixel);
 
@@ -661,6 +720,7 @@ impl Faces {
             size: [wide, high],
             glyphs,
             underlines,
+            caps,
             runs_left,
             clusters,
         }
@@ -686,6 +746,7 @@ mod tests {
     use crate::{
         emphasis::{Emphasis, Emphasised, UNEMPHASISED},
         fuzzed::{FEW_LETTERS, FEW_SIGNS},
+        speech::keys::Around,
     };
 
     const UNITS_PER_EM_IN_HEAD: usize = 18;
@@ -800,6 +861,7 @@ mod tests {
         leans: false,
         is_heavy: false,
         is_underlined: false,
+        around: Around::Nothing,
     };
 
     fn emphasised_of(faces: &mut Faces, says: &str, emphasis: Emphasis) -> Arc<Shaped> {

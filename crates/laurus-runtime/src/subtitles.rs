@@ -181,6 +181,7 @@ impl From<&Cue> for Said {
                 leans: span.style.italic,
                 is_heavy: span.style.bold,
                 is_underlined: span.style.underlined,
+                ..Emphasis::default()
             };
 
             (span.text.as_str(), emphasis)

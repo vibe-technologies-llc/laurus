@@ -15,7 +15,7 @@ pub struct NamesNoValue;
 const OPENS: char = '{';
 const CLOSES: char = '}';
 
-fn is_a_name(word: &str) -> bool {
+pub fn is_a_name(word: &str) -> bool {
     !word.is_empty()
         && word
             .chars()

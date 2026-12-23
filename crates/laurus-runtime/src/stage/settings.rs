@@ -12,7 +12,7 @@ use crate::{
     carried::ViewMoves,
     error::Result,
     game::Bound,
-    interface::{Pointing, Screen},
+    interface::{Pads, Pointing, Screen},
     pads::PadThere,
     person::{CrouchStays, Person},
     project::Opened,
@@ -232,6 +232,8 @@ impl Stage {
     }
 
     pub fn pads_are_there(&mut self, there: &[WiredPad]) -> bool {
+        self.game.world.resource_mut::<Pointing>().pads = Pads::alike(there);
+
         self.pads.are_there(there)
     }
 

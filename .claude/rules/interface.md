@@ -320,9 +320,40 @@ eye were tried and passed over: the shadows on a map from 24 m up were gone but 
 - **`leftward.rs` puts right what `cosmic-text` 0.19 places wrong**: in a word that runs left and takes two fonts, as Arabic
   with a Latin exclamation mark, it lays the parts in the order they are written
   (`a_sign_of_another_font_stays_where_the_letters_of_its_word_run_to`). It goes once a release does so itself.
-- `scenes/market` is a stall in English and Arabic with a count, a value, a field and a bar:
+- `scenes/market` is a stall in English and Arabic with a count, a value, the keys of two actions, a field and a bar:
   `laurus capture scenes/market --language ar` shows it mirrored. Its font holds the letters of its table and no others, so
   a new word there may need a new font.
+
+## Words that name a key
+
+- **`{open}` in a text shows what the action `open` is bound to**, whatever a person bound it to, in words of a table and in
+  words as they are written alike. `Keys`, a resource of the world, is asked for each name as the words are looked up, so the interface knows
+  no key and what is bound anew is shown at the next frame
+  (`an_action_bound_anew_shows_its_new_key_and_one_bound_to_nothing_says_so`). `keys_of` (`interface/keys_shown.rs` of `laurus-runtime`)
+  answers it, for the actions of scripts first, then those of a context one is in, then any other.
+- **A value given by the same name stands before it**
+  (`a_table_names_the_key_of_an_action_and_what_it_is_given_stands_before_it`). A name that is neither is a value not given, as above, in
+  a table. In words as they are written it is left as it stands and nothing is told, since a brace there was always just a brace; there
+  `{{open}}` is `{open}` and only around the name of an action
+  (`a_brace_written_twice_around_an_action_is_meant`).
+- **The keyboard's or the pad's by what was used last** (`is_by_a_pad` of `Pointing`, so it is on the tape): a key or a button of the mouse
+  pressed, or a button, a stick or a trigger moved past half. The pointer merely moved is no use of either
+  (`an_action_shows_the_key_until_a_pad_is_used_and_the_key_again_after_it`). The first source of that one is shown, and that of the other where it has none.
+- **A way to go shows a key a side as they lie**, W A S D, and a whole stick or cross of a pad as one sign
+  (`a_way_to_go_shows_its_keys_as_they_lie_and_a_whole_stick_as_one`); two together are both shown with a plus between.
+- **A key is its letters in a cap, and what has a picture is our own** (`Shows`): parts of a mouse, the place of a button among
+  four, a cross and a stick with the way it goes. They are letters past those any language has (`Sign`), in a font put together from outlines in
+  code as the interface begins (`font_of_signs`), so they are shaped, coloured, sized, wrapped and run from right to left as letters are, and no
+  file of pictures is kept. None is a maker's: a pad known to write letters on its buttons shows those in a disc, as they stand on it, and every
+  other the place, which is true of any (`Pads`,
+  `each_kind_of_pad_shows_its_buttons_as_they_are_written_on_it_and_several_kinds_by_their_place`). Pads of several kinds at once show the place too.
+- **A cap is drawn behind the letters it holds in their own colour, faint** (`caps` of `Shaped`), and is never broken from them nor in two
+  (`a_cap_stands_around_its_letters_and_is_never_broken_from_them`). It is set apart by isolates, so in Arabic it stands where it is named
+  (`a_sign_is_written_by_the_font_of_signs_and_the_same_from_right_to_left`).
+- **A screen reader is told the name** (`called`), never the sign
+  (`a_screen_reader_is_told_a_key_by_its_name_and_never_by_its_sign`), and so is what is written in a hint or as what a panel is `called`. The name is the one the
+  Settings show. A table says one in its language under `engine.source`, the source in small letters: `engine.source.space`; else it is English.
+- A key is named by its place on a keyboard of the United States, as in the Settings, not by what another layout writes there.
 
 ## What eases
 

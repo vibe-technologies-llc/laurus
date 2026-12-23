@@ -1,6 +1,7 @@
 mod eased;
 mod followed;
 mod keyboard;
+mod keys_shown;
 pub(crate) mod menu;
 pub(crate) mod pictures;
 mod strokes;
@@ -40,6 +41,7 @@ pub use self::{
     eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
     keyboard::{KEYBOARD, Keyboard, LastPress, on_the_keyboard},
+    keys_shown::{Pads, is_used_by_a_pad, keys_of},
     strokes::Strokes,
 };
 use crate::{
@@ -106,6 +108,8 @@ pub struct Pointing {
     pub words_are_larger_by: f32,
     pub moves_less: bool,
     pub sees: Sees,
+    pub is_by_a_pad: bool,
+    pub pads: Pads,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -127,6 +131,8 @@ impl Default for Pointing {
             words_are_larger_by: 1.0,
             moves_less: false,
             sees: Sees::AsItIsMade,
+            is_by_a_pad: false,
+            pads: Pads::default(),
         }
     }
 }
@@ -136,6 +142,8 @@ impl Pointing {
         self.screen = [world_in.size.width, world_in.size.height];
 
         for event in events {
+            self.is_by_a_pad = is_used_by_a_pad(event).unwrap_or(self.is_by_a_pad);
+
             match event {
                 Event::PointerEntered { at } | Event::PointerMoved { to: at } => {
                     let [left, top] = world_in.at;

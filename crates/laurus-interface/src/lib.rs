@@ -12,6 +12,7 @@ mod parts;
 mod pen;
 mod pictures;
 mod sheet;
+mod signs;
 mod speech;
 mod typed;
 mod worn;
@@ -33,10 +34,12 @@ pub use crate::{
     },
     pictures::{Lacking, PictureId},
     sheet::Sheet,
+    signs::{Sign, Toward as SignToward},
     speech::{
         Answer, Fault, Gap, Incomplete, KIND as KIND_OF_WORDS, Lack, Language, MOST_BYTES_OF_WORDS,
         OF_THE_ENGINE, Saying, Speech, Tongue, Unsaid, Vocabulary, Wrong,
         given::{Given, Values, values_read, values_written},
+        keys::{Around, Keys, Shows},
         language::{ENGLISH, Form, Number, is_written_from_right_to_left},
     },
     typed::on_one_line,

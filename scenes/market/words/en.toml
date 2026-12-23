@@ -7,6 +7,7 @@ apples = "Apples"
 buy = { one = "Buy for {price} coin", other = "Buy for {price} coins" }
 eat = "Eat one"
 leave = "Leave the market"
+keys = "{eat-one} eats an apple, {buy-one} buys one"
 
 [who]
 hint = "What is your name?"

@@ -88,10 +88,15 @@ panel.rank = 5
 words = { key = "coins.have", size = 26.0 }
 follows = { variable = "coins", counts_over = 0.3 }
 
+[entities.keys]
+parent = "stall"
+panel.rank = 6
+words = { key = "stall.keys", size = 24.0, colour = [0.62, 0.68, 0.76] }
+
 [entities.leave]
 parent = "stall"
 wears.style = "chosen"
-panel.rank = 6
+panel.rank = 7
 words.key = "stall.leave"
 button.tells = "leave"
 

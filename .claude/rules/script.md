@@ -42,6 +42,8 @@ fn each_frame(seconds) {
 - **A part can follow one of them**: `follows` shows a variable in a bar, a picture or the words beside them without a line
   of the script, read by the engine and never written, and counts up to it where it says so (`interface.md`, *What a part
   follows*).
+- **An action a script `asks` for is named in any text by its name in braces**, `"Press {open}"`, and shown as the key or button it is bound to
+  (`interface.md`, *Words that name a key*).
 - **A part of the interface is eased by a verb on its handle**: `fade(entity, opacity, seconds, curve)`,
   `slide(entity, across, down, seconds, curve)`, `grow(entity, times, seconds, curve)` and `shake(entity, by, seconds, curve)`,
   so `me.fade(0.0, 0.5, "out")`. They are the `VERBS` of `eased.rs` in `laurus-runtime`. The curve is one of `linear`, `in`,

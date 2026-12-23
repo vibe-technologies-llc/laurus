@@ -1,3 +1,4 @@
+mod keys;
 mod read;
 mod spoken;
 

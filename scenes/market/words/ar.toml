@@ -6,6 +6,7 @@ title = "السوق"
 apples = "تفاح"
 eat = "كُل واحدة"
 leave = "غادر السوق"
+keys = "{eat-one} للأكل، {buy-one} للشراء"
 
 [stall.buy]
 zero = "خذها بلا ثمن"

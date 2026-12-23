@@ -9,6 +9,7 @@ use crate::{
     speech::{
         Lack, Language, Saying, Speech, Tongue, Vocabulary,
         given::{Values, values_read, values_written},
+        keys::Around,
     },
     typed::{Caret, Composed, Written, after, before, put_in, word_after, word_at, word_before},
 };
@@ -24,6 +25,7 @@ const EVERY_EMPHASIS: Emphasis = Emphasis {
     leans: true,
     is_heavy: true,
     is_underlined: true,
+    around: Around::Cap,
 };
 const MOST_OF_A_TABLE: u64 = 1 << 26;
 const SPOKEN: [Language; 3] = ["en", "ar", "fa"];
