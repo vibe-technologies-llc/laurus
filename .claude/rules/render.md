@@ -386,7 +386,8 @@ guard, so what it learnt of probes is read before those are built.
   than the one that hears it (`hears`), or what a bright lantern is owed draws a lattice of light on the dim wall behind. Not
   at all would leave blades of grass, each a surface alone, unpaid. A frame counts for at most `MOST_OWED` times what is around it or
   was there, so that a path of a kind hardly ever found does not light what is about it; where all of that is black there is nothing to measure by, and it counts
-  whole: at first sight most pixels of a room lit by a bounce are black, and held to them it stayed dark.
+  whole: at first sight most pixels of a room lit by a bounce are black, and held to them it stayed dark. `what_far_lanterns_are_owed_draws_no_lattice_on_the_dim_wall_behind_still_and_walked`
+  holds the first two over ten small lanterns, whose backs their own bulbs light, before a wall some metres behind.
 - **A speck is stopped in three places, and none of them loses it.** `blended` holds a sample to `SPARK` times what is around it or was
   there, whichever is more, and to more behind glass (`SPARK_BEHIND_GLASS`), where nothing is paid back; `smoothed` holds a pixel to its second brightest neighbour
   before each widening, but for what a smooth surface mirrors, and judges by a pixel's own spread, so the bright cannot pour into
