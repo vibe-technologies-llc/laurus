@@ -69,7 +69,7 @@ fn a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to() {
     server.plays_on("six");
 
     assert!(server.comes_to(|server| is_heard(server, "six", "RR")));
-    assert!(is_heard(&server, "six", "FR"));
+    assert!(server.comes_to(|server| is_heard(server, "six", "FR")));
     assert!(server.heard_on("six", "RL", 0.6).strength() < 0.01);
     assert!(server.heard_on("six", "LFE", 0.6).strength() < 0.01);
 
