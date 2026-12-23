@@ -3915,6 +3915,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.34.4",
+ "laurus-core",
  "laurus-fuzz",
  "thiserror 2.0.21",
  "toml",

@@ -95,6 +95,10 @@ agent started is the one it speaks to and signals. No window is opened, and noth
 - **A material is a file the agent writes with tools of its own too**, so none here makes one: `describe_parts` tells `material` as it tells a part, with how the
   file begins, `read_project` lists those there are, and `change_scene` sets `model.wears`
   (`a_material_written_as_it_is_described_is_among_the_files_and_worn`). The next capture shows it.
+- **One made of nodes is such a file too**: `describe_parts` tells `nodes`, how they are written with a whole example
+  (`the_example_told_is_a_material_with_nothing_wrong`) and every sort with what it takes, gives and says (`every_sort_is_told_with_what_it_takes_and_gives`), read from the table the
+  editor reads. What is wrong with one is told at its node with the next capture
+  (`a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at_its_node`).
 - **The log of a call comes with its answer** (`Messages`, cleared before each): warnings and errors, and what scripts print.
 
 ## What is refused, and what is not said

@@ -1,6 +1,7 @@
 use std::path::{Component, Path};
 
 use bevy_ecs::world::World;
+use glam::{Vec2, Vec3};
 use laurus_fuzz::{Fuzzer, Verdict};
 use toml::{Table, Value};
 
@@ -16,6 +17,11 @@ use crate::{
     manifest::{Manifest, is_a_name_within},
     material::{MOST_MADE_AFTER, Material, MaterialFile, resolved},
     merge::{Merge, Whose},
+    nodes::{
+        As, Carries, Copied, Lent, MOST_NODES, Met, Node, Seen as SeenByHand, Sort,
+        Wire as NodeWire, seen_by_hand,
+        tests::{GROUPED, MOSSY},
+    },
     part::Part,
     parts::{FlatShape, Place, Tilemap},
     prefab::Prefabs,
@@ -816,6 +822,134 @@ fn a_material_of_any_text_is_read_and_written_as_the_same_or_refused() {
             assert_eq!(ends.is_ok(), file.says().after.is_empty());
             assert!(over_nothing.expect("a material").made_after.len() <= MOST_MADE_AFTER);
             assert!(is_finite(&Value::Table(file.says().written())));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+struct NoPictures;
+
+impl Lent for NoPictures {
+    fn read(&self, _picture: &Node, _at: Vec2) -> Option<SeenByHand> {
+        None
+    }
+}
+
+fn met_somewhere() -> Met {
+    Met {
+        spot: Vec2::new(0.25, 0.75),
+        own: Vec3::new(0.3, 0.1, -0.2),
+        world: Vec3::new(1.3, 0.1, -0.2),
+        normal: Vec3::Z,
+        from_the_eye: Vec3::NEG_Z,
+        tangent: Vec3::X,
+        bitangent: Vec3::Y,
+        tint: [1.0; 4],
+        seconds: 2.0,
+        thing: 3,
+        across: 0.001,
+        steps: [(Vec3::X * 0.001, Vec2::X), (Vec3::NEG_Y * 0.001, Vec2::Y)],
+    }
+}
+
+fn words_of_nodes() -> impl Iterator<Item = String> {
+    let of_the_sorts = Sort::all().flat_map(|about| {
+        let node = Node::new(about.sort);
+        let sockets = node
+            .sockets()
+            .into_iter()
+            .map(|socket| socket.name.into_owned());
+        let outputs = node
+            .outputs()
+            .into_iter()
+            .map(|output| format!("\"one.{}\"", output.name));
+
+        [format!("\"{}\"", about.name)]
+            .into_iter()
+            .chain(about.settings.iter().map(|setting| setting.name.to_owned()))
+            .chain(sockets.collect::<Vec<_>>())
+            .chain(outputs.collect::<Vec<_>>())
+    });
+
+    let carried = Carries::ALL
+        .iter()
+        .map(|carries| format!("\"{}\"", carries.name()));
+
+    of_the_sorts.chain(carried).chain(
+        [
+            "[nodes.one]",
+            "[nodes.one.nodes.two]",
+            "\"one\"",
+            "\"two\"",
+            "\"end\"",
+        ]
+        .map(str::to_owned),
+    )
+}
+
+#[test]
+fn a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_refused() {
+    let words = words().into_iter().chain(words_of_nodes());
+
+    Fuzzer::of_text([MOSSY, GROUPED], words).texts(|text| {
+        let read = MaterialFile::read(text);
+
+        if let Ok(file) = &read {
+            let again = MaterialFile::read(&file.written()).expect("a material");
+
+            assert_eq!(said(&again), said(file));
+
+            if let Some(nodes) = file.nodes() {
+                let told = nodes.told(As::Worn);
+                let faults = nodes.faults();
+
+                assert!(nodes.count() <= MOST_NODES);
+                assert_eq!(said(&told), said(&nodes.told(As::Worn)));
+                assert!(told.is_err() || nodes.end().is_some());
+
+                if let Ok(told) = &told {
+                    assert!(is_finite(&Value::Table(
+                        told.values
+                            .iter()
+                            .map(|(name, value)| (name.clone(), value.said()))
+                            .collect()
+                    )));
+                }
+
+                for id in nodes.each.keys() {
+                    seen_by_hand(
+                        nodes,
+                        (&[], &NodeWire::first_of(id.clone())),
+                        vec![met_somewhere()],
+                        &NoPictures,
+                    )
+                    .ok();
+                }
+
+                let all = nodes.each.keys().cloned().collect();
+                let copied = nodes.copies(&all);
+
+                assert_eq!(
+                    said(&Copied::read(&copied.written()).expect("nodes")),
+                    said(&copied)
+                );
+
+                let mut grouped = nodes.clone();
+
+                if let Ok(group) = grouped.groups(&all) {
+                    assert!(!faults.is_empty() || grouped.faults().is_empty());
+
+                    grouped.ungroups(&group).expect("they are out again");
+
+                    assert!(!faults.is_empty() || grouped.faults().is_empty());
+                    assert_eq!(grouped.count(), nodes.count());
+                }
+
+                grouped.cuts_what_is_wrong();
+
+                assert_eq!(grouped.laid().len(), grouped.each.len());
+            }
         }
 
         Verdict::of(&read)

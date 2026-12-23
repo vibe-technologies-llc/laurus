@@ -264,6 +264,7 @@ pub fn taken(
                 spells: &|_| None,
                 caps: Caps::default(),
                 pasted: None,
+                picture_pasted: None,
                 pasted_from_the_selection: None,
                 asked_aloud: None,
                 watched: Some(Watched {

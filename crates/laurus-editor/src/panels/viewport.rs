@@ -1418,6 +1418,8 @@ impl Viewport {
                 Goes::IntoAField { .. }
                 | Goes::IntoAMaterial { .. }
                 | Goes::IntoAValue { .. }
+                | Goes::IntoANode { .. }
+                | Goes::AmongTheNodes { .. }
                 | Goes::IsWorn { .. }
                 | Goes::ToTheTree { .. }
                 | Goes::ToAFolder { .. } => None,

@@ -25,7 +25,10 @@ use crate::{
     glyph::Icon,
     hub::picture_of_a_scene,
     look::{self, Blank, Marked, ROW},
-    panels::{free::SETS_THE_SKY, git, locks},
+    panels::{
+        free::SETS_THE_SKY, git, inspector::material::OPENS_ITS_NODES, locks,
+        nodes::MAKES_ONE_OF_NODES,
+    },
     pictured::{Look, Pictured},
 };
 
@@ -1309,6 +1312,16 @@ fn makes_in(ui: &mut Ui, bench: &mut Bench, folder: Option<&str>) {
     {
         bench.makes_a_plain_material(folder);
     }
+
+    let button = egui::Button::new((Icon::Hierarchy.atom(), MAKES_ONE_OF_NODES));
+
+    if ui
+        .add_enabled(bench.shelves().is_ok(), button)
+        .on_disabled_hover_text("Open a project to keep materials in")
+        .clicked()
+    {
+        bench.makes_a_material_of_nodes(folder);
+    }
 }
 
 fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
@@ -1320,6 +1333,21 @@ fn makes_from(ui: &mut Ui, bench: &mut Bench, found: &Found) {
 
     if found.kind == Kind::Material && ui.button((Icon::Edit.atom(), "Open")).clicked() {
         bench.asks.push(Ask::OpenMaterial(found.file.clone()));
+    }
+
+    let may_be_of_nodes = found.kind == Kind::Material
+        && bench
+            .document
+            .as_ref()
+            .and_then(|document| document.material(&found.file))
+            .is_none_or(|material| material.nodes().is_some());
+
+    if may_be_of_nodes
+        && ui
+            .button((Icon::Hierarchy.atom(), OPENS_ITS_NODES))
+            .clicked()
+    {
+        bench.asks.push(Ask::OpenNodes(found.file.clone()));
     }
 
     if found.kind == Kind::Material {

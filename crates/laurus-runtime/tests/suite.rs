@@ -29,6 +29,7 @@ mod many;
 mod murk;
 #[path = "../../laurus-wayland/tests/narrowed.rs"]
 mod narrowed;
+mod noding;
 mod pacing;
 mod packs;
 mod parallax;

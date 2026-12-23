@@ -51,6 +51,7 @@ mod looks;
 mod materials;
 mod minds;
 mod motion;
+mod noding;
 mod packs;
 mod panels;
 mod particles;
@@ -161,6 +162,7 @@ struct Driven {
     view: View,
     pasted: Option<String>,
     pasted_from_the_selection: Option<String>,
+    picture_pasted: Option<Vec<u8>>,
     asked_aloud: Option<Vec<ActionRequest>>,
     found: Option<Option<Pointed>>,
     met: Vec<Sounded>,
@@ -215,6 +217,7 @@ impl Driven {
             view,
             pasted: None,
             pasted_from_the_selection: None,
+            picture_pasted: None,
             asked_aloud: None,
             found: None,
             met: Vec::new(),
@@ -275,6 +278,7 @@ impl Driven {
                 caps: self.caps.clone(),
                 pasted: self.pasted.take(),
                 pasted_from_the_selection: self.pasted_from_the_selection.take(),
+                picture_pasted: self.picture_pasted.take(),
                 asked_aloud: self.asked_aloud.clone(),
                 watched: Some(Watched {
                     stage: &mut self.stage,

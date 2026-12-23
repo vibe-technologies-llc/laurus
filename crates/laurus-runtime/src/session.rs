@@ -1116,6 +1116,7 @@ impl Session {
         let gpu = self.renderer.gpu().clone();
         let mut pasted = self.window.take_what_was_pasted(Board::Clipboard);
         let mut selected = self.window.take_what_was_pasted(Board::Primary);
+        let picture_pasted = self.window.take_the_picture_pasted();
 
         if let Shown::Playing(playing) = &mut self.shown {
             playing.takes_what_was_pasted(&mut pasted, &mut selected);
@@ -1149,6 +1150,7 @@ impl Session {
             caps: self.window.caps(),
             pasted,
             pasted_from_the_selection: selected,
+            picture_pasted,
             asked_aloud,
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {

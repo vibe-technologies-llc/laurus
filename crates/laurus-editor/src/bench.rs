@@ -13,7 +13,8 @@ use laurus_color::ImageDescription;
 use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    Folders, Opened, PrefabFiles, Stage, Template, Volumes, facing_out, material_among,
+    CodeDrafts, Folders, Opened, PrefabFiles, Stage, Template, Volumes, drafts_by_nodes,
+    facing_out, material_among,
 };
 use laurus_scene::{
     Decal, Flat, Id, Material, MaterialFile, Model, Parts, Place, Registry, Resolved, Sprite,
@@ -40,6 +41,7 @@ use crate::{
     handles::Tool,
     log::Messages,
     moving::{Moves, Preview},
+    noding::Noding,
     panels::{
         beside::{Keeps, Made, beside},
         viewport::bounds_of,
@@ -105,6 +107,7 @@ pub enum Ask {
     OpenThis(PathBuf),
     OpenScript(String),
     OpenMaterial(String),
+    OpenNodes(String),
     CopyScript(PathBuf),
     GoIntoScript {
         path: PathBuf,
@@ -157,6 +160,7 @@ pub enum FieldOf {
     Part { part: String, field: String },
     Material { field: String },
     Value { name: String },
+    Node,
     Slot(Option<String>),
 }
 
@@ -171,6 +175,14 @@ pub struct InWhole {
     changed: [u64; 4],
     looked_at: Instant,
     pub is: std::result::Result<Resolved, laurus_runtime::Error>,
+}
+
+impl InWhole {
+    fn is_worked_by(&self, code: &str) -> bool {
+        self.is
+            .as_ref()
+            .is_ok_and(|resolved| resolved.material.code == code)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -222,8 +234,9 @@ pub struct Bench {
     pub material: Option<String>,
     pub material_on: Option<String>,
     pub slots: Vec<String>,
-    in_whole: Option<InWhole>,
-    coding: Coding,
+    in_whole: Vec<InWhole>,
+    codings: BTreeMap<String, Coding>,
+    pub noding: Noding,
     pub holds_the_timeline: bool,
     pub scripts: Scripts,
     typed_at: Option<(Hand, f64)>,
@@ -315,8 +328,9 @@ impl Bench {
             material: None,
             material_on: None,
             slots: Vec::new(),
-            in_whole: None,
-            coding: Coding::default(),
+            in_whole: Vec::new(),
+            codings: BTreeMap::new(),
+            noding: Noding::default(),
             holds_the_timeline: false,
             typed_at: None,
             scripts: Scripts::default(),
@@ -943,16 +957,28 @@ impl Bench {
 
     pub fn closes_the_material(&mut self) {
         self.material = None;
-        self.in_whole = None;
     }
 
     pub fn material_in_whole(&mut self) -> Option<&InWhole> {
         let file = self.material.clone()?;
-        let changed = self.document.as_ref()?.times_changed();
 
-        let is_known = self.in_whole.as_ref().is_some_and(|known| {
-            known.file == file
-                && known.changed == changed
+        self.in_whole_is(&file)
+    }
+
+    pub fn in_whole_is(&mut self, file: &str) -> Option<&InWhole> {
+        let changed = self.document.as_ref()?.times_changed();
+        let stands = [self.material.as_deref(), self.noding.open.as_deref()];
+
+        self.in_whole
+            .retain(|known| known.file == file || stands.contains(&Some(known.file.as_str())));
+        self.codings
+            .retain(|code, _| self.in_whole.iter().any(|known| known.is_worked_by(code)));
+
+        let known_at = self.in_whole.iter().position(|known| known.file == file);
+        let is_known = known_at.is_some_and(|at| {
+            let known = &self.in_whole[at];
+
+            known.changed == changed
                 && known.looked_at.elapsed() < LOOKS_AT_WHAT_IT_IS_MADE_AFTER_EVERY
         });
 
@@ -960,32 +986,57 @@ impl Bench {
             let roots = self.where_scripts_are()?;
             let drafts = self.document.as_ref()?.material_drafts();
 
-            self.in_whole = Some(InWhole {
-                is: material_among(&file, &drafts, |file| roots.found(file)),
-                file,
+            let anew = InWhole {
+                is: material_among(file, &drafts, |file| roots.found(file)),
+                file: file.to_owned(),
                 changed,
                 looked_at: Instant::now(),
-            });
+            };
+
+            match known_at {
+                Some(at) => self.in_whole[at] = anew,
+                None => self.in_whole.push(anew),
+            }
         }
 
-        self.in_whole.as_ref()
+        self.in_whole.iter().find(|known| known.file == file)
     }
 
     pub fn code_of_the_material(&mut self) -> Option<&Known> {
-        let resolved = self.material_in_whole()?.is.as_ref().ok()?;
+        let file = self.material.clone()?;
+
+        self.code_of(&file)
+    }
+
+    pub fn is_looking_at_code(&self) -> bool {
+        self.codings.values().any(Coding::is_awaited)
+    }
+
+    pub fn code_of(&mut self, material: &str) -> Option<&Known> {
+        let resolved = self.in_whole_is(material)?.is.as_ref().ok()?;
         let file = resolved.material.code.clone();
 
         if file.is_empty() {
             return None;
         }
 
-        let sought = Sought {
-            file,
+        let drafts = drafts_by_nodes(resolved);
+        let mut sought = Sought {
+            file: file.clone(),
             roots: self.where_scripts_are()?,
             library: self.folders.library.clone(),
+            drafts: CodeDrafts::new(),
         };
+        let coding = self.codings.entry(file).or_default();
 
-        self.coding.of(&sought)
+        match drafts {
+            Ok(drafts) => {
+                sought.drafts = drafts;
+                coding.of(&sought)
+            }
+
+            Err(error) => coding.is_not_even_told(sought, error.messages_of_code()),
+        }
     }
 
     pub fn has_the_code_given(
@@ -995,6 +1046,10 @@ impl Bench {
         value: Option<&Value>,
         hand: Option<Hand>,
     ) {
+        if self.has_its_node_given(file, name, value, hand) {
+            return;
+        }
+
         let Some(document) = &mut self.document else {
             return;
         };
@@ -1017,10 +1072,10 @@ impl Bench {
         document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
     }
 
-    pub fn works_the_material_out_by_code(&mut self, file: &str) {
+    pub fn makes_a_code_file_beside(&mut self, material: &str, text: &str) -> Option<String> {
         let place = self
             .shelves()
-            .and_then(|shelves| Ok((shelves.code_beside(file)?, shelves)));
+            .and_then(|shelves| Ok((shelves.code_beside(material)?, shelves)));
 
         let (path, shelves) = match place {
             Ok(place) => place,
@@ -1028,21 +1083,11 @@ impl Bench {
             Err(refused) => {
                 self.messages.say(Level::WARN, refused.to_string());
 
-                return;
+                return None;
             }
         };
-        let begins_as = self
-            .material_in_whole()
-            .and_then(|known| known.is.as_ref().ok())
-            .map(|resolved| resolved.material.clone())
-            .unwrap_or_default();
 
-        if self
-            .tried(filing::makes_code(&path, &begun_as(&begins_as)))
-            .is_none()
-        {
-            return;
-        }
+        self.tried(filing::makes_code(&path, text))?;
 
         self.files.look_again();
         self.versions.looks_again();
@@ -1051,7 +1096,25 @@ impl Bench {
             format!("Made {}", shelves.name_in_the_project(&path)),
         );
 
-        if let Some(named) = shelves.named_by_the_scene(&path) {
+        shelves.named_by_the_scene(&path)
+    }
+
+    pub fn works_the_material_out_by_code(&mut self, file: &str) {
+        let resolved = self
+            .in_whole_is(file)
+            .and_then(|known| known.is.as_ref().ok())
+            .cloned()
+            .unwrap_or_default();
+
+        if resolved.by_nodes.is_some() {
+            self.opens_the_nodes(file);
+            self.noding.asks_whether_to_take_over = true;
+            self.asks.push(Ask::OpenNodes(file.to_owned()));
+
+            return;
+        }
+
+        if let Some(named) = self.makes_a_code_file_beside(file, &begun_as(&resolved.material)) {
             self.has_the_material_say(file, CODE, Some(&Value::Text(named.clone())), None);
             self.asks.push(Ask::OpenScript(named));
         }
@@ -1066,8 +1129,8 @@ impl Bench {
     ) {
         let in_whole = self
             .in_whole
-            .as_ref()
-            .filter(|known| known.file == file)
+            .iter()
+            .find(|known| known.file == file)
             .and_then(|known| known.is.as_ref().ok())
             .map(|resolved| resolved.material.clone());
 
@@ -1098,6 +1161,17 @@ impl Bench {
     }
 
     pub fn makes_a_material(&mut self, into: Option<&str>, like: &str, says: &MaterialFile) {
+        let made = self.makes_a_material_file(into, like, says);
+
+        self.asks.extend(made.map(Ask::OpenMaterial));
+    }
+
+    pub fn makes_a_material_file(
+        &mut self,
+        into: Option<&str>,
+        like: &str,
+        says: &MaterialFile,
+    ) -> Option<String> {
         let place = self
             .shelves()
             .and_then(|shelves| Ok((shelves.material_in(into, like)?, shelves)));
@@ -1108,13 +1182,11 @@ impl Bench {
             Err(refused) => {
                 self.messages.say(Level::WARN, refused.to_string());
 
-                return;
+                return None;
             }
         };
 
-        if self.tried(filing::makes_a_material(&path, says)).is_none() {
-            return;
-        }
+        self.tried(filing::makes_a_material(&path, says))?;
 
         self.files.look_again();
         self.versions.looks_again();
@@ -1123,8 +1195,7 @@ impl Bench {
             format!("Made {}", shelves.name_in_the_project(&path)),
         );
 
-        self.asks
-            .extend(shelves.named_by_the_scene(&path).map(Ask::OpenMaterial));
+        shelves.named_by_the_scene(&path)
     }
 
     pub fn makes_a_plain_material(&mut self, into: Option<&str>) {
@@ -1152,8 +1223,10 @@ impl Bench {
         };
 
         for [before, now] in document.take_the_materials_called_anew() {
-            if self.material.as_ref() == Some(&before) {
-                self.material = Some(now);
+            for open in [&mut self.material, &mut self.noding.open] {
+                if open.as_ref() == Some(&before) {
+                    *open = Some(now.clone());
+                }
             }
         }
 
@@ -1501,6 +1574,19 @@ impl Bench {
                 slot,
             },
 
+            (FieldOf::Node, _) => {
+                let Some((file, id)) = self.noding.open.clone().zip(self.noding.foremost.clone())
+                else {
+                    return;
+                };
+
+                Goes::IntoANode {
+                    file,
+                    within: self.noding.within.clone(),
+                    id,
+                }
+            }
+
             (FieldOf::Material { field }, Some(file)) => Goes::IntoAMaterial {
                 file: file.clone(),
                 field,
@@ -1572,6 +1658,22 @@ impl Bench {
                         let picture = Value::Text(found.file.clone());
 
                         self.has_the_code_given(&file, &name, Some(&picture), None);
+                    }
+                }
+
+                Goes::IntoANode { file, within, id } => {
+                    if self.noding.stands_in(&file, &within)
+                        && let Some(found) = found.first()
+                    {
+                        let picture = Value::Text(found.file.clone());
+
+                        self.has_a_node_say(&id, FILE, Some(picture.into()), None);
+                    }
+                }
+
+                Goes::AmongTheNodes { file, within, at } => {
+                    if self.noding.stands_in(&file, &within) {
+                        self.adds_pictures_by_their_names(&found, at);
                     }
                 }
 

@@ -20,7 +20,7 @@ use crate::{
     models::{broken::cutting_as, wears},
     project::Opened,
     stage::Folders,
-    workshop::{CodeDrafts, Texts, Workshop},
+    workshop::{Texts, Workshop},
 };
 
 const COOKED_AT_ONCE: usize = 4;
@@ -170,7 +170,7 @@ impl ToCook {
             &code.named,
             Texts {
                 roots: &code.roots,
-                drafts: &CodeDrafts::new(),
+                drafts: &code.drafts,
             },
             library,
         );

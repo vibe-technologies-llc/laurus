@@ -15,6 +15,7 @@ pub mod locks;
 pub mod messages;
 pub mod mind;
 pub mod motion;
+pub mod nodes;
 pub mod nudging;
 pub mod over;
 pub mod packs;

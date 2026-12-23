@@ -51,6 +51,7 @@ pub struct Around<'a> {
     pub caps: Caps,
     pub pasted: Option<String>,
     pub pasted_from_the_selection: Option<String>,
+    pub picture_pasted: Option<Vec<u8>>,
     pub asked_aloud: Option<Vec<ActionRequest>>,
     pub watched: Option<Watched<'a>>,
 }

@@ -1,4 +1,5 @@
 pub mod side;
+pub mod wired;
 
 use egui::{
     Color32, Key, Pos2, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind,
@@ -38,6 +39,12 @@ const ACROSS_A_GRID: f32 = 176.0;
 const DOWN_A_GRID: f32 = 88.0;
 pub const FITS: &str = "Fit it in the view";
 pub const ANY_STATE: &str = "Any state";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pan {
+    pan: Vec2,
+    from: Pos2,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Canvas {
@@ -87,7 +94,7 @@ pub struct Seen<'a> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Held {
-    Pans { pan: Vec2, from: Pos2 },
+    Pans(Pan),
     State { id: Id, at: [f32; 2], from: Pos2 },
     Line { from: String },
 }
@@ -127,10 +134,22 @@ struct Drew<'a> {
     told: Option<Told>,
 }
 
+#[derive(Clone, Copy, Debug)]
 struct Place<'a> {
     id: &'a Id,
     at: Rect,
-    boxed: Option<&'a Placed<'a>>,
+    lies: Option<[f32; 2]>,
+    begins: bool,
+    opens: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Steered {
+    chooses: Option<Id>,
+    adds: bool,
+    moves: Option<(Id, [f32; 2])>,
+    opens: Option<Id>,
+    goes_out: bool,
 }
 
 struct Told {
@@ -152,19 +171,40 @@ impl Default for Canvas {
 }
 
 impl Canvas {
-    fn shown(&self, at: [f32; 2]) -> Pos2 {
+    pub fn shown(&self, at: [f32; 2]) -> Pos2 {
         self.shown_in.min + self.pan + Vec2::from(at) * self.zoom
     }
 
-    fn meant(&self, at: Pos2) -> [f32; 2] {
+    pub fn meant(&self, at: Pos2) -> [f32; 2] {
         ((at - self.shown_in.min - self.pan) / self.zoom).into()
+    }
+
+    pub const fn zoom(&self) -> f32 {
+        self.zoom
     }
 
     pub fn middle(&self) -> [f32; 2] {
         self.meant(self.shown_in.center())
     }
 
+    const fn begins_to_pan(&mut self, from: Pos2) -> Pan {
+        self.is_following = false;
+
+        Pan {
+            pan: self.pan,
+            from,
+        }
+    }
+
+    fn pans(&mut self, by: &Pan, pointer: Pos2) {
+        self.pan = by.pan + (pointer - by.from);
+    }
+
     fn frames(&mut self, shown_in: Rect, bounds: Rect) {
+        self.frames_within(shown_in, bounds, [READABLE_ZOOM, MOST_FITTED_ZOOM]);
+    }
+
+    fn frames_within(&mut self, shown_in: Rect, bounds: Rect, zooms: [f32; 2]) {
         self.shown_in = shown_in;
 
         let is_resized = self
@@ -172,15 +212,15 @@ impl Canvas {
             .is_none_or(|size| (size - shown_in.size()).abs().max_elem() > RESIZED_BY);
 
         if is_resized && (self.is_following || self.fitted_in.is_none()) {
-            self.fits(bounds);
+            self.fits(bounds, zooms);
         }
     }
 
-    fn fits(&mut self, bounds: Rect) {
+    fn fits(&mut self, bounds: Rect, [least, most]: [f32; 2]) {
         let room = self.shown_in.size() - Vec2::splat(MARGIN * 2.0);
         let zoom = (room.x / bounds.width().max(1.0))
             .min(room.y / bounds.height().max(1.0))
-            .clamp(READABLE_ZOOM, MOST_FITTED_ZOOM);
+            .clamp(least, most);
 
         let mut pan = self.shown_in.size() * 0.5 - bounds.center().to_vec2() * zoom;
 
@@ -477,7 +517,7 @@ pub fn graph(
         ));
     }
 
-    if boxes.iter().any(is_pressed) || is_pressed(&background) {
+    if any_is_pressed(boxes.iter().chain([&background])) {
         aloud::is_pressed_into(&stop);
     }
 
@@ -557,18 +597,14 @@ pub fn graph(
     if background.drag_started()
         && let Some(from) = pointer
     {
-        canvas.is_following = false;
-        *held = Some(Held::Pans {
-            pan: canvas.pan,
-            from,
-        });
+        *held = Some(Held::Pans(canvas.begins_to_pan(from)));
     }
 
-    if let (Some(Held::Pans { pan, from }), Some(pointer)) = (held.as_ref(), pointer) {
-        canvas.pan = *pan + (pointer - *from);
+    if let (Some(Held::Pans(pan)), Some(pointer)) = (held.as_ref(), pointer) {
+        canvas.pans(pan, pointer);
     }
 
-    if background.drag_stopped() && matches!(held, Some(Held::Pans { .. })) {
+    if background.drag_stopped() && matches!(held, Some(Held::Pans(_))) {
         *held = None;
     }
 
@@ -610,19 +646,23 @@ pub fn graph(
         asked.push(Asked::DeletesALine(chosen.clone()));
     }
 
-    goes_by_keys(
+    let steered = goes_by_keys(
         ui,
-        (seen, &stop),
+        (&stop, seen.chosen),
         canvas,
         &places(&placed, &drawn, &lines),
-        &mut asked,
     );
 
+    asked.extend(steered.chooses.map(Asked::Choose));
+    asked.extend(steered.moves.map(|(id, to)| Asked::Moves(id, to)));
+    asked.extend(steered.opens.map(Asked::Open));
     asked
 }
 
-fn is_pressed(response: &Response) -> bool {
-    response.clicked() || response.drag_started()
+fn any_is_pressed<'a>(responses: impl IntoIterator<Item = &'a Response>) -> bool {
+    responses
+        .into_iter()
+        .any(|response| response.clicked() || response.drag_started())
 }
 
 fn named_box(seen: &Seen<'_>, boxed: &Boxed<'_>) -> String {
@@ -720,7 +760,9 @@ fn places<'a>(placed: &'a [Placed<'a>], drawn: &[Drawn<'_>], lines: &[Drew<'a>])
     let boxes = placed.iter().zip(drawn).map(|(placed, shown)| Place {
         id: placed.of.id,
         at: shown.rect,
-        boxed: Some(placed),
+        lies: Some(placed.at),
+        begins: placed.of.begins,
+        opens: placed.of.opens.is_some(),
     });
     let ways = lines
         .iter()
@@ -728,7 +770,9 @@ fn places<'a>(placed: &'a [Placed<'a>], drawn: &[Drawn<'_>], lines: &[Drew<'a>])
         .map(|line| Place {
             id: line.id,
             at: spot_of(line),
-            boxed: None,
+            lies: None,
+            begins: false,
+            opens: false,
         });
 
     boxes.chain(ways).collect()
@@ -736,15 +780,18 @@ fn places<'a>(placed: &'a [Placed<'a>], drawn: &[Drawn<'_>], lines: &[Drew<'a>])
 
 fn goes_by_keys(
     ui: &Ui,
-    (seen, stop): (&Seen<'_>, &Response),
+    (stop, chosen): (&Response, Option<&Id>),
     canvas: &mut Canvas,
     places: &[Place<'_>],
-    asked: &mut Vec<Asked>,
-) {
+) -> Steered {
+    let mut steered = Steered::default();
+
     let pressed = aloud::pressed(ui, stop);
-    let now = places
-        .iter()
-        .position(|place| seen.chosen == Some(place.id));
+    let goes = pressed.goes.and(pressed.adds);
+
+    steered.goes_out = pressed.goes_up;
+
+    let now = places.iter().position(|place| chosen == Some(place.id));
     let stood = now.map(|now| &places[now]);
 
     aloud::stands_at(
@@ -756,18 +803,18 @@ fn goes_by_keys(
     let first = || {
         places
             .iter()
-            .position(|place| place.boxed.is_some_and(|placed| placed.of.begins))
+            .position(|place| place.begins)
             .or_else(|| aloud::after(places.len(), None, 1))
     };
 
-    let goes = match (pressed.ends_at, stood) {
+    let to = match (pressed.ends_at, stood) {
         (Some(End::First), _) => aloud::after(places.len(), Some(0), 0),
         (Some(End::Last), _) => aloud::after(places.len(), None, -1),
-        (None, None) if pressed.goes.are_any() || pressed.pages != 0 => first(),
+        (None, None) if goes.are_any() || pressed.pages != 0 => first(),
 
-        (None, Some(stood)) if pressed.goes.are_any() => aloud::toward(
+        (None, Some(stood)) if goes.are_any() => aloud::toward(
             stood.at.center(),
-            pressed.goes,
+            goes,
             places
                 .iter()
                 .enumerate()
@@ -779,9 +826,10 @@ fn goes_by_keys(
         (None, _) => None,
     };
 
-    if let Some(to) = goes.map(|to| &places[to]) {
+    if let Some(to) = to.map(|to| &places[to]) {
         canvas.brings_into_view(to.at);
-        asked.push(Asked::Choose(to.id.clone()));
+        steered.chooses = Some(to.id.clone());
+        steered.adds = pressed.adds.are_any();
     }
 
     if pressed.zooms != 0 {
@@ -793,21 +841,22 @@ fn goes_by_keys(
         );
     }
 
-    let Some((id, placed)) = stood.and_then(|place| Some((place.id, place.boxed?))) else {
-        return;
+    let Some((place, [x, y])) = stood.and_then(|place| Some((place, place.lies?))) else {
+        return steered;
     };
 
     if pressed.moves.are_any() {
-        let [x, y] = placed.at;
         let by = vec2(pressed.moves.right as f32, pressed.moves.down as f32) * NUDGED_BY;
 
-        canvas.brings_into_view(canvas.box_at([x + by.x, y + by.y]));
-        asked.push(Asked::Moves(id.clone(), [x + by.x, y + by.y]));
+        canvas.brings_into_view(place.at.translate(by * canvas.zoom));
+        steered.moves = Some((place.id.clone(), [x + by.x, y + by.y]));
     }
 
-    if pressed.opens && placed.of.opens.is_some() {
-        asked.push(Asked::Open(id.clone()));
+    if pressed.opens && place.opens {
+        steered.opens = Some(place.id.clone());
     }
+
+    steered
 }
 
 fn lines<'a>(

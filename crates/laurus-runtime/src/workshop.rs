@@ -9,6 +9,7 @@ use std::{
 use laurus_asset::{Library, Made, SurfaceWorked, files};
 use laurus_core::{Property, span};
 use laurus_render::{CodeId, SurfaceCode, VOCABULARY};
+use laurus_scene::{ByNodes, Resolved};
 use laurus_shader::{Desk, Message, Severity, Sources, Vocabulary, version_of, worked_out};
 use parking_lot::Mutex;
 
@@ -76,6 +77,31 @@ fn text_at(path: &Path) -> Option<Vec<u8>> {
         .ok()?;
 
     Some(text)
+}
+
+pub fn drafts_by_nodes(resolved: &Resolved) -> Result<CodeDrafts> {
+    let Some(ByNodes { file, told }) = &resolved.by_nodes else {
+        return Ok(CodeDrafts::new());
+    };
+
+    match told {
+        Ok(told) => Ok(CodeDrafts::from([(file.clone(), told.text.clone())])),
+
+        Err(fault) => Err(Error::NodesDoNotWork {
+            file: file.clone(),
+            fault: Box::new(fault.clone()),
+        }),
+    }
+}
+
+impl Looked {
+    pub fn that_does_not_work(file: &str, error: Error) -> Self {
+        Self {
+            at: BTreeSet::from([file.to_owned()]),
+            messages: error.messages_of_code(),
+            found: Err(error),
+        }
+    }
 }
 
 impl Texts<'_> {

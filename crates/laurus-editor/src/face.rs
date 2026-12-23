@@ -141,6 +141,19 @@ fn cut_short_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
     cut
 }
 
+#[cfg(test)]
+fn covered_by(shapes: &[egui::epaint::ClippedShape]) -> Vec<Rect> {
+    let filled = |clipped: &egui::epaint::ClippedShape| match &clipped.shape {
+        egui::Shape::Rect(plate) if plate.fill.is_opaque() => {
+            Some(plate.rect.intersect(clipped.clip_rect))
+        }
+
+        _ => None,
+    };
+
+    shapes.iter().filter_map(filled).collect()
+}
+
 fn shown_by(texture: TextureId) -> Shows {
     match texture {
         TextureId::Managed(id) => Shows::Sheet(SheetId(id)),
@@ -189,6 +202,8 @@ pub struct Face {
     pub said: Vec<(String, Rect)>,
     #[cfg(test)]
     pub cut_short: Vec<String>,
+    #[cfg(test)]
+    pub covered: Vec<Rect>,
     #[cfg(test)]
     pub textures: std::collections::BTreeSet<TextureId>,
     corners: Vec<Corner>,
@@ -423,6 +438,8 @@ impl Default for Face {
             #[cfg(test)]
             cut_short: Vec::new(),
             #[cfg(test)]
+            covered: Vec::new(),
+            #[cfg(test)]
             textures: std::collections::BTreeSet::new(),
             corners: Vec::new(),
             indices: Vec::new(),
@@ -534,6 +551,7 @@ impl Face {
         {
             self.said = said_in(&output.shapes);
             self.cut_short = cut_short_in(&output.shapes);
+            self.covered = covered_by(&output.shapes);
             self.said.extend(self.context.data_mut(|data| {
                 mem::take(&mut data.get_temp_mut_or_default::<look::Named>(Id::NULL).0)
             }));
@@ -1001,6 +1019,7 @@ mod tests {
             caps: Caps::default(),
             pasted: None,
             pasted_from_the_selection: pasted_from_the_selection.map(str::to_owned),
+            picture_pasted: None,
             asked_aloud: None,
             watched: None,
         };

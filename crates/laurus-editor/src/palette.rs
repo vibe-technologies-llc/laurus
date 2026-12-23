@@ -15,7 +15,7 @@ use crate::{
     settings::{Section, TOOLS},
 };
 
-mod sought;
+pub mod sought;
 
 use sought::Matched;
 pub use sought::matched;

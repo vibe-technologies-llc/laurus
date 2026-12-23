@@ -1,0 +1,30 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 24.0
+sun_bearing = 218.0
+
+[entities.eyes]
+place = { at = [0.5, 1.45, 5.6], pitch = -13.0 }
+view.field = 34.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model = { file = "models/ground.glb", wears = "materials/mossy-tiles.toml" }
+
+[entities.car]
+place = { at = [-0.9, 0.6, -1.4], bearing = 62.0 }
+model = { file = "models/car.glb", wears = "car-0: materials/rusted.toml" }
+
+[entities.barrel]
+place = { at = [2.15, 0.45, 0.3], bearing = 40.0 }
+model = { file = "models/barrel.glb", wears = "materials/rusted-red.toml" }
+
+[entities.buoy]
+place = { at = [0.95, 0.5, 1.5], bearing = 30.0 }
+model = { file = "models/ball.glb", wears = "materials/rusted.toml" }
+
+[entities.stone]
+place = { at = [2.9, 0.5, -1.5], bearing = 10.0 }
+model = { file = "models/ball.glb", wears = "materials/mossy-tiles.toml" }

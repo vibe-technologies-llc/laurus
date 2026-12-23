@@ -63,6 +63,7 @@ struct FittingRoom {
     fitted: Option<Fitted>,
     is_asked: bool,
     looked_at: f64,
+    shown_in: u64,
 }
 
 #[derive(Clone)]
@@ -128,7 +129,7 @@ pub struct Pictured {
     lent: Option<(Gpu, PathBuf)>,
     pictures: Option<Worker>,
     portraits: Option<Worker>,
-    fitting: FittingRoom,
+    fitting: BTreeMap<String, FittingRoom>,
     #[cfg(test)]
     pub made: Vec<Made>,
 }
@@ -142,7 +143,7 @@ impl Default for Pictured {
             lent: None,
             pictures: None,
             portraits: None,
-            fitting: FittingRoom::default(),
+            fitting: BTreeMap::new(),
             #[cfg(test)]
             made: Vec::new(),
         }
@@ -429,7 +430,8 @@ impl Pictured {
     }
 
     pub fn is_waiting(&self) -> bool {
-        self.fitting.is_asked || self.held.values().any(|held| held.is_asked)
+        self.fitting.values().any(|room| room.is_asked)
+            || self.held.values().any(|held| held.is_asked)
     }
 
     fn worker(&mut self, kind: Kind) -> Option<&Worker> {
@@ -491,6 +493,8 @@ impl Pictured {
             self.takes(context, came);
         }
 
+        self.fitting
+            .retain(|_, room| room.is_asked || room.shown_in + 1 >= self.frame);
         self.keeps_within_its_bytes();
     }
 
@@ -505,7 +509,9 @@ impl Pictured {
             Whose::Tile(path) => path,
 
             Whose::Fit(fit) => {
-                self.fitting.takes(context, fit, answer);
+                if let Some(room) = self.fitting.get_mut(&fit.file) {
+                    room.takes(context, fit, answer);
+                }
 
                 return;
             }
@@ -654,8 +660,14 @@ impl Pictured {
     }
 
     pub fn fits(&mut self, now: f64, fit: Fit, roots: &Roots) -> Look {
-        let is_to_be_asked = self.fitting.lacks(now, &fit);
-        let look = self.fitting.look(&fit);
+        let frame = self.frame;
+        let file = fit.file.clone();
+        let room = self.fitting.entry(file.clone()).or_default();
+
+        room.shown_in = frame;
+
+        let is_to_be_asked = room.lacks(now, &fit);
+        let look = room.look(&fit);
 
         if is_to_be_asked && let Some(worker) = self.worker(Kind::Material) {
             let asked = Asked {
@@ -668,7 +680,11 @@ impl Pictured {
                 is_a_fit: true,
             };
 
-            self.fitting.is_asked = worker.asks.send(asked).is_ok();
+            let is_asked = worker.asks.send(asked).is_ok();
+
+            if let Some(room) = self.fitting.get_mut(&file) {
+                room.is_asked = is_asked;
+            }
         }
 
         look
@@ -709,7 +725,7 @@ impl FittingRoom {
         self.is_asked = false;
 
         let is = match answer.image {
-            Ok(image) => shown(context, "the material in the inspector", image),
+            Ok(image) => shown(context, format!("the material {}", fit.file), image),
             Err(unpictured) => Is::Unpictured(unpictured),
         };
 

@@ -39,6 +39,8 @@ pub enum NotTaken {
     OfNoKind,
     #[error("this field takes another kind of file")]
     OfAnotherKind,
+    #[error("what was copied is no picture that can be read")]
+    IsNoPictureCopied,
     #[error("it stands in no scene by itself, and is set in a field of a part")]
     IsSetInAField,
     #[error("it is a sky, which the whole scene has: let it go over the view to set it")]

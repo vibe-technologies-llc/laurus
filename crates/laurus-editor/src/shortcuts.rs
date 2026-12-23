@@ -17,7 +17,7 @@ use crate::{
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 3] = [
+pub const HELD: [(&str, &[Does]); 4] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -51,6 +51,27 @@ pub const HELD: [(&str, &[Does]); 3] = [
         ],
     ),
     (
+        "The nodes of a material, once Tab stops at them",
+        &[
+            ("Go to the node that way", "Arrows"),
+            ("Choose more on the way", "Shift and arrows"),
+            ("Move what is chosen", "Ctrl and arrows"),
+            ("Search for a node and add it", "A"),
+            ("Choose all", "Ctrl+A"),
+            (
+                "Copy, cut and paste, a picture too",
+                "Ctrl+C, Ctrl+X, Ctrl+V",
+            ),
+            ("Duplicate", "Ctrl+D"),
+            ("Group", "Ctrl+G"),
+            ("Take the group apart", "Ctrl+Shift+G"),
+            ("Go into the group, and out of it", "Enter, Backspace"),
+            ("Delete", "Delete"),
+            ("Fit it in the view", "F"),
+            ("Go nearer and further", "+, -"),
+        ],
+    ),
+    (
         "A script, and the game that stands still in it",
         &[
             ("Stop at the line, or not", "F9"),
@@ -62,6 +83,63 @@ pub const HELD: [(&str, &[Does]); 3] = [
         ],
     ),
 ];
+
+fn works_on_the_nodes(ui: &Ui, bench: &mut Bench) {
+    let handed: Vec<Heard> = ui.input(|input| {
+        input
+            .events
+            .iter()
+            .filter(|event| matches!(event, Heard::Copy | Heard::Cut | Heard::Paste(_)))
+            .cloned()
+            .collect()
+    });
+
+    for event in handed {
+        if let Heard::Paste(text) = &event {
+            bench.pastes_among_the_nodes(text);
+
+            continue;
+        }
+
+        if let Some(text) = bench.copies_the_chosen_nodes() {
+            ui.ctx().copy_text(text);
+
+            if event == Heard::Cut {
+                bench.deletes_the_chosen_nodes();
+            }
+        }
+    }
+
+    let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::G) {
+        bench.takes_the_chosen_groups_apart();
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::G) {
+        bench.groups_the_chosen_nodes();
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::D) {
+        bench.duplicates_the_chosen_nodes();
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::A) {
+        bench.chooses_every_node();
+    }
+
+    if !bench.noding.chosen.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
+        bench.deletes_the_chosen_nodes();
+    }
+
+    if pressed(Modifiers::NONE, Pressed::A) {
+        bench.noding.asks_to_add(None, None);
+    }
+
+    if pressed(Modifiers::NONE, Pressed::F) {
+        bench.noding.fits = true;
+    }
+}
 
 pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     const REDOES: [(Modifiers, Pressed); 2] = [
@@ -146,6 +224,12 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         && let Some(document) = &mut bench.document
     {
         document.undo();
+    }
+
+    if bench.noding.is_worked_in {
+        works_on_the_nodes(ui, bench);
+
+        return;
     }
 
     let handed = ui.input(|input| {

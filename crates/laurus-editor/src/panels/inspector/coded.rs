@@ -1,7 +1,7 @@
 use egui::{RichText, Ui};
 use laurus_core::{Property, PropertyKind};
 use laurus_runtime::Severity;
-use laurus_scene::{Kind, Material, MaterialFile, Resolved, Value, Values};
+use laurus_scene::{Kind, Material, MaterialFile, Resolved, Value, Values, nodes::is_held};
 
 use super::{Edited, label_in, lets_go};
 use crate::{
@@ -157,7 +157,7 @@ fn unheeded_row(ui: &mut Ui, name: &str) -> Option<Set> {
     })
 }
 
-pub fn says_what_is_wrong(ui: &mut Ui, known: &Known, (file, asks): (&str, &mut Vec<Ask>)) {
+pub fn says_what_is_wrong(ui: &mut Ui, known: &Known, (opens, asks): (&Ask, &mut Vec<Ask>)) {
     for message in known.says.iter().take(MOST_SAID) {
         let colour = match message.severity {
             Severity::Error => look::WRONG,
@@ -167,10 +167,13 @@ pub fn says_what_is_wrong(ui: &mut Ui, known: &Known, (file, asks): (&str, &mut 
 
         if ui
             .add(egui::Label::new(said).wrap().sense(egui::Sense::click()))
-            .on_hover_text("Click to open the code")
+            .on_hover_text(match opens {
+                Ask::OpenNodes(_) => "Click to open the nodes",
+                _ => "Click to open the code",
+            })
             .clicked()
         {
-            asks.push(Ask::OpenScript(file.to_owned()));
+            asks.push(opens.clone());
         }
     }
 
@@ -193,7 +196,10 @@ pub fn rows(
 
     ui.spacing_mut().item_spacing.y = look::SMALL;
 
-    for property in properties {
+    for property in properties
+        .iter()
+        .filter(|property| !is_held(&property.name))
+    {
         set = row(ui, property, (own.values(), &whole.values), bench).or(set);
     }
 

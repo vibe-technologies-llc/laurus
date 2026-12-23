@@ -1,6 +1,8 @@
 use std::{error::Error as _, path::Path, sync::LazyLock};
 
-use egui::{ComboBox, Id as Salt, RichText, Role, ScrollArea, Sense, Ui, UiBuilder, vec2};
+use egui::{
+    Align, ComboBox, Id as Salt, Layout, RichText, Role, ScrollArea, Sense, Ui, UiBuilder, vec2,
+};
 use laurus_scene::{Material, Part as _, Parts, Registry};
 
 use super::{
@@ -9,25 +11,27 @@ use super::{
     fields, headline_in, picker, within,
 };
 use crate::{
-    bench::{Ask, Bench},
+    bench::{Ask, Bench, CODE},
     files::Kind,
     glyph::Icon,
     look::{self, Blank},
-    panels::files::shows_a_picture,
+    panels::{files::shows_a_picture, nodes::MAKES_IT_OF_NODES},
     pictured::{Fit, Look, Pictured},
 };
 
 const A_BALL: &str = "A ball";
 pub const SHOWN_ON: &str = "What the material is shown on";
 pub const CLOSES_IT: &str = "Close the material";
+pub const OPENS_ITS_NODES: &str = "Open its nodes";
 pub const FINDS_IT: &str = "Show it among the files";
 const HIGHEST_OF_ITS_PICTURE: f32 = 208.0;
 const SHARE_OF_ITS_PICTURE: f32 = 0.62;
+const LEAST_WIDE_FOR_BOTH_IN_A_ROW: f32 = 224.0;
 const WHAT_IT_IS: &str = "How a surface looks. Drop it on what is to wear it.";
 
 static OF_A_MATERIAL: LazyLock<Registry> = LazyLock::new(|| Registry::default().with::<Material>());
 
-fn name_of(file: &str) -> String {
+pub fn name_of(file: &str) -> String {
     Path::new(file).file_stem().map_or_else(
         || file.to_owned(),
         |stem| stem.to_string_lossy().into_owned(),
@@ -79,7 +83,7 @@ fn heading(ui: &mut Ui, file: &str) -> Option<Pressed> {
     pressed
 }
 
-fn seen_on(ui: &mut Ui, bench: &mut Bench) {
+pub fn seen_on(ui: &mut Ui, bench: &mut Bench) {
     let mut on = bench.material_on.clone();
 
     let said = on.as_deref().map_or_else(|| A_BALL.to_owned(), name_of);
@@ -106,7 +110,7 @@ fn seen_on(ui: &mut Ui, bench: &mut Bench) {
     bench.material_on = on;
 }
 
-fn picture(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured) {
+pub fn picture(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured) {
     let is_there = |on: &String| bench.files.of(Kind::Model).any(|found| found.file == *on);
 
     bench.material_on = bench.material_on.take().filter(is_there);
@@ -161,6 +165,35 @@ fn picture(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured) 
     }
 }
 
+fn offers_its_nodes(ui: &mut Ui, bench: &mut Bench, file: &str) {
+    let is_made_of_nodes = bench
+        .document
+        .as_ref()
+        .and_then(|document| document.material(file))
+        .is_some_and(|material| material.nodes().is_some());
+    let goes_by_code = bench
+        .in_whole_is(file)
+        .and_then(|known| known.is.as_ref().ok())
+        .is_some_and(|resolved| !resolved.material.code.is_empty());
+
+    if is_made_of_nodes {
+        if ui
+            .button((Icon::Hierarchy.atom(), OPENS_ITS_NODES))
+            .clicked()
+        {
+            bench.asks.push(Ask::OpenNodes(file.to_owned()));
+        }
+    } else if !goes_by_code
+        && ui
+            .button((Icon::Hierarchy.atom(), MAKES_IT_OF_NODES))
+            .on_hover_text("What it says now becomes the first of its nodes")
+            .clicked()
+    {
+        bench.makes_it_of_nodes(file);
+        bench.asks.push(Ask::OpenNodes(file.to_owned()));
+    }
+}
+
 fn says_why_it_is_not_whole(ui: &mut Ui, why: &laurus_runtime::Error) {
     let mut said = why.to_string();
     let mut cause = why.source();
@@ -197,9 +230,15 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
         .material_in_whole()
         .and_then(|known| known.is.as_ref().ok())
         .cloned();
-    let whole = resolved
-        .as_ref()
-        .map(|resolved| Parts::from([(Material::NAME.to_owned(), resolved.material.written())]));
+    let whole = resolved.as_ref().map(|resolved| {
+        let mut written = resolved.material.written();
+
+        if resolved.by_nodes.is_some() {
+            written.remove(CODE);
+        }
+
+        Parts::from([(Material::NAME.to_owned(), written)])
+    });
     let by_code = resolved
         .as_ref()
         .filter(|resolved| !resolved.material.code.is_empty());
@@ -236,7 +275,19 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
             within(ui, look::GAP, |ui| {
                 pressed = heading(ui, file);
                 picture(ui, bench, file, pictured);
-                seen_on(ui, bench);
+
+                if ui.available_width() < LEAST_WIDE_FOR_BOTH_IN_A_ROW {
+                    seen_on(ui, bench);
+                    offers_its_nodes(ui, bench, file);
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            offers_its_nodes(ui, bench, file);
+                            seen_on(ui, bench);
+                        });
+                    });
+                }
+
                 ui.label(RichText::new(WHAT_IT_IS).small().color(look::QUIET));
 
                 if let Some(Err(why)) = bench.material_in_whole().map(|known| known.is.as_ref()) {
@@ -244,11 +295,14 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
                 }
 
                 if let Some((resolved, known)) = by_code.zip(known.as_ref()) {
-                    coded::says_what_is_wrong(
-                        ui,
-                        known,
-                        (&resolved.material.code, &mut bench.asks),
-                    );
+                    let code = resolved.material.code.clone();
+                    let opens = if resolved.by_nodes.is_some() {
+                        Ask::OpenNodes(code)
+                    } else {
+                        Ask::OpenScript(code)
+                    };
+
+                    coded::says_what_is_wrong(ui, known, (&opens, &mut bench.asks));
                 }
             });
 

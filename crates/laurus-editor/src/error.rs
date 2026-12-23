@@ -31,7 +31,7 @@ pub enum Error {
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
     #[error(
-        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, profiler, packs, free, motion, mind, timeline or clips"
+        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, profiler, packs, free, motion, mind, nodes, timeline or clips"
     )]
     NoSuchPane { word: String },
     #[error("{word} is no workspace of the editor; it has build, animate, script and measure")]

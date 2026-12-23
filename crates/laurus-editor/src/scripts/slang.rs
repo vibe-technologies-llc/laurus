@@ -103,7 +103,7 @@ const fn of(
     }
 }
 
-pub const SHELVES: [Shelf; 6] = [
+pub const SHELVES: [Shelf; 7] = [
     Shelf {
         named: "What is written",
         words: &[
@@ -249,6 +249,36 @@ pub const SHELVES: [Shelf; 6] = [
             ),
             of(
                 "Place",
+                "raisedBy",
+                "float3 raisedBy(float here, float right, float down, float metres)",
+                "The normal, leant as a height rises to the places stepped to: the height here, at stepped(0) and at stepped(1), and how many metres a height of 1 is.",
+            ),
+            of(
+                "Place",
+                "stepped",
+                "Place stepped(uint side)",
+                "The place a step along the surface, 0 across and 1 down, to look how what is worked out there differs.",
+            ),
+            of(
+                "Place",
+                "facedBy",
+                "float2 facedBy(float3 leaned, float sharpness)",
+                "How squarely that way faces the eye, and its edge where it turns away.",
+            ),
+            of(
+                "Place",
+                "varied",
+                "float3 varied()",
+                "The place on the thing itself, moved elsewhere for each thing, so that two of them differ.",
+            ),
+            of(
+                "Place",
+                "chance",
+                "float chance()",
+                "A number from 0 to 1 of the thing's own, the same all over it.",
+            ),
+            of(
+                "Place",
                 "ofTheWorld",
                 "Sides ofTheWorld(float turnsAMetre)",
                 "Pictures laid from three sides by the place in the world, for what has no coordinates.",
@@ -323,6 +353,12 @@ pub const SHELVES: [Shelf; 6] = [
                 "bool isGiven()",
                 "Whether the wearer has given the picture.",
             ),
+            of(
+                "Picture",
+                "reliefAt",
+                "float4 reliefAt(Spot spot)",
+                "A picture of relief there, and an even surface where none is given.",
+            ),
             alone(
                 "Sides",
                 "Sides sides",
@@ -339,6 +375,12 @@ pub const SHELVES: [Shelf; 6] = [
                 "shares",
                 "float3 shares",
                 "How much of each side is seen, which adds up to one.",
+            ),
+            of(
+                "Sides",
+                "leaned",
+                "float3 leaned(Place place, Picture relief, float strength)",
+                "The normal, leant as a picture of relief says from each side by its share.",
             ),
         ],
     },
@@ -386,6 +428,16 @@ pub const SHELVES: [Shelf; 6] = [
                 "float3 glow",
                 "The light it gives, in nits. It is found by light that happens on it and never aimed at.",
             ),
+            alone(
+                "surfaced",
+                "Surface surfaced(float3 colour, float metal, float roughness, float reflectance, float occlusion, float3 normal, float3 glow)",
+                "A whole surface said at once.",
+            ),
+            alone(
+                "layered",
+                "Surface layered(Surface under, Surface over, float share)",
+                "One surface laid over another by a share from 0 to 1.",
+            ),
         ],
     },
     Shelf {
@@ -405,6 +457,46 @@ pub const SHELVES: [Shelf; 6] = [
                 "scattered",
                 "float scattered(float3 cell)",
                 "A number from 0 to 1 that differs from one whole cell to the next.",
+            ),
+            alone(
+                "grained",
+                "float grained(float3 at, uint octaves, float width)",
+                "The same as rough, from 0 to 1, with what is finer than the width faded out.",
+            ),
+            alone(
+                "celled",
+                "float3 celled(float3 at)",
+                "Space parted among points strewn about: how far to the nearest, how far to the edge of its cell, and a number of the cell's own.",
+            ),
+        ],
+    },
+    Shelf {
+        named: "Arithmetic",
+        words: &[
+            alone(
+                "divided",
+                "float divided(float one, float other)",
+                "One by the other, and nothing where the other is nothing. As float2 and float3 too.",
+            ),
+            alone(
+                "remainder",
+                "float remainder(float one, float other)",
+                "What is left after dividing, never below nothing. As float2 and float3 too.",
+            ),
+            alone(
+                "powered",
+                "float powered(float one, float by)",
+                "To a power, and nothing below nothing. As float2 and float3 too.",
+            ),
+            alone(
+                "remapped",
+                "float remapped(float value, float2 from, float2 to, bool isHeld)",
+                "A number stretched from one range over another, and held within it where it is told to be.",
+            ),
+            alone(
+                "ramped",
+                "float3 ramped(float at, bool isEased, float4 stops[COUNT])",
+                "What stands at a place along stops: each its place and three numbers.",
             ),
         ],
     },

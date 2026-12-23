@@ -1113,6 +1113,71 @@ fn a_material_written_as_it_is_described_is_among_the_files_and_worn() {
     client.ends_well();
 }
 
+#[test]
+fn a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at_its_node() {
+    const STONE: &str = "materials/stone.toml";
+
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let described = client.does("describe_parts", json!({ "parts": ["nodes"] }));
+    let nodes = &described["parts"][0];
+    let example = nodes["an_example"].as_str().expect("an example");
+    let is_a_sort = |name: &str| {
+        let mut sorts = nodes["sorts"].as_array().expect("sorts").iter();
+
+        sorts.any(|sort| sort["is"] == name)
+    };
+
+    assert!(is_a_sort("cells") && is_a_sort("layer"));
+
+    let path = scratch.project().join(STONE);
+    let models = scratch.project().join("models");
+
+    fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    fs::create_dir_all(&models).expect("a folder");
+    fs::write(models.join("box.glb"), Plain::Box.as_glb()).expect("a model");
+    fs::write(&path, example).expect("a material");
+
+    client.does(
+        "change_scene",
+        json!({
+            "scene": STREET,
+            "changes": [{ "do": "set", "entities": ["post"], "parts": { "model": { "file": "models/box.glb", "wears": STONE } } }],
+        }),
+    );
+
+    let shot = json!({ "scene": STREET, "width": 64, "height": 64 });
+    let is_told_wrong = |told: &Value| told["log"].to_string().contains(STONE);
+
+    let right = client.does("capture", shot.clone());
+
+    assert!(!is_told_wrong(&right), "{}", right["log"]);
+
+    let wrong = example.replace("surface = \"look\"", "surface = \"lock\"");
+
+    fs::write(&path, wrong).expect("a material");
+
+    let began = Instant::now();
+    let told = loop {
+        let told = client.does("capture", shot.clone());
+
+        if is_told_wrong(&told) {
+            break told;
+        }
+
+        assert!(began.elapsed() < ANSWERED_WITHIN, "{told}");
+    };
+
+    assert!(told["log"].to_string().contains("lock"), "{}", told["log"]);
+
+    client.ends_well();
+}
+
 fn a_project_with_things_in_the_air() -> Scratch {
     let scratch = Scratch::made();
     let models = scratch.project().join("models");

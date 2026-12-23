@@ -5,6 +5,7 @@ use toml::Table;
 use crate::{
     error::{Error, Result},
     header::{headed, is_headed_as, undated},
+    nodes::{As, Fault, Nodes, Told},
     part::{Look, Part},
     spelt::{Fields, Spelling, written_as_spelt},
     value::{Field, Kind, Step, Value},
@@ -20,9 +21,11 @@ const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const TIMES: Kind = Kind::number(0.001, 1e4, "×");
 const PICTURES: Kind = Kind::number(-1e4, 1e4, "");
 const VALUES: &str = "values";
+const NODES: &str = "nodes";
+const CODE: &str = "code";
 const NAME_A_FILE: [&str; 7] = [
     AFTER,
-    "code",
+    CODE,
     "colour_picture",
     "finish_picture",
     "relief_picture",
@@ -121,6 +124,13 @@ pub struct MaterialFile {
     says: Material,
     spelt: Fields,
     values: Values,
+    nodes: Option<Nodes>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ByNodes {
+    pub file: String,
+    pub told: std::result::Result<Told, Fault>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -128,6 +138,7 @@ pub struct Resolved {
     pub material: Material,
     pub values: Values,
     pub made_after: Vec<String>,
+    pub by_nodes: Option<ByNodes>,
 }
 
 fn looks_said_in(table: &Table) -> Fields {
@@ -162,6 +173,14 @@ fn values_taken_from(table: &mut Table) -> Result<Values> {
         .collect()
 }
 
+fn nodes_taken_from(table: &mut Table) -> Result<Option<Nodes>> {
+    match table.remove(NODES) {
+        None => Ok(None),
+        Some(toml::Value::Table(said)) => Nodes::read(said).map(Some),
+        Some(_) => Err(Error::NodesAreNoTable),
+    }
+}
+
 impl Material {
     pub fn said_though_worked_out_by_code(&self) -> Option<&'static str> {
         [
@@ -193,7 +212,7 @@ impl MaterialFile {
         Self {
             says,
             spelt,
-            values: Values::new(),
+            ..Self::default()
         }
     }
 
@@ -211,12 +230,14 @@ impl MaterialFile {
         let mut table = undated(text, KIND, Self::STEPS)?;
 
         let values = values_taken_from(&mut table)?;
+        let nodes = nodes_taken_from(&mut table)?;
         let says = Material::read(&table).map_err(|source| Error::MaterialSaysWrong { source })?;
 
         Ok(Self {
             says,
             spelt: looks_said_in(&table),
             values,
+            nodes,
         })
     }
 
@@ -231,6 +252,10 @@ impl MaterialFile {
                 .collect();
 
             table.insert(VALUES.to_owned(), values.into());
+        }
+
+        if let Some(nodes) = &self.nodes {
+            table.insert(NODES.to_owned(), nodes.table().into());
         }
 
         table
@@ -283,6 +308,22 @@ impl MaterialFile {
         Ok(())
     }
 
+    pub const fn nodes(&self) -> Option<&Nodes> {
+        self.nodes.as_ref()
+    }
+
+    pub fn is_made_of(&mut self, nodes: Option<Nodes>) {
+        self.nodes = nodes;
+    }
+
+    fn names_its_code(&self) -> bool {
+        self.spelt.contains(CODE)
+    }
+
+    pub fn is_of_its_nodes(&self) -> bool {
+        self.nodes.is_some() && self.says.code.is_empty()
+    }
+
     pub fn leaves_a_value_unsaid(&mut self, name: &str) {
         self.values.remove(name);
     }
@@ -324,6 +365,16 @@ impl MaterialFile {
             }
         }
 
+        taken.nodes = match (&self.nodes, &before.nodes, &theirs.nodes) {
+            (_, before, theirs) if before == theirs => taken.nodes,
+
+            (Some(mine), Some(before), Some(theirs)) => {
+                Some(mine.taking_what_changed(before, theirs))
+            }
+
+            (_, _, theirs) => theirs.clone(),
+        };
+
         taken
     }
 
@@ -338,6 +389,7 @@ impl MaterialFile {
                 Value::Text(file) if !file.is_empty() => Some(file.clone()),
                 _ => None,
             }))
+            .chain(self.nodes.iter().flat_map(Nodes::files))
     }
 
     pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
@@ -357,6 +409,10 @@ impl MaterialFile {
             {
                 *file = anew;
             }
+        }
+
+        if let Some(nodes) = &mut renamed.nodes {
+            nodes.calls_files(&called);
         }
 
         (renamed != *self).then_some(renamed)
@@ -400,21 +456,52 @@ pub fn resolved<Lacks: From<Error>>(
         after = further;
     }
 
-    let values = beneath
-        .iter()
-        .rev()
-        .chain([&own])
-        .flat_map(|file| file.values.clone())
+    let files: Vec<(&str, &MaterialFile)> = [(file, &own)]
+        .into_iter()
+        .chain(made_after.iter().map(String::as_str).zip(&beneath))
         .collect();
+    let lies_at = files
+        .iter()
+        .position(|(_, file)| file.is_of_its_nodes() || file.names_its_code())
+        .filter(|at| files[*at].1.is_of_its_nodes());
+
+    let by_nodes = lies_at.and_then(|at| {
+        let (named, of) = files[at];
+
+        Some(ByNodes {
+            file: named.to_owned(),
+            told: of.nodes()?.told(As::Worn),
+        })
+    });
+
+    let mut values = Values::new();
+
+    for (at, (_, file)) in files.iter().enumerate().rev() {
+        if lies_at == Some(at)
+            && let Some(Ok(told)) = by_nodes.as_ref().map(|by| &by.told)
+        {
+            values.extend(told.values.clone());
+        }
+
+        values.extend(file.values.clone());
+    }
+
     let beneath: Vec<(&Material, Spelling<'_>)> = beneath
         .iter()
         .map(|other| (&other.says, Spelling::by(&other.spelt)))
         .collect();
 
+    let mut material = own.says.worn_over(Spelling::by(&own.spelt), &beneath);
+
+    if let Some(by) = &by_nodes {
+        material.code.clone_from(&by.file);
+    }
+
     Ok(Resolved {
-        material: own.says.worn_over(Spelling::by(&own.spelt), &beneath),
+        material,
         values,
         made_after,
+        by_nodes,
     })
 }
 

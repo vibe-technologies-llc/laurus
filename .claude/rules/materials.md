@@ -1,6 +1,7 @@
 ---
 paths:
-  - "crates/laurus-scene/src/{material,wears}.rs"
+  - "crates/laurus-scene/src/{material,nodes,wears}.rs"
+  - "crates/laurus-scene/src/nodes/**"
   - "crates/laurus-runtime/src/{materials,models,portrait,workshop}.rs"
   - "crates/laurus-runtime/src/materials/**"
   - "crates/laurus-runtime/src/portrait/**"
@@ -15,7 +16,7 @@ paths:
   - "crates/laurus-editor/src/**"
   - "scenes/materials/**"
   - "scenes/shaders/**"
-  - "scenes/{dressed,worked}.toml"
+  - "scenes/{dressed,wired,worked}.toml"
 ---
 
 # Materials of a project's own
@@ -214,10 +215,108 @@ scripts should not open it either.
   below them and can be taken away. What is wrong is said above, with the rows of the last that compiled kept
   (`code_that_no_longer_compiles_says_why_beside_the_material_and_keeps_its_rows`).
 - **A material is given code by the plus in its empty Code row** (`WRITES_ITS_CODE`): a text beside it that begins as the material was, with its values and
-  pictures as properties (`a_material_is_worked_out_by_code_that_begins_as_the_material_was`). A pen opens one that is there.
+  pictures as properties (`a_material_is_worked_out_by_code_that_begins_as_the_material_was`). A pen opens one that is there. One made of nodes is taken over
+  as Slang there instead (*A surface made of nodes*).
 - **It is written in the pane the scripts are** (`editor.md`, *The Scripts pane*), checked as it is typed and worn once it is saved. What the compiler says stands on its
   line, and among the messages (`what_the_compiler_says_stands_beside_the_text_as_it_is_typed_and_goes_once_mended`).
 - **A text that works out no surface, and is there for others to import, is checked through one that imports it**
   (`text_that_others_import_is_checked_through_what_imports_it`); where none does, nothing is said of it.
 - **One moved in the Files pane is named where it went by the materials** (`code_moved_among_the_files_is_named_where_it_went_by_its_material`), and not by the texts that import it:
   the compiler then says what is not there.
+
+## A surface made of nodes
+
+A material may be made of nodes joined by wires on a canvas, and what they come to is a text of Slang as one a person writes: what is said above of
+code, its cost and what it cannot do holds for it. `scenes/wired.toml` wears two such materials, and one made after another.
+
+```toml
+laurus = "material"
+version = 1
+
+[nodes.paint]
+is = "colour"
+lies = [-496.0, 0.0]
+usual = [0.03, 0.09, 0.16]
+hint = "What it is painted with"
+
+[nodes.end]
+is = "end"
+colour = "paint"
+roughness = 0.4
+```
+
+### What the file says
+
+- **The nodes stand in the material's own file, under `[nodes]`** (`Nodes`, `laurus-scene`), a table a node by its name: what it `is`, where it `lies` on the
+  canvas, its settings, and what each socket takes. A text there is a wire, `node` or `node.output` past the first of those it gives
+  (`a_wire_names_what_it_comes_out_of_only_past_the_first`), and a number or a list is the socket's own value. So wires are read in a diff where they end, a file says only what is not
+  usual, and one written by hand without places is laid out by what reads what (`nodes_that_say_no_place_are_laid_before_what_reads_them_and_beside_nothing`).
+- **The Slang is derived and never stored.** `Nodes::told` writes the same text for the same graph, a line a node called as the node is
+  (`the_same_graph_gives_the_same_text_with_a_line_a_node_called_as_it_is`). It is cooked, kept, exported and packed as any text is.
+- **A number changed is a value and no compile.** What is worn (`As::Worn`) reads each number of the graph from the row of the material, so that dragging one
+  is a row written, and only another wire, sort or choice is another text
+  (`a_number_changed_is_a_value_changed_and_no_other_text_and_a_wire_changed_is_another`,
+  `a_number_of_a_node_changes_the_picture_at_once_and_a_wire_once_it_is_compiled`). Past `MOST_WORDS_HELD` numbers stand in the text and are compiled
+  (`a_graph_of_more_numbers_than_can_be_held_is_worn_all_the_same`). What is read (`As::Read`) says them where they are, for a person, and is the same picture
+  (`a_graph_told_as_slang_to_be_read_is_the_same_picture`).
+- **A number, a colour, a switch and a picture are properties**, by their names, with their hint and range. One that says `offered = false` is the graph's own business: no row, and no `[values]` reaches it
+  (`a_picture_that_is_not_offered_is_no_property_anyone_can_name`). A material made after another sets what it offers and copies nothing of the graph
+  (`a_material_made_after_one_of_nodes_sets_what_it_offers_and_nothing_else_of_it`). Such a row set on the material of the nodes itself changes the
+  node, so one number is never said in two places (`what_a_node_offers_is_a_row_of_the_material_and_changes_the_node`).
+- **In a chain the nearest file with code or nodes counts, and in one file `code` stands before the nodes**, which are then kept aside
+  (`code_said_in_the_same_file_counts_and_the_nodes_are_kept_aside`).
+- **A file changed elsewhere is taken up a node at a time**, as fields are (`a_node_changed_elsewhere_is_taken_beside_one_changed_here`).
+
+### What joins what
+
+- **A wire carries one kind** (`Carries`): a number, two, three, a colour, a switch, a picture, a spot on pictures, three sides, or a surface. A socket takes its own and what
+  widens without a guess: a number into two, three or a colour, two into three, three and a colour into each other, a switch into a number, a spot into two or three. Nothing is narrowed: a part of
+  something is taken by `apart`. A node of sums is `of` one kind, and a wider wire widens it in the same deed
+  (`a_wire_that_would_lead_back_or_does_not_fit_is_not_made_and_one_that_widens_its_node_does`).
+- **A socket with no wire has its own value, or the usual one it says**: the spot of the thing, its place, its normal, or a number.
+- **What is wrong is a `Fault` at its node**: a ring, a node that is not there, a wire that does not fit, no end or two, a group that takes what it does not
+  (`a_ring_a_missing_node_and_a_wrong_wire_are_told_at_their_node_and_make_no_text`). The editor makes none of them, saying why (`NotDone`); a file may. Then there is no text, and
+  the last that compiled is worn on, or raspberry
+  (`nodes_that_never_worked_are_seen_as_code_that_does_not_and_say_where_they_are_wrong`).
+- **What the compiler says is told at the node its line comes from** (`Told::node_at`, `a_line_of_the_text_is_known_by_the_node_it_comes_from`), which is almost always a node of
+  Slang: the others are ours.
+- **A graph is capped**: `MOST_NODES`, groups `DEEPEST_GROUP` deep, `MOST_ONE_AFTER_ANOTHER` in a row. Any text at all is refused or read and written as the same
+  (`a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_refused`).
+
+### Which nodes there are
+
+- **They are the table in `nodes/sorts.rs`** (`Sort`), each with what it takes and gives, its settings and a hint, and the editor, the text and `describe_parts` (`mcp.md`) all read it there. They come to calls of the vocabulary,
+  so what fades with the width of a pixel does so in one place and what a person reads as Slang is short.
+- **Each is told by its arithmetic a second time in Rust** (`nodes/by_hand.rs`), which draws the small pictures on the canvas, and
+  `every_node_draws_what_its_arithmetic_says_by_hand` holds the card to it. A new sort is given both, and an example in `panels/nodes/examples.toml`.
+- **A node may be written in Slang** (`code`), a body with what it takes and gives named. That is the one way Slang comes onto the canvas: a text is never turned back into nodes. Such a one
+  has no small picture, since only the card knows it.
+- **A group is a node with a graph of its own**, told as a function, which takes and gives by its `takes` and `gives`
+  (`nodes_grouped_look_as_before_and_ungrouped_are_as_before`). It is of its material: copied into another it is a copy.
+- **`relief` asks its height three times**, one step across the screen each way, so what is wired to its height is told as a function and costs three times what it does; the step is
+  that of the pixel, and it shades alike in a mirror and in the G-buffer.
+
+### On the canvas
+
+- **The Nodes pane (`panels/nodes.rs`) shows the material the inspector has**, a tab beside the view when it is first asked for: by *Open its nodes* or *Make it of nodes* there, *Open its nodes* of the
+  file's menu, or *Make a material of nodes* of the menu of a folder. It is in no layout until then, and
+  while it stands before the view nothing of the world shows between the panes (`nothing_of_the_world_shows_between_the_panes_while_a_tab_is_before_the_view`). One made of values becomes nodes that give what it said
+  (`a_plain_material_is_made_of_nodes_that_give_what_it_said`).
+- **Every edit is one deed of the document** through `noding.rs`, a drag one, undone with the scene's
+  (`a_node_is_made_joined_moved_cut_and_deleted_with_the_pointer_and_each_is_undone`), and shown at once on the ball and on all that wears it.
+- **A node is added by searching for it**, by the plus, a double click, `A`, or a wire let go over nothing, which offers only what fits and joins it. Places are snapped to a grid but with
+  Control, a small map stands in a corner where there is room, and each node wears a small picture of what it gives there, worked out by hand on a thread
+  (`panels/nodes/pictured.rs`).
+- **Below stand how long it took to compile, how many nodes, and what is wrong**, each fault a way to its node, which is ringed.
+- **A picture let go over the canvas, or pasted there, is a node**: from the Files pane, from outside, or from the clipboard, copied into the project where it is not of it
+  (`a_picture_dropped_or_pasted_becomes_a_node_with_what_it_holds_guessed`). What it holds is guessed by the words of its name, and of a pasted one by its texels, said in a note
+  and changed beside it.
+- **What is copied is text** (`Copied`), the nodes as a file has them, so they go to another material, a chat or an editor of texts and back
+  (`what_is_copied_among_nodes_is_pasted_among_those_of_another_material`).
+
+### Going on in Slang
+
+- **It is read as Slang at any time and that changes nothing** (*See it as Slang*).
+- **Taking it over is one deed, asked for once with what it does**: the text as it is read is written beside the material as a `.slang` of its own, and the material names it. The nodes stay in
+  the file, kept aside and said so on the canvas, and undo or *Go back to the nodes* wears them again
+  (`a_material_is_read_as_slang_taken_over_undone_and_taken_back_to_its_nodes`). The text file stays, as every file made does.

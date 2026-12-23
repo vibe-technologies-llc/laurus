@@ -1144,6 +1144,10 @@ value chosen; it stands below the view in the workspace that animates.
   `Line`), what to call them (`Words`), which is chosen and which one is in, and answers with what was `Asked`, never touching the
   document. The Motion pane and the Mind pane both draw by it, with the rows beside it in `panels/canvas/side.rs`, so neither has
   a box, a wire or a condition field of its own.
+- **Nodes with sockets are drawn on the same canvas by `panels/canvas/wired.rs`**: how it is moved, zoomed, framed, gone through and moved in by keys is the one `Canvas` of both, and
+  only the boxes, sockets, wires, grid and map are its own. The Nodes pane uses it (`materials.md`, *On the canvas*). A word there is never cut sideways: it
+  shrinks no further than can be read and is left out where the zoom has no room for it
+  (`the_nodes_are_drawn_in_every_window_with_nothing_cut_short`).
 
 ## Graphs of minds
 

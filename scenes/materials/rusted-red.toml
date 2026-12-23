@@ -1,0 +1,8 @@
+laurus = "material"
+version = 1
+
+after = "materials/rusted.toml"
+
+[values]
+paint = [0.32, 0.025, 0.015]
+gone = 0.55

@@ -30,6 +30,7 @@ use crate::{
         messages::Told,
         mind::Thinking,
         motion::Motion,
+        nodes::Nodes,
         packs::Packs,
         profiler::Profiler,
         scripts::Writing,
@@ -60,10 +61,11 @@ pub enum Pane {
     Mind,
     Timeline,
     Clips,
+    Nodes,
 }
 
 impl Pane {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -80,6 +82,7 @@ impl Pane {
         Self::Mind,
         Self::Timeline,
         Self::Clips,
+        Self::Nodes,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -100,6 +103,7 @@ impl Pane {
             Self::Mind => "Mind",
             Self::Timeline => "Timeline",
             Self::Clips => "Clips",
+            Self::Nodes => "Nodes",
         }
     }
 
@@ -121,6 +125,7 @@ impl Pane {
             Self::Mind => Icon::Mind,
             Self::Timeline => Icon::Timeline,
             Self::Clips => Icon::Pose,
+            Self::Nodes => Icon::Ball,
         }
     }
 
@@ -142,6 +147,7 @@ impl Pane {
             Self::Mind => "mind",
             Self::Timeline => "timeline",
             Self::Clips => "clips",
+            Self::Nodes => "nodes",
         }
     }
 
@@ -167,6 +173,7 @@ pub struct Panels {
     pub mind: Thinking,
     pub timeline: Timeline,
     pub clips: Clips,
+    pub nodes: Nodes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -327,6 +334,13 @@ impl Shown<'_, '_> {
             Pane::Mind => self.panels.mind.show(ui, self.bench, self.sight),
             Pane::Timeline => self.panels.timeline.show(ui, self.bench, self.sight),
             Pane::Clips => self.panels.clips.show(ui, self.bench, self.sight),
+
+            Pane::Nodes => {
+                let pictured = self.panels.files.pictured();
+
+                self.panels.nodes.show(ui, self.bench, pictured);
+            }
+
             Pane::View => {}
 
             Pane::Files | Pane::Free => {

@@ -1,4 +1,4 @@
-use crate::{keys::Unkeyed, part::Wrong};
+use crate::{keys::Unkeyed, nodes::Misread, part::Wrong};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -188,6 +188,14 @@ pub enum Error {
         "the value {name} is neither a number, three of them for a colour, true or false nor the name of a picture"
     )]
     ValueOfNoKind { name: String },
+    #[error("the nodes of this material are no table of names")]
+    NodesAreNoTable,
+    #[error("{field} of the node {node} cannot be: {why}")]
+    NodeSaysWrong {
+        node: String,
+        field: String,
+        why: Misread,
+    },
     #[error("{file} is a material made after itself")]
     MadeAfterItself { file: String },
     #[error("{file} is a material made after more than {deepest} others, one after another")]

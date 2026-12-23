@@ -277,5 +277,5 @@ pub use crate::{
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
-    workshop::{CodeDrafts, Looked, Texts, Worked, Workshop},
+    workshop::{CodeDrafts, Looked, Texts, Worked, Workshop, drafts_by_nodes},
 };

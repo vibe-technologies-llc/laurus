@@ -14,6 +14,7 @@ use toml::Table;
 use super::{
     held::{Held, Open, entity_in},
     lowering::Lowered,
+    nodes,
     refusal::{Near, Refusal, Result},
 };
 use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
@@ -452,11 +453,18 @@ pub fn every_part(registry: &Registry) -> Value {
     let all: Vec<Value> = registry
         .parts()
         .map(|part| json!({ "part": part.name, "is_of": stands_on(part), "says": part.says }))
-        .chain([json!({
-            "part": Material::NAME,
-            "is_of": A_FILE,
-            "says": Material::SAYS,
-        })])
+        .chain([
+            json!({
+                "part": Material::NAME,
+                "is_of": A_FILE,
+                "says": Material::SAYS,
+            }),
+            json!({
+                "part": nodes::NAME,
+                "is_of": nodes::IS_OF,
+                "says": nodes::SAYS,
+            }),
+        ])
         .collect();
 
     json!({ "parts": all })
@@ -486,6 +494,10 @@ pub fn parts_described<'a>(
         .map(|name| {
             if name == Material::NAME {
                 return Ok(material_described());
+            }
+
+            if name == nodes::NAME {
+                return Ok(nodes::described());
             }
 
             let part = part_named(registry, name)?;

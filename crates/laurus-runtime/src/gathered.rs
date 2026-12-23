@@ -35,7 +35,7 @@ use crate::{
     subtitles::{may_be_subtitled, names_beside},
     tables::table_of_a_view,
     terrains::pictures_of,
-    workshop::{CodeDrafts, Texts},
+    workshop::{CodeDrafts, Texts, drafts_by_nodes},
 };
 
 const DEEPEST: usize = 32;
@@ -59,6 +59,7 @@ pub struct Gathered {
 pub struct Code {
     pub named: String,
     pub roots: Roots,
+    pub drafts: CodeDrafts,
     pub pictures: BTreeSet<(String, PathBuf)>,
 }
 
@@ -405,7 +406,11 @@ impl Gathering<'_> {
         });
 
         match resolved {
-            Ok(resolved) => {
+            Ok(mut resolved) => {
+                if resolved.material.code == itself {
+                    self.names_it_within_the_project(&mut resolved, path);
+                }
+
                 self.cooks_the_pictures_of(&resolved.material, &roots);
                 self.takes_the_code_of(&resolved, &roots);
             }
@@ -432,6 +437,15 @@ impl Gathering<'_> {
         self.takes_what_is_asked_for(&roots, asked_for);
     }
 
+    fn names_it_within_the_project(&self, resolved: &mut Resolved, path: &Path) {
+        if let Some(by) = &mut resolved.by_nodes
+            && let Some(named) = named_within(&self.opened.folder, path)
+        {
+            by.file.clone_from(&named);
+            resolved.material.code = named;
+        }
+    }
+
     fn takes_the_code_of(&mut self, resolved: &Resolved, all: &[Roots]) {
         let code = &resolved.material.code;
 
@@ -443,9 +457,21 @@ impl Gathering<'_> {
             return;
         };
 
+        let drafts = match drafts_by_nodes(resolved) {
+            Ok(drafts) => drafts,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "a material made of nodes shows that it does not work"
+                );
+
+                return;
+            }
+        };
         let texts = Texts {
             roots,
-            drafts: &CodeDrafts::new(),
+            drafts: &drafts,
         };
         let (_, sources) = texts.gathered(code);
 
@@ -472,6 +498,7 @@ impl Gathering<'_> {
             .or_insert_with(|| Code {
                 named: code.clone(),
                 roots: roots.clone(),
+                drafts,
                 pictures: BTreeSet::new(),
             })
             .pictures

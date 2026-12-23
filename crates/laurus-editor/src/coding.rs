@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::Library;
+use laurus_asset::{Library, Made};
 use laurus_core::Property;
 use laurus_runtime::{CodeDrafts, Looked, Message, Roots, Severity, Texts, Worked, Workshop};
 use laurus_scene::Material;
@@ -22,17 +22,20 @@ pub struct Sought {
     pub file: String,
     pub roots: Roots,
     pub library: PathBuf,
+    pub drafts: CodeDrafts,
 }
 
 #[derive(Clone)]
 pub struct Known {
     pub worked: Option<Arc<Worked>>,
     pub says: Vec<Message>,
+    pub took: Option<Duration>,
 }
 
 struct Came {
     sought: Sought,
     looked: Looked,
+    took: Option<Duration>,
 }
 
 struct Thread {
@@ -52,11 +55,11 @@ pub struct Coding {
 fn looks(asked: &Receiver<Sought>, tells: &Sender<Came>) {
     while let Ok(first) = asked.recv() {
         let sought = asked.try_iter().last().unwrap_or(first);
-        let drafts = CodeDrafts::new();
+        let began = Instant::now();
 
         let texts = Texts {
             roots: &sought.roots,
-            drafts: &drafts,
+            drafts: &sought.drafts,
         };
 
         let looked = Workshop::of_this_process().works_out(
@@ -65,7 +68,18 @@ fn looks(asked: &Receiver<Sought>, tells: &Sender<Came>) {
             &Library::in_folder(&sought.library),
         );
 
-        if tells.send(Came { sought, looked }).is_err() {
+        let is_just_compiled = looked
+            .found
+            .as_ref()
+            .is_ok_and(|worked| worked.made == Made::JustNow);
+
+        let came = Came {
+            took: is_just_compiled.then(|| began.elapsed()),
+            sought,
+            looked,
+        };
+
+        if tells.send(came).is_err() {
             return;
         }
     }
@@ -111,14 +125,21 @@ impl Coding {
         self.thread.as_ref()
     }
 
-    fn takes(&mut self, Came { sought, looked }: Came) {
+    fn takes(
+        &mut self,
+        Came {
+            sought,
+            looked,
+            took,
+        }: Came,
+    ) {
         self.is_awaited = false;
 
-        let before = self
+        let (before, took_before) = self
             .known
             .take()
             .filter(|(known, _)| known.file == sought.file)
-            .and_then(|(_, known)| known.worked);
+            .map_or((None, None), |(_, known)| (known.worked, known.took));
         let mut says = looked.messages;
 
         if let Err(error) = &looked.found
@@ -144,11 +165,12 @@ impl Coding {
             Known {
                 worked: looked.found.ok().or(before),
                 says,
+                took: took.or(took_before),
             },
         ));
     }
 
-    pub fn of(&mut self, sought: &Sought) -> Option<&Known> {
+    fn hears_what_came(&mut self) {
         let came: Vec<Came> = self
             .thread
             .as_ref()
@@ -158,6 +180,35 @@ impl Coding {
         for came in came {
             self.takes(came);
         }
+    }
+
+    pub const fn is_awaited(&self) -> bool {
+        self.is_awaited
+    }
+
+    pub fn is_not_even_told(&mut self, sought: Sought, says: Vec<Message>) -> Option<&Known> {
+        self.hears_what_came();
+
+        let before = self
+            .known
+            .take()
+            .filter(|(known, _)| known.file == sought.file)
+            .map(|(_, known)| known);
+        let known = Known {
+            says,
+            ..before.unwrap_or(Known {
+                worked: None,
+                says: Vec::new(),
+                took: None,
+            })
+        };
+
+        self.known = Some((sought, known));
+        self.known.as_ref().map(|(_, known)| known)
+    }
+
+    pub fn of(&mut self, sought: &Sought) -> Option<&Known> {
+        self.hears_what_came();
 
         let is_of_this = self
             .known

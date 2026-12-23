@@ -29,7 +29,7 @@ fn over(point: Pos2) -> Event {
     Event::FilesOver { at: at(point) }
 }
 
-fn dropped(point: Pos2, files: &[&PathBuf]) -> Event {
+pub(super) fn dropped(point: Pos2, files: &[&PathBuf]) -> Event {
     Event::FilesDropped {
         at: at(point),
         files: files.iter().copied().cloned().collect(),

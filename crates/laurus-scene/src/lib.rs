@@ -24,6 +24,7 @@ mod material;
 mod merge;
 mod mirror;
 mod moment;
+pub mod nodes;
 mod order;
 mod packed;
 mod part;
@@ -74,8 +75,8 @@ pub use crate::{
     },
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     material::{
-        ALPHA_BLENDED, ALPHA_CUT, ALPHA_SOLID, MOST_MADE_AFTER, Material, MaterialFile, Resolved,
-        Values, resolved,
+        ALPHA_BLENDED, ALPHA_CUT, ALPHA_SOLID, ByNodes, MOST_MADE_AFTER, Material, MaterialFile,
+        Resolved, Values, resolved,
     },
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     mirror::{Mirror, Mirrored, Stirred},

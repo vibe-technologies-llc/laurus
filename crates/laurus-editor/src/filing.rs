@@ -26,6 +26,7 @@ const MATERIALS: &str = "materials";
 const WEARS: &str = "wears";
 const TOML: &str = "toml";
 const SLANG: &str = "slang";
+const PNG: &str = "png";
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -439,6 +440,17 @@ impl Shelves {
         free_in(&beside, called_after(material), SLANG)
     }
 
+    pub fn picture_beside(
+        &self,
+        material: &str,
+        called: &str,
+    ) -> std::result::Result<PathBuf, Refused> {
+        let code = self.code_beside(material)?;
+        let folder = code.parent().unwrap_or(&self.project);
+
+        free_in(folder, called.to_owned(), PNG)
+    }
+
     pub fn named_by_the_scene(&self, path: &Path) -> Option<String> {
         self.name_of(path, true)
     }
@@ -539,6 +551,17 @@ pub fn makes_code(path: &Path, text: &str) -> Result<()> {
     }
 
     write_whole(path, &[text.as_bytes()]).map_err(|source| Error::SavingAScript {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+pub fn makes_a_picture(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(folder) = path.parent() {
+        made(folder)?;
+    }
+
+    write_whole(path, &[bytes]).map_err(|source| Error::SavingAPicture {
         path: path.to_owned(),
         source,
     })

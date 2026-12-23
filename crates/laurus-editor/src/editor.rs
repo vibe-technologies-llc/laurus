@@ -4,7 +4,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use egui::{Key as Pressed, Pos2, Ui, UiBuilder, vec2};
+use egui::{Key as Pressed, Pos2, Shape, Ui, UiBuilder, vec2};
 use laurus_core::span;
 use laurus_git::Tracks;
 use laurus_platform::{
@@ -272,7 +272,11 @@ impl Editor {
     }
 
     pub fn is_picturing(&self) -> bool {
-        self.panels.files.is_picturing() || self.panels.timeline.is_reading() || self.is_fetching()
+        self.panels.files.is_picturing()
+            || self.panels.nodes.is_picturing()
+            || self.panels.nodes.is_shown && self.bench.is_looking_at_code()
+            || self.panels.timeline.is_reading()
+            || self.is_fetching()
     }
 
     pub fn is_fetching(&self) -> bool {
@@ -913,6 +917,11 @@ impl Editor {
             Ask::OpenMaterial(file) => {
                 self.bench.opens_a_material(&file);
                 self.brings_up = Some(Pane::Parts);
+            }
+
+            Ask::OpenNodes(file) => {
+                self.bench.opens_the_nodes(&file);
+                self.brings_up = Some(Pane::Nodes);
             }
 
             Ask::Save => {
@@ -1798,6 +1807,7 @@ impl Editor {
         panels.git.is_shown = false;
         panels.motion.is_shown = false;
         panels.mind.is_shown = false;
+        panels.nodes.is_shown = false;
         panels.timeline.is_shown = false;
         bench.clipping.begins_a_frame();
 
@@ -1817,6 +1827,8 @@ impl Editor {
             if dialog.is_none() && !settings.open && !palette.is_open() {
                 shortcuts(ui, bench, types);
             }
+
+            bench.noding.is_worked_in = false;
 
             bench
                 .dragging
@@ -1954,6 +1966,12 @@ impl Overseer for Editor {
             .lent(around.gpu, &self.bench.folders.library);
         self.panels.files.pictured().hears(&self.face.context);
         self.hears_of_files(around.events, around.points_a_pixel);
+
+        if let Some(picture) = around.picture_pasted.take()
+            && self.bench.noding.is_worked_in
+        {
+            self.bench.takes_in_a_picture_pasted(&picture);
+        }
 
         if let Some(watched) = &around.watched {
             self.bench.is_the_console_open = watched.stage.is_its_console_open();
@@ -2290,12 +2308,21 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
         shown.places = places(dock);
     }
 
+    let under_the_panes = ui.painter().add(Shape::Noop);
+
     ui.scope_builder(
         UiBuilder::new().max_rect(within).id_salt(now.word()),
         |ui| {
             dock.ui(&mut shown, ui);
         },
     );
+
+    if !shown.panels.viewport.is_shown {
+        ui.painter().set(
+            under_the_panes,
+            Shape::rect_filled(within, 0.0, look::UNDER_ALL),
+        );
+    }
 
     docks.views().worked_in = shown.bench.divided.worked_in;
 

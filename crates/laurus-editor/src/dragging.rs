@@ -57,6 +57,7 @@ pub enum Does {
     IsWornWhereItIsDropped,
     IsWornBySlot { slot: String, of: String },
     IsWornByAllOf(String),
+    BecomesANode,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,6 +172,7 @@ impl fmt::Display for Does {
             }
 
             Self::IsWornByAllOf(named) => write!(formatter, "Worn by all of {named}"),
+            Self::BecomesANode => write!(formatter, "Becomes a node"),
         }
     }
 }

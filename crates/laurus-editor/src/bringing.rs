@@ -75,6 +75,16 @@ pub enum Goes {
         file: String,
         name: String,
     },
+    IntoANode {
+        file: String,
+        within: Vec<Id>,
+        id: Id,
+    },
+    AmongTheNodes {
+        file: String,
+        within: Vec<Id>,
+        at: [f32; 2],
+    },
     IsWorn {
         by: BTreeSet<Id>,
         slot: Option<String>,

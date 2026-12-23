@@ -1,0 +1,93 @@
+laurus = "material"
+version = 1
+
+[nodes.where]
+is = "place"
+lies = [-992.0, 0.0]
+
+[nodes.paint]
+is = "colour"
+lies = [-248.0, -296.0]
+usual = [0.02, 0.13, 0.17]
+hint = "What colour it was painted"
+
+[nodes.gone]
+is = "number"
+lies = [-992.0, 240.0]
+usual = 0.48
+hint = "How much of the paint has gone"
+
+[nodes.kept]
+is = "shaped"
+lies = [-744.0, 240.0]
+way = "turned over"
+a = "gone"
+
+[nodes.patches]
+is = "noise"
+lies = [-744.0, 0.0]
+detail = 6
+where = "where.varied"
+scale = 3.5
+
+[nodes.flakes]
+is = "remap"
+lies = [-248.0, 96.0]
+value = "patches"
+from_least = "kept"
+from_most = "worn"
+
+[nodes.worn]
+is = "reckon"
+lies = [-496.0, 336.0]
+way = "add"
+a = "kept"
+b = 0.045
+
+[nodes.grit]
+is = "noise"
+lies = [-744.0, -200.0]
+detail = 5
+where = "where.varied"
+scale = 34.0
+
+[nodes.streaks]
+is = "ramp"
+lies = [-496.0, -200.0]
+value = "grit"
+stops = [
+    [0.25, 0.035, 0.012, 0.006],
+    [0.5, 0.16, 0.045, 0.012],
+    [0.75, 0.38, 0.14, 0.035]
+]
+
+[nodes.pitted]
+is = "relief"
+lies = [-496.0, -72.0]
+height = "grit"
+deep = 0.004
+
+[nodes.painted]
+is = "surface"
+lies = [0.0, -296.0]
+colour = "paint"
+roughness = 0.24
+
+[nodes.rust]
+is = "surface"
+lies = [0.0, -40.0]
+colour = "streaks"
+roughness = 0.92
+normal = "pitted.normal"
+
+[nodes.skin]
+is = "layer"
+lies = [248.0, 168.0]
+under = "painted"
+over = "rust"
+share = "flakes"
+
+[nodes.end]
+is = "end"
+lies = [496.0, 168.0]
+surface = "skin"

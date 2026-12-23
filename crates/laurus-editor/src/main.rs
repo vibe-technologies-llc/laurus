@@ -76,6 +76,8 @@ mod minding;
 #[cfg(target_os = "linux")]
 mod moving;
 
+mod noding;
+
 mod palette;
 #[cfg(target_os = "linux")]
 mod panels;

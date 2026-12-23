@@ -93,6 +93,10 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   with one led out of the view (`the_eye_goes_along_with_a_brush_led_out_of_sight_and_is_moved_by_control_while_one_is_held`). The pointer leads again as
   soon as it moves over the view (`the_pointer_leads_the_brush_again_as_soon_as_it_moves_over_the_view`). The view says where the brush is and what tile or
   height is there, and when it is over a hole.
+- **The nodes of a material are one stop** (`nodes_are_worked_on_by_keys_alone`): arrows go from node to node, Shift takes more in, Control moves them a square of the grid, `A` searches for one to add, whose
+  rows are gone through while the word is typed, Enter goes into a group and Backspace out of it, and Ctrl+G, Ctrl+D, Ctrl+C, Ctrl+X and Ctrl+V do there what they say. Each
+  says what it is, what it takes from where, and what is wrong at it. A wire is joined and cut in the rows beside, where each socket has a menu
+  of all that fits (`a_wire_is_joined_and_cut_without_a_pointer_and_heard_by_a_screen_reader`).
 - **The palette of tiles is one stop too**: arrows choose a tile, with Shift a stamp of several, and Enter goes to the view to paint with it
   (`a_tile_taken_by_keys_in_the_palette_is_painted_with_once_enter_goes_to_the_view`). While sides or feels are marked in it Enter or Space marks where one stands and Shift
   with arrows marks along.
@@ -104,7 +108,7 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   of the inspector (`materials.md`), where Tab goes from slot to slot.
 - **What is stood on wears the ring** (`ring`), painted things too, and a hint a pointer would have shown is shown there as well.
 - By the pointer alone, each with another way by keys: the square of colours in the picker, whose numbers are typed instead, lines
-  drawn between states, which their menus make too, and the corners of a flat shape, whose points are typed.
+  drawn between states, which their menus make too, wires between nodes, which the rows beside them join, and the corners of a flat shape, whose points are typed.
 
 ## How it is tested
 

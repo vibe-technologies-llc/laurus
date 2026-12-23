@@ -1,0 +1,184 @@
+laurus = "material"
+version = 1
+
+[nodes.laid]
+is = "sides"
+lies = [-496.0, -160.0]
+of = "world"
+repeats = "often"
+
+[nodes.often]
+is = "number"
+lies = [-744.0, -160.0]
+usual = 0.9
+least = 0.1
+most = 4.0
+hint = "How many times the tiles repeat in a metre"
+
+[nodes.glaze]
+is = "picture"
+lies = [-248.0, -400.0]
+file = "materials/tiles.png"
+where = "laid"
+offered = false
+
+[nodes.lie]
+is = "picture"
+lies = [-248.0, -232.0]
+file = "materials/tiles_relief.png"
+holds = "relief"
+where = "laid"
+offered = false
+
+[nodes.finish]
+is = "picture"
+lies = [-248.0, -64.0]
+file = "materials/tiles_finish.png"
+holds = "finish"
+where = "laid"
+offered = false
+
+[nodes.tiles]
+is = "surface"
+lies = [0.0, -304.0]
+colour = "glaze"
+normal = "lie.normal"
+metal = "finish.metal"
+roughness = "finish.roughness"
+
+[nodes.grown]
+is = "number"
+lies = [-496.0, 216.0]
+usual = 0.45
+hint = "How far the moss has grown over them"
+
+[nodes.moss]
+is = "group"
+lies = [-248.0, 128.0]
+grown = "grown"
+joints = "worn"
+
+[nodes.worn]
+is = "picture"
+lies = [-496.0, 48.0]
+file = "materials/tiles_occlusion.png"
+holds = "data"
+where = "laid"
+offered = false
+
+[nodes.moss.nodes.joints]
+is = "takes"
+lies = [0.0, -208.0]
+of = "number"
+
+[nodes.moss.nodes.hollow]
+is = "remap"
+lies = [248.0, -208.0]
+value = "joints"
+from_least = 0.35
+to_least = 0.3
+to_most = 0.0
+
+[nodes.moss.nodes.sooner]
+is = "reckon"
+lies = [496.0, -208.0]
+way = "add"
+a = "hollow"
+b = "ragged"
+
+[nodes.moss.nodes.ragged]
+is = "mix"
+lies = [248.0, 160.0]
+of = "number"
+a = "patches"
+b = "tufts"
+share = 0.22
+
+[nodes.moss.nodes.grown]
+is = "takes"
+lies = [0.0, 0.0]
+
+[nodes.moss.nodes.where]
+is = "place"
+lies = [-248.0, 160.0]
+
+[nodes.moss.nodes.patches]
+is = "noise"
+lies = [0.0, 160.0]
+detail = 7
+where = "where.world"
+scale = 1.4
+
+[nodes.moss.nodes.tufts]
+is = "noise"
+lies = [0.0, 312.0]
+detail = 5
+where = "where.world"
+scale = 60.0
+
+[nodes.moss.nodes.bare]
+is = "shaped"
+lies = [248.0, 0.0]
+way = "turned over"
+a = "grown"
+
+[nodes.moss.nodes.soft]
+is = "reckon"
+lies = [496.0, 0.0]
+way = "add"
+a = "bare"
+b = 0.07
+
+[nodes.moss.nodes.edge]
+is = "remap"
+lies = [744.0, 96.0]
+value = "sooner"
+from_least = "bare"
+from_most = "soft"
+
+[nodes.moss.nodes.leaves]
+is = "ramp"
+lies = [248.0, 312.0]
+value = "tufts"
+stops = [
+    [0.3, 0.008, 0.02, 0.004],
+    [0.55, 0.04, 0.09, 0.012],
+    [0.8, 0.16, 0.22, 0.03]
+]
+
+[nodes.moss.nodes.pile]
+is = "relief"
+lies = [248.0, 440.0]
+height = "tufts"
+deep = 0.004
+
+[nodes.moss.nodes.cover]
+is = "surface"
+lies = [496.0, 312.0]
+colour = "leaves"
+roughness = 0.96
+normal = "pile.normal"
+
+[nodes.moss.nodes.share]
+is = "gives"
+lies = [992.0, 96.0]
+of = "number"
+value = "edge"
+
+[nodes.moss.nodes.surface]
+is = "gives"
+lies = [992.0, 312.0]
+of = "surface"
+value = "cover"
+
+[nodes.overgrown]
+is = "layer"
+lies = [248.0, -96.0]
+under = "tiles"
+over = "moss.surface"
+share = "moss.share"
+
+[nodes.end]
+is = "end"
+lies = [496.0, -96.0]
+surface = "overgrown"

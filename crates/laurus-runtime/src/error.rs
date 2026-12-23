@@ -2,6 +2,7 @@ use std::{io, path::PathBuf};
 
 use bevy_ecs::schedule::ScheduleBuildError;
 use laurus_render::RefusedCode;
+use laurus_scene::nodes::Fault;
 use laurus_shader::{Error as Uncompiled, Message, Severity};
 
 use crate::backend;
@@ -73,6 +74,8 @@ pub enum Error {
         #[source]
         source: RefusedCode,
     },
+    #[error("the nodes of the material {file} do not work, for {fault}")]
+    NodesDoNotWork { file: String, fault: Box<Fault> },
     #[error(
         "the material {file} says {field}, and what code works out is neither cut nor seen through nor lets light \
          through: leave {field} out, or the code"

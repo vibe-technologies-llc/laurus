@@ -26,6 +26,8 @@ const MATERIALS: &[&str] = &[
     "a_material_of_any_text_is_read_and_written_as_the_same_or_refused",
     "what_is_worn_by_any_text_is_read_and_written_as_the_same",
 ];
+const NODES: &[&str] =
+    &["a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_refused"];
 const PICTURES: &[&str] = &[
     "a_png_of_any_bytes_is_a_picture_or_refused",
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
@@ -310,6 +312,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(MESSAGES_OF_AN_AGENT),
     ),
     ("laurus-editor/src/memory.rs", TriedBy(EDITOR_MEMORY)),
+    (
+        "laurus-editor/src/panels/nodes/pictured.rs",
+        TriedBy(PICTURES),
+    ),
     ("laurus-editor/src/panels/packs.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/panels/shaping.rs",
@@ -544,6 +550,8 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/made_clip.rs", TriedBy(MADE_CLIPS)),
     ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),
     ("laurus-scene/src/material.rs", TriedBy(MATERIALS)),
+    ("laurus-scene/src/nodes.rs", TriedBy(NODES)),
+    ("laurus-scene/src/nodes/edited.rs", TriedBy(NODES)),
     ("laurus-scene/src/packed.rs", TriedBy(TELLINGS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
     ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),

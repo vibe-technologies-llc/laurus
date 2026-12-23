@@ -1,5 +1,6 @@
 mod coded;
-mod material;
+pub mod material;
+pub mod noded;
 mod wears;
 
 use std::{
@@ -22,7 +23,7 @@ use laurus_scene::{
     Part as _, Parts, Registered, Shown as As, Value, Written,
 };
 
-use self::coded::VALUES;
+use self::{coded::VALUES, noded::NODE};
 use crate::{
     bench::{Ask, Bench, CODE, FieldOf, FieldOfAFile},
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
@@ -1908,6 +1909,8 @@ impl Edited<'_> {
                             name: name.to_owned(),
                         },
 
+                        NODE => FieldOf::Node,
+
                         _ => FieldOf::Part {
                             part: part.to_owned(),
                             field: name.to_owned(),
@@ -1915,7 +1918,7 @@ impl Edited<'_> {
                     },
                     takes,
                 });
-                let called = if name == FILE {
+                let called = if name == FILE && part != NODE {
                     look::spoken(part)
                 } else {
                     self.said.to_owned()
@@ -2050,7 +2053,8 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 34] = [
+    const NAMED: [(&str, &str, FileKind); 35] = [
+        (NODE, FILE, FileKind::Picture),
         ("sound", FILE, FileKind::Sound),
         ("layer", FILE, FileKind::Sound),
         ("music", "stinger", FileKind::Sound),

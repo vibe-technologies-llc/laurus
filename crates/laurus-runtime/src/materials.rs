@@ -30,7 +30,7 @@ use crate::{
     roots::Roots,
     sprites::tinted,
     watch::{Eye, Watcher},
-    workshop::{CodeDrafts, Looked, Texts, Workshop},
+    workshop::{Looked, Texts, Workshop, drafts_by_nodes},
 };
 
 const BRINGS_A_MATERIAL: &str = "laurus-material";
@@ -182,6 +182,16 @@ fn by_code_alone(file: &str, material: &scene::Material) -> Result<()> {
                 field,
             })
         })
+}
+
+fn text_by_nodes(resolved: &Resolved) -> Option<Option<&str>> {
+    let by = resolved.by_nodes.as_ref()?;
+
+    Some(by.told.as_ref().ok().map(|told| told.text.as_str()))
+}
+
+fn is_of_the_same_code(one: &Resolved, other: &Resolved) -> bool {
+    one.material.code == other.material.code && text_by_nodes(one) == text_by_nodes(other)
 }
 
 fn in_the_space(colour: [f32; 3], colours_in: ColoursIn) -> Vec3 {
@@ -444,18 +454,29 @@ impl MaterialBringer {
         })
     }
 
-    fn looked_at_the_code(&self, material: &scene::Material) -> Option<Looked> {
-        if material.code.is_empty() {
+    fn looked_at_the_code(&self, resolved: &Resolved) -> Option<Looked> {
+        let code = &resolved.material.code;
+
+        if code.is_empty() {
             return None;
         }
 
-        let texts = Texts {
-            roots: &self.roots,
-            drafts: &CodeDrafts::new(),
+        let mut looked = match drafts_by_nodes(resolved) {
+            Ok(drafts) => {
+                let texts = Texts {
+                    roots: &self.roots,
+                    drafts: &drafts,
+                };
+
+                self.workshop.works_out(code, texts, &self.library)
+            }
+
+            Err(error) => Looked::that_does_not_work(code, error),
         };
-        let looked = self
-            .workshop
-            .works_out(&material.code, texts, &self.library);
+
+        if resolved.by_nodes.is_some() {
+            looked.at.remove(code);
+        }
 
         for text in &looked.at {
             self.eye.on(text);
@@ -532,7 +553,7 @@ impl MaterialBringer {
         resolved: &Resolved,
         loader: &mut Loader,
     ) -> Result<Loaded> {
-        let looked = self.looked_at_the_code(&resolved.material);
+        let looked = self.looked_at_the_code(resolved);
 
         SOON.do_it(|| match looked {
             Some(looked) => self.loads_code((file, resolved), looked, loader),
@@ -587,8 +608,9 @@ impl Held {
     }
 
     fn is_told_otherwise(&mut self, resolved: Resolved, world: &mut World) -> bool {
-        let is_of_the_same_code = resolved.material.code == self.resolved.material.code;
-        let must_be_brought_again = std::mem::take(&mut self.must_be_brought_again);
+        let is_of_the_same_code = is_of_the_same_code(&resolved, &self.resolved);
+        let must_be_brought_again = std::mem::take(&mut self.must_be_brought_again)
+            || self.loaded.lacks.contains(&resolved.material.code);
 
         let asked = match &self.loaded.look {
             Look::ByItsValues(_) if is_of_the_same_code => asked_by(&resolved.material),

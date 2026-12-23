@@ -295,10 +295,15 @@ pub fn wraps(dock: &mut Tree<Pane>, stood: TileId, added: TileId, dir: LinearDir
     }
 }
 
+pub const fn stands_beside_the_view(pane: Pane) -> bool {
+    matches!(pane, Pane::Nodes)
+}
+
 fn adds(dock: &mut Tree<Pane>, pane: Pane) {
     let added = dock.tiles.insert_pane(pane);
     let companions = match pane {
         Pane::Entities | Pane::Parts => &[][..],
+        Pane::Nodes => &[Pane::View][..],
         _ => &BELOW[..],
     };
 
@@ -472,7 +477,7 @@ impl Docks {
     pub fn brings_up(&mut self, pane: Pane, size: Vec2) {
         self.dock(size);
 
-        if !self.has(pane) {
+        if !self.has(pane) && !stands_beside_the_view(pane) {
             self.turns_to(Workspace::home_of(pane));
         }
 
@@ -502,7 +507,7 @@ impl Docks {
 mod tests {
     use egui::vec2;
 
-    use super::{Docks, Pane, Workspace, laid_out};
+    use super::{Docks, Pane, Workspace, laid_out, stands_beside_the_view};
     use crate::layout;
 
     const SIZE: egui::Vec2 = vec2(1600.0, 900.0);
@@ -510,6 +515,10 @@ mod tests {
     #[test]
     fn every_pane_has_a_workspace_it_is_laid_out_in_and_the_view_and_the_scripts_are_in_each() {
         for pane in Pane::ALL {
+            if stands_beside_the_view(pane) {
+                continue;
+            }
+
             let home = laid_out(Workspace::home_of(pane), SIZE);
 
             assert!(home.tiles.find_pane(&pane).is_some(), "{pane:?}");

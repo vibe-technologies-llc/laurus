@@ -29,7 +29,7 @@ change_scene makes many changes as one deed, which one undo takes back; put toge
 Nothing reaches the file until save_scene. capture shows a picture of the scene and play runs it with no window: \
 use them to see that a change did what it was to do. Distances are metres, angles degrees, y is up. \
 Scripts are files of the project written in rhai, and materials are files of values and pictures that model.wears names: \
-both you write as you write any file, and describe_parts says what a material holds.";
+both you write as you write any file, and describe_parts says what a material holds and what nodes it can be made of.";
 
 pub struct Speaking {
     pub held: Held,

@@ -1,0 +1,261 @@
+[number]
+is = "group"
+
+[number.nodes.it]
+is = "number"
+usual = 0.35
+
+[colour]
+is = "group"
+
+[colour.nodes.it]
+is = "colour"
+usual = [0.62, 0.2, 0.06]
+
+[switch]
+is = "group"
+
+[switch.nodes.it]
+is = "switch"
+
+[picture]
+is = "group"
+
+[picture.nodes.it]
+is = "picture"
+
+[spot]
+is = "group"
+
+[spot.nodes.it]
+is = "spot"
+
+[tiled]
+is = "group"
+
+[tiled.nodes.it]
+is = "tiled"
+across = 3.0
+down = 3.0
+
+[sides]
+is = "group"
+
+[sides.nodes.it]
+is = "sides"
+repeats = 2.0
+
+[place]
+is = "group"
+
+[place.nodes.it]
+is = "place"
+
+[facing]
+is = "group"
+
+[facing.nodes.it]
+is = "facing"
+
+[tint]
+is = "group"
+
+[tint.nodes.it]
+is = "tint"
+
+[seconds]
+is = "group"
+
+[seconds.nodes.it]
+is = "seconds"
+rate = 0.5
+
+[reckon]
+is = "group"
+
+[reckon.nodes.where]
+is = "spot"
+
+[reckon.nodes.split]
+is = "apart"
+value = "where"
+
+[reckon.nodes.it]
+is = "reckon"
+way = "multiply"
+a = "split.x"
+b = "split.y"
+
+[shaped]
+is = "group"
+
+[shaped.nodes.where]
+is = "spot"
+
+[shaped.nodes.split]
+is = "apart"
+value = "where"
+
+[shaped.nodes.it]
+is = "shaped"
+way = "eased"
+a = "split.x"
+
+[mix]
+is = "group"
+
+[mix.nodes.where]
+is = "spot"
+
+[mix.nodes.split]
+is = "apart"
+value = "where"
+
+[mix.nodes.it]
+is = "mix"
+a = [0.62, 0.2, 0.06]
+b = [0.03, 0.18, 0.4]
+share = "split.x"
+
+[remap]
+is = "group"
+
+[remap.nodes.where]
+is = "spot"
+
+[remap.nodes.split]
+is = "apart"
+value = "where"
+
+[remap.nodes.it]
+is = "remap"
+value = "split.x"
+from_least = 0.3
+from_most = 0.7
+
+[ramp]
+is = "group"
+
+[ramp.nodes.where]
+is = "spot"
+
+[ramp.nodes.split]
+is = "apart"
+value = "where"
+
+[ramp.nodes.it]
+is = "ramp"
+value = "split.x"
+stops = [[0.0, 0.02, 0.03, 0.2], [0.5, 0.7, 0.1, 0.1], [1.0, 0.95, 0.75, 0.2]]
+
+[curve]
+is = "group"
+
+[curve.nodes.where]
+is = "spot"
+
+[curve.nodes.split]
+is = "apart"
+value = "where"
+
+[curve.nodes.it]
+is = "curve"
+value = "split.x"
+stops = [[0.0, 0.0], [0.3, 0.9], [0.6, 0.2], [1.0, 1.0]]
+
+[apart]
+is = "group"
+
+[apart.nodes.where]
+is = "spot"
+
+[apart.nodes.it]
+is = "apart"
+value = "where"
+
+[together]
+is = "group"
+
+[together.nodes.where]
+is = "spot"
+
+[together.nodes.split]
+is = "apart"
+value = "where"
+
+[together.nodes.it]
+is = "together"
+x = "split.x"
+y = "split.y"
+z = 0.4
+
+[noise]
+is = "group"
+
+[noise.nodes.it]
+is = "noise"
+scale = 5.0
+
+[cells]
+is = "group"
+
+[cells.nodes.it]
+is = "cells"
+scale = 5.0
+
+[relief]
+is = "group"
+
+[relief.nodes.high]
+is = "cells"
+scale = 4.0
+
+[relief.nodes.it]
+is = "relief"
+height = "high"
+deep = 0.2
+
+[surface]
+is = "group"
+
+[surface.nodes.it]
+is = "surface"
+colour = [0.62, 0.2, 0.06]
+
+[layer]
+is = "group"
+
+[layer.nodes.under]
+is = "surface"
+colour = [0.62, 0.2, 0.06]
+
+[layer.nodes.over]
+is = "surface"
+colour = [0.03, 0.18, 0.4]
+
+[layer.nodes.strewn]
+is = "noise"
+scale = 4.0
+
+[layer.nodes.held]
+is = "remap"
+value = "strewn"
+from_least = 0.45
+from_most = 0.55
+
+[layer.nodes.it]
+is = "layer"
+under = "under"
+over = "over"
+share = "held"
+
+[end]
+is = "group"
+
+[end.nodes.worn]
+is = "surface"
+colour = [0.62, 0.2, 0.06]
+
+[end.nodes.it]
+is = "end"
+surface = "worn"
