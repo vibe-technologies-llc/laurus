@@ -31,6 +31,11 @@ struct Filled {
 }
 
 pub(crate) struct Columns {
+    all: Spans,
+    loose: Spans,
+}
+
+struct Spans {
     wide: Cell,
     begins: Vec<u32>,
     filled: Vec<Filled>,
@@ -70,7 +75,27 @@ struct Landing {
 }
 
 impl Columns {
-    pub fn of(heights: &Heightfield) -> Self {
+    pub fn of(heights: &Heightfield, loose: &Heightfield) -> Self {
+        let [all, loose] = [heights, loose].map(Spans::of);
+
+        Self { all, loose }
+    }
+
+    fn over(&self, cell: Cell, highest: i32) -> Option<Over> {
+        self.all.over(cell, highest)
+    }
+
+    fn is_loose_between(&self, cell: Cell, [lowest, highest]: [i32; 2]) -> bool {
+        self.loose.at(cell).is_some_and(|column| {
+            column
+                .iter()
+                .any(|filled| filled.top > lowest && filled.bottom <= highest)
+        })
+    }
+}
+
+impl Spans {
+    fn of(heights: &Heightfield) -> Self {
         let wide = [heights.width, heights.height].map(i32::from);
 
         let mut begins = Vec::with_capacity(heights.spans.len() + 1);
@@ -187,8 +212,11 @@ impl Walker<'_> {
             let beside = at + aside * f64::from(cells) * self.cells.across;
             let over = self.columns.over(self.cell(beside), highest)?;
             let top = over.ground.map_or(i32::MIN / 2, |ground| ground.top);
+            let is_loose = self
+                .columns
+                .is_loose_between(self.cell(beside), [from + self.climb(), highest]);
 
-            if over.roof < (from + self.tall()).max(top + crouched) {
+            if is_loose || over.roof < (from + self.tall()).max(top + crouched) {
                 return None;
             }
 

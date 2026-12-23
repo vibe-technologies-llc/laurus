@@ -2,7 +2,8 @@ use std::fmt;
 
 use glam::{DVec2, DVec3};
 use rerecast::{
-    Aabb3d, AreaType, BuildContoursFlags, HeightfieldBuilder, PolygonNavmesh, RegionId, TriMesh,
+    Aabb3d, AreaType, BuildContoursFlags, Heightfield, HeightfieldBuilder, PolygonNavmesh,
+    RegionId, TriMesh,
 };
 
 use crate::{
@@ -20,6 +21,7 @@ use crate::{
 
 const MOST_RISES_OF_A_TILE: f64 = 60_000.0;
 const RISES_BELOW_THE_LOWEST: f64 = 2.0;
+const NEVER_WALKED_FOR_BEING_LEVEL: u16 = 0;
 
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TileAt {
@@ -161,7 +163,12 @@ fn walkable(stride: &Stride, corners: [DVec3; 3]) -> AreaType {
     }
 }
 
-fn laid_out(stride: &Stride, origin: DVec3, shapes: &[Shape], frame: [f64; 2]) -> TriMesh {
+fn laid_out<'a>(
+    stride: &Stride,
+    origin: DVec3,
+    shapes: impl Iterator<Item = &'a Shape>,
+    frame: [f64; 2],
+) -> TriMesh {
     let across = stride.cells().across;
     let [least, most] = frame;
 
@@ -183,12 +190,15 @@ fn laid_out(stride: &Stride, origin: DVec3, shapes: &[Shape], frame: [f64; 2]) -
                 .into_iter()
                 .map(|corners| (corners, AreaType::NOT_WALKABLE)),
         );
-        triangles.extend(
-            local
-                .triangles
-                .into_iter()
-                .map(|corners| (corners, walkable(stride, corners))),
-        );
+        triangles.extend(local.triangles.into_iter().map(|corners| {
+            let area = if shape.is_loose {
+                AreaType::NOT_WALKABLE
+            } else {
+                walkable(stride, corners)
+            };
+
+            (corners, area)
+        }));
     }
 
     TriMesh {
@@ -284,14 +294,24 @@ impl Tile {
             ]
             .into(),
         };
-        let mesh = laid_out(stride, origin, shapes, [-border, across + border]);
+        let [still, loose] = [false, true].map(|is_loose| {
+            let of_a_kind = shapes.iter().filter(|shape| shape.is_loose == is_loose);
+
+            laid_out(stride, origin, of_a_kind, [-border, across + border])
+        });
 
         let climbed = shapes
             .iter()
             .flat_map(|shape| ladder_of(shape, at, stride))
             .collect();
 
-        let laid = polygons_of(at, &cells, framed, &mesh, stride.leaves_the_ground)?;
+        let laid = polygons_of(
+            at,
+            &cells,
+            framed,
+            [&still, &loose],
+            stride.leaves_the_ground,
+        )?;
         let Some((polygons, columns)) = laid else {
             return Ok(Self {
                 links: climbed,
@@ -462,11 +482,19 @@ fn barycentric(at: DVec2, [a, b, c]: [DVec2; 3]) -> Option<[f64; 3]> {
     Some([1.0 - v - w, v, w])
 }
 
+fn laid_in_cells(at: TileAt, heights: &mut Heightfield, mesh: &TriMesh, climb: u16) -> Result<()> {
+    heights.rasterize_triangles(mesh, climb).map_err(|failed| {
+        tracing::warn!(%at, %failed, "a triangle could not be laid in cells");
+
+        Error::LaidInCells { at }
+    })
+}
+
 fn polygons_of(
     at: TileAt,
     cells: &Cells,
     framed: Aabb3d,
-    mesh: &TriMesh,
+    [still, loose]: [&TriMesh; 2],
     leaves_the_ground: bool,
 ) -> Result<Option<(PolygonNavmesh, Option<Columns>)>> {
     let mut heights = HeightfieldBuilder {
@@ -477,16 +505,21 @@ fn polygons_of(
     .build()
     .map_err(|source| Error::Framed { at, source })?;
 
-    heights
-        .rasterize_triangles(mesh, cells.climb)
-        .map_err(|failed| {
-            tracing::warn!(%at, %failed, "a triangle could not be laid in cells");
+    let nothing = heights.clone();
 
-            Error::LaidInCells { at }
-        })?;
+    laid_in_cells(at, &mut heights, still, cells.climb)?;
     heights.filter_low_hanging_walkable_obstacles(cells.climb);
+    laid_in_cells(at, &mut heights, loose, NEVER_WALKED_FOR_BEING_LEVEL)?;
 
-    let columns = leaves_the_ground.then(|| Columns::of(&heights));
+    let columns = if leaves_the_ground {
+        let mut loose_alone = nothing;
+
+        laid_in_cells(at, &mut loose_alone, loose, NEVER_WALKED_FOR_BEING_LEVEL)?;
+
+        Some(Columns::of(&heights, &loose_alone))
+    } else {
+        None
+    };
 
     heights.filter_ledge_spans(cells.height, cells.climb);
     heights.filter_walkable_low_height_spans(cells.height);

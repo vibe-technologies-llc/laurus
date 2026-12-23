@@ -22,6 +22,7 @@ use rapier3d_f64::{
 use crate::{
     form::{pose, vector},
     layers::Layers,
+    lying::Lying,
     parts::Solid,
     plane::{Plane, flat, within_the_plane},
     sounds::Sounds,
@@ -87,6 +88,7 @@ pub struct Physics {
     pub(crate) plane: Option<Plane>,
     pub(crate) afloat: HashSet<RigidBodyHandle>,
     pub(crate) is_laid_anew: bool,
+    pub(crate) lying: Lying,
 }
 
 #[derive(Component)]

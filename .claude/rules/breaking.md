@@ -182,6 +182,9 @@ A piece that came loose is a body like any other, so what it does to the rest of
   (`pieces_float_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`), and float on from a save (`pieces_afloat_come_back_from_a_save_and_float_on`).
 - **A piece shoves a walker it strikes or leans on** (`pieces_lean_on_walkers`, `physics.md`, *The walk*). What the walker does about it, stagger, fall or be hurt, is the game's: `tells_over` tells it how hard.
 - **A cloth gives way to a piece however fast and thin that is** (`cloth.md`, *The solver*) and never holds one back.
+- **Who finds a way goes around what lies of it** (`navigation.md`, *Tiles*), not over it and not through it: a heap is laid into the mesh once it lies and taken out as it goes
+  (`a_walker_finds_its_way_through_what_is_left_and_moves_none_of_it`, `a_walker_goes_on_around_what_lies_after_a_save`), the same to the bit at every frame rate and on a tape
+  (`a_way_through_a_heap_is_the_same_to_the_bit_at_every_frame_rate_and_on_a_tape`).
 
 ## In a flat scene
 

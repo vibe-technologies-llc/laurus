@@ -1,5 +1,5 @@
 use glam::DVec3;
-use laurus_navigation::{Mesh, Stride, Tile, TileAt};
+use laurus_navigation::{Able, Mesh, Shape, Stride, Tile, TileAt};
 
 use crate::shapes::{boxed, floor, laid, rising_east, stair, tiles};
 
@@ -59,4 +59,45 @@ fn a_tile_far_from_the_origin_is_laid_where_its_floor_is() {
 
     assert!(mesh.stands(DVec3::new(least.x + 8.0, 100.0, least.y + 8.0)));
     assert!(!mesh.stands(DVec3::new(least.x + 8.0, 99.0 - 2.0, least.y + 8.0)));
+}
+
+#[test]
+fn what_lies_loose_is_gone_around_and_never_stood_on_or_led_over_however_low_it_is() {
+    let stride = Stride {
+        leaves_the_ground: true,
+        ..Stride::default()
+    };
+    let able = Able {
+        vaults: 1.2,
+        leaps: 4.0,
+        ..Able::default()
+    };
+    let start = DVec3::new(2.0, 0.0, 8.0);
+    let goal = DVec3::new(14.0, 0.0, 8.0);
+
+    let long = |high: f64, is_loose: bool| {
+        let slab = Shape {
+            is_loose,
+            ..boxed([7.8, 0.0, 2.0], [8.1, high, 14.0])
+        };
+
+        laid(stride, &[floor(16.0), slab], &tiles(1))
+    };
+    let farthest_aside = |mesh: &Mesh| {
+        let way = mesh.way_of(&able, start, goal).expect("a way");
+
+        way.points
+            .iter()
+            .map(|at| (at.z - 8.0).abs())
+            .fold(0.0, f64::max)
+    };
+
+    for (high, stands) in [(0.15, 0.15), (0.8, 0.8)] {
+        let [still, loose] = [false, true].map(|is_loose| long(high, is_loose));
+        let on_top = DVec3::new(8.0, stands, 8.0);
+
+        assert!(farthest_aside(&still) < 2.5, "{high}");
+        assert!(farthest_aside(&loose) > 6.0, "{high}");
+        assert!(!loose.stands(on_top) && !loose.stands(on_top.with_y(0.0)));
+    }
 }

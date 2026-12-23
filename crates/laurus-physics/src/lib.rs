@@ -19,6 +19,7 @@ mod joints;
 mod layers;
 mod leant_on;
 mod limbs;
+mod lying;
 mod motors;
 mod outline;
 mod parts;

@@ -8,6 +8,7 @@ pub struct Shape {
     pub is_climbed: bool,
     pub is_passed_from_below: bool,
     pub is_in_front: bool,
+    pub is_loose: bool,
 }
 
 fn crossed_at(triangles: &[[DVec3; 3]], x: f64) -> Vec<DVec2> {

@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-navigation/**"
   - "crates/laurus-runtime/src/navigation.rs"
   - "crates/laurus-runtime/src/navigation/**"
+  - "crates/laurus-physics/src/lying.rs"
   - "crates/laurus-physics/src/still.rs"
   - "scenes/**"
 ---
@@ -179,6 +180,16 @@ asks, so nothing past the feeding (`tiles.rs`) and the driving (`agents.rs`) kno
   (`trunks_that_are_strewn_are_walked_round`). `Physics::still_as_it_was` signs the same set, a grove by a number it is given each time it changes, and a few tiles a step are signed again; one whose signature
   changed is built again. That is how a region that comes or goes changes the mesh, as anything placed or removed
   does (`tiles_come_with_what_is_solid_and_go_with_it_and_a_way_over_them_goes_too`).
+- **What lies loose is gone around** (`Physics::lying_between`, `lying.rs`): pieces, crates, a parked car, any loose body that has stayed within 5 cm and a tenth of a radian for half a second, or is at rest as it is
+  first seen, as after a load. It is laid where it lay down and stays so while it stirs less than that. One that creeps, as the pieces of a heap do that never quite rest, is laid anew each time it has
+  crept so far and is at no time missing. It is taken out as it goes
+  (`what_lies_is_laid_into_the_mesh_and_taken_out_as_it_goes`, `a_walker_goes_round_loose_things_that_lie_in_its_way_and_moves_none_of_them`). `Physics::lying_as_it_did` signs it with the rest, so it costs
+  a few tiles a step and no more. `Physics::notes_what_lies` is asked only while somebody finds a way.
+- **Left out is what is lighter than `LIGHTEST_GONE_AROUND`**, a stone a fifth of a metre across: the walk steps on nothing loose but shoves it, and that much is shoved without slowing
+  (`crumbs_that_lie_in_the_way_are_walked_through_and_shoved_aside`). So it is weight and not height that tells. Left out too is what a joint holds, as a door, and what is led.
+- **Nothing loose is stood on, however low** (`Shape::is_loose`): it is laid in cells after Recast has made low things walkable, and no vault is found over it, since the walk vaults and steps on what stands still alone
+  (`what_lies_loose_is_gone_around_and_never_stood_on_or_led_over_however_low_it_is`). Seen from above it is a wall like any. Seen from the side it is left out: there is one way along, and it is shoved.
+  So one whose only way is blocked `falls_short`, where it would have leaned on the heap.
 - **Built when it is needed, never cooked**: in release a tile with forty boxes takes 5 ms and one over twenty thousand triangles 4 ms, 6 and 8 ms
   for who may leave the ground. In `valley` a tile takes 7 ms, and 12 to 20 ms for who may leave the ground; in
   `bistro-day`, whose heaviest tile is a million triangles, the median is 5 ms and the longest 0.2 s, and 25 ms and 0.3 to 0.5 s for who may leave

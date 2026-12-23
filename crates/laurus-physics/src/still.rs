@@ -34,6 +34,7 @@ pub struct Felt {
     pub is_climbed: bool,
     pub is_a_platform: bool,
     pub is_in_front: bool,
+    pub is_loose: bool,
 }
 
 #[derive(Clone)]
@@ -52,6 +53,7 @@ pub struct Stood {
     is_climbed: bool,
     is_a_platform: bool,
     is_in_front: bool,
+    is_loose: bool,
 }
 
 pub(crate) fn is_filled(shape: &dyn Shape) -> bool {
@@ -125,6 +127,14 @@ impl Stood {
             is_climbed: false,
             is_a_platform: false,
             is_in_front: false,
+            is_loose: false,
+        }
+    }
+
+    pub(crate) fn loose(shape: SharedShape, pose: Pose, region: Aabb) -> Self {
+        Self {
+            is_loose: true,
+            ..Self::solid(shape, pose, region)
         }
     }
 
@@ -172,6 +182,7 @@ impl Stood {
             is_climbed: self.is_climbed,
             is_a_platform: self.is_a_platform,
             is_in_front: self.is_in_front,
+            is_loose: self.is_loose,
             ..felt?
         })
     }
@@ -344,6 +355,7 @@ impl Physics {
             is_climbed: is_climbed(solid.user_data),
             is_a_platform: self.falls_in_a_plane() && is_a_platform(solid.user_data),
             is_in_front: self.is_climbed_in_front_of(solid),
+            is_loose: false,
         });
         let maps = self
             .maps_past(past.layers)
@@ -366,6 +378,7 @@ impl Physics {
                 is_climbed: is_climbed || part == Part::Ladders,
                 is_a_platform: falls && (is_a_platform || part == Part::Platforms),
                 is_in_front: part == Part::Ladders,
+                is_loose: false,
                 kept: Kept::Tiles(TilesStood {
                     paving: tiled.paving.clone(),
                     pose,

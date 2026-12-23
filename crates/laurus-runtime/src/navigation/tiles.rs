@@ -9,7 +9,7 @@ use bevy_ecs::{
     hierarchy::ChildOf,
     query::{With, Without},
     resource::Resource,
-    system::{Query, Res, ResMut, SystemParam},
+    system::{Query, ResMut, SystemParam},
 };
 use glam::DVec3;
 use laurus_navigation::{Able, METRES_OF_A_TILE, Mesh, Seen, Shape, Stride, Tile, TileAt};
@@ -156,6 +156,7 @@ fn shaped(felt: Felt) -> Shape {
         is_climbed: felt.is_climbed,
         is_passed_from_below: felt.is_a_platform,
         is_in_front: felt.is_in_front,
+        is_loose: felt.is_loose,
     }
 }
 
@@ -202,6 +203,10 @@ impl Grown {
         }
     }
 
+    fn goes_around_what_lies(&self) -> bool {
+        self.mesh.stride().seen != Seen::FromTheSide
+    }
+
     fn doors_beside(&self, at: TileAt) -> Vec<Shape> {
         let (least, most) = self.bounds(at);
         let seen = self.mesh.stride().seen;
@@ -226,6 +231,10 @@ impl Grown {
 
         physics.still_as_it_was(least, most, past).hash(&mut hasher);
 
+        if self.goes_around_what_lies() {
+            physics.lying_as_it_did(least, most, past).hash(&mut hasher);
+        }
+
         for door in self.doors_beside(at) {
             for corner in door.triangles.iter().flatten() {
                 corner.to_array().map(f64::to_bits).hash(&mut hasher);
@@ -243,12 +252,17 @@ impl Grown {
         };
 
         let doors = self.doors_beside(at);
-        let still = physics.still_between(least, most, past);
+        let mut stands = physics.still_between(least, most, past);
+
+        if self.goes_around_what_lies() {
+            stands.extend(physics.lying_between(least, most, past));
+        }
+
         let groves = physics.groves_between(least, most, past);
         let signed = self.signed(physics, at, past);
 
         let gathered = Promised::to("gather what a tile is made of", move || {
-            still
+            stands
                 .iter()
                 .filter_map(Stood::felt)
                 .chain(groves.iter().flat_map(Grove::felt))
@@ -458,7 +472,7 @@ impl Lineage<'_, '_> {
 }
 
 pub fn tiles_are_laid(
-    physics: Res<'_, Physics>,
+    mut physics: ResMut<'_, Physics>,
     mut navigation: ResMut<'_, Navigation>,
     agents: Query<'_, '_, Agents<'_>, With<Navigates>>,
     crossings: Crossings<'_, '_>,
@@ -492,8 +506,12 @@ pub fn tiles_are_laid(
     navigation.grown.retain(|kind, _| near.contains_key(kind));
 
     navigation.placed = if near.is_empty() {
+        physics.forgets_what_lies();
+
         BTreeMap::new()
     } else {
+        physics.notes_what_lies();
+
         crossings.now(seen)
     };
 
