@@ -66,8 +66,25 @@ impl EffectFile {
         format!("{head}\n{says}")
     }
 
+    pub const fn of(nodes: Nodes) -> Self {
+        Self { nodes }
+    }
+
     pub const fn nodes(&self) -> &Nodes {
         &self.nodes
+    }
+
+    #[must_use]
+    pub fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        Self::of(self.nodes.taking_what_changed(&before.nodes, &theirs.nodes))
+    }
+
+    pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let mut renamed = self.clone();
+
+        renamed.nodes.calls_files(&called);
+
+        (renamed != *self).then_some(renamed)
     }
 
     pub fn files(&self) -> impl Iterator<Item = String> {

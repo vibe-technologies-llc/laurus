@@ -201,7 +201,20 @@ pub const HOLDS_DATA: &str = "data";
 const KINDS_SHARED: &[&str] = &["number", "colour", "switch"];
 const WIDTHS: &[&str] = &["number", "two", "three", "colour"];
 const ALL_CARRIED: &[&str] = &[
-    "number", "two", "three", "colour", "switch", "picture", "spot", "sides", "surface",
+    "number",
+    "two",
+    "three",
+    "colour",
+    "switch",
+    "picture",
+    "spot",
+    "sides",
+    "surface",
+    "births",
+    "motion",
+    "look",
+    "strikes",
+    "particles",
 ];
 const BEGINS_AS: &str = "return a;";
 

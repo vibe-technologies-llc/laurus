@@ -42,10 +42,7 @@ impl fmt::Display for NotDone {
                 formatter.write_str("what a node gives cannot lead back to that node")
             }
 
-            Self::TooMany => write!(
-                formatter,
-                "a material is made of no more than {MOST_NODES} nodes"
-            ),
+            Self::TooMany => write!(formatter, "there can be no more than {MOST_NODES} nodes"),
             Self::Wrong(what) => what.fmt(formatter),
 
             Self::CannotBeGrouped => {
@@ -131,6 +128,48 @@ impl Copied {
 }
 
 impl Nodes {
+    pub fn plain_effect() -> Self {
+        let emitter = [("births", "goes"), ("motion", "rises"), ("look", "looks")]
+            .into_iter()
+            .filter_map(|(socket, from)| Some((socket, Wire::first_of(Id::new(from)?))))
+            .fold(Node::new(Sort::Emitter), |emitter, (socket, wire)| {
+                emitter.saying(socket, wire)
+            });
+        let fades = Id::new("fades").map(Wire::first_of);
+        let looks = Node::new(Sort::Looks);
+
+        let each = [
+            ("puffs", emitter),
+            ("goes", Node::new(Sort::Births)),
+            ("rises", Node::new(Sort::Moves)),
+            (
+                "looks",
+                match fades {
+                    Some(fades) => looks.saying(super::OPACITY, fades),
+                    None => looks,
+                },
+            ),
+            (
+                "fades",
+                Node::new(Sort::LifeCurve).saying(
+                    super::STOPS,
+                    Said::Stops(vec![
+                        [0.0, 0.0, 0.0, 0.0],
+                        [0.25, 0.4, 0.0, 0.0],
+                        [1.0, 0.0, 0.0, 0.0],
+                    ]),
+                ),
+            ),
+        ];
+
+        Self {
+            each: each
+                .into_iter()
+                .filter_map(|(id, node)| Some((Id::new(id)?, node)))
+                .collect(),
+        }
+    }
+
     pub fn plain() -> Self {
         let at = |across: f64, node: Node| Node {
             lies: Some([across, 0.0]),

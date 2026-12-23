@@ -57,6 +57,7 @@ pub use crate::{
     clock::{Clock, Tide},
     curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},
     cycles::{Cycle, Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
+    effect::EffectFile,
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
     feels::{Feel, Feels, MOST_TILES_FELT, NamesNoKind},

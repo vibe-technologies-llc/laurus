@@ -2,7 +2,10 @@ use glam::Vec3;
 use laurus_core::steps::Own;
 
 use super::*;
-use crate::nodes::{Making, What};
+use crate::{
+    id::Id,
+    nodes::{Making, What},
+};
 
 pub const SPARKLER: &str = r#"laurus = "effect"
 version = 1
@@ -113,6 +116,63 @@ fn an_effect_is_written_as_it_is_read() {
     assert_eq!(read(&sparkler.written()), sparkler);
     assert!(EffectFile::is_one(SPARKLER));
     assert_eq!(sparkler.nodes().faults_of(Making::Effect), []);
+}
+
+#[test]
+fn an_effect_begun_from_nothing_plays_and_is_read_back_as_it_was_written() {
+    let begun = EffectFile::of(Nodes::plain_effect());
+
+    assert_eq!(
+        EffectFile::read(&begun.written()).expect("an effect"),
+        begun
+    );
+
+    let flows = begun
+        .nodes()
+        .flows("new.toml", &Given::new(), &Others::new())
+        .expect("it plays");
+
+    assert_eq!(flows.len(), 1);
+}
+
+#[test]
+fn what_an_effect_carries_goes_into_a_group_and_out_of_it_and_is_read_back() {
+    let effect = read(SPARKLER);
+    let ids = |all: &[&str]| all.iter().filter_map(|id| Id::new(id)).collect();
+
+    for chosen in [
+        ids(&["shells", "rises", "how-fast"]),
+        ids(&["shell", "shell-looks"]),
+    ] {
+        let mut nodes = effect.nodes().clone();
+
+        nodes.groups(&chosen).expect("a group");
+
+        let grouped = EffectFile::of(nodes);
+        let read = EffectFile::read(&grouped.written()).expect("what was written is read");
+
+        assert_eq!(read, grouped);
+        assert_eq!(read.nodes().faults_of(Making::Effect), []);
+        assert_eq!(
+            read.nodes()
+                .flows("sparks.toml", &Given::new(), &Others::new())
+                .map(|flows| flows.len()),
+            Ok(2)
+        );
+    }
+}
+
+#[test]
+fn a_file_an_effect_names_is_named_anew_and_nothing_else_is() {
+    let within = "[nodes.other]\nis = \"effect\"\nfile = \"effects/smoke.toml\"\n";
+    let effect = read(&format!("{SPARKLER}\n{within}"));
+
+    let renamed = effect
+        .renamed(|file| (file == "effects/smoke.toml").then(|| "smoke/thick.toml".to_owned()))
+        .expect("it names it");
+
+    assert_eq!(renamed.nodes().effects(), ["smoke/thick.toml"]);
+    assert_eq!(effect.renamed(|_| None), None);
 }
 
 #[test]
