@@ -74,7 +74,7 @@ laurus_scene::part! {
         "" [
             size,
             holds as "Water" in 0.0 .. 1000.0,
-            keeps_out as "Keeps other water out",
+            keeps_out as "Own water only",
             ripples as "Waves" in 0.0 .. 3.0,
         ]
         "Colour" [
