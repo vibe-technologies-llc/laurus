@@ -12,7 +12,7 @@ use laurus_core::sea::{
     shore::Shore,
     surf::{Ashore, Over},
 };
-use laurus_scene::{Clock, Tide, Water, Whole, Wind};
+use laurus_scene::{Clock, Tide, Water, Weather, Whole, Wind, wind_that_blows};
 
 use crate::{
     hanging::{Hanging, Whereabouts},
@@ -21,7 +21,7 @@ use crate::{
 
 #[derive(SystemParam)]
 pub struct Winds<'w, 's> {
-    winds: Query<'w, 's, &'static Wind, With<Whole>>,
+    winds: Query<'w, 's, (&'static Wind, Option<&'static Weather>), With<Whole>>,
 }
 
 #[derive(SystemParam)]
@@ -39,15 +39,19 @@ pub struct Swells<'a> {
 }
 
 impl Winds<'_, '_> {
-    fn sea(&self) -> Sea {
-        sea_of(self.winds.iter().next())
-    }
-
-    pub fn blow(&self) -> bool {
+    fn that_blows(&self) -> Option<Wind> {
         self.winds
             .iter()
             .next()
-            .is_some_and(|wind| wind.speed > 0.0)
+            .map(|(wind, weather)| wind.led_by(weather))
+    }
+
+    fn sea(&self) -> Sea {
+        sea_of(self.that_blows().as_ref())
+    }
+
+    pub fn blow(&self) -> bool {
+        self.that_blows().is_some_and(|wind| wind.speed > 0.0)
     }
 }
 
@@ -110,8 +114,7 @@ fn sea_of(wind: Option<&Wind>) -> Sea {
 }
 
 pub(crate) fn seas_of_the_last(world: &World, steps: usize, seconds: f64) -> Vec<SeaNow> {
-    let mut winds = world.try_query_filtered::<&Wind, With<Whole>>();
-    let sea = sea_of(winds.as_mut().and_then(|winds| winds.iter(world).next()));
+    let sea = sea_of(wind_that_blows(world).as_ref());
 
     let ahead = world.resource::<Tide>().ahead;
     let taken = world.resource::<Clock>().steps as f64;

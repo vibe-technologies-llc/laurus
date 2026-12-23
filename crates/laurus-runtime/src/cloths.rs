@@ -23,7 +23,7 @@ use laurus_physics::{
     go_on_together,
 };
 use laurus_render::Pose;
-use laurus_scene::{Clock, Dress, Model, Standing, Whole, Wind};
+use laurus_scene::{Clock, Dress, Model, Standing, wind_that_blows};
 use rayon::prelude::*;
 
 use self::dressing::{Dressing, Said};
@@ -439,10 +439,8 @@ impl Hanging {
     }
 }
 
-pub fn wind_of(world: &mut World) -> DVec3 {
-    let mut winds = world.query_filtered::<&Wind, With<Whole>>();
-
-    winds.iter(world).next().map_or(DVec3::ZERO, blows_toward)
+pub fn wind_of(world: &World) -> DVec3 {
+    wind_that_blows(world).map_or(DVec3::ZERO, |wind| blows_toward(&wind))
 }
 
 fn it_and_all_above(world: &World, entity: Entity) -> impl Iterator<Item = Entity> {

@@ -26,7 +26,7 @@ use crate::{
     prefabs::PrefabFiles,
     ragdolls, record,
     roots::Roots,
-    sketches, slowing, speech, sprites, verbs,
+    sketches, slowing, speech, sprites, verbs, weather,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -461,6 +461,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         players::VERBS,
         course::VERBS,
         slowing::VERBS,
+        weather::VERBS,
         jolts::VERBS,
         sketches::VERBS,
         record::VERBS,

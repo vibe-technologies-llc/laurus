@@ -117,6 +117,7 @@ use crate::{
     systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
+    weather::{self, weather_goes_on},
 };
 
 pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -412,6 +413,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(slowing::VERBS);
+        world.resource_mut::<Scripts>().also_know(weather::VERBS);
         world.resource_mut::<Scripts>().also_know(jolts::VERBS);
         world.resource_mut::<Scripts>().also_know(sketches::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
@@ -508,6 +510,7 @@ impl Default for Game {
             (
                 others_take_who_is_theirs,
                 cutscenes_go_on,
+                weather_goes_on,
                 people_get_in_and_out,
                 who_joined_rides,
                 who_is_played_rises,

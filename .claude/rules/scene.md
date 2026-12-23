@@ -11,7 +11,7 @@ paths:
 ## The authored file
 
 A scene is TOML a person writes and a diff can read (`laurus-scene`, `scene.rs`). It opens with
-`laurus = "scene"` and `version`; a `[sky]`, `[clouds]`, a `[fog]`, a `[wind]`, a `[flat]` and a `[grain]` (`color.md`) are parts of the scene
+`laurus = "scene"` and `version`; a `[sky]`, `[clouds]`, a `[fog]`, a `[wind]`, a `[weather]` (`weather.md`), a `[flat]` and a `[grain]` (`color.md`) are parts of the scene
 as a whole; the
 rest is `[entities.<id>]`, each a `name`, a `parent`, an `order` and a line for every part it has:
 

@@ -17,7 +17,7 @@ use glam::{DVec3, Quat, Vec3};
 use laurus_asset::Role;
 use laurus_render::{Aged, AtASurface, Begins, Emitter, Meets, Pages, Puffs, Splash};
 use laurus_scene::{
-    Clock, Flat, Id, Known, OnStriking, Part, Particles, Place, Standing, Whole, Wind,
+    Clock, Flat, Id, Known, OnStriking, Part, Particles, Place, Standing, Weather, Whole, Wind,
     truly_standing,
 };
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
@@ -83,8 +83,10 @@ pub fn blows_toward(wind: &Wind) -> DVec3 {
     DVec3::new(bearing.sin(), 0.0, -bearing.cos()) * f64::from(wind.speed)
 }
 
-fn blowing(winds: &Query<'_, '_, &Wind, With<Whole>>) -> DVec3 {
-    winds.iter().next().map_or(DVec3::ZERO, blows_toward)
+fn blowing(winds: &Query<'_, '_, (&Wind, Option<&Weather>), With<Whole>>) -> DVec3 {
+    winds.iter().next().map_or(DVec3::ZERO, |(wind, weather)| {
+        blows_toward(&wind.led_by(weather))
+    })
 }
 
 fn stands(standing: &Standing) -> Stands {
@@ -95,7 +97,7 @@ fn stands(standing: &Standing) -> Stands {
 }
 
 pub fn particles_let_go(
-    winds: Query<'_, '_, &Wind, With<Whole>>,
+    winds: Query<'_, '_, (&Wind, Option<&Weather>), With<Whole>>,
     upward: Query<'_, '_, Upward>,
     mut emitters: Query<'_, '_, Emits, Without<Afar>>,
 ) {
@@ -113,7 +115,7 @@ pub fn particles_let_go(
 }
 
 pub fn particles_begin(
-    winds: Query<'_, '_, &Wind, With<Whole>>,
+    winds: Query<'_, '_, (&Wind, Option<&Weather>), With<Whole>>,
     flat: Query<'_, '_, (), (With<Flat>, With<Whole>)>,
     new: Query<'_, '_, (Entity, &Particles, &Standing), Unbegun>,
     mut commands: Commands<'_, '_>,
@@ -135,7 +137,7 @@ pub fn particles_begin(
 }
 
 pub fn particles_hold_still(
-    winds: Query<'_, '_, &Wind, With<Whole>>,
+    winds: Query<'_, '_, (&Wind, Option<&Weather>), With<Whole>>,
     mut tried: ResMut<'_, TriedOut>,
     mut emitters: Query<'_, '_, (Entity, &Particles, &Standing, &mut Trail), Without<Afar>>,
 ) {

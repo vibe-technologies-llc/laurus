@@ -28,6 +28,7 @@ use crate::{
     },
     tiles::WrittenTiles,
     value::{Field, Kind, Step, Value},
+    weather::Weather,
 };
 
 const FIELDS_THAT_TELL_A_PART: usize = 2;
@@ -302,6 +303,7 @@ impl Default for Registry {
             .with::<Road>()
             .with::<Point>()
             .with::<Wind>()
+            .with::<Weather>()
             .with::<Flat>()
             .with::<Parallax>()
             .with::<Sprite>()

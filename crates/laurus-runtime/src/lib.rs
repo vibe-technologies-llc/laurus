@@ -177,6 +177,7 @@ mod waiting;
 mod walk;
 mod watch;
 mod water;
+mod weather;
 mod workshop;
 
 pub use laurus_asset::{Block, Plain, Plant, Stale, Swept, Why};

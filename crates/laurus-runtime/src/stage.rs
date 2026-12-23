@@ -2132,16 +2132,17 @@ impl Stage {
             Option<&scene::Wind>,
             Option<&scene::Clouds>,
             Option<&scene::Grain>,
+            Option<&scene::Weather>,
         ), With<Whole>>();
 
-        let (sky, fog, wind, clouds, grain) = whole.iter(world).next().unwrap_or_default();
+        let (sky, fog, wind, clouds, grain, weather) = whole.iter(world).next().unwrap_or_default();
 
         shown.sky = sky.map_or_else(
             || sky_of(&scene::Sky::default(), None),
             |sky| sky_of(sky, of_the_sky.shown_for(sky)),
         );
-        shown.fog = fog.map(fog_of);
-        shown.clouds = clouds.map(clouds_of);
+        shown.fog = fog.map(|fog| fog_of(&fog.led_by(weather)));
+        shown.clouds = clouds.map(|clouds| clouds_of(&clouds.led_by(weather)));
         shown.grain = grain.map_or(0.0, |grain| grain.strength);
 
         let since = world.resource::<Clock>().since_the_start.as_secs_f64();
@@ -2165,8 +2166,9 @@ impl Stage {
         };
 
         shown.wind = wind
-            .or_else(|| (!rivers.is_empty()).then_some(&still_air))
-            .map(|wind| wind_of(wind, blown, passed, tide));
+            .map(|wind| wind.led_by(weather))
+            .or_else(|| (!rivers.is_empty()).then_some(still_air))
+            .map(|wind| wind_of(&wind, blown, passed, tide));
     }
 
     pub fn hear(&mut self, mut desk: Option<&mut Desk>, view: &View, really_passed: Duration) {

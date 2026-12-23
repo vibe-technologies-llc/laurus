@@ -1,10 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use bevy_ecs::{
-    entity::Entity,
-    query::{With, Without},
-    world::World as Entities,
-};
+use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::{
     Besides, Corner, Grid,
@@ -19,7 +15,7 @@ use laurus_render::{
     ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Pose, Shape,
     Stillness, Stir, Stirred, Stirring, Swell, Textured, World,
 };
-use laurus_scene::{Clock, Standing, Tide, Water, Whole, Wind};
+use laurus_scene::{Clock, Standing, Tide, Water, wind_that_blows};
 
 use crate::{
     error::{Error, Result},
@@ -202,9 +198,7 @@ const fn flat(of: Vec3) -> Vec2 {
 
 fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
     let shown = entities.resource::<Tide>().shown;
-    let mut winds = entities.query_filtered::<&Wind, With<Whole>>();
-
-    let wind = winds.iter(entities).next()?;
+    let wind = wind_that_blows(entities)?;
 
     Some(Sea::raised_by(Vec2::from(wind.blows()), wind.speed).at(shown))
         .filter(|sea| !sea.is_calm())

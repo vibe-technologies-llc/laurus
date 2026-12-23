@@ -40,6 +40,7 @@ mod standing;
 mod tiles;
 mod value;
 mod wears;
+mod weather;
 mod wire;
 
 pub use bevy_ecs as ecs;
@@ -98,5 +99,6 @@ pub use crate::{
     tiles::{MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tiles, Unlaid, WrittenTiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
     wears::{EVERY_SLOT, Wears},
+    weather::{Weather, wind_that_blows},
     wire::{Followed, Garbled, MOST_TOLD, Seen, Telling, Wire},
 };
