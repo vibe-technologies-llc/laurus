@@ -5,7 +5,7 @@ use std::{
 };
 
 use laurus_asset::{
-    Error, Kind, Library, Made, Model, Pack, Packing, Plain, Step,
+    Error, Kind, Library, Made, Model, Pack, Packing, Plain, Shipped, Step,
     files::{self, Laying},
     imported, links_of, write_stored,
 };
@@ -69,6 +69,47 @@ fn a_pack_is_a_folder_to_whoever_reads_what_is_in_it() {
     );
     assert!(files::read(&path.join("../sounds-long.wav")).is_err());
     assert!(files::read(&path.join("sounds/short.wav")).is_err());
+}
+
+#[test]
+fn what_a_program_carries_is_a_folder_to_whoever_reads_what_is_in_it() {
+    const PRESSED: &[u8] = &[0x1e, b'a', 0x01, 0x00, 0x50, b'a', b'a', b'a', b'a', b'a'];
+    const UNPRESSED: usize = 24;
+
+    let at = PathBuf::from("/carried by a test/scenes");
+
+    let carried = [
+        ("yard.toml", 4, b"yard".as_slice()),
+        ("scripts/far/long.rhai", UNPRESSED, PRESSED),
+        ("scripts/torn.rhai", UNPRESSED + 1, PRESSED),
+    ]
+    .map(|(name, bytes, stored)| Shipped {
+        name,
+        bytes,
+        stored,
+    });
+
+    files::carry(&at, carried);
+
+    let long = at.join("scripts/./far/long.rhai");
+    let mut file = files::opened(&long).expect("a file");
+    let mut two = [0; 2];
+
+    file.seek(SeekFrom::Start(3)).expect("a place");
+    file.read_exact(&mut two).expect("two bytes");
+
+    assert_eq!(&two, b"aa");
+    assert_eq!(file.length().ok(), Some(UNPRESSED as u64));
+    assert_eq!(files::read(&long).ok(), Some(vec![b'a'; UNPRESSED]));
+    assert_eq!(files::bytes_of(&long).ok(), Some(UNPRESSED as u64));
+    assert_eq!(
+        files::read_to_string(&at.join("yard.toml")).ok().as_deref(),
+        Some("yard")
+    );
+    assert!(files::is_file(&long) && !files::is_file(&at.join("scripts")));
+    assert!(files::read(&at.join("scripts/torn.rhai")).is_err());
+    assert!(files::read(&at.join("lane.toml")).is_err());
+    assert!(!at.exists());
 }
 
 #[test]

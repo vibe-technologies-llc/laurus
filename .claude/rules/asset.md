@@ -751,3 +751,10 @@ nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibr
 - **Laying again replaces what was laid**, and laying nothing takes all of it away. A pack is opened as it is
   laid, so one written again is read anew; one that cannot be opened is handed back as its error and left out,
   and the rest is laid. `laid_over` says what lies where, the names each pack holds with it.
+
+### Files a program carries
+
+`files::carry` lays files that are part of the program itself (`Shipped`: a name, a length and the bytes as they are stored,
+plain or as one LZ4 block) over a folder that is on no disk, and they are read there by the same lines as a pack's
+(`what_a_program_carries_is_a_folder_to_whoever_reads_what_is_in_it`). A file is inflated whole when it is opened, as
+the ones carried are small. The editor's samples are what is carried (`scene.md`, *Samples*).

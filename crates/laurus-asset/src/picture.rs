@@ -4,7 +4,7 @@ mod told;
 
 use std::io::Cursor;
 
-use image_webp::WebPDecoder;
+use image_webp::{ColorType, EncoderParams, WebPDecoder, WebPEncoder};
 use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 use zune_jpeg::JpegDecoder;
 
@@ -55,6 +55,28 @@ pub fn as_png(picture: &Picture) -> Result<Vec<u8>> {
     encoder
         .write_header()
         .and_then(|mut writer| writer.write_image_data(picture.pixels.as_flattened()))
+        .map_err(|_| Error::PictureSize { width, height })?;
+
+    Ok(bytes)
+}
+
+pub fn as_small_webp(picture: &Picture, quality: u8) -> Result<Vec<u8>> {
+    let Picture { width, height, .. } = *picture;
+    let coloured: Vec<u8> = picture
+        .pixels
+        .iter()
+        .flat_map(|[red, green, blue, _]| [*red, *green, *blue])
+        .collect();
+
+    let mut bytes = Vec::new();
+    let mut asked = EncoderParams::default();
+    let mut encoder = WebPEncoder::new(&mut bytes);
+
+    asked.use_lossy = true;
+    asked.lossy_quality = quality;
+    encoder.set_params(asked);
+    encoder
+        .encode(&coloured, width, height, ColorType::Rgb8)
         .map_err(|_| Error::PictureSize { width, height })?;
 
     Ok(bytes)

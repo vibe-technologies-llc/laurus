@@ -5,7 +5,8 @@ use imgio::{
     ktx2::{BasisKtx2Options, encode_basis},
 };
 use laurus_asset::{
-    Edged, Error, Model, Part, Role, Surface as Finished, Texture, Unsupported, decoded,
+    Edged, Error, Model, Part, Picture, Role, Surface as Finished, Texture, Unsupported,
+    as_small_webp, decoded,
 };
 use laurus_core::{Edge, Edges, Filter, Sampling};
 use serde_json::{Value, json};
@@ -382,4 +383,40 @@ fn a_finish_is_cooked_over_the_relief_of_its_material_only_where_both_are_laid_a
 
     assert_eq!(over.levels[0], alone.levels[0]);
     assert_ne!(over.levels[1..], alone.levels[1..]);
+}
+
+#[test]
+fn a_picture_made_small_is_read_back_about_as_it_was() {
+    const OFF_AT_MOST: u8 = 12;
+
+    let whole = Picture {
+        width: 64,
+        height: 48,
+        pixels: (0..64 * 48)
+            .map(|texel| {
+                let across = (texel % 64) as u8 * 3;
+                let down = (texel / 64) as u8 * 4;
+
+                [across, down, 90, 255]
+            })
+            .collect(),
+    };
+
+    let small = as_small_webp(&whole, 90).expect("a WebP file");
+    let read = decoded(&small).expect("a picture");
+
+    let furthest = whole
+        .pixels
+        .iter()
+        .flatten()
+        .zip(read.pixels.iter().flatten())
+        .map(|(was, is)| was.abs_diff(*is))
+        .max();
+
+    assert_eq!((read.width, read.height), (whole.width, whole.height));
+    assert!(small.len() < whole.pixels.len());
+    assert!(
+        furthest.is_some_and(|off| off <= OFF_AT_MOST),
+        "{furthest:?}"
+    );
 }

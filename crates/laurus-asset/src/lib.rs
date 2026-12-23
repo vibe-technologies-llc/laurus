@@ -20,6 +20,7 @@ mod picture;
 mod plain;
 mod pressed;
 mod rig;
+mod shipped;
 mod sparser;
 mod stored;
 mod terrain;
@@ -42,7 +43,10 @@ pub use crate::{
     },
     pack::{Pack, PackedFile, Packing},
     panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SkyLevels, SunWithin},
-    picture::{Coloured, Misread, Picture, colours_kept_in, decoded, misread_of, shown_in_srgb},
+    picture::{
+        Coloured, Misread, Picture, as_small_webp, colours_kept_in, decoded, misread_of,
+        shown_in_srgb,
+    },
     plain::{Block, Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{
         Above, Ahead, Between, BothSides, Carried, Clip, Dial, Drawn, Found, Gone, Joint, Keys,
@@ -50,6 +54,7 @@ pub use crate::{
         OfAMaterial, Pairing, Playing, Reflection, Rig, SECONDS_AHEAD, Skin, Sole, Sought, Stance,
         Stretch, Track, Turns, Unpaired, Weighing, Weights, rows_of,
     },
+    shipped::Shipped,
     stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},
     terrain::{
         Area, Bed, Beside, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER,

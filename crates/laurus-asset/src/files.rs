@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Cursor, Read, Seek, SeekFrom},
     path::{self as paths, Path, PathBuf},
     sync::Arc,
     time::SystemTime,
@@ -12,6 +12,7 @@ use parking_lot::Mutex;
 use crate::{
     error::{Error, Result},
     pack::{Pack, PackedFile, name_within},
+    shipped::{Shipment, Shipped},
 };
 
 pub const PACKED: &str = "laurus";
@@ -32,10 +33,16 @@ pub struct Laid {
     pub names: Vec<String>,
 }
 
+#[derive(Clone)]
+enum Holds {
+    Pack(Arc<Pack>),
+    Program(Arc<Shipment>),
+}
+
 struct Layer {
     under: PathBuf,
     path: PathBuf,
-    pack: Arc<Pack>,
+    holds: Holds,
 }
 
 struct Covered {
@@ -46,11 +53,49 @@ struct Covered {
 pub enum Opened {
     Loose(File),
     Packed(PackedFile),
+    Shipped(Cursor<Vec<u8>>),
 }
 
 struct Within {
-    pack: Arc<Pack>,
+    holds: Holds,
     name: String,
+}
+
+impl Holds {
+    fn names(&self) -> Vec<&str> {
+        match self {
+            Self::Pack(pack) => pack.names().collect(),
+            Self::Program(shipment) => shipment.names().collect(),
+        }
+    }
+
+    fn bytes_of(&self, name: &str) -> Option<u64> {
+        match self {
+            Self::Pack(pack) => pack.bytes_of(name),
+            Self::Program(shipment) => shipment.bytes_of(name),
+        }
+    }
+
+    fn file(&self, name: &str) -> io::Result<Opened> {
+        match self {
+            Self::Pack(pack) => pack.file(name).map(Opened::Packed),
+            Self::Program(shipment) => shipment.read(name).map(Cursor::new).map(Opened::Shipped),
+        }
+    }
+}
+
+pub fn carry(over: &Path, files: impl IntoIterator<Item = Shipped>) {
+    let Ok(over) = paths::absolute(over) else {
+        return;
+    };
+
+    let layer = Layer {
+        under: PathBuf::new(),
+        path: over.clone(),
+        holds: Holds::Program(Arc::new(Shipment::of(files))),
+    };
+
+    LAID.lock().insert(over, vec![layer]);
 }
 
 pub fn lay(over: &Path, layings: &[Laying]) -> Vec<Error> {
@@ -65,7 +110,7 @@ pub fn lay(over: &Path, layings: &[Laying]) -> Vec<Error> {
             Ok(opened) => layers.push(Layer {
                 under: under.clone(),
                 path: pack.clone(),
-                pack: Arc::new(opened),
+                holds: Holds::Pack(Arc::new(opened)),
             }),
 
             Err(error) => refused.push(error),
@@ -94,7 +139,7 @@ pub fn laid_over(over: &Path) -> Vec<Laid> {
             .map(|layer| Laid {
                 under: layer.under.clone(),
                 pack: layer.path.clone(),
-                names: layer.pack.names().map(str::to_owned).collect(),
+                names: layer.holds.names().into_iter().map(str::to_owned).collect(),
             })
             .collect()
     })
@@ -123,12 +168,12 @@ fn covered(path: &Path) -> Option<Covered> {
         root.get_or_insert_with(|| over.join(&layer.under));
 
         if let Some(name) = name_within(inside)
-            && layer.pack.bytes_of(&name).is_some()
+            && layer.holds.bytes_of(&name).is_some()
         {
             return Some(Covered {
                 root: over.join(&layer.under),
                 within: Some(Within {
-                    pack: Arc::clone(&layer.pack),
+                    holds: layer.holds.clone(),
                     name,
                 }),
             });
@@ -178,14 +223,14 @@ fn within_a_pack(path: &Path) -> io::Result<Option<Within>> {
     };
 
     Ok(Some(Within {
-        pack: pack_at(around).map_err(io::Error::other)?,
+        holds: Holds::Pack(pack_at(around).map_err(io::Error::other)?),
         name,
     }))
 }
 
 pub fn is_file(path: &Path) -> bool {
     match within_a_pack(path) {
-        Ok(Some(Within { pack, name })) => pack.bytes_of(&name).is_some(),
+        Ok(Some(Within { holds, name })) => holds.bytes_of(&name).is_some(),
         Ok(None) => path.is_file(),
 
         Err(error) => {
@@ -200,9 +245,10 @@ pub fn is_file(path: &Path) -> bool {
     }
 }
 
-fn names_beside(folder: &str, names: &Pack) -> Vec<String> {
-    names
+fn names_beside(folder: &str, holds: &Holds) -> Vec<String> {
+    holds
         .names()
+        .into_iter()
         .filter_map(|name| {
             let (above, name) = name.rsplit_once('/')?;
 
@@ -237,7 +283,7 @@ fn names_laid_over(folder: &Path) -> Vec<String> {
         .filter_map(|layer| {
             let within = name_within(rest.strip_prefix(&layer.under).ok()?)?;
 
-            Some(names_beside(&within, &layer.pack))
+            Some(names_beside(&within, &layer.holds))
         })
         .flatten()
         .collect()
@@ -247,7 +293,7 @@ fn names_packed_in(folder: &Path) -> Option<Vec<String>> {
     let around = pack_on_the_way(folder)?;
     let within = name_within(folder.strip_prefix(around).ok()?)?;
 
-    Some(names_beside(&within, &*pack_at(around).ok()?))
+    Some(names_beside(&within, &Holds::Pack(pack_at(around).ok()?)))
 }
 
 fn names_loose_in(folder: &Path) -> Vec<String> {
@@ -272,7 +318,7 @@ pub fn names_in(folder: &Path) -> BTreeSet<String> {
 
 pub fn bytes_of(path: &Path) -> io::Result<u64> {
     match within_a_pack(path)? {
-        Some(Within { pack, name }) => pack
+        Some(Within { holds, name }) => holds
             .bytes_of(&name)
             .ok_or_else(|| io::ErrorKind::NotFound.into()),
 
@@ -290,7 +336,7 @@ pub fn when_written(path: &Path) -> Option<SystemTime> {
 
 pub fn opened(path: &Path) -> io::Result<Opened> {
     match within_a_pack(path)? {
-        Some(Within { pack, name }) => pack.file(&name).map(Opened::Packed),
+        Some(Within { holds, name }) => holds.file(&name),
         None => File::open(path).map(Opened::Loose),
     }
 }
@@ -316,6 +362,7 @@ impl Opened {
         match self {
             Self::Loose(file) => Ok(file.metadata()?.len()),
             Self::Packed(file) => Ok(file.length()),
+            Self::Shipped(file) => Ok(file.get_ref().len() as u64),
         }
     }
 }
@@ -325,6 +372,7 @@ impl Read for Opened {
         match self {
             Self::Loose(file) => file.read(into),
             Self::Packed(file) => file.read(into),
+            Self::Shipped(file) => file.read(into),
         }
     }
 }
@@ -334,6 +382,7 @@ impl Seek for Opened {
         match self {
             Self::Loose(file) => file.seek(to),
             Self::Packed(file) => file.seek(to),
+            Self::Shipped(file) => file.seek(to),
         }
     }
 }
