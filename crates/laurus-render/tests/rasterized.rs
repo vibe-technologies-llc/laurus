@@ -50,7 +50,7 @@ const METRES_BETWEEN_PLACES: f64 = 0.15;
 const FRAMES_OF_A_PENUMBRA: usize = 64;
 const ROOMS_ACROSS: u32 = 13;
 const ROOMS_DOWN: u32 = 9;
-const PICTURE_OF_LAMPS: Size = Size {
+pub(crate) const PICTURE_OF_LAMPS: Size = Size {
     width: 256,
     height: 256,
 };
@@ -64,17 +64,17 @@ const PIXELS_OF_A_BLOCK: usize = 16;
 const SHARE_THE_LIGHT_OF_A_BLOCK_MAY_DIFFER_BY: f32 = 0.05;
 const LIGHT_LEFT_OUT_PAST_THE_REACH_OF_LAMPS: f32 = 3e-4;
 
-const RASTERIZED: Effort = Effort {
+pub(crate) const RASTERIZED: Effort = Effort {
     lit: Lighting::Rasterized,
     bounces: 0,
     ..Effort::REFERENCE
 };
-const LIVE_AND_RASTERIZED: Effort = Effort {
+pub(crate) const LIVE_AND_RASTERIZED: Effort = Effort {
     lit: Lighting::Rasterized,
     bounces: 0,
     ..Effort::LIVE
 };
-const SUN_ALONE: Effort = Effort {
+pub(crate) const SUN_ALONE: Effort = Effort {
     bounces: 0,
     ..Effort::REFERENCE
 };
@@ -216,14 +216,14 @@ fn by_a_lamp(light: &[[f32; 4]], place: DVec3) -> f32 {
     )
 }
 
-fn at_night() -> View {
+pub(crate) fn at_night() -> View {
     View {
         exposure: Exposure::Held { stops: 5.0 },
         ..from_above()
     }
 }
 
-fn wall() -> Square {
+pub(crate) fn wall() -> Square {
     Square {
         centre: Vec3::new(1.0, 1.0, 0.0),
         right: Vec3::Z * 3.0,
@@ -239,6 +239,7 @@ fn point(at: DVec3, candela: f32) -> Lamp {
         candela: Vec3::splat(candela),
         radius: 0.02,
         cone: None,
+        pattern: None,
     }
 }
 

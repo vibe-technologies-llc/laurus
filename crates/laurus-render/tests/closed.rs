@@ -165,6 +165,7 @@ fn lamp(at: Vec3) -> Lamp {
         candela: Vec3::splat(CANDELA_OF_3000_LUMENS),
         radius: 0.05,
         cone: None,
+        pattern: None,
     }
 }
 

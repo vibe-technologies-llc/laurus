@@ -147,8 +147,7 @@ impl Seen {
     fn of(lamp: &Lamp) -> Self {
         let toward = lamp.toward.normalize_or(Vec3::NEG_Y);
         let outer = lamp
-            .cone
-            .map(|cone| cone.outer)
+            .shines_within()
             .filter(|outer| *outer <= WIDEST_SEEN_AT_ONCE);
 
         Self {
@@ -199,27 +198,32 @@ impl Seen {
 }
 
 pub(crate) fn lit_by(lamp: &Lamp, reach: f32) -> Ball {
-    let around = Ball {
-        centre: lamp.at,
-        radius: reach,
-    };
-    let Some(cone) = lamp.cone.filter(|cone| cone.outer < FRAC_PI_2) else {
-        return around;
-    };
-
     let toward = lamp.toward.normalize_or(Vec3::NEG_Y);
-    let (ahead, radius) = if cone.outer <= FRAC_PI_4 {
-        let half = reach * 0.5 / cone.outer.max(0.0).cos();
-
-        (half, half)
-    } else {
-        (reach * cone.outer.cos(), reach * cone.outer.sin())
-    };
-
-    Ball {
+    let ball = |ahead: f32, radius: f32| Ball {
         centre: lamp.at + (toward * ahead).as_dvec3(),
         radius,
-    }
+    };
+    let of_the_cone = lamp.cone.filter(|cone| cone.outer < FRAC_PI_2).map(|cone| {
+        if cone.outer <= FRAC_PI_4 {
+            let half = reach * 0.5 / cone.outer.max(0.0).cos();
+
+            ball(half, half)
+        } else {
+            ball(reach * cone.outer.cos(), reach * cone.outer.sin())
+        }
+    });
+    let of_the_profile = lamp
+        .profile()
+        .map(|profile| ball(reach * profile.throws.ahead, reach * profile.throws.radius));
+
+    of_the_cone
+        .into_iter()
+        .chain(of_the_profile)
+        .min_by(|one, other| one.radius.total_cmp(&other.radius))
+        .unwrap_or(Ball {
+            centre: lamp.at,
+            radius: reach,
+        })
 }
 
 pub(crate) fn spread_of(lamp: &Lamp) -> f32 {
@@ -941,6 +945,7 @@ mod tests {
             candela: Vec3::ONE,
             radius: 0.05,
             cone: None,
+            pattern: None,
         }
     }
 

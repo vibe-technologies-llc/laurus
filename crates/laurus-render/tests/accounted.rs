@@ -374,6 +374,7 @@ fn a_frame_is_the_same_whatever_lay_in_its_memory_before() {
         candela: Vec3::splat(2000.0),
         radius: 0.05,
         cone: None,
+        pattern: None,
     };
     let fog = Fog {
         lost_a_metre: 0.1,

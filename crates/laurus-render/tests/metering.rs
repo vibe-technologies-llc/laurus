@@ -39,6 +39,7 @@ fn a_lamp_under_the_ceiling(height: f64, candela: f32) -> Lamp {
             inner: 0.45,
             outer: 0.5,
         }),
+        pattern: None,
     }
 }
 

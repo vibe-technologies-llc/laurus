@@ -2,12 +2,12 @@ module drawing;
 
 import shared.chance;
 import shared.shape;
+import shared.shedding;
 import shared.viewed;
 import shared.world;
 
 static const float NEAREST_BOUGH = 1e-4;
 static const float LEAST_FACED = 0.05;
-static const float STEPS_OF_A_FOLD = 32767.0;
 static const uint WORDS_OF_A_BOUGH = 8;
 static const uint BOUGHS_OF_A_PAIR = 2;
 
@@ -30,13 +30,6 @@ public struct Drawn
     public uint lamp;
     public float share;
 };
-
-float3 unfoldedFrom(uint words)
-{
-    return unfolded(max(
-        float2(float(int(words << 16) >> 16), float(int(words) >> 16)) / STEPS_OF_A_FOLD,
-        -1.0));
-}
 
 float givenBy(Bough bough, Stands stands)
 {
@@ -98,6 +91,11 @@ Bough boughIn(uint heaped, uint index)
     return bough;
 }
 
+uint numberOfTheLamp(uint what)
+{
+    return what & ~(A_LAMP | HAS_A_PATTERN);
+}
+
 interface ITree
 {
     uint levels();
@@ -119,7 +117,11 @@ struct OfAllLights : ITree
 
     float given(Bough bough, Stands stands)
     {
-        return givenBy(bough, stands);
+        float given = givenBy(bough, stands);
+
+        return given > 0.0 && (bough.what & A_LAMP) != 0 && isOfAPattern(bough.what)
+            ? given * lamps[numberOfTheLamp(bough.what)].roughlySentTo(stands.place - frame.eyeFromTheBoughs)
+            : given;
     }
 };
 
@@ -335,7 +337,7 @@ public Drawn drawnFor(Stands stands, float chance, float another)
 
     if ((leaf.what & A_LAMP) != 0)
     {
-        drawn.lamp = leaf.what & ~A_LAMP;
+        drawn.lamp = numberOfTheLamp(leaf.what);
 
         return drawn;
     }
@@ -368,7 +370,7 @@ public Drawn drawnWhicheverWayItFaces(float3 place, float chance, float another)
 
     if ((leaf.what & A_LAMP) != 0)
     {
-        drawn.lamp = leaf.what & ~A_LAMP;
+        drawn.lamp = numberOfTheLamp(leaf.what);
 
         return drawn;
     }

@@ -52,6 +52,7 @@ use crate::{
     grading::{Laid, TableId},
     ground::{Ground, Look},
     projector::Projected,
+    scene::Pattern,
     shaders,
     streaming::{Source, Streamed, Streams},
     swell::{NO_SHORE, bytes_of_a_coast, bytes_of_a_reach, bytes_of_a_shore, lattice_of, steps_of},
@@ -74,6 +75,9 @@ const CUT_BY_CHANCE: u32 = 8;
 const CUT_BY_CODE: u32 = 1 << 27;
 const IN_BT709: u32 = 16;
 const IN_DISPLAY_P3: u32 = 32;
+const STEPS_OF_THE_SHORTER_SIDE: u32 = 0x7fff;
+const IS_WIDER_THAN_TALL: u32 = 0x8000;
+const COLOURS_IN_FROM: u32 = 16;
 const SOLID: u32 = 64;
 const GROUND: u32 = 128;
 const WAVES: u32 = 256;
@@ -318,6 +322,35 @@ pub struct SkyPicture {
     parcel: ParcelId,
     seen: TextureId,
     from_afar: TextureId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ThrownPicture {
+    parcel: ParcelId,
+    texture: TextureId,
+    pub(crate) colours_in: ColoursIn,
+    pub(crate) size: Size,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Throws {
+    pub ahead: f32,
+    pub radius: f32,
+    pub within: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LampProfile {
+    parcel: ParcelId,
+    texture: TextureId,
+    pub(crate) throws: Throws,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LampWords {
+    pub picture: u32,
+    pub profile: u32,
+    pub laid: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -675,6 +708,27 @@ fn absorbed_by(left: Vec3, after_metres: f32, colours_in: ColoursIn) -> [f32; 3]
     working.map(|part| (-part.clamp(LEAST_LEFT, 1.0).ln() / after.max(LEAST_METRES)) as f32)
 }
 
+const fn word_of_the_colours(colours_in: ColoursIn) -> u32 {
+    match colours_in {
+        ColoursIn::Working => 0,
+        ColoursIn::Bt709 => IN_BT709,
+        ColoursIn::DisplayP3 => IN_DISPLAY_P3,
+    }
+}
+
+fn laid_as(Size { width, height }: Size, colours_in: ColoursIn) -> u32 {
+    let shorter = width.min(height).max(1) as f32 / width.max(height).max(1) as f32;
+    let is_wider = if width > height {
+        IS_WIDER_THAN_TALL
+    } else {
+        0
+    };
+
+    (shorter * STEPS_OF_THE_SHORTER_SIDE as f32).round() as u32
+        | is_wider
+        | word_of_the_colours(colours_in) << COLOURS_IN_FROM
+}
+
 fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Material> {
     let slot = |texture| slot_among(textures, texture);
 
@@ -712,11 +766,7 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
     let Reflected { alike, in_colour } = reflected_as(material);
     let of_what_is_reflected = in_colour.map_or(0, |_| REFLECTS_IN_COLOUR);
 
-    let of_the_colours = match material.colours_in {
-        ColoursIn::Working => 0,
-        ColoursIn::Bt709 => IN_BT709,
-        ColoursIn::DisplayP3 => IN_DISPLAY_P3,
-    };
+    let of_the_colours = word_of_the_colours(material.colours_in);
 
     let (of_the_inside, absorbed) = match material.inside {
         Inside::Filled { left, after_metres } if material.transmission > 0.0 => {
@@ -1648,20 +1698,76 @@ impl World {
     }
 
     pub(crate) fn words_of_the_sky(&self, picture: SkyPicture) -> Result<SkyWords> {
+        Ok(SkyWords {
+            seen: self.word_of(picture.parcel, picture.seen)?,
+            from_afar: self.word_of(picture.parcel, picture.from_afar)?,
+        })
+    }
+
+    fn word_of(&self, ParcelId(parcel): ParcelId, texture: TextureId) -> Result<u32> {
         let textures = self
             .parcels
-            .get(&picture.parcel.0)
+            .get(&parcel)
             .map_or(&[][..], |parcel| &parcel.textures);
+        let faded = self.faded.get(&(parcel, texture.index));
 
-        let word_of = |texture: TextureId| {
-            let faded = self.faded.get(&(picture.parcel.0, texture.index));
+        slot_among(textures, Some(texture)).map(|word| word | faded.copied().unwrap_or(0))
+    }
 
-            slot_among(textures, Some(texture)).map(|word| word | faded.copied().unwrap_or(0))
-        };
+    pub fn thrown_picture(
+        &self,
+        parcel: ParcelId,
+        texture: TextureId,
+        size: Size,
+        colours_in: ColoursIn,
+    ) -> Result<ThrownPicture> {
+        let texture = texture.past_its_edges(Edges {
+            across: Edge::Held,
+            down: Edge::Held,
+        });
 
-        Ok(SkyWords {
-            seen: word_of(picture.seen)?,
-            from_afar: word_of(picture.from_afar)?,
+        self.word_of(parcel, texture).map(|_| ThrownPicture {
+            parcel,
+            texture,
+            colours_in,
+            size,
+        })
+    }
+
+    pub fn lamp_profile(
+        &self,
+        parcel: ParcelId,
+        texture: TextureId,
+        throws: Throws,
+    ) -> Result<LampProfile> {
+        let texture = texture.past_its_edges(Edges {
+            across: Edge::Repeated,
+            down: Edge::Held,
+        });
+
+        self.word_of(parcel, texture).map(|_| LampProfile {
+            parcel,
+            texture,
+            throws,
+        })
+    }
+
+    pub(crate) fn words_of_the_pattern(&self, pattern: &Pattern) -> Result<LampWords> {
+        let picture = pattern
+            .picture
+            .map(|picture| self.word_of(picture.parcel, picture.texture))
+            .transpose()?;
+        let profile = pattern
+            .profile
+            .map(|profile| self.word_of(profile.parcel, profile.texture))
+            .transpose()?;
+
+        Ok(LampWords {
+            picture: picture.unwrap_or(NO_TEXTURE),
+            profile: profile.unwrap_or(NO_TEXTURE),
+            laid: pattern
+                .picture
+                .map_or(0, |picture| laid_as(picture.size, picture.colours_in)),
         })
     }
 

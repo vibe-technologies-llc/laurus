@@ -26,6 +26,7 @@ const LAMP: Lamp = Lamp {
     candela: Vec3::splat(160.0),
     radius: 0.01,
     cone: None,
+    pattern: None,
 };
 pub(crate) const RASTERIZED: Effort = Effort {
     lit: LitBy::Rasterized,

@@ -506,6 +506,7 @@ fn the_shadow_of_a_crowd_in_the_light_of_a_lamp_is_that_of_each_alone_and_bows_w
         candela: Vec3::splat(100.0),
         radius: 0.02,
         cone: None,
+        pattern: None,
     }];
 
     let crowd = Crowd {

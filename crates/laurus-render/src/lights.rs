@@ -18,6 +18,7 @@ use crate::{
 
 pub const NO_LIGHT: u32 = u32::MAX;
 const A_LAMP: u32 = 1 << 31;
+const HAS_A_PATTERN: u32 = 1 << 30;
 const FARTHEST_FROM_WHAT_IT_IS_SAID_FROM: f64 = 512.0;
 const GROWN_SO_MUCH_IT_IS_SPLIT_ANEW: f64 = 1.5;
 const COSINE_OF_A_FACE_SEEN_ANYHOW: f32 = 0.5;
@@ -158,6 +159,7 @@ impl Shining<'_> {
             most: centre + reach,
             power: self.glowing.nits * area * self.grown() * COSINE_OF_A_FACE_SEEN_ANYHOW,
             within: Within::AllWays,
+            has_a_pattern: false,
         }
     }
 }
@@ -170,10 +172,13 @@ fn lamp_seen_from(lamp: &Lamp, from: DVec3) -> Shines {
         least: at - reach,
         most: at + reach,
         power: lamp.candela.max_element(),
-        within: lamp.cone.map_or(Within::AllWays, |cone| Within::Cone {
-            axis: lamp.toward.normalize_or(Vec3::NEG_Y),
-            angle: cone.outer,
-        }),
+        within: lamp
+            .shines_within()
+            .map_or(Within::AllWays, |angle| Within::Cone {
+                axis: lamp.toward.normalize_or(Vec3::NEG_Y),
+                angle,
+            }),
+        has_a_pattern: lamp.pattern.is_some(),
     }
 }
 
@@ -257,9 +262,16 @@ fn grown(boughs: &Boughs, who: &Who, shining: &[Shines]) -> Grown {
     let standing = who.standing.len();
 
     boughs.grown(shining, |item| {
-        who.standing
-            .get(item as usize)
-            .map_or_else(|| (item - standing as u32) | A_LAMP, |(number, _)| *number)
+        let of_a_pattern = if shining[item as usize].has_a_pattern {
+            HAS_A_PATTERN
+        } else {
+            0
+        };
+
+        who.standing.get(item as usize).map_or_else(
+            || (item - standing as u32) | A_LAMP | of_a_pattern,
+            |(number, _)| *number,
+        )
     })
 }
 

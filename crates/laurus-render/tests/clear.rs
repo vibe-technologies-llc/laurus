@@ -138,6 +138,7 @@ fn lamp(at: DVec3) -> Lamp {
         candela: Vec3::splat(400.0),
         radius: 0.05,
         cone: None,
+        pattern: None,
     }
 }
 

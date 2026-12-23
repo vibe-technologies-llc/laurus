@@ -9,6 +9,7 @@ import shared.overcast;
 import shared.probes;
 import shared.scattering;
 import shared.shape;
+import shared.shedding;
 import shared.slots;
 import shared.viewed;
 import shared.weathering;
@@ -58,7 +59,7 @@ float3 givenBackBy(Surface surface, float3 along, float far)
 
 float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chance)
 {
-    float3 byALight = arrivingAlongTheFogByALight(from, along, far, chance);
+    float3 byALight = arrivingAlongTheFogByALight(from, along, far, SPREAD_OF_A_RAY, chance);
     Met met = metSomewhere(from, along, far, chance);
 
     if (met.share <= 0.0)
@@ -72,7 +73,7 @@ float3 givenBackByTheFog(float3 from, float3 along, float far, inout Chance chan
         + heard.beyond * meanGivenTheFirst(harmonics[0].rgb);
 
     return byALight + met.share
-        * (arrivingInTheFog(met, place, along, CANDIDATES, chance) + around * met.colour() * met.weight);
+        * (arrivingInTheFog(met, place, along, SPREAD_OF_A_RAY * met.far, CANDIDATES, chance) + around * met.colour() * met.weight);
 }
 
 Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
@@ -155,7 +156,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
         Lobes lobes = lobesOf(surface, -along);
 
         look.light += through
-            * (arrivingByTheLightsAlone(surface, lobes, CANDIDATES, chance) + givenBackBy(surface, along, hit.far));
+            * (arrivingByTheLightsAlone(surface, lobes, SPREAD_OF_A_RAY * hit.far, CANDIDATES, chance) + givenBackBy(surface, along, hit.far));
 
         return look;
     }
@@ -172,7 +173,7 @@ Echo aimedFrom(float3 from, uint turn, inout Chance chance)
         return Echo.aimed(0.0, float3(0.0, 1.0, 0.0), false);
     }
 
-    Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), from);
+    Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), Catching.inTheAir(from, 0.0));
     float density = drawn.share * offered.densityOfASpot;
 
     if (density <= 0.0 || luminance(offered.light) <= 0.0)

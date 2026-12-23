@@ -48,6 +48,7 @@ fn overhead() -> Lamp {
         candela: Vec3::splat(CANDELA),
         radius: 0.01,
         cone: None,
+        pattern: None,
     }
 }
 

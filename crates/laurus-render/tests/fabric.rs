@@ -221,6 +221,7 @@ fn lamp_toward(lit: Vec3, light: DVec3) -> Lamp {
         candela: Vec3::splat(60_000.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     }
 }
 

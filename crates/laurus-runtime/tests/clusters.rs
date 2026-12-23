@@ -621,6 +621,7 @@ fn from_afar_what_is_cut_is_lit_and_throws_its_shadows_as_the_finest_does_traced
         candela: Vec3::splat(40_000.0),
         radius: 0.05,
         cone: None,
+        pattern: None,
     }];
     let view = View {
         exposure: Exposure::Held { stops: 13.0 },

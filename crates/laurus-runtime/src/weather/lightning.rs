@@ -192,6 +192,7 @@ pub fn flash_at(
             candela: TINT * (CANDELA * shines) as f32,
             radius: ACROSS_IT,
             cone: None,
+            pattern: None,
         },
     ))
 }

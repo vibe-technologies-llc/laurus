@@ -96,6 +96,7 @@ fn lamp_over(x: f64) -> Lamp {
         candela: Vec3::splat(160.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     }
 }
 

@@ -152,6 +152,7 @@ fn smoky_room() -> (Lit, [Lamp; 2], View) {
         candela: Vec3::splat(40.0),
         radius: 0.04,
         cone: None,
+        pattern: None,
     };
     let beam = Lamp {
         at: DVec3::new(3.0, 4.0, -1.0),
@@ -162,6 +163,7 @@ fn smoky_room() -> (Lit, [Lamp; 2], View) {
             inner: 0.12,
             outer: 0.16,
         }),
+        pattern: None,
     };
     let view = View {
         vertical_field: 0.9,

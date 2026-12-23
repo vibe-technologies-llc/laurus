@@ -53,6 +53,7 @@ fn lamps() -> Vec<Lamp> {
                 inner: 0.6,
                 outer: 1.0,
             }),
+            pattern: None,
         })
         .collect()
 }

@@ -315,6 +315,7 @@ pub(crate) fn a_lamp() -> [Lamp; 1] {
         candela: Vec3::splat(3.0),
         radius: 0.2,
         cone: None,
+        pattern: None,
     }]
 }
 

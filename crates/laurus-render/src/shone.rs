@@ -13,6 +13,7 @@ use crate::{
     lampward::{Mapped, Maps, Shines, Wanting, lit_by, spread_of},
     lasting::Given,
     painter::shows_the_world_and_its_decals,
+    patterned::{Patterned, Spared},
     probes::{Atlases, Probed, Prober, Probes, knows_the_probes},
     scene::Lamp,
     shaders::{
@@ -24,7 +25,6 @@ use crate::{
     stood::{Ball, Moved},
     sunward::{CASCADES, MAP, Sunward},
     wanted::room_for_what_no_one_heeds,
-    weather::Weathered,
     world::World,
 };
 
@@ -106,9 +106,9 @@ pub(crate) struct ByGlass {
 pub struct Shiner {
     skyward: Compute,
     celled: Compute,
-    beyond: Weathered<ByGlass>,
-    shone: Sheened<ByGlass>,
-    shafted: ByGlass,
+    beyond: Spared<ByGlass>,
+    shone: Sheened<Patterned<ByGlass>>,
+    shafted: Patterned<ByGlass>,
     aired: Compute,
     prober: Prober,
     stainer: Stainer,
@@ -217,12 +217,12 @@ fn those_lit(wanting: &[Wanting], shines: &[Shines]) -> (Vec<usize>, usize) {
 
 impl Lamplit {
     fn of(
-        looked: &Looked<'_>,
+        (world, looked): (&World, &Looked<'_>),
         lamps: &[Lamp],
         wanting: &[Wanting],
         lit: &[usize],
         mut sides_of: impl FnMut(usize) -> (u32, u32),
-    ) -> Self {
+    ) -> Result<Self> {
         let balls: Vec<Ball> = lit
             .iter()
             .map(|lamp| lit_by(&lamps[*lamp], wanting[*lamp].reach))
@@ -253,19 +253,20 @@ impl Lamplit {
             gleams.extend(Gleam::ZEROED.bytes());
         }
 
-        Self {
+        Ok(Self {
             lamps: Shared::of(&written_lamps(
+                world,
                 lit.iter().map(|lamp| &lamps[*lamp]),
                 looked.eye,
                 looked.exposure,
-            )),
+            )?),
             gleams: Shared::of(&gleams),
             celling: Celling {
                 lamps: lit.len() as u32,
                 nearest,
                 slices_a_doubling,
             },
-        }
+        })
     }
 
     pub(crate) fn lights(&self, pass: &mut Pass<'_, '_>, kindled: Option<Records>) {
@@ -275,22 +276,26 @@ impl Lamplit {
         };
     }
 
-    pub(crate) fn by_every_lamp(looked: &Looked<'_>, lamps: &[Lamp]) -> Self {
+    pub(crate) fn by_every_lamp(
+        world: &World,
+        looked: &Looked<'_>,
+        lamps: &[Lamp],
+    ) -> Result<Self> {
         let wanting: Vec<Wanting> = lamps.iter().map(|lamp| looked.wants(lamp)).collect();
         let (lit, _) = those_lit(&wanting, &vec![Shines::ThroughEverything; lamps.len()]);
 
-        Self::of(looked, lamps, &wanting, &lit, |_| (0, 0))
+        Self::of((world, looked), lamps, &wanting, &lit, |_| (0, 0))
     }
 }
 
 impl Shone {
     pub(crate) fn of(
-        looked: &Looked<'_>,
+        (world, looked): (&World, &Looked<'_>),
         (lamps, kindled): (&[Lamp], &[Kindled]),
         wanting: &[Wanting],
         (mapped, moved): (Mapped, Moved),
         sunward: Option<Sunward>,
-    ) -> Self {
+    ) -> Result<Self> {
         let (lit, left_out) = those_lit(wanting, &mapped.shines);
         let are_lamps = lamps.len() - kindled.len();
 
@@ -298,7 +303,7 @@ impl Shone {
         let mut sides = Vec::new();
         let mut count = 0;
 
-        let lamplit = Lamplit::of(looked, lamps, wanting, &lit, |lamp| {
+        let lamplit = Lamplit::of((world, looked), lamps, wanting, &lit, |lamp| {
             let first_side = count;
 
             if mapped.shines[lamp] == Shines::ByItsMap {
@@ -309,7 +314,7 @@ impl Shone {
             }
 
             (first_side, count - first_side)
-        });
+        })?;
 
         if sides.is_empty() {
             sides.extend(Side::ZEROED.bytes());
@@ -323,7 +328,7 @@ impl Shone {
                 .count() as u32
         };
 
-        Self {
+        Ok(Self {
             lamplit,
             kindlings: is_any_kindled.then(|| {
                 written(lit.iter().map(|lamp| {
@@ -343,7 +348,7 @@ impl Shone {
             mapped,
             moved,
             sunward,
-        }
+        })
     }
 }
 
@@ -389,7 +394,7 @@ impl Shiner {
         Ok(Self {
             skyward: Compute::new(device, &skyward::PROGRAM, &skyward::COMPUTE_MAIN)?,
             celled: Compute::new(device, &celled::PROGRAM, &celled::COMPUTE_MAIN)?,
-            beyond: Weathered::made(|switches| {
+            beyond: Spared::made(|switches| {
                 let entered = |entry| Compute::switched(device, &beyond::PROGRAM, entry, switches);
 
                 Ok(ByGlass {
@@ -397,18 +402,26 @@ impl Shiner {
                     with: entered(&beyond::STAINED_MAIN)?,
                 })
             })?,
-            shone: Sheened::made(|switches| {
-                let entered = |entry| Compute::switched(device, &shone::PROGRAM, entry, switches);
+            shone: Sheened::made(|sheens| {
+                Patterned::made(|patterns| {
+                    let entered = |entry| {
+                        Compute::switched(device, &shone::PROGRAM, entry, sheens.and(patterns))
+                    };
 
-                Ok(ByGlass {
-                    without: entered(&shone::COMPUTE_MAIN)?,
-                    with: entered(&shone::STAINED_MAIN)?,
+                    Ok(ByGlass {
+                        without: entered(&shone::COMPUTE_MAIN)?,
+                        with: entered(&shone::STAINED_MAIN)?,
+                    })
                 })
             })?,
-            shafted: ByGlass {
-                without: Compute::new(device, &shafted::PROGRAM, &shafted::COMPUTE_MAIN)?,
-                with: Compute::new(device, &shafted::PROGRAM, &shafted::STAINED_MAIN)?,
-            },
+            shafted: Patterned::made(|switches| {
+                let entered = |entry| Compute::switched(device, &shafted::PROGRAM, entry, switches);
+
+                Ok(ByGlass {
+                    without: entered(&shafted::COMPUTE_MAIN)?,
+                    with: entered(&shafted::STAINED_MAIN)?,
+                })
+            })?,
             aired: Compute::new(device, &aired::PROGRAM, &aired::COMPUTE_MAIN)?,
             prober: Prober::new(gpu)?,
             stainer: Stainer::new(gpu)?,
@@ -542,7 +555,7 @@ impl Shiner {
         let blank = graph.picture(readied.size, readied.format_of_the_light());
         let blank_ahead = graph.picture(readied.size, Format::FourHalves);
         let mut pass = graph.compute(
-            self.shone.by(readied).stained(readied.stains),
+            self.shone.by(readied).by(readied).stained(readied.stains),
             readied.size,
             &shining.bytes(),
         );
@@ -608,7 +621,11 @@ impl Shiner {
     ) -> Picture {
         let over = readied.fogged_over();
         let blank = graph.picture(over, Format::FourHalves);
-        let mut pass = graph.compute(self.shafted.stained(readied.stains), over, &shining.bytes());
+        let mut pass = graph.compute(
+            self.shafted.by(readied).stained(readied.stains),
+            over,
+            &shining.bytes(),
+        );
 
         mapped.light(&mut pass, (shone, given));
         pass.shares(shafted::bound::FRAME, &readied.frame)
@@ -680,6 +697,7 @@ mod tests {
             candela: Vec3::splat(candela),
             radius: 0.05,
             cone: None,
+            pattern: None,
         }
     }
 

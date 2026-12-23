@@ -618,6 +618,7 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Shining> {
                     candela: warmed(out_of_bt709(candela), kelvin, Primaries::WORKING),
                     radius: RADIUS_OF_A_LAMP,
                     cone,
+                    pattern: None,
                 },
                 joint: lamp.joint,
                 dimmer: Dimmer::of(&model.rig, number),

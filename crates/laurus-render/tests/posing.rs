@@ -46,6 +46,7 @@ const LAMP: Lamp = Lamp {
     candela: Vec3::splat(160.0),
     radius: 0.05,
     cone: None,
+    pattern: None,
 };
 pub const AHEAD: DVec3 = DVec3::new(0.0, 0.0, -4.0);
 const COLUMNS: u32 = 8;

@@ -12,6 +12,7 @@ use crate::{
     air::Heavens,
     berths::{Berths, Dressed, Sent},
     bodies::{Bodies, Posing},
+    boughs::folded,
     clouds::{Clouding, Clouds, Overcast},
     crowd::{BedId, Crowd, Standing, Wind, shares},
     culling::{Culls, Cuts, Judging, Remembered, SLOTS_OF_A_GROUP, Sorted},
@@ -253,6 +254,7 @@ impl Looked {
             had.is_none_or(|had| {
                 !is_about(lamp.candela.max_element(), had.candela.max_element())
                     || lamp.at.distance_squared(had.at) > METRES_A_LAMP_MOVES_UNHEEDED.powi(2)
+                    || !lamp.throws_the_same_as(had)
             })
         };
         let gone = before
@@ -432,6 +434,7 @@ pub(crate) struct Readied {
     pub shows_sheens: bool,
     pub stains: bool,
     pub are_waters_met: bool,
+    pub throws_patterns: bool,
     pub from: [DVec3; 2],
     pub sent: Sent,
     pub overcast: Option<Overcast>,
@@ -588,25 +591,44 @@ pub fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
     [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column]))
 }
 
-fn written(lamp: &Lamp, from: DVec3) -> shaders::Lamp {
+fn written(world: &World, lamp: &Lamp, from: DVec3) -> Result<shaders::Lamp> {
     let (cosine_of_the_edge, sharpness) = lamp.cone.map_or((-2.0, 1.0), |cone| {
         let edge = cone.outer.cos();
 
         (edge, 1.0 / (cone.inner.cos() - edge).max(1e-4))
     });
 
-    shaders::Lamp {
+    let words = lamp
+        .pattern
+        .map(|pattern| world.words_of_the_pattern(&pattern))
+        .transpose()?;
+    let toward = lamp.toward.normalize_or(Vec3::NEG_Y);
+    let rightward = lamp.pattern.map_or(0, |pattern| {
+        folded(
+            pattern
+                .right
+                .reject_from_normalized(toward)
+                .try_normalize()
+                .unwrap_or_else(|| toward.any_orthonormal_vector()),
+        )
+    });
+
+    Ok(shaders::Lamp {
         position: (lamp.at - from).as_vec3().to_array(),
         radius: lamp.radius.max(LEAST_RADIUS_OF_A_LAMP),
         candela: lamp.candela.to_array(),
         cosine_of_the_edge,
-        toward: lamp.toward.normalize_or(Vec3::NEG_Y).to_array(),
+        toward: toward.to_array(),
         sharpness,
         along: 1.0,
         across: 1.0,
         spanned: 0.0,
         glows: 0,
-    }
+        rightward,
+        picture: words.map_or(NO_TEXTURE, |words| words.picture),
+        profile: words.map_or(NO_TEXTURE, |words| words.profile),
+        laid: words.map_or(0, |words| words.laid),
+    })
 }
 
 fn crowd_before<'a>(before: &'a [Crowd], number: usize, crowd: &'a Crowd) -> &'a Crowd {
@@ -794,26 +816,25 @@ impl Readied {
 }
 
 pub(crate) fn written_lamps<'a>(
+    world: &World,
     lamps: impl IntoIterator<Item = &'a Lamp>,
     from: DVec3,
     exposure: f32,
-) -> Vec<u8> {
-    let mut written: Vec<u8> = lamps
-        .into_iter()
-        .flat_map(|lamp| {
-            let mut lamp = written(lamp, from);
+) -> Result<Vec<u8>> {
+    let mut all = Vec::new();
 
-            lamp.candela = lamp.candela.map(|part| part * exposure);
+    for lamp in lamps {
+        let mut lamp = written(world, lamp, from)?;
 
-            lamp.bytes()
-        })
-        .collect();
-
-    if written.is_empty() {
-        written.extend(shaders::Lamp::ZEROED.bytes());
+        lamp.candela = lamp.candela.map(|part| part * exposure);
+        all.extend(lamp.bytes());
     }
 
-    written
+    if all.is_empty() {
+        all.extend(shaders::Lamp::ZEROED.bytes());
+    }
+
+    Ok(all)
 }
 
 fn told_apart_a_metre_away(basis: &Basis, shown: Size) -> f32 {
@@ -1135,7 +1156,7 @@ impl Eye {
             &mut judging,
         )?;
 
-        let lamps = written_lamps(scene.lamps, view.position, exposure);
+        let lamps = written_lamps(world, scene.lamps, view.position, exposure)?;
 
         let fog = scene.fog.unwrap_or(CLEAR);
         let (murks, murk) = nearest(scene.murks, view.position);
@@ -1260,7 +1281,8 @@ impl Eye {
             angle_of_a_pixel: frame.angle_of_a_pixel,
         };
         let lamplit = (wafted.is_some() && effort.lit == Lit::Traced)
-            .then(|| Lamplit::by_every_lamp(&by, scene.lamps));
+            .then(|| Lamplit::by_every_lamp(world, &by, scene.lamps))
+            .transpose()?;
 
         let what_codes_ask = what_codes_ask(world, view.position);
 
@@ -1296,7 +1318,7 @@ impl Eye {
             });
 
             let shone = Shone::of(
-                &by,
+                (world, &by),
                 (&lamps, &lit.kindled),
                 &wanting,
                 maps,
@@ -1309,7 +1331,7 @@ impl Eye {
                         heavens.toward(),
                     )
                 }),
-            );
+            )?;
 
             (Some(shone), probed)
         } else {
@@ -1341,6 +1363,7 @@ impl Eye {
             shows_sheens,
             stains,
             are_waters_met,
+            throws_patterns: scene.lamps.iter().any(|lamp| lamp.pattern.is_some()),
             from: [view.position, before.view.position],
             sent,
             overcast,

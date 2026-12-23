@@ -11,6 +11,7 @@ import shared.overcast;
 import shared.viewed;
 import shared.scattering;
 import shared.shape;
+import shared.shedding;
 import shared.wanting;
 import shared.wearing;
 import shared.weathering;
@@ -29,43 +30,8 @@ public struct Light
     public uint triangle;
 };
 
-public struct Lamp
-{
-    public float3 position;
-    public float radius;
-    public float3 candela;
-    public float cosineOfTheEdge;
-    public float3 toward;
-    public float sharpness;
-    public float along;
-    public float across;
-    public float spanned;
-    public uint glows;
-
-    public float3 facesAlong(float3 toTheLamp)
-    {
-        return spanned * 2.0 > radius * radius ? toward : toTheLamp;
-    }
-
-    public float rootOfWhatIsSentToward(float3 toTheLamp)
-    {
-        return rootsOfWhatIsSentAt(float4(dot(-toTheLamp, toward))).x;
-    }
-
-    public float4 rootsOfWhatIsSentAt(float4 cosines)
-    {
-        if (glows != 0)
-        {
-            return sqrt(sqrt(lerp(float4(across), float4(along), cosines * cosines)));
-        }
-
-        return saturate((cosines - cosineOfTheEdge) * sharpness);
-    }
-};
-
 [[vk::binding(5, 0)]] public RaytracingAccelerationStructure traced;
 [[vk::binding(6, 0)]] public StructuredBuffer<Light> lights;
-[[vk::binding(7, 0)]] public StructuredBuffer<Lamp> lamps;
 [[vk::binding(45, 0)]] public RWStructuredBuffer<uint> rayCounts;
 
 [vk::constant_id(0)] const bool COUNTS_RAYS = false;
@@ -614,8 +580,9 @@ float densityOfASpotOn(float3 spanned, float3 along, float far)
     return far * far / max(area * cosine, 1e-12);
 }
 
-Offered offeredByTheLamp(uint index, float2 two, float3 place)
+Offered offeredByTheLamp(uint index, float2 two, Catching catching)
 {
+    float3 place = catching.place;
     Lamp lamp = lamps[index];
     Offered offered = Offered.nothing();
     float3 to = lamp.position - place;
@@ -642,6 +609,11 @@ Offered offeredByTheLamp(uint index, float2 two, float3 place)
 
     offered.light = lamp.candela * (aimed * aimed / max(squared, NEAREST_LIGHT));
     offered.densityOfASpot = 1.0;
+
+    if (lamp.hasAPattern() && aimed > 0.0)
+    {
+        offered.light *= lamp.patternOn(catching);
+    }
 
     return offered;
 }
@@ -673,7 +645,7 @@ Offered offeredByTheTriangle(Instance instance, uint triangle, float2 two, float
     return offered;
 }
 
-public Offered offeredByWhatWasDrawn(Drawn drawn, float2 two, float3 place)
+public Offered offeredByWhatWasDrawn(Drawn drawn, float2 two, Catching catching)
 {
     if (drawn.share <= 0.0)
     {
@@ -681,15 +653,15 @@ public Offered offeredByWhatWasDrawn(Drawn drawn, float2 two, float3 place)
     }
 
     return drawn.lamp == NO_LIGHT
-        ? offeredByTheTriangle(instances[drawn.instance], drawn.triangle, two, place)
-        : offeredByTheLamp(drawn.lamp, two, place);
+        ? offeredByTheTriangle(instances[drawn.instance], drawn.triangle, two, catching.place)
+        : offeredByTheLamp(drawn.lamp, two, catching);
 }
 
-public Offered offeredBy(Light light, float2 two, float3 place)
+public Offered offeredBy(Light light, float2 two, Catching catching)
 {
     return (light.source & A_LAMP) != 0
-        ? offeredByTheLamp(light.source & ~A_LAMP, two, place)
-        : offeredByTheTriangle(instances[light.source], light.triangle, two, place);
+        ? offeredByTheLamp(light.source & ~A_LAMP, two, catching)
+        : offeredByTheTriangle(instances[light.source], light.triangle, two, catching.place);
 }
 
 public Drawn drawnInTurn(uint turn, uint turns, Stands stands, inout Chance chance)
@@ -794,21 +766,23 @@ struct Scatterer
     float3 place;
     float3 along;
     float reach;
+    float wide;
     Surface surface;
     Lobes lobes;
 
-    static Scatterer onASurface(Surface surface, Lobes lobes)
+    static Scatterer onASurface(Surface surface, Lobes lobes, float wide)
     {
         Scatterer scatterer = {};
 
         scatterer.place = surface.place;
+        scatterer.wide = wide;
         scatterer.surface = surface;
         scatterer.lobes = lobes;
 
         return scatterer;
     }
 
-    static Scatterer inTheFogAt(Met met, float3 place, float3 along)
+    static Scatterer inTheFogAt(Met met, float3 place, float3 along, float wide)
     {
         Scatterer scatterer = {};
 
@@ -816,13 +790,14 @@ struct Scatterer
         scatterer.met = met;
         scatterer.place = place;
         scatterer.along = along;
+        scatterer.wide = wide;
 
         return scatterer;
     }
 
     static Scatterer alongTheFog(Met met, float3 place, float3 along, float reach)
     {
-        Scatterer scatterer = inTheFogAt(met, place, along);
+        Scatterer scatterer = inTheFogAt(met, place, along, 0.0);
 
         scatterer.resamples = true;
         scatterer.reach = reach;
@@ -833,6 +808,13 @@ struct Scatterer
     Stands standsAt(float3 at)
     {
         return inTheFog ? Stands.at(at, float3(0.0)) : surface.stands();
+    }
+
+    Catching catchingAt(float3 at)
+    {
+        return inTheFog
+            ? Catching.inTheAir(at, resamples ? frame.angleOfAPixel * length(at) : wide)
+            : Catching.onASpot(at, surface.facing, wide);
     }
 };
 
@@ -890,7 +872,7 @@ Aimed atTheLights(Scatterer scatterer, uint candidates, inout Chance chance)
         }
 
         Drawn drawn = drawnInTurn(candidate, candidates, scatterer.standsAt(at), chance);
-        Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), at);
+        Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), scatterer.catchingAt(at));
         float density = drawn.share * offered.densityOfASpot;
 
         if (density <= 0.0)
@@ -998,28 +980,44 @@ Arrived arrivedAt(Scatterer scatterer, uint candidates, float far, inout Chance 
 
 public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
 {
-    return arrivedAt(Scatterer.onASurface(surface, lobes), candidates, 0.0, chance).light;
+    return arrivedAt(Scatterer.onASurface(surface, lobes, AS_WIDE_AS_A_PIXEL), candidates, 0.0, chance).light;
 }
 
-public float3 arrivingByTheLightsAlone(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
+public float3 arrivingByTheLightsAlone(
+    Surface surface,
+    Lobes lobes,
+    float wide,
+    uint candidates,
+    inout Chance chance)
 {
-    Scatterer scatterer = Scatterer.onASurface(surface, lobes);
+    Scatterer scatterer = Scatterer.onASurface(surface, lobes, wide);
 
     scatterer.isLitByTheLightsAlone = frame.isSeenStraightOn == 0;
 
     return arrivedAt(scatterer, candidates, 0.0, chance).light;
 }
 
-public float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)
+public float3 arrivingInTheFog(
+    Met met,
+    float3 place,
+    float3 along,
+    float wide,
+    uint candidates,
+    inout Chance chance)
 {
-    Scatterer scatterer = Scatterer.inTheFogAt(met, place, along);
+    Scatterer scatterer = Scatterer.inTheFogAt(met, place, along, wide);
 
     scatterer.isLitByTheSunAlone = met.isOfTheWhole();
 
     return arrivedAt(scatterer, candidates, met.far, chance).light;
 }
 
-public float3 arrivingAlongTheFogByALight(float3 from, float3 along, float far, inout Chance chance)
+public float3 arrivingAlongTheFogByALight(
+    float3 from,
+    float3 along,
+    float far,
+    float spread,
+    inout Chance chance)
 {
     if (frame.lights == 0 || frame.fogThickness <= 0.0)
     {
@@ -1028,10 +1026,10 @@ public float3 arrivingAlongTheFogByALight(float3 from, float3 along, float far, 
 
     Drawn drawn = drawnWhicheverWayItFaces(from, chance.one(), chance.one());
     float2 spot = chance.two();
-    Offered seen = offeredByWhatWasDrawn(drawn, spot, from);
+    Offered seen = offeredByWhatWasDrawn(drawn, spot, Catching.inTheAir(from, 0.0));
     Met met = metAbout(from + seen.toward * seen.far, from, along, far, chance.one());
     float3 place = from + along * met.far;
-    Offered offered = offeredByWhatWasDrawn(drawn, spot, place);
+    Offered offered = offeredByWhatWasDrawn(drawn, spot, Catching.inTheAir(place, spread * met.far));
     float density = drawn.share * offered.densityOfASpot;
 
     if (density <= 0.0 || luminance(offered.light) <= 0.0)
@@ -1378,11 +1376,14 @@ Along gathered<let SHOWS_DECALS : bool>(
             }
             else if (isInTheFog)
             {
-                scatterer = Scatterer.inTheFogAt(met, place, ray.along);
+                scatterer = Scatterer.inTheFogAt(met, place, ray.along, ray.width + ray.spread * met.far);
             }
             else
             {
-                scatterer = Scatterer.onASurface(surface, lobes);
+                scatterer = Scatterer.onASurface(
+                    surface,
+                    lobes,
+                    width / max(abs(dot(surface.facing, ray.along)), 0.1));
             }
 
             Arrived arrived = arrivedAt(scatterer, candidates, met.far, chance);

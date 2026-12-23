@@ -161,6 +161,7 @@ fn what_is_cut_past_the_edge_of_its_texture_is_cut_for_the_eye_and_for_the_light
         candela: Vec3::splat(1000.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     };
 
     for (is_across, is_twice_past, edge, share) in each_way() {

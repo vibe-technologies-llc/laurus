@@ -112,6 +112,7 @@ impl Shining {
                     most: a.max(b).max(c),
                     power: area_of(places),
                     within: Within::AllWays,
+                    has_a_pattern: false,
                 }
             })
             .collect();

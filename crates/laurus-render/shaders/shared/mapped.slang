@@ -10,6 +10,7 @@ import shared.lighting;
 import shared.probes;
 import shared.scattering;
 import shared.shape;
+import shared.shedding;
 import shared.skied;
 import shared.viewed;
 import shared.world;
@@ -39,6 +40,7 @@ static const uint GATHERS_OF_A_PENUMBRA = 5;
 static const float LEAST_SHARE_OF_THE_WAY_TO_WHAT_BLOCKS = 0.2;
 static const float WIDEST_PENUMBRA_SOUGHT = 0.25;
 public static const uint STEPS_AT_ONCE = 4;
+static const float PIXELS_ACROSS_A_SHAFT = 2.0;
 static const uint TURNS_OF_WHAT_IS_DIM = 4;
 static const uint A_BIT_OF_EVERY_FOUR = 0x11111111;
 static const float LEAST_TOGETHER = 1e-30;
@@ -530,9 +532,10 @@ struct Shed
     float3 toward;
     float far;
 
-    static Shed by(uint index, float3 place)
+    static Shed by(uint index, Catching catching)
     {
         Lamp lamp = lamps[index];
+        float3 place = catching.place;
         float3 to = lamp.position - place;
         float squared = dot(to, to);
         float past = squared * gleams[index].overItsReachSquared;
@@ -552,6 +555,11 @@ struct Shed
 
         shed.light = lamp.candela
             * (left * left * aimed * aimed / max(squared + lamp.spanned, NEAREST_A_LAMP));
+
+        if (lamp.hasAPattern() && aimed > 0.0)
+        {
+            shed.light *= lamp.patternOn(catching);
+        }
 
         return shed;
     }
@@ -601,7 +609,7 @@ struct OnASurface<let STAINED : bool> : ILitByALamp
     [mutating]
     void isReachedBy(uint index)
     {
-        Shed shed = Shed.by(index, surface.place);
+        Shed shed = Shed.by(index, Catching.onAPixel(surface.place, surface.facing));
 
         if (all(shed.light <= 0.0) || !surface.mayBeLitFrom(shed.toward))
         {
@@ -799,10 +807,27 @@ struct StepsOfTheEye
             * float4(squared > squaredWithin)
             * heeded;
         float4 weights = shares * luminance(lamp.candela);
+        float4 redly = shares * lamp.candela.r;
+        float4 greenly = shares * lamp.candela.g;
+        float4 bluely = shares * lamp.candela.b;
 
-        reds += shares * lamp.candela.r;
-        greens += shares * lamp.candela.g;
-        blues += shares * lamp.candela.b;
+        if (lamp.hasAPattern())
+        {
+            float3x4 light = throughItsPattern(lamp, shares);
+
+            redly = light[0];
+            greenly = light[1];
+            bluely = light[2];
+            weights = float4(
+                luminance(float3(redly.x, greenly.x, bluely.x)),
+                luminance(float3(redly.y, greenly.y, bluely.y)),
+                luminance(float3(redly.z, greenly.z, bluely.z)),
+                luminance(float3(redly.w, greenly.w, bluely.w)));
+        }
+
+        reds += redly;
+        greens += greenly;
+        blues += bluely;
         together += weights;
 
         float4 drawn = turns * together;
@@ -814,6 +839,29 @@ struct StepsOfTheEye
 
         chosen = select(takes, uint4(index), chosen);
         turns = select(weights > 0.0, min(turned, JUST_BELOW_ONE), turns);
+    }
+
+    float3x4 throughItsPattern(Lamp lamp, float4 shares)
+    {
+        float3x4 light = 0.0;
+
+        [loop]
+        for (uint one = 0; one < STEPS_AT_ONCE; one++)
+        {
+            if (shares[one] <= 0.0)
+            {
+                continue;
+            }
+
+            float wide = PIXELS_ACROSS_A_SHAFT * frame.angleOfAPixel * fars[one];
+            float3 passed = lamp.patternOn(Catching.inTheAir(along * fars[one], wide)) * lamp.candela * shares[one];
+
+            light[0][one] = passed.r;
+            light[1][one] = passed.g;
+            light[2][one] = passed.b;
+        }
+
+        return light;
     }
 
     uint heldNear(uint tile, uint4 slices, uint word)

@@ -93,6 +93,7 @@ fn a_leaf_shines_on_either_side_by_the_share_of_the_light_it_lets_through() {
         candela: Vec3::splat(160.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     };
     let shining = Square {
         centre: Vec3::Y * 3.0,

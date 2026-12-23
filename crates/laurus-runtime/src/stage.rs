@@ -443,6 +443,7 @@ fn lamp_of(lamp: &scene::Lamp, spot: Option<&Spot>, standing: &Standing) -> Lamp
             inner: spot.inner.min(spot.outer).to_radians(),
             outer: spot.outer.to_radians(),
         }),
+        pattern: None,
     }
 }
 

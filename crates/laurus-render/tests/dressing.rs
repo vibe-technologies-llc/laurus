@@ -82,6 +82,7 @@ fn over_the_floor(x: f64) -> Lamp {
         candela: Vec3::splat(1000.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     }
 }
 

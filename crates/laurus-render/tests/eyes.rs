@@ -34,6 +34,7 @@ const LAMP: Lamp = Lamp {
     candela: Vec3::splat(300.0),
     radius: 0.05,
     cone: None,
+    pattern: None,
 };
 const DUSK: Sky = Sky {
     toward_the_sun: Vec3::new(0.5, 0.6, 0.3),

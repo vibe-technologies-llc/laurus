@@ -3,6 +3,7 @@ import shared.gleam;
 import shared.lighting;
 import shared.scattering;
 import shared.shape;
+import shared.shedding;
 import shared.slots;
 import shared.viewed;
 import shared.world;

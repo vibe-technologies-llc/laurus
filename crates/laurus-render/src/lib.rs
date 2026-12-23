@@ -38,6 +38,7 @@ mod murk;
 mod overlay;
 mod painter;
 mod particles;
+mod patterned;
 mod peeks;
 mod placings;
 mod plots;
@@ -126,7 +127,7 @@ pub use crate::{
     rings::{Stir, Stirred, Stirring},
     scene::{
         Aside, Cone, Exposure, Flat, Fog, Lamp, METRES_A_FLAT_EYE_STANDS_BACK, Moon, OnScreen,
-        PicturedSky, PicturedSun, Placing, Pose, Scene, Sky, Stars, View,
+        Pattern, PicturedSky, PicturedSun, Placing, Pose, Scene, Sky, Stars, View,
     },
     shone::LampsLit,
     sight::{Seeable, Sight},
@@ -138,9 +139,10 @@ pub use crate::{
     wanted::Tells,
     weather::{Flash, Track, Weather},
     world::{
-        ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Lent, Loader, MOST_WORDS_OF_VALUES,
-        Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId, Part, PictureHolds, Reflects,
-        Reworded, RoughnessIn, Shape, Shaped, Sheen, SkyPicture, StoredShape, StreamedShape,
-        Texels, TextureId, Textured, Tiling, Value, Works, World,
+        ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, LampProfile, Lent, Loader,
+        MOST_WORDS_OF_VALUES, Material, MaterialId, MeshId, OutfitId, Parcel, ParcelId, Part,
+        PictureHolds, Reflects, Reworded, RoughnessIn, Shape, Shaped, Sheen, SkyPicture,
+        StoredShape, StreamedShape, Texels, TextureId, Textured, ThrownPicture, Throws, Tiling,
+        Value, Works, World,
     },
 };

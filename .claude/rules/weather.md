@@ -112,7 +112,7 @@ the glints on glass alike, so a mirror shows a place as wet as it is (`a_mirror_
   a pixel they are not drawn, and nor are rings past twelve centimetres.
 
 - **A scene without weather runs programs with none of it in them**: `KNOWS_NO_WEATHER` is a specialization constant, and `bounced`, `glazed`, `glinted`, `beyond` and `probed` are
-  made with it and without (`Weathered`). A branch the frame never takes still cost a tenth of `glazed` and of `beyond`, for the registers what is behind it wants.
+  made with it and without (`Weathered`; `Spared` for the last two, which are spared the patterns of lamps as well, `render.md`). A branch the frame never takes still cost a tenth of `glazed` and of `beyond`, for the registers what is behind it wants.
   They are what a world with a sheen in it is drawn with too, all but `bounced`, which is made with and without one (`render.md`, *Cloth and its sheen*).
   Where materials worked out by code stand (`materials.md`) the programs joined with them know of weather always, so each code is not linked twice over.
 - **A surface worked out by code is wetted and snowed on after its code has had its say**, as a plain one is (`a_material_in_code_is_wetted_and_snowed_on_as_the_plain_one_is`).

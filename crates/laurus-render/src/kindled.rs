@@ -80,6 +80,7 @@ pub(crate) fn kindled_from(ember: &Ember) -> Vec<Kindled> {
                     candela: Vec3::splat(candela),
                     radius: least,
                     cone: None,
+                    pattern: None,
                 },
                 source: ember.source,
                 reaches: if parts > 1.0 { reaches } else { f32::MAX },

@@ -13,10 +13,10 @@ use crate::{
     heavens::knows_the_heavens,
     lasting::Given,
     painter::{shows_the_world, stands_in_the_weather},
+    patterned::Spared,
     shaders::{Echo, Lattice, Lighting, Tier, probed, regrown, shone, steeped, walled},
     stood::{Ball, Disturbed},
     wanted::room_for_what_no_one_heeds,
-    weather::Weathered,
     world::{Stock, World},
 };
 
@@ -129,7 +129,7 @@ pub(crate) struct Atlases {
 
 pub(crate) struct Prober {
     walled: Compute,
-    probed: Weathered<Compute>,
+    probed: Spared<Compute>,
     steeped: Compute,
     regrown: Compute,
 }
@@ -598,7 +598,7 @@ impl Prober {
 
         Ok(Self {
             walled: Compute::new(device, &walled::PROGRAM, &walled::COMPUTE_MAIN)?,
-            probed: Weathered::made(|switches| {
+            probed: Spared::made(|switches| {
                 Ok(Compute::switched(
                     device,
                     &probed::PROGRAM,

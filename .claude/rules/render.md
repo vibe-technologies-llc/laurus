@@ -383,8 +383,8 @@ say a `Sheen` over all the layers it has: a colour and a roughness, each times a
 - **In the G-buffer it is a picture more, of 32 bits**: the roots of its colour in eight bits each and its roughness in eight (`packedSheen`).
   It is of the frame's size only while something loaded has a sheen (`Readied::shows_sheens`), and a pixel wide else.
 - **A world without one runs programs with none of it in them** (`KNOWS_NO_SHEEN`, `Sheened`), as with weather and water: `lit`, `reused`,
-  `bounced`, `composed`, `withheld`, `shone` and `traced` are made twice, since a branch never taken took a ninth of `lit`. `beyond`, `probed`, `glazed`
-  and `glinted` have one form for neither weather nor a sheen and one for both (`Weathered`), so no more of them are compiled. A material that has none is
+  `bounced`, `composed`, `withheld`, `shone` and `traced` are made twice, since a branch never taken took a ninth of `lit`. `glazed`
+  and `glinted` have one form for neither weather nor a sheen and one for both (`Weathered`), and so have `beyond` and `probed` beside their patterns (`Spared`), so no more of them are compiled. A material that has none is
   the same to the bit in such a world, and beside one that has it differs by what another program rounds, the last bit
   (`what_has_no_sheen_is_the_same_to_the_bit_and_to_a_rounding_where_another_has_one`).
 
@@ -845,7 +845,7 @@ once and nothing of colour is written twice.
     `the_sun_falls_through_coloured_glass_in_its_colour_as_traced`), and so have shafts in dust to within 4 %, which look whether they are past the glass at all
     (`shafts_of_light_through_dust_are_coloured_by_the_glass_before_them_as_traced`). A pane itself is lit as if none stood before it, what a crowd wears stains nothing, and
     a lamp without a map stains only what is seen through what is filled.
-  - `shone`, `shafted` and `beyond` are each there twice (`ByGlass`), so a scene with no glass pays nothing and is the same to the bit. In Bistro
+  - `shone`, `shafted` and `beyond` are each there with stains and without (`ByGlass`), so a scene with no glass pays nothing and is the same to the bit. In Bistro
     stains cost 0.07 ms in `shone` and 0.1 altogether, by day 0.07 of it for the sun's; the lamps' take 32 MB while there is glass.
   - What is blended away by chance keeps the holes it had when its map was drawn.
 - **Light falls in shafts through fog and murk** (`shafted`), at half the size each way: `STEPS_THROUGH_THE_AIR` places along the way of the eye, each where an equal
@@ -992,6 +992,39 @@ took 0.3 ms longer in Bistro.
 **On a device that cannot trace rays**, which is refused today, the same atlases would be filled another way: a block's probes each drawn once by raster
 into a small picture of albedo, normal and depth by direction, of what does not move, which are the walls as they are kept now, and `probed` would read those and light them again where it now traces, with the maps of
 the sun and the lamps for its shadows. All that reads a probe would stay as it is. Nothing of that is built.
+
+## Lamps that throw a pattern
+
+A beam may shine through a picture, and any lamp may be spread as it was measured (`Pattern`: a `ThrownPicture`, a `LampProfile`, or both, which multiply). What a
+scene says of them is `scene.md`'s, how a measured file is read `asset.md`'s.
+
+- **One place in the shaders says how much a lamp gives toward a place**: `patternOn` of the `Lamp` in `shared/shedding.slang`. Surfaces, the air, probes, puffs, what is behind
+  glass and every path ask it, traced and by raster alike. Both patterns are textures asked by direction: a picture by where the way to the place goes through it, its shorter side as wide as
+  the cone and no cone wider than 150° for it, and a profile by the angle about and from where the lamp points.
+- **It is filtered by how wide what asks is** (`Catching`): a pixel by its ellipse on the surface, long where it is seen aslant, a ray by how far it has spread, a place in the air by the pixels it stands
+  for. So bars too fine for a pixel dim what they fall on evenly (`bars_too_fine_for_a_pixel_dim_a_floor_evenly_straight_on_and_aslant`).
+- **It is sharp whatever the size of the lamp**, asked from its middle as a lens throws a slide. The size still softens the shadows of what stands in the light. A stencil that ought to blur is a blurred picture.
+- **A white picture is the lamp without one to the bit** (`a_white_picture_leaves_a_lamp_as_it_is_without_one_to_the_bit`): what is read as white is one and is not turned through any colours.
+- **A lamp with a profile is reached and shadowed by where it lights** (`Throws`, `shines_within`): it lights the ball about what it gives, and one that gives nothing past 60° from its middle has a map of one side as
+  a beam has (`a_narrow_profile_lights_and_is_shadowed_by_raster_as_it_is_traced`).
+- **What lamps are chosen by knows roughly how strong they are that way**: a leaf of the tree of lights says that its lamp has a pattern (`HAS_A_PATTERN`), and is weighed by a read a sixty-fourth of the pattern wide
+  (`roughlySentTo`), never under a fiftieth, since what is not chosen where it does light would be missing. What is chosen among the candidates is weighed by the pattern itself. Under 64 beams through dots that leave 6 % clear
+  the grain of 8 frames is 0.217 of the light where it is 0.275 with the tree blind to it, and of 64 frames 0.081 where it is 0.096; under three such among 48 bulbs there is nothing between them. It costs 0.2 ms of `reused` in the first.
+  Means for the upper boughs of the tree and a table of bounds were passed over: the candidates heed the pattern as it is and that does most of it.
+- **A scene where no lamp has a pattern runs programs that know of none**: `KNOWS_NO_PATTERN` is a specialization constant, and `lit`, `shone` and `shafted` are made with it and without (`Patterned`), `beyond` and `probed`
+  for neither, for patterns alone and for all with weather and sheens (`Spared`). `lit` and `shone` are made with and without a sheen as well, each on its own. In Bistro by night in fog, at 1920x1080, with one faint beam far under the ground through a picture and without it, so that only the programs differ, what knows of patterns took 9.73 ms for 8.75 in `lit`, nearly all
+  of it for the read in the tree of lights, 1.33 for 1.18 in `shafted` and one to two hundredths more in `shone`, `beyond` and `probed`. `reused`, `bounced` and `fogged` were no slower for it, nor were `glazed` and `glinted`, so none of them is made again for it.
+- **Held to what is worked out by hand**, traced and by raster: `a_floor_lit_through_a_stencil_is_lit_as_worked_out_by_hand_and_turns_with_its_lamp` and
+  `a_floor_is_lit_by_a_profile_as_worked_out_by_hand_by_what_it_gives_each_way`; the air and the light that goes round by one another, `a_stencil_and_a_profile_hang_in_dust_and_are_given_back_by_raster_as_traced`; and many at once by the sum of each,
+  `many_lamps_that_throw_stencils_light_a_floor_together_as_each_of_them_does_alone`.
+- **What patterns cost**, at 1920x1080 on the one card it was measured on (RDNA 4) while other work built and drew beside it, medians of five interleaved rounds of 96 frames of a walk. Without any, Bistro by night takes what it took: 40.1 ms
+  for 39.9 traced and 8.18 for 8.20 by raster, within what rounds differ by.
+
+  | Scene | Traced, without and with | By raster, without and with |
+  |---|---|---|
+  | 64 beams, through a picture | 7.29, 8.05 ms | 3.9, 3.5 ms: what is dark asks no shadow |
+  | 64 bare lamps, by a profile | 7.35, 8.53 ms | 6.75, 8.80 ms, 2.0 of it in `shone` |
+  | `scenes/stencils.toml`, both, in fog | 9.37, 10.48 ms | 2.81, 3.38 ms, 0.4 of it in `shafted` |
 
 ## What is drawn
 

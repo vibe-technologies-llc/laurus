@@ -661,6 +661,7 @@ fn a_lamp_lights_a_floor_by_its_candela_over_the_square_of_how_far_it_is() {
         candela: Vec3::splat(160.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     };
     let aimed_away = Lamp {
         toward: Vec3::Y,
@@ -745,6 +746,7 @@ fn light_reused_across_pixels_and_frames_is_as_bright_as_it_should_be_still_or_m
         candela: Vec3::splat(160.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     };
     let wanted_on_the_floor = 160.0 / 16.0 * 0.5 / PI;
 
@@ -855,6 +857,7 @@ fn a_room_lit_by_a_bounce_is_as_bright_live_as_traced_to_the_end() {
             inner: 0.45,
             outer: 0.5,
         }),
+        pattern: None,
     };
     let view = View {
         vertical_field: 1.2,
@@ -931,6 +934,7 @@ fn cloth_beside_a_lit_wall(finish: Finish) -> (Lit, Lamp) {
             inner: 0.2,
             outer: 0.3,
         }),
+        pattern: None,
     };
 
     (lit, lamp)
@@ -1140,6 +1144,7 @@ fn what_a_texture_cuts_away_neither_shows_nor_shades() {
         candela: Vec3::splat(160.0),
         radius: 0.01,
         cone: None,
+        pattern: None,
     };
     let over = |x: f64, y: f64| held(DVec3::new(x, y, 0.0), Vec3::NEG_Y, Vec3::Z, NO_STOPS);
 
@@ -1371,6 +1376,7 @@ fn light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end() {
         candela: Vec3::splat(100.0),
         radius: 0.05,
         cone: None,
+        pattern: None,
     };
     let sky = Sky {
         toward_the_sun: Vec3::new(0.1, 1.0, 0.2).normalize(),

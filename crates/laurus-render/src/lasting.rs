@@ -14,6 +14,7 @@ use crate::{
     heavens::{Charts, knows_the_heavens},
     painter::{Settled, Surfaces, shows_the_world_and_its_decals},
     particles::{Laid, Particles},
+    patterned::Patterned,
     rays::{Either, Tally},
     reconstructor::{Denoiser, Filtered, Guide, History, ReconstructedBy, Remade},
     reveal::Live,
@@ -156,7 +157,7 @@ pub struct Reconstruction {
     reused: Sheened<Watered<Either>>,
     bounced: Sheened<Bouncing>,
     merged: Compute,
-    lit: Sheened<Watered<Either>>,
+    lit: Sheened<Patterned<Watered<Either>>>,
     denoiser: Denoiser,
     reconstructed_by: ReconstructedBy,
     composed: Sheened<Compute>,
@@ -327,10 +328,12 @@ impl Reconstruction {
             })?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
             lit: Sheened::made(|sheens| {
-                Watered::made(|waters| {
-                    let switches = sheens.and(waters);
+                Patterned::made(|patterns| {
+                    Watered::made(|waters| {
+                        let switches = sheens.and(patterns).and(waters);
 
-                    Either::switched(device, &lit::PROGRAM, &lit::COMPUTE_MAIN, switches)
+                        Either::switched(device, &lit::PROGRAM, &lit::COMPUTE_MAIN, switches)
+                    })
                 })
             })?,
             denoiser,
@@ -686,8 +689,10 @@ impl Reconstruction {
         let mut pass = graph.compute(
             world
                 .holes()
-                .map_or(&self.lit, |holes| &holes.lit)
-                .by(readied)
+                .map_or_else(
+                    || self.lit.by(readied).by(readied),
+                    |holes| holes.lit.by(readied),
+                )
                 .by(readied)
                 .by(tally),
             size,

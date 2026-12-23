@@ -12,6 +12,7 @@ pub struct Shines {
     pub most: Vec3,
     pub power: f32,
     pub within: Within,
+    pub has_a_pattern: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,7 +147,7 @@ impl From<&Shines> for Bough {
     }
 }
 
-fn folded(direction: Vec3) -> u32 {
+pub fn folded(direction: Vec3) -> u32 {
     let scaled = direction / direction.abs().element_sum();
     let (x, y) = if scaled.z >= 0.0 {
         (scaled.x, scaled.y)
@@ -277,6 +278,7 @@ mod tests {
             most: place,
             power,
             within: Within::AllWays,
+            has_a_pattern: false,
         }
     }
 

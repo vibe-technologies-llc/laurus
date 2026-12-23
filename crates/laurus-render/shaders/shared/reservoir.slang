@@ -4,6 +4,7 @@ import shared.drawing;
 import shared.lighting;
 import shared.scattering;
 import shared.shape;
+import shared.shedding;
 import shared.world;
 
 static const float STEPS_OF_A_HALF_WORD = 65535.0;
@@ -96,7 +97,7 @@ Wanted wantedFrom(Offered offered, float heeded, Surface surface, Lobes lobes)
 
 public Wanted wantedOfWhatWasDrawn(Drawn drawn, uint at, Surface surface, Lobes lobes)
 {
-    Offered offered = offeredByWhatWasDrawn(drawn, unpackedChance(at), surface.place);
+    Offered offered = offeredByWhatWasDrawn(drawn, unpackedChance(at), Catching.onAPixel(surface.place, surface.facing));
 
     float heeded = offered.hasAnArea
         ? heededAsALight(
@@ -116,7 +117,7 @@ public Wanted wantedOf(Reservoir held, Surface surface, Lobes lobes)
     }
 
     Light light = lights[held.light];
-    Offered offered = offeredBy(light, unpackedChance(held.at), surface.place);
+    Offered offered = offeredBy(light, unpackedChance(held.at), Catching.onAPixel(surface.place, surface.facing));
     float heeded = 1.0;
 
     if (offered.hasAnArea)

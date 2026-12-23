@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{f32::consts::PI, sync::Arc};
 
 use glam::{DVec3, Mat3, Vec3};
 use laurus_platform::Size;
@@ -17,7 +17,7 @@ use crate::{
     swell::Swell,
     trodden::Trod,
     weather::{Track, Weather},
-    world::{MeshId, SkyPicture},
+    world::{LampProfile, MeshId, SkyPicture, ThrownPicture},
 };
 
 const BITS_OF_A_PART: u32 = 32;
@@ -208,6 +208,14 @@ pub struct Lamp {
     pub candela: Vec3,
     pub radius: f32,
     pub cone: Option<Cone>,
+    pub pattern: Option<Pattern>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pattern {
+    pub right: Vec3,
+    pub picture: Option<ThrownPicture>,
+    pub profile: Option<LampProfile>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -277,6 +285,32 @@ pub struct Scene<'a> {
     pub weather: Option<Weather>,
     pub tracks: Option<&'a Arc<[Track]>>,
     pub grain: f32,
+}
+
+impl Lamp {
+    pub(crate) fn profile(&self) -> Option<LampProfile> {
+        self.pattern.and_then(|pattern| pattern.profile)
+    }
+
+    pub(crate) fn shines_within(&self) -> Option<f32> {
+        let of_the_cone = self.cone.map(|cone| cone.outer);
+        let of_the_profile = self.profile().map(|profile| profile.throws.within);
+
+        of_the_cone
+            .into_iter()
+            .chain(of_the_profile)
+            .reduce(f32::min)
+            .filter(|within| *within < PI)
+    }
+
+    pub(crate) fn throws_the_same_as(&self, other: &Self) -> bool {
+        let thrown = |lamp: &Self| {
+            lamp.pattern
+                .map(|pattern| (pattern.picture, pattern.profile))
+        };
+
+        thrown(self) == thrown(other)
+    }
 }
 
 impl Placing {

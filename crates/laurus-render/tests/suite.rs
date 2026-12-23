@@ -38,6 +38,7 @@ mod murk;
 mod overlay;
 mod particles;
 mod pattern;
+mod patterned;
 mod pictured;
 mod plumbed;
 mod posing;

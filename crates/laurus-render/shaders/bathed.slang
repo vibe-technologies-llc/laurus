@@ -11,6 +11,7 @@ import shared.probes;
 import shared.puffs;
 import shared.scattering;
 import shared.shape;
+import shared.shedding;
 import shared.slots;
 import shared.viewed;
 
@@ -131,6 +132,11 @@ void isLitByTheLamp(uint index, Puff puff, inout Faces faces, inout Chance chanc
     float left = 1.0 - past * past;
     float nearest = lamp.radius * lamp.radius + puff.half * puff.half;
     float3 light = lamp.candela * (left * left * aimed * aimed / max(squared, nearest));
+
+    if (lamp.hasAPattern() && aimed > 0.0)
+    {
+        light *= lamp.patternOn(Catching.inTheAir(puff.place, puff.half * 2.0));
+    }
 
     if (luminance(light) <= LEAST_WORTH_A_RAY)
     {

@@ -76,6 +76,7 @@ pub(crate) const fn lamp() -> Lamp {
         candela: Vec3::splat(1000.0),
         radius: 0.05,
         cone: None,
+        pattern: None,
     }
 }
 
