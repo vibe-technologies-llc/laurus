@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
+    mem::take,
     path::Path,
     sync::{
         Arc,
@@ -12,7 +13,7 @@ use std::{
 use bevy_ecs::{
     component::Component,
     entity::Entity,
-    query::{Has, Without},
+    query::{Has, With, Without},
     world::World,
 };
 use glam::DVec3;
@@ -23,7 +24,7 @@ use laurus_audio::{
 };
 use laurus_core::span;
 use laurus_physics::Hearing;
-use laurus_scene::{Clock, Kind, Standing};
+use laurus_scene::{Clock, Id, Kind, Standing};
 use rayon::prelude::*;
 
 use crate::{
@@ -37,6 +38,8 @@ use crate::{
         barred::Barred,
         engine::{Engine, Revs, Working},
         storm::{RAIN_MADE_HERE, Storm, Stormy, THUNDER_MADE_HERE},
+        turns::Come,
+        ways::{group_of, is_well_heard, ways_made},
     },
     subtitles::{HeardFrom, Speaking},
     watch::{Eye, Watcher},
@@ -63,14 +66,17 @@ pub const GROUPS: [&str; 5] = [EFFECTS, MUSIC, VOICES, "ambience", CUTSCENES];
 
 laurus_scene::part! {
     "sound" => Sound says "A sound that plays where its entity stands." {
-        file: String = String::new(), Kind::Text, "The sound's file, found beside the scene or among the sources.";
+        file: String = String::new(), Kind::Files, "The sound's file, found beside the scene or among the sources; of several, one a line, another is taken each time it begins, never the same twice running.";
         plays: bool = true, Kind::Flag, "Whether it is playing.";
-        loops: bool = false, Kind::Flag, "Whether it begins again when it ends.";
+        loops: bool = false, Kind::Flag, "Whether it begins again when it ends, with another of its files where it has several.";
         decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud it is a metre away; 0 is as it was recorded.";
         pitch: f32 = 1.0, Kind::number(0.01, 100.0, "×"), "How many times as fast it plays, which raises its pitch.";
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
         everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
         group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
+        pitch_strays: f32 = 0.0, Kind::number(0.0, 1.0, ""), "How far its pitch strays either way each time it begins, as a share of it: 0.05 is up to a twentieth higher or lower.";
+        volume_strays: f32 = 0.0, Kind::number(0.0, 60.0, "dB"), "How many decibels louder or quieter it may be each time it begins.";
+        turn: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "Which time it is that it plays, counted from 0 as it is over, where it has several files or strays; by it one of them is taken, and setting another begins it anew with that one.";
         said_by: String = String::new(), Kind::Entity, "Whose face moves its lips to it. Nothing leaves it to the figure it is on or hangs from, where it is one of the voices.";
     },
     shown: {
@@ -85,6 +91,11 @@ laurus_scene::part! {
             decibels as "Volume" in -60.0 .. 20.0,
             pitch in 0.0 .. 3.0,
         ]
+        "Each time" folded [
+            pitch_strays as "Pitch strays" in 0.0 .. 0.5,
+            volume_strays as "Volume strays" in 0.0 .. 12.0,
+            turn as "Turn" in 0.0 .. 100.0,
+        ]
         "Place" [
             everywhere as "Everywhere",
             across as "Size" in 0.0 .. 10.0,
@@ -95,6 +106,8 @@ laurus_scene::part! {
 pub mod barred;
 pub(crate) mod engine;
 pub(crate) mod storm;
+pub mod turns;
+pub mod ways;
 
 const LONGEST_READING: Duration = Duration::from_secs(10);
 
@@ -106,6 +119,9 @@ pub struct PlayedBy(pub Entity);
 
 #[derive(Clone, Copy, Debug, PartialEq, Component)]
 pub struct SentTo(pub f64);
+
+#[derive(Clone, Copy, Debug, Component)]
+pub(crate) struct TurnIsCounted;
 
 type WasRead = (String, Option<Piece>);
 
@@ -126,6 +142,8 @@ struct Arriving {
 }
 
 struct Playing {
+    named: String,
+    turn: u32,
     file: String,
     seconds: f64,
     goes: f64,
@@ -152,6 +170,8 @@ impl Carried {
 
 struct Wanted {
     of: Entity,
+    by: String,
+    said: Sound,
     sound: Sound,
     at: DVec3,
     sent: Option<f64>,
@@ -188,11 +208,14 @@ struct Heeded {
     sent: Vec<Entity>,
     from_sheets: Vec<(Entity, Sounding)>,
     voiced: Vec<Voiced>,
+    turned: Vec<(Entity, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Cued {
     pub of: Entity,
+    pub by: String,
+    pub said: Sound,
     pub sound: Sound,
     pub at: DVec3,
     pub seconds: f64,
@@ -271,6 +294,45 @@ fn read_or_said(roots: &Roots, file: &str) -> Option<Piece> {
             );
 
             None
+        }
+    }
+}
+
+pub(crate) fn whose_turn(world: &World, of: Entity, sound: &Sound) -> String {
+    world
+        .get::<Id>(of)
+        .filter(|_| world.get::<GoesWhenHeard>(of).is_none())
+        .map_or_else(|| sound.file.clone(), ToString::to_string)
+}
+
+fn settles(world: &mut World, heeded: Heeded) {
+    let Heeded {
+        ended,
+        sent,
+        turned,
+        ..
+    } = heeded;
+
+    for of in sent {
+        world.entity_mut(of).remove::<SentTo>();
+    }
+
+    for (of, turn) in turned {
+        if world
+            .get::<Sound>(of)
+            .is_some_and(|sound| sound.turn != turn)
+            && let Some(mut sound) = world.get_mut::<Sound>(of)
+        {
+            sound.turn = turn;
+        }
+    }
+
+    for of in ended {
+        if world.get::<GoesWhenHeard>(of).is_some() {
+            world.despawn(of);
+        } else if let Some(mut sound) = world.get_mut::<Sound>(of) {
+            sound.plays = false;
+            sound.is_over_for_this_turn();
         }
     }
 }
@@ -455,9 +517,11 @@ impl Arriving {
 }
 
 impl Playing {
-    fn of(file: &str) -> Self {
+    fn of(wanted: &Wanted) -> Self {
         Self {
-            file: file.to_owned(),
+            named: wanted.said.file.clone(),
+            turn: wanted.said.turn,
+            file: wanted.sound.file.clone(),
             seconds: 0.0,
             goes: 0.0,
             heard_later_by: 0.0,
@@ -465,6 +529,10 @@ impl Playing {
             revs: None,
             voice: None,
         }
+    }
+
+    fn is_of(&self, sound: &Sound) -> bool {
+        self.named == sound.file && self.turn == sound.turn
     }
 
     fn follows_what_is_heard(&mut self, heard_at: Option<f64>, wraps_at: Option<f64>, passed: f64) {
@@ -651,6 +719,72 @@ impl Sounds {
         let _will_be_read = self.piece(file);
     }
 
+    pub(crate) fn asks_for_every_file_of(&mut self, sound: &Sound) {
+        for file in sound.files().files() {
+            self.asks_for(file);
+        }
+    }
+
+    fn come_to(&mut self, by: &str, sound: &Sound, seconds: f64) -> Come {
+        let files = sound.files();
+        let as_it_is_named = |file: &str| Come {
+            sound: sound.as_heard(by, file),
+            turn: sound.turn,
+            seconds,
+        };
+
+        if !files.is_several() {
+            return as_it_is_named(&sound.file);
+        }
+
+        self.asks_for_every_file_of(sound);
+
+        let is_being_read = files
+            .files()
+            .find(|file| matches!(self.pieces.get(*file), Some(Held::Reading)));
+
+        if let Some(file) = is_being_read {
+            return as_it_is_named(file);
+        }
+
+        sound
+            .come_to(by, seconds, |file| self.lasts_of(file))
+            .unwrap_or_else(|| as_it_is_named(files.files().next().unwrap_or_default()))
+    }
+
+    fn as_it_is_heard(&mut self, of: Entity, by: &str, sound: &Sound) -> Sound {
+        match self.playing.get(&of) {
+            Some(playing) if playing.is_of(sound) => sound.as_heard(by, &playing.file),
+            _ => self.come_to(by, sound, 0.0).sound,
+        }
+    }
+
+    pub(crate) fn cued(
+        &mut self,
+        (of, by): (Entity, String),
+        said: &Sound,
+        at: DVec3,
+        seconds: f64,
+    ) -> Cued {
+        let Come {
+            sound,
+            turn,
+            seconds,
+        } = self.come_to(&by, said, seconds);
+
+        Cued {
+            of,
+            by,
+            said: Sound {
+                turn,
+                ..said.clone()
+            },
+            sound,
+            at,
+            seconds,
+        }
+    }
+
     pub(crate) fn wait_for_what_is_being_read(&mut self) {
         let is_reading = |held: &Held| matches!(held, Held::Reading);
 
@@ -707,16 +841,18 @@ impl Sounds {
                 let sound = world.get::<Sound>(*of)?;
                 let at = world.get::<Standing>(*of)?.at;
 
-                if !sound.plays || sound.file != playing.file || sound.file.is_empty() {
+                if !sound.plays || sound.file != playing.named || sound.file.is_empty() {
                     return None;
                 }
 
                 let heard = if sound.everywhere {
                     HeardFrom::Everywhere
                 } else {
+                    let by = whose_turn(world, *of, sound);
+
                     HeardFrom::At {
                         at,
-                        decibels: sound.decibels,
+                        decibels: sound.as_heard(&by, &playing.file).decibels,
                     }
                 };
 
@@ -761,25 +897,14 @@ impl Sounds {
         self.barred.follows(world);
 
         let clock = *world.resource::<Clock>();
-        let mut sounding =
-            world.query_filtered::<(Entity, &Sound, &Standing, Has<Engine>, Option<&SentTo>), Without<Storm>>();
-
-        let mut wanted: Vec<Wanted> = sounding
-            .iter(world)
-            .filter(|(_, sound, _, is_an_engine, _)| {
-                sound.plays && (*is_an_engine || !sound.file.is_empty())
-            })
-            .map(|(of, sound, standing, _, sent)| Wanted {
-                of,
-                sound: sound.clone(),
-                at: standing.at,
-                sent: sent.map(|SentTo(seconds)| *seconds),
-                passes: Bands::OPEN,
-                is_of_a_storm: false,
-            })
-            .collect();
+        let mut wanted = self.wanted(world);
 
         wanted.extend(self.of_storms(world, ears));
+        self.those_that_stopped_are_over(world, &wanted);
+
+        if let Some(desk) = &mut desk {
+            desk.give_way(&ways_made(world));
+        }
 
         let passing = Passing {
             in_the_world: clock.passed.as_secs_f64(),
@@ -788,28 +913,155 @@ impl Sounds {
             is_still: clock.is_paused,
         };
 
-        let Heeded {
-            ended,
-            sent,
-            from_sheets,
-            voiced,
-        } = self.heeds(world, desk, (ears, volume), (&wanted, on_sheets), passing);
+        let mut heeded = self.heeds(world, desk, (ears, volume), (&wanted, on_sheets), passing);
 
-        self.moves_the_lips_of_who_says(world, &voiced, passing.in_the_world);
+        let from_sheets = take(&mut heeded.from_sheets);
 
-        for of in sent {
-            world.entity_mut(of).remove::<SentTo>();
-        }
+        self.moves_the_lips_of_who_says(world, &heeded.voiced, passing.in_the_world);
+        settles(world, heeded);
 
-        for of in ended {
-            if world.get::<GoesWhenHeard>(of).is_some() {
-                world.despawn(of);
-            } else if let Some(mut sound) = world.get_mut::<Sound>(of) {
-                sound.plays = false;
+        from_sheets
+    }
+
+    fn wanted(&mut self, world: &mut World) -> Vec<Wanted> {
+        let mut sounding =
+            world.query_filtered::<(Entity, &Sound, &Standing, Has<Engine>, Option<&SentTo>), Without<Storm>>();
+
+        let sounding: Vec<(Entity, Sound, DVec3, Option<f64>)> = sounding
+            .iter(world)
+            .filter(|(_, sound, _, is_an_engine, _)| {
+                sound.plays && (*is_an_engine || !sound.file.is_empty())
+            })
+            .map(|(of, sound, standing, _, sent)| {
+                let sent = sent.map(|SentTo(seconds)| *seconds);
+
+                (of, sound.clone(), standing.at, sent)
+            })
+            .collect();
+
+        sounding
+            .into_iter()
+            .map(|(of, said, at, sent)| {
+                let by = whose_turn(world, of, &said);
+
+                let Some(seconds) = sent else {
+                    return Wanted {
+                        sound: self.as_it_is_heard(of, &by, &said),
+                        of,
+                        by,
+                        said,
+                        at,
+                        sent,
+                        passes: Bands::OPEN,
+                        is_of_a_storm: false,
+                    };
+                };
+                let cued = self.cued((of, by), &said, at, seconds);
+
+                Wanted {
+                    of,
+                    by: cued.by,
+                    said: cued.said,
+                    sent: Some(cued.seconds * f64::from(cued.sound.pitch)),
+                    sound: cued.sound,
+                    at,
+                    passes: Bands::OPEN,
+                    is_of_a_storm: false,
+                }
+            })
+            .collect()
+    }
+
+    pub(crate) fn counts(&mut self, world: &mut World, passed: Duration) {
+        let clock = *world.resource::<Clock>();
+        let wanted = self.wanted(world);
+
+        self.those_that_stopped_are_over(world, &wanted);
+
+        let mut heeded = Heeded::default();
+
+        for one in &wanted {
+            if world.get::<Engine>(one.of).is_some() {
+                continue;
+            }
+
+            let Some(lasts) = self.lasts_of(&one.sound.file) else {
+                self.asks_for(&one.sound.file);
+
+                continue;
+            };
+
+            let begins = || Playing {
+                seconds: one.sent.unwrap_or_default(),
+                ..Playing::of(one)
+            };
+            let playing = self.playing.entry(one.of).or_insert_with(begins);
+
+            if one.sent.is_some() || !playing.is_of(&one.said) {
+                *playing = begins();
+            }
+
+            if one.sent.is_some() {
+                heeded.sent.push(one.of);
+                heeded.turned.push((one.of, one.said.turn));
+            }
+
+            let pitch = f64::from(one.sound.pitch);
+            let went = match (clock.is_paused, one.sound.everywhere) {
+                (true, _) => 0.0,
+                (false, true) => passed.as_secs_f64(),
+                (false, false) => clock.passed.as_secs_f64(),
+            };
+
+            playing.seconds += went * pitch;
+
+            let over_by = (playing.seconds - lasts) / pitch;
+
+            if over_by < 0.0 {
+                continue;
+            }
+
+            if one.sound.loops {
+                playing.seconds %= lasts;
+            } else if one.said.loops
+                && let Some((next, _)) = self.comes_round(one, over_by)
+            {
+                heeded.turned.push((one.of, next.turn));
+            } else {
+                heeded.ended.push(one.of);
             }
         }
 
-        from_sheets
+        let goes_on: HashSet<Entity> = wanted.iter().map(|one| one.of).collect();
+
+        self.playing
+            .retain(|of, _| goes_on.contains(of) && !heeded.ended.contains(of));
+
+        settles(world, heeded);
+    }
+
+    fn those_that_stopped_are_over(&self, world: &mut World, wanted: &[Wanted]) {
+        let is_wanted: HashSet<Entity> = wanted.iter().map(|wanted| wanted.of).collect();
+        let mut counted = world.query_filtered::<Entity, With<TurnIsCounted>>();
+
+        let counted: HashSet<Entity> = counted.iter(world).collect();
+
+        for (of, playing) in &self.playing {
+            if !is_wanted.contains(of)
+                && !counted.contains(of)
+                && let Some(sound) = world.get::<Sound>(*of)
+                && !sound.plays
+                && sound.is_told_apart()
+                && playing.is_of(sound)
+                && let Some(mut sound) = world.get_mut::<Sound>(*of)
+            {
+                sound.is_over_for_this_turn();
+            }
+        }
+
+        for of in counted {
+            world.entity_mut(of).remove::<TurnIsCounted>();
+        }
     }
 
     fn of_storms(&mut self, world: &mut World, ears: &Ears) -> Vec<Wanted> {
@@ -827,23 +1079,38 @@ impl Sounds {
         storms
             .into_iter()
             .filter_map(|(of, sound, storm)| {
+                let stormy = storm.heard(world, &sound, (ears.at, open));
+                let is_heard = stormy.as_ref().and_then(|stormy| stormy.thunder);
+                let before = match is_heard {
+                    Some(thunder) => self.thunders.insert(of, thunder.chance),
+                    None => self.thunders.remove(&of),
+                };
+
+                let strikes = is_heard.filter(|thunder| before != Some(thunder.chance));
+                let has_rolled_out = before.is_some() && (is_heard.is_none() || strikes.is_some());
+
+                if has_rolled_out && let Some(mut sound) = world.get_mut::<Sound>(of) {
+                    sound.is_over_for_this_turn();
+                }
+
                 let Stormy {
-                    sound,
+                    sound: said,
                     at,
                     passes,
-                    thunder,
-                } = storm.heard(world, &sound, (ears.at, open))?;
-                let sent = thunder.and_then(|thunder| {
-                    let before = self.thunders.insert(of, thunder.chance);
+                    ..
+                } = stormy?;
+                let turn = world.get::<Sound>(of)?.turn;
 
-                    (before != Some(thunder.chance)).then_some(thunder.since)
-                });
+                let said = Sound { turn, ..said };
+                let by = whose_turn(world, of, &said);
 
                 Some(Wanted {
+                    sound: self.as_it_is_heard(of, &by, &said),
                     of,
-                    sound,
+                    by,
+                    said,
                     at,
-                    sent,
+                    sent: strikes.map(|thunder| thunder.since),
                     passes,
                     is_of_a_storm: true,
                 })
@@ -889,6 +1156,8 @@ impl Sounds {
 
                 (seconds < lasts).then(|| Wanted {
                     of: cued.of,
+                    by: cued.by.clone(),
+                    said: cued.said.clone(),
                     sound: cued.sound.clone(),
                     at: cued.at,
                     sent: has_strayed.then_some(seconds),
@@ -897,6 +1166,11 @@ impl Sounds {
                 })
             })
             .collect();
+
+        if let Some(desk) = &mut desk {
+            desk.give_way(&ways_made(world));
+        }
+
         let passed = passed.as_secs_f64();
         let passing = Passing {
             in_the_world: passed,
@@ -915,6 +1189,11 @@ impl Sounds {
             self.pieces
                 .insert(file.to_owned(), Held::Here(piece.clone()));
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn playing_of(&self, of: Entity) -> Option<String> {
+        self.playing.get(&of).map(|playing| playing.file.clone())
     }
 
     pub(crate) fn sounding(&self) -> impl Iterator<Item = Entity> {
@@ -1008,11 +1287,13 @@ impl Sounds {
         for ((one, carried), working) in wanted.iter().zip(carried).zip(&works) {
             let Wanted {
                 of,
+                said,
                 sound,
                 at,
                 sent,
                 passes,
                 is_of_a_storm,
+                ..
             } = one;
             let piece = self.piece(&sound.file);
             let is_missing = matches!(self.pieces.get(&sound.file), Some(Held::Missing));
@@ -1033,7 +1314,7 @@ impl Sounds {
             if self
                 .playing
                 .get(of)
-                .is_some_and(|playing| playing.file != sound.file)
+                .is_some_and(|playing| !playing.is_of(said))
                 && let Some(voice) = self.playing.remove(of).and_then(|playing| playing.voice)
                 && let Some(desk) = &mut desk
             {
@@ -1045,11 +1326,12 @@ impl Sounds {
                     *of,
                     Playing {
                         seconds,
-                        ..Playing::of(&sound.file)
+                        ..Playing::of(one)
                     },
                 );
 
                 heeded.sent.push(*of);
+                heeded.turned.push((*of, said.turn));
 
                 if let Some(voice) = was.and_then(|playing| playing.voice)
                     && let Some(desk) = &mut desk
@@ -1058,36 +1340,36 @@ impl Sounds {
                 }
             }
 
-            let playing = self
-                .playing
-                .entry(*of)
-                .or_insert_with(|| Playing::of(&sound.file));
+            let playing = self.playing.entry(*of).or_insert_with(|| Playing::of(one));
             let revved = working.map(|working| playing.revs_toward(sound, working.wanted, passed));
             let sound = revved.as_ref().unwrap_or(sound);
 
             let arrives = playing
                 .arriving
                 .sounding(sound, *at, ears, (carried, room), passed);
-            let heard = ears
-                .hear(&Sounding {
-                    passes: arrives.passes.times(*passes),
-                    ..arrives
-                })
-                .paced(pace)
-                .quieted(volumes.share(&sound.group) * volume * volume);
+            let share_of_it = volumes.share(&sound.group) * volume * volume;
+            let sounding = Sounding {
+                passes: arrives.passes.times(*passes),
+                ..arrives
+            };
+            let group = group_of(&sound.group);
+
+            let hears = |sounding: &Sounding| {
+                let near_by = ears.hear(sounding);
+                let is_well_heard = is_well_heard(near_by.loudness(), share_of_it);
+
+                near_by
+                    .paced(pace)
+                    .quieted(share_of_it)
+                    .of_group(group, is_well_heard)
+            };
+            let heard = hears(&sounding);
 
             if passing.is_still || pace <= 0.0 {
                 playing.goes = 0.0;
 
                 continue;
             }
-
-            audible.push(Audible {
-                of: *of,
-                piece: piece.clone(),
-                loops: sound.loops,
-                heard,
-            });
 
             let lasts = piece.lasts().as_secs_f64();
 
@@ -1098,11 +1380,44 @@ impl Sounds {
             };
             playing.seconds += passed * heard.pace() / pace;
 
+            let over_by = (playing.seconds - lasts) / f64::from(sound.pitch);
+            let is_through = over_by >= 0.0;
+
             if sound.loops {
                 playing.seconds %= lasts;
-            } else if playing.seconds >= lasts && !is_of_a_storm {
+            }
+
+            let next = (said.loops && !sound.loops && is_through)
+                .then(|| self.comes_round(one, over_by))
+                .flatten();
+
+            if is_through && !sound.loops && !is_of_a_storm && next.is_none() {
                 heeded.ended.push(*of);
             }
+
+            audible.push(match next {
+                Some((next, piece)) => {
+                    heeded.turned.push((*of, next.turn));
+
+                    Audible {
+                        of: *of,
+                        piece,
+                        loops: false,
+                        heard: hears(&Sounding {
+                            pitch: sounding.pitch * next.sound.pitch / one.sound.pitch,
+                            decibels: sounding.decibels + next.sound.decibels - one.sound.decibels,
+                            ..sounding
+                        }),
+                    }
+                }
+
+                None => Audible {
+                    of: *of,
+                    piece,
+                    loops: sound.loops,
+                    heard,
+                },
+            });
         }
 
         audible.retain(|one| one.heard.loudness() > INAUDIBLE);
@@ -1120,6 +1435,25 @@ impl Sounds {
         heeded
     }
 
+    fn comes_round(&mut self, one: &Wanted, over_by: f64) -> Option<(Come, Piece)> {
+        let next = Sound {
+            turn: one.said.turn.wrapping_add(1),
+            ..one.said.clone()
+        };
+
+        let come = next.come_to(&one.by, over_by, |file| self.lasts_of(file))?;
+        let piece = self.piece(&come.sound.file)?;
+        let playing = self.playing.get_mut(&one.of)?;
+
+        playing.turn = come.turn;
+        playing.file.clone_from(&come.sound.file);
+        playing.seconds = come.seconds * f64::from(come.sound.pitch);
+        playing.heard_later_by = 0.0;
+        playing.voice = None;
+
+        Some((come, piece))
+    }
+
     fn voiced(&mut self, wanted: &[Wanted], desk: Option<&Desk>, passed: f64) -> Vec<Voiced> {
         wanted
             .iter()
@@ -1130,7 +1464,7 @@ impl Sounds {
                     .voice
                     .zip(desk)
                     .and_then(|(voice, desk)| desk.heard_at(voice));
-                let wraps_at = match self.pieces.get(&wanted.sound.file) {
+                let wraps_at = match self.pieces.get(&playing.file) {
                     Some(Held::Here(piece)) if wanted.sound.loops => {
                         Some(piece.lasts().as_secs_f64())
                     }
@@ -1142,7 +1476,7 @@ impl Sounds {
 
                 Some(Voiced {
                     by: wanted.of,
-                    file: wanted.sound.file.clone(),
+                    file: playing.file.clone(),
                     seconds: playing.seconds + playing.heard_later_by,
                     goes: playing.goes,
                 })

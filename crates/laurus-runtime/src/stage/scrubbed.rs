@@ -15,12 +15,13 @@ use super::{
 };
 use crate::{
     cutscenes::{
-        Cutscene, SaidIn, StoodAt, cued_at, filmed_at, lines_at, points_of, rail_of, stands_at,
+        CuedSince, Cutscene, SaidIn, StoodAt, cued_at, filmed_at, lines_at, points_of, rail_of,
+        stands_at,
     },
     error::{Error, Result},
     films::Video,
     motion::Rigs,
-    sound::Sound,
+    sound::{Sound, turns::Come, whose_turn},
     subtitles::{HeardFrom, Speaking},
 };
 
@@ -115,6 +116,7 @@ impl Stage {
                     .get::<Video>(*of)
                     .is_some_and(|video| is_looked_through || !video.fills_the_screen)
             })
+            .map(|(of, since)| (of, since.seconds))
             .collect()
     }
 
@@ -165,11 +167,11 @@ impl Stage {
 
         cued_at(world, cutscene, seconds)
             .into_iter()
-            .filter_map(|(of, seconds)| self.speaking_of(of, seconds))
+            .filter_map(|(of, since)| self.speaking_of(of, since))
             .collect()
     }
 
-    fn speaking_of(&self, of: Entity, seconds: f64) -> Option<Speaking> {
+    fn speaking_of(&self, of: Entity, CuedSince { seconds, turn }: CuedSince) -> Option<Speaking> {
         let world = &self.game.world;
         let at = world.get::<Standing>(of).map(|standing| standing.at);
         let heard = |everywhere: bool, decibels: f32| match at.filter(|_| !everywhere) {
@@ -181,12 +183,18 @@ impl Stage {
             && at.is_some()
             && !sound.file.is_empty()
         {
+            let by = whose_turn(world, of, sound);
+            let Come { sound, seconds, .. } =
+                sound
+                    .at_turn(turn)
+                    .come_to(&by, seconds, |file| self.sounds.lasts_of(file))?;
+
             let gone = seconds * f64::from(sound.pitch);
 
             return Some(Speaking {
-                file: sound.file.clone(),
                 seconds: come_to(gone, sound.loops, self.sounds.lasts_of(&sound.file))?,
                 heard: heard(sound.everywhere, sound.decibels),
+                file: sound.file,
             });
         }
 

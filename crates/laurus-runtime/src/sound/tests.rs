@@ -1,3 +1,6 @@
+mod varied;
+mod ways;
+
 use std::{
     collections::HashSet,
     f32::consts::TAU,

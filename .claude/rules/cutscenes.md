@@ -181,6 +181,10 @@ Everyone in a session sees the same one, a quarter of a second later where they 
 
 - A cue sets `plays` of the `sound` and the `video` of the entity it names. One taken up late is sent to its moment
   (`SentTo`, the `sought` of a `Playhead`). A video fills the screen or not as its own part says.
+- **A sound of several files is heard in the one its cue is the turn of** (`Laid::turn_of`, `sound.md`): the first cue of it in a cutscene has turn 0, the next 1. So a cutscene sounds the same each
+  time it is played, taken up halfway, scrubbed or watched by who joined, and skipped it leaves the `turn` it would have
+  (`a_cutscene_skipped_at_any_moment_leaves_a_sound_of_several_files_at_the_turn_it_would_have`,
+  `a_cutscene_taken_up_halfway_is_heard_in_the_files_it_would_have_been`).
 - **A cue brings a piece of music in as a script would** (`music.md`): it turns the `plays` of the one it names on, so that goes over from what plays by its own `comes`
   and `over`, and off as the cue is over, so it goes over its `over`
   (`a_cue_brings_a_piece_in_on_the_bar_and_it_goes_as_the_cue_is_over`). What played before does not come back by itself: another cue, or a piece that
@@ -221,7 +225,7 @@ it last showed, else the first of the scene.
 - **What it shows is read from the document** (`Timeline::of`, `timing.rs`, which names no egui), a row each for shots, lines,
   prompts, each figure's acts, each thing cued and each lane, and read again when the `revision` moves. A shot or an act has no
   end of its own, so its bar ends where the next begins and trimming that end moves the next (`Ends`).
-- **A cue is as long as it sounds**: to the end it says, else to that of its sound or video at its `pitch`, else, where that loops, goes on past the
+- **A cue is as long as it sounds**: to the end it says, else to that of its sound (of several, the one whose turn it is) or video at its `pitch`, else, where that loops, goes on past the
   cutscene without `goes_on` or is not known, as of music, to the end of the cutscene
   (`a_cue_is_as_long_as_what_it_plays_unless_it_says_when_it_ends`). Behind its name stands how loud it is along the way (`Envelope`, a hundred
   levels a second, of the first two hours), told against the loudest of it, since what is looked for is where it begins and ends and not how loud

@@ -1,0 +1,128 @@
+pub const MOST_FILES: usize = 64;
+const BETWEEN: char = '\n';
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AnyOf(Vec<String>);
+
+impl AnyOf {
+    pub fn read(text: &str) -> Self {
+        if !text.contains(BETWEEN) {
+            return Self::default().with(0, text);
+        }
+
+        text.lines()
+            .map(str::trim)
+            .fold(Self::default(), |all, file| all.and(file))
+    }
+
+    pub fn files(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.0.iter().map(String::as_str)
+    }
+
+    pub const fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub const fn is_several(&self) -> bool {
+        self.0.len() > 1
+    }
+
+    #[must_use]
+    pub fn and(self, file: &str) -> Self {
+        let past_the_last = self.0.len();
+
+        self.with(past_the_last, file)
+    }
+
+    #[must_use]
+    pub fn with(mut self, at: usize, file: &str) -> Self {
+        let is_named_elsewhere = self
+            .0
+            .iter()
+            .enumerate()
+            .any(|(place, named)| place != at && named == file);
+
+        match self.0.get_mut(at) {
+            Some(_) if file.is_empty() || is_named_elsewhere => {
+                self.0.remove(at);
+            }
+
+            Some(held) => file.clone_into(held),
+            None if file.is_empty() || is_named_elsewhere => {}
+            None => self.0.push(file.to_owned()),
+        }
+
+        self
+    }
+
+    pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let mut is_changed = false;
+
+        let renamed = self.files().fold(Self::default(), |all, file| {
+            let anew = called(file);
+
+            is_changed |= anew.is_some();
+            all.and(anew.as_deref().unwrap_or(file))
+        });
+
+        is_changed.then_some(renamed)
+    }
+
+    pub fn written(&self) -> String {
+        self.0.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AnyOf;
+
+    #[test]
+    fn a_text_of_one_line_is_that_one_file_as_it_is_written() {
+        let one = AnyOf::read(" a step.ogg");
+
+        assert_eq!(one.files().collect::<Vec<_>>(), [" a step.ogg"]);
+        assert_eq!(one.written(), " a step.ogg");
+        assert!(!one.is_several());
+        assert!(AnyOf::read("").is_empty());
+        assert_eq!(AnyOf::read("").written(), "");
+    }
+
+    #[test]
+    fn a_file_a_line_is_one_of_them_and_none_is_among_them_twice() {
+        let several = AnyOf::read("\n a.ogg \n\nb.ogg\na.ogg\n");
+
+        assert_eq!(several.files().collect::<Vec<_>>(), ["a.ogg", "b.ogg"]);
+        assert_eq!(several.written(), "a.ogg\nb.ogg");
+        assert!(several.is_several());
+    }
+
+    #[test]
+    fn one_is_put_in_the_place_of_another_added_past_the_last_and_taken_out_by_nothing() {
+        let two = AnyOf::read("a.ogg\nb.ogg");
+
+        assert_eq!(two.clone().with(0, "c.ogg").written(), "c.ogg\nb.ogg");
+        assert_eq!(two.clone().and("c.ogg").written(), "a.ogg\nb.ogg\nc.ogg");
+        assert_eq!(two.clone().and("a.ogg"), two);
+        assert_eq!(two.clone().with(0, "").written(), "b.ogg");
+        assert_eq!(two.clone().with(1, "a.ogg").written(), "a.ogg");
+        assert_eq!(two.clone().with(1, "b.ogg"), two);
+    }
+
+    #[test]
+    fn a_file_called_otherwise_stands_where_it_stood_under_its_new_name() {
+        let two = AnyOf::read("a.ogg\nb.ogg");
+
+        let renamed = two.renamed(|file| (file == "a.ogg").then(|| "steps/a.ogg".to_owned()));
+
+        assert_eq!(
+            renamed.expect("it is changed").written(),
+            "steps/a.ogg\nb.ogg"
+        );
+        assert!(two.renamed(|_| None).is_none());
+    }
+}

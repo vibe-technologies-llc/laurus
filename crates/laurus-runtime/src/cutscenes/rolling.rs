@@ -10,7 +10,7 @@ use laurus_scene::{Between, Clock, Id, Keyed, Keys, Model, Part, Place, Registry
 
 use super::{
     laid::{Happens, Laid, named},
-    parts::{Act, Cue, Lane, Prompt},
+    parts::{Act, Lane, Prompt},
     voices::Voices,
 };
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
     game::STEP,
     motion::{Acted, Latecomers, LedByAnAct, Motion, Posture, Rigs, SetAt, carried, has_acted},
     music::Music,
-    sound::{SentTo, Sound},
+    sound::{SentTo, Sound, TurnIsCounted},
     verbs::{tells, tells_it_and_all_above},
 };
 
@@ -78,9 +78,29 @@ fn is_heard_or_seen(world: &mut World, of: Entity, plays: bool) {
     }
 }
 
-fn is_cued_from(world: &mut World, of: Entity, seconds: f64) {
+fn takes_the_turn(world: &mut World, of: Entity, turn: u32) -> bool {
+    let is_told_apart = world.get::<Sound>(of).is_some_and(Sound::is_told_apart);
+
+    if is_told_apart
+        && let Some(mut sound) = world.get_mut::<Sound>(of)
+        && sound.turn != turn
+    {
+        sound.turn = turn;
+    }
+
+    is_told_apart
+}
+
+fn is_over_for_the_turn(world: &mut World, of: Entity, turn: u32) {
+    if takes_the_turn(world, of, turn.wrapping_add(1)) {
+        world.entity_mut(of).insert(TurnIsCounted);
+    }
+}
+
+fn is_cued_from(world: &mut World, (of, turn): (Entity, u32), seconds: f64) {
     let goes_on_as_it_is = world.get::<Music>(of).is_some_and(|music| music.plays);
 
+    takes_the_turn(world, of, turn);
     is_heard_or_seen(world, of, true);
 
     if seconds <= STEP.as_secs_f64() {
@@ -206,7 +226,11 @@ impl Rolling {
         for (cue, said) in laid.cues_on_at(seconds) {
             if let Some(of) = named(world, *cue, &said.of) {
                 rolling.cued.push((*cue, of));
-                is_cued_from(world, of, seconds - said.begins);
+                is_cued_from(
+                    world,
+                    (of, laid.turn_of(world, *cue)),
+                    seconds - said.begins,
+                );
             }
         }
 
@@ -274,7 +298,7 @@ impl Rolling {
                     self.begins(world, &laid.acts[act], ago, until.is_skipped)
                 }
 
-                Happens::CueBegins(cue) => self.cues(world, &laid.cues[cue], ago, until),
+                Happens::CueBegins(cue) => self.cues(world, (laid, cue), ago, until),
 
                 Happens::CueEnds(cue) => {
                     let (cue, said) = &laid.cues[cue];
@@ -283,6 +307,7 @@ impl Rolling {
 
                     if let Some(of) = named(world, *cue, &said.of) {
                         is_heard_or_seen(world, of, false);
+                        is_over_for_the_turn(world, of, laid.turn_of(world, *cue));
                     }
                 }
 
@@ -335,17 +360,23 @@ impl Rolling {
         }
     }
 
-    fn cues(&mut self, world: &mut World, (cue, said): &(Entity, Cue), ago: f64, until: Until) {
+    fn cues(&mut self, world: &mut World, (laid, cue): (&Laid, usize), ago: f64, until: Until) {
+        let (cue, said) = &laid.cues[cue];
+        let turn = laid.turn_of(world, *cue);
         let is_over_already = until.is_skipped
             && (!said.goes_on || said.ends().is_some_and(|ends| ends <= until.now));
 
         if is_over_already {
+            if let Some(of) = named(world, *cue, &said.of) {
+                is_over_for_the_turn(world, of, turn);
+            }
+
             return;
         }
 
         if let Some(of) = named(world, *cue, &said.of) {
             self.cued.push((*cue, of));
-            is_cued_from(world, of, ago);
+            is_cued_from(world, (of, turn), ago);
         } else {
             self.leaves_out(world, *cue, "a cue of a cutscene names no one who is there");
         }
@@ -518,6 +549,7 @@ impl Rolling {
                 && let Some(of) = named(world, *cue, &said.of)
             {
                 is_heard_or_seen(world, of, false);
+                is_over_for_the_turn(world, of, laid.turn_of(world, *cue));
             }
         }
 

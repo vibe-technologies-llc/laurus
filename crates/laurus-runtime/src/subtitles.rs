@@ -29,6 +29,7 @@ use crate::{
     interface::{keys_of, rows::is_one_told_beside, says_what_is_not_said},
     roots::Roots,
     settings::{language_of_the_system, languages},
+    sound::ways::QUIETEST_WELL_HEARD,
     speech::{engine::EngineWords, is_spoken_in},
     watch::{Eye, Watcher},
 };
@@ -36,7 +37,6 @@ use crate::{
 pub const EXTENSION: &str = "vtt";
 const SPOKEN_IN: [&str; 7] = ["ogg", "opus", "wav", "flac", "mp3", "webm", "mkv"];
 
-const QUIETEST_SUBTITLED: f32 = -20.0;
 const MOST_SAID_AT_ONCE: usize = 3;
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
@@ -442,7 +442,7 @@ impl Captions {
             };
             let loudness = one.heard.loudness(ears);
 
-            if !asked.on || loudness < QUIETEST_SUBTITLED {
+            if !asked.on || loudness < QUIETEST_WELL_HEARD {
                 continue;
             }
 

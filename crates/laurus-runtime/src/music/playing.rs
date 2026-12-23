@@ -9,7 +9,12 @@ use super::{
     BEFORE_ANY_BEAT, HeardOfMusic, Layer, MUSIC, Music, Stands, beats_between, is_over, is_put,
     is_told_by_a_host, plays_in_turn,
 };
-use crate::{cutscenes::named, minds::Mind, preferences::Volumes, sound::Sounds};
+use crate::{
+    cutscenes::named,
+    minds::Mind,
+    preferences::Volumes,
+    sound::{Sounds, ways::group_of},
+};
 
 const BEGINS_WITHIN: Duration = Duration::from_secs(1);
 const TOLD_ANEW_WITHIN: Duration = Duration::from_millis(250);
@@ -193,7 +198,8 @@ fn loud(world: &World, music: &Music, heard: Heard) -> Loud {
 
 impl Put {
     fn of(world: &World, of: Entity, made_of: MadeOf, heard: Heard) -> Self {
-        let mut score = Score::new(made_of.music.meter(), made_of.music.loops);
+        let mut score =
+            Score::new(made_of.music.meter(), made_of.music.loops).of_group(group_of(MUSIC));
         let mut takes = Vec::new();
 
         for (layer, piece) in &made_of.layers {

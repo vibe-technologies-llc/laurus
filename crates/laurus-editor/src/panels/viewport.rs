@@ -1416,6 +1416,7 @@ impl Viewport {
             .filter_map(|coming| match coming.goes {
                 Goes::IntoTheView(ref spot) => Some(DVec3::from(spot.at)),
                 Goes::IntoAField { .. }
+                | Goes::AmongFiles { .. }
                 | Goes::IntoAMaterial { .. }
                 | Goes::IntoAValue { .. }
                 | Goes::IntoANode { .. }

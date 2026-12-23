@@ -30,7 +30,10 @@ use crate::{
     preferences::Volumes,
     regions::Afar,
     roots::Roots,
-    sound::{CUTSCENES, GROUPS, OnASheet, Sound, recorded_at},
+    sound::{
+        CUTSCENES, GROUPS, OnASheet, Sound, recorded_at,
+        ways::{group_of, is_well_heard},
+    },
     subtitles::{HeardFrom, Speaking},
 };
 
@@ -1038,9 +1041,13 @@ impl Films {
                 continue;
             };
 
-            let heard = ears
-                .hear(&sounding)
-                .quieted(volumes.share(&one.video.group) * volume * volume);
+            let share_of_it = volumes.share(&one.video.group) * volume * volume;
+            let near_by = ears.hear(&sounding);
+
+            let heard = near_by.quieted(share_of_it).of_group(
+                group_of(&one.video.group),
+                is_well_heard(near_by.loudness(), share_of_it),
+            );
 
             match playing.voice {
                 None => playing.voice = desk.begin(sound, playing.seconds, false, heard),

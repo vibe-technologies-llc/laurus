@@ -106,6 +106,8 @@ for them (`Sink`, in `laurus-pipewire`).
 - **`sound` is a part**: `file`, `plays`, `loops`, `decibels` (as it is heard a metre away), `pitch`,
   `across` (within it a sound is all around) and `everywhere`. A file is found as a model is,
   beside the scene or among the sources and never outside them (`Roots`).
+- **`file` may name several, one a line** (`AnyOf`, `Kind::Files`, at most `MOST_FILES`), and each time the sound begins another is taken
+  (*One of several files* below). It stays one text, so what is said of one file reads as it ever did and nothing is migrated.
 - **An `engine` beside a sound makes it the engine of the car or boat it hangs from** (`sound/engine.rs`): its `pitch`
   goes from `at_idle` to `at_most` times the sound's own as the `rpm` of `Driving` goes from a car's `idle` to its
   `redline`, or from nothing to a boat's `rpm`, and it is `let_off` decibels quieter with the throttle let go, braking
@@ -234,6 +236,61 @@ for them (`Sink`, in `laurus-pipewire`).
   that goes when it has been heard (`GoesWhenHeard`).
 - **The game and editor windows ask for sound** (`Session::with_sound`). A session, a capture or a
   test makes none by itself, and a sink that does not open is a warning and a silent game.
+
+## One of several files
+
+- **Which is taken is worked out, never drawn** (`sound/turns.rs`, `which_of`): from whose sound it is, its id, and from its `turn`, how many times it
+  has been over. Each round of as many turns as there are files goes through all of them in an order of its own, and no round begins with what
+  the one before ended with, so none comes twice running and each comes as often as the rest
+  (`none_is_taken_twice_running_and_each_comes_up_once_a_round`). With two files that is one and the other in turn. No clock and no dice of scripts
+  come into it, so a sound changes nothing a script draws. Two entities with the same files go through them in orders of their own.
+- **`pitch_strays` and `volume_strays` are how far it strays either way each time**, worked out the same way, and nothing unless said. Pitch strays by a ratio, so
+  as far up as down to the ear.
+- **`turn` is a field of the part**, so a save, a tape, a prefab and who joined have it as they have the rest. It is counted as a sound is over and
+  not as it begins: by itself, stopped by anyone or come round. So a save made in the middle of one goes on with the same file, and who joins in the middle
+  of one hears that one. A sound of one file that strays by nothing never writes it, and is the same to the sample and to the byte of its
+  save as before there were turns (`a_sound_of_one_file_that_strays_by_nothing_never_counts_its_turns`).
+- **A `turn` set to another begins the sound anew with that one**
+  (`a_sound_cut_off_has_had_its_turn_and_one_set_to_another_turn_begins_anew_with_that_one`), as a script may.
+- **Coming round is a beginning**: of several files with `loops` another follows, and strays anew, from the moment the one before it was over, by the world's
+  clock and alike at any frame rate, while the voice before rings out by itself
+  (`several_files_that_go_round_follow_one_another_without_a_gap_and_alike_at_any_frame_rate`). The next is begun by a frame, so two of
+  them do not close on one another to the sample. One file that loops does, in the mixer, and strays once for as long as it goes on.
+- **A file that is missing among several is said once and never taken**, and the rest play. The sound waits until each is read or known not to
+  be there, since what is taken depends on which there are (`a_sound_waits_until_all_of_its_files_are_known_before_one_is_taken`). With none there it is over
+  (`a_file_that_is_missing_among_several_is_never_taken_and_with_none_there_the_sound_is_over`).
+- **`play` with several files counts by their text** (`Played`), kept in a save, since what it makes has no id: a step at each mark of a clip goes through them
+  whoever takes it (`a_script_that_plays_several_files_hears_another_each_time_and_a_save_goes_on_from_there`). It counts where the script runs, so two who play together
+  may hear two of the files for one step; what all are to hear alike is a `sound` of its own.
+- **What goes by a file goes by the one taken**: its lips, its subtitles and what a screen reader is told of them. A mind hears it as loud as `decibels` says,
+  however far it strays, so what guards do does not hang on it.
+- **Thunder takes another for each flash**, as each is a beginning.
+- **A served game counts its turns with nothing to hear them** (`Sounds::counts`, by `Unheard`), so who joined hears the host's files
+  (`who_joined_hears_the_same_file_each_time_as_the_host_and_as_a_host_that_nobody_hears`,
+  `a_world_that_nobody_hears_counts_the_same_turns_as_one_that_is_heard`). A sound ends there too for that, and one whose file it was not given goes on.
+
+## One group makes way for another
+
+- **The part `gives_way`** (`GivesWay`, `sound/ways.rs`) says that a `group` sinks `by` so many decibels while one of the group `to` is well heard, `over` how
+  many seconds and how many it takes to come back. It stands on any entity, the whole scene's or one that comes and goes, so a script, a lane of a cutscene, a save and who joined
+  have it as any part. With none in the world nothing makes way
+  (`nothing_gives_way_unless_a_game_says_so_and_then_only_the_group_it_names`). It is no setting of the project, as a script could not change that.
+- **Well heard is as subtitles have it**: no more than 20 dB below what was recorded, where the ears are (`QUIETEST_WELL_HEARD`), and not turned off by the
+  person. One that is over, held still or too far off makes nothing sink
+  (`a_voice_that_nobody_hears_makes_nothing_give_way`, `a_voice_turned_down_by_the_person_or_held_still_makes_nothing_give_way`). The sound of a
+  video counts by the same rule, a piece of music while it sounds and is not on its way out, and both sink as a sound does.
+- **Of several ways at once the deepest counts and never their sum**
+  (`of_several_ways_at_once_the_deepest_counts_and_never_their_sum`), and one group's way never makes another's deeper: what sinks is judged as
+  loud as it was. What a person turned down stays so beneath it, as the two multiply.
+- **It is worked out in the mixer** (`giving_way.rs`), not by the frame: the desk tells it the ways as they change, a voice
+  says its group with the rest of what is heard of it, and each block judges by the one before. A way goes in a straight line of decibels and within a block in a straight line of samples, so there is no step
+  between two of them at any size a backend asks for and it is the same at any frame rate
+  (`a_group_gives_way_without_a_step_between_two_samples_and_alike_at_any_frame_rate`). What goes out to the room and to the echoes sinks with it, and what rings already
+  rings on. A way of no length takes the 12 ms anything does.
+- **A way that nobody takes leaves every sample as it was** (`a_way_that_nothing_is_heard_to_take_leaves_every_sample_as_it_was`).
+- **What it costs** (`what_making_way_costs`, release, measured beside other work): about 0.015% of one core with every one of the 64 ways a mixer has room for, and nothing where no
+  game says one. Turning 64 voices down as they are read is lost in the noise of what they cost themselves, 7.4 to 8.2% either way. Nothing is allocated,
+  locked or waited for.
 
 ## PipeWire
 

@@ -27,6 +27,8 @@ One piece plays at a time, in layers that go in step, and goes over into another
   the layer's `over` seconds, in a straight line from where it stands
   (`a_layer_comes_and_goes_over_the_time_said_and_never_clicks`).
 - **Music is of the group `music`** (`MUSIC`) and is heard everywhere: no wall, no room, no ears, and it is no voice among `MOST_VOICES`.
+- **Music makes way for voices where a game says so** (`gives_way`, `sound.md`): a part on any entity sinks one group of sounds while another is well heard. A piece
+  counts as heard while it sounds and is not on its way out, so what plays can make others sink too.
 - **An edited world is silent**, and another scene begins with its own music, unless the piece that leads as one goes there `carries`.
 
 ## Into the next scene

@@ -47,7 +47,10 @@ spot = { inner = 20.0, outer = 45.0 }
   (`every_part_the_engine_plays_with_has_a_name_of_its_own`). **A field that names an entity says so
   by its kind** (`Kind::Entity`), which is how the editor finds it as the entity gets another id; any text fits, since
   who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`). **A field that is
-  text with a shape of its own says so by its kind too** (`Kind::Keys`, `cutscenes.md`), so what is wrong in it refuses the scene.
+  text with a shape of its own says so by its kind too** (`Kind::Keys`, `cutscenes.md`), so what is wrong in it refuses the scene. **One that is a
+  file or several, one a line, says that** (`Kind::Files`, `AnyOf`), and every one of them is read before the scene opens, packed with an export and named
+  anew as it is moved in the Files pane (`every_file_of_a_sound_that_has_several_and_of_one_a_script_plays_is_packed`,
+  `a_file_that_is_one_of_several_is_followed_where_it_is_moved`).
 - **How a part is laid out for a person is declared with it**, `shown:` after its `looks`: its fields in groups (`Group`),
   each with a title, the first without one, and `folded` where a scene seldom needs it. A field may be given a
   label plainer than its name and the range that is usual of it, narrower than what it may hold, which is what a drag runs over
@@ -306,7 +309,7 @@ its picture is taken at. `Samples` reads them where the program carries them (`a
 - **A script's text is read for the files it names** (`files_named_by`): what `use` takes (`files_used_by`), and every
   text quoted in it (`quoted_in`, `laurus-script`) that looks like a file (`looks_like_a_file`: no space, and an
   extension of a kind the engine reads). One is looked for as a file an entity names is, packed under the name it is
-  quoted by, and read in turn if it is a scene or a script; one not found is said and stops nothing
+  quoted by, and read in turn if it is a scene or a script; of a text of several lines each is a name; one not found is said and stops nothing
   (`a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found_is_said`). A quoted text with no
   extension, such as a scene named by its word, is no file to it and is not seen.
 - **A desktop entry and icons stand in the folder, and nothing is installed** (`entry_written`, `entry.rs`): `<program>.desktop`

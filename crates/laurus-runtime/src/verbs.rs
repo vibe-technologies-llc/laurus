@@ -24,7 +24,7 @@ use crate::{
     players::player_in,
     preferences::Volumes,
     rumble::Rumbling,
-    sound::{GoesWhenHeard, PlayedBy, Sound},
+    sound::{GoesWhenHeard, PlayedBy, Sound, turns::Played},
 };
 
 pub const SCRIPTED: &str = "scripted";
@@ -352,7 +352,7 @@ pub const VERBS: &[Verb] = &[
         ],
         gives: Gives::Entity,
         refuses: &[Refuses::Part],
-        says: "Plays a sound file once at a place, so many decibels loud, and gives the entity that sounds, which goes once it is heard.",
+        says: "Plays a sound file once at a place, so many decibels loud, and gives the entity that sounds, which goes once it is heard. Of several files, one a line, it plays another each time, never the same twice running.",
         example: "play(\"bell.ogg\", stands_at(me), -6);",
         does: play,
     },
@@ -708,7 +708,13 @@ fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     sound
         .set("decibels", &Value::Number(call.number(2)?))
         .map_err(of_a_part(Sound::NAME))?;
-    call.text(0)?.clone_into(&mut sound.file);
+    sound
+        .set("file", &Value::Text(call.text(0)?.to_owned()))
+        .map_err(of_a_part(Sound::NAME))?;
+
+    if sound.files().is_several() {
+        sound.turn = world.resource_mut::<Played>().takes_a_turn(&sound.file);
+    }
 
     let standing = Standing {
         at,

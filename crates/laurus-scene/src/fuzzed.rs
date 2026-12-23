@@ -1,4 +1,7 @@
-use std::path::{Component, Path};
+use std::{
+    collections::BTreeSet,
+    path::{Component, Path},
+};
 
 use bevy_ecs::world::World;
 use glam::{Vec2, Vec3};
@@ -7,6 +10,7 @@ use laurus_fuzz::{Fuzzer, Verdict};
 use toml::{Table, Value};
 
 use crate::{
+    any_of::AnyOf,
     changes::Changes,
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
@@ -1045,6 +1049,24 @@ fn an_effect_of_any_nodes_is_read_and_written_as_the_same_and_made_whole_or_refu
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn the_files_one_is_taken_of_are_read_of_any_text_and_written_as_the_same() {
+    Fuzzer::of_text(
+        ["steps/a.ogg\nsteps/b.ogg\nc.ogg"],
+        ["\n", " ", "\r", "steps/a.ogg", "c.ogg"].map(str::to_owned),
+    )
+    .texts(|text| {
+        let any = AnyOf::read(text);
+        let named: BTreeSet<&str> = any.files().collect();
+
+        assert_eq!(AnyOf::read(&any.written()), any);
+        assert_eq!(named.len(), any.len());
+        assert!(!named.contains(""));
+
+        Verdict::Taken
     });
 }
 

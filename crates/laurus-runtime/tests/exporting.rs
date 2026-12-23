@@ -86,6 +86,59 @@ fn a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found
 }
 
 #[test]
+fn every_file_of_a_sound_that_has_several_and_of_one_a_script_plays_is_packed() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::write(
+        project.join("first.toml"),
+        "laurus = \"scene\"\nversion = 1\n\n[entities.steps]\nsound = { file = \"steps/one.ogg\\nsteps/two.ogg\\nsteps/lost.ogg\" }\nscript = { file = \"knocks.rhai\" }\n",
+    )
+    .expect("a scene");
+    fs::write(
+        project.join("knocks.rhai"),
+        "fn begins() { play(\"knocks/one.ogg\\nknocks/two.ogg\", stands_at(me), 0); }",
+    )
+    .expect("a script");
+
+    for file in [
+        "steps/one",
+        "steps/two",
+        "steps/three",
+        "knocks/one",
+        "knocks/two",
+    ] {
+        let path = scratch.path("sources").join(format!("{file}.ogg"));
+
+        fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        fs::write(path, file).expect("a sound");
+    }
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    for packed in [
+        "steps/one.ogg",
+        "steps/two.ogg",
+        "knocks/one.ogg",
+        "knocks/two.ogg",
+    ] {
+        assert!(named.contains(&packed), "{packed} {named:?}");
+    }
+
+    assert!(!named.contains(&"steps/three.ogg"), "{named:?}");
+    assert_eq!(made.missing.iter().collect::<Vec<_>>(), ["steps/lost.ogg"]);
+}
+
+#[test]
 fn the_subtitles_beside_a_sound_or_a_video_are_packed_with_it_wherever_it_is_found() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);

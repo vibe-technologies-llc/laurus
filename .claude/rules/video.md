@@ -199,7 +199,7 @@ keeps up with 1280×720 at 24 and 960×540 at 60, on four threads.
   count stands (`Sounds::speaking`), so a sound that is paused, slowed or looped is said as it is heard. A film is said
   once its first still is shown.
 - **What is near enough is said**: a video over the whole screen, and a sound that is `everywhere`, always; a sheet in
-  the world or a sound standing somewhere while it would be heard no quieter than `QUIETEST_SUBTITLED` decibels where
+  the world or a sound standing somewhere while it would be heard no quieter than `QUIETEST_WELL_HEARD` decibels where
   the ears are, by distance alone (its decibels less twenty times the logarithm of its metres), whatever the volumes and
   the walls say, so who has turned the voices off still reads them. The loudest come first, the same words are said
   once, and no more than three at a time.

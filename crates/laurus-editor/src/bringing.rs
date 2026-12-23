@@ -67,6 +67,12 @@ pub enum Goes {
         part: String,
         field: String,
     },
+    AmongFiles {
+        of: BTreeSet<Id>,
+        part: String,
+        field: String,
+        at: usize,
+    },
     IntoAMaterial {
         file: String,
         field: String,
@@ -349,6 +355,16 @@ impl Bringing {
             {
                 *by = wearer.into_iter().cloned().collect();
                 *slot = on.map(str::to_owned);
+            }
+        }
+    }
+
+    pub fn goes_on_past_the_last(&mut self, ticket: Ticket) {
+        for coming in &mut self.coming {
+            if coming.ticket == ticket
+                && let Goes::AmongFiles { at, .. } = &mut coming.goes
+            {
+                *at = usize::MAX;
             }
         }
     }

@@ -431,10 +431,24 @@ pub fn lines_at(world: &World, cutscene: Entity, seconds: f64) -> Vec<SaidIn> {
         .collect()
 }
 
-pub fn cued_at(world: &World, cutscene: Entity, seconds: f64) -> BTreeMap<Entity, f64> {
-    Laid::on(world, cutscene)
-        .cues_on_at(seconds)
-        .filter_map(|(cue, said)| Some((named(world, *cue, &said.of)?, seconds - said.begins)))
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CuedSince {
+    pub seconds: f64,
+    pub turn: u32,
+}
+
+pub fn cued_at(world: &World, cutscene: Entity, seconds: f64) -> BTreeMap<Entity, CuedSince> {
+    let laid = Laid::on(world, cutscene);
+
+    laid.cues_on_at(seconds)
+        .filter_map(|(cue, said)| {
+            let cued = CuedSince {
+                seconds: seconds - said.begins,
+                turn: laid.turn_of(world, *cue),
+            };
+
+            Some((named(world, *cue, &said.of)?, cued))
+        })
         .collect()
 }
 

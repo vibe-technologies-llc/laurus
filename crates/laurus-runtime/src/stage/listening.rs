@@ -5,11 +5,11 @@ use laurus_audio::{Desk, Ears, Piece};
 use laurus_scene::Standing;
 
 use crate::{
-    cutscenes::{cued_at, cued_ever},
+    cutscenes::{CuedSince, cued_at, cued_ever},
     films::{self, Films, Video},
     lips::{Voiced, is_a_voice},
     music,
-    sound::{Cued, Sound, Sounds},
+    sound::{Cued, Sound, Sounds, whose_turn},
 };
 
 const HEARD_AFTER_A_MOVE: Duration = Duration::from_millis(200);
@@ -69,20 +69,16 @@ fn cued<'a>(
 ) -> Vec<Cued> {
     let mut cued = Vec::new();
 
-    for (of, seconds) in cued_at(world, at.cutscene, at.seconds) {
+    for (of, CuedSince { seconds, turn }) in cued_at(world, at.cutscene, at.seconds) {
         let stands = world.get::<Standing>(of).map(|standing| standing.at);
-        let heard = |sound, at| Cued {
-            of,
-            sound,
-            at,
-            seconds,
-        };
 
         if let Some(sound) = world.get::<Sound>(of)
             && let Some(stands) = stands
             && !sound.file.is_empty()
         {
-            cued.push(heard(sound.clone(), stands));
+            let by = whose_turn(world, of, sound);
+
+            cued.push(sounds.cued((of, by), &sound.at_turn(turn), stands, seconds));
         } else if let Some(video) = world.get::<Video>(of)
             && let Some(piece) = sound_of(&video.file)
         {
@@ -90,13 +86,17 @@ fn cued<'a>(
 
             sound.everywhere |= stands.is_none();
             sounds.lends(&video.file, piece);
-            cued.push(heard(
+            cued.push(Cued {
+                of,
+                by: String::new(),
+                said: sound.clone(),
                 sound,
-                world
+                at: world
                     .get::<Standing>(of)
                     .map(films::sounds_from)
                     .unwrap_or_default(),
-            ));
+                seconds,
+            });
         }
     }
 
@@ -130,7 +130,7 @@ fn moves_the_lips_at(world: &mut World, sounds: &mut Sounds, cued: &[Cued]) {
 fn asks_for_all_that_is_cued(world: &World, sounds: &mut Sounds, cutscene: Entity) {
     for of in cued_ever(world, cutscene) {
         if let Some(sound) = world.get::<Sound>(of) {
-            sounds.asks_for(&sound.file);
+            sounds.asks_for_every_file_of(sound);
         }
     }
 }

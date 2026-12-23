@@ -80,10 +80,9 @@ pub enum Ends {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Played {
-    pub file: String,
-    pub pace: f64,
-    pub loops: bool,
-    pub recording: Option<Arc<Recording>>,
+    by: String,
+    sound: Box<Sound>,
+    recordings: Recordings,
 }
 
 pub type Recordings = BTreeMap<String, Arc<Recording>>;
@@ -196,48 +195,72 @@ impl Row {
 }
 
 impl Played {
-    fn of(written: &Written, recordings: &Recordings) -> Option<Self> {
-        let of_a_sound = written
+    fn of((id, written): (&Id, &Written), turn: u32, recordings: &Recordings) -> Option<Self> {
+        let sound = written
             .part::<Sound>()
             .filter(|sound| !sound.file.is_empty())
-            .map(|sound| (sound.file, f64::from(sound.pitch), sound.loops));
-        let (file, pace, loops) = of_a_sound.or_else(|| {
-            let video = written.part::<Video>()?;
+            .or_else(|| {
+                let video = written.part::<Video>()?;
 
-            Some((video.file, 1.0, video.loops))
-        })?;
+                Some(Sound {
+                    file: video.file,
+                    loops: video.loops,
+                    ..Sound::default()
+                })
+            })?;
 
         Some(Self {
-            recording: recordings.get(&file).cloned(),
-            file,
-            pace,
-            loops,
+            by: id.to_string(),
+            recordings: sound
+                .files()
+                .files()
+                .filter_map(|file| Some((file.to_owned(), Arc::clone(recordings.get(file)?))))
+                .collect(),
+            sound: Box::new(sound.at_turn(turn)),
         })
     }
 
+    fn heard_at(&self, seconds: f64) -> Option<(&Recording, Sound, f64)> {
+        let come = self.sound.come_to(&self.by, seconds, |file| {
+            self.recordings.get(file).map(|recording| recording.lasts)
+        })?;
+
+        Some((
+            self.recordings.get(&come.sound.file)?,
+            come.sound,
+            come.seconds,
+        ))
+    }
+
     fn lasts(&self) -> Option<f64> {
-        self.recording
-            .as_ref()
-            .filter(|_| !self.loops)
-            .map(|recording| recording.lasts / self.pace)
+        if self.sound.loops {
+            return None;
+        }
+
+        let (recording, sound, _) = self.heard_at(0.0)?;
+
+        Some(recording.lasts / f64::from(sound.pitch))
     }
 
     pub fn is_as_loud_as(&self, from: f64, to: f64) -> f32 {
-        let envelope = self
-            .recording
+        let Some((recording, sound, since)) = self.heard_at(from) else {
+            return 0.0;
+        };
+        let Some(envelope) = recording
+            .envelope
             .as_ref()
-            .and_then(|recording| Some((recording.lasts, recording.envelope.as_ref()?)));
-        let Some((lasts, envelope)) = envelope.filter(|(_, envelope)| envelope.loudest() > 0.0)
+            .filter(|envelope| envelope.loudest() > 0.0)
         else {
             return 0.0;
         };
+        let pace = f64::from(sound.pitch);
 
-        let begins = if self.loops {
-            (from * self.pace).rem_euclid(lasts)
+        let begins = if sound.loops {
+            (since * pace).rem_euclid(recording.lasts)
         } else {
-            from * self.pace
+            since * pace
         };
-        let ends = begins + (to - from) * self.pace;
+        let ends = begins + (to - from) * pace;
 
         envelope.loudest_between(begins, ends) / envelope.loudest()
     }
@@ -483,6 +506,7 @@ impl Timeline {
 
         let mut acts: BTreeMap<String, Vec<Bar>> = BTreeMap::new();
         let mut cues: BTreeMap<String, Vec<Bar>> = BTreeMap::new();
+        let mut turns: BTreeMap<Id, u32> = BTreeMap::new();
 
         for (id, _, act) in lying(document, &below, |act: &Act| act.begins) {
             acts.entry(act.of).or_default().push(Bar {
@@ -499,8 +523,13 @@ impl Timeline {
         }
 
         for (id, written, cue) in lying(document, &below, |cue: &Cue| cue.begins) {
-            let plays = found(document, cutscene, &cue.of)
-                .and_then(|(_, written)| Played::of(written, recordings));
+            let plays = found(document, cutscene, &cue.of).and_then(|(id, written)| {
+                let turn = turns.entry(id.clone()).or_default();
+                let plays = Played::of((&id, written), *turn, recordings);
+
+                *turn += 1;
+                plays
+            });
 
             let is_over = plays
                 .as_ref()
@@ -585,8 +614,11 @@ impl Timeline {
     pub fn files_played(&self) -> BTreeSet<String> {
         self.bars()
             .filter_map(|bar| bar.plays.as_ref())
-            .map(|plays| plays.file.clone())
-            .filter(|file| !file.is_empty())
+            .flat_map(|plays| {
+                let files: Vec<String> = plays.sound.files().files().map(str::to_owned).collect();
+
+                files
+            })
             .collect()
     }
 

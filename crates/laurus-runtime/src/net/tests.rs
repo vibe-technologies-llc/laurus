@@ -597,6 +597,7 @@ mod trodden;
 mod tunes;
 mod unconfirmed;
 mod unlike;
+mod varied;
 
 #[test]
 fn a_world_played_by_several_goes_at_one_pace_and_says_so_to_who_would_slow_it() {

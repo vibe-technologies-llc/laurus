@@ -119,7 +119,7 @@ use crate::{
     shelter::shelter_is_looked_for,
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
-    sound::{Sound, engine::Engine, storm::Storm},
+    sound::{Sound, engine::Engine, storm::Storm, turns::Played, ways::GivesWay},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
     stage::{HeldByHand, what_is_held_stays_in_hand},
@@ -320,6 +320,7 @@ impl Default for Game {
         world.init_resource::<LastHeard>();
         world.init_resource::<Volumes>();
         world.init_resource::<HeardOfMusic>();
+        world.init_resource::<Played>();
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
         world.init_resource::<SharedValues>();
@@ -410,6 +411,7 @@ impl Default for Game {
                 .with::<Bone>()
                 .with::<Script>()
                 .with::<Sound>()
+                .with::<GivesWay>()
                 .with::<Engine>()
                 .with::<Music>()
                 .with::<Layer>()

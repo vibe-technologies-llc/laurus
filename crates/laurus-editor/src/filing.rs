@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{write_through, write_whole};
-use laurus_scene::{EffectFile, Id, Wears, folder_of_the_clips_of};
+use laurus_scene::{AnyOf, EffectFile, Id, Wears, folder_of_the_clips_of};
 use toml::{Table, Value};
 
 use crate::{
@@ -23,6 +23,8 @@ const PREFABS: &str = "scenes";
 const MATERIALS: &str = "materials";
 const EFFECTS: &str = "effects";
 const WEARS: &str = "wears";
+const FILE: &str = "file";
+const A_LINE_ENDS_IN_A_SCRIPT: &str = "\\n";
 const TOML: &str = "toml";
 const SLANG: &str = "slang";
 const PNG: &str = "png";
@@ -133,14 +135,18 @@ pub fn free_beside(folder: &Path, named: &str) -> std::result::Result<PathBuf, R
     free_in(folder, stem.to_owned(), extension)
 }
 
-fn worn_in(table: &Table) -> Vec<String> {
+fn named_a_line_each_in(table: &Table) -> Vec<String> {
     table
         .iter()
         .flat_map(|(key, value)| match value {
-            Value::Table(within) => worn_in(within),
+            Value::Table(within) => named_a_line_each_in(within),
 
             Value::String(text) if key == WEARS => {
                 Wears::read(text).files().map(str::to_owned).collect()
+            }
+
+            Value::String(text) if key == FILE => {
+                AnyOf::read(text).files().map(str::to_owned).collect()
             }
 
             _ => Vec::new(),
@@ -278,10 +284,10 @@ impl Shelves {
             .filter_map(|(field, value)| Some((field, value.as_str()?)));
 
         for (field, text) in texts {
-            let renamed = if field == WEARS {
-                Wears::read(text).renamed(anew).map(|wears| wears.written())
-            } else {
-                anew(text)
+            let renamed = match field.as_str() {
+                WEARS => Wears::read(text).renamed(anew).map(|wears| wears.written()),
+                FILE => AnyOf::read(text).renamed(anew).map(|files| files.written()),
+                _ => anew(text),
             };
 
             names.extend(renamed.map(|anew| (text.to_owned(), anew)));
@@ -398,13 +404,14 @@ impl Shelves {
                 .any(|root| moved_to(&tidied(&root.join(quoted)), moved).is_some())
         };
 
-        let worn = text
+        let of_lines = text
             .parse()
-            .map(|table| worn_in(&table))
+            .map(|table| named_a_line_each_in(&table))
             .unwrap_or_default();
         let quoted = quoted_in(text)
             .into_iter()
-            .chain(worn.iter().map(String::as_str));
+            .flat_map(|quoted| quoted.split(A_LINE_ENDS_IN_A_SCRIPT))
+            .chain(of_lines.iter().map(String::as_str));
 
         for quoted in quoted.filter(may_lie_in_what_moves) {
             let Some((path, is_beside)) = self.found(quoted, beside) else {

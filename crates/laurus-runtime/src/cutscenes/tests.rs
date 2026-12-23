@@ -1,8 +1,9 @@
-use std::{f32::consts::FRAC_PI_2, sync::Arc, time::Duration};
+use std::{f32::consts::FRAC_PI_2, path::Path, sync::Arc, time::Duration};
 
 use bevy_ecs::{component::Component, entity::Entity, world::Mut};
 use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Between as Goes, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
+use laurus_audio::Piece;
 use laurus_interface::{Speech, Tongue, Vocabulary, Words};
 use laurus_platform::{Event, Key, Press};
 use laurus_render::{Exposure, Grading, Lens, Shutter, View};
@@ -15,7 +16,9 @@ use crate::{
     game::{Bound, Game, STEP, Taped},
     motion::{Motion, Rigs},
     person::ON_FOOT,
-    sound::{SentTo, Sound},
+    roots::Roots,
+    sound::{SentTo, Sound, Sounds},
+    watch::Watcher,
 };
 
 const RATES: [u32; 3] = [30, 60, 144];
@@ -1022,4 +1025,119 @@ fn a_lane_that_names_nothing_there_is_left_out_and_the_rest_plays() {
     assert_eq!(skies.single(&game.world).expect("a sky").0.sun_height, 5.0);
     assert_eq!(part::<Lamp>(&game, "lamp").lumens, 5.0);
     assert_eq!(part::<Place>(&game, "crate").at, [0.0, 6.0, 0.0]);
+}
+
+const BARKS: &str = r#"laurus = "scene"
+version = 1
+
+[entities.arrival]
+cutscene = { plays = true, lasts = 4 }
+
+[entities.first-bark]
+parent = "arrival"
+cue = { begins = 0.5, lasts = 1, of = "dog" }
+
+[entities.second-bark]
+parent = "arrival"
+cue = { begins = 2, of = "dog" }
+
+[entities.crickets]
+parent = "arrival"
+cue = { begins = 1, of = "field", goes_on = true }
+
+[entities.dog]
+place = {}
+sound = { file = "one.wav\ntwo.wav\nthree.wav", plays = false, loops = true, volume_strays = 3 }
+
+[entities.field]
+place = {}
+sound = { file = "one.wav\ntwo.wav", plays = false, loops = true }
+"#;
+
+struct Barking {
+    game: Game,
+    sounds: Sounds,
+}
+
+impl Barking {
+    fn begun() -> Self {
+        let roots = Roots::of(Path::new("nowhere/scene.toml"), None, Path::new(""));
+        let mut sounds = Sounds::within(roots.clone(), &Watcher::within(roots));
+
+        for (file, hundredths) in [("one.wav", 30), ("two.wav", 45), ("three.wav", 38)] {
+            let clip = laurus_audio::Clip::of(8000, 1, vec![0.0; 80 * hundredths]);
+
+            sounds.lends(file, &Piece::Clip(Arc::new(clip.expect("a clip"))));
+        }
+
+        Self {
+            game: begun(&read(BARKS)),
+            sounds,
+        }
+    }
+
+    fn steps(&mut self, count: u32) {
+        for _ in 0..count {
+            steps(&mut self.game, 1);
+            self.sounds.counts(&mut self.game.world, STEP);
+        }
+    }
+
+    fn turn(&self, of: &str) -> u32 {
+        part::<Sound>(&self.game, of).turn
+    }
+
+    fn heard(&self, of: &str) -> Option<String> {
+        self.sounds.playing_of(entity(&self.game, of))
+    }
+}
+
+#[test]
+fn a_cutscene_skipped_at_any_moment_leaves_a_sound_of_several_files_at_the_turn_it_would_have() {
+    let mut watched = Barking::begun();
+
+    watched.steps(260);
+
+    for before in (0..230).step_by(11) {
+        let mut skipped = Barking::begun();
+
+        skipped.steps(before);
+        hears(&mut skipped.game, Key::Enter, Press::Pressed);
+        skipped.steps(3);
+        skipped.steps(260 - 243);
+
+        assert_eq!(
+            part::<Sound>(&skipped.game, "dog"),
+            part::<Sound>(&watched.game, "dog"),
+            "skipped after {before}"
+        );
+        assert!(part::<Sound>(&skipped.game, "field").plays);
+    }
+
+    assert_eq!(watched.turn("dog"), 2);
+}
+
+#[test]
+fn a_cutscene_taken_up_halfway_is_heard_in_the_files_it_would_have_been() {
+    let mut watched = Barking::begun();
+
+    watched.steps(80);
+
+    let halfway = snapshot(&mut watched.game).written(watched.game.registry());
+    let mut again = Barking::begun();
+
+    again.game = begun(&read(&halfway));
+    watched.steps(1);
+    again.steps(1);
+
+    for _ in 0..100 {
+        watched.steps(1);
+        again.steps(1);
+
+        assert_eq!(watched.heard("dog"), again.heard("dog"));
+        assert_eq!(watched.turn("field"), again.turn("field"));
+        assert_eq!(watched.heard("field"), again.heard("field"));
+    }
+
+    assert!(watched.turn("field") > 1);
 }

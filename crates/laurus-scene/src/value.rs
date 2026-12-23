@@ -3,6 +3,7 @@ use std::fmt;
 use toml::{Table, value::Array};
 
 use crate::{
+    any_of::{AnyOf, MOST_FILES},
     keys::{Keys, Unkeyed},
     tiles::WrittenTiles,
 };
@@ -34,6 +35,7 @@ pub enum Kind {
     Text,
     Entity,
     Keys,
+    Files,
     OneOf(&'static [&'static str]),
 }
 
@@ -53,6 +55,8 @@ pub enum Refused {
     OutOfRange,
     #[error("holds no keys: {0}")]
     Unkeyed(Unkeyed),
+    #[error("names more than {most} files")]
+    TooManyFiles { most: usize },
 }
 
 const NOTHING: &str = "nothing";
@@ -90,6 +94,11 @@ impl Kind {
                 return Keys::read(text).err().map(Refused::Unkeyed);
             }
 
+            (Self::Files, Value::Text(text)) => {
+                return (AnyOf::read(text).len() > MOST_FILES)
+                    .then_some(Refused::TooManyFiles { most: MOST_FILES });
+            }
+
             (Self::OneOf(choices), Value::Text(text)) => choices.contains(&text.as_str()),
             _ => return Some(Refused::OfAnotherKind),
         };
@@ -122,6 +131,7 @@ impl fmt::Display for Kind {
             Self::Text => formatter.write_str("text"),
             Self::Entity => formatter.write_str("the id of an entity"),
             Self::Keys => formatter.write_str("keys, one a line"),
+            Self::Files => formatter.write_str("a file, or several, one a line"),
             Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),
         }
     }

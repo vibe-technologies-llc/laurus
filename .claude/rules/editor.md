@@ -851,6 +851,10 @@ itself is `2d.md`).
   what the scene says that no script of it declares is in the colour of a warning. With
   several entities chosen it shows what they share and changes all of them; a label takes that colour where
   they differ. What an effect offers has rows below its part too, given by entities hung from it, and the band of `particles` makes an effect of them (`effects.md`).
+- **A field of several files is a row a file and one more, empty** (`Kind::Files`, `inspector/any_of.rs`): each takes a file typed, chosen from its menu or dropped as a field of one does, and the empty
+  one adds. Several dropped at once are all named, the first in the row they were dropped on
+  (`files_dropped_on_the_file_of_a_sound_are_all_named_and_one_past_the_last_is_added`). The button at a row's end takes that file out, and Tab comes to it
+  (`a_file_of_several_is_typed_and_taken_out_by_keys_and_each_row_has_a_name`).
 - **A field a style gives is shown as the style has it**, dimmed, with a button beside its name that says which style and goes to it
   (`worn.rs`). Changed there it is said by the wearer, whose button then leaves it to the style again
   (`a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_by_a_button`). A field that may be nothing has

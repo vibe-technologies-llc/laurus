@@ -61,6 +61,17 @@ impl Laid {
         })
     }
 
+    pub fn turn_of(&self, world: &World, cue: Entity) -> u32 {
+        let of = |(cue, said): &(Entity, Cue)| named(world, *cue, &said.of);
+        let sounds = self.cues.iter().find(|(one, _)| *one == cue).and_then(of);
+
+        self.cues
+            .iter()
+            .take_while(|(one, _)| *one != cue)
+            .filter(|before| of(before) == sounds)
+            .count() as u32
+    }
+
     pub fn happens(&self, after: f64, until: f64) -> Vec<(f64, Happens)> {
         let acts = self.acts.iter().enumerate();
         let cues = self.cues.iter().enumerate();

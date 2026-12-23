@@ -20,9 +20,9 @@ use super::{
     ABOUT_TO_BREAK, ASKS, BRAKE, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING, ENTITY, FILMS, GEAR,
     HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD,
     KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING,
-    NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED,
-    STEPS, STEPS_TAKEN, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES, midstride,
-    names_what_has_none, three, track_written,
+    NOTHING, PACE, PLAYED, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER,
+    STEERED, STEPS, STEPS_TAKEN, TABLE, THROTTLE, TRACKS_IN_SNOW, VECTOR, WALKING, WATCHES,
+    midstride, names_what_has_none, three, track_written,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -37,6 +37,7 @@ use crate::{
     ragdolls::{Fallen, Lain},
     regions::{Here, Regions, from_where_one_looks},
     shelter::Sheltered,
+    sound::turns::Played,
     verbs::SCRIPTED,
     weather::lightning::Stormed,
 };
@@ -421,6 +422,12 @@ fn besides(world: &World, scene: &str) -> Table {
 
         (HAS_STORMED, all.into())
     });
+    let played: Table = world
+        .resource::<Played>()
+        .counted()
+        .map(|(files, turns)| (files.to_owned(), i64::from(turns).into()))
+        .collect();
+    let played = (!played.is_empty()).then(|| (PLAYED, played.into()));
     let several = (most > Player::FIRST).then(|| (PLAYERS, most.number().into()));
 
     [
@@ -441,6 +448,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .chain(keeps)
     .chain(trodden)
     .chain(has_stormed)
+    .chain(played)
     .map(|(key, value)| (key.to_owned(), value))
     .collect()
 }

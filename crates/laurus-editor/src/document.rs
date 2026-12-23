@@ -13,6 +13,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
+    iter::repeat,
     mem,
     path::{Path, PathBuf},
     slice,
@@ -26,8 +27,8 @@ use laurus_asset::Heights;
 pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
-    EffectFile, Id, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry, Scene, SharedFile,
-    Standing, Value, Wears, Written,
+    AnyOf, EffectFile, Id, MOST_FILES, MadeClip, MaterialFile, Model, Part, Parts, Place, Registry,
+    Scene, SharedFile, Standing, Value, Wears, Written,
     nodes::{Making, Nodes},
 };
 
@@ -2001,6 +2002,34 @@ impl Document {
             } else {
                 table.insert(WEARS.to_owned(), wears.written().into());
             }
+        });
+    }
+
+    pub fn names_among(
+        &mut self,
+        ids: &BTreeSet<Id>,
+        (part, field): (&str, &str),
+        (at, files): (usize, &[String]),
+    ) {
+        self.with_parts_of("name files", ids, |parts| {
+            let Some(table) = parts.get_mut(part) else {
+                return;
+            };
+            let before = table.get(field).and_then(toml::Value::as_str);
+            let places = [at].into_iter().chain(repeat(usize::MAX));
+
+            let named = places.zip(files).fold(
+                AnyOf::read(before.unwrap_or_default()),
+                |named, (at, file)| {
+                    if at < named.len() || named.len() < MOST_FILES {
+                        named.with(at, file)
+                    } else {
+                        named
+                    }
+                },
+            );
+
+            table.insert(field.to_owned(), named.written().into());
         });
     }
 

@@ -41,6 +41,7 @@ use crate::{
 };
 
 const DEEPEST: usize = 32;
+const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
 const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 22] = [
     "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
     "webp", "ktx2", "dds", "ttf", "otf", "webm", "mkv", "exr", "hdr", "cube",
@@ -154,7 +155,14 @@ fn files_named_by(script: &str) -> BTreeSet<String> {
         .chain(
             quoted_in(script)
                 .into_iter()
-                .map(|quoted| quoted.text)
+                .flat_map(|quoted| {
+                    quoted
+                        .text
+                        .replace(A_LINE_ENDS_IN_A_TEXT, "\n")
+                        .lines()
+                        .map(|line| line.trim().to_owned())
+                        .collect::<Vec<_>>()
+                })
                 .filter(|text| looks_like_a_file(text)),
         )
         .collect()
@@ -181,6 +189,10 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 .part::<Model>()
                 .map(|model| Wears::read(&model.wears))
                 .unwrap_or_default();
+            let heard = entity
+                .part::<Sound>()
+                .map(|sound| sound.files())
+                .unwrap_or_default();
 
             [
                 Some(terrain.heights),
@@ -194,7 +206,6 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity.from.clone(),
                 entity.part::<Model>().map(|model| model.file),
                 entity.part::<Motion>().map(|motion| motion.clips_of),
-                entity.part::<Sound>().map(|sound| sound.file),
                 entity.part::<Music>().map(|music| music.stinger),
                 entity.part::<Layer>().map(|layer| layer.file),
                 entity.part::<Video>().map(|video| video.file),
@@ -220,7 +231,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             ]
             .into_iter()
             .flatten()
-            .chain(worn.files().map(str::to_owned))
+            .chain(worn.files().chain(heard.files()).map(str::to_owned))
             .collect::<Vec<_>>()
         })
         .filter(|file| !file.is_empty())

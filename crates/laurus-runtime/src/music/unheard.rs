@@ -37,6 +37,7 @@ impl Unheard {
 
     pub fn counts(&mut self, world: &mut World, passed: Duration) {
         self.sounds.takes_what_was_read(None);
+        self.sounds.counts(world, passed);
 
         if self.lacks_the_files_of_what_plays(world) {
             return;

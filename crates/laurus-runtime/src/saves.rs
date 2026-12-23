@@ -49,7 +49,7 @@ use crate::{
     ragdolls::Lain,
     regions::Regions,
     shelter::Sheltered,
-    sound::GoesWhenHeard,
+    sound::{GoesWhenHeard, turns::Played},
     verbs::SCRIPTED,
     weather::lightning::Stormed,
 };
@@ -94,6 +94,7 @@ const LIMP: &str = "limp";
 const CLOTHS: &str = "cloths";
 const SHELTERED: &str = "sheltered";
 const FILMS: &str = "films";
+const PLAYED: &str = "played";
 const ABOUT_TO_BREAK: &str = "about_to_break";
 const HAS_STORMED: &str = "has_stormed";
 const TRACKS_IN_SNOW: &str = "tracks_in_snow";
@@ -812,6 +813,14 @@ impl Saved {
         if let Some(dice) = whole(DICE) {
             world.insert_resource(Dice(dice.cast_unsigned()));
         }
+
+        world.insert_resource(Played::of(self.table(PLAYED).filter_map(
+            |(files, turns)| {
+                let turns = u32::try_from(turns.as_integer()?).ok()?;
+
+                Some((files.clone(), turns))
+            },
+        )));
     }
 
     fn asks_again(&self, world: &mut World) {

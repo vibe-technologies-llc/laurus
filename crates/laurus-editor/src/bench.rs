@@ -17,8 +17,8 @@ use laurus_runtime::{
     drafts_by_nodes, facing_out, material_among,
 };
 use laurus_scene::{
-    Decal, Flat, Id, Material, MaterialFile, Model, Parts, Place, Registry, Resolved, Sprite,
-    Standing, Value, Written, ecs::world::World,
+    Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Place, Registry, Resolved,
+    Sprite, Standing, Value, Written, ecs::world::World,
 };
 use laurus_script::Onward;
 use tracing::Level;
@@ -163,9 +163,21 @@ pub enum Ask {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldOf {
-    Part { part: String, field: String },
-    Material { field: String },
-    Value { name: String },
+    Part {
+        part: String,
+        field: String,
+    },
+    Among {
+        part: String,
+        field: String,
+        at: usize,
+    },
+    Material {
+        field: String,
+    },
+    Value {
+        name: String,
+    },
     Node,
     Slot(Option<String>),
 }
@@ -1621,6 +1633,13 @@ impl Bench {
                 field,
             },
 
+            (FieldOf::Among { part, field, at }, _) => Goes::AmongFiles {
+                of: self.chosen.clone(),
+                part,
+                field,
+                at,
+            },
+
             (FieldOf::Slot(slot), _) => Goes::IsWorn {
                 by: self.chosen.clone(),
                 slot,
@@ -1652,10 +1671,18 @@ impl Bench {
             (FieldOf::Material { .. } | FieldOf::Value { .. }, None) => return,
         };
 
-        let fits = files.into_iter().find(|file| Kind::of(file) == Some(takes));
-        let begun = fits
-            .ok_or_else(|| refused(first, NotTaken::OfAnotherKind))
-            .and_then(|file| self.bringing.begins(vec![file], goes));
+        let takes_several = matches!(goes, Goes::AmongFiles { .. });
+        let fits: Vec<PathBuf> = files
+            .into_iter()
+            .filter(|file| Kind::of(file) == Some(takes))
+            .take(if takes_several { MOST_FILES } else { 1 })
+            .collect();
+
+        let begun = if fits.is_empty() {
+            Err(refused(first, NotTaken::OfAnotherKind))
+        } else {
+            self.bringing.begins(fits, goes)
+        };
 
         self.tried(begun);
     }
@@ -1695,6 +1722,22 @@ impl Bench {
 
                         document.set(&of, &part, &field, &file, None);
                     }
+                }
+
+                Goes::AmongFiles {
+                    of,
+                    part,
+                    field,
+                    at,
+                } => {
+                    if let Some(document) = &mut self.document {
+                        let files: Vec<String> =
+                            found.into_iter().map(|found| found.file).collect();
+
+                        document.names_among(&of, (&part, &field), (at, &files));
+                    }
+
+                    self.bringing.goes_on_past_the_last(ticket);
                 }
 
                 Goes::IntoAMaterial { file, field } => {

@@ -275,7 +275,7 @@ pub use crate::{
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
-    sound::{Sound, engine::Engine, storm::Storm},
+    sound::{Sound, engine::Engine, storm::Storm, ways::GivesWay},
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,

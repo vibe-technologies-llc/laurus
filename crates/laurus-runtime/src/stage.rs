@@ -634,13 +634,19 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
         .entities
         .values()
         .flat_map(|entity| {
-            [
-                entity.part::<Sound>().map(|sound| sound.file),
+            let of_the_sound = entity.part::<Sound>().map(|sound| sound.files());
+            let of_music = [
                 entity.part::<Music>().map(|music| music.stinger),
                 entity.part::<Layer>().map(|layer| layer.file),
-            ]
+            ];
+
+            of_the_sound
+                .unwrap_or_default()
+                .files()
+                .map(str::to_owned)
+                .chain(of_music.into_iter().flatten())
+                .collect::<Vec<_>>()
         })
-        .flatten()
         .filter(|file| !file.is_empty())
         .collect()
 }

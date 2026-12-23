@@ -1,3 +1,4 @@
+mod any_of;
 mod coded;
 pub mod material;
 pub mod noded;
@@ -1742,7 +1743,7 @@ fn unsaid(kind: Kind) -> Value {
         Kind::Number { least, most, .. } => Value::Number(0.0_f64.clamp(least, most)),
         Kind::Place => Value::Three([0.0; 3]),
         Kind::Size | Kind::Colour | Kind::Channels { .. } => Value::Three([1.0; 3]),
-        Kind::Text | Kind::Entity | Kind::Keys => Value::Text(String::new()),
+        Kind::Text | Kind::Files | Kind::Entity | Kind::Keys => Value::Text(String::new()),
         Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
     }
 }
@@ -1967,6 +1968,8 @@ impl Edited<'_> {
             (_, Value::Text(held)) if part == Model::NAME && name == WEARS => {
                 wears::show(ui, held, bench)
             }
+
+            (Kind::Files, Value::Text(held)) => any_of::show(ui, held, (part, name), bench),
 
             (_, Value::Text(held)) => {
                 let files = names_a_file(part, name).map(|takes| FieldOfAFile {

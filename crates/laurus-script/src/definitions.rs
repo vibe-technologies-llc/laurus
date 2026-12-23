@@ -63,7 +63,7 @@ fn held(field: &Field) -> &'static str {
         Kind::Flag => "bool",
         Kind::Number { .. } => "float",
         Kind::Place | Kind::Size | Kind::Colour | Kind::Channels { .. } => "vector",
-        Kind::Text | Kind::Entity | Kind::Keys | Kind::OneOf(_) => "String",
+        Kind::Text | Kind::Entity | Kind::Keys | Kind::Files | Kind::OneOf(_) => "String",
     }
 }
 

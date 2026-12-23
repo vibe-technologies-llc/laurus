@@ -125,6 +125,8 @@ const CLIPS: &[&str] = &["clips_of_any_text_are_read_and_written_as_the_same_or_
 const KINDS: &[&str] = &["kinds_of_tiles_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const FEELS: &[&str] = &["how_tiles_feel_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const CYCLES: &[&str] = &["cycles_of_any_text_are_read_and_written_as_the_same_or_refused"];
+const FILES_A_LINE_EACH: &[&str] =
+    &["the_files_one_is_taken_of_are_read_of_any_text_and_written_as_the_same"];
 const SHAPES: &[&str] =
     &["a_flat_shape_of_any_corners_is_cut_into_no_more_than_it_may_have_or_refused"];
 const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused"];
@@ -555,6 +557,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/upscaling.rs",
         TriedBy(LIBRARIES_OF_OTHERS),
     ),
+    ("laurus-scene/src/any_of.rs", TriedBy(FILES_A_LINE_EACH)),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
     ("laurus-scene/src/clips.rs", TriedBy(CLIPS)),
     ("laurus-scene/src/cycles.rs", TriedBy(CYCLES)),

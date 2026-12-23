@@ -475,4 +475,23 @@ cue = {{ begins = 2.0, of = \"bell\"{cue} }}
         with_all
     );
     assert_eq!(ends("sound.file = \"unread.ogg\"", ""), with_all);
+
+    let of_two = "sound.file = \"bell.ogg\\nlong.ogg\"";
+    let (first, _) = ends(of_two, ", goes_on = true");
+
+    assert!([5.0, 32.0].contains(&first), "{first}");
+    assert_eq!(
+        ends(
+            "sound = { file = \"bell.ogg\\nlong.ogg\", turn = 1 }",
+            ", goes_on = true"
+        ),
+        with_it(first)
+    );
+    assert_eq!(
+        ends(
+            "sound = { file = \"bell.ogg\\nlong.ogg\", loops = true }",
+            ""
+        ),
+        with_all
+    );
 }
