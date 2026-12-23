@@ -11,14 +11,17 @@ use std::{
 
 use glam::{DVec3, Vec3};
 use laurus_audio::Ears;
-use laurus_interface::{Rect, Speech};
+use laurus_core::Reading;
+use laurus_interface::{Around, Rect, Shows, Speech};
 use laurus_scene::{Id, Known, Place, Scene, Written};
 
-use super::{Asked, Captions, HeardFrom, Speaking, Subtitled, TypedWith, names_beside};
+use super::{Asked, Captions, HeardFrom, Speaking, Subtitled, TypedWith, WaitNoted, names_beside};
 use crate::{
+    cutscenes::{SKIPPING_WAITS_FOR_YOU, Voices},
     game::Game,
     roots::Roots,
     sound::{Sound, Sounds},
+    speech::engine::in_english,
     watch::{Eye, Watcher},
 };
 
@@ -325,6 +328,52 @@ fn subtitles_stand_at_the_bottom_in_the_middle_and_grow_as_they_are_asked_to() {
         larger.at[1] + larger.size[1] < SCREEN[1] as f32,
         "{larger:?}"
     );
+}
+
+#[test]
+fn a_wait_to_skip_stands_at_the_top_right_and_is_told_aloud_naming_its_key() {
+    let scratch = Scratch::new("noted");
+
+    let mut captions = Captions::within(scratch.roots(), &Watcher::default());
+    let waits_for_one_of = |of: u8| WaitNoted {
+        says: SKIPPING_WAITS_FOR_YOU,
+        voices: Voices { asked: 1, of },
+        keys: vec![Shows {
+            letters: "↵".to_owned(),
+            around: Around::Cap,
+            called: "Enter".to_owned(),
+        }],
+    };
+    let mut told = |noted: Option<WaitNoted>| {
+        let mut reading = Reading::default();
+
+        captions.follow((&[], &[]), DVec3::ZERO, SAID, (in_english(), ""));
+        captions.notes(noted);
+
+        let is_drawn = captions.shows(SCREEN, None, &ink, &|_, _| {}).is_some();
+
+        captions.is_told_with(&mut reading);
+
+        assert_eq!(reading.tops.len(), reading.parts.len());
+        assert_eq!(is_drawn, !reading.parts.is_empty());
+
+        reading.parts.pop()
+    };
+
+    assert_eq!(told(None), None);
+
+    let first = told(Some(waits_for_one_of(3))).expect("it is told");
+
+    assert_eq!(first.name, "1 of 3 want to skip   Enter");
+    assert!(first.speaks_up);
+    assert!(first.at[1] < SCREEN[1] as f32 * 0.1, "{first:?}");
+    assert!(first.at[0] > SCREEN[0] as f32 * 0.6, "{first:?}");
+    assert!(first.at[0] + first.size[0] < SCREEN[0] as f32, "{first:?}");
+
+    let as_one_left = told(Some(waits_for_one_of(2))).expect("it is told");
+
+    assert_eq!(as_one_left.name, "1 of 2 want to skip   Enter");
+    assert_eq!(told(None), None);
 }
 
 #[test]

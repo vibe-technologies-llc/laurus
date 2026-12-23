@@ -5,6 +5,10 @@ version = 1
 on = "On"
 off = "Off"
 
+[engine.cutscenes]
+skipping-waits = "{asked} of {of} want to skip"
+skipping-waits-for-you = "{asked} of {of} want to skip   {skip-cutscene}"
+
 [engine.menu]
 settings = "Settings"
 keys-that-close = "F10   /   Esc"

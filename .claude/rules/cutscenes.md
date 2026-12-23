@@ -116,7 +116,15 @@ Everyone in a session sees the same one, a quarter of a second later where they 
     script alone (`where_nobody_sits_at_the_host_those_who_joined_skip_among_themselves`);
   - who watches without a player has no voice, and who leaves takes theirs along
     (`a_scene_may_let_the_host_alone_skip_or_anyone_for_all_and_one_who_left_has_no_voice`).
-  `asked_to_skip` says how many asked and how many must, for a game to show. Alone one is everyone, and skips at once.
+  Alone one is everyone, and skips at once.
+- **Who waits is shown** (`WaitNoted`), since one who pressed and sees nothing presses again, and one who is waited for does not know:
+  from the first asking until the last, a line at the top right of every screen says how many of how many want to skip, and to who
+  has not asked yet with what key (`who_asked_to_skip_is_shown_at_both_ends_while_the_others_are_waited_for`). `Captions` draws it,
+  as large as subtitles are asked to be and whether or not they are on, and it is told aloud
+  (`a_wait_to_skip_stands_at_the_top_right_and_is_told_aloud_naming_its_key`). Its words are the engine's
+  (`engine.cutscenes`), so a game says them otherwise in its own table, and one that says them empty shows the wait itself by
+  `asked_to_skip`, which tells how many asked and how many must
+  (`a_game_that_says_the_wait_for_the_others_empty_shows_it_itself`).
 - **It ends the same for all**, skipped or not: the host says how it was over (`How`) and each lands by the very `lands` it would have
   alone, at the host's moment. A save made meanwhile, on either side, comes back alone to the same end
   (`a_save_made_while_it_plays_comes_back_to_the_same_end_on_either_side`); the askings are not saved. They are on the tape

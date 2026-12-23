@@ -38,11 +38,12 @@ use self::{
 use crate::{
     game::{Bound, pace_within_bounds},
     net::rolls::ToldRolls,
+    speech::engine::EngineWords,
     stage::watched,
 };
 
 pub const CUTSCENE: &str = "cutscene";
-const SKIP: &str = "skip-cutscene";
+pub const SKIP: &str = "skip-cutscene";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How {
@@ -309,6 +310,36 @@ pub fn voices_of(world: &World, cutscene: Entity) -> Voices {
         .get(&cutscene)
         .map(|rolling| rolling.voices)
         .unwrap_or_default()
+}
+
+pub const SKIPPING_WAITS: EngineWords = EngineWords::by("engine.cutscenes.skipping-waits");
+pub const SKIPPING_WAITS_FOR_YOU: EngineWords =
+    EngineWords::by("engine.cutscenes.skipping-waits-for-you");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WaitsToSkip {
+    pub voices: Voices,
+    pub have_asked_here: bool,
+}
+
+pub fn who_waits_to_skip(world: &World) -> Option<WaitsToSkip> {
+    let rollings = world.get_resource::<Rollings>()?;
+
+    rollings
+        .playing
+        .iter()
+        .filter(|cutscene| {
+            world
+                .get::<Cutscene>(**cutscene)
+                .is_some_and(|said| said.skips)
+        })
+        .filter_map(|cutscene| rollings.each.get(cutscene))
+        .find(|rolling| rolling.voices.asked > 0 && !rolling.voices.agree())
+        .map(|rolling| WaitsToSkip {
+            voices: rolling.voices,
+            have_asked_here: rollings.askers.have_asked_here(rolling.roll)
+                || rollings.asks_to_skip >= Some(rolling.roll),
+        })
 }
 
 pub fn what_rolls(world: &World) -> Rolls {

@@ -78,6 +78,10 @@ impl EngineWords {
         Self(key)
     }
 
+    pub const fn key(self) -> &'static str {
+        self.0
+    }
+
     pub fn said_by(self, speech: &Speech) -> String {
         self.said_with(speech, &Values::new())
     }

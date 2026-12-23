@@ -69,6 +69,10 @@ impl Askers {
         }
     }
 
+    pub const fn have_asked_here(&self, roll: u32) -> bool {
+        self.here >= roll
+    }
+
     pub fn voices(&self, said: &Cutscene, roll: u32, is_nobody_here: bool) -> Voices {
         let asks_here = !is_nobody_here && self.here >= roll;
         let afar = self.afar.values().filter(|asked| **asked >= roll).count();

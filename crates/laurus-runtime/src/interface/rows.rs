@@ -1,5 +1,5 @@
 use bevy_ecs::{entity::Entity, world::World};
-use laurus_core::{ReadId, Reading};
+use laurus_core::{Read, ReadId, Reading};
 use laurus_interface::{Interface, Words};
 
 pub fn holds_as_many(
@@ -20,6 +20,21 @@ pub fn holds_as_many(
 pub fn says(world: &mut World, of: Entity, words: Words) {
     if world.get::<Words>(of) != Some(&words) {
         world.entity_mut(of).insert(words);
+    }
+}
+
+pub fn is_one_told_beside(reading: &mut Reading, world: &World, one: Entity, apart_by: u64) {
+    let told = world.resource::<Interface>().reads(world, String::new());
+
+    if let Some(one) = told
+        .parts
+        .into_iter()
+        .find(|part| part.id.0 == one.to_bits())
+    {
+        let id = ReadId(one.id.0 ^ apart_by);
+
+        reading.tops.push(id);
+        reading.parts.push(Read { id, ..one });
     }
 }
 

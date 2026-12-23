@@ -142,4 +142,5 @@ or the smear a person has turned off.
 - **The keyboard on the screen is told over the game while it is up** (`reads_the_game`), as it comes, its signs by their names
   ("Question mark") and Shift as ticked or not. What a reader presses on it types as the pad does, as `Strokes`, so a tape
   needs no keyboard (`the_keyboard_on_the_screen_is_told_to_a_reader_and_typed_on_by_one`).
-- Not told: subtitles, which are heard, and labels' places in the world.
+- Not told: subtitles, which are heard, and labels' places in the world. What `Captions` shows beside them is told, at once as it
+  comes: how many want to skip a cutscene (`cutscenes.md`).

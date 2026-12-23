@@ -1,6 +1,6 @@
 use bevy_ecs::world::Mut;
 use glam::DVec3;
-use laurus_interface::Words;
+use laurus_interface::{ENGLISH, Speech, Tongue, Vocabulary, Words};
 use laurus_platform::{Key as Pressed, Press};
 use laurus_render::View as Seen;
 use laurus_scene::{Clock, Lamp, Place, Registry, Scene, Sky, Whole};
@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     cutscenes::{
-        AtTheScreen, Cutscene, filmed,
+        AtTheScreen, Cutscene, SKIPPING_WAITS, SKIPPING_WAITS_FOR_YOU, filmed,
         tests::{WALKS, read, walking},
         voices_of,
     },
@@ -21,6 +21,8 @@ use crate::{
     motion::Motion,
     net::Net,
     sound::Sound,
+    speech::engine::{EngineWords, in_english, words_in},
+    subtitles::WaitNoted,
 };
 
 const LASTS: f64 = 6.0;
@@ -400,6 +402,97 @@ fn it_is_skipped_once_all_who_play_asked_and_both_land_where_its_end_would_have(
 
     assert!(rolls_at(&played.host).is_some() && rolls_at(&played.guest).is_some());
     assert_eq!(voices(&mut played.host), [0, 2]);
+}
+
+fn told_to_wait(game: &Game, speech: &Speech) -> Option<EngineWords> {
+    WaitNoted::of(&game.world, speech).map(|noted| noted.says)
+}
+
+#[test]
+fn who_asked_to_skip_is_shown_at_both_ends_while_the_others_are_waited_for() {
+    let speech = in_english();
+    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+
+    let waits =
+        |played: &Played| [&played.host, &played.guest].map(|game| told_to_wait(game, speech));
+
+    begins(&mut played.host);
+
+    assert!(played.until(|played| rolls_at(&played.guest).is_some_and(|at| at > 0.3)));
+    assert_eq!(waits(&played), [None, None]);
+
+    taps_skip(&mut played, |played| &mut played.guest);
+    played.frames(20);
+
+    assert_eq!(
+        waits(&played),
+        [Some(SKIPPING_WAITS_FOR_YOU), Some(SKIPPING_WAITS)]
+    );
+
+    let noted = WaitNoted::of(&played.host.world, speech).expect("it is waited for");
+
+    assert_eq!((noted.voices.asked, noted.voices.of), (1, 2));
+    assert!(noted.keys.iter().any(|key| key.called == "Enter"));
+
+    taps_skip(&mut played, |played| &mut played.host);
+
+    assert!(played.until(|played| rolls_at(&played.guest).is_none()));
+    assert_eq!(waits(&played), [None, None]);
+}
+
+#[test]
+fn a_game_that_says_the_wait_for_the_others_empty_shows_it_itself() {
+    let table = "laurus = \"words\"\nversion = 1\n\n[engine.cutscenes]\nskipping-waits = \"\"\n";
+    let of_the_game = Vocabulary::read(table).expect("a table");
+    let speech = Speech::of(
+        vec![Tongue {
+            language: ENGLISH,
+            of_the_game: vec![of_the_game.into()],
+            of_the_engine: words_in(ENGLISH),
+        }],
+        None,
+        [].into(),
+    );
+    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+
+    begins(&mut played.host);
+
+    assert!(played.until(|played| rolls_at(&played.guest).is_some_and(|at| at > 0.3)));
+
+    taps_skip(&mut played, |played| &mut played.guest);
+    played.frames(20);
+
+    assert_eq!(told_to_wait(&played.guest, &speech), None);
+    assert!(told_to_wait(&played.host, &speech).is_some());
+}
+
+#[test]
+fn nobody_is_waited_for_where_one_plays_alone_or_a_cutscene_is_not_skipped() {
+    let speech = in_english();
+    let never = A_STAGE.replace("{ lasts = 6 }", "{ lasts = 6, skips = false }");
+
+    let mut alone = a_stage(A_STAGE);
+    let mut played = two_before_a_stage(&never, Weather::FAIR);
+
+    begins(&mut alone);
+    alone.advance(A_FRAME);
+    presses(&mut alone, Pressed::Enter, Press::Pressed);
+
+    for _ in 0..3 {
+        alone.advance(A_FRAME);
+
+        assert_eq!(told_to_wait(&alone, speech), None);
+    }
+
+    begins(&mut played.host);
+
+    assert!(played.until(|played| rolls_at(&played.guest).is_some_and(|at| at > 0.3)));
+
+    taps_skip(&mut played, |played| &mut played.guest);
+    played.frames(20);
+
+    assert_eq!(told_to_wait(&played.host, speech), None);
+    assert_eq!(told_to_wait(&played.guest, speech), None);
 }
 
 #[test]

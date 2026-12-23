@@ -108,7 +108,7 @@ use crate::{
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
     strewn::Strewing,
-    subtitles::{Captions, Speaking},
+    subtitles::{Captions, Speaking, WaitNoted},
     tables::{GradingTables, grading_of},
     terrains::{Sight, Terrains},
     upscaling,
@@ -2539,6 +2539,7 @@ impl Stage {
         let mut reading = reads_the_game(&self.game.world, title);
 
         self.sketched.is_told_with(&mut reading);
+        self.captions.is_told_with(&mut reading);
         self.is_told_with_its_console(&mut reading);
 
         reading
@@ -2585,6 +2586,8 @@ impl Stage {
             asked,
             (self.words.speech(), self.words.subtitle_font()),
         );
+        self.captions
+            .notes(WaitNoted::of(&self.game.world, self.words.speech()));
     }
 
     pub fn subtitles_shown(&self) -> Vec<(String, Rect)> {

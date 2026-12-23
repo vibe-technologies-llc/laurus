@@ -11,23 +11,25 @@ use std::{
 use bevy_ecs::{
     entity::Entity,
     hierarchy::ChildOf,
+    resource::Resource,
     world::{Mut, World},
 };
 use glam::DVec3;
 use laurus_asset::files;
-use laurus_core::span;
+use laurus_core::{Reading, span};
 use laurus_interface::{
-    Emphasis, Emphasised, Interface, Language, Panel, Rect, Speech, UNITS_DOWN_THE_SCREEN, Words,
+    Emphasis, Emphasised, Given, Interface, Keys, Language, Panel, Rect, Shows, Speech,
+    UNITS_DOWN_THE_SCREEN, Words, values_written,
 };
 use laurus_video::{Cue, MOST_BYTES_OF_SUBTITLES, Subtitles};
 
 use crate::{
-    cutscenes::SaidIn,
+    cutscenes::{SKIP, SKIPPING_WAITS, SKIPPING_WAITS_FOR_YOU, SaidIn, Voices, who_waits_to_skip},
     error::{Error, Result},
-    interface::says_what_is_not_said,
+    interface::{keys_of, rows::is_one_told_beside, says_what_is_not_said},
     roots::Roots,
     settings::{language_of_the_system, languages},
-    speech::is_spoken_in,
+    speech::{engine::EngineWords, is_spoken_in},
     watch::{Eye, Watcher},
 };
 
@@ -49,6 +51,9 @@ const ABOVE_WHAT_IS_TYPED_WITH: f32 = 16.0;
 const BELOW_EVERY_LINE: i32 = i32::MAX;
 const AROUND_THE_WORDS: f32 = 12.0;
 const ROUND: f32 = 8.0;
+const SIZE_OF_A_NOTE: f32 = 28.0;
+const TOLD_APART_BY: u64 = 1 << 61;
+const TOP_RIGHT: &str = "top-right";
 const BOTTOM: &str = "bottom";
 const MIDDLE: &str = "middle";
 const DOWN: &str = "down";
@@ -116,6 +121,53 @@ pub(crate) struct Captions {
     root: Option<Entity>,
     foot: Option<Entity>,
     words: Vec<Entity>,
+    noted: Option<WaitNoted>,
+    note: Option<Entity>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct WaitNoted {
+    pub says: EngineWords,
+    pub voices: Voices,
+    pub keys: Vec<Shows>,
+}
+
+impl WaitNoted {
+    pub fn of(world: &World, speech: &Speech) -> Option<Self> {
+        let waits = who_waits_to_skip(world)?;
+
+        let says = if waits.have_asked_here {
+            SKIPPING_WAITS
+        } else {
+            SKIPPING_WAITS_FOR_YOU
+        };
+        let is_left_to_the_game = says.said_by(speech).trim().is_empty();
+
+        (!is_left_to_the_game).then(|| Self {
+            says,
+            voices: waits.voices,
+            keys: keys_of(world, SKIP).unwrap_or_default(),
+        })
+    }
+}
+
+#[derive(Default, Resource)]
+struct KeysToSkip(Vec<Shows>);
+
+fn keys_to_skip(world: &World, action: &str) -> Option<Vec<Shows>> {
+    let KeysToSkip(keys) = world.get_resource()?;
+
+    (action == SKIP).then(|| keys.clone())
+}
+
+fn backed() -> Panel {
+    Panel {
+        within: AROUND_THE_WORDS,
+        round: ROUND,
+        colour: BACKING,
+        opacity: BACKING_OPACITY,
+        ..Panel::default()
+    }
 }
 
 fn stem_of(file: &str) -> &str {
@@ -259,6 +311,7 @@ impl Captions {
         let mut world = World::new();
 
         world.insert_resource(Interface::default());
+        world.insert_resource(Keys(keys_to_skip));
 
         Self {
             roots,
@@ -276,6 +329,8 @@ impl Captions {
             root: None,
             foot: None,
             words: Vec::new(),
+            noted: None,
+            note: None,
         }
     }
 
@@ -439,6 +494,50 @@ impl Captions {
         }
     }
 
+    pub fn notes(&mut self, noted: Option<WaitNoted>) {
+        if noted == self.noted {
+            return;
+        }
+
+        if let Some(before) = self.note.take() {
+            self.world.despawn(before);
+        }
+
+        self.noted.clone_from(&noted);
+
+        let Some(noted) = noted else {
+            return;
+        };
+        let values = [("asked", noted.voices.asked), ("of", noted.voices.of)]
+            .map(|(name, count)| (name.to_owned(), Given::number(count.into())));
+
+        self.world.insert_resource(KeysToSkip(noted.keys));
+
+        let note = self.world.spawn((
+            Panel {
+                stands: TOP_RIGHT.to_owned(),
+                apart: ABOVE_THE_BOTTOM,
+                speaks_up: true,
+                ..backed()
+            },
+            Words {
+                key: noted.says.key().to_owned(),
+                given: values_written(&values.into()),
+                size: SIZE_OF_A_NOTE,
+                colour: INK,
+                ..Words::default()
+            },
+        ));
+
+        self.note = Some(note.id());
+    }
+
+    pub fn is_told_with(&self, reading: &mut Reading) {
+        if let Some(note) = self.note {
+            is_one_told_beside(reading, &self.world, note, TOLD_APART_BY);
+        }
+    }
+
     pub fn wait_for_all_of(&mut self, speaking: &[Speaking]) {
         let began = Instant::now();
 
@@ -462,6 +561,7 @@ impl Captions {
         self.speaking.clear();
         self.shown.clear();
         self.lets_them_go();
+        self.notes(None);
     }
 
     fn lets_them_go(&mut self) {
@@ -502,11 +602,7 @@ impl Captions {
             let words = self.world.spawn((
                 Panel {
                     rank: rank as i32,
-                    within: AROUND_THE_WORDS,
-                    round: ROUND,
-                    colour: BACKING,
-                    opacity: BACKING_OPACITY,
-                    ..Panel::default()
+                    ..backed()
                 },
                 Words {
                     says: one.says.clone(),
@@ -579,7 +675,7 @@ impl Captions {
         ink: &dyn Fn([f32; 3], f32) -> [f32; 4],
         brings_a_font: &dyn Fn(&str, &mut Interface),
     ) -> Option<&Interface> {
-        if self.shown.is_empty() {
+        if self.shown.is_empty() && self.note.is_none() {
             return None;
         }
 
