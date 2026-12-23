@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-use laurus_asset::{Area, Covering, Ground, Grown, Heights, Library, Mesh, Model, PatchId, Sowing};
+use laurus_asset::{Area, Covering, Ground, Grown, Heights, Library, Mesh, PatchId, Sowing};
 use laurus_core::span;
+use laurus_physics::Stature;
 use laurus_render::{BedId, Loader, MOST_DETAILS, MaterialId, MeshId, Parcel, Shape, Sprig};
 use laurus_scene::{self as scene, Strewn};
 use rayon::prelude::*;
@@ -34,6 +35,7 @@ pub struct OfTriangles {
 pub struct Sapling {
     pub details: Vec<OfTriangles>,
     pub metres: f32,
+    pub stature: Stature,
     pub parcel: Parcel,
 }
 
@@ -156,8 +158,13 @@ pub fn sowing_of(strewn: &Strewn, painted: Option<Arc<Heights>>) -> Sowing {
     }
 }
 
-fn metres_of(model: &Model) -> f32 {
-    reach_of(model, &[]).map_or(0.0, |[least, most]: [Vec3; 2]| (most - least).max_element())
+fn stature_of([least, most]: [Vec3; 2]) -> Stature {
+    let across = most - least;
+
+    Stature {
+        tall: most.y.max(0.0),
+        wide: f32::midpoint(across.x, across.z),
+    }
 }
 
 fn meshes_into(
@@ -280,9 +287,12 @@ impl Bringer {
             "brought in what is strewn about"
         );
 
+        let reach = reach_of(&model, &[]).unwrap_or_default();
+
         Ok(Sapling {
             details,
-            metres: metres_of(&model),
+            metres: (reach[1] - reach[0]).max_element(),
+            stature: stature_of(reach),
             parcel: loader.parcel().map_err(render)?,
         })
     }

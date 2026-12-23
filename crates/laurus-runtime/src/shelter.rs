@@ -1,3 +1,5 @@
+mod unsolid;
+
 use bevy_ecs::{
     component::Component,
     entity::Entity,
@@ -6,7 +8,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_core::span;
-use laurus_physics::{Cloth, Limbs, Physics};
+use laurus_physics::{Cloth, Limbs, Physics, Windbreak};
 use laurus_scene::{Clock, Id};
 use toml::Value;
 
@@ -14,6 +16,7 @@ use crate::{
     cloths::{Hangs, wind_of},
     game::STEP,
     regions::Afar,
+    shelter::unsolid::{Walls, all_that_grows},
 };
 
 const MOST_ASKED_IN_A_STEP: usize = 16;
@@ -110,6 +113,25 @@ fn where_it_is_blown(world: &World, entity: Entity) -> Option<DVec3> {
     }
 }
 
+fn looked_for(
+    world: &World,
+    (entity, at, wind): (Entity, DVec3, DVec3),
+    walls: &Walls,
+    grown: &[Windbreak],
+) -> Sheltered {
+    let mut sheltered = world.get::<Sheltered>(entity).copied().unwrap_or_default();
+
+    walls.beside(world, entity, grown, |unsolid| {
+        let upwind = world.resource::<Physics>().upwind_of(at, wind, unsolid);
+
+        sheltered.is_told(upwind.as_it_was(), || {
+            upwind.share_of_the_wind_that_reaches()
+        });
+    });
+
+    sheltered
+}
+
 pub fn shelter_is_looked_for(world: &mut World) {
     let wind = wind_of(world);
 
@@ -130,19 +152,23 @@ pub fn shelter_is_looked_for(world: &mut World) {
     }
 
     let _looks = span("look for shelter");
+    let mut walls = world.remove_resource::<Walls>().unwrap_or_default();
+
+    walls.follows(world);
+
+    let grown = all_that_grows(world);
 
     for entity in whose_turn_it_is(world, &blown) {
         let Some(at) = where_it_is_blown(world, entity) else {
             continue;
         };
-        let upwind = world.resource::<Physics>().upwind_of(at, wind);
-        let mut sheltered = world.get::<Sheltered>(entity).copied().unwrap_or_default();
 
-        sheltered.is_told(upwind.as_it_was(), || {
-            upwind.share_of_the_wind_that_reaches()
-        });
+        let sheltered = looked_for(world, (entity, at, wind), &walls, &grown);
+
         world.entity_mut(entity).insert(sheltered);
     }
+
+    world.insert_resource(walls);
 
     for entity in blown {
         if let Some(mut sheltered) = world.get_mut::<Sheltered>(entity) {

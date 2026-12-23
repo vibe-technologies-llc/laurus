@@ -834,14 +834,29 @@ upwind of its middle (`Physics::upwind_of`, `Upwind`), once for the whole of it.
   seventh of the wind. What one meets takes all of its part up to `METRES_A_SHELTER_TAKES_ALL_THE_WIND_WITHIN` and ever less out to
   `METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR` (`a_wall_takes_the_wind_behind_it_and_the_less_the_further_off_it_stands`). A ray that comes
   down on what faces up, as ground does, met no shelter, so a field that rises keeps the wind off nobody.
-- **What shelters is a solid.** A `model` with no `solid` lets the wind through, and so does what `lets_through`, a `fluid`, what is
-  strewn, and what is narrower than `NARROWEST_THAT_SHELTERS` in all but one way: a pole, a post, a person. A filled shape the place
-  itself lies within is passed over (`a_wall_the_place_lies_within_is_no_shelter_to_it`). Where nothing upwind shelters the share is
-  one to the bit, so a flag on an open field flies as if nothing were asked
+- **What shelters is a solid, a `model` drawn without one, and what is strewn where it is dense and high.** What `lets_through`, a
+  `fluid` and what is narrower than `NARROWEST_THAT_SHELTERS` in all but one way do not: a pole, a post, a person. A filled shape the
+  place itself lies within is passed over (`a_wall_the_place_lies_within_is_no_shelter_to_it`). Where nothing upwind shelters the
+  share is one to the bit, so a flag on an open field flies as if nothing were asked
   (`a_wind_reaches_whole_where_nothing_that_shelters_stands_upwind`).
+- **A model with no solid is met by its triangles**, the `Barrier` a sound is stopped by, by the same seven rays (`Unsolid::drawn`),
+  and shelters as a solid of its shape does (`a_model_without_a_solid_shelters_as_a_solid_where_it_stands_does`). One with a solid is
+  told by the solid, and a cloth and what goes about with a body are passed over as sounds pass them (`is_passed_by`). What is cut out by its
+  picture, as leaves are, keeps no wind off. `Walls` follows where models stand **as the step has them** and not as the frame draws
+  them, so the answer is the same at every frame rate
+  (`a_flag_behind_a_model_with_no_solid_hangs_down_until_it_is_drawn_away_alike_at_every_frame_rate`); what a clip swings within a model
+  is therefore taken as it rests, so only a door that is an entity or has a solid lets the wind in as it opens.
+  A model not brought in yet shelters nothing, as a solid whose form is not here does not.
+- **What is strewn takes a share and is met by no ray of its own** (`Windbreak`): each look adds up how much of what it passes is
+  filled by the plants it goes through at their height, as wide as they are of a strip upwind (`Screens`), and lets through what is
+  left as a fog would. So a wood or a hedge keeps most of the wind off and a tree here and there hardly any
+  (`a_wood_and_a_hedge_keep_the_wind_off_and_a_meadow_or_a_tree_here_and_there_do_not`). A kind that grows no higher than
+  `LOWEST_THAT_SHELTERS` is dropped before anything is looked at, so a meadow costs nothing. The strip is as narrow as holds about
+  `ABOUT_AS_MANY_LOOKED_AT` plants, however dense they are. How big a plant is comes from its model as it is brought in (`Stature`).
+- **In a flat scene only solids shelter**: a picture has no depth to stand upwind by.
 - **It is asked again only once what it hangs on has changed** (`Upwind::as_it_was`): the place, the way the wind goes, or what stands
   upwind and how (`what_stands_upwind_is_as_it_was_until_it_the_wind_or_the_place_moves`).
-- **A step asks of `MOST_ASKED_IN_A_STEP` things at most**, so it casts 112 rays however many there are; with more, each has its turn
+- **A step asks of `MOST_ASKED_IN_A_STEP` things at most**, so it looks along 112 rays however many there are; with more, each has its turn
   by the step's number and the order of their ids (`many_are_asked_about_in_turn_and_never_more_than_so_many_in_a_step`).
 - **The share is eased** step by step, from none of the wind to all of it over `SECONDS_TO_COME_INTO_THE_WIND`; only the first answer is
   taken at once. It is `Sheltered` beside the thing and in the save's `sheltered`, by id, so one saved midway goes on from there
@@ -850,5 +865,6 @@ upwind of its middle (`Physics::upwind_of`, `Upwind`), once for the whole of it.
   step. A limb feels no wind until its share is known, a step after it falls limp. A scene without a wind keeps no `Sheltered` and asks
   nothing.
 - **A `fluid` that is a wind blows as it always did**: whoever laid it said where it goes.
-- **It costs a hundred flags 0.03 ms a step** where nothing changed and 0.04 to 0.07 with sixteen asked by rays beside a hundred walls, on a
-  Ryzen 7 7700 beside other work, of the 7 ms or more the flags themselves take (`what_a_field_of_flags_costs_a_step`, ignored).
+- **It costs a hundred flags 0.02 ms a step** where nothing changed and 0.05 with sixteen asked by rays beside a hundred walls, solid or only drawn; beside
+  a hundred hedges 0.05 and 0.07, for what grows is sorted out by where it stands each step. That is on a Ryzen 7 7700 beside other work, of the 5 ms
+  or more the flags themselves take (`what_a_field_of_flags_costs_a_step`, ignored).

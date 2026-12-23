@@ -77,6 +77,21 @@ fn is_felt(world: &World, of: Entity) -> bool {
         || has_a_solid_below(world, of)
 }
 
+pub fn is_passed_by<'a>(
+    world: &'a World,
+    barriers: &'a Barriers,
+    of: Option<Entity>,
+) -> impl Fn(Entity) -> bool + Sync + 'a {
+    move |entity| {
+        let holds_it = || {
+            barriers.is_a_thing_and_no_room(entity)
+                && of.is_some_and(|of| and_above(world, of).any(|one| one == entity))
+        };
+
+        holds_it() || is_felt(world, entity)
+    }
+}
+
 fn swings(barriers: &mut Barriers, world: &World, of: Entity) {
     let posture = world.get::<Posture>(of).filter(|posture| {
         world.get::<Model>(of).is_some_and(|model| {
@@ -153,11 +168,7 @@ impl Barred {
         of: Option<Entity>,
         hears: impl FnOnce(&Hearing<'_>) -> R,
     ) -> R {
-        let holds_the_sound = |entity: Entity| {
-            self.barriers.is_a_thing_and_no_room(entity)
-                && of.is_some_and(|of| and_above(world, of).any(|one| one == entity))
-        };
-        let is_felt = |entity: Entity| holds_the_sound(entity) || is_felt(world, entity);
+        let is_felt = is_passed_by(world, &self.barriers, of);
 
         hears(&Hearing {
             physics: world.resource::<Physics>(),

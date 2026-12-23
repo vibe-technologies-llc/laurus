@@ -77,7 +77,7 @@ laurus_scene::part! {
     }
 }
 
-mod barred;
+pub mod barred;
 pub(crate) mod engine;
 
 const LONGEST_READING: Duration = Duration::from_secs(10);

@@ -1,4 +1,8 @@
-use std::{iter, sync::Arc};
+use std::{
+    hash::{Hash, Hasher},
+    iter,
+    sync::Arc,
+};
 
 use bevy_ecs::entity::{Entity, EntityHashMap};
 use glam::{Affine3A, DAffine3, DMat3, DVec3, Vec3};
@@ -308,6 +312,24 @@ impl Stands {
             .unwrap_or_else(|| Aabb::from_half_extents(vector(self.frame.at), vector(DVec3::ZERO)));
     }
 
+    fn breadth(&self) -> f64 {
+        self.barrier.breadth() * self.frame.turned.x_axis.length()
+    }
+
+    fn is_told_apart_by(&self, hasher: &mut impl Hasher) {
+        self.of.hash(hasher);
+        Arc::as_ptr(&self.barrier).hash(hasher);
+
+        for three in [
+            self.frame.at,
+            self.frame.turned.x_axis,
+            self.frame.turned.y_axis,
+            self.frame.turned.z_axis,
+        ] {
+            three.to_array().map(f64::to_bits).hash(hasher);
+        }
+    }
+
     fn met(&self, from: DVec3, toward: DVec3, farthest: f64) -> Option<Struck> {
         let mut nearest = self
             .barrier
@@ -447,9 +469,27 @@ impl Barriers {
     }
 
     pub fn is_a_thing_and_no_room(&self, of: Entity) -> bool {
-        self.of(of).is_some_and(|stands| {
-            stands.barrier.breadth() * stands.frame.turned.x_axis.length() < SMALLER_IS_NO_ROOM
-        })
+        self.of(of)
+            .is_some_and(|stands| stands.breadth() < SMALLER_IS_NO_ROOM)
+    }
+
+    pub(crate) fn as_broad_as(&self, breadth: f64, within: &Aabb) -> Vec<Entity> {
+        let mut broad: Vec<Entity> = self
+            .tree
+            .intersect_aabb(within)
+            .filter_map(|slot| self.standing.get(slot as usize)?.as_ref())
+            .filter(|stands| stands.breadth() >= breadth)
+            .map(|stands| stands.of)
+            .collect();
+
+        broad.sort_unstable();
+        broad
+    }
+
+    pub(crate) fn are_told_apart_by(&self, some: &[Entity], hasher: &mut impl Hasher) {
+        for stands in some.iter().filter_map(|of| self.of(*of)) {
+            stands.is_told_apart_by(hasher);
+        }
     }
 
     pub(crate) fn is_alike(&self, of: Entity) -> bool {

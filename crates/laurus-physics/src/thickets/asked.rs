@@ -1,5 +1,6 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec2, DVec3, Vec3};
+use laurus_scene::Standing;
 use rapier3d_f64::{
     parry::query::{ShapeCastOptions, cast_shapes},
     prelude::{Ball, InteractionGroups, Pose, Ray, SharedShape, Vector},
@@ -21,9 +22,9 @@ pub(crate) struct Line {
     pub across: f64,
 }
 
-struct Along {
-    from: DVec3,
-    toward: DVec3,
+pub(super) struct Along {
+    pub(super) from: DVec3,
+    pub(super) toward: DVec3,
     wide: f64,
 }
 
@@ -34,7 +35,7 @@ struct Hit {
 }
 
 impl Along {
-    fn between(&self, least: DVec3, most: DVec3, farthest: f64) -> Option<[f64; 2]> {
+    pub(super) fn between(&self, least: DVec3, most: DVec3, farthest: f64) -> Option<[f64; 2]> {
         let mut between = [0.0, farthest];
 
         for axis in 0..3 {
@@ -60,7 +61,7 @@ impl Along {
         (between[0] <= between[1]).then_some(between)
     }
 
-    fn flat_at(&self, metres: f64) -> DVec2 {
+    pub(super) fn flat_at(&self, metres: f64) -> DVec2 {
         let at = self.from + self.toward * metres;
 
         DVec2::new(at.x, at.z)
@@ -108,20 +109,22 @@ impl Line {
     }
 }
 
-impl Growth {
-    fn along(&self, line: &Line) -> Along {
-        let scale = f64::from(self.standing.scale()).max(f64::MIN_POSITIVE);
-        let back = self.standing.turned.transpose().as_dmat3() * (1.0 / (scale * scale));
+impl Along {
+    pub(super) fn of(line: &Line, standing: &Standing) -> Self {
+        let scale = f64::from(standing.scale()).max(f64::MIN_POSITIVE);
+        let back = standing.turned.transpose().as_dmat3() * (1.0 / (scale * scale));
 
-        Along {
-            from: back * (line.from - self.standing.at),
+        Self {
+            from: back * (line.from - standing.at),
             toward: back * line.toward,
             wide: line.across * 0.5 / scale,
         }
     }
+}
 
+impl Growth {
     fn first_met(&self, line: &Line, reach: f64) -> Option<Hit> {
-        let along = self.along(line);
+        let along = Along::of(line, &self.standing);
         let largest = f64::from(self.grows.largest()).max(f64::MIN_POSITIVE);
 
         let [least, most] = self.grows.around().map(|corner| corner.as_dvec3());
@@ -168,12 +171,15 @@ impl Growth {
     }
 
     fn nearest(&self, at: DVec3, within: f64, reach: f64) -> Option<f64> {
-        let along = self.along(&Line {
-            from: at,
-            toward: DVec3::ZERO,
-            farthest: 0.0,
-            across: within * 2.0,
-        });
+        let along = Along::of(
+            &Line {
+                from: at,
+                toward: DVec3::ZERO,
+                farthest: 0.0,
+                across: within * 2.0,
+            },
+            &self.standing,
+        );
 
         let [least, most] = self.grows.around().map(|corner| corner.as_dvec3());
 

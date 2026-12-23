@@ -19,7 +19,7 @@ use bevy_ecs::{
 use glam::{Vec2, Vec3};
 use laurus_asset::{Area, Ground, Heights, Library, PatchId, Sowing, Wanted};
 use laurus_core::span;
-use laurus_physics::{Grows, Stem, Thicket};
+use laurus_physics::{Grows, Stature, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
 use laurus_scene::{Standing, Strewn};
 
@@ -57,6 +57,7 @@ struct Asked {
 struct Dress {
     details: Vec<OfTriangles>,
     metres: f32,
+    stature: Stature,
     parcel: ParcelId,
     written: u32,
 }
@@ -634,13 +635,17 @@ impl Strewing {
             .collect();
 
         for entity in no_longer_there {
-            entities.entity_mut(entity).remove::<Thicket>();
+            entities.entity_mut(entity).remove::<(Thicket, Stature)>();
         }
 
         for (entity, held) in &self.held {
-            let Some(Field { grows, .. }) = held.seen() else {
+            let Some(Field { grows, asked, .. }) = held.seen() else {
                 continue;
             };
+            let stature = self
+                .dresses
+                .get(&asked.strewn.model)
+                .map(|dress| dress.stature);
             let Ok(mut entity) = entities.get_entity_mut(*entity) else {
                 continue;
             };
@@ -650,6 +655,12 @@ impl Strewing {
                 .is_some_and(|thicket| thicket.is_of(grows))
             {
                 entity.insert(Thicket(Arc::clone(grows)));
+            }
+
+            if let Some(stature) = stature
+                && entity.get::<Stature>() != Some(&stature)
+            {
+                entity.insert(stature);
             }
         }
     }
@@ -813,6 +824,7 @@ impl Strewing {
                 Brought::Model(Sapling {
                     details,
                     metres,
+                    stature,
                     parcel,
                 }),
                 Waited::Model { file, written },
@@ -820,6 +832,7 @@ impl Strewing {
                 let dress = Dress {
                     details,
                     metres,
+                    stature,
                     parcel: world.take_in(parcel).map_err(render)?,
                     written: *written,
                 };

@@ -2,15 +2,21 @@ use std::{
     env, fs,
     path::Path,
     process,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use bevy_ecs::{entity::Entity, query::With, world::World};
-use glam::DVec3;
+use glam::{DVec3, Quat, Vec2, Vec3};
 use laurus_asset::{Library, Model, Plain, imported};
-use laurus_physics::{Hanging as How, Pin};
-use laurus_scene::{Clock, Dress, Id, Known, Place, Scene};
+use laurus_physics::{
+    Barrier, Forms, Grows, Hanging as How, Pin, Solid, Sounds as Stuff, Stature, Stem, Thicket,
+    Traced,
+};
+use laurus_scene::{Clock, Dress, Id, Known, Place, Scene, Strewn};
 use laurus_script::{Faults, Scripts};
 use toml::Table;
 
@@ -523,6 +529,91 @@ fn in_a_gale(beside: &str) -> (Game, Scene) {
     begun_as("cloths.toml", |_| format!("{A_FLAG_IN_A_GALE}{beside}"))
 }
 
+const A_WALL_ON_A_CART_WITH_NO_SOLID: &str = r#"
+[entities.cart]
+place.at = [-3.0, 0.0, 0.0]
+
+[entities.wall]
+parent = "cart"
+place.at = [1.0, 1.8, 0.0]
+model.file = "models/wall.glb"
+"#;
+
+const A_HEDGE: &str = r#"
+[entities.ground]
+place.at = [0.0, 0.0, 0.0]
+
+[entities.hedge]
+parent = "ground"
+strewn = { model = "models/bush.glb", a_square_metre = 4.0 }
+"#;
+
+struct InAHedge;
+
+impl Grows for InAHedge {
+    fn largest(&self) -> f32 {
+        1.0
+    }
+
+    fn around(&self) -> [Vec3; 2] {
+        [Vec3::new(-4.0, 0.0, -30.0), Vec3::new(-3.0, 0.0, 30.0)]
+    }
+
+    fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
+        (0..240)
+            .map(|number| {
+                Vec3::new(
+                    (number % 2) as f32 * 0.5 - 4.0,
+                    0.0,
+                    (number / 2) as f32 * 0.5 - 30.0,
+                )
+            })
+            .filter(|at| {
+                let at = Vec2::new(at.x, at.z);
+
+                at.cmpge(least).all() && at.cmplt(most).all()
+            })
+            .map(|at| Stem {
+                at,
+                turned: Quat::IDENTITY,
+                size: 1.0,
+            })
+            .collect()
+    }
+}
+
+fn walls_are_known(game: &mut Game) {
+    let corners = [[-1.8, -6.0], [-1.8, 6.0], [1.8, 6.0], [1.8, -6.0]]
+        .map(|[y, z]| Vec3::new(0.0, y, z))
+        .to_vec();
+    let sheet = Traced::all_of(Stuff::Stone, corners, vec![[0, 1, 2], [0, 2, 3]]);
+
+    game.world
+        .resource_mut::<Forms>()
+        .keep_barrier("models/wall.glb".to_owned(), Barrier::of(sheet, Vec::new()));
+}
+
+fn hedges_are_grown(game: &mut Game) {
+    let mut hedges = game.world.query_filtered::<Entity, With<Strewn>>();
+
+    for hedge in hedges.iter(&game.world).collect::<Vec<_>>() {
+        game.world.entity_mut(hedge).insert((
+            Thicket(Arc::new(InAHedge)),
+            Stature {
+                tall: 2.5,
+                wide: 1.0,
+            },
+        ));
+    }
+}
+
+fn beside_a_wall_on_a_cart() -> Game {
+    let (mut game, _) = in_a_gale(A_WALL_ON_A_CART_WITH_NO_SOLID);
+
+    walls_are_known(&mut game);
+    game
+}
+
 fn share_of_the_wind(game: &Game, name: &str) -> f64 {
     game.world
         .get::<Sheltered>(entity(game, name))
@@ -561,6 +652,86 @@ fn a_flag_behind_a_wall_hangs_down_alike_at_every_frame_rate_and_one_in_the_open
     assert_eq!(hangs(&open, "flag"), hangs(&before_a_wall, "flag"));
     assert!(blown_out_by(&hangs(&open, "flag")) > 1.2);
     assert!(blown_out_by(&fast) < 1.0, "{}", blown_out_by(&fast));
+}
+
+#[test]
+fn a_flag_behind_a_model_with_no_solid_hangs_down_until_it_is_drawn_away_alike_at_every_frame_rate()
+{
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let mut game = beside_a_wall_on_a_cart();
+        let mut told = Vec::new();
+
+        for (until, cart_at) in [
+            (240, [-3.0, 0.0, 30.0]),
+            (300, [-3.0, 0.0, 30.0]),
+            (420, [-3.0, 0.0, 0.0]),
+            (540, [-3.0, 0.0, 0.0]),
+        ] {
+            plays_until(&mut game, frame, until);
+            told.push((share_of_the_wind(&game, "flag"), hangs(&game, "flag")));
+            is_put(&mut game, "cart", cart_at);
+        }
+
+        told
+    });
+
+    let shares: Vec<f64> = fast.iter().map(|(share, _)| *share).collect();
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert!(shares[0] < 1e-6 && shares[3] < 1e-6, "{shares:?}");
+    assert!(shares[2] > 0.99, "{shares:?}");
+    assert!(blown_out_by(&fast[0].1) < 1.0);
+    assert!(blown_out_by(&fast[2].1) > 1.2);
+}
+
+#[test]
+fn a_model_that_is_given_a_solid_or_taken_away_shelters_as_that_says() {
+    let share_once = |happens: &dyn Fn(&mut Game)| {
+        let mut game = beside_a_wall_on_a_cart();
+
+        plays_until(&mut game, A_SIXTIETH, 60);
+        happens(&mut game);
+        plays_until(&mut game, A_SIXTIETH, 180);
+
+        share_of_the_wind(&game, "flag")
+    };
+
+    let left_alone = share_once(&|_| {});
+    let let_through = share_once(&|game| {
+        let wall = entity(game, "wall");
+
+        game.world.entity_mut(wall).insert(Solid {
+            size: [0.1, 0.1, 0.1],
+            lets_through: true,
+            ..Solid::default()
+        });
+    });
+    let taken_away = share_once(&|game| {
+        let cart = entity(game, "cart");
+
+        game.world.despawn(cart);
+    });
+
+    assert!(left_alone < 1e-6, "{left_alone}");
+    assert!(let_through > 0.99, "{let_through}");
+    assert!(taken_away > 0.99, "{taken_away}");
+}
+
+#[test]
+fn a_flag_behind_a_hedge_is_blown_less_alike_at_every_frame_rate() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = in_a_gale(A_HEDGE);
+
+        hedges_are_grown(&mut game);
+
+        [60, 200].map(|until| {
+            plays_until(&mut game, frame, until);
+            (share_of_the_wind(&game, "flag"), hangs(&game, "flag"))
+        })
+    });
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert!((0.2..0.8).contains(&fast[1].0), "{}", fast[1].0);
 }
 
 #[test]
@@ -702,20 +873,34 @@ fn a_flag_saved_as_the_wind_comes_to_it_goes_on_from_there_once_loaded() {
     );
 }
 
-fn a_field_of_flags(across: usize, walls: bool) -> String {
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Upwind {
+    Nothing,
+    Solids,
+    ModelsWithNone,
+    Hedges,
+}
+
+fn a_field_of_flags(across: usize, upwind: Upwind) -> String {
     let mut field = String::from(
         "laurus = \"scene\"\nversion = 1\n\n[wind]\ntoward = 90.0\nspeed = 8.0\n\n[entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [2000.0, 1.0, 2000.0]\n",
     );
 
     for number in 0..across * across {
         let [x, z] = [number % across, number / across].map(|row| row as f64 * 40.0);
-        let wall = if walls {
-            format!(
+        let wall = match upwind {
+            Upwind::Nothing => String::new(),
+            Upwind::Solids => format!(
                 "\n[entities.wall-{number}]\nplace.at = [{}, 2.0, {z:?}]\nsolid.size = [0.3, 4.0, 6.0]\n",
                 x - 2.0
-            )
-        } else {
-            String::new()
+            ),
+            Upwind::ModelsWithNone => format!(
+                "\n[entities.wall-{number}]\nplace.at = [{}, 2.0, {z:?}]\nmodel.file = \"models/wall.glb\"\n",
+                x - 2.0
+            ),
+            Upwind::Hedges => format!(
+                "\n[entities.ground-{number}]\nplace.at = [{x:?}, 0.0, {z:?}]\n\n[entities.hedge-{number}]\nparent = \"ground-{number}\"\nstrewn = {{ model = \"models/bush.glb\", a_square_metre = 4.0 }}\n"
+            ),
         };
 
         field.push_str(&format!(
@@ -751,15 +936,25 @@ fn shelter_is_forgotten(world: &mut World) {
 #[test]
 #[ignore = "it measures and proves nothing"]
 fn what_a_field_of_flags_costs_a_step() {
-    for walls in [false, true] {
-        let (mut game, _) = begun_as("cloths.toml", |_| a_field_of_flags(10, walls));
+    for upwind in [
+        Upwind::Nothing,
+        Upwind::Solids,
+        Upwind::ModelsWithNone,
+        Upwind::Hedges,
+    ] {
+        let (mut game, _) = begun_as("cloths.toml", |_| a_field_of_flags(10, upwind));
 
+        if upwind == Upwind::ModelsWithNone {
+            walls_are_known(&mut game);
+        }
+
+        hedges_are_grown(&mut game);
         plays_until(&mut game, A_SIXTIETH, 200);
 
         let steps = sorted_milliseconds(400, || game.advance(A_SIXTIETH));
 
         println!(
-            "a hundred flags, walls {walls}: {:.3} ms a step, {:.3} at least",
+            "a hundred flags, upwind {upwind:?}: {:.3} ms a step, {:.3} at least",
             steps[steps.len() / 2],
             steps[0]
         );
@@ -771,7 +966,7 @@ fn what_a_field_of_flags_costs_a_step() {
         });
 
         println!(
-            "looking for shelter, walls {walls}: {:.4} ms where nothing changed, {:.4} by rays",
+            "looking for shelter, upwind {upwind:?}: {:.4} ms where nothing changed, {:.4} by rays",
             asked_again[asked_again.len() / 2],
             asked_anew[asked_anew.len() / 2]
         );

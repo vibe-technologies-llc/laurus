@@ -1,4 +1,5 @@
 mod asked;
+mod upwind;
 
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
@@ -23,6 +24,8 @@ use rapier3d_f64::{
         Aabb, ColliderHandle, InteractionGroups, PhysicsWorld, Pose, RigidBody, SharedShape,
     },
 };
+pub(crate) use upwind::Screens;
+pub use upwind::{Stature, Windbreak};
 
 use crate::{
     form::{Form, Forms, pose, vector},

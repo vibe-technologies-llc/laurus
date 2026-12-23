@@ -3,13 +3,16 @@ use std::{
     sync::Arc,
 };
 
+use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use rapier3d_f64::prelude::{Aabb, Collider, ColliderHandle, QueryFilter, Ray};
 
 use crate::{
     form::vector,
+    hearing::Drawn,
     physics::{Physics, near, owner, wide},
     still::is_filled,
+    thickets::{Screens, Windbreak},
 };
 
 const METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR: f64 = 24.0;
@@ -31,11 +34,26 @@ struct LooksUpwind {
     degrees_up: f64,
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct Unsolid<'a> {
+    pub drawn: Option<Drawn<'a>>,
+    pub grown: &'a [Windbreak],
+}
+
 pub struct Upwind<'a> {
     physics: &'a Physics,
     from: DVec3,
     toward: [DVec3; LOOKS_UPWIND.len()],
+    level: DVec3,
     solids: Vec<(ColliderHandle, &'a Collider)>,
+    drawn: Option<Drawn<'a>>,
+    models: Vec<Entity>,
+    grown: Vec<&'a Windbreak>,
+}
+
+struct Shelter {
+    metres_off: f64,
+    rises: f32,
 }
 
 fn is_broad_enough(solid: &Collider) -> bool {
@@ -68,7 +86,7 @@ impl LooksUpwind {
     }
 
     fn against(&self, wind: DVec3) -> DVec3 {
-        let level = (-wind.with_y(0.0)).normalize_or_zero();
+        let level = against(wind);
         let across = level.cross(DVec3::Y);
 
         let (aside, ahead) = self.degrees_aside.to_radians().sin_cos();
@@ -76,6 +94,10 @@ impl LooksUpwind {
 
         (level * ahead + across * aside) * along + DVec3::Y * up
     }
+}
+
+fn against(wind: DVec3) -> DVec3 {
+    (-wind.with_y(0.0)).normalize_or_zero()
 }
 
 impl Upwind<'_> {
@@ -105,29 +127,61 @@ impl Upwind<'_> {
                 .hash(&mut hasher);
         }
 
+        if let Some(drawn) = self.drawn {
+            drawn.barriers.are_told_apart_by(&self.models, &mut hasher);
+        }
+
+        for grown in &self.grown {
+            grown.is_told_apart_by(&mut hasher);
+        }
+
         hasher.finish()
     }
 
     pub fn share_of_the_wind_that_reaches(&self) -> f32 {
-        let shelters: Vec<ColliderHandle> = self
+        let solids: Vec<ColliderHandle> = self
             .solids
             .iter()
             .filter(|(_, solid)| !self.is_within(solid))
             .map(|(handle, _)| *handle)
             .collect();
+        let grown: Vec<Screens> = self
+            .grown
+            .iter()
+            .flat_map(|grown| {
+                grown.screens(self.from, self.level, METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR)
+            })
+            .collect();
 
-        if shelters.is_empty() {
+        if solids.is_empty() && self.models.is_empty() && grown.is_empty() {
             return 1.0;
         }
 
         let taken: f64 = self
             .toward
             .iter()
-            .filter_map(|toward| self.met_within(*toward, &shelters))
-            .map(share_taken)
+            .map(|toward| {
+                let by_a_wall = self.met_within(*toward, &solids).map_or(0.0, share_taken);
+
+                by_a_wall + (1.0 - by_a_wall) * self.taken_by_what_grows(*toward, &grown)
+            })
             .sum();
 
         (1.0 - taken / self.toward.len() as f64) as f32
+    }
+
+    fn taken_by_what_grows(&self, toward: DVec3, grown: &[Screens]) -> f64 {
+        let rises = toward.y / toward.with_y(0.0).length();
+
+        let thick: f64 = grown
+            .iter()
+            .filter(|plant| {
+                (plant.foot..=plant.top).contains(&(self.from.y + rises * plant.metres_off))
+            })
+            .map(|plant| plant.share * share_taken(plant.metres_off))
+            .sum();
+
+        1.0 - (-thick).exp()
     }
 
     fn is_within(&self, solid: &Collider) -> bool {
@@ -137,9 +191,9 @@ impl Upwind<'_> {
                 .contains_point(solid.position(), vector(self.from))
     }
 
-    fn met_within(&self, toward: DVec3, shelters: &[ColliderHandle]) -> Option<f64> {
-        let is_one = |handle: ColliderHandle, _: &Collider| shelters.contains(&handle);
-        let ray = Ray::new(vector(self.from), vector(toward.try_normalize()?));
+    fn solid_met(&self, toward: DVec3, solids: &[ColliderHandle]) -> Option<Shelter> {
+        let is_one = |handle: ColliderHandle, _: &Collider| solids.contains(&handle);
+        let ray = Ray::new(vector(self.from), vector(toward));
 
         self.physics
             .world
@@ -149,13 +203,43 @@ impl Upwind<'_> {
                 true,
                 QueryFilter::new().predicate(&is_one),
             )
-            .filter(|(_, hit)| near(hit.normal).y < RISE_OF_WHAT_FACES_UP_AS_GROUND_DOES)
-            .map(|(_, hit)| hit.time_of_impact)
+            .map(|(_, hit)| Shelter {
+                metres_off: hit.time_of_impact,
+                rises: near(hit.normal).y,
+            })
+    }
+
+    fn model_met(&self, toward: DVec3) -> Option<Shelter> {
+        let is_one = |model: Entity| self.models.contains(&model);
+
+        self.drawn?
+            .barriers
+            .first_met(
+                self.from,
+                toward,
+                METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR,
+                is_one,
+            )
+            .map(|(met, _)| Shelter {
+                metres_off: met.distance,
+                rises: met.facing.y,
+            })
+    }
+
+    fn met_within(&self, toward: DVec3, solids: &[ColliderHandle]) -> Option<f64> {
+        let toward = toward.try_normalize()?;
+
+        self.solid_met(toward, solids)
+            .into_iter()
+            .chain(self.model_met(toward))
+            .min_by(|one, other| one.metres_off.total_cmp(&other.metres_off))
+            .filter(|met| met.rises < RISE_OF_WHAT_FACES_UP_AS_GROUND_DOES)
+            .map(|met| met.metres_off)
     }
 }
 
 impl Physics {
-    pub fn upwind_of(&self, at: DVec3, wind: DVec3) -> Upwind<'_> {
+    pub fn upwind_of<'a>(&'a self, at: DVec3, wind: DVec3, unsolid: Unsolid<'a>) -> Upwind<'a> {
         let from = self.felt_at(at);
         let toward = LOOKS_UPWIND.map(|look| self.felt_at(look.against(wind)));
 
@@ -187,11 +271,32 @@ impl Physics {
 
         solids.sort_by_key(|(handle, _)| handle.into_raw_parts());
 
+        let level = against(wind);
+        let Unsolid { drawn, grown } = if self.plane.is_some() {
+            Unsolid::default()
+        } else {
+            unsolid
+        };
+
+        let models = drawn.map_or_else(Vec::new, |Drawn { barriers, is_felt }| {
+            let mut broad = barriers.as_broad_as(NARROWEST_THAT_SHELTERS, &region);
+
+            broad.retain(|model| !is_felt(*model));
+            broad
+        });
+
         Upwind {
             physics: self,
             from,
             toward,
+            level,
             solids,
+            drawn,
+            models,
+            grown: grown
+                .iter()
+                .filter(|grown| grown.is_upwind(from, level, METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR))
+                .collect(),
         }
     }
 }
