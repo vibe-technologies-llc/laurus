@@ -71,7 +71,7 @@ laurus_scene::part! {
             gravity in -2.0 .. 2.0,
             drag in 0.0 .. 5.0,
             spin_drag as "Spin drag" in 0.0 .. 5.0,
-            blown as "Caught by the wind" in 0.0 .. 4.0,
+            blown as "Caught by wind" in 0.0 .. 4.0,
         ]
     }
 }
