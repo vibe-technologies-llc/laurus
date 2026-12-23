@@ -33,10 +33,9 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TESTING.md` or `COST.md`:
 
-1. A canvas for effects, further.
-2. A street at night in the rain.
-3. Broken things that go on acting on the world, further.
-4. Light that goes about under a surface.
-5. Lamps that throw a pattern, and lamps as they are measured.
-6. A coat over paint, and metal with a grain.
-7. Water that fills, drains and floods.
+1. A street at night in the rain.
+2. Light that goes about under a surface.
+3. Lamps that throw a pattern, and lamps as they are measured.
+4. A sound that is one of several, and sounds that make way for others.
+5. A coat over paint, and metal with a grain.
+6. Water that fills, drains and floods.

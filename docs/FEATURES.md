@@ -242,15 +242,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   if a cave is such a room.
 - [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
-- [M] **Walkers go around what is loose or moves** (`navigation.md`): the mesh is laid from what stands still, so a crate that was pushed, a parked car or a lift is walked into. A body at rest is laid into it, one that moves is
-  stepped around as a walker is, and a lift is a way between floors. The heaps of *Broken things that go on acting on the world* are the first of it.
+- [M] **Walkers go around what moves** (`navigation.md`): what lies loose and is at rest is gone around. Left: one that moves is stepped around as a walker is, a lift is a way between floors, and what a joint holds, as a door that stands open,
+  is laid into the mesh too.
 - [M] **Ground that costs more to walk** (`navigation.md`): only links have a cost. Kinds of ground a game names, as a road, mud or a lawn, by a box, by what covers a terrain or by a tile, and what each costs whoever walks, so carts keep to
   the road and deer off it.
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
-- [M] **Broken things that go on acting on the world, further** (`breaking.md`): pieces break again, break what they fall on and tell scripts what they strike. Left: pieces float, splash and are carried by water, push cloth and characters, and stand in the way
-  of walkers, who go around a heap; and what held water, a flame or a lamp lets it go when it breaks. What of this already follows from a piece being a body is held to by a test and not built twice. The same at every frame rate, in a save and for who
-  joined, as breaking is.
 - [S] **A ball on a heap of its own crumbs rests sooner** (`breaking.md`): in a flat scene a heavy one rocks there for 9 to 12 seconds in two of 21 ways of numbering the same entities, where the others rest within 3.
+- [S] **Heaps of heavy pieces fall asleep** (`breaking.md`, `navigation.md`): in 3D they creep about two centimetres a second for good, so 512 that lie still cost 2.3 ms a step, and the mesh around them is laid anew each time they have crept
+  five centimetres.
 
 ## Animation
 
@@ -340,8 +339,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a variable changed while the game stands, which rhai allows in the innermost
   call alone; every mark of every file in one list; a script a scene names with a leading `./`, whose marks are not found; and a game that runs
   outside of the editor, on its own, over the network or for an agent.
-- [M] **A canvas for effects, further** (`effects.md`): an effect is made on the canvas and plays beside it. Left: rows in the inspector for what an effect offers, where a `value` is hung below and named by hand; one made from the `particles` of an entity; an agent
-  that describes and makes one (`mcp.md`); and the playing view given room in a small window, where it is some fifty points high at a scale of one and a half.
+- [S] **Effects on the canvas, further** (`effects.md`): the rows of what an effect offers show what the scene says and not what a game that plays or a cutscene has made of it at that moment; and an effect made of `particles` leaves out what
+  they splash, which could be an emitter let go by a strike.
 - [S] **Effects tried further** (`effects.md`): a colour of a `value` over the network, in a save and on a lane of a cutscene, and an effect played under each maker's upscaler; no test has them.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
