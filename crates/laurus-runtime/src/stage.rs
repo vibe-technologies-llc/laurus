@@ -101,7 +101,7 @@ use crate::{
     placed::{LaidFlat, Placed},
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
-    project::Opened,
+    project::{Opened, has_making_aids, is_being_made},
     reading::reads_the_game,
     record::Record,
     regions::{
@@ -550,10 +550,6 @@ fn made_as_its_project_says(game: &mut Game, project: &Opened) {
     }
 }
 
-fn has_making_aids(project: Option<&Opened>) -> bool {
-    project.is_some_and(|opened| opened.project.making_aids)
-}
-
 fn lends_its_making_aids(game: &mut Game, project: Option<&Opened>, is_being_made: bool) {
     let shows = is_being_made && game.are_sketches_shown();
 
@@ -838,7 +834,7 @@ impl Stage {
         game.world.insert_resource(prefabs);
         game.world.insert_resource(preferences.volumes());
 
-        let is_being_made = files::pack_around(path).is_none() || has_making_aids(project.as_ref());
+        let is_being_made = is_being_made(path, project.as_ref());
 
         if let Some(project) = &project {
             made_as_its_project_says(&mut game, project);

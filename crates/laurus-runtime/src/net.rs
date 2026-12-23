@@ -7,8 +7,8 @@ use std::{
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_input::Player;
 use laurus_net::{
-    Asked, Channel, Code, Endpoint, Event, Key, Meeting, Path as Way, PeerId, PublicKey,
-    Told as ToldByRendezvous,
+    Asked, Channel, Code, Conditions, Endpoint, Event, Key, Meeting, Path as Way, PeerId,
+    PublicKey, Told as ToldByRendezvous,
 };
 use laurus_scene::Registry;
 use laurus_script::{Gives, Refusal, Refuses, Said, Takes, Verb};
@@ -27,6 +27,7 @@ use crate::{
         telling::Teller,
     },
     record::Record,
+    sketches::the_engine_watches,
 };
 
 mod alone;
@@ -75,6 +76,8 @@ const JOLTS: u8 = 14;
 const TRACKS: u8 = 15;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
+const SEED_OF_A_BAD_NETWORK: u64 = 5;
+const WATCHED_AS: &str = "network";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -93,6 +96,12 @@ pub enum Role {
         code: Code,
         rendezvous: SocketAddr,
     },
+}
+
+impl Role {
+    pub const fn joins(self) -> bool {
+        matches!(self, Self::Joins { .. } | Self::JoinsByCode { .. })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,6 +246,20 @@ impl Net {
         })
     }
 
+    pub fn over(mut self, conditions: Conditions) -> Self {
+        self.goes_over(conditions);
+
+        self
+    }
+
+    pub(crate) fn goes_over(&mut self, conditions: Conditions) {
+        if conditions != Conditions::NONE {
+            tracing::warn!(%conditions, "the network is made worse on purpose");
+        }
+
+        self.endpoint.worsens(conditions, SEED_OF_A_BAD_NETWORK);
+    }
+
     pub fn says_its_code(mut self, says: impl Fn(Code) + Send + Sync + 'static) -> Self {
         self.says_code = Some(Box::new(says));
 
@@ -312,6 +335,23 @@ impl Net {
 
     pub fn holds_what_was_told(&self) -> bool {
         self.is_told_the_world() || matches!(self.side, Side::Alone { was_told: true })
+    }
+
+    fn says_how_the_network_is(&self) -> String {
+        let measured = self.peers().into_iter().filter_map(|peer| {
+            let there_and_back = self.endpoint.there_and_back(peer)?.as_millis();
+            let lost = self.endpoint.lost_on_the_way_here(peer)? * 100.0;
+            let who = self
+                .player_of(peer)
+                .map(|player| format!("player {}: ", player.number()))
+                .unwrap_or_default();
+
+            Some(format!(
+                "{who}{there_and_back} ms there and back, {lost:.1}% lost"
+            ))
+        });
+
+        measured.collect::<Vec<_>>().join("; ")
     }
 
     fn now(&self) -> Instant {
@@ -397,6 +437,11 @@ pub fn tells(world: &mut World) {
     let coming = turned(&mut net.endpoint, now);
 
     net.coming.extend(coming);
+
+    if !net.peers().is_empty() {
+        the_engine_watches(world, WATCHED_AS, || net.says_how_the_network_is());
+    }
+
     world.insert_resource(net);
 }
 

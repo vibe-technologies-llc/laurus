@@ -5,7 +5,10 @@ use egui::{
 use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
     Binding, HOW_TO_GO_ON, Heard, Naming, Preview, Stage,
-    settings::{Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER},
+    settings::{
+        Change, INVERT, Kind, Listening, NETWORK, Page, QUALITY, RATE, SPEED, Setting, UPSCALER,
+        network,
+    },
 };
 use toml::Table;
 
@@ -91,6 +94,7 @@ pub enum Section {
     General,
     Editor(Page),
     Game(Page),
+    Network,
 }
 
 #[derive(Default)]
@@ -168,6 +172,7 @@ impl Section {
             Self::General => "General",
             Self::Editor(Page::Graphics) => "Viewport",
             Self::Editor(page) | Self::Game(page) => page.title(),
+            Self::Network => "Network",
         }
     }
 
@@ -200,6 +205,10 @@ impl Section {
             Self::Editor(Page::Accessibility) | Self::Game(Page::Accessibility) => {
                 "What is played is shown as asked here. What is edited stays as it is authored."
             }
+
+            Self::Network => {
+                "Delay and loss made up for a game that is joined with laurus --join while it is made. Play mode and exports have none."
+            }
         }
     }
 
@@ -211,6 +220,7 @@ impl Section {
             Self::Editor(Page::Controls) => vec![SPEED, INVERT],
             Self::Editor(Page::Accessibility) => Vec::new(),
             Self::Game(page) => page.settings(),
+            Self::Network => vec![NETWORK],
         }
     }
 }
@@ -221,15 +231,17 @@ impl Section {
             .chain(Page::ALL.map(Self::Editor))
             .filter(|section| !section.settings().is_empty())
             .chain(Page::ALL.map(Self::Game))
+            .chain([Self::Network])
     }
 
     pub const fn is_of_the_game(self) -> bool {
-        matches!(self, Self::Game(_))
+        matches!(self, Self::Game(_) | Self::Network)
     }
 
     pub const fn icon(self) -> Icon {
         match self {
             Self::General => Icon::Adjust,
+            Self::Network => Icon::Gauge,
             Self::Editor(Page::Graphics) => Icon::Camera,
             Self::Game(Page::Graphics) => Icon::Picture,
             Self::Editor(Page::Audio) | Self::Game(Page::Audio) => Icon::Sound,
@@ -428,6 +440,12 @@ impl Settings {
             return;
         }
 
+        if self.section == Section::Network {
+            self.changes.push(Change::Set(NETWORK, NETWORK.default));
+
+            return;
+        }
+
         for setting in self.section.settings() {
             table.remove(setting.key);
         }
@@ -445,7 +463,7 @@ impl Settings {
         ui.label(RichText::new(self.section.detail()).color(look::QUIET));
         ui.add_space(look::SPACE);
 
-        let game = matches!(self.section, Section::Game(_));
+        let game = self.section.is_of_the_game();
         let means_something =
             |setting: &Setting| stage.is_none_or(|stage| stage.means_something_here(*setting));
 
@@ -490,6 +508,12 @@ impl Settings {
 
             if let Some(stage) = stage.filter(|_| setting == UPSCALER) {
                 says_what_upscales(ui, stage);
+            }
+
+            if setting == NETWORK {
+                let made_worse = network(value).to_string();
+
+                ui.label(RichText::new(made_worse).small().color(look::QUIET));
             }
         }
 

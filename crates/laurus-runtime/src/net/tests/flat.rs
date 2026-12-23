@@ -4,7 +4,7 @@ use laurus_platform::{Key as Pressed, Press};
 use laurus_scene::{Place, Scene};
 
 use super::{
-    middle::Weather,
+    middle::FAR_OFF,
     played::{Played, entity, place, presses, shown},
 };
 use crate::game::Game;
@@ -143,8 +143,8 @@ fn two_in(view: &str, also: &str, frames_a_second: u32) -> Played {
     };
     let scene = format!("{view}{hill}{TWO}{also}");
 
-    let mut played = Played::by(begun(&scene), begun(&scene), Weather::FAR_OFF)
-        .at_frames_a_second(frames_a_second);
+    let mut played =
+        Played::by(begun(&scene), begun(&scene), FAR_OFF).at_frames_a_second(frames_a_second);
 
     played.is_seated();
     played.milliseconds(1000);

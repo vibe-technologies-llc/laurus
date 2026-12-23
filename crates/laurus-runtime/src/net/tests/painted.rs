@@ -1,8 +1,9 @@
+use laurus_net::Conditions;
 use laurus_scene::{Tilemap, Tiles, Written};
 use laurus_script::{Faults, Said, Script, Scripts, Telling, Told};
 
 use super::{
-    middle::Weather,
+    middle::{FAIR, FAR_OFF, FOUL},
     played::{Played, begun, entity, floor, id, someone},
 };
 use crate::{game::Game, net::Net};
@@ -78,8 +79,8 @@ fn holding(tiles: &Tiles) -> Game {
     game
 }
 
-fn two_beside(tiles: &Tiles, weather: Weather) -> Played {
-    Played::by(holding(tiles), holding(tiles), weather)
+fn two_beside(tiles: &Tiles, network: Conditions) -> Played {
+    Played::by(holding(tiles), holding(tiles), network)
 }
 
 fn grid(game: &Game) -> Tiles {
@@ -124,7 +125,7 @@ fn is_told_it_all(played: &mut Played) {
 
 #[test]
 fn a_cell_painted_of_a_map_larger_than_a_message_is_told_in_a_few_bytes() {
-    let mut played = two_beside(&a_level(512, 512), Weather::FAIR);
+    let mut played = two_beside(&a_level(512, 512), FAIR);
 
     is_told_it_all(&mut played);
     played.frames(60);
@@ -156,7 +157,7 @@ fn who_joins_late_has_the_whole_of_a_map_no_message_holds_once_they_are_told_the
         tiles.put([5, 599], None);
     });
 
-    let mut played = Played::by(host, guest, Weather::FAR_OFF);
+    let mut played = Played::by(host, guest, FAR_OFF);
 
     is_told_it_all(&mut played);
 
@@ -166,7 +167,7 @@ fn who_joins_late_has_the_whole_of_a_map_no_message_holds_once_they_are_told_the
 #[test]
 fn a_map_painted_grown_shrunk_and_written_whole_over_a_full_link_that_loses_much_ends_as_the_host_has_it()
  {
-    let mut played = two_beside(&a_level(90, 70), Weather::FOUL);
+    let mut played = two_beside(&a_level(90, 70), FOUL);
 
     is_told_it_all(&mut played);
 
@@ -202,7 +203,7 @@ fn cells_a_script_of_who_joined_paints_alone_go_back_alone_and_what_the_host_pai
  {
     for frames in [30, 60, 144] {
         let level = a_level(80, 70);
-        let mut played = two_beside(&level, Weather::FAR_OFF).at_frames_a_second(frames);
+        let mut played = two_beside(&level, FAR_OFF).at_frames_a_second(frames);
 
         played.is_seated();
         is_told(&mut played.guest, "alone");
@@ -233,7 +234,7 @@ fn cells_a_script_of_who_joined_paints_alone_go_back_alone_and_what_the_host_pai
 #[test]
 fn a_trail_the_scripts_of_both_paint_never_has_a_gap_where_who_joined_sees_it() {
     for frames in [30, 60, 144] {
-        let mut played = two_beside(&a_level(400, 3), Weather::FAR_OFF).at_frames_a_second(frames);
+        let mut played = two_beside(&a_level(400, 3), FAR_OFF).at_frames_a_second(frames);
 
         played.is_seated();
         is_told(&mut played.guest, "trail");

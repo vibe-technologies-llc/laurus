@@ -191,7 +191,10 @@ pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, Sees, Speech, Style, Styles, Wears,
     values_read,
 };
-pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
+pub use laurus_net::{
+    Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey, PublicKey,
+    Share as ShareOfTheNetwork,
+};
 pub use laurus_physics::{
     Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Tread, Turning,
 };
@@ -273,7 +276,9 @@ pub use crate::{
     scoring::{FRAMES_THE_TRUTH_SETTLES_OVER, Score, Scored},
     screen::window_for,
     scripts::{definitions_kept, definitions_written, reference_written},
-    serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
+    serving::{
+        MeetingPlace, Server, key_of_this_person, network_played_over, rendezvous_of_this_person,
+    },
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     sound::{Sound, engine::Engine, storm::Storm, ways::GivesWay},

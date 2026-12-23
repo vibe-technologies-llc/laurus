@@ -5,7 +5,7 @@ use glam::DVec3;
 use laurus_scene::{Scene, Tide, Weather as Falls, Whole};
 
 use super::{
-    middle::Weather,
+    middle::FAIR,
     played::{A_FRAME, Played},
 };
 use crate::{
@@ -64,7 +64,7 @@ fn who_joined_a_storm_on_dry_land_hears_the_very_thunder_the_host_hears() {
         host.advance(A_FRAME);
     }
 
-    let mut played = Played::by(host, in_a_storm(), Weather::FAIR);
+    let mut played = Played::by(host, in_a_storm(), FAIR);
 
     played.is_seated();
 

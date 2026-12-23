@@ -4,7 +4,7 @@ use laurus_scene::Name;
 
 use super::{
     Scratch,
-    middle::Weather,
+    middle::{FAIR, FOUL},
     played::{Played, entity},
 };
 use crate::{game::Game, net::Net, scenario::Scenario};
@@ -85,7 +85,7 @@ fn one_whose_script_is_an_older_one_joins_and_both_are_told_which_file_differs()
     );
     let guest = a_yard(&there, "fn begins() { me.name = \"stays shut\"; }");
 
-    let mut played = Played::by(host, guest, Weather::FOUL);
+    let mut played = Played::by(host, guest, FOUL);
 
     played.is_seated();
 
@@ -116,7 +116,7 @@ fn two_who_play_the_same_files_are_told_that_nothing_differs() {
     let [here, there] = ["same-here", "same-there"].map(Scratch::new);
     let door = "fn begins() { me.name = \"opens\"; }";
 
-    let mut played = Played::by(a_yard(&here, door), a_yard(&there, door), Weather::FAIR);
+    let mut played = Played::by(a_yard(&here, door), a_yard(&there, door), FAIR);
 
     played.is_seated();
     played.frames(30);

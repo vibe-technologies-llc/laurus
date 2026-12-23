@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_net::{Key, PublicKey, Rendezvous};
+use laurus_net::{Conditions, Key, PublicKey, Rendezvous};
 
 use crate::{
     crashes::{self, Crashes, Lookout},
@@ -15,7 +15,7 @@ use crate::{
     music::Unheard,
     net::{Net, Role},
     preferences::Preferences,
-    project::Opened,
+    project::{Opened, is_being_made},
     regions::{Regions, with_the_regions},
     roots::Roots,
     scenario::Scenario,
@@ -32,6 +32,28 @@ pub fn key_of_this_person(folders: &Folders) -> Result<Key> {
 
 pub fn rendezvous_of_this_person(folders: &Folders) -> Option<SocketAddr> {
     Preferences::of_this_person(&folders.settings).rendezvous()
+}
+
+pub fn network_played_over(
+    role: Role,
+    scene: &Path,
+    said: Option<Conditions>,
+    folders: &Folders,
+) -> Result<Conditions> {
+    let is_made = is_being_made(scene, Opened::around(scene).as_ref());
+
+    match said {
+        Some(_) if !is_made => Err(Error::NotBeingMade {
+            scene: scene.to_owned(),
+        }),
+        Some(said) => Ok(said),
+
+        None if is_made && role.joins() => {
+            Ok(Preferences::of_this_person(&folders.settings).network())
+        }
+
+        None => Ok(Conditions::NONE),
+    }
 }
 
 pub struct Server {
@@ -66,6 +88,14 @@ impl Server {
             next: Instant::now(),
             _looked_out_for: looked_out_for,
         })
+    }
+
+    pub fn over(mut self, network: Conditions) -> Self {
+        if let Some(mut net) = self.scenario.game.world.get_resource_mut::<Net>() {
+            net.goes_over(network);
+        }
+
+        self
     }
 
     pub const fn address(&self) -> SocketAddr {

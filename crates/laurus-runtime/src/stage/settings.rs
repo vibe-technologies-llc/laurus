@@ -20,9 +20,9 @@ use crate::{
     settings::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
         HELPED_TO_SEE, INVERT, INVERT_STICK, KEEPS_TO_THE_KEYBOARD, LANGUAGE, MODEL, MOTION_BLUR,
-        Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES,
-        Setting, UPSCALER, VIEW_MOVES, WORDS, effort, heard_through, helped_to_see, language,
-        read_as_asked, times_larger,
+        NETWORK, Page, QUALITY, RATE, RUMBLE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE,
+        SUBTITLES, Setting, UPSCALER, VIEW_MOVES, WORDS, effort, heard_through, helped_to_see,
+        language, read_as_asked, times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -528,9 +528,10 @@ impl Stage {
         if volumes.set(setting.key, value.unwrap_or(setting.default)) {
             self.sound_at(volumes);
             self.preferences.follow(volumes, Duration::ZERO);
-        } else if Page::ALL
-            .into_iter()
-            .any(|page| page.settings().contains(&setting))
+        } else if setting == NETWORK
+            || Page::ALL
+                .into_iter()
+                .any(|page| page.settings().contains(&setting))
         {
             self.preferences.set(setting, value);
 

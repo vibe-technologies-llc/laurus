@@ -2,7 +2,7 @@ use glam::DVec3;
 use laurus_scene::Scene;
 
 use super::{
-    middle::Weather,
+    middle::FAR_OFF,
     played::{Played, entity, shown},
 };
 use crate::{driving::standing, game::Game};
@@ -74,8 +74,8 @@ fn stand(game: &Game) -> [DVec3; 2] {
 }
 
 fn went_by(blown: &str, frames_a_second: u32) -> (Vec<[DVec3; 2]>, Vec<[DVec3; 2]>) {
-    let mut played = Played::by(begun(blown), begun(blown), Weather::FAR_OFF)
-        .at_frames_a_second(frames_a_second);
+    let mut played =
+        Played::by(begun(blown), begun(blown), FAR_OFF).at_frames_a_second(frames_a_second);
 
     played.is_seated();
 

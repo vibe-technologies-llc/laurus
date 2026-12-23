@@ -333,6 +333,8 @@ pub enum Error {
     NotInThePack { file: String },
     #[error("a pack of {} would have no name: give it one with letters or digits", folder.display())]
     NoNameForAPack { folder: PathBuf },
+    #[error("{} is played here and not made, so its network is left as it is; making_aids = true in its project says an export has what a game is made with", scene.display())]
+    NotBeingMade { scene: PathBuf },
     #[error("{} is no pack a project can name: letters, digits and dashes before .laurus make one", path.display())]
     NotAPackName { path: PathBuf },
     #[error("the project already keeps another pack as {}", path.display())]

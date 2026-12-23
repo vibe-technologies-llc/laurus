@@ -326,6 +326,14 @@ pub fn begin_a_scene(path: &Path) -> Result<()> {
     written(path, EMPTY.as_bytes())
 }
 
+pub(crate) fn has_making_aids(project: Option<&Opened>) -> bool {
+    project.is_some_and(|opened| opened.project.making_aids)
+}
+
+pub(crate) fn is_being_made(scene: &Path, project: Option<&Opened>) -> bool {
+    files::pack_around(scene).is_none() || has_making_aids(project)
+}
+
 pub fn scene_asked_for(word: &Path) -> Result<PathBuf> {
     if Opened::is_at(word) {
         return Opened::at(word)?.first_scene();

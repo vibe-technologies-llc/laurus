@@ -9,7 +9,7 @@ use laurus_physics::{Body, Solid, Walker, Walking};
 use laurus_scene::{Clock, Id, Lamp, Model, Place, Scene, Written};
 
 use super::{
-    middle::Weather,
+    middle::FAIR,
     played::{Played, someone},
 };
 use crate::{
@@ -146,7 +146,7 @@ fn told_of_a_market_day(spread: f64, has_a_figure: bool) -> [usize; 2] {
         scene.entities.extend(someone(2, [0.0, 0.0, 2.0]));
     }
 
-    let mut played = Played::by(market_day_of(&scene), Game::default(), Weather::FAIR);
+    let mut played = Played::by(market_day_of(&scene), Game::default(), FAIR);
 
     assert!(played.until(|played| played.guest.world.resource::<Net>().is_told_the_world()));
 

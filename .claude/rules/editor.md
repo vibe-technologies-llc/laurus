@@ -281,6 +281,8 @@ illustrations and no golden images: a test asks only that each is there and smal
 - Game pages share the player's declarations and act on the open stage. Graphics says beneath the upscaler what makes
   the viewport's picture now, in the words of the game's menu (`said_of_what_upscales`, `upscaling.md`). Fullscreen is for
   the game window. The editor keeps its own window, scale and viewport preferences.
+- **Network stands among the game's pages and not in the game's own menu** (`Section::Network`): it is for who makes a game, and says what a game joined with `laurus --join` goes over (`net.md`). Beneath the kind stand its numbers
+  (`the_network_a_joined_game_goes_over_is_chosen_among_the_settings_of_the_game_and_put_back`). The editor cannot host or join, so nothing played in it changes.
 - **Pads plugged in stand over the bindings**, those the system does not know first, each name and its buttons in the columns
   of the bindings. Naming one asks in two lines at the foot of the window: what to press, how far it has come and for which pad, and
   under it the keys that pass one over, go back or give up. Neither it nor a key asked for makes the window wider

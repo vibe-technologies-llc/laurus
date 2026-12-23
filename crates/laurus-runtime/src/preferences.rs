@@ -7,13 +7,14 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use laurus_asset::write_whole;
+use laurus_net::Conditions;
 use laurus_render::Model;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    settings::{self, FULL, MODEL, RATE, Setting, UPSCALER},
+    settings::{self, FULL, MODEL, NETWORK, RATE, Setting, UPSCALER},
     sound::GROUPS,
     upscaling::UpscaledBy,
 };
@@ -180,6 +181,10 @@ impl Preferences {
             .ok()
     }
 
+    pub fn network(&self) -> Conditions {
+        settings::network(self.value(NETWORK))
+    }
+
     pub fn prefers_the_screen_filled(&mut self, fills: bool) {
         self.set(FULL, Some(f32::from(u8::from(fills))));
     }
@@ -256,8 +261,10 @@ impl Preferences {
 mod tests {
     use std::{env, fs, path::PathBuf, process, time::Duration};
 
+    use laurus_net::Conditions;
+
     use super::{FILE, Preferences, Volumes};
-    use crate::error::Error;
+    use crate::{error::Error, settings::NETWORK};
 
     struct Scratch(PathBuf);
 
@@ -350,6 +357,28 @@ mod tests {
             Preferences::of_this_person(&scratch.0).rendezvous(),
             Some("192.0.2.9:7000".parse().expect("an address"))
         );
+    }
+
+    #[test]
+    fn a_network_is_as_it_is_until_a_kind_there_is_is_chosen() {
+        let scratch = Scratch::new("network");
+        let network = || Preferences::of_this_person(&scratch.0).network();
+        let mut preferences = Preferences::within(&scratch.0).expect("nothing yet");
+
+        assert_eq!(network(), Conditions::NONE);
+
+        preferences.set(NETWORK, Some(2.0));
+        preferences.save();
+
+        assert_eq!(network(), Conditions::POOR);
+
+        fs::write(
+            scratch.0.join(FILE),
+            "laurus = \"preferences\"\nversion = 1\nnetwork = \"splendid\"\n",
+        )
+        .expect("a file");
+
+        assert_eq!(network(), Conditions::NONE);
     }
 
     #[test]

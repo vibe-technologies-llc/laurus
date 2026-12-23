@@ -5,6 +5,7 @@ mod filming;
 mod log;
 #[cfg(target_os = "linux")]
 mod looking;
+mod network;
 #[cfg(target_os = "linux")]
 mod shelved;
 
@@ -27,11 +28,12 @@ mod here {
 
     use laurus_runtime::{
         Bound, Capture, Culled, CulledClusters, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER, Folders,
-        Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, OnShow, Opened, Room, Scenario,
-        Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template,
-        Timed, Validation, account_into, block_into, captured, definitions_written, exported,
-        hills_into, key_of_this_person, pack_made, packed_beside, plain_into, plant_into,
-        reference_written, rendezvous_of_this_person, sample_pictured, scene_asked_for,
+        Game, Gpu, HeldFor, Lags, Language, MeetingPlace, Net, NetworkConditions, OnShow, Opened,
+        Role, Room, Scenario, Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step,
+        Streaming, Template, Timed, Validation, account_into, block_into, captured,
+        definitions_written, exported, hills_into, key_of_this_person, network_played_over,
+        pack_made, packed_beside, plain_into, plant_into, reference_written,
+        rendezvous_of_this_person, sample_pictured, scene_asked_for,
         scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
         without_a_window_beside,
     };
@@ -445,8 +447,16 @@ mod here {
                 }
             }
 
-            Asked::Serve { scene, port } => {
-                let mut server = Server::open(&scene, port, &Folders::of_this_person()?)?;
+            Asked::Serve {
+                scene,
+                port,
+                conditions,
+            } => {
+                let folders = Folders::of_this_person()?;
+                let conditions =
+                    network_played_over(Role::Hosts { port }, &scene, conditions, &folders)?;
+
+                let mut server = Server::open(&scene, port, &folders)?.over(conditions);
                 let mut players = 0;
 
                 println!(
@@ -480,6 +490,7 @@ mod here {
                 frames,
                 is_unpaced,
                 network,
+                conditions,
                 rendezvous,
                 scene,
                 view,
@@ -500,6 +511,14 @@ mod here {
                         wants.role(rendezvous.or_else(|| rendezvous_of_this_person(&folders)))
                     })
                     .transpose()?;
+
+                let conditions = match (role, scene.as_deref()) {
+                    (Some(role), Some(scene)) => {
+                        network_played_over(role, scene, conditions, &folders)?
+                    }
+
+                    _ => NetworkConditions::NONE,
+                };
                 let request = window_for(scene.as_deref(), &folders);
 
                 let mut session = Session::open(&request, Validation::of_this_build(), &folders)?
@@ -528,6 +547,7 @@ mod here {
 
                         if let (Some(role), Some(key)) = (role, &key) {
                             let net = Net::of(role, key.clone())?
+                                .over(conditions)
                                 .says_its_code(|code| println!("others join this game by {code}"));
 
                             game.world.insert_resource(net);

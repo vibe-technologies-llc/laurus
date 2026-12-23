@@ -5,7 +5,7 @@ use laurus_render::{Exposure, Grading, Lens, Shutter, View};
 use laurus_scene::Written;
 
 use super::{
-    middle::Weather,
+    middle::FAR_OFF,
     played::{Played, at, begun, entity, floor, id, place, presses, someone},
 };
 use crate::{
@@ -28,11 +28,7 @@ fn two_who_may_fly() -> Played {
                     .with(&Body::default()),
             )])
     };
-    let mut played = Played::by(
-        begun(entities(), ""),
-        begun(entities(), ""),
-        Weather::FAR_OFF,
-    );
+    let mut played = Played::by(begun(entities(), ""), begun(entities(), ""), FAR_OFF);
 
     played.is_seated();
     played

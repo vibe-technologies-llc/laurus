@@ -2,12 +2,13 @@ use std::{fs, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With};
 use laurus_interface::Words;
+use laurus_net::Conditions;
 use laurus_scene::{Id, Lamp, MadeFrom, Name};
 use laurus_script::{Said, Telling, Told, script_keeps_the};
 
 use super::{
     Scratch,
-    middle::Weather,
+    middle::{FAR_OFF, FOUL},
     played::{Played, entity, place},
 };
 use crate::{game::Game, scenario::Scenario};
@@ -186,11 +187,11 @@ fn a_hall(at: &Scratch) -> Game {
         .game
 }
 
-fn a_hall_played(name: &str, weather: Weather, frames: u32) -> ([Scratch; 2], Played) {
+fn a_hall_played(name: &str, network: Conditions, frames: u32) -> ([Scratch; 2], Played) {
     let folders = ["here", "there"].map(|side| Scratch::new(&format!("{name}-{side}-{frames}")));
     let [host, guest] = folders.each_ref().map(a_hall);
 
-    let mut played = Played::by(host, guest, weather).at_frames_a_second(frames);
+    let mut played = Played::by(host, guest, network).at_frames_a_second(frames);
 
     played.is_seated();
     (folders, played)
@@ -248,7 +249,7 @@ fn lights(game: &mut Game) -> usize {
 #[test]
 fn what_a_script_of_who_joined_takes_away_alone_comes_back_with_all_below_it() {
     for frames in FRAMES_A_SECOND {
-        let (_folders, mut played) = a_hall_played("taken-away", Weather::FAR_OFF, frames);
+        let (_folders, mut played) = a_hall_played("taken-away", FAR_OFF, frames);
 
         is_told(&mut played.guest, "take away");
         played.milliseconds(700);
@@ -282,7 +283,7 @@ fn what_a_script_of_who_joined_takes_away_alone_comes_back_with_all_below_it() {
 #[test]
 fn what_a_script_of_who_joined_makes_alone_goes_and_the_host_never_hears_of_it() {
     for frames in FRAMES_A_SECOND {
-        let (_folders, mut played) = a_hall_played("made", Weather::FAR_OFF, frames);
+        let (_folders, mut played) = a_hall_played("made", FAR_OFF, frames);
 
         for what in ["make", "bring", "bring one hung from"] {
             is_told(&mut played.guest, what);
@@ -309,7 +310,7 @@ fn what_a_script_of_who_joined_hangs_elsewhere_or_names_alone_goes_back_to_what_
     let hung_otherwise = [("hang from its own", 30), ("let go", 60)];
 
     for (what, frames) in hung_at_every_rate.into_iter().chain(hung_otherwise) {
-        let (_folders, mut played) = a_hall_played("hung", Weather::FAR_OFF, frames);
+        let (_folders, mut played) = a_hall_played("hung", FAR_OFF, frames);
 
         is_told(&mut played.guest, what);
         is_told(&mut played.guest, "name");
@@ -386,7 +387,7 @@ fn both_are_told(
 fn what_scripts_of_both_take_away_hang_elsewhere_or_name_stays_so_without_a_flicker() {
     for frames in FRAMES_A_SECOND {
         for first in [First::WhoJoined, First::TheHost] {
-            let (_folders, mut played) = a_hall_played("both", Weather::FAR_OFF, frames);
+            let (_folders, mut played) = a_hall_played("both", FAR_OFF, frames);
 
             let shelf = entity(&played.guest, "shelf");
             let chest = entity(&played.guest, "chest");
@@ -426,7 +427,7 @@ fn what_scripts_of_both_take_away_hang_elsewhere_or_name_stays_so_without_a_flic
 fn what_scripts_of_both_bring_is_one_thing_from_first_to_last_though_each_counts_its_own() {
     for frames in FRAMES_A_SECOND {
         for first in [First::WhoJoined, First::TheHost] {
-            let (_folders, mut played) = a_hall_played("brought", Weather::FAR_OFF, frames);
+            let (_folders, mut played) = a_hall_played("brought", FAR_OFF, frames);
 
             is_told(&mut played.guest, "bring one more");
             played.milliseconds(LONGER_THAN_THE_HOST_IS_GIVEN);
@@ -466,7 +467,7 @@ fn what_scripts_of_both_bring_is_one_thing_from_first_to_last_though_each_counts
 #[test]
 fn each_of_several_brought_on_both_is_the_one_that_stands_where_it_does() {
     for first in [First::WhoJoined, First::TheHost] {
-        let (_folders, mut played) = a_hall_played("three", Weather::FOUL, 60);
+        let (_folders, mut played) = a_hall_played("three", FOUL, 60);
 
         is_told(&mut played.guest, "bring one more");
         played.milliseconds(300);
@@ -493,7 +494,7 @@ fn each_of_several_brought_on_both_is_the_one_that_stands_where_it_does() {
 #[test]
 fn what_is_brought_for_a_moment_on_both_is_not_seen_a_second_time_when_the_host_tells_of_it() {
     for frames in FRAMES_A_SECOND {
-        let (_folders, mut played) = a_hall_played("a-moment", Weather::FAR_OFF, frames);
+        let (_folders, mut played) = a_hall_played("a-moment", FAR_OFF, frames);
 
         let mut comings = 0;
         let mut was = 0;
@@ -516,7 +517,7 @@ fn what_is_brought_for_a_moment_on_both_is_not_seen_a_second_time_when_the_host_
 
 #[test]
 fn what_both_hang_from_one_another_never_hangs_from_itself_and_ends_as_the_host_has_it() {
-    let (_folders, mut played) = a_hall_played("round", Weather::FAR_OFF, 60);
+    let (_folders, mut played) = a_hall_played("round", FAR_OFF, 60);
 
     for [there, here] in [
         ["name", "hang the shelf from the cup"],
@@ -554,7 +555,7 @@ fn what_both_hang_from_one_another_never_hangs_from_itself_and_ends_as_the_host_
 fn what_scripts_of_both_make_under_one_id_is_one_thing_whoever_made_it_first() {
     for frames in FRAMES_A_SECOND {
         for first in [First::WhoJoined, First::TheHost] {
-            let (_folders, mut played) = a_hall_played("one-id", Weather::FAR_OFF, frames);
+            let (_folders, mut played) = a_hall_played("one-id", FAR_OFF, frames);
             let mut last = None;
 
             both_are_told(&mut played, &["make"], first, |guest, is_done_here| {
@@ -573,7 +574,7 @@ fn what_scripts_of_both_make_under_one_id_is_one_thing_whoever_made_it_first() {
 
 #[test]
 fn what_shows_on_the_screen_of_who_joined_alone_stays_theirs() {
-    let (_folders, mut played) = a_hall_played("a-label", Weather::FAR_OFF, 60);
+    let (_folders, mut played) = a_hall_played("a-label", FAR_OFF, 60);
 
     is_told(&mut played.guest, "label");
     is_told(&mut played.guest, "clear the score");
@@ -595,7 +596,7 @@ fn what_shows_on_the_screen_of_who_joined_alone_stays_theirs() {
 
 #[test]
 fn what_hangs_from_what_goes_does_not_go_with_it_where_the_host_has_it_elsewhere() {
-    let (_folders, mut played) = a_hall_played("carried", Weather::FAR_OFF, 60);
+    let (_folders, mut played) = a_hall_played("carried", FAR_OFF, 60);
 
     is_told(&mut played.guest, "bring");
     played.milliseconds(700);

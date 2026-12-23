@@ -1,6 +1,7 @@
 use bevy_ecs::world::Mut;
 use glam::DVec3;
 use laurus_interface::{ENGLISH, Speech, Tongue, Vocabulary, Words};
+use laurus_net::Conditions;
 use laurus_platform::{Key as Pressed, Press};
 use laurus_render::View as Seen;
 use laurus_scene::{Clock, Lamp, Place, Registry, Scene, Sky, Whole};
@@ -8,7 +9,7 @@ use laurus_script::Scripts;
 
 use super::{
     leaves,
-    middle::Weather,
+    middle::{FAIR, FAR_OFF, FOUL},
     played::{A_FRAME, Played, entity, place, presses},
 };
 use crate::{
@@ -222,8 +223,8 @@ fn as_it_ended(game: &mut Game) -> (f64, DVec3, [bool; 2], String, u32) {
     )
 }
 
-fn two_before_a_stage(scene: &str, weather: Weather) -> Played {
-    let mut played = Played::by(a_stage(scene), a_stage(scene), weather);
+fn two_before_a_stage(scene: &str, network: Conditions) -> Played {
+    let mut played = Played::by(a_stage(scene), a_stage(scene), network);
 
     played.is_seated();
     played
@@ -231,7 +232,7 @@ fn two_before_a_stage(scene: &str, weather: Weather) -> Played {
 
 #[test]
 fn both_see_the_same_cutscene_evenly_a_little_later_there_and_it_ends_the_same() {
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAR_OFF);
+    let mut played = two_before_a_stage(A_STAGE, FAR_OFF);
 
     begins(&mut played.host);
 
@@ -306,7 +307,7 @@ fn a_figure_acts_there_as_it_does_here_and_is_the_hosts_again_once_it_is_over() 
         as_it_goes.push((rolls_at(&alone).expect("it plays"), acts(&alone)));
     }
 
-    let mut played = Played::by(walking(&scene), walking(&scene), Weather::FAR_OFF);
+    let mut played = Played::by(walking(&scene), walking(&scene), FAR_OFF);
 
     assert!(played.until(|played| { played.guest.world.resource::<Net>().is_told_the_world() }));
 
@@ -368,7 +369,7 @@ fn a_figure_acts_there_as_it_does_here_and_is_the_hosts_again_once_it_is_over() 
 
 #[test]
 fn it_is_skipped_once_all_who_play_asked_and_both_land_where_its_end_would_have() {
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAR_OFF);
+    let mut played = two_before_a_stage(A_STAGE, FAR_OFF);
 
     begins(&mut played.host);
 
@@ -411,7 +412,7 @@ fn told_to_wait(game: &Game, speech: &Speech) -> Option<EngineWords> {
 #[test]
 fn who_asked_to_skip_is_shown_at_both_ends_while_the_others_are_waited_for() {
     let speech = in_english();
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+    let mut played = two_before_a_stage(A_STAGE, FAIR);
 
     let waits =
         |played: &Played| [&played.host, &played.guest].map(|game| told_to_wait(game, speech));
@@ -453,7 +454,7 @@ fn a_game_that_says_the_wait_for_the_others_empty_shows_it_itself() {
         None,
         [].into(),
     );
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+    let mut played = two_before_a_stage(A_STAGE, FAIR);
 
     begins(&mut played.host);
 
@@ -472,7 +473,7 @@ fn nobody_is_waited_for_where_one_plays_alone_or_a_cutscene_is_not_skipped() {
     let never = A_STAGE.replace("{ lasts = 6 }", "{ lasts = 6, skips = false }");
 
     let mut alone = a_stage(A_STAGE);
-    let mut played = two_before_a_stage(&never, Weather::FAIR);
+    let mut played = two_before_a_stage(&never, FAIR);
 
     begins(&mut alone);
     alone.advance(A_FRAME);
@@ -505,7 +506,7 @@ fn a_scene_may_let_the_host_alone_skip_or_anyone_for_all_and_one_who_left_has_no
     };
     let rolls = |played: &Played| rolls_at(&played.guest).is_some_and(|at| at > 0.3);
 
-    let mut by_the_host = two_before_a_stage(&skipped_by("host"), Weather::FAIR);
+    let mut by_the_host = two_before_a_stage(&skipped_by("host"), FAIR);
 
     begins(&mut by_the_host.host);
 
@@ -520,7 +521,7 @@ fn a_scene_may_let_the_host_alone_skip_or_anyone_for_all_and_one_who_left_has_no
 
     assert!(by_the_host.until(|played| rolls_at(&played.guest).is_none()));
 
-    let mut by_anyone = two_before_a_stage(&skipped_by("anyone"), Weather::FAIR);
+    let mut by_anyone = two_before_a_stage(&skipped_by("anyone"), FAIR);
 
     begins(&mut by_anyone.host);
 
@@ -532,7 +533,7 @@ fn a_scene_may_let_the_host_alone_skip_or_anyone_for_all_and_one_who_left_has_no
     assert_eq!(rolls_at(&by_anyone.host), None);
     assert_eq!(rolls_at(&by_anyone.guest), None);
 
-    let mut left = two_before_a_stage(A_STAGE, Weather::FAIR);
+    let mut left = two_before_a_stage(A_STAGE, FAIR);
 
     begins(&mut left.host);
 
@@ -551,7 +552,7 @@ fn a_scene_may_let_the_host_alone_skip_or_anyone_for_all_and_one_who_left_has_no
 
 #[test]
 fn where_nobody_sits_at_the_host_those_who_joined_skip_among_themselves() {
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+    let mut played = two_before_a_stage(A_STAGE, FAIR);
 
     played
         .host
@@ -579,7 +580,7 @@ fn one_who_joins_in_the_middle_sees_it_from_where_it_is_and_their_own_copy_waits
         host.advance(A_FRAME);
     }
 
-    let mut played = Played::by(host, a_stage(&scene), Weather::FAR_OFF);
+    let mut played = Played::by(host, a_stage(&scene), FAR_OFF);
 
     played.frames(2);
 
@@ -612,7 +613,7 @@ fn one_who_joins_in_the_middle_sees_it_from_where_it_is_and_their_own_copy_waits
 
 #[test]
 fn a_save_made_while_it_plays_comes_back_to_the_same_end_on_either_side() {
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+    let mut played = two_before_a_stage(A_STAGE, FAIR);
     let saved = |game: &mut Game| {
         game.world
             .resource_scope(|world, registry: Mut<'_, Registry>| Scene::of(world, &registry))
@@ -647,7 +648,7 @@ fn a_save_made_while_it_plays_comes_back_to_the_same_end_on_either_side() {
 
 #[test]
 fn a_guest_begins_none_by_itself_and_goes_on_alone_with_one_when_the_host_is_gone() {
-    let mut played = two_before_a_stage(A_STAGE, Weather::FAIR);
+    let mut played = two_before_a_stage(A_STAGE, FAIR);
 
     begins(&mut played.guest);
     played.frames(5);
@@ -676,7 +677,7 @@ fn a_guest_begins_none_by_itself_and_goes_on_alone_with_one_when_the_host_is_gon
 
 #[test]
 fn one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all() {
-    let mut played = two_before_a_stage(A_STAGE, Weather::FOUL);
+    let mut played = two_before_a_stage(A_STAGE, FOUL);
     let sent_to = |game: &mut Game, seconds: f64| {
         let arrival = entity(game, "arrival").expect("the arrival");
 
@@ -733,7 +734,7 @@ fn one_the_host_sends_elsewhere_holds_still_or_stops_does_so_for_all() {
 #[test]
 fn a_host_replayed_from_its_tape_skips_when_it_did() {
     let scene = A_STAGE.replace("{ lasts = 6 }", "{ lasts = 60, plays = true }");
-    let mut played = Played::by(a_stage(&scene), a_stage(&scene), Weather::FOUL);
+    let mut played = Played::by(a_stage(&scene), a_stage(&scene), FOUL);
 
     played.host.record();
     played.is_seated();

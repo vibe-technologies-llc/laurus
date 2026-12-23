@@ -10,6 +10,7 @@ paths:
   - "crates/laurus-runtime/src/net.rs"
   - "crates/laurus-runtime/src/net/**"
   - "crates/laurus-runtime/src/serving.rs"
+  - "crates/laurus/src/network.rs"
 ---
 
 # The network
@@ -63,6 +64,52 @@ with no world.
   (`Why::TimedOut`); one that leaves says so, and is heard to (`Why::Closed`).
 - **Time is given, never read**: `turn(now)` takes in what came, sends what is due and says what happened as `Event`s,
   so tests run on a clock of their own and a frame of a game turns it once.
+
+## A bad network on purpose
+
+Whoever makes a game plays it on one machine, where the way there takes nothing and loses nothing. `Conditions` make a network of it: a delay
+each way, a jitter evenly about it, a share lost and a share that comes twice. They stand between an `Endpoint` and its socket (`Road`, `Detour`), so the
+handshake, the link, its acknowledgements and all above meet them as they would a real network
+(`an_endpoint_measures_the_network_it_was_given_as_it_would_a_real_one`). Nothing of it is told to the other end and nothing sent looks otherwise.
+
+- **What is sent and what is heard is each held back, lost or doubled**, so one end set so is enough, and the way there and back is twice the
+  delay. Both ends set so make it twice as bad. What a jitter lets be overtaken comes in another order; a delay alone keeps the order
+  (`a_delay_keeps_the_order_and_a_jitter_does_not`).
+- **It goes by the time `turn` is given**, so nothing waits and no frame is held up. What is held can go only as a turn is taken, so it goes at the turn nearest to when it is
+  due, half a turn early as often as half a turn late: over many datagrams the delay is the one said at any frame rate.
+- **What befalls a datagram is by its number and a seed alone** (`the_same_seed_does_the_same_again_and_another_does_otherwise`). A game has one seed for every run, and its tests the same one.
+- **What is held is bounded**: 4096 datagrams and 4 MB each way, of which strangers have 64, so a flood neither fills it nor parts an endpoint from who it met
+  (`what_is_held_is_bounded_under_a_flood_and_strangers_leave_room_for_who_is_known`,
+  `strangers_who_flood_an_endpoint_made_worse_neither_fill_it_nor_part_it_from_who_it_met`). What there is no room for is lost, as in a router. A stranger is an address no peer is met
+  or being met at, and the cookie it is answered with is held as its own too.
+- **An endpoint that goes sends what it still held**, or a goodbye would be lost with it
+  (`one_who_leaves_and_is_gone_at_once_is_still_heard_to_over_a_network_made_worse`).
+- **None of it is there while it is off**: a datagram goes from and to the socket as it did
+  (`a_network_left_as_it_is_sends_every_datagram_at_once_as_it_was_given`).
+
+**`--network` says which**, beside `--hosts`, `--join` or `serve`, by a kind (`Conditions::KINDS`), by numbers as `delay=80,jitter=15,lost=2.5,twice=1`, or by a kind with numbers of its own
+as `far,lost=0`. A game nobody else plays has no network to make worse and refuses it, as it does a jitter past its delay, a delay past two
+seconds and a share finer than a tenth of a percent.
+
+| Kind | Each way | Jitter | Lost | Twice | What it stands for |
+|---|---|---|---|---|---|
+| `none` | 0 ms | 0 ms | 0% | 0% | as it is, whatever the settings say |
+| `good` | 20 ms | 3 ms | 0.1% | 0% | cables at both ends, a host across a country |
+| `poor` | 60 ms | 25 ms | 3% | 0.5% | a crowded wireless network or a telephone, a host on the same continent |
+| `far` | 150 ms | 20 ms | 5% | 1% | a host on another continent over a line that loses much |
+
+- **The editor remembers a kind for games that are joined** (`NETWORK`, Network among its settings, `network` in `preferences.toml`), and a flag wins over it. A game that hosts or is
+  served does not go by it, for one who hosts and joins on one machine would have it twice. The editor itself plays alone and has no network to make worse.
+- **Only a game that is made has it** (`network_played_over`, `making.md`): an export refuses the flag and passes the setting over unless its project says `making_aids`
+  (`a_bad_network_is_only_for_a_game_that_is_made_whether_it_is_asked_for_or_remembered`).
+- **It is said in the log as a warning**, as one who forgot it would look for a fault in the game.
+- **What is measured stands with what scripts watch** (`the_engine_watches`, F7), for each who joined on the host: how long there and back, and how much was lost on the way here.
+  The first is how long the answer to any datagram took, the middle one of the last sixteen (`Link::there_and_back`), so with it the wait until the other end next speaks, up to the 50 ms between two tellings. It is
+  apart from the round trip that says when to send again, which hears only of what must arrive and takes a guest's few datagrams of that long to learn. Loss is counted among the last 512 numbers heard of, the newest 32 left out as they may still come.
+- **Over each kind a game goes on, and what one plays moves at once**
+  (`over_every_kind_of_network_the_game_goes_on_and_what_who_joined_plays_moves_at_once`). The tests of `net/tests` that play over a bad network go over this one, at `FOUL` and `FAR_OFF`, where they went over a stand-in; their
+  `Middle` passes everything on, counts its bytes and keeps the clock. Some of them hold narrow bounds that other seeds break: a change to the seed, or to how many datagrams are sent, may fail
+  `the_first_marks_fade_there_as_on_the_host_once_there_are_too_many` or `a_figure_struck_on_the_host_falls_evenly_and_lies_the_same_for_who_joined` with nothing wrong in it.
 
 ## Meeting
 
@@ -230,8 +277,8 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   host's by other ways. A script that keeps an entity it brought asks `exists` of it, as what the host never had is gone after the second.
 - **What the host tells is not trusted**: what makes no sense is refused whole, said and dropped, the game going on
   (`what_a_host_tells_in_any_bytes_is_followed_or_refused`).
-- **Time is given**: `Net` counts what its game was advanced by, so a game under test runs over a middle that loses,
-  delays and reorders on a clock of its own (`Middle`). A tape keeps the steps of who joined and where they were
+- **Time is given**: `Net` counts what its game was advanced by, so a game under test runs over a network that loses,
+  delays and reorders on a clock of its own (*A bad network on purpose*). A tape keeps the steps of who joined and where they were
   looked for, so a host replayed ends where it did
   (`a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking`,
   `a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_driving_and_dropping_out`). The tape of one who joined keeps what they

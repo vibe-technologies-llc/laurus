@@ -5,7 +5,7 @@ use laurus_platform::{Key as Pressed, Press};
 use laurus_scene::Scene;
 
 use super::{
-    middle::Weather,
+    middle::{FAR_OFF, FOUL},
     played::{Played, entity, presses, shown},
 };
 use crate::{
@@ -77,8 +77,8 @@ fn begun(scene: &str) -> Game {
 
 fn two_beside(also: &str, frames_a_second: u32) -> Played {
     let scene = format!("{TWO_ON_A_FLOOR}{also}");
-    let mut played = Played::by(begun(&scene), begun(&scene), Weather::FAR_OFF)
-        .at_frames_a_second(frames_a_second);
+    let mut played =
+        Played::by(begun(&scene), begun(&scene), FAR_OFF).at_frames_a_second(frames_a_second);
 
     played.is_seated();
     played.milliseconds(1000);
@@ -271,8 +271,8 @@ fn who_passes_things_tied_together_without_meeting_them_is_told_no_more_of_them_
 fn a_crate_who_joined_shoves_stays_as_far_ahead_of_the_hosts_at_every_frame_rate() {
     for frames_a_second in FRAMES_A_SECOND {
         let scene = format!("{TWO_ON_A_FLOOR}{A_CRATE}");
-        let mut played = Played::by(begun(&scene), begun(&scene), Weather::FOUL)
-            .at_frames_a_second(frames_a_second);
+        let mut played =
+            Played::by(begun(&scene), begun(&scene), FOUL).at_frames_a_second(frames_a_second);
 
         played.is_seated();
         played.milliseconds(1000);

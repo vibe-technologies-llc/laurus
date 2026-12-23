@@ -7,7 +7,7 @@ use laurus_script::{Error, Faults, Said, Scripts, Telling, Told, WhatScriptsWrot
 
 use super::{
     leaves,
-    middle::Weather,
+    middle::FAR_OFF,
     played::{Played, entity},
 };
 use crate::{game::Game, motion::Motion};
@@ -261,7 +261,7 @@ fn faults(game: &Game) -> &[(Entity, Error)] {
 
 #[test]
 fn what_a_script_of_who_joined_writes_alone_goes_back_to_what_the_host_has() {
-    let mut played = Played::by(begun(), begun(), Weather::FAR_OFF);
+    let mut played = Played::by(begun(), begun(), FAR_OFF);
 
     played.is_seated();
     is_told(&mut played.guest, "alone");
@@ -310,7 +310,7 @@ fn what_a_verb_changes_in_a_part_goes_back_as_what_a_script_writes_does() {
     for frames in [30, 60, 144] {
         let [host, guest] = [0, 1].map(|_| begun_with(&format!("{A_ROOM}{A_WORKSHOP}"), WORKS));
 
-        let mut played = Played::by(host, guest, Weather::FAR_OFF).at_frames_a_second(frames);
+        let mut played = Played::by(host, guest, FAR_OFF).at_frames_a_second(frames);
 
         let all = |game: &Game| {
             CHANGED.map(|(of, part, field)| ((of, field), is_in(game, of, part, field)))
@@ -339,7 +339,7 @@ fn what_a_verb_does_on_both_stays_from_the_first_though_the_host_tells_of_that_p
     for frames in [30, 60, 144] {
         let [host, guest] = [0, 1].map(|_| begun_with(&format!("{A_ROOM}{A_WORKSHOP}"), WORKS));
 
-        let mut played = Played::by(host, guest, Weather::FAR_OFF).at_frames_a_second(frames);
+        let mut played = Played::by(host, guest, FAR_OFF).at_frames_a_second(frames);
 
         played.is_seated();
         is_told(&mut played.guest, "work");
@@ -368,7 +368,7 @@ fn what_a_verb_does_on_both_stays_from_the_first_though_the_host_tells_of_that_p
 
 #[test]
 fn what_a_script_writes_on_both_is_seen_at_once_and_stays() {
-    let mut played = Played::by(begun(), begun(), Weather::FAR_OFF);
+    let mut played = Played::by(begun(), begun(), FAR_OFF);
 
     played.is_seated();
     is_told(&mut played.guest, "both");
@@ -386,7 +386,7 @@ fn what_a_script_writes_on_both_is_seen_at_once_and_stays() {
 
 #[test]
 fn what_scripts_write_is_noted_only_while_a_host_has_the_last_word() {
-    let mut played = Played::by(begun(), begun(), Weather::FAR_OFF);
+    let mut played = Played::by(begun(), begun(), FAR_OFF);
 
     played.is_seated();
 

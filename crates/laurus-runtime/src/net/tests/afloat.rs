@@ -2,7 +2,7 @@ use laurus_physics::{Body, Fluid, Solid};
 use laurus_scene::{Id, Tide, Water, Whole, Wind, Written};
 
 use super::{
-    middle::Weather,
+    middle::FOUL,
     played::{A_FRAME, Played, at, begun, entity, floor, id, shown, someone},
 };
 use crate::game::Game;
@@ -78,7 +78,7 @@ fn who_joined_sees_what_floats_ride_the_very_waves_it_rode_on_the_host() {
 
     blows(&mut guest);
 
-    let mut played = Played::by(host, guest, Weather::FOUL);
+    let mut played = Played::by(host, guest, FOUL);
 
     played.is_seated();
     played.frames(120);

@@ -5,7 +5,7 @@ use laurus_scene::{Place, Scene};
 
 use super::{
     leaves,
-    middle::Weather,
+    middle::FAR_OFF,
     played::{Played, entity, place, presses, shown},
 };
 use crate::{driving::standing, game::Game};
@@ -81,7 +81,7 @@ fn begun(scene: &str) -> Game {
 
 fn two_in_a_yard(also: &str) -> Played {
     let scene = format!("{A_YARD}{also}");
-    let mut played = Played::by(begun(&scene), begun(&scene), Weather::FAR_OFF);
+    let mut played = Played::by(begun(&scene), begun(&scene), FAR_OFF);
 
     played.is_seated();
     played.frames(60);
@@ -605,7 +605,7 @@ fn a_car_of_who_joined_left_against_a_crate_stays_as_still_as_the_host_has_it() 
 #[test]
 fn a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_driving_and_dropping_out() {
     let scene = format!("{A_YARD}{A_CRATE}");
-    let mut played = Played::by(begun(&scene), begun(&scene), Weather::FAR_OFF);
+    let mut played = Played::by(begun(&scene), begun(&scene), FAR_OFF);
 
     played.host.record();
     played.is_seated();
@@ -687,7 +687,7 @@ view = {}
 
 #[test]
 fn who_joined_sails_a_boat_whose_screw_turns_where_they_sit_and_ends_where_the_host_has_it() {
-    let mut played = Played::by(begun(A_LAKE), begun(A_LAKE), Weather::FAR_OFF);
+    let mut played = Played::by(begun(A_LAKE), begun(A_LAKE), FAR_OFF);
 
     played.is_seated();
     played.frames(120);
@@ -736,7 +736,7 @@ fn who_joined_sails_a_boat_whose_screw_turns_where_they_sit_and_ends_where_the_h
 
 #[test]
 fn the_screw_of_a_boat_the_host_sails_turns_for_who_joined() {
-    let mut played = Played::by(begun(A_LAKE), begun(A_LAKE), Weather::FAR_OFF);
+    let mut played = Played::by(begun(A_LAKE), begun(A_LAKE), FAR_OFF);
 
     played.is_seated();
 

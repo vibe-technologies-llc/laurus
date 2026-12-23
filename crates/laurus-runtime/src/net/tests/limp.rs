@@ -5,7 +5,7 @@ use laurus_platform::{Key as Pressed, Press};
 use laurus_scene::{Id, Model, Scene, Written};
 
 use super::{
-    middle::Weather,
+    middle::FOUL,
     played::{Played, at, entity, floor, id, place, presses, someone},
 };
 use crate::{
@@ -57,7 +57,7 @@ fn two_with_bodies() -> Played {
                 (id("body-2"), body_of(Some("someone-2"), [0.0; 3])),
             ])
     };
-    let mut played = Played::by(game_of(entities()), game_of(entities()), Weather::FOUL);
+    let mut played = Played::by(game_of(entities()), game_of(entities()), FOUL);
 
     played.is_seated();
     played

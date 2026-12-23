@@ -5,7 +5,7 @@ use laurus_scene::{Place, Scene};
 use laurus_script::{Said, Scripts, Telling, Told};
 
 use super::{
-    middle::Weather,
+    middle::FOUL,
     played::{A_FRAME, Played, entity, place, presses},
 };
 use crate::game::Game;
@@ -105,7 +105,7 @@ fn played_after_a_walk() -> (Played, Vec<Track>) {
     }
 
     let before = trodden(&host);
-    let mut played = Played::by(host, in_snow(), Weather::FOUL);
+    let mut played = Played::by(host, in_snow(), FOUL);
 
     played.is_seated();
 

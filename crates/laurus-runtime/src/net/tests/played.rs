@@ -3,6 +3,7 @@ use std::{fs, thread::sleep, time::Duration};
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_input::Player;
+use laurus_net::Conditions;
 use laurus_physics::{Body, Doing, Solid, Walker, Walking};
 use laurus_platform::{Event, Key as Pressed, Position, Press};
 use laurus_scene::{Id, Known, Place, Registry, Scene, Standing, View, Written};
@@ -10,7 +11,7 @@ use laurus_script::{Faults, Script, Scripts};
 
 use super::{
     Scratch, hosted, joins, leaves,
-    middle::{Middle, Weather},
+    middle::{FAIR, FOUL, Middle},
 };
 use crate::{
     game::{Bound, Game, Seat},
@@ -21,6 +22,7 @@ use crate::{
     person::Person,
     regions::{Regions, with_the_regions},
     scenario::Scenario,
+    sketches::Sketches,
 };
 
 pub const A_FRAME: Duration = Duration::from_nanos(16_666_667);
@@ -106,12 +108,13 @@ pub struct Played {
 }
 
 impl Played {
-    pub fn by(mut host: Game, mut guest: Game, weather: Weather) -> Self {
+    pub fn by(mut host: Game, mut guest: Game, network: Conditions) -> Self {
         let (port, expects) = hosted(&mut host);
 
-        let middle = Middle::toward((port, expects), weather);
+        let middle = Middle::toward((port, expects));
 
         joins(&mut guest, (middle.port(), expects));
+        guest.world.resource_mut::<Net>().goes_over(network);
 
         Self {
             host,
@@ -132,6 +135,7 @@ impl Played {
         self.host.advance(self.a_frame);
         self.middle.passes(self.a_frame);
         self.guest.advance(self.a_frame);
+        self.middle.passes_on();
 
         for game in [&mut self.host, &mut self.guest] {
             with_the_regions(&mut game.world, Regions::follow_with_no_picture);
@@ -206,7 +210,7 @@ pub fn presses(game: &mut Game, key: Pressed, press: Press) {
         .hear(&Event::Key { key, press });
 }
 
-fn two_on_a_floor(weather: Weather) -> Played {
+fn two_on_a_floor(network: Conditions) -> Played {
     let entities = || {
         [floor()]
             .into_iter()
@@ -214,12 +218,12 @@ fn two_on_a_floor(weather: Weather) -> Played {
             .chain(someone(2, [3.0, 0.0, 0.0]))
     };
 
-    Played::by(begun(entities(), ""), begun(entities(), ""), weather)
+    Played::by(begun(entities(), ""), begun(entities(), ""), network)
 }
 
 #[test]
 fn who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them() {
-    let mut played = two_on_a_floor(Weather::FOUL);
+    let mut played = two_on_a_floor(FOUL);
 
     played.is_seated();
 
@@ -287,7 +291,7 @@ fn who_joined_goes_the_frame_they_press_and_ends_where_the_host_has_them() {
     );
 }
 
-fn two_nimble_beside_a_wall(weather: Weather, runs: u32) -> Played {
+fn two_nimble_beside_a_wall(network: Conditions, runs: u32) -> Played {
     let entities = || {
         let nimble = Walker {
             keeps: 1.8,
@@ -320,12 +324,12 @@ fn two_nimble_beside_a_wall(weather: Weather, runs: u32) -> Played {
             .chain(someone(3 - runs, [0.0; 3]))
     };
 
-    Played::by(begun(entities(), ""), begun(entities(), ""), weather)
+    Played::by(begun(entities(), ""), begun(entities(), ""), network)
 }
 
 #[test]
 fn who_joined_is_told_which_side_a_wall_is_on_that_another_runs_along() {
-    let mut played = two_nimble_beside_a_wall(Weather::FOUL, 1);
+    let mut played = two_nimble_beside_a_wall(FOUL, 1);
     let mut walls = Vec::new();
 
     played.is_seated();
@@ -358,7 +362,7 @@ fn who_joined_is_told_which_side_a_wall_is_on_that_another_runs_along() {
 
 #[test]
 fn who_joined_slides_and_runs_along_a_wall_and_ends_where_the_host_has_them() {
-    let mut played = two_nimble_beside_a_wall(Weather::FOUL, 2);
+    let mut played = two_nimble_beside_a_wall(FOUL, 2);
 
     played.is_seated();
 
@@ -427,7 +431,7 @@ fn is_shoved(game: &mut Game, text: &str, by: DVec3) {
 
 #[test]
 fn a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once() {
-    let mut played = two_on_a_floor(Weather::FOUL);
+    let mut played = two_on_a_floor(FOUL);
 
     played.is_seated();
     presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
@@ -451,7 +455,7 @@ fn a_small_error_is_put_right_without_a_jump_and_a_large_one_at_once() {
 
 #[test]
 fn what_others_move_goes_evenly_between_the_moments_it_is_told_a_little_in_the_past() {
-    let mut played = two_on_a_floor(Weather::FOUL);
+    let mut played = two_on_a_floor(FOUL);
 
     played.is_seated();
     presses(&mut played.host, Pressed::KeyW, Press::Pressed);
@@ -522,7 +526,7 @@ fn leads(player, seconds) {
 }
 "#;
 
-fn carts(weather: Weather) -> Played {
+fn carts(network: Conditions) -> Played {
     let entities = || {
         [
             (id("cart-1"), Written::default().with(&at([0.0; 3]))),
@@ -530,12 +534,12 @@ fn carts(weather: Weather) -> Played {
         ]
     };
 
-    Played::by(begun(entities(), CARTS), begun(entities(), CARTS), weather)
+    Played::by(begun(entities(), CARTS), begun(entities(), CARTS), network)
 }
 
 #[test]
 fn what_a_script_leads_by_who_plays_moves_for_them_at_once_and_ends_where_the_host_has_it() {
-    let mut played = carts(Weather::FOUL);
+    let mut played = carts(FOUL);
 
     played.is_seated();
 
@@ -574,7 +578,7 @@ fn a_host_replayed_from_its_tape_ends_where_it_did_with_who_joined_walking() {
             .chain(someone(1, [0.0; 3]))
             .chain(someone(2, [3.0, 0.0, 0.0]))
     };
-    let mut played = two_on_a_floor(Weather::FOUL);
+    let mut played = two_on_a_floor(FOUL);
 
     played.host.record();
     played.is_seated();
@@ -624,7 +628,7 @@ fn who_joined_is_told_of_what_they_near_and_keeps_nothing_that_is_gone_on_the_ho
     let mut played = Played::by(
         begun(entities(), ""),
         begun(entities().chain([strange]), ""),
-        Weather::FOUL,
+        FOUL,
     );
 
     played.is_seated();
@@ -673,7 +677,7 @@ fn one_whose_game_has_other_parts_is_refused_and_told_nothing_and_both_know_why(
     joins(&mut guest, at);
 
     let mut played = Played {
-        middle: Middle::toward(at, Weather::FAIR),
+        middle: Middle::toward(at),
         host,
         guest,
         a_frame: A_FRAME,
@@ -711,7 +715,7 @@ fn when_the_host_is_gone_the_world_of_who_joined_goes_on_by_itself_and_they_walk
                     .with(&Body::default()),
             )])
     };
-    let mut played = Played::by(begun(entities(), ""), begun(entities(), ""), Weather::FAIR);
+    let mut played = Played::by(begun(entities(), ""), begun(entities(), ""), FAIR);
 
     played.is_seated();
 
@@ -796,7 +800,7 @@ fn a_region_comes_on_the_host_as_who_joined_nears_it_and_is_told_to_them() {
             .game
     });
 
-    let mut played = Played::by(host, guest, Weather::FAIR);
+    let mut played = Played::by(host, guest, FAIR);
     let has_the_mill = |played: &Played| {
         [&played.host, &played.guest].map(|game| entity(game, "village/mill").is_some())
     };
@@ -820,4 +824,59 @@ fn a_region_comes_on_the_host_as_who_joined_nears_it_and_is_told_to_them() {
 
     assert!(played.until(|played| has_the_mill(played) == [false; 2]));
     assert!(entity(&played.guest, "village").is_some());
+}
+
+#[test]
+fn over_every_kind_of_network_the_game_goes_on_and_what_who_joined_plays_moves_at_once() {
+    for (kind, conditions) in Conditions::KINDS {
+        let mut played = two_on_a_floor(conditions);
+
+        played.is_seated();
+        presses(&mut played.guest, Pressed::KeyW, Press::Pressed);
+
+        let from = place(&played.guest, "someone-2");
+
+        played.frames(2);
+
+        assert!(
+            place(&played.guest, "someone-2").z < from.z - 1e-3,
+            "{kind}"
+        );
+
+        played.frames(120);
+        presses(&mut played.guest, Pressed::KeyW, Press::Released);
+        played.frames(120);
+
+        let [here, there] = [&played.guest, &played.host].map(|game| place(game, "someone-2"));
+        let measured = played
+            .guest
+            .world
+            .resource::<Net>()
+            .says_how_the_network_is();
+
+        assert!((here - there).length() < 2e-3, "{kind}: {here} {there}");
+        assert!((here - from).length() > 1.0, "{kind}: {here} {from}");
+        assert!(measured.ends_with("% lost"), "{kind}: {measured}");
+    }
+}
+
+#[test]
+fn how_the_network_is_stands_among_what_is_watched_only_where_sketches_are_shown() {
+    let watched = |game: &Game| -> Vec<String> {
+        game.world
+            .resource::<Sketches>()
+            .watched()
+            .map(|(name, says)| format!("{name}: {says}"))
+            .collect()
+    };
+    let mut played = two_on_a_floor(Conditions::POOR);
+
+    played.host.shows_sketches(true);
+    played.is_seated();
+
+    let told = watched(&played.host);
+
+    assert!(watched(&played.guest).is_empty());
+    assert_eq!(told.len(), 1);
+    assert!(told[0].starts_with("network: player 2: "), "{told:?}");
 }

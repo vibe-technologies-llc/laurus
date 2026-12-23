@@ -8,6 +8,7 @@ use laurus_audio::HeardThrough;
 use laurus_color::Dichromacy;
 use laurus_input::{Binding, DEAD_ZONE, NamedPad, Picking, Source, WIDEST_DEAD_ZONE};
 use laurus_interface::{Sees, Speech};
+use laurus_net::Conditions;
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Model, Traced};
 use laurus_scene::Project;
@@ -262,6 +263,17 @@ pub const KEEPS_TO_THE_KEYBOARD: Setting = Setting::toggle(
     "Player 1 keeps to the keyboard",
     false,
 );
+pub const NETWORK: Setting = Setting {
+    key: "network",
+    label: "Network",
+    kind: Kind::Choice(&[
+        Conditions::KINDS[0].0,
+        Conditions::KINDS[1].0,
+        Conditions::KINDS[2].0,
+        Conditions::KINDS[3].0,
+    ]),
+    default: 0.0,
+};
 pub const VIEW_MOVES: Setting = Setting::volume("view_moves", "View movement");
 
 impl Page {
@@ -437,6 +449,13 @@ impl Setting {
                 .to_owned();
         }
 
+        if self == NETWORK {
+            return Conditions::KINDS
+                .get(value as usize)
+                .map(|(name, _)| capitalized(name))
+                .unwrap_or_default();
+        }
+
         if self == MODEL
             && let Some(model) = model(value)
         {
@@ -515,6 +534,12 @@ pub fn model(chosen: f32) -> Option<Model> {
     let at = (chosen as usize).checked_sub(1)?;
 
     Model::ALL.get(at).copied()
+}
+
+pub fn network(chosen: f32) -> Conditions {
+    Conditions::KINDS
+        .get(chosen as usize)
+        .map_or(Conditions::NONE, |(_, conditions)| *conditions)
 }
 
 pub fn times_larger(chosen: f32) -> f32 {

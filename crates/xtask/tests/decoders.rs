@@ -659,6 +659,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus/src/asked.rs", LeftOut(GivenByThePerson)),
     ("laurus/src/log.rs", LeftOut(GivenByThePerson)),
+    ("laurus/src/network.rs", LeftOut(GivenByThePerson)),
 ];
 
 fn is_looked_at(within: &Path) -> bool {

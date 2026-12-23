@@ -14,13 +14,14 @@ paths:
   - "crates/laurus-runtime/tests/sketching.rs"
   - "crates/laurus-scene/src/project.rs"
   - "crates/laurus/src/looking.rs"
+  - "crates/laurus/src/network.rs"
   - "scenes/sketches.toml"
   - "scenes/scripts/sketches.rhai"
 ---
 
 # While a game is made
 
-What whoever makes a game has over it as it plays, and nobody who only plays it does: what its scripts draw and watch, and a console.
+What whoever makes a game has over it as it plays, and nobody who only plays it does: what its scripts draw and watch, a console, and a network made worse on purpose (`net.md`).
 
 ## Who has it
 
@@ -45,6 +46,7 @@ What whoever makes a game has over it as it plays, and nobody who only plays it 
   slowed game shows it longer (`what_is_drawn_for_some_seconds_is_there_as_long_at_any_frame_rate_and_gone_after`).
 - **With an entity, for a frame, it stands where that entity is shown** and not where the last step left it, so it does not run ahead of a
   moving thing between steps (`Anchor`); for some seconds it stays where it was drawn, as a trace of what happened there.
+- **The engine watches one thing itself**: `network`, in a game played with others, as measured (`net.md`).
 - **At most `MOST_LINES` live at once, `MOST_WORDS` words and `MOST_WATCHED` values**, a box being twelve lines and a ball 72 of them. What is past that is left out, the
   corner says so for as long as it is so, and the log once. It is no refusal: a script does not stop for what only its maker sees.
 - **A value is written to be read at a glance**: three decimals, an entity by its id, sixteen of a list and no more than 200 letters.

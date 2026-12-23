@@ -1,7 +1,7 @@
 use laurus_scene::{Id, Lamp, Place, Scene, Unfolded, Written};
 
 use super::{
-    middle::Weather,
+    middle::FAR_OFF,
     played::{Played, at, begun, entity, floor, id, place, someone},
 };
 use crate::{
@@ -33,11 +33,7 @@ fn what_is_changed_in_a_game_others_joined_is_changed_for_them_too() {
         ..Scene::default()
     };
     let mut after = before.clone();
-    let mut played = Played::by(
-        begun(entities.clone(), ""),
-        begun(entities, ""),
-        Weather::FAR_OFF,
-    );
+    let mut played = Played::by(begun(entities.clone(), ""), begun(entities, ""), FAR_OFF);
 
     played.is_seated();
 

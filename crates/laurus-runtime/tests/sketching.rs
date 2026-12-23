@@ -1,8 +1,8 @@
 use std::{fs, path::Path, time::Duration};
 
 use laurus_runtime::{
-    Bound, Capture, Event, Filming, Game, Gpu, Key, Press, Size, Stage, captured, exported,
-    scene_asked_for,
+    Bound, Capture, Error, Event, Filming, Game, Gpu, Key, NetworkConditions, Press, Role, Size,
+    Stage, captured, exported, network_played_over, scene_asked_for,
 };
 
 use crate::{
@@ -225,4 +225,51 @@ fn a_scene_played_in_the_editor_keeps_showing_sketches_until_it_is_told_not_to()
 
     assert!(stage.are_sketches_shown());
     assert_eq!(red_pixels(&gpu, &mut stage, &into), 0);
+}
+
+#[test]
+fn a_bad_network_is_only_for_a_game_that_is_made_whether_it_is_asked_for_or_remembered() {
+    for (project, has_aids) in [
+        (PROJECT.to_owned(), false),
+        (format!("{PROJECT}making_aids = true\n"), true),
+    ] {
+        let scratch = Scratch::with_a_scene();
+        let folders = scratch.folders();
+        let folder = written(&scratch, &project);
+        let export = scratch.path("export");
+        let asked = Some(NetworkConditions::FAR);
+
+        fs::create_dir_all(&folders.settings).expect("a folder of settings");
+        fs::write(
+            folders.settings.join("preferences.toml"),
+            "laurus = \"preferences\"\nversion = 1\nnetwork = \"poor\"\n",
+        )
+        .expect("preferences");
+        exported(&folder, &export, &folders, &scratch.path("program")).expect("an export");
+
+        let made = folder.join("first.toml");
+        let played = scene_asked_for(&export.join("game.laurus")).expect("the scene it opens");
+        let joins = Role::Joins {
+            at: ([127, 0, 0, 1], 7337).into(),
+            expects: None,
+        };
+        let over = |scene: &Path, asked| network_played_over(joins, scene, asked, &folders);
+        let hosted = network_played_over(Role::Hosts { port: 0 }, &made, None, &folders);
+
+        assert_eq!(hosted.ok(), Some(NetworkConditions::NONE));
+
+        assert_eq!(over(&made, asked).ok(), asked);
+        assert_eq!(over(&made, None).ok(), Some(NetworkConditions::POOR));
+
+        if has_aids {
+            assert_eq!(over(&played, asked).ok(), asked);
+            assert_eq!(over(&played, None).ok(), Some(NetworkConditions::POOR));
+        } else {
+            assert!(matches!(
+                over(&played, asked),
+                Err(Error::NotBeingMade { scene }) if scene == played
+            ));
+            assert_eq!(over(&played, None).ok(), Some(NetworkConditions::NONE));
+        }
+    }
 }

@@ -2,7 +2,10 @@ use std::{collections::BTreeSet, time::Duration};
 
 use egui::{FontId, Rect, vec2};
 use laurus_platform::{Key, Modifiers, PadModel, Size, WiredPad};
-use laurus_runtime::{Template, settings::Page};
+use laurus_runtime::{
+    Template,
+    settings::{NETWORK, Page},
+};
 use laurus_scene::{Material, Part as _, Registry};
 use tracing::Level;
 
@@ -529,6 +532,37 @@ fn nothing_slides_once_less_motion_is_asked_for() {
     driven.frame(&[]);
 
     assert_eq!(takes(&driven), 0.0);
+}
+
+#[test]
+fn the_network_a_joined_game_goes_over_is_chosen_among_the_settings_of_the_game_and_put_back() {
+    let Some(mut driven) = Driven::new("network-chosen") else {
+        return;
+    };
+
+    driven.editor.settings.opens_at(Section::Network);
+    driven.settles();
+
+    assert!(
+        driven
+            .finds("0 ms each way, 0 ms more or less, 0% lost, 0% twice")
+            .is_some()
+    );
+
+    driven.click_on("Poor");
+    driven.settles();
+
+    assert_eq!(driven.stage.setting(NETWORK), 2.0);
+    assert!(
+        driven
+            .finds("60 ms each way, 25 ms more or less, 3% lost, 0.5% twice")
+            .is_some()
+    );
+
+    driven.click_on("Restore defaults");
+    driven.settles();
+
+    assert_eq!(driven.stage.setting(NETWORK), NETWORK.default);
 }
 
 #[test]

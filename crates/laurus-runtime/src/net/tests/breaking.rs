@@ -8,7 +8,7 @@ use laurus_scene::{
 };
 
 use super::{
-    middle::Weather,
+    middle::FOUL,
     played::{Played, at, entity, floor, id, shown, someone},
 };
 use crate::{
@@ -131,7 +131,7 @@ fn a_scene_of_cards() -> Game {
 
 #[test]
 fn flat_things_struck_on_the_host_break_for_who_joined_into_the_pieces_the_host_has() {
-    let mut played = Played::by(a_scene_of_cards(), a_scene_of_cards(), Weather::FOUL);
+    let mut played = Played::by(a_scene_of_cards(), a_scene_of_cards(), FOUL);
 
     played.is_seated();
 
@@ -224,7 +224,7 @@ fn pieces_that_broke_again_on_the_host_are_the_same_smaller_ones_for_who_joined(
     };
     let [host, guest] = [(), ()].map(|()| a_crate_overhead(breaks.clone()));
 
-    let mut played = Played::by(host, guest, Weather::FOUL);
+    let mut played = Played::by(host, guest, FOUL);
 
     played.is_seated();
     played.frames(720);
@@ -289,7 +289,7 @@ fn marks_hang_from(game: &mut Game) -> BTreeMap<Id, Id> {
 
 #[test]
 fn a_mark_on_a_wall_that_breaks_hangs_from_the_same_piece_for_who_joined() {
-    let mut played = Played::by(game(false), game(false), Weather::FOUL);
+    let mut played = Played::by(game(false), game(false), FOUL);
 
     played.is_seated();
 
@@ -332,7 +332,7 @@ fn a_mark_on_a_wall_that_breaks_hangs_from_the_same_piece_for_who_joined() {
 }
 
 fn breaks_alike_on_both(is_flat: bool, impulse: DVec3) {
-    let mut played = Played::by(game(is_flat), game(is_flat), Weather::FOUL);
+    let mut played = Played::by(game(is_flat), game(is_flat), FOUL);
 
     played.is_seated();
 
@@ -470,11 +470,7 @@ fn a_lit_tank_over_a_pond() -> Game {
 
 #[test]
 fn for_who_joined_a_lamp_goes_out_a_tank_drains_and_pieces_float_as_on_the_host() {
-    let mut played = Played::by(
-        a_lit_tank_over_a_pond(),
-        a_lit_tank_over_a_pond(),
-        Weather::FOUL,
-    );
+    let mut played = Played::by(a_lit_tank_over_a_pond(), a_lit_tank_over_a_pond(), FOUL);
 
     played.is_seated();
 

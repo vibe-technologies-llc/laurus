@@ -305,6 +305,18 @@ fn in_a_sketch_book(world: &mut World, does: impl FnOnce(&mut Sketches)) {
     }
 }
 
+pub fn the_engine_watches(world: &mut World, name: &str, says: impl FnOnce() -> String) {
+    in_a_sketch_book(world, |sketches| {
+        sketches.watches(
+            name.to_owned(),
+            Watched {
+                says: shortened(&says()),
+                lasts: Lasts::AFrame,
+            },
+        );
+    });
+}
+
 pub fn a_frame_begins(world: &mut World) {
     let shown = shown_by_now(world);
 

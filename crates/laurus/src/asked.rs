@@ -6,11 +6,14 @@ use std::{
 };
 
 use laurus_runtime::{
-    Block, Brand, Language, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role,
-    SAMPLES, Sample, UpscaledBy, settings::understood,
+    Block, Brand, Language, Latency, Lighting, MeetingCode, NetworkConditions, OnShow, PORT, Plain,
+    Plant, Role, SAMPLES, Sample, UpscaledBy, settings::understood,
 };
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    network::network,
+};
 
 pub const SCENES: &str = "scenes";
 const EXPORT: &str = "export";
@@ -33,7 +36,8 @@ const COLOUR_OF_A_BLOCK: [u8; 3] = [0xd8, 0xd4, 0xcc];
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler dlss|fsr|xess|laurus]
        [--language code] [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
-laurus serve <scene> [--port n]
+       [--network none|good|poor|far|delay=ms,jitter=ms,lost=percent,twice=percent]
+laurus serve <scene> [--port n] [--network ...]
 laurus rendezvous [--port n]
 laurus new <folder>
 laurus export [project] [--out folder]
@@ -170,6 +174,13 @@ and says the address and the key it answers by. --hosts plays it in a window and
 it too; --join plays the game of whoever serves or hosts at that address, or of whoever has the
 code of six letters it is given. What the host's world becomes is what each who joined sees, and
 what they hold is played there as one more player.
+--network makes the network worse on purpose, to see a game being made as one plays it far off: what
+is sent and what is heard is each held back, lost or doubled, so one side set so is enough. good is
+a good line across a country (20 ms each way, 3 more or less, 0.1% lost), poor a poor one (60 ms, 25,
+3%), far another continent over a line that loses much (150 ms, 20, 5%). Numbers say another, as
+delay=80,jitter=15,lost=2.5,twice=1, or change one of a kind, as far,lost=0. Without it a game
+that is joined goes by the network chosen in the editor's settings, and none leaves it as it is for a
+run. An export has none of it unless its project says making_aids = true.
 Rendezvous gives hosts a code for others to find them by, and passes on what cannot go straight
 between them, unread. No rendezvous is named for anyone: --rendezvous says the address of one for
 a run, and rendezvous = \"address:port\" in preferences.toml for every run. With one set, --hosts
@@ -289,6 +300,7 @@ pub enum Asked {
     Serve {
         scene: PathBuf,
         port: u16,
+        conditions: Option<NetworkConditions>,
     },
 
     Rendezvous {
@@ -299,6 +311,7 @@ pub enum Asked {
         frames: Option<u32>,
         is_unpaced: bool,
         network: Option<Wants>,
+        conditions: Option<NetworkConditions>,
         rendezvous: Option<SocketAddr>,
         scene: Option<PathBuf>,
         view: Option<String>,
@@ -361,6 +374,7 @@ struct Options {
     join: Option<Wants>,
     rendezvous: Option<SocketAddr>,
     hosts: bool,
+    conditions: Option<NetworkConditions>,
     colour: Option<[u8; 3]>,
     top: Option<[u8; 3]>,
     glows: f32,
@@ -374,6 +388,14 @@ impl Options {
                 port: self.port.unwrap_or(PORT),
             })
         })
+    }
+
+    fn conditions_played_over(&self) -> Result<Option<NetworkConditions>> {
+        if self.conditions.is_some() && self.network().is_none() {
+            return Err(Error::NetworkOfNobody);
+        }
+
+        Ok(self.conditions)
     }
 }
 
@@ -562,6 +584,8 @@ impl Options {
                     options.join = Some(joined(&asked)?);
                 }
 
+                "--network" => options.conditions = Some(network(&value()?)?),
+
                 "--rendezvous" => {
                     let asked = value()?;
 
@@ -713,6 +737,7 @@ impl Asked {
             ["serve", named] => Ok(Self::Serve {
                 scene: scene(named),
                 port: options.port.unwrap_or(PORT),
+                conditions: options.conditions,
             }),
 
             ["rendezvous"] => Ok(Self::Rendezvous {
@@ -770,6 +795,7 @@ impl Asked {
                 frames: options.frames,
                 is_unpaced: options.is_unpaced,
                 network: options.network(),
+                conditions: options.conditions_played_over()?,
                 rendezvous: options.rendezvous,
                 scene: None,
                 view: options.view,
@@ -855,6 +881,7 @@ impl Asked {
                 frames: options.frames,
                 is_unpaced: options.is_unpaced,
                 network: options.network(),
+                conditions: options.conditions_played_over()?,
                 rendezvous: options.rendezvous,
                 scene: Some(scene(named)),
                 view: options.view,
@@ -876,8 +903,8 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     use laurus_runtime::{
-        Aspect, Block, Latency, Lighting, MeetingCode, OnShow, PORT, Plain, Plant, Role, SAMPLES,
-        UpscaledBy,
+        Aspect, Block, Latency, Lighting, MeetingCode, NetworkConditions, OnShow, PORT, Plain,
+        Plant, Role, SAMPLES, UpscaledBy,
     };
 
     use super::{Asked, Wants};
@@ -893,6 +920,7 @@ mod tests {
             frames: None,
             is_unpaced: false,
             network: None,
+            conditions: None,
             rendezvous: None,
             scene: Some(PathBuf::from(path)),
             view: None,
@@ -945,6 +973,7 @@ mod tests {
             Asked::Serve {
                 scene: PathBuf::from("scenes/bistro.toml"),
                 port: PORT,
+                conditions: None,
             }
         );
         assert_eq!(
@@ -998,6 +1027,39 @@ mod tests {
                 Err(Error::NotAnAddressOrACode { word }) if word == neither
             ));
         }
+    }
+
+    #[test]
+    fn a_bad_network_is_for_who_hosts_joins_or_serves_and_for_nobody_alone() {
+        for line in [
+            "bistro --hosts --network poor",
+            "--network poor --join 192.0.2.4:9000",
+            "bistro --join K7QM2X --network poor",
+        ] {
+            assert!(matches!(
+                asked(line),
+                Ok(Asked::Window {
+                    conditions: Some(NetworkConditions::POOR),
+                    ..
+                })
+            ));
+        }
+
+        assert!(matches!(
+            asked("serve bistro --network far"),
+            Ok(Asked::Serve {
+                conditions: Some(NetworkConditions::FAR),
+                ..
+            })
+        ));
+        assert!(matches!(
+            asked("bistro --network poor"),
+            Err(Error::NetworkOfNobody)
+        ));
+        assert!(matches!(
+            asked("bistro --hosts --network splendid"),
+            Err(Error::NoSuchNetwork { word }) if word == "splendid"
+        ));
     }
 
     #[test]

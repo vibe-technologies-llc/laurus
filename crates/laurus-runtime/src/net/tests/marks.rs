@@ -5,12 +5,13 @@ use bevy_ecs::{
     hierarchy::ChildOf,
 };
 use glam::DVec3;
+use laurus_net::Conditions;
 use laurus_scene::{Decal, Id, Place, Scene, Standing};
 use laurus_script::{Said, Scripts, Telling, Told};
 
 use super::{
     leaves,
-    middle::Weather,
+    middle::{FAIR, FOUL},
     played::{A_FRAME, Played, entity, shown},
 };
 use crate::{
@@ -138,8 +139,8 @@ fn a_range() -> Game {
     game
 }
 
-fn two_at_a_range(weather: Weather, frames_a_second: u32) -> Played {
-    let mut played = Played::by(a_range(), a_range(), weather).at_frames_a_second(frames_a_second);
+fn two_at_a_range(network: Conditions, frames_a_second: u32) -> Played {
+    let mut played = Played::by(a_range(), a_range(), network).at_frames_a_second(frames_a_second);
 
     played.is_seated();
     played
@@ -190,7 +191,7 @@ fn stand(game: &mut Game) -> Vec<DVec3> {
 #[test]
 fn a_mark_on_a_wall_a_crate_that_tumbles_and_a_posed_figure_is_seen_where_the_host_has_it() {
     for frames_a_second in FRAMES_A_SECOND {
-        let mut played = two_at_a_range(Weather::FOUL, frames_a_second);
+        let mut played = two_at_a_range(FOUL, frames_a_second);
 
         for (what, at) in [
             ("throw the crate", 0.0),
@@ -307,7 +308,7 @@ fn left_on_both(
 #[test]
 fn a_mark_the_scripts_of_both_leave_is_one_from_first_to_last_though_each_counts_its_own() {
     for frames_a_second in FRAMES_A_SECOND {
-        let mut played = two_at_a_range(Weather::FOUL, frames_a_second);
+        let mut played = two_at_a_range(FOUL, frames_a_second);
 
         for alone in [-3.0, -4.0] {
             is_told(&mut played.guest, "mark the wall", alone);
@@ -340,7 +341,7 @@ fn a_mark_the_scripts_of_both_leave_is_one_from_first_to_last_though_each_counts
 
 #[test]
 fn several_marks_left_at_once_on_both_are_each_the_one_that_lies_nearest() {
-    let mut played = two_at_a_range(Weather::FOUL, 60);
+    let mut played = two_at_a_range(FOUL, 60);
     let at = [-6.0, 2.0, -2.0, 6.0, 0.0];
 
     is_told(&mut played.guest, "mark the wall", 9.0);
@@ -396,7 +397,7 @@ fn several_marks_left_at_once_on_both_are_each_the_one_that_lies_nearest() {
 #[test]
 fn a_mark_a_script_of_who_joined_leaves_alone_goes_and_the_host_never_hears_of_it() {
     for frames_a_second in FRAMES_A_SECOND {
-        let mut played = two_at_a_range(Weather::FOUL, frames_a_second);
+        let mut played = two_at_a_range(FOUL, frames_a_second);
 
         for what in ["mark the wall", "mark the crate", "mark the figure"] {
             is_told(&mut played.guest, what, 0.2);
@@ -431,7 +432,7 @@ fn left_of_what_fades(game: &mut Game) -> EntityHashMap<f32> {
 
 #[test]
 fn the_first_marks_fade_there_as_on_the_host_once_there_are_too_many() {
-    let mut played = two_at_a_range(Weather::FOUL, 60);
+    let mut played = two_at_a_range(FOUL, 60);
 
     is_told(&mut played.host, "fire", 100.0);
     played.milliseconds(8000);
@@ -493,7 +494,7 @@ fn who_joins_late_sees_the_marks_that_live_and_none_twice() {
     is_told(&mut guest, "mark the wall", 4.0);
     guest.advance(A_FRAME);
 
-    let mut played = Played::by(host, guest, Weather::FOUL);
+    let mut played = Played::by(host, guest, FOUL);
 
     played.is_seated();
     played.milliseconds(2000);
@@ -506,7 +507,7 @@ fn who_joins_late_sees_the_marks_that_live_and_none_twice() {
 
 #[test]
 fn who_joined_counts_the_marks_themselves_once_the_host_is_gone() {
-    let mut played = two_at_a_range(Weather::FAIR, 60);
+    let mut played = two_at_a_range(FAIR, 60);
 
     is_told(&mut played.host, "fire", 300.0);
     played.milliseconds(1600);
@@ -545,7 +546,7 @@ fn bytes_of_a_second_over(played: &mut Played, seconds: u64) -> usize {
 
 #[test]
 fn a_gun_that_leaves_ten_marks_a_second_is_told_in_little_more_than_a_kilobyte_of_it() {
-    let mut played = two_at_a_range(Weather::FAIR, 60);
+    let mut played = two_at_a_range(FAIR, 60);
 
     played.milliseconds(3000);
 
