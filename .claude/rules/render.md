@@ -59,7 +59,10 @@ guard, so what it learnt of probes is read before those are built.
   (`an_outfit_changes_what_one_wears_and_leaves_the_others_as_they_are`). So a changing colour costs a row of the table and no
   word in a material or a placing. An outfit has the textures of what it stands in for, streamed with them, and goes with its parcel.
   What a structure and a tree of glowing triangles are made for is settled at the load: a mesh that will let light through
-  or glow is loaded as if it did (`Model::materials_at_their_farthest`) and redressed to how it rests. What fades by holes or by glass
+  or glow is loaded as if it did (`Model::materials_at_their_farthest`) and redressed to how it rests.
+  **An outfit may be lent instead** (`puts_on_what_is_lent`): its doubles wear materials that another parcel holds, textures and all, so one row
+  is worn by meshes of many parcels and `redress` of the lender is seen on every one. When the lender goes first its doubles wear their own
+  again (`a_mesh_wears_a_material_of_another_parcel_as_long_as_that_is_there`). What fades by holes or by glass
   has every kept map of a lamp's shadow drawn again as it changes (`redressed`).
 - **A placing keeps its slot until it leaves it.** `Placings` are stood, changed and left, not listed anew a frame;
   each change turns a page, so whoever knows the page it saw (`Edition`) is told what has changed since
@@ -85,8 +88,15 @@ guard, so what it learnt of probes is read before those are built.
 - **A texture is read by the set its material says** (`Sets`, three bits a use in the flags): `Laying.by` gives the
   coordinates and the level of that set, from the same triangle and the same width
   (`every_use_of_a_texture_is_read_by_its_own_set_at_the_level_that_set_asks_for`). The colour is always read by the
-  corner's own, so what cuts looks in one place. No shader knows of a moved or turned texture: that is in the
+  corner's own, so what cuts looks in one place. No shader knows of a texture a model moves or turns: that is in the
   coordinates (`asset.md`).
+- **How often a material repeats its pictures and how far it moves them is in its row** (`Laid`), since a project's own is laid on
+  meshes it shares with others: `textureAt` lays the corner's own pair as it is read, so holes, pixels, rays, lamps' shadows and
+  light alike find it (`a_material_lays_its_pictures_as_often_and_as_far_on_as_it_says`,
+  `holes_are_where_a_material_lays_the_picture_they_are_cut_by`). What a mesh has beside that pair is not moved.
+- **A picture of occlusion darkens what is scattered and what is reflected alike** (`openToTheLight`), by its red and as much as the material
+  says (`what_a_picture_says_is_shut_off_from_the_light_is_darker_by_as_much_as_it_counts`). Light that is traced finds what
+  the mesh itself shuts off, so this is for what only a relief shows, and only a person puts it there: a model's own is not read.
 - **What a surface reflects is its index's, by a strength and a colour** (`Reflects`), worked out as the material is
   written where no texture has a say and all channels are alike. Otherwise `REFLECTS_IN_COLOUR` sends the shader to the end of the
   `Material`, which nothing else loads, and the difference is added to the plain answer: as one interpolation between
@@ -590,7 +600,7 @@ size and leaves the jitter to an upscaler after it.
   direct and indirect together, `Mirrored` with its distance where AMD wants it. The visibility of one dominant light,
   as how far the ray went before something shaded it (FP16's largest where nothing did), with the light's direction,
   colour and angular radius: our `Sun` is a share and not a distance. Ambient and specular occlusion, which we do not
-  make and need not ask for.
+  trace apart and need not ask for.
 - A signal may be traced in a checkerboard and packed to half the width, which is what our turns are: paths every
   other pixel.
 - Guides: linear depth, signed (`Away`, turned into its view space); motion in UV from now to before, with the change

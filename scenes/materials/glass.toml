@@ -1,0 +1,9 @@
+laurus = "material"
+version = 1
+
+transmission = 1.0
+roughness = 0.0
+index = 1.5
+filled = true
+left = [0.3, 0.8, 0.5]
+left_after = 0.6

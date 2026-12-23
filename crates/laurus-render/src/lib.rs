@@ -120,8 +120,8 @@ pub use crate::{
     trodden::Trod,
     wanted::Tells,
     world::{
-        ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId,
+        ColoursIn, Cut, Finish, Fitted, INDEX_OF_GLASS, Inside, Lent, Loader, Material, MaterialId,
         MeshId, OutfitId, Parcel, ParcelId, Part, Reflects, RoughnessIn, Shape, Shaped, SkyPicture,
-        StoredShape, StreamedShape, Texels, TextureId, Textured, World,
+        StoredShape, StreamedShape, Texels, TextureId, Textured, Tiling, World,
     },
 };

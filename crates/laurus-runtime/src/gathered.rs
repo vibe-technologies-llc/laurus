@@ -4,12 +4,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{ReadAs, Tags, colours_kept_in, files, links_of};
+use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    Decal, Dress, Flat, Ground, MadeClip, Model, Particles, Registry, Scene, Sky, Sprite, Strewn,
-    Terrain, Tilemap, View, file_of_a_made_clip, name_of_a_made_clip,
+    Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles, Registry,
+    Scene, Sky, Sprite, Strewn, Terrain, Tilemap, View, Wears, file_of_a_made_clip,
+    name_of_a_made_clip,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -19,6 +20,7 @@ use crate::{
     export::GAME,
     films::Video,
     game::Game,
+    materials::{material_among, pictures_of_a_material},
     models::{broken::looked_through_as_written, made::FilesOfClips},
     motion::Motion,
     packs::{PACKS, is_a_pack, is_cooked},
@@ -52,7 +54,7 @@ pub struct Gathered {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Is {
-    Scene,
+    Authored,
     Model,
     Script,
     MadeClip,
@@ -70,7 +72,7 @@ fn kind_of(path: &Path) -> Is {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("gltf" | "glb") => Is::Model,
         Some("toml") if name_of_a_made_clip(path).is_some() => Is::MadeClip,
-        Some("toml") => Is::Scene,
+        Some("toml") => Is::Authored,
         Some("rhai") => Is::Script,
         _ => Is::Plain,
     }
@@ -162,6 +164,10 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             let sprite = entity.part::<Sprite>().unwrap_or_default();
             let tilemap = entity.part::<Tilemap>().unwrap_or_default();
             let decal = entity.part::<Decal>().unwrap_or_default();
+            let worn = entity
+                .part::<Model>()
+                .map(|model| Wears::read(&model.wears))
+                .unwrap_or_default();
 
             [
                 Some(terrain.heights),
@@ -196,8 +202,11 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                     .part::<View>()
                     .and_then(|view| table_of_a_view(&view).map(str::to_owned)),
             ]
+            .into_iter()
+            .flatten()
+            .chain(worn.files().map(str::to_owned))
+            .collect::<Vec<_>>()
         })
-        .flatten()
         .filter(|file| !file.is_empty())
         .chain(sky_pictured_in(scene))
         .collect()
@@ -332,10 +341,8 @@ impl Gathering<'_> {
             .collect()
     }
 
-    fn read(&self, path: &Path) -> Option<Scene> {
-        let text = files::read_to_string(path).ok()?;
-
-        Scene::read(&text, &self.registry)
+    fn read(&self, path: &Path, text: &str) -> Option<Scene> {
+        Scene::read(text, &self.registry)
             .inspect_err(|error| {
                 if !matches!(error, laurus_scene::Error::NotOfItsKind { .. }) {
                     tracing::warn!(
@@ -361,8 +368,86 @@ impl Gathering<'_> {
             .ok()
     }
 
-    fn scene(&mut self, path: &Path) {
-        let Some(scene) = self.read(path) else {
+    fn authored(&mut self, path: &Path) {
+        let Ok(text) = files::read_to_string(path) else {
+            return;
+        };
+
+        if MaterialFile::is_one(&text) {
+            self.material(path, &text);
+        } else {
+            self.scene(path, &text);
+        }
+    }
+
+    fn material(&mut self, path: &Path, text: &str) {
+        let roots = self.roots_around(path);
+        let itself = path.display().to_string();
+
+        let resolved = material_among(&itself, &BTreeMap::new(), |file| {
+            if file == itself {
+                return Ok(path.to_owned());
+            }
+
+            found_among(&roots, file).ok_or_else(|| Error::NoSuchFile { path: file.into() })
+        });
+
+        match resolved {
+            Ok(resolved) => self.cooks_the_pictures_of(&resolved.material, &roots),
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                material = %path.display(),
+                "a material makes no sense, and what it asks for is not all known"
+            ),
+        }
+
+        let Ok(file) = MaterialFile::read(text) else {
+            return;
+        };
+        let asked_for = pictures_of_a_material(file.says())
+            .map(|(file, _)| file)
+            .into_iter()
+            .chain([file.says().after.as_str()])
+            .filter(|file| !file.is_empty())
+            .map(str::to_owned)
+            .collect();
+
+        self.takes_what_is_asked_for(&roots, asked_for);
+    }
+
+    fn cooks_the_pictures_of(&mut self, material: &Material, roots: &[Roots]) {
+        let found = pictures_of_a_material(material).map(|(file, role)| {
+            found_among(roots, file)
+                .filter(|_| !file.is_empty())
+                .map(|found| (file, found, role))
+        });
+        let are_of_two_spaces = match &found {
+            [Some((_, colour, _)), .., Some((_, glow, _))] => are_of_two_spaces([colour, glow]),
+            _ => false,
+        };
+
+        for (file, found, role) in found.into_iter().flatten() {
+            let heeded = ReadAs::from(role);
+
+            let into_the_working_space = (are_of_two_spaces
+                && matches!(role, Role::Colour | Role::CutColour { .. }))
+            .then_some(ReadAs {
+                tags: Tags::IntoTheWorkingSpace,
+                ..heeded
+            });
+
+            for read_as in [heeded].into_iter().chain(into_the_working_space) {
+                self.gathered
+                    .pictures
+                    .entry((found.clone(), read_as))
+                    .or_insert_with(|| file.to_owned());
+            }
+        }
+    }
+
+    fn scene(&mut self, path: &Path, text: &str) {
+        let Some(scene) = self.read(path, text) else {
             return;
         };
 
@@ -444,7 +529,7 @@ impl Gathering<'_> {
         self.gathered.plain.insert(name, path.clone());
 
         match is {
-            Is::Scene => self.scene(&path),
+            Is::Authored => self.authored(&path),
 
             Is::Script => {
                 let named = files::read_to_string(&path)

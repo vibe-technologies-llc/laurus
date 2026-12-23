@@ -114,6 +114,9 @@ public struct Material
     public float3 reflected;
     public uint strengthTexture;
     public uint reflectedTexture;
+    public uint occlusionTexture;
+    public float occlusion;
+    public float4 laid;
 };
 
 [[vk::binding(1, 0)]] public StructuredBuffer<uint> heap;
@@ -503,11 +506,12 @@ public float3 gridPlace(uint corners, uint index)
     return float3(stepped(first, 0), stepped(first, 16), stepped(heap[at + 1], 0));
 }
 
-public float2 textureAt(uint corners, uint index)
+public float2 textureAt(Instance instance, uint index)
 {
-    uint at = corners + index * WORDS_OF_A_CORNER;
+    uint at = instance.corners + index * WORDS_OF_A_CORNER;
+    float4 laid = materials[instance.material].laid;
 
-    return float2(asfloat(heap[at + 3]), asfloat(heap[at + 4]));
+    return float2(asfloat(heap[at + 3]), asfloat(heap[at + 4])) * laid.xy + laid.zw;
 }
 
 public uint3 cornersOf(Instance instance, uint triangle)
@@ -542,7 +546,7 @@ Corner cornerOf(Instance instance, uint index)
 
     corner.tangent = first * cos(angle) + second * sin(angle);
     corner.handed = signed(turn);
-    corner.at = textureAt(instance.corners, index);
+    corner.at = textureAt(instance, index);
 
     return corner;
 }
@@ -773,6 +777,18 @@ public float2 finishIn(Material material, float4 held)
     return (material.flags & ROUGHNESS_IN_GREEN) != 0 ? held.gb : held.rg;
 }
 
+float openToTheLight(Material material, Laying laying)
+{
+    if (material.occlusionTexture == NO_TEXTURE)
+    {
+        return 1.0;
+    }
+
+    float open = sampled(material.occlusionTexture, laying.at, laying.reach).r;
+
+    return saturate(lerp(1.0, open, material.occlusion));
+}
+
 Looks looksOf(Material material, Laying laying)
 {
     float3 colour = colourOf(material, laying.at, laying.reach).rgb;
@@ -820,8 +836,10 @@ Looks looksOf(Material material, Laying laying)
         looks.metalness = metalness;
     }
 
-    looks.diffuse = saturate(working(looks.diffuse, material.flags));
-    looks.specular = saturate(working(looks.specular, material.flags));
+    float open = openToTheLight(material, laying);
+
+    looks.diffuse = saturate(working(looks.diffuse, material.flags)) * open;
+    looks.specular = saturate(working(looks.specular, material.flags)) * open;
     looks.roughness = saturate(looks.roughness);
 
     return looks;

@@ -11,7 +11,7 @@ use crate::{
     part::Part,
 };
 
-type Fields = BTreeSet<&'static str>;
+pub(crate) type Fields = BTreeSet<&'static str>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Component)]
 pub struct Spelt(BTreeMap<&'static str, Fields>);
@@ -19,7 +19,11 @@ pub struct Spelt(BTreeMap<&'static str, Fields>);
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Spelling<'a>(Option<&'a Fields>);
 
-impl Spelling<'_> {
+impl<'a> Spelling<'a> {
+    pub(crate) const fn by(fields: &'a Fields) -> Self {
+        Self(Some(fields))
+    }
+
     pub fn has(&self, field: &str) -> bool {
         self.0.is_some_and(|fields| fields.contains(field))
     }

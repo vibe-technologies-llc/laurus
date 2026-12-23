@@ -1,0 +1,9 @@
+laurus = "material"
+version = 1
+
+colour_picture = "materials/tiles.png"
+finish_picture = "materials/tiles_finish.png"
+relief_picture = "materials/tiles_relief.png"
+occlusion_picture = "materials/tiles_occlusion.png"
+across = 4.0
+down = 2.0

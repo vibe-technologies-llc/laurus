@@ -19,6 +19,7 @@ mod keys;
 mod kinds;
 mod made_clip;
 mod manifest;
+mod material;
 mod merge;
 mod mirror;
 mod moment;
@@ -38,6 +39,7 @@ mod spelt;
 mod standing;
 mod tiles;
 mod value;
+mod wears;
 mod wire;
 
 pub use bevy_ecs as ecs;
@@ -68,6 +70,10 @@ pub use crate::{
         file_of_a_made_clip, folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
     },
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
+    material::{
+        ALPHA_BLENDED, ALPHA_CUT, ALPHA_SOLID, MOST_MADE_AFTER, Material, MaterialFile, Resolved,
+        resolved,
+    },
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     mirror::{Mirror, Mirrored, Stirred},
     moment::{Moment, Remembered},
@@ -91,5 +97,6 @@ pub use crate::{
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     tiles::{MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tiles, Unlaid, WrittenTiles},
     value::{Field, Holds, Kind, Refused, Step, Value},
+    wears::{EVERY_SLOT, Wears},
     wire::{Followed, Garbled, MOST_TOLD, Seen, Telling, Wire},
 };

@@ -27,6 +27,7 @@ pub enum Ask<File> {
     Seen {
         file: File,
         variant: File,
+        wears: File,
         shade: Shade,
         cast: Option<Cast>,
     },
@@ -81,11 +82,13 @@ impl Ask<&str> {
             Self::Seen {
                 file,
                 variant,
+                wears,
                 shade,
                 cast,
             } => Ask::Seen {
                 file: file.to_owned(),
                 variant: variant.to_owned(),
+                wears: wears.to_owned(),
                 shade,
                 cast,
             },
@@ -108,11 +111,13 @@ impl Ask<String> {
             Self::Seen {
                 file,
                 variant,
+                wears,
                 shade,
                 cast,
             } => Ask::Seen {
                 file,
                 variant,
+                wears,
                 shade: *shade,
                 cast: *cast,
             },
@@ -129,9 +134,15 @@ impl MayAsk for Model {
             Some(Ask::Seen {
                 file,
                 variant,
+                wears,
                 shade,
                 ..
-            }) => shade.is_of(self) && *file == self.file && *variant == self.variant,
+            }) => {
+                shade.is_of(self)
+                    && *file == self.file
+                    && *variant == self.variant
+                    && *wears == self.wears
+            }
 
             _ => self.file.is_empty(),
         }
@@ -179,6 +190,7 @@ fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
         .map(|model| Ask::Seen {
             file: model.file.as_str(),
             variant: model.variant.as_str(),
+            wears: model.wears.as_str(),
             shade: Shade::of(model, Guise::worn_on(entity)),
             cast: cast.filter(|_| !entity.contains::<Shard>()),
         });

@@ -632,6 +632,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   (`a_model_with_no_variant_of_that_name_is_shown_as_it_was_made`). A `Dress`, the file and the variant, is what the
   weave of a cloth and the pieces of a thing that breaks are kept by, since a variant may bring meshes of its own;
   the shape it is solid by is the file's alone.
+- **`model.wears` dresses it in materials of the project's own**, slot by slot (`materials.md`).
 - **What a running game asks for is brought in while it plays.** `Models` goes each frame over what is asked
   for, each thing once however many ask for it, sends for what is lacking one model at a time on a thread of its own,
   what is seen before what is only felt or moved by and the one asked for longest first, and takes it in between two frames; what nothing has worn for half a minute is let go of

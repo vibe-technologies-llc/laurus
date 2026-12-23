@@ -860,7 +860,6 @@ impl Stage {
     pub fn missing(&self) -> BTreeSet<String> {
         self.models
             .missing()
-            .iter()
             .chain(self.terrains.missing())
             .chain(self.strewing.missing())
             .chain(self.sprites.missing())
@@ -939,6 +938,25 @@ impl Stage {
 
     pub fn rig_in(&self, file: &str) -> Option<Arc<Rig>> {
         self.game.world.resource::<Rigs>().of(file)
+    }
+
+    pub fn slots_of(&self, id: &Id) -> Vec<String> {
+        let world = &self.game.world;
+
+        world
+            .resource::<Known>()
+            .entity(id)
+            .and_then(|entity| world.get_entity(entity).ok())
+            .and_then(|entity| {
+                let model = entity.get::<scene::Model>()?;
+
+                Some(self.models.slots_in(model, Guise::worn_on(entity)))
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn drafts_a_material(&mut self, file: &str, draft: Option<scene::MaterialFile>) {
+        self.models.materials_mut().drafts(file, draft);
     }
 
     pub fn variants_in(&self, file: &str) -> Arc<[String]> {

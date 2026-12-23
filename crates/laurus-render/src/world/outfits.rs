@@ -1,17 +1,25 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    Material, MaterialNumber, Mesh, MeshId, ParcelId, Raster, World, brightest_of, casts_as,
-    is_cut, put_at, written,
+    Material, MaterialId, MaterialNumber, Mesh, MeshId, ParcelId, Raster, World, brightest_of,
+    casts_as, is_cut, put_at, written,
 };
 use crate::{
     error::{Error, Result},
+    ground::Look,
     shaders,
 };
 
 pub(super) struct Outfit {
     pub materials: BTreeMap<usize, MaterialNumber>,
+    pub lent_by: BTreeSet<ParcelId>,
     pub meshes: Vec<(u32, u32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lent {
+    pub by: ParcelId,
+    pub material: MaterialId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,6 +45,7 @@ const fn with_the_textures_of(
         relief_texture: had.relief_texture,
         strength_texture: had.strength_texture,
         reflected_texture: had.reflected_texture,
+        occlusion_texture: had.occlusion_texture,
         ..material
     }
 }
@@ -113,6 +122,71 @@ impl World {
             numbers.insert(*index, numbered);
         }
 
+        self.writes_down(materials)?;
+
+        self.fits(parcel, &instead_of, numbers, BTreeSet::new())
+    }
+
+    pub fn puts_on_what_is_lent(
+        &mut self,
+        parcel: ParcelId,
+        with: &[(usize, Lent)],
+    ) -> Result<Fitted> {
+        let ParcelId(id) = parcel;
+        let mut instead_of = BTreeMap::new();
+
+        for (index, Lent { by, material }) in with {
+            let Look(own) = self.look(parcel, MaterialId(*index as u32))?;
+            let Look(lent) = self.look(*by, *material)?;
+
+            instead_of.insert(
+                own,
+                (lent, brightest_of(self.materials[lent as usize].glow)),
+            );
+        }
+
+        let lent_by = with
+            .iter()
+            .map(|(_, lent)| lent.by)
+            .filter(|ParcelId(by)| *by != id)
+            .collect();
+
+        self.changes += 1;
+
+        self.fits(parcel, &instead_of, BTreeMap::new(), lent_by)
+    }
+
+    pub(super) fn takes_back_what_was_lent_by(&mut self, parcel: ParcelId) {
+        let worn: Vec<(u32, u32)> = self
+            .parcels
+            .values()
+            .flat_map(|contents| contents.outfits.values())
+            .filter(|outfit| outfit.lent_by.contains(&parcel))
+            .flat_map(|outfit| outfit.meshes.iter().copied())
+            .collect();
+
+        for (own, worn) in worn {
+            self.meshes[worn as usize] = self.meshes[own as usize].as_deref().map(|mesh| {
+                let nits = brightest_of(self.materials[mesh.material as usize].glow);
+
+                Box::new(mesh.worn_in(mesh.material, nits))
+            });
+        }
+    }
+
+    fn fits(
+        &mut self,
+        parcel: ParcelId,
+        instead_of: &BTreeMap<u32, (u32, f32)>,
+        materials: BTreeMap<usize, MaterialNumber>,
+        lent_by: BTreeSet<ParcelId>,
+    ) -> Result<Fitted> {
+        let ParcelId(id) = parcel;
+        let contents = self
+            .parcels
+            .get(&id)
+            .ok_or(Error::NotOfThisWorld { index: id })?;
+
         let clones: Vec<(MeshId, Mesh)> = contents
             .meshes
             .iter()
@@ -123,9 +197,6 @@ impl World {
                 Some((MeshId(*number), mesh.worn_in(*material, *nits)))
             })
             .collect();
-
-        self.writes_down(materials)?;
-
         let mut instead = BTreeMap::new();
 
         for (own, mesh) in clones {
@@ -143,7 +214,8 @@ impl World {
             contents.outfits.insert(
                 number,
                 Outfit {
-                    materials: numbers,
+                    materials,
+                    lent_by,
                     meshes: instead
                         .iter()
                         .map(|(MeshId(own), MeshId(worn))| (*own, *worn))

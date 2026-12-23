@@ -135,6 +135,7 @@ void pixelWants(Material material, Laying laying)
 
     wants(material.colourTexture, laying.reach, BY_PIXELS);
     wants(material.surfaceTexture, laying.ofTheSurface(material), BY_PIXELS);
+    wants(material.occlusionTexture, laying.reach, BY_PIXELS);
 
     if ((material.flags & WAVES) == 0)
     {
@@ -188,6 +189,7 @@ void rayWants(Material material, float level)
     asks(material.glowTexture, told, BY_RAYS);
     asks(material.strengthTexture, told, BY_RAYS);
     asks(material.reflectedTexture, told, BY_RAYS);
+    asks(material.occlusionTexture, told, BY_RAYS);
 
     if ((material.flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0)
     {

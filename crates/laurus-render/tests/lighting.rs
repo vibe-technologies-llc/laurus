@@ -8,7 +8,8 @@ use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Decal, DecalsDrawn, Effort, Emitter, Error, Exposure,
     Finish, Fog, Gpu, Grading, INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk,
     ParticlesDrawn, Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness,
-    Stirred, Stirring, Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
+    Stirred, Stirring, Studio, Texels, Textured, Tiling, Traced, Turns, Validation, View, Wind,
+    World,
 };
 
 use crate::gpu_is_skipped;
@@ -104,6 +105,11 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
         colours_in: ColoursIn::Working,
         reflects: Reflects::AS_ITS_INDEX_SAYS,
         sets: Sets::THE_CORNERS_OWN,
+        occlusion: Textured {
+            factor: 1.0,
+            texture: None,
+        },
+        laid: Tiling::AS_THE_CORNERS_SAY,
     }
 }
 

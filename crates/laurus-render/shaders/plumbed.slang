@@ -90,9 +90,9 @@ bool isAHole(uint slot, uint triangle, float2 between)
     }
 
     uint3 corners = cornersOf(instance, triangle);
-    float2 at = textureAt(instance.corners, corners.x) * (1.0 - between.x - between.y)
-        + textureAt(instance.corners, corners.y) * between.x
-        + textureAt(instance.corners, corners.z) * between.y;
+    float2 at = textureAt(instance, corners.x) * (1.0 - between.x - between.y)
+        + textureAt(instance, corners.y) * between.x
+        + textureAt(instance, corners.z) * between.y;
     Reach reach;
 
     reach.over = 0.0;

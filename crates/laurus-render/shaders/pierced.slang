@@ -22,7 +22,7 @@ Varying vertexMain(
 
     varying.position = thrown.position;
     varying.inside = thrown.inside;
-    varying.atAndAlpha = float3(textureAt(instance.corners, thrown.corner), tintedAlphaOf(instance, thrown.corner));
+    varying.atAndAlpha = float3(textureAt(instance, thrown.corner), tintedAlphaOf(instance, thrown.corner));
     varying.instance = thrown.instance;
 
     return varying;

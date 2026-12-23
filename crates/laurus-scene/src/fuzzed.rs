@@ -14,6 +14,7 @@ use crate::{
     kinds::{Kinds, MOST_KINDS, Painted},
     made_clip::{Channel, MOST_JOINTS_KEYED, MOST_MARKS_OF_A_CLIP, MadeClip, tests::CHANGED},
     manifest::{Manifest, is_a_name_within},
+    material::{MOST_MADE_AFTER, Material, MaterialFile, resolved},
     merge::{Merge, Whose},
     part::Part,
     parts::{FlatShape, Place, Tilemap},
@@ -23,6 +24,7 @@ use crate::{
     scene::{Parts, Scene, Written},
     shapes::{MOST_CORNERS, MOST_POINTS, corners_of, corners_written},
     tiles::{MOST_TILES, Tiles},
+    wears::Wears,
     wire::{Seen, Telling, Wire},
 };
 
@@ -63,6 +65,24 @@ murk = { shape = "ball", size = [1, 2, 3], colour = [0.5, 0, 1] }
 particles = { from = "box", size = [1, 2, 3], ripe_colour = [1, 0.5, 0.1], let_go = 4294967295, strikes = "bounces", keeps_against = 0.5, most_strikes = 3, splashes = "drops" }
 swing = { by = "the wind", times = [1, nan, inf], since = 2026-01-02T03:04:05Z, of = { a = true } }
 "#;
+const GLAZE: &str = r#"laurus = "material"
+version = 1
+
+after = "clay.toml"
+colour = [0.2, 0.5, 1]
+opacity = 0.5
+colour_picture = "glaze.png"
+metal = 0
+roughness = 1.0
+nits = 1e3
+alpha = "blended"
+filled = true
+left_after = 1e-4
+across = 4
+moved_down = -0.5
+"#;
+const ITSELF: &str = "\0";
+const DRESSED: &str = "paint.toml\nGlass: panes/dark.toml\n Trim : chrome: x.toml \nSeats:\n";
 const SAVED: &str = r#"gone = ["well", "street/door"]
 
 [versions]
@@ -756,6 +776,55 @@ fn a_project_of_any_text_is_read_and_written_as_the_same_or_refused() {
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_material_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let words = words().into_iter().chain(
+        Material::FIELDS
+            .iter()
+            .map(|field| field.name.to_owned())
+            .chain(["\"cut\"", "\"blended\"", "\"clay.toml\""].map(str::to_owned)),
+    );
+
+    Fuzzer::of_text([GLAZE], words).texts(|text| {
+        let read = MaterialFile::read(text);
+
+        if let Ok(file) = &read {
+            let again = MaterialFile::read(&file.written()).expect("a material");
+            let ends = resolved(ITSELF, |_| MaterialFile::read(text));
+            let over_nothing = resolved(ITSELF, |name| {
+                if name == ITSELF {
+                    MaterialFile::read(text)
+                } else {
+                    Ok(MaterialFile::default())
+                }
+            });
+
+            assert_eq!(said(&again), said(file));
+            assert_eq!(ends.is_ok(), file.says().after.is_empty());
+            assert!(over_nothing.expect("a material").made_after.len() <= MOST_MADE_AFTER);
+            assert!(is_finite(&Value::Table(file.says().written())));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_is_worn_by_any_text_is_read_and_written_as_the_same() {
+    Fuzzer::of_text(
+        [DRESSED],
+        [":", "\n", " ", "Glass", "paint.toml"].map(str::to_owned),
+    )
+    .texts(|text| {
+        let wears = Wears::read(text);
+
+        assert_eq!(Wears::read(&wears.written()), wears);
+        assert!(wears.files().all(|file| !file.is_empty()));
+
+        Verdict::Taken
     });
 }
 

@@ -138,9 +138,9 @@ public bool isPassedBy(uint instance, uint triangle, float2 between, float width
     }
 
     uint3 corners = cornersOf(held, triangle);
-    float2 at = textureAt(held.corners, corners.x) * (1.0 - between.x - between.y)
-        + textureAt(held.corners, corners.y) * between.x
-        + textureAt(held.corners, corners.z) * between.y;
+    float2 at = textureAt(held, corners.x) * (1.0 - between.x - between.y)
+        + textureAt(held, corners.y) * between.x
+        + textureAt(held, corners.z) * between.y;
 
     material = tinted(material, held, triangle, between);
 
@@ -440,9 +440,9 @@ Offered offeredByTheTriangle(Instance instance, uint triangle, float2 two, float
     float3 to = a * weights.x + b * weights.y + c * weights.z - place;
     float squared = max(dot(to, to), NEAREST_LIGHT);
     float far = sqrt(squared);
-    float2 at = textureAt(instance.corners, corners.x) * weights.x
-        + textureAt(instance.corners, corners.y) * weights.y
-        + textureAt(instance.corners, corners.z) * weights.z;
+    float2 at = textureAt(instance, corners.x) * weights.x
+        + textureAt(instance, corners.y) * weights.y
+        + textureAt(instance, corners.z) * weights.z;
     Offered offered;
 
     offered.toward = to / far;

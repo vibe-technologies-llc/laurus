@@ -70,6 +70,8 @@ mod lips;
 #[cfg(target_os = "linux")]
 mod making;
 #[cfg(target_os = "linux")]
+mod materials;
+#[cfg(target_os = "linux")]
 mod minds;
 #[cfg(target_os = "linux")]
 mod models;
@@ -212,6 +214,7 @@ pub use crate::{
     interface::{Chosen, Pointing, Strokes, Unseen},
     latency::{Lags, Latency},
     making::{block_into, hills_into, plain_into, plant_into},
+    materials::{MaterialDrafts, material_among, pictures_of_a_material},
     minds::{By, Intent, Mind, Minded, Sense, Senses, States, Taken, Turn},
     models::{
         Named,

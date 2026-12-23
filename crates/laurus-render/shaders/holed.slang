@@ -26,7 +26,7 @@ Varying vertexMain(
     varying.position = isSeenThrough(instance)
         ? DRAWN_NOWHERE
         : mul(frame.clipFromWorld, float4(place, 1.0));
-    varying.atAndAlpha = float3(textureAt(instance.corners, corner), tintedAlphaOf(instance, corner));
+    varying.atAndAlpha = float3(textureAt(instance, corner), tintedAlphaOf(instance, corner));
     varying.instance = which;
 
     return varying;

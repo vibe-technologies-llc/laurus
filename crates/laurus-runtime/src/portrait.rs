@@ -21,7 +21,9 @@ use crate::{
     capture::SDR,
     error::{Error, Result},
     films::{Developing, LeftToTheProcessor},
-    models::{lamps_alone, makes_do, meshes_of, reach_of, standing_alone, textures_of},
+    models::{
+        lamps_alone, makes_do, materials_of, meshes_of, reach_of, standing_alone, textures_of,
+    },
     sound::recorded_at,
 };
 
@@ -329,8 +331,13 @@ impl Portraits {
         makes_do(library, &mut loader, model, &file.display().to_string());
 
         let textures = textures_of(&mut loader, library, model)?;
-        let meshes = meshes_of(&mut loader, model, &[], &textures, &scene::Model::default())
-            .map_err(render)?;
+        let meshes = meshes_of(
+            &mut loader,
+            model,
+            &[],
+            &materials_of(model, &textures, &scene::Model::default()),
+        )
+        .map_err(render)?;
         let world = loader.finish().map_err(render)?;
 
         let mut placings = Placings::new();

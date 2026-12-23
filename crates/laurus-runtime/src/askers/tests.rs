@@ -172,6 +172,7 @@ fn counted_in_full(entities: &mut Entities) -> Counted {
             asks.push(Ask::Seen {
                 file: model.file.clone(),
                 variant: model.variant.clone(),
+                wears: model.wears.clone(),
                 shade: Shade::of(model, Guise::of(dressing)),
                 cast: cast.filter(|_| shard.is_none()),
             });
@@ -338,6 +339,7 @@ fn changes_what_is_there(one: &mut EntityWorldMut<'_>, what: usize, dice: &mut D
         21 => {
             if let Some(mut model) = one.get_mut::<Model>() {
                 dice.one_of(&["", "red"]).clone_into(&mut model.variant);
+                dice.one_of(&["", "gold.toml"]).clone_into(&mut model.wears);
             }
         }
 

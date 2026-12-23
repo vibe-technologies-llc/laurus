@@ -177,6 +177,15 @@ pub enum Error {
     NotCalledAnew { number: usize },
     #[error("more than {most} entities of a scene were called anew")]
     TooManyCalledAnew { most: usize },
+    #[error("this material says something it cannot")]
+    MaterialSaysWrong {
+        #[source]
+        source: Wrong,
+    },
+    #[error("{file} is a material made after itself")]
+    MadeAfterItself { file: String },
+    #[error("{file} is a material made after more than {deepest} others, one after another")]
+    MadeAfterTooMany { file: String, deepest: usize },
     #[error("two parts are called {part}")]
     RegisteredTwice { part: &'static str },
 }

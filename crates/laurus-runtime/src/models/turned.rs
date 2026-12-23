@@ -64,11 +64,9 @@ impl Dimmer {
 }
 
 impl Held {
-    pub(super) fn mesh_worn_by(&self, whose: u32, mesh: MeshId) -> MeshId {
-        self.outfits
-            .get(&whose)
-            .and_then(|worn| worn.instead.get(&mesh))
-            .copied()
+    pub(super) fn mesh_worn_by(&self, (whose, wears): (u32, &str), mesh: MeshId) -> MeshId {
+        self.mesh_lent_to(wears, mesh)
+            .or_else(|| self.outfits.get(&whose)?.instead.get(&mesh).copied())
             .unwrap_or(mesh)
     }
 

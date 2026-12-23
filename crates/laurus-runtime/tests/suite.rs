@@ -55,6 +55,7 @@ mod varying;
 mod waiting;
 mod walking;
 mod water;
+mod wearing;
 mod yard;
 
 pub const GPU: &str = "LAURUS_GPU";

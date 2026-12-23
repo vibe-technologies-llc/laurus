@@ -48,6 +48,7 @@ mod upscaling;
 mod waiting;
 mod water;
 mod wires;
+mod worn;
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;

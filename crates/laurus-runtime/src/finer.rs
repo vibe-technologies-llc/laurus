@@ -91,6 +91,10 @@ impl Tail {
         self.levels.colours
     }
 
+    pub const fn coding(&self) -> Coding {
+        self.levels.coding
+    }
+
     fn streamed(&self) -> Streamed<'_> {
         let Self { levels, from } = self;
         let (width, height) = Coding::level_of(levels.width, levels.height, levels.left_out);

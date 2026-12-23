@@ -22,6 +22,10 @@ enum Why {
     VouchedForByItsDigest,
 }
 
+const MATERIALS: &[&str] = &[
+    "a_material_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "what_is_worn_by_any_text_is_read_and_written_as_the_same",
+];
 const PICTURES: &[&str] = &[
     "a_png_of_any_bytes_is_a_picture_or_refused",
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
@@ -429,6 +433,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
+    ("laurus-runtime/src/materials.rs", TriedBy(MATERIALS)),
     ("laurus-runtime/src/models/made.rs", TriedBy(MADE_CLIPS)),
     (
         "laurus-runtime/src/lips/families.rs",
@@ -514,6 +519,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/keys.rs", TriedBy(KEYS_OF_LANES)),
     ("laurus-scene/src/made_clip.rs", TriedBy(MADE_CLIPS)),
     ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),
+    ("laurus-scene/src/material.rs", TriedBy(MATERIALS)),
     ("laurus-scene/src/packed.rs", TriedBy(TELLINGS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
     ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),

@@ -47,6 +47,19 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the material {} could not be read", path.display())]
+    ReadingAMaterial {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the material {} is {bytes} bytes long, which no material is", path.display())]
+    MaterialTooLarge { path: PathBuf, bytes: u64 },
+    #[error("a material makes no sense")]
+    Material {
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("the table of words {} could not be read", path.display())]
     ReadingWords {
         path: PathBuf,

@@ -33,7 +33,7 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
     Varying varying;
 
     varying.position = mul(casting.clipFromWorld, float4(place, 1.0));
-    varying.atAndAlpha = float3(textureAt(instance.corners, corner), tintedAlphaOf(instance, corner));
+    varying.atAndAlpha = float3(textureAt(instance, corner), tintedAlphaOf(instance, corner));
     varying.ahead = varying.position.w;
     varying.number = number;
 

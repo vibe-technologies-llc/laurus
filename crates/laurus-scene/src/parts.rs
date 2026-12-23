@@ -60,6 +60,7 @@ crate::part! {
     "model" => Model says "A model from a file, drawn where the entity stands." {
         file: String = String::new(), Kind::Text, "The model's file, found beside the scene or among the sources.";
         variant: String = String::new(), Kind::Text, "Which of the variants its file has it wears, by name; empty wears it as it was made.";
+        wears: String = String::new(), Kind::Text, "The materials of the project's own it wears, one a line: a file for all of it, or a slot, a colon and a file.";
         nits: f32 = 1.0, TIMES, "How many times brighter what glows in it is made.";
         lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
         kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
@@ -69,6 +70,7 @@ crate::part! {
         "" [
             file,
             variant,
+            wears,
         ]
         "Light" [
             nits as "Glow" in 0.0 .. 10.0,

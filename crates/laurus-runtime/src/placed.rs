@@ -375,7 +375,7 @@ impl Placed {
 
         let whose = entity.index_u32();
 
-        match draped.and_then(|draped| held.hung(whose, draped)) {
+        match draped.and_then(|draped| held.hung(whose, model, draped)) {
             Some(hung) => self.placings.stand_as(slots, hung),
 
             None => self.placings.stand_as(

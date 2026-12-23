@@ -102,14 +102,6 @@ impl Reads<'_> {
     }
 }
 
-pub fn glows(model: &Model) -> Vec<bool> {
-    model
-        .materials_at_their_farthest()
-        .iter()
-        .map(|material| material.glow.factor.iter().any(|part| *part > 0.0))
-        .collect()
-}
-
 pub fn own_reach(pages: &EachMeshsPages, mesh: usize) -> Option<[Vec3; 2]> {
     pages
         .get(mesh)?

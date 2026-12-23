@@ -27,7 +27,7 @@ use parking_lot::Mutex;
 use self::outfits::Outfit;
 pub(crate) use self::shapes::{ShapeSource, Watching, bytes_of as bytes_of_meshes};
 pub use self::{
-    outfits::{Fitted, OutfitId},
+    outfits::{Fitted, Lent, OutfitId},
     shapes::{Shaped, StoredShape, StreamedShape},
 };
 use crate::{
@@ -158,6 +158,12 @@ pub struct Reflects {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tiling {
+    pub times: Vec2,
+    pub moved: Vec2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub finish: Finish,
@@ -173,6 +179,8 @@ pub struct Material {
     pub colours_in: ColoursIn,
     pub reflects: Reflects,
     pub sets: Sets,
+    pub occlusion: Textured<f32>,
+    pub laid: Tiling,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -412,6 +420,19 @@ impl TextureId {
     }
 }
 
+impl Tiling {
+    pub const AS_THE_CORNERS_SAY: Self = Self {
+        times: Vec2::ONE,
+        moved: Vec2::ZERO,
+    };
+
+    fn written(self) -> [f32; 4] {
+        let Self { times, moved } = self;
+
+        [times.x, times.y, moved.x, moved.y]
+    }
+}
+
 impl Reflects {
     pub const AS_ITS_INDEX_SAYS: Self = Self {
         strength: Textured {
@@ -482,6 +503,11 @@ impl Default for Material {
             colours_in: ColoursIn::Working,
             reflects: Reflects::AS_ITS_INDEX_SAYS,
             sets: Sets::THE_CORNERS_OWN,
+            occlusion: Textured {
+                factor: 1.0,
+                texture: None,
+            },
+            laid: Tiling::AS_THE_CORNERS_SAY,
         }
     }
 }
@@ -668,6 +694,9 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         reflected: in_colour.unwrap_or_default().to_array(),
         strength_texture: slot(material.reflects.strength.texture)?,
         reflected_texture: slot(material.reflects.colour.texture)?,
+        occlusion_texture: slot(material.occlusion.texture)?,
+        occlusion: material.occlusion.factor,
+        laid: material.laid.written(),
         lets_through: if material.transmission > 0.0 {
             0.0
         } else {
@@ -692,13 +721,19 @@ const fn is_cut(material: &shaders::Material) -> bool {
     material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0
 }
 
-fn casts_as(material: &shaders::Material) -> (bool, Option<[u32; 4]>) {
+fn casts_as(material: &shaders::Material) -> (bool, Option<[u32; 8]>) {
     let holes = is_cut(material).then(|| {
+        let [across, down, right, below] = material.laid.map(f32::to_bits);
+
         [
             material.flags & (CUT_BELOW | CUT_BY_CHANCE),
             material.cut_below.to_bits(),
             material.colour[3].to_bits(),
             material.colour_texture & (BITS_OF_THE_SLOT | BITS_OF_THE_SAMPLING),
+            across,
+            down,
+            right,
+            below,
         ]
     });
 
@@ -1419,6 +1454,8 @@ impl World {
             self.meshes[*mesh as usize] = None;
         }
 
+        self.takes_back_what_was_lent_by(ParcelId(id));
+
         for bed in &contents.beds {
             self.beds[*bed as usize] = None;
         }
@@ -1470,17 +1507,26 @@ impl World {
         self.redressed += u64::from(casts_otherwise);
         self.writes_down(materials)?;
 
-        for number in &self.parcels[&id].meshes {
-            if let Some(mesh) = &mut self.meshes[*number as usize]
-                && let Some(glowing) = &mut mesh.glowing
+        let redressed = self.parcels[&id]
+            .materials
+            .iter()
+            .map(|numbered| numbered.number)
+            .collect();
+
+        self.glows_as_said_by(&redressed);
+        self.changes += 1;
+
+        Ok(())
+    }
+
+    fn glows_as_said_by(&mut self, materials: &BTreeSet<u32>) {
+        for mesh in self.meshes.iter_mut().flatten() {
+            if let Some(glowing) = &mut mesh.glowing
+                && materials.contains(&mesh.material)
             {
                 glowing.nits = brightest_of(self.materials[mesh.material as usize].glow);
             }
         }
-
-        self.changes += 1;
-
-        Ok(())
     }
 
     pub fn repaint(
@@ -1725,7 +1771,7 @@ impl World {
     }
 }
 
-const fn textures_of(material: &mut shaders::Material) -> [&mut u32; 6] {
+const fn textures_of(material: &mut shaders::Material) -> [&mut u32; 7] {
     [
         &mut material.colour_texture,
         &mut material.surface_texture,
@@ -1733,6 +1779,7 @@ const fn textures_of(material: &mut shaders::Material) -> [&mut u32; 6] {
         &mut material.relief_texture,
         &mut material.strength_texture,
         &mut material.reflected_texture,
+        &mut material.occlusion_texture,
     ]
 }
 

@@ -25,7 +25,7 @@ Varying vertexMain(
     Varying varying;
 
     varying.position = mul(frame.clipFromWorld, float4(place, 1.0));
-    varying.atAndAlpha = float3(textureAt(instance.corners, vertex.corner), tintedAlphaOf(instance, vertex.corner));
+    varying.atAndAlpha = float3(textureAt(instance, vertex.corner), tintedAlphaOf(instance, vertex.corner));
     varying.instance = which;
     varying.first = vertex.firstTriangle;
 

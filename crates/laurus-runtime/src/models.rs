@@ -1,4 +1,5 @@
 pub mod broken;
+mod dressed;
 pub mod heard;
 pub mod made;
 mod paged;
@@ -37,9 +38,10 @@ use self::{
         Cut as CutInto, Cuttings, LookedThrough, broken, looked_through_as_written,
         wholes_are_looked_through,
     },
+    dressed::{Dressed, MadeFor},
     heard::barrier_of,
     made::{ClipsOfAModel, FilesOfClips, HeldOver},
-    paged::{EachMeshsPages, Reads, glows, own_reach, put_down},
+    paged::{EachMeshsPages, Reads, own_reach, put_down},
     turned::{Dimmer, Worn, at_its_farthest},
     woven::{unmoved, woven},
 };
@@ -48,6 +50,7 @@ use crate::{
     cloths::{Draped, Weaves},
     error::{Error, Result},
     finer::tails_of,
+    materials::Materials,
     motion::{Mark, Motion, Posture, Rigs, at_rest},
     roots::Roots,
     waiting::Progress,
@@ -102,6 +105,7 @@ struct Need {
     is_seen: bool,
     only_moves: bool,
     casts: BTreeSet<Cast>,
+    made_for: MadeFor,
 }
 
 struct Seen {
@@ -114,6 +118,7 @@ struct Seen {
     parcel: Parcel,
     weave: Option<Arc<Weave>>,
     cut: Option<(Cuts, CutInto, Vec<Form>)>,
+    made_for: MadeFor,
 }
 
 struct Brought {
@@ -154,6 +159,9 @@ pub struct Held {
     unworn: Duration,
     is_outdated: bool,
     outfits: BTreeMap<u32, Worn>,
+    dressed: BTreeMap<String, Dressed>,
+    made_for: MadeFor,
+    wanted_for: MadeFor,
 }
 
 struct Bringer {
@@ -188,6 +196,7 @@ pub struct Models {
     clips: BTreeMap<String, ClipsOfAModel>,
     clips_written_again: Receiver<String>,
     clips_outdated: BTreeSet<String>,
+    materials: Materials,
 }
 
 impl Guise {
@@ -424,6 +433,7 @@ fn material_of(
             },
         },
         sets: material.sets,
+        ..Material::default()
     }
 }
 
@@ -437,25 +447,19 @@ pub(crate) fn meshes_of(
     loader: &mut Loader,
     model: &Model,
     pages: &EachMeshsPages,
-    textures: &[TextureId],
-    asked: &scene::Model,
+    materials: &[Material],
 ) -> laurus_render::Result<Vec<Vec<MeshId>>> {
-    let materials = materials_of(model, textures, asked)
+    let materials = materials
         .iter()
         .map(|material| loader.material(material))
         .collect::<laurus_render::Result<Vec<MaterialId>>>()?;
-
-    let glow = glows(model);
 
     model
         .meshes
         .iter()
         .enumerate()
         .map(|(number, mesh)| {
-            let pages = pages
-                .get(number)
-                .and_then(Option::as_ref)
-                .filter(|_| !glow[mesh.material as usize]);
+            let pages = pages.get(number).and_then(Option::as_ref);
 
             put_down(loader, mesh, materials[mesh.material as usize], pages)
         })
@@ -695,6 +699,16 @@ fn shaped(
 }
 
 impl Held {
+    fn is_to_be_brought_again(&self) -> bool {
+        self.is_outdated || !self.made_for.does_for(&self.wanted_for)
+    }
+
+    fn kept_name_of(&self, wears: &str) -> &str {
+        self.dressed
+            .get_key_value(wears)
+            .map_or("", |(kept, _)| kept.as_str())
+    }
+
     fn is_dressed_as(&self, variant: &str, shade: Shade) -> bool {
         self.shade == shade && self.variant == variant
     }
@@ -732,6 +746,7 @@ impl Held {
     ) -> impl Iterator<Item = Placing> + use<'a> {
         let posture = self.posture(&asked.file, posture);
         let keeps_volume = asked.keeps_volume;
+        let wears = self.kept_name_of(&asked.wears);
 
         self.placings[self.worn_by_one(shard)].iter().map(
             move |Following {
@@ -776,7 +791,7 @@ impl Held {
                     whose: u64::from(whose) << 32 | placing.whose,
                     turned: standing.turned * turned,
                     at: standing.point(at),
-                    mesh: self.mesh_worn_by(whose, placing.mesh),
+                    mesh: self.mesh_worn_by((whose, wears), placing.mesh),
                     pose: shaped(pose, morphs.as_ref(), posture),
                     stillness,
                 }
@@ -787,15 +802,18 @@ impl Held {
     pub fn hung<'a>(
         &'a self,
         whose: u32,
+        asked: &scene::Model,
         draped: &'a Draped,
     ) -> Option<impl Iterator<Item = Placing> + use<'a>> {
         self.weave.as_ref()?;
+
+        let wears = self.kept_name_of(&asked.wears);
 
         Some(self.placings.iter().map(move |following| Placing {
             whose: u64::from(whose) << 32 | following.placing.whose,
             turned: Mat3::IDENTITY,
             at: draped.at,
-            mesh: following.placing.mesh,
+            mesh: self.mesh_worn_by((whose, wears), following.placing.mesh),
             pose: Some(draped.pose.clone()),
             stillness: Stillness::Moves,
         }))
@@ -1065,6 +1083,7 @@ impl Bringer {
             is_seen,
             only_moves,
             casts,
+            made_for,
         } = need;
 
         self.eye.on(&asked.file);
@@ -1162,8 +1181,11 @@ impl Bringer {
             let textures = tails_of(&mut loader, library, &model)?;
 
             let at_rest = at_its_farthest(&mut model);
-            let meshes =
-                meshes_of(&mut loader, &model, &pages, &textures, asked).map_err(render)?;
+            let mut materials = materials_of(&model, &textures, asked);
+
+            made_for.as_if_worn(&mut materials);
+
+            let meshes = meshes_of(&mut loader, &model, &pages, &materials).map_err(render)?;
 
             model.materials = at_rest;
 
@@ -1184,6 +1206,7 @@ impl Bringer {
                 placings,
                 parcel: loader.parcel().map_err(render)?,
                 cut,
+                made_for: made_for.clone(),
             })
         } else {
             None
@@ -1303,6 +1326,7 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Guise, Option<Solid>)>) 
                 is_seen: true,
                 only_moves: false,
                 casts: BTreeSet::new(),
+                made_for: MadeFor::default(),
             }),
         };
 
@@ -1322,6 +1346,7 @@ fn only_felt(file: &str, cast: Cast) -> Need {
         is_seen: false,
         only_moves: false,
         casts: BTreeSet::from([cast]),
+        made_for: MadeFor::default(),
     }
 }
 
@@ -1335,6 +1360,7 @@ fn only_moves(file: &str) -> Need {
         is_seen: false,
         only_moves: true,
         casts: BTreeSet::new(),
+        made_for: MadeFor::default(),
     }
 }
 
@@ -1358,8 +1384,10 @@ impl Models {
     pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
         let (eye, written_again) = watcher.eye();
         let (eye_on_clips, clips_written_again) = watcher.eye();
+        let materials = Materials::kept_in(library.clone(), roots.clone(), watcher, wanted.clone());
 
         Self {
+            materials,
             bringer: Arc::new(Bringer {
                 library: Library::in_folder(library).while_it_is(wanted.clone()),
                 roots,
@@ -1407,7 +1435,10 @@ impl Models {
     }
 
     pub fn is_bringing(&self) -> Option<&str> {
-        self.coming.as_ref().map(|coming| coming.file.as_str())
+        self.coming
+            .as_ref()
+            .map(|coming| coming.file.as_str())
+            .or_else(|| self.materials.is_bringing())
     }
 
     pub fn variants_in(&self, file: &str) -> Arc<[String]> {
@@ -1418,8 +1449,12 @@ impl Models {
             .unwrap_or_default()
     }
 
-    pub const fn missing(&self) -> &BTreeSet<String> {
-        &self.missing
+    pub fn missing(&self) -> impl Iterator<Item = &String> {
+        self.missing.iter().chain(self.materials.missing())
+    }
+
+    pub const fn materials_mut(&mut self) -> &mut Materials {
+        &mut self.materials
     }
 
     pub fn least_bytes_of(&self, file: &str, world: &World) -> u64 {
@@ -1480,7 +1515,7 @@ impl Models {
         let kelvin = seen.shade.kelvin.map(f32::from_bits);
         let mut model = seen.model;
 
-        if !model.rig.dials.is_empty() {
+        if !model.rig.dials.is_empty() || !seen.made_for.is_nothing() {
             let asked = seen.shade.asked_of(&seen.dress.file, &seen.dress.variant);
 
             world
@@ -1527,6 +1562,9 @@ impl Models {
             unworn: Duration::ZERO,
             is_outdated: false,
             outfits: BTreeMap::new(),
+            dressed: BTreeMap::new(),
+            wanted_for: seen.made_for.clone(),
+            made_for: seen.made_for,
         });
 
         Ok(())
@@ -1627,6 +1665,7 @@ impl Models {
                     variant,
                     shade,
                     cast,
+                    ..
                 } => {
                     let need = self.lacks_to_be_seen((file, variant), *shade, *cast, forms);
 
@@ -1673,7 +1712,13 @@ impl Models {
             held.iter_mut()
                 .find(|held| held.is_dressed_as(variant, shade))
         });
-        let is_seen = held.as_ref().is_none_or(|held| held.is_outdated);
+        let is_seen = held
+            .as_ref()
+            .is_none_or(|held| held.is_to_be_brought_again());
+        let made_for = held
+            .as_ref()
+            .map(|held| held.wanted_for.clone())
+            .unwrap_or_default();
 
         if let Some(held) = held {
             held.unworn = Duration::ZERO;
@@ -1685,6 +1730,7 @@ impl Models {
             is_seen,
             only_moves: false,
             casts: cast.into_iter().collect(),
+            made_for,
         })
     }
 
@@ -1731,6 +1777,8 @@ impl Models {
         lacking.retain(|need| !self.missing.contains(&need.asked.file));
         lacking.retain(|need| !self.is_met_by_another_dress(need, world));
 
+        self.materials.follow(entities.resource(), world, passed);
+        self.are_dressed(entities.resource(), world);
         self.keeps_to_the_room(world, passed);
         self.let_go_of_what_nothing_wears(entities, world);
 
@@ -1758,6 +1806,10 @@ impl Models {
             self.arrived(coming, entities, world);
             self.follow(entities, world, Duration::ZERO);
         }
+
+        if self.materials.waits_for_what_is_coming(world) {
+            self.follow_until_all_is_here(entities, world);
+        }
     }
 
     fn is_met_by_another_dress(&mut self, need: &Need, world: &mut World) -> bool {
@@ -1770,7 +1822,7 @@ impl Models {
         };
 
         if let Some(held) = held.iter().find(|held| need.is_met_by(held)) {
-            return !held.is_outdated;
+            return !held.is_to_be_brought_again();
         }
 
         let Some(idle) = held.iter_mut().find(|held| {
@@ -1961,6 +2013,7 @@ impl Models {
 
         for held in self.held.get_mut(file).into_iter().flatten() {
             goes_on |= mem::take(&mut held.is_outdated);
+            held.wanted_for.clone_from(&held.made_for);
         }
 
         if goes_on {
