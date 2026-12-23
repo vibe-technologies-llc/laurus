@@ -10,13 +10,12 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
   height wide after 64 frames, still and walked, that its settled picture has not. They were there before light was remembered by what a surface could see.
 - [S] **A dim wall beside far lanterns comes out short of light as it is played** (`render.md`, *Reconstruction*): within 20 pixels of one it has 0.86 to 0.93 of what it should, in the small
   scene of the `leaking` tests, which look for too much light alone.
-- [S] **How rough a terrain's cover is read from the wrong channel** (`terrain.md`): `bringing.rs` reads it from red whatever the picture, and one that comes in blocks of four channels
-  holds it in green. `roughness_as_held_in` of `materials.rs` says which. Found by reading, not yet seen.
 
 ## Physics
 
-- [S] **Pieces of a loose hollow thing thrown too fast in 3D** (`breaking.md`): where its solid is bulkier than what it is made of and it says no
-  `kilograms`, the blow is shared out by what its pieces weigh and not by what the whole did.
+- [M] **A heap in a flat scene that will not lie still** (`breaking.md`): a wedged piece rocks at about 3 cm/s and keeps the heap awake. Of 49 ways of numbering the same
+  entities 46 came to rest within 260 steps and three took 579, 1118 and about 1350; one taken up from a save was still moving after 1800. Two tests that wait 300 steps for rest can fail
+  by it whenever the world holds one resource more.
 - [M] **A solid turned out of the picture is felt in a flat scene as if it were not turned** (`breaking.md`, `physics.md`): a crate with a `pitch` and a
   `bearing` is drawn up to 0.2 m into the floor it stands on, and its pieces begin there and are pressed out. Mending it changes how every flat scene with
   such a thing is felt.

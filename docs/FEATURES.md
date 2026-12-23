@@ -278,7 +278,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
-- [S] **A key named as the person's own keyboard writes it** (`interface.md`, *Words that name a key*): keys are named by their place on a board of the United States, in texts and in the Settings alike.
+- [S] **Keys whose letters no font here can draw** (`interface.md`, *Words that name a key*): they keep their name on a board of the United States unless the project names a font for their script.
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
@@ -289,8 +289,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **A running game takes what is changed in the editor** (`editor.md`, `scene.md`): a lamp moved or a number set while the game plays is seen in it at once, and what was tuned in play is kept in the scene where a person says so. The document
   can be changed while a game plays today, but the world hears of it only once it is played again. To be settled: what wins where the game has moved the thing since, by the field and not by the thing; and what is made, taken away
   or hung elsewhere.
-- [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; a thing dragged over a slope or up a wall turned to it, which keeps its turn now;
-  and an agent, which has no tool to set things down by.
+- [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
 - [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; the balls of
   the Files pane, drawn anew each time the editor is opened and kept nowhere; and the slots of a model, which an agent is not told.
 - [L] **Materials made of nodes.** The same file, with a graph laid out in the editor in place of plain values, on a canvas shared with
