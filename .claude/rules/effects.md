@@ -95,7 +95,6 @@ its place, its speed as far as `keeps_speed`, and how it looked then (`handed`).
 - **`burst`, `start_particles` and `stop_particles` are for an effect as well.** A burst lets the bursts of all its nodes go again
   (`what_waits_and_ends_is_let_go_within_its_time_and_again_as_it_is_asked`).
 - **Emitters have one trail each**, or none where another lets them go, and go by the fixed step (`an_effect_is_let_go_the_same_at_any_frame_rate`).
-- What an effect costs over the part has not been measured.
 
 ## In the inspector
 
@@ -157,3 +156,29 @@ The Nodes pane of `materials.md` lays an effect out as it does a material: one c
   those beside it, since what the steps read goes by their order, and one drag is one deed
   (`a_point_of_a_curve_dragged_changes_what_plays_in_one_deed`, `the_points_of_a_curve_are_added_moved_and_removed_by_keys_each_in_a_deed`).
 - **There is no Slang to read and nothing to compile**, so the pane has neither the text nor the time of a compiler for one, and its nodes wear icons and no pictures.
+
+## What it costs
+
+In ms of the device at 1920x1080 on the development machine (RDNA 4), in release, among the ground and models of `campfire`: the median of 120 frames played of each, a frame of the part, a frame of
+the effect made of it (`EffectFile::of_particles`) and a frame of the part again in turn. A game was played and other code was built on the machine meanwhile, so what counts is the difference in a row and not how
+large it is: the two of the part differ by up to 0.006 in any pass here.
+
+| | Pass | `particles` | An effect |
+|---|---|---|---|
+| The campfire, 259 alive of 3 emitters | `wafted` or `effected` | 0.007 | 0.004 and 0.015 |
+| 30 400 specks of 8 emitters that pass through | `wafted` or `effected` | 0.009 | 0.004 and 0.021 |
+| The same that bounce | `flown` | 0.058 | 0.093 |
+
+- **An effect costs a hundredth of a millisecond over the part, and not by how many it lets go**: `effected` is a pass more, and
+  `wafted` still clears the line all of them are ranked in.
+- **One that meets things costs three fifths more in `flown`**, 0.035 for the 30 400.
+- **What draws them is the same** to within what the two of the part differ by (`puffed`, `ranked`, `bathed`, `basked`, `mingled`), traced and rasterized, and so is what a step of the world takes the processor. What they cover is what they cost (`particles.md`).
+
+**Beside its canvas** one costs, the median of 120 frames with the same machine busy, over a traced frame of the scene that took 7.0 meanwhile for `fire` and 4.6 for `fireworks`, and its least tenth is a fifth below what is told for `fire`:
+
+| | 286x255, beside the canvas at 1920x1080 | 932x602, in its place |
+|---|---|---|
+| `fire` | 0.35 | 0.51 |
+| `fireworks` | 0.23 | 0.33 |
+
+What does not grow with the picture is most of the small one: `ranked` 0.04 to 0.06, `skyward` 0.02 to 0.04 and the maps of its light. The processor takes 0.1 to tell it and 0.7 to draw it. Nothing is spent once the pane is left.
