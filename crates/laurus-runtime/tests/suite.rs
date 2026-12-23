@@ -5,6 +5,7 @@ mod cards;
 mod climbing;
 mod cloths;
 mod clusters;
+mod coding;
 mod cooking;
 mod cutscenes;
 mod decals;

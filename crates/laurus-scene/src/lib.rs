@@ -72,7 +72,7 @@ pub use crate::{
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     material::{
         ALPHA_BLENDED, ALPHA_CUT, ALPHA_SOLID, MOST_MADE_AFTER, Material, MaterialFile, Resolved,
-        resolved,
+        Values, resolved,
     },
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     mirror::{Mirror, Mirrored, Stirred},

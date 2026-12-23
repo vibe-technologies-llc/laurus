@@ -177,6 +177,7 @@ mod waiting;
 mod walk;
 mod watch;
 mod water;
+mod workshop;
 
 pub use laurus_asset::{Block, Plain, Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
@@ -274,4 +275,5 @@ pub use crate::{
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
+    workshop::{CodeDrafts, Looked, Texts, Worked, Workshop},
 };

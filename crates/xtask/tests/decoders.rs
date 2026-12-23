@@ -560,6 +560,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["a_text_of_any_words_brings_in_what_lies_in_its_project_or_is_refused"]),
     ),
     (
+        "laurus-runtime/src/workshop.rs",
+        TriedBy(&["a_text_of_any_words_brings_in_what_lies_in_its_project_or_is_refused"]),
+    ),
+    (
         "laurus-shader/src/property.rs",
         TriedBy(&["a_reflection_of_any_text_is_properties_each_within_its_range_or_refused"]),
     ),

@@ -113,7 +113,9 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay, an
   │     │     ├── laurus-vk       Vulkan through ash behind a safe API: memory, pipelines,
   │     │     │     │             the frame graph every command is recorded through  [unsafe]
   │     │     │     └── laurus-pe   loads AMD's signed Windows libraries on Linux  [unsafe]
-  │     │     └── laurus-shader   build tool: Slang to SPIR-V, reflection to Rust mirrors
+  │     │     └── laurus-shader   Slang to SPIR-V by `slangc`, run as a program: a build tool with
+  │     │                       reflection to Rust mirrors, and what `laurus-runtime` works a
+  │     │                       project's own surfaces out by where they are made
   │     ├── laurus-input      actions and bindings over platform events
   │     ├── laurus-audio      audio contracts and the mixer
   │     ├── laurus-net        the network: a sealed protocol over UDP, its channels, a rendezvous
@@ -182,7 +184,7 @@ Decided; do not propose again without new evidence.
 - **A native Wayland client, no winit and no X11.** Colour management, presentation timing and
   pointer capture need the protocols themselves, and winit stands between.
 - **Slang, compiled offline.** Modules, generics and interfaces carry the variants a path
-  tracer needs; `slangc` is a build-time tool and is never linked. GLSL, WGSL through naga and
+  tracer needs; `slangc` is a program run while building and by whoever makes a material, and is never linked. GLSL, WGSL through naga and
   rust-gpu were weighed and passed over.
 - **Rhai, behind a seam that names no language.** Simple, pure Rust and slow; what must be
   fast is Rust behind the game plugin seam.

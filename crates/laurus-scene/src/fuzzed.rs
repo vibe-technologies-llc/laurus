@@ -80,6 +80,13 @@ filled = true
 left_after = 1e-4
 across = 4
 moved_down = -0.5
+code = "looks/glaze.slang"
+
+[values]
+crackled = 0.5
+isWet = true
+tint = [0.1, 0.2, 0.3]
+grain = "grain.png"
 "#;
 const ITSELF: &str = "\0";
 const DRESSED: &str = "paint.toml\nGlass: panes/dark.toml\n Trim : chrome: x.toml \nSeats:\n";

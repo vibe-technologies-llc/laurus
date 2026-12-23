@@ -820,15 +820,14 @@ impl Strewing {
         let render = |source| Error::Render { source };
 
         match (brought, waited) {
-            (
-                Brought::Model(Sapling {
+            (Brought::Model(sapling), Waited::Model { file, written }) => {
+                let Sapling {
                     details,
                     metres,
                     stature,
                     parcel,
-                }),
-                Waited::Model { file, written },
-            ) => {
+                } = *sapling;
+
                 let dress = Dress {
                     details,
                     metres,

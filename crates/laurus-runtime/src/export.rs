@@ -98,11 +98,11 @@ pub(crate) fn cooked_for_a_pack(
         let shelved = match done {
             Ok(shelved) => shelved,
 
-            Err(error) if matches!(one.is, Is::Picture(_) | Is::Sky) => {
+            Err(error) if matches!(one.is, Is::Picture(_) | Is::Sky | Is::Surface(_)) => {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
                     file = one.named,
-                    "a picture is left out of what is cooked"
+                    "a picture or a surface is left out of what is cooked"
                 );
 
                 continue;
@@ -119,6 +119,7 @@ pub(crate) fn cooked_for_a_pack(
             }
 
             Is::Picture(_) | Is::Sky => vec![shelved.path],
+            Is::Surface(_) => [shelved.textures, vec![shelved.path]].concat(),
         };
 
         for path in beside {

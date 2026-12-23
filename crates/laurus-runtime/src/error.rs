@@ -1,6 +1,8 @@
 use std::{io, path::PathBuf};
 
 use bevy_ecs::schedule::ScheduleBuildError;
+use laurus_render::RefusedCode;
+use laurus_shader::{Error as Uncompiled, Message, Severity};
 
 use crate::backend;
 
@@ -60,6 +62,22 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the code of a material does not work out a surface")]
+    Code {
+        #[source]
+        source: Box<Uncompiled>,
+    },
+    #[error("the code {file} is not taken into the engine's programs")]
+    CodeNotTaken {
+        file: String,
+        #[source]
+        source: RefusedCode,
+    },
+    #[error(
+        "the material {file} says {field}, and what code works out is neither cut nor seen through nor lets light \
+         through: leave {field} out, or the code"
+    )]
+    NotByCode { file: String, field: &'static str },
     #[error("the table of words {} could not be read", path.display())]
     ReadingWords {
         path: PathBuf,
@@ -439,6 +457,28 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+}
+
+impl Error {
+    pub fn is_for_want_of_a_compiler(&self) -> bool {
+        matches!(self, Self::Code { source } if matches!(**source, Uncompiled::CompilerMissing))
+    }
+
+    pub fn messages_of_code(&self) -> Vec<Message> {
+        let alone = |says: String| {
+            vec![Message {
+                severity: Severity::Error,
+                at: None,
+                says,
+            }]
+        };
+
+        match self {
+            Self::Code { source } => source.messages(),
+            Self::CodeNotTaken { source, .. } => alone(format!("{self}: {source}")),
+            _ => alone(self.to_string()),
+        }
+    }
 }
 
 #[cfg(test)]

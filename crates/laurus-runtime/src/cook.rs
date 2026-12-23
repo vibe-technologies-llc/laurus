@@ -8,27 +8,30 @@ use std::{
 };
 
 use laurus_asset::{Library, Made, Model, ReadAs, Swept, files, imported, links_of};
-use laurus_core::span;
+use laurus_core::{PropertyKind, span};
 use laurus_physics::Cuts;
 use laurus_scene::Dress;
 use parking_lot::{Condvar, Mutex};
 
 use crate::{
     error::{Error, Result},
-    gathered::Gathered,
+    gathered::{Code, Gathered},
+    materials::coded::role_of,
     models::{broken::cutting_as, wears},
     project::Opened,
     stage::Folders,
+    workshop::{CodeDrafts, Texts, Workshop},
 };
 
 const COOKED_AT_ONCE: usize = 4;
 const MOST_BYTES_OF_SOURCES_AT_ONCE: u64 = 1 << 30;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Is {
     Model,
     Picture(ReadAs),
     Sky,
+    Surface(Box<Code>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,9 +115,9 @@ impl Drop for Taken<'_> {
 
 impl ToCook {
     fn bytes_of_its_sources(&self) -> u64 {
-        let linked = match self.is {
+        let linked = match &self.is {
             Is::Model => links_of(&self.path).unwrap_or_default(),
-            Is::Picture(_) | Is::Sky => Vec::new(),
+            Is::Picture(_) | Is::Sky | Is::Surface(_) => Vec::new(),
         };
 
         linked
@@ -162,6 +165,50 @@ impl ToCook {
             .collect()
     }
 
+    fn worked_out(code: &Code, library: &Library) -> Result<(PathBuf, Vec<PathBuf>, Made)> {
+        let looked = Workshop::of_this_process().works_out(
+            &code.named,
+            Texts {
+                roots: &code.roots,
+                drafts: &CodeDrafts::new(),
+            },
+            library,
+        );
+        let worked = looked.found?;
+
+        let pictures = code.pictures.iter().filter_map(|(property, path)| {
+            let declared = worked
+                .properties
+                .iter()
+                .find(|declared| declared.name == *property)?;
+
+            match declared.kind {
+                PropertyKind::Picture { of } => Some((path, role_of(of))),
+                _ => None,
+            }
+        });
+        let mut made = worked.made;
+        let mut beside = Vec::new();
+
+        for (path, role) in pictures {
+            let cooked = library
+                .picture(path, role)
+                .map_err(|source| Error::Asset { source })?;
+
+            beside.push(library.path_of_picture(&cooked.name));
+
+            if cooked.made == Made::JustNow {
+                made = Made::JustNow;
+            }
+        }
+
+        Ok((
+            library.path_of_a_worked_surface(&worked.sources),
+            beside,
+            made,
+        ))
+    }
+
     fn cooked(&self, library: &Library) -> Result<OnItsShelf> {
         let _cooks = span("cook a file");
         let began = Instant::now();
@@ -169,7 +216,7 @@ impl ToCook {
 
         let mut pieces = Vec::new();
 
-        let (path, textures, made) = match self.is {
+        let (path, textures, made) = match &self.is {
             Is::Model => {
                 let cooked = imported(&self.path, library).map_err(asset)?;
                 let textures = cooked
@@ -192,7 +239,7 @@ impl ToCook {
             }
 
             Is::Picture(read_as) => {
-                let cooked = library.picture(&self.path, read_as).map_err(asset)?;
+                let cooked = library.picture(&self.path, *read_as).map_err(asset)?;
 
                 (
                     library.path_of_picture(&cooked.name),
@@ -210,6 +257,8 @@ impl ToCook {
                     cooked.made,
                 )
             }
+
+            Is::Surface(code) => Self::worked_out(code, library)?,
         };
 
         Ok(OnItsShelf {
@@ -240,6 +289,7 @@ pub fn to_cook(gathered: &Gathered) -> Vec<ToCook> {
         models,
         pictures,
         skies,
+        codes,
         broken,
         ..
     } = gathered;
@@ -263,7 +313,14 @@ pub fn to_cook(gathered: &Gathered) -> Vec<ToCook> {
         cuts: BTreeSet::new(),
     });
 
-    models.chain(pictures).chain(skies).collect()
+    let codes = codes.iter().map(|(path, code)| ToCook {
+        named: code.named.clone(),
+        path: path.clone(),
+        is: Is::Surface(Box::new(code.clone())),
+        cuts: BTreeSet::new(),
+    });
+
+    models.chain(pictures).chain(skies).chain(codes).collect()
 }
 
 pub fn all_cooked(

@@ -329,24 +329,18 @@ impl Sources {
                     continue;
                 }
 
-                let missing = |file: &Path| Error::BringsInWhatIsNotThere {
-                    file: file.to_owned(),
-                    line: asked.line,
-                    named: asked.named.clone(),
-                };
                 let mut found = None;
+                let mut lies_within = false;
 
-                for (folder, spelt) in [folder.as_path(), Path::new("")]
-                    .into_iter()
+                for (folder, spelt) in folder
+                    .ancestors()
                     .flat_map(|folder| spelt(&asked).into_iter().map(move |spelt| (folder, spelt)))
                 {
                     let Some(path) = within_the_project(folder, Path::new(&spelt)) else {
-                        return Err(Error::BringsInWhatIsOutside {
-                            file: file.clone(),
-                            line: asked.line,
-                            named: asked.named,
-                        });
+                        continue;
                     };
+
+                    lies_within = true;
 
                     if let Some(text) = taken(&path)? {
                         found = Some((path, text));
@@ -355,7 +349,15 @@ impl Sources {
                     }
                 }
 
-                left.push(found.ok_or_else(|| missing(&file))?);
+                left.push(found.ok_or_else(|| {
+                    let (file, line, named) = (file.clone(), asked.line, asked.named);
+
+                    if lies_within {
+                        Error::BringsInWhatIsNotThere { file, line, named }
+                    } else {
+                        Error::BringsInWhatIsOutside { file, line, named }
+                    }
+                })?);
             }
 
             files.insert(file, text);
@@ -452,6 +454,24 @@ mod tests {
                 "shared/deep.slang",
                 "shared/noise-of.slang"
             ]
+        );
+    }
+
+    #[test]
+    fn what_is_brought_in_is_looked_for_in_every_folder_above_the_nearest_first() {
+        let files = [
+            ("packs/x/looks/a.slang", "import shared.b;"),
+            ("packs/x/shared/b.slang", ""),
+            ("shared/b.slang", ""),
+        ];
+
+        assert_eq!(
+            names(&files),
+            ["packs/x/looks/a.slang", "packs/x/shared/b.slang"]
+        );
+        assert_eq!(
+            names(&[files[0], files[2]]),
+            ["packs/x/looks/a.slang", "shared/b.slang"]
         );
     }
 

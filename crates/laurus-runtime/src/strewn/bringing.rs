@@ -79,7 +79,7 @@ pub enum Need {
 }
 
 pub enum Brought {
-    Model(Sapling),
+    Model(Box<Sapling>),
     Sowing(Sowing),
     Patches { number: u64, patches: Vec<Patch> },
     Resown(Resown),
@@ -315,7 +315,9 @@ impl Bringer {
 
     pub fn brings(&self, need: Need) -> Result<Brought> {
         match need {
-            Need::Model { file, loader } => self.model(&file, *loader).map(Brought::Model),
+            Need::Model { file, loader } => self
+                .model(&file, *loader)
+                .map(|sapling| Brought::Model(Box::new(sapling))),
 
             Need::Sowing { strewn, shaped } => self
                 .painted(&strewn.painted, &shaped)

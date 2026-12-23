@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use toml::Table;
 
 use crate::{
@@ -17,8 +19,10 @@ pub const ALPHA_BLENDED: &str = "blended";
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const TIMES: Kind = Kind::number(0.001, 1e4, "×");
 const PICTURES: Kind = Kind::number(-1e4, 1e4, "");
-const NAME_A_FILE: [&str; 6] = [
+const VALUES: &str = "values";
+const NAME_A_FILE: [&str; 7] = [
     AFTER,
+    "code",
     "colour_picture",
     "finish_picture",
     "relief_picture",
@@ -29,6 +33,7 @@ const NAME_A_FILE: [&str; 6] = [
 crate::part! {
     "material" => Material says "How a surface looks, in values and pictures." {
         after: String = String::new(), Kind::Text, "The material this one is made after; it says only what differs.";
+        code: String = String::new(), Kind::Text, "The Slang that works out its surface from what it declares, in place of all the values here; it is neither cut nor seen through, and its glow is found by light that happens on it.";
         colour: [f32; 3] = [1.0; 3], Kind::Colour, "Its colour, which its picture is multiplied by.";
         opacity: f32 = 1.0, SHARE, "How much of it is there, multiplied by the alpha of its picture; heeded where it is cut or blended.";
         colour_picture: String = String::new(), Kind::Text, "The picture of its colour, and of its alpha.";
@@ -56,6 +61,7 @@ crate::part! {
         moved_down: f32 = 0.0, PICTURES, "How far its pictures are moved down, in pictures.";
     },
     looks: [
+        code,
         colour, opacity, colour_picture,
         metal, roughness, finish_picture,
         relief_picture, stands_out,
@@ -68,6 +74,7 @@ crate::part! {
     shown: {
         "" [
             after as "Made after",
+            code as "Code",
         ]
         "Surface" [
             colour as "Colour",
@@ -107,15 +114,19 @@ crate::part! {
     }
 }
 
+pub type Values = BTreeMap<String, Value>;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MaterialFile {
     says: Material,
     spelt: Fields,
+    values: Values,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Resolved {
     pub material: Material,
+    pub values: Values,
     pub made_after: Vec<String>,
 }
 
@@ -125,6 +136,42 @@ fn looks_said_in(table: &Table) -> Fields {
         .copied()
         .filter(|look| table.contains_key(*look))
         .collect()
+}
+
+fn can_be_a_value(value: &Value) -> bool {
+    match value {
+        Value::Nothing => false,
+        Value::Number(number) => number.is_finite(),
+        Value::Three(three) => three.iter().all(|part| part.is_finite()),
+        Value::Flag(_) | Value::Text(_) => true,
+    }
+}
+
+fn values_taken_from(table: &mut Table) -> Result<Values> {
+    let said = match table.remove(VALUES) {
+        None => return Ok(Values::new()),
+        Some(toml::Value::Table(said)) => said,
+        Some(_) => return Err(Error::ValuesAreNoTable),
+    };
+
+    said.into_iter()
+        .map(|(name, written)| match Value::read(&written) {
+            Some(value) if can_be_a_value(&value) => Ok((name, value)),
+            _ => Err(Error::ValueOfNoKind { name }),
+        })
+        .collect()
+}
+
+impl Material {
+    pub fn said_though_worked_out_by_code(&self) -> Option<&'static str> {
+        [
+            ("alpha", self.alpha != ALPHA_SOLID),
+            ("transmission", self.transmission > 0.0),
+            ("lets_through", self.lets_through > 0.0),
+        ]
+        .into_iter()
+        .find_map(|(field, is_said)| is_said.then_some(field))
+    }
 }
 
 impl MaterialFile {
@@ -143,7 +190,11 @@ impl MaterialFile {
             .filter(|look| says.get(look) != usual.get(look))
             .collect();
 
-        Self { says, spelt }
+        Self {
+            says,
+            spelt,
+            values: Values::new(),
+        }
     }
 
     pub fn after(file: &str) -> Self {
@@ -152,22 +203,37 @@ impl MaterialFile {
                 after: file.to_owned(),
                 ..Material::default()
             },
-            spelt: Fields::new(),
+            ..Self::default()
         }
     }
 
     pub fn read(text: &str) -> Result<Self> {
-        let table = undated(text, KIND, Self::STEPS)?;
+        let mut table = undated(text, KIND, Self::STEPS)?;
+
+        let values = values_taken_from(&mut table)?;
         let says = Material::read(&table).map_err(|source| Error::MaterialSaysWrong { source })?;
 
         Ok(Self {
             says,
             spelt: looks_said_in(&table),
+            values,
         })
     }
 
     pub fn table(&self) -> Table {
-        written_as_spelt(&self.says, self.spelt.iter().copied())
+        let mut table = written_as_spelt(&self.says, self.spelt.iter().copied());
+
+        if !self.values.is_empty() {
+            let values: Table = self
+                .values
+                .iter()
+                .map(|(name, value)| (name.clone(), value.said()))
+                .collect();
+
+            table.insert(VALUES.to_owned(), values.into());
+        }
+
+        table
     }
 
     pub fn written(&self) -> String {
@@ -201,6 +267,26 @@ impl MaterialFile {
         Ok(())
     }
 
+    pub const fn values(&self) -> &Values {
+        &self.values
+    }
+
+    pub fn sets_a_value(&mut self, name: &str, value: Value) -> Result<()> {
+        if !can_be_a_value(&value) {
+            return Err(Error::ValueOfNoKind {
+                name: name.to_owned(),
+            });
+        }
+
+        self.values.insert(name.to_owned(), value);
+
+        Ok(())
+    }
+
+    pub fn leaves_a_value_unsaid(&mut self, name: &str) {
+        self.values.remove(name);
+    }
+
     pub fn said(&self, field: &str) -> Option<Value> {
         self.says.get(field).filter(|_| self.has_said(field))
     }
@@ -227,6 +313,17 @@ impl MaterialFile {
             }
         }
 
+        for name in before.values.keys().chain(theirs.values.keys()) {
+            let said = theirs.values.get(name);
+
+            if said != before.values.get(name) {
+                match said {
+                    Some(value) => taken.values.insert(name.clone(), value.clone()),
+                    None => taken.values.remove(name),
+                };
+            }
+        }
+
         taken
     }
 
@@ -237,6 +334,10 @@ impl MaterialFile {
                 Value::Text(file) if !file.is_empty() => Some(file),
                 _ => None,
             })
+            .chain(self.values.values().filter_map(|value| match value {
+                Value::Text(file) if !file.is_empty() => Some(file.clone()),
+                _ => None,
+            }))
     }
 
     pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
@@ -247,6 +348,14 @@ impl MaterialFile {
                 && let Some(anew) = called(&file)
             {
                 renamed.becomes(field, Some(&Value::Text(anew)));
+            }
+        }
+
+        for value in renamed.values.values_mut() {
+            if let Value::Text(file) = value
+                && let Some(anew) = called(file)
+            {
+                *file = anew;
             }
         }
 
@@ -291,6 +400,12 @@ pub fn resolved<Lacks: From<Error>>(
         after = further;
     }
 
+    let values = beneath
+        .iter()
+        .rev()
+        .chain([&own])
+        .flat_map(|file| file.values.clone())
+        .collect();
     let beneath: Vec<(&Material, Spelling<'_>)> = beneath
         .iter()
         .map(|other| (&other.says, Spelling::by(&other.spelt)))
@@ -298,6 +413,7 @@ pub fn resolved<Lacks: From<Error>>(
 
     Ok(Resolved {
         material: own.says.worn_over(Spelling::by(&own.spelt), &beneath),
+        values,
         made_after,
     })
 }
@@ -380,6 +496,7 @@ roughness = 0.3
         let Resolved {
             material,
             made_after,
+            ..
         } = resolved("waxed.toml", among(&there)).expect("a material");
 
         assert_eq!(made_after, ["oak.toml"]);
@@ -441,6 +558,98 @@ roughness = 0.3
         assert_eq!(both.said("nits"), Some(Value::Number(5.0)));
         assert_eq!(both.said("colour_picture"), None);
         assert_eq!(mine.taking_what_changed(&before, &before), mine);
+    }
+
+    const MOSSY: &str = r#"laurus = "material"
+version = 1
+
+code = "looks/moss.slang"
+
+[values]
+bark = "wood/oak.png"
+grows = 0.4
+isWet = true
+tint = [0.2, 0.3, 0.1]
+"#;
+
+    #[test]
+    fn the_values_of_a_code_are_kept_as_said_and_taken_from_what_it_is_made_after() {
+        let drier = concat!(
+            "laurus = \"material\"\nversion = 1\n\nafter = \"moss.toml\"\n\n",
+            "[values]\nisWet = false\n",
+        );
+        let there = files([("moss.toml", MOSSY), ("drier.toml", drier)]);
+        let mossy = MaterialFile::read(MOSSY).expect("a material");
+
+        let resolved = resolved("drier.toml", among(&there)).expect("a material");
+
+        assert_eq!(mossy.written(), MOSSY);
+        assert_eq!(
+            mossy.files().collect::<Vec<_>>(),
+            ["looks/moss.slang", "wood/oak.png"]
+        );
+        assert_eq!(resolved.material.code, "looks/moss.slang");
+        assert_eq!(resolved.values["isWet"], Value::Flag(false));
+        assert_eq!(resolved.values["grows"], Value::Number(0.4));
+        assert_eq!(resolved.values.len(), 4);
+    }
+
+    #[test]
+    fn a_value_that_changed_elsewhere_is_taken_beside_one_changed_here_and_named_anew() {
+        let before = MaterialFile::read(MOSSY).expect("a material");
+        let mut mine = before.clone();
+        let mut theirs = before.clone();
+
+        mine.sets_a_value("grows", Value::Number(0.9))
+            .expect("a number");
+        theirs.leaves_a_value_unsaid("isWet");
+        theirs
+            .sets_a_value("tint", Value::Three([1.0; 3]))
+            .expect("a colour");
+
+        let both = mine.taking_what_changed(&before, &theirs);
+        let renamed = before
+            .renamed(|file| (file == "wood/oak.png").then(|| "oak.png".to_owned()))
+            .expect("it names one");
+
+        assert_eq!(both.values()["grows"], Value::Number(0.9));
+        assert_eq!(both.values()["tint"], Value::Three([1.0; 3]));
+        assert!(!both.values().contains_key("isWet"));
+        assert_eq!(renamed.values()["bark"], Value::Text("oak.png".to_owned()));
+    }
+
+    #[test]
+    fn a_value_of_no_kind_a_code_takes_is_refused_by_its_name() {
+        let read = |says: &str| {
+            MaterialFile::read(&format!("laurus = \"material\"\nversion = 1\n{says}\n"))
+        };
+
+        for says in ["wet = nan", "wet = [1.0, 2.0]", "wet = { nothing = true }"] {
+            assert!(matches!(
+                read(&format!("[values]\n{says}")),
+                Err(Error::ValueOfNoKind { name }) if name == "wet"
+            ));
+        }
+
+        assert!(matches!(read("values = 3"), Err(Error::ValuesAreNoTable)));
+    }
+
+    #[test]
+    fn what_a_code_cannot_be_is_told_by_the_name_of_its_field() {
+        let told = |says: &str| {
+            MaterialFile::read(&format!(
+                "laurus = \"material\"\nversion = 1\ncode = \"a.slang\"\n{says}\n"
+            ))
+            .expect("a material")
+            .says()
+            .said_though_worked_out_by_code()
+        };
+
+        assert_eq!(told(""), None);
+        assert_eq!(told("nits = 4.0"), None);
+        assert_eq!(told("alpha = \"cut\""), Some("alpha"));
+        assert_eq!(told("transmission = 0.5"), Some("transmission"));
+        assert_eq!(told("lets_through = 0.5"), Some("lets_through"));
     }
 
     #[test]

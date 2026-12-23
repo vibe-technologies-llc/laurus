@@ -1,3 +1,5 @@
+pub mod coded;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     panic,
@@ -24,9 +26,11 @@ use crate::{
     error::{Error, Result},
     finer::{self, Shelf, Tail},
     hands::SOON,
+    materials::coded::{Coded, asked_by_code, unheeded},
     roots::Roots,
     sprites::tinted,
     watch::{Eye, Watcher},
+    workshop::{CodeDrafts, Looked, Texts, Workshop},
 };
 
 const BRINGS_A_MATERIAL: &str = "laurus-material";
@@ -34,8 +38,13 @@ const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
 const MOST_BYTES_OF_A_MATERIAL: u64 = 1 << 20;
 const STEPS_A_CUT_IS_COOKED_IN: f32 = 8.0;
 const WAYS_A_PICTURE_IS_USED: usize = 5;
+const SLOT_OF_THE_COLOUR: usize = 0;
+const SLOT_OF_THE_FINISH: usize = 1;
+const SLOT_OF_THE_GLOW: usize = 4;
 
-type Asked = [Option<(String, ReadAs)>; WAYS_A_PICTURE_IS_USED];
+const LOOK_WHERE_CODE_DOES_NOT_WORK: [f32; 3] = [0.75, 0.02, 0.35];
+
+type Asked = Vec<Option<(String, ReadAs)>>;
 pub type MaterialDrafts = BTreeMap<String, MaterialFile>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,22 +61,29 @@ struct Hung {
     roughness_in: RoughnessIn,
 }
 
-#[derive(Default)]
-struct Tails([Option<Tail>; WAYS_A_PICTURE_IS_USED]);
+pub struct Tails(Vec<Option<Tail>>);
+
+enum Look {
+    ByItsValues(Hung),
+    ByCode(Coded),
+    CodeDoesNotWork,
+}
 
 pub struct MaterialBringer {
     pub library: Library,
     pub roots: Roots,
     pub eye: Eye,
+    workshop: Arc<Workshop>,
     since: Since,
     drafts: Mutex<MaterialDrafts>,
 }
 
 pub struct Loaded {
     pub material: MaterialId,
-    hung: Hung,
+    look: Look,
     asked: Asked,
     lacks: BTreeSet<String>,
+    texts: BTreeSet<String>,
 }
 
 struct Brought {
@@ -84,21 +100,29 @@ struct Held {
     parcel: ParcelId,
     unworn: Duration,
     is_outdated: bool,
-    has_pictures_written_again: bool,
+    must_be_brought_again: bool,
     makes_no_sense: bool,
 }
 
 struct Coming {
     file: String,
     is_outdated: bool,
-    has_pictures_written_again: bool,
+    must_be_brought_again: bool,
     thread: JoinHandle<Result<Brought>>,
+}
+
+struct Settling {
+    file: String,
+    brought: Brought,
+    is_outdated: bool,
+    must_be_brought_again: bool,
 }
 
 pub struct Materials {
     bringer: Arc<MaterialBringer>,
     held: BTreeMap<String, Held>,
     coming: Vec<Coming>,
+    settling: Vec<Settling>,
     left_out: BTreeSet<String>,
     written_again: Receiver<String>,
     wanted: Wanted,
@@ -133,6 +157,31 @@ pub fn pictures_of_a_material(
 fn asked_by(material: &scene::Material) -> Asked {
     pictures_of_a_material(material)
         .map(|(file, role)| (!file.is_empty()).then(|| (file.to_owned(), role.into())))
+        .into()
+}
+
+fn where_code_does_not_work() -> Material {
+    let [red, green, blue] = LOOK_WHERE_CODE_DOES_NOT_WORK;
+
+    Material {
+        colour: Textured {
+            factor: [red, green, blue, 1.0],
+            texture: None,
+        },
+        colours_in: ColoursIn::Bt709,
+        ..Material::default()
+    }
+}
+
+fn by_code_alone(file: &str, material: &scene::Material) -> Result<()> {
+    material
+        .said_though_worked_out_by_code()
+        .map_or(Ok(()), |field| {
+            Err(Error::NotByCode {
+                file: file.to_owned(),
+                field,
+            })
+        })
 }
 
 fn in_the_space(colour: [f32; 3], colours_in: ColoursIn) -> Vec3 {
@@ -274,11 +323,13 @@ impl Tails {
                 .ok()
         };
 
-        Self(asked.each_ref().map(&mut read))
+        Self(asked.iter().map(&mut read).collect())
     }
 
     fn are_of_two_spaces(&self) -> bool {
-        let [colour, .., glow] = &self.0;
+        let [colour, .., glow] = &self.0[..] else {
+            return false;
+        };
 
         colour
             .as_ref()
@@ -303,23 +354,22 @@ impl Tails {
 
         let mut brought = asked.clone();
 
-        let [colour, .., glow] = &mut brought;
-
-        into_the_working_space(colour);
-        into_the_working_space(glow);
+        if let [colour, .., glow] = &mut brought[..] {
+            into_the_working_space(colour);
+            into_the_working_space(glow);
+        }
 
         (Self::of(bringer, &brought, &mut lacks), lacks)
     }
 
     fn put_up(&self, loader: &mut Loader) -> laurus_render::Result<Hung> {
         let Self(tails) = self;
-        let [colour, finish, .., glow] = tails;
+        let at = |slot: usize| tails.get(slot).and_then(Option::as_ref);
 
-        let colours_in = colour
-            .as_ref()
-            .or(glow.as_ref())
+        let colours_in = at(SLOT_OF_THE_COLOUR)
+            .or(at(SLOT_OF_THE_GLOW))
             .map_or(ColoursIn::Bt709, Tail::colours);
-        let roughness_in = finish.as_ref().map_or(RoughnessIn::Green, |tail| {
+        let roughness_in = at(SLOT_OF_THE_FINISH).map_or(RoughnessIn::Green, |tail| {
             roughness_as_held_in(tail.coding())
         });
         let mut textures = [None; WAYS_A_PICTURE_IS_USED];
@@ -349,6 +399,7 @@ impl MaterialBringer {
             library,
             roots,
             eye,
+            workshop: Workshop::of_this_process(),
             since: Tail::SINCE,
             drafts: Mutex::default(),
         }
@@ -386,9 +437,106 @@ impl MaterialBringer {
 
         Ok(Loaded {
             material: loader.material(&dressed(material, &hung)).map_err(render)?,
-            hung,
+            look: Look::ByItsValues(hung),
             asked,
             lacks,
+            texts: BTreeSet::new(),
+        })
+    }
+
+    fn looked_at_the_code(&self, material: &scene::Material) -> Option<Looked> {
+        if material.code.is_empty() {
+            return None;
+        }
+
+        let texts = Texts {
+            roots: &self.roots,
+            drafts: &CodeDrafts::new(),
+        };
+        let looked = self
+            .workshop
+            .works_out(&material.code, texts, &self.library);
+
+        for text in &looked.at {
+            self.eye.on(text);
+        }
+
+        Some(looked)
+    }
+
+    fn loads_code(
+        &self,
+        (file, resolved): (&str, &Resolved),
+        Looked { at, found }: Looked,
+        loader: &mut Loader,
+    ) -> Result<Loaded> {
+        let render = |source| Error::Render { source };
+        let Resolved {
+            material, values, ..
+        } = resolved;
+
+        let worked = match by_code_alone(file, material).and(found) {
+            Ok(worked) => worked,
+
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    file,
+                    code = material.code,
+                    "a material shows that its code does not work"
+                );
+
+                return Ok(Loaded {
+                    material: loader
+                        .material(&where_code_does_not_work())
+                        .map_err(render)?,
+                    look: Look::CodeDoesNotWork,
+                    asked: Asked::new(),
+                    lacks: BTreeSet::from([material.code.clone()]),
+                    texts: at,
+                });
+            }
+        };
+
+        for name in unheeded(&worked.properties, values) {
+            tracing::warn!(
+                file,
+                code = material.code,
+                name,
+                "a value of a material is of no property its code declares, or of another kind"
+            );
+        }
+
+        let asked = asked_by_code(&worked.properties, values);
+        let mut lacks = BTreeSet::new();
+
+        let tails = Tails::of(self, &asked, &mut lacks);
+        let coded = Coded::put_up(&material.code, worked, &tails, loader).map_err(render)?;
+
+        Ok(Loaded {
+            material: coded
+                .works(values, |works| {
+                    loader.coded(&where_code_does_not_work(), works)
+                })
+                .map_err(render)?,
+            look: Look::ByCode(coded),
+            asked,
+            lacks,
+            texts: at,
+        })
+    }
+
+    pub fn loads_all(
+        &self,
+        file: &str,
+        resolved: &Resolved,
+        loader: &mut Loader,
+    ) -> Result<Loaded> {
+        let looked = self.looked_at_the_code(&resolved.material);
+
+        SOON.do_it(|| match looked {
+            Some(looked) => self.loads_code((file, resolved), looked, loader),
+            None => self.loads(&resolved.material, loader),
         })
     }
 
@@ -396,7 +544,7 @@ impl MaterialBringer {
         let _brings = span("bring a material");
 
         let resolved = self.resolved(file)?;
-        let loaded = self.loads(&resolved.material, &mut loader)?;
+        let loaded = self.loads_all(file, &resolved, &mut loader)?;
 
         Ok(Brought {
             resolved,
@@ -406,7 +554,87 @@ impl MaterialBringer {
     }
 }
 
+impl Loaded {
+    pub fn files(&self) -> impl Iterator<Item = &String> {
+        self.asked
+            .iter()
+            .flatten()
+            .map(|(file, _)| file)
+            .chain(&self.texts)
+    }
+
+    const fn code(&self) -> Option<&Coded> {
+        match &self.look {
+            Look::ByCode(coded) => Some(coded),
+            Look::ByItsValues(_) | Look::CodeDoesNotWork => None,
+        }
+    }
+}
+
+impl Brought {
+    fn is_held_back_by(&self, held: &Held) -> bool {
+        matches!(self.loaded.look, Look::CodeDoesNotWork)
+            && held
+                .loaded
+                .code()
+                .is_some_and(|coded| coded.file == self.resolved.material.code)
+    }
+}
+
 impl Held {
+    fn is_written_in(&self, file: &str) -> bool {
+        self.loaded.texts.contains(file)
+    }
+
+    fn is_told_otherwise(&mut self, resolved: Resolved, world: &mut World) -> bool {
+        let is_of_the_same_code = resolved.material.code == self.resolved.material.code;
+        let must_be_brought_again = std::mem::take(&mut self.must_be_brought_again);
+
+        let asked = match &self.loaded.look {
+            Look::ByItsValues(_) if is_of_the_same_code => asked_by(&resolved.material),
+
+            Look::ByCode(coded)
+                if is_of_the_same_code
+                    && resolved.material.said_though_worked_out_by_code().is_none() =>
+            {
+                asked_by_code(&coded.worked.properties, &resolved.values)
+            }
+
+            _ => return true,
+        };
+
+        let changed = match &mut self.loaded.look {
+            Look::ByItsValues(hung) => {
+                for (texture, asked) in hung.textures.iter_mut().zip(&asked) {
+                    *texture = texture.filter(|_| asked.is_some());
+                }
+
+                world.redress(self.parcel, &[dressed(&resolved.material, hung)])
+            }
+
+            Look::ByCode(coded) => {
+                coded.lets_go_of_what_is_not_asked(&asked);
+
+                coded.works(&resolved.values, |works| {
+                    world.recodes(self.parcel, self.loaded.material, works)
+                })
+            }
+
+            Look::CodeDoesNotWork => Ok(()),
+        };
+
+        self.resolved = resolved;
+
+        if let Err(error) = changed {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a material could not be made to look otherwise"
+            );
+        }
+
+        must_be_brought_again || asked != self.loaded.asked
+    }
+
     fn is_made_of(&self, file: &str) -> bool {
         self.resolved.made_after.iter().any(|after| after == file)
     }
@@ -421,15 +649,17 @@ impl Held {
 
     fn worn(&self) -> Worn {
         let material = &self.resolved.material;
-        let is_seen_through = [ALPHA_CUT, ALPHA_BLENDED].contains(&material.alpha.as_str());
+        let is_by_its_values = matches!(self.loaded.look, Look::ByItsValues(_));
+        let is_seen_through = material.transmission > 0.0
+            || [ALPHA_CUT, ALPHA_BLENDED].contains(&material.alpha.as_str());
 
         Worn {
             lent: Lent {
                 by: self.parcel,
                 material: self.loaded.material,
             },
-            is_cut: is_seen_through || material.transmission > 0.0,
-            glows: material.nits > 0.0,
+            is_cut: is_by_its_values && is_seen_through,
+            glows: is_by_its_values && material.nits > 0.0,
         }
     }
 }
@@ -439,10 +669,20 @@ impl Materials {
         let (eye, written_again) = watcher.eye();
         let library = Library::in_folder(library).while_it_is(wanted.clone());
 
+        let workshop = if roots.are_packed() {
+            Arc::new(Workshop::with(None))
+        } else {
+            Workshop::of_this_process()
+        };
+
         Self {
-            bringer: Arc::new(MaterialBringer::over(library, roots, eye)),
+            bringer: Arc::new(MaterialBringer {
+                workshop,
+                ..MaterialBringer::over(library, roots, eye)
+            }),
             held: BTreeMap::new(),
             coming: Vec::new(),
+            settling: Vec::new(),
             left_out: BTreeSet::new(),
             written_again,
             wanted,
@@ -469,7 +709,10 @@ impl Materials {
     }
 
     pub fn is_bringing(&self) -> Option<&str> {
-        self.coming.first().map(|coming| coming.file.as_str())
+        self.coming
+            .first()
+            .map(|coming| coming.file.as_str())
+            .or_else(|| self.settling.first().map(|settling| settling.file.as_str()))
     }
 
     pub fn worn(&self, file: &str) -> Option<Worn> {
@@ -504,14 +747,18 @@ impl Materials {
         for (own, held) in &mut self.held {
             held.is_outdated |= held.makes_no_sense || own == file || held.is_made_of(file);
 
-            if held.shows(file) {
+            if held.shows(file) || held.is_written_in(file) {
                 held.is_outdated = true;
-                held.has_pictures_written_again = true;
+                held.must_be_brought_again = true;
             }
         }
 
         for coming in &mut self.coming {
             coming.is_outdated = true;
+        }
+
+        for settling in &mut self.settling {
+            settling.is_outdated = true;
         }
     }
 
@@ -521,7 +768,11 @@ impl Materials {
             self.is_written_again(&file);
 
             for coming in &mut self.coming {
-                coming.has_pictures_written_again = true;
+                coming.must_be_brought_again = true;
+            }
+
+            for settling in &mut self.settling {
+                settling.must_be_brought_again = true;
             }
         }
     }
@@ -538,6 +789,7 @@ impl Materials {
             self.arrived(coming, world);
         }
 
+        self.takes_in_what_is_shown(world);
         self.settles(world);
 
         let asked: BTreeSet<String> = askers
@@ -566,6 +818,8 @@ impl Materials {
         }
 
         self.left_out.retain(|file| asked.contains(file));
+        self.settling
+            .retain(|settling| asked.contains(&settling.file));
 
         for file in asked {
             if !self.held.contains_key(&file)
@@ -578,17 +832,55 @@ impl Materials {
     }
 
     pub fn waits_for_what_is_coming(&mut self, world: &mut World) -> bool {
-        let was_coming = !self.coming.is_empty();
+        let was_coming = !(self.coming.is_empty() && self.settling.is_empty());
 
         while let Some(coming) = self.coming.pop() {
             self.arrived(coming, world);
         }
 
+        for settling in std::mem::take(&mut self.settling) {
+            self.takes_in(settling, world);
+        }
+
+        if let Err(error) = world.finishes_its_codes() {
+            Self::says_no_code_is_joined(&error);
+        }
+
         was_coming
+    }
+
+    fn says_no_code_is_joined(error: &laurus_render::Error) {
+        tracing::error!(
+            error = error as &dyn std::error::Error,
+            "the programs that meet surfaces could not take the code of materials in"
+        );
+    }
+
+    fn takes_in_what_is_shown(&mut self, world: &mut World) {
+        if let Err(error) = world.follows_its_codes() {
+            Self::says_no_code_is_joined(&error);
+            self.settling.clear();
+        }
+
+        let shown: Vec<Settling> = self
+            .settling
+            .extract_if(.., |settling| {
+                settling
+                    .brought
+                    .loaded
+                    .code()
+                    .is_none_or(|coded| world.shows_the_code(&coded.worked.code))
+            })
+            .collect();
+
+        for settling in shown {
+            self.takes_in(settling, world);
+        }
     }
 
     fn is_coming(&self, file: &str) -> bool {
         self.coming.iter().any(|coming| coming.file == file)
+            || self.settling.iter().any(|settling| settling.file == file)
     }
 
     fn settles(&mut self, world: &mut World) {
@@ -625,26 +917,9 @@ impl Materials {
 
             held.makes_no_sense = false;
 
-            let asked = asked_by(&resolved.material);
-            let wants_others =
-                std::mem::take(&mut held.has_pictures_written_again) || asked != held.loaded.asked;
+            let wants_others = held.is_told_otherwise(resolved, world);
 
-            for (texture, asked) in held.loaded.hung.textures.iter_mut().zip(&asked) {
-                *texture = texture.filter(|_| asked.is_some());
-            }
-
-            held.resolved = resolved;
             self.changes += 1;
-
-            let now = dressed(&held.resolved.material, &held.loaded.hung);
-
-            if let Err(error) = world.redress(held.parcel, &[now]) {
-                tracing::error!(
-                    error = &error as &dyn std::error::Error,
-                    file,
-                    "a material could not be made to look otherwise"
-                );
-            }
 
             if !wants_others {
                 continue;
@@ -667,7 +942,7 @@ impl Materials {
             .spawn({
                 let file = file.clone();
 
-                move || SOON.do_it(|| bringer.brings(&file, loader))
+                move || bringer.brings(&file, loader)
             })
             .map_err(|source| Error::NoThreadToReadOn { source });
 
@@ -675,7 +950,7 @@ impl Materials {
             Ok(thread) => self.coming.push(Coming {
                 file,
                 is_outdated: false,
-                has_pictures_written_again: false,
+                must_be_brought_again: false,
                 thread,
             }),
 
@@ -699,46 +974,86 @@ impl Materials {
         let Coming {
             file,
             is_outdated,
-            has_pictures_written_again,
+            must_be_brought_again,
             thread,
         } = coming;
 
-        let taken = thread
+        let brought = match thread
             .join()
             .unwrap_or_else(|why| panic::resume_unwind(why))
-            .and_then(
-                |Brought {
-                     resolved,
-                     loaded,
-                     parcel,
-                 }| {
-                    let parcel = world
-                        .take_in(parcel)
-                        .map_err(|source| Error::Render { source })?;
+        {
+            Ok(brought) => brought,
 
-                    Ok(Held {
-                        resolved,
-                        loaded,
-                        parcel,
-                        unworn: Duration::ZERO,
-                        is_outdated,
-                        has_pictures_written_again,
-                        makes_no_sense: false,
-                    })
-                },
-            );
-
-        match taken {
-            Ok(held) => {
-                self.changes += 1;
-
-                if let Some(before) = self.held.insert(file, held) {
-                    world.let_go(before.parcel);
+            Err(error) => {
+                if !is_outdated {
+                    self.leaves_out(file, &error);
                 }
-            }
 
-            Err(_) if is_outdated => {}
-            Err(error) => self.leaves_out(file, &error),
+                return;
+            }
+        };
+
+        if let Some(held) = self.held.get_mut(&file)
+            && brought.is_held_back_by(held)
+        {
+            held.is_outdated |= is_outdated;
+            held.must_be_brought_again |= must_be_brought_again;
+            held.loaded.texts = brought.loaded.texts;
+            held.loaded.lacks = brought.loaded.lacks;
+
+            return;
+        }
+
+        if let Some(coded) = brought.loaded.code() {
+            world.awaits_the_code(&coded.worked.code);
+        }
+
+        self.settling.retain(|settling| settling.file != file);
+        self.settling.push(Settling {
+            file,
+            brought,
+            is_outdated,
+            must_be_brought_again,
+        });
+    }
+
+    fn takes_in(&mut self, settling: Settling, world: &mut World) {
+        let Settling {
+            file,
+            brought:
+                Brought {
+                    resolved,
+                    loaded,
+                    parcel,
+                },
+            is_outdated,
+            must_be_brought_again,
+        } = settling;
+
+        let parcel = match world.take_in(parcel) {
+            Ok(parcel) => parcel,
+
+            Err(source) => {
+                self.leaves_out(file, &Error::Render { source });
+
+                return;
+            }
+        };
+
+        self.changes += 1;
+
+        let held = Held {
+            resolved,
+            loaded,
+            parcel,
+            unworn: Duration::ZERO,
+            is_outdated,
+            must_be_brought_again,
+            makes_no_sense: false,
+        };
+
+        if let Some(before) = self.held.insert(file, held) {
+            world.let_go(before.parcel);
         }
     }
 }

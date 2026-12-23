@@ -1,6 +1,9 @@
 use std::{fmt, io, path::PathBuf, time::Duration};
 
-use crate::{desk::Message, property::Unheld};
+use crate::{
+    desk::{At, Message, Severity},
+    property::Unheld,
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -100,6 +103,56 @@ pub enum Error {
     TooManyProperties { file: PathBuf, most: usize },
 }
 
+impl Error {
+    fn at(&self) -> Option<At> {
+        match self {
+            Self::BringsInWhatIsNotThere { file, line, .. }
+            | Self::BringsInWhatIsOutside { file, line, .. }
+            | Self::BringsInWhatIsNotSaid { file, line } => Some(At {
+                file: file.clone(),
+                line: *line,
+                column: 1,
+            }),
+
+            Self::WorksOutNoSurface { file }
+            | Self::DeclaresNoProperties { file }
+            | Self::PropertyNotHeld { file, .. }
+            | Self::TooManyProperties { file, .. } => Some(At {
+                file: file.clone(),
+                line: 1,
+                column: 1,
+            }),
+
+            _ => None,
+        }
+    }
+
+    pub fn messages(&self) -> Vec<Message> {
+        match self {
+            Self::DoesNotWorkOut { messages, .. } if !messages.is_empty() => messages.clone(),
+
+            _ => {
+                let at = self.at();
+                let said = self.to_string();
+
+                let says = at
+                    .as_ref()
+                    .and_then(|at| {
+                        said.strip_prefix(&format!("{}:{}: ", at.file.display(), at.line))
+                    })
+                    .unwrap_or(&said)
+                    .to_owned();
+
+                vec![Message {
+                    severity: Severity::Error,
+                    at,
+                    says,
+                }]
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     Listing,
@@ -161,6 +214,25 @@ impl fmt::Display for Unmirrored {
 #[cfg(test)]
 mod tests {
     use super::Error;
+
+    #[test]
+    fn what_is_brought_in_and_is_not_there_is_said_at_its_line_and_the_line_once() {
+        let error = Error::BringsInWhatIsNotThere {
+            file: "a.slang".into(),
+            line: 3,
+            named: "b".to_owned(),
+        };
+
+        let [message] = &error.messages()[..] else {
+            panic!("one message");
+        };
+
+        assert_eq!(
+            message.to_string(),
+            "a.slang:3:1: b is not there to be brought in"
+        );
+        assert_eq!(message.says, "b is not there to be brought in");
+    }
 
     #[test]
     fn error_stays_small_enough_for_result_large_err() {

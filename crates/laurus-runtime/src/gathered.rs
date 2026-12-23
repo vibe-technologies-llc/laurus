@@ -9,8 +9,8 @@ use laurus_interface::{Picture, Words};
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
     Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles, Registry,
-    Scene, Sky, Sprite, Strewn, Terrain, Tilemap, View, Wears, file_of_a_made_clip,
-    name_of_a_made_clip,
+    Resolved, Scene, Sky, Sprite, Strewn, Terrain, Tilemap, Value, View, Wears,
+    file_of_a_made_clip, name_of_a_made_clip,
 };
 use laurus_script::{Script, files_used_by, quoted_in};
 
@@ -35,6 +35,7 @@ use crate::{
     subtitles::{may_be_subtitled, names_beside},
     tables::table_of_a_view,
     terrains::pictures_of,
+    workshop::{CodeDrafts, Texts},
 };
 
 const DEEPEST: usize = 32;
@@ -49,8 +50,16 @@ pub struct Gathered {
     pub models: BTreeMap<String, PathBuf>,
     pub pictures: BTreeMap<(PathBuf, ReadAs), String>,
     pub skies: BTreeMap<PathBuf, String>,
+    pub codes: BTreeMap<PathBuf, Code>,
     pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pub missing: BTreeSet<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Code {
+    pub named: String,
+    pub roots: Roots,
+    pub pictures: BTreeSet<(String, PathBuf)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -396,7 +405,10 @@ impl Gathering<'_> {
         });
 
         match resolved {
-            Ok(resolved) => self.cooks_the_pictures_of(&resolved.material, &roots),
+            Ok(resolved) => {
+                self.cooks_the_pictures_of(&resolved.material, &roots);
+                self.takes_the_code_of(&resolved, &roots);
+            }
 
             Err(error) => tracing::warn!(
                 error = &error as &dyn std::error::Error,
@@ -414,9 +426,57 @@ impl Gathering<'_> {
             .chain([file.says().after.as_str()])
             .filter(|file| !file.is_empty())
             .map(str::to_owned)
+            .chain(file.files())
             .collect();
 
         self.takes_what_is_asked_for(&roots, asked_for);
+    }
+
+    fn takes_the_code_of(&mut self, resolved: &Resolved, all: &[Roots]) {
+        let code = &resolved.material.code;
+
+        let Some((roots, path)) = all
+            .iter()
+            .filter(|_| !code.is_empty())
+            .find_map(|roots| Some((roots, roots.found(code).ok()?)))
+        else {
+            return;
+        };
+
+        let texts = Texts {
+            roots,
+            drafts: &CodeDrafts::new(),
+        };
+        let (_, sources) = texts.gathered(code);
+
+        let brought_in = sources
+            .iter()
+            .flat_map(|sources| sources.files.keys())
+            .filter_map(|file| file.to_str().map(str::to_owned))
+            .collect();
+
+        let pictures = resolved
+            .values
+            .iter()
+            .filter_map(|(property, value)| match value {
+                Value::Text(file) if !file.is_empty() => {
+                    Some((property.clone(), found_among(all, file)?))
+                }
+
+                _ => None,
+            });
+
+        self.gathered
+            .codes
+            .entry(path)
+            .or_insert_with(|| Code {
+                named: code.clone(),
+                roots: roots.clone(),
+                pictures: BTreeSet::new(),
+            })
+            .pictures
+            .extend(pictures);
+        self.takes_what_is_asked_for(all, brought_in);
     }
 
     fn cooks_the_pictures_of(&mut self, material: &Material, roots: &[Roots]) {

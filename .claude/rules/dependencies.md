@@ -65,7 +65,8 @@ stays, and why:
 - **AMD's upscaler**, signed Windows libraries the person hands over themselves, loaded and never linked
   (`upscaling.md`): there is no other FSR 4, and where it is not, ours runs. **Intel's and NVIDIA's** come the same way,
   NVIDIA's a library of Linux that its driver's own core opens.
-- **`slangc`**, run as a program while building and never linked (`render.md`).
+- **`slangc`**, run as a program while building (`render.md`) and by the editor for a project's own materials (`materials.md`), and never linked.
+  A game that was exported runs none.
 
 Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `image-webp`, `blake3` with its `pure` feature,
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
@@ -272,7 +273,10 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
   game keeps no repository.
 - `laurus-fetch` reaches no workspace crate but `laurus-fuzz` for its tests, and is reached by `laurus-editor` alone: a game
   fetches nothing. What it brings is made an asset by the editor, which knows the project.
-- `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
+- `laurus-shader` reaches core alone, for what a property is (`Property`), which the library stores and the runtime reads without a
+  compiler. It is a tool of the build for `laurus-render` and `laurus-vk`, and `laurus-runtime` reaches it to work a project's own
+  surfaces out of their code (`materials.md`).
+- `xtask` reaches no workspace crate: it is a tool of the build.
 - `laurus-fuzz` reaches no workspace crate, and whoever reads what it did not write reaches it as a
   dev-dependency alone (`fuzzing.md`): `nothing_that_ships_carries_what_is_for_tests` refuses it in every other table.
 

@@ -1,6 +1,8 @@
 mod studio;
 
 use std::{
+    cell::RefCell,
+    collections::BTreeSet,
     io::ErrorKind,
     iter::repeat_n,
     path::{Path, PathBuf},
@@ -14,8 +16,8 @@ use laurus_asset::{
 };
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Eye as Seeing, Footage, Gpu, Grading, Lens, Loader, Material, Placings,
-    Projected, Scene, Shot, Shutter, Sky, Studio, View,
+    Effort, Exposure, Eye as Seeing, Footage, Gpu, Grading, Lens, Lent, Loader, Material,
+    MaterialId, Placings, Projected, Scene, Shot, Shutter, Sky, Studio, View, World,
 };
 use laurus_scene as scene;
 use laurus_video::{Film, Still, Stopped};
@@ -65,7 +67,11 @@ pub struct Fitting {
     pub made_of: Vec<PathBuf>,
 }
 
-type Dresses<'a> = &'a dyn Fn(&mut Loader) -> Result<Material>;
+enum Dress<'a> {
+    Itself,
+    ByItsValues(&'a dyn Fn(&mut Loader) -> Result<Material>),
+    ByCode(&'a dyn Fn(&mut Loader) -> Result<MaterialId>),
+}
 
 pub struct Portraits {
     gpu: Gpu,
@@ -252,7 +258,12 @@ impl Portraits {
 
         let library = packed.as_ref().unwrap_or(&self.library);
         let cooked = imported(model, library).map_err(asset)?;
-        let picture = self.drawn(model, packed.as_ref(), &cooked.it, (None, ALL_OF_IT))?;
+        let picture = self.drawn(
+            model,
+            packed.as_ref(),
+            &cooked.it,
+            (Dress::Itself, ALL_OF_IT),
+        )?;
 
         let png = as_png(&picture).map_err(|source| Error::EncodingAPortrait {
             model: model.to_owned(),
@@ -374,23 +385,40 @@ impl Portraits {
         let bringer = MaterialBringer::over(own, roots.clone(), Eye::default())
             .that_shows(TEXELS_WORTH_SHOWING);
         let pictures = pictures_of_a_material(&resolved.material);
-        let made_of = [file]
-            .into_iter()
-            .chain(resolved.made_after.iter().map(String::as_str))
-            .chain(pictures.iter().map(|(picture, _)| *picture))
-            .filter(|file| !file.is_empty())
-            .filter_map(|file| roots.found(file).ok())
-            .collect();
+        let of_its_code = RefCell::new(BTreeSet::<String>::new());
+        let by_its_values = |loader: &mut Loader| bringer.dresses(&resolved.material, loader);
+
+        let by_code = |loader: &mut Loader| {
+            let loaded = bringer.loads_all(file, &resolved, loader)?;
+
+            of_its_code.replace(loaded.files().cloned().collect());
+
+            Ok(loaded.material)
+        };
 
         let picture = self.drawn(
             on.unwrap_or(Path::new(file)),
             packed.as_ref(),
             &model,
             (
-                Some(&|loader: &mut Loader| bringer.dresses(&resolved.material, loader)),
+                if resolved.material.code.is_empty() {
+                    Dress::ByItsValues(&by_its_values)
+                } else {
+                    Dress::ByCode(&by_code)
+                },
                 if on.is_some() { ALL_OF_IT } else { OF_A_BALL },
             ),
         )?;
+
+        let of_its_code = of_its_code.into_inner();
+        let made_of = [file]
+            .into_iter()
+            .chain(resolved.made_after.iter().map(String::as_str))
+            .chain(pictures.iter().map(|(picture, _)| *picture))
+            .chain(of_its_code.iter().map(String::as_str))
+            .filter(|file| !file.is_empty())
+            .filter_map(|file| roots.found(file).ok())
+            .collect();
 
         Ok(Fitting { picture, made_of })
     }
@@ -400,7 +428,7 @@ impl Portraits {
         file: &Path,
         packed: Option<&Library>,
         model: &Model,
-        (wears, share_of_its_reach): (Option<Dresses<'_>>, f32),
+        (wears, share_of_its_reach): (Dress<'_>, f32),
     ) -> Result<Picture> {
         let render = |source| Error::Render { source };
         let library = packed.unwrap_or(&self.library);
@@ -410,21 +438,47 @@ impl Portraits {
                 file: PathBuf::from(file),
             })?;
 
-        let mut loader = Loader::new(&self.gpu).map_err(render)?;
+        let mut world = World::new(&self.gpu).map_err(render)?;
+
+        let mut loader = world.loader();
 
         makes_do(library, &mut loader, model, &file.display().to_string());
 
         let textures = textures_of(&mut loader, library, model)?;
         let mut materials = materials_of(model, &textures, &scene::Model::default());
 
-        if let Some(wears) = wears {
-            materials.fill(wears(&mut loader)?);
+        if let Dress::ByItsValues(dresses) = wears {
+            materials.fill(dresses(&mut loader)?);
         }
 
-        let meshes = meshes_of(&mut loader, model, &[], &materials).map_err(render)?;
-        let mut world = loader.finish().map_err(render)?;
+        let mut meshes = meshes_of(&mut loader, model, &[], &materials).map_err(render)?;
+        let parcel = loader
+            .parcel()
+            .and_then(|parcel| world.take_in(parcel))
+            .map_err(render)?;
 
-        let (sky, exposure) = if wears.is_some() {
+        if let Dress::ByCode(dresses) = wears {
+            let mut loader = world.loader();
+
+            let material = dresses(&mut loader)?;
+            let by = loader
+                .parcel()
+                .and_then(|parcel| world.take_in(parcel))
+                .map_err(render)?;
+
+            let lent: Vec<(usize, Lent)> = (0..materials.len())
+                .map(|slot| (slot, Lent { by, material }))
+                .collect();
+            let fitted = world.puts_on_what_is_lent(parcel, &lent).map_err(render)?;
+
+            for mesh in meshes.iter_mut().flatten() {
+                *mesh = fitted.instead.get(mesh).copied().unwrap_or(*mesh);
+            }
+
+            world.finishes_its_codes().map_err(render)?;
+        }
+
+        let (sky, exposure) = if !matches!(wears, Dress::Itself) {
             (
                 studio::lit_evenly(&mut world).map_err(render)?,
                 studio::HELD,

@@ -2034,11 +2034,13 @@ impl Stage {
             shown,
             pointed_out,
             onlookers,
+            world: drawn,
             ..
         } = self;
 
         let world = &mut game.world;
 
+        drawn.tells_the_seconds(world.resource::<Tide>().shown);
         shown.lamps.clear();
         shown.murks.clear();
         shown.crowds.clear();

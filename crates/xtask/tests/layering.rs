@@ -54,6 +54,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-scene",
             "laurus-physics",
             "laurus-render",
+            "laurus-shader",
             "laurus-fuzz",
         ],
     ),

@@ -182,6 +182,12 @@ pub enum Error {
         #[source]
         source: Wrong,
     },
+    #[error("the values of this material are no table of names")]
+    ValuesAreNoTable,
+    #[error(
+        "the value {name} is neither a number, three of them for a colour, true or false nor the name of a picture"
+    )]
+    ValueOfNoKind { name: String },
     #[error("{file} is a material made after itself")]
     MadeAfterItself { file: String },
     #[error("{file} is a material made after more than {deepest} others, one after another")]

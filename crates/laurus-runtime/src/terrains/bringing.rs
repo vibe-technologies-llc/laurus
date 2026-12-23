@@ -110,7 +110,7 @@ pub struct Reshaped {
 pub enum Brought {
     Form { heights: Arc<Heights>, form: Form },
     Laid(Form),
-    Made(Made),
+    Made(Box<Made>),
     Cut { number: u64, tiles: Tiles },
     Reshaped(Reshaped),
 }
@@ -586,7 +586,7 @@ impl Bringer {
                 loader,
             } => self
                 .made(&asked, heights, &shaped, *loader)
-                .map(Brought::Made),
+                .map(|made| Brought::Made(Box::new(made))),
 
             Need::Cut(Cutting {
                 number,
