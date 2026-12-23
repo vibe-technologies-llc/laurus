@@ -54,7 +54,7 @@ laurus_scene::part! {
             loops,
             seconds as "At" in 0.0 .. 600.0,
             rests as "Pauses too",
-            carries as "Plays into the next scene",
+            carries as "Into next scene",
         ]
         "Beat" [
             tempo in 40.0 .. 240.0,
