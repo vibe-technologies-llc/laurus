@@ -70,6 +70,8 @@ its file to the list.
   `laurus-runtime`, a few and always the same: a driver is not ours to break.
   Subtitles of any text are read, said at a few times within their cues, written as WebVTT again and read back as the
   same, or refused (`laurus-video/src/fuzzed.rs`, `video.md`).
+- **An IES file of any text** is a lamp whose table is whole and holds only finite light, its strongest one and its mean what it says, or is refused
+  (`an_ies_file_of_any_text_is_a_lamp_that_gives_finite_light_or_refused`, `laurus-asset/src/fuzzed/lamps.rs`).
 - **A picture of a sky is tried in each of its files and as it is stored** (`laurus-asset/src/fuzzed/skies.rs`): what is taken is
   stored and read back as the same, a sun in it points one way, and it can be shown small if and only if it can be read.
 - **A grading table is tried as text** (`laurus-asset/src/fuzzed/tables.rs`): what is taken is written and read back as the same, and gives finite light

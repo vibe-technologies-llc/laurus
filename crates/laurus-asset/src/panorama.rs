@@ -18,6 +18,9 @@ use laurus_color::{Matrix, Primaries};
 use laurus_core::span;
 use rayon::prelude::*;
 
+pub(crate) use self::shared_exponent::packed as packed_light;
+#[cfg(test)]
+pub(crate) use self::shared_exponent::unpacked as unpacked_light;
 pub use self::{kept::SkyLevels, shown::sky_shown_in_srgb, sun::SunWithin};
 use self::{levels::Rungs, opened::Opened};
 use crate::{

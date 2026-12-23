@@ -258,6 +258,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-asset/src/panorama/shared_exponent.rs",
         LeftOut(ReadForTestsAlone),
     ),
+    (
+        "laurus-asset/src/photometry.rs",
+        TriedBy(&["an_ies_file_of_any_text_is_a_lamp_that_gives_finite_light_or_refused"]),
+    ),
     ("laurus-asset/src/picture.rs", TriedBy(PICTURES)),
     ("laurus-asset/src/picture/profile.rs", TriedBy(PROFILES)),
     ("laurus-asset/src/picture/told.rs", TriedBy(PICTURES)),

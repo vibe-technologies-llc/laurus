@@ -1,3 +1,4 @@
+mod lamps;
 mod skies;
 mod small;
 mod tables;

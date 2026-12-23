@@ -137,6 +137,9 @@ some hundred and fifty kilobytes of a program, and rules found in under a micros
 the rest of ICU stay out. **`unicode-bidi`** says which way a letter runs and **`unicode-script`** which script it is of; both were in the tree
 already, through `cosmic-text`. Fluent was passed over: its files are a language of their own beside our TOML.
 
+IES files of lamps are read by us (`asset.md`), some five hundred lines over text. Of what crates.io has, `eulumdat` 0.9 is kept up and reads them, but is AGPL-3.0, which nothing that ships an engine
+into other people's games can take, brings `anyhow`, XML and JSON along and turns all into a document of its own; `lidrs` 0.2 says no licence that is known and is about writing them; `ies` is an empty name.
+
 A screen reader is spoken to through **`accesskit_unix`**, by `laurus-atspi` alone, with `accesskit` for its vocabulary, which
 `laurus-platform` names too since the editor's tree crosses the seam whole (`accessibility.md`). It is pure Rust down to the socket (`zbus`), brings some forty crates and is built without tokio. AT-SPI is a protocol of hundreds of calls whose readers lean on habits written down nowhere, so
 it is taken from those who keep it in step with them. `egui` names the same `accesskit`, so there is one in the tree. Passed over:

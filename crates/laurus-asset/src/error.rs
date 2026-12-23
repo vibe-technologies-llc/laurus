@@ -2,7 +2,7 @@ use std::{io, path::PathBuf};
 
 use draco_core::DracoError;
 
-use crate::{breaking::Uncut, cube::Garbled, stored::Kind};
+use crate::{breaking::Uncut, cube::Garbled, photometry::Misprint, stored::Kind};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -172,6 +172,8 @@ pub enum Error {
     TangledNodes { node: usize },
     #[error("line {line} of the table holds {why}")]
     GarbledTable { line: u32, why: Garbled },
+    #[error("line {line} of what a lamp was measured to give holds {why}")]
+    MisprintedPhotometry { line: u32, why: Misprint },
     #[error("a picture coded as {coded:?} is damaged")]
     DamagedPicture { coded: Coded },
     #[error("a picture of {width} x {height} is empty or too large")]

@@ -16,6 +16,7 @@ mod model;
 mod pack;
 mod packed;
 mod panorama;
+mod photometry;
 mod picture;
 mod plain;
 mod pressed;
@@ -43,6 +44,7 @@ pub use crate::{
     },
     pack::{Pack, PackedFile, Packing},
     panorama::{MOST_ACROSS_A_PANORAMA, Panorama, SkyLevels, SunWithin},
+    photometry::{Misprint, Photometry, photometry_of},
     picture::{
         Coloured, Misread, Picture, as_small_webp, colours_kept_in, decoded, misread_of,
         shown_in_srgb,

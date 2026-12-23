@@ -529,6 +529,25 @@ of a processor's time on Intel's curtains alone.
   (`a_damaged_table_says_in_which_line_and_what_is_wrong`).
 - It is read where it lies and is not cooked. What it is laid over and how is `color.md`'s.
 
+### Lamps as they were measured
+
+- **An IES file, LM-63 of any year, is read by us** (`photometry.rs`, `photometry_of`), as no reader there is could be taken (`dependencies.md`). Its text is
+  found by its numbers and never by its lines, since real files break them anywhere and part them by commas: a line of words is passed over until `TILT=`, and after
+  it only numbers may come (`a_lamp_gives_what_was_measured_and_straight_lines_between_however_its_lines_break`).
+- **All three ways of measuring are taken**: C about where the lamp points, B about its breadth and A about its height, each turned so that straight ahead is the same way
+  (`what_was_turned_about_its_breadth_or_its_height_points_where_a_lamp_points`). What the planes leave out is told by where they end, as the standard says: one plane is
+  all of them, a quarter or a half is mirrored, and planes that go all the way round are joined
+  (`planes_are_mirrored_where_they_end_and_joined_where_they_go_all_the_way_round`). Past the last angle measured there is no light.
+- **What only scales a whole lamp is passed over**: how it dims leant over (`TILT=INCLUDE`, read so that what comes after is found), the factor of its ballast and the candela of a
+  bare tube. How strong it is, `lumens` says. The multiplier of its candela is heeded, since it says how much the file's lamp gives, which is told in the log and used for nothing.
+- **Nothing it says is trusted**: counts are capped before a number is taken and room grows with the numbers that are there, angles must rise and lie where their way of measuring has them, and no
+  number is taken that is not finite. What is wrong is refused by its line (`MisprintedPhotometry`, `Misprint`;
+  `what_is_misprinted_says_in_which_line_and_what_is_wrong`), as is a lamp that gives nothing at all.
+- **It becomes a table of the whole sphere** (`Photometry`), 512 rows from straight ahead to straight behind and 256 columns about, or one where it is the same all round, in `SharedExponent`, its
+  strongest one and its coarser levels weighed by the sphere each texel covers, so the coarsest is the mean of all it gives
+  (`the_coarsest_of_a_table_is_the_mean_of_the_sphere_whichever_way_it_was_measured`). Beside it are how many times its mean the strongest is, and how far ahead, how far around and within what
+  angle it lights at all (`the_ball_a_lamp_lights_holds_all_it_lights_and_is_small_about_a_narrow_beam`). It is read where it lies in a few milliseconds and is not cooked.
+
 ### Colour in blocks
 
 A block of BC7 is sixteen bytes in one of eight modes, and its first bits say which. `chosen_for` picks, and
