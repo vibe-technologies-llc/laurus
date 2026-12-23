@@ -367,6 +367,16 @@ fn what_is_used_before_it_is_worked_out_is_refused() {
 }
 
 #[test]
+fn a_number_given_to_two_things_is_refused_be_it_that_of_the_set_of_functions() {
+    for twice in [SET, HALF, WORD] {
+        let found =
+            Module::of_a_material().doing([(op::FLOAT_ADD, vec![FLOAT, twice, HALF, HALF])]);
+
+        assert_eq!(found.read(), Err(Refused::NotSpirv), "{twice}");
+    }
+}
+
+#[test]
 fn a_function_that_calls_itself_is_refused_and_one_called_a_thousand_times_over_too() {
     let nothing = (op::TYPE_FUNCTION, vec![FREE, NOTHING]);
     let itself = Module::of_a_material()

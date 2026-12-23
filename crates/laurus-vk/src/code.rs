@@ -414,8 +414,9 @@ impl Code {
 
         let mut met = BTreeSet::new();
         let steps = functions.iter().flat_map(|function| &function.steps);
+        let given = declared.iter().chain(steps).filter_map(Step::result);
 
-        for id in declared.iter().chain(steps).filter_map(Step::result) {
+        for id in module.extended.into_iter().chain(given) {
             if !met.insert(id) || asks.contains_key(&id) {
                 return Err(Refused::NotSpirv);
             }
