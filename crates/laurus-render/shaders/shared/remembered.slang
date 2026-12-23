@@ -2,6 +2,7 @@ module remembered;
 
 import shared.shape;
 import shared.viewed;
+import shared.world;
 
 static const float ALIKE = 0.9;
 static const float TURNED_AS_A_TAP = 0.96;
@@ -148,4 +149,13 @@ public Taps tapsAt(float2 at, float expected, float3 turned, bool isWire)
     }
 
     return taps;
+}
+
+public Surface asItWasSeen(Surface surface, uint index)
+{
+    int2 at = int2(index % frame.sizeBefore.x, index / frame.sizeBefore.x);
+
+    surface.normal = unfolded(facingBefore[at].xy);
+
+    return surface;
 }

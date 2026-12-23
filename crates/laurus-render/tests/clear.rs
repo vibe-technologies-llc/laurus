@@ -25,6 +25,7 @@ const STROKES_TO_A_SIDE: i32 = 12;
 const FAR_APART_BEHIND_A_PANE: [(f64, f32); 2] = [(0.0, 0.02), (METRES_WALKED_A_FRAME, 0.02)];
 const FAR_APART_ON_A_PANE: [(f64, f32); 2] = [(0.0, 0.1), (METRES_WALKED_A_FRAME, 0.12)];
 const FAR_APART_IN_A_WEAVE: [(f64, f32); 2] = [(0.0, 0.15), (METRES_WALKED_A_FRAME, 0.45)];
+const LIGHT_A_WEAVE_MAY_LACK: f32 = 0.05;
 const FIELD: f32 = 0.5;
 const COLUMNS_LEFT_OUT: usize = 8;
 const THREADS: usize = 64;
@@ -322,6 +323,33 @@ fn a_weave_lit_from_aside_keeps_its_threads_still_and_walked() {
         let apart = drawn_apart(&found, &truth);
 
         assert!(apart < most, "{apart} walking {pace} metres a frame");
+
+        lit.heard_nothing();
+    }
+}
+
+#[test]
+fn a_weave_lit_from_both_sides_is_as_bright_as_the_truth_still_and_walked() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let lit_by = [5.0, -5.0].map(|aside| glow(aside, Vec3::splat(20.0)));
+
+    for pace in [0.0, METRES_WALKED_A_FRAME] {
+        let end = walked(pace, 1).last().expect("a last view");
+        let mut lit = woven(&lit_by);
+
+        let truth = lit.shot(&[], NIGHT, end, FRAMES_OF_THE_TRUTH as u32);
+        let found = lit.filmed(&[], NIGHT, Effort::LIVE, walked(pace, FRAMES_WALKED));
+
+        let [bright, wanted] =
+            [&found, &truth].map(|light| light.iter().map(|pixel| pixel[1]).sum::<f32>());
+
+        assert!(
+            (bright / wanted - 1.0).abs() < LIGHT_A_WEAVE_MAY_LACK,
+            "{bright} against {wanted} walking {pace} metres a frame"
+        );
 
         lit.heard_nothing();
     }

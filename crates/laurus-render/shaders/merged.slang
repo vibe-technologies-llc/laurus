@@ -1,6 +1,7 @@
 import shared.bounce;
 import shared.buffered;
 import shared.chance;
+import shared.lighting;
 import shared.remembered;
 import shared.scattering;
 import shared.shape;
@@ -19,10 +20,8 @@ struct Merged
 [[vk::binding(19, 0)]] RWStructuredBuffer<Bounce> held;
 [[vk::push_constant]] Merged merged;
 
-Bounce remembered(uint2 pixel, Surface surface, inout Chance chance)
+Bounce remembered(uint2 pixel, Surface surface, inout Chance chance, out uint index)
 {
-    uint index;
-
     if (merged.remembers == 0
         || !wasSeen(pixel, surface.facing, chance.two() - 0.5, index))
     {
@@ -64,15 +63,36 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
     Surface surface = surfaceAt(pixel, through * far);
     Lobes lobes = lobesOf(surface, -normalize(through));
-    Merging merging = Merging.nothing();
-    Bounce last = remembered(pixel, surface, chance);
+    uint seenAt;
     Bounce now = hasItsTurn(pixel) ? arrived[index] : Bounce.none();
-    float together = last.count() + now.count();
-    float strengthNow = strengthOf(now, surface, lobes);
-    float strengthBefore = strengthOf(last, surface, lobes);
+    Bounce last = remembered(pixel, surface, chance, seenAt);
+    float together = now.count() + last.count();
+    float nowStrength = strengthOf(now, surface, lobes);
+    float lastStrength = strengthOf(last, surface, lobes);
+    float nowByThen = 0.0;
+    float lastByThen = 0.0;
 
-    merging.weighs(now, strengthNow, strengthNow * now.weight * now.count() / max(together, 1.0), chance.one());
-    merging.weighs(last, strengthBefore, strengthBefore * last.weight * last.count() / max(together, 1.0), chance.one());
+    if (last.count() > 0.0)
+    {
+        Surface then = asItWasSeen(surface, seenAt);
+        Lobes lobesThen = lobesOf(then, lobes.from);
+
+        nowByThen = last.count() * strengthOf(now, then, lobesThen);
+        lastByThen = last.count() * strengthOf(last, then, lobesThen);
+    }
+
+    Merging merging = Merging.nothing();
+
+    merging.weighs(
+        now,
+        nowStrength,
+        heeded(now.count() * nowStrength, nowByThen) * nowStrength * now.weight,
+        chance.one());
+    merging.weighs(
+        last,
+        lastStrength,
+        heeded(lastByThen, now.count() * lastStrength) * lastStrength * last.weight,
+        chance.one());
 
     held[index] = merging.settledAs(together);
 }

@@ -64,10 +64,8 @@ Reservoir found(Surface surface, Lobes lobes, inout Chance chance, out float3 li
     return best;
 }
 
-Reservoir remembered(uint2 pixel, Surface surface, inout Chance chance)
+Reservoir remembered(uint2 pixel, Surface surface, inout Chance chance, out uint index)
 {
-    uint index;
-
     if (reusing.remembers == 0 || !wasSeen(pixel, surface.facing, chance.two() - 0.5, index))
     {
         return Reservoir.none();
@@ -106,21 +104,37 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
     Surface surface = surfaceAt(pixel, through * far);
     Lobes lobes = lobesOf(surface, -normalize(through));
-    Choosing choosing = Choosing.nothing();
     float3 light;
-    Reservoir both[2] = { found(surface, lobes, chance, light), remembered(pixel, surface, chance) };
-    float together = both[0].count() + both[1].count();
+    uint seenAt;
+    Reservoir now = found(surface, lobes, chance, light);
+    Reservoir last = remembered(pixel, surface, chance, seenAt);
+    float together = now.count() + last.count();
+    float nowStrength = now.weight > 0.0 ? now.strength() : 0.0;
+    float lastStrength = wantedOf(last, surface, lobes).strength;
+    float nowByThen = 0.0;
+    float lastByThen = 0.0;
 
-    for (uint one = 0; one < 2; one++)
+    if (last.count() > 0.0)
     {
-        float strength = wantedOf(both[one], surface, lobes).strength;
+        Surface then = asItWasSeen(surface, seenAt);
+        Lobes lobesThen = lobesOf(then, lobes.from);
 
-        choosing.weighs(
-            both[one],
-            strength,
-            strength * both[one].weight * both[one].count() / together,
-            chance.one());
+        nowByThen = last.count() * wantedOf(now, then, lobesThen).strength;
+        lastByThen = last.count() * wantedOf(last, then, lobesThen).strength;
     }
+
+    Choosing choosing = Choosing.nothing();
+
+    choosing.weighs(
+        now,
+        nowStrength,
+        heeded(now.count() * nowStrength, nowByThen) * nowStrength * now.weight,
+        chance.one());
+    choosing.weighs(
+        last,
+        lastStrength,
+        heeded(lastByThen, now.count() * lastStrength) * lastStrength * last.weight,
+        chance.one());
 
     held[index] = choosing.settledAs(together);
     fresh[pixel] = toTheNearestHalf(float4(sound(light, MOST_LIGHT), 1.0));

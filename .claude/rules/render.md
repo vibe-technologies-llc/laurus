@@ -325,6 +325,12 @@ guard, so what it learnt of probes is read before those are built.
   a ray from the neighbour toward the pixel's own. Counted without one, neighbours behind a pillar claimed light
   they never had: an eighth of it was lost under the lanterns of intel-sponza. A chosen sample that is not reached
   is forgotten, unless it is the pixel's own.
+- **What a pixel remembers is heeded for as much as it could have been chosen where it was remembered** (`asItWasSeen`): `reused` and
+  `merged` weigh the new sample and the old one against each other by how much either is wanted on both the shading normal of now and that of a frame ago.
+  The jitter hands a pixel another thread of a weave each frame, and one turned from a lamp remembers twenty frames that never saw it: counted
+  by frames alone they said the lamp was not there, the curtains of the aisle had four fifths of their light and a plain weave lit from both sides
+  half of it as one walked, in blotches wherever a few frames had agreed (`a_weave_lit_from_both_sides_is_as_bright_as_the_truth_still_and_walked`).
+  It costs 0.2 ms where lamps are many. Remembering fewer frames only hid some of it, and fewer or more of paths left a third more blotches in the arcade or took 5 % of its light.
 - **Rays between neighbours are most of what reuse costs where all is glass**, so a path spends them by chance: a pixel's own is
   left to the neighbour as often as the neighbour's part in it comes to, and the ray asks only then (`isLeftToThem`); and a path
   that is the pixel's own is asked for again every other frame (`isAskedAgain`). Lamps are asked for every time: one lamp over
@@ -482,26 +488,30 @@ guard, so what it learnt of probes is read before those are built.
   | View | Error, still | Light | All but the brightest | Error, walked | Light |
   |---|---|---|---|---|---|
   | sponza atrium | 0.027 | −0.9 % | −0.9 % | | |
-  | sponza arcade | 0.311 | +0.8 % | +4.4 % | 0.827 | −3.5 % |
-  | sponza gallery | 0.109 | −2.2 % | −2.2 % | 0.154 | −1.5 % |
+  | sponza arcade | 0.312 | +0.8 % | +4.4 % | 0.478 | −4.5 % |
+  | sponza gallery | 0.109 | −2.2 % | −2.2 % | 0.152 | −1.4 % |
   | intel-sponza nave | 0.048 | −14.3 % | −3.3 % | | |
-  | intel-sponza aisle | 0.079 | −19.6 % | −6.0 % | 0.237 | −23.7 % |
-  | intel-sponza lanterns | 0.036 | −17.8 % | −4.4 % | | |
-  | bistro terrace | 0.228 | +0.7 % | −3.8 % | 0.629 | −1.3 % |
-  | bistro bakery | 0.153 | −5.4 % | −6.9 % | 0.839 | −4.9 % |
+  | intel-sponza aisle | 0.080 | −17.8 % | −3.1 % | 0.292 | −21.4 % |
+  | intel-sponza lanterns | 0.036 | −17.4 % | −3.4 % | | |
+  | bistro terrace | 0.224 | +0.1 % | −4.4 % | 0.650 | −1.1 % |
+  | bistro bakery | 0.153 | −5.3 % | −6.7 % | 0.844 | −4.7 % |
   | bistro-fog terrace | 0.018 | −1.4 % | | | |
-  | valley meadow | 0.100 | −7.8 % | −8.8 % | 0.312 | −7.7 % |
-  | yard | 0.005 | −1.2 % | | 0.012 | −1.8 % |
+  | valley meadow | 0.100 | −7.8 % | −8.8 % | 0.306 | −7.8 % |
+  | yard | 0.005 | −1.2 % | | 0.012 | −1.5 % |
 
   The arcade is walked at 0.3 m/s, there being a wall ahead, and the yard and the terrace at 0.5. What intel-sponza lacks is in its flames and the
   cracks of its doors, a thousandth of the picture that holds much of its light; what the arcade gets wrong is in slivers of sun below
   its curtains. A figure says something only beside another measured
-  against the same truths.
+  against the same truths, and the arcade's are not settled in 1024 frames: its truth is 12 % brighter after 16384, against which it
+  strays 0.061 still and 0.200 walked and lacks 9 and 13 % of the light. The aisle strays more than it did when its curtains were too dark, for the error weighs
+  dark threads most and being too dark costs it little; its blotches, the light of blocks of eight pixels, went from 0.043 to 0.028 walked and from 0.023 to 0.009 still.
+  Gathering `resolved` more sharply on the move takes the meadow walked to 0.294 for half as many specks again, and
+  holding samples to twice what is about them takes a sixth of the specks from the aisle and up to 1 % of the light everywhere.
   **The error of a whole view hides what is seen through a pane**: the bakery walked reads 1.04 with its shop window smeared and 1.05
   with it sharp, while over that window alone the error went from 0.235 to 0.043.
   Specks are counted besides: pixels brighter than one and a half times the brightest the truth has within two pixels, and than one and
-  a half times the median about them, in ten thousand, still and then walked: arcade 0.2 and 1.6, aisle 0.6 and 2.5, meadow 0.0 and
-  0.3, gallery 0.0 and 0.2, bakery 1.5 and 2.2, terrace 1.6 and 1.7. Many of those of the aisle are lit threads beside dark ones in its curtains, and
+  a half times the median about them, in ten thousand, still and then walked: arcade 0.3 and 0.6, aisle 0.7 and 3.2, meadow 0.0 and
+  0.2, gallery 0.0 and 0.2, bakery 1.4 and 2.2, terrace 1.6 and 1.8. Many of those of the aisle are lit threads beside dark ones in its curtains, and
   those of a lamp behind glass are its flame, neither of which is a spark.
   On a Radeon held to 250 W at that size reuse and filters take `lit` 1.1 to 4.7 ms, `smoothed` 0.75, `owed` 0.3
   to 0.4, `leaned` 0.25 to 0.3, `blended` 0.18, `repaid` and `resolved` 0.05 to 0.06 each and `composed` 0.04, and before a shop window `glinted` takes 1.1 to 1.2,
