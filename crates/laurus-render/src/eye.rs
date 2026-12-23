@@ -21,6 +21,7 @@ use crate::{
     focusing::pixels_of_a_slope,
     grading::Grading,
     heavens::{Charted, Overhead},
+    kindled::{Kindled, Kindles},
     lampward::{Mapped, Maps, Throwing, Wanting},
     lasting::Lasting,
     lens::{Lens, Shutter},
@@ -598,6 +599,10 @@ fn written(lamp: &Lamp, from: DVec3) -> shaders::Lamp {
         cosine_of_the_edge,
         toward: lamp.toward.normalize_or(Vec3::NEG_Y).to_array(),
         sharpness,
+        along: 1.0,
+        across: 1.0,
+        spanned: 0.0,
+        glows: 0,
     }
 }
 
@@ -924,6 +929,12 @@ impl Eye {
         let is_waved = known.are_waved;
         let sees_panes = known.are_panes && effort.reconstructed && effort.lit == Lit::Traced;
         let stains = known.let_light_through && effort.lit == Lit::Rasterized;
+        let is_seen_straight_on = view.flat.is_some();
+        let kindles = if effort.lit == Lit::Rasterized && !is_seen_straight_on {
+            Kindles::WhatGlows
+        } else {
+            Kindles::Nothing
+        };
         let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
@@ -1043,9 +1054,12 @@ impl Eye {
             view.position,
         )?;
         let posing = self.bodies.posed(world, scene.placings, tide)?;
-        let (lit, are_numbered_alike) =
-            self.lighting
-                .lit(scene, world, (&self.bodies, &posing), centred.position)?;
+        let (lit, are_numbered_alike) = self.lighting.lit(
+            scene,
+            world,
+            (&self.bodies, &posing),
+            (centred.position, kindles),
+        )?;
 
         let sent = self.berths.sends(
             &Dressed {
@@ -1217,6 +1231,7 @@ impl Eye {
             brightness_of_the_picture: sky.picture.map_or(0.0, |shown| shown.nits * exposure),
             turns_of_the_picture: sky.picture.map_or(0.0, |shown| shown.turned / TAU),
             sun_is_of_the_picture: sun_of_the_picture.is_some().into(),
+            is_seen_straight_on: is_seen_straight_on.into(),
             sun_of_the_picture: sun_of_the_picture
                 .map_or(Vec3::ZERO, |sun| sun.lux * exposure)
                 .to_array(),
@@ -1239,12 +1254,19 @@ impl Eye {
             .then(|| Lamplit::by_every_lamp(&by, scene.lamps));
 
         let (shone, probed) = if effort.lit == Lit::Rasterized {
-            let wanting: Vec<Wanting> = scene.lamps.iter().map(|lamp| by.wants(lamp)).collect();
+            let lamps: Vec<Lamp> = scene
+                .lamps
+                .iter()
+                .copied()
+                .chain(lit.kindled.iter().map(|kindled| kindled.lamp))
+                .collect();
+            let wanting: Vec<Wanting> = lamps.iter().map(|lamp| by.wants(lamp)).collect();
             let seen_before = self.before.as_ref();
 
             let (maps, disturbed) = self.mapped(
                 (world, scene.placings),
                 (&looked, seen_before),
+                (&lamps, &lit.kindled),
                 &posing,
                 (&wanting, &judging, stains),
             )?;
@@ -1264,7 +1286,7 @@ impl Eye {
 
             let shone = Shone::of(
                 &by,
-                scene.lamps,
+                (&lamps, &lit.kindled),
                 &wanting,
                 maps,
                 heavens.sun_shines.then(|| {
@@ -1355,6 +1377,7 @@ impl Eye {
         &self,
         (world, placings): (&World, &Placings),
         (looked, before): (&Looked, Option<&Looked>),
+        (lamps, kindled): (&[Lamp], &[Kindled]),
         posing: &Posing,
         (wanting, judging, is_stained): (&[Wanting], &Judging, bool),
     ) -> Result<((Mapped, Moved), Disturbed)> {
@@ -1367,14 +1390,15 @@ impl Eye {
         }
 
         let stays = (before == Some(looked) && disturbed.is_nothing())
-            .then(|| self.maps.stays_as_it_is(is_stained))
+            .then(|| self.maps.stays_as_it_is(lamps, is_stained))
             .flatten();
         let mapped = stays.unwrap_or_else(|| {
             self.maps.follows(
-                &looked.lamps,
+                lamps,
                 wanting,
                 &disturbed,
                 Throwing {
+                    kindled,
                     triangles: judging.most.triangles,
                     is_cut_through: judging.cuts_through(),
                     is_stained,

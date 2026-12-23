@@ -66,7 +66,7 @@ void remembersTheLight(Lighting lit, uint2 tile, uint thread, float sound)
         float cosine = max(dot(aimed[one].along(), toward), 0.0);
         float3 light = aimed[one].lit() / float(AIMED_OF_A_PROBE);
 
-        spread += light * (cosine / PI);
+        spread += aimed[one].isOfALamp() ? float3(0.0) : light * (cosine / PI);
         narrow += light * (pow(cosine, NARROWNESS_AHEAD) * OVER_ALL_OF_THE_LOBE_AHEAD);
     }
 

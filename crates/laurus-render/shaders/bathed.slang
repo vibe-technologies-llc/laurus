@@ -127,7 +127,7 @@ void isLitByTheLamp(uint index, Puff puff, inout Faces faces, inout Chance chanc
 
     float far = sqrt(squared);
     float3 toward = to / far;
-    float aimed = saturate((dot(-toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
+    float aimed = lamp.rootOfWhatIsSentToward(toward);
     float left = 1.0 - past * past;
     float nearest = lamp.radius * lamp.radius + puff.half * puff.half;
     float3 light = lamp.candela * (left * left * aimed * aimed / max(squared, nearest));

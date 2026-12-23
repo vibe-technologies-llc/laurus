@@ -15,6 +15,7 @@ use crate::{
     world::{Stock, World},
 };
 
+const SHINES_AS_A_LAMP: u32 = 1 << 31;
 const FEWEST_BERTHS: u32 = 64;
 const STOOD_AS_IT_IS: u32 = 0;
 const STOOD_NOWHERE: u32 = 1;
@@ -147,7 +148,12 @@ impl Dressed<'_> {
             material: mesh.material,
             first_light: glows.first_light,
             boughs: glows.boughs,
-            slot_among_the_boughs: glows.slot,
+            slot_among_the_boughs: glows.slot
+                | if glows.is_kindled {
+                    SHINES_AS_A_LAMP
+                } else {
+                    0
+                },
             beside: mesh.beside(),
             stillness: placing.stillness.mask(),
             thing: placing.thing(),

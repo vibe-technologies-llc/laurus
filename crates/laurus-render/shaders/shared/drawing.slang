@@ -257,6 +257,46 @@ Stands amongAllLights(Stands stands)
     return Stands.at(stands.place + frame.eyeFromTheBoughs, stands.facing);
 }
 
+public struct Picked
+{
+    public uint triangle;
+    public float share;
+};
+
+public Picked pickedByItsArea(Instance instance, float chance)
+{
+    OfOneMesh tree = treeOf(instance);
+    Picked picked;
+    uint index = 1;
+
+    picked.triangle = tree.bough(index).what;
+    picked.share = 1.0;
+
+    for (uint level = 0; level < tree.levels(); level++)
+    {
+        Bough one = tree.bough(index * BOUGHS_OF_A_PAIR);
+        Bough other = tree.bough(index * BOUGHS_OF_A_PAIR + 1);
+        float both = one.power + other.power;
+
+        if (!(both > 0.0))
+        {
+            picked.share = 0.0;
+
+            return picked;
+        }
+
+        float share = one.power / both;
+        bool isOne = chance < share;
+
+        chance = min(isOne ? chance / share : (chance - share) / (1.0 - share), JUST_BELOW_ONE);
+        picked.share *= isOne ? share : 1.0 - share;
+        picked.triangle = isOne ? one.what : other.what;
+        index = index * BOUGHS_OF_A_PAIR + (isOne ? 0 : 1);
+    }
+
+    return picked;
+}
+
 public Drawn drawnFor(Stands stands, float chance, float another)
 {
     OfAllLights all;
@@ -296,6 +336,6 @@ public float shareOfTheTriangle(Instance instance, uint triangle, Stands stands)
     OfOneMesh tree = treeOf(instance);
     uint slots = tree.heaped + (BOUGHS_OF_A_PAIR << tree.deep) * WORDS_OF_A_BOUGH;
 
-    return shareOfTheSlot(all, amongAllLights(stands), instance.slotAmongTheBoughs)
+    return shareOfTheSlot(all, amongAllLights(stands), instance.slotAmongTheBoughs & ~SHINES_AS_A_LAMP)
         * shareOfTheSlot(tree, seenFromWithin(instance, stands), heap[slots + triangle]);
 }

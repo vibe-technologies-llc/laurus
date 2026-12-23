@@ -21,7 +21,7 @@ bool isInTheFrame(Boxed boxed)
     return Spanned.of(boxed, frame.clipFromWorld).isInView(frame.size);
 }
 
-Judged judgedOf(Boxed boxed, uint look)
+Judged judgedOf(Boxed boxed, uint slot, uint look)
 {
     Judged judged = {};
 
@@ -40,7 +40,8 @@ Judged judgedOf(Boxed boxed, uint look)
             judged.isOutside = !judged.isDrawn;
             break;
         case FOR_WHAT_LAMPS_LOOK_AT:
-            judged.isDrawn = Spanned.of(boxed, looking[look].clipFromWorld).isLookedAt(looking[look]);
+            judged.isDrawn = slot != looking[look].leavesOut
+                && Spanned.of(boxed, looking[look].clipFromWorld).isLookedAt(looking[look]);
             break;
         case FOR_EVERYTHING:
             judged.isDrawn = true;
@@ -65,8 +66,9 @@ void computeMain(uint3 at : SV_GroupID, uint thread : SV_GroupIndex)
 
     startsOver(thread);
 
-    Boxed boxed = boxes[group % tallying.groups * SLOTS_OF_A_GROUP + thread];
-    Said said = said(EARLY, boxed, judgedOf(boxed, group / tallying.groups), group, thread);
+    uint slot = group % tallying.groups * SLOTS_OF_A_GROUP + thread;
+    Boxed boxed = boxes[slot];
+    Said said = said(EARLY, boxed, judgedOf(boxed, slot, group / tallying.groups), group, thread);
 
     if (thread != 0)
     {

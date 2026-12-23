@@ -5,8 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
-    Cone, Cut, Effort, Exposure, Eye, Grading, Lamp, LampsLit, Lens, Lit as Lighting, Material,
-    Placing, Placings, Scene, Shot, Shutter, Sky, Stillness, Texels, Textured, View,
+    Cone, Cut, Effort, Exposure, Eye, Flat, Grading, Lamp, LampsLit, Lens, Lit as Lighting,
+    Material, Placing, Placings, Scene, Shot, Shutter, Sky, Stillness, Texels, Textured, View,
 };
 
 use crate::{
@@ -21,6 +21,7 @@ const PICTURE: Size = Size {
 const FRAMES: usize = 16;
 const PIXELS_ABOUT_A_POINT: i32 = 2;
 const SHARE_THE_SHADOW_MAY_MISS_THE_SUN_BY: f32 = 0.02;
+const SHARE_TOLD_APART: f32 = 0.02;
 const SHARE_LIVE_AND_SETTLED_MAY_DIFFER_BY: f32 = 0.02;
 const SHARE_TRACED_AND_RASTERIZED_MAY_DIFFER_BY_IN_FULL_SUN: f32 = 0.05;
 const IN_THE_SHADOW: DVec3 = DVec3::new(-1.0, 0.0, 0.0);
@@ -43,6 +44,7 @@ const LIT_THROUGH_GLASS: RoomsDiffer = RoomsDiffer {
     all: 0.1,
 };
 const SHARE_THE_LIGHT_IN_A_PENUMBRA_MAY_DIFFER_BY: f32 = 0.12;
+const SHARE_THE_LIGHT_OF_WHAT_GLOWS_MAY_DIFFER_BY: f32 = 0.02;
 const PLACES_ACROSS_AN_EDGE: u32 = 21;
 const METRES_BETWEEN_PLACES: f64 = 0.15;
 const FRAMES_OF_A_PENUMBRA: usize = 64;
@@ -392,6 +394,119 @@ fn the_shadow_of_a_wall_is_as_soft_as_the_lamp_it_is_thrown_by_is_large_as_trace
     }
 
     lit.heard_nothing();
+}
+
+#[test]
+fn the_shadow_of_a_large_lamp_is_as_hard_as_that_of_a_small_one_where_a_scene_is_seen_straight_on()
+{
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.5), wall()]).seen_at(PICTURE_OF_LAMPS);
+
+    let mut places_apart = |flat| {
+        let view = View { flat, ..at_night() };
+        let [small, large] = [0.05, 0.3].map(|radius| {
+            let lamp = Lamp {
+                radius,
+                ..point(DVec3::new(3.0, 3.0, 0.0), 1000.0)
+            };
+
+            lit.filmed(&[lamp], NIGHT, RASTERIZED, repeat_n(view, FRAMES))
+        });
+        let brightest = small
+            .iter()
+            .flat_map(|pixel| &pixel[..3])
+            .copied()
+            .fold(0.0, f32::max);
+
+        small
+            .iter()
+            .flat_map(|pixel| &pixel[..3])
+            .zip(large.iter().flat_map(|pixel| &pixel[..3]))
+            .filter(|(small, large)| (*small - *large).abs() > brightest * SHARE_TOLD_APART)
+            .count()
+    };
+
+    let straight_on = places_apart(Some(Flat { high: 10.0 }));
+    let otherwise = places_apart(None);
+
+    assert_eq!(straight_on, 0);
+    assert!(otherwise > 1000, "{otherwise}");
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn what_glows_throws_the_shadow_of_a_wall_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let panel = |half: Vec3, nits| Square {
+        centre: Vec3::new(3.0, 3.0, 0.0),
+        right: Vec3::X * half.x,
+        up: Vec3::Z * half.z,
+        material: matt(0.5, nits),
+    };
+    let across_the_edge = (0..PLACES_ACROSS_AN_EDGE)
+        .map(|place| DVec3::new(-1.5 - f64::from(place) * METRES_BETWEEN_PLACES, 0.0, 0.0))
+        .chain([
+            BEFORE_THE_WALL,
+            DVec3::new(3.0, 0.0, 2.0),
+            DVec3::new(5.0, 0.0, -1.0),
+            DVec3::new(3.0, 0.0, 0.0),
+        ])
+        .collect::<Vec<_>>();
+
+    for (half, nits) in [
+        (Vec3::splat(0.2), 10_000.0),
+        (Vec3::new(0.02, 0.0, 0.6), 30_000.0),
+    ] {
+        for bounces in [0, 1] {
+            let mut lit =
+                Lit::of(&[floor(0.5), wall(), panel(half, nits)]).seen_at(PICTURE_OF_LAMPS);
+
+            let mut seen = |effort: Effort| {
+                let light = lit.filmed(
+                    &[],
+                    NIGHT,
+                    Effort { bounces, ..effort },
+                    repeat_n(at_night(), FRAMES_OF_A_PENUMBRA),
+                );
+
+                across_the_edge
+                    .iter()
+                    .map(|place| by_a_lamp(&light, *place))
+                    .collect::<Vec<_>>()
+            };
+
+            let traced = seen(SUN_ALONE);
+            let rasterized = seen(RASTERIZED);
+
+            let whole = traced[..PLACES_ACROSS_AN_EDGE as usize]
+                .iter()
+                .copied()
+                .fold(0.0, f32::max);
+
+            for (place, (found, traced)) in rasterized.iter().zip(&traced).enumerate() {
+                let most = if place < PLACES_ACROSS_AN_EDGE as usize {
+                    whole * SHARE_THE_LIGHT_IN_A_PENUMBRA_MAY_DIFFER_BY
+                } else {
+                    traced * SHARE_THE_LIGHT_OF_WHAT_GLOWS_MAY_DIFFER_BY
+                };
+
+                assert!(
+                    (found - traced).abs() <= most,
+                    "{found} rasterized against {traced} traced at {} with {bounces} bounces",
+                    across_the_edge[place]
+                );
+            }
+
+            lit.heard_nothing();
+        }
+    }
 }
 
 #[test]

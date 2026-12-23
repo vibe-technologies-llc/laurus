@@ -135,6 +135,7 @@ public struct Frame
     public float brightnessOfThePicture;
     public float turnsOfThePicture;
     public uint sunIsOfThePicture;
+    public uint isSeenStraightOn;
     public float3 sunOfThePicture;
     public Weather weather;
     public ForCodes forCodes;

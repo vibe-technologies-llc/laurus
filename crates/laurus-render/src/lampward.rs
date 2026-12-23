@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
+    iter::repeat_n,
     sync::Arc,
 };
 
@@ -12,6 +13,7 @@ use crate::{
     crested::holds_the_crests,
     culling::{Culler, Looks},
     eye::Readied,
+    kindled::{Kindled, NOTHING_KINDLED},
     plots::{LEAST_PLOTS, Level, Plot, Plots, TEXELS_ACROSS, TEXELS_ACROSS_THE_LEAST},
     scene::Lamp,
     shaders::{Looking, Side, Tile},
@@ -87,6 +89,7 @@ struct Held {
     maps: Vec<Option<Map>>,
     waited: Vec<u32>,
     shone_bare: Vec<bool>,
+    left_out: Vec<u32>,
     plots: Plots,
     finest: Option<Level>,
 }
@@ -110,7 +113,8 @@ pub(crate) struct Mapped {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Throwing {
+pub(crate) struct Throwing<'a> {
+    pub kindled: &'a [Kindled],
     pub triangles: u64,
     pub is_cut_through: bool,
     pub is_stained: bool,
@@ -231,7 +235,7 @@ impl Map {
         self.plots.first().map_or(Level::LEAST, |plot| plot.level())
     }
 
-    fn written(&self, eye: DVec3) -> impl Iterator<Item = (Side, Looking, Clip)> {
+    fn written(&self, eye: DVec3, leaves_out: u32) -> impl Iterator<Item = (Side, Looking, Clip)> {
         let across = self.across();
         let spread = self.seen.spread(across);
         let nearest = self.seen.nearest;
@@ -272,6 +276,7 @@ impl Map {
                         depth_at_its_end: nearest / reach,
                         from: from.to_array(),
                         a_metre_away: texels_astray * 2.0 * spread / across as f32,
+                        leaves_out,
                     },
                     plot.clip(),
                 )
@@ -355,6 +360,7 @@ impl Held {
             maps,
             waited,
             shone_bare,
+            left_out: self.left_out.clone(),
             plots,
             finest: self.finest,
         }
@@ -693,6 +699,14 @@ impl Choosing<'_> {
     }
 }
 
+fn left_out_by(lamps: &[Lamp], kindled: &[Kindled]) -> Vec<u32> {
+    let are_lamps = lamps.len() - kindled.len();
+
+    repeat_n(NOTHING_KINDLED, are_lamps)
+        .chain(kindled.iter().map(|kindled| kindled.source))
+        .collect()
+}
+
 fn next_doubling(reach: f32) -> f32 {
     reach.max(NEAREST_SEEN).log2().ceil().exp2()
 }
@@ -709,7 +723,7 @@ impl Maps {
         lamps: &[Lamp],
         wanting: &[Wanting],
         disturbed: &Disturbed,
-        thrown: Throwing,
+        thrown: Throwing<'_>,
     ) -> Mapped {
         let has_an_atlas = self.has_its_atlases(thrown.is_stained);
 
@@ -730,10 +744,11 @@ impl Maps {
         lamps: &[Lamp],
         wanting: &[Wanting],
         disturbed: &Disturbed,
-        thrown: Throwing,
+        thrown: Throwing<'_>,
     ) -> Mapped {
         let mut held = self.held.follows(lamps);
 
+        held.left_out = left_out_by(lamps, thrown.kindled);
         held.is_told_what_changed(wanting, disturbed);
 
         let mut choosing = Choosing {
@@ -764,8 +779,9 @@ impl Maps {
         }
     }
 
-    pub(crate) fn stays_as_it_is(&self, is_stained: bool) -> Option<Mapped> {
-        let is_done = !self.puts_off && !self.shines.contains(&Shines::NotYet);
+    pub(crate) fn stays_as_it_is(&self, lamps: &[Lamp], is_stained: bool) -> Option<Mapped> {
+        let is_done =
+            self.held.lamps == lamps && !self.puts_off && !self.shines.contains(&Shines::NotYet);
         let is_there =
             self.held.maps.iter().all(Option::is_none) || self.has_its_atlases(is_stained);
 
@@ -810,7 +826,7 @@ impl Mapped {
     pub(crate) fn sides(&self, lamp: usize, eye: DVec3) -> impl Iterator<Item = Side> {
         self.map_of(lamp)
             .into_iter()
-            .flat_map(move |map| map.written(eye))
+            .flat_map(move |map| map.written(eye, NOTHING_KINDLED))
             .map(|(side, _, _)| side)
     }
 
@@ -821,7 +837,7 @@ impl Mapped {
             self.drawn
                 .iter()
                 .filter_map(|lamp| self.map_of(*lamp as usize))
-                .flat_map(|map| map.written(eye)),
+                .flat_map(|map| map.written(eye, NOTHING_KINDLED)),
         ) {
             let [right, down] = clip.at;
             let across = (0..clip.size.width).step_by(TEXELS_ACROSS_THE_LEAST as usize);
@@ -850,8 +866,8 @@ impl Mapped {
         let all: Vec<(Looking, Clip)> = self
             .drawn
             .iter()
-            .filter_map(|lamp| self.map_of(*lamp as usize))
-            .flat_map(|map| map.written(eye))
+            .filter_map(|lamp| Some((*lamp as usize, self.map_of(*lamp as usize)?)))
+            .flat_map(|(lamp, map)| map.written(eye, self.held.left_out[lamp]))
             .map(|(_, looking, clip)| (looking, clip))
             .collect();
 
@@ -962,6 +978,7 @@ mod tests {
             wanting,
             disturbed,
             Throwing {
+                kindled: &[],
                 triangles: each,
                 is_cut_through: false,
                 is_stained: false,

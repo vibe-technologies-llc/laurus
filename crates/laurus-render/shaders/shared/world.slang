@@ -77,6 +77,8 @@ static const float SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER = 0.4;
 static const float LEAST_OF_A_WAVE_SEEN = 1e-3;
 static const float LEAST_ABOVE_THE_WATER = 0.01;
 
+public static const uint SHINES_AS_A_LAMP = 0x80000000;
+
 public struct Instance
 {
     public float3x4 worldFromGrid;

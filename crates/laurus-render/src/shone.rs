@@ -9,6 +9,7 @@ use crate::{
     eye::{Basis, Readied, written_lamps},
     gpu::Gpu,
     heavens::knows_the_heavens,
+    kindled::{Kindled, Kindler, written},
     lampward::{Mapped, Maps, Shines, Wanting, lit_by, spread_of},
     lasting::Given,
     painter::shows_the_world_and_its_decals,
@@ -64,10 +65,12 @@ pub(crate) struct Lit {
     pub harmonics: Records,
     pub cells: Records,
     pub probes: Option<Atlases>,
+    pub lamps: Option<Records>,
 }
 
 pub(crate) struct Shone {
     pub lamplit: Lamplit,
+    pub kindlings: Option<Shared>,
     pub sides: Shared,
     pub mapped: Mapped,
     pub moved: Moved,
@@ -90,6 +93,7 @@ struct Lights<'a> {
     stains: [Picture; 2],
     crests: Picture,
     probed: Option<(&'a Probed, Atlases)>,
+    lamps: Option<Records>,
 }
 
 pub(crate) struct ByGlass {
@@ -107,6 +111,7 @@ pub struct Shiner {
     prober: Prober,
     stainer: Stainer,
     crester: Crester,
+    kindler: Kindler,
 }
 
 impl ByGlass {
@@ -258,6 +263,13 @@ impl Lamplit {
         }
     }
 
+    pub(crate) fn lights(&self, pass: &mut Pass<'_, '_>, kindled: Option<Records>) {
+        match kindled {
+            Some(lamps) => pass.reads_records(shone::bound::LAMPS, lamps),
+            None => pass.shares(shone::bound::LAMPS, &self.lamps),
+        };
+    }
+
     pub(crate) fn by_every_lamp(looked: &Looked<'_>, lamps: &[Lamp]) -> Self {
         let wanting: Vec<Wanting> = lamps.iter().map(|lamp| looked.wants(lamp)).collect();
         let (lit, _) = those_lit(&wanting, &vec![Shines::ThroughEverything; lamps.len()]);
@@ -269,12 +281,15 @@ impl Lamplit {
 impl Shone {
     pub(crate) fn of(
         looked: &Looked<'_>,
-        lamps: &[Lamp],
+        (lamps, kindled): (&[Lamp], &[Kindled]),
         wanting: &[Wanting],
         (mapped, moved): (Mapped, Moved),
         sunward: Option<Sunward>,
     ) -> Self {
         let (lit, left_out) = those_lit(wanting, &mapped.shines);
+        let are_lamps = lamps.len() - kindled.len();
+
+        let is_any_kindled = lit.iter().any(|lamp| *lamp >= are_lamps);
         let mut sides = Vec::new();
         let mut count = 0;
 
@@ -305,6 +320,12 @@ impl Shone {
 
         Self {
             lamplit,
+            kindlings: is_any_kindled.then(|| {
+                written(lit.iter().map(|lamp| {
+                    lamp.checked_sub(are_lamps)
+                        .map(|kindling| kindled[kindling])
+                }))
+            }),
             sides: Shared::of(&sides),
             told: LampsLit {
                 lit: lit.len() as u32,
@@ -331,7 +352,6 @@ impl Lights<'_> {
         let [sunward_stains, lampward_stains] = self.stains;
 
         pass.samples_with(shone::bound::EXACT, Sampler::ExactHeldAtTheEdge)
-            .shares(shone::bound::LAMPS, &shone.lamplit.lamps)
             .shares(shone::bound::GLEAMS, &shone.lamplit.gleams)
             .shares(shone::bound::SIDES, &shone.sides)
             .reads_records(shone::bound::CELLS, self.cells)
@@ -350,6 +370,7 @@ impl Lights<'_> {
             .reads(shone::bound::FARTHEST_CASCADE, farthest)
             .reads(shone::bound::SUNWARD_STAINS, sunward_stains)
             .reads(shone::bound::LAMPWARD_STAINS, lampward_stains);
+        shone.lamplit.lights(pass, self.lamps);
         knows_the_heavens(pass, &given.charts);
         knows_the_probes(pass, self.probed, given.charts.sky);
     }
@@ -384,6 +405,7 @@ impl Shiner {
             prober: Prober::new(gpu)?,
             stainer: Stainer::new(gpu)?,
             crester: Crester::new(gpu)?,
+            kindler: Kindler::new(gpu)?,
         })
     }
 
@@ -490,7 +512,15 @@ impl Shiner {
             shadowed: cast.is_some().into(),
             starry: (!readied.reconstructs()).into(),
         };
+        let lamps = shone.kindlings.as_ref().map(|kindlings| {
+            self.kindler.kindled(
+                graph,
+                (world, readied),
+                (&shone.lamplit.lamps, kindlings, shone.lamplit.celling.lamps),
+            )
+        });
         let mapped = Lights {
+            lamps,
             harmonics,
             cells,
             lampward,
@@ -523,6 +553,7 @@ impl Shiner {
 
         Some(Lit {
             probes: mapped.probed.map(|(_, atlases)| atlases),
+            lamps,
             light: self.aired(graph, (readied, given), (lit, ahead), (harmonics, shafts)),
             harmonics,
             cells,

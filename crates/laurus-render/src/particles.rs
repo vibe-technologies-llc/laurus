@@ -188,6 +188,7 @@ pub(crate) struct Lately<'a> {
 #[derive(Clone, Copy)]
 pub(crate) struct Bath<'g> {
     pub lamplit: &'g Lamplit,
+    pub lamps: Option<Records>,
     pub sky: Option<Records>,
     pub cells: Option<Records>,
     pub probes: Option<Atlases>,
@@ -1123,13 +1124,13 @@ impl Particles {
 
         shows_the_world_and_its_decals(&mut pass, world, readied);
         pass.traces(bathed::bound::TRACED, given.structure)
-            .shares(bathed::bound::LAMPS, &bath.lamplit.lamps)
             .shares(bathed::bound::GLEAMS, &bath.lamplit.gleams)
             .reads_records(bathed::bound::CELLS, cells)
             .reads_records(bathed::bound::HARMONICS, around)
             .shares(bathed::bound::EMITTERS, &wafted.emitted)
             .reads_records(bathed::bound::PUFFS, adrift.puffs)
             .reads_records(bathed::bound::LINE, adrift.line);
+        bath.lamplit.lights(&mut pass, bath.lamps);
         knows_the_heavens(&mut pass, &given.charts);
         knows_the_probes(
             &mut pass,

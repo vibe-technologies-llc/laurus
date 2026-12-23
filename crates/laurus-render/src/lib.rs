@@ -27,6 +27,7 @@ mod grading;
 mod grain;
 mod ground;
 mod heavens;
+mod kindled;
 mod lampward;
 mod lasting;
 mod lens;

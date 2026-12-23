@@ -37,6 +37,27 @@ public struct Lamp
     public float cosineOfTheEdge;
     public float3 toward;
     public float sharpness;
+    public float along;
+    public float across;
+    public float spanned;
+    public uint glows;
+
+    public float3 facesAlong(float3 toTheLamp)
+    {
+        return spanned * 2.0 > radius * radius ? toward : toTheLamp;
+    }
+
+    public float rootOfWhatIsSentToward(float3 toTheLamp)
+    {
+        float cosine = dot(-toTheLamp, toward);
+
+        if (glows != 0)
+        {
+            return sqrt(sqrt(lerp(across, along, cosine * cosine)));
+        }
+
+        return saturate((cosine - cosineOfTheEdge) * sharpness);
+    }
 };
 
 [[vk::binding(5, 0)]] public RaytracingAccelerationStructure traced;
@@ -98,7 +119,7 @@ public struct Offered
     }
 };
 
-Reach reachOf(float level)
+public Reach reachOf(float level)
 {
     Reach reach;
 
@@ -627,6 +648,7 @@ struct Scatterer
 {
     bool inTheFog;
     bool resamples;
+    bool isLitByTheLightsAlone;
     Met met;
     float3 place;
     float3 along;
@@ -760,7 +782,9 @@ Aimed atTheLights(Scatterer scatterer, uint candidates, inout Chance chance)
                 turned = densityOf(scatterer.lobes, offered.toward);
             }
 
-            arriving *= heededAsALight(drawn.share, offered.densityOfASpot, turned);
+            arriving *= scatterer.isLitByTheLightsAlone
+                ? 1.0
+                : heededAsALight(drawn.share, offered.densityOfASpot, turned);
         }
 
         float wanted = luminance(arriving);
@@ -834,6 +858,15 @@ Arrived arrivedAt(Scatterer scatterer, uint candidates, float far, inout Chance 
 public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
 {
     return arrivedAt(Scatterer.onASurface(surface, lobes), candidates, 0.0, chance).light;
+}
+
+public float3 arrivingByTheLightsAlone(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
+{
+    Scatterer scatterer = Scatterer.onASurface(surface, lobes);
+
+    scatterer.isLitByTheLightsAlone = frame.isSeenStraightOn == 0;
+
+    return arrivedAt(scatterer, candidates, 0.0, chance).light;
 }
 
 public float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)

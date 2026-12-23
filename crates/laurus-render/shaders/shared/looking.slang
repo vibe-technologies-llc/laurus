@@ -13,6 +13,7 @@ public struct Looking
     public float depthAtItsEnd;
     public float3 from;
     public float aMetreAway;
+    public uint leavesOut;
 };
 
 public uint numberSeenBy(uint look, uint number)

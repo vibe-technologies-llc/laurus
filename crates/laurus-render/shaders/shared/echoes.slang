@@ -42,13 +42,13 @@ public struct Echo
         return echo;
     }
 
-    public static Echo aimed(float3 light, float3 along)
+    public static Echo aimed(float3 light, float3 along, bool isOfALamp)
     {
         Echo echo = ofARay(light, 0.0, 0.0, false, false);
 
         uint2 steps = uint2(round((folded(along) * 0.5 + 0.5) * STEPS_OF_A_FOLD));
 
-        echo.sky = uint2(steps.x | (steps.y << 16), 0);
+        echo.sky = uint2(steps.x | (steps.y << 16), isOfALamp ? 1 : 0);
 
         return echo;
     }
@@ -71,6 +71,11 @@ public struct Echo
     public float cells()
     {
         return unpackHalf2x16ToFloat(light.y).y;
+    }
+
+    public bool isOfALamp()
+    {
+        return sky.y != 0;
     }
 
     public float3 along()

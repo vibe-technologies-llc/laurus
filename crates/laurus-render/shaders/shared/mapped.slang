@@ -308,14 +308,14 @@ struct Penumbra
     float texelsOverATangent;
     float turn;
 
-    static Penumbra of(Gleam lamp, Side side, float3 between, float3 facing, float3 toward, float radius, float dither)
+    static Penumbra of(Gleam lamp, Side side, float3 between, float3 facing, float3 lampFaces, float radius, float dither)
     {
         float ahead = dot(between, side.toward);
         float3 first;
         float3 second;
         Penumbra penumbra;
 
-        across(toward, first, second);
+        across(lampFaces, first, second);
 
         penumbra.lamp = lamp;
         penumbra.side = side;
@@ -490,6 +490,7 @@ float3 lampReaching<let STAINED : bool>(
     Gleam lamp,
     Surface surface,
     float3 toward,
+    float3 lampFaces,
     float radius,
     float dither,
     float3 passedUnmapped)
@@ -511,7 +512,7 @@ float3 lampReaching<let STAINED : bool>(
     Side fallenOn = sides[sideFacing(lamp, lifted - side.seenFrom)];
     Fallen fallen = Fallen.onto(fallenOn, lifted);
     float lit = isSoft && fallen.isWithin(TEXELS_THE_TENT_NEEDS)
-        ? Penumbra.of(lamp, fallenOn, lifted - side.seenFrom, facing, toward, radius, dither).litOfIt()
+        ? Penumbra.of(lamp, fallenOn, lifted - side.seenFrom, facing, lampFaces, radius, dither).litOfIt()
         : fallen.litOfIt();
 
     return STAINED && lit > 0.0 && surface.transmission <= 0.0
@@ -537,15 +538,16 @@ struct Shed
         shed.toward = to * rsqrt(max(squared, 1e-12));
         shed.far = sqrt(squared);
 
-        if (past >= 1.0 || squared <= lamp.radius * lamp.radius)
+        if (past >= 1.0 || lamp.glows == 0 && squared <= lamp.radius * lamp.radius)
         {
             return shed;
         }
 
-        float aimed = saturate((dot(-shed.toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
+        float aimed = lamp.rootOfWhatIsSentToward(shed.toward);
         float left = 1.0 - past * past;
 
-        shed.light = lamp.candela * (left * left * aimed * aimed / max(squared, NEAREST_A_LAMP));
+        shed.light = lamp.candela
+            * (left * left * aimed * aimed / max(squared + lamp.spanned, NEAREST_A_LAMP));
 
         return shed;
     }
@@ -602,7 +604,9 @@ struct OnASurface<let STAINED : bool> : ILitByALamp
             return;
         }
 
-        float3 light = shed.light * scatteredBy(lobes, shed.toward);
+        Lamp lamp = lamps[index];
+        float3 light = shed.light
+            * (lamp.glows != 0 ? diffuseOf(lobes, shed.toward) : scatteredBy(lobes, shed.toward));
         float strength = luminance(light);
 
         if (strength <= 0.0)
@@ -610,14 +614,17 @@ struct OnASurface<let STAINED : bool> : ILitByALamp
             return;
         }
 
-        float told = smoothstep(LIGHT_A_PENUMBRA_BEGINS_AT, LIGHT_A_PENUMBRA_IS_WHOLE_AT, strength);
+        float told = frame.isSeenStraightOn != 0
+            ? 0.0
+            : smoothstep(LIGHT_A_PENUMBRA_BEGINS_AT, LIGHT_A_PENUMBRA_IS_WHOLE_AT, strength);
 
         found += light
             * (lampReaching<STAINED>(
                     gleams[index],
                     surface,
                     shed.toward,
-                    lamps[index].radius * told,
+                    lamp.facesAlong(shed.toward),
+                    lamp.radius * told,
                     frac(dither + GOLDEN_PART * float(index)),
                     passedUnmapped)
                 * clearOver(surface.place, shed.toward, shed.far));

@@ -153,7 +153,7 @@ Look lookedAlong(float3 from, float3 along, float width, inout Chance chance)
         Lobes lobes = lobesOf(surface, -along);
 
         look.light += through
-            * (arrivingAt(surface, lobes, CANDIDATES, chance) + givenBackBy(surface, along, hit.far));
+            * (arrivingByTheLightsAlone(surface, lobes, CANDIDATES, chance) + givenBackBy(surface, along, hit.far));
 
         return look;
     }
@@ -167,7 +167,7 @@ Echo aimedFrom(float3 from, uint turn, inout Chance chance)
 
     if (drawn.share <= 0.0 || drawn.lamp != NO_LIGHT)
     {
-        return Echo.aimed(0.0, float3(0.0, 1.0, 0.0));
+        return Echo.aimed(0.0, float3(0.0, 1.0, 0.0), false);
     }
 
     Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), from);
@@ -175,12 +175,15 @@ Echo aimedFrom(float3 from, uint turn, inout Chance chance)
 
     if (density <= 0.0 || luminance(offered.light) <= 0.0)
     {
-        return Echo.aimed(0.0, float3(0.0, 1.0, 0.0));
+        return Echo.aimed(0.0, float3(0.0, 1.0, 0.0), false);
     }
 
     float3 light = offered.light * reachingTheLight(from, offered.toward, offered.far, chance) / density;
 
-    return Echo.aimed(asStored(light), offered.toward);
+    return Echo.aimed(
+        asStored(light),
+        offered.toward,
+        (instances[drawn.instance].slotAmongTheBoughs & SHINES_AS_A_LAMP) != 0);
 }
 
 float3 asStored(float3 light)
@@ -224,6 +227,6 @@ void computeMain(uint3 at : SV_GroupID, uint ray : SV_GroupIndex)
     {
         echoes[first + RAYS_OF_A_PROBE + ray] = frame.firstLamp > 0
             ? aimedFrom(from, ray, chance)
-            : Echo.aimed(0.0, float3(0.0, 1.0, 0.0));
+            : Echo.aimed(0.0, float3(0.0, 1.0, 0.0), false);
     }
 }

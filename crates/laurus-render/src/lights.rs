@@ -9,6 +9,7 @@ use crate::{
     error::Result,
     eye::stood,
     glowing::Glowing,
+    kindled::{Ember, Kindled, Kindles, kindled_from, strongest_of_each_cell},
     placings::{Edition, Placings},
     scene::{Lamp, Placing, Scene},
     shaders,
@@ -40,6 +41,8 @@ pub struct Lights {
     grown: Shared,
     shines_at_all: bool,
     of: Arc<[(u32, Glows)]>,
+    kindled: Arc<[Kindled]>,
+    kindles: Kindles,
 }
 
 struct Known {
@@ -60,6 +63,7 @@ pub struct Glows {
     pub first_light: u32,
     pub boughs: u32,
     pub slot: u32,
+    pub is_kindled: bool,
 }
 
 impl Glows {
@@ -67,6 +71,7 @@ impl Glows {
         first_light: NO_LIGHT,
         boughs: 0,
         slot: 0,
+        is_kindled: false,
     };
 }
 
@@ -79,6 +84,7 @@ pub struct Lit {
     pub levels: u32,
     pub said_from: DVec3,
     pub of: Arc<[(u32, Glows)]>,
+    pub kindled: Arc<[Kindled]>,
 }
 
 struct Shining<'a> {
@@ -88,32 +94,69 @@ struct Shining<'a> {
     glowing: &'a Glowing,
 }
 
+struct Over {
+    middle: Vec3,
+    half: Vec3,
+}
+
 impl Shining<'_> {
-    fn seen_from(&self, from: DVec3) -> Shines {
-        let rows = stood(self.placing, &self.cast.grid, from);
-        let (middle, half, area) = match &self.cast.glows {
-            Some(glows) => (self.cast.over.centre, self.cast.over.half, glows.area),
+    fn kindled(&self) -> Vec<Kindled> {
+        let (over, area) = self.over_and_area();
+        let columns = [Vec3::X, Vec3::Y, Vec3::Z]
+            .map(|axis| self.placing.turned * (axis * over.half * self.cast.grid.half));
+        let middle = self.placing.turned
+            * (Vec3::from(self.cast.grid.centre) + over.middle * self.cast.grid.half);
+
+        kindled_from(&Ember {
+            source: self.number,
+            middle: self.placing.at + middle.as_dvec3(),
+            columns,
+            area: area * self.grown(),
+            nits: self.glowing.nits,
+        })
+    }
+
+    fn over_and_area(&self) -> (Over, f32) {
+        match &self.cast.glows {
+            Some(glows) => (
+                Over {
+                    middle: self.cast.over.centre,
+                    half: self.cast.over.half,
+                },
+                glows.area,
+            ),
 
             None => {
                 let [least, most] = self.glowing.over;
 
                 (
-                    (least + most) * 0.5,
-                    (most - least) * 0.5,
+                    Over {
+                        middle: (least + most) * 0.5,
+                        half: (most - least) * 0.5,
+                    },
                     self.glowing.areas.at_rest,
                 )
             }
-        };
+        }
+    }
+
+    fn grown(&self) -> f32 {
+        self.placing.turned.determinant().abs().powf(2.0 / 3.0)
+    }
+
+    fn seen_from(&self, from: DVec3) -> Shines {
+        let rows = stood(self.placing, &self.cast.grid, from);
+        let (over, area) = self.over_and_area();
 
         let centre =
-            Vec3::from(rows.map(|row| Vec3::new(row[0], row[1], row[2]).dot(middle) + row[3]));
-        let reach = Vec3::from(rows.map(|row| Vec3::new(row[0], row[1], row[2]).abs().dot(half)));
-        let grown = self.placing.turned.determinant().abs().powf(2.0 / 3.0);
+            Vec3::from(rows.map(|row| Vec3::new(row[0], row[1], row[2]).dot(over.middle) + row[3]));
+        let reach =
+            Vec3::from(rows.map(|row| Vec3::new(row[0], row[1], row[2]).abs().dot(over.half)));
 
         Shines {
             least: centre - reach,
             most: centre + reach,
-            power: self.glowing.nits * area * grown * COSINE_OF_A_FACE_SEEN_ANYHOW,
+            power: self.glowing.nits * area * self.grown() * COSINE_OF_A_FACE_SEEN_ANYHOW,
             within: Within::AllWays,
         }
     }
@@ -184,6 +227,8 @@ impl Lights {
             shines_at_all: grown.power > 0.0,
             grown: Shared::of(&grown.bytes),
             of: Arc::default(),
+            kindled: Arc::default(),
+            kindles: Kindles::Nothing,
             who,
         })
     }
@@ -219,7 +264,25 @@ fn grown(boughs: &Boughs, who: &Who, shining: &[Shines]) -> Grown {
 }
 
 impl Lights {
-    fn shone_by(&mut self, shining: &[Shining<'_>]) {
+    fn kindles(&mut self, shining: &[Shining<'_>], kindles: Kindles) -> BTreeSet<u32> {
+        let kindled: Vec<Kindled> = match kindles {
+            Kindles::WhatGlows if self.shines_at_all => {
+                strongest_of_each_cell(shining.iter().map(Shining::kindled))
+            }
+
+            Kindles::WhatGlows | Kindles::Nothing => Vec::new(),
+        };
+
+        self.kindles = kindles;
+
+        if *self.kindled != *kindled {
+            self.kindled = kindled.into();
+        }
+
+        self.kindled.iter().map(|kindled| kindled.source).collect()
+    }
+
+    fn shone_by(&mut self, shining: &[Shining<'_>], kindled: &BTreeSet<u32>) {
         let of: Vec<(u32, Glows)> = shining
             .iter()
             .zip(&self.first_of)
@@ -233,6 +296,7 @@ impl Lights {
                         .glows
                         .map_or_else(resting, |glows| glows.boughs),
                     slot: *slot,
+                    is_kindled: kindled.contains(&shining.number),
                 };
 
                 (
@@ -260,6 +324,7 @@ impl Lights {
             levels: self.boughs.levels(),
             said_from: self.said_from,
             of: Arc::clone(&self.of),
+            kindled: Arc::clone(&self.kindled),
         }
     }
 }
@@ -335,7 +400,7 @@ impl Lighting {
         scene: &Scene<'_>,
         world: &World,
         (bodies, posing): (&Bodies, &Posing),
-        from: DVec3,
+        (from, kindles): (DVec3, Kindles),
     ) -> Result<(Lit, bool)> {
         let Self { known, lights } = self;
 
@@ -356,7 +421,9 @@ impl Lighting {
             .filter(|said_from| said_from.distance(from) < FARTHEST_FROM_WHAT_IT_IS_SAID_FROM)
             .unwrap_or(from);
 
-        if let Some(held) = held.take_if(|held| !is_lit_otherwise && held.said_from == said_from) {
+        if let Some(held) = held.take_if(|held| {
+            !is_lit_otherwise && held.said_from == said_from && held.kindles == kindles
+        }) {
             return Ok((lights.insert(held).lit(), true));
         }
 
@@ -408,7 +475,9 @@ impl Lighting {
             _ => Lights::of(who, said_from, world, seen)?,
         });
 
-        held.shone_by(&shining);
+        let kindled = held.kindles(&shining, kindles);
+
+        held.shone_by(&shining, &kindled);
 
         Ok((held.lit(), are_the_same))
     }

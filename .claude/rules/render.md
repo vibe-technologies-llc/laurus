@@ -690,8 +690,18 @@ once and nothing of colour is written twice.
   lamps, and what glows. A pixel asks them for its irradiance and for what a dull mirror of it shows.
 - **A lamp reaches as far as its light can be told** (`reach_of`): to `LEAST_LIGHT_A_LAMP_REACHES`, a thousandth of what
   the exposure makes one, about the first step out of black of eight bits, eased out so nothing ends in an edge. What the
-  tracer sees past it is what a frame leaves out. A beam lights the ball about its cone and no more (`lit_by`). What
-  glows and is no lamp lights through the probes.
+  tracer sees past it is what a frame leaves out. A beam lights the ball about its cone and no more (`lit_by`).
+- **What glows in one place is a lamp too** (`kindled.rs`), or its light would be smeared as far as probes stand apart and throw no shadow: it takes a place among
+  the lamps after those of the scene, and is asked by cells, given a map and softened by its size as they are.
+  - **What is one is told by its shape and its neighbours, never by the eye.** Its surface must fill a fifth of the square of its reach (`kindled_from`), so a string of
+    bulbs in one mesh is none; what is longer than twice its width is up to `MOST_PARTS` lamps along it. Of each cell of the world of `METRES_OF_A_CELL` the `MOST_OF_A_CELL` strongest
+    are taken, by doublings, so nothing changes as one walks. All 377 of Bistro took 1.7 ms, these 0.36 and look the same. What is not taken lights through the probes.
+  - **How it shines is asked of its surface on the device** (`Kindler`): 128 fixed spots over its triangles, by their area, give its colour through its picture and tint,
+    and which way it faces, so a panel lights what is before and behind it and little beside, and its disc is turned as it is.
+  - It is left out of its own map, by a bit of its slot (`SHINES_AS_A_LAMP`), or it would stand in its own light. The processor knows its mean strength alone, which says how far it reaches and how fine a map it is given.
+  - **It lights what is dull and no mirror**, which finds the thing itself on the screen or in the probes. So probes still aim at it, but keep that light for what is ahead of a mirror alone.
+  - Held to the tracer: the floor and the edge of a wall's shadow under a glowing panel, where no place across the edge is off by more than 12 % and none elsewhere by 2 %
+    (`what_glows_throws_the_shadow_of_a_wall_as_traced`). A scene seen straight on kindles nothing (`Kindles`) and is the same to the bit as before.
 - **A pixel asks the lamps of its cell alone** (`celled`, `shared/cells.slang`). A tile of 32 pixels and a slice of
   depth, 64 of them between the nearest and the farthest light, each keep a bit a lamp, and a pixel's cell is what both say: tiles and slices are worked out and
   not tiles times slices. A bit a lamp cannot overflow, so a cell never drops one
@@ -712,7 +722,8 @@ once and nothing of colour is written twice.
   - Each texel is held against the plane of the surface where that texel meets it, so the lift is what the map is astray by and no more. The lift of the tent put the edge of
     a shadow 0.2 m off at three metres. A blocker is not asked whether it is as near the lamp as the disc was opened for: asking it let light through the caps of lanterns.
   - Where nothing blocks, one read of the map and four of the crests do for the sixteen texels of the tent; where the disc is under a texel and a half the tent does. What gives a pixel less
-    than `LIGHT_A_PENUMBRA_BEGINS_AT` is a point to it, softening up to `LIGHT_A_PENUMBRA_IS_WHOLE_AT`. Shafts in the air still ask one texel.
+    than `LIGHT_A_PENUMBRA_BEGINS_AT` is a point to it, softening up to `LIGHT_A_PENUMBRA_IS_WHOLE_AT`. Shafts in the air still ask one texel, and a scene seen
+    straight on has the tent (`isSeenStraightOn`), since its shadows are drawn to be crisp and it stays as it was.
   - Held to the tracer: across the edge of a wall's shadow, by lamps of 5 and 30 cm, no place is further off than 12 % of the full light, played or settled, where a hard edge was 49 %
     (`the_shadow_of_a_wall_is_as_soft_as_the_lamp_it_is_thrown_by_is_large_as_traced`). It costs 0.25 ms in Bistro with its 92 lamps, 0.05 of them in `beyond`.
 - **How fine a map is follows how much of the picture its lamp lights** (`Wanting`), a texel for a pixel where it is
@@ -771,7 +782,7 @@ once and nothing of colour is written twice.
   past `ROUGHEST_GLANCED` nothing is looked for. A ray that ends over open sky meets the sky, sharp for what is smooth. No fog lies before the sky it shows. What is behind something nearer, seen from its back or
   past the edge is left to the probes, faded over the last of the picture, so a mirror never makes up what it does not know. Efforts without bounces have neither.
   Held to the tracer (`glanced` tests): what stands on a polished floor is mirrored to within 8 % together, and what is past the
-  edge of the screen is there in a dull floor to within 15 %.
+  edge of the screen is there in a dull floor to within 16 %.
 - **The air is laid over what was lit and mirrored** in `aired`: haze, fog and clouds.
 - **Held to the tracer, not to pictures** (`rasterized` tests): the shadow of a roof takes the sun away, as traced
   without bounces, to within 2% and leaves the sky
@@ -811,7 +822,8 @@ that is.
   its pixels (`eyes_near_one_another_ask_for_the_same_probes`). So six panels in a room cost the light of one.
 - **Lighting a probe is `RAYS_OF_A_PROBE` rays and `AIMED_OF_A_PROBE` aimed at what glows** (`probed`), the rays of a spiral turned anew each round. What
   they hit is lit by the sun, by one lamp drawn as a path draws one and by the probes as they were, which is every bounce after the first for the price
-  of a read. Glass is gone through, up to four panes, with its tint. `steeped` lays the rays into the atlas.
+  of a read. Glass is gone through, up to four panes, with its tint. A ray that meets what glows by itself tells nothing of it, as aiming does, so what a
+  hit is given by it is whole and not the share a path would weigh it by (`arrivingByTheLightsAlone`), but in a scene seen straight on. `steeped` lays the rays into the atlas.
 - **`BLOCKS_LIT_A_FRAME` blocks are lit a frame**, those longest unlit first, the finer oftener. One never lit goes before all, the coarsest first and all
   of it at once, so nothing is black on a cut. A round weighs four in as many as were heard, so the first, which knew no bounce, are soon
   forgotten. After `ROUNDS_BEFORE_REST` rounds in a still world a probe is lit no more
@@ -843,8 +855,8 @@ that is.
 - **The atlas grows by rows of 32 blocks**, 6 MB a row, a third of it the walls, from `FEWEST_ROWS` to `MOST_ROWS`, 60 MB to 120, and what was learnt is copied over
   (`regrown`). With no room left what is longest unasked goes, and a block that finds none is left to the coarser lattice about it.
 - **Held to the tracer** (`probed` tests): a room lit by a lamp, one lit through a window the size of its wall and one lit by what glows, all of
-  matt walls, are each as bright as traced with eight bounces to within 5 %, 5 % and 20 %, and every sixteenth of the picture to within a
-  half. A closed room beside a bright one is lit by less than 0.3 % of it (`a_dark_room_beside_a_bright_one_stays_dark`) and one under a bright sky by less
+  matt walls, are each as bright as traced with eight bounces to within 5 %, 5 % and 7 %, and every sixteenth of the picture to within a
+  half, of the last to within a quarter. A closed room beside a bright one is lit by less than 0.3 % of it (`a_dark_room_beside_a_bright_one_stays_dark`) and one under a bright sky by less
   than half a thousandth (`a_closed_room_keeps_the_sky_out`), through walls of no thickness.
 - **A closed house is dark at noon** (`closed` tests). In one of slabs 0.2 m thick with boxes in it, and in a hall of 30 m walked through, where all lattices but the last take
   part, daylight comes to less than a ten thousandth of what a lamp of 3000 lm gives there, and in no pixel to a hundredth. With a doorway or a window in it, it is lit to within

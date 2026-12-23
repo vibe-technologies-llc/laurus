@@ -29,8 +29,8 @@ const LIT: Differs = Differs {
     a_block_by_the_mean: 0.12,
 };
 const LIT_BY_WHAT_GLOWS: Differs = Differs {
-    together: 0.2,
-    a_block: 0.65,
+    together: 0.07,
+    a_block: 0.25,
     a_block_by_the_mean: 0.12,
 };
 const LIT_BY_THE_WALLS_ALL_AROUND: Differs = Differs {

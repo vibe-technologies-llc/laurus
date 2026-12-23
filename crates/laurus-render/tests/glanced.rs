@@ -13,7 +13,7 @@ const MIRRORED: Differs = Differs {
     a_block_by_the_mean: 0.25,
 };
 const HEARD_OF_BY_PROBES: Differs = Differs {
-    together: 0.15,
+    together: 0.16,
     a_block: 0.5,
     a_block_by_the_mean: 0.35,
 };

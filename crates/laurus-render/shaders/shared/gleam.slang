@@ -69,3 +69,12 @@ public struct Tile
     public uint side;
     public uint2 corner;
 };
+
+public static const uint NOTHING_KINDLED = 0xffffffff;
+
+public struct Kindling
+{
+    public uint instance;
+    public float reaches;
+    public float3 along;
+};
