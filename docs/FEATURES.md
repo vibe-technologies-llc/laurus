@@ -106,14 +106,9 @@ and holds what comes next.
   bright patches by glass and water, which shadow rays pass straight through; a solid inside
   another, a drink in a glass, bent by what they share; textures of transmission and
   thickness; and the colours of a prism.
-- [M] **Rivers, further** (`water.md`). Left: rivers that part and meet; rings in them and foam against banks and rocks; bends sharper than
-  half the width, whose inner side folds; and water over water, where a wave that runs up over a mouth shows a patch a little darker
-  with a straight edge.
-- [S] **Wakes that are felt** (`water.md`): nothing rides the wake of another, since rings lie about the eye of who sees them.
-- [S] **Where a river meets the sea** (`water.md`): seen from above, the end of the river's sheet is a hard straight edge and the
-  reach the two share is plainly darker (the `above` view of `scenes/cove.toml`), and a hollow of dry sand below the sea's level holds a
-  pool no wave reaches.
-- [S] **Shores of large waters** (`water.md`): a sheet over three kilometres has none.
+- [S] **Dry caves below the sea** (`terrain.md`, `water.md`): a sheet of water fills a cave that lies below its level, whether or not the sea can reach it, since nothing in the ground says so; whoever makes it has to be able to say it.
+- [S] **Rings in rivers, further** (`water.md`): the field of rings drifts one way as a whole, so far ones go astray round a bend and over a mouth; and they lean a river's face but do not lift it.
+- [S] **Two waters in a mouth, lit by raster** (`water.md`): the face of the lower one is still seen, and the light under both is dimmed twice.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
 - [M] **Solid shapes follow the shapes of a mesh** (`motion.md`): what is solid, how far a model reaches and what is strewn of it go
@@ -141,7 +136,6 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
   times as dear. Left: fewer overlapping tufts near the eye without it standing in clumps, such as sowing more evenly.
 - [L] **Ground that overhangs** (`terrain.md`): a terrain is a picture of heights, so it has one height at a place, and a cave is a model entered through a
   hole. Shaped with brushes as the rest is, in blocks of its own that join the heights without a seam.
-- [S] **Holes, further** (`terrain.md`, `water.md`): a sheet of water covers a hole that lies below it. No test drives a vehicle over a hole or lays a road across one.
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
 - [S] **A brush over the border of two terrains shapes both** (`terrain.md`): today the neighbour follows by half until it is shaped too.
