@@ -15,6 +15,8 @@ mod catching;
 #[cfg(target_os = "linux")]
 mod clipping;
 #[cfg(target_os = "linux")]
+mod coding;
+#[cfg(target_os = "linux")]
 mod colour;
 mod commands;
 #[cfg(target_os = "linux")]

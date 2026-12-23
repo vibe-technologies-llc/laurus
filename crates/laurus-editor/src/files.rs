@@ -38,6 +38,7 @@ pub enum Kind {
     Sky,
     Table,
     Material,
+    Shader,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -70,7 +71,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -81,6 +82,7 @@ impl Kind {
         Self::Sky,
         Self::Table,
         Self::Material,
+        Self::Shader,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -95,6 +97,7 @@ impl Kind {
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
+            "slang" => Some(Self::Shader),
             "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "dds" => Some(Self::Picture),
             "exr" | "hdr" => Some(Self::Sky),
             "cube" => Some(Self::Table),
@@ -116,6 +119,7 @@ impl Kind {
             Self::Sky => "Skies",
             Self::Table => "Colour tables",
             Self::Material => "Materials",
+            Self::Shader => "Shaders",
         }
     }
 
@@ -131,6 +135,7 @@ impl Kind {
             Self::Sky => "sky",
             Self::Table => "table",
             Self::Material => "material",
+            Self::Shader => "shader",
         }
     }
 
@@ -139,7 +144,7 @@ impl Kind {
             Self::Scene => Icon::Scene,
             Self::Model => Icon::Model,
             Self::Sound => Icon::Sound,
-            Self::Script => Icon::Script,
+            Self::Script | Self::Shader => Icon::Script,
             Self::Picture => Icon::Picture,
             Self::Video => Icon::Film,
             Self::Font => Icon::Font,
@@ -149,7 +154,14 @@ impl Kind {
     }
 
     pub const fn stands_in_a_scene(self) -> bool {
-        !matches!(self, Self::Font | Self::Sky | Self::Table | Self::Material)
+        !matches!(
+            self,
+            Self::Font | Self::Sky | Self::Table | Self::Material | Self::Shader
+        )
+    }
+
+    pub const fn is_written_here(self) -> bool {
+        matches!(self, Self::Script | Self::Shader)
     }
 
     pub const fn goes_into_a_scene(self) -> bool {

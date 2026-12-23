@@ -13,7 +13,7 @@ use egui::{
 };
 use laurus_script::{
     Scripting, Token, Verb, is_a_letter_of_a_name,
-    offered::{Hint, Offer, hint_at, offered},
+    offered::{Hint, Offer, Offers, hint_at, offered},
     reading::{Lexed, Read},
 };
 use tracing::Level;
@@ -29,16 +29,20 @@ use self::{
 };
 use crate::{
     bench::{Ask, Bench},
+    files::Kind,
     glyph::Icon,
     look::{self, Marked, ROW},
     scripts::{
         Scripts,
+        checking::Desk,
         marks::{Marked as MarkedAt, Marks},
         reach::Reached,
+        slang,
         tab::{Flaw, Tab},
         told::{
             Entry, Goes, Told, goes_from, of_a_handle, of_a_hook, of_a_part, of_verbs, told_at,
         },
+        tongue::Tongue,
     },
 };
 
@@ -69,7 +73,7 @@ pub struct Writing {
     focuses_the_search: bool,
     looked_up: String,
     marked: Option<Entry>,
-    lexed: Option<(String, Arc<Lexed>)>,
+    lexed: Lately,
     marking: Marking,
     standing: Standing,
     nothing_runs_at: Option<usize>,
@@ -298,25 +302,73 @@ pub fn coloured(
     job
 }
 
-fn lexed_of(
-    cached: &mut Option<(String, Arc<Lexed>)>,
-    scripting: &Scripting,
-    text: &str,
-) -> Arc<Lexed> {
-    match cached {
-        Some((of, lexed)) if of == text => lexed.clone(),
+#[derive(Clone, Copy)]
+struct Reads<'a> {
+    scripting: &'a Scripting,
+    reached: &'a Reached,
+    tongue: Tongue,
+}
 
-        _ => {
-            let lexed = Arc::new(Lexed::of(scripting, text));
+type Lately = Option<(Tongue, String, Arc<Lexed>)>;
 
-            *cached = Some((text.to_owned(), lexed.clone()));
-            lexed
+impl<'a> Reads<'a> {
+    fn lexed(&self, cached: &mut Lately, text: &str) -> Arc<Lexed> {
+        match cached {
+            Some((tongue, of, lexed)) if *tongue == self.tongue && of == text => lexed.clone(),
+
+            _ => {
+                let lexed = Arc::new(match self.tongue {
+                    Tongue::Rhai => Lexed::of(self.scripting, text),
+                    Tongue::Slang => Lexed::of_tokens(slang::tokens_in(text)),
+                });
+
+                *cached = Some((self.tongue, text.to_owned(), lexed.clone()));
+                lexed
+            }
+        }
+    }
+
+    fn read<'b>(&self, text: &'b str, lexed: &'b Lexed) -> Read<'b>
+    where
+        'a: 'b,
+    {
+        Read::of(self.scripting, text, lexed, &self.reached.functions)
+    }
+
+    fn offers(&self, text: &str, lexed: &Lexed, caret: usize) -> Offers {
+        match self.tongue {
+            Tongue::Rhai => offered(&self.read(text, lexed), caret),
+            Tongue::Slang => slang::offered(text, &lexed.all, caret),
+        }
+    }
+
+    fn hints(&self, text: &str, lexed: &Lexed, caret: usize) -> Option<Hint> {
+        match self.tongue {
+            Tongue::Rhai => hint_at(&self.read(text, lexed), caret),
+            Tongue::Slang => None,
+        }
+    }
+
+    fn tells(&self, text: &str, lexed: &Lexed, at: usize) -> Option<(Range<usize>, Told)> {
+        match self.tongue {
+            Tongue::Rhai => told_at(&self.read(text, lexed), at),
+            Tongue::Slang => slang::told_at(text, &lexed.all, at),
+        }
+    }
+
+    fn goes(&self, text: &str, lexed: &Lexed, at: usize) -> Option<Goes> {
+        match self.tongue {
+            Tongue::Rhai => goes_from(&self.read(text, lexed), at),
+            Tongue::Slang => None,
         }
     }
 }
 
-fn code_of(ui: &mut Ui, scripting: &Scripting, text: &str) {
-    let tokens = scripting.tokens_of(text);
+fn code_of(ui: &mut Ui, (scripting, tongue): (&Scripting, Tongue), text: &str) {
+    let tokens = match tongue {
+        Tongue::Rhai => scripting.tokens_of(text),
+        Tongue::Slang => slang::tokens_in(text),
+    };
     let job = coloured(
         text,
         &tokens,
@@ -328,12 +380,12 @@ fn code_of(ui: &mut Ui, scripting: &Scripting, text: &str) {
     ui.add(Label::new(job).wrap());
 }
 
-fn told(ui: &mut Ui, scripting: &Scripting, told: &Told) {
+fn told(ui: &mut Ui, by: (&Scripting, Tongue), told: &Told) {
     ui.set_max_width(WIDEST_FLOAT);
     ui.spacing_mut().item_spacing.y = look::SMALL;
 
     for written in &told.written {
-        code_of(ui, scripting, written);
+        code_of(ui, by, written);
     }
 
     ui.add(Label::new(RichText::new(&told.says).color(look::TEXT)).wrap());
@@ -348,7 +400,7 @@ fn told(ui: &mut Ui, scripting: &Scripting, told: &Told) {
 
     if !told.example.is_empty() {
         ui.add_space(look::SMALL);
-        code_of(ui, scripting, &told.example);
+        code_of(ui, by, &told.example);
     }
 }
 
@@ -407,8 +459,18 @@ impl Writing {
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
         let now = ui.input(|input| input.time);
         let roots = bench.where_scripts_are();
+        let desk = roots.clone().map(|roots| Desk {
+            roots,
+            library: bench.folders.library.clone(),
+            shaders: bench
+                .files
+                .of(Kind::Shader)
+                .map(|found| found.file.clone())
+                .collect(),
+        });
         let scripts = &mut bench.scripts;
 
+        scripts.surfaces_are_worked_out_at(desk);
         scripts.checks(now);
         scripts.gathers(roots, now);
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -460,7 +522,10 @@ impl Writing {
                 UiBuilder::new().max_rect(row.with_min_x(row.right() - toggle)),
                 |ui| {
                     if look::toggle(ui, scripts.shows_the_reference, THE_REFERENCE)
-                        .on_hover_text("What a script can reach: hooks, verbs, handles and parts")
+                        .on_hover_text(match scripts.front().map(|tab| tab.tongue) {
+                            Some(Tongue::Slang) => "What the code of a surface can reach",
+                            _ => "What a script can reach: hooks, verbs, handles and parts",
+                        })
                         .clicked()
                     {
                         scripts.shows_the_reference = !scripts.shows_the_reference;
@@ -574,7 +639,7 @@ impl Writing {
                 ui,
                 Icon::Script,
                 "No script open",
-                "Open one from the Files pane or beside an entity's script",
+                "Open one from the Files pane, beside an entity's script or beside the code of a material",
             );
             return;
         };
@@ -617,7 +682,7 @@ impl Writing {
         };
         let line = caret_is_at(ui.ctx(), tab);
 
-        if let Some(asked) = marks_here.take() {
+        if let Some(asked) = marks_here.take().filter(|_| tab.is_stopped_at()) {
             self.marks(ui.ctx(), tab, (asked, line));
         }
 
@@ -644,7 +709,14 @@ impl Writing {
 
         ui.scope_builder(UiBuilder::new().max_rect(code_in), |ui| {
             ui.set_clip_rect(code_in);
-            *is_typed_in = self.code(ui, tab, (&scripting, &reached), stands_at, &mut goes, now);
+
+            let by = Reads {
+                scripting: &scripting,
+                reached: &reached,
+                tongue: tab.tongue,
+            };
+
+            *is_typed_in = self.code(ui, tab, by, stands_at, &mut goes, now);
         });
 
         ui.scope_builder(UiBuilder::new().max_rect(faults_in), |ui| {
@@ -788,7 +860,7 @@ impl Writing {
         &mut self,
         ui: &mut Ui,
         tab: &mut Tab,
-        (scripting, reached): (&Scripting, &Reached),
+        by: Reads<'_>,
         stands_at: Option<(usize, bool)>,
         goes: &mut Option<Goes>,
         now: f64,
@@ -806,14 +878,7 @@ impl Writing {
         let caret = caret_in(&context, id, &tab.text);
         let chosen = chosen_in(&context, id, &tab.text);
 
-        self.does(
-            tab,
-            (scripting, reached),
-            &pressed,
-            (caret, chosen),
-            now,
-            goes,
-        );
+        self.does(tab, by, &pressed, (caret, chosen), now, goes);
 
         let shows = tab.shows.take().map(|at| {
             puts_the_caret(&context, id, &tab.text, &(at..at));
@@ -833,7 +898,7 @@ impl Writing {
 
         let before = tab.text.clone();
         let caret = caret_in(&context, id, &tab.text);
-        let laid = self.laid_out(ui, tab, (scripting, reached), (id, scrolls_to), stands_at);
+        let laid = self.laid_out(ui, tab, by, (id, scrolls_to), stands_at);
 
         if let Some(line) = laid.marks {
             self.marks(&context, tab, (Marks::OrNot, line));
@@ -863,12 +928,9 @@ impl Writing {
             tab.completing = None;
         }
 
-        let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
+        let lexed = by.lexed(&mut self.lexed, &tab.text);
         let offers = if tab.completing.is_some() {
-            offered(
-                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
-                caret,
-            )
+            by.offers(&tab.text, &lexed, caret)
         } else {
             Default::default()
         };
@@ -883,9 +945,7 @@ impl Writing {
         {
             let at = laid.galley.cursor_from_pos(pointer - laid.at);
 
-            let read = Read::of(scripting, &tab.text, &lexed, &reached.functions);
-
-            *goes = goes_from(&read, byte_at(&tab.text, at.index.0));
+            *goes = by.goes(&tab.text, &lexed, byte_at(&tab.text, at.index.0));
         }
 
         let caret_at = laid
@@ -894,10 +954,7 @@ impl Writing {
         let caret_at = caret_at.translate(laid.at.to_vec2());
 
         if has_focus {
-            if let Some(hint) = hint_at(
-                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
-                caret,
-            ) {
+            if let Some(hint) = by.hints(&tab.text, &lexed, caret) {
                 hinted(&context, id, caret_at, &hint);
             }
 
@@ -913,7 +970,7 @@ impl Writing {
         }
 
         if tab.completing.is_none() {
-            self.points_at(ui, &laid, tab, (scripting, reached));
+            self.points_at(ui, &laid, tab, by);
         }
 
         has_focus
@@ -922,7 +979,7 @@ impl Writing {
     fn does(
         &mut self,
         tab: &mut Tab,
-        (scripting, reached): (&Scripting, &Reached),
+        by: Reads<'_>,
         pressed: &Pressed,
         (caret, chosen): (usize, Range<usize>),
         now: f64,
@@ -943,11 +1000,8 @@ impl Writing {
         }
 
         if let Some(chosen) = tab.completing {
-            let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
-            let offers = offered(
-                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
-                caret,
-            );
+            let lexed = by.lexed(&mut self.lexed, &tab.text);
+            let offers = by.offers(&tab.text, &lexed, caret);
             let count = offers.offers.len().max(1);
 
             if pressed.closes {
@@ -990,12 +1044,9 @@ impl Writing {
         }
 
         if pressed.goes {
-            let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
+            let lexed = by.lexed(&mut self.lexed, &tab.text);
 
-            *goes = goes_from(
-                &Read::of(scripting, &tab.text, &lexed, &reached.functions),
-                caret,
-            );
+            *goes = by.goes(&tab.text, &lexed, caret);
         }
     }
 
@@ -1003,7 +1054,7 @@ impl Writing {
         &mut self,
         ui: &mut Ui,
         tab: &mut Tab,
-        (scripting, reached): (&Scripting, &Reached),
+        by: Reads<'_>,
         (id, scrolls_to): (Id, Option<ScrollsTo>),
         stands_at: Option<(usize, bool)>,
     ) -> Laid {
@@ -1019,7 +1070,7 @@ impl Writing {
         ui.painter().rect_filled(whole, 0.0, look::INPUT);
 
         let faults: Vec<Range<usize>> = tab
-            .flaws(&reached.lacking)
+            .flaws(&by.reached.lacking)
             .into_iter()
             .map(|flaw| flaw.span)
             .collect();
@@ -1032,7 +1083,7 @@ impl Writing {
 
         let mut layouter = |ui: &Ui, buffer: &dyn TextBuffer, wrap: f32| {
             let text = buffer.as_str();
-            let lexed = lexed_of(cached, scripting, text);
+            let lexed = by.lexed(cached, text);
             let faults: Vec<Range<usize>> = faults
                 .iter()
                 .map(|span| {
@@ -1124,14 +1175,21 @@ impl Writing {
                         ),
                     );
 
-                    let pressed = ui.interact(margin, id.with("margin"), Sense::CLICK);
-                    let marks = pressed
-                        .clicked()
-                        .then(|| pressed.interact_pointer_pos())
-                        .flatten()
-                        .and_then(|at| lines.at(at));
+                    let marks = tab
+                        .is_stopped_at()
+                        .then(|| {
+                            let pressed = ui.interact(margin, id.with("margin"), Sense::CLICK);
+                            let marks = pressed
+                                .clicked()
+                                .then(|| pressed.interact_pointer_pos())
+                                .flatten()
+                                .and_then(|at| lines.at(at));
 
-                    marking::hints(pressed, &lines, tab);
+                            marking::hints(pressed, &lines, tab);
+
+                            marks
+                        })
+                        .flatten();
 
                     if let Some(ScrollsTo { at, align }) = scrolls_to {
                         let at = output
@@ -1221,13 +1279,7 @@ impl Writing {
         taken
     }
 
-    fn points_at(
-        &mut self,
-        ui: &Ui,
-        laid: &Laid,
-        tab: &Tab,
-        (scripting, reached): (&Scripting, &Reached),
-    ) {
+    fn points_at(&mut self, ui: &Ui, laid: &Laid, tab: &Tab, by: Reads<'_>) {
         let Some(pointer) = ui.input(|input| input.pointer.hover_pos()) else {
             return;
         };
@@ -1252,11 +1304,8 @@ impl Writing {
                 .map_or(offset, |(before, _)| before)
         };
 
-        let lexed = lexed_of(&mut self.lexed, scripting, &tab.text);
-        let Some((span, said)) = told_at(
-            &Read::of(scripting, &tab.text, &lexed, &reached.functions),
-            offset,
-        ) else {
+        let lexed = by.lexed(&mut self.lexed, &tab.text);
+        let Some((span, said)) = by.tells(&tab.text, &lexed, offset) else {
             return;
         };
 
@@ -1277,7 +1326,7 @@ impl Writing {
         if is_over {
             laid.response
                 .clone()
-                .on_hover_ui_at_pointer(|ui| told(ui, scripting, &said));
+                .on_hover_ui_at_pointer(|ui| told(ui, (by.scripting, by.tongue), &said));
         }
     }
 
@@ -1296,6 +1345,8 @@ impl Writing {
 
         let sought = self.looked_up.to_lowercase();
         let shows = scripts.shows.take();
+        let tongue = scripts.front().map(|tab| tab.tongue).unwrap_or_default();
+        let by = (scripting, tongue);
         let is_sought = |name: &str| sought.is_empty() || name.to_lowercase().contains(&sought);
 
         ScrollArea::vertical()
@@ -1308,11 +1359,21 @@ impl Writing {
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = look::SMALL;
 
+                        if tongue == Tongue::Slang {
+                            for shelf in &slang::SHELVES {
+                                section(ui, shelf.named);
+
+                                for word in shelf.words.iter().filter(|word| is_sought(word.name)) {
+                                    self.entry(ui, by, &word.told(), false);
+                                }
+                            }
+
+                            return;
+                        }
+
                         let entry = |ui: &mut Ui, of: Entry, said: &Told| {
                             let response = ui
-                                .scope(|ui| {
-                                    self.entry(ui, scripting, said, self.marked == Some(of))
-                                })
+                                .scope(|ui| self.entry(ui, by, said, self.marked == Some(of)))
                                 .response;
 
                             if shows == Some(of) {
@@ -1373,7 +1434,7 @@ impl Writing {
             });
     }
 
-    fn entry(&self, ui: &mut Ui, scripting: &Scripting, said: &Told, is_marked: bool) {
+    fn entry(&self, ui: &mut Ui, by: (&Scripting, Tongue), said: &Told, is_marked: bool) {
         let frame = Frame::new()
             .inner_margin(Margin::symmetric(look::PAD as i8, look::SMALL as i8))
             .fill(if is_marked {
@@ -1387,7 +1448,7 @@ impl Writing {
             ui.set_width(ui.available_width());
 
             for written in &said.written {
-                code_of(ui, scripting, written);
+                code_of(ui, by, written);
             }
 
             ui.add(Label::new(RichText::new(&said.says).color(look::QUIET)).wrap());
@@ -1401,7 +1462,7 @@ impl Writing {
             }
 
             if !said.example.is_empty() {
-                code_of(ui, scripting, &said.example);
+                code_of(ui, by, &said.example);
             }
         });
 
@@ -1547,10 +1608,13 @@ fn flaws(ui: &mut Ui, tab: &Tab, reached: &Reached) -> Option<Range<usize>> {
     if flaws.is_empty() {
         look::quiet(
             ui,
-            if tab.is_checked() {
-                "No faults"
-            } else {
-                "Looking for faults"
+            match (tab.is_checked(), tab.is_read_by_nothing()) {
+                (false, _) => "Looking for faults",
+                (true, false) => "No faults",
+
+                (true, true) => {
+                    "It has no surfaceAt and no code of a material imports it, so nothing checks it"
+                }
             },
         );
 

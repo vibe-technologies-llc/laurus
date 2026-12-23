@@ -8,18 +8,19 @@ use std::{
 
 use laurus_asset::{files, write_whole};
 use laurus_script::{
-    Defines, Fault, Halts, Where, defined_in, outline::Outline, span_of, where_in, where_it_halts,
+    Defines, Halts, Where, defined_in, outline::Outline, span_of, where_in, where_it_halts,
 };
 
 use crate::{
     error::{Error, Result},
     scripts::{
         LARGE,
-        checking::{Asked, Checked},
+        checking::{As, Asked, Checked, Vouched},
         heard::Heard,
         lines::lines_led,
         marks::{Mark, Marked},
         reach::Lacking,
+        tongue::Tongue,
     },
     versions::refuses_what_wants_a_lock,
 };
@@ -29,6 +30,7 @@ pub const WAITS: f64 = 0.3;
 const ONE_GESTURE: f64 = 1.0;
 const MOST_COPIES: u32 = 1000;
 const THE_SCRIPTS: &str = "scripts";
+const THE_SHADERS: &str = "shaders";
 const MOST_UNDONE: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +57,7 @@ struct Led {
 
 pub struct Tab {
     pub path: PathBuf,
+    pub tongue: Tongue,
     pub pack: Option<String>,
     pub serial: u64,
     pub text: String,
@@ -69,7 +72,8 @@ pub struct Tab {
     revision: u64,
     checked: Option<u64>,
     asked: Option<u64>,
-    pub faults: Vec<Fault>,
+    pub faults: Vec<Flaw>,
+    vouched: Vouched,
     played: Vec<Flaw>,
     marks: Vec<Mark>,
     is_played_as: Option<Arc<str>>,
@@ -152,7 +156,10 @@ fn pack_of(path: &Path) -> Option<String> {
 
 pub fn copied_into(project: &Path, path: &Path) -> Result<PathBuf> {
     let text = text_of(path)?;
-    let folder = project.join(THE_SCRIPTS);
+    let folder = project.join(match Tongue::of(path) {
+        Tongue::Rhai => THE_SCRIPTS,
+        Tongue::Slang => THE_SHADERS,
+    });
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let extension = path.extension().unwrap_or_default().to_string_lossy();
 
@@ -179,15 +186,17 @@ pub fn copied_into(project: &Path, path: &Path) -> Result<PathBuf> {
 impl Tab {
     pub fn read(path: &Path, serial: u64) -> Result<Self> {
         let text = text_of(path)?;
+        let tongue = Tongue::of(path);
 
         Ok(Self {
             path: path.to_owned(),
+            tongue,
             pack: pack_of(path),
             serial,
             saved: text.as_str().into(),
             is_gone: false,
             written_at: Instant::now(),
-            outline: (0, Outline::of(&text)),
+            outline: (0, tongue.outlined(&text)),
             text,
             done: Vec::new(),
             undone: Vec::new(),
@@ -197,6 +206,7 @@ impl Tab {
             checked: None,
             asked: None,
             faults: Vec::new(),
+            vouched: Vouched::ByReadingIt,
             played: Vec::new(),
             marks: Vec::new(),
             is_played_as: None,
@@ -249,12 +259,7 @@ impl Tab {
         self.revision += 1;
         self.last_change = now;
 
-        for fault in &mut self.faults {
-            fault.span = moved_within(&self.text, &fault.span, edited);
-            fault.at = where_in(&self.text, fault.span.start);
-        }
-
-        for flaw in &mut self.played {
+        for flaw in self.faults.iter_mut().chain(&mut self.played) {
             flaw.span = moved_within(&self.text, &flaw.span, edited);
             flaw.at = where_in(&self.text, flaw.span.start);
         }
@@ -297,7 +302,15 @@ impl Tab {
             .collect();
     }
 
+    pub const fn is_stopped_at(&self) -> bool {
+        matches!(self.tongue, Tongue::Rhai)
+    }
+
     pub fn marks(&mut self, line: usize) -> Marked {
+        if !self.is_stopped_at() {
+            return Marked::Nowhere(line);
+        }
+
         let runs_at = match where_it_halts(&self.text, line) {
             Halts::At(runs_at) => runs_at,
             Halts::NotRead => line,
@@ -482,11 +495,23 @@ impl Tab {
         Ok(())
     }
 
+    pub fn is_quiet(&self, now: f64) -> bool {
+        now - self.last_change >= WAITS
+    }
+
+    pub const fn revised(&self) -> (u64, u64) {
+        (self.serial, self.revision)
+    }
+
+    pub const fn is_to_be_checked_again(&mut self) {
+        self.checked = None;
+        self.asked = None;
+    }
+
     pub fn wants_a_check(&mut self, now: f64) -> Option<Asked> {
-        let is_quiet = now - self.last_change >= WAITS;
         let is_asked = self.checked == Some(self.revision) || self.asked == Some(self.revision);
 
-        if !is_quiet || is_asked {
+        if !self.is_quiet(now) || is_asked {
             return None;
         }
 
@@ -496,12 +521,14 @@ impl Tab {
             serial: self.serial,
             revision: self.revision,
             text: self.text.clone(),
+            read_as: As::AScript,
         })
     }
 
     pub fn takes(&mut self, checked: Checked) {
         if checked.serial == self.serial && checked.revision == self.revision {
             self.faults = checked.faults;
+            self.vouched = checked.vouched;
             self.checked = Some(checked.revision);
         }
     }
@@ -510,11 +537,13 @@ impl Tab {
         self.checked == Some(self.revision)
     }
 
-    pub fn outlines(&mut self, now: f64) {
-        let is_quiet = now - self.last_change >= WAITS;
+    pub fn is_read_by_nothing(&self) -> bool {
+        self.is_checked() && self.vouched == Vouched::ByNothingThatImportsIt
+    }
 
-        if self.outline.0 != self.revision && (is_quiet || self.text.len() < LARGE) {
-            self.outline = (self.revision, Outline::of(&self.text));
+    pub fn outlines(&mut self, now: f64) {
+        if self.outline.0 != self.revision && (self.is_quiet(now) || self.text.len() < LARGE) {
+            self.outline = (self.revision, self.tongue.outlined(&self.text));
         }
     }
 
@@ -607,12 +636,6 @@ impl Tab {
     }
 
     pub fn flaws(&self, lacking: &[Lacking]) -> Vec<Flaw> {
-        let written = self.faults.iter().map(|fault| Flaw {
-            span: fault.span.clone(),
-            at: fault.at,
-            says: fault.wrong.to_string(),
-            is_of_the_game: false,
-        });
         let unused = lacking.iter().map(|lacking| {
             let start = self.text.floor_char_boundary(lacking.span.start);
 
@@ -638,7 +661,10 @@ impl Tab {
             })
         });
 
-        let mut all: Vec<Flaw> = written
+        let mut all: Vec<Flaw> = self
+            .faults
+            .iter()
+            .cloned()
             .chain(unused)
             .chain(asked)
             .chain(self.played.iter().cloned())

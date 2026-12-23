@@ -574,9 +574,10 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   first with sides no longer than so many texels. One kept in one piece, as the first two versions were, is read whole,
   stepped up and written again as they are today, unless it is in a pack, with the versions it was cooked by left as they
   were (`a_texture_kept_in_one_piece_is_read_by_its_levels_and_kept_so_from_then_on`).
-- **There are five shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
+- **There are six shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
   `pictures`, textures cooked for themselves as a ground's are (`Library::picture`, `Library::levels_of_a_picture`), kept apart because no model
-  would name them and they would look like orphans, `portraits`, and `panoramas` (`Library::panorama`, `PANORAMAS_COOKED_AS`). One found among the textures is copied over rather
+  would name them and they would look like orphans, `portraits`, `panoramas` (`Library::panorama`, `PANORAMAS_COOKED_AS`), and `surfaces`, what a project's own code compiled to
+  (`Library::worked_surface`, `SURFACES_WORKED_AS`, `materials.md`), named by a digest of its texts. Beside them `desk` is where that is compiled, a folder at a time that goes as the compile ends. One found among the textures is copied over rather
   than cooked again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
 - **A portrait is the picture of a model the editor shows on its tile** (`PORTRAITS`, `Library::portrait`,
   `keeps_a_portrait`): a PNG with its alpha, behind the header and `PORTRAITS_DRAWN_AS`, its own `Kind`. A PNG and no
@@ -621,10 +622,10 @@ are written before the model that names them, so one just cooked or read looks l
 A texture is read without a second try once its model was, so models go first, each only if nobody has used it since it
 was listed, and the rest is judged anew against the models left.
 
-A portrait and a panorama are judged as a picture is: by their age, at once where they are broken or made as an older laurus did
+A portrait, a panorama and a surface are judged as a picture is: by their age, at once where they are broken or made as an older laurus did
 (`a_panorama_is_kept_while_it_is_used_and_goes_by_its_age_once_its_picture_changes`).
 
-It takes regular files with a name and a header of the library's own, on its five shelves; links are neither followed
+It takes regular files with a name and a header of the library's own, on its six shelves; links are neither followed
 nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibrary`
 (`links_and_what_strangers_put_there_are_left_alone`).
 

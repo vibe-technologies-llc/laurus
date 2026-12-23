@@ -48,7 +48,7 @@ pub const LARGE_FILES: &str = "Large files";
 pub const FREES_LARGE_FILES: &str = "Free those no longer needed…";
 const BYTES_WORTH_OFFERING: u64 = 1 << 20;
 const ALWAYS_OFFERED: [&str; 6] = ["glb", "bin", "png", "jpg", "ktx2", "wav"];
-const READ_AS_LINES: [&str; 5] = ["toml", "rhai", "md", "txt", "gitignore"];
+const READ_AS_LINES: [&str; 6] = ["toml", "rhai", "slang", "md", "txt", "gitignore"];
 const FILES_NAMED: usize = 12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

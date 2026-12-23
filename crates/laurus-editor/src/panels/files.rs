@@ -810,6 +810,10 @@ impl Files {
                 bench.asks.push(Ask::OpenMaterial(found.file.clone()));
             }
 
+            Some(Item::File(found)) if found.kind == Kind::Shader => {
+                bench.asks.push(Ask::OpenScript(found.file.clone()));
+            }
+
             _ => {}
         }
     }
@@ -978,6 +982,10 @@ impl Files {
                     Kind::Sky => "Double-click or drag into the viewport to set it as the sky",
                     Kind::Material => "Click to change it, drag onto a model to have it worn",
 
+                    Kind::Shader => {
+                        "Double-click to open it, drag onto the code of a material to have it worked out by it"
+                    }
+
                     Kind::Script => {
                         "Double-click or drag into the viewport to place\n\
                          Right-click to open it in the Scripts pane"
@@ -999,6 +1007,10 @@ impl Files {
 
                 if response.double_clicked() && found.kind.goes_into_a_scene() {
                     *to_place = Some(found.clone());
+                }
+
+                if response.double_clicked() && found.kind == Kind::Shader {
+                    bench.asks.push(Ask::OpenScript(found.file.clone()));
                 }
 
                 if found.kind == Kind::Material {
@@ -1081,7 +1093,7 @@ impl Files {
                 bench.asks.push(Ask::OpenThis(path));
             }
 
-            if found.kind == Kind::Script && ui.button((Icon::Script.atom(), "Open")).clicked() {
+            if found.kind.is_written_here() && ui.button((Icon::Script.atom(), "Open")).clicked() {
                 bench.asks.push(Ask::OpenScript(found.file.clone()));
             }
 

@@ -1,3 +1,4 @@
+mod coded;
 mod material;
 mod wears;
 
@@ -21,8 +22,9 @@ use laurus_scene::{
     Part as _, Parts, Registered, Shown as As, Value, Written,
 };
 
+use self::coded::VALUES;
 use crate::{
-    bench::{Ask, Bench, FieldOf, FieldOfAFile},
+    bench::{Ask, Bench, CODE, FieldOf, FieldOfAFile},
     document::{Among, Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
@@ -51,6 +53,10 @@ const BEGINS_A_LINE: &str = "Shift+Enter begins another line";
 const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
 pub const OPENS_THE_MATERIAL: &str = "Open the material";
+pub const OPENS_ITS_CODE: &str = "Open its code";
+pub const WRITES_ITS_CODE: &str = "Work it out by code";
+const WHAT_CODE_IS: &str =
+    "Write Slang that works the surface out, beside this material and in place of its values";
 const SCRIPT: &str = "script";
 const WEARS: &str = "wears";
 const GIVEN: &str = "given";
@@ -82,10 +88,25 @@ enum Given {
     ToNoOne,
 }
 
+enum Heeded {
+    All,
+    Only(Vec<&'static str>),
+}
+
 struct Shown<'a> {
     registered: &'a Registered,
     tables: Vec<&'a Parts>,
     said_in: Vec<&'a Parts>,
+    heeded: Heeded,
+}
+
+impl Heeded {
+    fn has(&self, field: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(fields) => fields.contains(&field),
+        }
+    }
 }
 
 impl Shown<'_> {
@@ -243,6 +264,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                 registered,
                 tables: tables.clone(),
                 said_in: tables.clone(),
+                heeded: Heeded::All,
             };
             let id = ui.make_persistent_id(("part", registered.name));
             let mut section = CollapsingState::load_with_default_open(ui.ctx(), id, true);
@@ -358,7 +380,7 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         return;
     }
 
-    if let Some(OpensAMaterial(file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
+    if let Some(OpensAFile(_, file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
         bench.opens_a_material(&file);
 
         return;
@@ -928,7 +950,13 @@ fn fields(
     let mut goes_to = None;
     let part = shown.registered.name;
 
-    for group in arranged(shown.registered) {
+    for mut group in arranged(shown.registered) {
+        group.rows.retain(|(field, _)| shown.heeded.has(field.name));
+
+        if group.rows.is_empty() {
+            continue;
+        }
+
         let is_said = || group.rows.iter().any(|(field, _)| shown.says(field.name));
 
         let mut rows = |ui: &mut Ui| {
@@ -1871,15 +1899,19 @@ impl Edited<'_> {
 
             (_, Value::Text(held)) => {
                 let files = names_a_file(part, name).map(|takes| FieldOfAFile {
-                    of: if part == Material::NAME {
-                        FieldOf::Material {
+                    of: match part {
+                        Material::NAME => FieldOf::Material {
                             field: name.to_owned(),
-                        }
-                    } else {
-                        FieldOf::Part {
+                        },
+
+                        VALUES => FieldOf::Value {
+                            name: name.to_owned(),
+                        },
+
+                        _ => FieldOf::Part {
                             part: part.to_owned(),
                             field: name.to_owned(),
-                        }
+                        },
                     },
                     takes,
                 });
@@ -2018,7 +2050,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
 }
 
 pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 33] = [
+    const NAMED: [(&str, &str, FileKind); 34] = [
         ("sound", FILE, FileKind::Sound),
         ("layer", FILE, FileKind::Sound),
         ("music", "stinger", FileKind::Sound),
@@ -2047,12 +2079,17 @@ pub fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("tilemap", "glow", FileKind::Picture),
         ("words", "font", FileKind::Font),
         (Material::NAME, "after", FileKind::Material),
+        (Material::NAME, CODE, FileKind::Shader),
         (Material::NAME, "colour_picture", FileKind::Picture),
         (Material::NAME, "finish_picture", FileKind::Picture),
         (Material::NAME, "relief_picture", FileKind::Picture),
         (Material::NAME, "occlusion_picture", FileKind::Picture),
         (Material::NAME, "glow_picture", FileKind::Picture),
     ];
+
+    if part == VALUES {
+        return Some(FileKind::Picture);
+    }
 
     NAMED
         .into_iter()
@@ -2085,8 +2122,42 @@ struct Offers<'a> {
 #[derive(Clone, Default)]
 struct DroppedOn(Option<(FieldOfAFile, Vec<PathBuf>)>);
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Opens {
+    #[default]
+    AMaterial,
+    ItsCode,
+    CodeToBeWritten,
+}
+
 #[derive(Clone, Default)]
-struct OpensAMaterial(String);
+struct OpensAFile(Opens, String);
+
+impl Opens {
+    const fn of(kind: FileKind, held: &str) -> Option<Self> {
+        match (kind, held.is_empty()) {
+            (FileKind::Material, false) => Some(Self::AMaterial),
+            (FileKind::Shader, false) => Some(Self::ItsCode),
+            (FileKind::Shader, true) => Some(Self::CodeToBeWritten),
+            _ => None,
+        }
+    }
+
+    const fn glyph(self) -> Icon {
+        match self {
+            Self::AMaterial | Self::ItsCode => Icon::Edit,
+            Self::CodeToBeWritten => Icon::Add,
+        }
+    }
+
+    const fn said(self) -> &'static str {
+        match self {
+            Self::AMaterial => OPENS_THE_MATERIAL,
+            Self::ItsCode => OPENS_ITS_CODE,
+            Self::CodeToBeWritten => WRITES_ITS_CODE,
+        }
+    }
+}
 
 fn takes_what_is_dragged(
     ui: &Ui,
@@ -2129,10 +2200,10 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     let opens = offers
         .files
         .as_ref()
-        .is_some_and(|into| into.takes == FileKind::Material && !held.is_empty());
+        .and_then(|into| Opens::of(into.takes, held));
 
     let room_for_a_choice =
-        f32::from(u8::from(has_a_choice) + u8::from(opens)) * (look::CONTROL + look::GAP);
+        f32::from(u8::from(has_a_choice) + u8::from(opens.is_some())) * (look::CONTROL + look::GAP);
     let margin = Margin::symmetric(look::SMALL as i8, look::TIGHT as i8);
     let mut typed = ui
         .data(|data| data.get_temp::<String>(salt))
@@ -2244,12 +2315,16 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         });
     }
 
-    if opens
-        && look::icon_button(ui, Icon::Edit, OPENS_THE_MATERIAL)
-            .on_hover_text(format!("Open {held} here"))
+    if let Some(opens) = opens
+        && look::icon_button(ui, opens.glyph(), opens.said())
+            .on_hover_text(match opens {
+                Opens::AMaterial => format!("Open {held} here"),
+                Opens::ItsCode => format!("Open {held} in the Scripts pane"),
+                Opens::CodeToBeWritten => WHAT_CODE_IS.to_owned(),
+            })
             .clicked()
     {
-        ui.data_mut(|data| data.insert_temp(Salt::NULL, OpensAMaterial(held.to_owned())));
+        ui.data_mut(|data| data.insert_temp(Salt::NULL, OpensAFile(opens, held.to_owned())));
     }
 
     if let Some(into) = &offers.files {

@@ -131,6 +131,17 @@ impl Lexed {
     }
 }
 
+impl Lexed {
+    pub const fn of_tokens(all: Vec<Token>) -> Self {
+        Self {
+            all,
+            code: Vec::new(),
+            defined: Vec::new(),
+            called_on: BTreeSet::new(),
+        }
+    }
+}
+
 impl<'a> Read<'a> {
     pub const fn of(
         scripting: &'a Scripting,

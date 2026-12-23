@@ -1,13 +1,21 @@
 ---
 paths:
   - "crates/laurus-scene/src/{material,wears}.rs"
-  - "crates/laurus-runtime/src/{materials,models,portrait}.rs"
+  - "crates/laurus-runtime/src/{materials,models,portrait,workshop}.rs"
+  - "crates/laurus-runtime/src/materials/**"
   - "crates/laurus-runtime/src/portrait/**"
   - "crates/laurus-runtime/src/models/**"
   - "crates/laurus-render/src/world/outfits.rs"
+  - "crates/laurus-render/src/coded.rs"
+  - "crates/laurus-render/src/world/coded.rs"
+  - "crates/laurus-render/shaders/{coded,launched,vocabulary}/**"
+  - "crates/laurus-vk/src/{code,launch}.rs"
+  - "crates/laurus-vk/src/code/**"
+  - "crates/laurus-shader/**"
   - "crates/laurus-editor/src/**"
   - "scenes/materials/**"
-  - "scenes/dressed.toml"
+  - "scenes/shaders/**"
+  - "scenes/{dressed,worked}.toml"
 ---
 
 # Materials of a project's own
@@ -111,3 +119,102 @@ The materials a model brings are its own and stay in it (`asset.md`).
   (`a_material_is_worn_as_it_is_written_again_and_as_it_is_drafted`).
 - **Every material of a project is cooked ahead and exported with what it names** (`Gathered`), worn in a scene or only by a script, and one a scene names among the
   sources comes too (`a_material_and_its_pictures_are_cooked_ahead_and_carried_by_an_export`).
+
+## A surface worked out by code
+
+A material's file may name a text of Slang instead of saying values, and that text works out the surface where it is met.
+`scenes/worked.toml` wears five such texts.
+
+```slang
+import laurus;
+
+struct Properties
+{
+    [Colour(0.05, 0.11, 0.015)] [Hint("What colour the moss is")] float3 moss;
+    [Number(0.5, 0.0, 1.0)] float grown;
+    [Picture("relief")] Picture bumps;
+};
+
+Surface surfaceAt(Place place, Properties my) { … }
+```
+
+- **One function over one small vocabulary** (`shaders/vocabulary/laurus.slang`), which is all the text is given: a `Place` (where it is in
+  the world and on the thing, `spot` on its pictures, the other sets, tints, which way it faces, `seconds`) gives a `Surface` (colour, metal,
+  roughness, reflectance, occlusion, normal, glow). Colours are linear and of BT.709 and glow is in nits, as all a person authors is. A picture
+  of the finish gives roughness in red and metal in green, however it is stored. A change of the vocabulary changes its digest, so
+  everything is worked out anew.
+- **How wide a pixel or a ray is comes with the spot**, and the code never asks for a derivative of the screen, which a ray has not:
+  `Spot` is scaled, turned and moved with its width, `Sides` reads a picture from three sides, and `metresAcross` says how
+  wide it is for whoever fades a pattern of its own out before it is finer than a pixel. What is read through them also asks the levels of
+  its pictures as any material does (`streaming.md`).
+- **Properties are declared in the text and read from the compiler's reflection**: a number within its range, a colour, a switch, or a
+  picture and what it holds. One of another kind is refused by its name (`PropertyNotHeld`), as are more than `MOST_PROPERTIES`.
+- **`code` names the text and `[values]` sets its properties**, by the names the text gives them. Each is kept, inherited by `after`, renamed with its
+  picture and merged as any field is. One the code does not declare, or of another kind, is left be and said; a number past its range is held to it. **A value set
+  anew is a row written**: nothing is compiled
+  (`a_value_set_anew_changes_the_picture_and_compiles_nothing`).
+- **`import` and `#include` bring in texts of the project** by the name they lie under, looked for beside the text and then in every folder above it, nearest
+  first, with `_` standing for `-` too.
+- **It is the same surface wherever it is met** (`render.md`, *Materials of code*): in the G-buffer, in a mirror, along a path, behind glass, by fog and in rasterized light
+  (`a_material_in_code_is_the_picture_of_the_plain_one_wherever_it_is_met`).
+- **What code does not do is refused with a word**: beside `code`, a file that says `alpha`, `transmission` or `lets_through` shows that it does not work and
+  says which field it was (`NotByCode`), since shadow rays ask no code. What it makes glow is found by light that happens on it and never aimed at,
+  so a small bright one is grainy; a lamp or a plain material is meant there. It moves no corner. Everything
+  else the file says is not heeded.
+
+### How it is compiled and kept
+
+- **`slangc` is a program the person has, run and never linked** (`Workshop`, `workshop.rs`, over `worked_out` of `laurus-shader`). It takes about a
+  quarter of a second a text, on the thread that brings the material, and no more than `AT_ONCE` run together. What a frame draws with does not wait for it.
+- **What it made is kept in the library by a digest of the texts**, the one named and all it brings in, seen from that one, so a folder moved whole is not compiled again
+  (`a_folder_moved_whole_is_the_same_sources_and_a_text_changed_or_renamed_is_not`). Beside it stand the digest of the vocabulary and the
+  version of the compiler: where either differs and a compiler is there it is worked out anew, and where none is, what was cooked goes on
+  (`what_was_cooked_with_another_vocabulary_or_compiler_is_worked_out_anew_where_one_is_there`,
+  `without_a_compiler_what_was_cooked_goes_on_and_what_was_not_says_how_to_get_one`). A cooked file that is broken is worked out anew
+  (`what_was_cooked_and_is_broken_is_worked_out_anew`).
+- **The texts are followed as they are written** (`scene.md`, *Files written again*). **The last that compiled stays in the picture** while the new one is compiled, joined, or wrong
+  (`code_is_worn_followed_as_it_is_written_and_kept_where_it_no_longer_compiles`). One that never compiled is seen as a plain raspberry surface
+  (`LOOK_WHERE_CODE_DOES_NOT_WORK`,
+  `code_that_never_compiled_or_is_told_to_be_cut_shows_that_it_does_not_work_and_is_said`), so that nobody takes it for a choice, and so is a new
+  one for the moment its pipelines are still being made.
+- **Cooked ahead, exported and packed**: `laurus cook` and an export work it out, and what is exported carries what was cooked, so a game asks for no
+  compiler on a player's machine (`code_is_cooked_ahead_and_played_out_of_an_export_that_asks_for_no_compiler`). A pack is looked through for
+  what it carries cooked before our own library is.
+
+### What is guarded and what is not
+
+A text of Slang in a project somebody else made is code that runs on the person's card, compiled by a program that runs as the person. Whoever would not run its
+scripts should not open it either; the difference is that a script is stopped by its budget and this is not.
+
+- **A compile cannot go on or grow without end**: it is stopped after ten seconds, heard for 256 KB and 64 messages, and on Linux held to 4 GB of memory and
+  16 MB a file (`desk.rs`). A text is at most a megabyte and brings in at most 64 files.
+- **It reads nothing outside the project.** Only the texts that were gathered are laid in a fresh folder, where the compiler runs. A text is read as the compiler reads it, lines
+  spliced within a word and raw strings included, so what names a file outside is refused before anything runs
+  (`nothing_outside_the_project_is_brought_in`, `a_text_is_read_as_the_compiler_reads_it_so_nothing_is_brought_in_unseen`), and so is a name that only a
+  macro would spell. What the compiler then says it read is held to that folder (`ReadsWhatIsElsewhere`).
+- **What it compiled to is distrusted, cooked files most of all** (`laurus-vk`, `code.rs`): it is held word by word to an
+  allowed list of instructions, and has no buffer, picture or variable of its own that outlives the call, no recursion, no numbers but of 32 bits, and
+  a length written out under a cap (`Refused`). So it reaches the values of its material, the pictures those name, and what is said of the
+  place it is met at, by asking us, and each of those asks is checked again where it is answered. It reads no other memory of the card and writes none.
+- **The compiler itself is not shut in.** It runs with all the person may do, so a text that turned a flaw of `slangc` against it would have that too. A game that
+  was exported is handed no compiler, whatever is installed (`Workshop::with`, `Roots::are_packed`), so whoever plays one meets only what the check took.
+- **A loop that never ends is not caught.** The check lets loops through, and a card that does not come back is reset by the
+  system. The device is then lost, which the engine has no way back from: the game or the editor ends with that error, and whatever else drew on the card may suffer. In the editor
+  the text is on the disk already, since only what was saved is worn, and the scene is offered again as it stood ten seconds before at most (`editor.md`); but the same
+  material does it again once it is seen, so its text is mended first in another editor. A loop is given an end in the text: `for` to a number.
+- **An index past the end of an array of its own** is the card's to answer: what it reads there means nothing.
+
+### Written in the editor
+
+- **What the code declares is rows of the inspector** (`coding.rs`, `panels/inspector/coded.rs`) in place of those it does not heed, each by its kind and range
+  with its hint, set and undone as any field is (`what_code_declares_is_rows_of_the_inspector_and_is_set_as_values_of_the_material`). Values no property takes stand
+  below them and can be taken away. What is wrong is said above, with the rows of the last that compiled kept
+  (`code_that_no_longer_compiles_says_why_beside_the_material_and_keeps_its_rows`).
+- **A material is given code by the plus in its empty Code row** (`WRITES_ITS_CODE`): a text beside it that begins as the material was, with its values and
+  pictures as properties (`a_material_is_worked_out_by_code_that_begins_as_the_material_was`). A pen opens one that is there.
+- **It is written in the pane the scripts are** (`editor.md`, *The Scripts pane*), checked as it is typed and worn once it is saved. What the compiler says stands on its
+  line, and among the messages (`what_the_compiler_says_stands_beside_the_text_as_it_is_typed_and_goes_once_mended`).
+- **A text that works out no surface, and is there for others to import, is checked through one that imports it**
+  (`text_that_others_import_is_checked_through_what_imports_it`); where none does, nothing is said of it.
+- **One moved in the Files pane is named where it went by the materials** (`code_moved_among_the_files_is_named_where_it_went_by_its_material`), and not by the texts that import it:
+  the compiler then says what is not there.

@@ -387,11 +387,13 @@ fn every_picture_of_a_material_takes_a_picture_and_no_other_kind() {
     {
         let takes = names_a_file(Material::NAME, field.name);
 
-        if field.name.ends_with("_picture") {
-            assert_eq!(takes, Some(Kind::Picture), "{}", field.name);
-        } else {
-            assert_eq!(takes, Some(Kind::Material), "{}", field.name);
-        }
+        let is_to_take = match field.name {
+            "after" => Kind::Material,
+            "code" => Kind::Shader,
+            _ => Kind::Picture,
+        };
+
+        assert_eq!(takes, Some(is_to_take), "{}", field.name);
     }
 }
 

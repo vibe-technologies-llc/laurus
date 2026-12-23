@@ -9,7 +9,7 @@ use std::{
 use laurus_asset::write_whole;
 use laurus_runtime::{Game, Roots};
 use laurus_script::{
-    Hook, MOST_TAKEN, Scripting, Sort, Where, Wrong, offered,
+    Hook, MOST_TAKEN, Scripting, Sort, Where, offered,
     offered::{Hint, Offer, Offers},
     reading::{Lexed, Read},
 };
@@ -810,7 +810,7 @@ fn a_tab_undoes_a_gesture_at_a_time_and_its_faults_follow_the_text() {
     let fault = &scripts.tabs[0].faults;
 
     assert_eq!(fault.len(), 1);
-    assert!(matches!(fault[0].wrong, Wrong::DoesNotRead(_)));
+    assert!(!fault[0].is_of_the_game);
     assert_eq!(&scripts.tabs[0].text[fault[0].span.clone()], ";");
 
     let tab_in_scripts = &mut scripts.tabs[0];

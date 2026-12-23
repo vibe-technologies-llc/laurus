@@ -1069,8 +1069,8 @@ world it must eventually hold, not for the test scene in front of it.
   renderer sees safe types: a handle that cannot outlive its device, a buffer that knows its
   size, a command that cannot be recorded in the wrong state.
 - **Required**: Vulkan 1.4 (`BASELINE`), asked of the loader and of the device by number; the
-  extensions of `EXTENSIONS` (acceleration structures, ray tracing pipelines, ray queries and
-  the deferred host operations they lean on); and every `Feature`: buffer device addresses,
+  extensions of `EXTENSIONS` (acceleration structures, ray tracing pipelines, ray queries, the
+  deferred host operations they lean on, and pipeline libraries, which materials of code are linked from); and every `Feature`: buffer device addresses,
   the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
   block layout every shader is compiled to, the draw parameters Slang writes a vertex's index
   with, block-compressed textures (`TextureCompressionBc`, or one scene's textures fill the
@@ -1584,6 +1584,47 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a
   module of the crate, `shaders`, whose vocabulary is `laurus-vk`'s `shader` module.
 
+### Materials of code
+
+A material may be worked out by code that was compiled after the engine was built (`materials.md`). `Loader::coded` takes that code
+(`SurfaceCode`, checked and never trusted), its values laid in rows of the table of materials, and how it looks until its code is ready.
+
+- **Each code is a callable shader, and what meets surfaces is a launch that calls it.** Nine programs meet surfaces: `surface`, `traced`,
+  `bounced`, `fogged`, `glazed`, `glinted`, `beyond`, `probed` and `basked`. Each is built twice from the one source: as it always
+  was, with `plain/coding.slang`, and as a launch of rays with `coded/coding.slang`, where a row marked `CODED` is asked of the shader of its number.
+  A launch differs from the program in that alone, so both light and trace alike.
+- **A world that wears no code draws with the plain programs**, which are the same to the byte as if there were no other, and opens no launch
+  and makes no pipeline of one (`Codes`). The launches ship packed.
+- **Writing the codes into the nine programs was measured and passed over.** The driver writes a function out at every place that
+  calls it, so ten codes took `glinted` to 12 s of compiling and `traced` to 11, fifty to more than five minutes, and all of it again at each change of one.
+  As callables one code takes 20 to 31 ms a program, side by side, the pipelines are linked in 2 to 3 ms, and what the others made is kept.
+- **Code is joined to what answers it by our own hands** (`code::joined`): `launched/answered.slang` is compiled with the engine, holds everything code may ask for
+  and has one hollow function; what a project's compiled to is put in its place, SPIR-V into SPIR-V, once it was checked (`Refused`). So the shape of the frame's
+  bindings may change with the engine, and what a project cooked need not. The seam is a list of plain numbers (`SEAM`), and holds no struct.
+- **It is linked behind the frame** (`device.compiling_behind`): until a new code is linked its material looks as it was told to
+  (`until_its_code_is_ready_a_material_looks_as_it_was_told_to`), and the pipelines there were are drawn with. Values are written with nothing linked
+  (`values_are_set_anew_with_nothing_joined_and_other_code_once_it_is_ready`). A capture waits for it.
+- **The same material said plainly and in code is the same picture** to a relative difference of 0.001 a pixel straight on, in a mirror, by paths through
+  eight bounces and lit by raster, and of 0.005 once reconstructed from many frames
+  (`a_material_in_code_is_the_picture_of_the_plain_one_wherever_it_is_met`). Measured, they part by 0.00008, 0.0009 and nothing at all by raster.
+  Where it glows only the mean is the same, since it is found by chance and not aimed at
+  (`what_code_makes_glow_lights_what_is_around_it_in_the_air_too`).
+
+What it costs, on a Radeon RX 9070 XT at 1920 by 1080, in ms a frame:
+
+| All that is seen wears | `surface` | `bounced` | traced, in all | rasterized, in all |
+|---|---|---|---|---|
+| 50 plain materials | 0.21 | 1.6 | 9.1 to 9.5 | 3.3 to 3.8 |
+| 1 of code | 0.72 to 0.77 | 1.9 to 2.1 | 8.3 to 8.6 | 4.2 to 4.3 |
+| 10 of code | 0.78 to 0.83 | 2.1 to 2.3 | 8.5 to 8.9 | 3.7 to 4.4 |
+| 50 of code | 0.81 to 0.86 | 2.2 to 2.6 | 8.7 to 9.0 | 3.9 to 4.5 |
+
+The plain ones are not the slower: their glowing squares are aimed at, which the ones of code cannot be. So the cost is in being called at all, half a millisecond in
+`surface` where all of the screen is, and hardly in how many there are. One ball of code among plain things costs nothing that can be told from the noise of the
+whole frame. Ten codes seen for the first time are linked in 0.4 to 0.7 s and fifty in 2.9; from what was kept for the next start fifty take less than 70 ms.
+**From a text saved to its picture** goes 1.2 to 1.5 s on a busy machine and about 0.4 s of work: up to half a second until the file is found the same
+twice, a quarter for `slangc`, and the linking. The launches add 4.3 MB to the engine.
+
 ## The frame graph
 
 - **Every command of a frame is recorded through a graph, and the graph is in `laurus-vk`.**
@@ -1704,8 +1745,8 @@ parsed and why is in `video.md`, whose vocabulary (`laurus_core::av1`) both side
 
 ## Shaders
 
-- **Slang, compiled to SPIR-V by `slangc` while building**, never at run time and never linked
-  in. A BSDF, a light and a material are interfaces with implementations, not `#define`
+- **Slang, compiled to SPIR-V by `slangc` while building**, and never linked in. What the engine draws with is all
+  compiled then; only a material a project writes itself is compiled later, on the machine it is written on (`materials.md`). A BSDF, a light and a material are interfaces with implementations, not `#define`
   variants.
 - **`laurus-shader` is the build step**, a library a build script calls (`build`, with a
   `Request` naming the folder, where to write, and where the vocabulary lives). Every `.slang`

@@ -467,7 +467,7 @@ impl MaterialBringer {
     fn loads_code(
         &self,
         (file, resolved): (&str, &Resolved),
-        Looked { at, found }: Looked,
+        Looked { at, found, .. }: Looked,
         loader: &mut Loader,
     ) -> Result<Loaded> {
         let render = |source| Error::Render { source };

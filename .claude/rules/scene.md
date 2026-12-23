@@ -315,7 +315,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 ### Files written again
 
 - **What is written again on the disk is followed while the game goes on**, between two frames, in a game as
-  in the editor: scripts, models, sounds, fonts, prefabs and the scene itself. One `Watcher` a stage looks at
+  in the editor: scripts, materials and the texts their surfaces are worked out by, models, sounds, fonts, prefabs and the scene itself. One `Watcher` a stage looks at
   every file that was asked for four times a second, on a thread of its own, and whoever reads a kind
   of file holds an `Eye` to ask with and hears back by the name the file was asked for. A file is told of once
   it was found the same twice, so one still being written is waited for; one that is missing is told of as it

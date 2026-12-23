@@ -4,9 +4,11 @@ mod lines;
 pub mod marks;
 pub mod reach;
 pub mod shelf;
+pub mod slang;
 pub mod stood;
 pub mod tab;
 pub mod told;
+pub mod tongue;
 
 #[cfg(test)]
 mod fuzzed;
@@ -26,7 +28,7 @@ use laurus_script::{Halt, Scripting, Standstill, outline::function_of};
 use crate::{
     error::Result,
     scripts::{
-        checking::Checking,
+        checking::{As, AtADesk, Checking, Desk},
         heard::Hearing,
         marks::{Mark, Marks},
         reach::Reached,
@@ -34,6 +36,7 @@ use crate::{
         stood::Stood,
         tab::Tab,
         told::Entry,
+        tongue::Tongue,
     },
 };
 
@@ -58,6 +61,9 @@ pub struct Scripts {
     pub front: usize,
     serials: u64,
     checking: Checking,
+    compiling: Checking,
+    desk: Option<Desk>,
+    surfaces_checked_when: Vec<(u64, u64)>,
     shelf: Shelf,
     hearing: Hearing,
     is_heard: bool,
@@ -414,8 +420,56 @@ impl Scripts {
         Ok(())
     }
 
+    pub fn surfaces_are_worked_out_at(&mut self, desk: Option<Desk>) {
+        self.desk = desk;
+    }
+
+    fn surfaces(&self) -> impl Iterator<Item = &Tab> {
+        self.tabs.iter().filter(|tab| tab.tongue == Tongue::Slang)
+    }
+
+    fn checks_surfaces_again_as_one_of_them_changes(&mut self, now: f64) {
+        let when: Vec<(u64, u64)> = self.surfaces().map(Tab::revised).collect();
+
+        if when == self.surfaces_checked_when || !self.surfaces().all(|tab| tab.is_quiet(now)) {
+            return;
+        }
+
+        self.surfaces_checked_when = when;
+
+        for tab in &mut self.tabs {
+            if tab.tongue == Tongue::Slang {
+                tab.is_to_be_checked_again();
+            }
+        }
+    }
+
+    fn at_a_desk(&self, path: &Path) -> Option<AtADesk> {
+        let desk = self.desk.clone()?;
+        let named = |path: &Path| desk.roots.names_of(path).into_iter().next();
+
+        let drafts = self
+            .surfaces()
+            .filter(|tab| tab.is_unsaved())
+            .filter_map(|tab| Some((named(&tab.path)?, tab.text.clone())))
+            .collect();
+
+        Some(AtADesk {
+            file: named(path)?,
+            drafts,
+            desk,
+        })
+    }
+
     pub fn checks(&mut self, now: f64) {
-        for checked in self.checking.answers() {
+        self.checks_surfaces_again_as_one_of_them_changes(now);
+
+        for checked in self
+            .checking
+            .answers()
+            .into_iter()
+            .chain(self.compiling.answers())
+        {
             if let Some(tab) = self
                 .tabs
                 .iter_mut()
@@ -426,18 +480,23 @@ impl Scripts {
         }
 
         for at in 0..self.tabs.len() {
-            let Some(asked) = self.tabs[at].wants_a_check(now) else {
+            let Some(mut asked) = self.tabs[at].wants_a_check(now) else {
                 continue;
             };
 
-            let answered = if asked.text.len() < LARGE {
-                Some(checking::Checked {
-                    serial: asked.serial,
-                    revision: asked.revision,
-                    faults: laurus_script::faults_of(&asked.text),
-                })
-            } else {
-                self.checking.asks(asked)
+            let answered = match self.tabs[at].tongue {
+                Tongue::Rhai if asked.text.len() < LARGE => Some(asked.answered()),
+                Tongue::Rhai => self.checking.asks(asked),
+
+                Tongue::Slang => match self.at_a_desk(&self.tabs[at].path) {
+                    Some(desk) => {
+                        asked.read_as = As::ASurface(Box::new(desk));
+
+                        self.compiling.asks(asked)
+                    }
+
+                    None => Some(asked.is_vouched_for_by_nothing()),
+                },
             };
 
             if let Some(answered) = answered {

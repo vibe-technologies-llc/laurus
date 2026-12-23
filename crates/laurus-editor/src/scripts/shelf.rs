@@ -13,7 +13,7 @@ use laurus_asset::files;
 use laurus_runtime::Roots;
 use laurus_script::outline::Outline;
 
-use crate::scripts::{tab::text_of, whole};
+use crate::scripts::{tab::text_of, tongue::Tongue, whole};
 
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const FOLLOWS: &str = "laurus-scripts";
@@ -96,7 +96,7 @@ impl Stamp {
 
         Some(Held {
             path: self.path.clone(),
-            outline: Arc::new(Outline::of(&text)),
+            outline: Arc::new(Tongue::of(&self.path).outlined(&text)),
             text,
         })
     }

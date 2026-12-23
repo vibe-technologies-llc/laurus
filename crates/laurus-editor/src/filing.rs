@@ -5,7 +5,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use laurus_asset::write_through;
+use laurus_asset::{write_through, write_whole};
 use laurus_scene::{Id, MaterialFile, Wears, folder_of_the_clips_of};
 use toml::{Table, Value};
 
@@ -24,6 +24,8 @@ pub const PROJECT: &str = "project.toml";
 const PREFABS: &str = "scenes";
 const MATERIALS: &str = "materials";
 const WEARS: &str = "wears";
+const TOML: &str = "toml";
+const SLANG: &str = "slang";
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -114,11 +116,11 @@ fn quoted_in(text: &str) -> Vec<&str> {
     quoted
 }
 
-fn free_in(folder: &Path, stem: String) -> std::result::Result<PathBuf, Refused> {
+fn free_in(folder: &Path, stem: String, extension: &str) -> std::result::Result<PathBuf, Refused> {
     (1..=MOST_TURNS)
         .map(|turn| match turn {
-            1 => folder.join(format!("{stem}.toml")),
-            _ => folder.join(format!("{stem}-{turn}.toml")),
+            1 => folder.join(format!("{stem}.{extension}")),
+            _ => folder.join(format!("{stem}-{turn}.{extension}")),
         })
         .find(|path| fs::symlink_metadata(path).is_err())
         .ok_or(Refused::NameIsTaken(stem))
@@ -411,7 +413,7 @@ impl Shelves {
         };
         let stem = called_after(like.as_str().rsplit('/').next().unwrap_or(like.as_str()));
 
-        free_in(&folder, stem)
+        free_in(&folder, stem, TOML)
     }
 
     pub fn material_in(
@@ -424,7 +426,17 @@ impl Shelves {
             None => self.project.join(MATERIALS),
         };
 
-        free_in(&folder, called_after(like))
+        free_in(&folder, called_after(like), TOML)
+    }
+
+    pub fn code_beside(&self, material: &str) -> std::result::Result<PathBuf, Refused> {
+        let beside = self
+            .path_of(material)
+            .and_then(|path| Some(path.parent()?.to_owned()))
+            .filter(|folder| folder.starts_with(&self.project))
+            .unwrap_or_else(|| self.project.join(MATERIALS));
+
+        free_in(&beside, called_after(material), SLANG)
     }
 
     pub fn named_by_the_scene(&self, path: &Path) -> Option<String> {
@@ -519,6 +531,17 @@ pub fn makes_a_material(path: &Path, material: &MaterialFile) -> Result<()> {
     }
 
     writes_a_material(path, material)
+}
+
+pub fn makes_code(path: &Path, text: &str) -> Result<()> {
+    if let Some(folder) = path.parent() {
+        made(folder)?;
+    }
+
+    write_whole(path, &[text.as_bytes()]).map_err(|source| Error::SavingAScript {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {

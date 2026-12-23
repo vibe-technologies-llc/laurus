@@ -25,6 +25,7 @@ use tracing::Level;
 use crate::{
     bringing::{Beneath, Bringing, Brought, Goes, Landing, NotTaken, Roots, Ticket, refused},
     clipping::Clipping,
+    coding::{Coding, Known, Sought, begun_as},
     dock::{Pane, workspaces::Workspace},
     document::{
         Among, Document, Grid, Hand, Placing, Refusal, Stands, StillSaid, Texts, Toward, around,
@@ -65,6 +66,7 @@ const FILE: &str = "file";
 const LOOPS: &str = "loops";
 const VIDEO: &str = "video";
 const A_MATERIAL: &str = "material";
+pub const CODE: &str = "code";
 const CHANGES_A_MATERIAL: &str = "change a material";
 pub const NITS_OF_A_GLOW: f32 = 1000.0;
 const LOOKS_AT_WHAT_IT_IS_MADE_AFTER_EVERY: Duration = Duration::from_millis(500);
@@ -154,6 +156,7 @@ pub enum Ask {
 pub enum FieldOf {
     Part { part: String, field: String },
     Material { field: String },
+    Value { name: String },
     Slot(Option<String>),
 }
 
@@ -220,6 +223,7 @@ pub struct Bench {
     pub material_on: Option<String>,
     pub slots: Vec<String>,
     in_whole: Option<InWhole>,
+    coding: Coding,
     pub holds_the_timeline: bool,
     pub scripts: Scripts,
     typed_at: Option<(Hand, f64)>,
@@ -312,6 +316,7 @@ impl Bench {
             material_on: None,
             slots: Vec::new(),
             in_whole: None,
+            coding: Coding::default(),
             holds_the_timeline: false,
             typed_at: None,
             scripts: Scripts::default(),
@@ -966,6 +971,92 @@ impl Bench {
         self.in_whole.as_ref()
     }
 
+    pub fn code_of_the_material(&mut self) -> Option<&Known> {
+        let resolved = self.material_in_whole()?.is.as_ref().ok()?;
+        let file = resolved.material.code.clone();
+
+        if file.is_empty() {
+            return None;
+        }
+
+        let sought = Sought {
+            file,
+            roots: self.where_scripts_are()?,
+            library: self.folders.library.clone(),
+        };
+
+        self.coding.of(&sought)
+    }
+
+    pub fn has_the_code_given(
+        &mut self,
+        file: &str,
+        name: &str,
+        value: Option<&Value>,
+        hand: Option<Hand>,
+    ) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let Some(mut material) = document.material(file).cloned() else {
+            return;
+        };
+
+        match value {
+            Some(value) => {
+                if let Err(refused) = material.sets_a_value(name, value.clone()) {
+                    tracing::warn!("{refused}");
+
+                    return;
+                }
+            }
+
+            None => material.leaves_a_value_unsaid(name),
+        }
+
+        document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
+    }
+
+    pub fn works_the_material_out_by_code(&mut self, file: &str) {
+        let place = self
+            .shelves()
+            .and_then(|shelves| Ok((shelves.code_beside(file)?, shelves)));
+
+        let (path, shelves) = match place {
+            Ok(place) => place,
+
+            Err(refused) => {
+                self.messages.say(Level::WARN, refused.to_string());
+
+                return;
+            }
+        };
+        let begins_as = self
+            .material_in_whole()
+            .and_then(|known| known.is.as_ref().ok())
+            .map(|resolved| resolved.material.clone())
+            .unwrap_or_default();
+
+        if self
+            .tried(filing::makes_code(&path, &begun_as(&begins_as)))
+            .is_none()
+        {
+            return;
+        }
+
+        self.files.look_again();
+        self.versions.looks_again();
+        self.messages.say(
+            Level::INFO,
+            format!("Made {}", shelves.name_in_the_project(&path)),
+        );
+
+        if let Some(named) = shelves.named_by_the_scene(&path) {
+            self.has_the_material_say(file, CODE, Some(&Value::Text(named.clone())), None);
+            self.asks.push(Ask::OpenScript(named));
+        }
+    }
+
     pub fn has_the_material_say(
         &mut self,
         file: &str,
@@ -1415,7 +1506,12 @@ impl Bench {
                 field,
             },
 
-            (FieldOf::Material { .. }, None) => return,
+            (FieldOf::Value { name }, Some(file)) => Goes::IntoAValue {
+                file: file.clone(),
+                name,
+            },
+
+            (FieldOf::Material { .. } | FieldOf::Value { .. }, None) => return,
         };
 
         let fits = files.into_iter().find(|file| Kind::of(file) == Some(takes));
@@ -1468,6 +1564,14 @@ impl Bench {
                         let picture = Value::Text(found.file.clone());
 
                         self.has_the_material_say(&file, &field, Some(&picture), None);
+                    }
+                }
+
+                Goes::IntoAValue { file, name } => {
+                    if let Some(found) = found.first() {
+                        let picture = Value::Text(found.file.clone());
+
+                        self.has_the_code_given(&file, &name, Some(&picture), None);
                     }
                 }
 
@@ -1711,7 +1815,7 @@ impl Bench {
                 Ok(document.add(&called_after(&found.file), written, among))
             }
 
-            Kind::Font | Kind::Sky | Kind::Table | Kind::Material => return,
+            Kind::Font | Kind::Sky | Kind::Table | Kind::Material | Kind::Shader => return,
 
             Kind::Script => {
                 let script = document.part_with(SCRIPT, FILE, &file);

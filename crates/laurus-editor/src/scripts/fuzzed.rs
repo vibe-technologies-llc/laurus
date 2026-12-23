@@ -8,7 +8,10 @@ use laurus_script::{
     reading::{Lexed, Read, Shared},
 };
 
-use super::told::{Goes, goes_from, told_at};
+use super::{
+    slang,
+    told::{Goes, goes_from, told_at},
+};
 
 const SEED: &str = "let opens_by = 1.2;
 let is_open = false;
@@ -144,6 +147,66 @@ fn what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it() {
 
                 Some(Goes::To(_)) | None => {}
             }
+        }
+
+        Verdict::Taken
+    });
+}
+
+const SEED_OF_A_SURFACE: &str = "import laurus;
+
+struct Properties
+{
+    [Number(0.5, 0.0, 1.0)]
+    [Hint(\"How wet\\n it is\")]
+    float wet;
+};
+
+Surface surfaceAt(Place place, Properties my)
+{
+    Surface surface = Surface(place);
+
+    /* dark */
+    surface.colour = lerp(0.1, 2e-1, my.wet); // where wet
+    surface.normal = place.leaned(float4(1.0), .5);
+
+    return surface;
+}
+";
+
+#[test]
+fn what_is_coloured_offered_and_told_in_the_text_of_any_surface_lies_within_it() {
+    let words = slang::SHELVES
+        .iter()
+        .flat_map(|shelf| shelf.words)
+        .map(|word| word.name)
+        .chain(WORDS)
+        .chain(["#include", "[", "float3", "1e", "surfaceAt", "\\"])
+        .collect::<Vec<_>>();
+
+    Fuzzer::of_text([SEED_OF_A_SURFACE], words).texts(|text| {
+        let tokens = slang::tokens_in(text);
+        let mut before = 0;
+
+        for token in &tokens {
+            assert!(token.span.start >= before && token.span.end > token.span.start);
+            assert!(lies_within(text, &token.span), "{:?}", token.span);
+
+            before = token.span.end;
+        }
+
+        for caret in carets_in(text) {
+            let offers = slang::offered(text, &tokens, caret);
+
+            assert!(lies_within(text, &(offers.from..caret)), "{offers:?}");
+
+            if let Some((span, _)) = slang::told_at(text, &tokens, caret) {
+                assert!(lies_within(text, &span), "{span:?}");
+            }
+        }
+
+        for (line, column) in [(1, 1), (7, 9), (usize::MAX, usize::MAX), (0, 0)] {
+            assert!(lies_within(text, &slang::span_at(text, line, column)));
         }
 
         Verdict::Taken

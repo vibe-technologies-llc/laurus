@@ -250,7 +250,7 @@ fn goes(bench: &mut Bench, context: &Context, goes: Goes) {
 
         Goes::Opens(found) => match (found.kind, bench.files.path_of(&found)) {
             (Kind::Scene, Some(path)) => bench.asks.push(Ask::OpenThis(path)),
-            (Kind::Script, _) => bench.asks.push(Ask::OpenScript(found.file)),
+            (Kind::Script | Kind::Shader, _) => bench.asks.push(Ask::OpenScript(found.file)),
             (Kind::Material, _) => bench.asks.push(Ask::OpenMaterial(found.file)),
             _ => bench.asks.push(Ask::Reveal(found.file)),
         },

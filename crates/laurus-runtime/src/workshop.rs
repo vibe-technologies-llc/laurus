@@ -31,11 +31,13 @@ pub struct Worked {
     pub properties: Vec<Property>,
     pub made: Made,
     pub sources: Digest,
+    pub warnings: Vec<Message>,
 }
 
 pub struct Looked {
     pub at: BTreeSet<String>,
     pub found: Result<Arc<Worked>>,
+    pub messages: Vec<Message>,
 }
 
 #[derive(Clone, Copy)]
@@ -167,18 +169,14 @@ impl Workshop {
         self.said.lock().get(file).cloned().unwrap_or_default()
     }
 
-    pub fn all_said(&self) -> BTreeMap<String, Vec<Message>> {
-        self.said.lock().clone()
-    }
-
-    fn says(&self, file: &str, messages: Vec<Message>) {
+    fn says(&self, file: &str, messages: &[Message]) {
         let mut said = self.said.lock();
 
-        if said.get(file).is_some_and(|before| *before == messages) {
+        if said.get(file).is_some_and(|before| before == messages) {
             return;
         }
 
-        for message in &messages {
+        for message in messages {
             match message.severity {
                 Severity::Error => tracing::error!("{message}"),
                 Severity::Warning => tracing::warn!("{message}"),
@@ -188,7 +186,7 @@ impl Workshop {
         if messages.is_empty() {
             said.remove(file);
         } else {
-            said.insert(file.to_owned(), messages);
+            said.insert(file.to_owned(), messages.to_vec());
         }
     }
 
@@ -238,6 +236,7 @@ impl Workshop {
         file: &str,
         (cooked, made): (SurfaceWorked, Made),
         sources: Digest,
+        warnings: Vec<Message>,
     ) -> Result<Arc<Worked>> {
         let code = SurfaceCode::read(&cooked.words).map_err(|source| Error::CodeNotTaken {
             file: file.to_owned(),
@@ -249,6 +248,7 @@ impl Workshop {
             properties: cooked.properties,
             made,
             sources,
+            warnings,
         }))
     }
 
@@ -263,7 +263,7 @@ impl Workshop {
         let _at_a_desk = self.desks[usize::from(digest[0]) % AT_ONCE].lock();
 
         if let Some(known) = self.is_known(&digest) {
-            return (self.said_of(file), Ok(known));
+            return (known.warnings.clone(), Ok(known));
         }
 
         let shelves = Shelves {
@@ -274,7 +274,7 @@ impl Workshop {
             let is_of_today = self.is_of_today(&cooked);
 
             Some((
-                Self::taken(file, (cooked, Made::Before), digest).ok()?,
+                Self::taken(file, (cooked, Made::Before), digest, Vec::new()).ok()?,
                 is_of_today,
             ))
         });
@@ -289,7 +289,7 @@ impl Workshop {
             .compiled(sources, &library.folder().join(SCRATCH))
             .and_then(|(cooked, warnings)| {
                 let kept = cooked.clone();
-                let worked = Self::taken(file, (cooked, Made::JustNow), digest)?;
+                let worked = Self::taken(file, (cooked, Made::JustNow), digest, warnings)?;
 
                 if let Err(error) = library.keeps_a_worked_surface(&digest, &kept) {
                     tracing::warn!(
@@ -299,11 +299,11 @@ impl Workshop {
                     );
                 }
 
-                Ok((worked, warnings))
+                Ok(worked)
             });
 
         let (messages, found) = match (made, before) {
-            (Ok((worked, warnings)), _) => (warnings, Ok(worked)),
+            (Ok(worked), _) => (worked.warnings.clone(), Ok(worked)),
 
             (Err(error), Some((before, _))) => {
                 let messages = if error.is_for_want_of_a_compiler() {
@@ -325,7 +325,7 @@ impl Workshop {
         (messages, found)
     }
 
-    pub fn works_out(&self, file: &str, texts: Texts<'_>, library: &Library) -> Looked {
+    pub fn tries(&self, file: &str, texts: Texts<'_>, library: &Library) -> Looked {
         let (at, sources) = texts.gathered(file);
 
         let (messages, found) = match sources {
@@ -338,8 +338,18 @@ impl Workshop {
             Err(error) => (error.messages_of_code(), Err(error)),
         };
 
-        self.says(file, messages);
+        Looked {
+            at,
+            found,
+            messages,
+        }
+    }
 
-        Looked { at, found }
+    pub fn works_out(&self, file: &str, texts: Texts<'_>, library: &Library) -> Looked {
+        let looked = self.tries(file, texts, library);
+
+        self.says(file, &looked.messages);
+
+        looked
     }
 }

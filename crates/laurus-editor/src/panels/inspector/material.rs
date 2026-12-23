@@ -4,7 +4,9 @@ use egui::{ComboBox, Id as Salt, RichText, Role, ScrollArea, Sense, Ui, UiBuilde
 use laurus_scene::{Material, Part as _, Parts, Registry};
 
 use super::{
-    DroppedOn, GivenBy, OpensAMaterial, Outcome, Shown, To, fields, headline_in, picker, within,
+    DroppedOn, GivenBy, Heeded, Opens, OpensAFile, Outcome, Shown, To,
+    coded::{self, GivenTo, Set},
+    fields, headline_in, picker, within,
 };
 use crate::{
     bench::{Ask, Bench},
@@ -191,10 +193,22 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
 
         return;
     };
-    let whole = bench
+    let resolved = bench
         .material_in_whole()
         .and_then(|known| known.is.as_ref().ok())
+        .cloned();
+    let whole = resolved
+        .as_ref()
         .map(|resolved| Parts::from([(Material::NAME.to_owned(), resolved.material.written())]));
+    let by_code = resolved
+        .as_ref()
+        .filter(|resolved| !resolved.material.code.is_empty());
+    let known = by_code.and_then(|_| bench.code_of_the_material().cloned());
+    let own_file = bench
+        .document
+        .as_ref()
+        .and_then(|document| document.material(file))
+        .cloned();
     let Some(registered) = OF_A_MATERIAL.part(Material::NAME) else {
         return;
     };
@@ -203,9 +217,13 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
         registered,
         tables: vec![whole.as_ref().unwrap_or(&own)],
         said_in: vec![&own],
+        heeded: by_code.map_or(Heeded::All, |resolved| {
+            Heeded::Only(coded::heeded_beside(&resolved.material))
+        }),
     };
     let mut pressed = None;
     let mut outcome = None;
+    let mut set = None;
 
     ui.spacing_mut().scroll.floating_allocated_width = 0.0;
 
@@ -224,6 +242,14 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
                 if let Some(Err(why)) = bench.material_in_whole().map(|known| known.is.as_ref()) {
                     says_why_it_is_not_whole(ui, why);
                 }
+
+                if let Some((resolved, known)) = by_code.zip(known.as_ref()) {
+                    coded::says_what_is_wrong(
+                        ui,
+                        known,
+                        (&resolved.material.code, &mut bench.asks),
+                    );
+                }
             });
 
             within(ui, look::PAD, |ui| {
@@ -233,6 +259,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
                 };
 
                 outcome = fields(ui, &shown, (bench, by), None);
+
+                if let (Some(whole), Some(own), Some(known)) = (by_code, &own_file, &known) {
+                    set = coded::rows(ui, known.properties(), &GivenTo { own, whole }, bench);
+                }
             });
         });
 
@@ -241,7 +271,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
     let (dropped, opens) = ui.data_mut(|data| {
         (
             data.remove_temp::<DroppedOn>(Salt::NULL),
-            data.remove_temp::<OpensAMaterial>(Salt::NULL),
+            data.remove_temp::<OpensAFile>(Salt::NULL),
         )
     });
 
@@ -251,8 +281,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
         return;
     }
 
-    if let Some(OpensAMaterial(other)) = opens {
-        bench.opens_a_material(&other);
+    if let Some(OpensAFile(opens, other)) = opens {
+        match opens {
+            Opens::AMaterial => bench.opens_a_material(&other),
+            Opens::ItsCode => bench.asks.push(Ask::OpenScript(other)),
+            Opens::CodeToBeWritten => bench.works_the_material_out_by_code(file),
+        }
 
         return;
     }
@@ -266,6 +300,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
         };
 
         bench.has_the_material_say(file, &change.field, value, Some(hand));
+    }
+
+    if let Some(Set { name, value }) = set {
+        bench.has_the_code_given(file, &name, value.as_ref(), Some(hand));
     }
 
     if picker::is_given_up(ui.ctx())

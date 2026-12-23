@@ -1385,6 +1385,7 @@ impl Viewport {
                 Goes::IntoTheView(ref spot) => Some(DVec3::from(spot.at)),
                 Goes::IntoAField { .. }
                 | Goes::IntoAMaterial { .. }
+                | Goes::IntoAValue { .. }
                 | Goes::IsWorn { .. }
                 | Goes::ToTheTree { .. }
                 | Goes::ToAFolder { .. } => None,

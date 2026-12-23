@@ -288,6 +288,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(FETCHED_BEFORE),
     ),
     ("laurus-editor/src/files.rs", TriedBy(MATERIALS)),
+    (
+        "laurus-editor/src/scripts/slang.rs",
+        TriedBy(&["what_is_coloured_offered_and_told_in_the_text_of_any_surface_lies_within_it"]),
+    ),
     ("laurus-editor/src/filing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/following.rs", TriedBy(FOLLOWED)),
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),

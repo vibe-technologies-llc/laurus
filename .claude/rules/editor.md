@@ -677,7 +677,7 @@ a file (`bringing.rs`).
   (`a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project`). It is placed as one from
   the Files pane is, each in a deed of its own, and not while something is dragged.
 - **A file the scene can name already is named where it is**, beside the scene, in the project or among the sources. Any
-  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/`, `videos/`, `fonts/` or `skies/`
+  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/`, `shaders/`, `videos/`, `fonts/` or `skies/`
   (`a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another`): one of the same bytes is used as it is, and one
   of the same name and other bytes gets a number, as does one that another beside the scene would hide.
 - **A model that links to files gets a folder of its own** with all of them, so its links are whole and two documents that
@@ -996,6 +996,11 @@ beside the scene, in the project or among the sources and never outside them (`s
   seen from where it is used; a function of a file used is selected in a tab of that file; a verb, hook, handle or part opens its entry in the reference beside the text, drawn from
   `Scripting` as `laurus scripting --reference` is, searchable, the entry marked and scrolled to
   (`a_name_defined_in_the_file_is_gone_to_and_one_the_engine_knows_opens_its_reference`). Ctrl+F finds in the text.
+- **A text of Slang that works out a material is written here too** (`Tongue`, `materials.md`): a tab like any other in what it keeps, asks and
+  follows, and in its colours, its search and its reference, which is then of the vocabulary (`scripts/slang.rs`). That table is written by hand and held to
+  the vocabulary's own text (`everything_the_vocabulary_offers_is_told_and_nothing_it_does_not`), so a word added there is told
+  here or a test fails. Its faults are the compiler's own, asked for on a thread of its own with what other tabs hold unsaved. It has no marks, and neither hints of
+  arguments nor going to a definition in the text.
 - Tab indents by four spaces and Enter keeps the indent of its line. The pane holds the look of the rest
   (`nothing_said_in_the_scripts_pane_is_cut_short_in_any_window_at_any_scale`).
 

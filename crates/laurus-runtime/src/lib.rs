@@ -196,6 +196,7 @@ pub use laurus_render::{
     Timed, Traced, Turns, Validation, Vendor,
 };
 pub use laurus_scene::Lighting;
+pub use laurus_shader::{At, Message, Severity};
 
 #[cfg(target_os = "linux")]
 pub use crate::{

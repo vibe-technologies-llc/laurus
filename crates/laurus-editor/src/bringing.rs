@@ -71,6 +71,10 @@ pub enum Goes {
         file: String,
         field: String,
     },
+    IntoAValue {
+        file: String,
+        name: String,
+    },
     IsWorn {
         by: BTreeSet<Id>,
         slot: Option<String>,

@@ -255,6 +255,13 @@ public struct Place
 
         return normalize(tangent * leans.x + bitangent * leans.y + normal * leans.z);
     }
+
+    public float3 leantAgainst(float3 ownSlope)
+    {
+        float3 slope = axis(0) * ownSlope.x + axis(1) * ownSlope.y + axis(2) * ownSlope.z;
+
+        return normalize(normal - slope + normal * dot(slope, normal));
+    }
 };
 
 public struct Sides

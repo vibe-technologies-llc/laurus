@@ -77,6 +77,10 @@ its file to the list.
 - **What an agent sends is tried down the pipe and as a conversation** (`laurus-editor/src/mcp/fuzzed.rs`, `mcp.md`): bytes cut into
   lines under a cap, each a request or refused, and calls of the tools over a small project, whose scene is written, read back
   as the same and undone to what it was. Tools that need a device, time or the disk are left to the tests over the pipe.
+- **A project's code is tried at every step on its way to the card** (`materials.md`): its text as what brings in others and as what the editor colours, offers and tells, what a compiler
+  says and the reflection it writes (`laurus-shader/src/fuzzed.rs`, `laurus-editor/src/scripts/fuzzed.rs`), the SPIR-V it compiled to, refused or joined into a whole
+  (`laurus-vk/src/code/fuzzed.rs`), and what is kept of it (`a_worked_surface_of_any_bytes_is_whole_or_refused`). Neither the compiler nor the driver is
+  handed the broken ones: neither is ours to break, and the check stands before the driver for that.
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
   itself, made by our own build, or letters that any bytes will do for.
 - **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own
