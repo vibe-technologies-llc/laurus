@@ -28,7 +28,6 @@ use bevy_ecs::{
 use glam::{Affine3A, DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears, ScoreId};
-use laurus_color::Primaries;
 use laurus_core::{Reading, span};
 use laurus_interface::{Interface, Rect};
 use laurus_physics::{Forms, Shard, Tracks, Trodden, bytes_of_solids};
@@ -83,7 +82,7 @@ use crate::{
     jolts::as_it_is_shaken,
     lenses::{kept_in_focus, lens_of, shutter_of},
     models::{
-        Dressing, Guise, METERED, Models, Named, Needed, light_of,
+        Dressing, Guise, METERED, Models, Named, Needed, light_through,
         made::{ClipsOfAModel, HeldOver},
     },
     motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
@@ -438,7 +437,7 @@ fn lamp_of(lamp: &scene::Lamp, spot: Option<&Spot>, standing: &Standing) -> Lamp
     Lamp {
         at: standing.at,
         toward: standing.toward(Vec3::NEG_Z),
-        candela: light_of(lamp.kelvin, Primaries::WORKING) * (lamp.lumens / FOUR_PI),
+        candela: light_through(lamp.kelvin, lamp.tint) * (lamp.lumens / FOUR_PI),
         radius: lamp.radius,
         cone: spot.map(|spot| Cone {
             inner: spot.inner.min(spot.outer).to_radians(),

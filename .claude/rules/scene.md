@@ -141,6 +141,19 @@ spot = { inner = 20.0, outer = 45.0 }
 - **`particles` are smoke, fire, sparks and dust let go where an entity stands** (`particles.md`), and an
   `effect` plays a file of them made of nodes (`effects.md`).
 - **A `decal` lays pictures over the surfaces in a box about its entity** (`decals.md`).
+- **A `lamp` is coloured by its `kelvin` and by a `tint`, a gel before it** (`light_through`): linear BT.709 as every colour a
+  person authors, brought to the working space, multiplied with the light of the black body and brought back to the luminance
+  that had, so `lumens` stay what they say under either lighting
+  (`a_tinted_lamp_lights_a_wall_as_brightly_as_an_untinted_one_and_in_its_colour`). A real gel dims; whoever wants that turns
+  `lumens` down. So a tint says a colour and no brightness: it is divided by its strongest channel first, a grey one is the
+  light of the temperature to the bit, and black gives none, at once and not by degrees, which is why a lamp is faded by its
+  `lumens` (`no_tint_and_a_grey_one_are_the_light_of_its_temperature_to_the_bit_and_black_is_none`). Nothing caps what is made
+  up, since BT.709 lies within the working space and even its purest colour keeps some light of the other two: no channel goes
+  past sixteen times the luminance at any temperature
+  (`a_tint_leaves_a_lamp_its_luminance_and_never_needs_a_channel_far_past_it`). A warm lamp colours what its gel lets through,
+  as a real one does, so a tint is read as written only near daylight. A lamp is reached by its strongest channel
+  (`reach_of`), so a deep blue one is heeded some three and a half times as far as a white one of as many lumens, and costs
+  accordingly. `scenes/gels.toml` shows it.
 - **`static` says a thing never moves** (`Static`): it is lit as still, which is what a cache of bounced light is made of.
   Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` or a `walker` however far up, is
   lit as what moves, and that is said in the log once (`what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body`);

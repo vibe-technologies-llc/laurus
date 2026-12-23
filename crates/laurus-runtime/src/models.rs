@@ -282,6 +282,31 @@ pub fn light_of(kelvin: f32, primaries: Primaries) -> Vec3 {
         })
 }
 
+pub(crate) fn light_through(kelvin: f32, tint: [f32; 3]) -> Vec3 {
+    let light = light_of(kelvin, Primaries::WORKING);
+    let strongest = Vec3::from(tint).max_element();
+
+    if strongest <= 0.0 {
+        return Vec3::ZERO;
+    }
+
+    let hue = Vec3::from(tint) / strongest;
+
+    if hue == Vec3::ONE {
+        return light;
+    }
+
+    let passed = light * out_of_bt709(hue.to_array());
+
+    Primaries::WORKING
+        .luminance_weights()
+        .map_or(passed, |weights| {
+            let weights = Vec3::from(weights.map(|weight| weight as f32));
+
+            passed * (light.dot(weights) / passed.dot(weights))
+        })
+}
+
 fn out_of_bt709(colour: [f32; 3]) -> Vec3 {
     Primaries::BT709
         .to(Primaries::WORKING)
@@ -2078,6 +2103,66 @@ impl Drop for Models {
 
         if let Some(coming) = self.coming.take() {
             coming.thread.join().ok();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec3;
+    use laurus_color::Primaries;
+
+    use super::{light_of, light_through};
+
+    const TEMPERATURES: [f32; 8] = [
+        1000.0, 1800.0, 2000.0, 2700.0, 4000.0, 6500.0, 12_000.0, 40_000.0,
+    ];
+    const DEEPEST_TINTS: [[f32; 3]; 7] = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 1.0],
+        [1.0, 0.0, 1.0],
+        [0.0, 0.0, 1e-30],
+    ];
+    const MOST_TIMES_ITS_LUMINANCE_A_CHANNEL_REACHES: f32 = 16.0;
+
+    fn luminance_of(light: Vec3) -> f32 {
+        let weights = Primaries::WORKING.luminance_weights().expect("weights");
+
+        light.dot(Vec3::from(weights.map(|weight| weight as f32)))
+    }
+
+    #[test]
+    fn a_tint_leaves_a_lamp_its_luminance_and_never_needs_a_channel_far_past_it() {
+        for kelvin in TEMPERATURES {
+            let wanted = luminance_of(light_of(kelvin, Primaries::WORKING));
+
+            for tint in DEEPEST_TINTS {
+                let light = light_through(kelvin, tint);
+
+                assert!(light.is_finite() && light.min_element() >= 0.0);
+                assert!(
+                    (luminance_of(light) - wanted).abs() <= wanted * 1e-5,
+                    "{kelvin} {tint:?} {light}"
+                );
+                assert!(
+                    light.max_element() <= wanted * MOST_TIMES_ITS_LUMINANCE_A_CHANNEL_REACHES,
+                    "{kelvin} {tint:?} {light}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_tint_and_a_grey_one_are_the_light_of_its_temperature_to_the_bit_and_black_is_none() {
+        for kelvin in TEMPERATURES {
+            let light = light_of(kelvin, Primaries::WORKING);
+
+            assert_eq!(light_through(kelvin, [1.0; 3]), light);
+            assert_eq!(light_through(kelvin, [0.3; 3]), light);
+            assert_eq!(light_through(kelvin, [0.0; 3]), Vec3::ZERO);
         }
     }
 }

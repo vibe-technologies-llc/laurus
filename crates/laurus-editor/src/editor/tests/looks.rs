@@ -118,7 +118,7 @@ fn entities_stand_a_row_apart_and_properties_a_control_and_its_gap_apart() {
 
     driven.chooses("lamp");
 
-    let properties = driven.middles_of(&["Brightness", "Temperature", "Source size"]);
+    let properties = driven.middles_of(&["Brightness", "Temperature", "Tint", "Source size"]);
     let pitch = look::CONTROL + look::SMALL;
 
     assert!(apart(&entities, look::ROW), "{entities:?}");

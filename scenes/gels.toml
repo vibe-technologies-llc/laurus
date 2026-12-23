@@ -1,0 +1,47 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -30.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.backdrop]
+place.at = [0.0, 1.8, -1.2]
+model.file = "models/backdrop.glb"
+
+[entities.figure]
+place = { at = [-0.35, 0.0, 0.1], bearing = 180.0 }
+model.file = "models/figure.glb"
+
+[entities.crate]
+place = { at = [0.8, 0.5, 0.2], bearing = 24.0 }
+model.file = "models/crate.glb"
+
+[entities.blue]
+name = "A blue gel"
+place = { at = [-2.6, 3.0, 2.4], bearing = 46.0, pitch = -24.0 }
+lamp = { lumens = 500.0, kelvin = 6500.0, radius = 0.08, tint = [0.1, 0.25, 1.0] }
+spot = { inner = 18.0, outer = 28.0 }
+
+[entities.red]
+name = "A red gel"
+place = { at = [2.6, 3.0, 2.4], bearing = -46.0, pitch = -24.0 }
+lamp = { lumens = 500.0, kelvin = 6500.0, radius = 0.08, tint = [1.0, 0.12, 0.08] }
+spot = { inner = 18.0, outer = 28.0 }
+
+[entities.neon]
+name = "A green glow along the foot of the wall"
+place.at = [-2.2, 0.15, -0.85]
+lamp = { lumens = 40.0, kelvin = 6500.0, radius = 0.05, tint = [0.2, 1.0, 0.5] }
+
+[entities.looking]
+name = "From the front"
+place = { at = [0.0, 1.7, 5.4], pitch = -6.0 }
+view.field = 42.0

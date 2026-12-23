@@ -58,6 +58,7 @@ mod tagged;
 mod taskbar;
 mod telling;
 mod terrains;
+mod tinted;
 mod together;
 mod turning;
 mod varying;

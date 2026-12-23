@@ -323,11 +323,13 @@ crate::part! {
         lumens: f32 = 800.0, Kind::number(0.0, 1e12, "lm"), "How much light it gives, in lumens.";
         kelvin: f32 = 2700.0, LIGHT_OF_A_BODY, "The colour of its light, in kelvin.";
         radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m"), "How large the light itself is, in metres, which softens its shadows.";
+        tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour of a gel before it, which colours its light and leaves it as many lumens; black gives none.";
     },
     shown: {
         "" [
             lumens as "Brightness" in 0.0 .. 5000.0,
             kelvin as "Temperature" in 1000.0 .. 12_000.0,
+            tint,
             radius as "Source size" in 0.0 .. 1.0,
         ]
     }

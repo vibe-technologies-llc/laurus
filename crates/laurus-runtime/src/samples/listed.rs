@@ -182,6 +182,11 @@ pub const SAMPLES: &[Sample] = &[
         "Panels, buttons and a field, in English and in Arabic",
     ),
     Sample::of(
+        "gels",
+        "Coloured lamps",
+        "Two tinted spots that cross on a wall, and a green glow at its foot",
+    ),
+    Sample::of(
         "tunes",
         "Music in layers",
         "A piece whose parts come in by where one stands, and turns into a storm",
