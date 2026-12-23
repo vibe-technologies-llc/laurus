@@ -33,6 +33,7 @@ const BYTES_OF_A_CHUNK_HEADER: usize = 8;
 const FLOAT: u32 = 5126;
 const UNSIGNED_INT: u32 = 5125;
 const UNSIGNED_SHORT: u32 = 5123;
+const METRES_A_SHAPE_IS_SEEN_TO_MOVE: f32 = 1e-5;
 
 const ACROSS_A_TILE: u32 = 256;
 const LINE: u32 = 2;
@@ -342,6 +343,34 @@ impl Held {
 
         self.accessor(FLOAT, shape, of.len(), bytes)
     }
+
+    fn moved_of(&mut self, corners: &[u32], moved: &[Vec3]) -> usize {
+        let bytes: Vec<u8> = corners
+            .iter()
+            .flat_map(|corner| moved[*corner as usize].to_array())
+            .flat_map(f32::to_le_bytes)
+            .collect();
+        let at: Vec<u8> = corners
+            .iter()
+            .flat_map(|corner| corner.to_le_bytes())
+            .collect();
+
+        let indices = self.view(&at);
+        let values = self.view(&bytes);
+
+        self.accessors.push(json!({
+            "componentType": FLOAT,
+            "count": moved.len(),
+            "type": "VEC3",
+            "sparse": {
+                "count": corners.len(),
+                "indices": { "bufferView": indices, "componentType": UNSIGNED_INT },
+                "values": { "bufferView": values },
+            },
+        }));
+
+        self.accessors.len() - 1
+    }
 }
 
 fn swung(document: &mut Value, held: &mut Held, name: &str, holds: &[Hold], jointed: &Jointed) {
@@ -458,9 +487,15 @@ fn morphed(document: &mut Value, held: &mut Held, morphs: &[Morphed], names: &[&
     let targets: Vec<Value> = morphs
         .iter()
         .map(|morph| {
+            let corners: Vec<u32> = (0..)
+                .zip(&morph.places)
+                .filter(|(_, moved)| moved.length() > METRES_A_SHAPE_IS_SEEN_TO_MOVE)
+                .map(|(corner, _)| corner)
+                .collect();
+
             json!({
-                "POSITION": held.floats("VEC3", &morph.places, Vec3::to_array),
-                "NORMAL": held.floats("VEC3", &morph.normals, Vec3::to_array),
+                "POSITION": held.moved_of(&corners, &morph.places),
+                "NORMAL": held.moved_of(&corners, &morph.normals),
             })
         })
         .collect();

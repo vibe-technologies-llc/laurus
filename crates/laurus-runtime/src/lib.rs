@@ -64,6 +64,8 @@ mod interface;
 #[cfg(target_os = "linux")]
 mod latency;
 #[cfg(target_os = "linux")]
+mod lips;
+#[cfg(target_os = "linux")]
 mod making;
 #[cfg(target_os = "linux")]
 mod minds;

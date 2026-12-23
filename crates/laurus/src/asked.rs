@@ -81,7 +81,7 @@ Plain makes one of the plain models a project begins with: ground, box, ball, cy
 runner, the figure dressed, rover, face, flag, cape,
 crate or wall. The figure and the runner stand, walk, run, leap, slide, vault, climb and hang; the
 rover walks and jogs, turns, sets off and halts, for a repertoire to choose from.
-The face is a head on a neck whose shapes smile, frown, gape, blink and puff its cheeks.
+The face is a head on a neck whose shapes smile, frown, gape, blink and puff its cheeks, and speak: aa, ih, ou, ee and oh.
 The flag and the cape are sheets to be made cloth, and the crate and the wall things to break.
 
 Block makes a painted box with eased edges, so many metres wide, high and deep, or with --round a drum:

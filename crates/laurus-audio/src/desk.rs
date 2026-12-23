@@ -30,14 +30,6 @@ impl Piece {
         }
     }
 
-    pub fn is(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Clip(one), Self::Clip(other)) => Arc::ptr_eq(one, other),
-            (Self::Reel(one), Self::Reel(other)) => Arc::ptr_eq(one, other),
-            _ => false,
-        }
-    }
-
     pub fn lasts(&self) -> Duration {
         match self {
             Self::Clip(clip) => clip.lasts(),

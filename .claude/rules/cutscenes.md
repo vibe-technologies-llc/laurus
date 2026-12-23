@@ -234,6 +234,8 @@ it last showed, else the first of the scene.
   (`a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it`). The subtitles of what is cued are shown beside
   the lines of the cutscene, those of where in it the moment is, worked out from the moment too, so they stand while a place scrubbed to is
   silent again (`a_cue_is_drawn_as_long_as_its_sound_and_what_it_says_is_shown_at_the_moment`).
+- **A voice that is cued moves the lips of who says it**, by the same rules as in play (`lips.md`), and a face has the mouth of the
+  moment the timeline stands at. A line is lipped by hand with lanes on a `morph`, which are over the voice.
 - **What is moved in the view while the timeline stands at a moment is keyed there** (`Keying`, `timing/keying.rs`): what a lane of the
   cutscene sets of the `place` that is dragged, turned or scaled gets a key at that moment, and the entity goes on saying what it said
   (`what_a_lane_drives_is_keyed_by_a_drag_in_the_view_and_the_scene_keeps_where_it_stood`). The moment is that of the press, and holding a handle stops the

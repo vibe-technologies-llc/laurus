@@ -273,7 +273,7 @@ fn a_face_is_pulled_by_its_head_and_its_shapes_are_kept_small() {
             .iter()
             .all(|morph| morph.joint as usize == head)
     );
-    assert_eq!(model.rig.clips[0].weighings.len(), 5);
+    assert_eq!(model.rig.clips[0].weighings.len(), model.rig.morphs.len());
     assert!(model.rig.clips[1].weighings.is_empty());
 
     for morph in &mesh.morphs {

@@ -18,10 +18,79 @@ const SECONDS_OF_A_MOOD: f32 = 4.0;
 const SECONDS_OF_A_NOD: f32 = 1.5;
 const NODS: f32 = 0.45;
 
-pub const MORPHS: [&str; 5] = ["smile", "frown", "gape", "blink", "puff"];
+const MOODS: usize = 5;
+pub const MORPHS: [&str; 10] = [
+    "smile", "frown", "gape", "blink", "puff", "aa", "ih", "ou", "ee", "oh",
+];
+
+const VOWELS: [Lips; MORPHS.len() - MOODS] = [
+    Lips {
+        open: 0.95,
+        wide: 0.0,
+        round: 0.0,
+    },
+    Lips {
+        open: 0.25,
+        wide: 1.0,
+        round: 0.0,
+    },
+    Lips {
+        open: 0.2,
+        wide: 0.0,
+        round: 1.0,
+    },
+    Lips {
+        open: 0.55,
+        wide: 0.7,
+        round: 0.0,
+    },
+    Lips {
+        open: 0.7,
+        wide: 0.0,
+        round: 0.7,
+    },
+];
+
+const HALF_A_MOUTH: f32 = 0.42;
+const WIDER_BY: f32 = 0.2;
+const NARROWER_BY: f32 = 0.55;
+const LIPS_COME_FORWARD_BY: f32 = 0.09;
 
 #[derive(Clone, Copy, Default)]
 struct Mien([f32; MORPHS.len()]);
+
+#[derive(Clone, Copy, Default)]
+struct Lips {
+    open: f32,
+    wide: f32,
+    round: f32,
+}
+
+impl Mien {
+    fn moods(moods: [f32; MOODS]) -> Self {
+        let mut all = [0.0; MORPHS.len()];
+
+        all[..MOODS].copy_from_slice(&moods);
+
+        Self(all)
+    }
+
+    fn lips(self) -> Lips {
+        let [_, _, gapes, _, _, said @ ..] = self.0;
+        let gaping = Lips {
+            open: gapes,
+            ..Lips::default()
+        };
+
+        said.iter()
+            .zip(VOWELS)
+            .fold(gaping, |lips, (says, vowel)| Lips {
+                open: lips.open + says * vowel.open,
+                wide: lips.wide + says * vowel.wide,
+                round: lips.round + says * vowel.round,
+            })
+    }
+}
 
 fn hump(at: Vec2, middle: Vec2, wide: Vec2) -> f32 {
     (-((at - middle) / wide).length_squared()).exp()
@@ -31,20 +100,30 @@ fn both_sides(at: Vec2, middle: Vec2, wide: Vec2) -> f32 {
     hump(Vec2::new(at.x.abs(), at.y), middle, wide)
 }
 
-fn at_face(towards: Vec3, Mien([smiles, frowns, gapes, blinks, puffs]): Mien) -> Vec3 {
+fn at_face(towards: Vec3, mien: Mien) -> Vec3 {
+    let [smiles, frowns, _, blinks, puffs, ..] = mien.0;
+    let Lips { open, wide, round } = mien.lips();
     let at = Vec2::new(towards.x, towards.y);
     let in_front = (towards.z * 4.0).clamp(0.0, 1.0);
 
     let corners_up = (smiles - frowns) * at.x * at.x * 1.6;
-    let across_the_mouth = (1.0 - (at.x / 0.42).powi(2)).clamp(0.0, 1.0);
+    let half = HALF_A_MOUTH * (1.0 + WIDER_BY * wide - NARROWER_BY * round);
+    let across_the_mouth = (1.0 - (at.x / half).powi(2)).clamp(0.0, 1.0);
     let from_the_lips = at.y + 0.36 - corners_up;
     let lips = hump(
         Vec2::new(0.0, from_the_lips),
         Vec2::ZERO,
-        Vec2::new(1.0, 0.05 + 0.1 * gapes),
+        Vec2::new(1.0, 0.05 + 0.1 * open),
     );
 
-    let mouth = -across_the_mouth * lips * (0.05 + 0.13 * gapes);
+    let forward = hump(
+        Vec2::new(at.x, from_the_lips),
+        Vec2::ZERO,
+        Vec2::new(half * 1.1, 0.2),
+    ) * round
+        * LIPS_COME_FORWARD_BY;
+
+    let mouth = -across_the_mouth * lips * (0.05 + 0.13 * open + 0.1 * round);
 
     let nose = hump(at, Vec2::new(0.0, -0.05), Vec2::new(0.09, 0.16)) * 0.12;
     let sockets = -both_sides(at, Vec2::new(0.34, 0.2), Vec2::new(0.16, 0.13)) * 0.07;
@@ -62,8 +141,8 @@ fn at_face(towards: Vec3, Mien([smiles, frowns, gapes, blinks, puffs]): Mien) ->
     let cheeks = both_sides(at, Vec2::new(0.5, -0.25), Vec2::splat(0.24))
         * (0.02 + 0.16 * puffs + 0.05 * smiles);
 
-    let out = RADIUS + in_front * (mouth + nose + sockets + eyes + brows + cheeks);
-    let chin = Vec3::NEG_Y * gapes * 0.07 * in_front * (-(at.y + 0.3) * 3.0).clamp(0.0, 1.0);
+    let out = RADIUS + in_front * (mouth + forward + nose + sockets + eyes + brows + cheeks);
+    let chin = Vec3::NEG_Y * open * 0.07 * in_front * (-(at.y + 0.3) * 3.0).clamp(0.0, 1.0);
 
     CENTRE + towards * out + chin
 }
@@ -225,7 +304,7 @@ pub fn jointed() -> Jointed {
                 ..moment(
                     SECONDS_OF_A_MOOD,
                     |share| {
-                        Mien([
+                        Mien::moods([
                             once(share, 0.0, 0.4),
                             once(share, 0.35, 0.65),
                             once(share, 0.6, 0.85),

@@ -1566,7 +1566,14 @@ impl Stage {
     pub fn play_for(&mut self, played: Duration) {
         for _ in 0..played.as_nanos() / A_SIXTIETH.as_nanos() {
             self.advance(A_SIXTIETH);
+            self.hears_in_silence(A_SIXTIETH);
             self.wait_for_what_is_coming();
+        }
+    }
+
+    pub fn hears_in_silence(&mut self, really_passed: Duration) {
+        if let Some(view) = self.watched().or_else(|| self.view(None).ok()) {
+            self.hear(None, &view, really_passed);
         }
     }
 

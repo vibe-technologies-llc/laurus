@@ -419,10 +419,6 @@ impl Mouthing {
         }
     }
 
-    pub fn is_of(&self, piece: &Piece) -> bool {
-        self.piece.is(piece)
-    }
-
     pub fn bytes(&self) -> usize {
         self.sections
             .iter()

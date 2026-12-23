@@ -427,6 +427,40 @@ fn a_head_turns_to_what_it_sees_no_further_than_it_may() {
 }
 
 #[test]
+fn a_jaw_falls_open_as_the_head_that_holds_it_stands() {
+    let rig = Rig {
+        joints: vec![
+            placed("head", None, Vec3::Y),
+            placed("jaw", Some(0), Vec3::ZERO),
+            placed("chin", Some(1), Vec3::Z),
+        ],
+        ..Rig::default()
+    };
+    let falls = |stands: Vec<Affine3A>| {
+        let mut opened = stands.clone();
+
+        rig.opens(&mut opened, 1, FRAC_PI_2);
+
+        assert_eq!(opened[0], stands[0]);
+
+        at(&opened, 2) - at(&opened, 1)
+    };
+    let upright = rig.stands(&[]);
+    let lying: Vec<Affine3A> = upright
+        .iter()
+        .map(|joint| Affine3A::from_rotation_x(-FRAC_PI_2) * *joint)
+        .collect();
+    let looking_aside: Vec<Affine3A> = upright
+        .iter()
+        .map(|joint| Affine3A::from_rotation_y(FRAC_PI_2) * *joint)
+        .collect();
+
+    assert!(is_near(falls(upright), Vec3::NEG_Y));
+    assert!(is_near(falls(lying), Vec3::Z));
+    assert!(is_near(falls(looking_aside), Vec3::NEG_Y));
+}
+
+#[test]
 fn a_clip_is_worn_by_a_skeleton_with_other_bones_and_other_axes() {
     let quarter = Quat::from_rotation_z(FRAC_PI_2);
     let theirs = arm();

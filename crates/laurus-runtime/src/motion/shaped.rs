@@ -14,6 +14,7 @@ use super::{
     posture::{Posture, Weighs},
     rig_of,
 };
+use crate::lips::Spoken;
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -138,14 +139,28 @@ fn set_morph(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::Entity(made))
 }
 
-pub(super) fn what_is_set_of_each(world: &mut World) -> EntityHashMap<Vec<Weighs>> {
+pub(super) fn what_is_set_of_each(
+    world: &mut World,
+    spoken: &[Spoken],
+) -> EntityHashMap<Vec<Weighs>> {
     let mut held = world.query::<(Entity, &Morph, &ChildOf, Option<&Id>)>();
 
     let mut all: Vec<_> = held.iter(world).collect();
 
     all.sort_by(|(one, .., one_id), (other, .., id)| one_id.cmp(id).then_with(|| one.cmp(other)));
 
-    let mut set = EntityHashMap::<Vec<Weighs>>::default();
+    let mut set: EntityHashMap<Vec<Weighs>> = spoken
+        .iter()
+        .map(|spoken| {
+            let by_the_voice = spoken.weights.iter().map(|(morph, weight)| Weighs {
+                morph: *morph,
+                weight: *weight,
+                share: spoken.share,
+            });
+
+            (spoken.of, by_the_voice.collect())
+        })
+        .collect();
 
     for (_, morph, above, _) in all {
         let Some(posture) = world.get::<Posture>(above.parent()) else {

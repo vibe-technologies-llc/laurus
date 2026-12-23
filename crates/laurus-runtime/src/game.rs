@@ -65,6 +65,7 @@ use crate::{
         Strokes, Unseen, among_buttons, on_the_keyboard, the_interface_eases,
         the_interface_follows, the_interface_hears,
     },
+    lips::{Faces, Lips},
     minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     models::broken::Cuttings,
     motion::{
@@ -282,6 +283,7 @@ impl Default for Game {
         world.init_resource::<Faded>();
         world.init_resource::<Rigs>();
         world.init_resource::<Worn>();
+        world.init_resource::<Faces>();
         world.init_resource::<Matchings>();
         world.init_resource::<Weaves>();
         world.init_resource::<Cuttings>();
@@ -348,6 +350,7 @@ impl Default for Game {
                 .with::<Reach>()
                 .with::<Foot>()
                 .with::<Morph>()
+                .with::<Lips>()
                 .with::<Mark>()
                 .with::<Grip>()
                 .with::<Panel>()

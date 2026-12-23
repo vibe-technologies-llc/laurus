@@ -668,7 +668,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
 - **A model that cannot be brought in is left out and said once**, and asked for again when someone
   names it anew; only what the opened scene names refuses the scene.
 - **A capture and `play_for` wait for what is coming**, so a picture never depends on how fast the
-  disk is.
+  disk is. `play_for` also goes on as if someone listened (`Stage::hears_in_silence`), so a sound ends and a voice
+  moves its lips there too.
 
 - **A model is looked for beside its scene and then in the person's `sources` folder**, by a
   relative path that may not climb
@@ -693,6 +694,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   best time is recorded from run to run (`script.md`, *What is kept from run to run*). A tape runs
   the whole course in tests, by both ways and at any number of frames a second
   (`the_course_is_finished_by_the_way_it_teaches_and_by_a_quicker_one`); who moves a block of it runs them.
+  `speaks` is a plain face that says a line by its voice alone (`lips.md`), both made by a program, nobody's.
   `marks` is a wall and two crates shot at, with a sign and dirt over them (`decals.md`), its pictures made by a program, nobody's.
   `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`

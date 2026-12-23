@@ -43,6 +43,26 @@ impl Rig {
         }
     }
 
+    pub fn opens(&self, stands: &mut [Affine3A], joint: usize, by: f32) {
+        let since_rest = self
+            .joints
+            .get(joint)
+            .and_then(|jaw| jaw.under)
+            .and_then(|head| {
+                let rest = self.hung_together(self.rest());
+                let head = head as usize;
+
+                Some(turn(stands.get(head)?) * turn(rest.get(head)?).inverse())
+            })
+            .unwrap_or(Quat::IDENTITY);
+
+        self.turns(
+            stands,
+            joint,
+            Quat::from_axis_angle((since_rest * Vec3::X).normalize(), by),
+        );
+    }
+
     pub(super) fn moves_along(&self, stands: &mut [Affine3A], joint: usize, by: Vec3) {
         for (stands, is_moved) in stands.iter_mut().zip(self.branch(joint)) {
             if is_moved {

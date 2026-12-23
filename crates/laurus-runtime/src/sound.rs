@@ -2,7 +2,10 @@ use std::{
     collections::{HashMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
     path::Path,
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
     time::Duration,
 };
 
@@ -10,8 +13,8 @@ use bevy_ecs::{component::Component, entity::Entity, query::Has, world::World};
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_audio::{
-    Bands, Bent, Desk, Ears, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored, Piece,
-    Sounding, VoiceId,
+    Bands, Bent, Desk, Ears, Heard, MOST_REFLECTIONS, MOST_VOICES, MediaSource, Mirrored, Mouthing,
+    Piece, Sounding, VoiceId,
 };
 use laurus_core::span;
 use laurus_physics::Hearing;
@@ -21,6 +24,7 @@ use rayon::prelude::*;
 use crate::{
     acoustics::{self, Face, Reached, Room, SHORT_OF_THE_EARS, faces_around, mirrored, reached},
     error::{Error, Result},
+    lips::{Voiced, faces_hear, is_a_voice},
     preferences::Volumes,
     roots::Roots,
     sound::{
@@ -41,6 +45,8 @@ const MOST_ECHOING: usize = 16;
 const FRAMES_BETWEEN_TWO_LOOKS: u64 = 4;
 const AS_FAR_AS_ONE_WALL_MOVES: f64 = 0.5;
 const SECONDS_AN_ENGINE_GLIDES_OVER: f64 = 0.1;
+const LIPS_GLIDE_TO_WHAT_IS_HEARD_OVER: f64 = 0.1;
+const LIPS_JUMP_TO_WHAT_IS_HEARD_FROM: f64 = 0.15;
 
 pub const EFFECTS: &str = "effects";
 pub const VOICES: &str = "voices";
@@ -58,6 +64,7 @@ laurus_scene::part! {
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
         everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
         group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
+        said_by: String = String::new(), Kind::Entity, "Whose face moves its lips to it. Nothing leaves it to the figure it is on or hangs from, where it is one of the voices.";
     },
     shown: {
         "" [
@@ -65,6 +72,7 @@ laurus_scene::part! {
             plays as "Playing",
             loops,
             group,
+            said_by as "Said by",
         ]
         "Loudness" [
             decibels as "Volume" in -60.0 .. 20.0,
@@ -112,6 +120,8 @@ struct Arriving {
 struct Playing {
     file: String,
     seconds: f64,
+    goes: f64,
+    heard_later_by: f64,
     arriving: Arriving,
     revs: Option<Revs>,
     voice: Option<VoiceId>,
@@ -167,6 +177,7 @@ struct Heeded {
     ended: Vec<Entity>,
     sent: Vec<Entity>,
     from_sheets: Vec<(Entity, Sounding)>,
+    voiced: Vec<Voiced>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -187,6 +198,7 @@ struct Audible {
 pub struct Sounds {
     roots: Roots,
     pieces: HashMap<String, Held>,
+    mouthings: HashMap<String, Arc<Mouthing>>,
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
@@ -436,10 +448,26 @@ impl Playing {
         Self {
             file: file.to_owned(),
             seconds: 0.0,
+            goes: 0.0,
+            heard_later_by: 0.0,
             arriving: Arriving::default(),
             revs: None,
             voice: None,
         }
+    }
+
+    fn follows_what_is_heard(&mut self, heard_at: Option<f64>, wraps_at: Option<f64>, passed: f64) {
+        let later_by = heard_at.map_or(0.0, |heard_at| heard_at - self.seconds);
+        let later_by = wraps_at.map_or(later_by, |lasts| {
+            later_by - (later_by / lasts).round() * lasts
+        });
+        let is_off_by = later_by - self.heard_later_by;
+
+        self.heard_later_by += if is_off_by.abs() > LIPS_JUMP_TO_WHAT_IS_HEARD_FROM {
+            is_off_by
+        } else {
+            is_off_by * share(passed, LIPS_GLIDE_TO_WHAT_IS_HEARD_OVER)
+        };
     }
 
     fn revs_toward(&mut self, sound: &Sound, wanted: Revs, passed: f64) -> Sound {
@@ -459,13 +487,21 @@ impl Playing {
 
 impl Sounds {
     pub fn bytes(&self) -> u64 {
-        self.pieces
+        let of_mouths: usize = self
+            .mouthings
+            .values()
+            .map(|mouthing| mouthing.bytes())
+            .sum();
+        let of_pieces: usize = self
+            .pieces
             .values()
             .map(|held| match held {
-                Held::Here(piece) => piece.bytes() as u64,
+                Held::Here(piece) => piece.bytes(),
                 Held::Reading | Held::Missing => 0,
             })
-            .sum()
+            .sum();
+
+        (of_pieces + of_mouths) as u64
     }
 
     pub fn within(roots: Roots, watcher: &Watcher) -> Self {
@@ -475,6 +511,7 @@ impl Sounds {
         Self {
             roots,
             pieces: HashMap::new(),
+            mouthings: HashMap::new(),
             says,
             said,
             playing: HashMap::new(),
@@ -523,6 +560,39 @@ impl Sounds {
         }
     }
 
+    fn mouthing(&mut self, file: &str, seconds: f64) -> Option<Arc<Mouthing>> {
+        let Some(Held::Here(piece)) = self.pieces.get(file) else {
+            return None;
+        };
+        let mouthing = self
+            .mouthings
+            .entry(file.to_owned())
+            .or_insert_with(|| Arc::new(Mouthing::of(piece)));
+
+        while let Some(section) = mouthing.asks_for(seconds) {
+            let mouthing = Arc::clone(mouthing);
+
+            rayon::spawn(move || {
+                let _works_out = span("tell lips from a voice");
+
+                mouthing.works_out(section);
+            });
+        }
+
+        Some(Arc::clone(mouthing))
+    }
+
+    pub(crate) fn moves_the_lips_of_who_says(
+        &mut self,
+        world: &mut World,
+        voiced: &[Voiced],
+        passed: f64,
+    ) {
+        faces_hear(world, voiced, passed, |file, seconds| {
+            self.mouthing(file, seconds)
+        });
+    }
+
     fn sends_for(&self, file: String) {
         let (roots, says) = (self.roots.clone(), self.says.clone());
 
@@ -561,6 +631,10 @@ impl Sounds {
 
             self.takes([read], None);
         }
+
+        self.mouthings
+            .values()
+            .for_each(|mouthing| mouthing.waits_for_what_was_asked());
     }
 
     fn takes_what_was_read(&mut self, desk: Option<&mut Desk>) {
@@ -591,6 +665,7 @@ impl Sounds {
                 }
             }
 
+            self.mouthings.remove(&file);
             self.pieces.insert(file, held(piece));
         }
     }
@@ -682,7 +757,10 @@ impl Sounds {
             ended,
             sent,
             from_sheets,
+            voiced,
         } = self.heeds(world, desk, (ears, volume), (&wanted, on_sheets), passing);
+
+        self.moves_the_lips_of_who_says(world, &voiced, passing.in_the_world);
 
         for of in sent {
             world.entity_mut(of).remove::<SentTo>();
@@ -926,11 +1004,14 @@ impl Sounds {
             });
 
             if passing.is_still {
+                playing.goes = 0.0;
+
                 continue;
             }
 
             let lasts = piece.lasts().as_secs_f64();
 
+            playing.goes = heard.pace() / passing.pace;
             playing.seconds += passed * heard.pace() / pace;
 
             if sound.loops {
@@ -949,9 +1030,40 @@ impl Sounds {
                 .then(one.of.cmp(&other.of))
         });
         audible.truncate(MOST_VOICES);
-        self.gives_voices(desk, &audible, wanted, &heeded.ended);
+        self.gives_voices(desk.as_deref_mut(), &audible, wanted, &heeded.ended);
+        heeded.voiced = self.voiced(wanted, desk.as_deref(), passing.really);
 
         heeded
+    }
+
+    fn voiced(&mut self, wanted: &[Wanted], desk: Option<&Desk>, passed: f64) -> Vec<Voiced> {
+        wanted
+            .iter()
+            .filter(|wanted| is_a_voice(&wanted.sound) && !wanted.sound.file.is_empty())
+            .filter_map(|wanted| {
+                let playing = self.playing.get_mut(&wanted.of)?;
+                let heard_at = playing
+                    .voice
+                    .zip(desk)
+                    .and_then(|(voice, desk)| desk.heard_at(voice));
+                let wraps_at = match self.pieces.get(&wanted.sound.file) {
+                    Some(Held::Here(piece)) if wanted.sound.loops => {
+                        Some(piece.lasts().as_secs_f64())
+                    }
+
+                    _ => None,
+                };
+
+                playing.follows_what_is_heard(heard_at, wraps_at, passed);
+
+                Some(Voiced {
+                    by: wanted.of,
+                    file: wanted.sound.file.clone(),
+                    seconds: playing.seconds + playing.heard_later_by,
+                    goes: playing.goes,
+                })
+            })
+            .collect()
     }
 
     fn arrives_from_sheets(

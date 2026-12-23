@@ -144,6 +144,7 @@ it is taken from those who keep it in step with them. `egui` names the same `acc
 Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no others, and passed to the
 real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`).
 `laurus-core` carries spans over the same rings (`profiling.md`).
+**`rustfft`**, pure Rust, turns a voice into what the lips go by (`lips.md`), with its planner choosing AVX, SSE or NEON as it runs.
 
 Opus is **`symphonia-opus`**, which forbids `unsafe`, is made for the symphonia we have and is offered to
 symphonia itself. In December 2026 it was weeks old and every decoder of Opus in Rust was young, so it was taken for what it

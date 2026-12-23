@@ -10,7 +10,7 @@ use crate::look;
 const HALVES_A_POINT: f32 = 2.0;
 const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 99] = [
+const PARTS: [(&str, Icon); 100] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -93,6 +93,7 @@ const PARTS: [(&str, Icon); 99] = [
     ("reach", Icon::Motion),
     ("foot", Icon::Motion),
     ("morph", Icon::Motion),
+    ("lips", Icon::Words),
     ("grip", Icon::Motion),
     ("mark", Icon::Motion),
     ("gaze", Icon::Marks),

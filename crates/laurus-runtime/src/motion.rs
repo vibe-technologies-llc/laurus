@@ -63,6 +63,7 @@ use self::{
 };
 use crate::{
     game::STEP,
+    lips::{Jaw, Spoken, what_is_spoken},
     regions::{Afar, from_all_one_looks},
     verbs::tells_it_and_all_above,
 };
@@ -995,6 +996,22 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
     bends
 }
 
+fn with_jaws_opened(
+    mut bends: EntityHashMap<Vec<Bend>>,
+    spoken: &[Spoken],
+) -> EntityHashMap<Vec<Bend>> {
+    for spoken in spoken {
+        if let Some(Jaw { joint, opens }) = spoken.jaw {
+            bends
+                .entry(spoken.of)
+                .or_default()
+                .push(Bend::Opens { joint, by: opens });
+        }
+    }
+
+    bends
+}
+
 pub(crate) fn shown_now(world: &World, entity: Entity) -> Standing {
     let share = world.resource::<Clock>().share_of_a_step;
     let chain: Vec<Entity> = successors(Some(entity), |entity| {
@@ -1438,8 +1455,10 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     let mut over = what_is_laid_over(world);
     let passing = passed.map_or(Passing::Still { at: None }, Passing::By);
     let mut trodden = feet_tread(world, &over, passed);
-    let bends = what_bends(world, passing);
-    let mut set = shaped::what_is_set_of_each(world);
+    let spoken = what_is_spoken(world, passed);
+
+    let bends = with_jaws_opened(what_bends(world, passing), &spoken);
+    let mut set = shaped::what_is_set_of_each(world, &spoken);
     let mut standing = world.query_filtered::<(Entity, &mut Posture), With<Model>>();
 
     standing

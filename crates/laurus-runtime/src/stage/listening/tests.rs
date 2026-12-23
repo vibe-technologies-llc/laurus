@@ -3,16 +3,24 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     process,
+    sync::Arc,
     time::Duration,
 };
 
 use bevy_ecs::entity::Entity;
-use glam::{DVec3, Vec3};
+use glam::{Affine3A, DVec3, Vec3};
+use laurus_asset::{Joint, Morphing, Rig, rows_of};
 use laurus_audio::{Desk, Ears, Mixer, desk_and_mixer};
 use laurus_scene::{Id, Known, Scene};
 
 use super::{HeardAt, Listening};
-use crate::{game::Game, roots::Roots, sound::Sounds, watch::Watcher};
+use crate::{
+    game::Game,
+    motion::{Posture, Rigs},
+    roots::Roots,
+    sound::Sounds,
+    watch::Watcher,
+};
 
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const RATE_OF_THE_BELL: u32 = 8000;
@@ -31,8 +39,19 @@ version = 1
 place.at = [0.0, 0.0, -1.0]
 sound = { file = \"bell.wav\", plays = false }
 
+[entities.guard]
+model.file = \"guard.glb\"
+
+[entities.greets]
+parent = \"guard\"
+sound = { file = \"bell.wav\", group = \"voices\", plays = false }
+
 [entities.arrival]
 cutscene = { lasts = 10.0 }
+
+[entities.greeting]
+parent = \"arrival\"
+cue = { begins = 7.0, lasts = 2.0, of = \"greets\" }
 
 [entities.rings]
 parent = \"arrival\"
@@ -239,4 +258,57 @@ fn a_sound_is_read_before_its_cue_is_come_to_so_the_first_scrub_over_it_is_heard
         .fold(0.0, f32::max);
 
     assert!(heard > SILENT, "{heard}");
+}
+
+#[test]
+fn a_face_has_the_mouth_of_the_moment_a_timeline_stands_at_and_lets_go_of_it_past_the_line() {
+    let mut bench = Bench::new("speaks");
+
+    let guard = bench
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("guard").expect("an id"))
+        .expect("a guard");
+
+    bench.game.world.resource_mut::<Rigs>().keep(
+        "guard.glb",
+        &mut Arc::new(Rig {
+            joints: vec![Joint {
+                name: "head".to_owned(),
+                under: None,
+                rows: rows_of(&Affine3A::IDENTITY),
+            }],
+            morphs: vec![Morphing {
+                name: "jawOpen".to_owned(),
+                at_rest: 0.0,
+                joint: 0,
+            }],
+            ..Rig::default()
+        }),
+    );
+
+    let mut opens_at = |seconds: f64| {
+        for _ in 0..30 {
+            bench.hears(Some((seconds, false)));
+            bench.sounds.wait_for_what_is_being_read();
+            bench.game.stand();
+        }
+
+        bench
+            .game
+            .world
+            .get::<Posture>(guard)
+            .map(|posture| posture.weights()[0])
+            .expect("a posture")
+    };
+
+    let rings = opens_at(8.0);
+    let again = opens_at(8.0);
+
+    assert!(rings > 0.02, "{rings}");
+    assert_eq!(rings, again);
+    assert_eq!(opens_at(6.5), 0.0);
+    assert!((opens_at(8.0) - rings).abs() < 1e-5);
+    assert_eq!(opens_at(9.5), 0.0);
 }

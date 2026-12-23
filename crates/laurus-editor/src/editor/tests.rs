@@ -1312,7 +1312,12 @@ fn a_shape_is_offered_by_its_name_and_shows_as_it_is_set_and_goes_as_that_is_und
 
     let names = driven.editor.bench.moves.names("morph", "name");
 
-    assert_eq!(names, ["blink", "frown", "gape", "puff", "smile"]);
+    assert_eq!(
+        names,
+        [
+            "aa", "blink", "ee", "frown", "gape", "ih", "oh", "ou", "puff", "smile"
+        ]
+    );
     assert!(!rests.is_empty());
     assert_ne!(rests, smiles);
     assert_eq!(rests, undone);

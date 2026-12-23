@@ -431,6 +431,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
     ("laurus-runtime/src/models/made.rs", TriedBy(MADE_CLIPS)),
     (
+        "laurus-runtime/src/lips/families.rs",
+        TriedBy(&["shapes_of_any_names_said_in_any_words_are_weighed_soundly_or_do_not_speak"]),
+    ),
+    (
         "laurus-runtime/src/motion/condition.rs",
         TriedBy(&["a_condition_of_any_text_is_read_and_written_as_the_same_or_refused"]),
     ),

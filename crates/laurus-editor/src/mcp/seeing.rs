@@ -109,6 +109,7 @@ impl Playing<'_> {
         match self {
             Self::OnAStage(stage) => {
                 stage.advance(FRAME);
+                stage.hears_in_silence(FRAME);
                 stage.wait_for_what_is_coming();
             }
 

@@ -7,6 +7,7 @@ use laurus_scene::Standing;
 use crate::{
     cutscenes::{cued_at, cued_ever},
     films::{self, Films, Video},
+    lips::{Voiced, is_a_voice},
     sound::{Cued, Sound, Sounds},
 };
 
@@ -14,6 +15,7 @@ const HEARD_AFTER_A_MOVE: Duration = Duration::from_millis(200);
 const BETWEEN_TWO_PLACES_HEARD: Duration = Duration::from_millis(80);
 const SECONDS_OFF_WHILE_SCRUBBED: f64 = 0.04;
 const SECONDS_OFF_WHILE_IT_GOES: f64 = 0.2;
+const LETS_GO_AT_ONCE: f64 = f64::INFINITY;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct HeardAt {
@@ -90,6 +92,30 @@ fn cued<'a>(
     cued
 }
 
+fn moves_the_lips_at(world: &mut World, sounds: &mut Sounds, cued: &[Cued]) {
+    let voiced: Vec<Voiced> = cued
+        .iter()
+        .filter(|cued| is_a_voice(&cued.sound))
+        .filter_map(|cued| {
+            let gone = cued.seconds * f64::from(cued.sound.pitch);
+            let lasts = sounds.lasts_of(&cued.sound.file)?;
+
+            Some(Voiced {
+                by: cued.of,
+                file: cued.sound.file.clone(),
+                seconds: if cued.sound.loops {
+                    gone.rem_euclid(lasts)
+                } else {
+                    gone
+                },
+                goes: 0.0,
+            })
+        })
+        .collect();
+
+    sounds.moves_the_lips_of_who_says(world, &voiced, LETS_GO_AT_ONCE);
+}
+
 fn asks_for_all_that_is_cued(world: &World, sounds: &mut Sounds, cutscene: Entity) {
     for of in cued_ever(world, cutscene) {
         if let Some(sound) = world.get::<Sound>(of) {
@@ -145,10 +171,11 @@ impl Listening {
             asks_for_all_that_is_cued(world, sounds, cutscene);
         }
 
-        let cued = match at.filter(|_| is_heard) {
-            Some(at) => cued(world, sounds, sound_of, at),
-            None => Vec::new(),
-        };
+        let stands_at = at.map_or_else(Vec::new, |at| cued(world, sounds, sound_of, at));
+
+        moves_the_lips_at(world, sounds, &stands_at);
+
+        let cued = if is_heard { stands_at } else { Vec::new() };
         let goes = at.is_some_and(|at| at.goes);
 
         self.since_a_place = self.since_a_place.saturating_add(passed);

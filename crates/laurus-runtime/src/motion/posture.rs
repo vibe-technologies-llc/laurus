@@ -116,6 +116,10 @@ pub(super) enum Bend {
         turned: Option<Quat>,
         share: f32,
     },
+    Opens {
+        joint: usize,
+        by: f32,
+    },
 }
 
 #[derive(Debug)]
@@ -1753,6 +1757,12 @@ impl Posture {
 
     fn bent(&self, bend: &Bend, stands: &mut [Affine3A]) -> Option<(Entity, Quat)> {
         match *bend {
+            Bend::Opens { joint, by } => {
+                self.rig.opens(stands, joint, by);
+
+                None
+            }
+
             Bend::Reaches {
                 joint,
                 at,

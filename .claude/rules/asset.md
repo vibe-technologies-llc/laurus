@@ -140,8 +140,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   the ground, for a repertoire (`motion.md`): walks and jogs straight and round, and from each to another, to a halt, to the
   sides and about. Its feet are planned as steps on the ground, so none slides
   (`a_figure_that_roams_sets_off_turns_and_halts_without_a_foot_sliding_or_a_joint_jumping`).
-  `Plain::Face` is a head on a neck with five morphs, `smile`, `frown`, `gape`,
-  `blink` and `puff`, the clip `moods` that weighs them and `nod` that does not.
+  `Plain::Face` is a head on a neck with ten morphs, `smile`, `frown`, `gape`, `blink` and `puff`, which the clip `moods`
+  weighs and `nod` does not, and `aa`, `ih`, `ou`, `ee` and `oh` for a voice (`lips.md`). Each is written as the corners it moves alone.
   `Plain::Flag` and `Plain::Cape` are sheets to hang (`cloth.md`), and `Plain::Crate` and `Plain::Wall` things of
   closed parts to break (`breaking.md`). `laurus plain <what> <file.glb>` writes any of them.
 - **A variant of a model's materials is what it wears otherwise** (`KHR_materials_variants`, `gltf/varied.rs`,
