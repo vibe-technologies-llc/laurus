@@ -55,7 +55,7 @@ laurus_scene::part! {
     },
     shown: {
         "" [struck_over as "Breaks over" in 0.0 .. 1000.0, pieces in 2.0 .. 100.0, inside as "Colour inside", seed]
-        "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0, what_hangs as "What hangs from them"]
+        "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0, what_hangs as "What hangs"]
         "Pieces of pieces" [further as "Break again" in 0.0 .. 2.0, further_into as "Each into" in 2.0 .. 8.0, further_over as "Break over" in 0.0 .. 200.0, tells_over as "Told over" in 0.0 .. 200.0]
         "Now" folded [is_broken as "Is broken"]
     }
