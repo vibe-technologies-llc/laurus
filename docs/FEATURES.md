@@ -91,8 +91,6 @@ and holds what comes next.
 - [L] **Light that goes about under a surface** (`render.md`): skin, wax, marble and milk are lit as paint, and only what is as thin as a leaf lets light through (`lets_through`). A share that
   enters and leaves elsewhere, farther for red than for blue, traced and by raster, told apart from what the denoiser smooths, held to a diffusion profile's own numbers, read from glTF, and a
   scene of `scenes/` with a face, a candle and a hand's breadth of marble lit from behind.
-- [M] **Lamps of any colour** (`render.md`, `scene.md`): a `lamp` says its colour in kelvin alone, so a scene has no neon, no police blue and no stage light but by a lamp within a glTF model. A colour beside the
-  kelvin, which keeps the lumens what they say, for spots too, in the inspector, for scripts and lanes of a cutscene. The renderer is handed red, green and blue already.
 - [L] **A coat over paint, and metal with a grain** (`materials.md`): car paint, lacquer and varnish, whose clear layer mirrors sharply over what is rough, and brushed metal, hair-lined steel and satin, whose
   mirrored light is drawn out along the tangent. For the eye, every ray and raster alike, held to arithmetic and a reference, read from `KHR_materials_clearcoat` and `KHR_materials_anisotropy`, with a scene that shows
   both. Builds on how fabric has a material carry what most have none of.
