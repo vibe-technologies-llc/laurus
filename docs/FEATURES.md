@@ -85,15 +85,13 @@ and holds what comes next.
 - [M] **Decals, further** (`decals.md`). Left: marks on skin that stretches, which go stiffly with one joint and slide; a mark across a
   crack, which stays on one piece as the thing breaks; and a dropped picture whose box has the proportions of the picture, and not a
   square's.
-- [L] **Fabric shaded as fabric** (`materials.md`, `cloth.md`): cloth moves as cloth and is lit as paint, and `KHR_materials_sheen` is passed over as it is brought in. A sheen in the one
-  material the eye, every ray and raster share, light let through a thin weave beside it, held to arithmetic in an even glow and to a reference, and a scene of `scenes/` of velvet, linen
-  and a curtain before a lamp. It decides how a material carries what most have none of, which the entry below builds on.
 - [L] **Light that goes about under a surface** (`render.md`): skin, wax, marble and milk are lit as paint, and only what is as thin as a leaf lets light through (`lets_through`). A share that
   enters and leaves elsewhere, farther for red than for blue, traced and by raster, told apart from what the denoiser smooths, held to a diffusion profile's own numbers, read from glTF, and a
   scene of `scenes/` with a face, a candle and a hand's breadth of marble lit from behind.
 - [L] **A coat over paint, and metal with a grain** (`materials.md`): car paint, lacquer and varnish, whose clear layer mirrors sharply over what is rough, and brushed metal, hair-lined steel and satin, whose
   mirrored light is drawn out along the tangent. For the eye, every ray and raster alike, held to arithmetic and a reference, read from `KHR_materials_clearcoat` and `KHR_materials_anisotropy`, with a scene that shows
-  both. Builds on how fabric has a material carry what most have none of.
+  both. Satin is only smooth today, its highlight round and not drawn out. What few materials have goes in the second row a sheen lies in (`render.md`, *Cloth and its sheen*).
+- [S] **A sheen on what transmits** (`render.md`, *Cloth and its sheen*): dusty glass and gauze show none, and the light of fibres that comes through a cloth is told by `lets_through` alone.
 - [M] **Lamps that throw a pattern, and lamps as they are measured** (`render.md`): a picture a lamp shines through, as a window's bars, leaves or a stage's stencil, and the IES profile a maker measures of a
   fixture, read as anything from outside is (`fuzzing.md`). Traced and by raster, and sampled so that neither adds noise.
 - [L] **Lamps with a face** (`render.md`): a rectangle, a disc and a tube that shine as wide as they are, with their own highlights and soft shadows. A lamp is a ball or a cone today, and what glows stands in for them: grainy
@@ -106,7 +104,7 @@ and holds what comes next.
 - [M] **What a lens does to light, further** (`lens.md`, `color.md`): ghosts and streaks from what is bright, and colours that part toward the corners of the picture. Off unless a view asks.
 - [M] **A game's own effect over the whole picture** (`materials.md`, `render.md`): a project's Slang works out surfaces alone. One function over the finished picture, with its depth and what is chosen by an entity, and values a script
   sets: a scanner, a drunken sway, ink. It runs before the interface, is told to the upscalers for what it is, and reaches nothing else, as code of a material does not.
-- [L] **A material model for photorealism.** What is left once fabric, coats, grain, light under a surface, hair and eyes have entries of their own: thin films, as on soap and oil, and all of
+- [L] **A material model for photorealism.** What is left once coats, grain, light under a surface, hair and eyes have entries of their own: thin films, as on soap and oil, and all of
   it measured against a reference as one model, each a Slang implementation of one interface; glTF's extensions say most of them (`asset.md`).
 - [M] **Clouds, further** (`render.md`). Left: a second, thin layer high up; clouds lit from beneath once the sun is
   under the horizon, whose light is now never taken to stand lower than a steepness of 0.1; what a cloud takes of a

@@ -36,8 +36,7 @@ What is taken next, in order, each described in `FEATURES.md`, `DEFECTS.md`, `TE
 1. A canvas for effects, further.
 2. A street at night in the rain.
 3. Broken things that go on acting on the world, further.
-4. Fabric shaded as fabric.
-5. Light that goes about under a surface.
-6. Lamps that throw a pattern, and lamps as they are measured.
-7. A coat over paint, and metal with a grain.
-8. Water that fills, drains and floods.
+4. Light that goes about under a surface.
+5. Lamps that throw a pattern, and lamps as they are measured.
+6. A coat over paint, and metal with a grain.
+7. Water that fills, drains and floods.
