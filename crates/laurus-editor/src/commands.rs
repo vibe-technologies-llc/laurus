@@ -98,7 +98,10 @@ impl Command {
             Needs::ARemote => tracking().is_some() && bench.versions.going.is_none(),
 
             Needs::SomethingToSetDown => {
-                !bench.chosen.is_empty() && !bench.plays && !bench.edits_a_flat_scene()
+                !bench.chosen.is_empty()
+                    && !bench.plays
+                    && !bench.clipping.poses()
+                    && !bench.edits_a_flat_scene()
             }
 
             Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),

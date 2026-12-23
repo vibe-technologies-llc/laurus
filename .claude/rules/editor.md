@@ -472,7 +472,8 @@ from `look.rs` and its modules, so a pane has no colour, size or corner of its o
   (*What lies over the world* in `render.md`), since only what is seen is lain on. What has no body of its own, a lamp or a decal, falls
   by its place. **What hangs from it goes with it and bears nothing, and what is chosen under it falls first**, so a stack set down whole stays a
   stack (`all_that_is_chosen_is_set_down_as_one_deed_and_lies_one_upon_another`). What nothing lies under stays, and the messages name it
-  (`what_nothing_lies_under_stays_and_is_told_of_by_its_name`).
+  (`what_nothing_lies_under_stays_and_is_told_of_by_its_name`). Nothing is set down while a joint is posed, or the model would go from under
+  the clip (`a_model_whose_joint_is_posed_is_not_set_down`).
 - **G leaves it turned as it is**, or what was laid on its side would be stood up. The slope is the mean of how what bears it faces under all of it, never one
   triangle's, and whichever of its own axes is upmost is turned to it, so a barrel on its side stays on its side. Turned, its underside is another, so lines are let down a second time
   before the one deed is done (`what_is_set_down_on_a_slope_leans_with_it_or_stays_as_it_is_turned`).

@@ -18,6 +18,7 @@ use super::{
 };
 use crate::{
     clipping::{Chosen, Whose},
+    commands::SET_DOWN,
     dock::Pane,
     handles::Tool,
     look,
@@ -636,6 +637,21 @@ fn a_joint_is_turned_and_hips_are_moved_by_keys_and_what_is_posed_is_told() {
     let moved = driven.stands("hips") - hips;
 
     assert!((moved - Vec3::X * 0.25).length() < 1e-3, "{moved}");
+}
+
+#[test]
+fn a_model_whose_joint_is_posed_is_not_set_down() {
+    let Some(mut driven) = posing("clips-stay-put") else {
+        return;
+    };
+
+    driven.editor.bench.chosen = [id("figure")].into();
+
+    assert!(!SET_DOWN.is_possible(&driven.editor.bench));
+
+    driven.editor.bench.clipping.lets_go();
+
+    assert!(SET_DOWN.is_possible(&driven.editor.bench));
 }
 
 #[test]
