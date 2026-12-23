@@ -1,10 +1,14 @@
 use glam::{DVec3, Vec3};
 use laurus_physics::{
-    Body, Cast, Form, Forms, Gaps, LaidForm, Past, Physics, Solid, Walker, ground_under,
+    Body, Cast, Driving, Form, Forms, Gaps, LaidForm, Past, Physics, Solid, Vehicle, Walker,
+    ground_under,
 };
 use laurus_scene::Terrain;
 
-use crate::yard::{A_SECOND, Yard, at, slab};
+use crate::{
+    vehicles::plain_car,
+    yard::{A_SECOND, Yard, at, slab},
+};
 
 const ACROSS: u32 = 16;
 const RISES: f32 = 8.0;
@@ -123,4 +127,50 @@ fn who_walks_over_the_rim_of_a_gap_falls_through_it_and_walks_on_below() {
     assert!((-4.0..-3.0).contains(&on_the_rim.x), "{on_the_rim}");
     assert!((below.y - FLOOR).abs() < 0.1, "{below}");
     assert!((under.at.y - FLOOR).abs() < A_HAIR);
+}
+
+#[test]
+fn a_car_over_a_gap_falls_through_it_and_drives_on_below_as_one_beside_it_does_above() {
+    const LEAST_DRIVEN: f64 = 4.0;
+
+    let mut yard = a_cave_under_a_gap();
+
+    let cars = [[0.0, 2.0], [6.0, 5.5]].map(|[x, z]| {
+        plain_car(
+            &mut yard,
+            at([x, LIES_AT + 0.8, z]),
+            Vehicle::default(),
+            false,
+        )
+    });
+
+    yard.steps(A_SECOND * 3);
+
+    let stood = cars.map(|car| yard.at(car));
+    let mut drove = stood;
+
+    for _ in 0..A_SECOND * 3 {
+        for (car, from) in cars.into_iter().zip(&stood) {
+            let is_there = from.z - yard.at(car).z > LEAST_DRIVEN;
+            let mut driving = yard.world.get_mut::<Driving>(car).expect("it drives");
+
+            driving.throttle = if is_there { 0.0 } else { 0.5 };
+            driving.brake = f32::from(u8::from(is_there));
+        }
+
+        yard.steps(1);
+        drove = cars.map(|car| yard.at(car));
+    }
+
+    let [below, above] = stood.map(|car| car.y);
+
+    assert!(
+        (above - below - (LIES_AT - FLOOR)).abs() < 0.05,
+        "{stood:?}"
+    );
+
+    for (from, to) in stood.into_iter().zip(drove) {
+        assert!(from.z - to.z > LEAST_DRIVEN, "{from} {to}");
+        assert!((from.y - to.y).abs() < 0.1, "{from} {to}");
+    }
 }

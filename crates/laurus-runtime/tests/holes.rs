@@ -119,8 +119,12 @@ fn felt_under(stage: &Stage, x: f64, z: f64) -> Option<f64> {
         .map(|met| met.at.y)
 }
 
+fn is_near(felt: Option<f64>, height: f64) -> bool {
+    felt.is_some_and(|felt| (felt - height).abs() < A_HAIR)
+}
+
 fn is_felt_at(stage: &Stage, z: f64, height: f64) -> bool {
-    felt_under(stage, 1.0, z).is_some_and(|felt| (felt - height).abs() < A_HAIR)
+    is_near(felt_under(stage, 1.0, z), height)
 }
 
 fn brightness_along_the_middle(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> Vec<f64> {
@@ -411,5 +415,90 @@ fn a_hole_over_the_border_of_two_terrains_is_cut_alike_by_both() {
         assert_eq!(beside_the_border, [true, false, false], "{z}");
     }
 
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const A_ROAD_OVER_A_HOLE: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.hill]
+terrain = { heights = "level.png", across = 128.0, rises = 20.0, holes = "holes.png" }
+solid = { shape = "mesh" }
+
+[entities.floor]
+place.at = [0.0, 1.5, 0.0]
+solid = { shape = "box", size = [128.0, 1.0, 128.0] }
+
+[entities.stone]
+place.at = [-20.0, 16.0, -13.0]
+solid = { shape = "box", size = [1.0, 1.0, 1.0] }
+body = {}
+
+[entities.track]
+road = { wide = 10.0, shoulders = 6.0 }
+ground = { tint = [0.4, 0.3, 0.2] }
+
+[entities.track-1]
+parent = "track"
+place.at = [-40.0, 12.0, -13.0]
+point.rank = 1
+
+[entities.track-2]
+parent = "track"
+place.at = [40.0, 12.0, -13.0]
+point.rank = 2
+"#;
+
+#[test]
+fn a_road_laid_across_a_hole_lifts_its_rim_and_leaves_it_open() {
+    const ROAD: f64 = 12.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let level = Heights::made(SAMPLES, SAMPLES, |_, _| (HIGH / RISES) as f32);
+
+    fs::write(scratch.path("level.png"), level.as_png()).expect("a picture");
+    fs::write(scratch.path("holes.png"), holes().as_png()).expect("a picture");
+    fs::write(scratch.path("scene.toml"), A_ROAD_OVER_A_HOLE).expect("a scene");
+
+    let gpu = gpu();
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.wait_for_what_is_coming();
+
+    assert!(until(&mut stage, |stage| is_near(
+        felt_under(stage, 10.0, -13.0),
+        ROAD
+    )));
+
+    for (x, wanted) in [
+        (-10.0, ROAD),
+        (-4.0, ROAD),
+        (0.0, LOW),
+        (2.0, LOW),
+        (4.5, ROAD),
+    ] {
+        let felt = felt_under(&stage, x, -13.0);
+
+        assert!(is_near(felt, wanted), "{x}: {felt:?} for {wanted}");
+    }
+
+    assert!(is_near(felt_under(&stage, -20.0, 30.0), HIGH));
+
+    stage.play_for(Duration::from_secs(3));
+
+    let stone = lies_at(&stage, "stone");
+
+    assert!((stone.y - ROAD - 0.5).abs() < A_HAIR, "{stone}");
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

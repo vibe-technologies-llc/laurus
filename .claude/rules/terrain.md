@@ -112,10 +112,12 @@ paths:
   `a_tile_that_is_all_open_is_waited_for_by_nothing_and_a_rim_is_as_fine_as_it_is_seen`).
 - **What is felt is what is seen from near by**, to the triangle: the cells a hole touches are taken out of the heightfield and what the
   clipping leaves of them is a mesh beside it (`Ground::pierced`, `Gaps`,
-  `what_is_felt_around_a_hole_is_what_is_drawn_there_and_the_height_asked_for_ends_at_its_rim`). From further off the
+  `what_is_felt_around_a_hole_is_what_is_drawn_there_and_the_height_asked_for_ends_at_its_rim`,
+  `a_car_over_a_gap_falls_through_it_and_drives_on_below_as_one_beside_it_does_above`). From further off the
   seen rim is within its pixel of it.
 - **`Ground::height_at` is none over a hole** and past the edge alike, so whatever asks where the ground is finds none: nothing is
-  sown there, and a road over a hole is a gap with the hole's rim. `height_as_if_whole` answers there too, for the
+  sown there, and a road over a hole is a gap with the hole's rim, lifted or cut down to the road
+  (`a_road_laid_across_a_hole_lifts_its_rim_and_leaves_it_open`). `height_as_if_whole` answers there too, for the
   brushes, which must stand on a hole to close it.
 - **Terrains beside one another have one rim over their border**, as they have one height: a sample there takes the mean of what
   they say (`Heights::holes_drawn_together`), one with no holes counting as whole. A hole that only one of them has
@@ -125,7 +127,8 @@ paths:
   to cut, and a frame nothing that can be measured.
 - **What is under a hole is made of models**, and its rim is hidden by them: the ground has no thickness, so seen from below or
   past the rim it is a sheet. `scenes/cave.toml` is a hill with a tunnel into it and a shaft down to a hall. The ground around a
-  shaft is best level, or a square one stands out of the slope at its corner. A sheet of water knows of no hole and covers one that lies below it.
+  shaft is best level, or a square one stands out of the slope at its corner. A sheet of water knows of no hole: a cave below
+  its level is as full as if it lay open to the sea, since nothing in the ground says whether it does, and one meant to be dry lies above it or past the edge of the sheet.
 
 ## Shaped
 
