@@ -304,9 +304,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Values every material can read.** A file of a project's own holds named values, as how hard it rains: numbers with or without a
   range, colours, switches, each with a hint and whether it changes the light. Any graph and any code of a node reads them, the
   inspector and scripts change them in one place, and a change costs no compiling. After the materials made of nodes.
-- [M] **A debugger for scripts** (`script.md`, `editor.md`): a line of a script marked to stop at, with a condition or none; the game played in the editor stands still there and the Scripts pane
-  shows the calls that led to it, what each variable and the entity hold, and goes on by a line, into a call or out of it. Through the seam, which names no language. To be settled: rhai
-  tells of each step only when built with its `debugging`, which must cost an exported game nothing, and a script that stands still is not one that ran out of its budget.
+- [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a variable changed while the game stands, which rhai allows in the innermost
+  call alone; every mark of every file in one list; a script a scene names with a leading `./`, whose marks are not found; and a game that runs
+  outside of the editor, on its own, over the network or for an agent.
 - [L] **Effects made of nodes** (`particles.md`): what is let go, how it moves, looks and ends laid out as a graph on the canvas that materials and motion share, with several emitters
   in one effect, curves and colours over a life, one effect letting go another, and values a scene and a script set. In a tab of its own with the effect playing beside it. To be settled first: where a
   particle is follows from its birth and age alone, which is what makes it cheap and the same at every frame rate, so either the nodes are held to
