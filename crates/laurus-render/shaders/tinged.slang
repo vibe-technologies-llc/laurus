@@ -13,8 +13,8 @@ static const uint GROUPS_OF_A_TILE = GROUPS_ACROSS_A_TILE * GROUPS_ACROSS_A_TILE
 [[vk::binding(30, 0)]] Texture2D<float> lampward;
 
 [shader("compute")]
-[numthreads(THREADS_ACROSS, THREADS_ACROSS, 1)]
-void computeMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
+[numthreads(THREADS_ACROSS * THREADS_ACROSS, 1, 1)]
+void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 {
     uint number = numberOf(group);
     uint count;
@@ -32,7 +32,7 @@ void computeMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
     uint part = number % GROUPS_OF_A_TILE;
     uint2 texel = tile.corner / uint(TEXELS_OF_A_STAIN)
         + uint2(part % GROUPS_ACROSS_A_TILE, part / GROUPS_ACROSS_A_TILE) * THREADS_ACROSS
-        + thread.xy;
+        + uint2(thread % THREADS_ACROSS, thread / THREADS_ACROSS);
     float2 middle = (float2(texel) + 0.5) * TEXELS_OF_A_STAIN;
     float2 clip = (middle - side.corner) / side.across * 2.0 - 1.0;
     float3 toward = side.toward + (side.right * clip.x + side.up * clip.y) * side.spread;

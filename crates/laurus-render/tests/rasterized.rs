@@ -6,7 +6,7 @@ use laurus_core::Coding;
 use laurus_platform::Size;
 use laurus_render::{
     Cone, Cut, Effort, Exposure, Eye, Grading, Lamp, LampsLit, Lens, Lit as Lighting, Material,
-    Placing, Placings, Scene, Shot, Shutter, Sky, Stillness, Texels, View,
+    Placing, Placings, Scene, Shot, Shutter, Sky, Stillness, Texels, Textured, View,
 };
 
 use crate::{
@@ -32,9 +32,16 @@ const BEFORE_THE_WALL: DVec3 = DVec3::new(2.0, 0.0, 1.0);
 const BEHIND_THE_WALL: DVec3 = DVec3::new(-2.0, 0.0, 0.0);
 const PAST_THE_SHADOW_OF_THE_WALL: DVec3 = DVec3::new(-4.0, 0.0, 0.0);
 const SHARE_THE_LIGHT_OF_A_LAMP_MAY_DIFFER_BY: f32 = 0.03;
-const SHARE_THE_LIGHT_OF_A_ROOM_MAY_DIFFER_BY: f32 = 0.08;
-const SHARE_THE_LIGHT_OF_ALL_ROOMS_MAY_DIFFER_BY: f32 = 0.015;
-const PIXELS_ABOUT_THE_MIDDLE_OF_A_ROOM: i32 = 5;
+const LIT_BY_THEIR_LAMPS: RoomsDiffer = RoomsDiffer {
+    pixels: 5,
+    a_room: 0.08,
+    all: 0.015,
+};
+const LIT_THROUGH_GLASS: RoomsDiffer = RoomsDiffer {
+    pixels: 1,
+    a_room: 0.4,
+    all: 0.1,
+};
 const SHARE_THE_LIGHT_IN_A_PENUMBRA_MAY_DIFFER_BY: f32 = 0.12;
 const PLACES_ACROSS_AN_EDGE: u32 = 21;
 const METRES_BETWEEN_PLACES: f64 = 0.15;
@@ -451,47 +458,103 @@ fn a_lamp_shines_through_the_holes_of_a_cut_out_sheet_onto_the_floor_as_it_does_
     lit.heard_nothing();
 }
 
+struct RoomsDiffer {
+    pixels: i32,
+    a_room: f32,
+    all: f32,
+}
+
+struct Rooms {
+    squares: Vec<Square>,
+    rooms: Vec<DVec3>,
+    lamps: Vec<Lamp>,
+    view: View,
+}
+
+impl Rooms {
+    fn of_their_own_lamps() -> Self {
+        let corner = Vec3::new(ROOMS_ACROSS as f32, 0.0, ROOMS_DOWN as f32) * -0.5;
+        let walls = |count: u32, along: Vec3, across: Vec3, long: f32| {
+            (0..=count).map(move |number| Square {
+                centre: Vec3::new(0.0, 0.5, 0.0) + along * (corner.dot(along) + number as f32),
+                right: across * long * 0.5,
+                up: Vec3::Y * 0.5,
+                material: matt(0.5, 0.0),
+            })
+        };
+        let squares: Vec<Square> = walls(ROOMS_ACROSS, Vec3::X, Vec3::Z, ROOMS_DOWN as f32)
+            .chain(walls(ROOMS_DOWN, Vec3::Z, Vec3::X, ROOMS_ACROSS as f32))
+            .chain([floor(0.5)])
+            .collect();
+        let rooms: Vec<DVec3> = (0..ROOMS_ACROSS * ROOMS_DOWN)
+            .map(|room| {
+                let [across, down] = [room % ROOMS_ACROSS, room / ROOMS_ACROSS];
+
+                (corner + Vec3::new(across as f32 + 0.5, 0.0, down as f32 + 0.5)).as_dvec3()
+            })
+            .collect();
+        let lamps: Vec<Lamp> = rooms
+            .iter()
+            .zip(0_u32..)
+            .map(|(room, number)| {
+                point(
+                    *room + DVec3::new(0.3, 0.8, 0.0),
+                    20.0 * (1 + number % 5) as f32,
+                )
+            })
+            .collect();
+        let view = View {
+            position: DVec3::new(0.0, 16.0, 0.0),
+            vertical_field: 0.6,
+            ..at_night()
+        };
+
+        Self {
+            squares,
+            rooms,
+            lamps,
+            view,
+        }
+    }
+}
+
+fn are_lit_as_traced(
+    (rooms, view): (&[DVec3], &View),
+    [rasterized, traced]: [&[[f32; 4]]; 2],
+    most: &RoomsDiffer,
+) {
+    let mut together = [0.0; 2];
+
+    for room in rooms {
+        let [found, wanted] = [rasterized, traced]
+            .map(|light| about_in(light, (view, PICTURE_OF_THE_ROOMS), (*room, most.pixels)));
+
+        assert!(
+            wanted > 0.0 && (found - wanted).abs() <= wanted * most.a_room,
+            "{found} rasterized against {wanted} traced in the room at {room}"
+        );
+
+        together = [together[0] + found, together[1] + wanted];
+    }
+
+    assert!(
+        (together[0] - together[1]).abs() <= together[1] * most.all,
+        "{together:?}"
+    );
+}
+
 #[test]
 fn a_hundred_lamps_and_more_each_light_the_floor_of_their_own_room_as_traced() {
     if gpu_is_skipped() {
         return;
     }
 
-    let corner = Vec3::new(ROOMS_ACROSS as f32, 0.0, ROOMS_DOWN as f32) * -0.5;
-    let walls = |count: u32, along: Vec3, across: Vec3, long: f32| {
-        (0..=count).map(move |number| Square {
-            centre: Vec3::new(0.0, 0.5, 0.0) + along * (corner.dot(along) + number as f32),
-            right: across * long * 0.5,
-            up: Vec3::Y * 0.5,
-            material: matt(0.5, 0.0),
-        })
-    };
-    let squares: Vec<Square> = walls(ROOMS_ACROSS, Vec3::X, Vec3::Z, ROOMS_DOWN as f32)
-        .chain(walls(ROOMS_DOWN, Vec3::Z, Vec3::X, ROOMS_ACROSS as f32))
-        .chain([floor(0.5)])
-        .collect();
-    let rooms: Vec<DVec3> = (0..ROOMS_ACROSS * ROOMS_DOWN)
-        .map(|room| {
-            let [across, down] = [room % ROOMS_ACROSS, room / ROOMS_ACROSS];
-
-            (corner + Vec3::new(across as f32 + 0.5, 0.0, down as f32 + 0.5)).as_dvec3()
-        })
-        .collect();
-    let lamps: Vec<Lamp> = rooms
-        .iter()
-        .zip(0_u32..)
-        .map(|(room, number)| {
-            point(
-                *room + DVec3::new(0.3, 0.8, 0.0),
-                20.0 * (1 + number % 5) as f32,
-            )
-        })
-        .collect();
-    let view = View {
-        position: DVec3::new(0.0, 16.0, 0.0),
-        vertical_field: 0.6,
-        ..at_night()
-    };
+    let Rooms {
+        squares,
+        rooms,
+        lamps,
+        view,
+    } = Rooms::of_their_own_lamps();
 
     let mut lit = Lit::of(&squares).seen_at(PICTURE_OF_THE_ROOMS);
     let mut eye = Eye::new();
@@ -530,32 +593,62 @@ fn a_hundred_lamps_and_more_each_light_the_floor_of_their_own_room_as_traced() {
         lamps.len() as u32 * SIDES_OF_A_POINT
     );
 
-    let mut together = [0.0; 2];
+    are_lit_as_traced((&rooms, &view), [&rasterized, &traced], &LIT_BY_THEIR_LAMPS);
 
-    for room in rooms {
-        let [found, wanted] = [&rasterized, &traced].map(|light| {
-            about_in(
-                light,
-                (&view, PICTURE_OF_THE_ROOMS),
-                (room, PIXELS_ABOUT_THE_MIDDLE_OF_A_ROOM),
-            )
-        });
+    lit.heard_nothing();
+}
 
-        assert!(
-            wanted > 0.0
-                && (found - wanted).abs() <= wanted * SHARE_THE_LIGHT_OF_A_ROOM_MAY_DIFFER_BY,
-            "{found} rasterized against {wanted} traced in the room at {room}"
-        );
-
-        together = [together[0] + found, together[1] + wanted];
+#[test]
+fn every_one_of_a_hundred_lamps_shines_through_coloured_glass_as_traced() {
+    if gpu_is_skipped() {
+        return;
     }
 
-    assert!(
-        (together[0] - together[1]).abs()
-            <= together[1] * SHARE_THE_LIGHT_OF_ALL_ROOMS_MAY_DIFFER_BY,
-        "{together:?}"
-    );
+    let Rooms {
+        mut squares,
+        rooms,
+        lamps,
+        view,
+    } = Rooms::of_their_own_lamps();
 
+    squares.extend(rooms.iter().map(|room| Square {
+        centre: room.as_vec3() + Vec3::new(0.225, 0.6, 0.0),
+        right: Vec3::X * 0.1,
+        up: Vec3::Z * 0.1,
+        material: Material {
+            colour: Textured {
+                factor: [0.9, 0.3, 0.2, 1.0],
+                texture: None,
+            },
+            transmission: 1.0,
+            ..matt(0.0, 0.0)
+        },
+    }));
+
+    let from_afar = View {
+        position: DVec3::Y * 100.0,
+        vertical_field: 0.096,
+        ..view
+    };
+
+    let mut lit = Lit::of(&squares).seen_at(PICTURE_OF_THE_ROOMS);
+
+    let mut seen = |effort| {
+        lit.filmed(
+            &lamps,
+            NIGHT,
+            effort,
+            repeat_n(from_afar, FRAMES_OF_THE_ROOMS),
+        )
+    };
+
+    let [rasterized, traced] = [RASTERIZED, SUN_ALONE].map(&mut seen);
+
+    are_lit_as_traced(
+        (&rooms, &from_afar),
+        [&rasterized, &traced],
+        &LIT_THROUGH_GLASS,
+    );
     lit.heard_nothing();
 }
 

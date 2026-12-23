@@ -10,8 +10,8 @@ static const uint GATHERS_ACROSS_A_CREST = uint(TEXELS_OF_A_CREST / TEXELS_OF_A_
 [[vk::binding(60, 0)]] RWTexture2D<float> crests;
 
 [shader("compute")]
-[numthreads(CRESTS_ACROSS_A_TILE, CRESTS_ACROSS_A_TILE, 1)]
-void computeMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
+[numthreads(CRESTS_ACROSS_A_TILE * CRESTS_ACROSS_A_TILE, 1, 1)]
+void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 {
     uint number = numberOf(group);
     uint count;
@@ -24,7 +24,8 @@ void computeMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
         return;
     }
 
-    uint2 crest = tiles[number].corner / uint(TEXELS_OF_A_CREST) + thread.xy;
+    uint2 crest = tiles[number].corner / uint(TEXELS_OF_A_CREST) 
+        + uint2(thread % CRESTS_ACROSS_A_TILE, thread / CRESTS_ACROSS_A_TILE);
     float2 corner = float2(crest) * TEXELS_OF_A_CREST;
     float2 size;
     float nearest = 0.0;
