@@ -19,9 +19,9 @@ and holds what comes next.
   - What is under the open sky turns wet: darker, smoother, puddles gathering where the ground is flat, drying after; snow lies on what
     faces up, and is trodden down. By the eye and by every ray alike, so a mirror shows it too.
   - Rings on water and on puddles, streaks on panes, the sound of it on what it falls on and muffled indoors, lightning that lights the clouds and thunder after it.
-- [M] **Daylight kept out of closed rooms, lit by raster** (`render.md`): by day, probes outside a house of walls 0.2 m thick light its inside,
-  grey all over where the tracer has it black. A stored distance cannot tell inside from outside; a ray can. It is to be held by a closed
-  house of real walls at noon against the tracer. What was tried halved it and did not close it.
+- [M] **The light of a doorway spread over a cell, lit by raster** (`render.md`, *Probes*): the wall and floor beside an opening are up to 57 % brighter than traced, since light
+  about a place is known no finer than the lattice.
+- [S] **Gaps no probe sees into, lit by raster** (`render.md`, *Probes*): an eye that stands in a gap of a third of a metre, as behind a cupboard, finds it black where it is dim when traced.
 - [M] **Penumbrae of lamps, lit by raster**: a lamp is a point to its shadow map.
 - [M] **Sharp light from what glows, lit by raster**: it is smeared within about a metre and casts no shadow of its own.
 - [S] **Light tinted by the glass it passes, lit by raster**: shadow maps leave glass clear, so the ground behind it takes no colour.
