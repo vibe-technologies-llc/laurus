@@ -689,6 +689,7 @@ impl Painter {
                     lamplit,
                     sky: shone.map(|shone| shone.harmonics),
                     cells: shone.map(|shone| shone.cells),
+                    probes: shone.and_then(|shone| shone.probes),
                 },
             )
         });

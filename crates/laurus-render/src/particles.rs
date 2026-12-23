@@ -17,6 +17,7 @@ use crate::{
     lasting::Given,
     painter::{Surfaces, shows_the_world, shows_the_world_and_its_decals},
     particles::meeting::{Held, Meetings, Timed},
+    probes::{Atlases, knows_the_probes},
     reconstructor::Guide,
     shaders::{
         self, Basking, Bathed, Bathing, Dashing, Emitted, Falling, Flight, Flying, Mingling,
@@ -189,6 +190,7 @@ pub(crate) struct Bath<'g> {
     pub lamplit: &'g Lamplit,
     pub sky: Option<Records>,
     pub cells: Option<Records>,
+    pub probes: Option<Atlases>,
 }
 
 #[derive(Clone, Copy)]
@@ -1129,6 +1131,11 @@ impl Particles {
             .reads_records(bathed::bound::PUFFS, adrift.puffs)
             .reads_records(bathed::bound::LINE, adrift.line);
         knows_the_heavens(&mut pass, &given.charts);
+        knows_the_probes(
+            &mut pass,
+            readied.probed.as_ref().zip(bath.probes),
+            given.charts.sky,
+        );
 
         pass.writes_records(bathed::bound::BATHED, blank)
     }

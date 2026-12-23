@@ -7,6 +7,7 @@ import shared.harmonics;
 import shared.haze;
 import shared.lighting;
 import shared.overcast;
+import shared.probes;
 import shared.puffs;
 import shared.scattering;
 import shared.shape;
@@ -24,6 +25,7 @@ public struct Bathing
 static const uint TAPS = 4;
 static const float TAPS_REACH = 0.5;
 static const float STARTS_TOWARD_THE_LIGHT = 0.5;
+static const uint TOWARD_THE_EYE = 0;
 static const float LEAST_WORTH_A_RAY = 1e-3;
 static const float LIES_AS_THIN_AS = 1e-3;
 
@@ -194,6 +196,66 @@ float3 aroundOn(uint first, float3 normal)
     return max(found, 0.0);
 }
 
+struct Around
+{
+    float3 on[LIGHTS_OF_A_PUFF];
+    float3 behind[LIGHTS_OF_A_PUFF];
+
+    static Around gathered(uint first, Faces faces)
+    {
+        Around around;
+
+        for (uint face = 0; face < LIGHTS_OF_A_PUFF; face++)
+        {
+            around.on[face] = aroundOn(first, faces.toward[face]);
+            around.behind[face] = aroundOn(first, -faces.toward[face]);
+        }
+
+        return around;
+    }
+
+    static Around heard(float3 place, Faces faces)
+    {
+        Around around;
+
+        for (uint face = 0; face < LIGHTS_OF_A_PUFF; face += face == 0 ? 1 : 2)
+        {
+            float3 toward = faces.toward[face];
+            Asked asked = Asked.inTheAir(place, toward);
+
+            asked.from = faces.toward[TOWARD_THE_EYE];
+            asked.metresClear = length(place);
+
+            Heard heard = heardAround(asked, frame.exposure);
+
+            around.on[face] = heard.around * PI + aroundOn(0, toward) * heard.beyond;
+            around.behind[face] = heard.behind * PI + aroundOn(0, -toward) * heard.beyond;
+
+            if (face != TOWARD_THE_EYE)
+            {
+                around.on[face + 1] = around.behind[face];
+                around.behind[face + 1] = around.on[face];
+            }
+        }
+
+        return around;
+    }
+
+    static float3 meanInTheAir(uint first, float3 place, float3 along)
+    {
+        float3 gathered = meanGivenTheFirst(harmonics[first].rgb);
+
+        if (bathing.isGathered != 0)
+        {
+            return gathered;
+        }
+
+        Heard heard = heardAround(Asked.inTheAir(place, along), frame.exposure);
+
+        return (heard.around + heard.behind) * 0.5 + gathered * heard.beyond;
+    }
+};
+
 float3 foggedLight(Met met, float3 along, float3 sun, float3 mean)
 {
     return met.colour() * (sun * met.phase(dot(along, frame.towardTheSun)) + mean);
@@ -227,23 +289,23 @@ Bathed bathedIn<let MAY_LIE : bool>(Puff puff, uint number)
     if (thereIsFog())
     {
         Met met = metInTheMiddle(0.0, along, far);
-        float3 mean = meanGivenTheFirst(harmonics[first].rgb);
+        float3 mean = Around.meanInTheAir(first, along * met.far, along);
         float3 fog = hazedBefore(along, met.far).over(foggedLight(met, along, sun, mean));
 
         passed *= 1.0 - met.share;
         before = before * (1.0 - met.share) + fog * met.share;
     }
 
+    Around around = bathing.isGathered != 0
+        ? Around.gathered(first, faces)
+        : Around.heard(puff.place, faces);
     Bathed bath;
 
     for (uint face = 0; face < LIGHTS_OF_A_PUFF; face++)
     {
-        float3 around = lerp(
-            aroundOn(first, faces.toward[face]),
-            aroundOn(first, -faces.toward[face]),
-            faces.through);
+        float3 arriving = faces.light[face] + lerp(around.on[face], around.behind[face], faces.through);
 
-        bath.lit[face] = sound((faces.light[face] + around) * puff.colour / PI * passed, MOST_LIGHT);
+        bath.lit[face] = sound(arriving * puff.colour / PI * passed, MOST_LIGHT);
     }
 
     bath.glow = sound(puff.glow * passed, MOST_LIGHT);

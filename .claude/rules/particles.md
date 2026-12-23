@@ -176,8 +176,13 @@ is in view: an emitter with none alive changes no pixel (`an_emitter_with_nothin
   surface needs it, and thousands of rays are cheap.
 - **Sky and what is lit round about are gathered an emitter at a time**, 64 paths a frame and 512 in the first, averaged
   over 64 frames in a slot it keeps while it is seen
-  (`no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot`). A long plume has one sky. Rasterized
-  lighting has the harmonics of its sky, which nothing shades (`render.md`).
+  (`no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot`). A long plume has one sky.
+- **Rasterized, each particle asks the probes** (`render.md`, *Probes*) from where it is, along each of its sides, as a surface
+  there would, and so does the fog before it. So smoke goes dark as it drifts indoors, and one plume may be bright below and dim
+  above. In a room lit by a lamp it has 0.89 of the light it has traced, by day through a window 0.97 to 1.00 on the sides that face
+  the window or lie across from it and 1.46 on the dark side, where a surface held up there has as much too: a probe knows the light
+  behind it too broadly (`a_puff_in_a_room_is_lit_by_what_the_walls_give_back_as_traced`,
+  `a_puff_in_a_closed_room_takes_no_light_of_the_sky`). Past the probes, and in an effort without bounces, it has the harmonics of the open sky.
 - **Haze and fog lie before each as before a surface there** (`a_puff_is_lost_in_fog_as_a_surface_there_is`).
 - **They light nothing and shade nothing.** A flame of a hundred overlapping balls is not a light the tree of lights can
   hold still, and the noise of rays that found it would be worse than its absence: hang a `lamp` in the fire, as
@@ -220,7 +225,9 @@ settles is not filtered, and what is played is mingled twice, for the picture sh
 |---|---|---|---|---|---|---|---|
 | Traced, still | 0.010 | 0.075 | 0.014 | 0.062 | 0.216 | 0.107 | 0.49 of 3.2 |
 | Traced, played | 0.010 | 0.066 | 0.014 | 0.068 | 0.203 | 0.134 | 0.50 of 7.8 |
-| Rasterized, played | 0.008 | | 0.014 | 0.070 | 0.214 | 0.056 | 0.36 of 1.2 |
+| Rasterized, played | 0.008 | | 0.050 | 0.070 | 0.214 | 0.056 | 0.40 of 1.6 |
+
+Asking the probes is 0.04 of `bathed` rasterized, for 259 particles as for 50 thousand.
 
 **What they cover is what they cost, not how many they are.** With 63 thousand alive, all but `puffed` took 0.3 ms
 together; `puffed` took 21 to 27, since 28 thousand of them were balls of smoke up to 3 m across before the eye. So a

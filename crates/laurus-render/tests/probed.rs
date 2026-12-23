@@ -7,6 +7,7 @@ use laurus_render::{Effort, Exposure, Grading, Lamp, Lens, Lit as Lighting, Shut
 use crate::{
     gpu_is_skipped,
     lighting::{Lit, NIGHT, Square, matt, mean_nits},
+    particles::{alike, one_at, solid},
 };
 
 const PICTURE: Size = Size {
@@ -32,6 +33,22 @@ const LIT_BY_WHAT_GLOWS: Differs = Differs {
     a_block: 0.65,
     a_block_by_the_mean: 0.12,
 };
+const LIT_BY_THE_WALLS_ALL_AROUND: Differs = Differs {
+    together: 0.14,
+    a_block: 0.15,
+    a_block_by_the_mean: 0.0,
+};
+const LIT_BY_A_WINDOW: Differs = Differs {
+    together: 0.05,
+    a_block: 0.06,
+    a_block_by_the_mean: 0.0,
+};
+const LIT_FROM_BEHIND: Differs = Differs {
+    together: 0.5,
+    a_block: 0.5,
+    a_block_by_the_mean: 0.0,
+};
+const HALF_A_PUFF: f32 = 0.4;
 const SHARE_THAT_COMES_THROUGH_A_WALL: f32 = 0.003;
 const SHARE_OF_THE_SKY_THAT_COMES_THROUGH_A_WALL: f32 = 0.0005;
 
@@ -281,5 +298,80 @@ fn a_closed_room_keeps_the_sky_out() {
         "{} under a sky of {}",
         mean(&closed),
         mean(&sky)
+    );
+}
+
+fn with_a_puff_in_it(
+    squares: &[Square],
+    (lamps, sky): (&[Lamp], Sky),
+    (aside, stops): (f32, f32),
+) -> Compared {
+    let mut lit = Lit::of(squares);
+    let puff = BRIGHT_ROOM + Vec3::NEG_Y * 0.4;
+    let position = BRIGHT_ROOM + Vec3::new(aside, 1.0, 1.5);
+
+    lit.emitters = vec![vec![one_at(
+        1,
+        puff.as_dvec3(),
+        alike(solid(HALF_A_PUFF, 0.8)),
+        1.0,
+    )]];
+
+    compared_in(
+        lit,
+        (lamps, sky),
+        View {
+            position: position.as_dvec3(),
+            toward: (puff - position).normalize(),
+            vertical_field: 0.03,
+            ..within(BRIGHT_ROOM, stops)
+        },
+    )
+}
+
+#[test]
+fn a_puff_in_a_room_is_lit_by_what_the_walls_give_back_as_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let closed = room(BRIGHT_ROOM);
+    let mut with_a_window = room(BRIGHT_ROOM);
+
+    with_a_window.remove(WALL_WITH_THE_WINDOW);
+
+    let by_a_lamp =
+        [1.5, 0.0].map(|aside| with_a_puff_in_it(&closed, (&[lamp()], NIGHT), (aside, 5.0)));
+    let by_day =
+        [0.0, -1.5].map(|aside| with_a_puff_in_it(&with_a_window, (&[], noon()), (aside, 9.0)));
+    let of_its_dark_side = with_a_puff_in_it(&with_a_window, (&[], noon()), (1.5, 9.0));
+
+    for compared in by_a_lamp {
+        compared.is_within(&LIT_BY_THE_WALLS_ALL_AROUND);
+    }
+
+    for compared in by_day {
+        compared.is_within(&LIT_BY_A_WINDOW);
+    }
+
+    of_its_dark_side.is_within(&LIT_FROM_BEHIND);
+}
+
+#[test]
+fn a_puff_in_a_closed_room_takes_no_light_of_the_sky() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut open = room(BRIGHT_ROOM);
+
+    open.truncate(WALL_WITH_THE_WINDOW);
+
+    let [closed, open] = [room(BRIGHT_ROOM), open]
+        .map(|squares| mean(&with_a_puff_in_it(&squares, (&[], noon()), (1.5, 9.0)).found));
+
+    assert!(
+        open > 0.0 && closed <= open * SHARE_OF_THE_SKY_THAT_COMES_THROUGH_A_WALL,
+        "{closed} in a closed room and {open} in an open one"
     );
 }

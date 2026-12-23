@@ -61,6 +61,7 @@ pub(crate) struct Lit {
     pub light: Picture,
     pub harmonics: Records,
     pub cells: Records,
+    pub probes: Option<Atlases>,
 }
 
 pub(crate) struct Shone {
@@ -463,6 +464,7 @@ impl Shiner {
             .then(|| self.shafted(graph, (readied, shone, given), &shining, &mapped));
 
         Some(Lit {
+            probes: mapped.probed.map(|(_, atlases)| atlases),
             light: self.aired(graph, (readied, given), (lit, ahead), (harmonics, shafts)),
             harmonics,
             cells,
