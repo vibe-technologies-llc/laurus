@@ -92,6 +92,8 @@ mod played;
 
 mod profiling;
 #[cfg(target_os = "linux")]
+mod samples;
+#[cfg(target_os = "linux")]
 mod scripts;
 #[cfg(target_os = "linux")]
 mod senses;

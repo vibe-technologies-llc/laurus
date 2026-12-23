@@ -67,7 +67,8 @@ read by nothing, fails it.
 ```sh
 cargo run --release -p laurus -- sponza            # walk a scene of scenes/
 cargo run --release -p laurus -- scenes/parkour    # play a game: over the rooftops, against the clock
-cargo run --release -p laurus-editor -- sponza     # edit one
+cargo run --release -p laurus-editor               # start the editor on its hub: projects, templates and samples
+cargo run --release -p laurus-editor -- sponza     # edit a scene
 cargo run --release -p laurus -- capture sponza    # write sponza.png
 cargo run --release -p laurus -- new my-game       # begin a project
 cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
@@ -76,6 +77,9 @@ cargo run --release -p laurus -- sweep             # what can go of the library 
 cargo run --release -p laurus -- mcp my-game       # let an AI agent work on it
 cargo run --release -p laurus -- help
 ```
+
+The samples on the editor's hub are the quickest way to see what the engine does: each opens as a project
+of your own, copied to where your projects are, to play and take apart.
 
 A scene names its models, which are looked for in `$XDG_DATA_HOME/laurus/sources`
 (`~/.local/share/laurus/sources`) and are not part of the repository. WASD and a held mouse button

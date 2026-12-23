@@ -29,6 +29,10 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[build-dependencies]
+lz4_flex.workspace = true
+thiserror.workspace = true
+
 [dev-dependencies]
 laurus-fuzz.workspace = true
 

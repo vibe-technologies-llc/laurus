@@ -13,7 +13,7 @@ use laurus_color::ImageDescription;
 use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    CodeDrafts, Folders, Opened, PrefabFiles, SharedValues, Stage, Template, Volumes,
+    CodeDrafts, Folders, Opened, PrefabFiles, Sample, SharedValues, Stage, Template, Volumes,
     drafts_by_nodes, facing_out, material_among,
 };
 use laurus_scene::{
@@ -96,6 +96,7 @@ pub enum Ask {
     SaveAs,
     New,
     NewProject(Template),
+    CopySample(&'static Sample),
     Open,
     Close,
     TakeOff(PathBuf),

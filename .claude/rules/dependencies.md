@@ -75,10 +75,10 @@ compression is our own (`asset.md`).
 Cooked data in a pack uses **LZ4** through `lz4_flex` with its safe encoder and decoder in pure Rust.
 Independent blocks let a sound seek and a model load without inflating the rest of the pack. Decoding
 into a bounded slice needs no frame wrapper, dictionary or length supplied by the codec. A block that
-does not shrink stays plain. The working library stays uncompressed for repeated local loads.
+does not shrink stays plain. The editor's build script stores the samples by it too (`editor.md`, *Samples*). The working library stays uncompressed for repeated local loads.
 
 WebP is read by **`image-webp`**, of the `image-rs` project like `png`: it forbids `unsafe` and gave libwebp's very bytes for
-thirty-two pictures of libwebp's making, with and without loss and alpha. Its encoder writes the pictures of the tests,
+thirty-two pictures of libwebp's making, with and without loss and alpha. Its encoder writes the pictures of the tests and of the samples (`as_small_webp`),
 in whole blocks of sixteen where there is loss, as it spoils the rest of other sizes. Passed over: `zenwebp`, under the AGPL.
 
 OpenEXR is read by **`exr`**, pure Rust and without its threads, by its reader of single blocks: its reader of whole pictures makes the

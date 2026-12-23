@@ -53,7 +53,7 @@ fn in_eight_bits(snapshot: &Snapshot) -> ColorImage {
     )
 }
 
-fn image_of(picture: &Picture) -> ColorImage {
+pub fn image_of(picture: &Picture) -> ColorImage {
     ColorImage::from_rgba_unmultiplied(
         [picture.width as usize, picture.height as usize],
         picture.pixels.as_flattened(),

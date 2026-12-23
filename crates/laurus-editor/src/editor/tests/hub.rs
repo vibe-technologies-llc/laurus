@@ -28,7 +28,7 @@ const SNAPSHOT: Size = Size {
 };
 
 impl Driven {
-    fn starts_with_nothing(&mut self) {
+    pub fn starts_with_nothing(&mut self) {
         let folders = self.editor.bench.folders.clone();
 
         self.editor = Editor::new(Messages::default(), folders).remembering();
@@ -36,7 +36,7 @@ impl Driven {
         self.frame(&[]);
     }
 
-    fn begins(&mut self, name: &str, template: Template) -> PathBuf {
+    pub fn begins(&mut self, name: &str, template: Template) -> PathBuf {
         let folder = self.folder.join(name);
 
         self.editor.answered(Answer::NewProject(Beginning {
@@ -52,7 +52,7 @@ impl Driven {
         folder
     }
 
-    fn closes(&mut self) -> Oversight {
+    pub fn closes(&mut self) -> Oversight {
         self.editor.bench.asks.push(Ask::Close);
 
         let closed = self.frame(&[]);

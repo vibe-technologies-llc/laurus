@@ -182,12 +182,14 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
 
 - **The project worked on last leads** (`show_first`): its picture large, what git says of it beside, and the one button filled with the
   accent, since that is where one nearly always goes. The others follow as cards, then the templates, each with a drawn
-  picture. With nothing opened yet a welcome and the templates stand in the middle
-  (`with_nothing_to_open_the_editor_starts_on_the_hub`).
+  picture, then the samples. With nothing opened yet a welcome leads, over the templates and the samples in the same
+  columns (`with_nothing_to_open_the_editor_starts_on_the_hub`).
 - **Begin a project** from one of the `TEMPLATES` the engine carries (`Template`, `scene.md`), as the Scene menu's
   "New project…" does: the dialog asks a name and a location, makes the folder of that name inside it and opens the
   project (`a_project_begun_from_each_template_on_the_hub_opens`). The location is where the last project was, else
   the home folder.
+- **The samples come last** (*Samples*, below), with nothing opened yet and beside what was
+  (`the_hub_lists_samples_by_default_and_beside_what_was_opened_before`).
 - **The projects opened before**, the latest first, each a card (`hub/card.rs`): a picture, its name, its folder by its end
   (`by_its_end`), when it was last opened, and its history from git (`Histories`, `hub/history.rs`). What was opened that is a scene and no project
   is passed over; a folder that is gone is shown as gone, in `WARNING`,
@@ -222,6 +224,49 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
   shows it before the thread is done
   (`a_picture_of_a_project_is_asked_for_as_it_is_saved_closed_and_left_and_shown_on_its_card`). One that cannot be
   read is said and the card has none.
+
+### Samples
+
+What the engine can do, shown by scenes of `scenes/` one can open and take apart. What a sample is, how one is copied and
+how one is added is in `scene.md` (*Samples*); this is the shelf they stand on (`Shelf`, `hub/shelf.rs`).
+
+- **A press on a card makes a copy and opens it**, and nothing is asked: the copy is a folder named after the sample where
+  new projects go, which the line over the cards says, and one with a number behind it where that is taken. Work not
+  saved is asked about first, as leaving does. What is changed is the copy, so a sample opened again is as it came
+  (`a_sample_is_opened_and_played_as_a_copy_and_opened_again_is_as_it_came`).
+- **Two rows are shown, and "Show all" the rest** (`ROWS_AT_FIRST`), so the hub stays short. They are in the order of the
+  list, the most telling first and those that need large models last.
+- **A sample whose models are not on this machine says so on its card**, dimmed: what it needs and which folder it is
+  looked for in, every file in its hint. A press says the same and makes nothing. Its files are looked for again when the window gains focus, so
+  it opens once they are there
+  (`a_sample_without_its_models_says_which_does_not_open_and_does_once_they_are_there`,
+  `what_a_sample_needs_is_told_in_a_line_however_much_it_is`).
+- **No frame waits on the pictures or on what is missing**: a reader thread of the shelf's own tells one sample after
+  another, and a picture of the editor (`--picture`) has them at once, as it has git. The copy itself is made in the frame it is
+  asked for, its files beside one another: 60 ms for `parkour`, which has the most, against 480 ms one after another, and
+  about 20 ms for most, on btrfs and an SSD with each file synced.
+- **Each card is a button for keys and a screen reader**, called by its name and what it shows or what it needs, and is
+  scrolled to as it is reached (`every_sample_is_reached_by_keys_and_opened_by_enter`,
+  `nothing_of_the_samples_is_cut_short_sideways_in_any_window_at_any_scale`).
+
+**The samples are in the program.** The editor's build script (`crates/laurus-editor/build.rs`) lays every file of `scenes/`
+one after another, each an LZ4 block where that is smaller, and lists their names and lengths; both are compiled in, and
+`shipped_with_the_editor` hands them to `files::carry` (`asset.md`). So the program offers them wherever it is copied
+(`the_program_copied_alone_to_an_empty_folder_opens_its_samples`, `the_editor_holds_every_file_of_the_scenes`), and nothing is
+unpacked until a sample is opened.
+
+- It is no pack of `laurus-asset`'s, because a build script that wrote one would have that crate and all it stands on
+  built a second time for the script. `lz4_flex` is built for the renderer's build script already, and a pack's digests guard against a disk
+  and a stranger, neither of which is between the program and itself.
+- **What it costs**, measured in December 2026: 6.3 MB of the 111 MB the release program weighs, out of the 9.7 MB of `scenes/`, of which the
+  pictures are 0.4; and 0.3 seconds of the script beside the 5.5 the editor takes to compile again in the `dev` profile.
+- Cargo runs the script again only when a file of `scenes/` or the script changed, and the editor is compiled again after it.
+
+**Their pictures are `scenes/pictures/<name>.webp`**, 480 by 272 and about ten kilobytes each, taken by
+`cargo run --release -p laurus -- samples [name]...` from the root of the repository: all of them, or those named, each
+captured until its grain is too fine to be seen, from the view and at the moment its `Sample` says (`sample_pictured`). They are made again when a
+scene comes to look otherwise, by hand and on a machine that has the large models among its sources. They are
+illustrations and no golden images: a test asks only that each is there and small, and none compares one.
 
 ## Settings
 

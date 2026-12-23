@@ -1,7 +1,7 @@
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use egui::{Align, Button, Label, Layout, RichText, ScrollArea, Ui, vec2};
-use laurus_runtime::Template;
+use laurus_runtime::{Samples, Template};
 
 use crate::{
     bench::{Ask, Bench},
@@ -13,6 +13,8 @@ use crate::{
 mod album;
 mod card;
 pub mod history;
+mod likeness;
+pub mod shelf;
 mod template;
 
 pub use album::{Album, Portrayed, picture_of_a_scene};
@@ -21,6 +23,7 @@ use card::{CARD, Card};
 pub use card::{NO_PICTURE, OPENS_THE_LATEST};
 pub use card::{by_its_end, from_home};
 use history::{Histories, Standing};
+use shelf::Shelf;
 pub use template::template;
 
 pub const TEMPLATES: [(Template, &str, &str, Icon); 2] = [
@@ -45,12 +48,11 @@ pub const IS_GONE: &str = "Folder not found";
 pub const WELCOMES: &str = "Welcome to Laurus";
 
 const WIDEST: f32 = 1200.0;
-const WELCOME: f32 = 640.0;
-const HIGH_OF_A_WELCOME: f32 = 300.0;
 
 pub struct Hub {
     cards: Vec<Card>,
     histories: Histories,
+    shelf: Shelf,
 }
 
 pub fn takes_off(name: &str) -> String {
@@ -64,7 +66,12 @@ fn heading(ui: &mut Ui, said: &str) {
 }
 
 impl Hub {
-    pub fn of(visits: &[Visit], album: &Album, bench: &Bench) -> Self {
+    pub fn of(
+        visits: &[Visit],
+        album: &Album,
+        (samples, copied_into): (&Arc<Samples>, Option<&Path>),
+        bench: &Bench,
+    ) -> Self {
         let mut cards: Vec<Card> = visits
             .iter()
             .filter_map(|visit| Card::of(visit, album, bench))
@@ -85,11 +92,18 @@ impl Hub {
                 Histories::nowhere()
             });
 
-        Self { cards, histories }
+        let shelf = Shelf::of(samples, copied_into, bench);
+
+        Self {
+            cards,
+            histories,
+            shelf,
+        }
     }
 
     pub fn looks_again(&mut self) {
         self.histories.looks_again();
+        self.shelf.looks_again();
     }
 
     #[cfg(test)]
@@ -118,25 +132,17 @@ impl Hub {
 
         let whole = ui.available_rect_before_wrap();
         let sheet = whole.shrink2(vec2(look::GUTTER, 0.0));
-        let is_new = self.cards.is_empty();
 
         ui.painter().rect_filled(whole, 0.0, look::UNDER_ALL);
         ui.painter().rect_filled(sheet, 0.0, look::PANEL);
 
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let room = ui.available_width();
-            let widest = if is_new { WELCOME } else { WIDEST };
-
-            let width = (room - 4.0 * look::INDENT).clamp(0.0, widest).round();
+            let width = (room - 4.0 * look::INDENT).clamp(0.0, WIDEST).round();
 
             let aside = ((room - width) / 2.0).round();
-            let above = if is_new {
-                ((whole.height() - HIGH_OF_A_WELCOME) * 0.4).round()
-            } else {
-                0.0
-            };
 
-            ui.add_space(above.max(look::SECTION));
+            ui.add_space(look::SECTION);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space(aside);
@@ -154,7 +160,10 @@ impl Hub {
 
     fn title(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
         let (said, line) = if self.cards.is_empty() {
-            (WELCOMES, "Begin a project from a template, or open one.")
+            (
+                WELCOMES,
+                "Begin a project from a template, open one, or look around in a sample.",
+            )
         } else {
             (OPENED_BEFORE, "")
         };
@@ -182,13 +191,9 @@ impl Hub {
     }
 
     fn shown_within(&mut self, ui: &mut Ui, width: f32, asks: &mut Vec<Ask>) {
-        let across = if self.cards.is_empty() {
-            TEMPLATES.len() as f32
-        } else {
-            ((width + look::SPACE) / (CARD + look::SPACE))
-                .floor()
-                .max(1.0)
-        };
+        let across = ((width + look::SPACE) / (CARD + look::SPACE))
+            .floor()
+            .max(1.0);
         let card = ((width + look::SPACE) / across - look::SPACE).floor();
 
         self.title(ui, asks);
@@ -218,5 +223,7 @@ impl Hub {
                 }
             }
         });
+
+        self.shelf.show(ui, (across as usize, card), asks);
     }
 }

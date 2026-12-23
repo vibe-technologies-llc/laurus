@@ -1,6 +1,7 @@
 use std::{
     mem,
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, SystemTime},
 };
 
@@ -13,8 +14,8 @@ use laurus_platform::{
 use laurus_render::{Account, Area, Effort, Lit, Overlay, View};
 use laurus_runtime::{
     Around, Beside, Crashes, Folders, Game, Language, Lookout, OnShow, Opened, Overheard, Overseer,
-    Oversight, Snapshot, Stage, Watched, Wish, begin_a_scene, is_asked_of_what_is_played,
-    scene_asked_for,
+    Oversight, Sample, Samples, Snapshot, Stage, Watched, Wish, begin_a_scene,
+    is_asked_of_what_is_played, scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written};
 use laurus_script::Onward;
@@ -52,6 +53,7 @@ use crate::{
         viewport::{Sight, pointed_out},
     },
     played::{Under, asked_of_it, told_under_the_view},
+    samples::shipped_with_the_editor,
     scripts::tab::copied_into,
     settings::Settings,
     shaping::Wielded,
@@ -99,6 +101,7 @@ pub struct Editor {
     following: Option<Following>,
     steers: Option<Steer>,
     hub: Option<Hub>,
+    samples: Arc<Samples>,
     album: Album,
     snaps: bool,
     snapshot_of: Option<Portrayed>,
@@ -192,6 +195,7 @@ impl Editor {
             following: None,
             steers: None,
             hub: None,
+            samples: shipped_with_the_editor(),
             album: Album::default(),
             snaps: false,
             snapshot_of: None,
@@ -429,7 +433,12 @@ impl Editor {
         if !is_bare {
             self.hub = None;
         } else if self.hub.is_none() {
-            self.hub = Some(Hub::of(self.memory.opened(), &self.album, &self.bench));
+            self.hub = Some(Hub::of(
+                self.memory.opened(),
+                &self.album,
+                (&self.samples, self.where_projects_are().as_deref()),
+                &self.bench,
+            ));
         }
     }
 
@@ -801,6 +810,12 @@ impl Editor {
                         template,
                         self.where_projects_are().as_deref(),
                     ));
+                }
+            }
+
+            Ask::CopySample(sample) => {
+                if self.unless_unsaved(Ask::CopySample(sample)) {
+                    self.goes_to_a_copy_of(sample);
                 }
             }
 
@@ -1290,6 +1305,24 @@ impl Editor {
         if let Some(scene) = self.bench.tried(self.scene_to_open(path)) {
             self.snapshot_of_the_scene();
             self.to_open = Some(scene);
+        }
+    }
+
+    fn goes_to_a_copy_of(&mut self, sample: &'static Sample) {
+        let copied = self
+            .where_projects_are()
+            .ok_or(Error::NowhereForACopy)
+            .and_then(|within| {
+                self.samples
+                    .copied(sample, &within, &self.bench.folders.sources)
+                    .map_err(|source| Error::CopyingASample {
+                        sample: sample.called,
+                        source: Box::new(source),
+                    })
+            });
+
+        if let Some(copy) = self.bench.tried(copied) {
+            self.goes_to(&copy.folder);
         }
     }
 

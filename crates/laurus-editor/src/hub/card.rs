@@ -3,16 +3,14 @@ use std::{
     time::SystemTime,
 };
 
-use egui::{
-    Align2, Button, Color32, ColorImage, CornerRadius, FontId, Rect, Response, Sense, TextStyle,
-    TextureHandle, TextureOptions, Ui, epaint::RectShape, pos2, vec2,
-};
+use egui::{Button, Color32, CornerRadius, FontId, Rect, Response, Sense, Ui, pos2, vec2};
 use laurus_runtime::Opened;
 
 use super::{
     IS_GONE,
     album::Album,
     history::{COMMITS_SHOWN, Kept, NO_COMMITS, NOT_IN_GIT, READING, Standing, UNREADABLE},
+    likeness::Likeness,
     takes_off,
 };
 use crate::{
@@ -29,7 +27,6 @@ pub const OPENS_THE_LATEST: &str = "Open project";
 pub const CARD: f32 = 232.0;
 
 const SCENE_FILE: &str = "toml";
-const PICTURE_OF_WHAT_IS_GONE: f32 = 0.4;
 const LINE: f32 = 20.0;
 const NAME: f32 = 28.0;
 const SHARE_OF_THE_PICTURE: f32 = 0.58;
@@ -37,12 +34,6 @@ const LEAST_HIGH: f32 = 272.0;
 const MOST_HIGH: f32 = 340.0;
 const LINES_OF_A_CARD: usize = 3;
 const OPENS: egui::Vec2 = vec2(128.0, look::SECTION);
-
-enum Pictured {
-    Nothing,
-    Read(ColorImage),
-    Shown(TextureHandle),
-}
 
 struct Said {
     said: String,
@@ -55,7 +46,7 @@ pub struct Card {
     pub name: String,
     at: Option<SystemTime>,
     pub is_gone: bool,
-    picture: Pictured,
+    likeness: Likeness,
     pub standing: Option<Standing>,
 }
 
@@ -80,7 +71,7 @@ fn wide(ui: &Ui, said: &str) -> f32 {
         .x
 }
 
-fn small() -> FontId {
+pub fn small() -> FontId {
     FontId::proportional(look::SMALL_TYPE)
 }
 
@@ -136,35 +127,16 @@ impl Card {
             .map(|opened| opened.project.name)
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| named_by_its_folder(folder));
-        let picture = bench
-            .tried(album.of(folder))
-            .flatten()
-            .map_or(Pictured::Nothing, Pictured::Read);
+        let likeness = Likeness::of(bench.tried(album.of(folder)).flatten());
 
         Some(Self {
             folder: folder.clone(),
             name,
             at: visit.at,
             is_gone,
-            picture,
+            likeness,
             standing: (!is_gone).then_some(Standing::Reading),
         })
-    }
-
-    fn texture(&mut self, ui: &Ui) -> Option<&TextureHandle> {
-        if let Pictured::Read(image) = &self.picture {
-            let named = format!("project {}", self.folder.display());
-            let shown = ui
-                .ctx()
-                .load_texture(named, image.clone(), TextureOptions::LINEAR);
-
-            self.picture = Pictured::Shown(shown);
-        }
-
-        match &self.picture {
-            Pictured::Shown(shown) => Some(shown),
-            Pictured::Nothing | Pictured::Read(_) => None,
-        }
     }
 
     fn when(&self) -> String {
@@ -414,44 +386,9 @@ impl Card {
     }
 
     fn picture_in(&mut self, ui: &Ui, well: Rect, round: CornerRadius) {
-        let is_gone = self.is_gone;
+        let named = format!("project {}", self.folder.display());
 
-        ui.painter().rect_filled(well, round, look::INPUT);
-
-        let Some(shown) = self.texture(ui) else {
-            ui.painter().text(
-                well.center(),
-                Align2::CENTER_CENTER,
-                NO_PICTURE,
-                TextStyle::Small.resolve(ui.style()),
-                look::DIM,
-            );
-
-            return;
-        };
-
-        let tint = if is_gone {
-            Color32::WHITE.gamma_multiply(PICTURE_OF_WHAT_IS_GONE)
-        } else {
-            Color32::WHITE
-        };
-        let [across, down] = shown.resolution().map(|side| side.max(1) as f32);
-
-        let uv = covering(across / down, well.width() / well.height().max(1.0));
-
-        ui.painter()
-            .add(RectShape::filled(well, round, tint).with_texture(shown.id(), uv));
-    }
-}
-
-fn covering(picture: f32, well: f32) -> Rect {
-    if picture > well {
-        let kept = well / picture;
-
-        Rect::from_min_max(pos2((1.0 - kept) / 2.0, 0.0), pos2((1.0 + kept) / 2.0, 1.0))
-    } else {
-        let kept = picture / well;
-
-        Rect::from_min_max(pos2(0.0, (1.0 - kept) / 2.0), pos2(1.0, (1.0 + kept) / 2.0))
+        self.likeness
+            .show(ui, (well, round), &named, (NO_PICTURE, !self.is_gone));
     }
 }

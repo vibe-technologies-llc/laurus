@@ -118,6 +118,14 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, so it was not written over", path.display())]
     PictureOfSomebodyElse { path: PathBuf },
+    #[error("there is no home folder to put a copy of a sample in")]
+    NowhereForACopy,
+    #[error("no copy of {sample} was opened")]
+    CopyingASample {
+        sample: &'static str,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
     #[error("there is no material {file}, beside the scene, in the project or among the sources")]
     NoSuchMaterial { file: String },
     #[error("the material could not be read from {}", path.display())]
@@ -236,6 +244,11 @@ pub enum Error {
     },
     #[error("git could not be run on a thread of its own")]
     GitNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the samples could not be read on a thread of their own")]
+    SamplesNotRead {
         #[source]
         source: io::Error,
     },
